@@ -169,7 +169,16 @@
         this.basePixelRatio = Math.min(window.devicePixelRatio || 1, isMobile ? 1.6 : 2);
         renderer.setPixelRatio(this.basePixelRatio);
         try {
-          this._buildComposer();
+          // Try HDR+MSAA first, then 8-bit+MSAA, then plain 8-bit; keep the first framebuffer
+          // the driver reports complete (some mobile GPUs refuse multisampled half-float).
+          const attempts = [{ hdr: true, msaa: true }, { hdr: false, msaa: true }, { hdr: false, msaa: false }];
+          let ok = false;
+          for (let i = 0; i < attempts.length && !ok; i++) {
+            this._buildComposer(attempts[i]);
+            ok = this._fboOk(this.composer.renderTarget1) && this._fboOk(this.composer.renderTarget2);
+            if (!ok) this._disposeComposer();
+          }
+          if (!ok) throw new Error('no complete framebuffer configuration');
           this.enabled = true;
         } catch (e) {
           console.warn('[RenderFX] composer unavailable, direct render', e);
@@ -179,7 +188,32 @@
         try { this.pmrem = new THREE.PMREMGenerator(renderer); this.pmrem.compileEquirectangularShader(); } catch (e) { this.pmrem = null; }
       },
 
-      _buildComposer() {
+      _fboOk(rt) {
+        const r = this.renderer, gl = r.getContext();
+        const prev = r.getRenderTarget();
+        try {
+          r.setRenderTarget(rt);
+          r.clear();
+          const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+          r.setRenderTarget(prev);
+          return st === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR;
+        } catch (e) {
+          r.setRenderTarget(prev);
+          return false;
+        }
+      },
+
+      _disposeComposer() {
+        if (!this.composer) return;
+        try {
+          this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose();
+          this.composer.passes.forEach((p) => { if (p.dispose) p.dispose(); });
+        } catch (e) {}
+        this.composer = null; this.fxaaPass = null;
+      },
+
+      _buildComposer(opt) {
+        const want = opt || { hdr: true, msaa: true };
         const r = this.renderer;
         const size = r.getSize(new THREE.Vector2());
         const pr = r.getPixelRatio();
@@ -187,13 +221,13 @@
         const gl = r.getContext();
         const isGL2 = r.capabilities.isWebGL2;
         const ext = r.extensions;
-        this.hdr = isGL2 ? !!(ext.get('EXT_color_buffer_float') || ext.get('EXT_color_buffer_half_float')) : !!ext.get('EXT_color_buffer_half_float');
+        this.hdr = want.hdr && (isGL2 ? !!(ext.get('EXT_color_buffer_float') || ext.get('EXT_color_buffer_half_float')) : !!ext.get('EXT_color_buffer_half_float'));
         const rtOpts = {
           minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat,
           type: this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, stencilBuffer: false
         };
         let rt;
-        if (isGL2 && THREE.WebGLMultisampleRenderTarget) {
+        if (want.msaa && isGL2 && THREE.WebGLMultisampleRenderTarget) {
           rt = new THREE.WebGLMultisampleRenderTarget(w, h, rtOpts);
           rt.samples = this.isMobile ? 2 : 4;
         } else {
@@ -211,7 +245,7 @@
         this.gradePass = new THREE.ShaderPass(GRADE_SHADER);
         this.composer.addPass(this.gradePass);
         this.gradePass.uniforms.uRes.value.set(w, h);
-        if (!r.capabilities.isWebGL2) {
+        if (!(want.msaa && isGL2)) {
           this.fxaaPass = new THREE.ShaderPass(THREE.FXAAShader);
           this.fxaaPass.material.uniforms.resolution.value.set(1 / w, 1 / h);
           this.composer.addPass(this.fxaaPass);
@@ -573,6 +607,35 @@
         });
       },
 
+      // Side-swiping a facade: a fan of sparks trailing along the wall + grinding ticks.
+      scrape(x, z, tx, tz, normalSpeed) {
+        const ts = Math.hypot(tx, tz);
+        if (ts < 3) return;
+        const now = this.time;
+        if (now - (this._scrapeT || 0) < 0.035) return;
+        this._scrapeT = now;
+        const ux = -tx / ts, uz = -tz / ts;
+        SparkFX.burst(x, 0.7 + Math.random() * 0.6, z, 0xffb347, 6 + Math.min(10, ts * 0.25), 6 + ts * 0.35, { up: 0.25, dirX: ux * 1.4, dirZ: uz * 1.4, spread: 0.55, hot: 4.0 });
+        this.rollTrauma = Math.min(0.45, this.rollTrauma + 0.06 + Math.min(0.12, normalSpeed * 0.01));
+        if (now - (this._scrapeSndT || 0) > 0.085) {
+          this._scrapeSndT = now;
+          SfxBank.play(SfxBank.pick('metal_med', 3), { gain: Math.min(0.32, 0.1 + ts * 0.006), rate: 1.4 + Math.random() * 0.5, highpass: 900 });
+        }
+      },
+
+      // Exhaust sparks/embers while boosting; called every driving frame.
+      _emitBoostTrail(dt) {
+        if (typeof app === 'undefined' || app.mode !== 'driving') return;
+        const sup = app.superDashTimer > 0 || app.hyperWarpTimer > 0;
+        if (!(app.boostTimer > 0 || sup)) return;
+        this._trailAcc = (this._trailAcc || 0) + dt * (sup ? 70 : 38);
+        const n = Math.floor(this._trailAcc);
+        if (n <= 0) return;
+        this._trailAcc -= n;
+        const bx = app.px - Math.sin(app.heading) * 2.1, bz = app.pz - Math.cos(app.heading) * 2.1;
+        SparkFX.burst(bx, (app.py || 0) + 0.55, bz, sup ? 0xe879f9 : 0x38bdf8, n, 7, { up: 0.15, dirX: -Math.sin(app.heading) * 1.6, dirZ: -Math.cos(app.heading) * 1.6, spread: 0.45, hot: sup ? 4.5 : 3.4 });
+      },
+
       hurt(amount) {
         this.damage = Math.min(1.2, this.damage + 0.55 + (amount || 0.5) * 0.4);
         this.chroma = Math.min(1.6, this.chroma + 0.7);
@@ -640,6 +703,7 @@
         const dt = Math.min(0.05, rawDt);
         this.time += dt;
         this._updateBossFlash(dt);
+        this._emitBoostTrail(dt);
         const driving = (mode === 'driving');
         // Speed feel: radial blur ramps in near top speed and during boosts.
         let targetBlur = 0;

@@ -889,6 +889,7 @@
 
     async function launchDiveIntoCity() {
       FeelFX.resetForStage();
+      { const tip = document.getElementById('uiHoverTooltip'); if (tip) { tip.style.opacity = '0'; tip.classList.add('hidden'); } }
       app.paused = false;
       document.getElementById('optionsModal').classList.add('hidden');
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
@@ -2799,7 +2800,10 @@
           if (SoundStudio.ready) SoundStudio.playUiTick();
         }
         const tipTarget = e.target.closest('[data-tip-ko], [data-tip-en]');
-        if (tipTarget && tipEl) {
+        // HUD tooltips only in menus/pause: during play the cursor often rests over the HUD
+        // right after pressing START, which used to pin a tooltip over the speedometer.
+        const tipsAllowed = (app.mode === 'globe' || app.paused || app.mode === 'stageClear');
+        if (tipTarget && tipEl && tipsAllowed) {
           activeTarget = tipTarget;
           const msg = app.lang === 'en'
             ? (tipTarget.getAttribute('data-tip-en') || tipTarget.getAttribute('data-tip-ko'))

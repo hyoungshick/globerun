@@ -1488,6 +1488,7 @@
                   this.impVz = nz * Math.min(6.5, Math.max(2.2, -vn * 0.28));
                   app.speed *= 0.89;
                   const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
+                  FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
                   if (Math.hypot(tangX, tangZ) > 0.8) {
                     const wallYaw = Math.atan2(tangX, tangZ);
                     const yDiff = Math.atan2(Math.sin(wallYaw - app.heading), Math.cos(wallYaw - app.heading));
