@@ -1,0 +1,13 @@
+{
+  "appId": "com.hersoft.globerun",
+  "appName": "GlobeRun",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "never",
+    "PreferredContentMode": "mobile"
+  }
+}

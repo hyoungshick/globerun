@@ -1,0 +1,23 @@
+{
+  "name": "globerun-hersoft",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GlobeRun \u2014 3D World Monster Chase Arcade Racing by HERSOFT (Hyoungshick Kim)",
+  "author": "Hyoungshick Kim (HERSOFT)",
+  "scripts": {
+    "serve": "npx serve . -l 8080",
+    "build:www": "node scripts/sync-mobile.js",
+    "mobile:init": "npm run build:www && npx cap add ios && npx cap add android",
+    "mobile:sync": "npm run build:www && npx cap sync",
+    "ios:open": "npx cap open ios",
+    "android:open": "npx cap open android"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/ios": "^6.1.2"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "GlobeRun — 3D World Monster Chase",
+  "short_name": "GlobeRun",
+  "description": "3D World Monster Chase Arcade Racing by HERSOFT (Hyoungshick Kim)",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#061428",
+  "theme_color": "#061428",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
