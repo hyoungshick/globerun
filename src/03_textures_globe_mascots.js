@@ -1839,7 +1839,7 @@
             dm.position.set(tc.x, 3.6, tc.z); dm.scale.set(1.18, 0.92, 1.18); dm.updateMatrix(); crowns.setMatrixAt(idx, dm.matrix);
           });
           trunks.instanceMatrix.needsUpdate = true; crowns.instanceMatrix.needsUpdate = true;
-          parentGroup.add(trunks, crowns);
+          trunks.castShadow = crowns.castShadow = true; parentGroup.add(trunks, crowns);
         } else if (floraKind === 'palm_tree') {
           const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.28, 5.4, 7), new THREE.MeshStandardMaterial({ color: 0x92400e }), cnt);
           const fronds = new THREE.InstancedMesh(new THREE.ConeGeometry(2.55, 1.35, 7), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 }), cnt);
@@ -1848,7 +1848,7 @@
             dm.position.set(tc.x, 5.5, tc.z); dm.scale.set(1.15, 0.7, 1.15); dm.updateMatrix(); fronds.setMatrixAt(idx, dm.matrix);
           });
           trunks.instanceMatrix.needsUpdate = true; fronds.instanceMatrix.needsUpdate = true;
-          parentGroup.add(trunks, fronds);
+          trunks.castShadow = fronds.castShadow = true; parentGroup.add(trunks, fronds);
         } else if (floraKind === 'stone_pine') {
           const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 5.0, 7), new THREE.MeshStandardMaterial({ color: 0x5c3d24 }), cnt);
           const canopy = new THREE.InstancedMesh(new THREE.SphereGeometry(2.6, 10, 8), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.75 }), cnt);
@@ -1857,7 +1857,7 @@
             dm.position.set(tc.x, 5.3, tc.z); dm.scale.set(1.35, 0.48, 1.35); dm.updateMatrix(); canopy.setMatrixAt(idx, dm.matrix);
           });
           trunks.instanceMatrix.needsUpdate = true; canopy.instanceMatrix.needsUpdate = true;
-          parentGroup.add(trunks, canopy);
+          trunks.castShadow = canopy.castShadow = true; parentGroup.add(trunks, canopy);
         } else if (floraKind === 'pine_tree') {
           const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 2.4, 6), new THREE.MeshStandardMaterial({ color: 0x5c3d24 }), cnt);
           const cones = new THREE.InstancedMesh(new THREE.ConeGeometry(1.95, 4.2, 8), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.72 }), cnt);
@@ -1866,7 +1866,7 @@
             dm.position.set(tc.x, 3.8, tc.z); dm.scale.set(1, 1, 1); dm.updateMatrix(); cones.setMatrixAt(idx, dm.matrix);
           });
           trunks.instanceMatrix.needsUpdate = true; cones.instanceMatrix.needsUpdate = true;
-          parentGroup.add(trunks, cones);
+          trunks.castShadow = cones.castShadow = true; parentGroup.add(trunks, cones);
         } else {
           const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 2.6, 6), new THREE.MeshStandardMaterial({ color: 0x5c3d24 }), cnt);
           const crowns = new THREE.InstancedMesh(new THREE.SphereGeometry(1.9, 10, 8), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.70 }), cnt);
@@ -1875,7 +1875,7 @@
             dm.position.set(tc.x, 3.6, tc.z); dm.scale.set(1.0, 1.12, 1.0); dm.updateMatrix(); crowns.setMatrixAt(idx, dm.matrix);
           });
           trunks.instanceMatrix.needsUpdate = true; crowns.instanceMatrix.needsUpdate = true;
-          parentGroup.add(trunks, crowns);
+          trunks.castShadow = crowns.castShadow = true; parentGroup.add(trunks, crowns);
         }
       }
     };

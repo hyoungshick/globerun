@@ -6,7 +6,7 @@
     //    - Mission Complete `뜨르륵!` + Slow-Mo Broadcast Highlight Replay!
     // =========================================================================
     const TIME_MODES = [
-      { id: 'noon', icon: '☀️', label: '13:00', sunElev: 62, sunAzim: 36, sunCol: 0xfffef0, sunInt: 1.54, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.94, fogCol: 0xdbeafe, skyTint: 0xffffff },
+      { id: 'noon', icon: '☀️', label: '13:00', sunElev: 50, sunAzim: 36, sunCol: 0xfffef0, sunInt: 1.54, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.94, fogCol: 0xdbeafe, skyTint: 0xffffff },
       { id: 'sunset', icon: '🌅', label: '18:00', sunElev: 18, sunAzim: 112, sunCol: 0xff9e5e, sunInt: 1.48, hemiSky: 0xfdba74, hemiGnd: 0x3b231a, hemiInt: 0.75, fogCol: 0xfed7aa, skyTint: 0xffb38a },
       { id: 'night', icon: '🌃', label: '22:00', sunElev: 34, sunAzim: -45, sunCol: 0x93c5fd, sunInt: 0.65, hemiSky: 0x38bdf8, hemiGnd: 0x0f172a, hemiInt: 0.55, fogCol: 0x0f172a, skyTint: 0x1e293b },
       { id: 'live_api', icon: '📡', label: 'LIVE', sunElev: 54, sunAzim: 42, sunCol: 0xfffef0, sunInt: 1.48, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.90, fogCol: 0xdbeafe, skyTint: 0xffffff }
@@ -419,7 +419,7 @@
         const clk = computeLocalClockFromOffset(app.liveUtcOffsetSec);
         const dayPhase = Math.sin(((clk.decimalHour - 6) / 12) * Math.PI);
         if (dayPhase > 0.06) {
-          elevDeg = 24 + dayPhase * 42; azimDeg = (clk.decimalHour / 24) * 360;
+          elevDeg = 24 + dayPhase * 30; azimDeg = (clk.decimalHour / 24) * 360;
           sunCol = 0xfffef4; sunInt = 1.56; hSky = 0xe0f2fe; hGnd = 0x2f6f44; hInt = 0.96; fogHex = 0xe0f2fe; skyHex = 0xffffff;
         } else if (dayPhase > -0.18) {
           elevDeg = 19; azimDeg = (clk.decimalHour / 24) * 360;

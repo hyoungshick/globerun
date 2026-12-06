@@ -112,7 +112,7 @@
               new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
               new THREE.MeshStandardMaterial({ map: tex, roughness: 0.90, depthWrite: false })
             );
-            tilePlane.renderOrder = -9;
+            tilePlane.renderOrder = -9; tilePlane.receiveShadow = true;
             tilePlane.position.set(cx, -0.04, cz);
             parentGroup.add(tilePlane);
           }, undefined, () => {});
@@ -1639,7 +1639,7 @@
         new THREE.PlaneGeometry(3600, 3600).rotateX(-Math.PI / 2),
         new THREE.MeshStandardMaterial({ map: Tex.ground, color: city.groundHex || 0x2f6f44, roughness: 0.92, depthWrite: true })
       );
-      baseGround.renderOrder = -10; baseGround.position.y = -0.10;
+      baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
       cityWorldGroup.add(baseGround);
       drapeSatelliteGroundTiles(city.lat, city.lon, cityWorldGroup);
       buildDistantHorizonPanorama(city, cityWorldGroup);

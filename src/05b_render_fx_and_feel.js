@@ -342,12 +342,13 @@
             '}'
           ].join('\n')
         });
-        envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat));
+        const envGeo = new THREE.SphereGeometry(10, 32, 16);
+        envScene.add(new THREE.Mesh(envGeo, mat));
         const rt = this.pmrem.fromScene(envScene, 0.02);
         if (this.envRT) this.envRT.dispose();
         this.envRT = rt;
         this.scene.environment = rt.texture;
-        mat.dispose();
+        mat.dispose(); envGeo.dispose();
       },
 
       clearEnvironment() {

@@ -5061,7 +5061,7 @@
             dm.position.set(tc.x, 3.6, tc.z); dm.scale.set(1.18, 0.92, 1.18); dm.updateMatrix(); crowns.setMatrixAt(idx, dm.matrix);
           });
           trunks.instanceMatrix.needsUpdate = true; crowns.instanceMatrix.needsUpdate = true;
-          parentGroup.add(trunks, crowns);
+          trunks.castShadow = crowns.castShadow = true; parentGroup.add(trunks, crowns);
         } else if (floraKind === 'palm_tree') {
           const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.28, 5.4, 7), new THREE.MeshStandardMaterial({ color: 0x92400e }), cnt);
           const fronds = new THREE.InstancedMesh(new THREE.ConeGeometry(2.55, 1.35, 7), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 }), cnt);
@@ -5070,7 +5070,7 @@
             dm.position.set(tc.x, 5.5, tc.z); dm.scale.set(1.15, 0.7, 1.15); dm.updateMatrix(); fronds.setMatrixAt(idx, dm.matrix);
           });
           trunks.instanceMatrix.needsUpdate = true; fronds.instanceMatrix.needsUpdate = true;
-          parentGroup.add(trunks, fronds);
+          trunks.castShadow = fronds.castShadow = true; parentGroup.add(trunks, fronds);
         } else if (floraKind === 'stone_pine') {
           const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 5.0, 7), new THREE.MeshStandardMaterial({ color: 0x5c3d24 }), cnt);
           const canopy = new THREE.InstancedMesh(new THREE.SphereGeometry(2.6, 10, 8), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.75 }), cnt);
@@ -5079,7 +5079,7 @@
             dm.position.set(tc.x, 5.3, tc.z); dm.scale.set(1.35, 0.48, 1.35); dm.updateMatrix(); canopy.setMatrixAt(idx, dm.matrix);
           });
           trunks.instanceMatrix.needsUpdate = true; canopy.instanceMatrix.needsUpdate = true;
-          parentGroup.add(trunks, canopy);
+          trunks.castShadow = canopy.castShadow = true; parentGroup.add(trunks, canopy);
         } else if (floraKind === 'pine_tree') {
           const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 2.4, 6), new THREE.MeshStandardMaterial({ color: 0x5c3d24 }), cnt);
           const cones = new THREE.InstancedMesh(new THREE.ConeGeometry(1.95, 4.2, 8), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.72 }), cnt);
@@ -5088,7 +5088,7 @@
             dm.position.set(tc.x, 3.8, tc.z); dm.scale.set(1, 1, 1); dm.updateMatrix(); cones.setMatrixAt(idx, dm.matrix);
           });
           trunks.instanceMatrix.needsUpdate = true; cones.instanceMatrix.needsUpdate = true;
-          parentGroup.add(trunks, cones);
+          trunks.castShadow = cones.castShadow = true; parentGroup.add(trunks, cones);
         } else {
           const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 2.6, 6), new THREE.MeshStandardMaterial({ color: 0x5c3d24 }), cnt);
           const crowns = new THREE.InstancedMesh(new THREE.SphereGeometry(1.9, 10, 8), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.70 }), cnt);
@@ -5097,7 +5097,7 @@
             dm.position.set(tc.x, 3.6, tc.z); dm.scale.set(1.0, 1.12, 1.0); dm.updateMatrix(); crowns.setMatrixAt(idx, dm.matrix);
           });
           trunks.instanceMatrix.needsUpdate = true; crowns.instanceMatrix.needsUpdate = true;
-          parentGroup.add(trunks, crowns);
+          trunks.castShadow = crowns.castShadow = true; parentGroup.add(trunks, crowns);
         }
       }
     };
@@ -7597,7 +7597,7 @@
               new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
               new THREE.MeshStandardMaterial({ map: tex, roughness: 0.90, depthWrite: false })
             );
-            tilePlane.renderOrder = -9;
+            tilePlane.renderOrder = -9; tilePlane.receiveShadow = true;
             tilePlane.position.set(cx, -0.04, cz);
             parentGroup.add(tilePlane);
           }, undefined, () => {});
@@ -9124,7 +9124,7 @@
         new THREE.PlaneGeometry(3600, 3600).rotateX(-Math.PI / 2),
         new THREE.MeshStandardMaterial({ map: Tex.ground, color: city.groundHex || 0x2f6f44, roughness: 0.92, depthWrite: true })
       );
-      baseGround.renderOrder = -10; baseGround.position.y = -0.10;
+      baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
       cityWorldGroup.add(baseGround);
       drapeSatelliteGroundTiles(city.lat, city.lon, cityWorldGroup);
       buildDistantHorizonPanorama(city, cityWorldGroup);
@@ -9980,12 +9980,13 @@
             '}'
           ].join('\n')
         });
-        envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat));
+        const envGeo = new THREE.SphereGeometry(10, 32, 16);
+        envScene.add(new THREE.Mesh(envGeo, mat));
         const rt = this.pmrem.fromScene(envScene, 0.02);
         if (this.envRT) this.envRT.dispose();
         this.envRT = rt;
         this.scene.environment = rt.texture;
-        mat.dispose();
+        mat.dispose(); envGeo.dispose();
       },
 
       clearEnvironment() {
@@ -10418,7 +10419,7 @@
     //    - Mission Complete `뜨르륵!` + Slow-Mo Broadcast Highlight Replay!
     // =========================================================================
     const TIME_MODES = [
-      { id: 'noon', icon: '☀️', label: '13:00', sunElev: 62, sunAzim: 36, sunCol: 0xfffef0, sunInt: 1.54, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.94, fogCol: 0xdbeafe, skyTint: 0xffffff },
+      { id: 'noon', icon: '☀️', label: '13:00', sunElev: 50, sunAzim: 36, sunCol: 0xfffef0, sunInt: 1.54, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.94, fogCol: 0xdbeafe, skyTint: 0xffffff },
       { id: 'sunset', icon: '🌅', label: '18:00', sunElev: 18, sunAzim: 112, sunCol: 0xff9e5e, sunInt: 1.48, hemiSky: 0xfdba74, hemiGnd: 0x3b231a, hemiInt: 0.75, fogCol: 0xfed7aa, skyTint: 0xffb38a },
       { id: 'night', icon: '🌃', label: '22:00', sunElev: 34, sunAzim: -45, sunCol: 0x93c5fd, sunInt: 0.65, hemiSky: 0x38bdf8, hemiGnd: 0x0f172a, hemiInt: 0.55, fogCol: 0x0f172a, skyTint: 0x1e293b },
       { id: 'live_api', icon: '📡', label: 'LIVE', sunElev: 54, sunAzim: 42, sunCol: 0xfffef0, sunInt: 1.48, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.90, fogCol: 0xdbeafe, skyTint: 0xffffff }
@@ -10831,7 +10832,7 @@
         const clk = computeLocalClockFromOffset(app.liveUtcOffsetSec);
         const dayPhase = Math.sin(((clk.decimalHour - 6) / 12) * Math.PI);
         if (dayPhase > 0.06) {
-          elevDeg = 24 + dayPhase * 42; azimDeg = (clk.decimalHour / 24) * 360;
+          elevDeg = 24 + dayPhase * 30; azimDeg = (clk.decimalHour / 24) * 360;
           sunCol = 0xfffef4; sunInt = 1.56; hSky = 0xe0f2fe; hGnd = 0x2f6f44; hInt = 0.96; fogHex = 0xe0f2fe; skyHex = 0xffffff;
         } else if (dayPhase > -0.18) {
           elevDeg = 19; azimDeg = (clk.decimalHour / 24) * 360;
