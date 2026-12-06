@@ -5,8 +5,9 @@
   "description": "GlobeRun \u2014 3D World Monster Chase Arcade Racing by HERSOFT (Hyoungshick Kim)",
   "author": "Hyoungshick Kim (HERSOFT)",
   "scripts": {
+    "build": "node scripts/build.js",
     "serve": "npx serve . -l 8080",
-    "build:www": "node scripts/sync-mobile.js",
+    "build:www": "npm run build && node scripts/sync-mobile.js",
     "mobile:init": "npm run build:www && npx cap add ios && npx cap add android",
     "mobile:sync": "npm run build:www && npx cap sync",
     "ios:open": "npx cap open ios",

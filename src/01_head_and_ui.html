@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GlobeRun — WORLD COMBAT RACER</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Cinzel:wght@800;900&family=Inter:wght@700;800;900&family=Russo+One&display=swap');
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+      background: #061428;
+      user-select: none; -webkit-user-select: none; touch-action: none;
+    }
+    .font-arcade { font-family: 'Russo One', 'Black Han Sans', sans-serif; letter-spacing: 0.03em; }
+    .font-ko-title { font-family: 'Black Han Sans', 'Inter', sans-serif; letter-spacing: 0.02em; }
+    .font-luxury { font-family: 'Cinzel', 'Russo One', sans-serif; letter-spacing: 0.10em; }
+
+    #viewport3D { position: fixed; inset: 0; width: 100%; height: 100%; }
+    #speedFXCanvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+
+    /* =======================================================================
+       TACTILE CASUAL-ARCADE GUI KIT + LUXURY START CREST + HOVER TOOLTIPS
+       ======================================================================= */
+    .tan-panel {
+      background: linear-gradient(180deg, #ead7b7 0%, #d8be94 100%);
+      border: 4px solid #6b4322;
+      box-shadow: inset 0 3px 0 #fffaf0, inset 0 -4px 0 #baa074, 0 8px 0 #42260f, 0 18px 34px rgba(0,0,0,0.65);
+      color: #43230b;
+    }
+    .wood-panel {
+      background:
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 16px, rgba(0,0,0,0.05) 16px, rgba(0,0,0,0.05) 32px),
+        linear-gradient(180deg, #8f491c 0%, #6b320f 55%, #512308 100%);
+      border: 4px solid #381504;
+      box-shadow: inset 0 3px 0 #bf7139, inset 0 -4px 0 #381504, 0 9px 0 #230c02, 0 20px 38px rgba(0,0,0,0.75);
+      color: #fff7e6;
+    }
+    .wood-subslot {
+      background: linear-gradient(180deg, #491f08 0%, #5e2c0e 100%);
+      border: 2.5px solid #a66230;
+      box-shadow: inset 0 3px 6px rgba(0,0,0,0.58);
+    }
+
+    .red-ribbon {
+      position: relative;
+      background: linear-gradient(180deg, #ff3b3b 0%, #df1b22 58%, #ad1015 100%);
+      border: 3px solid #fff5e4;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.45), 0 5px 0 #6b090c, 0 8px 16px rgba(0,0,0,0.45);
+      color: #ffffff;
+      text-shadow: 0 2px 0 #6b090c;
+    }
+
+    .hazard-strip {
+      background: repeating-linear-gradient(-45deg, #fbbf24, #fbbf24 10px, #422008 10px, #422008 20px);
+      border-bottom: 2px solid #3c1805;
+    }
+
+    .gold-btn {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(180deg, #ffd859 0%, #f59e0b 58%, #d97706 100%);
+      border: 3px solid #fff8eb;
+      box-shadow: inset 0 3px 0 rgba(255,255,255,0.82), inset 0 -3px 0 rgba(146,64,14,0.45), 0 5px 0 #8c3d09, 0 9px 18px rgba(0,0,0,0.45);
+      color: #ffffff;
+      text-shadow: 0 2px 0 #7c2d12, 0 0 3px #451a03;
+      transition: transform 0.1s ease, filter 0.12s ease;
+      cursor: pointer;
+    }
+    .gold-btn::before {
+      content: '';
+      position: absolute;
+      top: 3px; left: 10%; right: 10%; height: 32%;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.05) 100%);
+      pointer-events: none;
+    }
+    .gold-btn:hover { filter: brightness(1.07); }
+    .gold-btn:active {
+      transform: translateY(3px);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.6), 0 2px 0 #8c3d09;
+    }
+
+    /* Luxurious Royal-Emerald & Brushed-Gold START Crest Button! */
+    @keyframes luxurySheen {
+      0% { transform: translateX(-140%) skewX(-24deg); }
+      45%, 100% { transform: translateX(220%) skewX(-24deg); }
+    }
+    .luxury-start-btn {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 18%, rgba(167, 243, 208, 0.35) 0%, transparent 62%),
+        linear-gradient(165deg, #10b981 0%, #047857 52%, #064e3b 100%);
+      border: 3.5px solid #fde68a;
+      box-shadow:
+        inset 0 2px 0 rgba(255,255,255,0.75),
+        inset 0 -3px 0 rgba(6,78,59,0.85),
+        0 0 0 2px #92400e,
+        0 6px 0 #451a03,
+        0 14px 28px rgba(4, 120, 87, 0.65);
+      color: #fffbeb;
+      text-shadow: 0 2px 4px rgba(6, 44, 34, 0.95);
+      transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), filter 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+    }
+    .luxury-start-btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 55%;
+      background: linear-gradient(90deg, transparent, rgba(255,251,235,0.42), transparent);
+      animation: luxurySheen 3.4s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .luxury-start-btn:hover {
+      filter: brightness(1.09);
+      transform: translateY(-2px);
+      box-shadow:
+        inset 0 2px 0 rgba(255,255,255,0.85),
+        0 0 0 2px #b45309,
+        0 8px 0 #451a03,
+        0 18px 32px rgba(16, 185, 129, 0.72);
+    }
+    .luxury-start-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 0 0 2px #92400e, 0 2px 0 #451a03;
+    }
+
+    .wood-round-btn {
+      position: relative;
+      background: radial-gradient(circle at 35% 26%, #ffe484 0%, #f59e0b 56%, #9a4a06 100%);
+      border: 3px solid #fff5df;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.85), 0 4px 0 #542303, 0 7px 14px rgba(0,0,0,0.52);
+      color: #3b1704;
+      transition: transform 0.1s ease, filter 0.12s ease;
+      cursor: pointer;
+    }
+    .wood-round-btn:hover { filter: brightness(1.08); }
+    .wood-round-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #542303; }
+
+    /* Enlarged Clear HUD Pill Buttons below Hearts (`🎥 CAM` & `🔊 SOUND`) */
+    .hud-action-pill {
+      background: linear-gradient(180deg, #ffe484 0%, #f59e0b 58%, #b45309 100%);
+      border: 2.5px solid #fff8eb;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.85), 0 4px 0 #542303, 0 7px 14px rgba(0,0,0,0.5);
+      color: #3b1704;
+      transition: transform 0.1s ease, filter 0.12s ease;
+      cursor: pointer;
+    }
+    .hud-action-pill:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .hud-action-pill:active { transform: translateY(2px); box-shadow: 0 1px 0 #542303; }
+
+    .icon-pop { filter: drop-shadow(0 1.5px 0 #451a03); }
+
+    .arcade-switch {
+      background: #52290a;
+      border: 3px solid #fff5e0;
+      box-shadow: inset 0 3px 6px rgba(0,0,0,0.72), 0 4px 0 #361904;
+      border-radius: 15px;
+      padding: 3px;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .arcade-switch-opt {
+      padding: 4px 10px;
+      border-radius: 10px;
+      font-weight: 900;
+      font-size: 11px;
+      color: #f5dec0;
+      transition: all 0.14s ease;
+      cursor: pointer;
+    }
+    .arcade-switch-opt.active {
+      background: linear-gradient(180deg, #fff099 0%, #f59e0b 65%, #d97706 100%);
+      color: #3b1704;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.9), 0 2px 0 #78350f;
+    }
+
+    .bar-trough {
+      background: #381805;
+      border: 2.5px solid #fff3db;
+      box-shadow: inset 0 3px 5px rgba(0,0,0,0.78), 0 3px 0 #452109;
+      border-radius: 9999px;
+      overflow: hidden;
+    }
+    .bar-fill-blue {
+      background: linear-gradient(180deg, #67ccff 0%, #1687e6 55%, #0d63b8 100%);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.68);
+    }
+    .bar-fill-green {
+      background: linear-gradient(180deg, #86f763 0%, #39bf22 60%, #248f12 100%);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.68);
+    }
+    .bar-fill-crimson {
+      background: linear-gradient(180deg, #ff7676 0%, #ef233c 55%, #a80d20 100%);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.68);
+    }
+    .bar-fill-amber {
+      background: linear-gradient(180deg, #fde047 0%, #f59e0b 55%, #b45309 100%);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.72);
+    }
+    .bar-fill-superwarp {
+      background: linear-gradient(90deg, #38bdf8 0%, #e879f9 50%, #fde047 100%);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.88), 0 0 12px rgba(232,121,249,0.85);
+    }
+    .seg-pip.lit-warp {
+      background: linear-gradient(180deg, #fdf4ff 0%, #e879f9 55%, #facc15 100%);
+      box-shadow: inset 0 1.5px 0 #ffffff, 0 0 10px rgba(232,121,249,0.95);
+    }
+    .seg-pip {
+      height: 100%;
+      flex: 1 1 0%;
+      border-radius: 3px;
+      background: rgba(255,255,255,0.12);
+      transition: background 0.08s ease, box-shadow 0.08s ease;
+    }
+    .seg-pip.lit-cyan {
+      background: linear-gradient(180deg, #7be3ff 0%, #0099f7 65%, #0066b8 100%);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.85), 0 0 6px rgba(0,168,255,0.65);
+    }
+    .seg-pip.lit-gold {
+      background: linear-gradient(180deg, #fff394 0%, #facc15 60%, #ea580c 100%);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.92), 0 0 8px rgba(250,204,21,0.85);
+    }
+
+    .mount-choice {
+      background: linear-gradient(180deg, #f5e6cb 0%, #dec499 100%);
+      border: 3px solid #663916;
+      box-shadow: inset 0 2px 0 #fffaf0, 0 5px 0 #3a1b05;
+      color: #3f1f08;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.14s, box-shadow 0.14s;
+      cursor: pointer;
+    }
+    .mount-choice.active {
+      background: linear-gradient(180deg, #fff6c7 0%, #ffd25a 100%);
+      border-color: #ffffff;
+      box-shadow: inset 0 3px 0 #ffffff, 0 6px 0 #b45309, 0 0 20px rgba(251, 191, 36, 0.78);
+      transform: translateY(-5px) scale(1.02);
+    }
+    .city-chip {
+      background: linear-gradient(180deg, #57270a 0%, #3d1905 100%);
+      border: 2px solid #9c5928;
+      color: #fde8c8;
+      box-shadow: 0 3px 0 #240d02;
+      transition: all 0.12s ease;
+      cursor: pointer;
+    }
+    .city-chip.active {
+      background: linear-gradient(180deg, #ffe47a 0%, #f59e0b 100%);
+      color: #3b1704 !important;
+      border-color: #fff8eb;
+      box-shadow: 0 3px 0 #8c3d09, 0 0 14px rgba(251, 191, 36, 0.55);
+      transform: translateY(-2px);
+    }
+
+    /* Smart Floating Hover Tooltip */
+    #uiHoverTooltip {
+      position: fixed;
+      z-index: 60;
+      pointer-events: none;
+      background: linear-gradient(180deg, #2d1406 0%, #1a0b03 100%);
+      border: 2px solid #fbbf24;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.75);
+      color: #fffbeb;
+      padding: 6px 11px;
+      border-radius: 11px;
+      font-size: 11.5px;
+      font-weight: 800;
+      max-width: 260px;
+      line-height: 1.35;
+      transition: opacity 0.12s ease;
+    }
+
+    @keyframes redCountdownSlam {
+      0% { transform: scale(1.42); filter: brightness(1.4); }
+      38% { transform: scale(0.95); }
+      100% { transform: scale(1.0); filter: brightness(1.0); }
+    }
+    .red-countdown-pop { animation: redCountdownSlam 0.30s cubic-bezier(0.22, 1, 0.36, 1); }
+    .giant-red-digits {
+      color: #ff2222;
+      -webkit-text-stroke: 3.5px #fff8eb;
+      text-shadow: 0 6px 0 #6e0808, 0 0 30px rgba(255, 34, 34, 0.95);
+    }
+    @keyframes heartDamageShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-7px) rotate(-5deg); }
+      75% { transform: translateX(7px) rotate(5deg); }
+    }
+    .hearts-shake { animation: heartDamageShake 0.30s ease-in-out; }
+
+    @keyframes missionSlam {
+      0% { transform: scale(1.85); opacity: 0; filter: brightness(1.8); }
+      65% { transform: scale(0.96); opacity: 1; }
+      100% { transform: scale(1.0); opacity: 1; filter: brightness(1.0); }
+    }
+    .mission-complete-banner { animation: missionSlam 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes creditsScroll {
+      0% { transform: translateY(34%); }
+      100% { transform: translateY(-105%); }
+    }
+    .credits-roll-track {
+      animation: creditsScroll 34s linear infinite;
+    }
+    @keyframes warpBadgeGlow {
+      0%, 100% { box-shadow: 0 0 14px rgba(56, 189, 248, 0.85), 0 0 28px rgba(232, 121, 249, 0.65); }
+      50% { box-shadow: 0 0 24px rgba(253, 224, 71, 0.95), 0 0 42px rgba(56, 189, 248, 0.9); }
+    }
+    .warp-pill-glow {
+      background: linear-gradient(90deg, #4f46e5, #06b6d4, #ec4899);
+      color: #ffffff;
+      animation: warpBadgeGlow 0.55s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="text-white antialiased">
+  <div id="viewport3D"></div>
+  <canvas id="speedFXCanvas"></canvas>
+  <audio id="bgmAudioPlayer" crossorigin="anonymous" preload="auto"></audio>
+
+  <!-- Smart Contextual Hover Tooltip -->
+  <div id="uiHoverTooltip" class="hidden opacity-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- WINDOW 1: INITIAL GLOBE SCREEN (Clean Top Bar + Tooltips + Luxury START) -->
+  <!-- ===================================================================== -->
+  <div id="globeLobbyUI" class="fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4 pointer-events-none overflow-y-auto">
+    <!-- Top Bar: Brand Crest + [한국어|EN] + City Search + BGM & Options Only! -->
+    <div class="flex flex-wrap items-center justify-between gap-2 max-w-6xl w-full mx-auto pointer-events-auto">
+      <div class="tan-panel rounded-2xl overflow-hidden flex items-center pr-4"
+           data-tip-ko="지구본을 드래그하거나 도시 핀을 클릭해 추격전을 펼칠 도시를 선택하세요"
+           data-tip-en="Drag the 3D globe or click any city lever pin to choose your arena">
+        <div class="red-ribbon px-3.5 py-2 rounded-r-xl flex items-center gap-2">
+          <span class="text-xl icon-pop">🌍</span>
+          <span class="font-arcade text-lg sm:text-xl tracking-wider">GLOBERUN</span>
+        </div>
+        <div class="hazard-strip w-2.5 self-stretch mx-2.5 border-b-0 border-x border-amber-900/50"></div>
+        <span id="uiBrandBadge" class="font-arcade text-[11px] text-amber-950 uppercase">MONSTER CHASE</span>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <!-- Language Selector: 한국어 / EN -->
+        <div class="arcade-switch" role="group" aria-label="Language"
+             data-tip-ko="게임 표시 언어 전환 (한국어 / English)"
+             data-tip-en="Switch interface language (Korean / English)">
+          <button id="langBtnKo" type="button" data-lang="ko" class="arcade-switch-opt active">한국어</button>
+          <button id="langBtnEn" type="button" data-lang="en" class="arcade-switch-opt">EN</button>
+        </div>
+
+        <!-- Clean City Search (Unexplained API buttons removed!) -->
+        <button id="worldTourProgressBtn" type="button" class="wood-subslot rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade text-amber-200 border border-amber-400/50 hover:brightness-110 transition"
+                data-tip-ko="월드 투어 정복 현황! 17개 전 세계 지역(도시·시골길·산골길)을 모두 격파하면 HERSOFT 엔딩 크레딧이 열립니다!"
+                data-tip-en="World Tour Progress! Conquer all 12 regions (Cities, Countryside & Mountain Pass) to unlock the HERSOFT Ending Credits!">
+          <span class="icon-pop">🏆</span>
+          <span id="worldTourCountText">0 / 17</span>
+        </button>
+
+        <button id="lobbyBgmBtn" type="button" class="wood-round-btn w-9 h-9 rounded-full flex items-center justify-center text-sm"
+                data-tip-ko="제미나이 AI 작곡 격투 레이싱 배경음악 켜기/끄기"
+                data-tip-en="Toggle Gemini AI combat-racing BGM">
+          <span id="lobbyBgmIcon" class="icon-pop">🎵</span>
+        </button>
+        <button id="lobbyOptionsBtn" type="button" class="wood-round-btn w-9 h-9 rounded-full flex items-center justify-center text-sm"
+                data-tip-ko="사운드 및 언어 옵션 열기"
+                data-tip-en="Open Sound & Language Options">
+          <span class="icon-pop">⚙️</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Right Compact Boss Target Card -->
+    <div class="my-auto py-1.5 flex justify-center sm:justify-end max-w-6xl w-full mx-auto pointer-events-none">
+      <div class="tan-panel rounded-3xl w-64 sm:w-72 pointer-events-auto overflow-hidden">
+        <div class="hazard-strip h-3 w-full"></div>
+        <div class="px-4 pt-2.5 pb-3.5">
+          <div class="red-ribbon rounded-xl px-3 py-1 flex items-center justify-between">
+            <span class="font-arcade text-xs flex items-center gap-1">💀 <span id="uiBossCardRibbon">VILLAIN</span></span>
+            <span id="selectedCoordsText" class="text-[10px] font-extrabold opacity-90 tabular-nums">37.5°N 126.9°E</span>
+          </div>
+
+          <div class="mt-2 flex items-center justify-between gap-1">
+            <h2 id="selectedCityTitle" class="font-ko-title text-xl text-amber-950 truncate">🇰🇷 서울 여의도</h2>
+            <div class="flex items-center gap-1 text-[11px] font-black text-amber-950 bg-amber-100 border border-amber-800/40 rounded-full px-2 py-0.5 shrink-0"
+                 data-tip-ko="해당 도시의 현재 현지 시각 및 날씨 자동 반영"
+                 data-tip-en="Live local city time & weather">
+              <span id="liveLocalClockText">13:00</span>
+              <span id="liveWeatherDetailText">🌤️18°</span>
+            </div>
+          </div>
+          <div id="lobbyCityBgmBadge" class="mt-1 px-2.5 py-0.5 rounded-full bg-amber-950/85 border border-amber-300/50 text-[10px] font-bold text-amber-200 truncate"
+               data-tip-ko="제미나이(Lyria)가 도시별 분위기에 맞춰 생성한 전용 BGM 테마입니다"
+               data-tip-en="Custom city-atmosphere BGM generated by Gemini Lyria">
+            🎵 GEMINI BGM · 네오 서울 사이버 신스
+          </div>
+
+          <!-- Boss Visual Badge + Pure GUI Stat Bars with Hover Tooltips -->
+          <div class="mt-2 wood-subslot rounded-2xl p-2.5 text-amber-50"
+               data-tip-ko="도심을 난폭하게 질주하는 빌런 몬스터 차량입니다. 제한시간 내에 몸통 박치기로 격파하세요!"
+               data-tip-en="City Villain Monster! Hunt it down and smash its armor to zero before time runs out!">
+            <div class="flex items-center gap-2.5">
+              <div id="lobbyBossEmoji" class="w-11 h-11 rounded-xl bg-amber-500/25 border-2 border-amber-300/65 flex items-center justify-center text-3xl shrink-0">🚘</div>
+              <div class="min-w-0 flex-1">
+                <div id="lobbyBossName" class="font-ko-title text-sm text-amber-100 truncate">골드 사이버 리무진</div>
+                <div class="mt-1 flex items-center gap-1.5" data-tip-ko="⚡ 빌런 도주 및 대쉬 속도" data-tip-en="⚡ Villain escape & dash speed">
+                  <span class="text-[11px] icon-pop">⚡</span>
+                  <div class="bar-trough h-2.5 flex-1"><div id="lobbyBossSpdBar" class="h-full bar-fill-blue" style="width:88%"></div></div>
+                </div>
+                <div class="mt-1 flex items-center gap-1.5" data-tip-ko="🛡️ 빌런 차체 장갑 내구도" data-tip-en="🛡️ Villain armor durability">
+                  <span class="text-[11px] icon-pop">🛡️</span>
+                  <div class="bar-trough h-2.5 flex-1"><div id="lobbyBossArmBar" class="h-full bar-fill-crimson" style="width:84%"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-2.5 flex items-center justify-between px-1">
+            <span class="font-arcade text-xs text-amber-950 flex items-center gap-1"><span class="icon-pop">⭐</span> <span id="uiBestLabel">BEST</span></span>
+            <span id="selectedBestRecord" class="font-arcade text-sm text-amber-950 bg-amber-200 border-2 border-amber-800/40 px-2.5 py-0.5 rounded-full">--:--.--</span>
+          </div>
+
+          <div id="osmLoadingBanner" class="hidden mt-2 red-ribbon rounded-xl px-2.5 py-1 text-[11px] font-arcade text-center">
+            🛰️ LOADING...
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Carved-Wood Mount Deck + Luxury Brushed-Gold Emerald START Button! -->
+    <div class="max-w-6xl w-full mx-auto wood-panel rounded-3xl p-2.5 sm:p-3.5 pointer-events-auto space-y-2">
+      <div id="cityPickerBarWrap" class="flex items-center gap-1.5">
+        <button id="cityScrollLeftBtn" type="button" data-tip-ko="이전 지역 보기" data-tip-en="Previous regions" class="gold-btn rounded-xl w-7 h-7 flex items-center justify-center text-xs shrink-0">◀</button>
+        <div id="cityChipsRow" class="flex items-center gap-1.5 overflow-x-auto pb-0.5 w-full scroll-smooth"></div>
+        <button id="cityScrollRightBtn" type="button" data-tip-ko="싱가포르·두바이·카이로·리우·시드니 등 세계 명소 보기" data-tip-en="More global regions (Singapore, Dubai, Cairo, Rio, Sydney...)" class="gold-btn rounded-xl w-7 h-7 flex items-center justify-center text-xs shrink-0">▶</button>
+      </div>
+      <div id="randomTourLockedBanner" class="hidden rounded-2xl px-3.5 py-1.5 bg-amber-950/90 border-2 border-amber-400/80 text-amber-200 text-xs font-black flex items-center justify-between gap-2 shadow-md">
+        <span id="randomTourLockedText" class="truncate">🎲 랜덤 월드투어 진행 중 — 다음 목적지가 자동 선택되었습니다!</span>
+        <span class="px-2 py-0.5 rounded-lg bg-amber-400/20 border border-amber-300/60 text-[10px] font-arcade text-amber-300 shrink-0">AUTO RANDOM</span>
+      </div>
+
+      <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 items-stretch">
+        <button id="pickMount-car" data-mount="car" type="button" class="mount-choice active rounded-2xl p-2 flex flex-col justify-between"
+                data-tip-ko="🏎️ 오픈카 (❤️×4): 최고속 V8 트윈터보 · 공중 배럴롤 스핀 타격"
+                data-tip-en="🏎️ Roadster (❤️×4): V8 Twin-Turbo · Aerial Barrel-Roll Slam">
+          <div class="flex items-center justify-between">
+            <span class="text-2xl sm:text-3xl icon-pop">🏎️</span>
+            <span id="mName-car" class="font-ko-title text-xs">오픈카</span>
+          </div>
+          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️</div>
+          <div class="space-y-1 w-full">
+            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:96%"></div></div></div>
+            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:84%"></div></div></div>
+          </div>
+        </button>
+
+        <button id="pickMount-bike" data-mount="bike" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
+                data-tip-ko="🚲 로드 자전거 (❤️×3): 좁은 지름길 통과 · 공중 2단 더블점프"
+                data-tip-en="🚲 Pro Cycle (❤️×3): Narrow Shortcut Alley Access · Mid-air Double Jump">
+          <div class="flex items-center justify-between">
+            <span class="text-2xl sm:text-3xl icon-pop">🚲</span>
+            <span id="mName-bike" class="font-ko-title text-xs">자전거</span>
+          </div>
+          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️</div>
+          <div class="space-y-1 w-full">
+            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:74%"></div></div></div>
+            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:62%"></div></div></div>
+          </div>
+        </button>
+
+        <button id="pickMount-horse" data-mount="horse" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
+                data-tip-ko="🐎 경주마 (❤️×4): 좁은 지름길 통과 · 초장거리 롱점프 · 오프로드 감속 없음"
+                data-tip-en="🐎 Stallion (❤️×4): Narrow Shortcut Access · Long-Jump · Zero Off-Road Penalty">
+          <div class="flex items-center justify-between">
+            <span class="text-2xl sm:text-3xl icon-pop">🐎</span>
+            <span id="mName-horse" class="font-ko-title text-xs">경주마</span>
+          </div>
+          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️</div>
+          <div class="space-y-1 w-full">
+            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:85%"></div></div></div>
+            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:78%"></div></div></div>
+          </div>
+        </button>
+
+        <button id="pickMount-hippo" data-mount="hippo" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
+                data-tip-ko="🦛 수륙양용 하마 (❤️×5): 깊은 강·바다 고속 수영 · 착지 광역 충격파!"
+                data-tip-en="🦛 Amphibious Hippo (❤️×5): 5 Hearts Tank · Deep Water Swim · Heavy Landing Shockwave!">
+          <div class="flex items-center justify-between">
+            <span class="text-2xl sm:text-3xl icon-pop">🦛</span>
+            <span id="mName-hippo" class="font-ko-title text-xs">하마</span>
+          </div>
+          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️❤️</div>
+          <div class="space-y-1 w-full">
+            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:80%"></div></div></div>
+            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:98%"></div></div></div>
+          </div>
+        </button>
+
+        <button id="pickMount-dino" data-mount="dino" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
+                data-tip-ko="🦖 벨로시 공룡 (❤️×5): 초고도 점프 · 대쉬 시 주변 차량을 날려버리는 초음파 포효!"
+                data-tip-en="🦖 Raptor Dino (❤️×5): 5 Hearts · High Vault Jump · Ultrasonic Roar!">
+          <div class="flex items-center justify-between">
+            <span class="text-2xl sm:text-3xl icon-pop">🦖</span>
+            <span id="mName-dino" class="font-ko-title text-xs">공룡</span>
+          </div>
+          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️❤️</div>
+          <div class="space-y-1 w-full">
+            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:83%"></div></div></div>
+            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:92%"></div></div></div>
+          </div>
+        </button>
+
+        <!-- Luxurious Metallic-Gold & Royal-Emerald START Crest Button -->
+        <button id="launchOpenWorldBtn" type="button" class="luxury-start-btn rounded-2xl px-3 py-2 flex flex-col items-center justify-center gap-1"
+                data-tip-ko="선택한 도시로 출격해 난폭한 몬스터 빌런을 추격합니다!"
+                data-tip-en="Launch into the city and hunt down the Villain Monster!">
+          <div class="w-9 h-9 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 border-2 border-white shadow-md flex items-center justify-center">
+            <svg viewBox="0 0 24 24" class="w-5 h-5 fill-emerald-950 ml-0.5"><polygon points="6,4 20,12 6,20"/></svg>
+          </div>
+          <span id="uiPlayBtnText" class="font-luxury font-black text-sm sm:text-base tracking-widest text-amber-100">START</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- WINDOW 2: VILLAIN RAMPAGE DEMO -> RIDER READY CINEMA BANNER           -->
+  <!-- ===================================================================== -->
+  <div id="bossIntroOverlay" class="hidden fixed inset-0 z-30 pointer-events-none flex flex-col justify-between">
+    <!-- Cinema Letterbox Top Bar -->
+    <div class="bg-gradient-to-b from-black/85 via-black/55 to-transparent pt-3 pb-6 px-5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span id="introActBadge" class="red-ribbon px-3 py-1 rounded-lg font-arcade text-xs tracking-wider">🚨 VILLAIN RAMPAGE</span>
+        <span id="introCityBadge" class="font-arcade text-xs text-amber-300">🇰🇷 SEOUL</span>
+      </div>
+      <span class="text-[11px] font-arcade text-amber-200/85 bg-black/50 border border-amber-400/40 rounded-full px-3 py-0.5">[SPACE] SKIP ▶</span>
+    </div>
+
+    <!-- Cinema Bottom Briefing Card -->
+    <div class="bg-gradient-to-t from-black/90 via-black/60 to-transparent pt-6 pb-7 px-4 flex justify-center">
+      <div class="tan-panel rounded-3xl overflow-hidden max-w-xl w-full">
+        <div class="hazard-strip h-2.5 w-full"></div>
+        <div class="px-5 py-3 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div id="introBossIcon" class="w-13 h-13 p-2 rounded-2xl wood-subslot flex items-center justify-center text-4xl shrink-0">🚘</div>
+            <div class="min-w-0">
+              <div id="introBossTitle" class="font-ko-title text-2xl sm:text-3xl text-amber-950 truncate">골드 사이버 리무진</div>
+              <div id="introMissionCallout" class="text-xs sm:text-sm font-black text-red-800 truncate">도심을 파괴하는 몬스터를 추격해 격파하라!</div>
+            </div>
+          </div>
+          <div id="introPhaseTag" class="gold-btn rounded-2xl px-3.5 py-2 font-arcade text-xs shrink-0">HUNT!</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- WINDOW 3: TACTILE ARCADE HUD + ENLARGED CLEAR CONTROLS UNDER HEARTS   -->
+  <!-- ===================================================================== -->
+  <div id="drivingHud" class="hidden fixed inset-0 z-20 pointer-events-none">
+    <!-- TOP-LEFT: PROMINENT MONSTER HP GAUGE + RED COMPASS ARROW -->
+    <div id="hudBossCard" class="fixed top-3 left-3 sm:top-4 sm:left-4 tan-panel rounded-2xl px-3.5 py-2.5 flex items-center gap-3 pointer-events-auto shadow-2xl"
+         data-tip-ko="상대 몬스터 체력 게이지! 슈퍼 대쉬(MAX BP)로 충돌하면 2배 데미지를 입힙니다!"
+         data-tip-en="Monster HP Gauge! Smash with SUPER DASH (MAX BP) for 2X Double Damage!">
+      <div class="relative w-12 h-12 rounded-full wood-subslot flex items-center justify-center shrink-0">
+        <svg id="hudRedCompassSvg" viewBox="0 0 64 64" class="w-9 h-9 drop-shadow-[0_2px_6px_rgba(239,68,68,0.95)]">
+          <polygon points="32,4 56,34 41,34 41,58 23,58 23,34 8,34" fill="#ef4444" stroke="#fff8eb" stroke-width="4" stroke-linejoin="round" />
+        </svg>
+      </div>
+
+      <div class="min-w-[192px] sm:min-w-[258px]">
+        <div class="flex items-center justify-between gap-2">
+          <span id="hudDestNameText" class="font-ko-title text-xs sm:text-sm text-red-900 truncate max-w-[165px]">💀 골드 리무진</span>
+          <span id="hudDestDistText" class="px-2 py-0.5 rounded-md bg-red-950 text-amber-300 font-arcade text-xs tabular-nums">60m</span>
+        </div>
+        <div class="bar-trough h-5 sm:h-6 w-full mt-1 relative flex items-center justify-center">
+          <div id="hudBossHpGhostBar" class="absolute inset-y-0 left-0 bg-amber-200/90 transition-all duration-500" style="width: 100%"></div>
+          <div id="hudBossHpBar" class="absolute inset-y-0 left-0 bar-fill-crimson transition-all duration-100" style="width: 100%"></div>
+          <span id="hudBossHitsLeft" class="relative z-10 font-arcade text-[11px] sm:text-xs text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)] tabular-nums">MONSTER HP 100%</span>
+        </div>
+        <div class="flex items-center justify-between mt-0.5">
+          <span id="hudBossStateBadge" class="text-[10px] font-arcade text-amber-900">💀 MONSTER HP</span>
+          <span id="hudBossRawHpText" class="text-[10px] font-arcade text-red-800 tabular-nums">155 / 155</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOP-CENTER: BLUE CLOCK CAPSULE -> <=30s GIANT RED DIGITS! -->
+    <div id="topCountdownWrap" class="fixed top-3 left-1/2 -translate-x-1/2 flex flex-col items-center">
+      <div id="topTimeNormalPill" class="flex items-center">
+        <div class="w-11 h-11 rounded-full bg-gradient-to-b from-sky-400 to-blue-700 border-[3px] border-amber-50 shadow-lg flex items-center justify-center z-10 -mr-3">
+          <svg viewBox="0 0 36 36" class="w-7 h-7">
+            <circle cx="18" cy="18" r="14" fill="#f0f9ff" stroke="#0284c7" stroke-width="2.5"/>
+            <line x1="18" y1="18" x2="18" y2="9" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round"/>
+            <line x1="18" y1="18" x2="25" y2="21" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="bar-trough h-9 w-32 sm:w-36 relative flex items-center justify-center pl-3 pr-2">
+          <div id="hudTimeBlueBar" class="absolute inset-y-0 left-0 bar-fill-blue transition-all duration-150" style="width: 100%"></div>
+          <span id="hudTimeLeftNum" class="relative z-10 font-arcade text-lg sm:text-xl text-white drop-shadow-[0_2px_0_rgba(8,47,73,0.95)] tabular-nums">60.0</span>
+        </div>
+      </div>
+
+      <div id="topRedUrgentStage" class="hidden flex flex-col items-center">
+        <div id="topGiantRedNum" class="font-arcade text-6xl sm:text-7xl leading-none giant-red-digits tabular-nums">30</div>
+      </div>
+
+      <!-- Live Broadcast English Sports Commentary & Co-Driver Encouragement Ticker! -->
+      <div id="liveCommentaryBar" class="hidden mt-1.5 px-3.5 py-1 rounded-full bg-slate-950/82 border border-amber-300/60 shadow-xl flex items-center gap-2 max-w-md">
+        <span id="commentarySpeakerBadge" class="px-2 py-0.5 rounded-full text-[10px] font-arcade bg-amber-400 text-amber-950 shrink-0">🎙️ CAST</span>
+        <span id="commentarySubtitleText" class="text-xs font-extrabold text-amber-50 truncate">Throttle down! Build up your momentum!</span>
+      </div>
+    </div>
+
+    <!-- TOP-RIGHT: PROMINENT PLAYER MY HP GAUGE + HEARTS + PAUSE/CAM/SOUND! -->
+    <div class="fixed top-3 right-3 sm:top-4 sm:right-4 flex flex-col items-end gap-2 pointer-events-auto">
+      <div class="flex items-start gap-2">
+        <div id="hudPlayerHpCard" class="tan-panel rounded-2xl px-3.5 py-2 min-w-[196px] sm:min-w-[254px] shadow-2xl"
+             data-tip-ko="나의 체력 게이지(MY HP)! 도로의 ? 아이템 박스에서 하트(+1)를 회복할 수 있습니다"
+             data-tip-en="Your Health Gauge (MY HP)! Smash '?' Mystery Boxes on the street to heal +1 Heart">
+          <div class="flex items-center justify-between gap-2">
+            <span id="hudMyHpTitle" class="font-arcade text-xs text-emerald-950">❤️ MY HP</span>
+            <span id="hudPlayerHpText" class="font-arcade text-xs text-red-700 tabular-nums">4.0 / 4</span>
+          </div>
+          <div class="bar-trough h-5 sm:h-6 w-full mt-1 relative flex items-center justify-center">
+            <div id="hudPlayerHpGhostBar" class="absolute inset-y-0 left-0 bg-rose-200/90 transition-all duration-500" style="width: 100%"></div>
+            <div id="hudPlayerHpBar" class="absolute inset-y-0 left-0 bar-fill-green transition-all duration-150" style="width: 100%"></div>
+            <span id="hudPlayerHpPctText" class="relative z-10 font-arcade text-[11px] sm:text-xs text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)] tabular-nums">MY HP 100%</span>
+          </div>
+          <div id="topRightHeartsRack" class="mt-1 flex items-center justify-end gap-0.5 flex-wrap"></div>
+        </div>
+        <button id="hudPauseBtn" type="button" class="gold-btn w-11 h-11 rounded-2xl flex items-center justify-center font-arcade text-base shrink-0"
+                data-tip-ko="일시정지 및 설정 메뉴 [Esc]"
+                data-tip-en="Pause & Options Menu [Esc]">||</button>
+      </div>
+
+      <!-- Enlarged Two Meaning-Clear Pills directly below Hearts (`🎥 시점/VIEW` + `🔊 사운드/SOUND`) -->
+      <div class="flex items-center gap-2">
+        <button id="camSwitchBtn" type="button" class="hud-action-pill h-10 px-3.5 rounded-2xl flex items-center gap-1.5 font-arcade text-xs"
+                data-tip-ko="카메라 시점 전환: 박진감 3인칭 ↔ 운전석 1인칭 [V]"
+                data-tip-en="Switch Camera View: 3rd-Person Chase ↔ Driver POV [V]">
+          <svg viewBox="0 0 24 24" class="w-5 h-5 fill-amber-950 shrink-0"><path d="M4 6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2.5l4-2.5v12l-4-2.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6z"/></svg>
+          <span id="hudCamLabel">3D CAM</span>
+        </button>
+
+        <button id="muteSwitchBtn" type="button" class="hud-action-pill h-10 px-3.5 rounded-2xl flex items-center gap-1.5 font-arcade text-xs"
+                data-tip-ko="배경음악 및 효과음·음성 전체 켜기/끄기"
+                data-tip-en="Mute or unmute all BGM, SFX & Voices">
+          <span id="muteIconSpan" class="text-base leading-none">🔊</span>
+          <span id="hudSoundLabel">SOUND ON</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Natural Opening Jump & Boost Action Guide Pill (Auto-hides after opening seconds!) -->
+    <div id="openingSkillCue" class="hidden fixed bottom-36 left-1/2 -translate-x-1/2 tan-panel rounded-2xl px-4 py-2 flex items-center gap-3 shadow-2xl">
+      <span id="skillCueBadge" class="red-ribbon px-2.5 py-1 rounded-xl font-arcade text-xs">SPACE</span>
+      <span id="skillCueText" class="font-ko-title text-sm sm:text-base text-amber-950">점프대 위에서 [SPACE] 톡! 점프!</span>
+    </div>
+
+    <div id="transientBanner" class="hidden fixed top-24 left-1/2 -translate-x-1/2 tan-panel rounded-2xl px-4 py-1.5 text-center">
+      <div id="transientMain" class="font-ko-title text-sm text-amber-950"></div>
+      <div id="transientSub" class="text-[10px] font-black text-amber-800"></div>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div class="fixed bottom-40 left-3 flex gap-1.5 pointer-events-auto md:hidden">
+      <button id="mLeftBtn" type="button" class="gold-btn w-12 h-12 rounded-2xl font-arcade text-base">◀</button>
+      <button id="mRightBtn" type="button" class="gold-btn w-12 h-12 rounded-2xl font-arcade text-base">▶</button>
+    </div>
+    <div class="fixed bottom-40 right-3 flex gap-1.5 pointer-events-auto md:hidden">
+      <button id="mJumpBtn" type="button" class="gold-btn px-3 h-12 rounded-2xl font-arcade text-xs">⬆</button>
+      <button id="mBoostBtn" type="button" class="gold-btn px-3 h-12 rounded-2xl font-arcade text-xs">⚡</button>
+      <button id="mBrakeBtn" type="button" class="gold-btn w-11 h-12 rounded-2xl font-arcade text-xs">▼</button>
+      <button id="mGasBtn" type="button" class="gold-btn w-14 h-12 rounded-2xl font-arcade text-sm">GO</button>
+    </div>
+
+    <!-- BOTTOM-LEFT: WOOD & GOLD RIM RADAR -->
+    <div class="fixed bottom-3 left-3 sm:bottom-4 sm:left-4 wood-panel rounded-full p-1.5 pointer-events-auto"
+         data-tip-ko="실시간 도시 레이더 (붉은 점: 도주 중인 빌런 몬스터)"
+         data-tip-en="Live City Radar (Pulsing red dot: Runaway Villain)">
+      <canvas id="openWorldMapCanvas" width="164" height="164" class="w-28 h-28 sm:w-36 sm:h-36 rounded-full block"></canvas>
+    </div>
+
+    <!-- BOTTOM-RIGHT: SPEEDOMETER + EXPLICIT BOOST POINT (BP) & SUPER DASH GAUGE -->
+    <div id="hudTachoCard" class="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 tan-panel rounded-2xl px-3.5 py-2.5 pointer-events-auto min-w-[196px] sm:min-w-[232px]"
+         data-tip-ko="대쉬는 30 BP 이상 필요하며 사용 시 소모됩니다. 100 MAX 달성 시 광속 SUPER DASH(몬스터 2배 타격) 발동!"
+         data-tip-en="Dash requires 30+ BP and drains while active. Reach 100 MAX for Lightspeed SUPER DASH (2X Monster Damage)!">
+      <div class="flex items-center justify-between gap-1 mb-1">
+        <div id="hudSurfaceBadge" class="px-2 py-0.5 rounded-lg text-[10px] font-arcade bg-slate-800 text-amber-100 border border-amber-400/40 truncate">🛣️ ASPHALT</div>
+        <div id="hudPenaltyPill" class="hidden red-ribbon rounded-lg px-2 py-0.5 text-[10px] font-arcade text-center">SLOW!</div>
+      </div>
+
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="text-xl icon-pop">⚡</span>
+        <div class="flex items-baseline gap-1">
+          <span id="hudSpeedNum" class="font-arcade text-4xl sm:text-5xl text-amber-950 tabular-nums leading-none">0</span>
+          <span class="font-arcade text-[11px] text-amber-800">KM/H</span>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between mt-1.5 mb-0.5">
+        <span class="font-arcade text-[10px] text-amber-950">⚡ BOOST POINT</span>
+        <span id="hudBoostPointText" class="font-arcade text-[10px] text-sky-800 tabular-nums">42 / 100 BP</span>
+      </div>
+      <div class="relative">
+        <div id="hudBoostSegments" class="wood-subslot rounded-xl p-1 flex items-center gap-0.5 h-4">
+          <div class="seg-pip lit-cyan"></div><div class="seg-pip lit-cyan"></div><div class="seg-pip lit-cyan"></div><div class="seg-pip lit-cyan"></div>
+          <div class="seg-pip lit-cyan"></div><div class="seg-pip lit-cyan"></div><div class="seg-pip lit-cyan"></div><div class="seg-pip lit-cyan"></div>
+          <div class="seg-pip lit-cyan"></div><div class="seg-pip lit-cyan"></div><div class="seg-pip lit-gold"></div><div class="seg-pip lit-gold"></div>
+        </div>
+        <div class="pointer-events-none absolute inset-y-0 left-[30%] w-0.5 bg-amber-100/85"></div>
+      </div>
+
+      <div class="mt-1 flex items-center justify-between text-[10px] font-arcade text-amber-950 tabular-nums">
+        <span id="hudRunTime">00:00.00</span>
+        <span id="hudBestTime" class="icon-pop">⭐ --</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- WINDOW 3B: MISSION COMPLETE HIGHLIGHT REPLAY CINEMA OVERLAY!          -->
+  <!-- ===================================================================== -->
+  <div id="highlightReplayOverlay" class="hidden fixed inset-0 z-30 pointer-events-none flex flex-col justify-between">
+    <!-- Top Broadcast Cinema Bar -->
+    <div class="bg-gradient-to-b from-black/90 via-black/65 to-transparent pt-4 pb-8 px-5 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="inline-flex items-center gap-1.5 bg-red-600/90 border-2 border-amber-200 px-3 py-1 rounded-full font-arcade text-xs text-white shadow-lg">
+          <span class="w-2.5 h-2.5 rounded-full bg-white animate-ping"></span>
+          <span>ACTION REPLAY</span>
+        </span>
+        <span id="replayCameraTag" class="font-arcade text-xs sm:text-sm text-amber-300 tracking-wider">SLOW-MO TAKEDOWN CAM</span>
+      </div>
+
+      <button id="skipReplayBtn" type="button" class="gold-btn pointer-events-auto rounded-full px-4 py-1.5 font-arcade text-xs">
+        RESULTS ▶
+      </button>
+    </div>
+
+    <!-- Center-Top Giant Gleaming MISSION COMPLETE Emblem (Revealed AFTER 3rd-person slow-mo Boss destruction!) -->
+    <div id="missionCompleteEmblemWrap" class="hidden flex flex-col items-center -mt-8">
+      <div class="mission-complete-banner text-center px-6 py-2 rounded-3xl bg-black/55 backdrop-blur-sm border-2 border-amber-300/80 shadow-2xl">
+        <div class="font-luxury font-black text-3xl sm:text-5xl text-transparent bg-clip-text bg-gradient-to-b from-fffbeb via-amber-300 to-amber-500 drop-shadow-[0_4px_0_rgba(69,26,3,0.95)] tracking-widest">
+          MISSION COMPLETE
+        </div>
+        <div id="replaySubCaption" class="font-arcade text-xs sm:text-sm text-cyan-300 tracking-widest mt-0.5">★ HIGHLIGHT REEL · SLOW MOTION ★</div>
+      </div>
+    </div>
+
+    <!-- Bottom Cinema Bar with Replay Timeline Progress -->
+    <div class="bg-gradient-to-t from-black/90 via-black/65 to-transparent pt-8 pb-5 px-6 flex items-center gap-4">
+      <span class="font-arcade text-xs text-amber-300 shrink-0">🎬 HIGHLIGHT</span>
+      <div class="bar-trough h-3 flex-1">
+        <div id="replayProgressBar" class="h-full bar-fill-blue transition-all duration-75" style="width:0%"></div>
+      </div>
+      <span id="replaySpeedBadge" class="font-arcade text-xs text-cyan-300 shrink-0">0.35x SLOW-MO</span>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- WINDOW 4: OPTIONS MODAL                                               -->
+  <!-- ===================================================================== -->
+  <div id="optionsModal" class="hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="tan-panel rounded-3xl w-72 sm:w-80 pt-3 pb-5 px-5 relative">
+      <div class="red-ribbon rounded-2xl py-2 px-6 text-center mx-auto -mt-6 mb-4 w-48">
+        <span id="optTitleRibbon" class="font-arcade text-xl tracking-wider">OPTIONS</span>
+      </div>
+
+      <div class="space-y-2.5 mb-4">
+        <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span class="font-arcade text-xs text-amber-100">🎵 BGM</span>
+          <button id="optBgmToggleBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">ON</button>
+        </div>
+        <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span class="font-arcade text-xs text-amber-100">🔊 SFX / VOICE</span>
+          <button id="optSfxToggleBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">ON</button>
+        </div>
+        <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span class="font-arcade text-xs text-amber-100">🌐 LANG</span>
+          <button id="optLangToggleBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">한국어</button>
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <button id="optResumeBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">RESUME</button>
+        <button id="optRestartBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">RESTART</button>
+        <button id="optExitBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">EXIT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- WINDOW 5: 3-STAR WOOD RESULT MODAL                                    -->
+  <!-- ===================================================================== -->
+  <div id="stageFinishModal" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="resultPosterBox" class="wood-panel rounded-3xl max-w-sm w-full pt-4 pb-5 px-5 text-center relative">
+      <div id="resStarsRow" class="flex items-end justify-center gap-2 -mt-10 mb-2">
+        <span id="resStar1" class="text-4xl drop-shadow-[0_4px_0_#451a03]">⭐</span>
+        <span id="resStar2" class="text-5xl -translate-y-1.5 drop-shadow-[0_4px_0_#451a03]">⭐</span>
+        <span id="resStar3" class="text-4xl drop-shadow-[0_4px_0_#451a03]">⭐</span>
+      </div>
+
+      <div class="hazard-strip h-2.5 w-full rounded-full mb-3"></div>
+
+      <div id="resStampBadge" class="font-arcade text-3xl text-amber-300 drop-shadow-[0_3px_0_#3b1704]">MISSION COMPLETE</div>
+      <div id="resTitle" class="font-ko-title text-lg text-amber-100 mt-0.5">골드 사이버 리무진</div>
+
+      <div class="mt-3 tan-panel rounded-2xl p-3 space-y-2">
+        <div class="flex items-center justify-between text-xs font-black">
+          <span class="font-arcade text-amber-950">🕒 TIME</span>
+          <span id="resCurTime" class="font-arcade text-lg text-amber-950 tabular-nums">00:22.40</span>
+        </div>
+        <div class="flex items-center justify-between text-xs font-black border-t border-amber-800/25 pt-1.5">
+          <span class="font-arcade text-amber-950"><span class="icon-pop">⭐</span> BEST</span>
+          <span id="resBestTime" class="font-arcade text-base text-red-700 tabular-nums">00:22.40</span>
+        </div>
+        <div id="resDeltaBox" class="red-ribbon rounded-xl py-1 px-2 text-xs font-arcade">★ NEW BEST ★</div>
+      </div>
+      <div id="resNextRandomBanner" class="hidden mt-2.5 rounded-xl py-1.5 px-3 bg-amber-950/95 border-2 border-amber-400/80 text-amber-200 text-xs font-black shadow"></div>
+
+      <div class="flex items-center justify-center gap-4 mt-4">
+        <button id="retryStageBtn" type="button" class="wood-round-btn w-14 h-14 rounded-full font-arcade text-2xl flex items-center justify-center" data-tip-ko="다시 도전" data-tip-en="Retry Stage">↻</button>
+        <button id="nextDestContinueBtn" type="button" class="luxury-start-btn w-16 h-16 rounded-full font-arcade text-2xl flex items-center justify-center" data-tip-ko="다음 도시 출격" data-tip-en="Next City">▶</button>
+        <button id="modalGlobeBtn" type="button" class="wood-round-btn w-14 h-14 rounded-full text-2xl flex items-center justify-center" data-tip-ko="지구본으로 돌아가기" data-tip-en="World Globe"><span class="icon-pop">🌍</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- WINDOW 6: HERSOFT GRAND ENDING CINEMA & ROLLING CREDITS!              -->
+  <!-- ===================================================================== -->
+  <div id="grandEndingCreditsModal" class="hidden fixed inset-0 z-50 bg-gradient-to-b from-slate-950 via-indigo-950/95 to-amber-950/90 backdrop-blur-md flex flex-col justify-between overflow-hidden p-4 sm:p-6">
+    <!-- Top Champion Header -->
+    <div class="relative z-10 flex items-center justify-between max-w-4xl w-full mx-auto pt-1">
+      <div class="flex items-center gap-2.5">
+        <span class="text-3xl drop-shadow-[0_3px_10px_rgba(250,204,21,0.9)]">👑</span>
+        <div>
+          <div class="font-luxury font-black text-lg sm:text-2xl text-amber-300 tracking-widest">GLOBERUN · WORLD CHAMPION</div>
+          <div id="endingSubHeader" class="text-xs font-bold text-cyan-200">ALL 17 WORLD REGIONS CONQUERED!</div>
+        </div>
+      </div>
+      <button id="closeEndingCreditsBtn" type="button" class="gold-btn rounded-full px-4 py-2 font-arcade text-xs sm:text-sm pointer-events-auto">
+        🌍 WORLD MAP
+      </button>
+    </div>
+
+    <!-- Center Scrolling Credits Viewport -->
+    <div class="relative flex-1 my-4 max-w-2xl w-full mx-auto overflow-hidden rounded-3xl border-2 border-amber-300/45 bg-black/55 shadow-2xl flex items-center justify-center">
+      <div id="creditsRollContainer" class="credits-roll-track w-full px-6 py-8 text-center space-y-7">
+        <div class="space-y-2">
+          <div class="text-xs font-arcade tracking-[0.3em] text-cyan-300">★ GRAND FINALE · ENDING CREDITS ★</div>
+          <div class="font-luxury font-black text-4xl sm:text-5xl text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-300 to-amber-500 tracking-widest">
+            GLOBERUN
+          </div>
+          <div class="text-sm font-bold text-amber-200/90">WORLD MONSTER CHASE TOUR</div>
+        </div>
+
+        <div class="py-4 px-6 rounded-2xl bg-amber-500/10 border border-amber-300/40 space-y-1.5">
+          <div class="text-xs font-arcade tracking-[0.25em] text-amber-300">PRESENTED &amp; DEVELOPED BY</div>
+          <div class="font-luxury font-black text-3xl sm:text-4xl text-white tracking-[0.22em] drop-shadow-[0_2px_12px_rgba(250,204,21,0.75)]">
+            HERSOFT
+          </div>
+        </div>
+
+        <div class="py-4 px-6 rounded-2xl bg-cyan-500/10 border border-cyan-300/40 space-y-1.5">
+          <div class="text-xs font-arcade tracking-[0.22em] text-cyan-300">SOLO GAME DESIGNER &amp; DIRECTOR · 1인 기획자</div>
+          <div class="font-luxury font-black text-2xl sm:text-3xl text-amber-200 tracking-wider">
+            Hyoungshick Kim
+          </div>
+        </div>
+
+        <div class="space-y-1.5 text-amber-100/90 text-sm">
+          <div class="text-xs font-arcade tracking-widest text-amber-400">VEHICLE DYNAMICS &amp; SURFACE PHYSICS</div>
+          <div>3D Rigid-Body Impact &amp; Multi-Surface Traction Engine</div>
+          <div class="text-xs text-slate-300">Asphalt · Loose Gravel · Shallow Ford · Off-Road Turf · Cosmic Hyper-Warp</div>
+        </div>
+
+        <div class="space-y-1.5 text-amber-100/90 text-sm">
+          <div class="text-xs font-arcade tracking-widest text-amber-400">WORLD TOUR REGIONS CONQUERED</div>
+          <div class="text-xs sm:text-sm leading-relaxed text-slate-200">
+            🇰🇷 Seoul Yeouido · 🇰🇷 Seoul Gwanghwamun · 🇰🇷 Busan Haeundae · 🇰🇷 Tongyeong Bay<br/>
+            🇯🇵 Tokyo Minato · 🇫🇷 Paris Eiffel · 🇬🇧 London Big Ben · 🇺🇸 NYC Manhattan<br/>
+            🇮🇹 Rome Colosseum · 🇺🇸 San Francisco Golden Gate · 🇮🇹 Tuscany Countryside · 🇨🇭 Swiss Alps Furka Pass
+          </div>
+        </div>
+
+        <div class="space-y-1.5 text-amber-100/90 text-sm">
+          <div class="text-xs font-arcade tracking-widest text-amber-400">ORIGINAL AI MUSIC &amp; LIVE ENGLISH CAST</div>
+          <div class="text-xs text-slate-200">Powered by Google Gemini Lyria 3.5 &amp; Multi-Voice Speech Studio</div>
+        </div>
+
+        <div class="pt-4 space-y-2">
+          <div class="text-2xl">🏆 🌟 🏎️ 🚲 🐎 🦛 🦖 🌟 🏆</div>
+          <div class="font-luxury font-black text-xl sm:text-2xl text-amber-300 tracking-widest">THANK YOU FOR PLAYING!</div>
+          <div class="text-xs font-arcade text-amber-200/80">© HERSOFT · Hyoungshick Kim · All Rights Reserved</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Studio Footer -->
+    <div class="relative z-10 text-center text-xs font-arcade text-amber-200/90 tracking-widest">
+      ★ HERSOFT · SOLO PLANNER &amp; CREATOR: HYOUNGSHICK KIM ★
+    </div>
+  </div>
+
+  <audio id="endingAudioPlayer" preload="auto" loop class="hidden"></audio>
+
+  <script>

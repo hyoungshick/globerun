@@ -1,0 +1,2153 @@
+    // =========================================================================
+    // 8. CITY-DISTINCTIVE OPEN WORLD, VILLAIN RAMPAGE INTRO DEMO ACTORS,
+    //    EVASIVE MONSTER BOSS AI & BALANCED COASTAL WATERFRONTS (BUSAN FIX!)
+    // =========================================================================
+    const world = {
+      nodes: [],
+      edges: [],
+      spatialGrid: {},
+      waterRects: [],
+      waterMeshes: [],
+      waterShaderMats: [],
+      watercraft: [],
+      animatedAttractions: [],
+      boss: null,
+      rampageVictims: [],
+      cloudGroups: [],
+      placeSprites: [],
+      destinations: [],
+      gpsPathPoints: [],
+      aiCars: [],
+      aiBikes: [],
+      aiPeds: [],
+      trams: [],
+      items: [],
+      narrowGates: [],
+      fordZones: [],
+      startEdgeRef: null,
+      asphaltMaterial: null
+    };
+
+    const GRID_CELL = 90;
+    function addEdgeToSpatialGrid(edgeIdx, e) {
+      const minGx = Math.floor((Math.min(e.ax, e.bx) - 24) / GRID_CELL);
+      const maxGx = Math.floor((Math.max(e.ax, e.bx) + 24) / GRID_CELL);
+      const minGz = Math.floor((Math.min(e.az, e.bz) - 24) / GRID_CELL);
+      const maxGz = Math.floor((Math.max(e.az, e.bz) + 24) / GRID_CELL);
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        for (let gz = minGz; gz <= maxGz; gz++) {
+          const k = `${gx},${gz}`;
+          if (!world.spatialGrid[k]) world.spatialGrid[k] = [];
+          world.spatialGrid[k].push(edgeIdx);
+        }
+      }
+    }
+
+    function projectLatLonMeters(lat, lon, lat0, lon0) {
+      const cosLat = Math.cos(lat0 * Math.PI / 180);
+      return {
+        x: (lon - lon0) * cosLat * 111320,
+        z: -(lat - lat0) * 110940
+      };
+    }
+
+    function getEffectiveBossSpec(city) {
+      if (city && city.boss) return city.boss;
+      return {
+        kind: 'bosozoku_gt',
+        emoji: '🚘',
+        name: `${(city && city.name) || '월드'} 팬텀 GT`,
+        nameEn: `${(city && (city.nameEn || city.name)) || 'World'} Phantom GT`,
+        primaryHex: 0xf43f5e,
+        accentHex: 0xfacc15,
+        baseMps: 30.5,
+        spdPct: 90,
+        armPct: 85
+      };
+    }
+
+    function getEffectiveCityAttractions(city) {
+      if (Array.isArray(city.attractions) && city.attractions.length >= 5) {
+        return city.attractions.slice(0, 5);
+      }
+      const signZ = (city.waterSide === 'south') ? 1 : -1;
+      const nm = city.nameEn || city.name;
+      return [
+        { kind: 'one_world_spire', icon: '🏙️', name: `${city.name} 타워`, nameEn: `${nm} Tower`, x: 92, z: -68 },
+        { kind: 'rainbow_fountain', icon: '⛲', name: `${city.name} 분수`, nameEn: `${nm} Fountain`, x: -120, z: -45 },
+        { kind: 'arc_de_triomphe', icon: '🏛️', name: `${city.name} 개선문`, nameEn: `${nm} Arch`, x: -145, z: 85 },
+        { kind: 'ferris_wheel_ride', icon: '🎡', name: `${city.name} 관람차`, nameEn: `${nm} Wheel`, x: 120, z: signZ * 136 },
+        { kind: 'hansando_lighthouse', icon: '⛵', name: `${city.name} 마리나`, nameEn: `${nm} Marina`, x: -90, z: signZ * 144 }
+      ];
+    }
+
+    function drapeSatelliteGroundTiles(originLat, originLon, parentGroup) {
+      const zoom = 16;
+      const n = Math.pow(2, zoom);
+      const latRad = originLat * Math.PI / 180;
+      const centerTileX = Math.floor(((originLon + 180) / 360) * n);
+      const centerTileY = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
+
+      function tileToLatLon(tx, ty) {
+        const lon = (tx / n) * 360 - 180;
+        const m = Math.PI - (2 * Math.PI * ty) / n;
+        const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(m) - Math.exp(-m)));
+        return { lat, lon };
+      }
+
+      const loader = new THREE.TextureLoader();
+      loader.setCrossOrigin('anonymous');
+
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dy = -2; dy <= 2; dy++) {
+          const tx = centerTileX + dx, ty = centerTileY + dy;
+          const nw = tileToLatLon(tx, ty), se = tileToLatLon(tx + 1, ty + 1);
+          const pNW = projectLatLonMeters(nw.lat, nw.lon, originLat, originLon);
+          const pSE = projectLatLonMeters(se.lat, se.lon, originLat, originLon);
+          const w = Math.abs(pSE.x - pNW.x), h = Math.abs(pSE.z - pNW.z);
+          const cx = (pNW.x + pSE.x) * 0.5, cz = (pNW.z + pSE.z) * 0.5;
+          const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+          loader.load(url, (tex) => {
+            const tilePlane = new THREE.Mesh(
+              new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
+              new THREE.MeshStandardMaterial({ map: tex, roughness: 0.90, depthWrite: false })
+            );
+            tilePlane.renderOrder = -9;
+            tilePlane.position.set(cx, -0.04, cz);
+            parentGroup.add(tilePlane);
+          }, undefined, () => {});
+        }
+      }
+    }
+
+    function buildStructuredOpenWorldBlueprint(city, attractionsList) {
+      const nodes = [], rawEdges = [], buildings = [];
+      const cols = 7, rows = 7, spacing = 128;
+      const startX = -((cols - 1) * spacing) * 0.5;
+      const startZ = -((rows - 1) * spacing) * 0.5;
+
+      const cityRoadNames = {
+        'seoul-yeouido': ['여의대로', '의사당대로', '국제금융로', '윤중로벚꽃길', '63로', '한강대교'],
+        'seoul-gwanghwamun': ['세종대로', '종로', '사직로', '율곡로', '청계천로'],
+        'busan-haeundae': ['해운대해변로', '구남로', '마린시티대로', '달맞이길', '광안대교'],
+        'tongyeong-coastal': ['도산일주로', '케이블카길', '강구안로', '동피랑길', '한려수도로'],
+        'tokyo-minato': ['Sakurada-dori', 'Shiba-dori', 'Roppongi-dori', 'Odaiba Bay'],
+        'paris-eiffel': ['Champs-Élysées', 'Quai Branly', 'Rue de Rivoli', 'Pont d’Iéna'],
+        'london-westminster': ['Whitehall', 'Westminster Br', 'Embankment', 'Piccadilly'],
+        'nyc-manhattan': ['Broadway', 'Wall Street', 'West St', '5th Avenue'],
+        'rome-colosseum': ['Via dei Fori', 'Via del Corso', 'Piazza di Trevi'],
+        'san-francisco-gg': ['Golden Gate Br', 'Lombard St', 'Marina Blvd', 'Market St'],
+        'tuscany-countryside': ['Strada Bianca', 'Via Val d’Orcia', 'Cypress Lane', 'Pienza Trail'],
+        'alps-furka-pass': ['Furkapass 19', 'Belvedere Hairpin', 'Glacier Ridge', 'Summit Pass']
+      };
+      const namePool = cityRoadNames[city.id] || ['Central Blvd', 'Riverside Dr', 'Landmark Ave'];
+      const isRuralOrMountain = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const jitterX = (r === 3 || c === 3) ? 0 : (((r * 17 + c * 31) % 16) - 8);
+          const jitterZ = (r === 3 || c === 3) ? 0 : (((r * 23 + c * 13) % 16) - 8);
+          nodes.push({ id: r * cols + c, x: startX + c * spacing + jitterX, z: startZ + r * spacing + jitterZ });
+        }
+      }
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const idx = r * cols + c;
+          const isGravelH = isRuralOrMountain ? (r !== 3) : (r === 1 || r === 5);
+          const isGravelV = isRuralOrMountain ? (c !== 3) : (c === 1);
+          if (c < cols - 1) rawEdges.push({ a: idx, b: idx + 1, halfW: r === 3 ? 11.4 : 9.2, name: namePool[r % namePool.length], surface: isGravelH ? 'gravel' : 'asphalt', hasTramRail: Boolean(city.hasTram && r === 3) });
+          if (r < rows - 1) rawEdges.push({ a: idx, b: idx + cols, halfW: c === 3 ? 11.4 : 9.2, name: namePool[(c + 3) % namePool.length], surface: isGravelV ? 'gravel' : 'asphalt', hasTramRail: Boolean(city.hasTram && c === 3) });
+        }
+      }
+      // 4 Narrow Shortcut Alleys (`자전거나 경주마만 통과할 수 있는 작은 길목`) + Grand Diagonal Boulevards!
+      for (let k = 0; k < cols - 1; k++) {
+        const isNarrowShortcut = (k === 1 || k === 2 || k === 4);
+        rawEdges.push({
+          a: k * cols + k,
+          b: (k + 1) * cols + (k + 1),
+          halfW: isNarrowShortcut ? 2.45 : 8.8,
+          name: isNarrowShortcut ? 'Shortcut Alley' : namePool[0],
+          surface: (isRuralOrMountain || k === 1) ? 'gravel' : 'asphalt',
+          isNarrow: isNarrowShortcut
+        });
+      }
+
+      for (let r = 0; r < rows - 1; r++) {
+        for (let c = 0; c < cols - 1; c++) {
+          if (city.waterSide !== 'south' && r === 0) continue;
+          if (city.waterSide === 'south' && r === rows - 2) continue;
+          if (r === 3 && c === 3) continue;
+          const cx = startX + (c + 0.5) * spacing, cz = startZ + (r + 0.5) * spacing;
+          const isOuterSuburban = (r === 0 || r === rows - 2 || c === 0 || c === cols - 2);
+          for (let qx = -1; qx <= 1; qx += 2) {
+            for (let qz = -1; qz <= 1; qz += 2) {
+              if (r === c && qx === qz) continue;
+              const bx = cx + qx * 31, bz = cz + qz * 31;
+              if (attractionsList.some((at) => Math.hypot(bx - at.x, bz - at.z) < 42)) continue;
+              const bw = 20 + ((r * 7 + c * 5) % 10), bd = 18 + ((r * 11 + c * 3) % 10);
+              const isCore = Math.abs(r - 3) <= 1 && Math.abs(c - 3) <= 1;
+              const bh = isCore ? (40 + ((r * 19 + c * 29 + qx * 7) % 46)) : (18 + ((r * 13 + c * 17) % 24));
+              buildings.push({
+                cx: bx, cz: bz, w: bw, d: bd, h: bh,
+                suburban: isOuterSuburban && !isCore,
+                seed: r * 13 + c * 7 + (qx > 0 ? 3 : 1) + (qz > 0 ? 5 : 0)
+              });
+            }
+          }
+        }
+      }
+      return { nodes, rawEdges, buildings };
+    }
+
+    function makePlaceLabelSprite(titleText, iconEmoji, borderHex) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 112;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(67, 35, 11, 0.92)';
+      ctx.strokeStyle = borderHex || '#fbbf24';
+      ctx.lineWidth = 7;
+      const r = 36;
+      ctx.beginPath();
+      ctx.moveTo(24 + r, 12); ctx.lineTo(488 - r, 12);
+      ctx.quadraticCurveTo(488, 12, 488, 12 + r);
+      ctx.lineTo(488, 84 - r);
+      ctx.quadraticCurveTo(488, 84, 488 - r, 84);
+      ctx.lineTo(270, 84); ctx.lineTo(256, 104); ctx.lineTo(242, 84);
+      ctx.lineTo(24 + r, 84);
+      ctx.quadraticCurveTo(24, 84, 24, 84 - r);
+      ctx.lineTo(24, 12 + r);
+      ctx.quadraticCurveTo(24, 12, 24 + r, 12);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#fff8eb';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${iconEmoji || '🏛️'} ${titleText}`.slice(0, 20), 256, 49);
+
+      const tex = new THREE.CanvasTexture(c);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sp.scale.set(25, 5.5, 1);
+      sp.renderOrder = 20;
+      return sp;
+    }
+
+    function makeHighwayGantryPortal(roadName, attrName, halfW) {
+      const grp = new THREE.Group();
+      const span = (halfW + 1.8) * 2;
+      const clearH = 6.6;
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.68, roughness: 0.32 });
+
+      [-span * 0.5, span * 0.5].forEach((px) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, clearH + 1.2, 10), steelMat);
+        post.position.set(px, (clearH + 1.2) * 0.5, 0); post.castShadow = true;
+        grp.add(post);
+      });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 0.5, 0.36, 0.36), steelMat);
+      beam.position.set(0, clearH + 0.7, 0);
+      grp.add(beam);
+
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 160;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#047857'; ctx.fillRect(0, 0, 512, 160);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 496, 144);
+      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 36px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(`⬆ ${roadName.slice(0, 12)}`, 256, 58);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 28px sans-serif';
+      ctx.fillText(`🏛️ ${attrName.slice(0, 14)} ➡`, 256, 118);
+
+      const boardW = Math.min(span - 1.6, 9.6);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(boardW, 2.35, 0.20), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+      board.position.set(-0.6, clearH + 0.65, 0);
+      grp.add(board);
+      return grp;
+    }
+
+    async function fetchRealOsmOpenWorld(lat, lon) {
+      const query = `[out:json][timeout:6];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|pedestrian"](around:740,${lat},${lon});way["building"](around:580,${lat},${lon}););out body geom 650;`;
+      const mirrors = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+      for (let m = 0; m < mirrors.length; m++) {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 4600);
+          const res = await fetch(mirrors[m], { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: ctrl.signal });
+          clearTimeout(timer);
+          if (!res.ok) continue;
+          const json = await res.json();
+          if (json && Array.isArray(json.elements) && json.elements.length > 12) return json.elements;
+        } catch (err) {}
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 8B. VILLAIN RAMPAGE DEMO ACTORS + EVASIVE MONSTER BOSS AI!
+    // =========================================================================
+    function computeAdaptiveSkillMultiplier() {
+      const tel = app.telemetry || {};
+      const speedSkill = Math.min(1.15, Math.max(0.75, tel.avgSpeedRatio || 0.88));
+      const hitBonus = Math.min(0.06, (tel.cleanHits || 0) * 0.02);
+      const crashRelief = Math.min(0.10, (tel.crashesTaken || 0) * 0.035);
+      return Math.max(0.90, Math.min(1.08, 0.97 + (speedSkill - 0.88) * 0.25 + hitBonus - crashRelief));
+    }
+
+    // Spawns dedicated Civilian Cars & Pedestrians right ahead of the Villain for the Stage-Start Rampage Cutscene!
+    function spawnVillainRampageDemoActors(parentGroup, e) {
+      world.rampageVictims = [];
+      if (!e || !world.boss) return;
+
+      const ux = e.dx / Math.max(1, e.len), uz = e.dz / Math.max(1, e.len);
+      const yaw = Math.atan2(ux, uz);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.5 });
+
+      // 2 Victim Civilian Cars parked/cruising in Villain's path (`+14m` and `+28m` ahead of Boss)
+      [14, 28].forEach((aheadM, idx) => {
+        const cg = new THREE.Group();
+        const col = idx === 0 ? 0x38bdf8 : 0xfbbf24;
+        const bodyMat = makeGlossyMat(col);
+        const low = new THREE.Mesh(makeDeformableBoxGeo(1.82, 0.55, 4.1, 5, 2, 7), bodyMat); low.position.y = 0.60;
+        const cab = new THREE.Mesh(makeDeformableBoxGeo(1.52, 0.48, 1.9, 4, 2, 4), bodyMat); cab.position.set(0, 1.08, -0.1);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.38, 1.7), glassMat); win.position.copy(cab.position);
+        cg.add(low, cab, win);
+        [[-0.9, 0.35, 1.25], [0.9, 0.35, 1.25], [-0.9, 0.35, -1.25], [0.9, 0.35, -1.25]].forEach(([wx, wy, wz]) => {
+          const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.25, 12).rotateZ(Math.PI / 2), wheelMat);
+          wh.position.set(wx, wy, wz); cg.add(wh);
+        });
+        cg.userData = { deformMeshes: [low, cab], crumpleCount: 0 };
+        const lat = (idx === 0 ? -1.1 : 1.2);
+        const vx = world.boss.x + ux * aheadM + e.nx * lat;
+        const vz = world.boss.z + uz * aheadM + e.nz * lat;
+        cg.position.set(vx, 0.04, vz);
+        cg.rotation.y = yaw + (idx === 0 ? 0.18 : -0.15);
+        parentGroup.add(cg);
+        world.rampageVictims.push({
+          kind: 'car', mesh: cg, x: vx, y: 0.04, z: vz, colorHex: col,
+          struck: false, vx: 0, vy: 0, vz: 0, spinX: 0, spinY: 0, spinZ: 0
+        });
+      });
+
+      // 5 Crosswalk Pedestrians fleeing/sent tumbling as the Villain barrels through!
+      const pedCols = [0xf472b6, 0x34d399, 0x60a5fa, 0xfacc15, 0xa78bfa];
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.55 });
+      for (let p = 0; p < 5; p++) {
+        const pg = new THREE.Group();
+        const cMat = makeGlossyMat(pedCols[p % pedCols.length]);
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.18, 0.62, 10), cMat); torso.position.y = 1.05;
+        const hd = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), skinMat); hd.position.y = 1.56;
+        pg.add(torso, hd);
+        const aheadM = 9 + p * 5.2;
+        const lat = (p % 2 === 0 ? -1 : 1) * (1.8 + (p % 3) * 0.7);
+        const px = world.boss.x + ux * aheadM + e.nx * lat;
+        const pz = world.boss.z + uz * aheadM + e.nz * lat;
+        pg.position.set(px, 0.05, pz);
+        parentGroup.add(pg);
+        world.rampageVictims.push({
+          kind: 'ped', mesh: pg, x: px, y: 0.05, z: pz, sideSign: (p % 2 === 0 ? -1 : 1),
+          struck: false, vx: 0, vy: 0, vz: 0, spinX: 0, spinY: 0, spinZ: 0
+        });
+      }
+    }
+
+    function spawnRunawayCityBoss(parentGroup, city, startEdge) {
+      const spec = getEffectiveBossSpec(city);
+      const bossMesh = CityBossFactory.buildBoss3D(spec);
+      const eIdx = Math.max(0, world.edges.indexOf(startEdge));
+      const e = world.edges[eIdx] || world.edges[0];
+
+      // Start Boss at t = 0.22 so Act 1 Villain Rampage drives forward to ~0.52 while smashing cars & pedestrians!
+      const startT = 0.22;
+      const bx = e ? (e.ax + e.dx * startT) : 0;
+      const bz = e ? (e.az + e.dz * startT) : 24;
+      const yaw = e ? Math.atan2(e.dx, e.dz) : 0;
+
+      bossMesh.position.set(bx, 0.04, bz);
+      bossMesh.rotation.y = yaw;
+      parentGroup.add(bossMesh);
+
+      world.boss = {
+        spec,
+        mesh: bossMesh,
+        edgeIdx: eIdx,
+        dir: 1,
+        t: startT,
+        x: bx,
+        y: 0.04,
+        z: bz,
+        yaw,
+        hp: Math.round(CHALLENGE_PROFILE.bossHp * (1.0 + (app.currentStageStep || 0) * 0.025)),
+        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * (1.0 + (app.currentStageStep || 0) * 0.025)),
+        baseMps: spec.baseMps || 30.5,
+        curSpd: 0,
+        aiState: 'CRUISE',
+        dashTimer: 0,
+        dashCooldown: CHALLENGE_PROFILE.dashInterval * 0.55,
+        escapeSurgeTimer: 0,
+        uturnTimer: 0,
+        uturnStartYaw: yaw,
+        uturnCooldown: CHALLENGE_PROFILE.uturnCooldown * 0.65,
+        dodgeCooldown: 1.5,
+        laneOffset: 0,
+        targetLaneOffset: 0,
+        knockVx: 0,
+        knockVz: 0,
+        stunTimer: 0,
+        spinEffect: 0,
+        smokeClock: 0,
+        transformLerp: 0,
+        isTransformed: false,
+        walkPhase: 0,
+        weaponCooldown: 3.2,
+        defeated: false,
+        flyVy: 0
+      };
+
+      spawnVillainRampageDemoActors(parentGroup, e);
+    }
+
+    function updateVillainRampageDemo(dt, nowSec) {
+      const b = world.boss;
+      if (!b || !b.mesh) return;
+      const e = world.edges[b.edgeIdx];
+      if (!e) return;
+
+      // During Act 1 (`bossIntroElapsed < 2.75s`), Villain roars down the street smashing cars & scattering pedestrians!
+      if (app.bossIntroElapsed < 2.85) {
+        const rampageSpd = 17.5;
+        b.t = Math.min(0.58, b.t + (rampageSpd * dt) / Math.max(15, e.len));
+        const swerve = Math.sin(nowSec * 5.2) * 1.45; // Aggressive menacing swerve toward victims!
+        b.x = e.ax + e.dx * b.t + e.nx * swerve;
+        b.z = e.az + e.dz * b.t + e.nz * swerve;
+        b.yaw = Math.atan2(e.dx, e.dz) + Math.cos(nowSec * 5.2) * 0.12;
+        b.mesh.position.set(b.x, 0.04, b.z);
+        b.mesh.rotation.y = b.yaw;
+        b.mesh.userData.wheels.forEach((w) => { w.rotation.x += rampageSpd * dt * 2.5; });
+        if (b.mesh.userData.nitroBlueMat) b.mesh.userData.nitroBlueMat.opacity = 0.92;
+        if (Math.random() < 0.55) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 2.6, 0.28, b.z - Math.cos(b.yaw) * 2.6, 0xf97316);
+
+        // Check collisions between Rampaging Villain and Demo Cars / Pedestrians!
+        world.rampageVictims.forEach((v) => {
+          if (!v.struck) {
+            const dist = Math.hypot(v.x - b.x, v.z - b.z);
+            const trigDist = v.kind === 'car' ? 4.4 : 4.8;
+            if (dist < trigDist) {
+              v.struck = true;
+              const latSign = v.sideSign || (Math.random() > 0.5 ? 1 : -1);
+              if (v.kind === 'car') {
+                CrumpleEngine.deformVehicle(v.mesh, b.x, b.z, 1.35, 0.85);
+                FXPool.spawnMetalDebris(v.x, 1.2, v.z, v.colorHex, 0xfacc15, 14);
+                FXPool.spawnBurst(v.x, 1.3, v.z, 0xfde047, 26);
+                FXPool.spawnShockwave(v.x, 0.25, v.z, 0xef4444, 7.0);
+                SoundStudio.playHeavyMetalCrash(1.1, false);
+                v.vx = e.nx * latSign * 15 + Math.sin(b.yaw) * 12;
+                v.vy = 12.5;
+                v.vz = e.nz * latSign * 15 + Math.cos(b.yaw) * 12;
+                v.spinX = 5.5; v.spinY = 9.5 * latSign; v.spinZ = 6.5;
+              } else {
+                // Pedestrian dives/tumbles dramatically out of harm's way!
+                FXPool.spawnShockwave(v.x, 0.2, v.z, 0xfef08a, 3.2);
+                v.vx = e.nx * latSign * 13.5;
+                v.vy = 8.5;
+                v.vz = e.nz * latSign * 13.5;
+                v.spinZ = -latSign * 9.0;
+              }
+            }
+          } else {
+            v.vy -= 25.0 * dt;
+            v.x += v.vx * dt;
+            v.y = Math.max(0.08, v.y + v.vy * dt);
+            v.z += v.vz * dt;
+            if (v.y <= 0.09 && v.vy < 0) {
+              v.vy = -v.vy * 0.35;
+              v.vx *= 0.68; v.vz *= 0.68;
+              v.spinX *= 0.6; v.spinZ *= 0.6;
+            }
+            v.mesh.position.set(v.x, v.y, v.z);
+            v.mesh.rotation.x += v.spinX * dt;
+            v.mesh.rotation.y += v.spinY * dt;
+            v.mesh.rotation.z += v.spinZ * dt;
+          }
+        });
+      } else {
+        // Act 2 (`2.85s .. 4.35s`): Villain idles menacingly up the street while Camera showcases YOUR Rider revving!
+        b.mesh.userData.wheels.forEach((w) => { w.rotation.x += dt * 16; });
+        world.rampageVictims.forEach((v) => {
+          if (v.struck && v.y > 0.1) {
+            v.vy -= 25.0 * dt;
+            v.y = Math.max(0.08, v.y + v.vy * dt);
+            v.mesh.position.y = v.y;
+          }
+        });
+      }
+    }
+
+    function buildDistantHorizonPanorama(city, parentGroup) {
+      const isMountain = city.regionType === 'mountain_pass';
+      const isRural = city.regionType === 'countryside';
+      const isDesert = city.id === 'cairo-giza' || city.id === 'dubai-downtown';
+      const hillHex = isMountain ? 0x475569 : (isDesert ? 0xb45309 : (isRural ? 0x3f6212 : 0x1e3a5f));
+      const hillMat = new THREE.MeshStandardMaterial({ color: hillHex, roughness: 0.88, fog: true });
+      const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+      const towerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x0f172a, roughness: 0.5 });
+      const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfde047, fog: false });
+
+      // 360° Horizon Ridges & Distant City Skyline Silhouette
+      const count = 40;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2;
+        const dist = 590 + (i % 3) * 55;
+        const hx = Math.cos(ang) * dist, hz = Math.sin(ang) * dist;
+        if (!isRural && !isMountain && i % 2 === 0 && city.id !== 'cairo-giza') {
+          const th = 55 + ((i * 29) % 95);
+          const tw = 24 + (i % 4) * 8;
+          const bldg = new THREE.Mesh(new THREE.BoxGeometry(tw, th, tw), towerMat);
+          bldg.position.set(hx, th * 0.5 - 2, hz);
+          bldg.lookAt(0, th * 0.5, 0);
+          parentGroup.add(bldg);
+          if (th > 95) {
+            const bcn = new THREE.Mesh(new THREE.SphereGeometry(1.6, 6, 6), beaconMat);
+            bcn.position.set(hx, th + 2, hz);
+            parentGroup.add(bcn);
+          }
+        } else {
+          const mh = isMountain ? (135 + (i % 5) * 38) : (65 + (i % 4) * 26);
+          const mr = isMountain ? 92 : 78;
+          const pk = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), hillMat);
+          pk.position.set(hx, mh * 0.46 - 4, hz);
+          parentGroup.add(pk);
+          if (isMountain || (i % 7 === 0 && !isDesert && !isRural)) {
+            const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.38, mh * 0.38, 7), snowCapMat);
+            cap.position.set(hx, mh * 0.78 - 4, hz);
+            parentGroup.add(cap);
+          }
+        }
+      }
+
+      // 16 Animated Soaring 3D Sky Birds!
+      const birdMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      for (let b = 0; b < 16; b++) {
+        const bg = new THREE.Group();
+        const wL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.42), birdMat); wL.position.x = -0.7;
+        const wR = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.42), birdMat); wR.position.x = 0.7;
+        bg.add(wL, wR);
+        const r = 85 + (b % 5) * 42, a = (b / 16) * Math.PI * 2;
+        bg.position.set(Math.cos(a) * r, 36 + (b % 4) * 9, Math.sin(a) * r);
+        parentGroup.add(bg);
+        world.skyBirds.push({ grp: bg, wL, wR, ang: a, rad: r, y: bg.position.y, spd: 0.16 + (b % 3) * 0.05, phase: b });
+      }
+    }
+
+    // Catastrophic 3D Boss Disassembly Shatter Engine (`마지막 격파 시 산산조각 분해 폭발!`)!
+    function shatterBossIntoPieces(b) {
+      if (!b || !b.mesh || b.shatteredCompletely) return;
+      b.shatteredCompletely = true;
+      b.mesh.updateMatrixWorld(true);
+      const centerW = new THREE.Vector3(b.x, Math.max(1.8, b.y + 2.2), b.z);
+
+      // 1) Detach EVERY real 3D mesh from Boss chassis (wheels, legs, hull, cabin, wings, rotors, horns, turrets!)
+      const chassisRoot = (b.mesh.userData && b.mesh.userData.chassis) ? b.mesh.userData.chassis : b.mesh;
+      const realMeshes = [];
+      chassisRoot.traverse((ch) => {
+        if (ch.isMesh && ch.visible && !ch.userData.noShadow && realMeshes.length < 38) {
+          realMeshes.push(ch);
+        }
+      });
+
+      realMeshes.forEach((srcM, idx) => {
+        const wPos = new THREE.Vector3();
+        const wQuat = new THREE.Quaternion();
+        const wScale = new THREE.Vector3();
+        srcM.getWorldPosition(wPos);
+        srcM.getWorldQuaternion(wQuat);
+        srcM.getWorldScale(wScale);
+
+        const piece = new THREE.Mesh(srcM.geometry, srcM.material);
+        piece.position.copy(wPos);
+        piece.quaternion.copy(wQuat);
+        piece.scale.copy(wScale).multiplyScalar(0.92);
+        cityWorldGroup.add(piece);
+
+        let dirX = wPos.x - centerW.x, dirZ = wPos.z - centerW.z;
+        const dLen = Math.hypot(dirX, dirZ);
+        if (dLen < 0.25) {
+          const randA = (idx / Math.max(1, realMeshes.length)) * Math.PI * 2;
+          dirX = Math.cos(randA); dirZ = Math.sin(randA);
+        } else {
+          dirX /= dLen; dirZ /= dLen;
+        }
+        const outSpd = 17.5 + Math.random() * 25.0;
+        const impFwdX = Math.sin(app.heading || 0) * 11.5;
+        const impFwdZ = Math.cos(app.heading || 0) * 11.5;
+        world.flyingArmorParts.push({
+          mesh: piece,
+          vx: dirX * outSpd + impFwdX + (Math.random() - 0.5) * 8,
+          vy: 11.5 + Math.random() * 17.5,
+          vz: dirZ * outSpd + impFwdZ + (Math.random() - 0.5) * 8,
+          rx: (Math.random() - 0.5) * 18,
+          ry: (Math.random() - 0.5) * 18,
+          rz: (Math.random() - 0.5) * 18,
+          smokeTrail: (idx % 3 === 0),
+          life: 8.0
+        });
+      });
+
+      // 2) Add 22 Jagged Molten-Rimmed Hull Shards & Glowing Core Chunks!
+      const moltenMat = new THREE.MeshStandardMaterial({ color: b.spec.primaryHex || 0xfacc15, emissive: 0xf97316, emissiveIntensity: 0.65, metalness: 0.7, roughness: 0.25 });
+      const glassShardMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, fog: false });
+      for (let s = 0; s < 26; s++) {
+        const isGlass = s >= 16;
+        const shGeo = isGlass ? new THREE.TetrahedronGeometry(0.42 + Math.random() * 0.35, 0) : new THREE.OctahedronGeometry(0.55 + Math.random() * 0.65, 0);
+        const shMesh = new THREE.Mesh(shGeo, isGlass ? glassShardMat : moltenMat);
+        shMesh.scale.set(1.3, 0.55, 1.0);
+        shMesh.position.set(centerW.x + (Math.random() - 0.5) * 2.5, centerW.y + (Math.random() - 0.5) * 1.8, centerW.z + (Math.random() - 0.5) * 2.5);
+        cityWorldGroup.add(shMesh);
+        const a = Math.random() * Math.PI * 2;
+        const sp = 20 + Math.random() * 26;
+        world.flyingArmorParts.push({
+          mesh: shMesh,
+          vx: Math.cos(a) * sp,
+          vy: 12 + Math.random() * 18,
+          vz: Math.sin(a) * sp,
+          rx: (Math.random() - 0.5) * 24,
+          ry: (Math.random() - 0.5) * 24,
+          rz: (Math.random() - 0.5) * 24,
+          smokeTrail: !isGlass && (s % 2 === 0),
+          life: 7.5
+        });
+      }
+
+      // 3) Expanding 3D Golden-Crimson Fireball Sphere + Hide Intact Boss Body!
+      const fbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+      const fbMesh = new THREE.Mesh(new THREE.SphereGeometry(2.2, 18, 14), fbMat);
+      fbMesh.position.copy(centerW);
+      cityWorldGroup.add(fbMesh);
+      world.shatterFireballs.push({ mesh: fbMesh, mat: fbMat, age: 0, maxAge: 1.15 });
+
+      b.mesh.visible = false;
+      FXPool.spawnBurst(centerW.x, centerW.y, centerW.z, 0xfef08a, 85);
+      FXPool.spawnBurst(centerW.x, centerW.y + 0.8, centerW.z, 0xff2a55, 65);
+      FXPool.spawnShockwave(centerW.x, 0.4, centerW.z, 0xfacc15, 24.0);
+      FXPool.spawnShockwave(centerW.x, 1.6, centerW.z, 0xe879f9, 18.0);
+    }
+
+    function detachBossArmorPanelsForHp(b, forceAll) {
+      if (!b || !b.mesh || !b.mesh.userData || !Array.isArray(b.mesh.userData.detachablePanels)) return;
+      const hpFrac = Math.max(0, b.hp / Math.max(1, b.maxHp));
+      b.mesh.updateMatrixWorld(true);
+      b.mesh.userData.detachablePanels.forEach((ap, idx) => {
+        if (ap.detached) return;
+        if (forceAll || hpFrac <= ap.hpThresh) {
+          ap.detached = true;
+          const wPos = new THREE.Vector3();
+          ap.mesh.getWorldPosition(wPos);
+          ap.mesh.visible = false;
+          const flyMesh = new THREE.Mesh(ap.mesh.geometry.clone(), ap.mesh.material);
+          flyMesh.scale.setScalar(1.92);
+          flyMesh.position.copy(wPos);
+          cityWorldGroup.add(flyMesh);
+          const ang = Math.random() * Math.PI * 2;
+          const spdOut = 10 + Math.random() * 14;
+          world.flyingArmorParts.push({
+            mesh: flyMesh,
+            vx: Math.cos(ang) * spdOut,
+            vy: 9.5 + Math.random() * 8.5,
+            vz: Math.sin(ang) * spdOut,
+            rx: (Math.random() - 0.5) * 14,
+            ry: (Math.random() - 0.5) * 14,
+            rz: (Math.random() - 0.5) * 14,
+            life: 6.5
+          });
+          FXPool.spawnBurst(wPos.x, wPos.y, wPos.z, 0xf97316, 18);
+        }
+      });
+    }
+
+    function spawnBossWeaponProjectile(b) {
+      if (!b || !cityWorldGroup) return;
+      const wKind = (b.spec && b.spec.weaponKind) || 'plasma';
+      const colHex = wKind === 'cryo' ? 0x38bdf8 : (wKind === 'fire_arrow' ? 0xf97316 : (wKind === 'mine' ? 0xef4444 : 0xe879f9));
+      const pGrp = new THREE.Group();
+      const orb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.85, 1),
+        new THREE.MeshBasicMaterial({ color: colHex, fog: false })
+      );
+      orb.position.y = 1.05;
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(1.25, 0.12, 8, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, fog: false })
+      );
+      halo.position.y = 1.05;
+      const warnRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.45, 2.05, 24).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: false })
+      );
+      warnRing.position.y = 0.08;
+      pGrp.add(orb, halo, warnRing);
+      pGrp.userData = { orb, halo };
+
+      const backX = -Math.sin(b.yaw), backZ = -Math.cos(b.yaw);
+      const sx = b.x + backX * 4.2, sz = b.z + backZ * 4.2;
+      pGrp.position.set(sx, b.y || 0.04, sz);
+      cityWorldGroup.add(pGrp);
+
+      // Aim generally backward along street with slight spread so player can clearly see & dodge it!
+      const spread = (Math.random() - 0.5) * 0.26;
+      const dirAng = Math.atan2(backX, backZ) + spread;
+      const projSpd = wKind === 'mine' ? 4.5 : 14.5;
+      world.bossProjectiles.push({
+        mesh: pGrp,
+        x: sx,
+        z: sz,
+        vx: Math.sin(dirAng) * projSpd,
+        vz: Math.cos(dirAng) * projSpd,
+        life: 4.8,
+        active: true
+      });
+      SoundStudio.playBossWeaponFireSFX();
+    }
+
+    function updateBossProjectilesAndFlyingArmor(dt) {
+      if (Array.isArray(world.flyingArmorParts)) {
+        for (let i = world.flyingArmorParts.length - 1; i >= 0; i--) {
+          const fp = world.flyingArmorParts[i];
+          fp.life -= dt;
+          if (fp.life <= 0) {
+            if (fp.mesh.parent) fp.mesh.parent.remove(fp.mesh);
+            world.flyingArmorParts.splice(i, 1);
+            continue;
+          }
+          fp.vy -= 24.0 * dt;
+          fp.mesh.position.x += fp.vx * dt;
+          fp.mesh.position.y += fp.vy * dt;
+          fp.mesh.position.z += fp.vz * dt;
+          fp.mesh.rotation.x += fp.rx * dt;
+          fp.mesh.rotation.y += fp.ry * dt;
+          fp.mesh.rotation.z += fp.rz * dt;
+          if (fp.smokeTrail && Math.random() < 0.42) {
+            FXPool.spawnDamageSmoke(fp.mesh.position.x, fp.mesh.position.y, fp.mesh.position.z, Math.random() > 0.35 ? 0x1e293b : 0xf97316);
+          }
+          if (fp.mesh.position.y < 0.25 && fp.vy < 0) {
+            fp.mesh.position.y = 0.25;
+            fp.vy = -fp.vy * 0.48;
+            fp.vx *= 0.74;
+            fp.vz *= 0.74;
+            FXPool.spawnBurst(fp.mesh.position.x, 0.3, fp.mesh.position.z, 0xfde047, 7);
+          }
+        }
+      }
+      if (Array.isArray(world.shatterFireballs)) {
+        for (let f = world.shatterFireballs.length - 1; f >= 0; f--) {
+          const fb = world.shatterFireballs[f];
+          fb.age += dt;
+          const p = fb.age / fb.maxAge;
+          if (p >= 1.0) {
+            if (fb.mesh.parent) fb.mesh.parent.remove(fb.mesh);
+            world.shatterFireballs.splice(f, 1);
+            continue;
+          }
+          const sc = 1.0 + p * 5.8;
+          fb.mesh.scale.setScalar(sc);
+          fb.mat.color.setHex(p < 0.35 ? 0xffffff : (p < 0.7 ? 0xfbbf24 : 0xef4444));
+          fb.mat.opacity = (1.0 - p) * 0.90;
+        }
+      }
+      if (Array.isArray(world.bossProjectiles)) {
+        for (let i = world.bossProjectiles.length - 1; i >= 0; i--) {
+          const pr = world.bossProjectiles[i];
+          pr.life -= dt;
+          if (!pr.active || pr.life <= 0) {
+            if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
+            world.bossProjectiles.splice(i, 1);
+            continue;
+          }
+          pr.x += pr.vx * dt;
+          pr.z += pr.vz * dt;
+          pr.mesh.position.x = pr.x;
+          pr.mesh.position.z = pr.z;
+          pr.mesh.userData.orb.rotation.y += dt * 6.5;
+          pr.mesh.userData.halo.rotation.x += dt * 7.5;
+        }
+      }
+    }
+
+    function updateRunawayBossAI(dt, nowSec) {
+      updateBossProjectilesAndFlyingArmor(dt);
+      const b = world.boss;
+      if (!b || !b.mesh) return;
+      const tDict = I18N[app.lang] || I18N.ko;
+      const ud = b.mesh.userData;
+
+      if (ud.bossArrow && !b.defeated) {
+        ud.bossArrow.rotation.y += dt * 4.4;
+        ud.bossArrow.position.y = 10.6 + Math.sin(nowSec * 6.5) * 0.95;
+      }
+      if (ud.bossGroundRing && !b.defeated) {
+        ud.bossGroundRing.scale.setScalar(1.0 + Math.sin(nowSec * 8.5) * 0.16);
+      }
+      if (app.mode === 'driving' && !b.defeated) {
+        b.trailClock = (b.trailClock || 0) - dt;
+        if (b.trailClock <= 0) {
+          b.trailClock = 0.22;
+          FXPool.spawnShockwave(b.x, 0.14, b.z, 0xff2a55, 4.8);
+        }
+      }
+
+      if (b.defeated) {
+        if (ud.bossArrow) ud.bossArrow.visible = false;
+        if (ud.bossSkyPillar) ud.bossSkyPillar.visible = false;
+        if (ud.bossSkyCore) ud.bossSkyCore.visible = false;
+        if (ud.bossGroundRing) ud.bossGroundRing.visible = false;
+
+        b.flyVy -= 19.5 * dt;
+        const minDefeatY = b.bridgeRingOut ? -5.5 : 0.75;
+        if (b.y + b.flyVy * dt <= minDefeatY && b.flyVy < -3.0 && !b.bridgeRingOut) {
+          b.y = minDefeatY;
+          b.flyVy = -b.flyVy * 0.36; // Heavy metallic ground bounce!
+          FXPool.spawnBurst(b.x, 1.2, b.z, 0xf97316, 32);
+          FXPool.spawnShockwave(b.x, 0.25, b.z, 0xfacc15, 11.0);
+        } else {
+          b.y = Math.max(minDefeatY, b.y + b.flyVy * dt);
+        }
+        b.x += (b.knockVx || 0) * dt * 0.45;
+        b.z += (b.knockVz || 0) * dt * 0.45;
+        b.mesh.position.set(b.x, b.y, b.z);
+        b.mesh.rotation.y += dt * 8.5;
+        b.mesh.rotation.z += dt * 5.8;
+        b.mesh.rotation.x += dt * 3.4;
+        if (Math.random() < 0.75) {
+          FXPool.spawnDamageSmoke(b.x + (Math.random() - 0.5) * 3, b.y + 1.8, b.z + (Math.random() - 0.5) * 3, 0x1e293b);
+        }
+        return;
+      }
+
+      if (app.mode === 'bossIntro') {
+        updateVillainRampageDemo(dt, nowSec);
+        return;
+      }
+
+      if (app.mode !== 'driving') return;
+
+      const edge = world.edges[b.edgeIdx];
+      if (!edge) return;
+
+      const diffCfg = CHALLENGE_PROFILE;
+      const adaptiveMult = computeAdaptiveSkillMultiplier();
+      const distToPlayer = Math.hypot(b.x - app.px, b.z - app.pz);
+      const mountTopMps = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
+
+      const hpPct = b.hp / Math.max(1, b.maxHp);
+      if (hpPct < 0.78) {
+        b.smokeClock -= dt;
+        if (b.smokeClock <= 0) {
+          b.smokeClock = hpPct < 0.40 ? 0.055 : 0.12;
+          FXPool.spawnDamageSmoke(b.x, b.y + 1.35, b.z, hpPct < 0.40 ? 0x1e293b : 0xe2e8f0);
+          if (hpPct < 0.38 && Math.random() < 0.55) {
+            FXPool.spawnBurst(b.x, b.y + 1.2, b.z, 0xf97316, 2);
+          }
+        }
+      }
+
+      if (b.dashCooldown > 0) b.dashCooldown -= dt;
+      if (b.uturnCooldown > 0) b.uturnCooldown -= dt;
+      if (b.dodgeCooldown > 0) b.dodgeCooldown -= dt;
+      if (b.evadeTimer > 0) b.evadeTimer = Math.max(0, b.evadeTimer - dt);
+
+      const toPx = app.px - b.x, toPz = app.pz - b.z;
+      const bFwdX = Math.sin(b.yaw), bFwdZ = Math.cos(b.yaw);
+      const bRightX = Math.cos(b.yaw), bRightZ = -Math.sin(b.yaw);
+      const playerBehindDot = -(toPx * bFwdX + toPz * bFwdZ) / Math.max(1, distToPlayer);
+      const playerLatSide = (toPx * bRightX + toPz * bRightZ);
+      const isPlayerChargingFast = Boolean(app.boostTimer > 0 || app.superDashTimer > 0 || app.hyperWarpTimer > 0 || app.speed > mountTopMps * 0.86);
+
+      // 180° Handbrake U-Turn Evade (only when not already post-hit surging!)
+      if (
+        b.uturnTimer <= 0 &&
+        b.stunTimer <= 0 &&
+        (!b.escapeSurgeTimer || b.escapeSurgeTimer <= 0) &&
+        b.uturnCooldown <= 0 &&
+        distToPlayer < 18.0 &&
+        playerBehindDot > 0.48 &&
+        app.speed > mountTopMps * 0.75 &&
+        b.t > 0.20 && b.t < 0.80
+      ) {
+        if (Math.random() < diffCfg.uturnChance) {
+          b.aiState = 'UTURN';
+          b.uturnTimer = 0.62;
+          b.uturnStartYaw = b.yaw;
+          b.dir *= -1;
+          b.uturnCooldown = diffCfg.uturnCooldown;
+          b.dashTimer = 0.85;
+          b.targetLaneOffset = (playerLatSide >= 0 ? -1 : 1) * (edge.halfW * 0.65);
+          SoundStudio.playTireScreechUTurn();
+          FXPool.spawnShockwave(b.x, 0.2, b.z, 0xf43f5e, 6.5);
+          FXPool.addFloatingText(tDict.bossUturn, '#fda4af');
+        } else {
+          b.uturnCooldown = 3.0;
+        }
+      }
+
+      // Active Reactive Proximity Evasive Juke & Double-Feint Swerve (`몬스터카 회피 기동`)!
+      const evadeDetectDist = isPlayerChargingFast ? 44.0 : 34.0;
+      if (
+        b.uturnTimer <= 0 &&
+        b.stunTimer <= 0 &&
+        b.dodgeCooldown <= 0 &&
+        distToPlayer < evadeDetectDist &&
+        playerBehindDot > 0.24 &&
+        Math.abs(playerLatSide) < 4.8 &&
+        app.speed > mountTopMps * 0.50
+      ) {
+        b.dodgeCooldown = isPlayerChargingFast ? 1.18 : Math.max(1.35, 2.35 - diffCfg.dodgeStrength * 0.85);
+        // Choose sharpest open lane away from player; if already pinned near road edge, snap across center!
+        let evadeDir = (playerLatSide >= 0) ? -1 : 1;
+        if (Math.abs(b.laneOffset || 0) > edge.halfW * 0.52 && Math.sign(b.laneOffset) === evadeDir) {
+          evadeDir *= -1;
+        }
+        b.evadeDir = evadeDir;
+        b.evadeTimer = isPlayerChargingFast ? 1.05 : 0.92;
+        b.evadeFeintArmed = (Math.random() < (hpPct <= 0.60 ? 0.52 : 0.36));
+        b.evadeFeintFlipped = false;
+        b.evadeTargetLane = evadeDir * edge.halfW * 0.82;
+        b.targetLaneOffset = b.evadeTargetLane;
+        FXPool.spawnDriftPuff(b.x, 0.38, b.z, 0xfef08a);
+        FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x0f172a);
+        if (distToPlayer < 28.0) {
+          SoundStudio.playTireScreechUTurn();
+          FXPool.addFloatingText(tDict.bossEvade || '💨 EVASIVE JUKE!', '#67e8f9');
+          if (Math.random() < 0.45) SoundStudio.playMaleCommentary('boss_evade', false);
+        }
+      } else if (
+        b.evadeTimer > 0.18 &&
+        b.evadeTimer < 0.54 &&
+        b.evadeFeintArmed &&
+        !b.evadeFeintFlipped &&
+        distToPlayer < 26.0 &&
+        Math.abs(playerLatSide) < 2.9
+      ) {
+        // Double-Feint Counter-Swerve: player tracked the first juke, so snap across to the opposite side!
+        b.evadeFeintFlipped = true;
+        b.evadeDir = -(b.evadeDir || 1);
+        b.evadeTargetLane = b.evadeDir * edge.halfW * 0.82;
+        b.targetLaneOffset = b.evadeTargetLane;
+        FXPool.spawnDriftPuff(b.x, 0.42, b.z, 0x38bdf8);
+        FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x0f172a);
+      }
+
+      // Nitro Dash Surge
+      if (
+        b.uturnTimer <= 0 &&
+        b.stunTimer <= 0 &&
+        b.dashCooldown <= 0 &&
+        distToPlayer < 56.0
+      ) {
+        b.aiState = 'NITRO_DASH';
+        b.dashTimer = 1.45;
+        b.dashCooldown = diffCfg.dashInterval / adaptiveMult;
+        SoundStudio.playBossNitroSurge();
+        FXPool.spawnSonicMachCone(b.x, 1.2, b.z, b.yaw, 0x38bdf8);
+      }
+
+      // Realistic 5-Pattern Boss Driving Cycle: CRUISE -> WEAVE -> NITRO_DASH -> TAUNT (Overheat Catch-up Window)!
+      if (b.patternTimer === undefined) { b.pattern = 'CRUISE'; b.patternTimer = 3.6; }
+      b.patternTimer -= dt;
+      if (b.patternTimer <= 0 && b.uturnTimer <= 0 && b.stunTimer <= 0) {
+        const cycle = ['CRUISE', 'WEAVE', 'NITRO_DASH', 'TAUNT'];
+        const nextPat = cycle[(cycle.indexOf(b.pattern) + 1) % cycle.length];
+        b.pattern = nextPat;
+        b.patternTimer = nextPat === 'CRUISE' ? 3.8 : (nextPat === 'WEAVE' ? 2.9 : (nextPat === 'NITRO_DASH' ? 1.65 : 2.35));
+        if (nextPat === 'WEAVE' && distToPlayer < 65) {
+          SoundStudio.playMaleCommentary('boss_evade', false);
+        } else if (nextPat === 'NITRO_DASH' && distToPlayer < 60) {
+          b.dashTimer = 1.50;
+          SoundStudio.playBossNitroSurge();
+        }
+      }
+
+      let bossTrafficSlow = 1.0;
+      if (b.uturnTimer <= 0 && b.stunTimer <= 0 && world.aiCars.length > 0) {
+        for (let ci = 0; ci < world.aiCars.length; ci++) {
+          const ac = world.aiCars[ci];
+          const cdx = ac.mesh.position.x - b.x, cdz = ac.mesh.position.z - b.z;
+          const cfwd = cdx * bFwdX + cdz * bFwdZ;
+          if (cfwd > 1.5 && cfwd < 27.0) {
+            const clat = cdx * bRightX + cdz * bRightZ;
+            if (Math.abs(clat) < 3.0) {
+              const steerSide = clat >= 0 ? -1 : 1;
+              b.targetLaneOffset = steerSide * Math.min(edge.halfW * 0.70, 4.2);
+              bossTrafficSlow = Math.min(bossTrafficSlow, cfwd < 11.0 ? 0.68 : 0.79);
+              if (cfwd < 4.3 && Math.abs(clat) < 2.1 && ac.stunTimer <= 0) {
+                ac.knockVx = bFwdX * 14 + bRightX * (clat >= 0 ? 10 : -10);
+                ac.knockVy = 5.5;
+                ac.knockVz = bFwdZ * 14 + bRightZ * (clat >= 0 ? 10 : -10);
+                ac.spinVel = 8.0; ac.stunTimer = 1.4;
+                bossTrafficSlow = Math.min(bossTrafficSlow, 0.62);
+              }
+            }
+          }
+        }
+      }
+
+      const bossRefMps = (158.0 * KMH_TO_MPS) * 0.18 + mountTopMps * 0.82;
+      const patRatio = b.pattern === 'WEAVE' ? (diffCfg.weaveRatio || 0.86)
+        : (b.pattern === 'TAUNT' ? (diffCfg.tauntRatio || 0.66) : (diffCfg.cruiseRatio || 0.82));
+      const cornerBrakeMult = (b.t > 0.86 || b.t < 0.14) ? 0.76 : 1.0;
+      let targetBossSpd = bossRefMps * patRatio * cornerBrakeMult * bossTrafficSlow * adaptiveMult;
+
+      if (distToPlayer > 105) targetBossSpd *= 0.48;
+      else if (distToPlayer > 70) targetBossSpd *= 0.68;
+      else if (playerBehindDot < -0.30 && distToPlayer > 14) {
+        targetBossSpd *= 1.18;
+      }
+
+      if (b.stunTimer > 0) {
+        b.stunTimer -= dt;
+        targetBossSpd *= 0.42;
+      } else if (b.escapeSurgeTimer && b.escapeSurgeTimer > 0) {
+        b.escapeSurgeTimer -= dt;
+        targetBossSpd = bossRefMps * (diffCfg.postHitSurge || 1.14) * Math.max(0.84, bossTrafficSlow);
+        if (b.dashTimer > 0) b.dashTimer = Math.max(0, b.dashTimer - dt);
+      } else if (b.dashTimer > 0) {
+        b.dashTimer -= dt;
+        targetBossSpd = bossRefMps * 1.02 * bossTrafficSlow;
+        if (b.dashTimer <= 0 && b.uturnTimer <= 0) b.aiState = 'CRUISE';
+      }
+
+      // PROGRESSIVE DAMAGE SLOWDOWN (`부서지면서 점차 속도도 느려진다`): 100% HP -> 1.00x, near-0% HP -> 0.74x (still dangerous to the wire!)
+      const damageSpeedMult = 0.74 + 0.26 * Math.max(0, hpPct);
+      const isPostHitEscape = Boolean(b.escapeSurgeTimer && b.escapeSurgeTimer > 0);
+      const effDmgSlow = isPostHitEscape ? Math.max(0.85, damageSpeedMult) : damageSpeedMult;
+      const bossHardCeiling = mountTopMps * (bossTrafficSlow < 0.95 ? 0.80 : (isPostHitEscape ? 1.16 : (b.dashTimer > 0 ? 1.01 : 0.94))) * effDmgSlow;
+      targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling);
+
+      // 3D MECH TRANSFORMATION (`변신 모드`: Unfolds Gullwing Plasma Wings & Dorsal Cannon at <= 58% HP or Dash!)
+      const wantsTransform = Boolean(b.spec && b.spec.canTransform !== false && (hpPct <= 0.58 || b.dashTimer > 0));
+      if (wantsTransform && !b.isTransformed && hpPct <= 0.58) {
+        b.isTransformed = true;
+        SoundStudio.playBossTransformSFX();
+        FXPool.spawnShockwave(b.x, 1.8, b.z, 0xe879f9, 12.5);
+        FXPool.addFloatingText(tDict.bossTransform || '🤖 MECH TRANSFORM!', '#f0abfc');
+      }
+      const targetTL = (wantsTransform || b.isTransformed) ? 1.0 : 0.0;
+      b.transformLerp = (b.transformLerp || 0) + (targetTL - (b.transformLerp || 0)) * Math.min(1, dt * 4.2);
+      if (ud.transformLeft && ud.transformRight && ud.transformTop) {
+        const tl = b.transformLerp;
+        ud.transformLeft.rotation.z = 0.58 * tl;
+        ud.transformLeft.position.y = 1.55 + 0.45 * tl;
+        ud.transformRight.rotation.z = -0.58 * tl;
+        ud.transformRight.position.y = 1.55 + 0.45 * tl;
+        const scT = Math.max(0.01, tl);
+        ud.transformTop.scale.setScalar(scT);
+        ud.transformTop.position.y = 1.75 + 0.65 * tl;
+        ud.transformTop.rotation.y += dt * 3.5;
+      }
+
+      // CITY BOSS WEAPON FIRING (`무기 발사`: Fires dodgeable/jumpable energy orbs & mines!)
+      if (b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
+        b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
+        if (b.weaponCooldown <= 0) {
+          b.weaponCooldown = b.isTransformed ? 3.1 : 4.1;
+          spawnBossWeaponProjectile(b);
+        }
+      }
+
+      if (b.uturnTimer > 0) {
+        b.uturnTimer -= dt;
+        targetBossSpd *= 0.50;
+        FXPool.spawnDriftPuff(b.x, 0.3, b.z, 0xf8fafc);
+        FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x0f172a);
+        if (b.uturnTimer <= 0) b.aiState = b.dashTimer > 0 ? 'NITRO_DASH' : 'CRUISE';
+      }
+
+      // Smooth physical Boss acceleration/braking inertia (never robotic instant jumps!)
+      b.curSpd = (b.curSpd || targetBossSpd) + (targetBossSpd - (b.curSpd || targetBossSpd)) * Math.min(1, dt * 5.2);
+      b.t += ((b.curSpd * dt) / Math.max(10, edge.len)) * b.dir;
+
+      if (b.t > 1 || b.t < 0) {
+        const atNodeIdx = b.t > 1 ? edge.b : edge.a;
+        const nd = world.nodes[atNodeIdx];
+        if (nd && nd.adj.length > 0) {
+          // Boss is too wide to enter `isNarrow` shortcut alleys!
+          const wideAdj = nd.adj.filter((ei) => !world.edges[ei].isNarrow);
+          const pool = wideAdj.length > 0 ? wideAdj : nd.adj;
+          const candidates = pool.length > 1 ? pool.filter((ei) => ei !== b.edgeIdx) : pool;
+          let bestEi = candidates[0], bestScore = -Infinity;
+          const pFwdX = Math.sin(app.heading), pFwdZ = Math.cos(app.heading);
+          candidates.forEach((ei) => {
+            const ce = world.edges[ei];
+            const farNode = world.nodes[ce.a === atNodeIdx ? ce.b : ce.a];
+            if (!farNode) return;
+            const dPlayer = Math.hypot(farNode.x - app.px, farNode.z - app.pz);
+            const edgeDirX = (farNode.x - nd.x) / Math.max(1, ce.len);
+            const edgeDirZ = (farNode.z - nd.z) / Math.max(1, ce.len);
+            const turnSharpness = distToPlayer < 35 ? (1.0 - Math.abs(edgeDirX * pFwdX + edgeDirZ * pFwdZ)) * 24 : 0;
+            const score = dPlayer * 0.8 + turnSharpness + Math.random() * 28;
+            if (score > bestScore) { bestScore = score; bestEi = ei; }
+          });
+          const nextEdge = world.edges[bestEi];
+          b.edgeIdx = bestEi;
+          if (nextEdge.a === atNodeIdx) { b.dir = 1; b.t = 0.01; }
+          else { b.dir = -1; b.t = 0.99; }
+        } else {
+          b.dir *= -1;
+          b.t = Math.max(0, Math.min(1, b.t));
+        }
+      }
+
+      const curE = world.edges[b.edgeIdx] || edge;
+      const prevLaneOff = b.laneOffset || 0;
+      if (b.evadeTimer > 0) {
+        const clampedEvade = Math.max(-curE.halfW * 0.84, Math.min(curE.halfW * 0.84, b.evadeTargetLane || b.targetLaneOffset));
+        b.laneOffset += (clampedEvade - b.laneOffset) * Math.min(1, dt * 12.8);
+        if (Math.random() < 0.55) {
+          FXPool.spawnDriftPuff(b.x, 0.28, b.z, 0xe2e8f0);
+          FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x111827);
+        }
+      } else {
+        const weaveAmp = b.pattern === 'WEAVE' ? curE.halfW * 0.62 : (distToPlayer < 45 ? curE.halfW * 0.32 : 1.2);
+        const weaveTarget = Math.sin(nowSec * (b.pattern === 'WEAVE' ? 4.4 : 2.3)) * weaveAmp;
+        const desiredLane = Math.max(-curE.halfW * 0.80, Math.min(curE.halfW * 0.80, b.targetLaneOffset * 0.82 + weaveTarget * 0.58));
+        b.laneOffset += (desiredLane - b.laneOffset) * Math.min(1, dt * 8.6);
+        b.targetLaneOffset *= Math.pow(0.28, dt);
+      }
+      const bossLatVel = (b.laneOffset - prevLaneOff) / Math.max(0.008, dt);
+      b.evadeLatVel = ((b.evadeLatVel || 0) * 0.72) + bossLatVel * 0.28;
+
+      if (b.wallSlamArmed && b.wallSlamArmed > 0) b.wallSlamArmed -= dt;
+      b.knockDispX = (b.knockDispX || 0) + b.knockVx * dt;
+      b.knockDispZ = (b.knockDispZ || 0) + b.knockVz * dt;
+      b.knockDispX *= Math.pow(0.08, dt);
+      b.knockDispZ *= Math.pow(0.08, dt);
+      b.knockVx *= Math.pow(0.04, dt);
+      b.knockVz *= Math.pow(0.04, dt);
+
+      b.x = curE.ax + curE.dx * b.t + curE.nx * b.laneOffset + b.knockDispX;
+      b.z = curE.az + curE.dz * b.t + curE.nz * b.laneOffset + b.knockDispZ;
+      b.y = curE.isBridge ? 0.26 : 0.04;
+
+      // TACTICAL STRATEGY #2: BUILDING WALL-SLAM BONUS DAMAGE (`박치기로 건물에 부딪치게 해 추가 데미지!`)!
+      if (b.wallSlamArmed > 0 && (Math.hypot(b.knockVx, b.knockVz) > 4.5 || Math.abs(b.laneOffset) + Math.hypot(b.knockDispX, b.knockDispZ) > curE.halfW + 0.8)) {
+        const bgx = Math.floor(b.x / 75), bgz = Math.floor(b.z / 75);
+        let hitWall = false;
+        for (let ox = -1; ox <= 1 && !hitWall; ox++) {
+          for (let oz = -1; oz <= 1 && !hitWall; oz++) {
+            const blist = PhysicsArena.buildingGrid[`${bgx + ox},${bgz + oz}`];
+            if (!blist) continue;
+            for (let k = 0; k < blist.length; k++) {
+              const bld = PhysicsArena.buildings[blist[k]];
+              if (Math.abs(b.x - bld.cx) < bld.hw + 3.2 && Math.abs(b.z - bld.cz) < bld.hd + 3.2) {
+                hitWall = true;
+                break;
+              }
+            }
+          }
+        }
+        // Also award Wall-Slam if slammed violently past sidewalk curb into building line (`> halfW + 2.6m`)!
+        if (!hitWall && !curE.isBridge && Math.hypot(b.knockDispX, b.knockDispZ) > 3.2 && Math.abs(b.laneOffset) > curE.halfW * 0.55) {
+          hitWall = true;
+        }
+        if (hitWall) {
+          b.wallSlamArmed = 0;
+          b.knockVx = 0; b.knockVz = 0; b.knockDispX *= 0.3; b.knockDispZ *= 0.3;
+          const bonus = CHALLENGE_PROFILE.wallSlamBonus || 28;
+          b.hp = Math.max(0, b.hp - bonus);
+          b.stunTimer = 0.92;
+          detachBossArmorPanelsForHp(b, false);
+          CrumpleEngine.deformVehicle(b.mesh, b.x, b.z, 1.75, 1.0 - b.hp / Math.max(1, b.maxHp));
+          FXPool.spawnMetalDebris(b.x, 1.5, b.z, 0xfacc15, 0xf97316, 18);
+          FXPool.spawnShockwave(b.x, 0.3, b.z, 0xf97316, 9.5);
+          SoundStudio.playHeavyMetalCrash(1.45, false);
+          SoundStudio.playMaleCommentary('wall_slam', true);
+          SoundStudio.playFemalePraise('wall_slam');
+          FXPool.addFloatingText(`🏢 WALL SLAM -${bonus}!!`, '#fb923c');
+          if (b.hp <= 0 && typeof onBossBustedVictory === 'function') {
+            onBossBustedVictory();
+            return;
+          }
+        }
+      }
+
+      if (b.pattern === 'TAUNT' && Math.random() < 0.35) {
+        FXPool.spawnDamageSmoke(b.x, b.y + 0.9, b.z, 0xf97316);
+      }
+
+      const roadYaw = Math.atan2(curE.dx * b.dir, curE.dz * b.dir);
+      if (b.spinEffect > 0) b.spinEffect = Math.max(0, b.spinEffect - dt * 2.5);
+
+      const evadeYawSlip = Math.max(-0.34, Math.min(0.34, (b.evadeLatVel || 0) * 0.024 * b.dir));
+      const evadeBodyRoll = Math.max(-0.22, Math.min(0.22, -(b.evadeLatVel || 0) * 0.015 * b.dir));
+      if (b.uturnTimer > 0) {
+        const uProg = 1.0 - (b.uturnTimer / 0.62);
+        b.yaw = b.uturnStartYaw + uProg * Math.PI;
+      } else {
+        b.yaw = roadYaw + evadeYawSlip + Math.sin(b.spinEffect * Math.PI * 4) * b.spinEffect * 0.55;
+      }
+
+      // Animate Moving Wheels, 6-Leg / 4-Leg Hydraulic Walking Limbs, Spinning Rotors & Flapping Wings!
+      b.walkPhase = (b.walkPhase || 0) + (3.2 + b.curSpd * 0.36) * dt;
+      const walkerBob = (ud.legs && ud.legs.length > 0) ? Math.abs(Math.sin(b.walkPhase)) * 0.24 : 0;
+      const damageWobble = (1.0 - hpPct) * Math.sin(nowSec * 15.0) * 0.085;
+
+      b.mesh.position.set(b.x, b.y + walkerBob, b.z);
+      b.mesh.rotation.y = b.yaw;
+      b.mesh.rotation.z = (b.uturnTimer > 0 ? 0.16 : evadeBodyRoll) + Math.sin(b.spinEffect * 10) * b.spinEffect * 0.14 + damageWobble;
+      b.mesh.rotation.x = 0;
+
+      if (ud.wheels) {
+        ud.wheels.forEach((w) => { w.rotation.x += b.curSpd * dt * 2.4; });
+      }
+      if (ud.legs && ud.legs.length > 0) {
+        ud.legs.forEach((lg) => {
+          const ph = b.walkPhase + lg.phaseOffset;
+          lg.hipPivot.rotation.y = Math.sin(ph) * 0.42 * lg.sideSign;
+          lg.hipPivot.rotation.z = Math.max(-0.15, Math.cos(ph) * 0.28) * -lg.sideSign;
+          lg.shinPivot.rotation.z = Math.sin(ph) * 0.32 * lg.sideSign;
+        });
+      }
+      if (ud.spinRotors && ud.spinRotors.length > 0) {
+        ud.spinRotors.forEach((sr) => {
+          sr.mesh.rotation[sr.axis] += sr.speed * dt;
+        });
+      }
+      if (ud.flapWings && ud.flapWings.length > 0) {
+        ud.flapWings.forEach((fw) => {
+          fw.mesh.rotation[fw.axis] = fw.base + Math.sin(nowSec * 8.5) * fw.amp;
+        });
+      }
+
+      if (b.mesh.userData.nitroBlueMat) {
+        b.mesh.userData.nitroBlueMat.opacity = b.dashTimer > 0 ? (0.82 + Math.random() * 0.18) : 0.0;
+      }
+
+      const stateBadge = document.getElementById('hudBossStateBadge');
+      if (stateBadge) {
+        stateBadge.textContent = b.uturnTimer > 0 ? tDict.bossUturn
+          : (b.evadeTimer > 0 ? (tDict.bossEvade || '💨 EVADE!')
+            : (b.dashTimer > 0 ? tDict.bossDash
+              : (b.pattern === 'TAUNT' ? tDict.bossTaunt
+                : (b.pattern === 'WEAVE' ? tDict.bossWeave : tDict.armor))));
+      }
+    }
+
+    function spawnLivingCityAgents(parentGroup, city) {
+      world.aiCars = [];
+      world.aiBikes = [];
+      world.aiPeds = [];
+      world.trams = [];
+      world.items = [];
+      if (world.edges.length < 3) return;
+
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+      const alloyMat = new THREE.MeshStandardMaterial({ map: Tex.alloyRim, roughness: 0.28, metalness: 0.65 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.14, metalness: 0.55, transparent: true, opacity: 0.72 });
+      const carPalette = [0xfacc15, 0x38bdf8, 0xfb7185, 0x4ade80, 0xfb923c, 0xf8fafc];
+      const cityTaxiHex = 0xfde047;
+      const cityBusHex = city.busHex || 0x0ea5e9;
+      const isLondonDoubleDecker = (city.id === 'london-westminster');
+      const whiteRoofMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x475569, emissiveIntensity: 0.28, roughness: 0.25 });
+      const headLampMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3, fog: false });
+      const tailLedMat = new THREE.MeshBasicMaterial({ color: 0xff1e42, fog: false });
+      const headBeamMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false });
+      const laneHaloMatOncoming = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false, fog: false });
+      const laneHaloMatSame = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.46, side: THREE.DoubleSide, depthWrite: false, fog: false });
+
+      const wideEdgeIndices = world.edges.map((e, idx) => (!e.isNarrow ? idx : -1)).filter((idx) => idx >= 0);
+      const chevShape = new THREE.Shape();
+      chevShape.moveTo(0, 1.45);
+      chevShape.lineTo(1.55, -0.85);
+      chevShape.lineTo(0.85, -1.25);
+      chevShape.lineTo(0, 0.25);
+      chevShape.lineTo(-0.85, -1.25);
+      chevShape.lineTo(-1.55, -0.85);
+      chevShape.closePath();
+      const chevGeo = new THREE.ShapeGeometry(chevShape);
+      chevGeo.rotateX(-Math.PI / 2);
+      for (let nc = 0; nc < 18; nc++) {
+        const cm = new THREE.Mesh(
+          chevGeo,
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })
+        );
+        cm.visible = false;
+        cityWorldGroup.add(cm);
+        world.navChevrons.push(cm);
+      }
+
+      const stageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
+      app.currentStageStep = stageStep;
+      const stageTrafficAdd = stageStep * (city.regionType === 'countryside' || city.regionType === 'mountain_pass' ? 2 : 3);
+      const carCount = Math.min(92, (city.regionType === 'countryside' ? 24 : (city.regionType === 'mountain_pass' ? 20 : 40)) + stageTrafficAdd);
+      for (let i = 0; i < carCount; i++) {
+        const isBus = (i % 8 === 0);
+        const isTaxi = (!isBus && i % 2 === 1);
+        const cg = new THREE.Group();
+        const col = isBus ? cityBusHex : (isTaxi ? cityTaxiHex : carPalette[i % carPalette.length]);
+        const bodyMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.18, roughness: 0.26, metalness: 0.15 });
+        const deformMeshes = [];
+        let zWheel = 1.30;
+        const zFrontLocal = isBus ? 3.92 : 2.16;
+        const zRearLocal = isBus ? -3.92 : -2.16;
+        const halfBodyW = isBus ? 1.25 : 0.94;
+
+        const groundHalo = new THREE.Mesh(
+          new THREE.PlaneGeometry(halfBodyW * 2.35, (zFrontLocal * 2) + 0.9).rotateX(-Math.PI / 2),
+          (i % 2 === 0) ? laneHaloMatSame : laneHaloMatOncoming
+        );
+        groundHalo.position.y = 0.03;
+        const innerMask = new THREE.Mesh(
+          new THREE.PlaneGeometry(halfBodyW * 1.85, (zFrontLocal * 2) + 0.15).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({ color: 0x111827, transparent: true, opacity: 0.55, depthWrite: false })
+        );
+        innerMask.position.y = 0.035;
+        cg.add(groundHalo, innerMask);
+
+        if (isBus) {
+          zWheel = 2.35;
+          const busH = isLondonDoubleDecker ? 3.85 : 2.55;
+          const b = new THREE.Mesh(makeDeformableBoxGeo(2.48, busH, 7.8, 4, 3, 8), bodyMat); b.position.y = 0.28 + busH * 0.5; b.castShadow = true;
+          const roofCap = new THREE.Mesh(new THREE.BoxGeometry(2.36, 0.16, 7.5), whiteRoofMat); roofCap.position.y = 0.30 + busH;
+          const wSide = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.88, 6.6), glassMat); wSide.position.y = 1.85;
+          cg.add(b, roofCap, wSide);
+          deformMeshes.push(b);
+          if (isLondonDoubleDecker) {
+            const wUpper = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.85, 6.8), glassMat); wUpper.position.y = 3.35;
+            cg.add(wUpper);
+          }
+        } else {
+          const low = new THREE.Mesh(makeDeformableBoxGeo(1.92, 0.60, 4.32, 5, 2, 7), bodyMat); low.position.y = 0.62; low.castShadow = true;
+          const cab = new THREE.Mesh(makeDeformableBoxGeo(1.64, 0.52, 2.08, 4, 2, 4), bodyMat); cab.position.set(0, 1.14, -0.10);
+          const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.10, 1.96), whiteRoofMat); roofCap.position.set(0, 1.42, -0.10);
+          const wGlass = new THREE.Mesh(new THREE.BoxGeometry(1.67, 0.40, 1.80), glassMat); wGlass.position.copy(cab.position);
+          cg.add(low, cab, roofCap, wGlass);
+          deformMeshes.push(low, cab);
+          if (isTaxi) {
+            const crown = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.24, 0.30), new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false }));
+            crown.position.set(0, 1.54, -0.05); cg.add(crown);
+          }
+        }
+
+        [-halfBodyW * 0.68, halfBodyW * 0.68].forEach((lx) => {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.12), headLampMat);
+          hl.position.set(lx, 0.68, zFrontLocal + 0.03);
+          cg.add(hl);
+        });
+        const roadBeam = new THREE.Mesh(new THREE.PlaneGeometry(halfBodyW * 2.4, 5.2).rotateX(-Math.PI / 2), headBeamMat);
+        roadBeam.position.set(0, 0.05, zFrontLocal + 2.7);
+        const tailBar = new THREE.Mesh(new THREE.BoxGeometry(halfBodyW * 1.82, 0.24, 0.12), tailLedMat);
+        tailBar.position.set(0, 0.74, zRearLocal - 0.03);
+        cg.add(roadBeam, tailBar);
+
+        const wheels = [];
+        const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 14).rotateZ(Math.PI / 2);
+        [[-0.95, 0.36, zWheel], [0.95, 0.36, zWheel], [-0.95, 0.36, -zWheel], [0.95, 0.36, -zWheel]].forEach(([wx, wy, wz]) => {
+          const wh = new THREE.Mesh(wGeo, [wheelMat, alloyMat, alloyMat]); wh.position.set(wx, wy, wz); cg.add(wh); wheels.push(wh);
+        });
+        cg.scale.setScalar(isBus ? 1.12 : 1.24);
+        cg.userData = { deformMeshes, wheels, crumpleCount: 0 };
+
+        parentGroup.add(cg);
+        const startEi = Math.max(0, world.edges.indexOf(world.startEdgeRef));
+        let eIdx = wideEdgeIndices.length > 0 ? wideEdgeIndices[(i * 3 + 1) % wideEdgeIndices.length] : ((i * 5 + 3) % world.edges.length);
+        let initT = (i * 0.19 + 0.12) % 0.92;
+        if (eIdx === startEi && initT < 0.35) initT = 0.68;
+
+        world.aiCars.push({
+          mesh: cg, wheels, isBus, colorHex: col,
+          edgeIdx: eIdx, dir: i % 2 === 0 ? 1 : -1, t: initT,
+          speed: (isBus ? 13.5 : (16.2 + (i % 6) * 2.5)) * (1.0 + Math.min(0.18, (app.currentStageStep || 0) * 0.012)),
+          whooshCooldown: 0, hitCooldown: 0, nearMissCooldown: 0,
+          knockVx: 0, knockVy: 0, knockVz: 0, spinVel: 0, stunTimer: 0
+        });
+      }
+
+      // Spawn Authentic European Articulated Trams & San Francisco Cable Cars!
+      if (city.hasTram && wideEdgeIndices.length > 0) {
+        const tramEdges = world.edges
+          .map((e, idx) => ((e.hasTramRail || (!e.isNarrow && e.halfW >= 8.5)) ? idx : -1))
+          .filter((idx) => idx >= 0);
+        const tPool = tramEdges.length > 0 ? tramEdges : wideEdgeIndices;
+        const isSf = (city.id === 'san-francisco-gg');
+        for (let trIdx = 0; trIdx < 5; trIdx++) {
+          const trMesh = KenneyKayKitFactory.makeStreetTram3D(isSf, trIdx);
+          parentGroup.add(trMesh);
+          const tei = tPool[(trIdx * 2 + 1) % tPool.length];
+          world.trams.push({
+            mesh: trMesh,
+            wheels: trMesh.userData.wheels || [],
+            edgeIdx: tei,
+            dir: trIdx % 2 === 0 ? 1 : -1,
+            t: (0.22 + trIdx * 0.21) % 0.88,
+            speed: isSf ? 11.5 : 13.5,
+            hitCooldown: 0,
+            bellCooldown: 0
+          });
+        }
+      }
+
+      // Spawn 66 Giant '?' Mystery Item Boxes across streets + starter road!
+      if (world.startEdgeRef) {
+        [0.36, 0.72].forEach((sFrac, sIdx) => {
+          const se = world.startEdgeRef;
+          const lat = (sIdx === 0 ? 1 : -1) * Math.min(2.2, se.halfW * 0.25);
+          const ix = se.ax + se.dx * sFrac + se.nx * lat;
+          const iz = se.az + se.dz * sFrac + se.nz * lat;
+          if (Math.hypot(ix - app.px, iz - app.pz) > 18) {
+            const iMesh = KenneyKayKitFactory.makePowerupItem3D('mystery');
+            iMesh.position.set(ix, se.isBridge ? 0.26 : 0.04, iz);
+            parentGroup.add(iMesh);
+            world.items.push({ kind: 'mystery', x: ix, z: iz, mesh: iMesh, active: true, respawn: 0 });
+          }
+        });
+      }
+      const dynamicBoxCount = Math.max(34, 64 - (app.currentStageStep || 0) * 2);
+      for (let k = 0; k < dynamicBoxCount; k++) {
+        const ePick = world.edges[(k * 2 + 1) % world.edges.length];
+        if (!ePick) continue;
+        const frac = 0.16 + ((k * 19) % 68) / 100;
+        const lat = ePick.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, ePick.halfW * 0.32));
+        const ix = ePick.ax + ePick.dx * frac + ePick.nx * lat;
+        const iz = ePick.az + ePick.dz * frac + ePick.nz * lat;
+        if (Math.hypot(ix - app.px, iz - app.pz) < 20) continue;
+        const iMesh = KenneyKayKitFactory.makePowerupItem3D('mystery');
+        iMesh.position.set(ix, ePick.isBridge ? 0.26 : 0.04, iz);
+        parentGroup.add(iMesh);
+        world.items.push({ kind: 'mystery', x: ix, z: iz, mesh: iMesh, active: true, respawn: 0 });
+      }
+
+      const coatColors = [0xf472b6, 0x38bdf8, 0x34d399, 0xfbbf24, 0xf8fafc, 0xa78bfa];
+      const darkPants = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.55 });
+      for (let i = 0; i < 32; i++) {
+        const pg = new THREE.Group();
+        const cMat = makeGlossyMat(coatColors[i % coatColors.length]);
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.56, 10), cMat); torso.position.y = 1.08;
+        const hd = new THREE.Mesh(new THREE.SphereGeometry(0.155, 12, 10), skinMat); hd.position.y = 1.54;
+        const armL = new THREE.Group(); armL.position.set(-0.22, 1.30, 0);
+        const aMeshL = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.46, 8), cMat); aMeshL.position.y = -0.21; armL.add(aMeshL);
+        const armR = new THREE.Group(); armR.position.set(0.22, 1.30, 0); armR.add(aMeshL.clone());
+        const legL = new THREE.Group(); legL.position.set(-0.085, 0.78, 0);
+        const lMeshL = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.66, 8), darkPants); lMeshL.position.y = -0.33; legL.add(lMeshL);
+        const legR = new THREE.Group(); legR.position.set(0.085, 0.78, 0); legR.add(lMeshL.clone());
+        pg.add(torso, hd, armL, armR, legL, legR);
+        pg.userData = { armL, armR, legL, legR, phase: i * 1.3 };
+        parentGroup.add(pg);
+        world.aiPeds.push({
+          mesh: pg, edgeIdx: (i * 3 + 1) % world.edges.length,
+          dir: i % 2 === 0 ? 1 : -1, side: i % 3 === 0 ? -1 : 1,
+          t: (i * 0.19) % 1, speed: (i % 5 === 0) ? 3.1 : 1.55
+        });
+      }
+    }
+
+    function advanceGraphAgent(agent, dt) {
+      const edge = world.edges[agent.edgeIdx];
+      if (!edge) return;
+      const stepT = (agent.speed * dt) / Math.max(8, edge.len);
+      agent.t += stepT * agent.dir;
+      if (agent.t > 1 || agent.t < 0) {
+        const atNodeIdx = agent.t > 1 ? edge.b : edge.a;
+        const nd = world.nodes[atNodeIdx];
+        if (nd && nd.adj.length > 0) {
+          const wideOnly = nd.adj.filter((ei) => !world.edges[ei].isNarrow);
+          const baseAdj = wideOnly.length > 0 ? wideOnly : nd.adj;
+          const choices = baseAdj.length > 1 ? baseAdj.filter((ei) => ei !== agent.edgeIdx) : baseAdj;
+          const nextEi = choices[Math.floor(Math.random() * choices.length)];
+          const nextEdge = world.edges[nextEi];
+          agent.edgeIdx = nextEi;
+          if (nextEdge.a === atNodeIdx) { agent.dir = 1; agent.t = 0.01; }
+          else { agent.dir = -1; agent.t = 0.99; }
+        } else {
+          agent.dir *= -1; agent.t = Math.max(0, Math.min(1, agent.t));
+        }
+      }
+    }
+
+    // =========================================================================
+    // 8C. SCENIC WATERFRONT & BRIDGE (Pulled cleanly past streets for Busan!)
+    // =========================================================================
+    function buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, parentGroup) {
+      const isOcean = (city.waterKind === 'ocean');
+      const signZ = (city.waterSide === 'south') ? 1 : -1;
+      // Compute furthest city street Z on the water side so water NEVER floods city streets!
+      let maxRoadExtent = 290;
+      rawNodes.forEach((nd) => {
+        const projZ = nd.z * signZ;
+        if (projZ > maxRoadExtent && projZ < 490) maxRoadExtent = projZ;
+      });
+      const shoreEdgeZ = signZ * (maxRoadExtent + 42); // Wide 42m dry beachfront clearance beyond roads!
+      const waterHalfDepth = 110;
+      const wz = shoreEdgeZ + signZ * waterHalfDepth;
+
+      const waterMat = createRealisticWaterShaderMaterial(isOcean);
+      world.waterShaderMats.push(waterMat);
+      const waterGeo = new THREE.PlaneGeometry(2600, waterHalfDepth * 2, 128, 36).rotateX(-Math.PI / 2);
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.set(0, -0.04, wz);
+      waterMesh.renderOrder = -3;
+      parentGroup.add(waterMesh);
+      world.waterMeshes.push(waterMesh);
+
+      const bedMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2600, waterHalfDepth * 2 + 40).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({ map: Tex.shoreSand, color: isOcean ? 0xdde7c7 : 0x94a3b8, roughness: 0.9 })
+      );
+      bedMesh.position.set(0, -1.85, wz);
+      bedMesh.renderOrder = -9;
+      parentGroup.add(bedMesh);
+
+      world.waterRects.push({ cx: 0, cz: wz, hw: 1300, hd: waterHalfDepth, isOcean });
+
+      const beachMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2200, 62).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({ map: Tex.shoreSand, roughness: 0.85, depthWrite: false })
+      );
+      beachMesh.renderOrder = -8;
+      beachMesh.position.set(0, 0.01, shoreEdgeZ - signZ * 18);
+      parentGroup.add(beachMesh);
+
+      [-135, 145].forEach((pierX) => {
+        const pier = KenneyKayKitFactory.makeMarinaPierAndParasols();
+        pier.position.set(pierX, 0.05, shoreEdgeZ + signZ * 12);
+        if (signZ < 0) pier.rotation.y = Math.PI;
+        parentGroup.add(pier);
+      });
+
+      for (let b = 0; b < 7; b++) {
+        const isFerry = (b % 3 === 0);
+        const boat = KenneyKayKitFactory.makeWatercraft(isFerry, b);
+        const bx = -390 + b * 125;
+        const bz = wz + ((b % 2 === 0 ? -1 : 1) * (28 + (b % 3) * 20));
+        const dir = (b % 2 === 0) ? 1 : -1;
+        boat.position.set(bx, -0.02, bz);
+        boat.rotation.y = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        parentGroup.add(boat);
+        world.watercraft.push({ mesh: boat, baseZ: bz, dir, speed: isFerry ? 6.5 : 4.4, phase: b * 1.15, isFerry });
+      }
+
+      const bridgeX = 18;
+      const nearShoreZ = shoreEdgeZ - signZ * 16;
+      const farShoreZ = wz + signZ * (waterHalfDepth + 22);
+      const bridgeSpan = Math.abs(farShoreZ - nearShoreZ);
+
+      let nearestIdx = -1, bestDist = Infinity;
+      for (let i = 0; i < rawNodes.length; i++) {
+        const d = Math.hypot(rawNodes[i].x - bridgeX, rawNodes[i].z - nearShoreZ);
+        if (d < bestDist) { bestDist = d; nearestIdx = i; }
+      }
+      const nNear = rawNodes.length; rawNodes.push({ id: nNear, x: bridgeX, z: nearShoreZ });
+      const nFar = rawNodes.length; rawNodes.push({ id: nFar, x: bridgeX, z: farShoreZ });
+      const nFarPromL = rawNodes.length; rawNodes.push({ id: nFarPromL, x: bridgeX - 180, z: farShoreZ });
+      const nFarPromR = rawNodes.length; rawNodes.push({ id: nFarPromR, x: bridgeX + 180, z: farShoreZ });
+
+      const cTitle = app.lang === 'en' ? (city.nameEn || city.name) : city.name;
+      if (nearestIdx >= 0) rawEdges.push({ a: nearestIdx, b: nNear, halfW: 9.2, name: `${cTitle} Bay` });
+      rawEdges.push({ a: nNear, b: nFar, halfW: 9.6, name: `${cTitle} Bridge`, isBridge: true });
+      rawEdges.push({ a: nFar, b: nFarPromL, halfW: 8.4, name: `${cTitle} Deck` });
+      rawEdges.push({ a: nFar, b: nFarPromR, halfW: 8.4, name: `${cTitle} Park` });
+
+      const bridgePylons = KenneyKayKitFactory.makeCableStayedBridgePylons(bridgeSpan, 9.6, city.id === 'san-francisco-gg');
+      bridgePylons.position.set(bridgeX, 0.05, (nearShoreZ + farShoreZ) * 0.5);
+      parentGroup.add(bridgePylons);
+    }
+
+    function isFootprintClearOfRawRoads(cx, cz, radBox, rawNodes, rawEdges, padM) {
+      for (let i = 0; i < rawEdges.length; i++) {
+        const re = rawEdges[i];
+        const na = rawNodes[re.a], nb = rawNodes[re.b];
+        if (!na || !nb) continue;
+        const dx = nb.x - na.x, dz = nb.z - na.z;
+        const lenSq = dx * dx + dz * dz;
+        if (lenSq < 1e-3) continue;
+        let t = ((cx - na.x) * dx + (cz - na.z) * dz) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        const px = na.x + dx * t, pz = na.z + dz * t;
+        const dist = Math.hypot(cx - px, cz - pz);
+        if (dist < (re.halfW || 8.5) + radBox + (padM || 2.5)) return false;
+      }
+      return true;
+    }
+
+    function buildCityLandmarkAttractions(city, attractionsList, parentGroup, rawNodes, rawEdges) {
+      world.animatedAttractions = [];
+      attractionsList.forEach((attr, idx) => {
+        let lx = attr.x, lz = attr.z;
+        const isDriveThroughArch = (attr.kind === 'arc_de_triomphe' || attr.kind === 'roman_triumph_arch' || attr.kind === 'torii_shrine_avenue' || attr.kind === 'arc_triomphe');
+        if (!isDriveThroughArch && Array.isArray(rawEdges) && Array.isArray(rawNodes)) {
+          for (let pass = 0; pass < 3; pass++) {
+            let pushed = false;
+            for (let i = 0; i < rawEdges.length; i++) {
+              const re = rawEdges[i];
+              const na = rawNodes[re.a], nb = rawNodes[re.b];
+              if (!na || !nb) continue;
+              const dx = nb.x - na.x, dz = nb.z - na.z;
+              const len = Math.hypot(dx, dz);
+              if (len < 1) continue;
+              let t = ((lx - na.x) * dx + (lz - na.z) * dz) / (len * len);
+              t = Math.max(0, Math.min(1, t));
+              const px = na.x + dx * t, pz = na.z + dz * t;
+              const dist = Math.hypot(lx - px, lz - pz);
+              const minClear = (re.halfW || 8.5) + 13.5;
+              if (dist < minClear) {
+                const nx = dist > 0.2 ? (lx - px) / dist : (-dz / len);
+                const nz = dist > 0.2 ? (lz - pz) / dist : (dx / len);
+                lx = px + nx * (minClear + 2.0);
+                lz = pz + nz * (minClear + 2.0);
+                pushed = true;
+              }
+            }
+            if (!pushed) break;
+          }
+        }
+
+        const built = CityAttractionFactory.buildAttraction(attr, city, idx);
+        built.group.position.set(lx, 0, lz);
+        parentGroup.add(built.group);
+        if (built.anim && built.anim.type !== 'none') world.animatedAttractions.push(built.anim);
+
+        const labelY = (attr.kind.includes('tower') || attr.kind === 'eiffel_grand' || attr.kind === 'one_world_spire' || attr.kind === 'big_ben_clock' || attr.kind === 'lct_triple_towers' || attr.kind === 'burj_khalifa') ? 90 : 38;
+        const dispTitle = app.lang === 'en' ? (attr.nameEn || attr.name) : attr.name;
+        const sp = makePlaceLabelSprite(dispTitle, attr.icon, '#fbbf24');
+        sp.position.set(lx, labelY, lz);
+        parentGroup.add(sp);
+        world.placeSprites.push(sp);
+
+        if (!isDriveThroughArch) {
+          PhysicsArena.registerBuildingBox(lx, lz, 13, 13, 45);
+        }
+      });
+    }
+
+    async function buildCityOpenWorld(city) {
+      while (cityWorldGroup.children.length > 0) {
+        cityWorldGroup.remove(cityWorldGroup.children[0]);
+      }
+      PhysicsArena.resetCityPhysics();
+
+      world.nodes = []; world.edges = []; world.spatialGrid = {};
+      world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = [];
+      world.watercraft = []; world.animatedAttractions = []; world.boss = null; world.rampageVictims = [];
+      world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
+      world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];
+      world.cloudGroups = []; world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
+      world.placeSprites = []; world.gpsPathPoints = [];
+      world.startEdgeRef = null; world.asphaltMaterial = null;
+
+      const attractionsList = getEffectiveCityAttractions(city);
+
+      const baseGround = new THREE.Mesh(
+        new THREE.PlaneGeometry(3600, 3600).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({ map: Tex.ground, color: city.groundHex || 0x2f6f44, roughness: 0.92, depthWrite: true })
+      );
+      baseGround.renderOrder = -10; baseGround.position.y = -0.10;
+      cityWorldGroup.add(baseGround);
+      drapeSatelliteGroundTiles(city.lat, city.lon, cityWorldGroup);
+      buildDistantHorizonPanorama(city, cityWorldGroup);
+
+      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.86 });
+      for (let c = 0; c < 24; c++) {
+        const cg = new THREE.Group();
+        for (let p = 0; p < 3 + (c % 3); p++) {
+          const sp = new THREE.Mesh(new THREE.SphereGeometry(16 + (p % 2) * 8, 12, 10), cloudMat);
+          sp.scale.set(1.5, 0.62, 1.1); sp.position.set((p - 1.2) * 18, (p % 2) * 4, (p % 3 - 1) * 8);
+          cg.add(sp);
+        }
+        const ang = (c / 24) * Math.PI * 2, rad = 220 + (c % 4) * 165;
+        cg.position.set(Math.cos(ang) * rad, 148 + (c % 3) * 22, Math.sin(ang) * rad);
+        cityWorldGroup.add(cg); world.cloudGroups.push(cg);
+      }
+
+      document.getElementById('osmLoadingBanner').classList.remove('hidden');
+      const liveElements = await fetchRealOsmOpenWorld(city.lat, city.lon);
+      document.getElementById('osmLoadingBanner').classList.add('hidden');
+
+      let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;
+
+      if (liveElements) {
+        const nodeMap = new Map();
+        function getOrAddNode(lat, lon) {
+          const p = projectLatLonMeters(lat, lon, city.lat, city.lon);
+          const key = `${Math.round(p.x / 4.5)},${Math.round(p.z / 4.5)}`;
+          if (nodeMap.has(key)) return nodeMap.get(key);
+          const idx = rawNodes.length;
+          rawNodes.push({ id: idx, x: p.x, z: p.z });
+          nodeMap.set(key, idx);
+          return idx;
+        }
+
+        liveElements.forEach((el) => {
+          if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 2) return;
+          const tags = el.tags || {};
+          if (!tags.highway) return;
+          const hw = tags.highway;
+          const isPedNarrow = (hw === 'pedestrian' || hw === 'footway' || hw === 'path');
+          const isGravelOsm = (tags.surface === 'gravel' || tags.surface === 'unpaved' || hw === 'track' || ((city.regionType === 'countryside' || city.regionType === 'mountain_pass') && hw !== 'primary' && hw !== 'trunk'));
+          const halfW = isPedNarrow ? 2.65 : ((hw === 'motorway' || hw === 'trunk' || hw === 'primary') ? 11.2
+            : (hw === 'secondary' || hw === 'tertiary') ? 9.5 : 8.2);
+          const rName = app.lang === 'en' ? (tags['name:en'] || tags.name || 'Blvd') : (tags['name:ko'] || tags.name || '대로');
+          const isOsmBridge = (tags.bridge === 'yes' || tags.bridge === 'viaduct');
+          for (let i = 0; i < el.geometry.length - 1; i++) {
+            const g1 = el.geometry[i], g2 = el.geometry[i + 1];
+            const a = getOrAddNode(g1.lat, g1.lon), b = getOrAddNode(g2.lat, g2.lon);
+            if (a !== b) rawEdges.push({
+              a, b, halfW, name: rName, isBridge: isOsmBridge,
+              surface: isGravelOsm ? 'gravel' : 'asphalt',
+              isNarrow: isPedNarrow,
+              hasTramRail: Boolean(city.hasTram && (hw === 'primary' || hw === 'secondary'))
+            });
+          }
+        });
+
+        liveElements.forEach((el) => {
+          if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 4) return;
+          const tags = el.tags || {};
+          if (!tags.building || extrudedOsmBuildings >= 210) return;
+          const pts2D = el.geometry.map((g) => projectLatLonMeters(g.lat, g.lon, city.lat, city.lon));
+          let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          const shape = new THREE.Shape();
+          pts2D.forEach((pt, idx) => {
+            if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x;
+            if (pt.z < minZ) minZ = pt.z; if (pt.z > maxZ) maxZ = pt.z;
+            if (idx === 0) shape.moveTo(pt.x, -pt.z); else shape.lineTo(pt.x, -pt.z);
+          });
+          const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
+          const bw = maxX - minX, bd = maxZ - minZ;
+          if (bw < 4 || bd < 4 || bw > 95 || bd > 95) return;
+          if (attractionsList.some((at) => Math.hypot(cx - at.x, cz - at.z) < 38)) return;
+          const approxRad = Math.hypot(bw * 0.42, bd * 0.42);
+          if (!isFootprintClearOfRawRoads(cx, cz, approxRad, rawNodes, rawEdges, 2.6)) return;
+
+          let bh = parseFloat(tags.height);
+          if (!isFinite(bh)) {
+            const lv = parseFloat(tags['building:levels']);
+            bh = isFinite(lv) ? lv * 3.5 : (tags.building === 'apartments' ? 32 : 16 + (extrudedOsmBuildings % 22));
+          }
+          bh = Math.max(6, Math.min(125, bh)) + (extrudedOsmBuildings % 11) * 0.04;
+          const extGeo = new THREE.ExtrudeGeometry(shape, { depth: bh, bevelEnabled: false });
+          const bUv = extGeo.attributes.uv;
+          if (bUv) { for (let ui = 0; ui < bUv.count; ui++) bUv.setXY(ui, bUv.getX(ui) / 24, bUv.getY(ui) / 42); }
+          extGeo.rotateX(-Math.PI / 2);
+          const isEuro = (city.id === 'paris-eiffel' || city.id === 'london-westminster' || city.id === 'rome-colosseum');
+          const facTex = isEuro ? Tex.euroStone : (bh > 34 ? Tex.glassTower : Tex.aptBlock);
+          const bMesh = new THREE.Mesh(extGeo, [
+            new THREE.MeshStandardMaterial({ color: isEuro ? 0x9a3412 : 0xe2e8f0, roughness: 0.65 }),
+            new THREE.MeshStandardMaterial({ map: facTex, roughness: 0.35, metalness: bh > 34 ? 0.30 : 0.08 })
+          ]);
+          bMesh.castShadow = true; bMesh.receiveShadow = true;
+          cityWorldGroup.add(bMesh);
+          PhysicsArena.registerBuildingBox(cx, cz, bw * 0.64, bd * 0.64, bh);
+          extrudedOsmBuildings++;
+        });
+      }
+
+      if (rawEdges.length < 10) {
+        const bp = buildStructuredOpenWorldBlueprint(city, attractionsList);
+        rawNodes = bp.nodes; rawEdges = bp.rawEdges;
+        bp.buildings.forEach((b) => {
+          const bRad = Math.hypot(b.w * 0.42, b.d * 0.42);
+          if (!isFootprintClearOfRawRoads(b.cx, b.cz, bRad, rawNodes, rawEdges, 2.2)) return;
+          const bObj = b.suburban
+            ? KenneyKayKitFactory.makeSuburbanHouse(b.w, b.d, b.seed)
+            : KenneyKayKitFactory.makeCommercialBuilding(b.w, b.d, b.h, b.seed);
+          bObj.position.set(b.cx, 0, b.cz);
+          cityWorldGroup.add(bObj);
+          PhysicsArena.registerBuildingBox(b.cx, b.cz, b.w * 0.72, b.d * 0.72, b.suburban ? 10 : b.h);
+        });
+      }
+
+      buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, cityWorldGroup);
+      buildCityLandmarkAttractions(city, attractionsList, cityWorldGroup, rawNodes, rawEdges);
+
+      world.nodes = rawNodes.map((n) => ({ id: n.id, x: n.x, z: n.z, adj: [] }));
+      const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.82, depthWrite: false });
+      const bridgeDeckMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 });
+      const asphaltMat = new THREE.MeshStandardMaterial({
+        map: Tex.asphaltFill,
+        roughness: WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.22 : 0.78,
+        metalness: WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.28 : 0.05,
+        depthWrite: false
+      });
+      world.asphaltMaterial = asphaltMat;
+      const gravelMat = new THREE.MeshStandardMaterial({ map: Tex.gravelRoad, roughness: 0.94, metalness: 0.02, depthWrite: false });
+      const tramRailMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.22 });
+      const laneLineMat = new THREE.MeshStandardMaterial({ map: Tex.road, roughness: 0.72, alphaTest: 0.42, depthWrite: false });
+
+      rawEdges.forEach((re, rIdx) => {
+        const na = world.nodes[re.a], nb = world.nodes[re.b];
+        if (!na || !nb) return;
+        const dx = nb.x - na.x, dz = nb.z - na.z, len = Math.hypot(dx, dz);
+        if (len < 3) return;
+        const eIdx = world.edges.length;
+        // Ensure every city also has a couple of scenic gravel park/alley stretches so all 4 surfaces can be felt!
+        const surfType = re.surface || ((!re.isBridge && rIdx % 9 === 4) ? 'gravel' : 'asphalt');
+        const edgeObj = {
+          a: re.a, b: re.b, ax: na.x, az: na.z, bx: nb.x, bz: nb.z,
+          dx, dz, len, lenSq: len * len, nx: -dz / len, nz: dx / len,
+          halfW: re.halfW || 7.8, name: re.name || 'Blvd',
+          isBridge: Boolean(re.isBridge),
+          isNarrow: Boolean(re.isNarrow),
+          hasTramRail: Boolean(re.hasTramRail),
+          surface: surfType
+        };
+        world.edges.push(edgeObj);
+        na.adj.push(eIdx); nb.adj.push(eIdx);
+        addEdgeToSpatialGrid(eIdx, edgeObj);
+      });
+
+      const rawTreeCandidates = [];
+      const sidewalkWidthPad = 1.85;
+      let portalSignCount = 0, trafficLightCount = 0;
+
+      world.edges.forEach((edgeObj, eIdx) => {
+        const na = world.nodes[edgeObj.a], nb = world.nodes[edgeObj.b];
+        const yaw = Math.atan2(edgeObj.dx, edgeObj.dz);
+        const midX = (na.x + nb.x) * 0.5, midZ = (na.z + nb.z) * 0.5;
+        const roadY = edgeObj.isBridge ? 0.24 : 0.02;
+
+        if (edgeObj.isBridge) {
+          const deck = new THREE.Mesh(new THREE.BoxGeometry((edgeObj.halfW + 1.6) * 2, 0.36, edgeObj.len), bridgeDeckMat);
+          deck.position.set(midX, 0.05, midZ); deck.rotation.y = yaw; deck.receiveShadow = true;
+          cityWorldGroup.add(deck);
+        } else {
+          const swMesh = new THREE.Mesh(new THREE.PlaneGeometry((edgeObj.halfW + sidewalkWidthPad) * 2, edgeObj.len).rotateX(-Math.PI / 2), sidewalkMat);
+          swMesh.renderOrder = -8; swMesh.receiveShadow = true; swMesh.position.set(midX, 0.015, midZ); swMesh.rotation.y = yaw;
+          cityWorldGroup.add(swMesh);
+        }
+
+        const aspGeo = new THREE.PlaneGeometry(edgeObj.halfW * 2, edgeObj.len).rotateX(-Math.PI / 2);
+        const aUv = aspGeo.attributes.uv, aRep = Math.max(1, edgeObj.len / 14);
+        for (let k = 0; k < aUv.count; k++) aUv.setXY(k, aUv.getX(k) * 2, aUv.getY(k) * aRep);
+        const aspMesh = new THREE.Mesh(aspGeo, edgeObj.surface === 'gravel' ? gravelMat : asphaltMat);
+        aspMesh.renderOrder = edgeObj.isBridge ? -1 : -7;
+        aspMesh.receiveShadow = true;
+        aspMesh.position.set(midX, roadY, midZ);
+        aspMesh.rotation.y = yaw;
+        cityWorldGroup.add(aspMesh);
+
+        // Twin Grooved Steel Tram Rails on European / SF Tram Boulevards!
+        if (edgeObj.hasTramRail && !edgeObj.isNarrow) {
+          [-0.95, 0.95].forEach((rx) => {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, edgeObj.len), tramRailMat);
+            rail.position.set(midX + edgeObj.nx * rx, roadY + 0.015, midZ + edgeObj.nz * rx);
+            rail.rotation.y = yaw;
+            cityWorldGroup.add(rail);
+          });
+        }
+
+        // Narrow Shortcut Alley Bollard Gate (`작은 길목` — Small Mounts Only)!
+        if (edgeObj.isNarrow && edgeObj.len > 38 && world.narrowGates.length < 8) {
+          [0.08, 0.92].forEach((gf) => {
+            const gx = na.x + edgeObj.dx * gf, gz = na.z + edgeObj.dz * gf;
+            const gate = KenneyKayKitFactory.makeNarrowShortcutGate();
+            gate.position.set(gx, 0, gz);
+            gate.rotation.y = yaw;
+            cityWorldGroup.add(gate);
+            world.narrowGates.push({ x: gx, z: gz, yaw, cd: 0 });
+          });
+        }
+
+        // Scenic Shallow Creek / Splash Ford (`물길`) across 2 low road crossings!
+        if (!edgeObj.isBridge && !edgeObj.isNarrow && edgeObj.len > 75 && world.fordZones.length < 2 && eIdx % 13 === 6) {
+          const fordMesh = new THREE.Mesh(
+            new THREE.CircleGeometry(edgeObj.halfW * 1.15, 24).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.52, depthWrite: false })
+          );
+          fordMesh.position.set(midX, roadY + 0.018, midZ);
+          cityWorldGroup.add(fordMesh);
+          world.fordZones.push({ x: midX, z: midZ, r: edgeObj.halfW * 1.15 });
+        }
+
+        const trimA = na.adj.length >= 2 ? (edgeObj.halfW + 3.4) : 1.5;
+        const trimB = nb.adj.length >= 2 ? (edgeObj.halfW + 3.4) : 1.5;
+        const markLen = edgeObj.len - trimA - trimB;
+        if (markLen > 8) {
+          const ux = edgeObj.dx / edgeObj.len, uz = edgeObj.dz / edgeObj.len;
+          const mCenterDist = trimA + markLen * 0.5;
+          const lineGeo = new THREE.PlaneGeometry((edgeObj.halfW - 0.35) * 2, markLen).rotateX(-Math.PI / 2);
+          const lUv = lineGeo.attributes.uv, lRep = Math.max(1, markLen / 18);
+          for (let k = 0; k < lUv.count; k++) lUv.setY(k, lUv.getY(k) * lRep);
+          const lineMesh = new THREE.Mesh(lineGeo, laneLineMat);
+          lineMesh.renderOrder = edgeObj.isBridge ? 0 : -6;
+          lineMesh.position.set(na.x + ux * mCenterDist, roadY + 0.005, na.z + uz * mCenterDist);
+          lineMesh.rotation.y = yaw;
+          cityWorldGroup.add(lineMesh);
+        }
+
+        if (!edgeObj.isBridge && edgeObj.len >= 58 && portalSignCount < 14 && eIdx % 5 === 0) {
+          const attrRef = attractionsList[portalSignCount % attractionsList.length];
+          const aName = app.lang === 'en' ? (attrRef.nameEn || attrRef.name) : attrRef.name;
+          const portal = makeHighwayGantryPortal(edgeObj.name, aName, edgeObj.halfW);
+          portal.position.set(midX, 0, midZ); portal.rotation.y = yaw;
+          cityWorldGroup.add(portal);
+          portalSignCount++;
+        }
+
+        if (!edgeObj.isBridge) {
+          for (let d = 18; d < edgeObj.len - 16; d += 26) {
+            const frac = d / edgeObj.len;
+            const sx = na.x + edgeObj.dx * frac, sz = na.z + edgeObj.dz * frac;
+            rawTreeCandidates.push({ x: sx + edgeObj.nx * (edgeObj.halfW + 3.1), z: sz + edgeObj.nz * (edgeObj.halfW + 3.1) });
+            rawTreeCandidates.push({ x: sx - edgeObj.nx * (edgeObj.halfW + 3.1), z: sz - edgeObj.nz * (edgeObj.halfW + 3.1) });
+          }
+          // Ornate Curved-Arm Glowing Streetlamps & Sidewalk Café Parasols outside driving lanes!
+          if (!edgeObj.isNarrow && edgeObj.len >= 48 && eIdx % 2 === 0) {
+            const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.35 });
+            const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false });
+            [0.28, 0.72].forEach((lf, lIdx) => {
+              const sideS = lIdx === 0 ? 1 : -1;
+              const lx = na.x + edgeObj.dx * lf + edgeObj.nx * (edgeObj.halfW + 1.55) * sideS;
+              const lz = na.z + edgeObj.dz * lf + edgeObj.nz * (edgeObj.halfW + 1.55) * sideS;
+              const lGrp = new THREE.Group();
+              const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.2, 6), lampPoleMat); post.position.y = 2.6;
+              const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.08), lampPoleMat); arm.position.set(-sideS * 0.45, 5.1, 0);
+              const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), lampBulbMat); globe.position.set(-sideS * 0.92, 4.95, 0);
+              lGrp.add(post, arm, globe);
+              lGrp.position.set(lx, 0, lz);
+              lGrp.rotation.y = yaw;
+              cityWorldGroup.add(lGrp);
+            });
+          }
+        }
+      });
+
+      world.nodes.forEach((nd) => {
+        if (nd.adj.length === 0) return;
+        let maxHW = 6.0;
+        nd.adj.forEach((ei) => { if (world.edges[ei].halfW > maxHW) maxHW = world.edges[ei].halfW; });
+        const swCap = new THREE.Mesh(new THREE.CircleGeometry(maxHW + sidewalkWidthPad, 20).rotateX(-Math.PI / 2), sidewalkMat);
+        swCap.renderOrder = -8; swCap.position.set(nd.x, 0.015, nd.z); cityWorldGroup.add(swCap);
+
+        const aspCap = new THREE.Mesh(new THREE.CircleGeometry(maxHW, 20).rotateX(-Math.PI / 2), asphaltMat);
+        aspCap.renderOrder = -7; aspCap.receiveShadow = true; aspCap.position.set(nd.x, 0.02, nd.z); cityWorldGroup.add(aspCap);
+
+        // Crisp White Zebra Crosswalks at Major Intersections!
+        if (nd.adj.length >= 3) {
+          const cwMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.78, depthWrite: false });
+          nd.adj.slice(0, 4).forEach((aei) => {
+            const ae = world.edges[aei];
+            if (!ae || ae.isNarrow || ae.isBridge || ae.len < 28) return;
+            const dirOut = ae.a === nd.id ? 1 : -1;
+            const ux = (ae.dx / ae.len) * dirOut, uz = (ae.dz / ae.len) * dirOut;
+            const cx = nd.x + ux * (maxHW + 1.6), cz = nd.z + uz * (maxHW + 1.6);
+            const ayaw = Math.atan2(ux, uz);
+            for (let st = -3; st <= 3; st++) {
+              const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 2.6).rotateX(-Math.PI / 2), cwMat);
+              stripe.renderOrder = -5;
+              stripe.position.set(cx + ae.nx * (st * (ae.halfW * 0.24)), 0.026, cz + ae.nz * (st * (ae.halfW * 0.24)));
+              stripe.rotation.y = ayaw;
+              cityWorldGroup.add(stripe);
+            }
+          });
+        }
+        if (nd.adj.length >= 3 && trafficLightCount < 26) {
+          const e0 = world.edges[nd.adj[0]];
+          const tx = nd.x + e0.nx * (maxHW + 1.45), tz = nd.z + e0.nz * (maxHW + 1.45);
+          if (!queryEnvironmentAt(tx, tz).onRoad) {
+            const tl = KenneyKayKitFactory.makeTrafficLightPole();
+            tl.position.set(tx, 0, tz); tl.rotation.y = Math.atan2(e0.dx, e0.dz);
+            cityWorldGroup.add(tl);
+            trafficLightCount++;
+          }
+        }
+      });
+
+      const treeCoords = rawTreeCandidates.filter((pt) => {
+        const env = queryEnvironmentAt(pt.x, pt.z);
+        return !env.onRoad && env.waterDepth <= 0.02;
+      }).slice(0, 680);
+      CityAttractionFactory.buildCityStreetFlora(city.floraKind || 'manicured_avenue', treeCoords, cityWorldGroup);
+
+      const isAlps = (city.regionType === 'mountain_pass');
+      const isTuscany = (city.regionType === 'countryside');
+      const mtMat = new THREE.MeshStandardMaterial({ color: isAlps ? 0x475569 : (isTuscany ? 0x65a30d : 0x15803d), roughness: 0.88, flatShading: true });
+      const mtFarMat = new THREE.MeshStandardMaterial({ color: isAlps ? 0x64748b : 0x1e6091, roughness: 0.92, flatShading: true });
+      const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55, flatShading: true });
+      const mtCount = isAlps ? 18 : 12;
+      for (let m = 0; m < mtCount; m++) {
+        const ang = (m / mtCount) * Math.PI * 2 + 0.25;
+        const dist = isAlps ? (440 + (m % 3) * 95) : (740 + (m % 3) * 110);
+        const mh = isAlps ? (145 + (m % 4) * 55) : (isTuscany ? (38 + (m % 3) * 18) : (64 + (m % 4) * 32));
+        const mr = isAlps ? (135 + (m % 3) * 42) : (148 + (m % 3) * 38);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 18), m % 2 === 0 ? mtMat : mtFarMat);
+        cone.position.set(Math.cos(ang) * dist, mh * 0.44 - 2, Math.sin(ang) * dist);
+        cityWorldGroup.add(cone);
+        if (isAlps) {
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.42, mh * 0.42, 16), snowCapMat);
+          cap.position.set(cone.position.x, mh * 0.72, cone.position.z);
+          cityWorldGroup.add(cap);
+        }
+      }
+
+      placePlayerOnStartingStreet();
+      spawnRunawayCityBoss(cityWorldGroup, city, world.startEdgeRef);
+      spawnLivingCityAgents(cityWorldGroup, city);
+      PhysicsArena.spawnRichRoadObstacles(cityWorldGroup, world.startEdgeRef);
+      OpeningActionGuide.buildOnStartingRoad(cityWorldGroup, world.startEdgeRef);
+    }
+
+    let _navPathTimer = 0;
+    function updateRoadChasePathToBoss(dt, nowSec, envInfo) {
+      if (!world.boss || world.boss.defeated || !world.edges.length || !world.nodes.length) {
+        if (world.navChevrons) world.navChevrons.forEach((c) => { c.visible = false; });
+        return;
+      }
+      _navPathTimer -= dt;
+      if (_navPathTimer <= 0 || !world.gpsPathPoints || world.gpsPathPoints.length < 2) {
+        _navPathTimer = 0.22;
+        const b = world.boss;
+        const pEdge = (envInfo && envInfo.nearestEdge) ? envInfo.nearestEdge : world.edges[0];
+        const bEdge = world.edges[b.edgeIdx] || world.edges[0];
+        const allowNarrow = Boolean(MOUNTS[app.mountId].isSmallMount || app.superDashTimer > 0 || app.hyperWarpTimer > 0);
+
+        if (pEdge === bEdge) {
+          world.gpsPathPoints = [
+            { x: app.px, z: app.pz, bridge: pEdge.isBridge },
+            { x: b.x, z: b.z, bridge: bEdge.isBridge }
+          ];
+        } else {
+          const nCount = world.nodes.length;
+          const distArr = new Float32Array(nCount).fill(1e9);
+          const prevNode = new Int32Array(nCount).fill(-1);
+          const visited = new Uint8Array(nCount);
+
+          [pEdge.a, pEdge.b].forEach((nid) => {
+            const nd = world.nodes[nid];
+            if (nd) distArr[nid] = Math.hypot(nd.x - app.px, nd.z - app.pz);
+          });
+
+          for (let step = 0; step < nCount; step++) {
+            let u = -1, bestD = 1e9;
+            for (let i = 0; i < nCount; i++) {
+              if (!visited[i] && distArr[i] < bestD) { bestD = distArr[i]; u = i; }
+            }
+            if (u === -1 || bestD >= 1e9) break;
+            if (u === bEdge.a || u === bEdge.b) break;
+            visited[u] = 1;
+            const adj = world.nodes[u].adj;
+            for (let k = 0; k < adj.length; k++) {
+              const e = world.edges[adj[k]];
+              if (!e || (e.isNarrow && !allowNarrow)) continue;
+              const v = e.a === u ? e.b : e.a;
+              const nd = bestD + e.len;
+              if (nd < distArr[v]) { distArr[v] = nd; prevNode[v] = u; }
+            }
+          }
+
+          const endNode = (distArr[bEdge.a] + Math.hypot(world.nodes[bEdge.a].x - b.x, world.nodes[bEdge.a].z - b.z)) <=
+                          (distArr[bEdge.b] + Math.hypot(world.nodes[bEdge.b].x - b.x, world.nodes[bEdge.b].z - b.z))
+            ? bEdge.a : bEdge.b;
+
+          const chain = [];
+          let cur = endNode, guard = 0;
+          while (cur !== -1 && guard++ < nCount + 2) {
+            chain.push(world.nodes[cur]);
+            cur = prevNode[cur];
+          }
+          chain.reverse();
+          const pts = [{ x: app.px, z: app.pz, bridge: Boolean(pEdge.isBridge) }];
+          chain.forEach((nd) => { if (nd) pts.push({ x: nd.x, z: nd.z, bridge: false }); });
+          pts.push({ x: b.x, z: b.z, bridge: Boolean(bEdge.isBridge) });
+          world.gpsPathPoints = pts;
+        }
+      }
+
+      const pts = world.gpsPathPoints || [];
+      let accum = 0;
+      let nextTargetDist = 8.5;
+      let chevIdx = 0;
+      let setWaypoint = false;
+      for (let i = 0; i < pts.length - 1 && chevIdx < world.navChevrons.length; i++) {
+        const A = pts[i], B = pts[i + 1];
+        const segX = B.x - A.x, segZ = B.z - A.z;
+        const segLen = Math.hypot(segX, segZ);
+        if (segLen < 0.5) continue;
+        const yaw = Math.atan2(segX, segZ);
+        while (accum + segLen >= nextTargetDist && chevIdx < world.navChevrons.length) {
+          const f = (nextTargetDist - accum) / segLen;
+          const cx = A.x + segX * f, cz = A.z + segZ * f;
+          if (!setWaypoint && nextTargetDist >= 15.0) {
+            app.navNextX = cx;
+            app.navNextZ = cz;
+            setWaypoint = true;
+          }
+          const cm = world.navChevrons[chevIdx++];
+          cm.visible = true;
+          cm.position.set(cx, 0.22, cz);
+          cm.rotation.y = yaw;
+          const wave = 0.5 + 0.5 * Math.sin(nowSec * 9.0 - chevIdx * 0.55);
+          cm.material.color.setHex(wave > 0.55 ? 0xfde047 : 0x38bdf8);
+          cm.material.opacity = Math.max(0.22, (0.92 - chevIdx * 0.035) * (0.65 + wave * 0.35));
+          const sc = 1.05 + wave * 0.22;
+          cm.scale.set(sc, 1, sc);
+          nextTargetDist += 7.5;
+        }
+        accum += segLen;
+      }
+      if (!setWaypoint && world.boss) {
+        app.navNextX = world.boss.x;
+        app.navNextZ = world.boss.z;
+      }
+      for (let r = chevIdx; r < world.navChevrons.length; r++) {
+        world.navChevrons[r].visible = false;
+      }
+    }
+
+    function queryEnvironmentAt(px, pz) {
+      const gx = Math.floor(px / GRID_CELL), gz = Math.floor(pz / GRID_CELL);
+      let minLatDist = Infinity, bestEdge = null;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const list = world.spatialGrid[`${gx + dx},${gz + dz}`];
+          if (!list) continue;
+          for (let i = 0; i < list.length; i++) {
+            const e = world.edges[list[i]];
+            let t = ((px - e.ax) * e.dx + (pz - e.az) * e.dz) / e.lenSq;
+            t = Math.max(0, Math.min(1, t));
+            const dist = Math.hypot(px - (e.ax + e.dx * t), pz - (e.az + e.dz * t));
+            const margin = dist - e.halfW;
+            if (margin < minLatDist) { minLatDist = margin; bestEdge = e; }
+          }
+        }
+      }
+      const onRoad = minLatDist <= 1.4;
+      const nearAnyRoadBuffer = minLatDist <= 12.0; // Protects coastal streets & sidewalks from water overlap!
+      const onBridge = Boolean(onRoad && bestEdge && bestEdge.isBridge);
+
+      let waterDepth = 0;
+      let distToWater = 999;
+      for (let i = 0; i < world.waterRects.length; i++) {
+        const wr = world.waterRects[i];
+        const dxOut = Math.max(0, Math.abs(px - wr.cx) - wr.hw);
+        const dzOut = Math.max(0, Math.abs(pz - wr.cz) - wr.hd);
+        const outDist = Math.hypot(dxOut, dzOut);
+        if (outDist < distToWater) distToWater = outDist;
+
+        if (!onRoad && !onBridge && !nearAnyRoadBuffer) {
+          const inX = wr.hw - Math.abs(px - wr.cx), inZ = wr.hd - Math.abs(pz - wr.cz);
+          if (inX > 0 && inZ > 0) {
+            const shoreIn = Math.min(inX, inZ);
+            // Gentle 55m shallow wading surf before deep channel!
+            const depthHere = shoreIn <= 58 ? (0.24 + shoreIn * 0.032) : (2.10 + (shoreIn - 58) * 0.06);
+            waterDepth = Math.max(waterDepth, Math.min(3.4, depthHere));
+          }
+        }
+      }
+
+      // Shallow splash ford (`물길`) check on road crossings!
+      for (let f = 0; f < world.fordZones.length; f++) {
+        const fz = world.fordZones[f];
+        if ((px - fz.x) * (px - fz.x) + (pz - fz.z) * (pz - fz.z) < fz.r * fz.r) {
+          waterDepth = Math.max(waterDepth, 0.34);
+          distToWater = 0;
+        }
+      }
+      const roadSurface = !onRoad ? 'offroad' : (waterDepth > 0.08 ? 'water' : ((bestEdge && bestEdge.surface) || 'asphalt'));
+      return {
+        onRoad,
+        onBridge,
+        waterDepth,
+        distToWater,
+        roadSurface,
+        nearestEdge: bestEdge
+      };
+    }

@@ -1,0 +1,1940 @@
+    // =========================================================================
+    // 7B. REAL-TIME 3D VEHICLE CRUMPLING (`CrumpleEngine`), OPENING JUMP/BOOST
+    //     ACTION PADS, HIGHLIGHT REPLAY RECORDER (`ReplayDirector`) & COMBAT FX!
+    // =========================================================================
+
+    // Natural In-World Opening Jump & Dash Guide (Zero modal popups — pure physical play!)
+    const OpeningActionGuide = {
+      jumpPad: null,
+      boostPad: null,
+      jumpDone: false,
+      boostDone: false,
+      timer: 0,
+
+      makeRoadBannerSprite(label, accentHex) {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = 'rgba(24, 16, 8, 0.88)';
+        ctx.strokeStyle = accentHex || '#fbbf24';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(14, 14, 484, 100, 32) : ctx.rect(14, 14, 484, 100);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fffbeb';
+        ctx.font = '900 38px "Russo One", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 256, 66);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+        sp.scale.set(11.5, 2.9, 1);
+        sp.renderOrder = 25;
+        return sp;
+      },
+
+      buildOnStartingRoad(parentGroup, startEdge) {
+        this.jumpPad = null;
+        this.boostPad = null;
+        this.jumpDone = false;
+        this.boostDone = false;
+        this.timer = 0;
+        const cueEl = document.getElementById('openingSkillCue');
+        if (cueEl) cueEl.classList.add('hidden');
+        if (!startEdge || startEdge.len < 65) return;
+
+        const ux = startEdge.dx / startEdge.len;
+        const uz = startEdge.dz / startEdge.len;
+        const yaw = Math.atan2(ux, uz);
+
+        // 1. Stunt Jump Ramp at +26m ahead of Player Start!
+        const jDist = Math.min(startEdge.len * 0.24, 28);
+        const jx = app.px + ux * jDist, jz = app.pz + uz * jDist;
+        const jGrp = new THREE.Group();
+        const rampMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.45, roughness: 0.3 });
+        const ramp = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.32, 3.6), rampMat);
+        ramp.position.set(0, 0.16, 0);
+        ramp.rotation.x = -0.14;
+        const stripeBar = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.18, 0.35), new THREE.MeshStandardMaterial({ map: Tex.hurdleStripe }));
+        stripeBar.position.set(0, 0.38, 1.5);
+        const jSign = this.makeRoadBannerSprite('⬆ [SPACE] JUMP!', '#38bdf8');
+        jSign.position.set(0, 3.6, 0);
+        jGrp.add(ramp, stripeBar, jSign);
+        jGrp.position.set(jx, 0.02, jz);
+        jGrp.rotation.y = yaw;
+        parentGroup.add(jGrp);
+        this.jumpPad = { group: jGrp, x: jx, z: jz, sign: jSign };
+
+        // 2. Golden Max-Boost Chevron Pad at +56m ahead of Player Start!
+        const bDist = Math.min(startEdge.len * 0.48, 58);
+        const bx = app.px + ux * bDist, bz = app.pz + uz * bDist;
+        const bGrp = new THREE.Group();
+        const padGlow = new THREE.Mesh(
+          new THREE.PlaneGeometry(5.8, 6.5).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.55, depthWrite: false })
+        );
+        padGlow.position.y = 0.04;
+        const bSign = this.makeRoadBannerSprite('⚡ [SPACE ×2] BOOST!', '#facc15');
+        bSign.position.set(0, 3.8, 0);
+        bGrp.add(padGlow, bSign);
+        bGrp.position.set(bx, 0.02, bz);
+        bGrp.rotation.y = yaw;
+        parentGroup.add(bGrp);
+        this.boostPad = { group: bGrp, x: bx, z: bz, sign: bSign };
+      },
+
+      update(dt) {
+        if (app.mode !== 'driving') return;
+        this.timer += dt;
+        const cueEl = document.getElementById('openingSkillCue');
+        const badgeEl = document.getElementById('skillCueBadge');
+        const txtEl = document.getElementById('skillCueText');
+        const d = I18N[app.lang] || I18N.ko;
+
+        if (this.timer > 10.5 || (this.jumpDone && this.boostDone)) {
+          if (cueEl) cueEl.classList.add('hidden');
+          if (this.jumpPad && this.jumpPad.sign) this.jumpPad.sign.visible = false;
+          if (this.boostPad && this.boostPad.sign) this.boostPad.sign.visible = false;
+          return;
+        }
+
+        if (this.jumpPad && !this.jumpDone) {
+          const distJ = Math.hypot(app.px - this.jumpPad.x, app.pz - this.jumpPad.z);
+          if (distJ < 24) {
+            cueEl.classList.remove('hidden');
+            badgeEl.textContent = 'SPACE ×1';
+            txtEl.textContent = d.cueJump;
+          }
+          if (distJ < 4.5) {
+            this.jumpDone = true;
+            this.jumpPad.sign.visible = false;
+            if (PhysicsArena.grounded) {
+              // Gentle auto-ramp lift even if tapped slightly late, rewarding the player!
+              PhysicsArena.vy = Math.max(PhysicsArena.vy, 7.8);
+              PhysicsArena.grounded = false;
+              SoundStudio.playJumpSpring();
+            }
+            app.boostGauge = Math.min(100, (app.boostGauge || 0) + 10);
+            SoundStudio.playFemalePraise('jump');
+            FXPool.spawnShockwave(this.jumpPad.x, 0.2, this.jumpPad.z, 0x38bdf8, 6.5);
+          }
+        } else if (this.boostPad && !this.boostDone) {
+          const distB = Math.hypot(app.px - this.boostPad.x, app.pz - this.boostPad.z);
+          if (distB < 28) {
+            cueEl.classList.remove('hidden');
+            badgeEl.textContent = 'SPACE ×2 HOLD';
+            txtEl.textContent = d.cueBoost;
+          }
+          if (app.superDashTimer > 0 || app.boostTimer > 0.3 || distB < 4.5) {
+            if (distB < 4.5 && app.superDashTimer <= 0) {
+              app.boostGauge = Math.min(100, (app.boostGauge || 0) + 16);
+              app.speed = Math.max(app.speed, MOUNTS[app.mountId].boostKmh * KMH_TO_MPS);
+              FXPool.spawnSonicMachCone(app.px, 1.1, app.pz, app.heading, 0xfacc15);
+            }
+            this.boostDone = true;
+            this.boostPad.sign.visible = false;
+            cueEl.classList.add('hidden');
+          }
+        }
+      }
+    };
+
+    // =========================================================================
+    // 7B-2. ACTION-REPLAY HIGHLIGHT CINEMA DIRECTOR (`Mission Complete 하이라이트 재연!`)
+    // =========================================================================
+    const ReplayDirector = {
+      ringBuffer: [],
+      maxFrames: 420,
+      boostSegment: null,
+      reelFrames: [],
+      playCursor: 0,
+      elapsed: 0,
+      duration: 5.2,
+      fxBurstClock: 0,
+
+      reset() {
+        this.ringBuffer = [];
+        this.boostSegment = null;
+        this.reelFrames = [];
+        this.playCursor = 0;
+        this.elapsed = 0;
+        this.fxBurstClock = 0;
+      },
+
+      recordFrame() {
+        if (app.mode !== 'driving') return;
+        const b = world.boss;
+        const snap = {
+          px: app.px,
+          py: app.py + (PhysicsArena.grounded ? app.waterSubmergeOffset : 0) + 0.04,
+          pz: app.pz,
+          heading: app.heading + PhysicsArena.driftSlip,
+          pitch: PhysicsArena.suspPitch,
+          roll: PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0),
+          speed: app.speed,
+          isSuper: app.superDashTimer > 0,
+          isDash: app.boostTimer > 0,
+          bx: b ? b.x : 0,
+          by: b ? b.y : 0,
+          bz: b ? b.z : 0,
+          bYaw: b ? b.yaw : 0,
+          bRotZ: b && b.mesh ? b.mesh.rotation.z : 0
+        };
+        this.ringBuffer.push(snap);
+        if (this.ringBuffer.length > this.maxFrames) this.ringBuffer.shift();
+
+        // Capture a thrilling mid-race Super-Boost / Jump clip once enough frames exist!
+        if (!this.boostSegment && (snap.isSuper || app.py > 1.2) && this.ringBuffer.length >= 65) {
+          this.boostSegment = this.ringBuffer.slice(-55).map((f) => Object.assign({}, f));
+        }
+      },
+
+      buildHighlightReelOnVictory() {
+        // Cut 1: Best High-Speed Boost/Jump sprint (~55 frames)
+        // Cut 2: Final Takedown Approach + Slow-Mo Knockout Explosion (~95 frames + post-KO tumble)
+        const tailApproach = this.ringBuffer.slice(-85).map((f) => Object.assign({ cut: 2 }, f));
+        const cut1 = (this.boostSegment && this.boostSegment.length > 25)
+          ? this.boostSegment.map((f) => Object.assign({ cut: 1 }, f))
+          : this.ringBuffer.slice(0, Math.min(55, this.ringBuffer.length)).map((f) => Object.assign({ cut: 1 }, f));
+
+        // Synthesize 40 post-impact skyward Boss tumble frames so Cut 2 finishes with dramatic explosion!
+        const last = tailApproach.length > 0 ? tailApproach[tailApproach.length - 1] : {
+          px: app.px, py: 0.04, pz: app.pz, heading: app.heading, pitch: 0, roll: 0, speed: app.speed,
+          isSuper: true, isDash: true, bx: world.boss ? world.boss.x : app.px, by: 0.5, bz: world.boss ? world.boss.z : app.pz, bYaw: 0, bRotZ: 0
+        };
+        const koTail = [];
+        let vy = 18.0, curBy = last.by + 0.4;
+        for (let k = 1; k <= 42; k++) {
+          const dtStep = 1 / 60;
+          vy -= 19.0 * dtStep;
+          curBy = Math.max(0.6, curBy + vy * dtStep);
+          koTail.push({
+            cut: 3,
+            px: last.px + Math.sin(last.heading) * (last.speed * 0.48) * (k * dtStep),
+            py: 0.04,
+            pz: last.pz + Math.cos(last.heading) * (last.speed * 0.48) * (k * dtStep),
+            heading: last.heading,
+            pitch: 0,
+            roll: 0,
+            speed: last.speed * 0.65,
+            isSuper: true,
+            isDash: true,
+            bx: last.bx,
+            by: curBy,
+            bz: last.bz,
+            bYaw: last.bYaw + k * 0.22,
+            bRotZ: k * 0.15
+          });
+        }
+        this.reelFrames = cut1.concat(tailApproach, koTail);
+        this.playCursor = 0;
+        this.elapsed = 0;
+        this.duration = 5.2;
+      },
+
+      stepReplay(rawDt, nowSec) {
+        if (!this.reelFrames.length) return true;
+        this.elapsed += rawDt;
+        const prog = Math.min(1.0, this.elapsed / this.duration);
+
+        const idxFloat = prog * (this.reelFrames.length - 1);
+        const idx = Math.min(this.reelFrames.length - 1, Math.floor(idxFloat));
+        const fr = this.reelFrames[idx];
+
+        // Position Player & Boss along recorded highlight trajectory
+        playerRoot.position.set(fr.px, fr.py, fr.pz);
+        playerRoot.rotation.set(fr.pitch, fr.heading, fr.roll);
+        if (world.boss && world.boss.mesh) {
+          world.boss.mesh.position.set(fr.bx, fr.by, fr.bz);
+          world.boss.mesh.rotation.y = fr.bYaw;
+          world.boss.mesh.rotation.z = fr.bRotZ;
+        }
+
+        // Spin wheels & flash exhaust flames during replay!
+        if (app.mountId === 'car' && mountMeshes.car) {
+          mountMeshes.car.userData.flameMat.opacity = 0.9;
+          mountMeshes.car.userData.superFlameMat.opacity = fr.isSuper ? 0.95 : 0.4;
+          mountMeshes.car.userData.wheelSpins.forEach((ws) => { ws.rotation.x += rawDt * 28; });
+        }
+
+        // Dynamic Multi-Angle Broadcast Camera Cuts + Slow-Mo Pyrotechnics!
+        const camTag = document.getElementById('replayCameraTag');
+        const spdBadge = document.getElementById('replaySpeedBadge');
+        const progBar = document.getElementById('replayProgressBar');
+        if (progBar) progBar.style.width = `${(prog * 100).toFixed(1)}%`;
+
+        this.fxBurstClock -= rawDt;
+        if (fr.cut === 1) {
+          // Cut 1: Low-Slung Wheel-Arch / Roadside Sweeping Action Cam!
+          if (camTag) camTag.textContent = 'CAM 01 · HIGH-SPEED PURSUIT';
+          if (spdBadge) spdBadge.textContent = '1.15x TURBO CAM';
+          camera.fov = 78;
+          camera.updateProjectionMatrix();
+          const sideX = Math.cos(fr.heading) * 3.4, sideZ = -Math.sin(fr.heading) * 3.4;
+          const fwdX = Math.sin(fr.heading) * 3.8, fwdZ = Math.cos(fr.heading) * 3.8;
+          camera.position.set(fr.px + sideX + fwdX, fr.py + 1.15, fr.pz + sideZ + fwdZ);
+          camera.lookAt(fr.px, fr.py + 1.05, fr.pz);
+          if (this.fxBurstClock <= 0) {
+            this.fxBurstClock = 0.16;
+            FXPool.spawnDriftPuff(fr.px, fr.py + 0.4, fr.pz, 0x38bdf8);
+          }
+        } else if (fr.cut === 2) {
+          // Cut 2: Dramatic Low-Angle Chase-Into-Impact Cam!
+          if (camTag) camTag.textContent = 'CAM 02 · FINAL IMPACT APPROACH';
+          if (spdBadge) spdBadge.textContent = '0.50x ACTION CAM';
+          camera.fov = 68;
+          camera.updateProjectionMatrix();
+          const orbit = fr.heading + Math.PI + Math.sin(nowSec * 1.6) * 0.42;
+          camera.position.set(fr.px + Math.sin(orbit) * 5.8, fr.py + 2.0, fr.pz + Math.cos(orbit) * 5.8);
+          camera.lookAt((fr.px + fr.bx) * 0.5, 1.25, (fr.pz + fr.bz) * 0.5);
+        } else {
+          // Cut 3: Ultra Slow-Motion 360° Helicopter Knockout Orbit + Pyrotechnics!
+          if (camTag) camTag.textContent = 'CAM 03 · ULTRA SLOW-MO KNOCKOUT!';
+          if (spdBadge) spdBadge.textContent = '0.25x ULTRA SLOW-MO';
+          camera.fov = 56;
+          camera.updateProjectionMatrix();
+          const ang = nowSec * 1.85;
+          camera.position.set(fr.bx + Math.cos(ang) * 9.2, 3.2, fr.bz + Math.sin(ang) * 9.2);
+          camera.lookAt(fr.bx, fr.by + 1.0, fr.bz);
+          if (this.fxBurstClock <= 0) {
+            this.fxBurstClock = 0.14;
+            FXPool.spawnBurst(fr.bx, fr.by + 1.0, fr.bz, Math.random() > 0.5 ? 0xfde047 : 0x38bdf8, 12);
+            FXPool.spawnShockwave(fr.bx, 0.25, fr.bz, 0xfacc15, 7.5);
+          }
+        }
+
+        FXPool.update(rawDt * 0.55, 195);
+        return this.elapsed >= this.duration;
+      }
+    };
+
+    const CrumpleEngine = {
+      _tmpVec: new THREE.Vector3(),
+
+      deformVehicle(targetGroup, hitWorldX, hitWorldZ, severity, damageRatio) {
+        if (!targetGroup || !targetGroup.userData) return 0;
+        const ud = targetGroup.userData;
+        const sev = Math.min(2.4, Math.max(0.35, severity || 0.9));
+        const dmg = Math.min(1.0, Math.max(0.0, damageRatio || 0.25));
+        ud.crumpleCount = (ud.crumpleCount || 0) + 1;
+
+        targetGroup.updateMatrixWorld(true);
+        let deformedVertices = 0;
+
+        if (Array.isArray(ud.deformMeshes)) {
+          ud.deformMeshes.forEach((mesh) => {
+            if (!mesh || !mesh.geometry || !mesh.geometry.attributes || !mesh.geometry.attributes.position) return;
+            const pos = mesh.geometry.attributes.position;
+            const localHit = this._tmpVec.set(hitWorldX, targetGroup.position.y + 0.9, hitWorldZ);
+            mesh.worldToLocal(localHit);
+
+            const radius = 1.85 + sev * 0.95;
+            const rSq = radius * radius;
+            let touched = false;
+
+            for (let i = 0; i < pos.count; i++) {
+              const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+              const dx = vx - localHit.x, dy = vy - localHit.y, dz = vz - localHit.z;
+              const dSq = dx * dx + dy * dy * 0.65 + dz * dz;
+              if (dSq < rSq) {
+                const falloff = 1.0 - Math.sqrt(dSq) / radius;
+                const dent = falloff * falloff * 0.68 * sev;
+                const crease = Math.sin(vx * 7.3 + vz * 9.1 + ud.crumpleCount * 1.7) * 0.13 * sev * falloff;
+                const nx = vx * (1.0 - dent * 0.55) + crease;
+                const ny = vy + Math.abs(dent) * 0.28 + crease * 0.6;
+                const nz = vz * (1.0 - dent * 0.38) - Math.sign(localHit.z || 1) * dent * 0.26;
+                pos.setXYZ(i, nx, ny, nz);
+                touched = true;
+                deformedVertices++;
+              }
+            }
+            if (touched) {
+              pos.needsUpdate = true;
+              mesh.geometry.computeVertexNormals();
+            }
+            if (mesh.material && mesh.material.roughness !== undefined) {
+              mesh.material.roughness = Math.min(0.88, (mesh.userData_origRough || 0.22) + dmg * 0.52);
+            }
+          });
+        }
+
+        if (ud.hoodPivot) {
+          ud.hoodPivot.rotation.x = -Math.min(0.58, 0.14 + dmg * 0.46);
+          ud.hoodPivot.rotation.z = ((ud.crumpleCount % 2 === 0 ? 1 : -1) * Math.min(0.24, dmg * 0.22));
+        }
+        if (ud.wingMesh) {
+          ud.wingMesh.rotation.z = ((ud.crumpleCount % 2 === 0 ? -1 : 1) * Math.min(0.36, 0.08 + dmg * 0.30));
+          ud.wingMesh.rotation.x = -dmg * 0.18;
+          if (dmg > 0.78 && ud.crumpleCount >= 3) ud.wingMesh.visible = false;
+        }
+        if (ud.bumperF) {
+          ud.bumperF.rotation.z = -Math.min(0.28, dmg * 0.28);
+          if (dmg > 0.62) ud.bumperF.visible = false;
+        }
+        if (Array.isArray(ud.wheels)) {
+          ud.wheels.forEach((w, idx) => {
+            w.rotation.z = ((idx % 2 === 0 ? 1 : -1) * Math.min(0.26, dmg * 0.24));
+          });
+        }
+        return deformedVertices;
+      }
+    };
+
+    const PhysicsArena = {
+      cannonWorld: null,
+      propMaterial: null,
+      buildingGrid: {},
+      buildings: [],
+      props: [],
+      hurdles: [],
+      puddles: [],
+      hitStopTimer: 0,
+      slowMoTimer: 0,
+      camTrauma: 0,
+      camWhipX: 0,
+      camWhipY: 0,
+      camWhipVelX: 0,
+      camWhipVelY: 0,
+      camFovKick: 0,
+      screenFlashAlpha: 0,
+      screenFlashHex: '#ffffff',
+      vx: 0, vy: 0, vz: 0,
+      prevSpeed: 0,
+      grounded: true,
+      airJumpsLeft: 0,
+      barrelRollAngle: 0,
+      barrelRollActive: false,
+      trickSpinAngle: 0,
+      trickSpinActive: false,
+      hippoSlamArmed: false,
+      flameTrailClock: 0,
+      dinoRoarClock: 0,
+      playerSmokeClock: 0,
+      lastSpaceTapMs: -9999,
+      secondPressArmed: false,
+      secondPressHoldSec: 0,
+      holdDashActive: false,
+      impVx: 0, impVz: 0, yawSpinVel: 0,
+      suspPitch: 0, suspPitchVel: 0,
+      suspRoll: 0, suspRollVel: 0,
+      suspDisp: 0, suspVertVel: 0,
+      squash: 0, squashVel: 0,
+      camSwingX: 0,
+      driftSlip: 0,
+      vLat: 0,
+      slipRatio: 0,
+      surfaceMu: 1.14,
+      rollingRes: 0.013,
+      surfKind: 'asphalt',
+      odomMeters: 0,
+      lastJointIdx: 0,
+      wasOnRoad: true,
+      wasDriftingPrev: false,
+      surfaceSprayClock: 0,
+      tireMarkClock: 0,
+      exhaustPuffClock: 0,
+      playerBody: null,
+      chassisContactMat: null,
+      actionAnimTimer: 0,
+      collisionCooldown: 0,
+      bossHitCooldown: 0,
+      waterSprayClock: 0,
+
+      init() {
+        if (window.CANNON) {
+          this.cannonWorld = new CANNON.World();
+          this.cannonWorld.gravity.set(0, -26.0, 0);
+          this.cannonWorld.broadphase = new CANNON.NaiveBroadphase();
+          this.cannonWorld.solver.iterations = 8;
+
+          this.propMaterial = new CANNON.Material('propMat');
+          const groundMat = new CANNON.Material('groundMat');
+          const chassisMat = new CANNON.Material('chassisMat');
+          this.cannonWorld.addContactMaterial(new CANNON.ContactMaterial(groundMat, this.propMaterial, {
+            friction: 0.34,
+            restitution: 0.56
+          }));
+          this.chassisContactMat = new CANNON.ContactMaterial(groundMat, chassisMat, {
+            friction: 0.92,
+            restitution: 0.04
+          });
+          this.cannonWorld.addContactMaterial(this.chassisContactMat);
+
+          const groundBody = new CANNON.Body({ mass: 0, material: groundMat });
+          groundBody.addShape(new CANNON.Plane());
+          groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+          this.cannonWorld.addBody(groundBody);
+
+          // Active Cannon.js chassis proxy body for physical prop collisions & surface contact!
+          this.playerBody = new CANNON.Body({
+            mass: 0,
+            type: CANNON.Body.KINEMATIC,
+            material: chassisMat,
+            position: new CANNON.Vec3(0, 0.8, 0)
+          });
+          this.playerBody.addShape(new CANNON.Sphere(1.15));
+          this.cannonWorld.addBody(this.playerBody);
+        }
+      },
+
+      resetCityPhysics() {
+        this.buildingGrid = {};
+        this.buildings = [];
+        if (this.cannonWorld) {
+          this.props.forEach((p) => { if (p.body) this.cannonWorld.removeBody(p.body); });
+        }
+        this.props = [];
+        this.hurdles = [];
+        this.puddles = [];
+        this.vx = 0; this.vy = 0; this.vz = 0; this.prevSpeed = 0;
+        this.vLat = 0; this.slipRatio = 0; this.surfaceMu = 1.14; this.rollingRes = 0.013;
+        this.surfKind = 'asphalt'; this.odomMeters = 0; this.lastJointIdx = 0;
+        this.suspDisp = 0; this.suspVertVel = 0; this.wasOnRoad = true; this.wasDriftingPrev = false;
+        this.impVx = 0; this.impVz = 0; this.yawSpinVel = 0;
+        this.grounded = true;
+        this.airJumpsLeft = 0;
+        this.barrelRollAngle = 0; this.barrelRollActive = false;
+        this.trickSpinAngle = 0; this.trickSpinActive = false;
+        this.hippoSlamArmed = false;
+        this.lastSpaceTapMs = -9999;
+        this.secondPressArmed = false;
+        this.secondPressHoldSec = 0;
+        this.holdDashActive = false;
+        this.camTrauma = 0;
+        this.camWhipX = 0; this.camWhipY = 0; this.camWhipVelX = 0; this.camWhipVelY = 0;
+        this.camFovKick = 0;
+        this.hitStopTimer = 0;
+        this.slowMoTimer = 0;
+        this.bossHitCooldown = 0;
+        this.camSwingX = 0;
+        if (mountMeshes.car) resetDeformableGroup(mountMeshes.car);
+        ReplayDirector.reset();
+      },
+
+      registerBuildingBox(cx, cz, w, d, h) {
+        const idx = this.buildings.length;
+        const hw = Math.max(2.5, w * 0.5), hd = Math.max(2.5, d * 0.5);
+        this.buildings.push({ cx, cz, hw, hd, h });
+        const cell = 75;
+        const minGx = Math.floor((cx - hw - 4) / cell), maxGx = Math.floor((cx + hw + 4) / cell);
+        const minGz = Math.floor((cz - hd - 4) / cell), maxGz = Math.floor((cz + hd + 4) / cell);
+        for (let gx = minGx; gx <= maxGx; gx++) {
+          for (let gz = minGz; gz <= maxGz; gz++) {
+            const k = `${gx},${gz}`;
+            if (!this.buildingGrid[k]) this.buildingGrid[k] = [];
+            this.buildingGrid[k].push(idx);
+          }
+        }
+      },
+
+      spawnSinglePropAt(parentGroup, px, pz, kindIdx) {
+        const coneOrange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.42 });
+        const coneWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+        const barrelYellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+
+        const pg = new THREE.Group();
+        let baseY = 0.43, radius = 0.58;
+        if (kindIdx === 0) {
+          const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.09, 0.62), coneOrange); base.position.y = -0.38;
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.86, 12), coneOrange); cone.position.y = 0.04;
+          const band = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.19, 12), coneWhite); band.position.y = 0.08;
+          pg.add(base, cone, band);
+        } else {
+          const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 1.02, 14), barrelYellow);
+          const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.475, 0.475, 0.24, 14), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+          pg.add(cyl, stripe); baseY = 0.51; radius = 0.68;
+        }
+        pg.position.set(px, baseY, pz);
+        pg.traverse((c) => { if (c.isMesh) c.castShadow = true; });
+        parentGroup.add(pg);
+
+        let body = null;
+        if (this.cannonWorld) {
+          body = new CANNON.Body({
+            mass: 10,
+            material: this.propMaterial,
+            position: new CANNON.Vec3(px, baseY, pz),
+            linearDamping: 0.35,
+            angularDamping: 0.38
+          });
+          body.addShape(new CANNON.Box(new CANNON.Vec3(0.40, baseY, 0.40)));
+          body.sleep();
+          this.cannonWorld.addBody(body);
+        }
+        const rec = { mesh: pg, body, baseY, radius, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, awake: false, hitCooldown: 0 };
+        this.props.push(rec);
+        return rec;
+      },
+
+      spawnRichRoadObstacles(parentGroup, startEdge) {
+        if (!world.edges.length) return;
+        let hurdleCount = 0, coneSpotCount = 0;
+        for (let eIdx = 0; eIdx < world.edges.length; eIdx++) {
+          const e = world.edges[eIdx];
+          if (e === startEdge || e.len < 72) continue;
+          const midX = (e.ax + e.bx) * 0.5, midZ = (e.az + e.bz) * 0.5;
+          if (Math.hypot(midX - app.px, midZ - app.pz) < 110) continue;
+          const yaw = Math.atan2(e.dx, e.dz);
+
+          if (hurdleCount < 5 && eIdx % 8 === 3) {
+            const frac = 0.5;
+            const hx = e.ax + e.dx * frac + e.nx * (e.halfW * 0.55);
+            const hz = e.az + e.dz * frac + e.nz * (e.halfW * 0.55);
+            const hMesh = KenneyKayKitFactory.makeJumpableRoadblockHurdle(3.6);
+            hMesh.position.set(hx, e.isBridge ? 0.22 : 0, hz);
+            hMesh.rotation.y = yaw;
+            parentGroup.add(hMesh);
+            this.hurdles.push({ mesh: hMesh, x: hx, z: hz, yaw, halfW: 1.85, hitCooldown: 0 });
+            hurdleCount++;
+          }
+
+          if (coneSpotCount < 10 && eIdx % 6 === 1 && !e.isBridge) {
+            const frac = 0.35;
+            const cx = e.ax + e.dx * frac - e.nx * (e.halfW - 0.55);
+            const cz = e.az + e.dz * frac - e.nz * (e.halfW - 0.55);
+            this.spawnSinglePropAt(parentGroup, cx, cz, 0);
+            coneSpotCount++;
+          }
+        }
+      },
+
+      losePlayerHearts(heartDelta, hitX, hitZ, slowSec) {
+        if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
+        const loss = Math.max(0.25, Math.round(heartDelta * 4) / 4);
+        app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
+        app.invulnTimer = 1.15;
+        app.hurtWinceTimer = 1.35;
+        app.hitCombo = 0;
+        app.telemetry.crashesTaken = (app.telemetry.crashesTaken || 0) + 1;
+
+        if (app.mountId !== 'hippo' && slowSec > 0) {
+          app.damageSlowTimer = Math.max(app.damageSlowTimer, slowSec);
+        }
+
+        const lostRatio = 1.0 - (app.hearts / Math.max(1, app.maxHearts));
+        const activeM = mountMeshes[app.mountId];
+        if (app.mountId === 'car' && mountMeshes.car) {
+          CrumpleEngine.deformVehicle(mountMeshes.car, hitX || app.px, hitZ || app.pz, 0.65 + loss * 0.45, lostRatio);
+        }
+        const mHex = (activeM && activeM.userData && activeM.userData.primaryHex) || 0xf43f5e;
+        FXPool.spawnMetalDebris(hitX || app.px, 1.0, hitZ || app.pz, mHex, 0xf8fafc, 6);
+        syncMascotExpressionAndHeartDamage(false, performance.now() * 0.001);
+
+        this.screenFlashAlpha = 0.30;
+        this.screenFlashHex = '#ef4444';
+        SoundStudio.playDamageHit();
+        FXPool.addFloatingText(`💔 -${loss}`, '#fb7185');
+
+        const rack = document.getElementById('topRightHeartsRack');
+        if (rack) {
+          rack.classList.remove('hearts-shake');
+          void rack.offsetWidth;
+          rack.classList.add('hearts-shake');
+        }
+        if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
+
+        if (app.hearts <= 0 && typeof onHeartsZeroFinishRun === 'function') {
+          onHeartsZeroFinishRun();
+        }
+      },
+
+      addImpactFeedback(worldX, worldY, worldZ, magnitude, flashColor, sfxKind, whipDirX, whipDirY) {
+        const mag = Math.min(1.6, Math.max(0.25, magnitude));
+        this.camTrauma = Math.min(1.0, this.camTrauma + mag * 0.68);
+        this.camWhipVelX += (whipDirX || (Math.random() - 0.5) * 2) * mag * 14.0;
+        this.camWhipVelY += (whipDirY || 0.8) * mag * 9.5;
+        this.camFovKick = Math.max(this.camFovKick, mag * 11.5);
+
+        if (mag >= 0.55) {
+          this.hitStopTimer = Math.max(this.hitStopTimer, Math.min(0.082, 0.038 + mag * 0.032));
+          this.screenFlashAlpha = Math.max(this.screenFlashAlpha, Math.min(0.36, mag * 0.24));
+          this.screenFlashHex = typeof flashColor === 'string' ? flashColor : '#fde047';
+        }
+        this.squashVel -= mag * 5.2;
+        const hexNum = typeof flashColor === 'number' ? flashColor : 0xfacc15;
+        FXPool.spawnBurst(worldX, worldY, worldZ, hexNum, Math.floor(14 + mag * 20));
+        FXPool.spawnShockwave(worldX, Math.max(0.15, worldY * 0.4), worldZ, hexNum, 3.2 + mag * 5.0);
+        FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x0f172a);
+        FXPool.addImpactBurst2D(worldX, worldY, worldZ, typeof flashColor === 'string' ? flashColor : '#fde047', mag);
+        try { if (navigator.vibrate && mag > 0.35) navigator.vibrate(Math.round(28 + mag * 36)); } catch (e) {}
+        SoundStudio.playCollisionImpact(mag, sfxKind || 'vehicle');
+      },
+
+      handleSpaceDown() {
+        if (app.mode === 'bossIntro') {
+          if (typeof finishBossIntroAndStartChase === 'function') finishBossIntroAndStartChase();
+          return;
+        }
+        if (app.mode === 'highlightReplay' || (app.mode === 'finalTakedownCam' && (app.takedownCamElapsed || 0) > 1.0)) {
+          if (typeof finishHighlightReplayToPoster === 'function') finishHighlightReplayToPoster();
+          return;
+        }
+        if (app.mode !== 'driving') return;
+        const nowMs = performance.now();
+        const deltaMs = nowMs - this.lastSpaceTapMs;
+        const m = MOUNTS[app.mountId];
+
+        if (!this.grounded && app.mountId === 'bike' && this.airJumpsLeft > 0) {
+          this.airJumpsLeft--;
+          this.vy = m.jumpVel * 0.96;
+          this.trickSpinActive = true;
+          this.trickSpinAngle = 0;
+          if (app.superDashTimer <= 0 && app.boostTimer <= 0) app.boostGauge = Math.min(100, app.boostGauge + 5);
+          SoundStudio.playDoubleJumpFlip();
+          SoundStudio.playFemalePraise('jump');
+          FXPool.spawnShockwave(app.px, Math.max(0.3, app.py), app.pz, 0x34d399, 4.2);
+          FXPool.addFloatingText('🚲 2X JUMP!', '#34d399');
+        }
+
+        if (deltaMs <= 680) {
+          this.secondPressArmed = true;
+          this.secondPressHoldSec = 0;
+          this.lastSpaceTapMs = -9999;
+          return;
+        }
+
+        this.lastSpaceTapMs = nowMs;
+        this.secondPressArmed = false;
+
+        if (this.grounded || app.py <= 0.35) {
+          this.vy = m.jumpVel || 10.5;
+          this.grounded = false;
+          this.airJumpsLeft = m.maxAirJumps || 0;
+          this.squash = -0.26;
+          this.suspPitch = -0.22;
+
+          if (m.jumpForwardBoost) {
+            app.speed = Math.min(m.boostKmh * KMH_TO_MPS, app.speed + m.jumpForwardBoost);
+          }
+
+          if (app.mountId === 'car') {
+            this.barrelRollActive = true;
+            this.barrelRollAngle = 0;
+            SoundStudio.playDoubleJumpFlip();
+            FXPool.spawnShockwave(app.px, 0.15, app.pz, 0xf43f5e, 4.4);
+          } else if (app.mountId === 'hippo') {
+            this.hippoSlamArmed = true;
+            SoundStudio.playJumpSpring();
+            FXPool.spawnShockwave(app.px, 0.15, app.pz, 0xa855f7, 4.6);
+          } else {
+            SoundStudio.playJumpSpring();
+            FXPool.spawnShockwave(app.px, 0.15, app.pz, 0x38bdf8, 4.0);
+          }
+        }
+      },
+
+      handleSpaceUp() {
+        this.secondPressArmed = false;
+        this.secondPressHoldSec = 0;
+        this.holdDashActive = false;
+      },
+
+      onMountLanded(impactVy, inShallows) {
+        this.barrelRollActive = false; this.barrelRollAngle = 0;
+        this.trickSpinActive = false; this.trickSpinAngle = 0;
+        // Physical spring-damper compression + rubber tire thump on landing!
+        if (impactVy > 2.2) {
+          const landMag = Math.min(1.1, impactVy / 14.0);
+          this.squash = Math.max(this.squash, 0.16 + landMag * 0.22);
+          this.suspPitchVel += landMag * 2.6;
+          this.suspVertVel = Math.max(this.suspVertVel, landMag * 1.15);
+          if (!inShallows) {
+            SoundStudio.playCurbSuspensionThump(landMag * 0.95);
+            FXPool.spawnDriftPuff(app.px, 0.16, app.pz, this.surfKind === 'offroad' ? 0xd6d3d1 : 0xe2e8f0);
+          }
+        }
+
+        if (app.mountId === 'hippo' && this.hippoSlamArmed && impactVy > 5.0) {
+          this.hippoSlamArmed = false;
+          this.camTrauma = Math.max(this.camTrauma, 0.62);
+          SoundStudio.playHippoBellySlam();
+          FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xa855f7, 10.5);
+          FXPool.spawnBurst(app.px, 0.8, app.pz, 0x22d3ee, 28);
+          FXPool.addImpactBurst2D(app.px, 0.5, app.pz, '#c084fc', 1.1);
+          world.aiCars.forEach((ac) => {
+            const dx = ac.mesh.position.x - app.px, dz = ac.mesh.position.z - app.pz;
+            const d = Math.hypot(dx, dz);
+            if (d < 10.5 && d > 0.1) {
+              ac.knockVx = (dx / d) * 24; ac.knockVy = 13; ac.knockVz = (dz / d) * 24;
+              ac.spinVel = 10.5; ac.stunTimer = 2.1; ac.hitCooldown = 0.8;
+              CrumpleEngine.deformVehicle(ac.mesh, app.px, app.pz, 0.8, 0.5);
+            }
+          });
+          if (world.boss && !world.boss.defeated) {
+            const db = Math.hypot(world.boss.x - app.px, world.boss.z - app.pz);
+            if (db < 14.5) {
+              world.boss.hp = Math.max(0, world.boss.hp - 30);
+              world.boss.stunTimer = Math.max(world.boss.stunTimer, 0.9);
+              if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(world.boss, false);
+              CrumpleEngine.deformVehicle(world.boss.mesh, app.px, app.pz, 1.5, 1 - world.boss.hp / world.boss.maxHp);
+              FXPool.spawnMetalDebris(world.boss.x, 1.2, world.boss.z, world.boss.spec.primaryHex, 0xfacc15, 10);
+              SoundStudio.playFemalePraise('hit');
+              FXPool.addFloatingText('🦛 SLAM!!', '#e879f9');
+              if (world.boss.hp <= 0 && typeof onBossBustedVictory === 'function') onBossBustedVictory();
+            }
+          }
+        } else if (inShallows && impactVy > 4.0) {
+          SoundStudio.playSplash();
+          FXPool.spawnBurst(app.px, 0.4, app.pz, 0xe0f2fe, 24);
+        }
+      },
+
+      triggerDinoUltrasonicRoar() {
+        SoundStudio.playDinoRoarWave();
+        const fwdX = Math.sin(app.heading), fwdZ = Math.cos(app.heading);
+        FXPool.spawnSonicMachCone(app.px + fwdX * 3.2, app.py + 2.2, app.pz + fwdZ * 3.2, app.heading, 0x84cc16);
+        world.aiCars.forEach((ac) => {
+          const dx = ac.mesh.position.x - app.px, dz = ac.mesh.position.z - app.pz;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 26 && dist > 0.5 && (dx * fwdX + dz * fwdZ) / dist > 0.42) {
+            const sideSign = (dx * fwdZ - dz * fwdX) >= 0 ? 1 : -1;
+            ac.knockVx = fwdX * 18 + fwdZ * sideSign * 15;
+            ac.knockVy = 10.0;
+            ac.knockVz = fwdZ * 18 - fwdX * sideSign * 15;
+            ac.spinVel = sideSign * 11; ac.stunTimer = 2.1; ac.hitCooldown = 0.9;
+          }
+        });
+      },
+
+      activateDashSurge() {
+        if (app.superDashTimer > 0) return;
+        const m = MOUNTS[app.mountId];
+        const isMaxSuper = app.boostGauge >= 99.5;
+
+        if (!isMaxSuper && app.boostGauge < 30) {
+          this.holdDashActive = false;
+          SoundStudio.playBoostEmptyClick();
+          FXPool.addFloatingText(app.lang === 'en' ? '⚡ NEED 30 BP!' : '⚡ 부스트 포인트 부족! (30 BP)', '#fca5a5');
+          return;
+        }
+
+        if (!this.grounded && this.vy > 2.5) this.vy *= 0.35;
+        app.telemetry.boostsUsed = (app.telemetry.boostsUsed || 0) + 1;
+
+        if (isMaxSuper) {
+          app.damageSlowTimer = 0;
+          app.superDashTimer = 2.85;
+          app.boostTimer = 2.85;
+          app.boostRechargeDelay = 2.10;
+          this.holdDashActive = true;
+          this.actionAnimTimer = 1.45;
+          this.squash = 0.30;
+          this.suspPitch = app.mountId === 'horse' ? -0.34 : -0.20;
+          this.camTrauma = Math.max(this.camTrauma, 0.62);
+          this.camFovKick = 22.0;
+          this.screenFlashAlpha = 0.30;
+          this.screenFlashHex = '#e879f9';
+          app.speed = Math.max(app.speed, m.superBoostKmh * KMH_TO_MPS * 0.96);
+
+          SoundStudio.playSuperBoostSonicBoom(app.mountId);
+          SoundStudio.playMaleCommentary('hyper_warp', false);
+          SoundStudio.playFemalePraise('warp');
+          FXPool.spawnSonicMachCone(app.px, app.py + 1.25, app.pz, app.heading, 0xe879f9);
+          FXPool.spawnShockwave(app.px, Math.max(0.2, app.py), app.pz, 0xfacc15, 13.5);
+          FXPool.addImpactBurst2D(app.px, app.py + 1.0, app.pz, '#e879f9', 1.35);
+          FXPool.addFloatingText('🌌 MAX BP! LIGHTSPEED SUPER DASH!! (2X DMG)', '#e879f9');
+
+          if (app.mountId === 'dino') this.triggerDinoUltrasonicRoar();
+          try { if (navigator.vibrate) navigator.vibrate([40, 20, 80]); } catch (e) {}
+        } else {
+          app.boostGauge = Math.max(0, app.boostGauge - 24);
+          app.boostTimer = 0.82;
+          app.boostRechargeDelay = 1.75;
+          this.holdDashActive = true;
+          this.actionAnimTimer = 0.55;
+          this.camFovKick = 7.5;
+          app.speed = Math.max(app.speed, m.boostKmh * KMH_TO_MPS * 0.90);
+          SoundStudio.playVoiceOrBoost(app.mountId);
+          if (app.mountId === 'dino') this.triggerDinoUltrasonicRoar();
+          FXPool.spawnShockwave(app.px, Math.max(0.2, app.py), app.pz, 0x38bdf8, 5.8);
+          FXPool.addFloatingText('💨 DASH! (-BP)', '#38bdf8');
+        }
+      },
+
+      stepPhysics(dt, mount, steerInput, envInfo) {
+        if (this.cannonWorld) this.cannonWorld.step(1 / 60, dt, 2);
+
+        if (this.secondPressArmed && app.keys.space) {
+          this.secondPressHoldSec += dt;
+          if (this.secondPressHoldSec >= 0.08 && !this.holdDashActive) {
+            this.activateDashSurge();
+            this.secondPressArmed = false;
+          }
+        }
+        if (app.superDashTimer > 0 && app.hyperWarpTimer <= 0) {
+          app.boostGauge = Math.max(0, app.boostGauge - (100 / 2.85) * dt);
+          app.boostRechargeDelay = 2.05;
+        } else if (this.holdDashActive && (app.keys.space || app.touch.boost)) {
+          if (app.boostGauge > 1.0) {
+            app.boostGauge = Math.max(0, app.boostGauge - 36.0 * dt);
+            app.boostTimer = Math.max(app.boostTimer, 0.22);
+            app.boostRechargeDelay = 1.75;
+          } else {
+            app.boostGauge = 0;
+            this.holdDashActive = false;
+            app.boostTimer = Math.min(app.boostTimer, 0.08);
+          }
+        }
+
+        if (this.barrelRollActive) {
+          this.barrelRollAngle += dt * Math.PI * 3.9;
+          if (this.barrelRollAngle >= Math.PI * 2) { this.barrelRollAngle = 0; this.barrelRollActive = false; }
+        }
+        if (this.trickSpinActive) {
+          this.trickSpinAngle += dt * Math.PI * 4.3;
+          if (this.trickSpinAngle >= Math.PI * 2) { this.trickSpinAngle = 0; this.trickSpinActive = false; }
+        }
+
+        if (this.playerBody) {
+          this.playerBody.position.set(app.px, app.py + 0.85, app.pz);
+          this.playerBody.velocity.set(this.vx, this.vy, this.vz);
+          if (this.chassisContactMat) this.chassisContactMat.friction = this.surfaceMu * 0.85;
+        }
+
+        // Physical Curb Crossing Jolt, Bridge Expansion Joints & Surface Contact Spray!
+        const spdAbs = Math.abs(app.speed);
+        if (this.grounded && envInfo) {
+          if (this.wasOnRoad !== envInfo.onRoad && spdAbs > 6.5 && envInfo.waterDepth <= 0.05) {
+            const curbInt = Math.min(1.0, spdAbs / 38.0);
+            this.suspVertVel += 1.55 * curbInt;
+            this.suspRollVel += ((steerInput || (Math.random() > 0.5 ? 1 : -1)) * 2.35 * curbInt);
+            this.camTrauma = Math.min(1.0, this.camTrauma + 0.15 * curbInt);
+            SoundStudio.playCurbSuspensionThump(0.55 + curbInt * 0.45);
+            FXPool.spawnSurfaceContactSpray(app.px, app.py + 0.12, app.pz, app.heading, spdAbs, envInfo.onRoad ? 'asphalt' : 'offroad', 0.65);
+          }
+          this.wasOnRoad = envInfo.onRoad;
+
+          this.odomMeters += spdAbs * dt;
+          const jointIdx = Math.floor(this.odomMeters / 22.0);
+          if (jointIdx !== this.lastJointIdx) {
+            this.lastJointIdx = jointIdx;
+            if (envInfo.onBridge && spdAbs > 9.0) {
+              this.suspPitchVel += 0.58;
+              this.suspVertVel += 0.65;
+              SoundStudio.playCurbSuspensionThump(0.32);
+            }
+          }
+
+          // Continuous Exhaust Vapor/Smoke Puffs & Speed-Coupled Rear Dust Plumes!
+          this.exhaustPuffClock -= dt;
+          if (this.exhaustPuffClock <= 0 && (spdAbs > 1.5 || app.keys.up)) {
+            this.exhaustPuffClock = app.mountId === 'car' ? (spdAbs > 24 ? 0.045 : 0.085) : 0.095;
+            const cH = Math.cos(app.heading), sH = Math.sin(app.heading);
+            if (app.mountId === 'car') {
+              [-0.38, 0.38].forEach((exOff) => {
+                FXPool.spawnDamageSmoke(
+                  app.px + cH * exOff - sH * 2.05,
+                  app.py + 0.36,
+                  app.pz - sH * exOff - cH * 2.05,
+                  app.hyperWarpTimer > 0 ? 0xe879f9 : (app.superDashTimer > 0 ? 0xfef08a : 0xe2e8f0)
+                );
+              });
+            }
+            if (spdAbs > 8.5 && envInfo.waterDepth <= 0.05) {
+              const dustHex = this.surfKind === 'gravel' ? 0xd6bfa0 : (this.surfKind === 'offroad' ? 0x86efac : 0xcbd5e1);
+              FXPool.spawnDriftPuff(app.px - sH * 1.45, app.py + 0.18, app.pz - cH * 1.45, dustHex);
+            }
+          }
+
+          // Continuous tire-ground friction marks & surface dust/smoke/mist!
+          if (this.slipRatio > 0.28 && spdAbs > 7.5 && envInfo.waterDepth <= 0.05) {
+            this.tireMarkClock -= dt;
+            if (this.tireMarkClock <= 0) {
+              this.tireMarkClock = 0.028;
+              const markHex = envInfo.onRoad ? 0x0f172a : 0x57534e;
+              FXPool.spawnSkidMark(app.px, app.pz, app.heading + this.driftSlip * 0.5, markHex, Math.min(0.78, 0.24 + this.slipRatio * 0.48));
+            }
+          }
+          if (spdAbs > 6.0 && (this.slipRatio > 0.30 || this.surfKind === 'offroad' || this.surfKind === 'wet')) {
+            this.surfaceSprayClock -= dt;
+            if (this.surfaceSprayClock <= 0) {
+              this.surfaceSprayClock = this.surfKind === 'offroad' ? 0.042 : 0.052;
+              FXPool.spawnSurfaceContactSpray(app.px, app.py + 0.14, app.pz, app.heading, spdAbs, this.surfKind, this.slipRatio);
+            }
+          }
+        }
+
+        if (app.superDashTimer > 0 || app.boostTimer > 0.2) {
+          if (app.mountId === 'car') {
+            this.flameTrailClock -= dt;
+            if (this.flameTrailClock <= 0) { this.flameTrailClock = 0.04; FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0xf97316); }
+          } else if (app.mountId === 'hippo') {
+            if (Math.random() < 0.75) FXPool.spawnWaterSpray(app.px, Math.max(0.2, app.py + 0.6), app.pz, app.heading, Math.abs(app.speed) + 8);
+          } else if (app.mountId === 'dino' && app.superDashTimer > 0) {
+            this.dinoRoarClock -= dt;
+            if (this.dinoRoarClock <= 0) { this.dinoRoarClock = 0.70; this.triggerDinoUltrasonicRoar(); }
+          }
+        }
+
+        const hpRatio = app.hearts / Math.max(1, app.maxHearts);
+        if (hpRatio < 0.65 && app.mode === 'driving') {
+          this.playerSmokeClock -= dt;
+          if (this.playerSmokeClock <= 0) {
+            this.playerSmokeClock = hpRatio <= 0.35 ? 0.065 : 0.14;
+            FXPool.spawnDamageSmoke(app.px, app.py + 0.95, app.pz, hpRatio <= 0.35 ? 0x334155 : 0xcbd5e1);
+            if (hpRatio <= 0.35 && Math.random() < 0.45) {
+              FXPool.spawnBurst(app.px, app.py + 0.8, app.pz, 0xf97316, 2);
+            }
+          }
+        }
+
+        if (envInfo && envInfo.waterDepth > 0.05 && app.py <= 0.15 && Math.abs(app.speed) > 2.0) {
+          this.waterSprayClock -= dt;
+          if (this.waterSprayClock <= 0) {
+            this.waterSprayClock = app.mountId === 'hippo' ? 0.028 : 0.046;
+            FXPool.spawnWaterSpray(app.px, 0.18, app.pz, app.heading, Math.abs(app.speed) * (app.mountId === 'hippo' ? 1.45 : 1.0));
+          }
+          if (app.mountId === 'hippo' && app.superDashTimer <= 0 && app.boostTimer <= 0) app.boostGauge = Math.min(100, app.boostGauge + 4.0 * dt);
+        }
+
+        OpeningActionGuide.update(dt);
+        ReplayDirector.recordFrame();
+
+        const px = app.px, pz = app.pz;
+        const pRad = mount.radius || 1.25;
+        const isDashingAny = (app.superDashTimer > 0 || app.boostTimer > 0.15);
+
+        if (this.collisionCooldown > 0) this.collisionCooldown -= dt;
+        if (this.bossHitCooldown > 0) this.bossHitCooldown -= dt;
+
+        // =====================================================================
+        // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
+        // =====================================================================
+        if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0) {
+          const b = world.boss;
+          const dx = px - b.x, dz = pz - b.z;
+          const dist = Math.hypot(dx, dz);
+          const bossHitR = pRad + 4.35;
+
+          if (dist < bossHitR && Math.abs(app.py) < 5.2) {
+            const ux = dx / Math.max(0.1, dist), uz = dz / Math.max(0.1, dist);
+            const hitWorldX = b.x + ux * 1.6, hitWorldZ = b.z + uz * 1.6;
+
+            const pVelX = this.vx || (Math.sin(app.heading) * app.speed);
+            const pVelZ = this.vz || (Math.cos(app.heading) * app.speed);
+            const bVelX = Math.sin(b.yaw) * (b.curSpd || 22), bVelZ = Math.cos(b.yaw) * (b.curSpd || 22);
+
+            const playerIntoBoss = pVelX * (-ux) + pVelZ * (-uz);
+            const bossIntoPlayer = bVelX * ux + bVelZ * uz;
+            const relImpactMps = Math.max(4.0, playerIntoBoss + bossIntoPlayer);
+
+            const bFwdX = Math.sin(b.yaw), bFwdZ = Math.cos(b.yaw);
+            const sideBroadside = Math.abs(ux * bFwdZ - uz * bFwdX);
+            const atkMass = Math.max(CHALLENGE_PROFILE.minAttackMass || 1.0, mount.massFactor || 1.0);
+
+            const isHyperWarpNow = (app.hyperWarpTimer > 0);
+            const isSuperDashHit = (app.superDashTimer > 0 || isHyperWarpNow);
+            const playerAttackPower =
+              (isSuperDashHit ? 110.0 : 0) +
+              playerIntoBoss * atkMass *
+              (isSuperDashHit ? 2.55 : (isDashingAny ? 1.42 : 1.0)) +
+              (this.barrelRollActive || !this.grounded ? 14.0 : 0) +
+              sideBroadside * 10.5;
+
+            const bossCounterPower =
+              Math.max(0, bossIntoPlayer) * (b.aiState === 'NITRO_DASH' ? 1.25 : 0.95);
+
+            const relImpactKmh = relImpactMps * 3.6;
+            const minFullKmh = CHALLENGE_PROFILE.minFullHitKmh || 34.0;
+            if (isSuperDashHit || (playerAttackPower >= bossCounterPower * (CHALLENGE_PROFILE.counterRatio || 0.58) && playerIntoBoss > 4.8 && relImpactKmh >= minFullKmh)) {
+              this.bossHitCooldown = CHALLENGE_PROFILE.cleanHitCooldown || 1.85;
+              // Velocity-scaled kinetic energy curve (`1/2 m v^2` feel): gentle taps chip lightly, high-speed rams crush hard!
+              const velCurve = Math.pow(Math.min(190.0, relImpactKmh) / 100.0, 1.35) * (CHALLENGE_PROFILE.velDmgWeight || 22.0);
+              const baseRawDmg = ((CHALLENGE_PROFILE.baseHitDmg || 16) + velCurve) * (isDashingAny && !isSuperDashHit ? 1.18 : 1.0) * (0.85 + 0.15 * atkMass);
+              const baseClamped = Math.min(CHALLENGE_PROFILE.maxHitDmg || 44, Math.max(18, Math.round(baseRawDmg)));
+              let finalDmg = isSuperDashHit ? (baseClamped * 2) : baseClamped;
+
+              // TACTICAL STRATEGY #1: BRIDGE RING-OUT TAKEDOWN (`다리 밑으로 추락 격파!`)!
+              const bEdge = world.edges[b.edgeIdx];
+              const latPushOnBridge = bEdge && bEdge.isBridge
+                ? Math.abs((-ux) * bEdge.nx + (-uz) * bEdge.nz)
+                : 0;
+              if (bEdge && bEdge.isBridge && (latPushOnBridge > 0.36 || Math.abs(b.laneOffset) > bEdge.halfW * 0.52 || isHyperWarpNow)) {
+                b.hp = 0;
+                b.bridgeRingOut = true;
+                SoundStudio.playHeavyMetalCrash(1.6, false);
+                SoundStudio.playSplash();
+                SoundStudio.playMaleCommentary('bridge_ko', true);
+                SoundStudio.playFemalePraise('bridge_ko');
+                FXPool.addFloatingText('🌉 BRIDGE KNOCKOUT!!', '#38bdf8');
+                this.addImpactFeedback(hitWorldX, 1.5, hitWorldZ, 1.6, '#38bdf8', 'vehicle', ux, 1.1);
+                if (typeof onBossBustedVictory === 'function') onBossBustedVictory();
+                return;
+              }
+
+              app.hitCombo = Math.min(6, (app.hitCombo || 0) + 1);
+              if (app.hitCombo >= 2 && !isSuperDashHit) {
+                finalDmg = Math.round(finalDmg * (1.0 + Math.min(0.24, (app.hitCombo - 1) * 0.08)));
+              }
+              b.hp = Math.max(0, b.hp - finalDmg);
+              b.stunTimer = 0.28;
+              b.escapeSurgeTimer = CHALLENGE_PROFILE.escapeSurgeSec || 1.45;
+              b.aiState = 'NITRO_DASH';
+              b.spinEffect = 1.25;
+              // Elastic Momentum Transfer: punches Boss forward/sideways (`20~48 m/s`) while recoiling player cleanly (`13.5 m/s`)!
+              const knockMag = Math.min(isSuperDashHit ? 52 : 34, (18 + relImpactMps * 0.58) * (isSuperDashHit ? 1.75 : 1.0));
+              b.knockVx = -ux * knockMag;
+              b.knockVz = -uz * knockMag;
+              b.wallSlamArmed = isSuperDashHit ? 1.40 : 1.05;
+              if (isSuperDashHit) b.stunTimer = 0.65;
+              app.telemetry.cleanHits = (app.telemetry.cleanHits || 0) + 1;
+
+              if (b.hp > 0 && b.hp <= b.maxHp * 0.30) {
+                SoundStudio.playMaleCommentary('critical', false);
+              }
+
+              if (app.superDashTimer > 0.18) { app.superDashTimer = 0.18; app.boostGauge = 0; app.boostRechargeDelay = 1.25; }
+              if (app.boostTimer > 0.20) app.boostTimer = 0.20;
+
+              const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
+              if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
+              CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
+              FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32);
+              FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 56 : 34);
+              FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 18.5 : 11.0);
+              if (isSuperDashHit) {
+                FXPool.spawnShockwave(hitWorldX, 0.6, hitWorldZ, 0xfde047, 14.0);
+                this.hitStopTimer = Math.max(this.hitStopTimer, 0.095);
+              } else {
+                this.hitStopTimer = Math.max(this.hitStopTimer, 0.045);
+              }
+
+              const isBrutalHeadOn = (bossIntoPlayer > 15.0 && !isSuperDashHit);
+              if (isBrutalHeadOn) {
+                this.losePlayerHearts(0.5, hitWorldX, hitWorldZ, 0.5);
+              }
+
+              app.px = b.x + ux * (bossHitR + 1.25);
+              app.pz = b.z + uz * (bossHitR + 1.25);
+              this.impVx = ux * 13.5;
+              this.impVz = uz * 13.5;
+              this.suspPitchVel = -3.8;
+              this.squash = 0.28;
+              app.speed *= 0.44;
+              this.vx = Math.sin(app.heading) * app.speed;
+              this.vz = Math.cos(app.heading) * app.speed;
+
+              if (b.hp <= 0 && typeof onBossBustedVictory === 'function') {
+                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.75 : 1.45, false);
+                this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.8 : 1.45, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, 1.15);
+                onBossBustedVictory();
+                return;
+              } else {
+                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.70 : 1.35, true);
+                this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.75 : 1.35, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, isSuperDashHit ? 1.25 : 0.95);
+                FXPool.spawnSonicMachCone(hitWorldX, 1.4, hitWorldZ, app.heading, isSuperDashHit ? 0xe879f9 : 0xfde047);
+                const comboTag = (app.hitCombo >= 2) ? ` 🔥x${app.hitCombo}` : '';
+                FXPool.addFloatingText(isSuperDashHit ? `💥 SUPER 2X!! -${finalDmg}!${comboTag}` : `💥 CRUSH -${finalDmg}!${comboTag}`, isSuperDashHit ? '#f0abfc' : '#fde047');
+              }
+            } else {
+              this.bossHitCooldown = 0.65;
+              const chipDmg = Math.max(8, Math.round(relImpactMps * 0.25));
+              b.hp = Math.max(6, b.hp - chipDmg);
+              const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
+              CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, 0.55, bossDmgRatio);
+              FXPool.spawnMetalDebris(hitWorldX, 1.1, hitWorldZ, b.spec.primaryHex, 0xf8fafc, 8);
+
+              app.px = b.x + ux * (bossHitR + 0.65);
+              app.pz = b.z + uz * (bossHitR + 0.65);
+              this.impVx = ux * 15.0;
+              this.impVz = uz * 15.0;
+              this.yawSpinVel = (Math.random() > 0.5 ? 1 : -1) * 3.6;
+              app.speed *= 0.45;
+              this.vx = Math.sin(app.heading) * app.speed;
+              this.vz = Math.cos(app.heading) * app.speed;
+
+              SoundStudio.playHeavyMetalCrash(1.15, false);
+              this.addImpactFeedback(hitWorldX, 1.2, hitWorldZ, 1.1, '#fb7185', 'prop', ux * 1.3, 0.8);
+              this.losePlayerHearts(0.5, hitWorldX, hitWorldZ, 1.25);
+            }
+          }
+        }
+
+        // 1. Roadwork Hurdles
+        for (let i = 0; i < this.hurdles.length; i++) {
+          const h = this.hurdles[i];
+          if (h.hitCooldown > 0) h.hitCooldown -= dt;
+          const dx = px - h.x, dz = pz - h.z;
+          if (dx * dx + dz * dz < (h.halfW + pRad) * (h.halfW + pRad) && h.hitCooldown <= 0) {
+            const cY = Math.cos(h.yaw), sY = Math.sin(h.yaw);
+            if (Math.abs(dx * cY - dz * sY) < h.halfW + pRad * 0.7 && Math.abs(dx * sY + dz * cY) < 0.85 + pRad * 0.65) {
+              h.hitCooldown = 0.85;
+              if (app.py >= 0.48) {
+                if (app.superDashTimer <= 0 && app.boostTimer <= 0) app.boostGauge = Math.min(100, app.boostGauge + 6);
+                SoundStudio.playFemalePraise('jump');
+                FXPool.addFloatingText('✨ GREAT JUMP!', '#34d399');
+              } else if (app.superDashTimer > 0) {
+                h.mesh.rotation.x = 1.48;
+                FXPool.spawnMetalDebris(h.x, 0.8, h.z, 0xf97316, 0xfacc15, 6);
+                this.addImpactFeedback(h.x, 0.7, h.z, 0.65, '#fde047', 'prop');
+              } else {
+                h.mesh.rotation.x = 0.98;
+                app.speed *= 0.56;
+                this.addImpactFeedback(h.x, 0.6, h.z, 0.72, '#f97316', 'prop');
+                this.losePlayerHearts(0.5, h.x, h.z, 1.1);
+              }
+            }
+          }
+        }
+
+        // 2. Shoulder Cones
+        for (let i = 0; i < this.props.length; i++) {
+          const p = this.props[i];
+          if (p.hitCooldown > 0) p.hitCooldown -= dt;
+          const mx = p.body ? p.body.position.x : p.mesh.position.x;
+          const mz = p.body ? p.body.position.z : p.mesh.position.z;
+          const dx = mx - px, dz = mz - pz;
+          const dSq = dx * dx + dz * dz;
+          const hitR = pRad + p.radius;
+
+          if (dSq < hitR * hitR && p.hitCooldown <= 0 && Math.abs(app.py - p.mesh.position.y) < 1.8) {
+            p.hitCooldown = 0.45;
+            const dist = Math.max(0.2, Math.sqrt(dSq));
+            const nx = dx / dist, nz = dz / dist;
+            const launchSpd = Math.max(20, Math.abs(app.speed) * 1.7 + 14);
+            if (p.body) {
+              p.body.wakeUp();
+              p.body.velocity.set(nx * launchSpd, 11, nz * launchSpd);
+              p.body.angularVelocity.set(14, 12, 14);
+            } else {
+              p.awake = true; p.vx = nx * launchSpd; p.vy = 11; p.vz = nz * launchSpd; p.rx = 12; p.rz = 10;
+            }
+            this.addImpactFeedback(mx, 0.8, mz, 0.35, 0xfb923c, 'prop');
+          }
+
+          if (p.body && p.body.sleepState !== 2) {
+            p.mesh.position.set(p.body.position.x, Math.max(0.25, p.body.position.y), p.body.position.z);
+            p.mesh.quaternion.set(p.body.quaternion.x, p.body.quaternion.y, p.body.quaternion.z, p.body.quaternion.w);
+          } else if (p.awake) {
+            p.vy -= 24 * dt;
+            p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
+            if (p.mesh.position.y <= p.baseY) { p.mesh.position.y = p.baseY; p.vy = -p.vy * 0.4; p.vx *= 0.7; p.vz *= 0.7; if (Math.abs(p.vy) < 0.8) p.awake = false; }
+          }
+        }
+
+        // 3. AI Traffic
+        for (let i = 0; i < world.aiCars.length; i++) {
+          const ac = world.aiCars[i];
+          if (ac.hitCooldown > 0) ac.hitCooldown -= dt;
+          if (ac.nearMissCooldown > 0) ac.nearMissCooldown -= dt;
+          const dx = ac.mesh.position.x - px, dz = ac.mesh.position.z - pz;
+          const hitR = pRad + (ac.isBus ? 2.35 : 1.68);
+          const dSq = dx * dx + dz * dz;
+
+          if (dSq < hitR * hitR && ac.hitCooldown <= 0 && app.py < (ac.isBus ? 2.8 : 1.95)) {
+            ac.hitCooldown = 0.55;
+            ac.nearMissCooldown = 2.0;
+            const dist = Math.max(0.25, Math.sqrt(dSq));
+            const nx = dx / dist, nz = dz / dist;
+            const cx = (px + ac.mesh.position.x) * 0.5, cz = (pz + ac.mesh.position.z) * 0.5;
+
+            CrumpleEngine.deformVehicle(ac.mesh, cx, cz, 1.05, 0.75);
+            FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 9);
+
+            if (app.hyperWarpTimer > 0 || app.superDashTimer > 0 || (isDashingAny && mount.massFactor >= 1.3)) {
+              const blastMult = app.hyperWarpTimer > 0 ? 1.55 : 1.0;
+              ac.knockVx = (nx * 36 + (Math.random() - 0.5) * 12) * blastMult;
+              ac.knockVy = 16.5 * blastMult;
+              ac.knockVz = (nz * 36 + (Math.random() - 0.5) * 12) * blastMult;
+              ac.spinVel = (Math.random() > 0.5 ? 1 : -1) * 16.0;
+              ac.stunTimer = 2.8;
+              SoundStudio.playHeavyMetalCrash(1.20, true);
+              this.addImpactFeedback(cx, 1.2, cz, 0.95, app.hyperWarpTimer > 0 ? '#e879f9' : '#fde047', 'vehicle', -nx, 0.6);
+              FXPool.addFloatingText(app.hyperWarpTimer > 0 ? '🌌 WARP BLAST!' : '💥 SMASH!', '#fde047');
+            } else {
+              // True Rigid-Body Mass-Ratio Impulse Conservation (`m1` Player vs `m2` Traffic Car/Bus)!
+              const mPlayer = (mount.massFactor || 1.0) * 1250;
+              const mTraffic = ac.isBus ? 5800 : 1320;
+              const restitution = 0.48;
+              const relSpd = Math.max(10.0, Math.abs(app.speed) + (ac.speed || 15) * 0.45);
+              const impulseJ = ((1 + restitution) * relSpd) / (1 / mPlayer + 1 / mTraffic);
+              const playerDv = Math.min(22.0, impulseJ / mPlayer);
+              const trafficDv = Math.min(28.0, impulseJ / mTraffic);
+
+              const pen = hitR - dist + 0.22;
+              app.px -= nx * pen * 0.70;
+              app.pz -= nz * pen * 0.70;
+              this.impVx = -nx * playerDv;
+              this.impVz = -nz * playerDv;
+              this.yawSpinVel = ((nx * Math.cos(app.heading) - nz * Math.sin(app.heading)) >= 0 ? -1 : 1) * Math.min(4.2, playerDv * 0.22);
+              app.speed *= 0.74;
+              this.vx = Math.sin(app.heading) * app.speed;
+              this.vz = Math.cos(app.heading) * app.speed;
+
+              ac.knockVx = nx * trafficDv * 1.45;
+              ac.knockVy = ac.isBus ? 4.2 : 7.8;
+              ac.knockVz = nz * trafficDv * 1.45;
+              ac.spinVel = (ac.isBus ? 4.5 : 10.0) * (Math.random() > 0.5 ? 1 : -1);
+              ac.stunTimer = 1.85;
+
+              SoundStudio.playHeavyMetalCrash(ac.isBus ? 1.15 : 0.92, false);
+              this.addImpactFeedback(cx, 1.0, cz, ac.isBus ? 0.95 : 0.78, '#ff6b6b', 'vehicle', -nx, 0.55);
+              this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
+            }
+          } else if (dSq < (hitR + 2.8) * (hitR + 2.8) && ac.nearMissCooldown <= 0 && Math.abs(app.speed) > 14) {
+            ac.nearMissCooldown = 2.85;
+            const isBike = app.mountId === 'bike';
+            if (app.superDashTimer <= 0 && app.boostTimer <= 0 && !this.holdDashActive) {
+              app.boostGauge = Math.min(100, app.boostGauge + (isBike ? 7.5 : 4.2));
+            }
+            SoundStudio.playSlipstreamWhoosh();
+            SoundStudio.playMaleCommentary('traffic', false);
+            FXPool.addFloatingText('💨 SLIPSTREAM!', '#7dd3fc');
+          }
+        }
+
+        // 3B. European / San Francisco Street Trams (`유럽 노면 트램` 14,500kg Heavy Rail Collision & Brass Bell)!
+        if (Array.isArray(world.trams)) {
+          for (let i = 0; i < world.trams.length; i++) {
+            const tr = world.trams[i];
+            if (tr.hitCooldown > 0) tr.hitCooldown -= dt;
+            if (tr.bellCooldown > 0) tr.bellCooldown -= dt;
+            const dx = tr.mesh.position.x - px, dz = tr.mesh.position.z - pz;
+            const d = Math.hypot(dx, dz);
+            if (d < 28 && tr.bellCooldown <= 0 && Math.abs(app.speed) > 8) {
+              tr.bellCooldown = 4.8;
+              SoundStudio.playTramBell();
+            }
+            const tramHitR = pRad + 3.1;
+            if (d < tramHitR && tr.hitCooldown <= 0 && app.py < 3.1) {
+              tr.hitCooldown = 0.75;
+              const nx = dx / Math.max(0.2, d), nz = dz / Math.max(0.2, d);
+              if (app.hyperWarpTimer > 0) {
+                FXPool.spawnBurst(tr.mesh.position.x, 1.6, tr.mesh.position.z, 0xe879f9, 24);
+                SoundStudio.playTramBell();
+              } else {
+                app.px -= nx * (tramHitR - d + 0.35);
+                app.pz -= nz * (tramHitR - d + 0.35);
+                this.impVx = -nx * 16.5;
+                this.impVz = -nz * 16.5;
+                app.speed *= 0.45;
+                this.vx = Math.sin(app.heading) * app.speed;
+                this.vz = Math.cos(app.heading) * app.speed;
+                SoundStudio.playHeavyMetalCrash(1.35, false);
+                SoundStudio.playTramBell();
+                this.addImpactFeedback(px + nx * pRad, 1.3, pz + nz * pRad, 1.2, '#facc15', 'vehicle', -nx, 0.85);
+                this.losePlayerHearts(0.5, px + nx * pRad, pz + nz * pRad, 1.0);
+              }
+            }
+          }
+        }
+
+        // 3C. Narrow Shortcut Alley Bollard Gates (`자전거·경주마 소형 전용 지름길 골목!`)
+        if (Array.isArray(world.narrowGates)) {
+          for (let i = 0; i < world.narrowGates.length; i++) {
+            const ng = world.narrowGates[i];
+            if (ng.cd > 0) ng.cd -= dt;
+            const dx = px - ng.x, dz = pz - ng.z;
+            const d = Math.hypot(dx, dz);
+            if (d < 3.2 && ng.cd <= 0 && app.py < 1.15) {
+              ng.cd = 1.2;
+              if (mount.isSmallMount || app.hyperWarpTimer > 0) {
+                app.boostGauge = Math.min(100, app.boostGauge + 15);
+                SoundStudio.playMaleCommentary('shortcut', false);
+                SoundStudio.playFemalePraise('shortcut');
+                FXPool.addFloatingText('🚲 SHORTCUT!', '#34d399');
+              } else {
+                // Wide vehicle (`car`, `hippo`, `dino`) clangs off the narrow alley bollards!
+                const ux = dx / Math.max(0.2, d), uz = dz / Math.max(0.2, d);
+                app.px = ng.x + ux * 3.45;
+                app.pz = ng.z + uz * 3.45;
+                this.impVx = ux * 11.5;
+                this.impVz = uz * 11.5;
+                app.speed *= 0.42;
+                this.vx = Math.sin(app.heading) * app.speed;
+                this.vz = Math.cos(app.heading) * app.speed;
+                SoundStudio.playHeavyMetalCrash(0.85, false);
+                this.addImpactFeedback(ng.x, 1.0, ng.z, 0.75, '#38bdf8', 'vehicle', ux, 0.5);
+                FXPool.addFloatingText('🚧 SMALL MOUNT ONLY!', '#fda4af');
+              }
+            }
+          }
+        }
+
+        // 3D. Collectible Arcade Power-Up Items (`🌟 무적 광속`, `⚡ 가속`, `⏳ 타임`, `❤️ 하트`)!
+        if (Array.isArray(world.items)) {
+          const nowT = performance.now() * 0.004;
+          for (let i = 0; i < world.items.length; i++) {
+            const it = world.items[i];
+            if (!it.active) {
+              it.respawn -= dt;
+              if (it.respawn <= 0) { it.active = true; it.mesh.visible = true; }
+              continue;
+            }
+            const ud = it.mesh.userData;
+            ud.core.rotation.y += dt * 2.35;
+            ud.core.position.y = 2.15 + Math.sin(nowT + i * 0.7) * 0.30;
+            if (ud.crate) ud.crate.rotation.x = 0.22 + Math.sin(nowT * 1.3 + i) * 0.16;
+            if (ud.baseRing) ud.baseRing.scale.setScalar(0.94 + Math.sin(nowT * 1.8 + i) * 0.10);
+
+            const dSq = (px - it.x) * (px - it.x) + (pz - it.z) * (pz - it.z);
+            if (dSq < (pRad + 3.35) * (pRad + 3.35)) {
+              it.active = false;
+              it.respawn = 9.5 + Math.min(4.5, (app.currentStageStep || 0) * 0.25);
+              it.mesh.visible = false;
+
+              // Smash open the Giant '?' Mystery Box with golden/cyan crate splinters!
+              FXPool.spawnMetalDebris(it.x, 2.0, it.z, 0xfbbf24, 0x38bdf8, 16);
+              FXPool.spawnBurst(it.x, 2.1, it.z, 0xfef08a, 30);
+
+              // Nail-Biting Arcade Mystery Box Roulette Roll!
+              const wWarp = 7;
+              const wBoost = 32;
+              const wTime = app.timeLeft < 16.0 ? 36 : 19;
+              const wHeart = app.hearts <= 1.25 ? 32 : (app.hearts < app.maxHearts ? 14 : 6);
+              const totalW = wWarp + wBoost + wTime + wHeart;
+              let roll = Math.random() * totalW;
+              let rolledKind = 'boost';
+              if (roll < wWarp) rolledKind = 'warp';
+              else if ((roll -= wWarp) < wBoost) rolledKind = 'boost';
+              else if ((roll -= wBoost) < wTime) rolledKind = 'time';
+              else rolledKind = 'heart';
+
+              SoundStudio.playItemPickup(rolledKind);
+              if (rolledKind === 'warp') {
+                app.hyperWarpTimer = 4.6;
+                app.superDashTimer = Math.max(app.superDashTimer, 4.6);
+                app.boostTimer = Math.max(app.boostTimer, 4.6);
+                app.damageSlowTimer = 0;
+                app.invulnTimer = Math.max(app.invulnTimer, 4.6);
+                app.speed = Math.max(app.speed, (mount.warpKmh || 350) * KMH_TO_MPS * 0.88);
+                FXPool.spawnSonicMachCone(px, 1.3, pz, app.heading, 0xe879f9);
+                FXPool.spawnShockwave(px, 0.25, pz, 0x38bdf8, 14.0);
+                SoundStudio.playMaleCommentary('hyper_warp', true);
+                SoundStudio.playFemalePraise('warp');
+                FXPool.addFloatingText('🎁 ? ➔ 🌟 HYPER WARP!!', '#e879f9');
+              } else if (rolledKind === 'boost') {
+                app.boostGauge = Math.min(100, app.boostGauge + 26);
+                app.boostRechargeDelay = 0;
+                app.speed = Math.max(app.speed, mount.boostKmh * KMH_TO_MPS * 0.88);
+                FXPool.spawnSonicMachCone(px, 1.2, pz, app.heading, 0x38bdf8);
+                SoundStudio.playFemalePraise('boost');
+                FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
+              } else if (rolledKind === 'time') {
+                app.timeLeft = Math.min(app.stageMaxSec + 12.0, app.timeLeft + 7.0);
+                FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
+                FXPool.addFloatingText('🎁 ? ➔ ⏳ +7.0s TIME!', '#fde047');
+              } else {
+                app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
+                app.damageSlowTimer = 0;
+                if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
+                syncMascotExpressionAndHeartDamage(true, performance.now() * 0.001);
+                SoundStudio.playFemalePraise('recovery');
+                FXPool.spawnShockwave(px, 0.2, pz, 0xf43f5e, 8.0);
+                FXPool.addFloatingText('🎁 ? ➔ ❤️ +1 HEART!', '#fb7185');
+              }
+            }
+          }
+        }
+
+        // 3D. Boss Fired Weapon Projectiles (`몬스터 무기 발사체`: Jump over or Super-Dash smash!)
+        if (Array.isArray(world.bossProjectiles)) {
+          for (let pi = world.bossProjectiles.length - 1; pi >= 0; pi--) {
+            const pr = world.bossProjectiles[pi];
+            if (!pr.active) continue;
+            const dSq = (px - pr.x) * (px - pr.x) + (pz - pr.z) * (pz - pr.z);
+            if (dSq < (pRad + 1.55) * (pRad + 1.55)) {
+              if (app.py > 0.68 || app.superDashTimer > 0 || app.hyperWarpTimer > 0) {
+                pr.active = false;
+                if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
+                world.bossProjectiles.splice(pi, 1);
+                FXPool.spawnBurst(pr.x, 1.0, pr.z, 0x38bdf8, 20);
+                if (app.superDashTimer <= 0) app.boostGauge = Math.min(100, app.boostGauge + 5);
+                FXPool.addFloatingText('✨ WEAPON CLEARED! (+5 BP)', '#67e8f9');
+              } else {
+                pr.active = false;
+                if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
+                world.bossProjectiles.splice(pi, 1);
+                FXPool.spawnBurst(pr.x, 1.0, pr.z, 0xff2a55, 26);
+                FXPool.spawnShockwave(pr.x, 0.2, pr.z, 0xf97316, 6.5);
+                SoundStudio.playHeavyMetalCrash(0.95, false);
+                this.addImpactFeedback(pr.x, 1.0, pr.z, 0.72, '#fb7185', 'prop', 0, 0.45);
+                this.losePlayerHearts(0.5, pr.x, pr.z, 0.35);
+              }
+            }
+          }
+        }
+
+        // 4. Building Wall Collision
+        const cell = 75;
+        const gx = Math.floor(app.px / cell), gz = Math.floor(app.pz / cell);
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oz = -1; oz <= 1; oz++) {
+            const list = this.buildingGrid[`${gx + ox},${gz + oz}`];
+            if (!list) continue;
+            for (let k = 0; k < list.length; k++) {
+              const b = this.buildings[list[k]];
+              const ex = b.hw + pRad, ez = b.hd + pRad;
+              const dx = app.px - b.cx, dz = app.pz - b.cz;
+              if (Math.abs(dx) < ex && Math.abs(dz) < ez && app.py < b.h) {
+                const penX = ex - Math.abs(dx), penZ = ez - Math.abs(dz);
+                let nx = 0, nz = 0;
+                if (penX < penZ) { nx = dx >= 0 ? 1 : -1; app.px = b.cx + nx * (ex + 0.08); }
+                else { nz = dz >= 0 ? 1 : -1; app.pz = b.cz + nz * (ez + 0.08); }
+                const vxCur = Math.sin(app.heading) * app.speed + this.impVx;
+                const vzCur = Math.cos(app.heading) * app.speed + this.impVz;
+                const vn = vxCur * nx + vzCur * nz;
+                if (vn < 0) {
+                  // Smooth arcade wall-gliding: slide cleanly along building facade & keep 89% momentum!
+                  this.impVx = nx * Math.min(6.5, Math.max(2.2, -vn * 0.28));
+                  this.impVz = nz * Math.min(6.5, Math.max(2.2, -vn * 0.28));
+                  app.speed *= 0.89;
+                  const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
+                  if (Math.hypot(tangX, tangZ) > 0.8) {
+                    const wallYaw = Math.atan2(tangX, tangZ);
+                    const yDiff = Math.atan2(Math.sin(wallYaw - app.heading), Math.cos(wallYaw - app.heading));
+                    app.heading += yDiff * 0.65;
+                  }
+                  // Scrapes & angled wall brushes deal ZERO damage! Only brutal head-on slams (>90 km/h perpendicular) chip 0.25 heart!
+                  if (this.collisionCooldown <= 0 && Math.abs(vn) > 9.5) {
+                    this.collisionCooldown = 1.65;
+                    SoundStudio.playCurbSuspensionThump(0.65);
+                    FXPool.spawnBurst(app.px - nx * pRad, 0.9, app.pz - nz * pRad, 0xfde047, 8);
+                    if (Math.abs(vn) > 25.0) {
+                      this.addImpactFeedback(app.px - nx * pRad, 1.0, app.pz - nz * pRad, 0.45, '#fde047', 'prop', nx, 0.3);
+                      this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        const longAccel = (app.speed - this.prevSpeed) / Math.max(0.008, dt);
+        this.prevSpeed = app.speed;
+        // Weight transfer: rear squat under acceleration, nose dive under braking, centrifugal body roll in corners!
+        const latG = this.vLat * 0.012 + (steerInput || 0) * Math.min(1.35, Math.abs(app.speed) / 20) * 0.092;
+        const roadGrainPitch = this.grounded ? Math.sin(this.odomMeters * 2.65) * (this.surfKind === 'offroad' ? 0.016 : 0.0045) * Math.min(1.2, Math.abs(app.speed) / 18) : 0;
+        const targetPitchOffset = Math.max(-0.18, Math.min(0.18, -longAccel * 0.0055 + roadGrainPitch));
+        const targetRollOffset = Math.max(-0.22, Math.min(0.22, -latG));
+
+        this.impVx *= Math.pow(0.045, dt);
+        this.impVz *= Math.pow(0.045, dt);
+        this.yawSpinVel *= Math.pow(0.03, dt);
+        app.heading += this.yawSpinVel * dt;
+
+        // Spring-damper vertical suspension with road-surface micro-undulation (strictly >= 0 so never sinks below pavement!)
+        const roadUndul = this.grounded
+          ? (this.surfKind === 'offroad'
+              ? (Math.abs(Math.sin(this.odomMeters * 1.45)) * 0.034 + Math.abs(Math.cos(this.odomMeters * 3.1)) * 0.015)
+              : (Math.abs(Math.sin(this.odomMeters * 3.2)) * 0.0065)) * Math.min(1.2, Math.abs(app.speed) / 16)
+          : 0;
+        this.suspVertVel += ((roadUndul - this.suspDisp) * 92 - this.suspVertVel * 11.5) * dt;
+        this.suspDisp = Math.max(0, Math.min(0.14, this.suspDisp + this.suspVertVel * dt));
+
+        this.suspPitchVel += ((targetPitchOffset - this.suspPitch) * 48 - this.suspPitchVel * 8.6) * dt;
+        this.suspPitch += this.suspPitchVel * dt;
+        this.suspRollVel += ((targetRollOffset - this.suspRoll) * 52 - this.suspRollVel * 8.6) * dt;
+        this.suspRoll += this.suspRollVel * dt;
+        this.squashVel += (-this.squash * 58 - this.squashVel * 9.0) * dt;
+        this.squash += this.squashVel * dt;
+
+        this.camWhipVelX += (-this.camWhipX * 68 - this.camWhipVelX * 10.5) * dt;
+        this.camWhipX += this.camWhipVelX * dt;
+        this.camWhipVelY += (-this.camWhipY * 68 - this.camWhipVelY * 10.5) * dt;
+        this.camWhipY += this.camWhipVelY * dt;
+        this.camFovKick *= Math.pow(0.015, dt);
+
+        const targetSwing = -(steerInput || 0) * Math.min(1.0, Math.abs(app.speed) / 22) * 0.92;
+        this.camSwingX += (targetSwing - this.camSwingX) * Math.min(1, dt * 7.2);
+
+        if (this.camTrauma > 0) this.camTrauma = Math.max(0, this.camTrauma - dt * 2.0);
+        if (this.screenFlashAlpha > 0) this.screenFlashAlpha = Math.max(0, this.screenFlashAlpha - dt * 3.0);
+        if (this.actionAnimTimer > 0) this.actionAnimTimer = Math.max(0, this.actionAnimTimer - dt);
+      }
+    };
+
+    // =========================================================================
+    // 7D. POOLED 3D METAL DEBRIS, DAMAGE SMOKE, 3D AERO SPEED STREAKS & FX!
+    // =========================================================================
+    const FXPool = {
+      group: null,
+      sparks: [],
+      debris: [],
+      smokePuffs: [],
+      speedStreaks3D: [],
+      rings: [],
+      machCones: [],
+      skidMarks: [],
+      skidCursor: 0,
+      windRibbons: [],
+      floatingTexts: [],
+      impactBursts2D: [],
+
+      init(sceneRef) {
+        this.group = new THREE.Group();
+        sceneRef.add(this.group);
+
+        const sGeo = new THREE.SphereGeometry(0.20, 6, 6);
+        for (let i = 0; i < 140; i++) {
+          const m = new THREE.Mesh(sGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0 }));
+          m.visible = false; this.group.add(m);
+          this.sparks.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5, gravity: 18 });
+        }
+
+        const plateGeo = new THREE.BoxGeometry(0.46, 0.08, 0.32);
+        for (let i = 0; i < 42; i++) {
+          const m = new THREE.Mesh(plateGeo, new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25 }));
+          m.visible = false; this.group.add(m);
+          this.debris.push({ mesh: m, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0, maxLife: 1.2 });
+        }
+
+        const smkGeo = new THREE.SphereGeometry(0.42, 8, 8);
+        for (let i = 0; i < 48; i++) {
+          const m = new THREE.Mesh(smkGeo, new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0, depthWrite: false }));
+          m.visible = false; this.group.add(m);
+          this.smokePuffs.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
+        }
+
+        const strkGeo = new THREE.BoxGeometry(0.055, 0.055, 5.8);
+        for (let i = 0; i < 36; i++) {
+          const m = new THREE.Mesh(strkGeo, new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0x7dd3fc : 0xf0f9ff, transparent: true, opacity: 0, depthWrite: false }));
+          m.visible = false; this.group.add(m);
+          this.speedStreaks3D.push({
+            mesh: m,
+            latOff: (i % 2 === 0 ? 1 : -1) * (2.6 + (i % 7) * 1.15),
+            yOff: 0.7 + (i % 5) * 0.95,
+            zPhase: (i / 36) * 42
+          });
+        }
+
+        const rGeo = new THREE.RingGeometry(0.65, 1.0, 24).rotateX(-Math.PI / 2);
+        for (let i = 0; i < 14; i++) {
+          const m = new THREE.Mesh(rGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+          m.visible = false; this.group.add(m);
+          this.rings.push({ mesh: m, life: 0, maxLife: 0.45, maxRadius: 5 });
+        }
+
+        const mGeo = new THREE.TorusGeometry(1.0, 0.14, 10, 28);
+        for (let i = 0; i < 8; i++) {
+          const m = new THREE.Mesh(mGeo, new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfde047 : 0x38bdf8, transparent: true, opacity: 0 }));
+          m.visible = false; this.group.add(m);
+          this.machCones.push({ mesh: m, life: 0, maxLife: 0.48 });
+        }
+
+        [-1, 1].forEach((side) => {
+          const rMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.24, 6.8).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+          );
+          this.group.add(rMesh);
+          this.windRibbons.push({ mesh: rMesh, side });
+        });
+
+        const skGeo = new THREE.PlaneGeometry(0.34, 1.65).rotateX(-Math.PI / 2);
+        for (let i = 0; i < 96; i++) {
+          const sm = new THREE.Mesh(skGeo, new THREE.MeshBasicMaterial({ color: 0x111827, transparent: true, opacity: 0, depthWrite: false }));
+          sm.renderOrder = -5; sm.visible = false;
+          this.group.add(sm);
+          this.skidMarks.push({ mesh: sm, life: 0 });
+        }
+      },
+
+      spawnMetalDebris(x, y, z, primaryHex, accentHex, count) {
+        let n = 0;
+        for (let i = 0; i < this.debris.length && n < count; i++) {
+          const d = this.debris[i];
+          if (d.life > 0) continue;
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 6.5 + Math.random() * 16.5;
+          d.mesh.position.set(x + (Math.random() - 0.5) * 0.8, y + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.8);
+          d.mesh.material.color.setHex(n % 3 === 0 ? (accentHex || 0xf8fafc) : (primaryHex || 0xfacc15));
+          d.mesh.scale.set(0.6 + Math.random() * 1.1, 0.7 + Math.random() * 0.7, 0.6 + Math.random() * 1.2);
+          d.mesh.visible = true;
+          d.vx = Math.cos(ang) * spd;
+          d.vy = 5.5 + Math.random() * 10.5;
+          d.vz = Math.sin(ang) * spd;
+          d.rx = (Math.random() - 0.5) * 22;
+          d.ry = (Math.random() - 0.5) * 22;
+          d.rz = (Math.random() - 0.5) * 22;
+          d.maxLife = 0.95 + Math.random() * 0.45;
+          d.life = d.maxLife;
+          n++;
+        }
+      },
+
+      spawnDamageSmoke(x, y, z, hexColor) {
+        for (let i = 0; i < this.smokePuffs.length; i++) {
+          const sm = this.smokePuffs[i];
+          if (sm.life > 0) continue;
+          sm.mesh.position.set(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6);
+          sm.mesh.material.color.setHex(hexColor || 0x475569);
+          sm.mesh.material.opacity = 0.68;
+          sm.mesh.scale.setScalar(0.55);
+          sm.mesh.visible = true;
+          sm.vx = (Math.random() - 0.5) * 2.2;
+          sm.vy = 2.6 + Math.random() * 2.4;
+          sm.vz = (Math.random() - 0.5) * 2.2;
+          sm.maxLife = 0.75 + Math.random() * 0.25;
+          sm.life = sm.maxLife;
+          break;
+        }
+      },
+
+      spawnSonicMachCone(x, y, z, heading, customHex) {
+        [0, 1].forEach((offsetIdx) => {
+          for (let i = 0; i < this.machCones.length; i++) {
+            const mc = this.machCones[i];
+            if (mc.life > 0) continue;
+            mc.mesh.position.set(x - Math.sin(heading) * offsetIdx * 1.4, y, z - Math.cos(heading) * offsetIdx * 1.4);
+            mc.mesh.rotation.set(0, heading, 0);
+            mc.mesh.material.color.setHex(customHex || (offsetIdx === 0 ? 0xfde047 : 0x38bdf8));
+            mc.mesh.scale.setScalar(0.8);
+            mc.mesh.material.opacity = 0.95;
+            mc.mesh.visible = true;
+            mc.maxLife = 0.46 + offsetIdx * 0.12;
+            mc.life = mc.maxLife;
+            break;
+          }
+        });
+      },
+
+      spawnWaterSpray(x, y, z, heading, speedMps) {
+        const cH = Math.cos(heading), sH = Math.sin(heading);
+        [-1.05, 1.05].forEach((side) => {
+          for (let i = 0; i < this.sparks.length; i++) {
+            const s = this.sparks[i];
+            if (s.life > 0) continue;
+            s.mesh.position.set(x + cH * side - sH * 0.8, y, z - sH * side - cH * 0.8);
+            s.mesh.material.color.setHex(Math.random() > 0.35 ? 0xf0f9ff : 0x67e8f9);
+            s.mesh.material.opacity = 0.90;
+            s.mesh.scale.setScalar(1.55);
+            s.mesh.visible = true;
+            s.vx = cH * side * 4.5 - sH * speedMps * 0.22 + (Math.random() - 0.5) * 2;
+            s.vy = 3.2 + Math.min(5.8, speedMps * 0.24);
+            s.vz = -sH * side * 4.5 - cH * speedMps * 0.22 + (Math.random() - 0.5) * 2;
+            s.maxLife = 0.40; s.life = 0.40; s.gravity = 15;
+            break;
+          }
+        });
+      },
+
+      spawnBurst(x, y, z, hexColor, count) {
+        let n = 0;
+        for (let i = 0; i < this.sparks.length && n < count; i++) {
+          const s = this.sparks[i];
+          if (s.life > 0) continue;
+          const ang = Math.random() * Math.PI * 2, spd = 4.5 + Math.random() * 16;
+          s.mesh.position.set(x, y, z);
+          s.mesh.material.color.setHex(hexColor); s.mesh.material.opacity = 1;
+          s.mesh.scale.setScalar(0.85 + Math.random() * 1.1); s.mesh.visible = true;
+          s.vx = Math.cos(ang) * spd; s.vy = 4.5 + Math.random() * 10.5; s.vz = Math.sin(ang) * spd;
+          s.maxLife = 0.42 + Math.random() * 0.30; s.life = s.maxLife; s.gravity = 20;
+          n++;
+        }
+      },
+
+      spawnDriftPuff(x, y, z, hexColor) {
+        for (let i = 0; i < this.sparks.length; i++) {
+          const s = this.sparks[i];
+          if (s.life > 0) continue;
+          s.mesh.position.set(x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5);
+          s.mesh.material.color.setHex(hexColor); s.mesh.material.opacity = 0.80;
+          s.mesh.scale.setScalar(1.4); s.mesh.visible = true;
+          s.vx = (Math.random() - 0.5) * 2.4; s.vy = 1.2 + Math.random() * 1.6; s.vz = (Math.random() - 0.5) * 2.4;
+          s.maxLife = 0.30; s.life = 0.30; s.gravity = -2;
+          break;
+        }
+      },
+
+      spawnShockwave(x, y, z, hexColor, maxRadius) {
+        for (let i = 0; i < this.rings.length; i++) {
+          const r = this.rings[i];
+          if (r.life > 0) continue;
+          r.mesh.position.set(x, y, z);
+          r.mesh.material.color.setHex(hexColor); r.mesh.material.opacity = 0.9;
+          r.mesh.scale.setScalar(0.5); r.mesh.visible = true;
+          r.maxRadius = maxRadius || 5.0; r.maxLife = 0.44; r.life = 0.44;
+          break;
+        }
+      },
+
+      spawnSurfaceContactSpray(x, y, z, heading, speedMps, surfKind, slipRatio) {
+        const cH = Math.cos(heading), sH = Math.sin(heading);
+        [-0.82, 0.82].forEach((side) => {
+          for (let i = 0; i < this.sparks.length; i++) {
+            const s = this.sparks[i];
+            if (s.life > 0) continue;
+            s.mesh.position.set(x + cH * side - sH * 1.05, y, z - sH * side - cH * 1.05);
+            if (surfKind === 'offroad') {
+              s.mesh.material.color.setHex(Math.random() > 0.42 ? 0xa8a29e : 0x4ade80);
+              s.mesh.material.opacity = 0.82;
+              s.mesh.scale.setScalar(0.95 + Math.random() * 0.65);
+              s.vy = 1.8 + Math.min(4.2, speedMps * 0.14);
+              s.gravity = 16;
+            } else if (surfKind === 'wet') {
+              s.mesh.material.color.setHex(0xe0f2fe);
+              s.mesh.material.opacity = 0.72;
+              s.mesh.scale.setScalar(1.35);
+              s.vy = 2.2 + Math.min(4.5, speedMps * 0.16);
+              s.gravity = 13;
+            } else if (slipRatio > 0.80 && Math.random() < 0.35) {
+              // Hot asphalt friction sparks on extreme hard cornering!
+              s.mesh.material.color.setHex(0xfb923c);
+              s.mesh.material.opacity = 0.95;
+              s.mesh.scale.setScalar(0.70);
+              s.vy = 2.4 + Math.random() * 2.5;
+              s.gravity = 20;
+            } else {
+              // Warm tire rubber friction smoke!
+              s.mesh.material.color.setHex(0xe2e8f0);
+              s.mesh.material.opacity = Math.min(0.68, 0.25 + slipRatio * 0.42);
+              s.mesh.scale.setScalar(1.25 + slipRatio * 0.45);
+              s.vy = 0.9 + Math.random() * 1.2;
+              s.gravity = -1.8;
+            }
+            s.mesh.visible = true;
+            s.vx = cH * side * 1.8 - sH * speedMps * 0.18 + (Math.random() - 0.5) * 1.6;
+            s.vz = -sH * side * 1.8 - cH * speedMps * 0.18 + (Math.random() - 0.5) * 1.6;
+            s.maxLife = 0.32; s.life = 0.32;
+            break;
+          }
+        });
+      },
+
+      spawnSkidMark(x, z, heading, hexCol, customOpacity) {
+        const cH = Math.cos(heading), sH = Math.sin(heading);
+        [-0.78, 0.78].forEach((lat) => {
+          const rec = this.skidMarks[this.skidCursor];
+          this.skidCursor = (this.skidCursor + 1) % this.skidMarks.length;
+          rec.mesh.position.set(x + cH * lat - sH * 0.9, 0.032, z - sH * lat - cH * 0.9);
+          rec.mesh.rotation.y = heading;
+          rec.mesh.material.color.setHex(hexCol || 0x111827);
+          rec.mesh.material.opacity = customOpacity !== undefined ? customOpacity : (hexCol === 0xf97316 ? 0.85 : 0.55);
+          rec.mesh.visible = true;
+          rec.life = hexCol === 0xf97316 ? 2.0 : 4.5;
+        });
+      },
+
+      addImpactBurst2D(wx, wy, wz, colorStr, mag) {
+        if (this.impactBursts2D.length > 6) this.impactBursts2D.shift();
+        this.impactBursts2D.push({ wx, wy, wz, color: colorStr || '#fde047', life: 0.42, maxLife: 0.42, maxR: 130 + mag * 145, mag });
+      },
+
+      addFloatingText(text, color) {
+        if (this.floatingTexts.length > 4) this.floatingTexts.shift();
+        this.floatingTexts.push({ text, color: color || '#fde047', life: 0.92, maxLife: 0.92, offX: (Math.random() - 0.5) * 44 });
+      },
+
+      update(dt, kmh) {
+        for (let i = 0; i < this.sparks.length; i++) {
+          const s = this.sparks[i];
+          if (s.life <= 0) continue;
+          s.life -= dt;
+          if (s.life <= 0) { s.mesh.visible = false; continue; }
+          s.vy -= s.gravity * dt;
+          s.mesh.position.x += s.vx * dt; s.mesh.position.y = Math.max(0.06, s.mesh.position.y + s.vy * dt); s.mesh.position.z += s.vz * dt;
+          s.mesh.material.opacity = s.life / s.maxLife;
+        }
+
+        for (let i = 0; i < this.debris.length; i++) {
+          const d = this.debris[i];
+          if (d.life <= 0) continue;
+          d.life -= dt;
+          if (d.life <= 0) { d.mesh.visible = false; continue; }
+          d.vy -= 26.0 * dt;
+          d.mesh.position.x += d.vx * dt;
+          d.mesh.position.y += d.vy * dt;
+          d.mesh.position.z += d.vz * dt;
+          d.mesh.rotation.x += d.rx * dt;
+          d.mesh.rotation.y += d.ry * dt;
+          d.mesh.rotation.z += d.rz * dt;
+          if (d.mesh.position.y <= 0.12 && d.vy < 0) {
+            d.mesh.position.y = 0.12;
+            d.vy = -d.vy * 0.45;
+            d.vx *= 0.72; d.vz *= 0.72;
+          }
+        }
+
+        for (let i = 0; i < this.smokePuffs.length; i++) {
+          const sm = this.smokePuffs[i];
+          if (sm.life <= 0) continue;
+          sm.life -= dt;
+          if (sm.life <= 0) { sm.mesh.visible = false; continue; }
+          const p = 1.0 - sm.life / sm.maxLife;
+          sm.mesh.position.x += sm.vx * dt;
+          sm.mesh.position.y += sm.vy * dt;
+          sm.mesh.position.z += sm.vz * dt;
+          sm.mesh.scale.setScalar(0.55 + p * 2.15);
+          sm.mesh.material.opacity = (1.0 - p) * 0.62;
+        }
+
+        const showAero3D = (app.mode === 'driving' || app.mode === 'highlightReplay') && (kmh > 62 || app.superDashTimer > 0 || app.boostTimer > 0);
+        const sH = Math.sin(playerRoot ? playerRoot.rotation.y : app.heading);
+        const cH = Math.cos(playerRoot ? playerRoot.rotation.y : app.heading);
+        const refX = playerRoot ? playerRoot.position.x : app.px;
+        const refY = playerRoot ? playerRoot.position.y : app.py;
+        const refZ = playerRoot ? playerRoot.position.z : app.pz;
+        const streakSpeed = Math.max(45, kmh * 0.85);
+        for (let i = 0; i < this.speedStreaks3D.length; i++) {
+          const st = this.speedStreaks3D[i];
+          st.mesh.visible = showAero3D;
+          if (showAero3D) {
+            st.zPhase -= streakSpeed * dt;
+            if (st.zPhase < -10) st.zPhase += 44;
+            const fwdDist = st.zPhase;
+            st.mesh.position.set(
+              refX + sH * fwdDist + cH * st.latOff,
+              refY + st.yOff,
+              refZ + cH * fwdDist - sH * st.latOff
+            );
+            st.mesh.rotation.y = playerRoot ? playerRoot.rotation.y : app.heading;
+            st.mesh.scale.z = app.superDashTimer > 0 ? 1.85 : (1.0 + Math.min(0.8, (kmh - 60) / 140));
+            st.mesh.material.opacity = app.superDashTimer > 0 ? 0.78 : Math.min(0.55, (kmh - 60) / 160);
+          }
+        }
+
+        for (let i = 0; i < this.rings.length; i++) {
+          const r = this.rings[i];
+          if (r.life <= 0) continue;
+          r.life -= dt;
+          if (r.life <= 0) { r.mesh.visible = false; continue; }
+          const p = 1 - r.life / r.maxLife;
+          r.mesh.scale.setScalar(0.5 + p * r.maxRadius);
+          r.mesh.material.opacity = (1 - p) * 0.85;
+        }
+        for (let i = 0; i < this.machCones.length; i++) {
+          const mc = this.machCones[i];
+          if (mc.life <= 0) continue;
+          mc.life -= dt;
+          if (mc.life <= 0) { mc.mesh.visible = false; continue; }
+          const p = 1 - mc.life / mc.maxLife;
+          mc.mesh.scale.setScalar(0.9 + p * 6.4);
+          mc.mesh.material.opacity = (1 - p) * 0.92;
+        }
+
+        const isSuper = app.superDashTimer > 0 || app.mode === 'highlightReplay';
+        const showRibbon = (app.mode === 'driving' || app.mode === 'highlightReplay') && (kmh > 36 || app.boostTimer > 0 || isSuper);
+        this.windRibbons.forEach((wr) => {
+          wr.mesh.visible = showRibbon;
+          if (showRibbon) {
+            const lat = wr.side * 1.18, back = -2.8;
+            wr.mesh.position.set(
+              refX + cH * lat + sH * back,
+              refY + 0.95,
+              refZ - sH * lat + cH * back
+            );
+            wr.mesh.rotation.y = playerRoot ? playerRoot.rotation.y : app.heading;
+            wr.mesh.material.color.setHex(isSuper ? 0xfde047 : 0xe0f2fe);
+            wr.mesh.material.opacity = isSuper ? 0.90 : Math.min(0.68, (kmh - 32) / 90);
+          }
+        });
+
+        for (let i = 0; i < this.skidMarks.length; i++) {
+          const sk = this.skidMarks[i];
+          if (sk.life <= 0) continue;
+          sk.life -= dt;
+          if (sk.life <= 0) sk.mesh.visible = false;
+          else if (sk.life < 1.2) sk.mesh.material.opacity = sk.life * 0.35;
+        }
+
+        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+          this.floatingTexts[i].life -= dt;
+          if (this.floatingTexts[i].life <= 0) this.floatingTexts.splice(i, 1);
+        }
+        for (let i = this.impactBursts2D.length - 1; i >= 0; i--) {
+          this.impactBursts2D[i].life -= dt;
+          if (this.impactBursts2D[i].life <= 0) this.impactBursts2D.splice(i, 1);
+        }
+      }
+    };
