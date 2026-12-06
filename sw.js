@@ -1,4 +1,4 @@
-const CACHE_NAME = 'globerun-hersoft-e498751893';
+const CACHE_NAME = 'globerun-hersoft-478f0afcbd';
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -104,6 +104,7 @@ const CORE_ASSETS = [
   "./vendor/fonts/russo-one-latin-400-normal.woff2",
   "./vendor/fonts/russo-one-latin-ext-400-normal.woff2",
   "./vendor/fonts.css",
+  "./vendor/land-110m.json",
   "./vendor/postprocessing/CopyShader.js",
   "./vendor/postprocessing/EffectComposer.js",
   "./vendor/postprocessing/FXAAShader.js",

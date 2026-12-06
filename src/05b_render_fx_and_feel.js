@@ -203,7 +203,7 @@
         this.renderPass = new THREE.RenderPass(this.scene, this.camera);
         this.composer.addPass(this.renderPass);
         // HDR: only values pushed above 1.0 (FX with toneMapped=false, additive overlaps) bloom.
-        this.bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(w, h), 0.5, 0.5, this.hdr ? 1.0 : 0.93);
+        this.bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(w, h), 0.4, 0.45, this.hdr ? 1.08 : 0.94);
         const bloomSetSize = this.bloomPass.setSize.bind(this.bloomPass);
         this.bloomPass.setSize = (bw, bh) => bloomSetSize(Math.max(2, Math.round(bw * this.bloomScale)), Math.max(2, Math.round(bh * this.bloomScale)));
         this.bloomScale = 1;
@@ -659,9 +659,9 @@
           targetBlur = 0.9;
         }
         this.speedBlur += (targetBlur - this.speedBlur) * Math.min(1, dt * 6);
-        const wantLetterbox = (mode === 'bossIntro' || mode === 'finalTakedownCam' || mode === 'highlightReplay') ? 1 : 0;
+        const wantLetterbox = (mode === 'bossIntro') ? 1 : 0;
         this.letterbox += (wantLetterbox - this.letterbox) * Math.min(1, dt * 5);
-        const slowMo = (typeof app !== 'undefined') && ((app.reflexSlowTimer > 0) || mode === 'finalTakedownCam');
+        const slowMo = (typeof app !== 'undefined') && (app.reflexSlowTimer > 0) && mode === 'driving';
         this.desat += ((slowMo ? 0.28 : 0) - this.desat) * Math.min(1, dt * (slowMo ? 8 : 3));
 
         this.rollTrauma = Math.max(0, this.rollTrauma - dt * 2.2);
@@ -705,5 +705,6 @@
         u.uDesat.value = this.desat;
         const tier = RenderFX.tier;
         u.uGrain.value = tier === 'low' ? 0 : 0.016;
+        if (tier === 'low') { u.uZoomBlur.value = 0; u.uChroma.value *= 0.5; }
       }
     };

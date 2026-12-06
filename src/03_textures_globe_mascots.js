@@ -841,7 +841,9 @@
 
       (async () => {
         try {
-          const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json');
+          // Bundled copy first (offline / app store builds), CDN as fallback.
+          let res = await fetch('./vendor/land-110m.json').catch(() => null);
+          if (!res || !res.ok) res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json');
           if (!res.ok) return;
           const topo = await res.json();
           const scale = topo.transform.scale, translate = topo.transform.translate;
@@ -873,7 +875,41 @@
 
       earthSphereMesh = new THREE.Mesh(new THREE.SphereGeometry(22, 56, 40), new THREE.MeshStandardMaterial({ map: earthTex, roughness: 0.52, metalness: 0.08 }));
       globeGroup.add(earthSphereMesh);
-      globeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(23.3, 40, 32), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.18, side: THREE.BackSide })));
+      // Fresnel atmosphere: thin bright limb that fades into space, plus a slow cloud shell.
+      const atmoMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+        uniforms: { uColor: { value: new THREE.Color(0x5ec8ff) }, uSun: { value: new THREE.Vector3(0.6, 0.35, 0.72).normalize() } },
+        vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.0 - abs(dot(vN, vV)); float rim = pow(smoothstep(0.0, 1.0, 1.0 - f), 3.0); gl_FragColor = vec4(uColor * rim * 1.35, rim); }'
+      });
+      const atmo = new THREE.Mesh(new THREE.SphereGeometry(24.6, 64, 40), atmoMat);
+      globeGroup.add(atmo);
+      const innerGlow = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { uColor: { value: new THREE.Color(0x7dd3fc) } },
+        vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.0 - max(dot(vN, vV), 0.0); gl_FragColor = vec4(uColor * pow(f, 2.6) * 0.85, 1.0); }'
+      });
+      globeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(22.06, 64, 40), innerGlow));
+      {
+        const cc = document.createElement('canvas'); cc.width = 1024; cc.height = 512;
+        const cx = cc.getContext('2d');
+        cx.clearRect(0, 0, 1024, 512);
+        let seed = 7;
+        const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        for (let i = 0; i < 260; i++) {
+          const x = rnd() * 1024, y = 60 + rnd() * 392, rw = 18 + rnd() * 70, rh = 6 + rnd() * 16;
+          const g = cx.createRadialGradient(x, y, 1, x, y, rw);
+          g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+          cx.fillStyle = g;
+          cx.save(); cx.translate(x, y); cx.scale(1, rh / rw); cx.beginPath(); cx.arc(0, 0, rw, 0, Math.PI * 2); cx.fill(); cx.restore();
+        }
+        const cloudTex = new THREE.CanvasTexture(cc);
+        const clouds = new THREE.Mesh(new THREE.SphereGeometry(22.45, 56, 40), new THREE.MeshStandardMaterial({ map: cloudTex, transparent: true, depthWrite: false, roughness: 1, metalness: 0, opacity: 0.85 }));
+        clouds.userData.isGlobeClouds = true;
+        globeGroup.add(clouds);
+        globeGroup.userData.cloudShell = clouds;
+      }
 
       pinMeshes = [];
       const chromeStemMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.85, roughness: 0.18 });
@@ -2223,15 +2259,25 @@
         });
 
         // Hyper-Visible 68m Sky Laser Pillar + Colossal Ground Target Ring + Giant Overhead Neon Chevron!
+        // Beacon beam: vertical fade (bright at the base, gone at the top) so it reads as a
+        // light shaft instead of a solid white column under bloom.
+        if (!Tex.beaconFade) {
+          const bc = document.createElement('canvas'); bc.width = 4; bc.height = 128;
+          const bx = bc.getContext('2d');
+          const bg = bx.createLinearGradient(0, 0, 0, 128);
+          bg.addColorStop(0, 'rgba(255,255,255,0)'); bg.addColorStop(0.55, 'rgba(255,255,255,0.35)'); bg.addColorStop(0.92, 'rgba(255,255,255,1)'); bg.addColorStop(1, 'rgba(255,255,255,0.6)');
+          bx.fillStyle = bg; bx.fillRect(0, 0, 4, 128);
+          Tex.beaconFade = new THREE.CanvasTexture(bc);
+        }
         const bossSkyPillar = new THREE.Mesh(
           new THREE.CylinderGeometry(0.85, 2.35, 68, 16, 1, true),
-          new THREE.MeshBasicMaterial({ color: 0xff2a55, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })
+          new THREE.MeshBasicMaterial({ color: 0xff2a55, map: Tex.beaconFade, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, side: THREE.FrontSide, depthWrite: false, fog: false })
         );
         bossSkyPillar.position.y = 34.0;
         bossSkyPillar.userData.noShadow = true;
         const bossSkyCore = new THREE.Mesh(
           new THREE.CylinderGeometry(0.28, 0.75, 68, 12, 1, true),
-          new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+          new THREE.MeshBasicMaterial({ color: 0xfde047, map: Tex.beaconFade, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
         );
         bossSkyCore.position.y = 34.0;
         bossSkyCore.userData.noShadow = true;
