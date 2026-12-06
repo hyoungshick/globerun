@@ -872,7 +872,7 @@
         this.unlock();
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
-        if (SfxBank.play('ui_click', { gain: 0.55, rateVar: 0.04 })) return;
+        if (SfxBank.play('ui_click', { gain: 0.32, rateVar: 0.04 })) return;
         // Tactile mechanical micro-switch detent (`딸칵`!)
         const noise = this.ctx.createBufferSource();
         noise.buffer = this.whiteBuf;
@@ -1320,7 +1320,7 @@
       playItemPickup(kind) {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
-        SfxBank.play('break_0', { gain: 0.55, rate: 1.05 });
+        SfxBank.play('break_0', { gain: 0.42, rate: 1.05 });
         SfxBank.play('coin_0', { gain: 0.65, rate: kind === 'heart' ? 0.9 : (kind === 'warp' ? 1.25 : 1.0), rateVar: 0.02, delay: 0.03 });
         if (kind === 'warp') {
           [440, 554.37, 659.25, 880, 1318.5].forEach((f, idx) => {
@@ -2025,7 +2025,7 @@
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
         const mag = Math.min(1.4, Math.max(0.25, intensity));
-        SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.25 + mag * 0.4, rate: 1.0 + (0.5 - mag) * 0.3 });
+        SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.14 + mag * 0.3, rate: 1.0 + (0.5 - mag) * 0.3 });
         const cr = this.ctx.createBufferSource(); cr.buffer = this.whiteBuf;
         const cf = this.ctx.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = 950; cf.Q.value = 1.6;
         const cg = this.ctx.createGain(); cg.gain.setValueAtTime(0.32 * mag, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
