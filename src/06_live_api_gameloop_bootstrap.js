@@ -454,15 +454,47 @@
         dirLight.target.updateMatrixWorld();
       }
       if (hemiLight) { hemiLight.color.setHex(hSky); hemiLight.groundColor.setHex(hGnd); hemiLight.intensity = hInt; }
-      if (skyMesh && skyMesh.material) skyMesh.material.color.setHex(skyHex);
+      if (skyMesh && skyMesh.material) {
+        if (skyMesh.material.uniforms) {
+          const isNight = (tm.id === 'night') || sunInt < 1.0;
+          const isDusk = !isNight && (tm.id === 'sunset' || (sunCol & 0x00ff00) < 0x00d000);
+          const wx = WEATHER_MODES[app.weatherIdx].id;
+          const overcast = (wx === 'rain' || wx === 'snow');
+          const zen = isNight ? 0x050c22 : (isDusk ? 0x3b4f9e : 0x1d64d8);
+          const hor = isNight ? 0x173257 : (isDusk ? 0xffb27a : 0xcde5fb);
+          const zenC = new THREE.Color(zen), horC = new THREE.Color(hor);
+          if (overcast) { zenC.lerp(new THREE.Color(0x8193a8), 0.65); horC.lerp(new THREE.Color(0xc3ccd6), 0.5); }
+          if (!updateDynamicSunAndSky._sd) updateDynamicSunAndSky._sd = new THREE.Vector3();
+          syncProceduralSky(skyMesh, {
+            zenith: zenC.getHex(), horizon: horC.getHex(), ground: hGnd,
+            sunDir: updateDynamicSunAndSky._sd.set(sx, sy, sz), sunColor: isNight ? 0xdbeafe : sunCol,
+            cloud: isNight ? 0x3a4a6b : (isDusk ? 0xffd2b0 : 0xffffff),
+            cloudShade: isNight ? 0x141d33 : (isDusk ? 0x8a5a7a : (overcast ? 0x7d8794 : 0xa9bfd8)),
+            night: isNight ? 1 : 0, cover: overcast ? 0.28 : 0.5
+          });
+          fogHex = horC.clone().lerp(new THREE.Color(fogHex), 0.5).getHex();
+        } else {
+          skyMesh.material.color.setHex(skyHex);
+        }
+      }
       const inCity = (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'finalTakedownCam' || app.mode === 'highlightReplay' || app.mode === 'stageClear' || app.mode === 'endingCredits');
       if (sunOrbMesh) {
-        sunOrbMesh.visible = inCity;
+        sunOrbMesh.visible = inCity && !(skyMesh && skyMesh.material && skyMesh.material.uniforms);
         sunOrbMesh.position.set(app.px + sx * 8.5, sy * 8.5, app.pz + sz * 8.5);
       }
       if (sunHaloSprite) {
         sunHaloSprite.visible = (inCity && tm.id !== 'night');
         sunHaloSprite.position.set(app.px + sx * 8.2, sy * 8.2, app.pz + sz * 8.2);
+      }
+      if (inCity) {
+        // Image-based lighting: hemisphere fill is reduced because the env map now supplies ambient.
+        if (!updateDynamicSunAndSky._sunDir) updateDynamicSunAndSky._sunDir = new THREE.Vector3();
+        const sd = updateDynamicSunAndSky._sunDir.set(sx, sy, sz).normalize();
+        const skyTop = new THREE.Color(hSky).lerp(new THREE.Color(0x2f6fd6), tm.id === 'night' ? 0.15 : 0.42).getHex();
+        RenderFX.updateEnvironment(skyTop, fogHex, hGnd, sd, sunCol, sunInt * 0.9);
+        if (hemiLight && scene.environment) hemiLight.intensity = hInt * 0.52;
+      } else if (scene.environment) {
+        RenderFX.clearEnvironment();
       }
       if (inCity) {
         const fogDens = WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.00055 : 0.00016;
@@ -856,6 +888,7 @@
     }
 
     async function launchDiveIntoCity() {
+      FeelFX.resetForStage();
       app.paused = false;
       document.getElementById('optionsModal').classList.add('hidden');
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
@@ -1430,20 +1463,57 @@
       if (FXPool.floatingTexts.length > 0 && app.mode === 'driving') {
         ctx.save();
         ctx.textAlign = 'center';
+        const nFt = FXPool.floatingTexts.length;
         FXPool.floatingTexts.forEach((ft, idx) => {
           const p = 1 - ft.life / ft.maxLife;
+          // Pop-in with overshoot, settle, then drift up and fade. Newest line sits lowest.
+          const pop = p < 0.12 ? (0.35 + (p / 0.12) * 0.95) : (p < 0.22 ? 1.3 - ((p - 0.12) / 0.1) * 0.3 : 1.0);
           ctx.globalAlpha = Math.min(1, ft.life * 2.4);
-          ctx.font = '900 23px "Russo One", "Black Han Sans", sans-serif';
-          ctx.strokeStyle = '#3b1704';
-          ctx.lineWidth = 6;
-          const x = c.width * 0.5 + ft.offX;
-          const y = c.height * 0.34 - p * 48 - idx * 28;
-          ctx.strokeText(ft.text, x, y);
+          const x = c.width * 0.5 + ft.offX * 0.5;
+          const y = c.height * 0.30 - p * 30 - (nFt - 1 - idx) * 30;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.scale(pop, pop);
+          ctx.rotate((ft.offX || 0) * 0.0012);
+          ctx.font = '900 24px "Russo One", "Black Han Sans", sans-serif';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(20, 8, 2, 0.92)';
+          ctx.lineWidth = 7;
+          ctx.strokeText(ft.text, 0, 0);
           ctx.fillStyle = ft.color;
-          ctx.fillText(ft.text, x, y);
+          ctx.fillText(ft.text, 0, 0);
+          ctx.restore();
         });
         ctx.restore();
       }
+      if (app.mode === 'driving') drawWorldDamageNumbers(ctx, c);
+    }
+
+    function drawWorldDamageNumbers(ctx, c) {
+      if (!FeelFX.numbers.length) return;
+      const v = drawWorldDamageNumbers._v || (drawWorldDamageNumbers._v = new THREE.Vector3());
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.lineJoin = 'round';
+      FeelFX.numbers.forEach((n) => {
+        const p = 1 - n.life / n.max;
+        v.set(n.x, n.y + p * 2.2, n.z).project(camera);
+        if (v.z > 1 || v.z < -1) return;
+        const sx = (v.x * 0.5 + 0.5) * c.width + n.jx * p * 40;
+        const sy = (-v.y * 0.5 + 0.5) * c.height;
+        const pop = p < 0.1 ? 0.4 + (p / 0.1) * 1.1 : (p < 0.2 ? 1.5 - ((p - 0.1) / 0.1) * 0.5 : 1.0);
+        const size = n.size * pop;
+        ctx.globalAlpha = Math.min(1, n.life * 3.0);
+        ctx.font = `900 ${Math.round(size)}px "Russo One", "Black Han Sans", sans-serif`;
+        ctx.lineWidth = Math.max(4, size * 0.2);
+        ctx.strokeStyle = 'rgba(25, 6, 0, 0.95)';
+        ctx.strokeText(n.text, sx, sy);
+        const gr = ctx.createLinearGradient(0, sy - size * 0.8, 0, sy + size * 0.1);
+        gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, n.color); gr.addColorStop(1, n.color2);
+        ctx.fillStyle = gr;
+        ctx.fillText(n.text, sx, sy);
+      });
+      ctx.restore();
     }
 
     function renderOpenWorldMinimap() {
@@ -1535,6 +1605,25 @@
     // =========================================================================
     let lastFrameMs = performance.now();
 
+    // Final per-frame presentation: update sparks + feel layer, apply transient
+    // camera offsets (roll shake, recoil, FOV punch) only for this render, then restore
+    // so game camera logic never sees them.
+    const _camSave = { p: null, q: null, fov: 45 };
+    function presentFrame(rawDt) {
+      const dt = rawDt || 0.016;
+      const slow = (PhysicsArena.hitStopTimer > 0) ? 0.12 : ((app.reflexSlowTimer > 0) ? 0.36 : 1);
+      SparkFX.update(dt * slow, renderer.domElement.width, renderer.domElement.height, renderer.getPixelRatio());
+      FeelFX.update(dt, app.paused ? 'paused' : app.mode);
+      if (!_camSave.p) { _camSave.p = new THREE.Vector3(); _camSave.q = new THREE.Quaternion(); }
+      _camSave.p.copy(camera.position); _camSave.q.copy(camera.quaternion); _camSave.fov = camera.fov;
+      const moved = FeelFX.applyCamera(camera, app.paused ? 'paused' : app.mode);
+      RenderFX.render(dt);
+      if (moved) {
+        camera.position.copy(_camSave.p); camera.quaternion.copy(_camSave.q);
+        if (camera.fov !== _camSave.fov) { camera.fov = _camSave.fov; camera.updateProjectionMatrix(); }
+      }
+    }
+
     function tick(nowMs) {
       requestAnimationFrame(tick);
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
@@ -1544,7 +1633,7 @@
       if (app.paused) {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         app.stageStartMs += rawDt * 1000;
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -1573,7 +1662,7 @@
         camera.position.set(0, 2, 58);
         camera.lookAt(5, 0, 0);
         renderSpeedStreaksAndPopups(0, false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -1584,7 +1673,7 @@
         camera.position.set(0, 2 * (1 - ease), 58 - ease * 33);
         camera.lookAt(5 * (1 - ease), 0, 0);
         if (p >= 1) enterBossIntroCutscene();
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -1677,7 +1766,7 @@
 
         if (app.bossIntroTimer <= 0) finishBossIntroAndStartChase();
         renderSpeedStreaksAndPopups(0, false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -1689,7 +1778,7 @@
         const orbitA = nowSec * 0.34;
         camera.position.set(app.px + Math.cos(orbitA) * 18.5, 9.2, app.pz + Math.sin(orbitA) * 18.5);
         camera.lookAt(app.px, 2.1, app.pz);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -1888,7 +1977,7 @@
         camera.lookAt(lookX, lookY, lookZ);
 
         renderSpeedStreaksAndPopups(el < 1.35 ? 185 : (el < 2.85 ? 0 : 155), false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         if (el >= dur) finishHighlightReplayToPoster();
         return;
       }
@@ -1897,7 +1986,7 @@
         SoundStudio.updateFrame(app.mountId, 165, true, 0, false, true, 0.3);
         const done = ReplayDirector.stepReplay(rawDt, nowSec);
         renderSpeedStreaksAndPopups(195, false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         if (done) finishHighlightReplayToPoster();
         return;
       }
@@ -1906,7 +1995,7 @@
         PhysicsArena.hitStopTimer -= rawDt;
         FXPool.update(rawDt * 0.28, 160);
         renderSpeedStreaksAndPopups(160, false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -2052,7 +2141,7 @@
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         FXPool.update(dt, 0);
         renderSpeedStreaksAndPopups(0, false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -2078,7 +2167,7 @@
           PhysicsArena.vLat = 0;
           app.mode = 'driving';
         }
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -2622,6 +2711,7 @@
       playerRoot.position.set(app.px, effectiveVisualY, app.pz);
       playerRoot.rotation.set(pitch, app.heading + PhysicsArena.driftSlip + extraYaw, roll);
       skyMesh.position.set(app.px, 0, app.pz);
+      if (skyMesh.material.uniforms) skyMesh.material.uniforms.uTime.value = nowSec;
       updateDynamicSunAndSky();
 
       const speedNorm = Math.min(1.5, kmh / mount.maxKmh);
@@ -2657,7 +2747,7 @@
 
       renderSpeedStreaksAndPopups(kmh, inWaterSurface);
       renderOpenWorldMinimap();
-      renderer.render(scene, camera);
+      presentFrame(rawDt);
     }
 
     // =========================================================================
@@ -2738,7 +2828,8 @@
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
+      renderer.toneMappingExposure = 1.08;
+      renderer.physicallyCorrectLights = false;
       container.innerHTML = '';
       container.appendChild(renderer.domElement);
 
@@ -2772,7 +2863,8 @@
       weatherPointsMesh = new THREE.Points(wGeo, new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.46, transparent: true, opacity: 0.86 }));
       weatherPointsMesh.visible = false; scene.add(weatherPointsMesh);
 
-      skyMesh = new THREE.Mesh(new THREE.SphereGeometry(2300, 32, 20), new THREE.MeshBasicMaterial({ map: Tex.sky, side: THREE.BackSide, fog: false }));
+      skyMesh = new THREE.Mesh(new THREE.SphereGeometry(2300, 48, 24), createProceduralSkyMaterial());
+      skyMesh.frustumCulled = false; skyMesh.renderOrder = -10;
       skyMesh.visible = false; scene.add(skyMesh);
 
       createEarthGlobeScene();
@@ -2784,6 +2876,8 @@
       scene.add(cityWorldGroup);
 
       FXPool.init(scene);
+      RenderFX.init(renderer, scene, camera);
+      SparkFX.init(scene);
 
       playerRoot = buildPlayerMountsGroup();
       playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = true; });
@@ -2907,6 +3001,11 @@
         document.getElementById('optSfxToggleBtn').textContent = nextSfx ? 'ON' : 'OFF';
         syncHudActionPills();
       });
+      const gfxBtn = document.getElementById('optGfxToggleBtn');
+      if (gfxBtn) {
+        gfxBtn.addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); RenderFX.cycleUserTier(); });
+        RenderFX._syncOptionLabel();
+      }
       document.getElementById('optLangToggleBtn').addEventListener('click', () => {
         setLanguage(app.lang === 'ko' ? 'en' : 'ko');
       });
@@ -3016,7 +3115,7 @@
         const w = container.clientWidth, h = container.clientHeight;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
+        RenderFX.resize();
       });
 
       lastFrameMs = performance.now();
