@@ -6,11 +6,11 @@ JS = r"""
 async () => {
   const S = SoundStudio; S.unlock();
   await new Promise(r => setTimeout(r, 2500));
-  const an = S.ctx.createAnalyser(); an.fftSize = 2048; S.masterGain.connect(an);
-  const mu = S.ctx.createAnalyser(); mu.fftSize = 2048; S.musicBus.connect(mu);
-  const buf = new Float32Array(2048);
+  const an = S.ctx.createAnalyser(); an.fftSize = 32768; S.masterGain.connect(an);
+  const mu = S.ctx.createAnalyser(); mu.fftSize = 32768; S.musicBus.connect(mu);
+  const buf = new Float32Array(32768);
   const meas = async (node, ms) => { let pk = 0, ss = 0, n = 0; const t0 = performance.now();
-    while (performance.now() - t0 < ms) { node.getFloatTimeDomainData(buf); for (const v of buf) { pk = Math.max(pk, Math.abs(v)); ss += v*v; n++; } await new Promise(r => setTimeout(r, 20)); }
+    while (performance.now() - t0 < ms) { node.getFloatTimeDomainData(buf); for (const v of buf) { pk = Math.max(pk, Math.abs(v)); ss += v*v; n++; } await new Promise(r => setTimeout(r, 300)); }
     return { peakDb: +(20*Math.log10(pk+1e-9)).toFixed(1), rmsDb: +(10*Math.log10(ss/n+1e-12)).toFixed(1) }; };
   const out = { ctx: S.ctx.state, samples: Object.keys(SfxBank.buffers).length, routed: !!(S.audioEl && S.audioEl.__mixRouted) };
   S.switchBgmMode('combat'); S._ensureBgmPlaying();
