@@ -1159,7 +1159,7 @@
       const d = MOUNT_SKILLS[app.mountId];
       if (!box || !d) return;
       const en = app.lang === 'en';
-      const chord = CoachTutorial.isTouch() ? (en ? 'jump, then 🔴 at the top' : '점프 후 꼭대기에서 🔴') : (en ? 'jump, then SPACE at the top' : '점프 후 꼭대기에서 SPACE');
+      const chord = CoachTutorial.isTouch() ? (en ? 'hold ◀▶ + 🔴' : '◀▶ 함께 누르고 🔴') : (en ? 'hold ← → + SPACE' : '← → 함께 누르고 SPACE');
       box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'SKILL' : '스킬'} (${chord}): ${en ? d.en : d.ko}`;
       box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
       box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
@@ -3570,7 +3570,6 @@
         if ((c === 'ArrowRight' || c === 'KeyD') && !e.repeat) MountSkills.noteSteerPress('right');
         if (c === 'ArrowLeft' || c === 'KeyA') app.keys.left = true;
         if (c === 'ArrowRight' || c === 'KeyD') app.keys.right = true;
-        if (c === 'KeyE' && !e.repeat) MountSkills.activate();
         if (c === 'Space') {
           e.preventDefault();
           if (!e.repeat && !app.paused) PhysicsArena.handleSpaceDown();
@@ -3621,6 +3620,8 @@
         const zoneAt = (x) => {
           const a = lb.getBoundingClientRect(), b = rb.getBoundingClientRect();
           const mid = (a.right + b.left) / 2;
+          // A thumb resting on the seam between the two buttons presses both (skill chord with 🔴).
+          if (Math.abs(x - mid) < 20) return 'both';
           return x < mid ? 'left' : 'right';
         };
         const sync = () => {

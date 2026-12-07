@@ -752,9 +752,8 @@
         const deltaMs = nowMs - this.lastSpaceTapMs;
         const m = MOUNTS[app.mountId];
 
-        // Action button in the air: skill at the apex (bike: after its double jump is used).
-        const airborne = !this.grounded && app.py > 0.6;
-        if (airborne && !(app.mountId === 'bike' && this.airJumpsLeft > 0) && MountSkills.tryApexSkill(this.vy)) {
+        // Skill chord: ◀ and ▶ held together + action button. Fired at the top of a jump it is a PERFECT.
+        if (MountSkills.chordHeld() && MountSkills.tryChordSkill(this.vy, !this.grounded && app.py > 0.6)) {
           this.lastSpaceTapMs = -9999;
           return;
         }

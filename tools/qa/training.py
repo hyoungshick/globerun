@@ -30,18 +30,19 @@ with sync_playwright() as p:
     pg.wait_for_timeout(800); pg.screenshot(path=f'{out}/2_jump.png')
     pg.keyboard.press('Space'); ok = wait_for(pg, 'TrainingRun.step >= 3', 20000); log.append(('jump', ok))
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/3_skill.png')
-    # apex skill: jump, then press again when the apex cue is on
-    for _ in range(12):
+    # skill chord: hold <- and -> together, then SPACE
+    for _ in range(6):
         if pg.evaluate('TrainingRun.step >= 4'): break
+        pg.keyboard.down('ArrowLeft'); pg.keyboard.down('ArrowRight'); pg.wait_for_timeout(120)
         pg.keyboard.press('Space')
-        wait_for(pg, 'MountSkills.apexState() >= 1', 1500)
-        st = pg.evaluate('MountSkills.apexState()')
-        pg.keyboard.press('Space')
-        pg.wait_for_timeout(1200)
-    log.append(('apex skill', pg.evaluate('TrainingRun.step >= 4'), 'last apex', st))
+        pg.keyboard.up('ArrowLeft'); pg.keyboard.up('ArrowRight')
+        pg.wait_for_timeout(1500)
+    log.append(('chord skill', pg.evaluate('TrainingRun.step >= 4'), 'cd', round(pg.evaluate('MountSkills.cdLeft'), 1)))
     pg.wait_for_timeout(1200); pg.screenshot(path=f'{out}/4_side.png')
-    for side in ['ArrowLeft', 'ArrowRight', 'ArrowLeft']:
+    # Software rendering runs the game slower than wall time: wait out the side-dash cooldown each time.
+    for side in ['ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight']:
         if pg.evaluate('TrainingRun.step >= 5'): break
+        wait_for(pg, 'MountSkills.sideCd <= 0 && TrainingRun.okT <= 0', 8000)
         pg.evaluate("""(k)=>{ const ev=(t)=>window.dispatchEvent(new KeyboardEvent(t,{key:k, code:k})); ev('keydown'); ev('keyup'); ev('keydown'); ev('keyup'); }""", side); pg.wait_for_timeout(1400)
     ok = wait_for(pg, 'TrainingRun.step >= 5', 6000); log.append(('side dash', ok))
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/5_dash.png')

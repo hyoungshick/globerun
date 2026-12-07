@@ -355,8 +355,9 @@
       },
 
       // Inputs (one action button + arrows):
-      //  - Skill: press the action button again at the top of a jump (apex window, |vy| < 3.8).
-      //    Right at the apex (|vy| < 1.6) it is a PERFECT: stronger and 35% of the cooldown refunded.
+      //  - Skill: hold ◀ and ▶ together and press the action button (keyboard: ← → + SPACE).
+      //    Holding both arrows cancels steering, so jumping while turning never fires the skill by accident.
+      //    Done at the top of a jump (|vy| < 1.6) it is a PERFECT: stronger and 35% of the cooldown refunded.
       //  - Side dash: double-tap a steering direction (within 260 ms). Dodges sideways with a short
       //    i-frame and makes the next side contact with the monster a SIDE RAM (x1.6 damage).
       // Press times come from the input events themselves, so frame rate never widens the window.
@@ -373,7 +374,8 @@
 
       sideDash(dir) {
         if (app.mode !== 'driving' || app.paused || app.phase === 'countdown' || app.phase === 'warning') return;
-        if (this.sideCd > 0 || Math.abs(app.speed) < 6) return;
+        // Not ready (cooldown) or too slow: a short dry click so the double tap is never silently ignored.
+        if (this.sideCd > 0 || Math.abs(app.speed) < 6) { SoundStudio.playBoostEmptyClick(); return; }
         this.sideCd = 1.1; this.sideRamT = 0.55;
         const h = app.heading, lx = Math.cos(h), lz = -Math.sin(h);
         PhysicsArena.impVx += lx * dir * 17; PhysicsArena.impVz += lz * dir * 17;
@@ -384,12 +386,12 @@
         CoachTutorial.notify('side');
       },
 
-      // Called on an action-button press while airborne. Returns true when it fired the skill.
-      tryApexSkill(vy) {
+      chordHeld() { return (app.touch.left && app.touch.right) || (app.keys.left && app.keys.right); },
+
+      // Action button with both arrows held. On cooldown it falls through to a normal jump.
+      tryChordSkill(vy, airborne) {
         if (app.mode !== 'driving' || this.cdLeft > 0) return false;
-        if (Math.abs(vy) > 3.8) return false;
-        const perfect = Math.abs(vy) <= 1.6;
-        this.activate(perfect);
+        this.activate(airborne && Math.abs(vy) <= 1.6);
         return this.cdLeft > 0;
       },
 
@@ -570,7 +572,7 @@
           case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절하세요. 가속은 자동입니다.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿉니다.') };
           case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
           case 2: return { badge: touch ? '⚡' : 'SPACE ×2', msg: touch ? (en ? 'Hold ⚡ to DASH (needs 30 BP).' : '⚡ 버튼을 눌러 대쉬! (BP 30 이상 필요)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
-          case 3: return { badge: touch ? '🔴 → 🔴' : 'SPACE → SPACE', msg: (en ? `Skill ${sk.icon} ${sk.en}: jump, then press again at the top!` : `스킬 ${sk.icon} ${sk.ko}: 점프 후 가장 높은 곳에서 한 번 더!`) };
+          case 3: return { badge: touch ? '◀▶ + 🔴' : '←→ + SPACE', msg: touch ? (en ? `Skill ${sk.icon} ${sk.en}: hold ◀▶ together and tap 🔴!` : `스킬 ${sk.icon} ${sk.ko}: ◀▶를 함께 누른 채 🔴!`) : (en ? `Skill ${sk.icon} ${sk.en}: hold ← → together and tap SPACE!` : `스킬 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE!`) };
           case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받으세요! 빠를수록 강하고, 경고(⚠️) 기술은 피하세요.' };
           default: return null;
         }
@@ -611,7 +613,7 @@
         el.querySelector('[data-coach-badge]').textContent = tx.badge;
         el.querySelector('[data-coach-msg]').textContent = tx.msg;
         el.querySelector('[data-coach-step]').textContent = `${Math.min(5, this.step + 1)} / 5`;
-        const hi = { 1: ['mJumpBtn'], 2: ['mBoostBtn'], 3: ['mLeftBtn', 'mRightBtn'] }[this.step] || [];
+        const hi = { 1: ['mJumpBtn'], 2: ['mBoostBtn'], 3: ['mLeftBtn', 'mRightBtn', 'mJumpBtn'] }[this.step] || [];
         ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       }
     };

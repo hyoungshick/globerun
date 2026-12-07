@@ -324,3 +324,11 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 
 - Add `?fps` to the URL for an on-screen meter (`PerfHUD`, 06): FPS, 1% low, CPU time per frame and the render share, draw calls, triangles, graphics tier, canvas size and pixel ratio. Combine with `?gfx=high|medium|low` to compare tiers (phones default to medium).
 - Baseline (Seoul chase, medium tier): about 3,900 draw calls and 190k triangles per frame; game logic about 1 ms per frame.
+
+## Skill chord
+
+- The mount skill is cast with ◀ and ▶ held together plus 🔴 (keyboard: ← → + SPACE; the old E shortcut is removed). Holding both arrows cancels steering, so jumping while turning never fires the skill by accident. Cast at the top of a jump (|vy| ≤ 1.6) it is a PERFECT.
+- A thumb resting on the seam between ◀ and ▶ (within 20 px) presses both.
+- The separate skill circle above the arrows is gone; a small badge on the red button shows the skill icon, cooldown and `◀▶+`.
+- Pressing 🔴 again at the top of a jump no longer fires the skill (bike double jump unchanged).
+- A side dash double tap during its cooldown (or below 6 m/s) plays a short dry click instead of doing nothing.

@@ -467,6 +467,10 @@
     .action-red-btn .arb-core { position: absolute; inset: 22%; border-radius: 9999px; background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.55), rgba(255,255,255,0) 60%); }
     .action-red-btn.apex-window { border-color: #fde047; box-shadow: 0 6px 0 #7f1d1d, 0 0 0 6px rgba(253,224,71,0.55), 0 10px 22px rgba(0,0,0,0.45); }
     .action-red-btn.apex-perfect { border-color: #ffffff; box-shadow: 0 6px 0 #7f1d1d, 0 0 0 9px rgba(255,255,255,0.85), 0 0 26px 10px rgba(253,224,71,0.9); }
+    .skill-badge { position: absolute; top: -0.85rem; left: -0.95rem; width: 2.3rem; height: 2.3rem; font-size: 0.95rem; display: flex; align-items: center; justify-content: center; border-radius: 9999px; z-index: 2; }
+    .skill-badge .skill-cd-label { display: none; }
+    .skill-badge:not(.skill-ready) [data-skill-icon] { opacity: 0.45; }
+    .skill-badge .skill-chord { position: absolute; bottom: -0.55rem; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.78); color: #fde68a; font-size: 8px; line-height: 1; padding: 2px 3px; border-radius: 4px; white-space: nowrap; }
     .skill-indicator.apex-window { outline: 4px solid rgba(253,224,71,0.8); outline-offset: 2px; }
     .skill-indicator.apex-perfect { outline: 5px solid #fff; outline-offset: 3px; box-shadow: 0 0 24px 8px rgba(253,224,71,0.9); }
 
@@ -1052,9 +1056,9 @@
     </div>
 
     <!-- Mobile Touch Controls: big thumb zones, auto-gas by default (GO hidden).
-         The mount skill has no button of its own: press ◀ and ▶ together (one thumb across both). -->
+         The mount skill has no button of its own: hold ◀ and ▶ together (one thumb across both) and press 🔴.
+         The small badge on the red button shows the skill and its cooldown. -->
     <div id="mSteerPad" class="mobile-ctl hidden fixed bottom-36 left-2 flex-col items-center gap-1.5 pointer-events-auto">
-      <div id="mSkillBtn" class="skill-btn skill-indicator w-14 h-14 rounded-full font-arcade text-lg select-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">◀+▶</span></div>
       <div class="flex gap-1.5">
         <button id="mLeftBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">◀</button>
         <button id="mRightBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">▶</button>
@@ -1062,12 +1066,12 @@
     </div>
     <div id="mActionPad" class="mobile-ctl hidden fixed bottom-36 right-2 grid-cols-2 gap-2 pointer-events-auto">
       <button id="mBoostBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⚡</button>
-      <button id="mJumpBtn" type="button" class="action-red-btn w-[4.6rem] h-[4.6rem] rounded-full select-none" aria-label="ACTION"><span class="arb-core"></span></button>
+      <button id="mJumpBtn" type="button" class="action-red-btn relative w-[4.6rem] h-[4.6rem] rounded-full select-none" aria-label="ACTION"><span class="arb-core"></span><span id="mSkillBtn" class="skill-btn skill-indicator skill-badge pointer-events-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="skill-chord">◀▶+</span></span></button>
       <button id="mBrakeBtn" type="button" class="gold-btn col-span-2 h-11 rounded-2xl font-arcade text-sm select-none">▼</button>
       <button id="mGasBtn" type="button" class="hidden gold-btn col-span-2 h-12 rounded-2xl font-arcade text-sm select-none">GO</button>
     </div>
-    <!-- Skill gauge (not a button): jump, then SPACE / red button at the apex (E also works) -->
-    <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">← + →</span></div>
+    <!-- Skill gauge (not a button): hold ← and → together and press SPACE -->
+    <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">←→+SPACE</span></div>
 
     <!-- First-run coach -->
     <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl max-w-[92vw] pointer-events-auto">

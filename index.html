@@ -467,6 +467,10 @@
     .action-red-btn .arb-core { position: absolute; inset: 22%; border-radius: 9999px; background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.55), rgba(255,255,255,0) 60%); }
     .action-red-btn.apex-window { border-color: #fde047; box-shadow: 0 6px 0 #7f1d1d, 0 0 0 6px rgba(253,224,71,0.55), 0 10px 22px rgba(0,0,0,0.45); }
     .action-red-btn.apex-perfect { border-color: #ffffff; box-shadow: 0 6px 0 #7f1d1d, 0 0 0 9px rgba(255,255,255,0.85), 0 0 26px 10px rgba(253,224,71,0.9); }
+    .skill-badge { position: absolute; top: -0.85rem; left: -0.95rem; width: 2.3rem; height: 2.3rem; font-size: 0.95rem; display: flex; align-items: center; justify-content: center; border-radius: 9999px; z-index: 2; }
+    .skill-badge .skill-cd-label { display: none; }
+    .skill-badge:not(.skill-ready) [data-skill-icon] { opacity: 0.45; }
+    .skill-badge .skill-chord { position: absolute; bottom: -0.55rem; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.78); color: #fde68a; font-size: 8px; line-height: 1; padding: 2px 3px; border-radius: 4px; white-space: nowrap; }
     .skill-indicator.apex-window { outline: 4px solid rgba(253,224,71,0.8); outline-offset: 2px; }
     .skill-indicator.apex-perfect { outline: 5px solid #fff; outline-offset: 3px; box-shadow: 0 0 24px 8px rgba(253,224,71,0.9); }
 
@@ -1072,9 +1076,9 @@
     </div>
 
     <!-- Mobile Touch Controls: big thumb zones, auto-gas by default (GO hidden).
-         The mount skill has no button of its own: press ◀ and ▶ together (one thumb across both). -->
+         The mount skill has no button of its own: hold ◀ and ▶ together (one thumb across both) and press 🔴.
+         The small badge on the red button shows the skill and its cooldown. -->
     <div id="mSteerPad" class="mobile-ctl hidden fixed bottom-36 left-2 flex-col items-center gap-1.5 pointer-events-auto">
-      <div id="mSkillBtn" class="skill-btn skill-indicator w-14 h-14 rounded-full font-arcade text-lg select-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">◀+▶</span></div>
       <div class="flex gap-1.5">
         <button id="mLeftBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">◀</button>
         <button id="mRightBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">▶</button>
@@ -1082,12 +1086,12 @@
     </div>
     <div id="mActionPad" class="mobile-ctl hidden fixed bottom-36 right-2 grid-cols-2 gap-2 pointer-events-auto">
       <button id="mBoostBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⚡</button>
-      <button id="mJumpBtn" type="button" class="action-red-btn w-[4.6rem] h-[4.6rem] rounded-full select-none" aria-label="ACTION"><span class="arb-core"></span></button>
+      <button id="mJumpBtn" type="button" class="action-red-btn relative w-[4.6rem] h-[4.6rem] rounded-full select-none" aria-label="ACTION"><span class="arb-core"></span><span id="mSkillBtn" class="skill-btn skill-indicator skill-badge pointer-events-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="skill-chord">◀▶+</span></span></button>
       <button id="mBrakeBtn" type="button" class="gold-btn col-span-2 h-11 rounded-2xl font-arcade text-sm select-none">▼</button>
       <button id="mGasBtn" type="button" class="hidden gold-btn col-span-2 h-12 rounded-2xl font-arcade text-sm select-none">GO</button>
     </div>
-    <!-- Skill gauge (not a button): jump, then SPACE / red button at the apex (E also works) -->
-    <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">← + →</span></div>
+    <!-- Skill gauge (not a button): hold ← and → together and press SPACE -->
+    <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">←→+SPACE</span></div>
 
     <!-- First-run coach -->
     <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl max-w-[92vw] pointer-events-auto">
@@ -7011,9 +7015,8 @@
         const deltaMs = nowMs - this.lastSpaceTapMs;
         const m = MOUNTS[app.mountId];
 
-        // Action button in the air: skill at the apex (bike: after its double jump is used).
-        const airborne = !this.grounded && app.py > 0.6;
-        if (airborne && !(app.mountId === 'bike' && this.airJumpsLeft > 0) && MountSkills.tryApexSkill(this.vy)) {
+        // Skill chord: ◀ and ▶ held together + action button. Fired at the top of a jump it is a PERFECT.
+        if (MountSkills.chordHeld() && MountSkills.tryChordSkill(this.vy, !this.grounded && app.py > 0.6)) {
           this.lastSpaceTapMs = -9999;
           return;
         }
@@ -12877,8 +12880,9 @@
       },
 
       // Inputs (one action button + arrows):
-      //  - Skill: press the action button again at the top of a jump (apex window, |vy| < 3.8).
-      //    Right at the apex (|vy| < 1.6) it is a PERFECT: stronger and 35% of the cooldown refunded.
+      //  - Skill: hold ◀ and ▶ together and press the action button (keyboard: ← → + SPACE).
+      //    Holding both arrows cancels steering, so jumping while turning never fires the skill by accident.
+      //    Done at the top of a jump (|vy| < 1.6) it is a PERFECT: stronger and 35% of the cooldown refunded.
       //  - Side dash: double-tap a steering direction (within 260 ms). Dodges sideways with a short
       //    i-frame and makes the next side contact with the monster a SIDE RAM (x1.6 damage).
       // Press times come from the input events themselves, so frame rate never widens the window.
@@ -12895,7 +12899,8 @@
 
       sideDash(dir) {
         if (app.mode !== 'driving' || app.paused || app.phase === 'countdown' || app.phase === 'warning') return;
-        if (this.sideCd > 0 || Math.abs(app.speed) < 6) return;
+        // Not ready (cooldown) or too slow: a short dry click so the double tap is never silently ignored.
+        if (this.sideCd > 0 || Math.abs(app.speed) < 6) { SoundStudio.playBoostEmptyClick(); return; }
         this.sideCd = 1.1; this.sideRamT = 0.55;
         const h = app.heading, lx = Math.cos(h), lz = -Math.sin(h);
         PhysicsArena.impVx += lx * dir * 17; PhysicsArena.impVz += lz * dir * 17;
@@ -12906,12 +12911,12 @@
         CoachTutorial.notify('side');
       },
 
-      // Called on an action-button press while airborne. Returns true when it fired the skill.
-      tryApexSkill(vy) {
+      chordHeld() { return (app.touch.left && app.touch.right) || (app.keys.left && app.keys.right); },
+
+      // Action button with both arrows held. On cooldown it falls through to a normal jump.
+      tryChordSkill(vy, airborne) {
         if (app.mode !== 'driving' || this.cdLeft > 0) return false;
-        if (Math.abs(vy) > 3.8) return false;
-        const perfect = Math.abs(vy) <= 1.6;
-        this.activate(perfect);
+        this.activate(airborne && Math.abs(vy) <= 1.6);
         return this.cdLeft > 0;
       },
 
@@ -13092,7 +13097,7 @@
           case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절하세요. 가속은 자동입니다.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿉니다.') };
           case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
           case 2: return { badge: touch ? '⚡' : 'SPACE ×2', msg: touch ? (en ? 'Hold ⚡ to DASH (needs 30 BP).' : '⚡ 버튼을 눌러 대쉬! (BP 30 이상 필요)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
-          case 3: return { badge: touch ? '🔴 → 🔴' : 'SPACE → SPACE', msg: (en ? `Skill ${sk.icon} ${sk.en}: jump, then press again at the top!` : `스킬 ${sk.icon} ${sk.ko}: 점프 후 가장 높은 곳에서 한 번 더!`) };
+          case 3: return { badge: touch ? '◀▶ + 🔴' : '←→ + SPACE', msg: touch ? (en ? `Skill ${sk.icon} ${sk.en}: hold ◀▶ together and tap 🔴!` : `스킬 ${sk.icon} ${sk.ko}: ◀▶를 함께 누른 채 🔴!`) : (en ? `Skill ${sk.icon} ${sk.en}: hold ← → together and tap SPACE!` : `스킬 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE!`) };
           case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받으세요! 빠를수록 강하고, 경고(⚠️) 기술은 피하세요.' };
           default: return null;
         }
@@ -13133,7 +13138,7 @@
         el.querySelector('[data-coach-badge]').textContent = tx.badge;
         el.querySelector('[data-coach-msg]').textContent = tx.msg;
         el.querySelector('[data-coach-step]').textContent = `${Math.min(5, this.step + 1)} / 5`;
-        const hi = { 1: ['mJumpBtn'], 2: ['mBoostBtn'], 3: ['mLeftBtn', 'mRightBtn'] }[this.step] || [];
+        const hi = { 1: ['mJumpBtn'], 2: ['mBoostBtn'], 3: ['mLeftBtn', 'mRightBtn', 'mJumpBtn'] }[this.step] || [];
         ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       }
     };
@@ -14579,7 +14584,7 @@
           { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'You accelerate automatically. Get up to speed!' : '가속은 자동입니다. 속도를 올려 보세요!') : (en ? 'Hold ▲ to accelerate.' : '▲를 눌러 가속하세요.')) : (en ? 'Hold ↑ to accelerate.' : '↑ 키를 눌러 가속하세요.') },
           { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left, then right.' : '왼쪽, 오른쪽으로 방향을 틀어 보세요.' },
           { b: act, m: en ? `JUMP: tap ${act} once and clear the barrier!` : `점프: ${act}를 한 번! 앞의 장애물을 넘으세요.` },
-          { b: `${act} → ${act}`, m: en ? `SKILL ${sk.icon} ${sk.en}: jump, then press ${act} again at the very top. Yellow ring = now, white = PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: 점프한 뒤 가장 높은 곳에서 ${act} 한 번 더! 노란 테두리면 지금, 하얀 빛이면 퍼펙트.` },
+          { b: touch ? '◀▶ + 🔴' : '←→ + SPACE', m: touch ? (en ? `SKILL ${sk.icon} ${sk.en}: hold ◀ and ▶ together with one thumb, then tap 🔴. Do it at the top of a jump for a PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: 엄지로 ◀▶를 함께 누른 채 🔴! 점프 꼭대기에서 쓰면 퍼펙트.`) : (en ? `SKILL ${sk.icon} ${sk.en}: hold ← and → together, then tap SPACE. Do it at the top of a jump for a PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE! 점프 꼭대기에서 쓰면 퍼펙트.`) },
           { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'SIDE DASH: double-tap a direction to dodge sideways. Near the monster it becomes a SIDE RAM.' : '측면 대시: 방향을 빠르게 두 번! 옆으로 피하고, 몬스터 옆에서 쓰면 측면 박치기가 됩니다.' },
           { b: touch ? '⚡' : 'SPACE ×2', m: touch ? (en ? 'DASH: hold ⚡ and ram the target!' : '대시: ⚡를 누르고 있으면 돌진! 표적을 들이받으세요.') : (en ? 'DASH: double-tap & hold SPACE, ram the target!' : '대시: SPACE를 두 번 누르고 유지! 표적을 들이받으세요.') },
           { b: '🎯', m: en ? 'Practice monster! Chase it and ram it down. It will not fight back.' : '연습용 몬스터 등장! 뒤쫓아 들이받아 쓰러뜨리세요. 반격하지 않습니다.' }
@@ -14594,7 +14599,7 @@
         const tx = this._text();
         if (tx) { el.querySelector('[data-tp-badge]').textContent = tx.b; el.querySelector('[data-tp-msg]').textContent = tx.m; }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('');
-        const hi = { 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mBoostBtn'] }[this.step] || [];
+        const hi = { 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mBoostBtn'] }[this.step] || [];
         ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       },
 
@@ -16774,7 +16779,7 @@
       const d = MOUNT_SKILLS[app.mountId];
       if (!box || !d) return;
       const en = app.lang === 'en';
-      const chord = CoachTutorial.isTouch() ? (en ? 'jump, then 🔴 at the top' : '점프 후 꼭대기에서 🔴') : (en ? 'jump, then SPACE at the top' : '점프 후 꼭대기에서 SPACE');
+      const chord = CoachTutorial.isTouch() ? (en ? 'hold ◀▶ + 🔴' : '◀▶ 함께 누르고 🔴') : (en ? 'hold ← → + SPACE' : '← → 함께 누르고 SPACE');
       box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'SKILL' : '스킬'} (${chord}): ${en ? d.en : d.ko}`;
       box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
       box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
@@ -19185,7 +19190,6 @@
         if ((c === 'ArrowRight' || c === 'KeyD') && !e.repeat) MountSkills.noteSteerPress('right');
         if (c === 'ArrowLeft' || c === 'KeyA') app.keys.left = true;
         if (c === 'ArrowRight' || c === 'KeyD') app.keys.right = true;
-        if (c === 'KeyE' && !e.repeat) MountSkills.activate();
         if (c === 'Space') {
           e.preventDefault();
           if (!e.repeat && !app.paused) PhysicsArena.handleSpaceDown();
@@ -19236,6 +19240,8 @@
         const zoneAt = (x) => {
           const a = lb.getBoundingClientRect(), b = rb.getBoundingClientRect();
           const mid = (a.right + b.left) / 2;
+          // A thumb resting on the seam between the two buttons presses both (skill chord with 🔴).
+          if (Math.abs(x - mid) < 20) return 'both';
           return x < mid ? 'left' : 'right';
         };
         const sync = () => {
