@@ -8226,7 +8226,8 @@
           clearTimeout(timer);
           if (res.ok) {
             const j = await res.json();
-            if (j && Array.isArray(j.elements) && j.elements.length > 12) return j.elements;
+            // Baked files were already checked for enough road length; a few long roads are fine.
+            if (j && Array.isArray(j.elements) && j.elements.length > 0) return j.elements;
           }
         } catch (err) {}
       }
