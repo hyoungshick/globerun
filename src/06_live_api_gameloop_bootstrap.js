@@ -260,12 +260,13 @@
       const chipsRow = document.getElementById('cityChipsRow');
       if (!chipsRow) return;
       chipsRow.innerHTML = GLOBE_CITIES.map((c) => {
-        const clearedMark = app.clearedRegions[c.id] ? ' ⭐' : '';
+        const locked = isCityLocked(c);
+        const clearedMark = app.clearedRegions[c.id] ? (locked ? ' ✖' : ' ⭐') : '';
         return `
         <button type="button" data-city-id="${c.id}"
-                data-tip-ko="${c.flag} ${c.name}${clearedMark ? ' (정복 완료!)' : ''} — 클릭하여 선택"
-                data-tip-en="${c.flag} ${c.nameEn || c.name}${clearedMark ? ' (Cleared!)' : ''} — Click to select"
-                class="city-chip ${app.activeCity && app.activeCity.id === c.id ? 'active' : ''} rounded-xl px-2.5 py-1 text-xs font-black shrink-0">
+                data-tip-ko="${c.flag} ${c.name}${locked ? ' (격파 완료, 선택 불가)' : ' 클릭하여 선택'}"
+                data-tip-en="${c.flag} ${c.nameEn || c.name}${locked ? ' (Cleared, locked)' : ' Click to select'}"
+                class="city-chip ${locked ? 'chip-locked' : ''} ${app.activeCity && app.activeCity.id === c.id ? 'active' : ''} rounded-xl px-2.5 py-1 text-xs font-black shrink-0">
           ${c.flag} ${getCityDisplayName(c)}${clearedMark}
         </button>`;
       }).join('');
@@ -852,7 +853,18 @@
     // =========================================================================
     // 9D. 3D GLOBE CITY SELECTION WITH LEVER LIGHT + TRANSLUCENT HALO CIRCLE!
     // =========================================================================
+    // A cleared city is locked (until every city is cleared): its lever is driven into the globe
+    // with a red X and it cannot be picked again.
+    function isCityLocked(c) { return !!(c && app.clearedRegions[c.id]) && countClearedWorldRegions() < GLOBE_CITIES.length; }
+    function firstOpenCity() { return GLOBE_CITIES.find((c) => !isCityLocked(c)) || GLOBE_CITIES[0]; }
+    function warnLockedCity(c) {
+      SoundStudio.playBoostEmptyClick && SoundStudio.playBoostEmptyClick();
+      if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `✖ ${getCityDisplayName(c)} is already cleared. Pick another city!` : `✖ ${getCityDisplayName(c)}은(는) 이미 격파한 도시입니다. 다른 도시를 고르세요!`);
+    }
+
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
+      if (!allowProgrammatic && isCityLocked(city)) { warnLockedCity(city); return; }
+      if (allowProgrammatic && isCityLocked(city) && app.mode === 'globe') city = firstOpenCity();
       if (isRandomTourLocked() && !allowProgrammatic) {
         const lockedC = ensureLockedRandomRegion();
         if (city.id !== lockedC.id) {
@@ -899,10 +911,27 @@
         const cItem = GLOBE_CITIES[idx];
         const isSel = cItem.id === city.id;
         const isClr = Boolean(app.clearedRegions[cItem.id]);
-        pm.userData.headMat.color.setHex(isSel ? 0xfef08a : (isClr ? 0x34d399 : 0xf43f5e));
-        pm.userData.headMat.emissive.setHex(isSel ? 0xfacc15 : (isClr ? 0x059669 : 0x881337));
-        pm.userData.headMat.emissiveIntensity = isSel ? 1.28 : (isClr ? 0.65 : 0.22);
-        pm.scale.setScalar(isSel ? 1.24 : (isClr ? 1.08 : 1.0));
+        const locked = isCityLocked(cItem);
+        pm.userData.headMat.color.setHex(isSel ? 0xfef08a : (locked ? 0x475569 : 0xf43f5e));
+        pm.userData.headMat.emissive.setHex(isSel ? 0xfacc15 : (locked ? 0x000000 : 0x881337));
+        pm.userData.headMat.emissiveIntensity = isSel ? 1.28 : (locked ? 0 : 0.22);
+        pm.scale.setScalar(isSel ? 1.24 : 1.0);
+        // Locked: lever driven down into its collar, knob greyed, red X on top.
+        const st = pm.userData.stem, hd = pm.userData.headMesh;
+        if (st) { st.scale.y = locked ? 0.2 : 1; st.position.y = locked ? 0.33 : 1.08; }
+        if (hd) { hd.position.y = locked ? 0.68 : 2.22; hd.scale.setScalar(locked ? 0.82 : 1); }
+        if (locked && !pm.userData.xMark) {
+          const c = document.createElement('canvas'); c.width = c.height = 64;
+          const x = c.getContext('2d');
+          x.strokeStyle = '#0f172a'; x.lineWidth = 18; x.lineCap = 'round';
+          x.beginPath(); x.moveTo(14, 14); x.lineTo(50, 50); x.moveTo(50, 14); x.lineTo(14, 50); x.stroke();
+          x.strokeStyle = '#ef4444'; x.lineWidth = 11;
+          x.beginPath(); x.moveTo(14, 14); x.lineTo(50, 50); x.moveTo(50, 14); x.lineTo(14, 50); x.stroke();
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: true }));
+          sp.scale.set(1.6, 1.6, 1); sp.position.y = 1.55;
+          pm.add(sp); pm.userData.xMark = sp;
+        }
+        if (pm.userData.xMark) pm.userData.xMark.visible = locked;
       });
       syncLiveCityWeatherAndTime(city, app.liveSyncEnabled);
     }
@@ -1124,7 +1153,10 @@
       if (isRandomTourLocked()) {
         const lockedC = ensureLockedRandomRegion();
         focusGlobeOnCity(lockedC, false, true);
+      } else if (isCityLocked(app.activeCity)) {
+        focusGlobeOnCity(firstOpenCity(), false, true);
       }
+      renderCityChips();
       syncRandomTourLockUI();
       refreshLobbyBestLabel();
     }
@@ -2913,6 +2945,11 @@
         const dizzyWobble = (app.hearts <= 1.0) ? Math.sin(nowSec * 12.0) * 0.18 : 0;
         rUd.bouncePivot.scale.set(bs * (1 + sq * 0.55), bs * (1 - sq * 0.75), bs * (1 + sq * 0.55));
         rUd.bouncePivot.rotation.z = -steer * 0.18 + dizzyWobble;
+        // Riding posture: lean into the ride (more on the bike and horse, more with speed);
+        // the horse rider posts up and down with the gallop.
+        const leanBase = { bike: 0.32, horse: 0.26, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12;
+        rUd.bouncePivot.rotation.x = leanBase + Math.min(0.22, kmh / 600) * (app.mountId === 'car' ? 0.2 : 1);
+        rUd.bouncePivot.position.y = (app.mountId === 'horse' && PhysicsArena.grounded) ? Math.abs(Math.sin(nowSec * 7.5)) * 0.12 * moveFactor : 0;
 
         const cheer = (isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
         syncMascotExpressionAndHeartDamage(cheer, nowSec);
@@ -2927,6 +2964,9 @@
       const effectiveVisualY = app.py + (PhysicsArena.grounded ? (app.waterSubmergeOffset + PhysicsArena.suspDisp) : 0) + bobY + 0.04;
       playerRoot.position.set(app.px, effectiveVisualY, app.pz);
       playerRoot.rotation.set(pitch, app.heading + PhysicsArena.driftSlip + extraYaw, roll);
+      if (activeMountObj && activeMountObj.userData.rider) {
+        updateRiderLimbs(activeMountObj.userData.rider, isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
+      }
       skyMesh.position.set(app.px, 0, app.pz);
       if (skyMesh.material.uniforms) skyMesh.material.uniforms.uTime.value = nowSec;
       updateDynamicSunAndSky();
@@ -3112,7 +3152,7 @@
       if (isRandomTourLocked()) {
         focusGlobeOnCity(ensureLockedRandomRegion(), false, true);
       } else {
-        focusGlobeOnCity(GLOBE_CITIES[0], false, true);
+        focusGlobeOnCity(firstOpenCity(), false, true);
       }
       syncRandomTourLockUI();
 

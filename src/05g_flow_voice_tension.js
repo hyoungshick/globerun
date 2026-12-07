@@ -651,14 +651,16 @@
         const el = document.getElementById('titleIntro');
         if (!el) { this.done = true; return; }
         if (new URLSearchParams(location.search).has('notitle') || window.__qaSkipTitle) { el.classList.add('hidden'); this.done = true; return; }
-        this.active = true; this.stage = 1; this.t = 0;
+        // Stage 0: sound gate (one tap unlocks audio), 1: HERSOFT ident with its chime,
+        // 2: GLOBE RUN title card with its hit, 3: swoop into the lobby.
+        this.active = true; this.stage = 0; this.t = 0;
         el.classList.remove('hidden');
-        // The ident has been on screen since page load; give it at least 2.6 s in total.
-        setTimeout(() => { if (this.stage === 1) this._toTitle(); }, Math.max(0, 2600 - performance.now()));
+        el.classList.add('ti-gate');
         document.getElementById('globeLobbyUI').classList.add('lobby-veiled');
         const go = (e) => {
           if (e && e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-          if (this.stage === 1) { this._toTitle(); return; }
+          if (this.stage === 0) { this._startIdent(); return; }
+          if (this.stage === 1 && performance.now() - this._t1 > 900) { this._toTitle(); return; }
           if (this.stage === 2 && performance.now() - this._t2 > 350) this.start();
         };
         el.addEventListener('pointerdown', go);
@@ -668,10 +670,112 @@
         const cr = el.querySelector('[data-ti-copy]'); if (cr) cr.textContent = `© ${yr} HERSOFT · Map data © OpenStreetMap contributors`;
       },
 
+      _startIdent() {
+        this.stage = 1; this._t1 = performance.now();
+        SoundStudio.unlock();
+        const el = document.getElementById('titleIntro');
+        el.classList.remove('ti-gate');
+        setTimeout(() => this._identChime(), 120);
+        setTimeout(() => { if (this.stage === 1) this._toTitle(); }, 2700);
+      },
+
       _toTitle() {
         this.stage = 2; this.t = 0; this._t2 = performance.now();
         const el = document.getElementById('titleIntro');
         el.classList.add('ti-title');
+        this._titleHit();
+      },
+
+      // Long, soft-decaying impulse for the ident's lingering tail.
+      _longVerb(ctx) {
+        if (this._verb) return this._verb;
+        const len = Math.floor(ctx.sampleRate * 3.4), buf = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const d = buf.getChannelData(ch);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+        }
+        const cv = ctx.createConvolver(); cv.buffer = buf;
+        const wet = ctx.createGain(); wet.gain.value = 0.55;
+        cv.connect(wet).connect(SoundStudio.sfxGain);
+        this._verb = cv;
+        return cv;
+      },
+
+      // HERSOFT ident: a quick rising bell arpeggio that blooms into a shimmering chord and
+      // rings out (about 3 s with the reverb tail).
+      _identChime() {
+        const ss = SoundStudio;
+        if (!ss.ctx || ss.muted || !ss.sfxOn) return;
+        const ctx = ss.ctx, t0 = ctx.currentTime + 0.02, verb = this._longVerb(ctx);
+        if (ss.duckMusic) ss.duckMusic(0.25, 3.2);
+        const out = ctx.createGain(); out.gain.value = 0.9;
+        out.connect(ss.sfxGain); out.connect(verb);
+        const bell = (f, at, dur, amp) => {
+          const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
+          car.type = 'sine'; mod.type = 'sine';
+          car.frequency.value = f; mod.frequency.value = f * 3.5;
+          mg.gain.setValueAtTime(f * 1.6, at); mg.gain.exponentialRampToValueAtTime(f * 0.05, at + dur * 0.6);
+          mod.connect(mg).connect(car.frequency);
+          g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(amp, at + 0.006);
+          g.gain.exponentialRampToValueAtTime(0.0005, at + dur);
+          car.connect(g).connect(out);
+          car.start(at); mod.start(at); car.stop(at + dur + 0.05); mod.stop(at + dur + 0.05);
+        };
+        [659.25, 830.61, 987.77, 1318.51, 1661.22].forEach((f, i) => bell(f, t0 + i * 0.075, 1.6, 0.11 - i * 0.008));
+        // Chord bloom (E major add9) with a slow filter opening.
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7;
+        lp.frequency.setValueAtTime(500, t0 + 0.35); lp.frequency.exponentialRampToValueAtTime(3800, t0 + 1.2); lp.frequency.exponentialRampToValueAtTime(1200, t0 + 2.8);
+        const pg = ctx.createGain();
+        pg.gain.setValueAtTime(0.0001, t0 + 0.32); pg.gain.linearRampToValueAtTime(0.07, t0 + 0.6);
+        pg.gain.setValueAtTime(0.07, t0 + 1.5); pg.gain.exponentialRampToValueAtTime(0.0005, t0 + 3.0);
+        lp.connect(pg).connect(out);
+        [329.63, 493.88, 659.25, 739.99, 830.61].forEach((f) => {
+          [-6, 6].forEach((cents) => {
+            const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = cents;
+            o.connect(lp); o.start(t0 + 0.3); o.stop(t0 + 3.05);
+          });
+        });
+        bell(1975.53, t0 + 0.42, 2.2, 0.06);
+        bell(2637.02, t0 + 0.5, 2.0, 0.035);
+        // Airy sparkle on top.
+        const n = ctx.createBufferSource(); n.buffer = ss.noiseBuf || ss.whiteBuf;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6000;
+        const ng = ctx.createGain(); ng.gain.setValueAtTime(0.0001, t0 + 0.3); ng.gain.linearRampToValueAtTime(0.03, t0 + 0.55); ng.gain.exponentialRampToValueAtTime(0.0003, t0 + 2.2);
+        if (n.buffer) { n.connect(hp).connect(ng).connect(out); n.start(t0 + 0.3); n.stop(t0 + 2.3); }
+      },
+
+      // GLOBE RUN title: a rising whoosh that lands on a deep impact, a bright synth stab and a ring.
+      _titleHit() {
+        const ss = SoundStudio;
+        if (!ss.ctx || ss.muted || !ss.sfxOn) return;
+        const ctx = ss.ctx, t0 = ctx.currentTime + 0.02, hit = t0 + 0.36, verb = this._longVerb(ctx);
+        const out = ctx.createGain(); out.gain.value = 0.9;
+        out.connect(ss.sfxGain); out.connect(verb);
+        const nb = ss.noiseBuf || ss.whiteBuf;
+        if (nb) {
+          const n = ctx.createBufferSource(); n.buffer = nb;
+          const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
+          bp.frequency.setValueAtTime(350, t0); bp.frequency.exponentialRampToValueAtTime(5200, hit);
+          const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.22, hit - 0.02); g.gain.exponentialRampToValueAtTime(0.0005, hit + 0.35);
+          n.connect(bp).connect(g).connect(out); n.start(t0); n.stop(hit + 0.4);
+        }
+        const boom = ctx.createOscillator(), bg = ctx.createGain();
+        boom.type = 'sine'; boom.frequency.setValueAtTime(120, hit); boom.frequency.exponentialRampToValueAtTime(38, hit + 0.8);
+        bg.gain.setValueAtTime(0.0001, hit); bg.gain.linearRampToValueAtTime(0.55, hit + 0.01); bg.gain.exponentialRampToValueAtTime(0.0005, hit + 1.1);
+        boom.connect(bg).connect(ss.sfxGain); boom.start(hit); boom.stop(hit + 1.15);
+        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.45, rate: 0.9, delay: 0.36 });
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2;
+        lp.frequency.setValueAtTime(5200, hit); lp.frequency.exponentialRampToValueAtTime(700, hit + 0.7);
+        const sg = ctx.createGain(); sg.gain.setValueAtTime(0.0001, hit); sg.gain.linearRampToValueAtTime(0.09, hit + 0.01); sg.gain.exponentialRampToValueAtTime(0.0005, hit + 1.2);
+        lp.connect(sg).connect(out);
+        [220, 277.18, 329.63, 440, 554.37].forEach((f) => {
+          const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = (Math.random() - 0.5) * 14;
+          o.connect(lp); o.start(hit); o.stop(hit + 1.25);
+        });
+        const ring = ctx.createOscillator(), rg = ctx.createGain();
+        ring.type = 'triangle'; ring.frequency.value = 1760;
+        rg.gain.setValueAtTime(0.0001, hit + 0.05); rg.gain.linearRampToValueAtTime(0.05, hit + 0.07); rg.gain.exponentialRampToValueAtTime(0.0004, hit + 1.6);
+        ring.connect(rg).connect(out); ring.start(hit + 0.05); ring.stop(hit + 1.65);
       },
 
       start() {
@@ -820,6 +924,13 @@
         const r = 7.4 + m.camHeight * 1.1;
         playerRoot.position.set(app.px, 0.04, app.pz);
         playerRoot.rotation.set(0, app.heading, 0);
+        const mm = mountMeshes[app.mountId];
+        if (mm && mm.userData.rider) {
+          const rUd = mm.userData.rider.userData;
+          rUd.bouncePivot.rotation.set({ bike: 0.32, horse: 0.26, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12, 0, 0);
+          rUd.bouncePivot.position.y = 0;
+          updateRiderLimbs(mm.userData.rider, false);
+        }
         camera.fov = 50; camera.updateProjectionMatrix();
         // Aim below the mount so it sits in the upper half of the frame, above the info card.
         camera.position.set(app.px + Math.sin(this.orbit) * r, m.camHeight * 0.8 + 1.6, app.pz + Math.cos(this.orbit) * r);
@@ -869,6 +980,7 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
+        if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         if (!this.done() && !app.activeCity.isTutorial) { await this.start(); return; }
         await launchDiveIntoCity();
       },
