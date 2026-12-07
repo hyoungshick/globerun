@@ -1495,7 +1495,7 @@
     // Starts gently & controllably from 0 km/h, then builds exhilarating top-end rush as throttle is held,
     // and explodes to lightspeed during Cosmic Hyper-Warp (`isHyperWarp`)!
     // Normal top speed as a share of a mount's maxKmh (dash and super dash keep their own top speeds).
-    const CRUISE_SPEED_MULT = 0.84;
+    const CRUISE_SPEED_MULT = 0.9;
 
     function stepVehicleSpeedSmooth(curSpeed, targetSpeed, baseAccel, isBraking, isDashing, isSuperDash, dt, rollingRes, throttleHoldSec, surfAccelMult, isHyperWarp) {
       const sMult = surfAccelMult || 1.0;
@@ -11549,11 +11549,11 @@
           yieldChance: 0.92 - 0.24 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(80 - 20 * ease),
-          bossHpMult: 0.95 + 0.10 * ease,
+          bossHpMult: 0.88 + 0.17 * ease,
           bossMoveCd: 11.5 - 5.0 * ease,
           weaponCdMult: 1.45 - 0.18 * ease,
           bossDodgeMult: 0.86 + 0.12 * ease,
-          bossSpeedMult: 0.89 + 0.09 * ease
+          bossSpeedMult: 0.85 + 0.12 * ease
         };
       },
       current() {
@@ -18758,7 +18758,7 @@
       const steerInput = (left ? 1 : 0) - (right ? 1 : 0);
       app.steerHoldSec = steerInput ? Math.min(1.5, (app.steerHoldSec || 0) + dt) : Math.max(0, (app.steerHoldSec || 0) - dt * 3);
       const cornerK = Math.min(1, Math.max(0, ((app.steerHoldSec || 0) - 0.15) / 0.6));
-      if (!isDashing) maxKmh *= 1 - 0.24 * cornerK;
+      if (!isDashing) maxKmh *= 1 - 0.16 * cornerK;
 
       let targetMps = 0, rate = 2.6;
       if (up || isSuperDash) {

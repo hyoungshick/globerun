@@ -2893,7 +2893,7 @@
       const steerInput = (left ? 1 : 0) - (right ? 1 : 0);
       app.steerHoldSec = steerInput ? Math.min(1.5, (app.steerHoldSec || 0) + dt) : Math.max(0, (app.steerHoldSec || 0) - dt * 3);
       const cornerK = Math.min(1, Math.max(0, ((app.steerHoldSec || 0) - 0.15) / 0.6));
-      if (!isDashing) maxKmh *= 1 - 0.24 * cornerK;
+      if (!isDashing) maxKmh *= 1 - 0.16 * cornerK;
 
       let targetMps = 0, rate = 2.6;
       if (up || isSuperDash) {
