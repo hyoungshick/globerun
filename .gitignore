@@ -4,3 +4,6 @@ ios/
 android/
 .DS_Store
 *.log
+__pycache__/
+*.pyc
+gemini_voice_out/
