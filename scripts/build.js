@@ -17,6 +17,7 @@ const parts = [
   '05c_traffic_and_difficulty.js',
   '05d_boss_life.js',
   '05e_player_systems.js',
+  '05f_live_atmosphere_and_transit.js',
   '06_live_api_gameloop_bootstrap.js'
 ];
 

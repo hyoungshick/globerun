@@ -847,6 +847,26 @@
   <!-- ===================================================================== -->
   <!-- WINDOW 5: 3-STAR WOOD RESULT MODAL                                    -->
   <!-- ===================================================================== -->
+  <!-- Stage transit card (shown over the globe during the plane flight) -->
+    <div id="transitCard" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 tan-panel rounded-3xl px-5 py-3 w-[min(92vw,26rem)] shadow-2xl pointer-events-auto">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-arcade text-amber-700 text-xs" data-tc-stage>STAGE 2</span>
+        <span class="font-arcade text-lg text-amber-500 drop-shadow-[0_2px_0_#3b1704]">MISSION COMPLETE!</span>
+        <span class="text-lg" data-tc-stars>⭐⭐⭐</span>
+      </div>
+      <div class="font-ko-title text-sm text-amber-950 truncate" data-tc-title></div>
+      <div class="flex items-center justify-between text-xs font-black text-amber-900 mt-0.5">
+        <span>⏱ <span data-tc-time></span></span>
+        <span data-tc-delta></span>
+      </div>
+      <div class="mt-1.5 font-ko-title text-sm text-sky-900" data-tc-next></div>
+      <div class="mt-1.5 h-2 rounded-full bg-amber-900/25 overflow-hidden"><div data-tc-bar class="h-full bg-gradient-to-r from-sky-400 to-amber-400" style="width:0%"></div></div>
+      <div class="mt-2 flex items-center justify-end gap-2">
+        <button id="transitRetryBtn" type="button" class="wood-round-btn rounded-xl px-3 py-1 text-xs font-black">↻ 다시</button>
+        <button id="transitGlobeBtn" type="button" class="wood-round-btn rounded-xl px-3 py-1 text-xs font-black">🌍 지구본</button>
+      </div>
+    </div>
+
   <div id="stageFinishModal" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div id="resultPosterBox" class="wood-panel rounded-3xl max-w-sm w-full pt-4 pb-5 px-5 text-center relative">
       <div id="resStarsRow" class="flex items-end justify-center gap-2 -mt-10 mb-2">

@@ -1261,6 +1261,7 @@
       const headBeamMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false });
       const laneHaloMatOncoming = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false, fog: false });
       const laneHaloMatSame = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.46, side: THREE.DoubleSide, depthWrite: false, fog: false });
+      LiveAtmosphere.trafficMats = { head: headLampMat, beam: headBeamMat, tail: tailLedMat };
 
       const wideEdgeIndices = world.edges.map((e, idx) => (!e.isNarrow ? idx : -1)).filter((idx) => idx >= 0);
       const chevShape = new THREE.Shape();
@@ -1662,6 +1663,7 @@
       world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];
       world.cloudGroups = []; world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
+      LiveAtmosphere.resetCity();
       world.placeSprites = []; world.gpsPathPoints = [];
       world.startEdgeRef = null; world.asphaltMaterial = null;
 
@@ -1950,6 +1952,7 @@
               const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.08), lampPoleMat); arm.position.set(-sideS * 0.45, 5.1, 0);
               const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), lampBulbMat); globe.position.set(-sideS * 0.92, 4.95, 0);
               lGrp.add(post, arm, globe);
+              LiveAtmosphere.registerLamp(lampBulbMat, lx - edgeObj.nx * sideS * 2.2, lz - edgeObj.nz * sideS * 2.2, cityWorldGroup);
               lGrp.position.set(lx, 0, lz);
               lGrp.rotation.y = yaw;
               cityWorldGroup.add(lGrp);
@@ -2027,10 +2030,12 @@
       }
 
       placePlayerOnStartingStreet();
+      app.currentStageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
       spawnRunawayCityBoss(cityWorldGroup, city, world.startEdgeRef);
       spawnLivingCityAgents(cityWorldGroup, city);
       PhysicsArena.spawnRichRoadObstacles(cityWorldGroup, world.startEdgeRef);
       OpeningActionGuide.buildOnStartingRoad(cityWorldGroup, world.startEdgeRef);
+      LiveAtmosphere.prepareCity();
     }
 
     let _navPathTimer = 0;

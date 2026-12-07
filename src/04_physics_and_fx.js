@@ -56,7 +56,8 @@
         ramp.rotation.x = -0.14;
         const stripeBar = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.18, 0.35), new THREE.MeshStandardMaterial({ map: Tex.hurdleStripe }));
         stripeBar.position.set(0, 0.38, 1.5);
-        const jSign = this.makeRoadBannerSprite('⬆ [SPACE] JUMP!', '#38bdf8');
+        const touchUi = CoachTutorial.isTouch();
+        const jSign = this.makeRoadBannerSprite(touchUi ? (app.lang === 'en' ? '⬆ TAP JUMP!' : '⬆ 점프 버튼!') : '⬆ [SPACE] JUMP!', '#38bdf8');
         jSign.position.set(0, 3.6, 0);
         jGrp.add(ramp, stripeBar, jSign);
         jGrp.position.set(jx, 0.02, jz);
@@ -73,7 +74,7 @@
           new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.55, depthWrite: false })
         );
         padGlow.position.y = 0.04;
-        const bSign = this.makeRoadBannerSprite('⚡ [SPACE ×2] BOOST!', '#facc15');
+        const bSign = this.makeRoadBannerSprite(touchUi ? (app.lang === 'en' ? '⚡ TAP DASH!' : '⚡ 대쉬 버튼!') : '⚡ [SPACE ×2] BOOST!', '#facc15');
         bSign.position.set(0, 3.8, 0);
         bGrp.add(padGlow, bSign);
         bGrp.position.set(bx, 0.02, bz);

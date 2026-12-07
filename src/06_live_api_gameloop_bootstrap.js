@@ -364,6 +364,13 @@
       const clkEl = document.getElementById('liveLocalClockText');
       const wthEl = document.getElementById('liveWeatherDetailText');
       if (clkEl) clkEl.textContent = fallbackClk.formatted;
+      // The city's local clock is known offline too: always play in its real time of day.
+      if (applyImmediately || app.liveSyncEnabled) {
+        app.timeIdx = 3;
+        TIME_MODES[3].label = fallbackClk.formatted;
+        if (!app._liveWeatherCity || app._liveWeatherCity !== city.id) { app.weatherIdx = 0; LiveAtmosphere.setLiveWeather(null); }
+        applyTimeAndWeatherVisuals();
+      }
 
       try {
         const ctrl = new AbortController();
@@ -378,6 +385,8 @@
           const clk = computeLocalClockFromOffset(app.liveUtcOffsetSec);
           app.liveTempC = typeof cur.temperature_2m === 'number' ? cur.temperature_2m : 18.0;
           const mapped = mapWmoWeatherCode(typeof cur.weather_code === 'number' ? cur.weather_code : 0);
+          LiveAtmosphere.setLiveWeather(typeof cur.weather_code === 'number' ? cur.weather_code : 0);
+          app._liveWeatherCity = city.id;
 
           if (clkEl) clkEl.textContent = clk.formatted;
           if (wthEl) wthEl.textContent = `${mapped.desc}${app.liveTempC.toFixed(0)}°`;
@@ -411,6 +420,7 @@
         else if (wm.id === 'snow') { mat.color.setHex(0xffffff); mat.size = 0.56; }
       }
       updateDynamicSunAndSky();
+      LiveAtmosphere.apply();
     }
 
     function updateDynamicSunAndSky() {
@@ -471,7 +481,7 @@
             sunDir: updateDynamicSunAndSky._sd.set(sx, sy, sz), sunColor: isNight ? 0xdbeafe : sunCol,
             cloud: isNight ? 0x3a4a6b : (isDusk ? 0xffd2b0 : 0xffffff),
             cloudShade: isNight ? 0x141d33 : (isDusk ? 0x8a5a7a : (overcast ? 0x7d8794 : 0xa9bfd8)),
-            night: isNight ? 1 : 0, cover: overcast ? 0.28 : 0.5
+            night: isNight ? 1 : 0, cover: overcast ? 0.28 : (LiveAtmosphere.cloudy ? 0.36 : 0.5)
           });
           fogHex = horC.clone().lerp(new THREE.Color(fogHex), 0.5).getHex();
         } else {
@@ -598,8 +608,16 @@
         openGrandEndingCreditsModal();
         return;
       }
-      app.mode = 'stageClear';
       const p = app.pendingWinPoster;
+      if (p && app.lastRunWon) {
+        // Straight on to the next city: plane flight on the globe while it loads.
+        const nextC = ensureLockedRandomRegion();
+        if (nextC && nextC.id !== app.activeCity.id) {
+          StageTransit.begin(app.activeCity, nextC);
+          return;
+        }
+      }
+      app.mode = 'stageClear';
       if (p) {
         showResultPoster(p.stars, p.stamp, p.title, p.curVal, p.deltaMsg, true);
       }
@@ -957,6 +975,8 @@
       syncHudActionPills();
       renderTopRightHearts();
 
+      // Road tutorial boards are depth-test-free sprites; keep them out of the intro shot.
+      [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = false; });
       app.mode = 'bossIntro';
       app.bossIntroDuration = 4.35;
       app.bossIntroTimer = 4.35;
@@ -974,6 +994,7 @@
       MountSkills.reset();
       PlayerCondition.reset();
       CoachTutorial.begin();
+      [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = true; });
       document.getElementById('bossIntroOverlay').classList.add('hidden');
       document.getElementById('drivingHud').classList.remove('hidden');
       app.mode = 'driving';
@@ -1667,6 +1688,13 @@
         return;
       }
 
+      if (app.mode === 'flightTransit') {
+        StageTransit.update(rawDt, nowSec);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
+      }
+
       if (app.mode === 'globe') {
         if (!app.draggingGlobe) app.targetGlobeRotY += rawDt * 0.08;
         app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * Math.min(1, rawDt * 8);
@@ -2093,6 +2121,7 @@
       }
 
       CoachTutorial.update(rawDt);
+      LiveAtmosphere.update(rawDt);
       const dt = ((app.mode === 'driving' && app.reflexSlowTimer > 0) ? (rawDt * 0.36) : rawDt) * CoachTutorial.timeScale();
 
       if (Array.isArray(world.skyBirds) && world.skyBirds.length > 0) {
@@ -3178,6 +3207,10 @@
 
       const skillBtns = ['mSkillBtn', 'hudSkillBtn'].map((id) => document.getElementById(id)).filter(Boolean);
       skillBtns.forEach((el) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); SoundStudio.unlock(); MountSkills.activate(); }));
+      const tcRetry = document.getElementById('transitRetryBtn');
+      if (tcRetry) tcRetry.addEventListener('click', () => StageTransit.requestAbort('retry'));
+      const tcGlobe = document.getElementById('transitGlobeBtn');
+      if (tcGlobe) tcGlobe.addEventListener('click', () => StageTransit.requestAbort('globe'));
       const coachSkip = document.getElementById('coachSkipBtn');
       if (coachSkip) coachSkip.addEventListener('click', () => CoachTutorial.skip());
       // Touch devices drive with auto-gas unless the player turned it off in options.
