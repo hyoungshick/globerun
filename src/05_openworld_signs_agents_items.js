@@ -2165,12 +2165,18 @@
         }
       }
 
+      const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
+      StaticBatcher.pending = staticCityParts;
       placePlayerOnStartingStreet();
       app.currentStageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
       spawnRunawayCityBoss(cityWorldGroup, city, world.startEdgeRef);
       spawnLivingCityAgents(cityWorldGroup, city);
       PhysicsArena.spawnRichRoadObstacles(cityWorldGroup, world.startEdgeRef);
       OpeningActionGuide.buildOnStartingRoad(cityWorldGroup, world.startEdgeRef);
+      if (!/[?&]nobatch\b/.test(location.search)) {
+        try { const r = StaticBatcher.merge(cityWorldGroup, staticCityParts); console.log('[StaticBatcher]', JSON.stringify(r)); }
+        catch (e) { console.warn('[StaticBatcher] skipped', e); }
+      }
       LiveAtmosphere.prepareCity();
     }
 

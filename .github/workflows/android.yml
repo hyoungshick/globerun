@@ -1,0 +1,58 @@
+name: Android APK
+
+# Builds a debug-signed test APK on every push to main (and by hand) and publishes it as the
+# "android-latest" pre-release, so a phone can download and install it directly.
+on:
+  push:
+    branches: [main, 'feature/android-*']
+    paths: ['src/**', 'vendor/**', 'assets/**', 'icons/**', 'android/**', 'scripts/**', 'capacitor.config.json', 'package.json', 'package-lock.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Web bundle
+        run: |
+          npm ci
+          npm run build:www
+          npx cap sync android
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -PversionCode=${{ github.run_number }} --no-daemon
+      - name: Rename
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/GlobeRun.apk
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlobeRun-apk-${{ github.run_number }}
+          path: out/GlobeRun.apk
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="Test build ${{ github.run_number }} from ${GITHUB_SHA::7}. Debug-signed, for sideloading only."
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest out/GlobeRun.apk --prerelease --title "GlobeRun Android test build" --notes "$NOTES" --target "$GITHUB_SHA"

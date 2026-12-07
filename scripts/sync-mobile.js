@@ -6,7 +6,7 @@ const www = path.join(root, 'www');
 fs.rmSync(www, { recursive: true, force: true });
 fs.mkdirSync(path.join(www, 'icons'), { recursive: true });
 
-for (const f of ['index.html', 'manifest.json', 'sw.js']) {
+for (const f of ['index.html', 'manifest.json', 'sw.js', 'firebase-config.js', 'privacy.html']) {
   fs.copyFileSync(path.join(root, f), path.join(www, f));
 }
 for (const ic of fs.readdirSync(path.join(root, 'icons'))) {

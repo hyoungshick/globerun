@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">GlobeRun</string>
+    <string name="title_activity_main">GlobeRun</string>
+    <string name="package_name">com.hersoft.globerun</string>
+    <string name="custom_url_scheme">com.hersoft.globerun</string>
+</resources>

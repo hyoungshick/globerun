@@ -358,6 +358,10 @@
       const isMaxReady = bp >= 99.5;
       const children = wrap.children;
       const litCount = Math.round((bp / 100) * children.length);
+      // Only touch the DOM when something visible changed (class and style writes force a style pass).
+      const memo = `${litCount}|${isSuperDash ? 1 : 0}|${isMaxReady ? 1 : 0}|${bp < 30 ? 1 : 0}|${isSuperDash ? Math.ceil(bp) : Math.floor(bp)}`;
+      if (wrap._memo === memo) return;
+      wrap._memo = memo;
       for (let i = 0; i < children.length; i++) {
         if (i < litCount || (isSuperDash && bp > 4)) {
           children[i].className = (isSuperDash || isMaxReady)
@@ -1839,6 +1843,14 @@
       ctx.restore();
     }
 
+    let _miniClock = 0;
+    const _textCache = new Map();
+    function setTextIfChanged(id, txt) {
+      if (_textCache.get(id) === txt) return;
+      const el = document.getElementById(id);
+      if (el) { el.textContent = txt; _textCache.set(id, txt); }
+    }
+
     function renderOpenWorldMinimap() {
       const c = document.getElementById('openWorldMapCanvas');
       const ctx = c.getContext('2d');
@@ -3241,12 +3253,14 @@
         camera.lookAt(app.px + Math.sin(app.heading) * 8.5 - swingX * 0.4, Math.max(0.85, effectiveVisualY + mount.lookY), app.pz + Math.cos(app.heading) * 8.5 - swingZ * 0.4);
       }
 
-      document.getElementById('hudSpeedNum').textContent = String(kmh);
-      document.getElementById('hudRunTime').textContent = fmtSec(app.elapsedSec);
+      setTextIfChanged('hudSpeedNum', String(kmh));
+      setTextIfChanged('hudRunTime', fmtSec(app.elapsedSec));
       renderSegmentedBoostBar(app.boostGauge, isSuperDash);
 
       renderSpeedStreaksAndPopups(kmh, inWaterSurface);
-      renderOpenWorldMinimap();
+      // The minimap moves slowly on screen: 20 redraws a second are enough.
+      _miniClock -= rawDt;
+      if (_miniClock <= 0) { _miniClock = 0.05; renderOpenWorldMinimap(); }
       presentFrame(rawDt);
     }
 
@@ -3685,6 +3699,28 @@
         camera.updateProjectionMatrix();
         RenderFX.resize();
       });
+
+      // Android app shell (Capacitor): back button pauses or closes the pause menu, leaving the
+      // app pauses the run and silences audio. No effect in the browser.
+      (function initNativeShell() {
+        const C = window.Capacitor;
+        if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
+        document.body.classList.add('native-app');
+        const App = C.Plugins && C.Plugins.App;
+        if (!App) return;
+        App.addListener('backButton', () => {
+          const opt = document.getElementById('optionsModal');
+          if (opt && !opt.classList.contains('hidden')) closeOptionsModal();
+          else if (app.mode === 'globe') App.minimizeApp();
+          else openOptionsModal();
+        });
+        App.addListener('appStateChange', (st) => {
+          if (!st.isActive) {
+            if (app.mode === 'driving' && !app.paused) openOptionsModal();
+            if (SoundStudio.ctx) SoundStudio.ctx.suspend().catch(() => {});
+          } else if (SoundStudio.ctx && !SoundStudio.muted) SoundStudio.ctx.resume().catch(() => {});
+        });
+      })();
 
       TitleIntro.begin();
       document.getElementById('mpPrev').addEventListener('click', () => MountPick.step(-1));

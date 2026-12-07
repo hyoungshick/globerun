@@ -21,6 +21,7 @@ const parts = [
   '05g_flow_voice_tension.js',
   '05h_cloud_save.js',
   '05i_special_stages.js',
+  '05j_static_batcher.js',
   '06_live_api_gameloop_bootstrap.js'
 ];
 
@@ -54,7 +55,7 @@ const pwaHead = `
 html = html.replace('</head>', pwaHead + '\n</head>');
 
 const swSnippet = `
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
     }
 `;

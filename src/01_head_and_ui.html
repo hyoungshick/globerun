@@ -259,6 +259,18 @@
     @keyframes coachPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
     .mobile-ctl button { touch-action: none; -webkit-user-select: none; user-select: none; }
     /* Compact HUD for touch screens that are short (landscape phones): thumbs own the bottom corners. */
+    /* Touch screens that are not short (tablets, foldables, 4:3 phones): the desktop HUD plus the touch
+       pads collided. Pads sit at the bottom edge, the minimap stacks above the steering pad, and the
+       speed card moves to the bottom centre. */
+    body.touch-ui:not(.short-h) #mSteerPad { bottom: max(14px, env(safe-area-inset-bottom)); left: max(14px, env(safe-area-inset-left)); }
+    body.touch-ui:not(.short-h) #mActionPad { bottom: max(14px, env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); }
+    body.touch-ui:not(.short-h) .hud-radar { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 96px) !important; left: max(14px, env(safe-area-inset-left)) !important; transform: scale(0.78); transform-origin: bottom left; }
+    body.touch-ui:not(.short-h) #hudTachoCard { left: 50% !important; right: auto !important; bottom: 8px !important; transform: translateX(-50%) scale(0.82); transform-origin: bottom center; min-width: 0 !important; }
+    @media (max-width: 1000px) {
+      body.touch-ui:not(.short-h) .hud-topright { transform: scale(0.82); transform-origin: top right; }
+      body.touch-ui:not(.short-h) #hudBossCard { transform: scale(0.7); transform-origin: top left; }
+    }
+    @media (max-width: 820px) { body.touch-ui:not(.short-h) .hud-topright { transform: scale(0.72); } }
     body.touch-ui.short-h #mSteerPad { bottom: max(10px, env(safe-area-inset-bottom)); left: max(10px, env(safe-area-inset-left)); }
     body.touch-ui.short-h #mActionPad { bottom: max(10px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)); }
     body.touch-ui.short-h .hud-radar { display: none !important; }
@@ -376,7 +388,10 @@
     #trainingPanel .tp-dot.done { background: #34d399; } #trainingPanel .tp-dot.now { background: #fde047; animation: tiBlink 0.9s infinite; }
     #trainingPanel.tp-ok { animation: tpOk 0.45s ease-out; }
     @keyframes tpOk { 30% { box-shadow: 0 0 34px rgba(52,211,153,0.95); border-color: #6ee7b7; } }
-    body.short-h #trainingPanel { left: max(0.6rem, env(safe-area-inset-left)); transform: none; width: min(54vw, 400px); padding: 6px 10px 7px; }
+    /* Narrow-ish screens: the centred tutorial card would run into the boss card and the HP panel,
+       so it drops below the top HUD row. */
+    @media (max-width: 1180px) { body:not(.short-h) #trainingPanel { top: calc(max(0.7rem, env(safe-area-inset-top)) + 158px); } }
+    body.short-h #trainingPanel { left: max(0.6rem, env(safe-area-inset-left)); top: calc(max(0.4rem, env(safe-area-inset-top)) + 50px); transform: none; width: min(54vw, 400px); padding: 6px 10px 7px; }
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: none; }
     body.short-h #resultPosterBox.has-debrief #resStarsRow { margin-top: -1.6rem; margin-bottom: 0.2rem; }
     #resultPosterBox { transform-origin: 50% 50%; }
