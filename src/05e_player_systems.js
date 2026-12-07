@@ -123,27 +123,31 @@
     // link hits harder (+15% per link, up to +60% from the 5th hit on). Taking damage or letting
     // the window run out ends the chain. A HUD bar shows the time left to land the next ram.
     const RamCombo = {
-      count: 0, left: 0, WINDOW: 3.5,
+      count: 0, hits: 0, left: 0, WINDOW: 3.8,
+      // A ram (a link): extends the chain and raises the multiplier.
       onHit() {
-        this.count = this.left > 0 ? this.count + 1 : 1;
+        if (this.left > 0) { this.count++; } else { this.count = 1; this.hits = 0; }
+        this.hits++;
         this.left = this.WINDOW;
         this._ui();
         return this.mult();
       },
+      // A grinding tick while pushing into the monster: adds to the hit counter only.
+      addHit() { if (this.left <= 0) { this.count = 1; this.hits = 0; } this.hits++; this.left = Math.max(this.left, this.WINDOW * 0.8); this._ui(); },
       mult() { return 1 + 0.15 * Math.min(4, Math.max(0, this.count - 1)); },
-      reset() { this.count = 0; this.left = 0; this._ui(); },
+      reset() { this.count = 0; this.hits = 0; this.left = 0; this._ui(); },
       update(dt) {
         if (this.left <= 0) return;
         this.left -= dt;
-        if (this.left <= 0) { if (this.count >= 2) FXPool.addFloatingText(app.lang === 'en' ? `${this.count} HIT COMBO END` : `${this.count}연속 콤보 종료`, '#94a3b8'); this.reset(); }
+        if (this.left <= 0) { if (this.hits >= 3) FXPool.addFloatingText(app.lang === 'en' ? `${this.hits} HIT COMBO END` : `${this.hits}연속 콤보 종료`, '#94a3b8'); this.reset(); }
         else this._ui();
       },
       _ui() {
         let el = document.getElementById('comboPrompt');
         if (!el) { el = document.createElement('div'); el.id = 'comboPrompt'; el.className = 'hidden'; document.body.appendChild(el); }
-        if (this.left <= 0 || this.count < 1) { el.classList.add('hidden'); return; }
+        if (this.left <= 0 || this.hits < 1) { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
-        el.innerHTML = `<div class="cp-count">${this.count >= 2 ? `${this.count} HIT COMBO <b>×${this.mult().toFixed(2)}</b>` : (en ? 'Ram again for a COMBO!' : '다시 들이받으면 콤보!')}</div>` +
+        el.innerHTML = `<div class="cp-count">${this.hits >= 2 ? `${this.hits} HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
           `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.WINDOW * 100).toFixed(0)}%"></i></div>`;
         el.classList.remove('hidden');
       }

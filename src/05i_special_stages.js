@@ -181,7 +181,7 @@
           const yaw = Math.atan2(e.dx, e.dz);
           for (let i = 0; i < n; i++) {
             const t = 0.18 + (i / Math.max(1, n - 1)) * 0.64;
-            const lat = Math.sin(i * 0.9 + k) * Math.min(4.5, e.halfW * 0.45);
+            const lat = Math.sin(i * 0.9 + k) * Math.min(3.2, e.halfW * 0.35);
             place(e.ax + e.dx * t + e.nx * lat, e.az + e.dz * t + e.nz * lat, 1.9, yaw);
           }
         });
@@ -193,7 +193,7 @@
           place(p.x + fx * 20, p.z + fz * 20, 4.6, p.yaw);
         });
         this.total = this.rings.length;
-        this.goal = Math.max(10, Math.round(this.total * 0.5));
+        this.goal = Math.max(10, Math.round(this.total * 0.36));
         this.reached = false;
         BonusRunner.setHud(this._hudHtml());
       },
@@ -234,7 +234,7 @@
           r.mesh.position.y = r.y + Math.sin(now * 2.4 + r.spin) * 0.18;
           if (!running) continue;
           const dx = app.px - r.x, dz = app.pz - r.z;
-          if (dx * dx + dz * dz > 7.5) continue;
+          if (dx * dx + dz * dz > 10.5) continue;
           if (Math.abs((app.py + 1.2) - r.y) > 2.3) continue;
           r.got = true; this.got++;
           this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;

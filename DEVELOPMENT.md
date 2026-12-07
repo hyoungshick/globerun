@@ -289,7 +289,7 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Special stages (`src/05i_special_stages.js`, `SpecialStages`):
   - After 4 cleared cities: Ring Rush (`RING_CITY`, Hawaii, 45 s). Fly through golden rings; stars at 35/60/85%. Reward for the next stage: +1 heart at ★★ or better, BP +2 per ring (max 80).
   - After 9 cleared cities: Monster Escape (`BONUS_CITY`, Death Valley, 32 s). The monster follows the player's own trail (breadcrumbs every 4 m) with acceleration limits and a 1.5 s head start; a catch costs a heart. Reward: +1 heart, +40 BP.
-  - After the last city: Antarctic final (`FINAL_CITY`, 75 s). The boss is 1.5 times larger with 2.1 times the HP; `FinalBossDirector` breaks armour at 85/50/15% and transforms at 66% (Phase 2) and 33% (Final Form): bigger, faster, more frequent weapons. Winning opens the ending credits. If the player returns to the globe, START launches the final when every city is cleared.
+  - After the last city: Antarctic final (`FINAL_CITY`, 75 s). The boss is 1.5 times larger with 2.0 times the HP; `FinalBossDirector` breaks armour at 85/50/15% and transforms at 66% (Phase 2) and 33% (Final Form): bigger, faster, more frequent weapons. Winning opens the ending credits. If the player returns to the globe, START launches the final when every city is cleared.
   - State in localStorage `globerun_special_v1` and the cloud save (`special`).
 - Water: `WaterSplashFX` sprays droplets and foam rings while driving through water, with a tall burst on entry or landing. The ocean shader has a swell rolling toward the beach with breaking white crests (`uSwell`, `uShoreSide`).
 - Road views stay clear: no dust on paved roads, faint car exhaust, no launch wheelspin smoke.
@@ -309,3 +309,13 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Ring Rush: big `collected / goal` counter (goal = half the rings). Reaching the goal grants a permanent extra max heart (`SpecialStages.grant('hearts', 1)`); stars at goal, ×1.3 and ×1.6 of the goal.
 - Monster Escape: surviving grants a permanent 20% ram damage bonus (`SpecialStages.grant('power', 0.2)`).
 - Perks live in `SpecialStages.state.perks` (local and cloud, merged by max). They are applied in `placePlayerOnStartingStreet` and `MountPick.confirm` (hearts) and in the boss hit damage (power), and listed on the mount pick card.
+
+## Round 12: ram recoil, grind combo, difficulty pass
+
+- Ram recoil: a clean ram that starts a chain costs the rammer 0.25 heart (`PhysicsArena.chipHearts`, no invulnerability, no combo reset). Chain links, super-dash hits and ghost (invulnerable) hits are free.
+- Grind combo: after a clean ram the mount latches onto the monster while the player keeps the throttle down (`PhysicsArena.grind`, `updateGrind`). Every 0.15 s a tick deals a small hit (3 + 0.6 per tick, scaled by step and the power perk), throws sparks, plays a metal scrape, shakes the camera, vibrates the phone and shows DRRK!. Up to 6 ticks or 1.2 s, then the monster breaks away with a short surge. Normal contact checks pause during the latch and for 1 s after it, so breaking away never counts as a glancing crash.
+- `RamCombo` now counts hits (rams and grind ticks, shown as `N HIT COMBO`) separately from chain links (which set the damage multiplier). Window 3.8 s. Clean-hit cooldown 2.0 s → 1.6 s.
+- Ring Rush: goal 36% of the rings (was 50%), rings sit closer to the lane centre and the pickup radius is a little larger.
+- Antarctic final: boss HP ×2.0 (was ×2.1).
+- QA: `tools/qa/bonus_sim.py RUNS rings|escape [mounts] [skill]` drives the bonus stages with a bot; `SIM_CITY=final tools/qa/sim.py` runs the final.
+- Bot results after tuning (casual bot unless noted, several runs per cell): regular stages step 0 / 6 / 12 won 75% / 33% / 33% (expert bot at steps 6 and 12: 75%); Ring Rush 24 to 40 rings with goal 32 (about half reach it); Monster Escape survived 6/6 with 0 to 2 catches; final won 2/6 at ×2.1 and 5/6 at ×1.95 without perks.
