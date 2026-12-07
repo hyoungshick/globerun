@@ -1932,6 +1932,60 @@
     // camera offsets (roll shake, recoil, FOV punch) only for this render, then restore
     // so game camera logic never sees them.
     const _camSave = { p: null, q: null, fov: 45 };
+    // ?fps: small on-screen meter (FPS, 1% low, frame CPU time, draw calls, triangles, tier).
+    const PerfHUD = {
+      on: (() => { try { return new URLSearchParams(location.search).has('fps'); } catch (e) { return false; } })(),
+      el: null, frames: [], cpu: [], rcpu: [], calls: 0, tris: 0, last: 0, tickStart: 0,
+      // Called first thing in tick(); the microtask runs right after tick() returns, whichever path it took.
+      beginTick(nowMs) {
+        if (!this.on) return;
+        if (this._prevNow) this._dt = (nowMs - this._prevNow) / 1000;
+        this._prevNow = nowMs;
+        this.tickStart = performance.now();
+        queueMicrotask(() => this.endTick(this._dt || 0));
+      },
+      beginRender() {
+        if (!this.on) return;
+        const r = RenderFX.renderer; r.info.autoReset = false; r.info.reset();
+        this._r0 = performance.now();
+      },
+      endRender() {
+        if (!this.on) return;
+        const r = RenderFX.renderer;
+        this.rcpu.push(performance.now() - this._r0);
+        this.calls = r.info.render.calls; this.tris = r.info.render.triangles;
+      },
+      endTick(rawDt) {
+        if (!this.on) return;
+        const now = performance.now();
+        this.cpu.push(now - this.tickStart);
+        if (rawDt > 0 && rawDt < 1) this.frames.push(rawDt * 1000);
+        if (now - this.last < 500) return;
+        this.last = now;
+        if (!this.el) {
+          this.el = document.createElement('div');
+          this.el.id = 'perfHud';
+          this.el.style.cssText = 'position:fixed;left:max(8px,env(safe-area-inset-left));top:38%;z-index:99999;pointer-events:none;font:600 11px/1.35 ui-monospace,Menlo,monospace;color:#e2e8f0;background:rgba(2,6,23,.72);padding:4px 8px;border-radius:6px;white-space:pre;text-align:left';
+          document.body.appendChild(this.el);
+        }
+        const f = this.frames.slice().sort((a, b) => a - b);
+        const avg = f.length ? f.reduce((a, b) => a + b, 0) / f.length : 16.7;
+        const worst = f.length ? f[Math.min(f.length - 1, Math.floor(f.length * 0.99))] : avg;
+        const mean = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+        const fps = 1000 / avg, low = 1000 / worst;
+        const col = fps >= 55 ? '#4ade80' : (fps >= 40 ? '#facc15' : '#f87171');
+        const r = RenderFX.renderer, c = r.domElement;
+        this.el.innerHTML = `<b style="color:${col}">${fps.toFixed(0)} FPS</b>  1% low ${low.toFixed(0)}\n` +
+          `CPU ${mean(this.cpu).toFixed(1)}ms (render ${mean(this.rcpu).toFixed(1)})\n` +
+          `draw ${this.calls}  tris ${(this.tris / 1000).toFixed(0)}k\n` +
+          `tier ${RenderFX.tier}  ${c.width}x${c.height} @${r.getPixelRatio().toFixed(2)}`;
+        // Keep about 2 s of frames for the 1% low.
+        if (this.frames.length > 120) this.frames.splice(0, this.frames.length - 120);
+        this.cpu.length = 0; this.rcpu.length = 0;
+      }
+    };
+    window.PerfHUD = PerfHUD;
+
     function presentFrame(rawDt) {
       TensionFX.update(rawDt || 0.016);
       const dt = rawDt || 0.016;
@@ -1941,7 +1995,9 @@
       if (!_camSave.p) { _camSave.p = new THREE.Vector3(); _camSave.q = new THREE.Quaternion(); }
       _camSave.p.copy(camera.position); _camSave.q.copy(camera.quaternion); _camSave.fov = camera.fov;
       const moved = FeelFX.applyCamera(camera, app.paused ? 'paused' : app.mode);
+      PerfHUD.beginRender();
       RenderFX.render(dt);
+      PerfHUD.endRender();
       if (moved) {
         camera.position.copy(_camSave.p); camera.quaternion.copy(_camSave.q);
         if (camera.fov !== _camSave.fov) { camera.fov = _camSave.fov; camera.updateProjectionMatrix(); }
@@ -1950,6 +2006,7 @@
 
     function tick(nowMs) {
       requestAnimationFrame(tick);
+      PerfHUD.beginTick(nowMs);
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
       lastFrameMs = nowMs;
       const nowSec = nowMs * 0.001;
