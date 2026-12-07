@@ -3686,6 +3686,28 @@
         RenderFX.resize();
       });
 
+      // Android app shell (Capacitor): back button pauses or closes the pause menu, leaving the
+      // app pauses the run and silences audio. No effect in the browser.
+      (function initNativeShell() {
+        const C = window.Capacitor;
+        if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
+        document.body.classList.add('native-app');
+        const App = C.Plugins && C.Plugins.App;
+        if (!App) return;
+        App.addListener('backButton', () => {
+          const opt = document.getElementById('optionsModal');
+          if (opt && !opt.classList.contains('hidden')) closeOptionsModal();
+          else if (app.mode === 'globe') App.minimizeApp();
+          else openOptionsModal();
+        });
+        App.addListener('appStateChange', (st) => {
+          if (!st.isActive) {
+            if (app.mode === 'driving' && !app.paused) openOptionsModal();
+            if (SoundStudio.ctx) SoundStudio.ctx.suspend().catch(() => {});
+          } else if (SoundStudio.ctx && !SoundStudio.muted) SoundStudio.ctx.resume().catch(() => {});
+        });
+      })();
+
       TitleIntro.begin();
       document.getElementById('mpPrev').addEventListener('click', () => MountPick.step(-1));
       document.getElementById('mpNext').addEventListener('click', () => MountPick.step(1));

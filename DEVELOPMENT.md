@@ -332,3 +332,11 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - The separate skill circle above the arrows is gone; a small badge on the red button shows the skill icon, cooldown and `◀▶+`.
 - Pressing 🔴 again at the top of a jump no longer fires the skill (bike double jump unchanged).
 - A side dash double tap during its cooldown (or below 6 m/s) plays a short dry click instead of doing nothing.
+
+## Android app (Capacitor 9)
+
+- `android/` is the Capacitor project (package `com.hersoft.globerun`, minSdk 26, targetSdk 36, compileSdk 37). The game files are bundled in the APK (`npm run build:www` copies index.html, vendor, assets, icons into `www/`, then `npx cap sync android`). The Capacitor CLI needs Node 24 or newer.
+- `MainActivity`: landscape only, system bars hidden (swipe to peek), screen kept on, drawing into the display cutout, audio allowed before the first tap.
+- Web side (06, `initNativeShell`): Android back button opens or closes the pause menu (on the globe it minimizes the app); leaving the app pauses the run and suspends audio. The service worker is not registered inside the app.
+- Icons and splash come from `icons/icon-512.png` via `python3 tools/android/make_icons.py`.
+- `.github/workflows/android.yml` builds a debug-signed APK on every push to main and publishes it as the `android-latest` pre-release (`GlobeRun.apk`). The debug key in `android/app/debug.keystore` is committed on purpose so each test build installs over the previous one; the Play upload key will be separate and kept out of the repository.
