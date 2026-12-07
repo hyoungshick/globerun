@@ -319,3 +319,8 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Antarctic final: boss HP ×2.0 (was ×2.1).
 - QA: `tools/qa/bonus_sim.py RUNS rings|escape [mounts] [skill]` drives the bonus stages with a bot; `SIM_CITY=final tools/qa/sim.py` runs the final.
 - Bot results after tuning (casual bot unless noted, several runs per cell): regular stages step 0 / 6 / 12 won 75% / 33% / 33% (expert bot at steps 6 and 12: 75%); Ring Rush 24 to 40 rings with goal 32 (about half reach it); Monster Escape survived 6/6 with 0 to 2 catches; final won 2/6 at ×2.1 and 5/6 at ×1.95 without perks.
+
+## Performance meter
+
+- Add `?fps` to the URL for an on-screen meter (`PerfHUD`, 06): FPS, 1% low, CPU time per frame and the render share, draw calls, triangles, graphics tier, canvas size and pixel ratio. Combine with `?gfx=high|medium|low` to compare tiers (phones default to medium).
+- Baseline (Seoul chase, medium tier): about 3,900 draw calls and 190k triangles per frame; game logic about 1 ms per frame.
