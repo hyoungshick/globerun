@@ -48,29 +48,48 @@
         uSkyColor: { value: new THREE.Color(0xbae6fd) },
         uShallowColor: { value: new THREE.Color(isOcean ? 0x06b6d4 : 0x0d9488) },
         uDeepColor: { value: new THREE.Color(isOcean ? 0x034078 : 0x075985) },
-        uWaveAmp: { value: isOcean ? 0.42 : 0.22 }
+        uWaveAmp: { value: isOcean ? 0.42 : 0.22 },
+        // Ocean swell rolling toward the shore (0 for rivers). uShoreSide: 1 = shore at uv.y = 1.
+        uSwell: { value: 0.0 },
+        uShoreSide: { value: 1.0 },
+        uDepthM: { value: 220.0 }
       };
 
       const vertexShader = `
         uniform float uTime;
         uniform float uWaveAmp;
+        uniform float uSwell;
+        uniform float uShoreSide;
+        uniform float uDepthM;
         varying vec3 vWorldPos;
         varying vec3 vNormalW;
         varying vec2 vUv;
+        varying float vCrest;
 
         void main() {
           vUv = uv;
           vec3 pos = position;
           float shoreFade = smoothstep(0.0, 0.18, uv.y) * smoothstep(1.0, 0.85, uv.y);
+          // Swell: crests roll in toward the beach, steepen and grow in the shallows, then break.
+          float shoreC = uShoreSide > 0.5 ? (1.0 - uv.y) : uv.y;
+          float sM = shoreC * uDepthM;
+          float ph = sM * 0.23 + uTime * 1.8 + sin(pos.x * 0.021) * 1.6 + sin(pos.x * 0.007 + 1.3) * 2.2;
+          float base = 0.5 + 0.5 * sin(ph);
+          float crest = base * base * base;
+          float shoal = smoothstep(0.0, 0.05, shoreC) * (1.0 + 0.9 * (1.0 - smoothstep(0.0, 0.4, shoreC)));
+          float swellH = uSwell * (crest * 1.25 - 0.32) * shoal;
+          vCrest = uSwell * crest * (1.0 - smoothstep(0.04, 0.5, shoreC)) * smoothstep(0.0, 0.03, shoreC);
+          float dSwell = uSwell * 1.25 * 3.0 * base * base * 0.5 * cos(ph) * 0.23 * shoal;
           float w1 = sin(pos.x * 0.085 + uTime * 2.1) * cos(pos.z * 0.065 + uTime * 1.5);
           float w2 = sin(pos.x * 0.19 - uTime * 2.8 + pos.z * 0.14) * 0.5;
           float w3 = cos(pos.z * 0.31 + uTime * 3.4 - pos.x * 0.11) * 0.28;
-          pos.y += (w1 + w2 + w3) * uWaveAmp * shoreFade;
+          pos.y += (w1 + w2 + w3) * uWaveAmp * shoreFade + swellH;
 
           float dx = (0.085 * cos(pos.x * 0.085 + uTime * 2.1) * cos(pos.z * 0.065 + uTime * 1.5)
                     + 0.095 * cos(pos.x * 0.19 - uTime * 2.8 + pos.z * 0.14)) * uWaveAmp * shoreFade;
           float dz = (-0.065 * sin(pos.x * 0.085 + uTime * 2.1) * sin(pos.z * 0.065 + uTime * 1.5)
                     - 0.085 * sin(pos.z * 0.31 + uTime * 3.4 - pos.x * 0.11)) * uWaveAmp * shoreFade;
+          dz += dSwell * (uShoreSide > 0.5 ? 1.0 : -1.0);
           vec3 nLocal = normalize(vec3(-dx * 2.8, 1.0, -dz * 2.8));
 
           vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
@@ -90,6 +109,7 @@
         varying vec3 vWorldPos;
         varying vec3 vNormalW;
         varying vec2 vUv;
+        varying float vCrest;
 
         void main() {
           float rip1 = sin(vWorldPos.x * 1.35 + uTime * 3.6 + sin(vWorldPos.z * 0.9)) * 0.035;
@@ -114,6 +134,9 @@
           float foamBand2 = (1.0 - smoothstep(0.0, 0.018, abs(shoreDist - (0.095 + waveSurf * 1.4)))) * 0.65;
           float foam = clamp(foamBand1 + foamBand2, 0.0, 1.0);
           col = mix(col, vec3(0.96, 0.99, 1.0), foam * 0.88);
+          // White water on breaking crests, broken up so it reads as foam, not a stripe.
+          float speck = 0.55 + 0.45 * sin(vWorldPos.x * 2.3 + uTime * 1.7) * sin(vWorldPos.z * 3.1 - uTime * 1.3);
+          col = mix(col, vec3(0.97, 0.99, 1.0), smoothstep(0.45, 0.85, vCrest) * speck * 0.9);
 
           float alpha = mix(0.76, 0.95, smoothstep(0.0, 0.16, shoreDist));
           gl_FragColor = vec4(col, alpha);
@@ -2136,7 +2159,7 @@
         const grp = new THREE.Group();
         const chassis = new THREE.Group();
         // COLOSSAL 1.92x RAID-BOSS SCALE!
-        chassis.scale.setScalar(1.92);
+        chassis.scale.setScalar(1.92 * ((bossSpec && bossSpec.scaleMult) || 1));
         grp.add(chassis);
 
         const kind = (bossSpec && bossSpec.kind) || 'cyber_limo';
@@ -2521,7 +2544,7 @@
           chassis, wheels, legs, spinRotors, flapWings,
           transformLeft, transformRight, transformTop, detachablePanels,
           bossArrow, bossGroundRing, bossSkyPillar, bossSkyCore,
-          zRear: zRear * 1.92, zFront: zFront * 1.92,
+          zRear: zRear * 1.92 * ((bossSpec && bossSpec.scaleMult) || 1), zFront: zFront * 1.92 * ((bossSpec && bossSpec.scaleMult) || 1),
           flameMat, nitroBlueMat, blueNitroFlames,
           deformMeshes, hoodPivot, wingMesh, bumperF, primaryHex: pHex, accentHex: aHex, crumpleCount: 0
         };

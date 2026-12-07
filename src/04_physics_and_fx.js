@@ -613,13 +613,14 @@
 
       losePlayerHearts(heartDelta, hitX, hitZ, slowSec) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
-        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning') return;  // no damage outside the chase
+        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
         const loss = Math.max(0.25, Math.round(heartDelta * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15;
         app.hurtWinceTimer = 1.35;
         app.hitCombo = 0;
         app.telemetry.crashesTaken = (app.telemetry.crashesTaken || 0) + 1;
+        app.damageTaken = (app.damageTaken || 0) + loss;
 
         if (app.mountId !== 'hippo' && slowSec > 0) {
           app.damageSlowTimer = Math.max(app.damageSlowTimer, slowSec);
@@ -945,7 +946,7 @@
           // Continuous Exhaust Vapor/Smoke Puffs & Speed-Coupled Rear Dust Plumes!
           this.exhaustPuffClock -= dt;
           if (this.exhaustPuffClock <= 0 && (spdAbs > 1.5 || app.keys.up)) {
-            this.exhaustPuffClock = app.mountId === 'car' ? (spdAbs > 24 ? 0.045 : 0.085) : 0.095;
+            this.exhaustPuffClock = app.mountId === 'car' ? (spdAbs > 24 ? 0.14 : 0.2) : 0.095;
             const cH = Math.cos(app.heading), sH = Math.sin(app.heading);
             if (app.mountId === 'car') {
               [-0.38, 0.38].forEach((exOff) => {
@@ -953,11 +954,13 @@
                   app.px + cH * exOff - sH * 2.05,
                   app.py + 0.36,
                   app.pz - sH * exOff - cH * 2.05,
-                  app.hyperWarpTimer > 0 ? 0xe879f9 : (app.superDashTimer > 0 ? 0xfef08a : 0xe2e8f0)
+                  app.hyperWarpTimer > 0 ? 0xe879f9 : (app.superDashTimer > 0 ? 0xfef08a : 0xe2e8f0),
+                  !(app.hyperWarpTimer > 0 || app.superDashTimer > 0)
                 );
               });
             }
-            if (spdAbs > 8.5 && envInfo.waterDepth <= 0.05) {
+            // Dust only off the tarmac; paved roads stay clean so the view behind the mount is clear.
+            if (spdAbs > 8.5 && envInfo.waterDepth <= 0.05 && (this.surfKind === 'gravel' || this.surfKind === 'offroad')) {
               const dustHex = this.surfKind === 'gravel' ? 0xd6bfa0 : (this.surfKind === 'offroad' ? 0x86efac : 0xcbd5e1);
               FXPool.spawnDriftPuff(app.px - sH * 1.45, app.py + 0.18, app.pz - cH * 1.45, dustHex);
             }
@@ -1031,7 +1034,7 @@
           const b = world.boss;
           const dx = px - b.x, dz = pz - b.z;
           const dist = Math.hypot(dx, dz);
-          const bossHitR = pRad + 4.35;
+          const bossHitR = pRad + (b.hitR || 4.35);
 
           // A pouncing / gliding monster is out of reach unless the player jumps too.
           const bossAirborne = BossLife.isAirborne(b) && app.py < 1.2;
@@ -1446,7 +1449,7 @@
             const dSq = (px - it.x) * (px - it.x) + (pz - it.z) * (pz - it.z);
             if (dSq < (pRad + 3.35) * (pRad + 3.35)) {
               it.active = false;
-              it.respawn = 9.5 + Math.min(4.5, (app.currentStageStep || 0) * 0.25);
+              it.respawn = 7.0 + Math.min(3.0, (app.currentStageStep || 0) * 0.2);
               it.mesh.visible = false;
 
               // Smash open the Giant '?' Mystery Box with golden/cyan crate splinters!
@@ -1737,14 +1740,16 @@
         }
       },
 
-      spawnDamageSmoke(x, y, z, hexColor) {
+      spawnDamageSmoke(x, y, z, hexColor, light) {
         for (let i = 0; i < this.smokePuffs.length; i++) {
           const sm = this.smokePuffs[i];
           if (sm.life > 0) continue;
           sm.mesh.position.set(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6);
           sm.mesh.material.color.setHex(hexColor || 0x475569);
-          sm.mesh.material.opacity = 0.68;
-          sm.mesh.scale.setScalar(0.55);
+          // light = exhaust wisp: faint and small so it never clouds the view around the mount.
+          sm.mesh.material.opacity = light ? 0.22 : 0.68;
+          sm.mesh.scale.setScalar(light ? 0.22 : 0.55);
+          sm.light = !!light;
           sm.mesh.visible = true;
           sm.vx = (Math.random() - 0.5) * 2.2;
           sm.vy = 2.6 + Math.random() * 2.4;
@@ -1939,8 +1944,8 @@
           sm.mesh.position.x += sm.vx * dt;
           sm.mesh.position.y += sm.vy * dt;
           sm.mesh.position.z += sm.vz * dt;
-          sm.mesh.scale.setScalar(0.55 + p * 2.15);
-          sm.mesh.material.opacity = (1.0 - p) * 0.62;
+          sm.mesh.scale.setScalar(sm.light ? (0.22 + p * 0.8) : (0.55 + p * 2.15));
+          sm.mesh.material.opacity = (1.0 - p) * (sm.light ? 0.22 : 0.62);
         }
 
         const showAero3D = (app.mode === 'driving' || app.mode === 'highlightReplay') && (kmh > 62 || app.superDashTimer > 0 || app.boostTimer > 0);

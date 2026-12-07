@@ -179,6 +179,8 @@
       'seoul-yeouido':       { asset: 'lyria_bgm_asia_neon',        rate: 1.00, ko: '네오 서울 한강 사이버 신스',    en: 'Neo-Seoul Han River Synth',   notes: [523.25, 587.33, 659.25, 783.99, 1046.5] },
       'seoul-gwanghwamun':   { asset: 'lyria_combat_bgm',           rate: 0.99, ko: '광화문 화차 배틀 비트',         en: 'Gwanghwamun Battle Drive',    notes: [440.00, 523.25, 587.33, 659.25, 880.00] },
       'busan-haeundae':      { asset: 'lyria_bgm_coastal_festival', rate: 1.03, ko: '해운대 오션 브리즈 그루브',     en: 'Haeundae Ocean Groove',       notes: [587.33, 739.99, 880.00, 1174.66] },
+      'antarctica-final':    { asset: 'lyria_combat_bgm',           rate: 1.06, ko: '남극 최종 결전 테마',          en: 'Antarctic Final Battle',      notes: [329.63, 392.0, 493.88, 659.25] },
+      'bonus-escape':        { asset: 'lyria_bgm_americas_rush',    rate: 1.08, ko: '사막 탈출 러시',               en: 'Desert Escape Rush',          notes: [440.0, 523.25, 659.25, 880.0] },
       'training-ground':     { asset: 'lyria_combat_bgm',           rate: 0.96, ko: '한려수도 거북선 진격 테마',     en: 'Tongyeong Ironclad Pulse',    notes: [392.00, 440.00, 523.25, 587.33, 783.99] },
       'tokyo-minato':        { asset: 'lyria_bgm_asia_neon',        rate: 1.04, ko: '도쿄 네온 메카 하이퍼비트',     en: 'Tokyo Neon Mecha Beat',       notes: [659.25, 698.46, 880.00, 987.77, 1318.5] },
       'paris-eiffel':        { asset: 'lyria_bgm_euro_grand',       rate: 1.00, ko: '파리 에펠 일렉트로 그랑프리',   en: 'Paris Boulevard Electro',     notes: [523.25, 659.25, 783.99, 987.77] },
@@ -320,19 +322,6 @@
         ]
       },
       {
-        id: 'tuscany-countryside', flag: '🇮🇹', name: '토스카나 시골길·발도르차', nameEn: 'Tuscany Countryside', lat: 43.0642, lon: 11.5584, utcOffsetH: 1,
-        heroKind: 'countryside', regionType: 'countryside', waterSide: 'south', waterKind: 'river', floraKind: 'stone_pine',
-        groundHex: 0x5c7c38, taxiHex: 0xfef3c7, busHex: 0xb45309,
-        boss: { kind: 'bosozoku_gt', cityTheme: 'tuscany_windmill', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🚜', name: '토스카나 풍차 시즈트랙터', nameEn: 'Tuscan Windmill Siege Rig', primaryHex: 0xd97706, accentHex: 0xfef08a, baseMps: 29.6, spdPct: 86, armPct: 88 },
-        attractions: [
-          { kind: 'moulin_windmill', icon: '🌾', name: '발도르차풍차', nameEn: 'Country Mill', x: 96, z: -68 },
-          { kind: 'roman_triumph_arch', icon: '🏛️', name: '피엔차석문', nameEn: 'Pienza Gate', x: -132, z: -58 },
-          { kind: 'castel_sant_angelo', icon: '🏰', name: '몬탈치노고성', nameEn: 'Hilltop Fort', x: 138, z: 86 },
-          { kind: 'trevi_fountain', icon: '⛲', name: '시골마을샘터', nameEn: 'Village Well', x: -142, z: 88 },
-          { kind: 'seine_bateau_pier', icon: '🌉', name: '오르차돌다리', nameEn: 'Orcia Creek', x: 18, z: 142 }
-        ]
-      },
-      {
         id: 'singapore-marina', flag: '🇸🇬', name: '싱가포르·마리나베이', nameEn: 'Singapore Marina Bay', lat: 1.2841, lon: 103.8598, utcOffsetH: 8,
         heroKind: 'modern', waterSide: 'south', waterKind: 'ocean', floraKind: 'tropical_palm',
         groundHex: 0x1e4638, taxiHex: 0x38bdf8, busHex: 0x10b981,
@@ -424,6 +413,31 @@
         ]
       };
 
+
+    // Final battle: unlocked after every city is cleared. A frozen circuit at McMurdo Sound with
+    // a giant three-phase monster (see FinalBossDirector).
+    const FINAL_CITY = {
+        id: 'antarctica-final', isFinal: true, noOsm: true, plainGround: true, circuit: 'final', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 75,
+        flag: '🇦🇶', name: '남극 최종 결전', nameEn: 'Antarctica: Final Battle', lat: -77.846, lon: 166.676, utcOffsetH: 13,
+        heroKind: 'countryside', regionType: 'mountain_pass', waterSide: 'north', waterKind: 'ocean', floraKind: 'pine_tree',
+        groundHex: 0xeef2f7, taxiHex: 0x38bdf8, busHex: 0x6366f1,
+        boss: { kind: 'phantom_royale', cityTheme: 'antarctic_titan', locomotion: 'walker_legs', canTransform: true, weaponKind: 'plasma', emoji: '🧊', name: '빙하 제왕 크라이오 타이탄', nameEn: 'Cryo Titan, Glacier King', primaryHex: 0xbae6fd, accentHex: 0x6366f1, baseMps: 31.2, spdPct: 97, armPct: 99, scaleMult: 1.5, hpMult: 2.1, isFinal: true },
+        attractions: [
+          { kind: 'hansando_lighthouse', icon: '📡', name: '남극 기지', nameEn: 'Polar Base', x: 120, z: -80 }
+        ]
+      };
+
+    // Bonus stage (once, after the fifth city): the monster chases YOU; survive the clock.
+    const BONUS_CITY = {
+        id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'clear', stageSec: 32,
+        flag: '💨', name: '보너스: 몬스터 탈출', nameEn: 'Bonus: Monster Escape', lat: 36.46, lon: -116.87, utcOffsetH: -8,
+        heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'palm_tree',
+        groundHex: 0xd9a066, taxiHex: 0xf97316, busHex: 0xeab308,
+        boss: { kind: 'monster_cab', cityTheme: 'desert_rhino', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🦏', name: '사막 폭주 코뿔소 트럭', nameEn: 'Desert Rhino Truck', primaryHex: 0xb45309, accentHex: 0xfacc15, baseMps: 30, spdPct: 95, armPct: 90 },
+        attractions: [
+          { kind: 'hansando_lighthouse', icon: '🏜️', name: '사막 관측소', nameEn: 'Desert Station', x: 150, z: -90 }
+        ]
+      };
 
     // =========================================================================
     // 3. 5 HIGH-SPEED MOUNTS (Hippo swims across ALL water depths freely!)

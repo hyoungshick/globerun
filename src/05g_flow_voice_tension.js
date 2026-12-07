@@ -263,6 +263,11 @@
           this.startRampage();
           return;
         }
+        if (app.activeCity && app.activeCity.isBonus) {
+          const stage = app.activeCity.bonusKind === 'rings' ? RingRush : BonusEscape;
+          if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage));
+          return;
+        }
         if (window.__qaSkipFlow) {
           app.phase = 'chase';
           enterBossIntroCutscene();
@@ -488,7 +493,7 @@
       },
 
       // True while the timer and the monster are on hold.
-      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training' || app.phase === 'trainchase'; },
+      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'bonusintro' || app.phase === 'pick'; },
       holdsBoss() { return app.phase === 'countdown' || app.phase === 'training'; },
       holdsThrottle() { return false; },
 
@@ -845,7 +850,6 @@
       'nyc-manhattan': ['car', '바둑판 애비뉴', 'Grid avenues'],
       'rome-colosseum': ['horse', '검투사의 도시', 'City of gladiators'],
       'san-francisco-gg': ['dino', '언덕과 큰 점프', 'Hills and big jumps'],
-      'tuscany-countryside': ['horse', '비포장 시골길', 'Dirt country roads'],
       'singapore-marina': ['hippo', '마리나 베이 물길', 'Marina Bay waterways'],
       'dubai-downtown': ['car', '초고속 하이웨이', 'High-speed highways'],
       'cairo-giza': ['dino', '사막과 피라미드', 'Desert and pyramids'],
@@ -990,6 +994,9 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
+        if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) {
+          app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
+        }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         if (!this.done() && !app.activeCity.isTutorial) { await this.start(); return; }
         await launchDiveIntoCity();
