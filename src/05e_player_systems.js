@@ -3,7 +3,8 @@
     //     mobile control layout.
     //     PlayerCondition : lost hearts turn into readable breakdown (smoke,
     //                       steering pull, power sputter) instead of only a number.
-    //     MountSkills     : one active skill per mount on [E] / the ✦ button.
+    //     MountSkills     : one active skill per mount, fired by pressing both steering
+    //                       directions together (◀+▶ seam on touch, ←+→ on keys; E also works).
     //     CoachTutorial   : first stage only, slow-motion prompts for steer,
     //                       jump, dash, skill and ramming, then never again.
     // =========================================================================
@@ -114,10 +115,32 @@
           }
         }
         if (CoachTutorial.active) CoachTutorial.notify('skill');
+        ['hudSkillBtn', 'mSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { el.classList.remove('skill-fired'); void el.offsetWidth; el.classList.add('skill-fired'); } });
         this.syncButton();
       },
 
+      // Skill input = both steering directions pressed together (within 250 ms of each other).
+      // Press times come from the input events themselves (noteSteerPress), so frame rate,
+      // slow motion or hit-stop never widen the window. Holding one direction and later adding
+      // the other (a correction) does not fire.
+      _lAt: -1e9, _rAt: -1e9, _comboLatch: false,
+      noteSteerPress(side) {
+        if (side === 'left') this._lAt = performance.now(); else this._rAt = performance.now();
+      },
+      pollCombo() {
+        const l = !!(app.keys.left || app.touch.left), r = !!(app.keys.right || app.touch.right);
+        if (l && r) {
+          if (!this._comboLatch && Math.abs(this._lAt - this._rAt) <= 250) {
+            this._comboLatch = true;
+            this.activate();
+          }
+        } else {
+          this._comboLatch = false;
+        }
+      },
+
       update(dt) {
+        this.pollCombo();
         if (this.cdLeft > 0) this.cdLeft = Math.max(0, this.cdLeft - dt);
         if (this.ramTimer > 0) this.ramTimer -= dt;
         if (this.bulldozeTimer > 0) {
@@ -281,7 +304,7 @@
           case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절하세요. 가속은 자동입니다.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿉니다.') };
           case 1: return { badge: touch ? '⬆' : 'SPACE', msg: touch ? (en ? 'Tap ⬆ to JUMP over the ramp!' : '⬆ 버튼을 톡! 경사로에서 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
           case 2: return { badge: touch ? '⚡' : 'SPACE ×2', msg: touch ? (en ? 'Hold ⚡ to DASH (needs 30 BP).' : '⚡ 버튼을 눌러 대쉬! (BP 30 이상 필요)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
-          case 3: return { badge: touch ? sk.icon : 'E', msg: (en ? `Skill: ${sk.en}. ${sk.descEn}` : `스킬 ${sk.ko}: ${sk.descKo}`) + (touch ? (en ? ' (tap ✦)' : ' (✦ 버튼)') : (en ? ' (press E)' : ' (E 키)')) };
+          case 3: return { badge: touch ? '◀ + ▶' : '← + →', msg: (en ? `Skill ${sk.icon} ${sk.en}: ${sk.descEn}` : `스킬 ${sk.icon} ${sk.ko}: ${sk.descKo}`) + (touch ? (en ? ' Press ◀ ▶ together!' : ' ◀ ▶ 를 동시에 누르세요!') : (en ? ' Press ← → together!' : ' ← → 를 동시에 누르세요!')) };
           case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받으세요! 빠를수록 강하고, 경고(⚠️) 기술은 피하세요.' };
           default: return null;
         }
@@ -322,7 +345,7 @@
         el.querySelector('[data-coach-badge]').textContent = tx.badge;
         el.querySelector('[data-coach-msg]').textContent = tx.msg;
         el.querySelector('[data-coach-step]').textContent = `${Math.min(5, this.step + 1)} / 5`;
-        const hi = { 1: 'mJumpBtn', 2: 'mBoostBtn', 3: 'mSkillBtn' }[this.step];
-        ['mJumpBtn', 'mBoostBtn', 'mSkillBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', id === hi); });
+        const hi = { 1: ['mJumpBtn'], 2: ['mBoostBtn'], 3: ['mLeftBtn', 'mRightBtn'] }[this.step] || [];
+        ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       }
     };

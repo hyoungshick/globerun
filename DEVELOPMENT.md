@@ -31,7 +31,7 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 | `05b_render_fx_and_feel.js` | 774줄 | - | `RenderFX`, `SparkFX`, `FeelFX`, `GRADE_SHADER`, `createProceduralSkyMaterial` | HDR 후처리 파이프라인(MSAA, 선택적 블룸, 그레이딩 패스), 환경맵 IBL, 절차적 하늘, 적응형 품질 단계, GPU 스파크, 타격감 이벤트 처리(카메라 롤 셰이크, 반동, FOV 펀치, 보스 피격 섬광, 월드 데미지 숫자, 햅틱) |
 | `05c_traffic_and_difficulty.js` | 369줄 | - | `StageDifficulty`, `TrafficDirector`, `CityTraffic`, `CITY_TRAFFIC_MIX` | 클리어 수에 따른 난이도 곡선(차량 수, 보스 HP·속도·무기 주기, 양보 확률), 다차선 교통과 양보·회피, 시야 밖 재배치, 도시별 교통 수단(스쿠터, 블랙캡, 낙타, 소 등) |
 | `05d_boss_life.js` | 501줄 | - | `BossLife`, `BOSS_PERSONA`, `getBossPersona` | 보스 서스펜션·조향·보행 애니메이션, 눈과 눈썹, 도시별 시그니처 기술(도약, 지그재그, 등껍질, 옆치기, 순간이동, 돌풍), 부품 파손과 엔진 정지 |
-| `05e_player_systems.js` | 328줄 | - | `MountSkills`, `MOUNT_SKILLS`, `PlayerCondition`, `CoachTutorial` | 탈것별 액티브 스킬([E] / ✦), 하트 손실에 따른 고장 단계(연기, 조향 쏠림, 출력 끊김), 첫 플레이 슬로모션 코치 |
+| `05e_player_systems.js` | 328줄 | - | `MountSkills`, `MOUNT_SKILLS`, `PlayerCondition`, `CoachTutorial` | 탈것별 액티브 스킬(좌우 동시 입력, E 키 보조), 하트 손실에 따른 고장 단계(연기, 조향 쏠림, 출력 끊김), 첫 플레이 슬로모션 코치 |
 | `05f_live_atmosphere_and_transit.js` | 333줄 | - | `LiveAtmosphere`, `StageTransit` | 도시 현지 시각·날씨 반영(창문 조명, 가로등 빛웅덩이, 전조등, 뇌우 번개, LIVE 알약), 클리어 후 지구본 비행기 이동과 다음 도시 백그라운드 로딩 |
 | `06_live_api_gameloop_bootstrap.js` | 3,030줄 / 143KB | 9,296 | `app`, `syncLiveCityWeatherAndTime`, `onBossBustedVictory`, `renderSpeedStreaksAndPopups`, `tick`, `bootstrap` | 전역 런타임 상태(`app`), Open-Meteo 실시간 현지 시각·날씨 동기화, 랜덤 월드 투어 잠금, 4막 매트릭스 불릿타임 피날레 카메라, 2D HUD 오버레이 렌더링, 60FPS 메인 루프 및 입력 바인딩 |
 
@@ -129,7 +129,7 @@ flowchart TD
 - **도시별 교통:** `CITY_TRAFFIC_MIX[cityId]`에 종류를 추가하고 `CityTraffic.build()`에 메시를 만들면 됩니다. `soft` 종류(스쿠터, 자전거, 동물, 인력거)는 부딪혀도 하트를 잃지 않고 감속만 합니다. 에이전트의 `hitR`, `hitH`가 충돌 반경과 높이를 덮어씁니다.
 - **도로 폭:** 격자 대로는 반폭 15 m(왕복 6차선 30 m, 녹지 중앙분리대), 일반 9.6 m, OSM primary/trunk 14.5 m, secondary 10.4 m, 그 외 8.8 m입니다. 중앙분리대는 시각 요소라 통과할 수 있고, 트램 노선에는 놓지 않습니다.
 - **보스 생동감:** `BossLife.attach()`가 스폰 직후 바퀴마다 조향·서스펜션 피벗을 끼우고 차체 앞면에 눈을 붙입니다. `updateAI()`가 기술과 고장을, `animate()`가 시각 효과를 담당하며 `updateRunawayBossAI()`와 인트로에서 호출됩니다. 공중에 뜬 보스(`isAirborne`)는 플레이어가 점프하지 않으면 맞지 않고, 등껍질 기술 중에는 정면 0.35배, 뒤·옆 1.6배 피해입니다(`damageMult`). HP 50%에서 바퀴 하나가 떨어지거나 다리 하나가 부러지고, 25% 이하에서는 주기적으로 1.2초 엔진이 멈춥니다(피해 1.35배).
-- **탈것 스킬:** 오픈카 니트로 램(무료 니트로 + 타격 1.5배), 자전거 고스트 위브(3초 차량 통과, 스침 BP 2배), 말 천마 도약, 하마 불도저(3초 무적 돌진), 공룡 포효(교통 날림 + 보스 1.5초 기절). 재사용 대기시간은 `MOUNT_SKILLS[*].cd`, 효과는 `MountSkills.activate()`에 있습니다.
+- **탈것 스킬:** 오픈카 니트로 램(무료 니트로 + 타격 1.5배), 자전거 고스트 위브(3초 차량 통과, 스침 BP 2배), 말 천마 도약, 하마 불도저(3초 무적 돌진), 공룡 포효(교통 날림 + 보스 1.5초 기절). 재사용 대기시간은 `MOUNT_SKILLS[*].cd`, 효과는 `MountSkills.activate()`에 있습니다. 전용 버튼은 없고 좌우 방향을 250 ms 안에 함께 누르면 발동합니다(키보드 ←+→, 터치는 ◀ ▶ 사이 이음매를 엄지로 누르거나 두 손가락). 누른 시각은 입력 이벤트에서 `MountSkills.noteSteerPress()`로 기록하므로 프레임 속도나 슬로모션과 무관하고, 한쪽을 누른 채 반대쪽을 나중에 더하는 보정 조향은 발동하지 않습니다. 터치 조향 패드는 `bindSteerPad()`가 좌표로 구역을 판정해 엄지를 밀어 방향을 바꿀 수 있습니다. 화면의 ✦ 원형 표시는 쿨다운 게이지일 뿐 버튼이 아닙니다.
 - **고장 단계:** 잃은 하트 비율 25%/50%/75%에서 연기, 조향 쏠림과 최고속도 5% 감소, 3~5초마다 0.38초 출력 끊김과 10% 감소가 붙습니다. 하트 아이템으로 회복하면 단계도 내려갑니다.
 - **코치:** `localStorage('globerun_coach_v1')`가 없을 때 첫 스테이지에서 조향 → 점프(경사로 앞 0.4배 슬로모션) → 대쉬 → 스킬 → 들이받기 순으로 안내합니다. 슬로모션 동안 스테이지 타이머는 멈춥니다. `?coach=1`로 다시 볼 수 있습니다.
 - **실시간 분위기:** 도시를 고르면 오프라인이어도 현지 시각으로 낮·저녁·밤이 정해지고, 온라인이면 Open-Meteo 날씨 코드가 비·눈·뇌우·흐림으로 반영됩니다. 밤에는 파사드 텍스처와 같은 배치의 야간 마스크가 emissive로 켜지고 가로등, 빛웅덩이, 교통 전조등·후미등, 플레이어 스포트라이트가 밝아집니다.

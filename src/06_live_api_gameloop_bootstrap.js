@@ -944,7 +944,8 @@
       const d = MOUNT_SKILLS[app.mountId];
       if (!box || !d) return;
       const en = app.lang === 'en';
-      box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'SKILL' : '스킬'}: ${en ? d.en : d.ko}`;
+      const chord = CoachTutorial.isTouch() ? '◀+▶' : '←+→';
+      box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'SKILL' : '스킬'} (${chord}): ${en ? d.en : d.ko}`;
       box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
       box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
       box.querySelector('[data-msi-stat]').textContent = en ? d.statEn : d.statKo;
@@ -3195,6 +3196,8 @@
         const c = e.code;
         if (c === 'ArrowUp' || c === 'KeyW') app.keys.up = true;
         if (c === 'ArrowDown' || c === 'KeyS') app.keys.down = true;
+        if ((c === 'ArrowLeft' || c === 'KeyA') && !e.repeat) MountSkills.noteSteerPress('left');
+        if ((c === 'ArrowRight' || c === 'KeyD') && !e.repeat) MountSkills.noteSteerPress('right');
         if (c === 'ArrowLeft' || c === 'KeyA') app.keys.left = true;
         if (c === 'ArrowRight' || c === 'KeyD') app.keys.right = true;
         if (c === 'KeyE' && !e.repeat) MountSkills.activate();
@@ -3238,8 +3241,39 @@
         el.addEventListener('pointerleave', () => set(false));
         el.addEventListener('pointercancel', () => set(false));
       }
-      bindTouch('mLeftBtn', 'left');
-      bindTouch('mRightBtn', 'right');
+      // Steering pad: zone-based multi-touch. A thumb on the seam between ◀ and ▶ (or two fingers)
+      // presses both at once = mount skill; sliding the thumb across steers without lifting.
+      (function bindSteerPad() {
+        const lb = document.getElementById('mLeftBtn'), rb = document.getElementById('mRightBtn');
+        if (!lb || !rb) return;
+        const row = lb.parentElement;
+        const ptrs = new Map();
+        const zoneAt = (x) => {
+          const a = lb.getBoundingClientRect(), b = rb.getBoundingClientRect();
+          const mid = (a.right + b.left) / 2;
+          if (Math.abs(x - mid) <= 16) return 'both';
+          return x < mid ? 'left' : 'right';
+        };
+        const sync = () => {
+          let l = false, r = false;
+          ptrs.forEach((z) => { if (z === 'left' || z === 'both') l = true; if (z === 'right' || z === 'both') r = true; });
+          if (l && !app.touch.left) MountSkills.noteSteerPress('left');
+          if (r && !app.touch.right) MountSkills.noteSteerPress('right');
+          app.touch.left = l; app.touch.right = r;
+          lb.classList.toggle('pressed', l); rb.classList.toggle('pressed', r);
+        };
+        row.style.touchAction = 'none';
+        row.addEventListener('pointerdown', (e) => {
+          e.preventDefault(); SoundStudio.unlock();
+          try { row.setPointerCapture(e.pointerId); } catch (err) {}
+          ptrs.set(e.pointerId, zoneAt(e.clientX)); sync();
+        });
+        row.addEventListener('pointermove', (e) => { if (ptrs.has(e.pointerId)) { ptrs.set(e.pointerId, zoneAt(e.clientX)); sync(); } });
+        const end = (e) => { ptrs.delete(e.pointerId); sync(); };
+        row.addEventListener('pointerup', end);
+        row.addEventListener('pointercancel', end);
+        row.addEventListener('lostpointercapture', end);
+      })();
       bindTouch('mGasBtn', 'up');
       bindTouch('mBrakeBtn', 'down');
 
@@ -3257,8 +3291,6 @@
         boostBtn.addEventListener('pointercancel', stopBoost);
       }
 
-      const skillBtns = ['mSkillBtn', 'hudSkillBtn'].map((id) => document.getElementById(id)).filter(Boolean);
-      skillBtns.forEach((el) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); SoundStudio.unlock(); MountSkills.activate(); }));
       const tcRetry = document.getElementById('transitRetryBtn');
       if (tcRetry) tcRetry.addEventListener('click', () => StageTransit.requestAbort('retry'));
       const tcGlobe = document.getElementById('transitGlobeBtn');

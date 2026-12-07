@@ -247,6 +247,11 @@
     }
     .skill-btn.skill-ready { box-shadow: 0 0 0 3px #fde047, 0 0 18px #facc15, 0 5px 0 #3a1b05; animation: skillReady 1.2s ease-in-out infinite; }
     .skill-btn:active { transform: scale(0.94); }
+    .skill-indicator { pointer-events: none; }
+    .skill-btn.hidden { display: none; }
+    .mobile-ctl button.pressed { transform: translateY(3px) scale(0.96); filter: brightness(1.12); }
+    .skill-indicator.skill-fired { animation: skillFired 0.35s ease-out; }
+    @keyframes skillFired { 0% { transform: scale(1.35); filter: brightness(1.8); } 100% { transform: scale(1); filter: none; } }
     .skill-cd-label { font-size: 9px; line-height: 1; margin-top: 2px; text-shadow: 0 1px 0 #000; white-space: nowrap; max-width: 4.2rem; overflow: hidden; }
     @keyframes skillReady { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
     .coach-pulse { animation: coachPulse 0.8s ease-in-out infinite; box-shadow: 0 0 0 4px #f43f5e, 0 0 24px #fb7185 !important; }
@@ -707,20 +712,23 @@
       <div id="transientSub" class="text-[10px] font-black text-amber-800"></div>
     </div>
 
-    <!-- Mobile Touch Controls: big thumb zones, auto-gas by default (GO hidden), skill button -->
-    <div id="mSteerPad" class="mobile-ctl hidden fixed bottom-36 left-2 gap-2 pointer-events-auto">
-      <button id="mLeftBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">◀</button>
-      <button id="mRightBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">▶</button>
+    <!-- Mobile Touch Controls: big thumb zones, auto-gas by default (GO hidden).
+         The mount skill has no button of its own: press ◀ and ▶ together (one thumb across both). -->
+    <div id="mSteerPad" class="mobile-ctl hidden fixed bottom-36 left-2 flex-col items-center gap-1.5 pointer-events-auto">
+      <div id="mSkillBtn" class="skill-btn skill-indicator w-14 h-14 rounded-full font-arcade text-lg select-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">◀+▶</span></div>
+      <div class="flex gap-1.5">
+        <button id="mLeftBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">◀</button>
+        <button id="mRightBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">▶</button>
+      </div>
     </div>
     <div id="mActionPad" class="mobile-ctl hidden fixed bottom-36 right-2 grid-cols-2 gap-2 pointer-events-auto">
-      <button id="mSkillBtn" type="button" class="skill-btn w-16 h-16 rounded-full font-arcade text-xl select-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span></button>
       <button id="mBoostBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⚡</button>
-      <button id="mBrakeBtn" type="button" class="gold-btn w-16 h-12 rounded-2xl font-arcade text-sm select-none">▼</button>
       <button id="mJumpBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⬆</button>
+      <button id="mBrakeBtn" type="button" class="gold-btn col-span-2 h-11 rounded-2xl font-arcade text-sm select-none">▼</button>
       <button id="mGasBtn" type="button" class="hidden gold-btn col-span-2 h-12 rounded-2xl font-arcade text-sm select-none">GO</button>
     </div>
-    <!-- Desktop skill button ([E]) -->
-    <button id="hudSkillBtn" type="button" class="skill-btn hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl pointer-events-auto flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-1 -left-1 bg-black/70 text-amber-200 text-[9px] rounded px-1">E</span></button>
+    <!-- Desktop skill gauge (not a button): ← + → together, or E -->
+    <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">← + →</span></div>
 
     <!-- First-run coach -->
     <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl max-w-[92vw] pointer-events-auto">
