@@ -293,3 +293,11 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
   - State in localStorage `globerun_special_v1` and the cloud save (`special`).
 - Water: `WaterSplashFX` sprays droplets and foam rings while driving through water, with a tall burst on entry or landing. The ocean shader has a swell rolling toward the beach with breaking white crests (`uSwell`, `uShoreSide`).
 - Road views stay clear: no dust on paved roads, faint car exhaust, no launch wheelspin smoke.
+
+## Round 10
+
+- Leftover Yeouido and Tuscany mentions removed (ending credits, lookup tables).
+- Comic hit words are lettering only; a hollow shock ring marks the impact point.
+- `RamCombo` (05e): a clean ram within 3.5 s of the previous one extends the chain; damage ×(1 + 0.15 per link, max ×1.6). Taking a hit or letting the bar run out ends it. Replaces the old `app.hitCombo` bonus.
+- Each stage starts with 10 s of free driving (`StageFlow.cruiseDur = 10`), then WARNING and the monster's entrance; the mount is silent during the entrance.
+- `TimeUpFX` (06): on time up the scene slows and drains of colour under a TIME UP slam and a falling buzzer for 2.6 s, then the result poster asks "다시 도전하겠습니까?". The poster has two buttons: after a loss ▶ retry and 🌍; after a win ▶ next and 🌍.

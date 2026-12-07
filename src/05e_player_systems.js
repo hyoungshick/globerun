@@ -104,6 +104,48 @@
         el.style.setProperty('--rot', ((Math.random() - 0.5) * 24).toFixed(1) + 'deg');
         document.body.appendChild(el);
         setTimeout(() => el.remove(), kind === 'crit' ? 1300 : 800);
+        // Outline shock ring at the impact point (no fill, so nothing gets covered).
+        const ring = document.createElement('div');
+        ring.className = 'comic-ring';
+        ring.style.left = el.style.left; ring.style.top = el.style.top;
+        document.body.appendChild(ring);
+        setTimeout(() => ring.remove(), 480);
+      },
+      word(x, y, z, text, kind) {
+        const n = this._n; this.show(x, y, z, kind || 'combo');
+        const els = document.querySelectorAll('.comic-hit');
+        const last = els[els.length - 1];
+        if (last && this._n === n + 1) last.textContent = text;
+      }
+    };
+
+    // Ram combo: every clean ram within 3.5 s of the previous one extends the chain, and each
+    // link hits harder (+15% per link, up to +60% from the 5th hit on). Taking damage or letting
+    // the window run out ends the chain. A HUD bar shows the time left to land the next ram.
+    const RamCombo = {
+      count: 0, left: 0, WINDOW: 3.5,
+      onHit() {
+        this.count = this.left > 0 ? this.count + 1 : 1;
+        this.left = this.WINDOW;
+        this._ui();
+        return this.mult();
+      },
+      mult() { return 1 + 0.15 * Math.min(4, Math.max(0, this.count - 1)); },
+      reset() { this.count = 0; this.left = 0; this._ui(); },
+      update(dt) {
+        if (this.left <= 0) return;
+        this.left -= dt;
+        if (this.left <= 0) { if (this.count >= 2) FXPool.addFloatingText(app.lang === 'en' ? `${this.count} HIT COMBO END` : `${this.count}연속 콤보 종료`, '#94a3b8'); this.reset(); }
+        else this._ui();
+      },
+      _ui() {
+        let el = document.getElementById('comboPrompt');
+        if (!el) { el = document.createElement('div'); el.id = 'comboPrompt'; el.className = 'hidden'; document.body.appendChild(el); }
+        if (this.left <= 0 || this.count < 1) { el.classList.add('hidden'); return; }
+        const en = app.lang === 'en';
+        el.innerHTML = `<div class="cp-count">${this.count >= 2 ? `${this.count} HIT COMBO <b>×${this.mult().toFixed(2)}</b>` : (en ? 'Ram again for a COMBO!' : '다시 들이받으면 콤보!')}</div>` +
+          `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.WINDOW * 100).toFixed(0)}%"></i></div>`;
+        el.classList.remove('hidden');
       }
     };
 
@@ -212,6 +254,7 @@
       def() { return MOUNT_SKILLS[app.mountId] || MOUNT_SKILLS.car; },
 
       reset() {
+        RamCombo.reset();
         this.cdLeft = 3; this.ramTimer = 0; this.bulldozeTimer = 0;
         this._setGhost(false); this.ghostTimer = 0;
         this.syncButton();
@@ -354,6 +397,7 @@
       },
 
       update(dt) {
+        RamCombo.update(dt);
         if (this.sideCd > 0) this.sideCd = Math.max(0, this.sideCd - dt);
         if (this.sideRamT > 0) this.sideRamT = Math.max(0, this.sideRamT - dt);
         if (this.perfectT > 0) this.perfectT = Math.max(0, this.perfectT - dt);

@@ -481,12 +481,22 @@
     #itemRoulette .ir-desc:empty { display: none; }
     @keyframes irWin { 0% { transform: scale(1.5); } 60% { transform: scale(0.95); } 100% { transform: scale(1.12); } }
 
+    /* Comic hit words: lettering only (no backdrop) so the monster and the impact stay visible. */
     .comic-hit { position: fixed; z-index: 32; pointer-events: none; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); font-family: 'Black Han Sans', 'Bangers', 'Arial Black', sans-serif; font-size: clamp(30px, 6vw, 54px); color: #fde047; letter-spacing: 0.02em;
-      -webkit-text-stroke: 3px #1e1b4b; text-shadow: 4px 4px 0 #ef4444, 7px 7px 0 #1e1b4b; padding: 14px 26px; animation: comicPop 0.8s cubic-bezier(.2,1.6,.4,1) forwards; }
-    .comic-hit::before { content: ''; position: absolute; inset: -6px -10px; z-index: -1; background: #fff; clip-path: polygon(50% 0%, 61% 22%, 86% 8%, 78% 34%, 100% 42%, 80% 56%, 94% 82%, 66% 72%, 54% 100%, 44% 76%, 16% 92%, 24% 64%, 0% 52%, 20% 38%, 8% 12%, 36% 24%); opacity: 0.95; }
+      -webkit-text-stroke: 2.5px #1e1b4b; paint-order: stroke fill; text-shadow: 3px 3px 0 #ef4444, 5px 5px 0 rgba(30,27,75,0.85); animation: comicPop 0.8s cubic-bezier(.2,1.6,.4,1) forwards; white-space: nowrap; }
     .comic-big { font-size: clamp(38px, 8vw, 70px); color: #fb923c; }
-    .comic-crit { font-size: clamp(46px, 10vw, 92px); color: #fef08a; text-shadow: 5px 5px 0 #dc2626, 9px 9px 0 #1e1b4b; animation: comicPop 1.3s cubic-bezier(.2,1.6,.4,1) forwards; }
-    .comic-crit::before { background: #f43f5e; }
+    .comic-crit { font-size: clamp(46px, 10vw, 92px); color: #fef08a; text-shadow: 4px 4px 0 #dc2626, 7px 7px 0 rgba(30,27,75,0.85); animation: comicPop 1.3s cubic-bezier(.2,1.6,.4,1) forwards; }
+    .comic-combo { font-size: clamp(26px, 5vw, 44px); color: #67e8f9; text-shadow: 3px 3px 0 #1d4ed8, 5px 5px 0 rgba(30,27,75,0.85); }
+    .comic-ring { position: fixed; z-index: 31; pointer-events: none; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 9999px; border: 5px solid rgba(255,255,255,0.95); box-shadow: 0 0 18px 4px rgba(253,224,71,0.8); animation: comicRing 0.45s ease-out forwards; }
+    @keyframes comicRing { from { transform: scale(0.3); opacity: 1; } to { transform: scale(4.2); opacity: 0; border-width: 1px; } }
+    #comboPrompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); z-index: 30; pointer-events: none; text-align: center; font-family: 'Black Han Sans', 'Arial Black', sans-serif; color: #fff; }
+    #comboPrompt.hidden { display: none; }
+    #comboPrompt .cp-keys { font-size: clamp(30px, 6vw, 48px); letter-spacing: 0.25em; text-shadow: 0 3px 0 #0f172a, 0 0 16px #22d3ee; }
+    #comboPrompt .cp-keys b { color: #fde047; }
+    #comboPrompt .cp-count { font-size: clamp(18px, 3vw, 26px); color: #67e8f9; text-shadow: 0 2px 0 #0f172a; }
+    #comboPrompt .cp-count b { color: #fde047; }
+    #comboPrompt .cp-bar { width: 180px; height: 6px; margin: 4px auto 0; border-radius: 4px; background: rgba(15,23,42,0.6); overflow: hidden; }
+    #comboPrompt .cp-bar i { display: block; height: 100%; background: linear-gradient(90deg, #22d3ee, #fde047); }
     @keyframes comicPop { 0% { transform: translate(-50%, -50%) rotate(var(--rot)) scale(0.2); opacity: 0; } 18% { transform: translate(-50%, -50%) rotate(var(--rot)) scale(1.25); opacity: 1; } 32% { transform: translate(-50%, -50%) rotate(var(--rot)) scale(1); } 75% { opacity: 1; } 100% { transform: translate(-50%, -62%) rotate(var(--rot)) scale(1.05); opacity: 0; } }
 
     .intro-caption-pop { animation: introCapPop 0.55s cubic-bezier(.2,1.5,.4,1); color: #fecaca !important; }
@@ -588,6 +598,16 @@
     #phaseBanner .pb-top { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 28px); letter-spacing: 0.3em; color: #fff; text-shadow: 0 2px 8px #000; }
     #phaseBanner .pb-main { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(34px, 7vw, 72px); text-shadow: 0 4px 0 #0f172a, 0 0 28px currentColor; }
     #phaseBanner.pb-2 .pb-main { color: #93c5fd; } #phaseBanner.pb-3 .pb-main { color: #fda4af; }
+
+    #timeUpOverlay { position: fixed; inset: 0; z-index: 45; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(15,23,42,0) 30%, rgba(15,23,42,0.6) 100%); opacity: 0; }
+    #timeUpOverlay.hidden { display: none; }
+    #timeUpOverlay.tu-show { animation: tuFade 0.4s ease-out forwards; }
+    #timeUpOverlay .tu-word { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(64px, 14vw, 150px); color: #f8fafc; letter-spacing: 0.08em; text-shadow: 0 6px 0 #7f1d1d, 0 0 40px rgba(239,68,68,0.8); animation: tuSlam 0.7s cubic-bezier(.2,1.5,.4,1) both; }
+    #timeUpOverlay .tu-sub { margin-top: 8px; font-weight: 900; font-size: clamp(14px, 2.4vw, 20px); color: #fecaca; text-shadow: 0 2px 8px #000; opacity: 0; animation: tuFade 0.6s ease-out 0.9s forwards; }
+    @keyframes tuSlam { 0% { transform: scale(2.4); opacity: 0; filter: blur(8px); } 60% { transform: scale(0.94); opacity: 1; filter: blur(0); } 100% { transform: scale(1); } }
+    @keyframes tuFade { to { opacity: 1; } }
+    #resRetryAsk { margin-top: 10px; font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 20px; color: #fde68a; text-shadow: 0 2px 0 #451a03; }
+    #resRetryAsk.hidden { display: none; }
 </style>
 
   <meta name="description" content="GlobeRun — 전 세계 17개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
@@ -1328,10 +1348,10 @@
         <div class="space-y-1.5 text-amber-100/90 text-sm">
           <div class="text-xs font-arcade tracking-widest text-amber-400">WORLD TOUR REGIONS CONQUERED</div>
           <div class="text-xs sm:text-sm leading-relaxed text-slate-200">
-            🇰🇷 Seoul Yeouido · 🇰🇷 Seoul Gwanghwamun · 🇰🇷 Busan Haeundae · 🇯🇵 Tokyo Minato · 🇨🇳 Shanghai Bund<br/>
+            🇰🇷 Seoul Gwanghwamun · 🇰🇷 Busan Haeundae · 🇯🇵 Tokyo Minato · 🇨🇳 Shanghai Bund<br/>
             🇸🇬 Singapore Marina Bay · 🇦🇺 Sydney Harbour · 🇦🇪 Dubai · 🇪🇬 Cairo Giza · 🇿🇦 Cape Town<br/>
-            🇫🇷 Paris Eiffel · 🇬🇧 London Big Ben · 🇮🇹 Rome Colosseum · 🇮🇹 Tuscany Countryside<br/>
-            🇺🇸 NYC Manhattan · 🇺🇸 San Francisco Golden Gate · 🇧🇷 Rio Copacabana
+            🇫🇷 Paris Eiffel · 🇬🇧 London Big Ben · 🇮🇹 Rome Colosseum<br/>
+            🇺🇸 NYC Manhattan · 🇺🇸 San Francisco Golden Gate · 🇧🇷 Rio Copacabana<br/>🇦🇶 Antarctica Final Battle
           </div>
         </div>
 
@@ -1573,7 +1593,6 @@
 
     // City BGM profiles (chase cities + training ground) Gemini Lyria BGM Profiles!
     const CITY_BGM_PROFILES = {
-      'seoul-yeouido':       { asset: 'lyria_bgm_asia_neon',        rate: 1.00, ko: '네오 서울 한강 사이버 신스',    en: 'Neo-Seoul Han River Synth',   notes: [523.25, 587.33, 659.25, 783.99, 1046.5] },
       'seoul-gwanghwamun':   { asset: 'lyria_combat_bgm',           rate: 0.99, ko: '광화문 화차 배틀 비트',         en: 'Gwanghwamun Battle Drive',    notes: [440.00, 523.25, 587.33, 659.25, 880.00] },
       'busan-haeundae':      { asset: 'lyria_bgm_coastal_festival', rate: 1.03, ko: '해운대 오션 브리즈 그루브',     en: 'Haeundae Ocean Groove',       notes: [587.33, 739.99, 880.00, 1174.66] },
       'antarctica-final':    { asset: 'lyria_combat_bgm',           rate: 1.06, ko: '남극 최종 결전 테마',          en: 'Antarctic Final Battle',      notes: [329.63, 392.0, 493.88, 659.25] },
@@ -1585,7 +1604,6 @@
       'nyc-manhattan':       { asset: 'lyria_bgm_americas_rush',    rate: 1.02, ko: '뉴욕 맨해튼 스카이라인 러시',   en: 'Manhattan Skyline Rush',      notes: [587.33, 698.46, 880.00, 1046.5, 1174.66] },
       'rome-colosseum':      { asset: 'lyria_combat_bgm',           rate: 1.04, ko: '로마 콜로세움 글래디에이터',    en: 'Rome Gladiator Arena',        notes: [440.00, 466.16, 554.37, 659.25, 880.00] },
       'san-francisco-gg':    { asset: 'lyria_bgm_americas_rush',    rate: 0.98, ko: '금문교 베이 브릿지 오버드라이브', en: 'Golden Gate Overdrive',      notes: [493.88, 659.25, 739.99, 987.77] },
-      'tuscany-countryside': { asset: 'lyria_bgm_euro_grand',       rate: 0.96, ko: '토스카나 황금 언덕 투어링',     en: 'Tuscany Golden Hills',        notes: [523.25, 659.25, 783.99, 1046.5] },
       'singapore-marina':    { asset: 'lyria_bgm_asia_neon',        rate: 1.02, ko: '싱가포르 마리나 퓨처 펄스',     en: 'Marina Bay Cyber Pulse',      notes: [554.37, 698.46, 830.61, 1108.73] },
       'dubai-downtown':      { asset: 'lyria_bgm_mideast_oasis',    rate: 1.03, ko: '두바이 미라지 슈퍼카 신스',     en: 'Dubai Mirage Electro',        notes: [440.00, 466.16, 554.37, 659.25, 830.61] },
       'cairo-giza':          { asset: 'lyria_bgm_mideast_oasis',    rate: 0.99, ko: '카이로 사막 피라미드 비트',     en: 'Cairo Desert Pyramid Beat',   notes: [392.00, 415.30, 493.88, 587.33, 783.99] },
@@ -5274,7 +5292,6 @@
           'shanghai-bund': ['南京路', '外滩', '上海', '夜上海'],
           'tokyo-minato': ['渋谷', 'TOKYO', '秋葉原', 'GLOBE RUN'],
           'nyc-manhattan': ['BROADWAY', 'TIMES SQ', 'NYC', 'GLOBE RUN'],
-          'seoul-yeouido': ['여의도', 'SEOUL', '한강', 'GLOBE RUN'],
           'seoul-gwanghwamun': ['종로', 'SEOUL', '광화문', 'GLOBE RUN']
         };
         const words = (city && BY_CITY[city.id]) || ['GLOBE RUN', 'CITY LIGHTS', 'NIGHT MARKET', 'SUPER BOOST'];
@@ -6856,6 +6873,7 @@
         app.invulnTimer = 1.15;
         app.hurtWinceTimer = 1.35;
         app.hitCombo = 0;
+        RamCombo.reset();
         app.telemetry.crashesTaken = (app.telemetry.crashesTaken || 0) + 1;
         app.damageTaken = (app.damageTaken || 0) + loss;
 
@@ -7332,9 +7350,7 @@
               }
 
               app.hitCombo = Math.min(6, (app.hitCombo || 0) + 1);
-              if (app.hitCombo >= 2 && !isSuperDashHit) {
-                finalDmg = Math.round(finalDmg * (1.0 + Math.min(0.24, (app.hitCombo - 1) * 0.08)));
-              }
+              finalDmg = Math.round(finalDmg * RamCombo.onHit());
               finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               // Last-seconds comeback: a clean ram into the monster's rear can roll a CRITICAL.
               const rearDot = ux * bFwdX + uz * bFwdZ;  // u points monster -> player
@@ -7370,7 +7386,8 @@
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
               FeelFX.damageNumber(hitWorldX, 3.2, hitWorldZ, finalDmg, isSuperDashHit, false);
-              ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
+              if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 4 ? 'big' : 'combo');
+              else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
               if (isCrit) {
                 this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.28);
                 FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);
@@ -8434,7 +8451,6 @@
       const startZ = -((rows - 1) * spacing) * 0.5;
 
       const cityRoadNames = {
-        'seoul-yeouido': ['여의대로', '의사당대로', '국제금융로', '윤중로벚꽃길', '63로', '한강대교'],
         'seoul-gwanghwamun': ['세종대로', '종로', '사직로', '율곡로', '청계천로'],
         'busan-haeundae': ['해운대해변로', '구남로', '마린시티대로', '달맞이길', '광안대교'],
         'shanghai-bund': ['Zhongshan Rd E1', 'Nanjing Rd', 'Fuzhou Rd', 'Bund Promenade', 'Waibaidu Br'],
@@ -8445,7 +8461,6 @@
         'nyc-manhattan': ['Broadway', 'Wall Street', 'West St', '5th Avenue'],
         'rome-colosseum': ['Via dei Fori', 'Via del Corso', 'Piazza di Trevi'],
         'san-francisco-gg': ['Golden Gate Br', 'Lombard St', 'Marina Blvd', 'Market St'],
-        'tuscany-countryside': ['Strada Bianca', 'Via Val d’Orcia', 'Cypress Lane', 'Pienza Trail']
       };
       const namePool = cityRoadNames[city.id] || ['Central Blvd', 'Riverside Dr', 'Landmark Ave'];
       const isRuralOrMountain = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
@@ -11533,7 +11548,6 @@
     // bumped aside: they slow the player but never cost hearts.
     // -------------------------------------------------------------------------
     const CITY_TRAFFIC_MIX = {
-      'seoul-yeouido': ['scooter', 'scooter', 'minivan', 'cyclist'],
       'seoul-gwanghwamun': ['scooter', 'minivan', 'tour_bus', 'cyclist'],
       'busan-haeundae': ['scooter', 'mini_truck', 'mini_truck', 'cyclist'],
       'training-ground': ['tractor', 'scooter'],
@@ -11543,7 +11557,6 @@
       'nyc-manhattan': ['school_bus', 'food_truck', 'cyclist'],
       'rome-colosseum': ['vespa', 'vespa', 'micro_car', 'horse_cart'],
       'san-francisco-gg': ['cyclist', 'pickup', 'micro_car'],
-      'tuscany-countryside': ['tractor', 'vespa', 'cow', 'horse_cart'],
       'singapore-marina': ['supercar', 'scooter', 'micro_car'],
       'dubai-downtown': ['supercar', 'supercar', 'camel'],
       'cairo-giza': ['camel', 'camel', 'tuk_tuk', 'horse_cart'],
@@ -12537,6 +12550,48 @@
         el.style.setProperty('--rot', ((Math.random() - 0.5) * 24).toFixed(1) + 'deg');
         document.body.appendChild(el);
         setTimeout(() => el.remove(), kind === 'crit' ? 1300 : 800);
+        // Outline shock ring at the impact point (no fill, so nothing gets covered).
+        const ring = document.createElement('div');
+        ring.className = 'comic-ring';
+        ring.style.left = el.style.left; ring.style.top = el.style.top;
+        document.body.appendChild(ring);
+        setTimeout(() => ring.remove(), 480);
+      },
+      word(x, y, z, text, kind) {
+        const n = this._n; this.show(x, y, z, kind || 'combo');
+        const els = document.querySelectorAll('.comic-hit');
+        const last = els[els.length - 1];
+        if (last && this._n === n + 1) last.textContent = text;
+      }
+    };
+
+    // Ram combo: every clean ram within 3.5 s of the previous one extends the chain, and each
+    // link hits harder (+15% per link, up to +60% from the 5th hit on). Taking damage or letting
+    // the window run out ends the chain. A HUD bar shows the time left to land the next ram.
+    const RamCombo = {
+      count: 0, left: 0, WINDOW: 3.5,
+      onHit() {
+        this.count = this.left > 0 ? this.count + 1 : 1;
+        this.left = this.WINDOW;
+        this._ui();
+        return this.mult();
+      },
+      mult() { return 1 + 0.15 * Math.min(4, Math.max(0, this.count - 1)); },
+      reset() { this.count = 0; this.left = 0; this._ui(); },
+      update(dt) {
+        if (this.left <= 0) return;
+        this.left -= dt;
+        if (this.left <= 0) { if (this.count >= 2) FXPool.addFloatingText(app.lang === 'en' ? `${this.count} HIT COMBO END` : `${this.count}연속 콤보 종료`, '#94a3b8'); this.reset(); }
+        else this._ui();
+      },
+      _ui() {
+        let el = document.getElementById('comboPrompt');
+        if (!el) { el = document.createElement('div'); el.id = 'comboPrompt'; el.className = 'hidden'; document.body.appendChild(el); }
+        if (this.left <= 0 || this.count < 1) { el.classList.add('hidden'); return; }
+        const en = app.lang === 'en';
+        el.innerHTML = `<div class="cp-count">${this.count >= 2 ? `${this.count} HIT COMBO <b>×${this.mult().toFixed(2)}</b>` : (en ? 'Ram again for a COMBO!' : '다시 들이받으면 콤보!')}</div>` +
+          `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.WINDOW * 100).toFixed(0)}%"></i></div>`;
+        el.classList.remove('hidden');
       }
     };
 
@@ -12645,6 +12700,7 @@
       def() { return MOUNT_SKILLS[app.mountId] || MOUNT_SKILLS.car; },
 
       reset() {
+        RamCombo.reset();
         this.cdLeft = 3; this.ramTimer = 0; this.bulldozeTimer = 0;
         this._setGhost(false); this.ghostTimer = 0;
         this.syncButton();
@@ -12787,6 +12843,7 @@
       },
 
       update(dt) {
+        RamCombo.update(dt);
         if (this.sideCd > 0) this.sideCd = Math.max(0, this.sideCd - dt);
         if (this.sideRamT > 0) this.sideRamT = Math.max(0, this.sideRamT - dt);
         if (this.perfectT > 0) this.perfectT = Math.max(0, this.perfectT - dt);
@@ -13682,12 +13739,10 @@
         MountPick.open(() => this.beginIntro());
       },
 
+      // 10 s of free driving, then WARNING and the monster's entrance.
       beginIntro() {
+        this.cruiseDur = 10;
         this.beginCruise();
-        document.body.classList.remove('phase-cruise');
-        const banner = document.getElementById('cruiseBanner');
-        if (banner) banner.classList.add('hidden');
-        this.beginWarning();
       },
 
       _showCityWorld() {
@@ -16069,6 +16124,19 @@
           st.style.opacity = sIdx <= starsEarned ? '1' : '0.35';
         }
       });
+      // Two choices only: after a loss, a big RETRY play button and the globe; after a win, NEXT and the globe.
+      const rb = document.getElementById('retryStageBtn'), nb = document.getElementById('nextDestContinueBtn');
+      if (rb && nb) {
+        rb.classList.toggle('hidden', !!won);
+        nb.classList.toggle('hidden', !won);
+        rb.className = won ? rb.className : 'luxury-start-btn w-16 h-16 rounded-full font-arcade text-2xl flex items-center justify-center';
+        rb.textContent = '▶';
+        rb.setAttribute('aria-label', app.lang === 'en' ? 'Retry' : '다시 도전');
+      }
+      let ask = document.getElementById('resRetryAsk');
+      if (!ask) { ask = document.createElement('div'); ask.id = 'resRetryAsk'; const row = rb && rb.parentElement; if (row) row.parentElement.insertBefore(ask, row); }
+      ask.textContent = won ? '' : (app.lang === 'en' ? 'Try again?' : '다시 도전하겠습니까?');
+      ask.classList.toggle('hidden', !!won);
       const rules = document.getElementById('resStarRules');
       if (rules) {
         const en = app.lang === 'en';
@@ -16305,8 +16373,73 @@
       ResultBrief.show('wreck');
     }
 
+    // TIME UP: the world slows to a stop and drains of colour, a falling buzzer rings out under a
+    // big TIME UP slam, the monster rolls away, and then the retry question appears.
+    const TimeUpFX = {
+      active: false, t: 0, done: null,
+      start(done) {
+        this.active = true; this.t = 0; this.done = done;
+        app.mode = 'timeUp';
+        document.getElementById('drivingHud').classList.add('hidden');
+        let el = document.getElementById('timeUpOverlay');
+        if (!el) { el = document.createElement('div'); el.id = 'timeUpOverlay'; document.body.appendChild(el); }
+        const en = app.lang === 'en';
+        const b = world.boss, hpPct = b ? Math.round(b.hp / Math.max(1, b.maxHp) * 100) : 0;
+        el.innerHTML = `<div class="tu-word">TIME UP</div><div class="tu-sub">${en ? `The monster got away with ${hpPct}% left...` : `몬스터가 체력 ${hpPct}%를 남기고 달아났습니다...`}</div>`;
+        el.className = ''; void el.offsetWidth; el.classList.add('tu-show');
+        this._sound();
+        SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
+        if (SoundStudio.duckMusic) SoundStudio.duckMusic(0.15, 3.0);
+      },
+      _sound() {
+        const ss = SoundStudio;
+        if (!ss.ctx || ss.muted || !ss.sfxOn) return;
+        const ctx = ss.ctx, t = ctx.currentTime + 0.02;
+        const verb = TitleIntro._longVerb ? TitleIntro._longVerb(ctx) : null;
+        const out = ctx.createGain(); out.gain.value = 0.8; out.connect(ss.sfxGain); if (verb) out.connect(verb);
+        // Falling two-tone buzzer.
+        [[523.25, 0], [392, 0.32]].forEach(([f, d]) => {
+          const o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+          o.type = 'sawtooth'; lp.type = 'lowpass'; lp.frequency.value = 1800;
+          o.frequency.setValueAtTime(f, t + d); o.frequency.exponentialRampToValueAtTime(f * 0.5, t + d + 1.4);
+          g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(0.09, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + d + 1.5);
+          o.connect(lp).connect(g).connect(out); o.start(t + d); o.stop(t + d + 1.55);
+        });
+        // Low hit and a long, fading minor chord.
+        const boom = ctx.createOscillator(), bg = ctx.createGain();
+        boom.type = 'sine'; boom.frequency.setValueAtTime(90, t); boom.frequency.exponentialRampToValueAtTime(32, t + 1.2);
+        bg.gain.setValueAtTime(0.5, t); bg.gain.exponentialRampToValueAtTime(0.0005, t + 1.4);
+        boom.connect(bg).connect(ss.sfxGain); boom.start(t); boom.stop(t + 1.45);
+        const pg = ctx.createGain(); pg.gain.setValueAtTime(0.0001, t + 0.6); pg.gain.linearRampToValueAtTime(0.045, t + 1.0); pg.gain.exponentialRampToValueAtTime(0.0005, t + 3.4);
+        pg.connect(out);
+        [220, 261.63, 329.63].forEach((f) => { const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f; o.connect(pg); o.start(t + 0.6); o.stop(t + 3.5); });
+      },
+      update(rawDt) {
+        if (!this.active) return;
+        this.t += rawDt;
+        const k = Math.min(1, this.t / 1.2);
+        // Slow push-in on the frozen scene, colour draining away.
+        FeelFX.desat = Math.max(FeelFX.desat, 0.85 * k);
+        camera.fov = Math.max(38, camera.fov - rawDt * 6); camera.updateProjectionMatrix();
+        const b = world.boss;
+        if (b && b.mesh && !b.defeated) {
+          const sp = (b.curSpd || 20) * Math.max(0, 1 - k * 0.7) * 0.6;
+          b.x += Math.sin(b.yaw) * sp * rawDt; b.z += Math.cos(b.yaw) * sp * rawDt;
+          b.mesh.position.x = b.x; b.mesh.position.z = b.z;
+        }
+        if (this.t > 2.6) {
+          this.active = false;
+          const el = document.getElementById('timeUpOverlay'); if (el) el.className = 'hidden';
+          const f = this.done; this.done = null;
+          if (f) f();
+        }
+      },
+      cancel() { this.active = false; this.done = null; const el = document.getElementById('timeUpOverlay'); if (el) el.className = 'hidden'; }
+    };
+
     function onTimeUpFinishRun() {
       if (BonusRunner.active) { BonusRunner.finish(true); return; }
+      if (!TimeUpFX.active && app.mode === 'driving') { TimeUpFX.start(() => onTimeUpFinishRun()); return; }
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -16674,6 +16807,7 @@
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
+      TimeUpFX.cancel();
       ItemRoulette.reset();
       MountPick.cancel();
       BonusRunner.abort();
@@ -17428,6 +17562,14 @@
             an.wheel.rotation.z += rawDt * 1.0;
           }
         });
+      }
+
+      if (app.mode === 'timeUp') {
+        TimeUpFX.update(rawDt);
+        FXPool.update(rawDt * 0.3, 0);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
       }
 
       if (app.mode === 'mountPick') {

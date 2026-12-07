@@ -606,6 +606,19 @@
           st.style.opacity = sIdx <= starsEarned ? '1' : '0.35';
         }
       });
+      // Two choices only: after a loss, a big RETRY play button and the globe; after a win, NEXT and the globe.
+      const rb = document.getElementById('retryStageBtn'), nb = document.getElementById('nextDestContinueBtn');
+      if (rb && nb) {
+        rb.classList.toggle('hidden', !!won);
+        nb.classList.toggle('hidden', !won);
+        rb.className = won ? rb.className : 'luxury-start-btn w-16 h-16 rounded-full font-arcade text-2xl flex items-center justify-center';
+        rb.textContent = '▶';
+        rb.setAttribute('aria-label', app.lang === 'en' ? 'Retry' : '다시 도전');
+      }
+      let ask = document.getElementById('resRetryAsk');
+      if (!ask) { ask = document.createElement('div'); ask.id = 'resRetryAsk'; const row = rb && rb.parentElement; if (row) row.parentElement.insertBefore(ask, row); }
+      ask.textContent = won ? '' : (app.lang === 'en' ? 'Try again?' : '다시 도전하겠습니까?');
+      ask.classList.toggle('hidden', !!won);
       const rules = document.getElementById('resStarRules');
       if (rules) {
         const en = app.lang === 'en';
@@ -842,8 +855,73 @@
       ResultBrief.show('wreck');
     }
 
+    // TIME UP: the world slows to a stop and drains of colour, a falling buzzer rings out under a
+    // big TIME UP slam, the monster rolls away, and then the retry question appears.
+    const TimeUpFX = {
+      active: false, t: 0, done: null,
+      start(done) {
+        this.active = true; this.t = 0; this.done = done;
+        app.mode = 'timeUp';
+        document.getElementById('drivingHud').classList.add('hidden');
+        let el = document.getElementById('timeUpOverlay');
+        if (!el) { el = document.createElement('div'); el.id = 'timeUpOverlay'; document.body.appendChild(el); }
+        const en = app.lang === 'en';
+        const b = world.boss, hpPct = b ? Math.round(b.hp / Math.max(1, b.maxHp) * 100) : 0;
+        el.innerHTML = `<div class="tu-word">TIME UP</div><div class="tu-sub">${en ? `The monster got away with ${hpPct}% left...` : `몬스터가 체력 ${hpPct}%를 남기고 달아났습니다...`}</div>`;
+        el.className = ''; void el.offsetWidth; el.classList.add('tu-show');
+        this._sound();
+        SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
+        if (SoundStudio.duckMusic) SoundStudio.duckMusic(0.15, 3.0);
+      },
+      _sound() {
+        const ss = SoundStudio;
+        if (!ss.ctx || ss.muted || !ss.sfxOn) return;
+        const ctx = ss.ctx, t = ctx.currentTime + 0.02;
+        const verb = TitleIntro._longVerb ? TitleIntro._longVerb(ctx) : null;
+        const out = ctx.createGain(); out.gain.value = 0.8; out.connect(ss.sfxGain); if (verb) out.connect(verb);
+        // Falling two-tone buzzer.
+        [[523.25, 0], [392, 0.32]].forEach(([f, d]) => {
+          const o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+          o.type = 'sawtooth'; lp.type = 'lowpass'; lp.frequency.value = 1800;
+          o.frequency.setValueAtTime(f, t + d); o.frequency.exponentialRampToValueAtTime(f * 0.5, t + d + 1.4);
+          g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(0.09, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + d + 1.5);
+          o.connect(lp).connect(g).connect(out); o.start(t + d); o.stop(t + d + 1.55);
+        });
+        // Low hit and a long, fading minor chord.
+        const boom = ctx.createOscillator(), bg = ctx.createGain();
+        boom.type = 'sine'; boom.frequency.setValueAtTime(90, t); boom.frequency.exponentialRampToValueAtTime(32, t + 1.2);
+        bg.gain.setValueAtTime(0.5, t); bg.gain.exponentialRampToValueAtTime(0.0005, t + 1.4);
+        boom.connect(bg).connect(ss.sfxGain); boom.start(t); boom.stop(t + 1.45);
+        const pg = ctx.createGain(); pg.gain.setValueAtTime(0.0001, t + 0.6); pg.gain.linearRampToValueAtTime(0.045, t + 1.0); pg.gain.exponentialRampToValueAtTime(0.0005, t + 3.4);
+        pg.connect(out);
+        [220, 261.63, 329.63].forEach((f) => { const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f; o.connect(pg); o.start(t + 0.6); o.stop(t + 3.5); });
+      },
+      update(rawDt) {
+        if (!this.active) return;
+        this.t += rawDt;
+        const k = Math.min(1, this.t / 1.2);
+        // Slow push-in on the frozen scene, colour draining away.
+        FeelFX.desat = Math.max(FeelFX.desat, 0.85 * k);
+        camera.fov = Math.max(38, camera.fov - rawDt * 6); camera.updateProjectionMatrix();
+        const b = world.boss;
+        if (b && b.mesh && !b.defeated) {
+          const sp = (b.curSpd || 20) * Math.max(0, 1 - k * 0.7) * 0.6;
+          b.x += Math.sin(b.yaw) * sp * rawDt; b.z += Math.cos(b.yaw) * sp * rawDt;
+          b.mesh.position.x = b.x; b.mesh.position.z = b.z;
+        }
+        if (this.t > 2.6) {
+          this.active = false;
+          const el = document.getElementById('timeUpOverlay'); if (el) el.className = 'hidden';
+          const f = this.done; this.done = null;
+          if (f) f();
+        }
+      },
+      cancel() { this.active = false; this.done = null; const el = document.getElementById('timeUpOverlay'); if (el) el.className = 'hidden'; }
+    };
+
     function onTimeUpFinishRun() {
       if (BonusRunner.active) { BonusRunner.finish(true); return; }
+      if (!TimeUpFX.active && app.mode === 'driving') { TimeUpFX.start(() => onTimeUpFinishRun()); return; }
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -1211,6 +1289,7 @@
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
+      TimeUpFX.cancel();
       ItemRoulette.reset();
       MountPick.cancel();
       BonusRunner.abort();
@@ -1965,6 +2044,14 @@
             an.wheel.rotation.z += rawDt * 1.0;
           }
         });
+      }
+
+      if (app.mode === 'timeUp') {
+        TimeUpFX.update(rawDt);
+        FXPool.update(rawDt * 0.3, 0);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
       }
 
       if (app.mode === 'mountPick') {

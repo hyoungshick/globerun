@@ -176,7 +176,6 @@
 
     // City BGM profiles (chase cities + training ground) Gemini Lyria BGM Profiles!
     const CITY_BGM_PROFILES = {
-      'seoul-yeouido':       { asset: 'lyria_bgm_asia_neon',        rate: 1.00, ko: '네오 서울 한강 사이버 신스',    en: 'Neo-Seoul Han River Synth',   notes: [523.25, 587.33, 659.25, 783.99, 1046.5] },
       'seoul-gwanghwamun':   { asset: 'lyria_combat_bgm',           rate: 0.99, ko: '광화문 화차 배틀 비트',         en: 'Gwanghwamun Battle Drive',    notes: [440.00, 523.25, 587.33, 659.25, 880.00] },
       'busan-haeundae':      { asset: 'lyria_bgm_coastal_festival', rate: 1.03, ko: '해운대 오션 브리즈 그루브',     en: 'Haeundae Ocean Groove',       notes: [587.33, 739.99, 880.00, 1174.66] },
       'antarctica-final':    { asset: 'lyria_combat_bgm',           rate: 1.06, ko: '남극 최종 결전 테마',          en: 'Antarctic Final Battle',      notes: [329.63, 392.0, 493.88, 659.25] },
@@ -188,7 +187,6 @@
       'nyc-manhattan':       { asset: 'lyria_bgm_americas_rush',    rate: 1.02, ko: '뉴욕 맨해튼 스카이라인 러시',   en: 'Manhattan Skyline Rush',      notes: [587.33, 698.46, 880.00, 1046.5, 1174.66] },
       'rome-colosseum':      { asset: 'lyria_combat_bgm',           rate: 1.04, ko: '로마 콜로세움 글래디에이터',    en: 'Rome Gladiator Arena',        notes: [440.00, 466.16, 554.37, 659.25, 880.00] },
       'san-francisco-gg':    { asset: 'lyria_bgm_americas_rush',    rate: 0.98, ko: '금문교 베이 브릿지 오버드라이브', en: 'Golden Gate Overdrive',      notes: [493.88, 659.25, 739.99, 987.77] },
-      'tuscany-countryside': { asset: 'lyria_bgm_euro_grand',       rate: 0.96, ko: '토스카나 황금 언덕 투어링',     en: 'Tuscany Golden Hills',        notes: [523.25, 659.25, 783.99, 1046.5] },
       'singapore-marina':    { asset: 'lyria_bgm_asia_neon',        rate: 1.02, ko: '싱가포르 마리나 퓨처 펄스',     en: 'Marina Bay Cyber Pulse',      notes: [554.37, 698.46, 830.61, 1108.73] },
       'dubai-downtown':      { asset: 'lyria_bgm_mideast_oasis',    rate: 1.03, ko: '두바이 미라지 슈퍼카 신스',     en: 'Dubai Mirage Electro',        notes: [440.00, 466.16, 554.37, 659.25, 830.61] },
       'cairo-giza':          { asset: 'lyria_bgm_mideast_oasis',    rate: 0.99, ko: '카이로 사막 피라미드 비트',     en: 'Cairo Desert Pyramid Beat',   notes: [392.00, 415.30, 493.88, 587.33, 783.99] },

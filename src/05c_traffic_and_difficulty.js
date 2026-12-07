@@ -143,7 +143,6 @@
     // bumped aside: they slow the player but never cost hearts.
     // -------------------------------------------------------------------------
     const CITY_TRAFFIC_MIX = {
-      'seoul-yeouido': ['scooter', 'scooter', 'minivan', 'cyclist'],
       'seoul-gwanghwamun': ['scooter', 'minivan', 'tour_bus', 'cyclist'],
       'busan-haeundae': ['scooter', 'mini_truck', 'mini_truck', 'cyclist'],
       'training-ground': ['tractor', 'scooter'],
@@ -153,7 +152,6 @@
       'nyc-manhattan': ['school_bus', 'food_truck', 'cyclist'],
       'rome-colosseum': ['vespa', 'vespa', 'micro_car', 'horse_cart'],
       'san-francisco-gg': ['cyclist', 'pickup', 'micro_car'],
-      'tuscany-countryside': ['tractor', 'vespa', 'cow', 'horse_cart'],
       'singapore-marina': ['supercar', 'scooter', 'micro_car'],
       'dubai-downtown': ['supercar', 'supercar', 'camel'],
       'cairo-giza': ['camel', 'camel', 'tuk_tuk', 'horse_cart'],
