@@ -88,7 +88,7 @@
 
     // Comic-book impact words on monster hits (POW / BAM / KAPOW), projected at the hit point.
     const ComicHit = {
-      WORDS: { hit: ['POW!', 'BAM!', 'WHAM!', 'BONK!', '쾅!', '퍽!'], big: ['KAPOW!!', 'KRAKOOM!', 'SMASH!!', '콰광!!'], crit: ['CRITICAL!!'] },
+      WORDS: { hit: ['HIT!', 'HIT!', 'POW!', 'BAM!', 'WHAM!'], big: ['BIG HIT!!', 'SMASH!!', 'KAPOW!!'], crit: ['CRITICAL HIT!!'] },
       _n: 0,
       show(x, y, z, kind) {
         if (typeof camera === 'undefined' || !camera) return;

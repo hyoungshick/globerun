@@ -1097,6 +1097,26 @@
       return g;
     }
 
+    // Rider limbs: tube arms and legs that run from the mascot's shoulders and hips to grip and
+    // foot anchors on the mount (steering wheel, handlebar, reins, pedals, stirrups), so the
+    // rider holds on and pedals instead of sitting on top like a figurine.
+    const _limbUp = new THREE.Vector3(0, 1, 0), _limbA = new THREE.Vector3(), _limbB = new THREE.Vector3(), _limbD = new THREE.Vector3();
+    function _makeLimb(mat, radius, endMat, endRadius) {
+      const geo = new THREE.CylinderGeometry(radius, radius * 0.9, 1, 10); geo.translate(0, 0.5, 0);
+      const tube = new THREE.Mesh(geo, mat), tube2 = new THREE.Mesh(geo, mat);
+      const joint = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.05, 10, 8), mat);
+      const end = new THREE.Mesh(new THREE.SphereGeometry(endRadius, 12, 10), endMat);
+      return { tube, tube2, joint, end };
+    }
+    function _placeTube(t, a, b) {
+      _limbD.subVectors(b, a);
+      const len = Math.max(0.02, _limbD.length());
+      t.position.copy(a);
+      t.quaternion.setFromUnitVectors(_limbUp, _limbD.multiplyScalar(1 / len));
+      t.scale.set(1, len, 1);
+    }
+    const _limbK = new THREE.Vector3(), _limbBend = new THREE.Vector3();
+
     function createRiderCharacter(opts) {
       const o = opts || {};
       const root = new THREE.Group();
@@ -1106,10 +1126,56 @@
       bouncePivot.add(pink);
       const scaleS = o.mascotScale || 1.0;
       bouncePivot.scale.setScalar(scaleS);
-      root.userData = { bouncePivot, pink, baseScale: scaleS, scarfPivot: pink.userData.scarfPivot };
+      const skin = makeGlossyMat(0xf9a8d4);
+      const glove = makeGlossyMat(0xffffff);
+      const boot = makeGlossyMat(0x7c2d12);
+      const limbs = {
+        armL: _makeLimb(skin, 0.075, glove, 0.105), armR: _makeLimb(skin, 0.075, glove, 0.105),
+        legL: _makeLimb(skin, 0.085, boot, 0.12), legR: _makeLimb(skin, 0.085, boot, 0.12)
+      };
+      Object.values(limbs).forEach((l) => { l.tube.visible = l.tube2.visible = l.joint.visible = l.end.visible = false; root.add(l.tube, l.tube2, l.joint, l.end); });
+      root.userData = { bouncePivot, pink, baseScale: scaleS, scarfPivot: pink.userData.scarfPivot, limbs, anchors: null };
       allRiderRoots.push(root);
       return root;
     }
+
+    function setRiderAnchors(rider, anchors) { rider.userData.anchors = anchors; }
+
+    // Shoulder / hip points in the mascot's own space (before the bounce pivot scale).
+    const RIDER_JOINTS = { armL: [-0.42, 0.74, 0.18], armR: [0.42, 0.74, 0.18], legL: [-0.24, 0.24, 0.08], legR: [0.24, 0.24, 0.08] };
+    function updateRiderLimbs(rider, cheer) {
+      const ud = rider.userData, an = ud.anchors;
+      if (!an) return;
+      const pud = ud.pink.userData;
+      rider.updateMatrixWorld(true);
+      Object.keys(ud.limbs).forEach((k) => {
+        const l = ud.limbs[k], target = an[k], isArm = k[0] === 'a';
+        const on = !!target && !(isArm && cheer);
+        l.tube.visible = l.tube2.visible = l.joint.visible = l.end.visible = on;
+        if (!on) return;
+        const j = RIDER_JOINTS[k];
+        ud.bouncePivot.localToWorld(_limbA.set(j[0], j[1], j[2]));
+        rider.worldToLocal(_limbA);
+        target.getWorldPosition(_limbB);
+        rider.worldToLocal(_limbB);
+        // Two segments with an elbow / knee: bend out and down for arms, forward and out for legs.
+        const natural = (isArm ? 0.82 : 0.95) * (ud.baseScale || 1);
+        const d = _limbA.distanceTo(_limbB);
+        const bendAmt = d < natural ? Math.sqrt(Math.max(0, natural * natural - d * d)) * 0.5 : 0;
+        const side = k[3] === 'L' ? -1 : 1;
+        if (isArm) _limbBend.set(side * 0.7, -0.7, 0); else _limbBend.set(side * 0.35, 0, 0.94);
+        _limbK.addVectors(_limbA, _limbB).multiplyScalar(0.5).addScaledVector(_limbBend.normalize(), bendAmt);
+        _placeTube(l.tube, _limbA, _limbK);
+        _placeTube(l.tube2, _limbK, _limbB);
+        l.joint.position.copy(_limbK);
+        l.end.position.copy(_limbB);
+      });
+      // The stubby mascot arms only show for the cheer pose; feet hide when legs reach the mount.
+      pud.armL.visible = pud.armR.visible = !!cheer || !an.armL;
+      pud.footL.visible = pud.footR.visible = !an.legL;
+    }
+
+    function _anchor(parent, x, y, z) { const a = new THREE.Object3D(); a.position.set(x, y, z); parent.add(a); return a; }
 
     // Updates Mascot Face (`Normal` / `Happy` / `Hurt >﹏<`), Band-Aids, Drooping Horns & Dizzy Stars!
     function syncMascotExpressionAndHeartDamage(isCheering, nowSec) {
@@ -1250,6 +1316,7 @@
 
       const cRider = createRiderCharacter({ mascotScale: 1.04 }); cRider.position.set(0, 0.68, -0.22);
       car.add(cRider);
+      setRiderAnchors(cRider, { armL: _anchor(steerPivot, -0.17, 0, 0), armR: _anchor(steerPivot, 0.17, 0, 0) });
       car.userData = {
         frontWheels, wheelSpins, wheels: allCarWheels, steerPivot, rider: cRider,
         tailMat, flameMat, superFlameMat, deformMeshes: carDeformMeshes,
@@ -1294,6 +1361,10 @@
       bike.add(crank, hBar, bell, bSeat, basket, bottle, rearLed);
       const bRider = createRiderCharacter({ mascotScale: 0.94 }); bRider.position.set(0, 1.38, -0.30);
       bike.add(bRider);
+      setRiderAnchors(bRider, {
+        armL: _anchor(hBar, -0.3, 0, 0), armR: _anchor(hBar, 0.3, 0, 0),
+        legL: _anchor(crank, -0.17, 0.19, 0), legR: _anchor(crank, 0.17, -0.19, 0)
+      });
       bike.userData = { wheels: [bfw, brw], crank, hBar, basket, rider: bRider, pedalA: 0, primaryHex: 0x06b6d4 };
       bike.visible = false; group.add(bike); mountMeshes.bike = bike;
 
@@ -1341,6 +1412,16 @@
       });
       const hRider = createRiderCharacter({ mascotScale: 1.00 }); hRider.position.set(0, 2.16, -0.02);
       horse.add(hRider);
+      // Reins from the bridle back to the rider's hands.
+      const reinMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 });
+      [-0.15, 0.15].forEach((rx) => {
+        const rein = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.95, 6).rotateX(Math.PI / 2 - 0.55), reinMat);
+        rein.position.set(rx, 0.52, 0.30); neckP.add(rein);
+      });
+      setRiderAnchors(hRider, {
+        armL: _anchor(neckP, -0.15, 0.30, -0.12), armR: _anchor(neckP, 0.15, 0.30, -0.12),
+        legL: _anchor(horse, -0.48, 1.66, 0.04), legR: _anchor(horse, 0.48, 1.66, 0.04)
+      });
       horse.userData.rider = hRider; horse.userData.neckP = neckP; horse.userData.tailP = tailP; horse.userData.phase = 0; horse.userData.lastBeat = -1; horse.userData.primaryHex = 0xfacc15;
       horse.visible = false; group.add(horse); mountMeshes.horse = horse;
 
@@ -1385,6 +1466,13 @@
         hippo.add(jetPod, jetRing);
       });
       hippo.add(hipBelly, hipHead, hipSad, hipRider);
+      const hipGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 8).rotateZ(Math.PI / 2), chrome); hipGrip.position.set(0, 2.36, 0.42);
+      const hipPost = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 8), chrome); hipPost.position.set(0, 2.24, 0.42);
+      hippo.add(hipGrip, hipPost);
+      setRiderAnchors(hipRider, {
+        armL: _anchor(hippo, -0.24, 2.36, 0.42), armR: _anchor(hippo, 0.24, 2.36, 0.42),
+        legL: _anchor(hippo, -0.86, 1.72, 0.06), legR: _anchor(hippo, 0.86, 1.72, 0.06)
+      });
       hippo.userData.rider = hipRider; hippo.userData.hipHead = hipHead; hippo.userData.phase = 0; hippo.userData.lastBeat = -1; hippo.userData.primaryHex = 0xa855f7;
       hippo.visible = false; group.add(hippo); mountMeshes.hippo = hippo;
 
@@ -1437,6 +1525,13 @@
         dino.add(fArm, claw);
       });
       dino.add(dBody, dNeckP, dTail1, dSad, dRider);
+      const dGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 8).rotateZ(Math.PI / 2), chrome); dGrip.position.set(0, 3.46, 0.56);
+      const dPost = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 8), chrome); dPost.position.set(0, 3.33, 0.56);
+      dino.add(dGrip, dPost);
+      setRiderAnchors(dRider, {
+        armL: _anchor(dino, -0.23, 3.46, 0.56), armR: _anchor(dino, 0.23, 3.46, 0.56),
+        legL: _anchor(dino, -0.74, 2.70, 0.10), legR: _anchor(dino, 0.74, 2.70, 0.10)
+      });
       dino.userData.rider = dRider; dino.userData.dJawPivot = dJawPivot;
       dino.userData.tail1 = dTail1; dino.userData.tail2 = dTail2;
       dino.userData.phase = 0; dino.userData.tailYaw1 = 0; dino.userData.tailYaw2 = 0; dino.userData.lastBeat = -1; dino.userData.primaryHex = 0x16a34a;

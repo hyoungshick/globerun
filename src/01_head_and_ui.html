@@ -333,10 +333,10 @@
     #titleIntro .ti-loading { position: absolute; bottom: 18%; left: 0; right: 0; text-align: center; color: #64748b; font-size: 11px; font-weight: 900; letter-spacing: 0.5em;
       opacity: 0; animation: tiLoad 1.2s ease-in-out 2.8s infinite; }
     @keyframes tiLoad { 50% { opacity: 0.9; } }
-    #titleIntro .ti-ident .ti-brand { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(15px, 2.4vw, 22px); letter-spacing: 0.6em; padding-left: 0.6em;
+    #titleIntro .ti-ident .ti-brand { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(11px, 1.6vw, 15px); letter-spacing: 0.7em; padding-left: 0.7em;
       background: linear-gradient(90deg, #64748b, #f8fafc 45%, #fde68a 50%, #f8fafc 55%, #64748b); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
       animation: tiSheen 2.4s ease-in-out both; }
-    #titleIntro .ti-ident .ti-presents { margin-top: 6px; font-size: 9px; letter-spacing: 0.6em; color: #94a3b8; font-weight: 800; }
+    #titleIntro .ti-ident .ti-presents { margin-top: 5px; font-size: 7px; letter-spacing: 0.7em; color: #94a3b8; font-weight: 800; }
     @keyframes tiIdent { 0% { opacity: 0; transform: scale(0.96); } 20% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; transform: scale(1.02); } }
     @keyframes tiSheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
     #titleIntro .ti-card { display: none; text-align: center; transform-origin: 50% 50%; }
@@ -537,6 +537,16 @@
       #mountPick .mp-mid { top: 40%; right: 50vw; padding: 0 1vw; }
       #mountPick .mp-arrow { width: 50px; height: 50px; font-size: 24px; }
     }
+
+    .city-chip.chip-locked { opacity: 0.5; filter: grayscale(0.8); text-decoration: line-through; text-decoration-color: #ef4444; text-decoration-thickness: 2px; cursor: not-allowed; }
+
+    /* Sound gate: one tap before the ident so the HERSOFT chime can play (browsers block audio until a gesture). */
+    #titleIntro .ti-gatebox { display: none; position: absolute; text-align: center; color: #e2e8f0; }
+    #titleIntro.ti-gate .ti-gatebox { display: block; }
+    #titleIntro.ti-gate .ti-ident, #titleIntro.ti-gate .ti-loading { display: none; }
+    #titleIntro .ti-gatebox .tg-icon { font-size: 30px; opacity: 0.85; animation: tiBlink 1.6s ease-in-out infinite; }
+    #titleIntro .ti-gatebox .tg-main { margin-top: 8px; font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 15px; letter-spacing: 0.4em; padding-left: 0.4em; }
+    #titleIntro .ti-gatebox .tg-sub { margin-top: 4px; font-size: 10px; letter-spacing: 0.15em; color: #94a3b8; font-weight: 700; }
 </style>
 </head>
 <body class="text-white antialiased">
@@ -799,7 +809,8 @@
 
 
   <!-- Title sequence (TitleIntro) -->
-  <div id="titleIntro">
+  <div id="titleIntro" class="ti-gate">
+    <div class="ti-gatebox"><div class="tg-icon">🔊</div><div class="tg-main">TAP TO START</div><div class="tg-sub">소리를 켜고 즐기세요 · Sound on</div></div>
     <div class="ti-ident"><div class="ti-brand">HERSOFT</div><div class="ti-presents">PRESENTS</div></div>
     <div class="ti-loading">LOADING</div>
     <div class="ti-card">

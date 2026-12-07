@@ -16,6 +16,10 @@ with sync_playwright() as p:
     pg = ctx.new_page(); logs = []
     pg.on('pageerror', lambda e: logs.append(str(e)))
     pg.goto(BASE); pg.wait_for_timeout(5000)
+    pg.screenshot(path=f'{out}/0_gate.png')
+    pg.tap('#titleIntro'); pg.wait_for_timeout(1200)
+    pg.screenshot(path=f'{out}/0b_ident.png')
+    pg.wait_for_timeout(2400)
     pg.screenshot(path=f'{out}/1_title.png')
     pg.tap('#titleIntro'); pg.wait_for_timeout(2500)
     pg.screenshot(path=f'{out}/2_lobby.png')

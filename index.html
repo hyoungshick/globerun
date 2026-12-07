@@ -333,10 +333,10 @@
     #titleIntro .ti-loading { position: absolute; bottom: 18%; left: 0; right: 0; text-align: center; color: #64748b; font-size: 11px; font-weight: 900; letter-spacing: 0.5em;
       opacity: 0; animation: tiLoad 1.2s ease-in-out 2.8s infinite; }
     @keyframes tiLoad { 50% { opacity: 0.9; } }
-    #titleIntro .ti-ident .ti-brand { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(15px, 2.4vw, 22px); letter-spacing: 0.6em; padding-left: 0.6em;
+    #titleIntro .ti-ident .ti-brand { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(11px, 1.6vw, 15px); letter-spacing: 0.7em; padding-left: 0.7em;
       background: linear-gradient(90deg, #64748b, #f8fafc 45%, #fde68a 50%, #f8fafc 55%, #64748b); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
       animation: tiSheen 2.4s ease-in-out both; }
-    #titleIntro .ti-ident .ti-presents { margin-top: 6px; font-size: 9px; letter-spacing: 0.6em; color: #94a3b8; font-weight: 800; }
+    #titleIntro .ti-ident .ti-presents { margin-top: 5px; font-size: 7px; letter-spacing: 0.7em; color: #94a3b8; font-weight: 800; }
     @keyframes tiIdent { 0% { opacity: 0; transform: scale(0.96); } 20% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; transform: scale(1.02); } }
     @keyframes tiSheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
     #titleIntro .ti-card { display: none; text-align: center; transform-origin: 50% 50%; }
@@ -537,6 +537,16 @@
       #mountPick .mp-mid { top: 40%; right: 50vw; padding: 0 1vw; }
       #mountPick .mp-arrow { width: 50px; height: 50px; font-size: 24px; }
     }
+
+    .city-chip.chip-locked { opacity: 0.5; filter: grayscale(0.8); text-decoration: line-through; text-decoration-color: #ef4444; text-decoration-thickness: 2px; cursor: not-allowed; }
+
+    /* Sound gate: one tap before the ident so the HERSOFT chime can play (browsers block audio until a gesture). */
+    #titleIntro .ti-gatebox { display: none; position: absolute; text-align: center; color: #e2e8f0; }
+    #titleIntro.ti-gate .ti-gatebox { display: block; }
+    #titleIntro.ti-gate .ti-ident, #titleIntro.ti-gate .ti-loading { display: none; }
+    #titleIntro .ti-gatebox .tg-icon { font-size: 30px; opacity: 0.85; animation: tiBlink 1.6s ease-in-out infinite; }
+    #titleIntro .ti-gatebox .tg-main { margin-top: 8px; font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 15px; letter-spacing: 0.4em; padding-left: 0.4em; }
+    #titleIntro .ti-gatebox .tg-sub { margin-top: 4px; font-size: 10px; letter-spacing: 0.15em; color: #94a3b8; font-weight: 700; }
 </style>
 
   <meta name="description" content="GlobeRun — 전 세계 17개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
@@ -819,7 +829,8 @@
 
 
   <!-- Title sequence (TitleIntro) -->
-  <div id="titleIntro">
+  <div id="titleIntro" class="ti-gate">
+    <div class="ti-gatebox"><div class="tg-icon">🔊</div><div class="tg-main">TAP TO START</div><div class="tg-sub">소리를 켜고 즐기세요 · Sound on</div></div>
     <div class="ti-ident"><div class="ti-brand">HERSOFT</div><div class="ti-presents">PRESENTS</div></div>
     <div class="ti-loading">LOADING</div>
     <div class="ti-card">
@@ -4718,6 +4729,26 @@
       return g;
     }
 
+    // Rider limbs: tube arms and legs that run from the mascot's shoulders and hips to grip and
+    // foot anchors on the mount (steering wheel, handlebar, reins, pedals, stirrups), so the
+    // rider holds on and pedals instead of sitting on top like a figurine.
+    const _limbUp = new THREE.Vector3(0, 1, 0), _limbA = new THREE.Vector3(), _limbB = new THREE.Vector3(), _limbD = new THREE.Vector3();
+    function _makeLimb(mat, radius, endMat, endRadius) {
+      const geo = new THREE.CylinderGeometry(radius, radius * 0.9, 1, 10); geo.translate(0, 0.5, 0);
+      const tube = new THREE.Mesh(geo, mat), tube2 = new THREE.Mesh(geo, mat);
+      const joint = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.05, 10, 8), mat);
+      const end = new THREE.Mesh(new THREE.SphereGeometry(endRadius, 12, 10), endMat);
+      return { tube, tube2, joint, end };
+    }
+    function _placeTube(t, a, b) {
+      _limbD.subVectors(b, a);
+      const len = Math.max(0.02, _limbD.length());
+      t.position.copy(a);
+      t.quaternion.setFromUnitVectors(_limbUp, _limbD.multiplyScalar(1 / len));
+      t.scale.set(1, len, 1);
+    }
+    const _limbK = new THREE.Vector3(), _limbBend = new THREE.Vector3();
+
     function createRiderCharacter(opts) {
       const o = opts || {};
       const root = new THREE.Group();
@@ -4727,10 +4758,56 @@
       bouncePivot.add(pink);
       const scaleS = o.mascotScale || 1.0;
       bouncePivot.scale.setScalar(scaleS);
-      root.userData = { bouncePivot, pink, baseScale: scaleS, scarfPivot: pink.userData.scarfPivot };
+      const skin = makeGlossyMat(0xf9a8d4);
+      const glove = makeGlossyMat(0xffffff);
+      const boot = makeGlossyMat(0x7c2d12);
+      const limbs = {
+        armL: _makeLimb(skin, 0.075, glove, 0.105), armR: _makeLimb(skin, 0.075, glove, 0.105),
+        legL: _makeLimb(skin, 0.085, boot, 0.12), legR: _makeLimb(skin, 0.085, boot, 0.12)
+      };
+      Object.values(limbs).forEach((l) => { l.tube.visible = l.tube2.visible = l.joint.visible = l.end.visible = false; root.add(l.tube, l.tube2, l.joint, l.end); });
+      root.userData = { bouncePivot, pink, baseScale: scaleS, scarfPivot: pink.userData.scarfPivot, limbs, anchors: null };
       allRiderRoots.push(root);
       return root;
     }
+
+    function setRiderAnchors(rider, anchors) { rider.userData.anchors = anchors; }
+
+    // Shoulder / hip points in the mascot's own space (before the bounce pivot scale).
+    const RIDER_JOINTS = { armL: [-0.42, 0.74, 0.18], armR: [0.42, 0.74, 0.18], legL: [-0.24, 0.24, 0.08], legR: [0.24, 0.24, 0.08] };
+    function updateRiderLimbs(rider, cheer) {
+      const ud = rider.userData, an = ud.anchors;
+      if (!an) return;
+      const pud = ud.pink.userData;
+      rider.updateMatrixWorld(true);
+      Object.keys(ud.limbs).forEach((k) => {
+        const l = ud.limbs[k], target = an[k], isArm = k[0] === 'a';
+        const on = !!target && !(isArm && cheer);
+        l.tube.visible = l.tube2.visible = l.joint.visible = l.end.visible = on;
+        if (!on) return;
+        const j = RIDER_JOINTS[k];
+        ud.bouncePivot.localToWorld(_limbA.set(j[0], j[1], j[2]));
+        rider.worldToLocal(_limbA);
+        target.getWorldPosition(_limbB);
+        rider.worldToLocal(_limbB);
+        // Two segments with an elbow / knee: bend out and down for arms, forward and out for legs.
+        const natural = (isArm ? 0.82 : 0.95) * (ud.baseScale || 1);
+        const d = _limbA.distanceTo(_limbB);
+        const bendAmt = d < natural ? Math.sqrt(Math.max(0, natural * natural - d * d)) * 0.5 : 0;
+        const side = k[3] === 'L' ? -1 : 1;
+        if (isArm) _limbBend.set(side * 0.7, -0.7, 0); else _limbBend.set(side * 0.35, 0, 0.94);
+        _limbK.addVectors(_limbA, _limbB).multiplyScalar(0.5).addScaledVector(_limbBend.normalize(), bendAmt);
+        _placeTube(l.tube, _limbA, _limbK);
+        _placeTube(l.tube2, _limbK, _limbB);
+        l.joint.position.copy(_limbK);
+        l.end.position.copy(_limbB);
+      });
+      // The stubby mascot arms only show for the cheer pose; feet hide when legs reach the mount.
+      pud.armL.visible = pud.armR.visible = !!cheer || !an.armL;
+      pud.footL.visible = pud.footR.visible = !an.legL;
+    }
+
+    function _anchor(parent, x, y, z) { const a = new THREE.Object3D(); a.position.set(x, y, z); parent.add(a); return a; }
 
     // Updates Mascot Face (`Normal` / `Happy` / `Hurt >﹏<`), Band-Aids, Drooping Horns & Dizzy Stars!
     function syncMascotExpressionAndHeartDamage(isCheering, nowSec) {
@@ -4871,6 +4948,7 @@
 
       const cRider = createRiderCharacter({ mascotScale: 1.04 }); cRider.position.set(0, 0.68, -0.22);
       car.add(cRider);
+      setRiderAnchors(cRider, { armL: _anchor(steerPivot, -0.17, 0, 0), armR: _anchor(steerPivot, 0.17, 0, 0) });
       car.userData = {
         frontWheels, wheelSpins, wheels: allCarWheels, steerPivot, rider: cRider,
         tailMat, flameMat, superFlameMat, deformMeshes: carDeformMeshes,
@@ -4915,6 +4993,10 @@
       bike.add(crank, hBar, bell, bSeat, basket, bottle, rearLed);
       const bRider = createRiderCharacter({ mascotScale: 0.94 }); bRider.position.set(0, 1.38, -0.30);
       bike.add(bRider);
+      setRiderAnchors(bRider, {
+        armL: _anchor(hBar, -0.3, 0, 0), armR: _anchor(hBar, 0.3, 0, 0),
+        legL: _anchor(crank, -0.17, 0.19, 0), legR: _anchor(crank, 0.17, -0.19, 0)
+      });
       bike.userData = { wheels: [bfw, brw], crank, hBar, basket, rider: bRider, pedalA: 0, primaryHex: 0x06b6d4 };
       bike.visible = false; group.add(bike); mountMeshes.bike = bike;
 
@@ -4962,6 +5044,16 @@
       });
       const hRider = createRiderCharacter({ mascotScale: 1.00 }); hRider.position.set(0, 2.16, -0.02);
       horse.add(hRider);
+      // Reins from the bridle back to the rider's hands.
+      const reinMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 });
+      [-0.15, 0.15].forEach((rx) => {
+        const rein = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.95, 6).rotateX(Math.PI / 2 - 0.55), reinMat);
+        rein.position.set(rx, 0.52, 0.30); neckP.add(rein);
+      });
+      setRiderAnchors(hRider, {
+        armL: _anchor(neckP, -0.15, 0.30, -0.12), armR: _anchor(neckP, 0.15, 0.30, -0.12),
+        legL: _anchor(horse, -0.48, 1.66, 0.04), legR: _anchor(horse, 0.48, 1.66, 0.04)
+      });
       horse.userData.rider = hRider; horse.userData.neckP = neckP; horse.userData.tailP = tailP; horse.userData.phase = 0; horse.userData.lastBeat = -1; horse.userData.primaryHex = 0xfacc15;
       horse.visible = false; group.add(horse); mountMeshes.horse = horse;
 
@@ -5006,6 +5098,13 @@
         hippo.add(jetPod, jetRing);
       });
       hippo.add(hipBelly, hipHead, hipSad, hipRider);
+      const hipGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 8).rotateZ(Math.PI / 2), chrome); hipGrip.position.set(0, 2.36, 0.42);
+      const hipPost = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 8), chrome); hipPost.position.set(0, 2.24, 0.42);
+      hippo.add(hipGrip, hipPost);
+      setRiderAnchors(hipRider, {
+        armL: _anchor(hippo, -0.24, 2.36, 0.42), armR: _anchor(hippo, 0.24, 2.36, 0.42),
+        legL: _anchor(hippo, -0.86, 1.72, 0.06), legR: _anchor(hippo, 0.86, 1.72, 0.06)
+      });
       hippo.userData.rider = hipRider; hippo.userData.hipHead = hipHead; hippo.userData.phase = 0; hippo.userData.lastBeat = -1; hippo.userData.primaryHex = 0xa855f7;
       hippo.visible = false; group.add(hippo); mountMeshes.hippo = hippo;
 
@@ -5058,6 +5157,13 @@
         dino.add(fArm, claw);
       });
       dino.add(dBody, dNeckP, dTail1, dSad, dRider);
+      const dGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 8).rotateZ(Math.PI / 2), chrome); dGrip.position.set(0, 3.46, 0.56);
+      const dPost = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 8), chrome); dPost.position.set(0, 3.33, 0.56);
+      dino.add(dGrip, dPost);
+      setRiderAnchors(dRider, {
+        armL: _anchor(dino, -0.23, 3.46, 0.56), armR: _anchor(dino, 0.23, 3.46, 0.56),
+        legL: _anchor(dino, -0.74, 2.70, 0.10), legR: _anchor(dino, 0.74, 2.70, 0.10)
+      });
       dino.userData.rider = dRider; dino.userData.dJawPivot = dJawPivot;
       dino.userData.tail1 = dTail1; dino.userData.tail2 = dTail2;
       dino.userData.phase = 0; dino.userData.tailYaw1 = 0; dino.userData.tailYaw2 = 0; dino.userData.lastBeat = -1; dino.userData.primaryHex = 0x16a34a;
@@ -12276,7 +12382,7 @@
 
     // Comic-book impact words on monster hits (POW / BAM / KAPOW), projected at the hit point.
     const ComicHit = {
-      WORDS: { hit: ['POW!', 'BAM!', 'WHAM!', 'BONK!', '쾅!', '퍽!'], big: ['KAPOW!!', 'KRAKOOM!', 'SMASH!!', '콰광!!'], crit: ['CRITICAL!!'] },
+      WORDS: { hit: ['HIT!', 'HIT!', 'POW!', 'BAM!', 'WHAM!'], big: ['BIG HIT!!', 'SMASH!!', 'KAPOW!!'], crit: ['CRITICAL HIT!!'] },
       _n: 0,
       show(x, y, z, kind) {
         if (typeof camera === 'undefined' || !camera) return;
@@ -13810,14 +13916,16 @@
         const el = document.getElementById('titleIntro');
         if (!el) { this.done = true; return; }
         if (new URLSearchParams(location.search).has('notitle') || window.__qaSkipTitle) { el.classList.add('hidden'); this.done = true; return; }
-        this.active = true; this.stage = 1; this.t = 0;
+        // Stage 0: sound gate (one tap unlocks audio), 1: HERSOFT ident with its chime,
+        // 2: GLOBE RUN title card with its hit, 3: swoop into the lobby.
+        this.active = true; this.stage = 0; this.t = 0;
         el.classList.remove('hidden');
-        // The ident has been on screen since page load; give it at least 2.6 s in total.
-        setTimeout(() => { if (this.stage === 1) this._toTitle(); }, Math.max(0, 2600 - performance.now()));
+        el.classList.add('ti-gate');
         document.getElementById('globeLobbyUI').classList.add('lobby-veiled');
         const go = (e) => {
           if (e && e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-          if (this.stage === 1) { this._toTitle(); return; }
+          if (this.stage === 0) { this._startIdent(); return; }
+          if (this.stage === 1 && performance.now() - this._t1 > 900) { this._toTitle(); return; }
           if (this.stage === 2 && performance.now() - this._t2 > 350) this.start();
         };
         el.addEventListener('pointerdown', go);
@@ -13827,10 +13935,112 @@
         const cr = el.querySelector('[data-ti-copy]'); if (cr) cr.textContent = `© ${yr} HERSOFT · Map data © OpenStreetMap contributors`;
       },
 
+      _startIdent() {
+        this.stage = 1; this._t1 = performance.now();
+        SoundStudio.unlock();
+        const el = document.getElementById('titleIntro');
+        el.classList.remove('ti-gate');
+        setTimeout(() => this._identChime(), 120);
+        setTimeout(() => { if (this.stage === 1) this._toTitle(); }, 2700);
+      },
+
       _toTitle() {
         this.stage = 2; this.t = 0; this._t2 = performance.now();
         const el = document.getElementById('titleIntro');
         el.classList.add('ti-title');
+        this._titleHit();
+      },
+
+      // Long, soft-decaying impulse for the ident's lingering tail.
+      _longVerb(ctx) {
+        if (this._verb) return this._verb;
+        const len = Math.floor(ctx.sampleRate * 3.4), buf = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const d = buf.getChannelData(ch);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+        }
+        const cv = ctx.createConvolver(); cv.buffer = buf;
+        const wet = ctx.createGain(); wet.gain.value = 0.55;
+        cv.connect(wet).connect(SoundStudio.sfxGain);
+        this._verb = cv;
+        return cv;
+      },
+
+      // HERSOFT ident: a quick rising bell arpeggio that blooms into a shimmering chord and
+      // rings out (about 3 s with the reverb tail).
+      _identChime() {
+        const ss = SoundStudio;
+        if (!ss.ctx || ss.muted || !ss.sfxOn) return;
+        const ctx = ss.ctx, t0 = ctx.currentTime + 0.02, verb = this._longVerb(ctx);
+        if (ss.duckMusic) ss.duckMusic(0.25, 3.2);
+        const out = ctx.createGain(); out.gain.value = 0.9;
+        out.connect(ss.sfxGain); out.connect(verb);
+        const bell = (f, at, dur, amp) => {
+          const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
+          car.type = 'sine'; mod.type = 'sine';
+          car.frequency.value = f; mod.frequency.value = f * 3.5;
+          mg.gain.setValueAtTime(f * 1.6, at); mg.gain.exponentialRampToValueAtTime(f * 0.05, at + dur * 0.6);
+          mod.connect(mg).connect(car.frequency);
+          g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(amp, at + 0.006);
+          g.gain.exponentialRampToValueAtTime(0.0005, at + dur);
+          car.connect(g).connect(out);
+          car.start(at); mod.start(at); car.stop(at + dur + 0.05); mod.stop(at + dur + 0.05);
+        };
+        [659.25, 830.61, 987.77, 1318.51, 1661.22].forEach((f, i) => bell(f, t0 + i * 0.075, 1.6, 0.11 - i * 0.008));
+        // Chord bloom (E major add9) with a slow filter opening.
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7;
+        lp.frequency.setValueAtTime(500, t0 + 0.35); lp.frequency.exponentialRampToValueAtTime(3800, t0 + 1.2); lp.frequency.exponentialRampToValueAtTime(1200, t0 + 2.8);
+        const pg = ctx.createGain();
+        pg.gain.setValueAtTime(0.0001, t0 + 0.32); pg.gain.linearRampToValueAtTime(0.07, t0 + 0.6);
+        pg.gain.setValueAtTime(0.07, t0 + 1.5); pg.gain.exponentialRampToValueAtTime(0.0005, t0 + 3.0);
+        lp.connect(pg).connect(out);
+        [329.63, 493.88, 659.25, 739.99, 830.61].forEach((f) => {
+          [-6, 6].forEach((cents) => {
+            const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = cents;
+            o.connect(lp); o.start(t0 + 0.3); o.stop(t0 + 3.05);
+          });
+        });
+        bell(1975.53, t0 + 0.42, 2.2, 0.06);
+        bell(2637.02, t0 + 0.5, 2.0, 0.035);
+        // Airy sparkle on top.
+        const n = ctx.createBufferSource(); n.buffer = ss.noiseBuf || ss.whiteBuf;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6000;
+        const ng = ctx.createGain(); ng.gain.setValueAtTime(0.0001, t0 + 0.3); ng.gain.linearRampToValueAtTime(0.03, t0 + 0.55); ng.gain.exponentialRampToValueAtTime(0.0003, t0 + 2.2);
+        if (n.buffer) { n.connect(hp).connect(ng).connect(out); n.start(t0 + 0.3); n.stop(t0 + 2.3); }
+      },
+
+      // GLOBE RUN title: a rising whoosh that lands on a deep impact, a bright synth stab and a ring.
+      _titleHit() {
+        const ss = SoundStudio;
+        if (!ss.ctx || ss.muted || !ss.sfxOn) return;
+        const ctx = ss.ctx, t0 = ctx.currentTime + 0.02, hit = t0 + 0.36, verb = this._longVerb(ctx);
+        const out = ctx.createGain(); out.gain.value = 0.9;
+        out.connect(ss.sfxGain); out.connect(verb);
+        const nb = ss.noiseBuf || ss.whiteBuf;
+        if (nb) {
+          const n = ctx.createBufferSource(); n.buffer = nb;
+          const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
+          bp.frequency.setValueAtTime(350, t0); bp.frequency.exponentialRampToValueAtTime(5200, hit);
+          const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.22, hit - 0.02); g.gain.exponentialRampToValueAtTime(0.0005, hit + 0.35);
+          n.connect(bp).connect(g).connect(out); n.start(t0); n.stop(hit + 0.4);
+        }
+        const boom = ctx.createOscillator(), bg = ctx.createGain();
+        boom.type = 'sine'; boom.frequency.setValueAtTime(120, hit); boom.frequency.exponentialRampToValueAtTime(38, hit + 0.8);
+        bg.gain.setValueAtTime(0.0001, hit); bg.gain.linearRampToValueAtTime(0.55, hit + 0.01); bg.gain.exponentialRampToValueAtTime(0.0005, hit + 1.1);
+        boom.connect(bg).connect(ss.sfxGain); boom.start(hit); boom.stop(hit + 1.15);
+        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.45, rate: 0.9, delay: 0.36 });
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2;
+        lp.frequency.setValueAtTime(5200, hit); lp.frequency.exponentialRampToValueAtTime(700, hit + 0.7);
+        const sg = ctx.createGain(); sg.gain.setValueAtTime(0.0001, hit); sg.gain.linearRampToValueAtTime(0.09, hit + 0.01); sg.gain.exponentialRampToValueAtTime(0.0005, hit + 1.2);
+        lp.connect(sg).connect(out);
+        [220, 277.18, 329.63, 440, 554.37].forEach((f) => {
+          const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = (Math.random() - 0.5) * 14;
+          o.connect(lp); o.start(hit); o.stop(hit + 1.25);
+        });
+        const ring = ctx.createOscillator(), rg = ctx.createGain();
+        ring.type = 'triangle'; ring.frequency.value = 1760;
+        rg.gain.setValueAtTime(0.0001, hit + 0.05); rg.gain.linearRampToValueAtTime(0.05, hit + 0.07); rg.gain.exponentialRampToValueAtTime(0.0004, hit + 1.6);
+        ring.connect(rg).connect(out); ring.start(hit + 0.05); ring.stop(hit + 1.65);
       },
 
       start() {
@@ -13979,6 +14189,13 @@
         const r = 7.4 + m.camHeight * 1.1;
         playerRoot.position.set(app.px, 0.04, app.pz);
         playerRoot.rotation.set(0, app.heading, 0);
+        const mm = mountMeshes[app.mountId];
+        if (mm && mm.userData.rider) {
+          const rUd = mm.userData.rider.userData;
+          rUd.bouncePivot.rotation.set({ bike: 0.32, horse: 0.26, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12, 0, 0);
+          rUd.bouncePivot.position.y = 0;
+          updateRiderLimbs(mm.userData.rider, false);
+        }
         camera.fov = 50; camera.updateProjectionMatrix();
         // Aim below the mount so it sits in the upper half of the frame, above the info card.
         camera.position.set(app.px + Math.sin(this.orbit) * r, m.camHeight * 0.8 + 1.6, app.pz + Math.cos(this.orbit) * r);
@@ -14028,6 +14245,7 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
+        if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         if (!this.done() && !app.activeCity.isTutorial) { await this.start(); return; }
         await launchDiveIntoCity();
       },
@@ -14820,12 +15038,13 @@
       const chipsRow = document.getElementById('cityChipsRow');
       if (!chipsRow) return;
       chipsRow.innerHTML = GLOBE_CITIES.map((c) => {
-        const clearedMark = app.clearedRegions[c.id] ? ' ⭐' : '';
+        const locked = isCityLocked(c);
+        const clearedMark = app.clearedRegions[c.id] ? (locked ? ' ✖' : ' ⭐') : '';
         return `
         <button type="button" data-city-id="${c.id}"
-                data-tip-ko="${c.flag} ${c.name}${clearedMark ? ' (정복 완료!)' : ''} — 클릭하여 선택"
-                data-tip-en="${c.flag} ${c.nameEn || c.name}${clearedMark ? ' (Cleared!)' : ''} — Click to select"
-                class="city-chip ${app.activeCity && app.activeCity.id === c.id ? 'active' : ''} rounded-xl px-2.5 py-1 text-xs font-black shrink-0">
+                data-tip-ko="${c.flag} ${c.name}${locked ? ' (격파 완료, 선택 불가)' : ' 클릭하여 선택'}"
+                data-tip-en="${c.flag} ${c.nameEn || c.name}${locked ? ' (Cleared, locked)' : ' Click to select'}"
+                class="city-chip ${locked ? 'chip-locked' : ''} ${app.activeCity && app.activeCity.id === c.id ? 'active' : ''} rounded-xl px-2.5 py-1 text-xs font-black shrink-0">
           ${c.flag} ${getCityDisplayName(c)}${clearedMark}
         </button>`;
       }).join('');
@@ -15412,7 +15631,18 @@
     // =========================================================================
     // 9D. 3D GLOBE CITY SELECTION WITH LEVER LIGHT + TRANSLUCENT HALO CIRCLE!
     // =========================================================================
+    // A cleared city is locked (until every city is cleared): its lever is driven into the globe
+    // with a red X and it cannot be picked again.
+    function isCityLocked(c) { return !!(c && app.clearedRegions[c.id]) && countClearedWorldRegions() < GLOBE_CITIES.length; }
+    function firstOpenCity() { return GLOBE_CITIES.find((c) => !isCityLocked(c)) || GLOBE_CITIES[0]; }
+    function warnLockedCity(c) {
+      SoundStudio.playBoostEmptyClick && SoundStudio.playBoostEmptyClick();
+      if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `✖ ${getCityDisplayName(c)} is already cleared. Pick another city!` : `✖ ${getCityDisplayName(c)}은(는) 이미 격파한 도시입니다. 다른 도시를 고르세요!`);
+    }
+
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
+      if (!allowProgrammatic && isCityLocked(city)) { warnLockedCity(city); return; }
+      if (allowProgrammatic && isCityLocked(city) && app.mode === 'globe') city = firstOpenCity();
       if (isRandomTourLocked() && !allowProgrammatic) {
         const lockedC = ensureLockedRandomRegion();
         if (city.id !== lockedC.id) {
@@ -15459,10 +15689,27 @@
         const cItem = GLOBE_CITIES[idx];
         const isSel = cItem.id === city.id;
         const isClr = Boolean(app.clearedRegions[cItem.id]);
-        pm.userData.headMat.color.setHex(isSel ? 0xfef08a : (isClr ? 0x34d399 : 0xf43f5e));
-        pm.userData.headMat.emissive.setHex(isSel ? 0xfacc15 : (isClr ? 0x059669 : 0x881337));
-        pm.userData.headMat.emissiveIntensity = isSel ? 1.28 : (isClr ? 0.65 : 0.22);
-        pm.scale.setScalar(isSel ? 1.24 : (isClr ? 1.08 : 1.0));
+        const locked = isCityLocked(cItem);
+        pm.userData.headMat.color.setHex(isSel ? 0xfef08a : (locked ? 0x475569 : 0xf43f5e));
+        pm.userData.headMat.emissive.setHex(isSel ? 0xfacc15 : (locked ? 0x000000 : 0x881337));
+        pm.userData.headMat.emissiveIntensity = isSel ? 1.28 : (locked ? 0 : 0.22);
+        pm.scale.setScalar(isSel ? 1.24 : 1.0);
+        // Locked: lever driven down into its collar, knob greyed, red X on top.
+        const st = pm.userData.stem, hd = pm.userData.headMesh;
+        if (st) { st.scale.y = locked ? 0.2 : 1; st.position.y = locked ? 0.33 : 1.08; }
+        if (hd) { hd.position.y = locked ? 0.68 : 2.22; hd.scale.setScalar(locked ? 0.82 : 1); }
+        if (locked && !pm.userData.xMark) {
+          const c = document.createElement('canvas'); c.width = c.height = 64;
+          const x = c.getContext('2d');
+          x.strokeStyle = '#0f172a'; x.lineWidth = 18; x.lineCap = 'round';
+          x.beginPath(); x.moveTo(14, 14); x.lineTo(50, 50); x.moveTo(50, 14); x.lineTo(14, 50); x.stroke();
+          x.strokeStyle = '#ef4444'; x.lineWidth = 11;
+          x.beginPath(); x.moveTo(14, 14); x.lineTo(50, 50); x.moveTo(50, 14); x.lineTo(14, 50); x.stroke();
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: true }));
+          sp.scale.set(1.6, 1.6, 1); sp.position.y = 1.55;
+          pm.add(sp); pm.userData.xMark = sp;
+        }
+        if (pm.userData.xMark) pm.userData.xMark.visible = locked;
       });
       syncLiveCityWeatherAndTime(city, app.liveSyncEnabled);
     }
@@ -15684,7 +15931,10 @@
       if (isRandomTourLocked()) {
         const lockedC = ensureLockedRandomRegion();
         focusGlobeOnCity(lockedC, false, true);
+      } else if (isCityLocked(app.activeCity)) {
+        focusGlobeOnCity(firstOpenCity(), false, true);
       }
+      renderCityChips();
       syncRandomTourLockUI();
       refreshLobbyBestLabel();
     }
@@ -17473,6 +17723,11 @@
         const dizzyWobble = (app.hearts <= 1.0) ? Math.sin(nowSec * 12.0) * 0.18 : 0;
         rUd.bouncePivot.scale.set(bs * (1 + sq * 0.55), bs * (1 - sq * 0.75), bs * (1 + sq * 0.55));
         rUd.bouncePivot.rotation.z = -steer * 0.18 + dizzyWobble;
+        // Riding posture: lean into the ride (more on the bike and horse, more with speed);
+        // the horse rider posts up and down with the gallop.
+        const leanBase = { bike: 0.32, horse: 0.26, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12;
+        rUd.bouncePivot.rotation.x = leanBase + Math.min(0.22, kmh / 600) * (app.mountId === 'car' ? 0.2 : 1);
+        rUd.bouncePivot.position.y = (app.mountId === 'horse' && PhysicsArena.grounded) ? Math.abs(Math.sin(nowSec * 7.5)) * 0.12 * moveFactor : 0;
 
         const cheer = (isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
         syncMascotExpressionAndHeartDamage(cheer, nowSec);
@@ -17487,6 +17742,9 @@
       const effectiveVisualY = app.py + (PhysicsArena.grounded ? (app.waterSubmergeOffset + PhysicsArena.suspDisp) : 0) + bobY + 0.04;
       playerRoot.position.set(app.px, effectiveVisualY, app.pz);
       playerRoot.rotation.set(pitch, app.heading + PhysicsArena.driftSlip + extraYaw, roll);
+      if (activeMountObj && activeMountObj.userData.rider) {
+        updateRiderLimbs(activeMountObj.userData.rider, isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
+      }
       skyMesh.position.set(app.px, 0, app.pz);
       if (skyMesh.material.uniforms) skyMesh.material.uniforms.uTime.value = nowSec;
       updateDynamicSunAndSky();
@@ -17672,7 +17930,7 @@
       if (isRandomTourLocked()) {
         focusGlobeOnCity(ensureLockedRandomRegion(), false, true);
       } else {
-        focusGlobeOnCity(GLOBE_CITIES[0], false, true);
+        focusGlobeOnCity(firstOpenCity(), false, true);
       }
       syncRandomTourLockUI();
 
