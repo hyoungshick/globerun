@@ -523,7 +523,20 @@
     #mountPick .mp-chip.on { background: rgba(253,224,71,0.3); border-color: #fde047; transform: scale(1.1); }
     #mountPick .mp-chip.rec::after { content: '★'; position: absolute; top: -8px; right: -6px; font-size: 14px; color: #f59e0b; text-shadow: 0 0 4px #000; }
     #mountPick .mp-go { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 24px); padding: 8px 26px; border-radius: 16px; background: linear-gradient(180deg, #34d399, #059669); color: #fff; border: 3px solid #ecfdf5; box-shadow: 0 5px 0 #065f46; margin-left: 6px; }
-    body.short-h #mountPick .mp-stats { grid-template-columns: auto 1fr auto auto 1fr auto; }
+    @media (max-height: 520px) {
+      #mountPick .mp-top { padding: 3px 12px; border-radius: 12px; max-width: 60vw; }
+      #mountPick .mp-city { font-size: 15px; } #mountPick .mp-aff { font-size: 11px; }
+      #mountPick .mp-card { position: absolute; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); width: min(48vw, 430px); padding: 6px 10px 8px; border-radius: 16px; }
+      #mountPick .mp-name { font-size: 22px; gap: 6px; } #mountPick .mp-badge { font-size: 11px; padding: 1px 6px; }
+      #mountPick .mp-stats { grid-template-columns: auto 1fr auto; gap: 1px 6px; font-size: 11px; margin-top: 3px; }
+      #mountPick .mp-bar { height: 7px; }
+      #mountPick .mp-skill { font-size: 12px; margin-top: 3px; } #mountPick .mp-skill small { display: none; }
+      #mountPick .mp-row { gap: 5px; margin-top: 5px; }
+      #mountPick .mp-chip { width: 38px; height: 38px; font-size: 20px; border-radius: 10px; }
+      #mountPick .mp-go { font-size: 16px; padding: 6px 14px; }
+      #mountPick .mp-mid { top: 40%; right: 50vw; padding: 0 1vw; }
+      #mountPick .mp-arrow { width: 50px; height: 50px; font-size: 24px; }
+    }
 </style>
 
   <meta name="description" content="GlobeRun — 전 세계 17개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
@@ -13963,12 +13976,19 @@
       update(rawDt) {
         this.orbit += rawDt * 0.45;
         const m = MOUNTS[app.mountId];
-        const r = 5.2 + m.camHeight * 0.9;
+        const r = 7.4 + m.camHeight * 1.1;
         playerRoot.position.set(app.px, 0.04, app.pz);
         playerRoot.rotation.set(0, app.heading, 0);
         camera.fov = 50; camera.updateProjectionMatrix();
-        camera.position.set(app.px + Math.sin(this.orbit) * r, m.camHeight * 0.9 + 0.6, app.pz + Math.cos(this.orbit) * r);
-        camera.lookAt(app.px, m.lookY * 0.75, app.pz);
+        // Aim below the mount so it sits in the upper half of the frame, above the info card.
+        camera.position.set(app.px + Math.sin(this.orbit) * r, m.camHeight * 0.8 + 1.6, app.pz + Math.cos(this.orbit) * r);
+        if (window.innerHeight < 520) {
+          // Landscape phone: the card sits on the right, so frame the mount in the left half.
+          const rx = Math.cos(this.orbit), rz = -Math.sin(this.orbit);
+          camera.lookAt(app.px + rx * 2.8, m.lookY * 0.55, app.pz + rz * 2.8);
+        } else {
+          camera.lookAt(app.px, m.lookY * 0.45 - 1.1, app.pz);
+        }
         if (this.ring) { this.ring.rotation.y += rawDt; this.ring.material.opacity = 0.55 + 0.25 * Math.sin(performance.now() * 0.004); }
       },
 
@@ -17103,7 +17123,7 @@
           if (Math.abs(steer) > 0.25 && Math.random() < 0.016) SoundStudio.playMaleCommentary('gravel');
         }
       } else if (isWetRoad) {
-        surfMu = 0.86;
+        surfMu = 0.80;
         rollRes = 0.017;
         surfAccelMult = 0.93;
         surfKind = 'wet';
@@ -17263,8 +17283,22 @@
       } else {
         const prevLat = PhysicsArena.vx * rightX + PhysicsArena.vz * rightZ;
         const normalLoad = Math.max(0.70, Math.min(1.42, 1.0 - PhysicsArena.suspVertVel * 0.05));
-        const latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad;
+        let latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad;
+        // Tyre saturation: past the grip limit the contact patch slides and kinetic friction is
+        // much lower than static, so wet, gravel and grass let the mount slide wide in fast turns.
+        const gripLimit = 4.2 + surfMu * surfMu * 6.0;
+        const sliding = Math.abs(prevLat) > gripLimit && !app.isDrifting && !isHandbrakeTurn;
+        if (sliding) latStiffness *= (surfKind === 'asphalt' ? 0.7 : 0.42);
         PhysicsArena.vLat = prevLat * Math.exp(-latStiffness * dt);
+        if (sliding && surfKind !== 'asphalt' && Math.abs(app.speed) > 12) {
+          PhysicsArena._slideNoteT = (PhysicsArena._slideNoteT || 0) - dt;
+          if (PhysicsArena._slideNoteT <= 0) {
+            PhysicsArena._slideNoteT = 2.5;
+            FXPool.addFloatingText(app.lang === 'en' ? (surfKind === 'wet' ? '💧 SLIDING ON WET ROAD!' : '🌿 LOSING GRIP!') : (surfKind === 'wet' ? '💧 빗길 미끄러짐!' : '🌿 접지력 상실!'), '#bae6fd');
+            SoundStudio.playTireScreechUTurn && SoundStudio.playTireScreechUTurn();
+          }
+          if (Math.random() < 0.5) FXPool.spawnSkidMark(app.px, app.pz, app.heading + PhysicsArena.driftSlip, surfKind === 'offroad' ? 0x57534e : 0x111827, 0.45);
+        }
 
         // Drift-exit traction bite: straightening out after a slide snaps lateral energy forward!
         if (PhysicsArena.wasDriftingPrev && !app.isDrifting && Math.abs(prevLat) > 2.4 && up) {

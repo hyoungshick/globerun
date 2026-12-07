@@ -523,7 +523,20 @@
     #mountPick .mp-chip.on { background: rgba(253,224,71,0.3); border-color: #fde047; transform: scale(1.1); }
     #mountPick .mp-chip.rec::after { content: '★'; position: absolute; top: -8px; right: -6px; font-size: 14px; color: #f59e0b; text-shadow: 0 0 4px #000; }
     #mountPick .mp-go { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 24px); padding: 8px 26px; border-radius: 16px; background: linear-gradient(180deg, #34d399, #059669); color: #fff; border: 3px solid #ecfdf5; box-shadow: 0 5px 0 #065f46; margin-left: 6px; }
-    body.short-h #mountPick .mp-stats { grid-template-columns: auto 1fr auto auto 1fr auto; }
+    @media (max-height: 520px) {
+      #mountPick .mp-top { padding: 3px 12px; border-radius: 12px; max-width: 60vw; }
+      #mountPick .mp-city { font-size: 15px; } #mountPick .mp-aff { font-size: 11px; }
+      #mountPick .mp-card { position: absolute; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); width: min(48vw, 430px); padding: 6px 10px 8px; border-radius: 16px; }
+      #mountPick .mp-name { font-size: 22px; gap: 6px; } #mountPick .mp-badge { font-size: 11px; padding: 1px 6px; }
+      #mountPick .mp-stats { grid-template-columns: auto 1fr auto; gap: 1px 6px; font-size: 11px; margin-top: 3px; }
+      #mountPick .mp-bar { height: 7px; }
+      #mountPick .mp-skill { font-size: 12px; margin-top: 3px; } #mountPick .mp-skill small { display: none; }
+      #mountPick .mp-row { gap: 5px; margin-top: 5px; }
+      #mountPick .mp-chip { width: 38px; height: 38px; font-size: 20px; border-radius: 10px; }
+      #mountPick .mp-go { font-size: 16px; padding: 6px 14px; }
+      #mountPick .mp-mid { top: 40%; right: 50vw; padding: 0 1vw; }
+      #mountPick .mp-arrow { width: 50px; height: 50px; font-size: 24px; }
+    }
 </style>
 </head>
 <body class="text-white antialiased">

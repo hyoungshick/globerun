@@ -817,12 +817,19 @@
       update(rawDt) {
         this.orbit += rawDt * 0.45;
         const m = MOUNTS[app.mountId];
-        const r = 5.2 + m.camHeight * 0.9;
+        const r = 7.4 + m.camHeight * 1.1;
         playerRoot.position.set(app.px, 0.04, app.pz);
         playerRoot.rotation.set(0, app.heading, 0);
         camera.fov = 50; camera.updateProjectionMatrix();
-        camera.position.set(app.px + Math.sin(this.orbit) * r, m.camHeight * 0.9 + 0.6, app.pz + Math.cos(this.orbit) * r);
-        camera.lookAt(app.px, m.lookY * 0.75, app.pz);
+        // Aim below the mount so it sits in the upper half of the frame, above the info card.
+        camera.position.set(app.px + Math.sin(this.orbit) * r, m.camHeight * 0.8 + 1.6, app.pz + Math.cos(this.orbit) * r);
+        if (window.innerHeight < 520) {
+          // Landscape phone: the card sits on the right, so frame the mount in the left half.
+          const rx = Math.cos(this.orbit), rz = -Math.sin(this.orbit);
+          camera.lookAt(app.px + rx * 2.8, m.lookY * 0.55, app.pz + rz * 2.8);
+        } else {
+          camera.lookAt(app.px, m.lookY * 0.45 - 1.1, app.pz);
+        }
         if (this.ring) { this.ring.rotation.y += rawDt; this.ring.material.opacity = 0.55 + 0.25 * Math.sin(performance.now() * 0.004); }
       },
 

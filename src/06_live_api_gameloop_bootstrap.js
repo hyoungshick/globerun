@@ -2563,7 +2563,7 @@
           if (Math.abs(steer) > 0.25 && Math.random() < 0.016) SoundStudio.playMaleCommentary('gravel');
         }
       } else if (isWetRoad) {
-        surfMu = 0.86;
+        surfMu = 0.80;
         rollRes = 0.017;
         surfAccelMult = 0.93;
         surfKind = 'wet';
@@ -2723,8 +2723,22 @@
       } else {
         const prevLat = PhysicsArena.vx * rightX + PhysicsArena.vz * rightZ;
         const normalLoad = Math.max(0.70, Math.min(1.42, 1.0 - PhysicsArena.suspVertVel * 0.05));
-        const latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad;
+        let latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad;
+        // Tyre saturation: past the grip limit the contact patch slides and kinetic friction is
+        // much lower than static, so wet, gravel and grass let the mount slide wide in fast turns.
+        const gripLimit = 4.2 + surfMu * surfMu * 6.0;
+        const sliding = Math.abs(prevLat) > gripLimit && !app.isDrifting && !isHandbrakeTurn;
+        if (sliding) latStiffness *= (surfKind === 'asphalt' ? 0.7 : 0.42);
         PhysicsArena.vLat = prevLat * Math.exp(-latStiffness * dt);
+        if (sliding && surfKind !== 'asphalt' && Math.abs(app.speed) > 12) {
+          PhysicsArena._slideNoteT = (PhysicsArena._slideNoteT || 0) - dt;
+          if (PhysicsArena._slideNoteT <= 0) {
+            PhysicsArena._slideNoteT = 2.5;
+            FXPool.addFloatingText(app.lang === 'en' ? (surfKind === 'wet' ? '💧 SLIDING ON WET ROAD!' : '🌿 LOSING GRIP!') : (surfKind === 'wet' ? '💧 빗길 미끄러짐!' : '🌿 접지력 상실!'), '#bae6fd');
+            SoundStudio.playTireScreechUTurn && SoundStudio.playTireScreechUTurn();
+          }
+          if (Math.random() < 0.5) FXPool.spawnSkidMark(app.px, app.pz, app.heading + PhysicsArena.driftSlip, surfKind === 'offroad' ? 0x57534e : 0x111827, 0.45);
+        }
 
         // Drift-exit traction bite: straightening out after a slide snaps lateral energy forward!
         if (PhysicsArena.wasDriftingPrev && !app.isDrifting && Math.abs(prevLat) > 2.4 && up) {

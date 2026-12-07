@@ -257,3 +257,16 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 1. **외부 CDN 스크립트 오프라인 내장 (완료):** Three.js r128, GLTFLoader, 후처리 패스, Cannon.js 0.6.2, 정적 Tailwind CSS, 웹폰트, 세계지도가 `vendor/`에 내장되어 비행기 모드에서도 로비부터 주행까지 동작합니다. 위성 타일, 실도로망, 실시간 날씨만 네트워크를 쓰며 실패 시 기존 폴백이 적용됩니다.
 2. **가로 모드 고정 설정:** iOS는 Xcode의 `Target → General → Deployment Info`에서 `Landscape Left` / `Landscape Right`만 체크하고, Android는 `android/app/src/main/AndroidManifest.xml`의 메인 액티비티에 `android:screenOrientation="sensorLandscape"`를 지정하세요.
 3. **지도·도로 데이터 상용 트래픽 대비:** 대규모 상용 트래픽 발생 시 공용 Overpass API 호출 제한을 피하기 위해 17개 도시의 도로망 JSON을 빌드 시점에 정적 파일(`assets/roads/<city-id>.json`)로 미리 스냅샷해 두면 네트워크 지연 없이 0.01초 만에 실제 도로망이 로드됩니다.
+
+## Round 5 systems
+
+- Input: one action button (Space / red mobile button). Tap = jump, press again at the jump apex = mount skill (white flash window = PERFECT: x1.25 damage for 3 s and 35% cooldown refund). Double-tap a direction = side dash (short i-frame; next side contact with the monster is a SIDE RAM, x1.6). The old left+right chord is gone.
+- TrainingRun: gas, steer, jump, apex skill, side dash, dash, then WARNING and a practice monster (bullseye boards, no weapons, slow, no time limit). The end screen sends the player to the globe to pick the first city; later wins fly to a random city.
+- MountPick (05g): before every stage the mount is chosen in the city under an orbit camera. CITY_MOUNT_AFFINITY gives the matching mount +1 heart and 40 starting BP. Lobby mount cards are hidden.
+- StageFlow: the monster is placed ahead and visible during WARNING while the player keeps driving; the rampage cutscene is 5.4 s with the take-it-down caption; the countdown is a rolling start (speed capped at 38% until GO).
+- Items: boxes are spread by road length (scatterRoadSpots). Pickups spin in ItemRoulette and apply when it stops. Boost item only adds BP. Boost pads and jump ramps are spread over the region (one boost pad on the start road).
+- WaterAlert: siren and banner when deep water is ahead; super dash and hyper warp skim over water.
+- ComicHit words on monster hits; under 12 s a fast rear ram can roll a CRITICAL (x3 or 32% max HP).
+- RainFX streaks and lens drops; tyre saturation (sliding past the grip limit on wet, gravel and grass).
+- Per-city music: see tools/music/MUSIC_TASK.md; tracks go in assets/music with manifest.json.
+- QA: scripts set window.__qaSkipPick to skip MountPick; flow.py and mobile_flow.py exercise it.

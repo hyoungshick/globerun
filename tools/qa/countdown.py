@@ -10,7 +10,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={'width': 1280, 'height': 720})
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(BASE + '?notitle&gfx=low'); pg.wait_for_timeout(4000)
-    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1')")
+    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); window.__qaSkipPick = true")
     pg.evaluate("window.__qaSkipFlow = true")
     pg.click('#launchOpenWorldBtn')
     for _ in range(80):
