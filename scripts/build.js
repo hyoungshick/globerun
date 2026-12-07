@@ -14,6 +14,9 @@ const parts = [
   '04_physics_and_fx.js',
   '05_openworld_signs_agents_items.js',
   '05b_render_fx_and_feel.js',
+  '05c_traffic_and_difficulty.js',
+  '05d_boss_life.js',
+  '05e_player_systems.js',
   '06_live_api_gameloop_bootstrap.js'
 ];
 

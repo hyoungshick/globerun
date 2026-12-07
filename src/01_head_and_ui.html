@@ -236,6 +236,22 @@
       box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.92), 0 0 8px rgba(250,204,21,0.85);
     }
 
+    .skill-btn {
+      position: relative;
+      background: conic-gradient(rgba(251, 191, 36, 0.95) var(--cd, 100%), rgba(30, 20, 10, 0.88) 0);
+      border: 3px solid #663916;
+      box-shadow: inset 0 2px 0 #fffaf0, 0 5px 0 #3a1b05;
+      color: #fff7ed;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: transform 0.12s;
+    }
+    .skill-btn.skill-ready { box-shadow: 0 0 0 3px #fde047, 0 0 18px #facc15, 0 5px 0 #3a1b05; animation: skillReady 1.2s ease-in-out infinite; }
+    .skill-btn:active { transform: scale(0.94); }
+    .skill-cd-label { font-size: 9px; line-height: 1; margin-top: 2px; text-shadow: 0 1px 0 #000; white-space: nowrap; max-width: 4.2rem; overflow: hidden; }
+    @keyframes skillReady { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+    .coach-pulse { animation: coachPulse 0.8s ease-in-out infinite; box-shadow: 0 0 0 4px #f43f5e, 0 0 24px #fb7185 !important; }
+    @keyframes coachPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+    .mobile-ctl button { touch-action: none; -webkit-user-select: none; user-select: none; }
     .mount-choice {
       background: linear-gradient(180deg, #f5e6cb 0%, #dec499 100%);
       border: 3px solid #663916;
@@ -531,6 +547,13 @@
           <span id="uiPlayBtnText" class="font-luxury font-black text-sm sm:text-base tracking-widest text-amber-100">START</span>
         </button>
       </div>
+      <!-- Selected mount: active skill, passive trait and star stats -->
+      <div id="mountSkillInfo" class="rounded-2xl px-3 py-1.5 bg-amber-950/85 border-2 border-amber-400/70 text-amber-100 text-[11px] font-black flex flex-wrap items-center gap-x-3 gap-y-0.5 shadow-md">
+        <span class="font-arcade text-amber-300" data-msi-skill>🔥 니트로 램</span>
+        <span class="text-amber-100/90" data-msi-desc></span>
+        <span class="text-emerald-300" data-msi-passive></span>
+        <span class="text-sky-300 tracking-tight" data-msi-stat></span>
+      </div>
     </div>
   </div>
 
@@ -674,16 +697,27 @@
       <div id="transientSub" class="text-[10px] font-black text-amber-800"></div>
     </div>
 
-    <!-- Mobile Touch Controls -->
-    <div class="fixed bottom-40 left-3 flex gap-1.5 pointer-events-auto md:hidden">
-      <button id="mLeftBtn" type="button" class="gold-btn w-12 h-12 rounded-2xl font-arcade text-base">◀</button>
-      <button id="mRightBtn" type="button" class="gold-btn w-12 h-12 rounded-2xl font-arcade text-base">▶</button>
+    <!-- Mobile Touch Controls: big thumb zones, auto-gas by default (GO hidden), skill button -->
+    <div id="mSteerPad" class="mobile-ctl fixed bottom-36 left-2 flex gap-2 pointer-events-auto md:hidden">
+      <button id="mLeftBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">◀</button>
+      <button id="mRightBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">▶</button>
     </div>
-    <div class="fixed bottom-40 right-3 flex gap-1.5 pointer-events-auto md:hidden">
-      <button id="mJumpBtn" type="button" class="gold-btn px-3 h-12 rounded-2xl font-arcade text-xs">⬆</button>
-      <button id="mBoostBtn" type="button" class="gold-btn px-3 h-12 rounded-2xl font-arcade text-xs">⚡</button>
-      <button id="mBrakeBtn" type="button" class="gold-btn w-11 h-12 rounded-2xl font-arcade text-xs">▼</button>
-      <button id="mGasBtn" type="button" class="gold-btn w-14 h-12 rounded-2xl font-arcade text-sm">GO</button>
+    <div id="mActionPad" class="mobile-ctl fixed bottom-36 right-2 grid grid-cols-2 gap-2 pointer-events-auto md:hidden">
+      <button id="mSkillBtn" type="button" class="skill-btn w-16 h-16 rounded-full font-arcade text-xl select-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span></button>
+      <button id="mBoostBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⚡</button>
+      <button id="mBrakeBtn" type="button" class="gold-btn w-16 h-12 rounded-2xl font-arcade text-sm select-none">▼</button>
+      <button id="mJumpBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⬆</button>
+      <button id="mGasBtn" type="button" class="hidden gold-btn col-span-2 h-12 rounded-2xl font-arcade text-sm select-none">GO</button>
+    </div>
+    <!-- Desktop skill button ([E]) -->
+    <button id="hudSkillBtn" type="button" class="skill-btn hidden md:flex fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl pointer-events-auto flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-1 -left-1 bg-black/70 text-amber-200 text-[9px] rounded px-1">E</span></button>
+
+    <!-- First-run coach -->
+    <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl max-w-[92vw] pointer-events-auto">
+      <span data-coach-badge class="red-ribbon px-2.5 py-1 rounded-xl font-arcade text-sm whitespace-nowrap">SPACE</span>
+      <span data-coach-msg class="font-ko-title text-sm sm:text-base text-amber-950"></span>
+      <span data-coach-step class="text-[10px] font-black text-amber-800 whitespace-nowrap"></span>
+      <button id="coachSkipBtn" type="button" class="text-[10px] font-black text-amber-900 underline whitespace-nowrap">SKIP</button>
     </div>
 
     <!-- BOTTOM-LEFT: WOOD & GOLD RIM RADAR -->
@@ -700,6 +734,7 @@
       <div class="flex items-center justify-between gap-1 mb-1">
         <div id="hudSurfaceBadge" class="px-2 py-0.5 rounded-lg text-[10px] font-arcade bg-slate-800 text-amber-100 border border-amber-400/40 truncate">🛣️ ASPHALT</div>
         <div id="hudPenaltyPill" class="hidden red-ribbon rounded-lg px-2 py-0.5 text-[10px] font-arcade text-center">SLOW!</div>
+        <div id="hudConditionBadge" class="hidden text-[9px] font-black px-1.5 py-0.5 rounded border"></div>
       </div>
 
       <div class="flex items-baseline justify-between gap-2">
@@ -794,6 +829,10 @@
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100">✨ GRAPHICS</span>
           <button id="optGfxToggleBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">AUTO</button>
+        </div>
+        <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span class="font-arcade text-xs text-amber-100">🦶 AUTO GAS</span>
+          <button id="optAutoGasBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">OFF</button>
         </div>
       </div>
 

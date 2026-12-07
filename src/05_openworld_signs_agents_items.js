@@ -156,8 +156,8 @@
           const idx = r * cols + c;
           const isGravelH = isRuralOrMountain ? (r !== 3) : (r === 1 || r === 5);
           const isGravelV = isRuralOrMountain ? (c !== 3) : (c === 1);
-          if (c < cols - 1) rawEdges.push({ a: idx, b: idx + 1, halfW: r === 3 ? 11.4 : 9.2, name: namePool[r % namePool.length], surface: isGravelH ? 'gravel' : 'asphalt', hasTramRail: Boolean(city.hasTram && r === 3) });
-          if (r < rows - 1) rawEdges.push({ a: idx, b: idx + cols, halfW: c === 3 ? 11.4 : 9.2, name: namePool[(c + 3) % namePool.length], surface: isGravelV ? 'gravel' : 'asphalt', hasTramRail: Boolean(city.hasTram && c === 3) });
+          if (c < cols - 1) rawEdges.push({ a: idx, b: idx + 1, halfW: r === 3 ? 15.0 : 9.6, name: namePool[r % namePool.length], surface: isGravelH ? 'gravel' : 'asphalt', hasTramRail: Boolean(city.hasTram && r === 3) });
+          if (r < rows - 1) rawEdges.push({ a: idx, b: idx + cols, halfW: c === 3 ? 15.0 : 9.6, name: namePool[(c + 3) % namePool.length], surface: isGravelV ? 'gravel' : 'asphalt', hasTramRail: Boolean(city.hasTram && c === 3) });
         }
       }
       // 4 Narrow Shortcut Alleys (`자전거나 경주마만 통과할 수 있는 작은 길목`) + Grand Diagonal Boulevards!
@@ -378,8 +378,8 @@
         y: 0.04,
         z: bz,
         yaw,
-        hp: Math.round(CHALLENGE_PROFILE.bossHp * (1.0 + (app.currentStageStep || 0) * 0.025)),
-        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * (1.0 + (app.currentStageStep || 0) * 0.025)),
+        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult),
+        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult),
         baseMps: spec.baseMps || 30.5,
         curSpd: 0,
         aiState: 'CRUISE',
@@ -405,12 +405,18 @@
         flyVy: 0
       };
 
+      BossLife.attach(world.boss);
       spawnVillainRampageDemoActors(parentGroup, e);
     }
 
     function updateVillainRampageDemo(dt, nowSec) {
       const b = world.boss;
       if (!b || !b.mesh) return;
+      updateVillainRampageDemoInner(b, dt, nowSec);
+      BossLife.animate(b, dt, nowSec);
+    }
+
+    function updateVillainRampageDemoInner(b, dt, nowSec) {
       const e = world.edges[b.edgeIdx];
       if (!e) return;
 
@@ -474,6 +480,7 @@
       } else {
         // Act 2 (`2.85s .. 4.35s`): Villain idles menacingly up the street while Camera showcases YOUR Rider revving!
         b.mesh.userData.wheels.forEach((w) => { w.rotation.x += dt * 16; });
+        if (b.life) b.life.anger = 1;
         world.rampageVictims.forEach((v) => {
           if (v.struck && v.y > 0.1) {
             v.vy -= 25.0 * dt;
@@ -850,6 +857,7 @@
         }
       }
 
+      BossLife.updateAI(b, dt, edge, distToPlayer);
       if (b.dashCooldown > 0) b.dashCooldown -= dt;
       if (b.uturnCooldown > 0) b.uturnCooldown -= dt;
       if (b.dodgeCooldown > 0) b.dodgeCooldown -= dt;
@@ -1020,7 +1028,7 @@
       const isPostHitEscape = Boolean(b.escapeSurgeTimer && b.escapeSurgeTimer > 0);
       const effDmgSlow = isPostHitEscape ? Math.max(0.85, damageSpeedMult) : damageSpeedMult;
       const bossHardCeiling = mountTopMps * (bossTrafficSlow < 0.95 ? 0.80 : (isPostHitEscape ? 1.16 : (b.dashTimer > 0 ? 1.01 : 0.94))) * effDmgSlow;
-      targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling);
+      targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt);
 
       // 3D MECH TRANSFORMATION (`변신 모드`: Unfolds Gullwing Plasma Wings & Dorsal Cannon at <= 58% HP or Dash!)
       const wantsTransform = Boolean(b.spec && b.spec.canTransform !== false && (hpPct <= 0.58 || b.dashTimer > 0));
@@ -1048,7 +1056,7 @@
       if (b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
         b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
         if (b.weaponCooldown <= 0) {
-          b.weaponCooldown = b.isTransformed ? 3.1 : 4.1;
+          b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult;
           spawnBossWeaponProjectile(b);
         }
       }
@@ -1216,6 +1224,7 @@
           fw.mesh.rotation[fw.axis] = fw.base + Math.sin(nowSec * 8.5) * fw.amp;
         });
       }
+      BossLife.animate(b, dt, nowSec);
 
       if (b.mesh.userData.nitroBlueMat) {
         b.mesh.userData.nitroBlueMat.opacity = b.dashTimer > 0 ? (0.82 + Math.random() * 0.18) : 0.0;
@@ -1276,9 +1285,30 @@
 
       const stageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
       app.currentStageStep = stageStep;
-      const stageTrafficAdd = stageStep * (city.regionType === 'countryside' || city.regionType === 'mountain_pass' ? 2 : 3);
-      const carCount = Math.min(92, (city.regionType === 'countryside' ? 24 : (city.regionType === 'mountain_pass' ? 20 : 40)) + stageTrafficAdd);
+      const diff = StageDifficulty.forStep(stageStep);
+      const isRuralRegion = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
+      const carCount = isRuralRegion ? diff.trafficRural : diff.trafficUrban;
+      const startEiForTraffic = Math.max(0, world.edges.indexOf(world.startEdgeRef));
       for (let i = 0; i < carCount; i++) {
+        // City-themed traffic (scooters, black cabs, camels ...) mixed into the regular cars.
+        const themedKind = CityTraffic.pickKind(city, i);
+        const themed = themedKind ? CityTraffic.build(themedKind, i) : null;
+        if (themed) {
+          parentGroup.add(themed.mesh);
+          let teIdx = wideEdgeIndices.length > 0 ? wideEdgeIndices[(i * 3 + 1) % wideEdgeIndices.length] : ((i * 5 + 3) % world.edges.length);
+          let tT = (i * 0.19 + 0.12) % 0.92;
+          if (teIdx === startEiForTraffic && tT < 0.35) tT = 0.68;
+          const baseSpd = themed.speed * diff.trafficSpeedMult * (0.9 + (i % 5) * 0.05);
+          world.aiCars.push({
+            mesh: themed.mesh, wheels: themed.wheels, legs: themed.legs, isBus: themed.hitR > 2.2, colorHex: 0xf8fafc,
+            kind: themed.kind, soft: themed.soft, hitR: themed.hitR, hitH: themed.hitH, label: themed.label,
+            edgeIdx: teIdx, dir: i % 2 === 0 ? 1 : -1, t: tT, seed: i,
+            speed: baseSpd, baseSpeed: baseSpd, speedMul: 1,
+            whooshCooldown: 0, hitCooldown: 0, nearMissCooldown: 0,
+            knockVx: 0, knockVy: 0, knockVz: 0, spinVel: 0, stunTimer: 0
+          });
+          continue;
+        }
         const isBus = (i % 8 === 0);
         const isTaxi = (!isBus && i % 2 === 1);
         const cg = new THREE.Group();
@@ -1354,8 +1384,9 @@
 
         world.aiCars.push({
           mesh: cg, wheels, isBus, colorHex: col,
-          edgeIdx: eIdx, dir: i % 2 === 0 ? 1 : -1, t: initT,
-          speed: (isBus ? 13.5 : (16.2 + (i % 6) * 2.5)) * (1.0 + Math.min(0.18, (app.currentStageStep || 0) * 0.012)),
+          edgeIdx: eIdx, dir: i % 2 === 0 ? 1 : -1, t: initT, seed: i, speedMul: 1,
+          speed: (isBus ? 13.5 : (16.2 + (i % 6) * 2.5)) * diff.trafficSpeedMult,
+          baseSpeed: (isBus ? 13.5 : (16.2 + (i % 6) * 2.5)) * diff.trafficSpeedMult,
           whooshCooldown: 0, hitCooldown: 0, nearMissCooldown: 0,
           knockVx: 0, knockVy: 0, knockVz: 0, spinVel: 0, stunTimer: 0
         });
@@ -1400,7 +1431,7 @@
           }
         });
       }
-      const dynamicBoxCount = Math.max(34, 64 - (app.currentStageStep || 0) * 2);
+      const dynamicBoxCount = StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
       for (let k = 0; k < dynamicBoxCount; k++) {
         const ePick = world.edges[(k * 2 + 1) % world.edges.length];
         if (!ePick) continue;
@@ -1418,7 +1449,8 @@
       const coatColors = [0xf472b6, 0x38bdf8, 0x34d399, 0xfbbf24, 0xf8fafc, 0xa78bfa];
       const darkPants = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 });
       const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.55 });
-      for (let i = 0; i < 32; i++) {
+      const pedCount = StageDifficulty.forStep(app.currentStageStep || 0).pedCount;
+      for (let i = 0; i < pedCount; i++) {
         const pg = new THREE.Group();
         const cMat = makeGlossyMat(coatColors[i % coatColors.length]);
         const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.56, 10), cMat); torso.position.y = 1.08;
@@ -1682,8 +1714,9 @@
           const hw = tags.highway;
           const isPedNarrow = (hw === 'pedestrian' || hw === 'footway' || hw === 'path');
           const isGravelOsm = (tags.surface === 'gravel' || tags.surface === 'unpaved' || hw === 'track' || ((city.regionType === 'countryside' || city.regionType === 'mountain_pass') && hw !== 'primary' && hw !== 'trunk'));
-          const halfW = isPedNarrow ? 2.65 : ((hw === 'motorway' || hw === 'trunk' || hw === 'primary') ? 11.2
-            : (hw === 'secondary' || hw === 'tertiary') ? 9.5 : 8.2);
+          // Grand avenues get 3 lanes each way (30 m), secondary 2 lanes, residential 2 narrower lanes.
+          const halfW = isPedNarrow ? 2.65 : ((hw === 'motorway' || hw === 'trunk' || hw === 'primary') ? 14.5
+            : (hw === 'secondary' || hw === 'tertiary') ? 10.4 : 8.8);
           const rName = app.lang === 'en' ? (tags['name:en'] || tags.name || 'Blvd') : (tags['name:ko'] || tags.name || '대로');
           const isOsmBridge = (tags.bridge === 'yes' || tags.bridge === 'viaduct');
           for (let i = 0; i < el.geometry.length - 1; i++) {
@@ -1871,6 +1904,21 @@
           lineMesh.position.set(na.x + ux * mCenterDist, roadY + 0.005, na.z + uz * mCenterDist);
           lineMesh.rotation.y = yaw;
           cityWorldGroup.add(lineMesh);
+          // Planted median on grand avenues (visual only, drivable) so wide roads read as boulevards.
+          if (edgeObj.halfW >= 13 && !edgeObj.isBridge && !edgeObj.hasTramRail) {
+            if (!world._medianMat) world._medianMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.9 });
+            if (!world._medianCurbMat) world._medianCurbMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
+            const med = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, markLen * 0.96), world._medianMat);
+            med.position.set(na.x + ux * mCenterDist, roadY + 0.06, na.z + uz * mCenterDist);
+            med.rotation.y = yaw; med.receiveShadow = true;
+            cityWorldGroup.add(med);
+            [-0.82, 0.82].forEach((off) => {
+              const curb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, markLen * 0.96), world._medianCurbMat);
+              curb.position.set(na.x + ux * mCenterDist + edgeObj.nx * off, roadY + 0.05, na.z + uz * mCenterDist + edgeObj.nz * off);
+              curb.rotation.y = yaw;
+              cityWorldGroup.add(curb);
+            });
+          }
         }
 
         if (!edgeObj.isBridge && edgeObj.len >= 58 && portalSignCount < 14 && eIdx % 5 === 0) {

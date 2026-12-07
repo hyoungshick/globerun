@@ -193,6 +193,7 @@
     }
 
     function applyLanguageUI() {
+      if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
 
@@ -873,9 +874,29 @@
       if (hudBest) hudBest.textContent = (isFinite(best) && best > 0) ? `⭐ ${fmtSec(best)}` : '⭐ --';
     }
 
+    function syncAutoGasUI() {
+      const gas = document.getElementById('mGasBtn');
+      if (gas) gas.classList.toggle('hidden', !!app.autoGas);
+      const opt = document.getElementById('optAutoGasBtn');
+      if (opt) opt.textContent = app.autoGas ? 'ON' : 'OFF';
+    }
+
+    function syncMountSkillInfo() {
+      const box = document.getElementById('mountSkillInfo');
+      const d = MOUNT_SKILLS[app.mountId];
+      if (!box || !d) return;
+      const en = app.lang === 'en';
+      box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'SKILL' : '스킬'}: ${en ? d.en : d.ko}`;
+      box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
+      box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
+      box.querySelector('[data-msi-stat]').textContent = en ? d.statEn : d.statKo;
+    }
+
     function pickMount(mId, playSfx) {
       if (!MOUNTS[mId]) return;
       app.mountId = mId;
+      syncMountSkillInfo();
+      MountSkills.syncButton();
       Object.keys(mountMeshes).forEach((k) => { mountMeshes[k].visible = (k === mId); });
       document.querySelectorAll('.mount-choice').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.mount === mId);
@@ -950,6 +971,9 @@
 
     function finishBossIntroAndStartChase() {
       if (app.mode !== 'bossIntro') return;
+      MountSkills.reset();
+      PlayerCondition.reset();
+      CoachTutorial.begin();
       document.getElementById('bossIntroOverlay').classList.add('hidden');
       document.getElementById('drivingHud').classList.remove('hidden');
       app.mode = 'driving';
@@ -2068,7 +2092,8 @@
         }
       }
 
-      const dt = (app.mode === 'driving' && app.reflexSlowTimer > 0) ? (rawDt * 0.36) : rawDt;
+      CoachTutorial.update(rawDt);
+      const dt = ((app.mode === 'driving' && app.reflexSlowTimer > 0) ? (rawDt * 0.36) : rawDt) * CoachTutorial.timeScale();
 
       if (Array.isArray(world.skyBirds) && world.skyBirds.length > 0) {
         world.skyBirds.forEach((bd) => {
@@ -2091,7 +2116,9 @@
 
       updateRunawayBossAI(dt, nowSec);
 
+      const trafficDiff = StageDifficulty.current();
       world.aiCars.forEach((ac) => {
+        if (ac.baseSpeed) ac.speed = ac.baseSpeed * (ac.speedMul || 1);
         if (ac.stunTimer > 0) {
           ac.stunTimer -= dt; ac.knockVy -= 26 * dt;
           ac.mesh.position.x += ac.knockVx * dt;
@@ -2106,7 +2133,7 @@
         advanceGraphAgent(ac, dt);
         let e = world.edges[ac.edgeIdx];
         if (!e) return;
-        let laneOff = (e.halfW * 0.48) * ac.dir;
+        let laneOff = TrafficDirector.laneOffset(ac, e, dt);
         let x = e.ax + e.dx * ac.t + e.nx * laneOff, z = e.az + e.dz * ac.t + e.nz * laneOff;
         // Keep traffic dense & lively around player's active neighborhood!
         const distFromP = Math.hypot(x - app.px, z - app.pz);
@@ -2118,12 +2145,13 @@
             const ct = 0.18 + Math.random() * 0.64;
             const cx = ce.ax + ce.dx * ct, cz = ce.az + ce.dz * ct;
             const cd = Math.hypot(cx - app.px, cz - app.pz);
-            if (cd > 68 && cd < 195) {
+            if (cd > 68 && cd < 195 && TrafficDirector.respawnOk(cx, cz)) {
               ac.edgeIdx = candIdx;
               ac.t = ct;
               ac.dir = Math.random() > 0.5 ? 1 : -1;
               e = ce;
-              laneOff = (e.halfW * 0.48) * ac.dir;
+              ac.latCur = undefined; ac.yieldTimer = 0; ac.speedMul = 1; ac.yieldRolled = false;
+              laneOff = TrafficDirector.laneOffset(ac, e, 0);
               x = e.ax + e.dx * ac.t + e.nx * laneOff;
               z = e.az + e.dz * ac.t + e.nz * laneOff;
               break;
@@ -2132,8 +2160,10 @@
         } else if (app.mode === 'driving' && distFromP < 5.6 && app.speed > 21.0 && Math.random() < 0.03) {
           SoundStudio.playMaleCommentary('traffic');
         }
+        TrafficDirector.considerYield(ac, e, x, z, trafficDiff);
         ac.mesh.position.set(x, e.isBridge ? 0.26 : 0.04, z);
-        ac.mesh.rotation.y = Math.atan2(e.dx * ac.dir, e.dz * ac.dir);
+        ac.mesh.rotation.y = Math.atan2(e.dx * ac.dir, e.dz * ac.dir) + (ac.yieldTimer > 0 ? 0.12 * Math.sign((ac.yieldTarget || 0) - (ac.latCur || 0)) * -ac.dir : 0);
+        if (ac.legs) CityTraffic.animate(ac, dt);
         if (ac.wheels) ac.wheels.forEach((w) => { w.rotation.x += ac.speed * dt * 2.4; });
       });
 
@@ -2235,11 +2265,14 @@
       }
 
       const mount = MOUNTS[app.mountId];
-      const up = app.keys.up || app.touch.up;
+      MountSkills.update(dt);
+      PlayerCondition.update(dt);
       const down = app.keys.down || app.touch.down;
+      // Auto-gas (default on touch devices): hold nothing, just steer. Sputtering engines cut power.
+      const up = (app.keys.up || app.touch.up || (app.autoGas && !down)) && !PlayerCondition.throttleCut();
       const left = app.keys.left || app.touch.left;
       const right = app.keys.right || app.touch.right;
-      const steer = (left ? 1 : 0) - (right ? 1 : 0);
+      const steer = Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
 
       const env = queryEnvironmentAt(app.px, app.pz);
       // HIPPO IS 100% AMPHIBIOUS (`하마는 깊은 물에서도 자유롭게 다닌다!`) — Never resets in water!
@@ -2341,6 +2374,7 @@
       } else if (isGravelRoad && !isSuperDash) {
         maxKmh *= (mount.gravelMult || 0.90);
       }
+      if (!isSuperDash) maxKmh *= PlayerCondition.speedMult();
 
       const penPill = document.getElementById('hudPenaltyPill');
       if (penPill) {
@@ -3027,6 +3061,13 @@
         document.getElementById('optSfxToggleBtn').textContent = nextSfx ? 'ON' : 'OFF';
         syncHudActionPills();
       });
+      const agBtn = document.getElementById('optAutoGasBtn');
+      if (agBtn) agBtn.addEventListener('click', () => {
+        SoundStudio.unlock(); SoundStudio.playUiTick();
+        app.autoGas = !app.autoGas;
+        try { localStorage.setItem('globerun_autogas', app.autoGas ? '1' : '0'); } catch (e) {}
+        syncAutoGasUI();
+      });
       const gfxBtn = document.getElementById('optGfxToggleBtn');
       if (gfxBtn) {
         gfxBtn.addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); RenderFX.cycleUserTier(); });
@@ -3075,6 +3116,7 @@
         if (c === 'ArrowDown' || c === 'KeyS') app.keys.down = true;
         if (c === 'ArrowLeft' || c === 'KeyA') app.keys.left = true;
         if (c === 'ArrowRight' || c === 'KeyD') app.keys.right = true;
+        if (c === 'KeyE' && !e.repeat) MountSkills.activate();
         if (c === 'Space') {
           e.preventDefault();
           if (!e.repeat && !app.paused) PhysicsArena.handleSpaceDown();
@@ -3134,6 +3176,16 @@
         boostBtn.addEventListener('pointercancel', stopBoost);
       }
 
+      const skillBtns = ['mSkillBtn', 'hudSkillBtn'].map((id) => document.getElementById(id)).filter(Boolean);
+      skillBtns.forEach((el) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); SoundStudio.unlock(); MountSkills.activate(); }));
+      const coachSkip = document.getElementById('coachSkipBtn');
+      if (coachSkip) coachSkip.addEventListener('click', () => CoachTutorial.skip());
+      // Touch devices drive with auto-gas unless the player turned it off in options.
+      try {
+        const ag = localStorage.getItem('globerun_autogas');
+        app.autoGas = ag === null ? CoachTutorial.isTouch() : ag === '1';
+      } catch (e) { app.autoGas = CoachTutorial.isTouch(); }
+      syncAutoGasUI();
       const jumpBtn = document.getElementById('mJumpBtn');
       if (jumpBtn) jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); SoundStudio.unlock(); PhysicsArena.handleSpaceDown(); });
 

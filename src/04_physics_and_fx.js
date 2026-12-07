@@ -698,6 +698,7 @@
         this.secondPressArmed = false;
 
         if (this.grounded || app.py <= 0.35) {
+          CoachTutorial.notify('jump');
           this.vy = m.jumpVel || 10.5;
           this.grounded = false;
           this.airJumpsLeft = m.maxAirJumps || 0;
@@ -811,6 +812,7 @@
 
         if (!this.grounded && this.vy > 2.5) this.vy *= 0.35;
         app.telemetry.boostsUsed = (app.telemetry.boostsUsed || 0) + 1;
+        CoachTutorial.notify('dash');
 
         if (isMaxSuper) {
           app.damageSlowTimer = 0;
@@ -1009,7 +1011,9 @@
           const dist = Math.hypot(dx, dz);
           const bossHitR = pRad + 4.35;
 
-          if (dist < bossHitR && Math.abs(app.py) < 5.2) {
+          // A pouncing / gliding monster is out of reach unless the player jumps too.
+          const bossAirborne = BossLife.isAirborne(b) && app.py < 1.2;
+          if (dist < bossHitR && Math.abs(app.py) < 5.2 && !bossAirborne) {
             const ux = dx / Math.max(0.1, dist), uz = dz / Math.max(0.1, dist);
             const hitWorldX = b.x + ux * 1.6, hitWorldZ = b.z + uz * 1.6;
 
@@ -1069,7 +1073,10 @@
               if (app.hitCombo >= 2 && !isSuperDashHit) {
                 finalDmg = Math.round(finalDmg * (1.0 + Math.min(0.24, (app.hitCombo - 1) * 0.08)));
               }
+              finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult());
+              if (MountSkills.bulldozing()) b.wallSlamArmed = 1.6;
               b.hp = Math.max(0, b.hp - finalDmg);
+              BossLife.onHit(b, ux, uz, finalDmg);
               b.stunTimer = 0.28;
               b.escapeSurgeTimer = CHALLENGE_PROFILE.escapeSurgeSec || 1.45;
               b.aiState = 'NITRO_DASH';
@@ -1225,10 +1232,27 @@
           if (ac.hitCooldown > 0) ac.hitCooldown -= dt;
           if (ac.nearMissCooldown > 0) ac.nearMissCooldown -= dt;
           const dx = ac.mesh.position.x - px, dz = ac.mesh.position.z - pz;
-          const hitR = pRad + (ac.isBus ? 2.35 : 1.68);
+          const hitR = pRad + (ac.hitR || (ac.isBus ? 2.35 : 1.68));
           const dSq = dx * dx + dz * dz;
 
-          if (dSq < hitR * hitR && ac.hitCooldown <= 0 && app.py < (ac.isBus ? 2.8 : 1.95)) {
+          if (MountSkills.ghosting() && dSq < hitR * hitR) continue;
+          if (ac.soft && dSq < hitR * hitR && ac.hitCooldown <= 0 && app.py < (ac.hitH || 1.95)) {
+            // Animals, cyclists and scooters scramble aside: a bump and a slowdown, never a heart.
+            ac.hitCooldown = 1.0; ac.nearMissCooldown = 2.0;
+            const dist = Math.max(0.25, Math.sqrt(dSq));
+            const nx = dx / dist, nz = dz / dist;
+            ac.knockVx = nx * 11 + Math.cos(app.heading) * (Math.random() - 0.5) * 6;
+            ac.knockVy = 6.5;
+            ac.knockVz = nz * 11 - Math.sin(app.heading) * (Math.random() - 0.5) * 6;
+            ac.spinVel = (Math.random() > 0.5 ? 1 : -1) * 7; ac.stunTimer = 1.3;
+            app.speed *= (app.superDashTimer > 0 || app.hyperWarpTimer > 0) ? 0.97 : 0.86;
+            this.vx = Math.sin(app.heading) * app.speed; this.vz = Math.cos(app.heading) * app.speed;
+            this.addImpactFeedback(ac.mesh.position.x, 1.0, ac.mesh.position.z, 0.32, '#fde68a', 'prop', -nx, 0.2);
+            FXPool.addFloatingText(`${ac.label || '💨'} ${app.lang === 'en' ? 'BUMP!' : '쿵!'}`, '#fde68a');
+            continue;
+          }
+
+          if (!ac.soft && dSq < hitR * hitR && ac.hitCooldown <= 0 && app.py < (ac.hitH || (ac.isBus ? 2.8 : 1.95))) {
             ac.hitCooldown = 0.55;
             ac.nearMissCooldown = 2.0;
             const dist = Math.max(0.25, Math.sqrt(dSq));
@@ -1238,7 +1262,7 @@
             CrumpleEngine.deformVehicle(ac.mesh, cx, cz, 1.05, 0.75);
             FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 9);
 
-            if (app.hyperWarpTimer > 0 || app.superDashTimer > 0 || (isDashingAny && mount.massFactor >= 1.3)) {
+            if (app.hyperWarpTimer > 0 || app.superDashTimer > 0 || MountSkills.bulldozing() || (isDashingAny && mount.massFactor >= 1.3)) {
               const blastMult = app.hyperWarpTimer > 0 ? 1.55 : 1.0;
               ac.knockVx = (nx * 36 + (Math.random() - 0.5) * 12) * blastMult;
               ac.knockVy = 16.5 * blastMult;
@@ -1282,7 +1306,7 @@
             ac.nearMissCooldown = 2.85;
             const isBike = app.mountId === 'bike';
             if (app.superDashTimer <= 0 && app.boostTimer <= 0 && !this.holdDashActive) {
-              app.boostGauge = Math.min(100, app.boostGauge + (isBike ? 7.5 : 4.2));
+              app.boostGauge = Math.min(100, app.boostGauge + (isBike ? 7.5 : 4.2) * (MountSkills.ghosting() ? 2 : 1));
             }
             SoundStudio.playSlipstreamWhoosh();
             SoundStudio.playMaleCommentary('traffic', false);
