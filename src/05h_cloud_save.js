@@ -97,6 +97,9 @@
         if (!d) return;
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
+        const stx = d.stars || {};
+        if (!app.cityStars) app.cityStars = {};
+        Object.keys(stx).forEach((k) => { app.cityStars[k] = Math.max(app.cityStars[k] || 0, stx[k] || 0); });
         const rec = d.records || {};
         Object.keys(rec).forEach((k) => {
           const v = rec[k], mine = app.records[k];
@@ -119,6 +122,7 @@
         return {
           v: 1,
           cleared: app.clearedRegions,
+          stars: app.cityStars || {},
           records: app.records,
           lockedNext: app.lockedNextCityId || null,
           training,

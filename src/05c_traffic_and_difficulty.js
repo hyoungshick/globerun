@@ -27,7 +27,7 @@
           trafficSpeedMult: 0.90 + 0.16 * ease,
           yieldChance: 0.92 - 0.24 * ease,
           pedCount: Math.round(18 + 18 * ease),
-          itemBoxes: Math.round(62 - 20 * ease),
+          itemBoxes: Math.round(80 - 20 * ease),
           bossHpMult: 0.95 + 0.10 * ease,
           bossMoveCd: 11.5 - 5.0 * ease,
           weaponCdMult: 1.45 - 0.18 * ease,

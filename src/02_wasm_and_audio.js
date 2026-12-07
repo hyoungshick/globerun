@@ -320,19 +320,6 @@
         ]
       },
       {
-        id: 'tuscany-countryside', flag: '🇮🇹', name: '토스카나 시골길·발도르차', nameEn: 'Tuscany Countryside', lat: 43.0642, lon: 11.5584, utcOffsetH: 1,
-        heroKind: 'countryside', regionType: 'countryside', waterSide: 'south', waterKind: 'river', floraKind: 'stone_pine',
-        groundHex: 0x5c7c38, taxiHex: 0xfef3c7, busHex: 0xb45309,
-        boss: { kind: 'bosozoku_gt', cityTheme: 'tuscany_windmill', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🚜', name: '토스카나 풍차 시즈트랙터', nameEn: 'Tuscan Windmill Siege Rig', primaryHex: 0xd97706, accentHex: 0xfef08a, baseMps: 29.6, spdPct: 86, armPct: 88 },
-        attractions: [
-          { kind: 'moulin_windmill', icon: '🌾', name: '발도르차풍차', nameEn: 'Country Mill', x: 96, z: -68 },
-          { kind: 'roman_triumph_arch', icon: '🏛️', name: '피엔차석문', nameEn: 'Pienza Gate', x: -132, z: -58 },
-          { kind: 'castel_sant_angelo', icon: '🏰', name: '몬탈치노고성', nameEn: 'Hilltop Fort', x: 138, z: 86 },
-          { kind: 'trevi_fountain', icon: '⛲', name: '시골마을샘터', nameEn: 'Village Well', x: -142, z: 88 },
-          { kind: 'seine_bateau_pier', icon: '🌉', name: '오르차돌다리', nameEn: 'Orcia Creek', x: 18, z: 142 }
-        ]
-      },
-      {
         id: 'singapore-marina', flag: '🇸🇬', name: '싱가포르·마리나베이', nameEn: 'Singapore Marina Bay', lat: 1.2841, lon: 103.8598, utcOffsetH: 8,
         heroKind: 'modern', waterSide: 'south', waterKind: 'ocean', floraKind: 'tropical_palm',
         groundHex: 0x1e4638, taxiHex: 0x38bdf8, busHex: 0x10b981,

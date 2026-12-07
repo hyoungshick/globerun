@@ -15,7 +15,6 @@ CITIES = {
   'paris-eiffel': ('Paris', '파리'),
   'london-westminster': ('London', '런던'),
   'rome-colosseum': ('Rome', '로마'),
-  'tuscany-countryside': ('Tuscany', '토스카나'),
   'nyc-manhattan': ('New York, Manhattan', '뉴욕 맨해튼'),
   'san-francisco-gg': ('San Francisco', '샌프란시스코'),
   'rio-copacabana': ('Rio de Janeiro', '리우데자네이루'),

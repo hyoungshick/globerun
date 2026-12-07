@@ -71,6 +71,8 @@
       navNextZ: 0,
       throttleHoldSec: 0,
       clearedRegions: {},
+      cityStars: {},
+      damageTaken: 0,
       lockedNextCityId: null,
       isDrifting: false,
       respawnTimer: 0,
@@ -92,6 +94,8 @@
       if (r) app.records = JSON.parse(r) || {};
       const cl = localStorage.getItem('globerun_cleared_v7');
       if (cl) app.clearedRegions = JSON.parse(cl) || {};
+      const stx = localStorage.getItem('globerun_stars_v1');
+      if (stx) app.cityStars = JSON.parse(stx) || {};
       const lk = localStorage.getItem('globerun_locked_next_v8');
       if (lk) app.lockedNextCityId = lk;
       const savedLang = localStorage.getItem('globerun_lang_v6');
@@ -103,6 +107,7 @@
       try {
         localStorage.setItem('globerun_boss_records_v7', JSON.stringify(app.records));
         localStorage.setItem('globerun_cleared_v7', JSON.stringify(app.clearedRegions));
+        localStorage.setItem('globerun_stars_v1', JSON.stringify(app.cityStars || {}));
         if (app.lockedNextCityId) localStorage.setItem('globerun_locked_next_v8', app.lockedNextCityId);
       } catch (e) {}
     }
@@ -266,11 +271,13 @@
       m.querySelector('[data-cq-count]').textContent = `${done} / ${total}`;
       m.querySelector('[data-cq-bar]').style.width = `${(done / total * 100).toFixed(1)}%`;
       m.querySelector('[data-cq-close]').textContent = en ? 'Close' : '닫기';
+      m.querySelector('[data-cq-rule]').textContent = en ? '★ clear in time · ★★ lose under half your hearts · ★★★ perfect, no heart lost' : '★ 시간 안에 격파 · ★★ 하트 절반 넘게 안 잃기 · ★★★ 퍼펙트, 하트 하나도 안 잃기';
       const list = GLOBE_CITIES.slice().sort((a, b) => (app.clearedRegions[b.id] ? 1 : 0) - (app.clearedRegions[a.id] ? 1 : 0));
       m.querySelector('[data-cq-list]').innerHTML = list.map((c) => {
         const ok = !!app.clearedRegions[c.id];
         const best = Object.keys(app.records || {}).filter((k) => k.indexOf(c.id) === 0).map((k) => app.records[k]).filter((v) => isFinite(v) && v > 0);
-        const st = ok ? (best.length ? `✔ ${fmtSec(Math.min.apply(null, best))}` : '✔') : (en ? 'not yet' : '미정복');
+        const sc = Math.max(1, (app.cityStars || {})[c.id] || 1);
+        const st = ok ? `<span class="cq-stars">${starText(sc)}</span>${best.length ? ' ' + fmtSec(Math.min.apply(null, best)) : ''}` : (en ? 'not yet' : '미정복');
         return `<div class="cq-item ${ok ? 'done' : ''}"><span>${c.flag}</span><span>${getCityDisplayName(c)}</span><span class="cq-st">${st}</span></div>`;
       }).join('');
       if (done >= total) {
@@ -287,7 +294,7 @@
       if (!chipsRow) return;
       chipsRow.innerHTML = GLOBE_CITIES.map((c) => {
         const locked = isCityLocked(c);
-        const clearedMark = app.clearedRegions[c.id] ? (locked ? ' ✖' : ' ⭐') : '';
+        const clearedMark = app.clearedRegions[c.id] ? ' ' + starText(Math.max(1, (app.cityStars || {})[c.id] || 1)) : '';
         return `
         <button type="button" data-city-id="${c.id}"
                 data-tip-ko="${c.flag} ${c.name}${locked ? ' (격파 완료, 선택 불가)' : ' 클릭하여 선택'}"
@@ -592,6 +599,17 @@
           st.style.opacity = sIdx <= starsEarned ? '1' : '0.35';
         }
       });
+      const rules = document.getElementById('resStarRules');
+      if (rules) {
+        const en = app.lang === 'en';
+        const lines = [
+          en ? 'Take the monster down in time' : '시간 안에 몬스터 격파',
+          en ? 'Lose less than half your hearts' : '하트를 절반 넘게 잃지 않기',
+          en ? 'PERFECT: no heart lost' : '퍼펙트: 하트 하나도 안 잃기'
+        ];
+        rules.innerHTML = lines.map((t, i) => `<div class="sr-row ${i < starsEarned ? '' : 'off'}"><span class="sr-mark">${i < starsEarned ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join('');
+        rules.classList.toggle('hidden', !won);
+      }
 
       const stampEl = document.getElementById('resStampBadge');
       stampEl.textContent = stampText;
@@ -757,7 +775,14 @@
 
       const hpFrac = app.hearts / Math.max(1, app.maxHearts);
       const timeFrac = app.timeLeft / Math.max(1, app.stageMaxSec);
-      const stars = (hpFrac >= 0.65 && timeFrac >= 0.22) ? 3 : (hpFrac >= 0.35 ? 2 : 1);
+      // Stars: 1 = monster down in time, 2 = took less than half your hearts in damage,
+      // 3 = PERFECT, not a single heart lost.
+      const dmg = app.damageTaken || 0;
+      const stars = dmg <= 0.001 ? 3 : (dmg < app.maxHearts / 2 ? 2 : 1);
+      app.lastStarInfo = { stars, dmg };
+      if (!app.cityStars) app.cityStars = {};
+      app.cityStars[app.activeCity.id] = Math.max(app.cityStars[app.activeCity.id] || 0, stars);
+      savePbRecords();
       const bTitle = world.boss ? getBossDisplayName(world.boss.spec) : '';
 
       app.pendingWinPoster = {
@@ -855,6 +880,7 @@
       app.speed = 0;
       app.throttleHoldSec = 0;
       app.boostGauge = cityMatch ? 40 : 16;
+      app.damageTaken = 0;
       app.hitCombo = 0;
       app.boostRechargeDelay = 0;
       app.superDashTimer = 0;
@@ -879,6 +905,22 @@
     // =========================================================================
     // 9D. 3D GLOBE CITY SELECTION WITH LEVER LIGHT + TRANSLUCENT HALO CIRCLE!
     // =========================================================================
+    // Three-star badge (earned stars gold, the rest dim) for the globe levers.
+    function makeStarBadgeSprite(n) {
+      const c = document.createElement('canvas'); c.width = 192; c.height = 64;
+      const x = c.getContext('2d');
+      x.font = '900 52px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      for (let i = 0; i < 3; i++) {
+        x.lineWidth = 7; x.strokeStyle = '#422006'; x.strokeText('★', 32 + i * 64, 34);
+        x.fillStyle = i < n ? '#facc15' : 'rgba(148,163,184,0.55)';
+        x.fillText('★', 32 + i * 64, 34);
+      }
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: true }));
+      sp.scale.set(2.7, 0.9, 1);
+      return sp;
+    }
+    function starText(n) { return '★'.repeat(n) + '☆'.repeat(Math.max(0, 3 - n)); }
+
     // A cleared city is locked (until every city is cleared): its lever is driven into the globe
     // with a red X and it cannot be picked again.
     function isCityLocked(c) { return !!(c && app.clearedRegions[c.id]) && countClearedWorldRegions() < GLOBE_CITIES.length; }
@@ -949,6 +991,16 @@
           lp.position.y = locked ? 0.1 : 0.24;
           lp.scale.set(1, locked ? 0.7 : 1, 1);
         }
+        // Earned stars float over a cleared city's lever.
+        const nStars = app.clearedRegions[cItem.id] ? Math.max(1, (app.cityStars || {})[cItem.id] || 1) : 0;
+        if (nStars && pm.userData.starCount !== nStars) {
+          if (pm.userData.starMark) pm.remove(pm.userData.starMark);
+          pm.userData.starMark = makeStarBadgeSprite(nStars);
+          pm.userData.starMark.position.y = 1.9;
+          pm.add(pm.userData.starMark);
+          pm.userData.starCount = nStars;
+        }
+        if (pm.userData.starMark) pm.userData.starMark.visible = !!nStars;
       });
       syncLiveCityWeatherAndTime(city, app.liveSyncEnabled);
     }
@@ -1906,6 +1958,8 @@
         updateRunawayBossAI(rawDt, nowSec);
         FXPool.update(rawDt, 0);
         RainFX.update(rawDt);
+        // Monster cutscene: mute the player's mount (engine, tyres, wind) so the monster is the focus.
+        SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
 
         const d = I18N[app.lang] || I18N.ko;
         const b = world.boss;
@@ -1950,7 +2004,7 @@
             app.riderRevTriggered = true;
             document.getElementById('introActBadge').textContent = d.introAct2;
             document.getElementById('introPhaseTag').textContent = 'START!';
-            SoundStudio.playMountHeroIntroSFX(app.mountId);
+            if (!StageFlow.active) SoundStudio.playMountHeroIntroSFX(app.mountId);
           }
           if (app.bossIntroTimer <= 0.85 && !app.readyVoiceTriggered) {
             app.readyVoiceTriggered = true;
@@ -2843,7 +2897,9 @@
 
       const kmh = Math.max(0, Math.round(Math.abs(app.speed) / KMH_TO_MPS));
       const nearWaterFactor = inWaterSurface ? 1.50 : Math.max(0.30, 1.08 - env.distToWater / 170);
-      SoundStudio.updateFrame(app.mountId, kmh, up, steer, app.isDrifting, true, nearWaterFactor, PhysicsArena.slipRatio, PhysicsArena.surfKind, PhysicsArena.grounded);
+      // While the monster is being introduced (WARNING), the player's mount stays silent.
+      const mountAudible = app.phase !== 'warning';
+      SoundStudio.updateFrame(app.mountId, kmh, up, steer, app.isDrifting, mountAudible, nearWaterFactor, PhysicsArena.slipRatio, PhysicsArena.surfKind, PhysicsArena.grounded);
       FXPool.update(dt, kmh);
 
       if (world.boss && !world.boss.defeated) {
@@ -2902,7 +2958,7 @@
           const beat = Math.floor(ph / (Math.PI * 0.5)) % 4;
           if (beat !== h.userData.lastBeat && (beat === 0 || beat === 2) && PhysicsArena.grounded) {
             h.userData.lastBeat = beat;
-            SoundStudio.playFootstep('horse', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
+            if (app.phase !== 'warning') SoundStudio.playFootstep('horse', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
           }
         }
       } else if (app.mountId === 'hippo') {
@@ -2918,7 +2974,7 @@
           const beat = Math.floor(ph / Math.PI) % 2;
           if (beat !== hp.userData.lastBeat && PhysicsArena.grounded) {
             hp.userData.lastBeat = beat;
-            SoundStudio.playFootstep('hippo', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
+            if (app.phase !== 'warning') SoundStudio.playFootstep('hippo', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
           }
         }
         if (hp.userData.spoutMat) {
@@ -2942,7 +2998,7 @@
           const beat = Math.floor(ph / Math.PI) % 2;
           if (beat !== dn.userData.lastBeat && PhysicsArena.grounded) {
             dn.userData.lastBeat = beat;
-            SoundStudio.playFootstep('dino', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
+            if (app.phase !== 'warning') SoundStudio.playFootstep('dino', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
           }
         }
         const targetT1 = Math.sin(dn.userData.phase * 0.4) * 0.015 * moveFactor - steer * 0.032;

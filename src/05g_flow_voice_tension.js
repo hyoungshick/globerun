@@ -845,7 +845,6 @@
       'nyc-manhattan': ['car', '바둑판 애비뉴', 'Grid avenues'],
       'rome-colosseum': ['horse', '검투사의 도시', 'City of gladiators'],
       'san-francisco-gg': ['dino', '언덕과 큰 점프', 'Hills and big jumps'],
-      'tuscany-countryside': ['horse', '비포장 시골길', 'Dirt country roads'],
       'singapore-marina': ['hippo', '마리나 베이 물길', 'Marina Bay waterways'],
       'dubai-downtown': ['car', '초고속 하이웨이', 'High-speed highways'],
       'cairo-giza': ['dino', '사막과 피라미드', 'Desert and pyramids'],

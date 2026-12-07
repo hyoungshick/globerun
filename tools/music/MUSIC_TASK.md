@@ -29,7 +29,6 @@ For each city below, one instrumental track:
 | nyc-manhattan | Funk-hop big band, brass stabs, boom-bap drums, street energy |
 | rome-colosseum | Epic gladiator rock, orchestral strings, mandolin tremolo |
 | san-francisco-gg | 70s car chase funk, wah guitar, clavinet, cowbell |
-| tuscany-countryside | Italian folk dance (tarantella feel) on a driving beat, mandolin and fisarmonica |
 | singapore-marina | Tropical future bass, gamelan bells, bright plucks |
 | dubai-downtown | Arabic EDM, oud lead, darbuka groove, Hijaz scale |
 | cairo-giza | Desert rock, ney flute, doumbek, Phrygian dominant scale |

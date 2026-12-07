@@ -620,6 +620,7 @@
         app.hurtWinceTimer = 1.35;
         app.hitCombo = 0;
         app.telemetry.crashesTaken = (app.telemetry.crashesTaken || 0) + 1;
+        app.damageTaken = (app.damageTaken || 0) + loss;
 
         if (app.mountId !== 'hippo' && slowSec > 0) {
           app.damageSlowTimer = Math.max(app.damageSlowTimer, slowSec);
@@ -1446,7 +1447,7 @@
             const dSq = (px - it.x) * (px - it.x) + (pz - it.z) * (pz - it.z);
             if (dSq < (pRad + 3.35) * (pRad + 3.35)) {
               it.active = false;
-              it.respawn = 9.5 + Math.min(4.5, (app.currentStageStep || 0) * 0.25);
+              it.respawn = 7.0 + Math.min(3.0, (app.currentStageStep || 0) * 0.2);
               it.mesh.visible = false;
 
               // Smash open the Giant '?' Mystery Box with golden/cyan crate splinters!
