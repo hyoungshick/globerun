@@ -580,21 +580,21 @@
         const hex = typeof colorStr === 'string' ? new THREE.Color(colorStr).getHex() : (colorStr || 0xffd27a);
         SparkFX.burst(x, Math.max(0.4, y), z, hex, Math.floor(10 + m * 26), 9 + m * 10, { up: 0.5 });
         SparkFX.burst(x, Math.max(0.4, y), z, 0xffb347, Math.floor(6 + m * 10), 14 + m * 12, { up: 0.2, hot: 4.2 });
-        SparkFX.flare(x, Math.max(0.6, y), z, 0xfff1c2, 3 + m * 3.5, 2.0, 0.08 + m * 0.04);
+        SparkFX.flare(x, Math.max(0.6, y), z, 0xfff1c2, 1.2 + m * 1.4, 1.2, 0.06 + m * 0.03);
       },
 
       bossHit(b, x, y, z, isSuper, isFinal) {
         const m = isSuper ? 1.6 : 1.15;
         this.chroma = Math.min(1.8, this.chroma + (isSuper ? 1.2 : 0.8));
         this.zoomKick = Math.min(1.5, this.zoomKick + (isSuper ? 1.2 : 0.75));
-        this.flash = Math.max(this.flash, isSuper ? 0.24 : 0.14);
+        this.flash = Math.max(this.flash, isSuper ? 0.14 : 0.07);
         this.flashColor.set(isSuper ? '#f5d0fe' : '#fffbe6');
         this.rollTrauma = Math.min(1, this.rollTrauma + 0.7);
         this.kickBack = Math.min(1.6, this.kickBack + 1.1);
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
         SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 120 : 80, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
         SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
-        SparkFX.flare(x, y + 1.0, z, isSuper ? 0xf5d0fe : 0xfff1c2, isSuper ? 16 : 11, 2.4, isSuper ? 0.2 : 0.14);
+        if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
         this.vibrate(isSuper ? [0, 70, 30, 60] : [0, 45, 20, 30]);
       },
@@ -603,7 +603,7 @@
         if (this.numbers.length > 7) this.numbers.shift();
         this.numbers.push({
           x, y, z, text: (isSuper ? '-' + value + '!!' : '-' + value), life: 0.95, max: 0.95,
-          size: isChip ? 22 : (isSuper ? 50 : 38), jx: (Math.random() - 0.5) * 2,
+          size: isChip ? 18 : (isSuper ? 34 : 26), jx: (Math.random() - 0.5) * 2,
           color: isSuper ? '#f0abfc' : (isChip ? '#fde68a' : '#fde047'), color2: isSuper ? '#a21caf' : (isChip ? '#b45309' : '#ea580c')
         });
       },

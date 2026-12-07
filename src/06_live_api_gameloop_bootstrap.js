@@ -961,7 +961,8 @@
       const m = MOUNTS[app.mountId];
       const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
       const cityMatch = !!(affM && affM[0] === app.mountId);
-      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0);
+      const perkHearts = (typeof SpecialStages !== 'undefined' && app.activeCity && !app.activeCity.isTutorial) ? (SpecialStages.perks().hearts || 0) : 0;
+      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts;
       app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
@@ -1445,24 +1446,17 @@
           ctx.arc(sx, sy, Math.max(1.5, 22 + p * Math.max(0, ib.maxR || 120)), 0, Math.PI * 2);
           ctx.stroke();
 
-          if (p < 0.65) {
-            const spikeAlpha = (1 - p / 0.65) * 0.92;
-            ctx.globalAlpha = spikeAlpha;
-            ctx.fillStyle = '#ffffff';
-            ctx.strokeStyle = ib.color;
-            ctx.lineWidth = 3;
-            const spikes = 12;
-            const outerR = (52 + ib.mag * 62) * (0.55 + p * 0.75);
-            const innerR = outerR * 0.36;
+          // Thin spark lines only (the old white filled starburst hid the monster).
+          if (p < 0.5) {
+            ctx.globalAlpha = (1 - p / 0.5) * 0.85;
+            ctx.strokeStyle = ib.color; ctx.lineWidth = 2.5;
+            const r0 = 18 + p * 60, r1 = r0 + 16 + ib.mag * 14;
             ctx.beginPath();
-            for (let k = 0; k < spikes * 2; k++) {
-              const r = (k % 2 === 0) ? outerR : innerR;
-              const ang = (k / (spikes * 2)) * Math.PI * 2 + p * 0.5;
-              const px = sx + Math.cos(ang) * r, py = sy + Math.sin(ang) * r;
-              if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            for (let k = 0; k < 10; k++) {
+              const ang = (k / 10) * Math.PI * 2 + 0.3;
+              ctx.moveTo(sx + Math.cos(ang) * r0, sy + Math.sin(ang) * r0);
+              ctx.lineTo(sx + Math.cos(ang) * r1, sy + Math.sin(ang) * r1);
             }
-            ctx.closePath();
-            ctx.fill();
             ctx.stroke();
           }
         });
@@ -1804,10 +1798,10 @@
           ctx.translate(x, y);
           ctx.scale(pop, pop);
           ctx.rotate((ft.offX || 0) * 0.0012);
-          ctx.font = '900 24px "Russo One", "Black Han Sans", sans-serif';
+          ctx.font = '900 19px "Russo One", "Black Han Sans", sans-serif';
           ctx.lineJoin = 'round';
           ctx.strokeStyle = 'rgba(20, 8, 2, 0.92)';
-          ctx.lineWidth = 7;
+          ctx.lineWidth = 5;
           ctx.strokeText(ft.text, 0, 0);
           ctx.fillStyle = ft.color;
           ctx.fillText(ft.text, 0, 0);

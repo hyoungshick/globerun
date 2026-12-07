@@ -301,3 +301,11 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - `RamCombo` (05e): a clean ram within 3.5 s of the previous one extends the chain; damage ×(1 + 0.15 per link, max ×1.6). Taking a hit or letting the bar run out ends it. Replaces the old `app.hitCombo` bonus.
 - Each stage starts with 10 s of free driving (`StageFlow.cruiseDur = 10`), then WARNING and the monster's entrance; the mount is silent during the entrance.
 - `TimeUpFX` (06): on time up the scene slows and drains of colour under a TIME UP slam and a falling buzzer for 2.6 s, then the result poster asks "다시 도전하겠습니까?". The poster has two buttons: after a loss ▶ retry and 🌍; after a win ▶ next and 🌍.
+
+## Round 11
+
+- Hit effects without clouds: the white filled 2D starburst is gone (thin spark lines and an outline ring remain); smaller hit words, damage numbers and floating text; the yellow speed cone and lens flare now appear only on super-dash hits; fewer burst particles and a smaller screen flash.
+- Bonus stages have no item boxes (only boost pads and jump ramps).
+- Ring Rush: big `collected / goal` counter (goal = half the rings). Reaching the goal grants a permanent extra max heart (`SpecialStages.grant('hearts', 1)`); stars at goal, ×1.3 and ×1.6 of the goal.
+- Monster Escape: surviving grants a permanent 20% ram damage bonus (`SpecialStages.grant('power', 0.2)`).
+- Perks live in `SpecialStages.state.perks` (local and cloud, merged by max). They are applied in `placePlayerOnStartingStreet` and `MountPick.confirm` (hearts) and in the boss hit damage (power), and listed on the mount pick card.
