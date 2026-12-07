@@ -35,12 +35,13 @@ async ([cityIdx, step, mount, skill, seed]) => {
                  casual: { noise: 0.25, react: 0.18, boost: 0.7, skill: 0.6, avoid: 0.65 },
                  expert: { noise: 0.08, react: 0.06, boost: 1.0, skill: 1.0, avoid: 0.9 } }[skill];
   app.clearedRegions = {};
-  const others = GLOBE_CITIES.filter((c, i) => i !== cityIdx);
+  const C = cityIdx < 0 ? FINAL_CITY : GLOBE_CITIES[cityIdx];
+  const others = GLOBE_CITIES.filter((c) => c !== C);
   for (let i = 0; i < step && i < others.length; i++) app.clearedRegions[others[i].id] = true;
   pickMount(mount, false);
-  focusGlobeOnCity(GLOBE_CITIES[cityIdx], false, true);
+  app.activeCity = C; focusGlobeOnCity(C, false, true);
   app.timeIdx = 0; app.weatherIdx = 0;
-  await buildCityOpenWorld(GLOBE_CITIES[cityIdx]);
+  await buildCityOpenWorld(C);
   enterBossIntroCutscene();
   const stepT = (ms) => { window.__simNow += ms; tick(window.__simNow); };
   for (let i = 0; i < 20; i++) stepT(16.7);
@@ -59,7 +60,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
     return origLose(d, x, z, sl);
   };
   let prevHp = world.boss.hp, react = 0, steerCmd = 0, frames = 0;
-  while (app.mode === 'driving' && frames < 60 * 75) {
+  while (app.mode === 'driving' && frames < 60 * 90) {
     frames++;
     const b = world.boss;
     if (!b) break;
@@ -133,8 +134,10 @@ with sync_playwright() as p:
                 pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); window.__qaSkipPick = true")
                 pg.wait_for_timeout(2500)
                 pg.evaluate(SETUP)
-                city = [0, 2, 4, 6, 7, 13, 15][(r + step) % 7]
-                if os.environ.get('SIM_CITY'):
+                city = [0, 2, 4, 6, 7, 11, 14][(r + step) % 7]
+                if os.environ.get('SIM_CITY') == 'final':
+                    city = -1
+                elif os.environ.get('SIM_CITY'):
                     city = pg.evaluate("(id) => GLOBE_CITIES.findIndex((c) => c.id === id)", os.environ['SIM_CITY'])
                 try:
                     st = pg.evaluate(RUN, [city, step, mount, skill, r + 1])

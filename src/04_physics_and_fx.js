@@ -503,7 +503,7 @@
         this.vLat = 0; this.slipRatio = 0; this.surfaceMu = 1.14; this.rollingRes = 0.013;
         this.surfKind = 'asphalt'; this.odomMeters = 0; this.lastJointIdx = 0;
         this.suspDisp = 0; this.suspVertVel = 0; this.wasOnRoad = true; this.wasDriftingPrev = false;
-        this.impVx = 0; this.impVz = 0; this.yawSpinVel = 0;
+        this.impVx = 0; this.impVz = 0; this.yawSpinVel = 0; this.grind = null;
         this.grounded = true;
         this.airJumpsLeft = 0;
         this.barrelRollAngle = 0; this.barrelRollActive = false;
@@ -608,6 +608,66 @@
             this.spawnSinglePropAt(parentGroup, cx, cz, 0);
             coneSpotCount++;
           }
+        }
+      },
+
+      // Small heart loss without the hurt invulnerability or combo reset (ram recoil).
+      chipHearts(amount) {
+        if (app.mode !== 'driving' || app.invulnTimer > 0 || app.phase !== 'chase') return;
+        app.hearts = Math.max(0, Math.round((app.hearts - amount) * 4) / 4);
+        app.damageTaken = (app.damageTaken || 0) + amount;
+        if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
+        if (app.hearts <= 0 && typeof onHeartsZeroFinishRun === 'function') onHeartsZeroFinishRun();
+      },
+
+      grind: null,
+      updateGrind(dt, pRad) {
+        const g = this.grind;
+        if (!g) return;
+        const b = world.boss;
+        const pushing = (app.keys.up || app.touch.up || app.autoGas) && !(app.keys.down || app.touch.down);
+        if (!b || b.defeated || app.mode !== 'driving' || !pushing) { this._endGrind(b); return; }
+        g.t -= dt;
+        const dx = app.px - b.x, dz = app.pz - b.z, d = Math.max(0.1, Math.hypot(dx, dz));
+        const contact = (b.hitR || 4.35) + pRad + 0.5;
+        if (d > contact + 7 || g.t <= 0) { this._endGrind(b); return; }
+        // Stay pressed against the monster.
+        this.bossHitCooldown = Math.max(this.bossHitCooldown, 0.4);  // the latch replaces normal contact checks
+        const ux = dx / d, uz = dz / d, nd = d + (contact - d) * Math.min(1, dt * 9);
+        app.px = b.x + ux * nd; app.pz = b.z + uz * nd;
+        const bs = b.curSpd || 8;
+        app.speed = Math.min(Math.max(app.speed, bs + 1), bs + 3);
+        this.vx = Math.sin(app.heading) * app.speed; this.vz = Math.cos(app.heading) * app.speed;
+        this.impVx *= 0.5; this.impVz *= 0.5;
+        g.next -= dt;
+        if (g.next <= 0) {
+          g.next = 0.15; g.ticks++;
+          const power = 1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0);
+          const dmg = Math.max(1, Math.round((3 + g.ticks * 0.6) * PaceDirector.damageMult(b) * power));
+          b.hp = Math.max(0, b.hp - dmg);
+          b.stunTimer = Math.max(b.stunTimer || 0, 0.22);
+          RamCombo.addHit();
+          const hx = b.x + ux * (b.hitR || 4.35) * 0.8, hz = b.z + uz * (b.hitR || 4.35) * 0.8;
+          SparkFX.burst(hx, 1.0, hz, 0xffd27a, 28, 18, { up: 0.5, hot: 4.5 });
+          FeelFX.damageNumber(hx, 2.6, hz, dmg, false, true);
+          FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.18);
+          this.camTrauma = Math.min(1, this.camTrauma + 0.14);
+          if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.42, rate: 1.15 + g.ticks * 0.05, rateVar: 0.06 });
+          try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
+          if (g.ticks % 2 === 0) ComicHit.word(hx, 2.4, hz, g.ticks >= 6 ? 'DRRRAK!!' : 'DRRK!', g.ticks >= 6 ? 'big' : 'combo');
+          if (b.hp <= 0 && typeof onBossBustedVictory === 'function') { this.grind = null; onBossBustedVictory(); return; }
+          if (g.ticks >= 6) this._endGrind(b);
+        }
+      },
+      _endGrind(b) {
+        if (!this.grind) return;
+        this.grind = null;
+        // Breaking away is not a new crash: no glancing-hit penalty right after the latch.
+        this.bossHitCooldown = Math.max(this.bossHitCooldown, 1.0);
+        if (b && !b.defeated) {
+          b.escapeSurgeTimer = Math.max(b.escapeSurgeTimer || 0, (CHALLENGE_PROFILE.escapeSurgeSec || 1.45) * 0.8);
+          const dx = app.px - b.x, dz = app.pz - b.z, d = Math.max(0.1, Math.hypot(dx, dz));
+          this.impVx = dx / d * 8; this.impVz = dz / d * 8;
         }
       },
 
@@ -1027,6 +1087,7 @@
 
         if (this.collisionCooldown > 0) this.collisionCooldown -= dt;
         if (this.bossHitCooldown > 0) this.bossHitCooldown -= dt;
+        this.updateGrind(dt, pRad);
 
         // =====================================================================
         // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
@@ -1159,11 +1220,20 @@
 
               app.px = b.x + ux * (bossHitR + 1.25);
               app.pz = b.z + uz * (bossHitR + 1.25);
-              this.impVx = ux * 13.5;
-              this.impVz = uz * 13.5;
+              // Ramming costs the rammer a little too (not while invincible).
+              if (!isSuperDashHit && !MountSkills.ghosting() && RamCombo.count <= 1) this.chipHearts(0.25);  // chain links are free
+              // Keep pushing after a clean ram: the mount stays latched to the monster and grinds
+              // it for a few rapid ticks ("drrrrk"), each one a small hit in the combo.
+              const grinding = b.hp > 0 && !isSuperDashHit;
+              this.impVx = ux * (grinding ? 4.5 : 13.5);
+              this.impVz = uz * (grinding ? 4.5 : 13.5);
+              if (grinding) {
+                this.grind = { t: 1.2, ticks: 0, next: 0.18 };
+                b.knockVx *= 0.35; b.knockVz *= 0.35;
+              }
               this.suspPitchVel = -3.8;
               this.squash = 0.28;
-              app.speed *= 0.44;
+              app.speed *= grinding ? 0.78 : 0.44;
               this.vx = Math.sin(app.heading) * app.speed;
               this.vz = Math.cos(app.heading) * app.speed;
 
