@@ -252,6 +252,16 @@
     .coach-pulse { animation: coachPulse 0.8s ease-in-out infinite; box-shadow: 0 0 0 4px #f43f5e, 0 0 24px #fb7185 !important; }
     @keyframes coachPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
     .mobile-ctl button { touch-action: none; -webkit-user-select: none; user-select: none; }
+    /* Compact HUD for touch screens that are short (landscape phones): thumbs own the bottom corners. */
+    body.touch-ui.short-h #mSteerPad { bottom: max(10px, env(safe-area-inset-bottom)); left: max(10px, env(safe-area-inset-left)); }
+    body.touch-ui.short-h #mActionPad { bottom: max(10px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)); }
+    body.touch-ui.short-h .hud-radar { display: none !important; }
+    body.touch-ui.short-h #camSwitchBtn, body.touch-ui.short-h #hudSoundToggleWrap, body.touch-ui.short-h #liveCommentaryBar { display: none !important; }
+    body.touch-ui.short-h #hudTachoCard { left: 50% !important; right: auto !important; bottom: 6px !important; transform: translateX(-50%) scale(0.72); transform-origin: bottom center; min-width: 0 !important; }
+    body.touch-ui.short-h #hudBossCard { transform: scale(0.74); transform-origin: top left; }
+    body.touch-ui.short-h .hud-topright { transform: scale(0.74); transform-origin: top right; }
+    body.touch-ui.short-h #coachOverlay { top: 34%; transform: translateX(-50%) scale(0.85); }
+    body.touch-ui.short-h #openingSkillCue { display: none !important; }
     .mount-choice {
       background: linear-gradient(180deg, #f5e6cb 0%, #dec499 100%);
       border: 3px solid #663916;
@@ -647,7 +657,7 @@
     </div>
 
     <!-- TOP-RIGHT: PROMINENT PLAYER MY HP GAUGE + HEARTS + PAUSE/CAM/SOUND! -->
-    <div class="fixed top-3 right-3 sm:top-4 sm:right-4 flex flex-col items-end gap-2 pointer-events-auto">
+    <div class="hud-topright fixed top-3 right-3 sm:top-4 sm:right-4 flex flex-col items-end gap-2 pointer-events-auto">
       <div class="flex items-start gap-2">
         <div id="hudPlayerHpCard" class="tan-panel rounded-2xl px-3.5 py-2 min-w-[196px] sm:min-w-[254px] shadow-2xl"
              data-tip-ko="나의 체력 게이지(MY HP)! 도로의 ? 아이템 박스에서 하트(+1)를 회복할 수 있습니다"
@@ -698,11 +708,11 @@
     </div>
 
     <!-- Mobile Touch Controls: big thumb zones, auto-gas by default (GO hidden), skill button -->
-    <div id="mSteerPad" class="mobile-ctl fixed bottom-36 left-2 flex gap-2 pointer-events-auto md:hidden">
+    <div id="mSteerPad" class="mobile-ctl hidden fixed bottom-36 left-2 gap-2 pointer-events-auto">
       <button id="mLeftBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">◀</button>
       <button id="mRightBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">▶</button>
     </div>
-    <div id="mActionPad" class="mobile-ctl fixed bottom-36 right-2 grid grid-cols-2 gap-2 pointer-events-auto md:hidden">
+    <div id="mActionPad" class="mobile-ctl hidden fixed bottom-36 right-2 grid-cols-2 gap-2 pointer-events-auto">
       <button id="mSkillBtn" type="button" class="skill-btn w-16 h-16 rounded-full font-arcade text-xl select-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span></button>
       <button id="mBoostBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⚡</button>
       <button id="mBrakeBtn" type="button" class="gold-btn w-16 h-12 rounded-2xl font-arcade text-sm select-none">▼</button>
@@ -710,7 +720,7 @@
       <button id="mGasBtn" type="button" class="hidden gold-btn col-span-2 h-12 rounded-2xl font-arcade text-sm select-none">GO</button>
     </div>
     <!-- Desktop skill button ([E]) -->
-    <button id="hudSkillBtn" type="button" class="skill-btn hidden md:flex fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl pointer-events-auto flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-1 -left-1 bg-black/70 text-amber-200 text-[9px] rounded px-1">E</span></button>
+    <button id="hudSkillBtn" type="button" class="skill-btn hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl pointer-events-auto flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-1 -left-1 bg-black/70 text-amber-200 text-[9px] rounded px-1">E</span></button>
 
     <!-- First-run coach -->
     <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl max-w-[92vw] pointer-events-auto">
@@ -721,7 +731,7 @@
     </div>
 
     <!-- BOTTOM-LEFT: WOOD & GOLD RIM RADAR -->
-    <div class="fixed bottom-3 left-3 sm:bottom-4 sm:left-4 wood-panel rounded-full p-1.5 pointer-events-auto"
+    <div class="hud-radar fixed bottom-3 left-3 sm:bottom-4 sm:left-4 wood-panel rounded-full p-1.5 pointer-events-auto"
          data-tip-ko="실시간 도시 레이더 (붉은 점: 도주 중인 빌런 몬스터)"
          data-tip-en="Live City Radar (Pulsing red dot: Runaway Villain)">
       <canvas id="openWorldMapCanvas" width="164" height="164" class="w-28 h-28 sm:w-36 sm:h-36 rounded-full block"></canvas>

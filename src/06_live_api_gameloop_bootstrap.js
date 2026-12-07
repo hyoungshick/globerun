@@ -892,6 +892,40 @@
       if (hudBest) hudBest.textContent = (isFinite(best) && best > 0) ? `⭐ ${fmtSec(best)}` : '⭐ --';
     }
 
+    // Touch controls follow the input device, not the screen width (landscape phones are > 768px wide).
+    function applyInputLayout() {
+      const touch = CoachTutorial.isTouch();
+      const steer = document.getElementById('mSteerPad');
+      const act = document.getElementById('mActionPad');
+      const sk = document.getElementById('hudSkillBtn');
+      if (steer) { steer.classList.toggle('hidden', !touch); steer.classList.toggle('flex', touch); }
+      if (act) { act.classList.toggle('hidden', !touch); act.classList.toggle('grid', touch); }
+      if (sk) { sk.classList.toggle('hidden', touch); sk.classList.toggle('flex', !touch); }
+      document.body.classList.toggle('touch-ui', touch);
+      document.body.classList.toggle('short-h', window.innerHeight < 560);
+    }
+
+    // Short landscape screens: shrink lobby panels so START stays on screen.
+    function fitLobbyToViewport() {
+      const ui = document.getElementById('globeLobbyUI');
+      if (!ui) return;
+      const kids = Array.from(ui.children);
+      kids.forEach((k) => { k.style.zoom = ''; });
+      const mid = kids[1];
+      if (mid) mid.classList.remove('hidden');
+      const need = kids.reduce((s, k) => s + k.getBoundingClientRect().height, 0) + 24;
+      const avail = window.innerHeight;
+      if (need <= avail) return;
+      let z = avail / need;
+      if (z < 0.78 && mid) {
+        mid.classList.add('hidden');
+        const need2 = kids.reduce((s, k) => s + (k === mid ? 0 : k.getBoundingClientRect().height), 0) + 24;
+        z = Math.min(1, avail / need2);
+      }
+      z = Math.max(0.6, z);
+      kids.forEach((k) => { if (k !== mid || !mid.classList.contains('hidden')) k.style.zoom = String(z.toFixed(3)); });
+    }
+
     function syncAutoGasUI() {
       const gas = document.getElementById('mGasBtn');
       if (gas) gas.classList.toggle('hidden', !!app.autoGas);
@@ -3219,6 +3253,9 @@
         app.autoGas = ag === null ? CoachTutorial.isTouch() : ag === '1';
       } catch (e) { app.autoGas = CoachTutorial.isTouch(); }
       syncAutoGasUI();
+      applyInputLayout();
+      window.addEventListener('resize', () => { fitLobbyToViewport(); applyInputLayout(); });
+      fitLobbyToViewport();
       const jumpBtn = document.getElementById('mJumpBtn');
       if (jumpBtn) jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); SoundStudio.unlock(); PhysicsArena.handleSpaceDown(); });
 
