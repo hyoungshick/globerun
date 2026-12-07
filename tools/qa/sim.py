@@ -89,7 +89,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
     if (react <= 0) {
       react = prof.react * (0.5 + rnd());
       const noisy = diff + (rnd() - 0.5) * prof.noise;
-      steerCmd = avoid !== 0 ? avoid : (noisy > 0.06 ? 1 : (noisy < -0.06 ? -1 : 0));
+      steerCmd = avoid !== 0 ? avoid : (noisy > 0.15 ? 1 : (noisy < -0.15 ? -1 : 0));
     }
     // Ease off the throttle in sharp turns like a person would
     app.keys.up = Math.abs(diff) < 0.7 || Math.abs(app.speed) < 25;

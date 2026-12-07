@@ -241,6 +241,12 @@
       const bSpec = getEffectiveBossSpec(city);
       document.getElementById('lobbyBossSpdBar').style.width = `${bSpec.spdPct || 90}%`;
       document.getElementById('lobbyBossArmBar').style.width = `${bSpec.armPct || 86}%`;
+      let tr = document.getElementById('lobbyBossTrait');
+      if (!tr) {
+        const nm = document.getElementById('lobbyBossName');
+        if (nm) { tr = document.createElement('div'); tr.id = 'lobbyBossTrait'; tr.className = 'text-[10px] font-black text-amber-300 leading-tight mt-0.5'; nm.insertAdjacentElement('afterend', tr); }
+      }
+      if (tr) tr.textContent = `⚠️ ${BossLife.trait(bSpec)}`;
     }
 
     function renderCityChips() {
@@ -995,7 +1001,7 @@
       document.getElementById('introBossIcon').textContent = bSpec.emoji;
       document.getElementById('introCityBadge').textContent = `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`;
       document.getElementById('introBossTitle').textContent = getBossDisplayName(bSpec);
-      document.getElementById('introMissionCallout').textContent = d.introMission;
+      document.getElementById('introMissionCallout').textContent = `${d.introMission} · ⚠️ ${BossLife.trait(bSpec)}`;
       document.getElementById('introPhaseTag').textContent = `STAGE ${(app.currentStageStep || 0) + 1}`;
       document.getElementById('bossIntroOverlay').classList.remove('hidden');
 
@@ -2335,7 +2341,19 @@
       const up = (app.keys.up || app.touch.up || (app.autoGas && !down)) && !PlayerCondition.throttleCut();
       const left = app.keys.left || app.touch.left;
       const right = app.keys.right || app.touch.right;
-      const steer = Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
+      // Ram assist: when the player is lined up on the monster and not steering, nudge the last few degrees.
+      let ramAssist = 0;
+      const bAs = world.boss;
+      if (bAs && !bAs.defeated && !left && !right && Math.abs(app.speed) > 10) {
+        const adx = bAs.x - app.px, adz = bAs.z - app.pz, ad = Math.hypot(adx, adz);
+        if (ad > 3 && ad < 34) {
+          let da = Math.atan2(adx, adz) - app.heading;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          if (Math.abs(da) < 0.5) ramAssist = Math.max(-0.6, Math.min(0.6, da * 2.2));
+        }
+      }
+      const steer = Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + ramAssist + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
 
       const env = queryEnvironmentAt(app.px, app.pz);
       // HIPPO IS 100% AMPHIBIOUS (`하마는 깊은 물에서도 자유롭게 다닌다!`) — Never resets in water!
