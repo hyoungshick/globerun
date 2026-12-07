@@ -331,3 +331,4 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - A thumb resting on the seam between ◀ and ▶ (within 20 px) presses both.
 - The separate skill circle above the arrows is gone; a small badge on the red button shows the skill icon, cooldown and `◀▶+`.
 - Pressing 🔴 again at the top of a jump no longer fires the skill (bike double jump unchanged).
+- A side dash double tap during its cooldown (or below 6 m/s) plays a short dry click instead of doing nothing.

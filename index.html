@@ -12899,7 +12899,8 @@
 
       sideDash(dir) {
         if (app.mode !== 'driving' || app.paused || app.phase === 'countdown' || app.phase === 'warning') return;
-        if (this.sideCd > 0 || Math.abs(app.speed) < 6) return;
+        // Not ready (cooldown) or too slow: a short dry click so the double tap is never silently ignored.
+        if (this.sideCd > 0 || Math.abs(app.speed) < 6) { SoundStudio.playBoostEmptyClick(); return; }
         this.sideCd = 1.1; this.sideRamT = 0.55;
         const h = app.heading, lx = Math.cos(h), lz = -Math.sin(h);
         PhysicsArena.impVx += lx * dir * 17; PhysicsArena.impVz += lz * dir * 17;
