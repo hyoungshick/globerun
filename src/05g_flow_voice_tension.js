@@ -1010,7 +1010,7 @@
 
       // Called by StageFlow.startCity for the tutorial city.
       begin() {
-        this.active = true; this.step = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
+        this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
         app.phase = 'training';
         StageFlow.boss = world.boss;
         world.boss = null;
@@ -1025,7 +1025,7 @@
         document.body.classList.add('phase-training');
         document.getElementById('trainingPanel').classList.remove('hidden');
         this._render();
-        HQVoice.prefetch(['tut_welcome', 'tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_skill', 'tut_nice', 'tut_done']);
+        HQVoice.prefetch(['tut_welcome', 'tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_dash2', 'tut_skill2', 'tut_side', 'tut_solo', 'tut_monster', 'tut_nice', 'tut_done']);
         setTimeout(() => { if (this.active) HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 }); }, 500);
         setTimeout(() => { if (this.active && this.step === 0) HQVoice.say('tut_gas', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200);
       },
@@ -1035,26 +1035,34 @@
         const auto = app.autoGas;
         const act = touch ? '🔴' : 'SPACE';
         return [
-          { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'You accelerate automatically. Get up to speed!' : '가속은 자동입니다. 속도를 올려 보세요!') : (en ? 'Hold ▲ to accelerate.' : '▲를 눌러 가속하세요.')) : (en ? 'Hold ↑ to accelerate.' : '↑ 키를 눌러 가속하세요.') },
-          { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left, then right.' : '왼쪽, 오른쪽으로 방향을 틀어 보세요.' },
-          { b: act, m: en ? `JUMP: tap ${act} once and clear the barrier!` : `점프: ${act}를 한 번! 앞의 장애물을 넘으세요.` },
-          { b: touch ? '◀▶ + 🔴' : '←→ + SPACE', m: touch ? (en ? `SKILL ${sk.icon} ${sk.en}: hold ◀ and ▶ together with one thumb, then tap 🔴. Do it at the top of a jump for a PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: 엄지로 ◀▶를 함께 누른 채 🔴! 점프 꼭대기에서 쓰면 퍼펙트.`) : (en ? `SKILL ${sk.icon} ${sk.en}: hold ← and → together, then tap SPACE. Do it at the top of a jump for a PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE! 점프 꼭대기에서 쓰면 퍼펙트.`) },
-          { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'SIDE DASH: double-tap a direction to dodge sideways. Near the monster it becomes a SIDE RAM.' : '측면 대시: 방향을 빠르게 두 번! 옆으로 피하고, 몬스터 옆에서 쓰면 측면 박치기가 됩니다.' },
-          { b: touch ? '⚡' : 'SPACE ×2', m: touch ? (en ? 'DASH: hold ⚡ and ram the target!' : '대시: ⚡를 누르고 있으면 돌진! 표적을 들이받으세요.') : (en ? 'DASH: double-tap & hold SPACE, ram the target!' : '대시: SPACE를 두 번 누르고 유지! 표적을 들이받으세요.') },
-          { b: '🎯', m: en ? 'Practice monster! Chase it and ram it down. It will not fight back.' : '연습용 몬스터 등장! 뒤쫓아 들이받아 쓰러뜨리세요. 반격하지 않습니다.' }
+          { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'Gas is automatic.' : '가속은 자동이에요.') : (en ? 'Hold ▲ to go.' : '▲를 눌러 가속')) : (en ? 'Hold ↑ to go.' : '↑ 키로 가속') },
+          { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left and right.' : '좌우로 방향 바꾸기' },
+          { b: act, m: en ? `Tap ${act}: jump the barrier.` : `${act} 톡: 장애물 점프` },
+          { b: touch ? '◀▶ + 🔴' : '←→ + SPACE', m: touch ? (en ? `Hold ◀▶ together, tap 🔴: ${sk.icon} skill` : `◀▶ 함께 누른 채 🔴: ${sk.icon} 스킬`) : (en ? `Hold ← → together, tap SPACE: ${sk.icon} skill` : `← → 함께 누른 채 SPACE: ${sk.icon} 스킬`) },
+          { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'Double-tap a direction: side dash' : '한쪽 방향 빠르게 두 번: 옆으로 대시' },
+          { b: touch ? '🔴🔴 ⏸' : 'SPACE ×2 ⏸', m: touch ? (en ? 'Double-tap 🔴 and hold: dash into the target' : '🔴 두 번 누르고 유지: 대시로 표적 들이받기') : (en ? 'Double-tap SPACE and hold: dash into the target' : 'SPACE 두 번 누르고 유지: 대시로 표적 들이받기') },
+          { b: '💥', m: en ? 'Monster! Ram it down.' : '몬스터 등장! 들이받아 쓰러뜨리세요.' }
         ][this.step];
       },
+
+      // Steps with a second, unguided try: first with the instruction, then on your own.
+      TWO_ROUNDS: { 1: true, 2: true, 3: true, 4: true, 5: true },
 
       _render() {
         const el = document.getElementById('trainingPanel');
         if (!el) return;
         const en = app.lang === 'en';
-        el.querySelector('[data-tp-title]').textContent = en ? `TUTORIAL ${this.step + 1}/${this.STEPS.length}` : `튜토리얼 ${this.step + 1}/${this.STEPS.length}`;
         const tx = this._text();
-        if (tx) { el.querySelector('[data-tp-badge]').textContent = tx.b; el.querySelector('[data-tp-msg]').textContent = tx.m; }
+        const solo = this.round === 1;
+        el.classList.toggle('tp-solo', solo);
+        el.classList.remove('tp-hide');
+        if (tx) {
+          el.querySelector('[data-tp-badge]').textContent = tx.b;
+          el.querySelector('[data-tp-msg]').textContent = solo ? (en ? 'Now on your own!' : '이번엔 혼자서!') : tx.m;
+        }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('');
-        const hi = { 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mBoostBtn'] }[this.step] || [];
-        ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
+        const hi = solo ? [] : ({ 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mJumpBtn'] }[this.step] || []);
+        ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       },
 
       _ahead(dist, lat) {
@@ -1087,11 +1095,16 @@
         cityWorldGroup.add(g); this.props.push(g);
       },
 
-      _enterStep(i) {
-        this.step = i; this.t = 0; this.sideN = 0;
+      _enterStep(i, round) {
+        this.step = i; this.t = 0; this.sideN = 0; this.round = round || 0;
         this._clearProps();
-        const key = ['tut_gas', 'tut_steer', 'tut_jump', 'tut_skill', null, 'tut_dash', null][i];
-        if (i > 0 && key) setTimeout(() => { if (this.active && this.step === i) HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }); }, 900);
+        // Guided round: the instruction line. On-your-own round: a short 'now on your own'.
+        const key = this.round ? 'tut_solo' : ['tut_gas', 'tut_steer', 'tut_jump', 'tut_skill2', 'tut_side', 'tut_dash2', null][i];
+        const fallback = { tut_dash2: 'tut_dash' }[key];
+        if (i > 0 && key) setTimeout(() => {
+          if (!this.active || this.step !== i) return;
+          if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && fallback) HQVoice.say(fallback, { prio: 1, cd: 0, maxDelay: 2500 });
+        }, this.round ? 300 : 900);
         if (i === 1) {
           this.seenL = this.seenR = 0;
           [16, 28, 40].forEach((d, k) => { const p = this._ahead(d, k % 2 ? 2.2 : -2.2); this._cone(p.x, p.z); });
@@ -1104,7 +1117,7 @@
           [22, 40].forEach((d) => { const p = this._ahead(d, 0); this._cone(p.x, p.z); });
         } else if (i === 5) {
           app.boostGauge = Math.max(app.boostGauge, 70);
-          this._placeDummy();
+          if (this.round && world.boss) { this.dummyHp0 = world.boss.hp; } else this._placeDummy();
         } else if (i === 6) {
           this._startMonster();
         }
@@ -1118,10 +1131,10 @@
         if (world.boss) { world.boss = null; if (b && b.mesh) b.mesh.visible = false; }
         const w = document.getElementById('warningOverlay');
         const sub = document.getElementById('warningSub');
-        if (sub) sub.textContent = app.lang === 'en' ? 'PRACTICE MONSTER · TUTORIAL ONLY' : '연습용 몬스터 · 튜토리얼 전용';
+        if (sub) sub.textContent = 'MONSTER DETECTED';
         if (w) { w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run'); }
         StageFlow._siren();
-        HQVoice.say('warning', { prio: 2, cd: 0 });
+        if (!HQVoice.say('tut_monster', { prio: 2, cd: 0 })) HQVoice.say('warning', { prio: 2, cd: 0 });
         this.monsterT = 0; this.monsterLive = false;
       },
 
@@ -1156,7 +1169,6 @@
         b.stunTimer = 0; b.escapeSurgeTimer = 0; b.dashTimer = 0; b.weaponCooldown = 99;
         if (b.mesh) {
           b.mesh.visible = true; b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
-          this._dressDummy(b.mesh);
         }
         world.boss = b;
         app.phase = 'trainchase';
@@ -1199,7 +1211,7 @@
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0x38bdf8, 16);
         }
         SoundStudio.playCatastrophicBossShatter && SoundStudio.playCatastrophicBossShatter();
-        FXPool.addFloatingText(app.lang === 'en' ? '🏆 PRACTICE MONSTER DOWN!' : '🏆 연습용 몬스터 격파!', '#fde047');
+        FXPool.addFloatingText(app.lang === 'en' ? '🏆 MONSTER DOWN!' : '🏆 몬스터 격파!', '#fde047');
         world.boss = null;
         this._ok();
       },
@@ -1216,7 +1228,7 @@
       },
 
       _ok() {
-        this.okT = 1.1;
+        this.okT = 1.5;  // a short breather between drills
         HQVoice.say('tut_nice', { prio: 1, cd: 0 });
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
         FXPool.addFloatingText(app.lang === 'en' ? '✅ NICE!' : '✅ 좋아요!', '#6ee7b7');
@@ -1230,8 +1242,7 @@
         else if (this.step === 3 && evt === 'skill') this._ok();
         else if (this.step === 4 && evt === 'side') {
           this.sideN = (this.sideN || 0) + 1;
-          if (this.sideN >= 2) this._ok();
-          else FXPool.addFloatingText(app.lang === 'en' ? 'One more, other side!' : '한 번 더, 반대쪽으로!', '#67e8f9');
+          this._ok();
         }
       },
 
@@ -1241,9 +1252,15 @@
         app.hearts = app.maxHearts;
         if (this.okT > 0) {
           this.okT -= rawDt;
-          if (this.okT <= 0) { if (this.step >= this.STEPS.length - 1) this.finish(); else this._enterStep(this.step + 1); }
+          if (this.okT <= 0) {
+            if (this.round === 0 && this.TWO_ROUNDS[this.step]) this._enterStep(this.step, 1);
+            else if (this.step >= this.STEPS.length - 1) this.finish();
+            else this._enterStep(this.step + 1, 0);
+          }
           return;
         }
+        // On-your-own round: the 'now on your own' cue fades after a moment and the screen stays clear.
+        if (this.round === 1 && this.t > 1.6) { const el = document.getElementById('trainingPanel'); if (el && !el.classList.contains('tp-hide')) el.classList.add('tp-hide'); }
         const left = app.keys.left || app.touch.left, right = app.keys.right || app.touch.right;
         if (this.step === 0) {
           if (Math.abs(app.speed) > 11 && this.t > 1.2) this._ok();
@@ -1298,7 +1315,7 @@
         document.body.classList.remove('phase-training', 'tut-monster');
         if (StageFlow.boss) StageFlow.boss.practice = false;
         ['trainingPanel', 'trainingDone'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
-        ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
+        ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
         if (app.activeCity && app.activeCity.isTutorial) app.activeCity = this.prevCity || GLOBE_CITIES[0];
       },
 

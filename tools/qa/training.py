@@ -24,27 +24,34 @@ with sync_playwright() as p:
     log.append(('training started', ok, pg.evaluate("app.activeCity.id")))
     pg.keyboard.down('ArrowUp'); ok = wait_for(pg, 'TrainingRun.step >= 1', 40000); log.append(('gas', ok))
     pg.screenshot(path=f'{out}/1_steer.png')
-    for k in ['ArrowLeft', 'ArrowRight']:
-        pg.keyboard.down(k); pg.wait_for_timeout(3500); pg.keyboard.up(k)
-    ok = wait_for(pg, 'TrainingRun.step >= 2', 30000); log.append(('steer', ok))
+    # Each drill runs twice (guided, then on your own), so keep doing it until the step advances.
+    for k in ['ArrowLeft', 'ArrowRight'] * 5:
+        if pg.evaluate('TrainingRun.step >= 2'): break
+        pg.keyboard.down(k); pg.wait_for_timeout(1800); pg.keyboard.up(k)
+    ok = wait_for(pg, 'TrainingRun.step >= 2', 30000); log.append(('steer x2', ok))
     pg.wait_for_timeout(800); pg.screenshot(path=f'{out}/2_jump.png')
-    pg.keyboard.press('Space'); ok = wait_for(pg, 'TrainingRun.step >= 3', 20000); log.append(('jump', ok))
+    for _ in range(10):
+        if pg.evaluate('TrainingRun.step >= 3'): break
+        wait_for(pg, 'TrainingRun.okT <= 0', 6000)
+        pg.keyboard.press('Space'); pg.wait_for_timeout(1700)
+    ok = wait_for(pg, 'TrainingRun.step >= 3', 20000); log.append(('jump x2', ok))
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/3_skill.png')
     # skill chord: hold <- and -> together, then SPACE
-    for _ in range(6):
+    for _ in range(12):
         if pg.evaluate('TrainingRun.step >= 4'): break
+        wait_for(pg, 'TrainingRun.okT <= 0 && MountSkills.cdLeft <= 0', 6000)
         pg.keyboard.down('ArrowLeft'); pg.keyboard.down('ArrowRight'); pg.wait_for_timeout(120)
         pg.keyboard.press('Space')
         pg.keyboard.up('ArrowLeft'); pg.keyboard.up('ArrowRight')
         pg.wait_for_timeout(1500)
-    log.append(('chord skill', pg.evaluate('TrainingRun.step >= 4'), 'cd', round(pg.evaluate('MountSkills.cdLeft'), 1)))
+    log.append(('chord skill x2', pg.evaluate('TrainingRun.step >= 4'), 'cd', round(pg.evaluate('MountSkills.cdLeft'), 1)))
     pg.wait_for_timeout(1200); pg.screenshot(path=f'{out}/4_side.png')
     # Software rendering runs the game slower than wall time: wait out the side-dash cooldown each time.
-    for side in ['ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight']:
+    for side in ['ArrowLeft', 'ArrowRight'] * 4:
         if pg.evaluate('TrainingRun.step >= 5'): break
         wait_for(pg, 'MountSkills.sideCd <= 0 && TrainingRun.okT <= 0', 8000)
         pg.evaluate("""(k)=>{ const ev=(t)=>window.dispatchEvent(new KeyboardEvent(t,{key:k, code:k})); ev('keydown'); ev('keyup'); ev('keydown'); ev('keyup'); }""", side); pg.wait_for_timeout(1400)
-    ok = wait_for(pg, 'TrainingRun.step >= 5', 6000); log.append(('side dash', ok))
+    ok = wait_for(pg, 'TrainingRun.step >= 5', 6000); log.append(('side dash x2', ok))
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/5_dash.png')
     for _ in range(40):
         if pg.evaluate('TrainingRun.step >= 6'): break
