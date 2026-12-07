@@ -327,7 +327,7 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 
 ## Skill chord
 
-- The mount skill is cast with ◀ and ▶ held together plus 🔴 (keyboard: ← → + SPACE, E still works). Holding both arrows cancels steering, so jumping while turning never fires the skill by accident. Cast at the top of a jump (|vy| ≤ 1.6) it is a PERFECT.
+- The mount skill is cast with ◀ and ▶ held together plus 🔴 (keyboard: ← → + SPACE; the old E shortcut is removed). Holding both arrows cancels steering, so jumping while turning never fires the skill by accident. Cast at the top of a jump (|vy| ≤ 1.6) it is a PERFECT.
 - A thumb resting on the seam between ◀ and ▶ (within 20 px) presses both.
 - The separate skill circle above the arrows is gone; a small badge on the red button shows the skill icon, cooldown and `◀▶+`.
 - Pressing 🔴 again at the top of a jump no longer fires the skill (bike double jump unchanged).

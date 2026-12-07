@@ -355,7 +355,7 @@
       },
 
       // Inputs (one action button + arrows):
-      //  - Skill: hold ◀ and ▶ together and press the action button (keyboard: ← → + SPACE, or E).
+      //  - Skill: hold ◀ and ▶ together and press the action button (keyboard: ← → + SPACE).
       //    Holding both arrows cancels steering, so jumping while turning never fires the skill by accident.
       //    Done at the top of a jump (|vy| < 1.6) it is a PERFECT: stronger and 35% of the cooldown refunded.
       //  - Side dash: double-tap a steering direction (within 260 ms). Dodges sideways with a short

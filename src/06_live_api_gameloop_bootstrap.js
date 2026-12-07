@@ -3570,7 +3570,6 @@
         if ((c === 'ArrowRight' || c === 'KeyD') && !e.repeat) MountSkills.noteSteerPress('right');
         if (c === 'ArrowLeft' || c === 'KeyA') app.keys.left = true;
         if (c === 'ArrowRight' || c === 'KeyD') app.keys.right = true;
-        if (c === 'KeyE' && !e.repeat) MountSkills.activate();
         if (c === 'Space') {
           e.preventDefault();
           if (!e.repeat && !app.paused) PhysicsArena.handleSpaceDown();

@@ -39,8 +39,10 @@ with sync_playwright() as p:
         pg.wait_for_timeout(1500)
     log.append(('chord skill', pg.evaluate('TrainingRun.step >= 4'), 'cd', round(pg.evaluate('MountSkills.cdLeft'), 1)))
     pg.wait_for_timeout(1200); pg.screenshot(path=f'{out}/4_side.png')
-    for side in ['ArrowLeft', 'ArrowRight', 'ArrowLeft']:
+    # Software rendering runs the game slower than wall time: wait out the side-dash cooldown each time.
+    for side in ['ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight']:
         if pg.evaluate('TrainingRun.step >= 5'): break
+        wait_for(pg, 'MountSkills.sideCd <= 0 && TrainingRun.okT <= 0', 8000)
         pg.evaluate("""(k)=>{ const ev=(t)=>window.dispatchEvent(new KeyboardEvent(t,{key:k, code:k})); ev('keydown'); ev('keyup'); ev('keydown'); ev('keyup'); }""", side); pg.wait_for_timeout(1400)
     ok = wait_for(pg, 'TrainingRun.step >= 5', 6000); log.append(('side dash', ok))
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/5_dash.png')
