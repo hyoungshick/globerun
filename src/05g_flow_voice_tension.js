@@ -1038,7 +1038,7 @@
           { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'You accelerate automatically. Get up to speed!' : '가속은 자동입니다. 속도를 올려 보세요!') : (en ? 'Hold ▲ to accelerate.' : '▲를 눌러 가속하세요.')) : (en ? 'Hold ↑ to accelerate.' : '↑ 키를 눌러 가속하세요.') },
           { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left, then right.' : '왼쪽, 오른쪽으로 방향을 틀어 보세요.' },
           { b: act, m: en ? `JUMP: tap ${act} once and clear the barrier!` : `점프: ${act}를 한 번! 앞의 장애물을 넘으세요.` },
-          { b: `${act} → ${act}`, m: en ? `SKILL ${sk.icon} ${sk.en}: jump, then press ${act} again at the very top. Yellow ring = now, white = PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: 점프한 뒤 가장 높은 곳에서 ${act} 한 번 더! 노란 테두리면 지금, 하얀 빛이면 퍼펙트.` },
+          { b: touch ? '◀▶ + 🔴' : '←→ + SPACE', m: touch ? (en ? `SKILL ${sk.icon} ${sk.en}: hold ◀ and ▶ together with one thumb, then tap 🔴. Do it at the top of a jump for a PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: 엄지로 ◀▶를 함께 누른 채 🔴! 점프 꼭대기에서 쓰면 퍼펙트.`) : (en ? `SKILL ${sk.icon} ${sk.en}: hold ← and → together, then tap SPACE. Do it at the top of a jump for a PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE! 점프 꼭대기에서 쓰면 퍼펙트.`) },
           { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'SIDE DASH: double-tap a direction to dodge sideways. Near the monster it becomes a SIDE RAM.' : '측면 대시: 방향을 빠르게 두 번! 옆으로 피하고, 몬스터 옆에서 쓰면 측면 박치기가 됩니다.' },
           { b: touch ? '⚡' : 'SPACE ×2', m: touch ? (en ? 'DASH: hold ⚡ and ram the target!' : '대시: ⚡를 누르고 있으면 돌진! 표적을 들이받으세요.') : (en ? 'DASH: double-tap & hold SPACE, ram the target!' : '대시: SPACE를 두 번 누르고 유지! 표적을 들이받으세요.') },
           { b: '🎯', m: en ? 'Practice monster! Chase it and ram it down. It will not fight back.' : '연습용 몬스터 등장! 뒤쫓아 들이받아 쓰러뜨리세요. 반격하지 않습니다.' }
@@ -1053,7 +1053,7 @@
         const tx = this._text();
         if (tx) { el.querySelector('[data-tp-badge]').textContent = tx.b; el.querySelector('[data-tp-msg]').textContent = tx.m; }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('');
-        const hi = { 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mBoostBtn'] }[this.step] || [];
+        const hi = { 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mBoostBtn'] }[this.step] || [];
         ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       },
 
