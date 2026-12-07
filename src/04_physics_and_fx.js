@@ -1075,7 +1075,7 @@
               if (app.hitCombo >= 2 && !isSuperDashHit) {
                 finalDmg = Math.round(finalDmg * (1.0 + Math.min(0.24, (app.hitCombo - 1) * 0.08)));
               }
-              finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult());
+              finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               if (MountSkills.bulldozing()) b.wallSlamArmed = 1.6;
               b.hp = Math.max(0, b.hp - finalDmg);
               BossLife.onHit(b, ux, uz, finalDmg);
@@ -1452,10 +1452,10 @@
                 SoundStudio.playFemalePraise('boost');
                 FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
               } else if (rolledKind === 'time') {
-                app.timeLeft = Math.min(app.stageMaxSec + 12.0, app.timeLeft + 7.0);
+                app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
                 HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
                 FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
-                FXPool.addFloatingText('🎁 ? ➔ ⏳ +7.0s TIME!', '#fde047');
+                FXPool.addFloatingText(`🎁 ? ➔ ⏳ +${DIFF_TIME_BONUS.toFixed(1)}s TIME!`, '#fde047');
               } else {
                 app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
                 app.damageSlowTimer = 0;

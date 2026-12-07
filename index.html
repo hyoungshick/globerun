@@ -460,7 +460,7 @@
     }
   </style>
 
-  <meta name="description" content="GlobeRun — 전 세계 18개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
+  <meta name="description" content="GlobeRun — 전 세계 17개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
   <meta name="theme-color" content="#061428">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -468,7 +468,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta property="og:type" content="website">
   <meta property="og:title" content="GlobeRun — 3D World Monster Chase | HERSOFT">
-  <meta property="og:description" content="서울·도쿄·상하이·파리·케이프타운·리우 등 18개 월드 스테이지에서 펼쳐지는 3D 몬스터 추격 레이싱!">
+  <meta property="og:description" content="서울·도쿄·상하이·파리·케이프타운·리우 등 17개 월드 스테이지에서 펼쳐지는 3D 몬스터 추격 레이싱!">
   <meta property="og:image" content="./icons/og-banner.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
@@ -516,10 +516,10 @@
 
         <!-- Clean City Search (Unexplained API buttons removed!) -->
         <button id="worldTourProgressBtn" type="button" class="wood-subslot rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade text-amber-200 border border-amber-400/50 hover:brightness-110 transition"
-                data-tip-ko="월드 투어 정복 현황! 18개 전 세계 지역(도시·시골길·산골길)을 모두 격파하면 HERSOFT 엔딩 크레딧이 열립니다!"
-                data-tip-en="World Tour Progress! Conquer all 18 regions (Cities, Countryside & Mountain Pass) to unlock the HERSOFT Ending Credits!">
+                data-tip-ko="월드 투어 정복 현황! 17개 전 세계 지역(도시·시골길·산골길)을 모두 격파하면 HERSOFT 엔딩 크레딧이 열립니다!"
+                data-tip-en="World Tour Progress! Conquer all 17 regions (Cities, Countryside & Mountain Pass) to unlock the HERSOFT Ending Credits!">
           <span class="icon-pop">🏆</span>
-          <span id="worldTourCountText">0 / 18</span>
+          <span id="worldTourCountText">0 / 17</span>
         </button>
 
         <button id="cloudLoginBtn" type="button" class="hidden wood-subslot rounded-full h-9 px-3 flex items-center text-xs font-black text-sky-100 border border-sky-300/50 hover:brightness-110"
@@ -527,7 +527,7 @@
           <span id="cloudLoginLabel">☁️ 로그인</span>
         </button>
         <button id="lobbyTrainingBtn" type="button" class="wood-round-btn h-9 rounded-full px-2.5 flex items-center justify-center text-xs font-arcade text-amber-100"
-                data-tip-ko="통영 훈련 코스: 조작을 1분 안에 익힙니다" data-tip-en="Tongyeong training run: learn the controls in a minute">
+                data-tip-ko="훈련장: 조작을 1분 안에 익힙니다" data-tip-en="Training ground: learn the controls in a minute">
           <span class="icon-pop">🎓</span><span id="lobbyTrainingLabel" class="ml-1">훈련</span>
         </button>
         <button id="lobbyBgmBtn" type="button" class="wood-round-btn w-9 h-9 rounded-full flex items-center justify-center text-sm"
@@ -670,13 +670,13 @@
         </button>
 
         <button id="pickMount-dino" data-mount="dino" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
-                data-tip-ko="🦖 벨로시 공룡 (❤️×5): 초고도 점프 · 대쉬 시 주변 차량을 날려버리는 초음파 포효!"
-                data-tip-en="🦖 Raptor Dino (❤️×5): 5 Hearts · High Vault Jump · Ultrasonic Roar!">
+                data-tip-ko="🦖 벨로시 공룡 (❤️×4): 초고도 점프 · 대쉬 시 주변 차량을 날려버리는 초음파 포효!"
+                data-tip-en="🦖 Raptor Dino (❤️×4): 4 Hearts · High Vault Jump · Ultrasonic Roar!">
           <div class="flex items-center justify-between">
             <span class="text-2xl sm:text-3xl icon-pop">🦖</span>
             <span id="mName-dino" class="font-ko-title text-xs">공룡</span>
           </div>
-          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️❤️</div>
+          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️</div>
           <div class="space-y-1 w-full">
             <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:83%"></div></div></div>
             <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:92%"></div></div></div>
@@ -830,7 +830,7 @@
         </div>
         <div class="bar-trough h-9 w-32 sm:w-36 relative flex items-center justify-center pl-3 pr-2">
           <div id="hudTimeBlueBar" class="absolute inset-y-0 left-0 bar-fill-blue transition-all duration-150" style="width: 100%"></div>
-          <span id="hudTimeLeftNum" class="relative z-10 font-arcade text-lg sm:text-xl text-white drop-shadow-[0_2px_0_rgba(8,47,73,0.95)] tabular-nums">60.0</span>
+          <span id="hudTimeLeftNum" class="relative z-10 font-arcade text-lg sm:text-xl text-white drop-shadow-[0_2px_0_rgba(8,47,73,0.95)] tabular-nums">46.0</span>
         </div>
       </div>
 
@@ -1135,7 +1135,7 @@
         <span class="text-3xl drop-shadow-[0_3px_10px_rgba(250,204,21,0.9)]">👑</span>
         <div>
           <div class="font-luxury font-black text-lg sm:text-2xl text-amber-300 tracking-widest">GLOBERUN · WORLD CHAMPION</div>
-          <div id="endingSubHeader" class="text-xs font-bold text-cyan-200">ALL 18 WORLD REGIONS CONQUERED!</div>
+          <div id="endingSubHeader" class="text-xs font-bold text-cyan-200">ALL 17 WORLD REGIONS CONQUERED!</div>
         </div>
       </div>
       <button id="closeEndingCreditsBtn" type="button" class="gold-btn rounded-full px-4 py-2 font-arcade text-xs sm:text-sm pointer-events-auto">
@@ -1177,9 +1177,10 @@
         <div class="space-y-1.5 text-amber-100/90 text-sm">
           <div class="text-xs font-arcade tracking-widest text-amber-400">WORLD TOUR REGIONS CONQUERED</div>
           <div class="text-xs sm:text-sm leading-relaxed text-slate-200">
-            🇰🇷 Seoul Yeouido · 🇰🇷 Seoul Gwanghwamun · 🇰🇷 Busan Haeundae · 🇰🇷 Tongyeong Bay<br/>
-            🇯🇵 Tokyo Minato · 🇫🇷 Paris Eiffel · 🇬🇧 London Big Ben · 🇺🇸 NYC Manhattan<br/>
-            🇮🇹 Rome Colosseum · 🇺🇸 San Francisco Golden Gate · 🇮🇹 Tuscany Countryside · 🇨🇭 Swiss Alps Furka Pass
+            🇰🇷 Seoul Yeouido · 🇰🇷 Seoul Gwanghwamun · 🇰🇷 Busan Haeundae · 🇯🇵 Tokyo Minato · 🇨🇳 Shanghai Bund<br/>
+            🇸🇬 Singapore Marina Bay · 🇦🇺 Sydney Harbour · 🇦🇪 Dubai · 🇪🇬 Cairo Giza · 🇿🇦 Cape Town<br/>
+            🇫🇷 Paris Eiffel · 🇬🇧 London Big Ben · 🇮🇹 Rome Colosseum · 🇮🇹 Tuscany Countryside<br/>
+            🇺🇸 NYC Manhattan · 🇺🇸 San Francisco Golden Gate · 🇧🇷 Rio Copacabana
           </div>
         </div>
 
@@ -1394,7 +1395,7 @@
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
-      stageSec: 60.0,
+      stageSec: 46.0,
       bossHp: 390,
       speedRatio: 0.93,
       cruiseRatio: 0.93,
@@ -1419,12 +1420,12 @@
       enemyDamageMult: 0.85
     };
 
-    // 18-City Custom Atmosphere Gemini Lyria BGM Profiles!
+    // City BGM profiles (chase cities + training ground) Gemini Lyria BGM Profiles!
     const CITY_BGM_PROFILES = {
       'seoul-yeouido':       { asset: 'lyria_bgm_asia_neon',        rate: 1.00, ko: '네오 서울 한강 사이버 신스',    en: 'Neo-Seoul Han River Synth',   notes: [523.25, 587.33, 659.25, 783.99, 1046.5] },
       'seoul-gwanghwamun':   { asset: 'lyria_combat_bgm',           rate: 0.99, ko: '광화문 화차 배틀 비트',         en: 'Gwanghwamun Battle Drive',    notes: [440.00, 523.25, 587.33, 659.25, 880.00] },
       'busan-haeundae':      { asset: 'lyria_bgm_coastal_festival', rate: 1.03, ko: '해운대 오션 브리즈 그루브',     en: 'Haeundae Ocean Groove',       notes: [587.33, 739.99, 880.00, 1174.66] },
-      'tongyeong-coastal':   { asset: 'lyria_combat_bgm',           rate: 0.96, ko: '한려수도 거북선 진격 테마',     en: 'Tongyeong Ironclad Pulse',    notes: [392.00, 440.00, 523.25, 587.33, 783.99] },
+      'training-ground':     { asset: 'lyria_combat_bgm',           rate: 0.96, ko: '한려수도 거북선 진격 테마',     en: 'Tongyeong Ironclad Pulse',    notes: [392.00, 440.00, 523.25, 587.33, 783.99] },
       'tokyo-minato':        { asset: 'lyria_bgm_asia_neon',        rate: 1.04, ko: '도쿄 네온 메카 하이퍼비트',     en: 'Tokyo Neon Mecha Beat',       notes: [659.25, 698.46, 880.00, 987.77, 1318.5] },
       'paris-eiffel':        { asset: 'lyria_bgm_euro_grand',       rate: 1.00, ko: '파리 에펠 일렉트로 그랑프리',   en: 'Paris Boulevard Electro',     notes: [523.25, 659.25, 783.99, 987.77] },
       'london-westminster':  { asset: 'lyria_combat_bgm',           rate: 1.02, ko: '런던 템스강 클락워크 체이스',   en: 'London Clockwork Chase',      notes: [659.25, 523.25, 587.33, 392.00] },
@@ -1432,7 +1433,6 @@
       'rome-colosseum':      { asset: 'lyria_combat_bgm',           rate: 1.04, ko: '로마 콜로세움 글래디에이터',    en: 'Rome Gladiator Arena',        notes: [440.00, 466.16, 554.37, 659.25, 880.00] },
       'san-francisco-gg':    { asset: 'lyria_bgm_americas_rush',    rate: 0.98, ko: '금문교 베이 브릿지 오버드라이브', en: 'Golden Gate Overdrive',      notes: [493.88, 659.25, 739.99, 987.77] },
       'tuscany-countryside': { asset: 'lyria_bgm_euro_grand',       rate: 0.96, ko: '토스카나 황금 언덕 투어링',     en: 'Tuscany Golden Hills',        notes: [523.25, 659.25, 783.99, 1046.5] },
-      'alps-furka-pass':     { asset: 'lyria_bgm_euro_grand',       rate: 1.04, ko: '알프스 설산 고개 랠리 앤섬',    en: 'Swiss Alps Peak Anthem',      notes: [392.00, 587.33, 783.99, 1174.66] },
       'singapore-marina':    { asset: 'lyria_bgm_asia_neon',        rate: 1.02, ko: '싱가포르 마리나 퓨처 펄스',     en: 'Marina Bay Cyber Pulse',      notes: [554.37, 698.46, 830.61, 1108.73] },
       'dubai-downtown':      { asset: 'lyria_bgm_mideast_oasis',    rate: 1.03, ko: '두바이 미라지 슈퍼카 신스',     en: 'Dubai Mirage Electro',        notes: [440.00, 466.16, 554.37, 659.25, 830.61] },
       'cairo-giza':          { asset: 'lyria_bgm_mideast_oasis',    rate: 0.99, ko: '카이로 사막 피라미드 비트',     en: 'Cairo Desert Pyramid Beat',   notes: [392.00, 415.30, 493.88, 587.33, 783.99] },
@@ -1592,19 +1592,6 @@
         ]
       },
       {
-        id: 'alps-furka-pass', flag: '🇨🇭', name: '알프스 산골길·푸르카고개', nameEn: 'Swiss Alps Furka Pass', lat: 46.5725, lon: 8.4150, utcOffsetH: 1,
-        heroKind: 'mountain_pass', regionType: 'mountain_pass', waterSide: 'north', waterKind: 'river', floraKind: 'pine_tree', hasTram: true,
-        groundHex: 0x3b5e4a, taxiHex: 0xef4444, busHex: 0xdc2626,
-        boss: { kind: 'turtle_mech', cityTheme: 'alps_yeti', locomotion: 'walker_legs', canTransform: true, weaponKind: 'cryo', emoji: '🏔️', name: '알프스 예티 드릴보행기', nameEn: 'Alpine Yeti Drill-Walker', primaryHex: 0xdc2626, accentHex: 0xf8fafc, baseMps: 29.6, spdPct: 87, armPct: 92 },
-        attractions: [
-          { kind: 'cable_car_ride', icon: '🚡', name: '푸르카산악로프웨이', nameEn: 'Alpine Gondola', x: 112, z: 78 },
-          { kind: 'bukchon_hanok', icon: '🏨', name: '벨베데레산장', nameEn: 'Hotel Belvedere', x: -125, z: -64 },
-          { kind: 'louvre_pyramid', icon: '🧊', name: '론빙하얼음동굴', nameEn: 'Glacier Grotto', x: 135, z: -82 },
-          { kind: 'tower_bridge_twins', icon: '🌉', name: '알프스협곡철교', nameEn: 'Gorge Viaduct', x: 18, z: -152 },
-          { kind: 'hansando_lighthouse', icon: '⛰️', name: '2429m정상비석', nameEn: 'Summit Crest', x: -148, z: 88 }
-        ]
-      },
-      {
         id: 'singapore-marina', flag: '🇸🇬', name: '싱가포르·마리나베이', nameEn: 'Singapore Marina Bay', lat: 1.2841, lon: 103.8598, utcOffsetH: 8,
         heroKind: 'modern', waterSide: 'south', waterKind: 'ocean', floraKind: 'tropical_palm',
         groundHex: 0x1e4638, taxiHex: 0x38bdf8, busHex: 0x10b981,
@@ -1684,19 +1671,15 @@
       }
     ];
 
-    // Tongyeong (Mireuksan) is no longer a chase stage: it hosts the short controls training run.
-    const TUTORIAL_CITY =
-      {
-        id: 'tongyeong-coastal', isTutorial: true, flag: '🇰🇷', name: '통영 미륵산·한려수도', nameEn: 'Tongyeong Bay', lat: 34.8145, lon: 128.4120, utcOffsetH: 9,
-        heroKind: 'mountain_coast', waterSide: 'north', waterKind: 'ocean', floraKind: 'pine_tree',
-        groundHex: 0x2d6a4f, taxiHex: 0x38bdf8, busHex: 0x10b981,
+    // Training ground for the controls run. Not a real city and not in the chase rotation;
+    // only the Tongyeong turtle monster appears here, as the ram target.
+    const TUTORIAL_CITY = {
+        id: 'training-ground', isTutorial: true, noOsm: true, flag: '🎓', name: '훈련장', nameEn: 'Training Ground', lat: 37.5262, lon: 126.9295, utcOffsetH: 9,
+        heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'pine_tree',
+        groundHex: 0x4d7c0f, taxiHex: 0xfacc15, busHex: 0x0ea5e9,
         boss: { kind: 'turtle_mech', cityTheme: 'tongyeong_turtle', locomotion: 'walker_legs', canTransform: true, weaponKind: 'fire_arrow', emoji: '🐢', name: '철갑 거북선 6족보행메카', nameEn: 'Geobukseon 6-Leg Walker', primaryHex: 0x334155, accentHex: 0xfacc15, baseMps: 29.2, spdPct: 84, armPct: 96 },
         attractions: [
-          { kind: 'cable_car_ride', icon: '🚡', name: '미륵산케이블카', nameEn: 'Sky Cable Car', x: 110, z: 85 },
-          { kind: 'turtle_ship_harbor', icon: '🐢', name: '강구안거북선', nameEn: 'Turtle Ship', x: -85, z: -146 },
-          { kind: 'dongpirang_mural', icon: '🎨', name: '동피랑마을', nameEn: 'Dongpirang', x: -180, z: 45 },
-          { kind: 'dpilang_light_garden', icon: '✨', name: '디피랑타워', nameEn: 'Dpirang Tower', x: 165, z: -40 },
-          { kind: 'hansando_lighthouse', icon: '🗼', name: '도남항등대', nameEn: 'Bay Lighthouse', x: 130, z: -146 }
+          { kind: 'hansando_lighthouse', icon: '🗼', name: '관제탑', nameEn: 'Control Tower', x: 92, z: -64 }
         ]
       };
 
@@ -1707,7 +1690,7 @@
     const MOUNTS = {
       car: {
         id: 'car', name: '스포츠 오픈카', emoji: '🏎️',
-        maxHearts: 4, massFactor: 1.18, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
+        maxHearts: 4, massFactor: 1.28, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
         maxKmh: 194, boostKmh: 242, superBoostKmh: 342, warpKmh: 368, isSmallMount: false,
         accel: 4.35, brake: 16.5, turnRate: 3.22,
         jumpVel: 9.8, jumpForwardBoost: 4.2,
@@ -1716,7 +1699,7 @@
       },
       bike: {
         id: 'bike', name: '로드 자전거', emoji: '🚲',
-        maxHearts: 3, massFactor: 0.90, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
+        maxHearts: 3, massFactor: 1.00, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
         maxKmh: 152, boostKmh: 196, superBoostKmh: 312, warpKmh: 336, isSmallMount: true,
         accel: 4.10, brake: 14.0, turnRate: 3.55,
         jumpVel: 12.6, jumpForwardBoost: 3.6,
@@ -1743,7 +1726,7 @@
       },
       dino: {
         id: 'dino', name: '벨로시 공룡', emoji: '🦖',
-        maxHearts: 5, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
+        maxHearts: 4, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
         maxKmh: 164, boostKmh: 210, superBoostKmh: 328, warpKmh: 348, isSmallMount: false,
         accel: 3.98, brake: 12.5, turnRate: 2.90,
         jumpVel: 14.8, jumpForwardBoost: 5.6,
@@ -7027,7 +7010,7 @@
               if (app.hitCombo >= 2 && !isSuperDashHit) {
                 finalDmg = Math.round(finalDmg * (1.0 + Math.min(0.24, (app.hitCombo - 1) * 0.08)));
               }
-              finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult());
+              finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               if (MountSkills.bulldozing()) b.wallSlamArmed = 1.6;
               b.hp = Math.max(0, b.hp - finalDmg);
               BossLife.onHit(b, ux, uz, finalDmg);
@@ -7404,10 +7387,10 @@
                 SoundStudio.playFemalePraise('boost');
                 FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
               } else if (rolledKind === 'time') {
-                app.timeLeft = Math.min(app.stageMaxSec + 12.0, app.timeLeft + 7.0);
+                app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
                 HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
                 FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
-                FXPool.addFloatingText('🎁 ? ➔ ⏳ +7.0s TIME!', '#fde047');
+                FXPool.addFloatingText(`🎁 ? ➔ ⏳ +${DIFF_TIME_BONUS.toFixed(1)}s TIME!`, '#fde047');
               } else {
                 app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
                 app.damageSlowTimer = 0;
@@ -8008,6 +7991,7 @@
     }
 
     function getEffectiveCityAttractions(city) {
+      if (city && city.isTutorial && Array.isArray(city.attractions)) return city.attractions.slice();
       if (Array.isArray(city.attractions) && city.attractions.length >= 5) {
         return city.attractions.slice(0, 5);
       }
@@ -8064,6 +8048,27 @@
       }
     }
 
+    // Training ground: a closed countryside circuit with a straight through the middle, no buildings.
+    function buildTrainingGroundBlueprint() {
+      const nodes = [], rawEdges = [];
+      const add = (x, z) => { nodes.push({ id: nodes.length, x, z }); return nodes.length - 1; };
+      const loop = [];
+      const RX = 240, RZ = 170, N = 16;
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2;
+        // Rounded rectangle (superellipse) so the long sides are true straights.
+        const c = Math.cos(a), sn = Math.sin(a);
+        const x = Math.sign(c) * Math.pow(Math.abs(c), 0.45) * RX, z = Math.sign(sn) * Math.pow(Math.abs(sn), 0.45) * RZ;
+        loop.push(add(x, z));
+      }
+      for (let i = 0; i < N; i++) rawEdges.push({ a: loop[i], b: loop[(i + 1) % N], halfW: 9.6, name: 'Training Loop', isBridge: false, surface: 'asphalt', isNarrow: false });
+      // Centre straight from the west to the east side through the origin (the start line).
+      const w = loop[N / 2], e = loop[0];
+      const m1 = add(-80, 0), m2 = add(80, 0);
+      [[w, m1], [m1, m2], [m2, e]].forEach(([a, b]) => rawEdges.push({ a, b, halfW: 9.6, name: 'Start Straight', isBridge: false, surface: 'asphalt', isNarrow: false }));
+      return { nodes, rawEdges, buildings: [] };
+    }
+
     function buildStructuredOpenWorldBlueprint(city, attractionsList) {
       const nodes = [], rawEdges = [], buildings = [];
       const cols = 7, rows = 7, spacing = 128;
@@ -8074,7 +8079,6 @@
         'seoul-yeouido': ['여의대로', '의사당대로', '국제금융로', '윤중로벚꽃길', '63로', '한강대교'],
         'seoul-gwanghwamun': ['세종대로', '종로', '사직로', '율곡로', '청계천로'],
         'busan-haeundae': ['해운대해변로', '구남로', '마린시티대로', '달맞이길', '광안대교'],
-        'tongyeong-coastal': ['도산일주로', '케이블카길', '강구안로', '동피랑길', '한려수도로'],
         'shanghai-bund': ['Zhongshan Rd E1', 'Nanjing Rd', 'Fuzhou Rd', 'Bund Promenade', 'Waibaidu Br'],
         'cape-town': ['Strand St', 'Long St', 'Buitengracht', 'Dock Rd', 'Helen Suzman Blvd'],
         'tokyo-minato': ['Sakurada-dori', 'Shiba-dori', 'Roppongi-dori', 'Odaiba Bay'],
@@ -8083,8 +8087,7 @@
         'nyc-manhattan': ['Broadway', 'Wall Street', 'West St', '5th Avenue'],
         'rome-colosseum': ['Via dei Fori', 'Via del Corso', 'Piazza di Trevi'],
         'san-francisco-gg': ['Golden Gate Br', 'Lombard St', 'Marina Blvd', 'Market St'],
-        'tuscany-countryside': ['Strada Bianca', 'Via Val d’Orcia', 'Cypress Lane', 'Pienza Trail'],
-        'alps-furka-pass': ['Furkapass 19', 'Belvedere Hairpin', 'Glacier Ridge', 'Summit Pass']
+        'tuscany-countryside': ['Strada Bianca', 'Via Val d’Orcia', 'Cypress Lane', 'Pienza Trail']
       };
       const namePool = cityRoadNames[city.id] || ['Central Blvd', 'Riverside Dr', 'Landmark Ave'];
       const isRuralOrMountain = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
@@ -8481,10 +8484,12 @@
           const bldg = new THREE.Mesh(new THREE.BoxGeometry(tw, th, tw), towerMat);
           bldg.position.set(hx, th * 0.5 - 2, hz);
           bldg.lookAt(0, th * 0.5, 0);
+          bldg.userData.horizon = true;
           parentGroup.add(bldg);
           if (th > 95) {
             const bcn = new THREE.Mesh(new THREE.SphereGeometry(1.6, 6, 6), beaconMat);
             bcn.position.set(hx, th + 2, hz);
+            bcn.userData.horizon = true;
             parentGroup.add(bcn);
           }
         } else {
@@ -8492,10 +8497,12 @@
           const mr = isMountain ? 92 : 78;
           const pk = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), hillMat);
           pk.position.set(hx, mh * 0.46 - 4, hz);
+          pk.userData.horizon = true;
           parentGroup.add(pk);
           if (isMountain || (i % 7 === 0 && !isDesert && !isRural)) {
             const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.38, mh * 0.38, 7), snowCapMat);
             cap.position.set(hx, mh * 0.78 - 4, hz);
+            cap.userData.horizon = true;
             parentGroup.add(cap);
           }
         }
@@ -9127,7 +9134,7 @@
         if (hitWall) {
           b.wallSlamArmed = 0;
           b.knockVx = 0; b.knockVz = 0; b.knockDispX *= 0.3; b.knockDispZ *= 0.3;
-          const bonus = CHALLENGE_PROFILE.wallSlamBonus || 28;
+          const bonus = Math.round((CHALLENGE_PROFILE.wallSlamBonus || 28) * PaceDirector.damageMult(b));
           b.hp = Math.max(0, b.hp - bonus);
           b.stunTimer = 0.92;
           detachBossArmorPanelsForHp(b, false);
@@ -9627,12 +9634,12 @@
       const attractionsList = getEffectiveCityAttractions(city);
 
       const baseGround = new THREE.Mesh(
-        new THREE.PlaneGeometry(3600, 3600).rotateX(-Math.PI / 2),
+        new THREE.PlaneGeometry(7200, 7200).rotateX(-Math.PI / 2),
         new THREE.MeshStandardMaterial({ map: Tex.ground, color: city.groundHex || 0x2f6f44, roughness: 0.92, depthWrite: true })
       );
       baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
       cityWorldGroup.add(baseGround);
-      drapeSatelliteGroundTiles(city.lat, city.lon, cityWorldGroup);
+      if (!city.noOsm) drapeSatelliteGroundTiles(city.lat, city.lon, cityWorldGroup);
       buildDistantHorizonPanorama(city, cityWorldGroup);
 
       const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.86 });
@@ -9649,7 +9656,7 @@
       }
 
       document.getElementById('osmLoadingBanner').classList.remove('hidden');
-      const liveElements = await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
+      const liveElements = city.noOsm ? null : await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
       document.getElementById('osmLoadingBanner').classList.add('hidden');
 
       let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;
@@ -9733,7 +9740,7 @@
       }
 
       if (rawEdges.length < 10) {
-        const bp = buildStructuredOpenWorldBlueprint(city, attractionsList);
+        const bp = city.isTutorial ? buildTrainingGroundBlueprint() : buildStructuredOpenWorldBlueprint(city, attractionsList);
         rawNodes = bp.nodes; rawEdges = bp.rawEdges;
         bp.buildings.forEach((b) => {
           const bRad = Math.hypot(b.w * 0.42, b.d * 0.42);
@@ -9744,6 +9751,16 @@
           bObj.position.set(b.cx, 0, b.cz);
           cityWorldGroup.add(bObj);
           PhysicsArena.registerBuildingBox(b.cx, b.cz, b.w * 0.72, b.d * 0.72, b.suburban ? 10 : b.h);
+        });
+      }
+
+      // Real road networks can reach past the decorative horizon ring (sparse places are baked with a
+      // wider radius): clear silhouettes and hills that would stand on top of real roads.
+      let roadReach = 0;
+      rawNodes.forEach((n) => { const r = Math.hypot(n.x, n.z); if (r > roadReach) roadReach = r; });
+      if (roadReach > 520) {
+        cityWorldGroup.children.slice().forEach((ch) => {
+          if (ch.userData && ch.userData.horizon && Math.hypot(ch.position.x, ch.position.z) < roadReach + 90) cityWorldGroup.remove(ch);
         });
       }
 
@@ -9959,6 +9976,13 @@
         }
       });
 
+      if (city.isTutorial) {
+        // Woodland all around the circuit so the training ground reads as open countryside.
+        for (let i = 0; i < 900; i++) {
+          const a = i * 2.39996, r = 60 + Math.sqrt(i / 900) * 520;
+          rawTreeCandidates.unshift({ x: Math.cos(a) * r + ((i * 37) % 11) - 5, z: Math.sin(a) * r + ((i * 53) % 13) - 6 });
+        }
+      }
       const treeCoords = rawTreeCandidates.filter((pt) => {
         const env = queryEnvironmentAt(pt.x, pt.z);
         return !env.onRoad && env.waterDepth <= 0.02;
@@ -9979,6 +10003,8 @@
         const mr = isAlps ? (135 + (m % 3) * 42) : (148 + (m % 3) * 38);
         const cone = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 18), m % 2 === 0 ? mtMat : mtFarMat);
         cone.position.set(Math.cos(ang) * dist, mh * 0.44 - 2, Math.sin(ang) * dist);
+        cone.userData.horizon = true;
+        if (dist < roadReach + 120) continue;  // never on top of real roads
         cityWorldGroup.add(cone);
         if (isAlps) {
           const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.42, mh * 0.42, 16), snowCapMat);
@@ -10951,6 +10977,9 @@
     //                       Seoul, black cabs in London, camels in Cairo ...).
     // =========================================================================
 
+    // Seconds added by a mystery-box time bonus (capped at the stage limit).
+    const DIFF_TIME_BONUS = 3.5;
+
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
       forStep(step) {
@@ -10960,16 +10989,16 @@
         return {
           step: s,
           k: ease,
-          trafficUrban: Math.round(15 + 18 * ease),
+          trafficUrban: Math.round(13 + 17 * ease),
           trafficRural: Math.round(8 + 12 * ease),
           trafficSpeedMult: 0.90 + 0.16 * ease,
-          yieldChance: 0.92 - 0.28 * ease,
+          yieldChance: 0.92 - 0.24 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(62 - 20 * ease),
-          bossHpMult: 0.78 + 0.34 * ease,
+          bossHpMult: 0.95 + 0.10 * ease,
           bossMoveCd: 11.5 - 5.0 * ease,
-          weaponCdMult: 1.42 - 0.40 * ease,
-          bossDodgeMult: 0.86 + 0.18 * ease,
+          weaponCdMult: 1.45 - 0.18 * ease,
+          bossDodgeMult: 0.86 + 0.12 * ease,
           bossSpeedMult: 0.89 + 0.09 * ease
         };
       },
@@ -11084,7 +11113,7 @@
       'seoul-yeouido': ['scooter', 'scooter', 'minivan', 'cyclist'],
       'seoul-gwanghwamun': ['scooter', 'minivan', 'tour_bus', 'cyclist'],
       'busan-haeundae': ['scooter', 'mini_truck', 'mini_truck', 'cyclist'],
-      'tongyeong-coastal': ['mini_truck', 'tractor', 'scooter'],
+      'training-ground': ['tractor', 'scooter'],
       'tokyo-minato': ['kei_truck', 'scooter', 'rickshaw', 'micro_car'],
       'paris-eiffel': ['vespa', 'micro_car', 'cyclist', 'micro_car'],
       'london-westminster': ['black_cab', 'black_cab', 'cyclist'],
@@ -11092,7 +11121,6 @@
       'rome-colosseum': ['vespa', 'vespa', 'micro_car', 'horse_cart'],
       'san-francisco-gg': ['cyclist', 'pickup', 'micro_car'],
       'tuscany-countryside': ['tractor', 'vespa', 'cow', 'horse_cart'],
-      'alps-furka-pass': ['cow', 'cow', 'tractor', 'post_bus'],
       'singapore-marina': ['supercar', 'scooter', 'micro_car'],
       'dubai-downtown': ['supercar', 'supercar', 'camel'],
       'cairo-giza': ['camel', 'camel', 'tuk_tuk', 'horse_cart'],
@@ -11457,6 +11485,24 @@
         r.torso.rotation.x = run ? 0.22 : 0.04;
         r.torso.rotation.y = s * 0.08;
         r.head.rotation.y = Math.sin(ag.phase * 0.21) * 0.25;
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // Pace director (dynamic difficulty): keeps chases close to the wire.
+    // Compares damage progress with clock progress. A player far ahead deals up to
+    // 30% less damage, so the fight lasts; a player far behind in the last 18 s
+    // deals up to 30% more, so a comeback stays possible. Never shown to the player.
+    // -------------------------------------------------------------------------
+    const PaceDirector = {
+      damageMult(b) {
+        if (!b || !b.maxHp || app.phase !== 'chase' || !(app.stageMaxSec > 0)) return 1;
+        const timeProg = 1 - Math.max(0, app.timeLeft) / app.stageMaxSec;
+        const hpProg = 1 - Math.max(0, b.hp) / b.maxHp;
+        const lead = hpProg - timeProg;
+        if (lead > 0.15) return Math.max(0.7, 1 - (lead - 0.15) * 1.2);
+        if (lead < -0.25 && app.timeLeft < 18) return Math.min(1.3, 1 + (-lead - 0.25) * 1.5);
+        return 1;
       }
     };
     // =========================================================================
@@ -13353,7 +13399,7 @@
     };
 
     // ------------------------------------------------------------------------
-    // Training run on Tongyeong's real streets (TUTORIAL_CITY): five short drills,
+    // Training run on the training ground (TUTORIAL_CITY): five short drills,
     // each completed by actually doing it. No clock, no damage.
     const TrainingRun = {
       KEY: 'globerun_training_v1',
@@ -13469,7 +13515,7 @@
         this._render();
       },
 
-      // The Tongyeong turtle parks on the road ahead as a ram target.
+      // The Tongyeong turtle monster parks on the road ahead as a ram target.
       _placeDummy() {
         const b = StageFlow.boss;
         if (!b) return;

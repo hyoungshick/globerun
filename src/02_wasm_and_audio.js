@@ -149,7 +149,7 @@
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
-      stageSec: 60.0,
+      stageSec: 46.0,
       bossHp: 390,
       speedRatio: 0.93,
       cruiseRatio: 0.93,
@@ -174,12 +174,12 @@
       enemyDamageMult: 0.85
     };
 
-    // 18-City Custom Atmosphere Gemini Lyria BGM Profiles!
+    // City BGM profiles (chase cities + training ground) Gemini Lyria BGM Profiles!
     const CITY_BGM_PROFILES = {
       'seoul-yeouido':       { asset: 'lyria_bgm_asia_neon',        rate: 1.00, ko: '네오 서울 한강 사이버 신스',    en: 'Neo-Seoul Han River Synth',   notes: [523.25, 587.33, 659.25, 783.99, 1046.5] },
       'seoul-gwanghwamun':   { asset: 'lyria_combat_bgm',           rate: 0.99, ko: '광화문 화차 배틀 비트',         en: 'Gwanghwamun Battle Drive',    notes: [440.00, 523.25, 587.33, 659.25, 880.00] },
       'busan-haeundae':      { asset: 'lyria_bgm_coastal_festival', rate: 1.03, ko: '해운대 오션 브리즈 그루브',     en: 'Haeundae Ocean Groove',       notes: [587.33, 739.99, 880.00, 1174.66] },
-      'tongyeong-coastal':   { asset: 'lyria_combat_bgm',           rate: 0.96, ko: '한려수도 거북선 진격 테마',     en: 'Tongyeong Ironclad Pulse',    notes: [392.00, 440.00, 523.25, 587.33, 783.99] },
+      'training-ground':     { asset: 'lyria_combat_bgm',           rate: 0.96, ko: '한려수도 거북선 진격 테마',     en: 'Tongyeong Ironclad Pulse',    notes: [392.00, 440.00, 523.25, 587.33, 783.99] },
       'tokyo-minato':        { asset: 'lyria_bgm_asia_neon',        rate: 1.04, ko: '도쿄 네온 메카 하이퍼비트',     en: 'Tokyo Neon Mecha Beat',       notes: [659.25, 698.46, 880.00, 987.77, 1318.5] },
       'paris-eiffel':        { asset: 'lyria_bgm_euro_grand',       rate: 1.00, ko: '파리 에펠 일렉트로 그랑프리',   en: 'Paris Boulevard Electro',     notes: [523.25, 659.25, 783.99, 987.77] },
       'london-westminster':  { asset: 'lyria_combat_bgm',           rate: 1.02, ko: '런던 템스강 클락워크 체이스',   en: 'London Clockwork Chase',      notes: [659.25, 523.25, 587.33, 392.00] },
@@ -187,7 +187,6 @@
       'rome-colosseum':      { asset: 'lyria_combat_bgm',           rate: 1.04, ko: '로마 콜로세움 글래디에이터',    en: 'Rome Gladiator Arena',        notes: [440.00, 466.16, 554.37, 659.25, 880.00] },
       'san-francisco-gg':    { asset: 'lyria_bgm_americas_rush',    rate: 0.98, ko: '금문교 베이 브릿지 오버드라이브', en: 'Golden Gate Overdrive',      notes: [493.88, 659.25, 739.99, 987.77] },
       'tuscany-countryside': { asset: 'lyria_bgm_euro_grand',       rate: 0.96, ko: '토스카나 황금 언덕 투어링',     en: 'Tuscany Golden Hills',        notes: [523.25, 659.25, 783.99, 1046.5] },
-      'alps-furka-pass':     { asset: 'lyria_bgm_euro_grand',       rate: 1.04, ko: '알프스 설산 고개 랠리 앤섬',    en: 'Swiss Alps Peak Anthem',      notes: [392.00, 587.33, 783.99, 1174.66] },
       'singapore-marina':    { asset: 'lyria_bgm_asia_neon',        rate: 1.02, ko: '싱가포르 마리나 퓨처 펄스',     en: 'Marina Bay Cyber Pulse',      notes: [554.37, 698.46, 830.61, 1108.73] },
       'dubai-downtown':      { asset: 'lyria_bgm_mideast_oasis',    rate: 1.03, ko: '두바이 미라지 슈퍼카 신스',     en: 'Dubai Mirage Electro',        notes: [440.00, 466.16, 554.37, 659.25, 830.61] },
       'cairo-giza':          { asset: 'lyria_bgm_mideast_oasis',    rate: 0.99, ko: '카이로 사막 피라미드 비트',     en: 'Cairo Desert Pyramid Beat',   notes: [392.00, 415.30, 493.88, 587.33, 783.99] },
@@ -347,19 +346,6 @@
         ]
       },
       {
-        id: 'alps-furka-pass', flag: '🇨🇭', name: '알프스 산골길·푸르카고개', nameEn: 'Swiss Alps Furka Pass', lat: 46.5725, lon: 8.4150, utcOffsetH: 1,
-        heroKind: 'mountain_pass', regionType: 'mountain_pass', waterSide: 'north', waterKind: 'river', floraKind: 'pine_tree', hasTram: true,
-        groundHex: 0x3b5e4a, taxiHex: 0xef4444, busHex: 0xdc2626,
-        boss: { kind: 'turtle_mech', cityTheme: 'alps_yeti', locomotion: 'walker_legs', canTransform: true, weaponKind: 'cryo', emoji: '🏔️', name: '알프스 예티 드릴보행기', nameEn: 'Alpine Yeti Drill-Walker', primaryHex: 0xdc2626, accentHex: 0xf8fafc, baseMps: 29.6, spdPct: 87, armPct: 92 },
-        attractions: [
-          { kind: 'cable_car_ride', icon: '🚡', name: '푸르카산악로프웨이', nameEn: 'Alpine Gondola', x: 112, z: 78 },
-          { kind: 'bukchon_hanok', icon: '🏨', name: '벨베데레산장', nameEn: 'Hotel Belvedere', x: -125, z: -64 },
-          { kind: 'louvre_pyramid', icon: '🧊', name: '론빙하얼음동굴', nameEn: 'Glacier Grotto', x: 135, z: -82 },
-          { kind: 'tower_bridge_twins', icon: '🌉', name: '알프스협곡철교', nameEn: 'Gorge Viaduct', x: 18, z: -152 },
-          { kind: 'hansando_lighthouse', icon: '⛰️', name: '2429m정상비석', nameEn: 'Summit Crest', x: -148, z: 88 }
-        ]
-      },
-      {
         id: 'singapore-marina', flag: '🇸🇬', name: '싱가포르·마리나베이', nameEn: 'Singapore Marina Bay', lat: 1.2841, lon: 103.8598, utcOffsetH: 8,
         heroKind: 'modern', waterSide: 'south', waterKind: 'ocean', floraKind: 'tropical_palm',
         groundHex: 0x1e4638, taxiHex: 0x38bdf8, busHex: 0x10b981,
@@ -439,19 +425,15 @@
       }
     ];
 
-    // Tongyeong (Mireuksan) is no longer a chase stage: it hosts the short controls training run.
-    const TUTORIAL_CITY =
-      {
-        id: 'tongyeong-coastal', isTutorial: true, flag: '🇰🇷', name: '통영 미륵산·한려수도', nameEn: 'Tongyeong Bay', lat: 34.8145, lon: 128.4120, utcOffsetH: 9,
-        heroKind: 'mountain_coast', waterSide: 'north', waterKind: 'ocean', floraKind: 'pine_tree',
-        groundHex: 0x2d6a4f, taxiHex: 0x38bdf8, busHex: 0x10b981,
+    // Training ground for the controls run. Not a real city and not in the chase rotation;
+    // only the Tongyeong turtle monster appears here, as the ram target.
+    const TUTORIAL_CITY = {
+        id: 'training-ground', isTutorial: true, noOsm: true, flag: '🎓', name: '훈련장', nameEn: 'Training Ground', lat: 37.5262, lon: 126.9295, utcOffsetH: 9,
+        heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'pine_tree',
+        groundHex: 0x4d7c0f, taxiHex: 0xfacc15, busHex: 0x0ea5e9,
         boss: { kind: 'turtle_mech', cityTheme: 'tongyeong_turtle', locomotion: 'walker_legs', canTransform: true, weaponKind: 'fire_arrow', emoji: '🐢', name: '철갑 거북선 6족보행메카', nameEn: 'Geobukseon 6-Leg Walker', primaryHex: 0x334155, accentHex: 0xfacc15, baseMps: 29.2, spdPct: 84, armPct: 96 },
         attractions: [
-          { kind: 'cable_car_ride', icon: '🚡', name: '미륵산케이블카', nameEn: 'Sky Cable Car', x: 110, z: 85 },
-          { kind: 'turtle_ship_harbor', icon: '🐢', name: '강구안거북선', nameEn: 'Turtle Ship', x: -85, z: -146 },
-          { kind: 'dongpirang_mural', icon: '🎨', name: '동피랑마을', nameEn: 'Dongpirang', x: -180, z: 45 },
-          { kind: 'dpilang_light_garden', icon: '✨', name: '디피랑타워', nameEn: 'Dpirang Tower', x: 165, z: -40 },
-          { kind: 'hansando_lighthouse', icon: '🗼', name: '도남항등대', nameEn: 'Bay Lighthouse', x: 130, z: -146 }
+          { kind: 'hansando_lighthouse', icon: '🗼', name: '관제탑', nameEn: 'Control Tower', x: 92, z: -64 }
         ]
       };
 
@@ -462,7 +444,7 @@
     const MOUNTS = {
       car: {
         id: 'car', name: '스포츠 오픈카', emoji: '🏎️',
-        maxHearts: 4, massFactor: 1.18, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
+        maxHearts: 4, massFactor: 1.28, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
         maxKmh: 194, boostKmh: 242, superBoostKmh: 342, warpKmh: 368, isSmallMount: false,
         accel: 4.35, brake: 16.5, turnRate: 3.22,
         jumpVel: 9.8, jumpForwardBoost: 4.2,
@@ -471,7 +453,7 @@
       },
       bike: {
         id: 'bike', name: '로드 자전거', emoji: '🚲',
-        maxHearts: 3, massFactor: 0.90, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
+        maxHearts: 3, massFactor: 1.00, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
         maxKmh: 152, boostKmh: 196, superBoostKmh: 312, warpKmh: 336, isSmallMount: true,
         accel: 4.10, brake: 14.0, turnRate: 3.55,
         jumpVel: 12.6, jumpForwardBoost: 3.6,
@@ -498,7 +480,7 @@
       },
       dino: {
         id: 'dino', name: '벨로시 공룡', emoji: '🦖',
-        maxHearts: 5, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
+        maxHearts: 4, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
         maxKmh: 164, boostKmh: 210, superBoostKmh: 328, warpKmh: 348, isSmallMount: false,
         accel: 3.98, brake: 12.5, turnRate: 2.90,
         jumpVel: 14.8, jumpForwardBoost: 5.6,

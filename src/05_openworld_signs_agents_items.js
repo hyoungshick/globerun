@@ -72,6 +72,7 @@
     }
 
     function getEffectiveCityAttractions(city) {
+      if (city && city.isTutorial && Array.isArray(city.attractions)) return city.attractions.slice();
       if (Array.isArray(city.attractions) && city.attractions.length >= 5) {
         return city.attractions.slice(0, 5);
       }
@@ -128,6 +129,27 @@
       }
     }
 
+    // Training ground: a closed countryside circuit with a straight through the middle, no buildings.
+    function buildTrainingGroundBlueprint() {
+      const nodes = [], rawEdges = [];
+      const add = (x, z) => { nodes.push({ id: nodes.length, x, z }); return nodes.length - 1; };
+      const loop = [];
+      const RX = 240, RZ = 170, N = 16;
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2;
+        // Rounded rectangle (superellipse) so the long sides are true straights.
+        const c = Math.cos(a), sn = Math.sin(a);
+        const x = Math.sign(c) * Math.pow(Math.abs(c), 0.45) * RX, z = Math.sign(sn) * Math.pow(Math.abs(sn), 0.45) * RZ;
+        loop.push(add(x, z));
+      }
+      for (let i = 0; i < N; i++) rawEdges.push({ a: loop[i], b: loop[(i + 1) % N], halfW: 9.6, name: 'Training Loop', isBridge: false, surface: 'asphalt', isNarrow: false });
+      // Centre straight from the west to the east side through the origin (the start line).
+      const w = loop[N / 2], e = loop[0];
+      const m1 = add(-80, 0), m2 = add(80, 0);
+      [[w, m1], [m1, m2], [m2, e]].forEach(([a, b]) => rawEdges.push({ a, b, halfW: 9.6, name: 'Start Straight', isBridge: false, surface: 'asphalt', isNarrow: false }));
+      return { nodes, rawEdges, buildings: [] };
+    }
+
     function buildStructuredOpenWorldBlueprint(city, attractionsList) {
       const nodes = [], rawEdges = [], buildings = [];
       const cols = 7, rows = 7, spacing = 128;
@@ -138,7 +160,6 @@
         'seoul-yeouido': ['여의대로', '의사당대로', '국제금융로', '윤중로벚꽃길', '63로', '한강대교'],
         'seoul-gwanghwamun': ['세종대로', '종로', '사직로', '율곡로', '청계천로'],
         'busan-haeundae': ['해운대해변로', '구남로', '마린시티대로', '달맞이길', '광안대교'],
-        'tongyeong-coastal': ['도산일주로', '케이블카길', '강구안로', '동피랑길', '한려수도로'],
         'shanghai-bund': ['Zhongshan Rd E1', 'Nanjing Rd', 'Fuzhou Rd', 'Bund Promenade', 'Waibaidu Br'],
         'cape-town': ['Strand St', 'Long St', 'Buitengracht', 'Dock Rd', 'Helen Suzman Blvd'],
         'tokyo-minato': ['Sakurada-dori', 'Shiba-dori', 'Roppongi-dori', 'Odaiba Bay'],
@@ -147,8 +168,7 @@
         'nyc-manhattan': ['Broadway', 'Wall Street', 'West St', '5th Avenue'],
         'rome-colosseum': ['Via dei Fori', 'Via del Corso', 'Piazza di Trevi'],
         'san-francisco-gg': ['Golden Gate Br', 'Lombard St', 'Marina Blvd', 'Market St'],
-        'tuscany-countryside': ['Strada Bianca', 'Via Val d’Orcia', 'Cypress Lane', 'Pienza Trail'],
-        'alps-furka-pass': ['Furkapass 19', 'Belvedere Hairpin', 'Glacier Ridge', 'Summit Pass']
+        'tuscany-countryside': ['Strada Bianca', 'Via Val d’Orcia', 'Cypress Lane', 'Pienza Trail']
       };
       const namePool = cityRoadNames[city.id] || ['Central Blvd', 'Riverside Dr', 'Landmark Ave'];
       const isRuralOrMountain = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
@@ -545,10 +565,12 @@
           const bldg = new THREE.Mesh(new THREE.BoxGeometry(tw, th, tw), towerMat);
           bldg.position.set(hx, th * 0.5 - 2, hz);
           bldg.lookAt(0, th * 0.5, 0);
+          bldg.userData.horizon = true;
           parentGroup.add(bldg);
           if (th > 95) {
             const bcn = new THREE.Mesh(new THREE.SphereGeometry(1.6, 6, 6), beaconMat);
             bcn.position.set(hx, th + 2, hz);
+            bcn.userData.horizon = true;
             parentGroup.add(bcn);
           }
         } else {
@@ -556,10 +578,12 @@
           const mr = isMountain ? 92 : 78;
           const pk = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), hillMat);
           pk.position.set(hx, mh * 0.46 - 4, hz);
+          pk.userData.horizon = true;
           parentGroup.add(pk);
           if (isMountain || (i % 7 === 0 && !isDesert && !isRural)) {
             const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.38, mh * 0.38, 7), snowCapMat);
             cap.position.set(hx, mh * 0.78 - 4, hz);
+            cap.userData.horizon = true;
             parentGroup.add(cap);
           }
         }
@@ -1191,7 +1215,7 @@
         if (hitWall) {
           b.wallSlamArmed = 0;
           b.knockVx = 0; b.knockVz = 0; b.knockDispX *= 0.3; b.knockDispZ *= 0.3;
-          const bonus = CHALLENGE_PROFILE.wallSlamBonus || 28;
+          const bonus = Math.round((CHALLENGE_PROFILE.wallSlamBonus || 28) * PaceDirector.damageMult(b));
           b.hp = Math.max(0, b.hp - bonus);
           b.stunTimer = 0.92;
           detachBossArmorPanelsForHp(b, false);
@@ -1691,12 +1715,12 @@
       const attractionsList = getEffectiveCityAttractions(city);
 
       const baseGround = new THREE.Mesh(
-        new THREE.PlaneGeometry(3600, 3600).rotateX(-Math.PI / 2),
+        new THREE.PlaneGeometry(7200, 7200).rotateX(-Math.PI / 2),
         new THREE.MeshStandardMaterial({ map: Tex.ground, color: city.groundHex || 0x2f6f44, roughness: 0.92, depthWrite: true })
       );
       baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
       cityWorldGroup.add(baseGround);
-      drapeSatelliteGroundTiles(city.lat, city.lon, cityWorldGroup);
+      if (!city.noOsm) drapeSatelliteGroundTiles(city.lat, city.lon, cityWorldGroup);
       buildDistantHorizonPanorama(city, cityWorldGroup);
 
       const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.86 });
@@ -1713,7 +1737,7 @@
       }
 
       document.getElementById('osmLoadingBanner').classList.remove('hidden');
-      const liveElements = await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
+      const liveElements = city.noOsm ? null : await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
       document.getElementById('osmLoadingBanner').classList.add('hidden');
 
       let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;
@@ -1797,7 +1821,7 @@
       }
 
       if (rawEdges.length < 10) {
-        const bp = buildStructuredOpenWorldBlueprint(city, attractionsList);
+        const bp = city.isTutorial ? buildTrainingGroundBlueprint() : buildStructuredOpenWorldBlueprint(city, attractionsList);
         rawNodes = bp.nodes; rawEdges = bp.rawEdges;
         bp.buildings.forEach((b) => {
           const bRad = Math.hypot(b.w * 0.42, b.d * 0.42);
@@ -1808,6 +1832,16 @@
           bObj.position.set(b.cx, 0, b.cz);
           cityWorldGroup.add(bObj);
           PhysicsArena.registerBuildingBox(b.cx, b.cz, b.w * 0.72, b.d * 0.72, b.suburban ? 10 : b.h);
+        });
+      }
+
+      // Real road networks can reach past the decorative horizon ring (sparse places are baked with a
+      // wider radius): clear silhouettes and hills that would stand on top of real roads.
+      let roadReach = 0;
+      rawNodes.forEach((n) => { const r = Math.hypot(n.x, n.z); if (r > roadReach) roadReach = r; });
+      if (roadReach > 520) {
+        cityWorldGroup.children.slice().forEach((ch) => {
+          if (ch.userData && ch.userData.horizon && Math.hypot(ch.position.x, ch.position.z) < roadReach + 90) cityWorldGroup.remove(ch);
         });
       }
 
@@ -2023,6 +2057,13 @@
         }
       });
 
+      if (city.isTutorial) {
+        // Woodland all around the circuit so the training ground reads as open countryside.
+        for (let i = 0; i < 900; i++) {
+          const a = i * 2.39996, r = 60 + Math.sqrt(i / 900) * 520;
+          rawTreeCandidates.unshift({ x: Math.cos(a) * r + ((i * 37) % 11) - 5, z: Math.sin(a) * r + ((i * 53) % 13) - 6 });
+        }
+      }
       const treeCoords = rawTreeCandidates.filter((pt) => {
         const env = queryEnvironmentAt(pt.x, pt.z);
         return !env.onRoad && env.waterDepth <= 0.02;
@@ -2043,6 +2084,8 @@
         const mr = isAlps ? (135 + (m % 3) * 42) : (148 + (m % 3) * 38);
         const cone = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 18), m % 2 === 0 ? mtMat : mtFarMat);
         cone.position.set(Math.cos(ang) * dist, mh * 0.44 - 2, Math.sin(ang) * dist);
+        cone.userData.horizon = true;
+        if (dist < roadReach + 120) continue;  // never on top of real roads
         cityWorldGroup.add(cone);
         if (isAlps) {
           const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.42, mh * 0.42, 16), snowCapMat);

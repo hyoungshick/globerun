@@ -700,7 +700,7 @@
     };
 
     // ------------------------------------------------------------------------
-    // Training run on Tongyeong's real streets (TUTORIAL_CITY): five short drills,
+    // Training run on the training ground (TUTORIAL_CITY): five short drills,
     // each completed by actually doing it. No clock, no damage.
     const TrainingRun = {
       KEY: 'globerun_training_v1',
@@ -816,7 +816,7 @@
         this._render();
       },
 
-      // The Tongyeong turtle parks on the road ahead as a ram target.
+      // The Tongyeong turtle monster parks on the road ahead as a ram target.
       _placeDummy() {
         const b = StageFlow.boss;
         if (!b) return;

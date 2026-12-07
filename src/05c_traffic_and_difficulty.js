@@ -10,6 +10,9 @@
     //                       Seoul, black cabs in London, camels in Cairo ...).
     // =========================================================================
 
+    // Seconds added by a mystery-box time bonus (capped at the stage limit).
+    const DIFF_TIME_BONUS = 3.5;
+
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
       forStep(step) {
@@ -19,16 +22,16 @@
         return {
           step: s,
           k: ease,
-          trafficUrban: Math.round(15 + 18 * ease),
+          trafficUrban: Math.round(13 + 17 * ease),
           trafficRural: Math.round(8 + 12 * ease),
           trafficSpeedMult: 0.90 + 0.16 * ease,
-          yieldChance: 0.92 - 0.28 * ease,
+          yieldChance: 0.92 - 0.24 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(62 - 20 * ease),
-          bossHpMult: 0.78 + 0.34 * ease,
+          bossHpMult: 0.95 + 0.10 * ease,
           bossMoveCd: 11.5 - 5.0 * ease,
-          weaponCdMult: 1.42 - 0.40 * ease,
-          bossDodgeMult: 0.86 + 0.18 * ease,
+          weaponCdMult: 1.45 - 0.18 * ease,
+          bossDodgeMult: 0.86 + 0.12 * ease,
           bossSpeedMult: 0.89 + 0.09 * ease
         };
       },
@@ -143,7 +146,7 @@
       'seoul-yeouido': ['scooter', 'scooter', 'minivan', 'cyclist'],
       'seoul-gwanghwamun': ['scooter', 'minivan', 'tour_bus', 'cyclist'],
       'busan-haeundae': ['scooter', 'mini_truck', 'mini_truck', 'cyclist'],
-      'tongyeong-coastal': ['mini_truck', 'tractor', 'scooter'],
+      'training-ground': ['tractor', 'scooter'],
       'tokyo-minato': ['kei_truck', 'scooter', 'rickshaw', 'micro_car'],
       'paris-eiffel': ['vespa', 'micro_car', 'cyclist', 'micro_car'],
       'london-westminster': ['black_cab', 'black_cab', 'cyclist'],
@@ -151,7 +154,6 @@
       'rome-colosseum': ['vespa', 'vespa', 'micro_car', 'horse_cart'],
       'san-francisco-gg': ['cyclist', 'pickup', 'micro_car'],
       'tuscany-countryside': ['tractor', 'vespa', 'cow', 'horse_cart'],
-      'alps-furka-pass': ['cow', 'cow', 'tractor', 'post_bus'],
       'singapore-marina': ['supercar', 'scooter', 'micro_car'],
       'dubai-downtown': ['supercar', 'supercar', 'camel'],
       'cairo-giza': ['camel', 'camel', 'tuk_tuk', 'horse_cart'],
@@ -516,5 +518,23 @@
         r.torso.rotation.x = run ? 0.22 : 0.04;
         r.torso.rotation.y = s * 0.08;
         r.head.rotation.y = Math.sin(ag.phase * 0.21) * 0.25;
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // Pace director (dynamic difficulty): keeps chases close to the wire.
+    // Compares damage progress with clock progress. A player far ahead deals up to
+    // 30% less damage, so the fight lasts; a player far behind in the last 18 s
+    // deals up to 30% more, so a comeback stays possible. Never shown to the player.
+    // -------------------------------------------------------------------------
+    const PaceDirector = {
+      damageMult(b) {
+        if (!b || !b.maxHp || app.phase !== 'chase' || !(app.stageMaxSec > 0)) return 1;
+        const timeProg = 1 - Math.max(0, app.timeLeft) / app.stageMaxSec;
+        const hpProg = 1 - Math.max(0, b.hp) / b.maxHp;
+        const lead = hpProg - timeProg;
+        if (lead > 0.15) return Math.max(0.7, 1 - (lead - 0.15) * 1.2);
+        if (lead < -0.25 && app.timeLeft < 18) return Math.min(1.3, 1 + (-lead - 0.25) * 1.5);
+        return 1;
       }
     };

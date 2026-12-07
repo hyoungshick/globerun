@@ -109,6 +109,9 @@ async ([cityIdx, step, mount, skill, seed]) => {
   stats.heartsLost = +(stats.heartsStart - app.hearts).toFixed(2);
   stats.crashes = app.telemetry.crashesTaken || 0;
   stats.bossHpLeft = world.boss ? Math.round(world.boss.hp) : 0;
+  stats.timeLeft = +Math.max(0, app.timeLeft).toFixed(1);
+  stats.heartsLeft = app.hearts;
+  stats.bossFrac = world.boss && world.boss.maxHp ? +(Math.max(0, world.boss.hp) / world.boss.maxHp).toFixed(2) : 0;
   stats.traffic = world.aiCars.length;
   if (window.__simTrace) stats.trace = window.__simTrace;
   app.keys.up = app.keys.left = app.keys.right = false;
@@ -146,7 +149,11 @@ with sync_playwright() as p:
                 'heartsLost': round(sum(c.get('heartsLost', 0) for c in cell) / len(cell), 2),
                 'crashes': round(sum(c.get('crashes', 0) for c in cell) / len(cell), 1),
                 'bossHits': round(sum(c.get('bossHits', 0) for c in cell) / len(cell), 1),
-                'bossHp': cell[0].get('bossHpStart'), 'traffic': cell[0].get('traffic')
+                'bossHp': cell[0].get('bossHpStart'), 'traffic': cell[0].get('traffic'),
+                # Tension: wins with little time or health left, losses with the monster nearly down.
+                'leftOnWin': round(sum(c.get('timeLeft', 0) for c in won) / max(1, len(won)), 1),
+                'clutchWins': sum(1 for c in won if c.get('timeLeft', 99) <= 12 or c.get('heartsLeft', 9) <= 1.5),
+                'nearLosses': sum(1 for c in cell if not c.get('won') and c.get('bossFrac', 1) <= 0.3)
             }
             results[f'{mount}@{step}'] = summary
             src = {}

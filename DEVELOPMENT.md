@@ -32,7 +32,7 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 | `05c_traffic_and_difficulty.js` | 369줄 | - | `StageDifficulty`, `TrafficDirector`, `CityTraffic`, `CITY_TRAFFIC_MIX` | 클리어 수에 따른 난이도 곡선(차량 수, 보스 HP·속도·무기 주기, 양보 확률), 다차선 교통과 양보·회피, 시야 밖 재배치, 도시별 교통 수단(스쿠터, 블랙캡, 낙타, 소 등) |
 | `05d_boss_life.js` | 501줄 | - | `BossLife`, `BOSS_PERSONA`, `getBossPersona` | 보스 서스펜션·조향·보행 애니메이션, 눈과 눈썹, 도시별 시그니처 기술(도약, 지그재그, 등껍질, 옆치기, 순간이동, 돌풍), 부품 파손과 엔진 정지 |
 | `05e_player_systems.js` | 328줄 | - | `MountSkills`, `MOUNT_SKILLS`, `PlayerCondition`, `CoachTutorial` | 탈것별 액티브 스킬(좌우 동시 입력, E 키 보조), 하트 손실에 따른 고장 단계(연기, 조향 쏠림, 출력 끊김), 첫 플레이 슬로모션 코치 |
-| `05g_flow_voice_tension.js` | - | - | `HQVoice`, `TensionFX`, `StageFlow`, `ChaseCallouts`, `ResultBrief`, `AutoAdvance`, `TitleIntro`, `TrainingRun` | 타이틀 인트로, 도시 도착 자유 주행 → WARNING → 행패 컷신 → 3-2-1 카운트다운, 본부 무전 음성, 심장박동 긴장 연출, 결과 브리핑, 통영 훈련 코스 |
+| `05g_flow_voice_tension.js` | - | - | `HQVoice`, `TensionFX`, `StageFlow`, `ChaseCallouts`, `ResultBrief`, `AutoAdvance`, `TitleIntro`, `TrainingRun` | 타이틀 인트로, 도시 도착 자유 주행 → WARNING → 행패 컷신 → 3-2-1 카운트다운, 본부 무전 음성, 심장박동 긴장 연출, 결과 브리핑, 훈련장(통영 거북선 몬스터 표적) |
 | `05h_cloud_save.js` | - | - | `CloudSave` | Firebase 구글 로그인과 Firestore 동기화(설정은 `firebase-config.js`, 가이드는 `docs/FIREBASE_SETUP.md`) |
 | `05f_live_atmosphere_and_transit.js` | 333줄 | - | `LiveAtmosphere`, `StageTransit` | 도시 현지 시각·날씨 반영(창문 조명, 가로등 빛웅덩이, 전조등, 뇌우 번개, LIVE 알약), 클리어 후 지구본 비행기 이동과 다음 도시 백그라운드 로딩 |
 | `06_live_api_gameloop_bootstrap.js` | 3,030줄 / 143KB | 9,296 | `app`, `syncLiveCityWeatherAndTime`, `onBossBustedVictory`, `renderSpeedStreaksAndPopups`, `tick`, `bootstrap` | 전역 런타임 상태(`app`), Open-Meteo 실시간 현지 시각·날씨 동기화, 랜덤 월드 투어 잠금, 4막 매트릭스 불릿타임 피날레 카메라, 2D HUD 오버레이 렌더링, 60FPS 메인 루프 및 입력 바인딩 |
@@ -54,7 +54,7 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 flowchart TD
     Title["TitleIntro (HERSOFT 로고 -> GLOBE RUN 타이틀 -> 탭)"] --> Globe
     Globe["globe (3D 지구본 로비 · 도시/탈것 선택)"] -->|"START 클릭: TrainingRun.launchFromLobby()"| Diving["diving (우주 -> 대기권 줌인 전환)"]
-    Diving -->|"StageFlow.startCity(): 통영이면 TrainingRun"| Training["driving + phase=training (통영 훈련 5단계)"]
+    Diving -->|"StageFlow.startCity(): 훈련장이면 TrainingRun"| Training["driving + phase=training (훈련장 5단계)"]
     Diving -->|"StageFlow.startCity()"| Cruise["driving + phase=cruise (13초 자유 주행, 보스 숨김, 피해 없음)"]
     Cruise -->|"13초 또는 SKIP"| Warn["driving + phase=warning (WARNING 연출, 사이렌, 감속)"]
     Warn -->|"2.6초"| Intro["bossIntro (2막 컷신: 빌런 난동 -> 내 탈것 부르릉)"]
@@ -64,7 +64,7 @@ flowchart TD
     Respawn --> Driving
     Driving -->|"하트 0 또는 제한시간 0초"| StageClearLose["stageClear (패배 결과 포스터 · 재도전)"]
     Driving -->|"보스 HP 0 또는 교량 링아웃: onBossBustedVictory()"| Takedown["finalTakedownCam (4막 5.65초 매트릭스 불릿타임 피날레)"]
-    Takedown -->|"18개 전 지역 최초 올클리어 시"| Ending["endingCredits (HERSOFT 엔딩 BGM & 크레딧)"]
+    Takedown -->|"17개 전 지역 최초 올클리어 시"| Ending["endingCredits (HERSOFT 엔딩 BGM & 크레딧)"]
     Takedown -->|"일반 스테이지 클리어 시"| StageClearWin["stageClear (3스타 승리 포스터 & 다음 랜덤 출격지 배정)"]
     Ending -->|"닫기"| StageClearWin
     StageClearWin -->|"6.5초 자동 또는 ▶: StageTransit 비행"| Diving
@@ -151,7 +151,7 @@ flowchart TD
 - **긴장 연출(`TensionFX`)**: 남은 시간 30초부터 단계적으로 강해지고, 20초 이하, 하트 1개, 빈사 보스 근접 시 더 강해집니다. 심장박동(72→160 BPM)에 맞춰 화면 가장자리 붉은 맥동, 채도 감소, 색수차, FOV 펄스가 들어가고, 5초 이하는 화면 중앙에 큰 숫자를 띄웁니다.
 - **재도전**: 결과 화면의 ↻ 또는 비행 중 재도전은 `StageFlow.quickRetry`로 자유 주행과 경고를 건너뛰고 행패 컷신, 3-2-1로 바로 갑니다.
 - **결과 브리핑(`ResultBrief`)**: 승리는 남은 시간 6초 이하 `win_clutch`, 하트 30% 이하 `win_hurt`, 풀하트에 시간 45% 이상 `win_perfect`, 나머지 `win_solid`. 패배는 하트 0 `lose_wreck`, 보스 체력 20% 이하 `lose_near`, 55% 이하 `lose_mid`, 그 이상 `lose_far`. 승리 후에는 브리핑을 6.5초 보여 준 뒤 다음 도시로 자동 비행합니다.
-- **훈련(`TrainingRun`)**: `TUTORIAL_CITY`(통영 미륵산, 추격 도시 목록에서 제외)의 실제 도로에서 가속, 조향, 점프, 대시 표적 들이받기, 스킬 조합 다섯 단계를 진행합니다. 처음 START를 누르면 자동으로 시작하고 로비 🎓 버튼으로 다시 할 수 있습니다. 완료 여부는 `globerun_training_v1`.
+- **훈련(`TrainingRun`)**: `TUTORIAL_CITY`(실제 도시가 아닌 훈련장, `noOsm`, 추격 도시 목록에서 제외)에서 통영 거북선 몬스터를 표적으로 삼아 가속, 조향, 점프, 대시 표적 들이받기, 스킬 조합 다섯 단계를 진행합니다. 처음 START를 누르면 자동으로 시작하고 로비 🎓 버튼으로 다시 할 수 있습니다. 완료 여부는 `globerun_training_v1`.
 - **실제 지도 데이터**: 게임은 먼저 `assets/osm/{도시 id}.json`(같은 서버)을 읽고, 없을 때만 공용 Overpass 미러 여러 곳에 동시에 요청합니다(9초 제한). 공용 서버는 과부하나 고장이 잦아서, 도시를 추가하거나 옮기면 GitHub Actions의 **Bake OSM maps** 워크플로(`tools/osm/bake_osm.mjs`)를 실행해 지도를 새로 구워 커밋합니다. 데이터는 ODbL이며 타이틀 화면에 OpenStreetMap 출처를 표시합니다. 이 파일들은 서비스 워커 사전 캐시에서 빼고 처음 열 때 캐시합니다.
 - **지도 회전**: 강이나 바다가 동서쪽에 있는 도시는 `mapRotDeg`로 실제 OSM 지도를 돌려 물이 북쪽에 오게 합니다(상하이 90°). 위성 타일도 같이 돌립니다. `horizon: 'skyline'`이면 원경 산 대신 스카이라인만 둡니다.
 
@@ -169,17 +169,29 @@ flowchart TD
 
 하트 손실 원인은 주로 보스 무기와 교통 정면 충돌입니다. 후반에 오픈카가 시간 초과로 지는 비율이 높아서 단계 12 기준 보스 회피 배율(1.10 → 1.00), 속도 배율(1.00 → 0.96), 무기 쿨다운 배율(0.95 → 1.10), 체력 배율(1.12 → 1.06), 양보 확률(0.60 → 0.66)을 완화했습니다.
 
-그 뒤 긴장감이 줄었다는 피드백에 따라 전 구간을 한 단계 올렸습니다(체력 0.78+0.34e, 무기 쿨다운 1.42−0.40e, 회피 0.86+0.18e, 속도 0.89+0.09e, 양보 0.92−0.28e, 도심 교통 15+18e). 결과는 아래와 같습니다(5판 기준).
+그 뒤 실제 OSM 지도(`assets/osm`) 위에서 다시 측정하고, 긴장감 기준으로 여러 차례 조정했습니다. 지표는 승률, 이긴 판의 남은 시간, 아슬아슬한 승리(남은 시간 12초 이하 또는 하트 1.5개 이하), 아까운 패배(보스 체력 30% 이하)입니다. `sim.py` 출력의 `leftOnWin`, `clutchWins`, `nearLosses`가 이 값입니다.
 
-| 탈것 / 봇 | 단계 0 | 단계 6 | 단계 12 |
+최종 설정은 다음과 같습니다.
+- 제한 시간 46초(`CHALLENGE_PROFILE.stageSec`)와 시간 보너스 +3.5초(`DIFF_TIME_BONUS`, 제한 시간을 넘지 않음).
+- 보스 체력 0.95+0.10e, 무기 쿨다운 1.45−0.18e, 회피 0.86+0.12e, 속도 0.89+0.09e, 양보 0.92−0.24e, 도심 교통 13+17e.
+- 탈것 균형: 오픈카 질량 1.28, 자전거 1.00, 공룡 하트 4개.
+- `PaceDirector`(05c): 시간 진행보다 피해 진행이 15%p 넘게 앞서면 보스가 받는 피해를 최대 30% 줄이고, 남은 18초 안에서 25%p 넘게 뒤처지면 최대 30% 늘립니다. 승부가 시계가 끝날 무렵에 갈리도록 하는 장치입니다.
+
+결과(casual 봇, 같은 빌드로 5판씩 두 번, 합계 10판):
+
+| 탈것 | 단계 0 | 단계 6 | 단계 12 |
 | --- | --- | --- | --- |
-| 오픈카 casual | 4/5, 48초 | 2/5 | 0/5 |
-| 하마 casual | 5/5, 37초 | 4/5 | 3/5 |
-| 오픈카 expert | | | 2/5 |
+| 오픈카 | 7/10 | 3/10 | 0/10 |
+| 자전거 | 4/10 | 3/10 | 1/10 |
+| 하마 | 8/10 | 5/10 | 4/10 |
+| 공룡 | 9/10 | 9/10 | 6/10 |
+| 합계 | 70% | 50% | 28% |
+
+이긴 판의 44%가 아슬아슬한 승리였고, 진 판의 23%가 아까운 패배였습니다. 봇은 무기를 점프로 피하지 않고 자전거 지름길도 쓰지 않으므로, 오픈카와 자전거는 실제보다 낮게 나옵니다. 5판 측정은 같은 설정에서도 승률이 ±25%p까지 흔들리므로 판단은 여러 회차를 합쳐서 합니다.
 
 ## 5. 기능 확장 표준 레시피 (Extension Playbooks)
 
-### 5.1 신규 도시(19번째 지역) 및 전용 보스 추가하기
+### 5.1 신규 도시(18번째 지역) 및 전용 보스 추가하기
 1. `src/02_wasm_and_audio.js`의 `GLOBE_CITIES` 배열에 새 지역 객체를 추가합니다(검증된 실제 위경도 `lat`, `lon`, `utcOffsetH`, `waterSide`, `floraKind`, `boss` 스펙 및 5개 `attractions` 좌표 포함).
 2. 같은 파일의 `CITY_BGM_PROFILES`에 새 도시 `id` 키를 추가하고 어울리는 `asset` 키, `rate`, 한/영 테마명(`ko`, `en`), 인트로 음계(`notes`)를 등록합니다.
 3. 고유 보스 외형이나 랜드마크 조형물을 커스텀하려면 `src/03_textures_globe_mascots.js`의 `KenneyKayKitFactory.makeRunawayBossVehicle(spec)` 및 `makeAttraction3D(att)` 분기에 `cityTheme` 또는 `att.kind` 케이스를 추가합니다.
@@ -234,7 +246,7 @@ python3 tools/qa/hit.py /tmp/hit super      # 슈퍼 대시 보스 타격 장면
 python3 tools/qa/audio.py                   # 이벤트별 피크/RMS, 리미터 동작
 python3 tools/qa/sim.py 5 0,6,12 car,dino casual   # 단계별 봇 승률(렌더링 없이 60 Hz 수동 진행)
 python3 tools/qa/flow.py /tmp/flow seoul-yeouido time   # 자유 주행 → WARNING → 컷신 → 3-2-1 → 추격 → 긴장 → 결과 브리핑
-python3 tools/qa/training.py /tmp/train   # 첫 START가 통영 훈련으로 가고 다섯 단계가 입력으로 완료되는지
+python3 tools/qa/training.py /tmp/train   # 첫 START가 훈련장으로 가고 다섯 단계가 입력으로 완료되는지
 python3 tools/qa/countdown.py /tmp/cd     # 남은 시간 20초 이하 카운트다운 HUD
 python3 tools/qa/cloudsave.py             # Firebase SDK를 가짜 모듈로 바꿔 로그인·병합·저장 검증
 python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): 타이틀, 로비, 훈련, 자유 주행, 경고, 3-2-1, 긴장, 결과 포스터 맞춤

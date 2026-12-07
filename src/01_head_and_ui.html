@@ -496,10 +496,10 @@
 
         <!-- Clean City Search (Unexplained API buttons removed!) -->
         <button id="worldTourProgressBtn" type="button" class="wood-subslot rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade text-amber-200 border border-amber-400/50 hover:brightness-110 transition"
-                data-tip-ko="월드 투어 정복 현황! 18개 전 세계 지역(도시·시골길·산골길)을 모두 격파하면 HERSOFT 엔딩 크레딧이 열립니다!"
-                data-tip-en="World Tour Progress! Conquer all 18 regions (Cities, Countryside & Mountain Pass) to unlock the HERSOFT Ending Credits!">
+                data-tip-ko="월드 투어 정복 현황! 17개 전 세계 지역(도시·시골길·산골길)을 모두 격파하면 HERSOFT 엔딩 크레딧이 열립니다!"
+                data-tip-en="World Tour Progress! Conquer all 17 regions (Cities, Countryside & Mountain Pass) to unlock the HERSOFT Ending Credits!">
           <span class="icon-pop">🏆</span>
-          <span id="worldTourCountText">0 / 18</span>
+          <span id="worldTourCountText">0 / 17</span>
         </button>
 
         <button id="cloudLoginBtn" type="button" class="hidden wood-subslot rounded-full h-9 px-3 flex items-center text-xs font-black text-sky-100 border border-sky-300/50 hover:brightness-110"
@@ -507,7 +507,7 @@
           <span id="cloudLoginLabel">☁️ 로그인</span>
         </button>
         <button id="lobbyTrainingBtn" type="button" class="wood-round-btn h-9 rounded-full px-2.5 flex items-center justify-center text-xs font-arcade text-amber-100"
-                data-tip-ko="통영 훈련 코스: 조작을 1분 안에 익힙니다" data-tip-en="Tongyeong training run: learn the controls in a minute">
+                data-tip-ko="훈련장: 조작을 1분 안에 익힙니다" data-tip-en="Training ground: learn the controls in a minute">
           <span class="icon-pop">🎓</span><span id="lobbyTrainingLabel" class="ml-1">훈련</span>
         </button>
         <button id="lobbyBgmBtn" type="button" class="wood-round-btn w-9 h-9 rounded-full flex items-center justify-center text-sm"
@@ -650,13 +650,13 @@
         </button>
 
         <button id="pickMount-dino" data-mount="dino" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
-                data-tip-ko="🦖 벨로시 공룡 (❤️×5): 초고도 점프 · 대쉬 시 주변 차량을 날려버리는 초음파 포효!"
-                data-tip-en="🦖 Raptor Dino (❤️×5): 5 Hearts · High Vault Jump · Ultrasonic Roar!">
+                data-tip-ko="🦖 벨로시 공룡 (❤️×4): 초고도 점프 · 대쉬 시 주변 차량을 날려버리는 초음파 포효!"
+                data-tip-en="🦖 Raptor Dino (❤️×4): 4 Hearts · High Vault Jump · Ultrasonic Roar!">
           <div class="flex items-center justify-between">
             <span class="text-2xl sm:text-3xl icon-pop">🦖</span>
             <span id="mName-dino" class="font-ko-title text-xs">공룡</span>
           </div>
-          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️❤️</div>
+          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️</div>
           <div class="space-y-1 w-full">
             <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:83%"></div></div></div>
             <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:92%"></div></div></div>
@@ -810,7 +810,7 @@
         </div>
         <div class="bar-trough h-9 w-32 sm:w-36 relative flex items-center justify-center pl-3 pr-2">
           <div id="hudTimeBlueBar" class="absolute inset-y-0 left-0 bar-fill-blue transition-all duration-150" style="width: 100%"></div>
-          <span id="hudTimeLeftNum" class="relative z-10 font-arcade text-lg sm:text-xl text-white drop-shadow-[0_2px_0_rgba(8,47,73,0.95)] tabular-nums">60.0</span>
+          <span id="hudTimeLeftNum" class="relative z-10 font-arcade text-lg sm:text-xl text-white drop-shadow-[0_2px_0_rgba(8,47,73,0.95)] tabular-nums">46.0</span>
         </div>
       </div>
 
@@ -1115,7 +1115,7 @@
         <span class="text-3xl drop-shadow-[0_3px_10px_rgba(250,204,21,0.9)]">👑</span>
         <div>
           <div class="font-luxury font-black text-lg sm:text-2xl text-amber-300 tracking-widest">GLOBERUN · WORLD CHAMPION</div>
-          <div id="endingSubHeader" class="text-xs font-bold text-cyan-200">ALL 18 WORLD REGIONS CONQUERED!</div>
+          <div id="endingSubHeader" class="text-xs font-bold text-cyan-200">ALL 17 WORLD REGIONS CONQUERED!</div>
         </div>
       </div>
       <button id="closeEndingCreditsBtn" type="button" class="gold-btn rounded-full px-4 py-2 font-arcade text-xs sm:text-sm pointer-events-auto">
@@ -1157,9 +1157,10 @@
         <div class="space-y-1.5 text-amber-100/90 text-sm">
           <div class="text-xs font-arcade tracking-widest text-amber-400">WORLD TOUR REGIONS CONQUERED</div>
           <div class="text-xs sm:text-sm leading-relaxed text-slate-200">
-            🇰🇷 Seoul Yeouido · 🇰🇷 Seoul Gwanghwamun · 🇰🇷 Busan Haeundae · 🇰🇷 Tongyeong Bay<br/>
-            🇯🇵 Tokyo Minato · 🇫🇷 Paris Eiffel · 🇬🇧 London Big Ben · 🇺🇸 NYC Manhattan<br/>
-            🇮🇹 Rome Colosseum · 🇺🇸 San Francisco Golden Gate · 🇮🇹 Tuscany Countryside · 🇨🇭 Swiss Alps Furka Pass
+            🇰🇷 Seoul Yeouido · 🇰🇷 Seoul Gwanghwamun · 🇰🇷 Busan Haeundae · 🇯🇵 Tokyo Minato · 🇨🇳 Shanghai Bund<br/>
+            🇸🇬 Singapore Marina Bay · 🇦🇺 Sydney Harbour · 🇦🇪 Dubai · 🇪🇬 Cairo Giza · 🇿🇦 Cape Town<br/>
+            🇫🇷 Paris Eiffel · 🇬🇧 London Big Ben · 🇮🇹 Rome Colosseum · 🇮🇹 Tuscany Countryside<br/>
+            🇺🇸 NYC Manhattan · 🇺🇸 San Francisco Golden Gate · 🇧🇷 Rio Copacabana
           </div>
         </div>
 

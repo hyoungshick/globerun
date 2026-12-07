@@ -11,8 +11,9 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const src = fs.readFileSync(path.join(root, 'src', '02_wasm_and_audio.js'), 'utf8');
-const cities = [...src.matchAll(/id: '([a-z0-9-]+)',[^\n]*?lat: (-?[\d.]+), lon: (-?[\d.]+)/g)]
-  .map((m) => ({ id: m[1], lat: +m[2], lon: +m[3] }));
+const cities = [...src.matchAll(/id: '([a-z0-9-]+)',([^\n]*?)lat: (-?[\d.]+), lon: (-?[\d.]+)/g)]
+  .filter((m) => !/noOsm: true/.test(m[2]))              // the training ground is not a real place
+  .map((m) => ({ id: m[1], lat: +m[3], lon: +m[4] }));
 const only = process.argv.slice(2);
 const todo = only.length ? cities.filter((c) => only.includes(c.id)) : cities;
 const outDir = path.join(root, 'assets', 'osm');
@@ -28,12 +29,13 @@ const MIRRORS = [
 const KEEP = ['highway', 'name', 'name:en', 'name:ko', 'bridge', 'surface', 'building', 'building:levels', 'height'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Same selection the game asks Overpass for at runtime (05_openworld_signs_agents_items.js).
-function query(c) {
-  return `[out:json][timeout:90];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|pedestrian"](around:740,${c.lat},${c.lon});way["building"](around:580,${c.lat},${c.lon}););out body geom 650;`;
-}
+const HW = 'motorway|trunk|primary|secondary|tertiary|residential|unclassified|pedestrian';
+// Roads: start with the same 740 m radius the game uses live; sparse places (bridges, countryside)
+// widen the search until there is enough real road to chase on. Areas without roads stay natural.
+const ROAD_RADII = [740, 1200, 1800, 2600];
+const MIN_ROAD_M = 3000;
 
-async function fetchCity(c) {
+async function overpass(q, label) {
   for (let attempt = 0; attempt < 12; attempt++) {
     const url = MIRRORS[attempt % MIRRORS.length];
     try {
@@ -42,20 +44,45 @@ async function fetchCity(c) {
       const res = await fetch(url, {
         method: 'POST', signal: ctrl.signal,
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'GlobeRun-map-baker/1.0 (github.com/hyoungshick/globerun)' },
-        body: 'data=' + encodeURIComponent(query(c))
+        body: 'data=' + encodeURIComponent(q)
       });
       clearTimeout(t);
       const txt = await res.text();
       let j = null;
       try { j = JSON.parse(txt); } catch (e) {}
-      if (res.ok && j && Array.isArray(j.elements) && j.elements.length > 12) return j.elements;
-      console.log(`  ${c.id}: ${new URL(url).host} -> ${res.status} ${j ? (j.remark || 'few elements') : 'not JSON'}`);
+      if (res.ok && j && Array.isArray(j.elements) && !j.remark) return j.elements;
+      console.log(`  ${label}: ${new URL(url).host} -> ${res.status} ${j ? (j.remark || 'remark') : 'not JSON'}`);
     } catch (e) {
-      console.log(`  ${c.id}: ${new URL(url).host} -> ${e.name}`);
+      console.log(`  ${label}: ${new URL(url).host} -> ${e.name}`);
     }
     await sleep(4000 + attempt * 3000);
   }
   return null;
+}
+
+function roadLength(els) {
+  let m = 0;
+  els.forEach((el) => {
+    if (!el.tags || !el.tags.highway || !el.geometry) return;
+    for (let i = 1; i < el.geometry.length; i++) {
+      const a = el.geometry[i - 1], b = el.geometry[i];
+      const dx = (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), dz = (b.lat - a.lat) * 110940;
+      m += Math.hypot(dx, dz);
+    }
+  });
+  return m;
+}
+
+async function fetchCity(c) {
+  let roads = null, radius = 0;
+  for (const r of ROAD_RADII) {
+    const got = await overpass(`[out:json][timeout:90];way["highway"~"${HW}"](around:${r},${c.lat},${c.lon});out body geom 900;`, `${c.id} roads@${r}`);
+    if (!got) return null;
+    roads = got; radius = r;
+    if (roadLength(got) >= MIN_ROAD_M) break;
+  }
+  const buildings = await overpass(`[out:json][timeout:90];way["building"](around:580,${c.lat},${c.lon});out body geom 400;`, `${c.id} buildings`);
+  return { elements: roads.concat(buildings || []), radius, roadKm: +(roadLength(roads) / 1000).toFixed(1) };
 }
 
 function compact(elements) {
@@ -69,11 +96,11 @@ function compact(elements) {
 let failed = 0;
 for (const c of todo) {
   process.stdout.write(`${c.id} ... `);
-  const els = await fetchCity(c);
-  if (!els) { console.log('FAILED'); failed++; continue; }
-  const data = { v: 1, id: c.id, lat: c.lat, lon: c.lon, baked: new Date().toISOString().slice(0, 10), license: 'Data © OpenStreetMap contributors, ODbL 1.0', elements: compact(els) };
+  const got = await fetchCity(c);
+  if (!got || !got.elements.length) { console.log('FAILED'); failed++; continue; }
+  const data = { v: 2, id: c.id, lat: c.lat, lon: c.lon, roadRadius: got.radius, roadKm: got.roadKm, baked: new Date().toISOString().slice(0, 10), license: 'Data © OpenStreetMap contributors, ODbL 1.0', elements: compact(got.elements) };
   fs.writeFileSync(path.join(outDir, `${c.id}.json`), JSON.stringify(data));
-  console.log(`${data.elements.length} ways`);
+  console.log(`${data.elements.length} ways, roads ${got.roadKm} km within ${got.radius} m`);
   await sleep(2500);
 }
 console.log(`done: ${todo.length - failed}/${todo.length}`);
