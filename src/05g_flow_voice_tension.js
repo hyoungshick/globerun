@@ -919,7 +919,7 @@
           [en ? 'POWER' : '파워', pct(m.massFactor, 0.95, 1.5), ''],
           [en ? 'WATER' : '물', pct(m.shallowWaterMult, 0.6, 1.6), id === 'hippo' ? (en ? 'swims' : '수영') : '']
         ];
-        root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w, t]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div><span>${t}</span>`).join('');
+        root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
         root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');

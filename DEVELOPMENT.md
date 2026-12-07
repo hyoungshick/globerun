@@ -356,3 +356,5 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Monster HP over the monster: a slanted fighting-game bar, yellow for HP left, a red chunk for damage just taken that holds for about half a second and drains, a white flash on each hit. No name, distance or numbers.
 - No sign board or text cue over the boost pad.
 - Tutorial: a one-line cue under the timer. Steering, jump, skill, side dash and dash each run twice: guided, then "now on your own" (the cue fades out). Short texts; no "practice" wording and no target dressing on the monster. New voice keys `tut_skill2`, `tut_side`, `tut_dash2`, `tut_solo`, `tut_monster` (and a new `tut_welcome` text) are listed in `tools/voice/VOICE_TASK_TUTORIAL.md` for Gemini TTS; until recorded they stay silent or fall back to older clips.
+
+- Mount pick screen made compact: no city-match line (the ★ on the chip stays), bars without numbers or hearts, smaller title, card, arrows, chips and button.
