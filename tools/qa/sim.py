@@ -1,0 +1,156 @@
+"""Headless difficulty simulator for GlobeRun.
+
+Runs scripted bot chases with rendering stubbed out and the game loop stepped
+manually at 60 Hz, so a 60 s stage takes a few seconds. Reports win rate,
+clear time, hearts lost, traffic hits and boss hits per stage step and mount.
+
+Usage: python3 tools/qa/sim.py [runs_per_cell] [steps,comma] [mounts,comma] [skill]
+  skill: novice | casual | expert  (reaction noise, boost and skill usage)
+Needs a local server (python3 -m http.server 8080) and Playwright.
+"""
+import json, os, sys
+from playwright.sync_api import sync_playwright
+
+BASE = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
+runs = int(sys.argv[1]) if len(sys.argv) > 1 else 3
+steps = [int(x) for x in (sys.argv[2] if len(sys.argv) > 2 else '0,4,8,12').split(',')]
+mounts = (sys.argv[3] if len(sys.argv) > 3 else 'car,hippo').split(',')
+skill = sys.argv[4] if len(sys.argv) > 4 else 'casual'
+
+SETUP = r"""
+() => {
+  window.requestAnimationFrame = () => 0;           // stop the real loop; we step it manually
+  RenderFX.render = () => {};
+  window.__simNow = performance.now() + 1000;
+  localStorage.setItem('globerun_coach_v1', '1');
+  return true;
+}
+"""
+
+RUN = r"""
+async ([cityIdx, step, mount, skill, seed]) => {
+  let s = seed * 9301 + 49297;
+  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  const prof = { novice: { noise: 0.5, react: 0.35, boost: 0.35, skill: 0.2, avoid: 0.35 },
+                 casual: { noise: 0.25, react: 0.18, boost: 0.7, skill: 0.6, avoid: 0.65 },
+                 expert: { noise: 0.08, react: 0.06, boost: 1.0, skill: 1.0, avoid: 0.9 } }[skill];
+  app.clearedRegions = {};
+  const others = GLOBE_CITIES.filter((c, i) => i !== cityIdx);
+  for (let i = 0; i < step && i < others.length; i++) app.clearedRegions[others[i].id] = true;
+  pickMount(mount, false);
+  focusGlobeOnCity(GLOBE_CITIES[cityIdx], false, true);
+  app.timeIdx = 0; app.weatherIdx = 0;
+  await buildCityOpenWorld(GLOBE_CITIES[cityIdx]);
+  enterBossIntroCutscene();
+  const stepT = (ms) => { window.__simNow += ms; tick(window.__simNow); };
+  for (let i = 0; i < 20; i++) stepT(16.7);
+  finishBossIntroAndStartChase();
+  if (window.__simTraceOn) window.__simTrace = [];
+  app.stageStartMs = window.__simNow;
+  const stats = { trafficHits: 0, bossHits: 0, heartsStart: app.hearts, maxHearts: app.maxHearts, bossHpStart: world.boss.maxHp };
+  const origLose = PhysicsArena.losePlayerHearts.bind(PhysicsArena);
+  stats.sources = {};
+  PhysicsArena.losePlayerHearts = function (d, x, z, sl) {
+    if (app.invulnTimer <= 0 && app.mode === 'driving' && d > 0) {
+      const ln = ((new Error().stack || '').split('\n')[2] || '').match(/:(\d+):\d+\)?$/);
+      const key = ln ? ln[1] : '?';
+      stats.sources[key] = (stats.sources[key] || 0) + 1;
+    }
+    return origLose(d, x, z, sl);
+  };
+  let prevHp = world.boss.hp, react = 0, steerCmd = 0, frames = 0;
+  while (app.mode === 'driving' && frames < 60 * 75) {
+    frames++;
+    const b = world.boss;
+    if (!b) break;
+    // Target: next GPS route point towards the boss, else the boss itself
+    let tx = b.x, tz = b.z;
+    const gp = world.gpsPathPoints;
+    if (gp && gp.length > 1) {
+      for (let k = 0; k < gp.length; k++) { const p = gp[k]; const d = Math.hypot(p.x - app.px, p.z - app.pz); if (d > 14) { tx = p.x; tz = p.z; break; } }
+    }
+    if (Math.hypot(b.x - app.px, b.z - app.pz) < 45) { tx = b.x; tz = b.z; }
+    // Traffic avoidance
+    const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+    let avoid = 0;
+    if (rnd() < prof.avoid) {
+      for (const ac of world.aiCars) {
+        if (ac.soft) continue;
+        const dx = ac.mesh.position.x - app.px, dz = ac.mesh.position.z - app.pz;
+        const along = dx * fx + dz * fz, lat = dx * fz - dz * fx;
+        if (along > 2 && along < 16 + Math.abs(app.speed) * 0.4 && Math.abs(lat) < 3.0) { avoid = lat > 0 ? 1 : -1; break; }
+      }
+    }
+    let desired = Math.atan2(tx - app.px, tz - app.pz);
+    let diff = desired - app.heading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    react -= 1 / 60;
+    if (react <= 0) {
+      react = prof.react * (0.5 + rnd());
+      const noisy = diff + (rnd() - 0.5) * prof.noise;
+      steerCmd = avoid !== 0 ? avoid : (noisy > 0.15 ? 1 : (noisy < -0.15 ? -1 : 0));
+    }
+    // Ease off the throttle in sharp turns like a person would
+    app.keys.up = Math.abs(diff) < 0.7 || Math.abs(app.speed) < 25;
+    app.keys.down = Math.abs(diff) > 1.4 && Math.abs(app.speed) > 40;
+    app.keys.left = steerCmd > 0; app.keys.right = steerCmd < 0;
+    const dist = Math.hypot(b.x - app.px, b.z - app.pz);
+    if (app.boostGauge >= 30 && dist < 55 && Math.abs(diff) < 0.25 && app.boostTimer <= 0 && rnd() < prof.boost * 0.05) PhysicsArena.activateDashSurge();
+    if (MountSkills.cdLeft <= 0 && dist < 35 && Math.abs(diff) < 0.3 && rnd() < prof.skill * 0.03) MountSkills.activate();
+    stepT(16.7);
+    if (world.boss && world.boss.hp < prevHp) { stats.bossHits++; prevHp = world.boss.hp; }
+    if (window.__simTrace && frames % 60 === 0) window.__simTrace.push([frames / 60, Math.round(dist), Math.round(app.speed * 2.65), app.hearts, Math.round(diff * 100) / 100, (world.gpsPathPoints || []).length]);
+  }
+  // Let the finale/result settle
+  for (let i = 0; i < 30; i++) stepT(16.7);
+  stats.won = !!app.lastRunWon;
+  stats.time = +(frames / 60).toFixed(1);
+  stats.heartsLost = +(stats.heartsStart - app.hearts).toFixed(2);
+  stats.crashes = app.telemetry.crashesTaken || 0;
+  stats.bossHpLeft = world.boss ? Math.round(world.boss.hp) : 0;
+  stats.traffic = world.aiCars.length;
+  if (window.__simTrace) stats.trace = window.__simTrace;
+  app.keys.up = app.keys.left = app.keys.right = false;
+  return stats;
+}
+"""
+
+results = {}
+with sync_playwright() as p:
+    br = p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+    for mount in mounts:
+        for step in steps:
+            cell = []
+            for r in range(runs):
+                pg = br.new_page(viewport={'width': 640, 'height': 360})
+                errs = []
+                pg.on('pageerror', lambda e: errs.append(str(e)))
+                pg.goto(BASE + '?gfx=low')
+                pg.wait_for_timeout(2500)
+                pg.evaluate(SETUP)
+                city = [0, 2, 4, 6, 7, 13, 15][(r + step) % 7]
+                try:
+                    st = pg.evaluate(RUN, [city, step, mount, skill, r + 1])
+                except Exception as e:
+                    st = {'error': str(e)[:200]}
+                st['city'] = city
+                if errs: st['errs'] = errs[:2]
+                cell.append(st)
+                pg.close()
+            won = [c for c in cell if c.get('won')]
+            summary = {
+                'win': f"{len(won)}/{len(cell)}",
+                'avgTime': round(sum(c.get('time', 0) for c in won) / max(1, len(won)), 1),
+                'heartsLost': round(sum(c.get('heartsLost', 0) for c in cell) / len(cell), 2),
+                'crashes': round(sum(c.get('crashes', 0) for c in cell) / len(cell), 1),
+                'bossHits': round(sum(c.get('bossHits', 0) for c in cell) / len(cell), 1),
+                'bossHp': cell[0].get('bossHpStart'), 'traffic': cell[0].get('traffic')
+            }
+            results[f'{mount}@{step}'] = summary
+            src = {}
+            for c in cell:
+                for k, v in (c.get('sources') or {}).items(): src[k] = src.get(k, 0) + v
+            summary['src'] = dict(sorted(src.items(), key=lambda kv: -kv[1])[:5])
+            print(mount, step, json.dumps(summary), [c.get('errs') or c.get('error') for c in cell if c.get('errs') or c.get('error')], flush=True)
+    br.close()

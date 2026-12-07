@@ -29,6 +29,10 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 | `02b_sfx_bank.js` | 133줄 | - | `SfxBank`, `SFX_SAMPLE_NAMES` | `assets/sfx/*.mp3` 비동기 로드, 원샷 재생(피치·게인 랜덤화, 직전 샘플 회피), 이음매 없는 루프 채널(엔진·부스트 추진·타이어 스키드) |
 | `05_openworld_signs_agents_items.js` | 2,154줄 / 105KB | 7,142 | `world`, `buildCityOpenWorld`, `fetchRealOsmOpenWorld`, `updateRunawayBossAI`, `shatterBossIntoPieces` | ArcGIS 위성 타일 매핑, OpenStreetMap Overpass 실시간 도로망 파싱 및 오프라인 블루프린트 폴백, 시민 차량·트램·보행자 스폰, 보스 주행·회피·무기·산산조각 파괴 |
 | `05b_render_fx_and_feel.js` | 774줄 | - | `RenderFX`, `SparkFX`, `FeelFX`, `GRADE_SHADER`, `createProceduralSkyMaterial` | HDR 후처리 파이프라인(MSAA, 선택적 블룸, 그레이딩 패스), 환경맵 IBL, 절차적 하늘, 적응형 품질 단계, GPU 스파크, 타격감 이벤트 처리(카메라 롤 셰이크, 반동, FOV 펀치, 보스 피격 섬광, 월드 데미지 숫자, 햅틱) |
+| `05c_traffic_and_difficulty.js` | 369줄 | - | `StageDifficulty`, `TrafficDirector`, `CityTraffic`, `CITY_TRAFFIC_MIX` | 클리어 수에 따른 난이도 곡선(차량 수, 보스 HP·속도·무기 주기, 양보 확률), 다차선 교통과 양보·회피, 시야 밖 재배치, 도시별 교통 수단(스쿠터, 블랙캡, 낙타, 소 등) |
+| `05d_boss_life.js` | 501줄 | - | `BossLife`, `BOSS_PERSONA`, `getBossPersona` | 보스 서스펜션·조향·보행 애니메이션, 눈과 눈썹, 도시별 시그니처 기술(도약, 지그재그, 등껍질, 옆치기, 순간이동, 돌풍), 부품 파손과 엔진 정지 |
+| `05e_player_systems.js` | 328줄 | - | `MountSkills`, `MOUNT_SKILLS`, `PlayerCondition`, `CoachTutorial` | 탈것별 액티브 스킬(좌우 동시 입력, E 키 보조), 하트 손실에 따른 고장 단계(연기, 조향 쏠림, 출력 끊김), 첫 플레이 슬로모션 코치 |
+| `05f_live_atmosphere_and_transit.js` | 333줄 | - | `LiveAtmosphere`, `StageTransit` | 도시 현지 시각·날씨 반영(창문 조명, 가로등 빛웅덩이, 전조등, 뇌우 번개, LIVE 알약), 클리어 후 지구본 비행기 이동과 다음 도시 백그라운드 로딩 |
 | `06_live_api_gameloop_bootstrap.js` | 3,030줄 / 143KB | 9,296 | `app`, `syncLiveCityWeatherAndTime`, `onBossBustedVictory`, `renderSpeedStreaksAndPopups`, `tick`, `bootstrap` | 전역 런타임 상태(`app`), Open-Meteo 실시간 현지 시각·날씨 동기화, 랜덤 월드 투어 잠금, 4막 매트릭스 불릿타임 피날레 카메라, 2D HUD 오버레이 렌더링, 60FPS 메인 루프 및 입력 바인딩 |
 
 루트 디렉터리의 배포·모바일 구성 파일은 다음과 같습니다.
@@ -119,6 +123,33 @@ flowchart TD
 - **`FeelFX` 연결 지점:** `PhysicsArena.addImpactFeedback` → `FeelFX.impact`, `losePlayerHearts` → `FeelFX.hurt`, 보스 타격 → `FeelFX.bossHit` + `FeelFX.damageNumber`, 대시 발동 → `FeelFX.boostStart`, 아이템 → `FeelFX.pickup`, 건물 외벽 미끄러짐 → `FeelFX.scrape`. 스테이지 시작 시 `FeelFX.resetForStage()`가 상태와 보스 섬광 머티리얼 캐시를 초기화합니다.
 - **2D 오버레이:** `#speedFXCanvas`는 기기 픽셀 비율(최대 1.5, 낮음 단계 1.0)로 그려집니다. `renderSpeedStreaksAndPopups()` 안에서는 캔버스 크기 대신 CSS 픽셀 단위의 `cw.width / cw.height`를 쓰세요.
 
+### 4.6 스테이지 깊이 시스템 (`05c`~`05f`)
+- **난이도 곡선:** `StageDifficulty.forStep(step)`가 유일한 기준표입니다(`step` = 클리어한 지역 수, 0~12 구간을 smoothstep으로 보간). 도시 차량 14→32대(시골 8→20대), 보스 HP 배율 0.72→1.12, 보스 속도 배율 0.86→1.00, 무기 재사용 배율 1.55→0.95, 양보 확률 0.94→0.60입니다. 수치를 바꾼 뒤에는 `tools/qa/sim.py`로 단계별 승률을 다시 확인하세요.
+- **교통:** 교통 에이전트는 `lane`, `latCur`, `yieldTimer`, `speedMul`, `baseSpeed`를 가집니다. 차선 수는 도로 반폭으로 정해집니다(13 이상 3차선, 8.5 이상 2차선). 플레이어가 같은 차선으로 다가오면 확률적으로 비켜 주고, 마주 오는 차는 경적과 함께 감속하며 피합니다. 재배치는 플레이어 시야 앞쪽(150 m 이내)에서는 하지 않습니다. 같은 방향으로 스치는 접촉(상대 접근 속도 17 미만, 버스 13 미만)은 하트 손실 없는 BUMP입니다.
+- **도시별 교통:** `CITY_TRAFFIC_MIX[cityId]`에 종류를 추가하고 `CityTraffic.build()`에 메시를 만들면 됩니다. `soft` 종류(스쿠터, 자전거, 동물, 인력거)는 부딪혀도 하트를 잃지 않고 감속만 합니다. 에이전트의 `hitR`, `hitH`가 충돌 반경과 높이를 덮어씁니다.
+- **도로 폭:** 격자 대로는 반폭 15 m(왕복 6차선 30 m, 녹지 중앙분리대), 일반 9.6 m, OSM primary/trunk 14.5 m, secondary 10.4 m, 그 외 8.8 m입니다. 중앙분리대는 시각 요소라 통과할 수 있고, 트램 노선에는 놓지 않습니다.
+- **보스 생동감:** `BossLife.attach()`가 스폰 직후 바퀴마다 조향·서스펜션 피벗을 끼우고 차체 앞면에 눈을 붙입니다. `updateAI()`가 기술과 고장을, `animate()`가 시각 효과를 담당하며 `updateRunawayBossAI()`와 인트로에서 호출됩니다. 공중에 뜬 보스(`isAirborne`)는 플레이어가 점프하지 않으면 맞지 않고, 등껍질 기술 중에는 정면 0.35배, 뒤·옆 1.6배 피해입니다(`damageMult`). HP 50%에서 바퀴 하나가 떨어지거나 다리 하나가 부러지고, 25% 이하에서는 주기적으로 1.2초 엔진이 멈춥니다(피해 1.35배).
+- **탈것 스킬:** 오픈카 니트로 램(무료 니트로 + 타격 1.5배), 자전거 고스트 위브(3초 차량 통과, 스침 BP 2배), 말 천마 도약, 하마 불도저(3초 무적 돌진), 공룡 포효(교통 날림 + 보스 1.5초 기절). 재사용 대기시간은 `MOUNT_SKILLS[*].cd`, 효과는 `MountSkills.activate()`에 있습니다. 전용 버튼은 없고 좌우 방향을 250 ms 안에 함께 누르면 발동합니다(키보드 ←+→, 터치는 ◀ ▶ 사이 이음매를 엄지로 누르거나 두 손가락). 누른 시각은 입력 이벤트에서 `MountSkills.noteSteerPress()`로 기록하므로 프레임 속도나 슬로모션과 무관하고, 한쪽을 누른 채 반대쪽을 나중에 더하는 보정 조향은 발동하지 않습니다. 터치 조향 패드는 `bindSteerPad()`가 좌표로 구역을 판정해 엄지를 밀어 방향을 바꿀 수 있습니다. 화면의 ✦ 원형 표시는 쿨다운 게이지일 뿐 버튼이 아닙니다.
+- **고장 단계:** 잃은 하트 비율 25%/50%/75%에서 연기, 조향 쏠림과 최고속도 5% 감소, 3~5초마다 0.38초 출력 끊김과 10% 감소가 붙습니다. 하트 아이템으로 회복하면 단계도 내려갑니다.
+- **코치:** `localStorage('globerun_coach_v1')`가 없을 때 첫 스테이지에서 조향 → 점프(경사로 앞 0.4배 슬로모션) → 대쉬 → 스킬 → 들이받기 순으로 안내합니다. 슬로모션 동안 스테이지 타이머는 멈춥니다. `?coach=1`로 다시 볼 수 있습니다.
+- **실시간 분위기:** 도시를 고르면 오프라인이어도 현지 시각으로 낮·저녁·밤이 정해지고, 온라인이면 Open-Meteo 날씨 코드가 비·눈·뇌우·흐림으로 반영됩니다. 밤에는 파사드 텍스처와 같은 배치의 야간 마스크가 emissive로 켜지고 가로등, 빛웅덩이, 교통 전조등·후미등, 플레이어 스포트라이트가 밝아집니다.
+- **스테이지 이동:** 승리 피날레 끝에서 `finishHighlightReplayToPoster()`가 결과 모달 대신 `StageTransit.begin()`을 부릅니다(`app.mode = 'flightTransit'`). 비행 중에 다음 도시를 `buildCityOpenWorld()`로 미리 짓고, 비행과 로딩이 모두 끝나면 바로 다이브합니다. 카드의 다시하기와 지구본 버튼은 로딩이 끝난 뒤 처리됩니다. 패배와 전 지역 클리어는 기존 결과 모달과 엔딩 크레딧을 그대로 씁니다.
+- **모바일:** 터치 기기는 화면 폭이 아니라 입력 장치로 판별해(`CoachTutorial.isTouch()`) 큰 조향·액션 버튼을 보이고, 기본값으로 자동 가속(옵션 AUTO GAS)을 켭니다. 높이 560 px 미만 터치 화면은 `body.short-h`로 레이더와 보조 버튼을 숨기고 HUD를 축소합니다. 로비는 `fitLobbyToViewport()`가 START 버튼이 화면 안에 들어오도록 패널을 줄입니다.
+
+### 4.7 난이도 시뮬레이션 결과 (`tools/qa/sim.py`, 봇 기준)
+봇은 경로 위 다음 지점이나 가까운 보스를 향해 조향하고(casual: 반응 0.18초, 방향 잡음 ±0.12 rad, 조향 데드존 0.15 rad), 날아오는 무기는 피하지 않습니다. 그래서 사람보다 승률이 낮게 나오므로 단계 간 상대 비교용으로 쓰세요. 아래는 최종값(램 어시스트, 후반 보스 회피/속도 완화 포함)으로 돌린 결과이며, 각 칸은 5판 기준입니다.
+
+| 탈것 / 봇 | 단계 0 | 단계 3 | 단계 6 | 단계 9 | 단계 12 |
+| --- | --- | --- | --- | --- | --- |
+| 오픈카 casual | 5/5, 34초 | 4/5 | 3/5 | 2/5 | 1/5 |
+| 바이크 casual | 5/5, 40초 | 5/5 | 2/5 | 3/5 | 1/5 |
+| 하마 casual | 5/5, 31초 | 5/5 | 5/5 | 5/5 | 3/5 |
+| 말 casual | 5/5 | | 4/5 | | 1/5 |
+| 공룡 casual | 5/5, 27초 | | 5/5 | | 4/5 |
+| 오픈카 / 바이크 expert | | | | | 3/5, 3/5 |
+
+하트 손실 원인은 주로 보스 무기와 교통 정면 충돌입니다. 후반에 오픈카가 시간 초과로 지는 비율이 높아서 단계 12 기준 보스 회피 배율(1.10 → 1.00), 속도 배율(1.00 → 0.96), 무기 쿨다운 배율(0.95 → 1.10), 체력 배율(1.12 → 1.06), 양보 확률(0.60 → 0.66)을 완화했습니다.
+
 ## 5. 기능 확장 표준 레시피 (Extension Playbooks)
 
 ### 5.1 신규 도시(18번째 지역) 및 전용 보스 추가하기
@@ -173,6 +204,7 @@ npm run mobile:sync
 python3 tools/qa/play.py /tmp/shots 12      # 로비·인트로·주행 캡처, 콘솔 오류, 렌더 상태
 python3 tools/qa/hit.py /tmp/hit super      # 슈퍼 대시 보스 타격 장면
 python3 tools/qa/audio.py                   # 이벤트별 피크/RMS, 리미터 동작
+python3 tools/qa/sim.py 5 0,6,12 car,dino casual   # 단계별 봇 승률(렌더링 없이 60 Hz 수동 진행)
 ```
 
 ### App Store (iPhone) 및 Google Play (Android) 상용 출시 전 추가 권장 작업

@@ -1,0 +1,501 @@
+    // =========================================================================
+    // 8D. BOSS LIFE: procedural animation, personality moves and breakdown
+    //     - Suspension: pitch on accel/brake, lean in turns, bounce, squash on hits
+    //     - Wheels steer and bob independently; legs walk with a real stance/swing
+    //       gait (feet plant, lift, footfall dust + thumps), body bobs per step
+    //     - Glowing eyes that blink, track the player and turn red when angry
+    //     - One signature move per city monster (pounce, zigzag, shell, swipe,
+    //       blink, gust), telegraphed so players can read and counter it
+    //     - Breakdown: a wheel flies off / a leg breaks at 50% HP (limp, list),
+    //       engine stalls at 25% HP (an opening to strike)
+    // =========================================================================
+
+    const BOSS_PERSONA = {
+      seoul_cyber:      { move: 'blink',     ko: '잔상 순간이동',     en: 'Afterimage Blink', traitKo: '변신 후 플라즈마 연사, 순간이동으로 따돌림', traitEn: 'Transforms, fires plasma, blinks ahead' },
+      joseon_hwacha:    { move: 'pounce',    ko: '백호 도약',         en: 'Tiger Pounce',     traitKo: '포효 후 도약해 착지 충격파, 공중에선 무적', traitEn: 'Roars, leaps and slams down; untouchable mid-air' },
+      busan_shark:      { move: 'zigzag',    ko: '상어 지그재그',     en: 'Shark Zigzag',     traitKo: '차선을 마구 바꾸며 돌진, 기뢰 투하', traitEn: 'Erratic lane slashing, drops mines' },
+      tongyeong_turtle: { move: 'shell',     ko: '철갑 등껍질',       en: 'Iron Shell',       traitKo: '등껍질을 닫으면 정면 피해 감소, 뒤와 옆이 약점', traitEn: 'Shell up: front armored, rear and flanks weak' },
+      tokyo_mecha:      { move: 'blink',     ko: '네온 순간이동',     en: 'Neon Blink',       traitKo: '잔상을 남기고 순간이동, 변신 후 빨라짐', traitEn: 'Blinks leaving afterimages, faster when transformed' },
+      paris_clockwork:  { move: 'pounce',    ko: '거미 도약',         en: 'Spider Leap',      traitKo: '태엽 다리로 높이 도약, 착지 충격파', traitEn: 'Clockwork legs leap high, landing shockwave' },
+      london_siege:     { move: 'shell',     ko: '장갑 방어',         en: 'Siege Armor',      traitKo: '포탑 연사와 장갑 모드, 뒤를 노려라', traitEn: 'Turret fire and armor mode; hit it from behind' },
+      nyc_bull:         { move: 'sideswipe', ko: '황소 뿔치기',       en: 'Bull Horn Swipe',  traitKo: '옆에 붙으면 뿔로 들이받음, 뒤에서 공격', traitEn: 'Gores you if you ride alongside; attack from behind' },
+      rome_scythe:      { move: 'sideswipe', ko: '회전칼날 베기',     en: 'Scythe Swipe',     traitKo: '바퀴 칼날로 옆을 베어냄, 옆자리 위험', traitEn: 'Wheel scythes slash its flanks' },
+      sf_crawler:       { move: 'zigzag',    ko: '게걸음',            en: 'Crab Scuttle',     traitKo: '게처럼 옆걸음으로 차선 이동', traitEn: 'Scuttles sideways across lanes' },
+      tuscany_windmill: { move: 'gust',      ko: '풍차 돌풍',         en: 'Windmill Gust',    traitKo: '뒤따르면 돌풍으로 옆으로 밀어냄', traitEn: 'Blows chasers sideways with a gust' },
+      alps_yeti:        { move: 'gust',      ko: '눈보라',            en: 'Blizzard Blast',   traitKo: '눈보라로 밀어내고 빙결 지뢰 투하', traitEn: 'Blizzard pushback and cryo mines' },
+      sg_merlion:       { move: 'gust',      ko: '물대포',            en: 'Water Cannon',     traitKo: '물대포로 뒤따르는 차량을 밀어냄', traitEn: 'Water cannon blasts pursuers aside' },
+      dubai_falcon:     { move: 'blink',     ko: '제트 터빈 급가속',  en: 'Jet Burst',        traitKo: '제트 터빈으로 순간 급가속', traitEn: 'Jet turbine bursts forward' },
+      cairo_scarab:     { move: 'shell',     ko: '스카라브 껍질',     en: 'Scarab Carapace',  traitKo: '딱지 방어 중엔 정면이 단단함', traitEn: 'Carapace armors the front' },
+      rio_dragon:       { move: 'pounce',    ko: '날개 활공',         en: 'Wing Glide',       traitKo: '날개로 활공해 넘어감, 착지 충격파', traitEn: 'Glides over traffic, landing shockwave' },
+      sydney_roo:       { move: 'pounce',    ko: '캥거루 점프',       en: 'Roo Hop',          traitKo: '연속 점프로 도망, 공중에선 무적', traitEn: 'Hops away; untouchable mid-air' }
+    };
+
+    function getBossPersona(spec) {
+      return BOSS_PERSONA[(spec && spec.cityTheme) || ''] || BOSS_PERSONA.seoul_cyber;
+    }
+
+    const BossLife = {
+      _v: new THREE.Vector3(),
+
+      attach(b) {
+        const ud = b.mesh.userData;
+        const ch = ud.chassis;
+        const persona = getBossPersona(b.spec);
+        const L = {
+          persona, t: 0, px: b.x, pz: b.z, prevYaw: b.yaw, fwd: 0, prevFwd: 0, acc: 0, yawRate: 0,
+          pitch: 0, pitchV: 0, roll: 0, rollV: 0, bounce: 0, bounceV: 0, squash: 0, squashV: 0,
+          recoilX: 0, recoilZ: 0, gait: 0, lastStance: [], blinkT: 2 + Math.random() * 3, eyeClose: 0,
+          anger: 0, moveCd: 5.5, move: null, moveT: 0, tele: 0, lift: 0, liftV: 0,
+          brokeSide: 0, broken: false, stallCd: 6, stallT: 0, sparkClock: 0, shieldT: 0
+        };
+        b.life = L;
+        // Front wheels get a steering pivot; every wheel gets its own suspension travel.
+        L.wheelRigs = [];
+        (ud.wheels || []).forEach((w, i) => {
+          const pivot = new THREE.Group();
+          pivot.position.copy(w.position);
+          ch.add(pivot);
+          ch.remove(w);
+          w.position.set(0, 0, 0);
+          pivot.add(w);
+          L.wheelRigs.push({ pivot, wheel: w, restY: pivot.position.y, front: pivot.position.z > 0.3, side: Math.sign(pivot.position.x) || 1, ph: i * 1.7 });
+        });
+        // Measure the body in chassis space to place eyes on the front face.
+        const save = { p: b.mesh.position.clone(), r: b.mesh.rotation.clone() };
+        b.mesh.position.set(0, 0, 0); b.mesh.rotation.set(0, 0, 0); b.mesh.updateMatrixWorld(true);
+        const box = new THREE.Box3();
+        ch.children.forEach((c) => { if (c.isMesh || c.isGroup) box.expandByObject(c); });
+        b.mesh.position.copy(save.p); b.mesh.rotation.copy(save.r); b.mesh.updateMatrixWorld(true);
+        const s = ch.scale.x || 1;
+        const front = (ud.zFront || box.max.z) / s;
+        const topY = (box.max.y || 3) / s;
+        const eyeY = Math.max(0.9, Math.min(topY * 0.72, 2.6));
+        const eyeX = Math.min(0.62, (box.max.x / s) * 0.42);
+        L.eyes = [];
+        const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(ud.accentHex || 0xfde047).multiplyScalar(2.2), toneMapped: false, fog: false });
+        eyeMat.__fxPromoted = true;
+        L.eyeMat = eyeMat;
+        L.eyeBase = new THREE.Color(ud.accentHex || 0xfde047).lerp(new THREE.Color(0xfff7c2), 0.4);
+        [-1, 1].forEach((sd) => {
+          const eg = new THREE.Group();
+          eg.position.set(sd * eyeX, eyeY, front + 0.04);
+          const white = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 10), eyeMat);
+          white.scale.set(1, 0.8, 0.45);
+          const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial({ color: 0x0b0b12, fog: false }));
+          pupil.position.z = 0.11;
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.1), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+          brow.position.set(0, 0.26, 0.06);
+          brow.rotation.z = sd * 0.35;
+          eg.add(white, pupil, brow);
+          ch.add(eg);
+          L.eyes.push({ g: eg, pupil, brow, sd });
+        });
+        // Translucent shield bubble for the `shell` persona.
+        if (persona.move === 'shell') {
+          const bm = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+          L.shield = new THREE.Mesh(new THREE.SphereGeometry(6.2, 24, 16), bm);
+          L.shield.position.y = 2.6; L.shield.scale.set(1, 0.7, 1.35);
+          L.shield.userData.noShadow = true;
+          b.mesh.add(L.shield);
+        }
+        L.moveCd = 4.0 + Math.random() * 2;
+      },
+
+      label(b) {
+        const p = b.life ? b.life.persona : getBossPersona(b.spec);
+        return app.lang === 'en' ? p.en : p.ko;
+      },
+
+      trait(spec) {
+        const p = getBossPersona(spec);
+        return app.lang === 'en' ? p.traitEn : p.traitKo;
+      },
+
+      // Damage multiplier for a hit arriving from direction (ux,uz) = boss -> player.
+      damageMult(b, ux, uz) {
+        const L = b.life;
+        if (!L) return 1;
+        let m = 1;
+        const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+        const frontness = ux * fx + uz * fz;
+        if (L.move === 'shell' && L.moveT > 0) {
+          if (frontness > 0.35) { m = 0.35; FXPool.addFloatingText(app.lang === 'en' ? '🛡️ ARMORED!' : '🛡️ 정면 방어!', '#7dd3fc'); }
+          else { m = 1.6; FXPool.addFloatingText(app.lang === 'en' ? '💥 WEAK SPOT!' : '💥 약점 공격!', '#fde047'); }
+        }
+        if (L.stallT > 0) { m *= 1.35; }
+        return m;
+      },
+
+      isAirborne(b) { return !!(b.life && b.life.lift > 1.8); },
+
+      onHit(b, ux, uz, dmg) {
+        const L = b.life;
+        if (!L) return;
+        const k = Math.min(1.6, 0.5 + dmg / 40);
+        // Recoil away from the player in chassis space.
+        const lx = ux * Math.cos(b.yaw) - uz * Math.sin(b.yaw);
+        const lz = ux * Math.sin(b.yaw) + uz * Math.cos(b.yaw);
+        L.rollV += -lx * 2.6 * k;
+        L.pitchV += lz * 2.2 * k;
+        L.squashV += 6.5 * k;
+        L.bounceV += 2.2 * k;
+        L.anger = 1;
+      },
+
+      speedMult(b, dt) {
+        const L = b.life;
+        if (!L) return 1;
+        let m = 1;
+        if (L.broken) m *= 0.92;
+        if (L.stallT > 0) m *= 0.2;
+        if (L.tele > 0) m *= (L.move === 'pounce' ? 0.55 : 0.85);
+        else if (L.moveT > 0) {
+          if (L.move === 'pounce') m *= 1.55;
+          else if (L.move === 'zigzag') m *= 1.12;
+          else if (L.move === 'shell') m *= 0.82;
+          else if (L.move === 'blink') m *= 1.25;
+        }
+        return m;
+      },
+
+      _say(text, color) { FXPool.addFloatingText(text, color || '#fca5a5'); },
+
+      _startMove(b, distToPlayer) {
+        const L = b.life;
+        const mv = L.persona.move;
+        const diff = StageDifficulty.current();
+        if (mv === 'sideswipe') return;           // sideswipe is reactive, see _sideswipe
+        if (mv === 'gust') {
+          const toPx = app.px - b.x, toPz = app.pz - b.z;
+          const behind = -(toPx * Math.sin(b.yaw) + toPz * Math.cos(b.yaw));
+          if (behind < 4 || distToPlayer > 34) { L.moveCd = 1.2; return; }
+        }
+        L.move = mv;
+        L.tele = mv === 'pounce' ? 0.75 : (mv === 'shell' ? 0.45 : 0.6);
+        L.moveT = 0;
+        L.moveCd = diff.bossMoveCd * (0.8 + Math.random() * 0.4);
+        this._say('⚠️ ' + this.label(b) + '!', '#fda4af');
+        SfxBank.play('forcefield_0', { gain: distToPlayer < 40 ? 0.35 : 0.15, rate: mv === 'pounce' ? 0.75 : 1.0 });
+      },
+
+      _execMove(b, edge) {
+        const L = b.life;
+        const mv = L.move;
+        if (mv === 'pounce') { L.moveT = 1.05; L.liftV = 11.5; SfxBank.play('lowboom_0', { gain: 0.35, rate: 1.4 }); }
+        else if (mv === 'zigzag') { L.moveT = 2.4; L.zigT = 0; }
+        else if (mv === 'shell') { L.moveT = 3.2; SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 }); }
+        else if (mv === 'gust') { L.moveT = 1.7; L.gustSide = Math.random() < 0.5 ? -1 : 1; }
+        else if (mv === 'blink') {
+          L.moveT = 1.0;
+          const fromX = b.x, fromZ = b.z;
+          if (edge) {
+            const step = 15 / Math.max(15, edge.len);
+            b.t = Math.max(0.02, Math.min(0.97, b.t + step * b.dir));
+          }
+          SparkFX.burst(fromX, 2.2, fromZ, 0xe879f9, 60, 18, { up: 0.6, hot: 4.5 });
+          SparkFX.flare(fromX, 2.5, fromZ, 0xe879f9, 14, 3, 0.25);
+          FXPool.spawnShockwave(fromX, 0.3, fromZ, 0xe879f9, 8);
+          SfxBank.play('laser_1', { gain: 0.35, rate: 1.4 });
+          if (Math.hypot(fromX - app.px, fromZ - app.pz) < 40) FeelFX.chroma = Math.min(1.6, FeelFX.chroma + 0.8);
+        }
+      },
+
+      // Called from updateRunawayBossAI before the boss position is resolved.
+      updateAI(b, dt, edge, distToPlayer) {
+        const L = b.life;
+        if (!L) return;
+        const hpPct = b.hp / Math.max(1, b.maxHp);
+        // Breakdown 1: part failure at half health.
+        if (!L.broken && hpPct <= 0.5) this._breakPart(b);
+        // Breakdown 2: engine stalls in the last quarter.
+        if (hpPct <= 0.25) {
+          if (L.stallT > 0) {
+            L.stallT -= dt;
+            if (Math.random() < 0.5) FXPool.spawnDamageSmoke(b.x, b.y + 2.4, b.z, 0x111827);
+            if (Math.random() < 0.3) SparkFX.burst(b.x, 2.0, b.z, 0xffb347, 6, 8, { up: 0.8 });
+          } else {
+            L.stallCd -= dt;
+            if (L.stallCd <= 0 && !L.move) {
+              L.stallCd = 6.5 + Math.random() * 3;
+              L.stallT = 1.2;
+              this._say(app.lang === 'en' ? '⚙️ ENGINE STALL! RAM IT NOW!' : '⚙️ 몬스터 엔진 정지! 지금 들이받아!', '#fde047');
+              SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.5, rate: 0.6 });
+            }
+          }
+        }
+        // Signature moves.
+        if (L.tele > 0) {
+          L.tele -= dt;
+          L.anger = 1;
+          if (L.tele <= 0) this._execMove(b, edge);
+        } else if (L.moveT > 0) {
+          L.moveT -= dt;
+          if (L.move === 'zigzag' && edge) {
+            L.zigT -= dt;
+            if (L.zigT <= 0) {
+              L.zigT = 0.34;
+              L.zigSide = -(L.zigSide || 1);
+              b.targetLaneOffset = L.zigSide * edge.halfW * 0.82;
+              b.evadeTimer = Math.max(b.evadeTimer || 0, 0.3);
+              b.evadeTargetLane = b.targetLaneOffset;
+              FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x0f172a);
+            }
+          }
+          if (L.move === 'gust') this._gust(b, dt);
+          if (L.moveT <= 0) { L.move = null; }
+        } else if (L.stallT <= 0 && distToPlayer < 48) {
+          L.moveCd -= dt;
+          if (L.moveCd <= 0) this._startMove(b, distToPlayer);
+        }
+        if (L.persona.move === 'sideswipe') this._sideswipe(b, dt, edge);
+        if (L.shield) {
+          const want = (L.move === 'shell' && L.moveT > 0) ? 0.22 : 0;
+          const m = L.shield.material;
+          m.opacity += (want - m.opacity) * Math.min(1, dt * 8);
+          L.shield.visible = m.opacity > 0.01;
+          L.shield.rotation.y += dt * 1.2;
+        }
+      },
+
+      _gust(b, dt) {
+        const toPx = app.px - b.x, toPz = app.pz - b.z;
+        const d = Math.hypot(toPx, toPz);
+        if (d > 36 || app.superDashTimer > 0 || app.hyperWarpTimer > 0) return;
+        const L = b.life;
+        const rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
+        const push = 12 * (1 - d / 40) * L.gustSide;
+        PhysicsArena.impVx = (PhysicsArena.impVx || 0) + rx * push * dt * 3;
+        PhysicsArena.impVz = (PhysicsArena.impVz || 0) + rz * push * dt * 3;
+        app.speed *= Math.pow(0.86, dt);
+        if (Math.random() < 0.7) {
+          const theme = b.spec && b.spec.cityTheme;
+          const hex = theme === 'sg_merlion' ? 0x67e8f9 : 0xf1f5f9;
+          SparkFX.burst(app.px - rx * L.gustSide * 6, 1.5 + Math.random() * 2, app.pz - rz * L.gustSide * 6, hex, 4, 16,
+            { up: 0.05, dirX: rx * L.gustSide * 2.2, dirZ: rz * L.gustSide * 2.2, spread: 0.3, hot: 1.6 });
+        }
+        FeelFX.rollTrauma = Math.min(0.35, FeelFX.rollTrauma + dt * 0.6);
+      },
+
+      _sideswipe(b, dt, edge) {
+        const L = b.life;
+        L.swipeCd = (L.swipeCd || 0) - dt;
+        const toPx = app.px - b.x, toPz = app.pz - b.z;
+        const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+        const along = toPx * fx + toPz * fz;
+        const lat = toPx * fz - toPz * fx;
+        if (!L.swipeT && L.swipeCd <= 0 && Math.abs(along) < 6 && Math.abs(lat) > 3 && Math.abs(lat) < 10 && app.mode === 'driving') {
+          L.swipeT = 0.95; L.swipeDir = Math.sign(lat); L.anger = 1;
+          this._say(app.lang === 'en' ? '⚠️ ' + this.label(b) + '! BACK OFF!' : '⚠️ ' + this.label(b) + '! 옆에서 빠져!', '#fda4af');
+          SfxBank.play('forcefield_0', { gain: 0.3, rate: 1.3 });
+        }
+        if (L.swipeT > 0) {
+          L.swipeT -= dt;
+          if (L.swipeT < 0.5 && edge) {
+            // Lunge toward the player's side.
+            b.evadeTimer = Math.max(b.evadeTimer || 0, 0.2);
+            b.evadeTargetLane = -L.swipeDir * b.dir * edge.halfW * 0.9;
+            b.targetLaneOffset = b.evadeTargetLane;
+            const d = Math.hypot(toPx, toPz);
+            const pr = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
+            if (d < pr + 4.0 && !L.swipeHit && app.superDashTimer <= 0 && app.hyperWarpTimer <= 0 && app.py < 2.5) {
+              L.swipeHit = true;
+              const ux = toPx / Math.max(0.1, d), uz = toPz / Math.max(0.1, d);
+              PhysicsArena.impVx = ux * 16; PhysicsArena.impVz = uz * 16;
+              PhysicsArena.addImpactFeedback(app.px - ux * pr, 1.2, app.pz - uz * pr, 0.9, '#f87171', 'vehicle', ux, 0.7);
+              PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.6);
+            }
+          }
+          if (L.swipeT <= 0) { L.swipeT = 0; L.swipeHit = false; L.swipeCd = StageDifficulty.current().bossMoveCd * 0.6; }
+        }
+      },
+
+      _breakPart(b) {
+        const L = b.life;
+        L.broken = true;
+        b.mesh.updateMatrixWorld(true);
+        const rigs = L.wheelRigs;
+        const ud = b.mesh.userData;
+        let partWorld = null, side = 1;
+        if (rigs.length > 0) {
+          const rig = rigs.find((r) => !r.front) || rigs[0];
+          side = rig.side;
+          partWorld = rig.wheel.getWorldPosition(new THREE.Vector3());
+          rig.wheel.visible = false;
+          const fly = new THREE.Group();
+          rig.wheel.children.forEach((c) => fly.add(c.clone()));
+          if (rig.wheel.isMesh) fly.add(new THREE.Mesh(rig.wheel.geometry, rig.wheel.material));
+          fly.scale.setScalar(1.92);
+          fly.position.copy(partWorld);
+          cityWorldGroup.add(fly);
+          world.flyingArmorParts.push({ mesh: fly, vx: Math.cos(b.yaw) * side * 14, vy: 11, vz: -Math.sin(b.yaw) * side * 14, rx: 9, ry: 3, rz: 12, life: 6 });
+          rig.lost = true;
+        } else if (ud.legs && ud.legs.length) {
+          const lg = ud.legs[ud.legs.length - 1];
+          side = lg.sideSign;
+          lg.broken = true;
+          partWorld = lg.hipPivot.getWorldPosition(new THREE.Vector3());
+        }
+        L.brokeSide = side;
+        if (partWorld) {
+          SparkFX.burst(partWorld.x, partWorld.y + 0.5, partWorld.z, 0xffb347, 70, 16, { up: 0.6, hot: 4.2 });
+          FXPool.spawnBurst(partWorld.x, partWorld.y, partWorld.z, 0xf97316, 26);
+        }
+        SoundStudio.playHeavyMetalCrash(1.2, false);
+        this._say(app.lang === 'en' ? (rigs.length ? '🛞 WHEEL OFF! IT\'S LIMPING!' : '🦿 LEG BROKEN! IT\'S LIMPING!') : (rigs.length ? '🛞 바퀴 이탈! 몬스터가 휘청인다!' : '🦿 다리 파손! 몬스터가 절뚝인다!'), '#fb923c');
+      },
+
+      // Visual animation, called at the end of updateRunawayBossAI and in the intro.
+      animate(b, dt, nowSec) {
+        const L = b.life;
+        if (!L || !b.mesh || dt <= 0) return;
+        const ud = b.mesh.userData;
+        const ch = ud.chassis;
+        L.t += dt;
+        // Velocity in boss space
+        const vx = (b.x - L.px) / dt, vz = (b.z - L.pz) / dt;
+        L.px = b.x; L.pz = b.z;
+        const sy = Math.sin(b.yaw), cy = Math.cos(b.yaw);
+        const fwd = Math.max(-60, Math.min(60, vx * sy + vz * cy));
+        let dyaw = b.yaw - L.prevYaw;
+        while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+        while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+        L.prevYaw = b.yaw;
+        L.yawRate += ((dyaw / dt) - L.yawRate) * Math.min(1, dt * 6);
+        const accRaw = (fwd - L.prevFwd) / dt;
+        L.prevFwd = fwd;
+        L.acc += (Math.max(-40, Math.min(40, accRaw)) - L.acc) * Math.min(1, dt * 5);
+        const spdN = Math.min(1.4, Math.abs(fwd) / 25);
+
+        // Springs (critically damped-ish)
+        const spring = (x, v, target, k, c) => { const a = k * (target - x) - c * v; v += a * dt; x += v * dt; return [x, v]; };
+        const crouch = (L.tele > 0 && L.move === 'pounce') ? 1 : 0;
+        const pitchT = Math.max(-0.14, Math.min(0.14, -L.acc * 0.006)) + crouch * 0.12;
+        const rollT = Math.max(-0.16, Math.min(0.16, L.yawRate * fwd * 0.010)) + L.brokeSide * (L.broken ? 0.07 : 0);
+        [L.pitch, L.pitchV] = spring(L.pitch, L.pitchV, pitchT, 90, 11);
+        [L.roll, L.rollV] = spring(L.roll, L.rollV, rollT, 90, 11);
+        [L.squash, L.squashV] = spring(L.squash, L.squashV, crouch * 0.18 + (L.move === 'shell' && L.moveT > 0 ? 0.1 : 0), 160, 12);
+        const walker = ud.legs && ud.legs.length > 0 && (!ud.wheels || ud.wheels.length === 0);
+        const roadBuzz = (ud.wheels && ud.wheels.length) ? Math.sin(L.t * 23.0) * 0.018 * spdN + Math.sin(L.t * 9.1) * 0.03 * spdN : 0;
+        [L.bounce, L.bounceV] = spring(L.bounce, L.bounceV, roadBuzz, 120, 9);
+
+        // Pounce arc
+        if (L.move === 'pounce' && L.moveT > 0) {
+          L.liftV -= 24 * dt;
+          L.lift = Math.max(0, L.lift + L.liftV * dt);
+          if (L.lift <= 0 && L.liftV < 0) this._land(b);
+        } else if (L.lift > 0) {
+          L.liftV -= 30 * dt; L.lift = Math.max(0, L.lift + L.liftV * dt);
+          if (L.lift <= 0) this._land(b);
+        }
+
+        // Legs: stance/swing gait with planted feet
+        let stepBob = 0;
+        if (ud.legs && ud.legs.length) {
+          const stride = 2.6;
+          L.gait += (Math.abs(fwd) / stride) * Math.PI * dt + dt * 1.6;
+          ud.legs.forEach((lg, i) => {
+            const ph = L.gait + (lg.phaseOffset || 0);
+            const u = ((ph / (Math.PI * 2)) % 1 + 1) % 1;
+            const A = 0.32 + 0.22 * Math.min(1, spdN);
+            let swingY, lift;
+            if (u < 0.6) { const s = u / 0.6; swingY = A - 2 * A * s; lift = 0; }
+            else { const s = (u - 0.6) / 0.4; swingY = -A + 2 * A * (s * s * (3 - 2 * s)); lift = Math.sin(s * Math.PI); }
+            if (lg.broken) { swingY *= 0.2; lift = 0.15 + Math.sin(L.t * 3) * 0.05; }
+            // swingY = foot forwardness (+front); rotation signs mirror per side.
+            lg.hipPivot.rotation.y = -swingY * lg.sideSign;
+            lg.hipPivot.rotation.z = lg.sideSign * (lift * 0.5 - 0.04) + (lg.broken ? lg.sideSign * 0.45 : 0);
+            lg.shinPivot.rotation.z = -lg.sideSign * lift * 0.6;
+            const stance = u < 0.6;
+            if (stance && L.lastStance[i] === false && !lg.broken) this._footfall(b, lg, i);
+            L.lastStance[i] = stance;
+            stepBob += lift;
+          });
+          stepBob = (stepBob / ud.legs.length) * (walker ? 0.22 : 0.1);
+        }
+
+        // Wheels: steering, independent suspension travel
+        const steer = Math.max(-0.45, Math.min(0.45, L.yawRate * 0.42 + (b.evadeLatVel || 0) * 0.02));
+        L.wheelRigs.forEach((r) => {
+          if (r.lost) return;
+          if (r.front) r.pivot.rotation.y = steer;
+          r.pivot.position.y = r.restY + Math.sin(L.t * (11 + r.ph) + r.ph) * 0.035 * spdN - (r.front ? L.pitch : -L.pitch) * 0.4;
+        });
+
+        // Apply to chassis (local space under the AI-driven root)
+        ch.rotation.x = L.pitch;
+        ch.rotation.z = L.roll;
+        const breathe = Math.sin(L.t * 2.4) * 0.012;
+        const sq = L.squash;
+        ch.scale.set(1.92 * (1 + sq * 0.5), 1.92 * (1 - sq + breathe), 1.92 * (1 + sq * 0.5));
+        ch.position.y = L.bounce + stepBob + L.lift / 1.0 - sq * 0.6;
+
+        // Head tracks the player; jaws/heads chomp when angry
+        const hasHead = b.spec && (b.spec.kind === 'tiger_chariot' || b.spec.kind === 'turtle_mech');
+        if (hasHead && ud.hoodPivot && ud.hoodPivot.children.length) {
+          const toPx = app.px - b.x, toPz = app.pz - b.z;
+          const lx = toPx * cy - toPz * sy, lz = toPx * sy + toPz * cy;
+          const look = Math.max(-0.55, Math.min(0.55, Math.atan2(lx, Math.max(1, Math.abs(lz))) * (lz < 0 ? -0.5 : 1)));
+          ud.hoodPivot.rotation.y += (look - ud.hoodPivot.rotation.y) * Math.min(1, dt * 4);
+          ud.hoodPivot.rotation.x = L.anger > 0.3 ? -0.18 * Math.abs(Math.sin(L.t * 14)) : Math.sin(L.t * 1.7) * 0.04;
+        }
+
+        // Eyes: blink, look, rage colour
+        L.anger = Math.max(0, L.anger - dt * 0.6);
+        L.blinkT -= dt;
+        if (L.blinkT <= 0) { L.eyeClose = 0.14; L.blinkT = 2.2 + Math.random() * 3.5; }
+        if (L.eyeClose > 0) L.eyeClose -= dt;
+        const stalled = L.stallT > 0;
+        const angry = L.tele > 0 || (L.swipeT > 0) || L.anger > 0.6;
+        const eyeCol = this._v;
+        if (stalled) eyeCol.set(Math.sin(L.t * 30) > 0 ? 1.2 : 0.1, 0.1, 0.1);
+        else if (angry) eyeCol.set(3.2, 0.25, 0.2);
+        else eyeCol.set(L.eyeBase.r * 2.0, L.eyeBase.g * 2.0, L.eyeBase.b * 2.0);
+        L.eyeMat.color.setRGB(eyeCol.x, eyeCol.y, eyeCol.z);
+        const toPx2 = app.px - b.x, toPz2 = app.pz - b.z;
+        const latP = Math.max(-1, Math.min(1, (toPx2 * cy - toPz2 * sy) / 20));
+        L.eyes.forEach((e) => {
+          e.g.scale.y = L.eyeClose > 0 ? 0.12 : (angry ? 0.8 : 1);
+          e.pupil.position.x = latP * 0.08;
+          e.brow.rotation.z = e.sd * (angry ? 0.55 : 0.2);
+          e.brow.position.y = angry ? 0.2 : 0.26;
+        });
+
+        // Broken corner sparks while moving
+        if (L.broken && spdN > 0.2) {
+          L.sparkClock -= dt;
+          if (L.sparkClock <= 0) {
+            L.sparkClock = 0.06;
+            const rx = Math.cos(b.yaw) * L.brokeSide * 2.4, rz = -Math.sin(b.yaw) * L.brokeSide * 2.4;
+            SparkFX.burst(b.x + rx - sy * 2.4, 0.3, b.z + rz - cy * 2.4, 0xffb347, 3, 7, { up: 0.3, dirX: -sy, dirZ: -cy, spread: 0.6, hot: 3.6 });
+          }
+        }
+      },
+
+      _land(b) {
+        const L = b.life;
+        L.lift = 0; L.liftV = 0;
+        L.squashV += 5; L.bounceV -= 2;
+        FXPool.spawnShockwave(b.x, 0.25, b.z, 0xfacc15, 13);
+        FXPool.spawnBurst(b.x, 0.6, b.z, 0xd6d3d1, 26);
+        SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.6, rate: 1.1 });
+        const d = Math.hypot(app.px - b.x, app.pz - b.z);
+        if (d < 30) FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + (1 - d / 30) * 0.8);
+        if (d < 8.5 && app.mode === 'driving' && app.py < 1.2 && app.superDashTimer <= 0 && app.hyperWarpTimer <= 0) {
+          const ux = (app.px - b.x) / Math.max(0.1, d), uz = (app.pz - b.z) / Math.max(0.1, d);
+          PhysicsArena.impVx = ux * 14; PhysicsArena.impVz = uz * 14;
+          PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.5);
+        }
+      },
+
+      _footfall(b, lg, i) {
+        const d = Math.hypot(app.px - b.x, app.pz - b.z);
+        if (d > 70) return;
+        lg.hipPivot.getWorldPosition(this._v);
+        const fx = this._v.x + Math.cos(b.yaw) * lg.sideSign * 1.4, fz = this._v.z - Math.sin(b.yaw) * lg.sideSign * 1.4;
+        FXPool.spawnDriftPuff(fx, 0.25, fz, 0xd6d3d1);
+        if (i % 2 === 0) {
+          SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: Math.max(0, 0.22 * (1 - d / 70)), rate: 0.45, lowpass: 900 });
+          if (d < 22) FeelFX.rollTrauma = Math.min(0.5, FeelFX.rollTrauma + 0.05);
+        }
+      }
+    };

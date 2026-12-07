@@ -236,6 +236,37 @@
       box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.92), 0 0 8px rgba(250,204,21,0.85);
     }
 
+    .skill-btn {
+      position: relative;
+      background: conic-gradient(rgba(251, 191, 36, 0.95) var(--cd, 100%), rgba(30, 20, 10, 0.88) 0);
+      border: 3px solid #663916;
+      box-shadow: inset 0 2px 0 #fffaf0, 0 5px 0 #3a1b05;
+      color: #fff7ed;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: transform 0.12s;
+    }
+    .skill-btn.skill-ready { box-shadow: 0 0 0 3px #fde047, 0 0 18px #facc15, 0 5px 0 #3a1b05; animation: skillReady 1.2s ease-in-out infinite; }
+    .skill-btn:active { transform: scale(0.94); }
+    .skill-indicator { pointer-events: none; }
+    .skill-btn.hidden { display: none; }
+    .mobile-ctl button.pressed { transform: translateY(3px) scale(0.96); filter: brightness(1.12); }
+    .skill-indicator.skill-fired { animation: skillFired 0.35s ease-out; }
+    @keyframes skillFired { 0% { transform: scale(1.35); filter: brightness(1.8); } 100% { transform: scale(1); filter: none; } }
+    .skill-cd-label { font-size: 9px; line-height: 1; margin-top: 2px; text-shadow: 0 1px 0 #000; white-space: nowrap; max-width: 4.2rem; overflow: hidden; }
+    @keyframes skillReady { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+    .coach-pulse { animation: coachPulse 0.8s ease-in-out infinite; box-shadow: 0 0 0 4px #f43f5e, 0 0 24px #fb7185 !important; }
+    @keyframes coachPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+    .mobile-ctl button { touch-action: none; -webkit-user-select: none; user-select: none; }
+    /* Compact HUD for touch screens that are short (landscape phones): thumbs own the bottom corners. */
+    body.touch-ui.short-h #mSteerPad { bottom: max(10px, env(safe-area-inset-bottom)); left: max(10px, env(safe-area-inset-left)); }
+    body.touch-ui.short-h #mActionPad { bottom: max(10px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)); }
+    body.touch-ui.short-h .hud-radar { display: none !important; }
+    body.touch-ui.short-h #camSwitchBtn, body.touch-ui.short-h #hudSoundToggleWrap, body.touch-ui.short-h #liveCommentaryBar { display: none !important; }
+    body.touch-ui.short-h #hudTachoCard { left: 50% !important; right: auto !important; bottom: 6px !important; transform: translateX(-50%) scale(0.72); transform-origin: bottom center; min-width: 0 !important; }
+    body.touch-ui.short-h #hudBossCard { transform: scale(0.74); transform-origin: top left; }
+    body.touch-ui.short-h .hud-topright { transform: scale(0.74); transform-origin: top right; }
+    body.touch-ui.short-h #coachOverlay { top: 34%; transform: translateX(-50%) scale(0.85); }
+    body.touch-ui.short-h #openingSkillCue { display: none !important; }
     .mount-choice {
       background: linear-gradient(180deg, #f5e6cb 0%, #dec499 100%);
       border: 3px solid #663916;
@@ -531,6 +562,13 @@
           <span id="uiPlayBtnText" class="font-luxury font-black text-sm sm:text-base tracking-widest text-amber-100">START</span>
         </button>
       </div>
+      <!-- Selected mount: active skill, passive trait and star stats -->
+      <div id="mountSkillInfo" class="rounded-2xl px-3 py-1.5 bg-amber-950/85 border-2 border-amber-400/70 text-amber-100 text-[11px] font-black flex flex-wrap items-center gap-x-3 gap-y-0.5 shadow-md">
+        <span class="font-arcade text-amber-300" data-msi-skill>🔥 니트로 램</span>
+        <span class="text-amber-100/90" data-msi-desc></span>
+        <span class="text-emerald-300" data-msi-passive></span>
+        <span class="text-sky-300 tracking-tight" data-msi-stat></span>
+      </div>
     </div>
   </div>
 
@@ -624,7 +662,7 @@
     </div>
 
     <!-- TOP-RIGHT: PROMINENT PLAYER MY HP GAUGE + HEARTS + PAUSE/CAM/SOUND! -->
-    <div class="fixed top-3 right-3 sm:top-4 sm:right-4 flex flex-col items-end gap-2 pointer-events-auto">
+    <div class="hud-topright fixed top-3 right-3 sm:top-4 sm:right-4 flex flex-col items-end gap-2 pointer-events-auto">
       <div class="flex items-start gap-2">
         <div id="hudPlayerHpCard" class="tan-panel rounded-2xl px-3.5 py-2 min-w-[196px] sm:min-w-[254px] shadow-2xl"
              data-tip-ko="나의 체력 게이지(MY HP)! 도로의 ? 아이템 박스에서 하트(+1)를 회복할 수 있습니다"
@@ -674,20 +712,34 @@
       <div id="transientSub" class="text-[10px] font-black text-amber-800"></div>
     </div>
 
-    <!-- Mobile Touch Controls -->
-    <div class="fixed bottom-40 left-3 flex gap-1.5 pointer-events-auto md:hidden">
-      <button id="mLeftBtn" type="button" class="gold-btn w-12 h-12 rounded-2xl font-arcade text-base">◀</button>
-      <button id="mRightBtn" type="button" class="gold-btn w-12 h-12 rounded-2xl font-arcade text-base">▶</button>
+    <!-- Mobile Touch Controls: big thumb zones, auto-gas by default (GO hidden).
+         The mount skill has no button of its own: press ◀ and ▶ together (one thumb across both). -->
+    <div id="mSteerPad" class="mobile-ctl hidden fixed bottom-36 left-2 flex-col items-center gap-1.5 pointer-events-auto">
+      <div id="mSkillBtn" class="skill-btn skill-indicator w-14 h-14 rounded-full font-arcade text-lg select-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">◀+▶</span></div>
+      <div class="flex gap-1.5">
+        <button id="mLeftBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">◀</button>
+        <button id="mRightBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">▶</button>
+      </div>
     </div>
-    <div class="fixed bottom-40 right-3 flex gap-1.5 pointer-events-auto md:hidden">
-      <button id="mJumpBtn" type="button" class="gold-btn px-3 h-12 rounded-2xl font-arcade text-xs">⬆</button>
-      <button id="mBoostBtn" type="button" class="gold-btn px-3 h-12 rounded-2xl font-arcade text-xs">⚡</button>
-      <button id="mBrakeBtn" type="button" class="gold-btn w-11 h-12 rounded-2xl font-arcade text-xs">▼</button>
-      <button id="mGasBtn" type="button" class="gold-btn w-14 h-12 rounded-2xl font-arcade text-sm">GO</button>
+    <div id="mActionPad" class="mobile-ctl hidden fixed bottom-36 right-2 grid-cols-2 gap-2 pointer-events-auto">
+      <button id="mBoostBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⚡</button>
+      <button id="mJumpBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⬆</button>
+      <button id="mBrakeBtn" type="button" class="gold-btn col-span-2 h-11 rounded-2xl font-arcade text-sm select-none">▼</button>
+      <button id="mGasBtn" type="button" class="hidden gold-btn col-span-2 h-12 rounded-2xl font-arcade text-sm select-none">GO</button>
+    </div>
+    <!-- Desktop skill gauge (not a button): ← + → together, or E -->
+    <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">← + →</span></div>
+
+    <!-- First-run coach -->
+    <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl max-w-[92vw] pointer-events-auto">
+      <span data-coach-badge class="red-ribbon px-2.5 py-1 rounded-xl font-arcade text-sm whitespace-nowrap">SPACE</span>
+      <span data-coach-msg class="font-ko-title text-sm sm:text-base text-amber-950"></span>
+      <span data-coach-step class="text-[10px] font-black text-amber-800 whitespace-nowrap"></span>
+      <button id="coachSkipBtn" type="button" class="text-[10px] font-black text-amber-900 underline whitespace-nowrap">SKIP</button>
     </div>
 
     <!-- BOTTOM-LEFT: WOOD & GOLD RIM RADAR -->
-    <div class="fixed bottom-3 left-3 sm:bottom-4 sm:left-4 wood-panel rounded-full p-1.5 pointer-events-auto"
+    <div class="hud-radar fixed bottom-3 left-3 sm:bottom-4 sm:left-4 wood-panel rounded-full p-1.5 pointer-events-auto"
          data-tip-ko="실시간 도시 레이더 (붉은 점: 도주 중인 빌런 몬스터)"
          data-tip-en="Live City Radar (Pulsing red dot: Runaway Villain)">
       <canvas id="openWorldMapCanvas" width="164" height="164" class="w-28 h-28 sm:w-36 sm:h-36 rounded-full block"></canvas>
@@ -700,6 +752,7 @@
       <div class="flex items-center justify-between gap-1 mb-1">
         <div id="hudSurfaceBadge" class="px-2 py-0.5 rounded-lg text-[10px] font-arcade bg-slate-800 text-amber-100 border border-amber-400/40 truncate">🛣️ ASPHALT</div>
         <div id="hudPenaltyPill" class="hidden red-ribbon rounded-lg px-2 py-0.5 text-[10px] font-arcade text-center">SLOW!</div>
+        <div id="hudConditionBadge" class="hidden text-[9px] font-black px-1.5 py-0.5 rounded border"></div>
       </div>
 
       <div class="flex items-baseline justify-between gap-2">
@@ -795,6 +848,10 @@
           <span class="font-arcade text-xs text-amber-100">✨ GRAPHICS</span>
           <button id="optGfxToggleBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">AUTO</button>
         </div>
+        <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span class="font-arcade text-xs text-amber-100">🦶 AUTO GAS</span>
+          <button id="optAutoGasBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">OFF</button>
+        </div>
       </div>
 
       <div class="space-y-2.5">
@@ -808,6 +865,26 @@
   <!-- ===================================================================== -->
   <!-- WINDOW 5: 3-STAR WOOD RESULT MODAL                                    -->
   <!-- ===================================================================== -->
+  <!-- Stage transit card (shown over the globe during the plane flight) -->
+    <div id="transitCard" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 tan-panel rounded-3xl px-5 py-3 w-[min(92vw,26rem)] shadow-2xl pointer-events-auto">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-arcade text-amber-700 text-xs" data-tc-stage>STAGE 2</span>
+        <span class="font-arcade text-lg text-amber-500 drop-shadow-[0_2px_0_#3b1704]">MISSION COMPLETE!</span>
+        <span class="text-lg" data-tc-stars>⭐⭐⭐</span>
+      </div>
+      <div class="font-ko-title text-sm text-amber-950 truncate" data-tc-title></div>
+      <div class="flex items-center justify-between text-xs font-black text-amber-900 mt-0.5">
+        <span>⏱ <span data-tc-time></span></span>
+        <span data-tc-delta></span>
+      </div>
+      <div class="mt-1.5 font-ko-title text-sm text-sky-900" data-tc-next></div>
+      <div class="mt-1.5 h-2 rounded-full bg-amber-900/25 overflow-hidden"><div data-tc-bar class="h-full bg-gradient-to-r from-sky-400 to-amber-400" style="width:0%"></div></div>
+      <div class="mt-2 flex items-center justify-end gap-2">
+        <button id="transitRetryBtn" type="button" class="wood-round-btn rounded-xl px-3 py-1 text-xs font-black">↻ 다시</button>
+        <button id="transitGlobeBtn" type="button" class="wood-round-btn rounded-xl px-3 py-1 text-xs font-black">🌍 지구본</button>
+      </div>
+    </div>
+
   <div id="stageFinishModal" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div id="resultPosterBox" class="wood-panel rounded-3xl max-w-sm w-full pt-4 pb-5 px-5 text-center relative">
       <div id="resStarsRow" class="flex items-end justify-center gap-2 -mt-10 mb-2">

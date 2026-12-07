@@ -193,6 +193,7 @@
     }
 
     function applyLanguageUI() {
+      if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
 
@@ -240,6 +241,12 @@
       const bSpec = getEffectiveBossSpec(city);
       document.getElementById('lobbyBossSpdBar').style.width = `${bSpec.spdPct || 90}%`;
       document.getElementById('lobbyBossArmBar').style.width = `${bSpec.armPct || 86}%`;
+      let tr = document.getElementById('lobbyBossTrait');
+      if (!tr) {
+        const nm = document.getElementById('lobbyBossName');
+        if (nm) { tr = document.createElement('div'); tr.id = 'lobbyBossTrait'; tr.className = 'text-[10px] font-black text-amber-300 leading-tight mt-0.5'; nm.insertAdjacentElement('afterend', tr); }
+      }
+      if (tr) tr.textContent = `⚠️ ${BossLife.trait(bSpec)}`;
     }
 
     function renderCityChips() {
@@ -363,6 +370,13 @@
       const clkEl = document.getElementById('liveLocalClockText');
       const wthEl = document.getElementById('liveWeatherDetailText');
       if (clkEl) clkEl.textContent = fallbackClk.formatted;
+      // The city's local clock is known offline too: always play in its real time of day.
+      if (applyImmediately || app.liveSyncEnabled) {
+        app.timeIdx = 3;
+        TIME_MODES[3].label = fallbackClk.formatted;
+        if (!app._liveWeatherCity || app._liveWeatherCity !== city.id) { app.weatherIdx = 0; LiveAtmosphere.setLiveWeather(null); }
+        applyTimeAndWeatherVisuals();
+      }
 
       try {
         const ctrl = new AbortController();
@@ -377,6 +391,8 @@
           const clk = computeLocalClockFromOffset(app.liveUtcOffsetSec);
           app.liveTempC = typeof cur.temperature_2m === 'number' ? cur.temperature_2m : 18.0;
           const mapped = mapWmoWeatherCode(typeof cur.weather_code === 'number' ? cur.weather_code : 0);
+          LiveAtmosphere.setLiveWeather(typeof cur.weather_code === 'number' ? cur.weather_code : 0);
+          app._liveWeatherCity = city.id;
 
           if (clkEl) clkEl.textContent = clk.formatted;
           if (wthEl) wthEl.textContent = `${mapped.desc}${app.liveTempC.toFixed(0)}°`;
@@ -410,6 +426,7 @@
         else if (wm.id === 'snow') { mat.color.setHex(0xffffff); mat.size = 0.56; }
       }
       updateDynamicSunAndSky();
+      LiveAtmosphere.apply();
     }
 
     function updateDynamicSunAndSky() {
@@ -470,7 +487,7 @@
             sunDir: updateDynamicSunAndSky._sd.set(sx, sy, sz), sunColor: isNight ? 0xdbeafe : sunCol,
             cloud: isNight ? 0x3a4a6b : (isDusk ? 0xffd2b0 : 0xffffff),
             cloudShade: isNight ? 0x141d33 : (isDusk ? 0x8a5a7a : (overcast ? 0x7d8794 : 0xa9bfd8)),
-            night: isNight ? 1 : 0, cover: overcast ? 0.28 : 0.5
+            night: isNight ? 1 : 0, cover: overcast ? 0.28 : (LiveAtmosphere.cloudy ? 0.36 : 0.5)
           });
           fogHex = horC.clone().lerp(new THREE.Color(fogHex), 0.5).getHex();
         } else {
@@ -597,8 +614,16 @@
         openGrandEndingCreditsModal();
         return;
       }
-      app.mode = 'stageClear';
       const p = app.pendingWinPoster;
+      if (p && app.lastRunWon) {
+        // Straight on to the next city: plane flight on the globe while it loads.
+        const nextC = ensureLockedRandomRegion();
+        if (nextC && nextC.id !== app.activeCity.id) {
+          StageTransit.begin(app.activeCity, nextC);
+          return;
+        }
+      }
+      app.mode = 'stageClear';
       if (p) {
         showResultPoster(p.stars, p.stamp, p.title, p.curVal, p.deltaMsg, true);
       }
@@ -873,9 +898,64 @@
       if (hudBest) hudBest.textContent = (isFinite(best) && best > 0) ? `⭐ ${fmtSec(best)}` : '⭐ --';
     }
 
+    // Touch controls follow the input device, not the screen width (landscape phones are > 768px wide).
+    function applyInputLayout() {
+      const touch = CoachTutorial.isTouch();
+      const steer = document.getElementById('mSteerPad');
+      const act = document.getElementById('mActionPad');
+      const sk = document.getElementById('hudSkillBtn');
+      if (steer) { steer.classList.toggle('hidden', !touch); steer.classList.toggle('flex', touch); }
+      if (act) { act.classList.toggle('hidden', !touch); act.classList.toggle('grid', touch); }
+      if (sk) { sk.classList.toggle('hidden', touch); sk.classList.toggle('flex', !touch); }
+      document.body.classList.toggle('touch-ui', touch);
+      document.body.classList.toggle('short-h', window.innerHeight < 560);
+    }
+
+    // Short landscape screens: shrink lobby panels so START stays on screen.
+    function fitLobbyToViewport() {
+      const ui = document.getElementById('globeLobbyUI');
+      if (!ui) return;
+      const kids = Array.from(ui.children);
+      kids.forEach((k) => { k.style.zoom = ''; });
+      const mid = kids[1];
+      if (mid) mid.classList.remove('hidden');
+      const need = kids.reduce((s, k) => s + k.getBoundingClientRect().height, 0) + 24;
+      const avail = window.innerHeight;
+      if (need <= avail) return;
+      let z = avail / need;
+      if (z < 0.78 && mid) {
+        mid.classList.add('hidden');
+        const need2 = kids.reduce((s, k) => s + (k === mid ? 0 : k.getBoundingClientRect().height), 0) + 24;
+        z = Math.min(1, avail / need2);
+      }
+      z = Math.max(0.6, z);
+      kids.forEach((k) => { if (k !== mid || !mid.classList.contains('hidden')) k.style.zoom = String(z.toFixed(3)); });
+    }
+
+    function syncAutoGasUI() {
+      const gas = document.getElementById('mGasBtn');
+      if (gas) gas.classList.toggle('hidden', !!app.autoGas);
+      const opt = document.getElementById('optAutoGasBtn');
+      if (opt) opt.textContent = app.autoGas ? 'ON' : 'OFF';
+    }
+
+    function syncMountSkillInfo() {
+      const box = document.getElementById('mountSkillInfo');
+      const d = MOUNT_SKILLS[app.mountId];
+      if (!box || !d) return;
+      const en = app.lang === 'en';
+      const chord = CoachTutorial.isTouch() ? '◀+▶' : '←+→';
+      box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'SKILL' : '스킬'} (${chord}): ${en ? d.en : d.ko}`;
+      box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
+      box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
+      box.querySelector('[data-msi-stat]').textContent = en ? d.statEn : d.statKo;
+    }
+
     function pickMount(mId, playSfx) {
       if (!MOUNTS[mId]) return;
       app.mountId = mId;
+      syncMountSkillInfo();
+      MountSkills.syncButton();
       Object.keys(mountMeshes).forEach((k) => { mountMeshes[k].visible = (k === mId); });
       document.querySelectorAll('.mount-choice').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.mount === mId);
@@ -922,7 +1002,7 @@
       document.getElementById('introBossIcon').textContent = bSpec.emoji;
       document.getElementById('introCityBadge').textContent = `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`;
       document.getElementById('introBossTitle').textContent = getBossDisplayName(bSpec);
-      document.getElementById('introMissionCallout').textContent = d.introMission;
+      document.getElementById('introMissionCallout').textContent = `${d.introMission} · ⚠️ ${BossLife.trait(bSpec)}`;
       document.getElementById('introPhaseTag').textContent = `STAGE ${(app.currentStageStep || 0) + 1}`;
       document.getElementById('bossIntroOverlay').classList.remove('hidden');
 
@@ -936,6 +1016,8 @@
       syncHudActionPills();
       renderTopRightHearts();
 
+      // Road tutorial boards are depth-test-free sprites; keep them out of the intro shot.
+      [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = false; });
       app.mode = 'bossIntro';
       app.bossIntroDuration = 4.35;
       app.bossIntroTimer = 4.35;
@@ -950,6 +1032,10 @@
 
     function finishBossIntroAndStartChase() {
       if (app.mode !== 'bossIntro') return;
+      MountSkills.reset();
+      PlayerCondition.reset();
+      CoachTutorial.begin();
+      [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = true; });
       document.getElementById('bossIntroOverlay').classList.add('hidden');
       document.getElementById('drivingHud').classList.remove('hidden');
       app.mode = 'driving';
@@ -1643,6 +1729,13 @@
         return;
       }
 
+      if (app.mode === 'flightTransit') {
+        StageTransit.update(rawDt, nowSec);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
+      }
+
       if (app.mode === 'globe') {
         if (!app.draggingGlobe) app.targetGlobeRotY += rawDt * 0.08;
         app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * Math.min(1, rawDt * 8);
@@ -2068,7 +2161,9 @@
         }
       }
 
-      const dt = (app.mode === 'driving' && app.reflexSlowTimer > 0) ? (rawDt * 0.36) : rawDt;
+      CoachTutorial.update(rawDt);
+      LiveAtmosphere.update(rawDt);
+      const dt = ((app.mode === 'driving' && app.reflexSlowTimer > 0) ? (rawDt * 0.36) : rawDt) * CoachTutorial.timeScale();
 
       if (Array.isArray(world.skyBirds) && world.skyBirds.length > 0) {
         world.skyBirds.forEach((bd) => {
@@ -2091,7 +2186,9 @@
 
       updateRunawayBossAI(dt, nowSec);
 
+      const trafficDiff = StageDifficulty.current();
       world.aiCars.forEach((ac) => {
+        if (ac.baseSpeed) ac.speed = ac.baseSpeed * (ac.speedMul || 1);
         if (ac.stunTimer > 0) {
           ac.stunTimer -= dt; ac.knockVy -= 26 * dt;
           ac.mesh.position.x += ac.knockVx * dt;
@@ -2106,7 +2203,7 @@
         advanceGraphAgent(ac, dt);
         let e = world.edges[ac.edgeIdx];
         if (!e) return;
-        let laneOff = (e.halfW * 0.48) * ac.dir;
+        let laneOff = TrafficDirector.laneOffset(ac, e, dt);
         let x = e.ax + e.dx * ac.t + e.nx * laneOff, z = e.az + e.dz * ac.t + e.nz * laneOff;
         // Keep traffic dense & lively around player's active neighborhood!
         const distFromP = Math.hypot(x - app.px, z - app.pz);
@@ -2118,12 +2215,13 @@
             const ct = 0.18 + Math.random() * 0.64;
             const cx = ce.ax + ce.dx * ct, cz = ce.az + ce.dz * ct;
             const cd = Math.hypot(cx - app.px, cz - app.pz);
-            if (cd > 68 && cd < 195) {
+            if (cd > 68 && cd < 195 && TrafficDirector.respawnOk(cx, cz)) {
               ac.edgeIdx = candIdx;
               ac.t = ct;
               ac.dir = Math.random() > 0.5 ? 1 : -1;
               e = ce;
-              laneOff = (e.halfW * 0.48) * ac.dir;
+              ac.latCur = undefined; ac.yieldTimer = 0; ac.speedMul = 1; ac.yieldRolled = false;
+              laneOff = TrafficDirector.laneOffset(ac, e, 0);
               x = e.ax + e.dx * ac.t + e.nx * laneOff;
               z = e.az + e.dz * ac.t + e.nz * laneOff;
               break;
@@ -2132,8 +2230,10 @@
         } else if (app.mode === 'driving' && distFromP < 5.6 && app.speed > 21.0 && Math.random() < 0.03) {
           SoundStudio.playMaleCommentary('traffic');
         }
+        TrafficDirector.considerYield(ac, e, x, z, trafficDiff);
         ac.mesh.position.set(x, e.isBridge ? 0.26 : 0.04, z);
-        ac.mesh.rotation.y = Math.atan2(e.dx * ac.dir, e.dz * ac.dir);
+        ac.mesh.rotation.y = Math.atan2(e.dx * ac.dir, e.dz * ac.dir) + (ac.yieldTimer > 0 ? 0.12 * Math.sign((ac.yieldTarget || 0) - (ac.latCur || 0)) * -ac.dir : 0);
+        if (ac.legs) CityTraffic.animate(ac, dt);
         if (ac.wheels) ac.wheels.forEach((w) => { w.rotation.x += ac.speed * dt * 2.4; });
       });
 
@@ -2235,11 +2335,26 @@
       }
 
       const mount = MOUNTS[app.mountId];
-      const up = app.keys.up || app.touch.up;
+      MountSkills.update(dt);
+      PlayerCondition.update(dt);
       const down = app.keys.down || app.touch.down;
+      // Auto-gas (default on touch devices): hold nothing, just steer. Sputtering engines cut power.
+      const up = (app.keys.up || app.touch.up || (app.autoGas && !down)) && !PlayerCondition.throttleCut();
       const left = app.keys.left || app.touch.left;
       const right = app.keys.right || app.touch.right;
-      const steer = (left ? 1 : 0) - (right ? 1 : 0);
+      // Ram assist: when the player is lined up on the monster and not steering, nudge the last few degrees.
+      let ramAssist = 0;
+      const bAs = world.boss;
+      if (bAs && !bAs.defeated && !left && !right && Math.abs(app.speed) > 10) {
+        const adx = bAs.x - app.px, adz = bAs.z - app.pz, ad = Math.hypot(adx, adz);
+        if (ad > 3 && ad < 34) {
+          let da = Math.atan2(adx, adz) - app.heading;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          if (Math.abs(da) < 0.5) ramAssist = Math.max(-0.6, Math.min(0.6, da * 2.2));
+        }
+      }
+      const steer = Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + ramAssist + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
 
       const env = queryEnvironmentAt(app.px, app.pz);
       // HIPPO IS 100% AMPHIBIOUS (`하마는 깊은 물에서도 자유롭게 다닌다!`) — Never resets in water!
@@ -2341,6 +2456,7 @@
       } else if (isGravelRoad && !isSuperDash) {
         maxKmh *= (mount.gravelMult || 0.90);
       }
+      if (!isSuperDash) maxKmh *= PlayerCondition.speedMult();
 
       const penPill = document.getElementById('hudPenaltyPill');
       if (penPill) {
@@ -3027,6 +3143,13 @@
         document.getElementById('optSfxToggleBtn').textContent = nextSfx ? 'ON' : 'OFF';
         syncHudActionPills();
       });
+      const agBtn = document.getElementById('optAutoGasBtn');
+      if (agBtn) agBtn.addEventListener('click', () => {
+        SoundStudio.unlock(); SoundStudio.playUiTick();
+        app.autoGas = !app.autoGas;
+        try { localStorage.setItem('globerun_autogas', app.autoGas ? '1' : '0'); } catch (e) {}
+        syncAutoGasUI();
+      });
       const gfxBtn = document.getElementById('optGfxToggleBtn');
       if (gfxBtn) {
         gfxBtn.addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); RenderFX.cycleUserTier(); });
@@ -3073,8 +3196,11 @@
         const c = e.code;
         if (c === 'ArrowUp' || c === 'KeyW') app.keys.up = true;
         if (c === 'ArrowDown' || c === 'KeyS') app.keys.down = true;
+        if ((c === 'ArrowLeft' || c === 'KeyA') && !e.repeat) MountSkills.noteSteerPress('left');
+        if ((c === 'ArrowRight' || c === 'KeyD') && !e.repeat) MountSkills.noteSteerPress('right');
         if (c === 'ArrowLeft' || c === 'KeyA') app.keys.left = true;
         if (c === 'ArrowRight' || c === 'KeyD') app.keys.right = true;
+        if (c === 'KeyE' && !e.repeat) MountSkills.activate();
         if (c === 'Space') {
           e.preventDefault();
           if (!e.repeat && !app.paused) PhysicsArena.handleSpaceDown();
@@ -3115,8 +3241,39 @@
         el.addEventListener('pointerleave', () => set(false));
         el.addEventListener('pointercancel', () => set(false));
       }
-      bindTouch('mLeftBtn', 'left');
-      bindTouch('mRightBtn', 'right');
+      // Steering pad: zone-based multi-touch. A thumb on the seam between ◀ and ▶ (or two fingers)
+      // presses both at once = mount skill; sliding the thumb across steers without lifting.
+      (function bindSteerPad() {
+        const lb = document.getElementById('mLeftBtn'), rb = document.getElementById('mRightBtn');
+        if (!lb || !rb) return;
+        const row = lb.parentElement;
+        const ptrs = new Map();
+        const zoneAt = (x) => {
+          const a = lb.getBoundingClientRect(), b = rb.getBoundingClientRect();
+          const mid = (a.right + b.left) / 2;
+          if (Math.abs(x - mid) <= 16) return 'both';
+          return x < mid ? 'left' : 'right';
+        };
+        const sync = () => {
+          let l = false, r = false;
+          ptrs.forEach((z) => { if (z === 'left' || z === 'both') l = true; if (z === 'right' || z === 'both') r = true; });
+          if (l && !app.touch.left) MountSkills.noteSteerPress('left');
+          if (r && !app.touch.right) MountSkills.noteSteerPress('right');
+          app.touch.left = l; app.touch.right = r;
+          lb.classList.toggle('pressed', l); rb.classList.toggle('pressed', r);
+        };
+        row.style.touchAction = 'none';
+        row.addEventListener('pointerdown', (e) => {
+          e.preventDefault(); SoundStudio.unlock();
+          try { row.setPointerCapture(e.pointerId); } catch (err) {}
+          ptrs.set(e.pointerId, zoneAt(e.clientX)); sync();
+        });
+        row.addEventListener('pointermove', (e) => { if (ptrs.has(e.pointerId)) { ptrs.set(e.pointerId, zoneAt(e.clientX)); sync(); } });
+        const end = (e) => { ptrs.delete(e.pointerId); sync(); };
+        row.addEventListener('pointerup', end);
+        row.addEventListener('pointercancel', end);
+        row.addEventListener('lostpointercapture', end);
+      })();
       bindTouch('mGasBtn', 'up');
       bindTouch('mBrakeBtn', 'down');
 
@@ -3134,6 +3291,21 @@
         boostBtn.addEventListener('pointercancel', stopBoost);
       }
 
+      const tcRetry = document.getElementById('transitRetryBtn');
+      if (tcRetry) tcRetry.addEventListener('click', () => StageTransit.requestAbort('retry'));
+      const tcGlobe = document.getElementById('transitGlobeBtn');
+      if (tcGlobe) tcGlobe.addEventListener('click', () => StageTransit.requestAbort('globe'));
+      const coachSkip = document.getElementById('coachSkipBtn');
+      if (coachSkip) coachSkip.addEventListener('click', () => CoachTutorial.skip());
+      // Touch devices drive with auto-gas unless the player turned it off in options.
+      try {
+        const ag = localStorage.getItem('globerun_autogas');
+        app.autoGas = ag === null ? CoachTutorial.isTouch() : ag === '1';
+      } catch (e) { app.autoGas = CoachTutorial.isTouch(); }
+      syncAutoGasUI();
+      applyInputLayout();
+      window.addEventListener('resize', () => { fitLobbyToViewport(); applyInputLayout(); });
+      fitLobbyToViewport();
       const jumpBtn = document.getElementById('mJumpBtn');
       if (jumpBtn) jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); SoundStudio.unlock(); PhysicsArena.handleSpaceDown(); });
 
