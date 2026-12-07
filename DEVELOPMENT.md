@@ -32,6 +32,8 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 | `05c_traffic_and_difficulty.js` | 369줄 | - | `StageDifficulty`, `TrafficDirector`, `CityTraffic`, `CITY_TRAFFIC_MIX` | 클리어 수에 따른 난이도 곡선(차량 수, 보스 HP·속도·무기 주기, 양보 확률), 다차선 교통과 양보·회피, 시야 밖 재배치, 도시별 교통 수단(스쿠터, 블랙캡, 낙타, 소 등) |
 | `05d_boss_life.js` | 501줄 | - | `BossLife`, `BOSS_PERSONA`, `getBossPersona` | 보스 서스펜션·조향·보행 애니메이션, 눈과 눈썹, 도시별 시그니처 기술(도약, 지그재그, 등껍질, 옆치기, 순간이동, 돌풍), 부품 파손과 엔진 정지 |
 | `05e_player_systems.js` | 328줄 | - | `MountSkills`, `MOUNT_SKILLS`, `PlayerCondition`, `CoachTutorial` | 탈것별 액티브 스킬(좌우 동시 입력, E 키 보조), 하트 손실에 따른 고장 단계(연기, 조향 쏠림, 출력 끊김), 첫 플레이 슬로모션 코치 |
+| `05g_flow_voice_tension.js` | - | - | `HQVoice`, `TensionFX`, `StageFlow`, `ChaseCallouts`, `ResultBrief`, `AutoAdvance`, `TitleIntro`, `TrainingRun` | 타이틀 인트로, 도시 도착 자유 주행 → WARNING → 행패 컷신 → 3-2-1 카운트다운, 본부 무전 음성, 심장박동 긴장 연출, 결과 브리핑, 통영 훈련 코스 |
+| `05h_cloud_save.js` | - | - | `CloudSave` | Firebase 구글 로그인과 Firestore 동기화(설정은 `firebase-config.js`, 가이드는 `docs/FIREBASE_SETUP.md`) |
 | `05f_live_atmosphere_and_transit.js` | 333줄 | - | `LiveAtmosphere`, `StageTransit` | 도시 현지 시각·날씨 반영(창문 조명, 가로등 빛웅덩이, 전조등, 뇌우 번개, LIVE 알약), 클리어 후 지구본 비행기 이동과 다음 도시 백그라운드 로딩 |
 | `06_live_api_gameloop_bootstrap.js` | 3,030줄 / 143KB | 9,296 | `app`, `syncLiveCityWeatherAndTime`, `onBossBustedVictory`, `renderSpeedStreaksAndPopups`, `tick`, `bootstrap` | 전역 런타임 상태(`app`), Open-Meteo 실시간 현지 시각·날씨 동기화, 랜덤 월드 투어 잠금, 4막 매트릭스 불릿타임 피날레 카메라, 2D HUD 오버레이 렌더링, 60FPS 메인 루프 및 입력 바인딩 |
 
@@ -50,17 +52,22 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 
 ```mermaid
 flowchart TD
-    Globe["globe (3D 지구본 로비 · 도시/탈것 선택)"] -->|"START 클릭: launchDiveIntoCity()"| Diving["diving (우주 -> 대기권 줌인 전환)"]
-    Diving -->|"diveProgress >= 1.0"| Intro["bossIntro (2막 컷신: 빌런 난동 -> 내 탈것 부르릉)"]
-    Intro -->|"4.35초 경과 또는 클릭/Space"| Driving["driving (실시간 60초 추격전 · 물리/충돌/AI)"]
+    Title["TitleIntro (HERSOFT 로고 -> GLOBE RUN 타이틀 -> 탭)"] --> Globe
+    Globe["globe (3D 지구본 로비 · 도시/탈것 선택)"] -->|"START 클릭: TrainingRun.launchFromLobby()"| Diving["diving (우주 -> 대기권 줌인 전환)"]
+    Diving -->|"StageFlow.startCity(): 통영이면 TrainingRun"| Training["driving + phase=training (통영 훈련 5단계)"]
+    Diving -->|"StageFlow.startCity()"| Cruise["driving + phase=cruise (13초 자유 주행, 보스 숨김, 피해 없음)"]
+    Cruise -->|"13초 또는 SKIP"| Warn["driving + phase=warning (WARNING 연출, 사이렌, 감속)"]
+    Warn -->|"2.6초"| Intro["bossIntro (2막 컷신: 빌런 난동 -> 내 탈것 부르릉)"]
+    Intro -->|"4.35초 경과 또는 클릭/Space"| Count["driving + phase=countdown (3-2-1-GO, 시계/보스 정지)"]
+    Count -->|"GO"| Driving["driving + phase=chase (실시간 60초 추격전 · 물리/충돌/AI)"]
     Driving -->|"깊은 물 진입 (하마 제외)"| Respawn["respawning (0.48초 도로 위 안전 복귀)"]
     Respawn --> Driving
     Driving -->|"하트 0 또는 제한시간 0초"| StageClearLose["stageClear (패배 결과 포스터 · 재도전)"]
     Driving -->|"보스 HP 0 또는 교량 링아웃: onBossBustedVictory()"| Takedown["finalTakedownCam (4막 5.65초 매트릭스 불릿타임 피날레)"]
-    Takedown -->|"17개 전 지역 최초 올클리어 시"| Ending["endingCredits (HERSOFT 엔딩 BGM & 크레딧)"]
+    Takedown -->|"18개 전 지역 최초 올클리어 시"| Ending["endingCredits (HERSOFT 엔딩 BGM & 크레딧)"]
     Takedown -->|"일반 스테이지 클리어 시"| StageClearWin["stageClear (3스타 승리 포스터 & 다음 랜덤 출격지 배정)"]
     Ending -->|"닫기"| StageClearWin
-    StageClearWin -->|"다음 지역 출격"| Diving
+    StageClearWin -->|"6.5초 자동 또는 ▶: StageTransit 비행"| Diving
     StageClearLose -->|"재도전"| Diving
     StageClearWin -->|"지구본 복귀"| Globe
 ```
@@ -136,6 +143,17 @@ flowchart TD
 - **스테이지 이동:** 승리 피날레 끝에서 `finishHighlightReplayToPoster()`가 결과 모달 대신 `StageTransit.begin()`을 부릅니다(`app.mode = 'flightTransit'`). 비행 중에 다음 도시를 `buildCityOpenWorld()`로 미리 짓고, 비행과 로딩이 모두 끝나면 바로 다이브합니다. 카드의 다시하기와 지구본 버튼은 로딩이 끝난 뒤 처리됩니다. 패배와 전 지역 클리어는 기존 결과 모달과 엔딩 크레딧을 그대로 씁니다.
 - **모바일:** 터치 기기는 화면 폭이 아니라 입력 장치로 판별해(`CoachTutorial.isTouch()`) 큰 조향·액션 버튼을 보이고, 기본값으로 자동 가속(옵션 AUTO GAS)을 켭니다. 높이 560 px 미만 터치 화면은 `body.short-h`로 레이더와 보조 버튼을 숨기고 HUD를 축소합니다. 로비는 `fitLobbyToViewport()`가 START 버튼이 화면 안에 들어오도록 패널을 줄입니다.
 
+### 4.6.1 스테이지 흐름, 음성, 긴장 연출 (`05g`)
+- **`app.phase`**: `driving` 모드 안의 세부 단계입니다. `cruise`/`warning`/`intro`/`countdown`/`training`에서는 시계가 멈추고(`StageFlow.holdsClock`), `countdown`/`training`에서는 보스 AI도 멈춥니다. 피해는 `chase`에서만 받습니다(`losePlayerHearts` 가드). QA나 시뮬레이션은 `window.__qaSkipFlow = true`로 자유 주행을 건너뜁니다.
+- **미션 시계**: 실제 시간(`rawDt`)으로 줄어듭니다. 예전에는 슬로모션(`dt × 0.36`) 중에 시계도 느려져서 카운트다운이 중간에 멈칫했습니다.
+- **본부 음성(`HQVoice`)**: `assets/voice/{key}_{n}.mp3`와 `manifest.json`. 기존 캐스터(남)와 코드라이버(여) 클립은 그대로 쓰고, 본부 관제(영국식 여성, 무전 필터)가 시간 경고, 거리, 피해, 결과를 맡습니다. 음성은 영어, 한국어 설정이면 자막만 한국어입니다. 우선순위 0(잡담), 1(일반), 2(반드시, 다른 음성을 끊음).
+- **음성 생성**: `tools/voice/lines.py`(대사 목록) → `python3 tools/voice/gen_voice.py [키 접두어]`. Kokoro TTS(sherpa-onnx `kokoro-multi-lang-v1_0`, 화자 21 `bf_emma`)로 만들고 SenseVoice 음성 인식으로 원문과 비교해 점수가 낮으면 속도를 바꿔 다시 만듭니다. 무전 필터와 라우드니스 정규화(-14 LUFS)는 ffmpeg로 처리합니다.
+- **긴장 연출(`TensionFX`)**: 남은 시간 30초부터 단계적으로 강해지고, 20초 이하, 하트 1개, 빈사 보스 근접 시 더 강해집니다. 심장박동(72→160 BPM)에 맞춰 화면 가장자리 붉은 맥동, 채도 감소, 색수차, FOV 펄스가 들어가고, 5초 이하는 화면 중앙에 큰 숫자를 띄웁니다.
+- **재도전**: 결과 화면의 ↻ 또는 비행 중 재도전은 `StageFlow.quickRetry`로 자유 주행과 경고를 건너뛰고 행패 컷신, 3-2-1로 바로 갑니다.
+- **결과 브리핑(`ResultBrief`)**: 승리는 남은 시간 6초 이하 `win_clutch`, 하트 30% 이하 `win_hurt`, 풀하트에 시간 45% 이상 `win_perfect`, 나머지 `win_solid`. 패배는 하트 0 `lose_wreck`, 보스 체력 20% 이하 `lose_near`, 55% 이하 `lose_mid`, 그 이상 `lose_far`. 승리 후에는 브리핑을 6.5초 보여 준 뒤 다음 도시로 자동 비행합니다.
+- **훈련(`TrainingRun`)**: `TUTORIAL_CITY`(통영 미륵산, 추격 도시 목록에서 제외)의 실제 도로에서 가속, 조향, 점프, 대시 표적 들이받기, 스킬 조합 다섯 단계를 진행합니다. 처음 START를 누르면 자동으로 시작하고 로비 🎓 버튼으로 다시 할 수 있습니다. 완료 여부는 `globerun_training_v1`.
+- **지도 회전**: 강이나 바다가 동서쪽에 있는 도시는 `mapRotDeg`로 실제 OSM 지도를 돌려 물이 북쪽에 오게 합니다(상하이 90°). 위성 타일도 같이 돌립니다. `horizon: 'skyline'`이면 원경 산 대신 스카이라인만 둡니다.
+
 ### 4.7 난이도 시뮬레이션 결과 (`tools/qa/sim.py`, 봇 기준)
 봇은 경로 위 다음 지점이나 가까운 보스를 향해 조향하고(casual: 반응 0.18초, 방향 잡음 ±0.12 rad, 조향 데드존 0.15 rad), 날아오는 무기는 피하지 않습니다. 그래서 사람보다 승률이 낮게 나오므로 단계 간 상대 비교용으로 쓰세요. 아래는 최종값(램 어시스트, 후반 보스 회피/속도 완화 포함)으로 돌린 결과이며, 각 칸은 5판 기준입니다.
 
@@ -150,13 +168,22 @@ flowchart TD
 
 하트 손실 원인은 주로 보스 무기와 교통 정면 충돌입니다. 후반에 오픈카가 시간 초과로 지는 비율이 높아서 단계 12 기준 보스 회피 배율(1.10 → 1.00), 속도 배율(1.00 → 0.96), 무기 쿨다운 배율(0.95 → 1.10), 체력 배율(1.12 → 1.06), 양보 확률(0.60 → 0.66)을 완화했습니다.
 
+그 뒤 긴장감이 줄었다는 피드백에 따라 전 구간을 한 단계 올렸습니다(체력 0.78+0.34e, 무기 쿨다운 1.42−0.40e, 회피 0.86+0.18e, 속도 0.89+0.09e, 양보 0.92−0.28e, 도심 교통 15+18e). 결과는 아래와 같습니다(5판 기준).
+
+| 탈것 / 봇 | 단계 0 | 단계 6 | 단계 12 |
+| --- | --- | --- | --- |
+| 오픈카 casual | 4/5, 48초 | 2/5 | 0/5 |
+| 하마 casual | 5/5, 37초 | 4/5 | 3/5 |
+| 오픈카 expert | | | 2/5 |
+
 ## 5. 기능 확장 표준 레시피 (Extension Playbooks)
 
-### 5.1 신규 도시(18번째 지역) 및 전용 보스 추가하기
+### 5.1 신규 도시(19번째 지역) 및 전용 보스 추가하기
 1. `src/02_wasm_and_audio.js`의 `GLOBE_CITIES` 배열에 새 지역 객체를 추가합니다(검증된 실제 위경도 `lat`, `lon`, `utcOffsetH`, `waterSide`, `floraKind`, `boss` 스펙 및 5개 `attractions` 좌표 포함).
 2. 같은 파일의 `CITY_BGM_PROFILES`에 새 도시 `id` 키를 추가하고 어울리는 `asset` 키, `rate`, 한/영 테마명(`ko`, `en`), 인트로 음계(`notes`)를 등록합니다.
 3. 고유 보스 외형이나 랜드마크 조형물을 커스텀하려면 `src/03_textures_globe_mascots.js`의 `KenneyKayKitFactory.makeRunawayBossVehicle(spec)` 및 `makeAttraction3D(att)` 분기에 `cityTheme` 또는 `att.kind` 케이스를 추가합니다.
-4. `npm run build`를 실행하면 로비 칩, 월드 투어 총 지역 수(`GLOBE_CITIES.length`), 랜덤 투어 풀, 올클리어 엔딩 조건이 모두 자동으로 새 지역 수에 맞춰 갱신됩니다.
+4. 도착 안내 음성은 `tools/voice/lines.py`의 `CITIES`에 도시를 추가하고 `python3 tools/voice/gen_voice.py arrive_`로 만듭니다. 교통 구성은 `05c`의 `CITY_TRAFFIC_MIX`, 거리 이름은 `05`의 `cityRoadNames`에 추가합니다.
+5. `npm run build`를 실행하면 로비 칩, 월드 투어 총 지역 수(`GLOBE_CITIES.length`), 랜덤 투어 풀, 올클리어 엔딩 조건이 모두 자동으로 새 지역 수에 맞춰 갱신됩니다.
 
 ### 5.2 신규 탈것(6번째 Mount) 추가하기
 1. `src/02_wasm_and_audio.js`의 `MOUNTS` 객체에 최고속(`maxKmh`), 가속(`accel`), 조향(`turnRate`), 기본 하트(`maxHearts`), 질량(`massFactor`), 소형 지름길 통과 여부(`isSmallMount`), 지형 배율(`offroadMult`, `shallowWaterMult`), 카메라 오프셋을 정의하고 `I18N.ko.mounts` / `I18N.en.mounts`에 이름을 추가합니다.
@@ -205,6 +232,12 @@ python3 tools/qa/play.py /tmp/shots 12      # 로비·인트로·주행 캡처, 
 python3 tools/qa/hit.py /tmp/hit super      # 슈퍼 대시 보스 타격 장면
 python3 tools/qa/audio.py                   # 이벤트별 피크/RMS, 리미터 동작
 python3 tools/qa/sim.py 5 0,6,12 car,dino casual   # 단계별 봇 승률(렌더링 없이 60 Hz 수동 진행)
+python3 tools/qa/flow.py /tmp/flow seoul-yeouido time   # 자유 주행 → WARNING → 컷신 → 3-2-1 → 추격 → 긴장 → 결과 브리핑
+python3 tools/qa/training.py /tmp/train   # 첫 START가 통영 훈련으로 가고 다섯 단계가 입력으로 완료되는지
+python3 tools/qa/countdown.py /tmp/cd     # 남은 시간 20초 이하 카운트다운 HUD
+python3 tools/qa/cloudsave.py             # Firebase SDK를 가짜 모듈로 바꿔 로그인·병합·저장 검증
+python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): 타이틀, 로비, 훈련, 자유 주행, 경고, 3-2-1, 긴장, 결과 포스터 맞춤
+# 헤드리스 QA 스크립트는 모두 ?notitle로 타이틀 인트로를 건너뜁니다.
 ```
 
 ### App Store (iPhone) 및 Google Play (Android) 상용 출시 전 추가 권장 작업

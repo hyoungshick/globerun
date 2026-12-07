@@ -27,6 +27,8 @@
       dubai_falcon:     { move: 'blink',     ko: '제트 터빈 급가속',  en: 'Jet Burst',        traitKo: '제트 터빈으로 순간 급가속', traitEn: 'Jet turbine bursts forward' },
       cairo_scarab:     { move: 'shell',     ko: '스카라브 껍질',     en: 'Scarab Carapace',  traitKo: '딱지 방어 중엔 정면이 단단함', traitEn: 'Carapace armors the front' },
       rio_dragon:       { move: 'pounce',    ko: '날개 활공',         en: 'Wing Glide',       traitKo: '날개로 활공해 넘어감, 착지 충격파', traitEn: 'Glides over traffic, landing shockwave' },
+      shanghai_dragon:  { move: 'zigzag',    ko: '용춤 지그재그',     en: 'Dragon Dance',     traitKo: '용춤처럼 차선을 휘저으며 화염 발사', traitEn: 'Snakes across lanes like a lion dance, spits fire' },
+      cape_rhino:       { move: 'sideswipe', ko: '코뿔소 돌진',       en: 'Rhino Charge',     traitKo: '옆에 붙으면 뿔로 들이받음, 뒤에서 노려라', traitEn: 'Horn-rams anything alongside; strike from behind' },
       sydney_roo:       { move: 'pounce',    ko: '캥거루 점프',       en: 'Roo Hop',          traitKo: '연속 점프로 도망, 공중에선 무적', traitEn: 'Hops away; untouchable mid-air' }
     };
 

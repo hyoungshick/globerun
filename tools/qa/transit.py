@@ -4,7 +4,8 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={'width': 960, 'height': 540}); logs=[]
     pg.on('pageerror', lambda e: logs.append(f'[pageerror] {e}'))
     pg.on('console', lambda m: logs.append(f'[{m.type}] {m.text}') if m.type=='error' and 'TUNNEL' not in m.text else None)
-    pg.goto('http://127.0.0.1:8080/index.html?gfx=low'); pg.wait_for_timeout(3500)
+    pg.goto('http://127.0.0.1:8080/index.html?notitle&gfx=low'); pg.wait_for_timeout(3500)
+    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1')")
     pg.mouse.click(5,5); pg.click('#launchOpenWorldBtn')
     for _ in range(80):
         if pg.evaluate('app.mode') == 'bossIntro': break

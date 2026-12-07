@@ -63,6 +63,7 @@
 
       activate() {
         if (app.mode !== 'driving' || app.paused) return;
+        if (app.phase === 'countdown' || app.phase === 'warning') return;
         const d = this.def();
         if (this.cdLeft > 0) {
           SoundStudio.playBoostEmptyClick();
@@ -72,6 +73,7 @@
         const name = app.lang === 'en' ? d.en : d.ko;
         FXPool.addFloatingText(`${d.icon} ${name}!`, '#fde047');
         SoundStudio.playUiConfirmSweep();
+        HQVoice.say('skill', { prio: 0, cd: 9000 });
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
         const m = MOUNTS[app.mountId];
         switch (app.mountId) {
@@ -114,7 +116,7 @@
             break;
           }
         }
-        if (CoachTutorial.active) CoachTutorial.notify('skill');
+        CoachTutorial.notify('skill');
         ['hudSkillBtn', 'mSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { el.classList.remove('skill-fired'); void el.offsetWidth; el.classList.add('skill-fired'); } });
         this.syncButton();
       },
@@ -281,6 +283,7 @@
       timeScale() { return this.active ? this.scale : 1; },
 
       notify(evt) {
+        TrainingRun.notify(evt);
         if (!this.active) return;
         if (this.step === 1 && evt === 'jump') this._next();
         else if (this.step === 2 && evt === 'dash') this._next();

@@ -600,6 +600,7 @@
 
       losePlayerHearts(heartDelta, hitX, hitZ, slowSec) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
+        if (app.phase === 'training' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning') return;  // no damage outside the chase
         const loss = Math.max(0.25, Math.round(heartDelta * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15;
@@ -1452,6 +1453,7 @@
                 FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
               } else if (rolledKind === 'time') {
                 app.timeLeft = Math.min(app.stageMaxSec + 12.0, app.timeLeft + 7.0);
+                HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
                 FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
                 FXPool.addFloatingText('🎁 ? ➔ ⏳ +7.0s TIME!', '#fde047');
               } else {

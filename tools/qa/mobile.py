@@ -5,7 +5,8 @@ with sync_playwright() as p:
         user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1')
     pg = ctx.new_page(); logs=[]
     pg.on('pageerror', lambda e: logs.append(str(e)))
-    pg.goto('http://127.0.0.1:8080/index.html?coach=1'); pg.wait_for_timeout(4500)
+    pg.goto('http://127.0.0.1:8080/index.html?notitle&coach=1'); pg.wait_for_timeout(4500)
+    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1')")
     pg.screenshot(path='/tmp/mob_lobby.png')
     pg.tap('#launchOpenWorldBtn')
     for _ in range(80):

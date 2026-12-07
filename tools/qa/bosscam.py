@@ -6,7 +6,8 @@ with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
     pg = b.new_page(viewport={'width': 800, 'height': 450}); logs=[]
     pg.on('pageerror', lambda e: logs.append(str(e)))
-    pg.goto('http://127.0.0.1:8080/index.html?gfx=medium'); pg.wait_for_timeout(3500)
+    pg.goto('http://127.0.0.1:8080/index.html?notitle&gfx=medium'); pg.wait_for_timeout(3500)
+    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); window.__qaSkipFlow = true")
     pg.evaluate(f'focusGlobeOnCity(GLOBE_CITIES[{city}], false, true)')
     pg.click('#launchOpenWorldBtn')
     for _ in range(80):

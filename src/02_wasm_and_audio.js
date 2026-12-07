@@ -174,7 +174,7 @@
       enemyDamageMult: 0.85
     };
 
-    // 17-City Custom Atmosphere Gemini Lyria BGM Profiles!
+    // 18-City Custom Atmosphere Gemini Lyria BGM Profiles!
     const CITY_BGM_PROFILES = {
       'seoul-yeouido':       { asset: 'lyria_bgm_asia_neon',        rate: 1.00, ko: '네오 서울 한강 사이버 신스',    en: 'Neo-Seoul Han River Synth',   notes: [523.25, 587.33, 659.25, 783.99, 1046.5] },
       'seoul-gwanghwamun':   { asset: 'lyria_combat_bgm',           rate: 0.99, ko: '광화문 화차 배틀 비트',         en: 'Gwanghwamun Battle Drive',    notes: [440.00, 523.25, 587.33, 659.25, 880.00] },
@@ -192,6 +192,8 @@
       'dubai-downtown':      { asset: 'lyria_bgm_mideast_oasis',    rate: 1.03, ko: '두바이 미라지 슈퍼카 신스',     en: 'Dubai Mirage Electro',        notes: [440.00, 466.16, 554.37, 659.25, 830.61] },
       'cairo-giza':          { asset: 'lyria_bgm_mideast_oasis',    rate: 0.99, ko: '카이로 사막 피라미드 비트',     en: 'Cairo Desert Pyramid Beat',   notes: [392.00, 415.30, 493.88, 587.33, 783.99] },
       'rio-copacabana':      { asset: 'lyria_bgm_coastal_festival', rate: 1.01, ko: '리우 코파카바나 카니발 리듬',   en: 'Rio Copacabana Rhythm',       notes: [523.25, 659.25, 783.99, 932.33, 1046.5] },
+      'shanghai-bund':       { asset: 'lyria_bgm_asia_neon',        rate: 1.03, ko: '상하이 와이탄 네온 드래곤',     en: 'Shanghai Bund Neon Dragon',   notes: [440.0, 523.25, 659.25, 880.0] },
+      'cape-town':           { asset: 'lyria_bgm_coastal_festival', rate: 1.00, ko: '케이프타운 테이블마운틴 그루브', en: 'Cape Town Table Mountain Groove', notes: [392.0, 493.88, 587.33, 783.99] },
       'sydney-harbour':      { asset: 'lyria_bgm_coastal_festival', rate: 0.98, ko: '시드니 하버 선샤인 러시',       en: 'Sydney Harbour Rush',         notes: [493.88, 622.25, 739.99, 987.77] }
     };
     const DIFFICULTY_TIERS = { normal: CHALLENGE_PROFILE };
@@ -240,19 +242,6 @@
         ]
       },
       {
-        id: 'tongyeong-coastal', flag: '🇰🇷', name: '통영 미륵산·한려수도', nameEn: 'Tongyeong Bay', lat: 34.8145, lon: 128.4120, utcOffsetH: 9,
-        heroKind: 'mountain_coast', waterSide: 'north', waterKind: 'ocean', floraKind: 'pine_tree',
-        groundHex: 0x2d6a4f, taxiHex: 0x38bdf8, busHex: 0x10b981,
-        boss: { kind: 'turtle_mech', cityTheme: 'tongyeong_turtle', locomotion: 'walker_legs', canTransform: true, weaponKind: 'fire_arrow', emoji: '🐢', name: '철갑 거북선 6족보행메카', nameEn: 'Geobukseon 6-Leg Walker', primaryHex: 0x334155, accentHex: 0xfacc15, baseMps: 29.2, spdPct: 84, armPct: 96 },
-        attractions: [
-          { kind: 'cable_car_ride', icon: '🚡', name: '미륵산케이블카', nameEn: 'Sky Cable Car', x: 110, z: 85 },
-          { kind: 'turtle_ship_harbor', icon: '🐢', name: '강구안거북선', nameEn: 'Turtle Ship', x: -85, z: -146 },
-          { kind: 'dongpirang_mural', icon: '🎨', name: '동피랑마을', nameEn: 'Dongpirang', x: -180, z: 45 },
-          { kind: 'dpilang_light_garden', icon: '✨', name: '디피랑타워', nameEn: 'Dpirang Tower', x: 165, z: -40 },
-          { kind: 'hansando_lighthouse', icon: '🗼', name: '도남항등대', nameEn: 'Bay Lighthouse', x: 130, z: -146 }
-        ]
-      },
-      {
         id: 'tokyo-minato', flag: '🇯🇵', name: '도쿄 도쿄타워·오다이바', nameEn: 'Tokyo Minato', lat: 35.6586, lon: 139.7454, utcOffsetH: 9,
         heroKind: 'tokyo_tower', waterSide: 'south', waterKind: 'ocean', floraKind: 'cherry_blossom',
         groundHex: 0x334155, taxiHex: 0x10b981, busHex: 0xf97316,
@@ -263,6 +252,20 @@
           { kind: 'shibuya_neon_plaza', icon: '👾', name: '네온아케이드', nameEn: 'Neon Arcade', x: -165, z: 65 },
           { kind: 'ferris_wheel_ride', icon: '🎡', name: '오다이바관람차', nameEn: 'Odaiba Wheel', x: 118, z: 138 },
           { kind: 'rainbow_promenade', icon: '🌉', name: '도쿄만수변덱', nameEn: 'Bay Deck', x: -75, z: 145 }
+        ]
+      },
+      {
+        id: 'shanghai-bund', flag: '🇨🇳', name: '상하이 와이탄·황푸강', nameEn: 'Shanghai Bund', lat: 31.2400, lon: 121.4850, utcOffsetH: 8,
+        mapRotDeg: 90, horizon: 'skyline',
+        heroKind: 'modern', waterSide: 'north', waterKind: 'river', floraKind: 'manicured_avenue',
+        groundHex: 0x334155, taxiHex: 0x14b8a6, busHex: 0x2563eb,
+        boss: { kind: 'bosozoku_gt', cityTheme: 'shanghai_dragon', locomotion: 'wheels', canTransform: true, weaponKind: 'fire_arrow', emoji: '🐉', name: '와이탄 용춤 드래곤레이서', nameEn: 'Bund Dragon-Dance Racer', primaryHex: 0xdc2626, accentHex: 0xfacc15, baseMps: 31.5, spdPct: 92, armPct: 84 },
+        attractions: [
+          { kind: 'bund_heritage_row', icon: '🏛️', name: '와이탄 역사건축군', nameEn: 'The Bund Facades', x: 30, z: -230 },
+          { kind: 'oriental_pearl_tower', icon: '🗼', name: '동방명주', nameEn: 'Oriental Pearl Tower', x: -60, z: -610 },
+          { kind: 'shanghai_tower_twist', icon: '🏙️', name: '상하이타워', nameEn: 'Shanghai Tower', x: 150, z: -660 },
+          { kind: 'shibuya_neon_plaza', icon: '🏮', name: '난징로 보행가', nameEn: 'Nanjing Road', x: -40, z: 70 },
+          { kind: 'bosingak_pavilion', icon: '🏯', name: '예원', nameEn: 'Yu Garden', x: 170, z: 40 }
         ]
       },
       {
@@ -396,6 +399,19 @@
         ]
       },
       {
+        id: 'cape-town', flag: '🇿🇦', name: '케이프타운·테이블마운틴', nameEn: 'Cape Town', lat: -33.9215, lon: 18.4230, utcOffsetH: 2,
+        heroKind: 'modern', waterSide: 'north', waterKind: 'ocean', floraKind: 'stone_pine',
+        groundHex: 0x4d5f3a, taxiHex: 0xf8fafc, busHex: 0x0ea5e9,
+        boss: { kind: 'monster_cab', cityTheme: 'cape_rhino', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🦏', name: '테이블마운틴 장갑 코뿔소트럭', nameEn: 'Table Mountain Rhino Rig', primaryHex: 0x78716c, accentHex: 0xf59e0b, baseMps: 29.5, spdPct: 86, armPct: 96 },
+        attractions: [
+          { kind: 'table_mountain', icon: '⛰️', name: '테이블마운틴', nameEn: 'Table Mountain', x: -40, z: 300 },
+          { kind: 'ferris_wheel_ride', icon: '🎡', name: '케이프휠', nameEn: 'Cape Wheel', x: 60, z: -220 },
+          { kind: 'bo_kaap_houses', icon: '🏘️', name: '보캅 마을', nameEn: 'Bo-Kaap', x: -170, z: -20 },
+          { kind: 'hansando_lighthouse', icon: '🗼', name: '그린포인트 등대', nameEn: 'Green Point Lighthouse', x: -165, z: -230 },
+          { kind: 'castel_sant_angelo', icon: '🏰', name: '희망봉 요새', nameEn: 'Castle of Good Hope', x: 175, z: 40 }
+        ]
+      },
+      {
         id: 'rio-copacabana', flag: '🇧🇷', name: '리우·코파카바나', nameEn: 'Rio Copacabana', lat: -22.9669, lon: -43.1806, utcOffsetH: -3,
         heroKind: 'modern', waterSide: 'south', waterKind: 'ocean', floraKind: 'tropical_palm',
         groundHex: 0x255939, taxiHex: 0xfacc15, busHex: 0x22c55e,
@@ -422,6 +438,23 @@
         ]
       }
     ];
+
+    // Tongyeong (Mireuksan) is no longer a chase stage: it hosts the short controls training run.
+    const TUTORIAL_CITY =
+      {
+        id: 'tongyeong-coastal', isTutorial: true, flag: '🇰🇷', name: '통영 미륵산·한려수도', nameEn: 'Tongyeong Bay', lat: 34.8145, lon: 128.4120, utcOffsetH: 9,
+        heroKind: 'mountain_coast', waterSide: 'north', waterKind: 'ocean', floraKind: 'pine_tree',
+        groundHex: 0x2d6a4f, taxiHex: 0x38bdf8, busHex: 0x10b981,
+        boss: { kind: 'turtle_mech', cityTheme: 'tongyeong_turtle', locomotion: 'walker_legs', canTransform: true, weaponKind: 'fire_arrow', emoji: '🐢', name: '철갑 거북선 6족보행메카', nameEn: 'Geobukseon 6-Leg Walker', primaryHex: 0x334155, accentHex: 0xfacc15, baseMps: 29.2, spdPct: 84, armPct: 96 },
+        attractions: [
+          { kind: 'cable_car_ride', icon: '🚡', name: '미륵산케이블카', nameEn: 'Sky Cable Car', x: 110, z: 85 },
+          { kind: 'turtle_ship_harbor', icon: '🐢', name: '강구안거북선', nameEn: 'Turtle Ship', x: -85, z: -146 },
+          { kind: 'dongpirang_mural', icon: '🎨', name: '동피랑마을', nameEn: 'Dongpirang', x: -180, z: 45 },
+          { kind: 'dpilang_light_garden', icon: '✨', name: '디피랑타워', nameEn: 'Dpirang Tower', x: 165, z: -40 },
+          { kind: 'hansando_lighthouse', icon: '🗼', name: '도남항등대', nameEn: 'Bay Lighthouse', x: 130, z: -146 }
+        ]
+      };
+
 
     // =========================================================================
     // 3. 5 HIGH-SPEED MOUNTS (Hippo swims across ALL water depths freely!)
@@ -765,10 +798,13 @@
         const badge = document.getElementById('commentarySpeakerBadge');
         const sub = document.getElementById('commentarySubtitleText');
         if (!bar || !badge || !sub || !text) return;
-        badge.textContent = role === 'male' ? '🎙️ LIVE CAST' : '💖 CO-DRIVER';
+        if (role !== 'hq' && app.lang !== 'en' && typeof VOICE_SUB_KO !== 'undefined' && VOICE_SUB_KO[text]) text = VOICE_SUB_KO[text];
+        badge.textContent = role === 'male' ? '🎙️ LIVE CAST' : (role === 'hq' ? '📡 HQ' : '💖 CO-DRIVER');
         badge.className = role === 'male'
           ? 'px-2 py-0.5 rounded-full text-[10px] font-arcade bg-amber-400 text-amber-950 shrink-0'
-          : 'px-2 py-0.5 rounded-full text-[10px] font-arcade bg-pink-400 text-pink-950 shrink-0';
+          : (role === 'hq'
+            ? 'px-2 py-0.5 rounded-full text-[10px] font-arcade bg-sky-400 text-sky-950 shrink-0'
+            : 'px-2 py-0.5 rounded-full text-[10px] font-arcade bg-pink-400 text-pink-950 shrink-0');
         sub.textContent = text;
         bar.classList.remove('hidden');
         clearTimeout(this._subHideTmr);

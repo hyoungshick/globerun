@@ -1,0 +1,186 @@
+
+    // =========================================================================
+    // 05h. CLOUD SAVE (Firebase Google sign-in + Firestore)
+    // -------------------------------------------------------------------------
+    // Progress always lives in localStorage first. When firebase-config.js holds a
+    // real config, a "Sign in" pill appears; after Google sign-in the local and cloud
+    // copies are merged (cleared cities: union, best times: lower wins) and every
+    // later change is written back (debounced). Doc: players/{uid}.
+    // Setup steps: docs/FIREBASE_SETUP.md
+    // =========================================================================
+    const CloudSave = {
+      SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
+      fb: null, user: null, ready: false, state: 'off', dirtyT: 0, writing: false, lastErr: '',
+
+      configured() {
+        const c = window.GLOBERUN_FIREBASE;
+        return !!(c && c.apiKey && c.projectId && c.authDomain);
+      },
+
+      async init() {
+        this._ui();
+        if (!this.configured()) return;
+        this.state = 'loading'; this._ui();
+        try {
+          const [appM, authM, fsM] = await Promise.all([
+            import(this.SDK + 'firebase-app.js'),
+            import(this.SDK + 'firebase-auth.js'),
+            import(this.SDK + 'firebase-firestore.js')
+          ]);
+          const fbApp = appM.initializeApp(window.GLOBERUN_FIREBASE);
+          const auth = authM.getAuth(fbApp);
+          const db = fsM.getFirestore(fbApp);
+          this.fb = { appM, authM, fsM, auth, db };
+          this.ready = true;
+          this.state = 'out';
+          authM.getRedirectResult(auth).catch(() => {});
+          authM.onAuthStateChanged(auth, (u) => this._onUser(u));
+          // Mobile players leave by switching apps: save right away when the page is hidden.
+          document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flush(); });
+          window.addEventListener('pagehide', () => this.flush());
+        } catch (e) {
+          this.state = 'error'; this.lastErr = String(e && e.message || e);
+          console.warn('[CloudSave] init failed', e);
+        }
+        this._ui();
+      },
+
+      async signIn() {
+        if (!this.ready) { if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았습니다.'); return; }
+        const { authM, auth } = this.fb;
+        const provider = new authM.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        try {
+          await authM.signInWithPopup(auth, provider);
+        } catch (e) {
+          const code = (e && e.code) || '';
+          if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/cancelled-popup-request') {
+            try { await authM.signInWithRedirect(auth, provider); } catch (e2) { this._fail(e2); }
+          } else if (code !== 'auth/popup-closed-by-user') this._fail(e);
+        }
+      },
+
+      async signOut() {
+        if (!this.ready) return;
+        await this.flush();
+        try { await this.fb.authM.signOut(this.fb.auth); } catch (e) {}
+      },
+
+      _fail(e) {
+        this.lastErr = String((e && (e.code || e.message)) || e);
+        console.warn('[CloudSave]', e);
+        this._toast((app.lang === 'en' ? 'Sign-in failed: ' : '로그인 실패: ') + this.lastErr);
+      },
+
+      async _onUser(u) {
+        this.user = u || null;
+        this.state = u ? 'syncing' : 'out';
+        this._ui();
+        if (!u) return;
+        try {
+          const { fsM, db } = this.fb;
+          const ref = fsM.doc(db, 'players', u.uid);
+          const snap = await fsM.getDoc(ref);
+          if (snap.exists()) this._merge(snap.data());
+          await this._write();
+          this.state = 'synced';
+          this._toast(app.lang === 'en' ? `☁️ Progress synced (${countClearedWorldRegions()} cities)` : `☁️ 진행 상황 동기화 완료 (${countClearedWorldRegions()}개 도시)`);
+        } catch (e) {
+          this.state = 'error'; this.lastErr = String(e && (e.code || e.message) || e);
+          console.warn('[CloudSave] sync failed', e);
+        }
+        this._ui();
+      },
+
+      // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
+      _merge(d) {
+        if (!d) return;
+        const cl = d.cleared || {};
+        Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
+        const rec = d.records || {};
+        Object.keys(rec).forEach((k) => {
+          const v = rec[k], mine = app.records[k];
+          if (isFinite(v) && v > 0 && (!isFinite(mine) || mine <= 0 || v < mine)) app.records[k] = v;
+        });
+        if (!app.lockedNextCityId && d.lockedNext) app.lockedNextCityId = d.lockedNext;
+        try {
+          if (d.training) localStorage.setItem('globerun_training_v1', '1');
+          if (d.training) localStorage.setItem('globerun_coach_v1', '1');
+        } catch (e) {}
+        savePbRecords(true);
+        syncWorldTourProgressUI();
+        renderCityChips();
+        refreshLobbyBestLabel();
+      },
+
+      _payload() {
+        let training = false;
+        try { training = localStorage.getItem('globerun_training_v1') === '1'; } catch (e) {}
+        return {
+          v: 1,
+          cleared: app.clearedRegions,
+          records: app.records,
+          lockedNext: app.lockedNextCityId || null,
+          training,
+          lang: app.lang,
+          mount: app.mountId,
+          name: (this.user && this.user.displayName) || '',
+          updatedAt: this.fb.fsM.serverTimestamp()
+        };
+      },
+
+      async _write() {
+        if (!this.user || !this.ready || this.writing) return;
+        this.writing = true;
+        try {
+          const { fsM, db } = this.fb;
+          await fsM.setDoc(fsM.doc(db, 'players', this.user.uid), this._payload(), { merge: true });
+          this.state = 'synced';
+        } catch (e) {
+          this.state = 'error'; this.lastErr = String(e && (e.code || e.message) || e);
+        }
+        this.writing = false;
+        this._ui();
+      },
+
+      markDirty() { if (this.user) this.dirtyT = performance.now(); },
+
+      update() {
+        if (this.dirtyT > 0 && performance.now() - this.dirtyT > 1500) { this.dirtyT = 0; this._write(); }
+      },
+
+      async flush() { if (this.dirtyT > 0) { this.dirtyT = 0; await this._write(); } },
+
+      _toast(msg) {
+        const el = document.getElementById('cloudToast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('hidden', 'cloud-toast-run'); void el.offsetWidth; el.classList.add('cloud-toast-run');
+        clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.add('hidden'), 3600);
+      },
+
+      _ui() {
+        const btn = document.getElementById('cloudLoginBtn');
+        if (!btn) return;
+        const en = app.lang === 'en';
+        btn.classList.toggle('hidden', !this.configured());
+        const lab = document.getElementById('cloudLoginLabel');
+        const icon = { off: '☁️', loading: '⏳', out: '☁️', syncing: '🔄', synced: '✅', error: '⚠️' }[this.state] || '☁️';
+        let txt = en ? 'Sign in' : '로그인';
+        if (this.user) txt = (this.user.displayName || (en ? 'Player' : '플레이어')).split(' ')[0];
+        if (this.state === 'loading') txt = en ? 'Cloud…' : '연결 중';
+        if (lab) lab.textContent = `${icon} ${txt}`;
+        btn.title = this.user ? (en ? 'Signed in. Click to sign out.' : '로그인됨. 누르면 로그아웃합니다.') : (en ? 'Sign in with Google to keep your progress on every device.' : '구글로 로그인하면 어느 기기에서든 이어서 플레이할 수 있습니다.');
+      },
+
+      onButton() {
+        SoundStudio.unlock(); SoundStudio.playUiTick();
+        if (this.user) {
+          const en = app.lang === 'en';
+          // Second tap within 3 s signs out (no blocking browser dialog).
+          if (this._outArmed && performance.now() - this._outArmed < 3000) { this._outArmed = 0; this.signOut(); return; }
+          this._outArmed = performance.now();
+          this._toast(en ? 'Tap again to sign out. Progress stays on this device.' : '한 번 더 누르면 로그아웃합니다. 이 기기의 기록은 그대로 남습니다.');
+        } else this.signIn();
+      }
+    };

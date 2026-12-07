@@ -204,7 +204,8 @@
       begin(fromCity, toCity) {
         const d = I18N[app.lang] || I18N.ko;
         this.from = fromCity; this.to = toCity;
-        this.active = true; this.t = 0; this.built = false; this.abortTo = null;
+        this.active = true;
+        setTimeout(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600); this.t = 0; this.built = false; this.abortTo = null;
         const a = latLonToSphereVec3(fromCity.lat, fromCity.lon, 1), b = latLonToSphereVec3(toCity.lat, toCity.lon, 1);
         const ang = a.angleTo(b);
         this.dur = Math.max(2.8, Math.min(4.6, 2.4 + ang * 1.25));
@@ -264,6 +265,7 @@
         try { await this.buildPromise; } catch (e) {}
         this._end();
         if (target === 'retry') {
+          StageFlow.quickRetry = true;
           focusGlobeOnCity(this.from, false, true);
           await launchDiveIntoCity();
         } else {

@@ -19,17 +19,17 @@
         return {
           step: s,
           k: ease,
-          trafficUrban: Math.round(14 + 18 * ease),
+          trafficUrban: Math.round(15 + 18 * ease),
           trafficRural: Math.round(8 + 12 * ease),
           trafficSpeedMult: 0.90 + 0.16 * ease,
-          yieldChance: 0.94 - 0.28 * ease,
+          yieldChance: 0.92 - 0.28 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(62 - 20 * ease),
-          bossHpMult: 0.72 + 0.34 * ease,
+          bossHpMult: 0.78 + 0.34 * ease,
           bossMoveCd: 11.5 - 5.0 * ease,
-          weaponCdMult: 1.55 - 0.45 * ease,
-          bossDodgeMult: 0.80 + 0.20 * ease,
-          bossSpeedMult: 0.86 + 0.10 * ease
+          weaponCdMult: 1.42 - 0.40 * ease,
+          bossDodgeMult: 0.86 + 0.18 * ease,
+          bossSpeedMult: 0.89 + 0.09 * ease
         };
       },
       current() {
@@ -156,7 +156,9 @@
       'dubai-downtown': ['supercar', 'supercar', 'camel'],
       'cairo-giza': ['camel', 'camel', 'tuk_tuk', 'horse_cart'],
       'rio-copacabana': ['beach_buggy', 'scooter', 'tuk_tuk'],
-      'sydney-harbour': ['pickup', 'beach_buggy', 'kangaroo', 'cyclist']
+      'sydney-harbour': ['pickup', 'beach_buggy', 'kangaroo', 'cyclist'],
+      'shanghai-bund': ['scooter', 'scooter', 'micro_car', 'tour_bus'],
+      'cape-town': ['minibus_taxi', 'minibus_taxi', 'pickup', 'cyclist']
     };
 
     const CityTraffic = {
@@ -175,7 +177,9 @@
       },
 
       _wheel(r, w, mat) {
-        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 12).rotateZ(Math.PI / 2), mat);
+        // Tyre with a spoked rim on both faces so the rotation is visible.
+        if (!this._rimMat) this._rimMat = new THREE.MeshStandardMaterial({ map: Tex.alloyRim, roughness: 0.3, metalness: 0.6 });
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2), [mat, this._rimMat, this._rimMat]);
         return m;
       },
 
@@ -286,6 +290,17 @@
             hitR = 1.6; hitH = 2.2; speed = 14; label = isFood ? '🌮' : '🛻';
             break;
           }
+          case 'minibus_taxi': {
+            // Cape Town's white 16-seater minibus taxi with a roof rack.
+            box(1.95, 1.55, 4.9, this._mat(0xf8fafc, { roughness: 0.35 }), 1.18, 0);
+            box(1.97, 0.5, 3.6, glass, 1.55, -0.45);
+            box(2.0, 0.16, 4.92, this._mat(0x0ea5e9), 0.62, 0);
+            box(1.6, 0.12, 2.8, this._mat(0x334155, { metalness: 0.5 }), 2.05, -0.4);
+            addWheels([[-0.9, 1.6], [0.9, 1.6], [-0.9, -1.6], [0.9, -1.6]], 0.36, 0.26);
+            hitR = 1.75; hitH = 2.3; speed = 17;
+            label = '🚐';
+            break;
+          }
           case 'minivan': case 'micro_car': case 'black_cab': case 'supercar': {
             const c = kind === 'black_cab' ? 0x111827 : (kind === 'supercar' ? [0xfacc15, 0xef4444, 0xf8fafc, 0x16a34a][i % 4] : col);
             const lowH = kind === 'supercar' ? 0.42 : 0.6;
@@ -353,6 +368,16 @@
         }
         g.traverse((ch) => { if (ch.isMesh) ch.castShadow = true; });
         g.userData = { deformMeshes: [], wheels, crumpleCount: 0 };
+        // Readability: contact shadow plus a dark outline around the biggest body panel.
+        let big = null, bigV = 0;
+        g.children.forEach((ch) => {
+          if (!ch.isMesh || !ch.geometry || !ch.geometry.parameters || wheels.indexOf(ch) >= 0) return;
+          const p = ch.geometry.parameters;
+          const v = (p.width || 0) * (p.height || 0) * (p.depth || 0);
+          if (v > bigV) { bigV = v; big = ch; }
+        });
+        if (big && bigV > 0.3) PedFactory.outline(big, 1.07);
+        g.add(PedFactory.shadow(Math.max(1.2, hitR * 1.5), Math.max(1.6, hitR * 2.6)));
         return { mesh: g, wheels, legs, hitR, hitH, soft: !!this.SOFT[kind], speed, label, kind };
       },
 
@@ -365,5 +390,131 @@
           l.pivot.rotation.x = Math.sin(ac.gait + l.phase) * 0.55;
         });
         if (ac.legs[0] && ac.legs[0].hop) ac.mesh.position.y += Math.max(0, Math.sin(ac.gait)) * 1.1;
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // Pedestrians: shared geometry, varied outfits, a real walk/run cycle and a
+    // contact shadow so they read clearly against the street.
+    // Agents: { mesh, rig: { hips, legL, legR, armL, armR, torso, head }, gait }
+    // -------------------------------------------------------------------------
+    const PedFactory = {
+      _g: null, _shadowMat: null, _outlineMat: null,
+      SKIN: [0xffdfc4, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3a21],
+      HAIR: [0x1f1300, 0x3b2314, 0x6b4423, 0xd6b370, 0x9ca3af, 0x111827, 0xb45309],
+      TOP: [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x06b6d4, 0x3b82f6, 0x8b5cf6, 0xec4899, 0xf8fafc, 0x14b8a6],
+      PANTS: [0x1e3a8a, 0x334155, 0x111827, 0x78350f, 0x57534e, 0x0f766e, 0x7f1d1d],
+
+      _geo() {
+        if (this._g) return this._g;
+        this._g = {
+          torso: new THREE.CylinderGeometry(0.2, 0.17, 0.58, 10),
+          shoulders: new THREE.SphereGeometry(0.205, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+          head: new THREE.SphereGeometry(0.15, 14, 12),
+          hair: new THREE.SphereGeometry(0.158, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          upperArm: new THREE.CylinderGeometry(0.055, 0.048, 0.48, 8),
+          hand: new THREE.SphereGeometry(0.052, 8, 6),
+          leg: new THREE.CylinderGeometry(0.075, 0.058, 0.7, 8),
+          shoe: new THREE.BoxGeometry(0.12, 0.08, 0.24),
+          bag: new THREE.BoxGeometry(0.26, 0.32, 0.12),
+          cap: new THREE.CylinderGeometry(0.17, 0.17, 0.06, 12),
+          brim: new THREE.BoxGeometry(0.2, 0.02, 0.14),
+          shadow: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+        };
+        const c = document.createElement('canvas'); c.width = c.height = 64;
+        const x = c.getContext('2d');
+        const gr = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+        gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+        this._shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
+        this._outlineMat = new THREE.MeshBasicMaterial({ color: 0x0b1020, side: THREE.BackSide });
+        return this._g;
+      },
+
+      _mat(hex, rough) {
+        return new THREE.MeshStandardMaterial({ color: hex, roughness: rough == null ? 0.6 : rough, emissive: hex, emissiveIntensity: 0.1 });
+      },
+
+      // Soft contact shadow; w/l in metres.
+      shadow(w, l) {
+        this._geo();
+        const m = new THREE.Mesh(this._g.shadow, this._shadowMat);
+        m.scale.set(w, 1, l); m.position.y = 0.035; m.renderOrder = -1;
+        return m;
+      },
+
+      // Dark back-face shell around a body mesh (shares its geometry, so crumple deformation carries over).
+      outline(mesh, grow) {
+        this._geo();
+        const o = new THREE.Mesh(mesh.geometry, this._outlineMat);
+        o.position.copy(mesh.position); o.rotation.copy(mesh.rotation);
+        // Constant shell thickness (about 4 cm) on every axis instead of a uniform scale.
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        const bb = mesh.geometry.boundingBox, th = 0.045 * (grow ? grow / 1.06 : 1);
+        const sx = bb.max.x - bb.min.x, sy = bb.max.y - bb.min.y, sz = bb.max.z - bb.min.z;
+        o.scale.set(mesh.scale.x * (sx + th * 2) / Math.max(0.01, sx), mesh.scale.y * (sy + th * 2) / Math.max(0.01, sy), mesh.scale.z * (sz + th * 2) / Math.max(0.01, sz));
+        o.castShadow = false; o.receiveShadow = false;
+        if (mesh.parent) mesh.parent.add(o);
+        return o;
+      },
+
+      build(i) {
+        const g = this._geo();
+        const grp = new THREE.Group();
+        const skin = this._mat(this.SKIN[(i * 7 + 3) % this.SKIN.length], 0.55);
+        const top = this._mat(this.TOP[(i * 3) % this.TOP.length], 0.5);
+        const pants = this._mat(this.PANTS[(i * 5 + 1) % this.PANTS.length], 0.75);
+        const hairM = this._mat(this.HAIR[(i * 11 + 2) % this.HAIR.length], 0.8);
+        const shoeM = this._mat(i % 4 === 0 ? 0xf8fafc : 0x1f2937, 0.5);
+        const hips = new THREE.Group(); hips.position.y = 0.8; grp.add(hips);
+        const torso = new THREE.Group(); hips.add(torso);
+        const body = new THREE.Mesh(g.torso, top); body.position.y = 0.3; torso.add(body);
+        const sh = new THREE.Mesh(g.shoulders, top); sh.position.y = 0.58; sh.scale.set(1, 0.45, 0.85); torso.add(sh);
+        const head = new THREE.Mesh(g.head, skin); head.position.y = 0.8; torso.add(head);
+        const hair = new THREE.Mesh(g.hair, hairM); hair.position.y = 0.82; hair.rotation.x = -0.25; torso.add(hair);
+        if (i % 5 === 1) {
+          const cap = new THREE.Mesh(g.cap, this._mat(this.TOP[(i + 4) % this.TOP.length], 0.5)); cap.position.y = 0.9;
+          const brim = new THREE.Mesh(g.brim, cap.material); brim.position.set(0, 0.885, 0.13);
+          torso.add(cap, brim);
+        }
+        if (i % 3 === 2) {
+          const bag = new THREE.Mesh(g.bag, this._mat([0x7c2d12, 0x1e293b, 0x4d7c0f][i % 3], 0.7));
+          bag.position.set(0, 0.36, -0.19); torso.add(bag);
+        }
+        const mkArm = (sx) => {
+          const a = new THREE.Group(); a.position.set(sx * 0.25, 0.55, 0);
+          const up = new THREE.Mesh(g.upperArm, top); up.position.y = -0.23; a.add(up);
+          const hand = new THREE.Mesh(g.hand, skin); hand.position.y = -0.5; a.add(hand);
+          a.rotation.z = sx * 0.08;
+          torso.add(a); return a;
+        };
+        const mkLeg = (sx) => {
+          const l = new THREE.Group(); l.position.set(sx * 0.095, 0, 0);
+          const leg = new THREE.Mesh(g.leg, pants); leg.position.y = -0.36; l.add(leg);
+          const shoe = new THREE.Mesh(g.shoe, shoeM); shoe.position.set(0, -0.74, 0.04); l.add(shoe);
+          hips.add(l); return l;
+        };
+        const armL = mkArm(-1), armR = mkArm(1), legL = mkLeg(-1), legR = mkLeg(1);
+        grp.add(this.shadow(0.85, 0.85));
+        const sc = 0.94 + ((i * 13) % 7) * 0.025;
+        grp.scale.setScalar(sc);
+        grp.traverse((o) => { if (o.isMesh && o.material !== this._shadowMat) o.castShadow = true; });
+        return { mesh: grp, rig: { hips, torso, armL, armR, legL, legR, head }, phase: (i * 1.7) % 6.28 };
+      },
+
+      // Walk cycle; speed in m/s. Runners lean forward and swing harder.
+      animate(ag, dt) {
+        const r = ag.rig;
+        if (!r) return;
+        const run = ag.speed > 2.4;
+        ag.phase = (ag.phase || 0) + dt * ag.speed * (run ? 3.0 : 4.4);
+        const s = Math.sin(ag.phase), c = Math.cos(ag.phase);
+        const legAmp = run ? 0.95 : 0.55, armAmp = run ? 1.05 : 0.45;
+        r.legL.rotation.x = s * legAmp; r.legR.rotation.x = -s * legAmp;
+        r.armL.rotation.x = -s * armAmp; r.armR.rotation.x = s * armAmp;
+        r.hips.position.y = 0.8 + Math.abs(c) * (run ? 0.07 : 0.035);
+        r.torso.rotation.x = run ? 0.22 : 0.04;
+        r.torso.rotation.y = s * 0.08;
+        r.head.rotation.y = Math.sin(ag.phase * 0.21) * 0.25;
       }
     };
