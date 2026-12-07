@@ -3,7 +3,6 @@
 # The existing caster (mc_*) and co-driver (fe_*/vo_*) clips keep covering hits, boosts, jumps, etc.
 # Each entry: key -> list of (en, ko) variants.
 CITIES = {
-  'seoul-yeouido': ('Seoul, Yeouido', '서울 여의도'),
   'seoul-gwanghwamun': ('Seoul, Gwanghwamun', '서울 광화문'),
   'busan-haeundae': ('Busan, Haeundae', '부산 해운대'),
   'tokyo-minato': ('Tokyo', '도쿄'),

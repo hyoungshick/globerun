@@ -202,19 +202,6 @@
     // =========================================================================
     const GLOBE_CITIES = [
       {
-        id: 'seoul-yeouido', flag: '🇰🇷', name: '서울 여의도·한강', nameEn: 'Seoul Yeouido', lat: 37.5262, lon: 126.9295, utcOffsetH: 9,
-        heroKind: 'seoul_yeouido', waterSide: 'north', waterKind: 'river', floraKind: 'cherry_blossom',
-        groundHex: 0x2d6a4f, taxiHex: 0xf97316, busHex: 0x0284c7,
-        boss: { kind: 'cyber_limo', cityTheme: 'seoul_cyber', locomotion: 'wheels', canTransform: true, weaponKind: 'plasma', emoji: '🚘', name: '골드 사이버 변신리무진', nameEn: 'Cyber Transform Limo', primaryHex: 0xfacc15, accentHex: 0x22d3ee, baseMps: 30.5, spdPct: 90, armPct: 86 },
-        attractions: [
-          { kind: 'tower_63', icon: '🏢', name: '63스퀘어', nameEn: '63 Square', x: 118, z: -78 },
-          { kind: 'rainbow_fountain', icon: '🌈', name: '무지개분수', nameEn: 'Rainbow Fountain', x: -95, z: -146 },
-          { kind: 'national_assembly', icon: '🏛️', name: '국회의사당', nameEn: 'Assembly Dome', x: -210, z: -55 },
-          { kind: 'ifc_parc1', icon: '🏙️', name: '파크원타워', nameEn: 'Parc.1 Tower', x: -125, z: 125 },
-          { kind: 'seoul_marina_wheel', icon: '⛵', name: '한강마리나', nameEn: 'Han Marina', x: 135, z: -146 }
-        ]
-      },
-      {
         id: 'seoul-gwanghwamun', flag: '🇰🇷', name: '서울 광화문·종로', nameEn: 'Seoul Gwanghwamun', lat: 37.5728, lon: 126.9767, utcOffsetH: 9,
         heroKind: 'seoul_jongno', waterSide: 'south', waterKind: 'river', floraKind: 'pine_tree',
         groundHex: 0x3b5249, taxiHex: 0xfb923c, busHex: 0x1d4ed8,
@@ -428,7 +415,7 @@
     // Training ground for the controls run. Not a real city and not in the chase rotation;
     // only the Tongyeong turtle monster appears here, as the ram target.
     const TUTORIAL_CITY = {
-        id: 'training-ground', isTutorial: true, noOsm: true, flag: '🎓', name: '훈련장', nameEn: 'Training Ground', lat: 37.5262, lon: 126.9295, utcOffsetH: 9,
+        id: 'training-ground', isTutorial: true, noOsm: true, flag: '🎓', name: '튜토리얼', nameEn: 'Tutorial', lat: 37.5262, lon: 126.9295, utcOffsetH: 9,
         heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'pine_tree',
         groundHex: 0x4d7c0f, taxiHex: 0xfacc15, busHex: 0x0ea5e9,
         boss: { kind: 'turtle_mech', cityTheme: 'tongyeong_turtle', locomotion: 'walker_legs', canTransform: true, weaponKind: 'fire_arrow', emoji: '🐢', name: '철갑 거북선 6족보행메카', nameEn: 'Geobukseon 6-Leg Walker', primaryHex: 0x334155, accentHex: 0xfacc15, baseMps: 29.2, spdPct: 84, armPct: 96 },
@@ -1547,7 +1534,7 @@
       },
 
       _cityMusic: null,
-      // Optional per-city tracks: { "seoul-yeouido": { "file": "seoul-yeouido.mp3", "ko": "...", "en": "..." } }
+      // Optional per-city tracks: { "seoul-gwanghwamun": { "file": "seoul-gwanghwamun.mp3", "ko": "...", "en": "..." } }
       loadCityMusicManifest() {
         fetch('./assets/music/manifest.json', { cache: 'no-cache' })
           .then((r) => (r.ok ? r.json() : null))
@@ -1556,8 +1543,8 @@
       },
 
       setCityBgmProfile(city) {
-        const cid = (city && city.id) || 'seoul-yeouido';
-        const prof = CITY_BGM_PROFILES[cid] || CITY_BGM_PROFILES['seoul-yeouido'];
+        const cid = (city && city.id) || 'seoul-gwanghwamun';
+        const prof = CITY_BGM_PROFILES[cid] || CITY_BGM_PROFILES['seoul-gwanghwamun'];
         this.cityBaseRate = prof.rate || 1.0;
 
         const badgeEl = document.getElementById('lobbyCityBgmBadge');

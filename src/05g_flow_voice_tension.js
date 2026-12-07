@@ -268,8 +268,17 @@
           enterBossIntroCutscene();
           return;
         }
-        if (window.__qaSkipPick) { this.beginCruise(); return; }
-        MountPick.open(() => this.beginCruise());
+        // The monster is introduced right away: mount pick, WARNING, rampage cutscene, countdown.
+        if (window.__qaSkipPick) { this.beginIntro(); return; }
+        MountPick.open(() => this.beginIntro());
+      },
+
+      beginIntro() {
+        this.beginCruise();
+        document.body.classList.remove('phase-cruise');
+        const banner = document.getElementById('cruiseBanner');
+        if (banner) banner.classList.add('hidden');
+        this.beginWarning();
       },
 
       _showCityWorld() {
@@ -286,6 +295,7 @@
         this.active = true;
         this.phase = app.phase = 'cruise';
         this.t = 0; this.voiceT = {};
+        this.placed = false;  // a retry must place the (rebuilt) monster again
         this.boss = world.boss || this.boss;
         world.boss = null;
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
@@ -453,7 +463,7 @@
           this.t += rawDt;
           // The player keeps driving; the monster idles ahead until the cutscene cuts in.
           if (this.boss && this.boss.mesh && typeof BossLife !== 'undefined') BossLife.animate(this.boss, rawDt, performance.now() * 0.001);
-          if (this.t >= 2.6) this.startRampage();
+          if (this.t >= 2.2) this.startRampage();
         } else if (this.phase === 'countdown') {
           if (app.mode !== 'driving') return;
           this.t += rawDt;
@@ -826,7 +836,6 @@
     // Pick a mount in the city before every stage: the chosen mount stands on the start road
     // under a slow orbit camera. Each city favours one mount (+1 heart, +40 BP at the start).
     const CITY_MOUNT_AFFINITY = {
-      'seoul-yeouido': ['car', '한강변 넓은 대로', 'Wide Han River boulevards'],
       'seoul-gwanghwamun': ['horse', '궁궐 광장과 옛 골목', 'Palace plazas and old lanes'],
       'busan-haeundae': ['hippo', '해변과 바다', 'Beach and open sea'],
       'tokyo-minato': ['bike', '촘촘한 좁은 골목', 'Tight narrow streets'],
@@ -871,6 +880,7 @@
         this._buildRow();
         this._sync(true);
         document.getElementById('mountPick').classList.remove('hidden');
+        setTimeout(() => { if (this.active) HQVoice.say('arrive_' + app.activeCity.id, { prio: 1, cd: 0, maxDelay: 2500 }); }, 700);
       },
 
       _buildRow() {
@@ -1032,7 +1042,7 @@
         const el = document.getElementById('trainingPanel');
         if (!el) return;
         const en = app.lang === 'en';
-        el.querySelector('[data-tp-title]').textContent = en ? `TRAINING ${this.step + 1}/${this.STEPS.length}` : `훈련 ${this.step + 1}/${this.STEPS.length}`;
+        el.querySelector('[data-tp-title]').textContent = en ? `TUTORIAL ${this.step + 1}/${this.STEPS.length}` : `튜토리얼 ${this.step + 1}/${this.STEPS.length}`;
         const tx = this._text();
         if (tx) { el.querySelector('[data-tp-badge]').textContent = tx.b; el.querySelector('[data-tp-msg]').textContent = tx.m; }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('');
@@ -1101,7 +1111,7 @@
         if (world.boss) { world.boss = null; if (b && b.mesh) b.mesh.visible = false; }
         const w = document.getElementById('warningOverlay');
         const sub = document.getElementById('warningSub');
-        if (sub) sub.textContent = app.lang === 'en' ? 'PRACTICE MONSTER · TRAINING ONLY' : '연습용 몬스터 · 훈련 전용';
+        if (sub) sub.textContent = app.lang === 'en' ? 'PRACTICE MONSTER · TUTORIAL ONLY' : '연습용 몬스터 · 튜토리얼 전용';
         if (w) { w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run'); }
         StageFlow._siren();
         HQVoice.say('warning', { prio: 2, cd: 0 });
@@ -1269,7 +1279,7 @@
         const en = app.lang === 'en';
         d.querySelector('[data-td-msg]').textContent = en ? 'You know the basics. Pick the city for your first real monster.' : '기본 조작 완료! 첫 진짜 괴물을 잡을 도시를 고르세요.';
         d.querySelector('[data-td-go]').textContent = en ? '🌏 CHOOSE A CITY ▶' : '🌏 출격할 도시 고르기 ▶';
-        d.querySelector('[data-td-lobby]').textContent = en ? 'Train again' : '훈련 다시 하기';
+        d.querySelector('[data-td-lobby]').textContent = en ? 'Play tutorial again' : '튜토리얼 다시 하기';
         d.classList.remove('hidden');
         app.paused = true;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'globerun-hersoft-a7bc1d4a82';
+const CACHE_NAME = 'globerun-hersoft-7d38428c79';
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -165,7 +165,6 @@ const CORE_ASSETS = [
   "./assets/voice/arrive_rome-colosseum_0.mp3",
   "./assets/voice/arrive_san-francisco-gg_0.mp3",
   "./assets/voice/arrive_seoul-gwanghwamun_0.mp3",
-  "./assets/voice/arrive_seoul-yeouido_0.mp3",
   "./assets/voice/arrive_shanghai-bund_0.mp3",
   "./assets/voice/arrive_singapore-marina_0.mp3",
   "./assets/voice/arrive_sydney-harbour_0.mp3",

@@ -20,7 +20,6 @@ For each city below, one instrumental track:
 
 | city-id | Direction |
 |---|---|
-| seoul-yeouido | K-pop synth drive, bright arps, gayageum plucks layered on top |
 | seoul-gwanghwamun | Gugak fusion: janggu and buk drums with a rock beat, daegeum lead |
 | busan-haeundae | Summer beach pop, slap bass, steel drums, sea-breeze synth pads |
 | tokyo-minato | J-rock / city pop chase, fast guitar riffs, shamisen stabs |
@@ -46,7 +45,7 @@ After adding files, write `assets/music/manifest.json`. Only list files that exi
 
 ```json
 {
-  "seoul-yeouido": { "file": "seoul-yeouido.mp3", "ko": "한강 나이트 드라이브", "en": "Han River Night Drive" },
+  "seoul-gwanghwamun": { "file": "seoul-gwanghwamun.mp3", "ko": "광화문 질주", "en": "Gwanghwamun Rush" },
   "cairo-giza": { "file": "cairo-giza.mp3", "ko": "사막의 질주", "en": "Desert Run" }
 }
 ```

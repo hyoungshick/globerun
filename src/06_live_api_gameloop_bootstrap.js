@@ -199,7 +199,7 @@
     function applyLanguageUI() {
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
-      if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '훈련';
+      if (tl) tl.textContent = app.lang === 'en' ? 'TUTORIAL' : '튜토리얼';
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
@@ -254,6 +254,32 @@
         if (nm) { tr = document.createElement('div'); tr.id = 'lobbyBossTrait'; tr.className = 'text-[10px] font-black text-amber-300 leading-tight mt-0.5'; nm.insertAdjacentElement('afterend', tr); }
       }
       if (tr) tr.textContent = `⚠️ ${BossLife.trait(bSpec)}`;
+    }
+
+    // Trophy: list of every city with conquered ones first, their best clear time, and a progress bar.
+    function openConquestModal() {
+      const m = document.getElementById('conquestModal');
+      if (!m) return;
+      const en = app.lang === 'en';
+      const total = GLOBE_CITIES.length, done = countClearedWorldRegions();
+      m.querySelector('[data-cq-title]').textContent = en ? '🏆 Conquered cities' : '🏆 정복한 도시';
+      m.querySelector('[data-cq-count]').textContent = `${done} / ${total}`;
+      m.querySelector('[data-cq-bar]').style.width = `${(done / total * 100).toFixed(1)}%`;
+      m.querySelector('[data-cq-close]').textContent = en ? 'Close' : '닫기';
+      const list = GLOBE_CITIES.slice().sort((a, b) => (app.clearedRegions[b.id] ? 1 : 0) - (app.clearedRegions[a.id] ? 1 : 0));
+      m.querySelector('[data-cq-list]').innerHTML = list.map((c) => {
+        const ok = !!app.clearedRegions[c.id];
+        const best = Object.keys(app.records || {}).filter((k) => k.indexOf(c.id) === 0).map((k) => app.records[k]).filter((v) => isFinite(v) && v > 0);
+        const st = ok ? (best.length ? `✔ ${fmtSec(Math.min.apply(null, best))}` : '✔') : (en ? 'not yet' : '미정복');
+        return `<div class="cq-item ${ok ? 'done' : ''}"><span>${c.flag}</span><span>${getCityDisplayName(c)}</span><span class="cq-st">${st}</span></div>`;
+      }).join('');
+      if (done >= total) {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'cq-close'; btn.textContent = en ? '🎬 Ending credits' : '🎬 엔딩 크레딧';
+        btn.addEventListener('click', () => { m.classList.add('hidden'); openGrandEndingCreditsModal(); });
+        m.querySelector('[data-cq-list]').appendChild(btn);
+      }
+      m.classList.remove('hidden');
     }
 
     function renderCityChips() {
@@ -916,22 +942,13 @@
         pm.userData.headMat.emissive.setHex(isSel ? 0xfacc15 : (locked ? 0x000000 : 0x881337));
         pm.userData.headMat.emissiveIntensity = isSel ? 1.28 : (locked ? 0 : 0.22);
         pm.scale.setScalar(isSel ? 1.24 : 1.0);
-        // Locked: lever driven down into its collar, knob greyed, red X on top.
-        const st = pm.userData.stem, hd = pm.userData.headMesh;
-        if (st) { st.scale.y = locked ? 0.2 : 1; st.position.y = locked ? 0.33 : 1.08; }
-        if (hd) { hd.position.y = locked ? 0.68 : 2.22; hd.scale.setScalar(locked ? 0.82 : 1); }
-        if (locked && !pm.userData.xMark) {
-          const c = document.createElement('canvas'); c.width = c.height = 64;
-          const x = c.getContext('2d');
-          x.strokeStyle = '#0f172a'; x.lineWidth = 18; x.lineCap = 'round';
-          x.beginPath(); x.moveTo(14, 14); x.lineTo(50, 50); x.moveTo(50, 14); x.lineTo(14, 50); x.stroke();
-          x.strokeStyle = '#ef4444'; x.lineWidth = 11;
-          x.beginPath(); x.moveTo(14, 14); x.lineTo(50, 50); x.moveTo(50, 14); x.lineTo(14, 50); x.stroke();
-          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: true }));
-          sp.scale.set(1.6, 1.6, 1); sp.position.y = 1.55;
-          pm.add(sp); pm.userData.xMark = sp;
+        // Cleared (locked): the lever is thrown, bent over and pushed down into its collar, knob greyed.
+        const lp = pm.userData.leverPivot;
+        if (lp) {
+          lp.rotation.set(0, 0, locked ? 1.25 : 0);
+          lp.position.y = locked ? 0.1 : 0.24;
+          lp.scale.set(1, locked ? 0.7 : 1, 1);
         }
-        if (pm.userData.xMark) pm.userData.xMark.visible = locked;
       });
       syncLiveCityWeatherAndTime(city, app.liveSyncEnabled);
     }
@@ -3198,12 +3215,11 @@
 
       document.getElementById('worldTourProgressBtn').addEventListener('click', () => {
         SoundStudio.unlock();
-        if (countClearedWorldRegions() >= GLOBE_CITIES.length) {
-          openGrandEndingCreditsModal();
-        } else {
-          SoundStudio.playUiTick();
-        }
+        SoundStudio.playUiTick();
+        openConquestModal();
       });
+      document.getElementById('conquestCloseBtn').addEventListener('click', () => { SoundStudio.playUiTick(); document.getElementById('conquestModal').classList.add('hidden'); });
+      document.getElementById('conquestModal').addEventListener('click', (e) => { if (e.target.id === 'conquestModal') e.currentTarget.classList.add('hidden'); });
       document.getElementById('closeEndingCreditsBtn').addEventListener('click', () => {
         SoundStudio.unlock();
         closeGrandEndingCreditsModal();

@@ -935,10 +935,14 @@
         const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.72, 18, 16), headMat);
         headMesh.position.y = 2.22;
 
-        pinGrp.add(collar, stem, headMesh);
+        // Shaft and knob hang off a pivot at the collar so a cleared city's lever can be thrown down.
+        const leverPivot = new THREE.Group(); leverPivot.position.y = 0.24;
+        stem.position.y -= 0.24; headMesh.position.y -= 0.24;
+        leverPivot.add(stem, headMesh);
+        pinGrp.add(collar, leverPivot);
         pinGrp.position.copy(surfPos);
         pinGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
-        pinGrp.userData = { cityIndex: idx, headMesh, headMat, stem };
+        pinGrp.userData = { cityIndex: idx, headMesh, headMat, stem, leverPivot };
         earthSphereMesh.add(pinGrp);
         pinMeshes.push(pinGrp);
       });

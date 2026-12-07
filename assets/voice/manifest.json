@@ -355,7 +355,7 @@
  "tut_welcome": [
   {
    "en": "Welcome to the training ground. Basics, fast.",
-   "ko": "훈련장입니다. 기본 조작만 빠르게 익혀요.",
+   "ko": "튜토리얼입니다. 기본 조작만 빠르게 익혀요.",
    "dur": 2.98
   }
  ],
@@ -414,15 +414,8 @@
  "tut_done": [
   {
    "en": "Training complete. Let us go hunt a real monster.",
-   "ko": "훈련 완료. 진짜 괴물을 잡으러 갑시다.",
+   "ko": "튜토리얼 완료. 진짜 괴물을 잡으러 갑시다.",
    "dur": 3.05
-  }
- ],
- "arrive_seoul-yeouido": [
-  {
-   "en": "Welcome to Seoul, Yeouido. Take a short drive.",
-   "ko": "서울 여의도에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.93
   }
  ],
  "arrive_seoul-gwanghwamun": [

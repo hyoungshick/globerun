@@ -134,6 +134,8 @@ with sync_playwright() as p:
                 pg.wait_for_timeout(2500)
                 pg.evaluate(SETUP)
                 city = [0, 2, 4, 6, 7, 13, 15][(r + step) % 7]
+                if os.environ.get('SIM_CITY'):
+                    city = pg.evaluate("(id) => GLOBE_CITIES.findIndex((c) => c.id === id)", os.environ['SIM_CITY'])
                 try:
                     st = pg.evaluate(RUN, [city, step, mount, skill, r + 1])
                 except Exception as e:

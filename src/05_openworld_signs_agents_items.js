@@ -1133,7 +1133,15 @@
       }
 
       // Smooth physical Boss acceleration/braking inertia (never robotic instant jumps!)
-      b.curSpd = (b.curSpd || targetBossSpd) + (targetBossSpd - (b.curSpd || targetBossSpd)) * Math.min(1, dt * 5.2);
+      // Acceleration-limited speed (a real vehicle cannot jump from cruise to surge instantly):
+      // up to 7.5 m/s^2 (11 with nitro or post-hit surge), braking up to 15 m/s^2.
+      {
+        const cur = (b.curSpd === undefined) ? targetBossSpd : b.curSpd;
+        const surging = (b.dashTimer > 0) || (b.escapeSurgeTimer > 0);
+        const aUp = (surging ? 11 : 7.5) * dt, aDown = 15 * dt;
+        const dv = targetBossSpd - cur;
+        b.curSpd = cur + Math.max(-aDown, Math.min(aUp, dv));
+      }
       b.t += ((b.curSpd * dt) / Math.max(10, edge.len)) * b.dir;
 
       if (b.t > 1 || b.t < 0) {
@@ -1161,6 +1169,12 @@
           b.edgeIdx = bestEi;
           if (nextEdge.a === atNodeIdx) { b.dir = 1; b.t = 0.01; }
           else { b.dir = -1; b.t = 0.99; }
+          // Re-express the lateral offset on the new road so the body does not jump sideways
+          // at the junction (the old lane offset was measured against the previous road's normal).
+          const px0 = b.x - (b.knockDispX || 0), pz0 = b.z - (b.knockDispZ || 0);
+          const cx0 = nextEdge.ax + nextEdge.dx * b.t, cz0 = nextEdge.az + nextEdge.dz * b.t;
+          b.laneOffset = Math.max(-nextEdge.halfW * 0.84, Math.min(nextEdge.halfW * 0.84, (px0 - cx0) * nextEdge.nx + (pz0 - cz0) * nextEdge.nz));
+          b.latV = 0;
         } else {
           b.dir *= -1;
           b.t = Math.max(0, Math.min(1, b.t));
@@ -1169,19 +1183,31 @@
 
       const curE = world.edges[b.edgeIdx] || edge;
       const prevLaneOff = b.laneOffset || 0;
+      // Lateral motion is a tyre-limited second-order system: the monster steers toward a target
+      // lane, but its sideways speed is capped by its forward speed (slip angle) and its sideways
+      // acceleration by grip, so dodges and weaves are quick but physically possible.
+      let laneGoal;
       if (b.evadeTimer > 0) {
-        const clampedEvade = Math.max(-curE.halfW * 0.84, Math.min(curE.halfW * 0.84, b.evadeTargetLane || b.targetLaneOffset));
-        b.laneOffset += (clampedEvade - b.laneOffset) * Math.min(1, dt * 12.8);
-        if (Math.random() < 0.55) {
+        laneGoal = Math.max(-curE.halfW * 0.84, Math.min(curE.halfW * 0.84, b.evadeTargetLane || b.targetLaneOffset));
+        if (Math.random() < 0.4) {
           FXPool.spawnDriftPuff(b.x, 0.28, b.z, 0xe2e8f0);
           FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x111827);
         }
       } else {
-        const weaveAmp = b.pattern === 'WEAVE' ? curE.halfW * 0.62 : (distToPlayer < 45 ? curE.halfW * 0.32 : 1.2);
-        const weaveTarget = Math.sin(nowSec * (b.pattern === 'WEAVE' ? 4.4 : 2.3)) * weaveAmp;
-        const desiredLane = Math.max(-curE.halfW * 0.80, Math.min(curE.halfW * 0.80, b.targetLaneOffset * 0.82 + weaveTarget * 0.58));
-        b.laneOffset += (desiredLane - b.laneOffset) * Math.min(1, dt * 8.6);
+        const weaveAmp = b.pattern === 'WEAVE' ? curE.halfW * 0.45 : (distToPlayer < 45 ? curE.halfW * 0.22 : 0.8);
+        const weaveTarget = Math.sin(nowSec * (b.pattern === 'WEAVE' ? 1.7 : 1.1)) * weaveAmp;
+        laneGoal = Math.max(-curE.halfW * 0.80, Math.min(curE.halfW * 0.80, b.targetLaneOffset * 0.82 + weaveTarget * 0.58));
         b.targetLaneOffset *= Math.pow(0.28, dt);
+      }
+      {
+        const fwd = Math.abs(b.curSpd || 0);
+        const maxLatV = Math.max(2.2, fwd * 0.30);
+        const aLat = (b.evadeTimer > 0 ? 10.5 : 6.5) * dt;
+        const wantV = Math.max(-maxLatV, Math.min(maxLatV, (laneGoal - b.laneOffset) * 2.6));
+        b.latV = (b.latV || 0) + Math.max(-aLat, Math.min(aLat, wantV - (b.latV || 0)));
+        b.laneOffset += b.latV * dt;
+        const lim = curE.halfW * 0.86;
+        if (Math.abs(b.laneOffset) > lim) { b.laneOffset = Math.sign(b.laneOffset) * lim; b.latV *= -0.2; }
       }
       const bossLatVel = (b.laneOffset - prevLaneOff) / Math.max(0.008, dt);
       b.evadeLatVel = ((b.evadeLatVel || 0) * 0.72) + bossLatVel * 0.28;
@@ -1253,8 +1279,19 @@
         const uProg = 1.0 - (b.uturnTimer / 0.62);
         b.yaw = b.uturnStartYaw + uProg * Math.PI;
       } else {
-        b.yaw = roadYaw + evadeYawSlip + Math.sin(b.spinEffect * Math.PI * 4) * b.spinEffect * 0.55;
+        // Heading follows the actual path (road direction plus sideways slip), turning at a
+        // limited yaw rate so junction turns sweep round instead of snapping.
+        const slip = Math.atan2((b.latV || 0) * b.dir, Math.max(4, Math.abs(b.curSpd || 0)));
+        const want = roadYaw + Math.max(-0.45, Math.min(0.45, slip)) + Math.sin(b.spinEffect * Math.PI * 4) * b.spinEffect * 0.55;
+        if (b._physYaw === undefined) b._physYaw = want;
+        let dy = want - b._physYaw;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        const maxRate = (2.2 + Math.abs(b.curSpd || 0) * 0.05) * dt;
+        b._physYaw += Math.max(-maxRate, Math.min(maxRate, dy));
+        b.yaw = b._physYaw + evadeYawSlip * 0.4;
       }
+      if (b.uturnTimer > 0) b._physYaw = b.yaw;
 
       // Animate Moving Wheels, 6-Leg / 4-Leg Hydraulic Walking Limbs, Spinning Rotors & Flapping Wings!
       b.walkPhase = (b.walkPhase || 0) + (3.2 + b.curSpd * 0.36) * dt;

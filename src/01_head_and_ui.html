@@ -547,6 +547,22 @@
     #titleIntro .ti-gatebox .tg-icon { font-size: 30px; opacity: 0.85; animation: tiBlink 1.6s ease-in-out infinite; }
     #titleIntro .ti-gatebox .tg-main { margin-top: 8px; font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 15px; letter-spacing: 0.4em; padding-left: 0.4em; }
     #titleIntro .ti-gatebox .tg-sub { margin-top: 4px; font-size: 10px; letter-spacing: 0.15em; color: #94a3b8; font-weight: 700; }
+
+    #conquestModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.6); }
+    #conquestModal.hidden { display: none; }
+    #conquestModal .cq-box { width: min(560px, 94vw); max-height: 86vh; display: flex; flex-direction: column; padding: 14px 16px; color: #fef3c7; }
+    #conquestModal .cq-head { display: flex; justify-content: space-between; align-items: center; font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 22px; }
+    #conquestModal .cq-count { font-size: 18px; color: #fde047; }
+    #conquestModal .cq-bar { height: 10px; border-radius: 6px; background: rgba(0,0,0,0.35); margin: 8px 0 10px; overflow: hidden; }
+    #conquestModal .cq-bar i { display: block; height: 100%; background: linear-gradient(90deg, #f59e0b, #fde047); }
+    #conquestModal .cq-list { overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-right: 2px; }
+    #conquestModal .cq-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 12px; background: rgba(0,0,0,0.28); border: 2px solid rgba(255,255,255,0.08); font-weight: 900; font-size: 13px; }
+    #conquestModal .cq-item.done { background: rgba(16,185,129,0.22); border-color: rgba(52,211,153,0.7); }
+    #conquestModal .cq-item .cq-st { margin-left: auto; font-size: 11px; color: #a7f3d0; white-space: nowrap; }
+    #conquestModal .cq-item:not(.done) { opacity: 0.6; }
+    #conquestModal .cq-item:not(.done) .cq-st { color: #cbd5e1; }
+    #conquestModal .cq-close { margin-top: 12px; align-self: center; padding: 6px 26px; border-radius: 14px; font-weight: 900; background: #f59e0b; color: #451a03; }
+    @media (max-width: 480px) { #conquestModal .cq-list { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body class="text-white antialiased">
@@ -585,10 +601,10 @@
 
         <!-- Clean City Search (Unexplained API buttons removed!) -->
         <button id="worldTourProgressBtn" type="button" class="wood-subslot rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade text-amber-200 border border-amber-400/50 hover:brightness-110 transition"
-                data-tip-ko="월드 투어 정복 현황! 17개 전 세계 지역(도시·시골길·산골길)을 모두 격파하면 HERSOFT 엔딩 크레딧이 열립니다!"
-                data-tip-en="World Tour Progress! Conquer all 17 regions (Cities, Countryside & Mountain Pass) to unlock the HERSOFT Ending Credits!">
+                data-tip-ko="월드 투어 정복 현황! 16개 전 세계 지역(도시·시골길·산골길)을 모두 격파하면 HERSOFT 엔딩 크레딧이 열립니다!"
+                data-tip-en="World Tour Progress! Conquer all 16 regions (Cities, Countryside & Mountain Pass) to unlock the HERSOFT Ending Credits!">
           <span class="icon-pop">🏆</span>
-          <span id="worldTourCountText">0 / 17</span>
+          <span id="worldTourCountText">0 / 16</span>
         </button>
 
         <button id="cloudLoginBtn" type="button" class="hidden wood-subslot rounded-full h-9 px-3 flex items-center text-xs font-black text-sky-100 border border-sky-300/50 hover:brightness-110"
@@ -596,8 +612,8 @@
           <span id="cloudLoginLabel">☁️ 로그인</span>
         </button>
         <button id="lobbyTrainingBtn" type="button" class="wood-round-btn h-9 rounded-full px-2.5 flex items-center justify-center text-xs font-arcade text-amber-100"
-                data-tip-ko="훈련장: 조작을 1분 안에 익힙니다" data-tip-en="Training ground: learn the controls in a minute">
-          <span class="icon-pop">🎓</span><span id="lobbyTrainingLabel" class="ml-1">훈련</span>
+                data-tip-ko="튜토리얼: 조작을 1분 안에 익힙니다" data-tip-en="Tutorial: learn the controls in a minute">
+          <span class="icon-pop">🎓</span><span id="lobbyTrainingLabel" class="ml-1">튜토리얼</span>
         </button>
         <button id="lobbyBgmBtn" type="button" class="wood-round-btn w-9 h-9 rounded-full flex items-center justify-center text-sm"
                 data-tip-ko="제미나이 AI 작곡 격투 레이싱 배경음악 켜기/끄기"
@@ -809,6 +825,14 @@
 
 
   <!-- Title sequence (TitleIntro) -->
+  <div id="conquestModal" class="hidden">
+    <div class="cq-box wood-panel rounded-3xl">
+      <div class="cq-head"><span data-cq-title>🏆 정복한 도시</span><span data-cq-count class="cq-count">0 / 16</span></div>
+      <div class="cq-bar"><i data-cq-bar></i></div>
+      <div class="cq-list" data-cq-list></div>
+      <button type="button" id="conquestCloseBtn" class="cq-close" data-cq-close>닫기</button>
+    </div>
+  </div>
   <div id="titleIntro" class="ti-gate">
     <div class="ti-gatebox"><div class="tg-icon">🔊</div><div class="tg-main">TAP TO START</div><div class="tg-sub">소리를 켜고 즐기세요 · Sound on</div></div>
     <div class="ti-ident"><div class="ti-brand">HERSOFT</div><div class="ti-presents">PRESENTS</div></div>
@@ -825,7 +849,7 @@
   <!-- Training run (TrainingRun) -->
   <div id="trainingPanel" class="hidden">
     <div class="flex items-center justify-between gap-2">
-      <div class="text-[11px] font-black tracking-widest text-emerald-300">🎓 <span data-tp-title>TRAINING</span></div>
+      <div class="text-[11px] font-black tracking-widest text-emerald-300">🎓 <span data-tp-title>TUTORIAL</span></div>
       <div class="flex gap-1" data-tp-dots></div>
     </div>
     <div class="flex items-center gap-2.5 mt-1.5">
@@ -836,8 +860,8 @@
   </div>
   <div id="trainingDone" class="hidden">
     <div class="wood-panel rounded-3xl max-w-xs w-[88vw] p-5 text-center">
-      <div class="font-arcade text-2xl text-emerald-300 drop-shadow-[0_3px_0_#3b1704]">TRAINING CLEAR</div>
-      <div data-td-msg class="font-ko-title text-amber-100 mt-1">훈련 완료!</div>
+      <div class="font-arcade text-2xl text-emerald-300 drop-shadow-[0_3px_0_#3b1704]">TUTORIAL CLEAR</div>
+      <div data-td-msg class="font-ko-title text-amber-100 mt-1">튜토리얼 완료!</div>
       <div class="flex flex-col gap-2 mt-4">
         <button id="trainingGoBtn" type="button" class="luxury-start-btn rounded-2xl px-4 py-2.5 font-luxury font-black tracking-widest text-amber-100" data-td-go>첫 임무 출격 ▶</button>
         <button id="trainingLobbyBtn" type="button" class="wood-round-btn rounded-2xl px-4 py-2 text-sm font-black text-amber-100" data-td-lobby>지구본으로</button>
@@ -1215,7 +1239,7 @@
         <span class="text-3xl drop-shadow-[0_3px_10px_rgba(250,204,21,0.9)]">👑</span>
         <div>
           <div class="font-luxury font-black text-lg sm:text-2xl text-amber-300 tracking-widest">GLOBERUN · WORLD CHAMPION</div>
-          <div id="endingSubHeader" class="text-xs font-bold text-cyan-200">ALL 17 WORLD REGIONS CONQUERED!</div>
+          <div id="endingSubHeader" class="text-xs font-bold text-cyan-200">ALL 16 WORLD REGIONS CONQUERED!</div>
         </div>
       </div>
       <button id="closeEndingCreditsBtn" type="button" class="gold-btn rounded-full px-4 py-2 font-arcade text-xs sm:text-sm pointer-events-auto">
