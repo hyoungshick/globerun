@@ -722,6 +722,8 @@
     }
 
     function onBossBustedVictory() {
+      if (typeof RamCombo !== 'undefined') { RamCombo.reset(); const cp = document.getElementById('comboPrompt'); if (cp) cp.classList.add('hidden'); }
+      if (PhysicsArena.grind) PhysicsArena.grind = null;
       if (TrainingRun.active) { if (TrainingRun.monsterLive) TrainingRun.onDummyDown(); return; }
       const d = I18N[app.lang] || I18N.ko;
       SoundStudio.updateTensionTempo(60, false);
@@ -1268,7 +1270,14 @@
       SoundStudio.playBossNitroSurge();
     }
 
+    // Compile every shader the stage can use (pooled sparks, flares, debris) before the chase, so the
+    // first hit on the monster does not stall on a shader compile.
+    function warmUpShaders() {
+      try { const rp = RenderFX.composer && RenderFX.composer.passes[0]; if (rp) RenderFX.renderer.compile(rp.scene, rp.camera); } catch (e) {}
+    }
+
     function finishBossIntroAndStartChase() {
+      warmUpShaders();
       if (app.mode !== 'bossIntro') return;
       MountSkills.reset(); ItemRoulette.reset(); WaterAlert.reset();
       PlayerCondition.reset();
@@ -2780,9 +2789,10 @@
       const isDashing = isSuperDash || app.boostTimer > 0;
       const tDict = I18N[app.lang] || I18N.ko;
 
+      // Normal cruising tops out clearly below a dash so dash and super dash feel like a different gear.
       let maxKmh = isHyperWarp
         ? (mount.warpKmh || 348)
-        : (app.superDashTimer > 0 ? mount.superBoostKmh : (app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh));
+        : (app.superDashTimer > 0 ? mount.superBoostKmh : (app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh * CRUISE_SPEED_MULT));
 
       const isGravelRoad = (!inWaterSurface && env.onRoad && env.roadSurface === 'gravel');
 
@@ -2878,6 +2888,13 @@
         app.throttleHoldSec = Math.max(0, app.throttleHoldSec - dt * 1.85);
       }
 
+      // Corner feel: holding a direction bleeds throttle (up to -24% target speed after ~0.75 s of steering);
+      // a long hard turn at speed tips the mount into a drift (BP charge, mini-turbo on release).
+      const steerInput = (left ? 1 : 0) - (right ? 1 : 0);
+      app.steerHoldSec = steerInput ? Math.min(1.5, (app.steerHoldSec || 0) + dt) : Math.max(0, (app.steerHoldSec || 0) - dt * 3);
+      const cornerK = Math.min(1, Math.max(0, ((app.steerHoldSec || 0) - 0.15) / 0.6));
+      if (!isDashing) maxKmh *= 1 - 0.24 * cornerK;
+
       let targetMps = 0, rate = 2.6;
       if (up || isSuperDash) {
         targetMps = maxKmh * KMH_TO_MPS;
@@ -2893,7 +2910,8 @@
       app.telemetry.avgSpeedRatio += (curSpdRatio - app.telemetry.avgSpeedRatio) * Math.min(1, dt * 0.6);
 
       const isHandbrakeTurn = down && Math.abs(steer) > 0.15 && app.speed > 9.0 && PhysicsArena.grounded;
-      app.isDrifting = (isHandbrakeTurn || ((app.keys.space || app.touch.boost || isGravelRoad) && Math.abs(steer) > 0.22 && app.speed > 11.5 && PhysicsArena.grounded));
+      const cornerDrift = cornerK > 0.6 && !isSuperDash && app.speed > mount.maxKmh * KMH_TO_MPS * 0.5 && PhysicsArena.grounded;
+      app.isDrifting = (isHandbrakeTurn || cornerDrift || ((app.keys.space || app.touch.boost || isGravelRoad) && Math.abs(steer) > 0.22 && app.speed > 11.5 && PhysicsArena.grounded));
       const airTurnPenalty = PhysicsArena.grounded ? 1.0 : 0.52;
       const reflexSteerBoost = app.reflexSlowTimer > 0 ? 2.35 : 1.0;
       const turnMult = (isHandbrakeTurn ? 2.35 : (app.isDrifting ? 1.42 : 1.0)) * (isDashing ? (mount.dashTurnMult || 1.24) : 1.0) * reflexSteerBoost * airTurnPenalty;

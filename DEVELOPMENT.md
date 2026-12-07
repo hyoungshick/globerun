@@ -358,3 +358,9 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Tutorial: a one-line cue under the timer. Steering, jump, skill, side dash and dash each run twice: guided, then "now on your own" (the cue fades out). Short texts; no "practice" wording and no target dressing on the monster. New voice keys `tut_skill2`, `tut_side`, `tut_dash2`, `tut_solo`, `tut_monster` (and a new `tut_welcome` text) are listed in `tools/voice/VOICE_TASK_TUTORIAL.md` for Gemini TTS; until recorded they stay silent or fall back to older clips.
 
 - Mount pick screen made compact: no city-match line (the ★ on the chip stays), bars without numbers or hearts, smaller title, card, arrows, chips and button.
+- Mount pick: no ★ city-match marks at all.
+- Victory: the combo prompt is cleared on the takedown (it used to stay over the replay); the replay's MISSION COMPLETE title was invisible (broken gradient class) and is now solid gold.
+- No hit-stop on collisions (the 40 to 280 ms freeze is gone); the final boss's transformation keeps its pause.
+- First-hit stall: shaders for pooled effects (spark flares) were compiled on the first ram. `warmUpShaders()` compiles the whole scene when the chase starts.
+- Grind combo toned down: 5 ticks max, 2 + 0.4 per tick damage (was 6 ticks, 3 + 0.6).
+- Driving: normal top speed is 84% of `maxKmh` (`CRUISE_SPEED_MULT`), so dash and super dash feel like another gear. Holding a direction bleeds up to 24% of the target speed over about 0.75 s, and a long hard turn above half speed tips the mount into a drift (BP charge, mini-turbo on release). Auto gas still spools up from 0 along the throttle-hold curve.

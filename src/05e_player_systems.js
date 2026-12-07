@@ -145,7 +145,8 @@
       _ui() {
         let el = document.getElementById('comboPrompt');
         if (!el) { el = document.createElement('div'); el.id = 'comboPrompt'; el.className = 'hidden'; document.body.appendChild(el); }
-        if (this.left <= 0 || this.hits < 1) { el.classList.add('hidden'); return; }
+        // Only during the chase: never left over on the takedown, replay or result screens.
+        if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving') { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
         el.innerHTML = `<div class="cp-count">${this.hits >= 2 ? `${this.hits} HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
           `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.WINDOW * 100).toFixed(0)}%"></i></div>`;

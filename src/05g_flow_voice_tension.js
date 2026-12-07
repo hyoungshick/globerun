@@ -906,7 +906,7 @@
         root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️ and +40 BP` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 시작 BP +40`) : '';
         root.querySelector('[data-mp-name]').textContent = `${m.emoji} ${en ? MOUNT_NAMES_EN[id] : m.name}`;
         const badge = root.querySelector('[data-mp-badge]');
-        badge.classList.toggle('hidden', !match);
+        badge.classList.add('hidden');  // no city-match marks on this screen
         badge.textContent = en ? '★ CITY MATCH' : '★ 도시 궁합';
         const pct = (v, lo, hi) => Math.round(18 + 82 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
         const perks = SpecialStages.perks();

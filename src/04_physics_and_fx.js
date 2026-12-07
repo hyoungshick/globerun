@@ -635,7 +635,7 @@
         if (g.next <= 0) {
           g.next = 0.15; g.ticks++;
           const power = 1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0);
-          const dmg = Math.max(1, Math.round((3 + g.ticks * 0.6) * PaceDirector.damageMult(b) * power));
+          const dmg = Math.max(1, Math.round((2 + g.ticks * 0.4) * PaceDirector.damageMult(b) * power));
           b.hp = Math.max(0, b.hp - dmg);
           b.stunTimer = Math.max(b.stunTimer || 0, 0.22);
           RamCombo.addHit();
@@ -646,9 +646,9 @@
           this.camTrauma = Math.min(1, this.camTrauma + 0.14);
           if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.42, rate: 1.15 + g.ticks * 0.05, rateVar: 0.06 });
           try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
-          if (g.ticks % 2 === 0) ComicHit.word(hx, 2.4, hz, g.ticks >= 6 ? 'DRRRAK!!' : 'DRRK!', g.ticks >= 6 ? 'big' : 'combo');
+          if (g.ticks % 2 === 0) ComicHit.word(hx, 2.4, hz, g.ticks >= 5 ? 'DRRRAK!!' : 'DRRK!', g.ticks >= 5 ? 'big' : 'combo');
           if (b.hp <= 0 && typeof onBossBustedVictory === 'function') { this.grind = null; onBossBustedVictory(); return; }
-          if (g.ticks >= 6) this._endGrind(b);
+          if (g.ticks >= 5) this._endGrind(b);
         }
       },
       _endGrind(b) {
@@ -715,7 +715,6 @@
         this.camFovKick = Math.max(this.camFovKick, mag * 11.5);
 
         if (mag >= 0.55) {
-          this.hitStopTimer = Math.max(this.hitStopTimer, Math.min(0.082, 0.038 + mag * 0.032));
           this.screenFlashAlpha = Math.max(this.screenFlashAlpha, Math.min(0.18, mag * 0.12));
           this.screenFlashHex = typeof flashColor === 'string' ? flashColor : '#fde047';
         }
@@ -1187,7 +1186,6 @@
               if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 4 ? 'big' : 'combo');
               else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
               if (isCrit) {
-                this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.28);
                 FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);
                 FeelFX.rollTrauma = 1; this.camTrauma = Math.max(this.camTrauma, 0.9);
                 FXPool.spawnShockwave(hitWorldX, 0.4, hitWorldZ, 0xfde047, 18);
@@ -1199,9 +1197,6 @@
               FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 12 : 7.0);
               if (isSuperDashHit) {
                 FXPool.spawnShockwave(hitWorldX, 0.6, hitWorldZ, 0xfde047, 14.0);
-                this.hitStopTimer = Math.max(this.hitStopTimer, 0.095);
-              } else {
-                this.hitStopTimer = Math.max(this.hitStopTimer, 0.045);
               }
 
               const isBrutalHeadOn = (bossIntoPlayer > 15.0 && !isSuperDashHit);

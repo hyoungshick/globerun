@@ -574,7 +574,7 @@
     #mountPick .mp-row { display: flex; gap: 6px; justify-content: center; margin-top: 6px; align-items: center; flex-wrap: wrap; }
     #mountPick .mp-chip { width: 40px; height: 40px; border-radius: 11px; font-size: 21px; background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.25); position: relative; }
     #mountPick .mp-chip.on { background: rgba(253,224,71,0.3); border-color: #fde047; transform: scale(1.1); }
-    #mountPick .mp-chip.rec::after { content: '★'; position: absolute; top: -8px; right: -6px; font-size: 14px; color: #f59e0b; text-shadow: 0 0 4px #000; }
+    #mountPick .mp-chip.rec::after { display: none; content: '★'; position: absolute; top: -8px; right: -6px; font-size: 14px; color: #f59e0b; text-shadow: 0 0 4px #000; }
     #mountPick .mp-go { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 17px; padding: 6px 18px; border-radius: 13px; background: linear-gradient(180deg, #34d399, #059669); color: #fff; border: 3px solid #ecfdf5; box-shadow: 0 5px 0 #065f46; margin-left: 6px; }
     @media (max-height: 520px) {
       #mountPick .mp-top { padding: 3px 12px; border-radius: 12px; max-width: 60vw; }
@@ -1185,7 +1185,7 @@
     <!-- Center-Top Giant Gleaming MISSION COMPLETE Emblem (Revealed AFTER 3rd-person slow-mo Boss destruction!) -->
     <div id="missionCompleteEmblemWrap" class="hidden flex flex-col items-center -mt-8">
       <div class="mission-complete-banner text-center px-6 py-2 rounded-3xl bg-black/55 backdrop-blur-sm border-2 border-amber-300/80 shadow-2xl">
-        <div class="font-luxury font-black text-3xl sm:text-5xl text-transparent bg-clip-text bg-gradient-to-b from-fffbeb via-amber-300 to-amber-500 drop-shadow-[0_4px_0_rgba(69,26,3,0.95)] tracking-widest">
+        <div class="font-luxury font-black text-2xl sm:text-4xl tracking-widest" style="color:#fde047;text-shadow:0 3px 0 rgba(69,26,3,0.95)">
           MISSION COMPLETE
         </div>
         <div id="replaySubCaption" class="font-arcade text-xs sm:text-sm text-cyan-300 tracking-widest mt-0.5">★ HIGHLIGHT REEL · SLOW MOTION ★</div>
