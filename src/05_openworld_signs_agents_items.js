@@ -276,21 +276,40 @@
       return grp;
     }
 
-    async function fetchRealOsmOpenWorld(lat, lon) {
-      const query = `[out:json][timeout:6];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|pedestrian"](around:740,${lat},${lon});way["building"](around:580,${lat},${lon}););out body geom 650;`;
-      const mirrors = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-      for (let m = 0; m < mirrors.length; m++) {
+    // Real map data: first the copy baked into assets/osm/ (tools/osm/bake_osm.mjs, served from
+    // our own host), then the public Overpass mirrors raced in parallel as a fallback.
+    async function fetchRealOsmOpenWorld(lat, lon, cityId) {
+      if (cityId) {
         try {
           const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 4600);
-          const res = await fetch(mirrors[m], { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: ctrl.signal });
+          const timer = setTimeout(() => ctrl.abort(), 7000);
+          const res = await fetch(`./assets/osm/${cityId}.json`, { signal: ctrl.signal });
           clearTimeout(timer);
-          if (!res.ok) continue;
-          const json = await res.json();
-          if (json && Array.isArray(json.elements) && json.elements.length > 12) return json.elements;
+          if (res.ok) {
+            const j = await res.json();
+            if (j && Array.isArray(j.elements) && j.elements.length > 12) return j.elements;
+          }
         } catch (err) {}
       }
-      return null;
+      const query = `[out:json][timeout:8];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|pedestrian"](around:740,${lat},${lon});way["building"](around:580,${lat},${lon}););out body geom 650;`;
+      const mirrors = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 9000);
+      try {
+        const els = await Promise.any(mirrors.map(async (m) => {
+          const res = await fetch(m, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: ctrl.signal });
+          if (!res.ok) throw new Error('status ' + res.status);
+          const json = await res.json();
+          if (json && Array.isArray(json.elements) && json.elements.length > 12) return json.elements;
+          throw new Error('empty');
+        }));
+        ctrl.abort();
+        return els;
+      } catch (err) {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     // =========================================================================
@@ -1694,7 +1713,7 @@
       }
 
       document.getElementById('osmLoadingBanner').classList.remove('hidden');
-      const liveElements = await fetchRealOsmOpenWorld(city.lat, city.lon);
+      const liveElements = await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
       document.getElementById('osmLoadingBanner').classList.add('hidden');
 
       let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;
