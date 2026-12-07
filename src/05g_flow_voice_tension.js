@@ -909,7 +909,8 @@
         badge.classList.toggle('hidden', !match);
         badge.textContent = en ? '★ CITY MATCH' : '★ 도시 궁합';
         const pct = (v, lo, hi) => Math.round(18 + 82 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
-        const hearts = m.maxHearts + (match ? 1 : 0);
+        const perks = SpecialStages.perks();
+        const hearts = m.maxHearts + (match ? 1 : 0) + (perks.hearts || 0);
         const rows = [
           [en ? 'SPEED' : '속도', pct(m.maxKmh, 145, 196), `${m.maxKmh} km/h`],
           [en ? 'HEARTS' : '체력', pct(hearts, 2.5, 6), '❤️'.repeat(hearts)],
@@ -920,7 +921,8 @@
         ];
         root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w, t]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div><span>${t}</span>`).join('');
         const sk = MOUNT_SKILLS[id];
-        root.querySelector('[data-mp-skill]').innerHTML = sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '';
+        const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
+        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
       },
 
@@ -963,7 +965,7 @@
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
         const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
         app.affinityMatch = !!match;
-        app.maxHearts = m.maxHearts + (match ? 1 : 0);
+        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0);
         app.hearts = app.maxHearts;
         app.boostGauge = match ? 40 : 16;
         renderTopRightHearts();

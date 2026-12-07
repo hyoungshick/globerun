@@ -664,13 +664,13 @@
 
         if (mag >= 0.55) {
           this.hitStopTimer = Math.max(this.hitStopTimer, Math.min(0.082, 0.038 + mag * 0.032));
-          this.screenFlashAlpha = Math.max(this.screenFlashAlpha, Math.min(0.36, mag * 0.24));
+          this.screenFlashAlpha = Math.max(this.screenFlashAlpha, Math.min(0.18, mag * 0.12));
           this.screenFlashHex = typeof flashColor === 'string' ? flashColor : '#fde047';
         }
         this.squashVel -= mag * 5.2;
         const hexNum = typeof flashColor === 'number' ? flashColor : 0xfacc15;
-        FXPool.spawnBurst(worldX, worldY, worldZ, hexNum, Math.floor(14 + mag * 20));
-        FXPool.spawnShockwave(worldX, Math.max(0.15, worldY * 0.4), worldZ, hexNum, 3.2 + mag * 5.0);
+        FXPool.spawnBurst(worldX, worldY, worldZ, hexNum, Math.floor(6 + mag * 8));
+        FXPool.spawnShockwave(worldX, Math.max(0.15, worldY * 0.4), worldZ, hexNum, 2.5 + mag * 3.0);
         FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x0f172a);
         FXPool.addImpactBurst2D(worldX, worldY, worldZ, typeof flashColor === 'string' ? flashColor : '#fde047', mag);
         try { if (navigator.vibrate && mag > 0.35) navigator.vibrate(Math.round(28 + mag * 36)); } catch (e) {}
@@ -1096,7 +1096,7 @@
               }
 
               app.hitCombo = Math.min(6, (app.hitCombo || 0) + 1);
-              finalDmg = Math.round(finalDmg * RamCombo.onHit());
+              finalDmg = Math.round(finalDmg * RamCombo.onHit() * (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)));
               finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               // Last-seconds comeback: a clean ram into the monster's rear can roll a CRITICAL.
               const rearDot = ux * bFwdX + uz * bFwdZ;  // u points monster -> player
@@ -1143,8 +1143,8 @@
                 FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
               }
               FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32);
-              FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 56 : 34);
-              FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 18.5 : 11.0);
+              FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 24 : 12);
+              FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 12 : 7.0);
               if (isSuperDashHit) {
                 FXPool.spawnShockwave(hitWorldX, 0.6, hitWorldZ, 0xfde047, 14.0);
                 this.hitStopTimer = Math.max(this.hitStopTimer, 0.095);
@@ -1175,8 +1175,8 @@
               } else {
                 SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.70 : 1.35, true);
                 this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.75 : 1.35, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, isSuperDashHit ? 1.25 : 0.95);
-                FXPool.spawnSonicMachCone(hitWorldX, 1.4, hitWorldZ, app.heading, isSuperDashHit ? 0xe879f9 : 0xfde047);
-                const comboTag = (app.hitCombo >= 2) ? ` 🔥x${app.hitCombo}` : '';
+                if (isSuperDashHit) FXPool.spawnSonicMachCone(hitWorldX, 1.4, hitWorldZ, app.heading, 0xe879f9);
+                const comboTag = '';
                 FXPool.addFloatingText(isSuperDashHit ? `💥 SUPER 2X!! -${finalDmg}!${comboTag}` : `💥 CRUSH -${finalDmg}!${comboTag}`, isSuperDashHit ? '#f0abfc' : '#fde047');
               }
             } else {
@@ -1897,7 +1897,7 @@
 
       addImpactBurst2D(wx, wy, wz, colorStr, mag) {
         if (this.impactBursts2D.length > 6) this.impactBursts2D.shift();
-        this.impactBursts2D.push({ wx, wy, wz, color: colorStr || '#fde047', life: 0.42, maxLife: 0.42, maxR: 130 + mag * 145, mag });
+        this.impactBursts2D.push({ wx, wy, wz, color: colorStr || '#fde047', life: 0.38, maxLife: 0.38, maxR: 70 + mag * 70, mag });
       },
 
       addFloatingText(text, color) {

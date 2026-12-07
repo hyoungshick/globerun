@@ -482,13 +482,13 @@
     @keyframes irWin { 0% { transform: scale(1.5); } 60% { transform: scale(0.95); } 100% { transform: scale(1.12); } }
 
     /* Comic hit words: lettering only (no backdrop) so the monster and the impact stay visible. */
-    .comic-hit { position: fixed; z-index: 32; pointer-events: none; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); font-family: 'Black Han Sans', 'Bangers', 'Arial Black', sans-serif; font-size: clamp(30px, 6vw, 54px); color: #fde047; letter-spacing: 0.02em;
-      -webkit-text-stroke: 2.5px #1e1b4b; paint-order: stroke fill; text-shadow: 3px 3px 0 #ef4444, 5px 5px 0 rgba(30,27,75,0.85); animation: comicPop 0.8s cubic-bezier(.2,1.6,.4,1) forwards; white-space: nowrap; }
-    .comic-big { font-size: clamp(38px, 8vw, 70px); color: #fb923c; }
-    .comic-crit { font-size: clamp(46px, 10vw, 92px); color: #fef08a; text-shadow: 4px 4px 0 #dc2626, 7px 7px 0 rgba(30,27,75,0.85); animation: comicPop 1.3s cubic-bezier(.2,1.6,.4,1) forwards; }
-    .comic-combo { font-size: clamp(26px, 5vw, 44px); color: #67e8f9; text-shadow: 3px 3px 0 #1d4ed8, 5px 5px 0 rgba(30,27,75,0.85); }
-    .comic-ring { position: fixed; z-index: 31; pointer-events: none; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 9999px; border: 5px solid rgba(255,255,255,0.95); box-shadow: 0 0 18px 4px rgba(253,224,71,0.8); animation: comicRing 0.45s ease-out forwards; }
-    @keyframes comicRing { from { transform: scale(0.3); opacity: 1; } to { transform: scale(4.2); opacity: 0; border-width: 1px; } }
+    .comic-hit { position: fixed; z-index: 32; pointer-events: none; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); font-family: 'Black Han Sans', 'Bangers', 'Arial Black', sans-serif; font-size: clamp(20px, 3.6vw, 34px); color: #fde047; letter-spacing: 0.02em;
+      -webkit-text-stroke: 2px #1e1b4b; paint-order: stroke fill; text-shadow: 3px 3px 0 #ef4444, 5px 5px 0 rgba(30,27,75,0.85); animation: comicPop 0.8s cubic-bezier(.2,1.6,.4,1) forwards; white-space: nowrap; }
+    .comic-big { font-size: clamp(24px, 4.6vw, 42px); color: #fb923c; }
+    .comic-crit { font-size: clamp(30px, 6vw, 56px); color: #fef08a; text-shadow: 4px 4px 0 #dc2626, 7px 7px 0 rgba(30,27,75,0.85); animation: comicPop 1.3s cubic-bezier(.2,1.6,.4,1) forwards; }
+    .comic-combo { font-size: clamp(18px, 3.4vw, 30px); color: #67e8f9; text-shadow: 3px 3px 0 #1d4ed8, 5px 5px 0 rgba(30,27,75,0.85); }
+    .comic-ring { position: fixed; z-index: 31; pointer-events: none; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 9999px; border: 3px solid rgba(253,224,71,0.9); animation: comicRing 0.4s ease-out forwards; }
+    @keyframes comicRing { from { transform: scale(0.3); opacity: 1; } to { transform: scale(2.6); opacity: 0; border-width: 1px; } }
     #comboPrompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); z-index: 30; pointer-events: none; text-align: center; font-family: 'Black Han Sans', 'Arial Black', sans-serif; color: #fff; }
     #comboPrompt.hidden { display: none; }
     #comboPrompt .cp-keys { font-size: clamp(30px, 6vw, 48px); letter-spacing: 0.25em; text-shadow: 0 3px 0 #0f172a, 0 0 16px #22d3ee; }
@@ -591,6 +591,11 @@
     #bonusHud .bh-title { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 16px; }
     #bonusHud .bh-val { font-size: 18px; }
     #bonusHud .bh-combo { font-family: 'Black Han Sans', 'Arial Black', sans-serif; color: #fde047; font-size: 18px; }
+    #bonusHud .bh-big { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(30px, 5vw, 44px); line-height: 1; text-shadow: 0 3px 0 rgba(15,23,42,0.6); }
+    #bonusHud .bh-big b { color: #fde047; font-weight: inherit; } #bonusHud .bh-big i { font-style: normal; opacity: 0.7; margin: 0 4px; }
+    #bonusHud .bh-big.ok b { color: #fb7185; }
+    #bonusHud .bh-note { font-size: 12px; opacity: 0.95; }
+    #mountPick .mp-perk { color: #fda4af !important; }
     #warningOverlay.bonus-look::before { background: radial-gradient(ellipse at center, rgba(14,165,233,0) 35%, rgba(14,165,233,0.45) 100%); }
     #warningOverlay.bonus-look .warn-word { color: #fde047; }
     #phaseBanner { position: fixed; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(0.6); z-index: 44; pointer-events: none; text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.35s cubic-bezier(.2,1.6,.4,1); }
@@ -6918,13 +6923,13 @@
 
         if (mag >= 0.55) {
           this.hitStopTimer = Math.max(this.hitStopTimer, Math.min(0.082, 0.038 + mag * 0.032));
-          this.screenFlashAlpha = Math.max(this.screenFlashAlpha, Math.min(0.36, mag * 0.24));
+          this.screenFlashAlpha = Math.max(this.screenFlashAlpha, Math.min(0.18, mag * 0.12));
           this.screenFlashHex = typeof flashColor === 'string' ? flashColor : '#fde047';
         }
         this.squashVel -= mag * 5.2;
         const hexNum = typeof flashColor === 'number' ? flashColor : 0xfacc15;
-        FXPool.spawnBurst(worldX, worldY, worldZ, hexNum, Math.floor(14 + mag * 20));
-        FXPool.spawnShockwave(worldX, Math.max(0.15, worldY * 0.4), worldZ, hexNum, 3.2 + mag * 5.0);
+        FXPool.spawnBurst(worldX, worldY, worldZ, hexNum, Math.floor(6 + mag * 8));
+        FXPool.spawnShockwave(worldX, Math.max(0.15, worldY * 0.4), worldZ, hexNum, 2.5 + mag * 3.0);
         FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x0f172a);
         FXPool.addImpactBurst2D(worldX, worldY, worldZ, typeof flashColor === 'string' ? flashColor : '#fde047', mag);
         try { if (navigator.vibrate && mag > 0.35) navigator.vibrate(Math.round(28 + mag * 36)); } catch (e) {}
@@ -7350,7 +7355,7 @@
               }
 
               app.hitCombo = Math.min(6, (app.hitCombo || 0) + 1);
-              finalDmg = Math.round(finalDmg * RamCombo.onHit());
+              finalDmg = Math.round(finalDmg * RamCombo.onHit() * (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)));
               finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               // Last-seconds comeback: a clean ram into the monster's rear can roll a CRITICAL.
               const rearDot = ux * bFwdX + uz * bFwdZ;  // u points monster -> player
@@ -7397,8 +7402,8 @@
                 FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
               }
               FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32);
-              FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 56 : 34);
-              FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 18.5 : 11.0);
+              FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 24 : 12);
+              FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 12 : 7.0);
               if (isSuperDashHit) {
                 FXPool.spawnShockwave(hitWorldX, 0.6, hitWorldZ, 0xfde047, 14.0);
                 this.hitStopTimer = Math.max(this.hitStopTimer, 0.095);
@@ -7429,8 +7434,8 @@
               } else {
                 SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.70 : 1.35, true);
                 this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.75 : 1.35, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, isSuperDashHit ? 1.25 : 0.95);
-                FXPool.spawnSonicMachCone(hitWorldX, 1.4, hitWorldZ, app.heading, isSuperDashHit ? 0xe879f9 : 0xfde047);
-                const comboTag = (app.hitCombo >= 2) ? ` 🔥x${app.hitCombo}` : '';
+                if (isSuperDashHit) FXPool.spawnSonicMachCone(hitWorldX, 1.4, hitWorldZ, app.heading, 0xe879f9);
+                const comboTag = '';
                 FXPool.addFloatingText(isSuperDashHit ? `💥 SUPER 2X!! -${finalDmg}!${comboTag}` : `💥 CRUSH -${finalDmg}!${comboTag}`, isSuperDashHit ? '#f0abfc' : '#fde047');
               }
             } else {
@@ -8151,7 +8156,7 @@
 
       addImpactBurst2D(wx, wy, wz, colorStr, mag) {
         if (this.impactBursts2D.length > 6) this.impactBursts2D.shift();
-        this.impactBursts2D.push({ wx, wy, wz, color: colorStr || '#fde047', life: 0.42, maxLife: 0.42, maxR: 130 + mag * 145, mag });
+        this.impactBursts2D.push({ wx, wy, wz, color: colorStr || '#fde047', life: 0.38, maxLife: 0.38, maxR: 70 + mag * 70, mag });
       },
 
       addFloatingText(text, color) {
@@ -9815,7 +9820,8 @@
 
       // Mystery boxes are spread over the whole region by road length (stratified sampling with
       // a minimum gap), so they never bunch up on the starting road.
-      const dynamicBoxCount = StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
+      // Bonus stages have no item boxes: only the boost pads and jump ramps.
+      const dynamicBoxCount = city.isBonus ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
       const boxSpots = scatterRoadSpots(dynamicBoxCount, 24, 55, 7);
       boxSpots.forEach((sp, k) => {
         const lat = sp.edge.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, sp.edge.halfW * 0.32));
@@ -11204,21 +11210,21 @@
         const hex = typeof colorStr === 'string' ? new THREE.Color(colorStr).getHex() : (colorStr || 0xffd27a);
         SparkFX.burst(x, Math.max(0.4, y), z, hex, Math.floor(10 + m * 26), 9 + m * 10, { up: 0.5 });
         SparkFX.burst(x, Math.max(0.4, y), z, 0xffb347, Math.floor(6 + m * 10), 14 + m * 12, { up: 0.2, hot: 4.2 });
-        SparkFX.flare(x, Math.max(0.6, y), z, 0xfff1c2, 3 + m * 3.5, 2.0, 0.08 + m * 0.04);
+        SparkFX.flare(x, Math.max(0.6, y), z, 0xfff1c2, 1.2 + m * 1.4, 1.2, 0.06 + m * 0.03);
       },
 
       bossHit(b, x, y, z, isSuper, isFinal) {
         const m = isSuper ? 1.6 : 1.15;
         this.chroma = Math.min(1.8, this.chroma + (isSuper ? 1.2 : 0.8));
         this.zoomKick = Math.min(1.5, this.zoomKick + (isSuper ? 1.2 : 0.75));
-        this.flash = Math.max(this.flash, isSuper ? 0.24 : 0.14);
+        this.flash = Math.max(this.flash, isSuper ? 0.14 : 0.07);
         this.flashColor.set(isSuper ? '#f5d0fe' : '#fffbe6');
         this.rollTrauma = Math.min(1, this.rollTrauma + 0.7);
         this.kickBack = Math.min(1.6, this.kickBack + 1.1);
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
         SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 120 : 80, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
         SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
-        SparkFX.flare(x, y + 1.0, z, isSuper ? 0xf5d0fe : 0xfff1c2, isSuper ? 16 : 11, 2.4, isSuper ? 0.2 : 0.14);
+        if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
         this.vibrate(isSuper ? [0, 70, 30, 60] : [0, 45, 20, 30]);
       },
@@ -11227,7 +11233,7 @@
         if (this.numbers.length > 7) this.numbers.shift();
         this.numbers.push({
           x, y, z, text: (isSuper ? '-' + value + '!!' : '-' + value), life: 0.95, max: 0.95,
-          size: isChip ? 22 : (isSuper ? 50 : 38), jx: (Math.random() - 0.5) * 2,
+          size: isChip ? 18 : (isSuper ? 34 : 26), jx: (Math.random() - 0.5) * 2,
           color: isSuper ? '#f0abfc' : (isChip ? '#fde68a' : '#fde047'), color2: isSuper ? '#a21caf' : (isChip ? '#b45309' : '#ea580c')
         });
       },
@@ -14370,7 +14376,8 @@
         badge.classList.toggle('hidden', !match);
         badge.textContent = en ? '★ CITY MATCH' : '★ 도시 궁합';
         const pct = (v, lo, hi) => Math.round(18 + 82 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
-        const hearts = m.maxHearts + (match ? 1 : 0);
+        const perks = SpecialStages.perks();
+        const hearts = m.maxHearts + (match ? 1 : 0) + (perks.hearts || 0);
         const rows = [
           [en ? 'SPEED' : '속도', pct(m.maxKmh, 145, 196), `${m.maxKmh} km/h`],
           [en ? 'HEARTS' : '체력', pct(hearts, 2.5, 6), '❤️'.repeat(hearts)],
@@ -14381,7 +14388,8 @@
         ];
         root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w, t]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div><span>${t}</span>`).join('');
         const sk = MOUNT_SKILLS[id];
-        root.querySelector('[data-mp-skill]').innerHTML = sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '';
+        const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
+        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
       },
 
@@ -14424,7 +14432,7 @@
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
         const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
         app.affinityMatch = !!match;
-        app.maxHearts = m.maxHearts + (match ? 1 : 0);
+        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0);
         app.hearts = app.maxHearts;
         app.boostGauge = match ? 40 : 16;
         renderTopRightHearts();
@@ -14904,6 +14912,8 @@
         if (typeof SpecialStages !== 'undefined') {
           Object.keys(sp.done || {}).forEach((k) => { if (sp.done[k]) SpecialStages.state.done[k] = true; });
           if (sp.finalBeaten) SpecialStages.state.finalBeaten = true;
+          const pk = sp.perks || {}, mine = SpecialStages.perks();
+          SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
           try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
         }
         const stx = d.stars || {};
@@ -15024,17 +15034,21 @@
 
     const SpecialStages = {
       KEY: 'globerun_special_v1',
-      state: { done: {}, finalBeaten: false },
+      state: { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } },
       // Bonus stages are flown to once, after this many regular cities are cleared.
       BONUSES: [{ city: RING_CITY, after: 4 }, { city: BONUS_CITY, after: 9 }],
       load() {
         try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v) this.state = Object.assign({ done: {}, finalBeaten: false }, v); } catch (e) {}
+        this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
       },
       save() {
         try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       isSpecial(c) { return !!(c && (c.isBonus || c.isFinal)); },
+      // Permanent upgrades won in bonus stages: extra max heart (Ring Rush), ram power (Escape).
+      perks() { return this.state.perks || { hearts: 0, power: 0 }; },
+      grant(kind, amount) { const p = this.perks(); p[kind] = Math.max(p[kind] || 0, amount); this.state.perks = p; this.save(); },
       // Called after a regular win: returns the special city to fly to, or null.
       pickNext() {
         const n = countClearedWorldRegions();
@@ -15132,7 +15146,7 @@
         document.body.classList.remove('phase-bonus');
         this._hud(false);
         const r = st.result(success);
-        app.bonusReward = r.reward;
+        app.bonusReward = null;
         if (st.cleanup) st.cleanup();
         showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
         const rules = document.getElementById('resStarRules');
@@ -15189,11 +15203,15 @@
           place(p.x + fx * 20, p.z + fz * 20, 4.6, p.yaw);
         });
         this.total = this.rings.length;
+        this.goal = Math.max(10, Math.round(this.total * 0.5));
+        this.reached = false;
         BonusRunner.setHud(this._hudHtml());
       },
+      // Big counter: rings collected over the GOAL (reaching it wins a permanent extra heart).
       _hudHtml() {
         const en = app.lang === 'en';
-        return `<span class="bh-title">🌺 ${en ? 'RING RUSH' : '링 러시'}</span><span class="bh-val">💍 ${this.got} / ${this.total}</span>${this.combo > 1 ? `<span class="bh-combo">x${this.combo}</span>` : ''}`;
+        return `<span class="bh-title">🌺 ${en ? 'GOAL' : '목표'}</span><span class="bh-big ${this.reached ? 'ok' : ''}"><b>${this.got}</b><i>/</i>${this.goal}</span>` +
+          `<span class="bh-note">${this.reached ? (en ? '❤️ +1 earned!' : '❤️ +1 획득!') : (en ? 'reach it: ❤️ +1' : '달성 시 ❤️ +1')}</span>${this.combo > 1 ? `<span class="bh-combo">x${this.combo}</span>` : ''}`;
       },
 
       // Bright pentatonic blip, one step higher for every ring in a combo.
@@ -15234,21 +15252,26 @@
           FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 22);
           app.boostGauge = Math.min(100, app.boostGauge + 3);
           if (this.combo === 5 || this.combo === 10) FXPool.addFloatingText(app.lang === 'en' ? `✨ ${this.combo} RING COMBO!` : `✨ ${this.combo}연속 링!`, '#fde047');
+          if (!this.reached && this.got >= this.goal) {
+            this.reached = true;
+            FXPool.addFloatingText(app.lang === 'en' ? '🎉 GOAL! Max hearts +1' : '🎉 목표 달성! 최대 하트 +1', '#fb7185');
+            [0, 2, 4, 7].forEach((k, i) => setTimeout(() => this._chime(k + 5, 0.13), i * 90));
+          }
           BonusRunner.setHud(this._hudHtml());
           if (this.got >= this.total) { app.timeLeft = Math.min(app.timeLeft, 0.01); }
         }
       },
 
       result(success) {
-        const frac = this.got / Math.max(1, this.total), en = app.lang === 'en';
-        const stars = frac >= 0.85 ? 3 : (frac >= 0.6 ? 2 : (frac >= 0.35 ? 1 : 0));
-        const reward = { hearts: stars >= 2 ? 1 : 0, bp: Math.min(80, this.got * 2) };
+        const en = app.lang === 'en', g = this.goal, g2 = Math.min(this.total, Math.round(g * 1.3)), g3 = Math.min(this.total, Math.round(g * 1.6));
+        const stars = this.got >= g3 ? 3 : (this.got >= g2 ? 2 : (this.got >= g ? 1 : 0));
+        if (this.got >= g) SpecialStages.grant('hearts', 1);
         return {
-          stars, stamp: stars ? (en ? 'RING MASTER!' : '링 마스터!') : (en ? 'TRY AGAIN NEXT TIME' : '아쉬워요!'),
-          value: `💍 ${this.got} / ${this.total}`,
-          note: en ? `Next stage: ${reward.hearts ? '+1 ❤️, ' : ''}+${reward.bp} BP` : `다음 스테이지 보상: ${reward.hearts ? '하트 +1, ' : ''}BP +${reward.bp}`,
-          rules: en ? ['35% of the rings', '60% of the rings', '85% of the rings'] : ['링 35% 이상', '링 60% 이상', '링 85% 이상'],
-          reward
+          stars, stamp: stars ? (en ? 'GOAL CLEAR!' : '목표 달성!') : (en ? 'SO CLOSE!' : '아쉬워요!'),
+          value: `💍 ${this.got} / ${g}`,
+          note: stars ? (en ? '❤️ Max hearts +1 for the rest of the tour!' : '❤️ 남은 여정 동안 최대 하트 +1!') : (en ? `Goal was ${g} rings` : `목표는 링 ${g}개였어요`),
+          rules: en ? [`${g} rings (goal)`, `${g2} rings`, `${g3} rings`] : [`링 ${g}개 (목표)`, `링 ${g2}개`, `링 ${g3}개`],
+          reward: null
         };
       },
 
@@ -15354,13 +15377,13 @@
       result(success) {
         const en = app.lang === 'en', hits = BonusRunner.hits;
         const stars = !success ? 0 : (hits === 0 ? 3 : (app.damageTaken < app.maxHearts / 2 ? 2 : 1));
-        const reward = success ? { hearts: 1, bp: 40 } : null;
+        if (success) SpecialStages.grant('power', 0.2);
         return {
           stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
           value: en ? `Hits taken: ${hits}` : `잡힌 횟수: ${hits}`,
-          note: success ? (en ? 'Next stage: +1 ❤️, +40 BP' : '다음 스테이지 보상: 하트 +1, BP +40') : (en ? 'No reward this time' : '이번엔 보상 없음'),
+          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'No power-up this time' : '이번엔 강화 실패'),
           rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get caught'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 잡히기'],
-          reward
+          reward: null
         };
       },
       cleanup() { if (this.b && this.b.mesh) this.b.mesh.visible = false; this.b = null; }
@@ -16479,7 +16502,8 @@
       const m = MOUNTS[app.mountId];
       const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
       const cityMatch = !!(affM && affM[0] === app.mountId);
-      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0);
+      const perkHearts = (typeof SpecialStages !== 'undefined' && app.activeCity && !app.activeCity.isTutorial) ? (SpecialStages.perks().hearts || 0) : 0;
+      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts;
       app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
@@ -16963,24 +16987,17 @@
           ctx.arc(sx, sy, Math.max(1.5, 22 + p * Math.max(0, ib.maxR || 120)), 0, Math.PI * 2);
           ctx.stroke();
 
-          if (p < 0.65) {
-            const spikeAlpha = (1 - p / 0.65) * 0.92;
-            ctx.globalAlpha = spikeAlpha;
-            ctx.fillStyle = '#ffffff';
-            ctx.strokeStyle = ib.color;
-            ctx.lineWidth = 3;
-            const spikes = 12;
-            const outerR = (52 + ib.mag * 62) * (0.55 + p * 0.75);
-            const innerR = outerR * 0.36;
+          // Thin spark lines only (the old white filled starburst hid the monster).
+          if (p < 0.5) {
+            ctx.globalAlpha = (1 - p / 0.5) * 0.85;
+            ctx.strokeStyle = ib.color; ctx.lineWidth = 2.5;
+            const r0 = 18 + p * 60, r1 = r0 + 16 + ib.mag * 14;
             ctx.beginPath();
-            for (let k = 0; k < spikes * 2; k++) {
-              const r = (k % 2 === 0) ? outerR : innerR;
-              const ang = (k / (spikes * 2)) * Math.PI * 2 + p * 0.5;
-              const px = sx + Math.cos(ang) * r, py = sy + Math.sin(ang) * r;
-              if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            for (let k = 0; k < 10; k++) {
+              const ang = (k / 10) * Math.PI * 2 + 0.3;
+              ctx.moveTo(sx + Math.cos(ang) * r0, sy + Math.sin(ang) * r0);
+              ctx.lineTo(sx + Math.cos(ang) * r1, sy + Math.sin(ang) * r1);
             }
-            ctx.closePath();
-            ctx.fill();
             ctx.stroke();
           }
         });
@@ -17322,10 +17339,10 @@
           ctx.translate(x, y);
           ctx.scale(pop, pop);
           ctx.rotate((ft.offX || 0) * 0.0012);
-          ctx.font = '900 24px "Russo One", "Black Han Sans", sans-serif';
+          ctx.font = '900 19px "Russo One", "Black Han Sans", sans-serif';
           ctx.lineJoin = 'round';
           ctx.strokeStyle = 'rgba(20, 8, 2, 0.92)';
-          ctx.lineWidth = 7;
+          ctx.lineWidth = 5;
           ctx.strokeText(ft.text, 0, 0);
           ctx.fillStyle = ft.color;
           ctx.fillText(ft.text, 0, 0);

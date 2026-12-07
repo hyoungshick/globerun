@@ -24,17 +24,21 @@
 
     const SpecialStages = {
       KEY: 'globerun_special_v1',
-      state: { done: {}, finalBeaten: false },
+      state: { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } },
       // Bonus stages are flown to once, after this many regular cities are cleared.
       BONUSES: [{ city: RING_CITY, after: 4 }, { city: BONUS_CITY, after: 9 }],
       load() {
         try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v) this.state = Object.assign({ done: {}, finalBeaten: false }, v); } catch (e) {}
+        this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
       },
       save() {
         try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       isSpecial(c) { return !!(c && (c.isBonus || c.isFinal)); },
+      // Permanent upgrades won in bonus stages: extra max heart (Ring Rush), ram power (Escape).
+      perks() { return this.state.perks || { hearts: 0, power: 0 }; },
+      grant(kind, amount) { const p = this.perks(); p[kind] = Math.max(p[kind] || 0, amount); this.state.perks = p; this.save(); },
       // Called after a regular win: returns the special city to fly to, or null.
       pickNext() {
         const n = countClearedWorldRegions();
@@ -132,7 +136,7 @@
         document.body.classList.remove('phase-bonus');
         this._hud(false);
         const r = st.result(success);
-        app.bonusReward = r.reward;
+        app.bonusReward = null;
         if (st.cleanup) st.cleanup();
         showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
         const rules = document.getElementById('resStarRules');
@@ -189,11 +193,15 @@
           place(p.x + fx * 20, p.z + fz * 20, 4.6, p.yaw);
         });
         this.total = this.rings.length;
+        this.goal = Math.max(10, Math.round(this.total * 0.5));
+        this.reached = false;
         BonusRunner.setHud(this._hudHtml());
       },
+      // Big counter: rings collected over the GOAL (reaching it wins a permanent extra heart).
       _hudHtml() {
         const en = app.lang === 'en';
-        return `<span class="bh-title">🌺 ${en ? 'RING RUSH' : '링 러시'}</span><span class="bh-val">💍 ${this.got} / ${this.total}</span>${this.combo > 1 ? `<span class="bh-combo">x${this.combo}</span>` : ''}`;
+        return `<span class="bh-title">🌺 ${en ? 'GOAL' : '목표'}</span><span class="bh-big ${this.reached ? 'ok' : ''}"><b>${this.got}</b><i>/</i>${this.goal}</span>` +
+          `<span class="bh-note">${this.reached ? (en ? '❤️ +1 earned!' : '❤️ +1 획득!') : (en ? 'reach it: ❤️ +1' : '달성 시 ❤️ +1')}</span>${this.combo > 1 ? `<span class="bh-combo">x${this.combo}</span>` : ''}`;
       },
 
       // Bright pentatonic blip, one step higher for every ring in a combo.
@@ -234,21 +242,26 @@
           FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 22);
           app.boostGauge = Math.min(100, app.boostGauge + 3);
           if (this.combo === 5 || this.combo === 10) FXPool.addFloatingText(app.lang === 'en' ? `✨ ${this.combo} RING COMBO!` : `✨ ${this.combo}연속 링!`, '#fde047');
+          if (!this.reached && this.got >= this.goal) {
+            this.reached = true;
+            FXPool.addFloatingText(app.lang === 'en' ? '🎉 GOAL! Max hearts +1' : '🎉 목표 달성! 최대 하트 +1', '#fb7185');
+            [0, 2, 4, 7].forEach((k, i) => setTimeout(() => this._chime(k + 5, 0.13), i * 90));
+          }
           BonusRunner.setHud(this._hudHtml());
           if (this.got >= this.total) { app.timeLeft = Math.min(app.timeLeft, 0.01); }
         }
       },
 
       result(success) {
-        const frac = this.got / Math.max(1, this.total), en = app.lang === 'en';
-        const stars = frac >= 0.85 ? 3 : (frac >= 0.6 ? 2 : (frac >= 0.35 ? 1 : 0));
-        const reward = { hearts: stars >= 2 ? 1 : 0, bp: Math.min(80, this.got * 2) };
+        const en = app.lang === 'en', g = this.goal, g2 = Math.min(this.total, Math.round(g * 1.3)), g3 = Math.min(this.total, Math.round(g * 1.6));
+        const stars = this.got >= g3 ? 3 : (this.got >= g2 ? 2 : (this.got >= g ? 1 : 0));
+        if (this.got >= g) SpecialStages.grant('hearts', 1);
         return {
-          stars, stamp: stars ? (en ? 'RING MASTER!' : '링 마스터!') : (en ? 'TRY AGAIN NEXT TIME' : '아쉬워요!'),
-          value: `💍 ${this.got} / ${this.total}`,
-          note: en ? `Next stage: ${reward.hearts ? '+1 ❤️, ' : ''}+${reward.bp} BP` : `다음 스테이지 보상: ${reward.hearts ? '하트 +1, ' : ''}BP +${reward.bp}`,
-          rules: en ? ['35% of the rings', '60% of the rings', '85% of the rings'] : ['링 35% 이상', '링 60% 이상', '링 85% 이상'],
-          reward
+          stars, stamp: stars ? (en ? 'GOAL CLEAR!' : '목표 달성!') : (en ? 'SO CLOSE!' : '아쉬워요!'),
+          value: `💍 ${this.got} / ${g}`,
+          note: stars ? (en ? '❤️ Max hearts +1 for the rest of the tour!' : '❤️ 남은 여정 동안 최대 하트 +1!') : (en ? `Goal was ${g} rings` : `목표는 링 ${g}개였어요`),
+          rules: en ? [`${g} rings (goal)`, `${g2} rings`, `${g3} rings`] : [`링 ${g}개 (목표)`, `링 ${g2}개`, `링 ${g3}개`],
+          reward: null
         };
       },
 
@@ -354,13 +367,13 @@
       result(success) {
         const en = app.lang === 'en', hits = BonusRunner.hits;
         const stars = !success ? 0 : (hits === 0 ? 3 : (app.damageTaken < app.maxHearts / 2 ? 2 : 1));
-        const reward = success ? { hearts: 1, bp: 40 } : null;
+        if (success) SpecialStages.grant('power', 0.2);
         return {
           stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
           value: en ? `Hits taken: ${hits}` : `잡힌 횟수: ${hits}`,
-          note: success ? (en ? 'Next stage: +1 ❤️, +40 BP' : '다음 스테이지 보상: 하트 +1, BP +40') : (en ? 'No reward this time' : '이번엔 보상 없음'),
+          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'No power-up this time' : '이번엔 강화 실패'),
           rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get caught'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 잡히기'],
-          reward
+          reward: null
         };
       },
       cleanup() { if (this.b && this.b.mesh) this.b.mesh.visible = false; this.b = null; }

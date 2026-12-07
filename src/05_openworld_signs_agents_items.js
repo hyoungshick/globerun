@@ -1532,7 +1532,8 @@
 
       // Mystery boxes are spread over the whole region by road length (stratified sampling with
       // a minimum gap), so they never bunch up on the starting road.
-      const dynamicBoxCount = StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
+      // Bonus stages have no item boxes: only the boost pads and jump ramps.
+      const dynamicBoxCount = city.isBonus ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
       const boxSpots = scatterRoadSpots(dynamicBoxCount, 24, 55, 7);
       boxSpots.forEach((sp, k) => {
         const lat = sp.edge.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, sp.edge.halfW * 0.32));

@@ -101,6 +101,8 @@
         if (typeof SpecialStages !== 'undefined') {
           Object.keys(sp.done || {}).forEach((k) => { if (sp.done[k]) SpecialStages.state.done[k] = true; });
           if (sp.finalBeaten) SpecialStages.state.finalBeaten = true;
+          const pk = sp.perks || {}, mine = SpecialStages.perks();
+          SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
           try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
         }
         const stx = d.stars || {};
