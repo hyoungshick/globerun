@@ -221,8 +221,8 @@
       writeUniforms(u) {
         if (this.level < 0.02) return;
         u.uDamage.value = Math.min(0.9, u.uDamage.value + this.red);
-        u.uDesat.value = u.uDesat.value + this.desat;
-        u.uVignette.value = u.uVignette.value + this.vig;
+        u.uDesat.value = Math.min(0.6, u.uDesat.value + this.desat);
+        u.uVignette.value = Math.min(0.75, u.uVignette.value + this.vig);
         u.uChroma.value = u.uChroma.value + this.chroma;
       },
 
