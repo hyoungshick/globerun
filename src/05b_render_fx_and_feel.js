@@ -769,6 +769,9 @@
         u.uDamage.value = this.damage;
         u.uLetterbox.value = this.letterbox;
         u.uDesat.value = this.desat;
+        // Base vignette is re-set every frame; TensionFX adds on top of it (it used to pile up
+        // frame after frame and black out everything but the centre).
+        u.uVignette.value = 0.42;
         const tier = RenderFX.tier;
         u.uGrain.value = tier === 'low' ? 0 : 0.016;
         if (tier === 'low') { u.uZoomBlur.value = 0; u.uChroma.value *= 0.5; }
