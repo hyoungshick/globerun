@@ -348,3 +348,11 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Left as they are: anything referenced from `world.*` (objects and materials, e.g. `world.asphaltMaterial` that the weather tunes), hidden, instanced, shader, morph or skinned meshes, meshes with children, transparent or polygon-offset materials (their back-to-front sorting decides overlaps). Road layers without depth writes are merged but keep their own material object, because the material id decides which layer ends on top.
 - `?nobatch` turns it off for comparison. Seoul chase: 3,756 to 1,064 draw calls per frame, render CPU 33.7 to 12.1 ms in software rendering. Same-frame screenshots before and after merging are pixel identical in Seoul and Busan; in Paris only overlapping road paint pieces of the same material swap order.
 - HUD: the boost bar and the speed and time readouts touch the DOM only when their value changes; the minimap redraws 20 times a second.
+
+## One-button HUD and tutorial v2
+
+- One action button on phones and PC: tap 🔴 (or SPACE) = jump, double-tap and hold = dash, with ◀▶ (← →) held = skill. The ⚡ and ▼ buttons are gone. The ring around the red button is the boost gauge (orange below 30 BP, blue when a dash is ready, flashing yellow when full); the skill badge sits on the button. On PC the button is shown too and can be clicked.
+- Minimal HUD everywhere: hearts only top right, bare `km/h` number top left with a small minimap under it, no monster card, no speed card, no rider badge. Camera and sound moved into the pause menu (`optCamBtn`).
+- Monster HP over the monster: a slanted fighting-game bar, yellow for HP left, a red chunk for damage just taken that holds for about half a second and drains, a white flash on each hit. No name, distance or numbers.
+- No sign board or text cue over the boost pad.
+- Tutorial: a one-line cue under the timer. Steering, jump, skill, side dash and dash each run twice: guided, then "now on your own" (the cue fades out). Short texts; no "practice" wording and no target dressing on the monster. New voice keys `tut_skill2`, `tut_side`, `tut_dash2`, `tut_solo`, `tut_monster` (and a new `tut_welcome` text) are listed in `tools/voice/VOICE_TASK_TUTORIAL.md` for Gemini TTS; until recorded they stay silent or fall back to older clips.

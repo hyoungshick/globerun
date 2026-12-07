@@ -50,10 +50,7 @@
           const bDist = Math.min(startEdge.len * 0.4, 34);
           const bx = app.px + ux * bDist, bz = app.pz + uz * bDist;
           const pad = this._makePad(parentGroup, 'boost', bx, bz, Math.atan2(ux, uz));
-          const bSign = this.makeRoadBannerSprite(touchUi ? (app.lang === 'en' ? '⚡ BOOST PAD' : '⚡ 부스트 패드') : '⚡ BOOST PAD', '#facc15');
-          bSign.position.set(0, 3.8, 0);
-          pad.group.add(bSign);
-          pad.sign = bSign;
+          // The glowing chevrons explain themselves: no sign board over the pad.
           this.boostPad = pad;
         } else {
           this.boostDone = true;
@@ -143,12 +140,7 @@
           if (cueEl && this.boostDone) cueEl.classList.add('hidden');
           return;
         }
-        const distB = Math.hypot(app.px - this.boostPad.x, app.pz - this.boostPad.z);
-        if (distB < 28 && cueEl) {
-          cueEl.classList.remove('hidden');
-          badgeEl.textContent = '⚡';
-          txtEl.textContent = d.cueBoost;
-        }
+        // No text cue for the boost pad either; driving over it shows what it does.
       }
     };
 
@@ -942,7 +934,7 @@
       stepPhysics(dt, mount, steerInput, envInfo) {
         if (this.cannonWorld) this.cannonWorld.step(1 / 60, dt, 2);
 
-        if (this.secondPressArmed && app.keys.space) {
+        if (this.secondPressArmed && (app.keys.space || app.touch.action)) {
           this.secondPressHoldSec += dt;
           if (this.secondPressHoldSec >= 0.08 && !this.holdDashActive) {
             this.activateDashSurge();
@@ -952,7 +944,7 @@
         if (app.superDashTimer > 0 && app.hyperWarpTimer <= 0) {
           app.boostGauge = Math.max(0, app.boostGauge - (100 / 2.85) * dt);
           app.boostRechargeDelay = 2.05;
-        } else if (this.holdDashActive && (app.keys.space || app.touch.boost)) {
+        } else if (this.holdDashActive && (app.keys.space || app.touch.boost || app.touch.action)) {
           if (app.boostGauge > 1.0) {
             app.boostGauge = Math.max(0, app.boostGauge - 36.0 * dt);
             app.boostTimer = Math.max(app.boostTimer, 0.22);

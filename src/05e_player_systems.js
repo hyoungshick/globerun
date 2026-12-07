@@ -571,7 +571,7 @@
         switch (this.step) {
           case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절하세요. 가속은 자동입니다.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿉니다.') };
           case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
-          case 2: return { badge: touch ? '⚡' : 'SPACE ×2', msg: touch ? (en ? 'Hold ⚡ to DASH (needs 30 BP).' : '⚡ 버튼을 눌러 대쉬! (BP 30 이상 필요)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
+          case 2: return { badge: touch ? '🔴🔴 ⏸' : 'SPACE ×2', msg: touch ? (en ? 'Double-tap 🔴 and hold to DASH (needs 30 BP, the ring).' : '🔴 두 번 누르고 유지하면 대시! (버튼 테두리가 30 BP 이상일 때)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
           case 3: return { badge: touch ? '◀▶ + 🔴' : '←→ + SPACE', msg: touch ? (en ? `Skill ${sk.icon} ${sk.en}: hold ◀▶ together and tap 🔴!` : `스킬 ${sk.icon} ${sk.ko}: ◀▶를 함께 누른 채 🔴!`) : (en ? `Skill ${sk.icon} ${sk.en}: hold ← → together and tap SPACE!` : `스킬 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE!`) };
           case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받으세요! 빠를수록 강하고, 경고(⚠️) 기술은 피하세요.' };
           default: return null;
@@ -613,7 +613,7 @@
         el.querySelector('[data-coach-badge]').textContent = tx.badge;
         el.querySelector('[data-coach-msg]').textContent = tx.msg;
         el.querySelector('[data-coach-step]').textContent = `${Math.min(5, this.step + 1)} / 5`;
-        const hi = { 1: ['mJumpBtn'], 2: ['mBoostBtn'], 3: ['mLeftBtn', 'mRightBtn', 'mJumpBtn'] }[this.step] || [];
-        ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
+        const hi = { 1: ['mJumpBtn'], 2: ['mJumpBtn'], 3: ['mLeftBtn', 'mRightBtn', 'mJumpBtn'] }[this.step] || [];
+        ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       }
     };

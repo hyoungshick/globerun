@@ -259,21 +259,34 @@
     @keyframes coachPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
     .mobile-ctl button { touch-action: none; -webkit-user-select: none; user-select: none; }
     /* Compact HUD for touch screens that are short (landscape phones): thumbs own the bottom corners. */
+    /* Same minimal HUD on PC and phones: the red action button (also clickable) carries the boost ring and skill badge. */
+    body:not(.touch-ui) #mActionPad { bottom: 26px !important; right: 30px !important; }
+    body:not(.touch-ui) #mGasBtn { display: none !important; }
+    /* Minimal HUD (one button): hearts only top-right, no monster card (its HP floats over the monster),
+       bare speed number top-left with a small minimap under it, camera and sound live in the pause menu. */
+    #hudBossCard, #hudTachoCard, #camSwitchBtn, #hudSoundToggleWrap, #muteSwitchBtn, #liveCommentaryBar, #hudSkillBtn { display: none !important; }
+    #hudPlayerHpCard { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; min-width: 0 !important; }
+    #hudPlayerHpCard > :not(#topRightHeartsRack) { display: none !important; }
+    #topRightHeartsRack { margin-top: 2px; gap: 3px; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.6)); }
+    #topRightHeartsRack svg { width: 1.7rem; height: 1.7rem; }
+    #hudSpeedMini { display: flex; position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); align-items: baseline; gap: 4px; color: #fff; font-family: 'Russo One', sans-serif; -webkit-text-stroke: 1.5px rgba(15,23,42,0.85); paint-order: stroke fill; text-shadow: 0 3px 0 rgba(15,23,42,0.55); pointer-events: none; }
+    #hudSpeedMini b { font-size: 2.6rem; line-height: 1; font-weight: 400; font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+    #hudSpeedMini i { font-style: normal; font-size: 0.85rem; }
+    .hud-radar { display: block !important; top: calc(max(8px, env(safe-area-inset-top)) + 50px) !important; bottom: auto !important; left: max(10px, env(safe-area-inset-left)) !important; padding: 3px !important; transform: none !important; }
+    .hud-radar canvas { width: 5.4rem !important; height: 5.4rem !important; }
+    body.touch-ui.short-h .hud-radar canvas { width: 4.4rem !important; height: 4.4rem !important; }
     /* Touch screens that are not short (tablets, foldables, 4:3 phones): the desktop HUD plus the touch
        pads collided. Pads sit at the bottom edge, the minimap stacks above the steering pad, and the
        speed card moves to the bottom centre. */
     body.touch-ui:not(.short-h) #mSteerPad { bottom: max(14px, env(safe-area-inset-bottom)); left: max(14px, env(safe-area-inset-left)); }
-    body.touch-ui:not(.short-h) #mActionPad { bottom: max(14px, env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); }
-    body.touch-ui:not(.short-h) .hud-radar { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 96px) !important; left: max(14px, env(safe-area-inset-left)) !important; transform: scale(0.78); transform-origin: bottom left; }
-    body.touch-ui:not(.short-h) #hudTachoCard { left: 50% !important; right: auto !important; bottom: 8px !important; transform: translateX(-50%) scale(0.82); transform-origin: bottom center; min-width: 0 !important; }
+    body.touch-ui:not(.short-h) #mActionPad { bottom: max(22px, env(safe-area-inset-bottom)); right: max(24px, env(safe-area-inset-right)); }
     @media (max-width: 1000px) {
       body.touch-ui:not(.short-h) .hud-topright { transform: scale(0.82); transform-origin: top right; }
       body.touch-ui:not(.short-h) #hudBossCard { transform: scale(0.7); transform-origin: top left; }
     }
     @media (max-width: 820px) { body.touch-ui:not(.short-h) .hud-topright { transform: scale(0.72); } }
     body.touch-ui.short-h #mSteerPad { bottom: max(10px, env(safe-area-inset-bottom)); left: max(10px, env(safe-area-inset-left)); }
-    body.touch-ui.short-h #mActionPad { bottom: max(10px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)); }
-    body.touch-ui.short-h .hud-radar { display: none !important; }
+    body.touch-ui.short-h #mActionPad { bottom: max(18px, env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); }
     body.touch-ui.short-h #camSwitchBtn, body.touch-ui.short-h #hudSoundToggleWrap, body.touch-ui.short-h #liveCommentaryBar { display: none !important; }
     body.touch-ui.short-h #hudTachoCard { left: 50% !important; right: auto !important; bottom: 6px !important; transform: translateX(-50%) scale(0.72); transform-origin: bottom center; min-width: 0 !important; }
     body.touch-ui.short-h #hudBossCard { transform: scale(0.74); transform-origin: top left; }
@@ -379,19 +392,22 @@
     /* ---- Training run ---- */
     body.phase-training #hudBossCard, body.phase-training #topCountdownWrap > #topTimeNormalPill, body.phase-training #topRedUrgentStage,
     body.phase-training #coachOverlay, body.phase-training #openingSkillCue, body.phase-cruise #openingSkillCue { visibility: hidden; }
-    #trainingPanel { position: fixed; top: max(0.7rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 27; pointer-events: auto;
-      width: min(92vw, 430px); background: linear-gradient(180deg, rgba(6,78,59,0.92), rgba(2,6,23,0.9)); border: 2px solid rgba(110,231,183,0.7);
-      border-radius: 18px; padding: 9px 13px 10px; box-shadow: 0 12px 34px rgba(0,0,0,0.5); color: #ecfdf5; }
+    #trainingPanel { position: fixed; top: calc(max(0.5rem, env(safe-area-inset-top)) + 54px); left: 50%; transform: translateX(-50%); z-index: 27; pointer-events: auto;
+      display: flex; align-items: center; gap: 8px; max-width: min(86vw, 560px); padding: 5px 8px 5px 6px; border-radius: 9999px;
+      background: rgba(2,6,23,0.72); border: 1.5px solid rgba(110,231,183,0.55); box-shadow: 0 6px 18px rgba(0,0,0,0.35); color: #ecfdf5; transition: opacity 0.4s; }
+    #trainingPanel .tp-msg { font-size: 13px; font-weight: 900; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #trainingPanel .tp-dots { display: flex; gap: 3px; margin-left: 2px; }
+    #trainingPanel .tp-skip { font-size: 9px; font-family: 'Russo One', sans-serif; color: rgba(209,250,229,0.85); padding: 2px 7px; border-radius: 9999px; border: 1px solid rgba(209,250,229,0.35); white-space: nowrap; }
+    #trainingPanel.tp-solo { border-color: rgba(253,224,71,0.7); }
+    #trainingPanel.tp-hide { opacity: 0; pointer-events: none; }
     #trainingPanel.hidden { display: none; }
-    #trainingPanel .tp-badge { font-family: 'Black Han Sans', 'Arial Black', sans-serif; background: #fde047; color: #422006; border-radius: 10px; padding: 2px 9px; font-size: 15px; white-space: nowrap; }
-    #trainingPanel .tp-dot { width: 22px; height: 5px; border-radius: 4px; background: rgba(255,255,255,0.22); }
+    #trainingPanel .tp-badge { font-family: 'Black Han Sans', 'Arial Black', sans-serif; background: #fde047; color: #422006; border-radius: 9999px; padding: 2px 9px; font-size: 13px; white-space: nowrap; }
+    #trainingPanel .tp-dot { width: 6px; height: 6px; border-radius: 9999px; background: rgba(255,255,255,0.25); }
     #trainingPanel .tp-dot.done { background: #34d399; } #trainingPanel .tp-dot.now { background: #fde047; animation: tiBlink 0.9s infinite; }
     #trainingPanel.tp-ok { animation: tpOk 0.45s ease-out; }
     @keyframes tpOk { 30% { box-shadow: 0 0 34px rgba(52,211,153,0.95); border-color: #6ee7b7; } }
     /* Narrow-ish screens: the centred tutorial card would run into the boss card and the HP panel,
        so it drops below the top HUD row. */
-    @media (max-width: 1180px) { body:not(.short-h) #trainingPanel { top: calc(max(0.7rem, env(safe-area-inset-top)) + 158px); } }
-    body.short-h #trainingPanel { left: max(0.6rem, env(safe-area-inset-left)); top: calc(max(0.4rem, env(safe-area-inset-top)) + 50px); transform: none; width: min(54vw, 400px); padding: 6px 10px 7px; }
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: none; }
     body.short-h #resultPosterBox.has-debrief #resStarsRow { margin-top: -1.6rem; margin-bottom: 0.2rem; }
     #resultPosterBox { transform-origin: 50% 50%; }
@@ -480,6 +496,14 @@
     .action-red-btn { position: relative; background: radial-gradient(circle at 38% 32%, #ff8a8a 0%, #ef4444 38%, #b91c1c 78%, #7f1d1d 100%); border: 3px solid #fecaca; box-shadow: 0 6px 0 #7f1d1d, 0 10px 22px rgba(0,0,0,0.45), inset 0 -6px 10px rgba(0,0,0,0.25); touch-action: none; }
     .action-red-btn:active, .action-red-btn.pressed { transform: translateY(4px); box-shadow: 0 2px 0 #7f1d1d, 0 4px 10px rgba(0,0,0,0.4), inset 0 -3px 8px rgba(0,0,0,0.3); }
     .action-red-btn .arb-core { position: absolute; inset: 22%; border-radius: 9999px; background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.55), rgba(255,255,255,0) 60%); }
+    /* Boost gauge ring around the red button: fills clockwise, glows from 30 BP (dash ready), flashes when full. */
+    #mJumpBtn::before { content: ''; position: absolute; inset: -10px; border-radius: 9999px; pointer-events: none;
+      background: conic-gradient(var(--bpc, #fb923c) calc(var(--bp, 0) * 1%), rgba(15,23,42,0.45) 0);
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
+    #mJumpBtn.bp-ok { --bpc: #38bdf8; }
+    #mJumpBtn.bp-full { --bpc: #fde047; }
+    #mJumpBtn.bp-full::before { animation: bpFlash 0.5s ease-in-out infinite alternate; }
+    @keyframes bpFlash { from { filter: brightness(1) drop-shadow(0 0 0 #fde047); } to { filter: brightness(1.6) drop-shadow(0 0 10px #fde047); } }
     .action-red-btn.apex-window { border-color: #fde047; box-shadow: 0 6px 0 #7f1d1d, 0 0 0 6px rgba(253,224,71,0.55), 0 10px 22px rgba(0,0,0,0.45); }
     .action-red-btn.apex-perfect { border-color: #ffffff; box-shadow: 0 6px 0 #7f1d1d, 0 0 0 9px rgba(255,255,255,0.85), 0 0 26px 10px rgba(253,224,71,0.9); }
     .skill-badge { position: absolute; top: -0.85rem; left: -0.95rem; width: 2.3rem; height: 2.3rem; font-size: 0.95rem; display: flex; align-items: center; justify-content: center; border-radius: 9999px; z-index: 2; }
@@ -937,16 +961,13 @@
 
   <div id="cloudToast" class="hidden"></div>
   <!-- Training run (TrainingRun) -->
+  <!-- Compact tutorial cue: one line under the timer. data-tp-title is kept for older callers. -->
   <div id="trainingPanel" class="hidden">
-    <div class="flex items-center justify-between gap-2">
-      <div class="text-[11px] font-black tracking-widest text-emerald-300">🎓 <span data-tp-title>TUTORIAL</span></div>
-      <div class="flex gap-1" data-tp-dots></div>
-    </div>
-    <div class="flex items-center gap-2.5 mt-1.5">
-      <span class="tp-badge" data-tp-badge>↑</span>
-      <span class="text-sm font-black leading-snug" data-tp-msg>-</span>
-    </div>
-    <div class="flex justify-end mt-1"><button id="trainingSkipBtn" type="button" class="text-[10px] font-arcade text-emerald-200/90 px-2 py-0.5 rounded-full border border-emerald-200/40">SKIP ▶▶</button></div>
+    <span class="tp-badge" data-tp-badge>↑</span>
+    <span class="tp-msg" data-tp-msg>-</span>
+    <span class="tp-dots" data-tp-dots></span>
+    <span data-tp-title class="hidden"></span>
+    <button id="trainingSkipBtn" type="button" class="tp-skip">SKIP ▶▶</button>
   </div>
   <div id="trainingDone" class="hidden">
     <div class="wood-panel rounded-3xl max-w-xs w-[88vw] p-5 text-center">
@@ -985,6 +1006,8 @@
   <div id="countdownOverlay" class="hidden"><div id="countdownDigit" class="countdown-digit">3</div></div>
   <div id="tensionBigDigits" class="hidden">5</div>
   <div id="drivingHud" class="hidden fixed inset-0 z-20 pointer-events-none">
+    <!-- Touch HUD: bare speed readout top-left (no panel); the boost gauge lives on the red button. -->
+    <div id="hudSpeedMini"><b id="hudSpeedMiniNum">0</b><i>km/h</i></div>
     <!-- TOP-LEFT: PROMINENT MONSTER HP GAUGE + RED COMPASS ARROW -->
     <div id="hudBossCard" class="fixed top-3 left-3 sm:top-4 sm:left-4 tan-panel rounded-2xl px-3.5 py-2.5 flex items-center gap-3 pointer-events-auto shadow-2xl"
          data-tip-ko="상대 몬스터 체력 게이지! 슈퍼 대쉬(MAX BP)로 충돌하면 2배 데미지를 입힙니다!"
@@ -1099,11 +1122,10 @@
         <button id="mRightBtn" type="button" class="gold-btn w-[4.5rem] h-[4.5rem] rounded-3xl font-arcade text-2xl select-none">▶</button>
       </div>
     </div>
-    <div id="mActionPad" class="mobile-ctl hidden fixed bottom-36 right-2 grid-cols-2 gap-2 pointer-events-auto">
-      <button id="mBoostBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⚡</button>
-      <button id="mJumpBtn" type="button" class="action-red-btn relative w-[4.6rem] h-[4.6rem] rounded-full select-none" aria-label="ACTION"><span class="arb-core"></span><span id="mSkillBtn" class="skill-btn skill-indicator skill-badge pointer-events-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="skill-chord">◀▶+</span></span></button>
-      <button id="mBrakeBtn" type="button" class="gold-btn col-span-2 h-11 rounded-2xl font-arcade text-sm select-none">▼</button>
-      <button id="mGasBtn" type="button" class="hidden gold-btn col-span-2 h-12 rounded-2xl font-arcade text-sm select-none">GO</button>
+    <!-- One button: tap = jump, double-tap and hold = dash, with ◀▶ held = skill. The ring around it is the boost gauge. -->
+    <div id="mActionPad" class="mobile-ctl hidden fixed bottom-36 right-2 grid-cols-1 gap-2 pointer-events-auto">
+      <button id="mJumpBtn" type="button" class="action-red-btn relative w-[5.4rem] h-[5.4rem] rounded-full select-none" aria-label="ACTION"><span class="arb-core"></span><span id="mSkillBtn" class="skill-btn skill-indicator skill-badge pointer-events-none"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="skill-chord">◀▶+</span></span></button>
+      <button id="mGasBtn" type="button" class="hidden gold-btn h-12 rounded-2xl font-arcade text-sm select-none">GO</button>
     </div>
     <!-- Skill gauge (not a button): hold ← and → together and press SPACE -->
     <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">←→+SPACE</span></div>
@@ -1225,6 +1247,10 @@
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100">✨ GRAPHICS</span>
           <button id="optGfxToggleBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">AUTO</button>
+        </div>
+        <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span id="optCamLabel" class="font-arcade text-xs text-amber-100">🎥 CAMERA</span>
+          <button id="optCamBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">3D</button>
         </div>
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100">🦶 AUTO GAS</span>
@@ -6328,10 +6354,7 @@
           const bDist = Math.min(startEdge.len * 0.4, 34);
           const bx = app.px + ux * bDist, bz = app.pz + uz * bDist;
           const pad = this._makePad(parentGroup, 'boost', bx, bz, Math.atan2(ux, uz));
-          const bSign = this.makeRoadBannerSprite(touchUi ? (app.lang === 'en' ? '⚡ BOOST PAD' : '⚡ 부스트 패드') : '⚡ BOOST PAD', '#facc15');
-          bSign.position.set(0, 3.8, 0);
-          pad.group.add(bSign);
-          pad.sign = bSign;
+          // The glowing chevrons explain themselves: no sign board over the pad.
           this.boostPad = pad;
         } else {
           this.boostDone = true;
@@ -6421,12 +6444,7 @@
           if (cueEl && this.boostDone) cueEl.classList.add('hidden');
           return;
         }
-        const distB = Math.hypot(app.px - this.boostPad.x, app.pz - this.boostPad.z);
-        if (distB < 28 && cueEl) {
-          cueEl.classList.remove('hidden');
-          badgeEl.textContent = '⚡';
-          txtEl.textContent = d.cueBoost;
-        }
+        // No text cue for the boost pad either; driving over it shows what it does.
       }
     };
 
@@ -7220,7 +7238,7 @@
       stepPhysics(dt, mount, steerInput, envInfo) {
         if (this.cannonWorld) this.cannonWorld.step(1 / 60, dt, 2);
 
-        if (this.secondPressArmed && app.keys.space) {
+        if (this.secondPressArmed && (app.keys.space || app.touch.action)) {
           this.secondPressHoldSec += dt;
           if (this.secondPressHoldSec >= 0.08 && !this.holdDashActive) {
             this.activateDashSurge();
@@ -7230,7 +7248,7 @@
         if (app.superDashTimer > 0 && app.hyperWarpTimer <= 0) {
           app.boostGauge = Math.max(0, app.boostGauge - (100 / 2.85) * dt);
           app.boostRechargeDelay = 2.05;
-        } else if (this.holdDashActive && (app.keys.space || app.touch.boost)) {
+        } else if (this.holdDashActive && (app.keys.space || app.touch.boost || app.touch.action)) {
           if (app.boostGauge > 1.0) {
             app.boostGauge = Math.max(0, app.boostGauge - 36.0 * dt);
             app.boostTimer = Math.max(app.boostTimer, 0.22);
@@ -13117,7 +13135,7 @@
         switch (this.step) {
           case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절하세요. 가속은 자동입니다.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿉니다.') };
           case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
-          case 2: return { badge: touch ? '⚡' : 'SPACE ×2', msg: touch ? (en ? 'Hold ⚡ to DASH (needs 30 BP).' : '⚡ 버튼을 눌러 대쉬! (BP 30 이상 필요)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
+          case 2: return { badge: touch ? '🔴🔴 ⏸' : 'SPACE ×2', msg: touch ? (en ? 'Double-tap 🔴 and hold to DASH (needs 30 BP, the ring).' : '🔴 두 번 누르고 유지하면 대시! (버튼 테두리가 30 BP 이상일 때)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
           case 3: return { badge: touch ? '◀▶ + 🔴' : '←→ + SPACE', msg: touch ? (en ? `Skill ${sk.icon} ${sk.en}: hold ◀▶ together and tap 🔴!` : `스킬 ${sk.icon} ${sk.ko}: ◀▶를 함께 누른 채 🔴!`) : (en ? `Skill ${sk.icon} ${sk.en}: hold ← → together and tap SPACE!` : `스킬 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE!`) };
           case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받으세요! 빠를수록 강하고, 경고(⚠️) 기술은 피하세요.' };
           default: return null;
@@ -13159,8 +13177,8 @@
         el.querySelector('[data-coach-badge]').textContent = tx.badge;
         el.querySelector('[data-coach-msg]').textContent = tx.msg;
         el.querySelector('[data-coach-step]').textContent = `${Math.min(5, this.step + 1)} / 5`;
-        const hi = { 1: ['mJumpBtn'], 2: ['mBoostBtn'], 3: ['mLeftBtn', 'mRightBtn', 'mJumpBtn'] }[this.step] || [];
-        ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
+        const hi = { 1: ['mJumpBtn'], 2: ['mJumpBtn'], 3: ['mLeftBtn', 'mRightBtn', 'mJumpBtn'] }[this.step] || [];
+        ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       }
     };
     // =========================================================================
@@ -14577,7 +14595,7 @@
 
       // Called by StageFlow.startCity for the tutorial city.
       begin() {
-        this.active = true; this.step = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
+        this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
         app.phase = 'training';
         StageFlow.boss = world.boss;
         world.boss = null;
@@ -14592,7 +14610,7 @@
         document.body.classList.add('phase-training');
         document.getElementById('trainingPanel').classList.remove('hidden');
         this._render();
-        HQVoice.prefetch(['tut_welcome', 'tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_skill', 'tut_nice', 'tut_done']);
+        HQVoice.prefetch(['tut_welcome', 'tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_dash2', 'tut_skill2', 'tut_side', 'tut_solo', 'tut_monster', 'tut_nice', 'tut_done']);
         setTimeout(() => { if (this.active) HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 }); }, 500);
         setTimeout(() => { if (this.active && this.step === 0) HQVoice.say('tut_gas', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200);
       },
@@ -14602,26 +14620,34 @@
         const auto = app.autoGas;
         const act = touch ? '🔴' : 'SPACE';
         return [
-          { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'You accelerate automatically. Get up to speed!' : '가속은 자동입니다. 속도를 올려 보세요!') : (en ? 'Hold ▲ to accelerate.' : '▲를 눌러 가속하세요.')) : (en ? 'Hold ↑ to accelerate.' : '↑ 키를 눌러 가속하세요.') },
-          { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left, then right.' : '왼쪽, 오른쪽으로 방향을 틀어 보세요.' },
-          { b: act, m: en ? `JUMP: tap ${act} once and clear the barrier!` : `점프: ${act}를 한 번! 앞의 장애물을 넘으세요.` },
-          { b: touch ? '◀▶ + 🔴' : '←→ + SPACE', m: touch ? (en ? `SKILL ${sk.icon} ${sk.en}: hold ◀ and ▶ together with one thumb, then tap 🔴. Do it at the top of a jump for a PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: 엄지로 ◀▶를 함께 누른 채 🔴! 점프 꼭대기에서 쓰면 퍼펙트.`) : (en ? `SKILL ${sk.icon} ${sk.en}: hold ← and → together, then tap SPACE. Do it at the top of a jump for a PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE! 점프 꼭대기에서 쓰면 퍼펙트.`) },
-          { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'SIDE DASH: double-tap a direction to dodge sideways. Near the monster it becomes a SIDE RAM.' : '측면 대시: 방향을 빠르게 두 번! 옆으로 피하고, 몬스터 옆에서 쓰면 측면 박치기가 됩니다.' },
-          { b: touch ? '⚡' : 'SPACE ×2', m: touch ? (en ? 'DASH: hold ⚡ and ram the target!' : '대시: ⚡를 누르고 있으면 돌진! 표적을 들이받으세요.') : (en ? 'DASH: double-tap & hold SPACE, ram the target!' : '대시: SPACE를 두 번 누르고 유지! 표적을 들이받으세요.') },
-          { b: '🎯', m: en ? 'Practice monster! Chase it and ram it down. It will not fight back.' : '연습용 몬스터 등장! 뒤쫓아 들이받아 쓰러뜨리세요. 반격하지 않습니다.' }
+          { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'Gas is automatic.' : '가속은 자동이에요.') : (en ? 'Hold ▲ to go.' : '▲를 눌러 가속')) : (en ? 'Hold ↑ to go.' : '↑ 키로 가속') },
+          { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left and right.' : '좌우로 방향 바꾸기' },
+          { b: act, m: en ? `Tap ${act}: jump the barrier.` : `${act} 톡: 장애물 점프` },
+          { b: touch ? '◀▶ + 🔴' : '←→ + SPACE', m: touch ? (en ? `Hold ◀▶ together, tap 🔴: ${sk.icon} skill` : `◀▶ 함께 누른 채 🔴: ${sk.icon} 스킬`) : (en ? `Hold ← → together, tap SPACE: ${sk.icon} skill` : `← → 함께 누른 채 SPACE: ${sk.icon} 스킬`) },
+          { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'Double-tap a direction: side dash' : '한쪽 방향 빠르게 두 번: 옆으로 대시' },
+          { b: touch ? '🔴🔴 ⏸' : 'SPACE ×2 ⏸', m: touch ? (en ? 'Double-tap 🔴 and hold: dash into the target' : '🔴 두 번 누르고 유지: 대시로 표적 들이받기') : (en ? 'Double-tap SPACE and hold: dash into the target' : 'SPACE 두 번 누르고 유지: 대시로 표적 들이받기') },
+          { b: '💥', m: en ? 'Monster! Ram it down.' : '몬스터 등장! 들이받아 쓰러뜨리세요.' }
         ][this.step];
       },
+
+      // Steps with a second, unguided try: first with the instruction, then on your own.
+      TWO_ROUNDS: { 1: true, 2: true, 3: true, 4: true, 5: true },
 
       _render() {
         const el = document.getElementById('trainingPanel');
         if (!el) return;
         const en = app.lang === 'en';
-        el.querySelector('[data-tp-title]').textContent = en ? `TUTORIAL ${this.step + 1}/${this.STEPS.length}` : `튜토리얼 ${this.step + 1}/${this.STEPS.length}`;
         const tx = this._text();
-        if (tx) { el.querySelector('[data-tp-badge]').textContent = tx.b; el.querySelector('[data-tp-msg]').textContent = tx.m; }
+        const solo = this.round === 1;
+        el.classList.toggle('tp-solo', solo);
+        el.classList.remove('tp-hide');
+        if (tx) {
+          el.querySelector('[data-tp-badge]').textContent = tx.b;
+          el.querySelector('[data-tp-msg]').textContent = solo ? (en ? 'Now on your own!' : '이번엔 혼자서!') : tx.m;
+        }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('');
-        const hi = { 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mBoostBtn'] }[this.step] || [];
-        ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
+        const hi = solo ? [] : ({ 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mJumpBtn'] }[this.step] || []);
+        ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       },
 
       _ahead(dist, lat) {
@@ -14654,11 +14680,16 @@
         cityWorldGroup.add(g); this.props.push(g);
       },
 
-      _enterStep(i) {
-        this.step = i; this.t = 0; this.sideN = 0;
+      _enterStep(i, round) {
+        this.step = i; this.t = 0; this.sideN = 0; this.round = round || 0;
         this._clearProps();
-        const key = ['tut_gas', 'tut_steer', 'tut_jump', 'tut_skill', null, 'tut_dash', null][i];
-        if (i > 0 && key) setTimeout(() => { if (this.active && this.step === i) HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }); }, 900);
+        // Guided round: the instruction line. On-your-own round: a short 'now on your own'.
+        const key = this.round ? 'tut_solo' : ['tut_gas', 'tut_steer', 'tut_jump', 'tut_skill2', 'tut_side', 'tut_dash2', null][i];
+        const fallback = { tut_dash2: 'tut_dash' }[key];
+        if (i > 0 && key) setTimeout(() => {
+          if (!this.active || this.step !== i) return;
+          if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && fallback) HQVoice.say(fallback, { prio: 1, cd: 0, maxDelay: 2500 });
+        }, this.round ? 300 : 900);
         if (i === 1) {
           this.seenL = this.seenR = 0;
           [16, 28, 40].forEach((d, k) => { const p = this._ahead(d, k % 2 ? 2.2 : -2.2); this._cone(p.x, p.z); });
@@ -14671,7 +14702,7 @@
           [22, 40].forEach((d) => { const p = this._ahead(d, 0); this._cone(p.x, p.z); });
         } else if (i === 5) {
           app.boostGauge = Math.max(app.boostGauge, 70);
-          this._placeDummy();
+          if (this.round && world.boss) { this.dummyHp0 = world.boss.hp; } else this._placeDummy();
         } else if (i === 6) {
           this._startMonster();
         }
@@ -14685,10 +14716,10 @@
         if (world.boss) { world.boss = null; if (b && b.mesh) b.mesh.visible = false; }
         const w = document.getElementById('warningOverlay');
         const sub = document.getElementById('warningSub');
-        if (sub) sub.textContent = app.lang === 'en' ? 'PRACTICE MONSTER · TUTORIAL ONLY' : '연습용 몬스터 · 튜토리얼 전용';
+        if (sub) sub.textContent = 'MONSTER DETECTED';
         if (w) { w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run'); }
         StageFlow._siren();
-        HQVoice.say('warning', { prio: 2, cd: 0 });
+        if (!HQVoice.say('tut_monster', { prio: 2, cd: 0 })) HQVoice.say('warning', { prio: 2, cd: 0 });
         this.monsterT = 0; this.monsterLive = false;
       },
 
@@ -14723,7 +14754,6 @@
         b.stunTimer = 0; b.escapeSurgeTimer = 0; b.dashTimer = 0; b.weaponCooldown = 99;
         if (b.mesh) {
           b.mesh.visible = true; b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
-          this._dressDummy(b.mesh);
         }
         world.boss = b;
         app.phase = 'trainchase';
@@ -14766,7 +14796,7 @@
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0x38bdf8, 16);
         }
         SoundStudio.playCatastrophicBossShatter && SoundStudio.playCatastrophicBossShatter();
-        FXPool.addFloatingText(app.lang === 'en' ? '🏆 PRACTICE MONSTER DOWN!' : '🏆 연습용 몬스터 격파!', '#fde047');
+        FXPool.addFloatingText(app.lang === 'en' ? '🏆 MONSTER DOWN!' : '🏆 몬스터 격파!', '#fde047');
         world.boss = null;
         this._ok();
       },
@@ -14783,7 +14813,7 @@
       },
 
       _ok() {
-        this.okT = 1.1;
+        this.okT = 1.5;  // a short breather between drills
         HQVoice.say('tut_nice', { prio: 1, cd: 0 });
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
         FXPool.addFloatingText(app.lang === 'en' ? '✅ NICE!' : '✅ 좋아요!', '#6ee7b7');
@@ -14797,8 +14827,7 @@
         else if (this.step === 3 && evt === 'skill') this._ok();
         else if (this.step === 4 && evt === 'side') {
           this.sideN = (this.sideN || 0) + 1;
-          if (this.sideN >= 2) this._ok();
-          else FXPool.addFloatingText(app.lang === 'en' ? 'One more, other side!' : '한 번 더, 반대쪽으로!', '#67e8f9');
+          this._ok();
         }
       },
 
@@ -14808,9 +14837,15 @@
         app.hearts = app.maxHearts;
         if (this.okT > 0) {
           this.okT -= rawDt;
-          if (this.okT <= 0) { if (this.step >= this.STEPS.length - 1) this.finish(); else this._enterStep(this.step + 1); }
+          if (this.okT <= 0) {
+            if (this.round === 0 && this.TWO_ROUNDS[this.step]) this._enterStep(this.step, 1);
+            else if (this.step >= this.STEPS.length - 1) this.finish();
+            else this._enterStep(this.step + 1, 0);
+          }
           return;
         }
+        // On-your-own round: the 'now on your own' cue fades after a moment and the screen stays clear.
+        if (this.round === 1 && this.t > 1.6) { const el = document.getElementById('trainingPanel'); if (el && !el.classList.contains('tp-hide')) el.classList.add('tp-hide'); }
         const left = app.keys.left || app.touch.left, right = app.keys.right || app.touch.right;
         if (this.step === 0) {
           if (Math.abs(app.speed) > 11 && this.t > 1.2) this._ok();
@@ -14865,7 +14900,7 @@
         document.body.classList.remove('phase-training', 'tut-monster');
         if (StageFlow.boss) StageFlow.boss.practice = false;
         ['trainingPanel', 'trainingDone'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
-        ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
+        ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
         if (app.activeCity && app.activeCity.isTutorial) app.activeCity = this.prevCity || GLOBE_CITIES[0];
       },
 
@@ -15917,7 +15952,7 @@
       telemetry: { avgSpeedRatio: 0.88, cleanHits: 0, crashesTaken: 0, boostsUsed: 0 },
       records: {},
       keys: { up: false, down: false, left: false, right: false, space: false },
-      touch: { up: false, down: false, left: false, right: false, boost: false }
+      touch: { up: false, down: false, left: false, right: false, boost: false, action: false }
     };
 
     try {
@@ -16193,6 +16228,12 @@
       const memo = `${litCount}|${isSuperDash ? 1 : 0}|${isMaxReady ? 1 : 0}|${bp < 30 ? 1 : 0}|${isSuperDash ? Math.ceil(bp) : Math.floor(bp)}`;
       if (wrap._memo === memo) return;
       wrap._memo = memo;
+      const jb = document.getElementById('mJumpBtn');
+      if (jb) {
+        jb.style.setProperty('--bp', String(Math.round(bp)));
+        jb.classList.toggle('bp-ok', bp >= 30 && !isMaxReady);
+        jb.classList.toggle('bp-full', isMaxReady || isSuperDash);
+      }
       for (let i = 0; i < children.length; i++) {
         if (i < litCount || (isSuperDash && bp > 4)) {
           children[i].className = (isSuperDash || isMaxReady)
@@ -16413,6 +16454,7 @@
       document.getElementById('optSfxToggleBtn').textContent = (SoundStudio.sfxOn && !SoundStudio.muted) ? 'ON' : 'OFF';
       document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe');
       document.getElementById('optExitBtn').classList.toggle('hidden', app.mode === 'globe');
+      const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
       document.getElementById('optionsModal').classList.remove('hidden');
     }
 
@@ -16955,7 +16997,9 @@
       const act = document.getElementById('mActionPad');
       const sk = document.getElementById('hudSkillBtn');
       if (steer) { steer.classList.toggle('hidden', !touch); steer.classList.toggle('flex', touch); }
-      if (act) { act.classList.toggle('hidden', !touch); act.classList.toggle('grid', touch); }
+      if (act) { act.classList.remove('hidden'); act.classList.add('grid'); }
+      const chord = document.querySelector('#mSkillBtn .skill-chord');
+      if (chord) chord.textContent = touch ? '◀▶+' : '←→+';
       if (sk) { sk.classList.toggle('hidden', touch); sk.classList.toggle('flex', !touch); }
       document.body.classList.toggle('touch-ui', touch);
       document.body.classList.toggle('short-h', window.innerHeight < 560);
@@ -17429,47 +17473,38 @@
           // PROMINENT DIEGETIC MONSTER HP GAUGE FLOATING RIGHT ABOVE THE MONSTER!
           const tagY = Math.max(54, rawSy - rSize - 34);
           const hpFrac = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
-          app.bossCanvasGhost = app.bossCanvasGhost === undefined ? hpFrac : (app.bossCanvasGhost + (hpFrac - app.bossCanvasGhost) * 0.12);
+          // Red damage chunk holds for a moment, then drains down to the yellow.
+          if (app.bossCanvasGhost === undefined) app.bossCanvasGhost = hpFrac;
+          if (hpFrac < (app._bossGhostSeen === undefined ? hpFrac : app._bossGhostSeen) - 0.0005) app._bossGhostHold = 0.55;
+          app._bossGhostSeen = hpFrac;
+          app._bossGhostHold = Math.max(0, (app._bossGhostHold || 0) - 0.016);
+          if (app._bossGhostHold <= 0) app.bossCanvasGhost += (hpFrac - app.bossCanvasGhost) * 0.07;
           if (hpFrac > app.bossCanvasGhost) app.bossCanvasGhost = hpFrac;
 
-          const barW = 184, barH = 15;
-          const boxW = barW + 18, boxH = 42;
-          ctx.fillStyle = 'rgba(18, 8, 12, 0.90)';
-          ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 2.6;
-          ctx.beginPath();
-          if (ctx.roundRect) ctx.roundRect(rawSx - boxW * 0.5, tagY - 22, boxW, boxH, 11);
-          else ctx.rect(rawSx - boxW * 0.5, tagY - 22, boxW, boxH);
-          ctx.fill();
-          ctx.stroke();
-
-          // Trough + Delayed White/Gold Damage Chunk + Crimson-Orange Monster HP Fill!
-          const bx0 = rawSx - barW * 0.5, by0 = tagY - 1;
-          ctx.fillStyle = '#2d0c14';
-          ctx.fillRect(bx0, by0, barW, barH);
-          ctx.fillStyle = '#fef08a';
-          ctx.fillRect(bx0, by0, barW * app.bossCanvasGhost, barH);
-          const hpGrad = ctx.createLinearGradient(bx0, by0, bx0, by0 + barH);
-          hpGrad.addColorStop(0, '#ff6b6b');
-          hpGrad.addColorStop(0.55, '#ef233c');
-          hpGrad.addColorStop(1, '#991b1b');
-          ctx.fillStyle = hpGrad;
-          ctx.fillRect(bx0, by0, barW * hpFrac, barH);
-          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-          ctx.lineWidth = 1.2;
-          ctx.strokeRect(bx0, by0, barW, barH);
-
-          // 58% Mech Transform Threshold Tick
-          ctx.fillStyle = 'rgba(255,255,255,0.7)';
-          ctx.fillRect(bx0 + barW * 0.58, by0, 1.5, barH);
-
-          ctx.font = '900 11px "Russo One", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#fde047';
-          ctx.fillText(`💀 MONSTER  ${distM}m`, rawSx, tagY - 6);
-          ctx.font = '900 10px "Russo One", sans-serif';
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(`${Math.max(0, Math.ceil(b.hp))} / ${Math.round(b.maxHp)} (${Math.round(hpFrac * 100)}%)`, rawSx, by0 + 11.5);
+          // Fighting-game style bar over the monster: slanted frame, yellow = HP left, red = damage just
+          // taken (drains after a beat), a white flash on each hit. No panel, name or numbers.
+          const barW = 132, barH = 10, sk = 6;
+          const bx0 = rawSx - barW * 0.5, by0 = tagY;
+          const para = (x, w, inset) => {
+            ctx.beginPath();
+            ctx.moveTo(x + sk - inset, by0 - inset); ctx.lineTo(x + w + sk + inset, by0 - inset);
+            ctx.lineTo(x + w - sk + inset, by0 + barH + inset); ctx.lineTo(x - sk - inset, by0 + barH + inset); ctx.closePath();
+          };
+          if (app._bossHpPrev === undefined || hpFrac > app._bossHpPrev) app._bossHpPrev = hpFrac;
+          if (hpFrac < app._bossHpPrev - 0.0005) { app._bossHitFlash = 0.18; app._bossHpPrev = hpFrac; }
+          app._bossHitFlash = Math.max(0, (app._bossHitFlash || 0) - 0.016);
+          ctx.save();
+          para(bx0, barW, 2.5); ctx.fillStyle = 'rgba(10,10,20,0.82)'; ctx.fill();
+          para(bx0, barW, 0); ctx.clip();
+          ctx.fillStyle = '#3b0d12'; ctx.fillRect(bx0 - sk, by0, barW + sk * 2, barH);
+          ctx.fillStyle = '#e11d2e'; ctx.fillRect(bx0 - sk, by0, (barW + sk) * app.bossCanvasGhost, barH);
+          const yg = ctx.createLinearGradient(0, by0, 0, by0 + barH);
+          yg.addColorStop(0, '#fff7ae'); yg.addColorStop(0.45, '#facc15'); yg.addColorStop(1, '#ca8a04');
+          ctx.fillStyle = app._bossHitFlash > 0 ? '#ffffff' : yg;
+          ctx.fillRect(bx0 - sk, by0, (barW + sk) * hpFrac, barH);
+          ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(bx0 - sk, by0 + 1, barW + sk * 2, 2);
+          ctx.restore();
+          ctx.save(); para(bx0, barW, 0); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
         } else {
           // Off-Screen High-Contrast Edge Radar Arrow so you immediately know which way to turn!
           const targetYaw = Math.atan2(b.x - app.px, b.z - app.pz);
@@ -17531,7 +17566,8 @@
       }
 
       // DIEGETIC PLAYER MOUNT HEARTS & HP/BP HALO FLOATING DIRECTLY ABOVE YOUR RIDER!
-      if (app.mode === 'driving' && camera) {
+      // (Touch HUD shows hearts top-right only, so the badge over the rider is skipped there.)
+      if (false && app.mode === 'driving' && camera) {  // rider badge retired: hearts sit top-right
         const mCur = MOUNTS[app.mountId] || MOUNTS.car;
         let pxScreen = cw.width * 0.5, pyScreen = cw.height * 0.28;
         if (app.camMode === 0 && playerRoot) {
@@ -19085,6 +19121,7 @@
       }
 
       setTextIfChanged('hudSpeedNum', String(kmh));
+      setTextIfChanged('hudSpeedMiniNum', String(kmh));
       setTextIfChanged('hudRunTime', fmtSec(app.elapsedSec));
       renderSegmentedBoostBar(app.boostGauge, isSuperDash);
 
@@ -19371,6 +19408,8 @@
       document.getElementById('trainingLobbyBtn').addEventListener('click', () => TrainingRun.retrain());
       document.getElementById('skipReplayBtn').addEventListener('click', finishHighlightReplayToPoster);
 
+      const optCam = document.getElementById('optCamBtn');
+      if (optCam) optCam.addEventListener('click', () => { document.getElementById('camSwitchBtn').click(); optCam.textContent = app.camMode === 0 ? '3D' : '1P'; });
       document.getElementById('camSwitchBtn').addEventListener('click', () => {
         SoundStudio.playUiTick();
         app.camMode = (app.camMode + 1) % 2;
@@ -19490,21 +19529,6 @@
         row.addEventListener('lostpointercapture', end);
       })();
       bindTouch('mGasBtn', 'up');
-      bindTouch('mBrakeBtn', 'down');
-
-      const boostBtn = document.getElementById('mBoostBtn');
-      if (boostBtn) {
-        boostBtn.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          SoundStudio.unlock();
-          app.touch.boost = true;
-          PhysicsArena.activateDashSurge();
-        });
-        const stopBoost = () => { app.touch.boost = false; PhysicsArena.handleSpaceUp(); };
-        boostBtn.addEventListener('pointerup', stopBoost);
-        boostBtn.addEventListener('pointerleave', stopBoost);
-        boostBtn.addEventListener('pointercancel', stopBoost);
-      }
 
       const tcRetry = document.getElementById('transitRetryBtn');
       if (tcRetry) tcRetry.addEventListener('click', () => StageTransit.requestAbort('retry'));
@@ -19522,7 +19546,12 @@
       window.addEventListener('resize', () => { fitLobbyToViewport(); applyInputLayout(); });
       fitLobbyToViewport();
       const jumpBtn = document.getElementById('mJumpBtn');
-      if (jumpBtn) jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); SoundStudio.unlock(); PhysicsArena.handleSpaceDown(); });
+      if (jumpBtn) {
+        // One button: tap = jump, double-tap and hold = dash (same as SPACE on a keyboard).
+        jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); SoundStudio.unlock(); try { jumpBtn.setPointerCapture(e.pointerId); } catch (err) {} app.touch.action = true; jumpBtn.classList.add('pressed'); PhysicsArena.handleSpaceDown(); });
+        const up = () => { if (!app.touch.action) return; app.touch.action = false; jumpBtn.classList.remove('pressed'); PhysicsArena.handleSpaceUp(); };
+        jumpBtn.addEventListener('pointerup', up); jumpBtn.addEventListener('pointercancel', up); jumpBtn.addEventListener('lostpointercapture', up);
+      }
 
       window.addEventListener('resize', () => {
         const w = container.clientWidth, h = container.clientHeight;

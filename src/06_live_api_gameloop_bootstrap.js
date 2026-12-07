@@ -86,7 +86,7 @@
       telemetry: { avgSpeedRatio: 0.88, cleanHits: 0, crashesTaken: 0, boostsUsed: 0 },
       records: {},
       keys: { up: false, down: false, left: false, right: false, space: false },
-      touch: { up: false, down: false, left: false, right: false, boost: false }
+      touch: { up: false, down: false, left: false, right: false, boost: false, action: false }
     };
 
     try {
@@ -362,6 +362,12 @@
       const memo = `${litCount}|${isSuperDash ? 1 : 0}|${isMaxReady ? 1 : 0}|${bp < 30 ? 1 : 0}|${isSuperDash ? Math.ceil(bp) : Math.floor(bp)}`;
       if (wrap._memo === memo) return;
       wrap._memo = memo;
+      const jb = document.getElementById('mJumpBtn');
+      if (jb) {
+        jb.style.setProperty('--bp', String(Math.round(bp)));
+        jb.classList.toggle('bp-ok', bp >= 30 && !isMaxReady);
+        jb.classList.toggle('bp-full', isMaxReady || isSuperDash);
+      }
       for (let i = 0; i < children.length; i++) {
         if (i < litCount || (isSuperDash && bp > 4)) {
           children[i].className = (isSuperDash || isMaxReady)
@@ -582,6 +588,7 @@
       document.getElementById('optSfxToggleBtn').textContent = (SoundStudio.sfxOn && !SoundStudio.muted) ? 'ON' : 'OFF';
       document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe');
       document.getElementById('optExitBtn').classList.toggle('hidden', app.mode === 'globe');
+      const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
       document.getElementById('optionsModal').classList.remove('hidden');
     }
 
@@ -1124,7 +1131,9 @@
       const act = document.getElementById('mActionPad');
       const sk = document.getElementById('hudSkillBtn');
       if (steer) { steer.classList.toggle('hidden', !touch); steer.classList.toggle('flex', touch); }
-      if (act) { act.classList.toggle('hidden', !touch); act.classList.toggle('grid', touch); }
+      if (act) { act.classList.remove('hidden'); act.classList.add('grid'); }
+      const chord = document.querySelector('#mSkillBtn .skill-chord');
+      if (chord) chord.textContent = touch ? '◀▶+' : '←→+';
       if (sk) { sk.classList.toggle('hidden', touch); sk.classList.toggle('flex', !touch); }
       document.body.classList.toggle('touch-ui', touch);
       document.body.classList.toggle('short-h', window.innerHeight < 560);
@@ -1598,47 +1607,38 @@
           // PROMINENT DIEGETIC MONSTER HP GAUGE FLOATING RIGHT ABOVE THE MONSTER!
           const tagY = Math.max(54, rawSy - rSize - 34);
           const hpFrac = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
-          app.bossCanvasGhost = app.bossCanvasGhost === undefined ? hpFrac : (app.bossCanvasGhost + (hpFrac - app.bossCanvasGhost) * 0.12);
+          // Red damage chunk holds for a moment, then drains down to the yellow.
+          if (app.bossCanvasGhost === undefined) app.bossCanvasGhost = hpFrac;
+          if (hpFrac < (app._bossGhostSeen === undefined ? hpFrac : app._bossGhostSeen) - 0.0005) app._bossGhostHold = 0.55;
+          app._bossGhostSeen = hpFrac;
+          app._bossGhostHold = Math.max(0, (app._bossGhostHold || 0) - 0.016);
+          if (app._bossGhostHold <= 0) app.bossCanvasGhost += (hpFrac - app.bossCanvasGhost) * 0.07;
           if (hpFrac > app.bossCanvasGhost) app.bossCanvasGhost = hpFrac;
 
-          const barW = 184, barH = 15;
-          const boxW = barW + 18, boxH = 42;
-          ctx.fillStyle = 'rgba(18, 8, 12, 0.90)';
-          ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 2.6;
-          ctx.beginPath();
-          if (ctx.roundRect) ctx.roundRect(rawSx - boxW * 0.5, tagY - 22, boxW, boxH, 11);
-          else ctx.rect(rawSx - boxW * 0.5, tagY - 22, boxW, boxH);
-          ctx.fill();
-          ctx.stroke();
-
-          // Trough + Delayed White/Gold Damage Chunk + Crimson-Orange Monster HP Fill!
-          const bx0 = rawSx - barW * 0.5, by0 = tagY - 1;
-          ctx.fillStyle = '#2d0c14';
-          ctx.fillRect(bx0, by0, barW, barH);
-          ctx.fillStyle = '#fef08a';
-          ctx.fillRect(bx0, by0, barW * app.bossCanvasGhost, barH);
-          const hpGrad = ctx.createLinearGradient(bx0, by0, bx0, by0 + barH);
-          hpGrad.addColorStop(0, '#ff6b6b');
-          hpGrad.addColorStop(0.55, '#ef233c');
-          hpGrad.addColorStop(1, '#991b1b');
-          ctx.fillStyle = hpGrad;
-          ctx.fillRect(bx0, by0, barW * hpFrac, barH);
-          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-          ctx.lineWidth = 1.2;
-          ctx.strokeRect(bx0, by0, barW, barH);
-
-          // 58% Mech Transform Threshold Tick
-          ctx.fillStyle = 'rgba(255,255,255,0.7)';
-          ctx.fillRect(bx0 + barW * 0.58, by0, 1.5, barH);
-
-          ctx.font = '900 11px "Russo One", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#fde047';
-          ctx.fillText(`💀 MONSTER  ${distM}m`, rawSx, tagY - 6);
-          ctx.font = '900 10px "Russo One", sans-serif';
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(`${Math.max(0, Math.ceil(b.hp))} / ${Math.round(b.maxHp)} (${Math.round(hpFrac * 100)}%)`, rawSx, by0 + 11.5);
+          // Fighting-game style bar over the monster: slanted frame, yellow = HP left, red = damage just
+          // taken (drains after a beat), a white flash on each hit. No panel, name or numbers.
+          const barW = 132, barH = 10, sk = 6;
+          const bx0 = rawSx - barW * 0.5, by0 = tagY;
+          const para = (x, w, inset) => {
+            ctx.beginPath();
+            ctx.moveTo(x + sk - inset, by0 - inset); ctx.lineTo(x + w + sk + inset, by0 - inset);
+            ctx.lineTo(x + w - sk + inset, by0 + barH + inset); ctx.lineTo(x - sk - inset, by0 + barH + inset); ctx.closePath();
+          };
+          if (app._bossHpPrev === undefined || hpFrac > app._bossHpPrev) app._bossHpPrev = hpFrac;
+          if (hpFrac < app._bossHpPrev - 0.0005) { app._bossHitFlash = 0.18; app._bossHpPrev = hpFrac; }
+          app._bossHitFlash = Math.max(0, (app._bossHitFlash || 0) - 0.016);
+          ctx.save();
+          para(bx0, barW, 2.5); ctx.fillStyle = 'rgba(10,10,20,0.82)'; ctx.fill();
+          para(bx0, barW, 0); ctx.clip();
+          ctx.fillStyle = '#3b0d12'; ctx.fillRect(bx0 - sk, by0, barW + sk * 2, barH);
+          ctx.fillStyle = '#e11d2e'; ctx.fillRect(bx0 - sk, by0, (barW + sk) * app.bossCanvasGhost, barH);
+          const yg = ctx.createLinearGradient(0, by0, 0, by0 + barH);
+          yg.addColorStop(0, '#fff7ae'); yg.addColorStop(0.45, '#facc15'); yg.addColorStop(1, '#ca8a04');
+          ctx.fillStyle = app._bossHitFlash > 0 ? '#ffffff' : yg;
+          ctx.fillRect(bx0 - sk, by0, (barW + sk) * hpFrac, barH);
+          ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(bx0 - sk, by0 + 1, barW + sk * 2, 2);
+          ctx.restore();
+          ctx.save(); para(bx0, barW, 0); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
         } else {
           // Off-Screen High-Contrast Edge Radar Arrow so you immediately know which way to turn!
           const targetYaw = Math.atan2(b.x - app.px, b.z - app.pz);
@@ -1700,7 +1700,8 @@
       }
 
       // DIEGETIC PLAYER MOUNT HEARTS & HP/BP HALO FLOATING DIRECTLY ABOVE YOUR RIDER!
-      if (app.mode === 'driving' && camera) {
+      // (Touch HUD shows hearts top-right only, so the badge over the rider is skipped there.)
+      if (false && app.mode === 'driving' && camera) {  // rider badge retired: hearts sit top-right
         const mCur = MOUNTS[app.mountId] || MOUNTS.car;
         let pxScreen = cw.width * 0.5, pyScreen = cw.height * 0.28;
         if (app.camMode === 0 && playerRoot) {
@@ -3254,6 +3255,7 @@
       }
 
       setTextIfChanged('hudSpeedNum', String(kmh));
+      setTextIfChanged('hudSpeedMiniNum', String(kmh));
       setTextIfChanged('hudRunTime', fmtSec(app.elapsedSec));
       renderSegmentedBoostBar(app.boostGauge, isSuperDash);
 
@@ -3540,6 +3542,8 @@
       document.getElementById('trainingLobbyBtn').addEventListener('click', () => TrainingRun.retrain());
       document.getElementById('skipReplayBtn').addEventListener('click', finishHighlightReplayToPoster);
 
+      const optCam = document.getElementById('optCamBtn');
+      if (optCam) optCam.addEventListener('click', () => { document.getElementById('camSwitchBtn').click(); optCam.textContent = app.camMode === 0 ? '3D' : '1P'; });
       document.getElementById('camSwitchBtn').addEventListener('click', () => {
         SoundStudio.playUiTick();
         app.camMode = (app.camMode + 1) % 2;
@@ -3659,21 +3663,6 @@
         row.addEventListener('lostpointercapture', end);
       })();
       bindTouch('mGasBtn', 'up');
-      bindTouch('mBrakeBtn', 'down');
-
-      const boostBtn = document.getElementById('mBoostBtn');
-      if (boostBtn) {
-        boostBtn.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          SoundStudio.unlock();
-          app.touch.boost = true;
-          PhysicsArena.activateDashSurge();
-        });
-        const stopBoost = () => { app.touch.boost = false; PhysicsArena.handleSpaceUp(); };
-        boostBtn.addEventListener('pointerup', stopBoost);
-        boostBtn.addEventListener('pointerleave', stopBoost);
-        boostBtn.addEventListener('pointercancel', stopBoost);
-      }
 
       const tcRetry = document.getElementById('transitRetryBtn');
       if (tcRetry) tcRetry.addEventListener('click', () => StageTransit.requestAbort('retry'));
@@ -3691,7 +3680,12 @@
       window.addEventListener('resize', () => { fitLobbyToViewport(); applyInputLayout(); });
       fitLobbyToViewport();
       const jumpBtn = document.getElementById('mJumpBtn');
-      if (jumpBtn) jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); SoundStudio.unlock(); PhysicsArena.handleSpaceDown(); });
+      if (jumpBtn) {
+        // One button: tap = jump, double-tap and hold = dash (same as SPACE on a keyboard).
+        jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); SoundStudio.unlock(); try { jumpBtn.setPointerCapture(e.pointerId); } catch (err) {} app.touch.action = true; jumpBtn.classList.add('pressed'); PhysicsArena.handleSpaceDown(); });
+        const up = () => { if (!app.touch.action) return; app.touch.action = false; jumpBtn.classList.remove('pressed'); PhysicsArena.handleSpaceUp(); };
+        jumpBtn.addEventListener('pointerup', up); jumpBtn.addEventListener('pointercancel', up); jumpBtn.addEventListener('lostpointercapture', up);
+      }
 
       window.addEventListener('resize', () => {
         const w = container.clientWidth, h = container.clientHeight;
