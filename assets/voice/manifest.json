@@ -3,538 +3,538 @@
   {
    "en": "Fifteen seconds! Hurry!",
    "ko": "15초! 서둘러요!",
-   "dur": 1.34
+   "dur": 1.18
   },
   {
    "en": "Fifteen seconds! We are running out of time!",
    "ko": "15초! 시간이 없어요!",
-   "dur": 2.14
+   "dur": 2.11
   }
  ],
  "t10": [
   {
    "en": "Ten seconds!",
    "ko": "10초!",
-   "dur": 0.89
+   "dur": 0.86
   },
   {
    "en": "Ten seconds! Move it!",
    "ko": "10초! 서둘러!",
-   "dur": 1.22
+   "dur": 1.46
   }
  ],
  "title": [
   {
    "en": "Race the world. Globe Run.",
    "ko": "세계를 달려라. 글로브런.",
-   "dur": 1.61
+   "dur": 2.21
   }
  ],
  "flight": [
   {
    "en": "Wheels up. Heading to the next city.",
    "ko": "이륙합니다. 다음 도시로 이동합니다.",
-   "dur": 1.87
+   "dur": 1.94
   },
   {
    "en": "Next destination locked. The next monster is waiting.",
    "ko": "다음 목적지 확정. 다음 괴물이 기다립니다.",
-   "dur": 3.0
+   "dur": 3.05
   }
  ],
  "cruise": [
   {
    "en": "All quiet for now. Enjoy the drive.",
    "ko": "아직은 조용합니다. 드라이브를 즐기세요.",
-   "dur": 2.42
+   "dur": 2.09
   },
   {
    "en": "Streets are clear. Stay sharp.",
    "ko": "도로는 깨끗합니다. 긴장은 늦추지 마세요.",
-   "dur": 1.73
+   "dur": 1.66
   }
  ],
  "warning": [
   {
    "en": "Warning! Monster signal downtown!",
    "ko": "경고! 도심에 괴물 신호 포착!",
-   "dur": 1.82
+   "dur": 1.94
   },
   {
    "en": "Alert! Something huge just broke loose!",
    "ko": "비상! 거대한 무언가가 풀려났습니다!",
-   "dur": 1.92
+   "dur": 2.02
   },
   {
    "en": "Emergency! A monster is tearing up the streets!",
    "ko": "긴급! 괴물이 거리를 부수고 있습니다!",
-   "dur": 2.35
+   "dur": 2.5
   }
  ],
  "rampage": [
   {
    "en": "It is smashing cars! Civilians are running!",
    "ko": "차들을 부수고 있어요! 시민들이 대피 중입니다!",
-   "dur": 2.52
+   "dur": 2.62
   },
   {
    "en": "Total chaos down there! Get after it!",
    "ko": "아래는 아수라장입니다! 쫓아가세요!",
-   "dur": 2.42
+   "dur": 1.82
   }
  ],
  "count3": [
   {
    "en": "Three!",
    "ko": "셋!",
-   "dur": 0.6
+   "dur": 0.41
   }
  ],
  "count2": [
   {
    "en": "Two!",
    "ko": "둘!",
-   "dur": 0.58
+   "dur": 0.43
   }
  ],
  "count1": [
   {
    "en": "One!",
    "ko": "하나!",
-   "dur": 0.62
+   "dur": 0.46
   }
  ],
  "countgo": [
   {
    "en": "Go! Go! Go!",
    "ko": "출발! 출발!",
-   "dur": 0.82
+   "dur": 0.6
   }
  ],
  "t30": [
   {
    "en": "Thirty seconds left!",
    "ko": "30초 남았습니다!",
-   "dur": 1.2
+   "dur": 1.01
   },
   {
    "en": "Thirty seconds on the clock!",
    "ko": "남은 시간 30초!",
-   "dur": 1.37
+   "dur": 1.39
   }
  ],
  "t5": [
   {
    "en": "Five seconds!",
    "ko": "5초!",
-   "dur": 0.94
+   "dur": 0.84
   }
  ],
  "hurry": [
   {
    "en": "Time is running out! Hurry!",
    "ko": "시간이 얼마 안 남았어요! 서둘러요!",
-   "dur": 1.87
+   "dur": 1.44
   },
   {
    "en": "The clock is killing us! Push it!",
    "ko": "시간이 바닥나고 있어요! 밀어붙여요!",
-   "dur": 2.16
+   "dur": 1.8
   },
   {
    "en": "You have to hurry! Now!",
    "ko": "서둘러야 해요! 지금!",
-   "dur": 1.63
+   "dur": 1.7
   }
  ],
  "time_bonus": [
   {
    "en": "Time bonus!",
    "ko": "시간 보너스!",
-   "dur": 0.91
+   "dur": 0.82
   },
   {
    "en": "Extra time! Keep going!",
    "ko": "추가 시간! 계속 가요!",
-   "dur": 1.44
+   "dur": 1.63
   }
  ],
  "close": [
   {
    "en": "Almost on it! Just a little more!",
    "ko": "거의 따라잡았어요! 조금만 더!",
-   "dur": 1.8
+   "dur": 1.66
   },
   {
    "en": "You are right on its tail! Hit it now!",
    "ko": "바로 뒤에 붙었어요! 지금 들이받아요!",
-   "dur": 2.04
+   "dur": 2.02
   },
   {
    "en": "Closing in! Do not let up!",
    "ko": "거리가 좁혀집니다! 늦추지 마요!",
-   "dur": 1.39
+   "dur": 1.7
   }
  ],
  "losing": [
   {
    "en": "It is getting away! Close the gap!",
    "ko": "도망칩니다! 거리를 좁혀요!",
-   "dur": 2.06
+   "dur": 1.85
   },
   {
    "en": "You are losing it! Follow the route!",
    "ko": "놓치고 있어요! 경로를 따라가요!",
-   "dur": 1.99
+   "dur": 1.9
   },
   {
    "en": "Signal fading! Pick up the pace!",
    "ko": "신호가 약해져요! 속도를 올려요!",
-   "dur": 1.63
+   "dur": 1.66
   }
  ],
  "hurt": [
   {
    "en": "You took a hit!",
    "ko": "피격당했어요!",
-   "dur": 0.96
+   "dur": 0.82
   },
   {
    "en": "Careful! Damage taken!",
    "ko": "조심해요! 손상 발생!",
-   "dur": 1.34
+   "dur": 1.32
   },
   {
    "en": "Impact! Keep it together!",
    "ko": "충돌! 버텨요!",
-   "dur": 1.37
+   "dur": 1.27
   }
  ],
  "last_heart": [
   {
    "en": "Critical damage! One more hit and you are done!",
    "ko": "위험! 한 번만 더 맞으면 끝이에요!",
-   "dur": 2.23
+   "dur": 2.42
   },
   {
    "en": "Warning! Your ride is barely holding together!",
    "ko": "경고! 차량이 한계입니다!",
-   "dur": 2.28
+   "dur": 2.47
   }
  ],
  "heal": [
   {
    "en": "Repairs applied!",
    "ko": "수리 완료!",
-   "dur": 0.98
+   "dur": 1.1
   }
  ],
  "skill": [
   {
    "en": "Skill online!",
    "ko": "스킬 발동!",
-   "dur": 0.89
+   "dur": 1.15
   },
   {
    "en": "Skill engaged!",
    "ko": "스킬 사용!",
-   "dur": 1.01
+   "dur": 1.18
   }
  ],
  "win_clutch": [
   {
    "en": "Unbelievable! You caught it with seconds to spare!",
    "ko": "믿을 수 없어요! 몇 초를 남기고 잡아냈어요!",
-   "dur": 2.38
+   "dur": 2.86
   },
   {
    "en": "That was close! Last second takedown!",
    "ko": "아슬아슬했어요! 마지막 순간의 제압!",
-   "dur": 1.94
+   "dur": 2.09
   },
   {
    "en": "My heart nearly stopped! Mission complete!",
    "ko": "심장이 멎는 줄 알았어요! 미션 성공!",
-   "dur": 2.54
+   "dur": 2.35
   }
  ],
  "win_hurt": [
   {
    "en": "Barely holding together, but you did it! What grit!",
    "ko": "부서지기 직전이었지만 해냈어요! 대단한 근성!",
-   "dur": 2.81
+   "dur": 3.67
   },
   {
    "en": "Battered, but victorious! Hell of a fight!",
    "ko": "만신창이지만 승리했어요! 멋진 승부였어요!",
-   "dur": 2.11
+   "dur": 2.9
   }
  ],
  "win_solid": [
   {
    "en": "Target down! Clean work!",
    "ko": "목표 제압! 깔끔했어요!",
-   "dur": 1.39
+   "dur": 1.8
   },
   {
    "en": "Mission complete! The city is safe!",
    "ko": "미션 성공! 도시가 안전해졌어요!",
-   "dur": 1.73
+   "dur": 2.42
   },
   {
    "en": "Great chase! The monster is down!",
    "ko": "훌륭한 추격! 괴물을 쓰러뜨렸어요!",
-   "dur": 1.68
+   "dur": 2.88
   }
  ],
  "win_perfect": [
   {
    "en": "Flawless! It never stood a chance!",
    "ko": "완벽해요! 괴물이 손쓸 틈도 없었어요!",
-   "dur": 1.63
+   "dur": 2.62
   },
   {
    "en": "Total domination! Textbook chase!",
    "ko": "압도적이에요! 교과서 같은 추격!",
-   "dur": 1.97
+   "dur": 2.59
   }
  ],
  "lose_near": [
   {
    "en": "So close! It was almost down!",
    "ko": "아까워요! 거의 쓰러뜨릴 뻔했어요!",
-   "dur": 1.58
+   "dur": 2.33
   },
   {
    "en": "Agh, a hair away! You will get it next time!",
    "ko": "한 끗 차이였어요! 다음엔 잡을 수 있어요!",
-   "dur": 2.28
+   "dur": 3.5
   },
   {
    "en": "Just a little more and it was ours!",
    "ko": "조금만 더 했으면 잡았어요!",
-   "dur": 1.78
+   "dur": 2.33
   }
  ],
  "lose_mid": [
   {
    "en": "Not bad, but you ran out of time.",
    "ko": "나쁘지 않았지만 시간이 부족했어요.",
-   "dur": 1.82
+   "dur": 2.35
   },
   {
    "en": "You pushed it hard, but could not finish it.",
    "ko": "몰아붙였지만 마무리가 부족했어요.",
-   "dur": 2.02
+   "dur": 2.57
   }
  ],
  "lose_far": [
   {
    "en": "That was not close. Stay on its tail and attack more.",
    "ko": "많이 부족했어요. 더 바짝 붙어서 공격하세요.",
-   "dur": 3.12
+   "dur": 3.62
   },
   {
    "en": "It got away easily. Use your boost and skill.",
    "ko": "괴물이 쉽게 빠져나갔어요. 부스트와 스킬을 쓰세요.",
-   "dur": 2.93
+   "dur": 2.9
   }
  ],
  "lose_wreck": [
   {
    "en": "Your ride is wrecked. Dodge the traffic next time.",
    "ko": "차량이 버티지 못했어요. 다음엔 교통을 피하세요.",
-   "dur": 3.0
+   "dur": 3.1
   },
   {
    "en": "Out of durability. Jump over incoming weapons.",
    "ko": "내구도가 바닥났어요. 날아오는 무기는 점프로 피하세요.",
-   "dur": 2.71
+   "dur": 3.43
   }
  ],
  "tut_welcome": [
   {
    "en": "Welcome to the training ground. Basics, fast.",
    "ko": "훈련장입니다. 기본 조작만 빠르게 익혀요.",
-   "dur": 2.95
+   "dur": 2.98
   }
  ],
  "tut_gas": [
   {
    "en": "Hit the gas.",
    "ko": "가속하세요.",
-   "dur": 0.91
+   "dur": 0.79
   }
  ],
  "tut_steer": [
   {
    "en": "Steer left and right through the gates.",
    "ko": "좌우로 방향을 틀어 게이트를 통과하세요.",
-   "dur": 1.97
+   "dur": 2.14
   }
  ],
  "tut_jump": [
   {
    "en": "Barrier ahead. Jump it!",
    "ko": "앞에 장애물! 점프로 넘어요!",
-   "dur": 1.34
+   "dur": 1.61
   }
  ],
  "tut_dash": [
   {
    "en": "Now dash! Ram the target!",
    "ko": "이제 대시! 표적을 들이받아요!",
-   "dur": 1.46
+   "dur": 2.16
   }
  ],
  "tut_skill": [
   {
    "en": "Last one. Press left and right together for your skill.",
    "ko": "마지막입니다. 왼쪽과 오른쪽을 함께 눌러 스킬을 쓰세요.",
-   "dur": 2.78
+   "dur": 3.24
   }
  ],
  "tut_nice": [
   {
    "en": "Well done!",
    "ko": "잘했어요!",
-   "dur": 0.67
+   "dur": 0.65
   },
   {
    "en": "Perfect!",
    "ko": "완벽해요!",
-   "dur": 0.6
+   "dur": 0.72
   },
   {
    "en": "Nice!",
    "ko": "좋아요!",
-   "dur": 0.62
+   "dur": 0.7
   }
  ],
  "tut_done": [
   {
    "en": "Training complete. Let us go hunt a real monster.",
    "ko": "훈련 완료. 진짜 괴물을 잡으러 갑시다.",
-   "dur": 2.59
+   "dur": 3.05
   }
  ],
  "arrive_seoul-yeouido": [
   {
    "en": "Welcome to Seoul, Yeouido. Take a short drive.",
    "ko": "서울 여의도에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.47
+   "dur": 2.93
   }
  ],
  "arrive_seoul-gwanghwamun": [
   {
    "en": "Welcome to Seoul, Gwanghwamun. Take a short drive.",
    "ko": "서울 광화문에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.45
+   "dur": 3.43
   }
  ],
  "arrive_busan-haeundae": [
   {
    "en": "Welcome to Busan, Haeundae. Take a short drive.",
    "ko": "부산 해운대에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.38
+   "dur": 3.6
   }
  ],
  "arrive_tokyo-minato": [
   {
    "en": "Welcome to Tokyo. Take a short drive.",
    "ko": "도쿄에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.33
+   "dur": 2.52
   }
  ],
  "arrive_shanghai-bund": [
   {
    "en": "Welcome to Shanghai, the Bund. Take a short drive.",
    "ko": "상하이 와이탄에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 3.22
+   "dur": 4.18
   }
  ],
  "arrive_singapore-marina": [
   {
    "en": "Welcome to Singapore, Marina Bay. Take a short drive.",
    "ko": "싱가포르 마리나베이에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 3.34
+   "dur": 2.88
   }
  ],
  "arrive_sydney-harbour": [
   {
    "en": "Welcome to Sydney Harbour. Take a short drive.",
    "ko": "시드니 하버에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.9
+   "dur": 2.69
   }
  ],
  "arrive_dubai-downtown": [
   {
    "en": "Welcome to Dubai. Take a short drive.",
    "ko": "두바이에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.28
+   "dur": 2.38
   }
  ],
  "arrive_cairo-giza": [
   {
    "en": "Welcome to Cairo, Giza. Take a short drive.",
    "ko": "카이로 기자에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 3.05
+   "dur": 3.53
   }
  ],
  "arrive_cape-town": [
   {
    "en": "Welcome to Cape Town. Take a short drive.",
    "ko": "케이프타운에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.78
+   "dur": 2.3
   }
  ],
  "arrive_paris-eiffel": [
   {
    "en": "Welcome to Paris. Take a short drive.",
    "ko": "파리에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.21
+   "dur": 2.3
   }
  ],
  "arrive_london-westminster": [
   {
    "en": "Welcome to London. Take a short drive.",
    "ko": "런던에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.3
+   "dur": 2.33
   }
  ],
  "arrive_rome-colosseum": [
   {
    "en": "Welcome to Rome. Take a short drive.",
    "ko": "로마에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.23
+   "dur": 2.4
   }
  ],
  "arrive_tuscany-countryside": [
   {
    "en": "Welcome to Tuscany. Take a short drive.",
    "ko": "토스카나에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.33
+   "dur": 2.47
   }
  ],
  "arrive_nyc-manhattan": [
   {
    "en": "Welcome to New York, Manhattan. Take a short drive.",
    "ko": "뉴욕 맨해튼에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 3.26
+   "dur": 3.22
   }
  ],
  "arrive_san-francisco-gg": [
   {
    "en": "Welcome to San Francisco. Take a short drive.",
    "ko": "샌프란시스코에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 3.24
+   "dur": 2.74
   }
  ],
  "arrive_rio-copacabana": [
   {
    "en": "Welcome to Rio de Janeiro. Take a short drive.",
    "ko": "리우데자네이루에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.57
+   "dur": 3.0
   }
  ]
 }
