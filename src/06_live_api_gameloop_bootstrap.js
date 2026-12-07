@@ -6,7 +6,7 @@
     //    - Mission Complete `뜨르륵!` + Slow-Mo Broadcast Highlight Replay!
     // =========================================================================
     const TIME_MODES = [
-      { id: 'noon', icon: '☀️', label: '13:00', sunElev: 62, sunAzim: 36, sunCol: 0xfffef0, sunInt: 1.54, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.94, fogCol: 0xdbeafe, skyTint: 0xffffff },
+      { id: 'noon', icon: '☀️', label: '13:00', sunElev: 50, sunAzim: 36, sunCol: 0xfffef0, sunInt: 1.54, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.94, fogCol: 0xdbeafe, skyTint: 0xffffff },
       { id: 'sunset', icon: '🌅', label: '18:00', sunElev: 18, sunAzim: 112, sunCol: 0xff9e5e, sunInt: 1.48, hemiSky: 0xfdba74, hemiGnd: 0x3b231a, hemiInt: 0.75, fogCol: 0xfed7aa, skyTint: 0xffb38a },
       { id: 'night', icon: '🌃', label: '22:00', sunElev: 34, sunAzim: -45, sunCol: 0x93c5fd, sunInt: 0.65, hemiSky: 0x38bdf8, hemiGnd: 0x0f172a, hemiInt: 0.55, fogCol: 0x0f172a, skyTint: 0x1e293b },
       { id: 'live_api', icon: '📡', label: 'LIVE', sunElev: 54, sunAzim: 42, sunCol: 0xfffef0, sunInt: 1.48, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.90, fogCol: 0xdbeafe, skyTint: 0xffffff }
@@ -419,7 +419,7 @@
         const clk = computeLocalClockFromOffset(app.liveUtcOffsetSec);
         const dayPhase = Math.sin(((clk.decimalHour - 6) / 12) * Math.PI);
         if (dayPhase > 0.06) {
-          elevDeg = 24 + dayPhase * 42; azimDeg = (clk.decimalHour / 24) * 360;
+          elevDeg = 24 + dayPhase * 30; azimDeg = (clk.decimalHour / 24) * 360;
           sunCol = 0xfffef4; sunInt = 1.56; hSky = 0xe0f2fe; hGnd = 0x2f6f44; hInt = 0.96; fogHex = 0xe0f2fe; skyHex = 0xffffff;
         } else if (dayPhase > -0.18) {
           elevDeg = 19; azimDeg = (clk.decimalHour / 24) * 360;
@@ -454,15 +454,47 @@
         dirLight.target.updateMatrixWorld();
       }
       if (hemiLight) { hemiLight.color.setHex(hSky); hemiLight.groundColor.setHex(hGnd); hemiLight.intensity = hInt; }
-      if (skyMesh && skyMesh.material) skyMesh.material.color.setHex(skyHex);
+      if (skyMesh && skyMesh.material) {
+        if (skyMesh.material.uniforms) {
+          const isNight = (tm.id === 'night') || sunInt < 1.0;
+          const isDusk = !isNight && (tm.id === 'sunset' || (sunCol & 0x00ff00) < 0x00d000);
+          const wx = WEATHER_MODES[app.weatherIdx].id;
+          const overcast = (wx === 'rain' || wx === 'snow');
+          const zen = isNight ? 0x050c22 : (isDusk ? 0x3b4f9e : 0x1d64d8);
+          const hor = isNight ? 0x173257 : (isDusk ? 0xffb27a : 0xcde5fb);
+          const zenC = new THREE.Color(zen), horC = new THREE.Color(hor);
+          if (overcast) { zenC.lerp(new THREE.Color(0x8193a8), 0.65); horC.lerp(new THREE.Color(0xc3ccd6), 0.5); }
+          if (!updateDynamicSunAndSky._sd) updateDynamicSunAndSky._sd = new THREE.Vector3();
+          syncProceduralSky(skyMesh, {
+            zenith: zenC.getHex(), horizon: horC.getHex(), ground: hGnd,
+            sunDir: updateDynamicSunAndSky._sd.set(sx, sy, sz), sunColor: isNight ? 0xdbeafe : sunCol,
+            cloud: isNight ? 0x3a4a6b : (isDusk ? 0xffd2b0 : 0xffffff),
+            cloudShade: isNight ? 0x141d33 : (isDusk ? 0x8a5a7a : (overcast ? 0x7d8794 : 0xa9bfd8)),
+            night: isNight ? 1 : 0, cover: overcast ? 0.28 : 0.5
+          });
+          fogHex = horC.clone().lerp(new THREE.Color(fogHex), 0.5).getHex();
+        } else {
+          skyMesh.material.color.setHex(skyHex);
+        }
+      }
       const inCity = (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'finalTakedownCam' || app.mode === 'highlightReplay' || app.mode === 'stageClear' || app.mode === 'endingCredits');
       if (sunOrbMesh) {
-        sunOrbMesh.visible = inCity;
+        sunOrbMesh.visible = inCity && !(skyMesh && skyMesh.material && skyMesh.material.uniforms);
         sunOrbMesh.position.set(app.px + sx * 8.5, sy * 8.5, app.pz + sz * 8.5);
       }
       if (sunHaloSprite) {
         sunHaloSprite.visible = (inCity && tm.id !== 'night');
         sunHaloSprite.position.set(app.px + sx * 8.2, sy * 8.2, app.pz + sz * 8.2);
+      }
+      if (inCity) {
+        // Image-based lighting: hemisphere fill is reduced because the env map now supplies ambient.
+        if (!updateDynamicSunAndSky._sunDir) updateDynamicSunAndSky._sunDir = new THREE.Vector3();
+        const sd = updateDynamicSunAndSky._sunDir.set(sx, sy, sz).normalize();
+        const skyTop = new THREE.Color(hSky).lerp(new THREE.Color(0x2f6fd6), tm.id === 'night' ? 0.15 : 0.42).getHex();
+        RenderFX.updateEnvironment(skyTop, fogHex, hGnd, sd, sunCol, sunInt * 0.9);
+        if (hemiLight && scene.environment) hemiLight.intensity = hInt * 0.52;
+      } else if (scene.environment) {
+        RenderFX.clearEnvironment();
       }
       if (inCity) {
         const fogDens = WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.00055 : 0.00016;
@@ -856,6 +888,8 @@
     }
 
     async function launchDiveIntoCity() {
+      FeelFX.resetForStage();
+      { const tip = document.getElementById('uiHoverTooltip'); if (tip) { tip.style.opacity = '0'; tip.classList.add('hidden'); } }
       app.paused = false;
       document.getElementById('optionsModal').classList.add('hidden');
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
@@ -978,31 +1012,36 @@
     function renderSpeedStreaksAndPopups(kmh, inWaterNow) {
       const c = document.getElementById('speedFXCanvas');
       if (!c) return;
+      // DPR-aware overlay: backing store at device pixels (capped), drawing in CSS pixels via `cw`.
       const targetW = Math.max(2, window.innerWidth || 2);
       const targetH = Math.max(2, window.innerHeight || 2);
-      if (c.width !== targetW || c.height !== targetH) {
-        c.width = targetW; c.height = targetH;
+      const odpr = (RenderFX.tier === 'low') ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
+      const bw = Math.round(targetW * odpr), bh = Math.round(targetH * odpr);
+      if (c.width !== bw || c.height !== bh) {
+        c.width = bw; c.height = bh;
       }
+      const cw = { width: targetW, height: targetH };
       const ctx = c.getContext('2d');
-      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.setTransform(odpr, 0, 0, odpr, 0, 0);
+      ctx.clearRect(0, 0, cw.width, cw.height);
 
       // Matrix Bullet-Time & Broadcast Cinema Post-FX during Highlight Finale!
       if (app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam') {
         ctx.save();
         const isMatrixBulletAct = (app.mode === 'finalTakedownCam' && app.takedownCamElapsed >= 1.32 && app.takedownCamElapsed < 2.88);
-        const vg = ctx.createRadialGradient(c.width * 0.5, c.height * 0.5, Math.max(1, c.width * 0.18), c.width * 0.5, c.height * 0.5, Math.max(2, c.width * 0.74));
+        const vg = ctx.createRadialGradient(cw.width * 0.5, cw.height * 0.5, Math.max(1, cw.width * 0.18), cw.width * 0.5, cw.height * 0.5, Math.max(2, cw.width * 0.74));
         vg.addColorStop(0, 'rgba(0,0,0,0)');
         vg.addColorStop(0.72, isMatrixBulletAct ? 'rgba(16, 185, 129, 0.20)' : 'rgba(14, 116, 144, 0.14)');
         vg.addColorStop(1, isMatrixBulletAct ? 'rgba(2, 24, 18, 0.64)' : 'rgba(0, 0, 0, 0.52)');
         ctx.fillStyle = vg;
-        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillRect(0, 0, cw.width, cw.height);
 
         // Concentric Matrix Bullet-Time Air-Distortion Shockwave Ripples around 3D Collision Point!
         if (app.mode === 'finalTakedownCam' && Array.isArray(app.matrixRings) && app.matrixRings.length > 0 && camera) {
           _projVec.set(app.takedownImpactX || app.px, (app.takedownBaseY || 0) + 1.85, app.takedownImpactZ || app.pz).project(camera);
           if (_projVec.z < 1.0) {
-            const mx = (_projVec.x * 0.5 + 0.5) * c.width;
-            const my = (-_projVec.y * 0.5 + 0.5) * c.height;
+            const mx = (_projVec.x * 0.5 + 0.5) * cw.width;
+            const my = (-_projVec.y * 0.5 + 0.5) * cw.height;
             app.matrixRings.forEach((mr) => {
               if (!mr || !(mr.age >= 0) || !(mr.maxAge > 0)) return;
               const rp = Math.max(0, Math.min(1, mr.age / mr.maxAge));
@@ -1021,18 +1060,18 @@
 
         // Subtle Broadcast Scanlines
         ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
-        for (let y = 0; y < c.height; y += 5) {
-          ctx.fillRect(0, y, c.width, 1);
+        for (let y = 0; y < cw.height; y += 5) {
+          ctx.fillRect(0, y, cw.width, 1);
         }
 
         // Sweeping Anamorphic Lens Flare Streak
-        const flareY = c.height * 0.28 + Math.sin(performance.now() * 0.0025) * 35;
-        const fg = ctx.createLinearGradient(0, flareY, c.width, flareY);
+        const flareY = cw.height * 0.28 + Math.sin(performance.now() * 0.0025) * 35;
+        const fg = ctx.createLinearGradient(0, flareY, cw.width, flareY);
         fg.addColorStop(0, 'rgba(56, 189, 248, 0)');
         fg.addColorStop(0.5, 'rgba(253, 224, 71, 0.24)');
         fg.addColorStop(1, 'rgba(56, 189, 248, 0)');
         ctx.fillStyle = fg;
-        ctx.fillRect(0, flareY - 3, c.width, 6);
+        ctx.fillRect(0, flareY - 3, cw.width, 6);
         ctx.restore();
       }
 
@@ -1040,26 +1079,26 @@
         const beatFrac = app.timeLeft - Math.floor(app.timeLeft);
         const pulse = Math.pow(beatFrac, 2.0);
         const maxAlpha = app.timeLeft <= 10.0 ? 0.28 : 0.14;
-        const g = ctx.createRadialGradient(c.width * 0.5, c.height * 0.5, Math.min(c.width, c.height) * 0.32, c.width * 0.5, c.height * 0.5, Math.max(c.width, c.height) * 0.70);
+        const g = ctx.createRadialGradient(cw.width * 0.5, cw.height * 0.5, Math.min(cw.width, cw.height) * 0.32, cw.width * 0.5, cw.height * 0.5, Math.max(cw.width, cw.height) * 0.70);
         g.addColorStop(0, 'rgba(0,0,0,0)');
         g.addColorStop(1, `rgba(255, 34, 34, ${(pulse * maxAlpha).toFixed(3)})`);
         ctx.fillStyle = g;
-        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillRect(0, 0, cw.width, cw.height);
       }
 
       if (inWaterNow && app.mode === 'driving') {
-        const wg = ctx.createLinearGradient(0, c.height * 0.72, 0, c.height);
+        const wg = ctx.createLinearGradient(0, cw.height * 0.72, 0, cw.height);
         wg.addColorStop(0, 'rgba(6, 182, 212, 0)');
         wg.addColorStop(1, 'rgba(34, 211, 238, 0.26)');
         ctx.fillStyle = wg;
-        ctx.fillRect(0, c.height * 0.72, c.width, c.height * 0.28);
+        ctx.fillRect(0, cw.height * 0.72, cw.width, cw.height * 0.28);
       }
 
       if (PhysicsArena.screenFlashAlpha > 0.01) {
         ctx.save();
         ctx.globalAlpha = PhysicsArena.screenFlashAlpha;
         ctx.fillStyle = PhysicsArena.screenFlashHex;
-        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillRect(0, 0, cw.width, cw.height);
         ctx.restore();
       }
 
@@ -1067,12 +1106,12 @@
         ctx.save();
         FXPool.impactBursts2D.forEach((ib) => {
           const p = Math.max(0, Math.min(1, 1.0 - ib.life / Math.max(0.01, ib.maxLife)));
-          let sx = c.width * 0.5, sy = c.height * 0.50;
+          let sx = cw.width * 0.5, sy = cw.height * 0.50;
           if (isFinite(ib.wx)) {
             _projVec.set(ib.wx, ib.wy || 1.2, ib.wz).project(camera);
             if (_projVec.z < 1.0) {
-              sx = (_projVec.x * 0.5 + 0.5) * c.width;
-              sy = (-_projVec.y * 0.5 + 0.5) * c.height;
+              sx = (_projVec.x * 0.5 + 0.5) * cw.width;
+              sy = (-_projVec.y * 0.5 + 0.5) * cw.height;
             }
           }
           ctx.strokeStyle = ib.color;
@@ -1109,27 +1148,27 @@
       // BULLET-TIME REFLEX DODGE CHRONO VIGNETTE (`⏱️ 결정적 순간 슬로우 모션`)!
       if (app.mode === 'driving' && app.reflexSlowTimer > 0) {
         ctx.save();
-        const rg = ctx.createRadialGradient(c.width * 0.5, c.height * 0.5, c.width * 0.24, c.width * 0.5, c.height * 0.5, c.width * 0.68);
+        const rg = ctx.createRadialGradient(cw.width * 0.5, cw.height * 0.5, cw.width * 0.24, cw.width * 0.5, cw.height * 0.5, cw.width * 0.68);
         rg.addColorStop(0.0, 'rgba(56, 189, 248, 0.0)');
         rg.addColorStop(0.7, 'rgba(14, 165, 233, 0.18)');
         rg.addColorStop(1.0, 'rgba(30, 27, 75, 0.58)');
         ctx.fillStyle = rg;
-        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillRect(0, 0, cw.width, cw.height);
         ctx.font = '900 18px "Russo One", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#67e8f9';
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 4;
         const slowMsg = app.lang === 'en' ? '⏱️ REFLEX SLOW-MO — STEER TO DODGE!' : '⏱️ 리플렉스 슬로우 — 좌우로 회피하세요!';
-        ctx.strokeText(slowMsg, c.width * 0.5, c.height * 0.22);
-        ctx.fillText(slowMsg, c.width * 0.5, c.height * 0.22);
+        ctx.strokeText(slowMsg, cw.width * 0.5, cw.height * 0.22);
+        ctx.fillText(slowMsg, cw.width * 0.5, cw.height * 0.22);
         ctx.restore();
       }
 
       // COSMIC LIGHTSPEED SPACE-WARP TUNNEL (Active on BOTH 100 MAX BP Super Dash & Star Hyper-Warp!)
       if (app.mode === 'driving' && (app.hyperWarpTimer > 0 || app.superDashTimer > 0)) {
         ctx.save();
-        const cx = c.width * 0.5, cy = c.height * 0.46;
+        const cx = cw.width * 0.5, cy = cw.height * 0.46;
         const maxR = Math.hypot(cx, cy) * 1.15;
         const warpGrad = ctx.createRadialGradient(cx, cy, maxR * 0.14, cx, cy, maxR);
         warpGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
@@ -1137,7 +1176,7 @@
         warpGrad.addColorStop(0.82, 'rgba(168, 85, 247, 0.42)');
         warpGrad.addColorStop(1.0, 'rgba(15, 23, 42, 0.72)');
         ctx.fillStyle = warpGrad;
-        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillRect(0, 0, cw.width, cw.height);
 
         const nowT = performance.now() * 0.0065;
         for (let i = 0; i < 92; i++) {
@@ -1167,7 +1206,7 @@
       const isDash = app.boostTimer > 0;
       if ((app.mode === 'driving' || app.mode === 'highlightReplay') && (kmh > 48 || isSuper || isDash)) {
         const intensity = isSuper ? 1.25 : Math.min(1.18, (kmh - 48) / 85 + (isDash ? 0.25 : 0));
-        const cx = c.width * 0.5, cy = c.height * 0.48;
+        const cx = cw.width * 0.5, cy = cw.height * 0.48;
         const lines = Math.floor(22 + intensity * 40);
         const t = performance.now() * 0.038;
         ctx.lineWidth = isSuper ? 3.0 : 2.1;
@@ -1191,10 +1230,10 @@
         const distM = Math.round(Math.hypot(b.x - app.px, b.z - app.pz));
         _projVec.set(b.x, (b.y || 0) + 2.85, b.z).project(camera);
         const inFront = _projVec.z < 1.0;
-        const rawSx = (_projVec.x * 0.5 + 0.5) * c.width;
-        const rawSy = (-_projVec.y * 0.5 + 0.5) * c.height;
+        const rawSx = (_projVec.x * 0.5 + 0.5) * cw.width;
+        const rawSy = (-_projVec.y * 0.5 + 0.5) * cw.height;
         const margin = 64;
-        const onScreen = inFront && rawSx >= margin && rawSx <= c.width - margin && rawSy >= margin + 28 && rawSy <= c.height - margin;
+        const onScreen = inFront && rawSx >= margin && rawSx <= cw.width - margin && rawSy >= margin + 28 && rawSy <= cw.height - margin;
         const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.012);
 
         ctx.save();
@@ -1206,7 +1245,7 @@
             ctx.lineWidth = 2.2;
             ctx.strokeStyle = 'rgba(253, 224, 71, 0.42)';
             ctx.beginPath();
-            ctx.moveTo(c.width * 0.5, c.height * 0.78);
+            ctx.moveTo(cw.width * 0.5, cw.height * 0.78);
             ctx.lineTo(rawSx, rawSy + 22);
             ctx.stroke();
             ctx.restore();
@@ -1287,10 +1326,10 @@
           const screenDirX = -Math.sin(relYaw);
           const screenDirY = -Math.cos(relYaw);
           const ang2D = Math.atan2(screenDirY, screenDirX);
-          const padX = c.width * 0.5 - 88;
-          const padY = c.height * 0.5 - 92;
-          const ex = c.width * 0.5 + Math.cos(ang2D) * padX;
-          const ey = Math.max(96, Math.min(c.height - 96, c.height * 0.5 + Math.sin(ang2D) * padY));
+          const padX = cw.width * 0.5 - 88;
+          const padY = cw.height * 0.5 - 92;
+          const ex = cw.width * 0.5 + Math.cos(ang2D) * padX;
+          const ey = Math.max(96, Math.min(cw.height - 96, cw.height * 0.5 + Math.sin(ang2D) * padY));
 
           ctx.translate(ex, ey);
           // Pulsing Crimson-Gold Radar Badge
@@ -1342,13 +1381,13 @@
       // DIEGETIC PLAYER MOUNT HEARTS & HP/BP HALO FLOATING DIRECTLY ABOVE YOUR RIDER!
       if (app.mode === 'driving' && camera) {
         const mCur = MOUNTS[app.mountId] || MOUNTS.car;
-        let pxScreen = c.width * 0.5, pyScreen = c.height * 0.28;
+        let pxScreen = cw.width * 0.5, pyScreen = cw.height * 0.28;
         if (app.camMode === 0 && playerRoot) {
           const headAnchorY = playerRoot.position.y + (mCur.lookY || 1.6) + 1.55;
           _projVec.set(playerRoot.position.x, headAnchorY, playerRoot.position.z).project(camera);
           if (_projVec.z < 1.0) {
-            pxScreen = Math.max(120, Math.min(c.width - 120, (_projVec.x * 0.5 + 0.5) * c.width));
-            pyScreen = Math.max(92, Math.min(c.height * 0.70, (-_projVec.y * 0.5 + 0.5) * c.height - 16));
+            pxScreen = Math.max(120, Math.min(cw.width - 120, (_projVec.x * 0.5 + 0.5) * cw.width));
+            pyScreen = Math.max(92, Math.min(cw.height * 0.70, (-_projVec.y * 0.5 + 0.5) * cw.height - 16));
           }
         }
         const maxH = Math.max(1, app.maxHearts || 4);
@@ -1418,11 +1457,11 @@
         if (curH > 0 && curH <= 1.0) {
           ctx.save();
           const hb = 0.5 + 0.5 * Math.sin(performance.now() * 0.011);
-          const cg = ctx.createRadialGradient(c.width * 0.5, c.height * 0.5, Math.max(1, c.width * 0.28), c.width * 0.5, c.height * 0.5, Math.max(2, c.width * 0.72));
+          const cg = ctx.createRadialGradient(cw.width * 0.5, cw.height * 0.5, Math.max(1, cw.width * 0.28), cw.width * 0.5, cw.height * 0.5, Math.max(2, cw.width * 0.72));
           cg.addColorStop(0, 'rgba(0,0,0,0)');
           cg.addColorStop(1, `rgba(220, 38, 38, ${(0.12 + hb * 0.22).toFixed(3)})`);
           ctx.fillStyle = cg;
-          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.fillRect(0, 0, cw.width, cw.height);
           ctx.restore();
         }
       }
@@ -1430,20 +1469,57 @@
       if (FXPool.floatingTexts.length > 0 && app.mode === 'driving') {
         ctx.save();
         ctx.textAlign = 'center';
+        const nFt = FXPool.floatingTexts.length;
         FXPool.floatingTexts.forEach((ft, idx) => {
           const p = 1 - ft.life / ft.maxLife;
+          // Pop-in with overshoot, settle, then drift up and fade. Newest line sits lowest.
+          const pop = p < 0.12 ? (0.35 + (p / 0.12) * 0.95) : (p < 0.22 ? 1.3 - ((p - 0.12) / 0.1) * 0.3 : 1.0);
           ctx.globalAlpha = Math.min(1, ft.life * 2.4);
-          ctx.font = '900 23px "Russo One", "Black Han Sans", sans-serif';
-          ctx.strokeStyle = '#3b1704';
-          ctx.lineWidth = 6;
-          const x = c.width * 0.5 + ft.offX;
-          const y = c.height * 0.34 - p * 48 - idx * 28;
-          ctx.strokeText(ft.text, x, y);
+          const x = cw.width * 0.5 + ft.offX * 0.5;
+          const y = cw.height * 0.30 - p * 30 - (nFt - 1 - idx) * 30;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.scale(pop, pop);
+          ctx.rotate((ft.offX || 0) * 0.0012);
+          ctx.font = '900 24px "Russo One", "Black Han Sans", sans-serif';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(20, 8, 2, 0.92)';
+          ctx.lineWidth = 7;
+          ctx.strokeText(ft.text, 0, 0);
           ctx.fillStyle = ft.color;
-          ctx.fillText(ft.text, x, y);
+          ctx.fillText(ft.text, 0, 0);
+          ctx.restore();
         });
         ctx.restore();
       }
+      if (app.mode === 'driving') drawWorldDamageNumbers(ctx, cw);
+    }
+
+    function drawWorldDamageNumbers(ctx, c) {
+      if (!FeelFX.numbers.length) return;
+      const v = drawWorldDamageNumbers._v || (drawWorldDamageNumbers._v = new THREE.Vector3());
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.lineJoin = 'round';
+      FeelFX.numbers.forEach((n) => {
+        const p = 1 - n.life / n.max;
+        v.set(n.x, n.y + p * 2.2, n.z).project(camera);
+        if (v.z > 1 || v.z < -1) return;
+        const sx = (v.x * 0.5 + 0.5) * c.width + n.jx * p * 40;
+        const sy = (-v.y * 0.5 + 0.5) * c.height;
+        const pop = p < 0.1 ? 0.4 + (p / 0.1) * 1.1 : (p < 0.2 ? 1.5 - ((p - 0.1) / 0.1) * 0.5 : 1.0);
+        const size = n.size * pop;
+        ctx.globalAlpha = Math.min(1, n.life * 3.0);
+        ctx.font = `900 ${Math.round(size)}px "Russo One", "Black Han Sans", sans-serif`;
+        ctx.lineWidth = Math.max(4, size * 0.2);
+        ctx.strokeStyle = 'rgba(25, 6, 0, 0.95)';
+        ctx.strokeText(n.text, sx, sy);
+        const gr = ctx.createLinearGradient(0, sy - size * 0.8, 0, sy + size * 0.1);
+        gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, n.color); gr.addColorStop(1, n.color2);
+        ctx.fillStyle = gr;
+        ctx.fillText(n.text, sx, sy);
+      });
+      ctx.restore();
     }
 
     function renderOpenWorldMinimap() {
@@ -1535,6 +1611,25 @@
     // =========================================================================
     let lastFrameMs = performance.now();
 
+    // Final per-frame presentation: update sparks + feel layer, apply transient
+    // camera offsets (roll shake, recoil, FOV punch) only for this render, then restore
+    // so game camera logic never sees them.
+    const _camSave = { p: null, q: null, fov: 45 };
+    function presentFrame(rawDt) {
+      const dt = rawDt || 0.016;
+      const slow = (PhysicsArena.hitStopTimer > 0) ? 0.12 : ((app.reflexSlowTimer > 0) ? 0.36 : 1);
+      SparkFX.update(dt * slow, renderer.domElement.width, renderer.domElement.height, renderer.getPixelRatio());
+      FeelFX.update(dt, app.paused ? 'paused' : app.mode);
+      if (!_camSave.p) { _camSave.p = new THREE.Vector3(); _camSave.q = new THREE.Quaternion(); }
+      _camSave.p.copy(camera.position); _camSave.q.copy(camera.quaternion); _camSave.fov = camera.fov;
+      const moved = FeelFX.applyCamera(camera, app.paused ? 'paused' : app.mode);
+      RenderFX.render(dt);
+      if (moved) {
+        camera.position.copy(_camSave.p); camera.quaternion.copy(_camSave.q);
+        if (camera.fov !== _camSave.fov) { camera.fov = _camSave.fov; camera.updateProjectionMatrix(); }
+      }
+    }
+
     function tick(nowMs) {
       requestAnimationFrame(tick);
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
@@ -1544,7 +1639,7 @@
       if (app.paused) {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         app.stageStartMs += rawDt * 1000;
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -1554,6 +1649,7 @@
         app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * Math.min(1, rawDt * 8);
         earthSphereMesh.rotation.y = app.globeRotY;
         earthSphereMesh.rotation.x = app.globeRotX;
+        if (globeGroup.userData.cloudShell) { globeGroup.userData.cloudShell.rotation.x = app.globeRotX; globeGroup.userData.cloudShell.rotation.y = app.globeRotY + nowSec * 0.012; }
 
         // Animate Selected Lever Light Glow + Translucent Expanding Circle!
         if (globeGroup && globeGroup.userData.selectorAura) {
@@ -1573,7 +1669,7 @@
         camera.position.set(0, 2, 58);
         camera.lookAt(5, 0, 0);
         renderSpeedStreaksAndPopups(0, false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -1584,7 +1680,7 @@
         camera.position.set(0, 2 * (1 - ease), 58 - ease * 33);
         camera.lookAt(5 * (1 - ease), 0, 0);
         if (p >= 1) enterBossIntroCutscene();
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -1629,12 +1725,28 @@
 
         if (app.bossIntroElapsed < 2.85 && b) {
           // ACT 1: Dramatic Action Camera Tracking Villain Monster Smashing Cars & Pedestrians!
-          camera.fov = 56;
+          // Low "villain charging at the lens" shot: camera stays over the road ahead of the
+          // monster, eases in and rises while looking up at it (the 1.92x boss filled the frame before).
+          const t1 = Math.min(1, app.bossIntroElapsed / 2.85);
+          const e1 = t1 * t1 * (3 - 2 * t1);
+          const ahead = 17.5 - e1 * 5.0, side = 3.6 - e1 * 1.4;
+          camera.fov = 50 - e1 * 5;
           camera.updateProjectionMatrix();
-          const sideX = Math.cos(b.yaw) * 6.8, sideZ = -Math.sin(b.yaw) * 6.8;
-          const aheadX = Math.sin(b.yaw) * 7.5, aheadZ = Math.cos(b.yaw) * 7.5;
-          camera.position.set(b.x + sideX + aheadX, 2.35, b.z + sideZ + aheadZ);
-          camera.lookAt(b.x, 1.35, b.z);
+          // Frame against the monster's actual travel direction (its yaw follows the road edge,
+          // which can point backwards relative to motion).
+          if (!app._introDir || app.bossIntroElapsed < 0.05) app._introDir = { x: Math.sin(b.yaw), z: Math.cos(b.yaw), px: b.x, pz: b.z };
+          const mvx = b.x - app._introDir.px, mvz = b.z - app._introDir.pz, mvl = Math.hypot(mvx, mvz);
+          if (mvl > 0.02) {
+            const k = Math.min(1, rawDt * 3.0);
+            app._introDir.x += (mvx / mvl - app._introDir.x) * k; app._introDir.z += (mvz / mvl - app._introDir.z) * k;
+            const nl = Math.hypot(app._introDir.x, app._introDir.z) || 1; app._introDir.x /= nl; app._introDir.z /= nl;
+          }
+          app._introDir.px = b.x; app._introDir.pz = b.z;
+          const fx = app._introDir.x, fz = app._introDir.z, rx = fz, rz = -fx;
+          const hand = Math.sin(nowSec * 2.3) * 0.06;
+          // Crane down: starts high (clears road-side tutorial boards and item boxes), settles low.
+          camera.position.set(b.x + fx * ahead + rx * side, 10.5 - e1 * 6.2 + hand, b.z + fz * ahead + rz * side);
+          camera.lookAt(b.x + fx * 1.5, 2.2, b.z + fz * 1.5);
         } else {
           // ACT 2: Whip-Pan Back to YOUR Rider + Signature Mount Roar (`부르릉—부르르릉!!`)!
           if (!app.riderRevTriggered) {
@@ -1677,7 +1789,7 @@
 
         if (app.bossIntroTimer <= 0) finishBossIntroAndStartChase();
         renderSpeedStreaksAndPopups(0, false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -1689,7 +1801,7 @@
         const orbitA = nowSec * 0.34;
         camera.position.set(app.px + Math.cos(orbitA) * 18.5, 9.2, app.pz + Math.sin(orbitA) * 18.5);
         camera.lookAt(app.px, 2.1, app.pz);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -1888,7 +2000,7 @@
         camera.lookAt(lookX, lookY, lookZ);
 
         renderSpeedStreaksAndPopups(el < 1.35 ? 185 : (el < 2.85 ? 0 : 155), false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         if (el >= dur) finishHighlightReplayToPoster();
         return;
       }
@@ -1897,7 +2009,7 @@
         SoundStudio.updateFrame(app.mountId, 165, true, 0, false, true, 0.3);
         const done = ReplayDirector.stepReplay(rawDt, nowSec);
         renderSpeedStreaksAndPopups(195, false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         if (done) finishHighlightReplayToPoster();
         return;
       }
@@ -1906,7 +2018,7 @@
         PhysicsArena.hitStopTimer -= rawDt;
         FXPool.update(rawDt * 0.28, 160);
         renderSpeedStreaksAndPopups(160, false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -2052,7 +2164,7 @@
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         FXPool.update(dt, 0);
         renderSpeedStreaksAndPopups(0, false);
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -2078,7 +2190,7 @@
           PhysicsArena.vLat = 0;
           app.mode = 'driving';
         }
-        renderer.render(scene, camera);
+        presentFrame(rawDt);
         return;
       }
 
@@ -2622,6 +2734,7 @@
       playerRoot.position.set(app.px, effectiveVisualY, app.pz);
       playerRoot.rotation.set(pitch, app.heading + PhysicsArena.driftSlip + extraYaw, roll);
       skyMesh.position.set(app.px, 0, app.pz);
+      if (skyMesh.material.uniforms) skyMesh.material.uniforms.uTime.value = nowSec;
       updateDynamicSunAndSky();
 
       const speedNorm = Math.min(1.5, kmh / mount.maxKmh);
@@ -2657,7 +2770,7 @@
 
       renderSpeedStreaksAndPopups(kmh, inWaterSurface);
       renderOpenWorldMinimap();
-      renderer.render(scene, camera);
+      presentFrame(rawDt);
     }
 
     // =========================================================================
@@ -2687,7 +2800,10 @@
           if (SoundStudio.ready) SoundStudio.playUiTick();
         }
         const tipTarget = e.target.closest('[data-tip-ko], [data-tip-en]');
-        if (tipTarget && tipEl) {
+        // HUD tooltips only in menus/pause: during play the cursor often rests over the HUD
+        // right after pressing START, which used to pin a tooltip over the speedometer.
+        const tipsAllowed = (app.mode === 'globe' || app.paused || app.mode === 'stageClear');
+        if (tipTarget && tipEl && tipsAllowed) {
           activeTarget = tipTarget;
           const msg = app.lang === 'en'
             ? (tipTarget.getAttribute('data-tip-en') || tipTarget.getAttribute('data-tip-ko'))
@@ -2738,7 +2854,8 @@
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
+      renderer.toneMappingExposure = 1.08;
+      renderer.physicallyCorrectLights = false;
       container.innerHTML = '';
       container.appendChild(renderer.domElement);
 
@@ -2772,7 +2889,8 @@
       weatherPointsMesh = new THREE.Points(wGeo, new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.46, transparent: true, opacity: 0.86 }));
       weatherPointsMesh.visible = false; scene.add(weatherPointsMesh);
 
-      skyMesh = new THREE.Mesh(new THREE.SphereGeometry(2300, 32, 20), new THREE.MeshBasicMaterial({ map: Tex.sky, side: THREE.BackSide, fog: false }));
+      skyMesh = new THREE.Mesh(new THREE.SphereGeometry(2300, 48, 24), createProceduralSkyMaterial());
+      skyMesh.frustumCulled = false; skyMesh.renderOrder = -10;
       skyMesh.visible = false; scene.add(skyMesh);
 
       createEarthGlobeScene();
@@ -2784,6 +2902,8 @@
       scene.add(cityWorldGroup);
 
       FXPool.init(scene);
+      RenderFX.init(renderer, scene, camera);
+      SparkFX.init(scene);
 
       playerRoot = buildPlayerMountsGroup();
       playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = true; });
@@ -2907,6 +3027,11 @@
         document.getElementById('optSfxToggleBtn').textContent = nextSfx ? 'ON' : 'OFF';
         syncHudActionPills();
       });
+      const gfxBtn = document.getElementById('optGfxToggleBtn');
+      if (gfxBtn) {
+        gfxBtn.addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); RenderFX.cycleUserTier(); });
+        RenderFX._syncOptionLabel();
+      }
       document.getElementById('optLangToggleBtn').addEventListener('click', () => {
         setLanguage(app.lang === 'ko' ? 'en' : 'ko');
       });
@@ -3016,7 +3141,7 @@
         const w = container.clientWidth, h = container.clientHeight;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
+        RenderFX.resize();
       });
 
       lastFrameMs = performance.now();

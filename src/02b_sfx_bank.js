@@ -1,0 +1,133 @@
+    // =========================================================================
+    // 2B. SAMPLE BANK (Kenney CC0/MIT one-shots + seamless loops, assets/sfx/)
+    //     Recorded layers sit on top of the procedural SoundStudio synthesis:
+    //     real metal/plate/glass transients give the crunch, synthesis keeps
+    //     the sub weight and per-event variety. Missing files never break play.
+    // =========================================================================
+    const SFX_LOOP_BODY_SEC = { engine_loop: 7.750, thrust_loop: 4.750, skid_loop: 3.257 };
+    const SFX_LOOP_PAD_SEC = 0.1;
+    const SFX_SAMPLE_NAMES = [
+      'metal_heavy_0', 'metal_heavy_1', 'metal_heavy_2', 'metal_heavy_3', 'metal_heavy_4',
+      'metal_med_0', 'metal_med_1', 'metal_med_2',
+      'plate_heavy_0', 'plate_heavy_1', 'plate_heavy_2',
+      'punch_heavy_0', 'punch_heavy_1', 'punch_heavy_2',
+      'glass_heavy_0', 'glass_heavy_1', 'glass_heavy_2',
+      'crunch_0', 'crunch_1', 'crunch_2', 'crunch_3', 'crunch_4',
+      'lowboom_0', 'lowboom_1', 'laser_0', 'laser_1', 'laser_2',
+      'forcefield_0', 'car_impact_0', 'break_0', 'coin_0',
+      'ui_click', 'ui_select', 'ui_confirm', 'ui_back', 'ui_open',
+      'engine_loop', 'thrust_loop', 'skid_loop'
+    ];
+
+    const SfxBank = {
+      ctx: null,
+      out: null,
+      buffers: {},
+      loading: false,
+      lastPlay: {},
+      loops: {},
+
+      init(ctx, outNode) {
+        if (this.ctx || !ctx) return;
+        this.ctx = ctx;
+        this.out = outNode;
+        this.loading = true;
+        const base = './assets/sfx/';
+        SFX_SAMPLE_NAMES.forEach((name) => {
+          fetch(base + name + '.mp3')
+            .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+            .then((ab) => new Promise((res, rej) => {
+              // Safari < 14.1 only supports the callback form of decodeAudioData.
+              const p = ctx.decodeAudioData(ab, res, rej);
+              if (p && p.then) p.then(res, rej);
+            }))
+            .then((buf) => { this.buffers[name] = buf; })
+            .catch(() => {});
+        });
+      },
+
+      has(name) { return !!this.buffers[name]; },
+
+      // Pick one of `prefix_0..n-1`, never the same twice in a row.
+      pick(prefix, n) {
+        const last = this.lastPlay[prefix];
+        let idx = Math.floor(Math.random() * n);
+        if (n > 1 && idx === last) idx = (idx + 1) % n;
+        this.lastPlay[prefix] = idx;
+        return prefix + '_' + idx;
+      },
+
+      play(name, opts) {
+        const buf = this.buffers[name];
+        if (!buf || !this.ctx) return null;
+        const o = opts || {};
+        const t = this.ctx.currentTime + (o.delay || 0);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const rv = o.rateVar === undefined ? 0.06 : o.rateVar;
+        src.playbackRate.value = (o.rate || 1) * (1 + (Math.random() * 2 - 1) * rv);
+        let node = src;
+        if (o.lowpass) {
+          const lp = this.ctx.createBiquadFilter();
+          lp.type = 'lowpass'; lp.frequency.value = o.lowpass; lp.Q.value = 0.7;
+          node.connect(lp); node = lp;
+        }
+        if (o.highpass) {
+          const hp = this.ctx.createBiquadFilter();
+          hp.type = 'highpass'; hp.frequency.value = o.highpass; hp.Q.value = 0.7;
+          node.connect(hp); node = hp;
+        }
+        const g = this.ctx.createGain();
+        g.gain.value = o.gain === undefined ? 0.7 : o.gain;
+        node.connect(g); node = g;
+        if (o.pan && this.ctx.createStereoPanner) {
+          const p = this.ctx.createStereoPanner();
+          p.pan.value = Math.max(-1, Math.min(1, o.pan));
+          node.connect(p); node = p;
+        }
+        node.connect(o.bus || this.out);
+        src.start(t);
+        return src;
+      },
+
+      // Continuous loop with smoothed gain/rate control. Created lazily once the buffer exists.
+      loop(name) {
+        if (this.loops[name]) return this.loops[name];
+        const self = this;
+        const ch = {
+          src: null, gain: null, filter: null,
+          ensure() {
+            if (this.src || !self.buffers[name] || !self.ctx) return !!this.src;
+            const c = self.ctx;
+            this.src = c.createBufferSource();
+            this.src.buffer = self.buffers[name];
+            this.src.loop = true;
+            this.src.loopStart = SFX_LOOP_PAD_SEC;
+            this.src.loopEnd = SFX_LOOP_PAD_SEC + (SFX_LOOP_BODY_SEC[name] || (this.src.buffer.duration - 2 * SFX_LOOP_PAD_SEC));
+            this.filter = c.createBiquadFilter();
+            this.filter.type = 'lowpass'; this.filter.frequency.value = 18000; this.filter.Q.value = 0.5;
+            this.gain = c.createGain();
+            this.gain.gain.value = 0;
+            this.src.connect(this.filter).connect(this.gain).connect(self.out);
+            this.src.start(c.currentTime, SFX_LOOP_PAD_SEC + Math.random() * 1.5);
+            return true;
+          },
+          set(gain, rate, lowpassHz, smoothSec) {
+            if (!this.ensure()) return;
+            const t = self.ctx.currentTime, k = smoothSec || 0.06;
+            this.gain.gain.setTargetAtTime(Math.max(0, gain), t, k);
+            if (rate) this.src.playbackRate.setTargetAtTime(Math.max(0.25, Math.min(3.5, rate)), t, k);
+            if (lowpassHz) this.filter.frequency.setTargetAtTime(lowpassHz, t, k);
+          },
+          stop() {
+            if (this.gain) this.gain.gain.setTargetAtTime(0, self.ctx.currentTime, 0.05);
+          }
+        };
+        this.loops[name] = ch;
+        return ch;
+      },
+
+      silenceLoops() {
+        Object.keys(this.loops).forEach((k) => this.loops[k].stop());
+      }
+    };

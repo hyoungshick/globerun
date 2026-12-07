@@ -9,9 +9,11 @@ const parts = [
   '01_head_and_ui.html',
   '01b_gemini_audio_assets.js',
   '02_wasm_and_audio.js',
+  '02b_sfx_bank.js',
   '03_textures_globe_mascots.js',
   '04_physics_and_fx.js',
   '05_openworld_signs_agents_items.js',
+  '05b_render_fx_and_feel.js',
   '06_live_api_gameloop_bootstrap.js'
 ];
 
@@ -50,6 +52,26 @@ const swSnippet = `
     }
 `;
 html = html.replace("window.addEventListener('load', bootstrap);", "window.addEventListener('load', bootstrap);\n" + swSnippet);
+
+// Static Tailwind build (replaces the runtime Play CDN). Skipped silently if devDeps are not installed;
+// the committed vendor/tailwind.css is then used as-is.
+const twBin = path.join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'tailwindcss.cmd' : 'tailwindcss');
+if (fs.existsSync(twBin)) {
+  execFileSync(twBin, ['-c', 'tailwind.config.js', '-i', 'styles/tailwind.in.css', '-o', 'vendor/tailwind.css', '--minify'], { cwd: root, stdio: 'ignore' });
+}
+
+// Precache list for the service worker: every runtime file so the game also works offline.
+const listFiles = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((d) =>
+  d.isDirectory() ? listFiles(path.join(dir, d.name)) : [path.join(dir, d.name).split(path.sep).join('/')]);
+const precache = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png']
+  .concat(['vendor', 'assets'].filter((d) => fs.existsSync(path.join(root, d))).flatMap(listFiles).filter((f) => !/\.md$/.test(f)).map((f) => './' + f));
+const swPath = path.join(root, 'sw.js');
+const swSrc = fs.readFileSync(swPath, 'utf8');
+const buildTag = require('crypto').createHash('sha1').update(html).digest('hex').slice(0, 10);
+const swOut = swSrc
+  .replace(/const CACHE_NAME = '[^']*';/, `const CACHE_NAME = 'globerun-hersoft-${buildTag}';`)
+  .replace(/const CORE_ASSETS = \[[\s\S]*?\];/, 'const CORE_ASSETS = ' + JSON.stringify(precache, null, 2) + ';');
+fs.writeFileSync(swPath, swOut, 'utf8');
 
 const outIndex = path.join(root, 'index.html');
 fs.writeFileSync(outIndex, html, 'utf8');

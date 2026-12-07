@@ -622,6 +622,7 @@
         this.screenFlashAlpha = 0.30;
         this.screenFlashHex = '#ef4444';
         SoundStudio.playDamageHit();
+        FeelFX.hurt(loss);
         FXPool.addFloatingText(`💔 -${loss}`, '#fb7185');
 
         const rack = document.getElementById('topRightHeartsRack');
@@ -656,6 +657,7 @@
         FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x0f172a);
         FXPool.addImpactBurst2D(worldX, worldY, worldZ, typeof flashColor === 'string' ? flashColor : '#fde047', mag);
         try { if (navigator.vibrate && mag > 0.35) navigator.vibrate(Math.round(28 + mag * 36)); } catch (e) {}
+        FeelFX.impact(worldX, worldY, worldZ, mag, flashColor);
         SoundStudio.playCollisionImpact(mag, sfxKind || 'vehicle');
       },
 
@@ -826,6 +828,7 @@
           app.speed = Math.max(app.speed, m.superBoostKmh * KMH_TO_MPS * 0.96);
 
           SoundStudio.playSuperBoostSonicBoom(app.mountId);
+          FeelFX.boostStart(true);
           SoundStudio.playMaleCommentary('hyper_warp', false);
           SoundStudio.playFemalePraise('warp');
           FXPool.spawnSonicMachCone(app.px, app.py + 1.25, app.pz, app.heading, 0xe879f9);
@@ -844,6 +847,7 @@
           this.camFovKick = 7.5;
           app.speed = Math.max(app.speed, m.boostKmh * KMH_TO_MPS * 0.90);
           SoundStudio.playVoiceOrBoost(app.mountId);
+          FeelFX.boostStart(false);
           if (app.mountId === 'dino') this.triggerDinoUltrasonicRoar();
           FXPool.spawnShockwave(app.px, Math.max(0.2, app.py), app.pz, 0x38bdf8, 5.8);
           FXPool.addFloatingText('💨 DASH! (-BP)', '#38bdf8');
@@ -1088,6 +1092,8 @@
               const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
+              FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
+              FeelFX.damageNumber(hitWorldX, 3.2, hitWorldZ, finalDmg, isSuperDashHit, false);
               FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32);
               FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 56 : 34);
               FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 18.5 : 11.0);
@@ -1131,6 +1137,8 @@
               b.hp = Math.max(6, b.hp - chipDmg);
               const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, 0.55, bossDmgRatio);
+              FeelFX.damageNumber(hitWorldX, 2.8, hitWorldZ, chipDmg, false, true);
+              FeelFX.impact(hitWorldX, 1.2, hitWorldZ, 0.5, '#fde68a');
               FXPool.spawnMetalDebris(hitWorldX, 1.1, hitWorldZ, b.spec.primaryHex, 0xf8fafc, 8);
 
               app.px = b.x + ux * (bossHitR + 0.65);
@@ -1390,6 +1398,7 @@
               else rolledKind = 'heart';
 
               SoundStudio.playItemPickup(rolledKind);
+              FeelFX.pickup(app.px, app.py, app.pz, rolledKind === 'heart' ? 0xfb7185 : (rolledKind === 'time' ? 0x86efac : (rolledKind === 'warp' ? 0xe879f9 : 0x7dd3fc)));
               if (rolledKind === 'warp') {
                 app.hyperWarpTimer = 4.6;
                 app.superDashTimer = Math.max(app.superDashTimer, 4.6);
@@ -1479,6 +1488,7 @@
                   this.impVz = nz * Math.min(6.5, Math.max(2.2, -vn * 0.28));
                   app.speed *= 0.89;
                   const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
+                  FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
                   if (Math.hypot(tangX, tangZ) > 0.8) {
                     const wallYaw = Math.atan2(tangX, tangZ);
                     const yDiff = Math.atan2(Math.sin(wallYaw - app.heading), Math.cos(wallYaw - app.heading));

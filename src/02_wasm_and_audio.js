@@ -523,8 +523,21 @@
           if (!AC) return;
           this.ctx = new AC();
 
+          // ---- Mix architecture -------------------------------------------------
+          // sfx/amb buses -> glue comp -> soft clip -> brickwall limiter -> master
+          // music + voice (HTMLAudio) are routed through WebAudio gains so volume,
+          // ducking and mute behave identically on iOS (where element.volume is
+          // read-only) and on desktop.
           const comp = this.ctx.createDynamicsCompressor();
-          comp.threshold.value = -10; comp.knee.value = 12; comp.ratio.value = 4.5;
+          comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 3.2;
+          comp.attack.value = 0.008; comp.release.value = 0.16;
+          const clip = this.ctx.createWaveShaper();
+          clip.curve = this._makeSoftClipCurve(); clip.oversample = '2x';
+          const limiter = this.ctx.createDynamicsCompressor();
+          limiter.threshold.value = -2.5; limiter.knee.value = 0; limiter.ratio.value = 20;
+          limiter.attack.value = 0.001; limiter.release.value = 0.09;
+          this.glueComp = comp;
+          this.limiter = limiter;
 
           this.masterGain = this.ctx.createGain();
           this.masterGain.gain.value = this.muted ? 0 : 0.98;
@@ -535,19 +548,34 @@
           this.ambMasterGain = this.ctx.createGain();
           this.ambMasterGain.gain.value = this.sfxOn ? 1.38 : 0;
 
+          this.musicBus = this.ctx.createGain();
+          this.musicBus.gain.value = 1.0;
+          this.musicDuck = this.ctx.createGain();
+          this.musicDuck.gain.value = 1.0;
+          this.voiceBus = this.ctx.createGain();
+          this.voiceBus.gain.value = this.sfxOn ? 1.0 : 0;
+
           this._makeNoiseBuffers();
           this.reverbNode = this._makeStudioImpulseReverb();
           this.reverbSend = this.ctx.createGain();
-          this.reverbSend.gain.value = 0.24;
+          this.reverbSend.gain.value = 0.20;
+          const reverbReturn = this.ctx.createBiquadFilter();
+          reverbReturn.type = 'highpass'; reverbReturn.frequency.value = 180;
 
           this.sfxGain.connect(comp);
           this.sfxGain.connect(this.reverbSend);
-          this.reverbSend.connect(this.reverbNode).connect(comp);
+          this.reverbSend.connect(this.reverbNode).connect(reverbReturn).connect(comp);
           this.ambMasterGain.connect(comp);
-          comp.connect(this.masterGain).connect(this.ctx.destination);
+          this.musicBus.connect(this.musicDuck).connect(clip);
+          this.voiceBus.connect(clip);
+          comp.connect(clip);
+          clip.connect(limiter).connect(this.masterGain).connect(this.ctx.destination);
+
+          SfxBank.init(this.ctx, this.sfxGain);
 
           this._initContinuousChannels();
           this._initGeminiLyriaBgmAndVoices();
+          this._routeMediaElementsThroughMixer();
           this.ready = true;
         }
         if (this.ctx.state === 'suspended') {
@@ -557,19 +585,92 @@
       },
 
       _makeStudioImpulseReverb() {
+        // Stereo hall IR: 14 ms pre-delay, sparse early reflections, then a
+        // decorrelated tail whose brightness falls off over time (one-pole LP).
         const sr = this.ctx.sampleRate;
-        const len = Math.floor(sr * 0.42);
+        const len = Math.floor(sr * 1.45);
+        const pre = Math.floor(sr * 0.014);
         const buf = this.ctx.createBuffer(2, len, sr);
         for (let ch = 0; ch < 2; ch++) {
           const d = buf.getChannelData(ch);
-          for (let i = 0; i < len; i++) {
-            const env = Math.pow(1 - i / len, 2.8);
-            d[i] = (Math.random() * 2 - 1) * env * 0.55;
+          let lp = 0;
+          for (let i = pre; i < len; i++) {
+            const tt = (i - pre) / (len - pre);
+            const env = Math.pow(1 - tt, 3.4) * Math.exp(-tt * 2.2);
+            const coef = 0.18 + 0.72 * tt;
+            lp += ((Math.random() * 2 - 1) - lp) * (1 - coef);
+            d[i] = lp * env * 0.62;
           }
+          const er = [0.011, 0.019, 0.027, 0.041, 0.053, 0.067];
+          er.forEach((sec, k) => {
+            const idx = pre + Math.floor((sec + (ch ? 0.0031 * (k + 1) : 0)) * sr);
+            if (idx < len) d[idx] += (k % 2 ? -1 : 1) * (0.55 - k * 0.07);
+          });
         }
         const conv = this.ctx.createConvolver();
         conv.buffer = buf;
         return conv;
+      },
+
+      _makeSoftClipCurve() {
+        // Transparent below -3 dBFS, smooth saturation above: avoids hard digital clipping
+        // when many crashes stack, before the limiter catches the rest.
+        const n = 1024, curve = new Float32Array(n), knee = 0.7;
+        for (let i = 0; i < n; i++) {
+          const x = (i * 2) / (n - 1) - 1, ax = Math.abs(x);
+          curve[i] = ax < knee ? x : Math.sign(x) * (knee + (1 - knee) * Math.tanh((ax - knee) / (1 - knee)));
+        }
+        return curve;
+      },
+
+      // Route <audio> elements into the WebAudio mixer and make `.volume` writes
+      // drive a smoothed GainNode instead (works on iOS, enables ducking).
+      _routeMediaElementsThroughMixer() {
+        const self = this;
+        const wire = (el, bus, initialVol) => {
+          if (!el || el.__mixRouted) return;
+          let src;
+          try { src = self.ctx.createMediaElementSource(el); } catch (e) { return; }
+          const g = self.ctx.createGain();
+          g.gain.value = initialVol;
+          src.connect(g).connect(bus);
+          el.__mixRouted = true;
+          el.__mixGain = g;
+          let logical = initialVol;
+          try {
+            Object.defineProperty(el, 'volume', {
+              configurable: true,
+              get() { return logical; },
+              set(v) {
+                logical = Math.max(0, Math.min(1, Number(v) || 0));
+                g.gain.setTargetAtTime(logical, self.ctx.currentTime, 0.06);
+              }
+            });
+          } catch (e) {}
+          const native = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+          if (native && native.set) native.set.call(el, 1.0);
+        };
+        const readVol = (el) => {
+          const native = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+          return native && native.get ? native.get.call(el) : 1;
+        };
+        if (this.audioEl) wire(this.audioEl, this.musicBus, readVol(this.audioEl));
+        if (this.endingAudioEl) wire(this.endingAudioEl, this.musicBus, readVol(this.endingAudioEl));
+        Object.keys(this.voicePlayers).forEach((k) => {
+          const a = this.voicePlayers[k];
+          wire(a, this.voiceBus, readVol(a));
+        });
+      },
+
+      // Short sidechain-style dip of the music under big hits so transients read clearly.
+      duckMusic(depth, holdSec) {
+        if (!this.ctx || !this.musicDuck) return;
+        const t = this.ctx.currentTime;
+        const g = this.musicDuck.gain;
+        const target = Math.max(0.2, 1 - (depth || 0.4));
+        if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else g.cancelScheduledValues(t);
+        g.setTargetAtTime(target, t, 0.012);
+        g.setTargetAtTime(1.0, t + (holdSec || 0.18), 0.22);
       },
 
       _makeNoiseBuffers() {
@@ -771,6 +872,7 @@
         this.unlock();
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
+        if (SfxBank.play('ui_click', { gain: 0.32, rateVar: 0.04 })) return;
         // Tactile mechanical micro-switch detent (`딸칵`!)
         const noise = this.ctx.createBufferSource();
         noise.buffer = this.whiteBuf;
@@ -797,6 +899,7 @@
         this.unlock();
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
+        SfxBank.play('ui_confirm', { gain: 0.5, rateVar: 0 });
         // Futuristic silky `삐유융~!` dual-harmonic FM sweep!
         this.playUiTick();
         [1.0, 1.498].forEach((harm, idx) => {
@@ -945,6 +1048,9 @@
       playBossTransformSFX() {
         if (!this.ready || !this.ctx || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
+        SfxBank.play('forcefield_0', { gain: 0.7, rate: 0.7, rateVar: 0 });
+        SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: 0.6, rate: 0.6, delay: 0.08 });
+        SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: 0.5, rate: 0.7, delay: 0.26 });
         [220, 330, 460, 680].forEach((freq, idx) => {
           const o = this.ctx.createOscillator(); o.type = 'sawtooth';
           const st = t + idx * 0.075;
@@ -986,6 +1092,7 @@
       playBossWeaponFireSFX() {
         if (!this.ready || !this.ctx || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
+        SfxBank.play(SfxBank.pick('laser', 3), { gain: 0.5, rate: 0.78, lowpass: 6500 });
         const o = this.ctx.createOscillator(); o.type = 'sawtooth';
         o.frequency.setValueAtTime(520, t);
         o.frequency.exponentialRampToValueAtTime(115, t + 0.22);
@@ -999,7 +1106,22 @@
       playHeavyMetalCrash(severity, isOffensiveCrush) {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
+        // Boss hits fire this twice in one frame (direct call + addImpactFeedback);
+        // stacking identical synth layers only smears the transient, so merge them.
+        if (this._lastCrashT !== undefined && t - this._lastCrashT < 0.045) {
+          if (isOffensiveCrush) this.playFemalePraise('hit');
+          return;
+        }
+        this._lastCrashT = t;
         const sev = Math.min(1.8, Math.max(0.55, severity || 1.0));
+
+        // 0. Recorded layers (Kenney CC0): metal body + plate rattle, crunch tail on big hits.
+        const sGain = Math.min(1.0, 0.42 + sev * 0.30);
+        SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: sGain * 0.95, rate: 0.86 - (sev - 1) * 0.10, rateVar: 0.05 });
+        SfxBank.play(SfxBank.pick('plate_heavy', 3), { gain: sGain * 0.55, rate: 0.92, delay: 0.012, lowpass: 7000 });
+        if (sev >= 1.3) SfxBank.play(SfxBank.pick('crunch', 5), { gain: Math.min(0.85, (sev - 1.0) * 0.75), rate: 0.95, delay: 0.02 });
+        if (sev >= 1.0) SfxBank.play(SfxBank.pick('glass_heavy', 3), { gain: 0.22 + (sev - 1) * 0.25, delay: 0.035, highpass: 1800 });
+        this.duckMusic(Math.min(0.6, 0.25 + sev * 0.18), 0.10 + sev * 0.08);
 
         // 1. Chest-Punching Kinetic Sub-Boom (72Hz -> 16Hz waveshaped shock!)
         const sub = this.ctx.createOscillator();
@@ -1100,8 +1222,14 @@
 
       playCatastrophicBossShatter() {
         if (!this.ready || this.muted || !this.sfxOn) return;
+        this._lastCrashT = undefined;
         this.playHeavyMetalCrash(1.85, false);
         const t = this.ctx.currentTime;
+        SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 1.0, rate: 0.9, rateVar: 0.02 });
+        SfxBank.play(SfxBank.pick('crunch', 5), { gain: 0.9, rate: 0.82, delay: 0.05 });
+        [0.12, 0.26, 0.41, 0.6].forEach((d, k) => SfxBank.play(SfxBank.pick('glass_heavy', 3), { gain: 0.42 - k * 0.07, delay: d, rate: 1.05 + k * 0.06, pan: (k % 2 ? 0.45 : -0.45) }));
+        [0.3, 0.52, 0.8].forEach((d, k) => SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.34 - k * 0.07, delay: d, rate: 1.1 + k * 0.1, pan: (k % 2 ? -0.6 : 0.6) }));
+        this.duckMusic(0.7, 0.9);
         // Massive secondary reactor core detonation + cascading 14-piece steel/glass debris rain!
         const sub2 = this.ctx.createOscillator(); sub2.type = 'sawtooth';
         sub2.frequency.setValueAtTime(96, t + 0.06);
@@ -1192,6 +1320,8 @@
       playItemPickup(kind) {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
+        SfxBank.play('break_0', { gain: 0.42, rate: 1.05 });
+        SfxBank.play('coin_0', { gain: 0.65, rate: kind === 'heart' ? 0.9 : (kind === 'warp' ? 1.25 : 1.0), rateVar: 0.02, delay: 0.03 });
         if (kind === 'warp') {
           [440, 554.37, 659.25, 880, 1318.5].forEach((f, idx) => {
             const o = this.ctx.createOscillator();
@@ -1301,6 +1431,9 @@
         const bg = this.ctx.createGain(); bg.gain.setValueAtTime(0.48, t); bg.gain.exponentialRampToValueAtTime(0.001, t + 0.46);
         boom.connect(bg).connect(this.sfxGain);
         boom.start(t); boom.stop(t + 0.48);
+        SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.55, rate: 1.15, rateVar: 0.03 });
+        SfxBank.play('forcefield_0', { gain: 0.45, rate: 1.35, rateVar: 0.03, delay: 0.02 });
+        this.duckMusic(0.35, 0.3);
 
         const jet = this.ctx.createBufferSource(); jet.buffer = this.whiteBuf;
         const jf = this.ctx.createBiquadFilter(); jf.type = 'bandpass';
@@ -1374,6 +1507,9 @@
       playDamageHit() {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
+        SfxBank.play(SfxBank.pick('punch_heavy', 3), { gain: 0.85, rate: 0.82 });
+        SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.38, rate: 0.9, delay: 0.015 });
+        this.duckMusic(0.45, 0.22);
         const scrape = this.ctx.createBufferSource(); scrape.buffer = this.whiteBuf;
         const sf = this.ctx.createBiquadFilter(); sf.type = 'bandpass';
         sf.frequency.setValueAtTime(1400, t); sf.frequency.exponentialRampToValueAtTime(420, t + 0.22); sf.Q.value = 2.2;
@@ -1566,6 +1702,7 @@
         const isGrounded = (grounded !== false);
 
         if (!activeDriving || this.muted || !this.sfxOn) {
+          SfxBank.silenceLoops();
           this.breezeGain.gain.setTargetAtTime(0, now, 0.08);
           this.windGain.gain.setTargetAtTime(0, now, 0.08);
           this.cityAmbGain.gain.setTargetAtTime(0, now, 0.1);
@@ -1579,6 +1716,8 @@
           this.updateTensionTempo(50, false);
           return;
         }
+
+        this._updateRecordedLoops(mountId, kmh, isGas, isDrifting, slip, surfKind, isGrounded);
 
         const airBoost = (!isGrounded ? 0.32 : 0) + ((typeof app !== 'undefined' && (app.superDashTimer > 0 || app.boostTimer > 0)) ? 0.42 : 0);
         const breezeNorm = Math.min(2.15, 0.18 + kmh / 42 + airBoost);
@@ -1697,6 +1836,25 @@
         } else {
           this.tireGain.gain.setTargetAtTime(0, now, 0.06);
         }
+      },
+
+      // Recorded engine bed (car), rocket thrust while boosting, tyre skid on tarmac.
+      _updateRecordedLoops(mountId, kmh, isGas, isDrifting, slip, surfKind, grounded) {
+        const boosting = (typeof app !== 'undefined') && (app.boostTimer > 0 || app.superDashTimer > 0 || app.hyperWarpTimer > 0);
+        const superOn = (typeof app !== 'undefined') && (app.superDashTimer > 0 || app.hyperWarpTimer > 0);
+        const eng = SfxBank.loop('engine_loop');
+        if (mountId === 'car') {
+          const rpm = Math.min(1.25, 0.25 + kmh / 190);
+          eng.set(isGas ? 0.20 : 0.10, 0.62 + rpm * 0.78 + (boosting ? 0.12 : 0), isGas ? 5200 : 1600, 0.05);
+        } else {
+          eng.set(0, 1, 0, 0.1);
+        }
+        const thr = SfxBank.loop('thrust_loop');
+        thr.set(boosting ? (superOn ? 0.62 : 0.42) : 0, superOn ? 1.22 : 1.0, superOn ? 12000 : 7500, boosting ? 0.03 : 0.18);
+        const wheeled = (mountId === 'car' || mountId === 'bike');
+        const tarmac = (surfKind === 'asphalt' || !surfKind);
+        const skidAmt = (wheeled && grounded && tarmac && kmh > 30) ? Math.max(isDrifting ? 0.55 : 0, Math.min(1, (slip - 0.35) * 1.6)) : 0;
+        SfxBank.loop('skid_loop').set(skidAmt * 0.34, 0.9 + Math.min(0.3, kmh / 600), 9000, 0.05);
       },
 
       _playLeafRustle(strength) {
@@ -1867,6 +2025,7 @@
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
         const mag = Math.min(1.4, Math.max(0.25, intensity));
+        SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.14 + mag * 0.3, rate: 1.0 + (0.5 - mag) * 0.3 });
         const cr = this.ctx.createBufferSource(); cr.buffer = this.whiteBuf;
         const cf = this.ctx.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = 950; cf.Q.value = 1.6;
         const cg = this.ctx.createGain(); cg.gain.setValueAtTime(0.32 * mag, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.18);

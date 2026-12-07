@@ -12,7 +12,7 @@
 
 GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 호스팅(GitHub Pages)과 모바일 WebView(Capacitor)에서 즉시 구동되도록 설계된 **무서버(Zero-Backend) 클라이언트 완결형 3D 웹 아케이드 게임**입니다.
 
-- **단일 배포 번들 (`index.html`):** 프로덕션 환경에서는 모든 HTML UI, CSS, 3D 절차적 에셋, 물리·게임 루프, Base64 인코딩 오디오(BGM 7종 + 영어 중계·응원 음성 26종)가 단일 `index.html` 파일(약 1.98MB, 12,326줄)로 통합되어 동작합니다.
+- **배포 번들 (`index.html` + `vendor/` + `assets/`):** 게임 코드, HTML UI, 3D 절차적 에셋, Base64 인코딩 오디오(BGM 7종 + 영어 중계·응원 음성 26종)는 `index.html` 하나로 통합됩니다. 런타임 라이브러리(Three.js r128, GLTFLoader, 후처리 패스, Cannon.js), 정적 Tailwind CSS, 웹폰트, 세계지도(`land-110m.json`)는 `vendor/`에, 녹음 효과음(Kenney CC0/MIT)은 `assets/sfx/`에 있어 CDN 없이 오프라인과 앱 스토어 빌드에서 그대로 동작합니다.
 - **모듈형 소스 파이프라인 (`src/` → `scripts/build.js` → `index.html`):** 유지보수와 AI 에이전트의 컨텍스트 효율을 위해 소스는 역할별 7개 모듈(`src/01` ~ `src/06`)로 분리되어 있습니다. 수정 작업은 반드시 `src/` 하위 모듈에서 수행한 뒤 `npm run build`(`node scripts/build.js`)로 `index.html`을 재생성하고 문법 검사를 통과시켜야 합니다.
 
 > **AI 에이전트 컨텍스트 주의사항:** `src/01b_gemini_audio_assets.js` 파일(약 1.33MB)은 전체 용량의 67%를 차지하는 순수 Base64 MP3 문자열 데이터입니다. 새로운 오디오 에셋을 추가·교체하는 작업이 아니라면 **절대 `01b_gemini_audio_assets.js`나 빌드된 `index.html` 전체를 LLM 컨텍스트로 통째로 읽지 말고**, 나머지 6개 코드 모듈(`각 50~143KB`)만 선택적으로 읽고 수정하세요.
@@ -26,14 +26,18 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 | `02_wasm_and_audio.js` | 1,949줄 / 112KB | 986 | `WASM_KERNEL_B64`, `I18N`, `CHALLENGE_PROFILE`, `CITY_BGM_PROFILES`, `GLOBE_CITIES`, `MOUNTS`, `SoundStudio` | WebAssembly 속도 보간 커널, 한/영 다국어 사전, 난이도 상수, 17개 글로벌 지역 정의, 5종 탈것 스펙, 하이브리드 WebAudio + BGM 사운드 엔진 |
 | `03_textures_globe_mascots.js` | 2,268줄 / 134KB | 2,933 | `Tex`, `KenneyKayKitFactory`, `createEarthGlobeScene`, `buildPlayerMountsGroup` | 절차적 캔버스 텍스처, GLSL 수면 셰이더, 3D 지구본 및 핀, 5종 플레이어 탈것·마스코트 라이더, 도시별 1.92배 거대 변신 보스 및 랜드마크 3D 메쉬 생성 |
 | `04_physics_and_fx.js` | 1,941줄 / 93KB | 5,201 | `OpeningActionGuide`, `ReplayDirector`, `CrumpleEngine`, `PhysicsArena`, `FXPool` | Cannon.js 강체 물리 연동, 실시간 차체 찌그러짐(`CrumpleEngine`), 대시/슈퍼대시 BP 연산, 보스·차량·트램·건물 충돌, `?` 아이템 박스, 3D 파편·연기·스키드마크 풀 |
+| `02b_sfx_bank.js` | 133줄 | - | `SfxBank`, `SFX_SAMPLE_NAMES` | `assets/sfx/*.mp3` 비동기 로드, 원샷 재생(피치·게인 랜덤화, 직전 샘플 회피), 이음매 없는 루프 채널(엔진·부스트 추진·타이어 스키드) |
 | `05_openworld_signs_agents_items.js` | 2,154줄 / 105KB | 7,142 | `world`, `buildCityOpenWorld`, `fetchRealOsmOpenWorld`, `updateRunawayBossAI`, `shatterBossIntoPieces` | ArcGIS 위성 타일 매핑, OpenStreetMap Overpass 실시간 도로망 파싱 및 오프라인 블루프린트 폴백, 시민 차량·트램·보행자 스폰, 보스 주행·회피·무기·산산조각 파괴 |
+| `05b_render_fx_and_feel.js` | 774줄 | - | `RenderFX`, `SparkFX`, `FeelFX`, `GRADE_SHADER`, `createProceduralSkyMaterial` | HDR 후처리 파이프라인(MSAA, 선택적 블룸, 그레이딩 패스), 환경맵 IBL, 절차적 하늘, 적응형 품질 단계, GPU 스파크, 타격감 이벤트 처리(카메라 롤 셰이크, 반동, FOV 펀치, 보스 피격 섬광, 월드 데미지 숫자, 햅틱) |
 | `06_live_api_gameloop_bootstrap.js` | 3,030줄 / 143KB | 9,296 | `app`, `syncLiveCityWeatherAndTime`, `onBossBustedVictory`, `renderSpeedStreaksAndPopups`, `tick`, `bootstrap` | 전역 런타임 상태(`app`), Open-Meteo 실시간 현지 시각·날씨 동기화, 랜덤 월드 투어 잠금, 4막 매트릭스 불릿타임 피날레 카메라, 2D HUD 오버레이 렌더링, 60FPS 메인 루프 및 입력 바인딩 |
 
 루트 디렉터리의 배포·모바일 구성 파일은 다음과 같습니다.
 
 - `manifest.json` / `sw.js` / `icons/`: 가로 모드 전체 화면 PWA 설치 매니페스트, 오프라인 캐시 서비스 워커, 앱 아이콘(`192px`, `512px`) 및 소셜 공유 배너(`og-banner.png`).
 - `capacitor.config.json` / `package.json` / `scripts/sync-mobile.js`: `com.hersoft.globerun` 번들 ID 기반 iOS(Xcode) 및 Android(Android Studio) 네이티브 앱 래핑 설정.
-- `scripts/build.js`: `src/` 모듈들을 결합하고 모바일 Safe-Area·PWA 메타 태그를 주입하여 `index.html`을 생성한 뒤 `node --check` 문법 검증을 자동 수행하는 빌드 스크립트.
+- `scripts/build.js`: `src/` 모듈들을 결합하고 모바일 Safe-Area·PWA 메타 태그를 주입하여 `index.html`을 생성한 뒤 `node --check` 문법 검증을 자동 수행하는 빌드 스크립트. `tailwindcss`가 설치되어 있으면 `vendor/tailwind.css`를 다시 만들고, `sw.js`의 캐시 이름과 프리캐시 목록(`vendor/`, `assets/` 전체)을 빌드마다 갱신합니다.
+- `scripts/prepare-sfx.py`: Kenney 원본 팩에서 `assets/sfx/*.mp3`를 다시 만드는 스크립트(트림, 피크 정규화, 루프 크로스페이드). 출처와 라이선스는 `assets/sfx/CREDITS.md`.
+- `tools/qa/`: Playwright 기반 헤드리스 플레이 테스트(`play.py` 주행 캡처, `hit.py` 보스 타격 장면, `finale.py` 격파 피날레와 결과창, `audio.py` 믹스 레벨과 리미터 확인).
 - `privacy.html`: App Store Connect 및 Google Play Console 제출용 개인정보 비수집 명시 페이지.
 
 ## 3. 게임 상태 머신(`app.mode`) 및 60FPS 루프 흐름
@@ -95,10 +99,25 @@ flowchart TD
 - **영어 실시간 중계 및 코파일럿 응원 음성:** 주행 상황에 맞춰 남성 아나운서 실황 중계(`playMaleCommentary`: 출발, 교통 회피, 좁은 골목 지름길, 자갈길 드리프트, 벽면 스램, 교량 격파, 하이퍼 워프, 보스 회피, 빈사 상태)와 여성 코파일럿 칭찬 음성(`playFemalePraise`)이 상단 자막 바(`#liveCommentaryBar`) 및 자동 BGM 덕킹(볼륨 감쇠)과 함께 재생됩니다.
 - **절차적 물리 효과음:** 4오실레이터 하모닉 V8 엔진음 및 가속 페달 오프 시 배기 백파이어(`playExhaustBackfirePop`), 조향 연동 스테레오 횡풍·돌풍(`playCrosswindGustWhoosh`), 4종 노면별 말발굽·하마·공룡 발소리(`playFootstep`), 다단 차체 구겨짐·강화유리 파편·고철 파열음(`playHeavyMetalCrash`, `playCatastrophicBossShatter`)을 WebAudio 노드로 실시간 합성합니다.
 
+### 4.3.1 믹스 구조와 녹음 효과음 레이어
+- **버스 구성:** 효과음(`sfxGain`)과 환경음(`ambMasterGain`)은 글루 컴프레서를 거치고, 음악(`musicBus` → `musicDuck`)과 음성(`voiceBus`)은 그 뒤에서 합쳐져 소프트 클리퍼와 브릭월 리미터(-2.5 dB)를 지나 `masterGain`으로 나갑니다. 리버브는 1.45초 스테레오 홀 IR(14 ms 프리딜레이, 초기 반사, 시간에 따라 어두워지는 꼬리)입니다.
+- **HTMLAudio 라우팅:** BGM, 엔딩 음악, 음성 클립 26종은 `createMediaElementSource`로 WebAudio에 연결되고, 각 요소의 `.volume` 쓰기는 부드럽게 보간되는 GainNode로 대체됩니다. 기존 코드의 `audioEl.volume = x`는 그대로 동작하며, `element.volume`이 읽기 전용인 iOS에서도 볼륨, 덕킹, 음소거가 정확히 적용됩니다.
+- **덕킹:** `SoundStudio.duckMusic(depth, holdSec)`가 큰 충돌, 피격, 슈퍼 대시, 보스 산산조각 순간에 음악을 잠깐 낮춰 타격음이 묻히지 않게 합니다.
+- **녹음 레이어:** `playHeavyMetalCrash`(금속 본체 + 판금 + 유리, 강타 시 크런치), `playCatastrophicBossShatter`(저역 폭발 + 연쇄 유리·금속 파편), `playDamageHit`(펀치 + 금속), `playBossWeaponFireSFX`(레이저), `playItemPickup`(박스 파괴 + 코인), UI 클릭과 확인음에 Kenney 샘플이 합성음 위에 겹쳐집니다. 같은 프레임에 두 번 호출되던 보스 타격 크래시는 45 ms 안의 재호출을 합쳐 트랜지언트가 뭉개지지 않습니다.
+- **루프:** `SoundStudio._updateRecordedLoops()`가 매 프레임 엔진 루프(자동차, RPM에 따라 피치와 필터), 부스트 추진 루프, 아스팔트 슬립 시 스키드 루프를 제어합니다. 샘플이 아직 로드되지 않았거나 파일이 없으면 조용히 건너뛰므로 합성음만으로도 게임은 정상 동작합니다.
+
 ### 4.4 외부 지오·기상 API 연동 및 무중단 오프라인 폴백 (`05`, `06`)
 1. **위성 지형 타일:** `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}` (`{z}/{y}/{x}` 순서 주의). 로드 실패 시 도시별 고유 지면 색상(`city.groundHex`)으로 즉시 대체됩니다.
 2. **실제 도로망 그래프:** `https://overpass-api.de/api/interpreter` 및 백업 `https://overpass.kumi.systems/api/interpreter`에서 반경 도로 노드를 조회하며, 응답 지연(`3.2초` 타임아웃) 또는 오프라인 환경에서는 `buildStructuredOpenWorldBlueprint(city)`가 도시형 격자/대각선 지름길 또는 산악 헤어핀·시골 자갈길 도로망을 결정론적으로 즉시 생성합니다.
 3. **실시간 현지 시각 및 기상:** `https://api.open-meteo.com/v1/forecast`로 선택 도시의 실시간 기온·강수·강설을 조회해 낮/노을/밤 조명과 비·눈 파티클, 젖은 노면 마찰계수를 동기화하며, 실패 시 `utcOffsetH` 기반 현지 시각으로 자동 계산합니다.
+
+### 4.5 렌더링 파이프라인과 타격감 레이어 (`05b`)
+- **프레임 출력은 반드시 `presentFrame(rawDt)`:** `tick()`의 모든 분기는 `renderer.render()` 대신 `presentFrame(rawDt)`를 호출합니다. 이 함수가 스파크와 타격감 상태를 갱신하고, 이번 프레임에만 카메라에 롤 셰이크·반동·FOV 펀치를 적용해 `RenderFX.render()`로 그린 뒤 카메라를 원래대로 되돌립니다. 게임 로직의 카메라 계산은 이 오프셋을 보지 않습니다.
+- **`RenderFX`:** WebGL2에서는 MSAA(데스크톱 4x, 모바일 2x) HalfFloat 렌더 타깃, WebGL1에서는 FXAA를 씁니다. 구성 직후 `checkFramebufferStatus`로 검증해 HDR+MSAA → 8비트+MSAA → 8비트 순으로 내려가며, 모두 실패하면 기존과 같은 직접 렌더로 돌아갑니다. 블룸 임계값이 1.0 이상이라 톤매핑된 일반 표면은 번지지 않고, `toneMapped: false`인 FX(스파크, 플레어, 태양 원반)와 가산 블렌딩이 겹친 부분만 빛납니다. 그레이딩 패스는 색수차, 속도 방사형 블러, 비네트, 피격 붉은 테두리, 섬광, 필름 그레인, 인트로 레터박스, 리플렉스 슬로모 채도 감소를 한 번에 처리합니다.
+- **품질 단계:** 옵션의 `✨ GRAPHICS` 버튼이 `자동 → 높음 → 보통 → 낮음`을 순환하며 `localStorage('globerun_gfx_tier')`에 저장합니다. 자동은 데스크톱 높음, 모바일 보통으로 시작하고 프레임 시간 75백분위가 24 ms를 넘으면 한 단계 내립니다(픽셀 비율, 블룸 해상도, 블룸 끄기). QA용으로 `?gfx=high|medium|low` URL 파라미터가 저장값보다 우선합니다.
+- **IBL과 하늘:** `updateDynamicSunAndSky()`가 도시 안에서 `RenderFX.updateEnvironment()`로 하늘·지평선·지면·태양을 PMREM 환경맵으로 굽고(값이 바뀔 때만), 반구광은 0.52배로 줄입니다. `skyMesh`는 `createProceduralSkyMaterial()`(그라데이션, 태양 원반과 산란광, 2층 fbm 구름, 밤 별)이며 시간대와 날씨는 `syncProceduralSky()`로 반영됩니다.
+- **`FeelFX` 연결 지점:** `PhysicsArena.addImpactFeedback` → `FeelFX.impact`, `losePlayerHearts` → `FeelFX.hurt`, 보스 타격 → `FeelFX.bossHit` + `FeelFX.damageNumber`, 대시 발동 → `FeelFX.boostStart`, 아이템 → `FeelFX.pickup`, 건물 외벽 미끄러짐 → `FeelFX.scrape`. 스테이지 시작 시 `FeelFX.resetForStage()`가 상태와 보스 섬광 머티리얼 캐시를 초기화합니다.
+- **2D 오버레이:** `#speedFXCanvas`는 기기 픽셀 비율(최대 1.5, 낮음 단계 1.0)로 그려집니다. `renderSpeedStreaksAndPopups()` 안에서는 캔버스 크기 대신 CSS 픽셀 단위의 `cw.width / cw.height`를 쓰세요.
 
 ## 5. 기능 확장 표준 레시피 (Extension Playbooks)
 
@@ -131,6 +150,9 @@ python3 -c "import base64; print('data:audio/mpeg;base64,' + base64.b64encode(op
 | **로비 UI 클린 정책** | 지구본 로비에 도시 텍스트 검색창(`input`)을 다시 추가하거나 지구본 바다·대륙의 빈 표면을 클릭해 임의 좌표로 진입하는 기능을 활성화하지 마세요(오직 등록된 17개 명소 핀만 유효). |
 | **다이에게틱 HUD 위치** | 플레이어 체력 하트(`❤️`)와 부스트 게이지 배지는 탈것 아래가 아니라 **라이더 머리 바로 위**(`playerRoot.position.y + lookY + 1.55` 투영 좌표)에 표시되어야 하며, 보스 체력 게이지와 거리는 보스 상단 및 화면 외곽 레이더 링에 함께 표시되어야 합니다. |
 | **올클리어 엔딩 크레딧 표기** | 전 지역(`GLOBE_CITIES.length`) 클리어 시 열리는 `#grandEndingCreditsModal`에는 엔딩 전용 음악(`lyria_ending_bgm`)과 함께 회사명 **`HERSOFT`** 및 1인 기획자 **`Hyoungshick Kim`** 표기가 정확히 유지되어야 합니다. |
+| **렌더 호출 단일화** | 새 게임 모드나 컷신을 추가할 때 `renderer.render(scene, camera)`를 직접 부르지 말고 `presentFrame(rawDt)`를 호출하세요. 직접 호출하면 후처리, 스파크, 카메라 셰이크 복원이 모두 빠집니다. |
+| **HDR 색 값** | 새 FX를 블룸으로 빛나게 하려면 머티리얼에 `toneMapped: false`를 주고 색을 1.0보다 크게 지정하세요. 일반 표면 머티리얼은 톤매핑을 유지해야 화면이 하얗게 날아가지 않습니다. 커스텀 `ShaderMaterial`을 PMREM이나 렌더 타깃에 그릴 때는 `#include <encodings_fragment>`를 넣어야 합니다(빠뜨리면 RGBE 디코딩이 깨져 장면이 검게 렌더됩니다). |
+| **오디오 요소 볼륨** | `<audio>` 요소의 `.volume`은 WebAudio 게인으로 가로채어집니다. 새 음성이나 음악을 추가하면 `SoundStudio._routeMediaElementsThroughMixer()`가 연결하도록 `voicePlayers`에 넣거나 같은 방식으로 라우팅하세요. |
 | **브라우저 샌드박스·모바일 호환** | `alert()`, `confirm()`, `prompt()`는 WebView와 임베디드 프레임에서 차단되므로 인게임 모달만 사용하세요. `localStorage` 접근은 항상 `try / catch`로 감싸고, 오디오 재생은 반드시 최초 사용자 입력(`pointerdown` / `keydown`) 시 `SoundStudio.unlock()`을 거치도록 유지하세요. |
 
 ## 7. 빌드, 검증 및 모바일 스토어 배포 워크플로우
@@ -144,11 +166,16 @@ npm run build
 # 2. 로컬 정적 웹 서버 실행 후 브라우저 테스트 (http://localhost:8080)
 npm run serve
 
-# 3. Capacitor 모바일 디렉터리(./www) 동기화 (iOS / Android 빌드 시)
+# 3. Capacitor 모바일 디렉터리(./www) 동기화 (iOS / Android 빌드 시, vendor/와 assets/도 함께 복사)
 npm run mobile:sync
+
+# 4. (선택) 헤드리스 QA: Playwright 설치 후 로컬 서버를 띄운 상태에서
+python3 tools/qa/play.py /tmp/shots 12      # 로비·인트로·주행 캡처, 콘솔 오류, 렌더 상태
+python3 tools/qa/hit.py /tmp/hit super      # 슈퍼 대시 보스 타격 장면
+python3 tools/qa/audio.py                   # 이벤트별 피크/RMS, 리미터 동작
 ```
 
 ### App Store (iPhone) 및 Google Play (Android) 상용 출시 전 추가 권장 작업
-1. **외부 CDN 스크립트 오프라인 내장:** 현재 웹 배포판은 초기 로딩 편의를 위해 `Three.js`(`r128`), `GLTFLoader`, `Cannon.js`(`0.6.2`), `Tailwind CSS`를 CDN에서 로드합니다. 모바일 앱 스토어 심사(비행기 모드 구동 테스트 포함) 전에 해당 스크립트를 로컬 `vendor/` 디렉터리로 내려받아 `src/01_head_and_ui.html`에서 상대 경로(`./vendor/...`)로 참조하도록 전환하세요.
+1. **외부 CDN 스크립트 오프라인 내장 (완료):** Three.js r128, GLTFLoader, 후처리 패스, Cannon.js 0.6.2, 정적 Tailwind CSS, 웹폰트, 세계지도가 `vendor/`에 내장되어 비행기 모드에서도 로비부터 주행까지 동작합니다. 위성 타일, 실도로망, 실시간 날씨만 네트워크를 쓰며 실패 시 기존 폴백이 적용됩니다.
 2. **가로 모드 고정 설정:** iOS는 Xcode의 `Target → General → Deployment Info`에서 `Landscape Left` / `Landscape Right`만 체크하고, Android는 `android/app/src/main/AndroidManifest.xml`의 메인 액티비티에 `android:screenOrientation="sensorLandscape"`를 지정하세요.
 3. **지도·도로 데이터 상용 트래픽 대비:** 대규모 상용 트래픽 발생 시 공용 Overpass API 호출 제한을 피하기 위해 17개 도시의 도로망 JSON을 빌드 시점에 정적 파일(`assets/roads/<city-id>.json`)로 미리 스냅샷해 두면 네트워크 지연 없이 0.01초 만에 실제 도로망이 로드됩니다.
