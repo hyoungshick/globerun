@@ -670,13 +670,13 @@
         </button>
 
         <button id="pickMount-dino" data-mount="dino" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
-                data-tip-ko="🦖 벨로시 공룡 (❤️×5): 초고도 점프 · 대쉬 시 주변 차량을 날려버리는 초음파 포효!"
-                data-tip-en="🦖 Raptor Dino (❤️×5): 5 Hearts · High Vault Jump · Ultrasonic Roar!">
+                data-tip-ko="🦖 벨로시 공룡 (❤️×4): 초고도 점프 · 대쉬 시 주변 차량을 날려버리는 초음파 포효!"
+                data-tip-en="🦖 Raptor Dino (❤️×4): 4 Hearts · High Vault Jump · Ultrasonic Roar!">
           <div class="flex items-center justify-between">
             <span class="text-2xl sm:text-3xl icon-pop">🦖</span>
             <span id="mName-dino" class="font-ko-title text-xs">공룡</span>
           </div>
-          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️❤️</div>
+          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️</div>
           <div class="space-y-1 w-full">
             <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:83%"></div></div></div>
             <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:92%"></div></div></div>
@@ -830,7 +830,7 @@
         </div>
         <div class="bar-trough h-9 w-32 sm:w-36 relative flex items-center justify-center pl-3 pr-2">
           <div id="hudTimeBlueBar" class="absolute inset-y-0 left-0 bar-fill-blue transition-all duration-150" style="width: 100%"></div>
-          <span id="hudTimeLeftNum" class="relative z-10 font-arcade text-lg sm:text-xl text-white drop-shadow-[0_2px_0_rgba(8,47,73,0.95)] tabular-nums">60.0</span>
+          <span id="hudTimeLeftNum" class="relative z-10 font-arcade text-lg sm:text-xl text-white drop-shadow-[0_2px_0_rgba(8,47,73,0.95)] tabular-nums">46.0</span>
         </div>
       </div>
 
@@ -1395,7 +1395,7 @@
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
-      stageSec: 60.0,
+      stageSec: 46.0,
       bossHp: 390,
       speedRatio: 0.93,
       cruiseRatio: 0.93,
@@ -1690,7 +1690,7 @@
     const MOUNTS = {
       car: {
         id: 'car', name: '스포츠 오픈카', emoji: '🏎️',
-        maxHearts: 4, massFactor: 1.18, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
+        maxHearts: 4, massFactor: 1.28, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
         maxKmh: 194, boostKmh: 242, superBoostKmh: 342, warpKmh: 368, isSmallMount: false,
         accel: 4.35, brake: 16.5, turnRate: 3.22,
         jumpVel: 9.8, jumpForwardBoost: 4.2,
@@ -1699,7 +1699,7 @@
       },
       bike: {
         id: 'bike', name: '로드 자전거', emoji: '🚲',
-        maxHearts: 3, massFactor: 0.90, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
+        maxHearts: 3, massFactor: 1.00, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
         maxKmh: 152, boostKmh: 196, superBoostKmh: 312, warpKmh: 336, isSmallMount: true,
         accel: 4.10, brake: 14.0, turnRate: 3.55,
         jumpVel: 12.6, jumpForwardBoost: 3.6,
@@ -1726,7 +1726,7 @@
       },
       dino: {
         id: 'dino', name: '벨로시 공룡', emoji: '🦖',
-        maxHearts: 5, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
+        maxHearts: 4, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
         maxKmh: 164, boostKmh: 210, superBoostKmh: 328, warpKmh: 348, isSmallMount: false,
         accel: 3.98, brake: 12.5, turnRate: 2.90,
         jumpVel: 14.8, jumpForwardBoost: 5.6,
@@ -7010,7 +7010,7 @@
               if (app.hitCombo >= 2 && !isSuperDashHit) {
                 finalDmg = Math.round(finalDmg * (1.0 + Math.min(0.24, (app.hitCombo - 1) * 0.08)));
               }
-              finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult());
+              finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               if (MountSkills.bulldozing()) b.wallSlamArmed = 1.6;
               b.hp = Math.max(0, b.hp - finalDmg);
               BossLife.onHit(b, ux, uz, finalDmg);
@@ -7387,10 +7387,10 @@
                 SoundStudio.playFemalePraise('boost');
                 FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
               } else if (rolledKind === 'time') {
-                app.timeLeft = Math.min(app.stageMaxSec + 12.0, app.timeLeft + 7.0);
+                app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
                 HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
                 FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
-                FXPool.addFloatingText('🎁 ? ➔ ⏳ +7.0s TIME!', '#fde047');
+                FXPool.addFloatingText(`🎁 ? ➔ ⏳ +${DIFF_TIME_BONUS.toFixed(1)}s TIME!`, '#fde047');
               } else {
                 app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
                 app.damageSlowTimer = 0;
@@ -9134,7 +9134,7 @@
         if (hitWall) {
           b.wallSlamArmed = 0;
           b.knockVx = 0; b.knockVz = 0; b.knockDispX *= 0.3; b.knockDispZ *= 0.3;
-          const bonus = CHALLENGE_PROFILE.wallSlamBonus || 28;
+          const bonus = Math.round((CHALLENGE_PROFILE.wallSlamBonus || 28) * PaceDirector.damageMult(b));
           b.hp = Math.max(0, b.hp - bonus);
           b.stunTimer = 0.92;
           detachBossArmorPanelsForHp(b, false);
@@ -10977,6 +10977,9 @@
     //                       Seoul, black cabs in London, camels in Cairo ...).
     // =========================================================================
 
+    // Seconds added by a mystery-box time bonus (capped at the stage limit).
+    const DIFF_TIME_BONUS = 3.5;
+
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
       forStep(step) {
@@ -10986,16 +10989,16 @@
         return {
           step: s,
           k: ease,
-          trafficUrban: Math.round(15 + 18 * ease),
+          trafficUrban: Math.round(13 + 17 * ease),
           trafficRural: Math.round(8 + 12 * ease),
           trafficSpeedMult: 0.90 + 0.16 * ease,
-          yieldChance: 0.92 - 0.28 * ease,
+          yieldChance: 0.92 - 0.24 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(62 - 20 * ease),
-          bossHpMult: 0.78 + 0.34 * ease,
+          bossHpMult: 0.95 + 0.10 * ease,
           bossMoveCd: 11.5 - 5.0 * ease,
-          weaponCdMult: 1.42 - 0.40 * ease,
-          bossDodgeMult: 0.86 + 0.18 * ease,
+          weaponCdMult: 1.45 - 0.18 * ease,
+          bossDodgeMult: 0.86 + 0.12 * ease,
           bossSpeedMult: 0.89 + 0.09 * ease
         };
       },
@@ -11482,6 +11485,24 @@
         r.torso.rotation.x = run ? 0.22 : 0.04;
         r.torso.rotation.y = s * 0.08;
         r.head.rotation.y = Math.sin(ag.phase * 0.21) * 0.25;
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // Pace director (dynamic difficulty): keeps chases close to the wire.
+    // Compares damage progress with clock progress. A player far ahead deals up to
+    // 30% less damage, so the fight lasts; a player far behind in the last 18 s
+    // deals up to 30% more, so a comeback stays possible. Never shown to the player.
+    // -------------------------------------------------------------------------
+    const PaceDirector = {
+      damageMult(b) {
+        if (!b || !b.maxHp || app.phase !== 'chase' || !(app.stageMaxSec > 0)) return 1;
+        const timeProg = 1 - Math.max(0, app.timeLeft) / app.stageMaxSec;
+        const hpProg = 1 - Math.max(0, b.hp) / b.maxHp;
+        const lead = hpProg - timeProg;
+        if (lead > 0.15) return Math.max(0.7, 1 - (lead - 0.15) * 1.2);
+        if (lead < -0.25 && app.timeLeft < 18) return Math.min(1.3, 1 + (-lead - 0.25) * 1.5);
+        return 1;
       }
     };
     // =========================================================================

@@ -1215,7 +1215,7 @@
         if (hitWall) {
           b.wallSlamArmed = 0;
           b.knockVx = 0; b.knockVz = 0; b.knockDispX *= 0.3; b.knockDispZ *= 0.3;
-          const bonus = CHALLENGE_PROFILE.wallSlamBonus || 28;
+          const bonus = Math.round((CHALLENGE_PROFILE.wallSlamBonus || 28) * PaceDirector.damageMult(b));
           b.hp = Math.max(0, b.hp - bonus);
           b.stunTimer = 0.92;
           detachBossArmorPanelsForHp(b, false);

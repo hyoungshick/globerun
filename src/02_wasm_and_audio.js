@@ -149,7 +149,7 @@
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
-      stageSec: 60.0,
+      stageSec: 46.0,
       bossHp: 390,
       speedRatio: 0.93,
       cruiseRatio: 0.93,
@@ -444,7 +444,7 @@
     const MOUNTS = {
       car: {
         id: 'car', name: '스포츠 오픈카', emoji: '🏎️',
-        maxHearts: 4, massFactor: 1.18, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
+        maxHearts: 4, massFactor: 1.28, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
         maxKmh: 194, boostKmh: 242, superBoostKmh: 342, warpKmh: 368, isSmallMount: false,
         accel: 4.35, brake: 16.5, turnRate: 3.22,
         jumpVel: 9.8, jumpForwardBoost: 4.2,
@@ -453,7 +453,7 @@
       },
       bike: {
         id: 'bike', name: '로드 자전거', emoji: '🚲',
-        maxHearts: 3, massFactor: 0.90, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
+        maxHearts: 3, massFactor: 1.00, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
         maxKmh: 152, boostKmh: 196, superBoostKmh: 312, warpKmh: 336, isSmallMount: true,
         accel: 4.10, brake: 14.0, turnRate: 3.55,
         jumpVel: 12.6, jumpForwardBoost: 3.6,
@@ -480,7 +480,7 @@
       },
       dino: {
         id: 'dino', name: '벨로시 공룡', emoji: '🦖',
-        maxHearts: 5, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
+        maxHearts: 4, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
         maxKmh: 164, boostKmh: 210, superBoostKmh: 328, warpKmh: 348, isSmallMount: false,
         accel: 3.98, brake: 12.5, turnRate: 2.90,
         jumpVel: 14.8, jumpForwardBoost: 5.6,
