@@ -354,9 +354,9 @@
  ],
  "tut_welcome": [
   {
-   "en": "Welcome to the Tongyeong training run. Basics, fast.",
-   "ko": "통영 훈련 코스입니다. 기본 조작만 빠르게 익혀요.",
-   "dur": 2.86
+   "en": "Welcome to the training ground. Basics, fast.",
+   "ko": "훈련장입니다. 기본 조작만 빠르게 익혀요.",
+   "dur": 2.95
   }
  ],
  "tut_gas": [
@@ -514,13 +514,6 @@
    "en": "Welcome to Tuscany. Take a short drive.",
    "ko": "토스카나에 도착했습니다. 잠시 드라이브를 즐기세요.",
    "dur": 2.33
-  }
- ],
- "arrive_alps-furka-pass": [
-  {
-   "en": "Welcome to the Swiss Alps. Take a short drive.",
-   "ko": "스위스 알프스에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 2.86
   }
  ],
  "arrive_nyc-manhattan": [
