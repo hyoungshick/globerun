@@ -354,9 +354,9 @@
  ],
  "tut_welcome": [
   {
-   "en": "Welcome to the training ground. Basics, fast.",
-   "ko": "튜토리얼입니다. 기본 조작만 빠르게 익혀요.",
-   "dur": 2.98
+   "en": "Welcome to the tutorial. One move at a time.",
+   "ko": "튜토리얼입니다. 하나씩 차근차근 익혀요.",
+   "dur": 2.76
   }
  ],
  "tut_gas": [
@@ -521,6 +521,51 @@
    "en": "Welcome to Rio de Janeiro. Take a short drive.",
    "ko": "리우데자네이루에 도착했습니다. 잠시 드라이브를 즐기세요.",
    "dur": 3.0
+  }
+ ],
+ "tut_skill2": [
+  {
+   "en": "Hold left and right together, then hit the red button. That is your skill.",
+   "ko": "왼쪽과 오른쪽을 함께 누른 채 빨간 버튼. 그게 스킬이에요.",
+   "dur": 4.03
+  }
+ ],
+ "tut_side": [
+  {
+   "en": "Tap one direction twice, fast. Side dash!",
+   "ko": "한쪽 방향을 빠르게 두 번. 측면 대시!",
+   "dur": 3.17
+  }
+ ],
+ "tut_dash2": [
+  {
+   "en": "Double tap the red button and hold. Dash into the target!",
+   "ko": "빨간 버튼을 두 번 누르고 유지. 대시로 표적을 들이받아요!",
+   "dur": 3.89
+  }
+ ],
+ "tut_solo": [
+  {
+   "en": "Now on your own.",
+   "ko": "이번엔 혼자서.",
+   "dur": 0.94
+  },
+  {
+   "en": "Again, no help this time.",
+   "ko": "한 번 더, 이번엔 혼자서.",
+   "dur": 1.73
+  },
+  {
+   "en": "Your turn. Do it again.",
+   "ko": "이제 직접 해 봐요.",
+   "dur": 1.39
+  }
+ ],
+ "tut_monster": [
+  {
+   "en": "Here it comes. Ram it down!",
+   "ko": "몬스터 등장! 들이받아 쓰러뜨려요!",
+   "dur": 1.49
   }
  ]
 }
