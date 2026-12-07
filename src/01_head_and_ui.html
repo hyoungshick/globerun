@@ -333,10 +333,10 @@
     #titleIntro .ti-loading { position: absolute; bottom: 18%; left: 0; right: 0; text-align: center; color: #64748b; font-size: 11px; font-weight: 900; letter-spacing: 0.5em;
       opacity: 0; animation: tiLoad 1.2s ease-in-out 2.8s infinite; }
     @keyframes tiLoad { 50% { opacity: 0.9; } }
-    #titleIntro .ti-ident .ti-brand { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(30px, 6vw, 56px); letter-spacing: 0.5em; padding-left: 0.5em;
+    #titleIntro .ti-ident .ti-brand { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(15px, 2.4vw, 22px); letter-spacing: 0.6em; padding-left: 0.6em;
       background: linear-gradient(90deg, #64748b, #f8fafc 45%, #fde68a 50%, #f8fafc 55%, #64748b); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
       animation: tiSheen 2.4s ease-in-out both; }
-    #titleIntro .ti-ident .ti-presents { margin-top: 10px; font-size: 12px; letter-spacing: 0.6em; color: #94a3b8; font-weight: 800; }
+    #titleIntro .ti-ident .ti-presents { margin-top: 6px; font-size: 9px; letter-spacing: 0.6em; color: #94a3b8; font-weight: 800; }
     @keyframes tiIdent { 0% { opacity: 0; transform: scale(0.96); } 20% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; transform: scale(1.02); } }
     @keyframes tiSheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
     #titleIntro .ti-card { display: none; text-align: center; transform-origin: 50% 50%; }
@@ -382,6 +382,9 @@
     #resultPosterBox { transform-origin: 50% 50%; }
     #trainingDone { position: fixed; inset: 0; z-index: 46; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.55); }
     #trainingDone.hidden { display: none; }
+    body.phase-training.tut-monster #hudBossCard { visibility: visible; }
+    #cityPickerBarWrap.pick-pulse { animation: pickPulse 0.8s ease-in-out 4; }
+    @keyframes pickPulse { 0%,100% { filter: none; } 50% { filter: drop-shadow(0 0 14px #fde047) brightness(1.25); } }
     /* ---- Stage flow: free ride, warning, countdown, tension ---- */
     body.phase-cruise #hudBossCard, body.phase-cruise #topCountdownWrap > #topTimeNormalPill,
     body.phase-cruise #topRedUrgentStage { visibility: hidden; }
@@ -458,7 +461,83 @@
       color: #ffffff;
       animation: warpBadgeGlow 0.55s ease-in-out infinite;
     }
-  </style>
+  
+    .action-red-btn { position: relative; background: radial-gradient(circle at 38% 32%, #ff8a8a 0%, #ef4444 38%, #b91c1c 78%, #7f1d1d 100%); border: 3px solid #fecaca; box-shadow: 0 6px 0 #7f1d1d, 0 10px 22px rgba(0,0,0,0.45), inset 0 -6px 10px rgba(0,0,0,0.25); touch-action: none; }
+    .action-red-btn:active, .action-red-btn.pressed { transform: translateY(4px); box-shadow: 0 2px 0 #7f1d1d, 0 4px 10px rgba(0,0,0,0.4), inset 0 -3px 8px rgba(0,0,0,0.3); }
+    .action-red-btn .arb-core { position: absolute; inset: 22%; border-radius: 9999px; background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.55), rgba(255,255,255,0) 60%); }
+    .action-red-btn.apex-window { border-color: #fde047; box-shadow: 0 6px 0 #7f1d1d, 0 0 0 6px rgba(253,224,71,0.55), 0 10px 22px rgba(0,0,0,0.45); }
+    .action-red-btn.apex-perfect { border-color: #ffffff; box-shadow: 0 6px 0 #7f1d1d, 0 0 0 9px rgba(255,255,255,0.85), 0 0 26px 10px rgba(253,224,71,0.9); }
+    .skill-indicator.apex-window { outline: 4px solid rgba(253,224,71,0.8); outline-offset: 2px; }
+    .skill-indicator.apex-perfect { outline: 5px solid #fff; outline-offset: 3px; box-shadow: 0 0 24px 8px rgba(253,224,71,0.9); }
+
+    #itemRoulette { position: fixed; top: 21%; left: 50%; transform: translateX(-50%); z-index: 31; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    #itemRoulette.hidden { display: none; }
+    #itemRoulette .ir-row { display: flex; gap: 8px; padding: 8px 10px; border-radius: 18px; background: rgba(15,23,42,0.72); border: 2px solid rgba(253,224,71,0.6); box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
+    #itemRoulette .ir-card { width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 30px; background: rgba(255,255,255,0.08); opacity: 0.45; transform: scale(0.9); transition: transform 0.06s, opacity 0.06s; }
+    #itemRoulette .ir-card.on { opacity: 1; transform: scale(1.08); background: rgba(253,224,71,0.35); box-shadow: 0 0 0 3px #fde047; }
+    #itemRoulette .ir-card.win { animation: irWin 0.5s ease-out; background: var(--ir-color, #fde047); box-shadow: 0 0 0 4px #fff, 0 0 22px 6px var(--ir-color, #fde047); }
+    #itemRoulette .ir-name { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(20px, 3.6vw, 30px); color: #fff; text-shadow: 0 3px 0 #0f172a, 0 0 12px var(--ir-color, #fde047); }
+    #itemRoulette .ir-desc { font-weight: 900; font-size: clamp(12px, 2vw, 15px); color: #f1f5f9; background: rgba(15,23,42,0.75); border-radius: 10px; padding: 2px 10px; }
+    #itemRoulette .ir-desc:empty { display: none; }
+    @keyframes irWin { 0% { transform: scale(1.5); } 60% { transform: scale(0.95); } 100% { transform: scale(1.12); } }
+
+    .comic-hit { position: fixed; z-index: 32; pointer-events: none; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); font-family: 'Black Han Sans', 'Bangers', 'Arial Black', sans-serif; font-size: clamp(30px, 6vw, 54px); color: #fde047; letter-spacing: 0.02em;
+      -webkit-text-stroke: 3px #1e1b4b; text-shadow: 4px 4px 0 #ef4444, 7px 7px 0 #1e1b4b; padding: 14px 26px; animation: comicPop 0.8s cubic-bezier(.2,1.6,.4,1) forwards; }
+    .comic-hit::before { content: ''; position: absolute; inset: -6px -10px; z-index: -1; background: #fff; clip-path: polygon(50% 0%, 61% 22%, 86% 8%, 78% 34%, 100% 42%, 80% 56%, 94% 82%, 66% 72%, 54% 100%, 44% 76%, 16% 92%, 24% 64%, 0% 52%, 20% 38%, 8% 12%, 36% 24%); opacity: 0.95; }
+    .comic-big { font-size: clamp(38px, 8vw, 70px); color: #fb923c; }
+    .comic-crit { font-size: clamp(46px, 10vw, 92px); color: #fef08a; text-shadow: 5px 5px 0 #dc2626, 9px 9px 0 #1e1b4b; animation: comicPop 1.3s cubic-bezier(.2,1.6,.4,1) forwards; }
+    .comic-crit::before { background: #f43f5e; }
+    @keyframes comicPop { 0% { transform: translate(-50%, -50%) rotate(var(--rot)) scale(0.2); opacity: 0; } 18% { transform: translate(-50%, -50%) rotate(var(--rot)) scale(1.25); opacity: 1; } 32% { transform: translate(-50%, -50%) rotate(var(--rot)) scale(1); } 75% { opacity: 1; } 100% { transform: translate(-50%, -62%) rotate(var(--rot)) scale(1.05); opacity: 0; } }
+
+    .intro-caption-pop { animation: introCapPop 0.55s cubic-bezier(.2,1.5,.4,1); color: #fecaca !important; }
+    @keyframes introCapPop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+    #waterAlert { position: fixed; top: 30%; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none; font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(16px, 3vw, 24px); color: #fff;
+      background: linear-gradient(90deg, #1d4ed8, #dc2626); border: 3px solid #fff; border-radius: 16px; padding: 6px 16px; box-shadow: 0 0 24px rgba(220,38,38,0.7); animation: waterBlink 0.46s steps(2) infinite; white-space: nowrap; }
+    #waterAlert.hidden { display: none; }
+    @keyframes waterBlink { 0% { background: linear-gradient(90deg, #dc2626, #1d4ed8); } 100% { background: linear-gradient(90deg, #1d4ed8, #dc2626); } }
+
+    /* Mounts are picked in the city before every stage (MountPick); the lobby only launches. */
+    #lobbyMountGrid { display: flex !important; justify-content: center; }
+    #lobbyMountGrid .mount-choice, #mountSkillInfo { display: none !important; }
+    #lobbyMountGrid #launchOpenWorldBtn { min-width: 220px; flex-direction: row; gap: 10px; padding: 10px 22px; }
+    #mountPick { position: fixed; inset: 0; z-index: 40; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
+    #mountPick.hidden { display: none; }
+    #mountPick > * { pointer-events: auto; }
+    #mountPick .mp-top { text-align: center; background: rgba(15,23,42,0.72); border: 2px solid rgba(253,224,71,0.7); border-radius: 18px; padding: 6px 18px; }
+    #mountPick .mp-city { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 26px); color: #fff; }
+    #mountPick .mp-aff { font-weight: 900; font-size: clamp(12px, 1.9vw, 15px); color: #fde68a; }
+    #mountPick .mp-mid { position: absolute; top: 42%; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 2vw; pointer-events: none; }
+    #mountPick .mp-arrow { pointer-events: auto; width: clamp(54px, 9vw, 80px); height: clamp(54px, 9vw, 80px); border-radius: 9999px; font-size: clamp(26px, 4.5vw, 40px); color: #fff; background: rgba(15,23,42,0.6); border: 3px solid #fde047; box-shadow: 0 6px 16px rgba(0,0,0,0.45); }
+    #mountPick .mp-arrow:active { transform: scale(0.92); }
+    #mountPick .mp-card { width: min(640px, 96vw); background: linear-gradient(180deg, rgba(30,27,75,0.88), rgba(15,23,42,0.94)); border: 3px solid #fde047; border-radius: 22px; padding: 10px 16px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); color: #fff; }
+    #mountPick .mp-name { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(28px, 5.5vw, 46px); line-height: 1.05; display: flex; align-items: center; gap: 10px; }
+    #mountPick .mp-badge { font-family: inherit; font-size: clamp(12px, 2vw, 16px); background: #f59e0b; color: #451a03; border-radius: 10px; padding: 2px 10px; animation: tiBlink 1.2s infinite; }
+    #mountPick .mp-stats { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 8px; align-items: center; margin-top: 6px; font-weight: 900; font-size: clamp(12px, 2vw, 15px); }
+    #mountPick .mp-bar { height: 10px; border-radius: 6px; background: rgba(255,255,255,0.15); overflow: hidden; }
+    #mountPick .mp-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #22d3ee, #a3e635); transition: width 0.25s; }
+    #mountPick .mp-skill { margin-top: 6px; font-weight: 900; font-size: clamp(13px, 2.1vw, 16px); color: #fde68a; }
+    #mountPick .mp-skill small { display: block; color: #e2e8f0; font-weight: 700; font-size: clamp(11px, 1.8vw, 13px); }
+    #mountPick .mp-row { display: flex; gap: 8px; justify-content: center; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+    #mountPick .mp-chip { width: clamp(44px, 7vw, 56px); height: clamp(44px, 7vw, 56px); border-radius: 14px; font-size: clamp(22px, 3.6vw, 30px); background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.25); position: relative; }
+    #mountPick .mp-chip.on { background: rgba(253,224,71,0.3); border-color: #fde047; transform: scale(1.1); }
+    #mountPick .mp-chip.rec::after { content: '★'; position: absolute; top: -8px; right: -6px; font-size: 14px; color: #f59e0b; text-shadow: 0 0 4px #000; }
+    #mountPick .mp-go { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 24px); padding: 8px 26px; border-radius: 16px; background: linear-gradient(180deg, #34d399, #059669); color: #fff; border: 3px solid #ecfdf5; box-shadow: 0 5px 0 #065f46; margin-left: 6px; }
+    @media (max-height: 520px) {
+      #mountPick .mp-top { padding: 3px 12px; border-radius: 12px; max-width: 60vw; }
+      #mountPick .mp-city { font-size: 15px; } #mountPick .mp-aff { font-size: 11px; }
+      #mountPick .mp-card { position: absolute; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); width: min(48vw, 430px); padding: 6px 10px 8px; border-radius: 16px; }
+      #mountPick .mp-name { font-size: 22px; gap: 6px; } #mountPick .mp-badge { font-size: 11px; padding: 1px 6px; }
+      #mountPick .mp-stats { grid-template-columns: auto 1fr auto; gap: 1px 6px; font-size: 11px; margin-top: 3px; }
+      #mountPick .mp-bar { height: 7px; }
+      #mountPick .mp-skill { font-size: 12px; margin-top: 3px; } #mountPick .mp-skill small { display: none; }
+      #mountPick .mp-row { gap: 5px; margin-top: 5px; }
+      #mountPick .mp-chip { width: 38px; height: 38px; font-size: 20px; border-radius: 10px; }
+      #mountPick .mp-go { font-size: 16px; padding: 6px 14px; }
+      #mountPick .mp-mid { top: 40%; right: 50vw; padding: 0 1vw; }
+      #mountPick .mp-arrow { width: 50px; height: 50px; font-size: 24px; }
+    }
+</style>
 </head>
 <body class="text-white antialiased">
   <div id="viewport3D"></div>
@@ -592,7 +671,7 @@
         <span class="px-2 py-0.5 rounded-lg bg-amber-400/20 border border-amber-300/60 text-[10px] font-arcade text-amber-300 shrink-0">AUTO RANDOM</span>
       </div>
 
-      <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 items-stretch">
+      <div id="lobbyMountGrid" class="grid grid-cols-3 sm:grid-cols-6 gap-2 items-stretch">
         <button id="pickMount-car" data-mount="car" type="button" class="mount-choice active rounded-2xl p-2 flex flex-col justify-between"
                 data-tip-ko="🏎️ 오픈카 (❤️×4): 최고속 V8 트윈터보 · 공중 배럴롤 스핀 타격"
                 data-tip-en="🏎️ Roadster (❤️×4): V8 Twin-Turbo · Aerial Barrel-Roll Slam">
@@ -763,6 +842,16 @@
       <button id="cruiseSkipBtn" type="button" class="mt-1.5 text-[11px] font-arcade text-amber-200/90 px-2 py-0.5 rounded-full border border-amber-200/40 bg-slate-900/60">SKIP ▶▶</button>
     </div>
   </div>
+  <div id="mountPick" class="hidden">
+    <div class="mp-top"><div class="mp-city" data-mp-city>🌏</div><div class="mp-aff" data-mp-aff></div></div>
+    <div class="mp-mid"><button type="button" class="mp-arrow" id="mpPrev">◀</button><button type="button" class="mp-arrow" id="mpNext">▶</button></div>
+    <div class="mp-card">
+      <div class="mp-name"><span data-mp-name>🏎️</span><span class="mp-badge hidden" data-mp-badge>★</span></div>
+      <div class="mp-stats" data-mp-stats></div>
+      <div class="mp-skill" data-mp-skill></div>
+      <div class="mp-row" data-mp-row></div>
+    </div>
+  </div>
   <div id="warningOverlay" class="hidden">
     <div class="warn-band top"></div><div class="warn-band bot"></div>
     <div class="warn-word relative">WARNING</div>
@@ -887,11 +976,11 @@
     </div>
     <div id="mActionPad" class="mobile-ctl hidden fixed bottom-36 right-2 grid-cols-2 gap-2 pointer-events-auto">
       <button id="mBoostBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⚡</button>
-      <button id="mJumpBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⬆</button>
+      <button id="mJumpBtn" type="button" class="action-red-btn w-[4.6rem] h-[4.6rem] rounded-full select-none" aria-label="ACTION"><span class="arb-core"></span></button>
       <button id="mBrakeBtn" type="button" class="gold-btn col-span-2 h-11 rounded-2xl font-arcade text-sm select-none">▼</button>
       <button id="mGasBtn" type="button" class="hidden gold-btn col-span-2 h-12 rounded-2xl font-arcade text-sm select-none">GO</button>
     </div>
-    <!-- Desktop skill gauge (not a button): ← + → together, or E -->
+    <!-- Skill gauge (not a button): jump, then SPACE / red button at the apex (E also works) -->
     <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">← + →</span></div>
 
     <!-- First-run coach -->

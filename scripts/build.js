@@ -70,7 +70,7 @@ if (fs.existsSync(twBin)) {
 const listFiles = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((d) =>
   d.isDirectory() ? listFiles(path.join(dir, d.name)) : [path.join(dir, d.name).split(path.sep).join('/')]);
 const precache = ['./', './index.html', './manifest.json', './firebase-config.js', './icons/icon-192.png', './icons/icon-512.png']
-  .concat(['vendor', 'assets'].filter((d) => fs.existsSync(path.join(root, d))).flatMap(listFiles).filter((f) => !/\.md$/.test(f) && !/^assets\/osm\//.test(f)).map((f) => './' + f));
+  .concat(['vendor', 'assets'].filter((d) => fs.existsSync(path.join(root, d))).flatMap(listFiles).filter((f) => !/\.md$/.test(f) && !/^assets\/(osm|music)\//.test(f)).map((f) => './' + f));
 const swPath = path.join(root, 'sw.js');
 const swSrc = fs.readFileSync(swPath, 'utf8');
 const buildTag = require('crypto').createHash('sha1').update(html).digest('hex').slice(0, 10);

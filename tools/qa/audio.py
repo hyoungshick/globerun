@@ -32,7 +32,7 @@ with sync_playwright() as p:
     pg = b.new_page(); logs=[]
     pg.on('pageerror', lambda e: logs.append(str(e)))
     pg.goto(BASE + '?notitle&gfx=low'); pg.wait_for_timeout(3000)
-    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); window.__qaSkipFlow = true")
+    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); window.__qaSkipFlow = true; window.__qaSkipPick = true")
     pg.mouse.click(5, 5)
     print(json.dumps(pg.evaluate(JS), indent=0))
     print(logs[:5]); b.close()

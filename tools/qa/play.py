@@ -23,7 +23,7 @@ with sync_playwright() as p:
     pg.on('console', lambda m: errors.append(f'[{m.type}] {m.text}') if m.type in ('error', 'warning') else None)
     pg.on('pageerror', lambda e: errors.append(f'[pageerror] {e}'))
     pg.goto(BASE + '?notitle&gfx=high')
-    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1')")
+    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); window.__qaSkipPick = true")
     pg.wait_for_timeout(5000)
     pg.screenshot(path=f'{out}/01_lobby.png')
     if city >= 0:

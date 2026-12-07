@@ -10,7 +10,7 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: logs.append(f'[pageerror] {e}'))
     pg.on('console', lambda m: logs.append(f'[{m.type}] {m.text}') if m.type=='error' and 'TUNNEL' not in m.text else None)
     pg.goto(BASE + '?notitle&gfx=high')
-    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); window.__qaSkipFlow = true")
+    pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); window.__qaSkipFlow = true; window.__qaSkipPick = true")
     pg.wait_for_timeout(4000)
     pg.click('#launchOpenWorldBtn')
     for _ in range(80):

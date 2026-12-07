@@ -222,7 +222,7 @@
         if (this.level < 0.02) return;
         u.uDamage.value = Math.min(0.9, u.uDamage.value + this.red);
         u.uDesat.value = Math.min(0.6, u.uDesat.value + this.desat);
-        u.uVignette.value = Math.min(0.75, u.uVignette.value + this.vig);
+        u.uVignette.value = Math.min(0.6, u.uVignette.value + this.vig);
         u.uChroma.value = u.uChroma.value + this.chroma;
       },
 
@@ -268,7 +268,8 @@
           enterBossIntroCutscene();
           return;
         }
-        this.beginCruise();
+        if (window.__qaSkipPick) { this.beginCruise(); return; }
+        MountPick.open(() => this.beginCruise());
       },
 
       _showCityWorld() {
@@ -285,7 +286,7 @@
         this.active = true;
         this.phase = app.phase = 'cruise';
         this.t = 0; this.voiceT = {};
-        this.boss = world.boss;
+        this.boss = world.boss || this.boss;
         world.boss = null;
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
         (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
@@ -318,6 +319,8 @@
       beginWarning() {
         this.phase = app.phase = 'warning';
         this.t = 0;
+        this.placed = false;
+        this._placeMonsterAhead();
         const banner = document.getElementById('cruiseBanner');
         if (banner) banner.classList.add('hidden');
         const w = document.getElementById('warningOverlay');
@@ -349,38 +352,47 @@
         ss.duckMusic(0.6, 2.0);
       },
 
-      // Put the monster on a street 60..120 m ahead of the player, then run the rampage cinematic.
+      // Put the monster on a street about 85 m ahead (it shows up in view while the player is
+      // still driving), with its rampage victims lined up.
+      _placeMonsterAhead() {
+        const b = this.boss;
+        if (!b) return;
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        let best = null, bestScore = Infinity;
+        world.edges.forEach((e, i) => {
+          if (e.isBridge || e.len < 40) return;
+          const mx = e.ax + e.dx * 0.3, mz = e.az + e.dz * 0.3;
+          const vx = mx - app.px, vz = mz - app.pz;
+          const d = Math.hypot(vx, vz);
+          const ahead = (vx * fx + vz * fz) / Math.max(1, d);
+          const score = Math.abs(d - 85) + (ahead < 0.2 ? 400 : 0) - ahead * 30;
+          if (score < bestScore) { bestScore = score; best = i; }
+        });
+        if (best != null) {
+          const e = world.edges[best];
+          b.edgeIdx = best; b.t = 0.22; b.dir = 1;
+          b.x = e.ax + e.dx * 0.22; b.z = e.az + e.dz * 0.22;
+          b.yaw = Math.atan2(e.dx, e.dz);
+          if (b.mesh) { b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw; }
+          const prevBoss = world.boss; world.boss = b;
+          (world.rampageVictims || []).forEach((v) => { if (v.mesh && v.mesh.parent) v.mesh.parent.remove(v.mesh); });
+          spawnVillainRampageDemoActors(cityWorldGroup, e);
+          world.boss = prevBoss;
+        }
+        if (b.mesh) b.mesh.visible = true;
+        this.placed = true;
+      },
+
       startRampage() {
         const w = document.getElementById('warningOverlay');
         if (w) w.classList.add('hidden');
         const cb = document.getElementById('cruiseBanner');
         if (cb) cb.classList.add('hidden');
         document.body.classList.remove('phase-cruise');
+        if (!this.placed) this._placeMonsterAhead();
         world.boss = this.boss;
-        const b = world.boss;
-        if (b) {
-          const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
-          let best = null, bestScore = Infinity;
-          world.edges.forEach((e, i) => {
-            if (e.isBridge || e.len < 40) return;
-            const mx = e.ax + e.dx * 0.3, mz = e.az + e.dz * 0.3;
-            const vx = mx - app.px, vz = mz - app.pz;
-            const d = Math.hypot(vx, vz);
-            const ahead = (vx * fx + vz * fz) / Math.max(1, d);
-            const score = Math.abs(d - 85) + (ahead < 0.2 ? 400 : 0) - ahead * 30;
-            if (score < bestScore) { bestScore = score; best = i; }
-          });
-          if (best != null) {
-            const e = world.edges[best];
-            b.edgeIdx = best; b.t = 0.22; b.dir = 1;
-            b.x = e.ax + e.dx * 0.22; b.z = e.az + e.dz * 0.22;
-            b.yaw = Math.atan2(e.dx, e.dz);
-            if (b.mesh) { b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw; }
-            (world.rampageVictims || []).forEach((v) => { if (v.mesh && v.mesh.parent) v.mesh.parent.remove(v.mesh); });
-            spawnVillainRampageDemoActors(cityWorldGroup, e);
-          }
-          if (b.mesh) b.mesh.visible = true;
-        }
+        // Keep the player's momentum: after the cutscene the chase resumes at this speed.
+        this.savedSpeed = app.speed;
         app.speed = 0; PhysicsArena.vx = 0; PhysicsArena.vz = 0; PhysicsArena.vLat = 0;
         this.phase = app.phase = 'intro';
         this.t = 0;
@@ -406,9 +418,10 @@
         app.stageStartMs = performance.now();
         const el = document.getElementById('countdownOverlay');
         if (el) setTimeout(() => el.classList.add('hidden'), 650);
-        // Perfect start: throttle held right at GO.
+        // Rolling start: on the gas and at the countdown speed cap at GO = launch boost.
         const up = app.keys.up || app.touch.up || app.autoGas;
-        if (up && app.throttleHoldSec < 0.9) {
+        const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
+        if (up && app.speed >= cap * 0.8) {
           app.boostTimer = Math.max(app.boostTimer || 0, 0.9);
           app.speed = Math.max(app.speed, 18);
           FXPool.addFloatingText(app.lang === 'en' ? '🚀 PERFECT START!' : '🚀 퍼펙트 스타트!', '#fde047');
@@ -438,11 +451,15 @@
           if (this.t >= this.cruiseDur) this.beginWarning();
         } else if (this.phase === 'warning') {
           this.t += rawDt;
-          app.speed *= Math.exp(-rawDt * 2.2);
+          // The player keeps driving; the monster idles ahead until the cutscene cuts in.
+          if (this.boss && this.boss.mesh && typeof BossLife !== 'undefined') BossLife.animate(this.boss, rawDt, performance.now() * 0.001);
           if (this.t >= 2.6) this.startRampage();
         } else if (this.phase === 'countdown') {
           if (app.mode !== 'driving') return;
           this.t += rawDt;
+          // Rolling start: keep moving, but hold back until GO.
+          const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
+          if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, rawDt * 3);
           const step = Math.floor(this.t / 0.9);
           if (step !== this.countStep) {
             this.countStep = step;
@@ -461,9 +478,9 @@
       },
 
       // True while the timer and the monster are on hold.
-      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training'; },
+      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training' || app.phase === 'trainchase'; },
       holdsBoss() { return app.phase === 'countdown' || app.phase === 'training'; },
-      holdsThrottle() { return app.phase === 'countdown' || app.phase === 'warning'; },
+      holdsThrottle() { return false; },
 
       abort() {
         // Leaving a stage mid-flow (exit / retry): restore the monster reference.
@@ -702,10 +719,151 @@
     // ------------------------------------------------------------------------
     // Training run on the training ground (TUTORIAL_CITY): five short drills,
     // each completed by actually doing it. No clock, no damage.
+    // Pick a mount in the city before every stage: the chosen mount stands on the start road
+    // under a slow orbit camera. Each city favours one mount (+1 heart, +40 BP at the start).
+    const CITY_MOUNT_AFFINITY = {
+      'seoul-yeouido': ['car', '한강변 넓은 대로', 'Wide Han River boulevards'],
+      'seoul-gwanghwamun': ['horse', '궁궐 광장과 옛 골목', 'Palace plazas and old lanes'],
+      'busan-haeundae': ['hippo', '해변과 바다', 'Beach and open sea'],
+      'tokyo-minato': ['bike', '촘촘한 좁은 골목', 'Tight narrow streets'],
+      'shanghai-bund': ['car', '강변 대로 와이탄', 'Riverside Bund boulevard'],
+      'paris-eiffel': ['bike', '파리 골목과 다리', 'Paris lanes and bridges'],
+      'london-westminster': ['horse', '근위 기마대의 도시', 'Home of the Household Cavalry'],
+      'nyc-manhattan': ['car', '바둑판 애비뉴', 'Grid avenues'],
+      'rome-colosseum': ['horse', '검투사의 도시', 'City of gladiators'],
+      'san-francisco-gg': ['dino', '언덕과 큰 점프', 'Hills and big jumps'],
+      'tuscany-countryside': ['horse', '비포장 시골길', 'Dirt country roads'],
+      'singapore-marina': ['hippo', '마리나 베이 물길', 'Marina Bay waterways'],
+      'dubai-downtown': ['car', '초고속 하이웨이', 'High-speed highways'],
+      'cairo-giza': ['dino', '사막과 피라미드', 'Desert and pyramids'],
+      'cape-town': ['hippo', '항구와 대서양', 'Harbour and the Atlantic'],
+      'rio-copacabana': ['bike', '해변 산책로', 'Beachfront promenade'],
+      'sydney-harbour': ['hippo', '시드니 하버', 'Sydney Harbour']
+    };
+    const MOUNT_NAMES_EN = { car: 'Sports Roadster', bike: 'Road Bike', horse: 'Thoroughbred', hippo: 'Amphibious Hippo', dino: 'Velociraptor' };
+
+    const MountPick = {
+      active: false, idx: 0, ids: ['car', 'bike', 'horse', 'hippo', 'dino'], orbit: 0, onDone: null, ring: null,
+
+      affinity() { return CITY_MOUNT_AFFINITY[app.activeCity && app.activeCity.id] || null; },
+
+      open(onDone) {
+        this.onDone = onDone;
+        this.active = true;
+        this.idx = Math.max(0, this.ids.indexOf(app.mountId));
+        this.orbit = app.heading + Math.PI * 0.85;
+        if (world.boss) StageFlow.boss = world.boss;
+        world.boss = null;
+        if (StageFlow.boss && StageFlow.boss.mesh) StageFlow.boss.mesh.visible = false;
+        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        StageFlow._showCityWorld();
+        app.mode = 'mountPick'; app.phase = 'pick'; app.speed = 0;
+        document.getElementById('drivingHud').classList.add('hidden');
+        if (!this.ring) {
+          this.ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.75, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.75, depthWrite: false }));
+        }
+        cityWorldGroup.add(this.ring);
+        this.ring.position.set(app.px, 0.06, app.pz);
+        this._buildRow();
+        this._sync(true);
+        document.getElementById('mountPick').classList.remove('hidden');
+      },
+
+      _buildRow() {
+        const row = document.querySelector('#mountPick [data-mp-row]');
+        const aff = this.affinity();
+        row.innerHTML = this.ids.map((id, i) => `<button type="button" class="mp-chip${aff && aff[0] === id ? ' rec' : ''}" data-i="${i}">${MOUNTS[id].emoji}</button>`).join('') +
+          `<button type="button" class="mp-go" id="mpGo">${app.lang === 'en' ? 'GO ▶' : '출격 ▶'}</button>`;
+        row.querySelectorAll('.mp-chip').forEach((b) => b.addEventListener('click', () => { this.idx = +b.dataset.i; this._sync(); }));
+        row.querySelector('#mpGo').addEventListener('click', () => this.confirm());
+      },
+
+      step(d) { if (!this.active) return; this.idx = (this.idx + d + this.ids.length) % this.ids.length; this._sync(); },
+
+      _sync(silent) {
+        const id = this.ids[this.idx], m = MOUNTS[id], en = app.lang === 'en';
+        pickMount(id, !silent);
+        const aff = this.affinity(), match = aff && aff[0] === id;
+        const city = app.activeCity;
+        const root = document.getElementById('mountPick');
+        root.querySelector('[data-mp-city]').textContent = `${city.flag || '🌏'} ${getCityDisplayName(city)} · ${en ? 'CHOOSE YOUR RIDE' : '탈것 선택'}`;
+        root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️ and +40 BP` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 시작 BP +40`) : '';
+        root.querySelector('[data-mp-name]').textContent = `${m.emoji} ${en ? MOUNT_NAMES_EN[id] : m.name}`;
+        const badge = root.querySelector('[data-mp-badge]');
+        badge.classList.toggle('hidden', !match);
+        badge.textContent = en ? '★ CITY MATCH' : '★ 도시 궁합';
+        const pct = (v, lo, hi) => Math.round(18 + 82 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
+        const hearts = m.maxHearts + (match ? 1 : 0);
+        const rows = [
+          [en ? 'SPEED' : '속도', pct(m.maxKmh, 145, 196), `${m.maxKmh} km/h`],
+          [en ? 'HEARTS' : '체력', pct(hearts, 2.5, 6), '❤️'.repeat(hearts)],
+          [en ? 'HANDLING' : '핸들링', pct(m.turnRate, 2.7, 3.6), ''],
+          [en ? 'JUMP' : '점프', pct(m.jumpVel, 9.5, 15), m.maxAirJumps ? (en ? 'double' : '2단') : ''],
+          [en ? 'POWER' : '파워', pct(m.massFactor, 0.95, 1.5), ''],
+          [en ? 'WATER' : '물', pct(m.shallowWaterMult, 0.6, 1.6), id === 'hippo' ? (en ? 'swims' : '수영') : '']
+        ];
+        root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w, t]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div><span>${t}</span>`).join('');
+        const sk = MOUNT_SKILLS[id];
+        root.querySelector('[data-mp-skill]').innerHTML = sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '';
+        root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
+      },
+
+      onKey(code) {
+        if (code === 'ArrowLeft' || code === 'KeyA') this.step(-1);
+        else if (code === 'ArrowRight' || code === 'KeyD') this.step(1);
+        else if (code === 'Space' || code === 'Enter') this.confirm();
+      },
+
+      update(rawDt) {
+        this.orbit += rawDt * 0.45;
+        const m = MOUNTS[app.mountId];
+        const r = 7.4 + m.camHeight * 1.1;
+        playerRoot.position.set(app.px, 0.04, app.pz);
+        playerRoot.rotation.set(0, app.heading, 0);
+        camera.fov = 50; camera.updateProjectionMatrix();
+        // Aim below the mount so it sits in the upper half of the frame, above the info card.
+        camera.position.set(app.px + Math.sin(this.orbit) * r, m.camHeight * 0.8 + 1.6, app.pz + Math.cos(this.orbit) * r);
+        if (window.innerHeight < 520) {
+          // Landscape phone: the card sits on the right, so frame the mount in the left half.
+          const rx = Math.cos(this.orbit), rz = -Math.sin(this.orbit);
+          camera.lookAt(app.px + rx * 2.8, m.lookY * 0.55, app.pz + rz * 2.8);
+        } else {
+          camera.lookAt(app.px, m.lookY * 0.45 - 1.1, app.pz);
+        }
+        if (this.ring) { this.ring.rotation.y += rawDt; this.ring.material.opacity = 0.55 + 0.25 * Math.sin(performance.now() * 0.004); }
+      },
+
+      confirm() {
+        if (!this.active) return;
+        this.active = false;
+        document.getElementById('mountPick').classList.add('hidden');
+        if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
+        const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
+        app.affinityMatch = !!match;
+        app.maxHearts = m.maxHearts + (match ? 1 : 0);
+        app.hearts = app.maxHearts;
+        app.boostGauge = match ? 40 : 16;
+        renderTopRightHearts();
+        renderSegmentedBoostBar(app.boostGauge, false);
+        if (typeof savePbRecords === 'function') savePbRecords();
+        SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
+        if (match) setTimeout(() => FXPool.addFloatingText(app.lang === 'en' ? '★ CITY MATCH! +1 ❤️ +40 BP' : '★ 도시 궁합 보너스! 하트 +1, BP +40', '#fde047'), 600);
+        const f = this.onDone; this.onDone = null;
+        if (f) f();
+      },
+
+      cancel() {
+        this.active = false;
+        const el = document.getElementById('mountPick'); if (el) el.classList.add('hidden');
+        if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
+      }
+    };
+
+
     const TrainingRun = {
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, okT: 0, props: [], prevCity: null, seenL: 0, seenR: 0, dummyHp0: 0,
-      STEPS: ['gas', 'steer', 'jump', 'dash', 'skill'],
+      STEPS: ['gas', 'steer', 'jump', 'skill', 'side', 'dash', 'monster'],
 
       done() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
 
@@ -746,12 +904,15 @@
       _text() {
         const en = app.lang === 'en', touch = CoachTutorial.isTouch(), sk = MountSkills.def();
         const auto = app.autoGas;
+        const act = touch ? '🔴' : 'SPACE';
         return [
-          { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'You accelerate automatically. Get up to speed!' : '가속은 자동입니다. 속도를 올려 보세요!') : (en ? 'Hold ▲ to accelerate.' : '▲를 눌러 가속하세요.')) : (en ? 'Hold ↑ to accelerate.' : '↑를 누르고 있으면 가속합니다.') },
+          { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'You accelerate automatically. Get up to speed!' : '가속은 자동입니다. 속도를 올려 보세요!') : (en ? 'Hold ▲ to accelerate.' : '▲를 눌러 가속하세요.')) : (en ? 'Hold ↑ to accelerate.' : '↑ 키를 눌러 가속하세요.') },
           { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left, then right.' : '왼쪽, 오른쪽으로 방향을 틀어 보세요.' },
-          { b: touch ? '⬆' : 'SPACE', m: en ? 'Jump over the barrier!' : '앞의 장애물을 점프로 넘으세요!' },
-          { b: touch ? '⚡' : 'SPACE ×2', m: touch ? (en ? 'Hold ⚡ to DASH into the target!' : '⚡를 눌러 대시! 표적을 들이받으세요!') : (en ? 'Double-tap & hold SPACE to DASH into the target!' : '스페이스를 두 번 눌러 대시! 표적을 들이받으세요!') },
-          { b: touch ? '◀+▶' : '←+→', m: en ? `Press both together: skill ${sk.icon} ${sk.en}` : `양쪽을 동시에! 스킬 ${sk.icon} ${sk.ko}` }
+          { b: act, m: en ? `JUMP: tap ${act} once and clear the barrier!` : `점프: ${act}를 한 번! 앞의 장애물을 넘으세요.` },
+          { b: `${act} → ${act}`, m: en ? `SKILL ${sk.icon} ${sk.en}: jump, then press ${act} again at the very top. Yellow ring = now, white = PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: 점프한 뒤 가장 높은 곳에서 ${act} 한 번 더! 노란 테두리면 지금, 하얀 빛이면 퍼펙트.` },
+          { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'SIDE DASH: double-tap a direction to dodge sideways. Near the monster it becomes a SIDE RAM.' : '측면 대시: 방향을 빠르게 두 번! 옆으로 피하고, 몬스터 옆에서 쓰면 측면 박치기가 됩니다.' },
+          { b: touch ? '⚡' : 'SPACE ×2', m: touch ? (en ? 'DASH: hold ⚡ and ram the target!' : '대시: ⚡를 누르고 있으면 돌진! 표적을 들이받으세요.') : (en ? 'DASH: double-tap & hold SPACE, ram the target!' : '대시: SPACE를 두 번 누르고 유지! 표적을 들이받으세요.') },
+          { b: '🎯', m: en ? 'Practice monster! Chase it and ram it down. It will not fight back.' : '연습용 몬스터 등장! 뒤쫓아 들이받아 쓰러뜨리세요. 반격하지 않습니다.' }
         ][this.step];
       },
 
@@ -759,11 +920,11 @@
         const el = document.getElementById('trainingPanel');
         if (!el) return;
         const en = app.lang === 'en';
-        el.querySelector('[data-tp-title]').textContent = en ? `TRAINING ${this.step + 1}/5` : `훈련 ${this.step + 1}/5`;
+        el.querySelector('[data-tp-title]').textContent = en ? `TRAINING ${this.step + 1}/${this.STEPS.length}` : `훈련 ${this.step + 1}/${this.STEPS.length}`;
         const tx = this._text();
         if (tx) { el.querySelector('[data-tp-badge]').textContent = tx.b; el.querySelector('[data-tp-msg]').textContent = tx.m; }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('');
-        const hi = { 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mBoostBtn'], 4: ['mLeftBtn', 'mRightBtn'] }[this.step] || [];
+        const hi = { 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mBoostBtn'] }[this.step] || [];
         ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       },
 
@@ -798,22 +959,120 @@
       },
 
       _enterStep(i) {
-        this.step = i; this.t = 0;
+        this.step = i; this.t = 0; this.sideN = 0;
         this._clearProps();
-        const key = ['tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_skill'][i];
-        if (i > 0) setTimeout(() => { if (this.active && this.step === i) HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }); }, 900);
+        const key = ['tut_gas', 'tut_steer', 'tut_jump', 'tut_skill', null, 'tut_dash', null][i];
+        if (i > 0 && key) setTimeout(() => { if (this.active && this.step === i) HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }); }, 900);
         if (i === 1) {
           this.seenL = this.seenR = 0;
           [16, 28, 40].forEach((d, k) => { const p = this._ahead(d, k % 2 ? 2.2 : -2.2); this._cone(p.x, p.z); });
         } else if (i === 2) {
           this._barrier(this._ahead(Math.max(26, Math.abs(app.speed) * 1.4), 0));
         } else if (i === 3) {
+          MountSkills.cdLeft = 0;
+        } else if (i === 4) {
+          // Two cone gates on alternating sides to dodge with the side dash.
+          [22, 40].forEach((d) => { const p = this._ahead(d, 0); this._cone(p.x, p.z); });
+        } else if (i === 5) {
           app.boostGauge = Math.max(app.boostGauge, 70);
           this._placeDummy();
-        } else if (i === 4) {
-          MountSkills.cdLeft = 0;
+        } else if (i === 6) {
+          this._startMonster();
         }
         this._render();
+      },
+
+      // Final drill: a WARNING, then the turtle as an obvious practice dummy (bullseye targets,
+      // no weapons, slow) that drives off and has to be chased down and rammed out.
+      _startMonster() {
+        const b = StageFlow.boss;
+        if (world.boss) { world.boss = null; if (b && b.mesh) b.mesh.visible = false; }
+        const w = document.getElementById('warningOverlay');
+        const sub = document.getElementById('warningSub');
+        if (sub) sub.textContent = app.lang === 'en' ? 'PRACTICE MONSTER · TRAINING ONLY' : '연습용 몬스터 · 훈련 전용';
+        if (w) { w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run'); }
+        StageFlow._siren();
+        HQVoice.say('warning', { prio: 2, cd: 0 });
+        this.monsterT = 0; this.monsterLive = false;
+      },
+
+      _releaseMonster(again) {
+        const w = document.getElementById('warningOverlay');
+        if (w) w.classList.add('hidden');
+        const sub = document.getElementById('warningSub');
+        if (sub) sub.textContent = 'MONSTER DETECTED';
+        const b = StageFlow.boss;
+        if (!b) { this._ok(); return; }
+        // Nearest road point about 40 m ahead of the player (sampled along every edge).
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        let best = null, bestT = 0.3, bestScore = Infinity;
+        world.edges.forEach((e, k) => {
+          if (e.isBridge || e.len < 20) return;
+          for (let t = 0.1; t <= 0.9; t += 0.1) {
+            const vx = e.ax + e.dx * t - app.px, vz = e.az + e.dz * t - app.pz, d = Math.hypot(vx, vz);
+            const ahead = (vx * fx + vz * fz) / Math.max(1, d);
+            const score = Math.abs(d - 40) + (ahead < 0.2 ? 200 : 0) - ahead * 20;
+            if (score < bestScore) { bestScore = score; best = k; bestT = t; }
+          }
+        });
+        if (best != null) {
+          const e = world.edges[best];
+          // Drive away from the player along the edge.
+          const away = ((e.dx * fx + e.dz * fz) >= 0) ? 1 : -1;
+          b.edgeIdx = best; b.t = bestT; b.dir = away;
+          b.x = e.ax + e.dx * bestT; b.z = e.az + e.dz * bestT; b.yaw = Math.atan2(e.dx * away, e.dz * away);
+        }
+        b.practice = true; b.defeated = false;
+        b.hp = b.maxHp = 150;
+        b.stunTimer = 0; b.escapeSurgeTimer = 0; b.dashTimer = 0; b.weaponCooldown = 99;
+        if (b.mesh) {
+          b.mesh.visible = true; b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
+          this._dressDummy(b.mesh);
+        }
+        world.boss = b;
+        app.phase = 'trainchase';
+        document.body.classList.add('tut-monster');
+        this.monsterLive = true; this.relockT = 0;
+        if (!again) FXPool.addFloatingText(app.lang === 'en' ? '🎯 CHASE IT DOWN!' : '🎯 쫓아가서 들이받아!', '#fde047');
+      },
+
+      // Bullseye boards and a TRAINING flag so the turtle reads as a practice target.
+      _dressDummy(mesh) {
+        if (mesh.userData.dummyDressed) return;
+        mesh.userData.dummyDressed = true;
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const x = c.getContext('2d');
+        [60, 46, 32, 18, 7].forEach((r, k) => { x.fillStyle = k % 2 ? '#ffffff' : '#ef4444'; x.beginPath(); x.arc(64, 64, r, 0, Math.PI * 2); x.fill(); });
+        const tex = new THREE.CanvasTexture(c);
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+        [[0, 1.9, -2.4, 0], [1.7, 1.6, 0, Math.PI / 2], [-1.7, 1.6, 0, -Math.PI / 2]].forEach(([px, py, pz, ry]) => {
+          const m = new THREE.Mesh(new THREE.CircleGeometry(0.8, 28), mat);
+          m.position.set(px, py, pz); m.rotation.y = ry + (pz < 0 ? Math.PI : 0);
+          mesh.add(m);
+        });
+        const fc = document.createElement('canvas'); fc.width = 256; fc.height = 64;
+        const fx = fc.getContext('2d');
+        fx.fillStyle = '#facc15'; fx.fillRect(0, 0, 256, 64);
+        fx.fillStyle = '#111827'; fx.font = '900 34px Arial Black, sans-serif'; fx.textAlign = 'center'; fx.textBaseline = 'middle';
+        fx.fillText(app.lang === 'en' ? 'PRACTICE' : '연습용', 128, 34);
+        const flag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(fc), depthTest: false }));
+        flag.scale.set(3.2, 0.8, 1); flag.position.set(0, 4.6, 0);
+        mesh.add(flag);
+      },
+
+      onDummyDown() {
+        const b = world.boss;
+        this.monsterLive = false;
+        if (b) {
+          b.defeated = true;
+          if (typeof shatterBossIntoPieces === 'function') shatterBossIntoPieces(b);
+          FXPool.spawnBurst(b.x, 1.6, b.z, 0xfde047, 50);
+          FXPool.spawnShockwave(b.x, 0.3, b.z, 0x38bdf8, 16);
+        }
+        SoundStudio.playCatastrophicBossShatter && SoundStudio.playCatastrophicBossShatter();
+        FXPool.addFloatingText(app.lang === 'en' ? '🏆 PRACTICE MONSTER DOWN!' : '🏆 연습용 몬스터 격파!', '#fde047');
+        world.boss = null;
+        this._ok();
       },
 
       // The Tongyeong turtle monster parks on the road ahead as a ram target.
@@ -839,7 +1098,12 @@
       notify(evt) {
         if (!this.active || this.okT > 0) return;
         if (this.step === 2 && evt === 'jump') this._ok();
-        else if (this.step === 4 && evt === 'skill') this._ok();
+        else if (this.step === 3 && evt === 'skill') this._ok();
+        else if (this.step === 4 && evt === 'side') {
+          this.sideN = (this.sideN || 0) + 1;
+          if (this.sideN >= 2) this._ok();
+          else FXPool.addFloatingText(app.lang === 'en' ? 'One more, other side!' : '한 번 더, 반대쪽으로!', '#67e8f9');
+        }
       },
 
       update(rawDt) {
@@ -848,7 +1112,7 @@
         app.hearts = app.maxHearts;
         if (this.okT > 0) {
           this.okT -= rawDt;
-          if (this.okT <= 0) { if (this.step >= 4) this.finish(); else this._enterStep(this.step + 1); }
+          if (this.okT <= 0) { if (this.step >= this.STEPS.length - 1) this.finish(); else this._enterStep(this.step + 1); }
           return;
         }
         const left = app.keys.left || app.touch.left, right = app.keys.right || app.touch.right;
@@ -859,12 +1123,28 @@
           if (right && !left) this.seenR += rawDt;
           if (this.seenL > 0.25 && this.seenR > 0.25) this._ok();
         } else if (this.step === 3) {
+          MountSkills.cdLeft = Math.min(MountSkills.cdLeft, 1.2);  // keep retrying cheap
+        } else if (this.step === 5) {
           const b = world.boss;
           if (b && b.hp < this.dummyHp0) { this._ok(); }
           else if (b && Math.hypot(b.x - app.px, b.z - app.pz) > 70 && this.t > 3) this._placeDummy();
           if (app.boostGauge < 35 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 70;
+        } else if (this.step === 6) {
+          if (!this.monsterLive) {
+            this.monsterT += rawDt;
+            if (this.monsterT >= 2.4 && world.boss == null && StageFlow.boss && !StageFlow.boss.defeated) this._releaseMonster();
+          } else {
+            const b = world.boss;
+            if (app.boostGauge < 30 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 60;
+            this.relockT = (this.relockT || 0) + rawDt;
+            if (b && this.relockT > 8 && Math.hypot(b.x - app.px, b.z - app.pz) > 150) {  // lost it: bring it back in front
+              this.relockT = 0; this._releaseMonster(true);
+            }
+          }
+          return;  // the practice chase has no time limit
         }
-        if (this.t > 25 && this.step !== 4) this._ok();  // never leave anyone stuck
+        if (this.t > 25 && this.step !== 3 && this.step !== 6) this._ok();  // never leave anyone stuck
+        if (this.t > 40 && this.step === 3) this._ok();
       },
 
       finish() {
@@ -875,9 +1155,9 @@
         document.getElementById('trainingPanel').classList.add('hidden');
         const d = document.getElementById('trainingDone');
         const en = app.lang === 'en';
-        d.querySelector('[data-td-msg]').textContent = en ? 'You know the basics. Time for a real monster.' : '기본 조작 완료! 이제 진짜 괴물을 잡으러 갑시다.';
-        d.querySelector('[data-td-go]').textContent = en ? 'FIRST MISSION ▶' : '첫 임무 출격 ▶';
-        d.querySelector('[data-td-lobby]').textContent = en ? 'Back to globe' : '지구본으로';
+        d.querySelector('[data-td-msg]').textContent = en ? 'You know the basics. Pick the city for your first real monster.' : '기본 조작 완료! 첫 진짜 괴물을 잡을 도시를 고르세요.';
+        d.querySelector('[data-td-go]').textContent = en ? '🌏 CHOOSE A CITY ▶' : '🌏 출격할 도시 고르기 ▶';
+        d.querySelector('[data-td-lobby]').textContent = en ? 'Train again' : '훈련 다시 하기';
         d.classList.remove('hidden');
         app.paused = true;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
@@ -886,25 +1166,39 @@
       abort() {
         this.active = false;
         this._clearProps();
-        document.body.classList.remove('phase-training');
+        document.body.classList.remove('phase-training', 'tut-monster');
+        if (StageFlow.boss) StageFlow.boss.practice = false;
         ['trainingPanel', 'trainingDone'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
         ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
         if (app.activeCity && app.activeCity.isTutorial) app.activeCity = this.prevCity || GLOBE_CITIES[0];
       },
 
-      async goFirstMission() {
+      // After training the player picks the first city on the globe (later stages fly automatically).
+      goPickCity() {
         app.paused = false;
         const target = this.prevCity || GLOBE_CITIES[0];
         this.abort();
         app.activeCity = target;
-        focusGlobeOnCity(target, false, true);
-        await launchDiveIntoCity();
+        returnToEarthGlobe();
+        const en = app.lang === 'en';
+        setTimeout(() => {
+          if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(en ? '🌏 Spin the globe and tap a city!' : '🌏 지구본을 돌려 출격할 도시를 고르세요!');
+          const bar = document.getElementById('cityPickerBarWrap');
+          if (bar) { bar.classList.remove('pick-pulse'); void bar.offsetWidth; bar.classList.add('pick-pulse'); }
+        }, 300);
+      },
+
+      async retrain() {
+        app.paused = false;
+        document.getElementById('trainingDone').classList.add('hidden');
+        this.abort();
+        await this.start();
       },
 
       skip() {
         try { localStorage.setItem(this.KEY, '1'); localStorage.setItem(CoachTutorial.KEY, '1'); } catch (e) {}
         this.active = false;
-        this.goFirstMission();
+        this.goPickCity();
       }
     };
 
