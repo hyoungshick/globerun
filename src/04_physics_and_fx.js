@@ -32,55 +32,72 @@
         return sp;
       },
 
+      // Start road: one boost pad (with the DASH cue). The rest of the region gets boost pads
+      // and jump ramps spread over all roads; every pad is reusable after a short cooldown.
+      pads: [],
       buildOnStartingRoad(parentGroup, startEdge) {
         this.jumpPad = null;
         this.boostPad = null;
-        this.jumpDone = false;
+        this.jumpDone = true;
         this.boostDone = false;
         this.timer = 0;
+        this.pads = [];
         const cueEl = document.getElementById('openingSkillCue');
         if (cueEl) cueEl.classList.add('hidden');
-        if (!startEdge || startEdge.len < 65) return;
-
-        const ux = startEdge.dx / startEdge.len;
-        const uz = startEdge.dz / startEdge.len;
-        const yaw = Math.atan2(ux, uz);
-
-        // 1. Stunt Jump Ramp at +26m ahead of Player Start!
-        const jDist = Math.min(startEdge.len * 0.24, 28);
-        const jx = app.px + ux * jDist, jz = app.pz + uz * jDist;
-        const jGrp = new THREE.Group();
-        const rampMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.45, roughness: 0.3 });
-        const ramp = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.32, 3.6), rampMat);
-        ramp.position.set(0, 0.16, 0);
-        ramp.rotation.x = -0.14;
-        const stripeBar = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.18, 0.35), new THREE.MeshStandardMaterial({ map: Tex.hurdleStripe }));
-        stripeBar.position.set(0, 0.38, 1.5);
         const touchUi = CoachTutorial.isTouch();
-        const jSign = this.makeRoadBannerSprite(touchUi ? (app.lang === 'en' ? '⬆ TAP JUMP!' : '⬆ 점프 버튼!') : '⬆ [SPACE] JUMP!', '#38bdf8');
-        jSign.position.set(0, 3.6, 0);
-        jGrp.add(ramp, stripeBar, jSign);
-        jGrp.position.set(jx, 0.02, jz);
-        jGrp.rotation.y = yaw;
-        parentGroup.add(jGrp);
-        this.jumpPad = { group: jGrp, x: jx, z: jz, sign: jSign };
+        if (startEdge && startEdge.len >= 50) {
+          const ux = startEdge.dx / startEdge.len, uz = startEdge.dz / startEdge.len;
+          const bDist = Math.min(startEdge.len * 0.4, 34);
+          const bx = app.px + ux * bDist, bz = app.pz + uz * bDist;
+          const pad = this._makePad(parentGroup, 'boost', bx, bz, Math.atan2(ux, uz));
+          const bSign = this.makeRoadBannerSprite(touchUi ? (app.lang === 'en' ? '⚡ BOOST PAD' : '⚡ 부스트 패드') : '⚡ BOOST PAD', '#facc15');
+          bSign.position.set(0, 3.8, 0);
+          pad.group.add(bSign);
+          pad.sign = bSign;
+          this.boostPad = pad;
+        } else {
+          this.boostDone = true;
+        }
+        if (app.activeCity && app.activeCity.isTutorial) return;
+        const avoid = (world.items || []).map((it) => ({ x: it.x, z: it.z, r: 14 }));
+        if (this.boostPad) avoid.push({ x: this.boostPad.x, z: this.boostPad.z, r: 80 });
+        const spots = scatterRoadSpots(12, 95, 120, 31, avoid);
+        spots.forEach((sp, k) => {
+          const kind = (sp.edge.isNarrow || sp.edge.len < 40 || k % 2 === 0) ? 'boost' : 'jump';
+          this._makePad(parentGroup, kind, sp.x, sp.z, sp.yaw);
+        });
+      },
 
-        // 2. Golden Max-Boost Chevron Pad at +56m ahead of Player Start!
-        const bDist = Math.min(startEdge.len * 0.48, 58);
-        const bx = app.px + ux * bDist, bz = app.pz + uz * bDist;
-        const bGrp = new THREE.Group();
-        const padGlow = new THREE.Mesh(
-          new THREE.PlaneGeometry(5.8, 6.5).rotateX(-Math.PI / 2),
-          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.55, depthWrite: false })
-        );
-        padGlow.position.y = 0.04;
-        const bSign = this.makeRoadBannerSprite(touchUi ? (app.lang === 'en' ? '⚡ TAP DASH!' : '⚡ 대쉬 버튼!') : '⚡ [SPACE ×2] BOOST!', '#facc15');
-        bSign.position.set(0, 3.8, 0);
-        bGrp.add(padGlow, bSign);
-        bGrp.position.set(bx, 0.02, bz);
-        bGrp.rotation.y = yaw;
-        parentGroup.add(bGrp);
-        this.boostPad = { group: bGrp, x: bx, z: bz, sign: bSign };
+      _makePad(parentGroup, kind, x, z, yaw) {
+        const g = new THREE.Group();
+        if (kind === 'jump') {
+          const rampMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.45, roughness: 0.3 });
+          const shape = new THREE.Shape();
+          shape.moveTo(-2.4, 0); shape.lineTo(2.4, 0); shape.lineTo(2.4, 1.15); shape.lineTo(-2.4, 0);
+          const wedge = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 4.4, bevelEnabled: false }), rampMat);
+          wedge.rotation.y = -Math.PI / 2; wedge.position.set(2.2, 0, 0);
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 0.4), new THREE.MeshStandardMaterial({ map: Tex.hurdleStripe }));
+          stripe.position.set(0, 1.16, 2.35);
+          g.add(wedge, stripe);
+        } else {
+          const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+          const x2 = c.getContext('2d');
+          x2.fillStyle = 'rgba(250,204,21,0.35)'; x2.fillRect(0, 0, 64, 128);
+          x2.strokeStyle = '#fde047'; x2.lineWidth = 9; x2.lineJoin = 'round';
+          for (let i = 0; i < 3; i++) { x2.beginPath(); x2.moveTo(8, 104 - i * 38); x2.lineTo(32, 80 - i * 38); x2.lineTo(56, 104 - i * 38); x2.stroke(); }
+          const tex = new THREE.CanvasTexture(c);
+          const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+          const plane = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 6.4).rotateX(-Math.PI / 2), mat);
+          plane.position.y = 0.05;
+          g.add(plane);
+          g.userData.chevronTex = tex;
+        }
+        g.position.set(x, 0.02, z);
+        g.rotation.y = yaw;
+        parentGroup.add(g);
+        const pad = { kind, group: g, x, z, yaw, cd: 0 };
+        this.pads.push(pad);
+        return pad;
       },
 
       update(dt) {
@@ -90,51 +107,47 @@
         const badgeEl = document.getElementById('skillCueBadge');
         const txtEl = document.getElementById('skillCueText');
         const d = I18N[app.lang] || I18N.ko;
-
-        if (this.timer > 10.5 || (this.jumpDone && this.boostDone)) {
-          if (cueEl) cueEl.classList.add('hidden');
-          if (this.jumpPad && this.jumpPad.sign) this.jumpPad.sign.visible = false;
-          if (this.boostPad && this.boostPad.sign) this.boostPad.sign.visible = false;
+        for (const p of this.pads) {
+          if (p.group.userData.chevronTex) p.group.userData.chevronTex.offset.y = (this.timer * 1.6) % 1;
+          if (p.cd > 0) { p.cd -= dt; continue; }
+          const dx = app.px - p.x, dz = app.pz - p.z;
+          if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue;
+          // Pad-local coordinates: along the road / across it.
+          const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+          const along = dx * fx + dz * fz, across = dx * fz - dz * fx;
+          if (Math.abs(along) > (p.kind === 'jump' ? 2.4 : 3.2) || Math.abs(across) > 2.4) continue;
+          if (p.kind === 'jump') {
+            if (!PhysicsArena.grounded || Math.abs(app.speed) < 5) continue;
+            p.cd = 2.5;
+            const head = Math.cos(app.heading - p.yaw);
+            PhysicsArena.vy = Math.max(PhysicsArena.vy, 9.5 + Math.min(5, Math.abs(app.speed) * 0.12) * Math.max(0.4, Math.abs(head)));
+            PhysicsArena.grounded = false;
+            PhysicsArena.airJumpsLeft = MOUNTS[app.mountId].maxAirJumps || 0;
+            SoundStudio.playJumpSpring();
+            FXPool.spawnShockwave(p.x, 0.2, p.z, 0x38bdf8, 6.5);
+            FXPool.addFloatingText(app.lang === 'en' ? '🛹 RAMP!' : '🛹 점프대!', '#67e8f9');
+            app.boostGauge = Math.min(100, (app.boostGauge || 0) + 6);
+          } else {
+            p.cd = 2.0;
+            app.boostTimer = Math.max(app.boostTimer || 0, 0.9);
+            app.speed = Math.max(app.speed, MOUNTS[app.mountId].boostKmh * KMH_TO_MPS * 0.95);
+            app.boostGauge = Math.min(100, (app.boostGauge || 0) + 8);
+            FXPool.spawnSonicMachCone(app.px, 1.1, app.pz, app.heading, 0xfacc15);
+            SoundStudio.playTurboShift && SoundStudio.playTurboShift();
+            if (p === this.boostPad) { this.boostDone = true; if (p.sign) p.sign.visible = false; }
+          }
+        }
+        if (!this.boostPad || this.boostDone || this.timer > 10.5) {
+          if (cueEl && !this.boostDone) cueEl.classList.add('hidden');
+          if (this.boostPad && this.boostPad.sign && this.timer > 10.5) this.boostPad.sign.visible = false;
+          if (cueEl && this.boostDone) cueEl.classList.add('hidden');
           return;
         }
-
-        if (this.jumpPad && !this.jumpDone) {
-          const distJ = Math.hypot(app.px - this.jumpPad.x, app.pz - this.jumpPad.z);
-          if (distJ < 24) {
-            cueEl.classList.remove('hidden');
-            badgeEl.textContent = 'SPACE ×1';
-            txtEl.textContent = d.cueJump;
-          }
-          if (distJ < 4.5) {
-            this.jumpDone = true;
-            this.jumpPad.sign.visible = false;
-            if (PhysicsArena.grounded) {
-              // Gentle auto-ramp lift even if tapped slightly late, rewarding the player!
-              PhysicsArena.vy = Math.max(PhysicsArena.vy, 7.8);
-              PhysicsArena.grounded = false;
-              SoundStudio.playJumpSpring();
-            }
-            app.boostGauge = Math.min(100, (app.boostGauge || 0) + 10);
-            SoundStudio.playFemalePraise('jump');
-            FXPool.spawnShockwave(this.jumpPad.x, 0.2, this.jumpPad.z, 0x38bdf8, 6.5);
-          }
-        } else if (this.boostPad && !this.boostDone) {
-          const distB = Math.hypot(app.px - this.boostPad.x, app.pz - this.boostPad.z);
-          if (distB < 28) {
-            cueEl.classList.remove('hidden');
-            badgeEl.textContent = 'SPACE ×2 HOLD';
-            txtEl.textContent = d.cueBoost;
-          }
-          if (app.superDashTimer > 0 || app.boostTimer > 0.3 || distB < 4.5) {
-            if (distB < 4.5 && app.superDashTimer <= 0) {
-              app.boostGauge = Math.min(100, (app.boostGauge || 0) + 16);
-              app.speed = Math.max(app.speed, MOUNTS[app.mountId].boostKmh * KMH_TO_MPS);
-              FXPool.spawnSonicMachCone(app.px, 1.1, app.pz, app.heading, 0xfacc15);
-            }
-            this.boostDone = true;
-            this.boostPad.sign.visible = false;
-            cueEl.classList.add('hidden');
-          }
+        const distB = Math.hypot(app.px - this.boostPad.x, app.pz - this.boostPad.z);
+        if (distB < 28 && cueEl) {
+          cueEl.classList.remove('hidden');
+          badgeEl.textContent = '⚡';
+          txtEl.textContent = d.cueBoost;
         }
       }
     };
@@ -600,7 +613,7 @@
 
       losePlayerHearts(heartDelta, hitX, hitZ, slowSec) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
-        if (app.phase === 'training' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning') return;  // no damage outside the chase
+        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning') return;  // no damage outside the chase
         const loss = Math.max(0.25, Math.round(heartDelta * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15;
@@ -676,6 +689,13 @@
         const nowMs = performance.now();
         const deltaMs = nowMs - this.lastSpaceTapMs;
         const m = MOUNTS[app.mountId];
+
+        // Action button in the air: skill at the apex (bike: after its double jump is used).
+        const airborne = !this.grounded && app.py > 0.6;
+        if (airborne && !(app.mountId === 'bike' && this.airJumpsLeft > 0) && MountSkills.tryApexSkill(this.vy)) {
+          this.lastSpaceTapMs = -9999;
+          return;
+        }
 
         if (!this.grounded && app.mountId === 'bike' && this.airJumpsLeft > 0) {
           this.airJumpsLeft--;
@@ -1076,6 +1096,13 @@
                 finalDmg = Math.round(finalDmg * (1.0 + Math.min(0.24, (app.hitCombo - 1) * 0.08)));
               }
               finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
+              // Last-seconds comeback: a clean ram into the monster's rear can roll a CRITICAL.
+              const rearDot = ux * bFwdX + uz * bFwdZ;  // u points monster -> player
+              let isCrit = false;
+              if (app.phase === 'chase' && app.timeLeft < 12 && !b.practice && rearDot < -0.55 && relImpactKmh > 45 && Math.random() < 0.4) {
+                isCrit = true;
+                finalDmg = Math.max(finalDmg * 3, Math.round(b.maxHp * 0.32));
+              }
               if (MountSkills.bulldozing()) b.wallSlamArmed = 1.6;
               b.hp = Math.max(0, b.hp - finalDmg);
               BossLife.onHit(b, ux, uz, finalDmg);
@@ -1103,6 +1130,15 @@
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
               FeelFX.damageNumber(hitWorldX, 3.2, hitWorldZ, finalDmg, isSuperDashHit, false);
+              ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
+              if (isCrit) {
+                this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.28);
+                FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);
+                FeelFX.rollTrauma = 1; this.camTrauma = Math.max(this.camTrauma, 0.9);
+                FXPool.spawnShockwave(hitWorldX, 0.4, hitWorldZ, 0xfde047, 18);
+                SoundStudio.playHeavyMetalCrash(1.7, true);
+                FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
+              }
               FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32);
               FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 56 : 34);
               FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 18.5 : 11.0);
@@ -1430,41 +1466,45 @@
               else if ((roll -= wBoost) < wTime) rolledKind = 'time';
               else rolledKind = 'heart';
 
-              SoundStudio.playItemPickup(rolledKind);
-              FeelFX.pickup(app.px, app.py, app.pz, rolledKind === 'heart' ? 0xfb7185 : (rolledKind === 'time' ? 0x86efac : (rolledKind === 'warp' ? 0xe879f9 : 0x7dd3fc)));
-              if (rolledKind === 'warp') {
-                app.hyperWarpTimer = 4.6;
-                app.superDashTimer = Math.max(app.superDashTimer, 4.6);
-                app.boostTimer = Math.max(app.boostTimer, 4.6);
-                app.damageSlowTimer = 0;
-                app.invulnTimer = Math.max(app.invulnTimer, 4.6);
-                app.speed = Math.max(app.speed, (mount.warpKmh || 350) * KMH_TO_MPS * 0.88);
-                FXPool.spawnSonicMachCone(px, 1.3, pz, app.heading, 0xe879f9);
-                FXPool.spawnShockwave(px, 0.25, pz, 0x38bdf8, 14.0);
-                SoundStudio.playMaleCommentary('hyper_warp', true);
-                SoundStudio.playFemalePraise('warp');
-                FXPool.addFloatingText('🎁 ? ➔ 🌟 HYPER WARP!!', '#e879f9');
-              } else if (rolledKind === 'boost') {
-                app.boostGauge = Math.min(100, app.boostGauge + 26);
-                app.boostRechargeDelay = 0;
-                app.speed = Math.max(app.speed, mount.boostKmh * KMH_TO_MPS * 0.88);
-                FXPool.spawnSonicMachCone(px, 1.2, pz, app.heading, 0x38bdf8);
-                SoundStudio.playFemalePraise('boost');
-                FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
-              } else if (rolledKind === 'time') {
-                app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
-                HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
-                FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
-                FXPool.addFloatingText(`🎁 ? ➔ ⏳ +${DIFF_TIME_BONUS.toFixed(1)}s TIME!`, '#fde047');
-              } else {
-                app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
-                app.damageSlowTimer = 0;
-                if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
-                syncMascotExpressionAndHeartDamage(true, performance.now() * 0.001);
-                SoundStudio.playFemalePraise('recovery');
-                FXPool.spawnShockwave(px, 0.2, pz, 0xf43f5e, 8.0);
-                FXPool.addFloatingText('🎁 ? ➔ ❤️ +1 HEART!', '#fb7185');
-              }
+              // The box spins like a roulette first (about 1 s), then the result applies.
+              const applyItem = () => {
+                if (app.mode !== 'driving') return;
+                const px = app.px, pz = app.pz, mount = MOUNTS[app.mountId];
+                SoundStudio.playItemPickup(rolledKind);
+                FeelFX.pickup(app.px, app.py, app.pz, rolledKind === 'heart' ? 0xfb7185 : (rolledKind === 'time' ? 0x86efac : (rolledKind === 'warp' ? 0xe879f9 : 0x7dd3fc)));
+                if (rolledKind === 'warp') {
+                  app.hyperWarpTimer = 4.6;
+                  app.superDashTimer = Math.max(app.superDashTimer, 4.6);
+                  app.boostTimer = Math.max(app.boostTimer, 4.6);
+                  app.damageSlowTimer = 0;
+                  app.invulnTimer = Math.max(app.invulnTimer, 4.6);
+                  app.speed = Math.max(app.speed, (mount.warpKmh || 350) * KMH_TO_MPS * 0.88);
+                  FXPool.spawnSonicMachCone(px, 1.3, pz, app.heading, 0xe879f9);
+                  FXPool.spawnShockwave(px, 0.25, pz, 0x38bdf8, 14.0);
+                  SoundStudio.playMaleCommentary('hyper_warp', true);
+                  SoundStudio.playFemalePraise('warp');
+                  FXPool.addFloatingText('🎁 ? ➔ 🌟 HYPER WARP!!', '#e879f9');
+                } else if (rolledKind === 'boost') {
+                  app.boostGauge = Math.min(100, app.boostGauge + 26);
+                  app.boostRechargeDelay = 0;  // gauge only: the player decides when to dash
+                  SoundStudio.playFemalePraise('boost');
+                  FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
+                } else if (rolledKind === 'time') {
+                  app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
+                  HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
+                  FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
+                  FXPool.addFloatingText(`🎁 ? ➔ ⏳ +${DIFF_TIME_BONUS.toFixed(1)}s TIME!`, '#fde047');
+                } else {
+                  app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
+                  app.damageSlowTimer = 0;
+                  if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
+                  syncMascotExpressionAndHeartDamage(true, performance.now() * 0.001);
+                  SoundStudio.playFemalePraise('recovery');
+                  FXPool.spawnShockwave(px, 0.2, pz, 0xf43f5e, 8.0);
+                  FXPool.addFloatingText('🎁 ? ➔ ❤️ +1 HEART!', '#fb7185');
+                }
+              };
+              ItemRoulette.spin(rolledKind, applyItem);
             }
           }
         }

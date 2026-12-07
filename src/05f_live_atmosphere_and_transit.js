@@ -9,6 +9,72 @@
     //                      the next city while it loads, then dives straight in.
     // =========================================================================
 
+    // Falling rain streaks in a box that follows the camera (replaces the dot particles for rain),
+    // plus lens droplets drawn on the 2D overlay.
+    const RainFX = {
+      mesh: null, N: 1600, BOX: 46, H: 26, pos: null, vel: 27,
+      build() {
+        if (this.mesh) return;
+        const g = new THREE.BufferGeometry();
+        this.pos = new Float32Array(this.N * 6);
+        for (let i = 0; i < this.N; i++) this._seed(i, Math.random() * this.H);
+        g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+        const m = new THREE.LineBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.42, depthWrite: false });
+        this.mesh = new THREE.LineSegments(g, m);
+        this.mesh.frustumCulled = false;
+        this.mesh.visible = false;
+        scene.add(this.mesh);
+      },
+      _seed(i, y) {
+        const b = this.BOX, o = i * 6;
+        const x = (Math.random() - 0.5) * b * 2, z = (Math.random() - 0.5) * b * 2;
+        const len = 0.9 + Math.random() * 0.8;
+        this.pos[o] = x; this.pos[o + 1] = y; this.pos[o + 2] = z;
+        this.pos[o + 3] = x + 0.12; this.pos[o + 4] = y + len; this.pos[o + 5] = z + 0.05;
+      },
+      active() {
+        const wx = WEATHER_MODES[app.weatherIdx] ? WEATHER_MODES[app.weatherIdx].id : 'clear';
+        return wx === 'rain' && (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam');
+      },
+      update(dt) {
+        const on = this.active();
+        if (on && !this.mesh) this.build();
+        if (!this.mesh) return;
+        this.mesh.visible = on;
+        if (!on) return;
+        if (weatherPointsMesh) weatherPointsMesh.visible = false;
+        this.mesh.position.set(camera.position.x, camera.position.y - this.H * 0.45, camera.position.z);
+        const dy = this.vel * Math.min(0.05, dt), dx = dy * 0.08;
+        for (let i = 0; i < this.N; i++) {
+          const o = i * 6;
+          this.pos[o + 1] -= dy; this.pos[o + 4] -= dy;
+          this.pos[o] += dx; this.pos[o + 3] += dx;
+          if (this.pos[o + 1] < 0) this._seed(i, this.H);
+        }
+        this.mesh.geometry.attributes.position.needsUpdate = true;
+      },
+      // Drops sliding on the "lens" (2D overlay).
+      drops: [],
+      drawLens(ctx, w, h, dt) {
+        if (!this.active()) { this.drops.length = 0; return; }
+        if (this.drops.length < 22 && Math.random() < 0.25) this.drops.push({ x: Math.random() * w, y: Math.random() * h * 0.7, r: 3 + Math.random() * 6, v: 20 + Math.random() * 60, life: 1.6 + Math.random() * 2 });
+        ctx.save();
+        for (let i = this.drops.length - 1; i >= 0; i--) {
+          const d = this.drops[i];
+          d.life -= dt; d.y += d.v * dt;
+          if (d.life <= 0 || d.y > h) { this.drops.splice(i, 1); continue; }
+          const a = Math.min(1, d.life) * 0.35;
+          ctx.strokeStyle = `rgba(255,255,255,${a.toFixed(2)})`; ctx.lineWidth = 1.2;
+          ctx.fillStyle = `rgba(200,230,255,${(a * 0.4).toFixed(2)})`;
+          ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r * 0.8, d.r, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = `rgba(255,255,255,${(a * 0.4).toFixed(2)})`;
+          ctx.beginPath(); ctx.moveTo(d.x, d.y - d.r); ctx.lineTo(d.x, d.y - d.r - d.v * 0.25); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+
+
     const LiveAtmosphere = {
       night: 0, facadeMats: [], nightMasks: null, lampMats: [], lampPools: [], trafficMats: null,
       headlight: null, headBeam: null, lightningCd: 6, storm: false, cloudy: 0,
@@ -138,6 +204,7 @@
       },
 
       update(dt) {
+        RainFX.update(dt);
         if (app.mode !== 'driving' && app.mode !== 'bossIntro') return;
         const wx = WEATHER_MODES[app.weatherIdx] ? WEATHER_MODES[app.weatherIdx].id : 'clear';
         if (this.storm && wx === 'rain') {

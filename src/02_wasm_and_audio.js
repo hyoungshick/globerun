@@ -86,7 +86,7 @@
         introAct2: '🔥 출격 준비 완료!',
         introMission: '도심을 휩쓰는 몬스터 빌런을 추격해 박살내라!',
         cueJump: '전방 점프대! [SPACE] 를 톡 눌러 점프하세요!',
-        cueBoost: '게이지 충전! [SPACE] 두 번 길게 눌러 맥스 부스트!',
+        cueBoost: '⚡ 부스트 패드를 밟으면 순간 가속!',
         surfAsphalt: '🛣️ 일반도로',
         surfGravel: '🪨 자갈길 미끄럼',
         surfWater: '🌊 물길 저항',
@@ -129,7 +129,7 @@
         introAct2: '🔥 RIDER READY!',
         introMission: 'Hunt down and smash the rampaging City Monster!',
         cueJump: 'Ramp ahead! Tap [SPACE] once to JUMP!',
-        cueBoost: 'Charged! Double-tap & hold [SPACE] for MAX BOOST!',
+        cueBoost: '⚡ Drive over the boost pad for a speed burst!',
         surfAsphalt: '🛣️ ASPHALT',
         surfGravel: '🪨 LOOSE GRAVEL',
         surfWater: '🌊 WATER FORD',
@@ -1546,6 +1546,15 @@
         this.playFemalePraise('drift');
       },
 
+      _cityMusic: null,
+      // Optional per-city tracks: { "seoul-yeouido": { "file": "seoul-yeouido.mp3", "ko": "...", "en": "..." } }
+      loadCityMusicManifest() {
+        fetch('./assets/music/manifest.json', { cache: 'no-cache' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((m) => { if (m && typeof m === 'object') this._cityMusic = m; })
+          .catch(() => {});
+      },
+
       setCityBgmProfile(city) {
         const cid = (city && city.id) || 'seoul-yeouido';
         const prof = CITY_BGM_PROFILES[cid] || CITY_BGM_PROFILES['seoul-yeouido'];
@@ -1557,6 +1566,23 @@
           badgeEl.textContent = `🎵 GEMINI BGM · ${label}`;
         }
 
+        // Per-city soundtrack (assets/music/manifest.json) wins over the shared regional loops.
+        const cityTrack = this._cityMusic && this._cityMusic[cid];
+        if (cityTrack && this.audioEl) {
+          const key = 'city:' + cid;
+          if (this.activeBgmAssetKey !== key) {
+            this.activeBgmAssetKey = key;
+            const wasPlaying = !this.audioEl.paused;
+            this.audioEl.src = './assets/music/' + (cityTrack.file || (cid + '.mp3'));
+            this.audioEl.loop = true;
+            try { this.audioEl.playbackRate = 1.0; } catch (e) {}
+            if (wasPlaying || (this.ready && this.bgmOn && !this.muted && this.bgmMode === 'combat')) this.audioEl.play().catch(() => {});
+          }
+          const badge2 = document.getElementById('lobbyCityBgmBadge');
+          if (badge2) badge2.textContent = `🎵 ${(typeof app !== 'undefined' && app.lang === 'en') ? (cityTrack.en || prof.en) : (cityTrack.ko || prof.ko)}`;
+          this._ensureBgmPlaying();
+          return;
+        }
         if (typeof GEMINI_AUDIO_ASSETS !== 'undefined') {
           const nextKey = GEMINI_AUDIO_ASSETS[prof.asset] ? prof.asset : 'lyria_combat_bgm';
           if (this.audioEl && this.activeBgmAssetKey !== nextKey) {
@@ -1739,16 +1765,18 @@
 
         const airBoost = (!isGrounded ? 0.32 : 0) + ((typeof app !== 'undefined' && (app.superDashTimer > 0 || app.boostTimer > 0)) ? 0.42 : 0);
         const breezeNorm = Math.min(2.15, 0.18 + kmh / 42 + airBoost);
-        const gustWave = 1 + Math.sin(now * 3.8) * 0.24;
-        this.breezeFilter.frequency.setTargetAtTime((1850 + breezeNorm * 2650) * gustWave, now, 0.05);
-        this.breezeGain.gain.setTargetAtTime(breezeNorm * 0.38, now, 0.05);
+        // Airy, rolling wind instead of a flat hiss: lower band, slow swells layered with a faster flutter.
+        const swell = 1 + 0.32 * Math.sin(now * 0.9) * Math.sin(now * 0.37 + 1.3);
+        const gustWave = 1 + Math.sin(now * 3.8) * 0.12;
+        this.breezeFilter.frequency.setTargetAtTime((900 + breezeNorm * 1500) * gustWave, now, 0.08);
+        this.breezeGain.gain.setTargetAtTime(breezeNorm * 0.27 * swell, now, 0.08);
         if (this.breezePan) {
           this.breezePan.pan.setTargetAtTime(Math.max(-0.90, Math.min(0.90, -steerSigned * 0.68)), now, 0.06);
         }
 
         const wRatio = Math.min(2.1, Math.max(0.08, Math.pow(kmh / 68, 1.15) + airBoost));
-        this.windFilter.frequency.setTargetAtTime(310 + wRatio * 1380, now, 0.05);
-        this.windGain.gain.setTargetAtTime(wRatio * 0.39, now, 0.05);
+        this.windFilter.frequency.setTargetAtTime((240 + wRatio * 820) * (0.9 + 0.1 * swell), now, 0.08);
+        this.windGain.gain.setTargetAtTime(wRatio * 0.34 * swell, now, 0.08);
 
         if (kmh > 92 && now > this.gustClock) {
           this.gustClock = now + Math.max(0.48, 1.65 - kmh / 170);

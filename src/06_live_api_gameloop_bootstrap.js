@@ -111,8 +111,10 @@
       return GLOBE_CITIES.filter((c) => Boolean(app.clearedRegions[c.id])).length;
     }
 
+    // The lobby always lets the player pick a region; after each win the next city is
+    // still chosen at random for the automatic flight (ensureLockedRandomRegion).
     function isRandomTourLocked() {
-      return countClearedWorldRegions() >= 1;
+      return false;
     }
 
     function pickRandomNextRegionObject(excludeCityId) {
@@ -639,6 +641,7 @@
     }
 
     function onBossBustedVictory() {
+      if (TrainingRun.active) { if (TrainingRun.monsterLive) TrainingRun.onDummyDown(); return; }
       const d = I18N[app.lang] || I18N.ko;
       SoundStudio.updateTensionTempo(60, false);
       PhysicsArena.hitStopTimer = 0;
@@ -812,8 +815,10 @@
       }
 
       const m = MOUNTS[app.mountId];
-      app.maxHearts = m.maxHearts;
-      app.hearts = m.maxHearts;
+      const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
+      const cityMatch = !!(affM && affM[0] === app.mountId);
+      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0);
+      app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
       app.damageSlowTimer = 0;
@@ -822,7 +827,7 @@
       app.py = 0.0;
       app.speed = 0;
       app.throttleHoldSec = 0;
-      app.boostGauge = 16;
+      app.boostGauge = cityMatch ? 40 : 16;
       app.hitCombo = 0;
       app.boostRechargeDelay = 0;
       app.superDashTimer = 0;
@@ -955,7 +960,7 @@
       const d = MOUNT_SKILLS[app.mountId];
       if (!box || !d) return;
       const en = app.lang === 'en';
-      const chord = CoachTutorial.isTouch() ? '◀+▶' : '←+→';
+      const chord = CoachTutorial.isTouch() ? (en ? 'jump, then 🔴 at the top' : '점프 후 꼭대기에서 🔴') : (en ? 'jump, then SPACE at the top' : '점프 후 꼭대기에서 SPACE');
       box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'SKILL' : '스킬'} (${chord}): ${en ? d.en : d.ko}`;
       box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
       box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
@@ -1034,8 +1039,11 @@
       // Road tutorial boards are depth-test-free sprites; keep them out of the intro shot.
       [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = false; });
       app.mode = 'bossIntro';
-      app.bossIntroDuration = 4.35;
-      app.bossIntroTimer = 4.35;
+      // StageFlow shows the rampage longer (with the "take it down" caption) and a short rider shot.
+      app.introAct1Sec = StageFlow.active ? 5.4 : 2.85;
+      app.bossIntroDuration = app.introAct1Sec + (StageFlow.active ? 1.25 : 1.5);
+      app.bossIntroTimer = app.bossIntroDuration;
+      app.introCaptionShown = false;
       app.bossIntroElapsed = 0;
       app.riderRevTriggered = false;
       app.readyVoiceTriggered = false;
@@ -1047,7 +1055,7 @@
 
     function finishBossIntroAndStartChase() {
       if (app.mode !== 'bossIntro') return;
-      MountSkills.reset();
+      MountSkills.reset(); ItemRoulette.reset(); WaterAlert.reset();
       PlayerCondition.reset();
       if (!StageFlow.active) CoachTutorial.begin();
       [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = true; });
@@ -1064,7 +1072,12 @@
       PhysicsArena.vLat = 0;
       refreshLobbyBestLabel();
       SoundStudio.playVoiceOrBoost(app.mountId);
-      if (StageFlow.active) { StageFlow.beginCountdown(); return; }
+      if (StageFlow.active) {
+        // Resume rolling: the cutscene does not stop the bike/car dead.
+        app.speed = Math.min(StageFlow.savedSpeed || 0, MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38);
+        StageFlow.beginCountdown();
+        return;
+      }
       app.phase = 'chase';
       ChaseCallouts.reset();
       SoundStudio.playMaleCommentary('launch', true);
@@ -1075,6 +1088,8 @@
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
+      ItemRoulette.reset();
+      MountPick.cancel();
       app.paused = false;
       AutoAdvance.cancel();
       HQVoice.stop();
@@ -1134,6 +1149,9 @@
       const ctx = c.getContext('2d');
       ctx.setTransform(odpr, 0, 0, odpr, 0, 0);
       ctx.clearRect(0, 0, cw.width, cw.height);
+      const _lensNow = performance.now();
+      RainFX.drawLens(ctx, cw.width, cw.height, Math.min(0.05, (_lensNow - (RainFX._lastLens || _lensNow)) / 1000));
+      RainFX._lastLens = _lensNow;
 
       // Matrix Bullet-Time & Broadcast Cinema Post-FX during Highlight Finale!
       if (app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam') {
@@ -1246,13 +1264,11 @@
 
       // BULLET-TIME REFLEX DODGE CHRONO VIGNETTE (`⏱️ 결정적 순간 슬로우 모션`)!
       if (app.mode === 'driving' && app.reflexSlowTimer > 0) {
+        // Dodge slow-mo keeps the view clear (no dark edges); a thin cyan rim only.
         ctx.save();
-        const rg = ctx.createRadialGradient(cw.width * 0.5, cw.height * 0.5, cw.width * 0.24, cw.width * 0.5, cw.height * 0.5, cw.width * 0.68);
-        rg.addColorStop(0.0, 'rgba(56, 189, 248, 0.0)');
-        rg.addColorStop(0.7, 'rgba(14, 165, 233, 0.18)');
-        rg.addColorStop(1.0, 'rgba(30, 27, 75, 0.58)');
-        ctx.fillStyle = rg;
-        ctx.fillRect(0, 0, cw.width, cw.height);
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.35)';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, cw.width - 6, cw.height - 6);
         ctx.font = '900 18px "Russo One", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#67e8f9';
@@ -1306,15 +1322,16 @@
       if ((app.mode === 'driving' || app.mode === 'highlightReplay') && (kmh > 48 || isSuper || isDash)) {
         const intensity = isSuper ? 1.25 : Math.min(1.18, (kmh - 48) / 85 + (isDash ? 0.25 : 0));
         const cx = cw.width * 0.5, cy = cw.height * 0.48;
-        const lines = Math.floor(22 + intensity * 40);
+        // Outside invincible modes keep the streaks thin and at the screen edge so the road stays readable.
+        const lines = isSuper ? Math.floor(22 + intensity * 40) : Math.floor(10 + intensity * 16);
         const t = performance.now() * 0.038;
-        ctx.lineWidth = isSuper ? 3.0 : 2.1;
+        ctx.lineWidth = isSuper ? 3.0 : 1.4;
         for (let i = 0; i < lines; i++) {
           ctx.strokeStyle = isSuper
             ? (i % 2 === 0 ? 'rgba(253, 224, 71, 0.58)' : 'rgba(56, 189, 248, 0.52)')
-            : `rgba(224, 242, 254, ${(0.18 + intensity * 0.34).toFixed(2)})`;
+            : `rgba(224, 242, 254, ${(0.08 + intensity * 0.16).toFixed(2)})`;
           const ang = ((i * 137.5 + t * 11) % 360) * (Math.PI / 180);
-          const r0 = Math.min(cx, cy) * (0.46 + ((i * 19) % 28) / 100);
+          const r0 = Math.min(cx, cy) * ((isSuper ? 0.46 : 0.78) + ((i * 19) % 28) / 100);
           const r1 = r0 + 68 + intensity * 145;
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
@@ -1822,6 +1839,15 @@
         });
       }
 
+      if (app.mode === 'mountPick') {
+        MountPick.update(rawDt);
+        FXPool.update(rawDt, 0);
+        RainFX.update(rawDt);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
+      }
+
       // =======================================================================
       // 2-ACT STAGE INTRO CINEMA: Villain Rampage -> Camera Swoop to Your Rider!
       // =======================================================================
@@ -1830,15 +1856,26 @@
         app.bossIntroElapsed += rawDt;
         updateRunawayBossAI(rawDt, nowSec);
         FXPool.update(rawDt, 0);
+        RainFX.update(rawDt);
 
         const d = I18N[app.lang] || I18N.ko;
         const b = world.boss;
 
-        if (app.bossIntroElapsed < 2.85 && b) {
+        const act1 = app.introAct1Sec || 2.85;
+        if (StageFlow.active && !app.introCaptionShown && app.bossIntroElapsed > 2.4) {
+          app.introCaptionShown = true;
+          const cap = document.getElementById('introMissionCallout');
+          if (cap) {
+            cap.textContent = app.lang === 'en' ? '💢 It is wrecking the city. TAKE IT DOWN before time runs out!' : '💢 도시를 부수고 있다! 시간 안에 몬스터를 해치워라!';
+            cap.classList.remove('intro-caption-pop'); void cap.offsetWidth; cap.classList.add('intro-caption-pop');
+          }
+          FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.3);
+        }
+        if (app.bossIntroElapsed < act1 && b) {
           // ACT 1: Dramatic Action Camera Tracking Villain Monster Smashing Cars & Pedestrians!
           // Low "villain charging at the lens" shot: camera stays over the road ahead of the
           // monster, eases in and rises while looking up at it (the 1.92x boss filled the frame before).
-          const t1 = Math.min(1, app.bossIntroElapsed / 2.85);
+          const t1 = Math.min(1, app.bossIntroElapsed / act1);
           const e1 = t1 * t1 * (3 - 2 * t1);
           const ahead = 17.5 - e1 * 5.0, side = 3.6 - e1 * 1.4;
           camera.fov = 50 - e1 * 5;
@@ -1865,7 +1902,6 @@
             document.getElementById('introActBadge').textContent = d.introAct2;
             document.getElementById('introPhaseTag').textContent = 'START!';
             SoundStudio.playMountHeroIntroSFX(app.mountId);
-            FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfacc15, 6.5);
           }
           if (app.bossIntroTimer <= 0.85 && !app.readyVoiceTriggered) {
             app.readyVoiceTriggered = true;
@@ -1873,7 +1909,7 @@
           }
 
           // Animate Hero Mount Revving / Rearing in place!
-          const revPhase = app.bossIntroElapsed - 2.85;
+          const revPhase = app.bossIntroElapsed - act1;
           if (app.mountId === 'car' && mountMeshes.car) {
             mountMeshes.car.userData.flameMat.opacity = 0.95;
             mountMeshes.car.userData.superFlameMat.opacity = Math.abs(Math.sin(revPhase * 12));
@@ -1889,7 +1925,7 @@
           syncMascotExpressionAndHeartDamage(true, nowSec);
 
           const m = MOUNTS[app.mountId];
-          const tSwoop = Math.min(1.0, revPhase / 1.45);
+          const tSwoop = Math.min(1.0, revPhase / Math.max(0.8, app.bossIntroDuration - act1));
           const orbitYaw = app.heading + Math.PI * (0.35 + tSwoop * 0.65);
           const camR = 5.4;
           camera.fov = 58;
@@ -2381,8 +2417,12 @@
       const steer = Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + ramAssist + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
 
       const env = queryEnvironmentAt(app.px, app.pz);
+      WaterAlert.update(env, rawDt);
+      // Super dash / hyper warp skim over water: treat the surface as solid while they last.
+      const skimWater = WaterAlert.hovering();
+      if (skimWater && env.waterDepth > 0.08) { env.waterDepth = 0; env.roadSurface = 'asphalt'; }
       // HIPPO IS 100% AMPHIBIOUS (`하마는 깊은 물에서도 자유롭게 다닌다!`) — Never resets in water!
-      if (app.mountId !== 'hippo' && !env.onBridge && env.waterDepth >= 2.45 && app.py <= 0.18) {
+      if (app.mountId !== 'hippo' && !skimWater && !env.onBridge && env.waterDepth >= 2.45 && app.py <= 0.18) {
         PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.7);
         if (app.mode !== 'driving') return;
         app.mode = 'respawning';
@@ -3186,8 +3226,8 @@
       document.getElementById('launchOpenWorldBtn').addEventListener('click', () => TrainingRun.launchFromLobby());
       document.getElementById('lobbyTrainingBtn').addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); });
       document.getElementById('trainingSkipBtn').addEventListener('click', (e) => { e.stopPropagation(); TrainingRun.skip(); });
-      document.getElementById('trainingGoBtn').addEventListener('click', () => TrainingRun.goFirstMission());
-      document.getElementById('trainingLobbyBtn').addEventListener('click', () => returnToEarthGlobe());
+      document.getElementById('trainingGoBtn').addEventListener('click', () => TrainingRun.goPickCity());
+      document.getElementById('trainingLobbyBtn').addEventListener('click', () => TrainingRun.retrain());
       document.getElementById('skipReplayBtn').addEventListener('click', finishHighlightReplayToPoster);
 
       document.getElementById('camSwitchBtn').addEventListener('click', () => {
@@ -3227,6 +3267,7 @@
         }
         SoundStudio.unlock();
         const c = e.code;
+        if (app.mode === 'mountPick') { if (!e.repeat) MountPick.onKey(c); e.preventDefault(); return; }
         if (c === 'ArrowUp' || c === 'KeyW') app.keys.up = true;
         if (c === 'ArrowDown' || c === 'KeyS') app.keys.down = true;
         if ((c === 'ArrowLeft' || c === 'KeyA') && !e.repeat) MountSkills.noteSteerPress('left');
@@ -3274,8 +3315,8 @@
         el.addEventListener('pointerleave', () => set(false));
         el.addEventListener('pointercancel', () => set(false));
       }
-      // Steering pad: zone-based multi-touch. A thumb on the seam between ◀ and ▶ (or two fingers)
-      // presses both at once = mount skill; sliding the thumb across steers without lifting.
+      // Steering pad: zone-based multi-touch; sliding the thumb across steers without lifting.
+      // A quick double tap on one side (◀◀ or ▶▶) is the side dash.
       (function bindSteerPad() {
         const lb = document.getElementById('mLeftBtn'), rb = document.getElementById('mRightBtn');
         if (!lb || !rb) return;
@@ -3284,7 +3325,6 @@
         const zoneAt = (x) => {
           const a = lb.getBoundingClientRect(), b = rb.getBoundingClientRect();
           const mid = (a.right + b.left) / 2;
-          if (Math.abs(x - mid) <= 16) return 'both';
           return x < mid ? 'left' : 'right';
         };
         const sync = () => {
@@ -3350,6 +3390,9 @@
       });
 
       TitleIntro.begin();
+      document.getElementById('mpPrev').addEventListener('click', () => MountPick.step(-1));
+      document.getElementById('mpNext').addEventListener('click', () => MountPick.step(1));
+      SoundStudio.loadCityMusicManifest();
       document.getElementById('cloudLoginBtn').addEventListener('click', () => CloudSave.onButton());
       CloudSave.init();
       lastFrameMs = performance.now();

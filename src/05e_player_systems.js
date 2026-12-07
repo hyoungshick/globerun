@@ -3,11 +3,171 @@
     //     mobile control layout.
     //     PlayerCondition : lost hearts turn into readable breakdown (smoke,
     //                       steering pull, power sputter) instead of only a number.
-    //     MountSkills     : one active skill per mount, fired by pressing both steering
-    //                       directions together (◀+▶ seam on touch, ←+→ on keys; E also works).
+    //     MountSkills     : one active skill per mount, fired by pressing the action button
+    //                       again at the top of a jump (perfect timing = stronger, shorter cooldown).
+    //                       Double-tapping a direction is a side dash (dodge / side ram).
     //     CoachTutorial   : first stage only, slow-motion prompts for steer,
     //                       jump, dash, skill and ramming, then never again.
     // =========================================================================
+
+    // Mystery box roulette: the four item cards light up in turn, slow down and stop on the
+    // won item, which is then named and explained. The effect applies when it stops.
+    const ItemRoulette = {
+      ORDER: ['boost', 'time', 'heart', 'warp'],
+      INFO: {
+        boost: { icon: '⚡', ko: '부스트 충전', en: 'Boost Charge', dKo: 'BP +26. 원하는 순간 대시로 쓰세요', dEn: '+26 BP. Dash whenever you choose', color: '#38bdf8' },
+        time: { icon: '⏳', ko: '시간 보너스', en: 'Time Bonus', dKo: '남은 시간 +' + DIFF_TIME_BONUS.toFixed(1) + '초', dEn: '+' + DIFF_TIME_BONUS.toFixed(1) + 's on the clock', color: '#fde047' },
+        heart: { icon: '❤️', ko: '하트 회복', en: 'Heart', dKo: '하트 1칸 회복', dEn: 'Restores one heart', color: '#fb7185' },
+        warp: { icon: '🌟', ko: '하이퍼 워프', en: 'Hyper Warp', dKo: '4.6초 무적 초고속, 물 위도 질주!', dEn: '4.6 s invincible top speed, even over water!', color: '#e879f9' }
+      },
+      _timer: null, _pending: null, _hideT: null,
+
+      _el() {
+        let el = document.getElementById('itemRoulette');
+        if (el) return el;
+        el = document.createElement('div');
+        el.id = 'itemRoulette';
+        el.className = 'hidden';
+        el.innerHTML = '<div class="ir-row">' + this.ORDER.map((k) => `<div class="ir-card" data-k="${k}"><span>${this.INFO[k].icon}</span></div>`).join('') +
+          '</div><div class="ir-name"></div><div class="ir-desc"></div>';
+        document.body.appendChild(el);
+        return el;
+      },
+
+      _finishPending() {
+        if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+        const f = this._pending; this._pending = null;
+        if (f) f();
+      },
+
+      spin(kind, apply) {
+        this._finishPending();
+        if (this._hideT) { clearTimeout(this._hideT); this._hideT = null; }
+        const el = this._el();
+        const en = app.lang === 'en';
+        el.classList.remove('hidden', 'ir-done');
+        el.querySelector('.ir-name').textContent = en ? 'MYSTERY BOX!' : '미스터리 박스!';
+        el.querySelector('.ir-desc').textContent = '';
+        el.style.removeProperty('--ir-color');
+        const cards = Array.from(el.querySelectorAll('.ir-card'));
+        cards.forEach((c) => c.classList.remove('on', 'win'));
+        const delays = [55, 55, 60, 65, 75, 85, 100, 120, 145, 180, 225];
+        const target = this.ORDER.indexOf(kind);
+        let idx = ((target - (delays.length - 1)) % 4 + 4) % 4;
+        let n = 0;
+        this._pending = apply;
+        const step = () => {
+          cards.forEach((c, i) => c.classList.toggle('on', i === idx));
+          if (typeof SfxBank !== 'undefined') SfxBank.play('ui_select', { gain: 0.22, rate: 1.0 + n * 0.05 });
+          if (n >= delays.length - 1) { this._land(kind, cards[idx]); return; }
+          this._timer = setTimeout(() => { n++; idx = (idx + 1) % 4; step(); }, delays[n]);
+        };
+        step();
+      },
+
+      _land(kind, card) {
+        this._timer = null;
+        const el = this._el(), info = this.INFO[kind], en = app.lang === 'en';
+        card.classList.add('win');
+        el.classList.add('ir-done');
+        el.style.setProperty('--ir-color', info.color);
+        el.querySelector('.ir-name').textContent = `${info.icon} ${en ? info.en : info.ko}`;
+        el.querySelector('.ir-desc').textContent = en ? info.dEn : info.dKo;
+        if (typeof SfxBank !== 'undefined') SfxBank.play('ui_confirm', { gain: 0.45 });
+        this._finishPending();
+        this._hideT = setTimeout(() => { el.classList.add('hidden'); this._hideT = null; }, 1700);
+      },
+
+      reset() {
+        if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+        this._pending = null;
+        const el = document.getElementById('itemRoulette');
+        if (el) el.classList.add('hidden');
+      }
+    };
+
+    // Comic-book impact words on monster hits (POW / BAM / KAPOW), projected at the hit point.
+    const ComicHit = {
+      WORDS: { hit: ['POW!', 'BAM!', 'WHAM!', 'BONK!', '쾅!', '퍽!'], big: ['KAPOW!!', 'KRAKOOM!', 'SMASH!!', '콰광!!'], crit: ['CRITICAL!!'] },
+      _n: 0,
+      show(x, y, z, kind) {
+        if (typeof camera === 'undefined' || !camera) return;
+        const v = new THREE.Vector3(x, y, z).project(camera);
+        if (v.z > 1) return;
+        const sx = (v.x * 0.5 + 0.5) * window.innerWidth, sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+        const list = this.WORDS[kind] || this.WORDS.hit;
+        const el = document.createElement('div');
+        el.className = 'comic-hit comic-' + kind;
+        el.textContent = list[(this._n++ + Math.floor(Math.random() * list.length)) % list.length];
+        el.style.left = Math.max(70, Math.min(window.innerWidth - 70, sx)) + 'px';
+        el.style.top = Math.max(60, Math.min(window.innerHeight - 90, sy)) + 'px';
+        el.style.setProperty('--rot', ((Math.random() - 0.5) * 24).toFixed(1) + 'deg');
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), kind === 'crit' ? 1300 : 800);
+      }
+    };
+
+    // Water: a "bee-yoo" siren and a flashing banner when deep water is right ahead or the
+    // player is wading deeper. Super dash / hyper warp skim over water instead of sinking.
+    const WaterAlert = {
+      t: 0, probeT: 0, aheadDeep: false, sirenT: 0, shown: false,
+      hovering() { return app.superDashTimer > 0 || app.hyperWarpTimer > 0; },
+      reset() { this.t = this.probeT = this.sirenT = 0; this.aheadDeep = false; this._show(false); },
+      update(env, dt) {
+        if (app.mode !== 'driving' || app.mountId === 'hippo' || !env) { this._show(false); return; }
+        this.probeT -= dt;
+        if (this.probeT <= 0) {
+          this.probeT = 0.2;
+          const look = Math.max(10, Math.min(26, Math.abs(app.speed) * 0.9));
+          const ax = app.px + Math.sin(app.heading) * look, az = app.pz + Math.cos(app.heading) * look;
+          const ahead = queryEnvironmentAt(ax, az);
+          this.aheadDeep = !ahead.onBridge && ahead.waterDepth >= 1.6;
+        }
+        const wading = !env.onBridge && env.waterDepth >= 0.9;
+        const danger = (this.aheadDeep || wading) && Math.abs(app.speed) > 2 && !this.hovering();
+        this._show(danger);
+        if (danger) {
+          this.sirenT -= dt;
+          if (this.sirenT <= 0) { this.sirenT = 1.05; this._siren(); }
+        } else {
+          this.sirenT = 0;
+        }
+        if (this.hovering() && !env.onBridge && env.waterDepth > 0.08 && Math.random() < 0.7) {
+          FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.4, 0.25, app.pz - Math.cos(app.heading) * 1.4, 0xe0f2fe);
+        }
+      },
+      _show(on) {
+        if (on === this.shown) return;
+        this.shown = on;
+        let el = document.getElementById('waterAlert');
+        if (!el) {
+          el = document.createElement('div'); el.id = 'waterAlert'; el.className = 'hidden';
+          document.body.appendChild(el);
+        }
+        if (on) el.textContent = app.lang === 'en' ? '🚨 DEEP WATER AHEAD! Turn away (dash to skim across)' : '🚨 깊은 물 주의! 방향을 트세요 (대시 중엔 물 위 질주)';
+        el.classList.toggle('hidden', !on);
+      },
+      // Two quick high-low "bee-yoo" sweeps.
+      _siren() {
+        const ss = SoundStudio;
+        if (!ss.ready || ss.muted || !ss.sfxOn || !ss.ctx) return;
+        const ctx = ss.ctx, t = ctx.currentTime;
+        const o = ctx.createOscillator(); o.type = 'square';
+        const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600;
+        const g = ctx.createGain();
+        for (let i = 0; i < 2; i++) {
+          const t0 = t + i * 0.46;
+          o.frequency.setValueAtTime(1180, t0);
+          o.frequency.exponentialRampToValueAtTime(700, t0 + 0.4);
+        }
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.05, t + 0.03);
+        g.gain.setValueAtTime(0.05, t + 0.86);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + 0.95);
+        o.connect(f).connect(g).connect(ss.sfxGain);
+        o.start(t); o.stop(t + 0.97);
+      }
+    };
 
     const MOUNT_SKILLS = {
       car: {
@@ -57,11 +217,31 @@
         this.syncButton();
       },
 
-      damageMult() { return this.ramTimer > 0 ? 1.5 : 1; },
+      damageMult() {
+        let m = this.ramTimer > 0 ? 1.5 : 1;
+        if (this.perfectT > 0) m *= 1.25;
+        if (this.sideRamT > 0) {
+          m *= 1.6; this.sideRamT = 0;
+          FXPool.addFloatingText(app.lang === 'en' ? '💥 SIDE RAM!' : '💥 측면 박치기!', '#f97316');
+        }
+        return m;
+      },
+
+      _apexCue() {
+        const st = this.apexState();
+        if (st === this._lastApex) return;
+        this._lastApex = st;
+        ['mJumpBtn', 'hudSkillBtn', 'mSkillBtn'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.classList.toggle('apex-window', st === 1);
+          el.classList.toggle('apex-perfect', st === 2);
+        });
+      },
       ghosting() { return this.ghostTimer > 0; },
       bulldozing() { return this.bulldozeTimer > 0; },
 
-      activate() {
+      activate(perfect) {
         if (app.mode !== 'driving' || app.paused) return;
         if (app.phase === 'countdown' || app.phase === 'warning') return;
         const d = this.def();
@@ -69,7 +249,13 @@
           SoundStudio.playBoostEmptyClick();
           return;
         }
-        this.cdLeft = d.cd;
+        this.cdLeft = perfect ? d.cd * 0.65 : d.cd;
+        if (perfect) {
+          this.perfectT = 3.0;
+          FXPool.addFloatingText(app.lang === 'en' ? '⭐ PERFECT SKILL!' : '⭐ 퍼펙트 스킬!', '#fde047');
+          FeelFX.flash = Math.max(FeelFX.flash, 0.25); FeelFX.flashColor.setHex(0xfde047);
+          if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.8 });
+        }
         const name = app.lang === 'en' ? d.en : d.ko;
         FXPool.addFloatingText(`${d.icon} ${name}!`, '#fde047');
         SoundStudio.playUiConfirmSweep();
@@ -121,28 +307,57 @@
         this.syncButton();
       },
 
-      // Skill input = both steering directions pressed together (within 250 ms of each other).
-      // Press times come from the input events themselves (noteSteerPress), so frame rate,
-      // slow motion or hit-stop never widen the window. Holding one direction and later adding
-      // the other (a correction) does not fire.
-      _lAt: -1e9, _rAt: -1e9, _comboLatch: false,
+      // Inputs (one action button + arrows):
+      //  - Skill: press the action button again at the top of a jump (apex window, |vy| < 3.8).
+      //    Right at the apex (|vy| < 1.6) it is a PERFECT: stronger and 35% of the cooldown refunded.
+      //  - Side dash: double-tap a steering direction (within 260 ms). Dodges sideways with a short
+      //    i-frame and makes the next side contact with the monster a SIDE RAM (x1.6 damage).
+      // Press times come from the input events themselves, so frame rate never widens the window.
+      _lastSide: null, _lastSideAt: -1e9, sideCd: 0, sideRamT: 0, perfectT: 0,
       noteSteerPress(side) {
-        if (side === 'left') this._lAt = performance.now(); else this._rAt = performance.now();
-      },
-      pollCombo() {
-        const l = !!(app.keys.left || app.touch.left), r = !!(app.keys.right || app.touch.right);
-        if (l && r) {
-          if (!this._comboLatch && Math.abs(this._lAt - this._rAt) <= 250) {
-            this._comboLatch = true;
-            this.activate();
-          }
-        } else {
-          this._comboLatch = false;
+        const now = performance.now();
+        if (this._lastSide === side && now - this._lastSideAt <= 260) {
+          this._lastSideAt = -1e9;
+          this.sideDash(side === 'left' ? 1 : -1);
+          return;
         }
+        this._lastSide = side; this._lastSideAt = now;
+      },
+
+      sideDash(dir) {
+        if (app.mode !== 'driving' || app.paused || app.phase === 'countdown' || app.phase === 'warning') return;
+        if (this.sideCd > 0 || Math.abs(app.speed) < 6) return;
+        this.sideCd = 1.1; this.sideRamT = 0.55;
+        const h = app.heading, lx = Math.cos(h), lz = -Math.sin(h);
+        PhysicsArena.impVx += lx * dir * 17; PhysicsArena.impVz += lz * dir * 17;
+        app.invulnTimer = Math.max(app.invulnTimer, 0.35);
+        for (let i = 0; i < 4; i++) FXPool.spawnDriftPuff(app.px - lx * dir * i * 0.8, 0.5, app.pz - lz * dir * i * 0.8, 0xbae6fd);
+        SoundStudio.playSlipstreamWhoosh();
+        FXPool.addFloatingText(dir > 0 ? (app.lang === 'en' ? '⇠ SIDE DASH' : '⇠ 측면 대시') : (app.lang === 'en' ? 'SIDE DASH ⇢' : '측면 대시 ⇢'), '#67e8f9');
+        CoachTutorial.notify('side');
+      },
+
+      // Called on an action-button press while airborne. Returns true when it fired the skill.
+      tryApexSkill(vy) {
+        if (app.mode !== 'driving' || this.cdLeft > 0) return false;
+        if (Math.abs(vy) > 3.8) return false;
+        const perfect = Math.abs(vy) <= 1.6;
+        this.activate(perfect);
+        return this.cdLeft > 0;
+      },
+
+      // UI cue while airborne: 0 = not at apex, 1 = in the skill window, 2 = perfect.
+      apexState() {
+        if (app.mode !== 'driving' || this.cdLeft > 0 || PhysicsArena.grounded || app.py < 0.6) return 0;
+        const v = Math.abs(PhysicsArena.vy);
+        return v <= 1.6 ? 2 : (v <= 3.8 ? 1 : 0);
       },
 
       update(dt) {
-        this.pollCombo();
+        if (this.sideCd > 0) this.sideCd = Math.max(0, this.sideCd - dt);
+        if (this.sideRamT > 0) this.sideRamT = Math.max(0, this.sideRamT - dt);
+        if (this.perfectT > 0) this.perfectT = Math.max(0, this.perfectT - dt);
+        this._apexCue();
         if (this.cdLeft > 0) this.cdLeft = Math.max(0, this.cdLeft - dt);
         if (this.ramTimer > 0) this.ramTimer -= dt;
         if (this.bulldozeTimer > 0) {
@@ -305,9 +520,9 @@
         const sk = MountSkills.def();
         switch (this.step) {
           case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절하세요. 가속은 자동입니다.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿉니다.') };
-          case 1: return { badge: touch ? '⬆' : 'SPACE', msg: touch ? (en ? 'Tap ⬆ to JUMP over the ramp!' : '⬆ 버튼을 톡! 경사로에서 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
+          case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
           case 2: return { badge: touch ? '⚡' : 'SPACE ×2', msg: touch ? (en ? 'Hold ⚡ to DASH (needs 30 BP).' : '⚡ 버튼을 눌러 대쉬! (BP 30 이상 필요)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
-          case 3: return { badge: touch ? '◀ + ▶' : '← + →', msg: (en ? `Skill ${sk.icon} ${sk.en}: ${sk.descEn}` : `스킬 ${sk.icon} ${sk.ko}: ${sk.descKo}`) + (touch ? (en ? ' Press ◀ ▶ together!' : ' ◀ ▶ 를 동시에 누르세요!') : (en ? ' Press ← → together!' : ' ← → 를 동시에 누르세요!')) };
+          case 3: return { badge: touch ? '🔴 → 🔴' : 'SPACE → SPACE', msg: (en ? `Skill ${sk.icon} ${sk.en}: jump, then press again at the top!` : `스킬 ${sk.icon} ${sk.ko}: 점프 후 가장 높은 곳에서 한 번 더!`) };
           case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받으세요! 빠를수록 강하고, 경고(⚠️) 기술은 피하세요.' };
           default: return null;
         }

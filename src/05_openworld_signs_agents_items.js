@@ -471,9 +471,13 @@
       if (!e) return;
 
       // During Act 1 (`bossIntroElapsed < 2.75s`), Villain roars down the street smashing cars & scattering pedestrians!
-      if (app.bossIntroElapsed < 2.85) {
-        const rampageSpd = 17.5;
-        b.t = Math.min(0.58, b.t + (rampageSpd * dt) / Math.max(15, e.len));
+      const act1 = app.introAct1Sec || 2.85;
+      if (app.bossIntroElapsed < act1) {
+        // Longer rampage (StageFlow): slower, with a short stomp pause after each smash.
+        const long = act1 > 3.5;
+        b._stompT = Math.max(0, (b._stompT || 0) - dt);
+        const rampageSpd = long ? (b._stompT > 0 ? 2.5 : 10.5) : 17.5;
+        b.t = Math.min(long ? 0.9 : 0.58, b.t + (rampageSpd * dt) / Math.max(15, e.len));
         const swerve = Math.sin(nowSec * 5.2) * 1.45; // Aggressive menacing swerve toward victims!
         b.x = e.ax + e.dx * b.t + e.nx * swerve;
         b.z = e.az + e.dz * b.t + e.nz * swerve;
@@ -491,6 +495,7 @@
             const trigDist = v.kind === 'car' ? 4.4 : 4.8;
             if (dist < trigDist) {
               v.struck = true;
+              b._stompT = 0.35;
               const latSign = v.sideSign || (Math.random() > 0.5 ? 1 : -1);
               if (v.kind === 'car') {
                 CrumpleEngine.deformVehicle(v.mesh, b.x, b.z, 1.35, 0.85);
@@ -528,7 +533,7 @@
           }
         });
       } else {
-        // Act 2 (`2.85s .. 4.35s`): Villain idles menacingly up the street while Camera showcases YOUR Rider revving!
+        // Act 2 (after act 1): Villain idles menacingly up the street while Camera showcases YOUR Rider revving!
         b.mesh.userData.wheels.forEach((w) => { w.rotation.x += dt * 16; });
         if (b.life) b.life.anger = 1;
         world.rampageVictims.forEach((v) => {
@@ -914,7 +919,7 @@
         }
       }
 
-      BossLife.updateAI(b, dt, edge, distToPlayer);
+      if (!b.practice) BossLife.updateAI(b, dt, edge, distToPlayer);
       if (b.dashCooldown > 0) b.dashCooldown -= dt;
       if (b.uturnCooldown > 0) b.uturnCooldown -= dt;
       if (b.dodgeCooldown > 0) b.dodgeCooldown -= dt;
@@ -1086,9 +1091,10 @@
       const effDmgSlow = isPostHitEscape ? Math.max(0.85, damageSpeedMult) : damageSpeedMult;
       const bossHardCeiling = mountTopMps * (bossTrafficSlow < 0.95 ? 0.80 : (isPostHitEscape ? 1.16 : (b.dashTimer > 0 ? 1.01 : 0.94))) * effDmgSlow;
       targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt) * StageDifficulty.current().bossSpeedMult;
+      if (b.practice) targetBossSpd *= 0.58;  // tutorial dummy: slow and catchable
 
       // 3D MECH TRANSFORMATION (`변신 모드`: Unfolds Gullwing Plasma Wings & Dorsal Cannon at <= 58% HP or Dash!)
-      const wantsTransform = Boolean(b.spec && b.spec.canTransform !== false && (hpPct <= 0.58 || b.dashTimer > 0));
+      const wantsTransform = Boolean(!b.practice && b.spec && b.spec.canTransform !== false && (hpPct <= 0.58 || b.dashTimer > 0));
       if (wantsTransform && !b.isTransformed && hpPct <= 0.58) {
         b.isTransformed = true;
         SoundStudio.playBossTransformSFX();
@@ -1110,7 +1116,7 @@
       }
 
       // CITY BOSS WEAPON FIRING (`무기 발사`: Fires dodgeable/jumpable energy orbs & mines!)
-      if (b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
+      if (!b.practice && b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
         b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
         if (b.weaponCooldown <= 0) {
           b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult;
@@ -1476,35 +1482,18 @@
         }
       }
 
-      // Spawn 66 Giant '?' Mystery Item Boxes across streets + starter road!
-      if (world.startEdgeRef) {
-        [0.36, 0.72].forEach((sFrac, sIdx) => {
-          const se = world.startEdgeRef;
-          const lat = (sIdx === 0 ? 1 : -1) * Math.min(2.2, se.halfW * 0.25);
-          const ix = se.ax + se.dx * sFrac + se.nx * lat;
-          const iz = se.az + se.dz * sFrac + se.nz * lat;
-          if (Math.hypot(ix - app.px, iz - app.pz) > 18) {
-            const iMesh = KenneyKayKitFactory.makePowerupItem3D('mystery');
-            iMesh.position.set(ix, se.isBridge ? 0.26 : 0.04, iz);
-            parentGroup.add(iMesh);
-            world.items.push({ kind: 'mystery', x: ix, z: iz, mesh: iMesh, active: true, respawn: 0 });
-          }
-        });
-      }
+      // Mystery boxes are spread over the whole region by road length (stratified sampling with
+      // a minimum gap), so they never bunch up on the starting road.
       const dynamicBoxCount = StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
-      for (let k = 0; k < dynamicBoxCount; k++) {
-        const ePick = world.edges[(k * 2 + 1) % world.edges.length];
-        if (!ePick) continue;
-        const frac = 0.16 + ((k * 19) % 68) / 100;
-        const lat = ePick.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, ePick.halfW * 0.32));
-        const ix = ePick.ax + ePick.dx * frac + ePick.nx * lat;
-        const iz = ePick.az + ePick.dz * frac + ePick.nz * lat;
-        if (Math.hypot(ix - app.px, iz - app.pz) < 20) continue;
+      const boxSpots = scatterRoadSpots(dynamicBoxCount, 30, 55, 7);
+      boxSpots.forEach((sp, k) => {
+        const lat = sp.edge.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, sp.edge.halfW * 0.32));
+        const ix = sp.x + sp.edge.nx * lat, iz = sp.z + sp.edge.nz * lat;
         const iMesh = KenneyKayKitFactory.makePowerupItem3D('mystery');
-        iMesh.position.set(ix, ePick.isBridge ? 0.26 : 0.04, iz);
+        iMesh.position.set(ix, sp.edge.isBridge ? 0.26 : 0.04, iz);
         parentGroup.add(iMesh);
         world.items.push({ kind: 'mystery', x: ix, z: iz, mesh: iMesh, active: true, respawn: 0 });
-      }
+      });
 
       const pedCount = StageDifficulty.forStep(app.currentStageStep || 0).pedCount;
       for (let i = 0; i < pedCount; i++) {
@@ -1516,6 +1505,33 @@
           t: (i * 0.19) % 1, speed: (i % 5 === 0) ? 3.1 : (1.3 + (i % 4) * 0.12)
         });
       }
+    }
+
+    // Evenly spread spots along the road network: walk the total road length in equal strides
+    // with jitter, skip spots near the start or too close to an earlier spot.
+    function scatterRoadSpots(count, minGap, avoidStartR, seed, extraAvoid) {
+      const edges = (world.edges || []).filter((e) => e.len > 14 && !e.isBridge);
+      if (!edges.length || count <= 0) return [];
+      let total = 0;
+      const cum = edges.map((e) => (total += e.len));
+      let rs = (seed || 1) * 9301 + 49297;
+      const rnd = () => { rs = (rs * 9301 + 49297) % 233280; return rs / 233280; };
+      const out = [];
+      const avoid = (extraAvoid || []).slice();
+      const tries = count * 3;
+      for (let k = 0; k < tries && out.length < count; k++) {
+        const pos = ((k + 0.25 + rnd() * 0.5) / tries) * total;
+        let lo = 0, hi = cum.length - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < pos) lo = mid + 1; else hi = mid; }
+        const e = edges[lo];
+        const frac = Math.max(0.14, Math.min(0.86, 1 - (cum[lo] - pos) / e.len));
+        const x = e.ax + e.dx * frac, z = e.az + e.dz * frac;
+        if (Math.hypot(x - app.px, z - app.pz) < avoidStartR) continue;
+        if (out.some((o) => Math.hypot(o.x - x, o.z - z) < minGap)) continue;
+        if (avoid.some((o) => Math.hypot(o.x - x, o.z - z) < (o.r || minGap))) continue;
+        out.push({ edge: e, frac, x, z, yaw: Math.atan2(e.dx, e.dz) });
+      }
+      return out;
     }
 
     function advanceGraphAgent(agent, dt) {

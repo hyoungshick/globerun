@@ -22,7 +22,7 @@
         uFlashColor: { value: new THREE.Color(1, 1, 1) },
         uFlash: { value: 0 },
         uDamage: { value: 0 },
-        uVignette: { value: 0.42 },
+        uVignette: { value: 0.26 },
         uSat: { value: 1.12 },
         uContrast: { value: 1.08 },
         uWarm: { value: 0.5 },
@@ -711,8 +711,9 @@
         if (driving && typeof app !== 'undefined') {
           const mt = MOUNTS[app.mountId];
           const sn = mt ? Math.abs(app.speed) * 3.6 / mt.maxKmh : 0;
-          targetBlur = Math.max(0, (sn - 0.72) * 1.4);
-          if (app.boostTimer > 0) targetBlur = Math.max(targetBlur, 0.45);
+          // Keep the edges readable while dodging: strong tunnel blur only when invincible.
+          targetBlur = Math.min(0.12, Math.max(0, (sn - 0.8) * 0.6));
+          if (app.boostTimer > 0) targetBlur = Math.max(targetBlur, 0.16);
           if (app.superDashTimer > 0 || app.hyperWarpTimer > 0) targetBlur = Math.max(targetBlur, 0.85);
           // Low-health heartbeat edge pulse
           if (app.hearts > 0 && app.hearts <= 1.0) {
@@ -769,6 +770,9 @@
         u.uDamage.value = this.damage;
         u.uLetterbox.value = this.letterbox;
         u.uDesat.value = this.desat;
+        // Base vignette is re-set every frame; TensionFX adds on top of it (it used to pile up
+        // frame after frame and black out everything but the centre).
+        u.uVignette.value = 0.26;
         const tier = RenderFX.tier;
         u.uGrain.value = tier === 'low' ? 0 : 0.016;
         if (tier === 'low') { u.uZoomBlur.value = 0; u.uChroma.value *= 0.5; }

@@ -333,10 +333,10 @@
     #titleIntro .ti-loading { position: absolute; bottom: 18%; left: 0; right: 0; text-align: center; color: #64748b; font-size: 11px; font-weight: 900; letter-spacing: 0.5em;
       opacity: 0; animation: tiLoad 1.2s ease-in-out 2.8s infinite; }
     @keyframes tiLoad { 50% { opacity: 0.9; } }
-    #titleIntro .ti-ident .ti-brand { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(30px, 6vw, 56px); letter-spacing: 0.5em; padding-left: 0.5em;
+    #titleIntro .ti-ident .ti-brand { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(15px, 2.4vw, 22px); letter-spacing: 0.6em; padding-left: 0.6em;
       background: linear-gradient(90deg, #64748b, #f8fafc 45%, #fde68a 50%, #f8fafc 55%, #64748b); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
       animation: tiSheen 2.4s ease-in-out both; }
-    #titleIntro .ti-ident .ti-presents { margin-top: 10px; font-size: 12px; letter-spacing: 0.6em; color: #94a3b8; font-weight: 800; }
+    #titleIntro .ti-ident .ti-presents { margin-top: 6px; font-size: 9px; letter-spacing: 0.6em; color: #94a3b8; font-weight: 800; }
     @keyframes tiIdent { 0% { opacity: 0; transform: scale(0.96); } 20% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; transform: scale(1.02); } }
     @keyframes tiSheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
     #titleIntro .ti-card { display: none; text-align: center; transform-origin: 50% 50%; }
@@ -382,6 +382,9 @@
     #resultPosterBox { transform-origin: 50% 50%; }
     #trainingDone { position: fixed; inset: 0; z-index: 46; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.55); }
     #trainingDone.hidden { display: none; }
+    body.phase-training.tut-monster #hudBossCard { visibility: visible; }
+    #cityPickerBarWrap.pick-pulse { animation: pickPulse 0.8s ease-in-out 4; }
+    @keyframes pickPulse { 0%,100% { filter: none; } 50% { filter: drop-shadow(0 0 14px #fde047) brightness(1.25); } }
     /* ---- Stage flow: free ride, warning, countdown, tension ---- */
     body.phase-cruise #hudBossCard, body.phase-cruise #topCountdownWrap > #topTimeNormalPill,
     body.phase-cruise #topRedUrgentStage { visibility: hidden; }
@@ -458,7 +461,70 @@
       color: #ffffff;
       animation: warpBadgeGlow 0.55s ease-in-out infinite;
     }
-  </style>
+  
+    .action-red-btn { position: relative; background: radial-gradient(circle at 38% 32%, #ff8a8a 0%, #ef4444 38%, #b91c1c 78%, #7f1d1d 100%); border: 3px solid #fecaca; box-shadow: 0 6px 0 #7f1d1d, 0 10px 22px rgba(0,0,0,0.45), inset 0 -6px 10px rgba(0,0,0,0.25); touch-action: none; }
+    .action-red-btn:active, .action-red-btn.pressed { transform: translateY(4px); box-shadow: 0 2px 0 #7f1d1d, 0 4px 10px rgba(0,0,0,0.4), inset 0 -3px 8px rgba(0,0,0,0.3); }
+    .action-red-btn .arb-core { position: absolute; inset: 22%; border-radius: 9999px; background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.55), rgba(255,255,255,0) 60%); }
+    .action-red-btn.apex-window { border-color: #fde047; box-shadow: 0 6px 0 #7f1d1d, 0 0 0 6px rgba(253,224,71,0.55), 0 10px 22px rgba(0,0,0,0.45); }
+    .action-red-btn.apex-perfect { border-color: #ffffff; box-shadow: 0 6px 0 #7f1d1d, 0 0 0 9px rgba(255,255,255,0.85), 0 0 26px 10px rgba(253,224,71,0.9); }
+    .skill-indicator.apex-window { outline: 4px solid rgba(253,224,71,0.8); outline-offset: 2px; }
+    .skill-indicator.apex-perfect { outline: 5px solid #fff; outline-offset: 3px; box-shadow: 0 0 24px 8px rgba(253,224,71,0.9); }
+
+    #itemRoulette { position: fixed; top: 21%; left: 50%; transform: translateX(-50%); z-index: 31; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    #itemRoulette.hidden { display: none; }
+    #itemRoulette .ir-row { display: flex; gap: 8px; padding: 8px 10px; border-radius: 18px; background: rgba(15,23,42,0.72); border: 2px solid rgba(253,224,71,0.6); box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
+    #itemRoulette .ir-card { width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 30px; background: rgba(255,255,255,0.08); opacity: 0.45; transform: scale(0.9); transition: transform 0.06s, opacity 0.06s; }
+    #itemRoulette .ir-card.on { opacity: 1; transform: scale(1.08); background: rgba(253,224,71,0.35); box-shadow: 0 0 0 3px #fde047; }
+    #itemRoulette .ir-card.win { animation: irWin 0.5s ease-out; background: var(--ir-color, #fde047); box-shadow: 0 0 0 4px #fff, 0 0 22px 6px var(--ir-color, #fde047); }
+    #itemRoulette .ir-name { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(20px, 3.6vw, 30px); color: #fff; text-shadow: 0 3px 0 #0f172a, 0 0 12px var(--ir-color, #fde047); }
+    #itemRoulette .ir-desc { font-weight: 900; font-size: clamp(12px, 2vw, 15px); color: #f1f5f9; background: rgba(15,23,42,0.75); border-radius: 10px; padding: 2px 10px; }
+    #itemRoulette .ir-desc:empty { display: none; }
+    @keyframes irWin { 0% { transform: scale(1.5); } 60% { transform: scale(0.95); } 100% { transform: scale(1.12); } }
+
+    .comic-hit { position: fixed; z-index: 32; pointer-events: none; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); font-family: 'Black Han Sans', 'Bangers', 'Arial Black', sans-serif; font-size: clamp(30px, 6vw, 54px); color: #fde047; letter-spacing: 0.02em;
+      -webkit-text-stroke: 3px #1e1b4b; text-shadow: 4px 4px 0 #ef4444, 7px 7px 0 #1e1b4b; padding: 14px 26px; animation: comicPop 0.8s cubic-bezier(.2,1.6,.4,1) forwards; }
+    .comic-hit::before { content: ''; position: absolute; inset: -6px -10px; z-index: -1; background: #fff; clip-path: polygon(50% 0%, 61% 22%, 86% 8%, 78% 34%, 100% 42%, 80% 56%, 94% 82%, 66% 72%, 54% 100%, 44% 76%, 16% 92%, 24% 64%, 0% 52%, 20% 38%, 8% 12%, 36% 24%); opacity: 0.95; }
+    .comic-big { font-size: clamp(38px, 8vw, 70px); color: #fb923c; }
+    .comic-crit { font-size: clamp(46px, 10vw, 92px); color: #fef08a; text-shadow: 5px 5px 0 #dc2626, 9px 9px 0 #1e1b4b; animation: comicPop 1.3s cubic-bezier(.2,1.6,.4,1) forwards; }
+    .comic-crit::before { background: #f43f5e; }
+    @keyframes comicPop { 0% { transform: translate(-50%, -50%) rotate(var(--rot)) scale(0.2); opacity: 0; } 18% { transform: translate(-50%, -50%) rotate(var(--rot)) scale(1.25); opacity: 1; } 32% { transform: translate(-50%, -50%) rotate(var(--rot)) scale(1); } 75% { opacity: 1; } 100% { transform: translate(-50%, -62%) rotate(var(--rot)) scale(1.05); opacity: 0; } }
+
+    .intro-caption-pop { animation: introCapPop 0.55s cubic-bezier(.2,1.5,.4,1); color: #fecaca !important; }
+    @keyframes introCapPop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+    #waterAlert { position: fixed; top: 30%; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none; font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(16px, 3vw, 24px); color: #fff;
+      background: linear-gradient(90deg, #1d4ed8, #dc2626); border: 3px solid #fff; border-radius: 16px; padding: 6px 16px; box-shadow: 0 0 24px rgba(220,38,38,0.7); animation: waterBlink 0.46s steps(2) infinite; white-space: nowrap; }
+    #waterAlert.hidden { display: none; }
+    @keyframes waterBlink { 0% { background: linear-gradient(90deg, #dc2626, #1d4ed8); } 100% { background: linear-gradient(90deg, #1d4ed8, #dc2626); } }
+
+    /* Mounts are picked in the city before every stage (MountPick); the lobby only launches. */
+    #lobbyMountGrid { display: flex !important; justify-content: center; }
+    #lobbyMountGrid .mount-choice, #mountSkillInfo { display: none !important; }
+    #lobbyMountGrid #launchOpenWorldBtn { min-width: 220px; flex-direction: row; gap: 10px; padding: 10px 22px; }
+    #mountPick { position: fixed; inset: 0; z-index: 40; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
+    #mountPick.hidden { display: none; }
+    #mountPick > * { pointer-events: auto; }
+    #mountPick .mp-top { text-align: center; background: rgba(15,23,42,0.72); border: 2px solid rgba(253,224,71,0.7); border-radius: 18px; padding: 6px 18px; }
+    #mountPick .mp-city { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 26px); color: #fff; }
+    #mountPick .mp-aff { font-weight: 900; font-size: clamp(12px, 1.9vw, 15px); color: #fde68a; }
+    #mountPick .mp-mid { position: absolute; top: 42%; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 2vw; pointer-events: none; }
+    #mountPick .mp-arrow { pointer-events: auto; width: clamp(54px, 9vw, 80px); height: clamp(54px, 9vw, 80px); border-radius: 9999px; font-size: clamp(26px, 4.5vw, 40px); color: #fff; background: rgba(15,23,42,0.6); border: 3px solid #fde047; box-shadow: 0 6px 16px rgba(0,0,0,0.45); }
+    #mountPick .mp-arrow:active { transform: scale(0.92); }
+    #mountPick .mp-card { width: min(640px, 96vw); background: linear-gradient(180deg, rgba(30,27,75,0.88), rgba(15,23,42,0.94)); border: 3px solid #fde047; border-radius: 22px; padding: 10px 16px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); color: #fff; }
+    #mountPick .mp-name { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(28px, 5.5vw, 46px); line-height: 1.05; display: flex; align-items: center; gap: 10px; }
+    #mountPick .mp-badge { font-family: inherit; font-size: clamp(12px, 2vw, 16px); background: #f59e0b; color: #451a03; border-radius: 10px; padding: 2px 10px; animation: tiBlink 1.2s infinite; }
+    #mountPick .mp-stats { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 8px; align-items: center; margin-top: 6px; font-weight: 900; font-size: clamp(12px, 2vw, 15px); }
+    #mountPick .mp-bar { height: 10px; border-radius: 6px; background: rgba(255,255,255,0.15); overflow: hidden; }
+    #mountPick .mp-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #22d3ee, #a3e635); transition: width 0.25s; }
+    #mountPick .mp-skill { margin-top: 6px; font-weight: 900; font-size: clamp(13px, 2.1vw, 16px); color: #fde68a; }
+    #mountPick .mp-skill small { display: block; color: #e2e8f0; font-weight: 700; font-size: clamp(11px, 1.8vw, 13px); }
+    #mountPick .mp-row { display: flex; gap: 8px; justify-content: center; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+    #mountPick .mp-chip { width: clamp(44px, 7vw, 56px); height: clamp(44px, 7vw, 56px); border-radius: 14px; font-size: clamp(22px, 3.6vw, 30px); background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.25); position: relative; }
+    #mountPick .mp-chip.on { background: rgba(253,224,71,0.3); border-color: #fde047; transform: scale(1.1); }
+    #mountPick .mp-chip.rec::after { content: '★'; position: absolute; top: -8px; right: -6px; font-size: 14px; color: #f59e0b; text-shadow: 0 0 4px #000; }
+    #mountPick .mp-go { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 24px); padding: 8px 26px; border-radius: 16px; background: linear-gradient(180deg, #34d399, #059669); color: #fff; border: 3px solid #ecfdf5; box-shadow: 0 5px 0 #065f46; margin-left: 6px; }
+    body.short-h #mountPick .mp-stats { grid-template-columns: auto 1fr auto auto 1fr auto; }
+</style>
 
   <meta name="description" content="GlobeRun — 전 세계 17개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
   <meta name="theme-color" content="#061428">
@@ -612,7 +678,7 @@
         <span class="px-2 py-0.5 rounded-lg bg-amber-400/20 border border-amber-300/60 text-[10px] font-arcade text-amber-300 shrink-0">AUTO RANDOM</span>
       </div>
 
-      <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 items-stretch">
+      <div id="lobbyMountGrid" class="grid grid-cols-3 sm:grid-cols-6 gap-2 items-stretch">
         <button id="pickMount-car" data-mount="car" type="button" class="mount-choice active rounded-2xl p-2 flex flex-col justify-between"
                 data-tip-ko="🏎️ 오픈카 (❤️×4): 최고속 V8 트윈터보 · 공중 배럴롤 스핀 타격"
                 data-tip-en="🏎️ Roadster (❤️×4): V8 Twin-Turbo · Aerial Barrel-Roll Slam">
@@ -783,6 +849,16 @@
       <button id="cruiseSkipBtn" type="button" class="mt-1.5 text-[11px] font-arcade text-amber-200/90 px-2 py-0.5 rounded-full border border-amber-200/40 bg-slate-900/60">SKIP ▶▶</button>
     </div>
   </div>
+  <div id="mountPick" class="hidden">
+    <div class="mp-top"><div class="mp-city" data-mp-city>🌏</div><div class="mp-aff" data-mp-aff></div></div>
+    <div class="mp-mid"><button type="button" class="mp-arrow" id="mpPrev">◀</button><button type="button" class="mp-arrow" id="mpNext">▶</button></div>
+    <div class="mp-card">
+      <div class="mp-name"><span data-mp-name>🏎️</span><span class="mp-badge hidden" data-mp-badge>★</span></div>
+      <div class="mp-stats" data-mp-stats></div>
+      <div class="mp-skill" data-mp-skill></div>
+      <div class="mp-row" data-mp-row></div>
+    </div>
+  </div>
   <div id="warningOverlay" class="hidden">
     <div class="warn-band top"></div><div class="warn-band bot"></div>
     <div class="warn-word relative">WARNING</div>
@@ -907,11 +983,11 @@
     </div>
     <div id="mActionPad" class="mobile-ctl hidden fixed bottom-36 right-2 grid-cols-2 gap-2 pointer-events-auto">
       <button id="mBoostBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⚡</button>
-      <button id="mJumpBtn" type="button" class="gold-btn w-16 h-16 rounded-full font-arcade text-2xl select-none">⬆</button>
+      <button id="mJumpBtn" type="button" class="action-red-btn w-[4.6rem] h-[4.6rem] rounded-full select-none" aria-label="ACTION"><span class="arb-core"></span></button>
       <button id="mBrakeBtn" type="button" class="gold-btn col-span-2 h-11 rounded-2xl font-arcade text-sm select-none">▼</button>
       <button id="mGasBtn" type="button" class="hidden gold-btn col-span-2 h-12 rounded-2xl font-arcade text-sm select-none">GO</button>
     </div>
-    <!-- Desktop skill gauge (not a button): ← + → together, or E -->
+    <!-- Skill gauge (not a button): jump, then SPACE / red button at the apex (E also works) -->
     <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">← + →</span></div>
 
     <!-- First-run coach -->
@@ -1332,7 +1408,7 @@
         introAct2: '🔥 출격 준비 완료!',
         introMission: '도심을 휩쓰는 몬스터 빌런을 추격해 박살내라!',
         cueJump: '전방 점프대! [SPACE] 를 톡 눌러 점프하세요!',
-        cueBoost: '게이지 충전! [SPACE] 두 번 길게 눌러 맥스 부스트!',
+        cueBoost: '⚡ 부스트 패드를 밟으면 순간 가속!',
         surfAsphalt: '🛣️ 일반도로',
         surfGravel: '🪨 자갈길 미끄럼',
         surfWater: '🌊 물길 저항',
@@ -1375,7 +1451,7 @@
         introAct2: '🔥 RIDER READY!',
         introMission: 'Hunt down and smash the rampaging City Monster!',
         cueJump: 'Ramp ahead! Tap [SPACE] once to JUMP!',
-        cueBoost: 'Charged! Double-tap & hold [SPACE] for MAX BOOST!',
+        cueBoost: '⚡ Drive over the boost pad for a speed burst!',
         surfAsphalt: '🛣️ ASPHALT',
         surfGravel: '🪨 LOOSE GRAVEL',
         surfWater: '🌊 WATER FORD',
@@ -2792,6 +2868,15 @@
         this.playFemalePraise('drift');
       },
 
+      _cityMusic: null,
+      // Optional per-city tracks: { "seoul-yeouido": { "file": "seoul-yeouido.mp3", "ko": "...", "en": "..." } }
+      loadCityMusicManifest() {
+        fetch('./assets/music/manifest.json', { cache: 'no-cache' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((m) => { if (m && typeof m === 'object') this._cityMusic = m; })
+          .catch(() => {});
+      },
+
       setCityBgmProfile(city) {
         const cid = (city && city.id) || 'seoul-yeouido';
         const prof = CITY_BGM_PROFILES[cid] || CITY_BGM_PROFILES['seoul-yeouido'];
@@ -2803,6 +2888,23 @@
           badgeEl.textContent = `🎵 GEMINI BGM · ${label}`;
         }
 
+        // Per-city soundtrack (assets/music/manifest.json) wins over the shared regional loops.
+        const cityTrack = this._cityMusic && this._cityMusic[cid];
+        if (cityTrack && this.audioEl) {
+          const key = 'city:' + cid;
+          if (this.activeBgmAssetKey !== key) {
+            this.activeBgmAssetKey = key;
+            const wasPlaying = !this.audioEl.paused;
+            this.audioEl.src = './assets/music/' + (cityTrack.file || (cid + '.mp3'));
+            this.audioEl.loop = true;
+            try { this.audioEl.playbackRate = 1.0; } catch (e) {}
+            if (wasPlaying || (this.ready && this.bgmOn && !this.muted && this.bgmMode === 'combat')) this.audioEl.play().catch(() => {});
+          }
+          const badge2 = document.getElementById('lobbyCityBgmBadge');
+          if (badge2) badge2.textContent = `🎵 ${(typeof app !== 'undefined' && app.lang === 'en') ? (cityTrack.en || prof.en) : (cityTrack.ko || prof.ko)}`;
+          this._ensureBgmPlaying();
+          return;
+        }
         if (typeof GEMINI_AUDIO_ASSETS !== 'undefined') {
           const nextKey = GEMINI_AUDIO_ASSETS[prof.asset] ? prof.asset : 'lyria_combat_bgm';
           if (this.audioEl && this.activeBgmAssetKey !== nextKey) {
@@ -2985,16 +3087,18 @@
 
         const airBoost = (!isGrounded ? 0.32 : 0) + ((typeof app !== 'undefined' && (app.superDashTimer > 0 || app.boostTimer > 0)) ? 0.42 : 0);
         const breezeNorm = Math.min(2.15, 0.18 + kmh / 42 + airBoost);
-        const gustWave = 1 + Math.sin(now * 3.8) * 0.24;
-        this.breezeFilter.frequency.setTargetAtTime((1850 + breezeNorm * 2650) * gustWave, now, 0.05);
-        this.breezeGain.gain.setTargetAtTime(breezeNorm * 0.38, now, 0.05);
+        // Airy, rolling wind instead of a flat hiss: lower band, slow swells layered with a faster flutter.
+        const swell = 1 + 0.32 * Math.sin(now * 0.9) * Math.sin(now * 0.37 + 1.3);
+        const gustWave = 1 + Math.sin(now * 3.8) * 0.12;
+        this.breezeFilter.frequency.setTargetAtTime((900 + breezeNorm * 1500) * gustWave, now, 0.08);
+        this.breezeGain.gain.setTargetAtTime(breezeNorm * 0.27 * swell, now, 0.08);
         if (this.breezePan) {
           this.breezePan.pan.setTargetAtTime(Math.max(-0.90, Math.min(0.90, -steerSigned * 0.68)), now, 0.06);
         }
 
         const wRatio = Math.min(2.1, Math.max(0.08, Math.pow(kmh / 68, 1.15) + airBoost));
-        this.windFilter.frequency.setTargetAtTime(310 + wRatio * 1380, now, 0.05);
-        this.windGain.gain.setTargetAtTime(wRatio * 0.39, now, 0.05);
+        this.windFilter.frequency.setTargetAtTime((240 + wRatio * 820) * (0.9 + 0.1 * swell), now, 0.08);
+        this.windGain.gain.setTargetAtTime(wRatio * 0.34 * swell, now, 0.08);
 
         if (kmh > 92 && now > this.gustClock) {
           this.gustClock = now + Math.max(0.48, 1.65 - kmh / 170);
@@ -5967,55 +6071,72 @@
         return sp;
       },
 
+      // Start road: one boost pad (with the DASH cue). The rest of the region gets boost pads
+      // and jump ramps spread over all roads; every pad is reusable after a short cooldown.
+      pads: [],
       buildOnStartingRoad(parentGroup, startEdge) {
         this.jumpPad = null;
         this.boostPad = null;
-        this.jumpDone = false;
+        this.jumpDone = true;
         this.boostDone = false;
         this.timer = 0;
+        this.pads = [];
         const cueEl = document.getElementById('openingSkillCue');
         if (cueEl) cueEl.classList.add('hidden');
-        if (!startEdge || startEdge.len < 65) return;
-
-        const ux = startEdge.dx / startEdge.len;
-        const uz = startEdge.dz / startEdge.len;
-        const yaw = Math.atan2(ux, uz);
-
-        // 1. Stunt Jump Ramp at +26m ahead of Player Start!
-        const jDist = Math.min(startEdge.len * 0.24, 28);
-        const jx = app.px + ux * jDist, jz = app.pz + uz * jDist;
-        const jGrp = new THREE.Group();
-        const rampMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.45, roughness: 0.3 });
-        const ramp = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.32, 3.6), rampMat);
-        ramp.position.set(0, 0.16, 0);
-        ramp.rotation.x = -0.14;
-        const stripeBar = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.18, 0.35), new THREE.MeshStandardMaterial({ map: Tex.hurdleStripe }));
-        stripeBar.position.set(0, 0.38, 1.5);
         const touchUi = CoachTutorial.isTouch();
-        const jSign = this.makeRoadBannerSprite(touchUi ? (app.lang === 'en' ? '⬆ TAP JUMP!' : '⬆ 점프 버튼!') : '⬆ [SPACE] JUMP!', '#38bdf8');
-        jSign.position.set(0, 3.6, 0);
-        jGrp.add(ramp, stripeBar, jSign);
-        jGrp.position.set(jx, 0.02, jz);
-        jGrp.rotation.y = yaw;
-        parentGroup.add(jGrp);
-        this.jumpPad = { group: jGrp, x: jx, z: jz, sign: jSign };
+        if (startEdge && startEdge.len >= 50) {
+          const ux = startEdge.dx / startEdge.len, uz = startEdge.dz / startEdge.len;
+          const bDist = Math.min(startEdge.len * 0.4, 34);
+          const bx = app.px + ux * bDist, bz = app.pz + uz * bDist;
+          const pad = this._makePad(parentGroup, 'boost', bx, bz, Math.atan2(ux, uz));
+          const bSign = this.makeRoadBannerSprite(touchUi ? (app.lang === 'en' ? '⚡ BOOST PAD' : '⚡ 부스트 패드') : '⚡ BOOST PAD', '#facc15');
+          bSign.position.set(0, 3.8, 0);
+          pad.group.add(bSign);
+          pad.sign = bSign;
+          this.boostPad = pad;
+        } else {
+          this.boostDone = true;
+        }
+        if (app.activeCity && app.activeCity.isTutorial) return;
+        const avoid = (world.items || []).map((it) => ({ x: it.x, z: it.z, r: 14 }));
+        if (this.boostPad) avoid.push({ x: this.boostPad.x, z: this.boostPad.z, r: 80 });
+        const spots = scatterRoadSpots(12, 95, 120, 31, avoid);
+        spots.forEach((sp, k) => {
+          const kind = (sp.edge.isNarrow || sp.edge.len < 40 || k % 2 === 0) ? 'boost' : 'jump';
+          this._makePad(parentGroup, kind, sp.x, sp.z, sp.yaw);
+        });
+      },
 
-        // 2. Golden Max-Boost Chevron Pad at +56m ahead of Player Start!
-        const bDist = Math.min(startEdge.len * 0.48, 58);
-        const bx = app.px + ux * bDist, bz = app.pz + uz * bDist;
-        const bGrp = new THREE.Group();
-        const padGlow = new THREE.Mesh(
-          new THREE.PlaneGeometry(5.8, 6.5).rotateX(-Math.PI / 2),
-          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.55, depthWrite: false })
-        );
-        padGlow.position.y = 0.04;
-        const bSign = this.makeRoadBannerSprite(touchUi ? (app.lang === 'en' ? '⚡ TAP DASH!' : '⚡ 대쉬 버튼!') : '⚡ [SPACE ×2] BOOST!', '#facc15');
-        bSign.position.set(0, 3.8, 0);
-        bGrp.add(padGlow, bSign);
-        bGrp.position.set(bx, 0.02, bz);
-        bGrp.rotation.y = yaw;
-        parentGroup.add(bGrp);
-        this.boostPad = { group: bGrp, x: bx, z: bz, sign: bSign };
+      _makePad(parentGroup, kind, x, z, yaw) {
+        const g = new THREE.Group();
+        if (kind === 'jump') {
+          const rampMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.45, roughness: 0.3 });
+          const shape = new THREE.Shape();
+          shape.moveTo(-2.4, 0); shape.lineTo(2.4, 0); shape.lineTo(2.4, 1.15); shape.lineTo(-2.4, 0);
+          const wedge = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 4.4, bevelEnabled: false }), rampMat);
+          wedge.rotation.y = -Math.PI / 2; wedge.position.set(2.2, 0, 0);
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 0.4), new THREE.MeshStandardMaterial({ map: Tex.hurdleStripe }));
+          stripe.position.set(0, 1.16, 2.35);
+          g.add(wedge, stripe);
+        } else {
+          const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+          const x2 = c.getContext('2d');
+          x2.fillStyle = 'rgba(250,204,21,0.35)'; x2.fillRect(0, 0, 64, 128);
+          x2.strokeStyle = '#fde047'; x2.lineWidth = 9; x2.lineJoin = 'round';
+          for (let i = 0; i < 3; i++) { x2.beginPath(); x2.moveTo(8, 104 - i * 38); x2.lineTo(32, 80 - i * 38); x2.lineTo(56, 104 - i * 38); x2.stroke(); }
+          const tex = new THREE.CanvasTexture(c);
+          const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+          const plane = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 6.4).rotateX(-Math.PI / 2), mat);
+          plane.position.y = 0.05;
+          g.add(plane);
+          g.userData.chevronTex = tex;
+        }
+        g.position.set(x, 0.02, z);
+        g.rotation.y = yaw;
+        parentGroup.add(g);
+        const pad = { kind, group: g, x, z, yaw, cd: 0 };
+        this.pads.push(pad);
+        return pad;
       },
 
       update(dt) {
@@ -6025,51 +6146,47 @@
         const badgeEl = document.getElementById('skillCueBadge');
         const txtEl = document.getElementById('skillCueText');
         const d = I18N[app.lang] || I18N.ko;
-
-        if (this.timer > 10.5 || (this.jumpDone && this.boostDone)) {
-          if (cueEl) cueEl.classList.add('hidden');
-          if (this.jumpPad && this.jumpPad.sign) this.jumpPad.sign.visible = false;
-          if (this.boostPad && this.boostPad.sign) this.boostPad.sign.visible = false;
+        for (const p of this.pads) {
+          if (p.group.userData.chevronTex) p.group.userData.chevronTex.offset.y = (this.timer * 1.6) % 1;
+          if (p.cd > 0) { p.cd -= dt; continue; }
+          const dx = app.px - p.x, dz = app.pz - p.z;
+          if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue;
+          // Pad-local coordinates: along the road / across it.
+          const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+          const along = dx * fx + dz * fz, across = dx * fz - dz * fx;
+          if (Math.abs(along) > (p.kind === 'jump' ? 2.4 : 3.2) || Math.abs(across) > 2.4) continue;
+          if (p.kind === 'jump') {
+            if (!PhysicsArena.grounded || Math.abs(app.speed) < 5) continue;
+            p.cd = 2.5;
+            const head = Math.cos(app.heading - p.yaw);
+            PhysicsArena.vy = Math.max(PhysicsArena.vy, 9.5 + Math.min(5, Math.abs(app.speed) * 0.12) * Math.max(0.4, Math.abs(head)));
+            PhysicsArena.grounded = false;
+            PhysicsArena.airJumpsLeft = MOUNTS[app.mountId].maxAirJumps || 0;
+            SoundStudio.playJumpSpring();
+            FXPool.spawnShockwave(p.x, 0.2, p.z, 0x38bdf8, 6.5);
+            FXPool.addFloatingText(app.lang === 'en' ? '🛹 RAMP!' : '🛹 점프대!', '#67e8f9');
+            app.boostGauge = Math.min(100, (app.boostGauge || 0) + 6);
+          } else {
+            p.cd = 2.0;
+            app.boostTimer = Math.max(app.boostTimer || 0, 0.9);
+            app.speed = Math.max(app.speed, MOUNTS[app.mountId].boostKmh * KMH_TO_MPS * 0.95);
+            app.boostGauge = Math.min(100, (app.boostGauge || 0) + 8);
+            FXPool.spawnSonicMachCone(app.px, 1.1, app.pz, app.heading, 0xfacc15);
+            SoundStudio.playTurboShift && SoundStudio.playTurboShift();
+            if (p === this.boostPad) { this.boostDone = true; if (p.sign) p.sign.visible = false; }
+          }
+        }
+        if (!this.boostPad || this.boostDone || this.timer > 10.5) {
+          if (cueEl && !this.boostDone) cueEl.classList.add('hidden');
+          if (this.boostPad && this.boostPad.sign && this.timer > 10.5) this.boostPad.sign.visible = false;
+          if (cueEl && this.boostDone) cueEl.classList.add('hidden');
           return;
         }
-
-        if (this.jumpPad && !this.jumpDone) {
-          const distJ = Math.hypot(app.px - this.jumpPad.x, app.pz - this.jumpPad.z);
-          if (distJ < 24) {
-            cueEl.classList.remove('hidden');
-            badgeEl.textContent = 'SPACE ×1';
-            txtEl.textContent = d.cueJump;
-          }
-          if (distJ < 4.5) {
-            this.jumpDone = true;
-            this.jumpPad.sign.visible = false;
-            if (PhysicsArena.grounded) {
-              // Gentle auto-ramp lift even if tapped slightly late, rewarding the player!
-              PhysicsArena.vy = Math.max(PhysicsArena.vy, 7.8);
-              PhysicsArena.grounded = false;
-              SoundStudio.playJumpSpring();
-            }
-            app.boostGauge = Math.min(100, (app.boostGauge || 0) + 10);
-            SoundStudio.playFemalePraise('jump');
-            FXPool.spawnShockwave(this.jumpPad.x, 0.2, this.jumpPad.z, 0x38bdf8, 6.5);
-          }
-        } else if (this.boostPad && !this.boostDone) {
-          const distB = Math.hypot(app.px - this.boostPad.x, app.pz - this.boostPad.z);
-          if (distB < 28) {
-            cueEl.classList.remove('hidden');
-            badgeEl.textContent = 'SPACE ×2 HOLD';
-            txtEl.textContent = d.cueBoost;
-          }
-          if (app.superDashTimer > 0 || app.boostTimer > 0.3 || distB < 4.5) {
-            if (distB < 4.5 && app.superDashTimer <= 0) {
-              app.boostGauge = Math.min(100, (app.boostGauge || 0) + 16);
-              app.speed = Math.max(app.speed, MOUNTS[app.mountId].boostKmh * KMH_TO_MPS);
-              FXPool.spawnSonicMachCone(app.px, 1.1, app.pz, app.heading, 0xfacc15);
-            }
-            this.boostDone = true;
-            this.boostPad.sign.visible = false;
-            cueEl.classList.add('hidden');
-          }
+        const distB = Math.hypot(app.px - this.boostPad.x, app.pz - this.boostPad.z);
+        if (distB < 28 && cueEl) {
+          cueEl.classList.remove('hidden');
+          badgeEl.textContent = '⚡';
+          txtEl.textContent = d.cueBoost;
         }
       }
     };
@@ -6535,7 +6652,7 @@
 
       losePlayerHearts(heartDelta, hitX, hitZ, slowSec) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
-        if (app.phase === 'training' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning') return;  // no damage outside the chase
+        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning') return;  // no damage outside the chase
         const loss = Math.max(0.25, Math.round(heartDelta * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15;
@@ -6611,6 +6728,13 @@
         const nowMs = performance.now();
         const deltaMs = nowMs - this.lastSpaceTapMs;
         const m = MOUNTS[app.mountId];
+
+        // Action button in the air: skill at the apex (bike: after its double jump is used).
+        const airborne = !this.grounded && app.py > 0.6;
+        if (airborne && !(app.mountId === 'bike' && this.airJumpsLeft > 0) && MountSkills.tryApexSkill(this.vy)) {
+          this.lastSpaceTapMs = -9999;
+          return;
+        }
 
         if (!this.grounded && app.mountId === 'bike' && this.airJumpsLeft > 0) {
           this.airJumpsLeft--;
@@ -7011,6 +7135,13 @@
                 finalDmg = Math.round(finalDmg * (1.0 + Math.min(0.24, (app.hitCombo - 1) * 0.08)));
               }
               finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
+              // Last-seconds comeback: a clean ram into the monster's rear can roll a CRITICAL.
+              const rearDot = ux * bFwdX + uz * bFwdZ;  // u points monster -> player
+              let isCrit = false;
+              if (app.phase === 'chase' && app.timeLeft < 12 && !b.practice && rearDot < -0.55 && relImpactKmh > 45 && Math.random() < 0.4) {
+                isCrit = true;
+                finalDmg = Math.max(finalDmg * 3, Math.round(b.maxHp * 0.32));
+              }
               if (MountSkills.bulldozing()) b.wallSlamArmed = 1.6;
               b.hp = Math.max(0, b.hp - finalDmg);
               BossLife.onHit(b, ux, uz, finalDmg);
@@ -7038,6 +7169,15 @@
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
               FeelFX.damageNumber(hitWorldX, 3.2, hitWorldZ, finalDmg, isSuperDashHit, false);
+              ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
+              if (isCrit) {
+                this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.28);
+                FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);
+                FeelFX.rollTrauma = 1; this.camTrauma = Math.max(this.camTrauma, 0.9);
+                FXPool.spawnShockwave(hitWorldX, 0.4, hitWorldZ, 0xfde047, 18);
+                SoundStudio.playHeavyMetalCrash(1.7, true);
+                FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
+              }
               FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32);
               FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 56 : 34);
               FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 18.5 : 11.0);
@@ -7365,41 +7505,45 @@
               else if ((roll -= wBoost) < wTime) rolledKind = 'time';
               else rolledKind = 'heart';
 
-              SoundStudio.playItemPickup(rolledKind);
-              FeelFX.pickup(app.px, app.py, app.pz, rolledKind === 'heart' ? 0xfb7185 : (rolledKind === 'time' ? 0x86efac : (rolledKind === 'warp' ? 0xe879f9 : 0x7dd3fc)));
-              if (rolledKind === 'warp') {
-                app.hyperWarpTimer = 4.6;
-                app.superDashTimer = Math.max(app.superDashTimer, 4.6);
-                app.boostTimer = Math.max(app.boostTimer, 4.6);
-                app.damageSlowTimer = 0;
-                app.invulnTimer = Math.max(app.invulnTimer, 4.6);
-                app.speed = Math.max(app.speed, (mount.warpKmh || 350) * KMH_TO_MPS * 0.88);
-                FXPool.spawnSonicMachCone(px, 1.3, pz, app.heading, 0xe879f9);
-                FXPool.spawnShockwave(px, 0.25, pz, 0x38bdf8, 14.0);
-                SoundStudio.playMaleCommentary('hyper_warp', true);
-                SoundStudio.playFemalePraise('warp');
-                FXPool.addFloatingText('🎁 ? ➔ 🌟 HYPER WARP!!', '#e879f9');
-              } else if (rolledKind === 'boost') {
-                app.boostGauge = Math.min(100, app.boostGauge + 26);
-                app.boostRechargeDelay = 0;
-                app.speed = Math.max(app.speed, mount.boostKmh * KMH_TO_MPS * 0.88);
-                FXPool.spawnSonicMachCone(px, 1.2, pz, app.heading, 0x38bdf8);
-                SoundStudio.playFemalePraise('boost');
-                FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
-              } else if (rolledKind === 'time') {
-                app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
-                HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
-                FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
-                FXPool.addFloatingText(`🎁 ? ➔ ⏳ +${DIFF_TIME_BONUS.toFixed(1)}s TIME!`, '#fde047');
-              } else {
-                app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
-                app.damageSlowTimer = 0;
-                if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
-                syncMascotExpressionAndHeartDamage(true, performance.now() * 0.001);
-                SoundStudio.playFemalePraise('recovery');
-                FXPool.spawnShockwave(px, 0.2, pz, 0xf43f5e, 8.0);
-                FXPool.addFloatingText('🎁 ? ➔ ❤️ +1 HEART!', '#fb7185');
-              }
+              // The box spins like a roulette first (about 1 s), then the result applies.
+              const applyItem = () => {
+                if (app.mode !== 'driving') return;
+                const px = app.px, pz = app.pz, mount = MOUNTS[app.mountId];
+                SoundStudio.playItemPickup(rolledKind);
+                FeelFX.pickup(app.px, app.py, app.pz, rolledKind === 'heart' ? 0xfb7185 : (rolledKind === 'time' ? 0x86efac : (rolledKind === 'warp' ? 0xe879f9 : 0x7dd3fc)));
+                if (rolledKind === 'warp') {
+                  app.hyperWarpTimer = 4.6;
+                  app.superDashTimer = Math.max(app.superDashTimer, 4.6);
+                  app.boostTimer = Math.max(app.boostTimer, 4.6);
+                  app.damageSlowTimer = 0;
+                  app.invulnTimer = Math.max(app.invulnTimer, 4.6);
+                  app.speed = Math.max(app.speed, (mount.warpKmh || 350) * KMH_TO_MPS * 0.88);
+                  FXPool.spawnSonicMachCone(px, 1.3, pz, app.heading, 0xe879f9);
+                  FXPool.spawnShockwave(px, 0.25, pz, 0x38bdf8, 14.0);
+                  SoundStudio.playMaleCommentary('hyper_warp', true);
+                  SoundStudio.playFemalePraise('warp');
+                  FXPool.addFloatingText('🎁 ? ➔ 🌟 HYPER WARP!!', '#e879f9');
+                } else if (rolledKind === 'boost') {
+                  app.boostGauge = Math.min(100, app.boostGauge + 26);
+                  app.boostRechargeDelay = 0;  // gauge only: the player decides when to dash
+                  SoundStudio.playFemalePraise('boost');
+                  FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
+                } else if (rolledKind === 'time') {
+                  app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
+                  HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
+                  FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
+                  FXPool.addFloatingText(`🎁 ? ➔ ⏳ +${DIFF_TIME_BONUS.toFixed(1)}s TIME!`, '#fde047');
+                } else {
+                  app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
+                  app.damageSlowTimer = 0;
+                  if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
+                  syncMascotExpressionAndHeartDamage(true, performance.now() * 0.001);
+                  SoundStudio.playFemalePraise('recovery');
+                  FXPool.spawnShockwave(px, 0.2, pz, 0xf43f5e, 8.0);
+                  FXPool.addFloatingText('🎁 ? ➔ ❤️ +1 HEART!', '#fb7185');
+                }
+              };
+              ItemRoulette.spin(rolledKind, applyItem);
             }
           }
         }
@@ -8390,9 +8534,13 @@
       if (!e) return;
 
       // During Act 1 (`bossIntroElapsed < 2.75s`), Villain roars down the street smashing cars & scattering pedestrians!
-      if (app.bossIntroElapsed < 2.85) {
-        const rampageSpd = 17.5;
-        b.t = Math.min(0.58, b.t + (rampageSpd * dt) / Math.max(15, e.len));
+      const act1 = app.introAct1Sec || 2.85;
+      if (app.bossIntroElapsed < act1) {
+        // Longer rampage (StageFlow): slower, with a short stomp pause after each smash.
+        const long = act1 > 3.5;
+        b._stompT = Math.max(0, (b._stompT || 0) - dt);
+        const rampageSpd = long ? (b._stompT > 0 ? 2.5 : 10.5) : 17.5;
+        b.t = Math.min(long ? 0.9 : 0.58, b.t + (rampageSpd * dt) / Math.max(15, e.len));
         const swerve = Math.sin(nowSec * 5.2) * 1.45; // Aggressive menacing swerve toward victims!
         b.x = e.ax + e.dx * b.t + e.nx * swerve;
         b.z = e.az + e.dz * b.t + e.nz * swerve;
@@ -8410,6 +8558,7 @@
             const trigDist = v.kind === 'car' ? 4.4 : 4.8;
             if (dist < trigDist) {
               v.struck = true;
+              b._stompT = 0.35;
               const latSign = v.sideSign || (Math.random() > 0.5 ? 1 : -1);
               if (v.kind === 'car') {
                 CrumpleEngine.deformVehicle(v.mesh, b.x, b.z, 1.35, 0.85);
@@ -8447,7 +8596,7 @@
           }
         });
       } else {
-        // Act 2 (`2.85s .. 4.35s`): Villain idles menacingly up the street while Camera showcases YOUR Rider revving!
+        // Act 2 (after act 1): Villain idles menacingly up the street while Camera showcases YOUR Rider revving!
         b.mesh.userData.wheels.forEach((w) => { w.rotation.x += dt * 16; });
         if (b.life) b.life.anger = 1;
         world.rampageVictims.forEach((v) => {
@@ -8833,7 +8982,7 @@
         }
       }
 
-      BossLife.updateAI(b, dt, edge, distToPlayer);
+      if (!b.practice) BossLife.updateAI(b, dt, edge, distToPlayer);
       if (b.dashCooldown > 0) b.dashCooldown -= dt;
       if (b.uturnCooldown > 0) b.uturnCooldown -= dt;
       if (b.dodgeCooldown > 0) b.dodgeCooldown -= dt;
@@ -9005,9 +9154,10 @@
       const effDmgSlow = isPostHitEscape ? Math.max(0.85, damageSpeedMult) : damageSpeedMult;
       const bossHardCeiling = mountTopMps * (bossTrafficSlow < 0.95 ? 0.80 : (isPostHitEscape ? 1.16 : (b.dashTimer > 0 ? 1.01 : 0.94))) * effDmgSlow;
       targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt) * StageDifficulty.current().bossSpeedMult;
+      if (b.practice) targetBossSpd *= 0.58;  // tutorial dummy: slow and catchable
 
       // 3D MECH TRANSFORMATION (`변신 모드`: Unfolds Gullwing Plasma Wings & Dorsal Cannon at <= 58% HP or Dash!)
-      const wantsTransform = Boolean(b.spec && b.spec.canTransform !== false && (hpPct <= 0.58 || b.dashTimer > 0));
+      const wantsTransform = Boolean(!b.practice && b.spec && b.spec.canTransform !== false && (hpPct <= 0.58 || b.dashTimer > 0));
       if (wantsTransform && !b.isTransformed && hpPct <= 0.58) {
         b.isTransformed = true;
         SoundStudio.playBossTransformSFX();
@@ -9029,7 +9179,7 @@
       }
 
       // CITY BOSS WEAPON FIRING (`무기 발사`: Fires dodgeable/jumpable energy orbs & mines!)
-      if (b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
+      if (!b.practice && b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
         b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
         if (b.weaponCooldown <= 0) {
           b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult;
@@ -9395,35 +9545,18 @@
         }
       }
 
-      // Spawn 66 Giant '?' Mystery Item Boxes across streets + starter road!
-      if (world.startEdgeRef) {
-        [0.36, 0.72].forEach((sFrac, sIdx) => {
-          const se = world.startEdgeRef;
-          const lat = (sIdx === 0 ? 1 : -1) * Math.min(2.2, se.halfW * 0.25);
-          const ix = se.ax + se.dx * sFrac + se.nx * lat;
-          const iz = se.az + se.dz * sFrac + se.nz * lat;
-          if (Math.hypot(ix - app.px, iz - app.pz) > 18) {
-            const iMesh = KenneyKayKitFactory.makePowerupItem3D('mystery');
-            iMesh.position.set(ix, se.isBridge ? 0.26 : 0.04, iz);
-            parentGroup.add(iMesh);
-            world.items.push({ kind: 'mystery', x: ix, z: iz, mesh: iMesh, active: true, respawn: 0 });
-          }
-        });
-      }
+      // Mystery boxes are spread over the whole region by road length (stratified sampling with
+      // a minimum gap), so they never bunch up on the starting road.
       const dynamicBoxCount = StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
-      for (let k = 0; k < dynamicBoxCount; k++) {
-        const ePick = world.edges[(k * 2 + 1) % world.edges.length];
-        if (!ePick) continue;
-        const frac = 0.16 + ((k * 19) % 68) / 100;
-        const lat = ePick.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, ePick.halfW * 0.32));
-        const ix = ePick.ax + ePick.dx * frac + ePick.nx * lat;
-        const iz = ePick.az + ePick.dz * frac + ePick.nz * lat;
-        if (Math.hypot(ix - app.px, iz - app.pz) < 20) continue;
+      const boxSpots = scatterRoadSpots(dynamicBoxCount, 30, 55, 7);
+      boxSpots.forEach((sp, k) => {
+        const lat = sp.edge.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, sp.edge.halfW * 0.32));
+        const ix = sp.x + sp.edge.nx * lat, iz = sp.z + sp.edge.nz * lat;
         const iMesh = KenneyKayKitFactory.makePowerupItem3D('mystery');
-        iMesh.position.set(ix, ePick.isBridge ? 0.26 : 0.04, iz);
+        iMesh.position.set(ix, sp.edge.isBridge ? 0.26 : 0.04, iz);
         parentGroup.add(iMesh);
         world.items.push({ kind: 'mystery', x: ix, z: iz, mesh: iMesh, active: true, respawn: 0 });
-      }
+      });
 
       const pedCount = StageDifficulty.forStep(app.currentStageStep || 0).pedCount;
       for (let i = 0; i < pedCount; i++) {
@@ -9435,6 +9568,33 @@
           t: (i * 0.19) % 1, speed: (i % 5 === 0) ? 3.1 : (1.3 + (i % 4) * 0.12)
         });
       }
+    }
+
+    // Evenly spread spots along the road network: walk the total road length in equal strides
+    // with jitter, skip spots near the start or too close to an earlier spot.
+    function scatterRoadSpots(count, minGap, avoidStartR, seed, extraAvoid) {
+      const edges = (world.edges || []).filter((e) => e.len > 14 && !e.isBridge);
+      if (!edges.length || count <= 0) return [];
+      let total = 0;
+      const cum = edges.map((e) => (total += e.len));
+      let rs = (seed || 1) * 9301 + 49297;
+      const rnd = () => { rs = (rs * 9301 + 49297) % 233280; return rs / 233280; };
+      const out = [];
+      const avoid = (extraAvoid || []).slice();
+      const tries = count * 3;
+      for (let k = 0; k < tries && out.length < count; k++) {
+        const pos = ((k + 0.25 + rnd() * 0.5) / tries) * total;
+        let lo = 0, hi = cum.length - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < pos) lo = mid + 1; else hi = mid; }
+        const e = edges[lo];
+        const frac = Math.max(0.14, Math.min(0.86, 1 - (cum[lo] - pos) / e.len));
+        const x = e.ax + e.dx * frac, z = e.az + e.dz * frac;
+        if (Math.hypot(x - app.px, z - app.pz) < avoidStartR) continue;
+        if (out.some((o) => Math.hypot(o.x - x, o.z - z) < minGap)) continue;
+        if (avoid.some((o) => Math.hypot(o.x - x, o.z - z) < (o.r || minGap))) continue;
+        out.push({ edge: e, frac, x, z, yaw: Math.atan2(e.dx, e.dz) });
+      }
+      return out;
     }
 
     function advanceGraphAgent(agent, dt) {
@@ -10213,7 +10373,7 @@
         uFlashColor: { value: new THREE.Color(1, 1, 1) },
         uFlash: { value: 0 },
         uDamage: { value: 0 },
-        uVignette: { value: 0.42 },
+        uVignette: { value: 0.26 },
         uSat: { value: 1.12 },
         uContrast: { value: 1.08 },
         uWarm: { value: 0.5 },
@@ -10902,8 +11062,9 @@
         if (driving && typeof app !== 'undefined') {
           const mt = MOUNTS[app.mountId];
           const sn = mt ? Math.abs(app.speed) * 3.6 / mt.maxKmh : 0;
-          targetBlur = Math.max(0, (sn - 0.72) * 1.4);
-          if (app.boostTimer > 0) targetBlur = Math.max(targetBlur, 0.45);
+          // Keep the edges readable while dodging: strong tunnel blur only when invincible.
+          targetBlur = Math.min(0.12, Math.max(0, (sn - 0.8) * 0.6));
+          if (app.boostTimer > 0) targetBlur = Math.max(targetBlur, 0.16);
           if (app.superDashTimer > 0 || app.hyperWarpTimer > 0) targetBlur = Math.max(targetBlur, 0.85);
           // Low-health heartbeat edge pulse
           if (app.hearts > 0 && app.hearts <= 1.0) {
@@ -10960,6 +11121,9 @@
         u.uDamage.value = this.damage;
         u.uLetterbox.value = this.letterbox;
         u.uDesat.value = this.desat;
+        // Base vignette is re-set every frame; TensionFX adds on top of it (it used to pile up
+        // frame after frame and black out everything but the centre).
+        u.uVignette.value = 0.26;
         const tier = RenderFX.tier;
         u.uGrain.value = tier === 'low' ? 0 : 0.016;
         if (tier === 'low') { u.uZoomBlur.value = 0; u.uChroma.value *= 0.5; }
@@ -12014,11 +12178,171 @@
     //     mobile control layout.
     //     PlayerCondition : lost hearts turn into readable breakdown (smoke,
     //                       steering pull, power sputter) instead of only a number.
-    //     MountSkills     : one active skill per mount, fired by pressing both steering
-    //                       directions together (◀+▶ seam on touch, ←+→ on keys; E also works).
+    //     MountSkills     : one active skill per mount, fired by pressing the action button
+    //                       again at the top of a jump (perfect timing = stronger, shorter cooldown).
+    //                       Double-tapping a direction is a side dash (dodge / side ram).
     //     CoachTutorial   : first stage only, slow-motion prompts for steer,
     //                       jump, dash, skill and ramming, then never again.
     // =========================================================================
+
+    // Mystery box roulette: the four item cards light up in turn, slow down and stop on the
+    // won item, which is then named and explained. The effect applies when it stops.
+    const ItemRoulette = {
+      ORDER: ['boost', 'time', 'heart', 'warp'],
+      INFO: {
+        boost: { icon: '⚡', ko: '부스트 충전', en: 'Boost Charge', dKo: 'BP +26. 원하는 순간 대시로 쓰세요', dEn: '+26 BP. Dash whenever you choose', color: '#38bdf8' },
+        time: { icon: '⏳', ko: '시간 보너스', en: 'Time Bonus', dKo: '남은 시간 +' + DIFF_TIME_BONUS.toFixed(1) + '초', dEn: '+' + DIFF_TIME_BONUS.toFixed(1) + 's on the clock', color: '#fde047' },
+        heart: { icon: '❤️', ko: '하트 회복', en: 'Heart', dKo: '하트 1칸 회복', dEn: 'Restores one heart', color: '#fb7185' },
+        warp: { icon: '🌟', ko: '하이퍼 워프', en: 'Hyper Warp', dKo: '4.6초 무적 초고속, 물 위도 질주!', dEn: '4.6 s invincible top speed, even over water!', color: '#e879f9' }
+      },
+      _timer: null, _pending: null, _hideT: null,
+
+      _el() {
+        let el = document.getElementById('itemRoulette');
+        if (el) return el;
+        el = document.createElement('div');
+        el.id = 'itemRoulette';
+        el.className = 'hidden';
+        el.innerHTML = '<div class="ir-row">' + this.ORDER.map((k) => `<div class="ir-card" data-k="${k}"><span>${this.INFO[k].icon}</span></div>`).join('') +
+          '</div><div class="ir-name"></div><div class="ir-desc"></div>';
+        document.body.appendChild(el);
+        return el;
+      },
+
+      _finishPending() {
+        if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+        const f = this._pending; this._pending = null;
+        if (f) f();
+      },
+
+      spin(kind, apply) {
+        this._finishPending();
+        if (this._hideT) { clearTimeout(this._hideT); this._hideT = null; }
+        const el = this._el();
+        const en = app.lang === 'en';
+        el.classList.remove('hidden', 'ir-done');
+        el.querySelector('.ir-name').textContent = en ? 'MYSTERY BOX!' : '미스터리 박스!';
+        el.querySelector('.ir-desc').textContent = '';
+        el.style.removeProperty('--ir-color');
+        const cards = Array.from(el.querySelectorAll('.ir-card'));
+        cards.forEach((c) => c.classList.remove('on', 'win'));
+        const delays = [55, 55, 60, 65, 75, 85, 100, 120, 145, 180, 225];
+        const target = this.ORDER.indexOf(kind);
+        let idx = ((target - (delays.length - 1)) % 4 + 4) % 4;
+        let n = 0;
+        this._pending = apply;
+        const step = () => {
+          cards.forEach((c, i) => c.classList.toggle('on', i === idx));
+          if (typeof SfxBank !== 'undefined') SfxBank.play('ui_select', { gain: 0.22, rate: 1.0 + n * 0.05 });
+          if (n >= delays.length - 1) { this._land(kind, cards[idx]); return; }
+          this._timer = setTimeout(() => { n++; idx = (idx + 1) % 4; step(); }, delays[n]);
+        };
+        step();
+      },
+
+      _land(kind, card) {
+        this._timer = null;
+        const el = this._el(), info = this.INFO[kind], en = app.lang === 'en';
+        card.classList.add('win');
+        el.classList.add('ir-done');
+        el.style.setProperty('--ir-color', info.color);
+        el.querySelector('.ir-name').textContent = `${info.icon} ${en ? info.en : info.ko}`;
+        el.querySelector('.ir-desc').textContent = en ? info.dEn : info.dKo;
+        if (typeof SfxBank !== 'undefined') SfxBank.play('ui_confirm', { gain: 0.45 });
+        this._finishPending();
+        this._hideT = setTimeout(() => { el.classList.add('hidden'); this._hideT = null; }, 1700);
+      },
+
+      reset() {
+        if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+        this._pending = null;
+        const el = document.getElementById('itemRoulette');
+        if (el) el.classList.add('hidden');
+      }
+    };
+
+    // Comic-book impact words on monster hits (POW / BAM / KAPOW), projected at the hit point.
+    const ComicHit = {
+      WORDS: { hit: ['POW!', 'BAM!', 'WHAM!', 'BONK!', '쾅!', '퍽!'], big: ['KAPOW!!', 'KRAKOOM!', 'SMASH!!', '콰광!!'], crit: ['CRITICAL!!'] },
+      _n: 0,
+      show(x, y, z, kind) {
+        if (typeof camera === 'undefined' || !camera) return;
+        const v = new THREE.Vector3(x, y, z).project(camera);
+        if (v.z > 1) return;
+        const sx = (v.x * 0.5 + 0.5) * window.innerWidth, sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+        const list = this.WORDS[kind] || this.WORDS.hit;
+        const el = document.createElement('div');
+        el.className = 'comic-hit comic-' + kind;
+        el.textContent = list[(this._n++ + Math.floor(Math.random() * list.length)) % list.length];
+        el.style.left = Math.max(70, Math.min(window.innerWidth - 70, sx)) + 'px';
+        el.style.top = Math.max(60, Math.min(window.innerHeight - 90, sy)) + 'px';
+        el.style.setProperty('--rot', ((Math.random() - 0.5) * 24).toFixed(1) + 'deg');
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), kind === 'crit' ? 1300 : 800);
+      }
+    };
+
+    // Water: a "bee-yoo" siren and a flashing banner when deep water is right ahead or the
+    // player is wading deeper. Super dash / hyper warp skim over water instead of sinking.
+    const WaterAlert = {
+      t: 0, probeT: 0, aheadDeep: false, sirenT: 0, shown: false,
+      hovering() { return app.superDashTimer > 0 || app.hyperWarpTimer > 0; },
+      reset() { this.t = this.probeT = this.sirenT = 0; this.aheadDeep = false; this._show(false); },
+      update(env, dt) {
+        if (app.mode !== 'driving' || app.mountId === 'hippo' || !env) { this._show(false); return; }
+        this.probeT -= dt;
+        if (this.probeT <= 0) {
+          this.probeT = 0.2;
+          const look = Math.max(10, Math.min(26, Math.abs(app.speed) * 0.9));
+          const ax = app.px + Math.sin(app.heading) * look, az = app.pz + Math.cos(app.heading) * look;
+          const ahead = queryEnvironmentAt(ax, az);
+          this.aheadDeep = !ahead.onBridge && ahead.waterDepth >= 1.6;
+        }
+        const wading = !env.onBridge && env.waterDepth >= 0.9;
+        const danger = (this.aheadDeep || wading) && Math.abs(app.speed) > 2 && !this.hovering();
+        this._show(danger);
+        if (danger) {
+          this.sirenT -= dt;
+          if (this.sirenT <= 0) { this.sirenT = 1.05; this._siren(); }
+        } else {
+          this.sirenT = 0;
+        }
+        if (this.hovering() && !env.onBridge && env.waterDepth > 0.08 && Math.random() < 0.7) {
+          FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.4, 0.25, app.pz - Math.cos(app.heading) * 1.4, 0xe0f2fe);
+        }
+      },
+      _show(on) {
+        if (on === this.shown) return;
+        this.shown = on;
+        let el = document.getElementById('waterAlert');
+        if (!el) {
+          el = document.createElement('div'); el.id = 'waterAlert'; el.className = 'hidden';
+          document.body.appendChild(el);
+        }
+        if (on) el.textContent = app.lang === 'en' ? '🚨 DEEP WATER AHEAD! Turn away (dash to skim across)' : '🚨 깊은 물 주의! 방향을 트세요 (대시 중엔 물 위 질주)';
+        el.classList.toggle('hidden', !on);
+      },
+      // Two quick high-low "bee-yoo" sweeps.
+      _siren() {
+        const ss = SoundStudio;
+        if (!ss.ready || ss.muted || !ss.sfxOn || !ss.ctx) return;
+        const ctx = ss.ctx, t = ctx.currentTime;
+        const o = ctx.createOscillator(); o.type = 'square';
+        const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600;
+        const g = ctx.createGain();
+        for (let i = 0; i < 2; i++) {
+          const t0 = t + i * 0.46;
+          o.frequency.setValueAtTime(1180, t0);
+          o.frequency.exponentialRampToValueAtTime(700, t0 + 0.4);
+        }
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.05, t + 0.03);
+        g.gain.setValueAtTime(0.05, t + 0.86);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + 0.95);
+        o.connect(f).connect(g).connect(ss.sfxGain);
+        o.start(t); o.stop(t + 0.97);
+      }
+    };
 
     const MOUNT_SKILLS = {
       car: {
@@ -12068,11 +12392,31 @@
         this.syncButton();
       },
 
-      damageMult() { return this.ramTimer > 0 ? 1.5 : 1; },
+      damageMult() {
+        let m = this.ramTimer > 0 ? 1.5 : 1;
+        if (this.perfectT > 0) m *= 1.25;
+        if (this.sideRamT > 0) {
+          m *= 1.6; this.sideRamT = 0;
+          FXPool.addFloatingText(app.lang === 'en' ? '💥 SIDE RAM!' : '💥 측면 박치기!', '#f97316');
+        }
+        return m;
+      },
+
+      _apexCue() {
+        const st = this.apexState();
+        if (st === this._lastApex) return;
+        this._lastApex = st;
+        ['mJumpBtn', 'hudSkillBtn', 'mSkillBtn'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.classList.toggle('apex-window', st === 1);
+          el.classList.toggle('apex-perfect', st === 2);
+        });
+      },
       ghosting() { return this.ghostTimer > 0; },
       bulldozing() { return this.bulldozeTimer > 0; },
 
-      activate() {
+      activate(perfect) {
         if (app.mode !== 'driving' || app.paused) return;
         if (app.phase === 'countdown' || app.phase === 'warning') return;
         const d = this.def();
@@ -12080,7 +12424,13 @@
           SoundStudio.playBoostEmptyClick();
           return;
         }
-        this.cdLeft = d.cd;
+        this.cdLeft = perfect ? d.cd * 0.65 : d.cd;
+        if (perfect) {
+          this.perfectT = 3.0;
+          FXPool.addFloatingText(app.lang === 'en' ? '⭐ PERFECT SKILL!' : '⭐ 퍼펙트 스킬!', '#fde047');
+          FeelFX.flash = Math.max(FeelFX.flash, 0.25); FeelFX.flashColor.setHex(0xfde047);
+          if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.8 });
+        }
         const name = app.lang === 'en' ? d.en : d.ko;
         FXPool.addFloatingText(`${d.icon} ${name}!`, '#fde047');
         SoundStudio.playUiConfirmSweep();
@@ -12132,28 +12482,57 @@
         this.syncButton();
       },
 
-      // Skill input = both steering directions pressed together (within 250 ms of each other).
-      // Press times come from the input events themselves (noteSteerPress), so frame rate,
-      // slow motion or hit-stop never widen the window. Holding one direction and later adding
-      // the other (a correction) does not fire.
-      _lAt: -1e9, _rAt: -1e9, _comboLatch: false,
+      // Inputs (one action button + arrows):
+      //  - Skill: press the action button again at the top of a jump (apex window, |vy| < 3.8).
+      //    Right at the apex (|vy| < 1.6) it is a PERFECT: stronger and 35% of the cooldown refunded.
+      //  - Side dash: double-tap a steering direction (within 260 ms). Dodges sideways with a short
+      //    i-frame and makes the next side contact with the monster a SIDE RAM (x1.6 damage).
+      // Press times come from the input events themselves, so frame rate never widens the window.
+      _lastSide: null, _lastSideAt: -1e9, sideCd: 0, sideRamT: 0, perfectT: 0,
       noteSteerPress(side) {
-        if (side === 'left') this._lAt = performance.now(); else this._rAt = performance.now();
-      },
-      pollCombo() {
-        const l = !!(app.keys.left || app.touch.left), r = !!(app.keys.right || app.touch.right);
-        if (l && r) {
-          if (!this._comboLatch && Math.abs(this._lAt - this._rAt) <= 250) {
-            this._comboLatch = true;
-            this.activate();
-          }
-        } else {
-          this._comboLatch = false;
+        const now = performance.now();
+        if (this._lastSide === side && now - this._lastSideAt <= 260) {
+          this._lastSideAt = -1e9;
+          this.sideDash(side === 'left' ? 1 : -1);
+          return;
         }
+        this._lastSide = side; this._lastSideAt = now;
+      },
+
+      sideDash(dir) {
+        if (app.mode !== 'driving' || app.paused || app.phase === 'countdown' || app.phase === 'warning') return;
+        if (this.sideCd > 0 || Math.abs(app.speed) < 6) return;
+        this.sideCd = 1.1; this.sideRamT = 0.55;
+        const h = app.heading, lx = Math.cos(h), lz = -Math.sin(h);
+        PhysicsArena.impVx += lx * dir * 17; PhysicsArena.impVz += lz * dir * 17;
+        app.invulnTimer = Math.max(app.invulnTimer, 0.35);
+        for (let i = 0; i < 4; i++) FXPool.spawnDriftPuff(app.px - lx * dir * i * 0.8, 0.5, app.pz - lz * dir * i * 0.8, 0xbae6fd);
+        SoundStudio.playSlipstreamWhoosh();
+        FXPool.addFloatingText(dir > 0 ? (app.lang === 'en' ? '⇠ SIDE DASH' : '⇠ 측면 대시') : (app.lang === 'en' ? 'SIDE DASH ⇢' : '측면 대시 ⇢'), '#67e8f9');
+        CoachTutorial.notify('side');
+      },
+
+      // Called on an action-button press while airborne. Returns true when it fired the skill.
+      tryApexSkill(vy) {
+        if (app.mode !== 'driving' || this.cdLeft > 0) return false;
+        if (Math.abs(vy) > 3.8) return false;
+        const perfect = Math.abs(vy) <= 1.6;
+        this.activate(perfect);
+        return this.cdLeft > 0;
+      },
+
+      // UI cue while airborne: 0 = not at apex, 1 = in the skill window, 2 = perfect.
+      apexState() {
+        if (app.mode !== 'driving' || this.cdLeft > 0 || PhysicsArena.grounded || app.py < 0.6) return 0;
+        const v = Math.abs(PhysicsArena.vy);
+        return v <= 1.6 ? 2 : (v <= 3.8 ? 1 : 0);
       },
 
       update(dt) {
-        this.pollCombo();
+        if (this.sideCd > 0) this.sideCd = Math.max(0, this.sideCd - dt);
+        if (this.sideRamT > 0) this.sideRamT = Math.max(0, this.sideRamT - dt);
+        if (this.perfectT > 0) this.perfectT = Math.max(0, this.perfectT - dt);
+        this._apexCue();
         if (this.cdLeft > 0) this.cdLeft = Math.max(0, this.cdLeft - dt);
         if (this.ramTimer > 0) this.ramTimer -= dt;
         if (this.bulldozeTimer > 0) {
@@ -12316,9 +12695,9 @@
         const sk = MountSkills.def();
         switch (this.step) {
           case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절하세요. 가속은 자동입니다.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿉니다.') };
-          case 1: return { badge: touch ? '⬆' : 'SPACE', msg: touch ? (en ? 'Tap ⬆ to JUMP over the ramp!' : '⬆ 버튼을 톡! 경사로에서 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
+          case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
           case 2: return { badge: touch ? '⚡' : 'SPACE ×2', msg: touch ? (en ? 'Hold ⚡ to DASH (needs 30 BP).' : '⚡ 버튼을 눌러 대쉬! (BP 30 이상 필요)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
-          case 3: return { badge: touch ? '◀ + ▶' : '← + →', msg: (en ? `Skill ${sk.icon} ${sk.en}: ${sk.descEn}` : `스킬 ${sk.icon} ${sk.ko}: ${sk.descKo}`) + (touch ? (en ? ' Press ◀ ▶ together!' : ' ◀ ▶ 를 동시에 누르세요!') : (en ? ' Press ← → together!' : ' ← → 를 동시에 누르세요!')) };
+          case 3: return { badge: touch ? '🔴 → 🔴' : 'SPACE → SPACE', msg: (en ? `Skill ${sk.icon} ${sk.en}: jump, then press again at the top!` : `스킬 ${sk.icon} ${sk.ko}: 점프 후 가장 높은 곳에서 한 번 더!`) };
           case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받으세요! 빠를수록 강하고, 경고(⚠️) 기술은 피하세요.' };
           default: return null;
         }
@@ -12373,6 +12752,72 @@
     //                      returns and a plane flies the great-circle route to
     //                      the next city while it loads, then dives straight in.
     // =========================================================================
+
+    // Falling rain streaks in a box that follows the camera (replaces the dot particles for rain),
+    // plus lens droplets drawn on the 2D overlay.
+    const RainFX = {
+      mesh: null, N: 1600, BOX: 46, H: 26, pos: null, vel: 27,
+      build() {
+        if (this.mesh) return;
+        const g = new THREE.BufferGeometry();
+        this.pos = new Float32Array(this.N * 6);
+        for (let i = 0; i < this.N; i++) this._seed(i, Math.random() * this.H);
+        g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+        const m = new THREE.LineBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.42, depthWrite: false });
+        this.mesh = new THREE.LineSegments(g, m);
+        this.mesh.frustumCulled = false;
+        this.mesh.visible = false;
+        scene.add(this.mesh);
+      },
+      _seed(i, y) {
+        const b = this.BOX, o = i * 6;
+        const x = (Math.random() - 0.5) * b * 2, z = (Math.random() - 0.5) * b * 2;
+        const len = 0.9 + Math.random() * 0.8;
+        this.pos[o] = x; this.pos[o + 1] = y; this.pos[o + 2] = z;
+        this.pos[o + 3] = x + 0.12; this.pos[o + 4] = y + len; this.pos[o + 5] = z + 0.05;
+      },
+      active() {
+        const wx = WEATHER_MODES[app.weatherIdx] ? WEATHER_MODES[app.weatherIdx].id : 'clear';
+        return wx === 'rain' && (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam');
+      },
+      update(dt) {
+        const on = this.active();
+        if (on && !this.mesh) this.build();
+        if (!this.mesh) return;
+        this.mesh.visible = on;
+        if (!on) return;
+        if (weatherPointsMesh) weatherPointsMesh.visible = false;
+        this.mesh.position.set(camera.position.x, camera.position.y - this.H * 0.45, camera.position.z);
+        const dy = this.vel * Math.min(0.05, dt), dx = dy * 0.08;
+        for (let i = 0; i < this.N; i++) {
+          const o = i * 6;
+          this.pos[o + 1] -= dy; this.pos[o + 4] -= dy;
+          this.pos[o] += dx; this.pos[o + 3] += dx;
+          if (this.pos[o + 1] < 0) this._seed(i, this.H);
+        }
+        this.mesh.geometry.attributes.position.needsUpdate = true;
+      },
+      // Drops sliding on the "lens" (2D overlay).
+      drops: [],
+      drawLens(ctx, w, h, dt) {
+        if (!this.active()) { this.drops.length = 0; return; }
+        if (this.drops.length < 22 && Math.random() < 0.25) this.drops.push({ x: Math.random() * w, y: Math.random() * h * 0.7, r: 3 + Math.random() * 6, v: 20 + Math.random() * 60, life: 1.6 + Math.random() * 2 });
+        ctx.save();
+        for (let i = this.drops.length - 1; i >= 0; i--) {
+          const d = this.drops[i];
+          d.life -= dt; d.y += d.v * dt;
+          if (d.life <= 0 || d.y > h) { this.drops.splice(i, 1); continue; }
+          const a = Math.min(1, d.life) * 0.35;
+          ctx.strokeStyle = `rgba(255,255,255,${a.toFixed(2)})`; ctx.lineWidth = 1.2;
+          ctx.fillStyle = `rgba(200,230,255,${(a * 0.4).toFixed(2)})`;
+          ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r * 0.8, d.r, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = `rgba(255,255,255,${(a * 0.4).toFixed(2)})`;
+          ctx.beginPath(); ctx.moveTo(d.x, d.y - d.r); ctx.lineTo(d.x, d.y - d.r - d.v * 0.25); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+
 
     const LiveAtmosphere = {
       night: 0, facadeMats: [], nightMasks: null, lampMats: [], lampPools: [], trafficMats: null,
@@ -12503,6 +12948,7 @@
       },
 
       update(dt) {
+        RainFX.update(dt);
         if (app.mode !== 'driving' && app.mode !== 'bossIntro') return;
         const wx = WEATHER_MODES[app.weatherIdx] ? WEATHER_MODES[app.weatherIdx].id : 'clear';
         if (this.storm && wx === 'rain') {
@@ -12921,8 +13367,8 @@
       writeUniforms(u) {
         if (this.level < 0.02) return;
         u.uDamage.value = Math.min(0.9, u.uDamage.value + this.red);
-        u.uDesat.value = u.uDesat.value + this.desat;
-        u.uVignette.value = u.uVignette.value + this.vig;
+        u.uDesat.value = Math.min(0.6, u.uDesat.value + this.desat);
+        u.uVignette.value = Math.min(0.6, u.uVignette.value + this.vig);
         u.uChroma.value = u.uChroma.value + this.chroma;
       },
 
@@ -12968,7 +13414,8 @@
           enterBossIntroCutscene();
           return;
         }
-        this.beginCruise();
+        if (window.__qaSkipPick) { this.beginCruise(); return; }
+        MountPick.open(() => this.beginCruise());
       },
 
       _showCityWorld() {
@@ -12985,7 +13432,7 @@
         this.active = true;
         this.phase = app.phase = 'cruise';
         this.t = 0; this.voiceT = {};
-        this.boss = world.boss;
+        this.boss = world.boss || this.boss;
         world.boss = null;
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
         (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
@@ -13018,6 +13465,8 @@
       beginWarning() {
         this.phase = app.phase = 'warning';
         this.t = 0;
+        this.placed = false;
+        this._placeMonsterAhead();
         const banner = document.getElementById('cruiseBanner');
         if (banner) banner.classList.add('hidden');
         const w = document.getElementById('warningOverlay');
@@ -13049,38 +13498,47 @@
         ss.duckMusic(0.6, 2.0);
       },
 
-      // Put the monster on a street 60..120 m ahead of the player, then run the rampage cinematic.
+      // Put the monster on a street about 85 m ahead (it shows up in view while the player is
+      // still driving), with its rampage victims lined up.
+      _placeMonsterAhead() {
+        const b = this.boss;
+        if (!b) return;
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        let best = null, bestScore = Infinity;
+        world.edges.forEach((e, i) => {
+          if (e.isBridge || e.len < 40) return;
+          const mx = e.ax + e.dx * 0.3, mz = e.az + e.dz * 0.3;
+          const vx = mx - app.px, vz = mz - app.pz;
+          const d = Math.hypot(vx, vz);
+          const ahead = (vx * fx + vz * fz) / Math.max(1, d);
+          const score = Math.abs(d - 85) + (ahead < 0.2 ? 400 : 0) - ahead * 30;
+          if (score < bestScore) { bestScore = score; best = i; }
+        });
+        if (best != null) {
+          const e = world.edges[best];
+          b.edgeIdx = best; b.t = 0.22; b.dir = 1;
+          b.x = e.ax + e.dx * 0.22; b.z = e.az + e.dz * 0.22;
+          b.yaw = Math.atan2(e.dx, e.dz);
+          if (b.mesh) { b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw; }
+          const prevBoss = world.boss; world.boss = b;
+          (world.rampageVictims || []).forEach((v) => { if (v.mesh && v.mesh.parent) v.mesh.parent.remove(v.mesh); });
+          spawnVillainRampageDemoActors(cityWorldGroup, e);
+          world.boss = prevBoss;
+        }
+        if (b.mesh) b.mesh.visible = true;
+        this.placed = true;
+      },
+
       startRampage() {
         const w = document.getElementById('warningOverlay');
         if (w) w.classList.add('hidden');
         const cb = document.getElementById('cruiseBanner');
         if (cb) cb.classList.add('hidden');
         document.body.classList.remove('phase-cruise');
+        if (!this.placed) this._placeMonsterAhead();
         world.boss = this.boss;
-        const b = world.boss;
-        if (b) {
-          const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
-          let best = null, bestScore = Infinity;
-          world.edges.forEach((e, i) => {
-            if (e.isBridge || e.len < 40) return;
-            const mx = e.ax + e.dx * 0.3, mz = e.az + e.dz * 0.3;
-            const vx = mx - app.px, vz = mz - app.pz;
-            const d = Math.hypot(vx, vz);
-            const ahead = (vx * fx + vz * fz) / Math.max(1, d);
-            const score = Math.abs(d - 85) + (ahead < 0.2 ? 400 : 0) - ahead * 30;
-            if (score < bestScore) { bestScore = score; best = i; }
-          });
-          if (best != null) {
-            const e = world.edges[best];
-            b.edgeIdx = best; b.t = 0.22; b.dir = 1;
-            b.x = e.ax + e.dx * 0.22; b.z = e.az + e.dz * 0.22;
-            b.yaw = Math.atan2(e.dx, e.dz);
-            if (b.mesh) { b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw; }
-            (world.rampageVictims || []).forEach((v) => { if (v.mesh && v.mesh.parent) v.mesh.parent.remove(v.mesh); });
-            spawnVillainRampageDemoActors(cityWorldGroup, e);
-          }
-          if (b.mesh) b.mesh.visible = true;
-        }
+        // Keep the player's momentum: after the cutscene the chase resumes at this speed.
+        this.savedSpeed = app.speed;
         app.speed = 0; PhysicsArena.vx = 0; PhysicsArena.vz = 0; PhysicsArena.vLat = 0;
         this.phase = app.phase = 'intro';
         this.t = 0;
@@ -13106,9 +13564,10 @@
         app.stageStartMs = performance.now();
         const el = document.getElementById('countdownOverlay');
         if (el) setTimeout(() => el.classList.add('hidden'), 650);
-        // Perfect start: throttle held right at GO.
+        // Rolling start: on the gas and at the countdown speed cap at GO = launch boost.
         const up = app.keys.up || app.touch.up || app.autoGas;
-        if (up && app.throttleHoldSec < 0.9) {
+        const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
+        if (up && app.speed >= cap * 0.8) {
           app.boostTimer = Math.max(app.boostTimer || 0, 0.9);
           app.speed = Math.max(app.speed, 18);
           FXPool.addFloatingText(app.lang === 'en' ? '🚀 PERFECT START!' : '🚀 퍼펙트 스타트!', '#fde047');
@@ -13138,11 +13597,15 @@
           if (this.t >= this.cruiseDur) this.beginWarning();
         } else if (this.phase === 'warning') {
           this.t += rawDt;
-          app.speed *= Math.exp(-rawDt * 2.2);
+          // The player keeps driving; the monster idles ahead until the cutscene cuts in.
+          if (this.boss && this.boss.mesh && typeof BossLife !== 'undefined') BossLife.animate(this.boss, rawDt, performance.now() * 0.001);
           if (this.t >= 2.6) this.startRampage();
         } else if (this.phase === 'countdown') {
           if (app.mode !== 'driving') return;
           this.t += rawDt;
+          // Rolling start: keep moving, but hold back until GO.
+          const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
+          if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, rawDt * 3);
           const step = Math.floor(this.t / 0.9);
           if (step !== this.countStep) {
             this.countStep = step;
@@ -13161,9 +13624,9 @@
       },
 
       // True while the timer and the monster are on hold.
-      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training'; },
+      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training' || app.phase === 'trainchase'; },
       holdsBoss() { return app.phase === 'countdown' || app.phase === 'training'; },
-      holdsThrottle() { return app.phase === 'countdown' || app.phase === 'warning'; },
+      holdsThrottle() { return false; },
 
       abort() {
         // Leaving a stage mid-flow (exit / retry): restore the monster reference.
@@ -13402,10 +13865,144 @@
     // ------------------------------------------------------------------------
     // Training run on the training ground (TUTORIAL_CITY): five short drills,
     // each completed by actually doing it. No clock, no damage.
+    // Pick a mount in the city before every stage: the chosen mount stands on the start road
+    // under a slow orbit camera. Each city favours one mount (+1 heart, +40 BP at the start).
+    const CITY_MOUNT_AFFINITY = {
+      'seoul-yeouido': ['car', '한강변 넓은 대로', 'Wide Han River boulevards'],
+      'seoul-gwanghwamun': ['horse', '궁궐 광장과 옛 골목', 'Palace plazas and old lanes'],
+      'busan-haeundae': ['hippo', '해변과 바다', 'Beach and open sea'],
+      'tokyo-minato': ['bike', '촘촘한 좁은 골목', 'Tight narrow streets'],
+      'shanghai-bund': ['car', '강변 대로 와이탄', 'Riverside Bund boulevard'],
+      'paris-eiffel': ['bike', '파리 골목과 다리', 'Paris lanes and bridges'],
+      'london-westminster': ['horse', '근위 기마대의 도시', 'Home of the Household Cavalry'],
+      'nyc-manhattan': ['car', '바둑판 애비뉴', 'Grid avenues'],
+      'rome-colosseum': ['horse', '검투사의 도시', 'City of gladiators'],
+      'san-francisco-gg': ['dino', '언덕과 큰 점프', 'Hills and big jumps'],
+      'tuscany-countryside': ['horse', '비포장 시골길', 'Dirt country roads'],
+      'singapore-marina': ['hippo', '마리나 베이 물길', 'Marina Bay waterways'],
+      'dubai-downtown': ['car', '초고속 하이웨이', 'High-speed highways'],
+      'cairo-giza': ['dino', '사막과 피라미드', 'Desert and pyramids'],
+      'cape-town': ['hippo', '항구와 대서양', 'Harbour and the Atlantic'],
+      'rio-copacabana': ['bike', '해변 산책로', 'Beachfront promenade'],
+      'sydney-harbour': ['hippo', '시드니 하버', 'Sydney Harbour']
+    };
+    const MOUNT_NAMES_EN = { car: 'Sports Roadster', bike: 'Road Bike', horse: 'Thoroughbred', hippo: 'Amphibious Hippo', dino: 'Velociraptor' };
+
+    const MountPick = {
+      active: false, idx: 0, ids: ['car', 'bike', 'horse', 'hippo', 'dino'], orbit: 0, onDone: null, ring: null,
+
+      affinity() { return CITY_MOUNT_AFFINITY[app.activeCity && app.activeCity.id] || null; },
+
+      open(onDone) {
+        this.onDone = onDone;
+        this.active = true;
+        this.idx = Math.max(0, this.ids.indexOf(app.mountId));
+        this.orbit = app.heading + Math.PI * 0.85;
+        if (world.boss) StageFlow.boss = world.boss;
+        world.boss = null;
+        if (StageFlow.boss && StageFlow.boss.mesh) StageFlow.boss.mesh.visible = false;
+        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        StageFlow._showCityWorld();
+        app.mode = 'mountPick'; app.phase = 'pick'; app.speed = 0;
+        document.getElementById('drivingHud').classList.add('hidden');
+        if (!this.ring) {
+          this.ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.75, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.75, depthWrite: false }));
+        }
+        cityWorldGroup.add(this.ring);
+        this.ring.position.set(app.px, 0.06, app.pz);
+        this._buildRow();
+        this._sync(true);
+        document.getElementById('mountPick').classList.remove('hidden');
+      },
+
+      _buildRow() {
+        const row = document.querySelector('#mountPick [data-mp-row]');
+        const aff = this.affinity();
+        row.innerHTML = this.ids.map((id, i) => `<button type="button" class="mp-chip${aff && aff[0] === id ? ' rec' : ''}" data-i="${i}">${MOUNTS[id].emoji}</button>`).join('') +
+          `<button type="button" class="mp-go" id="mpGo">${app.lang === 'en' ? 'GO ▶' : '출격 ▶'}</button>`;
+        row.querySelectorAll('.mp-chip').forEach((b) => b.addEventListener('click', () => { this.idx = +b.dataset.i; this._sync(); }));
+        row.querySelector('#mpGo').addEventListener('click', () => this.confirm());
+      },
+
+      step(d) { if (!this.active) return; this.idx = (this.idx + d + this.ids.length) % this.ids.length; this._sync(); },
+
+      _sync(silent) {
+        const id = this.ids[this.idx], m = MOUNTS[id], en = app.lang === 'en';
+        pickMount(id, !silent);
+        const aff = this.affinity(), match = aff && aff[0] === id;
+        const city = app.activeCity;
+        const root = document.getElementById('mountPick');
+        root.querySelector('[data-mp-city]').textContent = `${city.flag || '🌏'} ${getCityDisplayName(city)} · ${en ? 'CHOOSE YOUR RIDE' : '탈것 선택'}`;
+        root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️ and +40 BP` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 시작 BP +40`) : '';
+        root.querySelector('[data-mp-name]').textContent = `${m.emoji} ${en ? MOUNT_NAMES_EN[id] : m.name}`;
+        const badge = root.querySelector('[data-mp-badge]');
+        badge.classList.toggle('hidden', !match);
+        badge.textContent = en ? '★ CITY MATCH' : '★ 도시 궁합';
+        const pct = (v, lo, hi) => Math.round(18 + 82 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
+        const hearts = m.maxHearts + (match ? 1 : 0);
+        const rows = [
+          [en ? 'SPEED' : '속도', pct(m.maxKmh, 145, 196), `${m.maxKmh} km/h`],
+          [en ? 'HEARTS' : '체력', pct(hearts, 2.5, 6), '❤️'.repeat(hearts)],
+          [en ? 'HANDLING' : '핸들링', pct(m.turnRate, 2.7, 3.6), ''],
+          [en ? 'JUMP' : '점프', pct(m.jumpVel, 9.5, 15), m.maxAirJumps ? (en ? 'double' : '2단') : ''],
+          [en ? 'POWER' : '파워', pct(m.massFactor, 0.95, 1.5), ''],
+          [en ? 'WATER' : '물', pct(m.shallowWaterMult, 0.6, 1.6), id === 'hippo' ? (en ? 'swims' : '수영') : '']
+        ];
+        root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w, t]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div><span>${t}</span>`).join('');
+        const sk = MOUNT_SKILLS[id];
+        root.querySelector('[data-mp-skill]').innerHTML = sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '';
+        root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
+      },
+
+      onKey(code) {
+        if (code === 'ArrowLeft' || code === 'KeyA') this.step(-1);
+        else if (code === 'ArrowRight' || code === 'KeyD') this.step(1);
+        else if (code === 'Space' || code === 'Enter') this.confirm();
+      },
+
+      update(rawDt) {
+        this.orbit += rawDt * 0.45;
+        const m = MOUNTS[app.mountId];
+        const r = 5.2 + m.camHeight * 0.9;
+        playerRoot.position.set(app.px, 0.04, app.pz);
+        playerRoot.rotation.set(0, app.heading, 0);
+        camera.fov = 50; camera.updateProjectionMatrix();
+        camera.position.set(app.px + Math.sin(this.orbit) * r, m.camHeight * 0.9 + 0.6, app.pz + Math.cos(this.orbit) * r);
+        camera.lookAt(app.px, m.lookY * 0.75, app.pz);
+        if (this.ring) { this.ring.rotation.y += rawDt; this.ring.material.opacity = 0.55 + 0.25 * Math.sin(performance.now() * 0.004); }
+      },
+
+      confirm() {
+        if (!this.active) return;
+        this.active = false;
+        document.getElementById('mountPick').classList.add('hidden');
+        if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
+        const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
+        app.affinityMatch = !!match;
+        app.maxHearts = m.maxHearts + (match ? 1 : 0);
+        app.hearts = app.maxHearts;
+        app.boostGauge = match ? 40 : 16;
+        renderTopRightHearts();
+        renderSegmentedBoostBar(app.boostGauge, false);
+        if (typeof savePbRecords === 'function') savePbRecords();
+        SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
+        if (match) setTimeout(() => FXPool.addFloatingText(app.lang === 'en' ? '★ CITY MATCH! +1 ❤️ +40 BP' : '★ 도시 궁합 보너스! 하트 +1, BP +40', '#fde047'), 600);
+        const f = this.onDone; this.onDone = null;
+        if (f) f();
+      },
+
+      cancel() {
+        this.active = false;
+        const el = document.getElementById('mountPick'); if (el) el.classList.add('hidden');
+        if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
+      }
+    };
+
+
     const TrainingRun = {
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, okT: 0, props: [], prevCity: null, seenL: 0, seenR: 0, dummyHp0: 0,
-      STEPS: ['gas', 'steer', 'jump', 'dash', 'skill'],
+      STEPS: ['gas', 'steer', 'jump', 'skill', 'side', 'dash', 'monster'],
 
       done() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
 
@@ -13446,12 +14043,15 @@
       _text() {
         const en = app.lang === 'en', touch = CoachTutorial.isTouch(), sk = MountSkills.def();
         const auto = app.autoGas;
+        const act = touch ? '🔴' : 'SPACE';
         return [
-          { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'You accelerate automatically. Get up to speed!' : '가속은 자동입니다. 속도를 올려 보세요!') : (en ? 'Hold ▲ to accelerate.' : '▲를 눌러 가속하세요.')) : (en ? 'Hold ↑ to accelerate.' : '↑를 누르고 있으면 가속합니다.') },
+          { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'You accelerate automatically. Get up to speed!' : '가속은 자동입니다. 속도를 올려 보세요!') : (en ? 'Hold ▲ to accelerate.' : '▲를 눌러 가속하세요.')) : (en ? 'Hold ↑ to accelerate.' : '↑ 키를 눌러 가속하세요.') },
           { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left, then right.' : '왼쪽, 오른쪽으로 방향을 틀어 보세요.' },
-          { b: touch ? '⬆' : 'SPACE', m: en ? 'Jump over the barrier!' : '앞의 장애물을 점프로 넘으세요!' },
-          { b: touch ? '⚡' : 'SPACE ×2', m: touch ? (en ? 'Hold ⚡ to DASH into the target!' : '⚡를 눌러 대시! 표적을 들이받으세요!') : (en ? 'Double-tap & hold SPACE to DASH into the target!' : '스페이스를 두 번 눌러 대시! 표적을 들이받으세요!') },
-          { b: touch ? '◀+▶' : '←+→', m: en ? `Press both together: skill ${sk.icon} ${sk.en}` : `양쪽을 동시에! 스킬 ${sk.icon} ${sk.ko}` }
+          { b: act, m: en ? `JUMP: tap ${act} once and clear the barrier!` : `점프: ${act}를 한 번! 앞의 장애물을 넘으세요.` },
+          { b: `${act} → ${act}`, m: en ? `SKILL ${sk.icon} ${sk.en}: jump, then press ${act} again at the very top. Yellow ring = now, white = PERFECT.` : `스킬 ${sk.icon} ${sk.ko}: 점프한 뒤 가장 높은 곳에서 ${act} 한 번 더! 노란 테두리면 지금, 하얀 빛이면 퍼펙트.` },
+          { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'SIDE DASH: double-tap a direction to dodge sideways. Near the monster it becomes a SIDE RAM.' : '측면 대시: 방향을 빠르게 두 번! 옆으로 피하고, 몬스터 옆에서 쓰면 측면 박치기가 됩니다.' },
+          { b: touch ? '⚡' : 'SPACE ×2', m: touch ? (en ? 'DASH: hold ⚡ and ram the target!' : '대시: ⚡를 누르고 있으면 돌진! 표적을 들이받으세요.') : (en ? 'DASH: double-tap & hold SPACE, ram the target!' : '대시: SPACE를 두 번 누르고 유지! 표적을 들이받으세요.') },
+          { b: '🎯', m: en ? 'Practice monster! Chase it and ram it down. It will not fight back.' : '연습용 몬스터 등장! 뒤쫓아 들이받아 쓰러뜨리세요. 반격하지 않습니다.' }
         ][this.step];
       },
 
@@ -13459,11 +14059,11 @@
         const el = document.getElementById('trainingPanel');
         if (!el) return;
         const en = app.lang === 'en';
-        el.querySelector('[data-tp-title]').textContent = en ? `TRAINING ${this.step + 1}/5` : `훈련 ${this.step + 1}/5`;
+        el.querySelector('[data-tp-title]').textContent = en ? `TRAINING ${this.step + 1}/${this.STEPS.length}` : `훈련 ${this.step + 1}/${this.STEPS.length}`;
         const tx = this._text();
         if (tx) { el.querySelector('[data-tp-badge]').textContent = tx.b; el.querySelector('[data-tp-msg]').textContent = tx.m; }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('');
-        const hi = { 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mBoostBtn'], 4: ['mLeftBtn', 'mRightBtn'] }[this.step] || [];
+        const hi = { 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mBoostBtn'] }[this.step] || [];
         ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       },
 
@@ -13498,22 +14098,120 @@
       },
 
       _enterStep(i) {
-        this.step = i; this.t = 0;
+        this.step = i; this.t = 0; this.sideN = 0;
         this._clearProps();
-        const key = ['tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_skill'][i];
-        if (i > 0) setTimeout(() => { if (this.active && this.step === i) HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }); }, 900);
+        const key = ['tut_gas', 'tut_steer', 'tut_jump', 'tut_skill', null, 'tut_dash', null][i];
+        if (i > 0 && key) setTimeout(() => { if (this.active && this.step === i) HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }); }, 900);
         if (i === 1) {
           this.seenL = this.seenR = 0;
           [16, 28, 40].forEach((d, k) => { const p = this._ahead(d, k % 2 ? 2.2 : -2.2); this._cone(p.x, p.z); });
         } else if (i === 2) {
           this._barrier(this._ahead(Math.max(26, Math.abs(app.speed) * 1.4), 0));
         } else if (i === 3) {
+          MountSkills.cdLeft = 0;
+        } else if (i === 4) {
+          // Two cone gates on alternating sides to dodge with the side dash.
+          [22, 40].forEach((d) => { const p = this._ahead(d, 0); this._cone(p.x, p.z); });
+        } else if (i === 5) {
           app.boostGauge = Math.max(app.boostGauge, 70);
           this._placeDummy();
-        } else if (i === 4) {
-          MountSkills.cdLeft = 0;
+        } else if (i === 6) {
+          this._startMonster();
         }
         this._render();
+      },
+
+      // Final drill: a WARNING, then the turtle as an obvious practice dummy (bullseye targets,
+      // no weapons, slow) that drives off and has to be chased down and rammed out.
+      _startMonster() {
+        const b = StageFlow.boss;
+        if (world.boss) { world.boss = null; if (b && b.mesh) b.mesh.visible = false; }
+        const w = document.getElementById('warningOverlay');
+        const sub = document.getElementById('warningSub');
+        if (sub) sub.textContent = app.lang === 'en' ? 'PRACTICE MONSTER · TRAINING ONLY' : '연습용 몬스터 · 훈련 전용';
+        if (w) { w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run'); }
+        StageFlow._siren();
+        HQVoice.say('warning', { prio: 2, cd: 0 });
+        this.monsterT = 0; this.monsterLive = false;
+      },
+
+      _releaseMonster(again) {
+        const w = document.getElementById('warningOverlay');
+        if (w) w.classList.add('hidden');
+        const sub = document.getElementById('warningSub');
+        if (sub) sub.textContent = 'MONSTER DETECTED';
+        const b = StageFlow.boss;
+        if (!b) { this._ok(); return; }
+        // Nearest road point about 40 m ahead of the player (sampled along every edge).
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        let best = null, bestT = 0.3, bestScore = Infinity;
+        world.edges.forEach((e, k) => {
+          if (e.isBridge || e.len < 20) return;
+          for (let t = 0.1; t <= 0.9; t += 0.1) {
+            const vx = e.ax + e.dx * t - app.px, vz = e.az + e.dz * t - app.pz, d = Math.hypot(vx, vz);
+            const ahead = (vx * fx + vz * fz) / Math.max(1, d);
+            const score = Math.abs(d - 40) + (ahead < 0.2 ? 200 : 0) - ahead * 20;
+            if (score < bestScore) { bestScore = score; best = k; bestT = t; }
+          }
+        });
+        if (best != null) {
+          const e = world.edges[best];
+          // Drive away from the player along the edge.
+          const away = ((e.dx * fx + e.dz * fz) >= 0) ? 1 : -1;
+          b.edgeIdx = best; b.t = bestT; b.dir = away;
+          b.x = e.ax + e.dx * bestT; b.z = e.az + e.dz * bestT; b.yaw = Math.atan2(e.dx * away, e.dz * away);
+        }
+        b.practice = true; b.defeated = false;
+        b.hp = b.maxHp = 150;
+        b.stunTimer = 0; b.escapeSurgeTimer = 0; b.dashTimer = 0; b.weaponCooldown = 99;
+        if (b.mesh) {
+          b.mesh.visible = true; b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
+          this._dressDummy(b.mesh);
+        }
+        world.boss = b;
+        app.phase = 'trainchase';
+        document.body.classList.add('tut-monster');
+        this.monsterLive = true; this.relockT = 0;
+        if (!again) FXPool.addFloatingText(app.lang === 'en' ? '🎯 CHASE IT DOWN!' : '🎯 쫓아가서 들이받아!', '#fde047');
+      },
+
+      // Bullseye boards and a TRAINING flag so the turtle reads as a practice target.
+      _dressDummy(mesh) {
+        if (mesh.userData.dummyDressed) return;
+        mesh.userData.dummyDressed = true;
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const x = c.getContext('2d');
+        [60, 46, 32, 18, 7].forEach((r, k) => { x.fillStyle = k % 2 ? '#ffffff' : '#ef4444'; x.beginPath(); x.arc(64, 64, r, 0, Math.PI * 2); x.fill(); });
+        const tex = new THREE.CanvasTexture(c);
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+        [[0, 1.9, -2.4, 0], [1.7, 1.6, 0, Math.PI / 2], [-1.7, 1.6, 0, -Math.PI / 2]].forEach(([px, py, pz, ry]) => {
+          const m = new THREE.Mesh(new THREE.CircleGeometry(0.8, 28), mat);
+          m.position.set(px, py, pz); m.rotation.y = ry + (pz < 0 ? Math.PI : 0);
+          mesh.add(m);
+        });
+        const fc = document.createElement('canvas'); fc.width = 256; fc.height = 64;
+        const fx = fc.getContext('2d');
+        fx.fillStyle = '#facc15'; fx.fillRect(0, 0, 256, 64);
+        fx.fillStyle = '#111827'; fx.font = '900 34px Arial Black, sans-serif'; fx.textAlign = 'center'; fx.textBaseline = 'middle';
+        fx.fillText(app.lang === 'en' ? 'PRACTICE' : '연습용', 128, 34);
+        const flag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(fc), depthTest: false }));
+        flag.scale.set(3.2, 0.8, 1); flag.position.set(0, 4.6, 0);
+        mesh.add(flag);
+      },
+
+      onDummyDown() {
+        const b = world.boss;
+        this.monsterLive = false;
+        if (b) {
+          b.defeated = true;
+          if (typeof shatterBossIntoPieces === 'function') shatterBossIntoPieces(b);
+          FXPool.spawnBurst(b.x, 1.6, b.z, 0xfde047, 50);
+          FXPool.spawnShockwave(b.x, 0.3, b.z, 0x38bdf8, 16);
+        }
+        SoundStudio.playCatastrophicBossShatter && SoundStudio.playCatastrophicBossShatter();
+        FXPool.addFloatingText(app.lang === 'en' ? '🏆 PRACTICE MONSTER DOWN!' : '🏆 연습용 몬스터 격파!', '#fde047');
+        world.boss = null;
+        this._ok();
       },
 
       // The Tongyeong turtle monster parks on the road ahead as a ram target.
@@ -13539,7 +14237,12 @@
       notify(evt) {
         if (!this.active || this.okT > 0) return;
         if (this.step === 2 && evt === 'jump') this._ok();
-        else if (this.step === 4 && evt === 'skill') this._ok();
+        else if (this.step === 3 && evt === 'skill') this._ok();
+        else if (this.step === 4 && evt === 'side') {
+          this.sideN = (this.sideN || 0) + 1;
+          if (this.sideN >= 2) this._ok();
+          else FXPool.addFloatingText(app.lang === 'en' ? 'One more, other side!' : '한 번 더, 반대쪽으로!', '#67e8f9');
+        }
       },
 
       update(rawDt) {
@@ -13548,7 +14251,7 @@
         app.hearts = app.maxHearts;
         if (this.okT > 0) {
           this.okT -= rawDt;
-          if (this.okT <= 0) { if (this.step >= 4) this.finish(); else this._enterStep(this.step + 1); }
+          if (this.okT <= 0) { if (this.step >= this.STEPS.length - 1) this.finish(); else this._enterStep(this.step + 1); }
           return;
         }
         const left = app.keys.left || app.touch.left, right = app.keys.right || app.touch.right;
@@ -13559,12 +14262,28 @@
           if (right && !left) this.seenR += rawDt;
           if (this.seenL > 0.25 && this.seenR > 0.25) this._ok();
         } else if (this.step === 3) {
+          MountSkills.cdLeft = Math.min(MountSkills.cdLeft, 1.2);  // keep retrying cheap
+        } else if (this.step === 5) {
           const b = world.boss;
           if (b && b.hp < this.dummyHp0) { this._ok(); }
           else if (b && Math.hypot(b.x - app.px, b.z - app.pz) > 70 && this.t > 3) this._placeDummy();
           if (app.boostGauge < 35 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 70;
+        } else if (this.step === 6) {
+          if (!this.monsterLive) {
+            this.monsterT += rawDt;
+            if (this.monsterT >= 2.4 && world.boss == null && StageFlow.boss && !StageFlow.boss.defeated) this._releaseMonster();
+          } else {
+            const b = world.boss;
+            if (app.boostGauge < 30 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 60;
+            this.relockT = (this.relockT || 0) + rawDt;
+            if (b && this.relockT > 8 && Math.hypot(b.x - app.px, b.z - app.pz) > 150) {  // lost it: bring it back in front
+              this.relockT = 0; this._releaseMonster(true);
+            }
+          }
+          return;  // the practice chase has no time limit
         }
-        if (this.t > 25 && this.step !== 4) this._ok();  // never leave anyone stuck
+        if (this.t > 25 && this.step !== 3 && this.step !== 6) this._ok();  // never leave anyone stuck
+        if (this.t > 40 && this.step === 3) this._ok();
       },
 
       finish() {
@@ -13575,9 +14294,9 @@
         document.getElementById('trainingPanel').classList.add('hidden');
         const d = document.getElementById('trainingDone');
         const en = app.lang === 'en';
-        d.querySelector('[data-td-msg]').textContent = en ? 'You know the basics. Time for a real monster.' : '기본 조작 완료! 이제 진짜 괴물을 잡으러 갑시다.';
-        d.querySelector('[data-td-go]').textContent = en ? 'FIRST MISSION ▶' : '첫 임무 출격 ▶';
-        d.querySelector('[data-td-lobby]').textContent = en ? 'Back to globe' : '지구본으로';
+        d.querySelector('[data-td-msg]').textContent = en ? 'You know the basics. Pick the city for your first real monster.' : '기본 조작 완료! 첫 진짜 괴물을 잡을 도시를 고르세요.';
+        d.querySelector('[data-td-go]').textContent = en ? '🌏 CHOOSE A CITY ▶' : '🌏 출격할 도시 고르기 ▶';
+        d.querySelector('[data-td-lobby]').textContent = en ? 'Train again' : '훈련 다시 하기';
         d.classList.remove('hidden');
         app.paused = true;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
@@ -13586,25 +14305,39 @@
       abort() {
         this.active = false;
         this._clearProps();
-        document.body.classList.remove('phase-training');
+        document.body.classList.remove('phase-training', 'tut-monster');
+        if (StageFlow.boss) StageFlow.boss.practice = false;
         ['trainingPanel', 'trainingDone'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
         ['mJumpBtn', 'mBoostBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
         if (app.activeCity && app.activeCity.isTutorial) app.activeCity = this.prevCity || GLOBE_CITIES[0];
       },
 
-      async goFirstMission() {
+      // After training the player picks the first city on the globe (later stages fly automatically).
+      goPickCity() {
         app.paused = false;
         const target = this.prevCity || GLOBE_CITIES[0];
         this.abort();
         app.activeCity = target;
-        focusGlobeOnCity(target, false, true);
-        await launchDiveIntoCity();
+        returnToEarthGlobe();
+        const en = app.lang === 'en';
+        setTimeout(() => {
+          if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(en ? '🌏 Spin the globe and tap a city!' : '🌏 지구본을 돌려 출격할 도시를 고르세요!');
+          const bar = document.getElementById('cityPickerBarWrap');
+          if (bar) { bar.classList.remove('pick-pulse'); void bar.offsetWidth; bar.classList.add('pick-pulse'); }
+        }, 300);
+      },
+
+      async retrain() {
+        app.paused = false;
+        document.getElementById('trainingDone').classList.add('hidden');
+        this.abort();
+        await this.start();
       },
 
       skip() {
         try { localStorage.setItem(this.KEY, '1'); localStorage.setItem(CoachTutorial.KEY, '1'); } catch (e) {}
         this.active = false;
-        this.goFirstMission();
+        this.goPickCity();
       }
     };
 
@@ -13918,8 +14651,10 @@
       return GLOBE_CITIES.filter((c) => Boolean(app.clearedRegions[c.id])).length;
     }
 
+    // The lobby always lets the player pick a region; after each win the next city is
+    // still chosen at random for the automatic flight (ensureLockedRandomRegion).
     function isRandomTourLocked() {
-      return countClearedWorldRegions() >= 1;
+      return false;
     }
 
     function pickRandomNextRegionObject(excludeCityId) {
@@ -14446,6 +15181,7 @@
     }
 
     function onBossBustedVictory() {
+      if (TrainingRun.active) { if (TrainingRun.monsterLive) TrainingRun.onDummyDown(); return; }
       const d = I18N[app.lang] || I18N.ko;
       SoundStudio.updateTensionTempo(60, false);
       PhysicsArena.hitStopTimer = 0;
@@ -14619,8 +15355,10 @@
       }
 
       const m = MOUNTS[app.mountId];
-      app.maxHearts = m.maxHearts;
-      app.hearts = m.maxHearts;
+      const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
+      const cityMatch = !!(affM && affM[0] === app.mountId);
+      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0);
+      app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
       app.damageSlowTimer = 0;
@@ -14629,7 +15367,7 @@
       app.py = 0.0;
       app.speed = 0;
       app.throttleHoldSec = 0;
-      app.boostGauge = 16;
+      app.boostGauge = cityMatch ? 40 : 16;
       app.hitCombo = 0;
       app.boostRechargeDelay = 0;
       app.superDashTimer = 0;
@@ -14762,7 +15500,7 @@
       const d = MOUNT_SKILLS[app.mountId];
       if (!box || !d) return;
       const en = app.lang === 'en';
-      const chord = CoachTutorial.isTouch() ? '◀+▶' : '←+→';
+      const chord = CoachTutorial.isTouch() ? (en ? 'jump, then 🔴 at the top' : '점프 후 꼭대기에서 🔴') : (en ? 'jump, then SPACE at the top' : '점프 후 꼭대기에서 SPACE');
       box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'SKILL' : '스킬'} (${chord}): ${en ? d.en : d.ko}`;
       box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
       box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
@@ -14841,8 +15579,11 @@
       // Road tutorial boards are depth-test-free sprites; keep them out of the intro shot.
       [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = false; });
       app.mode = 'bossIntro';
-      app.bossIntroDuration = 4.35;
-      app.bossIntroTimer = 4.35;
+      // StageFlow shows the rampage longer (with the "take it down" caption) and a short rider shot.
+      app.introAct1Sec = StageFlow.active ? 5.4 : 2.85;
+      app.bossIntroDuration = app.introAct1Sec + (StageFlow.active ? 1.25 : 1.5);
+      app.bossIntroTimer = app.bossIntroDuration;
+      app.introCaptionShown = false;
       app.bossIntroElapsed = 0;
       app.riderRevTriggered = false;
       app.readyVoiceTriggered = false;
@@ -14854,7 +15595,7 @@
 
     function finishBossIntroAndStartChase() {
       if (app.mode !== 'bossIntro') return;
-      MountSkills.reset();
+      MountSkills.reset(); ItemRoulette.reset(); WaterAlert.reset();
       PlayerCondition.reset();
       if (!StageFlow.active) CoachTutorial.begin();
       [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = true; });
@@ -14871,7 +15612,12 @@
       PhysicsArena.vLat = 0;
       refreshLobbyBestLabel();
       SoundStudio.playVoiceOrBoost(app.mountId);
-      if (StageFlow.active) { StageFlow.beginCountdown(); return; }
+      if (StageFlow.active) {
+        // Resume rolling: the cutscene does not stop the bike/car dead.
+        app.speed = Math.min(StageFlow.savedSpeed || 0, MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38);
+        StageFlow.beginCountdown();
+        return;
+      }
       app.phase = 'chase';
       ChaseCallouts.reset();
       SoundStudio.playMaleCommentary('launch', true);
@@ -14882,6 +15628,8 @@
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
+      ItemRoulette.reset();
+      MountPick.cancel();
       app.paused = false;
       AutoAdvance.cancel();
       HQVoice.stop();
@@ -14941,6 +15689,9 @@
       const ctx = c.getContext('2d');
       ctx.setTransform(odpr, 0, 0, odpr, 0, 0);
       ctx.clearRect(0, 0, cw.width, cw.height);
+      const _lensNow = performance.now();
+      RainFX.drawLens(ctx, cw.width, cw.height, Math.min(0.05, (_lensNow - (RainFX._lastLens || _lensNow)) / 1000));
+      RainFX._lastLens = _lensNow;
 
       // Matrix Bullet-Time & Broadcast Cinema Post-FX during Highlight Finale!
       if (app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam') {
@@ -15053,13 +15804,11 @@
 
       // BULLET-TIME REFLEX DODGE CHRONO VIGNETTE (`⏱️ 결정적 순간 슬로우 모션`)!
       if (app.mode === 'driving' && app.reflexSlowTimer > 0) {
+        // Dodge slow-mo keeps the view clear (no dark edges); a thin cyan rim only.
         ctx.save();
-        const rg = ctx.createRadialGradient(cw.width * 0.5, cw.height * 0.5, cw.width * 0.24, cw.width * 0.5, cw.height * 0.5, cw.width * 0.68);
-        rg.addColorStop(0.0, 'rgba(56, 189, 248, 0.0)');
-        rg.addColorStop(0.7, 'rgba(14, 165, 233, 0.18)');
-        rg.addColorStop(1.0, 'rgba(30, 27, 75, 0.58)');
-        ctx.fillStyle = rg;
-        ctx.fillRect(0, 0, cw.width, cw.height);
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.35)';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, cw.width - 6, cw.height - 6);
         ctx.font = '900 18px "Russo One", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#67e8f9';
@@ -15113,15 +15862,16 @@
       if ((app.mode === 'driving' || app.mode === 'highlightReplay') && (kmh > 48 || isSuper || isDash)) {
         const intensity = isSuper ? 1.25 : Math.min(1.18, (kmh - 48) / 85 + (isDash ? 0.25 : 0));
         const cx = cw.width * 0.5, cy = cw.height * 0.48;
-        const lines = Math.floor(22 + intensity * 40);
+        // Outside invincible modes keep the streaks thin and at the screen edge so the road stays readable.
+        const lines = isSuper ? Math.floor(22 + intensity * 40) : Math.floor(10 + intensity * 16);
         const t = performance.now() * 0.038;
-        ctx.lineWidth = isSuper ? 3.0 : 2.1;
+        ctx.lineWidth = isSuper ? 3.0 : 1.4;
         for (let i = 0; i < lines; i++) {
           ctx.strokeStyle = isSuper
             ? (i % 2 === 0 ? 'rgba(253, 224, 71, 0.58)' : 'rgba(56, 189, 248, 0.52)')
-            : `rgba(224, 242, 254, ${(0.18 + intensity * 0.34).toFixed(2)})`;
+            : `rgba(224, 242, 254, ${(0.08 + intensity * 0.16).toFixed(2)})`;
           const ang = ((i * 137.5 + t * 11) % 360) * (Math.PI / 180);
-          const r0 = Math.min(cx, cy) * (0.46 + ((i * 19) % 28) / 100);
+          const r0 = Math.min(cx, cy) * ((isSuper ? 0.46 : 0.78) + ((i * 19) % 28) / 100);
           const r1 = r0 + 68 + intensity * 145;
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
@@ -15629,6 +16379,15 @@
         });
       }
 
+      if (app.mode === 'mountPick') {
+        MountPick.update(rawDt);
+        FXPool.update(rawDt, 0);
+        RainFX.update(rawDt);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
+      }
+
       // =======================================================================
       // 2-ACT STAGE INTRO CINEMA: Villain Rampage -> Camera Swoop to Your Rider!
       // =======================================================================
@@ -15637,15 +16396,26 @@
         app.bossIntroElapsed += rawDt;
         updateRunawayBossAI(rawDt, nowSec);
         FXPool.update(rawDt, 0);
+        RainFX.update(rawDt);
 
         const d = I18N[app.lang] || I18N.ko;
         const b = world.boss;
 
-        if (app.bossIntroElapsed < 2.85 && b) {
+        const act1 = app.introAct1Sec || 2.85;
+        if (StageFlow.active && !app.introCaptionShown && app.bossIntroElapsed > 2.4) {
+          app.introCaptionShown = true;
+          const cap = document.getElementById('introMissionCallout');
+          if (cap) {
+            cap.textContent = app.lang === 'en' ? '💢 It is wrecking the city. TAKE IT DOWN before time runs out!' : '💢 도시를 부수고 있다! 시간 안에 몬스터를 해치워라!';
+            cap.classList.remove('intro-caption-pop'); void cap.offsetWidth; cap.classList.add('intro-caption-pop');
+          }
+          FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.3);
+        }
+        if (app.bossIntroElapsed < act1 && b) {
           // ACT 1: Dramatic Action Camera Tracking Villain Monster Smashing Cars & Pedestrians!
           // Low "villain charging at the lens" shot: camera stays over the road ahead of the
           // monster, eases in and rises while looking up at it (the 1.92x boss filled the frame before).
-          const t1 = Math.min(1, app.bossIntroElapsed / 2.85);
+          const t1 = Math.min(1, app.bossIntroElapsed / act1);
           const e1 = t1 * t1 * (3 - 2 * t1);
           const ahead = 17.5 - e1 * 5.0, side = 3.6 - e1 * 1.4;
           camera.fov = 50 - e1 * 5;
@@ -15672,7 +16442,6 @@
             document.getElementById('introActBadge').textContent = d.introAct2;
             document.getElementById('introPhaseTag').textContent = 'START!';
             SoundStudio.playMountHeroIntroSFX(app.mountId);
-            FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfacc15, 6.5);
           }
           if (app.bossIntroTimer <= 0.85 && !app.readyVoiceTriggered) {
             app.readyVoiceTriggered = true;
@@ -15680,7 +16449,7 @@
           }
 
           // Animate Hero Mount Revving / Rearing in place!
-          const revPhase = app.bossIntroElapsed - 2.85;
+          const revPhase = app.bossIntroElapsed - act1;
           if (app.mountId === 'car' && mountMeshes.car) {
             mountMeshes.car.userData.flameMat.opacity = 0.95;
             mountMeshes.car.userData.superFlameMat.opacity = Math.abs(Math.sin(revPhase * 12));
@@ -15696,7 +16465,7 @@
           syncMascotExpressionAndHeartDamage(true, nowSec);
 
           const m = MOUNTS[app.mountId];
-          const tSwoop = Math.min(1.0, revPhase / 1.45);
+          const tSwoop = Math.min(1.0, revPhase / Math.max(0.8, app.bossIntroDuration - act1));
           const orbitYaw = app.heading + Math.PI * (0.35 + tSwoop * 0.65);
           const camR = 5.4;
           camera.fov = 58;
@@ -16188,8 +16957,12 @@
       const steer = Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + ramAssist + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
 
       const env = queryEnvironmentAt(app.px, app.pz);
+      WaterAlert.update(env, rawDt);
+      // Super dash / hyper warp skim over water: treat the surface as solid while they last.
+      const skimWater = WaterAlert.hovering();
+      if (skimWater && env.waterDepth > 0.08) { env.waterDepth = 0; env.roadSurface = 'asphalt'; }
       // HIPPO IS 100% AMPHIBIOUS (`하마는 깊은 물에서도 자유롭게 다닌다!`) — Never resets in water!
-      if (app.mountId !== 'hippo' && !env.onBridge && env.waterDepth >= 2.45 && app.py <= 0.18) {
+      if (app.mountId !== 'hippo' && !skimWater && !env.onBridge && env.waterDepth >= 2.45 && app.py <= 0.18) {
         PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.7);
         if (app.mode !== 'driving') return;
         app.mode = 'respawning';
@@ -16993,8 +17766,8 @@
       document.getElementById('launchOpenWorldBtn').addEventListener('click', () => TrainingRun.launchFromLobby());
       document.getElementById('lobbyTrainingBtn').addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); });
       document.getElementById('trainingSkipBtn').addEventListener('click', (e) => { e.stopPropagation(); TrainingRun.skip(); });
-      document.getElementById('trainingGoBtn').addEventListener('click', () => TrainingRun.goFirstMission());
-      document.getElementById('trainingLobbyBtn').addEventListener('click', () => returnToEarthGlobe());
+      document.getElementById('trainingGoBtn').addEventListener('click', () => TrainingRun.goPickCity());
+      document.getElementById('trainingLobbyBtn').addEventListener('click', () => TrainingRun.retrain());
       document.getElementById('skipReplayBtn').addEventListener('click', finishHighlightReplayToPoster);
 
       document.getElementById('camSwitchBtn').addEventListener('click', () => {
@@ -17034,6 +17807,7 @@
         }
         SoundStudio.unlock();
         const c = e.code;
+        if (app.mode === 'mountPick') { if (!e.repeat) MountPick.onKey(c); e.preventDefault(); return; }
         if (c === 'ArrowUp' || c === 'KeyW') app.keys.up = true;
         if (c === 'ArrowDown' || c === 'KeyS') app.keys.down = true;
         if ((c === 'ArrowLeft' || c === 'KeyA') && !e.repeat) MountSkills.noteSteerPress('left');
@@ -17081,8 +17855,8 @@
         el.addEventListener('pointerleave', () => set(false));
         el.addEventListener('pointercancel', () => set(false));
       }
-      // Steering pad: zone-based multi-touch. A thumb on the seam between ◀ and ▶ (or two fingers)
-      // presses both at once = mount skill; sliding the thumb across steers without lifting.
+      // Steering pad: zone-based multi-touch; sliding the thumb across steers without lifting.
+      // A quick double tap on one side (◀◀ or ▶▶) is the side dash.
       (function bindSteerPad() {
         const lb = document.getElementById('mLeftBtn'), rb = document.getElementById('mRightBtn');
         if (!lb || !rb) return;
@@ -17091,7 +17865,6 @@
         const zoneAt = (x) => {
           const a = lb.getBoundingClientRect(), b = rb.getBoundingClientRect();
           const mid = (a.right + b.left) / 2;
-          if (Math.abs(x - mid) <= 16) return 'both';
           return x < mid ? 'left' : 'right';
         };
         const sync = () => {
@@ -17157,6 +17930,9 @@
       });
 
       TitleIntro.begin();
+      document.getElementById('mpPrev').addEventListener('click', () => MountPick.step(-1));
+      document.getElementById('mpNext').addEventListener('click', () => MountPick.step(1));
+      SoundStudio.loadCityMusicManifest();
       document.getElementById('cloudLoginBtn').addEventListener('click', () => CloudSave.onButton());
       CloudSave.init();
       lastFrameMs = performance.now();
