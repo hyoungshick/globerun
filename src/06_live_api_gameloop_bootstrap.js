@@ -416,8 +416,15 @@
         app.timeIdx = 3;
         TIME_MODES[3].label = fallbackClk.formatted;
         if (!app._liveWeatherCity || app._liveWeatherCity !== city.id) { app.weatherIdx = 0; LiveAtmosphere.setLiveWeather(null); }
+        if (city.forceWeather) {
+          // Special stages (final battle, bonus) have fixed weather and daylight.
+          app.weatherIdx = Math.max(0, WEATHER_MODES.findIndex((w) => w.id === city.forceWeather));
+          app.timeIdx = city.forceTime === 'sunset' ? 1 : 0;
+          app._liveWeatherCity = city.id;
+        }
         applyTimeAndWeatherVisuals();
       }
+      if (city.forceWeather) return;
 
       try {
         const ctrl = new AbortController();
@@ -667,10 +674,14 @@
         SoundStudio.playMissionCompleteTrill();
         SoundStudio.playFemalePraise('takedown');
       }
-      if (app.justCompletedAllRegions) {
+      if (app.justCompletedAllRegions || (app.activeCity && app.activeCity.isFinal)) {
         app.justCompletedAllRegions = false;
-        openGrandEndingCreditsModal();
-        return;
+        // The final battle ends the tour; clearing the last regular city leads to it instead.
+        if (app.activeCity && app.activeCity.isFinal) {
+          SpecialStages.state.finalBeaten = true; SpecialStages.save();
+          openGrandEndingCreditsModal();
+          return;
+        }
       }
       const p = app.pendingWinPoster;
       app.mode = 'stageClear';
@@ -680,7 +691,8 @@
       }
       if (p && app.lastRunWon) {
         // Debrief card first (time left, hearts), then straight on to the next city by plane.
-        const nextC = ensureLockedRandomRegion();
+        const special = SpecialStages.pickNext();
+        const nextC = special || ensureLockedRandomRegion();
         if (nextC && nextC.id !== app.activeCity.id) AutoAdvance.start(nextC, 6.5);
       }
     }
@@ -814,6 +826,7 @@
     }
 
     function onHeartsZeroFinishRun() {
+      if (BonusRunner.active) { BonusRunner.finish(false); return; }
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -830,6 +843,7 @@
     }
 
     function onTimeUpFinishRun() {
+      if (BonusRunner.active) { BonusRunner.finish(true); return; }
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -888,8 +902,16 @@
       app.boostTimer = 0;
       app.reflexSlowTimer = 0;
       app.reflexSlowCooldown = 0;
-      app.stageMaxSec = CHALLENGE_PROFILE.stageSec;
-      app.timeLeft = CHALLENGE_PROFILE.stageSec;
+      app.stageMaxSec = (app.activeCity && app.activeCity.stageSec) || CHALLENGE_PROFILE.stageSec;
+      app.timeLeft = app.stageMaxSec;
+      // Reward from a cleared bonus stage applies to the next real stage.
+      if (app.bonusReward && app.activeCity && !app.activeCity.isBonus && !app.activeCity.isTutorial) {
+        app.maxHearts += app.bonusReward.hearts || 0;
+        app.hearts = app.maxHearts;
+        app.boostGauge = Math.min(100, app.boostGauge + (app.bonusReward.bp || 0));
+        app.bonusRewardShow = app.bonusReward;
+        app.bonusReward = null;
+      }
       app.lastUrgentSec = -1;
       app.telemetry = { avgSpeedRatio: 0.88, cleanHits: 0, crashesTaken: 0, boostsUsed: 0 };
 
@@ -1082,7 +1104,10 @@
     }
 
     async function launchDiveIntoCity() {
+      if (app.activeCity && app.activeCity.forceWeather) syncLiveCityWeatherAndTime(app.activeCity, true);
       StageFlow.abort();
+      BonusRunner.abort();
+      WaterSplashFX.clear();
       if (!(app.activeCity && app.activeCity.isTutorial)) TrainingRun.abort();
       else { TrainingRun.active = false; document.body.classList.remove('phase-training'); }
       AutoAdvance.cancel();
@@ -1188,6 +1213,8 @@
       TrainingRun.abort();
       ItemRoulette.reset();
       MountPick.cancel();
+      BonusRunner.abort();
+      WaterSplashFX.clear();
       app.paused = false;
       AutoAdvance.cancel();
       HQVoice.stop();
@@ -2321,6 +2348,8 @@
       CoachTutorial.update(rawDt);
       LiveAtmosphere.update(rawDt);
       StageFlow.update(rawDt);
+      BonusRunner.update(rawDt);
+      FinalBossDirector.update(rawDt);
       TrainingRun.update(rawDt);
       ChaseCallouts.update(rawDt);
       if (app.mode === 'bossIntro') { presentFrame(rawDt); return; }  // StageFlow just cut to the rampage cinematic
@@ -2572,12 +2601,14 @@
 
       const inWaterSurface = !env.onBridge && env.waterDepth > 0.08 && app.py <= 0.25;
       if (inWaterSurface && !app.wasInWater) {
-        SoundStudio.playSplash();
+        WaterSplashFX.burst(app.px, app.pz, Math.min(1.6, Math.abs(app.speed) / 22 + Math.max(0, -PhysicsArena.vy) / 10));
         FXPool.spawnBurst(app.px, 0.35, app.pz, 0xe0f2fe, 28);
         FXPool.spawnShockwave(app.px, 0.1, app.pz, 0x67e8f9, 6.5);
         if (app.mountId === 'hippo') SoundStudio.playFemalePraise('drift');
       }
       app.wasInWater = inWaterSurface;
+      WaterSplashFX.drive(rawDt, inWaterSurface, app.speed, app.heading);
+      WaterSplashFX.update(rawDt);
 
       const targetSink = inWaterSurface ? (mount.waterSinkY || -0.55) : 0.0;
       app.waterSubmergeOffset += (targetSink - app.waterSubmergeOffset) * Math.min(1, dt * 8.5);
@@ -2856,7 +2887,8 @@
 
       // Compute unified physical tire/foot slipRatio (lateral slip + launch wheelspin + hard brake lockup)
       const longAccelInstant = (app.speed - prevSpdStep) / Math.max(0.008, dt);
-      const wheelspinSlip = (PhysicsArena.grounded && up && app.speed < 16.0 && longAccelInstant > 12.0 * surfMu) ? 0.36 : 0;
+      // Launch wheelspin stays under the smoke/skid thresholds: no dust cloud around the mount at a start.
+      const wheelspinSlip = (PhysicsArena.grounded && up && app.speed < 16.0 && longAccelInstant > 12.0 * surfMu) ? 0.2 : 0;
       const brakeLockSlip = (PhysicsArena.grounded && down && app.speed > 9.0) ? Math.min(0.65, Math.abs(longAccelInstant) / 28.0) : 0;
       const latSlipNorm = Math.abs(PhysicsArena.vLat) / Math.max(6.5, Math.abs(app.speed) * 0.55 + 4.0);
       PhysicsArena.slipRatio = PhysicsArena.grounded

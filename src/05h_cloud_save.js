@@ -97,6 +97,12 @@
         if (!d) return;
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
+        const sp = d.special || {};
+        if (typeof SpecialStages !== 'undefined') {
+          Object.keys(sp.done || {}).forEach((k) => { if (sp.done[k]) SpecialStages.state.done[k] = true; });
+          if (sp.finalBeaten) SpecialStages.state.finalBeaten = true;
+          try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
+        }
         const stx = d.stars || {};
         if (!app.cityStars) app.cityStars = {};
         Object.keys(stx).forEach((k) => { app.cityStars[k] = Math.max(app.cityStars[k] || 0, stx[k] || 0); });
@@ -123,6 +129,7 @@
           v: 1,
           cleared: app.clearedRegions,
           stars: app.cityStars || {},
+          special: (typeof SpecialStages !== 'undefined') ? SpecialStages.state : {},
           records: app.records,
           lockedNext: app.lockedNextCityId || null,
           training,

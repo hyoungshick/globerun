@@ -280,3 +280,16 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Trophy button opens the conquered-city list (`openConquestModal`). Cleared cities' levers are thrown down (bent at the collar) and locked.
 - "Training" is now "Tutorial" in the UI. The English voice lines still say "training ground".
 - `sim.py` accepts `SIM_CITY=<city-id>` to test one city.
+
+## Round 8 and 9: stars, special stages, water
+
+- Cities: Tuscany removed (15 cities).
+- Stars per stage: ★ monster down in time, ★★ took less than half your hearts in damage (`app.damageTaken`), ★★★ no heart lost. The rules are listed on the result poster. Best stars per city (`app.cityStars`, localStorage `globerun_stars_v1`, cloud merge = max) show over the thrown lever on the globe, in the city chips and in the trophy list.
+- The player's mount is silent during WARNING and the rampage cutscene. More item boxes (80−20e) and faster respawn (7 s + 0.2 s per step, max +3 s).
+- Special stages (`src/05i_special_stages.js`, `SpecialStages`):
+  - After 4 cleared cities: Ring Rush (`RING_CITY`, Hawaii, 45 s). Fly through golden rings; stars at 35/60/85%. Reward for the next stage: +1 heart at ★★ or better, BP +2 per ring (max 80).
+  - After 9 cleared cities: Monster Escape (`BONUS_CITY`, Death Valley, 32 s). The monster follows the player's own trail (breadcrumbs every 4 m) with acceleration limits and a 1.5 s head start; a catch costs a heart. Reward: +1 heart, +40 BP.
+  - After the last city: Antarctic final (`FINAL_CITY`, 75 s). The boss is 1.5 times larger with 2.1 times the HP; `FinalBossDirector` breaks armour at 85/50/15% and transforms at 66% (Phase 2) and 33% (Final Form): bigger, faster, more frequent weapons. Winning opens the ending credits. If the player returns to the globe, START launches the final when every city is cleared.
+  - State in localStorage `globerun_special_v1` and the cloud save (`special`).
+- Water: `WaterSplashFX` sprays droplets and foam rings while driving through water, with a tall burst on entry or landing. The ocean shader has a swell rolling toward the beach with breaking white crests (`uSwell`, `uShoreSide`).
+- Road views stay clear: no dust on paved roads, faint car exhaust, no launch wheelspin smoke.

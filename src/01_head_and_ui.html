@@ -572,6 +572,22 @@
     #resStarRules .sr-row.off { color: rgba(253,230,138,0.45); }
     #resStarRules .sr-mark { width: 16px; text-align: center; }
     body.short-h #resStarRules { font-size: 10px; margin-bottom: 2px; }
+
+    body.phase-bonus #hudBossCard { visibility: hidden; }
+    #bonusHud { position: fixed; top: max(64px, calc(env(safe-area-inset-top) + 56px)); left: 50%; transform: translateX(-50%); z-index: 26; pointer-events: none; display: flex; gap: 10px; align-items: center;
+      background: linear-gradient(90deg, rgba(14,165,233,0.85), rgba(16,185,129,0.85)); border: 3px solid #fff; border-radius: 18px; padding: 4px 14px; color: #fff; font-weight: 900; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
+    #bonusHud.hidden { display: none; }
+    #bonusHud.bh-warn { background: linear-gradient(90deg, rgba(220,38,38,0.9), rgba(249,115,22,0.9)); animation: tiBlink 0.5s infinite; }
+    #bonusHud .bh-title { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 16px; }
+    #bonusHud .bh-val { font-size: 18px; }
+    #bonusHud .bh-combo { font-family: 'Black Han Sans', 'Arial Black', sans-serif; color: #fde047; font-size: 18px; }
+    #warningOverlay.bonus-look::before { background: radial-gradient(ellipse at center, rgba(14,165,233,0) 35%, rgba(14,165,233,0.45) 100%); }
+    #warningOverlay.bonus-look .warn-word { color: #fde047; }
+    #phaseBanner { position: fixed; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(0.6); z-index: 44; pointer-events: none; text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.35s cubic-bezier(.2,1.6,.4,1); }
+    #phaseBanner.pb-show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    #phaseBanner .pb-top { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 28px); letter-spacing: 0.3em; color: #fff; text-shadow: 0 2px 8px #000; }
+    #phaseBanner .pb-main { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(34px, 7vw, 72px); text-shadow: 0 4px 0 #0f172a, 0 0 28px currentColor; }
+    #phaseBanner.pb-2 .pb-main { color: #93c5fd; } #phaseBanner.pb-3 .pb-main { color: #fda4af; }
 </style>
 </head>
 <body class="text-white antialiased">

@@ -263,6 +263,11 @@
           this.startRampage();
           return;
         }
+        if (app.activeCity && app.activeCity.isBonus) {
+          const stage = app.activeCity.bonusKind === 'rings' ? RingRush : BonusEscape;
+          if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage));
+          return;
+        }
         if (window.__qaSkipFlow) {
           app.phase = 'chase';
           enterBossIntroCutscene();
@@ -488,7 +493,7 @@
       },
 
       // True while the timer and the monster are on hold.
-      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training' || app.phase === 'trainchase'; },
+      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'bonusintro' || app.phase === 'pick'; },
       holdsBoss() { return app.phase === 'countdown' || app.phase === 'training'; },
       holdsThrottle() { return false; },
 
@@ -989,6 +994,9 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
+        if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) {
+          app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
+        }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         if (!this.done() && !app.activeCity.isTutorial) { await this.start(); return; }
         await launchDiveIntoCity();

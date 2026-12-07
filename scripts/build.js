@@ -20,6 +20,7 @@ const parts = [
   '05f_live_atmosphere_and_transit.js',
   '05g_flow_voice_tension.js',
   '05h_cloud_save.js',
+  '05i_special_stages.js',
   '06_live_api_gameloop_bootstrap.js'
 ];
 

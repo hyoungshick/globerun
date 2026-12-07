@@ -72,7 +72,7 @@
     }
 
     function getEffectiveCityAttractions(city) {
-      if (city && city.isTutorial && Array.isArray(city.attractions)) return city.attractions.slice();
+      if (city && (city.isTutorial || city.circuit) && Array.isArray(city.attractions)) return city.attractions.slice();
       if (Array.isArray(city.attractions) && city.attractions.length >= 5) {
         return city.attractions.slice(0, 5);
       }
@@ -130,11 +130,12 @@
     }
 
     // Training ground: a closed countryside circuit with a straight through the middle, no buildings.
-    function buildTrainingGroundBlueprint() {
+    function buildTrainingGroundBlueprint(kind) {
       const nodes = [], rawEdges = [];
       const add = (x, z) => { nodes.push({ id: nodes.length, x, z }); return nodes.length - 1; };
       const loop = [];
-      const RX = 240, RZ = 170, N = 16;
+      // Tutorial loop; the final battle and the bonus escape use wider circuits.
+      const RX = kind === 'bonus' ? 420 : (kind === 'final' ? 330 : (kind === 'rings' ? 300 : 240)), RZ = kind === 'bonus' ? 290 : (kind === 'final' ? 240 : (kind === 'rings' ? 200 : 170)), N = kind ? 24 : 16;
       for (let i = 0; i < N; i++) {
         const a = (i / N) * Math.PI * 2;
         // Rounded rectangle (superellipse) so the long sides are true straights.
@@ -147,6 +148,16 @@
       const w = loop[N / 2], e = loop[0];
       const m1 = add(-80, 0), m2 = add(80, 0);
       [[w, m1], [m1, m2], [m2, e]].forEach(([a, b]) => rawEdges.push({ a, b, halfW: 9.6, name: 'Start Straight', isBridge: false, surface: 'asphalt', isNarrow: false }));
+      if (kind) {
+        // A north-south straight crossing the middle gives escape and flanking routes.
+        const nN = loop[Math.round(N * 0.25)], sN = loop[Math.round(N * 0.75)];
+        const c0 = add(0, 0);
+        rawEdges.push({ a: nN, b: c0, halfW: 9.6, name: 'Cross Straight', isBridge: false, surface: 'asphalt', isNarrow: false });
+        rawEdges.push({ a: c0, b: sN, halfW: 9.6, name: 'Cross Straight', isBridge: false, surface: 'asphalt', isNarrow: false });
+        // Split the centre straight at the crossing.
+        const i = rawEdges.findIndex((r) => r.a === m1 && r.b === m2);
+        if (i >= 0) { rawEdges.splice(i, 1, { a: m1, b: c0, halfW: 9.6, name: 'Start Straight', isBridge: false, surface: 'asphalt', isNarrow: false }, { a: c0, b: m2, halfW: 9.6, name: 'Start Straight', isBridge: false, surface: 'asphalt', isNarrow: false }); }
+      }
       return { nodes, rawEdges, buildings: [] };
     }
 
@@ -428,8 +439,9 @@
         y: 0.04,
         z: bz,
         yaw,
-        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult),
-        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult),
+        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult * (spec.hpMult || 1)),
+        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult * (spec.hpMult || 1)),
+        hitR: 4.35 * (spec.scaleMult || 1),
         baseMps: spec.baseMps || 30.5,
         curSpd: 0,
         aiState: 'CRUISE',
@@ -1092,6 +1104,7 @@
       const bossHardCeiling = mountTopMps * (bossTrafficSlow < 0.95 ? 0.80 : (isPostHitEscape ? 1.16 : (b.dashTimer > 0 ? 1.01 : 0.94))) * effDmgSlow;
       targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt) * StageDifficulty.current().bossSpeedMult;
       if (b.practice) targetBossSpd *= 0.58;  // tutorial dummy: slow and catchable
+      if (b.phaseSpeedMult) targetBossSpd *= b.phaseSpeedMult;  // final boss phases
 
       // 3D MECH TRANSFORMATION (`변신 모드`: Unfolds Gullwing Plasma Wings & Dorsal Cannon at <= 58% HP or Dash!)
       const wantsTransform = Boolean(!b.practice && b.spec && b.spec.canTransform !== false && (hpPct <= 0.58 || b.dashTimer > 0));
@@ -1119,7 +1132,7 @@
       if (!b.practice && b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
         b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
         if (b.weaponCooldown <= 0) {
-          b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult;
+          b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult * (b.phaseWeaponMult || 1);
           spawnBossWeaponProjectile(b);
         }
       }
@@ -1611,8 +1624,12 @@
       const wz = shoreEdgeZ + signZ * waterHalfDepth;
 
       const waterMat = createRealisticWaterShaderMaterial(isOcean);
+      // Ocean: rolling swell breaking on the beach (the shore is the plane edge nearest the city).
+      waterMat.uniforms.uSwell.value = isOcean ? 0.75 : 0.0;
+      waterMat.uniforms.uShoreSide.value = signZ > 0 ? 1.0 : 0.0;
+      waterMat.uniforms.uDepthM.value = waterHalfDepth * 2;
       world.waterShaderMats.push(waterMat);
-      const waterGeo = new THREE.PlaneGeometry(2600, waterHalfDepth * 2, 128, 36).rotateX(-Math.PI / 2);
+      const waterGeo = new THREE.PlaneGeometry(2600, waterHalfDepth * 2, isOcean ? 200 : 128, isOcean ? 72 : 36).rotateX(-Math.PI / 2);
       const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.position.set(0, -0.04, wz);
       waterMesh.renderOrder = -3;
@@ -1770,7 +1787,7 @@
 
       const baseGround = new THREE.Mesh(
         new THREE.PlaneGeometry(7200, 7200).rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ map: Tex.ground, color: city.groundHex || 0x2f6f44, roughness: 0.92, depthWrite: true })
+        new THREE.MeshStandardMaterial({ map: city.plainGround ? null : Tex.ground, color: city.groundHex || 0x2f6f44, roughness: 0.92, depthWrite: true })
       );
       baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
       cityWorldGroup.add(baseGround);
@@ -1875,7 +1892,7 @@
       }
 
       if (rawEdges.length < 10) {
-        const bp = city.isTutorial ? buildTrainingGroundBlueprint() : buildStructuredOpenWorldBlueprint(city, attractionsList);
+        const bp = (city.isTutorial || city.circuit) ? buildTrainingGroundBlueprint(city.circuit) : buildStructuredOpenWorldBlueprint(city, attractionsList);
         rawNodes = bp.nodes; rawEdges = bp.rawEdges;
         bp.buildings.forEach((b) => {
           const bRad = Math.hypot(b.w * 0.42, b.d * 0.42);
@@ -2118,6 +2135,7 @@
           rawTreeCandidates.unshift({ x: Math.cos(a) * r + ((i * 37) % 11) - 5, z: Math.sin(a) * r + ((i * 53) % 13) - 6 });
         }
       }
+      if (city.noFlora) rawTreeCandidates.length = 0;
       const treeCoords = rawTreeCandidates.filter((pt) => {
         const env = queryEnvironmentAt(pt.x, pt.z);
         return !env.onRoad && env.waterDepth <= 0.02;

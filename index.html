@@ -572,6 +572,22 @@
     #resStarRules .sr-row.off { color: rgba(253,230,138,0.45); }
     #resStarRules .sr-mark { width: 16px; text-align: center; }
     body.short-h #resStarRules { font-size: 10px; margin-bottom: 2px; }
+
+    body.phase-bonus #hudBossCard { visibility: hidden; }
+    #bonusHud { position: fixed; top: max(64px, calc(env(safe-area-inset-top) + 56px)); left: 50%; transform: translateX(-50%); z-index: 26; pointer-events: none; display: flex; gap: 10px; align-items: center;
+      background: linear-gradient(90deg, rgba(14,165,233,0.85), rgba(16,185,129,0.85)); border: 3px solid #fff; border-radius: 18px; padding: 4px 14px; color: #fff; font-weight: 900; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
+    #bonusHud.hidden { display: none; }
+    #bonusHud.bh-warn { background: linear-gradient(90deg, rgba(220,38,38,0.9), rgba(249,115,22,0.9)); animation: tiBlink 0.5s infinite; }
+    #bonusHud .bh-title { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 16px; }
+    #bonusHud .bh-val { font-size: 18px; }
+    #bonusHud .bh-combo { font-family: 'Black Han Sans', 'Arial Black', sans-serif; color: #fde047; font-size: 18px; }
+    #warningOverlay.bonus-look::before { background: radial-gradient(ellipse at center, rgba(14,165,233,0) 35%, rgba(14,165,233,0.45) 100%); }
+    #warningOverlay.bonus-look .warn-word { color: #fde047; }
+    #phaseBanner { position: fixed; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(0.6); z-index: 44; pointer-events: none; text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.35s cubic-bezier(.2,1.6,.4,1); }
+    #phaseBanner.pb-show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    #phaseBanner .pb-top { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 28px); letter-spacing: 0.3em; color: #fff; text-shadow: 0 2px 8px #000; }
+    #phaseBanner .pb-main { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(34px, 7vw, 72px); text-shadow: 0 4px 0 #0f172a, 0 0 28px currentColor; }
+    #phaseBanner.pb-2 .pb-main { color: #93c5fd; } #phaseBanner.pb-3 .pb-main { color: #fda4af; }
 </style>
 
   <meta name="description" content="GlobeRun — 전 세계 17개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
@@ -1560,6 +1576,8 @@
       'seoul-yeouido':       { asset: 'lyria_bgm_asia_neon',        rate: 1.00, ko: '네오 서울 한강 사이버 신스',    en: 'Neo-Seoul Han River Synth',   notes: [523.25, 587.33, 659.25, 783.99, 1046.5] },
       'seoul-gwanghwamun':   { asset: 'lyria_combat_bgm',           rate: 0.99, ko: '광화문 화차 배틀 비트',         en: 'Gwanghwamun Battle Drive',    notes: [440.00, 523.25, 587.33, 659.25, 880.00] },
       'busan-haeundae':      { asset: 'lyria_bgm_coastal_festival', rate: 1.03, ko: '해운대 오션 브리즈 그루브',     en: 'Haeundae Ocean Groove',       notes: [587.33, 739.99, 880.00, 1174.66] },
+      'antarctica-final':    { asset: 'lyria_combat_bgm',           rate: 1.06, ko: '남극 최종 결전 테마',          en: 'Antarctic Final Battle',      notes: [329.63, 392.0, 493.88, 659.25] },
+      'bonus-escape':        { asset: 'lyria_bgm_americas_rush',    rate: 1.08, ko: '사막 탈출 러시',               en: 'Desert Escape Rush',          notes: [440.0, 523.25, 659.25, 880.0] },
       'training-ground':     { asset: 'lyria_combat_bgm',           rate: 0.96, ko: '한려수도 거북선 진격 테마',     en: 'Tongyeong Ironclad Pulse',    notes: [392.00, 440.00, 523.25, 587.33, 783.99] },
       'tokyo-minato':        { asset: 'lyria_bgm_asia_neon',        rate: 1.04, ko: '도쿄 네온 메카 하이퍼비트',     en: 'Tokyo Neon Mecha Beat',       notes: [659.25, 698.46, 880.00, 987.77, 1318.5] },
       'paris-eiffel':        { asset: 'lyria_bgm_euro_grand',       rate: 1.00, ko: '파리 에펠 일렉트로 그랑프리',   en: 'Paris Boulevard Electro',     notes: [523.25, 659.25, 783.99, 987.77] },
@@ -1792,6 +1810,31 @@
         ]
       };
 
+
+    // Final battle: unlocked after every city is cleared. A frozen circuit at McMurdo Sound with
+    // a giant three-phase monster (see FinalBossDirector).
+    const FINAL_CITY = {
+        id: 'antarctica-final', isFinal: true, noOsm: true, plainGround: true, circuit: 'final', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 75,
+        flag: '🇦🇶', name: '남극 최종 결전', nameEn: 'Antarctica: Final Battle', lat: -77.846, lon: 166.676, utcOffsetH: 13,
+        heroKind: 'countryside', regionType: 'mountain_pass', waterSide: 'north', waterKind: 'ocean', floraKind: 'pine_tree',
+        groundHex: 0xeef2f7, taxiHex: 0x38bdf8, busHex: 0x6366f1,
+        boss: { kind: 'phantom_royale', cityTheme: 'antarctic_titan', locomotion: 'walker_legs', canTransform: true, weaponKind: 'plasma', emoji: '🧊', name: '빙하 제왕 크라이오 타이탄', nameEn: 'Cryo Titan, Glacier King', primaryHex: 0xbae6fd, accentHex: 0x6366f1, baseMps: 31.2, spdPct: 97, armPct: 99, scaleMult: 1.5, hpMult: 2.1, isFinal: true },
+        attractions: [
+          { kind: 'hansando_lighthouse', icon: '📡', name: '남극 기지', nameEn: 'Polar Base', x: 120, z: -80 }
+        ]
+      };
+
+    // Bonus stage (once, after the fifth city): the monster chases YOU; survive the clock.
+    const BONUS_CITY = {
+        id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'clear', stageSec: 32,
+        flag: '💨', name: '보너스: 몬스터 탈출', nameEn: 'Bonus: Monster Escape', lat: 36.46, lon: -116.87, utcOffsetH: -8,
+        heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'palm_tree',
+        groundHex: 0xd9a066, taxiHex: 0xf97316, busHex: 0xeab308,
+        boss: { kind: 'monster_cab', cityTheme: 'desert_rhino', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🦏', name: '사막 폭주 코뿔소 트럭', nameEn: 'Desert Rhino Truck', primaryHex: 0xb45309, accentHex: 0xfacc15, baseMps: 30, spdPct: 95, armPct: 90 },
+        attractions: [
+          { kind: 'hansando_lighthouse', icon: '🏜️', name: '사막 관측소', nameEn: 'Desert Station', x: 150, z: -90 }
+        ]
+      };
 
     // =========================================================================
     // 3. 5 HIGH-SPEED MOUNTS (Hippo swims across ALL water depths freely!)
@@ -3689,29 +3732,48 @@
         uSkyColor: { value: new THREE.Color(0xbae6fd) },
         uShallowColor: { value: new THREE.Color(isOcean ? 0x06b6d4 : 0x0d9488) },
         uDeepColor: { value: new THREE.Color(isOcean ? 0x034078 : 0x075985) },
-        uWaveAmp: { value: isOcean ? 0.42 : 0.22 }
+        uWaveAmp: { value: isOcean ? 0.42 : 0.22 },
+        // Ocean swell rolling toward the shore (0 for rivers). uShoreSide: 1 = shore at uv.y = 1.
+        uSwell: { value: 0.0 },
+        uShoreSide: { value: 1.0 },
+        uDepthM: { value: 220.0 }
       };
 
       const vertexShader = `
         uniform float uTime;
         uniform float uWaveAmp;
+        uniform float uSwell;
+        uniform float uShoreSide;
+        uniform float uDepthM;
         varying vec3 vWorldPos;
         varying vec3 vNormalW;
         varying vec2 vUv;
+        varying float vCrest;
 
         void main() {
           vUv = uv;
           vec3 pos = position;
           float shoreFade = smoothstep(0.0, 0.18, uv.y) * smoothstep(1.0, 0.85, uv.y);
+          // Swell: crests roll in toward the beach, steepen and grow in the shallows, then break.
+          float shoreC = uShoreSide > 0.5 ? (1.0 - uv.y) : uv.y;
+          float sM = shoreC * uDepthM;
+          float ph = sM * 0.23 + uTime * 1.8 + sin(pos.x * 0.021) * 1.6 + sin(pos.x * 0.007 + 1.3) * 2.2;
+          float base = 0.5 + 0.5 * sin(ph);
+          float crest = base * base * base;
+          float shoal = smoothstep(0.0, 0.05, shoreC) * (1.0 + 0.9 * (1.0 - smoothstep(0.0, 0.4, shoreC)));
+          float swellH = uSwell * (crest * 1.25 - 0.32) * shoal;
+          vCrest = uSwell * crest * (1.0 - smoothstep(0.04, 0.5, shoreC)) * smoothstep(0.0, 0.03, shoreC);
+          float dSwell = uSwell * 1.25 * 3.0 * base * base * 0.5 * cos(ph) * 0.23 * shoal;
           float w1 = sin(pos.x * 0.085 + uTime * 2.1) * cos(pos.z * 0.065 + uTime * 1.5);
           float w2 = sin(pos.x * 0.19 - uTime * 2.8 + pos.z * 0.14) * 0.5;
           float w3 = cos(pos.z * 0.31 + uTime * 3.4 - pos.x * 0.11) * 0.28;
-          pos.y += (w1 + w2 + w3) * uWaveAmp * shoreFade;
+          pos.y += (w1 + w2 + w3) * uWaveAmp * shoreFade + swellH;
 
           float dx = (0.085 * cos(pos.x * 0.085 + uTime * 2.1) * cos(pos.z * 0.065 + uTime * 1.5)
                     + 0.095 * cos(pos.x * 0.19 - uTime * 2.8 + pos.z * 0.14)) * uWaveAmp * shoreFade;
           float dz = (-0.065 * sin(pos.x * 0.085 + uTime * 2.1) * sin(pos.z * 0.065 + uTime * 1.5)
                     - 0.085 * sin(pos.z * 0.31 + uTime * 3.4 - pos.x * 0.11)) * uWaveAmp * shoreFade;
+          dz += dSwell * (uShoreSide > 0.5 ? 1.0 : -1.0);
           vec3 nLocal = normalize(vec3(-dx * 2.8, 1.0, -dz * 2.8));
 
           vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
@@ -3731,6 +3793,7 @@
         varying vec3 vWorldPos;
         varying vec3 vNormalW;
         varying vec2 vUv;
+        varying float vCrest;
 
         void main() {
           float rip1 = sin(vWorldPos.x * 1.35 + uTime * 3.6 + sin(vWorldPos.z * 0.9)) * 0.035;
@@ -3755,6 +3818,9 @@
           float foamBand2 = (1.0 - smoothstep(0.0, 0.018, abs(shoreDist - (0.095 + waveSurf * 1.4)))) * 0.65;
           float foam = clamp(foamBand1 + foamBand2, 0.0, 1.0);
           col = mix(col, vec3(0.96, 0.99, 1.0), foam * 0.88);
+          // White water on breaking crests, broken up so it reads as foam, not a stripe.
+          float speck = 0.55 + 0.45 * sin(vWorldPos.x * 2.3 + uTime * 1.7) * sin(vWorldPos.z * 3.1 - uTime * 1.3);
+          col = mix(col, vec3(0.97, 0.99, 1.0), smoothstep(0.45, 0.85, vCrest) * speck * 0.9);
 
           float alpha = mix(0.76, 0.95, smoothstep(0.0, 0.16, shoreDist));
           gl_FragColor = vec4(col, alpha);
@@ -5777,7 +5843,7 @@
         const grp = new THREE.Group();
         const chassis = new THREE.Group();
         // COLOSSAL 1.92x RAID-BOSS SCALE!
-        chassis.scale.setScalar(1.92);
+        chassis.scale.setScalar(1.92 * ((bossSpec && bossSpec.scaleMult) || 1));
         grp.add(chassis);
 
         const kind = (bossSpec && bossSpec.kind) || 'cyber_limo';
@@ -6162,7 +6228,7 @@
           chassis, wheels, legs, spinRotors, flapWings,
           transformLeft, transformRight, transformTop, detachablePanels,
           bossArrow, bossGroundRing, bossSkyPillar, bossSkyCore,
-          zRear: zRear * 1.92, zFront: zFront * 1.92,
+          zRear: zRear * 1.92 * ((bossSpec && bossSpec.scaleMult) || 1), zFront: zFront * 1.92 * ((bossSpec && bossSpec.scaleMult) || 1),
           flameMat, nitroBlueMat, blueNitroFlames,
           deformMeshes, hoodPivot, wingMesh, bumperF, primaryHex: pHex, accentHex: aHex, crumpleCount: 0
         };
@@ -6784,7 +6850,7 @@
 
       losePlayerHearts(heartDelta, hitX, hitZ, slowSec) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
-        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning') return;  // no damage outside the chase
+        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
         const loss = Math.max(0.25, Math.round(heartDelta * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15;
@@ -7117,7 +7183,7 @@
           // Continuous Exhaust Vapor/Smoke Puffs & Speed-Coupled Rear Dust Plumes!
           this.exhaustPuffClock -= dt;
           if (this.exhaustPuffClock <= 0 && (spdAbs > 1.5 || app.keys.up)) {
-            this.exhaustPuffClock = app.mountId === 'car' ? (spdAbs > 24 ? 0.045 : 0.085) : 0.095;
+            this.exhaustPuffClock = app.mountId === 'car' ? (spdAbs > 24 ? 0.14 : 0.2) : 0.095;
             const cH = Math.cos(app.heading), sH = Math.sin(app.heading);
             if (app.mountId === 'car') {
               [-0.38, 0.38].forEach((exOff) => {
@@ -7125,11 +7191,13 @@
                   app.px + cH * exOff - sH * 2.05,
                   app.py + 0.36,
                   app.pz - sH * exOff - cH * 2.05,
-                  app.hyperWarpTimer > 0 ? 0xe879f9 : (app.superDashTimer > 0 ? 0xfef08a : 0xe2e8f0)
+                  app.hyperWarpTimer > 0 ? 0xe879f9 : (app.superDashTimer > 0 ? 0xfef08a : 0xe2e8f0),
+                  !(app.hyperWarpTimer > 0 || app.superDashTimer > 0)
                 );
               });
             }
-            if (spdAbs > 8.5 && envInfo.waterDepth <= 0.05) {
+            // Dust only off the tarmac; paved roads stay clean so the view behind the mount is clear.
+            if (spdAbs > 8.5 && envInfo.waterDepth <= 0.05 && (this.surfKind === 'gravel' || this.surfKind === 'offroad')) {
               const dustHex = this.surfKind === 'gravel' ? 0xd6bfa0 : (this.surfKind === 'offroad' ? 0x86efac : 0xcbd5e1);
               FXPool.spawnDriftPuff(app.px - sH * 1.45, app.py + 0.18, app.pz - cH * 1.45, dustHex);
             }
@@ -7203,7 +7271,7 @@
           const b = world.boss;
           const dx = px - b.x, dz = pz - b.z;
           const dist = Math.hypot(dx, dz);
-          const bossHitR = pRad + 4.35;
+          const bossHitR = pRad + (b.hitR || 4.35);
 
           // A pouncing / gliding monster is out of reach unless the player jumps too.
           const bossAirborne = BossLife.isAirborne(b) && app.py < 1.2;
@@ -7909,14 +7977,16 @@
         }
       },
 
-      spawnDamageSmoke(x, y, z, hexColor) {
+      spawnDamageSmoke(x, y, z, hexColor, light) {
         for (let i = 0; i < this.smokePuffs.length; i++) {
           const sm = this.smokePuffs[i];
           if (sm.life > 0) continue;
           sm.mesh.position.set(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6);
           sm.mesh.material.color.setHex(hexColor || 0x475569);
-          sm.mesh.material.opacity = 0.68;
-          sm.mesh.scale.setScalar(0.55);
+          // light = exhaust wisp: faint and small so it never clouds the view around the mount.
+          sm.mesh.material.opacity = light ? 0.22 : 0.68;
+          sm.mesh.scale.setScalar(light ? 0.22 : 0.55);
+          sm.light = !!light;
           sm.mesh.visible = true;
           sm.vx = (Math.random() - 0.5) * 2.2;
           sm.vy = 2.6 + Math.random() * 2.4;
@@ -8111,8 +8181,8 @@
           sm.mesh.position.x += sm.vx * dt;
           sm.mesh.position.y += sm.vy * dt;
           sm.mesh.position.z += sm.vz * dt;
-          sm.mesh.scale.setScalar(0.55 + p * 2.15);
-          sm.mesh.material.opacity = (1.0 - p) * 0.62;
+          sm.mesh.scale.setScalar(sm.light ? (0.22 + p * 0.8) : (0.55 + p * 2.15));
+          sm.mesh.material.opacity = (1.0 - p) * (sm.light ? 0.22 : 0.62);
         }
 
         const showAero3D = (app.mode === 'driving' || app.mode === 'highlightReplay') && (kmh > 62 || app.superDashTimer > 0 || app.boostTimer > 0);
@@ -8268,7 +8338,7 @@
     }
 
     function getEffectiveCityAttractions(city) {
-      if (city && city.isTutorial && Array.isArray(city.attractions)) return city.attractions.slice();
+      if (city && (city.isTutorial || city.circuit) && Array.isArray(city.attractions)) return city.attractions.slice();
       if (Array.isArray(city.attractions) && city.attractions.length >= 5) {
         return city.attractions.slice(0, 5);
       }
@@ -8326,11 +8396,12 @@
     }
 
     // Training ground: a closed countryside circuit with a straight through the middle, no buildings.
-    function buildTrainingGroundBlueprint() {
+    function buildTrainingGroundBlueprint(kind) {
       const nodes = [], rawEdges = [];
       const add = (x, z) => { nodes.push({ id: nodes.length, x, z }); return nodes.length - 1; };
       const loop = [];
-      const RX = 240, RZ = 170, N = 16;
+      // Tutorial loop; the final battle and the bonus escape use wider circuits.
+      const RX = kind === 'bonus' ? 420 : (kind === 'final' ? 330 : (kind === 'rings' ? 300 : 240)), RZ = kind === 'bonus' ? 290 : (kind === 'final' ? 240 : (kind === 'rings' ? 200 : 170)), N = kind ? 24 : 16;
       for (let i = 0; i < N; i++) {
         const a = (i / N) * Math.PI * 2;
         // Rounded rectangle (superellipse) so the long sides are true straights.
@@ -8343,6 +8414,16 @@
       const w = loop[N / 2], e = loop[0];
       const m1 = add(-80, 0), m2 = add(80, 0);
       [[w, m1], [m1, m2], [m2, e]].forEach(([a, b]) => rawEdges.push({ a, b, halfW: 9.6, name: 'Start Straight', isBridge: false, surface: 'asphalt', isNarrow: false }));
+      if (kind) {
+        // A north-south straight crossing the middle gives escape and flanking routes.
+        const nN = loop[Math.round(N * 0.25)], sN = loop[Math.round(N * 0.75)];
+        const c0 = add(0, 0);
+        rawEdges.push({ a: nN, b: c0, halfW: 9.6, name: 'Cross Straight', isBridge: false, surface: 'asphalt', isNarrow: false });
+        rawEdges.push({ a: c0, b: sN, halfW: 9.6, name: 'Cross Straight', isBridge: false, surface: 'asphalt', isNarrow: false });
+        // Split the centre straight at the crossing.
+        const i = rawEdges.findIndex((r) => r.a === m1 && r.b === m2);
+        if (i >= 0) { rawEdges.splice(i, 1, { a: m1, b: c0, halfW: 9.6, name: 'Start Straight', isBridge: false, surface: 'asphalt', isNarrow: false }, { a: c0, b: m2, halfW: 9.6, name: 'Start Straight', isBridge: false, surface: 'asphalt', isNarrow: false }); }
+      }
       return { nodes, rawEdges, buildings: [] };
     }
 
@@ -8624,8 +8705,9 @@
         y: 0.04,
         z: bz,
         yaw,
-        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult),
-        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult),
+        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult * (spec.hpMult || 1)),
+        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult * (spec.hpMult || 1)),
+        hitR: 4.35 * (spec.scaleMult || 1),
         baseMps: spec.baseMps || 30.5,
         curSpd: 0,
         aiState: 'CRUISE',
@@ -9288,6 +9370,7 @@
       const bossHardCeiling = mountTopMps * (bossTrafficSlow < 0.95 ? 0.80 : (isPostHitEscape ? 1.16 : (b.dashTimer > 0 ? 1.01 : 0.94))) * effDmgSlow;
       targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt) * StageDifficulty.current().bossSpeedMult;
       if (b.practice) targetBossSpd *= 0.58;  // tutorial dummy: slow and catchable
+      if (b.phaseSpeedMult) targetBossSpd *= b.phaseSpeedMult;  // final boss phases
 
       // 3D MECH TRANSFORMATION (`변신 모드`: Unfolds Gullwing Plasma Wings & Dorsal Cannon at <= 58% HP or Dash!)
       const wantsTransform = Boolean(!b.practice && b.spec && b.spec.canTransform !== false && (hpPct <= 0.58 || b.dashTimer > 0));
@@ -9315,7 +9398,7 @@
       if (!b.practice && b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
         b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
         if (b.weaponCooldown <= 0) {
-          b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult;
+          b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult * (b.phaseWeaponMult || 1);
           spawnBossWeaponProjectile(b);
         }
       }
@@ -9807,8 +9890,12 @@
       const wz = shoreEdgeZ + signZ * waterHalfDepth;
 
       const waterMat = createRealisticWaterShaderMaterial(isOcean);
+      // Ocean: rolling swell breaking on the beach (the shore is the plane edge nearest the city).
+      waterMat.uniforms.uSwell.value = isOcean ? 0.75 : 0.0;
+      waterMat.uniforms.uShoreSide.value = signZ > 0 ? 1.0 : 0.0;
+      waterMat.uniforms.uDepthM.value = waterHalfDepth * 2;
       world.waterShaderMats.push(waterMat);
-      const waterGeo = new THREE.PlaneGeometry(2600, waterHalfDepth * 2, 128, 36).rotateX(-Math.PI / 2);
+      const waterGeo = new THREE.PlaneGeometry(2600, waterHalfDepth * 2, isOcean ? 200 : 128, isOcean ? 72 : 36).rotateX(-Math.PI / 2);
       const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.position.set(0, -0.04, wz);
       waterMesh.renderOrder = -3;
@@ -9966,7 +10053,7 @@
 
       const baseGround = new THREE.Mesh(
         new THREE.PlaneGeometry(7200, 7200).rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ map: Tex.ground, color: city.groundHex || 0x2f6f44, roughness: 0.92, depthWrite: true })
+        new THREE.MeshStandardMaterial({ map: city.plainGround ? null : Tex.ground, color: city.groundHex || 0x2f6f44, roughness: 0.92, depthWrite: true })
       );
       baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
       cityWorldGroup.add(baseGround);
@@ -10071,7 +10158,7 @@
       }
 
       if (rawEdges.length < 10) {
-        const bp = city.isTutorial ? buildTrainingGroundBlueprint() : buildStructuredOpenWorldBlueprint(city, attractionsList);
+        const bp = (city.isTutorial || city.circuit) ? buildTrainingGroundBlueprint(city.circuit) : buildStructuredOpenWorldBlueprint(city, attractionsList);
         rawNodes = bp.nodes; rawEdges = bp.rawEdges;
         bp.buildings.forEach((b) => {
           const bRad = Math.hypot(b.w * 0.42, b.d * 0.42);
@@ -10314,6 +10401,7 @@
           rawTreeCandidates.unshift({ x: Math.cos(a) * r + ((i * 37) % 11) - 5, z: Math.sin(a) * r + ((i * 53) % 13) - 6 });
         }
       }
+      if (city.noFlora) rawTreeCandidates.length = 0;
       const treeCoords = rawTreeCandidates.filter((pt) => {
         const env = queryEnvironmentAt(pt.x, pt.z);
         return !env.onRoad && env.waterDepth <= 0.02;
@@ -13579,6 +13667,11 @@
           this.startRampage();
           return;
         }
+        if (app.activeCity && app.activeCity.isBonus) {
+          const stage = app.activeCity.bonusKind === 'rings' ? RingRush : BonusEscape;
+          if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage));
+          return;
+        }
         if (window.__qaSkipFlow) {
           app.phase = 'chase';
           enterBossIntroCutscene();
@@ -13804,7 +13897,7 @@
       },
 
       // True while the timer and the monster are on hold.
-      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training' || app.phase === 'trainchase'; },
+      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'bonusintro' || app.phase === 'pick'; },
       holdsBoss() { return app.phase === 'countdown' || app.phase === 'training'; },
       holdsThrottle() { return false; },
 
@@ -14305,6 +14398,9 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
+        if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) {
+          app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
+        }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         if (!this.done() && !app.activeCity.isTutorial) { await this.start(); return; }
         await launchDiveIntoCity();
@@ -14749,6 +14845,12 @@
         if (!d) return;
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
+        const sp = d.special || {};
+        if (typeof SpecialStages !== 'undefined') {
+          Object.keys(sp.done || {}).forEach((k) => { if (sp.done[k]) SpecialStages.state.done[k] = true; });
+          if (sp.finalBeaten) SpecialStages.state.finalBeaten = true;
+          try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
+        }
         const stx = d.stars || {};
         if (!app.cityStars) app.cityStars = {};
         Object.keys(stx).forEach((k) => { app.cityStars[k] = Math.max(app.cityStars[k] || 0, stx[k] || 0); });
@@ -14775,6 +14877,7 @@
           v: 1,
           cleared: app.clearedRegions,
           stars: app.cityStars || {},
+          special: (typeof SpecialStages !== 'undefined') ? SpecialStages.state : {},
           records: app.records,
           lockedNext: app.lockedNextCityId || null,
           training,
@@ -14838,6 +14941,524 @@
           this._outArmed = performance.now();
           this._toast(en ? 'Tap again to sign out. Progress stays on this device.' : '한 번 더 누르면 로그아웃합니다. 이 기기의 기록은 그대로 남습니다.');
         } else this.signIn();
+      }
+    };
+
+    // =========================================================================
+    // 8I. SPECIAL STAGES
+    //     SpecialStages     : which special city comes next after a win (two bonus
+    //                         stages mid-tour, the Antarctic final after the last city).
+    //     BonusRunner       : shared setup, countdown, HUD and result for bonus stages.
+    //     RingRush          : sunny coastal bonus, fly through golden rings on the clock.
+    //     BonusEscape       : the monster chases YOU along your own trail; survive the clock.
+    //     FinalBossDirector : the giant final boss breaks apart and transforms twice.
+    //     WaterSplashFX     : droplet spray, entry bursts and foam rings on water.
+    // =========================================================================
+
+    const RING_CITY = {
+        id: 'bonus-rings', isBonus: true, bonusKind: 'rings', noOsm: true, circuit: 'rings', forceWeather: 'clear', stageSec: 45,
+        flag: '🌺', name: '보너스: 하와이 링 러시', nameEn: 'Bonus: Hawaii Ring Rush', lat: 21.276, lon: -157.827, utcOffsetH: -10,
+        heroKind: 'countryside', regionType: 'countryside', waterSide: 'south', waterKind: 'ocean', floraKind: 'palm_tree',
+        groundHex: 0x84cc16, taxiHex: 0xf472b6, busHex: 0x22d3ee,
+        boss: { kind: 'shark_buggy', cityTheme: 'busan_shark', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🦈', name: '서핑 상어', nameEn: 'Surf Shark', primaryHex: 0x0ea5e9, accentHex: 0xfde047, baseMps: 28, spdPct: 80, armPct: 70 },
+        attractions: [
+          { kind: 'hansando_lighthouse', icon: '🌺', name: '와이키키 등대', nameEn: 'Waikiki Lighthouse', x: 150, z: -90 }
+        ]
+      };
+    BONUS_CITY.bonusKind = 'escape';
+
+    const SpecialStages = {
+      KEY: 'globerun_special_v1',
+      state: { done: {}, finalBeaten: false },
+      // Bonus stages are flown to once, after this many regular cities are cleared.
+      BONUSES: [{ city: RING_CITY, after: 4 }, { city: BONUS_CITY, after: 9 }],
+      load() {
+        try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v) this.state = Object.assign({ done: {}, finalBeaten: false }, v); } catch (e) {}
+      },
+      save() {
+        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
+      },
+      isSpecial(c) { return !!(c && (c.isBonus || c.isFinal)); },
+      // Called after a regular win: returns the special city to fly to, or null.
+      pickNext() {
+        const n = countClearedWorldRegions();
+        if (n >= GLOBE_CITIES.length && !this.state.finalBeaten) return FINAL_CITY;
+        for (const b of this.BONUSES) if (n >= b.after && !this.state.done[b.city.id]) return b.city;
+        return null;
+      }
+    };
+    SpecialStages.load();
+
+    // ---------------------------------------------------------------------------------------
+    const BonusRunner = {
+      active: null, phase: 'off', t: 0, countStep: -1, hits: 0,
+
+      // Common entry: the city is built; hide the regular monster and run the intro.
+      start(stage) {
+        this.active = stage; this.phase = 'intro'; this.t = 0; this.countStep = -1; this.hits = 0;
+        SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save();
+        StageFlow.active = false;
+        this.boss = world.boss; world.boss = null;
+        if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
+        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        StageFlow._showCityWorld();
+        MountSkills.reset(); PlayerCondition.reset(); TensionFX.reset(); ItemRoulette.reset();
+        app.mode = 'driving'; app.paused = false;
+        app.phase = 'bonusintro';
+        app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = PhysicsArena.vLat = 0;
+        app.timeLeft = app.stageMaxSec;
+        app.damageTaken = 0;
+        document.getElementById('drivingHud').classList.remove('hidden');
+        document.body.classList.add('phase-bonus');
+        stage.setup(this);
+        const w = document.getElementById('warningOverlay');
+        const word = w && w.querySelector('.warn-word'), sub = document.getElementById('warningSub');
+        if (w) {
+          this._word = word ? word.textContent : 'WARNING';
+          if (word) word.textContent = 'BONUS';
+          if (sub) sub.textContent = stage.subtitle();
+          w.classList.add('bonus-look');
+          w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run');
+        }
+        stage.introSound();
+        this._hud(true);
+      },
+
+      _restoreWarning() {
+        const w = document.getElementById('warningOverlay');
+        if (!w) return;
+        w.classList.add('hidden'); w.classList.remove('bonus-look');
+        const word = w.querySelector('.warn-word'); if (word) word.textContent = 'WARNING';
+        const sub = document.getElementById('warningSub'); if (sub) sub.textContent = 'MONSTER DETECTED';
+      },
+
+      _hud(on) {
+        let el = document.getElementById('bonusHud');
+        if (!el) { el = document.createElement('div'); el.id = 'bonusHud'; document.body.appendChild(el); }
+        el.classList.toggle('hidden', !on);
+      },
+      setHud(html, warn) {
+        const el = document.getElementById('bonusHud');
+        if (el) { el.innerHTML = html; el.classList.toggle('bh-warn', !!warn); }
+      },
+
+      update(rawDt) {
+        const st = this.active;
+        if (!st || app.mode !== 'driving' || app.paused) return;
+        this.t += rawDt;
+        if (this.phase !== 'run') { app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = 0; }
+        if (this.phase === 'intro') {
+          if (this.t > 2.4) { this._restoreWarning(); this.phase = 'count'; this.t = 0; document.getElementById('countdownOverlay').classList.remove('hidden'); }
+        } else if (this.phase === 'count') {
+          const step = Math.floor(this.t / 0.8);
+          if (step !== this.countStep) {
+            this.countStep = step;
+            if (step <= 2) { StageFlow._countDigit(String(3 - step), 'cd-' + (3 - step)); SoundStudio.playUiTick && SoundStudio.playUiTick(); }
+            else {
+              StageFlow._countDigit('GO!', 'cd-go');
+              SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
+              setTimeout(() => document.getElementById('countdownOverlay').classList.add('hidden'), 650);
+              this.phase = 'run'; app.phase = 'bonus';
+              app.timeLeft = app.stageMaxSec;
+              st.go && st.go();
+            }
+          }
+        }
+        st.update(rawDt, this.phase === 'run');
+      },
+
+      // Ends the stage (time up or hearts gone), shows the result and flies on to the next city.
+      finish(success) {
+        const st = this.active;
+        if (!st) return;
+        this.active = null; this.phase = 'off';
+        app.mode = 'stageClear'; app.lastRunWon = !!success; app.speed = 0;
+        document.body.classList.remove('phase-bonus');
+        this._hud(false);
+        const r = st.result(success);
+        app.bonusReward = r.reward;
+        if (st.cleanup) st.cleanup();
+        showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
+        const rules = document.getElementById('resStarRules');
+        if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
+        if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
+        const nextC = ensureLockedRandomRegion();
+        if (nextC) AutoAdvance.start(nextC, 6.5);
+      },
+
+      abort() {
+        if (!this.active) return;
+        if (this.active.cleanup) this.active.cleanup();
+        this.active = null; this.phase = 'off';
+        document.body.classList.remove('phase-bonus');
+        this._restoreWarning();
+        this._hud(false);
+      }
+    };
+
+    // ---------------------------------------------------------------------------------------
+    // RING RUSH: golden rings in slalom lines along the coast road, a few high ones over the
+    // jump ramps. Each ring rings a little higher while the combo lasts.
+    const RingRush = {
+      rings: [], got: 0, combo: 0, comboT: 0,
+      subtitle() { return app.lang === 'en' ? 'RING RUSH · fly through the golden rings!' : '링 러시 · 황금 링을 통과하세요!'; },
+      introSound() { this._chime(0, 0.12); setTimeout(() => this._chime(4, 0.12), 140); setTimeout(() => this._chime(7, 0.14), 280); },
+
+      setup() {
+        this.cleanup();
+        this.got = 0; this.combo = 0; this.comboT = 0;
+        const mat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.7, metalness: 0.6, roughness: 0.25 });
+        const geo = new THREE.TorusGeometry(1.7, 0.2, 10, 28);
+        const place = (x, z, y, yaw) => {
+          const m = new THREE.Mesh(geo, mat);
+          m.position.set(x, y, z); m.rotation.y = yaw;
+          cityWorldGroup.add(m);
+          this.rings.push({ mesh: m, x, y, z, got: false, spin: Math.random() * 6 });
+        };
+        world.edges.forEach((e, k) => {
+          if (e.len < 40 || e.name === 'Cross Straight') return;
+          const n = Math.min(3, Math.floor(e.len / 18));
+          const yaw = Math.atan2(e.dx, e.dz);
+          for (let i = 0; i < n; i++) {
+            const t = 0.18 + (i / Math.max(1, n - 1)) * 0.64;
+            const lat = Math.sin(i * 0.9 + k) * Math.min(4.5, e.halfW * 0.45);
+            place(e.ax + e.dx * t + e.nx * lat, e.az + e.dz * t + e.nz * lat, 1.9, yaw);
+          }
+        });
+        // High rings right after each jump ramp.
+        (OpeningActionGuide.pads || []).forEach((p) => {
+          if (p.kind !== 'jump') return;
+          const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+          place(p.x + fx * 12, p.z + fz * 12, 5.6, p.yaw);
+          place(p.x + fx * 20, p.z + fz * 20, 4.6, p.yaw);
+        });
+        this.total = this.rings.length;
+        BonusRunner.setHud(this._hudHtml());
+      },
+      _hudHtml() {
+        const en = app.lang === 'en';
+        return `<span class="bh-title">🌺 ${en ? 'RING RUSH' : '링 러시'}</span><span class="bh-val">💍 ${this.got} / ${this.total}</span>${this.combo > 1 ? `<span class="bh-combo">x${this.combo}</span>` : ''}`;
+      },
+
+      // Bright pentatonic blip, one step higher for every ring in a combo.
+      _chime(step, gain) {
+        const ss = SoundStudio;
+        if (!ss.ctx || ss.muted || !ss.sfxOn) return;
+        const scale = [0, 2, 4, 7, 9];
+        const semis = scale[step % 5] + 12 * Math.floor(step / 5);
+        const f = 880 * Math.pow(2, semis / 12);
+        const t = ss.ctx.currentTime;
+        [[f, 'triangle', gain || 0.1], [f * 2, 'sine', (gain || 0.1) * 0.4]].forEach(([fr, type, g]) => {
+          const o = ss.ctx.createOscillator(), a = ss.ctx.createGain();
+          o.type = type; o.frequency.value = fr;
+          a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + 0.005); a.gain.exponentialRampToValueAtTime(0.0005, t + 0.35);
+          o.connect(a).connect(ss.sfxGain); o.start(t); o.stop(t + 0.37);
+        });
+      },
+
+      update(dt, running) {
+        const now = performance.now() * 0.001;
+        if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0 && this.combo) { this.combo = 0; BonusRunner.setHud(this._hudHtml()); } }
+        for (const r of this.rings) {
+          if (r.got) {
+            r.mesh.scale.multiplyScalar(1 + dt * 5);
+            r.mesh.position.y += dt * 4;
+            if (r.mesh.scale.x > 2.6) r.mesh.visible = false;
+            continue;
+          }
+          r.mesh.rotation.z = Math.sin(now * 2 + r.spin) * 0.15;
+          r.mesh.position.y = r.y + Math.sin(now * 2.4 + r.spin) * 0.18;
+          if (!running) continue;
+          const dx = app.px - r.x, dz = app.pz - r.z;
+          if (dx * dx + dz * dz > 7.5) continue;
+          if (Math.abs((app.py + 1.2) - r.y) > 2.3) continue;
+          r.got = true; this.got++;
+          this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;
+          this._chime(this.combo - 1, 0.11);
+          FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 22);
+          app.boostGauge = Math.min(100, app.boostGauge + 3);
+          if (this.combo === 5 || this.combo === 10) FXPool.addFloatingText(app.lang === 'en' ? `✨ ${this.combo} RING COMBO!` : `✨ ${this.combo}연속 링!`, '#fde047');
+          BonusRunner.setHud(this._hudHtml());
+          if (this.got >= this.total) { app.timeLeft = Math.min(app.timeLeft, 0.01); }
+        }
+      },
+
+      result(success) {
+        const frac = this.got / Math.max(1, this.total), en = app.lang === 'en';
+        const stars = frac >= 0.85 ? 3 : (frac >= 0.6 ? 2 : (frac >= 0.35 ? 1 : 0));
+        const reward = { hearts: stars >= 2 ? 1 : 0, bp: Math.min(80, this.got * 2) };
+        return {
+          stars, stamp: stars ? (en ? 'RING MASTER!' : '링 마스터!') : (en ? 'TRY AGAIN NEXT TIME' : '아쉬워요!'),
+          value: `💍 ${this.got} / ${this.total}`,
+          note: en ? `Next stage: ${reward.hearts ? '+1 ❤️, ' : ''}+${reward.bp} BP` : `다음 스테이지 보상: ${reward.hearts ? '하트 +1, ' : ''}BP +${reward.bp}`,
+          rules: en ? ['35% of the rings', '60% of the rings', '85% of the rings'] : ['링 35% 이상', '링 60% 이상', '링 85% 이상'],
+          reward
+        };
+      },
+
+      cleanup() {
+        this.rings.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
+        this.rings = [];
+      }
+    };
+
+    // ---------------------------------------------------------------------------------------
+    // ESCAPE: the monster starts behind and follows the exact path the player drove (a trail of
+    // breadcrumbs), so it always stays on the road and every shortcut the player finds counts.
+    const BonusEscape = {
+      trail: [], pIdx: 0, pFrac: 0, stun: 0, lastDrop: 0,
+      subtitle() { return app.lang === 'en' ? 'THE MONSTER IS CHASING YOU · survive the clock!' : '몬스터가 쫓아온다 · 시간 끝까지 도망쳐라!'; },
+      introSound() { StageFlow._siren(); },
+
+      setup(runner) {
+        const b = runner.boss;
+        this.b = b; this.trail = []; this.pIdx = 0; this.pFrac = 0; this.stun = 0; this.hitCd = 0; this.spd = 0;
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        // Trail starts 60 m behind the player along the start straight.
+        for (let d = 60; d >= 0; d -= 5) this.trail.push({ x: app.px - fx * d, z: app.pz - fz * d });
+        if (b && b.mesh) {
+          b.mesh.visible = true;
+          b.x = this.trail[0].x; b.z = this.trail[0].z; b.yaw = app.heading;
+          b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
+        }
+        BonusRunner.setHud(this._hudHtml(55));
+      },
+      _hudHtml(gap) {
+        const en = app.lang === 'en';
+        return `<span class="bh-title">💨 ${en ? 'ESCAPE!' : '탈출!'}</span><span class="bh-val">${en ? 'Monster' : '몬스터와 거리'} ${Math.max(0, Math.round(gap))}m</span>`;
+      },
+      go() { SoundStudio.playBossNitroSurge && SoundStudio.playBossNitroSurge(); },
+
+      // Distance along the trail from the monster to the player.
+      _gap() {
+        let g = 0;
+        const tr = this.trail, i = this.pIdx;
+        if (i >= tr.length - 1) return 0;
+        const a = tr[i], b = tr[i + 1];
+        g += Math.hypot(b.x - a.x, b.z - a.z) * (1 - this.pFrac);
+        for (let k = i + 1; k < tr.length - 1; k++) g += Math.hypot(tr[k + 1].x - tr[k].x, tr[k + 1].z - tr[k].z);
+        const last = tr[tr.length - 1];
+        return g + Math.hypot(app.px - last.x, app.pz - last.z);
+      },
+
+      update(dt, running) {
+        const b = this.b;
+        if (!b || !b.mesh) return;
+        const now = performance.now() * 0.001;
+        if (typeof BossLife !== 'undefined' && b.life) BossLife.animate(b, dt, now);
+        if (!running) return;
+        // Breadcrumbs every 4 m of player travel.
+        const last = this.trail[this.trail.length - 1];
+        if (Math.hypot(app.px - last.x, app.pz - last.z) > 4) this.trail.push({ x: app.px, z: app.pz });
+        const gap = this._gap();
+        const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
+        const elapsed = app.stageMaxSec - app.timeLeft;
+        const ramp = 1 + Math.min(1, elapsed / app.stageMaxSec) * 0.1;
+        let want = ref * (gap > 70 ? 1.06 : (gap > 35 ? 0.94 : 0.87)) * ramp;
+        if (elapsed < 1.5) want = 0;  // head start
+        if (this.stun > 0) { this.stun -= dt; want *= 0.3; }
+        // Accelerates like a heavy truck rather than jumping to speed.
+        this.spd = (this.spd || 0) + Math.max(-14 * dt, Math.min(7 * dt, want - (this.spd || 0)));
+        const spd = this.spd;
+        // Walk the trail.
+        let move = spd * dt;
+        while (move > 0 && this.pIdx < this.trail.length - 1) {
+          const a = this.trail[this.pIdx], c = this.trail[this.pIdx + 1];
+          const segL = Math.max(0.01, Math.hypot(c.x - a.x, c.z - a.z));
+          const left = segL * (1 - this.pFrac);
+          if (move < left) { this.pFrac += move / segL; move = 0; }
+          else { move -= left; this.pIdx++; this.pFrac = 0; }
+        }
+        // Drop crumbs far behind so the array stays small.
+        if (this.pIdx > 60) { this.trail.splice(0, this.pIdx - 2); this.pIdx = 2; }
+        const a = this.trail[this.pIdx], c = this.trail[Math.min(this.trail.length - 1, this.pIdx + 1)];
+        const nx = a.x + (c.x - a.x) * this.pFrac, nz = a.z + (c.z - a.z) * this.pFrac;
+        const wantYaw = Math.atan2(c.x - a.x, c.z - a.z);
+        let dy = wantYaw - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+        b.yaw += Math.max(-3 * dt, Math.min(3 * dt, dy));
+        b.x = nx; b.z = nz; b.curSpd = spd;
+        b.mesh.position.set(nx, 0.04, nz); b.mesh.rotation.y = b.yaw;
+        if (b.mesh.userData.wheels) b.mesh.userData.wheels.forEach((w) => { w.rotation.x += spd * dt * 0.8; });
+        if (spd > 10 && Math.random() < 0.06) FXPool.spawnDriftPuff(nx - Math.sin(b.yaw) * 5, 0.2, nz - Math.cos(b.yaw) * 5, 0xd6bfa0);
+        // Caught.
+        if (this.hitCd > 0) this.hitCd -= dt;
+        const d = Math.hypot(app.px - nx, app.pz - nz);
+        if (d < (MOUNTS[app.mountId].radius || 1.2) + 3.4 && this.hitCd <= 0 && app.invulnTimer <= 0) {
+          this.hitCd = 1.6; this.stun = 1.5;
+          BonusRunner.hits++;
+          PhysicsArena.losePlayerHearts(1, nx, nz, 0.4);
+          app.speed = Math.max(app.speed, ref * 0.85);
+          FXPool.spawnShockwave(app.px, 0.3, app.pz, 0xf97316, 9);
+          ComicHit.show(app.px, 2.4, app.pz, 'big');
+          SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(1.1, false);
+        }
+        BonusRunner.setHud(this._hudHtml(gap), gap < 20);
+      },
+
+      result(success) {
+        const en = app.lang === 'en', hits = BonusRunner.hits;
+        const stars = !success ? 0 : (hits === 0 ? 3 : (app.damageTaken < app.maxHearts / 2 ? 2 : 1));
+        const reward = success ? { hearts: 1, bp: 40 } : null;
+        return {
+          stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
+          value: en ? `Hits taken: ${hits}` : `잡힌 횟수: ${hits}`,
+          note: success ? (en ? 'Next stage: +1 ❤️, +40 BP' : '다음 스테이지 보상: 하트 +1, BP +40') : (en ? 'No reward this time' : '이번엔 보상 없음'),
+          rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get caught'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 잡히기'],
+          reward
+        };
+      },
+      cleanup() { if (this.b && this.b.mesh) this.b.mesh.visible = false; this.b = null; }
+    };
+
+    // ---------------------------------------------------------------------------------------
+    // FINAL BOSS: at 66% and 33% health it stops, cracks open and transforms. Each phase is
+    // bigger, faster and fires more often; armour shards fly off at every phase and at 85/50/15%.
+    const FinalBossDirector = {
+      update(dt) {
+        const b = world.boss;
+        if (!b || b.defeated || !b.spec || !b.spec.isFinal || app.mode !== 'driving') return;
+        if (!b.finalPhase) { b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {}; }
+        const f = b.hp / Math.max(1, b.maxHp);
+        [0.85, 0.5, 0.15].forEach((th) => {
+          if (f <= th && !b.breaks[th]) {
+            b.breaks[th] = true;
+            FXPool.spawnMetalDebris(b.x, 3.5, b.z, b.spec.primaryHex, b.spec.accentHex, 40);
+            FXPool.spawnBurst(b.x, 3.5, b.z, 0xe0f2fe, 40);
+            if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
+            FXPool.addFloatingText(app.lang === 'en' ? '🧊 ARMOR SHATTERED!' : '🧊 얼음 장갑 파괴!', '#bae6fd');
+          }
+        });
+        if (b.finalPhase === 1 && f <= 0.66) this._transform(b, 2);
+        else if (b.finalPhase === 2 && f <= 0.33) this._transform(b, 3);
+        if (b._phaseFx > 0) {
+          b._phaseFx -= dt;
+          if (Math.random() < 0.8) FXPool.spawnBurst(b.x + (Math.random() - 0.5) * 6, 2 + Math.random() * 5, b.z + (Math.random() - 0.5) * 6, b.finalPhase === 3 ? 0xf43f5e : 0x93c5fd, 4);
+        }
+      },
+
+      _transform(b, phase) {
+        b.finalPhase = phase;
+        b.stunTimer = Math.max(b.stunTimer || 0, 1.7);
+        b._phaseFx = 1.7;
+        b.phaseSpeedMult = phase === 2 ? 1.07 : 1.13;
+        b.phaseWeaponMult = phase === 2 ? 0.75 : 0.55;
+        if (b.mesh) b.mesh.scale.multiplyScalar(phase === 2 ? 1.1 : 1.12);
+        b.hitR = (b.hitR || 4.35) * (phase === 2 ? 1.1 : 1.12);
+        if (phase === 3) b.isTransformed = true;
+        const glow = new THREE.Color(phase === 2 ? 0x60a5fa : 0xf43f5e);
+        if (b.mesh) b.mesh.traverse((o) => {
+          const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+          ms.forEach((m) => { if (m && m.emissive && !m.userData_phaseGlow) { m.userData_phaseGlow = true; m.emissive.lerp(glow, 0.5); m.emissiveIntensity = Math.max(m.emissiveIntensity || 0, 0.45); } else if (m && m.emissive) { m.emissive.lerp(glow, 0.6); } });
+        });
+        if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, phase === 3);
+        FXPool.spawnMetalDebris(b.x, 4, b.z, b.spec.primaryHex, b.spec.accentHex, 70);
+        FXPool.spawnShockwave(b.x, 0.4, b.z, phase === 2 ? 0x60a5fa : 0xf43f5e, 26);
+        FXPool.spawnShockwave(b.x, 3.0, b.z, 0xffffff, 18);
+        FeelFX.flash = Math.max(FeelFX.flash, 0.5); FeelFX.flashColor.setHex(phase === 2 ? 0x93c5fd : 0xfda4af);
+        FeelFX.rollTrauma = 1; PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma, 0.9);
+        PhysicsArena.hitStopTimer = Math.max(PhysicsArena.hitStopTimer, 0.3);
+        SoundStudio.playBossTransformSFX && SoundStudio.playBossTransformSFX();
+        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.7, rate: 0.6 });
+        this._banner(phase);
+      },
+
+      _banner(phase) {
+        let el = document.getElementById('phaseBanner');
+        if (!el) { el = document.createElement('div'); el.id = 'phaseBanner'; document.body.appendChild(el); }
+        const en = app.lang === 'en';
+        el.innerHTML = phase === 2
+          ? `<div class="pb-top">PHASE 2</div><div class="pb-main">${en ? 'GLACIER RAMPAGE' : '빙하 폭주 모드'}</div>`
+          : `<div class="pb-top">FINAL FORM</div><div class="pb-main">${en ? 'ABSOLUTE ZERO' : '절대영도 최종 변신'}</div>`;
+        el.className = 'pb-' + phase;
+        void el.offsetWidth; el.classList.add('pb-show');
+        setTimeout(() => el.classList.remove('pb-show'), 2400);
+      }
+    };
+
+    // ---------------------------------------------------------------------------------------
+    // WATER SPLASH: droplets thrown sideways and back while moving through water, a tall burst
+    // and a foam ring on entry or landing, and small rings trailing behind.
+    const WaterSplashFX = {
+      N: 700, pts: null, vel: null, life: null, idx: 0, rings: [], ringT: 0,
+      _init() {
+        if (this.pts) return;
+        const g = new THREE.BufferGeometry();
+        this.pos = new Float32Array(this.N * 3).fill(-999);
+        this.vel = new Float32Array(this.N * 3);
+        this.life = new Float32Array(this.N);
+        g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+        const dc = document.createElement('canvas'); dc.width = dc.height = 32;
+        const dx = dc.getContext('2d'); const gr = dx.createRadialGradient(16, 16, 0, 16, 16, 15);
+        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(224,242,254,0.85)'); gr.addColorStop(1, 'rgba(186,230,253,0)');
+        dx.fillStyle = gr; dx.fillRect(0, 0, 32, 32);
+        this.pts = new THREE.Points(g, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(dc), color: 0xffffff, size: 0.32, transparent: true, opacity: 0.95, depthWrite: false }));
+        this.pts.frustumCulled = false;
+        scene.add(this.pts);
+        this.ringGeo = new THREE.RingGeometry(0.7, 1.0, 32).rotateX(-Math.PI / 2);
+      },
+      _emit(x, y, z, vx, vy, vz, life) {
+        const i = this.idx; this.idx = (this.idx + 1) % this.N;
+        this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+        this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
+        this.life[i] = life;
+      },
+      _ring(x, z, size, life) {
+        const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }));
+        m.position.set(x, 0.08, z); m.scale.setScalar(size);
+        scene.add(m);
+        this.rings.push({ m, life, max: life, grow: size * 2.4 });
+      },
+      // Big splash when a mount hits the water (entering at speed or landing from a jump).
+      burst(x, z, power) {
+        this._init();
+        const n = Math.round(40 + power * 70);
+        for (let k = 0; k < n; k++) {
+          const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 6 * power;
+          this._emit(x, 0.2, z, Math.cos(a) * r, 5 + Math.random() * 9 * power, Math.sin(a) * r, 1.2);
+        }
+        this._ring(x, z, 1.5 + power * 2, 1.1);
+        this._ring(x, z, 0.8 + power, 0.8);
+        if (SoundStudio.playSplash) SoundStudio.playSplash();
+      },
+      // Continuous spray while driving through water.
+      drive(dt, inWater, speed, heading) {
+        if (!inWater || Math.abs(speed) < 3) return;
+        this._init();
+        const fx = Math.sin(heading), fz = Math.cos(heading), rx = Math.cos(heading), rz = -Math.sin(heading);
+        const s = Math.min(1.6, Math.abs(speed) / 25);
+        const n = Math.round(dt * 260 * s);
+        for (let k = 0; k < n; k++) {
+          const side = k % 2 ? 1 : -1, out = 3 + Math.random() * 5 * s;
+          this._emit(app.px + rx * side * 1.1 - fx * 0.8, 0.25, app.pz + rz * side * 1.1 - fz * 0.8,
+            rx * side * out - fx * (2 + Math.random() * 3), 2.5 + Math.random() * 4.5 * s, rz * side * out - fz * (2 + Math.random() * 3), 0.9);
+        }
+        this.ringT -= dt;
+        if (this.ringT <= 0) { this.ringT = 0.12; this._ring(app.px - fx * 1.5, app.pz - fz * 1.5, 0.9 + s * 0.6, 0.9); }
+      },
+      update(dt) {
+        if (!this.pts) return;
+        for (let i = 0; i < this.N; i++) {
+          if (this.life[i] <= 0) continue;
+          this.life[i] -= dt;
+          const o = i * 3;
+          this.vel[o + 1] -= 18 * dt;
+          this.pos[o] += this.vel[o] * dt; this.pos[o + 1] += this.vel[o + 1] * dt; this.pos[o + 2] += this.vel[o + 2] * dt;
+          if (this.pos[o + 1] < 0 || this.life[i] <= 0) { this.life[i] = 0; this.pos[o + 1] = -999; }
+        }
+        this.pts.geometry.attributes.position.needsUpdate = true;
+        for (let k = this.rings.length - 1; k >= 0; k--) {
+          const r = this.rings[k];
+          r.life -= dt;
+          const p = 1 - r.life / r.max;
+          r.m.scale.setScalar(r.m.scale.x + r.grow * dt);
+          r.m.material.opacity = 0.7 * (1 - p);
+          if (r.life <= 0) { scene.remove(r.m); r.m.material.dispose(); this.rings.splice(k, 1); }
+        }
+      },
+      clear() {
+        if (this.life) this.life.fill(0);
+        this.rings.forEach((r) => scene.remove(r.m)); this.rings = [];
       }
     };
     // =========================================================================
@@ -15258,8 +15879,15 @@
         app.timeIdx = 3;
         TIME_MODES[3].label = fallbackClk.formatted;
         if (!app._liveWeatherCity || app._liveWeatherCity !== city.id) { app.weatherIdx = 0; LiveAtmosphere.setLiveWeather(null); }
+        if (city.forceWeather) {
+          // Special stages (final battle, bonus) have fixed weather and daylight.
+          app.weatherIdx = Math.max(0, WEATHER_MODES.findIndex((w) => w.id === city.forceWeather));
+          app.timeIdx = city.forceTime === 'sunset' ? 1 : 0;
+          app._liveWeatherCity = city.id;
+        }
         applyTimeAndWeatherVisuals();
       }
+      if (city.forceWeather) return;
 
       try {
         const ctrl = new AbortController();
@@ -15509,10 +16137,14 @@
         SoundStudio.playMissionCompleteTrill();
         SoundStudio.playFemalePraise('takedown');
       }
-      if (app.justCompletedAllRegions) {
+      if (app.justCompletedAllRegions || (app.activeCity && app.activeCity.isFinal)) {
         app.justCompletedAllRegions = false;
-        openGrandEndingCreditsModal();
-        return;
+        // The final battle ends the tour; clearing the last regular city leads to it instead.
+        if (app.activeCity && app.activeCity.isFinal) {
+          SpecialStages.state.finalBeaten = true; SpecialStages.save();
+          openGrandEndingCreditsModal();
+          return;
+        }
       }
       const p = app.pendingWinPoster;
       app.mode = 'stageClear';
@@ -15522,7 +16154,8 @@
       }
       if (p && app.lastRunWon) {
         // Debrief card first (time left, hearts), then straight on to the next city by plane.
-        const nextC = ensureLockedRandomRegion();
+        const special = SpecialStages.pickNext();
+        const nextC = special || ensureLockedRandomRegion();
         if (nextC && nextC.id !== app.activeCity.id) AutoAdvance.start(nextC, 6.5);
       }
     }
@@ -15656,6 +16289,7 @@
     }
 
     function onHeartsZeroFinishRun() {
+      if (BonusRunner.active) { BonusRunner.finish(false); return; }
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -15672,6 +16306,7 @@
     }
 
     function onTimeUpFinishRun() {
+      if (BonusRunner.active) { BonusRunner.finish(true); return; }
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -15730,8 +16365,16 @@
       app.boostTimer = 0;
       app.reflexSlowTimer = 0;
       app.reflexSlowCooldown = 0;
-      app.stageMaxSec = CHALLENGE_PROFILE.stageSec;
-      app.timeLeft = CHALLENGE_PROFILE.stageSec;
+      app.stageMaxSec = (app.activeCity && app.activeCity.stageSec) || CHALLENGE_PROFILE.stageSec;
+      app.timeLeft = app.stageMaxSec;
+      // Reward from a cleared bonus stage applies to the next real stage.
+      if (app.bonusReward && app.activeCity && !app.activeCity.isBonus && !app.activeCity.isTutorial) {
+        app.maxHearts += app.bonusReward.hearts || 0;
+        app.hearts = app.maxHearts;
+        app.boostGauge = Math.min(100, app.boostGauge + (app.bonusReward.bp || 0));
+        app.bonusRewardShow = app.bonusReward;
+        app.bonusReward = null;
+      }
       app.lastUrgentSec = -1;
       app.telemetry = { avgSpeedRatio: 0.88, cleanHits: 0, crashesTaken: 0, boostsUsed: 0 };
 
@@ -15924,7 +16567,10 @@
     }
 
     async function launchDiveIntoCity() {
+      if (app.activeCity && app.activeCity.forceWeather) syncLiveCityWeatherAndTime(app.activeCity, true);
       StageFlow.abort();
+      BonusRunner.abort();
+      WaterSplashFX.clear();
       if (!(app.activeCity && app.activeCity.isTutorial)) TrainingRun.abort();
       else { TrainingRun.active = false; document.body.classList.remove('phase-training'); }
       AutoAdvance.cancel();
@@ -16030,6 +16676,8 @@
       TrainingRun.abort();
       ItemRoulette.reset();
       MountPick.cancel();
+      BonusRunner.abort();
+      WaterSplashFX.clear();
       app.paused = false;
       AutoAdvance.cancel();
       HQVoice.stop();
@@ -17163,6 +17811,8 @@
       CoachTutorial.update(rawDt);
       LiveAtmosphere.update(rawDt);
       StageFlow.update(rawDt);
+      BonusRunner.update(rawDt);
+      FinalBossDirector.update(rawDt);
       TrainingRun.update(rawDt);
       ChaseCallouts.update(rawDt);
       if (app.mode === 'bossIntro') { presentFrame(rawDt); return; }  // StageFlow just cut to the rampage cinematic
@@ -17414,12 +18064,14 @@
 
       const inWaterSurface = !env.onBridge && env.waterDepth > 0.08 && app.py <= 0.25;
       if (inWaterSurface && !app.wasInWater) {
-        SoundStudio.playSplash();
+        WaterSplashFX.burst(app.px, app.pz, Math.min(1.6, Math.abs(app.speed) / 22 + Math.max(0, -PhysicsArena.vy) / 10));
         FXPool.spawnBurst(app.px, 0.35, app.pz, 0xe0f2fe, 28);
         FXPool.spawnShockwave(app.px, 0.1, app.pz, 0x67e8f9, 6.5);
         if (app.mountId === 'hippo') SoundStudio.playFemalePraise('drift');
       }
       app.wasInWater = inWaterSurface;
+      WaterSplashFX.drive(rawDt, inWaterSurface, app.speed, app.heading);
+      WaterSplashFX.update(rawDt);
 
       const targetSink = inWaterSurface ? (mount.waterSinkY || -0.55) : 0.0;
       app.waterSubmergeOffset += (targetSink - app.waterSubmergeOffset) * Math.min(1, dt * 8.5);
@@ -17698,7 +18350,8 @@
 
       // Compute unified physical tire/foot slipRatio (lateral slip + launch wheelspin + hard brake lockup)
       const longAccelInstant = (app.speed - prevSpdStep) / Math.max(0.008, dt);
-      const wheelspinSlip = (PhysicsArena.grounded && up && app.speed < 16.0 && longAccelInstant > 12.0 * surfMu) ? 0.36 : 0;
+      // Launch wheelspin stays under the smoke/skid thresholds: no dust cloud around the mount at a start.
+      const wheelspinSlip = (PhysicsArena.grounded && up && app.speed < 16.0 && longAccelInstant > 12.0 * surfMu) ? 0.2 : 0;
       const brakeLockSlip = (PhysicsArena.grounded && down && app.speed > 9.0) ? Math.min(0.65, Math.abs(longAccelInstant) / 28.0) : 0;
       const latSlipNorm = Math.abs(PhysicsArena.vLat) / Math.max(6.5, Math.abs(app.speed) * 0.55 + 4.0);
       PhysicsArena.slipRatio = PhysicsArena.grounded
