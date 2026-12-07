@@ -10,7 +10,7 @@
     //                       jump, dash, skill and ramming, then never again.
     // =========================================================================
 
-    // Mystery box roulette: the four item cards light up in turn, slow down and stop on the
+    // Item box roulette: the four item cards light up in turn, slow down and stop on the
     // won item, which is then named and explained. The effect applies when it stops.
     const ItemRoulette = {
       ORDER: ['boost', 'time', 'heart', 'warp'],
@@ -46,7 +46,7 @@
         const el = this._el();
         const en = app.lang === 'en';
         el.classList.remove('hidden', 'ir-done');
-        el.querySelector('.ir-name').textContent = en ? 'MYSTERY BOX!' : '미스터리 박스!';
+        el.querySelector('.ir-name').textContent = '';  // the spinning cards say enough; the result names the item
         el.querySelector('.ir-desc').textContent = '';
         el.style.removeProperty('--ir-color');
         const cards = Array.from(el.querySelectorAll('.ir-card'));
