@@ -152,6 +152,7 @@ flowchart TD
 - **재도전**: 결과 화면의 ↻ 또는 비행 중 재도전은 `StageFlow.quickRetry`로 자유 주행과 경고를 건너뛰고 행패 컷신, 3-2-1로 바로 갑니다.
 - **결과 브리핑(`ResultBrief`)**: 승리는 남은 시간 6초 이하 `win_clutch`, 하트 30% 이하 `win_hurt`, 풀하트에 시간 45% 이상 `win_perfect`, 나머지 `win_solid`. 패배는 하트 0 `lose_wreck`, 보스 체력 20% 이하 `lose_near`, 55% 이하 `lose_mid`, 그 이상 `lose_far`. 승리 후에는 브리핑을 6.5초 보여 준 뒤 다음 도시로 자동 비행합니다.
 - **훈련(`TrainingRun`)**: `TUTORIAL_CITY`(통영 미륵산, 추격 도시 목록에서 제외)의 실제 도로에서 가속, 조향, 점프, 대시 표적 들이받기, 스킬 조합 다섯 단계를 진행합니다. 처음 START를 누르면 자동으로 시작하고 로비 🎓 버튼으로 다시 할 수 있습니다. 완료 여부는 `globerun_training_v1`.
+- **실제 지도 데이터**: 게임은 먼저 `assets/osm/{도시 id}.json`(같은 서버)을 읽고, 없을 때만 공용 Overpass 미러 여러 곳에 동시에 요청합니다(9초 제한). 공용 서버는 과부하나 고장이 잦아서, 도시를 추가하거나 옮기면 GitHub Actions의 **Bake OSM maps** 워크플로(`tools/osm/bake_osm.mjs`)를 실행해 지도를 새로 구워 커밋합니다. 데이터는 ODbL이며 타이틀 화면에 OpenStreetMap 출처를 표시합니다. 이 파일들은 서비스 워커 사전 캐시에서 빼고 처음 열 때 캐시합니다.
 - **지도 회전**: 강이나 바다가 동서쪽에 있는 도시는 `mapRotDeg`로 실제 OSM 지도를 돌려 물이 북쪽에 오게 합니다(상하이 90°). 위성 타일도 같이 돌립니다. `horizon: 'skyline'`이면 원경 산 대신 스카이라인만 둡니다.
 
 ### 4.7 난이도 시뮬레이션 결과 (`tools/qa/sim.py`, 봇 기준)
