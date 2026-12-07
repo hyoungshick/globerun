@@ -619,6 +619,7 @@
         app.invulnTimer = 1.15;
         app.hurtWinceTimer = 1.35;
         app.hitCombo = 0;
+        RamCombo.reset();
         app.telemetry.crashesTaken = (app.telemetry.crashesTaken || 0) + 1;
         app.damageTaken = (app.damageTaken || 0) + loss;
 
@@ -1095,9 +1096,7 @@
               }
 
               app.hitCombo = Math.min(6, (app.hitCombo || 0) + 1);
-              if (app.hitCombo >= 2 && !isSuperDashHit) {
-                finalDmg = Math.round(finalDmg * (1.0 + Math.min(0.24, (app.hitCombo - 1) * 0.08)));
-              }
+              finalDmg = Math.round(finalDmg * RamCombo.onHit());
               finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               // Last-seconds comeback: a clean ram into the monster's rear can roll a CRITICAL.
               const rearDot = ux * bFwdX + uz * bFwdZ;  // u points monster -> player
@@ -1133,7 +1132,8 @@
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
               FeelFX.damageNumber(hitWorldX, 3.2, hitWorldZ, finalDmg, isSuperDashHit, false);
-              ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
+              if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 4 ? 'big' : 'combo');
+              else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
               if (isCrit) {
                 this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.28);
                 FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);

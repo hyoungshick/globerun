@@ -278,12 +278,10 @@
         MountPick.open(() => this.beginIntro());
       },
 
+      // 10 s of free driving, then WARNING and the monster's entrance.
       beginIntro() {
+        this.cruiseDur = 10;
         this.beginCruise();
-        document.body.classList.remove('phase-cruise');
-        const banner = document.getElementById('cruiseBanner');
-        if (banner) banner.classList.add('hidden');
-        this.beginWarning();
       },
 
       _showCityWorld() {

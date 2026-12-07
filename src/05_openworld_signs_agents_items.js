@@ -168,7 +168,6 @@
       const startZ = -((rows - 1) * spacing) * 0.5;
 
       const cityRoadNames = {
-        'seoul-yeouido': ['여의대로', '의사당대로', '국제금융로', '윤중로벚꽃길', '63로', '한강대교'],
         'seoul-gwanghwamun': ['세종대로', '종로', '사직로', '율곡로', '청계천로'],
         'busan-haeundae': ['해운대해변로', '구남로', '마린시티대로', '달맞이길', '광안대교'],
         'shanghai-bund': ['Zhongshan Rd E1', 'Nanjing Rd', 'Fuzhou Rd', 'Bund Promenade', 'Waibaidu Br'],
@@ -179,7 +178,6 @@
         'nyc-manhattan': ['Broadway', 'Wall Street', 'West St', '5th Avenue'],
         'rome-colosseum': ['Via dei Fori', 'Via del Corso', 'Piazza di Trevi'],
         'san-francisco-gg': ['Golden Gate Br', 'Lombard St', 'Marina Blvd', 'Market St'],
-        'tuscany-countryside': ['Strada Bianca', 'Via Val d’Orcia', 'Cypress Lane', 'Pienza Trail']
       };
       const namePool = cityRoadNames[city.id] || ['Central Blvd', 'Riverside Dr', 'Landmark Ave'];
       const isRuralOrMountain = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');

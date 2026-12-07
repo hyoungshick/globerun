@@ -1590,7 +1590,6 @@
           'shanghai-bund': ['南京路', '外滩', '上海', '夜上海'],
           'tokyo-minato': ['渋谷', 'TOKYO', '秋葉原', 'GLOBE RUN'],
           'nyc-manhattan': ['BROADWAY', 'TIMES SQ', 'NYC', 'GLOBE RUN'],
-          'seoul-yeouido': ['여의도', 'SEOUL', '한강', 'GLOBE RUN'],
           'seoul-gwanghwamun': ['종로', 'SEOUL', '광화문', 'GLOBE RUN']
         };
         const words = (city && BY_CITY[city.id]) || ['GLOBE RUN', 'CITY LIGHTS', 'NIGHT MARKET', 'SUPER BOOST'];
