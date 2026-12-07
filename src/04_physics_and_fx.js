@@ -1299,9 +1299,16 @@
               ac.spinVel = (ac.isBus ? 4.5 : 10.0) * (Math.random() > 0.5 ? 1 : -1);
               ac.stunTimer = 1.85;
 
-              SoundStudio.playHeavyMetalCrash(ac.isBus ? 1.15 : 0.92, false);
-              this.addImpactFeedback(cx, 1.0, cz, ac.isBus ? 0.95 : 0.78, '#ff6b6b', 'vehicle', -nx, 0.55);
-              this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
+              // Glancing / same-direction contact only bumps; head-on and hard rear-end hits cost hearts.
+              const cYaw = ac.mesh.rotation.y;
+              const cVx = Math.sin(cYaw) * (ac.speed || 0), cVz = Math.cos(cYaw) * (ac.speed || 0);
+              const pVx = this.vx || Math.sin(app.heading) * app.speed, pVz = this.vz || Math.cos(app.heading) * app.speed;
+              const closing = (pVx - cVx) * nx + (pVz - cVz) * nz;
+              const hardHit = closing > (ac.isBus ? 13 : 17);
+              SoundStudio.playHeavyMetalCrash(hardHit ? (ac.isBus ? 1.15 : 0.92) : 0.6, false);
+              this.addImpactFeedback(cx, 1.0, cz, hardHit ? (ac.isBus ? 0.95 : 0.78) : 0.45, hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);
+              if (hardHit) this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
+              else FXPool.addFloatingText(app.lang === 'en' ? '💢 BUMP!' : '💢 쿵!', '#fde68a');
             }
           } else if (dSq < (hitR + 2.8) * (hitR + 2.8) && ac.nearMissCooldown <= 0 && Math.abs(app.speed) > 14) {
             ac.nearMissCooldown = 2.85;

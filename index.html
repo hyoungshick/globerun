@@ -6893,9 +6893,16 @@
               ac.spinVel = (ac.isBus ? 4.5 : 10.0) * (Math.random() > 0.5 ? 1 : -1);
               ac.stunTimer = 1.85;
 
-              SoundStudio.playHeavyMetalCrash(ac.isBus ? 1.15 : 0.92, false);
-              this.addImpactFeedback(cx, 1.0, cz, ac.isBus ? 0.95 : 0.78, '#ff6b6b', 'vehicle', -nx, 0.55);
-              this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
+              // Glancing / same-direction contact only bumps; head-on and hard rear-end hits cost hearts.
+              const cYaw = ac.mesh.rotation.y;
+              const cVx = Math.sin(cYaw) * (ac.speed || 0), cVz = Math.cos(cYaw) * (ac.speed || 0);
+              const pVx = this.vx || Math.sin(app.heading) * app.speed, pVz = this.vz || Math.cos(app.heading) * app.speed;
+              const closing = (pVx - cVx) * nx + (pVz - cVz) * nz;
+              const hardHit = closing > (ac.isBus ? 13 : 17);
+              SoundStudio.playHeavyMetalCrash(hardHit ? (ac.isBus ? 1.15 : 0.92) : 0.6, false);
+              this.addImpactFeedback(cx, 1.0, cz, hardHit ? (ac.isBus ? 0.95 : 0.78) : 0.45, hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);
+              if (hardHit) this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
+              else FXPool.addFloatingText(app.lang === 'en' ? '💢 BUMP!' : '💢 쿵!', '#fde68a');
             }
           } else if (dSq < (hitR + 2.8) * (hitR + 2.8) && ac.nearMissCooldown <= 0 && Math.abs(app.speed) > 14) {
             ac.nearMissCooldown = 2.85;
@@ -8597,7 +8604,7 @@
       const isPostHitEscape = Boolean(b.escapeSurgeTimer && b.escapeSurgeTimer > 0);
       const effDmgSlow = isPostHitEscape ? Math.max(0.85, damageSpeedMult) : damageSpeedMult;
       const bossHardCeiling = mountTopMps * (bossTrafficSlow < 0.95 ? 0.80 : (isPostHitEscape ? 1.16 : (b.dashTimer > 0 ? 1.01 : 0.94))) * effDmgSlow;
-      targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt);
+      targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt) * StageDifficulty.current().bossSpeedMult;
 
       // 3D MECH TRANSFORMATION (`변신 모드`: Unfolds Gullwing Plasma Wings & Dorsal Cannon at <= 58% HP or Dash!)
       const wantsTransform = Boolean(b.spec && b.spec.canTransform !== false && (hpPct <= 0.58 || b.dashTimer > 0));
@@ -10569,16 +10576,17 @@
         return {
           step: s,
           k: ease,
-          trafficUrban: Math.round(16 + 30 * ease),
-          trafficRural: Math.round(9 + 15 * ease),
+          trafficUrban: Math.round(14 + 18 * ease),
+          trafficRural: Math.round(8 + 12 * ease),
           trafficSpeedMult: 0.90 + 0.16 * ease,
-          yieldChance: 0.90 - 0.42 * ease,
+          yieldChance: 0.94 - 0.34 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(62 - 20 * ease),
-          bossHpMult: 0.86 + 0.34 * ease,
+          bossHpMult: 0.72 + 0.40 * ease,
           bossMoveCd: 11.5 - 5.0 * ease,
-          weaponCdMult: 1.30 - 0.42 * ease,
-          bossDodgeMult: 0.80 + 0.30 * ease
+          weaponCdMult: 1.55 - 0.60 * ease,
+          bossDodgeMult: 0.80 + 0.30 * ease,
+          bossSpeedMult: 0.86 + 0.14 * ease
         };
       },
       current() {

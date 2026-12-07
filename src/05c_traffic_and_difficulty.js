@@ -19,16 +19,17 @@
         return {
           step: s,
           k: ease,
-          trafficUrban: Math.round(16 + 30 * ease),
-          trafficRural: Math.round(9 + 15 * ease),
+          trafficUrban: Math.round(14 + 18 * ease),
+          trafficRural: Math.round(8 + 12 * ease),
           trafficSpeedMult: 0.90 + 0.16 * ease,
-          yieldChance: 0.90 - 0.42 * ease,
+          yieldChance: 0.94 - 0.34 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(62 - 20 * ease),
-          bossHpMult: 0.86 + 0.34 * ease,
+          bossHpMult: 0.72 + 0.40 * ease,
           bossMoveCd: 11.5 - 5.0 * ease,
-          weaponCdMult: 1.30 - 0.42 * ease,
-          bossDodgeMult: 0.80 + 0.30 * ease
+          weaponCdMult: 1.55 - 0.60 * ease,
+          bossDodgeMult: 0.80 + 0.30 * ease,
+          bossSpeedMult: 0.86 + 0.14 * ease
         };
       },
       current() {
