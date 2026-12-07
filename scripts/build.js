@@ -18,6 +18,8 @@ const parts = [
   '05d_boss_life.js',
   '05e_player_systems.js',
   '05f_live_atmosphere_and_transit.js',
+  '05g_flow_voice_tension.js',
+  '05h_cloud_save.js',
   '06_live_api_gameloop_bootstrap.js'
 ];
 
@@ -29,7 +31,7 @@ html = html.replace(
 );
 
 const pwaHead = `
-  <meta name="description" content="GlobeRun — 전 세계 17개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
+  <meta name="description" content="GlobeRun — 전 세계 18개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
   <meta name="theme-color" content="#061428">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -37,7 +39,7 @@ const pwaHead = `
   <meta name="mobile-web-app-capable" content="yes">
   <meta property="og:type" content="website">
   <meta property="og:title" content="GlobeRun — 3D World Monster Chase | HERSOFT">
-  <meta property="og:description" content="서울·도쿄·파리·금문교·카이로·리우 등 17개 월드 스테이지에서 펼쳐지는 3D 몬스터 추격 레이싱!">
+  <meta property="og:description" content="서울·도쿄·상하이·파리·케이프타운·리우 등 18개 월드 스테이지에서 펼쳐지는 3D 몬스터 추격 레이싱!">
   <meta property="og:image" content="./icons/og-banner.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
@@ -67,7 +69,7 @@ if (fs.existsSync(twBin)) {
 // Precache list for the service worker: every runtime file so the game also works offline.
 const listFiles = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((d) =>
   d.isDirectory() ? listFiles(path.join(dir, d.name)) : [path.join(dir, d.name).split(path.sep).join('/')]);
-const precache = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png']
+const precache = ['./', './index.html', './manifest.json', './firebase-config.js', './icons/icon-192.png', './icons/icon-512.png']
   .concat(['vendor', 'assets'].filter((d) => fs.existsSync(path.join(root, d))).flatMap(listFiles).filter((f) => !/\.md$/.test(f)).map((f) => './' + f));
 const swPath = path.join(root, 'sw.js');
 const swSrc = fs.readFileSync(swPath, 'utf8');

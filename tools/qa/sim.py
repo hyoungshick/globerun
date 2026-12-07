@@ -126,7 +126,8 @@ with sync_playwright() as p:
                 pg = br.new_page(viewport={'width': 640, 'height': 360})
                 errs = []
                 pg.on('pageerror', lambda e: errs.append(str(e)))
-                pg.goto(BASE + '?gfx=low')
+                pg.goto(BASE + '?notitle&gfx=low')
+                pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1')")
                 pg.wait_for_timeout(2500)
                 pg.evaluate(SETUP)
                 city = [0, 2, 4, 6, 7, 13, 15][(r + step) % 7]

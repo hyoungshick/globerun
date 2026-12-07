@@ -1,8 +1,9 @@
-const CACHE_NAME = 'globerun-hersoft-7803137e56';
+const CACHE_NAME = 'globerun-hersoft-9c28f0a797';
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./firebase-config.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./vendor/GLTFLoader.js",
@@ -152,7 +153,95 @@ const CORE_ASSETS = [
   "./assets/sfx/ui_click.mp3",
   "./assets/sfx/ui_confirm.mp3",
   "./assets/sfx/ui_open.mp3",
-  "./assets/sfx/ui_select.mp3"
+  "./assets/sfx/ui_select.mp3",
+  "./assets/voice/arrive_alps-furka-pass_0.mp3",
+  "./assets/voice/arrive_busan-haeundae_0.mp3",
+  "./assets/voice/arrive_cairo-giza_0.mp3",
+  "./assets/voice/arrive_cape-town_0.mp3",
+  "./assets/voice/arrive_dubai-downtown_0.mp3",
+  "./assets/voice/arrive_london-westminster_0.mp3",
+  "./assets/voice/arrive_nyc-manhattan_0.mp3",
+  "./assets/voice/arrive_paris-eiffel_0.mp3",
+  "./assets/voice/arrive_rio-copacabana_0.mp3",
+  "./assets/voice/arrive_rome-colosseum_0.mp3",
+  "./assets/voice/arrive_san-francisco-gg_0.mp3",
+  "./assets/voice/arrive_seoul-gwanghwamun_0.mp3",
+  "./assets/voice/arrive_seoul-yeouido_0.mp3",
+  "./assets/voice/arrive_shanghai-bund_0.mp3",
+  "./assets/voice/arrive_singapore-marina_0.mp3",
+  "./assets/voice/arrive_sydney-harbour_0.mp3",
+  "./assets/voice/arrive_tokyo-minato_0.mp3",
+  "./assets/voice/arrive_tuscany-countryside_0.mp3",
+  "./assets/voice/close_0.mp3",
+  "./assets/voice/close_1.mp3",
+  "./assets/voice/close_2.mp3",
+  "./assets/voice/count1_0.mp3",
+  "./assets/voice/count2_0.mp3",
+  "./assets/voice/count3_0.mp3",
+  "./assets/voice/countgo_0.mp3",
+  "./assets/voice/cruise_0.mp3",
+  "./assets/voice/cruise_1.mp3",
+  "./assets/voice/flight_0.mp3",
+  "./assets/voice/flight_1.mp3",
+  "./assets/voice/heal_0.mp3",
+  "./assets/voice/hurry_0.mp3",
+  "./assets/voice/hurry_1.mp3",
+  "./assets/voice/hurry_2.mp3",
+  "./assets/voice/hurt_0.mp3",
+  "./assets/voice/hurt_1.mp3",
+  "./assets/voice/hurt_2.mp3",
+  "./assets/voice/last_heart_0.mp3",
+  "./assets/voice/last_heart_1.mp3",
+  "./assets/voice/lose_far_0.mp3",
+  "./assets/voice/lose_far_1.mp3",
+  "./assets/voice/lose_mid_0.mp3",
+  "./assets/voice/lose_mid_1.mp3",
+  "./assets/voice/lose_near_0.mp3",
+  "./assets/voice/lose_near_1.mp3",
+  "./assets/voice/lose_near_2.mp3",
+  "./assets/voice/lose_wreck_0.mp3",
+  "./assets/voice/lose_wreck_1.mp3",
+  "./assets/voice/losing_0.mp3",
+  "./assets/voice/losing_1.mp3",
+  "./assets/voice/losing_2.mp3",
+  "./assets/voice/manifest.json",
+  "./assets/voice/rampage_0.mp3",
+  "./assets/voice/rampage_1.mp3",
+  "./assets/voice/skill_0.mp3",
+  "./assets/voice/skill_1.mp3",
+  "./assets/voice/t10_0.mp3",
+  "./assets/voice/t10_1.mp3",
+  "./assets/voice/t15_0.mp3",
+  "./assets/voice/t15_1.mp3",
+  "./assets/voice/t30_0.mp3",
+  "./assets/voice/t30_1.mp3",
+  "./assets/voice/t5_0.mp3",
+  "./assets/voice/time_bonus_0.mp3",
+  "./assets/voice/time_bonus_1.mp3",
+  "./assets/voice/title_0.mp3",
+  "./assets/voice/tut_dash_0.mp3",
+  "./assets/voice/tut_done_0.mp3",
+  "./assets/voice/tut_gas_0.mp3",
+  "./assets/voice/tut_jump_0.mp3",
+  "./assets/voice/tut_nice_0.mp3",
+  "./assets/voice/tut_nice_1.mp3",
+  "./assets/voice/tut_nice_2.mp3",
+  "./assets/voice/tut_skill_0.mp3",
+  "./assets/voice/tut_steer_0.mp3",
+  "./assets/voice/tut_welcome_0.mp3",
+  "./assets/voice/warning_0.mp3",
+  "./assets/voice/warning_1.mp3",
+  "./assets/voice/warning_2.mp3",
+  "./assets/voice/win_clutch_0.mp3",
+  "./assets/voice/win_clutch_1.mp3",
+  "./assets/voice/win_clutch_2.mp3",
+  "./assets/voice/win_hurt_0.mp3",
+  "./assets/voice/win_hurt_1.mp3",
+  "./assets/voice/win_perfect_0.mp3",
+  "./assets/voice/win_perfect_1.mp3",
+  "./assets/voice/win_solid_0.mp3",
+  "./assets/voice/win_solid_1.mp3",
+  "./assets/voice/win_solid_2.mp3"
 ];
 
 self.addEventListener('install', (event) => {
@@ -173,6 +262,14 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  // Config and voice manifest: network first so edits show up on the next load.
+  if (url.pathname.endsWith('/firebase-config.js') || url.pathname.endsWith('/manifest.json')) {
+    event.respondWith(fetch(event.request).then((res) => {
+      if (res && res.status === 200) { const copy = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(event.request, copy)); }
+      return res;
+    }).catch(() => caches.match(event.request)));
+    return;
+  }
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const fetchPromise = fetch(event.request).then((res) => {

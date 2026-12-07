@@ -43,12 +43,17 @@
       }
     }
 
-    function projectLatLonMeters(lat, lon, lat0, lon0) {
+    // Some cities have their main river or coast to the east or west. The arena only models
+    // water on the north/south side, so the real OSM map is rotated about the origin (city.mapRotDeg)
+    // until that water lies to the north. Geometry stays true to the map, only the compass turns.
+    let mapRotRad = 0;
+    function projectLatLonMeters(lat, lon, lat0, lon0, noRot) {
       const cosLat = Math.cos(lat0 * Math.PI / 180);
-      return {
-        x: (lon - lon0) * cosLat * 111320,
-        z: -(lat - lat0) * 110940
-      };
+      const x = (lon - lon0) * cosLat * 111320;
+      const z = -(lat - lat0) * 110940;
+      if (!mapRotRad || noRot) return { x, z };
+      const c = Math.cos(mapRotRad), s = Math.sin(mapRotRad);
+      return { x: x * c + z * s, z: -x * s + z * c };
     }
 
     function getEffectiveBossSpec(city) {
@@ -102,10 +107,12 @@
         for (let dy = -2; dy <= 2; dy++) {
           const tx = centerTileX + dx, ty = centerTileY + dy;
           const nw = tileToLatLon(tx, ty), se = tileToLatLon(tx + 1, ty + 1);
-          const pNW = projectLatLonMeters(nw.lat, nw.lon, originLat, originLon);
-          const pSE = projectLatLonMeters(se.lat, se.lon, originLat, originLon);
+          const pNW = projectLatLonMeters(nw.lat, nw.lon, originLat, originLon, true);
+          const pSE = projectLatLonMeters(se.lat, se.lon, originLat, originLon, true);
           const w = Math.abs(pSE.x - pNW.x), h = Math.abs(pSE.z - pNW.z);
-          const cx = (pNW.x + pSE.x) * 0.5, cz = (pNW.z + pSE.z) * 0.5;
+          const ux = (pNW.x + pSE.x) * 0.5, uz = (pNW.z + pSE.z) * 0.5;
+          const rc = Math.cos(mapRotRad), rs = Math.sin(mapRotRad);
+          const cx = ux * rc + uz * rs, cz = -ux * rs + uz * rc;
           const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
           loader.load(url, (tex) => {
             const tilePlane = new THREE.Mesh(
@@ -114,6 +121,7 @@
             );
             tilePlane.renderOrder = -9; tilePlane.receiveShadow = true;
             tilePlane.position.set(cx, -0.04, cz);
+            tilePlane.rotation.y = mapRotRad;
             parentGroup.add(tilePlane);
           }, undefined, () => {});
         }
@@ -131,6 +139,8 @@
         'seoul-gwanghwamun': ['세종대로', '종로', '사직로', '율곡로', '청계천로'],
         'busan-haeundae': ['해운대해변로', '구남로', '마린시티대로', '달맞이길', '광안대교'],
         'tongyeong-coastal': ['도산일주로', '케이블카길', '강구안로', '동피랑길', '한려수도로'],
+        'shanghai-bund': ['Zhongshan Rd E1', 'Nanjing Rd', 'Fuzhou Rd', 'Bund Promenade', 'Waibaidu Br'],
+        'cape-town': ['Strand St', 'Long St', 'Buitengracht', 'Dock Rd', 'Helen Suzman Blvd'],
         'tokyo-minato': ['Sakurada-dori', 'Shiba-dori', 'Roppongi-dori', 'Odaiba Bay'],
         'paris-eiffel': ['Champs-Élysées', 'Quai Branly', 'Rue de Rivoli', 'Pont d’Iéna'],
         'london-westminster': ['Whitehall', 'Westminster Br', 'Embankment', 'Piccadilly'],
@@ -503,11 +513,14 @@
 
       // 360° Horizon Ridges & Distant City Skyline Silhouette
       const count = 40;
+      const farLandmarks = getEffectiveCityAttractions(city).filter((a) => Math.hypot(a.x, a.z) > 450);
       for (let i = 0; i < count; i++) {
         const ang = (i / count) * Math.PI * 2;
         const dist = 590 + (i % 3) * 55;
         const hx = Math.cos(ang) * dist, hz = Math.sin(ang) * dist;
-        if (!isRural && !isMountain && i % 2 === 0 && city.id !== 'cairo-giza') {
+        // Keep the silhouette ring clear of landmarks placed out on the horizon.
+        if (farLandmarks.some((a) => Math.hypot(a.x - hx, a.z - hz) < 130)) continue;
+        if (!isRural && !isMountain && (i % 2 === 0 || city.horizon === 'skyline') && city.id !== 'cairo-giza') {
           const th = 55 + ((i * 29) % 95);
           const tw = 24 + (i % 4) * 8;
           const bldg = new THREE.Mesh(new THREE.BoxGeometry(tw, th, tw), towerMat);
@@ -1374,6 +1387,8 @@
         [[-0.95, 0.36, zWheel], [0.95, 0.36, zWheel], [-0.95, 0.36, -zWheel], [0.95, 0.36, -zWheel]].forEach(([wx, wy, wz]) => {
           const wh = new THREE.Mesh(wGeo, [wheelMat, alloyMat, alloyMat]); wh.position.set(wx, wy, wz); cg.add(wh); wheels.push(wh);
         });
+        deformMeshes.forEach((dm) => PedFactory.outline(dm, 1.05));
+        cg.add(PedFactory.shadow(2.6, isBus ? 9.0 : 5.0));
         cg.scale.setScalar(isBus ? 1.12 : 1.24);
         cg.userData = { deformMeshes, wheels, crumpleCount: 0 };
 
@@ -1447,28 +1462,14 @@
         world.items.push({ kind: 'mystery', x: ix, z: iz, mesh: iMesh, active: true, respawn: 0 });
       }
 
-      const coatColors = [0xf472b6, 0x38bdf8, 0x34d399, 0xfbbf24, 0xf8fafc, 0xa78bfa];
-      const darkPants = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 });
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.55 });
       const pedCount = StageDifficulty.forStep(app.currentStageStep || 0).pedCount;
       for (let i = 0; i < pedCount; i++) {
-        const pg = new THREE.Group();
-        const cMat = makeGlossyMat(coatColors[i % coatColors.length]);
-        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.56, 10), cMat); torso.position.y = 1.08;
-        const hd = new THREE.Mesh(new THREE.SphereGeometry(0.155, 12, 10), skinMat); hd.position.y = 1.54;
-        const armL = new THREE.Group(); armL.position.set(-0.22, 1.30, 0);
-        const aMeshL = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.46, 8), cMat); aMeshL.position.y = -0.21; armL.add(aMeshL);
-        const armR = new THREE.Group(); armR.position.set(0.22, 1.30, 0); armR.add(aMeshL.clone());
-        const legL = new THREE.Group(); legL.position.set(-0.085, 0.78, 0);
-        const lMeshL = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.66, 8), darkPants); lMeshL.position.y = -0.33; legL.add(lMeshL);
-        const legR = new THREE.Group(); legR.position.set(0.085, 0.78, 0); legR.add(lMeshL.clone());
-        pg.add(torso, hd, armL, armR, legL, legR);
-        pg.userData = { armL, armR, legL, legR, phase: i * 1.3 };
-        parentGroup.add(pg);
+        const ped = PedFactory.build(i);
+        parentGroup.add(ped.mesh);
         world.aiPeds.push({
-          mesh: pg, edgeIdx: (i * 3 + 1) % world.edges.length,
+          mesh: ped.mesh, rig: ped.rig, phase: ped.phase, edgeIdx: (i * 3 + 1) % world.edges.length,
           dir: i % 2 === 0 ? 1 : -1, side: i % 3 === 0 ? -1 : 1,
-          t: (i * 0.19) % 1, speed: (i % 5 === 0) ? 3.1 : 1.55
+          t: (i * 0.19) % 1, speed: (i % 5 === 0) ? 3.1 : (1.3 + (i % 4) * 0.12)
         });
       }
     }
@@ -1667,6 +1668,7 @@
       world.placeSprites = []; world.gpsPathPoints = [];
       world.startEdgeRef = null; world.asphaltMaterial = null;
 
+      mapRotRad = ((city && city.mapRotDeg) || 0) * Math.PI / 180;
       const attractionsList = getEffectiveCityAttractions(city);
 
       const baseGround = new THREE.Mesh(
@@ -2013,7 +2015,8 @@
       const mtMat = new THREE.MeshStandardMaterial({ color: isAlps ? 0x475569 : (isTuscany ? 0x65a30d : 0x15803d), roughness: 0.88, flatShading: true });
       const mtFarMat = new THREE.MeshStandardMaterial({ color: isAlps ? 0x64748b : 0x1e6091, roughness: 0.92, flatShading: true });
       const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55, flatShading: true });
-      const mtCount = isAlps ? 18 : 12;
+      // Flat delta cities (Shanghai) get no distant mountain ring.
+      const mtCount = city.horizon === 'skyline' ? 0 : (isAlps ? 18 : 12);
       for (let m = 0; m < mtCount; m++) {
         const ang = (m / mtCount) * Math.PI * 2 + 0.25;
         const dist = isAlps ? (440 + (m % 3) * 95) : (740 + (m % 3) * 110);

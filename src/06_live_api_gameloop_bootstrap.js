@@ -26,6 +26,7 @@
       difficulty: 'normal',
       cityIndex: 0,
       activeCity: GLOBE_CITIES[0],
+      phase: 'chase',
       mountId: 'car',
       camMode: 0,
       timeIdx: 0,
@@ -97,7 +98,8 @@
       if (savedLang === 'en' || savedLang === 'ko') app.lang = savedLang;
     } catch (e) {}
 
-    function savePbRecords() {
+    function savePbRecords(fromCloud) {
+      if (!fromCloud && typeof CloudSave !== 'undefined') CloudSave.markDirty();
       try {
         localStorage.setItem('globerun_boss_records_v7', JSON.stringify(app.records));
         localStorage.setItem('globerun_cleared_v7', JSON.stringify(app.clearedRegions));
@@ -193,6 +195,9 @@
     }
 
     function applyLanguageUI() {
+      if (typeof CloudSave !== 'undefined') CloudSave._ui();
+      const tl = document.getElementById('lobbyTrainingLabel');
+      if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '훈련';
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
@@ -542,6 +547,11 @@
 
     function showResultPoster(starsEarned, stampText, titleText, curVal, deltaMsg, won) {
       app.paused = false;
+      AutoAdvance.cancel();
+      const dbx = document.getElementById('resDebrief');
+      if (dbx) dbx.classList.add('hidden');
+      const pbx = document.getElementById('resultPosterBox');
+      if (pbx) pbx.classList.remove('has-debrief');
       SoundStudio.updateTensionTempo(50, false);
       if (playerWaterWakeGroup) playerWaterWakeGroup.visible = false;
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
@@ -575,6 +585,7 @@
         }
       }
       document.getElementById('stageFinishModal').classList.remove('hidden');
+      fitResultPoster();
     }
 
     function openGrandEndingCreditsModal() {
@@ -615,17 +626,15 @@
         return;
       }
       const p = app.pendingWinPoster;
-      if (p && app.lastRunWon) {
-        // Straight on to the next city: plane flight on the globe while it loads.
-        const nextC = ensureLockedRandomRegion();
-        if (nextC && nextC.id !== app.activeCity.id) {
-          StageTransit.begin(app.activeCity, nextC);
-          return;
-        }
-      }
       app.mode = 'stageClear';
       if (p) {
         showResultPoster(p.stars, p.stamp, p.title, p.curVal, p.deltaMsg, true);
+        ResultBrief.show('win');
+      }
+      if (p && app.lastRunWon) {
+        // Debrief card first (time left, hearts), then straight on to the next city by plane.
+        const nextC = ensureLockedRandomRegion();
+        if (nextC && nextC.id !== app.activeCity.id) AutoAdvance.start(nextC, 6.5);
       }
     }
 
@@ -762,6 +771,7 @@
         d.retryTag,
         false
       );
+      ResultBrief.show('wreck');
     }
 
     function onTimeUpFinishRun() {
@@ -777,6 +787,7 @@
         d.retryTag,
         false
       );
+      ResultBrief.show('time');
     }
 
     function placePlayerOnStartingStreet() {
@@ -968,6 +979,10 @@
     }
 
     async function launchDiveIntoCity() {
+      StageFlow.abort();
+      if (!(app.activeCity && app.activeCity.isTutorial)) TrainingRun.abort();
+      else { TrainingRun.active = false; document.body.classList.remove('phase-training'); }
+      AutoAdvance.cancel();
       FeelFX.resetForStage();
       { const tip = document.getElementById('uiHoverTooltip'); if (tip) { tip.style.opacity = '0'; tip.classList.add('hidden'); } }
       app.paused = false;
@@ -1034,7 +1049,7 @@
       if (app.mode !== 'bossIntro') return;
       MountSkills.reset();
       PlayerCondition.reset();
-      CoachTutorial.begin();
+      if (!StageFlow.active) CoachTutorial.begin();
       [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = true; });
       document.getElementById('bossIntroOverlay').classList.add('hidden');
       document.getElementById('drivingHud').classList.remove('hidden');
@@ -1048,12 +1063,21 @@
       PhysicsArena.vz = 0;
       PhysicsArena.vLat = 0;
       refreshLobbyBestLabel();
-      SoundStudio.playMaleCommentary('launch', true);
       SoundStudio.playVoiceOrBoost(app.mountId);
+      if (StageFlow.active) { StageFlow.beginCountdown(); return; }
+      app.phase = 'chase';
+      ChaseCallouts.reset();
+      SoundStudio.playMaleCommentary('launch', true);
       FXPool.addFloatingText('🔥 START!!', '#fde047');
     }
 
     function returnToEarthGlobe() {
+      StageFlow.abort();
+      StageFlow.quickRetry = false;
+      TrainingRun.abort();
+      app.paused = false;
+      AutoAdvance.cancel();
+      HQVoice.stop();
       SoundStudio.playUiTick();
       SoundStudio.switchBgmMode('combat');
       document.getElementById('grandEndingCreditsModal').classList.add('hidden');
@@ -1159,17 +1183,6 @@
         ctx.fillStyle = fg;
         ctx.fillRect(0, flareY - 3, cw.width, 6);
         ctx.restore();
-      }
-
-      if (app.mode === 'driving' && app.timeLeft > 0 && app.timeLeft <= 20.0) {
-        const beatFrac = app.timeLeft - Math.floor(app.timeLeft);
-        const pulse = Math.pow(beatFrac, 2.0);
-        const maxAlpha = app.timeLeft <= 10.0 ? 0.28 : 0.14;
-        const g = ctx.createRadialGradient(cw.width * 0.5, cw.height * 0.5, Math.min(cw.width, cw.height) * 0.32, cw.width * 0.5, cw.height * 0.5, Math.max(cw.width, cw.height) * 0.70);
-        g.addColorStop(0, 'rgba(0,0,0,0)');
-        g.addColorStop(1, `rgba(255, 34, 34, ${(pulse * maxAlpha).toFixed(3)})`);
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, cw.width, cw.height);
       }
 
       if (inWaterNow && app.mode === 'driving') {
@@ -1702,6 +1715,7 @@
     // so game camera logic never sees them.
     const _camSave = { p: null, q: null, fov: 45 };
     function presentFrame(rawDt) {
+      TensionFX.update(rawDt || 0.016);
       const dt = rawDt || 0.016;
       const slow = (PhysicsArena.hitStopTimer > 0) ? 0.12 : ((app.reflexSlowTimer > 0) ? 0.36 : 1);
       SparkFX.update(dt * slow, renderer.domElement.width, renderer.domElement.height, renderer.getPixelRatio());
@@ -1721,6 +1735,8 @@
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
       lastFrameMs = nowMs;
       const nowSec = nowMs * 0.001;
+      AutoAdvance.update(rawDt);
+      CloudSave.update(rawDt);
 
       if (app.paused) {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
@@ -1761,6 +1777,8 @@
         camera.updateProjectionMatrix();
         camera.position.set(0, 2, 58);
         camera.lookAt(5, 0, 0);
+        TitleIntro.update(rawDt);
+        TitleIntro.camera(rawDt);
         renderSpeedStreaksAndPopups(0, false);
         presentFrame(rawDt);
         return;
@@ -1772,7 +1790,7 @@
         const ease = 1 - Math.pow(1 - p, 3);
         camera.position.set(0, 2 * (1 - ease), 58 - ease * 33);
         camera.lookAt(5 * (1 - ease), 0, 0);
-        if (p >= 1) enterBossIntroCutscene();
+        if (p >= 1) StageFlow.startCity();
         presentFrame(rawDt);
         return;
       }
@@ -1851,7 +1869,7 @@
           }
           if (app.bossIntroTimer <= 0.85 && !app.readyVoiceTriggered) {
             app.readyVoiceTriggered = true;
-            SoundStudio.playVoiceClip('vo_ready_start', 0.96);
+            if (!StageFlow.active) SoundStudio.playVoiceClip('vo_ready_start', 0.96);
           }
 
           // Animate Hero Mount Revving / Rearing in place!
@@ -2163,6 +2181,10 @@
 
       CoachTutorial.update(rawDt);
       LiveAtmosphere.update(rawDt);
+      StageFlow.update(rawDt);
+      TrainingRun.update(rawDt);
+      ChaseCallouts.update(rawDt);
+      if (app.mode === 'bossIntro') { presentFrame(rawDt); return; }  // StageFlow just cut to the rampage cinematic
       const dt = ((app.mode === 'driving' && app.reflexSlowTimer > 0) ? (rawDt * 0.36) : rawDt) * CoachTutorial.timeScale();
 
       if (Array.isArray(world.skyBirds) && world.skyBirds.length > 0) {
@@ -2184,7 +2206,7 @@
         });
       }
 
-      updateRunawayBossAI(dt, nowSec);
+      if (world.boss && !StageFlow.holdsBoss()) updateRunawayBossAI(dt, nowSec);
 
       const trafficDiff = StageDifficulty.current();
       world.aiCars.forEach((ac) => {
@@ -2258,6 +2280,7 @@
         const walkOff = (e.halfW + 1.25) * ap.side;
         ap.mesh.position.set(e.ax + e.dx * ap.t + e.nx * walkOff, e.isBridge ? 0.27 : 0.05, e.az + e.dz * ap.t + e.nz * walkOff);
         ap.mesh.rotation.y = Math.atan2(e.dx * ap.dir, e.dz * ap.dir);
+        if (ap.rig && Math.abs(ap.mesh.position.x - app.px) < 140 && Math.abs(ap.mesh.position.z - app.pz) < 140) PedFactory.animate(ap, dt);
       });
 
       if (app.mode === 'stageClear') {
@@ -2301,7 +2324,8 @@
       if (app.invulnTimer > 0) app.invulnTimer = Math.max(0, app.invulnTimer - dt);
       if (app.hurtWinceTimer > 0) app.hurtWinceTimer = Math.max(0, app.hurtWinceTimer - dt);
 
-      app.timeLeft = Math.max(0, app.timeLeft - dt);
+      // The mission clock runs on real time: slow-motion beats must not stall the countdown.
+      if (!StageFlow.holdsClock()) app.timeLeft = Math.max(0, app.timeLeft - rawDt * CoachTutorial.timeScale());
       const curWholeSec = Math.ceil(app.timeLeft);
 
       const normalPill = document.getElementById('topTimeNormalPill');
@@ -2339,7 +2363,7 @@
       PlayerCondition.update(dt);
       const down = app.keys.down || app.touch.down;
       // Auto-gas (default on touch devices): hold nothing, just steer. Sputtering engines cut power.
-      const up = (app.keys.up || app.touch.up || (app.autoGas && !down)) && !PlayerCondition.throttleCut();
+      const up = (app.keys.up || app.touch.up || (app.autoGas && !down)) && !PlayerCondition.throttleCut() && !StageFlow.holdsThrottle();
       const left = app.keys.left || app.touch.left;
       const right = app.keys.right || app.touch.right;
       // Ram assist: when the player is lined up on the monster and not steering, nudge the last few degrees.
@@ -3159,7 +3183,11 @@
         setLanguage(app.lang === 'ko' ? 'en' : 'ko');
       });
 
-      document.getElementById('launchOpenWorldBtn').addEventListener('click', launchDiveIntoCity);
+      document.getElementById('launchOpenWorldBtn').addEventListener('click', () => TrainingRun.launchFromLobby());
+      document.getElementById('lobbyTrainingBtn').addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); });
+      document.getElementById('trainingSkipBtn').addEventListener('click', (e) => { e.stopPropagation(); TrainingRun.skip(); });
+      document.getElementById('trainingGoBtn').addEventListener('click', () => TrainingRun.goFirstMission());
+      document.getElementById('trainingLobbyBtn').addEventListener('click', () => returnToEarthGlobe());
       document.getElementById('skipReplayBtn').addEventListener('click', finishHighlightReplayToPoster);
 
       document.getElementById('camSwitchBtn').addEventListener('click', () => {
@@ -3175,6 +3203,7 @@
       });
 
       document.getElementById('nextDestContinueBtn').addEventListener('click', async () => {
+        if (AutoAdvance.target) { AutoAdvance.go(); return; }
         document.getElementById('stageFinishModal').classList.add('hidden');
         if (app.lastRunWon || isRandomTourLocked()) {
           const randNext = ensureLockedRandomRegion();
@@ -3182,7 +3211,11 @@
         }
         await launchDiveIntoCity();
       });
+      document.getElementById('cruiseSkipBtn').addEventListener('click', (e) => { e.stopPropagation(); SoundStudio.playUiTick(); StageFlow.skipCruise(); });
+      HQVoice.init();
       document.getElementById('retryStageBtn').addEventListener('click', async () => {
+        AutoAdvance.cancel();
+        StageFlow.quickRetry = true;
         document.getElementById('stageFinishModal').classList.add('hidden');
         await launchDiveIntoCity();
       });
@@ -3316,6 +3349,9 @@
         RenderFX.resize();
       });
 
+      TitleIntro.begin();
+      document.getElementById('cloudLoginBtn').addEventListener('click', () => CloudSave.onButton());
+      CloudSave.init();
       lastFrameMs = performance.now();
       requestAnimationFrame(tick);
     }

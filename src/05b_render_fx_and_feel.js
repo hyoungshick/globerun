@@ -752,8 +752,9 @@
           cam.rotateY(n3 * tr * 0.018);
         }
         if (this.kickBack > 0.001) cam.translateZ(this.kickBack * 0.38);
-        if (this.zoomKick > 0.001) {
-          cam.fov = Math.max(30, cam.fov - this.zoomKick * 3.2);
+        const tk = (typeof TensionFX !== 'undefined') ? TensionFX.fovKick : 0;
+        if (this.zoomKick > 0.001 || tk > 0.01) {
+          cam.fov = Math.max(30, cam.fov - this.zoomKick * 3.2 - tk);
           cam.updateProjectionMatrix();
         }
         return true;
@@ -771,5 +772,6 @@
         const tier = RenderFX.tier;
         u.uGrain.value = tier === 'low' ? 0 : 0.016;
         if (tier === 'low') { u.uZoomBlur.value = 0; u.uChroma.value *= 0.5; }
+        if (typeof TensionFX !== 'undefined') TensionFX.writeUniforms(u);
       }
     };

@@ -1460,15 +1460,20 @@
         return new THREE.CanvasTexture(c);
       },
 
-      buildBillboardTexture(seed) {
+      buildBillboardTexture(seed, city) {
         const c = document.createElement('canvas'); c.width = 256; c.height = 128;
         const ctx = c.getContext('2d');
-        const palettes = [
-          ['#ec4899', '#06b6d4', 'GLOBE RUN'],
-          ['#facc15', '#7c3aed', 'BROADWAY'],
-          ['#10b981', '#f43f5e', 'SHIBUYA 3D'],
-          ['#38bdf8', '#f97316', 'SUPER BOOST']
-        ];
+        // Neon signs speak the local language of the street they stand on.
+        const BY_CITY = {
+          'shanghai-bund': ['南京路', '外滩', '上海', '夜上海'],
+          'tokyo-minato': ['渋谷', 'TOKYO', '秋葉原', 'GLOBE RUN'],
+          'nyc-manhattan': ['BROADWAY', 'TIMES SQ', 'NYC', 'GLOBE RUN'],
+          'seoul-yeouido': ['여의도', 'SEOUL', '한강', 'GLOBE RUN'],
+          'seoul-gwanghwamun': ['종로', 'SEOUL', '광화문', 'GLOBE RUN']
+        };
+        const words = (city && BY_CITY[city.id]) || ['GLOBE RUN', 'CITY LIGHTS', 'NIGHT MARKET', 'SUPER BOOST'];
+        const cols = [['#ec4899', '#06b6d4'], ['#facc15', '#7c3aed'], ['#10b981', '#f43f5e'], ['#38bdf8', '#f97316']];
+        const palettes = words.map((w, i) => [cols[i % 4][0], cols[i % 4][1], w]);
         const pal = palettes[seed % palettes.length];
         const g = ctx.createLinearGradient(0, 0, 256, 128);
         g.addColorStop(0, pal[0]); g.addColorStop(1, pal[1]);
@@ -1687,7 +1692,7 @@
         } else if (kind === 'shibuya_neon_plaza' || kind === 'times_square_neon') {
           const tow = new THREE.Mesh(new THREE.BoxGeometry(14, 46, 14), darkTile); tow.position.y = 23; grp.add(tow);
           for (let lv = 0; lv < 4; lv++) {
-            const bTex = this.buildBillboardTexture(lv + index);
+            const bTex = this.buildBillboardTexture(lv + index, city);
             const screen = new THREE.Mesh(new THREE.BoxGeometry(14.6, 6.8, 14.6), new THREE.MeshBasicMaterial({ map: bTex }));
             screen.position.y = 9 + lv * 9.5;
             grp.add(screen);
@@ -1774,6 +1779,93 @@
           const head = new THREE.Mesh(new THREE.SphereGeometry(2.5, 12, 10), statueMat);
           head.position.y = 69.2;
           grp.add(peak, robe, arms, head);
+        } else if (kind === 'oriental_pearl_tower') {
+          // Shanghai: three-legged pink-pearl TV tower.
+          const pinkPearl = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xdb2777, emissiveIntensity: 0.35, metalness: 0.55, roughness: 0.25 });
+          const steel = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6, roughness: 0.3 });
+          for (let l = 0; l < 3; l++) {
+            const a = (l / 3) * Math.PI * 2;
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.4, 30, 10), steel);
+            leg.position.set(Math.cos(a) * 6.5, 14, Math.sin(a) * 6.5);
+            leg.rotation.set(Math.sin(a) * 0.2, 0, -Math.cos(a) * 0.2);
+            grp.add(leg);
+          }
+          const core = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 78, 12), steel); core.position.y = 39;
+          const pearlA = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 18), pinkPearl); pearlA.position.y = 30;
+          const pearlB = new THREE.Mesh(new THREE.SphereGeometry(6, 20, 14), pinkPearl); pearlB.position.y = 62;
+          const pearlC = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 12), pinkPearl); pearlC.position.y = 80;
+          const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.9, 20, 8), steel); spire.position.y = 92;
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(9.4, 0.35, 8, 32), new THREE.MeshBasicMaterial({ color: 0x67e8f9 }));
+          ring.rotation.x = Math.PI / 2; ring.position.y = 30;
+          grp.add(core, pearlA, pearlB, pearlC, spire, ring);
+          anim.type = 'torch'; anim.wheel = pearlC;
+        } else if (kind === 'shanghai_tower_twist') {
+          // Shanghai Tower: stacked, twisting glass floors.
+          const glass = new THREE.MeshStandardMaterial({ color: 0x93c5fd, emissive: 0x1d4ed8, emissiveIntensity: 0.15, metalness: 0.85, roughness: 0.12 });
+          const n = 14;
+          for (let f = 0; f < n; f++) {
+            const t = f / (n - 1);
+            const r = 7.2 - t * 3.6;
+            const slab = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.97, r, 8.2, 7), glass);
+            slab.scale.set(1, 1, 0.82);
+            slab.position.y = 4.1 + f * 8.2;
+            slab.rotation.y = t * 2.1;
+            grp.add(slab);
+          }
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(3.4, 9, 7), glass); crown.position.y = n * 8.2 + 4.5; crown.rotation.y = 2.1;
+          grp.add(crown);
+        } else if (kind === 'bund_heritage_row') {
+          // The Bund: granite neoclassical facades with the Custom House clock tower.
+          const granite = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.7 });
+          const copperDome = new THREE.MeshStandardMaterial({ color: 0x5eead4, roughness: 0.45, metalness: 0.3 });
+          [-15, -5, 5, 15].forEach((bx, i) => {
+            const h = 16 + (i % 2) * 5;
+            const b = new THREE.Mesh(new THREE.BoxGeometry(9.2, h, 9), granite); b.position.set(bx, h / 2, 0);
+            grp.add(b);
+            for (let c = -3; c <= 3; c += 2) {
+              const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 7, 8), whiteMarble);
+              col.position.set(bx + c, 4.5, 4.7); grp.add(col);
+            }
+            if (i === 1) {
+              const dome = new THREE.Mesh(new THREE.SphereGeometry(3.4, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), copperDome); dome.position.set(bx, h, 0); grp.add(dome);
+            }
+          });
+          const clockT = new THREE.Mesh(new THREE.BoxGeometry(5, 14, 5), granite); clockT.position.set(5, 28, 0);
+          const face = new THREE.Mesh(new THREE.BoxGeometry(5.3, 3.6, 5.3), new THREE.MeshBasicMaterial({ map: this.buildClockFaceTexture() })); face.position.set(5, 31, 0);
+          const capT = new THREE.Mesh(new THREE.ConeGeometry(3.2, 5, 4), darkTile); capT.rotation.y = Math.PI / 4; capT.position.set(5, 37.5, 0);
+          grp.add(clockT, face, capT);
+        } else if (kind === 'table_mountain') {
+          // Cape Town: the flat-topped mountain with a cable car up its face.
+          const rock = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.95, flatShading: true });
+          const scrub = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.95, flatShading: true });
+          const mesa = new THREE.Mesh(new THREE.CylinderGeometry(34, 52, 44, 9, 2), rock);
+          mesa.scale.set(1.8, 1, 0.75); mesa.position.y = 22;
+          const skirt = new THREE.Mesh(new THREE.CylinderGeometry(52, 64, 12, 9), scrub);
+          skirt.scale.set(1.8, 1, 0.75); skirt.position.y = 6;
+          const cloud = new THREE.Mesh(new THREE.BoxGeometry(150, 3.2, 50), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, roughness: 1 }));
+          cloud.position.y = 45.5;
+          grp.add(mesa, skirt, cloud);
+          const pA = new THREE.Vector3(-6, 8, 30), pB = new THREE.Vector3(-14, 44.5, 12);
+          const cLen = pA.distanceTo(pB);
+          const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, cLen, 6), darkTile);
+          cable.position.copy(pA).lerp(pB, 0.5);
+          cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pB.clone().sub(pA).normalize());
+          grp.add(cable);
+          const gon = { mesh: new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.4, 12), makeGlossyMat(0xef4444)), pA, pB, t: 0 };
+          grp.add(gon.mesh);
+          anim.type = 'cable_car'; anim.parts.push(gon);
+        } else if (kind === 'bo_kaap_houses') {
+          // Cape Town: Bo-Kaap's candy-coloured terrace houses.
+          const cols = [0xf472b6, 0x22d3ee, 0xfacc15, 0x4ade80, 0xa78bfa, 0xfb923c, 0x60a5fa];
+          for (let h = 0; h < 7; h++) {
+            const house = new THREE.Mesh(new THREE.BoxGeometry(4.6, 6.5, 7), new THREE.MeshStandardMaterial({ color: cols[h], roughness: 0.6 }));
+            house.position.set(-15 + h * 5, 3.25 + (h % 3) * 0.6, 0);
+            const parapet = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.6, 7.2), whiteMarble);
+            parapet.position.set(house.position.x, house.position.y + 3.5, 0);
+            const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.4, 0.2), darkTile);
+            door.position.set(house.position.x, 1.2 + (h % 3) * 0.6, 3.55);
+            grp.add(house, parapet, door);
+          }
         } else if (kind === 'sydney_opera_monument') {
           const podium = new THREE.Mesh(new THREE.BoxGeometry(42, 6, 28), new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.7 }));
           podium.position.y = 3;
@@ -2165,6 +2257,32 @@
           const rack = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.75, 1.15), darkMat);
           rack.position.set(0, 3.55, -0.5);
           chassis.add(rack);
+        } else if (theme === 'shanghai_dragon') {
+          // Lion-dance dragon head with a fluttering whisker mane.
+          const head = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.1, 1.2), accentMat);
+          head.position.set(0, 2.05, zFront + 0.35);
+          const jaw = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 1.0), mainMat);
+          jaw.position.set(0, 1.42, zFront + 0.55);
+          chassis.add(head, jaw);
+          [-0.7, 0.7].forEach((hx) => {
+            const horn = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9, 6), chromeMat);
+            horn.position.set(hx, 2.85, zFront + 0.1); horn.rotation.x = -0.5;
+            const whisker = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.06, 0.12), accentMat);
+            whisker.position.set(hx * 1.6, 1.85, zFront + 0.75);
+            chassis.add(horn, whisker);
+            flapWings.push({ mesh: whisker, axis: 'z', base: hx > 0 ? -0.15 : 0.15, amp: hx > 0 ? 0.35 : -0.35 });
+          });
+          flapWings.push({ mesh: jaw, axis: 'x', base: 0.05, amp: 0.22 });
+        } else if (theme === 'cape_rhino') {
+          // Armoured rhino horn ram and a rolling dust drum.
+          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.9, 8), chromeMat);
+          horn.rotation.x = Math.PI / 2 - 0.35; horn.position.set(0, 1.35, zFront + 0.95);
+          const horn2 = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 8), chromeMat);
+          horn2.rotation.x = Math.PI / 2 - 0.5; horn2.position.set(0, 1.85, zFront + 0.35);
+          const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.4, 12).rotateZ(Math.PI / 2), darkMat);
+          drum.position.set(0, 0.75, zFront + 0.2);
+          chassis.add(horn, horn2, drum);
+          spinRotors.push({ mesh: drum, axis: 'x', speed: 9.0 });
         } else if (theme === 'cairo_scarab') {
           [-0.68, 0.68].forEach((px) => {
             const pincer = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.45, 6).rotateX(Math.PI / 2), accentMat);
