@@ -906,7 +906,7 @@
         root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️ and +40 BP` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 시작 BP +40`) : '';
         root.querySelector('[data-mp-name]').textContent = `${m.emoji} ${en ? MOUNT_NAMES_EN[id] : m.name}`;
         const badge = root.querySelector('[data-mp-badge]');
-        badge.classList.toggle('hidden', !match);
+        badge.classList.add('hidden');  // no city-match marks on this screen
         badge.textContent = en ? '★ CITY MATCH' : '★ 도시 궁합';
         const pct = (v, lo, hi) => Math.round(18 + 82 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
         const perks = SpecialStages.perks();
@@ -919,7 +919,7 @@
           [en ? 'POWER' : '파워', pct(m.massFactor, 0.95, 1.5), ''],
           [en ? 'WATER' : '물', pct(m.shallowWaterMult, 0.6, 1.6), id === 'hippo' ? (en ? 'swims' : '수영') : '']
         ];
-        root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w, t]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div><span>${t}</span>`).join('');
+        root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
         root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');

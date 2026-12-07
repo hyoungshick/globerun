@@ -557,31 +557,31 @@
     #mountPick { position: fixed; inset: 0; z-index: 40; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
     #mountPick.hidden { display: none; }
     #mountPick > * { pointer-events: auto; }
-    #mountPick .mp-top { text-align: center; background: rgba(15,23,42,0.72); border: 2px solid rgba(253,224,71,0.7); border-radius: 18px; padding: 6px 18px; }
-    #mountPick .mp-city { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 26px); color: #fff; }
-    #mountPick .mp-aff { font-weight: 900; font-size: clamp(12px, 1.9vw, 15px); color: #fde68a; }
+    #mountPick .mp-top { text-align: center; background: rgba(15,23,42,0.62); border: 1.5px solid rgba(253,224,71,0.55); border-radius: 14px; padding: 3px 14px; }
+    #mountPick .mp-city { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(15px, 2.2vw, 19px); color: #fff; }
+    #mountPick .mp-aff { display: none; }  /* the ★ on the matching mount's chip says enough */
     #mountPick .mp-mid { position: absolute; top: 42%; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 2vw; pointer-events: none; }
-    #mountPick .mp-arrow { pointer-events: auto; width: clamp(54px, 9vw, 80px); height: clamp(54px, 9vw, 80px); border-radius: 9999px; font-size: clamp(26px, 4.5vw, 40px); color: #fff; background: rgba(15,23,42,0.6); border: 3px solid #fde047; box-shadow: 0 6px 16px rgba(0,0,0,0.45); }
+    #mountPick .mp-arrow { pointer-events: auto; width: clamp(46px, 6.5vw, 58px); height: clamp(46px, 6.5vw, 58px); border-radius: 9999px; font-size: clamp(20px, 3vw, 28px); color: #fff; background: rgba(15,23,42,0.6); border: 3px solid #fde047; box-shadow: 0 6px 16px rgba(0,0,0,0.45); }
     #mountPick .mp-arrow:active { transform: scale(0.92); }
-    #mountPick .mp-card { width: min(640px, 96vw); background: linear-gradient(180deg, rgba(30,27,75,0.88), rgba(15,23,42,0.94)); border: 3px solid #fde047; border-radius: 22px; padding: 10px 16px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); color: #fff; }
-    #mountPick .mp-name { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(28px, 5.5vw, 46px); line-height: 1.05; display: flex; align-items: center; gap: 10px; }
-    #mountPick .mp-badge { font-family: inherit; font-size: clamp(12px, 2vw, 16px); background: #f59e0b; color: #451a03; border-radius: 10px; padding: 2px 10px; animation: tiBlink 1.2s infinite; }
-    #mountPick .mp-stats { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 8px; align-items: center; margin-top: 6px; font-weight: 900; font-size: clamp(12px, 2vw, 15px); }
-    #mountPick .mp-bar { height: 10px; border-radius: 6px; background: rgba(255,255,255,0.15); overflow: hidden; }
+    #mountPick .mp-card { width: min(400px, 88vw); background: linear-gradient(180deg, rgba(30,27,75,0.82), rgba(15,23,42,0.9)); border: 2px solid #fde047; border-radius: 16px; padding: 7px 12px 9px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); color: #fff; }
+    #mountPick .mp-name { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(19px, 2.8vw, 24px); line-height: 1.05; display: flex; align-items: center; gap: 7px; }
+    #mountPick .mp-badge { font-family: inherit; font-size: 11px; background: #f59e0b; color: #451a03; border-radius: 10px; padding: 2px 10px; animation: tiBlink 1.2s infinite; }
+    #mountPick .mp-stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; margin-top: 4px; font-weight: 900; font-size: 11.5px; }
+    #mountPick .mp-bar { height: 7px; border-radius: 6px; background: rgba(255,255,255,0.15); overflow: hidden; }
     #mountPick .mp-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #22d3ee, #a3e635); transition: width 0.25s; }
-    #mountPick .mp-skill { margin-top: 6px; font-weight: 900; font-size: clamp(13px, 2.1vw, 16px); color: #fde68a; }
-    #mountPick .mp-skill small { display: block; color: #e2e8f0; font-weight: 700; font-size: clamp(11px, 1.8vw, 13px); }
-    #mountPick .mp-row { display: flex; gap: 8px; justify-content: center; margin-top: 8px; align-items: center; flex-wrap: wrap; }
-    #mountPick .mp-chip { width: clamp(44px, 7vw, 56px); height: clamp(44px, 7vw, 56px); border-radius: 14px; font-size: clamp(22px, 3.6vw, 30px); background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.25); position: relative; }
+    #mountPick .mp-skill { margin-top: 4px; font-weight: 900; font-size: 13px; color: #fde68a; }
+    #mountPick .mp-skill small { display: block; color: #e2e8f0; font-weight: 700; font-size: 11px; line-height: 1.3; }
+    #mountPick .mp-row { display: flex; gap: 6px; justify-content: center; margin-top: 6px; align-items: center; flex-wrap: wrap; }
+    #mountPick .mp-chip { width: 40px; height: 40px; border-radius: 11px; font-size: 21px; background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.25); position: relative; }
     #mountPick .mp-chip.on { background: rgba(253,224,71,0.3); border-color: #fde047; transform: scale(1.1); }
-    #mountPick .mp-chip.rec::after { content: '★'; position: absolute; top: -8px; right: -6px; font-size: 14px; color: #f59e0b; text-shadow: 0 0 4px #000; }
-    #mountPick .mp-go { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 24px); padding: 8px 26px; border-radius: 16px; background: linear-gradient(180deg, #34d399, #059669); color: #fff; border: 3px solid #ecfdf5; box-shadow: 0 5px 0 #065f46; margin-left: 6px; }
+    #mountPick .mp-chip.rec::after { display: none; content: '★'; position: absolute; top: -8px; right: -6px; font-size: 14px; color: #f59e0b; text-shadow: 0 0 4px #000; }
+    #mountPick .mp-go { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 17px; padding: 6px 18px; border-radius: 13px; background: linear-gradient(180deg, #34d399, #059669); color: #fff; border: 3px solid #ecfdf5; box-shadow: 0 5px 0 #065f46; margin-left: 6px; }
     @media (max-height: 520px) {
       #mountPick .mp-top { padding: 3px 12px; border-radius: 12px; max-width: 60vw; }
       #mountPick .mp-city { font-size: 15px; } #mountPick .mp-aff { font-size: 11px; }
       #mountPick .mp-card { position: absolute; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); width: min(48vw, 430px); padding: 6px 10px 8px; border-radius: 16px; }
       #mountPick .mp-name { font-size: 22px; gap: 6px; } #mountPick .mp-badge { font-size: 11px; padding: 1px 6px; }
-      #mountPick .mp-stats { grid-template-columns: auto 1fr auto; gap: 1px 6px; font-size: 11px; margin-top: 3px; }
+      #mountPick .mp-stats { grid-template-columns: auto 1fr; gap: 1px 6px; font-size: 11px; margin-top: 3px; }
       #mountPick .mp-bar { height: 7px; }
       #mountPick .mp-skill { font-size: 12px; margin-top: 3px; } #mountPick .mp-skill small { display: none; }
       #mountPick .mp-row { gap: 5px; margin-top: 5px; }
@@ -1205,7 +1205,7 @@
     <!-- Center-Top Giant Gleaming MISSION COMPLETE Emblem (Revealed AFTER 3rd-person slow-mo Boss destruction!) -->
     <div id="missionCompleteEmblemWrap" class="hidden flex flex-col items-center -mt-8">
       <div class="mission-complete-banner text-center px-6 py-2 rounded-3xl bg-black/55 backdrop-blur-sm border-2 border-amber-300/80 shadow-2xl">
-        <div class="font-luxury font-black text-3xl sm:text-5xl text-transparent bg-clip-text bg-gradient-to-b from-fffbeb via-amber-300 to-amber-500 drop-shadow-[0_4px_0_rgba(69,26,3,0.95)] tracking-widest">
+        <div class="font-luxury font-black text-2xl sm:text-4xl tracking-widest" style="color:#fde047;text-shadow:0 3px 0 rgba(69,26,3,0.95)">
           MISSION COMPLETE
         </div>
         <div id="replaySubCaption" class="font-arcade text-xs sm:text-sm text-cyan-300 tracking-widest mt-0.5">★ HIGHLIGHT REEL · SLOW MOTION ★</div>
@@ -1494,6 +1494,9 @@
     // Progressive Multi-Gear Torque Curve:
     // Starts gently & controllably from 0 km/h, then builds exhilarating top-end rush as throttle is held,
     // and explodes to lightspeed during Cosmic Hyper-Warp (`isHyperWarp`)!
+    // Normal top speed as a share of a mount's maxKmh (dash and super dash keep their own top speeds).
+    const CRUISE_SPEED_MULT = 0.9;
+
     function stepVehicleSpeedSmooth(curSpeed, targetSpeed, baseAccel, isBraking, isDashing, isSuperDash, dt, rollingRes, throttleHoldSec, surfAccelMult, isHyperWarp) {
       const sMult = surfAccelMult || 1.0;
       if (isHyperWarp) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 4.40, dt);
@@ -6939,7 +6942,7 @@
         if (g.next <= 0) {
           g.next = 0.15; g.ticks++;
           const power = 1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0);
-          const dmg = Math.max(1, Math.round((3 + g.ticks * 0.6) * PaceDirector.damageMult(b) * power));
+          const dmg = Math.max(1, Math.round((2 + g.ticks * 0.4) * PaceDirector.damageMult(b) * power));
           b.hp = Math.max(0, b.hp - dmg);
           b.stunTimer = Math.max(b.stunTimer || 0, 0.22);
           RamCombo.addHit();
@@ -6950,9 +6953,9 @@
           this.camTrauma = Math.min(1, this.camTrauma + 0.14);
           if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.42, rate: 1.15 + g.ticks * 0.05, rateVar: 0.06 });
           try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
-          if (g.ticks % 2 === 0) ComicHit.word(hx, 2.4, hz, g.ticks >= 6 ? 'DRRRAK!!' : 'DRRK!', g.ticks >= 6 ? 'big' : 'combo');
+          if (g.ticks % 2 === 0) ComicHit.word(hx, 2.4, hz, g.ticks >= 5 ? 'DRRRAK!!' : 'DRRK!', g.ticks >= 5 ? 'big' : 'combo');
           if (b.hp <= 0 && typeof onBossBustedVictory === 'function') { this.grind = null; onBossBustedVictory(); return; }
-          if (g.ticks >= 6) this._endGrind(b);
+          if (g.ticks >= 5) this._endGrind(b);
         }
       },
       _endGrind(b) {
@@ -7019,7 +7022,6 @@
         this.camFovKick = Math.max(this.camFovKick, mag * 11.5);
 
         if (mag >= 0.55) {
-          this.hitStopTimer = Math.max(this.hitStopTimer, Math.min(0.082, 0.038 + mag * 0.032));
           this.screenFlashAlpha = Math.max(this.screenFlashAlpha, Math.min(0.18, mag * 0.12));
           this.screenFlashHex = typeof flashColor === 'string' ? flashColor : '#fde047';
         }
@@ -7491,7 +7493,6 @@
               if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 4 ? 'big' : 'combo');
               else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
               if (isCrit) {
-                this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.28);
                 FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);
                 FeelFX.rollTrauma = 1; this.camTrauma = Math.max(this.camTrauma, 0.9);
                 FXPool.spawnShockwave(hitWorldX, 0.4, hitWorldZ, 0xfde047, 18);
@@ -7503,9 +7504,6 @@
               FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 12 : 7.0);
               if (isSuperDashHit) {
                 FXPool.spawnShockwave(hitWorldX, 0.6, hitWorldZ, 0xfde047, 14.0);
-                this.hitStopTimer = Math.max(this.hitStopTimer, 0.095);
-              } else {
-                this.hitStopTimer = Math.max(this.hitStopTimer, 0.045);
               }
 
               const isBrutalHeadOn = (bossIntoPlayer > 15.0 && !isSuperDashHit);
@@ -11551,11 +11549,11 @@
           yieldChance: 0.92 - 0.24 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(80 - 20 * ease),
-          bossHpMult: 0.95 + 0.10 * ease,
+          bossHpMult: 0.88 + 0.17 * ease,
           bossMoveCd: 11.5 - 5.0 * ease,
           weaponCdMult: 1.45 - 0.18 * ease,
           bossDodgeMult: 0.86 + 0.12 * ease,
-          bossSpeedMult: 0.89 + 0.09 * ease
+          bossSpeedMult: 0.85 + 0.12 * ease
         };
       },
       current() {
@@ -12709,7 +12707,8 @@
       _ui() {
         let el = document.getElementById('comboPrompt');
         if (!el) { el = document.createElement('div'); el.id = 'comboPrompt'; el.className = 'hidden'; document.body.appendChild(el); }
-        if (this.left <= 0 || this.hits < 1) { el.classList.add('hidden'); return; }
+        // Only during the chase: never left over on the takedown, replay or result screens.
+        if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving') { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
         el.innerHTML = `<div class="cp-count">${this.hits >= 2 ? `${this.hits} HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
           `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.WINDOW * 100).toFixed(0)}%"></i></div>`;
@@ -14491,7 +14490,7 @@
         root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️ and +40 BP` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 시작 BP +40`) : '';
         root.querySelector('[data-mp-name]').textContent = `${m.emoji} ${en ? MOUNT_NAMES_EN[id] : m.name}`;
         const badge = root.querySelector('[data-mp-badge]');
-        badge.classList.toggle('hidden', !match);
+        badge.classList.add('hidden');  // no city-match marks on this screen
         badge.textContent = en ? '★ CITY MATCH' : '★ 도시 궁합';
         const pct = (v, lo, hi) => Math.round(18 + 82 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
         const perks = SpecialStages.perks();
@@ -14504,7 +14503,7 @@
           [en ? 'POWER' : '파워', pct(m.massFactor, 0.95, 1.5), ''],
           [en ? 'WATER' : '물', pct(m.shallowWaterMult, 0.6, 1.6), id === 'hippo' ? (en ? 'swims' : '수영') : '']
         ];
-        root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w, t]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div><span>${t}</span>`).join('');
+        root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
         root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
@@ -16588,6 +16587,8 @@
     }
 
     function onBossBustedVictory() {
+      if (typeof RamCombo !== 'undefined') { RamCombo.reset(); const cp = document.getElementById('comboPrompt'); if (cp) cp.classList.add('hidden'); }
+      if (PhysicsArena.grind) PhysicsArena.grind = null;
       if (TrainingRun.active) { if (TrainingRun.monsterLive) TrainingRun.onDummyDown(); return; }
       const d = I18N[app.lang] || I18N.ko;
       SoundStudio.updateTensionTempo(60, false);
@@ -17134,7 +17135,14 @@
       SoundStudio.playBossNitroSurge();
     }
 
+    // Compile every shader the stage can use (pooled sparks, flares, debris) before the chase, so the
+    // first hit on the monster does not stall on a shader compile.
+    function warmUpShaders() {
+      try { const rp = RenderFX.composer && RenderFX.composer.passes[0]; if (rp) RenderFX.renderer.compile(rp.scene, rp.camera); } catch (e) {}
+    }
+
     function finishBossIntroAndStartChase() {
+      warmUpShaders();
       if (app.mode !== 'bossIntro') return;
       MountSkills.reset(); ItemRoulette.reset(); WaterAlert.reset();
       PlayerCondition.reset();
@@ -18646,9 +18654,10 @@
       const isDashing = isSuperDash || app.boostTimer > 0;
       const tDict = I18N[app.lang] || I18N.ko;
 
+      // Normal cruising tops out clearly below a dash so dash and super dash feel like a different gear.
       let maxKmh = isHyperWarp
         ? (mount.warpKmh || 348)
-        : (app.superDashTimer > 0 ? mount.superBoostKmh : (app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh));
+        : (app.superDashTimer > 0 ? mount.superBoostKmh : (app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh * CRUISE_SPEED_MULT));
 
       const isGravelRoad = (!inWaterSurface && env.onRoad && env.roadSurface === 'gravel');
 
@@ -18744,6 +18753,13 @@
         app.throttleHoldSec = Math.max(0, app.throttleHoldSec - dt * 1.85);
       }
 
+      // Corner feel: holding a direction bleeds throttle (up to -24% target speed after ~0.75 s of steering);
+      // a long hard turn at speed tips the mount into a drift (BP charge, mini-turbo on release).
+      const steerInput = (left ? 1 : 0) - (right ? 1 : 0);
+      app.steerHoldSec = steerInput ? Math.min(1.5, (app.steerHoldSec || 0) + dt) : Math.max(0, (app.steerHoldSec || 0) - dt * 3);
+      const cornerK = Math.min(1, Math.max(0, ((app.steerHoldSec || 0) - 0.15) / 0.6));
+      if (!isDashing) maxKmh *= 1 - 0.16 * cornerK;
+
       let targetMps = 0, rate = 2.6;
       if (up || isSuperDash) {
         targetMps = maxKmh * KMH_TO_MPS;
@@ -18759,7 +18775,8 @@
       app.telemetry.avgSpeedRatio += (curSpdRatio - app.telemetry.avgSpeedRatio) * Math.min(1, dt * 0.6);
 
       const isHandbrakeTurn = down && Math.abs(steer) > 0.15 && app.speed > 9.0 && PhysicsArena.grounded;
-      app.isDrifting = (isHandbrakeTurn || ((app.keys.space || app.touch.boost || isGravelRoad) && Math.abs(steer) > 0.22 && app.speed > 11.5 && PhysicsArena.grounded));
+      const cornerDrift = cornerK > 0.6 && !isSuperDash && app.speed > mount.maxKmh * KMH_TO_MPS * 0.5 && PhysicsArena.grounded;
+      app.isDrifting = (isHandbrakeTurn || cornerDrift || ((app.keys.space || app.touch.boost || isGravelRoad) && Math.abs(steer) > 0.22 && app.speed > 11.5 && PhysicsArena.grounded));
       const airTurnPenalty = PhysicsArena.grounded ? 1.0 : 0.52;
       const reflexSteerBoost = app.reflexSlowTimer > 0 ? 2.35 : 1.0;
       const turnMult = (isHandbrakeTurn ? 2.35 : (app.isDrifting ? 1.42 : 1.0)) * (isDashing ? (mount.dashTurnMult || 1.24) : 1.0) * reflexSteerBoost * airTurnPenalty;

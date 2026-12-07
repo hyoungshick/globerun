@@ -27,6 +27,9 @@
     // Progressive Multi-Gear Torque Curve:
     // Starts gently & controllably from 0 km/h, then builds exhilarating top-end rush as throttle is held,
     // and explodes to lightspeed during Cosmic Hyper-Warp (`isHyperWarp`)!
+    // Normal top speed as a share of a mount's maxKmh (dash and super dash keep their own top speeds).
+    const CRUISE_SPEED_MULT = 0.9;
+
     function stepVehicleSpeedSmooth(curSpeed, targetSpeed, baseAccel, isBraking, isDashing, isSuperDash, dt, rollingRes, throttleHoldSec, surfAccelMult, isHyperWarp) {
       const sMult = surfAccelMult || 1.0;
       if (isHyperWarp) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 4.40, dt);
