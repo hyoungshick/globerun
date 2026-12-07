@@ -1,7 +1,7 @@
 """Generate GlobeRun HQ radio voice clips with Kokoro (sherpa-onnx), verify each one
 with ASR, and write processed mp3 files plus assets/voice/manifest.json.
 
-Usage: python3 tools/voice/gen_voice.py [key_prefix]
+Usage: python3 tools/voice/gen_voice.py [key_prefix] [--from-dir DIR_OF_WAVS]
 Models are expected in $TTS_DIR (default /home/claude/tts):
   kokoro-multi-lang-v1_0/  (TTS, speaker 21 = bf_emma)
   sherpa-onnx-sense-voice-*/ (ASR check)
@@ -37,7 +37,7 @@ def urgency(en):
   if '!' in en: return 1.12
   return 1.04
 
-def main(prefix=''):
+def main(prefix='', from_dir=None):
   mp = os.path.join(OUT, 'manifest.json')
   manifest = json.load(open(mp)) if os.path.exists(mp) else {}
   low = []
@@ -46,7 +46,17 @@ def main(prefix=''):
     clips = []
     for i, (en, ko) in enumerate(variants):
       base = urgency(en); best = None
-      for sp in (base, base * 0.95, base * 1.05):
+      if from_dir:
+        # Externally recorded take (e.g. tools/voice/gemini_voice.py): verify only, no resynthesis.
+        src = os.path.join(from_dir, f'{key}_{i}.wav')
+        if not os.path.exists(src):
+          print('missing', src); continue
+        x, sr = sf.read(src, dtype='float32')
+        if x.ndim > 1: x = x.mean(1)
+        st = asr.create_stream(); st.accept_waveform(sr, x); asr.decode_stream(st)
+        hyp = st.result.text
+        best = (difflib.SequenceMatcher(None, norm(en), norm(hyp)).ratio(), x, sr, hyp)
+      for sp in (() if from_dir else (base, base * 0.95, base * 1.05)):
         a = tts.generate(en, sid=SID, speed=sp)
         x = np.array(a.samples, dtype=np.float32); sr = a.sample_rate
         st = asr.create_stream(); st.accept_waveform(sr, x); asr.decode_stream(st)
@@ -75,4 +85,8 @@ def main(prefix=''):
   for r in low: print('  ', r)
 
 if __name__ == '__main__':
-  main(sys.argv[1] if len(sys.argv) > 1 else '')
+  args = sys.argv[1:]
+  fd = None
+  if '--from-dir' in args:
+    k = args.index('--from-dir'); fd = args[k + 1]; del args[k:k + 2]
+  main(args[0] if args else '', fd)
