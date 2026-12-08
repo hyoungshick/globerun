@@ -133,6 +133,12 @@
     function buildTrainingGroundBlueprint(kind) {
       const nodes = [], rawEdges = [];
       const add = (x, z) => { nodes.push({ id: nodes.length, x, z }); return nodes.length - 1; };
+      if (kind === 'gp') {
+        // Grand Prix: one closed racing line, wide, no crossings.
+        const line = gpCenterline(), ids = line.map((p) => add(p.x, p.z));
+        for (let i = 0; i < ids.length; i++) rawEdges.push({ a: ids[i], b: ids[(i + 1) % ids.length], halfW: GP_HALF_W, name: 'Grand Prix Circuit', isBridge: false, surface: 'asphalt', isNarrow: false });
+        return { nodes, rawEdges, buildings: [] };
+      }
       const loop = [];
       // Tutorial loop; the final battle and the bonus escape use wider circuits.
       const RX = kind === 'bonus' ? 420 : (kind === 'final' ? 330 : (kind === 'rings' ? 300 : 240)), RZ = kind === 'bonus' ? 290 : (kind === 'final' ? 240 : (kind === 'rings' ? 200 : 170)), N = kind ? 24 : 16;
@@ -1399,7 +1405,7 @@
       app.currentStageStep = stageStep;
       const diff = (typeof FirstRun !== "undefined") ? FirstRun.soften(StageDifficulty.forStep(stageStep)) : StageDifficulty.forStep(stageStep);
       const isRuralRegion = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
-      const carCount = isRuralRegion ? diff.trafficRural : diff.trafficUrban;
+      const carCount = city.noTraffic ? 0 : (isRuralRegion ? diff.trafficRural : diff.trafficUrban);
       const startEiForTraffic = Math.max(0, world.edges.indexOf(world.startEdgeRef));
       for (let i = 0; i < carCount; i++) {
         // City-themed traffic (scooters, black cabs, camels ...) mixed into the regular cars.
@@ -1544,7 +1550,7 @@
         world.items.push({ kind: 'mystery', x: ix, z: iz, mesh: iMesh, active: true, respawn: 0 });
       });
 
-      const pedCount = StageDifficulty.forStep(app.currentStageStep || 0).pedCount;
+      const pedCount = city.noTraffic ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).pedCount;
       for (let i = 0; i < pedCount; i++) {
         const ped = PedFactory.build(i);
         parentGroup.add(ped.mesh);

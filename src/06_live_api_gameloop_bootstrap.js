@@ -710,7 +710,7 @@
         // The final battle ends the tour; clearing the last regular city leads to it instead.
         if (app.activeCity && app.activeCity.isFinal) {
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
-          openGrandEndingCreditsModal();
+          Story.playOnce('ending', openGrandEndingCreditsModal);
           return;
         }
       }
@@ -3168,6 +3168,7 @@
       }
 
       PhysicsArena.stepPhysics(dt, mount, steer, env);
+      if (GrandPrix.active) GrandPrix.afterPhysics(dt);
       if (app.mode !== 'driving') return;
 
       const kmh = Math.max(0, Math.round(Math.abs(app.speed) / KMH_TO_MPS));

@@ -421,6 +421,27 @@
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: none; }
     body.short-h #resultPosterBox.has-debrief #resStarsRow { margin-top: -1.6rem; margin-bottom: 0.2rem; }
     #resultPosterBox { transform-origin: 50% 50%; }
+    /* Story cutscenes */
+    #storyPlayer { position: fixed; inset: 0; z-index: 90; background: #000; overflow: hidden; cursor: pointer; }
+    #storyPlayer.hidden { display: none; }
+    #storyPlayer .sp-art { position: absolute; inset: 0; }
+    #storyPlayer .sp-art img { position: absolute; inset: -3%; width: 106%; height: 106%; object-fit: cover; opacity: 0; transition: opacity 0.35s; }
+    #storyPlayer .sp-art.has-img img { opacity: 1; }
+    #storyPlayer .sp-art.pan img { animation: spPan 9s ease-out forwards; }
+    @keyframes spPan { from { transform: scale(1.0) translateX(0); } to { transform: scale(1.06) translateX(var(--pan-x, 2%)); } }
+    #storyPlayer .sp-card { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #storyPlayer .sp-art.has-img .sp-card { display: none; }
+    #storyPlayer .sp-icon { font-size: clamp(90px, 18vw, 180px); filter: drop-shadow(0 10px 30px rgba(0,0,0,0.5)); animation: spFloat 3s ease-in-out infinite; }
+    @keyframes spFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    #storyPlayer .sp-sub { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(900px, 90vw); padding: 10px 18px 12px; border-radius: 16px; background: linear-gradient(180deg, rgba(15,10,5,0.55), rgba(15,10,5,0.82)); border: 2px solid rgba(253,230,138,0.45); text-align: center; }
+    #storyPlayer .sp-who { font-family: 'Russo One', 'Black Han Sans', sans-serif; font-size: 12px; letter-spacing: 0.08em; }
+    #storyPlayer .sp-line { font-family: 'Black Han Sans', 'Inter', sans-serif; font-size: clamp(16px, 2.6vw, 24px); color: #fff; line-height: 1.35; margin-top: 2px; text-shadow: 0 2px 0 #000; }
+    #storyPlayer .sp-dots { margin-top: 6px; display: flex; gap: 5px; justify-content: center; }
+    #storyPlayer .sp-dots i { width: 7px; height: 7px; border-radius: 99px; background: rgba(255,255,255,0.3); }
+    #storyPlayer .sp-dots i.on { background: #fde047; }
+    #storyPlayer.fade .sp-sub { animation: spIn 0.45s ease-out; }
+    @keyframes spIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    #storyPlayer .sp-skip { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); border-radius: 999px; padding: 5px 14px; font-family: 'Russo One', sans-serif; font-size: 12px; }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
     #shopModal.hidden { display: none; }

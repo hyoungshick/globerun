@@ -22,11 +22,25 @@
       };
     BONUS_CITY.bonusKind = 'escape';
 
+    // Monster Grand Prix: a closed racing circuit (barriers, curbs, start gantry), 3 laps against
+    // the monsters already beaten. No traffic, no pedestrians, no damage.
+    const GP_CITY = {
+        id: 'bonus-grandprix', isBonus: true, bonusKind: 'grandprix', noOsm: true, circuit: 'gp', noTraffic: true, forceWeather: 'clear', stageSec: 170,
+        flag: '🏁', name: '보너스: 몬스터 그랑프리', nameEn: 'Bonus: Monster Grand Prix', lat: 50.437, lon: 5.971, utcOffsetH: 1,
+        heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'pine_tree',
+        groundHex: 0x4d9a2a, taxiHex: 0xef4444, busHex: 0xfacc15,
+        boss: Object.assign({}, GLOBE_CITIES[0].boss),
+        attractions: [
+          { kind: 'hansando_lighthouse', icon: '🏁', name: '그랑프리 관제탑', nameEn: 'Race Control', x: -120, z: -235 }
+        ]
+      };
+
     const SpecialStages = {
       KEY: 'globerun_special_v1',
       state: { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } },
       // Bonus stages are flown to once, after this many regular cities are cleared.
-      BONUSES: [{ city: RING_CITY, after: 4 }, { city: BONUS_CITY, after: 9 }],
+      // Three bonus stages spread over the tour: Ring Rush, Monster Grand Prix, Titan escape.
+      BONUSES: [{ city: RING_CITY, after: 3 }, { city: GP_CITY, after: 7 }, { city: BONUS_CITY, after: 11 }],
       load() {
         try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v) this.state = Object.assign({ done: {}, finalBeaten: false }, v); } catch (e) {}
         this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
@@ -142,17 +156,21 @@
         savePbRecords();
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
-        showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
-        // A bonus stage scores rings or hits, not a lap time: label it as the result and drop the time BEST row.
-        const curLbl = document.getElementById('resCurLabel');
-        if (curLbl) curLbl.textContent = app.lang === 'en' ? '🏁 RESULT' : '🏁 결과';
-        const bestRow = document.getElementById('resBestRow');
-        if (bestRow) bestRow.classList.add('hidden');
-        const rules = document.getElementById('resStarRules');
-        if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
-        if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
-        const nextC = ensureLockedRandomRegion();
-        if (nextC) AutoAdvance.start(nextC, 6.5);
+        const showPoster = () => {
+          showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
+          // A bonus stage scores rings or hits, not a lap time: label it as the result and drop the time BEST row.
+          const curLbl = document.getElementById('resCurLabel');
+          if (curLbl) curLbl.textContent = app.lang === 'en' ? '🏁 RESULT' : '🏁 결과';
+          const bestRow = document.getElementById('resBestRow');
+          if (bestRow) bestRow.classList.add('hidden');
+          const rules = document.getElementById('resStarRules');
+          if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
+          if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
+          const nextC = ensureLockedRandomRegion();
+          if (nextC) AutoAdvance.start(nextC, 6.5);
+        };
+        // After the Titan escape the Titan has one more line before the result.
+        if (st === BonusEscape) Story.playOnce('escape_after', showPoster); else showPoster();
       },
 
       abort() {
@@ -285,7 +303,7 @@
     // breadcrumbs), so it always stays on the road and every shortcut the player finds counts.
     const BonusEscape = {
       trail: [], pIdx: 0, pFrac: 0, stun: 0, lastDrop: 0,
-      subtitle() { return app.lang === 'en' ? 'THE MONSTER IS CHASING YOU · survive the clock!' : '몬스터가 쫓아온다 · 시간 끝까지 도망쳐라!'; },
+      subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
       introSound() { StageFlow._siren(); },
 
       setup(runner) {
@@ -303,7 +321,7 @@
       },
       _hudHtml(gap) {
         const en = app.lang === 'en';
-        return `<span class="bh-title">💨 ${en ? 'ESCAPE!' : '탈출!'}</span><span class="bh-val">${en ? 'Monster' : '몬스터와 거리'} ${Math.max(0, Math.round(gap))}m</span>`;
+        return `<span class="bh-title">❄️ ${en ? 'ESCAPE!' : '탈출!'}</span><span class="bh-val">${en ? 'Titan' : '타이탄과 거리'} ${Math.max(0, Math.round(gap))}m</span>`;
       },
       go() { SoundStudio.playBossNitroSurge && SoundStudio.playBossNitroSurge(); },
 

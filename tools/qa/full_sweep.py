@@ -174,7 +174,7 @@ with sync_playwright() as p:
         report['errors'].append('trophy: ' + str(e)[:120])
 
     # Special stages
-    for key, city in (('rings', 'RING_CITY'), ('escape', 'BONUS_CITY'), ('final', 'FINAL_CITY')):
+    for key, city in (('rings', 'RING_CITY'), ('grandprix', 'GP_CITY'), ('escape', 'BONUS_CITY'), ('final', 'FINAL_CITY')):
         pg.evaluate(f"app.activeCity = {city}; window.__qaSkipPick = true; launchDiveIntoCity()")
         if key == 'final':
             okk = wait_for(pg, "app.mode==='bossIntro' || (app.mode==='driving' && app.phase==='cruise')", 200000)

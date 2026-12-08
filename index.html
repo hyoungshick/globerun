@@ -421,6 +421,27 @@
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: none; }
     body.short-h #resultPosterBox.has-debrief #resStarsRow { margin-top: -1.6rem; margin-bottom: 0.2rem; }
     #resultPosterBox { transform-origin: 50% 50%; }
+    /* Story cutscenes */
+    #storyPlayer { position: fixed; inset: 0; z-index: 90; background: #000; overflow: hidden; cursor: pointer; }
+    #storyPlayer.hidden { display: none; }
+    #storyPlayer .sp-art { position: absolute; inset: 0; }
+    #storyPlayer .sp-art img { position: absolute; inset: -3%; width: 106%; height: 106%; object-fit: cover; opacity: 0; transition: opacity 0.35s; }
+    #storyPlayer .sp-art.has-img img { opacity: 1; }
+    #storyPlayer .sp-art.pan img { animation: spPan 9s ease-out forwards; }
+    @keyframes spPan { from { transform: scale(1.0) translateX(0); } to { transform: scale(1.06) translateX(var(--pan-x, 2%)); } }
+    #storyPlayer .sp-card { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #storyPlayer .sp-art.has-img .sp-card { display: none; }
+    #storyPlayer .sp-icon { font-size: clamp(90px, 18vw, 180px); filter: drop-shadow(0 10px 30px rgba(0,0,0,0.5)); animation: spFloat 3s ease-in-out infinite; }
+    @keyframes spFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    #storyPlayer .sp-sub { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(900px, 90vw); padding: 10px 18px 12px; border-radius: 16px; background: linear-gradient(180deg, rgba(15,10,5,0.55), rgba(15,10,5,0.82)); border: 2px solid rgba(253,230,138,0.45); text-align: center; }
+    #storyPlayer .sp-who { font-family: 'Russo One', 'Black Han Sans', sans-serif; font-size: 12px; letter-spacing: 0.08em; }
+    #storyPlayer .sp-line { font-family: 'Black Han Sans', 'Inter', sans-serif; font-size: clamp(16px, 2.6vw, 24px); color: #fff; line-height: 1.35; margin-top: 2px; text-shadow: 0 2px 0 #000; }
+    #storyPlayer .sp-dots { margin-top: 6px; display: flex; gap: 5px; justify-content: center; }
+    #storyPlayer .sp-dots i { width: 7px; height: 7px; border-radius: 99px; background: rgba(255,255,255,0.3); }
+    #storyPlayer .sp-dots i.on { background: #fde047; }
+    #storyPlayer.fade .sp-sub { animation: spIn 0.45s ease-out; }
+    @keyframes spIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    #storyPlayer .sp-skip { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); border-radius: 999px; padding: 5px 14px; font-family: 'Russo One', sans-serif; font-size: 12px; }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
     #shopModal.hidden { display: none; }
@@ -2007,13 +2028,14 @@
         ]
       };
 
-    // Bonus stage (once, after the fifth city): the monster chases YOU; survive the clock.
+    // Bonus stage (once, after the 11th city): the Cryo Titan itself chases YOU; survive the clock.
+    // Story: the hero meets the final boss early and can only run (see tools/story/story_lines.py).
     const BONUS_CITY = {
-        id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'clear', stageSec: 32,
-        flag: '💨', name: '보너스: 몬스터 탈출', nameEn: 'Bonus: Monster Escape', lat: 36.46, lon: -116.87, utcOffsetH: -8,
+        id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 34,
+        flag: '❄️', name: '보너스: 타이탄 탈출', nameEn: 'Bonus: Escape the Titan', lat: 36.46, lon: -116.87, utcOffsetH: -8,
         heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'palm_tree',
-        groundHex: 0xd9a066, taxiHex: 0xf97316, busHex: 0xeab308,
-        boss: { kind: 'monster_cab', cityTheme: 'desert_rhino', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🦏', name: '사막 폭주 코뿔소 트럭', nameEn: 'Desert Rhino Truck', primaryHex: 0xb45309, accentHex: 0xfacc15, baseMps: 30, spdPct: 95, armPct: 90 },
+        groundHex: 0xd9c7a8, taxiHex: 0x38bdf8, busHex: 0x6366f1,
+        boss: Object.assign({}, FINAL_CITY.boss, { isFinal: false, emoji: '🧊', name: '크라이오 타이탄', nameEn: 'Cryo Titan' }),
         attractions: [
           { kind: 'hansando_lighthouse', icon: '🏜️', name: '사막 관측소', nameEn: 'Desert Station', x: 150, z: -90 }
         ]
@@ -8628,6 +8650,12 @@
     function buildTrainingGroundBlueprint(kind) {
       const nodes = [], rawEdges = [];
       const add = (x, z) => { nodes.push({ id: nodes.length, x, z }); return nodes.length - 1; };
+      if (kind === 'gp') {
+        // Grand Prix: one closed racing line, wide, no crossings.
+        const line = gpCenterline(), ids = line.map((p) => add(p.x, p.z));
+        for (let i = 0; i < ids.length; i++) rawEdges.push({ a: ids[i], b: ids[(i + 1) % ids.length], halfW: GP_HALF_W, name: 'Grand Prix Circuit', isBridge: false, surface: 'asphalt', isNarrow: false });
+        return { nodes, rawEdges, buildings: [] };
+      }
       const loop = [];
       // Tutorial loop; the final battle and the bonus escape use wider circuits.
       const RX = kind === 'bonus' ? 420 : (kind === 'final' ? 330 : (kind === 'rings' ? 300 : 240)), RZ = kind === 'bonus' ? 290 : (kind === 'final' ? 240 : (kind === 'rings' ? 200 : 170)), N = kind ? 24 : 16;
@@ -9894,7 +9922,7 @@
       app.currentStageStep = stageStep;
       const diff = (typeof FirstRun !== "undefined") ? FirstRun.soften(StageDifficulty.forStep(stageStep)) : StageDifficulty.forStep(stageStep);
       const isRuralRegion = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
-      const carCount = isRuralRegion ? diff.trafficRural : diff.trafficUrban;
+      const carCount = city.noTraffic ? 0 : (isRuralRegion ? diff.trafficRural : diff.trafficUrban);
       const startEiForTraffic = Math.max(0, world.edges.indexOf(world.startEdgeRef));
       for (let i = 0; i < carCount; i++) {
         // City-themed traffic (scooters, black cabs, camels ...) mixed into the regular cars.
@@ -10039,7 +10067,7 @@
         world.items.push({ kind: 'mystery', x: ix, z: iz, mesh: iMesh, active: true, respawn: 0 });
       });
 
-      const pedCount = StageDifficulty.forStep(app.currentStageStep || 0).pedCount;
+      const pedCount = city.noTraffic ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).pedCount;
       for (let i = 0; i < pedCount; i++) {
         const ped = PedFactory.build(i);
         parentGroup.add(ped.mesh);
@@ -13979,10 +14007,18 @@
           return;
         }
         if (app.activeCity && app.activeCity.isBonus) {
-          const stage = app.activeCity.bonusKind === 'rings' ? RingRush : BonusEscape;
-          if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage));
+          const kind = app.activeCity.bonusKind;
+          const stage = kind === 'rings' ? RingRush : (kind === 'grandprix' ? GrandPrix : BonusEscape);
+          const go = () => { if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage)); };
+          Story.playOnce(kind === 'rings' ? 'rings' : (kind === 'grandprix' ? 'grandprix' : 'escape'), go);
           return;
         }
+        if (app.activeCity && app.activeCity.isFinal && !Story.seen('final') && !this._storyDone) {
+          this._storyDone = true;
+          Story.playOnce('final', () => this.startCity());
+          return;
+        }
+        this._storyDone = false;
         if (window.__qaSkipFlow) {
           app.phase = 'chase';
           enterBossIntroCutscene();
@@ -14713,7 +14749,10 @@
           app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
         }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
-        if (!this.done() && !app.activeCity.isTutorial) { await this.start(); return; }
+        if (!this.done() && !app.activeCity.isTutorial) {
+          if (!Story.seen('opening')) { Story.playOnce('opening', () => this.start()); return; }
+          await this.start(); return;
+        }
         await launchDiveIntoCity();
       },
 
@@ -15313,11 +15352,25 @@
       };
     BONUS_CITY.bonusKind = 'escape';
 
+    // Monster Grand Prix: a closed racing circuit (barriers, curbs, start gantry), 3 laps against
+    // the monsters already beaten. No traffic, no pedestrians, no damage.
+    const GP_CITY = {
+        id: 'bonus-grandprix', isBonus: true, bonusKind: 'grandprix', noOsm: true, circuit: 'gp', noTraffic: true, forceWeather: 'clear', stageSec: 170,
+        flag: '🏁', name: '보너스: 몬스터 그랑프리', nameEn: 'Bonus: Monster Grand Prix', lat: 50.437, lon: 5.971, utcOffsetH: 1,
+        heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'pine_tree',
+        groundHex: 0x4d9a2a, taxiHex: 0xef4444, busHex: 0xfacc15,
+        boss: Object.assign({}, GLOBE_CITIES[0].boss),
+        attractions: [
+          { kind: 'hansando_lighthouse', icon: '🏁', name: '그랑프리 관제탑', nameEn: 'Race Control', x: -120, z: -235 }
+        ]
+      };
+
     const SpecialStages = {
       KEY: 'globerun_special_v1',
       state: { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } },
       // Bonus stages are flown to once, after this many regular cities are cleared.
-      BONUSES: [{ city: RING_CITY, after: 4 }, { city: BONUS_CITY, after: 9 }],
+      // Three bonus stages spread over the tour: Ring Rush, Monster Grand Prix, Titan escape.
+      BONUSES: [{ city: RING_CITY, after: 3 }, { city: GP_CITY, after: 7 }, { city: BONUS_CITY, after: 11 }],
       load() {
         try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v) this.state = Object.assign({ done: {}, finalBeaten: false }, v); } catch (e) {}
         this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
@@ -15433,17 +15486,21 @@
         savePbRecords();
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
-        showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
-        // A bonus stage scores rings or hits, not a lap time: label it as the result and drop the time BEST row.
-        const curLbl = document.getElementById('resCurLabel');
-        if (curLbl) curLbl.textContent = app.lang === 'en' ? '🏁 RESULT' : '🏁 결과';
-        const bestRow = document.getElementById('resBestRow');
-        if (bestRow) bestRow.classList.add('hidden');
-        const rules = document.getElementById('resStarRules');
-        if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
-        if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
-        const nextC = ensureLockedRandomRegion();
-        if (nextC) AutoAdvance.start(nextC, 6.5);
+        const showPoster = () => {
+          showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
+          // A bonus stage scores rings or hits, not a lap time: label it as the result and drop the time BEST row.
+          const curLbl = document.getElementById('resCurLabel');
+          if (curLbl) curLbl.textContent = app.lang === 'en' ? '🏁 RESULT' : '🏁 결과';
+          const bestRow = document.getElementById('resBestRow');
+          if (bestRow) bestRow.classList.add('hidden');
+          const rules = document.getElementById('resStarRules');
+          if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
+          if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
+          const nextC = ensureLockedRandomRegion();
+          if (nextC) AutoAdvance.start(nextC, 6.5);
+        };
+        // After the Titan escape the Titan has one more line before the result.
+        if (st === BonusEscape) Story.playOnce('escape_after', showPoster); else showPoster();
       },
 
       abort() {
@@ -15576,7 +15633,7 @@
     // breadcrumbs), so it always stays on the road and every shortcut the player finds counts.
     const BonusEscape = {
       trail: [], pIdx: 0, pFrac: 0, stun: 0, lastDrop: 0,
-      subtitle() { return app.lang === 'en' ? 'THE MONSTER IS CHASING YOU · survive the clock!' : '몬스터가 쫓아온다 · 시간 끝까지 도망쳐라!'; },
+      subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
       introSound() { StageFlow._siren(); },
 
       setup(runner) {
@@ -15594,7 +15651,7 @@
       },
       _hudHtml(gap) {
         const en = app.lang === 'en';
-        return `<span class="bh-title">💨 ${en ? 'ESCAPE!' : '탈출!'}</span><span class="bh-val">${en ? 'Monster' : '몬스터와 거리'} ${Math.max(0, Math.round(gap))}m</span>`;
+        return `<span class="bh-title">❄️ ${en ? 'ESCAPE!' : '탈출!'}</span><span class="bh-val">${en ? 'Titan' : '타이탄과 거리'} ${Math.max(0, Math.round(gap))}m</span>`;
       },
       go() { SoundStudio.playBossNitroSurge && SoundStudio.playBossNitroSurge(); },
 
@@ -16568,6 +16625,670 @@
         this._cam.lookAt(0, hgt * 0.45, 0);
       }
     };
+    // Generated by tools/story/export_js.py from tools/story/story_lines.py. Do not edit by hand.
+    const STORY_SCENES = {
+      "opening": [
+        {
+          "id": "op1",
+          "sp": "narrator",
+          "en": "Deep under the Antarctic ice, something woke up.",
+          "ko": "남극의 얼음 깊은 곳에서 무언가가 깨어났다."
+        },
+        {
+          "id": "op2",
+          "sp": "narrator",
+          "en": "The Cryo Core sent its cold light across the world.",
+          "ko": "크라이오 코어는 차가운 빛을 온 세계로 쏘아 보냈다."
+        },
+        {
+          "id": "op3",
+          "sp": "narrator",
+          "en": "Wherever it landed, the city's own landmarks turned into monsters.",
+          "ko": "빛이 닿은 도시마다 상징물이 괴물로 변해 거리를 부수기 시작했다."
+        },
+        {
+          "id": "op4",
+          "sp": "echo",
+          "en": "Racer, this is Echo. Every monster carries a shard of the Core. Chase them down and bring the shards home!",
+          "ko": "레이서, 여기는 에코예요. 괴물마다 코어 조각이 들어 있어요. 쫓아가서 조각을 되찾아 와요!"
+        }
+      ],
+      "rings": [
+        {
+          "id": "rg1",
+          "sp": "echo",
+          "en": "Three shards, and they're humming. Something in the Pacific is calling them.",
+          "ko": "조각 세 개가 울리고 있어요. 태평양 어딘가에서 부르고 있어요."
+        },
+        {
+          "id": "rg2",
+          "sp": "echo",
+          "en": "Rings of pure Core energy over Hawaii. Fly through as many as you can!",
+          "ko": "하와이 해안에 코어 에너지 고리가 떠올랐어요. 최대한 많이 통과해요!"
+        },
+        {
+          "id": "rg3",
+          "sp": "narrator",
+          "en": "Every ring makes the racer a little stronger.",
+          "ko": "고리를 지날 때마다 레이서는 조금씩 강해진다."
+        }
+      ],
+      "grandprix": [
+        {
+          "id": "gp1",
+          "sp": "narrator",
+          "en": "Freed from the Core, the defeated monsters were not done yet.",
+          "ko": "코어에서 풀려난 괴물들은 아직 승부가 끝나지 않았다고 했다."
+        },
+        {
+          "id": "gp2",
+          "sp": "echo",
+          "en": "They want a real race. Three laps, no shortcuts. Show them who's fastest!",
+          "ko": "진짜 레이스를 원해요. 지름길 없이 세 바퀴. 누가 제일 빠른지 보여 줘요!"
+        },
+        {
+          "id": "gp3",
+          "sp": "narrator",
+          "en": "The Monster Grand Prix begins!",
+          "ko": "몬스터 그랑프리, 시작!"
+        }
+      ],
+      "escape": [
+        {
+          "id": "es1",
+          "sp": "titan",
+          "en": "Little racer. Those shards belong to me.",
+          "ko": "작은 레이서여. 그 조각들은 내 것이다."
+        },
+        {
+          "id": "es2",
+          "sp": "echo",
+          "en": "That's the Cryo Titan itself! You can't beat it yet. Run!",
+          "ko": "크라이오 타이탄 본체예요! 아직은 못 이겨요. 도망쳐요!"
+        },
+        {
+          "id": "es3",
+          "sp": "narrator",
+          "en": "Survive. Keep the shards. Live to fight another day.",
+          "ko": "버텨라. 조각을 지켜라. 다음 싸움을 위해."
+        }
+      ],
+      "escape_after": [
+        {
+          "id": "es4",
+          "sp": "titan",
+          "en": "Run, then. I will wait for you at the bottom of the world.",
+          "ko": "도망쳐라. 세상의 끝에서 기다리겠다."
+        }
+      ],
+      "final": [
+        {
+          "id": "fn1",
+          "sp": "echo",
+          "en": "All fifteen shards. This is it. We're going to Antarctica.",
+          "ko": "조각 열다섯 개가 다 모였어요. 이제 남극으로 가요."
+        },
+        {
+          "id": "fn2",
+          "sp": "titan",
+          "en": "You came. Then let the cold take you.",
+          "ko": "왔구나. 그렇다면 얼어붙어라."
+        }
+      ],
+      "ending": [
+        {
+          "id": "ed1",
+          "sp": "narrator",
+          "en": "The Titan fell, and the Core's light turned warm again.",
+          "ko": "타이탄이 쓰러지고, 코어의 빛이 다시 따뜻해졌다."
+        },
+        {
+          "id": "ed2",
+          "sp": "narrator",
+          "en": "One by one, the landmarks came home.",
+          "ko": "상징물들이 하나둘 제자리로 돌아왔다."
+        },
+        {
+          "id": "ed3",
+          "sp": "echo",
+          "en": "You did it, racer. The whole world is cheering for you!",
+          "ko": "해냈어요, 레이서. 온 세상이 당신을 응원하고 있어요!"
+        },
+        {
+          "id": "ed4",
+          "sp": "narrator",
+          "en": "Until the next race.",
+          "ko": "다음 레이스에서 다시 만나요."
+        }
+      ]
+    };
+    // =========================================================================
+    // 8N. STORY PLAYER ("The Cryo Core")
+    //     Comic-panel cutscenes between stages: one image, one spoken line and a subtitle per
+    //     panel, a slow pan on the image, tap to go on, SKIP to leave. Each scene plays once per
+    //     save (replays later stay skippable). Art lives in assets/story/<id>.webp and voice in
+    //     assets/voice/story_<id>_0.mp3; until they exist the panel falls back to a painted card.
+    // =========================================================================
+    const Story = {
+      KEY: 'globerun_story_v1',
+      seenMap: null, active: false, scene: null, idx: 0, done: null, _timer: 0, _src: null,
+      SCENE_LOOK: {
+        opening: { bg: 'linear-gradient(160deg,#0b1f3a,#123e6b 55%,#67e8f9)', icon: '🧊' },
+        rings: { bg: 'linear-gradient(160deg,#0e7490,#22d3ee 55%,#fde68a)', icon: '💍' },
+        grandprix: { bg: 'linear-gradient(160deg,#7c2d12,#ea580c 55%,#fde047)', icon: '🏁' },
+        escape: { bg: 'linear-gradient(160deg,#1e1b4b,#4338ca 55%,#bae6fd)', icon: '❄️' },
+        escape_after: { bg: 'linear-gradient(160deg,#1e1b4b,#312e81 60%,#93c5fd)', icon: '❄️' },
+        final: { bg: 'linear-gradient(160deg,#0f172a,#1e3a8a 50%,#f0abfc)', icon: '🇦🇶' },
+        ending: { bg: 'linear-gradient(160deg,#7c2d12,#f59e0b 55%,#fef3c7)', icon: '🎆' }
+      },
+      SPEAKER: { narrator: { ko: '내레이션', en: 'NARRATOR', c: '#fde68a' }, echo: { ko: '에코', en: 'ECHO', c: '#67e8f9' }, titan: { ko: '크라이오 타이탄', en: 'CRYO TITAN', c: '#c4b5fd' } },
+
+      _load() {
+        if (this.seenMap) return;
+        try { this.seenMap = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.seenMap = {}; }
+      },
+      seen(scene) { this._load(); return !!this.seenMap[scene]; },
+      _mark(scene) { this._load(); this.seenMap[scene] = 1; try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} },
+
+      // Plays a scene the first time only, then calls next(). Test and QA runs skip it.
+      playOnce(scene, next) {
+        if (this.seen(scene) || window.__qaSkipFlow || window.__qaSkipPick || !STORY_SCENES[scene]) { next && next(); return; }
+        this.play(scene, next);
+      },
+
+      play(scene, next) {
+        this._mark(scene);
+        this.scene = scene; this.idx = 0; this.done = next || null; this.active = true;
+        let el = document.getElementById('storyPlayer');
+        if (!el) {
+          el = document.createElement('div'); el.id = 'storyPlayer';
+          el.innerHTML = '<div class="sp-art"><img alt=""><div class="sp-card"><div class="sp-icon"></div></div></div>' +
+            '<div class="sp-sub"><div class="sp-who"></div><div class="sp-line"></div><div class="sp-dots"></div></div>' +
+            '<button type="button" class="sp-skip gold-btn"></button>';
+          document.body.appendChild(el);
+          el.addEventListener('click', (e) => { if (e.target.closest('.sp-skip')) return; this.next(); });
+          el.querySelector('.sp-skip').addEventListener('click', (e) => { e.stopPropagation(); this.end(); });
+        }
+        el.querySelector('.sp-skip').textContent = app.lang === 'en' ? 'SKIP ▶▶' : '건너뛰기 ▶▶';
+        el.classList.remove('hidden');
+        SoundStudio.duckMusic && SoundStudio.duckMusic(0.45, 2);
+        this._show();
+      },
+
+      _show() {
+        const list = STORY_SCENES[this.scene], p = list[this.idx];
+        const el = document.getElementById('storyPlayer'), en = app.lang === 'en';
+        const look = this.SCENE_LOOK[this.scene] || this.SCENE_LOOK.opening;
+        const art = el.querySelector('.sp-art'), img = art.querySelector('img'), card = art.querySelector('.sp-card');
+        card.style.background = look.bg; card.querySelector('.sp-icon').textContent = look.icon;
+        art.classList.remove('has-img');
+        img.onload = () => art.classList.add('has-img');
+        img.onerror = () => art.classList.remove('has-img');
+        img.src = `./assets/story/${p.id}.webp`;
+        art.classList.remove('pan'); void art.offsetWidth; art.classList.add('pan');
+        art.style.setProperty('--pan-x', (this.idx % 2 ? -1 : 1) * 2 + '%');
+        const sp = this.SPEAKER[p.sp] || this.SPEAKER.narrator;
+        const who = el.querySelector('.sp-who'); who.textContent = en ? sp.en : sp.ko; who.style.color = sp.c;
+        el.querySelector('.sp-line').textContent = en ? p.en : p.ko;
+        el.querySelector('.sp-dots').innerHTML = list.map((_, i) => `<i class="${i === this.idx ? 'on' : ''}"></i>`).join('');
+        el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');
+        this._voice(p);
+      },
+
+      // Voice if the clip exists; the panel moves on by itself when the line is over.
+      _voice(p) {
+        clearTimeout(this._timer);
+        this._stopVoice();
+        const key = `story_${p.id}`;
+        const clip = HQVoice.manifest && HQVoice.manifest[key] && HQVoice.manifest[key][0];
+        const readMs = Math.max(3200, (app.lang === 'en' ? p.en : p.ko).length * 110);
+        const wait = clip ? (clip.dur * 1000 + 1300) : readMs;
+        this._timer = setTimeout(() => this.next(), wait);
+        if (!clip || SoundStudio.muted || !SoundStudio.sfxOn) return;
+        SoundStudio.unlock();
+        HQVoice._load(`${key}_0`).then((buf) => {
+          if (!buf || !this.active || STORY_SCENES[this.scene][this.idx] !== p || !SoundStudio.ctx) return;
+          const ctx = SoundStudio.ctx, s = ctx.createBufferSource(); s.buffer = buf;
+          const g = ctx.createGain(); g.gain.value = 1.1;
+          s.connect(g).connect(SoundStudio.voiceBus || SoundStudio.sfxGain);
+          s.start(ctx.currentTime + 0.05);
+          this._src = s;
+          SoundStudio.duckMusic && SoundStudio.duckMusic(0.4, buf.duration + 0.3);
+        });
+      },
+      _stopVoice() { if (this._src) { try { this._src.stop(); } catch (e) {} this._src = null; } },
+
+      next() {
+        if (!this.active) return;
+        SoundStudio.playUiTick && SoundStudio.playUiTick();
+        if (this.idx < STORY_SCENES[this.scene].length - 1) { this.idx++; this._show(); return; }
+        this.end();
+      },
+
+      end() {
+        if (!this.active) return;
+        this.active = false;
+        clearTimeout(this._timer); this._stopVoice();
+        const el = document.getElementById('storyPlayer');
+        if (el) el.classList.add('hidden');
+        const cb = this.done; this.done = null;
+        if (cb) cb();
+      }
+    };
+    // =========================================================================
+    // 8O. MONSTER GRAND PRIX (bonus stage after 7 cities)
+    //     A real racing circuit instead of open streets: red-white barriers and curbs, a start
+    //     gantry with lights, grandstands, three laps. The rivals are the monsters already beaten;
+    //     they follow the racing line, brake for corners, pick lanes and fight back when passed.
+    //     Barriers keep everyone on track (no shortcuts), contact pushes but never costs hearts.
+    // =========================================================================
+    const GP_HALF_W = 12;
+    const GP_LAPS = 3;
+
+    // Closed Catmull-Rom spline through hand-placed points: a 2 km circuit with a long start
+    // straight, a fast right sweeper, a hairpin, esses and a chicane back onto the straight.
+    function gpCenterline() {
+      if (gpCenterline._c) return gpCenterline._c;
+      const P = [[-260, -170], [-60, -170], [160, -170], [290, -140], [345, -60], [330, 40], [285, 110], [225, 150], [170, 120], [175, 55], [130, 10], [60, 30], [10, 90], [-60, 120], [-140, 95], [-190, 140], [-260, 170], [-330, 130], [-350, 40], [-310, -20], [-345, -80], [-330, -150]];
+      const n = P.length, out = [];
+      const cr = (a, b, c, d, t, i) => 0.5 * ((2 * b[i]) + (-a[i] + c[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (-a[i] + 3 * b[i] - 3 * c[i] + d[i]) * t * t * t);
+      for (let i = 0; i < n; i++) {
+        const a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], d = P[(i + 2) % n];
+        for (let k = 0; k < 8; k++) { const t = k / 8; out.push({ x: cr(a, b, c, d, t, 0), z: -cr(a, b, c, d, t, 1) }); }
+      }
+      gpCenterline._c = out;
+      return out;
+    }
+
+    const GrandPrix = {
+      active: false, line: null, segS: null, L: 0, racers: [], decor: null, lights: [],
+      pIdx: 0, pLap: 0, pProg: 0, finished: false, place: 0, finishOrder: [], wrongT: 0, wallCd: 0, lastLapShown: 0,
+
+      subtitle() { return app.lang === 'en' ? 'MONSTER GRAND PRIX · 3 laps, finish first!' : '몬스터 그랑프리 · 3바퀴, 1등으로 들어와라!'; },
+      introSound() { if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.35, rate: 0.9 }); },
+
+      // ---- track geometry ------------------------------------------------------------------
+      _prep() {
+        const line = gpCenterline();
+        this.line = line;
+        const N = line.length;
+        this.segS = new Float32Array(N + 1);
+        this.tan = []; this.nrm = []; this.curv = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          const a = line[i], b = line[(i + 1) % N];
+          const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
+          this.segS[i + 1] = this.segS[i] + l;
+          this.tan.push({ x: dx / l, z: dz / l });
+          this.nrm.push({ x: dz / l, z: -dx / l });   // right-hand normal
+        }
+        this.L = this.segS[N];
+        // Corner speed per node from the local radius, then braking zones backwards.
+        const vmax = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          const a = line[(i - 1 + N) % N], b = line[i], c = line[(i + 1) % N];
+          const ab = Math.hypot(b.x - a.x, b.z - a.z), bc = Math.hypot(c.x - b.x, c.z - b.z), ca = Math.hypot(a.x - c.x, a.z - c.z);
+          const area = Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2;
+          const R = area > 1e-3 ? (ab * bc * ca) / (4 * area) : 9999;
+          this.curv[i] = 1 / R;
+          vmax[i] = Math.min(999, Math.sqrt(48 * R));
+        }
+        for (let pass = 0; pass < 2; pass++) {
+          for (let i = N - 1; i >= 0; i--) {
+            const j = (i + 1) % N, ds = this.segS[i + 1] - this.segS[i];
+            vmax[i] = Math.min(vmax[i], Math.sqrt(vmax[j] * vmax[j] + 2 * 26 * ds));
+          }
+        }
+        this.vmax = vmax;
+      },
+
+      // Point on the line at distance s (wraps), plus lateral offset.
+      _at(s, lat) {
+        const L = this.L, N = this.line.length;
+        s = ((s % L) + L) % L;
+        let lo = 0, hi = N - 1;
+        while (lo < hi) { const m = (lo + hi + 1) >> 1; if (this.segS[m] <= s) lo = m; else hi = m - 1; }
+        const i = lo, f = (s - this.segS[i]) / Math.max(0.01, this.segS[i + 1] - this.segS[i]);
+        const a = this.line[i], b = this.line[(i + 1) % N], t = this.tan[i], n = this.nrm[i];
+        return { x: a.x + (b.x - a.x) * f + n.x * (lat || 0), z: a.z + (b.z - a.z) * f + n.z * (lat || 0), i, yaw: Math.atan2(t.x, t.z), vmax: this.vmax[i] };
+      },
+
+      // Nearest point on the line to (x, z), searching around a hint index. Returns s and lateral offset.
+      _project(x, z, hint) {
+        const N = this.line.length;
+        let best = 1e18, bi = hint, bf = 0;
+        for (let k = -12; k <= 12; k++) {
+          const i = ((hint + k) % N + N) % N, a = this.line[i], t = this.tan[i];
+          const l = this.segS[i + 1] - this.segS[i];
+          const f = Math.max(0, Math.min(1, ((x - a.x) * t.x + (z - a.z) * t.z) / l));
+          const px = a.x + t.x * l * f, pz = a.z + t.z * l * f, d = (x - px) * (x - px) + (z - pz) * (z - pz);
+          if (d < best) { best = d; bi = i; bf = f; }
+        }
+        const a = this.line[bi], n = this.nrm[bi], t = this.tan[bi], l = this.segS[bi + 1] - this.segS[bi];
+        const lat = (x - (a.x + t.x * l * bf)) * n.x + (z - (a.z + t.z * l * bf)) * n.z;
+        return { i: bi, s: this.segS[bi] + l * bf, lat };
+      },
+
+      // ---- set dressing ------------------------------------------------------------------------
+      _buildDecor() {
+        const g = new THREE.Group(); g.name = 'gpDecor';
+        const N = this.line.length;
+        const box = new THREE.BoxGeometry(1, 1, 1);
+        // Barriers: low walls on both sides, red and white blocks.
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, vertexColors: false });
+        const walls = new THREE.InstancedMesh(box, wallMat, N * 2);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+        const red = new THREE.Color(0xdc2626), white = new THREE.Color(0xf8fafc), blue = new THREE.Color(0x2563eb);
+        let k = 0;
+        for (let i = 0; i < N; i++) {
+          const a = this.line[i], b = this.line[(i + 1) % N], n = this.nrm[i], l = this.segS[i + 1] - this.segS[i];
+          [-1, 1].forEach((side) => {
+            const off = (GP_HALF_W + 2.6) * side;
+            pos.set((a.x + b.x) / 2 + n.x * off, 0.55, (a.z + b.z) / 2 + n.z * off);
+            q.setFromAxisAngle(up, Math.atan2(this.tan[i].x, this.tan[i].z));
+            sc.set(0.9, 1.1, l + 0.6);
+            m4.compose(pos, q, sc); walls.setMatrixAt(k, m4);
+            walls.setColorAt(k, (i % 2) ? red : white);
+            k++;
+          });
+        }
+        walls.instanceMatrix.needsUpdate = true; if (walls.instanceColor) walls.instanceColor.needsUpdate = true;
+        g.add(walls);
+        // Curbs on the inside and outside of every real corner.
+        const curbCount = [];
+        for (let i = 0; i < N; i++) if (this.curv[i] > 1 / 90) curbCount.push(i);
+        const curbs = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), curbCount.length * 2);
+        k = 0;
+        curbCount.forEach((i) => {
+          const a = this.line[i], b = this.line[(i + 1) % N], n = this.nrm[i], l = this.segS[i + 1] - this.segS[i];
+          [-1, 1].forEach((side) => {
+            const off = (GP_HALF_W - 0.6) * side;
+            pos.set((a.x + b.x) / 2 + n.x * off, 0.09, (a.z + b.z) / 2 + n.z * off);
+            q.setFromAxisAngle(up, Math.atan2(this.tan[i].x, this.tan[i].z));
+            sc.set(1.4, 0.12, l + 0.2);
+            m4.compose(pos, q, sc); curbs.setMatrixAt(k, m4); curbs.setColorAt(k, (i % 2) ? red : white); k++;
+          });
+        });
+        curbs.instanceMatrix.needsUpdate = true; if (curbs.instanceColor) curbs.instanceColor.needsUpdate = true;
+        g.add(curbs);
+        // Start/finish: checkered strip, gantry with five lights, banner.
+        const s0 = this._at(0, 0);
+        const yaw = s0.yaw;
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32;
+        const cx = cv.getContext('2d');
+        for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { cx.fillStyle = (x + y) % 2 ? '#111' : '#fff'; cx.fillRect(x * 16, y * 16, 16, 16); }
+        const chk = new THREE.Mesh(new THREE.PlaneGeometry(GP_HALF_W * 2, 3), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
+        chk.rotation.set(-Math.PI / 2, 0, yaw + Math.PI / 2); chk.position.set(s0.x, 0.06, s0.z); g.add(chk);
+        const gantry = new THREE.Group(); gantry.position.set(s0.x, 0, s0.z); gantry.rotation.y = yaw;
+        const steel = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 });
+        [-1, 1].forEach((side) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.8, 9, 0.8), steel); p.position.set(side * (GP_HALF_W + 2), 4.5, 0); gantry.add(p); });
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(GP_HALF_W * 2 + 5, 1.6, 1), steel); beam.position.y = 8.6; gantry.add(beam);
+        const bcv = document.createElement('canvas'); bcv.width = 512; bcv.height = 64;
+        const bx = bcv.getContext('2d'); bx.fillStyle = '#dc2626'; bx.fillRect(0, 0, 512, 64); bx.fillStyle = '#fff'; bx.font = 'bold 40px "Russo One", sans-serif'; bx.textAlign = 'center'; bx.fillText('MONSTER GRAND PRIX', 256, 46);
+        const banner = new THREE.Mesh(new THREE.PlaneGeometry(GP_HALF_W * 2 + 4, 2.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bcv) }));
+        banner.position.set(0, 10.6, -0.55); banner.rotation.y = Math.PI; gantry.add(banner);  // faces the cars coming to the line
+        const banner2 = banner.clone(); banner2.position.z = 0.55; banner2.rotation.y = 0; gantry.add(banner2);
+        this.lights = [];
+        for (let i = 0; i < 5; i++) {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), new THREE.MeshBasicMaterial({ color: 0x1f2937 }));
+          m.position.set((i - 2) * 1.4, 8.6, -0.6); gantry.add(m); this.lights.push(m);
+        }
+        g.add(gantry);
+        // Grandstands along the start straight with a colourful crowd.
+        const stand = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 });
+        const crowdCols = [0xef4444, 0xfacc15, 0x22d3ee, 0xa3e635, 0xf472b6, 0xffffff, 0x60a5fa];
+        const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.9, 0.7), new THREE.MeshStandardMaterial({ color: 0xffffff }), 3 * 4 * 40);
+        k = 0;
+        [-120, -10, 100].forEach((sOff, si) => {
+          const p = this._at(sOff, -(GP_HALF_W + 9));
+          const st = new THREE.Group(); st.position.set(p.x, 0, p.z); st.rotation.y = p.yaw;
+          for (let r = 0; r < 4; r++) {
+            const step = new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 40), stand);
+            step.position.set(-r * 2.2, 0.6 + r * 1.2, 0); st.add(step);
+          }
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(11, 0.4, 42), new THREE.MeshStandardMaterial({ color: si === 1 ? 0xdc2626 : 0xf8fafc }));
+          roof.position.set(-3.4, 7.6, 0); st.add(roof);
+          g.add(st);
+          st.updateMatrixWorld(true);
+          for (let r = 0; r < 4; r++) for (let c = 0; c < 40; c++) {
+            const lp = new THREE.Vector3(-r * 2.2, 1.75 + r * 1.2, -19 + c * 0.97).applyMatrix4(st.matrixWorld);
+            m4.makeTranslation(lp.x, lp.y, lp.z); crowd.setMatrixAt(k, m4);
+            crowd.setColorAt(k, new THREE.Color(crowdCols[(r * 7 + c * 3 + si) % crowdCols.length])); k++;
+          }
+        });
+        crowd.count = k; crowd.instanceMatrix.needsUpdate = true; if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
+        g.add(crowd); this.crowd = crowd;
+        // Tyre stacks on the outside of the hairpin and the chicane.
+        const tyreMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+        let tyres = 0;
+        for (let i = 0; i < N && tyres < 60; i++) {
+          if (this.curv[i] < 1 / 40) continue;
+          const sideOut = Math.sign(this._turnSign(i)) || 1;
+          for (let h = 0; h < 3; h++) {
+            const t = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.28, 6, 12), tyreMat);
+            const p = this._at(this.segS[i], -sideOut * (GP_HALF_W + 4.2));
+            t.rotation.x = Math.PI / 2; t.position.set(p.x, 0.3 + h * 0.5, p.z); g.add(t);
+          }
+          tyres++;
+        }
+        return g;
+      },
+      _turnSign(i) {
+        const N = this.line.length, a = this.tan[(i - 1 + N) % N], b = this.tan[i];
+        return a.x * b.z - a.z * b.x;
+      },
+
+      // ---- racers -----------------------------------------------------------------------------
+      _pickRivals() {
+        const beaten = GLOBE_CITIES.filter((c) => app.clearedRegions[c.id]);
+        const pool = (beaten.length >= 2 ? beaten : GLOBE_CITIES).slice(-5);
+        while (pool.length < 5) pool.push(GLOBE_CITIES[pool.length]);
+        return pool.slice(0, 5);
+      },
+
+      setup() {
+        this.active = true; this.finished = false; this.finishOrder = []; this.wrongT = 0; this.wallCd = 0; this.lastLapShown = 0;
+        this._prep();
+        if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
+        this.decor = this._buildDecor();
+        cityWorldGroup.add(this.decor);
+        // Grid: two columns, 9 m rows behind the line. The player starts third (row 2, left).
+        const slots = [];
+        for (let r = 0; r < 3; r++) [-4.6, 4.6].forEach((lat) => slots.push({ s: -10 - r * 11 - (lat > 0 ? 5 : 0), lat }));
+        const playerSlot = 2;
+        this.racers = [];
+        const rivals = this._pickRivals();
+        let ri = 0;
+        slots.forEach((slot, idx) => {
+          if (idx === playerSlot) return;
+          const city = rivals[ri++];
+          const mesh = CityBossFactory.buildBoss3D(city.boss);
+          const ud = mesh.userData || {};
+          ['bossArrow', 'bossSkyPillar', 'bossSkyCore', 'bossGroundRing'].forEach((k2) => { if (ud[k2]) ud[k2].visible = false; });
+          const bb = new THREE.Box3().setFromObject(mesh), sz = bb.getSize(new THREE.Vector3());
+          mesh.scale.multiplyScalar(5.2 / Math.max(1, sz.z, sz.x));
+          cityWorldGroup.add(mesh);
+          const p = this._at(slot.s, slot.lat);
+          const r = { city, mesh, spec: city.boss, s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, skill: [1.03, 0.99, 0.96, 0.94, 0.91][ri - 1] || 0.95, x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i };
+          mesh.position.set(p.x, 0.04, p.z); mesh.rotation.y = p.yaw;
+          try { BossLife.attach(r); } catch (e) { r.life = null; }
+          this.racers.push(r);
+        });
+        const ps = this._at(slots[playerSlot].s, slots[playerSlot].lat);
+        app.px = ps.x; app.pz = ps.z; app.heading = ps.yaw; app.speed = 0;
+        PhysicsArena.vx = PhysicsArena.vz = 0;
+        const pr0 = this._project(app.px, app.pz, ps.i);
+        // Behind the line the projection wraps to the end of the loop: that is lap -1.
+        this.pIdx = pr0.i; this.pLap = pr0.s > this.L / 2 ? -1 : 0; this.pProg = this.pLap * this.L + pr0.s; this.pLat = pr0.lat;
+        BonusRunner.setHud(this._hudHtml());
+      },
+
+      go() {
+        this.lights.forEach((l) => l.material.color.setHex(0x22c55e));
+        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.4, rate: 1.2 });
+      },
+
+      // ---- per frame ----------------------------------------------------------------------------
+      update(dt, running) {
+        if (!this.active) return;
+        // Start lights follow the countdown: one more red each beat, all green on GO.
+        if (!running) {
+          const lit = BonusRunner.phase === 'count' ? Math.min(5, (BonusRunner.countStep + 1) * 2 - 1) : 0;
+          this.lights.forEach((l, i) => l.material.color.setHex(i < lit ? 0xef4444 : 0x1f2937));
+        }
+        const now = performance.now() * 0.001;
+        this._trackPlayer(dt, running);
+        const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
+        this.racers.forEach((r) => this._driveRacer(r, dt, running, ref, now));
+        if (running) this._ranking();
+        if (this.crowd && Math.random() < 0.3) this.crowd.position.y = Math.abs(Math.sin(now * 9)) * 0.12;
+        BonusRunner.setHud(this._hudHtml(), this.wrongT > 1.2);
+      },
+
+      _trackPlayer(dt, running) {
+        const pr = this._project(app.px, app.pz, this.pIdx);
+        const N = this.line.length;
+        // Lap counting: crossing the line forward adds a lap, backwards takes it away.
+        if (this.pIdx > N - 15 && pr.i < 15) this.pLap++;
+        else if (this.pIdx < 15 && pr.i > N - 15) this.pLap--;
+        this.pIdx = pr.i; this.pLat = pr.lat;
+        this.pProg = this.pLap * this.L + pr.s;
+        // Wrong-way warning.
+        const t = this.tan[pr.i], fwd = Math.sin(app.heading) * t.x + Math.cos(app.heading) * t.z;
+        if (running && app.speed > 8 && fwd < -0.3) this.wrongT += dt; else this.wrongT = Math.max(0, this.wrongT - dt * 2);
+        if (!running || this.finished) return;
+        const lap = Math.floor(this.pProg / this.L) + 1;
+        if (lap > this.lastLapShown && lap >= 2 && lap <= GP_LAPS) {
+          this.lastLapShown = lap;
+          const en = app.lang === 'en';
+          FirstRun.callout(lap === GP_LAPS ? (en ? 'FINAL LAP!' : '마지막 바퀴!') : `LAP ${lap}/${GP_LAPS}`, '', lap === GP_LAPS ? '#f97316' : '#facc15');
+          SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
+        }
+        if (this.pProg >= GP_LAPS * this.L) {
+          this.finished = true;
+          this.finishOrder.push('player');
+          this.place = this.finishOrder.length;
+          setTimeout(() => { if (BonusRunner.active === this) BonusRunner.finish(true); }, 900);
+        }
+      },
+
+      // Barriers: the car is pushed back onto the track and loses some speed. Runs after physics.
+      afterPhysics(dt) {
+        if (!this.active || this.pLat == null) return;
+        if (this.wallCd > 0) this.wallCd -= dt;
+        const pr = this._project(app.px, app.pz, this.pIdx), lim = GP_HALF_W + 1.4;
+        if (Math.abs(pr.lat) > lim) {
+          const n = this.nrm[pr.i], over = Math.abs(pr.lat) - lim, sg = Math.sign(pr.lat);
+          app.px -= n.x * over * sg; app.pz -= n.z * over * sg;
+          const vn = PhysicsArena.vx * n.x + PhysicsArena.vz * n.z;
+          if (vn * sg > 0) { PhysicsArena.vx -= n.x * vn * 1.3; PhysicsArena.vz -= n.z * vn * 1.3; }
+          if (this.wallCd <= 0 && Math.abs(app.speed) > 12) {
+            this.wallCd = 0.5;
+            app.speed *= 0.82;
+            FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px + n.x * sg, 0.8, app.pz + n.z * sg, 0xdc2626, 0xf8fafc, 4);
+            SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.5, false);
+            FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.25);
+          }
+        }
+        // Contact with rivals: shove apart, trade a little speed, no damage.
+        this.racers.forEach((r) => {
+          const dx = app.px - r.x, dz = app.pz - r.z, d = Math.hypot(dx, dz);
+          if (d < 4.4 && d > 0.01) {
+            const push = (4.4 - d) / 2, ux = dx / d, uz = dz / d;
+            app.px += ux * push; app.pz += uz * push;
+            r.lat -= (ux * this.nrm[r.idx].x + uz * this.nrm[r.idx].z) * push;
+            if (r.bumpCd <= 0) {
+              r.bumpCd = 0.6;
+              const ahead = (r.s > this.pProg);
+              r.v *= ahead ? 0.92 : 1.0; app.speed *= ahead ? 0.97 : 0.95;
+              FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px - ux * 2, 1, app.pz - uz * 2, 0xfacc15, 0xffffff, 3);
+              SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);
+            }
+          }
+        });
+      },
+
+      _driveRacer(r, dt, running, ref, now) {
+        if (r.bumpCd > 0) r.bumpCd -= dt;
+        if (running && !r.done) {
+          const here = this._at(r.s, 0);
+          const look = this._at(r.s + 25 + r.v * 0.6, 0);
+          // Speed: the slower of the corner here and the corner ahead, scaled to the player's mount.
+          const scale = ref / 70;
+          let want = Math.min(here.vmax, look.vmax) * scale * r.skill;
+          want = Math.min(want, ref * 1.06 * r.skill);
+          // Keep the race together: ease off when far ahead of the player, push when far behind.
+          const gap = r.s - this.pProg;
+          if (gap > 90) want *= 0.9; else if (gap < -90) want *= 1.12; else if (gap < -30) want *= 1.05;
+          if (this.finished) want *= 0.85;
+          const acc = want > r.v ? 13 : 24;
+          r.v += Math.max(-acc * dt, Math.min(acc * dt, want - r.v));
+          // Lanes: drift to the inside of the next corner, dodge a racer right ahead.
+          const turn = this._turnSign(look.i);
+          let laneT = Math.abs(this.curv[look.i]) > 1 / 120 ? -Math.sign(turn) * 6 : r.laneT;
+          const blockers = this.racers.concat([{ s: this.pProg, lat: this.pLat || 0, isP: true }]);
+          blockers.forEach((o) => {
+            if (o === r) return;
+            const ds = (o.s - r.s);
+            if (ds > 0 && ds < 14 && Math.abs((o.lat || 0) - r.lat) < 4.5) laneT = (o.lat || 0) > 0 ? (o.lat || 0) - 6.5 : (o.lat || 0) + 6.5;
+          });
+          laneT = Math.max(-GP_HALF_W + 2.5, Math.min(GP_HALF_W - 2.5, laneT));
+          r.lat += Math.max(-5 * dt, Math.min(5 * dt, laneT - r.lat));
+          r.s += r.v * dt;
+          if (r.s >= GP_LAPS * this.L && !r.done) { r.done = true; this.finishOrder.push(r); }
+        } else if (r.done) {
+          r.v = Math.max(0, r.v - 10 * dt); r.s += r.v * dt;
+        }
+        const p = this._at(r.s, r.lat);
+        r.idx = p.i;
+        let dy = p.yaw - r.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+        r.yaw += dy * Math.min(1, dt * 8);
+        r.x = p.x; r.z = p.z;
+        r.mesh.position.set(p.x, 0.04, p.z); r.mesh.rotation.y = r.yaw;
+        if (r.life) { try { BossLife.animate(r, dt, now); } catch (e) { r.life = null; } }
+        if (r.mesh.userData.wheels) r.mesh.userData.wheels.forEach((w) => { w.rotation.x += r.v * dt * 0.8; });
+        if (r.v > 30 && Math.random() < 0.05) FXPool.spawnDriftPuff(p.x - Math.sin(r.yaw) * 3, 0.3, p.z - Math.cos(r.yaw) * 3, 0xe5e7eb);
+      },
+
+      _ranking() {
+        const all = this.racers.map((r) => ({ prog: r.done ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf(r) : r.s, p: false }));
+        all.push({ prog: this.finished ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf('player') : this.pProg, p: true });
+        all.sort((a, b) => b.prog - a.prog);
+        this.pos = all.findIndex((x) => x.p) + 1;
+      },
+
+      _hudHtml() {
+        const en = app.lang === 'en';
+        const lap = Math.max(1, Math.min(GP_LAPS, Math.floor(Math.max(0, this.pProg) / Math.max(1, this.L)) + 1));
+        const pos = this.pos || 3, n = this.racers.length + 1;
+        const ord = en ? (['', '1st', '2nd', '3rd'][pos] || `${pos}th`) : `${pos}위`;
+        const wrong = this.wrongT > 1.2 ? `<span class="bh-val" style="color:#fecaca">${en ? '⚠ WRONG WAY' : '⚠ 역주행!'}</span>` : '';
+        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${wrong}`;
+      },
+
+      result(success) {
+        const en = app.lang === 'en';
+        this._ranking();
+        const place = this.finished ? this.place : this.pos || 6;
+        const stars = place === 1 ? 3 : (place === 2 ? 2 : (place === 3 ? 1 : 0));
+        const ord = en ? (['', '1st', '2nd', '3rd'][place] || `${place}th`) : `${place}위`;
+        return {
+          stars,
+          stamp: place === 1 ? (en ? 'CHAMPION!' : '우승!') : (stars ? (en ? 'PODIUM!' : '시상대!') : (en ? 'NICE RACE' : '좋은 경기!')),
+          value: `🏁 ${ord}${this.finished ? '' : (en ? ' (time up)' : ' (시간 종료)')}`,
+          note: place === 1 ? (en ? '🏆 Grand Prix champion! Spend the stars in the garage.' : '🏆 그랑프리 챔피언! 별로 정비소에서 파츠를 사세요.') : (en ? 'The podium earns stars for the garage.' : '시상대에 오르면 정비소에서 쓸 별을 받아요.'),
+          rules: en ? ['Finish 3rd or better', 'Finish 2nd or better', 'Win the race'] : ['3위 안에 들기', '2위 안에 들기', '1위로 우승'],
+          reward: null
+        };
+      },
+
+      cleanup() {
+        this.active = false;
+        this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
+        this.racers = [];
+        if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
+        this.decor = null; this.pLat = null;
+      }
+    };
     // =========================================================================
     // 9. GlobeRun v6 MASTER LOOP:
     //    - Villain Rampage Demo -> Hero Mount Signature Roar (`부르릉!`)
@@ -17280,7 +18001,7 @@
         // The final battle ends the tour; clearing the last regular city leads to it instead.
         if (app.activeCity && app.activeCity.isFinal) {
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
-          openGrandEndingCreditsModal();
+          Story.playOnce('ending', openGrandEndingCreditsModal);
           return;
         }
       }
@@ -19738,6 +20459,7 @@
       }
 
       PhysicsArena.stepPhysics(dt, mount, steer, env);
+      if (GrandPrix.active) GrandPrix.afterPhysics(dt);
       if (app.mode !== 'driving') return;
 
       const kmh = Math.max(0, Math.round(Math.abs(app.speed) / KMH_TO_MPS));

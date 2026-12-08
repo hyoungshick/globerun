@@ -428,13 +428,14 @@
         ]
       };
 
-    // Bonus stage (once, after the fifth city): the monster chases YOU; survive the clock.
+    // Bonus stage (once, after the 11th city): the Cryo Titan itself chases YOU; survive the clock.
+    // Story: the hero meets the final boss early and can only run (see tools/story/story_lines.py).
     const BONUS_CITY = {
-        id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'clear', stageSec: 32,
-        flag: '💨', name: '보너스: 몬스터 탈출', nameEn: 'Bonus: Monster Escape', lat: 36.46, lon: -116.87, utcOffsetH: -8,
+        id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 34,
+        flag: '❄️', name: '보너스: 타이탄 탈출', nameEn: 'Bonus: Escape the Titan', lat: 36.46, lon: -116.87, utcOffsetH: -8,
         heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'palm_tree',
-        groundHex: 0xd9a066, taxiHex: 0xf97316, busHex: 0xeab308,
-        boss: { kind: 'monster_cab', cityTheme: 'desert_rhino', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🦏', name: '사막 폭주 코뿔소 트럭', nameEn: 'Desert Rhino Truck', primaryHex: 0xb45309, accentHex: 0xfacc15, baseMps: 30, spdPct: 95, armPct: 90 },
+        groundHex: 0xd9c7a8, taxiHex: 0x38bdf8, busHex: 0x6366f1,
+        boss: Object.assign({}, FINAL_CITY.boss, { isFinal: false, emoji: '🧊', name: '크라이오 타이탄', nameEn: 'Cryo Titan' }),
         attractions: [
           { kind: 'hansando_lighthouse', icon: '🏜️', name: '사막 관측소', nameEn: 'Desert Station', x: 150, z: -90 }
         ]

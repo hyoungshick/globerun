@@ -24,6 +24,9 @@ const parts = [
   '05j_static_batcher.js',
   '05k_first_run.js',
   '05l_parts.js',
+  '05m_story_data.js',
+  '05n_story_player.js',
+  '05o_grand_prix.js',
   '06_live_api_gameloop_bootstrap.js'
 ];
 
