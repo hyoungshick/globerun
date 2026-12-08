@@ -400,3 +400,10 @@ All three sweeps now pass every check with no errors and no overlaps.
 ### Globe touch rotation
 - Root cause of the sluggish globe on phones: `body` ended up with `touch-action: manipulation`, so the browser claimed a swipe for panning and sent `pointercancel` after the first move. Only a few pixels of each swipe reached the globe. `#viewport3D` and its canvas now use `touch-action: none`.
 - `GlobeSpin`: the drag scale comes from the globe's on-screen radius (a swipe across the globe turns it about 180°), it follows the finger almost 1:1, a flick keeps spinning and slows smoothly (capped at about half a turn), a finger that stops before lifting does not fling, `pointercancel` ends the drag cleanly, and the idle spin waits 2.5 s after you let go.
+
+### First run (src/05k_first_run.js)
+Until the first city is conquered:
+- The chase is softer: monster HP x0.78, speed x0.92, dodges x0.75, slower moves and weapons, 30% less traffic. Measured with `sim.py 6 0 <all mounts> casual`: first-city wins went from about half to 29/30. Novice bot: about 1/3.
+- Last stand: the first time the hearts run out in a run, the player gets one heart back with a big "한 번 더!" call (once per run).
+- The first win shows a full-screen "첫 도시 정복!" celebration with confetti over the result card.
+`StageDifficulty.current()` and the traffic setup pass through `FirstRun.soften()`, which does nothing once any city is cleared.
