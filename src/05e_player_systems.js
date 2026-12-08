@@ -219,8 +219,8 @@
 
     const MOUNT_SKILLS = {
       car: {
-        icon: '🔥', cd: 12, ko: '니트로 램', en: 'Nitro Ram',
-        descKo: 'BP 없이 즉시 니트로, 그동안 몬스터 타격 1.5배', descEn: 'Free nitro burst; boss hits deal 1.5x meanwhile',
+        icon: '🔥', cd: 12, ko: '니트로 견인', en: 'Nitro Tow',
+        descKo: '앞쪽 몬스터를 붙잡아 2.5초 감속, 그동안 타격 1.5배', descEn: 'Hooks the monster ahead: slowed 2.5s, your hits deal 1.5x',
         passiveKo: '최고 속도 1위, 드리프트로 BP 빠르게 충전', passiveEn: 'Top speed king, drifting charges BP fast',
         statKo: '속도 ★★★★★  체력 ★★★  회피 ★★★', statEn: 'Speed ★★★★★  Armor ★★★  Agility ★★★'
       },
@@ -231,8 +231,8 @@
         statKo: '속도 ★★★  체력 ★★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★★  Agility ★★★★★'
       },
       horse: {
-        icon: '🌠', cd: 9, ko: '천마 도약', en: 'Sky Leap',
-        descKo: '차량을 뛰어넘는 대도약, 착지하며 가속', descEn: 'Huge leap over traffic, lands with a burst',
+        icon: '🌠', cd: 9, ko: '천마 낙하', en: 'Sky Strike',
+        descKo: '하늘 높이 뛰어올라 내리찍기, 착지 충격파로 몬스터 기절', descEn: 'Leaps high and slams down; the landing shockwave stuns the monster',
         passiveKo: '도로 밖 감속 없음, 점프가 가장 멀리 감', passiveEn: 'No off-road slowdown, longest jumps',
         statKo: '속도 ★★★★  체력 ★★★  회피 ★★★★', statEn: 'Speed ★★★★  Armor ★★★  Agility ★★★★'
       },
@@ -261,18 +261,13 @@
 
       reset() {
         RamCombo.reset();
-        this.cdLeft = 3; this.ramTimer = 0; this.bulldozeTimer = 0;
+        this.cdLeft = 0; this.ramTimer = 0; this.bulldozeTimer = 0; this.dodgeT = 0; this.dodgeDir = 0; this.dodgeAngle = 0;
         this._setGhost(false); this.ghostTimer = 0;
         this.syncButton();
       },
 
       damageMult() {
         let m = this.ramTimer > 0 ? 1.5 : 1;
-        if (this.perfectT > 0) m *= 1.25;
-        if (this.sideRamT > 0) {
-          m *= 1.6; this.sideRamT = 0;
-          FXPool.addFloatingText(app.lang === 'en' ? '💥 SIDE RAM!' : '💥 측면 박치기!', '#f97316');
-        }
         return m;
       },
 
@@ -288,13 +283,27 @@
         });
       },
       ghosting() { return this.ghostTimer > 0; },
-      // Car core II: a monster hit during Nitro Ram refunds half the cooldown (once per use).
+      // Car core II: a monster hit during Nitro Tow refunds a third of the gauge (once per use).
       onBossRam() {
         if (app.mountId === 'car' && this.ramTimer > 0 && !this._ramRefund && Parts.core('car') >= 2) {
           this._ramRefund = true;
-          this.cdLeft *= 0.5;
+          app.boostGauge = Math.min(100, (app.boostGauge || 0) + 34);
           FXPool.addFloatingText(app.lang === 'en' ? '🔥 NITRO REFUND!' : '🔥 니트로 재충전!', '#fb923c');
         }
+      },
+      // ---- One gauge for everything: chase actions fill it, dodges and dashes spend it ----
+      gain(n, x, z) {
+        if (app.mode !== 'driving' || n <= 0) return;
+        if (app.superDashTimer > 0) return;  // the super dash drains it
+        const before = app.boostGauge || 0;
+        app.boostGauge = Math.min(100, before + n);
+        const el = document.getElementById('mJumpBtn');
+        if (el) { el.classList.remove('gauge-gain'); void el.offsetWidth; el.classList.add('gauge-gain'); }
+        if (before < 99.5 && app.boostGauge >= 99.5) this._readyCue();
+      },
+      _readyCue() {
+        if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 2.0 });
+        ['mJumpBtn', 'hudSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { el.classList.remove('skill-fired'); void el.offsetWidth; el.classList.add('skill-fired'); } });
       },
       bulldozing() { return this.bulldozeTimer > 0; },
 
@@ -302,12 +311,6 @@
         if (app.mode !== 'driving' || app.paused) return;
         if (app.phase === 'countdown' || app.phase === 'warning') return;
         const d = this.def();
-        if (this.cdLeft > 0) {
-          SoundStudio.playBoostEmptyClick();
-          return;
-        }
-        const cdBase = (app.mountId === 'horse' && Parts.core('horse') >= 1) ? 7 : d.cd;
-        this.cdLeft = perfect ? cdBase * 0.65 : cdBase;
         this._ramRefund = false;
         if (perfect) {
           this.perfectT = 3.0;
@@ -322,12 +325,20 @@
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
         const m = MOUNTS[app.mountId];
         switch (app.mountId) {
-          case 'car':
-            app.boostTimer = Math.max(app.boostTimer, Parts.core('car') >= 1 ? 2.6 : 1.6);
-            this.ramTimer = Parts.core('car') >= 1 ? 2.9 : 1.9;
-            FeelFX.boostStart(false);
+          case 'car': {
+            // Nitro Tow: hooks a monster in front and drags its speed down.
+            this.ramTimer = Parts.core('car') >= 1 ? 3.5 : 2.5;
+            const b = world.boss;
+            if (b && !b.defeated) {
+              const dx = b.x - app.px, dz = b.z - app.pz, d2 = Math.hypot(dx, dz) || 1;
+              if (d2 < 60 && (dx * fx + dz * fz) / d2 > 0.3) {
+                b.towT = this.ramTimer;
+                FXPool.addFloatingText(app.lang === 'en' ? '🔗 HOOKED!' : '🔗 붙잡았다!', '#fb923c');
+              }
+            }
             SfxBank.play('lowboom_1', { gain: 0.4, rate: 1.3 });
             break;
+          }
           case 'bike':
             this.ghostTimer = Parts.core('bike') >= 1 ? 4.5 : 3.0;
             this.weaveId = (this.weaveId || 0) + 1;
@@ -335,14 +346,14 @@
             SfxBank.play('forcefield_0', { gain: 0.45, rate: 1.5 });
             break;
           case 'horse':
-            PhysicsArena.vy = (m.jumpVel || 14) * 1.15;
+            PhysicsArena.vy = (m.jumpVel || 14) * 1.35;
             PhysicsArena.grounded = false;
             app.speed = Math.min(m.boostKmh * KMH_TO_MPS, Math.abs(app.speed) + 9);
             PhysicsArena.vx = fx * app.speed; PhysicsArena.vz = fz * app.speed;
             app.boostTimer = Math.max(app.boostTimer, 0.9);
             FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfde68a, 6);
             SoundStudio.playJumpSpring();
-            this.leapArmed = Parts.core('horse') >= 2 ? 1 : 0;
+            this.leapArmed = 1;
             break;
           case 'hippo':
             this.bulldozeTimer = Parts.core('hippo') >= 1 ? 4.0 : 3.0;
@@ -369,69 +380,95 @@
       },
 
       // Inputs (one action button + arrows):
-      //  - Skill: hold ◀ and ▶ together and press the action button (keyboard: ← → + SPACE).
-      //    Holding both arrows cancels steering, so jumping while turning never fires the skill by accident.
-      //    Done at the top of a jump (|vy| < 1.6) it is a PERFECT: stronger and 35% of the cooldown refunded.
-      //  - Side dash: double-tap a steering direction (within 260 ms). Dodges sideways with a short
-      //    i-frame and makes the next side contact with the monster a SIDE RAM (x1.6 damage).
+      //  - Tap = jump, tap twice and hold = dash; dashing on a FULL gauge also fires the mount skill.
+      //  - Double-tap a steering direction (within 260 ms) = dodge roll that way. It costs 10% of the
+      //    gauge and makes you immune to monster attacks for 0.4 s. Rolling just before a hit lands is a
+      //    PERFECT dodge: brief slow motion, a gold flash, 25% back and a 1 s opening on the monster.
       // Press times come from the input events themselves, so frame rate never widens the window.
-      _lastSide: null, _lastSideAt: -1e9, sideCd: 0, sideRamT: 0, perfectT: 0,
+      _lastSide: null, _lastSideAt: -1e9, perfectT: 0, dodgeT: 0, dodgeDir: 0, dodgeAngle: 0, _dodgePerfect: false,
       noteSteerPress(side) {
         const now = performance.now();
         if (this._lastSide === side && now - this._lastSideAt <= 260) {
           this._lastSideAt = -1e9;
-          this.sideDash(side === 'left' ? 1 : -1);
+          this.dodge(side === 'left' ? 1 : -1);
           return;
         }
         this._lastSide = side; this._lastSideAt = now;
       },
 
-      sideDash(dir) {
+      dodging() { return this.dodgeT > 0; },
+      // Car: a full barrel roll; animals: a sideways lean while they hop.
+      dodgeRoll() {
+        if (this.dodgeT <= 0) return 0;
+        if (app.mountId === 'car' || app.mountId === 'bike') return this.dodgeAngle;
+        return Math.sin((1 - this.dodgeT / 0.4) * Math.PI) * 0.6 * this.dodgeDir;
+      },
+
+      dodge(dir) {
         if (app.mode !== 'driving' || app.paused || app.phase === 'countdown' || app.phase === 'warning') return;
-        // Not ready (cooldown) or too slow: a short dry click so the double tap is never silently ignored.
-        if (this.sideCd > 0 || Math.abs(app.speed) < 6) { SoundStudio.playBoostEmptyClick(); return; }
-        this.sideCd = 1.1; this.sideRamT = 0.55;
+        if (this.dodgeT > 0) return;
+        if ((app.boostGauge || 0) < 10 || Math.abs(app.speed) < 4) { SoundStudio.playBoostEmptyClick(); return; }
+        app.boostGauge = Math.max(0, app.boostGauge - 10);
+        this.dodgeT = 0.4; this.dodgeDir = dir; this.dodgeAngle = 0; this._dodgePerfect = false;
         const h = app.heading, lx = Math.cos(h), lz = -Math.sin(h);
-        PhysicsArena.impVx += lx * dir * 17; PhysicsArena.impVz += lz * dir * 17;
-        app.invulnTimer = Math.max(app.invulnTimer, 0.35);
+        PhysicsArena.impVx += lx * dir * 16; PhysicsArena.impVz += lz * dir * 16;
+        if (PhysicsArena.grounded && app.mountId !== 'car') { PhysicsArena.vy = Math.max(PhysicsArena.vy, 4.5); PhysicsArena.grounded = false; }
         for (let i = 0; i < 4; i++) FXPool.spawnDriftPuff(app.px - lx * dir * i * 0.8, 0.5, app.pz - lz * dir * i * 0.8, 0xbae6fd);
         SoundStudio.playSlipstreamWhoosh();
-        FXPool.addFloatingText(dir > 0 ? (app.lang === 'en' ? '⇠ SIDE DASH' : '⇠ 측면 대시') : (app.lang === 'en' ? 'SIDE DASH ⇢' : '측면 대시 ⇢'), '#67e8f9');
-        CoachTutorial.notify('side');
+        CoachTutorial.notify('dodge');
+      },
+
+      // A monster attack passed through the roll.
+      onDodged(src) {
+        if (this._dodgePerfect) return;
+        if (this.dodgeT < 0.05) return;
+        this._dodgePerfect = true;
+        app.reflexSlowTimer = Math.max(app.reflexSlowTimer || 0, 0.25);
+        FeelFX.flash = Math.max(FeelFX.flash, 0.22); FeelFX.flashColor.setHex(0xfde047);
+        if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 2.2 });
+        FXPool.spawnShockwave(app.px, Math.max(0.3, app.py), app.pz, 0xfde047, 5);
+        this.gain(25);
+        const b = world.boss;
+        if (b && !b.defeated) { b.stunTimer = Math.max(b.stunTimer || 0, 1.0); if (b.life) b.life.stallT = Math.max(b.life.stallT || 0, 1.0); }
+        app.telemetry.perfectDodges = (app.telemetry.perfectDodges || 0) + 1;
       },
 
       chordHeld() { return (app.touch.left && app.touch.right) || (app.keys.left && app.keys.right); },
 
       // Action button with both arrows held. On cooldown it falls through to a normal jump.
-      tryChordSkill(vy, airborne) {
-        if (app.mode !== 'driving' || this.cdLeft > 0) return false;
-        this.activate(airborne && Math.abs(vy) <= 1.6);
-        return this.cdLeft > 0;
-      },
+      tryChordSkill() { return false; },
 
       // UI cue while airborne: 0 = not at apex, 1 = in the skill window, 2 = perfect.
       apexState() {
-        if (app.mode !== 'driving' || this.cdLeft > 0 || PhysicsArena.grounded || app.py < 0.6) return 0;
+        if (app.mode !== 'driving' || (app.boostGauge || 0) < 99.5 || PhysicsArena.grounded || app.py < 0.6) return 0;
         const v = Math.abs(PhysicsArena.vy);
         return v <= 1.6 ? 2 : (v <= 3.8 ? 1 : 0);
       },
 
       update(dt) {
         RamCombo.update(dt);
-        if (this.sideCd > 0) this.sideCd = Math.max(0, this.sideCd - dt);
-        if (this.sideRamT > 0) this.sideRamT = Math.max(0, this.sideRamT - dt);
+        if (this.dodgeT > 0) {
+          this.dodgeT = Math.max(0, this.dodgeT - dt);
+          this.dodgeAngle = (1 - this.dodgeT / 0.4) * Math.PI * 2 * this.dodgeDir;
+          if (this.dodgeT <= 0) this.dodgeAngle = 0;
+        }
+        // Tailing the monster closely charges the gauge.
+        const tb = world.boss;
+        if (app.mode === 'driving' && app.phase === 'chase' && tb && !tb.defeated && Math.abs(app.speed) > 10 &&
+            Math.hypot(tb.x - app.px, tb.z - app.pz) < 15) this.gain(4 * dt);
         if (this.perfectT > 0) this.perfectT = Math.max(0, this.perfectT - dt);
         this._apexCue();
-        if (this.cdLeft > 0) this.cdLeft = Math.max(0, this.cdLeft - dt);
         if (this.ramTimer > 0) this.ramTimer -= dt;
         // Horse core II: the leap lands with a shockwave that slows a nearby monster.
         if (this.leapArmed === 1 && !PhysicsArena.grounded) this.leapArmed = 2;
         else if (this.leapArmed === 2 && PhysicsArena.grounded) {
           this.leapArmed = 0;
-          FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfacc15, 14);
+          const big = Parts.core('horse') >= 2;
+          FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfacc15, big ? 20 : 14);
+          FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.5);
           const b = world.boss;
-          if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < 28) {
-            b.stunTimer = Math.max(b.stunTimer || 0, 0.7);
+          if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < (big ? 40 : 28)) {
+            b.stunTimer = Math.max(b.stunTimer || 0, Parts.core('horse') >= 1 ? 1.6 : 1.1);
             FXPool.addFloatingText(app.lang === 'en' ? '🌠 SHOCKWAVE!' : '🌠 착지 충격파!', '#fde047');
           }
         }
@@ -465,16 +502,17 @@
 
       syncButton() {
         const d = this.def();
-        const pct = this.cdLeft > 0 ? (1 - this.cdLeft / d.cd) * 100 : 100;
+        const g = Math.max(0, Math.min(100, app.boostGauge || 0)), ready = g >= 99.5;
+        const pct = g;
         ['hudSkillBtn', 'mSkillBtn'].forEach((id) => {
           const el = document.getElementById(id);
           if (!el) return;
           const icon = el.querySelector('[data-skill-icon]');
           if (icon) icon.textContent = d.icon;
           el.style.setProperty('--cd', `${pct.toFixed(1)}%`);
-          el.classList.toggle('skill-ready', this.cdLeft <= 0);
+          el.classList.toggle('skill-ready', ready);
           const lab = el.querySelector('[data-skill-cd]');
-          if (lab) lab.textContent = this.cdLeft > 0 ? Math.ceil(this.cdLeft) : (app.lang === 'en' ? d.en : d.ko);
+          if (lab) lab.textContent = ready ? (app.lang === 'en' ? d.en : d.ko) : `${Math.floor(g)}%`;
         });
       }
     };
@@ -577,14 +615,14 @@
         if (!this.active) return;
         if (this.step === 1 && evt === 'jump') this._next();
         else if (this.step === 2 && evt === 'dash') this._next();
-        else if (this.step === 3 && evt === 'skill') this._next();
+        else if (this.step === 3 && evt === 'dodge') this._next();
       },
 
       _next() {
         this.step++; this.t = 0; this.scale = 1;
         SoundStudio.playUiConfirmSweep();
         if (this.step === 2) app.boostGauge = Math.max(app.boostGauge, 45);
-        if (this.step === 3) MountSkills.cdLeft = 0;
+        if (this.step === 3) app.boostGauge = Math.max(app.boostGauge, 40);
         if (this.step > 4) { this.finish(); return; }
         this._render();
       },

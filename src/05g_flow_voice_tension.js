@@ -930,7 +930,7 @@
         root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
-        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
+        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
       },
 
@@ -997,8 +997,8 @@
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, okT: 0, props: [], prevCity: null, seenL: 0, seenR: 0, dummyHp0: 0,
       // One skill per step, one try each. Gas is only taught when it is not automatic.
-      ALL_STEPS: ['gas', 'steer', 'jump', 'dash', 'skill', 'monster'],
-      STEPS: ['steer', 'jump', 'dash', 'skill', 'monster'],
+      ALL_STEPS: ['gas', 'steer', 'jump', 'dash', 'dodge', 'monster'],
+      STEPS: ['steer', 'jump', 'dash', 'dodge', 'monster'],
       name() { return this.STEPS[this.step]; },
 
       done() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
@@ -1052,7 +1052,7 @@
           steer: { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left and right' : '좌우로 방향 바꾸기' },
           jump: { b: touch ? '🔴' : 'SPACE', m: en ? 'Tap once: jump the bar' : '한 번 톡: 장애물 점프' },
           dash: { b: touch ? '🔴🔴' : 'SPACE ×2', m: en ? 'Tap twice and hold: dash into the crates' : '두 번 누르고 꾹: 대시로 상자 부수기' },
-          skill: { b: touch ? '◀▶ + 🔴' : '←→ + SPACE', m: en ? `Hold ◀▶ together, tap ${touch ? '🔴' : 'SPACE'}: ${sk.icon} skill` : `◀▶ 함께 누른 채 ${touch ? '🔴' : 'SPACE'}: ${sk.icon} 기술` },
+          dodge: { b: touch ? '◀◀ ▶▶' : '←← →→', m: en ? 'Tap a direction twice: dodge roll' : '방향 두 번 톡: 옆으로 구르기' },
           monster: { b: '💥', m: en ? 'Chase the monster and ram it' : '몬스터를 쫓아가 들이받기' }
         };
         return T[this.name()];
@@ -1112,7 +1112,7 @@
         this.step = i; this.t = 0; this.round = 0;
         this._clearProps();
         const name = this.name();
-        const key = { gas: 'tut_gas', steer: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', skill: 'tut_skill2' }[name];
+        const key = { gas: 'tut_gas', steer: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
         if (i > 0 && key) setTimeout(() => {
           if (!this.active || this.step !== i) return;
           if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
@@ -1125,8 +1125,8 @@
         } else if (name === 'dash') {
           app.boostGauge = Math.max(app.boostGauge, 80);
           this._placeCrates();
-        } else if (name === 'skill') {
-          MountSkills.cdLeft = 0;
+        } else if (name === 'dodge') {
+          app.boostGauge = Math.max(app.boostGauge, 50);
         } else if (name === 'monster') {
           this._startMonster();
         }
@@ -1167,7 +1167,8 @@
       _startMonster() {
         const b = StageFlow.boss;
         if (world.boss) { world.boss = null; if (b && b.mesh) b.mesh.visible = false; }
-        FirstRun.callout(app.lang === 'en' ? 'MONSTER!' : '몬스터 등장!', app.lang === 'en' ? 'Chase it and ram it' : '쫓아가서 들이받아요', '#f97316');
+        FirstRun.callout(app.lang === 'en' ? 'MONSTER!' : '몬스터 등장!', app.lang === 'en' ? 'Ram it. Full gauge? Dash for your skill' : '들이받기! 게이지 MAX면 대시로 기술', '#f97316');
+        app.boostGauge = 100; MountSkills._readyCue();
         if (!HQVoice.say('tut_monster', { prio: 2, cd: 0 })) HQVoice.say('warning', { prio: 2, cd: 0 });
         this.monsterT = 0; this.monsterLive = false;
       },
@@ -1273,7 +1274,7 @@
         if (!this.active || this.okT > 0) return;
         const n = this.name();
         if (n === 'jump' && evt === 'jump') this._ok();
-        else if (n === 'skill' && evt === 'skill') this._ok();
+        else if (n === 'dodge' && evt === 'dodge') this._ok();
       },
 
       update(rawDt) {
@@ -1297,8 +1298,8 @@
           if (left && !right) this.seenL += rawDt;
           if (right && !left) this.seenR += rawDt;
           if (this.seenL > 0.25 && this.seenR > 0.25) this._ok();
-        } else if (n === 'skill') {
-          MountSkills.cdLeft = Math.min(MountSkills.cdLeft, 1.2);  // keep retrying cheap
+        } else if (n === 'dodge') {
+          if (app.boostGauge < 20) app.boostGauge = 50;  // keep retrying cheap
         } else if (n === 'dash') {
           if (app.boostGauge < 40 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 80;
           const p = this.cratePos;
@@ -1326,8 +1327,7 @@
           }
           return;  // the practice chase has no time limit
         }
-        if (this.t > 25 && n !== 'skill') this._ok();  // never leave anyone stuck
-        if (this.t > 40 && n === 'skill') this._ok();
+        if (this.t > 25) this._ok();  // never leave anyone stuck
       },
 
       finish() {

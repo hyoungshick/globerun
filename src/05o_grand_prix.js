@@ -53,7 +53,7 @@
           const area = Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2;
           const R = area > 1e-3 ? (ab * bc * ca) / (4 * area) : 9999;
           this.curv[i] = 1 / R;
-          vmax[i] = Math.min(999, Math.sqrt(48 * R));
+          vmax[i] = Math.min(999, Math.sqrt(70 * R));
         }
         for (let pass = 0; pass < 2; pass++) {
           for (let i = N - 1; i >= 0; i--) {
@@ -231,7 +231,7 @@
           mesh.scale.multiplyScalar(5.2 / Math.max(1, sz.z, sz.x));
           cityWorldGroup.add(mesh);
           const p = this._at(slot.s, slot.lat);
-          const r = { city, mesh, spec: city.boss, s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, skill: [1.03, 0.99, 0.96, 0.94, 0.91][ri - 1] || 0.95, x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i };
+          const r = { city, mesh, spec: city.boss, s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, skill: [1.06, 1.03, 1.0, 0.97, 0.94][ri - 1] || 0.98, x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i };
           mesh.position.set(p.x, 0.04, p.z); mesh.rotation.y = p.yaw;
           try { BossLife.attach(r); } catch (e) { r.life = null; }
           this.racers.push(r);
@@ -306,7 +306,7 @@
           if (vn * sg > 0) { PhysicsArena.vx -= n.x * vn * 1.3; PhysicsArena.vz -= n.z * vn * 1.3; }
           if (this.wallCd <= 0 && Math.abs(app.speed) > 12) {
             this.wallCd = 0.5;
-            app.speed *= 0.82;
+            app.speed *= 0.7;
             FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px + n.x * sg, 0.8, app.pz + n.z * sg, 0xdc2626, 0xf8fafc, 4);
             SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.5, false);
             FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.25);
@@ -338,13 +338,27 @@
           // Speed: the slower of the corner here and the corner ahead, scaled to the player's mount.
           const scale = ref / 70;
           let want = Math.min(here.vmax, look.vmax) * scale * r.skill;
-          want = Math.min(want, ref * 1.06 * r.skill);
-          // Keep the race together: ease off when far ahead of the player, push when far behind.
+          want = Math.min(want, ref * 1.1 * r.skill);
+          // Nitro bursts: every rival fires one now and then (flames out the back).
+          r.nitroCd = (r.nitroCd == null ? 4 + Math.random() * 6 : r.nitroCd) - dt;
+          if (r.nitroCd <= 0) { r.nitroCd = 7 + Math.random() * 6; r.nitroT = 1.6; }
+          if (r.nitroT > 0) {
+            r.nitroT -= dt; want *= 1.25;
+            if (Math.random() < 0.7) FXPool.spawnDriftPuff(r.x - Math.sin(r.yaw) * 3.2, 0.8, r.z - Math.cos(r.yaw) * 3.2, 0xfb923c);
+          }
+          // Keep the race tight: rivals never let the player get away, and ease off only when far ahead.
           const gap = r.s - this.pProg;
-          if (gap > 90) want *= 0.9; else if (gap < -90) want *= 1.12; else if (gap < -30) want *= 1.05;
+          if (gap > 120) want *= 0.9;
+          else if (gap < -120) want *= 1.3;
+          else if (gap < -50) want *= 1.18;
+          else if (gap < -15) want *= 1.08;
           if (this.finished) want *= 0.85;
           const acc = want > r.v ? 13 : 24;
           r.v += Math.max(-acc * dt, Math.min(acc * dt, want - r.v));
+          // Side by side with the player: lean into them (a shove, never hearts).
+          const pds = this.pProg - r.s, plat = (this.pLat || 0) - r.lat;
+          if (pds < -2 && pds > -14 && Math.abs(plat) < 3) MountSkills.gain(4 * dt);  // drafting
+          if (Math.abs(pds) < 5 && Math.abs(plat) < 6 && Math.abs(plat) > 1) r.laneT = r.lat + Math.sign(plat) * 3;
           // Lanes: drift to the inside of the next corner, dodge a racer right ahead.
           const turn = this._turnSign(look.i);
           let laneT = Math.abs(this.curv[look.i]) > 1 / 120 ? -Math.sign(turn) * 6 : r.laneT;
@@ -376,7 +390,9 @@
         const all = this.racers.map((r) => ({ prog: r.done ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf(r) : r.s, p: false }));
         all.push({ prog: this.finished ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf('player') : this.pProg, p: true });
         all.sort((a, b) => b.prog - a.prog);
-        this.pos = all.findIndex((x) => x.p) + 1;
+        const np = all.findIndex((x) => x.p) + 1;
+        if (this.pos && np < this.pos && !this.finished) MountSkills.gain(20);  // overtaking fills the gauge
+        this.pos = np;
       },
 
       _hudHtml() {
@@ -385,7 +401,16 @@
         const pos = this.pos || 3, n = this.racers.length + 1;
         const ord = en ? (['', '1st', '2nd', '3rd'][pos] || `${pos}th`) : `${pos}위`;
         const wrong = this.wrongT > 1.2 ? `<span class="bh-val" style="color:#fecaca">${en ? '⚠ WRONG WAY' : '⚠ 역주행!'}</span>` : '';
-        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${wrong}`;
+        // Gap to the car ahead (or behind, when leading), in seconds at the current speed.
+        let gapTxt = '';
+        if (this.racers.length && !this.finished) {
+          const progs = this.racers.map((r) => r.s).sort((a, b) => a - b);
+          const ahead = progs.filter((s) => s > this.pProg), behind = progs.filter((s) => s <= this.pProg);
+          const v = Math.max(20, Math.abs(app.speed));
+          if (ahead.length) gapTxt = `<span class="bh-note">${en ? 'ahead' : '앞차'} +${((ahead[0] - this.pProg) / v).toFixed(1)}s</span>`;
+          else if (behind.length) gapTxt = `<span class="bh-note" style="color:#fca5a5">${en ? 'behind' : '뒤차'} -${((this.pProg - behind[behind.length - 1]) / v).toFixed(1)}s</span>`;
+        }
+        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${gapTxt}${wrong}`;
       },
 
       result(success) {

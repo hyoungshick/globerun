@@ -43,19 +43,18 @@ with sync_playwright() as p:
         if not pg.evaluate(at('dash')): break
         pg.evaluate("""()=>{ const p=TrainingRun.cratePos; if(!p) return; const d=Math.hypot(p.x-app.px,p.z-app.pz); if(d>40){ app.px=p.x-Math.sin(app.heading)*30; app.pz=p.z-Math.cos(app.heading)*30; } app.heading = Math.atan2(p.x-app.px, p.z-app.pz); app.keys.up=true; }""")
         pg.keyboard.press('Space'); pg.keyboard.down('Space'); pg.wait_for_timeout(600); pg.keyboard.up('Space')
-    ok = wait_for(pg, at('skill'), 15000); log.append(('dash crates', ok))
-    pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/4_skill.png')
+    ok = wait_for(pg, at('dodge'), 15000); log.append(('dash crates', ok))
+    pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/4_dodge.png')
     for _ in range(12):
-        if not pg.evaluate(at('skill')): break
-        wait_for(pg, 'TrainingRun.okT <= 0 && MountSkills.cdLeft <= 0', 6000)
-        pg.keyboard.down('ArrowLeft'); pg.keyboard.down('ArrowRight'); pg.wait_for_timeout(120)
-        pg.keyboard.press('Space')
-        pg.keyboard.up('ArrowLeft'); pg.keyboard.up('ArrowRight')
-        pg.wait_for_timeout(1500)
-    ok = wait_for(pg, at('monster'), 15000); log.append(('skill', ok))
+        if not pg.evaluate(at('dodge')): break
+        wait_for(pg, 'TrainingRun.okT <= 0', 6000)
+        pg.keyboard.press('ArrowLeft'); pg.wait_for_timeout(90); pg.keyboard.press('ArrowLeft')
+        pg.wait_for_timeout(30)
+        pg.wait_for_timeout(1300)
+    ok = wait_for(pg, at('monster'), 15000); log.append(('dodge', ok))
     pg.wait_for_timeout(600); pg.screenshot(path=f'{out}/5_monster_call.png')
     log.append(('no warning overlay', pg.evaluate("document.getElementById('warningOverlay').classList.contains('hidden')")))
-    ok = wait_for(pg, 'TrainingRun.monsterLive', 15000); log.append(('practice monster live', ok, pg.evaluate('app.phase')))
+    ok = wait_for(pg, 'TrainingRun.monsterLive', 15000); log.append(('practice monster live', ok, pg.evaluate('app.phase'), pg.evaluate('Math.round(app.boostGauge)')))
     pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/7_chase.png')
     log.append(('boss moving', pg.evaluate('world.boss && Math.round(world.boss.speed||0)')))
     for _ in range(90):
@@ -64,7 +63,7 @@ with sync_playwright() as p:
         pg.keyboard.press('Space'); pg.keyboard.down('Space'); pg.wait_for_timeout(450); pg.keyboard.up('Space')
     ok = wait_for(pg, "!document.getElementById('trainingDone').classList.contains('hidden')", 20000); log.append(('monster down/done', ok))
     pg.screenshot(path=f'{out}/8_done.png')
-    log.append(('state', pg.evaluate('({step: TrainingRun.step, active: TrainingRun.active, okT: TrainingRun.okT, cd: MountSkills.cdLeft, mode: app.mode, phase: app.phase, hp: world.boss && world.boss.hp})')))
+    log.append(('state', pg.evaluate('({step: TrainingRun.step, active: TrainingRun.active, okT: TrainingRun.okT, g: app.boostGauge, mode: app.mode, phase: app.phase, hp: world.boss && world.boss.hp})')))
     if not ok:
         b.close()
         for l in log: print(l)

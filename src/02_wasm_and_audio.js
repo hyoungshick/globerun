@@ -153,7 +153,7 @@
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
       stageSec: 60.0,        // a full minute per boss fight
-      bossHp: 480,           // more HP for the longer fight, so it does not just get easier
+      bossHp: 430,           // more HP for the longer fight, so it does not just get easier
       speedRatio: 0.93,
       cruiseRatio: 0.93,
       weaveRatio: 0.96,

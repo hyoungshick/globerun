@@ -304,7 +304,7 @@
               const ux = toPx / Math.max(0.1, d), uz = toPz / Math.max(0.1, d);
               PhysicsArena.impVx = ux * 16; PhysicsArena.impVz = uz * 16;
               PhysicsArena.addImpactFeedback(app.px - ux * pr, 1.2, app.pz - uz * pr, 0.9, '#f87171', 'vehicle', ux, 0.7);
-              PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.6);
+              PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.6, true);
             }
           }
           if (L.swipeT <= 0) { L.swipeT = 0; L.swipeHit = false; L.swipeCd = StageDifficulty.current().bossMoveCd * 0.6; }
@@ -485,7 +485,7 @@
         if (d < 8.5 && app.mode === 'driving' && app.py < 1.2 && app.superDashTimer <= 0 && app.hyperWarpTimer <= 0) {
           const ux = (app.px - b.x) / Math.max(0.1, d), uz = (app.pz - b.z) / Math.max(0.1, d);
           PhysicsArena.impVx = ux * 14; PhysicsArena.impVz = uz * 14;
-          PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.5);
+          PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.5, true);
         }
       },
 

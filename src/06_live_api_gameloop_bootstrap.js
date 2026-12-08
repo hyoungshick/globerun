@@ -261,7 +261,7 @@
         const nm = document.getElementById('lobbyBossName');
         if (nm) { tr = document.createElement('div'); tr.id = 'lobbyBossTrait'; tr.className = 'text-[10px] font-black text-amber-300 leading-tight mt-0.5'; nm.insertAdjacentElement('afterend', tr); }
       }
-      if (tr) tr.textContent = `⚠️ ${BossLife.trait(bSpec)}`;
+      if (tr) tr.textContent = `⚠️ ${MonsterKit.introLine(bSpec) ? MonsterKit.introLine(bSpec) + ' · ' : ''}${BossLife.trait(bSpec)}`;
     }
 
     // Trophy: list of every city with conquered ones first, their best clear time, and a progress bar.
@@ -629,6 +629,14 @@
         rb.textContent = '▶';
         rb.setAttribute('aria-label', app.lang === 'en' ? 'Retry' : '다시 도전');
       }
+      // Garage shortcut once stars can buy something.
+      const pg = document.getElementById('posterGarageBtn');
+      if (pg) {
+        const show = typeof Parts !== 'undefined' && Parts.open() && StarShop.canBuyAny();
+        pg.classList.toggle('hidden', !show);
+        const lbl = pg.querySelector('[data-ko]');
+        if (lbl) lbl.textContent = app.lang === 'en' ? `⭐${Parts.balance()} · GARAGE` : `⭐${Parts.balance()} 정비소`;
+      }
       let ask = document.getElementById('resRetryAsk');
       if (!ask) { ask = document.createElement('div'); ask.id = 'resRetryAsk'; const row = rb && rb.parentElement; if (row) row.parentElement.insertBefore(ask, row); }
       ask.textContent = won ? '' : (app.lang === 'en' ? 'Try again?' : '다시 도전하겠습니까?');
@@ -964,6 +972,7 @@
     }
 
     function placePlayerOnStartingStreet() {
+      MonsterKit.reset();
       if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
@@ -1151,7 +1160,7 @@
       if (steer) { steer.classList.toggle('hidden', !touch); steer.classList.toggle('flex', touch); }
       if (act) { act.classList.remove('hidden'); act.classList.add('grid'); }
       const chord = document.querySelector('#mSkillBtn .skill-chord');
-      if (chord) chord.textContent = touch ? '◀▶+' : '←→+';
+      if (chord) chord.textContent = '';
       if (sk) { sk.classList.toggle('hidden', touch); sk.classList.toggle('flex', !touch); }
       document.body.classList.toggle('touch-ui', touch);
       document.body.classList.toggle('short-h', window.innerHeight < 560);
@@ -1190,11 +1199,22 @@
       const d = MOUNT_SKILLS[app.mountId];
       if (!box || !d) return;
       const en = app.lang === 'en';
-      const chord = CoachTutorial.isTouch() ? (en ? 'hold ◀▶ + 🔴' : '◀▶ 함께 누르고 🔴') : (en ? 'hold ← → + SPACE' : '← → 함께 누르고 SPACE');
-      box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'SKILL' : '스킬'} (${chord}): ${en ? d.en : d.ko}`;
+      box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'MAX DASH' : '게이지 MAX 대시'}: ${en ? d.en : d.ko}`;
       box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
       box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
       box.querySelector('[data-msi-stat]').textContent = en ? d.statEn : d.statKo;
+      // Fitted parts for this mount, plus a shortcut into the garage.
+      let pr = box.querySelector('[data-msi-parts]');
+      if (!pr) {
+        pr = document.createElement('span'); pr.setAttribute('data-msi-parts', '');
+        pr.className = 'flex items-center gap-1.5 text-amber-200';
+        box.appendChild(pr);
+        pr.addEventListener('click', (ev) => { if (ev.target.closest('button')) { ev.stopPropagation(); StarShop.open(); } });
+      }
+      if (typeof Parts === 'undefined' || !Parts.open()) { pr.innerHTML = ''; return; }
+      const star = (n, max) => '●'.repeat(n) + '○'.repeat(max - n);
+      pr.innerHTML = `<span>🔥${star(Parts.lv('engine'), 3)}</span><span>🛡️${star(Parts.lv('body'), 3)}</span><span>🔱${star(Parts.lv('ram'), 3)}</span><span>💠${star(Parts.core(app.mountId), 2)}</span>` +
+        `<button type="button" class="gold-btn rounded-full px-2 py-0.5 text-[11px] font-arcade">🔧 ${en ? 'UPGRADE' : '파츠 강화'}</button>`;
     }
 
     function pickMount(mId, playSfx) {
@@ -1255,7 +1275,7 @@
       document.getElementById('introBossIcon').textContent = bSpec.emoji;
       document.getElementById('introCityBadge').textContent = `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`;
       document.getElementById('introBossTitle').textContent = getBossDisplayName(bSpec);
-      document.getElementById('introMissionCallout').textContent = `${d.introMission} · ⚠️ ${BossLife.trait(bSpec)}`;
+      document.getElementById('introMissionCallout').textContent = `${d.introMission} · ⚠️ ${MonsterKit.introLine(bSpec) || BossLife.trait(bSpec)}`;
       document.getElementById('introPhaseTag').textContent = `STAGE ${(app.currentStageStep || 0) + 1}`;
       document.getElementById('bossIntroOverlay').classList.remove('hidden');
 
@@ -1931,6 +1951,17 @@
           ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.4;
           ctx.beginPath(); ctx.arc(rx, rz, 6.5 * pulse, 0, Math.PI * 2); ctx.stroke();
         }
+      }
+
+      // Grand Prix: the track and every rival as a coloured dot.
+      if (typeof GrandPrix !== 'undefined' && GrandPrix.active) {
+        const cols = ['#f87171', '#60a5fa', '#a3e635', '#f472b6', '#facc15'];
+        GrandPrix.racers.forEach((r, i) => {
+          const rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale;
+          if (Math.hypot(rx, rz) > half - 6) return;
+          ctx.fillStyle = cols[i % cols.length]; ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(rx, rz, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        });
       }
 
       if (world.boss && !world.boss.defeated) {
@@ -2859,7 +2890,7 @@
           if (Math.abs(da) < 0.5) ramAssist = Math.max(-0.6, Math.min(0.6, da * 2.2));
         }
       }
-      const steer = Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + ramAssist + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
+      const steer = MonsterKit.steerMult() * Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + ramAssist + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
 
       const env = queryEnvironmentAt(app.px, app.pz);
       WaterAlert.update(env, rawDt);
@@ -2903,7 +2934,8 @@
         app.boostRechargeDelay <= 0 &&
         Math.abs(app.speed) > 3.0
       ) {
-        app.boostGauge = Math.min(100, app.boostGauge + (app.isDrifting ? 6.8 : 2.8) * dt);
+        // Slow trickle only: chasing the monster is what really fills the gauge.
+        app.boostGauge = Math.min(100, app.boostGauge + (app.isDrifting ? 3.4 : 1.2) * dt);
       }
 
       if (app.hyperWarpTimer > 0) {
@@ -3295,7 +3327,7 @@
       const swimBob = inWaterSurface ? (Math.sin(nowSec * 5.2) * 0.08) : 0;
       let bobY = swimBob;
       let pitch = PhysicsArena.suspPitch + (inWaterSurface && app.mountId === 'hippo' ? -0.06 : 0);
-      let roll = PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0);
+      let roll = PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0) + MountSkills.dodgeRoll();
       const extraYaw = PhysicsArena.trickSpinActive ? PhysicsArena.trickSpinAngle : 0;
 
       if (app.mountId === 'car') {
@@ -3652,7 +3684,12 @@
         }
       });
 
-      document.getElementById('shopBtn').addEventListener('click', () => StarShop.open());
+      document.getElementById('garageBtn').addEventListener('click', () => StarShop.open());
+      document.getElementById('posterGarageBtn').addEventListener('click', () => {
+        // From the result card: back to the globe, then straight into the garage.
+        document.getElementById('modalGlobeBtn').click();
+        setTimeout(() => StarShop.open(), 900);
+      });
       document.getElementById('shopCloseBtn').addEventListener('click', () => StarShop.close());
       document.getElementById('shopModal').addEventListener('click', (e) => { if (e.target.id === 'shopModal') StarShop.close(); });
       StarShop.syncButton();
