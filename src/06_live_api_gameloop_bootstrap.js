@@ -717,6 +717,7 @@
       app.mode = 'stageClear';
       if (p) {
         showResultPoster(p.stars, p.stamp, p.title, p.curVal, p.deltaMsg, true);
+        if (p.first && typeof FirstRun !== 'undefined') FirstRun.celebrate(app.activeCity);
         ResultBrief.show('win');
       }
       if (p && app.lastRunWon) {
@@ -793,6 +794,7 @@
       app.lastRunWon = true;
 
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
+      const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
@@ -835,7 +837,8 @@
         title: `${app.activeCity.flag} ${bTitle}`,
         curVal: fmtSec(clearSec),
         deltaMsg: isNew ? d.newBest : d.clearTag,
-        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`
+        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`,
+        first: firstConquest
       };
 
       // Launch 4-Act Matrix Bullet-Time Highlight Finale (5.65s): Pre-Impact Charge -> 300-deg Bullet-Time Freeze -> 50-Part Shatter -> MISSION COMPLETE!
@@ -860,6 +863,7 @@
     function onHeartsZeroFinishRun() {
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
+      if (typeof FirstRun !== 'undefined' && FirstRun.tryLastStand()) return;
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -959,6 +963,7 @@
     }
 
     function placePlayerOnStartingStreet() {
+      if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
       let bestScore = Infinity;

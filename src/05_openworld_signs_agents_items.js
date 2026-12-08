@@ -437,8 +437,8 @@
         y: 0.04,
         z: bz,
         yaw,
-        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult * (spec.hpMult || 1)),
-        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult * (spec.hpMult || 1)),
+        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1)),
+        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1)),
         hitR: 4.35 * (spec.scaleMult || 1),
         baseMps: spec.baseMps || 30.5,
         curSpd: 0,
@@ -1397,7 +1397,7 @@
 
       const stageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
       app.currentStageStep = stageStep;
-      const diff = StageDifficulty.forStep(stageStep);
+      const diff = (typeof FirstRun !== "undefined") ? FirstRun.soften(StageDifficulty.forStep(stageStep)) : StageDifficulty.forStep(stageStep);
       const isRuralRegion = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
       const carCount = isRuralRegion ? diff.trafficRural : diff.trafficUrban;
       const startEiForTraffic = Math.max(0, world.edges.indexOf(world.startEdgeRef));

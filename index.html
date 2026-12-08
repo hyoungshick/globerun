@@ -421,6 +421,23 @@
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: none; }
     body.short-h #resultPosterBox.has-debrief #resStarsRow { margin-top: -1.6rem; margin-bottom: 0.2rem; }
     #resultPosterBox { transform-origin: 50% 50%; }
+    /* First run: "한 번 더!" call and the first-conquest celebration. */
+    #firstRunCallout { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 80; text-align: center; pointer-events: none; opacity: 0; }
+    #firstRunCallout.show { animation: frcPop 2.2s ease-out forwards; }
+    #firstRunCallout .frc-title { font-family: 'Black Han Sans', 'Russo One', sans-serif; font-size: clamp(40px, 8vw, 78px); color: var(--frc); -webkit-text-stroke: 3px #3b1704; text-shadow: 0 6px 0 #3b1704, 0 0 26px rgba(0,0,0,0.5); }
+    #firstRunCallout .frc-sub { margin-top: 4px; font-family: 'Black Han Sans', sans-serif; font-size: clamp(15px, 2.4vw, 22px); color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
+    @keyframes frcPop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(0.92); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1); } }
+    #firstConquest { position: fixed; inset: 0; z-index: 85; display: none; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 45%, rgba(250,204,21,0.28), rgba(0,0,0,0.55) 70%); }
+    #firstConquest.show { display: flex; animation: fcFade 3.6s ease forwards; }
+    #firstConquest .fc-confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    #firstConquest .fc-confetti i { position: absolute; top: -4%; width: 9px; height: 14px; border-radius: 2px; animation-name: fcFall; animation-timing-function: cubic-bezier(.25,.6,.6,1); animation-fill-mode: forwards; }
+    #firstConquest .fc-banner { position: relative; text-align: center; padding: 14px 34px 16px; border-radius: 22px; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 16px, rgba(0,0,0,0.05) 16px 32px), linear-gradient(180deg, #8f491c, #512308); border: 4px solid #fde68a; box-shadow: 0 0 0 3px #381504, 0 10px 0 #230c02, 0 0 60px rgba(250,204,21,0.6); animation: fcBanner 0.6s cubic-bezier(.2,1.6,.4,1) both; }
+    #firstConquest .fc-flag { font-size: clamp(38px, 7vw, 64px); line-height: 1; }
+    #firstConquest .fc-title { font-family: 'Black Han Sans', 'Russo One', sans-serif; font-size: clamp(34px, 6.5vw, 62px); color: #fde047; -webkit-text-stroke: 2px #3b1704; text-shadow: 0 5px 0 #3b1704; }
+    #firstConquest .fc-sub { font-family: 'Black Han Sans', sans-serif; font-size: clamp(13px, 2vw, 19px); color: #fff7e6; margin-top: 4px; }
+    @keyframes fcFall { to { transform: translateY(112vh) rotate(var(--r)); } }
+    @keyframes fcBanner { from { transform: scale(0.2) rotate(-8deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+    @keyframes fcFade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
     body.short-h #resultPosterBox { max-width: min(640px, 94vw); display: flex; gap: 14px; align-items: center; padding-top: 14px; padding-bottom: 14px; }
     body.short-h #rpLeft { flex: 0 0 42%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     body.short-h #rpRight { flex: 1 1 auto; min-width: 0; }
@@ -8841,8 +8858,8 @@
         y: 0.04,
         z: bz,
         yaw,
-        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult * (spec.hpMult || 1)),
-        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult * (spec.hpMult || 1)),
+        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1)),
+        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1)),
         hitR: 4.35 * (spec.scaleMult || 1),
         baseMps: spec.baseMps || 30.5,
         curSpd: 0,
@@ -9801,7 +9818,7 @@
 
       const stageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
       app.currentStageStep = stageStep;
-      const diff = StageDifficulty.forStep(stageStep);
+      const diff = (typeof FirstRun !== "undefined") ? FirstRun.soften(StageDifficulty.forStep(stageStep)) : StageDifficulty.forStep(stageStep);
       const isRuralRegion = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
       const carCount = isRuralRegion ? diff.trafficRural : diff.trafficUrban;
       const startEiForTraffic = Math.max(0, world.edges.indexOf(world.startEdgeRef));
@@ -11569,7 +11586,8 @@
         };
       },
       current() {
-        return this.forStep((typeof app !== 'undefined' && app.currentStageStep) || 0);
+        const d = this.forStep((typeof app !== 'undefined' && app.currentStageStep) || 0);
+        return (typeof FirstRun !== 'undefined') ? FirstRun.soften(d) : d;
       }
     };
 
@@ -15898,6 +15916,104 @@
     };
     window.StaticBatcher = StaticBatcher;
     // =========================================================================
+    // 8K. FIRST RUN
+    //     The first city decides whether a new player keeps going, so until the
+    //     first city is conquered the game is kinder and the first win is loud:
+    //       - softer first chase (monster HP, speed, dodges, weapons, traffic)
+    //       - one last stand per run: the first time the hearts run out, the
+    //         player gets one heart back with a big "한 번 더!" call
+    //       - a full-screen "첫 정복!" celebration over the result card
+    // =========================================================================
+    const FirstRun = {
+      _lastStandUsed: false,
+
+      // True while the player has not conquered any city yet (regular chase only).
+      active() {
+        const c = app.activeCity;
+        if (!c || c.isBonus || c.isFinal) return false;
+        if (typeof TrainingRun !== 'undefined' && TrainingRun.active) return false;
+        return countClearedWorldRegions() === 0 && !((app.currentStageStep || 0) > 0);
+      },
+
+      // Applied on top of StageDifficulty for the very first city.
+      soften(d) {
+        if (!this.active()) return d;
+        return Object.assign({}, d, {
+          bossHpMult: d.bossHpMult * 0.78,
+          bossSpeedMult: d.bossSpeedMult * 0.92,
+          bossDodgeMult: d.bossDodgeMult * 0.75,
+          bossMoveCd: d.bossMoveCd * 1.25,
+          weaponCdMult: d.weaponCdMult * 1.3,
+          trafficUrban: Math.round(d.trafficUrban * 0.7),
+          trafficRural: Math.round(d.trafficRural * 0.7),
+          yieldChance: Math.min(0.98, d.yieldChance + 0.05)
+        });
+      },
+
+      // Korean object particle: 을 after a final consonant, 를 otherwise.
+      _eulReul(word) {
+        const ch = String(word || '').trim().slice(-1).charCodeAt(0);
+        if (ch >= 0xac00 && ch <= 0xd7a3) return ((ch - 0xac00) % 28) ? '을' : '를';
+        return '을(를)';
+      },
+
+      resetRun() { this._lastStandUsed = false; },
+
+      // Called when the hearts hit zero. Returns true if the run was saved.
+      tryLastStand() {
+        if (!this.active() || this._lastStandUsed || app.phase !== 'chase' || app.mode !== 'driving') return false;
+        this._lastStandUsed = true;
+        app.hearts = 1;
+        app.invulnTimer = Math.max(app.invulnTimer || 0, 2.5);
+        if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
+        this.callout(app.lang === 'en' ? 'ONE MORE TRY!' : '한 번 더!', app.lang === 'en' ? 'Hang on, finish it!' : '버텨! 끝까지 쫓아가!', '#f97316');
+        if (SoundStudio.playMissionCompleteTrill) SoundStudio.playMissionCompleteTrill();
+        return true;
+      },
+
+      // Big centred text that pops in and fades out by itself.
+      callout(title, sub, color) {
+        let el = document.getElementById('firstRunCallout');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'firstRunCallout';
+          el.innerHTML = '<div class="frc-title"></div><div class="frc-sub"></div>';
+          document.body.appendChild(el);
+        }
+        el.querySelector('.frc-title').textContent = title;
+        el.querySelector('.frc-sub').textContent = sub || '';
+        el.style.setProperty('--frc', color || '#facc15');
+        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+      },
+
+      // Confetti and a gold banner over the result card for the first conquered city.
+      celebrate(city) {
+        let el = document.getElementById('firstConquest');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'firstConquest';
+          document.body.appendChild(el);
+        }
+        const en = app.lang === 'en';
+        const name = (typeof getCityDisplayName === 'function') ? getCityDisplayName(city) : '';
+        const cols = ['#facc15', '#f97316', '#22d3ee', '#a3e635', '#f472b6', '#ffffff'];
+        let bits = '';
+        for (let i = 0; i < 70; i++) {
+          const x = Math.random() * 100, d = 1.8 + Math.random() * 1.6, delay = Math.random() * 0.6, r = Math.random() * 720 - 360;
+          bits += `<i style="left:${x.toFixed(1)}%;background:${cols[i % cols.length]};animation-duration:${d.toFixed(2)}s;animation-delay:${delay.toFixed(2)}s;--r:${r.toFixed(0)}deg"></i>`;
+        }
+        el.innerHTML = `<div class="fc-confetti">${bits}</div>
+          <div class="fc-banner"><div class="fc-flag">${city.flag || '🏁'}</div>
+          <div class="fc-title">${en ? 'FIRST CONQUEST!' : '첫 도시 정복!'}</div>
+          <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작됩니다!`}</div></div>`;
+        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+        if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); setTimeout(() => SoundStudio.playMissionCompleteTrill(), 450); }
+        clearTimeout(this._fcT);
+        this._fcT = setTimeout(() => el.classList.remove('show'), 3600);
+        el.onclick = () => el.classList.remove('show');
+      }
+    };
+    // =========================================================================
     // 9. GlobeRun v6 MASTER LOOP:
     //    - Villain Rampage Demo -> Hero Mount Signature Roar (`부르릉!`)
     //    - 3D Globe Lever Light + Translucent Halo Circle + Hover Tooltips
@@ -16616,6 +16732,7 @@
       app.mode = 'stageClear';
       if (p) {
         showResultPoster(p.stars, p.stamp, p.title, p.curVal, p.deltaMsg, true);
+        if (p.first && typeof FirstRun !== 'undefined') FirstRun.celebrate(app.activeCity);
         ResultBrief.show('win');
       }
       if (p && app.lastRunWon) {
@@ -16692,6 +16809,7 @@
       app.lastRunWon = true;
 
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
+      const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
@@ -16734,7 +16852,8 @@
         title: `${app.activeCity.flag} ${bTitle}`,
         curVal: fmtSec(clearSec),
         deltaMsg: isNew ? d.newBest : d.clearTag,
-        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`
+        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`,
+        first: firstConquest
       };
 
       // Launch 4-Act Matrix Bullet-Time Highlight Finale (5.65s): Pre-Impact Charge -> 300-deg Bullet-Time Freeze -> 50-Part Shatter -> MISSION COMPLETE!
@@ -16759,6 +16878,7 @@
     function onHeartsZeroFinishRun() {
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
+      if (typeof FirstRun !== 'undefined' && FirstRun.tryLastStand()) return;
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -16858,6 +16978,7 @@
     }
 
     function placePlayerOnStartingStreet() {
+      if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
       let bestScore = Infinity;

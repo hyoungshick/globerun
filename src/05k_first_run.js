@@ -1,0 +1,98 @@
+    // =========================================================================
+    // 8K. FIRST RUN
+    //     The first city decides whether a new player keeps going, so until the
+    //     first city is conquered the game is kinder and the first win is loud:
+    //       - softer first chase (monster HP, speed, dodges, weapons, traffic)
+    //       - one last stand per run: the first time the hearts run out, the
+    //         player gets one heart back with a big "한 번 더!" call
+    //       - a full-screen "첫 정복!" celebration over the result card
+    // =========================================================================
+    const FirstRun = {
+      _lastStandUsed: false,
+
+      // True while the player has not conquered any city yet (regular chase only).
+      active() {
+        const c = app.activeCity;
+        if (!c || c.isBonus || c.isFinal) return false;
+        if (typeof TrainingRun !== 'undefined' && TrainingRun.active) return false;
+        return countClearedWorldRegions() === 0 && !((app.currentStageStep || 0) > 0);
+      },
+
+      // Applied on top of StageDifficulty for the very first city.
+      soften(d) {
+        if (!this.active()) return d;
+        return Object.assign({}, d, {
+          bossHpMult: d.bossHpMult * 0.78,
+          bossSpeedMult: d.bossSpeedMult * 0.92,
+          bossDodgeMult: d.bossDodgeMult * 0.75,
+          bossMoveCd: d.bossMoveCd * 1.25,
+          weaponCdMult: d.weaponCdMult * 1.3,
+          trafficUrban: Math.round(d.trafficUrban * 0.7),
+          trafficRural: Math.round(d.trafficRural * 0.7),
+          yieldChance: Math.min(0.98, d.yieldChance + 0.05)
+        });
+      },
+
+      // Korean object particle: 을 after a final consonant, 를 otherwise.
+      _eulReul(word) {
+        const ch = String(word || '').trim().slice(-1).charCodeAt(0);
+        if (ch >= 0xac00 && ch <= 0xd7a3) return ((ch - 0xac00) % 28) ? '을' : '를';
+        return '을(를)';
+      },
+
+      resetRun() { this._lastStandUsed = false; },
+
+      // Called when the hearts hit zero. Returns true if the run was saved.
+      tryLastStand() {
+        if (!this.active() || this._lastStandUsed || app.phase !== 'chase' || app.mode !== 'driving') return false;
+        this._lastStandUsed = true;
+        app.hearts = 1;
+        app.invulnTimer = Math.max(app.invulnTimer || 0, 2.5);
+        if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
+        this.callout(app.lang === 'en' ? 'ONE MORE TRY!' : '한 번 더!', app.lang === 'en' ? 'Hang on, finish it!' : '버텨! 끝까지 쫓아가!', '#f97316');
+        if (SoundStudio.playMissionCompleteTrill) SoundStudio.playMissionCompleteTrill();
+        return true;
+      },
+
+      // Big centred text that pops in and fades out by itself.
+      callout(title, sub, color) {
+        let el = document.getElementById('firstRunCallout');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'firstRunCallout';
+          el.innerHTML = '<div class="frc-title"></div><div class="frc-sub"></div>';
+          document.body.appendChild(el);
+        }
+        el.querySelector('.frc-title').textContent = title;
+        el.querySelector('.frc-sub').textContent = sub || '';
+        el.style.setProperty('--frc', color || '#facc15');
+        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+      },
+
+      // Confetti and a gold banner over the result card for the first conquered city.
+      celebrate(city) {
+        let el = document.getElementById('firstConquest');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'firstConquest';
+          document.body.appendChild(el);
+        }
+        const en = app.lang === 'en';
+        const name = (typeof getCityDisplayName === 'function') ? getCityDisplayName(city) : '';
+        const cols = ['#facc15', '#f97316', '#22d3ee', '#a3e635', '#f472b6', '#ffffff'];
+        let bits = '';
+        for (let i = 0; i < 70; i++) {
+          const x = Math.random() * 100, d = 1.8 + Math.random() * 1.6, delay = Math.random() * 0.6, r = Math.random() * 720 - 360;
+          bits += `<i style="left:${x.toFixed(1)}%;background:${cols[i % cols.length]};animation-duration:${d.toFixed(2)}s;animation-delay:${delay.toFixed(2)}s;--r:${r.toFixed(0)}deg"></i>`;
+        }
+        el.innerHTML = `<div class="fc-confetti">${bits}</div>
+          <div class="fc-banner"><div class="fc-flag">${city.flag || '🏁'}</div>
+          <div class="fc-title">${en ? 'FIRST CONQUEST!' : '첫 도시 정복!'}</div>
+          <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작됩니다!`}</div></div>`;
+        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+        if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); setTimeout(() => SoundStudio.playMissionCompleteTrill(), 450); }
+        clearTimeout(this._fcT);
+        this._fcT = setTimeout(() => el.classList.remove('show'), 3600);
+        el.onclick = () => el.classList.remove('show');
+      }
+    };

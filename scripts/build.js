@@ -22,6 +22,7 @@ const parts = [
   '05h_cloud_save.js',
   '05i_special_stages.js',
   '05j_static_batcher.js',
+  '05k_first_run.js',
   '06_live_api_gameloop_bootstrap.js'
 ];
 
