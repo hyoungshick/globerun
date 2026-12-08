@@ -1557,7 +1557,7 @@
         // Lookup order: this city's own track, then its region ("asia", "europe", ...), then "default".
         const m = this._cityMusic || null;
         const region = (prof.asset || '').replace('lyria_bgm_', '').replace('lyria_', '');
-        const cityTrack = m && (m[cid] || m[region] || m['default']);
+        const cityTrack = m && (m[cid] || (prof.asset !== 'lyria_combat_bgm' && (m[region] || m['default'])));
         if (cityTrack && this.audioEl) {
           const key = 'city:' + cid;
           if (this.activeBgmAssetKey !== key) {
