@@ -1,1 +1,7 @@
-{}
+{
+  "default": {
+    "file": "default.mp3",
+    "ko": "청량 드라이브",
+    "en": "Clear Sky Drive"
+  }
+}
