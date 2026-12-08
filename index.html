@@ -441,6 +441,10 @@
     #storyPlayer .sp-dots i.on { background: #fde047; }
     #storyPlayer.fade .sp-sub { animation: spIn 0.45s ease-out; }
     @keyframes spIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    body.short-h #storyPlayer .sp-sub { width: min(760px, 84vw); padding: 5px 14px 7px; bottom: max(8px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(15,10,5,0.45), rgba(15,10,5,0.75)); }
+    body.short-h #storyPlayer .sp-line { font-size: 15px; line-height: 1.3; }
+    body.short-h #storyPlayer .sp-who { font-size: 10px; }
+    body.short-h #storyPlayer .sp-dots { margin-top: 3px; }
     #storyPlayer .sp-skip { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); border-radius: 999px; padding: 5px 14px; font-family: 'Russo One', sans-serif; font-size: 12px; }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
@@ -4024,65 +4028,86 @@
     }
 
     // =========================================================================
-    // SINGLE ADORABLE PINK MASCOT FACES: Normal, Cheer (`>▽<`), Hurt (`>﹏<`)!
+    // HERSOFT ORIGINAL AERO-FENNEC FOX RACER FACES: Normal, Cheer (`^▽^`), Hurt (`>﹏<`)!
     // =========================================================================
     function makePinkMascotFaceTexture(mood) {
       const c = document.createElement('canvas');
       c.width = 512; c.height = 256;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#f9a8d4';
+      // Sky-azure base coat (#38bdf8) with soft creamy-white lower cheek/muzzle mask (#fffbeb)
+      ctx.fillStyle = '#38bdf8';
       ctx.fillRect(0, 0, 512, 256);
+      ctx.fillStyle = '#fffbeb';
+      ctx.beginPath();
+      ctx.ellipse(256, 174, 122, 62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Cute cream eyebrow pips
+      ctx.fillStyle = '#fffbeb';
+      ctx.beginPath(); ctx.ellipse(204, 84, 11, 6, -0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(308, 84, 11, 6, 0.2, 0, Math.PI * 2); ctx.fill();
+
+      // Soft coral-peach cheek blushes
+      ctx.fillStyle = 'rgba(251, 113, 133, 0.52)';
+      ctx.beginPath(); ctx.ellipse(160, 154, 23, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(352, 154, 23, 12, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Glossy dark-navy fennec button nose
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.ellipse(256, 136, 11, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath(); ctx.ellipse(253, 134, 3.5, 2, 0, 0, Math.PI * 2); ctx.fill();
 
       if (mood === 'happy') {
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.68)';
-        ctx.beginPath(); ctx.ellipse(158, 150, 28, 15, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(354, 150, 28, 15, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#1e1b4b';
-        ctx.lineWidth = 11; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(172, 96); ctx.lineTo(212, 118); ctx.lineTo(172, 138);
-        ctx.moveTo(340, 96); ctx.lineTo(300, 118); ctx.lineTo(340, 138);
+        ctx.arc(196, 118, 18, Math.PI * 1.12, Math.PI * 1.88, false);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(316, 118, 18, Math.PI * 1.12, Math.PI * 1.88, false);
         ctx.stroke();
         ctx.fillStyle = '#fb7185';
-        ctx.beginPath(); ctx.arc(256, 144, 25, 0, Math.PI, false); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.arc(256, 148, 21, 0, Math.PI, false); ctx.closePath(); ctx.fill(); ctx.stroke();
       } else if (mood === 'hurt') {
-        // Scuffed, Teary `>﹏<` Hurt Expression when Hearts Drop!
         ctx.fillStyle = 'rgba(100, 116, 139, 0.34)';
         ctx.beginPath(); ctx.ellipse(145, 92, 18, 8, -0.35, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.ellipse(368, 166, 20, 9, 0.25, 0, Math.PI * 2); ctx.fill();
-        // Teary droplets at eye corners!
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath(); ctx.ellipse(156, 136, 11, 16, -0.3, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(356, 136, 11, 16, 0.3, 0, Math.PI * 2); ctx.fill();
-        // Tightly squeezed `> <` eyes
-        ctx.strokeStyle = '#1e1b4b';
-        ctx.lineWidth = 11; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath(); ctx.ellipse(156, 136, 10, 15, -0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(356, 136, 10, 15, 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(170, 96); ctx.lineTo(214, 118); ctx.lineTo(170, 140);
-        ctx.moveTo(342, 96); ctx.lineTo(298, 118); ctx.lineTo(342, 140);
+        ctx.moveTo(172, 98); ctx.lineTo(212, 118); ctx.lineTo(172, 138);
+        ctx.moveTo(340, 98); ctx.lineTo(300, 118); ctx.lineTo(340, 138);
         ctx.stroke();
-        // Wavy `﹏` ouch mouth!
-        ctx.lineWidth = 8.5;
+        ctx.lineWidth = 7.5;
         ctx.beginPath();
-        ctx.moveTo(220, 156);
-        ctx.quadraticCurveTo(232, 142, 244, 156);
-        ctx.quadraticCurveTo(256, 170, 268, 156);
-        ctx.quadraticCurveTo(280, 142, 292, 156);
+        ctx.moveTo(224, 160);
+        ctx.quadraticCurveTo(236, 148, 248, 160);
+        ctx.quadraticCurveTo(260, 172, 272, 160);
+        ctx.quadraticCurveTo(284, 148, 292, 160);
         ctx.stroke();
       } else {
-        // Adorable Signature Glossy Pinkbean Face
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.52)';
-        ctx.beginPath(); ctx.ellipse(164, 154, 24, 13, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(348, 154, 24, 13, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(196, 118, 23, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.arc(196, 118, 15.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(190, 111, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.moveTo(316, 78); ctx.lineTo(352, 118); ctx.lineTo(316, 158); ctx.lineTo(280, 118); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.arc(316, 118, 19.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(316, 118, 9, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.beginPath(); ctx.moveTo(232, 136); ctx.quadraticCurveTo(244, 156, 256, 139); ctx.quadraticCurveTo(268, 156, 280, 136); ctx.stroke();
+        // Symmetric glossy round dark-sapphire fennec eyes (100% original HERSOFT design)
+        [196, 316].forEach((ex) => {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(ex, 115, 22, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.arc(ex, 115, 16.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1e3a8a';
+          ctx.beginPath(); ctx.arc(ex + 2, 120, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(ex - 5.5, 108.5, 5.8, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ex + 5.5, 121.5, 2.6, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(234, 149);
+        ctx.quadraticCurveTo(245, 161, 256, 147);
+        ctx.quadraticCurveTo(267, 161, 278, 149);
+        ctx.stroke();
       }
       return new THREE.CanvasTexture(c);
     }
@@ -4899,44 +4924,70 @@
 
     function buildSinglePinkMascot() {
       const g = new THREE.Group();
-      const whiteGloss = makeGlossyMat(0xffffff);
-      const pinkFaceMat = makeGlossyMat(0xf9a8d4, Tex.facePinkbean);
-      const pinkPlainMat = makeGlossyMat(0xf9a8d4);
-      const hornMat = makeGlossyMat(0x9333ea);
+      const creamGloss = makeGlossyMat(0xfffbeb);
+      const innerEarMat = makeGlossyMat(0xfed7aa);
+      const pinkFaceMat = makeGlossyMat(0xffffff, Tex.facePinkbean);
+      const pinkPlainMat = makeGlossyMat(0x38bdf8);
       const goggleFrameMat = makeGlossyMat(0xfacc15);
+      const strapMat = makeGlossyMat(0x1e293b);
       const goggleLensMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.75, roughness: 0.12 });
 
-      const bodyGeo = new THREE.SphereGeometry(0.57, 28, 22); bodyGeo.rotateY(-Math.PI / 2);
-      const body = new THREE.Mesh(bodyGeo, pinkFaceMat);
-      body.scale.set(1.03, 1.18, 0.97); body.position.y = 0.62;
-      g.add(body);
+      // Chubby pear-shaped torso + large expressive fennec head
+      const torso = new THREE.Mesh(new THREE.SphereGeometry(0.43, 22, 18), pinkPlainMat);
+      torso.scale.set(0.96, 1.08, 0.90); torso.position.set(0, 0.42, 0);
+      g.add(torso);
 
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.37, 18, 14), whiteGloss);
-      belly.scale.set(0.95, 0.88, 0.42); belly.position.set(0, 0.44, 0.40);
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.33, 18, 14), creamGloss);
+      belly.scale.set(0.86, 0.96, 0.42); belly.position.set(0, 0.40, 0.31);
       g.add(belly);
+
+      const bodyGeo = new THREE.SphereGeometry(0.49, 28, 22); bodyGeo.rotateY(-Math.PI / 2);
+      const body = new THREE.Mesh(bodyGeo, pinkFaceMat);
+      body.scale.set(1.08, 0.98, 0.98); body.position.set(0, 0.88, 0.04);
+      g.add(body);
 
       // Cute Aviator Racing Goggles perched on Forehead!
       const goggleGrp = new THREE.Group();
-      goggleGrp.position.set(0, 1.03, 0.41);
-      goggleGrp.rotation.x = -0.35;
+      goggleGrp.position.set(0, 1.15, 0.39);
+      goggleGrp.rotation.x = -0.34;
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.045, 0.04), strapMat);
+      goggleGrp.add(bridge);
       [-0.17, 0.17].forEach((gx) => {
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.032, 10, 18), goggleFrameMat);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.032, 10, 18), goggleFrameMat);
         rim.position.x = gx;
-        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.105, 14), goggleLensMat);
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 14), goggleLensMat);
         lens.position.set(gx, 0, 0.015);
         goggleGrp.add(rim, lens);
       });
       g.add(goggleGrp);
 
-      // Expressive Ear Horns (Droop crookedly when Hearts drop!)
-      const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.165, 0.35, 16), hornMat);
-      hornL.position.set(-0.34, 1.24, 0.02); hornL.rotation.z = 0.46;
-      const hornR = new THREE.Mesh(new THREE.ConeGeometry(0.165, 0.35, 16), hornMat);
-      hornR.position.set(0.34, 1.24, 0.02); hornR.rotation.z = -0.46;
+      // Expressive Rounded Aero-Fennec Fox Ears (outer sky-blue, warm apricot-cream inner ear pad; droop when Hearts drop!)
+      function makeFennecEar(side) {
+        const earG = new THREE.Group();
+        const outer = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), pinkPlainMat);
+        outer.scale.set(0.72, 1.48, 0.36);
+        outer.position.y = 0.18;
+        const inner = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), innerEarMat);
+        inner.scale.set(0.68, 1.32, 0.28);
+        inner.position.set(0, 0.17, 0.045);
+        earG.add(outer, inner);
+        earG.position.set(side * 0.34, 1.18, 0.02);
+        earG.rotation.z = -side * 0.46;
+        earG.rotation.y = -side * 0.18;
+        return earG;
+      }
+      const hornL = makeFennecEar(-1);
+      const hornR = makeFennecEar(1);
       g.add(hornL, hornR);
 
-      const tailPuff = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), whiteGloss);
-      tailPuff.position.set(0, 0.42, -0.53);
+      // Fluffy Two-Tone Fennec Fox Tail (sky-blue base + creamy-white tip!)
+      const tailPuff = new THREE.Group();
+      tailPuff.position.set(0, 0.36, -0.38);
+      const tailBase = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), pinkPlainMat);
+      tailBase.scale.set(0.82, 0.88, 1.45); tailBase.position.set(0, 0.06, -0.14); tailBase.rotation.x = 0.42;
+      const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), creamGloss);
+      tailTip.scale.set(0.78, 0.85, 1.10); tailTip.position.set(0, 0.16, -0.28); tailTip.rotation.x = 0.55;
+      tailPuff.add(tailBase, tailTip);
       g.add(tailPuff);
 
       // 3D Crisscross Band-Aids (`🩹` — Shown when Hearts drop!)
@@ -4986,8 +5037,10 @@
 
       const scarfPivot = new THREE.Group();
       scarfPivot.position.set(0, 0.56, -0.36);
-      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.54), makeGlossyMat(0x38bdf8)); sL.position.set(-0.09, -0.03, -0.24);
-      const sR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.045, 0.44), makeGlossyMat(0xf43f5e)); sR.position.set(0.09, -0.06, -0.20);
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.055, 10, 20).rotateX(Math.PI / 2), makeGlossyMat(0xf97316)); collar.position.set(0, 0.06, 0.34);
+      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.52), makeGlossyMat(0xf97316)); sL.position.set(-0.09, -0.02, -0.22);
+      const sR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.045, 0.44), makeGlossyMat(0xfffbeb)); sR.position.set(0.09, -0.05, -0.18);
+      scarfPivot.add(collar);
       scarfPivot.add(sL, sR);
       g.add(scarfPivot);
 
@@ -5024,7 +5077,7 @@
       bouncePivot.add(pink);
       const scaleS = o.mascotScale || 1.0;
       bouncePivot.scale.setScalar(scaleS);
-      const skin = makeGlossyMat(0xf9a8d4);
+      const skin = makeGlossyMat(0x38bdf8);
       const glove = makeGlossyMat(0xffffff);
       const boot = makeGlossyMat(0x7c2d12);
       const limbs = {

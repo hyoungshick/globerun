@@ -419,3 +419,9 @@ Until the first city is conquered:
 - Three bonus stages: Ring Rush after 3 cities, Monster Grand Prix after 7, the Titan escape after 11. The escape monster is now the Cryo Titan (final boss model).
 - Grand Prix (src/05o_grand_prix.js): a 2 km Catmull-Rom circuit (`gpCenterline()`), barriers and curbs as instanced meshes, start gantry with lights synced to the countdown, grandstands. Five beaten monsters race on the line with corner speed limits, lane picking and a mild rubber band. Barriers push the car back after physics (`GrandPrix.afterPhysics`), contact pushes but never costs hearts. Stars: 3rd = 1, 2nd = 2, win = 3.
 - Story "The Cryo Core": script in `tools/story/story_lines.py`, exported to `src/05m_story_data.js` by `tools/story/export_js.py`, played by `Story` (src/05n_story_player.js) once per save at the opening, before each bonus, after the escape, before the final and before the credits. Art goes in `assets/story/<id>.webp`, voice in `assets/voice/story_<id>_0.mp3`; until they exist a painted card is shown. Gemini brief: `tools/story/GEMINI_STORY_TASK.md`.
+
+### Story art and voice (from Gemini)
+- 20 panels in `tools/story/art/*.png` (1920x1080 sources, plus three character sheets) are shipped as `assets/story/<id>.webp` (1600x900, quality 80, 2.7 MB in total). Re-export after replacing a PNG.
+- 20 voice clips `assets/voice/story_<id>_0.mp3` (narrator Charon, Echo Kore, Titan Fenrir), with manifest entries; all existing voice keys unchanged.
+- The hero mascot was redesigned as an original sky-blue fennec-fox racer with goggles and a scarf (src/03_textures_globe_mascots.js) to avoid resembling an existing character.
+- On short screens the story subtitle box is smaller so it covers less of the art.
