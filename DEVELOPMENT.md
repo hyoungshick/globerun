@@ -396,3 +396,7 @@ All three sweeps now pass every check with no errors and no overlaps.
 - Static labels carry `data-ko` / `data-en` and switch with the language; the pause menu and result card no longer mix English labels into Korean mode.
 - Touch first: the monster intro has a real SKIP button, and the `[SPACE]` hint shows only on PC (`.kb-only`).
 - Result card: on landscape phones it splits into two columns (title left, details right), so it no longer shrinks to about 70% and the small text stays readable. Bonus stages label their score "결과" and hide the time-based BEST row.
+
+### Globe touch rotation
+- Root cause of the sluggish globe on phones: `body` ended up with `touch-action: manipulation`, so the browser claimed a swipe for panning and sent `pointercancel` after the first move. Only a few pixels of each swipe reached the globe. `#viewport3D` and its canvas now use `touch-action: none`.
+- `GlobeSpin`: the drag scale comes from the globe's on-screen radius (a swipe across the globe turns it about 180°), it follows the finger almost 1:1, a flick keeps spinning and slows smoothly (capped at about half a turn), a finger that stops before lifting does not fling, `pointercancel` ends the drag cleanly, and the idle spin waits 2.5 s after you let go.

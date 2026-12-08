@@ -24,6 +24,8 @@
       background: #061428;
       user-select: none; -webkit-user-select: none; touch-action: none;
     }
+    /* The 3D view owns every touch gesture: without this the browser takes a swipe for panning and cancels the globe drag. */
+    #viewport3D, #viewport3D canvas { touch-action: none; }
     .font-arcade { font-family: 'Russo One', 'Black Han Sans', sans-serif; letter-spacing: 0.03em; }
     .font-ko-title { font-family: 'Black Han Sans', 'Inter', sans-serif; letter-spacing: 0.02em; }
     .font-luxury { font-family: 'Russo One', 'Black Han Sans', sans-serif; letter-spacing: 0.06em; }
