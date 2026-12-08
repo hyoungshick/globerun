@@ -8,5 +8,10 @@
     "file": "asia_neon.mp3",
     "ko": "아시아 시티팝 드라이브",
     "en": "Asia City-Pop Drive"
+  },
+  "euro_grand": {
+    "file": "euro_grand.mp3",
+    "ko": "유럽 누디스코",
+    "en": "Euro Nu-Disco"
   }
 }
