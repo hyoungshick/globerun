@@ -112,7 +112,9 @@
         el.classList.toggle('hidden', !on);
       },
       setHud(html, warn) {
-        const el = document.getElementById('bonusHud');
+        // Create the element on first use: a stage may write its counter before the HUD is shown.
+        let el = document.getElementById('bonusHud');
+        if (!el) { el = document.createElement('div'); el.id = 'bonusHud'; el.className = 'hidden'; document.body.appendChild(el); }
         if (el) { el.innerHTML = html; el.classList.toggle('bh-warn', !!warn); }
       },
 
@@ -220,7 +222,7 @@
           place(p.x + fx * 20, p.z + fz * 20, 4.6, p.yaw);
         });
         this.total = this.rings.length;
-        this.goal = Math.max(10, Math.round(this.total * 0.36));
+        this.goal = Math.min(30, this.total);   // a fixed, clear target: 30 rings
         this.reached = false;
         BonusRunner.setHud(this._hudHtml());
       },
@@ -280,7 +282,7 @@
       },
 
       result(success) {
-        const en = app.lang === 'en', g = this.goal, g2 = Math.min(this.total, Math.round(g * 1.3)), g3 = Math.min(this.total, Math.round(g * 1.6));
+        const en = app.lang === 'en', g = this.goal, g2 = Math.min(this.total, g + 8), g3 = Math.min(this.total, g + 16);
         const stars = this.got >= g3 ? 3 : (this.got >= g2 ? 2 : (this.got >= g ? 1 : 0));
         if (this.got >= g) SpecialStages.grant('hearts', 1);
         return {

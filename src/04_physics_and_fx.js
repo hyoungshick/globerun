@@ -45,7 +45,7 @@
         const cueEl = document.getElementById('openingSkillCue');
         if (cueEl) cueEl.classList.add('hidden');
         const touchUi = CoachTutorial.isTouch();
-        if (startEdge && startEdge.len >= 50) {
+        if (startEdge && startEdge.len >= 50 && !(app.activeCity && app.activeCity.isTutorial)) {
           const ux = startEdge.dx / startEdge.len, uz = startEdge.dz / startEdge.len;
           const bDist = Math.min(startEdge.len * 0.4, 34);
           const bx = app.px + ux * bDist, bz = app.pz + uz * bDist;
@@ -55,7 +55,7 @@
         } else {
           this.boostDone = true;
         }
-        if (app.activeCity && app.activeCity.isTutorial) return;
+        if (app.activeCity && app.activeCity.isTutorial) return;  // tutorial: no pads or ramps on the road
         const avoid = (world.items || []).map((it) => ({ x: it.x, z: it.z, r: 14 }));
         if (this.boostPad) avoid.push({ x: this.boostPad.x, z: this.boostPad.z, r: 80 });
         const spots = scatterRoadSpots(12, 95, 120, 31, avoid);
@@ -175,7 +175,7 @@
           pz: app.pz,
           heading: app.heading + PhysicsArena.driftSlip,
           pitch: PhysicsArena.suspPitch,
-          roll: PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0),
+          roll: PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0) + MountSkills.dodgeRoll(),
           speed: app.speed,
           isSuper: app.superDashTimer > 0,
           isDash: app.boostTimer > 0,
@@ -663,10 +663,11 @@
         }
       },
 
-      losePlayerHearts(heartDelta, hitX, hitZ, slowSec) {
+      losePlayerHearts(heartDelta, hitX, hitZ, slowSec, fromMonster) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
+        if (app.superDashTimer <= 0) app.boostGauge = Math.max(0, (app.boostGauge || 0) - 10);  // a hit knocks the gauge back
         if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
-        const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * 4) / 4);
+        const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * (fromMonster ? MonsterKit.damageMult() : 1) * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15 + Parts.extraInvuln();
         app.hurtWinceTimer = 1.35;
@@ -742,12 +743,6 @@
         const nowMs = performance.now();
         const deltaMs = nowMs - this.lastSpaceTapMs;
         const m = MOUNTS[app.mountId];
-
-        // Skill chord: ◀ and ▶ held together + action button. Fired at the top of a jump it is a PERFECT.
-        if (MountSkills.chordHeld() && MountSkills.tryChordSkill(this.vy, !this.grounded && app.py > 0.6)) {
-          this.lastSpaceTapMs = -9999;
-          return;
-        }
 
         if (!this.grounded && app.mountId === 'bike' && this.airJumpsLeft > 0) {
           this.airJumpsLeft--;
@@ -910,9 +905,8 @@
           FXPool.spawnSonicMachCone(app.px, app.py + 1.25, app.pz, app.heading, 0xe879f9);
           FXPool.spawnShockwave(app.px, Math.max(0.2, app.py), app.pz, 0xfacc15, 13.5);
           FXPool.addImpactBurst2D(app.px, app.py + 1.0, app.pz, '#e879f9', 1.35);
-          FXPool.addFloatingText('🌌 MAX BP! LIGHTSPEED SUPER DASH!! (2X DMG)', '#e879f9');
-
-          if (app.mountId === 'dino') this.triggerDinoUltrasonicRoar();
+          // A full gauge turns the dash into the mount's own skill.
+          MountSkills.activate(false);
           try { if (navigator.vibrate) navigator.vibrate([40, 20, 80]); } catch (e) {}
         } else {
           app.boostGauge = Math.max(0, app.boostGauge - 24);
@@ -1082,7 +1076,7 @@
         // =====================================================================
         // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
         // =====================================================================
-        if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0) {
+        if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0 && !MonsterKit.charging(world.boss)) {
           const b = world.boss;
           const dx = px - b.x, dz = pz - b.z;
           const dist = Math.hypot(dx, dz);
@@ -1160,6 +1154,7 @@
               if (MountSkills.bulldozing()) b.wallSlamArmed = 1.6;
               b.hp = Math.max(0, b.hp - finalDmg);
               BossLife.onHit(b, ux, uz, finalDmg);
+              if (!isSuperDashHit) MountSkills.gain(RamCombo.count > 1 ? 25 : 20);
               b.stunTimer = 0.28;
               b.escapeSurgeTimer = CHALLENGE_PROFILE.escapeSurgeSec || 1.45;
               b.aiState = 'NITRO_DASH';
@@ -1584,13 +1579,20 @@
             if (!pr.active) continue;
             const dSq = (px - pr.x) * (px - pr.x) + (pz - pr.z) * (pz - pr.z);
             if (dSq < (pRad + 1.55) * (pRad + 1.55)) {
-              if (app.py > 0.68 || app.superDashTimer > 0 || app.hyperWarpTimer > 0) {
+              if (MountSkills.dodging()) {
+                // Rolled through it.
+                pr.active = false;
+                if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
+                world.bossProjectiles.splice(pi, 1);
+                FXPool.spawnBurst(pr.x, 1.0, pr.z, 0xfde047, 14);
+                MountSkills.onDodged('shot');
+              } else if (app.py > 0.68 || app.superDashTimer > 0 || app.hyperWarpTimer > 0) {
                 pr.active = false;
                 if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
                 world.bossProjectiles.splice(pi, 1);
                 FXPool.spawnBurst(pr.x, 1.0, pr.z, 0x38bdf8, 20);
-                if (app.superDashTimer <= 0) app.boostGauge = Math.min(100, app.boostGauge + 5);
-                FXPool.addFloatingText('✨ WEAPON CLEARED! (+5 BP)', '#67e8f9');
+                MountSkills.gain(15);
+                FXPool.addFloatingText(app.lang === 'en' ? '✨ DODGED!' : '✨ 피했다!', '#67e8f9');
               } else {
                 pr.active = false;
                 if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
@@ -1599,7 +1601,7 @@
                 FXPool.spawnShockwave(pr.x, 0.2, pr.z, 0xf97316, 6.5);
                 SoundStudio.playHeavyMetalCrash(0.95, false);
                 this.addImpactFeedback(pr.x, 1.0, pr.z, 0.72, '#fb7185', 'prop', 0, 0.45);
-                this.losePlayerHearts(0.5, pr.x, pr.z, 0.35);
+                this.losePlayerHearts(0.5, pr.x, pr.z, 0.35, true);
               }
             }
           }

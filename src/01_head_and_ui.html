@@ -254,6 +254,9 @@
     .skill-btn.hidden { display: none; }
     .mobile-ctl button.pressed { transform: translateY(3px) scale(0.96); filter: brightness(1.12); }
     .skill-indicator.skill-fired { animation: skillFired 0.35s ease-out; }
+    #mJumpBtn.skill-fired { animation: skillFired 0.45s ease-out; }
+    #mJumpBtn.gauge-gain { animation: gaugeGain 0.3s ease-out; }
+    @keyframes gaugeGain { 0% { filter: brightness(1.6) drop-shadow(0 0 10px #fde047); } 100% { filter: none; } }
     @keyframes skillFired { 0% { transform: scale(1.35); filter: brightness(1.8); } 100% { transform: scale(1); filter: none; } }
     .skill-cd-label { font-size: 9px; line-height: 1; margin-top: 2px; text-shadow: 0 1px 0 #000; white-space: nowrap; max-width: 4.2rem; overflow: hidden; }
     @keyframes skillReady { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
@@ -446,6 +449,15 @@
     body.short-h #storyPlayer .sp-who { font-size: 10px; }
     body.short-h #storyPlayer .sp-dots { margin-top: 3px; }
     #storyPlayer .sp-skip { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); border-radius: 999px; padding: 5px 14px; font-family: 'Russo One', sans-serif; font-size: 12px; }
+    /* Garage button beside START: glows with a star count when parts are affordable. */
+    #garageBtn { min-width: 74px; }
+    #garageBtn.locked { filter: grayscale(0.9) brightness(0.8); }
+    #garageBtn.can-buy { animation: garagePulse 1.4s ease-in-out infinite; }
+    #garageBtn.can-buy .garage-stars { color: #7f1d1d; }
+    @keyframes garagePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(250,204,21,0.0), 0 4px 0 #92400e; } 50% { box-shadow: 0 0 0 6px rgba(250,204,21,0.45), 0 4px 0 #92400e; } }
+    #garageHint { position: fixed; z-index: 70; pointer-events: none; padding: 8px 14px; border-radius: 14px; background: #fef3c7; color: #451a03; font-family: 'Black Han Sans', sans-serif; font-size: 15px; box-shadow: 0 6px 18px rgba(0,0,0,0.4); border: 3px solid #f59e0b; animation: garageHint 1s ease-in-out infinite alternate; }
+    #garageHint::after { content: ''; position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); border: 8px solid transparent; border-top-color: #f59e0b; }
+    @keyframes garageHint { from { transform: translateY(0); } to { transform: translateY(-6px); } }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
     #shopModal.hidden { display: none; }
@@ -811,9 +823,6 @@
           <span class="icon-pop">🏆</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
-        <button id="shopBtn" type="button" class="gold-btn rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade">
-          <span class="icon-pop">⭐</span><span id="shopStarText">0</span><span data-en="SHOP" data-ko="상점">상점</span>
-        </button>
 
         <button id="cloudLoginBtn" type="button" class="hidden wood-subslot rounded-full h-9 px-3 flex items-center text-xs font-black text-sky-100 border border-sky-300/50 hover:brightness-110"
                 data-tip-ko="구글 로그인: 어느 기기에서든 이어서 플레이" data-tip-en="Google sign-in: continue on any device">
@@ -974,6 +983,14 @@
             <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:83%"></div></div></div>
             <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:92%"></div></div></div>
           </div>
+        </button>
+
+        <!-- Star garage: next to START, where you get ready for the next run -->
+        <button id="garageBtn" type="button" class="garage-btn gold-btn rounded-2xl px-3 py-2 flex flex-col items-center justify-center gap-0.5"
+                data-tip-ko="별로 파츠를 사서 탈것을 강화해요" data-tip-en="Spend stars on parts for your mounts">
+          <span class="text-xl leading-none icon-pop">🔧</span>
+          <span class="font-arcade text-xs leading-none" data-en="GARAGE" data-ko="정비소">정비소</span>
+          <span class="garage-stars text-[10px] font-black leading-none">⭐ <b id="shopStarText">0</b></span>
         </button>
 
         <!-- Luxurious Metallic-Gold & Royal-Emerald START Crest Button -->
@@ -1458,6 +1475,7 @@
       <div class="flex items-center justify-center gap-4 mt-4">
         <button id="retryStageBtn" type="button" class="wood-round-btn w-14 h-14 rounded-full font-arcade text-2xl flex items-center justify-center" data-tip-ko="다시 도전" data-tip-en="Retry Stage">↻</button>
         <button id="nextDestContinueBtn" type="button" class="luxury-start-btn w-16 h-16 rounded-full font-arcade text-2xl flex items-center justify-center" data-tip-ko="다음 도시 출격" data-tip-en="Next City">▶</button>
+        <button id="posterGarageBtn" type="button" class="hidden gold-btn h-14 rounded-full px-4 flex items-center justify-center gap-1 font-arcade text-sm" data-tip-ko="정비소에서 별로 파츠 사기" data-tip-en="Spend stars in the garage"><span class="text-xl">🔧</span><span data-en="GARAGE" data-ko="정비소">정비소</span></button>
         <button id="modalGlobeBtn" type="button" class="wood-round-btn w-14 h-14 rounded-full text-2xl flex items-center justify-center" data-tip-ko="지구본으로 돌아가기" data-tip-en="World Globe"><span class="icon-pop">🌍</span></button>
       </div>
     </div>

@@ -139,6 +139,16 @@
         for (let i = 0; i < ids.length; i++) rawEdges.push({ a: ids[i], b: ids[(i + 1) % ids.length], halfW: GP_HALF_W, name: 'Grand Prix Circuit', isBridge: false, surface: 'asphalt', isNarrow: false });
         return { nodes, rawEdges, buildings: [] };
       }
+      if (!kind) {
+        // Tutorial: one very wide oval and an open field inside. Nothing crosses it, nothing to get lost in.
+        const ids = [];
+        for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+          ids.push(add(Math.sign(c) * Math.pow(Math.abs(c), 0.6) * 260, Math.sign(sn) * Math.pow(Math.abs(sn), 0.6) * 170));
+        }
+        for (let i = 0; i < ids.length; i++) rawEdges.push({ a: ids[i], b: ids[(i + 1) % ids.length], halfW: 18, name: 'Training Oval', isBridge: false, surface: 'asphalt', isNarrow: false });
+        return { nodes, rawEdges, buildings: [] };
+      }
       const loop = [];
       // Tutorial loop; the final battle and the bonus escape use wider circuits.
       const RX = kind === 'bonus' ? 420 : (kind === 'final' ? 330 : (kind === 'rings' ? 300 : 240)), RZ = kind === 'bonus' ? 290 : (kind === 'final' ? 240 : (kind === 'rings' ? 200 : 170)), N = kind ? 24 : 16;
@@ -418,7 +428,7 @@
     }
 
     function spawnRunawayCityBoss(parentGroup, city, startEdge) {
-      const spec = getEffectiveBossSpec(city);
+      const spec = MonsterKit.decorateSpec(getEffectiveBossSpec(city));
       const bossMesh = CityBossFactory.buildBoss3D(spec);
       const eIdx = Math.max(0, world.edges.indexOf(startEdge));
       const e = world.edges[eIdx] || world.edges[0];
@@ -443,8 +453,8 @@
         y: 0.04,
         z: bz,
         yaw,
-        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1)),
-        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1)),
+        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1) * MonsterKit.hpMult(spec)),
+        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1) * MonsterKit.hpMult(spec)),
         hitR: 4.35 * (spec.scaleMult || 1),
         baseMps: spec.baseMps || 30.5,
         curSpd: 0,
@@ -914,6 +924,7 @@
       }
 
       if (app.mode !== 'driving') return;
+      MonsterKit.update(dt);
 
       const edge = world.edges[b.edgeIdx];
       if (!edge) return;
@@ -936,6 +947,8 @@
       }
 
       if (!b.practice) BossLife.updateAI(b, dt, edge, distToPlayer);
+      // Assault monsters: a telegraphed head-on charge takes over movement while it runs.
+      if (MonsterKit.updateCharge(b, dt, distToPlayer)) return;
       if (b.dashCooldown > 0) b.dashCooldown -= dt;
       if (b.uturnCooldown > 0) b.uturnCooldown -= dt;
       if (b.dodgeCooldown > 0) b.dodgeCooldown -= dt;
@@ -1106,7 +1119,7 @@
       const isPostHitEscape = Boolean(b.escapeSurgeTimer && b.escapeSurgeTimer > 0);
       const effDmgSlow = isPostHitEscape ? Math.max(0.85, damageSpeedMult) : damageSpeedMult;
       const bossHardCeiling = mountTopMps * (bossTrafficSlow < 0.95 ? 0.80 : (isPostHitEscape ? 1.16 : (b.dashTimer > 0 ? 1.01 : 0.94))) * effDmgSlow;
-      targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt) * StageDifficulty.current().bossSpeedMult;
+      targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt) * StageDifficulty.current().bossSpeedMult * MonsterKit.speedMult(b);
       if (b.practice) targetBossSpd *= 0.58;  // tutorial dummy: slow and catchable
       if (b.phaseSpeedMult) targetBossSpd *= b.phaseSpeedMult;  // final boss phases
 
@@ -1135,9 +1148,19 @@
       // CITY BOSS WEAPON FIRING (`무기 발사`: Fires dodgeable/jumpable energy orbs & mines!)
       if (!b.practice && b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
         b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
+        // Wind-up tell so a dodge can be timed: a bright ring and a rising chirp 0.4 s before the shot.
+        if (b.weaponCooldown <= 0.4 && !b._tell) {
+          b._tell = true;
+          FXPool.spawnShockwave(b.x, 2.2, b.z, 0xfde047, 4.5);
+          FXPool.spawnBurst(b.x, 3.0, b.z, 0xfde047, 10);
+          if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.22, rate: 2.6 });
+        }
         if (b.weaponCooldown <= 0) {
-          b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult * (b.phaseWeaponMult || 1);
-          spawnBossWeaponProjectile(b);
+          b._tell = false;
+          b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult * (b.phaseWeaponMult || 1) * MonsterKit.weaponCdMult(b.spec);
+          // Monsters with a special attack (bubble, sonic, banana, oil) use it every other shot.
+          b._shotN = (b._shotN || 0) + 1;
+          if (!(b._shotN % 2 === 0 && MonsterKit.fireSpecial(b))) spawnBossWeaponProjectile(b);
         }
       }
 
@@ -1539,7 +1562,7 @@
       // Mystery boxes are spread over the whole region by road length (stratified sampling with
       // a minimum gap), so they never bunch up on the starting road.
       // Bonus stages have no item boxes: only the boost pads and jump ramps.
-      const dynamicBoxCount = city.isBonus ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
+      const dynamicBoxCount = (city.isBonus || city.isTutorial) ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
       const boxSpots = scatterRoadSpots(dynamicBoxCount, 24, 55, 7);
       boxSpots.forEach((sp, k) => {
         const lat = sp.edge.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, sp.edge.halfW * 0.32));
@@ -1921,7 +1944,7 @@
         });
       }
 
-      buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, cityWorldGroup);
+      if (!city.noWater) buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, cityWorldGroup);
       buildCityLandmarkAttractions(city, attractionsList, cityWorldGroup, rawNodes, rawEdges);
 
       world.nodes = rawNodes.map((n) => ({ id: n.id, x: n.x, z: n.z, adj: [] }));
@@ -2135,8 +2158,8 @@
 
       if (city.isTutorial) {
         // Woodland all around the circuit so the training ground reads as open countryside.
-        for (let i = 0; i < 900; i++) {
-          const a = i * 2.39996, r = 60 + Math.sqrt(i / 900) * 520;
+        for (let i = 0; i < 700; i++) {
+          const a = i * 2.39996, r = 330 + Math.sqrt(i / 700) * 300;   // only outside the oval
           rawTreeCandidates.unshift({ x: Math.cos(a) * r + ((i * 37) % 11) - 5, z: Math.sin(a) * r + ((i * 53) % 13) - 6 });
         }
       }

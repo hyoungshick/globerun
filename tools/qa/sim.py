@@ -97,8 +97,14 @@ async ([cityIdx, step, mount, skill, seed]) => {
     app.keys.down = Math.abs(diff) > 1.4 && Math.abs(app.speed) > 40;
     app.keys.left = steerCmd > 0; app.keys.right = steerCmd < 0;
     const dist = Math.hypot(b.x - app.px, b.z - app.pz);
-    if (app.boostGauge >= 30 && dist < 55 && Math.abs(diff) < 0.25 && app.boostTimer <= 0 && rnd() < prof.boost * 0.05) PhysicsArena.activateDashSurge();
-    if (MountSkills.cdLeft <= 0 && dist < 35 && Math.abs(diff) < 0.3 && rnd() < prof.skill * 0.03) MountSkills.activate();
+    if (app.boostGauge >= 30 && (app.boostGauge < 99.5 || rnd() < prof.skill) && dist < 55 && Math.abs(diff) < 0.25 && app.boostTimer <= 0 && rnd() < prof.boost * 0.05) PhysicsArena.activateDashSurge();
+    // Dodge roll: react to a shot, hazard or charge closing in (costs 10% gauge).
+    if (!MountSkills.dodging() && app.boostGauge >= 10 && rnd() < prof.avoid * 0.25) {
+      const near = (world.bossProjectiles || []).some((q) => q.active && Math.hypot(q.x - app.px, q.z - app.pz) < 5) ||
+        MonsterKit.hazards.some((h) => h.kind !== 'oil' && Math.hypot(h.x - app.px, h.z - app.pz) < 5) ||
+        (b.life && b.life.charge && b.life.charge.phase === 'run' && dist < 10);
+      if (near) { MountSkills.dodge(rnd() < 0.5 ? 1 : -1); stats.dodges = (stats.dodges || 0) + 1; }
+    }
     stepT(16.7);
     if (world.boss && world.boss.hp < prevHp) { stats.bossHits++; prevHp = world.boss.hp; }
     if (window.__simTrace && frames % 60 === 0) window.__simTrace.push([frames / 60, Math.round(dist), Math.round(app.speed * 2.65), app.hearts, Math.round(diff * 100) / 100, (world.gpsPathPoints || []).length]);
@@ -106,6 +112,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
   // Let the finale/result settle
   for (let i = 0; i < 30; i++) stepT(16.7);
   stats.won = !!app.lastRunWon;
+  stats.perfect = (app.telemetry && app.telemetry.perfectDodges) || 0;
   stats.time = +(frames / 60).toFixed(1);
   stats.heartsLost = +(stats.heartsStart - app.hearts).toFixed(2);
   stats.crashes = app.telemetry.crashesTaken || 0;
@@ -158,6 +165,8 @@ with sync_playwright() as p:
                 # Tension: wins with little time or health left, losses with the monster nearly down.
                 'leftOnWin': round(sum(c.get('timeLeft', 0) for c in won) / max(1, len(won)), 1),
                 'clutchWins': sum(1 for c in won if c.get('timeLeft', 99) <= 12 or c.get('heartsLeft', 9) <= 1.5),
+                'dodges': round(sum(c.get('dodges', 0) for c in cell) / len(cell), 1),
+                'perfect': round(sum(c.get('perfect', 0) for c in cell) / len(cell), 1),
                 'nearLosses': sum(1 for c in cell if not c.get('won') and c.get('bossFrac', 1) <= 0.3)
             }
             results[f'{mount}@{step}'] = summary

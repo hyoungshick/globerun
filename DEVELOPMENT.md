@@ -426,3 +426,42 @@ Until the first city is conquered:
 - The hero mascot was redesigned as an original sky-blue fennec-fox racer with goggles and a scarf (src/03_textures_globe_mascots.js) to avoid resembling an existing character.
 - On short screens the story subtitle box is smaller so it covers less of the art.
 - Matching the art: the sports car is racing red (0xdc2626, was rose 0xf43f5e), and the Cryo Titan model has an ice crown of crystals and a glowing hexagonal core in the chest (theme `antarctic_titan` in `buildBoss3D`, so the final and the escape both show it).
+
+### Controls v3: one gauge, dodge roll, monster kit
+- **One gauge (BP).** Chase actions fill it:
+  - monster ram +20 (+25 in a combo)
+  - tailing within 15 m: +4/s
+  - perfect dodge +25 back
+  - shot dodged by a jump: +15
+  - ramp +6
+  - Grand Prix: overtaking +20, drafting +4/s
+  - passive trickle 1.2/s (3.4 drifting)
+  - a lost heart costs 10.
+- **Skill = dash on a full gauge.** `activateDashSurge` at 100 BP runs the super dash plus `MountSkills.activate()`. The ◀▶ chord and skill cooldowns are gone.
+  - Car skill is now Nitro Tow: it hooks a monster ahead, which runs at 0.55× speed (`b.towT`), and rams deal 1.5×.
+  - Horse skill is now Sky Strike: a high leap whose landing shockwave stuns the monster.
+- **Dodge roll.** Double-tap a direction (`MountSkills.dodge`). It costs 10 BP and gives 0.4 s of immunity to shots, bubbles, sonic rings, bananas, oil and charges.
+  - An attack passing through the roll is a perfect dodge (`onDodged`): 0.25 s slow motion, a gold flash, +25 BP, and a 1 s monster stun. No text is shown.
+  - The old side dash and side ram are removed.
+  - Shots get a 0.4 s wind-up tell (ring plus chirp) so the roll can be timed.
+- **Tutorial.** The skill step is replaced by a dodge step. The practice monster starts with a full gauge and the callout "게이지 MAX면 대시로 기술". The voice key `tut_dodge` has no clip yet; it needs a Gemini recording.
+- **Monster kit (src/05p_monster_kit.js).**
+  - Types: assault, speed, armor, trickster, each with its own HP, speed and weapon cadence.
+  - Small fast monsters: Tokyo, Dubai, Sydney.
+  - Specials: bubble, sonic, banana, oil.
+  - Assault charge: a red aim line, then a lunge. A miss stuns the monster for 2 s.
+  - Terrain: desert sandstorms; coast, where amphibious monsters are faster near water; river, where bridges slow the monster.
+  - Monster damage scales 1 + step/28.
+- **Garage.** It moved out of the top bar.
+  - 🔧 정비소 button beside START, which glows when a part is affordable.
+  - One-time pointer bubble.
+  - Garage button on the result poster.
+  - Part levels and a 파츠 강화 button on the mount info row.
+- **Grand Prix.**
+  - Rivals appear as coloured dots on the minimap.
+  - Rivals got faster corners, nitro bursts, shoves when side by side, and tighter rubber banding.
+  - Wall hits now cost 30% of your speed.
+  - The HUD shows the gap to the car ahead or behind.
+- **Balance** (`sim.py 3 4,10 car casual`, five cities): 17/30 wins.
+  - The bot now dodges and only uses the skill on a full gauge.
+  - Busan is still the hardest, mostly from traffic hits.

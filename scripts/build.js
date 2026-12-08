@@ -27,6 +27,7 @@ const parts = [
   '05m_story_data.js',
   '05n_story_player.js',
   '05o_grand_prix.js',
+  '05p_monster_kit.js',
   '06_live_api_gameloop_bootstrap.js'
 ];
 

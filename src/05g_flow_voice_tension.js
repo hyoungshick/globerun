@@ -326,7 +326,7 @@
         if (banner) {
           const c = app.activeCity;
           banner.querySelector('[data-cruise-city]').textContent = `${c.flag} ${getCityDisplayName(c)}`;
-          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'FREE RIDE · enjoy the city' : '자유 주행 · 도시를 즐기세요';
+          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'Enjoy the ride!' : 'Enjoy the ride!';
           banner.classList.remove('hidden');
         }
         SoundStudio.updateTensionTempo(60, false);
@@ -930,7 +930,7 @@
         root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
-        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
+        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
       },
 
@@ -996,7 +996,10 @@
     const TrainingRun = {
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, okT: 0, props: [], prevCity: null, seenL: 0, seenR: 0, dummyHp0: 0,
-      STEPS: ['gas', 'steer', 'jump', 'skill', 'side', 'dash', 'monster'],
+      // One skill per step, one try each. Gas is only taught when it is not automatic.
+      ALL_STEPS: ['gas', 'steer', 'jump', 'dash', 'dodge', 'monster'],
+      STEPS: ['steer', 'jump', 'dash', 'dodge', 'monster'],
+      name() { return this.STEPS[this.step]; },
 
       done() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
 
@@ -1021,6 +1024,7 @@
 
       // Called by StageFlow.startCity for the tutorial city.
       begin() {
+        this.STEPS = this.ALL_STEPS.filter((k) => k !== 'gas' || !app.autoGas);
         this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
         app.phase = 'training';
         StageFlow.boss = world.boss;
@@ -1038,26 +1042,24 @@
         this._render();
         HQVoice.prefetch(['tut_welcome', 'tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_dash2', 'tut_skill2', 'tut_side', 'tut_solo', 'tut_monster', 'tut_nice', 'tut_done']);
         setTimeout(() => { if (this.active) HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 }); }, 500);
-        setTimeout(() => { if (this.active && this.step === 0) HQVoice.say('tut_gas', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200);
+        setTimeout(() => { if (this.active && this.step === 0) HQVoice.say(this.name() === 'gas' ? 'tut_gas' : 'tut_steer', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200);
       },
 
       _text() {
         const en = app.lang === 'en', touch = CoachTutorial.isTouch(), sk = MountSkills.def();
-        const auto = app.autoGas;
-        const act = touch ? '🔴' : 'SPACE';
-        return [
-          { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'Gas is automatic.' : '가속은 자동이에요.') : (en ? 'Hold ▲ to go.' : '▲를 눌러 가속')) : (en ? 'Hold ↑ to go.' : '↑ 키로 가속') },
-          { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left and right.' : '좌우로 방향 바꾸기' },
-          { b: act, m: en ? `Tap ${act}: jump the barrier.` : `${act} 톡: 장애물 점프` },
-          { b: touch ? '◀▶ + 🔴' : '←→ + SPACE', m: touch ? (en ? `Hold ◀▶ together, tap 🔴: ${sk.icon} skill` : `◀▶ 함께 누른 채 🔴: ${sk.icon} 스킬`) : (en ? `Hold ← → together, tap SPACE: ${sk.icon} skill` : `← → 함께 누른 채 SPACE: ${sk.icon} 스킬`) },
-          { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'Double-tap a direction: side dash' : '한쪽 방향 빠르게 두 번: 옆으로 대시' },
-          { b: touch ? '🔴🔴 ⏸' : 'SPACE ×2 ⏸', m: touch ? (en ? 'Double-tap 🔴 and hold: dash into the target' : '🔴 두 번 누르고 유지: 대시로 표적 들이받기') : (en ? 'Double-tap SPACE and hold: dash into the target' : 'SPACE 두 번 누르고 유지: 대시로 표적 들이받기') },
-          { b: '💥', m: en ? 'Monster! Ram it down.' : '몬스터 등장! 들이받아 쓰러뜨리세요.' }
-        ][this.step];
+        const T = {
+          gas: { b: touch ? '▲' : '↑', m: en ? 'Hold to speed up' : '꾹 눌러 가속' },
+          steer: { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left and right' : '좌우로 방향 바꾸기' },
+          jump: { b: touch ? '🔴' : 'SPACE', m: en ? 'Tap once: jump the bar' : '한 번 톡: 장애물 점프' },
+          dash: { b: touch ? '🔴🔴' : 'SPACE ×2', m: en ? 'Tap twice and hold: dash into the crates' : '두 번 누르고 꾹: 대시로 상자 부수기' },
+          dodge: { b: touch ? '◀◀ ▶▶' : '←← →→', m: en ? 'Tap a direction twice: dodge roll' : '방향 두 번 톡: 옆으로 구르기' },
+          monster: { b: '💥', m: en ? 'Chase the monster and ram it' : '몬스터를 쫓아가 들이받기' }
+        };
+        return T[this.name()];
       },
 
       // Steps with a second, unguided try: first with the instruction, then on your own.
-      TWO_ROUNDS: { 1: true, 2: true, 3: true, 4: true, 5: true },
+      TWO_ROUNDS: {},
 
       _render() {
         const el = document.getElementById('trainingPanel');
@@ -1071,8 +1073,8 @@
           el.querySelector('[data-tp-badge]').textContent = tx.b;
           el.querySelector('[data-tp-msg]').textContent = solo ? (en ? 'Now on your own!' : '이번엔 혼자서!') : tx.m;
         }
-        el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('');
-        const hi = solo ? [] : ({ 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mJumpBtn'] }[this.step] || []);
+        el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('') + `<span class="tp-count">${this.step + 1}/${this.STEPS.length}</span>`;
+        const hi = ({ steer: ['mLeftBtn', 'mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], skill: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'] }[this.name()] || []);
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       },
 
@@ -1107,32 +1109,57 @@
       },
 
       _enterStep(i, round) {
-        this.step = i; this.t = 0; this.sideN = 0; this.round = round || 0;
+        this.step = i; this.t = 0; this.round = 0;
         this._clearProps();
-        // Guided round: the instruction line. On-your-own round: a short 'now on your own'.
-        const key = this.round ? 'tut_solo' : ['tut_gas', 'tut_steer', 'tut_jump', 'tut_skill2', 'tut_side', 'tut_dash2', null][i];
-        const fallback = { tut_dash2: 'tut_dash' }[key];
+        const name = this.name();
+        const key = { gas: 'tut_gas', steer: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
         if (i > 0 && key) setTimeout(() => {
           if (!this.active || this.step !== i) return;
-          if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && fallback) HQVoice.say(fallback, { prio: 1, cd: 0, maxDelay: 2500 });
-        }, this.round ? 300 : 900);
-        if (i === 1) {
+          if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
+        }, 700);
+        if (name === 'steer') {
           this.seenL = this.seenR = 0;
-          [16, 28, 40].forEach((d, k) => { const p = this._ahead(d, k % 2 ? 2.2 : -2.2); this._cone(p.x, p.z); });
-        } else if (i === 2) {
-          this._barrier(this._ahead(Math.max(26, Math.abs(app.speed) * 1.4), 0));
-        } else if (i === 3) {
-          MountSkills.cdLeft = 0;
-        } else if (i === 4) {
-          // Two cone gates on alternating sides to dodge with the side dash.
-          [22, 40].forEach((d) => { const p = this._ahead(d, 0); this._cone(p.x, p.z); });
-        } else if (i === 5) {
-          app.boostGauge = Math.max(app.boostGauge, 70);
-          if (this.round && world.boss) { this.dummyHp0 = world.boss.hp; } else this._placeDummy();
-        } else if (i === 6) {
+          [18, 32, 46].forEach((d, k) => { const p = this._ahead(d, k % 2 ? 3 : -3); this._cone(p.x, p.z); });
+        } else if (name === 'jump') {
+          this._barrier(this._ahead(Math.max(30, Math.abs(app.speed) * 1.5), 0));
+        } else if (name === 'dash') {
+          app.boostGauge = Math.max(app.boostGauge, 80);
+          this._placeCrates();
+        } else if (name === 'dodge') {
+          app.boostGauge = Math.max(app.boostGauge, 50);
+        } else if (name === 'monster') {
           this._startMonster();
         }
         this._render();
+      },
+
+      // Dash target: a stack of bullseye crates on the road ahead (not the monster).
+      _placeCrates() {
+        if (this.crates && this.crates.parent) this.crates.parent.remove(this.crates);
+        const p = this._ahead(Math.max(40, Math.abs(app.speed) * 1.8), 0);
+        const g = new THREE.Group();
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const x = c.getContext('2d');
+        x.fillStyle = '#b45309'; x.fillRect(0, 0, 128, 128); x.strokeStyle = '#78350f'; x.lineWidth = 10; x.strokeRect(5, 5, 118, 118);
+        [40, 28, 16].forEach((r, k) => { x.fillStyle = k % 2 ? '#ffffff' : '#ef4444'; x.beginPath(); x.arc(64, 64, r, 0, Math.PI * 2); x.fill(); });
+        const mat = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), roughness: 0.7 });
+        [[-1.1, 0.6], [0, 0.6], [1.1, 0.6], [-0.55, 1.7], [0.55, 1.7], [0, 2.8]].forEach(([cx, cy]) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), mat); m.position.set(cx, cy, 0); g.add(m);
+        });
+        g.position.set(p.x, 0.02, p.z); g.rotation.y = p.yaw;
+        cityWorldGroup.add(g); this.props.push(g);
+        this.crates = g; this.cratePos = { x: p.x, z: p.z };
+      },
+
+      _smashCrates() {
+        const p = this.cratePos;
+        FXPool.spawnBurst(p.x, 1.4, p.z, 0xf59e0b, 40);
+        FXPool.spawnShockwave(p.x, 0.3, p.z, 0xfde047, 10);
+        FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(p.x, 1.2, p.z, 0xb45309, 0xef4444, 10);
+        SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.7, false);
+        if (this.crates && this.crates.parent) this.crates.parent.remove(this.crates);
+        this.crates = null;
+        this._ok();
       },
 
       // Final drill: a WARNING, then the turtle as an obvious practice dummy (bullseye targets,
@@ -1140,11 +1167,8 @@
       _startMonster() {
         const b = StageFlow.boss;
         if (world.boss) { world.boss = null; if (b && b.mesh) b.mesh.visible = false; }
-        const w = document.getElementById('warningOverlay');
-        const sub = document.getElementById('warningSub');
-        if (sub) sub.textContent = 'MONSTER DETECTED';
-        if (w) { w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run'); }
-        StageFlow._siren();
+        FirstRun.callout(app.lang === 'en' ? 'MONSTER!' : '몬스터 등장!', app.lang === 'en' ? 'Ram it. Full gauge? Dash for your skill' : '들이받기! 게이지 MAX면 대시로 기술', '#f97316');
+        app.boostGauge = 100; MountSkills._readyCue();
         if (!HQVoice.say('tut_monster', { prio: 2, cd: 0 })) HQVoice.say('warning', { prio: 2, cd: 0 });
         this.monsterT = 0; this.monsterLive = false;
       },
@@ -1185,7 +1209,6 @@
         app.phase = 'trainchase';
         document.body.classList.add('tut-monster');
         this.monsterLive = true; this.relockT = 0;
-        if (!again) FXPool.addFloatingText(app.lang === 'en' ? '🎯 CHASE IT DOWN!' : '🎯 쫓아가서 들이받아!', '#fde047');
       },
 
       // Bullseye boards and a TRAINING flag so the turtle reads as a practice target.
@@ -1249,12 +1272,9 @@
 
       notify(evt) {
         if (!this.active || this.okT > 0) return;
-        if (this.step === 2 && evt === 'jump') this._ok();
-        else if (this.step === 3 && evt === 'skill') this._ok();
-        else if (this.step === 4 && evt === 'side') {
-          this.sideN = (this.sideN || 0) + 1;
-          this._ok();
-        }
+        const n = this.name();
+        if (n === 'jump' && evt === 'jump') this._ok();
+        else if (n === 'dodge' && evt === 'dodge') this._ok();
       },
 
       update(rawDt) {
@@ -1270,26 +1290,33 @@
           }
           return;
         }
-        // On-your-own round: the 'now on your own' cue fades after a moment and the screen stays clear.
-        if (this.round === 1 && this.t > 1.6) { const el = document.getElementById('trainingPanel'); if (el && !el.classList.contains('tp-hide')) el.classList.add('tp-hide'); }
         const left = app.keys.left || app.touch.left, right = app.keys.right || app.touch.right;
-        if (this.step === 0) {
+        const n = this.name();
+        if (n === 'gas') {
           if (Math.abs(app.speed) > 11 && this.t > 1.2) this._ok();
-        } else if (this.step === 1) {
+        } else if (n === 'steer') {
           if (left && !right) this.seenL += rawDt;
           if (right && !left) this.seenR += rawDt;
           if (this.seenL > 0.25 && this.seenR > 0.25) this._ok();
-        } else if (this.step === 3) {
-          MountSkills.cdLeft = Math.min(MountSkills.cdLeft, 1.2);  // keep retrying cheap
-        } else if (this.step === 5) {
-          const b = world.boss;
-          if (b && b.hp < this.dummyHp0) { this._ok(); }
-          else if (b && Math.hypot(b.x - app.px, b.z - app.pz) > 70 && this.t > 3) this._placeDummy();
-          if (app.boostGauge < 35 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 70;
-        } else if (this.step === 6) {
+        } else if (n === 'dodge') {
+          if (app.boostGauge < 20) app.boostGauge = 50;  // keep retrying cheap
+        } else if (n === 'dash') {
+          if (app.boostGauge < 40 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 80;
+          const p = this.cratePos;
+          if (p) {
+            const d = Math.hypot(p.x - app.px, p.z - app.pz);
+            const dashing = app.superDashTimer > 0 || app.boostTimer > 0 || PhysicsArena.holdDashActive;
+            if (d < 4.2 && dashing) this._smashCrates();
+            else if (d < 4.2 && !this._hintT) { this._hintT = 2; FXPool.addFloatingText(app.lang === 'en' ? 'Dash into it!' : '대시로 부딪혀요!', '#fde047'); }
+            // Missed it or drove past: put the crates in front again.
+            const fwd = (p.x - app.px) * Math.sin(app.heading) + (p.z - app.pz) * Math.cos(app.heading);
+            if ((fwd < -12 || d > 120) && this.t > 2) { this._placeCrates(); this.t = 2; }
+          }
+          if (this._hintT > 0) this._hintT -= rawDt;
+        } else if (n === 'monster') {
           if (!this.monsterLive) {
             this.monsterT += rawDt;
-            if (this.monsterT >= 2.4 && world.boss == null && StageFlow.boss && !StageFlow.boss.defeated) this._releaseMonster();
+            if (this.monsterT >= 0.9 && world.boss == null && StageFlow.boss && !StageFlow.boss.defeated) this._releaseMonster();
           } else {
             const b = world.boss;
             if (app.boostGauge < 30 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 60;
@@ -1300,8 +1327,7 @@
           }
           return;  // the practice chase has no time limit
         }
-        if (this.t > 25 && this.step !== 3 && this.step !== 6) this._ok();  // never leave anyone stuck
-        if (this.t > 40 && this.step === 3) this._ok();
+        if (this.t > 25) this._ok();  // never leave anyone stuck
       },
 
       finish() {

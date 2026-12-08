@@ -87,9 +87,9 @@
         soundOff: '음소거됨',
         introAct1: '🚨 빌런 도심 파괴 중!',
         introAct2: '🔥 출격 준비 완료!',
-        introMission: '도심을 휩쓰는 몬스터 빌런을 추격해 박살내라!',
-        cueJump: '전방 점프대! [SPACE] 를 톡 눌러 점프하세요!',
-        cueBoost: '⚡ 부스트 패드를 밟으면 순간 가속!',
+        introMission: '몬스터를 쫓아가 박살내라!',
+        cueJump: '점프대! 톡 눌러 점프',
+        cueBoost: '⚡ 부스트 패드: 밟으면 가속',
         surfAsphalt: '🛣️ 일반도로',
         surfGravel: '🪨 자갈길 미끄럼',
         surfWater: '🌊 물길 저항',
@@ -130,8 +130,8 @@
         soundOff: 'MUTED',
         introAct1: '🚨 VILLAIN RAMPAGE!',
         introAct2: '🔥 RIDER READY!',
-        introMission: 'Hunt down and smash the rampaging City Monster!',
-        cueJump: 'Ramp ahead! Tap [SPACE] once to JUMP!',
+        introMission: 'Chase the monster down and smash it!',
+        cueJump: 'Ramp! Tap to jump',
         cueBoost: '⚡ Drive over the boost pad for a speed burst!',
         surfAsphalt: '🛣️ ASPHALT',
         surfGravel: '🪨 LOOSE GRAVEL',
@@ -152,8 +152,8 @@
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
-      stageSec: 46.0,
-      bossHp: 390,
+      stageSec: 60.0,        // a full minute per boss fight
+      bossHp: 430,           // more HP for the longer fight, so it does not just get easier
       speedRatio: 0.93,
       cruiseRatio: 0.93,
       weaveRatio: 0.96,
@@ -405,12 +405,12 @@
     // Training ground for the controls run. Not a real city and not in the chase rotation;
     // only the Tongyeong turtle monster appears here, as the ram target.
     const TUTORIAL_CITY = {
-        id: 'training-ground', isTutorial: true, noOsm: true, flag: '🎓', name: '튜토리얼', nameEn: 'Tutorial', lat: 37.5262, lon: 126.9295, utcOffsetH: 9,
+        id: 'training-ground', isTutorial: true, noOsm: true, noWater: true, noTraffic: true, flag: '🎓', name: '튜토리얼', nameEn: 'Tutorial', lat: 37.5262, lon: 126.9295, utcOffsetH: 9,
         heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'pine_tree',
         groundHex: 0x4d7c0f, taxiHex: 0xfacc15, busHex: 0x0ea5e9,
         boss: { kind: 'turtle_mech', cityTheme: 'tongyeong_turtle', locomotion: 'walker_legs', canTransform: true, weaponKind: 'fire_arrow', emoji: '🐢', name: '철갑 거북선 6족보행메카', nameEn: 'Geobukseon 6-Leg Walker', primaryHex: 0x334155, accentHex: 0xfacc15, baseMps: 29.2, spdPct: 84, armPct: 96 },
         attractions: [
-          { kind: 'hansando_lighthouse', icon: '🗼', name: '관제탑', nameEn: 'Control Tower', x: 92, z: -64 }
+          { kind: 'hansando_lighthouse', icon: '🗼', name: '관제탑', nameEn: 'Control Tower', x: 0, z: -245 }
         ]
       };
 

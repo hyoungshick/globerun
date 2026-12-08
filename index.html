@@ -254,6 +254,9 @@
     .skill-btn.hidden { display: none; }
     .mobile-ctl button.pressed { transform: translateY(3px) scale(0.96); filter: brightness(1.12); }
     .skill-indicator.skill-fired { animation: skillFired 0.35s ease-out; }
+    #mJumpBtn.skill-fired { animation: skillFired 0.45s ease-out; }
+    #mJumpBtn.gauge-gain { animation: gaugeGain 0.3s ease-out; }
+    @keyframes gaugeGain { 0% { filter: brightness(1.6) drop-shadow(0 0 10px #fde047); } 100% { filter: none; } }
     @keyframes skillFired { 0% { transform: scale(1.35); filter: brightness(1.8); } 100% { transform: scale(1); filter: none; } }
     .skill-cd-label { font-size: 9px; line-height: 1; margin-top: 2px; text-shadow: 0 1px 0 #000; white-space: nowrap; max-width: 4.2rem; overflow: hidden; }
     @keyframes skillReady { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
@@ -446,6 +449,15 @@
     body.short-h #storyPlayer .sp-who { font-size: 10px; }
     body.short-h #storyPlayer .sp-dots { margin-top: 3px; }
     #storyPlayer .sp-skip { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); border-radius: 999px; padding: 5px 14px; font-family: 'Russo One', sans-serif; font-size: 12px; }
+    /* Garage button beside START: glows with a star count when parts are affordable. */
+    #garageBtn { min-width: 74px; }
+    #garageBtn.locked { filter: grayscale(0.9) brightness(0.8); }
+    #garageBtn.can-buy { animation: garagePulse 1.4s ease-in-out infinite; }
+    #garageBtn.can-buy .garage-stars { color: #7f1d1d; }
+    @keyframes garagePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(250,204,21,0.0), 0 4px 0 #92400e; } 50% { box-shadow: 0 0 0 6px rgba(250,204,21,0.45), 0 4px 0 #92400e; } }
+    #garageHint { position: fixed; z-index: 70; pointer-events: none; padding: 8px 14px; border-radius: 14px; background: #fef3c7; color: #451a03; font-family: 'Black Han Sans', sans-serif; font-size: 15px; box-shadow: 0 6px 18px rgba(0,0,0,0.4); border: 3px solid #f59e0b; animation: garageHint 1s ease-in-out infinite alternate; }
+    #garageHint::after { content: ''; position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); border: 8px solid transparent; border-top-color: #f59e0b; }
+    @keyframes garageHint { from { transform: translateY(0); } to { transform: translateY(-6px); } }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
     #shopModal.hidden { display: none; }
@@ -831,9 +843,6 @@
           <span class="icon-pop">🏆</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
-        <button id="shopBtn" type="button" class="gold-btn rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade">
-          <span class="icon-pop">⭐</span><span id="shopStarText">0</span><span data-en="SHOP" data-ko="상점">상점</span>
-        </button>
 
         <button id="cloudLoginBtn" type="button" class="hidden wood-subslot rounded-full h-9 px-3 flex items-center text-xs font-black text-sky-100 border border-sky-300/50 hover:brightness-110"
                 data-tip-ko="구글 로그인: 어느 기기에서든 이어서 플레이" data-tip-en="Google sign-in: continue on any device">
@@ -994,6 +1003,14 @@
             <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:83%"></div></div></div>
             <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:92%"></div></div></div>
           </div>
+        </button>
+
+        <!-- Star garage: next to START, where you get ready for the next run -->
+        <button id="garageBtn" type="button" class="garage-btn gold-btn rounded-2xl px-3 py-2 flex flex-col items-center justify-center gap-0.5"
+                data-tip-ko="별로 파츠를 사서 탈것을 강화해요" data-tip-en="Spend stars on parts for your mounts">
+          <span class="text-xl leading-none icon-pop">🔧</span>
+          <span class="font-arcade text-xs leading-none" data-en="GARAGE" data-ko="정비소">정비소</span>
+          <span class="garage-stars text-[10px] font-black leading-none">⭐ <b id="shopStarText">0</b></span>
         </button>
 
         <!-- Luxurious Metallic-Gold & Royal-Emerald START Crest Button -->
@@ -1478,6 +1495,7 @@
       <div class="flex items-center justify-center gap-4 mt-4">
         <button id="retryStageBtn" type="button" class="wood-round-btn w-14 h-14 rounded-full font-arcade text-2xl flex items-center justify-center" data-tip-ko="다시 도전" data-tip-en="Retry Stage">↻</button>
         <button id="nextDestContinueBtn" type="button" class="luxury-start-btn w-16 h-16 rounded-full font-arcade text-2xl flex items-center justify-center" data-tip-ko="다음 도시 출격" data-tip-en="Next City">▶</button>
+        <button id="posterGarageBtn" type="button" class="hidden gold-btn h-14 rounded-full px-4 flex items-center justify-center gap-1 font-arcade text-sm" data-tip-ko="정비소에서 별로 파츠 사기" data-tip-en="Spend stars in the garage"><span class="text-xl">🔧</span><span data-en="GARAGE" data-ko="정비소">정비소</span></button>
         <button id="modalGlobeBtn" type="button" class="wood-round-btn w-14 h-14 rounded-full text-2xl flex items-center justify-center" data-tip-ko="지구본으로 돌아가기" data-tip-en="World Globe"><span class="icon-pop">🌍</span></button>
       </div>
     </div>
@@ -1691,9 +1709,9 @@
         soundOff: '음소거됨',
         introAct1: '🚨 빌런 도심 파괴 중!',
         introAct2: '🔥 출격 준비 완료!',
-        introMission: '도심을 휩쓰는 몬스터 빌런을 추격해 박살내라!',
-        cueJump: '전방 점프대! [SPACE] 를 톡 눌러 점프하세요!',
-        cueBoost: '⚡ 부스트 패드를 밟으면 순간 가속!',
+        introMission: '몬스터를 쫓아가 박살내라!',
+        cueJump: '점프대! 톡 눌러 점프',
+        cueBoost: '⚡ 부스트 패드: 밟으면 가속',
         surfAsphalt: '🛣️ 일반도로',
         surfGravel: '🪨 자갈길 미끄럼',
         surfWater: '🌊 물길 저항',
@@ -1734,8 +1752,8 @@
         soundOff: 'MUTED',
         introAct1: '🚨 VILLAIN RAMPAGE!',
         introAct2: '🔥 RIDER READY!',
-        introMission: 'Hunt down and smash the rampaging City Monster!',
-        cueJump: 'Ramp ahead! Tap [SPACE] once to JUMP!',
+        introMission: 'Chase the monster down and smash it!',
+        cueJump: 'Ramp! Tap to jump',
         cueBoost: '⚡ Drive over the boost pad for a speed burst!',
         surfAsphalt: '🛣️ ASPHALT',
         surfGravel: '🪨 LOOSE GRAVEL',
@@ -1756,8 +1774,8 @@
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
-      stageSec: 46.0,
-      bossHp: 390,
+      stageSec: 60.0,        // a full minute per boss fight
+      bossHp: 430,           // more HP for the longer fight, so it does not just get easier
       speedRatio: 0.93,
       cruiseRatio: 0.93,
       weaveRatio: 0.96,
@@ -2009,12 +2027,12 @@
     // Training ground for the controls run. Not a real city and not in the chase rotation;
     // only the Tongyeong turtle monster appears here, as the ram target.
     const TUTORIAL_CITY = {
-        id: 'training-ground', isTutorial: true, noOsm: true, flag: '🎓', name: '튜토리얼', nameEn: 'Tutorial', lat: 37.5262, lon: 126.9295, utcOffsetH: 9,
+        id: 'training-ground', isTutorial: true, noOsm: true, noWater: true, noTraffic: true, flag: '🎓', name: '튜토리얼', nameEn: 'Tutorial', lat: 37.5262, lon: 126.9295, utcOffsetH: 9,
         heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'pine_tree',
         groundHex: 0x4d7c0f, taxiHex: 0xfacc15, busHex: 0x0ea5e9,
         boss: { kind: 'turtle_mech', cityTheme: 'tongyeong_turtle', locomotion: 'walker_legs', canTransform: true, weaponKind: 'fire_arrow', emoji: '🐢', name: '철갑 거북선 6족보행메카', nameEn: 'Geobukseon 6-Leg Walker', primaryHex: 0x334155, accentHex: 0xfacc15, baseMps: 29.2, spdPct: 84, armPct: 96 },
         attractions: [
-          { kind: 'hansando_lighthouse', icon: '🗼', name: '관제탑', nameEn: 'Control Tower', x: 92, z: -64 }
+          { kind: 'hansando_lighthouse', icon: '🗼', name: '관제탑', nameEn: 'Control Tower', x: 0, z: -245 }
         ]
       };
 
@@ -6553,7 +6571,7 @@
         const cueEl = document.getElementById('openingSkillCue');
         if (cueEl) cueEl.classList.add('hidden');
         const touchUi = CoachTutorial.isTouch();
-        if (startEdge && startEdge.len >= 50) {
+        if (startEdge && startEdge.len >= 50 && !(app.activeCity && app.activeCity.isTutorial)) {
           const ux = startEdge.dx / startEdge.len, uz = startEdge.dz / startEdge.len;
           const bDist = Math.min(startEdge.len * 0.4, 34);
           const bx = app.px + ux * bDist, bz = app.pz + uz * bDist;
@@ -6563,7 +6581,7 @@
         } else {
           this.boostDone = true;
         }
-        if (app.activeCity && app.activeCity.isTutorial) return;
+        if (app.activeCity && app.activeCity.isTutorial) return;  // tutorial: no pads or ramps on the road
         const avoid = (world.items || []).map((it) => ({ x: it.x, z: it.z, r: 14 }));
         if (this.boostPad) avoid.push({ x: this.boostPad.x, z: this.boostPad.z, r: 80 });
         const spots = scatterRoadSpots(12, 95, 120, 31, avoid);
@@ -6683,7 +6701,7 @@
           pz: app.pz,
           heading: app.heading + PhysicsArena.driftSlip,
           pitch: PhysicsArena.suspPitch,
-          roll: PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0),
+          roll: PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0) + MountSkills.dodgeRoll(),
           speed: app.speed,
           isSuper: app.superDashTimer > 0,
           isDash: app.boostTimer > 0,
@@ -7171,10 +7189,11 @@
         }
       },
 
-      losePlayerHearts(heartDelta, hitX, hitZ, slowSec) {
+      losePlayerHearts(heartDelta, hitX, hitZ, slowSec, fromMonster) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
+        if (app.superDashTimer <= 0) app.boostGauge = Math.max(0, (app.boostGauge || 0) - 10);  // a hit knocks the gauge back
         if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
-        const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * 4) / 4);
+        const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * (fromMonster ? MonsterKit.damageMult() : 1) * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15 + Parts.extraInvuln();
         app.hurtWinceTimer = 1.35;
@@ -7250,12 +7269,6 @@
         const nowMs = performance.now();
         const deltaMs = nowMs - this.lastSpaceTapMs;
         const m = MOUNTS[app.mountId];
-
-        // Skill chord: ◀ and ▶ held together + action button. Fired at the top of a jump it is a PERFECT.
-        if (MountSkills.chordHeld() && MountSkills.tryChordSkill(this.vy, !this.grounded && app.py > 0.6)) {
-          this.lastSpaceTapMs = -9999;
-          return;
-        }
 
         if (!this.grounded && app.mountId === 'bike' && this.airJumpsLeft > 0) {
           this.airJumpsLeft--;
@@ -7418,9 +7431,8 @@
           FXPool.spawnSonicMachCone(app.px, app.py + 1.25, app.pz, app.heading, 0xe879f9);
           FXPool.spawnShockwave(app.px, Math.max(0.2, app.py), app.pz, 0xfacc15, 13.5);
           FXPool.addImpactBurst2D(app.px, app.py + 1.0, app.pz, '#e879f9', 1.35);
-          FXPool.addFloatingText('🌌 MAX BP! LIGHTSPEED SUPER DASH!! (2X DMG)', '#e879f9');
-
-          if (app.mountId === 'dino') this.triggerDinoUltrasonicRoar();
+          // A full gauge turns the dash into the mount's own skill.
+          MountSkills.activate(false);
           try { if (navigator.vibrate) navigator.vibrate([40, 20, 80]); } catch (e) {}
         } else {
           app.boostGauge = Math.max(0, app.boostGauge - 24);
@@ -7590,7 +7602,7 @@
         // =====================================================================
         // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
         // =====================================================================
-        if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0) {
+        if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0 && !MonsterKit.charging(world.boss)) {
           const b = world.boss;
           const dx = px - b.x, dz = pz - b.z;
           const dist = Math.hypot(dx, dz);
@@ -7668,6 +7680,7 @@
               if (MountSkills.bulldozing()) b.wallSlamArmed = 1.6;
               b.hp = Math.max(0, b.hp - finalDmg);
               BossLife.onHit(b, ux, uz, finalDmg);
+              if (!isSuperDashHit) MountSkills.gain(RamCombo.count > 1 ? 25 : 20);
               b.stunTimer = 0.28;
               b.escapeSurgeTimer = CHALLENGE_PROFILE.escapeSurgeSec || 1.45;
               b.aiState = 'NITRO_DASH';
@@ -8092,13 +8105,20 @@
             if (!pr.active) continue;
             const dSq = (px - pr.x) * (px - pr.x) + (pz - pr.z) * (pz - pr.z);
             if (dSq < (pRad + 1.55) * (pRad + 1.55)) {
-              if (app.py > 0.68 || app.superDashTimer > 0 || app.hyperWarpTimer > 0) {
+              if (MountSkills.dodging()) {
+                // Rolled through it.
+                pr.active = false;
+                if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
+                world.bossProjectiles.splice(pi, 1);
+                FXPool.spawnBurst(pr.x, 1.0, pr.z, 0xfde047, 14);
+                MountSkills.onDodged('shot');
+              } else if (app.py > 0.68 || app.superDashTimer > 0 || app.hyperWarpTimer > 0) {
                 pr.active = false;
                 if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
                 world.bossProjectiles.splice(pi, 1);
                 FXPool.spawnBurst(pr.x, 1.0, pr.z, 0x38bdf8, 20);
-                if (app.superDashTimer <= 0) app.boostGauge = Math.min(100, app.boostGauge + 5);
-                FXPool.addFloatingText('✨ WEAPON CLEARED! (+5 BP)', '#67e8f9');
+                MountSkills.gain(15);
+                FXPool.addFloatingText(app.lang === 'en' ? '✨ DODGED!' : '✨ 피했다!', '#67e8f9');
               } else {
                 pr.active = false;
                 if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
@@ -8107,7 +8127,7 @@
                 FXPool.spawnShockwave(pr.x, 0.2, pr.z, 0xf97316, 6.5);
                 SoundStudio.playHeavyMetalCrash(0.95, false);
                 this.addImpactFeedback(pr.x, 1.0, pr.z, 0.72, '#fb7185', 'prop', 0, 0.45);
-                this.losePlayerHearts(0.5, pr.x, pr.z, 0.35);
+                this.losePlayerHearts(0.5, pr.x, pr.z, 0.35, true);
               }
             }
           }
@@ -8741,6 +8761,16 @@
         for (let i = 0; i < ids.length; i++) rawEdges.push({ a: ids[i], b: ids[(i + 1) % ids.length], halfW: GP_HALF_W, name: 'Grand Prix Circuit', isBridge: false, surface: 'asphalt', isNarrow: false });
         return { nodes, rawEdges, buildings: [] };
       }
+      if (!kind) {
+        // Tutorial: one very wide oval and an open field inside. Nothing crosses it, nothing to get lost in.
+        const ids = [];
+        for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+          ids.push(add(Math.sign(c) * Math.pow(Math.abs(c), 0.6) * 260, Math.sign(sn) * Math.pow(Math.abs(sn), 0.6) * 170));
+        }
+        for (let i = 0; i < ids.length; i++) rawEdges.push({ a: ids[i], b: ids[(i + 1) % ids.length], halfW: 18, name: 'Training Oval', isBridge: false, surface: 'asphalt', isNarrow: false });
+        return { nodes, rawEdges, buildings: [] };
+      }
       const loop = [];
       // Tutorial loop; the final battle and the bonus escape use wider circuits.
       const RX = kind === 'bonus' ? 420 : (kind === 'final' ? 330 : (kind === 'rings' ? 300 : 240)), RZ = kind === 'bonus' ? 290 : (kind === 'final' ? 240 : (kind === 'rings' ? 200 : 170)), N = kind ? 24 : 16;
@@ -9020,7 +9050,7 @@
     }
 
     function spawnRunawayCityBoss(parentGroup, city, startEdge) {
-      const spec = getEffectiveBossSpec(city);
+      const spec = MonsterKit.decorateSpec(getEffectiveBossSpec(city));
       const bossMesh = CityBossFactory.buildBoss3D(spec);
       const eIdx = Math.max(0, world.edges.indexOf(startEdge));
       const e = world.edges[eIdx] || world.edges[0];
@@ -9045,8 +9075,8 @@
         y: 0.04,
         z: bz,
         yaw,
-        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1)),
-        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1)),
+        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1) * MonsterKit.hpMult(spec)),
+        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1) * MonsterKit.hpMult(spec)),
         hitR: 4.35 * (spec.scaleMult || 1),
         baseMps: spec.baseMps || 30.5,
         curSpd: 0,
@@ -9516,6 +9546,7 @@
       }
 
       if (app.mode !== 'driving') return;
+      MonsterKit.update(dt);
 
       const edge = world.edges[b.edgeIdx];
       if (!edge) return;
@@ -9538,6 +9569,8 @@
       }
 
       if (!b.practice) BossLife.updateAI(b, dt, edge, distToPlayer);
+      // Assault monsters: a telegraphed head-on charge takes over movement while it runs.
+      if (MonsterKit.updateCharge(b, dt, distToPlayer)) return;
       if (b.dashCooldown > 0) b.dashCooldown -= dt;
       if (b.uturnCooldown > 0) b.uturnCooldown -= dt;
       if (b.dodgeCooldown > 0) b.dodgeCooldown -= dt;
@@ -9708,7 +9741,7 @@
       const isPostHitEscape = Boolean(b.escapeSurgeTimer && b.escapeSurgeTimer > 0);
       const effDmgSlow = isPostHitEscape ? Math.max(0.85, damageSpeedMult) : damageSpeedMult;
       const bossHardCeiling = mountTopMps * (bossTrafficSlow < 0.95 ? 0.80 : (isPostHitEscape ? 1.16 : (b.dashTimer > 0 ? 1.01 : 0.94))) * effDmgSlow;
-      targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt) * StageDifficulty.current().bossSpeedMult;
+      targetBossSpd = Math.min(targetBossSpd * effDmgSlow, bossHardCeiling) * BossLife.speedMult(b, dt) * StageDifficulty.current().bossSpeedMult * MonsterKit.speedMult(b);
       if (b.practice) targetBossSpd *= 0.58;  // tutorial dummy: slow and catchable
       if (b.phaseSpeedMult) targetBossSpd *= b.phaseSpeedMult;  // final boss phases
 
@@ -9737,9 +9770,19 @@
       // CITY BOSS WEAPON FIRING (`무기 발사`: Fires dodgeable/jumpable energy orbs & mines!)
       if (!b.practice && b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
         b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
+        // Wind-up tell so a dodge can be timed: a bright ring and a rising chirp 0.4 s before the shot.
+        if (b.weaponCooldown <= 0.4 && !b._tell) {
+          b._tell = true;
+          FXPool.spawnShockwave(b.x, 2.2, b.z, 0xfde047, 4.5);
+          FXPool.spawnBurst(b.x, 3.0, b.z, 0xfde047, 10);
+          if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.22, rate: 2.6 });
+        }
         if (b.weaponCooldown <= 0) {
-          b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult * (b.phaseWeaponMult || 1);
-          spawnBossWeaponProjectile(b);
+          b._tell = false;
+          b.weaponCooldown = (b.isTransformed ? 3.1 : 4.1) * StageDifficulty.current().weaponCdMult * (b.phaseWeaponMult || 1) * MonsterKit.weaponCdMult(b.spec);
+          // Monsters with a special attack (bubble, sonic, banana, oil) use it every other shot.
+          b._shotN = (b._shotN || 0) + 1;
+          if (!(b._shotN % 2 === 0 && MonsterKit.fireSpecial(b))) spawnBossWeaponProjectile(b);
         }
       }
 
@@ -10141,7 +10184,7 @@
       // Mystery boxes are spread over the whole region by road length (stratified sampling with
       // a minimum gap), so they never bunch up on the starting road.
       // Bonus stages have no item boxes: only the boost pads and jump ramps.
-      const dynamicBoxCount = city.isBonus ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
+      const dynamicBoxCount = (city.isBonus || city.isTutorial) ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
       const boxSpots = scatterRoadSpots(dynamicBoxCount, 24, 55, 7);
       boxSpots.forEach((sp, k) => {
         const lat = sp.edge.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, sp.edge.halfW * 0.32));
@@ -10523,7 +10566,7 @@
         });
       }
 
-      buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, cityWorldGroup);
+      if (!city.noWater) buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, cityWorldGroup);
       buildCityLandmarkAttractions(city, attractionsList, cityWorldGroup, rawNodes, rawEdges);
 
       world.nodes = rawNodes.map((n) => ({ id: n.id, x: n.x, z: n.z, adj: [] }));
@@ -10737,8 +10780,8 @@
 
       if (city.isTutorial) {
         // Woodland all around the circuit so the training ground reads as open countryside.
-        for (let i = 0; i < 900; i++) {
-          const a = i * 2.39996, r = 60 + Math.sqrt(i / 900) * 520;
+        for (let i = 0; i < 700; i++) {
+          const a = i * 2.39996, r = 330 + Math.sqrt(i / 700) * 300;   // only outside the oval
           rawTreeCandidates.unshift({ x: Math.cos(a) * r + ((i * 37) % 11) - 5, z: Math.sin(a) * r + ((i * 53) % 13) - 6 });
         }
       }
@@ -12580,7 +12623,7 @@
               const ux = toPx / Math.max(0.1, d), uz = toPz / Math.max(0.1, d);
               PhysicsArena.impVx = ux * 16; PhysicsArena.impVz = uz * 16;
               PhysicsArena.addImpactFeedback(app.px - ux * pr, 1.2, app.pz - uz * pr, 0.9, '#f87171', 'vehicle', ux, 0.7);
-              PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.6);
+              PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.6, true);
             }
           }
           if (L.swipeT <= 0) { L.swipeT = 0; L.swipeHit = false; L.swipeCd = StageDifficulty.current().bossMoveCd * 0.6; }
@@ -12761,7 +12804,7 @@
         if (d < 8.5 && app.mode === 'driving' && app.py < 1.2 && app.superDashTimer <= 0 && app.hyperWarpTimer <= 0) {
           const ux = (app.px - b.x) / Math.max(0.1, d), uz = (app.pz - b.z) / Math.max(0.1, d);
           PhysicsArena.impVx = ux * 14; PhysicsArena.impVz = uz * 14;
-          PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.5);
+          PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.5, true);
         }
       },
 
@@ -12971,7 +13014,7 @@
           el = document.createElement('div'); el.id = 'waterAlert'; el.className = 'hidden';
           document.body.appendChild(el);
         }
-        if (on) el.textContent = app.lang === 'en' ? '🚨 DEEP WATER AHEAD! Turn away (dash to skim across)' : '🚨 깊은 물 주의! 방향을 트세요 (대시 중엔 물 위 질주)';
+        if (on) el.textContent = app.lang === 'en' ? '🌊 DEEP WATER! Steer away' : '🌊 깊은 물! 피하세요';
         el.classList.toggle('hidden', !on);
       },
       // Two quick high-low "bee-yoo" sweeps.
@@ -12998,8 +13041,8 @@
 
     const MOUNT_SKILLS = {
       car: {
-        icon: '🔥', cd: 12, ko: '니트로 램', en: 'Nitro Ram',
-        descKo: 'BP 없이 즉시 니트로, 그동안 몬스터 타격 1.5배', descEn: 'Free nitro burst; boss hits deal 1.5x meanwhile',
+        icon: '🔥', cd: 12, ko: '니트로 견인', en: 'Nitro Tow',
+        descKo: '앞쪽 몬스터를 붙잡아 2.5초 감속, 그동안 타격 1.5배', descEn: 'Hooks the monster ahead: slowed 2.5s, your hits deal 1.5x',
         passiveKo: '최고 속도 1위, 드리프트로 BP 빠르게 충전', passiveEn: 'Top speed king, drifting charges BP fast',
         statKo: '속도 ★★★★★  체력 ★★★  회피 ★★★', statEn: 'Speed ★★★★★  Armor ★★★  Agility ★★★'
       },
@@ -13010,8 +13053,8 @@
         statKo: '속도 ★★★  체력 ★★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★★  Agility ★★★★★'
       },
       horse: {
-        icon: '🌠', cd: 9, ko: '천마 도약', en: 'Sky Leap',
-        descKo: '차량을 뛰어넘는 대도약, 착지하며 가속', descEn: 'Huge leap over traffic, lands with a burst',
+        icon: '🌠', cd: 9, ko: '천마 낙하', en: 'Sky Strike',
+        descKo: '하늘 높이 뛰어올라 내리찍기, 착지 충격파로 몬스터 기절', descEn: 'Leaps high and slams down; the landing shockwave stuns the monster',
         passiveKo: '도로 밖 감속 없음, 점프가 가장 멀리 감', passiveEn: 'No off-road slowdown, longest jumps',
         statKo: '속도 ★★★★  체력 ★★★  회피 ★★★★', statEn: 'Speed ★★★★  Armor ★★★  Agility ★★★★'
       },
@@ -13040,18 +13083,13 @@
 
       reset() {
         RamCombo.reset();
-        this.cdLeft = 3; this.ramTimer = 0; this.bulldozeTimer = 0;
+        this.cdLeft = 0; this.ramTimer = 0; this.bulldozeTimer = 0; this.dodgeT = 0; this.dodgeDir = 0; this.dodgeAngle = 0;
         this._setGhost(false); this.ghostTimer = 0;
         this.syncButton();
       },
 
       damageMult() {
         let m = this.ramTimer > 0 ? 1.5 : 1;
-        if (this.perfectT > 0) m *= 1.25;
-        if (this.sideRamT > 0) {
-          m *= 1.6; this.sideRamT = 0;
-          FXPool.addFloatingText(app.lang === 'en' ? '💥 SIDE RAM!' : '💥 측면 박치기!', '#f97316');
-        }
         return m;
       },
 
@@ -13067,13 +13105,27 @@
         });
       },
       ghosting() { return this.ghostTimer > 0; },
-      // Car core II: a monster hit during Nitro Ram refunds half the cooldown (once per use).
+      // Car core II: a monster hit during Nitro Tow refunds a third of the gauge (once per use).
       onBossRam() {
         if (app.mountId === 'car' && this.ramTimer > 0 && !this._ramRefund && Parts.core('car') >= 2) {
           this._ramRefund = true;
-          this.cdLeft *= 0.5;
+          app.boostGauge = Math.min(100, (app.boostGauge || 0) + 34);
           FXPool.addFloatingText(app.lang === 'en' ? '🔥 NITRO REFUND!' : '🔥 니트로 재충전!', '#fb923c');
         }
+      },
+      // ---- One gauge for everything: chase actions fill it, dodges and dashes spend it ----
+      gain(n, x, z) {
+        if (app.mode !== 'driving' || n <= 0) return;
+        if (app.superDashTimer > 0) return;  // the super dash drains it
+        const before = app.boostGauge || 0;
+        app.boostGauge = Math.min(100, before + n);
+        const el = document.getElementById('mJumpBtn');
+        if (el) { el.classList.remove('gauge-gain'); void el.offsetWidth; el.classList.add('gauge-gain'); }
+        if (before < 99.5 && app.boostGauge >= 99.5) this._readyCue();
+      },
+      _readyCue() {
+        if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 2.0 });
+        ['mJumpBtn', 'hudSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { el.classList.remove('skill-fired'); void el.offsetWidth; el.classList.add('skill-fired'); } });
       },
       bulldozing() { return this.bulldozeTimer > 0; },
 
@@ -13081,12 +13133,6 @@
         if (app.mode !== 'driving' || app.paused) return;
         if (app.phase === 'countdown' || app.phase === 'warning') return;
         const d = this.def();
-        if (this.cdLeft > 0) {
-          SoundStudio.playBoostEmptyClick();
-          return;
-        }
-        const cdBase = (app.mountId === 'horse' && Parts.core('horse') >= 1) ? 7 : d.cd;
-        this.cdLeft = perfect ? cdBase * 0.65 : cdBase;
         this._ramRefund = false;
         if (perfect) {
           this.perfectT = 3.0;
@@ -13101,12 +13147,20 @@
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
         const m = MOUNTS[app.mountId];
         switch (app.mountId) {
-          case 'car':
-            app.boostTimer = Math.max(app.boostTimer, Parts.core('car') >= 1 ? 2.6 : 1.6);
-            this.ramTimer = Parts.core('car') >= 1 ? 2.9 : 1.9;
-            FeelFX.boostStart(false);
+          case 'car': {
+            // Nitro Tow: hooks a monster in front and drags its speed down.
+            this.ramTimer = Parts.core('car') >= 1 ? 3.5 : 2.5;
+            const b = world.boss;
+            if (b && !b.defeated) {
+              const dx = b.x - app.px, dz = b.z - app.pz, d2 = Math.hypot(dx, dz) || 1;
+              if (d2 < 60 && (dx * fx + dz * fz) / d2 > 0.3) {
+                b.towT = this.ramTimer;
+                FXPool.addFloatingText(app.lang === 'en' ? '🔗 HOOKED!' : '🔗 붙잡았다!', '#fb923c');
+              }
+            }
             SfxBank.play('lowboom_1', { gain: 0.4, rate: 1.3 });
             break;
+          }
           case 'bike':
             this.ghostTimer = Parts.core('bike') >= 1 ? 4.5 : 3.0;
             this.weaveId = (this.weaveId || 0) + 1;
@@ -13114,14 +13168,14 @@
             SfxBank.play('forcefield_0', { gain: 0.45, rate: 1.5 });
             break;
           case 'horse':
-            PhysicsArena.vy = (m.jumpVel || 14) * 1.15;
+            PhysicsArena.vy = (m.jumpVel || 14) * 1.35;
             PhysicsArena.grounded = false;
             app.speed = Math.min(m.boostKmh * KMH_TO_MPS, Math.abs(app.speed) + 9);
             PhysicsArena.vx = fx * app.speed; PhysicsArena.vz = fz * app.speed;
             app.boostTimer = Math.max(app.boostTimer, 0.9);
             FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfde68a, 6);
             SoundStudio.playJumpSpring();
-            this.leapArmed = Parts.core('horse') >= 2 ? 1 : 0;
+            this.leapArmed = 1;
             break;
           case 'hippo':
             this.bulldozeTimer = Parts.core('hippo') >= 1 ? 4.0 : 3.0;
@@ -13148,69 +13202,95 @@
       },
 
       // Inputs (one action button + arrows):
-      //  - Skill: hold ◀ and ▶ together and press the action button (keyboard: ← → + SPACE).
-      //    Holding both arrows cancels steering, so jumping while turning never fires the skill by accident.
-      //    Done at the top of a jump (|vy| < 1.6) it is a PERFECT: stronger and 35% of the cooldown refunded.
-      //  - Side dash: double-tap a steering direction (within 260 ms). Dodges sideways with a short
-      //    i-frame and makes the next side contact with the monster a SIDE RAM (x1.6 damage).
+      //  - Tap = jump, tap twice and hold = dash; dashing on a FULL gauge also fires the mount skill.
+      //  - Double-tap a steering direction (within 260 ms) = dodge roll that way. It costs 10% of the
+      //    gauge and makes you immune to monster attacks for 0.4 s. Rolling just before a hit lands is a
+      //    PERFECT dodge: brief slow motion, a gold flash, 25% back and a 1 s opening on the monster.
       // Press times come from the input events themselves, so frame rate never widens the window.
-      _lastSide: null, _lastSideAt: -1e9, sideCd: 0, sideRamT: 0, perfectT: 0,
+      _lastSide: null, _lastSideAt: -1e9, perfectT: 0, dodgeT: 0, dodgeDir: 0, dodgeAngle: 0, _dodgePerfect: false,
       noteSteerPress(side) {
         const now = performance.now();
         if (this._lastSide === side && now - this._lastSideAt <= 260) {
           this._lastSideAt = -1e9;
-          this.sideDash(side === 'left' ? 1 : -1);
+          this.dodge(side === 'left' ? 1 : -1);
           return;
         }
         this._lastSide = side; this._lastSideAt = now;
       },
 
-      sideDash(dir) {
+      dodging() { return this.dodgeT > 0; },
+      // Car: a full barrel roll; animals: a sideways lean while they hop.
+      dodgeRoll() {
+        if (this.dodgeT <= 0) return 0;
+        if (app.mountId === 'car' || app.mountId === 'bike') return this.dodgeAngle;
+        return Math.sin((1 - this.dodgeT / 0.4) * Math.PI) * 0.6 * this.dodgeDir;
+      },
+
+      dodge(dir) {
         if (app.mode !== 'driving' || app.paused || app.phase === 'countdown' || app.phase === 'warning') return;
-        // Not ready (cooldown) or too slow: a short dry click so the double tap is never silently ignored.
-        if (this.sideCd > 0 || Math.abs(app.speed) < 6) { SoundStudio.playBoostEmptyClick(); return; }
-        this.sideCd = 1.1; this.sideRamT = 0.55;
+        if (this.dodgeT > 0) return;
+        if ((app.boostGauge || 0) < 10 || Math.abs(app.speed) < 4) { SoundStudio.playBoostEmptyClick(); return; }
+        app.boostGauge = Math.max(0, app.boostGauge - 10);
+        this.dodgeT = 0.4; this.dodgeDir = dir; this.dodgeAngle = 0; this._dodgePerfect = false;
         const h = app.heading, lx = Math.cos(h), lz = -Math.sin(h);
-        PhysicsArena.impVx += lx * dir * 17; PhysicsArena.impVz += lz * dir * 17;
-        app.invulnTimer = Math.max(app.invulnTimer, 0.35);
+        PhysicsArena.impVx += lx * dir * 16; PhysicsArena.impVz += lz * dir * 16;
+        if (PhysicsArena.grounded && app.mountId !== 'car') { PhysicsArena.vy = Math.max(PhysicsArena.vy, 4.5); PhysicsArena.grounded = false; }
         for (let i = 0; i < 4; i++) FXPool.spawnDriftPuff(app.px - lx * dir * i * 0.8, 0.5, app.pz - lz * dir * i * 0.8, 0xbae6fd);
         SoundStudio.playSlipstreamWhoosh();
-        FXPool.addFloatingText(dir > 0 ? (app.lang === 'en' ? '⇠ SIDE DASH' : '⇠ 측면 대시') : (app.lang === 'en' ? 'SIDE DASH ⇢' : '측면 대시 ⇢'), '#67e8f9');
-        CoachTutorial.notify('side');
+        CoachTutorial.notify('dodge');
+      },
+
+      // A monster attack passed through the roll.
+      onDodged(src) {
+        if (this._dodgePerfect) return;
+        if (this.dodgeT < 0.05) return;
+        this._dodgePerfect = true;
+        app.reflexSlowTimer = Math.max(app.reflexSlowTimer || 0, 0.25);
+        FeelFX.flash = Math.max(FeelFX.flash, 0.22); FeelFX.flashColor.setHex(0xfde047);
+        if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 2.2 });
+        FXPool.spawnShockwave(app.px, Math.max(0.3, app.py), app.pz, 0xfde047, 5);
+        this.gain(25);
+        const b = world.boss;
+        if (b && !b.defeated) { b.stunTimer = Math.max(b.stunTimer || 0, 1.0); if (b.life) b.life.stallT = Math.max(b.life.stallT || 0, 1.0); }
+        app.telemetry.perfectDodges = (app.telemetry.perfectDodges || 0) + 1;
       },
 
       chordHeld() { return (app.touch.left && app.touch.right) || (app.keys.left && app.keys.right); },
 
       // Action button with both arrows held. On cooldown it falls through to a normal jump.
-      tryChordSkill(vy, airborne) {
-        if (app.mode !== 'driving' || this.cdLeft > 0) return false;
-        this.activate(airborne && Math.abs(vy) <= 1.6);
-        return this.cdLeft > 0;
-      },
+      tryChordSkill() { return false; },
 
       // UI cue while airborne: 0 = not at apex, 1 = in the skill window, 2 = perfect.
       apexState() {
-        if (app.mode !== 'driving' || this.cdLeft > 0 || PhysicsArena.grounded || app.py < 0.6) return 0;
+        if (app.mode !== 'driving' || (app.boostGauge || 0) < 99.5 || PhysicsArena.grounded || app.py < 0.6) return 0;
         const v = Math.abs(PhysicsArena.vy);
         return v <= 1.6 ? 2 : (v <= 3.8 ? 1 : 0);
       },
 
       update(dt) {
         RamCombo.update(dt);
-        if (this.sideCd > 0) this.sideCd = Math.max(0, this.sideCd - dt);
-        if (this.sideRamT > 0) this.sideRamT = Math.max(0, this.sideRamT - dt);
+        if (this.dodgeT > 0) {
+          this.dodgeT = Math.max(0, this.dodgeT - dt);
+          this.dodgeAngle = (1 - this.dodgeT / 0.4) * Math.PI * 2 * this.dodgeDir;
+          if (this.dodgeT <= 0) this.dodgeAngle = 0;
+        }
+        // Tailing the monster closely charges the gauge.
+        const tb = world.boss;
+        if (app.mode === 'driving' && app.phase === 'chase' && tb && !tb.defeated && Math.abs(app.speed) > 10 &&
+            Math.hypot(tb.x - app.px, tb.z - app.pz) < 15) this.gain(4 * dt);
         if (this.perfectT > 0) this.perfectT = Math.max(0, this.perfectT - dt);
         this._apexCue();
-        if (this.cdLeft > 0) this.cdLeft = Math.max(0, this.cdLeft - dt);
         if (this.ramTimer > 0) this.ramTimer -= dt;
         // Horse core II: the leap lands with a shockwave that slows a nearby monster.
         if (this.leapArmed === 1 && !PhysicsArena.grounded) this.leapArmed = 2;
         else if (this.leapArmed === 2 && PhysicsArena.grounded) {
           this.leapArmed = 0;
-          FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfacc15, 14);
+          const big = Parts.core('horse') >= 2;
+          FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfacc15, big ? 20 : 14);
+          FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.5);
           const b = world.boss;
-          if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < 28) {
-            b.stunTimer = Math.max(b.stunTimer || 0, 0.7);
+          if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < (big ? 40 : 28)) {
+            b.stunTimer = Math.max(b.stunTimer || 0, Parts.core('horse') >= 1 ? 1.6 : 1.1);
             FXPool.addFloatingText(app.lang === 'en' ? '🌠 SHOCKWAVE!' : '🌠 착지 충격파!', '#fde047');
           }
         }
@@ -13244,16 +13324,17 @@
 
       syncButton() {
         const d = this.def();
-        const pct = this.cdLeft > 0 ? (1 - this.cdLeft / d.cd) * 100 : 100;
+        const g = Math.max(0, Math.min(100, app.boostGauge || 0)), ready = g >= 99.5;
+        const pct = g;
         ['hudSkillBtn', 'mSkillBtn'].forEach((id) => {
           const el = document.getElementById(id);
           if (!el) return;
           const icon = el.querySelector('[data-skill-icon]');
           if (icon) icon.textContent = d.icon;
           el.style.setProperty('--cd', `${pct.toFixed(1)}%`);
-          el.classList.toggle('skill-ready', this.cdLeft <= 0);
+          el.classList.toggle('skill-ready', ready);
           const lab = el.querySelector('[data-skill-cd]');
-          if (lab) lab.textContent = this.cdLeft > 0 ? Math.ceil(this.cdLeft) : (app.lang === 'en' ? d.en : d.ko);
+          if (lab) lab.textContent = ready ? (app.lang === 'en' ? d.en : d.ko) : `${Math.floor(g)}%`;
         });
       }
     };
@@ -13356,14 +13437,14 @@
         if (!this.active) return;
         if (this.step === 1 && evt === 'jump') this._next();
         else if (this.step === 2 && evt === 'dash') this._next();
-        else if (this.step === 3 && evt === 'skill') this._next();
+        else if (this.step === 3 && evt === 'dodge') this._next();
       },
 
       _next() {
         this.step++; this.t = 0; this.scale = 1;
         SoundStudio.playUiConfirmSweep();
         if (this.step === 2) app.boostGauge = Math.max(app.boostGauge, 45);
-        if (this.step === 3) MountSkills.cdLeft = 0;
+        if (this.step === 3) app.boostGauge = Math.max(app.boostGauge, 40);
         if (this.step > 4) { this.finish(); return; }
         this._render();
       },
@@ -14154,7 +14235,7 @@
         if (banner) {
           const c = app.activeCity;
           banner.querySelector('[data-cruise-city]').textContent = `${c.flag} ${getCityDisplayName(c)}`;
-          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'FREE RIDE · enjoy the city' : '자유 주행 · 도시를 즐기세요';
+          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'Enjoy the ride!' : 'Enjoy the ride!';
           banner.classList.remove('hidden');
         }
         SoundStudio.updateTensionTempo(60, false);
@@ -14758,7 +14839,7 @@
         root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
-        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'SKILL' : '스킬'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
+        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
       },
 
@@ -14824,7 +14905,10 @@
     const TrainingRun = {
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, okT: 0, props: [], prevCity: null, seenL: 0, seenR: 0, dummyHp0: 0,
-      STEPS: ['gas', 'steer', 'jump', 'skill', 'side', 'dash', 'monster'],
+      // One skill per step, one try each. Gas is only taught when it is not automatic.
+      ALL_STEPS: ['gas', 'steer', 'jump', 'dash', 'dodge', 'monster'],
+      STEPS: ['steer', 'jump', 'dash', 'dodge', 'monster'],
+      name() { return this.STEPS[this.step]; },
 
       done() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
 
@@ -14849,6 +14933,7 @@
 
       // Called by StageFlow.startCity for the tutorial city.
       begin() {
+        this.STEPS = this.ALL_STEPS.filter((k) => k !== 'gas' || !app.autoGas);
         this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
         app.phase = 'training';
         StageFlow.boss = world.boss;
@@ -14866,26 +14951,24 @@
         this._render();
         HQVoice.prefetch(['tut_welcome', 'tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_dash2', 'tut_skill2', 'tut_side', 'tut_solo', 'tut_monster', 'tut_nice', 'tut_done']);
         setTimeout(() => { if (this.active) HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 }); }, 500);
-        setTimeout(() => { if (this.active && this.step === 0) HQVoice.say('tut_gas', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200);
+        setTimeout(() => { if (this.active && this.step === 0) HQVoice.say(this.name() === 'gas' ? 'tut_gas' : 'tut_steer', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200);
       },
 
       _text() {
         const en = app.lang === 'en', touch = CoachTutorial.isTouch(), sk = MountSkills.def();
-        const auto = app.autoGas;
-        const act = touch ? '🔴' : 'SPACE';
-        return [
-          { b: touch ? (auto ? 'AUTO' : '▲') : '↑', m: touch ? (auto ? (en ? 'Gas is automatic.' : '가속은 자동이에요.') : (en ? 'Hold ▲ to go.' : '▲를 눌러 가속')) : (en ? 'Hold ↑ to go.' : '↑ 키로 가속') },
-          { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left and right.' : '좌우로 방향 바꾸기' },
-          { b: act, m: en ? `Tap ${act}: jump the barrier.` : `${act} 톡: 장애물 점프` },
-          { b: touch ? '◀▶ + 🔴' : '←→ + SPACE', m: touch ? (en ? `Hold ◀▶ together, tap 🔴: ${sk.icon} skill` : `◀▶ 함께 누른 채 🔴: ${sk.icon} 스킬`) : (en ? `Hold ← → together, tap SPACE: ${sk.icon} skill` : `← → 함께 누른 채 SPACE: ${sk.icon} 스킬`) },
-          { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'Double-tap a direction: side dash' : '한쪽 방향 빠르게 두 번: 옆으로 대시' },
-          { b: touch ? '🔴🔴 ⏸' : 'SPACE ×2 ⏸', m: touch ? (en ? 'Double-tap 🔴 and hold: dash into the target' : '🔴 두 번 누르고 유지: 대시로 표적 들이받기') : (en ? 'Double-tap SPACE and hold: dash into the target' : 'SPACE 두 번 누르고 유지: 대시로 표적 들이받기') },
-          { b: '💥', m: en ? 'Monster! Ram it down.' : '몬스터 등장! 들이받아 쓰러뜨리세요.' }
-        ][this.step];
+        const T = {
+          gas: { b: touch ? '▲' : '↑', m: en ? 'Hold to speed up' : '꾹 눌러 가속' },
+          steer: { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left and right' : '좌우로 방향 바꾸기' },
+          jump: { b: touch ? '🔴' : 'SPACE', m: en ? 'Tap once: jump the bar' : '한 번 톡: 장애물 점프' },
+          dash: { b: touch ? '🔴🔴' : 'SPACE ×2', m: en ? 'Tap twice and hold: dash into the crates' : '두 번 누르고 꾹: 대시로 상자 부수기' },
+          dodge: { b: touch ? '◀◀ ▶▶' : '←← →→', m: en ? 'Tap a direction twice: dodge roll' : '방향 두 번 톡: 옆으로 구르기' },
+          monster: { b: '💥', m: en ? 'Chase the monster and ram it' : '몬스터를 쫓아가 들이받기' }
+        };
+        return T[this.name()];
       },
 
       // Steps with a second, unguided try: first with the instruction, then on your own.
-      TWO_ROUNDS: { 1: true, 2: true, 3: true, 4: true, 5: true },
+      TWO_ROUNDS: {},
 
       _render() {
         const el = document.getElementById('trainingPanel');
@@ -14899,8 +14982,8 @@
           el.querySelector('[data-tp-badge]').textContent = tx.b;
           el.querySelector('[data-tp-msg]').textContent = solo ? (en ? 'Now on your own!' : '이번엔 혼자서!') : tx.m;
         }
-        el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('');
-        const hi = solo ? [] : ({ 1: ['mLeftBtn', 'mRightBtn'], 2: ['mJumpBtn'], 3: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'], 4: ['mLeftBtn', 'mRightBtn'], 5: ['mJumpBtn'] }[this.step] || []);
+        el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('') + `<span class="tp-count">${this.step + 1}/${this.STEPS.length}</span>`;
+        const hi = ({ steer: ['mLeftBtn', 'mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], skill: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'] }[this.name()] || []);
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
       },
 
@@ -14935,32 +15018,57 @@
       },
 
       _enterStep(i, round) {
-        this.step = i; this.t = 0; this.sideN = 0; this.round = round || 0;
+        this.step = i; this.t = 0; this.round = 0;
         this._clearProps();
-        // Guided round: the instruction line. On-your-own round: a short 'now on your own'.
-        const key = this.round ? 'tut_solo' : ['tut_gas', 'tut_steer', 'tut_jump', 'tut_skill2', 'tut_side', 'tut_dash2', null][i];
-        const fallback = { tut_dash2: 'tut_dash' }[key];
+        const name = this.name();
+        const key = { gas: 'tut_gas', steer: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
         if (i > 0 && key) setTimeout(() => {
           if (!this.active || this.step !== i) return;
-          if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && fallback) HQVoice.say(fallback, { prio: 1, cd: 0, maxDelay: 2500 });
-        }, this.round ? 300 : 900);
-        if (i === 1) {
+          if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
+        }, 700);
+        if (name === 'steer') {
           this.seenL = this.seenR = 0;
-          [16, 28, 40].forEach((d, k) => { const p = this._ahead(d, k % 2 ? 2.2 : -2.2); this._cone(p.x, p.z); });
-        } else if (i === 2) {
-          this._barrier(this._ahead(Math.max(26, Math.abs(app.speed) * 1.4), 0));
-        } else if (i === 3) {
-          MountSkills.cdLeft = 0;
-        } else if (i === 4) {
-          // Two cone gates on alternating sides to dodge with the side dash.
-          [22, 40].forEach((d) => { const p = this._ahead(d, 0); this._cone(p.x, p.z); });
-        } else if (i === 5) {
-          app.boostGauge = Math.max(app.boostGauge, 70);
-          if (this.round && world.boss) { this.dummyHp0 = world.boss.hp; } else this._placeDummy();
-        } else if (i === 6) {
+          [18, 32, 46].forEach((d, k) => { const p = this._ahead(d, k % 2 ? 3 : -3); this._cone(p.x, p.z); });
+        } else if (name === 'jump') {
+          this._barrier(this._ahead(Math.max(30, Math.abs(app.speed) * 1.5), 0));
+        } else if (name === 'dash') {
+          app.boostGauge = Math.max(app.boostGauge, 80);
+          this._placeCrates();
+        } else if (name === 'dodge') {
+          app.boostGauge = Math.max(app.boostGauge, 50);
+        } else if (name === 'monster') {
           this._startMonster();
         }
         this._render();
+      },
+
+      // Dash target: a stack of bullseye crates on the road ahead (not the monster).
+      _placeCrates() {
+        if (this.crates && this.crates.parent) this.crates.parent.remove(this.crates);
+        const p = this._ahead(Math.max(40, Math.abs(app.speed) * 1.8), 0);
+        const g = new THREE.Group();
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const x = c.getContext('2d');
+        x.fillStyle = '#b45309'; x.fillRect(0, 0, 128, 128); x.strokeStyle = '#78350f'; x.lineWidth = 10; x.strokeRect(5, 5, 118, 118);
+        [40, 28, 16].forEach((r, k) => { x.fillStyle = k % 2 ? '#ffffff' : '#ef4444'; x.beginPath(); x.arc(64, 64, r, 0, Math.PI * 2); x.fill(); });
+        const mat = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), roughness: 0.7 });
+        [[-1.1, 0.6], [0, 0.6], [1.1, 0.6], [-0.55, 1.7], [0.55, 1.7], [0, 2.8]].forEach(([cx, cy]) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), mat); m.position.set(cx, cy, 0); g.add(m);
+        });
+        g.position.set(p.x, 0.02, p.z); g.rotation.y = p.yaw;
+        cityWorldGroup.add(g); this.props.push(g);
+        this.crates = g; this.cratePos = { x: p.x, z: p.z };
+      },
+
+      _smashCrates() {
+        const p = this.cratePos;
+        FXPool.spawnBurst(p.x, 1.4, p.z, 0xf59e0b, 40);
+        FXPool.spawnShockwave(p.x, 0.3, p.z, 0xfde047, 10);
+        FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(p.x, 1.2, p.z, 0xb45309, 0xef4444, 10);
+        SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.7, false);
+        if (this.crates && this.crates.parent) this.crates.parent.remove(this.crates);
+        this.crates = null;
+        this._ok();
       },
 
       // Final drill: a WARNING, then the turtle as an obvious practice dummy (bullseye targets,
@@ -14968,11 +15076,8 @@
       _startMonster() {
         const b = StageFlow.boss;
         if (world.boss) { world.boss = null; if (b && b.mesh) b.mesh.visible = false; }
-        const w = document.getElementById('warningOverlay');
-        const sub = document.getElementById('warningSub');
-        if (sub) sub.textContent = 'MONSTER DETECTED';
-        if (w) { w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run'); }
-        StageFlow._siren();
+        FirstRun.callout(app.lang === 'en' ? 'MONSTER!' : '몬스터 등장!', app.lang === 'en' ? 'Ram it. Full gauge? Dash for your skill' : '들이받기! 게이지 MAX면 대시로 기술', '#f97316');
+        app.boostGauge = 100; MountSkills._readyCue();
         if (!HQVoice.say('tut_monster', { prio: 2, cd: 0 })) HQVoice.say('warning', { prio: 2, cd: 0 });
         this.monsterT = 0; this.monsterLive = false;
       },
@@ -15013,7 +15118,6 @@
         app.phase = 'trainchase';
         document.body.classList.add('tut-monster');
         this.monsterLive = true; this.relockT = 0;
-        if (!again) FXPool.addFloatingText(app.lang === 'en' ? '🎯 CHASE IT DOWN!' : '🎯 쫓아가서 들이받아!', '#fde047');
       },
 
       // Bullseye boards and a TRAINING flag so the turtle reads as a practice target.
@@ -15077,12 +15181,9 @@
 
       notify(evt) {
         if (!this.active || this.okT > 0) return;
-        if (this.step === 2 && evt === 'jump') this._ok();
-        else if (this.step === 3 && evt === 'skill') this._ok();
-        else if (this.step === 4 && evt === 'side') {
-          this.sideN = (this.sideN || 0) + 1;
-          this._ok();
-        }
+        const n = this.name();
+        if (n === 'jump' && evt === 'jump') this._ok();
+        else if (n === 'dodge' && evt === 'dodge') this._ok();
       },
 
       update(rawDt) {
@@ -15098,26 +15199,33 @@
           }
           return;
         }
-        // On-your-own round: the 'now on your own' cue fades after a moment and the screen stays clear.
-        if (this.round === 1 && this.t > 1.6) { const el = document.getElementById('trainingPanel'); if (el && !el.classList.contains('tp-hide')) el.classList.add('tp-hide'); }
         const left = app.keys.left || app.touch.left, right = app.keys.right || app.touch.right;
-        if (this.step === 0) {
+        const n = this.name();
+        if (n === 'gas') {
           if (Math.abs(app.speed) > 11 && this.t > 1.2) this._ok();
-        } else if (this.step === 1) {
+        } else if (n === 'steer') {
           if (left && !right) this.seenL += rawDt;
           if (right && !left) this.seenR += rawDt;
           if (this.seenL > 0.25 && this.seenR > 0.25) this._ok();
-        } else if (this.step === 3) {
-          MountSkills.cdLeft = Math.min(MountSkills.cdLeft, 1.2);  // keep retrying cheap
-        } else if (this.step === 5) {
-          const b = world.boss;
-          if (b && b.hp < this.dummyHp0) { this._ok(); }
-          else if (b && Math.hypot(b.x - app.px, b.z - app.pz) > 70 && this.t > 3) this._placeDummy();
-          if (app.boostGauge < 35 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 70;
-        } else if (this.step === 6) {
+        } else if (n === 'dodge') {
+          if (app.boostGauge < 20) app.boostGauge = 50;  // keep retrying cheap
+        } else if (n === 'dash') {
+          if (app.boostGauge < 40 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 80;
+          const p = this.cratePos;
+          if (p) {
+            const d = Math.hypot(p.x - app.px, p.z - app.pz);
+            const dashing = app.superDashTimer > 0 || app.boostTimer > 0 || PhysicsArena.holdDashActive;
+            if (d < 4.2 && dashing) this._smashCrates();
+            else if (d < 4.2 && !this._hintT) { this._hintT = 2; FXPool.addFloatingText(app.lang === 'en' ? 'Dash into it!' : '대시로 부딪혀요!', '#fde047'); }
+            // Missed it or drove past: put the crates in front again.
+            const fwd = (p.x - app.px) * Math.sin(app.heading) + (p.z - app.pz) * Math.cos(app.heading);
+            if ((fwd < -12 || d > 120) && this.t > 2) { this._placeCrates(); this.t = 2; }
+          }
+          if (this._hintT > 0) this._hintT -= rawDt;
+        } else if (n === 'monster') {
           if (!this.monsterLive) {
             this.monsterT += rawDt;
-            if (this.monsterT >= 2.4 && world.boss == null && StageFlow.boss && !StageFlow.boss.defeated) this._releaseMonster();
+            if (this.monsterT >= 0.9 && world.boss == null && StageFlow.boss && !StageFlow.boss.defeated) this._releaseMonster();
           } else {
             const b = world.boss;
             if (app.boostGauge < 30 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 60;
@@ -15128,8 +15236,7 @@
           }
           return;  // the practice chase has no time limit
         }
-        if (this.t > 25 && this.step !== 3 && this.step !== 6) this._ok();  // never leave anyone stuck
-        if (this.t > 40 && this.step === 3) this._ok();
+        if (this.t > 25) this._ok();  // never leave anyone stuck
       },
 
       finish() {
@@ -15527,7 +15634,9 @@
         el.classList.toggle('hidden', !on);
       },
       setHud(html, warn) {
-        const el = document.getElementById('bonusHud');
+        // Create the element on first use: a stage may write its counter before the HUD is shown.
+        let el = document.getElementById('bonusHud');
+        if (!el) { el = document.createElement('div'); el.id = 'bonusHud'; el.className = 'hidden'; document.body.appendChild(el); }
         if (el) { el.innerHTML = html; el.classList.toggle('bh-warn', !!warn); }
       },
 
@@ -15635,7 +15744,7 @@
           place(p.x + fx * 20, p.z + fz * 20, 4.6, p.yaw);
         });
         this.total = this.rings.length;
-        this.goal = Math.max(10, Math.round(this.total * 0.36));
+        this.goal = Math.min(30, this.total);   // a fixed, clear target: 30 rings
         this.reached = false;
         BonusRunner.setHud(this._hudHtml());
       },
@@ -15695,7 +15804,7 @@
       },
 
       result(success) {
-        const en = app.lang === 'en', g = this.goal, g2 = Math.min(this.total, Math.round(g * 1.3)), g3 = Math.min(this.total, Math.round(g * 1.6));
+        const en = app.lang === 'en', g = this.goal, g2 = Math.min(this.total, g + 8), g3 = Math.min(this.total, g + 16);
         const stars = this.got >= g3 ? 3 : (this.got >= g2 ? 2 : (this.got >= g ? 1 : 0));
         if (this.got >= g) SpecialStages.grant('hearts', 1);
         return {
@@ -16299,14 +16408,14 @@
 
     const PART_CORES = {
       car: { color: 0xff5a36, prices: [2, 4],
-        lv: [{ ko: '니트로 램 지속 +1초', en: 'Nitro Ram lasts 1s longer' },
-             { ko: '니트로 중 몬스터 타격 시 재사용 대기 절반 회복', en: 'Hitting the monster during nitro refunds half the cooldown' }] },
+        lv: [{ ko: '니트로 견인 지속 +1초', en: 'Nitro Tow lasts 1s longer' },
+             { ko: '견인 중 몬스터 타격 시 게이지 1/3 회복', en: 'Hitting the monster while towing refills a third of the gauge' }] },
       bike: { color: 0x22d3ee, prices: [2, 4],
         lv: [{ ko: '고스트 위브 3초 → 4.5초', en: 'Ghost Weave 3s → 4.5s' },
              { ko: '통과한 차량마다 부스트 게이지 충전', en: 'Every car you phase through charges boost' }] },
       horse: { color: 0xfacc15, prices: [2, 4],
-        lv: [{ ko: '천마 도약 재사용 대기 9초 → 7초', en: 'Sky Leap cooldown 9s → 7s' },
-             { ko: '착지 충격파로 근처 몬스터 감속', en: 'Landing shockwave slows a nearby monster' }] },
+        lv: [{ ko: '천마 낙하 기절 1.1초 → 1.6초', en: 'Sky Strike stun 1.1s → 1.6s' },
+             { ko: '착지 충격파 범위 확대', en: 'Wider landing shockwave' }] },
       hippo: { color: 0xa855f7, prices: [2, 4],
         lv: [{ ko: '불도저 돌진 3초 → 4초', en: 'Bulldozer 3s → 4s' },
              { ko: '벽에 몰아붙인 피해 2배', en: 'Wall-slam damage x2' }] },
@@ -16575,8 +16684,32 @@
       syncButton() {
         const t = document.getElementById('shopStarText');
         if (t) t.textContent = String(Parts.balance());
-        const b = document.getElementById('shopBtn');
-        if (b) { b.classList.toggle('opacity-60', !Parts.open()); b.classList.toggle('warp-pill-glow', Parts.open() && Parts.balance() >= 2); }
+        const b = document.getElementById('garageBtn');
+        if (b) { b.classList.toggle('locked', !Parts.open()); b.classList.toggle('can-buy', Parts.open() && this.canBuyAny()); }
+        this.maybeGuide();
+        if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
+      },
+      // True when at least one part is affordable right now.
+      canBuyAny() {
+        const bal = Parts.balance();
+        const slot = ['engine', 'body', 'ram'].some((k) => Parts.lv(k) < 3 && bal >= PART_SLOTS[k].prices[Parts.lv(k)]);
+        const core = Object.keys(PART_CORES).some((m) => Parts.core(m) < 2 && bal >= PART_CORES[m].prices[Parts.core(m)]);
+        return slot || core;
+      },
+      // One-time pointer to the garage the first time it opens up on the globe.
+      maybeGuide() {
+        let seen = false; try { seen = localStorage.getItem('globerun_garage_hint') === '1'; } catch (e) {}
+        const b = document.getElementById('garageBtn');
+        const old = document.getElementById('garageHint');
+        if (seen || !b || app.mode !== 'globe' || !Parts.open() || !this.canBuyAny()) { if (old && seen) old.remove(); return; }
+        const r = b.getBoundingClientRect();
+        if (!r.width) return;
+        const h = old || document.createElement('div');
+        h.id = 'garageHint';
+        h.textContent = app.lang === 'en' ? 'The garage is open! Spend your stars on parts' : '정비소가 열렸어요! 별로 파츠를 사세요';
+        if (!old) document.body.appendChild(h);
+        h.style.left = Math.max(8, r.left + r.width / 2 - h.offsetWidth / 2) + 'px';
+        h.style.top = (r.top - h.offsetHeight - 14) + 'px';
       },
 
       open() {
@@ -16586,6 +16719,8 @@
           return;
         }
         this.mountId = app.mountId || 'car';
+        try { localStorage.setItem('globerun_garage_hint', '1'); } catch (e) {}
+        const hint = document.getElementById('garageHint'); if (hint) hint.remove();
         document.getElementById('shopModal').classList.remove('hidden');
         this.render();
         this._startPreview();
@@ -17015,7 +17150,7 @@
           const area = Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2;
           const R = area > 1e-3 ? (ab * bc * ca) / (4 * area) : 9999;
           this.curv[i] = 1 / R;
-          vmax[i] = Math.min(999, Math.sqrt(48 * R));
+          vmax[i] = Math.min(999, Math.sqrt(70 * R));
         }
         for (let pass = 0; pass < 2; pass++) {
           for (let i = N - 1; i >= 0; i--) {
@@ -17193,7 +17328,7 @@
           mesh.scale.multiplyScalar(5.2 / Math.max(1, sz.z, sz.x));
           cityWorldGroup.add(mesh);
           const p = this._at(slot.s, slot.lat);
-          const r = { city, mesh, spec: city.boss, s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, skill: [1.03, 0.99, 0.96, 0.94, 0.91][ri - 1] || 0.95, x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i };
+          const r = { city, mesh, spec: city.boss, s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, skill: [1.06, 1.03, 1.0, 0.97, 0.94][ri - 1] || 0.98, x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i };
           mesh.position.set(p.x, 0.04, p.z); mesh.rotation.y = p.yaw;
           try { BossLife.attach(r); } catch (e) { r.life = null; }
           this.racers.push(r);
@@ -17268,7 +17403,7 @@
           if (vn * sg > 0) { PhysicsArena.vx -= n.x * vn * 1.3; PhysicsArena.vz -= n.z * vn * 1.3; }
           if (this.wallCd <= 0 && Math.abs(app.speed) > 12) {
             this.wallCd = 0.5;
-            app.speed *= 0.82;
+            app.speed *= 0.7;
             FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px + n.x * sg, 0.8, app.pz + n.z * sg, 0xdc2626, 0xf8fafc, 4);
             SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.5, false);
             FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.25);
@@ -17300,13 +17435,27 @@
           // Speed: the slower of the corner here and the corner ahead, scaled to the player's mount.
           const scale = ref / 70;
           let want = Math.min(here.vmax, look.vmax) * scale * r.skill;
-          want = Math.min(want, ref * 1.06 * r.skill);
-          // Keep the race together: ease off when far ahead of the player, push when far behind.
+          want = Math.min(want, ref * 1.1 * r.skill);
+          // Nitro bursts: every rival fires one now and then (flames out the back).
+          r.nitroCd = (r.nitroCd == null ? 4 + Math.random() * 6 : r.nitroCd) - dt;
+          if (r.nitroCd <= 0) { r.nitroCd = 7 + Math.random() * 6; r.nitroT = 1.6; }
+          if (r.nitroT > 0) {
+            r.nitroT -= dt; want *= 1.25;
+            if (Math.random() < 0.7) FXPool.spawnDriftPuff(r.x - Math.sin(r.yaw) * 3.2, 0.8, r.z - Math.cos(r.yaw) * 3.2, 0xfb923c);
+          }
+          // Keep the race tight: rivals never let the player get away, and ease off only when far ahead.
           const gap = r.s - this.pProg;
-          if (gap > 90) want *= 0.9; else if (gap < -90) want *= 1.12; else if (gap < -30) want *= 1.05;
+          if (gap > 120) want *= 0.9;
+          else if (gap < -120) want *= 1.3;
+          else if (gap < -50) want *= 1.18;
+          else if (gap < -15) want *= 1.08;
           if (this.finished) want *= 0.85;
           const acc = want > r.v ? 13 : 24;
           r.v += Math.max(-acc * dt, Math.min(acc * dt, want - r.v));
+          // Side by side with the player: lean into them (a shove, never hearts).
+          const pds = this.pProg - r.s, plat = (this.pLat || 0) - r.lat;
+          if (pds < -2 && pds > -14 && Math.abs(plat) < 3) MountSkills.gain(4 * dt);  // drafting
+          if (Math.abs(pds) < 5 && Math.abs(plat) < 6 && Math.abs(plat) > 1) r.laneT = r.lat + Math.sign(plat) * 3;
           // Lanes: drift to the inside of the next corner, dodge a racer right ahead.
           const turn = this._turnSign(look.i);
           let laneT = Math.abs(this.curv[look.i]) > 1 / 120 ? -Math.sign(turn) * 6 : r.laneT;
@@ -17338,7 +17487,9 @@
         const all = this.racers.map((r) => ({ prog: r.done ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf(r) : r.s, p: false }));
         all.push({ prog: this.finished ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf('player') : this.pProg, p: true });
         all.sort((a, b) => b.prog - a.prog);
-        this.pos = all.findIndex((x) => x.p) + 1;
+        const np = all.findIndex((x) => x.p) + 1;
+        if (this.pos && np < this.pos && !this.finished) MountSkills.gain(20);  // overtaking fills the gauge
+        this.pos = np;
       },
 
       _hudHtml() {
@@ -17347,7 +17498,15 @@
         const pos = this.pos || 3, n = this.racers.length + 1;
         const ord = en ? (['', '1st', '2nd', '3rd'][pos] || `${pos}th`) : `${pos}위`;
         const wrong = this.wrongT > 1.2 ? `<span class="bh-val" style="color:#fecaca">${en ? '⚠ WRONG WAY' : '⚠ 역주행!'}</span>` : '';
-        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${wrong}`;
+        // Gap to the car ahead (or behind, when leading), in metres along the track.
+        let gapTxt = '';
+        if (this.racers.length && !this.finished) {
+          const progs = this.racers.map((r) => r.s).sort((a, b) => a - b);
+          const ahead = progs.filter((s) => s > this.pProg), behind = progs.filter((s) => s <= this.pProg);
+          if (ahead.length) gapTxt = `<span class="bh-note">${en ? 'ahead' : '앞차'} ${Math.round(ahead[0] - this.pProg)}m</span>`;
+          else if (behind.length) gapTxt = `<span class="bh-note" style="color:#fca5a5">${en ? 'behind' : '뒤차'} ${Math.round(this.pProg - behind[behind.length - 1])}m</span>`;
+        }
+        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${gapTxt}${wrong}`;
       },
 
       result(success) {
@@ -17372,6 +17531,378 @@
         this.racers = [];
         if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
         this.decor = null; this.pLat = null;
+      }
+    };
+    // =========================================================================
+    // 8P. MONSTER KIT: types, sizes, special attacks, terrain and stage damage
+    //   Each monster has a type that changes its numbers, not just its look:
+    //     assault   (tough, slower)   turns around and charges the player head-on
+    //     speed     (fragile, fast)   often small, hard to catch
+    //     armor     (very tough, slowest)
+    //     trickster (normal)          fires more special attacks
+    //   Special attacks that slow the chase instead of costing hearts:
+    //     bubble  a water bubble traps the car for a moment
+    //     sonic   an expanding sound ring slows the car
+    //     banana  peels on the road spin the car out
+    //     oil     a slick on the road takes the grip away
+    //   Terrain: coastal cities speed up amphibious monsters near water, river cities slow
+    //   monsters on bridges, desert cities raise sandstorms that speed monsters up.
+    //   Damage grows with the stage: half a heart early, a full heart late.
+    // =========================================================================
+    const MONSTER_TYPES = {
+      assault: { ko: '돌격형', en: 'ASSAULT', hp: 1.1, spd: 0.97, wcd: 1.0, tipKo: '정면 돌진을 피하면 기절', tipEn: 'dodge its charge to stun it' },
+      speed: { ko: '속도형', en: 'SPEED', hp: 0.85, spd: 1.06, wcd: 1.0, tipKo: '작고 빨라요, 대시로 따라잡기', tipEn: 'small and fast, dash to catch up' },
+      armor: { ko: '장갑형', en: 'ARMOR', hp: 1.25, spd: 0.93, wcd: 1.1, tipKo: '단단해요, 뒤를 노리기', tipEn: 'tough, hit it from behind' },
+      trickster: { ko: '교란형', en: 'TRICKSTER', hp: 1.0, spd: 1.0, wcd: 0.8, tipKo: '함정을 뿌려요, 점프로 피하기', tipEn: 'drops traps, jump over them' }
+    };
+    const MONSTER_PROFILES = {
+      joseon_hwacha: { type: 'assault', size: 1.0, special: null },
+      busan_shark: { type: 'assault', size: 1.0, special: 'bubble', amph: true },
+      tokyo_mecha: { type: 'speed', size: 0.8, special: 'sonic' },
+      shanghai_dragon: { type: 'speed', size: 0.9, special: 'oil' },
+      paris_clockwork: { type: 'trickster', size: 1.0, special: 'oil' },
+      london_siege: { type: 'armor', size: 1.1, special: null },
+      nyc_bull: { type: 'assault', size: 1.05, special: null },
+      rome_scythe: { type: 'assault', size: 1.0, special: 'banana' },
+      sf_crawler: { type: 'trickster', size: 1.0, special: 'oil' },
+      sg_merlion: { type: 'trickster', size: 1.0, special: 'bubble', amph: true },
+      dubai_falcon: { type: 'speed', size: 0.72, special: 'sonic' },
+      cairo_scarab: { type: 'armor', size: 1.1, special: 'sonic' },
+      cape_rhino: { type: 'assault', size: 1.1, special: null },
+      rio_dragon: { type: 'trickster', size: 0.95, special: 'banana' },
+      sydney_roo: { type: 'speed', size: 0.68, special: 'banana' }
+    };
+    const SPECIAL_NAMES = {
+      bubble: { ko: '물방울 감옥', en: 'Bubble Trap' },
+      sonic: { ko: '음파 공격', en: 'Sonic Wave' },
+      banana: { ko: '바나나 껍질', en: 'Banana Peels' },
+      oil: { ko: '기름 뿌리기', en: 'Oil Slick' }
+    };
+    const DESERT_CITIES = { 'dubai-downtown': 1, 'cairo-giza': 1 };
+
+    const MonsterKit = {
+      hazards: [], trapT: 0, slowT: 0, spinT: 0, spinDir: 1, oilT: 0, bubbleMesh: null,
+      stormT: 0, stormOn: 0, bridgeSaid: false,
+
+      profile(spec) { return (spec && MONSTER_PROFILES[spec.cityTheme]) || null; },
+      type(spec) { const p = this.profile(spec); return p ? MONSTER_TYPES[p.type] : null; },
+      terrain(city) {
+        if (!city || city.isTutorial || city.isBonus || city.isFinal) return null;
+        if (DESERT_CITIES[city.id]) return 'desert';
+        return city.waterKind === 'ocean' ? 'coast' : 'river';
+      },
+
+      // Size and toughness are fixed per monster; size also scales the model and hit radius.
+      decorateSpec(spec) {
+        const p = this.profile(spec);
+        if (!p || p.size === 1) return spec;
+        return Object.assign({}, spec, { scaleMult: (spec.scaleMult || 1) * p.size });
+      },
+      hpMult(spec) {
+        const p = this.profile(spec), t = this.type(spec);
+        if (!p || !t) return 1;
+        return t.hp * (p.size < 0.85 ? 0.92 : 1);
+      },
+      hitRMult(spec) { const p = this.profile(spec); return p ? Math.max(0.7, p.size) : 1; },
+      weaponCdMult(spec) { const t = this.type(spec); return t ? t.wcd : 1; },
+
+      // Forward speed: type x size x terrain.
+      speedMult(b) {
+        const p = this.profile(b.spec), t = this.type(b.spec);
+        let m = t ? t.spd : 1;
+        if (p && p.size < 0.85) m *= 1.04;
+        if (b.towT > 0) m *= 0.55;  // hooked by Nitro Tow
+        const terr = this.terrain(app.activeCity);
+        if (terr === 'coast' && p) {
+          const env = queryEnvironmentAt(b.x, b.z);
+          if (env.distToWater < 30) {
+            if (p.amph) { m *= 1.15; if (Math.random() < 0.3) FXPool.spawnDriftPuff(b.x, 0.3, b.z, 0x7dd3fc); }
+            else m *= 0.92;
+          }
+        } else if (terr === 'river') {
+          const e = world.edges[b.edgeIdx];
+          if (e && e.isBridge) {
+            m *= 0.8;
+            if (!this.bridgeSaid && Math.hypot(b.x - app.px, b.z - app.pz) < 60) {
+              this.bridgeSaid = true;
+              FXPool.addFloatingText(app.lang === 'en' ? '🌉 BRIDGE! It slows down: strike!' : '🌉 다리 위! 몬스터 감속, 공격 기회', '#fde047');
+            }
+          }
+        } else if (terr === 'desert' && this.stormOn > 0) {
+          m *= 1.12;
+        }
+        return m;
+      },
+
+      // Damage grows with the stage: 0.5 heart early, about 1 heart late.
+      damageMult() {
+        const c = app.activeCity;
+        if (!c || c.isTutorial || app.phase !== 'chase') return 1;
+        const n = Math.min(14, app.currentStageStep || 0);
+        return 1 + n / 28;   // 0.5 heart early, 0.75 late
+      },
+
+      introLine(spec) {
+        const en = app.lang === 'en', t = this.type(spec), p = this.profile(spec);
+        if (!t) return '';
+        const sp = p && p.special ? ` · ${en ? SPECIAL_NAMES[p.special].en : SPECIAL_NAMES[p.special].ko}` : '';
+        const terr = this.terrain(app.activeCity);
+        const tl = terr === 'coast' ? (p && p.amph ? (en ? ' · fast near water' : ' · 물가에서 빨라짐') : (en ? ' · slow near water' : ' · 물가에서 느려짐'))
+          : (terr === 'river' ? (en ? ' · slow on bridges' : ' · 다리 위에서 느려짐') : (terr === 'desert' ? (en ? ' · sandstorms' : ' · 모래폭풍') : ''));
+        return `${en ? t.en : t.ko}${p && p.size < 0.85 ? (en ? ' (small)' : ' (소형)') : ''}${sp}${tl}`;
+      },
+
+      reset() {
+        this.hazards.forEach((h) => { if (h.mesh && h.mesh.parent) h.mesh.parent.remove(h.mesh); });
+        this.hazards = [];
+        this.trapT = this.slowT = this.spinT = this.oilT = 0;
+        if (this.bubbleMesh) this.bubbleMesh.visible = false;
+        this.stormT = 14; this.stormOn = 0; this.bridgeSaid = false;
+        this._fog(false);
+      },
+
+      // ---- special attacks -------------------------------------------------------------------
+      // Called instead of every other normal shot for monsters with a special attack.
+      fireSpecial(b) {
+        const p = this.profile(b.spec);
+        if (!p || !p.special) return false;
+        const back = { x: -Math.sin(b.yaw), z: -Math.cos(b.yaw) };
+        const right = { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) };
+        const en = app.lang === 'en';
+        if (p.special === 'bubble') {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(1.3, 18, 14), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0ea5e9, emissiveIntensity: 0.35, transparent: true, opacity: 0.55, roughness: 0.05, metalness: 0.2 }));
+          const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz) || 1;
+          const sx = b.x + back.x * 4, sz = b.z + back.z * 4;
+          m.position.set(sx, 1.4, sz); cityWorldGroup.add(m);
+          this.hazards.push({ kind: 'bubble', mesh: m, x: sx, z: sz, vx: dx / d * 17, vz: dz / d * 17, life: 3.5 });
+          FXPool.addFloatingText(en ? '🫧 BUBBLE! Jump over it' : '🫧 물방울! 점프로 피해요', '#7dd3fc');
+        } else if (p.special === 'sonic') {
+          const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.18, 8, 48), new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.85, depthWrite: false }));
+          m.rotation.x = Math.PI / 2; m.position.set(b.x, 1.0, b.z); cityWorldGroup.add(m);
+          this.hazards.push({ kind: 'sonic', mesh: m, x: b.x, z: b.z, r: 2, life: 1.6, hit: false });
+          SfxBank.play('laser_1', { gain: 0.3, rate: 0.55 });
+          FXPool.addFloatingText(en ? '🔊 SONIC WAVE! Jump it' : '🔊 음파! 점프로 넘어요', '#d8b4fe');
+        } else if (p.special === 'banana') {
+          [-1, 0, 1].forEach((k) => {
+            const x = b.x + back.x * (5 + Math.abs(k) * 2) + right.x * k * 3.2, z = b.z + back.z * (5 + Math.abs(k) * 2) + right.z * k * 3.2;
+            const g = new THREE.Group();
+            const peelMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
+            for (let i = 0; i < 4; i++) {
+              const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 6), peelMat);
+              leaf.rotation.set(Math.PI / 2.4, (i / 4) * Math.PI * 2, 0); leaf.position.y = 0.2; g.add(leaf);
+            }
+            g.position.set(x, 0.05, z); cityWorldGroup.add(g);
+            this.hazards.push({ kind: 'banana', mesh: g, x, z, life: 9 });
+          });
+          FXPool.addFloatingText(en ? '🍌 BANANA PEELS!' : '🍌 바나나 껍질!', '#fde047');
+        } else if (p.special === 'oil') {
+          const x = b.x + back.x * 6, z = b.z + back.z * 6;
+          const m = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), new THREE.MeshStandardMaterial({ color: 0x0b0f19, roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.88 }));
+          m.rotation.x = -Math.PI / 2; m.position.set(x, 0.06, z); m.scale.set(0.2, 0.2, 0.2); cityWorldGroup.add(m);
+          this.hazards.push({ kind: 'oil', mesh: m, x, z, r: 4.2, life: 8, grow: 0 });
+          FXPool.addFloatingText(en ? '🛢️ OIL SLICK!' : '🛢️ 기름 웅덩이!', '#94a3b8');
+        }
+        return true;
+      },
+
+      // ---- per frame ------------------------------------------------------------------------
+      update(dt) {
+        if (app.mode !== 'driving') return;
+        const pr = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
+        const air = app.py > 0.7 || app.superDashTimer > 0 || app.hyperWarpTimer > 0;
+        const roll = MountSkills.dodging();
+        const en = app.lang === 'en';
+        const tb = world.boss;
+        if (tb && tb.towT > 0) {
+          tb.towT -= dt;
+          if (Math.random() < 0.5) FXPool.spawnDriftPuff(tb.x, 1.2, tb.z, 0xfb923c);
+        }
+        for (let i = this.hazards.length - 1; i >= 0; i--) {
+          const h = this.hazards[i];
+          h.life -= dt;
+          if (h.life <= 0) { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); this.hazards.splice(i, 1); continue; }
+          if (h.kind === 'bubble') {
+            h.x += h.vx * dt; h.z += h.vz * dt; h.mesh.position.set(h.x, 1.4 + Math.sin(h.life * 6) * 0.2, h.z);
+            const near = Math.hypot(app.px - h.x, app.pz - h.z) < pr + 1.4;
+            if (near && roll) { MountSkills.onDodged('bubble'); h.life = 0; }
+            else if (near && !air) {
+              this.trapT = 0.9; app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = 0;
+              FXPool.addFloatingText(en ? '🫧 TRAPPED!' : '🫧 갇혔다!', '#7dd3fc');
+              SoundStudio.playSplash && SoundStudio.playSplash();
+              h.life = 0;
+            }
+          } else if (h.kind === 'sonic') {
+            h.r += dt * 26; h.mesh.scale.set(h.r, h.r, 1); h.mesh.position.set(h.x, 1.0, h.z);
+            h.mesh.material.opacity = Math.max(0, h.life / 1.6) * 0.85;
+            const d = Math.hypot(app.px - h.x, app.pz - h.z);
+            if (!h.hit && Math.abs(d - h.r) < 2.2 && roll) { h.hit = true; MountSkills.onDodged('sonic'); }
+            else if (!h.hit && Math.abs(d - h.r) < 2.2 && !air) {
+              h.hit = true; this.slowT = 2.0;
+              FeelFX.chroma = Math.min(1.6, (FeelFX.chroma || 0) + 1.0);
+              FXPool.addFloatingText(en ? '🔊 SLOWED!' : '🔊 감속!', '#d8b4fe');
+            }
+          } else if (h.kind === 'banana') {
+            h.mesh.rotation.y += dt;
+            const nearB = Math.hypot(app.px - h.x, app.pz - h.z) < pr + 0.9;
+            if (nearB && roll && !h.dodged) { h.dodged = true; MountSkills.onDodged('banana'); }
+            else if (nearB && !air && !roll && Math.abs(app.speed) > 6) {
+              this.spinT = 0.9; this.spinDir = Math.random() < 0.5 ? -1 : 1; app.speed *= 0.5;
+              FXPool.addFloatingText(en ? '🍌 SPIN OUT!' : '🍌 미끄덩!', '#fde047');
+              SoundStudio.playTireScreechUTurn && SoundStudio.playTireScreechUTurn();
+              h.life = 0;
+            }
+          } else if (h.kind === 'oil') {
+            h.grow = Math.min(1, h.grow + dt * 3); h.mesh.scale.setScalar(Math.max(0.2, h.grow));
+            if (h.life < 1) h.mesh.material.opacity = h.life * 0.88;
+            if (Math.hypot(app.px - h.x, app.pz - h.z) < h.r && !air && !roll) {
+              if (this.oilT <= 0) FXPool.addFloatingText(en ? '🛢️ NO GRIP!' : '🛢️ 미끄러워!', '#cbd5e1');
+              this.oilT = 0.7;
+            }
+          }
+        }
+        // Effects on the car.
+        if (this.trapT > 0) {
+          this.trapT -= dt; app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = 0;
+          if (!this.bubbleMesh) {
+            this.bubbleMesh = new THREE.Mesh(new THREE.SphereGeometry(2.6, 20, 16), new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.4, roughness: 0.05, emissive: 0x0ea5e9, emissiveIntensity: 0.25, depthWrite: false }));
+          }
+          if (this.bubbleMesh.parent !== cityWorldGroup) cityWorldGroup.add(this.bubbleMesh);
+          this.bubbleMesh.visible = true;
+          this.bubbleMesh.position.set(app.px, app.py + 1.3, app.pz);
+          this.bubbleMesh.scale.setScalar(1 + Math.sin(performance.now() * 0.02) * 0.04);
+          if (this.trapT <= 0) { this.bubbleMesh.visible = false; FXPool.spawnBurst(app.px, 1.4, app.pz, 0xbae6fd, 30); }
+        }
+        if (this.slowT > 0) {
+          this.slowT -= dt;
+          const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.55;
+          if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, dt * 4);
+          if (Math.random() < 0.3) FXPool.spawnDriftPuff(app.px, 1.2, app.pz, 0xd8b4fe);
+        }
+        if (this.spinT > 0) {
+          this.spinT -= dt;
+          app.heading += this.spinDir * dt * (Math.PI * 2 / 0.9);
+          if (Math.random() < 0.6) FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x111827);
+        }
+        if (this.oilT > 0) {
+          this.oilT -= dt;
+          if (Math.random() < 0.4) FXPool.spawnDriftPuff(app.px, 0.2, app.pz, 0x1f2937);
+        }
+        this._storm(dt);
+      },
+
+      // Steering while trapped, spinning or on oil.
+      steerMult() {
+        if (this.trapT > 0 || this.spinT > 0) return 0;
+        if (this.oilT > 0) return 0.3;
+        return 1;
+      },
+
+      // ---- desert sandstorm -----------------------------------------------------------------
+      _storm(dt) {
+        if (this.terrain(app.activeCity) !== 'desert' || app.phase !== 'chase') return;
+        if (this.stormOn > 0) {
+          this.stormOn -= dt;
+          if (Math.random() < 0.8) FXPool.spawnDriftPuff(app.px + (Math.random() - 0.5) * 30, 1 + Math.random() * 3, app.pz + (Math.random() - 0.5) * 30, 0xd6b47a);
+          if (this.stormOn <= 0) { this.stormT = 18; this._fog(false); }
+        } else {
+          this.stormT -= dt;
+          if (this.stormT <= 0) {
+            this.stormOn = 6;
+            this._fog(true);
+            FirstRun.callout(app.lang === 'en' ? 'SANDSTORM!' : '모래폭풍!', app.lang === 'en' ? 'The monster speeds up' : '몬스터가 빨라져요', '#f59e0b');
+          }
+        }
+      },
+      _fog(on) {
+        const sc = RenderFX.composer && RenderFX.composer.passes[0].scene;
+        if (!sc) return;
+        if (on) { this._oldFog = sc.fog; sc.fog = new THREE.FogExp2(0xd6b47a, 0.012); }
+        else if (this._oldFog !== undefined) { sc.fog = this._oldFog; this._oldFog = undefined; }
+      },
+
+      // ---- assault charge -----------------------------------------------------------------------
+      // The monster brakes, turns to face the player, a red line shows where it will charge, then it
+      // rams along that line. A hit costs a heart; a miss leaves it stunned for two seconds.
+      charging(b) { return !!(b && b.life && b.life.charge && b.life.charge.phase === 'run'); },
+      updateCharge(b, dt, distToPlayer) {
+        const t = this.type(b.spec);
+        if (!t || t !== MONSTER_TYPES.assault || !b.life || b.practice || app.phase !== 'chase') return false;
+        const L = b.life;
+        if (!L.charge) {
+          L.chargeCd = (L.chargeCd == null ? 9 : L.chargeCd) - dt;
+          const ok = L.chargeCd <= 0 && b.stunTimer <= 0 && !L.move && !L.tele && distToPlayer > 14 && distToPlayer < 60 && app.mode === 'driving' && !(this.trapT > 0) && !(this.spinT > 0);
+          if (!ok) return false;
+          const ease = Math.min(1, (app.currentStageStep || 0) / 14);
+          L.chargeCd = 13 - ease * 3 + Math.random() * 3;
+          const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz) || 1;
+          L.charge = { phase: 'aim', t: 0.95, ux: dx / d, uz: dz / d, len: Math.min(70, d + 18), done: 0, hit: false };
+          const line = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
+          line.rotation.x = -Math.PI / 2;
+          cityWorldGroup.add(line); L.charge.line = line;
+          FXPool.addFloatingText(app.lang === 'en' ? '⚠️ CHARGE! Get out of the line' : '⚠️ 돌진! 붉은 선에서 피해요', '#f87171');
+          SfxBank.play('lowboom_1', { gain: 0.45, rate: 0.8 });
+        }
+        const C = L.charge;
+        const yawTo = Math.atan2(C.ux, C.uz);
+        if (C.phase === 'aim') {
+          C.t -= dt;
+          let dy = yawTo - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+          b.yaw += dy * Math.min(1, dt * 7);
+          b.curSpd = Math.max(0, (b.curSpd || 0) - 40 * dt);
+          const mid = C.len / 2;
+          C.line.position.set(b.x + C.ux * mid, 0.09, b.z + C.uz * mid);
+          C.line.scale.set(1, C.len, 1);
+          C.line.rotation.z = -yawTo;
+          C.line.material.opacity = 0.35 + Math.abs(Math.sin(C.t * 14)) * 0.4;
+          if (Math.random() < 0.4) FXPool.spawnDriftPuff(b.x, 0.3, b.z, 0xfca5a5);
+          if (C.t <= 0) { C.phase = 'run'; C.t = 0; SoundStudio.playBossNitroSurge && SoundStudio.playBossNitroSurge(); }
+        } else if (C.phase === 'run') {
+          const spd = Math.max(34, MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 1.25);
+          const step = spd * dt;
+          b.x += C.ux * step; b.z += C.uz * step; C.done += step; b.yaw = yawTo;
+          if (C.line) C.line.material.opacity *= 0.9;
+          FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x111827);
+          const pr = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
+          const closeC = !C.hit && Math.hypot(app.px - b.x, app.pz - b.z) < pr + (b.hitR || 4.35) * 0.8;
+          if (closeC && MountSkills.dodging()) { C.hit = true; MountSkills.onDodged('charge'); }
+          else if (closeC && app.py < 2.5 && app.superDashTimer <= 0 && app.hyperWarpTimer <= 0) {
+            C.hit = true;
+            PhysicsArena.impVx = C.ux * 22; PhysicsArena.impVz = C.uz * 22;
+            PhysicsArena.addImpactFeedback(app.px, 1.2, app.pz, 1.0, '#ef4444', 'vehicle', C.ux, 0.9);
+            PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.8, true);
+            this._endCharge(b, false);
+            return true;
+          }
+          if (C.done >= C.len) { this._endCharge(b, true); }
+        }
+        b.mesh.position.set(b.x, b.y || 0.04, b.z);
+        b.mesh.rotation.y = b.yaw;
+        return true;
+      },
+      _endCharge(b, missed) {
+        const L = b.life, C = L.charge;
+        if (C && C.line && C.line.parent) C.line.parent.remove(C.line);
+        L.charge = null;
+        if (missed) {
+          b.stunTimer = Math.max(b.stunTimer || 0, 2.0);
+          FXPool.spawnShockwave(b.x, 0.3, b.z, 0xfde047, 9);
+          FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! Stunned, ram it!' : '💫 빗나감! 기절, 지금 들이받아!', '#fde047');
+        }
+        // Back onto the nearest road, facing the way it was going.
+        let best = null, bd = Infinity, bt = 0.5;
+        world.edges.forEach((e, k) => {
+          let t = ((b.x - e.ax) * e.dx + (b.z - e.az) * e.dz) / e.lenSq; t = Math.max(0.02, Math.min(0.98, t));
+          const d = Math.hypot(b.x - (e.ax + e.dx * t), b.z - (e.az + e.dz * t));
+          if (d < bd) { bd = d; best = k; bt = t; }
+        });
+        if (best != null) {
+          const e = world.edges[best];
+          b.edgeIdx = best; b.t = bt;
+          b.dir = (Math.sin(b.yaw) * e.dx + Math.cos(b.yaw) * e.dz) >= 0 ? 1 : -1;
+          const cx = e.ax + e.dx * bt, cz = e.az + e.dz * bt;
+          b.laneOffset = Math.max(-e.halfW * 0.8, Math.min(e.halfW * 0.8, (b.x - cx) * e.nx + (b.z - cz) * e.nz));
+          b.knockDispX = b.knockDispZ = 0; b.latV = 0; b.curSpd = 6;
+        }
       }
     };
     // =========================================================================
@@ -17637,7 +18168,7 @@
         const nm = document.getElementById('lobbyBossName');
         if (nm) { tr = document.createElement('div'); tr.id = 'lobbyBossTrait'; tr.className = 'text-[10px] font-black text-amber-300 leading-tight mt-0.5'; nm.insertAdjacentElement('afterend', tr); }
       }
-      if (tr) tr.textContent = `⚠️ ${BossLife.trait(bSpec)}`;
+      if (tr) tr.textContent = `⚠️ ${MonsterKit.introLine(bSpec) ? MonsterKit.introLine(bSpec) + ' · ' : ''}${BossLife.trait(bSpec)}`;
     }
 
     // Trophy: list of every city with conquered ones first, their best clear time, and a progress bar.
@@ -18005,6 +18536,14 @@
         rb.textContent = '▶';
         rb.setAttribute('aria-label', app.lang === 'en' ? 'Retry' : '다시 도전');
       }
+      // Garage shortcut once stars can buy something.
+      const pg = document.getElementById('posterGarageBtn');
+      if (pg) {
+        const show = typeof Parts !== 'undefined' && Parts.open() && StarShop.canBuyAny();
+        pg.classList.toggle('hidden', !show);
+        const lbl = pg.querySelector('[data-ko]');
+        if (lbl) lbl.textContent = app.lang === 'en' ? `⭐${Parts.balance()} · GARAGE` : `⭐${Parts.balance()} 정비소`;
+      }
       let ask = document.getElementById('resRetryAsk');
       if (!ask) { ask = document.createElement('div'); ask.id = 'resRetryAsk'; const row = rb && rb.parentElement; if (row) row.parentElement.insertBefore(ask, row); }
       ask.textContent = won ? '' : (app.lang === 'en' ? 'Try again?' : '다시 도전하겠습니까?');
@@ -18340,6 +18879,7 @@
     }
 
     function placePlayerOnStartingStreet() {
+      MonsterKit.reset();
       if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
@@ -18527,7 +19067,7 @@
       if (steer) { steer.classList.toggle('hidden', !touch); steer.classList.toggle('flex', touch); }
       if (act) { act.classList.remove('hidden'); act.classList.add('grid'); }
       const chord = document.querySelector('#mSkillBtn .skill-chord');
-      if (chord) chord.textContent = touch ? '◀▶+' : '←→+';
+      if (chord) chord.textContent = '';
       if (sk) { sk.classList.toggle('hidden', touch); sk.classList.toggle('flex', !touch); }
       document.body.classList.toggle('touch-ui', touch);
       document.body.classList.toggle('short-h', window.innerHeight < 560);
@@ -18566,11 +19106,22 @@
       const d = MOUNT_SKILLS[app.mountId];
       if (!box || !d) return;
       const en = app.lang === 'en';
-      const chord = CoachTutorial.isTouch() ? (en ? 'hold ◀▶ + 🔴' : '◀▶ 함께 누르고 🔴') : (en ? 'hold ← → + SPACE' : '← → 함께 누르고 SPACE');
-      box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'SKILL' : '스킬'} (${chord}): ${en ? d.en : d.ko}`;
+      box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'MAX DASH' : '게이지 MAX 대시'}: ${en ? d.en : d.ko}`;
       box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
       box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
       box.querySelector('[data-msi-stat]').textContent = en ? d.statEn : d.statKo;
+      // Fitted parts for this mount, plus a shortcut into the garage.
+      let pr = box.querySelector('[data-msi-parts]');
+      if (!pr) {
+        pr = document.createElement('span'); pr.setAttribute('data-msi-parts', '');
+        pr.className = 'flex items-center gap-1.5 text-amber-200';
+        box.appendChild(pr);
+        pr.addEventListener('click', (ev) => { if (ev.target.closest('button')) { ev.stopPropagation(); StarShop.open(); } });
+      }
+      if (typeof Parts === 'undefined' || !Parts.open()) { pr.innerHTML = ''; return; }
+      const star = (n, max) => '●'.repeat(n) + '○'.repeat(max - n);
+      pr.innerHTML = `<span>🔥${star(Parts.lv('engine'), 3)}</span><span>🛡️${star(Parts.lv('body'), 3)}</span><span>🔱${star(Parts.lv('ram'), 3)}</span><span>💠${star(Parts.core(app.mountId), 2)}</span>` +
+        `<button type="button" class="gold-btn rounded-full px-2 py-0.5 text-[11px] font-arcade">🔧 ${en ? 'UPGRADE' : '파츠 강화'}</button>`;
     }
 
     function pickMount(mId, playSfx) {
@@ -18631,7 +19182,7 @@
       document.getElementById('introBossIcon').textContent = bSpec.emoji;
       document.getElementById('introCityBadge').textContent = `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`;
       document.getElementById('introBossTitle').textContent = getBossDisplayName(bSpec);
-      document.getElementById('introMissionCallout').textContent = `${d.introMission} · ⚠️ ${BossLife.trait(bSpec)}`;
+      document.getElementById('introMissionCallout').textContent = `${d.introMission} · ⚠️ ${MonsterKit.introLine(bSpec) || BossLife.trait(bSpec)}`;
       document.getElementById('introPhaseTag').textContent = `STAGE ${(app.currentStageStep || 0) + 1}`;
       document.getElementById('bossIntroOverlay').classList.remove('hidden');
 
@@ -19288,6 +19839,38 @@
         ctx.stroke();
       });
 
+      // Ring Rush: every ring still to collect shows as a gold dot; the nearest one is pinned to the
+      // edge with a pulse when it is off the map, so the next ring is always easy to find.
+      if (typeof RingRush !== 'undefined' && BonusRunner.active === RingRush) {
+        let near = null, nd = Infinity;
+        const lim = half - 8, pulse = 1 + Math.sin(performance.now() * 0.012) * 0.25;
+        RingRush.rings.forEach((r) => {
+          if (r.got) return;
+          const rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale, d = Math.hypot(rx, rz);
+          if (d < nd) { nd = d; near = { rx, rz, d }; }
+          if (d > lim) return;
+          ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(rx, rz, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        });
+        if (near) {
+          let { rx, rz } = near;
+          if (near.d > lim) { rx = rx / near.d * lim; rz = rz / near.d * lim; }
+          ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.arc(rx, rz, 6.5 * pulse, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+
+      // Grand Prix: the track and every rival as a coloured dot.
+      if (typeof GrandPrix !== 'undefined' && GrandPrix.active) {
+        const cols = ['#f87171', '#60a5fa', '#a3e635', '#f472b6', '#facc15'];
+        GrandPrix.racers.forEach((r, i) => {
+          const rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale;
+          if (Math.hypot(rx, rz) > half - 6) return;
+          ctx.fillStyle = cols[i % cols.length]; ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(rx, rz, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        });
+      }
+
       if (world.boss && !world.boss.defeated) {
         let bx = (world.boss.x - app.px) * scale;
         let bz = (world.boss.z - app.pz) * scale;
@@ -19456,6 +20039,84 @@
         app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * a;
         app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * a;
       },
+    };
+
+    // Falling into deep water: a splash and sink, then the car is visibly carried back through the air to
+    // the nearest road (a glowing ring marks where it lands), lands with a ring burst and blinks for a moment.
+    const WaterRescue = {
+      t: 0, from: null, to: null, ring: null,
+      SINK: 0.55, FLY: 0.95,
+      start(env) {
+        app.mode = 'respawning';
+        this.t = 0;
+        this.from = { x: app.px, z: app.pz, h: app.heading };
+        // Closest point on any road (not bridges), so the car comes back right next to where it fell in.
+        let e = null, bestD = Infinity, bestT = 0.5;
+        world.edges.forEach((ed) => {
+          if (ed.isBridge) return;
+          let t = ((app.px - ed.ax) * ed.dx + (app.pz - ed.az) * ed.dz) / ed.lenSq;
+          t = Math.max(0.05, Math.min(0.95, t));
+          const d = Math.hypot(app.px - (ed.ax + ed.dx * t), app.pz - (ed.az + ed.dz * t));
+          if (d < bestD) { bestD = d; e = ed; bestT = t; }
+        });
+        let x = app.px, z = app.pz, h = app.heading;
+        if (e) {
+          const t = bestT;
+          x = e.ax + e.dx * t; z = e.az + e.dz * t;
+          h = Math.atan2(e.dx, e.dz);
+          // Face along the road in the direction we were going.
+          if (Math.cos(h - app.heading) < 0) h += Math.PI;
+        }
+        this.to = { x, z, h };
+        this.FLY = Math.max(0.8, Math.min(1.8, 0.8 + Math.hypot(x - app.px, z - app.pz) / 150));  // longer trips fly a little slower
+        SoundStudio.playSplash();
+        FXPool.spawnShockwave(app.px, 0.1, app.pz, 0x7dd3fc, 7);
+        FXPool.spawnBurst(app.px, 0.6, app.pz, 0xe0f2fe, 30);
+        FXPool.addFloatingText(app.lang === 'en' ? '💦 SPLASH!' : '💦 풍덩!', '#7dd3fc');
+        // Landing marker on the road.
+        if (!this.ring) {
+          this.ring = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.4, 40), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+          this.ring.rotation.x = -Math.PI / 2;
+        }
+        this.ring.position.set(x, 0.08, z); this.ring.visible = true;
+        if (this.ring.parent !== cityWorldGroup) cityWorldGroup.add(this.ring);
+        app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = PhysicsArena.vLat = 0;
+      },
+      update(dt) {
+        this.t += dt;
+        const pulse = 1 + Math.sin(this.t * 12) * 0.12;
+        if (this.ring) { this.ring.scale.setScalar(pulse); this.ring.material.opacity = 0.6 + Math.sin(this.t * 12) * 0.3; }
+        if (this.t < this.SINK) {
+          // Sink with bubbles.
+          app.py = -this.t * 2.2;
+          if (Math.random() < 0.5) FXPool.spawnDriftPuff(this.from.x + (Math.random() - 0.5) * 2, 0.2, this.from.z + (Math.random() - 0.5) * 2, 0xe0f2fe);
+        } else {
+          // Carried back along an arc to the road, turning to face along it.
+          const k = Math.min(1, (this.t - this.SINK) / this.FLY), e = k * k * (3 - 2 * k);
+          app.px = this.from.x + (this.to.x - this.from.x) * e;
+          app.pz = this.from.z + (this.to.z - this.from.z) * e;
+          app.py = Math.sin(k * Math.PI) * 6 - (1 - k) * 0.4 * (1 - Math.min(1, k * 4));
+          let dh = this.to.h - this.from.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+          app.heading = this.from.h + dh * e;
+          if (Math.random() < 0.6) FXPool.spawnDriftPuff(app.px, app.py + 0.6, app.pz, 0x67e8f9);
+          if (k >= 1) this.land();
+        }
+        playerRoot.position.set(app.px, app.py, app.pz);
+        playerRoot.rotation.y = app.heading;
+      },
+      land() {
+        app.px = this.to.x; app.pz = this.to.z; app.heading = this.to.h;
+        app.py = 0.0; app.waterSubmergeOffset = 0; PhysicsArena.vy = 0; PhysicsArena.grounded = true;
+        app.speed = 12.0;
+        PhysicsArena.vx = Math.sin(app.heading) * app.speed;
+        PhysicsArena.vz = Math.cos(app.heading) * app.speed;
+        PhysicsArena.vLat = 0;
+        app.invulnTimer = Math.max(app.invulnTimer || 0, 1.5);
+        FXPool.spawnShockwave(app.px, 0.15, app.pz, 0x67e8f9, 9);
+        SoundStudio.playJumpSpring && SoundStudio.playJumpSpring();
+        if (this.ring) this.ring.visible = false;
+        app.mode = 'driving';
+      }
     };
 
     function presentFrame(rawDt) {
@@ -20070,26 +20731,7 @@
 
       if (app.mode === 'respawning') {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 1.0);
-        app.respawnTimer -= dt;
-        app.py += dt * 1.6;
-        playerRoot.position.set(app.px, app.py, app.pz);
-        if (app.respawnTimer <= 0) {
-          const env = queryEnvironmentAt(app.px, app.pz);
-          const safeE = env.nearestEdge || world.edges[0];
-          if (safeE) {
-            let t = ((app.px - safeE.ax) * safeE.dx + (app.pz - safeE.az) * safeE.dz) / safeE.lenSq;
-            t = Math.max(0.1, Math.min(0.9, t));
-            app.px = safeE.ax + safeE.dx * t;
-            app.pz = safeE.az + safeE.dz * t;
-            app.heading = Math.atan2(safeE.dx, safeE.dz);
-          }
-          app.py = 0.0; app.waterSubmergeOffset = 0; PhysicsArena.vy = 0; PhysicsArena.grounded = true;
-          app.speed = 12.0;
-          PhysicsArena.vx = Math.sin(app.heading) * app.speed;
-          PhysicsArena.vz = Math.cos(app.heading) * app.speed;
-          PhysicsArena.vLat = 0;
-          app.mode = 'driving';
-        }
+        WaterRescue.update(dt);
         presentFrame(rawDt);
         return;
       }
@@ -20155,7 +20797,7 @@
           if (Math.abs(da) < 0.5) ramAssist = Math.max(-0.6, Math.min(0.6, da * 2.2));
         }
       }
-      const steer = Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + ramAssist + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
+      const steer = MonsterKit.steerMult() * Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + ramAssist + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
 
       const env = queryEnvironmentAt(app.px, app.pz);
       WaterAlert.update(env, rawDt);
@@ -20166,10 +20808,27 @@
       if (app.mountId !== 'hippo' && !skimWater && !env.onBridge && env.waterDepth >= 2.45 && app.py <= 0.18) {
         PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.7);
         if (app.mode !== 'driving') return;
-        app.mode = 'respawning';
-        app.respawnTimer = 0.48;
-        SoundStudio.playSplash();
+        WaterRescue.start(env);
         return;
+      }
+      // Shore guard: shallow water near the bank pushes the car back to the road instead of letting it
+      // sink, so a small slip off a waterfront road does not cost a heart. Jumps and dashes still fly over.
+      if (app.mountId !== 'hippo' && !skimWater && !env.onBridge && env.waterDepth >= 1.25 && app.py <= 0.18 && env.nearestEdge) {
+        const e = env.nearestEdge;
+        let t = ((app.px - e.ax) * e.dx + (app.pz - e.az) * e.dz) / e.lenSq; t = Math.max(0, Math.min(1, t));
+        const rx = e.ax + e.dx * t - app.px, rz = e.az + e.dz * t - app.pz, rd = Math.hypot(rx, rz) || 1;
+        const ux = rx / rd, uz = rz / rd;
+        app.px += ux * Math.min(rd, 1.6); app.pz += uz * Math.min(rd, 1.6);
+        const vIn = -(PhysicsArena.vx * ux + PhysicsArena.vz * uz);
+        if (vIn > 0) { PhysicsArena.vx += ux * vIn * 1.4; PhysicsArena.vz += uz * vIn * 1.4; }
+        app.speed *= 0.9;
+        const nowShore = performance.now();
+        if (!app._shoreT || nowShore - app._shoreT > 900) {
+          app._shoreT = nowShore;
+          SoundStudio.playSplash && SoundStudio.playSplash();
+          FXPool.addFloatingText(app.lang === 'en' ? '🌊 Back to the road!' : '🌊 도로로!', '#7dd3fc');
+        }
+        for (let k = 0; k < 3; k++) FXPool.spawnDriftPuff(app.px - ux * 2, 0.3, app.pz - uz * 2, 0xe0f2fe);
       }
 
       if (app.damageSlowTimer > 0) app.damageSlowTimer = Math.max(0, app.damageSlowTimer - dt);
@@ -20182,7 +20841,8 @@
         app.boostRechargeDelay <= 0 &&
         Math.abs(app.speed) > 3.0
       ) {
-        app.boostGauge = Math.min(100, app.boostGauge + (app.isDrifting ? 6.8 : 2.8) * dt);
+        // Slow trickle only: chasing the monster is what really fills the gauge.
+        app.boostGauge = Math.min(100, app.boostGauge + (app.isDrifting ? 3.4 : 1.2) * dt);
       }
 
       if (app.hyperWarpTimer > 0) {
@@ -20574,7 +21234,7 @@
       const swimBob = inWaterSurface ? (Math.sin(nowSec * 5.2) * 0.08) : 0;
       let bobY = swimBob;
       let pitch = PhysicsArena.suspPitch + (inWaterSurface && app.mountId === 'hippo' ? -0.06 : 0);
-      let roll = PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0);
+      let roll = PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0) + MountSkills.dodgeRoll();
       const extraYaw = PhysicsArena.trickSpinActive ? PhysicsArena.trickSpinAngle : 0;
 
       if (app.mountId === 'car') {
@@ -20931,7 +21591,12 @@
         }
       });
 
-      document.getElementById('shopBtn').addEventListener('click', () => StarShop.open());
+      document.getElementById('garageBtn').addEventListener('click', () => StarShop.open());
+      document.getElementById('posterGarageBtn').addEventListener('click', () => {
+        // From the result card: back to the globe, then straight into the garage.
+        document.getElementById('modalGlobeBtn').click();
+        setTimeout(() => StarShop.open(), 900);
+      });
       document.getElementById('shopCloseBtn').addEventListener('click', () => StarShop.close());
       document.getElementById('shopModal').addEventListener('click', (e) => { if (e.target.id === 'shopModal') StarShop.close(); });
       StarShop.syncButton();

@@ -38,14 +38,14 @@
 
     const PART_CORES = {
       car: { color: 0xff5a36, prices: [2, 4],
-        lv: [{ ko: '니트로 램 지속 +1초', en: 'Nitro Ram lasts 1s longer' },
-             { ko: '니트로 중 몬스터 타격 시 재사용 대기 절반 회복', en: 'Hitting the monster during nitro refunds half the cooldown' }] },
+        lv: [{ ko: '니트로 견인 지속 +1초', en: 'Nitro Tow lasts 1s longer' },
+             { ko: '견인 중 몬스터 타격 시 게이지 1/3 회복', en: 'Hitting the monster while towing refills a third of the gauge' }] },
       bike: { color: 0x22d3ee, prices: [2, 4],
         lv: [{ ko: '고스트 위브 3초 → 4.5초', en: 'Ghost Weave 3s → 4.5s' },
              { ko: '통과한 차량마다 부스트 게이지 충전', en: 'Every car you phase through charges boost' }] },
       horse: { color: 0xfacc15, prices: [2, 4],
-        lv: [{ ko: '천마 도약 재사용 대기 9초 → 7초', en: 'Sky Leap cooldown 9s → 7s' },
-             { ko: '착지 충격파로 근처 몬스터 감속', en: 'Landing shockwave slows a nearby monster' }] },
+        lv: [{ ko: '천마 낙하 기절 1.1초 → 1.6초', en: 'Sky Strike stun 1.1s → 1.6s' },
+             { ko: '착지 충격파 범위 확대', en: 'Wider landing shockwave' }] },
       hippo: { color: 0xa855f7, prices: [2, 4],
         lv: [{ ko: '불도저 돌진 3초 → 4초', en: 'Bulldozer 3s → 4s' },
              { ko: '벽에 몰아붙인 피해 2배', en: 'Wall-slam damage x2' }] },
@@ -314,8 +314,32 @@
       syncButton() {
         const t = document.getElementById('shopStarText');
         if (t) t.textContent = String(Parts.balance());
-        const b = document.getElementById('shopBtn');
-        if (b) { b.classList.toggle('opacity-60', !Parts.open()); b.classList.toggle('warp-pill-glow', Parts.open() && Parts.balance() >= 2); }
+        const b = document.getElementById('garageBtn');
+        if (b) { b.classList.toggle('locked', !Parts.open()); b.classList.toggle('can-buy', Parts.open() && this.canBuyAny()); }
+        this.maybeGuide();
+        if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
+      },
+      // True when at least one part is affordable right now.
+      canBuyAny() {
+        const bal = Parts.balance();
+        const slot = ['engine', 'body', 'ram'].some((k) => Parts.lv(k) < 3 && bal >= PART_SLOTS[k].prices[Parts.lv(k)]);
+        const core = Object.keys(PART_CORES).some((m) => Parts.core(m) < 2 && bal >= PART_CORES[m].prices[Parts.core(m)]);
+        return slot || core;
+      },
+      // One-time pointer to the garage the first time it opens up on the globe.
+      maybeGuide() {
+        let seen = false; try { seen = localStorage.getItem('globerun_garage_hint') === '1'; } catch (e) {}
+        const b = document.getElementById('garageBtn');
+        const old = document.getElementById('garageHint');
+        if (seen || !b || app.mode !== 'globe' || !Parts.open() || !this.canBuyAny()) { if (old && seen) old.remove(); return; }
+        const r = b.getBoundingClientRect();
+        if (!r.width) return;
+        const h = old || document.createElement('div');
+        h.id = 'garageHint';
+        h.textContent = app.lang === 'en' ? 'The garage is open! Spend your stars on parts' : '정비소가 열렸어요! 별로 파츠를 사세요';
+        if (!old) document.body.appendChild(h);
+        h.style.left = Math.max(8, r.left + r.width / 2 - h.offsetWidth / 2) + 'px';
+        h.style.top = (r.top - h.offsetHeight - 14) + 'px';
       },
 
       open() {
@@ -325,6 +349,8 @@
           return;
         }
         this.mountId = app.mountId || 'car';
+        try { localStorage.setItem('globerun_garage_hint', '1'); } catch (e) {}
+        const hint = document.getElementById('garageHint'); if (hint) hint.remove();
         document.getElementById('shopModal').classList.remove('hidden');
         this.render();
         this._startPreview();

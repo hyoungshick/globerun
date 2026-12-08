@@ -1,0 +1,372 @@
+    // =========================================================================
+    // 8P. MONSTER KIT: types, sizes, special attacks, terrain and stage damage
+    //   Each monster has a type that changes its numbers, not just its look:
+    //     assault   (tough, slower)   turns around and charges the player head-on
+    //     speed     (fragile, fast)   often small, hard to catch
+    //     armor     (very tough, slowest)
+    //     trickster (normal)          fires more special attacks
+    //   Special attacks that slow the chase instead of costing hearts:
+    //     bubble  a water bubble traps the car for a moment
+    //     sonic   an expanding sound ring slows the car
+    //     banana  peels on the road spin the car out
+    //     oil     a slick on the road takes the grip away
+    //   Terrain: coastal cities speed up amphibious monsters near water, river cities slow
+    //   monsters on bridges, desert cities raise sandstorms that speed monsters up.
+    //   Damage grows with the stage: half a heart early, a full heart late.
+    // =========================================================================
+    const MONSTER_TYPES = {
+      assault: { ko: '돌격형', en: 'ASSAULT', hp: 1.1, spd: 0.97, wcd: 1.0, tipKo: '정면 돌진을 피하면 기절', tipEn: 'dodge its charge to stun it' },
+      speed: { ko: '속도형', en: 'SPEED', hp: 0.85, spd: 1.06, wcd: 1.0, tipKo: '작고 빨라요, 대시로 따라잡기', tipEn: 'small and fast, dash to catch up' },
+      armor: { ko: '장갑형', en: 'ARMOR', hp: 1.25, spd: 0.93, wcd: 1.1, tipKo: '단단해요, 뒤를 노리기', tipEn: 'tough, hit it from behind' },
+      trickster: { ko: '교란형', en: 'TRICKSTER', hp: 1.0, spd: 1.0, wcd: 0.8, tipKo: '함정을 뿌려요, 점프로 피하기', tipEn: 'drops traps, jump over them' }
+    };
+    const MONSTER_PROFILES = {
+      joseon_hwacha: { type: 'assault', size: 1.0, special: null },
+      busan_shark: { type: 'assault', size: 1.0, special: 'bubble', amph: true },
+      tokyo_mecha: { type: 'speed', size: 0.8, special: 'sonic' },
+      shanghai_dragon: { type: 'speed', size: 0.9, special: 'oil' },
+      paris_clockwork: { type: 'trickster', size: 1.0, special: 'oil' },
+      london_siege: { type: 'armor', size: 1.1, special: null },
+      nyc_bull: { type: 'assault', size: 1.05, special: null },
+      rome_scythe: { type: 'assault', size: 1.0, special: 'banana' },
+      sf_crawler: { type: 'trickster', size: 1.0, special: 'oil' },
+      sg_merlion: { type: 'trickster', size: 1.0, special: 'bubble', amph: true },
+      dubai_falcon: { type: 'speed', size: 0.72, special: 'sonic' },
+      cairo_scarab: { type: 'armor', size: 1.1, special: 'sonic' },
+      cape_rhino: { type: 'assault', size: 1.1, special: null },
+      rio_dragon: { type: 'trickster', size: 0.95, special: 'banana' },
+      sydney_roo: { type: 'speed', size: 0.68, special: 'banana' }
+    };
+    const SPECIAL_NAMES = {
+      bubble: { ko: '물방울 감옥', en: 'Bubble Trap' },
+      sonic: { ko: '음파 공격', en: 'Sonic Wave' },
+      banana: { ko: '바나나 껍질', en: 'Banana Peels' },
+      oil: { ko: '기름 뿌리기', en: 'Oil Slick' }
+    };
+    const DESERT_CITIES = { 'dubai-downtown': 1, 'cairo-giza': 1 };
+
+    const MonsterKit = {
+      hazards: [], trapT: 0, slowT: 0, spinT: 0, spinDir: 1, oilT: 0, bubbleMesh: null,
+      stormT: 0, stormOn: 0, bridgeSaid: false,
+
+      profile(spec) { return (spec && MONSTER_PROFILES[spec.cityTheme]) || null; },
+      type(spec) { const p = this.profile(spec); return p ? MONSTER_TYPES[p.type] : null; },
+      terrain(city) {
+        if (!city || city.isTutorial || city.isBonus || city.isFinal) return null;
+        if (DESERT_CITIES[city.id]) return 'desert';
+        return city.waterKind === 'ocean' ? 'coast' : 'river';
+      },
+
+      // Size and toughness are fixed per monster; size also scales the model and hit radius.
+      decorateSpec(spec) {
+        const p = this.profile(spec);
+        if (!p || p.size === 1) return spec;
+        return Object.assign({}, spec, { scaleMult: (spec.scaleMult || 1) * p.size });
+      },
+      hpMult(spec) {
+        const p = this.profile(spec), t = this.type(spec);
+        if (!p || !t) return 1;
+        return t.hp * (p.size < 0.85 ? 0.92 : 1);
+      },
+      hitRMult(spec) { const p = this.profile(spec); return p ? Math.max(0.7, p.size) : 1; },
+      weaponCdMult(spec) { const t = this.type(spec); return t ? t.wcd : 1; },
+
+      // Forward speed: type x size x terrain.
+      speedMult(b) {
+        const p = this.profile(b.spec), t = this.type(b.spec);
+        let m = t ? t.spd : 1;
+        if (p && p.size < 0.85) m *= 1.04;
+        if (b.towT > 0) m *= 0.55;  // hooked by Nitro Tow
+        const terr = this.terrain(app.activeCity);
+        if (terr === 'coast' && p) {
+          const env = queryEnvironmentAt(b.x, b.z);
+          if (env.distToWater < 30) {
+            if (p.amph) { m *= 1.15; if (Math.random() < 0.3) FXPool.spawnDriftPuff(b.x, 0.3, b.z, 0x7dd3fc); }
+            else m *= 0.92;
+          }
+        } else if (terr === 'river') {
+          const e = world.edges[b.edgeIdx];
+          if (e && e.isBridge) {
+            m *= 0.8;
+            if (!this.bridgeSaid && Math.hypot(b.x - app.px, b.z - app.pz) < 60) {
+              this.bridgeSaid = true;
+              FXPool.addFloatingText(app.lang === 'en' ? '🌉 BRIDGE! It slows down: strike!' : '🌉 다리 위! 몬스터 감속, 공격 기회', '#fde047');
+            }
+          }
+        } else if (terr === 'desert' && this.stormOn > 0) {
+          m *= 1.12;
+        }
+        return m;
+      },
+
+      // Damage grows with the stage: 0.5 heart early, about 1 heart late.
+      damageMult() {
+        const c = app.activeCity;
+        if (!c || c.isTutorial || app.phase !== 'chase') return 1;
+        const n = Math.min(14, app.currentStageStep || 0);
+        return 1 + n / 28;   // 0.5 heart early, 0.75 late
+      },
+
+      introLine(spec) {
+        const en = app.lang === 'en', t = this.type(spec), p = this.profile(spec);
+        if (!t) return '';
+        const sp = p && p.special ? ` · ${en ? SPECIAL_NAMES[p.special].en : SPECIAL_NAMES[p.special].ko}` : '';
+        const terr = this.terrain(app.activeCity);
+        const tl = terr === 'coast' ? (p && p.amph ? (en ? ' · fast near water' : ' · 물가에서 빨라짐') : (en ? ' · slow near water' : ' · 물가에서 느려짐'))
+          : (terr === 'river' ? (en ? ' · slow on bridges' : ' · 다리 위에서 느려짐') : (terr === 'desert' ? (en ? ' · sandstorms' : ' · 모래폭풍') : ''));
+        return `${en ? t.en : t.ko}${p && p.size < 0.85 ? (en ? ' (small)' : ' (소형)') : ''}${sp}${tl}`;
+      },
+
+      reset() {
+        this.hazards.forEach((h) => { if (h.mesh && h.mesh.parent) h.mesh.parent.remove(h.mesh); });
+        this.hazards = [];
+        this.trapT = this.slowT = this.spinT = this.oilT = 0;
+        if (this.bubbleMesh) this.bubbleMesh.visible = false;
+        this.stormT = 14; this.stormOn = 0; this.bridgeSaid = false;
+        this._fog(false);
+      },
+
+      // ---- special attacks -------------------------------------------------------------------
+      // Called instead of every other normal shot for monsters with a special attack.
+      fireSpecial(b) {
+        const p = this.profile(b.spec);
+        if (!p || !p.special) return false;
+        const back = { x: -Math.sin(b.yaw), z: -Math.cos(b.yaw) };
+        const right = { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) };
+        const en = app.lang === 'en';
+        if (p.special === 'bubble') {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(1.3, 18, 14), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0ea5e9, emissiveIntensity: 0.35, transparent: true, opacity: 0.55, roughness: 0.05, metalness: 0.2 }));
+          const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz) || 1;
+          const sx = b.x + back.x * 4, sz = b.z + back.z * 4;
+          m.position.set(sx, 1.4, sz); cityWorldGroup.add(m);
+          this.hazards.push({ kind: 'bubble', mesh: m, x: sx, z: sz, vx: dx / d * 17, vz: dz / d * 17, life: 3.5 });
+          FXPool.addFloatingText(en ? '🫧 BUBBLE! Jump over it' : '🫧 물방울! 점프로 피해요', '#7dd3fc');
+        } else if (p.special === 'sonic') {
+          const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.18, 8, 48), new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.85, depthWrite: false }));
+          m.rotation.x = Math.PI / 2; m.position.set(b.x, 1.0, b.z); cityWorldGroup.add(m);
+          this.hazards.push({ kind: 'sonic', mesh: m, x: b.x, z: b.z, r: 2, life: 1.6, hit: false });
+          SfxBank.play('laser_1', { gain: 0.3, rate: 0.55 });
+          FXPool.addFloatingText(en ? '🔊 SONIC WAVE! Jump it' : '🔊 음파! 점프로 넘어요', '#d8b4fe');
+        } else if (p.special === 'banana') {
+          [-1, 0, 1].forEach((k) => {
+            const x = b.x + back.x * (5 + Math.abs(k) * 2) + right.x * k * 3.2, z = b.z + back.z * (5 + Math.abs(k) * 2) + right.z * k * 3.2;
+            const g = new THREE.Group();
+            const peelMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
+            for (let i = 0; i < 4; i++) {
+              const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 6), peelMat);
+              leaf.rotation.set(Math.PI / 2.4, (i / 4) * Math.PI * 2, 0); leaf.position.y = 0.2; g.add(leaf);
+            }
+            g.position.set(x, 0.05, z); cityWorldGroup.add(g);
+            this.hazards.push({ kind: 'banana', mesh: g, x, z, life: 9 });
+          });
+          FXPool.addFloatingText(en ? '🍌 BANANA PEELS!' : '🍌 바나나 껍질!', '#fde047');
+        } else if (p.special === 'oil') {
+          const x = b.x + back.x * 6, z = b.z + back.z * 6;
+          const m = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), new THREE.MeshStandardMaterial({ color: 0x0b0f19, roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.88 }));
+          m.rotation.x = -Math.PI / 2; m.position.set(x, 0.06, z); m.scale.set(0.2, 0.2, 0.2); cityWorldGroup.add(m);
+          this.hazards.push({ kind: 'oil', mesh: m, x, z, r: 4.2, life: 8, grow: 0 });
+          FXPool.addFloatingText(en ? '🛢️ OIL SLICK!' : '🛢️ 기름 웅덩이!', '#94a3b8');
+        }
+        return true;
+      },
+
+      // ---- per frame ------------------------------------------------------------------------
+      update(dt) {
+        if (app.mode !== 'driving') return;
+        const pr = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
+        const air = app.py > 0.7 || app.superDashTimer > 0 || app.hyperWarpTimer > 0;
+        const roll = MountSkills.dodging();
+        const en = app.lang === 'en';
+        const tb = world.boss;
+        if (tb && tb.towT > 0) {
+          tb.towT -= dt;
+          if (Math.random() < 0.5) FXPool.spawnDriftPuff(tb.x, 1.2, tb.z, 0xfb923c);
+        }
+        for (let i = this.hazards.length - 1; i >= 0; i--) {
+          const h = this.hazards[i];
+          h.life -= dt;
+          if (h.life <= 0) { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); this.hazards.splice(i, 1); continue; }
+          if (h.kind === 'bubble') {
+            h.x += h.vx * dt; h.z += h.vz * dt; h.mesh.position.set(h.x, 1.4 + Math.sin(h.life * 6) * 0.2, h.z);
+            const near = Math.hypot(app.px - h.x, app.pz - h.z) < pr + 1.4;
+            if (near && roll) { MountSkills.onDodged('bubble'); h.life = 0; }
+            else if (near && !air) {
+              this.trapT = 0.9; app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = 0;
+              FXPool.addFloatingText(en ? '🫧 TRAPPED!' : '🫧 갇혔다!', '#7dd3fc');
+              SoundStudio.playSplash && SoundStudio.playSplash();
+              h.life = 0;
+            }
+          } else if (h.kind === 'sonic') {
+            h.r += dt * 26; h.mesh.scale.set(h.r, h.r, 1); h.mesh.position.set(h.x, 1.0, h.z);
+            h.mesh.material.opacity = Math.max(0, h.life / 1.6) * 0.85;
+            const d = Math.hypot(app.px - h.x, app.pz - h.z);
+            if (!h.hit && Math.abs(d - h.r) < 2.2 && roll) { h.hit = true; MountSkills.onDodged('sonic'); }
+            else if (!h.hit && Math.abs(d - h.r) < 2.2 && !air) {
+              h.hit = true; this.slowT = 2.0;
+              FeelFX.chroma = Math.min(1.6, (FeelFX.chroma || 0) + 1.0);
+              FXPool.addFloatingText(en ? '🔊 SLOWED!' : '🔊 감속!', '#d8b4fe');
+            }
+          } else if (h.kind === 'banana') {
+            h.mesh.rotation.y += dt;
+            const nearB = Math.hypot(app.px - h.x, app.pz - h.z) < pr + 0.9;
+            if (nearB && roll && !h.dodged) { h.dodged = true; MountSkills.onDodged('banana'); }
+            else if (nearB && !air && !roll && Math.abs(app.speed) > 6) {
+              this.spinT = 0.9; this.spinDir = Math.random() < 0.5 ? -1 : 1; app.speed *= 0.5;
+              FXPool.addFloatingText(en ? '🍌 SPIN OUT!' : '🍌 미끄덩!', '#fde047');
+              SoundStudio.playTireScreechUTurn && SoundStudio.playTireScreechUTurn();
+              h.life = 0;
+            }
+          } else if (h.kind === 'oil') {
+            h.grow = Math.min(1, h.grow + dt * 3); h.mesh.scale.setScalar(Math.max(0.2, h.grow));
+            if (h.life < 1) h.mesh.material.opacity = h.life * 0.88;
+            if (Math.hypot(app.px - h.x, app.pz - h.z) < h.r && !air && !roll) {
+              if (this.oilT <= 0) FXPool.addFloatingText(en ? '🛢️ NO GRIP!' : '🛢️ 미끄러워!', '#cbd5e1');
+              this.oilT = 0.7;
+            }
+          }
+        }
+        // Effects on the car.
+        if (this.trapT > 0) {
+          this.trapT -= dt; app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = 0;
+          if (!this.bubbleMesh) {
+            this.bubbleMesh = new THREE.Mesh(new THREE.SphereGeometry(2.6, 20, 16), new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.4, roughness: 0.05, emissive: 0x0ea5e9, emissiveIntensity: 0.25, depthWrite: false }));
+          }
+          if (this.bubbleMesh.parent !== cityWorldGroup) cityWorldGroup.add(this.bubbleMesh);
+          this.bubbleMesh.visible = true;
+          this.bubbleMesh.position.set(app.px, app.py + 1.3, app.pz);
+          this.bubbleMesh.scale.setScalar(1 + Math.sin(performance.now() * 0.02) * 0.04);
+          if (this.trapT <= 0) { this.bubbleMesh.visible = false; FXPool.spawnBurst(app.px, 1.4, app.pz, 0xbae6fd, 30); }
+        }
+        if (this.slowT > 0) {
+          this.slowT -= dt;
+          const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.55;
+          if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, dt * 4);
+          if (Math.random() < 0.3) FXPool.spawnDriftPuff(app.px, 1.2, app.pz, 0xd8b4fe);
+        }
+        if (this.spinT > 0) {
+          this.spinT -= dt;
+          app.heading += this.spinDir * dt * (Math.PI * 2 / 0.9);
+          if (Math.random() < 0.6) FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x111827);
+        }
+        if (this.oilT > 0) {
+          this.oilT -= dt;
+          if (Math.random() < 0.4) FXPool.spawnDriftPuff(app.px, 0.2, app.pz, 0x1f2937);
+        }
+        this._storm(dt);
+      },
+
+      // Steering while trapped, spinning or on oil.
+      steerMult() {
+        if (this.trapT > 0 || this.spinT > 0) return 0;
+        if (this.oilT > 0) return 0.3;
+        return 1;
+      },
+
+      // ---- desert sandstorm -----------------------------------------------------------------
+      _storm(dt) {
+        if (this.terrain(app.activeCity) !== 'desert' || app.phase !== 'chase') return;
+        if (this.stormOn > 0) {
+          this.stormOn -= dt;
+          if (Math.random() < 0.8) FXPool.spawnDriftPuff(app.px + (Math.random() - 0.5) * 30, 1 + Math.random() * 3, app.pz + (Math.random() - 0.5) * 30, 0xd6b47a);
+          if (this.stormOn <= 0) { this.stormT = 18; this._fog(false); }
+        } else {
+          this.stormT -= dt;
+          if (this.stormT <= 0) {
+            this.stormOn = 6;
+            this._fog(true);
+            FirstRun.callout(app.lang === 'en' ? 'SANDSTORM!' : '모래폭풍!', app.lang === 'en' ? 'The monster speeds up' : '몬스터가 빨라져요', '#f59e0b');
+          }
+        }
+      },
+      _fog(on) {
+        const sc = RenderFX.composer && RenderFX.composer.passes[0].scene;
+        if (!sc) return;
+        if (on) { this._oldFog = sc.fog; sc.fog = new THREE.FogExp2(0xd6b47a, 0.012); }
+        else if (this._oldFog !== undefined) { sc.fog = this._oldFog; this._oldFog = undefined; }
+      },
+
+      // ---- assault charge -----------------------------------------------------------------------
+      // The monster brakes, turns to face the player, a red line shows where it will charge, then it
+      // rams along that line. A hit costs a heart; a miss leaves it stunned for two seconds.
+      charging(b) { return !!(b && b.life && b.life.charge && b.life.charge.phase === 'run'); },
+      updateCharge(b, dt, distToPlayer) {
+        const t = this.type(b.spec);
+        if (!t || t !== MONSTER_TYPES.assault || !b.life || b.practice || app.phase !== 'chase') return false;
+        const L = b.life;
+        if (!L.charge) {
+          L.chargeCd = (L.chargeCd == null ? 9 : L.chargeCd) - dt;
+          const ok = L.chargeCd <= 0 && b.stunTimer <= 0 && !L.move && !L.tele && distToPlayer > 14 && distToPlayer < 60 && app.mode === 'driving' && !(this.trapT > 0) && !(this.spinT > 0);
+          if (!ok) return false;
+          const ease = Math.min(1, (app.currentStageStep || 0) / 14);
+          L.chargeCd = 13 - ease * 3 + Math.random() * 3;
+          const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz) || 1;
+          L.charge = { phase: 'aim', t: 0.95, ux: dx / d, uz: dz / d, len: Math.min(70, d + 18), done: 0, hit: false };
+          const line = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
+          line.rotation.x = -Math.PI / 2;
+          cityWorldGroup.add(line); L.charge.line = line;
+          FXPool.addFloatingText(app.lang === 'en' ? '⚠️ CHARGE! Get out of the line' : '⚠️ 돌진! 붉은 선에서 피해요', '#f87171');
+          SfxBank.play('lowboom_1', { gain: 0.45, rate: 0.8 });
+        }
+        const C = L.charge;
+        const yawTo = Math.atan2(C.ux, C.uz);
+        if (C.phase === 'aim') {
+          C.t -= dt;
+          let dy = yawTo - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+          b.yaw += dy * Math.min(1, dt * 7);
+          b.curSpd = Math.max(0, (b.curSpd || 0) - 40 * dt);
+          const mid = C.len / 2;
+          C.line.position.set(b.x + C.ux * mid, 0.09, b.z + C.uz * mid);
+          C.line.scale.set(1, C.len, 1);
+          C.line.rotation.z = -yawTo;
+          C.line.material.opacity = 0.35 + Math.abs(Math.sin(C.t * 14)) * 0.4;
+          if (Math.random() < 0.4) FXPool.spawnDriftPuff(b.x, 0.3, b.z, 0xfca5a5);
+          if (C.t <= 0) { C.phase = 'run'; C.t = 0; SoundStudio.playBossNitroSurge && SoundStudio.playBossNitroSurge(); }
+        } else if (C.phase === 'run') {
+          const spd = Math.max(34, MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 1.25);
+          const step = spd * dt;
+          b.x += C.ux * step; b.z += C.uz * step; C.done += step; b.yaw = yawTo;
+          if (C.line) C.line.material.opacity *= 0.9;
+          FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x111827);
+          const pr = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
+          const closeC = !C.hit && Math.hypot(app.px - b.x, app.pz - b.z) < pr + (b.hitR || 4.35) * 0.8;
+          if (closeC && MountSkills.dodging()) { C.hit = true; MountSkills.onDodged('charge'); }
+          else if (closeC && app.py < 2.5 && app.superDashTimer <= 0 && app.hyperWarpTimer <= 0) {
+            C.hit = true;
+            PhysicsArena.impVx = C.ux * 22; PhysicsArena.impVz = C.uz * 22;
+            PhysicsArena.addImpactFeedback(app.px, 1.2, app.pz, 1.0, '#ef4444', 'vehicle', C.ux, 0.9);
+            PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.8, true);
+            this._endCharge(b, false);
+            return true;
+          }
+          if (C.done >= C.len) { this._endCharge(b, true); }
+        }
+        b.mesh.position.set(b.x, b.y || 0.04, b.z);
+        b.mesh.rotation.y = b.yaw;
+        return true;
+      },
+      _endCharge(b, missed) {
+        const L = b.life, C = L.charge;
+        if (C && C.line && C.line.parent) C.line.parent.remove(C.line);
+        L.charge = null;
+        if (missed) {
+          b.stunTimer = Math.max(b.stunTimer || 0, 2.0);
+          FXPool.spawnShockwave(b.x, 0.3, b.z, 0xfde047, 9);
+          FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! Stunned, ram it!' : '💫 빗나감! 기절, 지금 들이받아!', '#fde047');
+        }
+        // Back onto the nearest road, facing the way it was going.
+        let best = null, bd = Infinity, bt = 0.5;
+        world.edges.forEach((e, k) => {
+          let t = ((b.x - e.ax) * e.dx + (b.z - e.az) * e.dz) / e.lenSq; t = Math.max(0.02, Math.min(0.98, t));
+          const d = Math.hypot(b.x - (e.ax + e.dx * t), b.z - (e.az + e.dz * t));
+          if (d < bd) { bd = d; best = k; bt = t; }
+        });
+        if (best != null) {
+          const e = world.edges[best];
+          b.edgeIdx = best; b.t = bt;
+          b.dir = (Math.sin(b.yaw) * e.dx + Math.cos(b.yaw) * e.dz) >= 0 ? 1 : -1;
+          const cx = e.ax + e.dx * bt, cz = e.az + e.dz * bt;
+          b.laneOffset = Math.max(-e.halfW * 0.8, Math.min(e.halfW * 0.8, (b.x - cx) * e.nx + (b.z - cz) * e.nz));
+          b.knockDispX = b.knockDispZ = 0; b.latV = 0; b.curSpd = 6;
+        }
+      }
+    };
