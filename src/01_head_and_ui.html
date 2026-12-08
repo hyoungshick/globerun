@@ -421,6 +421,46 @@
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: none; }
     body.short-h #resultPosterBox.has-debrief #resStarsRow { margin-top: -1.6rem; margin-bottom: 0.2rem; }
     #resultPosterBox { transform-origin: 50% 50%; }
+    /* Star garage (shop) */
+    #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
+    #shopModal.hidden { display: none; }
+    #shopModal .shop-panel { width: min(1000px, 96vw); max-height: calc(100vh - 20px); border-radius: 22px; padding: 10px 14px 14px; display: flex; flex-direction: column; overflow: hidden; }
+    #shopModal .shop-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    #shopModal .shop-ribbon { border-radius: 14px; padding: 4px 18px; font-family: 'Black Han Sans', 'Russo One', sans-serif; font-size: 18px; }
+    #shopModal .shop-balance { margin-left: auto; border-radius: 999px; padding: 3px 14px; font-family: 'Russo One', sans-serif; color: #fde047; font-size: 18px; display: flex; gap: 6px; align-items: center; }
+    #shopModal .shop-close { width: 36px; height: 36px; border-radius: 999px; font-weight: 900; }
+    #shopModal .shop-body { display: flex; gap: 12px; min-height: 0; flex: 1; }
+    #shopModal .shop-left { flex: 0 0 42%; display: flex; flex-direction: column; gap: 8px; }
+    #shopModal .shop-stage { position: relative; border-radius: 16px; overflow: hidden; flex: 1; min-height: 170px; background: radial-gradient(circle at 50% 70%, #7c3a16 0%, #3b1704 70%); }
+    #shopModal #shopPreview { width: 100%; height: 100%; display: block; }
+    #shopFitFlash { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; font-family: 'Black Han Sans', sans-serif; font-size: 30px; color: #fde047; -webkit-text-stroke: 2px #3b1704; text-shadow: 0 4px 0 #3b1704; opacity: 0; }
+    #shopFitFlash.show { animation: shopFit 1.1s ease-out forwards; }
+    @keyframes shopFit { 0% { opacity: 0; transform: scale(1.8); background: rgba(253,224,71,0.45); } 18% { opacity: 1; transform: scale(1); background: rgba(253,224,71,0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+    #shopModal .shop-mounts { display: flex; gap: 6px; justify-content: center; }
+    #shopModal .shop-mounts button { width: 46px; height: 42px; border-radius: 12px; font-size: 22px; background: rgba(0,0,0,0.3); border: 2px solid #a66230; position: relative; }
+    #shopModal .shop-mounts button.on { background: radial-gradient(circle at 35% 26%, #ffe484 0%, #f59e0b 70%); border-color: #fff5df; }
+    #shopModal .shop-mounts button i { position: absolute; right: -4px; top: -6px; font-style: normal; font-size: 10px; background: #111827; color: #fde047; border-radius: 8px; padding: 0 4px; }
+    #shopModal .shop-right { flex: 1; min-width: 0; overflow-y: auto; padding-right: 2px; }
+    #shopModal .shop-sec { font-family: 'Black Han Sans', sans-serif; color: #fde68a; font-size: 13px; margin: 2px 2px 5px; }
+    #shopModal .shop-item { display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 7px 10px; margin-bottom: 7px; }
+    #shopModal .shop-item .si-icon { font-size: 26px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: rgba(0,0,0,0.3); flex: none; }
+    #shopModal .shop-item .si-main { flex: 1; min-width: 0; }
+    #shopModal .shop-item .si-name { font-family: 'Black Han Sans', sans-serif; color: #fff7e6; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+    #shopModal .shop-item .si-pips { display: inline-flex; gap: 3px; }
+    #shopModal .shop-item .si-pips b { width: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.18); }
+    #shopModal .shop-item .si-pips b.on { background: linear-gradient(90deg, #22d3ee, #a3e635); box-shadow: 0 0 6px #22d3ee; }
+    #shopModal .shop-item .si-next { color: #fde68a; font-size: 12px; font-weight: 800; margin-top: 1px; }
+    #shopModal .shop-item .si-look { color: #e7c9a8; font-size: 11px; opacity: 0.85; }
+    #shopModal .shop-item .si-buy { flex: none; min-width: 74px; border-radius: 12px; padding: 6px 10px; font-family: 'Russo One', sans-serif; font-size: 14px; }
+    #shopModal .shop-item .si-buy[disabled] { filter: grayscale(0.8) brightness(0.8); }
+    #shopModal .shop-item.maxed .si-buy { background: rgba(0,0,0,0.3); box-shadow: none; border-color: #a66230; color: #a3e635; }
+    body.short-h #shopModal .shop-panel { padding: 6px 10px 8px; }
+    body.short-h #shopModal .shop-head { margin-bottom: 4px; }
+    body.short-h #shopModal .shop-ribbon { font-size: 15px; padding: 2px 14px; }
+    body.short-h #shopModal .shop-item { padding: 4px 8px; margin-bottom: 4px; }
+    body.short-h #shopModal .shop-item .si-icon { width: 32px; height: 32px; font-size: 20px; }
+    body.short-h #shopModal .shop-item .si-look { display: none; }
+    body.short-h #shopModal .shop-mounts button { width: 40px; height: 34px; font-size: 18px; }
     /* First run: "한 번 더!" call and the first-conquest celebration. */
     #firstRunCallout { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 80; text-align: center; pointer-events: none; opacity: 0; }
     #firstRunCallout.show { animation: frcPop 2.2s ease-out forwards; }
@@ -746,6 +786,9 @@
           <span class="icon-pop">🏆</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
+        <button id="shopBtn" type="button" class="gold-btn rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade">
+          <span class="icon-pop">⭐</span><span id="shopStarText">0</span><span data-en="SHOP" data-ko="상점">상점</span>
+        </button>
 
         <button id="cloudLoginBtn" type="button" class="hidden wood-subslot rounded-full h-9 px-3 flex items-center text-xs font-black text-sky-100 border border-sky-300/50 hover:brightness-110"
                 data-tip-ko="구글 로그인: 어느 기기에서든 이어서 플레이" data-tip-en="Google sign-in: continue on any device">
@@ -965,6 +1008,28 @@
 
 
   <!-- Title sequence (TitleIntro) -->
+
+  <div id="shopModal" class="hidden">
+    <div class="shop-panel wood-panel">
+      <div class="shop-head">
+        <div class="red-ribbon shop-ribbon"><span data-en="⭐ STAR GARAGE" data-ko="⭐ 별 정비소">⭐ 별 정비소</span></div>
+        <div class="shop-balance wood-subslot"><span>⭐</span><b id="shopBalance">0</b></div>
+        <button id="shopCloseBtn" type="button" class="wood-round-btn shop-close">✕</button>
+      </div>
+      <div class="shop-body">
+        <div class="shop-left">
+          <div class="shop-stage wood-subslot"><canvas id="shopPreview"></canvas><div id="shopFitFlash"></div></div>
+          <div id="shopMountRow" class="shop-mounts"></div>
+        </div>
+        <div class="shop-right">
+          <div class="shop-sec" data-en="SHARED PARTS · every mount" data-ko="공용 파츠 · 모든 탈것에 장착">공용 파츠 · 모든 탈것에 장착</div>
+          <div id="shopSlots"></div>
+          <div class="shop-sec" id="shopCoreTitle"></div>
+          <div id="shopCore"></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <div id="conquestModal" class="hidden">
     <div class="cq-box wood-panel rounded-3xl">
       <div class="cq-head"><span data-cq-title>🏆 정복한 도시</span><span data-cq-count class="cq-count">0 / 15</span></div>

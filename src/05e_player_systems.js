@@ -128,12 +128,13 @@
       onHit() {
         if (this.left > 0) { this.count++; } else { this.count = 1; this.hits = 0; }
         this.hits++;
-        this.left = this.WINDOW;
+        this.left = this.win();
         this._ui();
-        return this.mult();
+        return this.mult() * Parts.comboLateMult(this.count);
       },
       // A grinding tick while pushing into the monster: adds to the hit counter only.
-      addHit() { if (this.left <= 0) { this.count = 1; this.hits = 0; } this.hits++; this.left = Math.max(this.left, this.WINDOW * 0.8); this._ui(); },
+      win() { return this.WINDOW * Parts.comboWindowMult(); },
+      addHit() { if (this.left <= 0) { this.count = 1; this.hits = 0; } this.hits++; this.left = Math.max(this.left, this.win() * 0.8); this._ui(); },
       mult() { return 1 + 0.15 * Math.min(4, Math.max(0, this.count - 1)); },
       reset() { this.count = 0; this.hits = 0; this.left = 0; this._ui(); },
       update(dt) {
@@ -149,7 +150,7 @@
         if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '')) { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
         el.innerHTML = `<div class="cp-count">${this.hits >= 2 ? `${this.hits} HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
-          `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.WINDOW * 100).toFixed(0)}%"></i></div>`;
+          `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.win() * 100).toFixed(0)}%"></i></div>`;
         el.classList.remove('hidden');
       }
     };
@@ -287,6 +288,14 @@
         });
       },
       ghosting() { return this.ghostTimer > 0; },
+      // Car core II: a monster hit during Nitro Ram refunds half the cooldown (once per use).
+      onBossRam() {
+        if (app.mountId === 'car' && this.ramTimer > 0 && !this._ramRefund && Parts.core('car') >= 2) {
+          this._ramRefund = true;
+          this.cdLeft *= 0.5;
+          FXPool.addFloatingText(app.lang === 'en' ? '🔥 NITRO REFUND!' : '🔥 니트로 재충전!', '#fb923c');
+        }
+      },
       bulldozing() { return this.bulldozeTimer > 0; },
 
       activate(perfect) {
@@ -297,7 +306,9 @@
           SoundStudio.playBoostEmptyClick();
           return;
         }
-        this.cdLeft = perfect ? d.cd * 0.65 : d.cd;
+        const cdBase = (app.mountId === 'horse' && Parts.core('horse') >= 1) ? 7 : d.cd;
+        this.cdLeft = perfect ? cdBase * 0.65 : cdBase;
+        this._ramRefund = false;
         if (perfect) {
           this.perfectT = 3.0;
           FXPool.addFloatingText(app.lang === 'en' ? '⭐ PERFECT SKILL!' : '⭐ 퍼펙트 스킬!', '#fde047');
@@ -312,13 +323,14 @@
         const m = MOUNTS[app.mountId];
         switch (app.mountId) {
           case 'car':
-            app.boostTimer = Math.max(app.boostTimer, 1.6);
-            this.ramTimer = 1.9;
+            app.boostTimer = Math.max(app.boostTimer, Parts.core('car') >= 1 ? 2.6 : 1.6);
+            this.ramTimer = Parts.core('car') >= 1 ? 2.9 : 1.9;
             FeelFX.boostStart(false);
             SfxBank.play('lowboom_1', { gain: 0.4, rate: 1.3 });
             break;
           case 'bike':
-            this.ghostTimer = 3.0;
+            this.ghostTimer = Parts.core('bike') >= 1 ? 4.5 : 3.0;
+            this.weaveId = (this.weaveId || 0) + 1;
             this._setGhost(true);
             SfxBank.play('forcefield_0', { gain: 0.45, rate: 1.5 });
             break;
@@ -330,10 +342,11 @@
             app.boostTimer = Math.max(app.boostTimer, 0.9);
             FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfde68a, 6);
             SoundStudio.playJumpSpring();
+            this.leapArmed = Parts.core('horse') >= 2 ? 1 : 0;
             break;
           case 'hippo':
-            this.bulldozeTimer = 3.0;
-            app.invulnTimer = Math.max(app.invulnTimer, 3.0);
+            this.bulldozeTimer = Parts.core('hippo') >= 1 ? 4.0 : 3.0;
+            app.invulnTimer = Math.max(app.invulnTimer, this.bulldozeTimer);
             app.boostTimer = Math.max(app.boostTimer, 1.2);
             FeelFX.boostStart(false);
             SfxBank.play('lowboom_0', { gain: 0.5, rate: 0.8 });
@@ -341,8 +354,8 @@
           case 'dino': {
             PhysicsArena.triggerDinoUltrasonicRoar();
             const b = world.boss;
-            if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < 32) {
-              b.stunTimer = Math.max(b.stunTimer, 1.5);
+            if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < (Parts.core('dino') >= 2 ? 45 : 32)) {
+              b.stunTimer = Math.max(b.stunTimer, Parts.core('dino') >= 1 ? 2.2 : 1.5);
               if (b.life) { b.life.stallT = Math.max(b.life.stallT, 1.0); b.life.anger = 1; }
               FXPool.addFloatingText(app.lang === 'en' ? '😵 MONSTER STUNNED!' : '😵 몬스터 기절!', '#bef264');
             }
@@ -411,6 +424,17 @@
         this._apexCue();
         if (this.cdLeft > 0) this.cdLeft = Math.max(0, this.cdLeft - dt);
         if (this.ramTimer > 0) this.ramTimer -= dt;
+        // Horse core II: the leap lands with a shockwave that slows a nearby monster.
+        if (this.leapArmed === 1 && !PhysicsArena.grounded) this.leapArmed = 2;
+        else if (this.leapArmed === 2 && PhysicsArena.grounded) {
+          this.leapArmed = 0;
+          FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfacc15, 14);
+          const b = world.boss;
+          if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < 28) {
+            b.stunTimer = Math.max(b.stunTimer || 0, 0.7);
+            FXPool.addFloatingText(app.lang === 'en' ? '🌠 SHOCKWAVE!' : '🌠 착지 충격파!', '#fde047');
+          }
+        }
         if (this.bulldozeTimer > 0) {
           this.bulldozeTimer -= dt;
           if (Math.random() < 0.6) FXPool.spawnDriftPuff(app.px, 0.4, app.pz, 0xa855f7);

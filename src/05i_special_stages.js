@@ -136,6 +136,10 @@
         document.body.classList.remove('phase-bonus');
         this._hud(false);
         const r = st.result(success);
+        // Bonus stars count toward the star shop like city stars.
+        if (!app.cityStars) app.cityStars = {};
+        app.cityStars[app.activeCity.id] = Math.max(app.cityStars[app.activeCity.id] || 0, r.stars || 0);
+        savePbRecords();
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
         showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);

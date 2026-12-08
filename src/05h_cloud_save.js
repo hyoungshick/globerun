@@ -105,6 +105,7 @@
           SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
           try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
         }
+        if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
         const stx = d.stars || {};
         if (!app.cityStars) app.cityStars = {};
         Object.keys(stx).forEach((k) => { app.cityStars[k] = Math.max(app.cityStars[k] || 0, stx[k] || 0); });
@@ -132,6 +133,7 @@
           cleared: app.clearedRegions,
           stars: app.cityStars || {},
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.state : {},
+          parts: (typeof Parts !== 'undefined') ? Parts.state : {},
           records: app.records,
           lockedNext: app.lockedNextCityId || null,
           training,

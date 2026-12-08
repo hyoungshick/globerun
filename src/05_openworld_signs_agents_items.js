@@ -1259,7 +1259,7 @@
         if (hitWall) {
           b.wallSlamArmed = 0;
           b.knockVx = 0; b.knockVz = 0; b.knockDispX *= 0.3; b.knockDispZ *= 0.3;
-          const bonus = Math.round((CHALLENGE_PROFILE.wallSlamBonus || 28) * PaceDirector.damageMult(b));
+          const bonus = Math.round((CHALLENGE_PROFILE.wallSlamBonus || 28) * PaceDirector.damageMult(b) * ((app.mountId === 'hippo' && Parts.core('hippo') >= 2) ? 2 : 1));
           b.hp = Math.max(0, b.hp - bonus);
           b.stunTimer = 0.92;
           detachBossArmorPanelsForHp(b, false);

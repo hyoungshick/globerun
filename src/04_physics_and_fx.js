@@ -634,7 +634,7 @@
         g.next -= dt;
         if (g.next <= 0) {
           g.next = 0.15; g.ticks++;
-          const power = 1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0);
+          const power = (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)) * Parts.ramMult();
           const dmg = Math.max(1, Math.round((2 + g.ticks * 0.4) * PaceDirector.damageMult(b) * power));
           b.hp = Math.max(0, b.hp - dmg);
           b.stunTimer = Math.max(b.stunTimer || 0, 0.22);
@@ -666,9 +666,9 @@
       losePlayerHearts(heartDelta, hitX, hitZ, slowSec) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
         if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
-        const loss = Math.max(0.25, Math.round(heartDelta * 4) / 4);
+        const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
-        app.invulnTimer = 1.15;
+        app.invulnTimer = 1.15 + Parts.extraInvuln();
         app.hurtWinceTimer = 1.35;
         app.hitCombo = 0;
         RamCombo.reset();
@@ -1147,7 +1147,8 @@
               }
 
               app.hitCombo = Math.min(6, (app.hitCombo || 0) + 1);
-              finalDmg = Math.round(finalDmg * RamCombo.onHit() * (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)));
+              finalDmg = Math.round(finalDmg * RamCombo.onHit() * (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)) * Parts.ramMult());
+              MountSkills.onBossRam();
               finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               // Last-seconds comeback: a clean ram into the monster's rear can roll a CRITICAL.
               const rearDot = ux * bFwdX + uz * bFwdZ;  // u points monster -> player
@@ -1332,7 +1333,15 @@
           const hitR = pRad + (ac.hitR || (ac.isBus ? 2.35 : 1.68));
           const dSq = dx * dx + dz * dz;
 
-          if (MountSkills.ghosting() && dSq < hitR * hitR) continue;
+          if (MountSkills.ghosting() && dSq < hitR * hitR) {
+            // Bike core II: every car phased through charges boost (once per car per weave).
+            if (Parts.core('bike') >= 2 && app.mountId === 'bike' && ac._ghostBpAt !== MountSkills.weaveId) {
+              ac._ghostBpAt = MountSkills.weaveId;
+              app.boostGauge = Math.min(100, app.boostGauge + 8);
+              FXPool.addFloatingText('👻 +BP', '#67e8f9');
+            }
+            continue;
+          }
           if (ac.soft && dSq < hitR * hitR && ac.hitCooldown <= 0 && app.py < (ac.hitH || 1.95)) {
             // Animals, cyclists and scooters scramble aside: a bump and a slowdown, never a heart.
             ac.hitCooldown = 1.0; ac.nearMissCooldown = 2.0;

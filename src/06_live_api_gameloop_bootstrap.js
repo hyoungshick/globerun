@@ -158,6 +158,7 @@
       const cnt = countClearedWorldRegions();
       const el = document.getElementById('worldTourCountText');
       if (el) el.textContent = `${cnt} / ${GLOBE_CITIES.length}`;
+      if (typeof StarShop !== 'undefined') StarShop.syncButton();
       const btn = document.getElementById('worldTourProgressBtn');
       if (btn) {
         btn.classList.toggle('warp-pill-glow', cnt >= GLOBE_CITIES.length);
@@ -989,7 +990,7 @@
       const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
       const cityMatch = !!(affM && affM[0] === app.mountId);
       const perkHearts = (typeof SpecialStages !== 'undefined' && app.activeCity && !app.activeCity.isTutorial) ? (SpecialStages.perks().hearts || 0) : 0;
-      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts;
+      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0);
       app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
@@ -2082,6 +2083,7 @@
     };
 
     function presentFrame(rawDt) {
+      Parts.update(rawDt || 0.016);
       TensionFX.update(rawDt || 0.016);
       const dt = rawDt || 0.016;
       const slow = (PhysicsArena.hitStopTimer > 0) ? 0.12 : ((app.reflexSlowTimer > 0) ? 0.36 : 1);
@@ -3489,6 +3491,8 @@
       SparkFX.init(scene);
 
       playerRoot = buildPlayerMountsGroup();
+      Parts.hookBoostGauge();
+      Parts.applyMount();
       playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = true; });
       playerRoot.visible = false;
       scene.add(playerRoot);
@@ -3550,6 +3554,10 @@
         }
       });
 
+      document.getElementById('shopBtn').addEventListener('click', () => StarShop.open());
+      document.getElementById('shopCloseBtn').addEventListener('click', () => StarShop.close());
+      document.getElementById('shopModal').addEventListener('click', (e) => { if (e.target.id === 'shopModal') StarShop.close(); });
+      StarShop.syncButton();
       document.getElementById('worldTourProgressBtn').addEventListener('click', () => {
         SoundStudio.unlock();
         SoundStudio.playUiTick();
