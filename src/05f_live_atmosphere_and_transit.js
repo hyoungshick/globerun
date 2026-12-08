@@ -226,8 +226,10 @@
         if (!el && hud) {
           el = document.createElement('div');
           el.id = 'hudLiveWeatherPill';
-          el.className = 'fixed top-[4.6rem] left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-black/55 border border-sky-300/50 text-[10px] font-black text-sky-100 pointer-events-none whitespace-nowrap';
-          hud.appendChild(el);
+          el.className = 'px-2.5 py-0.5 rounded-full bg-black/55 border border-sky-300/50 text-[10px] font-black text-sky-100 pointer-events-none whitespace-nowrap';
+          // Lives in the top-right column under the hearts, so it never meets the timer or the hearts at any screen size.
+          const col = hud.querySelector('.hud-topright');
+          if (col) col.appendChild(el); else { el.classList.add('fixed', 'top-[4.6rem]', 'right-3'); hud.appendChild(el); }
         }
         if (!el) return;
         const tm = TIME_MODES[app.timeIdx] || TIME_MODES[0];

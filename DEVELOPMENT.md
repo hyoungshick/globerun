@@ -372,3 +372,14 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Less hiss: wind and breeze beds capped low, the periodic gust, aero-shimmer and leaf-rustle noise bursts removed, city ambience and rain halved, tarmac grit only on real slides. Long-turn corner drifts no longer trigger the tyre squeal or skid loop.
 - No city uses the industrial-metal track any more except the Antarctic final.
 - `assets/music/manifest.json` lookup: city id, then region key (`asia_neon`, `euro_grand`, `coastal_festival`, `americas_rush`, `mideast_oasis`), then `default`. `tools/music/MUSIC_TASK.md` asks Gemini/Lyria for six bright tracks for those keys.
+
+### Full QA sweep (phone, tablet, PC)
+
+`python3 tools/qa/full_sweep.py phone|tablet|pc` plays the whole game in a headless browser: gate, globe, tutorial skip, mount pick, cruise, warning, rampage, countdown, chase, pause and camera toggle, win by ram, replay and poster, time-up, retry, hearts at zero, trophy, and the bonus stages (rings, escape, Antarctic final). It records page and console errors and checks every visible HUD element for overlaps and buttons cut off by the screen edge. Screens and `report.json` go to `/tmp/sweep_<kind>/`.
+
+Fixes from the first sweep:
+- The live weather pill overlapped the timer. It now sits in the top-right column under the hearts, so it stays clear at every screen size.
+- On short phones the pause menu ran past the bottom edge, which hid the exit button. The panel now scrolls inside the screen and switches to two columns, with the three action buttons in one row.
+- A "HIT COMBO" label could linger onto the TIME UP screen. The combo prompt now shows only during the chase phases, and the combo resets on time-up, on hearts at zero and at every new run.
+
+All three sweeps now pass every check with no errors and no overlaps.
