@@ -13387,6 +13387,7 @@
       },
 
       syncPill() {
+        return;  // No weather pill during play: the live time and weather already show in the scene itself.
         let el = document.getElementById('hudLiveWeatherPill');
         const hud = document.getElementById('drivingHud');
         if (!el && hud) {
