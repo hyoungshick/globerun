@@ -5194,7 +5194,7 @@
 
       // 1. Deformable Sports Roadster Car (`스포츠 오픈카`)
       const car = new THREE.Group();
-      const redPaint = makeGlossyMat(0xf43f5e);
+      const redPaint = makeGlossyMat(0xdc2626);  // racing red, as in the story art
       const whiteStripe = makeGlossyMat(0xffffff);
       const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
       const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0 });
@@ -5271,7 +5271,7 @@
       car.userData = {
         frontWheels, wheelSpins, wheels: allCarWheels, steerPivot, rider: cRider,
         tailMat, flameMat, superFlameMat, deformMeshes: carDeformMeshes,
-        hoodPivot, wingMesh: wing, bumperF, primaryHex: 0xf43f5e, crumpleCount: 0
+        hoodPivot, wingMesh: wing, bumperF, primaryHex: 0xdc2626, crumpleCount: 0
       };
       group.add(car); mountMeshes.car = car;
 
@@ -6461,6 +6461,38 @@
         bossArrow.add(shaft, cone, haloRing);
         bossArrow.position.y = 10.6;
         grp.add(bossArrow);
+
+        // Cryo Titan: ice crown of crystals and a glowing blue core in the chest, as in the story art.
+        if (theme === 'antarctic_titan') {
+          const k = chassis.scale.x;
+          chassis.updateMatrixWorld(true);
+          const bb = new THREE.Box3().setFromObject(chassis);
+          const top = bb.max.y / k, front = bb.max.z / k, cx = (bb.min.x + bb.max.x) / 2 / k, cz = (bb.min.z + bb.max.z) / 2 / k;
+          const w = (bb.max.x - bb.min.x) / k, h = (bb.max.y - bb.min.y) / k;
+          const iceMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0ea5e9, emissiveIntensity: 0.9, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.9 });
+          const crown = new THREE.Group();
+          crown.position.set(cx, top - 0.05, cz + (front - cz) * 0.25);
+          const spikes = 9;
+          for (let i = 0; i < spikes; i++) {
+            const a = (i / spikes) * Math.PI * 2, r = w * 0.2;
+            const tall = (i % 2 ? 0.55 : 0.9) * w * 0.32;
+            const c = new THREE.Mesh(new THREE.ConeGeometry(w * 0.06, tall, 5), iceMat);
+            c.position.set(Math.cos(a) * r, tall / 2, Math.sin(a) * r);
+            c.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
+            crown.add(c);
+          }
+          const centre = new THREE.Mesh(new THREE.OctahedronGeometry(w * 0.11, 0), iceMat);
+          centre.scale.y = 2.2; centre.position.y = w * 0.24; crown.add(centre);
+          chassis.add(crown);
+          const coreY = bb.min.y / k + h * 0.55;
+          const core = new THREE.Mesh(new THREE.SphereGeometry(w * 0.1, 18, 14), new THREE.MeshBasicMaterial({ color: 0x67e8f9, fog: false }));
+          core.position.set(cx, coreY, front + 0.02);
+          const frame = new THREE.Mesh(new THREE.TorusGeometry(w * 0.13, w * 0.025, 8, 6), chromeMat);
+          frame.position.copy(core.position); frame.position.z += 0.02;
+          const halo = new THREE.Mesh(new THREE.SphereGeometry(w * 0.17, 16, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+          halo.position.copy(core.position); halo.userData.noShadow = true;
+          chassis.add(core, frame, halo);
+        }
 
         grp.traverse((ch) => { if (ch.isMesh && !ch.userData.noShadow) ch.castShadow = true; });
         grp.userData = {

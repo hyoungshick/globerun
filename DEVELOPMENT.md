@@ -425,3 +425,4 @@ Until the first city is conquered:
 - 20 voice clips `assets/voice/story_<id>_0.mp3` (narrator Charon, Echo Kore, Titan Fenrir), with manifest entries; all existing voice keys unchanged.
 - The hero mascot was redesigned as an original sky-blue fennec-fox racer with goggles and a scarf (src/03_textures_globe_mascots.js) to avoid resembling an existing character.
 - On short screens the story subtitle box is smaller so it covers less of the art.
+- Matching the art: the sports car is racing red (0xdc2626, was rose 0xf43f5e), and the Cryo Titan model has an ice crown of crystals and a glowing hexagonal core in the chest (theme `antarctic_titan` in `buildBoss3D`, so the final and the escape both show it).
