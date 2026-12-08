@@ -13,5 +13,20 @@
     "file": "euro_grand.mp3",
     "ko": "유럽 누디스코",
     "en": "Euro Nu-Disco"
+  },
+  "coastal_festival": {
+    "file": "coastal_festival.mp3",
+    "ko": "해변 트로피컬",
+    "en": "Coastal Tropical"
+  },
+  "americas_rush": {
+    "file": "americas_rush.mp3",
+    "ko": "아메리카 선샤인 러시",
+    "en": "Americas Sunshine Rush"
+  },
+  "mideast_oasis": {
+    "file": "mideast_oasis.mp3",
+    "ko": "오아시스 일렉트로",
+    "en": "Oasis Electro"
   }
 }
