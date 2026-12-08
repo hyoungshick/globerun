@@ -36,7 +36,8 @@
         };
       },
       current() {
-        return this.forStep((typeof app !== 'undefined' && app.currentStageStep) || 0);
+        const d = this.forStep((typeof app !== 'undefined' && app.currentStageStep) || 0);
+        return (typeof FirstRun !== 'undefined') ? FirstRun.soften(d) : d;
       }
     };
 

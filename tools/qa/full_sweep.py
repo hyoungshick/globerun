@@ -69,6 +69,8 @@ def tap(pg, sel):
 
 def new_page(b):
     ctx = b.new_context(**VIEW)
+    # Story cutscenes are tested on their own; mark them seen so the flow is not blocked.
+    ctx.add_init_script("localStorage.setItem('globerun_story_v1', JSON.stringify({opening:1,rings:1,grandprix:1,escape:1,escape_after:1,final:1,ending:1}))")
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: report['errors'].append('pageerror: ' + str(e)[:200]))
     pg.on('console', lambda m: (m.type == 'error' and not any(n in m.text for n in NOISE)) and report['errors'].append('console: ' + m.text[:200]))
@@ -174,7 +176,7 @@ with sync_playwright() as p:
         report['errors'].append('trophy: ' + str(e)[:120])
 
     # Special stages
-    for key, city in (('rings', 'RING_CITY'), ('escape', 'BONUS_CITY'), ('final', 'FINAL_CITY')):
+    for key, city in (('rings', 'RING_CITY'), ('grandprix', 'GP_CITY'), ('escape', 'BONUS_CITY'), ('final', 'FINAL_CITY')):
         pg.evaluate(f"app.activeCity = {city}; window.__qaSkipPick = true; launchDiveIntoCity()")
         if key == 'final':
             okk = wait_for(pg, "app.mode==='bossIntro' || (app.mode==='driving' && app.phase==='cruise')", 200000)

@@ -158,6 +158,7 @@
       const cnt = countClearedWorldRegions();
       const el = document.getElementById('worldTourCountText');
       if (el) el.textContent = `${cnt} / ${GLOBE_CITIES.length}`;
+      if (typeof StarShop !== 'undefined') StarShop.syncButton();
       const btn = document.getElementById('worldTourProgressBtn');
       if (btn) {
         btn.classList.toggle('warp-pill-glow', cnt >= GLOBE_CITIES.length);
@@ -709,7 +710,7 @@
         // The final battle ends the tour; clearing the last regular city leads to it instead.
         if (app.activeCity && app.activeCity.isFinal) {
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
-          openGrandEndingCreditsModal();
+          Story.playOnce('ending', openGrandEndingCreditsModal);
           return;
         }
       }
@@ -717,6 +718,7 @@
       app.mode = 'stageClear';
       if (p) {
         showResultPoster(p.stars, p.stamp, p.title, p.curVal, p.deltaMsg, true);
+        if (p.first && typeof FirstRun !== 'undefined') FirstRun.celebrate(app.activeCity);
         ResultBrief.show('win');
       }
       if (p && app.lastRunWon) {
@@ -793,6 +795,7 @@
       app.lastRunWon = true;
 
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
+      const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
@@ -835,7 +838,8 @@
         title: `${app.activeCity.flag} ${bTitle}`,
         curVal: fmtSec(clearSec),
         deltaMsg: isNew ? d.newBest : d.clearTag,
-        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`
+        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`,
+        first: firstConquest
       };
 
       // Launch 4-Act Matrix Bullet-Time Highlight Finale (5.65s): Pre-Impact Charge -> 300-deg Bullet-Time Freeze -> 50-Part Shatter -> MISSION COMPLETE!
@@ -860,6 +864,7 @@
     function onHeartsZeroFinishRun() {
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
+      if (typeof FirstRun !== 'undefined' && FirstRun.tryLastStand()) return;
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -959,6 +964,7 @@
     }
 
     function placePlayerOnStartingStreet() {
+      if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
       let bestScore = Infinity;
@@ -984,7 +990,7 @@
       const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
       const cityMatch = !!(affM && affM[0] === app.mountId);
       const perkHearts = (typeof SpecialStages !== 'undefined' && app.activeCity && !app.activeCity.isTutorial) ? (SpecialStages.perks().hearts || 0) : 0;
-      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts;
+      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0);
       app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
@@ -2077,6 +2083,7 @@
     };
 
     function presentFrame(rawDt) {
+      Parts.update(rawDt || 0.016);
       TensionFX.update(rawDt || 0.016);
       const dt = rawDt || 0.016;
       const slow = (PhysicsArena.hitStopTimer > 0) ? 0.12 : ((app.reflexSlowTimer > 0) ? 0.36 : 1);
@@ -3161,6 +3168,7 @@
       }
 
       PhysicsArena.stepPhysics(dt, mount, steer, env);
+      if (GrandPrix.active) GrandPrix.afterPhysics(dt);
       if (app.mode !== 'driving') return;
 
       const kmh = Math.max(0, Math.round(Math.abs(app.speed) / KMH_TO_MPS));
@@ -3484,6 +3492,8 @@
       SparkFX.init(scene);
 
       playerRoot = buildPlayerMountsGroup();
+      Parts.hookBoostGauge();
+      Parts.applyMount();
       playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = true; });
       playerRoot.visible = false;
       scene.add(playerRoot);
@@ -3545,6 +3555,10 @@
         }
       });
 
+      document.getElementById('shopBtn').addEventListener('click', () => StarShop.open());
+      document.getElementById('shopCloseBtn').addEventListener('click', () => StarShop.close());
+      document.getElementById('shopModal').addEventListener('click', (e) => { if (e.target.id === 'shopModal') StarShop.close(); });
+      StarShop.syncButton();
       document.getElementById('worldTourProgressBtn').addEventListener('click', () => {
         SoundStudio.unlock();
         SoundStudio.playUiTick();

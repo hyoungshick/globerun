@@ -264,10 +264,18 @@
           return;
         }
         if (app.activeCity && app.activeCity.isBonus) {
-          const stage = app.activeCity.bonusKind === 'rings' ? RingRush : BonusEscape;
-          if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage));
+          const kind = app.activeCity.bonusKind;
+          const stage = kind === 'rings' ? RingRush : (kind === 'grandprix' ? GrandPrix : BonusEscape);
+          const go = () => { if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage)); };
+          Story.playOnce(kind === 'rings' ? 'rings' : (kind === 'grandprix' ? 'grandprix' : 'escape'), go);
           return;
         }
+        if (app.activeCity && app.activeCity.isFinal && !Story.seen('final') && !this._storyDone) {
+          this._storyDone = true;
+          Story.playOnce('final', () => this.startCity());
+          return;
+        }
+        this._storyDone = false;
         if (window.__qaSkipFlow) {
           app.phase = 'chase';
           enterBossIntroCutscene();
@@ -965,7 +973,7 @@
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
         const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
         app.affinityMatch = !!match;
-        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0);
+        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts();
         app.hearts = app.maxHearts;
         app.boostGauge = match ? 40 : 16;
         renderTopRightHearts();
@@ -998,7 +1006,10 @@
           app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
         }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
-        if (!this.done() && !app.activeCity.isTutorial) { await this.start(); return; }
+        if (!this.done() && !app.activeCity.isTutorial) {
+          if (!Story.seen('opening')) { Story.playOnce('opening', () => this.start()); return; }
+          await this.start(); return;
+        }
         await launchDiveIntoCity();
       },
 

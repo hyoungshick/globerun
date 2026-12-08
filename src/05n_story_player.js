@@ -1,0 +1,113 @@
+    // =========================================================================
+    // 8N. STORY PLAYER ("The Cryo Core")
+    //     Comic-panel cutscenes between stages: one image, one spoken line and a subtitle per
+    //     panel, a slow pan on the image, tap to go on, SKIP to leave. Each scene plays once per
+    //     save (replays later stay skippable). Art lives in assets/story/<id>.webp and voice in
+    //     assets/voice/story_<id>_0.mp3; until they exist the panel falls back to a painted card.
+    // =========================================================================
+    const Story = {
+      KEY: 'globerun_story_v1',
+      seenMap: null, active: false, scene: null, idx: 0, done: null, _timer: 0, _src: null,
+      SCENE_LOOK: {
+        opening: { bg: 'linear-gradient(160deg,#0b1f3a,#123e6b 55%,#67e8f9)', icon: '🧊' },
+        rings: { bg: 'linear-gradient(160deg,#0e7490,#22d3ee 55%,#fde68a)', icon: '💍' },
+        grandprix: { bg: 'linear-gradient(160deg,#7c2d12,#ea580c 55%,#fde047)', icon: '🏁' },
+        escape: { bg: 'linear-gradient(160deg,#1e1b4b,#4338ca 55%,#bae6fd)', icon: '❄️' },
+        escape_after: { bg: 'linear-gradient(160deg,#1e1b4b,#312e81 60%,#93c5fd)', icon: '❄️' },
+        final: { bg: 'linear-gradient(160deg,#0f172a,#1e3a8a 50%,#f0abfc)', icon: '🇦🇶' },
+        ending: { bg: 'linear-gradient(160deg,#7c2d12,#f59e0b 55%,#fef3c7)', icon: '🎆' }
+      },
+      SPEAKER: { narrator: { ko: '내레이션', en: 'NARRATOR', c: '#fde68a' }, echo: { ko: '에코', en: 'ECHO', c: '#67e8f9' }, titan: { ko: '크라이오 타이탄', en: 'CRYO TITAN', c: '#c4b5fd' } },
+
+      _load() {
+        if (this.seenMap) return;
+        try { this.seenMap = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.seenMap = {}; }
+      },
+      seen(scene) { this._load(); return !!this.seenMap[scene]; },
+      _mark(scene) { this._load(); this.seenMap[scene] = 1; try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} },
+
+      // Plays a scene the first time only, then calls next(). Test and QA runs skip it.
+      playOnce(scene, next) {
+        if (this.seen(scene) || window.__qaSkipFlow || window.__qaSkipPick || !STORY_SCENES[scene]) { next && next(); return; }
+        this.play(scene, next);
+      },
+
+      play(scene, next) {
+        this._mark(scene);
+        this.scene = scene; this.idx = 0; this.done = next || null; this.active = true;
+        let el = document.getElementById('storyPlayer');
+        if (!el) {
+          el = document.createElement('div'); el.id = 'storyPlayer';
+          el.innerHTML = '<div class="sp-art"><img alt=""><div class="sp-card"><div class="sp-icon"></div></div></div>' +
+            '<div class="sp-sub"><div class="sp-who"></div><div class="sp-line"></div><div class="sp-dots"></div></div>' +
+            '<button type="button" class="sp-skip gold-btn"></button>';
+          document.body.appendChild(el);
+          el.addEventListener('click', (e) => { if (e.target.closest('.sp-skip')) return; this.next(); });
+          el.querySelector('.sp-skip').addEventListener('click', (e) => { e.stopPropagation(); this.end(); });
+        }
+        el.querySelector('.sp-skip').textContent = app.lang === 'en' ? 'SKIP ▶▶' : '건너뛰기 ▶▶';
+        el.classList.remove('hidden');
+        SoundStudio.duckMusic && SoundStudio.duckMusic(0.45, 2);
+        this._show();
+      },
+
+      _show() {
+        const list = STORY_SCENES[this.scene], p = list[this.idx];
+        const el = document.getElementById('storyPlayer'), en = app.lang === 'en';
+        const look = this.SCENE_LOOK[this.scene] || this.SCENE_LOOK.opening;
+        const art = el.querySelector('.sp-art'), img = art.querySelector('img'), card = art.querySelector('.sp-card');
+        card.style.background = look.bg; card.querySelector('.sp-icon').textContent = look.icon;
+        art.classList.remove('has-img');
+        img.onload = () => art.classList.add('has-img');
+        img.onerror = () => art.classList.remove('has-img');
+        img.src = `./assets/story/${p.id}.webp`;
+        art.classList.remove('pan'); void art.offsetWidth; art.classList.add('pan');
+        art.style.setProperty('--pan-x', (this.idx % 2 ? -1 : 1) * 2 + '%');
+        const sp = this.SPEAKER[p.sp] || this.SPEAKER.narrator;
+        const who = el.querySelector('.sp-who'); who.textContent = en ? sp.en : sp.ko; who.style.color = sp.c;
+        el.querySelector('.sp-line').textContent = en ? p.en : p.ko;
+        el.querySelector('.sp-dots').innerHTML = list.map((_, i) => `<i class="${i === this.idx ? 'on' : ''}"></i>`).join('');
+        el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');
+        this._voice(p);
+      },
+
+      // Voice if the clip exists; the panel moves on by itself when the line is over.
+      _voice(p) {
+        clearTimeout(this._timer);
+        this._stopVoice();
+        const key = `story_${p.id}`;
+        const clip = HQVoice.manifest && HQVoice.manifest[key] && HQVoice.manifest[key][0];
+        const readMs = Math.max(3200, (app.lang === 'en' ? p.en : p.ko).length * 110);
+        const wait = clip ? (clip.dur * 1000 + 1300) : readMs;
+        this._timer = setTimeout(() => this.next(), wait);
+        if (!clip || SoundStudio.muted || !SoundStudio.sfxOn) return;
+        SoundStudio.unlock();
+        HQVoice._load(`${key}_0`).then((buf) => {
+          if (!buf || !this.active || STORY_SCENES[this.scene][this.idx] !== p || !SoundStudio.ctx) return;
+          const ctx = SoundStudio.ctx, s = ctx.createBufferSource(); s.buffer = buf;
+          const g = ctx.createGain(); g.gain.value = 1.1;
+          s.connect(g).connect(SoundStudio.voiceBus || SoundStudio.sfxGain);
+          s.start(ctx.currentTime + 0.05);
+          this._src = s;
+          SoundStudio.duckMusic && SoundStudio.duckMusic(0.4, buf.duration + 0.3);
+        });
+      },
+      _stopVoice() { if (this._src) { try { this._src.stop(); } catch (e) {} this._src = null; } },
+
+      next() {
+        if (!this.active) return;
+        SoundStudio.playUiTick && SoundStudio.playUiTick();
+        if (this.idx < STORY_SCENES[this.scene].length - 1) { this.idx++; this._show(); return; }
+        this.end();
+      },
+
+      end() {
+        if (!this.active) return;
+        this.active = false;
+        clearTimeout(this._timer); this._stopVoice();
+        const el = document.getElementById('storyPlayer');
+        if (el) el.classList.add('hidden');
+        const cb = this.done; this.done = null;
+        if (cb) cb();
+      }
+    };

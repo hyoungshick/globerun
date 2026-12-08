@@ -1,0 +1,414 @@
+    // =========================================================================
+    // 8O. MONSTER GRAND PRIX (bonus stage after 7 cities)
+    //     A real racing circuit instead of open streets: red-white barriers and curbs, a start
+    //     gantry with lights, grandstands, three laps. The rivals are the monsters already beaten;
+    //     they follow the racing line, brake for corners, pick lanes and fight back when passed.
+    //     Barriers keep everyone on track (no shortcuts), contact pushes but never costs hearts.
+    // =========================================================================
+    const GP_HALF_W = 12;
+    const GP_LAPS = 3;
+
+    // Closed Catmull-Rom spline through hand-placed points: a 2 km circuit with a long start
+    // straight, a fast right sweeper, a hairpin, esses and a chicane back onto the straight.
+    function gpCenterline() {
+      if (gpCenterline._c) return gpCenterline._c;
+      const P = [[-260, -170], [-60, -170], [160, -170], [290, -140], [345, -60], [330, 40], [285, 110], [225, 150], [170, 120], [175, 55], [130, 10], [60, 30], [10, 90], [-60, 120], [-140, 95], [-190, 140], [-260, 170], [-330, 130], [-350, 40], [-310, -20], [-345, -80], [-330, -150]];
+      const n = P.length, out = [];
+      const cr = (a, b, c, d, t, i) => 0.5 * ((2 * b[i]) + (-a[i] + c[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (-a[i] + 3 * b[i] - 3 * c[i] + d[i]) * t * t * t);
+      for (let i = 0; i < n; i++) {
+        const a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], d = P[(i + 2) % n];
+        for (let k = 0; k < 8; k++) { const t = k / 8; out.push({ x: cr(a, b, c, d, t, 0), z: -cr(a, b, c, d, t, 1) }); }
+      }
+      gpCenterline._c = out;
+      return out;
+    }
+
+    const GrandPrix = {
+      active: false, line: null, segS: null, L: 0, racers: [], decor: null, lights: [],
+      pIdx: 0, pLap: 0, pProg: 0, finished: false, place: 0, finishOrder: [], wrongT: 0, wallCd: 0, lastLapShown: 0,
+
+      subtitle() { return app.lang === 'en' ? 'MONSTER GRAND PRIX · 3 laps, finish first!' : '몬스터 그랑프리 · 3바퀴, 1등으로 들어와라!'; },
+      introSound() { if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.35, rate: 0.9 }); },
+
+      // ---- track geometry ------------------------------------------------------------------
+      _prep() {
+        const line = gpCenterline();
+        this.line = line;
+        const N = line.length;
+        this.segS = new Float32Array(N + 1);
+        this.tan = []; this.nrm = []; this.curv = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          const a = line[i], b = line[(i + 1) % N];
+          const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
+          this.segS[i + 1] = this.segS[i] + l;
+          this.tan.push({ x: dx / l, z: dz / l });
+          this.nrm.push({ x: dz / l, z: -dx / l });   // right-hand normal
+        }
+        this.L = this.segS[N];
+        // Corner speed per node from the local radius, then braking zones backwards.
+        const vmax = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          const a = line[(i - 1 + N) % N], b = line[i], c = line[(i + 1) % N];
+          const ab = Math.hypot(b.x - a.x, b.z - a.z), bc = Math.hypot(c.x - b.x, c.z - b.z), ca = Math.hypot(a.x - c.x, a.z - c.z);
+          const area = Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2;
+          const R = area > 1e-3 ? (ab * bc * ca) / (4 * area) : 9999;
+          this.curv[i] = 1 / R;
+          vmax[i] = Math.min(999, Math.sqrt(48 * R));
+        }
+        for (let pass = 0; pass < 2; pass++) {
+          for (let i = N - 1; i >= 0; i--) {
+            const j = (i + 1) % N, ds = this.segS[i + 1] - this.segS[i];
+            vmax[i] = Math.min(vmax[i], Math.sqrt(vmax[j] * vmax[j] + 2 * 26 * ds));
+          }
+        }
+        this.vmax = vmax;
+      },
+
+      // Point on the line at distance s (wraps), plus lateral offset.
+      _at(s, lat) {
+        const L = this.L, N = this.line.length;
+        s = ((s % L) + L) % L;
+        let lo = 0, hi = N - 1;
+        while (lo < hi) { const m = (lo + hi + 1) >> 1; if (this.segS[m] <= s) lo = m; else hi = m - 1; }
+        const i = lo, f = (s - this.segS[i]) / Math.max(0.01, this.segS[i + 1] - this.segS[i]);
+        const a = this.line[i], b = this.line[(i + 1) % N], t = this.tan[i], n = this.nrm[i];
+        return { x: a.x + (b.x - a.x) * f + n.x * (lat || 0), z: a.z + (b.z - a.z) * f + n.z * (lat || 0), i, yaw: Math.atan2(t.x, t.z), vmax: this.vmax[i] };
+      },
+
+      // Nearest point on the line to (x, z), searching around a hint index. Returns s and lateral offset.
+      _project(x, z, hint) {
+        const N = this.line.length;
+        let best = 1e18, bi = hint, bf = 0;
+        for (let k = -12; k <= 12; k++) {
+          const i = ((hint + k) % N + N) % N, a = this.line[i], t = this.tan[i];
+          const l = this.segS[i + 1] - this.segS[i];
+          const f = Math.max(0, Math.min(1, ((x - a.x) * t.x + (z - a.z) * t.z) / l));
+          const px = a.x + t.x * l * f, pz = a.z + t.z * l * f, d = (x - px) * (x - px) + (z - pz) * (z - pz);
+          if (d < best) { best = d; bi = i; bf = f; }
+        }
+        const a = this.line[bi], n = this.nrm[bi], t = this.tan[bi], l = this.segS[bi + 1] - this.segS[bi];
+        const lat = (x - (a.x + t.x * l * bf)) * n.x + (z - (a.z + t.z * l * bf)) * n.z;
+        return { i: bi, s: this.segS[bi] + l * bf, lat };
+      },
+
+      // ---- set dressing ------------------------------------------------------------------------
+      _buildDecor() {
+        const g = new THREE.Group(); g.name = 'gpDecor';
+        const N = this.line.length;
+        const box = new THREE.BoxGeometry(1, 1, 1);
+        // Barriers: low walls on both sides, red and white blocks.
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, vertexColors: false });
+        const walls = new THREE.InstancedMesh(box, wallMat, N * 2);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+        const red = new THREE.Color(0xdc2626), white = new THREE.Color(0xf8fafc), blue = new THREE.Color(0x2563eb);
+        let k = 0;
+        for (let i = 0; i < N; i++) {
+          const a = this.line[i], b = this.line[(i + 1) % N], n = this.nrm[i], l = this.segS[i + 1] - this.segS[i];
+          [-1, 1].forEach((side) => {
+            const off = (GP_HALF_W + 2.6) * side;
+            pos.set((a.x + b.x) / 2 + n.x * off, 0.55, (a.z + b.z) / 2 + n.z * off);
+            q.setFromAxisAngle(up, Math.atan2(this.tan[i].x, this.tan[i].z));
+            sc.set(0.9, 1.1, l + 0.6);
+            m4.compose(pos, q, sc); walls.setMatrixAt(k, m4);
+            walls.setColorAt(k, (i % 2) ? red : white);
+            k++;
+          });
+        }
+        walls.instanceMatrix.needsUpdate = true; if (walls.instanceColor) walls.instanceColor.needsUpdate = true;
+        g.add(walls);
+        // Curbs on the inside and outside of every real corner.
+        const curbCount = [];
+        for (let i = 0; i < N; i++) if (this.curv[i] > 1 / 90) curbCount.push(i);
+        const curbs = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), curbCount.length * 2);
+        k = 0;
+        curbCount.forEach((i) => {
+          const a = this.line[i], b = this.line[(i + 1) % N], n = this.nrm[i], l = this.segS[i + 1] - this.segS[i];
+          [-1, 1].forEach((side) => {
+            const off = (GP_HALF_W - 0.6) * side;
+            pos.set((a.x + b.x) / 2 + n.x * off, 0.09, (a.z + b.z) / 2 + n.z * off);
+            q.setFromAxisAngle(up, Math.atan2(this.tan[i].x, this.tan[i].z));
+            sc.set(1.4, 0.12, l + 0.2);
+            m4.compose(pos, q, sc); curbs.setMatrixAt(k, m4); curbs.setColorAt(k, (i % 2) ? red : white); k++;
+          });
+        });
+        curbs.instanceMatrix.needsUpdate = true; if (curbs.instanceColor) curbs.instanceColor.needsUpdate = true;
+        g.add(curbs);
+        // Start/finish: checkered strip, gantry with five lights, banner.
+        const s0 = this._at(0, 0);
+        const yaw = s0.yaw;
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32;
+        const cx = cv.getContext('2d');
+        for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { cx.fillStyle = (x + y) % 2 ? '#111' : '#fff'; cx.fillRect(x * 16, y * 16, 16, 16); }
+        const chk = new THREE.Mesh(new THREE.PlaneGeometry(GP_HALF_W * 2, 3), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
+        chk.rotation.set(-Math.PI / 2, 0, yaw + Math.PI / 2); chk.position.set(s0.x, 0.06, s0.z); g.add(chk);
+        const gantry = new THREE.Group(); gantry.position.set(s0.x, 0, s0.z); gantry.rotation.y = yaw;
+        const steel = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 });
+        [-1, 1].forEach((side) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.8, 9, 0.8), steel); p.position.set(side * (GP_HALF_W + 2), 4.5, 0); gantry.add(p); });
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(GP_HALF_W * 2 + 5, 1.6, 1), steel); beam.position.y = 8.6; gantry.add(beam);
+        const bcv = document.createElement('canvas'); bcv.width = 512; bcv.height = 64;
+        const bx = bcv.getContext('2d'); bx.fillStyle = '#dc2626'; bx.fillRect(0, 0, 512, 64); bx.fillStyle = '#fff'; bx.font = 'bold 40px "Russo One", sans-serif'; bx.textAlign = 'center'; bx.fillText('MONSTER GRAND PRIX', 256, 46);
+        const banner = new THREE.Mesh(new THREE.PlaneGeometry(GP_HALF_W * 2 + 4, 2.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bcv) }));
+        banner.position.set(0, 10.6, -0.55); banner.rotation.y = Math.PI; gantry.add(banner);  // faces the cars coming to the line
+        const banner2 = banner.clone(); banner2.position.z = 0.55; banner2.rotation.y = 0; gantry.add(banner2);
+        this.lights = [];
+        for (let i = 0; i < 5; i++) {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), new THREE.MeshBasicMaterial({ color: 0x1f2937 }));
+          m.position.set((i - 2) * 1.4, 8.6, -0.6); gantry.add(m); this.lights.push(m);
+        }
+        g.add(gantry);
+        // Grandstands along the start straight with a colourful crowd.
+        const stand = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 });
+        const crowdCols = [0xef4444, 0xfacc15, 0x22d3ee, 0xa3e635, 0xf472b6, 0xffffff, 0x60a5fa];
+        const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.9, 0.7), new THREE.MeshStandardMaterial({ color: 0xffffff }), 3 * 4 * 40);
+        k = 0;
+        [-120, -10, 100].forEach((sOff, si) => {
+          const p = this._at(sOff, -(GP_HALF_W + 9));
+          const st = new THREE.Group(); st.position.set(p.x, 0, p.z); st.rotation.y = p.yaw;
+          for (let r = 0; r < 4; r++) {
+            const step = new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 40), stand);
+            step.position.set(-r * 2.2, 0.6 + r * 1.2, 0); st.add(step);
+          }
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(11, 0.4, 42), new THREE.MeshStandardMaterial({ color: si === 1 ? 0xdc2626 : 0xf8fafc }));
+          roof.position.set(-3.4, 7.6, 0); st.add(roof);
+          g.add(st);
+          st.updateMatrixWorld(true);
+          for (let r = 0; r < 4; r++) for (let c = 0; c < 40; c++) {
+            const lp = new THREE.Vector3(-r * 2.2, 1.75 + r * 1.2, -19 + c * 0.97).applyMatrix4(st.matrixWorld);
+            m4.makeTranslation(lp.x, lp.y, lp.z); crowd.setMatrixAt(k, m4);
+            crowd.setColorAt(k, new THREE.Color(crowdCols[(r * 7 + c * 3 + si) % crowdCols.length])); k++;
+          }
+        });
+        crowd.count = k; crowd.instanceMatrix.needsUpdate = true; if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
+        g.add(crowd); this.crowd = crowd;
+        // Tyre stacks on the outside of the hairpin and the chicane.
+        const tyreMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+        let tyres = 0;
+        for (let i = 0; i < N && tyres < 60; i++) {
+          if (this.curv[i] < 1 / 40) continue;
+          const sideOut = Math.sign(this._turnSign(i)) || 1;
+          for (let h = 0; h < 3; h++) {
+            const t = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.28, 6, 12), tyreMat);
+            const p = this._at(this.segS[i], -sideOut * (GP_HALF_W + 4.2));
+            t.rotation.x = Math.PI / 2; t.position.set(p.x, 0.3 + h * 0.5, p.z); g.add(t);
+          }
+          tyres++;
+        }
+        return g;
+      },
+      _turnSign(i) {
+        const N = this.line.length, a = this.tan[(i - 1 + N) % N], b = this.tan[i];
+        return a.x * b.z - a.z * b.x;
+      },
+
+      // ---- racers -----------------------------------------------------------------------------
+      _pickRivals() {
+        const beaten = GLOBE_CITIES.filter((c) => app.clearedRegions[c.id]);
+        const pool = (beaten.length >= 2 ? beaten : GLOBE_CITIES).slice(-5);
+        while (pool.length < 5) pool.push(GLOBE_CITIES[pool.length]);
+        return pool.slice(0, 5);
+      },
+
+      setup() {
+        this.active = true; this.finished = false; this.finishOrder = []; this.wrongT = 0; this.wallCd = 0; this.lastLapShown = 0;
+        this._prep();
+        if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
+        this.decor = this._buildDecor();
+        cityWorldGroup.add(this.decor);
+        // Grid: two columns, 9 m rows behind the line. The player starts third (row 2, left).
+        const slots = [];
+        for (let r = 0; r < 3; r++) [-4.6, 4.6].forEach((lat) => slots.push({ s: -10 - r * 11 - (lat > 0 ? 5 : 0), lat }));
+        const playerSlot = 2;
+        this.racers = [];
+        const rivals = this._pickRivals();
+        let ri = 0;
+        slots.forEach((slot, idx) => {
+          if (idx === playerSlot) return;
+          const city = rivals[ri++];
+          const mesh = CityBossFactory.buildBoss3D(city.boss);
+          const ud = mesh.userData || {};
+          ['bossArrow', 'bossSkyPillar', 'bossSkyCore', 'bossGroundRing'].forEach((k2) => { if (ud[k2]) ud[k2].visible = false; });
+          const bb = new THREE.Box3().setFromObject(mesh), sz = bb.getSize(new THREE.Vector3());
+          mesh.scale.multiplyScalar(5.2 / Math.max(1, sz.z, sz.x));
+          cityWorldGroup.add(mesh);
+          const p = this._at(slot.s, slot.lat);
+          const r = { city, mesh, spec: city.boss, s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, skill: [1.03, 0.99, 0.96, 0.94, 0.91][ri - 1] || 0.95, x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i };
+          mesh.position.set(p.x, 0.04, p.z); mesh.rotation.y = p.yaw;
+          try { BossLife.attach(r); } catch (e) { r.life = null; }
+          this.racers.push(r);
+        });
+        const ps = this._at(slots[playerSlot].s, slots[playerSlot].lat);
+        app.px = ps.x; app.pz = ps.z; app.heading = ps.yaw; app.speed = 0;
+        PhysicsArena.vx = PhysicsArena.vz = 0;
+        const pr0 = this._project(app.px, app.pz, ps.i);
+        // Behind the line the projection wraps to the end of the loop: that is lap -1.
+        this.pIdx = pr0.i; this.pLap = pr0.s > this.L / 2 ? -1 : 0; this.pProg = this.pLap * this.L + pr0.s; this.pLat = pr0.lat;
+        BonusRunner.setHud(this._hudHtml());
+      },
+
+      go() {
+        this.lights.forEach((l) => l.material.color.setHex(0x22c55e));
+        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.4, rate: 1.2 });
+      },
+
+      // ---- per frame ----------------------------------------------------------------------------
+      update(dt, running) {
+        if (!this.active) return;
+        // Start lights follow the countdown: one more red each beat, all green on GO.
+        if (!running) {
+          const lit = BonusRunner.phase === 'count' ? Math.min(5, (BonusRunner.countStep + 1) * 2 - 1) : 0;
+          this.lights.forEach((l, i) => l.material.color.setHex(i < lit ? 0xef4444 : 0x1f2937));
+        }
+        const now = performance.now() * 0.001;
+        this._trackPlayer(dt, running);
+        const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
+        this.racers.forEach((r) => this._driveRacer(r, dt, running, ref, now));
+        if (running) this._ranking();
+        if (this.crowd && Math.random() < 0.3) this.crowd.position.y = Math.abs(Math.sin(now * 9)) * 0.12;
+        BonusRunner.setHud(this._hudHtml(), this.wrongT > 1.2);
+      },
+
+      _trackPlayer(dt, running) {
+        const pr = this._project(app.px, app.pz, this.pIdx);
+        const N = this.line.length;
+        // Lap counting: crossing the line forward adds a lap, backwards takes it away.
+        if (this.pIdx > N - 15 && pr.i < 15) this.pLap++;
+        else if (this.pIdx < 15 && pr.i > N - 15) this.pLap--;
+        this.pIdx = pr.i; this.pLat = pr.lat;
+        this.pProg = this.pLap * this.L + pr.s;
+        // Wrong-way warning.
+        const t = this.tan[pr.i], fwd = Math.sin(app.heading) * t.x + Math.cos(app.heading) * t.z;
+        if (running && app.speed > 8 && fwd < -0.3) this.wrongT += dt; else this.wrongT = Math.max(0, this.wrongT - dt * 2);
+        if (!running || this.finished) return;
+        const lap = Math.floor(this.pProg / this.L) + 1;
+        if (lap > this.lastLapShown && lap >= 2 && lap <= GP_LAPS) {
+          this.lastLapShown = lap;
+          const en = app.lang === 'en';
+          FirstRun.callout(lap === GP_LAPS ? (en ? 'FINAL LAP!' : '마지막 바퀴!') : `LAP ${lap}/${GP_LAPS}`, '', lap === GP_LAPS ? '#f97316' : '#facc15');
+          SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
+        }
+        if (this.pProg >= GP_LAPS * this.L) {
+          this.finished = true;
+          this.finishOrder.push('player');
+          this.place = this.finishOrder.length;
+          setTimeout(() => { if (BonusRunner.active === this) BonusRunner.finish(true); }, 900);
+        }
+      },
+
+      // Barriers: the car is pushed back onto the track and loses some speed. Runs after physics.
+      afterPhysics(dt) {
+        if (!this.active || this.pLat == null) return;
+        if (this.wallCd > 0) this.wallCd -= dt;
+        const pr = this._project(app.px, app.pz, this.pIdx), lim = GP_HALF_W + 1.4;
+        if (Math.abs(pr.lat) > lim) {
+          const n = this.nrm[pr.i], over = Math.abs(pr.lat) - lim, sg = Math.sign(pr.lat);
+          app.px -= n.x * over * sg; app.pz -= n.z * over * sg;
+          const vn = PhysicsArena.vx * n.x + PhysicsArena.vz * n.z;
+          if (vn * sg > 0) { PhysicsArena.vx -= n.x * vn * 1.3; PhysicsArena.vz -= n.z * vn * 1.3; }
+          if (this.wallCd <= 0 && Math.abs(app.speed) > 12) {
+            this.wallCd = 0.5;
+            app.speed *= 0.82;
+            FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px + n.x * sg, 0.8, app.pz + n.z * sg, 0xdc2626, 0xf8fafc, 4);
+            SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.5, false);
+            FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.25);
+          }
+        }
+        // Contact with rivals: shove apart, trade a little speed, no damage.
+        this.racers.forEach((r) => {
+          const dx = app.px - r.x, dz = app.pz - r.z, d = Math.hypot(dx, dz);
+          if (d < 4.4 && d > 0.01) {
+            const push = (4.4 - d) / 2, ux = dx / d, uz = dz / d;
+            app.px += ux * push; app.pz += uz * push;
+            r.lat -= (ux * this.nrm[r.idx].x + uz * this.nrm[r.idx].z) * push;
+            if (r.bumpCd <= 0) {
+              r.bumpCd = 0.6;
+              const ahead = (r.s > this.pProg);
+              r.v *= ahead ? 0.92 : 1.0; app.speed *= ahead ? 0.97 : 0.95;
+              FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px - ux * 2, 1, app.pz - uz * 2, 0xfacc15, 0xffffff, 3);
+              SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);
+            }
+          }
+        });
+      },
+
+      _driveRacer(r, dt, running, ref, now) {
+        if (r.bumpCd > 0) r.bumpCd -= dt;
+        if (running && !r.done) {
+          const here = this._at(r.s, 0);
+          const look = this._at(r.s + 25 + r.v * 0.6, 0);
+          // Speed: the slower of the corner here and the corner ahead, scaled to the player's mount.
+          const scale = ref / 70;
+          let want = Math.min(here.vmax, look.vmax) * scale * r.skill;
+          want = Math.min(want, ref * 1.06 * r.skill);
+          // Keep the race together: ease off when far ahead of the player, push when far behind.
+          const gap = r.s - this.pProg;
+          if (gap > 90) want *= 0.9; else if (gap < -90) want *= 1.12; else if (gap < -30) want *= 1.05;
+          if (this.finished) want *= 0.85;
+          const acc = want > r.v ? 13 : 24;
+          r.v += Math.max(-acc * dt, Math.min(acc * dt, want - r.v));
+          // Lanes: drift to the inside of the next corner, dodge a racer right ahead.
+          const turn = this._turnSign(look.i);
+          let laneT = Math.abs(this.curv[look.i]) > 1 / 120 ? -Math.sign(turn) * 6 : r.laneT;
+          const blockers = this.racers.concat([{ s: this.pProg, lat: this.pLat || 0, isP: true }]);
+          blockers.forEach((o) => {
+            if (o === r) return;
+            const ds = (o.s - r.s);
+            if (ds > 0 && ds < 14 && Math.abs((o.lat || 0) - r.lat) < 4.5) laneT = (o.lat || 0) > 0 ? (o.lat || 0) - 6.5 : (o.lat || 0) + 6.5;
+          });
+          laneT = Math.max(-GP_HALF_W + 2.5, Math.min(GP_HALF_W - 2.5, laneT));
+          r.lat += Math.max(-5 * dt, Math.min(5 * dt, laneT - r.lat));
+          r.s += r.v * dt;
+          if (r.s >= GP_LAPS * this.L && !r.done) { r.done = true; this.finishOrder.push(r); }
+        } else if (r.done) {
+          r.v = Math.max(0, r.v - 10 * dt); r.s += r.v * dt;
+        }
+        const p = this._at(r.s, r.lat);
+        r.idx = p.i;
+        let dy = p.yaw - r.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+        r.yaw += dy * Math.min(1, dt * 8);
+        r.x = p.x; r.z = p.z;
+        r.mesh.position.set(p.x, 0.04, p.z); r.mesh.rotation.y = r.yaw;
+        if (r.life) { try { BossLife.animate(r, dt, now); } catch (e) { r.life = null; } }
+        if (r.mesh.userData.wheels) r.mesh.userData.wheels.forEach((w) => { w.rotation.x += r.v * dt * 0.8; });
+        if (r.v > 30 && Math.random() < 0.05) FXPool.spawnDriftPuff(p.x - Math.sin(r.yaw) * 3, 0.3, p.z - Math.cos(r.yaw) * 3, 0xe5e7eb);
+      },
+
+      _ranking() {
+        const all = this.racers.map((r) => ({ prog: r.done ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf(r) : r.s, p: false }));
+        all.push({ prog: this.finished ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf('player') : this.pProg, p: true });
+        all.sort((a, b) => b.prog - a.prog);
+        this.pos = all.findIndex((x) => x.p) + 1;
+      },
+
+      _hudHtml() {
+        const en = app.lang === 'en';
+        const lap = Math.max(1, Math.min(GP_LAPS, Math.floor(Math.max(0, this.pProg) / Math.max(1, this.L)) + 1));
+        const pos = this.pos || 3, n = this.racers.length + 1;
+        const ord = en ? (['', '1st', '2nd', '3rd'][pos] || `${pos}th`) : `${pos}위`;
+        const wrong = this.wrongT > 1.2 ? `<span class="bh-val" style="color:#fecaca">${en ? '⚠ WRONG WAY' : '⚠ 역주행!'}</span>` : '';
+        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${wrong}`;
+      },
+
+      result(success) {
+        const en = app.lang === 'en';
+        this._ranking();
+        const place = this.finished ? this.place : this.pos || 6;
+        const stars = place === 1 ? 3 : (place === 2 ? 2 : (place === 3 ? 1 : 0));
+        const ord = en ? (['', '1st', '2nd', '3rd'][place] || `${place}th`) : `${place}위`;
+        return {
+          stars,
+          stamp: place === 1 ? (en ? 'CHAMPION!' : '우승!') : (stars ? (en ? 'PODIUM!' : '시상대!') : (en ? 'NICE RACE' : '좋은 경기!')),
+          value: `🏁 ${ord}${this.finished ? '' : (en ? ' (time up)' : ' (시간 종료)')}`,
+          note: place === 1 ? (en ? '🏆 Grand Prix champion! Spend the stars in the garage.' : '🏆 그랑프리 챔피언! 별로 정비소에서 파츠를 사세요.') : (en ? 'The podium earns stars for the garage.' : '시상대에 오르면 정비소에서 쓸 별을 받아요.'),
+          rules: en ? ['Finish 3rd or better', 'Finish 2nd or better', 'Win the race'] : ['3위 안에 들기', '2위 안에 들기', '1위로 우승'],
+          reward: null
+        };
+      },
+
+      cleanup() {
+        this.active = false;
+        this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
+        this.racers = [];
+        if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
+        this.decor = null; this.pLat = null;
+      }
+    };

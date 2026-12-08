@@ -421,6 +421,88 @@
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: none; }
     body.short-h #resultPosterBox.has-debrief #resStarsRow { margin-top: -1.6rem; margin-bottom: 0.2rem; }
     #resultPosterBox { transform-origin: 50% 50%; }
+    /* Story cutscenes */
+    #storyPlayer { position: fixed; inset: 0; z-index: 90; background: #000; overflow: hidden; cursor: pointer; }
+    #storyPlayer.hidden { display: none; }
+    #storyPlayer .sp-art { position: absolute; inset: 0; }
+    #storyPlayer .sp-art img { position: absolute; inset: -3%; width: 106%; height: 106%; object-fit: cover; opacity: 0; transition: opacity 0.35s; }
+    #storyPlayer .sp-art.has-img img { opacity: 1; }
+    #storyPlayer .sp-art.pan img { animation: spPan 9s ease-out forwards; }
+    @keyframes spPan { from { transform: scale(1.0) translateX(0); } to { transform: scale(1.06) translateX(var(--pan-x, 2%)); } }
+    #storyPlayer .sp-card { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #storyPlayer .sp-art.has-img .sp-card { display: none; }
+    #storyPlayer .sp-icon { font-size: clamp(90px, 18vw, 180px); filter: drop-shadow(0 10px 30px rgba(0,0,0,0.5)); animation: spFloat 3s ease-in-out infinite; }
+    @keyframes spFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    #storyPlayer .sp-sub { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(900px, 90vw); padding: 10px 18px 12px; border-radius: 16px; background: linear-gradient(180deg, rgba(15,10,5,0.55), rgba(15,10,5,0.82)); border: 2px solid rgba(253,230,138,0.45); text-align: center; }
+    #storyPlayer .sp-who { font-family: 'Russo One', 'Black Han Sans', sans-serif; font-size: 12px; letter-spacing: 0.08em; }
+    #storyPlayer .sp-line { font-family: 'Black Han Sans', 'Inter', sans-serif; font-size: clamp(16px, 2.6vw, 24px); color: #fff; line-height: 1.35; margin-top: 2px; text-shadow: 0 2px 0 #000; }
+    #storyPlayer .sp-dots { margin-top: 6px; display: flex; gap: 5px; justify-content: center; }
+    #storyPlayer .sp-dots i { width: 7px; height: 7px; border-radius: 99px; background: rgba(255,255,255,0.3); }
+    #storyPlayer .sp-dots i.on { background: #fde047; }
+    #storyPlayer.fade .sp-sub { animation: spIn 0.45s ease-out; }
+    @keyframes spIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    body.short-h #storyPlayer .sp-sub { width: min(760px, 84vw); padding: 5px 14px 7px; bottom: max(8px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(15,10,5,0.45), rgba(15,10,5,0.75)); }
+    body.short-h #storyPlayer .sp-line { font-size: 15px; line-height: 1.3; }
+    body.short-h #storyPlayer .sp-who { font-size: 10px; }
+    body.short-h #storyPlayer .sp-dots { margin-top: 3px; }
+    #storyPlayer .sp-skip { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); border-radius: 999px; padding: 5px 14px; font-family: 'Russo One', sans-serif; font-size: 12px; }
+    /* Star garage (shop) */
+    #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
+    #shopModal.hidden { display: none; }
+    #shopModal .shop-panel { width: min(1000px, 96vw); max-height: calc(100vh - 20px); border-radius: 22px; padding: 10px 14px 14px; display: flex; flex-direction: column; overflow: hidden; }
+    #shopModal .shop-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    #shopModal .shop-ribbon { border-radius: 14px; padding: 4px 18px; font-family: 'Black Han Sans', 'Russo One', sans-serif; font-size: 18px; }
+    #shopModal .shop-balance { margin-left: auto; border-radius: 999px; padding: 3px 14px; font-family: 'Russo One', sans-serif; color: #fde047; font-size: 18px; display: flex; gap: 6px; align-items: center; }
+    #shopModal .shop-close { width: 36px; height: 36px; border-radius: 999px; font-weight: 900; }
+    #shopModal .shop-body { display: flex; gap: 12px; min-height: 0; flex: 1; }
+    #shopModal .shop-left { flex: 0 0 42%; display: flex; flex-direction: column; gap: 8px; }
+    #shopModal .shop-stage { position: relative; border-radius: 16px; overflow: hidden; flex: 1; min-height: 170px; background: radial-gradient(circle at 50% 70%, #7c3a16 0%, #3b1704 70%); }
+    #shopModal #shopPreview { width: 100%; height: 100%; display: block; }
+    #shopFitFlash { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; font-family: 'Black Han Sans', sans-serif; font-size: 30px; color: #fde047; -webkit-text-stroke: 2px #3b1704; text-shadow: 0 4px 0 #3b1704; opacity: 0; }
+    #shopFitFlash.show { animation: shopFit 1.1s ease-out forwards; }
+    @keyframes shopFit { 0% { opacity: 0; transform: scale(1.8); background: rgba(253,224,71,0.45); } 18% { opacity: 1; transform: scale(1); background: rgba(253,224,71,0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+    #shopModal .shop-mounts { display: flex; gap: 6px; justify-content: center; }
+    #shopModal .shop-mounts button { width: 46px; height: 42px; border-radius: 12px; font-size: 22px; background: rgba(0,0,0,0.3); border: 2px solid #a66230; position: relative; }
+    #shopModal .shop-mounts button.on { background: radial-gradient(circle at 35% 26%, #ffe484 0%, #f59e0b 70%); border-color: #fff5df; }
+    #shopModal .shop-mounts button i { position: absolute; right: -4px; top: -6px; font-style: normal; font-size: 10px; background: #111827; color: #fde047; border-radius: 8px; padding: 0 4px; }
+    #shopModal .shop-right { flex: 1; min-width: 0; overflow-y: auto; padding-right: 2px; }
+    #shopModal .shop-sec { font-family: 'Black Han Sans', sans-serif; color: #fde68a; font-size: 13px; margin: 2px 2px 5px; }
+    #shopModal .shop-item { display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 7px 10px; margin-bottom: 7px; }
+    #shopModal .shop-item .si-icon { font-size: 26px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: rgba(0,0,0,0.3); flex: none; }
+    #shopModal .shop-item .si-main { flex: 1; min-width: 0; }
+    #shopModal .shop-item .si-name { font-family: 'Black Han Sans', sans-serif; color: #fff7e6; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+    #shopModal .shop-item .si-pips { display: inline-flex; gap: 3px; }
+    #shopModal .shop-item .si-pips b { width: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.18); }
+    #shopModal .shop-item .si-pips b.on { background: linear-gradient(90deg, #22d3ee, #a3e635); box-shadow: 0 0 6px #22d3ee; }
+    #shopModal .shop-item .si-next { color: #fde68a; font-size: 12px; font-weight: 800; margin-top: 1px; }
+    #shopModal .shop-item .si-look { color: #e7c9a8; font-size: 11px; opacity: 0.85; }
+    #shopModal .shop-item .si-buy { flex: none; min-width: 74px; border-radius: 12px; padding: 6px 10px; font-family: 'Russo One', sans-serif; font-size: 14px; }
+    #shopModal .shop-item .si-buy[disabled] { filter: grayscale(0.8) brightness(0.8); }
+    #shopModal .shop-item.maxed .si-buy { background: rgba(0,0,0,0.3); box-shadow: none; border-color: #a66230; color: #a3e635; }
+    body.short-h #shopModal .shop-panel { padding: 6px 10px 8px; }
+    body.short-h #shopModal .shop-head { margin-bottom: 4px; }
+    body.short-h #shopModal .shop-ribbon { font-size: 15px; padding: 2px 14px; }
+    body.short-h #shopModal .shop-item { padding: 4px 8px; margin-bottom: 4px; }
+    body.short-h #shopModal .shop-item .si-icon { width: 32px; height: 32px; font-size: 20px; }
+    body.short-h #shopModal .shop-item .si-look { display: none; }
+    body.short-h #shopModal .shop-mounts button { width: 40px; height: 34px; font-size: 18px; }
+    /* First run: "한 번 더!" call and the first-conquest celebration. */
+    #firstRunCallout { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 80; text-align: center; pointer-events: none; opacity: 0; }
+    #firstRunCallout.show { animation: frcPop 2.2s ease-out forwards; }
+    #firstRunCallout .frc-title { font-family: 'Black Han Sans', 'Russo One', sans-serif; font-size: clamp(40px, 8vw, 78px); color: var(--frc); -webkit-text-stroke: 3px #3b1704; text-shadow: 0 6px 0 #3b1704, 0 0 26px rgba(0,0,0,0.5); }
+    #firstRunCallout .frc-sub { margin-top: 4px; font-family: 'Black Han Sans', sans-serif; font-size: clamp(15px, 2.4vw, 22px); color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
+    @keyframes frcPop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(0.92); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1); } }
+    #firstConquest { position: fixed; inset: 0; z-index: 85; display: none; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 45%, rgba(250,204,21,0.28), rgba(0,0,0,0.55) 70%); }
+    #firstConquest.show { display: flex; animation: fcFade 3.6s ease forwards; }
+    #firstConquest .fc-confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    #firstConquest .fc-confetti i { position: absolute; top: -4%; width: 9px; height: 14px; border-radius: 2px; animation-name: fcFall; animation-timing-function: cubic-bezier(.25,.6,.6,1); animation-fill-mode: forwards; }
+    #firstConquest .fc-banner { position: relative; text-align: center; padding: 14px 34px 16px; border-radius: 22px; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 16px, rgba(0,0,0,0.05) 16px 32px), linear-gradient(180deg, #8f491c, #512308); border: 4px solid #fde68a; box-shadow: 0 0 0 3px #381504, 0 10px 0 #230c02, 0 0 60px rgba(250,204,21,0.6); animation: fcBanner 0.6s cubic-bezier(.2,1.6,.4,1) both; }
+    #firstConquest .fc-flag { font-size: clamp(38px, 7vw, 64px); line-height: 1; }
+    #firstConquest .fc-title { font-family: 'Black Han Sans', 'Russo One', sans-serif; font-size: clamp(34px, 6.5vw, 62px); color: #fde047; -webkit-text-stroke: 2px #3b1704; text-shadow: 0 5px 0 #3b1704; }
+    #firstConquest .fc-sub { font-family: 'Black Han Sans', sans-serif; font-size: clamp(13px, 2vw, 19px); color: #fff7e6; margin-top: 4px; }
+    @keyframes fcFall { to { transform: translateY(112vh) rotate(var(--r)); } }
+    @keyframes fcBanner { from { transform: scale(0.2) rotate(-8deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+    @keyframes fcFade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
     body.short-h #resultPosterBox { max-width: min(640px, 94vw); display: flex; gap: 14px; align-items: center; padding-top: 14px; padding-bottom: 14px; }
     body.short-h #rpLeft { flex: 0 0 42%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     body.short-h #rpRight { flex: 1 1 auto; min-width: 0; }
@@ -749,6 +831,9 @@
           <span class="icon-pop">🏆</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
+        <button id="shopBtn" type="button" class="gold-btn rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade">
+          <span class="icon-pop">⭐</span><span id="shopStarText">0</span><span data-en="SHOP" data-ko="상점">상점</span>
+        </button>
 
         <button id="cloudLoginBtn" type="button" class="hidden wood-subslot rounded-full h-9 px-3 flex items-center text-xs font-black text-sky-100 border border-sky-300/50 hover:brightness-110"
                 data-tip-ko="구글 로그인: 어느 기기에서든 이어서 플레이" data-tip-en="Google sign-in: continue on any device">
@@ -968,6 +1053,28 @@
 
 
   <!-- Title sequence (TitleIntro) -->
+
+  <div id="shopModal" class="hidden">
+    <div class="shop-panel wood-panel">
+      <div class="shop-head">
+        <div class="red-ribbon shop-ribbon"><span data-en="⭐ STAR GARAGE" data-ko="⭐ 별 정비소">⭐ 별 정비소</span></div>
+        <div class="shop-balance wood-subslot"><span>⭐</span><b id="shopBalance">0</b></div>
+        <button id="shopCloseBtn" type="button" class="wood-round-btn shop-close">✕</button>
+      </div>
+      <div class="shop-body">
+        <div class="shop-left">
+          <div class="shop-stage wood-subslot"><canvas id="shopPreview"></canvas><div id="shopFitFlash"></div></div>
+          <div id="shopMountRow" class="shop-mounts"></div>
+        </div>
+        <div class="shop-right">
+          <div class="shop-sec" data-en="SHARED PARTS · every mount" data-ko="공용 파츠 · 모든 탈것에 장착">공용 파츠 · 모든 탈것에 장착</div>
+          <div id="shopSlots"></div>
+          <div class="shop-sec" id="shopCoreTitle"></div>
+          <div id="shopCore"></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <div id="conquestModal" class="hidden">
     <div class="cq-box wood-panel rounded-3xl">
       <div class="cq-head"><span data-cq-title>🏆 정복한 도시</span><span data-cq-count class="cq-count">0 / 15</span></div>
@@ -1925,13 +2032,14 @@
         ]
       };
 
-    // Bonus stage (once, after the fifth city): the monster chases YOU; survive the clock.
+    // Bonus stage (once, after the 11th city): the Cryo Titan itself chases YOU; survive the clock.
+    // Story: the hero meets the final boss early and can only run (see tools/story/story_lines.py).
     const BONUS_CITY = {
-        id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'clear', stageSec: 32,
-        flag: '💨', name: '보너스: 몬스터 탈출', nameEn: 'Bonus: Monster Escape', lat: 36.46, lon: -116.87, utcOffsetH: -8,
+        id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 34,
+        flag: '❄️', name: '보너스: 타이탄 탈출', nameEn: 'Bonus: Escape the Titan', lat: 36.46, lon: -116.87, utcOffsetH: -8,
         heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'palm_tree',
-        groundHex: 0xd9a066, taxiHex: 0xf97316, busHex: 0xeab308,
-        boss: { kind: 'monster_cab', cityTheme: 'desert_rhino', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🦏', name: '사막 폭주 코뿔소 트럭', nameEn: 'Desert Rhino Truck', primaryHex: 0xb45309, accentHex: 0xfacc15, baseMps: 30, spdPct: 95, armPct: 90 },
+        groundHex: 0xd9c7a8, taxiHex: 0x38bdf8, busHex: 0x6366f1,
+        boss: Object.assign({}, FINAL_CITY.boss, { isFinal: false, emoji: '🧊', name: '크라이오 타이탄', nameEn: 'Cryo Titan' }),
         attractions: [
           { kind: 'hansando_lighthouse', icon: '🏜️', name: '사막 관측소', nameEn: 'Desert Station', x: 150, z: -90 }
         ]
@@ -3920,65 +4028,86 @@
     }
 
     // =========================================================================
-    // SINGLE ADORABLE PINK MASCOT FACES: Normal, Cheer (`>▽<`), Hurt (`>﹏<`)!
+    // HERSOFT ORIGINAL AERO-FENNEC FOX RACER FACES: Normal, Cheer (`^▽^`), Hurt (`>﹏<`)!
     // =========================================================================
     function makePinkMascotFaceTexture(mood) {
       const c = document.createElement('canvas');
       c.width = 512; c.height = 256;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#f9a8d4';
+      // Sky-azure base coat (#38bdf8) with soft creamy-white lower cheek/muzzle mask (#fffbeb)
+      ctx.fillStyle = '#38bdf8';
       ctx.fillRect(0, 0, 512, 256);
+      ctx.fillStyle = '#fffbeb';
+      ctx.beginPath();
+      ctx.ellipse(256, 174, 122, 62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Cute cream eyebrow pips
+      ctx.fillStyle = '#fffbeb';
+      ctx.beginPath(); ctx.ellipse(204, 84, 11, 6, -0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(308, 84, 11, 6, 0.2, 0, Math.PI * 2); ctx.fill();
+
+      // Soft coral-peach cheek blushes
+      ctx.fillStyle = 'rgba(251, 113, 133, 0.52)';
+      ctx.beginPath(); ctx.ellipse(160, 154, 23, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(352, 154, 23, 12, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Glossy dark-navy fennec button nose
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.ellipse(256, 136, 11, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath(); ctx.ellipse(253, 134, 3.5, 2, 0, 0, Math.PI * 2); ctx.fill();
 
       if (mood === 'happy') {
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.68)';
-        ctx.beginPath(); ctx.ellipse(158, 150, 28, 15, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(354, 150, 28, 15, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#1e1b4b';
-        ctx.lineWidth = 11; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(172, 96); ctx.lineTo(212, 118); ctx.lineTo(172, 138);
-        ctx.moveTo(340, 96); ctx.lineTo(300, 118); ctx.lineTo(340, 138);
+        ctx.arc(196, 118, 18, Math.PI * 1.12, Math.PI * 1.88, false);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(316, 118, 18, Math.PI * 1.12, Math.PI * 1.88, false);
         ctx.stroke();
         ctx.fillStyle = '#fb7185';
-        ctx.beginPath(); ctx.arc(256, 144, 25, 0, Math.PI, false); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.arc(256, 148, 21, 0, Math.PI, false); ctx.closePath(); ctx.fill(); ctx.stroke();
       } else if (mood === 'hurt') {
-        // Scuffed, Teary `>﹏<` Hurt Expression when Hearts Drop!
         ctx.fillStyle = 'rgba(100, 116, 139, 0.34)';
         ctx.beginPath(); ctx.ellipse(145, 92, 18, 8, -0.35, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.ellipse(368, 166, 20, 9, 0.25, 0, Math.PI * 2); ctx.fill();
-        // Teary droplets at eye corners!
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath(); ctx.ellipse(156, 136, 11, 16, -0.3, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(356, 136, 11, 16, 0.3, 0, Math.PI * 2); ctx.fill();
-        // Tightly squeezed `> <` eyes
-        ctx.strokeStyle = '#1e1b4b';
-        ctx.lineWidth = 11; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath(); ctx.ellipse(156, 136, 10, 15, -0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(356, 136, 10, 15, 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(170, 96); ctx.lineTo(214, 118); ctx.lineTo(170, 140);
-        ctx.moveTo(342, 96); ctx.lineTo(298, 118); ctx.lineTo(342, 140);
+        ctx.moveTo(172, 98); ctx.lineTo(212, 118); ctx.lineTo(172, 138);
+        ctx.moveTo(340, 98); ctx.lineTo(300, 118); ctx.lineTo(340, 138);
         ctx.stroke();
-        // Wavy `﹏` ouch mouth!
-        ctx.lineWidth = 8.5;
+        ctx.lineWidth = 7.5;
         ctx.beginPath();
-        ctx.moveTo(220, 156);
-        ctx.quadraticCurveTo(232, 142, 244, 156);
-        ctx.quadraticCurveTo(256, 170, 268, 156);
-        ctx.quadraticCurveTo(280, 142, 292, 156);
+        ctx.moveTo(224, 160);
+        ctx.quadraticCurveTo(236, 148, 248, 160);
+        ctx.quadraticCurveTo(260, 172, 272, 160);
+        ctx.quadraticCurveTo(284, 148, 292, 160);
         ctx.stroke();
       } else {
-        // Adorable Signature Glossy Pinkbean Face
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.52)';
-        ctx.beginPath(); ctx.ellipse(164, 154, 24, 13, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(348, 154, 24, 13, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(196, 118, 23, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.arc(196, 118, 15.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(190, 111, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.moveTo(316, 78); ctx.lineTo(352, 118); ctx.lineTo(316, 158); ctx.lineTo(280, 118); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.arc(316, 118, 19.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(316, 118, 9, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.beginPath(); ctx.moveTo(232, 136); ctx.quadraticCurveTo(244, 156, 256, 139); ctx.quadraticCurveTo(268, 156, 280, 136); ctx.stroke();
+        // Symmetric glossy round dark-sapphire fennec eyes (100% original HERSOFT design)
+        [196, 316].forEach((ex) => {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(ex, 115, 22, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.arc(ex, 115, 16.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1e3a8a';
+          ctx.beginPath(); ctx.arc(ex + 2, 120, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(ex - 5.5, 108.5, 5.8, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ex + 5.5, 121.5, 2.6, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(234, 149);
+        ctx.quadraticCurveTo(245, 161, 256, 147);
+        ctx.quadraticCurveTo(267, 161, 278, 149);
+        ctx.stroke();
       }
       return new THREE.CanvasTexture(c);
     }
@@ -4795,44 +4924,70 @@
 
     function buildSinglePinkMascot() {
       const g = new THREE.Group();
-      const whiteGloss = makeGlossyMat(0xffffff);
-      const pinkFaceMat = makeGlossyMat(0xf9a8d4, Tex.facePinkbean);
-      const pinkPlainMat = makeGlossyMat(0xf9a8d4);
-      const hornMat = makeGlossyMat(0x9333ea);
+      const creamGloss = makeGlossyMat(0xfffbeb);
+      const innerEarMat = makeGlossyMat(0xfed7aa);
+      const pinkFaceMat = makeGlossyMat(0xffffff, Tex.facePinkbean);
+      const pinkPlainMat = makeGlossyMat(0x38bdf8);
       const goggleFrameMat = makeGlossyMat(0xfacc15);
+      const strapMat = makeGlossyMat(0x1e293b);
       const goggleLensMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.75, roughness: 0.12 });
 
-      const bodyGeo = new THREE.SphereGeometry(0.57, 28, 22); bodyGeo.rotateY(-Math.PI / 2);
-      const body = new THREE.Mesh(bodyGeo, pinkFaceMat);
-      body.scale.set(1.03, 1.18, 0.97); body.position.y = 0.62;
-      g.add(body);
+      // Chubby pear-shaped torso + large expressive fennec head
+      const torso = new THREE.Mesh(new THREE.SphereGeometry(0.43, 22, 18), pinkPlainMat);
+      torso.scale.set(0.96, 1.08, 0.90); torso.position.set(0, 0.42, 0);
+      g.add(torso);
 
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.37, 18, 14), whiteGloss);
-      belly.scale.set(0.95, 0.88, 0.42); belly.position.set(0, 0.44, 0.40);
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.33, 18, 14), creamGloss);
+      belly.scale.set(0.86, 0.96, 0.42); belly.position.set(0, 0.40, 0.31);
       g.add(belly);
+
+      const bodyGeo = new THREE.SphereGeometry(0.49, 28, 22); bodyGeo.rotateY(-Math.PI / 2);
+      const body = new THREE.Mesh(bodyGeo, pinkFaceMat);
+      body.scale.set(1.08, 0.98, 0.98); body.position.set(0, 0.88, 0.04);
+      g.add(body);
 
       // Cute Aviator Racing Goggles perched on Forehead!
       const goggleGrp = new THREE.Group();
-      goggleGrp.position.set(0, 1.03, 0.41);
-      goggleGrp.rotation.x = -0.35;
+      goggleGrp.position.set(0, 1.15, 0.39);
+      goggleGrp.rotation.x = -0.34;
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.045, 0.04), strapMat);
+      goggleGrp.add(bridge);
       [-0.17, 0.17].forEach((gx) => {
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.032, 10, 18), goggleFrameMat);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.032, 10, 18), goggleFrameMat);
         rim.position.x = gx;
-        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.105, 14), goggleLensMat);
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 14), goggleLensMat);
         lens.position.set(gx, 0, 0.015);
         goggleGrp.add(rim, lens);
       });
       g.add(goggleGrp);
 
-      // Expressive Ear Horns (Droop crookedly when Hearts drop!)
-      const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.165, 0.35, 16), hornMat);
-      hornL.position.set(-0.34, 1.24, 0.02); hornL.rotation.z = 0.46;
-      const hornR = new THREE.Mesh(new THREE.ConeGeometry(0.165, 0.35, 16), hornMat);
-      hornR.position.set(0.34, 1.24, 0.02); hornR.rotation.z = -0.46;
+      // Expressive Rounded Aero-Fennec Fox Ears (outer sky-blue, warm apricot-cream inner ear pad; droop when Hearts drop!)
+      function makeFennecEar(side) {
+        const earG = new THREE.Group();
+        const outer = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), pinkPlainMat);
+        outer.scale.set(0.72, 1.48, 0.36);
+        outer.position.y = 0.18;
+        const inner = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), innerEarMat);
+        inner.scale.set(0.68, 1.32, 0.28);
+        inner.position.set(0, 0.17, 0.045);
+        earG.add(outer, inner);
+        earG.position.set(side * 0.34, 1.18, 0.02);
+        earG.rotation.z = -side * 0.46;
+        earG.rotation.y = -side * 0.18;
+        return earG;
+      }
+      const hornL = makeFennecEar(-1);
+      const hornR = makeFennecEar(1);
       g.add(hornL, hornR);
 
-      const tailPuff = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), whiteGloss);
-      tailPuff.position.set(0, 0.42, -0.53);
+      // Fluffy Two-Tone Fennec Fox Tail (sky-blue base + creamy-white tip!)
+      const tailPuff = new THREE.Group();
+      tailPuff.position.set(0, 0.36, -0.38);
+      const tailBase = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), pinkPlainMat);
+      tailBase.scale.set(0.82, 0.88, 1.45); tailBase.position.set(0, 0.06, -0.14); tailBase.rotation.x = 0.42;
+      const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), creamGloss);
+      tailTip.scale.set(0.78, 0.85, 1.10); tailTip.position.set(0, 0.16, -0.28); tailTip.rotation.x = 0.55;
+      tailPuff.add(tailBase, tailTip);
       g.add(tailPuff);
 
       // 3D Crisscross Band-Aids (`🩹` — Shown when Hearts drop!)
@@ -4882,8 +5037,10 @@
 
       const scarfPivot = new THREE.Group();
       scarfPivot.position.set(0, 0.56, -0.36);
-      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.54), makeGlossyMat(0x38bdf8)); sL.position.set(-0.09, -0.03, -0.24);
-      const sR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.045, 0.44), makeGlossyMat(0xf43f5e)); sR.position.set(0.09, -0.06, -0.20);
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.055, 10, 20).rotateX(Math.PI / 2), makeGlossyMat(0xf97316)); collar.position.set(0, 0.06, 0.34);
+      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.52), makeGlossyMat(0xf97316)); sL.position.set(-0.09, -0.02, -0.22);
+      const sR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.045, 0.44), makeGlossyMat(0xfffbeb)); sR.position.set(0.09, -0.05, -0.18);
+      scarfPivot.add(collar);
       scarfPivot.add(sL, sR);
       g.add(scarfPivot);
 
@@ -4920,7 +5077,7 @@
       bouncePivot.add(pink);
       const scaleS = o.mascotScale || 1.0;
       bouncePivot.scale.setScalar(scaleS);
-      const skin = makeGlossyMat(0xf9a8d4);
+      const skin = makeGlossyMat(0x38bdf8);
       const glove = makeGlossyMat(0xffffff);
       const boot = makeGlossyMat(0x7c2d12);
       const limbs = {
@@ -5037,7 +5194,7 @@
 
       // 1. Deformable Sports Roadster Car (`스포츠 오픈카`)
       const car = new THREE.Group();
-      const redPaint = makeGlossyMat(0xf43f5e);
+      const redPaint = makeGlossyMat(0xdc2626);  // racing red, as in the story art
       const whiteStripe = makeGlossyMat(0xffffff);
       const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
       const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0 });
@@ -5114,7 +5271,7 @@
       car.userData = {
         frontWheels, wheelSpins, wheels: allCarWheels, steerPivot, rider: cRider,
         tailMat, flameMat, superFlameMat, deformMeshes: carDeformMeshes,
-        hoodPivot, wingMesh: wing, bumperF, primaryHex: 0xf43f5e, crumpleCount: 0
+        hoodPivot, wingMesh: wing, bumperF, primaryHex: 0xdc2626, crumpleCount: 0
       };
       group.add(car); mountMeshes.car = car;
 
@@ -6305,6 +6462,38 @@
         bossArrow.position.y = 10.6;
         grp.add(bossArrow);
 
+        // Cryo Titan: ice crown of crystals and a glowing blue core in the chest, as in the story art.
+        if (theme === 'antarctic_titan') {
+          const k = chassis.scale.x;
+          chassis.updateMatrixWorld(true);
+          const bb = new THREE.Box3().setFromObject(chassis);
+          const top = bb.max.y / k, front = bb.max.z / k, cx = (bb.min.x + bb.max.x) / 2 / k, cz = (bb.min.z + bb.max.z) / 2 / k;
+          const w = (bb.max.x - bb.min.x) / k, h = (bb.max.y - bb.min.y) / k;
+          const iceMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0ea5e9, emissiveIntensity: 0.9, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.9 });
+          const crown = new THREE.Group();
+          crown.position.set(cx, top - 0.05, cz + (front - cz) * 0.25);
+          const spikes = 9;
+          for (let i = 0; i < spikes; i++) {
+            const a = (i / spikes) * Math.PI * 2, r = w * 0.2;
+            const tall = (i % 2 ? 0.55 : 0.9) * w * 0.32;
+            const c = new THREE.Mesh(new THREE.ConeGeometry(w * 0.06, tall, 5), iceMat);
+            c.position.set(Math.cos(a) * r, tall / 2, Math.sin(a) * r);
+            c.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
+            crown.add(c);
+          }
+          const centre = new THREE.Mesh(new THREE.OctahedronGeometry(w * 0.11, 0), iceMat);
+          centre.scale.y = 2.2; centre.position.y = w * 0.24; crown.add(centre);
+          chassis.add(crown);
+          const coreY = bb.min.y / k + h * 0.55;
+          const core = new THREE.Mesh(new THREE.SphereGeometry(w * 0.1, 18, 14), new THREE.MeshBasicMaterial({ color: 0x67e8f9, fog: false }));
+          core.position.set(cx, coreY, front + 0.02);
+          const frame = new THREE.Mesh(new THREE.TorusGeometry(w * 0.13, w * 0.025, 8, 6), chromeMat);
+          frame.position.copy(core.position); frame.position.z += 0.02;
+          const halo = new THREE.Mesh(new THREE.SphereGeometry(w * 0.17, 16, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+          halo.position.copy(core.position); halo.userData.noShadow = true;
+          chassis.add(core, frame, halo);
+        }
+
         grp.traverse((ch) => { if (ch.isMesh && !ch.userData.noShadow) ch.castShadow = true; });
         grp.userData = {
           chassis, wheels, legs, spinRotors, flapWings,
@@ -6953,7 +7142,7 @@
         g.next -= dt;
         if (g.next <= 0) {
           g.next = 0.15; g.ticks++;
-          const power = 1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0);
+          const power = (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)) * Parts.ramMult();
           const dmg = Math.max(1, Math.round((2 + g.ticks * 0.4) * PaceDirector.damageMult(b) * power));
           b.hp = Math.max(0, b.hp - dmg);
           b.stunTimer = Math.max(b.stunTimer || 0, 0.22);
@@ -6985,9 +7174,9 @@
       losePlayerHearts(heartDelta, hitX, hitZ, slowSec) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
         if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
-        const loss = Math.max(0.25, Math.round(heartDelta * 4) / 4);
+        const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
-        app.invulnTimer = 1.15;
+        app.invulnTimer = 1.15 + Parts.extraInvuln();
         app.hurtWinceTimer = 1.35;
         app.hitCombo = 0;
         RamCombo.reset();
@@ -7466,7 +7655,8 @@
               }
 
               app.hitCombo = Math.min(6, (app.hitCombo || 0) + 1);
-              finalDmg = Math.round(finalDmg * RamCombo.onHit() * (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)));
+              finalDmg = Math.round(finalDmg * RamCombo.onHit() * (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)) * Parts.ramMult());
+              MountSkills.onBossRam();
               finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               // Last-seconds comeback: a clean ram into the monster's rear can roll a CRITICAL.
               const rearDot = ux * bFwdX + uz * bFwdZ;  // u points monster -> player
@@ -7651,7 +7841,15 @@
           const hitR = pRad + (ac.hitR || (ac.isBus ? 2.35 : 1.68));
           const dSq = dx * dx + dz * dz;
 
-          if (MountSkills.ghosting() && dSq < hitR * hitR) continue;
+          if (MountSkills.ghosting() && dSq < hitR * hitR) {
+            // Bike core II: every car phased through charges boost (once per car per weave).
+            if (Parts.core('bike') >= 2 && app.mountId === 'bike' && ac._ghostBpAt !== MountSkills.weaveId) {
+              ac._ghostBpAt = MountSkills.weaveId;
+              app.boostGauge = Math.min(100, app.boostGauge + 8);
+              FXPool.addFloatingText('👻 +BP', '#67e8f9');
+            }
+            continue;
+          }
           if (ac.soft && dSq < hitR * hitR && ac.hitCooldown <= 0 && app.py < (ac.hitH || 1.95)) {
             // Animals, cyclists and scooters scramble aside: a bump and a slowdown, never a heart.
             ac.hitCooldown = 1.0; ac.nearMissCooldown = 2.0;
@@ -8537,6 +8735,12 @@
     function buildTrainingGroundBlueprint(kind) {
       const nodes = [], rawEdges = [];
       const add = (x, z) => { nodes.push({ id: nodes.length, x, z }); return nodes.length - 1; };
+      if (kind === 'gp') {
+        // Grand Prix: one closed racing line, wide, no crossings.
+        const line = gpCenterline(), ids = line.map((p) => add(p.x, p.z));
+        for (let i = 0; i < ids.length; i++) rawEdges.push({ a: ids[i], b: ids[(i + 1) % ids.length], halfW: GP_HALF_W, name: 'Grand Prix Circuit', isBridge: false, surface: 'asphalt', isNarrow: false });
+        return { nodes, rawEdges, buildings: [] };
+      }
       const loop = [];
       // Tutorial loop; the final battle and the bonus escape use wider circuits.
       const RX = kind === 'bonus' ? 420 : (kind === 'final' ? 330 : (kind === 'rings' ? 300 : 240)), RZ = kind === 'bonus' ? 290 : (kind === 'final' ? 240 : (kind === 'rings' ? 200 : 170)), N = kind ? 24 : 16;
@@ -8841,8 +9045,8 @@
         y: 0.04,
         z: bz,
         yaw,
-        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult * (spec.hpMult || 1)),
-        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.forStep(app.currentStageStep || 0).bossHpMult * (spec.hpMult || 1)),
+        hp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1)),
+        maxHp: Math.round(CHALLENGE_PROFILE.bossHp * StageDifficulty.current().bossHpMult * (spec.hpMult || 1)),
         hitR: 4.35 * (spec.scaleMult || 1),
         baseMps: spec.baseMps || 30.5,
         curSpd: 0,
@@ -9663,7 +9867,7 @@
         if (hitWall) {
           b.wallSlamArmed = 0;
           b.knockVx = 0; b.knockVz = 0; b.knockDispX *= 0.3; b.knockDispZ *= 0.3;
-          const bonus = Math.round((CHALLENGE_PROFILE.wallSlamBonus || 28) * PaceDirector.damageMult(b));
+          const bonus = Math.round((CHALLENGE_PROFILE.wallSlamBonus || 28) * PaceDirector.damageMult(b) * ((app.mountId === 'hippo' && Parts.core('hippo') >= 2) ? 2 : 1));
           b.hp = Math.max(0, b.hp - bonus);
           b.stunTimer = 0.92;
           detachBossArmorPanelsForHp(b, false);
@@ -9801,9 +10005,9 @@
 
       const stageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
       app.currentStageStep = stageStep;
-      const diff = StageDifficulty.forStep(stageStep);
+      const diff = (typeof FirstRun !== "undefined") ? FirstRun.soften(StageDifficulty.forStep(stageStep)) : StageDifficulty.forStep(stageStep);
       const isRuralRegion = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
-      const carCount = isRuralRegion ? diff.trafficRural : diff.trafficUrban;
+      const carCount = city.noTraffic ? 0 : (isRuralRegion ? diff.trafficRural : diff.trafficUrban);
       const startEiForTraffic = Math.max(0, world.edges.indexOf(world.startEdgeRef));
       for (let i = 0; i < carCount; i++) {
         // City-themed traffic (scooters, black cabs, camels ...) mixed into the regular cars.
@@ -9948,7 +10152,7 @@
         world.items.push({ kind: 'mystery', x: ix, z: iz, mesh: iMesh, active: true, respawn: 0 });
       });
 
-      const pedCount = StageDifficulty.forStep(app.currentStageStep || 0).pedCount;
+      const pedCount = city.noTraffic ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).pedCount;
       for (let i = 0; i < pedCount; i++) {
         const ped = PedFactory.build(i);
         parentGroup.add(ped.mesh);
@@ -11569,7 +11773,8 @@
         };
       },
       current() {
-        return this.forStep((typeof app !== 'undefined' && app.currentStageStep) || 0);
+        const d = this.forStep((typeof app !== 'undefined' && app.currentStageStep) || 0);
+        return (typeof FirstRun !== 'undefined') ? FirstRun.soften(d) : d;
       }
     };
 
@@ -12702,12 +12907,13 @@
       onHit() {
         if (this.left > 0) { this.count++; } else { this.count = 1; this.hits = 0; }
         this.hits++;
-        this.left = this.WINDOW;
+        this.left = this.win();
         this._ui();
-        return this.mult();
+        return this.mult() * Parts.comboLateMult(this.count);
       },
       // A grinding tick while pushing into the monster: adds to the hit counter only.
-      addHit() { if (this.left <= 0) { this.count = 1; this.hits = 0; } this.hits++; this.left = Math.max(this.left, this.WINDOW * 0.8); this._ui(); },
+      win() { return this.WINDOW * Parts.comboWindowMult(); },
+      addHit() { if (this.left <= 0) { this.count = 1; this.hits = 0; } this.hits++; this.left = Math.max(this.left, this.win() * 0.8); this._ui(); },
       mult() { return 1 + 0.15 * Math.min(4, Math.max(0, this.count - 1)); },
       reset() { this.count = 0; this.hits = 0; this.left = 0; this._ui(); },
       update(dt) {
@@ -12723,7 +12929,7 @@
         if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '')) { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
         el.innerHTML = `<div class="cp-count">${this.hits >= 2 ? `${this.hits} HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
-          `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.WINDOW * 100).toFixed(0)}%"></i></div>`;
+          `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.win() * 100).toFixed(0)}%"></i></div>`;
         el.classList.remove('hidden');
       }
     };
@@ -12861,6 +13067,14 @@
         });
       },
       ghosting() { return this.ghostTimer > 0; },
+      // Car core II: a monster hit during Nitro Ram refunds half the cooldown (once per use).
+      onBossRam() {
+        if (app.mountId === 'car' && this.ramTimer > 0 && !this._ramRefund && Parts.core('car') >= 2) {
+          this._ramRefund = true;
+          this.cdLeft *= 0.5;
+          FXPool.addFloatingText(app.lang === 'en' ? '🔥 NITRO REFUND!' : '🔥 니트로 재충전!', '#fb923c');
+        }
+      },
       bulldozing() { return this.bulldozeTimer > 0; },
 
       activate(perfect) {
@@ -12871,7 +13085,9 @@
           SoundStudio.playBoostEmptyClick();
           return;
         }
-        this.cdLeft = perfect ? d.cd * 0.65 : d.cd;
+        const cdBase = (app.mountId === 'horse' && Parts.core('horse') >= 1) ? 7 : d.cd;
+        this.cdLeft = perfect ? cdBase * 0.65 : cdBase;
+        this._ramRefund = false;
         if (perfect) {
           this.perfectT = 3.0;
           FXPool.addFloatingText(app.lang === 'en' ? '⭐ PERFECT SKILL!' : '⭐ 퍼펙트 스킬!', '#fde047');
@@ -12886,13 +13102,14 @@
         const m = MOUNTS[app.mountId];
         switch (app.mountId) {
           case 'car':
-            app.boostTimer = Math.max(app.boostTimer, 1.6);
-            this.ramTimer = 1.9;
+            app.boostTimer = Math.max(app.boostTimer, Parts.core('car') >= 1 ? 2.6 : 1.6);
+            this.ramTimer = Parts.core('car') >= 1 ? 2.9 : 1.9;
             FeelFX.boostStart(false);
             SfxBank.play('lowboom_1', { gain: 0.4, rate: 1.3 });
             break;
           case 'bike':
-            this.ghostTimer = 3.0;
+            this.ghostTimer = Parts.core('bike') >= 1 ? 4.5 : 3.0;
+            this.weaveId = (this.weaveId || 0) + 1;
             this._setGhost(true);
             SfxBank.play('forcefield_0', { gain: 0.45, rate: 1.5 });
             break;
@@ -12904,10 +13121,11 @@
             app.boostTimer = Math.max(app.boostTimer, 0.9);
             FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfde68a, 6);
             SoundStudio.playJumpSpring();
+            this.leapArmed = Parts.core('horse') >= 2 ? 1 : 0;
             break;
           case 'hippo':
-            this.bulldozeTimer = 3.0;
-            app.invulnTimer = Math.max(app.invulnTimer, 3.0);
+            this.bulldozeTimer = Parts.core('hippo') >= 1 ? 4.0 : 3.0;
+            app.invulnTimer = Math.max(app.invulnTimer, this.bulldozeTimer);
             app.boostTimer = Math.max(app.boostTimer, 1.2);
             FeelFX.boostStart(false);
             SfxBank.play('lowboom_0', { gain: 0.5, rate: 0.8 });
@@ -12915,8 +13133,8 @@
           case 'dino': {
             PhysicsArena.triggerDinoUltrasonicRoar();
             const b = world.boss;
-            if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < 32) {
-              b.stunTimer = Math.max(b.stunTimer, 1.5);
+            if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < (Parts.core('dino') >= 2 ? 45 : 32)) {
+              b.stunTimer = Math.max(b.stunTimer, Parts.core('dino') >= 1 ? 2.2 : 1.5);
               if (b.life) { b.life.stallT = Math.max(b.life.stallT, 1.0); b.life.anger = 1; }
               FXPool.addFloatingText(app.lang === 'en' ? '😵 MONSTER STUNNED!' : '😵 몬스터 기절!', '#bef264');
             }
@@ -12985,6 +13203,17 @@
         this._apexCue();
         if (this.cdLeft > 0) this.cdLeft = Math.max(0, this.cdLeft - dt);
         if (this.ramTimer > 0) this.ramTimer -= dt;
+        // Horse core II: the leap lands with a shockwave that slows a nearby monster.
+        if (this.leapArmed === 1 && !PhysicsArena.grounded) this.leapArmed = 2;
+        else if (this.leapArmed === 2 && PhysicsArena.grounded) {
+          this.leapArmed = 0;
+          FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfacc15, 14);
+          const b = world.boss;
+          if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < 28) {
+            b.stunTimer = Math.max(b.stunTimer || 0, 0.7);
+            FXPool.addFloatingText(app.lang === 'en' ? '🌠 SHOCKWAVE!' : '🌠 착지 충격파!', '#fde047');
+          }
+        }
         if (this.bulldozeTimer > 0) {
           this.bulldozeTimer -= dt;
           if (Math.random() < 0.6) FXPool.spawnDriftPuff(app.px, 0.4, app.pz, 0xa855f7);
@@ -13863,10 +14092,18 @@
           return;
         }
         if (app.activeCity && app.activeCity.isBonus) {
-          const stage = app.activeCity.bonusKind === 'rings' ? RingRush : BonusEscape;
-          if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage));
+          const kind = app.activeCity.bonusKind;
+          const stage = kind === 'rings' ? RingRush : (kind === 'grandprix' ? GrandPrix : BonusEscape);
+          const go = () => { if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage)); };
+          Story.playOnce(kind === 'rings' ? 'rings' : (kind === 'grandprix' ? 'grandprix' : 'escape'), go);
           return;
         }
+        if (app.activeCity && app.activeCity.isFinal && !Story.seen('final') && !this._storyDone) {
+          this._storyDone = true;
+          Story.playOnce('final', () => this.startCity());
+          return;
+        }
+        this._storyDone = false;
         if (window.__qaSkipFlow) {
           app.phase = 'chase';
           enterBossIntroCutscene();
@@ -14564,7 +14801,7 @@
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
         const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
         app.affinityMatch = !!match;
-        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0);
+        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts();
         app.hearts = app.maxHearts;
         app.boostGauge = match ? 40 : 16;
         renderTopRightHearts();
@@ -14597,7 +14834,10 @@
           app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
         }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
-        if (!this.done() && !app.activeCity.isTutorial) { await this.start(); return; }
+        if (!this.done() && !app.activeCity.isTutorial) {
+          if (!Story.seen('opening')) { Story.playOnce('opening', () => this.start()); return; }
+          await this.start(); return;
+        }
         await launchDiveIntoCity();
       },
 
@@ -15079,6 +15319,7 @@
           SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
           try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
         }
+        if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
         const stx = d.stars || {};
         if (!app.cityStars) app.cityStars = {};
         Object.keys(stx).forEach((k) => { app.cityStars[k] = Math.max(app.cityStars[k] || 0, stx[k] || 0); });
@@ -15106,6 +15347,7 @@
           cleared: app.clearedRegions,
           stars: app.cityStars || {},
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.state : {},
+          parts: (typeof Parts !== 'undefined') ? Parts.state : {},
           records: app.records,
           lockedNext: app.lockedNextCityId || null,
           training,
@@ -15195,11 +15437,25 @@
       };
     BONUS_CITY.bonusKind = 'escape';
 
+    // Monster Grand Prix: a closed racing circuit (barriers, curbs, start gantry), 3 laps against
+    // the monsters already beaten. No traffic, no pedestrians, no damage.
+    const GP_CITY = {
+        id: 'bonus-grandprix', isBonus: true, bonusKind: 'grandprix', noOsm: true, circuit: 'gp', noTraffic: true, forceWeather: 'clear', stageSec: 170,
+        flag: '🏁', name: '보너스: 몬스터 그랑프리', nameEn: 'Bonus: Monster Grand Prix', lat: 50.437, lon: 5.971, utcOffsetH: 1,
+        heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'pine_tree',
+        groundHex: 0x4d9a2a, taxiHex: 0xef4444, busHex: 0xfacc15,
+        boss: Object.assign({}, GLOBE_CITIES[0].boss),
+        attractions: [
+          { kind: 'hansando_lighthouse', icon: '🏁', name: '그랑프리 관제탑', nameEn: 'Race Control', x: -120, z: -235 }
+        ]
+      };
+
     const SpecialStages = {
       KEY: 'globerun_special_v1',
       state: { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } },
       // Bonus stages are flown to once, after this many regular cities are cleared.
-      BONUSES: [{ city: RING_CITY, after: 4 }, { city: BONUS_CITY, after: 9 }],
+      // Three bonus stages spread over the tour: Ring Rush, Monster Grand Prix, Titan escape.
+      BONUSES: [{ city: RING_CITY, after: 3 }, { city: GP_CITY, after: 7 }, { city: BONUS_CITY, after: 11 }],
       load() {
         try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v) this.state = Object.assign({ done: {}, finalBeaten: false }, v); } catch (e) {}
         this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
@@ -15309,19 +15565,27 @@
         document.body.classList.remove('phase-bonus');
         this._hud(false);
         const r = st.result(success);
+        // Bonus stars count toward the star shop like city stars.
+        if (!app.cityStars) app.cityStars = {};
+        app.cityStars[app.activeCity.id] = Math.max(app.cityStars[app.activeCity.id] || 0, r.stars || 0);
+        savePbRecords();
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
-        showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
-        // A bonus stage scores rings or hits, not a lap time: label it as the result and drop the time BEST row.
-        const curLbl = document.getElementById('resCurLabel');
-        if (curLbl) curLbl.textContent = app.lang === 'en' ? '🏁 RESULT' : '🏁 결과';
-        const bestRow = document.getElementById('resBestRow');
-        if (bestRow) bestRow.classList.add('hidden');
-        const rules = document.getElementById('resStarRules');
-        if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
-        if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
-        const nextC = ensureLockedRandomRegion();
-        if (nextC) AutoAdvance.start(nextC, 6.5);
+        const showPoster = () => {
+          showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
+          // A bonus stage scores rings or hits, not a lap time: label it as the result and drop the time BEST row.
+          const curLbl = document.getElementById('resCurLabel');
+          if (curLbl) curLbl.textContent = app.lang === 'en' ? '🏁 RESULT' : '🏁 결과';
+          const bestRow = document.getElementById('resBestRow');
+          if (bestRow) bestRow.classList.add('hidden');
+          const rules = document.getElementById('resStarRules');
+          if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
+          if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
+          const nextC = ensureLockedRandomRegion();
+          if (nextC) AutoAdvance.start(nextC, 6.5);
+        };
+        // After the Titan escape the Titan has one more line before the result.
+        if (st === BonusEscape) Story.playOnce('escape_after', showPoster); else showPoster();
       },
 
       abort() {
@@ -15454,7 +15718,7 @@
     // breadcrumbs), so it always stays on the road and every shortcut the player finds counts.
     const BonusEscape = {
       trail: [], pIdx: 0, pFrac: 0, stun: 0, lastDrop: 0,
-      subtitle() { return app.lang === 'en' ? 'THE MONSTER IS CHASING YOU · survive the clock!' : '몬스터가 쫓아온다 · 시간 끝까지 도망쳐라!'; },
+      subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
       introSound() { StageFlow._siren(); },
 
       setup(runner) {
@@ -15472,7 +15736,7 @@
       },
       _hudHtml(gap) {
         const en = app.lang === 'en';
-        return `<span class="bh-title">💨 ${en ? 'ESCAPE!' : '탈출!'}</span><span class="bh-val">${en ? 'Monster' : '몬스터와 거리'} ${Math.max(0, Math.round(gap))}m</span>`;
+        return `<span class="bh-title">❄️ ${en ? 'ESCAPE!' : '탈출!'}</span><span class="bh-val">${en ? 'Titan' : '타이탄과 거리'} ${Math.max(0, Math.round(gap))}m</span>`;
       },
       go() { SoundStudio.playBossNitroSurge && SoundStudio.playBossNitroSurge(); },
 
@@ -15898,6 +16162,1219 @@
     };
     window.StaticBatcher = StaticBatcher;
     // =========================================================================
+    // 8K. FIRST RUN
+    //     The first city decides whether a new player keeps going, so until the
+    //     first city is conquered the game is kinder and the first win is loud:
+    //       - softer first chase (monster HP, speed, dodges, weapons, traffic)
+    //       - one last stand per run: the first time the hearts run out, the
+    //         player gets one heart back with a big "한 번 더!" call
+    //       - a full-screen "첫 정복!" celebration over the result card
+    // =========================================================================
+    const FirstRun = {
+      _lastStandUsed: false,
+
+      // True while the player has not conquered any city yet (regular chase only).
+      active() {
+        const c = app.activeCity;
+        if (!c || c.isBonus || c.isFinal) return false;
+        if (typeof TrainingRun !== 'undefined' && TrainingRun.active) return false;
+        return countClearedWorldRegions() === 0 && !((app.currentStageStep || 0) > 0);
+      },
+
+      // Applied on top of StageDifficulty for the very first city.
+      soften(d) {
+        if (!this.active()) return d;
+        return Object.assign({}, d, {
+          bossHpMult: d.bossHpMult * 0.78,
+          bossSpeedMult: d.bossSpeedMult * 0.92,
+          bossDodgeMult: d.bossDodgeMult * 0.75,
+          bossMoveCd: d.bossMoveCd * 1.25,
+          weaponCdMult: d.weaponCdMult * 1.3,
+          trafficUrban: Math.round(d.trafficUrban * 0.7),
+          trafficRural: Math.round(d.trafficRural * 0.7),
+          yieldChance: Math.min(0.98, d.yieldChance + 0.05)
+        });
+      },
+
+      // Korean object particle: 을 after a final consonant, 를 otherwise.
+      _eulReul(word) {
+        const ch = String(word || '').trim().slice(-1).charCodeAt(0);
+        if (ch >= 0xac00 && ch <= 0xd7a3) return ((ch - 0xac00) % 28) ? '을' : '를';
+        return '을(를)';
+      },
+
+      resetRun() { this._lastStandUsed = false; },
+
+      // Called when the hearts hit zero. Returns true if the run was saved.
+      tryLastStand() {
+        if (!this.active() || this._lastStandUsed || app.phase !== 'chase' || app.mode !== 'driving') return false;
+        this._lastStandUsed = true;
+        app.hearts = 1;
+        app.invulnTimer = Math.max(app.invulnTimer || 0, 2.5);
+        if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
+        this.callout(app.lang === 'en' ? 'ONE MORE TRY!' : '한 번 더!', app.lang === 'en' ? 'Hang on, finish it!' : '버텨! 끝까지 쫓아가!', '#f97316');
+        if (SoundStudio.playMissionCompleteTrill) SoundStudio.playMissionCompleteTrill();
+        return true;
+      },
+
+      // Big centred text that pops in and fades out by itself.
+      callout(title, sub, color) {
+        let el = document.getElementById('firstRunCallout');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'firstRunCallout';
+          el.innerHTML = '<div class="frc-title"></div><div class="frc-sub"></div>';
+          document.body.appendChild(el);
+        }
+        el.querySelector('.frc-title').textContent = title;
+        el.querySelector('.frc-sub').textContent = sub || '';
+        el.style.setProperty('--frc', color || '#facc15');
+        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+      },
+
+      // Confetti and a gold banner over the result card for the first conquered city.
+      celebrate(city) {
+        let el = document.getElementById('firstConquest');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'firstConquest';
+          document.body.appendChild(el);
+        }
+        const en = app.lang === 'en';
+        const name = (typeof getCityDisplayName === 'function') ? getCityDisplayName(city) : '';
+        const cols = ['#facc15', '#f97316', '#22d3ee', '#a3e635', '#f472b6', '#ffffff'];
+        let bits = '';
+        for (let i = 0; i < 70; i++) {
+          const x = Math.random() * 100, d = 1.8 + Math.random() * 1.6, delay = Math.random() * 0.6, r = Math.random() * 720 - 360;
+          bits += `<i style="left:${x.toFixed(1)}%;background:${cols[i % cols.length]};animation-duration:${d.toFixed(2)}s;animation-delay:${delay.toFixed(2)}s;--r:${r.toFixed(0)}deg"></i>`;
+        }
+        el.innerHTML = `<div class="fc-confetti">${bits}</div>
+          <div class="fc-banner"><div class="fc-flag">${city.flag || '🏁'}</div>
+          <div class="fc-title">${en ? 'FIRST CONQUEST!' : '첫 도시 정복!'}</div>
+          <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작됩니다!`}</div></div>`;
+        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+        if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); setTimeout(() => SoundStudio.playMissionCompleteTrill(), 450); }
+        clearTimeout(this._fcT);
+        this._fcT = setTimeout(() => el.classList.remove('show'), 3600);
+        el.onclick = () => el.classList.remove('show');
+      }
+    };
+    // =========================================================================
+    // 8L. STAR SHOP AND UPGRADE PARTS
+    //     Stars earned in cities and special stages buy parts:
+    //       - three shared slots (engine, body, ram), three levels each, used by every mount
+    //       - one core per mount (two levels) that changes that mount's skill
+    //     Owned parts are fitted automatically and show on the mount in 3D.
+    //     Spent stars are worked out from the owned levels, so cloud merges only keep the higher levels.
+    // =========================================================================
+    const PART_SLOTS = {
+      engine: {
+        icon: '🔥', ko: '부스터 엔진', en: 'Booster Engine', prices: [2, 3, 4],
+        lv: [
+          { ko: '최고 속도 +4%', en: 'Top speed +4%' },
+          { ko: '가속 +8%', en: 'Acceleration +8%' },
+          { ko: '부스트 게이지 충전 +15%', en: 'Boost gauge charge +15%' }
+        ],
+        lookKo: '뒤쪽 쌍발 부스터, 터보 핀, 푸른 화염', lookEn: 'Twin rear boosters, turbo fins, blue flames'
+      },
+      body: {
+        icon: '🛡️', ko: '강화 장갑', en: 'Armor Plating', prices: [2, 3, 4],
+        lv: [
+          { ko: '받는 피해 -15%', en: 'Damage taken -15%' },
+          { ko: '최대 하트 +1', en: 'Max hearts +1' },
+          { ko: '맞은 뒤 무적 +0.5초', en: '+0.5s invulnerability after a hit' }
+        ],
+        lookKo: '카본 측면 장갑, 네온 이음새, 보호막 링', lookEn: 'Carbon side armor, neon seams, shield ring'
+      },
+      ram: {
+        icon: '🔱', ko: '돌격 램', en: 'Battle Ram', prices: [2, 3, 4],
+        lv: [
+          { ko: '몬스터 타격 +10%', en: 'Monster damage +10%' },
+          { ko: '콤보 유지 시간 +30%', en: 'Combo window +30%' },
+          { ko: '콤보 3타부터 피해 +25%', en: '+25% damage from the 3rd combo hit' }
+        ],
+        lookKo: '크롬 램 바, 쐐기 스파이크, 달아오른 날', lookEn: 'Chrome ram bar, wedge spikes, glowing edge'
+      }
+    };
+
+    const PART_CORES = {
+      car: { color: 0xff5a36, prices: [2, 4],
+        lv: [{ ko: '니트로 램 지속 +1초', en: 'Nitro Ram lasts 1s longer' },
+             { ko: '니트로 중 몬스터 타격 시 재사용 대기 절반 회복', en: 'Hitting the monster during nitro refunds half the cooldown' }] },
+      bike: { color: 0x22d3ee, prices: [2, 4],
+        lv: [{ ko: '고스트 위브 3초 → 4.5초', en: 'Ghost Weave 3s → 4.5s' },
+             { ko: '통과한 차량마다 부스트 게이지 충전', en: 'Every car you phase through charges boost' }] },
+      horse: { color: 0xfacc15, prices: [2, 4],
+        lv: [{ ko: '천마 도약 재사용 대기 9초 → 7초', en: 'Sky Leap cooldown 9s → 7s' },
+             { ko: '착지 충격파로 근처 몬스터 감속', en: 'Landing shockwave slows a nearby monster' }] },
+      hippo: { color: 0xa855f7, prices: [2, 4],
+        lv: [{ ko: '불도저 돌진 3초 → 4초', en: 'Bulldozer 3s → 4s' },
+             { ko: '벽에 몰아붙인 피해 2배', en: 'Wall-slam damage x2' }] },
+      dino: { color: 0x84cc16, prices: [2, 4],
+        lv: [{ ko: '포효 기절 1.5초 → 2.2초', en: 'Roar stun 1.5s → 2.2s' },
+             { ko: '포효 범위 확대, 기절한 몬스터 받는 피해 +25%', en: 'Wider roar; stunned monsters take +25% damage' }] }
+    };
+
+    const Parts = {
+      KEY: 'globerun_parts_v1',
+      state: { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 } },
+      _base: {},
+
+      load() {
+        try {
+          const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
+          if (v) { Object.assign(this.state, v); this.state.core = Object.assign({ car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 }, v.core || {}); }
+        } catch (e) {}
+      },
+      save() {
+        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
+      },
+      merge(o) {
+        if (!o) return;
+        ['engine', 'body', 'ram'].forEach((k) => { this.state[k] = Math.max(this.state[k] || 0, o[k] || 0); });
+        Object.keys(this.state.core).forEach((k) => { this.state.core[k] = Math.max(this.state.core[k] || 0, (o.core || {})[k] || 0); });
+        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+      },
+
+      lv(slot) { return this.state[slot] || 0; },
+      core(mountId) { return (this.state.core || {})[mountId || app.mountId] || 0; },
+
+      // ---- stars ---------------------------------------------------------------------------
+      earned() { const s = app.cityStars || {}; return Object.keys(s).reduce((a, k) => a + (s[k] || 0), 0); },
+      spent() {
+        let n = 0;
+        ['engine', 'body', 'ram'].forEach((k) => { for (let i = 0; i < this.lv(k); i++) n += PART_SLOTS[k].prices[i]; });
+        Object.keys(PART_CORES).forEach((m) => { for (let i = 0; i < this.core(m); i++) n += PART_CORES[m].prices[i]; });
+        return n;
+      },
+      balance() { return Math.max(0, this.earned() - this.spent()); },
+      open() { return countClearedWorldRegions() >= 1 || this.earned() > 0; },
+
+      buy(kind, id) {
+        const isCore = kind === 'core';
+        const cur = isCore ? this.core(id) : this.lv(id);
+        const prices = isCore ? PART_CORES[id].prices : PART_SLOTS[id].prices;
+        if (cur >= prices.length) return false;
+        if (this.balance() < prices[cur]) return false;
+        if (isCore) this.state.core[id] = cur + 1; else this.state[id] = cur + 1;
+        this.save();
+        this.applyMount();
+        return true;
+      },
+
+      // ---- gameplay effects ----------------------------------------------------------------
+      // Speed and acceleration are written into MOUNTS from the untouched base values.
+      applyMount() {
+        Object.keys(MOUNTS).forEach((id) => {
+          const m = MOUNTS[id];
+          if (!this._base[id]) this._base[id] = { maxKmh: m.maxKmh, boostKmh: m.boostKmh, accel: m.accel };
+          const b = this._base[id];
+          const sp = this.lv('engine') >= 1 ? 1.04 : 1, ac = this.lv('engine') >= 2 ? 1.08 : 1;
+          m.maxKmh = Math.round(b.maxKmh * sp); m.boostKmh = Math.round(b.boostKmh * sp); m.accel = b.accel * ac;
+        });
+        this.fitAll();
+      },
+      extraHearts() { return this.lv('body') >= 2 ? 1 : 0; },
+      damageTakenMult() { return this.lv('body') >= 1 ? 0.85 : 1; },
+      extraInvuln() { return this.lv('body') >= 3 ? 0.5 : 0; },
+      bpMult() { return this.lv('engine') >= 3 ? 1.15 : 1; },
+      ramMult() {
+        let m = this.lv('ram') >= 1 ? 1.10 : 1;
+        // Dino core II: a stunned monster takes more damage.
+        const b = world.boss;
+        if (app.mountId === 'dino' && this.core('dino') >= 2 && b && b.stunTimer > 0) m *= 1.25;
+        return m;
+      },
+      comboWindowMult() { return this.lv('ram') >= 2 ? 1.3 : 1; },
+      comboLateMult(count) { return (this.lv('ram') >= 3 && count >= 3) ? 1.25 : 1; },
+
+      // Boost gauge charge: every increase is scaled once, wherever it comes from.
+      hookBoostGauge() {
+        if (this._bgHooked) return;
+        this._bgHooked = true;
+        let v = app.boostGauge || 0;
+        Object.defineProperty(app, 'boostGauge', {
+          configurable: true, enumerable: true,
+          get() { return v; },
+          set(n) {
+            const mult = Parts.bpMult();
+            if (mult !== 1 && n > v && app.mode === 'driving') n = Math.min(100, v + (n - v) * mult);
+            v = n;
+          }
+        });
+      },
+
+      // ---- 3D parts on the mounts ----------------------------------------------------------
+      _mats: null,
+      mats() {
+        if (this._mats) return this._mats;
+        const std = (c, r, m, e) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, emissive: e || 0x000000 });
+        const glow = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false });
+        this._mats = {
+          chrome: std(0xf1f5f9, 0.22, 0.7),
+          gun: std(0x334155, 0.3, 0.8),
+          carbon: std(0x111827, 0.45, 0.5),
+          orange: std(0xf97316, 0.35, 0.4, 0x7c2d12),
+          neon: new THREE.MeshBasicMaterial({ color: 0x22d3ee }),
+          hot: new THREE.MeshBasicMaterial({ color: 0xff7a1a }),
+          flame: glow(0x3b82f6, 0.5),
+          flameCore: glow(0x67e8f9, 0.55),
+          shield: glow(0x22d3ee, 0.22)
+        };
+        return this._mats;
+      },
+
+      // Torso box in the mount's own space: the largest solid mesh (car body, horse barrel, hippo belly,
+      // dino chest). Parts hang on the torso so they sit right on every mount shape.
+      _box(mount) {
+        if (mount.userData._partsBox) return mount.userData._partsBox;
+        mount.updateMatrixWorld(true);
+        const inv = new THREE.Matrix4().copy(mount.matrixWorld).invert();
+        const rider = mount.userData.rider;
+        const all = new THREE.Box3(), tmp = new THREE.Box3();
+        let best = null, bestVol = 0;
+        mount.traverse((o) => {
+          if (!o.isMesh || o.userData.isPart || o.material.type === 'MeshBasicMaterial' || o.material.transparent) return;  // skip flames and glows
+          let p = o; while (p && p !== mount) { if (p === rider) return; p = p.parent; }
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+          all.union(tmp);
+          const sz = tmp.getSize(new THREE.Vector3()), vol = sz.x * sz.y * sz.z;
+          if (vol > bestVol) { bestVol = vol; best = tmp.clone(); }
+        });
+        const id = Object.keys(mountMeshes).find((k) => mountMeshes[k] === mount);
+        // The bike has no big body: use its whole frame.
+        const torso = (id === 'bike' || !best) ? all.clone() : best;
+        if (id === 'bike') { torso.min.y = all.min.y + (all.max.y - all.min.y) * 0.3; torso.max.y = all.min.y + (all.max.y - all.min.y) * 0.75; torso.min.x = -0.34; torso.max.x = 0.34; }
+        if (id === 'horse') { torso.min.z = -1.2; torso.max.z = 1.22; }  // the barrel mesh is shorter than the horse body
+        const out = { torso, all };
+        mount.userData._partsBox = out;
+        return out;
+      },
+
+      fitAll() { if (typeof mountMeshes !== 'undefined') Object.keys(mountMeshes).forEach((id) => this.fit(mountMeshes[id], id)); },
+
+      // Builds the parts kit for one mount from the owned levels (rebuilt after every purchase).
+      fit(mount, mountId) {
+        if (!mount) return;
+        const old = mount.userData.partsKit;
+        if (old) { mount.remove(old); }
+        const kit = new THREE.Group(); kit.userData.isPart = true;
+        const M = this.mats(), B = this._box(mount), T = B.torso;
+        const w = T.max.x - T.min.x, h = T.max.y - T.min.y, len = T.max.z - T.min.z;
+        const cx = (T.max.x + T.min.x) / 2, cy = (T.max.y + T.min.y) / 2, cz = (T.max.z + T.min.z) / 2;
+        const s = Math.max(0.7, Math.min(1.5, (w + h) / 2.4));    // part scale from torso size
+        const add = (geo, mat, x, y, z, rx, ry, rz, parent) => {
+          const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0);
+          m.userData.isPart = true; (parent || kit).add(m); return m;
+        };
+        kit.userData.flames = []; kit.userData.cores = []; kit.userData.rings = [];
+
+        // Engine: twin rear boosters -> turbo fins on the boosters -> blue flame plumes.
+        const eng = this.lv('engine');
+        if (eng >= 1) {
+          [-1, 1].forEach((side) => {
+            const pod = new THREE.Group(); pod.userData.isPart = true;
+            pod.position.set(cx + side * w * 0.32, cy + h * 0.08, T.min.z + 0.12 * s); kit.add(pod);
+            add(new THREE.CylinderGeometry(0.16 * s, 0.2 * s, 0.6 * s, 16), M.gun, 0, 0, 0.12 * s, Math.PI / 2, 0, 0, pod);
+            add(new THREE.CylinderGeometry(0.205 * s, 0.205 * s, 0.1 * s, 16), M.orange, 0, 0, 0.3 * s, Math.PI / 2, 0, 0, pod);
+            add(new THREE.TorusGeometry(0.18 * s, 0.035 * s, 8, 18), M.chrome, 0, 0, -0.18 * s, 0, 0, 0, pod);
+            add(new THREE.CircleGeometry(0.15 * s, 16), M.neon, 0, 0, -0.19 * s, 0, Math.PI, 0, pod);
+            if (eng >= 2) {
+              const fin = add(new THREE.BoxGeometry(0.04 * s, 0.32 * s, 0.42 * s), M.carbon, side * 0.05 * s, 0.26 * s, 0.08 * s, 0.25, 0, side * 0.25, pod);
+              add(new THREE.BoxGeometry(0.045 * s, 0.035 * s, 0.43 * s), M.neon, 0, 0.16 * s, 0, 0, 0, 0, fin);
+            }
+            if (eng >= 3) {
+              kit.userData.flames.push(add(new THREE.ConeGeometry(0.15 * s, 0.95 * s, 14, 1, true), M.flame, 0, 0, -0.66 * s, -Math.PI / 2, 0, 0, pod));
+              kit.userData.flames.push(add(new THREE.ConeGeometry(0.07 * s, 0.55 * s, 10, 1, true), M.flameCore, 0, 0, -0.45 * s, -Math.PI / 2, 0, 0, pod));
+            }
+          });
+        }
+
+        // Body: carbon side armor with a neon seam -> chrome shoulder guards -> shield ring.
+        const body = this.lv('body');
+        if (body >= 1) {
+          [-1, 1].forEach((side) => {
+            const plate = add(new THREE.BoxGeometry(0.07 * s, h * 0.34, len * 0.5), M.carbon, T.max.x * side + side * 0.03 * s, cy, cz, 0, 0, side * 0.12);
+            add(new THREE.BoxGeometry(0.075 * s, 0.035 * s, len * 0.48), M.neon, side * 0.005, h * 0.07, 0, 0, 0, 0, plate);
+            add(new THREE.BoxGeometry(0.075 * s, h * 0.08, len * 0.12), M.orange, side * 0.005, -h * 0.06, len * 0.15, 0, 0, 0, plate);
+          });
+        }
+        if (body >= 2) {
+          [-1, 1].forEach((side) => {
+            add(new THREE.SphereGeometry(0.2 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.chrome, T.max.x * side * 0.85, T.max.y - 0.02, T.max.z - len * 0.22, 0, 0, side * -0.5);
+          });
+        }
+        if (body >= 3) {
+          const ring = add(new THREE.TorusGeometry(Math.max(w, len) * 0.62, 0.03 * s, 8, 48), M.shield, cx, B.all.min.y + 0.08, cz, Math.PI / 2);
+          ring.userData.spin = 'z'; kit.userData.rings.push(ring);
+        }
+
+        // Ram: chrome ram bar on the torso front -> wedge spikes -> red-hot spike tips.
+        const ram = this.lv('ram');
+        if (ram >= 1) {
+          const ry = cy - h * 0.12, rz = T.max.z + 0.08 * s;
+          add(new THREE.CylinderGeometry(0.06 * s, 0.06 * s, w * 0.92, 12), M.chrome, cx, ry, rz, 0, 0, Math.PI / 2);
+          [-1, 1].forEach((side) => add(new THREE.BoxGeometry(0.08 * s, 0.08 * s, 0.22 * s), M.gun, cx + side * w * 0.3, ry, rz - 0.1 * s));
+          if (ram >= 2) {
+            [-1, 0, 1].forEach((k) => {
+              add(new THREE.ConeGeometry(0.09 * s, 0.4 * s, 10), M.chrome, cx + k * w * 0.27, ry, rz + 0.2 * s, Math.PI / 2);
+              if (ram >= 3) add(new THREE.ConeGeometry(0.045 * s, 0.16 * s, 8), M.hot, cx + k * w * 0.27, ry, rz + 0.36 * s, Math.PI / 2);
+            });
+          }
+        }
+
+        // Core: a crystal in the mount's colour, pulsing; core II adds an orbiting ring.
+        const cl = this.core(mountId);
+        if (cl >= 1) {
+          const col = PART_CORES[mountId].color;
+          const cMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.2, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.92 });
+          const ky = T.max.y + 0.2 * s, kz = T.min.z + len * 0.2;
+          add(new THREE.CylinderGeometry(0.12 * s, 0.16 * s, 0.1 * s, 12), M.gun, cx, ky - 0.17 * s, kz);
+          add(new THREE.TorusGeometry(0.2 * s, 0.03 * s, 8, 20), M.chrome, cx, ky, kz);
+          kit.userData.cores.push(add(new THREE.OctahedronGeometry(0.15 * s, 0), cMat, cx, ky, kz));
+          kit.userData.cores.push(add(new THREE.SphereGeometry(0.25 * s, 14, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }), cx, ky, kz));
+          if (cl >= 2) {
+            const orbit = add(new THREE.TorusGeometry(0.31 * s, 0.018 * s, 6, 32), new THREE.MeshBasicMaterial({ color: col }), cx, ky, kz, 1.1, 0, 0.4);
+            orbit.userData.spin = 'y'; kit.userData.rings.push(orbit);
+          }
+        }
+
+        mount.add(kit);
+        mount.userData.partsKit = kit;
+      },
+
+      // Pulse cores, spin rings, size the flames with speed and boost.
+      update(dt) {
+        if (typeof mountMeshes === 'undefined') return;
+        const t = performance.now() * 0.001;
+        const boost = (app.boostTimer > 0 || app.superDashTimer > 0) ? 1 : 0;
+        const spd = Math.min(1, Math.abs(app.speed || 0) / 50);
+        Object.keys(mountMeshes).forEach((id) => {
+          const kit = mountMeshes[id] && mountMeshes[id].userData.partsKit;
+          if (!kit || !mountMeshes[id].visible) return;
+          kit.userData.cores.forEach((c, i) => {
+            c.rotation.y += dt * 1.8;
+            const k = 1 + Math.sin(t * 4 + i) * 0.08;
+            c.scale.setScalar(i % 2 ? k * 1.05 : k);
+          });
+          kit.userData.rings.forEach((r) => { if (r.userData.spin === 'z') r.rotation.z += dt * 0.6; else r.rotation.y += dt * 2.4; });
+          const f = 0.35 + spd * 0.5 + boost * 0.9 + Math.sin(t * 30) * 0.06;
+          kit.userData.flames.forEach((fl) => { fl.scale.set(1, Math.max(0.2, f), 1); });
+        });
+      }
+    };
+    Parts.load();
+
+    // ---------------------------------------------------------------------------------------
+    // Star garage: shop screen with a turntable preview of the chosen mount wearing its parts.
+    const StarShop = {
+      mountId: 'car', _r: null, _scene: null, _cam: null, _obj: null, _raf: 0, _spin: 0, _pop: 0,
+
+      syncButton() {
+        const t = document.getElementById('shopStarText');
+        if (t) t.textContent = String(Parts.balance());
+        const b = document.getElementById('shopBtn');
+        if (b) { b.classList.toggle('opacity-60', !Parts.open()); b.classList.toggle('warp-pill-glow', Parts.open() && Parts.balance() >= 2); }
+      },
+
+      open() {
+        SoundStudio.unlock(); SoundStudio.playUiTick();
+        if (!Parts.open()) {
+          FirstRun.callout(app.lang === 'en' ? 'LOCKED' : '잠겨 있어요', app.lang === 'en' ? 'Conquer your first city to open the garage.' : '첫 도시를 정복하면 정비소가 열려요.', '#facc15');
+          return;
+        }
+        this.mountId = app.mountId || 'car';
+        document.getElementById('shopModal').classList.remove('hidden');
+        this.render();
+        this._startPreview();
+      },
+      close() {
+        SoundStudio.playUiTick();
+        document.getElementById('shopModal').classList.add('hidden');
+        cancelAnimationFrame(this._raf); this._raf = 0;
+        this.syncButton();
+      },
+
+      render() {
+        const en = app.lang === 'en';
+        document.getElementById('shopBalance').textContent = String(Parts.balance());
+        const row = document.getElementById('shopMountRow');
+        row.innerHTML = Object.keys(PART_CORES).map((id) => `<button type="button" data-m="${id}" class="${id === this.mountId ? 'on' : ''}">${MOUNTS[id].emoji}${Parts.core(id) ? `<i>${'◆'.repeat(Parts.core(id))}</i>` : ''}</button>`).join('');
+        row.querySelectorAll('button').forEach((b) => b.onclick = () => { SoundStudio.playUiTick(); this.mountId = b.dataset.m; this.render(); this._buildPreview(); });
+
+        const item = (kind, id, icon, name, prices, level, effects, look) => {
+          const max = level >= prices.length, price = max ? 0 : prices[level];
+          const can = !max && Parts.balance() >= price;
+          const next = max ? (en ? 'MAX: all upgrades fitted' : '최대 단계: 모두 장착') : (en ? `Next: ${effects[level].en}` : `다음: ${effects[level].ko}`);
+          return `<div class="shop-item wood-subslot ${max ? 'maxed' : ''}">
+            <div class="si-icon">${icon}</div>
+            <div class="si-main"><div class="si-name">${name}<span class="si-pips">${prices.map((_, i) => `<b class="${i < level ? 'on' : ''}"></b>`).join('')}</span></div>
+              <div class="si-next">${next}</div>${look ? `<div class="si-look">${look}</div>` : ''}</div>
+            <button type="button" class="si-buy ${max ? '' : 'gold-btn'}" data-kind="${kind}" data-id="${id}" ${can ? '' : 'disabled'}>${max ? 'MAX' : `⭐ ${price}`}</button></div>`;
+        };
+        document.getElementById('shopSlots').innerHTML = ['engine', 'body', 'ram'].map((k) => {
+          const d = PART_SLOTS[k];
+          return item('slot', k, d.icon, en ? d.en : d.ko, d.prices, Parts.lv(k), d.lv, en ? d.lookEn : d.lookKo);
+        }).join('');
+        const sk = MOUNT_SKILLS[this.mountId], cd = PART_CORES[this.mountId];
+        document.getElementById('shopCoreTitle').textContent = en ? `${MOUNTS[this.mountId].emoji} CORE · changes ${sk.en}` : `${MOUNTS[this.mountId].emoji} 전용 코어 · ${sk.ko} 강화`;
+        document.getElementById('shopCore').innerHTML = item('core', this.mountId, '💎', en ? `${sk.en} Core` : `${sk.ko} 코어`, cd.prices, Parts.core(this.mountId), cd.lv, '');
+        document.querySelectorAll('#shopModal .si-buy').forEach((b) => b.onclick = () => this.buy(b.dataset.kind, b.dataset.id));
+      },
+
+      buy(kind, id) {
+        if (!Parts.buy(kind, id)) { SoundStudio.playBoostEmptyClick(); return; }
+        SoundStudio.playUiConfirmSweep();
+        if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.4 });
+        const f = document.getElementById('shopFitFlash');
+        f.textContent = app.lang === 'en' ? 'FITTED!' : '장착 완료!';
+        f.classList.remove('show'); void f.offsetWidth; f.classList.add('show');
+        this._pop = 1;
+        this.render(); this._buildPreview(); this.syncButton();
+      },
+
+      _startPreview() {
+        const cv = document.getElementById('shopPreview');
+        if (!this._r) {
+          try { this._r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); } catch (e) { return; }
+          this._r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+          this._r.outputEncoding = THREE.sRGBEncoding;
+          this._scene = new THREE.Scene();
+          this._scene.add(new THREE.HemisphereLight(0xfff7e6, 0x3b1704, 1.0));
+          const key = new THREE.DirectionalLight(0xffffff, 1.2); key.position.set(3, 5, 4); this._scene.add(key);
+          const rim = new THREE.DirectionalLight(0x67e8f9, 0.8); rim.position.set(-4, 3, -5); this._scene.add(rim);
+          const disc = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 0.18, 40), new THREE.MeshStandardMaterial({ color: 0x2a1407, roughness: 0.6, metalness: 0.2 }));
+          disc.position.y = -0.09; this._scene.add(disc);
+          const glowRing = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.04, 8, 64), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+          glowRing.rotation.x = Math.PI / 2; glowRing.position.y = 0.01; this._scene.add(glowRing);
+          this._cam = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+        }
+        this._buildPreview();
+        const loop = () => {
+          if (document.getElementById('shopModal').classList.contains('hidden')) return;
+          const w = cv.clientWidth, h = cv.clientHeight;
+          if (w && h && (cv.width !== Math.round(w * this._r.getPixelRatio()) || cv.height !== Math.round(h * this._r.getPixelRatio()))) { this._r.setSize(w, h, false); this._cam.aspect = w / h; this._cam.updateProjectionMatrix(); }
+          this._spin += 0.012;
+          if (this._obj) {
+            this._obj.rotation.y = this._spin;
+            this._pop = Math.max(0, this._pop - 0.05);
+            this._obj.scale.setScalar(this._baseScale * (1 + Math.sin(this._pop * Math.PI) * 0.12));
+          }
+          Parts.update(1 / 60);
+          if (this._obj && this._obj.userData.partsKit) this._animateKit(this._obj.userData.partsKit);
+          this._r.render(this._scene, this._cam);
+          this._raf = requestAnimationFrame(loop);
+        };
+        cancelAnimationFrame(this._raf); this._raf = requestAnimationFrame(loop);
+      },
+
+      _animateKit(kit) {
+        const t = performance.now() * 0.001;
+        kit.userData.cores.forEach((c, i) => { c.rotation.y += 0.03; c.scale.setScalar(1 + Math.sin(t * 4 + i) * 0.08); });
+        kit.userData.rings.forEach((r) => { if (r.userData.spin === 'z') r.rotation.z += 0.01; else r.rotation.y += 0.04; });
+        kit.userData.flames.forEach((fl) => fl.scale.set(1, 0.9 + Math.sin(t * 30) * 0.08, 1));
+      },
+
+      _buildPreview() {
+        if (!this._scene) return;
+        if (this._obj) this._scene.remove(this._obj);
+        const src = mountMeshes[this.mountId];
+        if (!src) return;
+        Parts.fit(src, this.mountId);
+        const o = src.clone(true);
+        o.visible = true; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
+        // The clone shares the kit's userData lists; point them at the cloned meshes.
+        const kit = o.children.find((c) => c.userData && c.userData.isPart && c.type === 'Group');
+        if (kit) {
+          const ud = { flames: [], cores: [], rings: [] };
+          const srcKit = src.userData.partsKit;
+          srcKit.children.forEach((child, idx) => {
+            const cc = kit.children[idx];
+            if (srcKit.userData.flames.includes(child)) ud.flames.push(cc);
+            if (srcKit.userData.cores.includes(child)) ud.cores.push(cc);
+            if (srcKit.userData.rings.includes(child)) ud.rings.push(cc);
+          });
+          kit.userData = Object.assign({ isPart: true }, ud);
+          o.userData = Object.assign({}, o.userData, { partsKit: kit });
+        }
+        const box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3());
+        this._baseScale = 3.4 / Math.max(size.x, size.z, size.y);
+        o.scale.setScalar(this._baseScale);
+        const b2 = new THREE.Box3().setFromObject(o);
+        o.position.y = -b2.min.y;
+        this._obj = o; this._scene.add(o);
+        const hgt = b2.max.y - b2.min.y;
+        this._cam.position.set(0, hgt * 0.55 + 1.1, 5.4);
+        this._cam.lookAt(0, hgt * 0.45, 0);
+      }
+    };
+    // Generated by tools/story/export_js.py from tools/story/story_lines.py. Do not edit by hand.
+    const STORY_SCENES = {
+      "opening": [
+        {
+          "id": "op1",
+          "sp": "narrator",
+          "en": "Deep under the Antarctic ice, something woke up.",
+          "ko": "남극의 얼음 깊은 곳에서 무언가가 깨어났다."
+        },
+        {
+          "id": "op2",
+          "sp": "narrator",
+          "en": "The Cryo Core sent its cold light across the world.",
+          "ko": "크라이오 코어는 차가운 빛을 온 세계로 쏘아 보냈다."
+        },
+        {
+          "id": "op3",
+          "sp": "narrator",
+          "en": "Wherever it landed, the city's own landmarks turned into monsters.",
+          "ko": "빛이 닿은 도시마다 상징물이 괴물로 변해 거리를 부수기 시작했다."
+        },
+        {
+          "id": "op4",
+          "sp": "echo",
+          "en": "Racer, this is Echo. Every monster carries a shard of the Core. Chase them down and bring the shards home!",
+          "ko": "레이서, 여기는 에코예요. 괴물마다 코어 조각이 들어 있어요. 쫓아가서 조각을 되찾아 와요!"
+        }
+      ],
+      "rings": [
+        {
+          "id": "rg1",
+          "sp": "echo",
+          "en": "Three shards, and they're humming. Something in the Pacific is calling them.",
+          "ko": "조각 세 개가 울리고 있어요. 태평양 어딘가에서 부르고 있어요."
+        },
+        {
+          "id": "rg2",
+          "sp": "echo",
+          "en": "Rings of pure Core energy over Hawaii. Fly through as many as you can!",
+          "ko": "하와이 해안에 코어 에너지 고리가 떠올랐어요. 최대한 많이 통과해요!"
+        },
+        {
+          "id": "rg3",
+          "sp": "narrator",
+          "en": "Every ring makes the racer a little stronger.",
+          "ko": "고리를 지날 때마다 레이서는 조금씩 강해진다."
+        }
+      ],
+      "grandprix": [
+        {
+          "id": "gp1",
+          "sp": "narrator",
+          "en": "Freed from the Core, the defeated monsters were not done yet.",
+          "ko": "코어에서 풀려난 괴물들은 아직 승부가 끝나지 않았다고 했다."
+        },
+        {
+          "id": "gp2",
+          "sp": "echo",
+          "en": "They want a real race. Three laps, no shortcuts. Show them who's fastest!",
+          "ko": "진짜 레이스를 원해요. 지름길 없이 세 바퀴. 누가 제일 빠른지 보여 줘요!"
+        },
+        {
+          "id": "gp3",
+          "sp": "narrator",
+          "en": "The Monster Grand Prix begins!",
+          "ko": "몬스터 그랑프리, 시작!"
+        }
+      ],
+      "escape": [
+        {
+          "id": "es1",
+          "sp": "titan",
+          "en": "Little racer. Those shards belong to me.",
+          "ko": "작은 레이서여. 그 조각들은 내 것이다."
+        },
+        {
+          "id": "es2",
+          "sp": "echo",
+          "en": "That's the Cryo Titan itself! You can't beat it yet. Run!",
+          "ko": "크라이오 타이탄 본체예요! 아직은 못 이겨요. 도망쳐요!"
+        },
+        {
+          "id": "es3",
+          "sp": "narrator",
+          "en": "Survive. Keep the shards. Live to fight another day.",
+          "ko": "버텨라. 조각을 지켜라. 다음 싸움을 위해."
+        }
+      ],
+      "escape_after": [
+        {
+          "id": "es4",
+          "sp": "titan",
+          "en": "Run, then. I will wait for you at the bottom of the world.",
+          "ko": "도망쳐라. 세상의 끝에서 기다리겠다."
+        }
+      ],
+      "final": [
+        {
+          "id": "fn1",
+          "sp": "echo",
+          "en": "All fifteen shards. This is it. We're going to Antarctica.",
+          "ko": "조각 열다섯 개가 다 모였어요. 이제 남극으로 가요."
+        },
+        {
+          "id": "fn2",
+          "sp": "titan",
+          "en": "You came. Then let the cold take you.",
+          "ko": "왔구나. 그렇다면 얼어붙어라."
+        }
+      ],
+      "ending": [
+        {
+          "id": "ed1",
+          "sp": "narrator",
+          "en": "The Titan fell, and the Core's light turned warm again.",
+          "ko": "타이탄이 쓰러지고, 코어의 빛이 다시 따뜻해졌다."
+        },
+        {
+          "id": "ed2",
+          "sp": "narrator",
+          "en": "One by one, the landmarks came home.",
+          "ko": "상징물들이 하나둘 제자리로 돌아왔다."
+        },
+        {
+          "id": "ed3",
+          "sp": "echo",
+          "en": "You did it, racer. The whole world is cheering for you!",
+          "ko": "해냈어요, 레이서. 온 세상이 당신을 응원하고 있어요!"
+        },
+        {
+          "id": "ed4",
+          "sp": "narrator",
+          "en": "Until the next race.",
+          "ko": "다음 레이스에서 다시 만나요."
+        }
+      ]
+    };
+    // =========================================================================
+    // 8N. STORY PLAYER ("The Cryo Core")
+    //     Comic-panel cutscenes between stages: one image, one spoken line and a subtitle per
+    //     panel, a slow pan on the image, tap to go on, SKIP to leave. Each scene plays once per
+    //     save (replays later stay skippable). Art lives in assets/story/<id>.webp and voice in
+    //     assets/voice/story_<id>_0.mp3; until they exist the panel falls back to a painted card.
+    // =========================================================================
+    const Story = {
+      KEY: 'globerun_story_v1',
+      seenMap: null, active: false, scene: null, idx: 0, done: null, _timer: 0, _src: null,
+      SCENE_LOOK: {
+        opening: { bg: 'linear-gradient(160deg,#0b1f3a,#123e6b 55%,#67e8f9)', icon: '🧊' },
+        rings: { bg: 'linear-gradient(160deg,#0e7490,#22d3ee 55%,#fde68a)', icon: '💍' },
+        grandprix: { bg: 'linear-gradient(160deg,#7c2d12,#ea580c 55%,#fde047)', icon: '🏁' },
+        escape: { bg: 'linear-gradient(160deg,#1e1b4b,#4338ca 55%,#bae6fd)', icon: '❄️' },
+        escape_after: { bg: 'linear-gradient(160deg,#1e1b4b,#312e81 60%,#93c5fd)', icon: '❄️' },
+        final: { bg: 'linear-gradient(160deg,#0f172a,#1e3a8a 50%,#f0abfc)', icon: '🇦🇶' },
+        ending: { bg: 'linear-gradient(160deg,#7c2d12,#f59e0b 55%,#fef3c7)', icon: '🎆' }
+      },
+      SPEAKER: { narrator: { ko: '내레이션', en: 'NARRATOR', c: '#fde68a' }, echo: { ko: '에코', en: 'ECHO', c: '#67e8f9' }, titan: { ko: '크라이오 타이탄', en: 'CRYO TITAN', c: '#c4b5fd' } },
+
+      _load() {
+        if (this.seenMap) return;
+        try { this.seenMap = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.seenMap = {}; }
+      },
+      seen(scene) { this._load(); return !!this.seenMap[scene]; },
+      _mark(scene) { this._load(); this.seenMap[scene] = 1; try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} },
+
+      // Plays a scene the first time only, then calls next(). Test and QA runs skip it.
+      playOnce(scene, next) {
+        if (this.seen(scene) || window.__qaSkipFlow || window.__qaSkipPick || !STORY_SCENES[scene]) { next && next(); return; }
+        this.play(scene, next);
+      },
+
+      play(scene, next) {
+        this._mark(scene);
+        this.scene = scene; this.idx = 0; this.done = next || null; this.active = true;
+        let el = document.getElementById('storyPlayer');
+        if (!el) {
+          el = document.createElement('div'); el.id = 'storyPlayer';
+          el.innerHTML = '<div class="sp-art"><img alt=""><div class="sp-card"><div class="sp-icon"></div></div></div>' +
+            '<div class="sp-sub"><div class="sp-who"></div><div class="sp-line"></div><div class="sp-dots"></div></div>' +
+            '<button type="button" class="sp-skip gold-btn"></button>';
+          document.body.appendChild(el);
+          el.addEventListener('click', (e) => { if (e.target.closest('.sp-skip')) return; this.next(); });
+          el.querySelector('.sp-skip').addEventListener('click', (e) => { e.stopPropagation(); this.end(); });
+        }
+        el.querySelector('.sp-skip').textContent = app.lang === 'en' ? 'SKIP ▶▶' : '건너뛰기 ▶▶';
+        el.classList.remove('hidden');
+        SoundStudio.duckMusic && SoundStudio.duckMusic(0.45, 2);
+        this._show();
+      },
+
+      _show() {
+        const list = STORY_SCENES[this.scene], p = list[this.idx];
+        const el = document.getElementById('storyPlayer'), en = app.lang === 'en';
+        const look = this.SCENE_LOOK[this.scene] || this.SCENE_LOOK.opening;
+        const art = el.querySelector('.sp-art'), img = art.querySelector('img'), card = art.querySelector('.sp-card');
+        card.style.background = look.bg; card.querySelector('.sp-icon').textContent = look.icon;
+        art.classList.remove('has-img');
+        img.onload = () => art.classList.add('has-img');
+        img.onerror = () => art.classList.remove('has-img');
+        img.src = `./assets/story/${p.id}.webp`;
+        art.classList.remove('pan'); void art.offsetWidth; art.classList.add('pan');
+        art.style.setProperty('--pan-x', (this.idx % 2 ? -1 : 1) * 2 + '%');
+        const sp = this.SPEAKER[p.sp] || this.SPEAKER.narrator;
+        const who = el.querySelector('.sp-who'); who.textContent = en ? sp.en : sp.ko; who.style.color = sp.c;
+        el.querySelector('.sp-line').textContent = en ? p.en : p.ko;
+        el.querySelector('.sp-dots').innerHTML = list.map((_, i) => `<i class="${i === this.idx ? 'on' : ''}"></i>`).join('');
+        el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');
+        this._voice(p);
+      },
+
+      // Voice if the clip exists; the panel moves on by itself when the line is over.
+      _voice(p) {
+        clearTimeout(this._timer);
+        this._stopVoice();
+        const key = `story_${p.id}`;
+        const clip = HQVoice.manifest && HQVoice.manifest[key] && HQVoice.manifest[key][0];
+        const readMs = Math.max(3200, (app.lang === 'en' ? p.en : p.ko).length * 110);
+        const wait = clip ? (clip.dur * 1000 + 1300) : readMs;
+        this._timer = setTimeout(() => this.next(), wait);
+        if (!clip || SoundStudio.muted || !SoundStudio.sfxOn) return;
+        SoundStudio.unlock();
+        HQVoice._load(`${key}_0`).then((buf) => {
+          if (!buf || !this.active || STORY_SCENES[this.scene][this.idx] !== p || !SoundStudio.ctx) return;
+          const ctx = SoundStudio.ctx, s = ctx.createBufferSource(); s.buffer = buf;
+          const g = ctx.createGain(); g.gain.value = 1.1;
+          s.connect(g).connect(SoundStudio.voiceBus || SoundStudio.sfxGain);
+          s.start(ctx.currentTime + 0.05);
+          this._src = s;
+          SoundStudio.duckMusic && SoundStudio.duckMusic(0.4, buf.duration + 0.3);
+        });
+      },
+      _stopVoice() { if (this._src) { try { this._src.stop(); } catch (e) {} this._src = null; } },
+
+      next() {
+        if (!this.active) return;
+        SoundStudio.playUiTick && SoundStudio.playUiTick();
+        if (this.idx < STORY_SCENES[this.scene].length - 1) { this.idx++; this._show(); return; }
+        this.end();
+      },
+
+      end() {
+        if (!this.active) return;
+        this.active = false;
+        clearTimeout(this._timer); this._stopVoice();
+        const el = document.getElementById('storyPlayer');
+        if (el) el.classList.add('hidden');
+        const cb = this.done; this.done = null;
+        if (cb) cb();
+      }
+    };
+    // =========================================================================
+    // 8O. MONSTER GRAND PRIX (bonus stage after 7 cities)
+    //     A real racing circuit instead of open streets: red-white barriers and curbs, a start
+    //     gantry with lights, grandstands, three laps. The rivals are the monsters already beaten;
+    //     they follow the racing line, brake for corners, pick lanes and fight back when passed.
+    //     Barriers keep everyone on track (no shortcuts), contact pushes but never costs hearts.
+    // =========================================================================
+    const GP_HALF_W = 12;
+    const GP_LAPS = 3;
+
+    // Closed Catmull-Rom spline through hand-placed points: a 2 km circuit with a long start
+    // straight, a fast right sweeper, a hairpin, esses and a chicane back onto the straight.
+    function gpCenterline() {
+      if (gpCenterline._c) return gpCenterline._c;
+      const P = [[-260, -170], [-60, -170], [160, -170], [290, -140], [345, -60], [330, 40], [285, 110], [225, 150], [170, 120], [175, 55], [130, 10], [60, 30], [10, 90], [-60, 120], [-140, 95], [-190, 140], [-260, 170], [-330, 130], [-350, 40], [-310, -20], [-345, -80], [-330, -150]];
+      const n = P.length, out = [];
+      const cr = (a, b, c, d, t, i) => 0.5 * ((2 * b[i]) + (-a[i] + c[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (-a[i] + 3 * b[i] - 3 * c[i] + d[i]) * t * t * t);
+      for (let i = 0; i < n; i++) {
+        const a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], d = P[(i + 2) % n];
+        for (let k = 0; k < 8; k++) { const t = k / 8; out.push({ x: cr(a, b, c, d, t, 0), z: -cr(a, b, c, d, t, 1) }); }
+      }
+      gpCenterline._c = out;
+      return out;
+    }
+
+    const GrandPrix = {
+      active: false, line: null, segS: null, L: 0, racers: [], decor: null, lights: [],
+      pIdx: 0, pLap: 0, pProg: 0, finished: false, place: 0, finishOrder: [], wrongT: 0, wallCd: 0, lastLapShown: 0,
+
+      subtitle() { return app.lang === 'en' ? 'MONSTER GRAND PRIX · 3 laps, finish first!' : '몬스터 그랑프리 · 3바퀴, 1등으로 들어와라!'; },
+      introSound() { if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.35, rate: 0.9 }); },
+
+      // ---- track geometry ------------------------------------------------------------------
+      _prep() {
+        const line = gpCenterline();
+        this.line = line;
+        const N = line.length;
+        this.segS = new Float32Array(N + 1);
+        this.tan = []; this.nrm = []; this.curv = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          const a = line[i], b = line[(i + 1) % N];
+          const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
+          this.segS[i + 1] = this.segS[i] + l;
+          this.tan.push({ x: dx / l, z: dz / l });
+          this.nrm.push({ x: dz / l, z: -dx / l });   // right-hand normal
+        }
+        this.L = this.segS[N];
+        // Corner speed per node from the local radius, then braking zones backwards.
+        const vmax = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          const a = line[(i - 1 + N) % N], b = line[i], c = line[(i + 1) % N];
+          const ab = Math.hypot(b.x - a.x, b.z - a.z), bc = Math.hypot(c.x - b.x, c.z - b.z), ca = Math.hypot(a.x - c.x, a.z - c.z);
+          const area = Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2;
+          const R = area > 1e-3 ? (ab * bc * ca) / (4 * area) : 9999;
+          this.curv[i] = 1 / R;
+          vmax[i] = Math.min(999, Math.sqrt(48 * R));
+        }
+        for (let pass = 0; pass < 2; pass++) {
+          for (let i = N - 1; i >= 0; i--) {
+            const j = (i + 1) % N, ds = this.segS[i + 1] - this.segS[i];
+            vmax[i] = Math.min(vmax[i], Math.sqrt(vmax[j] * vmax[j] + 2 * 26 * ds));
+          }
+        }
+        this.vmax = vmax;
+      },
+
+      // Point on the line at distance s (wraps), plus lateral offset.
+      _at(s, lat) {
+        const L = this.L, N = this.line.length;
+        s = ((s % L) + L) % L;
+        let lo = 0, hi = N - 1;
+        while (lo < hi) { const m = (lo + hi + 1) >> 1; if (this.segS[m] <= s) lo = m; else hi = m - 1; }
+        const i = lo, f = (s - this.segS[i]) / Math.max(0.01, this.segS[i + 1] - this.segS[i]);
+        const a = this.line[i], b = this.line[(i + 1) % N], t = this.tan[i], n = this.nrm[i];
+        return { x: a.x + (b.x - a.x) * f + n.x * (lat || 0), z: a.z + (b.z - a.z) * f + n.z * (lat || 0), i, yaw: Math.atan2(t.x, t.z), vmax: this.vmax[i] };
+      },
+
+      // Nearest point on the line to (x, z), searching around a hint index. Returns s and lateral offset.
+      _project(x, z, hint) {
+        const N = this.line.length;
+        let best = 1e18, bi = hint, bf = 0;
+        for (let k = -12; k <= 12; k++) {
+          const i = ((hint + k) % N + N) % N, a = this.line[i], t = this.tan[i];
+          const l = this.segS[i + 1] - this.segS[i];
+          const f = Math.max(0, Math.min(1, ((x - a.x) * t.x + (z - a.z) * t.z) / l));
+          const px = a.x + t.x * l * f, pz = a.z + t.z * l * f, d = (x - px) * (x - px) + (z - pz) * (z - pz);
+          if (d < best) { best = d; bi = i; bf = f; }
+        }
+        const a = this.line[bi], n = this.nrm[bi], t = this.tan[bi], l = this.segS[bi + 1] - this.segS[bi];
+        const lat = (x - (a.x + t.x * l * bf)) * n.x + (z - (a.z + t.z * l * bf)) * n.z;
+        return { i: bi, s: this.segS[bi] + l * bf, lat };
+      },
+
+      // ---- set dressing ------------------------------------------------------------------------
+      _buildDecor() {
+        const g = new THREE.Group(); g.name = 'gpDecor';
+        const N = this.line.length;
+        const box = new THREE.BoxGeometry(1, 1, 1);
+        // Barriers: low walls on both sides, red and white blocks.
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, vertexColors: false });
+        const walls = new THREE.InstancedMesh(box, wallMat, N * 2);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+        const red = new THREE.Color(0xdc2626), white = new THREE.Color(0xf8fafc), blue = new THREE.Color(0x2563eb);
+        let k = 0;
+        for (let i = 0; i < N; i++) {
+          const a = this.line[i], b = this.line[(i + 1) % N], n = this.nrm[i], l = this.segS[i + 1] - this.segS[i];
+          [-1, 1].forEach((side) => {
+            const off = (GP_HALF_W + 2.6) * side;
+            pos.set((a.x + b.x) / 2 + n.x * off, 0.55, (a.z + b.z) / 2 + n.z * off);
+            q.setFromAxisAngle(up, Math.atan2(this.tan[i].x, this.tan[i].z));
+            sc.set(0.9, 1.1, l + 0.6);
+            m4.compose(pos, q, sc); walls.setMatrixAt(k, m4);
+            walls.setColorAt(k, (i % 2) ? red : white);
+            k++;
+          });
+        }
+        walls.instanceMatrix.needsUpdate = true; if (walls.instanceColor) walls.instanceColor.needsUpdate = true;
+        g.add(walls);
+        // Curbs on the inside and outside of every real corner.
+        const curbCount = [];
+        for (let i = 0; i < N; i++) if (this.curv[i] > 1 / 90) curbCount.push(i);
+        const curbs = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), curbCount.length * 2);
+        k = 0;
+        curbCount.forEach((i) => {
+          const a = this.line[i], b = this.line[(i + 1) % N], n = this.nrm[i], l = this.segS[i + 1] - this.segS[i];
+          [-1, 1].forEach((side) => {
+            const off = (GP_HALF_W - 0.6) * side;
+            pos.set((a.x + b.x) / 2 + n.x * off, 0.09, (a.z + b.z) / 2 + n.z * off);
+            q.setFromAxisAngle(up, Math.atan2(this.tan[i].x, this.tan[i].z));
+            sc.set(1.4, 0.12, l + 0.2);
+            m4.compose(pos, q, sc); curbs.setMatrixAt(k, m4); curbs.setColorAt(k, (i % 2) ? red : white); k++;
+          });
+        });
+        curbs.instanceMatrix.needsUpdate = true; if (curbs.instanceColor) curbs.instanceColor.needsUpdate = true;
+        g.add(curbs);
+        // Start/finish: checkered strip, gantry with five lights, banner.
+        const s0 = this._at(0, 0);
+        const yaw = s0.yaw;
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32;
+        const cx = cv.getContext('2d');
+        for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { cx.fillStyle = (x + y) % 2 ? '#111' : '#fff'; cx.fillRect(x * 16, y * 16, 16, 16); }
+        const chk = new THREE.Mesh(new THREE.PlaneGeometry(GP_HALF_W * 2, 3), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
+        chk.rotation.set(-Math.PI / 2, 0, yaw + Math.PI / 2); chk.position.set(s0.x, 0.06, s0.z); g.add(chk);
+        const gantry = new THREE.Group(); gantry.position.set(s0.x, 0, s0.z); gantry.rotation.y = yaw;
+        const steel = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 });
+        [-1, 1].forEach((side) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.8, 9, 0.8), steel); p.position.set(side * (GP_HALF_W + 2), 4.5, 0); gantry.add(p); });
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(GP_HALF_W * 2 + 5, 1.6, 1), steel); beam.position.y = 8.6; gantry.add(beam);
+        const bcv = document.createElement('canvas'); bcv.width = 512; bcv.height = 64;
+        const bx = bcv.getContext('2d'); bx.fillStyle = '#dc2626'; bx.fillRect(0, 0, 512, 64); bx.fillStyle = '#fff'; bx.font = 'bold 40px "Russo One", sans-serif'; bx.textAlign = 'center'; bx.fillText('MONSTER GRAND PRIX', 256, 46);
+        const banner = new THREE.Mesh(new THREE.PlaneGeometry(GP_HALF_W * 2 + 4, 2.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bcv) }));
+        banner.position.set(0, 10.6, -0.55); banner.rotation.y = Math.PI; gantry.add(banner);  // faces the cars coming to the line
+        const banner2 = banner.clone(); banner2.position.z = 0.55; banner2.rotation.y = 0; gantry.add(banner2);
+        this.lights = [];
+        for (let i = 0; i < 5; i++) {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), new THREE.MeshBasicMaterial({ color: 0x1f2937 }));
+          m.position.set((i - 2) * 1.4, 8.6, -0.6); gantry.add(m); this.lights.push(m);
+        }
+        g.add(gantry);
+        // Grandstands along the start straight with a colourful crowd.
+        const stand = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 });
+        const crowdCols = [0xef4444, 0xfacc15, 0x22d3ee, 0xa3e635, 0xf472b6, 0xffffff, 0x60a5fa];
+        const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.9, 0.7), new THREE.MeshStandardMaterial({ color: 0xffffff }), 3 * 4 * 40);
+        k = 0;
+        [-120, -10, 100].forEach((sOff, si) => {
+          const p = this._at(sOff, -(GP_HALF_W + 9));
+          const st = new THREE.Group(); st.position.set(p.x, 0, p.z); st.rotation.y = p.yaw;
+          for (let r = 0; r < 4; r++) {
+            const step = new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 40), stand);
+            step.position.set(-r * 2.2, 0.6 + r * 1.2, 0); st.add(step);
+          }
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(11, 0.4, 42), new THREE.MeshStandardMaterial({ color: si === 1 ? 0xdc2626 : 0xf8fafc }));
+          roof.position.set(-3.4, 7.6, 0); st.add(roof);
+          g.add(st);
+          st.updateMatrixWorld(true);
+          for (let r = 0; r < 4; r++) for (let c = 0; c < 40; c++) {
+            const lp = new THREE.Vector3(-r * 2.2, 1.75 + r * 1.2, -19 + c * 0.97).applyMatrix4(st.matrixWorld);
+            m4.makeTranslation(lp.x, lp.y, lp.z); crowd.setMatrixAt(k, m4);
+            crowd.setColorAt(k, new THREE.Color(crowdCols[(r * 7 + c * 3 + si) % crowdCols.length])); k++;
+          }
+        });
+        crowd.count = k; crowd.instanceMatrix.needsUpdate = true; if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
+        g.add(crowd); this.crowd = crowd;
+        // Tyre stacks on the outside of the hairpin and the chicane.
+        const tyreMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+        let tyres = 0;
+        for (let i = 0; i < N && tyres < 60; i++) {
+          if (this.curv[i] < 1 / 40) continue;
+          const sideOut = Math.sign(this._turnSign(i)) || 1;
+          for (let h = 0; h < 3; h++) {
+            const t = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.28, 6, 12), tyreMat);
+            const p = this._at(this.segS[i], -sideOut * (GP_HALF_W + 4.2));
+            t.rotation.x = Math.PI / 2; t.position.set(p.x, 0.3 + h * 0.5, p.z); g.add(t);
+          }
+          tyres++;
+        }
+        return g;
+      },
+      _turnSign(i) {
+        const N = this.line.length, a = this.tan[(i - 1 + N) % N], b = this.tan[i];
+        return a.x * b.z - a.z * b.x;
+      },
+
+      // ---- racers -----------------------------------------------------------------------------
+      _pickRivals() {
+        const beaten = GLOBE_CITIES.filter((c) => app.clearedRegions[c.id]);
+        const pool = (beaten.length >= 2 ? beaten : GLOBE_CITIES).slice(-5);
+        while (pool.length < 5) pool.push(GLOBE_CITIES[pool.length]);
+        return pool.slice(0, 5);
+      },
+
+      setup() {
+        this.active = true; this.finished = false; this.finishOrder = []; this.wrongT = 0; this.wallCd = 0; this.lastLapShown = 0;
+        this._prep();
+        if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
+        this.decor = this._buildDecor();
+        cityWorldGroup.add(this.decor);
+        // Grid: two columns, 9 m rows behind the line. The player starts third (row 2, left).
+        const slots = [];
+        for (let r = 0; r < 3; r++) [-4.6, 4.6].forEach((lat) => slots.push({ s: -10 - r * 11 - (lat > 0 ? 5 : 0), lat }));
+        const playerSlot = 2;
+        this.racers = [];
+        const rivals = this._pickRivals();
+        let ri = 0;
+        slots.forEach((slot, idx) => {
+          if (idx === playerSlot) return;
+          const city = rivals[ri++];
+          const mesh = CityBossFactory.buildBoss3D(city.boss);
+          const ud = mesh.userData || {};
+          ['bossArrow', 'bossSkyPillar', 'bossSkyCore', 'bossGroundRing'].forEach((k2) => { if (ud[k2]) ud[k2].visible = false; });
+          const bb = new THREE.Box3().setFromObject(mesh), sz = bb.getSize(new THREE.Vector3());
+          mesh.scale.multiplyScalar(5.2 / Math.max(1, sz.z, sz.x));
+          cityWorldGroup.add(mesh);
+          const p = this._at(slot.s, slot.lat);
+          const r = { city, mesh, spec: city.boss, s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, skill: [1.03, 0.99, 0.96, 0.94, 0.91][ri - 1] || 0.95, x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i };
+          mesh.position.set(p.x, 0.04, p.z); mesh.rotation.y = p.yaw;
+          try { BossLife.attach(r); } catch (e) { r.life = null; }
+          this.racers.push(r);
+        });
+        const ps = this._at(slots[playerSlot].s, slots[playerSlot].lat);
+        app.px = ps.x; app.pz = ps.z; app.heading = ps.yaw; app.speed = 0;
+        PhysicsArena.vx = PhysicsArena.vz = 0;
+        const pr0 = this._project(app.px, app.pz, ps.i);
+        // Behind the line the projection wraps to the end of the loop: that is lap -1.
+        this.pIdx = pr0.i; this.pLap = pr0.s > this.L / 2 ? -1 : 0; this.pProg = this.pLap * this.L + pr0.s; this.pLat = pr0.lat;
+        BonusRunner.setHud(this._hudHtml());
+      },
+
+      go() {
+        this.lights.forEach((l) => l.material.color.setHex(0x22c55e));
+        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.4, rate: 1.2 });
+      },
+
+      // ---- per frame ----------------------------------------------------------------------------
+      update(dt, running) {
+        if (!this.active) return;
+        // Start lights follow the countdown: one more red each beat, all green on GO.
+        if (!running) {
+          const lit = BonusRunner.phase === 'count' ? Math.min(5, (BonusRunner.countStep + 1) * 2 - 1) : 0;
+          this.lights.forEach((l, i) => l.material.color.setHex(i < lit ? 0xef4444 : 0x1f2937));
+        }
+        const now = performance.now() * 0.001;
+        this._trackPlayer(dt, running);
+        const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
+        this.racers.forEach((r) => this._driveRacer(r, dt, running, ref, now));
+        if (running) this._ranking();
+        if (this.crowd && Math.random() < 0.3) this.crowd.position.y = Math.abs(Math.sin(now * 9)) * 0.12;
+        BonusRunner.setHud(this._hudHtml(), this.wrongT > 1.2);
+      },
+
+      _trackPlayer(dt, running) {
+        const pr = this._project(app.px, app.pz, this.pIdx);
+        const N = this.line.length;
+        // Lap counting: crossing the line forward adds a lap, backwards takes it away.
+        if (this.pIdx > N - 15 && pr.i < 15) this.pLap++;
+        else if (this.pIdx < 15 && pr.i > N - 15) this.pLap--;
+        this.pIdx = pr.i; this.pLat = pr.lat;
+        this.pProg = this.pLap * this.L + pr.s;
+        // Wrong-way warning.
+        const t = this.tan[pr.i], fwd = Math.sin(app.heading) * t.x + Math.cos(app.heading) * t.z;
+        if (running && app.speed > 8 && fwd < -0.3) this.wrongT += dt; else this.wrongT = Math.max(0, this.wrongT - dt * 2);
+        if (!running || this.finished) return;
+        const lap = Math.floor(this.pProg / this.L) + 1;
+        if (lap > this.lastLapShown && lap >= 2 && lap <= GP_LAPS) {
+          this.lastLapShown = lap;
+          const en = app.lang === 'en';
+          FirstRun.callout(lap === GP_LAPS ? (en ? 'FINAL LAP!' : '마지막 바퀴!') : `LAP ${lap}/${GP_LAPS}`, '', lap === GP_LAPS ? '#f97316' : '#facc15');
+          SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
+        }
+        if (this.pProg >= GP_LAPS * this.L) {
+          this.finished = true;
+          this.finishOrder.push('player');
+          this.place = this.finishOrder.length;
+          setTimeout(() => { if (BonusRunner.active === this) BonusRunner.finish(true); }, 900);
+        }
+      },
+
+      // Barriers: the car is pushed back onto the track and loses some speed. Runs after physics.
+      afterPhysics(dt) {
+        if (!this.active || this.pLat == null) return;
+        if (this.wallCd > 0) this.wallCd -= dt;
+        const pr = this._project(app.px, app.pz, this.pIdx), lim = GP_HALF_W + 1.4;
+        if (Math.abs(pr.lat) > lim) {
+          const n = this.nrm[pr.i], over = Math.abs(pr.lat) - lim, sg = Math.sign(pr.lat);
+          app.px -= n.x * over * sg; app.pz -= n.z * over * sg;
+          const vn = PhysicsArena.vx * n.x + PhysicsArena.vz * n.z;
+          if (vn * sg > 0) { PhysicsArena.vx -= n.x * vn * 1.3; PhysicsArena.vz -= n.z * vn * 1.3; }
+          if (this.wallCd <= 0 && Math.abs(app.speed) > 12) {
+            this.wallCd = 0.5;
+            app.speed *= 0.82;
+            FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px + n.x * sg, 0.8, app.pz + n.z * sg, 0xdc2626, 0xf8fafc, 4);
+            SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.5, false);
+            FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.25);
+          }
+        }
+        // Contact with rivals: shove apart, trade a little speed, no damage.
+        this.racers.forEach((r) => {
+          const dx = app.px - r.x, dz = app.pz - r.z, d = Math.hypot(dx, dz);
+          if (d < 4.4 && d > 0.01) {
+            const push = (4.4 - d) / 2, ux = dx / d, uz = dz / d;
+            app.px += ux * push; app.pz += uz * push;
+            r.lat -= (ux * this.nrm[r.idx].x + uz * this.nrm[r.idx].z) * push;
+            if (r.bumpCd <= 0) {
+              r.bumpCd = 0.6;
+              const ahead = (r.s > this.pProg);
+              r.v *= ahead ? 0.92 : 1.0; app.speed *= ahead ? 0.97 : 0.95;
+              FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px - ux * 2, 1, app.pz - uz * 2, 0xfacc15, 0xffffff, 3);
+              SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);
+            }
+          }
+        });
+      },
+
+      _driveRacer(r, dt, running, ref, now) {
+        if (r.bumpCd > 0) r.bumpCd -= dt;
+        if (running && !r.done) {
+          const here = this._at(r.s, 0);
+          const look = this._at(r.s + 25 + r.v * 0.6, 0);
+          // Speed: the slower of the corner here and the corner ahead, scaled to the player's mount.
+          const scale = ref / 70;
+          let want = Math.min(here.vmax, look.vmax) * scale * r.skill;
+          want = Math.min(want, ref * 1.06 * r.skill);
+          // Keep the race together: ease off when far ahead of the player, push when far behind.
+          const gap = r.s - this.pProg;
+          if (gap > 90) want *= 0.9; else if (gap < -90) want *= 1.12; else if (gap < -30) want *= 1.05;
+          if (this.finished) want *= 0.85;
+          const acc = want > r.v ? 13 : 24;
+          r.v += Math.max(-acc * dt, Math.min(acc * dt, want - r.v));
+          // Lanes: drift to the inside of the next corner, dodge a racer right ahead.
+          const turn = this._turnSign(look.i);
+          let laneT = Math.abs(this.curv[look.i]) > 1 / 120 ? -Math.sign(turn) * 6 : r.laneT;
+          const blockers = this.racers.concat([{ s: this.pProg, lat: this.pLat || 0, isP: true }]);
+          blockers.forEach((o) => {
+            if (o === r) return;
+            const ds = (o.s - r.s);
+            if (ds > 0 && ds < 14 && Math.abs((o.lat || 0) - r.lat) < 4.5) laneT = (o.lat || 0) > 0 ? (o.lat || 0) - 6.5 : (o.lat || 0) + 6.5;
+          });
+          laneT = Math.max(-GP_HALF_W + 2.5, Math.min(GP_HALF_W - 2.5, laneT));
+          r.lat += Math.max(-5 * dt, Math.min(5 * dt, laneT - r.lat));
+          r.s += r.v * dt;
+          if (r.s >= GP_LAPS * this.L && !r.done) { r.done = true; this.finishOrder.push(r); }
+        } else if (r.done) {
+          r.v = Math.max(0, r.v - 10 * dt); r.s += r.v * dt;
+        }
+        const p = this._at(r.s, r.lat);
+        r.idx = p.i;
+        let dy = p.yaw - r.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+        r.yaw += dy * Math.min(1, dt * 8);
+        r.x = p.x; r.z = p.z;
+        r.mesh.position.set(p.x, 0.04, p.z); r.mesh.rotation.y = r.yaw;
+        if (r.life) { try { BossLife.animate(r, dt, now); } catch (e) { r.life = null; } }
+        if (r.mesh.userData.wheels) r.mesh.userData.wheels.forEach((w) => { w.rotation.x += r.v * dt * 0.8; });
+        if (r.v > 30 && Math.random() < 0.05) FXPool.spawnDriftPuff(p.x - Math.sin(r.yaw) * 3, 0.3, p.z - Math.cos(r.yaw) * 3, 0xe5e7eb);
+      },
+
+      _ranking() {
+        const all = this.racers.map((r) => ({ prog: r.done ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf(r) : r.s, p: false }));
+        all.push({ prog: this.finished ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf('player') : this.pProg, p: true });
+        all.sort((a, b) => b.prog - a.prog);
+        this.pos = all.findIndex((x) => x.p) + 1;
+      },
+
+      _hudHtml() {
+        const en = app.lang === 'en';
+        const lap = Math.max(1, Math.min(GP_LAPS, Math.floor(Math.max(0, this.pProg) / Math.max(1, this.L)) + 1));
+        const pos = this.pos || 3, n = this.racers.length + 1;
+        const ord = en ? (['', '1st', '2nd', '3rd'][pos] || `${pos}th`) : `${pos}위`;
+        const wrong = this.wrongT > 1.2 ? `<span class="bh-val" style="color:#fecaca">${en ? '⚠ WRONG WAY' : '⚠ 역주행!'}</span>` : '';
+        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${wrong}`;
+      },
+
+      result(success) {
+        const en = app.lang === 'en';
+        this._ranking();
+        const place = this.finished ? this.place : this.pos || 6;
+        const stars = place === 1 ? 3 : (place === 2 ? 2 : (place === 3 ? 1 : 0));
+        const ord = en ? (['', '1st', '2nd', '3rd'][place] || `${place}th`) : `${place}위`;
+        return {
+          stars,
+          stamp: place === 1 ? (en ? 'CHAMPION!' : '우승!') : (stars ? (en ? 'PODIUM!' : '시상대!') : (en ? 'NICE RACE' : '좋은 경기!')),
+          value: `🏁 ${ord}${this.finished ? '' : (en ? ' (time up)' : ' (시간 종료)')}`,
+          note: place === 1 ? (en ? '🏆 Grand Prix champion! Spend the stars in the garage.' : '🏆 그랑프리 챔피언! 별로 정비소에서 파츠를 사세요.') : (en ? 'The podium earns stars for the garage.' : '시상대에 오르면 정비소에서 쓸 별을 받아요.'),
+          rules: en ? ['Finish 3rd or better', 'Finish 2nd or better', 'Win the race'] : ['3위 안에 들기', '2위 안에 들기', '1위로 우승'],
+          reward: null
+        };
+      },
+
+      cleanup() {
+        this.active = false;
+        this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
+        this.racers = [];
+        if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
+        this.decor = null; this.pLat = null;
+      }
+    };
+    // =========================================================================
     // 9. GlobeRun v6 MASTER LOOP:
     //    - Villain Rampage Demo -> Hero Mount Signature Roar (`부르릉!`)
     //    - 3D Globe Lever Light + Translucent Halo Circle + Hover Tooltips
@@ -16057,6 +17534,7 @@
       const cnt = countClearedWorldRegions();
       const el = document.getElementById('worldTourCountText');
       if (el) el.textContent = `${cnt} / ${GLOBE_CITIES.length}`;
+      if (typeof StarShop !== 'undefined') StarShop.syncButton();
       const btn = document.getElementById('worldTourProgressBtn');
       if (btn) {
         btn.classList.toggle('warp-pill-glow', cnt >= GLOBE_CITIES.length);
@@ -16608,7 +18086,7 @@
         // The final battle ends the tour; clearing the last regular city leads to it instead.
         if (app.activeCity && app.activeCity.isFinal) {
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
-          openGrandEndingCreditsModal();
+          Story.playOnce('ending', openGrandEndingCreditsModal);
           return;
         }
       }
@@ -16616,6 +18094,7 @@
       app.mode = 'stageClear';
       if (p) {
         showResultPoster(p.stars, p.stamp, p.title, p.curVal, p.deltaMsg, true);
+        if (p.first && typeof FirstRun !== 'undefined') FirstRun.celebrate(app.activeCity);
         ResultBrief.show('win');
       }
       if (p && app.lastRunWon) {
@@ -16692,6 +18171,7 @@
       app.lastRunWon = true;
 
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
+      const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
@@ -16734,7 +18214,8 @@
         title: `${app.activeCity.flag} ${bTitle}`,
         curVal: fmtSec(clearSec),
         deltaMsg: isNew ? d.newBest : d.clearTag,
-        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`
+        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`,
+        first: firstConquest
       };
 
       // Launch 4-Act Matrix Bullet-Time Highlight Finale (5.65s): Pre-Impact Charge -> 300-deg Bullet-Time Freeze -> 50-Part Shatter -> MISSION COMPLETE!
@@ -16759,6 +18240,7 @@
     function onHeartsZeroFinishRun() {
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
+      if (typeof FirstRun !== 'undefined' && FirstRun.tryLastStand()) return;
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -16858,6 +18340,7 @@
     }
 
     function placePlayerOnStartingStreet() {
+      if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
       let bestScore = Infinity;
@@ -16883,7 +18366,7 @@
       const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
       const cityMatch = !!(affM && affM[0] === app.mountId);
       const perkHearts = (typeof SpecialStages !== 'undefined' && app.activeCity && !app.activeCity.isTutorial) ? (SpecialStages.perks().hearts || 0) : 0;
-      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts;
+      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0);
       app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
@@ -17976,6 +19459,7 @@
     };
 
     function presentFrame(rawDt) {
+      Parts.update(rawDt || 0.016);
       TensionFX.update(rawDt || 0.016);
       const dt = rawDt || 0.016;
       const slow = (PhysicsArena.hitStopTimer > 0) ? 0.12 : ((app.reflexSlowTimer > 0) ? 0.36 : 1);
@@ -19060,6 +20544,7 @@
       }
 
       PhysicsArena.stepPhysics(dt, mount, steer, env);
+      if (GrandPrix.active) GrandPrix.afterPhysics(dt);
       if (app.mode !== 'driving') return;
 
       const kmh = Math.max(0, Math.round(Math.abs(app.speed) / KMH_TO_MPS));
@@ -19383,6 +20868,8 @@
       SparkFX.init(scene);
 
       playerRoot = buildPlayerMountsGroup();
+      Parts.hookBoostGauge();
+      Parts.applyMount();
       playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = true; });
       playerRoot.visible = false;
       scene.add(playerRoot);
@@ -19444,6 +20931,10 @@
         }
       });
 
+      document.getElementById('shopBtn').addEventListener('click', () => StarShop.open());
+      document.getElementById('shopCloseBtn').addEventListener('click', () => StarShop.close());
+      document.getElementById('shopModal').addEventListener('click', (e) => { if (e.target.id === 'shopModal') StarShop.close(); });
+      StarShop.syncButton();
       document.getElementById('worldTourProgressBtn').addEventListener('click', () => {
         SoundStudio.unlock();
         SoundStudio.playUiTick();
