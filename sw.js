@@ -1,4 +1,4 @@
-const CACHE_NAME = 'globerun-hersoft-6bfd9a019d';
+const CACHE_NAME = 'globerun-hersoft-7a67f206cf';
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -306,8 +306,10 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  // Config and voice manifest: network first so edits show up on the next load.
-  if (url.pathname.endsWith('/firebase-config.js') || url.pathname.endsWith('/manifest.json')) {
+  // The game page, config and voice manifest: network first, so a new deploy shows up on the very next load
+  // (cache only when offline). Everything else stays cache-first for speed.
+  const isPage = event.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
+  if (isPage || url.pathname.endsWith('/firebase-config.js') || url.pathname.endsWith('/manifest.json')) {
     event.respondWith(fetch(event.request).then((res) => {
       if (res && res.status === 200) { const copy = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(event.request, copy)); }
       return res;

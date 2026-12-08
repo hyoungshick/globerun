@@ -45,7 +45,7 @@
         const cueEl = document.getElementById('openingSkillCue');
         if (cueEl) cueEl.classList.add('hidden');
         const touchUi = CoachTutorial.isTouch();
-        if (startEdge && startEdge.len >= 50) {
+        if (startEdge && startEdge.len >= 50 && !(app.activeCity && app.activeCity.isTutorial)) {
           const ux = startEdge.dx / startEdge.len, uz = startEdge.dz / startEdge.len;
           const bDist = Math.min(startEdge.len * 0.4, 34);
           const bx = app.px + ux * bDist, bz = app.pz + uz * bDist;
@@ -55,7 +55,7 @@
         } else {
           this.boostDone = true;
         }
-        if (app.activeCity && app.activeCity.isTutorial) return;
+        if (app.activeCity && app.activeCity.isTutorial) return;  // tutorial: no pads or ramps on the road
         const avoid = (world.items || []).map((it) => ({ x: it.x, z: it.z, r: 14 }));
         if (this.boostPad) avoid.push({ x: this.boostPad.x, z: this.boostPad.z, r: 80 });
         const spots = scatterRoadSpots(12, 95, 120, 31, avoid);

@@ -139,6 +139,16 @@
         for (let i = 0; i < ids.length; i++) rawEdges.push({ a: ids[i], b: ids[(i + 1) % ids.length], halfW: GP_HALF_W, name: 'Grand Prix Circuit', isBridge: false, surface: 'asphalt', isNarrow: false });
         return { nodes, rawEdges, buildings: [] };
       }
+      if (!kind) {
+        // Tutorial: one very wide oval and an open field inside. Nothing crosses it, nothing to get lost in.
+        const ids = [];
+        for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+          ids.push(add(Math.sign(c) * Math.pow(Math.abs(c), 0.6) * 260, Math.sign(sn) * Math.pow(Math.abs(sn), 0.6) * 170));
+        }
+        for (let i = 0; i < ids.length; i++) rawEdges.push({ a: ids[i], b: ids[(i + 1) % ids.length], halfW: 18, name: 'Training Oval', isBridge: false, surface: 'asphalt', isNarrow: false });
+        return { nodes, rawEdges, buildings: [] };
+      }
       const loop = [];
       // Tutorial loop; the final battle and the bonus escape use wider circuits.
       const RX = kind === 'bonus' ? 420 : (kind === 'final' ? 330 : (kind === 'rings' ? 300 : 240)), RZ = kind === 'bonus' ? 290 : (kind === 'final' ? 240 : (kind === 'rings' ? 200 : 170)), N = kind ? 24 : 16;
@@ -1539,7 +1549,7 @@
       // Mystery boxes are spread over the whole region by road length (stratified sampling with
       // a minimum gap), so they never bunch up on the starting road.
       // Bonus stages have no item boxes: only the boost pads and jump ramps.
-      const dynamicBoxCount = city.isBonus ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
+      const dynamicBoxCount = (city.isBonus || city.isTutorial) ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
       const boxSpots = scatterRoadSpots(dynamicBoxCount, 24, 55, 7);
       boxSpots.forEach((sp, k) => {
         const lat = sp.edge.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, sp.edge.halfW * 0.32));
@@ -1921,7 +1931,7 @@
         });
       }
 
-      buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, cityWorldGroup);
+      if (!city.noWater) buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, cityWorldGroup);
       buildCityLandmarkAttractions(city, attractionsList, cityWorldGroup, rawNodes, rawEdges);
 
       world.nodes = rawNodes.map((n) => ({ id: n.id, x: n.x, z: n.z, adj: [] }));
@@ -2135,8 +2145,8 @@
 
       if (city.isTutorial) {
         // Woodland all around the circuit so the training ground reads as open countryside.
-        for (let i = 0; i < 900; i++) {
-          const a = i * 2.39996, r = 60 + Math.sqrt(i / 900) * 520;
+        for (let i = 0; i < 700; i++) {
+          const a = i * 2.39996, r = 330 + Math.sqrt(i / 700) * 300;   // only outside the oval
           rawTreeCandidates.unshift({ x: Math.cos(a) * r + ((i * 37) % 11) - 5, z: Math.sin(a) * r + ((i * 53) % 13) - 6 });
         }
       }

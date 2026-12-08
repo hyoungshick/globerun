@@ -1912,6 +1912,27 @@
         ctx.stroke();
       });
 
+      // Ring Rush: every ring still to collect shows as a gold dot; the nearest one is pinned to the
+      // edge with a pulse when it is off the map, so the next ring is always easy to find.
+      if (typeof RingRush !== 'undefined' && BonusRunner.active === RingRush) {
+        let near = null, nd = Infinity;
+        const lim = half - 8, pulse = 1 + Math.sin(performance.now() * 0.012) * 0.25;
+        RingRush.rings.forEach((r) => {
+          if (r.got) return;
+          const rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale, d = Math.hypot(rx, rz);
+          if (d < nd) { nd = d; near = { rx, rz, d }; }
+          if (d > lim) return;
+          ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(rx, rz, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        });
+        if (near) {
+          let { rx, rz } = near;
+          if (near.d > lim) { rx = rx / near.d * lim; rz = rz / near.d * lim; }
+          ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.arc(rx, rz, 6.5 * pulse, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+
       if (world.boss && !world.boss.defeated) {
         let bx = (world.boss.x - app.px) * scale;
         let bz = (world.boss.z - app.pz) * scale;
@@ -2080,6 +2101,84 @@
         app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * a;
         app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * a;
       },
+    };
+
+    // Falling into deep water: a splash and sink, then the car is visibly carried back through the air to
+    // the nearest road (a glowing ring marks where it lands), lands with a ring burst and blinks for a moment.
+    const WaterRescue = {
+      t: 0, from: null, to: null, ring: null,
+      SINK: 0.55, FLY: 0.95,
+      start(env) {
+        app.mode = 'respawning';
+        this.t = 0;
+        this.from = { x: app.px, z: app.pz, h: app.heading };
+        // Closest point on any road (not bridges), so the car comes back right next to where it fell in.
+        let e = null, bestD = Infinity, bestT = 0.5;
+        world.edges.forEach((ed) => {
+          if (ed.isBridge) return;
+          let t = ((app.px - ed.ax) * ed.dx + (app.pz - ed.az) * ed.dz) / ed.lenSq;
+          t = Math.max(0.05, Math.min(0.95, t));
+          const d = Math.hypot(app.px - (ed.ax + ed.dx * t), app.pz - (ed.az + ed.dz * t));
+          if (d < bestD) { bestD = d; e = ed; bestT = t; }
+        });
+        let x = app.px, z = app.pz, h = app.heading;
+        if (e) {
+          const t = bestT;
+          x = e.ax + e.dx * t; z = e.az + e.dz * t;
+          h = Math.atan2(e.dx, e.dz);
+          // Face along the road in the direction we were going.
+          if (Math.cos(h - app.heading) < 0) h += Math.PI;
+        }
+        this.to = { x, z, h };
+        this.FLY = Math.max(0.8, Math.min(1.8, 0.8 + Math.hypot(x - app.px, z - app.pz) / 150));  // longer trips fly a little slower
+        SoundStudio.playSplash();
+        FXPool.spawnShockwave(app.px, 0.1, app.pz, 0x7dd3fc, 7);
+        FXPool.spawnBurst(app.px, 0.6, app.pz, 0xe0f2fe, 30);
+        FXPool.addFloatingText(app.lang === 'en' ? '💦 SPLASH!' : '💦 풍덩!', '#7dd3fc');
+        // Landing marker on the road.
+        if (!this.ring) {
+          this.ring = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.4, 40), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+          this.ring.rotation.x = -Math.PI / 2;
+        }
+        this.ring.position.set(x, 0.08, z); this.ring.visible = true;
+        if (this.ring.parent !== cityWorldGroup) cityWorldGroup.add(this.ring);
+        app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = PhysicsArena.vLat = 0;
+      },
+      update(dt) {
+        this.t += dt;
+        const pulse = 1 + Math.sin(this.t * 12) * 0.12;
+        if (this.ring) { this.ring.scale.setScalar(pulse); this.ring.material.opacity = 0.6 + Math.sin(this.t * 12) * 0.3; }
+        if (this.t < this.SINK) {
+          // Sink with bubbles.
+          app.py = -this.t * 2.2;
+          if (Math.random() < 0.5) FXPool.spawnDriftPuff(this.from.x + (Math.random() - 0.5) * 2, 0.2, this.from.z + (Math.random() - 0.5) * 2, 0xe0f2fe);
+        } else {
+          // Carried back along an arc to the road, turning to face along it.
+          const k = Math.min(1, (this.t - this.SINK) / this.FLY), e = k * k * (3 - 2 * k);
+          app.px = this.from.x + (this.to.x - this.from.x) * e;
+          app.pz = this.from.z + (this.to.z - this.from.z) * e;
+          app.py = Math.sin(k * Math.PI) * 6 - (1 - k) * 0.4 * (1 - Math.min(1, k * 4));
+          let dh = this.to.h - this.from.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+          app.heading = this.from.h + dh * e;
+          if (Math.random() < 0.6) FXPool.spawnDriftPuff(app.px, app.py + 0.6, app.pz, 0x67e8f9);
+          if (k >= 1) this.land();
+        }
+        playerRoot.position.set(app.px, app.py, app.pz);
+        playerRoot.rotation.y = app.heading;
+      },
+      land() {
+        app.px = this.to.x; app.pz = this.to.z; app.heading = this.to.h;
+        app.py = 0.0; app.waterSubmergeOffset = 0; PhysicsArena.vy = 0; PhysicsArena.grounded = true;
+        app.speed = 12.0;
+        PhysicsArena.vx = Math.sin(app.heading) * app.speed;
+        PhysicsArena.vz = Math.cos(app.heading) * app.speed;
+        PhysicsArena.vLat = 0;
+        app.invulnTimer = Math.max(app.invulnTimer || 0, 1.5);
+        FXPool.spawnShockwave(app.px, 0.15, app.pz, 0x67e8f9, 9);
+        SoundStudio.playJumpSpring && SoundStudio.playJumpSpring();
+        if (this.ring) this.ring.visible = false;
+        app.mode = 'driving';
+      }
     };
 
     function presentFrame(rawDt) {
@@ -2694,26 +2793,7 @@
 
       if (app.mode === 'respawning') {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 1.0);
-        app.respawnTimer -= dt;
-        app.py += dt * 1.6;
-        playerRoot.position.set(app.px, app.py, app.pz);
-        if (app.respawnTimer <= 0) {
-          const env = queryEnvironmentAt(app.px, app.pz);
-          const safeE = env.nearestEdge || world.edges[0];
-          if (safeE) {
-            let t = ((app.px - safeE.ax) * safeE.dx + (app.pz - safeE.az) * safeE.dz) / safeE.lenSq;
-            t = Math.max(0.1, Math.min(0.9, t));
-            app.px = safeE.ax + safeE.dx * t;
-            app.pz = safeE.az + safeE.dz * t;
-            app.heading = Math.atan2(safeE.dx, safeE.dz);
-          }
-          app.py = 0.0; app.waterSubmergeOffset = 0; PhysicsArena.vy = 0; PhysicsArena.grounded = true;
-          app.speed = 12.0;
-          PhysicsArena.vx = Math.sin(app.heading) * app.speed;
-          PhysicsArena.vz = Math.cos(app.heading) * app.speed;
-          PhysicsArena.vLat = 0;
-          app.mode = 'driving';
-        }
+        WaterRescue.update(dt);
         presentFrame(rawDt);
         return;
       }
@@ -2790,10 +2870,27 @@
       if (app.mountId !== 'hippo' && !skimWater && !env.onBridge && env.waterDepth >= 2.45 && app.py <= 0.18) {
         PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.7);
         if (app.mode !== 'driving') return;
-        app.mode = 'respawning';
-        app.respawnTimer = 0.48;
-        SoundStudio.playSplash();
+        WaterRescue.start(env);
         return;
+      }
+      // Shore guard: shallow water near the bank pushes the car back to the road instead of letting it
+      // sink, so a small slip off a waterfront road does not cost a heart. Jumps and dashes still fly over.
+      if (app.mountId !== 'hippo' && !skimWater && !env.onBridge && env.waterDepth >= 1.25 && app.py <= 0.18 && env.nearestEdge) {
+        const e = env.nearestEdge;
+        let t = ((app.px - e.ax) * e.dx + (app.pz - e.az) * e.dz) / e.lenSq; t = Math.max(0, Math.min(1, t));
+        const rx = e.ax + e.dx * t - app.px, rz = e.az + e.dz * t - app.pz, rd = Math.hypot(rx, rz) || 1;
+        const ux = rx / rd, uz = rz / rd;
+        app.px += ux * Math.min(rd, 1.6); app.pz += uz * Math.min(rd, 1.6);
+        const vIn = -(PhysicsArena.vx * ux + PhysicsArena.vz * uz);
+        if (vIn > 0) { PhysicsArena.vx += ux * vIn * 1.4; PhysicsArena.vz += uz * vIn * 1.4; }
+        app.speed *= 0.9;
+        const nowShore = performance.now();
+        if (!app._shoreT || nowShore - app._shoreT > 900) {
+          app._shoreT = nowShore;
+          SoundStudio.playSplash && SoundStudio.playSplash();
+          FXPool.addFloatingText(app.lang === 'en' ? '🌊 Back to the road!' : '🌊 도로로!', '#7dd3fc');
+        }
+        for (let k = 0; k < 3; k++) FXPool.spawnDriftPuff(app.px - ux * 2, 0.3, app.pz - uz * 2, 0xe0f2fe);
       }
 
       if (app.damageSlowTimer > 0) app.damageSlowTimer = Math.max(0, app.damageSlowTimer - dt);

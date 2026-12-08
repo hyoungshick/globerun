@@ -192,7 +192,7 @@
           el = document.createElement('div'); el.id = 'waterAlert'; el.className = 'hidden';
           document.body.appendChild(el);
         }
-        if (on) el.textContent = app.lang === 'en' ? '🚨 DEEP WATER AHEAD! Turn away (dash to skim across)' : '🚨 깊은 물 주의! 방향을 트세요 (대시 중엔 물 위 질주)';
+        if (on) el.textContent = app.lang === 'en' ? '🌊 DEEP WATER! Steer away' : '🌊 깊은 물! 피하세요';
         el.classList.toggle('hidden', !on);
       },
       // Two quick high-low "bee-yoo" sweeps.
