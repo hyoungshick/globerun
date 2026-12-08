@@ -388,3 +388,11 @@ All three sweeps now pass every check with no errors and no overlaps.
 - All 16 cities plus the training stage have their own track. The six shared tracks (default and five regional) are fallbacks. Antarctica keeps the embedded combat BGM.
 - Every file is 44.1 kHz stereo at 192 kbps, 92 to 114 s long, about 52 MB in total. Loop seams are smooth; default.mp3 has a slight jump but is only a fallback now.
 - Fix: the manifest loads in the background, so a city picked before it arrived stayed on the embedded track. The current city's music is now applied again as soon as the manifest arrives.
+
+### UI system (one look across every screen)
+- Menus and results: wood frame (`wood-panel`) with dark wood slots (`wood-subslot`) inside. In-play overlays (tutorial pill, cruise banner) stay as light dark-glass so the road stays visible.
+- Buttons: green (`luxury-start-btn`) = go or continue (START, 출격, play, 계속하기); gold = secondary (restart, globe, close).
+- One display font, Russo One with Black Han Sans for Korean. The serif Cinzel is gone.
+- Static labels carry `data-ko` / `data-en` and switch with the language; the pause menu and result card no longer mix English labels into Korean mode.
+- Touch first: the monster intro has a real SKIP button, and the `[SPACE]` hint shows only on PC (`.kb-only`).
+- Result card: on landscape phones it splits into two columns (title left, details right), so it no longer shrinks to about 70% and the small text stays readable. Bonus stages label their score "결과" and hide the time-based BEST row.

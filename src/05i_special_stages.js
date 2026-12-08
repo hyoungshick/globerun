@@ -139,6 +139,11 @@
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
         showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
+        // A bonus stage scores rings or hits, not a lap time: label it as the result and drop the time BEST row.
+        const curLbl = document.getElementById('resCurLabel');
+        if (curLbl) curLbl.textContent = app.lang === 'en' ? '🏁 RESULT' : '🏁 결과';
+        const bestRow = document.getElementById('resBestRow');
+        if (bestRow) bestRow.classList.add('hidden');
         const rules = document.getElementById('resStarRules');
         if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
         if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }

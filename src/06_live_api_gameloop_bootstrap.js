@@ -224,6 +224,8 @@
         if (el) el.textContent = d.mounts[mKey];
       });
 
+      // Static labels carry both languages in data-ko / data-en.
+      document.querySelectorAll('[data-ko][data-en]').forEach((el) => { el.textContent = app.lang === 'en' ? el.dataset.en : el.dataset.ko; });
       document.getElementById('optTitleRibbon').textContent = d.options;
       document.getElementById('optResumeBtn').textContent = d.resume;
       document.getElementById('optRestartBtn').textContent = d.restart;
@@ -649,6 +651,10 @@
         : 'font-arcade text-2xl sm:text-3xl text-rose-400 drop-shadow-[0_3px_0_#3b1704]';
       document.getElementById('resTitle').textContent = titleText;
       document.getElementById('resCurTime').textContent = curVal;
+      const curLbl = document.getElementById('resCurLabel');
+      if (curLbl) curLbl.textContent = app.lang === 'en' ? curLbl.dataset.en : curLbl.dataset.ko;
+      const bestRow = document.getElementById('resBestRow');
+      if (bestRow) bestRow.classList.remove('hidden');
 
       const best = app.records[currentStageKey()];
       document.getElementById('resBestTime').textContent = (isFinite(best) && best > 0) ? fmtSec(best) : '--:--.--';
@@ -3519,6 +3525,8 @@
       document.getElementById('lobbyOptionsBtn').addEventListener('click', openOptionsModal);
       document.getElementById('hudPauseBtn').addEventListener('click', openOptionsModal);
       document.getElementById('optResumeBtn').addEventListener('click', closeOptionsModal);
+      const introSkip = document.getElementById('introSkipBtn');
+      if (introSkip) introSkip.addEventListener('click', (e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } });
       document.getElementById('optRestartBtn').addEventListener('click', async () => {
         closeOptionsModal();
         await launchDiveIntoCity();
