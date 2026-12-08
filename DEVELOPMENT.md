@@ -407,3 +407,15 @@ Until the first city is conquered:
 - Last stand: the first time the hearts run out in a run, the player gets one heart back with a big "한 번 더!" call (once per run).
 - The first win shows a full-screen "첫 도시 정복!" celebration with confetti over the result card.
 `StageDifficulty.current()` and the traffic setup pass through `FirstRun.soften()`, which does nothing once any city is cleared.
+
+### Star garage (src/05l_parts.js)
+- Stars from every city, bonus stage and the final (`app.cityStars`, max 57) buy parts. Spent stars are worked out from the owned levels, so cloud merges keep the higher level of each part.
+- Shared slots, three levels each (2/3/4 stars): engine (top speed +4%, acceleration +8%, boost charge +15%), body (damage -15%, max hearts +1, +0.5 s invulnerability), ram (monster damage +10%, combo window +30%, +25% from the 3rd combo hit).
+- Mount cores, two levels each (2/4 stars), change the mount's skill: Nitro Ram longer / cooldown refund on a monster hit; Ghost Weave 4.5 s / boost per car phased; Sky Leap 7 s cooldown / landing shockwave; Bulldozer 4 s / wall slam x2; Dino Roar 2.2 s stun / wider roar and +25% damage on a stunned monster.
+- Parts are fitted in 3D on the mount's torso box (largest solid mesh): twin rear boosters with fins and blue flames that grow with speed and boost, carbon side armor with neon seams, chrome shoulder guards, a shield ring, a chrome ram bar with spikes and hot tips, and a pulsing core crystal in the mount's colour with an orbit ring.
+- The shop (globe screen, ⭐ button) has a turntable preview with its own small renderer.
+
+### Bonus stages and story
+- Three bonus stages: Ring Rush after 3 cities, Monster Grand Prix after 7, the Titan escape after 11. The escape monster is now the Cryo Titan (final boss model).
+- Grand Prix (src/05o_grand_prix.js): a 2 km Catmull-Rom circuit (`gpCenterline()`), barriers and curbs as instanced meshes, start gantry with lights synced to the countdown, grandstands. Five beaten monsters race on the line with corner speed limits, lane picking and a mild rubber band. Barriers push the car back after physics (`GrandPrix.afterPhysics`), contact pushes but never costs hearts. Stars: 3rd = 1, 2nd = 2, win = 3.
+- Story "The Cryo Core": script in `tools/story/story_lines.py`, exported to `src/05m_story_data.js` by `tools/story/export_js.py`, played by `Story` (src/05n_story_player.js) once per save at the opening, before each bonus, after the escape, before the final and before the credits. Art goes in `assets/story/<id>.webp`, voice in `assets/voice/story_<id>_0.mp3`; until they exist a painted card is shown. Gemini brief: `tools/story/GEMINI_STORY_TASK.md`.
