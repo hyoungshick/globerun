@@ -365,3 +365,10 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Grind combo toned down: 5 ticks max, 2 + 0.4 per tick damage (was 6 ticks, 3 + 0.6).
 - Driving: normal top speed is 90% of `maxKmh` (`CRUISE_SPEED_MULT`), so dash and super dash feel like another gear. Holding a direction bleeds up to 16% of the target speed over about 0.75 s, and a long hard turn above half speed tips the mount into a drift (BP charge, mini-turbo on release). Auto gas still spools up from 0 along the throttle-hold curve.
 - Difficulty curve: monster HP x0.88 to x1.05 and speed x0.85 to x0.97 from the first to the last city (was x0.95 to x1.05 and x0.89 to x0.98), to match the slower cruise. Casual bot on the first city: 6/8 wins, mostly clutch.
+
+## Audio: noise fix and refreshing music plan
+
+- The music's `playbackRate` is no longer changed while it plays (the last-20-seconds speed-up re-set it every frame, and Android WebView crackles on each change); city tracks play at their own pitch.
+- Less hiss: wind and breeze beds capped low, the periodic gust, aero-shimmer and leaf-rustle noise bursts removed, city ambience and rain halved, tarmac grit only on real slides. Long-turn corner drifts no longer trigger the tyre squeal or skid loop.
+- No city uses the industrial-metal track any more except the Antarctic final.
+- `assets/music/manifest.json` lookup: city id, then region key (`asia_neon`, `euro_grand`, `coastal_festival`, `americas_rush`, `mideast_oasis`), then `default`. `tools/music/MUSIC_TASK.md` asks Gemini/Lyria for six bright tracks for those keys.
