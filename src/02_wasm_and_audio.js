@@ -1538,11 +1538,17 @@
       loadCityMusicManifest() {
         fetch('./assets/music/manifest.json', { cache: 'no-cache' })
           .then((r) => (r.ok ? r.json() : null))
-          .then((m) => { if (m && typeof m === 'object') this._cityMusic = m; })
+          .then((m) => {
+            if (!m || typeof m !== 'object') return;
+            this._cityMusic = m;
+            // A city picked before the list arrived is still on the embedded track: switch it now.
+            if (this._bgmCity) this.setCityBgmProfile(this._bgmCity);
+          })
           .catch(() => {});
       },
 
       setCityBgmProfile(city) {
+        this._bgmCity = city || null;
         const cid = (city && city.id) || 'seoul-gwanghwamun';
         const prof = CITY_BGM_PROFILES[cid] || CITY_BGM_PROFILES['seoul-gwanghwamun'];
         this.cityBaseRate = 1.0;  // tracks play at their own pitch

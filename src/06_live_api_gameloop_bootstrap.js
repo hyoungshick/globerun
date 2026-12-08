@@ -852,6 +852,7 @@
     }
 
     function onHeartsZeroFinishRun() {
+      if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
@@ -933,6 +934,7 @@
     };
 
     function onTimeUpFinishRun() {
+      if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(true); return; }
       if (!TimeUpFX.active && app.mode === 'driving') { TimeUpFX.start(() => onTimeUpFinishRun()); return; }
       const d = I18N[app.lang] || I18N.ko;
@@ -951,6 +953,7 @@
     }
 
     function placePlayerOnStartingStreet() {
+      if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
       let bestScore = Infinity;
       world.edges.forEach((e) => {

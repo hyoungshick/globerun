@@ -259,6 +259,14 @@
     @keyframes coachPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
     .mobile-ctl button { touch-action: none; -webkit-user-select: none; user-select: none; }
     /* Compact HUD for touch screens that are short (landscape phones): thumbs own the bottom corners. */
+    /* Pause menu always fits: scrolls inside the screen, and on short phones it switches to two columns. */
+    #optionsPanel { max-height: calc(100vh - 28px); overflow-y: auto; margin-top: 14px; }
+    body.short-h #optionsPanel { width: min(560px, 92vw); padding: 6px 12px 10px; }
+    body.short-h #optionsPanel > .red-ribbon { margin-top: 0; margin-bottom: 6px; padding-top: 3px; padding-bottom: 3px; }
+    body.short-h #optionsPanel > .space-y-2\.5 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+    body.short-h #optionsPanel > .space-y-2\.5 > * { margin-top: 0 !important; padding-top: 4px; padding-bottom: 4px; }
+    body.short-h #optionsPanel > .space-y-2\.5:last-child { grid-template-columns: 1fr 1fr 1fr; margin-bottom: 0; }
+    body.short-h #optionsPanel button.w-full { padding-top: 6px; padding-bottom: 6px; font-size: 14px; }
     /* Same minimal HUD on PC and phones: the red action button (also clickable) carries the boost ring and skill badge. */
     body:not(.touch-ui) #mActionPad { bottom: 26px !important; right: 30px !important; }
     body:not(.touch-ui) #mGasBtn { display: none !important; }
@@ -1226,7 +1234,7 @@
   <!-- WINDOW 4: OPTIONS MODAL                                               -->
   <!-- ===================================================================== -->
   <div id="optionsModal" class="hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="tan-panel rounded-3xl w-72 sm:w-80 pt-3 pb-5 px-5 relative">
+    <div id="optionsPanel" class="tan-panel rounded-3xl w-72 sm:w-80 pt-3 pb-5 px-5 relative">
       <div class="red-ribbon rounded-2xl py-2 px-6 text-center mx-auto -mt-6 mb-4 w-48">
         <span id="optTitleRibbon" class="font-arcade text-xl tracking-wider">OPTIONS</span>
       </div>
@@ -3005,11 +3013,17 @@
       loadCityMusicManifest() {
         fetch('./assets/music/manifest.json', { cache: 'no-cache' })
           .then((r) => (r.ok ? r.json() : null))
-          .then((m) => { if (m && typeof m === 'object') this._cityMusic = m; })
+          .then((m) => {
+            if (!m || typeof m !== 'object') return;
+            this._cityMusic = m;
+            // A city picked before the list arrived is still on the embedded track: switch it now.
+            if (this._bgmCity) this.setCityBgmProfile(this._bgmCity);
+          })
           .catch(() => {});
       },
 
       setCityBgmProfile(city) {
+        this._bgmCity = city || null;
         const cid = (city && city.id) || 'seoul-gwanghwamun';
         const prof = CITY_BGM_PROFILES[cid] || CITY_BGM_PROFILES['seoul-gwanghwamun'];
         this.cityBaseRate = 1.0;  // tracks play at their own pitch
@@ -12684,7 +12698,7 @@
         let el = document.getElementById('comboPrompt');
         if (!el) { el = document.createElement('div'); el.id = 'comboPrompt'; el.className = 'hidden'; document.body.appendChild(el); }
         // Only during the chase: never left over on the takedown, replay or result screens.
-        if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving') { el.classList.add('hidden'); return; }
+        if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '')) { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
         el.innerHTML = `<div class="cp-count">${this.hits >= 2 ? `${this.hits} HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
           `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.WINDOW * 100).toFixed(0)}%"></i></div>`;
@@ -13379,13 +13393,16 @@
       },
 
       syncPill() {
+        return;  // No weather pill during play: the live time and weather already show in the scene itself.
         let el = document.getElementById('hudLiveWeatherPill');
         const hud = document.getElementById('drivingHud');
         if (!el && hud) {
           el = document.createElement('div');
           el.id = 'hudLiveWeatherPill';
-          el.className = 'fixed top-[4.6rem] left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-black/55 border border-sky-300/50 text-[10px] font-black text-sky-100 pointer-events-none whitespace-nowrap';
-          hud.appendChild(el);
+          el.className = 'px-2.5 py-0.5 rounded-full bg-black/55 border border-sky-300/50 text-[10px] font-black text-sky-100 pointer-events-none whitespace-nowrap';
+          // Lives in the top-right column under the hearts, so it never meets the timer or the hearts at any screen size.
+          const col = hud.querySelector('.hud-topright');
+          if (col) col.appendChild(el); else { el.classList.add('fixed', 'top-[4.6rem]', 'right-3'); hud.appendChild(el); }
         }
         if (!el) return;
         const tm = TIME_MODES[app.timeIdx] || TIME_MODES[0];
@@ -16693,6 +16710,7 @@
     }
 
     function onHeartsZeroFinishRun() {
+      if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
@@ -16774,6 +16792,7 @@
     };
 
     function onTimeUpFinishRun() {
+      if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(true); return; }
       if (!TimeUpFX.active && app.mode === 'driving') { TimeUpFX.start(() => onTimeUpFinishRun()); return; }
       const d = I18N[app.lang] || I18N.ko;
@@ -16792,6 +16811,7 @@
     }
 
     function placePlayerOnStartingStreet() {
+      if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
       let bestScore = Infinity;
       world.edges.forEach((e) => {

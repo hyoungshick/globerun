@@ -372,3 +372,19 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Less hiss: wind and breeze beds capped low, the periodic gust, aero-shimmer and leaf-rustle noise bursts removed, city ambience and rain halved, tarmac grit only on real slides. Long-turn corner drifts no longer trigger the tyre squeal or skid loop.
 - No city uses the industrial-metal track any more except the Antarctic final.
 - `assets/music/manifest.json` lookup: city id, then region key (`asia_neon`, `euro_grand`, `coastal_festival`, `americas_rush`, `mideast_oasis`), then `default`. `tools/music/MUSIC_TASK.md` asks Gemini/Lyria for six bright tracks for those keys.
+
+### Full QA sweep (phone, tablet, PC)
+
+`python3 tools/qa/full_sweep.py phone|tablet|pc` plays the whole game in a headless browser: gate, globe, tutorial skip, mount pick, cruise, warning, rampage, countdown, chase, pause and camera toggle, win by ram, replay and poster, time-up, retry, hearts at zero, trophy, and the bonus stages (rings, escape, Antarctic final). It records page and console errors and checks every visible HUD element for overlaps and buttons cut off by the screen edge. Screens and `report.json` go to `/tmp/sweep_<kind>/`.
+
+Fixes from the first sweep:
+- The live weather pill overlapped the timer. It is removed from the in-game HUD: the live time and weather already show in the scene itself.
+- On short phones the pause menu ran past the bottom edge, which hid the exit button. The panel now scrolls inside the screen and switches to two columns, with the three action buttons in one row.
+- A "HIT COMBO" label could linger onto the TIME UP screen. The combo prompt now shows only during the chase phases, and the combo resets on time-up, on hearts at zero and at every new run.
+
+All three sweeps now pass every check with no errors and no overlaps.
+
+### Lyria BGM check (22 tracks)
+- All 16 cities plus the training stage have their own track. The six shared tracks (default and five regional) are fallbacks. Antarctica keeps the embedded combat BGM.
+- Every file is 44.1 kHz stereo at 192 kbps, 92 to 114 s long, about 52 MB in total. Loop seams are smooth; default.mp3 has a slight jump but is only a fallback now.
+- Fix: the manifest loads in the background, so a city picked before it arrived stayed on the embedded track. The current city's music is now applied again as soon as the manifest arrives.
