@@ -17498,14 +17498,13 @@
         const pos = this.pos || 3, n = this.racers.length + 1;
         const ord = en ? (['', '1st', '2nd', '3rd'][pos] || `${pos}th`) : `${pos}위`;
         const wrong = this.wrongT > 1.2 ? `<span class="bh-val" style="color:#fecaca">${en ? '⚠ WRONG WAY' : '⚠ 역주행!'}</span>` : '';
-        // Gap to the car ahead (or behind, when leading), in seconds at the current speed.
+        // Gap to the car ahead (or behind, when leading), in metres along the track.
         let gapTxt = '';
         if (this.racers.length && !this.finished) {
           const progs = this.racers.map((r) => r.s).sort((a, b) => a - b);
           const ahead = progs.filter((s) => s > this.pProg), behind = progs.filter((s) => s <= this.pProg);
-          const v = Math.max(20, Math.abs(app.speed));
-          if (ahead.length) gapTxt = `<span class="bh-note">${en ? 'ahead' : '앞차'} +${((ahead[0] - this.pProg) / v).toFixed(1)}s</span>`;
-          else if (behind.length) gapTxt = `<span class="bh-note" style="color:#fca5a5">${en ? 'behind' : '뒤차'} -${((this.pProg - behind[behind.length - 1]) / v).toFixed(1)}s</span>`;
+          if (ahead.length) gapTxt = `<span class="bh-note">${en ? 'ahead' : '앞차'} ${Math.round(ahead[0] - this.pProg)}m</span>`;
+          else if (behind.length) gapTxt = `<span class="bh-note" style="color:#fca5a5">${en ? 'behind' : '뒤차'} ${Math.round(this.pProg - behind[behind.length - 1])}m</span>`;
         }
         return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${gapTxt}${wrong}`;
       },
