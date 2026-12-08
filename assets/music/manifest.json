@@ -3,5 +3,10 @@
     "file": "default.mp3",
     "ko": "청량 드라이브",
     "en": "Clear Sky Drive"
+  },
+  "asia_neon": {
+    "file": "asia_neon.mp3",
+    "ko": "아시아 시티팝 드라이브",
+    "en": "Asia City-Pop Drive"
   }
 }
