@@ -28,5 +28,85 @@
     "file": "mideast_oasis.mp3",
     "ko": "오아시스 일렉트로",
     "en": "Oasis Electro"
+  },
+  "seoul-gwanghwamun": {
+    "file": "seoul-gwanghwamun.mp3",
+    "ko": "광화문 국악 퓨전 드라이브",
+    "en": "Seoul Gugak Fusion Drive"
+  },
+  "busan-haeundae": {
+    "file": "busan-haeundae.mp3",
+    "ko": "해운대 서머 비치 팝",
+    "en": "Busan Summer Beach Pop"
+  },
+  "tokyo-minato": {
+    "file": "tokyo-minato.mp3",
+    "ko": "도쿄 샤미센 시티팝",
+    "en": "Tokyo Shamisen City-Pop"
+  },
+  "shanghai-bund": {
+    "file": "shanghai-bund.mp3",
+    "ko": "상하이 와이탄 브라이트 일렉트로",
+    "en": "Shanghai Bund Bright Electro"
+  },
+  "paris-eiffel": {
+    "file": "paris-eiffel.mp3",
+    "ko": "파리 아코디언 프렌치 하우스",
+    "en": "Paris Accordion French House"
+  },
+  "london-westminster": {
+    "file": "london-westminster.mp3",
+    "ko": "런던 리퀴드 피아노 드라이브",
+    "en": "London Liquid Piano Drive"
+  },
+  "nyc-manhattan": {
+    "file": "nyc-manhattan.mp3",
+    "ko": "뉴욕 펑키 빅밴드 팝",
+    "en": "Manhattan Funky Big-Band"
+  },
+  "rome-colosseum": {
+    "file": "rome-colosseum.mp3",
+    "ko": "로마 선샤인 이탈로 디스코",
+    "en": "Rome Sunny Italo-Disco"
+  },
+  "san-francisco-gg": {
+    "file": "san-francisco-gg.mp3",
+    "ko": "샌프란시스코 선샤인 펑크",
+    "en": "Golden Gate Sunshine Funk"
+  },
+  "singapore-marina": {
+    "file": "singapore-marina.mp3",
+    "ko": "싱가포르 가믈란 트로피컬",
+    "en": "Marina Gamelan Tropical"
+  },
+  "dubai-downtown": {
+    "file": "dubai-downtown.mp3",
+    "ko": "두바이 에어리 우드 일렉트로",
+    "en": "Dubai Airy Oud Electro"
+  },
+  "cairo-giza": {
+    "file": "cairo-giza.mp3",
+    "ko": "카이로 브라이트 데저트 팝",
+    "en": "Cairo Bright Desert Pop"
+  },
+  "cape-town": {
+    "file": "cape-town.mp3",
+    "ko": "케이프타운 선샤인 아마피아노",
+    "en": "Cape Town Sunny Amapiano"
+  },
+  "rio-copacabana": {
+    "file": "rio-copacabana.mp3",
+    "ko": "리우 삼바 펑크 드라이브",
+    "en": "Rio Samba-Funk Drive"
+  },
+  "sydney-harbour": {
+    "file": "sydney-harbour.mp3",
+    "ko": "시드니 하버 서프 팝",
+    "en": "Sydney Harbour Surf Pop"
+  },
+  "training-ground": {
+    "file": "training-ground.mp3",
+    "ko": "튜토리얼 경쾌한 연습 그루브",
+    "en": "Friendly Practice Groove"
   }
 }
