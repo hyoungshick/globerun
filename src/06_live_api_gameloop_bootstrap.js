@@ -2911,6 +2911,7 @@
 
       const isHandbrakeTurn = down && Math.abs(steer) > 0.15 && app.speed > 9.0 && PhysicsArena.grounded;
       const cornerDrift = cornerK > 0.6 && !isSuperDash && app.speed > mount.maxKmh * KMH_TO_MPS * 0.5 && PhysicsArena.grounded;
+      app._cornerDriftOnly = cornerDrift && !isHandbrakeTurn && !((app.keys.space || app.touch.boost || isGravelRoad) && Math.abs(steer) > 0.22);
       app.isDrifting = (isHandbrakeTurn || cornerDrift || ((app.keys.space || app.touch.boost || isGravelRoad) && Math.abs(steer) > 0.22 && app.speed > 11.5 && PhysicsArena.grounded));
       const airTurnPenalty = PhysicsArena.grounded ? 1.0 : 0.52;
       const reflexSteerBoost = app.reflexSlowTimer > 0 ? 2.35 : 1.0;
@@ -3061,7 +3062,7 @@
       const brakeLockSlip = (PhysicsArena.grounded && down && app.speed > 9.0) ? Math.min(0.65, Math.abs(longAccelInstant) / 28.0) : 0;
       const latSlipNorm = Math.abs(PhysicsArena.vLat) / Math.max(6.5, Math.abs(app.speed) * 0.55 + 4.0);
       PhysicsArena.slipRatio = PhysicsArena.grounded
-        ? Math.min(1.35, Math.hypot(latSlipNorm, Math.max(wheelspinSlip, brakeLockSlip)) + (app.isDrifting ? 0.35 : 0))
+        ? Math.min(1.35, Math.hypot(latSlipNorm, Math.max(wheelspinSlip, brakeLockSlip)) + (app.isDrifting && !app._cornerDriftOnly ? 0.35 : 0))
         : 0;
 
       const targetVisualSlip = PhysicsArena.grounded
@@ -3100,7 +3101,7 @@
       const nearWaterFactor = inWaterSurface ? 1.50 : Math.max(0.30, 1.08 - env.distToWater / 170);
       // While the monster is being introduced (WARNING), the player's mount stays silent.
       const mountAudible = app.phase !== 'warning';
-      SoundStudio.updateFrame(app.mountId, kmh, up, steer, app.isDrifting, mountAudible, nearWaterFactor, PhysicsArena.slipRatio, PhysicsArena.surfKind, PhysicsArena.grounded);
+      SoundStudio.updateFrame(app.mountId, kmh, up, steer, app.isDrifting && !app._cornerDriftOnly, mountAudible, nearWaterFactor, PhysicsArena.slipRatio, PhysicsArena.surfKind, PhysicsArena.grounded);
       FXPool.update(dt, kmh);
 
       if (world.boss && !world.boss.defeated) {
