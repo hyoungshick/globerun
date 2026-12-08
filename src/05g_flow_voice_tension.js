@@ -1349,8 +1349,22 @@
     };
 
     // Shrink the result poster to fit short (landscape phone) screens so its buttons stay reachable.
+    // Two columns (title on the left, details on the right) so the card fits a landscape phone without shrinking.
+    // On taller screens the columns simply stack, so the card looks the same as before.
+    function splitResultPoster(box) {
+      if (box.dataset.split) return;
+      box.dataset.split = '1';
+      const left = document.createElement('div'); left.id = 'rpLeft';
+      const right = document.createElement('div'); right.id = 'rpRight';
+      const kids = Array.from(box.children);
+      const cut = kids.findIndex((el) => el.id === 'resTitle');
+      kids.forEach((el, i) => (i <= cut ? left : right).appendChild(el));
+      box.appendChild(left); box.appendChild(right);
+    }
+
     function fitResultPoster() {
       const box = document.getElementById('resultPosterBox');
+      if (box) splitResultPoster(box);
       const modal = document.getElementById('stageFinishModal');
       if (!box || !modal || modal.classList.contains('hidden')) return;
       box.style.transform = 'none';

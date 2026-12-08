@@ -224,6 +224,8 @@
         if (el) el.textContent = d.mounts[mKey];
       });
 
+      // Static labels carry both languages in data-ko / data-en.
+      document.querySelectorAll('[data-ko][data-en]').forEach((el) => { el.textContent = app.lang === 'en' ? el.dataset.en : el.dataset.ko; });
       document.getElementById('optTitleRibbon').textContent = d.options;
       document.getElementById('optResumeBtn').textContent = d.resume;
       document.getElementById('optRestartBtn').textContent = d.restart;
@@ -649,6 +651,10 @@
         : 'font-arcade text-2xl sm:text-3xl text-rose-400 drop-shadow-[0_3px_0_#3b1704]';
       document.getElementById('resTitle').textContent = titleText;
       document.getElementById('resCurTime').textContent = curVal;
+      const curLbl = document.getElementById('resCurLabel');
+      if (curLbl) curLbl.textContent = app.lang === 'en' ? curLbl.dataset.en : curLbl.dataset.ko;
+      const bestRow = document.getElementById('resBestRow');
+      if (bestRow) bestRow.classList.remove('hidden');
 
       const best = app.records[currentStageKey()];
       document.getElementById('resBestTime').textContent = (isFinite(best) && best > 0) ? fmtSec(best) : '--:--.--';
@@ -1065,6 +1071,7 @@
 
       app.targetGlobeRotY = -(city.lon + 90) * (Math.PI / 180);
       app.targetGlobeRotX = Math.max(-0.8, Math.min(0.85, city.lat * (Math.PI / 180) * 0.65));
+      try { GlobeSpin.vy = 0; GlobeSpin.vx = 0; GlobeSpin.idle = 0; } catch (e) { /* not ready during boot */ }
 
       document.getElementById('selectedCoordsText').textContent = `${Math.abs(city.lat).toFixed(1)}°${city.lat >= 0 ? 'N' : 'S'} ${Math.abs(city.lon).toFixed(1)}°${city.lon >= 0 ? 'E' : 'W'}`;
       document.getElementById('selectedCityTitle').textContent = `${city.flag} ${getCityDisplayName(city)}`;
@@ -2011,6 +2018,64 @@
     };
     window.PerfHUD = PerfHUD;
 
+    // Globe touch feel: the surface follows the finger, a flick keeps it spinning and slows down smoothly,
+    // and the slow idle spin waits a moment after you let go.
+    const GlobeSpin = {
+      k: 0.0065, vy: 0, vx: 0, travel: 0, idle: 0, _t: 0,
+      _radiusPx() {
+        if (!earthSphereMesh || !camera) return 0;
+        const g = earthSphereMesh.geometry;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        const c = new THREE.Vector3(); earthSphereMesh.getWorldPosition(c);
+        const wr = g.boundingSphere.radius * earthSphereMesh.getWorldScale(new THREE.Vector3()).x;
+        const d = c.distanceTo(camera.position);
+        const fov = camera.fov * Math.PI / 180;
+        return (wr / (d * Math.tan(fov / 2))) * (window.innerHeight / 2);
+      },
+      grab(e) {
+        const r = this._radiusPx();
+        const touch = e.pointerType === 'touch';
+        this.k = r > 40 ? (touch ? 1.6 : 1.3) / r : 0.0065;   // a swipe across the globe turns it about 180°
+        this.vy = 0; this.vx = 0; this.travel = 0; this.idle = 0; this._t = e.timeStamp || performance.now();
+        app.targetGlobeRotY = app.globeRotY; app.targetGlobeRotX = app.globeRotX;
+      },
+      drag(dx, dy, t) {
+        this.travel += Math.abs(dx) + Math.abs(dy);
+        const ry = dx * this.k, rx = dy * this.k * 0.8;
+        app.targetGlobeRotY += ry;
+        app.targetGlobeRotX = Math.max(-1.0, Math.min(1.0, app.targetGlobeRotX + rx));
+        const dt = Math.max(1, t - this._t) / 1000; this._t = t;
+        const a = Math.min(1, dt * 18);   // smoothed finger speed, in radians per second
+        this.vy += (ry / dt - this.vy) * a; this.vx += (rx / dt - this.vx) * a;
+      },
+      release() {
+        // A finger that stopped before lifting should not fling.
+        if (performance.now() - this._t > 90) { this.vy = 0; this.vx = 0; }
+        this.vy = Math.max(-7, Math.min(7, this.vy)); this.vx = Math.max(-3, Math.min(3, this.vx)) * 0.5;
+        this.idle = 0;
+      },
+      update(dt) {
+        if (app.draggingGlobe) {
+          const a = Math.min(1, dt * 30);   // close to 1:1 while the finger is down
+          app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * a;
+          app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * a;
+          return;
+        }
+        if (Math.abs(this.vy) > 0.01 || Math.abs(this.vx) > 0.01) {
+          app.targetGlobeRotY += this.vy * dt;
+          app.targetGlobeRotX = Math.max(-1.0, Math.min(1.0, app.targetGlobeRotX + this.vx * dt));
+          const f = Math.exp(-dt * 2.4); this.vy *= f; this.vx *= f;
+        } else {
+          this.vy = 0; this.vx = 0;
+          this.idle += dt;
+          if (this.idle > 2.5) app.targetGlobeRotY += dt * 0.08 * Math.min(1, (this.idle - 2.5) / 1.5);
+        }
+        const a = Math.min(1, dt * 10);
+        app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * a;
+        app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * a;
+      },
+    };
+
     function presentFrame(rawDt) {
       TensionFX.update(rawDt || 0.016);
       const dt = rawDt || 0.016;
@@ -2053,9 +2118,7 @@
       }
 
       if (app.mode === 'globe') {
-        if (!app.draggingGlobe) app.targetGlobeRotY += rawDt * 0.08;
-        app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * Math.min(1, rawDt * 8);
-        app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * Math.min(1, rawDt * 8);
+        GlobeSpin.update(rawDt);
         earthSphereMesh.rotation.y = app.globeRotY;
         earthSphereMesh.rotation.x = app.globeRotX;
         if (globeGroup.userData.cloudShell) { globeGroup.userData.cloudShell.rotation.x = app.globeRotX; globeGroup.userData.cloudShell.rotation.y = app.globeRotY + nowSec * 0.012; }
@@ -3448,18 +3511,23 @@
         if (app.mode !== 'globe') return;
         app.draggingGlobe = true; app.dragMoved = false;
         app.lastPtrX = e.clientX; app.lastPtrY = e.clientY;
+        GlobeSpin.grab(e);
       });
       window.addEventListener('pointermove', (e) => {
         if (!app.draggingGlobe || app.mode !== 'globe') return;
-        const dx = e.clientX - app.lastPtrX, dy = e.clientY - app.lastPtrY;
-        if (Math.hypot(dx, dy) > 4) app.dragMoved = true;
-        app.lastPtrX = e.clientX; app.lastPtrY = e.clientY;
-        app.targetGlobeRotY += dx * 0.0065;
-        app.targetGlobeRotX = Math.max(-1.0, Math.min(1.0, app.targetGlobeRotX + dy * 0.005));
+        const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+        for (const ev of evs) {
+          const dx = ev.clientX - app.lastPtrX, dy = ev.clientY - app.lastPtrY;
+          app.lastPtrX = ev.clientX; app.lastPtrY = ev.clientY;
+          GlobeSpin.drag(dx, dy, ev.timeStamp || performance.now());
+        }
+        if (GlobeSpin.travel > 6) app.dragMoved = true;
       });
+      window.addEventListener('pointercancel', () => { if (app.draggingGlobe) { app.draggingGlobe = false; GlobeSpin.release(); } });
       window.addEventListener('pointerup', (e) => {
         if (!app.draggingGlobe) return;
         app.draggingGlobe = false;
+        GlobeSpin.release();
         if (app.mode === 'globe' && !app.dragMoved) {
           const rect = container.getBoundingClientRect();
           mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -3519,6 +3587,8 @@
       document.getElementById('lobbyOptionsBtn').addEventListener('click', openOptionsModal);
       document.getElementById('hudPauseBtn').addEventListener('click', openOptionsModal);
       document.getElementById('optResumeBtn').addEventListener('click', closeOptionsModal);
+      const introSkip = document.getElementById('introSkipBtn');
+      if (introSkip) introSkip.addEventListener('click', (e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } });
       document.getElementById('optRestartBtn').addEventListener('click', async () => {
         closeOptionsModal();
         await launchDiveIntoCity();
