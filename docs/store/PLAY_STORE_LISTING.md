@@ -89,7 +89,7 @@ No ads.
 | 그래픽 이미지 | 1024 x 500 PNG/JPG | docs/store/feature_graphic.png |
 | 휴대전화 스크린샷 | 16:9, 1920 x 1080 | docs/store/screens/*.png (최소 2장, 최대 8장) |
 | 태블릿 스크린샷 | 7인치, 10인치 | 선택 (같은 이미지 사용 가능) |
-| 홍보 동영상 | YouTube 링크 | 선택 (영상 제안 참고) |
+| 홍보 동영상 | YouTube 링크 (1920x1080 30초 MP4) | docs/store/promo_video.mp4 (YouTube 업로드 후 URL 등록) |
 
 ## 5. 앱 콘텐츠 (Play Console 설문)
 
