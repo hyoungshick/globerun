@@ -152,8 +152,8 @@
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
-      stageSec: 60.0,        // a full minute per boss fight
-      bossHp: 430,           // more HP for the longer fight, so it does not just get easier
+      stageSec: 50.0,        // tight: a winning run usually has 5-10 s left
+      bossHp: 470,
       speedRatio: 0.93,
       cruiseRatio: 0.93,
       weaveRatio: 0.96,
@@ -418,11 +418,11 @@
     // Final battle: unlocked after every city is cleared. A frozen circuit at McMurdo Sound with
     // a giant three-phase monster (see FinalBossDirector).
     const FINAL_CITY = {
-        id: 'antarctica-final', isFinal: true, noOsm: true, plainGround: true, circuit: 'final', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 75,
-        flag: '🇦🇶', name: '남극 최종 결전', nameEn: 'Antarctica: Final Battle', lat: -77.846, lon: 166.676, utcOffsetH: 13,
+        id: 'antarctica-final', isFinal: true, noTraffic: true, noOsm: true, plainGround: true, circuit: 'final', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 120,
+        flag: '🧊', name: '남극 최종 결전', nameEn: 'Antarctica: Final Battle', lat: -77.846, lon: 166.676, utcOffsetH: 13,
         heroKind: 'countryside', regionType: 'mountain_pass', waterSide: 'north', waterKind: 'ocean', floraKind: 'pine_tree',
         groundHex: 0xeef2f7, taxiHex: 0x38bdf8, busHex: 0x6366f1,
-        boss: { kind: 'phantom_royale', cityTheme: 'antarctic_titan', locomotion: 'walker_legs', canTransform: true, weaponKind: 'plasma', emoji: '🧊', name: '빙하 제왕 크라이오 타이탄', nameEn: 'Cryo Titan, Glacier King', primaryHex: 0xbae6fd, accentHex: 0x6366f1, baseMps: 31.2, spdPct: 97, armPct: 99, scaleMult: 1.5, hpMult: 2.0, isFinal: true },
+        boss: { kind: 'phantom_royale', cityTheme: 'antarctic_titan', locomotion: 'walker_legs', canTransform: true, weaponKind: 'plasma', emoji: '🧊', name: '빙하 제왕 크라이오 타이탄', nameEn: 'Cryo Titan, Glacier King', primaryHex: 0xbae6fd, accentHex: 0x6366f1, baseMps: 31.2, spdPct: 97, armPct: 99, scaleMult: 3.2, hpMult: 2.0, isFinal: true },
         attractions: [
           { kind: 'hansando_lighthouse', icon: '📡', name: '남극 기지', nameEn: 'Polar Base', x: 120, z: -80 }
         ]
@@ -762,7 +762,7 @@
       },
 
       _ensureBgmPlaying() {
-        const activeOn = (!this.muted && this.bgmOn);
+        const activeOn = (!this.muted && this.bgmOn && !this.silenceBgm);
         if (this.bgmMode === 'ending') {
           if (this.audioEl) this.audioEl.pause();
           if (this.endingAudioEl) {

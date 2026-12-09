@@ -466,6 +466,49 @@
     #lobbyMountGrid { justify-content: stretch !important; }
     #lobbyMountGrid #garageBtn { flex: 0 0 auto; min-width: 96px; }
     #lobbyMountGrid #launchOpenWorldBtn { flex: 1 1 auto; }
+    /* Final duel: blizzard streaks over the screen and the standoff captions. */
+    #duelBlizzard { position: fixed; inset: 0; z-index: 12; pointer-events: none; opacity: 0.55;
+      background-image: radial-gradient(1.6px 1.6px at 20% 30%, #fff 50%, transparent 51%), radial-gradient(1.2px 1.2px at 70% 60%, #fff 50%, transparent 51%), radial-gradient(2px 2px at 40% 80%, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 85% 15%, #fff 50%, transparent 51%), linear-gradient(100deg, rgba(255,255,255,0.0) 40%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.0) 60%);
+      background-size: 180px 140px, 240px 200px, 300px 260px, 210px 170px, 900px 100%;
+      animation: duelSnow 0.9s linear infinite; }
+    #duelBlizzard.hidden { display: none; }
+    @keyframes duelSnow { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: -180px 140px, -240px 200px, -300px 260px, -210px 170px, -900px 0; } }
+    #duelCaption { position: fixed; left: 0; right: 0; z-index: 40; pointer-events: none; text-align: center; color: #f8fafc; text-shadow: 0 2px 12px rgba(0,0,0,0.8); }
+    #duelCaption.dc-line { bottom: 14%; padding: 8px 0; background: linear-gradient(90deg, transparent, rgba(15,23,42,0.55) 25%, rgba(15,23,42,0.55) 75%, transparent); font: 400 22px/1.4 'Black Han Sans', sans-serif; letter-spacing: 0.04em; animation: dcFade 1.4s ease both; }
+    #duelCaption.dc-title { top: 34%; padding: 18px 0; animation: dcFade 1.2s ease both; background: linear-gradient(90deg, transparent, rgba(15,23,42,0.62) 25%, rgba(15,23,42,0.62) 75%, transparent); }
+    #duelCaption.dc-title b { display: block; font: 400 72px/1 'Black Han Sans', sans-serif; letter-spacing: 0.3em; color: #fecaca; text-shadow: 0 0 18px rgba(239,68,68,0.7), 0 3px 0 #450a0a; }
+    #duelCaption.dc-title small { display: block; margin-top: 10px; font: 900 15px/1.3 sans-serif; color: #fecaca; letter-spacing: 0.08em; }
+    @keyframes dcFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    /* Mission card after the opening, and Echo / Titan radio lines on the globe. */
+    #missionCard { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.78); opacity: 0; transition: opacity 0.4s ease; }
+    #missionCard.on { opacity: 1; }
+    #missionCard.hidden { display: none; }
+    #missionCard .mc-box { width: min(560px, 92vw); padding: 18px 22px; border-radius: 22px; background: linear-gradient(180deg, #1e293b, #0f172a); border: 3px solid #f59e0b; box-shadow: 0 12px 40px rgba(0,0,0,0.5); color: #f8fafc; }
+    #missionCard .mc-kicker { font: 400 22px/1 'Black Han Sans', sans-serif; color: #fbbf24; letter-spacing: 0.3em; margin-bottom: 10px; }
+    #missionCard .mc-row { display: flex; gap: 12px; align-items: center; font: 800 15px/1.35 sans-serif; padding: 6px 0; animation: mcIn 0.5s ease both; }
+    #missionCard .mc-row:nth-child(3) { animation-delay: 0.25s; } #missionCard .mc-row:nth-child(4) { animation-delay: 0.5s; } #missionCard .mc-row:nth-child(5) { animation-delay: 0.75s; }
+    #missionCard .mc-ico { font-size: 24px; width: 30px; text-align: center; }
+    #missionCard .mc-go { margin-top: 12px; text-align: center; font: 400 15px/1 'Black Han Sans', sans-serif; color: #fde68a; animation: mcBlink 1s ease-in-out infinite alternate; }
+    @keyframes mcIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+    @keyframes mcBlink { from { opacity: 0.4; } to { opacity: 1; } }
+    #radioLine { position: fixed; left: 12px; bottom: 168px; z-index: 45; display: flex; gap: 10px; align-items: center; max-width: min(520px, 80vw); padding: 10px 14px; border-radius: 16px; background: rgba(15,23,42,0.92); color: #e2e8f0; border: 2px solid #38bdf8; box-shadow: 0 8px 24px rgba(0,0,0,0.45); transform: translateX(-120%); transition: transform 0.45s ease; }
+    #radioLine.on { transform: none; }
+    #radioLine.rl-titan { border-color: #ef4444; background: rgba(30,10,20,0.94); }
+    #radioLine.rl-titan.on { animation: rlGlitch 0.18s steps(2) 6; }
+    #radioLine .rl-ava { font-size: 28px; }
+    #radioLine .rl-who { font: 900 11px/1 sans-serif; letter-spacing: 0.15em; color: #7dd3fc; margin-bottom: 4px; }
+    #radioLine.rl-titan .rl-who { color: #fca5a5; }
+    #radioLine .rl-text { font: 700 14px/1.4 sans-serif; min-height: 1.4em; }
+    @keyframes rlGlitch { 0% { transform: translateX(-2px); } 50% { transform: translateX(2px); } 100% { transform: none; } }
+    /* City events: screen-wide weather for the signature event. */
+    #cityEventFx { position: fixed; inset: 0; z-index: 12; pointer-events: none; opacity: 0; transition: opacity 0.3s linear; }
+    #cityEventFx.ceBlackout { background: radial-gradient(ellipse 38% 46% at 50% 62%, rgba(0,0,0,0) 0%, rgba(2,6,23,0.75) 60%, rgba(2,6,23,0.97) 100%); }
+    #cityEventFx.ceRain { background-image: repeating-linear-gradient(105deg, rgba(186,230,253,0.0) 0 14px, rgba(186,230,253,0.35) 14px 15px, rgba(186,230,253,0.0) 15px 34px); background-size: 120px 120px; animation: ceRain 0.35s linear infinite; }
+    #cityEventFx.ceWindR, #cityEventFx.ceWindL { background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0) 0 22px, rgba(255,255,255,0.22) 22px 23px, rgba(255,255,255,0) 23px 61px); background-size: 400px 61px; }
+    #cityEventFx.ceWindR { animation: ceWindR 0.5s linear infinite; } #cityEventFx.ceWindL { animation: ceWindL 0.5s linear infinite; }
+    @keyframes ceRain { from { background-position: 0 0; } to { background-position: -40px 120px; } }
+    @keyframes ceWindR { from { background-position: 0 0; } to { background-position: 400px 0; } }
+    @keyframes ceWindL { from { background-position: 0 0; } to { background-position: -400px 0; } }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
     #shopModal.hidden { display: none; }
@@ -603,8 +646,14 @@
       100% { transform: translateY(-105%); }
     }
     .credits-roll-track {
-      animation: creditsScroll 34s linear infinite;
+      animation: creditsScroll 34s linear 1 forwards;
     }
+    /* After the credits: a quiet thank-you, then back to the title screen. */
+    #endingThanks { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #020617; color: #f8fafc; opacity: 0; transition: opacity 2.2s ease; pointer-events: none; text-align: center; }
+    #endingThanks.on { opacity: 1; pointer-events: auto; }
+    #endingThanks b { font: 400 54px/1.1 'Black Han Sans', sans-serif; letter-spacing: 0.12em; color: #fde68a; }
+    #endingThanks span { font: 700 16px/1.5 sans-serif; color: #cbd5e1; letter-spacing: 0.08em; }
+    #endingThanks small { margin-top: 26px; font: 700 12px/1 sans-serif; color: #64748b; letter-spacing: 0.2em; }
     @keyframes warpBadgeGlow {
       0%, 100% { box-shadow: 0 0 14px rgba(56, 189, 248, 0.85), 0 0 28px rgba(232, 121, 249, 0.65); }
       50% { box-shadow: 0 0 24px rgba(253, 224, 71, 0.95), 0 0 42px rgba(56, 189, 248, 0.9); }
@@ -846,9 +895,9 @@
 
         <!-- Clean City Search (Unexplained API buttons removed!) -->
         <button id="worldTourProgressBtn" type="button" class="wood-subslot rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade text-amber-200 border border-amber-400/50 hover:brightness-110 transition"
-                data-tip-ko="월드 투어 정복 현황! 15개 전 세계 지역(도시·시골길·산골길)을 모두 격파하면 HERSOFT 엔딩 크레딧이 열립니다!"
-                data-tip-en="World Tour Progress! Conquer all 15 regions (Cities, Countryside & Mountain Pass) to unlock the HERSOFT Ending Credits!">
-          <span class="icon-pop">🏆</span>
+                data-tip-ko="코어 조각: 도시의 괴물을 쓰러뜨릴 때마다 하나씩 모여요. 15개를 모으면 남극으로!"
+                data-tip-en="Core shards: one from every monster you take down. Collect all 15, then go to Antarctica!">
+          <span class="icon-pop">💠</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
 
@@ -857,8 +906,8 @@
           <span id="cloudLoginLabel">☁️ 로그인</span>
         </button>
         <button id="lobbyTrainingBtn" type="button" class="wood-round-btn h-9 rounded-full px-2.5 flex items-center justify-center text-xs font-arcade text-amber-100"
-                data-tip-ko="튜토리얼: 조작을 1분 안에 익힙니다" data-tip-en="Tutorial: learn the controls in a minute">
-          <span class="icon-pop">🎓</span><span id="lobbyTrainingLabel" class="ml-1">튜토리얼</span>
+                data-tip-ko="기술 트레이닝: 점프, 대시, 구르기를 반복 연습하고 기록을 줄여요" data-tip-en="Skill training: drill jumps, dashes and rolls and beat your time">
+          <span class="icon-pop">🎯</span><span id="lobbyTrainingLabel" class="ml-1">기술 트레이닝</span>
         </button>
         <button id="lobbyBgmBtn" type="button" class="wood-round-btn w-9 h-9 rounded-full flex items-center justify-center text-sm"
                 data-tip-ko="제미나이 AI 작곡 격투 레이싱 배경음악 켜기/끄기"
@@ -1783,8 +1832,8 @@
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
-      stageSec: 60.0,        // a full minute per boss fight
-      bossHp: 430,           // more HP for the longer fight, so it does not just get easier
+      stageSec: 50.0,        // tight: a winning run usually has 5-10 s left
+      bossHp: 470,
       speedRatio: 0.93,
       cruiseRatio: 0.93,
       weaveRatio: 0.96,
@@ -2049,11 +2098,11 @@
     // Final battle: unlocked after every city is cleared. A frozen circuit at McMurdo Sound with
     // a giant three-phase monster (see FinalBossDirector).
     const FINAL_CITY = {
-        id: 'antarctica-final', isFinal: true, noOsm: true, plainGround: true, circuit: 'final', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 75,
-        flag: '🇦🇶', name: '남극 최종 결전', nameEn: 'Antarctica: Final Battle', lat: -77.846, lon: 166.676, utcOffsetH: 13,
+        id: 'antarctica-final', isFinal: true, noTraffic: true, noOsm: true, plainGround: true, circuit: 'final', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 120,
+        flag: '🧊', name: '남극 최종 결전', nameEn: 'Antarctica: Final Battle', lat: -77.846, lon: 166.676, utcOffsetH: 13,
         heroKind: 'countryside', regionType: 'mountain_pass', waterSide: 'north', waterKind: 'ocean', floraKind: 'pine_tree',
         groundHex: 0xeef2f7, taxiHex: 0x38bdf8, busHex: 0x6366f1,
-        boss: { kind: 'phantom_royale', cityTheme: 'antarctic_titan', locomotion: 'walker_legs', canTransform: true, weaponKind: 'plasma', emoji: '🧊', name: '빙하 제왕 크라이오 타이탄', nameEn: 'Cryo Titan, Glacier King', primaryHex: 0xbae6fd, accentHex: 0x6366f1, baseMps: 31.2, spdPct: 97, armPct: 99, scaleMult: 1.5, hpMult: 2.0, isFinal: true },
+        boss: { kind: 'phantom_royale', cityTheme: 'antarctic_titan', locomotion: 'walker_legs', canTransform: true, weaponKind: 'plasma', emoji: '🧊', name: '빙하 제왕 크라이오 타이탄', nameEn: 'Cryo Titan, Glacier King', primaryHex: 0xbae6fd, accentHex: 0x6366f1, baseMps: 31.2, spdPct: 97, armPct: 99, scaleMult: 3.2, hpMult: 2.0, isFinal: true },
         attractions: [
           { kind: 'hansando_lighthouse', icon: '📡', name: '남극 기지', nameEn: 'Polar Base', x: 120, z: -80 }
         ]
@@ -2393,7 +2442,7 @@
       },
 
       _ensureBgmPlaying() {
-        const activeOn = (!this.muted && this.bgmOn);
+        const activeOn = (!this.muted && this.bgmOn && !this.silenceBgm);
         if (this.bgmMode === 'ending') {
           if (this.audioEl) this.audioEl.pause();
           if (this.endingAudioEl) {
@@ -7649,12 +7698,37 @@
 
             const relImpactKmh = relImpactMps * 3.6;
             const minFullKmh = CHALLENGE_PROFILE.minFullHitKmh || 34.0;
-            if (isSuperDashHit || (playerAttackPower >= bossCounterPower * (CHALLENGE_PROFILE.counterRatio || 0.58) && playerIntoBoss > 4.8 && relImpactKmh >= minFullKmh)) {
+            if (typeof FinalDuel !== 'undefined' && FinalDuel.armored(b)) {
+              // Final duel: armour everywhere but the red weak points. A clang and a bounce, no damage either way.
+              this.bossHitCooldown = 0.55;
+              app.px = b.x + ux * (bossHitR + 0.65); app.pz = b.z + uz * (bossHitR + 0.65);
+              this.impVx = ux * 18; this.impVz = uz * 18;
+              app.speed *= 0.5;
+              this.vx = Math.sin(app.heading) * app.speed; this.vz = Math.cos(app.heading) * app.speed;
+              SoundStudio.playHeavyMetalCrash(1.0, false);
+              FXPool.spawnBurst(app.px - ux * 1.5, 1.6, app.pz - uz * 1.5, 0xe0f2fe, 12);
+            } else if (isSuperDashHit || (playerAttackPower >= bossCounterPower * (CHALLENGE_PROFILE.counterRatio || 0.58) && playerIntoBoss > 4.8 && relImpactKmh >= minFullKmh)) {
               this.bossHitCooldown = CHALLENGE_PROFILE.cleanHitCooldown || 1.85;
-              // Velocity-scaled kinetic energy curve (`1/2 m v^2` feel): gentle taps chip lightly, high-speed rams crush hard!
-              const velCurve = Math.pow(Math.min(190.0, relImpactKmh) / 100.0, 1.35) * (CHALLENGE_PROFILE.velDmgWeight || 22.0);
-              const baseRawDmg = ((CHALLENGE_PROFILE.baseHitDmg || 16) + velCurve) * (isDashingAny && !isSuperDashHit ? 1.18 : 1.0) * (0.85 + 0.15 * atkMass);
-              const baseClamped = Math.min(CHALLENGE_PROFILE.maxHitDmg || 44, Math.max(18, Math.round(baseRawDmg)));
+              // Impact physics. Impulse along the contact normal: J = (1 + e) * mu * v_n, where
+              // mu = mP * mB / (mP + mB) is the reduced mass and v_n the closing speed. Damage follows J,
+              // so a heavier mount, a faster closing speed (head-on is fastest but hurts you too), a hit
+              // into the monster's flank and a long straight run-up all count.
+              const mP = mount.massFactor || 1, mB = MonsterKit.mass(b.spec);
+              const vN = Math.max(0, playerIntoBoss + bossIntoPlayer);
+              const muRed = mP * mB / (mP + mB);
+              const impulseJ = 1.35 * muRed * vN;
+              const runUpMul = 1 + Math.min(0.3, (MountSkills.runUp || 0) / 250);
+              const sideMul = 1 + 0.35 * sideBroadside;
+              const baseRawDmg = (6 + impulseJ * 1.0) * runUpMul * sideMul;
+              const baseClamped = Math.min(64, Math.max(16, Math.round(baseRawDmg)));
+              b._lastImpulse = impulseJ; b._lastMass = mB;
+              if (runUpMul > 1.12 || sideMul > 1.25) {
+                const tags = [];
+                if (runUpMul > 1.12) tags.push(app.lang === 'en' ? `run-up +${Math.round((runUpMul - 1) * 100)}%` : `도움닫기 +${Math.round((runUpMul - 1) * 100)}%`);
+                if (sideMul > 1.25) tags.push(app.lang === 'en' ? `flank +${Math.round((sideMul - 1) * 100)}%` : `측면 +${Math.round((sideMul - 1) * 100)}%`);
+                FXPool.addFloatingText(tags.join(' · '), '#fef08a');
+              }
+              MountSkills.runUp = 0;
               let finalDmg = isSuperDashHit ? (baseClamped * 2) : baseClamped;
 
               // TACTICAL STRATEGY #1: BRIDGE RING-OUT TAKEDOWN (`다리 밑으로 추락 격파!`)!
@@ -7695,7 +7769,8 @@
               b.aiState = 'NITRO_DASH';
               b.spinEffect = 1.25;
               // Elastic Momentum Transfer: punches Boss forward/sideways (`20~48 m/s`) while recoiling player cleanly (`13.5 m/s`)!
-              const knockMag = Math.min(isSuperDashHit ? 52 : 34, (18 + relImpactMps * 0.58) * (isSuperDashHit ? 1.75 : 1.0));
+              // Knockback is the velocity change J / mB: light monsters fly (into walls), heavy ones barely budge.
+              const knockMag = Math.min(isSuperDashHit ? 56 : 44, (8 + (b._lastImpulse || 20) / (b._lastMass || 1) * 1.3) * (isSuperDashHit ? 1.6 : 1.0));
               b.knockVx = -ux * knockMag;
               b.knockVz = -uz * knockMag;
               b.wallSlamArmed = isSuperDashHit ? 1.40 : 1.05;
@@ -7750,7 +7825,9 @@
               }
               this.suspPitchVel = -3.8;
               this.squash = 0.28;
-              app.speed *= grinding ? 0.78 : 0.44;
+              // The rammer loses speed in proportion to the mass it hit (J / mP).
+              const keep = Math.min(1.1, 0.7 + 0.3 * mP / (b._lastMass || 1));
+              app.speed *= (grinding ? 0.78 : 0.44) * keep;
               this.vx = Math.sin(app.heading) * app.speed;
               this.vz = Math.cos(app.heading) * app.speed;
 
@@ -8792,6 +8869,8 @@
       }
       for (let i = 0; i < N; i++) rawEdges.push({ a: loop[i], b: loop[(i + 1) % N], halfW: 9.6, name: 'Training Loop', isBridge: false, surface: 'asphalt', isNarrow: false });
       // Centre straight from the west to the east side through the origin (the start line).
+      // The final duel is fought in the open ice inside the loop: no roads, signs or crossings there.
+      if (kind === 'final') return { nodes, rawEdges, buildings: [] };
       const w = loop[N / 2], e = loop[0];
       const m1 = add(-80, 0), m2 = add(80, 0);
       [[w, m1], [m1, m2], [m2, e]].forEach(([a, b]) => rawEdges.push({ a, b, halfW: 9.6, name: 'Start Straight', isBridge: false, surface: 'asphalt', isNarrow: false }));
@@ -9556,6 +9635,8 @@
 
       if (app.mode !== 'driving') return;
       MonsterKit.update(dt);
+      // The final battle is a one-on-one duel with its own fight logic.
+      if (b.spec && b.spec.isFinal && !b.practice) { FinalDuel.update(b, dt); return; }
 
       const edge = world.edges[b.edgeIdx];
       if (!edge) return;
@@ -10193,7 +10274,7 @@
       // Mystery boxes are spread over the whole region by road length (stratified sampling with
       // a minimum gap), so they never bunch up on the starting road.
       // Bonus stages have no item boxes: only the boost pads and jump ramps.
-      const dynamicBoxCount = (city.isBonus || city.isTutorial) ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
+      const dynamicBoxCount = (city.isBonus || city.isTutorial || city.isFinal) ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
       const boxSpots = scatterRoadSpots(dynamicBoxCount, 24, 55, 7);
       boxSpots.forEach((sp, k) => {
         const lat = sp.edge.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, sp.edge.halfW * 0.32));
@@ -11804,8 +11885,8 @@
 
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
-      // Onboarding cushion for the first three cities (0, 1, 2 cleared), fading out over the next two.
-      early(step) { return [0.68, 0.68, 0.64, 0.8, 0.92][Math.max(0, step | 0)] || 1; },
+      // Onboarding cushion for the first two cities only, gone from the third.
+      early(step) { return [0.78, 0.88][Math.max(0, step | 0)] || 1; },
       forStep(step) {
         const s = Math.max(0, step | 0);
         const k = Math.min(1, s / 12);
@@ -12356,11 +12437,11 @@
     // =========================================================================
 
     const BOSS_PERSONA = {
-      seoul_cyber:      { move: 'blink',     ko: '잔상 순간이동',     en: 'Afterimage Blink', traitKo: '변신 후 플라즈마 연사, 순간이동으로 따돌림', traitEn: 'Transforms, fires plasma, blinks ahead' },
+      seoul_cyber:      { move: 'blink',     ko: '잔상 급가속',     en: 'Afterimage Surge', traitKo: '변신 후 플라즈마 연사, 잔상을 남기며 급가속', traitEn: 'Transforms, fires plasma, surges ahead' },
       joseon_hwacha:    { move: 'pounce',    ko: '백호 도약',         en: 'Tiger Pounce',     traitKo: '포효 후 도약해 착지 충격파, 공중에선 무적', traitEn: 'Roars, leaps and slams down; untouchable mid-air' },
       busan_shark:      { move: 'zigzag',    ko: '상어 지그재그',     en: 'Shark Zigzag',     traitKo: '차선을 마구 바꾸며 돌진, 기뢰 투하', traitEn: 'Erratic lane slashing, drops mines' },
       tongyeong_turtle: { move: 'shell',     ko: '철갑 등껍질',       en: 'Iron Shell',       traitKo: '등껍질을 닫으면 정면 피해 감소, 뒤와 옆이 약점', traitEn: 'Shell up: front armored, rear and flanks weak' },
-      tokyo_mecha:      { move: 'blink',     ko: '네온 순간이동',     en: 'Neon Blink',       traitKo: '잔상을 남기고 순간이동, 변신 후 빨라짐', traitEn: 'Blinks leaving afterimages, faster when transformed' },
+      tokyo_mecha:      { move: 'blink',     ko: '네온 급가속',     en: 'Neon Surge',       traitKo: '잔상을 남기며 급가속, 변신 후 빨라짐', traitEn: 'Surges leaving afterimages, faster when transformed' },
       paris_clockwork:  { move: 'pounce',    ko: '거미 도약',         en: 'Spider Leap',      traitKo: '태엽 다리로 높이 도약, 착지 충격파', traitEn: 'Clockwork legs leap high, landing shockwave' },
       london_siege:     { move: 'shell',     ko: '장갑 방어',         en: 'Siege Armor',      traitKo: '포탑 연사와 장갑 모드, 뒤를 노려라', traitEn: 'Turret fire and armor mode; hit it from behind' },
       nyc_bull:         { move: 'sideswipe', ko: '황소 뿔치기',       en: 'Bull Horn Swipe',  traitKo: '옆에 붙으면 뿔로 들이받음, 뒤에서 공격', traitEn: 'Gores you if you ride alongside; attack from behind' },
@@ -12500,7 +12581,7 @@
           if (L.move === 'pounce') m *= 1.55;
           else if (L.move === 'zigzag') m *= 1.12;
           else if (L.move === 'shell') m *= 0.82;
-          else if (L.move === 'blink') m *= 1.25;
+          else if (L.move === 'blink') m *= 1.0 + 0.5 * Math.min(1, L.moveT / 1.2);  // surge that fades
         }
         return m;
       },
@@ -12533,12 +12614,9 @@
         else if (mv === 'shell') { L.moveT = 3.2; SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 }); }
         else if (mv === 'gust') { L.moveT = 1.7; L.gustSide = Math.random() < 0.5 ? -1 : 1; }
         else if (mv === 'blink') {
-          L.moveT = 1.0;
-          const fromX = b.x, fromZ = b.z;
-          if (edge) {
-            const step = 15 / Math.max(15, edge.len);
-            b.t = Math.max(0.02, Math.min(0.97, b.t + step * b.dir));
-          }
+          // A jet burst, not a teleport: it surges forward under its own power (see speedMult).
+          L.moveT = 1.2;
+          const fromX = b.x - Math.sin(b.yaw) * 3, fromZ = b.z - Math.cos(b.yaw) * 3;
           SparkFX.burst(fromX, 2.2, fromZ, 0xe879f9, 60, 18, { up: 0.6, hot: 4.5 });
           SparkFX.flare(fromX, 2.5, fromZ, 0xe879f9, 14, 3, 0.25);
           FXPool.spawnShockwave(fromX, 0.3, fromZ, 0xe879f9, 8);
@@ -13299,6 +13377,17 @@
           this.dodgeT = Math.max(0, this.dodgeT - dt);
           this.dodgeAngle = (1 - this.dodgeT / 0.4) * Math.PI * 2 * this.dodgeDir;
           if (this.dodgeT <= 0) this.dodgeAngle = 0;
+        }
+        if (typeof FirstRun !== 'undefined') FirstRun.hints();
+        if (typeof CityEvents !== 'undefined') CityEvents.update(dt);
+        // Run-up: metres driven fast in a near-straight line (feeds the impact damage).
+        {
+          let dhd = app.heading - (this._lastH == null ? app.heading : this._lastH);
+          while (dhd > Math.PI) dhd -= Math.PI * 2; while (dhd < -Math.PI) dhd += Math.PI * 2;
+          this._lastH = app.heading;
+          const v = Math.abs(app.speed);
+          if (app.mode === 'driving' && v > 15 && Math.abs(dhd) / Math.max(dt, 1e-3) < 0.35) this.runUp = Math.min(120, (this.runUp || 0) + v * dt);
+          else this.runUp = (this.runUp || 0) * Math.exp(-4 * dt);
         }
         // Tailing the monster closely charges the gauge.
         const tb = world.boss;
@@ -14951,10 +15040,9 @@
           app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
         }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
-        if (!this.done() && !app.activeCity.isTutorial) {
-          if (!Story.seen('opening')) { Story.playOnce('opening', () => this.start()); return; }
-          await this.start(); return;
-        }
+        // First run: the opening story, then straight into the city. Controls are taught in context
+        // (FirstRun hints); the training ground is optional practice from the lobby.
+        if (!Story.seen('opening')) { Story.playOnce('opening', () => TourStory.mission(() => launchDiveIntoCity())); return; }
         await launchDiveIntoCity();
       },
 
@@ -14968,6 +15056,7 @@
       begin() {
         this.STEPS = this.ALL_STEPS.filter((k) => k !== 'gas' || !app.autoGas);
         this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
+        this.t0 = performance.now();
         app.phase = 'training';
         StageFlow.boss = world.boss;
         world.boss = null;
@@ -15000,8 +15089,10 @@
         return T[this.name()];
       },
 
-      // Steps with a second, unguided try: first with the instruction, then on your own.
+      // Each drill is repeated: the first with the instruction, the rest on your own.
       TWO_ROUNDS: {},
+      REPS: { jump: 3, dash: 3, dodge: 3 },
+      reps() { return this.REPS[this.name()] || 1; },
 
       _render() {
         const el = document.getElementById('trainingPanel');
@@ -15009,11 +15100,12 @@
         const en = app.lang === 'en';
         const tx = this._text();
         const solo = this.round === 1;
-        el.classList.toggle('tp-solo', solo);
+        el.classList.toggle('tp-solo', false);
         el.classList.remove('tp-hide');
         if (tx) {
           el.querySelector('[data-tp-badge]').textContent = tx.b;
-          el.querySelector('[data-tp-msg]').textContent = solo ? (en ? 'Now on your own!' : '이번엔 혼자서!') : tx.m;
+          const reps = this.reps(), rr = reps > 1 ? ` (${this.round + 1}/${reps})` : '';
+          el.querySelector('[data-tp-msg]').textContent = (this.round > 0 ? (en ? 'Again! ' : '한 번 더! ') : '') + tx.m + rr;
         }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('') + `<span class="tp-count">${this.step + 1}/${this.STEPS.length}</span>`;
         const hi = ({ steer: ['mLeftBtn', 'mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], skill: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'] }[this.name()] || []);
@@ -15051,11 +15143,11 @@
       },
 
       _enterStep(i, round) {
-        this.step = i; this.t = 0; this.round = 0;
+        this.step = i; this.t = 0; this.round = round || 0;
         this._clearProps();
         const name = this.name();
         const key = { gas: 'tut_gas', steer: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
-        if (i > 0 && key) setTimeout(() => {
+        if (i > 0 && key && !this.round) setTimeout(() => {
           if (!this.active || this.step !== i) return;
           if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
         }, 700);
@@ -15226,7 +15318,7 @@
         if (this.okT > 0) {
           this.okT -= rawDt;
           if (this.okT <= 0) {
-            if (this.round === 0 && this.TWO_ROUNDS[this.step]) this._enterStep(this.step, 1);
+            if (this.round + 1 < this.reps()) this._enterStep(this.step, this.round + 1);
             else if (this.step >= this.STEPS.length - 1) this.finish();
             else this._enterStep(this.step + 1, 0);
           }
@@ -15280,9 +15372,17 @@
         document.getElementById('trainingPanel').classList.add('hidden');
         const d = document.getElementById('trainingDone');
         const en = app.lang === 'en';
-        d.querySelector('[data-td-msg]').textContent = en ? 'You know the basics. Pick the city for your first real monster.' : '기본 조작 완료! 첫 진짜 괴물을 잡을 도시를 고르세요.';
-        d.querySelector('[data-td-go]').textContent = en ? '🌏 CHOOSE A CITY ▶' : '🌏 출격할 도시 고르기 ▶';
-        d.querySelector('[data-td-lobby]').textContent = en ? 'Play tutorial again' : '튜토리얼 다시 하기';
+        // A time to beat: the whole drill set, best kept.
+        const sec = (performance.now() - (this.t0 || performance.now())) / 1000;
+        let best = 0; try { best = parseFloat(localStorage.getItem('globerun_training_best')) || 0; } catch (e) {}
+        const isBest = !best || sec < best;
+        if (isBest) { best = sec; try { localStorage.setItem('globerun_training_best', String(sec.toFixed(2))); } catch (e) {} }
+        const f = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+        d.querySelector('[data-td-msg]').textContent = en
+          ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : ` · best ${f(best)}`}`
+          : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : ` · 최고 ${f(best)}`}`;
+        d.querySelector('[data-td-go]').textContent = en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶';
+        d.querySelector('[data-td-lobby]').textContent = en ? 'Train again' : '다시 트레이닝';
         d.classList.remove('hidden');
         app.paused = true;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
@@ -15859,19 +15959,24 @@
     // ESCAPE: the monster starts behind and follows the exact path the player drove (a trail of
     // breadcrumbs), so it always stays on the road and every shortcut the player finds counts.
     const BonusEscape = {
-      trail: [], pIdx: 0, pFrac: 0, stun: 0, lastDrop: 0,
+      // The Titan runs you down head-on (no trail to hide behind) and keeps attacking:
+      //  - ice spikes: red circles land on your predicted path, then erupt (jump or roll out),
+      //  - frost roar: an expanding ring that slows you if it catches you on the ground,
+      //  - a body slam if it reaches you (1 heart).
+      // It turns slower than you, so a sharp swerve buys a little room; a wall hit lets it close in.
+      stun: 0, hitCd: 0, spd: 0, spikes: [], roars: [], spikeCd: 0, roarCd: 0,
       subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
       introSound() { StageFlow._siren(); },
 
       setup(runner) {
         const b = runner.boss;
-        this.b = b; this.trail = []; this.pIdx = 0; this.pFrac = 0; this.stun = 0; this.hitCd = 0; this.spd = 0;
+        this.b = b; this.stun = 0; this.hitCd = 0; this.spd = 0;
+        this._clearFx();
+        this.spikeCd = 3.2; this.roarCd = 6.5;
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
-        // Trail starts 60 m behind the player along the start straight.
-        for (let d = 60; d >= 0; d -= 5) this.trail.push({ x: app.px - fx * d, z: app.pz - fz * d });
         if (b && b.mesh) {
           b.mesh.visible = true;
-          b.x = this.trail[0].x; b.z = this.trail[0].z; b.yaw = app.heading;
+          b.x = app.px - fx * 55; b.z = app.pz - fz * 55; b.yaw = app.heading;
           b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         }
         BonusRunner.setHud(this._hudHtml(55));
@@ -15882,16 +15987,92 @@
       },
       go() { SoundStudio.playBossNitroSurge && SoundStudio.playBossNitroSurge(); },
 
-      // Distance along the trail from the monster to the player.
-      _gap() {
-        let g = 0;
-        const tr = this.trail, i = this.pIdx;
-        if (i >= tr.length - 1) return 0;
-        const a = tr[i], b = tr[i + 1];
-        g += Math.hypot(b.x - a.x, b.z - a.z) * (1 - this.pFrac);
-        for (let k = i + 1; k < tr.length - 1; k++) g += Math.hypot(tr[k + 1].x - tr[k].x, tr[k + 1].z - tr[k].z);
-        const last = tr[tr.length - 1];
-        return g + Math.hypot(app.px - last.x, app.pz - last.z);
+      _clearFx() {
+        (this.spikes || []).forEach((k) => { if (k.ring && k.ring.parent) k.ring.parent.remove(k.ring); if (k.ice && k.ice.parent) k.ice.parent.remove(k.ice); });
+        (this.roars || []).forEach((r) => { if (r.mesh && r.mesh.parent) r.mesh.parent.remove(r.mesh); });
+        this.spikes = []; this.roars = [];
+      },
+
+      _safe() { return app.py > 0.7 || app.superDashTimer > 0 || app.hyperWarpTimer > 0 || app.invulnTimer > 0; },
+
+      // Three warning circles along where you will be in 0.9 s, 1.5 s and 2.1 s.
+      _castSpikes(late) {
+        const v = Math.max(8, Math.abs(app.speed)), h = app.heading;
+        const count = late ? 4 : 3;
+        for (let i = 0; i < count; i++) {
+          const t = 0.9 + i * 0.6, side = (Math.random() - 0.5) * 6;
+          const x = app.px + Math.sin(h) * v * t + Math.cos(h) * side, z = app.pz + Math.cos(h) * v * t - Math.sin(h) * side;
+          const ring = new THREE.Mesh(new THREE.RingGeometry(3.6, 4.6, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
+          ring.position.set(x, 0.12, z); cityWorldGroup.add(ring);
+          this.spikes.push({ x, z, r: 4.2, t: 1.05 + i * 0.18, ring, ice: null, life: 0 });
+        }
+        if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 0.7 });
+      },
+
+      _castRoar() {
+        const b = this.b;
+        const mesh = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+        mesh.position.set(b.x, 0.5, b.z); cityWorldGroup.add(mesh);
+        this.roars.push({ x: b.x, z: b.z, r: 2, hit: false, mesh });
+        FXPool.spawnShockwave(b.x, 3, b.z, 0xbae6fd, 10);
+        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.5, rate: 0.75 });
+        FXPool.addFloatingText(app.lang === 'en' ? '❄️ FROST ROAR!' : '❄️ 냉기 포효!', '#bae6fd');
+      },
+
+      _updateAttacks(dt, d, elapsed) {
+        const late = elapsed > app.stageMaxSec * 0.5;
+        // Ice spikes
+        this.spikeCd -= dt;
+        if (this.spikeCd <= 0 && elapsed > 2.5) { this._castSpikes(late); this.spikeCd = (late ? 3.4 : 4.6) + Math.random() * 1.2; }
+        for (let i = this.spikes.length - 1; i >= 0; i--) {
+          const k = this.spikes[i];
+          if (!k.ice) {
+            k.t -= dt;
+            k.ring.material.opacity = 0.45 + 0.4 * Math.abs(Math.sin(performance.now() * 0.02));
+            const sc = 0.7 + 0.3 * Math.max(0, 1 - k.t); k.ring.scale.setScalar(sc);
+            if (k.t <= 0) {
+              // Erupt
+              k.ring.visible = false;
+              k.ice = new THREE.Mesh(new THREE.ConeGeometry(1.6, 6, 6), new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0x38bdf8, emissiveIntensity: 0.35, transparent: true, opacity: 0.9, roughness: 0.1 }));
+              k.ice.position.set(k.x, 0, k.z); cityWorldGroup.add(k.ice);
+              FXPool.spawnBurst(k.x, 1.5, k.z, 0xe0f2fe, 16);
+              FXPool.spawnShockwave(k.x, 0.2, k.z, 0x7dd3fc, 5);
+              if (Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.6) {
+                if (MountSkills.dodging()) MountSkills.onDodged('spike');
+                else if (!this._safe()) {
+                  BonusRunner.hits++;
+                  PhysicsArena.losePlayerHearts(0.5, k.x, k.z, 0.5, true);
+                  app.speed *= 0.45;
+                  MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.8);
+                  ComicHit.show(app.px, 2.4, app.pz, 'small');
+                }
+              }
+            }
+          } else {
+            k.life += dt;
+            k.ice.position.y = Math.min(2.6, k.life * 14) - Math.max(0, k.life - 0.8) * 6;
+            k.ice.material.opacity = Math.max(0, 0.9 - Math.max(0, k.life - 0.6) * 1.5);
+            if (k.life > 1.3) { cityWorldGroup.remove(k.ice); cityWorldGroup.remove(k.ring); this.spikes.splice(i, 1); }
+          }
+        }
+        // Frost roar when it is close
+        this.roarCd -= dt;
+        if (this.roarCd <= 0 && d < 45 && elapsed > 4) { this._castRoar(); this.roarCd = (late ? 5.5 : 7.5) + Math.random() * 2; }
+        for (let i = this.roars.length - 1; i >= 0; i--) {
+          const r = this.roars[i];
+          r.r += dt * 26;
+          r.mesh.scale.setScalar(r.r); r.mesh.material.opacity = Math.max(0, 0.75 - r.r / 70);
+          const pd = Math.hypot(app.px - r.x, app.pz - r.z);
+          if (!r.hit && Math.abs(pd - r.r) < 2.2) {
+            r.hit = true;
+            if (MountSkills.dodging()) MountSkills.onDodged('roar');
+            else if (!this._safe()) {
+              MonsterKit.slowT = Math.max(MonsterKit.slowT, 1.6);
+              FXPool.addFloatingText(app.lang === 'en' ? '🥶 FROZEN!' : '🥶 얼어붙었다!', '#93c5fd');
+            }
+          }
+          if (r.r > 55) { cityWorldGroup.remove(r.mesh); this.roars.splice(i, 1); }
+        }
       },
 
       update(dt, running) {
@@ -15900,52 +16081,45 @@
         const now = performance.now() * 0.001;
         if (typeof BossLife !== 'undefined' && b.life) BossLife.animate(b, dt, now);
         if (!running) return;
-        // Breadcrumbs every 4 m of player travel.
-        const last = this.trail[this.trail.length - 1];
-        if (Math.hypot(app.px - last.x, app.pz - last.z) > 4) this.trail.push({ x: app.px, z: app.pz });
-        const gap = this._gap();
+        MonsterKit.update(dt);
+        const d = Math.hypot(app.px - b.x, app.pz - b.z);
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         const elapsed = app.stageMaxSec - app.timeLeft;
-        const ramp = 1 + Math.min(1, elapsed / app.stageMaxSec) * 0.1;
-        let want = ref * (gap > 70 ? 1.06 : (gap > 35 ? 0.94 : 0.87)) * ramp;
+        const ramp = 1 + Math.min(1, elapsed / app.stageMaxSec) * 0.05;
+        // Rubber band around 15-30 m: it never falls far behind, and any slip lets it reach you.
+        let want = ref * (d > 70 ? 1.15 : (d > 35 ? 1.02 : (d > 18 ? 0.96 : 0.9))) * ramp;
         if (elapsed < 1.5) want = 0;  // head start
-        if (this.stun > 0) { this.stun -= dt; want *= 0.3; }
-        // Accelerates like a heavy truck rather than jumping to speed.
-        this.spd = (this.spd || 0) + Math.max(-14 * dt, Math.min(7 * dt, want - (this.spd || 0)));
-        const spd = this.spd;
-        // Walk the trail.
-        let move = spd * dt;
-        while (move > 0 && this.pIdx < this.trail.length - 1) {
-          const a = this.trail[this.pIdx], c = this.trail[this.pIdx + 1];
-          const segL = Math.max(0.01, Math.hypot(c.x - a.x, c.z - a.z));
-          const left = segL * (1 - this.pFrac);
-          if (move < left) { this.pFrac += move / segL; move = 0; }
-          else { move -= left; this.pIdx++; this.pFrac = 0; }
-        }
-        // Drop crumbs far behind so the array stays small.
-        if (this.pIdx > 60) { this.trail.splice(0, this.pIdx - 2); this.pIdx = 2; }
-        const a = this.trail[this.pIdx], c = this.trail[Math.min(this.trail.length - 1, this.pIdx + 1)];
-        const nx = a.x + (c.x - a.x) * this.pFrac, nz = a.z + (c.z - a.z) * this.pFrac;
-        const wantYaw = Math.atan2(c.x - a.x, c.z - a.z);
+        if (this.stun > 0) { this.stun -= dt; want *= 0.25; }
+        this.spd = this.spd + Math.max(-14 * dt, Math.min(9 * dt, want - this.spd));
+        // Heads straight for you, but turns slower than you do.
+        const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-        b.yaw += Math.max(-3 * dt, Math.min(3 * dt, dy));
-        b.x = nx; b.z = nz; b.curSpd = spd;
-        b.mesh.position.set(nx, 0.04, nz); b.mesh.rotation.y = b.yaw;
+        b.yaw += Math.max(-1.7 * dt, Math.min(1.7 * dt, dy));
+        const spd = this.spd * (0.75 + 0.25 * Math.cos(Math.min(Math.PI / 2, Math.abs(dy))));
+        b.x += Math.sin(b.yaw) * spd * dt; b.z += Math.cos(b.yaw) * spd * dt; b.curSpd = spd;
+        b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         if (b.mesh.userData.wheels) b.mesh.userData.wheels.forEach((w) => { w.rotation.x += spd * dt * 0.8; });
-        if (spd > 10 && Math.random() < 0.06) FXPool.spawnDriftPuff(nx - Math.sin(b.yaw) * 5, 0.2, nz - Math.cos(b.yaw) * 5, 0xd6bfa0);
+        if (spd > 10 && Math.random() < 0.08) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 5, 0.2, b.z - Math.cos(b.yaw) * 5, 0xe0f2fe);
+        // Close: the screen shakes with its footsteps.
+        if (d < 25) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.18 * (1 - d / 25));
+        this._updateAttacks(dt, d, elapsed);
         // Caught.
         if (this.hitCd > 0) this.hitCd -= dt;
-        const d = Math.hypot(app.px - nx, app.pz - nz);
         if (d < (MOUNTS[app.mountId].radius || 1.2) + 3.4 && this.hitCd <= 0 && app.invulnTimer <= 0) {
-          this.hitCd = 1.6; this.stun = 1.5;
-          BonusRunner.hits++;
-          PhysicsArena.losePlayerHearts(1, nx, nz, 0.4);
-          app.speed = Math.max(app.speed, ref * 0.85);
-          FXPool.spawnShockwave(app.px, 0.3, app.pz, 0xf97316, 9);
-          ComicHit.show(app.px, 2.4, app.pz, 'big');
-          SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(1.1, false);
+          if (MountSkills.dodging()) { MountSkills.onDodged('slam'); this.hitCd = 0.8; }
+          else {
+            this.hitCd = 1.6; this.stun = 2.0; this.spd *= 0.3;
+            // Knocked back a little so the chase reopens instead of a slam chain.
+            b.x -= Math.sin(b.yaw) * 6; b.z -= Math.cos(b.yaw) * 6;
+            BonusRunner.hits++;
+            PhysicsArena.losePlayerHearts(1, b.x, b.z, 0.4, true);
+            app.speed = Math.max(app.speed, ref * 0.85);
+            FXPool.spawnShockwave(app.px, 0.3, app.pz, 0xf97316, 9);
+            ComicHit.show(app.px, 2.4, app.pz, 'big');
+            SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(1.1, false);
+          }
         }
-        BonusRunner.setHud(this._hudHtml(gap), gap < 20);
+        BonusRunner.setHud(this._hudHtml(d), d < 20);
       },
 
       result(success) {
@@ -15954,13 +16128,13 @@
         if (success) SpecialStages.grant('power', 0.2);
         return {
           stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
-          value: en ? `Hits taken: ${hits}` : `잡힌 횟수: ${hits}`,
+          value: en ? `Hits taken: ${hits}` : `맞은 횟수: ${hits}`,
           note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'No power-up this time' : '이번엔 강화 실패'),
-          rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get caught'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 잡히기'],
+          rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get hit'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 맞기'],
           reward: null
         };
       },
-      cleanup() { if (this.b && this.b.mesh) this.b.mesh.visible = false; this.b = null; }
+      cleanup() { this._clearFx(); MonsterKit.reset && MonsterKit.reset(); if (this.b && this.b.mesh) this.b.mesh.visible = false; this.b = null; }
     };
 
     // ---------------------------------------------------------------------------------------
@@ -15970,6 +16144,7 @@
       update(dt) {
         const b = world.boss;
         if (!b || b.defeated || !b.spec || !b.spec.isFinal || app.mode !== 'driving') return;
+        if (typeof FinalDuel !== 'undefined' && FinalDuel.b === b) return;  // the duel runs its own phases
         if (!b.finalPhase) { b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {}; }
         const f = b.hp / Math.max(1, b.maxHp);
         [0.85, 0.5, 0.15].forEach((th) => {
@@ -16346,6 +16521,27 @@
       },
 
       resetRun() { this._lastStandUsed = false; },
+
+      // Learn by playing: each control is explained once, the first time it is useful in a real chase.
+      _hintSeen: null,
+      _seen(k) {
+        if (!this._hintSeen) { try { this._hintSeen = JSON.parse(localStorage.getItem('globerun_hints') || '{}'); } catch (e) { this._hintSeen = {}; } }
+        return !!this._hintSeen[k];
+      },
+      _mark(k) { this._hintSeen[k] = 1; try { localStorage.setItem('globerun_hints', JSON.stringify(this._hintSeen)); } catch (e) {} },
+      hints() {
+        const c = app.activeCity;
+        if (!c || c.isTutorial || c.isBonus || app.mode !== 'driving' || app.phase !== 'chase') return;
+        if (this._hintAt && performance.now() - this._hintAt < 6000) return;
+        const en = app.lang === 'en', touch = CoachTutorial.isTouch(), b = world.boss;
+        const show = (k, t, s, col) => { this._mark(k); this._hintAt = performance.now(); this.callout(t, s, col); };
+        const d = b ? Math.hypot(b.x - app.px, b.z - app.pz) : 999;
+        if (!this._seen('ram') && b && d < 60) return show('ram', en ? 'RAM IT!' : '들이받아!', en ? 'Drive straight into the monster' : '몬스터에 그대로 부딪히면 피해를 줘요', '#f97316');
+        if (!this._seen('dash') && b && d < 45 && app.boostGauge >= 35) return show('dash', en ? 'DASH!' : '대시!', touch ? (en ? '🔴 tap twice and hold' : '🔴 두 번 누르고 꾹') : (en ? 'SPACE twice and hold' : 'SPACE 두 번 누르고 꾹'), '#38bdf8');
+        const threat = (world.bossProjectiles || []).some((q) => q.active && Math.hypot(q.x - app.px, q.z - app.pz) < 20) || MonsterKit.hazards.some((h) => h.kind !== 'oil' && Math.hypot(h.x - app.px, h.z - app.pz) < 18);
+        if (!this._seen('dodge') && threat) return show('dodge', en ? 'ROLL!' : '굴러서 피하기!', touch ? (en ? '◀◀ or ▶▶ tap twice' : '◀◀ 또는 ▶▶ 두 번 톡') : (en ? '←← or →→' : '←← 또는 →→'), '#a78bfa');
+        if (!this._seen('skill') && app.boostGauge >= 99.5) return show('skill', en ? 'GAUGE MAX!' : '게이지 MAX!', en ? 'Dash now to fire your mount skill' : '지금 대시하면 탈것 기술 발동', '#fde047');
+      },
 
       // Called when the hearts hit zero. Returns true if the run was saved.
       tryLastStand() {
@@ -17623,19 +17819,42 @@
         if (!p || p.size === 1) return spec;
         return Object.assign({}, spec, { scaleMult: (spec.scaleMult || 1) * p.size });
       },
+      // Mass for the impact physics: by type, scaled with size (volume goes as size cubed, but the
+      // monsters are hollow-ish vehicles, so size^2 reads better).
+      mass(spec) {
+        const p = this.profile(spec);
+        const base = p ? ({ assault: 1.25, speed: 0.85, armor: 1.6, trickster: 1.0 }[p.type] || 1) : 1.1;
+        const sz = p ? p.size : 1;
+        return base * sz * sz * ((spec && spec.isFinal) ? 3 : 1);
+      },
+
       hpMult(spec) {
         const p = this.profile(spec), t = this.type(spec);
         if (!p || !t) return 1;
         return t.hp * (p.size < 0.85 ? 0.92 : 1);
       },
       hitRMult(spec) { const p = this.profile(spec); return p ? Math.max(0.7, p.size) : 1; },
-      weaponCdMult(spec) { const t = this.type(spec); return t ? t.wcd : 1; },
+      weaponCdMult(spec) { const t = this.type(spec); return (t ? t.wcd : 1) * (this.desperate() ? 0.7 : 1); },
+
+      // Last 10 seconds of a regular chase: the monster runs for its life. Only physical means:
+      // a higher top speed (same acceleration and turning) and more traps thrown behind it.
+      desperate() {
+        const c = app.activeCity;
+        return app.phase === 'chase' && app.timeLeft < 10 && c && !c.isFinal && !c.isTutorial && !c.isBonus;
+      },
 
       // Forward speed: type x size x terrain.
       speedMult(b) {
         const p = this.profile(b.spec), t = this.type(b.spec);
         let m = t ? t.spd : 1;
         if (p && p.size < 0.85) m *= 1.04;
+        if (this.desperate()) {
+          m *= 1.1;
+          if (!this._despShown) {
+            this._despShown = true;
+            FXPool.addFloatingText(app.lang === 'en' ? '😱 It is running for its life!' : '😱 몬스터가 필사적으로 도망친다!', '#f87171');
+          }
+        }
         if (b.towT > 0) m *= 0.55;  // hooked by Nitro Tow
         const terr = this.terrain(app.activeCity);
         if (terr === 'coast' && p) {
@@ -17664,7 +17883,7 @@
         const c = app.activeCity;
         if (!c || c.isTutorial || app.phase !== 'chase') return 1;
         const n = Math.min(14, app.currentStageStep || 0);
-        return 1 + n / 28;   // 0.5 heart early, 0.75 late
+        return 1 + n / 40;   // 0.5 heart early, about 0.65 late
       },
 
       introLine(spec) {
@@ -17680,7 +17899,7 @@
       reset() {
         this.hazards.forEach((h) => { if (h.mesh && h.mesh.parent) h.mesh.parent.remove(h.mesh); });
         this.hazards = [];
-        this.trapT = this.slowT = this.spinT = this.oilT = 0;
+        this.trapT = this.slowT = this.spinT = this.oilT = 0; this._despShown = false;
         if (this.bubbleMesh) this.bubbleMesh.visible = false;
         this.stormT = 14; this.stormOn = 0; this.bridgeSaid = false;
         this._fog(false);
@@ -17930,6 +18149,675 @@
         }
       }
     };
+    // =====================================================================================
+    // FINAL DUEL: one-on-one with the Cryo Titan in a blizzard.
+    //  - Standoff first: the two face each other across the ice, cut like a western duel.
+    //  - No music, only the wind.
+    //  - The Titan is huge and armoured: only the glowing red weak points take damage, and a weak
+    //    point that is hit but not broken jumps to another spot on the body.
+    //  - Break every weak point and parts fall off as it transforms; three forms in all.
+    //  - It fights, it does not flee: it turns to face you, strafes, lunges (and is left open
+    //    when it misses), raises ice spikes on your path and roars out a freezing ring.
+    // =====================================================================================
+    const FinalDuel = {
+      b: null, phase: 1, wps: [], anchors: [], R: 112, cx: 0, cz: 0,
+      PHASES: [
+        { n: 2, hp: 60, move: 0.5, turn: 0.85, lungeCd: 8.0, spikeCd: 6.5, roarCd: 11 },
+        { n: 3, hp: 72, move: 0.6, turn: 1.0, lungeCd: 6.0, spikeCd: 4.8, roarCd: 8 },
+        { n: 3, hp: 85, move: 0.7, turn: 1.25, lungeCd: 4.6, spikeCd: 3.8, roarCd: 6.5 }
+      ],
+
+      // ---------------------------------------------------------------- standoff
+      beginStandoff(done) {
+        const b = world.boss;
+        if (!b || !b.mesh) return false;
+        this._ensureArena();
+        this._atmosphere(true);
+        // Both on the centre line, facing each other.
+        app.px = this.cx - 32; app.pz = this.cz; app.heading = Math.PI / 2; app.speed = 0;
+        PhysicsArena.vx = PhysicsArena.vz = 0;
+        b.x = this.cx + 42; b.z = this.cz; b.yaw = -Math.PI / 2; b.curSpd = 0;
+        b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
+        this._hideMarkers(b);
+        b._duelR0 = b._duelR0 || b.hitR || 4.35; b._duelScale0 = b._duelScale0 || b.mesh.scale.x || 1;
+        playerRoot.visible = true;
+        if (mountMeshes[app.mountId]) mountMeshes[app.mountId].visible = true;
+        this.so = { t: 0, t0: performance.now(), done, shot: -1 };
+        app.mode = 'duelStandoff';
+        document.getElementById('drivingHud').classList.add('hidden');
+        let cap = document.getElementById('duelCaption');
+        if (!cap) { cap = document.createElement('div'); cap.id = 'duelCaption'; document.body.appendChild(cap); }
+        cap.className = ''; cap.innerHTML = '';
+        this._skip = () => { if (this.so && this.so.t > 1.2) this.so.t0 = Math.min(this.so.t0, performance.now() - 7000); };
+        window.addEventListener('pointerdown', this._skip);
+        window.addEventListener('keydown', this._skip);
+        return true;
+      },
+
+      updateStandoff(rawDt) {
+        const so = this.so, b = world.boss;
+        if (!so || !b) return;
+        // Wall-clock timing so the cut lands the same on slow devices.
+        so.t = Math.max(so.t, (performance.now() - so.t0) / 1000);
+        const t = so.t, en = app.lang === 'en';
+        // Player and Titan idle in place.
+        playerRoot.position.set(app.px, 0.04, app.pz);
+        playerRoot.rotation.set(0, app.heading, 0);
+        if (typeof BossLife !== 'undefined' && b.life) BossLife.animate(b, rawDt, performance.now() * 0.001);
+        b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
+        const size = this._size(b), H = size.h;
+        // The eyes, if the face rig has them; otherwise the upper front of the body.
+        const eye = (b.life && b.life.eyes && b.life.eyes[0]) ? b.life.eyes[0].g.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(b.x + Math.sin(b.yaw) * size.hl, H * 0.55, b.z + Math.cos(b.yaw) * size.hl);
+        const shot = t < 2.4 ? 0 : (t < 3.8 ? 1 : (t < 5.2 ? 2 : (t < 6.6 ? 3 : 4)));
+        if (shot !== so.shot) {
+          so.shot = shot;
+          if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: shot === 4 ? 0.55 : 0.18, rate: shot === 4 ? 0.5 : 0.8 });
+          const cap = document.getElementById('duelCaption');
+          if (cap) {
+            if (shot === 2) { cap.className = 'dc-line'; cap.textContent = en ? '"So you came. Then freeze."' : '"왔구나. 그렇다면 얼어붙어라."'; }
+            else if (shot === 4) { cap.className = 'dc-title'; cap.innerHTML = `<b>${en ? 'DUEL' : '결투'}</b><small>${en ? 'Ram only the red weak points' : '빨간 약점만 들이받아라'}</small>`; }
+            else { cap.className = ''; cap.textContent = ''; }
+          }
+        }
+        const k = (a, b2) => Math.min(1, Math.max(0, (t - a) / (b2 - a)));
+        const mx = (app.px + b.x) / 2;
+        if (shot === 0) {
+          // Low wide side shot, both in frame, slow push.
+          const p = k(0, 2.4);
+          camera.fov = 40; camera.position.set(mx, 3.2, this.cz + 78 - p * 12);
+          camera.lookAt(mx + 10, H * 0.3, this.cz);
+        } else if (shot === 1) {
+          // The racer, from the front.
+          const p = k(2.4, 3.8);
+          camera.fov = 30; camera.position.set(app.px + 9 - p * 2, 2.1, app.pz + 1.2);
+          camera.lookAt(app.px, 1.6, app.pz);
+        } else if (shot === 2) {
+          // The Titan's eyes.
+          const p = k(3.8, 5.2);
+          const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+          camera.fov = 26; camera.position.set(eye.x + fx * (16 - p * 4), eye.y + 0.5, eye.z + fz * (16 - p * 4) + 1.5);
+          camera.lookAt(eye.x, eye.y, eye.z + 1.5);
+        } else if (shot === 3) {
+          // Over the racer's shoulder: the Titan fills the sky.
+          camera.fov = 52; camera.position.set(app.px - 7, 1.8, app.pz - 2.5);
+          camera.lookAt(b.x, H * 0.6, b.z);
+        } else {
+          const p = k(6.6, 8.2);
+          camera.fov = 44; camera.position.set(app.px - 14 - p * 4, 4.5 + p * 2, app.pz);
+          camera.lookAt(b.x, H * 0.4, b.z);
+        }
+        camera.updateProjectionMatrix();
+        if (t > 8.2) this._endStandoff();
+      },
+
+      _endStandoff() {
+        const so = this.so; this.so = null;
+        window.removeEventListener('pointerdown', this._skip);
+        window.removeEventListener('keydown', this._skip);
+        const cap = document.getElementById('duelCaption'); if (cap) { cap.className = ''; cap.textContent = ''; }
+        app.mode = 'driving';
+        document.getElementById('drivingHud').classList.remove('hidden');
+        if (so && so.done) so.done();
+      },
+
+      // No target arrow or sky beam over the Titan: you cannot miss it.
+      _hideMarkers(b) {
+        const ud = (b.mesh && b.mesh.userData) || {};
+        ['bossArrow', 'bossSkyPillar', 'bossSkyCore', 'bossGroundRing'].forEach((k) => { if (ud[k]) ud[k].visible = false; });
+      },
+
+      // ---------------------------------------------------------------- arena and mood
+      _ensureArena() {
+        if (this.arena && this.arena.parent) return;
+        const g = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, emissive: 0x38bdf8, emissiveIntensity: 0.18, roughness: 0.15, transparent: true, opacity: 0.92 });
+        for (let i = 0; i < 56; i++) {
+          const a = (i / 56) * Math.PI * 2, h = 7 + ((i * 37) % 11);
+          const m = new THREE.Mesh(new THREE.ConeGeometry(2.6 + (i % 3), h, 6), mat);
+          m.position.set(this.cx + Math.cos(a) * (this.R + 5), h / 2 - 0.5, this.cz + Math.sin(a) * (this.R + 5));
+          m.rotation.z = Math.sin(i * 1.7) * 0.18;
+          g.add(m);
+        }
+        const ring = new THREE.Mesh(new THREE.RingGeometry(this.R - 1.2, this.R, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.35, depthWrite: false }));
+        ring.position.set(this.cx, 0.08, this.cz); g.add(ring);
+        cityWorldGroup.add(g); this.arena = g;
+      },
+
+      _atmosphere(on) {
+        const sc = RenderFX.composer.passes[0].scene;
+        let fx = document.getElementById('duelBlizzard');
+        if (on) {
+          if (!this._fogSaved) { this._fogSaved = true; this._oldFog = sc.fog; }
+          sc.fog = new THREE.FogExp2(0xdbe7f3, 0.0045);
+          if (!fx) { fx = document.createElement('div'); fx.id = 'duelBlizzard'; document.body.appendChild(fx); }
+          fx.classList.remove('hidden');
+          SoundStudio.silenceBgm = true; SoundStudio._ensureBgmPlaying && SoundStudio._ensureBgmPlaying();
+          this._wind(true);
+        } else {
+          if (this._fogSaved) { sc.fog = this._oldFog; this._fogSaved = false; }
+          if (fx) fx.classList.add('hidden');
+          SoundStudio.silenceBgm = false; SoundStudio._ensureBgmPlaying && SoundStudio._ensureBgmPlaying();
+          this._wind(false);
+        }
+      },
+
+      // Howling wind: looped noise through a wandering band-pass filter.
+      _wind(on) {
+        const ctx = SoundStudio.ctx;
+        if (!on) {
+          if (this._windNodes) {
+            const { src, gain } = this._windNodes;
+            try { gain.gain.setTargetAtTime(0, ctx.currentTime, 0.4); src.stop(ctx.currentTime + 1.5); } catch (e) {}
+            this._windNodes = null;
+          }
+          return;
+        }
+        if (!ctx || this._windNodes) return;
+        const len = ctx.sampleRate * 4, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) { last = last * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = last * 6; }
+        const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.9;
+        const lfo = ctx.createOscillator(); lfo.frequency.value = 0.13;
+        const lfoGain = ctx.createGain(); lfoGain.gain.value = 260;
+        lfo.connect(lfoGain).connect(bp.frequency);
+        const gain = ctx.createGain(); gain.gain.value = 0;
+        gain.gain.setTargetAtTime(0.55, ctx.currentTime, 1.2);
+        src.connect(bp).connect(gain).connect(SoundStudio.sfxGain || ctx.destination);
+        src.start(); lfo.start();
+        this._windNodes = { src, gain, lfo };
+      },
+
+      // ---------------------------------------------------------------- weak points
+      // Body proportions of the Titan model relative to its spec hit radius (measured from the
+      // reference renders): about 1.15 r half-width, 1.6 r half-length, 1.5 r to the shoulders.
+      _size(b) {
+        const r0 = b._duelR0 || (b.hitR || 4.35);
+        const k = (b.mesh.scale.x || 1) / (b._duelScale0 || b.mesh.scale.x || 1);
+        const r = r0 * k;
+        return { r, h: r * 1.5, hw: r * 1.15, hl: r * 1.6 };
+      },
+
+      // Eight spots round the body at chest height, in the mesh's own (unscaled) space.
+      _buildAnchors(b) {
+        const s = b.mesh.scale.x || 1, size = this._size(b);
+        this.anchors = [];
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          // On the body's outline (an ellipse), a little in from the very nose and tail.
+          const hh = size.h * (i % 2 ? 0.3 : 0.42);
+          this.anchors.push(new THREE.Vector3(Math.sin(a) * size.hw * 0.95 / s, hh / s, Math.cos(a) * size.hl * 0.8 / s));
+        }
+      },
+
+      _makeWpMesh() {
+        const g = new THREE.Group();
+        const core = new THREE.Mesh(new THREE.SphereGeometry(1.5, 18, 14), new THREE.MeshBasicMaterial({ color: 0xff2d2d, toneMapped: false, fog: false }));
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.28, 10, 32), new THREE.MeshBasicMaterial({ color: 0xfca5a5, transparent: true, opacity: 0.85, toneMapped: false, fog: false }));
+        g.add(core); g.add(halo); g.userData.halo = halo; g.userData.core = core;
+        return g;
+      },
+
+      _placeWp(wp, avoidIdx) {
+        const used = new Set(this.wps.filter((w) => w !== wp && w.hp > 0).map((w) => w.anchor));
+        const free = [];
+        for (let i = 0; i < this.anchors.length; i++) if (!used.has(i) && i !== avoidIdx) free.push(i);
+        wp.anchor = free.length ? free[Math.floor(Math.random() * free.length)] : wp.anchor;
+        const a = this.anchors[wp.anchor];
+        const s = this.b.mesh.scale.x || 1;
+        wp.mesh.position.copy(a);
+        wp.mesh.scale.setScalar(1 / s);
+        // Face outwards.
+        wp.mesh.lookAt(a.x * 3, a.y, a.z * 3);
+      },
+
+      _spawnPhase(phase) {
+        const b = this.b, P = this.PHASES[phase - 1];
+        this.wps.forEach((w) => { if (w.mesh.parent) w.mesh.parent.remove(w.mesh); });
+        this.wps = [];
+        this._buildAnchors(b);
+        for (let i = 0; i < P.n; i++) {
+          const wp = { hp: P.hp, max: P.hp, anchor: -1, mesh: this._makeWpMesh() };
+          b.mesh.add(wp.mesh);
+          this.wps.push(wp);
+          this._placeWp(wp, -1);
+        }
+        this.pool = this.wps.reduce((s, w) => s + w.hp, 0);
+        b.maxHp = this.pool;
+      },
+
+      _wpWorld(wp) { return wp.mesh.getWorldPosition(this._v || (this._v = new THREE.Vector3())); },
+
+      // The live weak point the racer is touching, if any.
+      _contactWp() {
+        let best = null, bd = Infinity;
+        this.wps.forEach((w) => {
+          if (w.hp <= 0) return;
+          const p = this._wpWorld(w);
+          const d = Math.hypot(app.px - p.x, app.pz - p.z);
+          if (d < bd) { bd = d; best = w; }
+        });
+        return bd < 8.5 ? best : null;
+      },
+
+      armored(b) {
+        if (!this.b || b !== this.b) return false;
+        if (this._contactWp()) return false;
+        const now = performance.now();
+        if (!this._armorMsgAt || now - this._armorMsgAt > 2200) {
+          this._armorMsgAt = now;
+          FXPool.addFloatingText(app.lang === 'en' ? '🛡️ ARMOURED! Hit the RED spots' : '🛡️ 단단하다! 빨간 약점을 노려라', '#fca5a5');
+        }
+        return true;
+      },
+
+      _onDamage(dmg) {
+        const wp = this._contactWp();
+        if (!wp) return;
+        wp.hp -= dmg;
+        const p = this._wpWorld(wp).clone();
+        FXPool.spawnBurst(p.x, p.y, p.z, 0xff4d4d, 22);
+        if (wp.hp <= 0) {
+          wp.hp = 0;
+          if (wp.mesh.parent) wp.mesh.parent.remove(wp.mesh);
+          FXPool.spawnMetalDebris(p.x, p.y, p.z, this.b.spec.primaryHex, this.b.spec.accentHex, 46);
+          FXPool.spawnShockwave(p.x, Math.max(0.4, p.y * 0.5), p.z, 0xff4d4d, 14);
+          FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.6);
+          if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(this.b, false);
+          const left = this.wps.filter((w) => w.hp > 0).length;
+          FXPool.addFloatingText(app.lang === 'en' ? `💥 WEAK POINT DOWN! ${left} left` : `💥 약점 파괴! 남은 약점 ${left}`, '#fca5a5');
+        } else {
+          // Still standing: the weak point slides to another spot, away from where you hit.
+          const from = wp.anchor;
+          const opposite = (from + 4) % 8;
+          this._placeWp(wp, from);
+          if (Math.random() < 0.5 && !this.wps.some((w) => w !== wp && w.anchor === opposite)) { wp.anchor = opposite; this._placeWp(wp, -1); }
+          const q = this._wpWorld(wp);
+          FXPool.spawnBurst(q.x, q.y, q.z, 0xfca5a5, 14);
+          FXPool.addFloatingText(app.lang === 'en' ? '↪ The weak point moved!' : '↪ 약점이 옮겨갔다!', '#fecaca');
+        }
+        this.pool = Math.max(0, this.wps.reduce((s, w) => s + Math.max(0, w.hp), 0));
+        if (this.pool <= 0) {
+          if (this.phase < 3) {
+            this.phase++;
+            FinalBossDirector._transform(this.b, this.phase);
+            this._spawnPhase(this.phase);
+            this.state = 'recover'; this.st = 2.0;
+          }
+        }
+      },
+
+      // ---------------------------------------------------------------- the fight
+      _setup(b) {
+        this.cleanup(true);
+        this.b = b; this.phase = 1; this.state = 'stalk'; this.st = 0;
+        b._duelScale0 = b._duelScale0 || b.mesh.scale.x || 1; b._duelR0 = b._duelR0 || b.hitR || 4.35;
+        b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {};
+        this.spikes = []; this.roars = [];
+        const P = this.PHASES[0];
+        this.lungeCd = 4; this.spikeCd = P.spikeCd * 0.6; this.roarCd = P.roarCd;
+        this._ensureArena();
+        this._atmosphere(true);
+        this._hideMarkers(b);
+        // Body-sized hit circle so you collide with what you see.
+        const sz = this._size(b);
+        b.hitR = Math.max(b.hitR || 4.35, (sz.hw + sz.hl * 0.8) / 2);
+        this._spawnPhase(1);
+        const self = this;
+        b._hpRaw = b.hp;
+        Object.defineProperty(b, 'hp', {
+          configurable: true,
+          get() { return self.b === b ? self.pool : b._hpRaw; },
+          set(v) {
+            if (self.b !== b) { b._hpRaw = v; return; }
+            const dmg = self.pool - v;
+            if (dmg > 0) self._onDamage(dmg);
+          }
+        });
+      },
+
+      update(b, dt) {
+        if (this.b !== b) this._setup(b);
+        this._hideMarkers(b);
+        const now = performance.now() * 0.001;
+        if (typeof BossLife !== 'undefined' && b.life) BossLife.animate(b, dt, now);
+        // Weak points pulse; brighter while the Titan is open after a missed lunge.
+        const open = this.state === 'recover';
+        this.wps.forEach((w, i) => {
+          if (w.hp <= 0) return;
+          const pulse = 1 + Math.sin(now * 7 + i) * 0.18 + (open ? 0.35 : 0);
+          w.mesh.userData.halo.scale.setScalar(pulse);
+          w.mesh.userData.halo.rotation.z += dt * 2;
+        });
+        const P = this.PHASES[this.phase - 1];
+        const fighting = app.phase === 'chase';
+        const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
+        const dxp = app.px - b.x, dzp = app.pz - b.z, d = Math.hypot(dxp, dzp) || 1;
+        const toYaw = Math.atan2(dxp, dzp);
+        let dy = toYaw - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+        let vx = 0, vz = 0, spd = 0;
+        if (b.stunTimer > 0) b.stunTimer -= dt;
+        const stunned = (b.stunTimer || 0) > 0;
+        if (fighting && !stunned) {
+          this.st -= dt;
+          if (this.state === 'stalk') {
+            b.yaw += Math.max(-P.turn * dt, Math.min(P.turn * dt, dy));
+            // Hold 12-32 m off its body and circle; close in when you run.
+            const hr = b.hitR || 4.35;
+            const fwd = d > hr + 32 ? 1 : (d < hr + 12 ? -0.6 : 0);
+            const side = Math.sin(now * 0.35) > 0 ? 1 : -1;
+            spd = ref * P.move;
+            vx = Math.sin(b.yaw) * fwd * spd + Math.cos(b.yaw) * side * spd * 0.45;
+            vz = Math.cos(b.yaw) * fwd * spd - Math.sin(b.yaw) * side * spd * 0.45;
+            this.lungeCd -= dt;
+            if (this.lungeCd <= 0 && d < (b.hitR || 4.35) + 60 && Math.abs(dy) < 0.5) this._startLunge(b);
+          } else if (this.state === 'aim') {
+            b.yaw += Math.max(-P.turn * 1.6 * dt, Math.min(P.turn * 1.6 * dt, dy));
+            if (this.aimLine) {
+              this.aimLine.position.set(b.x + Math.sin(b.yaw) * 40, 0.15, b.z + Math.cos(b.yaw) * 40);
+              this.aimLine.rotation.y = b.yaw;
+              this.aimLine.material.opacity = 0.35 + 0.45 * Math.abs(Math.sin(now * 18));
+            }
+            if (this.st <= 0) { this.state = 'lunge'; this.st = 1.15; this.lungeYaw = b.yaw; this._hideAim(); if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.6, rate: 0.7 }); }
+          } else if (this.state === 'lunge') {
+            spd = ref * (1.2 + this.phase * 0.08);
+            vx = Math.sin(this.lungeYaw) * spd; vz = Math.cos(this.lungeYaw) * spd;
+            if (Math.random() < 0.6) FXPool.spawnDriftPuff(b.x, 0.4, b.z, 0xe0f2fe);
+            if (!this.lungeHit && d < (b.hitR || 4.35) + 2.2) {
+              this.lungeHit = true;
+              if (MountSkills.dodging()) MountSkills.onDodged('lunge');
+              else if (app.py < 1.5 && app.invulnTimer <= 0) {
+                PhysicsArena.losePlayerHearts(0.75, b.x, b.z, 0.6, true);
+                PhysicsArena.impVx += (dxp / d) * 30; PhysicsArena.impVz += (dzp / d) * 30;
+                ComicHit.show(app.px, 2.4, app.pz, 'big');
+              }
+            }
+            if (this.st <= 0) {
+              this.state = 'recover'; this.st = this.lungeHit ? 0.9 : 1.9;
+              if (!this.lungeHit) FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! It is open, strike now!' : '💫 빗나감! 빈틈이다, 지금!', '#fde047');
+            }
+          } else if (this.state === 'recover') {
+            if (this.st <= 0) { this.state = 'stalk'; this.lungeCd = P.lungeCd * (0.8 + Math.random() * 0.4); }
+          }
+          this._attacks(dt, d, P);
+        }
+        // Knockback from your hits, then the arena edge.
+        b.knockVx = (b.knockVx || 0) * Math.exp(-3 * dt); b.knockVz = (b.knockVz || 0) * Math.exp(-3 * dt);
+        b.x += (vx + b.knockVx * 0.35) * dt; b.z += (vz + b.knockVz * 0.35) * dt;
+        const bd = Math.hypot(b.x - this.cx, b.z - this.cz), lim = this.R - (b.hitR || 4.35) - 2;
+        if (bd > lim) { b.x = this.cx + (b.x - this.cx) / bd * lim; b.z = this.cz + (b.z - this.cz) / bd * lim; }
+        b.curSpd = Math.hypot(vx, vz);
+        b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
+        this._fence();
+        if (d < 30) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.12 * (1 - d / 30) * (b.curSpd > 5 ? 1 : 0.4));
+      },
+
+      _startLunge(b) {
+        this.state = 'aim'; this.st = 0.95; this.lungeHit = false;
+        if (!this.aimLine) {
+          this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(7, 80).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
+        }
+        cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
+        FXPool.addFloatingText(app.lang === 'en' ? '⚠️ CHARGE!' : '⚠️ 돌진 준비!', '#f87171');
+      },
+      _hideAim() { if (this.aimLine) this.aimLine.visible = false; },
+
+      // The racer cannot leave the arena: the ice wall bounces you back in.
+      _fence() {
+        const pd = Math.hypot(app.px - this.cx, app.pz - this.cz);
+        if (pd > this.R - 2) {
+          const ux = (app.px - this.cx) / pd, uz = (app.pz - this.cz) / pd;
+          app.px = this.cx + ux * (this.R - 2.2); app.pz = this.cz + uz * (this.R - 2.2);
+          PhysicsArena.impVx -= ux * 14; PhysicsArena.impVz -= uz * 14;
+          app.speed *= 0.6;
+          const now = performance.now();
+          if (!this._wallAt || now - this._wallAt > 600) {
+            this._wallAt = now;
+            FXPool.spawnBurst(app.px + ux * 2, 1.5, app.pz + uz * 2, 0xe0f2fe, 14);
+            SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.7, false);
+          }
+        }
+      },
+
+      // Ice spikes on your path and the freezing roar (same tells as the escape stage).
+      _attacks(dt, d, P) {
+        // Shares the escape stage's ice attacks through a private context (own spike and roar lists).
+        const ctx = this._ctx || (this._ctx = Object.create(BonusEscape));
+        ctx.spikes = this.spikes; ctx.roars = this.roars; ctx.b = this.b; ctx.spikeCd = ctx.roarCd = 1e9;
+        this.spikeCd -= dt;
+        if (this.spikeCd <= 0 && this.state === 'stalk') { ctx._castSpikes(this.phase >= 2); this.spikeCd = P.spikeCd * (0.85 + Math.random() * 0.3); }
+        this.roarCd -= dt;
+        if (this.roarCd <= 0 && d < (this.b.hitR || 4.35) + 40 && this.state === 'stalk') { ctx._castRoar(); this.roarCd = P.roarCd * (0.85 + Math.random() * 0.3); }
+        ctx._updateAttacks(dt, d, 0);
+      },
+
+      cleanup(keepMood) {
+        const b = this.b;
+        if (b) {
+          const v = this.pool;
+          delete b.hp; b.hp = (b._hpRaw != null ? v : 0);
+          this.wps.forEach((w) => { if (w.mesh.parent) w.mesh.parent.remove(w.mesh); });
+        }
+        (this.spikes || []).forEach((k) => { if (k.ring && k.ring.parent) k.ring.parent.remove(k.ring); if (k.ice && k.ice.parent) k.ice.parent.remove(k.ice); });
+        (this.roars || []).forEach((r) => { if (r.mesh && r.mesh.parent) r.mesh.parent.remove(r.mesh); });
+        this.spikes = []; this.roars = []; this.wps = [];
+        this._hideAim();
+        this.b = null;
+        if (!keepMood) {
+          if (this.arena && this.arena.parent) this.arena.parent.remove(this.arena);
+          this.arena = null;
+          this._atmosphere(false);
+          if (this.so) { window.removeEventListener('pointerdown', this._skip); window.removeEventListener('keydown', this._skip); this.so = null; }
+          const cap = document.getElementById('duelCaption'); if (cap) { cap.className = ''; cap.textContent = ''; }
+        }
+      }
+    };
+    // =====================================================================================
+    // TOUR STORY: keeps the story moving between the illustrated scenes.
+    //  - A mission card right after the opening: what the game is about, in one look.
+    //  - Every conquered city gives back one Core shard (the lobby counter is the shard count).
+    //  - After each new shard Echo radios a line on the globe; the Titan breaks in twice to
+    //    foreshadow the escape and the final duel. Counts that open a bonus stage are skipped
+    //    because that stage's own story scene plays instead.
+    // =====================================================================================
+    const TourStory = {
+      LINES: {
+        1: ['echo', 'First shard recovered! The Core reacted the moment you touched it.', '첫 번째 조각 회수! 조각에 손이 닿자마자 코어가 반응했어요.'],
+        2: ['echo', 'Two shards. Every monster you stop gives a city its landmark back.', '조각 두 개. 괴물을 멈출 때마다 도시의 상징물이 제자리로 돌아와요.'],
+        4: ['echo', 'The shards grow colder the more of them we hold. Keep moving.', '조각이 모일수록 점점 차가워져요. 멈추지 말아요.'],
+        5: ['titan', '...Little racer. Gather my shards if you like. They will lead you to me.', '...작은 레이서여. 내 조각을 모아 보아라. 결국 그 조각이 너를 내게 데려올 것이다.'],
+        6: ['echo', 'That voice came from Antarctica. Whatever it is, it knows about you now.', '방금 그 목소리, 남극에서 왔어요. 그게 뭐든 이제 당신을 알아요.'],
+        8: ['echo', 'Eight shards. The signal from the south is getting stronger.', '조각 여덟 개. 남쪽에서 오는 신호가 점점 강해지고 있어요.'],
+        9: ['titan', 'You are fast. I have seen enough. Soon I will come to see you myself.', '빠르구나. 충분히 지켜보았다. 곧 내가 직접 너를 보러 가겠다.'],
+        10: ['echo', 'Racer, it is moving. Stay sharp out there.', '레이서, 그게 움직이기 시작했어요. 정신 바짝 차려요.'],
+        12: ['echo', 'You outran the Titan itself. Three more shards and we can face it.', '타이탄에게서 살아 돌아왔어요. 조각 세 개만 더 모으면 맞설 수 있어요.'],
+        13: ['echo', 'Two left. The Core is almost whole again.', '두 개 남았어요. 코어가 거의 다 모였어요.'],
+        14: ['titan', 'One shard left. Come to the ice, racer. I will be waiting.', '조각 하나 남았구나. 얼음으로 오라, 레이서여. 기다리고 있겠다.'],
+        15: ['echo', 'All fifteen! The Core is whole. Next stop: Antarctica.', '열다섯 개 전부! 코어가 다 모였어요. 다음 목적지는 남극이에요.']
+      },
+
+      // After the opening: the goal in one card.
+      mission(done) {
+        const en = app.lang === 'en';
+        let el = document.getElementById('missionCard');
+        if (!el) { el = document.createElement('div'); el.id = 'missionCard'; document.body.appendChild(el); }
+        el.innerHTML = `
+          <div class="mc-box">
+            <div class="mc-kicker">${en ? 'MISSION' : '임무'}</div>
+            <div class="mc-row"><span class="mc-ico">🌍</span><span>${en ? 'A landmark monster is wrecking each of 15 cities' : '15개 도시마다 상징물 괴물이 날뛰고 있어요'}</span></div>
+            <div class="mc-row"><span class="mc-ico">💥</span><span>${en ? 'Chase it and ram it down before the clock runs out' : '제한 시간 안에 쫓아가 들이받아 쓰러뜨려요'}</span></div>
+            <div class="mc-row"><span class="mc-ico">💠</span><span>${en ? 'Each monster drops a Core shard: collect all 15' : '쓰러뜨리면 코어 조각 하나, 15개를 모아요'}</span></div>
+            <div class="mc-row"><span class="mc-ico">🧊</span><span>${en ? 'Then face the Cryo Titan in Antarctica' : '마지막엔 남극에서 크라이오 타이탄과 결투'}</span></div>
+            <div class="mc-go">${en ? 'TAP TO START ▶' : '터치해서 출격 ▶'}</div>
+          </div>`;
+        el.classList.remove('hidden'); el.classList.add('on');
+        let fired = false;
+        const go = () => {
+          if (fired) return; fired = true;
+          el.classList.remove('on');
+          setTimeout(() => el.classList.add('hidden'), 400);
+          window.removeEventListener('keydown', go);
+          if (done) done();
+        };
+        setTimeout(() => { el.addEventListener('pointerdown', go, { once: true }); window.addEventListener('keydown', go); }, 700);
+        setTimeout(go, 12000);
+      },
+
+      // A regular city was conquered for the first time.
+      onShard(count) { this.pending = count; },
+
+      // Back on the globe: play the line for the newest shard, if there is one.
+      onGlobe() {
+        const n = this.pending; this.pending = 0;
+        if (!n || app.mode !== 'globe') return;
+        const L = this.LINES[n];
+        if (!L) return;
+        setTimeout(() => { if (app.mode === 'globe') this.radio(L[0], app.lang === 'en' ? L[1] : L[2]); }, 900);
+      },
+
+      radio(who, text) {
+        let el = document.getElementById('radioLine');
+        if (!el) { el = document.createElement('div'); el.id = 'radioLine'; document.body.appendChild(el); el.addEventListener('pointerdown', () => el.classList.remove('on')); }
+        const en = app.lang === 'en';
+        const titan = who === 'titan';
+        el.className = titan ? 'rl-titan' : 'rl-echo';
+        el.innerHTML = `<div class="rl-ava">${titan ? '🧊' : '📡'}</div><div class="rl-body"><div class="rl-who">${titan ? (en ? '??? (intercepted)' : '??? (혼선)') : (en ? 'ECHO' : '에코')}</div><div class="rl-text"></div></div>`;
+        void el.offsetWidth; el.classList.add('on');
+        const t = el.querySelector('.rl-text');
+        let i = 0;
+        clearInterval(this._typer);
+        this._typer = setInterval(() => { i++; t.textContent = text.slice(0, i); if (i >= text.length) clearInterval(this._typer); }, titan ? 55 : 32);
+        if (typeof SfxBank !== 'undefined') SfxBank.play(titan ? 'lowboom_1' : 'forcefield_0', { gain: titan ? 0.35 : 0.15, rate: titan ? 0.55 : 2.4 });
+        clearTimeout(this._hide);
+        this._hide = setTimeout(() => el.classList.remove('on'), 4200 + text.length * (titan ? 60 : 40));
+      }
+    };
+    // =====================================================================================
+    // CITY EVENTS: one signature event per city, once per chase, around the middle of the clock.
+    // Each is built from a few physical effects so it changes how you drive, not just the look:
+    //  - volley    : telegraphed impact circles land on your path (jump or roll out)
+    //  - crosswind : a steady side push while it blows; streaks across the screen
+    //  - fog / rain: sight shortens, rain streaks
+    //  - blackout  : the city goes dark, only the monster's eyes and your headlights show
+    //  - confetti  : a carnival burst that hides the road for a moment
+    // (Dubai and Cairo already have their sandstorms.)
+    // =====================================================================================
+    const CityEvents = {
+      DEFS: {
+        'seoul-gwanghwamun': { kind: 'volley', color: 0xf97316, ko: '🏹 신기전 화살비!', en: '🏹 FIRE-ARROW RAIN!', subKo: '붉은 원을 피해요', subEn: 'Stay out of the red circles' },
+        'busan-haeundae': { kind: 'crosswind', dir: 1, ko: '🌊 해풍 돌풍!', en: '🌊 SEA GALE!', subKo: '바람에 밀려요, 반대로 조향', subEn: 'The wind pushes you, steer against it' },
+        'tokyo-minato': { kind: 'blackout', ko: '🌃 도쿄 대정전!', en: '🌃 TOKYO BLACKOUT!', subKo: '몬스터의 눈빛을 쫓아요', subEn: 'Follow the glowing eyes' },
+        'shanghai-bund': { kind: 'volley', color: 0xf43f5e, rainbow: true, ko: '🎆 와이탄 불꽃놀이!', en: '🎆 BUND FIREWORKS!', subKo: '떨어지는 불꽃을 피해요', subEn: 'Dodge the falling fireworks' },
+        'paris-eiffel': { kind: 'fog', density: 0.02, ko: '🌫️ 센강 안개!', en: '🌫️ SEINE FOG!', subKo: '미니맵으로 쫓아요', subEn: 'Chase it by the minimap' },
+        'london-westminster': { kind: 'rain', density: 0.012, ko: '🌧️ 런던 폭우!', en: '🌧️ LONDON DOWNPOUR!', subKo: '길이 미끄러워요', subEn: 'The roads are slippery' },
+        'nyc-manhattan': { kind: 'crosswind', dir: -1, ko: '🏙️ 빌딩 돌풍!', en: '🏙️ SKYSCRAPER GUSTS!', subKo: '빌딩 사이 바람에 밀려요', subEn: 'Gusts between the towers push you' },
+        'rome-colosseum': { kind: 'volley', color: 0xa8a29e, ko: '🪨 투석기 공격!', en: '🪨 CATAPULT BARRAGE!', subKo: '떨어지는 돌을 피해요', subEn: 'Dodge the falling stones' },
+        'san-francisco-gg': { kind: 'fog', density: 0.024, ko: '🌁 금문교 해무!', en: '🌁 GOLDEN GATE FOG!', subKo: '미니맵으로 쫓아요', subEn: 'Chase it by the minimap' },
+        'singapore-marina': { kind: 'rain', density: 0.01, ko: '⛈️ 열대 스콜!', en: '⛈️ TROPICAL SQUALL!', subKo: '길이 미끄러워요', subEn: 'The roads are slippery' },
+        'cape-town': { kind: 'crosswind', dir: 1, ko: '🌬️ 테이블마운틴 돌풍!', en: '🌬️ CAPE DOCTOR WIND!', subKo: '바람에 밀려요, 반대로 조향', subEn: 'The wind pushes you, steer against it' },
+        'rio-copacabana': { kind: 'confetti', ko: '🎉 카니발 퍼레이드!', en: '🎉 CARNIVAL PARADE!', subKo: '꽃가루 너머로 쫓아요', subEn: 'Keep chasing through the confetti' },
+        'sydney-harbour': { kind: 'volley', color: 0x22d3ee, ko: '🪃 부메랑 세례!', en: '🪃 BOOMERANG STORM!', subKo: '파란 원을 피해요', subEn: 'Stay out of the blue circles' }
+      },
+      DUR: 9,
+
+      reset() { this._clear(); this.state = null; this.fired = false; },
+
+      update(dt) {
+        const c = app.activeCity;
+        if (!c || app.mode !== 'driving' || app.phase !== 'chase') { if (this.state) this._clear(); return; }
+        const def = this.DEFS[c.id];
+        if (!def) return;
+        if (!this.fired && app.timeLeft <= app.stageMaxSec * 0.55 && app.timeLeft > 12) this._start(def);
+        const st = this.state;
+        if (!st) return;
+        st.t += dt;
+        if (st.t > this.DUR) { this._clear(); return; }
+        const fade = Math.min(1, st.t / 0.8, (this.DUR - st.t) / 0.8);
+        if (def.kind === 'volley') this._volley(dt, def);
+        else if (def.kind === 'crosswind') {
+          const gust = (0.7 + 0.3 * Math.sin(st.t * 2.3)) * fade;
+          const h = app.heading, px = Math.cos(h) * def.dir, pz = -Math.sin(h) * def.dir;
+          PhysicsArena.impVx += px * 9 * gust * dt; PhysicsArena.impVz += pz * 9 * gust * dt;
+        } else if (def.kind === 'confetti') {
+          if (Math.random() < 0.7) {
+            const cols = [0xf43f5e, 0xfacc15, 0x22c55e, 0x3b82f6, 0xa855f7];
+            const a = Math.random() * Math.PI * 2, r = 6 + Math.random() * 20;
+            FXPool.spawnBurst(app.px + Math.sin(app.heading) * 14 + Math.cos(a) * r, 3 + Math.random() * 4, app.pz + Math.cos(app.heading) * 14 + Math.sin(a) * r, cols[(Math.random() * cols.length) | 0], 6);
+          }
+        }
+        if (st.fog) st.fog.density = st.fogBase + (def.density || 0) * fade;
+        if (st.overlay) st.overlay.style.opacity = String(fade * (def.kind === 'blackout' ? 0.88 : 0.6));
+      },
+
+      _start(def) {
+        this.fired = true;
+        this.state = { t: 0, circles: [], next: 0.6 };
+        const en = app.lang === 'en';
+        if (typeof FirstRun !== 'undefined') FirstRun.callout(en ? def.en : def.ko, en ? def.subEn : def.subKo, '#fde047');
+        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.4, rate: 0.9 });
+        if (def.kind === 'fog' || def.kind === 'rain') {
+          const sc = RenderFX.composer.passes[0].scene;
+          this.state.oldFog = sc.fog;
+          sc.fog = new THREE.FogExp2(def.kind === 'fog' ? 0xe5e7eb : 0x64748b, sc.fog && sc.fog.density ? sc.fog.density : 0.002);
+          this.state.fog = sc.fog; this.state.fogBase = sc.fog.density;
+          if (def.kind === 'rain') { this.state.overlay = this._overlay('ceRain'); this.state.oldGrip = true; app.wetGrip = 0.82; }
+        } else if (def.kind === 'blackout') {
+          this.state.overlay = this._overlay('ceBlackout');
+        } else if (def.kind === 'crosswind') {
+          this.state.overlay = this._overlay(def.dir > 0 ? 'ceWindR' : 'ceWindL');
+        }
+      },
+
+      _overlay(cls) {
+        let el = document.getElementById('cityEventFx');
+        if (!el) { el = document.createElement('div'); el.id = 'cityEventFx'; document.body.appendChild(el); }
+        el.className = cls; el.style.opacity = '0';
+        return el;
+      },
+
+      // Impact circles a little ahead of you; each lands 1.1 s after it appears.
+      _volley(dt, def) {
+        const st = this.state;
+        st.next -= dt;
+        if (st.next <= 0 && st.t < this.DUR - 1.5) {
+          st.next = 0.75;
+          const v = Math.max(10, Math.abs(app.speed)), h = app.heading, t = 0.9 + Math.random() * 0.7, side = (Math.random() - 0.5) * 10;
+          const x = app.px + Math.sin(h) * v * t + Math.cos(h) * side, z = app.pz + Math.cos(h) * v * t - Math.sin(h) * side;
+          const col = def.rainbow ? [0xf43f5e, 0xfacc15, 0x22d3ee, 0xa855f7][(Math.random() * 4) | 0] : def.color;
+          const ring = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.6, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
+          ring.position.set(x, 0.12, z); cityWorldGroup.add(ring);
+          st.circles.push({ x, z, r: 3.3, t: 1.1, ring, col });
+        }
+        for (let i = st.circles.length - 1; i >= 0; i--) {
+          const k = st.circles[i];
+          k.t -= dt;
+          k.ring.material.opacity = 0.4 + 0.45 * Math.abs(Math.sin(performance.now() * 0.02));
+          if (k.t <= 0) {
+            FXPool.spawnBurst(k.x, 1.2, k.z, k.col, 18);
+            FXPool.spawnShockwave(k.x, 0.2, k.z, k.col, 5);
+            if (Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.6) {
+              if (MountSkills.dodging()) MountSkills.onDodged('volley');
+              else if (app.py < 0.7 && app.superDashTimer <= 0 && app.invulnTimer <= 0) {
+                PhysicsArena.losePlayerHearts(0.5, k.x, k.z, 0.5, true);
+                app.speed *= 0.6;
+              }
+            }
+            cityWorldGroup.remove(k.ring);
+            st.circles.splice(i, 1);
+          }
+        }
+      },
+
+      _clear() {
+        const st = this.state;
+        if (!st) return;
+        (st.circles || []).forEach((k) => { if (k.ring.parent) k.ring.parent.remove(k.ring); });
+        if (st.fog) { const sc = RenderFX.composer.passes[0].scene; sc.fog = st.oldFog; }
+        if (st.oldGrip) app.wetGrip = 1;
+        const el = document.getElementById('cityEventFx'); if (el) { el.style.opacity = '0'; el.className = ''; }
+        this.state = null;
+      }
+    };
     // =========================================================================
     // 9. GlobeRun v6 MASTER LOOP:
     //    - Villain Rampage Demo -> Hero Mount Signature Roar (`부르릉!`)
@@ -18147,7 +19035,7 @@
     function applyLanguageUI() {
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
-      if (tl) tl.textContent = app.lang === 'en' ? 'TUTORIAL' : '튜토리얼';
+      if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '기술 트레이닝';
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
@@ -18637,12 +19525,35 @@
         roll.classList.add('credits-roll-track');
       }
       document.getElementById('grandEndingCreditsModal').classList.remove('hidden');
+      // The roll plays once; then a thank-you card lingers and the game returns to its title screen.
+      if (roll) {
+        clearTimeout(app._endingTimer);
+        const onEnd = () => { roll.removeEventListener('animationend', onEnd); showEndingThanks(); };
+        roll.addEventListener('animationend', onEnd);
+        app._endingTimer = setTimeout(onEnd, 36000);
+      }
       SoundStudio.switchBgmMode('ending');
       SoundStudio.playMissionCompleteTrill();
       SoundStudio.playFemalePraise('world_champ');
     }
 
+    function showEndingThanks() {
+      if (app.mode !== 'endingCredits') return;
+      clearTimeout(app._endingTimer);
+      const en = app.lang === 'en';
+      let el = document.getElementById('endingThanks');
+      if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
+      el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`;
+      requestAnimationFrame(() => el.classList.add('on'));
+      // Fade the ending music out under the card, then go back to the very first screen.
+      const au = SoundStudio.endingAudioEl;
+      if (au) { let v = au.volume; const fade = setInterval(() => { v = Math.max(0, v - 0.02); au.volume = v; if (v <= 0) clearInterval(fade); }, 120); }
+      try { if (typeof savePbRecords === 'function') savePbRecords(); if (typeof SpecialStages !== 'undefined') SpecialStages.save(); } catch (e) {}
+      setTimeout(() => { location.reload(); }, 9000);
+    }
+
     function closeGrandEndingCreditsModal() {
+      clearTimeout(app._endingTimer);
       document.getElementById('grandEndingCreditsModal').classList.add('hidden');
       SoundStudio.switchBgmMode('combat');
       returnToEarthGlobe();
@@ -18745,6 +19656,11 @@
       app.lastRunWon = true;
 
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
+      if (!wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial) {
+        const nShard = countClearedWorldRegions() + 1;
+        // Counts that open a bonus stage play that stage's story scene instead.
+        if (![3, 7, 11].includes(nShard)) TourStory.onShard(nShard);
+      }
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
@@ -18915,6 +19831,8 @@
 
     function placePlayerOnStartingStreet() {
       MonsterKit.reset();
+      CityEvents.reset();
+      FinalDuel.cleanup();
       if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
@@ -19283,6 +20201,8 @@
       if (StageFlow.active) {
         // Resume rolling: the cutscene does not stop the bike/car dead.
         app.speed = Math.min(StageFlow.savedSpeed || 0, MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38);
+        // Final battle: a western-style standoff before the count.
+        if (app.activeCity && app.activeCity.isFinal && FinalDuel.beginStandoff(() => StageFlow.beginCountdown())) return;
         StageFlow.beginCountdown();
         return;
       }
@@ -19293,6 +20213,9 @@
     }
 
     function returnToEarthGlobe() {
+      FinalDuel.cleanup();
+      CityEvents.reset();
+      setTimeout(() => TourStory.onGlobe(), 1400);
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
@@ -19905,11 +20828,33 @@
       if (typeof GrandPrix !== 'undefined' && GrandPrix.active) {
         const cols = ['#f87171', '#60a5fa', '#a3e635', '#f472b6', '#facc15'];
         GrandPrix.racers.forEach((r, i) => {
-          const rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale;
-          if (Math.hypot(rx, rz) > half - 6) return;
+          let rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale;
+          const rd = Math.hypot(rx, rz), lim = half - 7, off = rd > lim;
+          if (off) { rx = rx / rd * lim; rz = rz / rd * lim; }  // off the map: pinned to the rim
+          ctx.globalAlpha = off ? 0.75 : 1;
           ctx.fillStyle = cols[i % cols.length]; ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(rx, rz, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(rx, rz, off ? 3.4 : 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.globalAlpha = 1;
         });
+      }
+
+      // Titan escape: the chaser as a big pulsing marker (pinned to the rim when far) and the
+      // ice-spike warning circles on the ground.
+      if (typeof BonusEscape !== 'undefined' && BonusRunner.active === BonusEscape && BonusEscape.b) {
+        BonusEscape.spikes.forEach((k) => {
+          if (k.ice) return;
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc((k.x - app.px) * scale, (k.z - app.pz) * scale, k.r * scale + 2, 0, Math.PI * 2); ctx.stroke();
+        });
+        const tb = BonusEscape.b;
+        let tx = (tb.x - app.px) * scale, tz = (tb.z - app.pz) * scale;
+        const td = Math.hypot(tx, tz), lim = half - 11;
+        if (td > lim) { tx = tx / td * lim; tz = tz / td * lim; }
+        const pr = 9 + Math.sin(performance.now() * 0.02) * 3;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.beginPath(); ctx.arc(tx, tz, pr + 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0ea5e9'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(tx, tz, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
 
       if (world.boss && !world.boss.defeated) {
@@ -20273,6 +21218,15 @@
       if (app.mode === 'timeUp') {
         TimeUpFX.update(rawDt);
         FXPool.update(rawDt * 0.3, 0);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
+      }
+
+      if (app.mode === 'duelStandoff') {
+        FinalDuel.updateStandoff(rawDt);
+        FXPool.update(rawDt, 0);
+        RainFX.update(rawDt);
         renderSpeedStreaksAndPopups(0, false);
         presentFrame(rawDt);
         return;
@@ -21177,7 +22131,7 @@
       } else {
         const prevLat = PhysicsArena.vx * rightX + PhysicsArena.vz * rightZ;
         const normalLoad = Math.max(0.70, Math.min(1.42, 1.0 - PhysicsArena.suspVertVel * 0.05));
-        let latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad;
+        let latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad * (app.wetGrip || 1);
         // Tyre saturation: past the grip limit the contact patch slides and kinetic friction is
         // much lower than static, so wet, gravel and grass let the mount slide wide in fast turns.
         const gripLimit = 4.2 + surfMu * surfMu * 6.0;

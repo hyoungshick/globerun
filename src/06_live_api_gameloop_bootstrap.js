@@ -215,7 +215,7 @@
     function applyLanguageUI() {
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
-      if (tl) tl.textContent = app.lang === 'en' ? 'TUTORIAL' : '튜토리얼';
+      if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '기술 트레이닝';
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
@@ -705,12 +705,35 @@
         roll.classList.add('credits-roll-track');
       }
       document.getElementById('grandEndingCreditsModal').classList.remove('hidden');
+      // The roll plays once; then a thank-you card lingers and the game returns to its title screen.
+      if (roll) {
+        clearTimeout(app._endingTimer);
+        const onEnd = () => { roll.removeEventListener('animationend', onEnd); showEndingThanks(); };
+        roll.addEventListener('animationend', onEnd);
+        app._endingTimer = setTimeout(onEnd, 36000);
+      }
       SoundStudio.switchBgmMode('ending');
       SoundStudio.playMissionCompleteTrill();
       SoundStudio.playFemalePraise('world_champ');
     }
 
+    function showEndingThanks() {
+      if (app.mode !== 'endingCredits') return;
+      clearTimeout(app._endingTimer);
+      const en = app.lang === 'en';
+      let el = document.getElementById('endingThanks');
+      if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
+      el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`;
+      requestAnimationFrame(() => el.classList.add('on'));
+      // Fade the ending music out under the card, then go back to the very first screen.
+      const au = SoundStudio.endingAudioEl;
+      if (au) { let v = au.volume; const fade = setInterval(() => { v = Math.max(0, v - 0.02); au.volume = v; if (v <= 0) clearInterval(fade); }, 120); }
+      try { if (typeof savePbRecords === 'function') savePbRecords(); if (typeof SpecialStages !== 'undefined') SpecialStages.save(); } catch (e) {}
+      setTimeout(() => { location.reload(); }, 9000);
+    }
+
     function closeGrandEndingCreditsModal() {
+      clearTimeout(app._endingTimer);
       document.getElementById('grandEndingCreditsModal').classList.add('hidden');
       SoundStudio.switchBgmMode('combat');
       returnToEarthGlobe();
@@ -813,6 +836,11 @@
       app.lastRunWon = true;
 
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
+      if (!wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial) {
+        const nShard = countClearedWorldRegions() + 1;
+        // Counts that open a bonus stage play that stage's story scene instead.
+        if (![3, 7, 11].includes(nShard)) TourStory.onShard(nShard);
+      }
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
@@ -983,6 +1011,8 @@
 
     function placePlayerOnStartingStreet() {
       MonsterKit.reset();
+      CityEvents.reset();
+      FinalDuel.cleanup();
       if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
@@ -1351,6 +1381,8 @@
       if (StageFlow.active) {
         // Resume rolling: the cutscene does not stop the bike/car dead.
         app.speed = Math.min(StageFlow.savedSpeed || 0, MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38);
+        // Final battle: a western-style standoff before the count.
+        if (app.activeCity && app.activeCity.isFinal && FinalDuel.beginStandoff(() => StageFlow.beginCountdown())) return;
         StageFlow.beginCountdown();
         return;
       }
@@ -1361,6 +1393,9 @@
     }
 
     function returnToEarthGlobe() {
+      FinalDuel.cleanup();
+      CityEvents.reset();
+      setTimeout(() => TourStory.onGlobe(), 1400);
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
@@ -1973,11 +2008,33 @@
       if (typeof GrandPrix !== 'undefined' && GrandPrix.active) {
         const cols = ['#f87171', '#60a5fa', '#a3e635', '#f472b6', '#facc15'];
         GrandPrix.racers.forEach((r, i) => {
-          const rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale;
-          if (Math.hypot(rx, rz) > half - 6) return;
+          let rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale;
+          const rd = Math.hypot(rx, rz), lim = half - 7, off = rd > lim;
+          if (off) { rx = rx / rd * lim; rz = rz / rd * lim; }  // off the map: pinned to the rim
+          ctx.globalAlpha = off ? 0.75 : 1;
           ctx.fillStyle = cols[i % cols.length]; ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(rx, rz, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(rx, rz, off ? 3.4 : 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.globalAlpha = 1;
         });
+      }
+
+      // Titan escape: the chaser as a big pulsing marker (pinned to the rim when far) and the
+      // ice-spike warning circles on the ground.
+      if (typeof BonusEscape !== 'undefined' && BonusRunner.active === BonusEscape && BonusEscape.b) {
+        BonusEscape.spikes.forEach((k) => {
+          if (k.ice) return;
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc((k.x - app.px) * scale, (k.z - app.pz) * scale, k.r * scale + 2, 0, Math.PI * 2); ctx.stroke();
+        });
+        const tb = BonusEscape.b;
+        let tx = (tb.x - app.px) * scale, tz = (tb.z - app.pz) * scale;
+        const td = Math.hypot(tx, tz), lim = half - 11;
+        if (td > lim) { tx = tx / td * lim; tz = tz / td * lim; }
+        const pr = 9 + Math.sin(performance.now() * 0.02) * 3;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.beginPath(); ctx.arc(tx, tz, pr + 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0ea5e9'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(tx, tz, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
 
       if (world.boss && !world.boss.defeated) {
@@ -2341,6 +2398,15 @@
       if (app.mode === 'timeUp') {
         TimeUpFX.update(rawDt);
         FXPool.update(rawDt * 0.3, 0);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
+      }
+
+      if (app.mode === 'duelStandoff') {
+        FinalDuel.updateStandoff(rawDt);
+        FXPool.update(rawDt, 0);
+        RainFX.update(rawDt);
         renderSpeedStreaksAndPopups(0, false);
         presentFrame(rawDt);
         return;
@@ -3245,7 +3311,7 @@
       } else {
         const prevLat = PhysicsArena.vx * rightX + PhysicsArena.vz * rightZ;
         const normalLoad = Math.max(0.70, Math.min(1.42, 1.0 - PhysicsArena.suspVertVel * 0.05));
-        let latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad;
+        let latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad * (app.wetGrip || 1);
         // Tyre saturation: past the grip limit the contact patch slides and kinetic friction is
         // much lower than static, so wet, gravel and grass let the mount slide wide in fast turns.
         const gripLimit = 4.2 + surfMu * surfMu * 6.0;

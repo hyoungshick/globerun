@@ -28,6 +28,9 @@ const parts = [
   '05n_story_player.js',
   '05o_grand_prix.js',
   '05p_monster_kit.js',
+  '05q_final_duel.js',
+  '05r_tour_story.js',
+  '05s_city_events.js',
   '06_live_api_gameloop_bootstrap.js'
 ];
 

@@ -452,6 +452,17 @@
           this.dodgeAngle = (1 - this.dodgeT / 0.4) * Math.PI * 2 * this.dodgeDir;
           if (this.dodgeT <= 0) this.dodgeAngle = 0;
         }
+        if (typeof FirstRun !== 'undefined') FirstRun.hints();
+        if (typeof CityEvents !== 'undefined') CityEvents.update(dt);
+        // Run-up: metres driven fast in a near-straight line (feeds the impact damage).
+        {
+          let dhd = app.heading - (this._lastH == null ? app.heading : this._lastH);
+          while (dhd > Math.PI) dhd -= Math.PI * 2; while (dhd < -Math.PI) dhd += Math.PI * 2;
+          this._lastH = app.heading;
+          const v = Math.abs(app.speed);
+          if (app.mode === 'driving' && v > 15 && Math.abs(dhd) / Math.max(dt, 1e-3) < 0.35) this.runUp = Math.min(120, (this.runUp || 0) + v * dt);
+          else this.runUp = (this.runUp || 0) * Math.exp(-4 * dt);
+        }
         // Tailing the monster closely charges the gauge.
         const tb = world.boss;
         if (app.mode === 'driving' && app.phase === 'chase' && tb && !tb.defeated && Math.abs(app.speed) > 10 &&

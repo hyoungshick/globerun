@@ -15,8 +15,8 @@
 
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
-      // Onboarding cushion for the first three cities (0, 1, 2 cleared), fading out over the next two.
-      early(step) { return [0.68, 0.68, 0.64, 0.8, 0.92][Math.max(0, step | 0)] || 1; },
+      // Onboarding cushion for the first two cities only, gone from the third.
+      early(step) { return [0.78, 0.88][Math.max(0, step | 0)] || 1; },
       forStep(step) {
         const s = Math.max(0, step | 0);
         const k = Math.min(1, s / 12);

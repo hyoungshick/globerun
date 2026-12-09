@@ -11,11 +11,11 @@
     // =========================================================================
 
     const BOSS_PERSONA = {
-      seoul_cyber:      { move: 'blink',     ko: '잔상 순간이동',     en: 'Afterimage Blink', traitKo: '변신 후 플라즈마 연사, 순간이동으로 따돌림', traitEn: 'Transforms, fires plasma, blinks ahead' },
+      seoul_cyber:      { move: 'blink',     ko: '잔상 급가속',     en: 'Afterimage Surge', traitKo: '변신 후 플라즈마 연사, 잔상을 남기며 급가속', traitEn: 'Transforms, fires plasma, surges ahead' },
       joseon_hwacha:    { move: 'pounce',    ko: '백호 도약',         en: 'Tiger Pounce',     traitKo: '포효 후 도약해 착지 충격파, 공중에선 무적', traitEn: 'Roars, leaps and slams down; untouchable mid-air' },
       busan_shark:      { move: 'zigzag',    ko: '상어 지그재그',     en: 'Shark Zigzag',     traitKo: '차선을 마구 바꾸며 돌진, 기뢰 투하', traitEn: 'Erratic lane slashing, drops mines' },
       tongyeong_turtle: { move: 'shell',     ko: '철갑 등껍질',       en: 'Iron Shell',       traitKo: '등껍질을 닫으면 정면 피해 감소, 뒤와 옆이 약점', traitEn: 'Shell up: front armored, rear and flanks weak' },
-      tokyo_mecha:      { move: 'blink',     ko: '네온 순간이동',     en: 'Neon Blink',       traitKo: '잔상을 남기고 순간이동, 변신 후 빨라짐', traitEn: 'Blinks leaving afterimages, faster when transformed' },
+      tokyo_mecha:      { move: 'blink',     ko: '네온 급가속',     en: 'Neon Surge',       traitKo: '잔상을 남기며 급가속, 변신 후 빨라짐', traitEn: 'Surges leaving afterimages, faster when transformed' },
       paris_clockwork:  { move: 'pounce',    ko: '거미 도약',         en: 'Spider Leap',      traitKo: '태엽 다리로 높이 도약, 착지 충격파', traitEn: 'Clockwork legs leap high, landing shockwave' },
       london_siege:     { move: 'shell',     ko: '장갑 방어',         en: 'Siege Armor',      traitKo: '포탑 연사와 장갑 모드, 뒤를 노려라', traitEn: 'Turret fire and armor mode; hit it from behind' },
       nyc_bull:         { move: 'sideswipe', ko: '황소 뿔치기',       en: 'Bull Horn Swipe',  traitKo: '옆에 붙으면 뿔로 들이받음, 뒤에서 공격', traitEn: 'Gores you if you ride alongside; attack from behind' },
@@ -155,7 +155,7 @@
           if (L.move === 'pounce') m *= 1.55;
           else if (L.move === 'zigzag') m *= 1.12;
           else if (L.move === 'shell') m *= 0.82;
-          else if (L.move === 'blink') m *= 1.25;
+          else if (L.move === 'blink') m *= 1.0 + 0.5 * Math.min(1, L.moveT / 1.2);  // surge that fades
         }
         return m;
       },
@@ -188,12 +188,9 @@
         else if (mv === 'shell') { L.moveT = 3.2; SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 }); }
         else if (mv === 'gust') { L.moveT = 1.7; L.gustSide = Math.random() < 0.5 ? -1 : 1; }
         else if (mv === 'blink') {
-          L.moveT = 1.0;
-          const fromX = b.x, fromZ = b.z;
-          if (edge) {
-            const step = 15 / Math.max(15, edge.len);
-            b.t = Math.max(0.02, Math.min(0.97, b.t + step * b.dir));
-          }
+          // A jet burst, not a teleport: it surges forward under its own power (see speedMult).
+          L.moveT = 1.2;
+          const fromX = b.x - Math.sin(b.yaw) * 3, fromZ = b.z - Math.cos(b.yaw) * 3;
           SparkFX.burst(fromX, 2.2, fromZ, 0xe879f9, 60, 18, { up: 0.6, hot: 4.5 });
           SparkFX.flare(fromX, 2.5, fromZ, 0xe879f9, 14, 3, 0.25);
           FXPool.spawnShockwave(fromX, 0.3, fromZ, 0xe879f9, 8);

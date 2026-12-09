@@ -466,6 +466,49 @@
     #lobbyMountGrid { justify-content: stretch !important; }
     #lobbyMountGrid #garageBtn { flex: 0 0 auto; min-width: 96px; }
     #lobbyMountGrid #launchOpenWorldBtn { flex: 1 1 auto; }
+    /* Final duel: blizzard streaks over the screen and the standoff captions. */
+    #duelBlizzard { position: fixed; inset: 0; z-index: 12; pointer-events: none; opacity: 0.55;
+      background-image: radial-gradient(1.6px 1.6px at 20% 30%, #fff 50%, transparent 51%), radial-gradient(1.2px 1.2px at 70% 60%, #fff 50%, transparent 51%), radial-gradient(2px 2px at 40% 80%, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 85% 15%, #fff 50%, transparent 51%), linear-gradient(100deg, rgba(255,255,255,0.0) 40%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.0) 60%);
+      background-size: 180px 140px, 240px 200px, 300px 260px, 210px 170px, 900px 100%;
+      animation: duelSnow 0.9s linear infinite; }
+    #duelBlizzard.hidden { display: none; }
+    @keyframes duelSnow { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: -180px 140px, -240px 200px, -300px 260px, -210px 170px, -900px 0; } }
+    #duelCaption { position: fixed; left: 0; right: 0; z-index: 40; pointer-events: none; text-align: center; color: #f8fafc; text-shadow: 0 2px 12px rgba(0,0,0,0.8); }
+    #duelCaption.dc-line { bottom: 14%; padding: 8px 0; background: linear-gradient(90deg, transparent, rgba(15,23,42,0.55) 25%, rgba(15,23,42,0.55) 75%, transparent); font: 400 22px/1.4 'Black Han Sans', sans-serif; letter-spacing: 0.04em; animation: dcFade 1.4s ease both; }
+    #duelCaption.dc-title { top: 34%; padding: 18px 0; animation: dcFade 1.2s ease both; background: linear-gradient(90deg, transparent, rgba(15,23,42,0.62) 25%, rgba(15,23,42,0.62) 75%, transparent); }
+    #duelCaption.dc-title b { display: block; font: 400 72px/1 'Black Han Sans', sans-serif; letter-spacing: 0.3em; color: #fecaca; text-shadow: 0 0 18px rgba(239,68,68,0.7), 0 3px 0 #450a0a; }
+    #duelCaption.dc-title small { display: block; margin-top: 10px; font: 900 15px/1.3 sans-serif; color: #fecaca; letter-spacing: 0.08em; }
+    @keyframes dcFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    /* Mission card after the opening, and Echo / Titan radio lines on the globe. */
+    #missionCard { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.78); opacity: 0; transition: opacity 0.4s ease; }
+    #missionCard.on { opacity: 1; }
+    #missionCard.hidden { display: none; }
+    #missionCard .mc-box { width: min(560px, 92vw); padding: 18px 22px; border-radius: 22px; background: linear-gradient(180deg, #1e293b, #0f172a); border: 3px solid #f59e0b; box-shadow: 0 12px 40px rgba(0,0,0,0.5); color: #f8fafc; }
+    #missionCard .mc-kicker { font: 400 22px/1 'Black Han Sans', sans-serif; color: #fbbf24; letter-spacing: 0.3em; margin-bottom: 10px; }
+    #missionCard .mc-row { display: flex; gap: 12px; align-items: center; font: 800 15px/1.35 sans-serif; padding: 6px 0; animation: mcIn 0.5s ease both; }
+    #missionCard .mc-row:nth-child(3) { animation-delay: 0.25s; } #missionCard .mc-row:nth-child(4) { animation-delay: 0.5s; } #missionCard .mc-row:nth-child(5) { animation-delay: 0.75s; }
+    #missionCard .mc-ico { font-size: 24px; width: 30px; text-align: center; }
+    #missionCard .mc-go { margin-top: 12px; text-align: center; font: 400 15px/1 'Black Han Sans', sans-serif; color: #fde68a; animation: mcBlink 1s ease-in-out infinite alternate; }
+    @keyframes mcIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+    @keyframes mcBlink { from { opacity: 0.4; } to { opacity: 1; } }
+    #radioLine { position: fixed; left: 12px; bottom: 168px; z-index: 45; display: flex; gap: 10px; align-items: center; max-width: min(520px, 80vw); padding: 10px 14px; border-radius: 16px; background: rgba(15,23,42,0.92); color: #e2e8f0; border: 2px solid #38bdf8; box-shadow: 0 8px 24px rgba(0,0,0,0.45); transform: translateX(-120%); transition: transform 0.45s ease; }
+    #radioLine.on { transform: none; }
+    #radioLine.rl-titan { border-color: #ef4444; background: rgba(30,10,20,0.94); }
+    #radioLine.rl-titan.on { animation: rlGlitch 0.18s steps(2) 6; }
+    #radioLine .rl-ava { font-size: 28px; }
+    #radioLine .rl-who { font: 900 11px/1 sans-serif; letter-spacing: 0.15em; color: #7dd3fc; margin-bottom: 4px; }
+    #radioLine.rl-titan .rl-who { color: #fca5a5; }
+    #radioLine .rl-text { font: 700 14px/1.4 sans-serif; min-height: 1.4em; }
+    @keyframes rlGlitch { 0% { transform: translateX(-2px); } 50% { transform: translateX(2px); } 100% { transform: none; } }
+    /* City events: screen-wide weather for the signature event. */
+    #cityEventFx { position: fixed; inset: 0; z-index: 12; pointer-events: none; opacity: 0; transition: opacity 0.3s linear; }
+    #cityEventFx.ceBlackout { background: radial-gradient(ellipse 38% 46% at 50% 62%, rgba(0,0,0,0) 0%, rgba(2,6,23,0.75) 60%, rgba(2,6,23,0.97) 100%); }
+    #cityEventFx.ceRain { background-image: repeating-linear-gradient(105deg, rgba(186,230,253,0.0) 0 14px, rgba(186,230,253,0.35) 14px 15px, rgba(186,230,253,0.0) 15px 34px); background-size: 120px 120px; animation: ceRain 0.35s linear infinite; }
+    #cityEventFx.ceWindR, #cityEventFx.ceWindL { background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0) 0 22px, rgba(255,255,255,0.22) 22px 23px, rgba(255,255,255,0) 23px 61px); background-size: 400px 61px; }
+    #cityEventFx.ceWindR { animation: ceWindR 0.5s linear infinite; } #cityEventFx.ceWindL { animation: ceWindL 0.5s linear infinite; }
+    @keyframes ceRain { from { background-position: 0 0; } to { background-position: -40px 120px; } }
+    @keyframes ceWindR { from { background-position: 0 0; } to { background-position: 400px 0; } }
+    @keyframes ceWindL { from { background-position: 0 0; } to { background-position: -400px 0; } }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
     #shopModal.hidden { display: none; }
@@ -603,8 +646,14 @@
       100% { transform: translateY(-105%); }
     }
     .credits-roll-track {
-      animation: creditsScroll 34s linear infinite;
+      animation: creditsScroll 34s linear 1 forwards;
     }
+    /* After the credits: a quiet thank-you, then back to the title screen. */
+    #endingThanks { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #020617; color: #f8fafc; opacity: 0; transition: opacity 2.2s ease; pointer-events: none; text-align: center; }
+    #endingThanks.on { opacity: 1; pointer-events: auto; }
+    #endingThanks b { font: 400 54px/1.1 'Black Han Sans', sans-serif; letter-spacing: 0.12em; color: #fde68a; }
+    #endingThanks span { font: 700 16px/1.5 sans-serif; color: #cbd5e1; letter-spacing: 0.08em; }
+    #endingThanks small { margin-top: 26px; font: 700 12px/1 sans-serif; color: #64748b; letter-spacing: 0.2em; }
     @keyframes warpBadgeGlow {
       0%, 100% { box-shadow: 0 0 14px rgba(56, 189, 248, 0.85), 0 0 28px rgba(232, 121, 249, 0.65); }
       50% { box-shadow: 0 0 24px rgba(253, 224, 71, 0.95), 0 0 42px rgba(56, 189, 248, 0.9); }
@@ -826,9 +875,9 @@
 
         <!-- Clean City Search (Unexplained API buttons removed!) -->
         <button id="worldTourProgressBtn" type="button" class="wood-subslot rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade text-amber-200 border border-amber-400/50 hover:brightness-110 transition"
-                data-tip-ko="월드 투어 정복 현황! 15개 전 세계 지역(도시·시골길·산골길)을 모두 격파하면 HERSOFT 엔딩 크레딧이 열립니다!"
-                data-tip-en="World Tour Progress! Conquer all 15 regions (Cities, Countryside & Mountain Pass) to unlock the HERSOFT Ending Credits!">
-          <span class="icon-pop">🏆</span>
+                data-tip-ko="코어 조각: 도시의 괴물을 쓰러뜨릴 때마다 하나씩 모여요. 15개를 모으면 남극으로!"
+                data-tip-en="Core shards: one from every monster you take down. Collect all 15, then go to Antarctica!">
+          <span class="icon-pop">💠</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
 
@@ -837,8 +886,8 @@
           <span id="cloudLoginLabel">☁️ 로그인</span>
         </button>
         <button id="lobbyTrainingBtn" type="button" class="wood-round-btn h-9 rounded-full px-2.5 flex items-center justify-center text-xs font-arcade text-amber-100"
-                data-tip-ko="튜토리얼: 조작을 1분 안에 익힙니다" data-tip-en="Tutorial: learn the controls in a minute">
-          <span class="icon-pop">🎓</span><span id="lobbyTrainingLabel" class="ml-1">튜토리얼</span>
+                data-tip-ko="기술 트레이닝: 점프, 대시, 구르기를 반복 연습하고 기록을 줄여요" data-tip-en="Skill training: drill jumps, dashes and rolls and beat your time">
+          <span class="icon-pop">🎯</span><span id="lobbyTrainingLabel" class="ml-1">기술 트레이닝</span>
         </button>
         <button id="lobbyBgmBtn" type="button" class="wood-round-btn w-9 h-9 rounded-full flex items-center justify-center text-sm"
                 data-tip-ko="제미나이 AI 작곡 격투 레이싱 배경음악 켜기/끄기"
