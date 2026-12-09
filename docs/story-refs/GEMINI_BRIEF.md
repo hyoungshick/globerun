@@ -1,4 +1,4 @@
-# GlobeRun 스토리 그림 다시 그리기 요청 (몬스터와 플레이어 캐릭터 맞추기)
+# GlobeRun 스토리 그림 다시 그리기 요청 (몬스터 모양 맞추기)
 
 ## 공통 지시 (모든 장면 프롬프트 앞에 붙여 주세요)
 
@@ -10,10 +10,8 @@ same silhouette, same block shapes, same colours, same parts
 (wheels, legs, hats, cannons, spikes, fins) and the same googly eyes with angry brows on the front.
 They are toy-like vehicle monsters built from chunky blocks. Do NOT turn them into animals, robots or realistic machines.
 Keep the blocky proportions, but render them with the panel's polished lighting and materials.
-The player character is a light-blue BUNNY, not a fox (sheets 17 and 17b):
-long upright ears with round tips and beige insides, white muzzle and chest, big navy eyes,
-gold goggles pushed up on the forehead, small pink cheeks, no scarf.
-The player's car is the red roadster with a white centre stripe and a dark navy rear wing (sheet 17).
+Keep the player character exactly as in the current panels: the sky-blue Aero-Fennec fox racer
+with gold goggles in the red roadster (sheets 17 and 17b show the in-game model).
 Scale: a city monster is about 3 to 4 times the length of the player's red car; the Cryo Titan is about 5 times.
 No text, no logos, no UI.
 ```
@@ -21,7 +19,7 @@ No text, no logos, no UI.
 첨부할 것:
 - 해당 장면의 현재 그림 (current_panels 폴더)
 - 그 장면에 나오는 몬스터의 참고 시트 (sheets 폴더)
-- 플레이어가 나오는 장면은 시트 17과 17b를 함께 붙여 주세요
+- 플레이어가 나오는 장면은 크기 비교용으로 시트 17을 함께 붙여 주세요
 
 ## 장면별 요청
 
@@ -38,13 +36,10 @@ No text, no logos, no UI.
 | fn2 | 왔구나. 그렇다면 얼어붙어라. | 16 + 17 | Antarctica under the aurora; the Cryo Titan (16) facing the player car (17) across the ice. |
 | ed1 | 타이탄이 쓰러지고, 코어의 빛이 다시 따뜻해졌다. | 16 | The Cryo Titan (16) collapsed and dimmed beside a glowing warm-gold core crystal in the ice. |
 | ed2 | 상징물들이 하나둘 제자리로 돌아왔다. | 01, 05, 06 | Same three-panel layout as op3, peaceful: each monster (01, 05, 06) now small and calm, parked in front of its landmark with happy people around. |
-| op4 | (Echo와 레이서 소개) | 17, 17b | Keep Echo on the left exactly as in the current panel. Redraw only the right half: the bunny racer (17b) smiling in the red car, adjusting the gold goggles. |
-| rg3 | (링 보너스 성공) | 17, 17b | The bunny racer in the red car (17) flying through a big golden ring over a tropical coastal road. |
-| ed4 | (엔딩) | 17, 17b | The bunny racer in the red car (17) on top of a small globe, waving, with fireworks in a night sky. |
 
 ## 플레이어 캐릭터
 
-게임 속 레이서는 고글을 쓴 하늘색 토끼입니다. 지금 그림의 여우처럼 보이는 캐릭터를 모든 장면에서 토끼로 바꿔 주세요. 플레이어가 나오는 장면은 op4, gp2, gp3, es1, es3, fn2, rg3, ed4입니다. rg1은 차 안에서 본 화면이라 캐릭터가 나오지 않으므로 그대로 둡니다.
+플레이어(하늘색 에어로 페넥 여우)는 이미 게임과 스토리 그림이 같으므로 바꾸지 않습니다. 다시 그리는 장면에서도 지금 그림의 모습 그대로 둡니다.
 
 ## 돌려받을 파일
 
