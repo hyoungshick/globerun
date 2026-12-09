@@ -617,8 +617,26 @@
     #countdownOverlay.hidden { display: none; }
     .countdown-digit { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(96px, 22vw, 230px); line-height: 1; color: #fff;
       -webkit-text-stroke: 4px #0f172a; text-shadow: 0 8px 0 #0f172a, 0 0 40px rgba(56,189,248,0.8); }
+    /* Grand Prix corner guide: big chevrons at the top, red and pulsing for sharp corners */
+    #gpTurn { display: none; position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 23; pointer-events: none; align-items: center; gap: 12px;
+      font-family: 'Black Han Sans', sans-serif; white-space: nowrap; }
+    #gpTurn.on { display: flex; }
+    #gpTurn .t-arr { display: flex; font-size: clamp(54px, 9vw, 88px); line-height: 1; }
+    #gpTurn .t-arr svg { fill: #fde047; stroke: #713f12; stroke-width: 5; stroke-linejoin: round; filter: drop-shadow(0 0 10px rgba(250,204,21,.8)); }
+    #gpTurn .t-lab { font-size: clamp(20px, 3.4vw, 30px); color: #fff; background: rgba(15,23,42,.72); padding: 4px 14px; border-radius: 12px; border: 3px solid #fde047; }
+    #gpTurn.sharp .t-arr svg { fill: #f87171; stroke: #7f1d1d; filter: drop-shadow(0 0 12px rgba(239,68,68,.95)); }
+    #gpTurn.sharp .t-lab { border-color: #f87171; }
+    #gpTurn.near .t-arr { animation: gpTurnPulse .45s ease-in-out infinite; }
+    @keyframes gpTurnPulse { 50% { transform: scale(1.15); opacity: .75; } }
+    /* Countdown tension: a red heartbeat around the edges on each digit, a white flash on GO, 1 in red */
+    #countdownOverlay::before { content: ''; position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(127,29,29,0) 40%, rgba(220,38,38,0.6) 100%); }
+    #countdownOverlay.cd-beat::before { animation: cdBeat 0.6s ease-out both; }
+    #countdownOverlay.cd-gofx::before { background: radial-gradient(ellipse at center, rgba(255,255,255,0.75) 0%, rgba(253,224,71,0.25) 60%, rgba(253,224,71,0) 100%); animation: cdGoFlash 0.5s ease-out both; }
+    @keyframes cdBeat { 0% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes cdGoFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+    .countdown-digit.cd-1 { color: #fecaca; -webkit-text-stroke: 4px #7f1d1d; text-shadow: 0 8px 0 #450a0a, 0 0 50px rgba(239,68,68,0.95); }
     .countdown-digit.cd-go { color: #fde047; text-shadow: 0 8px 0 #713f12, 0 0 50px rgba(250,204,21,0.95); }
-    .countdown-pop { animation: cdPop 0.85s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+    .countdown-pop { animation: cdPop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
     @keyframes cdPop { 0% { transform: scale(2.4); opacity: 0; } 22% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.9); opacity: 1; } }
     #tensionBigDigits { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 24; pointer-events: none;
       font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(120px, 30vw, 300px); line-height: 1; color: rgba(254,226,226,0.55);
@@ -845,6 +863,8 @@
 
     #timeUpOverlay { position: fixed; inset: 0; z-index: 45; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(15,23,42,0) 30%, rgba(15,23,42,0.6) 100%); opacity: 0; }
     #timeUpOverlay.hidden { display: none; }
+    #timeUpOverlay.tu-ko { background: radial-gradient(ellipse at center, rgba(127,29,29,0) 25%, rgba(127,29,29,0.65) 100%); }
+    #timeUpOverlay.tu-ko .tu-word { font-size: clamp(90px, 20vw, 210px); color: #fecaca; text-shadow: 0 8px 0 #450a0a, 0 0 50px rgba(239,68,68,0.95); }
     #timeUpOverlay.tu-show { animation: tuFade 0.4s ease-out forwards; }
     #timeUpOverlay .tu-word { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(64px, 14vw, 150px); color: #f8fafc; letter-spacing: 0.08em; text-shadow: 0 6px 0 #7f1d1d, 0 0 40px rgba(239,68,68,0.8); animation: tuSlam 0.7s cubic-bezier(.2,1.5,.4,1) both; }
     #timeUpOverlay .tu-sub { margin-top: 8px; font-weight: 900; font-size: clamp(14px, 2.4vw, 20px); color: #fecaca; text-shadow: 0 2px 8px #000; opacity: 0; animation: tuFade 0.6s ease-out 0.9s forwards; }

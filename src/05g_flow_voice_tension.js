@@ -451,6 +451,21 @@
         ChaseCallouts.reset();
       },
 
+      // One countdown beat: digit, voice, a deepening heartbeat boom, a red pulse and a small shake.
+      // step 0..2 are 3-2-1, step 3 is GO.
+      countBeat(step) {
+        const go = step >= 3, n = 3 - step;
+        this._countDigit(go ? 'GO!' : String(n), go ? 'cd-go' : 'cd-' + n);
+        HQVoice.say(go ? 'countgo' : 'count' + n, { prio: 2, cd: 0, maxDelay: 300 });
+        const ov = document.getElementById('countdownOverlay');
+        if (ov) { ov.classList.remove('cd-beat', 'cd-gofx'); void ov.offsetWidth; ov.classList.add(go ? 'cd-gofx' : 'cd-beat'); }
+        if (typeof SfxBank !== 'undefined') SfxBank.play(go ? 'lowboom_1' : 'lowboom_0', { gain: go ? 0.55 : 0.42 + step * 0.06, rate: go ? 1.25 : 0.72 + step * 0.14 });
+        if (go) SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
+        else SoundStudio.playUiTick && SoundStudio.playUiTick();
+        if (typeof FeelFX !== 'undefined') FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + (go ? 0.32 : 0.1 + step * 0.05));
+        if (navigator.vibrate) { try { navigator.vibrate(go ? 70 : 25); } catch (e) {} }
+      },
+
       _countDigit(txt, cls) {
         const d = document.getElementById('countdownDigit');
         if (!d) return;
@@ -481,19 +496,11 @@
           // Rolling start: keep moving, but hold back until GO.
           const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
           if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, rawDt * 3);
-          const step = Math.floor(this.t / 0.9);
+          const step = Math.floor(this.t / 0.72);
           if (step !== this.countStep) {
             this.countStep = step;
-            if (step <= 2) {
-              this._countDigit(String(3 - step), 'cd-' + (3 - step));
-              HQVoice.say('count' + (3 - step), { prio: 2, cd: 0, maxDelay: 300 });
-              SoundStudio.playUiTick && SoundStudio.playUiTick();
-            } else if (step === 3) {
-              this._countDigit('GO!', 'cd-go');
-              HQVoice.say('countgo', { prio: 2, cd: 0, maxDelay: 300 });
-              SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
-              this.startChase();
-            }
+            if (step <= 3) this.countBeat(step);
+            if (step === 3) this.startChase();
           }
         }
       },

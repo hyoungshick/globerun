@@ -5,14 +5,14 @@
     //     they follow the racing line, brake for corners, pick lanes and fight back when passed.
     //     Barriers keep everyone on track (no shortcuts), contact pushes but never costs hearts.
     // =========================================================================
-    const GP_HALF_W = 12;
+    const GP_HALF_W = 16;
     const GP_LAPS = 3;
 
-    // Closed Catmull-Rom spline through hand-placed points: a 2 km circuit with a long start
-    // straight, a fast right sweeper, a hairpin, esses and a chicane back onto the straight.
+    // Closed Catmull-Rom spline through hand-placed points: a wide 2 km circuit with long straights
+    // joined by a few readable corners (two sweepers, one tighter bend, a gentle S).
     function gpCenterline() {
       if (gpCenterline._c) return gpCenterline._c;
-      const P = [[-260, -170], [-60, -170], [160, -170], [290, -140], [345, -60], [330, 40], [285, 110], [225, 150], [170, 120], [175, 55], [130, 10], [60, 30], [10, 90], [-60, 120], [-140, 95], [-190, 140], [-260, 170], [-330, 130], [-350, 40], [-310, -20], [-345, -80], [-330, -150]];
+      const P = [[-260, -175], [-60, -175], [140, -175], [280, -160], [350, -90], [360, 10], [345, 100], [285, 160], [180, 170], [60, 150], [-40, 115], [-140, 130], [-250, 170], [-330, 140], [-365, 60], [-365, -40], [-340, -135]];
       const n = P.length, out = [];
       const cr = (a, b, c, d, t, i) => 0.5 * ((2 * b[i]) + (-a[i] + c[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (-a[i] + 3 * b[i] - 3 * c[i] + d[i]) * t * t * t);
       for (let i = 0; i < n; i++) {
@@ -263,8 +263,38 @@
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         this.racers.forEach((r) => this._driveRacer(r, dt, running, ref, now));
         if (running) this._ranking();
+        this._cornerGuide(running);
         if (this.crowd && Math.random() < 0.3) this.crowd.position.y = Math.abs(Math.sin(now * 9)) * 0.12;
         BonusRunner.setHud(this._hudHtml(), this.wrongT > 1.2);
+      },
+
+      // Big arrow at the top: which way the next corner goes and how sharp, shown well before it.
+      _cornerGuide(running) {
+        let el = document.getElementById('gpTurn');
+        if (!el) { el = document.createElement('div'); el.id = 'gpTurn'; document.body.appendChild(el); }
+        if (!running || this.finished || this.wrongT > 1.2) { el.className = ''; return; }
+        const s = this.pProg, base = this._at(s + 15, 0), t0 = this.tan[base.i], n0 = this.nrm[base.i];
+        let best = 0, startD = 0;
+        for (let d = 25; d <= 125; d += 10) {
+          const p = this._at(s + d, 0), t = this.tan[p.i];
+          const ang = Math.atan2(t.x * n0.x + t.z * n0.z, t.x * t0.x + t.z * t0.z);
+          if (Math.abs(ang) > Math.abs(best)) { best = ang; if (!startD && Math.abs(ang) > 0.18) startD = d; }
+        }
+        const a = Math.abs(best);
+        if (a < 0.38) { el.className = ''; return; }
+        const right = best > 0, sharp = a > 1.15, en = app.lang === 'en';
+        const key = (right ? 'R' : 'L') + (sharp ? 2 : 1);
+        if (el.dataset.k !== key) {
+          el.dataset.k = key;
+          const nCh = sharp ? 3 : 2, w = 46 * nCh;
+          let poly = '';
+          for (let i = 0; i < nCh; i++) { const x = i * 46; poly += right ? `<polygon points="${x},0 ${x + 22},0 ${x + 52},40 ${x + 22},80 ${x},80 ${x + 30},40"/>` : `<polygon points="${x + 52},0 ${x + 30},0 ${x},40 ${x + 30},80 ${x + 52},80 ${x + 22},40"/>`; }
+          const arrows = `<svg viewBox="-4 -4 ${w + 14} 88" height="1em">${poly}</svg>`;
+          const label = sharp ? (en ? (right ? 'SHARP RIGHT' : 'SHARP LEFT') : (right ? '급 오른쪽' : '급 왼쪽')) : (en ? (right ? 'RIGHT' : 'LEFT') : (right ? '오른쪽 커브' : '왼쪽 커브'));
+          el.innerHTML = right ? `<span class="t-lab">${label}</span><span class="t-arr">${arrows}</span>` : `<span class="t-arr">${arrows}</span><span class="t-lab">${label}</span>`;
+          if (sharp && typeof SoundStudio !== 'undefined' && SoundStudio.playUiTick) SoundStudio.playUiTick();
+        }
+        el.className = 'on ' + (sharp ? 'sharp' : 'mild') + (startD && startD < 55 ? ' near' : '');
       },
 
       _trackPlayer(dt, running) {
@@ -429,6 +459,7 @@
       },
 
       cleanup() {
+        { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
         this.active = false;
         this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
         this.racers = [];

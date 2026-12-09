@@ -617,8 +617,26 @@
     #countdownOverlay.hidden { display: none; }
     .countdown-digit { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(96px, 22vw, 230px); line-height: 1; color: #fff;
       -webkit-text-stroke: 4px #0f172a; text-shadow: 0 8px 0 #0f172a, 0 0 40px rgba(56,189,248,0.8); }
+    /* Grand Prix corner guide: big chevrons at the top, red and pulsing for sharp corners */
+    #gpTurn { display: none; position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 23; pointer-events: none; align-items: center; gap: 12px;
+      font-family: 'Black Han Sans', sans-serif; white-space: nowrap; }
+    #gpTurn.on { display: flex; }
+    #gpTurn .t-arr { display: flex; font-size: clamp(54px, 9vw, 88px); line-height: 1; }
+    #gpTurn .t-arr svg { fill: #fde047; stroke: #713f12; stroke-width: 5; stroke-linejoin: round; filter: drop-shadow(0 0 10px rgba(250,204,21,.8)); }
+    #gpTurn .t-lab { font-size: clamp(20px, 3.4vw, 30px); color: #fff; background: rgba(15,23,42,.72); padding: 4px 14px; border-radius: 12px; border: 3px solid #fde047; }
+    #gpTurn.sharp .t-arr svg { fill: #f87171; stroke: #7f1d1d; filter: drop-shadow(0 0 12px rgba(239,68,68,.95)); }
+    #gpTurn.sharp .t-lab { border-color: #f87171; }
+    #gpTurn.near .t-arr { animation: gpTurnPulse .45s ease-in-out infinite; }
+    @keyframes gpTurnPulse { 50% { transform: scale(1.15); opacity: .75; } }
+    /* Countdown tension: a red heartbeat around the edges on each digit, a white flash on GO, 1 in red */
+    #countdownOverlay::before { content: ''; position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(127,29,29,0) 40%, rgba(220,38,38,0.6) 100%); }
+    #countdownOverlay.cd-beat::before { animation: cdBeat 0.6s ease-out both; }
+    #countdownOverlay.cd-gofx::before { background: radial-gradient(ellipse at center, rgba(255,255,255,0.75) 0%, rgba(253,224,71,0.25) 60%, rgba(253,224,71,0) 100%); animation: cdGoFlash 0.5s ease-out both; }
+    @keyframes cdBeat { 0% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes cdGoFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+    .countdown-digit.cd-1 { color: #fecaca; -webkit-text-stroke: 4px #7f1d1d; text-shadow: 0 8px 0 #450a0a, 0 0 50px rgba(239,68,68,0.95); }
     .countdown-digit.cd-go { color: #fde047; text-shadow: 0 8px 0 #713f12, 0 0 50px rgba(250,204,21,0.95); }
-    .countdown-pop { animation: cdPop 0.85s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+    .countdown-pop { animation: cdPop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
     @keyframes cdPop { 0% { transform: scale(2.4); opacity: 0; } 22% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.9); opacity: 1; } }
     #tensionBigDigits { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 24; pointer-events: none;
       font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(120px, 30vw, 300px); line-height: 1; color: rgba(254,226,226,0.55);
@@ -845,6 +863,8 @@
 
     #timeUpOverlay { position: fixed; inset: 0; z-index: 45; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(15,23,42,0) 30%, rgba(15,23,42,0.6) 100%); opacity: 0; }
     #timeUpOverlay.hidden { display: none; }
+    #timeUpOverlay.tu-ko { background: radial-gradient(ellipse at center, rgba(127,29,29,0) 25%, rgba(127,29,29,0.65) 100%); }
+    #timeUpOverlay.tu-ko .tu-word { font-size: clamp(90px, 20vw, 210px); color: #fecaca; text-shadow: 0 8px 0 #450a0a, 0 0 50px rgba(239,68,68,0.95); }
     #timeUpOverlay.tu-show { animation: tuFade 0.4s ease-out forwards; }
     #timeUpOverlay .tu-word { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(64px, 14vw, 150px); color: #f8fafc; letter-spacing: 0.08em; text-shadow: 0 6px 0 #7f1d1d, 0 0 40px rgba(239,68,68,0.8); animation: tuSlam 0.7s cubic-bezier(.2,1.5,.4,1) both; }
     #timeUpOverlay .tu-sub { margin-top: 8px; font-weight: 900; font-size: clamp(14px, 2.4vw, 20px); color: #fecaca; text-shadow: 0 2px 8px #000; opacity: 0; animation: tuFade 0.6s ease-out 0.9s forwards; }
@@ -14525,6 +14545,21 @@
         ChaseCallouts.reset();
       },
 
+      // One countdown beat: digit, voice, a deepening heartbeat boom, a red pulse and a small shake.
+      // step 0..2 are 3-2-1, step 3 is GO.
+      countBeat(step) {
+        const go = step >= 3, n = 3 - step;
+        this._countDigit(go ? 'GO!' : String(n), go ? 'cd-go' : 'cd-' + n);
+        HQVoice.say(go ? 'countgo' : 'count' + n, { prio: 2, cd: 0, maxDelay: 300 });
+        const ov = document.getElementById('countdownOverlay');
+        if (ov) { ov.classList.remove('cd-beat', 'cd-gofx'); void ov.offsetWidth; ov.classList.add(go ? 'cd-gofx' : 'cd-beat'); }
+        if (typeof SfxBank !== 'undefined') SfxBank.play(go ? 'lowboom_1' : 'lowboom_0', { gain: go ? 0.55 : 0.42 + step * 0.06, rate: go ? 1.25 : 0.72 + step * 0.14 });
+        if (go) SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
+        else SoundStudio.playUiTick && SoundStudio.playUiTick();
+        if (typeof FeelFX !== 'undefined') FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + (go ? 0.32 : 0.1 + step * 0.05));
+        if (navigator.vibrate) { try { navigator.vibrate(go ? 70 : 25); } catch (e) {} }
+      },
+
       _countDigit(txt, cls) {
         const d = document.getElementById('countdownDigit');
         if (!d) return;
@@ -14555,19 +14590,11 @@
           // Rolling start: keep moving, but hold back until GO.
           const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
           if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, rawDt * 3);
-          const step = Math.floor(this.t / 0.9);
+          const step = Math.floor(this.t / 0.72);
           if (step !== this.countStep) {
             this.countStep = step;
-            if (step <= 2) {
-              this._countDigit(String(3 - step), 'cd-' + (3 - step));
-              HQVoice.say('count' + (3 - step), { prio: 2, cd: 0, maxDelay: 300 });
-              SoundStudio.playUiTick && SoundStudio.playUiTick();
-            } else if (step === 3) {
-              this._countDigit('GO!', 'cd-go');
-              HQVoice.say('countgo', { prio: 2, cd: 0, maxDelay: 300 });
-              SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
-              this.startChase();
-            }
+            if (step <= 3) this.countBeat(step);
+            if (step === 3) this.startChase();
           }
         }
       },
@@ -15865,15 +15892,14 @@
         this.t += rawDt;
         if (this.phase !== 'run') { app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = 0; }
         if (this.phase === 'intro') {
-          if (this.t > 2.4) { this._restoreWarning(); this.phase = 'count'; this.t = 0; document.getElementById('countdownOverlay').classList.remove('hidden'); }
+          if (this.t > 1.4) { this._restoreWarning(); this.phase = 'count'; this.t = 0; document.getElementById('countdownOverlay').classList.remove('hidden'); }
         } else if (this.phase === 'count') {
-          const step = Math.floor(this.t / 0.8);
+          const step = Math.floor(this.t / 0.65);
           if (step !== this.countStep) {
             this.countStep = step;
-            if (step <= 2) { StageFlow._countDigit(String(3 - step), 'cd-' + (3 - step)); SoundStudio.playUiTick && SoundStudio.playUiTick(); }
+            if (step <= 2) StageFlow.countBeat(step);
             else {
-              StageFlow._countDigit('GO!', 'cd-go');
-              SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
+              StageFlow.countBeat(3);
               setTimeout(() => document.getElementById('countdownOverlay').classList.add('hidden'), 650);
               this.phase = 'run'; app.phase = 'bonus';
               app.timeLeft = app.stageMaxSec;
@@ -17411,14 +17437,14 @@
     //     they follow the racing line, brake for corners, pick lanes and fight back when passed.
     //     Barriers keep everyone on track (no shortcuts), contact pushes but never costs hearts.
     // =========================================================================
-    const GP_HALF_W = 12;
+    const GP_HALF_W = 16;
     const GP_LAPS = 3;
 
-    // Closed Catmull-Rom spline through hand-placed points: a 2 km circuit with a long start
-    // straight, a fast right sweeper, a hairpin, esses and a chicane back onto the straight.
+    // Closed Catmull-Rom spline through hand-placed points: a wide 2 km circuit with long straights
+    // joined by a few readable corners (two sweepers, one tighter bend, a gentle S).
     function gpCenterline() {
       if (gpCenterline._c) return gpCenterline._c;
-      const P = [[-260, -170], [-60, -170], [160, -170], [290, -140], [345, -60], [330, 40], [285, 110], [225, 150], [170, 120], [175, 55], [130, 10], [60, 30], [10, 90], [-60, 120], [-140, 95], [-190, 140], [-260, 170], [-330, 130], [-350, 40], [-310, -20], [-345, -80], [-330, -150]];
+      const P = [[-260, -175], [-60, -175], [140, -175], [280, -160], [350, -90], [360, 10], [345, 100], [285, 160], [180, 170], [60, 150], [-40, 115], [-140, 130], [-250, 170], [-330, 140], [-365, 60], [-365, -40], [-340, -135]];
       const n = P.length, out = [];
       const cr = (a, b, c, d, t, i) => 0.5 * ((2 * b[i]) + (-a[i] + c[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (-a[i] + 3 * b[i] - 3 * c[i] + d[i]) * t * t * t);
       for (let i = 0; i < n; i++) {
@@ -17669,8 +17695,38 @@
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         this.racers.forEach((r) => this._driveRacer(r, dt, running, ref, now));
         if (running) this._ranking();
+        this._cornerGuide(running);
         if (this.crowd && Math.random() < 0.3) this.crowd.position.y = Math.abs(Math.sin(now * 9)) * 0.12;
         BonusRunner.setHud(this._hudHtml(), this.wrongT > 1.2);
+      },
+
+      // Big arrow at the top: which way the next corner goes and how sharp, shown well before it.
+      _cornerGuide(running) {
+        let el = document.getElementById('gpTurn');
+        if (!el) { el = document.createElement('div'); el.id = 'gpTurn'; document.body.appendChild(el); }
+        if (!running || this.finished || this.wrongT > 1.2) { el.className = ''; return; }
+        const s = this.pProg, base = this._at(s + 15, 0), t0 = this.tan[base.i], n0 = this.nrm[base.i];
+        let best = 0, startD = 0;
+        for (let d = 25; d <= 125; d += 10) {
+          const p = this._at(s + d, 0), t = this.tan[p.i];
+          const ang = Math.atan2(t.x * n0.x + t.z * n0.z, t.x * t0.x + t.z * t0.z);
+          if (Math.abs(ang) > Math.abs(best)) { best = ang; if (!startD && Math.abs(ang) > 0.18) startD = d; }
+        }
+        const a = Math.abs(best);
+        if (a < 0.38) { el.className = ''; return; }
+        const right = best > 0, sharp = a > 1.15, en = app.lang === 'en';
+        const key = (right ? 'R' : 'L') + (sharp ? 2 : 1);
+        if (el.dataset.k !== key) {
+          el.dataset.k = key;
+          const nCh = sharp ? 3 : 2, w = 46 * nCh;
+          let poly = '';
+          for (let i = 0; i < nCh; i++) { const x = i * 46; poly += right ? `<polygon points="${x},0 ${x + 22},0 ${x + 52},40 ${x + 22},80 ${x},80 ${x + 30},40"/>` : `<polygon points="${x + 52},0 ${x + 30},0 ${x},40 ${x + 30},80 ${x + 52},80 ${x + 22},40"/>`; }
+          const arrows = `<svg viewBox="-4 -4 ${w + 14} 88" height="1em">${poly}</svg>`;
+          const label = sharp ? (en ? (right ? 'SHARP RIGHT' : 'SHARP LEFT') : (right ? '급 오른쪽' : '급 왼쪽')) : (en ? (right ? 'RIGHT' : 'LEFT') : (right ? '오른쪽 커브' : '왼쪽 커브'));
+          el.innerHTML = right ? `<span class="t-lab">${label}</span><span class="t-arr">${arrows}</span>` : `<span class="t-arr">${arrows}</span><span class="t-lab">${label}</span>`;
+          if (sharp && typeof SoundStudio !== 'undefined' && SoundStudio.playUiTick) SoundStudio.playUiTick();
+        }
+        el.className = 'on ' + (sharp ? 'sharp' : 'mild') + (startD && startD < 55 ? ' near' : '');
       },
 
       _trackPlayer(dt, running) {
@@ -17835,6 +17891,7 @@
       },
 
       cleanup() {
+        { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
         this.active = false;
         this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
         this.racers = [];
@@ -19843,6 +19900,12 @@
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
       if (typeof FirstRun !== 'undefined' && FirstRun.tryLastStand()) return;
+      app.lastRunWon = false;
+      // Like losing a fighting-game round: a slow-motion K.O. first, then the retry question.
+      TimeUpFX.start(() => showWreckResult(), 'ko');
+    }
+
+    function showWreckResult() {
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -19862,16 +19925,30 @@
     // big TIME UP slam, the monster rolls away, and then the retry question appears.
     const TimeUpFX = {
       active: false, t: 0, done: null,
-      start(done) {
-        this.active = true; this.t = 0; this.done = done;
+      start(done, kind) {
+        this.active = true; this.t = 0; this.done = done; this.kind = kind || 'time';
         app.mode = 'timeUp';
+        const ko = this.kind === 'ko';
+        if (ko) {
+          // The wreck itself: sparks and smoke at the car, a hard shake, then everything slows down.
+          FXPool.spawnBurst && FXPool.spawnBurst(app.px, 1.2, app.pz, 0xf97316, 40);
+          FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px, 1.0, app.pz, 0x94a3b8, 0xf8fafc, 10);
+          FeelFX.rollTrauma = 1;
+          SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(1.0, true);
+          if (navigator.vibrate) { try { navigator.vibrate([90, 60, 160]); } catch (e) {} }
+        }
         document.getElementById('drivingHud').classList.add('hidden');
         let el = document.getElementById('timeUpOverlay');
         if (!el) { el = document.createElement('div'); el.id = 'timeUpOverlay'; document.body.appendChild(el); }
         const en = app.lang === 'en';
         const b = world.boss, hpPct = b ? Math.round(b.hp / Math.max(1, b.maxHp) * 100) : 0;
-        el.innerHTML = `<div class="tu-word">TIME UP</div><div class="tu-sub">${en ? `The monster got away with ${hpPct}% left...` : `몬스터가 체력 ${hpPct}%를 남기고 달아났습니다...`}</div>`;
+        const close = hpPct <= 30;
+        const sub = ko
+          ? (en ? (close ? `So close! Only ${hpPct}% left on the monster` : `The monster still has ${hpPct}%. Again!`) : (close ? `아깝다! 몬스터 체력 ${hpPct}%만 남았어요` : `몬스터 체력 ${hpPct}%. 다시 붙어보자!`))
+          : (en ? (close ? `So close! The monster escaped with ${hpPct}%` : `The monster got away with ${hpPct}% left...`) : (close ? `아깝다! 몬스터가 체력 ${hpPct}%로 겨우 도망쳤어요` : `몬스터가 체력 ${hpPct}%를 남기고 달아났습니다...`));
+        el.innerHTML = `<div class="tu-word">${ko ? 'K.O.' : 'TIME UP'}</div><div class="tu-sub">${sub}</div>`;
         el.className = ''; void el.offsetWidth; el.classList.add('tu-show');
+        if (ko) el.classList.add('tu-ko');
         this._sound();
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         if (SoundStudio.duckMusic) SoundStudio.duckMusic(0.15, 3.0);
@@ -19903,6 +19980,11 @@
         if (!this.active) return;
         this.t += rawDt;
         const k = Math.min(1, this.t / 1.2);
+        if (this.kind === 'ko' && typeof playerRoot !== 'undefined' && playerRoot) {
+          // Slow-motion tumble of the wrecked car.
+          playerRoot.rotation.z += rawDt * 0.9 * Math.max(0, 1 - this.t / 2);
+          if (Math.random() < 0.25) FXPool.spawnDriftPuff && FXPool.spawnDriftPuff(app.px, 1.4, app.pz, 0x334155);
+        }
         // Slow push-in on the frozen scene, colour draining away.
         FeelFX.desat = Math.max(FeelFX.desat, 0.85 * k);
         camera.fov = Math.max(38, camera.fov - rawDt * 6); camera.updateProjectionMatrix();
@@ -19912,8 +19994,9 @@
           b.x += Math.sin(b.yaw) * sp * rawDt; b.z += Math.cos(b.yaw) * sp * rawDt;
           b.mesh.position.x = b.x; b.mesh.position.z = b.z;
         }
-        if (this.t > 2.6) {
+        if (this.t > (this.kind === 'ko' ? 3.0 : 2.6)) {
           this.active = false;
+          if (this.kind === 'ko' && typeof playerRoot !== 'undefined' && playerRoot) playerRoot.rotation.z = 0;
           const el = document.getElementById('timeUpOverlay'); if (el) el.className = 'hidden';
           const f = this.done; this.done = null;
           if (f) f();
