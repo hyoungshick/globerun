@@ -27,11 +27,12 @@ with sync_playwright() as p:
     at = lambda name: f"TrainingRun.name() === '{name}'"
     if pg.evaluate(at('gas')):
         ok = wait_for(pg, "TrainingRun.name() !== 'gas'", 40000); log.append(('gas', ok))
-    pg.screenshot(path=f'{out}/1_steer.png')
-    for k in ['ArrowLeft', 'ArrowRight'] * 5:
-        if not pg.evaluate(at('steer')): break
-        pg.keyboard.down(k); pg.wait_for_timeout(1800); pg.keyboard.up(k)
-    ok = wait_for(pg, at('jump'), 30000); log.append(('steer', ok))
+    pg.wait_for_timeout(600); pg.screenshot(path=f'{out}/1_left.png')
+    log.append(('arrow shown', pg.evaluate("document.getElementById('tpSideArrow').className")))
+    pg.keyboard.down('ArrowLeft'); ok = wait_for(pg, at('right'), 8000); pg.keyboard.up('ArrowLeft'); log.append(('left', ok))
+    pg.wait_for_timeout(1800); pg.screenshot(path=f'{out}/1_right.png')
+    pg.keyboard.down('ArrowRight'); wait_for(pg, at('jump'), 8000); pg.keyboard.up('ArrowRight')
+    ok = wait_for(pg, at('jump'), 30000); log.append(('right', ok))
     pg.wait_for_timeout(800); pg.screenshot(path=f'{out}/2_jump.png')
     for _ in range(10):
         if not pg.evaluate(at('jump')): break
@@ -41,8 +42,12 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/3_dash.png')
     for _ in range(40):
         if not pg.evaluate(at('dash')): break
-        pg.evaluate("""()=>{ const p=TrainingRun.cratePos; if(!p) return; const d=Math.hypot(p.x-app.px,p.z-app.pz); if(d>40){ app.px=p.x-Math.sin(app.heading)*30; app.pz=p.z-Math.cos(app.heading)*30; } app.heading = Math.atan2(p.x-app.px, p.z-app.pz); app.keys.up=true; }""")
-        pg.keyboard.press('Space'); pg.keyboard.down('Space'); pg.wait_for_timeout(600); pg.keyboard.up('Space')
+        pg.evaluate("""()=>{ const p=TrainingRun.cratePos; if(!p) return; app.heading = Math.atan2(p.x-app.px, p.z-app.pz); app.keys.up=true; }""")
+        d = pg.evaluate("TrainingRun.cratePos ? Math.hypot(TrainingRun.cratePos.x-app.px, TrainingRun.cratePos.z-app.pz) : 99")
+        if d < 30:
+            pg.keyboard.press('Space'); pg.wait_for_timeout(120); pg.keyboard.press('Space'); pg.wait_for_timeout(1200)
+        else:
+            pg.wait_for_timeout(300)
     ok = wait_for(pg, at('dodge'), 15000); log.append(('dash crates', ok))
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/4_dodge.png')
     for _ in range(20):
@@ -51,19 +56,9 @@ with sync_playwright() as p:
         pg.keyboard.press('ArrowLeft'); pg.wait_for_timeout(90); pg.keyboard.press('ArrowLeft')
         pg.wait_for_timeout(30)
         pg.wait_for_timeout(1300)
-    ok = wait_for(pg, at('monster'), 15000); log.append(('dodge', ok))
-    pg.wait_for_timeout(600); pg.screenshot(path=f'{out}/5_monster_call.png')
-    log.append(('no warning overlay', pg.evaluate("document.getElementById('warningOverlay').classList.contains('hidden')")))
-    ok = wait_for(pg, 'TrainingRun.monsterLive', 15000); log.append(('practice monster live', ok, pg.evaluate('app.phase'), pg.evaluate('Math.round(app.boostGauge)')))
-    pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/7_chase.png')
-    log.append(('boss moving', pg.evaluate('world.boss && Math.round(world.boss.speed||0)')))
-    for _ in range(90):
-        if pg.evaluate("!document.getElementById('trainingDone').classList.contains('hidden')"): break
-        pg.evaluate("""()=>{ const b=world.boss; if(!b) return; const d=Math.hypot(b.x-app.px,b.z-app.pz); if(d>30){ app.px=b.x-Math.sin(b.yaw)*14; app.pz=b.z-Math.cos(b.yaw)*14; } app.heading = Math.atan2(b.x-app.px, b.z-app.pz); app.keys.up=true; app.boostGauge=80; }""")
-        pg.keyboard.press('Space'); pg.keyboard.down('Space'); pg.wait_for_timeout(450); pg.keyboard.up('Space')
-    ok = wait_for(pg, "!document.getElementById('trainingDone').classList.contains('hidden')", 20000); log.append(('monster down/done', ok))
+    ok = wait_for(pg, "!document.getElementById('trainingDone').classList.contains('hidden')", 20000); log.append(('dodge/done', ok))
     pg.screenshot(path=f'{out}/8_done.png')
-    log.append(('state', pg.evaluate('({step: TrainingRun.step, active: TrainingRun.active, okT: TrainingRun.okT, g: app.boostGauge, mode: app.mode, phase: app.phase, hp: world.boss && world.boss.hp})')))
+    log.append(('state', pg.evaluate('({step: TrainingRun.step, active: TrainingRun.active, okT: TrainingRun.okT, g: app.boostGauge, mode: app.mode, phase: app.phase})')))
     if not ok:
         b.close()
         for l in log: print(l)

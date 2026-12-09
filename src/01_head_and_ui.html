@@ -405,6 +405,15 @@
     /* ---- Training run ---- */
     body.phase-training #hudBossCard, body.phase-training #topCountdownWrap > #topTimeNormalPill, body.phase-training #topRedUrgentStage,
     body.phase-training #coachOverlay, body.phase-training #openingSkillCue, body.phase-cruise #openingSkillCue { visibility: hidden; }
+    /* Training: a big arrow on the side to turn toward */
+    #tpSideArrow { display: none; position: fixed; top: 38%; z-index: 26; pointer-events: none; align-items: center; gap: 10px;
+      font-family: 'Black Han Sans', sans-serif; color: #fff; text-shadow: 0 3px 0 #0f172a, 0 0 18px rgba(56,189,248,.9); }
+    #tpSideArrow.on { display: flex; animation: tpArrowPulse 0.9s ease-in-out infinite; }
+    #tpSideArrow.left { left: 4vw; } #tpSideArrow.right { right: 4vw; }
+    #tpSideArrow b { font-size: 84px; line-height: 1; color: #fde047; }
+    #tpSideArrow span { font-size: 34px; letter-spacing: .06em; background: rgba(15,23,42,.6); padding: 4px 14px; border-radius: 14px; }
+    #tpSideArrow.left.on { --dx: -10px; } #tpSideArrow.right.on { --dx: 10px; }
+    @keyframes tpArrowPulse { 50% { transform: translateX(var(--dx)); opacity: .75; } }
     #trainingPanel { position: fixed; top: calc(max(0.5rem, env(safe-area-inset-top)) + 54px); left: 50%; transform: translateX(-50%); z-index: 27; pointer-events: auto;
       display: flex; align-items: center; gap: 8px; max-width: min(86vw, 560px); padding: 5px 8px 5px 6px; border-radius: 9999px;
       background: rgba(2,6,23,0.72); border: 1.5px solid rgba(110,231,183,0.55); box-shadow: 0 6px 18px rgba(0,0,0,0.35); color: #ecfdf5; transition: opacity 0.4s; }
@@ -574,6 +583,10 @@
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: block; }
     /* The monster intro bar sits where the hearts are: hide the hearts until the chase starts. */
     body:has(#bossIntroOverlay:not(.hidden)) .hud-topright { visibility: hidden; }
+    /* Monster intro line: dark, larger and up to two lines so it reads clearly on phones */
+    .intro-callout { margin-top: 3px; font-size: 15px; line-height: 1.3; font-weight: 900; color: #5b0b0b; text-shadow: 0 1px 0 rgba(255,250,235,0.7);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; }
+    @media (min-width: 640px) { .intro-callout { font-size: 16px; } }
     #trainingDone { position: fixed; inset: 0; z-index: 46; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.55); }
     #trainingDone.hidden { display: none; }
     body.phase-training.tut-monster #hudBossCard { visibility: visible; }
@@ -1095,7 +1108,7 @@
             <div id="introBossIcon" class="w-13 h-13 p-2 rounded-2xl wood-subslot flex items-center justify-center text-4xl shrink-0">🚘</div>
             <div class="min-w-0">
               <div id="introBossTitle" class="font-ko-title text-2xl sm:text-3xl text-amber-950 truncate">골드 사이버 리무진</div>
-              <div id="introMissionCallout" class="text-xs sm:text-sm font-black text-red-800 truncate">도심을 파괴하는 몬스터를 추격해 격파하라!</div>
+              <div id="introMissionCallout" class="intro-callout">도심을 파괴하는 몬스터를 추격해 격파하라!</div>
             </div>
           </div>
           <div id="introPhaseTag" class="gold-btn rounded-2xl px-3.5 py-2 font-arcade text-xs shrink-0">HUNT!</div>

@@ -1004,8 +1004,10 @@
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, okT: 0, props: [], prevCity: null, seenL: 0, seenR: 0, dummyHp0: 0,
       // One skill per step, one try each. Gas is only taught when it is not automatic.
-      ALL_STEPS: ['gas', 'steer', 'jump', 'dash', 'dodge', 'monster'],
-      STEPS: ['steer', 'jump', 'dash', 'dodge', 'monster'],
+      // Left and right are separate steps so the two sides are never confused. Ramming is taught in
+      // the first real chase (FirstRun hint), so there is no monster drill here.
+      ALL_STEPS: ['gas', 'left', 'right', 'jump', 'dash', 'dodge'],
+      STEPS: ['left', 'right', 'jump', 'dash', 'dodge'],
       name() { return this.STEPS[this.step]; },
 
       done() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
@@ -1050,24 +1052,25 @@
         HQVoice.prefetch(['tut_welcome', 'tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_dash2', 'tut_skill2', 'tut_side', 'tut_solo', 'tut_monster', 'tut_nice', 'tut_done']);
         setTimeout(() => { if (this.active) HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 }); }, 500);
         setTimeout(() => { if (this.active && this.step === 0) HQVoice.say(this.name() === 'gas' ? 'tut_gas' : 'tut_steer', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200);
+        this._enterStep(0, 0);
       },
 
       _text() {
         const en = app.lang === 'en', touch = CoachTutorial.isTouch(), sk = MountSkills.def();
         const T = {
           gas: { b: touch ? '▲' : '↑', m: en ? 'Hold to speed up' : '꾹 눌러 가속' },
-          steer: { b: touch ? '◀ ▶' : '← →', m: en ? 'Steer left and right' : '좌우로 방향 바꾸기' },
+          left: { b: touch ? '◀' : '←', m: en ? 'Hold LEFT: turn left' : '왼쪽 버튼을 꾹: 왼쪽으로' },
+          right: { b: touch ? '▶' : '→', m: en ? 'Hold RIGHT: turn right' : '오른쪽 버튼을 꾹: 오른쪽으로' },
           jump: { b: touch ? '🔴' : 'SPACE', m: en ? 'Tap once: jump the bar' : '한 번 톡: 장애물 점프' },
-          dash: { b: touch ? '🔴🔴' : 'SPACE ×2', m: en ? 'Tap twice and hold: dash into the crates' : '두 번 누르고 꾹: 대시로 상자 부수기' },
-          dodge: { b: touch ? '◀◀ ▶▶' : '←← →→', m: en ? 'Tap a direction twice: dodge roll' : '방향 두 번 톡: 옆으로 구르기' },
-          monster: { b: '💥', m: en ? 'Chase the monster and ram it' : '몬스터를 쫓아가 들이받기' }
+          dash: { b: touch ? '🔴🔴' : 'SPACE ×2', m: en ? 'Tap twice fast: dash into the crates' : '빠르게 두 번 톡: 대시로 상자 부수기' },
+          dodge: { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'Tap one arrow twice fast: roll aside' : '한쪽 화살표를 빠르게 두 번: 옆으로 구르기' }
         };
         return T[this.name()];
       },
 
       // Each drill is repeated: the first with the instruction, the rest on your own.
       TWO_ROUNDS: {},
-      REPS: { jump: 3, dash: 3, dodge: 3 },
+      REPS: { jump: 2, dash: 2, dodge: 2 },
       reps() { return this.REPS[this.name()] || 1; },
 
       _render() {
@@ -1084,8 +1087,18 @@
           el.querySelector('[data-tp-msg]').textContent = (this.round > 0 ? (en ? 'Again! ' : '한 번 더! ') : '') + tx.m + rr;
         }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('') + `<span class="tp-count">${this.step + 1}/${this.STEPS.length}</span>`;
-        const hi = ({ steer: ['mLeftBtn', 'mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], skill: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'] }[this.name()] || []);
+        const hi = ({ left: ['mLeftBtn'], right: ['mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], dodge: ['mLeftBtn', 'mRightBtn'] }[this.name()] || []);
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
+        this._sideArrow(this.name() === 'left' ? 'left' : this.name() === 'right' ? 'right' : null);
+      },
+
+      // A big arrow on the side of the screen that matches the button to press.
+      _sideArrow(side) {
+        let a = document.getElementById('tpSideArrow');
+        if (!a) { a = document.createElement('div'); a.id = 'tpSideArrow'; document.body.appendChild(a); }
+        a.className = side ? 'on ' + side : '';
+        const en = app.lang === 'en';
+        a.innerHTML = side === 'left' ? `<b>◀</b><span>${en ? 'LEFT' : '왼쪽'}</span>` : side === 'right' ? `<span>${en ? 'RIGHT' : '오른쪽'}</span><b>▶</b>` : '';
       },
 
       _ahead(dist, lat) {
@@ -1122,14 +1135,16 @@
         this.step = i; this.t = 0; this.round = round || 0;
         this._clearProps();
         const name = this.name();
-        const key = { gas: 'tut_gas', steer: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
+        const key = { gas: 'tut_gas', left: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
         if (i > 0 && key && !this.round) setTimeout(() => {
           if (!this.active || this.step !== i) return;
           if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
         }, 700);
-        if (name === 'steer') {
+        if (name === 'left' || name === 'right') {
           this.seenL = this.seenR = 0;
-          [18, 32, 46].forEach((d, k) => { const p = this._ahead(d, k % 2 ? 3 : -3); this._cone(p.x, p.z); });
+          // A row of cones on the side to turn toward.
+          const lat = name === 'left' ? 3.5 : -3.5;
+          [16, 24, 32].forEach((d) => { const p = this._ahead(d, lat); this._cone(p.x, p.z); });
         } else if (name === 'jump') {
           this._barrier(this._ahead(Math.max(30, Math.abs(app.speed) * 1.5), 0));
         } else if (name === 'dash') {
@@ -1304,10 +1319,12 @@
         const n = this.name();
         if (n === 'gas') {
           if (Math.abs(app.speed) > 11 && this.t > 1.2) this._ok();
-        } else if (n === 'steer') {
+        } else if (n === 'left') {
           if (left && !right) this.seenL += rawDt;
+          if (this.seenL > 0.3) this._ok();
+        } else if (n === 'right') {
           if (right && !left) this.seenR += rawDt;
-          if (this.seenL > 0.25 && this.seenR > 0.25) this._ok();
+          if (this.seenR > 0.3) this._ok();
         } else if (n === 'dodge') {
           if (app.boostGauge < 20) app.boostGauge = 50;  // keep retrying cheap
         } else if (n === 'dash') {
@@ -1316,8 +1333,9 @@
           if (p) {
             const d = Math.hypot(p.x - app.px, p.z - app.pz);
             const dashing = app.superDashTimer > 0 || app.boostTimer > 0 || PhysicsArena.holdDashActive;
-            if (d < 4.2 && dashing) this._smashCrates();
-            else if (d < 4.2 && !this._hintT) { this._hintT = 2; FXPool.addFloatingText(app.lang === 'en' ? 'Dash into it!' : '대시로 부딪혀요!', '#fde047'); }
+            if (dashing) this._dashSeenT = 1.6; else if (this._dashSeenT > 0) this._dashSeenT -= rawDt;
+            if (d < 6.5 && (dashing || this._dashSeenT > 0)) this._smashCrates();
+            else if (d < 6.5 && !this._hintT) { this._hintT = 2; FXPool.addFloatingText(app.lang === 'en' ? 'Dash into it!' : '대시로 부딪혀요!', '#fde047'); }
             // Missed it or drove past: put the crates in front again.
             const fwd = (p.x - app.px) * Math.sin(app.heading) + (p.z - app.pz) * Math.cos(app.heading);
             if ((fwd < -12 || d > 120) && this.t > 2) { this._placeCrates(); this.t = 2; }
@@ -1342,6 +1360,7 @@
 
       finish() {
         this.active = false;
+        this._sideArrow(null);
         try { localStorage.setItem(this.KEY, '1'); localStorage.setItem(CoachTutorial.KEY, '1'); } catch (e) {}
         this._clearProps();
         HQVoice.say('tut_done', { prio: 2, cd: 0, maxDelay: 3000 });
@@ -1368,6 +1387,7 @@
         this.active = false;
         this._clearProps();
         document.body.classList.remove('phase-training', 'tut-monster');
+        this._sideArrow(null);
         if (StageFlow.boss) StageFlow.boss.practice = false;
         ['trainingPanel', 'trainingDone'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });

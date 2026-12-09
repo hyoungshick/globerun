@@ -795,6 +795,8 @@
       },
 
       handleSpaceUp() {
+        // A quick double tap (second press released at once) also dashes; holding keeps it going.
+        if (this.secondPressArmed && !this.holdDashActive && app.mode === 'driving' && !app.paused) this.activateDashSurge();
         this.secondPressArmed = false;
         this.secondPressHoldSec = 0;
         this.holdDashActive = false;
