@@ -352,6 +352,7 @@
           this.spikes.push({ x, z, r: 4.2, t: 1.05 + i * 0.18, ring, ice: null, life: 0 });
         }
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 0.7 });
+        HQVoice.say('esc_spikes', { prio: 1, cd: 12000, maxDelay: 1200 });
       },
 
       _castRoar() {
@@ -362,6 +363,7 @@
         FXPool.spawnShockwave(b.x, 3, b.z, 0xbae6fd, 10);
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.5, rate: 0.75 });
         FXPool.addFloatingText(app.lang === 'en' ? '❄️ FROST ROAR!' : '❄️ 냉기 포효!', '#bae6fd');
+        HQVoice.say('esc_roar', { prio: 1, cd: 12000, maxDelay: 1200 });
       },
 
       _updateAttacks(dt, d, elapsed) {

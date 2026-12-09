@@ -54,7 +54,7 @@
         if (!c || c.isTutorial || c.isBonus || app.mode !== 'driving' || app.phase !== 'chase') return;
         if (this._hintAt && performance.now() - this._hintAt < 6000) return;
         const en = app.lang === 'en', touch = CoachTutorial.isTouch(), b = world.boss;
-        const show = (k, t, s, col) => { this._mark(k); this._hintAt = performance.now(); this.callout(t, s, col); };
+        const show = (k, t, s, col) => { this._mark(k); this._hintAt = performance.now(); this.callout(t, s, col); HQVoice.say('hint_' + k, { prio: 2, cd: 0, maxDelay: 2500, noSub: true }); };
         const d = b ? Math.hypot(b.x - app.px, b.z - app.pz) : 999;
         if (!this._seen('ram') && b && d < 60) return show('ram', en ? 'RAM IT!' : '들이받아!', en ? 'Drive straight into the monster' : '몬스터에 그대로 부딪히면 피해를 줘요', '#f97316');
         if (!this._seen('dash') && b && d < 45 && app.boostGauge >= 35) return show('dash', en ? 'DASH!' : '대시!', touch ? (en ? '🔴 tap twice and hold' : '🔴 두 번 누르고 꾹') : (en ? 'SPACE twice and hold' : 'SPACE 두 번 누르고 꾹'), '#38bdf8');

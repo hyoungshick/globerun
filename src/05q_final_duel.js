@@ -63,8 +63,8 @@
           if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: shot === 4 ? 0.55 : 0.18, rate: shot === 4 ? 0.5 : 0.8 });
           const cap = document.getElementById('duelCaption');
           if (cap) {
-            if (shot === 2) { cap.className = 'dc-line'; cap.textContent = en ? '"So you came. Then freeze."' : '"왔구나. 그렇다면 얼어붙어라."'; }
-            else if (shot === 4) { cap.className = 'dc-title'; cap.innerHTML = `<b>${en ? 'DUEL' : '결투'}</b><small>${en ? 'Ram only the red weak points' : '빨간 약점만 들이받아라'}</small>`; }
+            if (shot === 2) { cap.className = 'dc-line'; cap.textContent = en ? '"So you came. Then freeze."' : '"왔구나. 그렇다면 얼어붙어라."'; HQVoice.say('story_fn2', { prio: 2, cd: 0, maxDelay: 1500, noSub: true }); }
+            else if (shot === 4) { HQVoice.say('duel_start', { prio: 2, cd: 0, maxDelay: 1500, noSub: true }); cap.className = 'dc-title'; cap.innerHTML = `<b>${en ? 'DUEL' : '결투'}</b><small>${en ? 'Ram only the red weak points' : '빨간 약점만 들이받아라'}</small>`; }
             else { cap.className = ''; cap.textContent = ''; }
           }
         }
@@ -256,6 +256,7 @@
         if (!this._armorMsgAt || now - this._armorMsgAt > 2200) {
           this._armorMsgAt = now;
           FXPool.addFloatingText(app.lang === 'en' ? '🛡️ ARMOURED! Hit the RED spots' : '🛡️ 단단하다! 빨간 약점을 노려라', '#fca5a5');
+          HQVoice.say('duel_armor', { prio: 1, cd: 9000 });
         }
         return true;
       },
@@ -275,6 +276,7 @@
           if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(this.b, false);
           const left = this.wps.filter((w) => w.hp > 0).length;
           FXPool.addFloatingText(app.lang === 'en' ? `💥 WEAK POINT DOWN! ${left} left` : `💥 약점 파괴! 남은 약점 ${left}`, '#fca5a5');
+          HQVoice.say(left ? 'duel_break' : 'duel_allbroken', { prio: 2, cd: 0 });
         } else {
           // Still standing: the weak point slides to another spot, away from where you hit.
           const from = wp.anchor;
@@ -284,12 +286,14 @@
           const q = this._wpWorld(wp);
           FXPool.spawnBurst(q.x, q.y, q.z, 0xfca5a5, 14);
           FXPool.addFloatingText(app.lang === 'en' ? '↪ The weak point moved!' : '↪ 약점이 옮겨갔다!', '#fecaca');
+          HQVoice.say('duel_moved', { prio: 1, cd: 8000 });
         }
         this.pool = Math.max(0, this.wps.reduce((s, w) => s + Math.max(0, w.hp), 0));
         if (this.pool <= 0) {
           if (this.phase < 3) {
             this.phase++;
             FinalBossDirector._transform(this.b, this.phase);
+            setTimeout(() => HQVoice.say('duel_phase' + this.phase, { prio: 2, cd: 0, maxDelay: 2500 }), 900);
             this._spawnPhase(this.phase);
             this.state = 'recover'; this.st = 2.0;
           }
@@ -383,7 +387,7 @@
             }
             if (this.st <= 0) {
               this.state = 'recover'; this.st = this.lungeHit ? 0.9 : 1.9;
-              if (!this.lungeHit) FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! It is open, strike now!' : '💫 빗나감! 빈틈이다, 지금!', '#fde047');
+              if (!this.lungeHit) { FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! It is open, strike now!' : '💫 빗나감! 빈틈이다, 지금!', '#fde047'); HQVoice.say('duel_open', { prio: 2, cd: 6000 }); }
             }
           } else if (this.state === 'recover') {
             if (this.st <= 0) { this.state = 'stalk'; this.lungeCd = P.lungeCd * (0.8 + Math.random() * 0.4); }
@@ -408,6 +412,7 @@
         }
         cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
         FXPool.addFloatingText(app.lang === 'en' ? '⚠️ CHARGE!' : '⚠️ 돌진 준비!', '#f87171');
+        HQVoice.say('duel_charge', { prio: 1, cd: 10000 });
       },
       _hideAim() { if (this.aimLine) this.aimLine.visible = false; },
 

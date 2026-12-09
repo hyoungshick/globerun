@@ -37,6 +37,7 @@
             <div class="mc-go">${en ? 'TAP TO START ▶' : '터치해서 출격 ▶'}</div>
           </div>`;
         el.classList.remove('hidden'); el.classList.add('on');
+        HQVoice.say('mission', { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
         let fired = false;
         const go = () => {
           if (fired) return; fired = true;
@@ -58,7 +59,11 @@
         if (!n || app.mode !== 'globe') return;
         const L = this.LINES[n];
         if (!L) return;
-        setTimeout(() => { if (app.mode === 'globe') this.radio(L[0], app.lang === 'en' ? L[1] : L[2]); }, 900);
+        setTimeout(() => {
+          if (app.mode !== 'globe') return;
+          this.radio(L[0], app.lang === 'en' ? L[1] : L[2]);
+          HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
+        }, 900);
       },
 
       radio(who, text) {

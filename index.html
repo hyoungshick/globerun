@@ -14083,7 +14083,7 @@
         if (this.cool[key] && now - this.cool[key] < (o.cd == null ? 5000 : o.cd)) return false;
         const voiceBusy = Math.max(this.busyUntil, SoundStudio.voiceBusyUntilMs || 0);
         if (prio < 2 && now < voiceBusy) return false;
-        if (SoundStudio.muted || !SoundStudio.sfxOn) { this.cool[key] = now; this._subtitle(key, 0); return true; }
+        if (SoundStudio.muted || !SoundStudio.sfxOn) { this.cool[key] = now; if (!o.noSub) this._subtitle(key, 0); return true; }
         SoundStudio.unlock();
         if (!SoundStudio.ctx) return false;
         const list = this.manifest[key];
@@ -14099,7 +14099,7 @@
           if (!buf || performance.now() - now > maxDelay) return;
           this._play(buf, prio, clip);
         });
-        this._subtitle(key, idx);
+        if (!o.noSub) this._subtitle(key, idx);
         return true;
       },
 
@@ -16007,6 +16007,7 @@
           this.spikes.push({ x, z, r: 4.2, t: 1.05 + i * 0.18, ring, ice: null, life: 0 });
         }
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 0.7 });
+        HQVoice.say('esc_spikes', { prio: 1, cd: 12000, maxDelay: 1200 });
       },
 
       _castRoar() {
@@ -16017,6 +16018,7 @@
         FXPool.spawnShockwave(b.x, 3, b.z, 0xbae6fd, 10);
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.5, rate: 0.75 });
         FXPool.addFloatingText(app.lang === 'en' ? '❄️ FROST ROAR!' : '❄️ 냉기 포효!', '#bae6fd');
+        HQVoice.say('esc_roar', { prio: 1, cd: 12000, maxDelay: 1200 });
       },
 
       _updateAttacks(dt, d, elapsed) {
@@ -16534,7 +16536,7 @@
         if (!c || c.isTutorial || c.isBonus || app.mode !== 'driving' || app.phase !== 'chase') return;
         if (this._hintAt && performance.now() - this._hintAt < 6000) return;
         const en = app.lang === 'en', touch = CoachTutorial.isTouch(), b = world.boss;
-        const show = (k, t, s, col) => { this._mark(k); this._hintAt = performance.now(); this.callout(t, s, col); };
+        const show = (k, t, s, col) => { this._mark(k); this._hintAt = performance.now(); this.callout(t, s, col); HQVoice.say('hint_' + k, { prio: 2, cd: 0, maxDelay: 2500, noSub: true }); };
         const d = b ? Math.hypot(b.x - app.px, b.z - app.pz) : 999;
         if (!this._seen('ram') && b && d < 60) return show('ram', en ? 'RAM IT!' : '들이받아!', en ? 'Drive straight into the monster' : '몬스터에 그대로 부딪히면 피해를 줘요', '#f97316');
         if (!this._seen('dash') && b && d < 45 && app.boostGauge >= 35) return show('dash', en ? 'DASH!' : '대시!', touch ? (en ? '🔴 tap twice and hold' : '🔴 두 번 누르고 꾹') : (en ? 'SPACE twice and hold' : 'SPACE 두 번 누르고 꾹'), '#38bdf8');
@@ -17853,6 +17855,7 @@
           if (!this._despShown) {
             this._despShown = true;
             FXPool.addFloatingText(app.lang === 'en' ? '😱 It is running for its life!' : '😱 몬스터가 필사적으로 도망친다!', '#f87171');
+            HQVoice.say('desperate', { prio: 2, cd: 0, maxDelay: 2000 });
           }
         }
         if (b.towT > 0) m *= 0.55;  // hooked by Nitro Tow
@@ -18214,8 +18217,8 @@
           if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: shot === 4 ? 0.55 : 0.18, rate: shot === 4 ? 0.5 : 0.8 });
           const cap = document.getElementById('duelCaption');
           if (cap) {
-            if (shot === 2) { cap.className = 'dc-line'; cap.textContent = en ? '"So you came. Then freeze."' : '"왔구나. 그렇다면 얼어붙어라."'; }
-            else if (shot === 4) { cap.className = 'dc-title'; cap.innerHTML = `<b>${en ? 'DUEL' : '결투'}</b><small>${en ? 'Ram only the red weak points' : '빨간 약점만 들이받아라'}</small>`; }
+            if (shot === 2) { cap.className = 'dc-line'; cap.textContent = en ? '"So you came. Then freeze."' : '"왔구나. 그렇다면 얼어붙어라."'; HQVoice.say('story_fn2', { prio: 2, cd: 0, maxDelay: 1500, noSub: true }); }
+            else if (shot === 4) { HQVoice.say('duel_start', { prio: 2, cd: 0, maxDelay: 1500, noSub: true }); cap.className = 'dc-title'; cap.innerHTML = `<b>${en ? 'DUEL' : '결투'}</b><small>${en ? 'Ram only the red weak points' : '빨간 약점만 들이받아라'}</small>`; }
             else { cap.className = ''; cap.textContent = ''; }
           }
         }
@@ -18407,6 +18410,7 @@
         if (!this._armorMsgAt || now - this._armorMsgAt > 2200) {
           this._armorMsgAt = now;
           FXPool.addFloatingText(app.lang === 'en' ? '🛡️ ARMOURED! Hit the RED spots' : '🛡️ 단단하다! 빨간 약점을 노려라', '#fca5a5');
+          HQVoice.say('duel_armor', { prio: 1, cd: 9000 });
         }
         return true;
       },
@@ -18426,6 +18430,7 @@
           if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(this.b, false);
           const left = this.wps.filter((w) => w.hp > 0).length;
           FXPool.addFloatingText(app.lang === 'en' ? `💥 WEAK POINT DOWN! ${left} left` : `💥 약점 파괴! 남은 약점 ${left}`, '#fca5a5');
+          HQVoice.say(left ? 'duel_break' : 'duel_allbroken', { prio: 2, cd: 0 });
         } else {
           // Still standing: the weak point slides to another spot, away from where you hit.
           const from = wp.anchor;
@@ -18435,12 +18440,14 @@
           const q = this._wpWorld(wp);
           FXPool.spawnBurst(q.x, q.y, q.z, 0xfca5a5, 14);
           FXPool.addFloatingText(app.lang === 'en' ? '↪ The weak point moved!' : '↪ 약점이 옮겨갔다!', '#fecaca');
+          HQVoice.say('duel_moved', { prio: 1, cd: 8000 });
         }
         this.pool = Math.max(0, this.wps.reduce((s, w) => s + Math.max(0, w.hp), 0));
         if (this.pool <= 0) {
           if (this.phase < 3) {
             this.phase++;
             FinalBossDirector._transform(this.b, this.phase);
+            setTimeout(() => HQVoice.say('duel_phase' + this.phase, { prio: 2, cd: 0, maxDelay: 2500 }), 900);
             this._spawnPhase(this.phase);
             this.state = 'recover'; this.st = 2.0;
           }
@@ -18534,7 +18541,7 @@
             }
             if (this.st <= 0) {
               this.state = 'recover'; this.st = this.lungeHit ? 0.9 : 1.9;
-              if (!this.lungeHit) FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! It is open, strike now!' : '💫 빗나감! 빈틈이다, 지금!', '#fde047');
+              if (!this.lungeHit) { FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! It is open, strike now!' : '💫 빗나감! 빈틈이다, 지금!', '#fde047'); HQVoice.say('duel_open', { prio: 2, cd: 6000 }); }
             }
           } else if (this.state === 'recover') {
             if (this.st <= 0) { this.state = 'stalk'; this.lungeCd = P.lungeCd * (0.8 + Math.random() * 0.4); }
@@ -18559,6 +18566,7 @@
         }
         cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
         FXPool.addFloatingText(app.lang === 'en' ? '⚠️ CHARGE!' : '⚠️ 돌진 준비!', '#f87171');
+        HQVoice.say('duel_charge', { prio: 1, cd: 10000 });
       },
       _hideAim() { if (this.aimLine) this.aimLine.visible = false; },
 
@@ -18651,6 +18659,7 @@
             <div class="mc-go">${en ? 'TAP TO START ▶' : '터치해서 출격 ▶'}</div>
           </div>`;
         el.classList.remove('hidden'); el.classList.add('on');
+        HQVoice.say('mission', { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
         let fired = false;
         const go = () => {
           if (fired) return; fired = true;
@@ -18672,7 +18681,11 @@
         if (!n || app.mode !== 'globe') return;
         const L = this.LINES[n];
         if (!L) return;
-        setTimeout(() => { if (app.mode === 'globe') this.radio(L[0], app.lang === 'en' ? L[1] : L[2]); }, 900);
+        setTimeout(() => {
+          if (app.mode !== 'globe') return;
+          this.radio(L[0], app.lang === 'en' ? L[1] : L[2]);
+          HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
+        }, 900);
       },
 
       radio(who, text) {
@@ -18754,6 +18767,7 @@
         this.state = { t: 0, circles: [], next: 0.6 };
         const en = app.lang === 'en';
         if (typeof FirstRun !== 'undefined') FirstRun.callout(en ? def.en : def.ko, en ? def.subEn : def.subKo, '#fde047');
+        HQVoice.say('ev_' + app.activeCity.id, { prio: 2, cd: 0, maxDelay: 2500, noSub: true });
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.4, rate: 0.9 });
         if (def.kind === 'fog' || def.kind === 'rain') {
           const sc = RenderFX.composer.passes[0].scene;
@@ -19545,6 +19559,7 @@
       if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
       el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`;
       requestAnimationFrame(() => el.classList.add('on'));
+      setTimeout(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200);
       // Fade the ending music out under the card, then go back to the very first screen.
       const au = SoundStudio.endingAudioEl;
       if (au) { let v = au.volume; const fade = setInterval(() => { v = Math.max(0, v - 0.02); au.volume = v; if (v <= 0) clearInterval(fade); }, 120); }
