@@ -574,6 +574,10 @@
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: block; }
     /* The monster intro bar sits where the hearts are: hide the hearts until the chase starts. */
     body:has(#bossIntroOverlay:not(.hidden)) .hud-topright { visibility: hidden; }
+    /* Monster intro line: dark, larger and up to two lines so it reads clearly on phones */
+    .intro-callout { margin-top: 3px; font-size: 15px; line-height: 1.3; font-weight: 900; color: #5b0b0b; text-shadow: 0 1px 0 rgba(255,250,235,0.7);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; }
+    @media (min-width: 640px) { .intro-callout { font-size: 16px; } }
     #trainingDone { position: fixed; inset: 0; z-index: 46; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.55); }
     #trainingDone.hidden { display: none; }
     body.phase-training.tut-monster #hudBossCard { visibility: visible; }
@@ -1095,7 +1099,7 @@
             <div id="introBossIcon" class="w-13 h-13 p-2 rounded-2xl wood-subslot flex items-center justify-center text-4xl shrink-0">🚘</div>
             <div class="min-w-0">
               <div id="introBossTitle" class="font-ko-title text-2xl sm:text-3xl text-amber-950 truncate">골드 사이버 리무진</div>
-              <div id="introMissionCallout" class="text-xs sm:text-sm font-black text-red-800 truncate">도심을 파괴하는 몬스터를 추격해 격파하라!</div>
+              <div id="introMissionCallout" class="intro-callout">도심을 파괴하는 몬스터를 추격해 격파하라!</div>
             </div>
           </div>
           <div id="introPhaseTag" class="gold-btn rounded-2xl px-3.5 py-2 font-arcade text-xs shrink-0">HUNT!</div>
