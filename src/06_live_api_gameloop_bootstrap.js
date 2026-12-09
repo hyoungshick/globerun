@@ -620,6 +620,8 @@
       document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe');
       document.getElementById('optExitBtn').classList.toggle('hidden', app.mode === 'globe');
       const ngb = document.getElementById('optNewGameBtn');
+      const qb = document.getElementById('optQuitBtn');
+      if (qb) { qb.classList.toggle('hidden', app.mode !== 'globe' || !isNativeApp()); qb.textContent = app.lang === 'en' ? '🚪 QUIT GAME' : '🚪 게임 종료'; }
       if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
       document.getElementById('optionsModal').classList.remove('hidden');
@@ -737,13 +739,27 @@
       SoundStudio.playFemalePraise('world_champ');
     }
 
+    // Quit the Android app after saving. In a browser a page cannot close itself, so callers
+    // only offer this in the app.
+    function isNativeApp() { const C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform()); }
+    async function exitGame() {
+      try { savePbRecords(); } catch (e) {}
+      try { if (typeof CloudSave !== 'undefined' && CloudSave.flush) await Promise.race([CloudSave.flush(), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
+      const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (App && App.exitApp) App.exitApp(); else location.reload();
+    }
+
     function showEndingThanks() {
       if (app.mode !== 'endingCredits') return;
       clearTimeout(app._endingTimer);
       const en = app.lang === 'en';
       let el = document.getElementById('endingThanks');
       if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
-      el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`;
+      el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`
+        + `<div class="ending-actions"><button type="button" id="endTitleBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'TITLE' : '처음 화면으로'}</button>`
+        + (isNativeApp() ? `<button type="button" id="endExitBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'QUIT' : '게임 종료'}</button>` : '') + `</div>`;
+      el.querySelector('#endTitleBtn').addEventListener('click', () => location.reload());
+      const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', () => exitGame());
       requestAnimationFrame(() => el.classList.add('on'));
       setTimeout(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200);
       // Fade the ending music out under the card, then go back to the very first screen.
@@ -753,7 +769,8 @@
       // The tour is complete: start the next one from scratch (best times stay).
       try { resetProgressForNewGame(); } catch (e) {}
       setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500);
-      setTimeout(() => { location.reload(); }, 9000);
+      setTimeout(() => el.classList.add('actions'), 3500);
+      setTimeout(() => { location.reload(); }, 20000);
     }
 
     function closeGrandEndingCreditsModal() {
@@ -3827,6 +3844,7 @@
           });
         }
       }
+      { const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener('click', () => exitGame()); }
       document.getElementById('closeEndingCreditsBtn').addEventListener('click', () => {
         SoundStudio.unlock();
         closeGrandEndingCreditsModal();
@@ -4072,7 +4090,11 @@
         App.addListener('backButton', () => {
           const opt = document.getElementById('optionsModal');
           if (opt && !opt.classList.contains('hidden')) closeOptionsModal();
-          else if (app.mode === 'globe') App.minimizeApp();
+          else if (app.mode === 'globe') {
+            if (performance.now() - (app._backAt || 0) < 2000) { exitGame(); return; }
+            app._backAt = performance.now();
+            CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
+          }
           else openOptionsModal();
         });
         App.addListener('appStateChange', (st) => {
