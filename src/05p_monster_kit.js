@@ -63,19 +63,42 @@
         if (!p || p.size === 1) return spec;
         return Object.assign({}, spec, { scaleMult: (spec.scaleMult || 1) * p.size });
       },
+      // Mass for the impact physics: by type, scaled with size (volume goes as size cubed, but the
+      // monsters are hollow-ish vehicles, so size^2 reads better).
+      mass(spec) {
+        const p = this.profile(spec);
+        const base = p ? ({ assault: 1.25, speed: 0.85, armor: 1.6, trickster: 1.0 }[p.type] || 1) : 1.1;
+        const sz = p ? p.size : 1;
+        return base * sz * sz * ((spec && spec.isFinal) ? 3 : 1);
+      },
+
       hpMult(spec) {
         const p = this.profile(spec), t = this.type(spec);
         if (!p || !t) return 1;
         return t.hp * (p.size < 0.85 ? 0.92 : 1);
       },
       hitRMult(spec) { const p = this.profile(spec); return p ? Math.max(0.7, p.size) : 1; },
-      weaponCdMult(spec) { const t = this.type(spec); return t ? t.wcd : 1; },
+      weaponCdMult(spec) { const t = this.type(spec); return (t ? t.wcd : 1) * (this.desperate() ? 0.7 : 1); },
+
+      // Last 10 seconds of a regular chase: the monster runs for its life. Only physical means:
+      // a higher top speed (same acceleration and turning) and more traps thrown behind it.
+      desperate() {
+        const c = app.activeCity;
+        return app.phase === 'chase' && app.timeLeft < 10 && c && !c.isFinal && !c.isTutorial && !c.isBonus;
+      },
 
       // Forward speed: type x size x terrain.
       speedMult(b) {
         const p = this.profile(b.spec), t = this.type(b.spec);
         let m = t ? t.spd : 1;
         if (p && p.size < 0.85) m *= 1.04;
+        if (this.desperate()) {
+          m *= 1.1;
+          if (!this._despShown) {
+            this._despShown = true;
+            FXPool.addFloatingText(app.lang === 'en' ? '😱 It is running for its life!' : '😱 몬스터가 필사적으로 도망친다!', '#f87171');
+          }
+        }
         if (b.towT > 0) m *= 0.55;  // hooked by Nitro Tow
         const terr = this.terrain(app.activeCity);
         if (terr === 'coast' && p) {
@@ -104,7 +127,7 @@
         const c = app.activeCity;
         if (!c || c.isTutorial || app.phase !== 'chase') return 1;
         const n = Math.min(14, app.currentStageStep || 0);
-        return 1 + n / 28;   // 0.5 heart early, 0.75 late
+        return 1 + n / 40;   // 0.5 heart early, about 0.65 late
       },
 
       introLine(spec) {
@@ -120,7 +143,7 @@
       reset() {
         this.hazards.forEach((h) => { if (h.mesh && h.mesh.parent) h.mesh.parent.remove(h.mesh); });
         this.hazards = [];
-        this.trapT = this.slowT = this.spinT = this.oilT = 0;
+        this.trapT = this.slowT = this.spinT = this.oilT = 0; this._despShown = false;
         if (this.bubbleMesh) this.bubbleMesh.visible = false;
         this.stormT = 14; this.stormOn = 0; this.bridgeSaid = false;
         this._fog(false);

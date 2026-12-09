@@ -1125,10 +1125,26 @@
               FXPool.spawnBurst(app.px - ux * 1.5, 1.6, app.pz - uz * 1.5, 0xe0f2fe, 12);
             } else if (isSuperDashHit || (playerAttackPower >= bossCounterPower * (CHALLENGE_PROFILE.counterRatio || 0.58) && playerIntoBoss > 4.8 && relImpactKmh >= minFullKmh)) {
               this.bossHitCooldown = CHALLENGE_PROFILE.cleanHitCooldown || 1.85;
-              // Velocity-scaled kinetic energy curve (`1/2 m v^2` feel): gentle taps chip lightly, high-speed rams crush hard!
-              const velCurve = Math.pow(Math.min(190.0, relImpactKmh) / 100.0, 1.35) * (CHALLENGE_PROFILE.velDmgWeight || 22.0);
-              const baseRawDmg = ((CHALLENGE_PROFILE.baseHitDmg || 16) + velCurve) * (isDashingAny && !isSuperDashHit ? 1.18 : 1.0) * (0.85 + 0.15 * atkMass);
-              const baseClamped = Math.min(CHALLENGE_PROFILE.maxHitDmg || 44, Math.max(18, Math.round(baseRawDmg)));
+              // Impact physics. Impulse along the contact normal: J = (1 + e) * mu * v_n, where
+              // mu = mP * mB / (mP + mB) is the reduced mass and v_n the closing speed. Damage follows J,
+              // so a heavier mount, a faster closing speed (head-on is fastest but hurts you too), a hit
+              // into the monster's flank and a long straight run-up all count.
+              const mP = mount.massFactor || 1, mB = MonsterKit.mass(b.spec);
+              const vN = Math.max(0, playerIntoBoss + bossIntoPlayer);
+              const muRed = mP * mB / (mP + mB);
+              const impulseJ = 1.35 * muRed * vN;
+              const runUpMul = 1 + Math.min(0.3, (MountSkills.runUp || 0) / 250);
+              const sideMul = 1 + 0.35 * sideBroadside;
+              const baseRawDmg = (6 + impulseJ * 1.0) * runUpMul * sideMul;
+              const baseClamped = Math.min(64, Math.max(16, Math.round(baseRawDmg)));
+              b._lastImpulse = impulseJ; b._lastMass = mB;
+              if (runUpMul > 1.12 || sideMul > 1.25) {
+                const tags = [];
+                if (runUpMul > 1.12) tags.push(app.lang === 'en' ? `run-up +${Math.round((runUpMul - 1) * 100)}%` : `도움닫기 +${Math.round((runUpMul - 1) * 100)}%`);
+                if (sideMul > 1.25) tags.push(app.lang === 'en' ? `flank +${Math.round((sideMul - 1) * 100)}%` : `측면 +${Math.round((sideMul - 1) * 100)}%`);
+                FXPool.addFloatingText(tags.join(' · '), '#fef08a');
+              }
+              MountSkills.runUp = 0;
               let finalDmg = isSuperDashHit ? (baseClamped * 2) : baseClamped;
 
               // TACTICAL STRATEGY #1: BRIDGE RING-OUT TAKEDOWN (`다리 밑으로 추락 격파!`)!
@@ -1169,7 +1185,8 @@
               b.aiState = 'NITRO_DASH';
               b.spinEffect = 1.25;
               // Elastic Momentum Transfer: punches Boss forward/sideways (`20~48 m/s`) while recoiling player cleanly (`13.5 m/s`)!
-              const knockMag = Math.min(isSuperDashHit ? 52 : 34, (18 + relImpactMps * 0.58) * (isSuperDashHit ? 1.75 : 1.0));
+              // Knockback is the velocity change J / mB: light monsters fly (into walls), heavy ones barely budge.
+              const knockMag = Math.min(isSuperDashHit ? 56 : 44, (8 + (b._lastImpulse || 20) / (b._lastMass || 1) * 1.3) * (isSuperDashHit ? 1.6 : 1.0));
               b.knockVx = -ux * knockMag;
               b.knockVz = -uz * knockMag;
               b.wallSlamArmed = isSuperDashHit ? 1.40 : 1.05;
@@ -1224,7 +1241,9 @@
               }
               this.suspPitchVel = -3.8;
               this.squash = 0.28;
-              app.speed *= grinding ? 0.78 : 0.44;
+              // The rammer loses speed in proportion to the mass it hit (J / mP).
+              const keep = Math.min(1.1, 0.7 + 0.3 * mP / (b._lastMass || 1));
+              app.speed *= (grinding ? 0.78 : 0.44) * keep;
               this.vx = Math.sin(app.heading) * app.speed;
               this.vz = Math.cos(app.heading) * app.speed;
 

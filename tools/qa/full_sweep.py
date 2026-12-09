@@ -93,9 +93,8 @@ with sync_playwright() as p:
     tap(pg, '#titleIntro'); pg.wait_for_timeout(3600); tap(pg, '#titleIntro'); pg.wait_for_timeout(2500)
     shot(pg, '01_globe')
 
-    # Tutorial first run
-    pg.evaluate("localStorage.removeItem('globerun_training_v1'); localStorage.removeItem('globerun_coach_v1')")
-    tap(pg, '#launchOpenWorldBtn')
+    # Skill training (optional, from the lobby)
+    tap(pg, '#lobbyTrainingBtn')
     report['checks']['tutorial_starts'] = wait_for(pg, "TrainingRun.active && app.mode==='driving'", 200000)
     pg.wait_for_timeout(1500); shot(pg, '02_tutorial')
     tap(pg, '#trainingSkipBtn')

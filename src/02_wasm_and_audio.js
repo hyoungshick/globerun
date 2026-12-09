@@ -152,8 +152,8 @@
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
-      stageSec: 60.0,        // a full minute per boss fight
-      bossHp: 430,           // more HP for the longer fight, so it does not just get easier
+      stageSec: 50.0,        // tight: a winning run usually has 5-10 s left
+      bossHp: 470,
       speedRatio: 0.93,
       cruiseRatio: 0.93,
       weaveRatio: 0.96,

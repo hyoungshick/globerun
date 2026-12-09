@@ -215,7 +215,7 @@
     function applyLanguageUI() {
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
-      if (tl) tl.textContent = app.lang === 'en' ? 'TUTORIAL' : '튜토리얼';
+      if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '기술 트레이닝';
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
@@ -836,6 +836,11 @@
       app.lastRunWon = true;
 
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
+      if (!wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial) {
+        const nShard = countClearedWorldRegions() + 1;
+        // Counts that open a bonus stage play that stage's story scene instead.
+        if (![3, 7, 11].includes(nShard)) TourStory.onShard(nShard);
+      }
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
@@ -1006,6 +1011,7 @@
 
     function placePlayerOnStartingStreet() {
       MonsterKit.reset();
+      CityEvents.reset();
       FinalDuel.cleanup();
       if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
@@ -1388,6 +1394,8 @@
 
     function returnToEarthGlobe() {
       FinalDuel.cleanup();
+      CityEvents.reset();
+      setTimeout(() => TourStory.onGlobe(), 1400);
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
@@ -3303,7 +3311,7 @@
       } else {
         const prevLat = PhysicsArena.vx * rightX + PhysicsArena.vz * rightZ;
         const normalLoad = Math.max(0.70, Math.min(1.42, 1.0 - PhysicsArena.suspVertVel * 0.05));
-        let latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad;
+        let latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad * (app.wetGrip || 1);
         // Tyre saturation: past the grip limit the contact patch slides and kinetic friction is
         // much lower than static, so wet, gravel and grass let the mount slide wide in fast turns.
         const gripLimit = 4.2 + surfMu * surfMu * 6.0;

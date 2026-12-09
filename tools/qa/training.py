@@ -19,7 +19,7 @@ with sync_playwright() as p:
     pg.goto(BASE + '?notitle&gfx=low'); pg.wait_for_timeout(4000)
     pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1')")
     pg.evaluate("localStorage.removeItem('globerun_training_v1')")
-    pg.click('#launchOpenWorldBtn')
+    pg.click('#lobbyTrainingBtn')
     ok = wait_for(pg, "TrainingRun.active && app.mode === 'driving'")
     log.append(('training started', ok, pg.evaluate("app.activeCity.id")))
     pg.keyboard.down('ArrowUp')
@@ -45,7 +45,7 @@ with sync_playwright() as p:
         pg.keyboard.press('Space'); pg.keyboard.down('Space'); pg.wait_for_timeout(600); pg.keyboard.up('Space')
     ok = wait_for(pg, at('dodge'), 15000); log.append(('dash crates', ok))
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/4_dodge.png')
-    for _ in range(12):
+    for _ in range(20):
         if not pg.evaluate(at('dodge')): break
         wait_for(pg, 'TrainingRun.okT <= 0', 6000)
         pg.keyboard.press('ArrowLeft'); pg.wait_for_timeout(90); pg.keyboard.press('ArrowLeft')

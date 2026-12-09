@@ -479,6 +479,36 @@
     #duelCaption.dc-title b { display: block; font: 400 72px/1 'Black Han Sans', sans-serif; letter-spacing: 0.3em; color: #fecaca; text-shadow: 0 0 18px rgba(239,68,68,0.7), 0 3px 0 #450a0a; }
     #duelCaption.dc-title small { display: block; margin-top: 10px; font: 900 15px/1.3 sans-serif; color: #fecaca; letter-spacing: 0.08em; }
     @keyframes dcFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    /* Mission card after the opening, and Echo / Titan radio lines on the globe. */
+    #missionCard { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.78); opacity: 0; transition: opacity 0.4s ease; }
+    #missionCard.on { opacity: 1; }
+    #missionCard.hidden { display: none; }
+    #missionCard .mc-box { width: min(560px, 92vw); padding: 18px 22px; border-radius: 22px; background: linear-gradient(180deg, #1e293b, #0f172a); border: 3px solid #f59e0b; box-shadow: 0 12px 40px rgba(0,0,0,0.5); color: #f8fafc; }
+    #missionCard .mc-kicker { font: 400 22px/1 'Black Han Sans', sans-serif; color: #fbbf24; letter-spacing: 0.3em; margin-bottom: 10px; }
+    #missionCard .mc-row { display: flex; gap: 12px; align-items: center; font: 800 15px/1.35 sans-serif; padding: 6px 0; animation: mcIn 0.5s ease both; }
+    #missionCard .mc-row:nth-child(3) { animation-delay: 0.25s; } #missionCard .mc-row:nth-child(4) { animation-delay: 0.5s; } #missionCard .mc-row:nth-child(5) { animation-delay: 0.75s; }
+    #missionCard .mc-ico { font-size: 24px; width: 30px; text-align: center; }
+    #missionCard .mc-go { margin-top: 12px; text-align: center; font: 400 15px/1 'Black Han Sans', sans-serif; color: #fde68a; animation: mcBlink 1s ease-in-out infinite alternate; }
+    @keyframes mcIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+    @keyframes mcBlink { from { opacity: 0.4; } to { opacity: 1; } }
+    #radioLine { position: fixed; left: 12px; bottom: 168px; z-index: 45; display: flex; gap: 10px; align-items: center; max-width: min(520px, 80vw); padding: 10px 14px; border-radius: 16px; background: rgba(15,23,42,0.92); color: #e2e8f0; border: 2px solid #38bdf8; box-shadow: 0 8px 24px rgba(0,0,0,0.45); transform: translateX(-120%); transition: transform 0.45s ease; }
+    #radioLine.on { transform: none; }
+    #radioLine.rl-titan { border-color: #ef4444; background: rgba(30,10,20,0.94); }
+    #radioLine.rl-titan.on { animation: rlGlitch 0.18s steps(2) 6; }
+    #radioLine .rl-ava { font-size: 28px; }
+    #radioLine .rl-who { font: 900 11px/1 sans-serif; letter-spacing: 0.15em; color: #7dd3fc; margin-bottom: 4px; }
+    #radioLine.rl-titan .rl-who { color: #fca5a5; }
+    #radioLine .rl-text { font: 700 14px/1.4 sans-serif; min-height: 1.4em; }
+    @keyframes rlGlitch { 0% { transform: translateX(-2px); } 50% { transform: translateX(2px); } 100% { transform: none; } }
+    /* City events: screen-wide weather for the signature event. */
+    #cityEventFx { position: fixed; inset: 0; z-index: 12; pointer-events: none; opacity: 0; transition: opacity 0.3s linear; }
+    #cityEventFx.ceBlackout { background: radial-gradient(ellipse 38% 46% at 50% 62%, rgba(0,0,0,0) 0%, rgba(2,6,23,0.75) 60%, rgba(2,6,23,0.97) 100%); }
+    #cityEventFx.ceRain { background-image: repeating-linear-gradient(105deg, rgba(186,230,253,0.0) 0 14px, rgba(186,230,253,0.35) 14px 15px, rgba(186,230,253,0.0) 15px 34px); background-size: 120px 120px; animation: ceRain 0.35s linear infinite; }
+    #cityEventFx.ceWindR, #cityEventFx.ceWindL { background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0) 0 22px, rgba(255,255,255,0.22) 22px 23px, rgba(255,255,255,0) 23px 61px); background-size: 400px 61px; }
+    #cityEventFx.ceWindR { animation: ceWindR 0.5s linear infinite; } #cityEventFx.ceWindL { animation: ceWindL 0.5s linear infinite; }
+    @keyframes ceRain { from { background-position: 0 0; } to { background-position: -40px 120px; } }
+    @keyframes ceWindR { from { background-position: 0 0; } to { background-position: 400px 0; } }
+    @keyframes ceWindL { from { background-position: 0 0; } to { background-position: -400px 0; } }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
     #shopModal.hidden { display: none; }
@@ -865,9 +895,9 @@
 
         <!-- Clean City Search (Unexplained API buttons removed!) -->
         <button id="worldTourProgressBtn" type="button" class="wood-subslot rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade text-amber-200 border border-amber-400/50 hover:brightness-110 transition"
-                data-tip-ko="월드 투어 정복 현황! 15개 전 세계 지역(도시·시골길·산골길)을 모두 격파하면 HERSOFT 엔딩 크레딧이 열립니다!"
-                data-tip-en="World Tour Progress! Conquer all 15 regions (Cities, Countryside & Mountain Pass) to unlock the HERSOFT Ending Credits!">
-          <span class="icon-pop">🏆</span>
+                data-tip-ko="코어 조각: 도시의 괴물을 쓰러뜨릴 때마다 하나씩 모여요. 15개를 모으면 남극으로!"
+                data-tip-en="Core shards: one from every monster you take down. Collect all 15, then go to Antarctica!">
+          <span class="icon-pop">💠</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
 
@@ -876,8 +906,8 @@
           <span id="cloudLoginLabel">☁️ 로그인</span>
         </button>
         <button id="lobbyTrainingBtn" type="button" class="wood-round-btn h-9 rounded-full px-2.5 flex items-center justify-center text-xs font-arcade text-amber-100"
-                data-tip-ko="튜토리얼: 조작을 1분 안에 익힙니다" data-tip-en="Tutorial: learn the controls in a minute">
-          <span class="icon-pop">🎓</span><span id="lobbyTrainingLabel" class="ml-1">튜토리얼</span>
+                data-tip-ko="기술 트레이닝: 점프, 대시, 구르기를 반복 연습하고 기록을 줄여요" data-tip-en="Skill training: drill jumps, dashes and rolls and beat your time">
+          <span class="icon-pop">🎯</span><span id="lobbyTrainingLabel" class="ml-1">기술 트레이닝</span>
         </button>
         <button id="lobbyBgmBtn" type="button" class="wood-round-btn w-9 h-9 rounded-full flex items-center justify-center text-sm"
                 data-tip-ko="제미나이 AI 작곡 격투 레이싱 배경음악 켜기/끄기"
@@ -1802,8 +1832,8 @@
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
-      stageSec: 60.0,        // a full minute per boss fight
-      bossHp: 430,           // more HP for the longer fight, so it does not just get easier
+      stageSec: 50.0,        // tight: a winning run usually has 5-10 s left
+      bossHp: 470,
       speedRatio: 0.93,
       cruiseRatio: 0.93,
       weaveRatio: 0.96,
@@ -7679,10 +7709,26 @@
               FXPool.spawnBurst(app.px - ux * 1.5, 1.6, app.pz - uz * 1.5, 0xe0f2fe, 12);
             } else if (isSuperDashHit || (playerAttackPower >= bossCounterPower * (CHALLENGE_PROFILE.counterRatio || 0.58) && playerIntoBoss > 4.8 && relImpactKmh >= minFullKmh)) {
               this.bossHitCooldown = CHALLENGE_PROFILE.cleanHitCooldown || 1.85;
-              // Velocity-scaled kinetic energy curve (`1/2 m v^2` feel): gentle taps chip lightly, high-speed rams crush hard!
-              const velCurve = Math.pow(Math.min(190.0, relImpactKmh) / 100.0, 1.35) * (CHALLENGE_PROFILE.velDmgWeight || 22.0);
-              const baseRawDmg = ((CHALLENGE_PROFILE.baseHitDmg || 16) + velCurve) * (isDashingAny && !isSuperDashHit ? 1.18 : 1.0) * (0.85 + 0.15 * atkMass);
-              const baseClamped = Math.min(CHALLENGE_PROFILE.maxHitDmg || 44, Math.max(18, Math.round(baseRawDmg)));
+              // Impact physics. Impulse along the contact normal: J = (1 + e) * mu * v_n, where
+              // mu = mP * mB / (mP + mB) is the reduced mass and v_n the closing speed. Damage follows J,
+              // so a heavier mount, a faster closing speed (head-on is fastest but hurts you too), a hit
+              // into the monster's flank and a long straight run-up all count.
+              const mP = mount.massFactor || 1, mB = MonsterKit.mass(b.spec);
+              const vN = Math.max(0, playerIntoBoss + bossIntoPlayer);
+              const muRed = mP * mB / (mP + mB);
+              const impulseJ = 1.35 * muRed * vN;
+              const runUpMul = 1 + Math.min(0.3, (MountSkills.runUp || 0) / 250);
+              const sideMul = 1 + 0.35 * sideBroadside;
+              const baseRawDmg = (6 + impulseJ * 1.0) * runUpMul * sideMul;
+              const baseClamped = Math.min(64, Math.max(16, Math.round(baseRawDmg)));
+              b._lastImpulse = impulseJ; b._lastMass = mB;
+              if (runUpMul > 1.12 || sideMul > 1.25) {
+                const tags = [];
+                if (runUpMul > 1.12) tags.push(app.lang === 'en' ? `run-up +${Math.round((runUpMul - 1) * 100)}%` : `도움닫기 +${Math.round((runUpMul - 1) * 100)}%`);
+                if (sideMul > 1.25) tags.push(app.lang === 'en' ? `flank +${Math.round((sideMul - 1) * 100)}%` : `측면 +${Math.round((sideMul - 1) * 100)}%`);
+                FXPool.addFloatingText(tags.join(' · '), '#fef08a');
+              }
+              MountSkills.runUp = 0;
               let finalDmg = isSuperDashHit ? (baseClamped * 2) : baseClamped;
 
               // TACTICAL STRATEGY #1: BRIDGE RING-OUT TAKEDOWN (`다리 밑으로 추락 격파!`)!
@@ -7723,7 +7769,8 @@
               b.aiState = 'NITRO_DASH';
               b.spinEffect = 1.25;
               // Elastic Momentum Transfer: punches Boss forward/sideways (`20~48 m/s`) while recoiling player cleanly (`13.5 m/s`)!
-              const knockMag = Math.min(isSuperDashHit ? 52 : 34, (18 + relImpactMps * 0.58) * (isSuperDashHit ? 1.75 : 1.0));
+              // Knockback is the velocity change J / mB: light monsters fly (into walls), heavy ones barely budge.
+              const knockMag = Math.min(isSuperDashHit ? 56 : 44, (8 + (b._lastImpulse || 20) / (b._lastMass || 1) * 1.3) * (isSuperDashHit ? 1.6 : 1.0));
               b.knockVx = -ux * knockMag;
               b.knockVz = -uz * knockMag;
               b.wallSlamArmed = isSuperDashHit ? 1.40 : 1.05;
@@ -7778,7 +7825,9 @@
               }
               this.suspPitchVel = -3.8;
               this.squash = 0.28;
-              app.speed *= grinding ? 0.78 : 0.44;
+              // The rammer loses speed in proportion to the mass it hit (J / mP).
+              const keep = Math.min(1.1, 0.7 + 0.3 * mP / (b._lastMass || 1));
+              app.speed *= (grinding ? 0.78 : 0.44) * keep;
               this.vx = Math.sin(app.heading) * app.speed;
               this.vz = Math.cos(app.heading) * app.speed;
 
@@ -11836,8 +11885,8 @@
 
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
-      // Onboarding cushion for the first three cities (0, 1, 2 cleared), fading out over the next two.
-      early(step) { return [0.68, 0.68, 0.64, 0.8, 0.92][Math.max(0, step | 0)] || 1; },
+      // Onboarding cushion for the first two cities only, gone from the third.
+      early(step) { return [0.78, 0.88][Math.max(0, step | 0)] || 1; },
       forStep(step) {
         const s = Math.max(0, step | 0);
         const k = Math.min(1, s / 12);
@@ -12388,11 +12437,11 @@
     // =========================================================================
 
     const BOSS_PERSONA = {
-      seoul_cyber:      { move: 'blink',     ko: '잔상 순간이동',     en: 'Afterimage Blink', traitKo: '변신 후 플라즈마 연사, 순간이동으로 따돌림', traitEn: 'Transforms, fires plasma, blinks ahead' },
+      seoul_cyber:      { move: 'blink',     ko: '잔상 급가속',     en: 'Afterimage Surge', traitKo: '변신 후 플라즈마 연사, 잔상을 남기며 급가속', traitEn: 'Transforms, fires plasma, surges ahead' },
       joseon_hwacha:    { move: 'pounce',    ko: '백호 도약',         en: 'Tiger Pounce',     traitKo: '포효 후 도약해 착지 충격파, 공중에선 무적', traitEn: 'Roars, leaps and slams down; untouchable mid-air' },
       busan_shark:      { move: 'zigzag',    ko: '상어 지그재그',     en: 'Shark Zigzag',     traitKo: '차선을 마구 바꾸며 돌진, 기뢰 투하', traitEn: 'Erratic lane slashing, drops mines' },
       tongyeong_turtle: { move: 'shell',     ko: '철갑 등껍질',       en: 'Iron Shell',       traitKo: '등껍질을 닫으면 정면 피해 감소, 뒤와 옆이 약점', traitEn: 'Shell up: front armored, rear and flanks weak' },
-      tokyo_mecha:      { move: 'blink',     ko: '네온 순간이동',     en: 'Neon Blink',       traitKo: '잔상을 남기고 순간이동, 변신 후 빨라짐', traitEn: 'Blinks leaving afterimages, faster when transformed' },
+      tokyo_mecha:      { move: 'blink',     ko: '네온 급가속',     en: 'Neon Surge',       traitKo: '잔상을 남기며 급가속, 변신 후 빨라짐', traitEn: 'Surges leaving afterimages, faster when transformed' },
       paris_clockwork:  { move: 'pounce',    ko: '거미 도약',         en: 'Spider Leap',      traitKo: '태엽 다리로 높이 도약, 착지 충격파', traitEn: 'Clockwork legs leap high, landing shockwave' },
       london_siege:     { move: 'shell',     ko: '장갑 방어',         en: 'Siege Armor',      traitKo: '포탑 연사와 장갑 모드, 뒤를 노려라', traitEn: 'Turret fire and armor mode; hit it from behind' },
       nyc_bull:         { move: 'sideswipe', ko: '황소 뿔치기',       en: 'Bull Horn Swipe',  traitKo: '옆에 붙으면 뿔로 들이받음, 뒤에서 공격', traitEn: 'Gores you if you ride alongside; attack from behind' },
@@ -12532,7 +12581,7 @@
           if (L.move === 'pounce') m *= 1.55;
           else if (L.move === 'zigzag') m *= 1.12;
           else if (L.move === 'shell') m *= 0.82;
-          else if (L.move === 'blink') m *= 1.25;
+          else if (L.move === 'blink') m *= 1.0 + 0.5 * Math.min(1, L.moveT / 1.2);  // surge that fades
         }
         return m;
       },
@@ -12565,12 +12614,9 @@
         else if (mv === 'shell') { L.moveT = 3.2; SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 }); }
         else if (mv === 'gust') { L.moveT = 1.7; L.gustSide = Math.random() < 0.5 ? -1 : 1; }
         else if (mv === 'blink') {
-          L.moveT = 1.0;
-          const fromX = b.x, fromZ = b.z;
-          if (edge) {
-            const step = 15 / Math.max(15, edge.len);
-            b.t = Math.max(0.02, Math.min(0.97, b.t + step * b.dir));
-          }
+          // A jet burst, not a teleport: it surges forward under its own power (see speedMult).
+          L.moveT = 1.2;
+          const fromX = b.x - Math.sin(b.yaw) * 3, fromZ = b.z - Math.cos(b.yaw) * 3;
           SparkFX.burst(fromX, 2.2, fromZ, 0xe879f9, 60, 18, { up: 0.6, hot: 4.5 });
           SparkFX.flare(fromX, 2.5, fromZ, 0xe879f9, 14, 3, 0.25);
           FXPool.spawnShockwave(fromX, 0.3, fromZ, 0xe879f9, 8);
@@ -13331,6 +13377,17 @@
           this.dodgeT = Math.max(0, this.dodgeT - dt);
           this.dodgeAngle = (1 - this.dodgeT / 0.4) * Math.PI * 2 * this.dodgeDir;
           if (this.dodgeT <= 0) this.dodgeAngle = 0;
+        }
+        if (typeof FirstRun !== 'undefined') FirstRun.hints();
+        if (typeof CityEvents !== 'undefined') CityEvents.update(dt);
+        // Run-up: metres driven fast in a near-straight line (feeds the impact damage).
+        {
+          let dhd = app.heading - (this._lastH == null ? app.heading : this._lastH);
+          while (dhd > Math.PI) dhd -= Math.PI * 2; while (dhd < -Math.PI) dhd += Math.PI * 2;
+          this._lastH = app.heading;
+          const v = Math.abs(app.speed);
+          if (app.mode === 'driving' && v > 15 && Math.abs(dhd) / Math.max(dt, 1e-3) < 0.35) this.runUp = Math.min(120, (this.runUp || 0) + v * dt);
+          else this.runUp = (this.runUp || 0) * Math.exp(-4 * dt);
         }
         // Tailing the monster closely charges the gauge.
         const tb = world.boss;
@@ -14983,10 +15040,9 @@
           app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
         }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
-        if (!this.done() && !app.activeCity.isTutorial) {
-          if (!Story.seen('opening')) { Story.playOnce('opening', () => this.start()); return; }
-          await this.start(); return;
-        }
+        // First run: the opening story, then straight into the city. Controls are taught in context
+        // (FirstRun hints); the training ground is optional practice from the lobby.
+        if (!Story.seen('opening')) { Story.playOnce('opening', () => TourStory.mission(() => launchDiveIntoCity())); return; }
         await launchDiveIntoCity();
       },
 
@@ -15000,6 +15056,7 @@
       begin() {
         this.STEPS = this.ALL_STEPS.filter((k) => k !== 'gas' || !app.autoGas);
         this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
+        this.t0 = performance.now();
         app.phase = 'training';
         StageFlow.boss = world.boss;
         world.boss = null;
@@ -15032,8 +15089,10 @@
         return T[this.name()];
       },
 
-      // Steps with a second, unguided try: first with the instruction, then on your own.
+      // Each drill is repeated: the first with the instruction, the rest on your own.
       TWO_ROUNDS: {},
+      REPS: { jump: 3, dash: 3, dodge: 3 },
+      reps() { return this.REPS[this.name()] || 1; },
 
       _render() {
         const el = document.getElementById('trainingPanel');
@@ -15041,11 +15100,12 @@
         const en = app.lang === 'en';
         const tx = this._text();
         const solo = this.round === 1;
-        el.classList.toggle('tp-solo', solo);
+        el.classList.toggle('tp-solo', false);
         el.classList.remove('tp-hide');
         if (tx) {
           el.querySelector('[data-tp-badge]').textContent = tx.b;
-          el.querySelector('[data-tp-msg]').textContent = solo ? (en ? 'Now on your own!' : '이번엔 혼자서!') : tx.m;
+          const reps = this.reps(), rr = reps > 1 ? ` (${this.round + 1}/${reps})` : '';
+          el.querySelector('[data-tp-msg]').textContent = (this.round > 0 ? (en ? 'Again! ' : '한 번 더! ') : '') + tx.m + rr;
         }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('') + `<span class="tp-count">${this.step + 1}/${this.STEPS.length}</span>`;
         const hi = ({ steer: ['mLeftBtn', 'mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], skill: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'] }[this.name()] || []);
@@ -15083,11 +15143,11 @@
       },
 
       _enterStep(i, round) {
-        this.step = i; this.t = 0; this.round = 0;
+        this.step = i; this.t = 0; this.round = round || 0;
         this._clearProps();
         const name = this.name();
         const key = { gas: 'tut_gas', steer: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
-        if (i > 0 && key) setTimeout(() => {
+        if (i > 0 && key && !this.round) setTimeout(() => {
           if (!this.active || this.step !== i) return;
           if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
         }, 700);
@@ -15258,7 +15318,7 @@
         if (this.okT > 0) {
           this.okT -= rawDt;
           if (this.okT <= 0) {
-            if (this.round === 0 && this.TWO_ROUNDS[this.step]) this._enterStep(this.step, 1);
+            if (this.round + 1 < this.reps()) this._enterStep(this.step, this.round + 1);
             else if (this.step >= this.STEPS.length - 1) this.finish();
             else this._enterStep(this.step + 1, 0);
           }
@@ -15312,9 +15372,17 @@
         document.getElementById('trainingPanel').classList.add('hidden');
         const d = document.getElementById('trainingDone');
         const en = app.lang === 'en';
-        d.querySelector('[data-td-msg]').textContent = en ? 'You know the basics. Pick the city for your first real monster.' : '기본 조작 완료! 첫 진짜 괴물을 잡을 도시를 고르세요.';
-        d.querySelector('[data-td-go]').textContent = en ? '🌏 CHOOSE A CITY ▶' : '🌏 출격할 도시 고르기 ▶';
-        d.querySelector('[data-td-lobby]').textContent = en ? 'Play tutorial again' : '튜토리얼 다시 하기';
+        // A time to beat: the whole drill set, best kept.
+        const sec = (performance.now() - (this.t0 || performance.now())) / 1000;
+        let best = 0; try { best = parseFloat(localStorage.getItem('globerun_training_best')) || 0; } catch (e) {}
+        const isBest = !best || sec < best;
+        if (isBest) { best = sec; try { localStorage.setItem('globerun_training_best', String(sec.toFixed(2))); } catch (e) {} }
+        const f = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+        d.querySelector('[data-td-msg]').textContent = en
+          ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : ` · best ${f(best)}`}`
+          : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : ` · 최고 ${f(best)}`}`;
+        d.querySelector('[data-td-go]').textContent = en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶';
+        d.querySelector('[data-td-lobby]').textContent = en ? 'Train again' : '다시 트레이닝';
         d.classList.remove('hidden');
         app.paused = true;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
@@ -16453,6 +16521,27 @@
       },
 
       resetRun() { this._lastStandUsed = false; },
+
+      // Learn by playing: each control is explained once, the first time it is useful in a real chase.
+      _hintSeen: null,
+      _seen(k) {
+        if (!this._hintSeen) { try { this._hintSeen = JSON.parse(localStorage.getItem('globerun_hints') || '{}'); } catch (e) { this._hintSeen = {}; } }
+        return !!this._hintSeen[k];
+      },
+      _mark(k) { this._hintSeen[k] = 1; try { localStorage.setItem('globerun_hints', JSON.stringify(this._hintSeen)); } catch (e) {} },
+      hints() {
+        const c = app.activeCity;
+        if (!c || c.isTutorial || c.isBonus || app.mode !== 'driving' || app.phase !== 'chase') return;
+        if (this._hintAt && performance.now() - this._hintAt < 6000) return;
+        const en = app.lang === 'en', touch = CoachTutorial.isTouch(), b = world.boss;
+        const show = (k, t, s, col) => { this._mark(k); this._hintAt = performance.now(); this.callout(t, s, col); };
+        const d = b ? Math.hypot(b.x - app.px, b.z - app.pz) : 999;
+        if (!this._seen('ram') && b && d < 60) return show('ram', en ? 'RAM IT!' : '들이받아!', en ? 'Drive straight into the monster' : '몬스터에 그대로 부딪히면 피해를 줘요', '#f97316');
+        if (!this._seen('dash') && b && d < 45 && app.boostGauge >= 35) return show('dash', en ? 'DASH!' : '대시!', touch ? (en ? '🔴 tap twice and hold' : '🔴 두 번 누르고 꾹') : (en ? 'SPACE twice and hold' : 'SPACE 두 번 누르고 꾹'), '#38bdf8');
+        const threat = (world.bossProjectiles || []).some((q) => q.active && Math.hypot(q.x - app.px, q.z - app.pz) < 20) || MonsterKit.hazards.some((h) => h.kind !== 'oil' && Math.hypot(h.x - app.px, h.z - app.pz) < 18);
+        if (!this._seen('dodge') && threat) return show('dodge', en ? 'ROLL!' : '굴러서 피하기!', touch ? (en ? '◀◀ or ▶▶ tap twice' : '◀◀ 또는 ▶▶ 두 번 톡') : (en ? '←← or →→' : '←← 또는 →→'), '#a78bfa');
+        if (!this._seen('skill') && app.boostGauge >= 99.5) return show('skill', en ? 'GAUGE MAX!' : '게이지 MAX!', en ? 'Dash now to fire your mount skill' : '지금 대시하면 탈것 기술 발동', '#fde047');
+      },
 
       // Called when the hearts hit zero. Returns true if the run was saved.
       tryLastStand() {
@@ -17730,19 +17819,42 @@
         if (!p || p.size === 1) return spec;
         return Object.assign({}, spec, { scaleMult: (spec.scaleMult || 1) * p.size });
       },
+      // Mass for the impact physics: by type, scaled with size (volume goes as size cubed, but the
+      // monsters are hollow-ish vehicles, so size^2 reads better).
+      mass(spec) {
+        const p = this.profile(spec);
+        const base = p ? ({ assault: 1.25, speed: 0.85, armor: 1.6, trickster: 1.0 }[p.type] || 1) : 1.1;
+        const sz = p ? p.size : 1;
+        return base * sz * sz * ((spec && spec.isFinal) ? 3 : 1);
+      },
+
       hpMult(spec) {
         const p = this.profile(spec), t = this.type(spec);
         if (!p || !t) return 1;
         return t.hp * (p.size < 0.85 ? 0.92 : 1);
       },
       hitRMult(spec) { const p = this.profile(spec); return p ? Math.max(0.7, p.size) : 1; },
-      weaponCdMult(spec) { const t = this.type(spec); return t ? t.wcd : 1; },
+      weaponCdMult(spec) { const t = this.type(spec); return (t ? t.wcd : 1) * (this.desperate() ? 0.7 : 1); },
+
+      // Last 10 seconds of a regular chase: the monster runs for its life. Only physical means:
+      // a higher top speed (same acceleration and turning) and more traps thrown behind it.
+      desperate() {
+        const c = app.activeCity;
+        return app.phase === 'chase' && app.timeLeft < 10 && c && !c.isFinal && !c.isTutorial && !c.isBonus;
+      },
 
       // Forward speed: type x size x terrain.
       speedMult(b) {
         const p = this.profile(b.spec), t = this.type(b.spec);
         let m = t ? t.spd : 1;
         if (p && p.size < 0.85) m *= 1.04;
+        if (this.desperate()) {
+          m *= 1.1;
+          if (!this._despShown) {
+            this._despShown = true;
+            FXPool.addFloatingText(app.lang === 'en' ? '😱 It is running for its life!' : '😱 몬스터가 필사적으로 도망친다!', '#f87171');
+          }
+        }
         if (b.towT > 0) m *= 0.55;  // hooked by Nitro Tow
         const terr = this.terrain(app.activeCity);
         if (terr === 'coast' && p) {
@@ -17771,7 +17883,7 @@
         const c = app.activeCity;
         if (!c || c.isTutorial || app.phase !== 'chase') return 1;
         const n = Math.min(14, app.currentStageStep || 0);
-        return 1 + n / 28;   // 0.5 heart early, 0.75 late
+        return 1 + n / 40;   // 0.5 heart early, about 0.65 late
       },
 
       introLine(spec) {
@@ -17787,7 +17899,7 @@
       reset() {
         this.hazards.forEach((h) => { if (h.mesh && h.mesh.parent) h.mesh.parent.remove(h.mesh); });
         this.hazards = [];
-        this.trapT = this.slowT = this.spinT = this.oilT = 0;
+        this.trapT = this.slowT = this.spinT = this.oilT = 0; this._despShown = false;
         if (this.bubbleMesh) this.bubbleMesh.visible = false;
         this.stormT = 14; this.stormOn = 0; this.bridgeSaid = false;
         this._fog(false);
@@ -18500,6 +18612,212 @@
         }
       }
     };
+    // =====================================================================================
+    // TOUR STORY: keeps the story moving between the illustrated scenes.
+    //  - A mission card right after the opening: what the game is about, in one look.
+    //  - Every conquered city gives back one Core shard (the lobby counter is the shard count).
+    //  - After each new shard Echo radios a line on the globe; the Titan breaks in twice to
+    //    foreshadow the escape and the final duel. Counts that open a bonus stage are skipped
+    //    because that stage's own story scene plays instead.
+    // =====================================================================================
+    const TourStory = {
+      LINES: {
+        1: ['echo', 'First shard recovered! The Core reacted the moment you touched it.', '첫 번째 조각 회수! 조각에 손이 닿자마자 코어가 반응했어요.'],
+        2: ['echo', 'Two shards. Every monster you stop gives a city its landmark back.', '조각 두 개. 괴물을 멈출 때마다 도시의 상징물이 제자리로 돌아와요.'],
+        4: ['echo', 'The shards grow colder the more of them we hold. Keep moving.', '조각이 모일수록 점점 차가워져요. 멈추지 말아요.'],
+        5: ['titan', '...Little racer. Gather my shards if you like. They will lead you to me.', '...작은 레이서여. 내 조각을 모아 보아라. 결국 그 조각이 너를 내게 데려올 것이다.'],
+        6: ['echo', 'That voice came from Antarctica. Whatever it is, it knows about you now.', '방금 그 목소리, 남극에서 왔어요. 그게 뭐든 이제 당신을 알아요.'],
+        8: ['echo', 'Eight shards. The signal from the south is getting stronger.', '조각 여덟 개. 남쪽에서 오는 신호가 점점 강해지고 있어요.'],
+        9: ['titan', 'You are fast. I have seen enough. Soon I will come to see you myself.', '빠르구나. 충분히 지켜보았다. 곧 내가 직접 너를 보러 가겠다.'],
+        10: ['echo', 'Racer, it is moving. Stay sharp out there.', '레이서, 그게 움직이기 시작했어요. 정신 바짝 차려요.'],
+        12: ['echo', 'You outran the Titan itself. Three more shards and we can face it.', '타이탄에게서 살아 돌아왔어요. 조각 세 개만 더 모으면 맞설 수 있어요.'],
+        13: ['echo', 'Two left. The Core is almost whole again.', '두 개 남았어요. 코어가 거의 다 모였어요.'],
+        14: ['titan', 'One shard left. Come to the ice, racer. I will be waiting.', '조각 하나 남았구나. 얼음으로 오라, 레이서여. 기다리고 있겠다.'],
+        15: ['echo', 'All fifteen! The Core is whole. Next stop: Antarctica.', '열다섯 개 전부! 코어가 다 모였어요. 다음 목적지는 남극이에요.']
+      },
+
+      // After the opening: the goal in one card.
+      mission(done) {
+        const en = app.lang === 'en';
+        let el = document.getElementById('missionCard');
+        if (!el) { el = document.createElement('div'); el.id = 'missionCard'; document.body.appendChild(el); }
+        el.innerHTML = `
+          <div class="mc-box">
+            <div class="mc-kicker">${en ? 'MISSION' : '임무'}</div>
+            <div class="mc-row"><span class="mc-ico">🌍</span><span>${en ? 'A landmark monster is wrecking each of 15 cities' : '15개 도시마다 상징물 괴물이 날뛰고 있어요'}</span></div>
+            <div class="mc-row"><span class="mc-ico">💥</span><span>${en ? 'Chase it and ram it down before the clock runs out' : '제한 시간 안에 쫓아가 들이받아 쓰러뜨려요'}</span></div>
+            <div class="mc-row"><span class="mc-ico">💠</span><span>${en ? 'Each monster drops a Core shard: collect all 15' : '쓰러뜨리면 코어 조각 하나, 15개를 모아요'}</span></div>
+            <div class="mc-row"><span class="mc-ico">🧊</span><span>${en ? 'Then face the Cryo Titan in Antarctica' : '마지막엔 남극에서 크라이오 타이탄과 결투'}</span></div>
+            <div class="mc-go">${en ? 'TAP TO START ▶' : '터치해서 출격 ▶'}</div>
+          </div>`;
+        el.classList.remove('hidden'); el.classList.add('on');
+        let fired = false;
+        const go = () => {
+          if (fired) return; fired = true;
+          el.classList.remove('on');
+          setTimeout(() => el.classList.add('hidden'), 400);
+          window.removeEventListener('keydown', go);
+          if (done) done();
+        };
+        setTimeout(() => { el.addEventListener('pointerdown', go, { once: true }); window.addEventListener('keydown', go); }, 700);
+        setTimeout(go, 12000);
+      },
+
+      // A regular city was conquered for the first time.
+      onShard(count) { this.pending = count; },
+
+      // Back on the globe: play the line for the newest shard, if there is one.
+      onGlobe() {
+        const n = this.pending; this.pending = 0;
+        if (!n || app.mode !== 'globe') return;
+        const L = this.LINES[n];
+        if (!L) return;
+        setTimeout(() => { if (app.mode === 'globe') this.radio(L[0], app.lang === 'en' ? L[1] : L[2]); }, 900);
+      },
+
+      radio(who, text) {
+        let el = document.getElementById('radioLine');
+        if (!el) { el = document.createElement('div'); el.id = 'radioLine'; document.body.appendChild(el); el.addEventListener('pointerdown', () => el.classList.remove('on')); }
+        const en = app.lang === 'en';
+        const titan = who === 'titan';
+        el.className = titan ? 'rl-titan' : 'rl-echo';
+        el.innerHTML = `<div class="rl-ava">${titan ? '🧊' : '📡'}</div><div class="rl-body"><div class="rl-who">${titan ? (en ? '??? (intercepted)' : '??? (혼선)') : (en ? 'ECHO' : '에코')}</div><div class="rl-text"></div></div>`;
+        void el.offsetWidth; el.classList.add('on');
+        const t = el.querySelector('.rl-text');
+        let i = 0;
+        clearInterval(this._typer);
+        this._typer = setInterval(() => { i++; t.textContent = text.slice(0, i); if (i >= text.length) clearInterval(this._typer); }, titan ? 55 : 32);
+        if (typeof SfxBank !== 'undefined') SfxBank.play(titan ? 'lowboom_1' : 'forcefield_0', { gain: titan ? 0.35 : 0.15, rate: titan ? 0.55 : 2.4 });
+        clearTimeout(this._hide);
+        this._hide = setTimeout(() => el.classList.remove('on'), 4200 + text.length * (titan ? 60 : 40));
+      }
+    };
+    // =====================================================================================
+    // CITY EVENTS: one signature event per city, once per chase, around the middle of the clock.
+    // Each is built from a few physical effects so it changes how you drive, not just the look:
+    //  - volley    : telegraphed impact circles land on your path (jump or roll out)
+    //  - crosswind : a steady side push while it blows; streaks across the screen
+    //  - fog / rain: sight shortens, rain streaks
+    //  - blackout  : the city goes dark, only the monster's eyes and your headlights show
+    //  - confetti  : a carnival burst that hides the road for a moment
+    // (Dubai and Cairo already have their sandstorms.)
+    // =====================================================================================
+    const CityEvents = {
+      DEFS: {
+        'seoul-gwanghwamun': { kind: 'volley', color: 0xf97316, ko: '🏹 신기전 화살비!', en: '🏹 FIRE-ARROW RAIN!', subKo: '붉은 원을 피해요', subEn: 'Stay out of the red circles' },
+        'busan-haeundae': { kind: 'crosswind', dir: 1, ko: '🌊 해풍 돌풍!', en: '🌊 SEA GALE!', subKo: '바람에 밀려요, 반대로 조향', subEn: 'The wind pushes you, steer against it' },
+        'tokyo-minato': { kind: 'blackout', ko: '🌃 도쿄 대정전!', en: '🌃 TOKYO BLACKOUT!', subKo: '몬스터의 눈빛을 쫓아요', subEn: 'Follow the glowing eyes' },
+        'shanghai-bund': { kind: 'volley', color: 0xf43f5e, rainbow: true, ko: '🎆 와이탄 불꽃놀이!', en: '🎆 BUND FIREWORKS!', subKo: '떨어지는 불꽃을 피해요', subEn: 'Dodge the falling fireworks' },
+        'paris-eiffel': { kind: 'fog', density: 0.02, ko: '🌫️ 센강 안개!', en: '🌫️ SEINE FOG!', subKo: '미니맵으로 쫓아요', subEn: 'Chase it by the minimap' },
+        'london-westminster': { kind: 'rain', density: 0.012, ko: '🌧️ 런던 폭우!', en: '🌧️ LONDON DOWNPOUR!', subKo: '길이 미끄러워요', subEn: 'The roads are slippery' },
+        'nyc-manhattan': { kind: 'crosswind', dir: -1, ko: '🏙️ 빌딩 돌풍!', en: '🏙️ SKYSCRAPER GUSTS!', subKo: '빌딩 사이 바람에 밀려요', subEn: 'Gusts between the towers push you' },
+        'rome-colosseum': { kind: 'volley', color: 0xa8a29e, ko: '🪨 투석기 공격!', en: '🪨 CATAPULT BARRAGE!', subKo: '떨어지는 돌을 피해요', subEn: 'Dodge the falling stones' },
+        'san-francisco-gg': { kind: 'fog', density: 0.024, ko: '🌁 금문교 해무!', en: '🌁 GOLDEN GATE FOG!', subKo: '미니맵으로 쫓아요', subEn: 'Chase it by the minimap' },
+        'singapore-marina': { kind: 'rain', density: 0.01, ko: '⛈️ 열대 스콜!', en: '⛈️ TROPICAL SQUALL!', subKo: '길이 미끄러워요', subEn: 'The roads are slippery' },
+        'cape-town': { kind: 'crosswind', dir: 1, ko: '🌬️ 테이블마운틴 돌풍!', en: '🌬️ CAPE DOCTOR WIND!', subKo: '바람에 밀려요, 반대로 조향', subEn: 'The wind pushes you, steer against it' },
+        'rio-copacabana': { kind: 'confetti', ko: '🎉 카니발 퍼레이드!', en: '🎉 CARNIVAL PARADE!', subKo: '꽃가루 너머로 쫓아요', subEn: 'Keep chasing through the confetti' },
+        'sydney-harbour': { kind: 'volley', color: 0x22d3ee, ko: '🪃 부메랑 세례!', en: '🪃 BOOMERANG STORM!', subKo: '파란 원을 피해요', subEn: 'Stay out of the blue circles' }
+      },
+      DUR: 9,
+
+      reset() { this._clear(); this.state = null; this.fired = false; },
+
+      update(dt) {
+        const c = app.activeCity;
+        if (!c || app.mode !== 'driving' || app.phase !== 'chase') { if (this.state) this._clear(); return; }
+        const def = this.DEFS[c.id];
+        if (!def) return;
+        if (!this.fired && app.timeLeft <= app.stageMaxSec * 0.55 && app.timeLeft > 12) this._start(def);
+        const st = this.state;
+        if (!st) return;
+        st.t += dt;
+        if (st.t > this.DUR) { this._clear(); return; }
+        const fade = Math.min(1, st.t / 0.8, (this.DUR - st.t) / 0.8);
+        if (def.kind === 'volley') this._volley(dt, def);
+        else if (def.kind === 'crosswind') {
+          const gust = (0.7 + 0.3 * Math.sin(st.t * 2.3)) * fade;
+          const h = app.heading, px = Math.cos(h) * def.dir, pz = -Math.sin(h) * def.dir;
+          PhysicsArena.impVx += px * 9 * gust * dt; PhysicsArena.impVz += pz * 9 * gust * dt;
+        } else if (def.kind === 'confetti') {
+          if (Math.random() < 0.7) {
+            const cols = [0xf43f5e, 0xfacc15, 0x22c55e, 0x3b82f6, 0xa855f7];
+            const a = Math.random() * Math.PI * 2, r = 6 + Math.random() * 20;
+            FXPool.spawnBurst(app.px + Math.sin(app.heading) * 14 + Math.cos(a) * r, 3 + Math.random() * 4, app.pz + Math.cos(app.heading) * 14 + Math.sin(a) * r, cols[(Math.random() * cols.length) | 0], 6);
+          }
+        }
+        if (st.fog) st.fog.density = st.fogBase + (def.density || 0) * fade;
+        if (st.overlay) st.overlay.style.opacity = String(fade * (def.kind === 'blackout' ? 0.88 : 0.6));
+      },
+
+      _start(def) {
+        this.fired = true;
+        this.state = { t: 0, circles: [], next: 0.6 };
+        const en = app.lang === 'en';
+        if (typeof FirstRun !== 'undefined') FirstRun.callout(en ? def.en : def.ko, en ? def.subEn : def.subKo, '#fde047');
+        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.4, rate: 0.9 });
+        if (def.kind === 'fog' || def.kind === 'rain') {
+          const sc = RenderFX.composer.passes[0].scene;
+          this.state.oldFog = sc.fog;
+          sc.fog = new THREE.FogExp2(def.kind === 'fog' ? 0xe5e7eb : 0x64748b, sc.fog && sc.fog.density ? sc.fog.density : 0.002);
+          this.state.fog = sc.fog; this.state.fogBase = sc.fog.density;
+          if (def.kind === 'rain') { this.state.overlay = this._overlay('ceRain'); this.state.oldGrip = true; app.wetGrip = 0.82; }
+        } else if (def.kind === 'blackout') {
+          this.state.overlay = this._overlay('ceBlackout');
+        } else if (def.kind === 'crosswind') {
+          this.state.overlay = this._overlay(def.dir > 0 ? 'ceWindR' : 'ceWindL');
+        }
+      },
+
+      _overlay(cls) {
+        let el = document.getElementById('cityEventFx');
+        if (!el) { el = document.createElement('div'); el.id = 'cityEventFx'; document.body.appendChild(el); }
+        el.className = cls; el.style.opacity = '0';
+        return el;
+      },
+
+      // Impact circles a little ahead of you; each lands 1.1 s after it appears.
+      _volley(dt, def) {
+        const st = this.state;
+        st.next -= dt;
+        if (st.next <= 0 && st.t < this.DUR - 1.5) {
+          st.next = 0.75;
+          const v = Math.max(10, Math.abs(app.speed)), h = app.heading, t = 0.9 + Math.random() * 0.7, side = (Math.random() - 0.5) * 10;
+          const x = app.px + Math.sin(h) * v * t + Math.cos(h) * side, z = app.pz + Math.cos(h) * v * t - Math.sin(h) * side;
+          const col = def.rainbow ? [0xf43f5e, 0xfacc15, 0x22d3ee, 0xa855f7][(Math.random() * 4) | 0] : def.color;
+          const ring = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.6, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
+          ring.position.set(x, 0.12, z); cityWorldGroup.add(ring);
+          st.circles.push({ x, z, r: 3.3, t: 1.1, ring, col });
+        }
+        for (let i = st.circles.length - 1; i >= 0; i--) {
+          const k = st.circles[i];
+          k.t -= dt;
+          k.ring.material.opacity = 0.4 + 0.45 * Math.abs(Math.sin(performance.now() * 0.02));
+          if (k.t <= 0) {
+            FXPool.spawnBurst(k.x, 1.2, k.z, k.col, 18);
+            FXPool.spawnShockwave(k.x, 0.2, k.z, k.col, 5);
+            if (Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.6) {
+              if (MountSkills.dodging()) MountSkills.onDodged('volley');
+              else if (app.py < 0.7 && app.superDashTimer <= 0 && app.invulnTimer <= 0) {
+                PhysicsArena.losePlayerHearts(0.5, k.x, k.z, 0.5, true);
+                app.speed *= 0.6;
+              }
+            }
+            cityWorldGroup.remove(k.ring);
+            st.circles.splice(i, 1);
+          }
+        }
+      },
+
+      _clear() {
+        const st = this.state;
+        if (!st) return;
+        (st.circles || []).forEach((k) => { if (k.ring.parent) k.ring.parent.remove(k.ring); });
+        if (st.fog) { const sc = RenderFX.composer.passes[0].scene; sc.fog = st.oldFog; }
+        if (st.oldGrip) app.wetGrip = 1;
+        const el = document.getElementById('cityEventFx'); if (el) { el.style.opacity = '0'; el.className = ''; }
+        this.state = null;
+      }
+    };
     // =========================================================================
     // 9. GlobeRun v6 MASTER LOOP:
     //    - Villain Rampage Demo -> Hero Mount Signature Roar (`부르릉!`)
@@ -18717,7 +19035,7 @@
     function applyLanguageUI() {
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
-      if (tl) tl.textContent = app.lang === 'en' ? 'TUTORIAL' : '튜토리얼';
+      if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '기술 트레이닝';
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
@@ -19338,6 +19656,11 @@
       app.lastRunWon = true;
 
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
+      if (!wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial) {
+        const nShard = countClearedWorldRegions() + 1;
+        // Counts that open a bonus stage play that stage's story scene instead.
+        if (![3, 7, 11].includes(nShard)) TourStory.onShard(nShard);
+      }
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
@@ -19508,6 +19831,7 @@
 
     function placePlayerOnStartingStreet() {
       MonsterKit.reset();
+      CityEvents.reset();
       FinalDuel.cleanup();
       if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
@@ -19890,6 +20214,8 @@
 
     function returnToEarthGlobe() {
       FinalDuel.cleanup();
+      CityEvents.reset();
+      setTimeout(() => TourStory.onGlobe(), 1400);
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
@@ -21805,7 +22131,7 @@
       } else {
         const prevLat = PhysicsArena.vx * rightX + PhysicsArena.vz * rightZ;
         const normalLoad = Math.max(0.70, Math.min(1.42, 1.0 - PhysicsArena.suspVertVel * 0.05));
-        let latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad;
+        let latStiffness = (isHandbrakeTurn ? 3.9 : (app.isDrifting ? 4.8 : 12.8)) * surfMu * (mount.gripFactor || 1.08) * normalLoad * (app.wetGrip || 1);
         // Tyre saturation: past the grip limit the contact patch slides and kinetic friction is
         // much lower than static, so wet, gravel and grass let the mount slide wide in fast turns.
         const gripLimit = 4.2 + surfMu * surfMu * 6.0;

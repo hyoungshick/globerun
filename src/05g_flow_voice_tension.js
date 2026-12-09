@@ -1016,10 +1016,9 @@
           app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
         }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
-        if (!this.done() && !app.activeCity.isTutorial) {
-          if (!Story.seen('opening')) { Story.playOnce('opening', () => this.start()); return; }
-          await this.start(); return;
-        }
+        // First run: the opening story, then straight into the city. Controls are taught in context
+        // (FirstRun hints); the training ground is optional practice from the lobby.
+        if (!Story.seen('opening')) { Story.playOnce('opening', () => TourStory.mission(() => launchDiveIntoCity())); return; }
         await launchDiveIntoCity();
       },
 
@@ -1033,6 +1032,7 @@
       begin() {
         this.STEPS = this.ALL_STEPS.filter((k) => k !== 'gas' || !app.autoGas);
         this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
+        this.t0 = performance.now();
         app.phase = 'training';
         StageFlow.boss = world.boss;
         world.boss = null;
@@ -1065,8 +1065,10 @@
         return T[this.name()];
       },
 
-      // Steps with a second, unguided try: first with the instruction, then on your own.
+      // Each drill is repeated: the first with the instruction, the rest on your own.
       TWO_ROUNDS: {},
+      REPS: { jump: 3, dash: 3, dodge: 3 },
+      reps() { return this.REPS[this.name()] || 1; },
 
       _render() {
         const el = document.getElementById('trainingPanel');
@@ -1074,11 +1076,12 @@
         const en = app.lang === 'en';
         const tx = this._text();
         const solo = this.round === 1;
-        el.classList.toggle('tp-solo', solo);
+        el.classList.toggle('tp-solo', false);
         el.classList.remove('tp-hide');
         if (tx) {
           el.querySelector('[data-tp-badge]').textContent = tx.b;
-          el.querySelector('[data-tp-msg]').textContent = solo ? (en ? 'Now on your own!' : '이번엔 혼자서!') : tx.m;
+          const reps = this.reps(), rr = reps > 1 ? ` (${this.round + 1}/${reps})` : '';
+          el.querySelector('[data-tp-msg]').textContent = (this.round > 0 ? (en ? 'Again! ' : '한 번 더! ') : '') + tx.m + rr;
         }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('') + `<span class="tp-count">${this.step + 1}/${this.STEPS.length}</span>`;
         const hi = ({ steer: ['mLeftBtn', 'mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], skill: ['mJumpBtn', 'mLeftBtn', 'mRightBtn'] }[this.name()] || []);
@@ -1116,11 +1119,11 @@
       },
 
       _enterStep(i, round) {
-        this.step = i; this.t = 0; this.round = 0;
+        this.step = i; this.t = 0; this.round = round || 0;
         this._clearProps();
         const name = this.name();
         const key = { gas: 'tut_gas', steer: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
-        if (i > 0 && key) setTimeout(() => {
+        if (i > 0 && key && !this.round) setTimeout(() => {
           if (!this.active || this.step !== i) return;
           if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
         }, 700);
@@ -1291,7 +1294,7 @@
         if (this.okT > 0) {
           this.okT -= rawDt;
           if (this.okT <= 0) {
-            if (this.round === 0 && this.TWO_ROUNDS[this.step]) this._enterStep(this.step, 1);
+            if (this.round + 1 < this.reps()) this._enterStep(this.step, this.round + 1);
             else if (this.step >= this.STEPS.length - 1) this.finish();
             else this._enterStep(this.step + 1, 0);
           }
@@ -1345,9 +1348,17 @@
         document.getElementById('trainingPanel').classList.add('hidden');
         const d = document.getElementById('trainingDone');
         const en = app.lang === 'en';
-        d.querySelector('[data-td-msg]').textContent = en ? 'You know the basics. Pick the city for your first real monster.' : '기본 조작 완료! 첫 진짜 괴물을 잡을 도시를 고르세요.';
-        d.querySelector('[data-td-go]').textContent = en ? '🌏 CHOOSE A CITY ▶' : '🌏 출격할 도시 고르기 ▶';
-        d.querySelector('[data-td-lobby]').textContent = en ? 'Play tutorial again' : '튜토리얼 다시 하기';
+        // A time to beat: the whole drill set, best kept.
+        const sec = (performance.now() - (this.t0 || performance.now())) / 1000;
+        let best = 0; try { best = parseFloat(localStorage.getItem('globerun_training_best')) || 0; } catch (e) {}
+        const isBest = !best || sec < best;
+        if (isBest) { best = sec; try { localStorage.setItem('globerun_training_best', String(sec.toFixed(2))); } catch (e) {} }
+        const f = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+        d.querySelector('[data-td-msg]').textContent = en
+          ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : ` · best ${f(best)}`}`
+          : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : ` · 최고 ${f(best)}`}`;
+        d.querySelector('[data-td-go]').textContent = en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶';
+        d.querySelector('[data-td-lobby]').textContent = en ? 'Train again' : '다시 트레이닝';
         d.classList.remove('hidden');
         app.paused = true;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
