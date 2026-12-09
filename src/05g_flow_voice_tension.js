@@ -1018,7 +1018,7 @@
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
-        if (!Story.seen('opening')) { Story.playOnce('opening', () => TourStory.mission(() => launchDiveIntoCity())); return; }
+        if (!Story.seen('opening')) { Story.playOnce('opening', () => launchDiveIntoCity()); return; }
         await launchDiveIntoCity();
       },
 

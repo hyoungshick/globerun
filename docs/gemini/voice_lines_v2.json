@@ -1,12 +1,5 @@
 [
  {
-  "key": "mission",
-  "speaker": "narrator",
-  "en": "Fifteen cities. Fifteen monsters. Ram them down, take back every Core shard, and face the Titan in Antarctica.",
-  "ko": "15개 도시, 15마리 괴물. 들이받아 쓰러뜨리고 코어 조각을 모두 되찾아, 남극의 타이탄과 맞서라.",
-  "note": "opening mission card, calm and clear"
- },
- {
   "key": "tour_1",
   "speaker": "echo",
   "en": "First shard recovered! The Core reacted the moment you touched it.",
@@ -37,15 +30,15 @@
  {
   "key": "tour_6",
   "speaker": "echo",
-  "en": "That voice came from Antarctica. Whatever it is, it knows about you now.",
-  "ko": "방금 그 목소리, 남극에서 왔어요. 그게 뭐든 이제 당신을 알아요.",
+  "en": "I couldn't trace that voice. Whatever it is, it knows about you now.",
+  "ko": "그 목소리, 어디서 온 건지 추적이 안 돼요. 그게 뭐든 이제 당신을 알아요.",
   "note": "radio after a new shard"
  },
  {
   "key": "tour_8",
   "speaker": "echo",
-  "en": "Eight shards. The signal from the south is getting stronger.",
-  "ko": "조각 여덟 개. 남쪽에서 오는 신호가 점점 강해지고 있어요.",
+  "en": "Eight shards. They hum louder every time we add one.",
+  "ko": "조각 여덟 개. 하나 모을 때마다 울림이 커져요.",
   "note": "radio after a new shard"
  },
  {
@@ -65,8 +58,8 @@
  {
   "key": "tour_12",
   "speaker": "echo",
-  "en": "You outran the Titan itself. Three more shards and we can face it.",
-  "ko": "타이탄에게서 살아 돌아왔어요. 조각 세 개만 더 모으면 맞설 수 있어요.",
+  "en": "You got away from that thing. Let's finish this before it comes back.",
+  "ko": "그것에게서 빠져나왔어요. 다시 오기 전에 끝내요.",
   "note": "radio after a new shard"
  },
  {
@@ -79,15 +72,15 @@
  {
   "key": "tour_14",
   "speaker": "titan",
-  "en": "One shard left. Come to the ice, racer. I will be waiting.",
-  "ko": "조각 하나 남았구나. 얼음으로 오라, 레이서여. 기다리고 있겠다.",
+  "en": "One shard left. Then you will see what you have been gathering them for.",
+  "ko": "하나 남았구나. 그러면 알게 될 것이다. 네가 무엇을 위해 조각을 모았는지.",
   "note": "radio after a new shard (intercepted, heavy and slow, a little static)"
  },
  {
   "key": "tour_15",
   "speaker": "echo",
-  "en": "All fifteen! The Core is whole. Next stop: Antarctica.",
-  "ko": "열다섯 개 전부! 코어가 다 모였어요. 다음 목적지는 남극이에요.",
+  "en": "All fifteen! The Core is whole... wait. Something is pulling the shards south. Hold on!",
+  "ko": "열다섯 개 전부! 코어가 다... 잠깐, 뭔가 조각을 끌어당기고 있어요. 꽉 잡아요!",
   "note": "radio after a new shard"
  },
  {

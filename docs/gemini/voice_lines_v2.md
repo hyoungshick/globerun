@@ -13,23 +13,22 @@
 - 매니페스트 assets/voice/manifest.json에 "<key>": [{"en": ..., "ko": ..., "dur": 실제 길이(초)}] 형식으로 추가합니다.
 - 같은 내용을 기계가 읽기 쉽게 docs/gemini/voice_lines_v2.json에도 넣어 두었습니다.
 
-## 대사 목록 (43개)
+## 대사 목록 (42개)
 
 | key | 화자(목소리) | en (녹음) | ko (자막) | 연출 |
 |---|---|---|---|---|
-| mission | narrator (Charon) | Fifteen cities. Fifteen monsters. Ram them down, take back every Core shard, and face the Titan in Antarctica. | 15개 도시, 15마리 괴물. 들이받아 쓰러뜨리고 코어 조각을 모두 되찾아, 남극의 타이탄과 맞서라. | opening mission card, calm and clear |
 | tour_1 | echo (Kore) | First shard recovered! The Core reacted the moment you touched it. | 첫 번째 조각 회수! 조각에 손이 닿자마자 코어가 반응했어요. | radio after a new shard |
 | tour_2 | echo (Kore) | Two shards. Every monster you stop gives a city its landmark back. | 조각 두 개. 괴물을 멈출 때마다 도시의 상징물이 제자리로 돌아와요. | radio after a new shard |
 | tour_4 | echo (Kore) | The shards grow colder the more of them we hold. Keep moving. | 조각이 모일수록 점점 차가워져요. 멈추지 말아요. | radio after a new shard |
 | tour_5 | titan (Fenrir) | ...Little racer. Gather my shards if you like. They will lead you to me. | ...작은 레이서여. 내 조각을 모아 보아라. 결국 그 조각이 너를 내게 데려올 것이다. | radio after a new shard (intercepted, heavy and slow, a little static) |
-| tour_6 | echo (Kore) | That voice came from Antarctica. Whatever it is, it knows about you now. | 방금 그 목소리, 남극에서 왔어요. 그게 뭐든 이제 당신을 알아요. | radio after a new shard |
-| tour_8 | echo (Kore) | Eight shards. The signal from the south is getting stronger. | 조각 여덟 개. 남쪽에서 오는 신호가 점점 강해지고 있어요. | radio after a new shard |
+| tour_6 | echo (Kore) | I couldn't trace that voice. Whatever it is, it knows about you now. | 그 목소리, 어디서 온 건지 추적이 안 돼요. 그게 뭐든 이제 당신을 알아요. | radio after a new shard |
+| tour_8 | echo (Kore) | Eight shards. They hum louder every time we add one. | 조각 여덟 개. 하나 모을 때마다 울림이 커져요. | radio after a new shard |
 | tour_9 | titan (Fenrir) | You are fast. I have seen enough. Soon I will come to see you myself. | 빠르구나. 충분히 지켜보았다. 곧 내가 직접 너를 보러 가겠다. | radio after a new shard (intercepted, heavy and slow, a little static) |
 | tour_10 | echo (Kore) | Racer, it is moving. Stay sharp out there. | 레이서, 그게 움직이기 시작했어요. 정신 바짝 차려요. | radio after a new shard |
-| tour_12 | echo (Kore) | You outran the Titan itself. Three more shards and we can face it. | 타이탄에게서 살아 돌아왔어요. 조각 세 개만 더 모으면 맞설 수 있어요. | radio after a new shard |
+| tour_12 | echo (Kore) | You got away from that thing. Let's finish this before it comes back. | 그것에게서 빠져나왔어요. 다시 오기 전에 끝내요. | radio after a new shard |
 | tour_13 | echo (Kore) | Two left. The Core is almost whole again. | 두 개 남았어요. 코어가 거의 다 모였어요. | radio after a new shard |
-| tour_14 | titan (Fenrir) | One shard left. Come to the ice, racer. I will be waiting. | 조각 하나 남았구나. 얼음으로 오라, 레이서여. 기다리고 있겠다. | radio after a new shard (intercepted, heavy and slow, a little static) |
-| tour_15 | echo (Kore) | All fifteen! The Core is whole. Next stop: Antarctica. | 열다섯 개 전부! 코어가 다 모였어요. 다음 목적지는 남극이에요. | radio after a new shard |
+| tour_14 | titan (Fenrir) | One shard left. Then you will see what you have been gathering them for. | 하나 남았구나. 그러면 알게 될 것이다. 네가 무엇을 위해 조각을 모았는지. | radio after a new shard (intercepted, heavy and slow, a little static) |
+| tour_15 | echo (Kore) | All fifteen! The Core is whole... wait. Something is pulling the shards south. Hold on! | 열다섯 개 전부! 코어가 다... 잠깐, 뭔가 조각을 끌어당기고 있어요. 꽉 잡아요! | radio after a new shard |
 | hint_ram | echo (Kore) | Ram it! Drive straight into the monster! | 들이받아요! 괴물에게 그대로 돌진해요! | first-time hint, urgent |
 | hint_dash | echo (Kore) | Gauge is up. Double tap and hold to dash! | 게이지가 찼어요. 두 번 누르고 꾹, 대시! | first-time hint |
 | hint_dodge | echo (Kore) | Incoming! Tap a direction twice to roll! | 공격이 와요! 방향을 두 번 눌러 굴러요! | first-time hint, urgent |
