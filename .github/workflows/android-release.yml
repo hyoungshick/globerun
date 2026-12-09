@@ -1,0 +1,61 @@
+name: Android AAB (Play release)
+
+# Builds the signed Android App Bundle for Google Play. Run it by hand from the Actions tab.
+# Needs four repository secrets (Settings > Secrets and variables > Actions):
+#   ANDROID_UPLOAD_KEYSTORE_B64      base64 of the upload keystore (.jks)
+#   ANDROID_UPLOAD_STORE_PASSWORD    keystore password
+#   ANDROID_UPLOAD_KEY_ALIAS         key alias
+#   ANDROID_UPLOAD_KEY_PASSWORD      key password
+# The bundle is kept as a private workflow artifact (not a public release).
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'versionCode (must be higher than the last one uploaded to Play)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Check secrets
+        env:
+          KS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS" ]; then echo "::error::ANDROID_UPLOAD_KEYSTORE_B64 is not set. See the comment at the top of this workflow."; exit 1; fi
+      - name: Web bundle
+        run: |
+          npm ci
+          npm run build:www
+          npx cap sync android
+      - name: Build signed AAB
+        working-directory: android
+        env:
+          KS_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          GLOBERUN_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          GLOBERUN_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          GLOBERUN_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export GLOBERUN_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          chmod +x gradlew
+          ./gradlew bundleRelease -PversionCode=${{ inputs.version_code }} --no-daemon
+          rm -f "$RUNNER_TEMP/upload.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlobeRun-aab-${{ inputs.version_code }}
+          path: android/app/build/outputs/bundle/release/app-release.aab

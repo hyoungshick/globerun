@@ -33,12 +33,23 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Play upload key: only from CI secrets (see .github/workflows/android-release.yml).
+        release {
+            def ks = System.getenv('GLOBERUN_UPLOAD_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('GLOBERUN_UPLOAD_STORE_PASSWORD')
+                keyAlias System.getenv('GLOBERUN_UPLOAD_KEY_ALIAS')
+                keyPassword System.getenv('GLOBERUN_UPLOAD_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
+            if (System.getenv('GLOBERUN_UPLOAD_KEYSTORE')) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
