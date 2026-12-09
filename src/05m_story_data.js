@@ -4,8 +4,8 @@
         {
           "id": "op1",
           "sp": "narrator",
-          "en": "Deep under the Antarctic ice, something woke up.",
-          "ko": "남극의 얼음 깊은 곳에서 무언가가 깨어났다."
+          "en": "Somewhere deep below, something woke up.",
+          "ko": "세상 아주 깊은 곳에서 무언가가 깨어났다."
         },
         {
           "id": "op2",
