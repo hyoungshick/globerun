@@ -112,6 +112,24 @@
       } catch (e) {}
     }
 
+    // New game: clears the tour (cities, stars, parts, bonus stages, story) but keeps best times,
+    // training best, settings and the controls already learned. Also used after the ending.
+    // The time stamp travels with the cloud save so an older cloud copy cannot bring the old tour back.
+    function resetProgressForNewGame() {
+      const now = Date.now();
+      try {
+        localStorage.setItem('globerun_newgame_at', String(now));
+        const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
+        localStorage.setItem('globerun_clears', String(n));
+        ['globerun_cleared_v7', 'globerun_stars_v1', 'globerun_locked_next_v8', SpecialStages.KEY, Parts.KEY, Story.KEY, 'globerun_garage_hint'].forEach((k) => localStorage.removeItem(k));
+      } catch (e) {}
+      app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
+      SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
+      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 } };
+      if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
+      savePbRecords();
+    }
+
     function countClearedWorldRegions() {
       return GLOBE_CITIES.filter((c) => Boolean(app.clearedRegions[c.id])).length;
     }
@@ -601,6 +619,8 @@
       document.getElementById('optSfxToggleBtn').textContent = (SoundStudio.sfxOn && !SoundStudio.muted) ? 'ON' : 'OFF';
       document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe');
       document.getElementById('optExitBtn').classList.toggle('hidden', app.mode === 'globe');
+      const ngb = document.getElementById('optNewGameBtn');
+      if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
       document.getElementById('optionsModal').classList.remove('hidden');
     }
@@ -729,7 +749,10 @@
       // Fade the ending music out under the card, then go back to the very first screen.
       const au = SoundStudio.endingAudioEl;
       if (au) { let v = au.volume; const fade = setInterval(() => { v = Math.max(0, v - 0.02); au.volume = v; if (v <= 0) clearInterval(fade); }, 120); }
-      try { if (typeof savePbRecords === 'function') savePbRecords(); if (typeof SpecialStages !== 'undefined') SpecialStages.save(); } catch (e) {}
+      try { savePbRecords(); } catch (e) {}
+      // The tour is complete: start the next one from scratch (best times stay).
+      try { resetProgressForNewGame(); } catch (e) {}
+      setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500);
       setTimeout(() => { location.reload(); }, 9000);
     }
 
@@ -3783,6 +3806,27 @@
       });
       document.getElementById('conquestCloseBtn').addEventListener('click', () => { SoundStudio.playUiTick(); document.getElementById('conquestModal').classList.add('hidden'); });
       document.getElementById('conquestModal').addEventListener('click', (e) => { if (e.target.id === 'conquestModal') e.currentTarget.classList.add('hidden'); });
+      {
+        const ng = document.getElementById('optNewGameBtn');
+        if (ng) {
+          let armed = 0;
+          const label = () => { ng.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; };
+          label();
+          ng.addEventListener('click', () => {
+            const en = app.lang === 'en';
+            if (!armed || performance.now() - armed > 4000) {
+              armed = performance.now();
+              ng.textContent = en ? 'Tap again: reset the tour (best times stay)' : '한 번 더 누르면 초기화 (최고 기록은 유지)';
+              setTimeout(() => { if (armed && performance.now() - armed >= 3900) { armed = 0; label(); } }, 4000);
+              return;
+            }
+            armed = 0;
+            resetProgressForNewGame();
+            setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
+            setTimeout(() => location.reload(), 1200);
+          });
+        }
+      }
       document.getElementById('closeEndingCreditsBtn').addEventListener('click', () => {
         SoundStudio.unlock();
         closeGrandEndingCreditsModal();

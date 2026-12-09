@@ -93,8 +93,18 @@
       },
 
       // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
+      _localNewGame() { try { return parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0; } catch (e) { return 0; } },
+
       _merge(d) {
         if (!d) return;
+        // A newer "new game" on either side wins: older tour progress is not merged back in.
+        const cRun = d.newGameAt || 0, lRun = this._localNewGame();
+        if (cRun < lRun) d = { records: d.records };
+        else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
+          resetProgressForNewGame();
+          try { localStorage.setItem('globerun_newgame_at', String(cRun)); } catch (e) {}
+          this.newGameAt = cRun;
+        }
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
         const sp = d.special || {};
@@ -137,6 +147,7 @@
           records: app.records,
           lockedNext: app.lockedNextCityId || null,
           training,
+          newGameAt: this.newGameAt || this._localNewGame(),
           lang: app.lang,
           mount: app.mountId,
           name: (this.user && this.user.displayName) || '',
