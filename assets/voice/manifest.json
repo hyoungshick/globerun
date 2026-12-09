@@ -707,5 +707,12 @@
       "ko": "다음 레이스에서 다시 만나요.",
       "dur": 1.54
     }
+  ],
+  "tut_dodge": [
+    {
+      "en": "Tap one direction twice, quick! Roll out of the way.",
+      "ko": "한쪽 방향을 빠르게 두 번! 옆으로 굴러서 피해요.",
+      "dur": 3.07
+    }
   ]
 }

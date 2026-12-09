@@ -258,6 +258,7 @@ const CORE_ASSETS = [
   "./assets/voice/title_0.mp3",
   "./assets/voice/tut_dash2_0.mp3",
   "./assets/voice/tut_dash_0.mp3",
+  "./assets/voice/tut_dodge_0.mp3",
   "./assets/voice/tut_done_0.mp3",
   "./assets/voice/tut_gas_0.mp3",
   "./assets/voice/tut_jump_0.mp3",
