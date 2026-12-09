@@ -1,0 +1,29 @@
+# Google Play feature graphic brief (for Gemini)
+
+Size: 1024 x 500 px, PNG/JPEG, no transparency. Keep the logo and key characters inside the central 900 x 420 area.
+
+## Message
+One look should say: real world cities, rebuilt from real maps, running on their live local time and weather, where a hero chases landmark monsters.
+
+## Composition
+- Split the wide frame into 2 or 3 city slices that blend into each other with diagonal light seams, left to right:
+  1. Seoul at night: Gwanghwamun gate, neon street, light rain on the asphalt.
+  2. Paris at golden hour: Eiffel Tower, warm sunset sky.
+  3. London in a downpour or Tokyo at noon: Big Ben or Tokyo Tower, clear contrast with slice 1.
+- Each slice shows a city block seen from slightly above, like a 3D map: real street grid, toy-like low-poly buildings, landmark in the back.
+- A small local-time chip in the corner of each slice (e.g. "SEOUL 21:40 🌧", "PARIS 18:10 ☀", "LONDON 13:05 🌧"). Small, not dominant.
+- Center: the hero (light-blue fennec fox with brass racing goggles, determined but cute, red open roadster with white stripe) drifting toward the right with speed lines and sparks.
+- Around: 3 or 4 boxy landmark monsters on wheels with angry slit eyes (a red-yellow horned truck, a red double-decker bus monster, an orange dome spider), fleeing and smashing debris.
+- Logo: "GLOBE RUN" in heavy rounded block letters, gold gradient (cream to yellow to orange) with a dark brown outline and warm glow, placed top-center or left-center. Same style as the in-game title.
+- Optional small red ribbon under the logo: "몬스터 추격 레이싱" (or "MONSTER CHASE" for English).
+
+## Style
+- Bright, saturated, glossy stylized 3D like top mobile racing games. Not photo-real, not flat clip art.
+- Avoid pure black or white backgrounds. Night slice uses deep blue and violet with neon, not black.
+- No other text. No "#1", "Best", "Free", store badges or prices (Google Play policy).
+- Do not show Antarctica, ice caves or the final boss (story twist).
+
+## Deliverables
+- docs/store/feature_graphic.png (with logo, KO ribbon)
+- docs/store/feature_graphic_en.png (same, EN ribbon)
+- docs/store/feature_graphic_bg.png (no text, for later edits)
