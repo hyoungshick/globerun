@@ -705,6 +705,9 @@
         const el = document.getElementById('titleIntro');
         el.classList.add('ti-title');
         this._titleHit();
+        // While the title waits for a tap, get the next step ready so the swoop into the globe stays smooth.
+        try { HQVoice.prefetch(['title']); } catch (e) {}
+        try { const sc = RenderFX.composer.passes[0].scene; renderer.compile(sc, camera); } catch (e) {}
       },
 
       // Long, soft-decaying impulse for the ident's lingering tail.
@@ -809,11 +812,12 @@
         const el = document.getElementById('titleIntro');
         el.classList.add('ti-out');
         window.removeEventListener('keydown', this._go);
+        setTimeout(() => { el.classList.add('hidden'); }, 750);
+        // The lobby panels fade in once the camera has landed, not in the middle of the swoop.
         setTimeout(() => {
-          el.classList.add('hidden');
           document.getElementById('globeLobbyUI').classList.remove('lobby-veiled');
           document.getElementById('globeLobbyUI').classList.add('lobby-reveal');
-        }, 900);
+        }, 1450);
         setTimeout(() => { this.active = false; this.done = true; }, 1700);
       },
 
@@ -826,7 +830,8 @@
       camera(rawDt) {
         if (!this.active) return;
         if (this.stage === 3) {
-          this.swoop = Math.min(1, this.swoop + rawDt / 1.6);
+          // A slow frame slows the swoop a little instead of making the camera jump.
+          this.swoop = Math.min(1, this.swoop + Math.min(rawDt, 1 / 30) / 1.6);
           const e = 1 - Math.pow(1 - this.swoop, 3);
           camera.position.set(-18 * (1 - e), 2 + 14 * (1 - e), 58 + 48 * (1 - e));
           camera.lookAt(5 * e, 0, 0);
