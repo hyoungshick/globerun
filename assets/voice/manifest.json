@@ -422,14 +422,14 @@
   {
    "en": "Welcome to Seoul, Gwanghwamun. Take a short drive.",
    "ko": "서울 광화문에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 3.43
+   "dur": 4.34
   }
  ],
  "arrive_busan-haeundae": [
   {
    "en": "Welcome to Busan, Haeundae. Take a short drive.",
    "ko": "부산 해운대에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 3.6
+   "dur": 3.65
   }
  ],
  "arrive_tokyo-minato": [
@@ -443,7 +443,7 @@
   {
    "en": "Welcome to Shanghai, the Bund. Take a short drive.",
    "ko": "상하이 와이탄에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 4.18
+   "dur": 4.68
   }
  ],
  "arrive_singapore-marina": [
@@ -471,7 +471,7 @@
   {
    "en": "Welcome to Cairo, Giza. Take a short drive.",
    "ko": "카이로 기자에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 3.53
+   "dur": 3.77
   }
  ],
  "arrive_cape-town": [
@@ -520,7 +520,7 @@
   {
    "en": "Welcome to Rio de Janeiro. Take a short drive.",
    "ko": "리우데자네이루에 도착했습니다. 잠시 드라이브를 즐기세요.",
-   "dur": 3.0
+   "dur": 3.96
   }
  ],
  "tut_skill2": [
