@@ -930,8 +930,15 @@
         root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
-        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
+        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '') + this._partsLine(id, en);
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
+      },
+
+      // Fitted parts: shared slots plus this mount's core.
+      _partsLine(id, en) {
+        if (typeof Parts === 'undefined' || !Parts.open()) return '';
+        const dots = (n, max) => '●'.repeat(n) + '○'.repeat(max - n);
+        return `<small class="mp-perk">🔧 ${en ? 'Parts' : '파츠'} 🔥${dots(Parts.lv('engine'), 3)} 🛡️${dots(Parts.lv('body'), 3)} 🔱${dots(Parts.lv('ram'), 3)} 💠${dots(Parts.core(id), 2)}</small>`;
       },
 
       onKey(code) {

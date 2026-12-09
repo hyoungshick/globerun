@@ -15,11 +15,14 @@
 
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
+      // Onboarding cushion for the first three cities (0, 1, 2 cleared), fading out over the next two.
+      early(step) { return [0.68, 0.68, 0.64, 0.8, 0.92][Math.max(0, step | 0)] || 1; },
       forStep(step) {
         const s = Math.max(0, step | 0);
         const k = Math.min(1, s / 12);
         const ease = k * k * (3 - 2 * k);
-        return {
+        const a = this.early(s);
+        return this._cushion(a, {
           step: s,
           k: ease,
           trafficUrban: Math.round(13 + 17 * ease),
@@ -33,7 +36,21 @@
           weaponCdMult: 1.45 - 0.18 * ease,
           bossDodgeMult: 0.86 + 0.12 * ease,
           bossSpeedMult: 0.85 + 0.12 * ease
-        };
+        });
+      },
+      _cushion(a, d) {
+        if (a >= 1) return d;
+        return Object.assign(d, {
+          early: a,
+          bossHpMult: d.bossHpMult * a,
+          bossSpeedMult: d.bossSpeedMult * (0.72 + 0.28 * a),
+          bossDodgeMult: d.bossDodgeMult * a,
+          bossMoveCd: d.bossMoveCd / a,
+          weaponCdMult: d.weaponCdMult / a,
+          trafficUrban: Math.round(d.trafficUrban * (0.55 + 0.45 * a)),
+          trafficRural: Math.round(d.trafficRural * (0.55 + 0.45 * a)),
+          yieldChance: Math.min(0.98, d.yieldChance + (1 - a) * 0.2)
+        });
       },
       current() {
         const d = this.forStep((typeof app !== 'undefined' && app.currentStageStep) || 0);
