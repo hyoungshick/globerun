@@ -183,6 +183,16 @@
       return city.name.split('·')[0];
     }
 
+    // City name only (no landmark), for the compact city chips.
+    function getCityShortName(city) {
+      if (!city) return '';
+      if (app.lang === 'en') {
+        const full = { 'nyc-manhattan': 'New York', 'san-francisco-gg': 'San Francisco', 'cape-town': 'Cape Town', 'rio-copacabana': 'Rio' }[city.id];
+        return full || String(city.nameEn || city.name).split(' ')[0];
+      }
+      return String(city.name).split(/[ ·]/)[0];
+    }
+
     function getBossDisplayName(spec) {
       if (!spec) return '';
       return app.lang === 'en' ? (spec.nameEn || spec.name) : spec.name;
@@ -303,7 +313,7 @@
                 data-tip-ko="${c.flag} ${c.name}${locked ? ' (격파 완료, 선택 불가)' : ' 클릭하여 선택'}"
                 data-tip-en="${c.flag} ${c.nameEn || c.name}${locked ? ' (Cleared, locked)' : ' Click to select'}"
                 class="city-chip ${locked ? 'chip-locked' : ''} ${app.activeCity && app.activeCity.id === c.id ? 'active' : ''} rounded-xl px-2.5 py-1 text-xs font-black shrink-0">
-          ${c.flag} ${getCityDisplayName(c)}${clearedMark}
+          ${c.flag} ${getCityShortName(c)}${clearedMark}
         </button>`;
       }).join('');
       chipsRow.querySelectorAll('.city-chip').forEach((btn) => {
@@ -1145,6 +1155,12 @@
     }
 
     function refreshLobbyBestLabel() {
+      const goals = document.getElementById('lobbyStarGoals');
+      if (goals && app.activeCity) {
+        const got = (app.cityStars || {})[app.activeCity.id] || 0, en = app.lang === 'en';
+        const items = [[1, en ? 'Clear' : '격파'], [2, en ? 'Half ❤️' : '하트 절반'], [3, en ? 'No damage' : '무피해']];
+        goals.innerHTML = items.map(([n, t]) => `<span class="${got >= n ? 'text-amber-600' : 'text-amber-950/35'}">${'★'.repeat(n)} ${t}</span>`).join('');
+      }
       const best = app.records[currentStageKey()];
       document.getElementById('selectedBestRecord').textContent = (isFinite(best) && best > 0) ? fmtSec(best) : '--:--.--';
       const hudBest = document.getElementById('hudBestTime');

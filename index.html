@@ -453,12 +453,19 @@
     #garageBtn { min-width: 74px; }
     #garageBtn.locked { filter: grayscale(0.9) brightness(0.8); }
     #garageBtn.can-buy { animation: garagePulse 1.4s ease-in-out infinite; }
-    #garageBtn .garage-stars { font-size: 11px; color: #451a03; }
-    #garageBtn.can-buy .garage-stars { color: #7f1d1d; }
+    #garageBtn .garage-stars { font-size: 12px; color: #451a03; text-shadow: 0 1px 0 rgba(255,255,255,0.5); }
+    #garageBtn.can-buy .garage-stars { color: #451a03; }
     @keyframes garagePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(250,204,21,0.0), 0 4px 0 #92400e; } 50% { box-shadow: 0 0 0 6px rgba(250,204,21,0.45), 0 4px 0 #92400e; } }
-    #garageHint { position: fixed; z-index: 70; pointer-events: none; padding: 8px 14px; border-radius: 14px; background: #fef3c7; color: #451a03; font-family: 'Black Han Sans', sans-serif; font-size: 15px; box-shadow: 0 6px 18px rgba(0,0,0,0.4); border: 3px solid #f59e0b; animation: garageHint 1s ease-in-out infinite alternate; }
-    #garageHint::after { content: ''; position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); border: 8px solid transparent; border-top-color: #f59e0b; }
-    @keyframes garageHint { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+    #garageBtn { position: relative; }
+    #garageBtn.garage-new::after { content: 'NEW'; position: absolute; top: 3px; right: 3px; padding: 1px 6px; border-radius: 999px; background: #ef4444; color: #fff; font: 900 10px/1.4 'Black Han Sans', sans-serif; box-shadow: 0 2px 0 #7f1d1d; animation: garageNew 0.9s ease-in-out infinite alternate; }
+    @keyframes garageNew { from { transform: scale(1); } to { transform: scale(1.15); } }
+    /* City chips: no visible scrollbar; the arrows and swipe scroll the row. */
+    #cityChipsRow { scrollbar-width: none; }
+    #cityChipsRow::-webkit-scrollbar { display: none; }
+    /* Bottom row spans the panel like the chip row above: garage on the left, START fills the rest. */
+    #lobbyMountGrid { justify-content: stretch !important; }
+    #lobbyMountGrid #garageBtn { flex: 0 0 auto; min-width: 96px; }
+    #lobbyMountGrid #launchOpenWorldBtn { flex: 1 1 auto; }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
     #shopModal.hidden { display: none; }
@@ -915,6 +922,7 @@
             <span class="font-arcade text-xs text-amber-950 flex items-center gap-1"><span class="icon-pop">⭐</span> <span id="uiBestLabel">BEST</span></span>
             <span id="selectedBestRecord" class="font-arcade text-sm text-amber-950 bg-amber-200 border-2 border-amber-800/40 px-2.5 py-0.5 rounded-full">--:--.--</span>
           </div>
+          <div id="lobbyStarGoals" class="mt-1 px-1 flex items-center justify-between text-[10px] font-black"></div>
 
           <div id="osmLoadingBanner" class="hidden mt-2 red-ribbon rounded-xl px-2.5 py-1 text-[11px] font-arcade text-center">
             🛰️ LOADING...
@@ -11796,11 +11804,14 @@
 
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
+      // Onboarding cushion for the first three cities (0, 1, 2 cleared), fading out over the next two.
+      early(step) { return [0.68, 0.68, 0.64, 0.8, 0.92][Math.max(0, step | 0)] || 1; },
       forStep(step) {
         const s = Math.max(0, step | 0);
         const k = Math.min(1, s / 12);
         const ease = k * k * (3 - 2 * k);
-        return {
+        const a = this.early(s);
+        return this._cushion(a, {
           step: s,
           k: ease,
           trafficUrban: Math.round(13 + 17 * ease),
@@ -11814,7 +11825,21 @@
           weaponCdMult: 1.45 - 0.18 * ease,
           bossDodgeMult: 0.86 + 0.12 * ease,
           bossSpeedMult: 0.85 + 0.12 * ease
-        };
+        });
+      },
+      _cushion(a, d) {
+        if (a >= 1) return d;
+        return Object.assign(d, {
+          early: a,
+          bossHpMult: d.bossHpMult * a,
+          bossSpeedMult: d.bossSpeedMult * (0.72 + 0.28 * a),
+          bossDodgeMult: d.bossDodgeMult * a,
+          bossMoveCd: d.bossMoveCd / a,
+          weaponCdMult: d.weaponCdMult / a,
+          trafficUrban: Math.round(d.trafficUrban * (0.55 + 0.45 * a)),
+          trafficRural: Math.round(d.trafficRural * (0.55 + 0.45 * a)),
+          yieldChance: Math.min(0.98, d.yieldChance + (1 - a) * 0.2)
+        });
       },
       current() {
         const d = this.forStep((typeof app !== 'undefined' && app.currentStageStep) || 0);
@@ -14840,8 +14865,15 @@
         root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
-        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '');
+        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '') + this._partsLine(id, en);
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
+      },
+
+      // Fitted parts: shared slots plus this mount's core.
+      _partsLine(id, en) {
+        if (typeof Parts === 'undefined' || !Parts.open()) return '';
+        const dots = (n, max) => '●'.repeat(n) + '○'.repeat(max - n);
+        return `<small class="mp-perk">🔧 ${en ? 'Parts' : '파츠'} 🔥${dots(Parts.lv('engine'), 3)} 🛡️${dots(Parts.lv('body'), 3)} 🔱${dots(Parts.lv('ram'), 3)} 💠${dots(Parts.core(id), 2)}</small>`;
       },
 
       onKey(code) {
@@ -16697,25 +16729,11 @@
         const core = Object.keys(PART_CORES).some((m) => Parts.core(m) < 2 && bal >= PART_CORES[m].prices[Parts.core(m)]);
         return slot || core;
       },
-      // One-time pointer to the garage the first time it opens up on the globe.
+      // First time parts are affordable: a NEW badge on the garage button (no floating bubble).
       maybeGuide() {
         let seen = false; try { seen = localStorage.getItem('globerun_garage_hint') === '1'; } catch (e) {}
         const b = document.getElementById('garageBtn');
-        const old = document.getElementById('garageHint');
-        // Only on the plain globe lobby: never over the title screen, a story scene or any open card.
-        const ti = document.getElementById('titleIntro'), lobby = document.getElementById('globeLobbyUI');
-        const shown = (id) => { const el = document.getElementById(id); return !!el && !el.classList.contains('hidden') && el.offsetParent !== null; };
-        const covered = (ti && !ti.classList.contains('hidden')) || (lobby && lobby.classList.contains('lobby-veiled')) ||
-          ['storyPlayer', 'shopModal', 'conquestModal', 'optionsModal', 'stageFinishModal', 'grandEndingCreditsModal', 'coachOverlay'].some(shown);
-        if (seen || !b || app.mode !== 'globe' || covered || !Parts.open() || !this.canBuyAny() || b.offsetParent === null) { if (old) old.remove(); return; }
-        const r = b.getBoundingClientRect();
-        if (!r.width) return;
-        const h = old || document.createElement('div');
-        h.id = 'garageHint';
-        h.textContent = app.lang === 'en' ? 'The garage is open! Spend your stars on parts' : '정비소가 열렸어요! 별로 파츠를 사세요';
-        if (!old) document.body.appendChild(h);
-        h.style.left = Math.max(8, r.left + r.width / 2 - h.offsetWidth / 2) + 'px';
-        h.style.top = (r.top - h.offsetHeight - 14) + 'px';
+        if (b) b.classList.toggle('garage-new', !seen && Parts.open() && this.canBuyAny());
       },
 
       open() {
@@ -16726,7 +16744,7 @@
         }
         this.mountId = app.mountId || 'car';
         try { localStorage.setItem('globerun_garage_hint', '1'); } catch (e) {}
-        const hint = document.getElementById('garageHint'); if (hint) hint.remove();
+        const gb = document.getElementById('garageBtn'); if (gb) gb.classList.remove('garage-new');
         document.getElementById('shopModal').classList.remove('hidden');
         this.render();
         this._startPreview();
@@ -16851,7 +16869,6 @@
         this._cam.lookAt(0, hgt * 0.45, 0);
       }
     };
-    setInterval(() => { try { if (typeof app !== 'undefined' && app.mode === 'globe') StarShop.maybeGuide(); } catch (e) {} }, 800);
 
     // Generated by tools/story/export_js.py from tools/story/story_lines.py. Do not edit by hand.
     const STORY_SCENES = {
@@ -17837,11 +17854,11 @@
         if (!t || t !== MONSTER_TYPES.assault || !b.life || b.practice || app.phase !== 'chase') return false;
         const L = b.life;
         if (!L.charge) {
-          L.chargeCd = (L.chargeCd == null ? 9 : L.chargeCd) - dt;
+          L.chargeCd = (L.chargeCd == null ? 9 / StageDifficulty.early(app.currentStageStep || 0) : L.chargeCd) - dt;
           const ok = L.chargeCd <= 0 && b.stunTimer <= 0 && !L.move && !L.tele && distToPlayer > 14 && distToPlayer < 60 && app.mode === 'driving' && !(this.trapT > 0) && !(this.spinT > 0);
           if (!ok) return false;
           const ease = Math.min(1, (app.currentStageStep || 0) / 14);
-          L.chargeCd = 13 - ease * 3 + Math.random() * 3;
+          L.chargeCd = (13 - ease * 3 + Math.random() * 3) / StageDifficulty.early(app.currentStageStep || 0);
           const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz) || 1;
           L.charge = { phase: 'aim', t: 0.95, ux: dx / d, uz: dz / d, len: Math.min(70, d + 18), done: 0, hit: false };
           const line = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
@@ -18098,6 +18115,16 @@
       return city.name.split('·')[0];
     }
 
+    // City name only (no landmark), for the compact city chips.
+    function getCityShortName(city) {
+      if (!city) return '';
+      if (app.lang === 'en') {
+        const full = { 'nyc-manhattan': 'New York', 'san-francisco-gg': 'San Francisco', 'cape-town': 'Cape Town', 'rio-copacabana': 'Rio' }[city.id];
+        return full || String(city.nameEn || city.name).split(' ')[0];
+      }
+      return String(city.name).split(/[ ·]/)[0];
+    }
+
     function getBossDisplayName(spec) {
       if (!spec) return '';
       return app.lang === 'en' ? (spec.nameEn || spec.name) : spec.name;
@@ -18218,7 +18245,7 @@
                 data-tip-ko="${c.flag} ${c.name}${locked ? ' (격파 완료, 선택 불가)' : ' 클릭하여 선택'}"
                 data-tip-en="${c.flag} ${c.nameEn || c.name}${locked ? ' (Cleared, locked)' : ' Click to select'}"
                 class="city-chip ${locked ? 'chip-locked' : ''} ${app.activeCity && app.activeCity.id === c.id ? 'active' : ''} rounded-xl px-2.5 py-1 text-xs font-black shrink-0">
-          ${c.flag} ${getCityDisplayName(c)}${clearedMark}
+          ${c.flag} ${getCityShortName(c)}${clearedMark}
         </button>`;
       }).join('');
       chipsRow.querySelectorAll('.city-chip').forEach((btn) => {
@@ -19060,6 +19087,12 @@
     }
 
     function refreshLobbyBestLabel() {
+      const goals = document.getElementById('lobbyStarGoals');
+      if (goals && app.activeCity) {
+        const got = (app.cityStars || {})[app.activeCity.id] || 0, en = app.lang === 'en';
+        const items = [[1, en ? 'Clear' : '격파'], [2, en ? 'Half ❤️' : '하트 절반'], [3, en ? 'No damage' : '무피해']];
+        goals.innerHTML = items.map(([n, t]) => `<span class="${got >= n ? 'text-amber-600' : 'text-amber-950/35'}">${'★'.repeat(n)} ${t}</span>`).join('');
+      }
       const best = app.records[currentStageKey()];
       document.getElementById('selectedBestRecord').textContent = (isFinite(best) && best > 0) ? fmtSec(best) : '--:--.--';
       const hudBest = document.getElementById('hudBestTime');

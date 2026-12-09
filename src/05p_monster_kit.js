@@ -294,11 +294,11 @@
         if (!t || t !== MONSTER_TYPES.assault || !b.life || b.practice || app.phase !== 'chase') return false;
         const L = b.life;
         if (!L.charge) {
-          L.chargeCd = (L.chargeCd == null ? 9 : L.chargeCd) - dt;
+          L.chargeCd = (L.chargeCd == null ? 9 / StageDifficulty.early(app.currentStageStep || 0) : L.chargeCd) - dt;
           const ok = L.chargeCd <= 0 && b.stunTimer <= 0 && !L.move && !L.tele && distToPlayer > 14 && distToPlayer < 60 && app.mode === 'driving' && !(this.trapT > 0) && !(this.spinT > 0);
           if (!ok) return false;
           const ease = Math.min(1, (app.currentStageStep || 0) / 14);
-          L.chargeCd = 13 - ease * 3 + Math.random() * 3;
+          L.chargeCd = (13 - ease * 3 + Math.random() * 3) / StageDifficulty.early(app.currentStageStep || 0);
           const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz) || 1;
           L.charge = { phase: 'aim', t: 0.95, ux: dx / d, uz: dz / d, len: Math.min(70, d + 18), done: 0, hit: false };
           const line = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));

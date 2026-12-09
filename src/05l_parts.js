@@ -326,25 +326,11 @@
         const core = Object.keys(PART_CORES).some((m) => Parts.core(m) < 2 && bal >= PART_CORES[m].prices[Parts.core(m)]);
         return slot || core;
       },
-      // One-time pointer to the garage the first time it opens up on the globe.
+      // First time parts are affordable: a NEW badge on the garage button (no floating bubble).
       maybeGuide() {
         let seen = false; try { seen = localStorage.getItem('globerun_garage_hint') === '1'; } catch (e) {}
         const b = document.getElementById('garageBtn');
-        const old = document.getElementById('garageHint');
-        // Only on the plain globe lobby: never over the title screen, a story scene or any open card.
-        const ti = document.getElementById('titleIntro'), lobby = document.getElementById('globeLobbyUI');
-        const shown = (id) => { const el = document.getElementById(id); return !!el && !el.classList.contains('hidden') && el.offsetParent !== null; };
-        const covered = (ti && !ti.classList.contains('hidden')) || (lobby && lobby.classList.contains('lobby-veiled')) ||
-          ['storyPlayer', 'shopModal', 'conquestModal', 'optionsModal', 'stageFinishModal', 'grandEndingCreditsModal', 'coachOverlay'].some(shown);
-        if (seen || !b || app.mode !== 'globe' || covered || !Parts.open() || !this.canBuyAny() || b.offsetParent === null) { if (old) old.remove(); return; }
-        const r = b.getBoundingClientRect();
-        if (!r.width) return;
-        const h = old || document.createElement('div');
-        h.id = 'garageHint';
-        h.textContent = app.lang === 'en' ? 'The garage is open! Spend your stars on parts' : '정비소가 열렸어요! 별로 파츠를 사세요';
-        if (!old) document.body.appendChild(h);
-        h.style.left = Math.max(8, r.left + r.width / 2 - h.offsetWidth / 2) + 'px';
-        h.style.top = (r.top - h.offsetHeight - 14) + 'px';
+        if (b) b.classList.toggle('garage-new', !seen && Parts.open() && this.canBuyAny());
       },
 
       open() {
@@ -355,7 +341,7 @@
         }
         this.mountId = app.mountId || 'car';
         try { localStorage.setItem('globerun_garage_hint', '1'); } catch (e) {}
-        const hint = document.getElementById('garageHint'); if (hint) hint.remove();
+        const gb = document.getElementById('garageBtn'); if (gb) gb.classList.remove('garage-new');
         document.getElementById('shopModal').classList.remove('hidden');
         this.render();
         this._startPreview();
@@ -480,5 +466,4 @@
         this._cam.lookAt(0, hgt * 0.45, 0);
       }
     };
-    setInterval(() => { try { if (typeof app !== 'undefined' && app.mode === 'globe') StarShop.maybeGuide(); } catch (e) {} }, 800);
 

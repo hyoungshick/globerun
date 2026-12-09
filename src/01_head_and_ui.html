@@ -453,12 +453,19 @@
     #garageBtn { min-width: 74px; }
     #garageBtn.locked { filter: grayscale(0.9) brightness(0.8); }
     #garageBtn.can-buy { animation: garagePulse 1.4s ease-in-out infinite; }
-    #garageBtn .garage-stars { font-size: 11px; color: #451a03; }
-    #garageBtn.can-buy .garage-stars { color: #7f1d1d; }
+    #garageBtn .garage-stars { font-size: 12px; color: #451a03; text-shadow: 0 1px 0 rgba(255,255,255,0.5); }
+    #garageBtn.can-buy .garage-stars { color: #451a03; }
     @keyframes garagePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(250,204,21,0.0), 0 4px 0 #92400e; } 50% { box-shadow: 0 0 0 6px rgba(250,204,21,0.45), 0 4px 0 #92400e; } }
-    #garageHint { position: fixed; z-index: 70; pointer-events: none; padding: 8px 14px; border-radius: 14px; background: #fef3c7; color: #451a03; font-family: 'Black Han Sans', sans-serif; font-size: 15px; box-shadow: 0 6px 18px rgba(0,0,0,0.4); border: 3px solid #f59e0b; animation: garageHint 1s ease-in-out infinite alternate; }
-    #garageHint::after { content: ''; position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); border: 8px solid transparent; border-top-color: #f59e0b; }
-    @keyframes garageHint { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+    #garageBtn { position: relative; }
+    #garageBtn.garage-new::after { content: 'NEW'; position: absolute; top: 3px; right: 3px; padding: 1px 6px; border-radius: 999px; background: #ef4444; color: #fff; font: 900 10px/1.4 'Black Han Sans', sans-serif; box-shadow: 0 2px 0 #7f1d1d; animation: garageNew 0.9s ease-in-out infinite alternate; }
+    @keyframes garageNew { from { transform: scale(1); } to { transform: scale(1.15); } }
+    /* City chips: no visible scrollbar; the arrows and swipe scroll the row. */
+    #cityChipsRow { scrollbar-width: none; }
+    #cityChipsRow::-webkit-scrollbar { display: none; }
+    /* Bottom row spans the panel like the chip row above: garage on the left, START fills the rest. */
+    #lobbyMountGrid { justify-content: stretch !important; }
+    #lobbyMountGrid #garageBtn { flex: 0 0 auto; min-width: 96px; }
+    #lobbyMountGrid #launchOpenWorldBtn { flex: 1 1 auto; }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
     #shopModal.hidden { display: none; }
@@ -895,6 +902,7 @@
             <span class="font-arcade text-xs text-amber-950 flex items-center gap-1"><span class="icon-pop">⭐</span> <span id="uiBestLabel">BEST</span></span>
             <span id="selectedBestRecord" class="font-arcade text-sm text-amber-950 bg-amber-200 border-2 border-amber-800/40 px-2.5 py-0.5 rounded-full">--:--.--</span>
           </div>
+          <div id="lobbyStarGoals" class="mt-1 px-1 flex items-center justify-between text-[10px] font-black"></div>
 
           <div id="osmLoadingBanner" class="hidden mt-2 red-ribbon rounded-xl px-2.5 py-1 text-[11px] font-arcade text-center">
             🛰️ LOADING...
