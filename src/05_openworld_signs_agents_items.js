@@ -87,48 +87,6 @@
       ];
     }
 
-    function drapeSatelliteGroundTiles(originLat, originLon, parentGroup) {
-      const zoom = 16;
-      const n = Math.pow(2, zoom);
-      const latRad = originLat * Math.PI / 180;
-      const centerTileX = Math.floor(((originLon + 180) / 360) * n);
-      const centerTileY = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
-
-      function tileToLatLon(tx, ty) {
-        const lon = (tx / n) * 360 - 180;
-        const m = Math.PI - (2 * Math.PI * ty) / n;
-        const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(m) - Math.exp(-m)));
-        return { lat, lon };
-      }
-
-      const loader = new THREE.TextureLoader();
-      loader.setCrossOrigin('anonymous');
-
-      for (let dx = -2; dx <= 2; dx++) {
-        for (let dy = -2; dy <= 2; dy++) {
-          const tx = centerTileX + dx, ty = centerTileY + dy;
-          const nw = tileToLatLon(tx, ty), se = tileToLatLon(tx + 1, ty + 1);
-          const pNW = projectLatLonMeters(nw.lat, nw.lon, originLat, originLon, true);
-          const pSE = projectLatLonMeters(se.lat, se.lon, originLat, originLon, true);
-          const w = Math.abs(pSE.x - pNW.x), h = Math.abs(pSE.z - pNW.z);
-          const ux = (pNW.x + pSE.x) * 0.5, uz = (pNW.z + pSE.z) * 0.5;
-          const rc = Math.cos(mapRotRad), rs = Math.sin(mapRotRad);
-          const cx = ux * rc + uz * rs, cz = -ux * rs + uz * rc;
-          const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
-          loader.load(url, (tex) => {
-            const tilePlane = new THREE.Mesh(
-              new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
-              new THREE.MeshStandardMaterial({ map: tex, roughness: 0.90, depthWrite: false })
-            );
-            tilePlane.renderOrder = -9; tilePlane.receiveShadow = true;
-            tilePlane.position.set(cx, -0.04, cz);
-            tilePlane.rotation.y = mapRotRad;
-            parentGroup.add(tilePlane);
-          }, undefined, () => {});
-        }
-      }
-    }
-
     // Training ground: a closed countryside circuit with a straight through the middle, no buildings.
     function buildTrainingGroundBlueprint(kind) {
       const nodes = [], rawEdges = [];
@@ -323,8 +281,8 @@
       return grp;
     }
 
-    // Real map data: first the copy baked into assets/osm/ (tools/osm/bake_osm.mjs, served from
-    // our own host), then the public Overpass mirrors raced in parallel as a fallback.
+    // Real map data baked into assets/osm/ by tools/osm/bake_osm.mjs (OpenStreetMap, ODbL).
+    // The game never queries a map service at runtime.
     async function fetchRealOsmOpenWorld(lat, lon, cityId) {
       if (cityId) {
         try {
@@ -339,25 +297,8 @@
           }
         } catch (err) {}
       }
-      const query = `[out:json][timeout:8];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|pedestrian"](around:740,${lat},${lon});way["building"](around:580,${lat},${lon}););out body geom 650;`;
-      const mirrors = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 9000);
-      try {
-        const els = await Promise.any(mirrors.map(async (m) => {
-          const res = await fetch(m, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: ctrl.signal });
-          if (!res.ok) throw new Error('status ' + res.status);
-          const json = await res.json();
-          if (json && Array.isArray(json.elements) && json.elements.length > 12) return json.elements;
-          throw new Error('empty');
-        }));
-        ctrl.abort();
-        return els;
-      } catch (err) {
-        return null;
-      } finally {
-        clearTimeout(timer);
-      }
+      // All cities ship with baked map data; without it the city falls back to its built-in layout.
+      return null;
     }
 
     // =========================================================================
@@ -1823,7 +1764,6 @@
       );
       baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
       cityWorldGroup.add(baseGround);
-      if (!city.noOsm) drapeSatelliteGroundTiles(city.lat, city.lon, cityWorldGroup);
       buildDistantHorizonPanorama(city, cityWorldGroup);
 
       const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.86 });
