@@ -3833,7 +3833,7 @@
             const en = app.lang === 'en';
             if (!armed || performance.now() - armed > 4000) {
               armed = performance.now();
-              ng.textContent = en ? 'Tap again: reset the tour (best times stay)' : '한 번 더 누르면 초기화 (최고 기록은 유지)';
+              ng.textContent = en ? 'Tap again to reset' : '한 번 더 누르면 초기화';
               setTimeout(() => { if (armed && performance.now() - armed >= 3900) { armed = 0; label(); } }, 4000);
               return;
             }
