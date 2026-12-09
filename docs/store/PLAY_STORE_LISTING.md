@@ -16,8 +16,8 @@
 
 ## 2. 간단한 설명 (80자)
 
-- KO: 세계 15개 도시를 부수는 랜드마크 괴물, 쫓아가서 들이받아라!
-- EN: Landmark monsters are wrecking 15 world cities. Chase them down and ram!
+- KO: 실제 지도로 만든 세계 15개 도시, 지금 그곳의 날씨와 낮밤 속에서 괴물을 쫓아라!
+- EN: 15 real-map cities with live local weather and day/night. Chase the monsters!
 
 ## 3. 자세한 설명
 
@@ -26,6 +26,10 @@
 서울의 광화문, 파리의 에펠탑, 런던의 빅벤. 도시의 상징물이 괴물이 되어 거리를 부수고 있습니다.
 
 오픈카, 자전거, 말, 하마, 공룡 중 하나를 골라 괴물을 쫓아가 들이받으세요. 제한 시간은 짧고, 괴물은 끝까지 도망칩니다.
+
+■ 진짜 도시, 지금 그 시각
+- 실제 지도 데이터(OpenStreetMap)로 도로와 건물 배치를 재현한 15개 도시를 달립니다.
+- 그 도시의 현재 시각과 날씨가 그대로 들어옵니다. 지금 서울이 밤이면 밤거리를, 런던에 비가 오면 빗속을 달립니다.
 
 ■ 쫓고, 피하고, 들이받는다
 - 점프로 장애물을 넘고, 대시로 따라잡고, 방향 두 번으로 공격을 굴러 피하세요.
@@ -52,6 +56,10 @@
 Gwanghwamun in Seoul, the Eiffel Tower, Big Ben. The landmarks of the world have turned into monsters and are tearing up their own streets.
 
 Pick a roadster, a bike, a horse, a hippo or a dinosaur, chase the monster down and ram it before the clock runs out.
+
+■ Real cities, right now
+- Streets and blocks rebuilt from real map data (OpenStreetMap) for all 15 cities.
+- Each city runs on its current local time and live weather. Night in Seoul means a night chase; rain in London means racing through the rain.
 
 ■ Chase, dodge, ram
 - Jump obstacles, dash to catch up, double-tap a direction to roll out of attacks.
