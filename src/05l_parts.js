@@ -331,7 +331,12 @@
         let seen = false; try { seen = localStorage.getItem('globerun_garage_hint') === '1'; } catch (e) {}
         const b = document.getElementById('garageBtn');
         const old = document.getElementById('garageHint');
-        if (seen || !b || app.mode !== 'globe' || !Parts.open() || !this.canBuyAny()) { if (old && seen) old.remove(); return; }
+        // Only on the plain globe lobby: never over the title screen, a story scene or any open card.
+        const ti = document.getElementById('titleIntro'), lobby = document.getElementById('globeLobbyUI');
+        const shown = (id) => { const el = document.getElementById(id); return !!el && !el.classList.contains('hidden') && el.offsetParent !== null; };
+        const covered = (ti && !ti.classList.contains('hidden')) || (lobby && lobby.classList.contains('lobby-veiled')) ||
+          ['storyPlayer', 'shopModal', 'conquestModal', 'optionsModal', 'stageFinishModal', 'grandEndingCreditsModal', 'coachOverlay'].some(shown);
+        if (seen || !b || app.mode !== 'globe' || covered || !Parts.open() || !this.canBuyAny() || b.offsetParent === null) { if (old) old.remove(); return; }
         const r = b.getBoundingClientRect();
         if (!r.width) return;
         const h = old || document.createElement('div');
@@ -475,3 +480,5 @@
         this._cam.lookAt(0, hgt * 0.45, 0);
       }
     };
+    setInterval(() => { try { if (typeof app !== 'undefined' && app.mode === 'globe') StarShop.maybeGuide(); } catch (e) {} }, 800);
+
