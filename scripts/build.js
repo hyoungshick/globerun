@@ -84,7 +84,13 @@ const precache = ['./', './index.html', './manifest.json', './firebase-config.js
   .concat(['vendor', 'assets'].filter((d) => fs.existsSync(path.join(root, d))).flatMap(listFiles).filter((f) => !/\.md$/.test(f) && !/^assets\/(osm|music)\//.test(f)).map((f) => './' + f));
 const swPath = path.join(root, 'sw.js');
 const swSrc = fs.readFileSync(swPath, 'utf8');
-const buildTag = require('crypto').createHash('sha1').update(html).digest('hex').slice(0, 10);
+// The cache name covers the page and every precached file, so a replaced asset with the same
+// name (a re-recorded voice clip, a redrawn picture) also reaches players who already have the game cached.
+const tagHash = require('crypto').createHash('sha1').update(html);
+precache.filter((f) => f.startsWith('./assets/') || f.startsWith('./vendor/')).forEach((f) => {
+  try { tagHash.update(f).update(fs.readFileSync(path.join(root, f.slice(2)))); } catch (e) {}
+});
+const buildTag = tagHash.digest('hex').slice(0, 10);
 const swOut = swSrc
   .replace(/const CACHE_NAME = '[^']*';/, `const CACHE_NAME = 'globerun-hersoft-${buildTag}';`)
   .replace(/const CORE_ASSETS = \[[\s\S]*?\];/, 'const CORE_ASSETS = ' + JSON.stringify(precache, null, 2) + ';');
