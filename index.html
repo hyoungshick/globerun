@@ -895,8 +895,8 @@
 
         <!-- Clean City Search (Unexplained API buttons removed!) -->
         <button id="worldTourProgressBtn" type="button" class="wood-subslot rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade text-amber-200 border border-amber-400/50 hover:brightness-110 transition"
-                data-tip-ko="코어 조각: 도시의 괴물을 쓰러뜨릴 때마다 하나씩 모여요. 15개를 모으면 남극으로!"
-                data-tip-en="Core shards: one from every monster you take down. Collect all 15, then go to Antarctica!">
+                data-tip-ko="코어 조각: 도시의 괴물을 쓰러뜨릴 때마다 하나씩 모여요."
+                data-tip-en="Core shards: one from every monster you take down.">
           <span class="icon-pop">💠</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
@@ -1474,6 +1474,7 @@
         <button id="optResumeBtn" type="button" class="luxury-start-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">RESUME</button>
         <button id="optRestartBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">RESTART</button>
         <button id="optExitBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">EXIT</button>
+        <button id="optNewGameBtn" type="button" class="wood-round-btn w-full py-2 rounded-2xl text-xs font-black text-amber-100">🔄 처음부터 다시</button>
       </div>
     </div>
   </div>
@@ -14083,7 +14084,7 @@
         if (this.cool[key] && now - this.cool[key] < (o.cd == null ? 5000 : o.cd)) return false;
         const voiceBusy = Math.max(this.busyUntil, SoundStudio.voiceBusyUntilMs || 0);
         if (prio < 2 && now < voiceBusy) return false;
-        if (SoundStudio.muted || !SoundStudio.sfxOn) { this.cool[key] = now; this._subtitle(key, 0); return true; }
+        if (SoundStudio.muted || !SoundStudio.sfxOn) { this.cool[key] = now; if (!o.noSub) this._subtitle(key, 0); return true; }
         SoundStudio.unlock();
         if (!SoundStudio.ctx) return false;
         const list = this.manifest[key];
@@ -14099,7 +14100,7 @@
           if (!buf || performance.now() - now > maxDelay) return;
           this._play(buf, prio, clip);
         });
-        this._subtitle(key, idx);
+        if (!o.noSub) this._subtitle(key, idx);
         return true;
       },
 
@@ -15042,7 +15043,7 @@
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
-        if (!Story.seen('opening')) { Story.playOnce('opening', () => TourStory.mission(() => launchDiveIntoCity())); return; }
+        if (!Story.seen('opening')) { Story.playOnce('opening', () => launchDiveIntoCity()); return; }
         await launchDiveIntoCity();
       },
 
@@ -15547,8 +15548,18 @@
       },
 
       // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
+      _localNewGame() { try { return parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0; } catch (e) { return 0; } },
+
       _merge(d) {
         if (!d) return;
+        // A newer "new game" on either side wins: older tour progress is not merged back in.
+        const cRun = d.newGameAt || 0, lRun = this._localNewGame();
+        if (cRun < lRun) d = { records: d.records };
+        else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
+          resetProgressForNewGame();
+          try { localStorage.setItem('globerun_newgame_at', String(cRun)); } catch (e) {}
+          this.newGameAt = cRun;
+        }
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
         const sp = d.special || {};
@@ -15591,6 +15602,7 @@
           records: app.records,
           lockedNext: app.lockedNextCityId || null,
           training,
+          newGameAt: this.newGameAt || this._localNewGame(),
           lang: app.lang,
           mount: app.mountId,
           name: (this.user && this.user.displayName) || '',
@@ -16007,6 +16019,7 @@
           this.spikes.push({ x, z, r: 4.2, t: 1.05 + i * 0.18, ring, ice: null, life: 0 });
         }
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 0.7 });
+        HQVoice.say('esc_spikes', { prio: 1, cd: 12000, maxDelay: 1200 });
       },
 
       _castRoar() {
@@ -16017,6 +16030,7 @@
         FXPool.spawnShockwave(b.x, 3, b.z, 0xbae6fd, 10);
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.5, rate: 0.75 });
         FXPool.addFloatingText(app.lang === 'en' ? '❄️ FROST ROAR!' : '❄️ 냉기 포효!', '#bae6fd');
+        HQVoice.say('esc_roar', { prio: 1, cd: 12000, maxDelay: 1200 });
       },
 
       _updateAttacks(dt, d, elapsed) {
@@ -16534,7 +16548,7 @@
         if (!c || c.isTutorial || c.isBonus || app.mode !== 'driving' || app.phase !== 'chase') return;
         if (this._hintAt && performance.now() - this._hintAt < 6000) return;
         const en = app.lang === 'en', touch = CoachTutorial.isTouch(), b = world.boss;
-        const show = (k, t, s, col) => { this._mark(k); this._hintAt = performance.now(); this.callout(t, s, col); };
+        const show = (k, t, s, col) => { this._mark(k); this._hintAt = performance.now(); this.callout(t, s, col); HQVoice.say('hint_' + k, { prio: 2, cd: 0, maxDelay: 2500, noSub: true }); };
         const d = b ? Math.hypot(b.x - app.px, b.z - app.pz) : 999;
         if (!this._seen('ram') && b && d < 60) return show('ram', en ? 'RAM IT!' : '들이받아!', en ? 'Drive straight into the monster' : '몬스터에 그대로 부딪히면 피해를 줘요', '#f97316');
         if (!this._seen('dash') && b && d < 45 && app.boostGauge >= 35) return show('dash', en ? 'DASH!' : '대시!', touch ? (en ? '🔴 tap twice and hold' : '🔴 두 번 누르고 꾹') : (en ? 'SPACE twice and hold' : 'SPACE 두 번 누르고 꾹'), '#38bdf8');
@@ -17853,6 +17867,7 @@
           if (!this._despShown) {
             this._despShown = true;
             FXPool.addFloatingText(app.lang === 'en' ? '😱 It is running for its life!' : '😱 몬스터가 필사적으로 도망친다!', '#f87171');
+            HQVoice.say('desperate', { prio: 2, cd: 0, maxDelay: 2000 });
           }
         }
         if (b.towT > 0) m *= 0.55;  // hooked by Nitro Tow
@@ -18214,8 +18229,8 @@
           if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: shot === 4 ? 0.55 : 0.18, rate: shot === 4 ? 0.5 : 0.8 });
           const cap = document.getElementById('duelCaption');
           if (cap) {
-            if (shot === 2) { cap.className = 'dc-line'; cap.textContent = en ? '"So you came. Then freeze."' : '"왔구나. 그렇다면 얼어붙어라."'; }
-            else if (shot === 4) { cap.className = 'dc-title'; cap.innerHTML = `<b>${en ? 'DUEL' : '결투'}</b><small>${en ? 'Ram only the red weak points' : '빨간 약점만 들이받아라'}</small>`; }
+            if (shot === 2) { cap.className = 'dc-line'; cap.textContent = en ? '"So you came. Then freeze."' : '"왔구나. 그렇다면 얼어붙어라."'; HQVoice.say('story_fn2', { prio: 2, cd: 0, maxDelay: 1500, noSub: true }); }
+            else if (shot === 4) { HQVoice.say('duel_start', { prio: 2, cd: 0, maxDelay: 1500, noSub: true }); cap.className = 'dc-title'; cap.innerHTML = `<b>${en ? 'DUEL' : '결투'}</b><small>${en ? 'Ram only the red weak points' : '빨간 약점만 들이받아라'}</small>`; }
             else { cap.className = ''; cap.textContent = ''; }
           }
         }
@@ -18407,6 +18422,7 @@
         if (!this._armorMsgAt || now - this._armorMsgAt > 2200) {
           this._armorMsgAt = now;
           FXPool.addFloatingText(app.lang === 'en' ? '🛡️ ARMOURED! Hit the RED spots' : '🛡️ 단단하다! 빨간 약점을 노려라', '#fca5a5');
+          HQVoice.say('duel_armor', { prio: 1, cd: 9000 });
         }
         return true;
       },
@@ -18426,6 +18442,7 @@
           if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(this.b, false);
           const left = this.wps.filter((w) => w.hp > 0).length;
           FXPool.addFloatingText(app.lang === 'en' ? `💥 WEAK POINT DOWN! ${left} left` : `💥 약점 파괴! 남은 약점 ${left}`, '#fca5a5');
+          HQVoice.say(left ? 'duel_break' : 'duel_allbroken', { prio: 2, cd: 0 });
         } else {
           // Still standing: the weak point slides to another spot, away from where you hit.
           const from = wp.anchor;
@@ -18435,12 +18452,14 @@
           const q = this._wpWorld(wp);
           FXPool.spawnBurst(q.x, q.y, q.z, 0xfca5a5, 14);
           FXPool.addFloatingText(app.lang === 'en' ? '↪ The weak point moved!' : '↪ 약점이 옮겨갔다!', '#fecaca');
+          HQVoice.say('duel_moved', { prio: 1, cd: 8000 });
         }
         this.pool = Math.max(0, this.wps.reduce((s, w) => s + Math.max(0, w.hp), 0));
         if (this.pool <= 0) {
           if (this.phase < 3) {
             this.phase++;
             FinalBossDirector._transform(this.b, this.phase);
+            setTimeout(() => HQVoice.say('duel_phase' + this.phase, { prio: 2, cd: 0, maxDelay: 2500 }), 900);
             this._spawnPhase(this.phase);
             this.state = 'recover'; this.st = 2.0;
           }
@@ -18534,7 +18553,7 @@
             }
             if (this.st <= 0) {
               this.state = 'recover'; this.st = this.lungeHit ? 0.9 : 1.9;
-              if (!this.lungeHit) FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! It is open, strike now!' : '💫 빗나감! 빈틈이다, 지금!', '#fde047');
+              if (!this.lungeHit) { FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! It is open, strike now!' : '💫 빗나감! 빈틈이다, 지금!', '#fde047'); HQVoice.say('duel_open', { prio: 2, cd: 6000 }); }
             }
           } else if (this.state === 'recover') {
             if (this.st <= 0) { this.state = 'stalk'; this.lungeCd = P.lungeCd * (0.8 + Math.random() * 0.4); }
@@ -18559,6 +18578,7 @@
         }
         cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
         FXPool.addFloatingText(app.lang === 'en' ? '⚠️ CHARGE!' : '⚠️ 돌진 준비!', '#f87171');
+        HQVoice.say('duel_charge', { prio: 1, cd: 10000 });
       },
       _hideAim() { if (this.aimLine) this.aimLine.visible = false; },
 
@@ -18614,10 +18634,9 @@
     };
     // =====================================================================================
     // TOUR STORY: keeps the story moving between the illustrated scenes.
-    //  - A mission card right after the opening: what the game is about, in one look.
     //  - Every conquered city gives back one Core shard (the lobby counter is the shard count).
     //  - After each new shard Echo radios a line on the globe; the Titan breaks in twice to
-    //    foreshadow the escape and the final duel. Counts that open a bonus stage are skipped
+    //    hint that something is watching, without saying where or what (the final is a twist). Counts that open a bonus stage are skipped
     //    because that stage's own story scene plays instead.
     // =====================================================================================
     const TourStory = {
@@ -18626,41 +18645,14 @@
         2: ['echo', 'Two shards. Every monster you stop gives a city its landmark back.', '조각 두 개. 괴물을 멈출 때마다 도시의 상징물이 제자리로 돌아와요.'],
         4: ['echo', 'The shards grow colder the more of them we hold. Keep moving.', '조각이 모일수록 점점 차가워져요. 멈추지 말아요.'],
         5: ['titan', '...Little racer. Gather my shards if you like. They will lead you to me.', '...작은 레이서여. 내 조각을 모아 보아라. 결국 그 조각이 너를 내게 데려올 것이다.'],
-        6: ['echo', 'That voice came from Antarctica. Whatever it is, it knows about you now.', '방금 그 목소리, 남극에서 왔어요. 그게 뭐든 이제 당신을 알아요.'],
-        8: ['echo', 'Eight shards. The signal from the south is getting stronger.', '조각 여덟 개. 남쪽에서 오는 신호가 점점 강해지고 있어요.'],
+        6: ['echo', "I couldn't trace that voice. Whatever it is, it knows about you now.", "그 목소리, 어디서 온 건지 추적이 안 돼요. 그게 뭐든 이제 당신을 알아요."],
+        8: ['echo', "Eight shards. They hum louder every time we add one.", "조각 여덟 개. 하나 모을 때마다 울림이 커져요."],
         9: ['titan', 'You are fast. I have seen enough. Soon I will come to see you myself.', '빠르구나. 충분히 지켜보았다. 곧 내가 직접 너를 보러 가겠다.'],
         10: ['echo', 'Racer, it is moving. Stay sharp out there.', '레이서, 그게 움직이기 시작했어요. 정신 바짝 차려요.'],
-        12: ['echo', 'You outran the Titan itself. Three more shards and we can face it.', '타이탄에게서 살아 돌아왔어요. 조각 세 개만 더 모으면 맞설 수 있어요.'],
+        12: ['echo', "You got away from that thing. Let's finish this before it comes back.", "그것에게서 빠져나왔어요. 다시 오기 전에 끝내요."],
         13: ['echo', 'Two left. The Core is almost whole again.', '두 개 남았어요. 코어가 거의 다 모였어요.'],
-        14: ['titan', 'One shard left. Come to the ice, racer. I will be waiting.', '조각 하나 남았구나. 얼음으로 오라, 레이서여. 기다리고 있겠다.'],
-        15: ['echo', 'All fifteen! The Core is whole. Next stop: Antarctica.', '열다섯 개 전부! 코어가 다 모였어요. 다음 목적지는 남극이에요.']
-      },
-
-      // After the opening: the goal in one card.
-      mission(done) {
-        const en = app.lang === 'en';
-        let el = document.getElementById('missionCard');
-        if (!el) { el = document.createElement('div'); el.id = 'missionCard'; document.body.appendChild(el); }
-        el.innerHTML = `
-          <div class="mc-box">
-            <div class="mc-kicker">${en ? 'MISSION' : '임무'}</div>
-            <div class="mc-row"><span class="mc-ico">🌍</span><span>${en ? 'A landmark monster is wrecking each of 15 cities' : '15개 도시마다 상징물 괴물이 날뛰고 있어요'}</span></div>
-            <div class="mc-row"><span class="mc-ico">💥</span><span>${en ? 'Chase it and ram it down before the clock runs out' : '제한 시간 안에 쫓아가 들이받아 쓰러뜨려요'}</span></div>
-            <div class="mc-row"><span class="mc-ico">💠</span><span>${en ? 'Each monster drops a Core shard: collect all 15' : '쓰러뜨리면 코어 조각 하나, 15개를 모아요'}</span></div>
-            <div class="mc-row"><span class="mc-ico">🧊</span><span>${en ? 'Then face the Cryo Titan in Antarctica' : '마지막엔 남극에서 크라이오 타이탄과 결투'}</span></div>
-            <div class="mc-go">${en ? 'TAP TO START ▶' : '터치해서 출격 ▶'}</div>
-          </div>`;
-        el.classList.remove('hidden'); el.classList.add('on');
-        let fired = false;
-        const go = () => {
-          if (fired) return; fired = true;
-          el.classList.remove('on');
-          setTimeout(() => el.classList.add('hidden'), 400);
-          window.removeEventListener('keydown', go);
-          if (done) done();
-        };
-        setTimeout(() => { el.addEventListener('pointerdown', go, { once: true }); window.addEventListener('keydown', go); }, 700);
-        setTimeout(go, 12000);
+        14: ['titan', "One shard left. Then you will see what you have been gathering them for.", "하나 남았구나. 그러면 알게 될 것이다. 네가 무엇을 위해 조각을 모았는지."],
+        15: ['echo', "All fifteen! The Core is whole... wait. Something is pulling the shards south. Hold on!", "열다섯 개 전부! 코어가 다... 잠깐, 뭔가 조각을 끌어당기고 있어요. 꽉 잡아요!"]
       },
 
       // A regular city was conquered for the first time.
@@ -18672,7 +18664,11 @@
         if (!n || app.mode !== 'globe') return;
         const L = this.LINES[n];
         if (!L) return;
-        setTimeout(() => { if (app.mode === 'globe') this.radio(L[0], app.lang === 'en' ? L[1] : L[2]); }, 900);
+        setTimeout(() => {
+          if (app.mode !== 'globe') return;
+          this.radio(L[0], app.lang === 'en' ? L[1] : L[2]);
+          HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
+        }, 900);
       },
 
       radio(who, text) {
@@ -18754,6 +18750,7 @@
         this.state = { t: 0, circles: [], next: 0.6 };
         const en = app.lang === 'en';
         if (typeof FirstRun !== 'undefined') FirstRun.callout(en ? def.en : def.ko, en ? def.subEn : def.subKo, '#fde047');
+        HQVoice.say('ev_' + app.activeCity.id, { prio: 2, cd: 0, maxDelay: 2500, noSub: true });
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.4, rate: 0.9 });
         if (def.kind === 'fog' || def.kind === 'rain') {
           const sc = RenderFX.composer.passes[0].scene;
@@ -18930,6 +18927,24 @@
         localStorage.setItem('globerun_stars_v1', JSON.stringify(app.cityStars || {}));
         if (app.lockedNextCityId) localStorage.setItem('globerun_locked_next_v8', app.lockedNextCityId);
       } catch (e) {}
+    }
+
+    // New game: clears the tour (cities, stars, parts, bonus stages, story) but keeps best times,
+    // training best, settings and the controls already learned. Also used after the ending.
+    // The time stamp travels with the cloud save so an older cloud copy cannot bring the old tour back.
+    function resetProgressForNewGame() {
+      const now = Date.now();
+      try {
+        localStorage.setItem('globerun_newgame_at', String(now));
+        const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
+        localStorage.setItem('globerun_clears', String(n));
+        ['globerun_cleared_v7', 'globerun_stars_v1', 'globerun_locked_next_v8', SpecialStages.KEY, Parts.KEY, Story.KEY, 'globerun_garage_hint'].forEach((k) => localStorage.removeItem(k));
+      } catch (e) {}
+      app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
+      SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
+      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 } };
+      if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
+      savePbRecords();
     }
 
     function countClearedWorldRegions() {
@@ -19421,6 +19436,8 @@
       document.getElementById('optSfxToggleBtn').textContent = (SoundStudio.sfxOn && !SoundStudio.muted) ? 'ON' : 'OFF';
       document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe');
       document.getElementById('optExitBtn').classList.toggle('hidden', app.mode === 'globe');
+      const ngb = document.getElementById('optNewGameBtn');
+      if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
       document.getElementById('optionsModal').classList.remove('hidden');
     }
@@ -19545,10 +19562,14 @@
       if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
       el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`;
       requestAnimationFrame(() => el.classList.add('on'));
+      setTimeout(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200);
       // Fade the ending music out under the card, then go back to the very first screen.
       const au = SoundStudio.endingAudioEl;
       if (au) { let v = au.volume; const fade = setInterval(() => { v = Math.max(0, v - 0.02); au.volume = v; if (v <= 0) clearInterval(fade); }, 120); }
-      try { if (typeof savePbRecords === 'function') savePbRecords(); if (typeof SpecialStages !== 'undefined') SpecialStages.save(); } catch (e) {}
+      try { savePbRecords(); } catch (e) {}
+      // The tour is complete: start the next one from scratch (best times stay).
+      try { resetProgressForNewGame(); } catch (e) {}
+      setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500);
       setTimeout(() => { location.reload(); }, 9000);
     }
 
@@ -22602,6 +22623,27 @@
       });
       document.getElementById('conquestCloseBtn').addEventListener('click', () => { SoundStudio.playUiTick(); document.getElementById('conquestModal').classList.add('hidden'); });
       document.getElementById('conquestModal').addEventListener('click', (e) => { if (e.target.id === 'conquestModal') e.currentTarget.classList.add('hidden'); });
+      {
+        const ng = document.getElementById('optNewGameBtn');
+        if (ng) {
+          let armed = 0;
+          const label = () => { ng.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; };
+          label();
+          ng.addEventListener('click', () => {
+            const en = app.lang === 'en';
+            if (!armed || performance.now() - armed > 4000) {
+              armed = performance.now();
+              ng.textContent = en ? 'Tap again: reset the tour (best times stay)' : '한 번 더 누르면 초기화 (최고 기록은 유지)';
+              setTimeout(() => { if (armed && performance.now() - armed >= 3900) { armed = 0; label(); } }, 4000);
+              return;
+            }
+            armed = 0;
+            resetProgressForNewGame();
+            setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
+            setTimeout(() => location.reload(), 1200);
+          });
+        }
+      }
       document.getElementById('closeEndingCreditsBtn').addEventListener('click', () => {
         SoundStudio.unlock();
         closeGrandEndingCreditsModal();

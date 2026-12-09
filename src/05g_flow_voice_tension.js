@@ -59,7 +59,7 @@
         if (this.cool[key] && now - this.cool[key] < (o.cd == null ? 5000 : o.cd)) return false;
         const voiceBusy = Math.max(this.busyUntil, SoundStudio.voiceBusyUntilMs || 0);
         if (prio < 2 && now < voiceBusy) return false;
-        if (SoundStudio.muted || !SoundStudio.sfxOn) { this.cool[key] = now; this._subtitle(key, 0); return true; }
+        if (SoundStudio.muted || !SoundStudio.sfxOn) { this.cool[key] = now; if (!o.noSub) this._subtitle(key, 0); return true; }
         SoundStudio.unlock();
         if (!SoundStudio.ctx) return false;
         const list = this.manifest[key];
@@ -75,7 +75,7 @@
           if (!buf || performance.now() - now > maxDelay) return;
           this._play(buf, prio, clip);
         });
-        this._subtitle(key, idx);
+        if (!o.noSub) this._subtitle(key, idx);
         return true;
       },
 
@@ -1018,7 +1018,7 @@
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
-        if (!Story.seen('opening')) { Story.playOnce('opening', () => TourStory.mission(() => launchDiveIntoCity())); return; }
+        if (!Story.seen('opening')) { Story.playOnce('opening', () => launchDiveIntoCity()); return; }
         await launchDiveIntoCity();
       },
 

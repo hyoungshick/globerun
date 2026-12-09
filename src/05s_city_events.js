@@ -60,6 +60,7 @@
         this.state = { t: 0, circles: [], next: 0.6 };
         const en = app.lang === 'en';
         if (typeof FirstRun !== 'undefined') FirstRun.callout(en ? def.en : def.ko, en ? def.subEn : def.subKo, '#fde047');
+        HQVoice.say('ev_' + app.activeCity.id, { prio: 2, cd: 0, maxDelay: 2500, noSub: true });
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.4, rate: 0.9 });
         if (def.kind === 'fog' || def.kind === 'rain') {
           const sc = RenderFX.composer.passes[0].scene;

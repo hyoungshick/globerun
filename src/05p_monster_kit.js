@@ -97,6 +97,7 @@
           if (!this._despShown) {
             this._despShown = true;
             FXPool.addFloatingText(app.lang === 'en' ? '😱 It is running for its life!' : '😱 몬스터가 필사적으로 도망친다!', '#f87171');
+            HQVoice.say('desperate', { prio: 2, cd: 0, maxDelay: 2000 });
           }
         }
         if (b.towT > 0) m *= 0.55;  // hooked by Nitro Tow
