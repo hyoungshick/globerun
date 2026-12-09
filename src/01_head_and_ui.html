@@ -405,6 +405,15 @@
     /* ---- Training run ---- */
     body.phase-training #hudBossCard, body.phase-training #topCountdownWrap > #topTimeNormalPill, body.phase-training #topRedUrgentStage,
     body.phase-training #coachOverlay, body.phase-training #openingSkillCue, body.phase-cruise #openingSkillCue { visibility: hidden; }
+    /* Training: a big arrow on the side to turn toward */
+    #tpSideArrow { display: none; position: fixed; top: 38%; z-index: 26; pointer-events: none; align-items: center; gap: 10px;
+      font-family: 'Black Han Sans', sans-serif; color: #fff; text-shadow: 0 3px 0 #0f172a, 0 0 18px rgba(56,189,248,.9); }
+    #tpSideArrow.on { display: flex; animation: tpArrowPulse 0.9s ease-in-out infinite; }
+    #tpSideArrow.left { left: 4vw; } #tpSideArrow.right { right: 4vw; }
+    #tpSideArrow b { font-size: 84px; line-height: 1; color: #fde047; }
+    #tpSideArrow span { font-size: 34px; letter-spacing: .06em; background: rgba(15,23,42,.6); padding: 4px 14px; border-radius: 14px; }
+    #tpSideArrow.left.on { --dx: -10px; } #tpSideArrow.right.on { --dx: 10px; }
+    @keyframes tpArrowPulse { 50% { transform: translateX(var(--dx)); opacity: .75; } }
     #trainingPanel { position: fixed; top: calc(max(0.5rem, env(safe-area-inset-top)) + 54px); left: 50%; transform: translateX(-50%); z-index: 27; pointer-events: auto;
       display: flex; align-items: center; gap: 8px; max-width: min(86vw, 560px); padding: 5px 8px 5px 6px; border-radius: 9999px;
       background: rgba(2,6,23,0.72); border: 1.5px solid rgba(110,231,183,0.55); box-shadow: 0 6px 18px rgba(0,0,0,0.35); color: #ecfdf5; transition: opacity 0.4s; }

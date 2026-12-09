@@ -388,7 +388,8 @@
       _lastSide: null, _lastSideAt: -1e9, perfectT: 0, dodgeT: 0, dodgeDir: 0, dodgeAngle: 0, _dodgePerfect: false,
       noteSteerPress(side) {
         const now = performance.now();
-        if (this._lastSide === side && now - this._lastSideAt <= 260) {
+        const win = (typeof TrainingRun !== 'undefined' && TrainingRun.active) ? 450 : 260;  // roomier while learning
+        if (this._lastSide === side && now - this._lastSideAt <= win) {
           this._lastSideAt = -1e9;
           this.dodge(side === 'left' ? 1 : -1);
           return;
@@ -407,7 +408,8 @@
       dodge(dir) {
         if (app.mode !== 'driving' || app.paused || app.phase === 'countdown' || app.phase === 'warning') return;
         if (this.dodgeT > 0) return;
-        if ((app.boostGauge || 0) < 10 || Math.abs(app.speed) < 4) { SoundStudio.playBoostEmptyClick(); return; }
+        const learning = typeof TrainingRun !== 'undefined' && TrainingRun.active;
+        if ((app.boostGauge || 0) < 10 || (Math.abs(app.speed) < 4 && !learning)) { SoundStudio.playBoostEmptyClick(); return; }
         app.boostGauge = Math.max(0, app.boostGauge - 10);
         this.dodgeT = 0.4; this.dodgeDir = dir; this.dodgeAngle = 0; this._dodgePerfect = false;
         const h = app.heading, lx = Math.cos(h), lz = -Math.sin(h);
