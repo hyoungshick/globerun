@@ -304,19 +304,24 @@
     // ESCAPE: the monster starts behind and follows the exact path the player drove (a trail of
     // breadcrumbs), so it always stays on the road and every shortcut the player finds counts.
     const BonusEscape = {
-      trail: [], pIdx: 0, pFrac: 0, stun: 0, lastDrop: 0,
+      // The Titan runs you down head-on (no trail to hide behind) and keeps attacking:
+      //  - ice spikes: red circles land on your predicted path, then erupt (jump or roll out),
+      //  - frost roar: an expanding ring that slows you if it catches you on the ground,
+      //  - a body slam if it reaches you (1 heart).
+      // It turns slower than you, so a sharp swerve buys a little room; a wall hit lets it close in.
+      stun: 0, hitCd: 0, spd: 0, spikes: [], roars: [], spikeCd: 0, roarCd: 0,
       subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
       introSound() { StageFlow._siren(); },
 
       setup(runner) {
         const b = runner.boss;
-        this.b = b; this.trail = []; this.pIdx = 0; this.pFrac = 0; this.stun = 0; this.hitCd = 0; this.spd = 0;
+        this.b = b; this.stun = 0; this.hitCd = 0; this.spd = 0;
+        this._clearFx();
+        this.spikeCd = 3.2; this.roarCd = 6.5;
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
-        // Trail starts 60 m behind the player along the start straight.
-        for (let d = 60; d >= 0; d -= 5) this.trail.push({ x: app.px - fx * d, z: app.pz - fz * d });
         if (b && b.mesh) {
           b.mesh.visible = true;
-          b.x = this.trail[0].x; b.z = this.trail[0].z; b.yaw = app.heading;
+          b.x = app.px - fx * 55; b.z = app.pz - fz * 55; b.yaw = app.heading;
           b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         }
         BonusRunner.setHud(this._hudHtml(55));
@@ -327,16 +332,92 @@
       },
       go() { SoundStudio.playBossNitroSurge && SoundStudio.playBossNitroSurge(); },
 
-      // Distance along the trail from the monster to the player.
-      _gap() {
-        let g = 0;
-        const tr = this.trail, i = this.pIdx;
-        if (i >= tr.length - 1) return 0;
-        const a = tr[i], b = tr[i + 1];
-        g += Math.hypot(b.x - a.x, b.z - a.z) * (1 - this.pFrac);
-        for (let k = i + 1; k < tr.length - 1; k++) g += Math.hypot(tr[k + 1].x - tr[k].x, tr[k + 1].z - tr[k].z);
-        const last = tr[tr.length - 1];
-        return g + Math.hypot(app.px - last.x, app.pz - last.z);
+      _clearFx() {
+        (this.spikes || []).forEach((k) => { if (k.ring && k.ring.parent) k.ring.parent.remove(k.ring); if (k.ice && k.ice.parent) k.ice.parent.remove(k.ice); });
+        (this.roars || []).forEach((r) => { if (r.mesh && r.mesh.parent) r.mesh.parent.remove(r.mesh); });
+        this.spikes = []; this.roars = [];
+      },
+
+      _safe() { return app.py > 0.7 || app.superDashTimer > 0 || app.hyperWarpTimer > 0 || app.invulnTimer > 0; },
+
+      // Three warning circles along where you will be in 0.9 s, 1.5 s and 2.1 s.
+      _castSpikes(late) {
+        const v = Math.max(8, Math.abs(app.speed)), h = app.heading;
+        const count = late ? 4 : 3;
+        for (let i = 0; i < count; i++) {
+          const t = 0.9 + i * 0.6, side = (Math.random() - 0.5) * 6;
+          const x = app.px + Math.sin(h) * v * t + Math.cos(h) * side, z = app.pz + Math.cos(h) * v * t - Math.sin(h) * side;
+          const ring = new THREE.Mesh(new THREE.RingGeometry(3.6, 4.6, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
+          ring.position.set(x, 0.12, z); cityWorldGroup.add(ring);
+          this.spikes.push({ x, z, r: 4.2, t: 1.05 + i * 0.18, ring, ice: null, life: 0 });
+        }
+        if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 0.7 });
+      },
+
+      _castRoar() {
+        const b = this.b;
+        const mesh = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+        mesh.position.set(b.x, 0.5, b.z); cityWorldGroup.add(mesh);
+        this.roars.push({ x: b.x, z: b.z, r: 2, hit: false, mesh });
+        FXPool.spawnShockwave(b.x, 3, b.z, 0xbae6fd, 10);
+        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.5, rate: 0.75 });
+        FXPool.addFloatingText(app.lang === 'en' ? '❄️ FROST ROAR!' : '❄️ 냉기 포효!', '#bae6fd');
+      },
+
+      _updateAttacks(dt, d, elapsed) {
+        const late = elapsed > app.stageMaxSec * 0.5;
+        // Ice spikes
+        this.spikeCd -= dt;
+        if (this.spikeCd <= 0 && elapsed > 2.5) { this._castSpikes(late); this.spikeCd = (late ? 3.4 : 4.6) + Math.random() * 1.2; }
+        for (let i = this.spikes.length - 1; i >= 0; i--) {
+          const k = this.spikes[i];
+          if (!k.ice) {
+            k.t -= dt;
+            k.ring.material.opacity = 0.45 + 0.4 * Math.abs(Math.sin(performance.now() * 0.02));
+            const sc = 0.7 + 0.3 * Math.max(0, 1 - k.t); k.ring.scale.setScalar(sc);
+            if (k.t <= 0) {
+              // Erupt
+              k.ring.visible = false;
+              k.ice = new THREE.Mesh(new THREE.ConeGeometry(1.6, 6, 6), new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0x38bdf8, emissiveIntensity: 0.35, transparent: true, opacity: 0.9, roughness: 0.1 }));
+              k.ice.position.set(k.x, 0, k.z); cityWorldGroup.add(k.ice);
+              FXPool.spawnBurst(k.x, 1.5, k.z, 0xe0f2fe, 16);
+              FXPool.spawnShockwave(k.x, 0.2, k.z, 0x7dd3fc, 5);
+              if (Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.6) {
+                if (MountSkills.dodging()) MountSkills.onDodged('spike');
+                else if (!this._safe()) {
+                  BonusRunner.hits++;
+                  PhysicsArena.losePlayerHearts(0.5, k.x, k.z, 0.5, true);
+                  app.speed *= 0.45;
+                  MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.8);
+                  ComicHit.show(app.px, 2.4, app.pz, 'small');
+                }
+              }
+            }
+          } else {
+            k.life += dt;
+            k.ice.position.y = Math.min(2.6, k.life * 14) - Math.max(0, k.life - 0.8) * 6;
+            k.ice.material.opacity = Math.max(0, 0.9 - Math.max(0, k.life - 0.6) * 1.5);
+            if (k.life > 1.3) { cityWorldGroup.remove(k.ice); cityWorldGroup.remove(k.ring); this.spikes.splice(i, 1); }
+          }
+        }
+        // Frost roar when it is close
+        this.roarCd -= dt;
+        if (this.roarCd <= 0 && d < 45 && elapsed > 4) { this._castRoar(); this.roarCd = (late ? 5.5 : 7.5) + Math.random() * 2; }
+        for (let i = this.roars.length - 1; i >= 0; i--) {
+          const r = this.roars[i];
+          r.r += dt * 26;
+          r.mesh.scale.setScalar(r.r); r.mesh.material.opacity = Math.max(0, 0.75 - r.r / 70);
+          const pd = Math.hypot(app.px - r.x, app.pz - r.z);
+          if (!r.hit && Math.abs(pd - r.r) < 2.2) {
+            r.hit = true;
+            if (MountSkills.dodging()) MountSkills.onDodged('roar');
+            else if (!this._safe()) {
+              MonsterKit.slowT = Math.max(MonsterKit.slowT, 1.6);
+              FXPool.addFloatingText(app.lang === 'en' ? '🥶 FROZEN!' : '🥶 얼어붙었다!', '#93c5fd');
+            }
+          }
+          if (r.r > 55) { cityWorldGroup.remove(r.mesh); this.roars.splice(i, 1); }
+        }
       },
 
       update(dt, running) {
@@ -345,52 +426,45 @@
         const now = performance.now() * 0.001;
         if (typeof BossLife !== 'undefined' && b.life) BossLife.animate(b, dt, now);
         if (!running) return;
-        // Breadcrumbs every 4 m of player travel.
-        const last = this.trail[this.trail.length - 1];
-        if (Math.hypot(app.px - last.x, app.pz - last.z) > 4) this.trail.push({ x: app.px, z: app.pz });
-        const gap = this._gap();
+        MonsterKit.update(dt);
+        const d = Math.hypot(app.px - b.x, app.pz - b.z);
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         const elapsed = app.stageMaxSec - app.timeLeft;
-        const ramp = 1 + Math.min(1, elapsed / app.stageMaxSec) * 0.1;
-        let want = ref * (gap > 70 ? 1.06 : (gap > 35 ? 0.94 : 0.87)) * ramp;
+        const ramp = 1 + Math.min(1, elapsed / app.stageMaxSec) * 0.05;
+        // Rubber band around 15-30 m: it never falls far behind, and any slip lets it reach you.
+        let want = ref * (d > 70 ? 1.15 : (d > 35 ? 1.02 : (d > 18 ? 0.96 : 0.9))) * ramp;
         if (elapsed < 1.5) want = 0;  // head start
-        if (this.stun > 0) { this.stun -= dt; want *= 0.3; }
-        // Accelerates like a heavy truck rather than jumping to speed.
-        this.spd = (this.spd || 0) + Math.max(-14 * dt, Math.min(7 * dt, want - (this.spd || 0)));
-        const spd = this.spd;
-        // Walk the trail.
-        let move = spd * dt;
-        while (move > 0 && this.pIdx < this.trail.length - 1) {
-          const a = this.trail[this.pIdx], c = this.trail[this.pIdx + 1];
-          const segL = Math.max(0.01, Math.hypot(c.x - a.x, c.z - a.z));
-          const left = segL * (1 - this.pFrac);
-          if (move < left) { this.pFrac += move / segL; move = 0; }
-          else { move -= left; this.pIdx++; this.pFrac = 0; }
-        }
-        // Drop crumbs far behind so the array stays small.
-        if (this.pIdx > 60) { this.trail.splice(0, this.pIdx - 2); this.pIdx = 2; }
-        const a = this.trail[this.pIdx], c = this.trail[Math.min(this.trail.length - 1, this.pIdx + 1)];
-        const nx = a.x + (c.x - a.x) * this.pFrac, nz = a.z + (c.z - a.z) * this.pFrac;
-        const wantYaw = Math.atan2(c.x - a.x, c.z - a.z);
+        if (this.stun > 0) { this.stun -= dt; want *= 0.25; }
+        this.spd = this.spd + Math.max(-14 * dt, Math.min(9 * dt, want - this.spd));
+        // Heads straight for you, but turns slower than you do.
+        const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-        b.yaw += Math.max(-3 * dt, Math.min(3 * dt, dy));
-        b.x = nx; b.z = nz; b.curSpd = spd;
-        b.mesh.position.set(nx, 0.04, nz); b.mesh.rotation.y = b.yaw;
+        b.yaw += Math.max(-1.7 * dt, Math.min(1.7 * dt, dy));
+        const spd = this.spd * (0.75 + 0.25 * Math.cos(Math.min(Math.PI / 2, Math.abs(dy))));
+        b.x += Math.sin(b.yaw) * spd * dt; b.z += Math.cos(b.yaw) * spd * dt; b.curSpd = spd;
+        b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         if (b.mesh.userData.wheels) b.mesh.userData.wheels.forEach((w) => { w.rotation.x += spd * dt * 0.8; });
-        if (spd > 10 && Math.random() < 0.06) FXPool.spawnDriftPuff(nx - Math.sin(b.yaw) * 5, 0.2, nz - Math.cos(b.yaw) * 5, 0xd6bfa0);
+        if (spd > 10 && Math.random() < 0.08) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 5, 0.2, b.z - Math.cos(b.yaw) * 5, 0xe0f2fe);
+        // Close: the screen shakes with its footsteps.
+        if (d < 25) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.18 * (1 - d / 25));
+        this._updateAttacks(dt, d, elapsed);
         // Caught.
         if (this.hitCd > 0) this.hitCd -= dt;
-        const d = Math.hypot(app.px - nx, app.pz - nz);
         if (d < (MOUNTS[app.mountId].radius || 1.2) + 3.4 && this.hitCd <= 0 && app.invulnTimer <= 0) {
-          this.hitCd = 1.6; this.stun = 1.5;
-          BonusRunner.hits++;
-          PhysicsArena.losePlayerHearts(1, nx, nz, 0.4);
-          app.speed = Math.max(app.speed, ref * 0.85);
-          FXPool.spawnShockwave(app.px, 0.3, app.pz, 0xf97316, 9);
-          ComicHit.show(app.px, 2.4, app.pz, 'big');
-          SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(1.1, false);
+          if (MountSkills.dodging()) { MountSkills.onDodged('slam'); this.hitCd = 0.8; }
+          else {
+            this.hitCd = 1.6; this.stun = 2.0; this.spd *= 0.3;
+            // Knocked back a little so the chase reopens instead of a slam chain.
+            b.x -= Math.sin(b.yaw) * 6; b.z -= Math.cos(b.yaw) * 6;
+            BonusRunner.hits++;
+            PhysicsArena.losePlayerHearts(1, b.x, b.z, 0.4, true);
+            app.speed = Math.max(app.speed, ref * 0.85);
+            FXPool.spawnShockwave(app.px, 0.3, app.pz, 0xf97316, 9);
+            ComicHit.show(app.px, 2.4, app.pz, 'big');
+            SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(1.1, false);
+          }
         }
-        BonusRunner.setHud(this._hudHtml(gap), gap < 20);
+        BonusRunner.setHud(this._hudHtml(d), d < 20);
       },
 
       result(success) {
@@ -399,13 +473,13 @@
         if (success) SpecialStages.grant('power', 0.2);
         return {
           stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
-          value: en ? `Hits taken: ${hits}` : `잡힌 횟수: ${hits}`,
+          value: en ? `Hits taken: ${hits}` : `맞은 횟수: ${hits}`,
           note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'No power-up this time' : '이번엔 강화 실패'),
-          rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get caught'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 잡히기'],
+          rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get hit'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 맞기'],
           reward: null
         };
       },
-      cleanup() { if (this.b && this.b.mesh) this.b.mesh.visible = false; this.b = null; }
+      cleanup() { this._clearFx(); MonsterKit.reset && MonsterKit.reset(); if (this.b && this.b.mesh) this.b.mesh.visible = false; this.b = null; }
     };
 
     // ---------------------------------------------------------------------------------------

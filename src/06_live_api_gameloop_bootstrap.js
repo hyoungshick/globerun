@@ -1973,11 +1973,33 @@
       if (typeof GrandPrix !== 'undefined' && GrandPrix.active) {
         const cols = ['#f87171', '#60a5fa', '#a3e635', '#f472b6', '#facc15'];
         GrandPrix.racers.forEach((r, i) => {
-          const rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale;
-          if (Math.hypot(rx, rz) > half - 6) return;
+          let rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale;
+          const rd = Math.hypot(rx, rz), lim = half - 7, off = rd > lim;
+          if (off) { rx = rx / rd * lim; rz = rz / rd * lim; }  // off the map: pinned to the rim
+          ctx.globalAlpha = off ? 0.75 : 1;
           ctx.fillStyle = cols[i % cols.length]; ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(rx, rz, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(rx, rz, off ? 3.4 : 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.globalAlpha = 1;
         });
+      }
+
+      // Titan escape: the chaser as a big pulsing marker (pinned to the rim when far) and the
+      // ice-spike warning circles on the ground.
+      if (typeof BonusEscape !== 'undefined' && BonusRunner.active === BonusEscape && BonusEscape.b) {
+        BonusEscape.spikes.forEach((k) => {
+          if (k.ice) return;
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc((k.x - app.px) * scale, (k.z - app.pz) * scale, k.r * scale + 2, 0, Math.PI * 2); ctx.stroke();
+        });
+        const tb = BonusEscape.b;
+        let tx = (tb.x - app.px) * scale, tz = (tb.z - app.pz) * scale;
+        const td = Math.hypot(tx, tz), lim = half - 11;
+        if (td > lim) { tx = tx / td * lim; tz = tz / td * lim; }
+        const pr = 9 + Math.sin(performance.now() * 0.02) * 3;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.beginPath(); ctx.arc(tx, tz, pr + 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0ea5e9'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(tx, tz, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
 
       if (world.boss && !world.boss.defeated) {
