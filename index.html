@@ -1554,7 +1554,7 @@
       <div class="flex items-center justify-center gap-4 mt-4">
         <button id="retryStageBtn" type="button" class="wood-round-btn w-14 h-14 rounded-full font-arcade text-2xl flex items-center justify-center" data-tip-ko="다시 도전" data-tip-en="Retry Stage">↻</button>
         <button id="nextDestContinueBtn" type="button" class="luxury-start-btn w-16 h-16 rounded-full font-arcade text-2xl flex items-center justify-center" data-tip-ko="다음 도시 출격" data-tip-en="Next City">▶</button>
-        <button id="posterGarageBtn" type="button" class="hidden gold-btn h-14 rounded-full px-4 flex items-center justify-center gap-1 font-arcade text-sm" data-tip-ko="정비소에서 별로 파츠 사기" data-tip-en="Spend stars in the garage"><span class="text-xl">🔧</span><span data-en="GARAGE" data-ko="정비소">정비소</span></button>
+        <button id="posterGarageBtn" type="button" class="hidden gold-btn w-14 h-14 rounded-full flex items-center justify-center text-2xl" aria-label="정비소" data-tip-ko="정비소에서 별로 파츠 사기" data-tip-en="Spend stars in the garage"><span class="icon-pop">🔧</span></button>
         <button id="modalGlobeBtn" type="button" class="wood-round-btn w-14 h-14 rounded-full text-2xl flex items-center justify-center" data-tip-ko="지구본으로 돌아가기" data-tip-en="World Globe"><span class="icon-pop">🌍</span></button>
       </div>
     </div>
@@ -4118,15 +4118,10 @@
       ctx.beginPath();
       ctx.ellipse(256, 174, 122, 62, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Cute cream eyebrow pips
-      ctx.fillStyle = '#fffbeb';
-      ctx.beginPath(); ctx.ellipse(204, 84, 11, 6, -0.2, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(308, 84, 11, 6, 0.2, 0, Math.PI * 2); ctx.fill();
-
       // Soft coral-peach cheek blushes
-      ctx.fillStyle = 'rgba(251, 113, 133, 0.52)';
-      ctx.beginPath(); ctx.ellipse(160, 154, 23, 12, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(352, 154, 23, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(251, 113, 133, 0.58)';
+      ctx.beginPath(); ctx.ellipse(158, 156, 26, 13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(354, 156, 26, 13, 0, 0, Math.PI * 2); ctx.fill();
 
       // Glossy dark-navy fennec button nose
       ctx.fillStyle = '#0f172a';
@@ -4167,23 +4162,39 @@
         ctx.quadraticCurveTo(284, 148, 292, 160);
         ctx.stroke();
       } else {
-        // Symmetric glossy round dark-sapphire fennec eyes (100% original HERSOFT design)
-        [196, 316].forEach((ex) => {
+        // Big glossy eyes with a level, determined upper lid and short brows: brave but still round and cute.
+        [[194, 1], [318, -1]].forEach(([ex, side]) => {
+          const ey = 116;
           ctx.fillStyle = '#ffffff';
-          ctx.beginPath(); ctx.arc(ex, 115, 22, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(ex, ey, 25, 27, 0, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = '#0f172a';
-          ctx.beginPath(); ctx.arc(ex, 115, 16.5, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#1e3a8a';
-          ctx.beginPath(); ctx.arc(ex + 2, 120, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(ex + side * 2, ey + 2, 19.5, 22, 0, 0, Math.PI * 2); ctx.fill();
+          const ig = ctx.createRadialGradient(ex + side * 2, ey + 12, 2, ex + side * 2, ey + 8, 15);
+          ig.addColorStop(0, '#38bdf8'); ig.addColorStop(1, 'rgba(30,58,138,0)');
+          ctx.fillStyle = ig;
+          ctx.beginPath(); ctx.ellipse(ex + side * 2, ey + 6, 15, 15, 0, 0, Math.PI * 2); ctx.fill();
+          // upper lid: slightly lowered toward the nose
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.moveTo(ex - 32, ey - 34); ctx.lineTo(ex + 32, ey - 34);
+          ctx.lineTo(ex + 32, ey - 18 + side * 5); ctx.lineTo(ex - 32, ey - 18 - side * 5);
+          ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(ex - 25, ey - 18 - side * 4); ctx.lineTo(ex + 25, ey - 18 + side * 4); ctx.stroke();
+          // sparkles
           ctx.fillStyle = '#ffffff';
-          ctx.beginPath(); ctx.arc(ex - 5.5, 108.5, 5.8, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(ex + 5.5, 121.5, 2.6, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ex - 6, ey - 4, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ex + 7, ey + 11, 3.2, 0, Math.PI * 2); ctx.fill();
+          // short brave brows
+          ctx.lineWidth = 9;
+          ctx.beginPath(); ctx.moveTo(ex - 19, ey - 43 - side * 3); ctx.lineTo(ex + 17, ey - 39 + side * 3); ctx.stroke();
         });
-        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        // small confident smile
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 6.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(234, 149);
-        ctx.quadraticCurveTo(245, 161, 256, 147);
-        ctx.quadraticCurveTo(267, 161, 278, 149);
+        ctx.moveTo(238, 150);
+        ctx.quadraticCurveTo(247, 159, 256, 149);
+        ctx.quadraticCurveTo(265, 159, 274, 150);
         ctx.stroke();
       }
       return new THREE.CanvasTexture(c);
@@ -5023,19 +5034,40 @@
       body.scale.set(1.08, 0.98, 0.98); body.position.set(0, 0.88, 0.04);
       g.add(body);
 
-      // Cute Aviator Racing Goggles perched on Forehead!
+      // Racing goggles: leather strap around the head, chunky brass cups, tinted domed lenses with a glint.
       const goggleGrp = new THREE.Group();
-      goggleGrp.position.set(0, 1.15, 0.39);
-      goggleGrp.rotation.x = -0.34;
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.045, 0.04), strapMat);
-      goggleGrp.add(bridge);
-      [-0.17, 0.17].forEach((gx) => {
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.032, 10, 18), goggleFrameMat);
-        rim.position.x = gx;
-        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 14), goggleLensMat);
-        lens.position.set(gx, 0, 0.015);
-        goggleGrp.add(rim, lens);
+      goggleGrp.position.set(0, 1.12, 0.0);
+      goggleGrp.rotation.x = -0.30;
+      const leatherMat = makeGlossyMat(0x7c2d12); leatherMat.roughness = 0.55; if (leatherMat.clearcoat !== undefined) leatherMat.clearcoat = 0.3;
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xf2b83a, metalness: 0.85, roughness: 0.28 });
+      const cupMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.4 });
+      const lensMat = new (THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial)({ color: 0xff9f1c, metalness: 0.2, roughness: 0.05, emissive: 0x7c2d12, emissiveIntensity: 0.25, clearcoat: 1, clearcoatRoughness: 0.03 });
+      const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.05, 8, 40), leatherMat);
+      strap.rotation.x = Math.PI / 2; strap.scale.set(1.06, 0.93, 1.25);
+      goggleGrp.add(strap);
+      const front = new THREE.Group(); front.position.set(0, 0.0, 0.43);
+      const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 8), brassMat);
+      bridge.rotation.z = Math.PI / 2; bridge.position.z = 0.03;
+      front.add(bridge);
+      [-0.165, 0.165].forEach((gx) => {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.12, 20), cupMat);
+        cup.rotation.x = Math.PI / 2; cup.position.set(gx, 0, 0.02);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.036, 10, 24), brassMat);
+        rim.position.set(gx, 0, 0.085);
+        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.135, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.32), lensMat);
+        lens.rotation.x = Math.PI / 2; lens.position.set(gx, 0, 0.03);
+        const glint = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), glintMat);
+        glint.scale.set(1.6, 0.7, 1); glint.rotation.z = 0.6; glint.position.set(gx - 0.05, 0.05, 0.10);
+        [0, 1, 2, 3].forEach((k) => {
+          const a = Math.PI / 4 + k * Math.PI / 2;
+          const rv = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), brassMat);
+          rv.position.set(gx + Math.cos(a) * 0.15, Math.sin(a) * 0.15, 0.11);
+          front.add(rv);
+        });
+        front.add(cup, rim, lens, glint);
       });
+      goggleGrp.add(front);
       g.add(goggleGrp);
 
       // Expressive Rounded Aero-Fennec Fox Ears (outer sky-blue, warm apricot-cream inner ear pad; droop when Hearts drop!)
