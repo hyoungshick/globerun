@@ -390,12 +390,12 @@
     @keyframes tiBlink { 50% { opacity: 0.25; } }
     #titleIntro .ti-copy { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; font-size: 10px; color: rgba(226,232,240,0.6); font-weight: 700; letter-spacing: 0.08em; }
     #titleIntro.ti-out { pointer-events: none; }
-    #titleIntro.ti-out .ti-card { animation: tiCardOut 0.85s cubic-bezier(0.7, 0, 0.84, 0) both; }
+    #titleIntro.ti-out .ti-card { animation: tiCardOut 0.7s cubic-bezier(0.5, 0, 0.75, 0) both; will-change: transform, opacity; }
     #titleIntro.ti-out { background: rgba(0,0,0,0); }
-    @keyframes tiCardOut { to { opacity: 0; transform: scale(2.4); filter: blur(10px); } }
+    @keyframes tiCardOut { to { opacity: 0; transform: scale(1.7); } }
     #globeLobbyUI.lobby-veiled { opacity: 0; pointer-events: none !important; }
-    #globeLobbyUI.lobby-reveal { animation: lobbyReveal 0.8s ease-out both; }
-    @keyframes lobbyReveal { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    #globeLobbyUI.lobby-reveal { animation: lobbyReveal 0.45s ease-out both; }
+    @keyframes lobbyReveal { from { opacity: 0; } to { opacity: 1; } }
 
 
     #cloudToast { position: fixed; left: 50%; bottom: max(1.2rem, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 90; pointer-events: none;
