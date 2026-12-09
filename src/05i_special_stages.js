@@ -489,6 +489,7 @@
       update(dt) {
         const b = world.boss;
         if (!b || b.defeated || !b.spec || !b.spec.isFinal || app.mode !== 'driving') return;
+        if (typeof FinalDuel !== 'undefined' && FinalDuel.b === b) return;  // the duel runs its own phases
         if (!b.finalPhase) { b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {}; }
         const f = b.hp / Math.max(1, b.maxHp);
         [0.85, 0.5, 0.15].forEach((th) => {

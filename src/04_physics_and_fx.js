@@ -1114,7 +1114,16 @@
 
             const relImpactKmh = relImpactMps * 3.6;
             const minFullKmh = CHALLENGE_PROFILE.minFullHitKmh || 34.0;
-            if (isSuperDashHit || (playerAttackPower >= bossCounterPower * (CHALLENGE_PROFILE.counterRatio || 0.58) && playerIntoBoss > 4.8 && relImpactKmh >= minFullKmh)) {
+            if (typeof FinalDuel !== 'undefined' && FinalDuel.armored(b)) {
+              // Final duel: armour everywhere but the red weak points. A clang and a bounce, no damage either way.
+              this.bossHitCooldown = 0.55;
+              app.px = b.x + ux * (bossHitR + 0.65); app.pz = b.z + uz * (bossHitR + 0.65);
+              this.impVx = ux * 18; this.impVz = uz * 18;
+              app.speed *= 0.5;
+              this.vx = Math.sin(app.heading) * app.speed; this.vz = Math.cos(app.heading) * app.speed;
+              SoundStudio.playHeavyMetalCrash(1.0, false);
+              FXPool.spawnBurst(app.px - ux * 1.5, 1.6, app.pz - uz * 1.5, 0xe0f2fe, 12);
+            } else if (isSuperDashHit || (playerAttackPower >= bossCounterPower * (CHALLENGE_PROFILE.counterRatio || 0.58) && playerIntoBoss > 4.8 && relImpactKmh >= minFullKmh)) {
               this.bossHitCooldown = CHALLENGE_PROFILE.cleanHitCooldown || 1.85;
               // Velocity-scaled kinetic energy curve (`1/2 m v^2` feel): gentle taps chip lightly, high-speed rams crush hard!
               const velCurve = Math.pow(Math.min(190.0, relImpactKmh) / 100.0, 1.35) * (CHALLENGE_PROFILE.velDmgWeight || 22.0);

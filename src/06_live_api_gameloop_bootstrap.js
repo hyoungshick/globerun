@@ -705,12 +705,35 @@
         roll.classList.add('credits-roll-track');
       }
       document.getElementById('grandEndingCreditsModal').classList.remove('hidden');
+      // The roll plays once; then a thank-you card lingers and the game returns to its title screen.
+      if (roll) {
+        clearTimeout(app._endingTimer);
+        const onEnd = () => { roll.removeEventListener('animationend', onEnd); showEndingThanks(); };
+        roll.addEventListener('animationend', onEnd);
+        app._endingTimer = setTimeout(onEnd, 36000);
+      }
       SoundStudio.switchBgmMode('ending');
       SoundStudio.playMissionCompleteTrill();
       SoundStudio.playFemalePraise('world_champ');
     }
 
+    function showEndingThanks() {
+      if (app.mode !== 'endingCredits') return;
+      clearTimeout(app._endingTimer);
+      const en = app.lang === 'en';
+      let el = document.getElementById('endingThanks');
+      if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
+      el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`;
+      requestAnimationFrame(() => el.classList.add('on'));
+      // Fade the ending music out under the card, then go back to the very first screen.
+      const au = SoundStudio.endingAudioEl;
+      if (au) { let v = au.volume; const fade = setInterval(() => { v = Math.max(0, v - 0.02); au.volume = v; if (v <= 0) clearInterval(fade); }, 120); }
+      try { if (typeof savePbRecords === 'function') savePbRecords(); if (typeof SpecialStages !== 'undefined') SpecialStages.save(); } catch (e) {}
+      setTimeout(() => { location.reload(); }, 9000);
+    }
+
     function closeGrandEndingCreditsModal() {
+      clearTimeout(app._endingTimer);
       document.getElementById('grandEndingCreditsModal').classList.add('hidden');
       SoundStudio.switchBgmMode('combat');
       returnToEarthGlobe();
@@ -983,6 +1006,7 @@
 
     function placePlayerOnStartingStreet() {
       MonsterKit.reset();
+      FinalDuel.cleanup();
       if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
@@ -1351,6 +1375,8 @@
       if (StageFlow.active) {
         // Resume rolling: the cutscene does not stop the bike/car dead.
         app.speed = Math.min(StageFlow.savedSpeed || 0, MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38);
+        // Final battle: a western-style standoff before the count.
+        if (app.activeCity && app.activeCity.isFinal && FinalDuel.beginStandoff(() => StageFlow.beginCountdown())) return;
         StageFlow.beginCountdown();
         return;
       }
@@ -1361,6 +1387,7 @@
     }
 
     function returnToEarthGlobe() {
+      FinalDuel.cleanup();
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
@@ -2363,6 +2390,15 @@
       if (app.mode === 'timeUp') {
         TimeUpFX.update(rawDt);
         FXPool.update(rawDt * 0.3, 0);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
+      }
+
+      if (app.mode === 'duelStandoff') {
+        FinalDuel.updateStandoff(rawDt);
+        FXPool.update(rawDt, 0);
+        RainFX.update(rawDt);
         renderSpeedStreaksAndPopups(0, false);
         presentFrame(rawDt);
         return;

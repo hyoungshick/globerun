@@ -466,6 +466,19 @@
     #lobbyMountGrid { justify-content: stretch !important; }
     #lobbyMountGrid #garageBtn { flex: 0 0 auto; min-width: 96px; }
     #lobbyMountGrid #launchOpenWorldBtn { flex: 1 1 auto; }
+    /* Final duel: blizzard streaks over the screen and the standoff captions. */
+    #duelBlizzard { position: fixed; inset: 0; z-index: 12; pointer-events: none; opacity: 0.55;
+      background-image: radial-gradient(1.6px 1.6px at 20% 30%, #fff 50%, transparent 51%), radial-gradient(1.2px 1.2px at 70% 60%, #fff 50%, transparent 51%), radial-gradient(2px 2px at 40% 80%, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 85% 15%, #fff 50%, transparent 51%), linear-gradient(100deg, rgba(255,255,255,0.0) 40%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.0) 60%);
+      background-size: 180px 140px, 240px 200px, 300px 260px, 210px 170px, 900px 100%;
+      animation: duelSnow 0.9s linear infinite; }
+    #duelBlizzard.hidden { display: none; }
+    @keyframes duelSnow { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: -180px 140px, -240px 200px, -300px 260px, -210px 170px, -900px 0; } }
+    #duelCaption { position: fixed; left: 0; right: 0; z-index: 40; pointer-events: none; text-align: center; color: #f8fafc; text-shadow: 0 2px 12px rgba(0,0,0,0.8); }
+    #duelCaption.dc-line { bottom: 14%; padding: 8px 0; background: linear-gradient(90deg, transparent, rgba(15,23,42,0.55) 25%, rgba(15,23,42,0.55) 75%, transparent); font: 400 22px/1.4 'Black Han Sans', sans-serif; letter-spacing: 0.04em; animation: dcFade 1.4s ease both; }
+    #duelCaption.dc-title { top: 34%; padding: 18px 0; animation: dcFade 1.2s ease both; background: linear-gradient(90deg, transparent, rgba(15,23,42,0.62) 25%, rgba(15,23,42,0.62) 75%, transparent); }
+    #duelCaption.dc-title b { display: block; font: 400 72px/1 'Black Han Sans', sans-serif; letter-spacing: 0.3em; color: #fecaca; text-shadow: 0 0 18px rgba(239,68,68,0.7), 0 3px 0 #450a0a; }
+    #duelCaption.dc-title small { display: block; margin-top: 10px; font: 900 15px/1.3 sans-serif; color: #fecaca; letter-spacing: 0.08em; }
+    @keyframes dcFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
     /* Star garage (shop) */
     #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
     #shopModal.hidden { display: none; }
@@ -603,8 +616,14 @@
       100% { transform: translateY(-105%); }
     }
     .credits-roll-track {
-      animation: creditsScroll 34s linear infinite;
+      animation: creditsScroll 34s linear 1 forwards;
     }
+    /* After the credits: a quiet thank-you, then back to the title screen. */
+    #endingThanks { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #020617; color: #f8fafc; opacity: 0; transition: opacity 2.2s ease; pointer-events: none; text-align: center; }
+    #endingThanks.on { opacity: 1; pointer-events: auto; }
+    #endingThanks b { font: 400 54px/1.1 'Black Han Sans', sans-serif; letter-spacing: 0.12em; color: #fde68a; }
+    #endingThanks span { font: 700 16px/1.5 sans-serif; color: #cbd5e1; letter-spacing: 0.08em; }
+    #endingThanks small { margin-top: 26px; font: 700 12px/1 sans-serif; color: #64748b; letter-spacing: 0.2em; }
     @keyframes warpBadgeGlow {
       0%, 100% { box-shadow: 0 0 14px rgba(56, 189, 248, 0.85), 0 0 28px rgba(232, 121, 249, 0.65); }
       50% { box-shadow: 0 0 24px rgba(253, 224, 71, 0.95), 0 0 42px rgba(56, 189, 248, 0.9); }

@@ -161,6 +161,8 @@
       }
       for (let i = 0; i < N; i++) rawEdges.push({ a: loop[i], b: loop[(i + 1) % N], halfW: 9.6, name: 'Training Loop', isBridge: false, surface: 'asphalt', isNarrow: false });
       // Centre straight from the west to the east side through the origin (the start line).
+      // The final duel is fought in the open ice inside the loop: no roads, signs or crossings there.
+      if (kind === 'final') return { nodes, rawEdges, buildings: [] };
       const w = loop[N / 2], e = loop[0];
       const m1 = add(-80, 0), m2 = add(80, 0);
       [[w, m1], [m1, m2], [m2, e]].forEach(([a, b]) => rawEdges.push({ a, b, halfW: 9.6, name: 'Start Straight', isBridge: false, surface: 'asphalt', isNarrow: false }));
@@ -925,6 +927,8 @@
 
       if (app.mode !== 'driving') return;
       MonsterKit.update(dt);
+      // The final battle is a one-on-one duel with its own fight logic.
+      if (b.spec && b.spec.isFinal && !b.practice) { FinalDuel.update(b, dt); return; }
 
       const edge = world.edges[b.edgeIdx];
       if (!edge) return;
@@ -1562,7 +1566,7 @@
       // Mystery boxes are spread over the whole region by road length (stratified sampling with
       // a minimum gap), so they never bunch up on the starting road.
       // Bonus stages have no item boxes: only the boost pads and jump ramps.
-      const dynamicBoxCount = (city.isBonus || city.isTutorial) ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
+      const dynamicBoxCount = (city.isBonus || city.isTutorial || city.isFinal) ? 0 : StageDifficulty.forStep(app.currentStageStep || 0).itemBoxes;
       const boxSpots = scatterRoadSpots(dynamicBoxCount, 24, 55, 7);
       boxSpots.forEach((sp, k) => {
         const lat = sp.edge.isNarrow ? 0 : ((k % 3 === 0 ? 0 : (k % 2 === 0 ? 1 : -1)) * Math.min(3.0, sp.edge.halfW * 0.32));
