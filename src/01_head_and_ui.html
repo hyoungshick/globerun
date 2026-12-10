@@ -628,6 +628,16 @@
     #gpTurn.sharp .t-lab { border-color: #f87171; }
     #gpTurn.near .t-arr { animation: gpTurnPulse .45s ease-in-out infinite; }
     @keyframes gpTurnPulse { 50% { transform: scale(1.15); opacity: .75; } }
+    /* Ring bonus pickup: gold edge flash and a +1 combo pop */
+    #ringFlash { position: fixed; inset: 0; pointer-events: none; z-index: 22; opacity: 0;
+      background: radial-gradient(ellipse at center, rgba(253,224,71,0) 40%, rgba(253,224,71,0.75) 100%); }
+    #ringFlash.go { animation: ringFlash 0.35s ease-out both; }
+    @keyframes ringFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+    #ringCombo { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); z-index: 23; pointer-events: none; opacity: 0;
+      font-family: 'Black Han Sans', sans-serif; font-size: clamp(30px, 6vw, 52px); color: #fde047; -webkit-text-stroke: 2px #713f12;
+      text-shadow: 0 4px 0 #713f12, 0 0 20px rgba(253,224,71,.9); white-space: nowrap; }
+    #ringCombo.go { animation: ringCombo 0.7s cubic-bezier(.2,1.6,.4,1) both; }
+    @keyframes ringCombo { 0% { opacity: 0; transform: translateX(-50%) scale(.4); } 25% { opacity: 1; transform: translateX(-50%) scale(1.15); } 70% { opacity: 1; transform: translateX(-50%) translateY(-10px) scale(1); } 100% { opacity: 0; transform: translateX(-50%) translateY(-34px) scale(.95); } }
     /* Countdown tension: a red heartbeat around the edges on each digit, a white flash on GO, 1 in red */
     #countdownOverlay::before { content: ''; position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(127,29,29,0) 40%, rgba(220,38,38,0.6) 100%); }
     #countdownOverlay.cd-beat::before { animation: cdBeat 0.6s ease-out both; }
