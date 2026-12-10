@@ -583,7 +583,7 @@
           skyMesh.material.color.setHex(skyHex);
         }
       }
-      const inCity = (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'finalTakedownCam' || app.mode === 'highlightReplay' || app.mode === 'stageClear' || app.mode === 'endingCredits');
+      const inCity = (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'finalTakedownCam' || app.mode === 'bridgeFallCam' || app.mode === 'highlightReplay' || app.mode === 'stageClear' || app.mode === 'endingCredits');
       if (sunOrbMesh) {
         sunOrbMesh.visible = inCity && !(skyMesh && skyMesh.material && skyMesh.material.uniforms);
         sunOrbMesh.position.set(app.px + sx * 8.5, sy * 8.5, app.pz + sz * 8.5);
@@ -780,6 +780,76 @@
       returnToEarthGlobe();
     }
 
+    // Bridge knockout: the monster is shoved over the railing, tumbles into the river with a big
+    // splash and sinks, filmed in slow motion from the bank side. Then the usual result card.
+    const BridgeFallFX = {
+      t: 0, b: null,
+      start(b) {
+        this.b = b; this.t = 0; this.splashed = false;
+        b.defeated = false; b.bridgeFalling = true;
+        const dx = b.ringOutDirX || 1, dz = b.ringOutDirZ || 0, n = Math.hypot(dx, dz) || 1;
+        this.dx = dx / n; this.dz = dz / n;
+        this.x0 = b.x; this.z0 = b.z; this.y0 = b.y || 0.26;
+        // How far it has to travel sideways to clear the bridge edge.
+        const e = world.edges[b.edgeIdx], na = e && world.nodes[e.a];
+        let clear = 16;
+        if (e && na) {
+          const nrmS = Math.sign(this.dx * e.nx + this.dz * e.nz) || 1;
+          const lat = ((b.x - na.x) * e.nx + (b.z - na.z) * e.nz) * nrmS;
+          clear = Math.max(6, e.halfW - lat + (b.hitR || 4) + 3);
+        }
+        this.clear = clear;
+        const ud = b.mesh && b.mesh.userData;
+        if (ud) ['bossArrow', 'bossSkyPillar', 'bossSkyCore', 'bossGroundRing'].forEach((k) => { if (ud[k]) ud[k].visible = false; });
+        // Camera out over the water on the side it falls to, a little along the bridge, looking back.
+        this.camX = b.x + this.dx * (this.clear + 20) + this.dz * 12; this.camZ = b.z + this.dz * (this.clear + 20) - this.dx * 12;
+        camera.position.set(this.camX, 6, this.camZ);
+        document.getElementById('drivingHud').classList.add('hidden');
+        FXPool.addFloatingText('🌉 BRIDGE KNOCKOUT!!', '#38bdf8');
+        app.mode = 'bridgeFallCam';
+      },
+      update(rawDt) {
+        const b = this.b; if (!b || !b.mesh) { app.mode = 'highlightReplay'; finishHighlightReplayToPoster(); return; }
+        this.t += rawDt;
+        const t = this.t, slow = t < 1.4 ? 0.55 : 1.0, st = Math.min(t, 1.4) * 0.55 + Math.max(0, t - 1.4);
+        // Over the railing: sideways shove with a small hop, then gravity takes it into the water.
+        const push = Math.min(1, st / 0.7);
+        const side = this.clear * (1 - Math.pow(1 - push, 2)) + Math.max(0, st - 0.7) * 3;
+        // Hop over the railing while sliding, then free fall once it is past the edge.
+        const fallT = Math.max(0, st - 0.7);
+        let y = st < 0.7 ? this.y0 + 2.4 * Math.sin((st / 0.7) * Math.PI * 0.5) : this.y0 + 2.4 - fallT * fallT * 9.8;
+        if (y < -0.2 && !this.splashed) {
+          this.splashed = true;
+          const sx = b.x, sz = b.z;
+          FXPool.spawnBurst(sx, 0.4, sz, 0xbae6fd, 70);
+          FXPool.spawnBurst(sx, 1.2, sz, 0xffffff, 40);
+          FXPool.spawnShockwave(sx, 0.05, sz, 0x7dd3fc, 18);
+          FXPool.spawnShockwave(sx, 0.05, sz, 0xe0f2fe, 11);
+          SoundStudio.playSplash && SoundStudio.playSplash();
+          SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.8, false);
+          FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.6);
+          SoundStudio.playMaleCommentary && SoundStudio.playMaleCommentary('bridge_ko', true);
+          SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('bridge_ko');
+        }
+        if (this.splashed) { y = Math.max(-9, y); if (Math.random() < 0.5) FXPool.spawnDriftPuff(b.x + (Math.random() - 0.5) * 4, 0.3, b.z + (Math.random() - 0.5) * 4, 0xe0f2fe); }
+        b.x = this.x0 + this.dx * side; b.z = this.z0 + this.dz * side; b.y = y;
+        b.mesh.position.set(b.x, y, b.z);
+        // Tip over the railing toward the water.
+        const tip = Math.min(1.9, st * 1.6);
+        b.mesh.rotation.x = this.dz * tip; b.mesh.rotation.z = -this.dx * tip;
+        FXPool.update(rawDt * slow, 0);
+        // Camera on the bank side of the bridge, looking at the drop.
+        const lookY = Math.max(-1.5, y + 1.5);
+        camera.position.y += (4.5 - camera.position.y) * Math.min(1, rawDt * 1.5);
+        camera.lookAt(b.x, lookY, b.z);
+        if (t > 3.6) {
+          b.mesh.visible = false; b.bridgeFalling = false; b.defeated = true;
+          app.mode = 'highlightReplay';
+          finishHighlightReplayToPoster();
+        }
+      }
+    };
+
     function finishHighlightReplayToPoster() {
       if (app.mode !== 'highlightReplay' && app.mode !== 'finalTakedownCam') return;
       if (!app.missionBannerShown) {
@@ -824,7 +894,8 @@
       const fwdX = Math.sin(impactYaw), fwdZ = Math.cos(impactYaw);
       let impX = app.px + fwdX * 12.0, impZ = app.pz + fwdZ * 12.0, impY = 0.04;
 
-      if (world.boss) {
+      const ringOut = Boolean(world.boss && world.boss.bridgeRingOut);
+      if (world.boss && !ringOut) {
         const b = world.boss;
         impX = b.x;
         impZ = b.z;
@@ -866,11 +937,13 @@
       app.takedownBossStartZ = impZ - fwdZ * 4.4;
       app.takedownPlayerStartX = impX - fwdX * 21.5;
       app.takedownPlayerStartZ = impZ - fwdZ * 21.5;
-      app.px = app.takedownPlayerStartX;
-      app.pz = app.takedownPlayerStartZ;
-      if (playerRoot) {
-        playerRoot.position.set(app.px, impY + 0.02, app.pz);
-        playerRoot.rotation.set(0, impactYaw, 0);
+      if (!ringOut) {
+        app.px = app.takedownPlayerStartX;
+        app.pz = app.takedownPlayerStartZ;
+        if (playerRoot) {
+          playerRoot.position.set(app.px, impY + 0.02, app.pz);
+          playerRoot.rotation.set(0, impactYaw, 0);
+        }
       }
       app.matrixRings = [];
       SoundStudio.playVoiceOrBoost(app.mountId);
@@ -936,6 +1009,8 @@
       app.takedownStage2Done = false;
       app.takedownStage3Done = false;
       app.missionBannerShown = false;
+
+      if (ringOut) { BridgeFallFX.start(world.boss); return; }
 
       document.getElementById('drivingHud').classList.add('hidden');
       const mcWrap = document.getElementById('missionCompleteEmblemWrap');
@@ -2460,6 +2535,14 @@
             an.wheel.rotation.z += rawDt * 1.0;
           }
         });
+      }
+
+      if (app.mode === 'bridgeFallCam') {
+        BridgeFallFX.update(rawDt);
+        RainFX.update(rawDt);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
       }
 
       if (app.mode === 'timeUp') {

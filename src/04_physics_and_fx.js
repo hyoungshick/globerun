@@ -1154,9 +1154,19 @@
               const latPushOnBridge = bEdge && bEdge.isBridge
                 ? Math.abs((-ux) * bEdge.nx + (-uz) * bEdge.nz)
                 : 0;
-              if (bEdge && bEdge.isBridge && (latPushOnBridge > 0.36 || Math.abs(b.laneOffset) > bEdge.halfW * 0.52 || isHyperWarpNow)) {
+              // A side hit on a bridge is a finisher: once the monster is down to 40% it goes over the
+              // railing into the river; before that the railing slam only does heavy extra damage.
+              // Only over real water: some mapped bridges are overpasses with ground below.
+              const bridgeSide = bEdge && bEdge.isBridge && isWaterAt(b.x - ux * (bEdge.halfW + 8), b.z - uz * (bEdge.halfW + 8)) && (latPushOnBridge > 0.36 || Math.abs(b.laneOffset) > bEdge.halfW * 0.52 || isHyperWarpNow);
+              if (bridgeSide && !(b.hp <= b.maxHp * 0.4 || isHyperWarpNow)) {
+                finalDmg += Math.round(b.maxHp * 0.25);
+                FXPool.addFloatingText(app.lang === 'en' ? '🌉 RAILING SLAM! Once more to throw it off!' : '🌉 난간 충돌! 한 번 더 밀면 추락!', '#38bdf8');
+                FXPool.spawnShockwave(b.x, 0.4, b.z, 0x38bdf8, 9);
+              }
+              if (bridgeSide && (b.hp <= b.maxHp * 0.4 || isHyperWarpNow)) {
                 b.hp = 0;
                 b.bridgeRingOut = true;
+                b.ringOutDirX = -ux; b.ringOutDirZ = -uz;
                 SoundStudio.playHeavyMetalCrash(1.6, false);
                 SoundStudio.playSplash();
                 SoundStudio.playMaleCommentary('bridge_ko', true);

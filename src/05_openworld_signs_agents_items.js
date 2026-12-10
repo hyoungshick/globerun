@@ -56,6 +56,25 @@
       return { x: x * c + z * s, z: -x * s + z * c };
     }
 
+    // Is there river or sea under this spot? Boxes are cached per city build.
+    function isWaterAt(x, z) {
+      const ms = world.waterMeshes || [];
+      if (!isWaterAt._boxes || isWaterAt._n !== ms.length || isWaterAt._src !== ms[0]) {
+        isWaterAt._boxes = ms.map((m) => new THREE.Box3().setFromObject(m));
+        isWaterAt._n = ms.length; isWaterAt._src = ms[0];
+      }
+      if (!isWaterAt._boxes.some((bb) => x > bb.min.x && x < bb.max.x && z > bb.min.z && z < bb.max.z)) return false;
+      // A road drawn there means solid ground (or another deck), not open water.
+      const es = world.edges || [], ns = world.nodes || [];
+      for (let i = 0; i < es.length; i++) {
+        const e = es[i], a = ns[e.a]; if (!a || !e.lenSq) continue;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * e.dx + (z - a.z) * e.dz) / e.lenSq));
+        const px = a.x + e.dx * t - x, pz = a.z + e.dz * t - z;
+        if (px * px + pz * pz < (e.halfW + 2) * (e.halfW + 2)) return false;
+      }
+      return true;
+    }
+
     function getEffectiveBossSpec(city) {
       if (city && city.boss) return city.boss;
       return {
@@ -873,6 +892,17 @@
 
       const edge = world.edges[b.edgeIdx];
       if (!edge) return;
+      // Hint once per bridge crossing: this is where a side ram can throw the monster into the river.
+      if (edge.isBridge && !b.practice && (edge._waterSide !== undefined ? edge._waterSide : (edge._waterSide = isWaterAt(b.x + edge.nx * (edge.halfW + 8), b.z + edge.nz * (edge.halfW + 8)) || isWaterAt(b.x - edge.nx * (edge.halfW + 8), b.z - edge.nz * (edge.halfW + 8))))) {
+        const ready = b.hp <= b.maxHp * 0.4;
+        const key = b.edgeIdx + (ready ? ':ready' : ':early');
+        if (b._bridgeHint !== key && Math.hypot(b.x - app.px, b.z - app.pz) < 70) {
+          b._bridgeHint = key;
+          FXPool.addFloatingText(ready
+            ? (app.lang === 'en' ? '🌉 NOW! Ram it from the side into the river!' : '🌉 지금이야! 옆에서 받아 강물로 떨어뜨려!')
+            : (app.lang === 'en' ? '🌉 On the bridge: a side ram slams it into the railing' : '🌉 다리 위! 옆에서 받으면 난간에 크게 부딪혀요'), '#38bdf8');
+        }
+      } else if (b._bridgeHint) b._bridgeHint = null;
 
       const diffCfg = CHALLENGE_PROFILE;
       const adaptiveMult = computeAdaptiveSkillMultiplier();
