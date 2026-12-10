@@ -248,14 +248,39 @@
         });
       },
 
+      // One ring: bright layered chime that climbs with the combo, coin sparkle, gold shockwave and
+      // sparks at the ring, a gold flash on the screen edges, a short speed kick and a tap of haptics.
+      _pickupFx(r) {
+        const c = this.combo;
+        this._chime(c - 1, 0.22);
+        if (typeof SfxBank !== 'undefined') SfxBank.play('coin_0', { gain: 0.55, rate: 1 + Math.min(0.6, (c - 1) * 0.05) });
+        if (c % 5 === 0 && typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 1.4 });
+        FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 36);
+        FXPool.spawnBurst(r.x, r.y, r.z, 0xffffff, 18);
+        FXPool.spawnShockwave(r.x, r.y, r.z, 0xfacc15, 5 + Math.min(4, c * 0.3));
+        if (r.mesh && r.mesh.material) { r.mesh.material = r.mesh.material.clone(); r.mesh.material.emissive.setHex(0xffffff); r.mesh.material.emissiveIntensity = 2.2; }
+        app.boostTimer = Math.max(app.boostTimer || 0, 0.35);
+        app.speed = Math.min(app.speed + 1.5, (app.maxSpeed || 40) * 1.08);
+        FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.06);
+        let fl = document.getElementById('ringFlash');
+        if (!fl) { fl = document.createElement('div'); fl.id = 'ringFlash'; document.body.appendChild(fl); }
+        fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+        let cc = document.getElementById('ringCombo');
+        if (!cc) { cc = document.createElement('div'); cc.id = 'ringCombo'; document.body.appendChild(cc); }
+        cc.textContent = c > 1 ? `💍 +1  ×${c}` : '💍 +1';
+        cc.classList.remove('go'); void cc.offsetWidth; cc.classList.add('go');
+        if (navigator.vibrate) { try { navigator.vibrate(c % 5 === 0 ? 40 : 15); } catch (e) {} }
+      },
+
       update(dt, running) {
         const now = performance.now() * 0.001;
         if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0 && this.combo) { this.combo = 0; BonusRunner.setHud(this._hudHtml()); } }
         for (const r of this.rings) {
           if (r.got) {
-            r.mesh.scale.multiplyScalar(1 + dt * 5);
-            r.mesh.position.y += dt * 4;
-            if (r.mesh.scale.x > 2.6) r.mesh.visible = false;
+            r.mesh.scale.multiplyScalar(1 + dt * 7);
+            r.mesh.rotation.y += dt * 14;
+            r.mesh.position.y += dt * 5;
+            if (r.mesh.scale.x > 3.2) r.mesh.visible = false;
             continue;
           }
           r.mesh.rotation.z = Math.sin(now * 2 + r.spin) * 0.15;
@@ -266,10 +291,9 @@
           if (Math.abs((app.py + 1.2) - r.y) > 2.3) continue;
           r.got = true; this.got++;
           this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;
-          this._chime(this.combo - 1, 0.11);
-          FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 22);
+          this._pickupFx(r);
           app.boostGauge = Math.min(100, app.boostGauge + 3);
-          if (this.combo === 5 || this.combo === 10) FXPool.addFloatingText(app.lang === 'en' ? `✨ ${this.combo} RING COMBO!` : `✨ ${this.combo}연속 링!`, '#fde047');
+          if (this.combo === 5 || this.combo === 10 || this.combo === 15) FXPool.addFloatingText(app.lang === 'en' ? `✨ ${this.combo} RING COMBO!` : `✨ ${this.combo}연속 링!`, '#fde047');
           if (!this.reached && this.got >= this.goal) {
             this.reached = true;
             FXPool.addFloatingText(app.lang === 'en' ? '🎉 GOAL! Max hearts +1' : '🎉 목표 달성! 최대 하트 +1', '#fb7185');
