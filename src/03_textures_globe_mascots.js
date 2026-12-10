@@ -445,29 +445,14 @@
       async init() {
         if (this.initialized || !THREE.GLTFLoader) return;
         this.initialized = true;
+        // KayKit City Builder Bits (CC0, Kay Lousberg), bundled in assets/kaykit so the game never
+        // depends on a third-party CDN at runtime.
         try {
-          const ctrl = new AbortController();
-          const tmr = setTimeout(() => ctrl.abort(), 4500);
-          const res = await fetch('https://data.jsdelivr.com/v1/package/gh/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0@main', { signal: ctrl.signal });
-          clearTimeout(tmr);
-          if (!res.ok) return;
-          const pkg = await res.json();
-          const gltfPaths = [];
-          function walk(files, prefix) {
-            if (!Array.isArray(files)) return;
-            files.forEach((f) => {
-              const cur = prefix ? `${prefix}/${f.name}` : f.name;
-              if (f.type === 'directory') walk(f.files, cur);
-              else if (/\.(gltf|glb)$/i.test(f.name)) gltfPaths.push(cur);
-            });
-          }
-          walk(pkg.files, '');
           const loader = new THREE.GLTFLoader();
-          loader.setCrossOrigin('anonymous');
-          const bPaths = gltfPaths.filter((p) => /building/i.test(p)).slice(0, 6);
-          const vPaths = gltfPaths.filter((p) => /car|truck|bus|police|taxi/i.test(p)).slice(0, 5);
+          const bPaths = ['building_A', 'building_B', 'building_C', 'building_D', 'building_E', 'building_F'].map((n) => n + '.gltf');
+          const vPaths = ['car_hatchback', 'car_police', 'car_sedan', 'car_stationwagon', 'car_taxi'].map((n) => n + '.gltf');
           const loadModel = (relPath, bucket, targetHeight) => {
-            const url = `https://cdn.jsdelivr.net/gh/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0@main/${relPath}`;
+            const url = `./assets/kaykit/${relPath}`;
             loader.load(url, (gltf) => {
               if (!gltf || !gltf.scene) return;
               const root = gltf.scene;
@@ -897,8 +882,7 @@
       (async () => {
         try {
           // Bundled copy first (offline / app store builds), CDN as fallback.
-          let res = await fetch('./vendor/land-110m.json').catch(() => null);
-          if (!res || !res.ok) res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json');
+          const res = await fetch('./vendor/land-110m.json');
           if (!res.ok) return;
           const topo = await res.json();
           const scale = topo.transform.scale, translate = topo.transform.translate;

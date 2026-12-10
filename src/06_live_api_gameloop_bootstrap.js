@@ -952,6 +952,12 @@
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
       if (typeof FirstRun !== 'undefined' && FirstRun.tryLastStand()) return;
+      app.lastRunWon = false;
+      // Like losing a fighting-game round: a slow-motion K.O. first, then the retry question.
+      TimeUpFX.start(() => showWreckResult(), 'ko');
+    }
+
+    function showWreckResult() {
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -971,16 +977,30 @@
     // big TIME UP slam, the monster rolls away, and then the retry question appears.
     const TimeUpFX = {
       active: false, t: 0, done: null,
-      start(done) {
-        this.active = true; this.t = 0; this.done = done;
+      start(done, kind) {
+        this.active = true; this.t = 0; this.done = done; this.kind = kind || 'time';
         app.mode = 'timeUp';
+        const ko = this.kind === 'ko';
+        if (ko) {
+          // The wreck itself: sparks and smoke at the car, a hard shake, then everything slows down.
+          FXPool.spawnBurst && FXPool.spawnBurst(app.px, 1.2, app.pz, 0xf97316, 40);
+          FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px, 1.0, app.pz, 0x94a3b8, 0xf8fafc, 10);
+          FeelFX.rollTrauma = 1;
+          SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(1.0, true);
+          if (navigator.vibrate) { try { navigator.vibrate([90, 60, 160]); } catch (e) {} }
+        }
         document.getElementById('drivingHud').classList.add('hidden');
         let el = document.getElementById('timeUpOverlay');
         if (!el) { el = document.createElement('div'); el.id = 'timeUpOverlay'; document.body.appendChild(el); }
         const en = app.lang === 'en';
         const b = world.boss, hpPct = b ? Math.round(b.hp / Math.max(1, b.maxHp) * 100) : 0;
-        el.innerHTML = `<div class="tu-word">TIME UP</div><div class="tu-sub">${en ? `The monster got away with ${hpPct}% left...` : `몬스터가 체력 ${hpPct}%를 남기고 달아났습니다...`}</div>`;
+        const close = hpPct <= 30;
+        const sub = ko
+          ? (en ? (close ? `So close! Only ${hpPct}% left on the monster` : `The monster still has ${hpPct}%. Again!`) : (close ? `아깝다! 몬스터 체력 ${hpPct}%만 남았어요` : `몬스터 체력 ${hpPct}%. 다시 붙어보자!`))
+          : (en ? (close ? `So close! The monster escaped with ${hpPct}%` : `The monster got away with ${hpPct}% left...`) : (close ? `아깝다! 몬스터가 체력 ${hpPct}%로 겨우 도망쳤어요` : `몬스터가 체력 ${hpPct}%를 남기고 달아났습니다...`));
+        el.innerHTML = `<div class="tu-word">${ko ? 'K.O.' : 'TIME UP'}</div><div class="tu-sub">${sub}</div>`;
         el.className = ''; void el.offsetWidth; el.classList.add('tu-show');
+        if (ko) el.classList.add('tu-ko');
         this._sound();
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         if (SoundStudio.duckMusic) SoundStudio.duckMusic(0.15, 3.0);
@@ -1012,6 +1032,11 @@
         if (!this.active) return;
         this.t += rawDt;
         const k = Math.min(1, this.t / 1.2);
+        if (this.kind === 'ko' && typeof playerRoot !== 'undefined' && playerRoot) {
+          // Slow-motion tumble of the wrecked car.
+          playerRoot.rotation.z += rawDt * 0.9 * Math.max(0, 1 - this.t / 2);
+          if (Math.random() < 0.25) FXPool.spawnDriftPuff && FXPool.spawnDriftPuff(app.px, 1.4, app.pz, 0x334155);
+        }
         // Slow push-in on the frozen scene, colour draining away.
         FeelFX.desat = Math.max(FeelFX.desat, 0.85 * k);
         camera.fov = Math.max(38, camera.fov - rawDt * 6); camera.updateProjectionMatrix();
@@ -1021,8 +1046,9 @@
           b.x += Math.sin(b.yaw) * sp * rawDt; b.z += Math.cos(b.yaw) * sp * rawDt;
           b.mesh.position.x = b.x; b.mesh.position.z = b.z;
         }
-        if (this.t > 2.6) {
+        if (this.t > (this.kind === 'ko' ? 3.0 : 2.6)) {
           this.active = false;
+          if (this.kind === 'ko' && typeof playerRoot !== 'undefined' && playerRoot) playerRoot.rotation.z = 0;
           const el = document.getElementById('timeUpOverlay'); if (el) el.className = 'hidden';
           const f = this.done; this.done = null;
           if (f) f();

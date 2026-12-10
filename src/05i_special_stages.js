@@ -124,15 +124,14 @@
         this.t += rawDt;
         if (this.phase !== 'run') { app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = 0; }
         if (this.phase === 'intro') {
-          if (this.t > 2.4) { this._restoreWarning(); this.phase = 'count'; this.t = 0; document.getElementById('countdownOverlay').classList.remove('hidden'); }
+          if (this.t > 1.4) { this._restoreWarning(); this.phase = 'count'; this.t = 0; document.getElementById('countdownOverlay').classList.remove('hidden'); }
         } else if (this.phase === 'count') {
-          const step = Math.floor(this.t / 0.8);
+          const step = Math.floor(this.t / 0.65);
           if (step !== this.countStep) {
             this.countStep = step;
-            if (step <= 2) { StageFlow._countDigit(String(3 - step), 'cd-' + (3 - step)); SoundStudio.playUiTick && SoundStudio.playUiTick(); }
+            if (step <= 2) StageFlow.countBeat(step);
             else {
-              StageFlow._countDigit('GO!', 'cd-go');
-              SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
+              StageFlow.countBeat(3);
               setTimeout(() => document.getElementById('countdownOverlay').classList.add('hidden'), 650);
               this.phase = 'run'; app.phase = 'bonus';
               app.timeLeft = app.stageMaxSec;
