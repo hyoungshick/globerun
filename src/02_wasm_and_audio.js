@@ -1548,6 +1548,16 @@
           .catch(() => {});
       },
 
+      // Every track ships as Opus (.ogg, 128 kbps, a third smaller) next to the original MP3.
+      // Browsers that play Opus (Android, Chrome, Firefox, recent Safari) get the .ogg; the app
+      // bundle carries only the .ogg files.
+      _musicFile(name) {
+        if (this._opusOk == null) {
+          try { this._opusOk = !!(this.audioEl && this.audioEl.canPlayType('audio/ogg; codecs="opus"')); } catch (e) { this._opusOk = false; }
+        }
+        return this._opusOk ? name.replace(/\.mp3$/i, '.ogg') : name;
+      },
+
       setCityBgmProfile(city) {
         this._bgmCity = city || null;
         const cid = (city && city.id) || 'seoul-gwanghwamun';
@@ -1570,7 +1580,7 @@
           if (this.activeBgmAssetKey !== key) {
             this.activeBgmAssetKey = key;
             const wasPlaying = !this.audioEl.paused;
-            this.audioEl.src = './assets/music/' + (cityTrack.file || (cid + '.mp3'));
+            this.audioEl.src = './assets/music/' + this._musicFile(cityTrack.file || (cid + '.mp3'));
             this.audioEl.loop = true;
             try { this.audioEl.playbackRate = 1.0; } catch (e) {}
             if (wasPlaying || (this.ready && this.bgmOn && !this.muted && this.bgmMode === 'combat')) this.audioEl.play().catch(() => {});

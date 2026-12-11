@@ -2440,6 +2440,7 @@
       if (!_camSave.p) { _camSave.p = new THREE.Vector3(); _camSave.q = new THREE.Quaternion(); }
       _camSave.p.copy(camera.position); _camSave.q.copy(camera.quaternion); _camSave.fov = camera.fov;
       const moved = FeelFX.applyCamera(camera, app.paused ? 'paused' : app.mode);
+      InstanceMirror.update(camera);
       PerfHUD.beginRender();
       RenderFX.render(dt);
       PerfHUD.endRender();

@@ -8,7 +8,7 @@
     // instanced, shader-based or have unusual vertex attributes, and everything spawned after the
     // static city (boss, traffic, items, pads, rings).
     const StaticBatcher = {
-      CELL: 240,
+      CELL: 480,
       last: null,
 
       _refs() {
@@ -40,7 +40,10 @@
           if (!mt || mt.isShaderMaterial || mt.isRawShaderMaterial) return false;
           // Transparent pieces are sorted back to front per object; merging would change which one
           // wins where they overlap, so they stay as they are.
-          if (mt.transparent || mt.polygonOffset) return false;
+          // Flat ground decals drawn in their own layer before everything else (negative renderOrder,
+          // no depth writes) are the exception: copies of one material give the same picture in any order.
+          if (mt.polygonOffset) return false;
+          if (mt.transparent && !(m.renderOrder < 0 && mt.depthWrite === false && mt.blending === THREE.NormalBlending)) return false;
         }
         return true;
       },
