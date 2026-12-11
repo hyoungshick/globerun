@@ -175,6 +175,7 @@
         let best = null, bestVol = 0;
         mount.traverse((o) => {
           if (!o.isMesh || o.userData.isPart || o.material.type === 'MeshBasicMaterial' || o.material.transparent) return;  // skip flames and glows
+          for (let v = o; v && v !== mount; v = v.parent) if (!v.visible) return;          // skip hidden fallback bodies
           let p = o; while (p && p !== mount) { if (p === rider) return; p = p.parent; }
           if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
           tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inv);

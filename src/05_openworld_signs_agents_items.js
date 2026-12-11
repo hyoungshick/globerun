@@ -1116,6 +1116,11 @@
         ud.transformRight.position.y = 1.55 + 0.45 * tl;
         const scT = Math.max(0.01, tl);
         ud.transformTop.scale.setScalar(scT);
+        if (ud.sculpted) {
+          // A sculpted shell cannot hide the folded wings inside it, so they grow out instead.
+          ud.transformLeft.scale.setScalar(scT); ud.transformRight.scale.setScalar(scT);
+          ud.transformLeft.visible = ud.transformRight.visible = tl > 0.02;
+        }
         ud.transformTop.position.y = 1.75 + 0.65 * tl;
         ud.transformTop.rotation.y += dt * 3.5;
       }
@@ -1810,7 +1815,16 @@
       }
 
       document.getElementById('osmLoadingBanner').classList.remove('hidden');
+      // Sculpted monster bodies for this stage load alongside the map.
+      let monsterThemes = [];
+      try {
+        monsterThemes = [(getEffectiveBossSpec(city) || {}).cityTheme];
+        if (city.bonusKind === 'grandprix' && typeof GrandPrix !== 'undefined') monsterThemes = monsterThemes.concat(GrandPrix._pickRivals().map((c) => c.boss && c.boss.cityTheme));
+      } catch (err) {}
+      MonsterModelVault.keepOnly(monsterThemes);
+      const monsterLoad = MonsterModelVault.ensureMany(monsterThemes, 8000);
       const liveElements = city.noOsm ? null : await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
+      await monsterLoad;
       document.getElementById('osmLoadingBanner').classList.add('hidden');
 
       let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;
