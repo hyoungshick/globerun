@@ -354,7 +354,7 @@
             <ellipse cx="10.2" cy="9.2" rx="2.9" ry="1.8" transform="rotate(-25 10.2 9.2)" fill="rgba(255,255,255,0.82)"/>
           </svg>`;
         } else if (rem >= 0.20) {
-          html += `<svg viewBox="0 0 32 32" class="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_0_#451a03]">
+          html += `<svg viewBox="0 0 32 32" class="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_0_#0b1235]">
             <defs><clipPath id="halfClip${i}"><rect x="0" y="0" width="16" height="32"/></clipPath></defs>
             <path d="M16 28.5C16 28.5 3.2 20.2 3.2 11.2C3.2 6.6 6.8 3.2 11 3.2C13.6 3.2 15.2 4.6 16 6.3C16.8 4.6 18.4 3.2 21 3.2C25.2 3.2 28.8 6.6 28.8 11.2C28.8 20.2 16 28.5 16 28.5Z" fill="#4b250d" stroke="#854d0e" stroke-width="2"/>
             <path clip-path="url(#halfClip${i})" d="M16 28.5C16 28.5 3.2 20.2 3.2 11.2C3.2 6.6 6.8 3.2 11 3.2C13.6 3.2 15.2 4.6 16 6.3C16.8 4.6 18.4 3.2 21 3.2C25.2 3.2 28.8 6.6 28.8 11.2C28.8 20.2 16 28.5 16 28.5Z" fill="#ef233c" stroke="#591212" stroke-width="2.2"/>
@@ -2008,7 +2008,7 @@
         if ((app.hitCombo || 0) >= 2) {
           ctx.font = '900 11px "Russo One", sans-serif';
           ctx.fillStyle = '#fde047';
-          ctx.strokeStyle = '#451a03';
+          ctx.strokeStyle = '#0b1235';
           ctx.lineWidth = 3;
           const cTxt = `🔥 COMBO x${app.hitCombo}`;
           ctx.strokeText(cTxt, pxScreen, boxTop - 7);
@@ -2138,7 +2138,7 @@
           const rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale, d = Math.hypot(rx, rz);
           if (d < nd) { nd = d; near = { rx, rz, d }; }
           if (d > lim) return;
-          ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.4;
+          ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#0b1235'; ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.arc(rx, rz, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         });
         if (near) {
@@ -2219,7 +2219,7 @@
       ctx.restore();
 
       ctx.fillStyle = '#fde047';
-      ctx.strokeStyle = '#451a03';
+      ctx.strokeStyle = '#0b1235';
       ctx.lineWidth = 2.0;
       ctx.beginPath();
       ctx.moveTo(half, half - 8);
