@@ -1784,7 +1784,32 @@
       });
     }
 
+    // Frees the GPU buffers of the previous city. Without this every stage left its
+    // geometries, materials and canvas textures behind (about 1,500 geometries a stage), which
+    // ends in an out-of-memory crash on phones after a long session. Shared textures (Tex) stay;
+    // anything that is drawn again later is simply uploaded again.
+    function disposeCityObjects(group) {
+      const shared = new Set();
+      try { Object.keys(Tex).forEach((k) => { if (Tex[k] && Tex[k].isTexture) shared.add(Tex[k]); }); } catch (err) {}
+      const geos = new Set(), mats = new Set(), texs = new Set();
+      group.traverse((o) => {
+        if (o.geometry) geos.add(o.geometry);
+        const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        ms.forEach((m) => {
+          mats.add(m);
+          for (const k in m) { const v = m[k]; if (v && v.isTexture && !shared.has(v)) texs.add(v); }
+          if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k] && m.uniforms[k].value; if (v && v.isTexture && !shared.has(v)) texs.add(v); }
+        });
+      });
+      geos.forEach((g) => { try { g.dispose(); } catch (err) {} });
+      mats.forEach((m) => { try { m.dispose(); } catch (err) {} });
+      texs.forEach((t) => { try { t.dispose(); } catch (err) {} });
+      return { geos: geos.size, mats: mats.size, texs: texs.size };
+    }
+
     async function buildCityOpenWorld(city) {
+      InstanceMirror.reset();
+      disposeCityObjects(cityWorldGroup);
       while (cityWorldGroup.children.length > 0) {
         cityWorldGroup.remove(cityWorldGroup.children[0]);
       }
@@ -1798,7 +1823,7 @@
       world.cloudGroups = []; world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
       LiveAtmosphere.resetCity();
       world.placeSprites = []; world.gpsPathPoints = [];
-      world.startEdgeRef = null; world.asphaltMaterial = null;
+      world.startEdgeRef = null; world.asphaltMaterial = null; world._crosswalkMat = null;
 
       mapRotRad = ((city && city.mapRotDeg) || 0) * Math.PI / 180;
       const attractionsList = getEffectiveCityAttractions(city);
@@ -2125,7 +2150,8 @@
 
         // Crisp White Zebra Crosswalks at Major Intersections!
         if (nd.adj.length >= 3) {
-          const cwMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.78, depthWrite: false });
+          // One stripe material for the whole city, so the stripes can be drawn as one batch.
+          const cwMat = world._crosswalkMat || (world._crosswalkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.78, depthWrite: false }));
           nd.adj.slice(0, 4).forEach((aei) => {
             const ae = world.edges[aei];
             if (!ae || ae.isNarrow || ae.isBridge || ae.len < 28) return;
@@ -2203,6 +2229,21 @@
       if (!/[?&]nobatch\b/.test(location.search)) {
         try { const r = StaticBatcher.merge(cityWorldGroup, staticCityParts); console.log('[StaticBatcher]', JSON.stringify(r)); }
         catch (e) { console.warn('[StaticBatcher] skipped', e); }
+      }
+      // Repeated moving parts (pedestrians, item boxes, trams, cloud puffs) draw as instances.
+      if (!/[?&]nomirror\b/.test(location.search)) {
+        try {
+          const r = {
+            peds: InstanceMirror.add(world.aiPeds.map((p) => p.mesh), cityWorldGroup, 'peds'),
+            items: InstanceMirror.add(world.items.map((it) => it.mesh), cityWorldGroup, 'items'),
+            trams: InstanceMirror.add(world.trams.map((t) => t.mesh), cityWorldGroup, 'trams'),
+            clouds: InstanceMirror.add(world.cloudGroups, cityWorldGroup, 'clouds'),
+            cars: InstanceMirror.add(world.aiCars.map((c) => c.mesh), cityWorldGroup, 'cars'),
+            victims: InstanceMirror.add((world.rampageVictims || []).map((v) => v.mesh), cityWorldGroup, 'victims'),
+            lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools')
+          };
+          console.log('[InstanceMirror]', JSON.stringify(r));
+        } catch (e) { console.warn('[InstanceMirror] skipped', e); }
       }
       LiveAtmosphere.prepareCity();
     }
