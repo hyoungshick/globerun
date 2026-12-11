@@ -21,21 +21,22 @@
       trickster: { ko: '교란형', en: 'TRICKSTER', hp: 1.0, spd: 1.0, wcd: 0.8, tipKo: '함정을 뿌려요, 점프로 피하기', tipEn: 'drops traps, jump over them' }
     };
     const MONSTER_PROFILES = {
-      joseon_hwacha: { type: 'assault', size: 1.0, special: null },
-      busan_shark: { type: 'assault', size: 1.0, special: 'bubble', amph: true },
+      // size tiers: 0.8 small, 1.0 medium, 1.2 large, 1.4 huge
+      joseon_hwacha: { type: 'assault', size: 1.2, special: null },
+      busan_shark: { type: 'speed', size: 1.0, special: 'bubble', amph: true },
       tokyo_mecha: { type: 'speed', size: 0.8, special: 'sonic' },
-      shanghai_dragon: { type: 'speed', size: 0.9, special: 'oil' },
-      paris_clockwork: { type: 'trickster', size: 1.0, special: 'oil' },
-      london_siege: { type: 'armor', size: 1.1, special: null },
-      nyc_bull: { type: 'assault', size: 1.05, special: null },
+      shanghai_dragon: { type: 'speed', size: 1.0, special: null },
+      paris_clockwork: { type: 'trickster', size: 1.0, special: null },
+      london_siege: { type: 'armor', size: 1.4, special: null },
+      nyc_bull: { type: 'assault', size: 1.2, special: null },
       rome_scythe: { type: 'assault', size: 1.0, special: 'banana' },
-      sf_crawler: { type: 'trickster', size: 1.0, special: 'oil' },
+      sf_crawler: { type: 'trickster', size: 1.2, special: 'oil' },
       sg_merlion: { type: 'trickster', size: 1.0, special: 'bubble', amph: true },
-      dubai_falcon: { type: 'speed', size: 0.72, special: 'sonic' },
-      cairo_scarab: { type: 'armor', size: 1.1, special: 'sonic' },
-      cape_rhino: { type: 'assault', size: 1.1, special: null },
-      rio_dragon: { type: 'trickster', size: 0.95, special: 'banana' },
-      sydney_roo: { type: 'speed', size: 0.68, special: 'banana' }
+      dubai_falcon: { type: 'speed', size: 0.8, special: 'sonic' },
+      cairo_scarab: { type: 'armor', size: 1.2, special: 'sonic' },
+      cape_rhino: { type: 'assault', size: 1.4, special: null },
+      rio_dragon: { type: 'trickster', size: 1.0, special: 'banana' },
+      sydney_roo: { type: 'speed', size: 0.8, special: 'banana' }
     };
     const SPECIAL_NAMES = {
       bubble: { ko: '물방울 감옥', en: 'Bubble Trap' },
@@ -75,7 +76,8 @@
       hpMult(spec) {
         const p = this.profile(spec), t = this.type(spec);
         if (!p || !t) return 1;
-        return t.hp * (p.size < 0.85 ? 0.92 : 1);
+        // Bigger bodies take a little more to bring down (they are also bigger targets): small 0.9, medium 1, large 1.05, huge 1.12.
+        return t.hp * (p.size < 0.85 ? 0.9 : (p.size >= 1.35 ? 1.12 : (p.size >= 1.15 ? 1.05 : 1)));
       },
       hitRMult(spec) { const p = this.profile(spec); return p ? Math.max(0.7, p.size) : 1; },
       weaponCdMult(spec) { const t = this.type(spec); return (t ? t.wcd : 1) * (this.desperate() ? 0.7 : 1); },
@@ -92,6 +94,9 @@
         const p = this.profile(b.spec), t = this.type(b.spec);
         let m = t ? t.spd : 1;
         if (p && p.size < 0.85) m *= 1.04;
+        else if (p && p.size >= 1.35) m *= 0.95;
+        else if (p && p.size >= 1.15) m *= 0.975;
+        if (b.life && b.life.dive && !b.life.dive.done) m *= 1.3;
         if (this.desperate()) {
           m *= 1.1;
           if (!this._despShown) {
@@ -144,6 +149,7 @@
       reset() {
         this.hazards.forEach((h) => { if (h.mesh && h.mesh.parent) h.mesh.parent.remove(h.mesh); });
         this.hazards = [];
+        if (typeof MonsterSignature !== 'undefined') MonsterSignature.reset();
         this.trapT = this.slowT = this.spinT = this.oilT = 0; this._despShown = false;
         if (this.bubbleMesh) this.bubbleMesh.visible = false;
         this.stormT = 14; this.stormOn = 0; this.bridgeSaid = false;
@@ -197,6 +203,7 @@
       // ---- per frame ------------------------------------------------------------------------
       update(dt) {
         if (app.mode !== 'driving') return;
+        if (typeof MonsterSignature !== 'undefined') MonsterSignature.update(dt);
         const pr = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
         const air = app.py > 0.7 || app.superDashTimer > 0 || app.hyperWarpTimer > 0;
         const roll = MountSkills.dodging();

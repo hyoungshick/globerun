@@ -528,10 +528,33 @@
         holder.userData.width = box.max.x - box.min.x;
         return holder;
       },
+      // Each instance gets its own geometry and materials so collision crumpling and wear stay
+      // on that monster (and the template stays pristine for the next stage).
       get(theme) {
         const t = this.templates[theme];
         if (!t) return null;
-        return { mesh: t.clone(), cfg: this.models[theme], top: t.userData.top };
+        const mesh = t.clone();
+        const meshes = [];
+        const unit = t.children[0] ? t.children[0].scale.x : 1;
+        mesh.traverse((o) => {
+          if (!o.isMesh) return;
+          const g = o.geometry.clone();
+          // glTF buffers are often interleaved; crumpling needs plain per-attribute arrays.
+          Object.keys(g.attributes).forEach((k) => {
+            const a = g.attributes[k];
+            if (!a.isInterleavedBufferAttribute) return;
+            const arr = new Float32Array(a.count * a.itemSize);
+            for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) arr[i * a.itemSize + c] = a.getComponent ? a.getComponent(i, c) : [a.getX(i), a.getY(i), a.getZ(i), a.getW(i)][c];
+            g.setAttribute(k, new THREE.BufferAttribute(arr, a.itemSize, a.normalized));
+          });
+          o.geometry = g;
+          o.geometry.userData.origPos = new Float32Array(o.geometry.attributes.position.array);
+          o.material = o.material.clone();
+          o.userData_origRough = o.material.roughness;
+          o.userData.deformUnit = unit;
+          meshes.push(o);
+        });
+        return { mesh, meshes, cfg: this.models[theme], top: t.userData.top, width: t.userData.width };
       }
     };
 
@@ -1533,7 +1556,7 @@
         allCarWheels.forEach((w, i) => { w.position.z = wz[i]; w.position.x = wx[i]; w.position.y = 0.39; w.scale.setScalar(0.94); });
         cRider.position.set(0, 0.62, -0.12);
         steerPivot.position.set(0, 0.92, 0.34);
-        car.userData.deformMeshes = [];
+        car.userData.deformMeshes = sc.meshes;
         car.userData.wingMesh = null; car.userData.bumperF = null;
         car.userData.sculpted = true;
         car.userData._partsBox = null;
@@ -1761,6 +1784,7 @@
           if (!sc) return;
           hide.forEach((o) => { if (o) o.visible = false; });
           mount.add(sc.mesh);
+          mount.userData.deformMeshes = sc.meshes;
           if (after) after(sc);
           // Seat the rider on the sculpt: drop a ray onto the model where the rider sits.
           const rider = mount.userData.rider;
@@ -2426,6 +2450,7 @@
         if (sculpt) {
           zRear = -sculpt.cfg.len / 2; zFront = sculpt.cfg.len / 2;
           chassis.add(sculpt.mesh);
+          deformMeshes.push(...sculpt.meshes);
         } else if (kind === 'cyber_limo') {
           zRear = -3.35; zFront = 3.35;
           const body = new THREE.Mesh(makeDeformableBoxGeo(2.45, 0.92, 6.5, 7, 3, 12), mainMat); body.position.y = 0.86;
@@ -2693,6 +2718,14 @@
         // =====================================================================
         // 4 DETACHABLE 3D ARMOR SHIELDS (Rip off & tumble across the street!)
         // =====================================================================
+        if (sculpt) {
+          // Sculpted shells shed chunks of their own skin at the same HP steps as the armour panels.
+          const hw = (sculpt.width || 2.6) / 2, mid = Math.max(0.9, (sculpt.top || 2.4) * 0.5), mat = sculpt.meshes[0] && sculpt.meshes[0].material;
+          [
+            { x: -hw, y: mid, z: 0.3, hpThresh: 0.78 }, { x: hw, y: mid, z: 0.3, hpThresh: 0.54 },
+            { x: 0, y: mid * 1.2, z: zFront - 0.3, hpThresh: 0.30 }, { x: 0, y: mid * 1.3, z: zRear + 0.4, hpThresh: 0.10 }
+          ].forEach((ap) => detachablePanels.push({ virtual: true, local: new THREE.Vector3(ap.x, ap.y, ap.z), mat, hpThresh: ap.hpThresh, detached: false }));
+        }
         if (!sculpt) [
           { x: -1.36, y: 1.05, z: 0.4, w: 0.22, h: 0.72, d: 2.1, hpThresh: 0.78 },
           { x: 1.36,  y: 1.05, z: 0.4, w: 0.22, h: 0.72, d: 2.1, hpThresh: 0.54 },
@@ -2827,7 +2860,7 @@
           bossArrow, bossGroundRing, bossSkyPillar, bossSkyCore,
           zRear: zRear * 1.92 * ((bossSpec && bossSpec.scaleMult) || 1), zFront: zFront * 1.92 * ((bossSpec && bossSpec.scaleMult) || 1),
           flameMat, nitroBlueMat, blueNitroFlames,
-          deformMeshes, hoodPivot, wingMesh, bumperF, primaryHex: pHex, accentHex: aHex, crumpleCount: 0, sculpted: !!sculpt
+          deformMeshes, hoodPivot, wingMesh, bumperF, primaryHex: pHex, accentHex: aHex, crumpleCount: 0, sculpted: !!sculpt, sculptTop: sculpt ? sculpt.top : 0
         };
         return grp;
       }

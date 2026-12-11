@@ -956,6 +956,7 @@
         if (![3, 7, 11].includes(nShard)) TourStory.onShard(nShard);
       }
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
+      RetryCushion.won(app.activeCity.id);
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
@@ -1034,6 +1035,7 @@
 
     function showWreckResult() {
       const d = I18N[app.lang] || I18N.ko;
+      if (app.activeCity) RetryCushion.lost(app.activeCity.id);
       app.mode = 'stageClear';
       app.lastRunWon = false;
       app.speed = 0;
@@ -1139,6 +1141,7 @@
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
+      if (app.activeCity) RetryCushion.lost(app.activeCity.id);
       app.speed = 0;
       showResultPoster(
         0,

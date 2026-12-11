@@ -333,7 +333,9 @@
             const localHit = this._tmpVec.set(hitWorldX, targetGroup.position.y + 0.9, hitWorldZ);
             mesh.worldToLocal(localHit);
 
-            const radius = 1.85 + sev * 0.95;
+            // Sculpted models are authored in their own small units: scale the dent to match.
+            const unit = mesh.userData.deformUnit || 1;
+            const radius = (1.85 + sev * 0.95) / unit;
             const rSq = radius * radius;
             let touched = false;
 
@@ -344,10 +346,18 @@
               if (dSq < rSq) {
                 const falloff = 1.0 - Math.sqrt(dSq) / radius;
                 const dent = falloff * falloff * 0.68 * sev;
-                const crease = Math.sin(vx * 7.3 + vz * 9.1 + ud.crumpleCount * 1.7) * 0.13 * sev * falloff;
-                const nx = vx * (1.0 - dent * 0.55) + crease;
-                const ny = vy + Math.abs(dent) * 0.28 + crease * 0.6;
-                const nz = vz * (1.0 - dent * 0.38) - Math.sign(localHit.z || 1) * dent * 0.26;
+                const crease = Math.sin(vx * 7.3 * unit + vz * 9.1 * unit + ud.crumpleCount * 1.7) * 0.13 * sev * falloff / unit;
+                const kd = unit > 1 ? 0.22 : 1;   // shells are thin: dent them less so they never fold through
+                let nx = vx * (1.0 - dent * 0.55 * kd) + crease;
+                let ny = vy + Math.abs(dent) * 0.28 / unit * kd + crease * 0.6;
+                let nz = vz * (1.0 - dent * 0.38 * kd) - Math.sign(localHit.z || 1) * dent * 0.26 / unit * kd;
+                const op = mesh.geometry.userData.origPos;
+                if (unit > 1 && op) {
+                  // Wear accumulates, but a shell vertex never strays more than 7% of the model from its shape.
+                  const ox = op[i * 3], oy = op[i * 3 + 1], oz = op[i * 3 + 2], lim = 0.07;
+                  const ddx = nx - ox, ddy = ny - oy, ddz = nz - oz, dl = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+                  if (dl > lim) { const f = lim / dl; nx = ox + ddx * f; ny = oy + ddy * f; nz = oz + ddz * f; }
+                }
                 pos.setXYZ(i, nx, ny, nz);
                 touched = true;
                 deformedVertices++;
