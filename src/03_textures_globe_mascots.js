@@ -1368,6 +1368,7 @@
       const keep = new Set([pud.bandAid1, pud.bandAid2, pud.dizzyCrown]);
       ud.pink.children.forEach((c) => { if (!keep.has(c)) c.visible = false; });
       ud.bouncePivot.add(sc.mesh);
+      try { ud.acting = HeroActing.attach(sc.mesh); } catch (err) { ud.acting = null; }
       Object.values(ud.limbs).forEach((l) => { l.tube.visible = l.tube2.visible = l.joint.visible = l.end.visible = false; });
       ud.sculpted = true;
     }
@@ -1422,7 +1423,16 @@
       if (isWincing || isBattered) targetTex = Tex.facePinkbeanHurt;
       else if (isCheering) targetTex = Tex.facePinkbeanHappy;
 
+      const winceAmt = (typeof app !== 'undefined') ? Math.min(1, Math.max(0, app.hurtWinceTimer / 1.35)) : 0;
       allRiderRoots.forEach((r) => {
+        const rud = r.userData;
+        if (rud.acting) {
+          // Sculpted hero: hurt face while wincing, happy while cheering; damage droops the ears.
+          rud.mood = winceAmt > 0 ? 'hurt' : (isCheering ? 'happy' : 'normal');
+          rud.wince = winceAmt;
+          rud.dmg = Math.min(1, Math.max(0, 1 - hpRatio));
+          HeroActing.tick(r);
+        }
         const p = r.userData.pink;
         if (!p || !p.userData) return;
         const ud = p.userData;
