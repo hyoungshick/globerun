@@ -49,6 +49,8 @@ def page(br):
     pg.on('pageerror', lambda e: print('pageerror', str(e)[:160], flush=True))
     pg.goto(BASE + '?notitle&gfx=high'); pg.wait_for_timeout(4000)
     pg.evaluate(PREP)
+    # Coach hints and callouts would fight the burnt-in captions.
+    pg.evaluate("() => { const st = document.createElement('style'); st.textContent = '#firstRunCallout { display: none !important; }'; document.head.appendChild(st); }")
     return pg
 
 
@@ -90,6 +92,12 @@ with sync_playwright() as p:
         elif sc == 's3_chase':
             chase(pg, 5); pg.evaluate(BEHIND, [24, 2.4]); pg.evaluate(TIDY); pg.evaluate(CAM, [-3.0, 2.4, 6.5, 0.7, 48])
             film(pg, sc, 4.5, each=DRIVE)
+        elif sc == 's3b_dash':
+            # Full-gauge super dash with the game's own speed lines, FOV kick and flames.
+            chase(pg, 5); pg.evaluate(BEHIND, [70, 1.0])
+            pg.evaluate("() => { const ud = world.boss.mesh.userData; ['bossArrow', 'bossSkyPillar', 'bossSkyCore'].forEach((k) => { if (ud[k]) ud[k].visible = false; }); if (OpeningActionGuide.jumpPad) OpeningActionGuide.jumpPad.group.visible = false; if (OpeningActionGuide.boostPad) OpeningActionGuide.boostPad.group.visible = false; return true; }")
+            film(pg, sc, 3.8, each="(i) => { app.keys.up = true; if (i < 8) app.speed = Math.min(app.speed, 22); }",
+                 at={8: "(() => { app.boostGauge = 100; PhysicsArena.activateDashSurge(); })()"})
         elif sc == 's4_skill':
             chase(pg, 13); pg.evaluate(BEHIND, [26, 0]); pg.evaluate(TIDY); pg.evaluate(CAM, [0, 7.0, 9, 0.55, 55])
             film(pg, sc, 4.0, each=DRIVE, at={6: "(() => { const b = world.boss; b.life.moveCd = 0; BossLife._startMove(b, 20); })()"})

@@ -4449,7 +4449,8 @@
         mount_bike: { file: 'mount_bike.glb', len: 1.75, y0: 0.5 },
         mount_horse: { file: 'mount_horse.glb', len: 2.5, y0: 1.0, rotY: 0, zOff: 0.23 },
         mount_hippo: { file: 'mount_hippo.glb', len: 2.8, y0: 0.35, rotY: 0 },
-        mount_dino: { file: 'mount_dino.glb', len: 3.7, y0: 1.2, rotY: 0, zOff: -0.55 }
+        mount_dino: { file: 'mount_dino.glb', len: 3.7, y0: 1.2, rotY: 0, zOff: -0.55 },
+        hero: { file: 'hero.glb', height: 1.5, y0: 0, rotY: 0, zOff: -0.04 }
       },
       templates: {},
       pending: {},
@@ -4496,7 +4497,7 @@
         holder.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(holder);
         const sz = new THREE.Vector3(); box.getSize(sz);
-        inner.scale.setScalar(cfg.len / Math.max(0.001, sz.z, sz.x));
+        inner.scale.setScalar(cfg.height ? cfg.height / Math.max(0.001, sz.y) : cfg.len / Math.max(0.001, sz.z, sz.x));
         holder.updateMatrixWorld(true);
         box.setFromObject(holder);
         inner.position.set(-(box.min.x + box.max.x) / 2, cfg.y0 - box.min.y, -(box.min.z + box.max.z) / 2 + (cfg.zOff || 0));
@@ -5336,7 +5337,23 @@
       Object.values(limbs).forEach((l) => { l.tube.visible = l.tube2.visible = l.joint.visible = l.end.visible = false; root.add(l.tube, l.tube2, l.joint, l.end); });
       root.userData = { bouncePivot, pink, baseScale: scaleS, scarfPivot: pink.userData.scarfPivot, limbs, anchors: null };
       allRiderRoots.push(root);
+      MonsterModelVault.ensure('hero', 15000).then(() => applyHeroSculpt(root));
       return root;
+    }
+
+    // Sculpted hero (Meshy, from the story character sheet) in a seated pose with both arms forward:
+    // replaces the primitive mascot and its stick limbs. Band-aids and the dizzy stars stay.
+    function applyHeroSculpt(root) {
+      const ud = root.userData;
+      if (ud.sculpted) return;
+      const sc = MonsterModelVault.get('hero');
+      if (!sc) return;
+      const pud = ud.pink.userData;
+      const keep = new Set([pud.bandAid1, pud.bandAid2, pud.dizzyCrown]);
+      ud.pink.children.forEach((c) => { if (!keep.has(c)) c.visible = false; });
+      ud.bouncePivot.add(sc.mesh);
+      Object.values(ud.limbs).forEach((l) => { l.tube.visible = l.tube2.visible = l.joint.visible = l.end.visible = false; });
+      ud.sculpted = true;
     }
 
     function setRiderAnchors(rider, anchors) { rider.userData.anchors = anchors; }
@@ -5345,7 +5362,7 @@
     const RIDER_JOINTS = { armL: [-0.42, 0.74, 0.18], armR: [0.42, 0.74, 0.18], legL: [-0.24, 0.24, 0.08], legR: [0.24, 0.24, 0.08] };
     function updateRiderLimbs(rider, cheer) {
       const ud = rider.userData, an = ud.anchors;
-      if (!an) return;
+      if (!an || ud.sculpted) return;   // the sculpted hero holds its own pose
       const pud = ud.pink.userData;
       rider.updateMatrixWorld(true);
       Object.keys(ud.limbs).forEach((k) => {
@@ -5803,6 +5820,7 @@
         hipHead.children.forEach((o) => { if (o !== spoutL && o !== spoutR) o.visible = false; });
         paintLegs(hippo.userData.legs, hipHide, 0x3b2170);
       });
+      dino.userData.seatLift = -0.38;   // the ray lands on the saddle's grab handle
       sculptMount(dino, 'mount_dino', [dBody, dNeckP, dTail1, dSad].concat(dino.children.filter((o) => o.isMesh)), () => {
         paintLegs(dino.userData.legs.map((l) => l.hip), dGreen, 0x143d16); thicken(dino.userData.legs.map((l) => l.hip), 1.3);
       });
