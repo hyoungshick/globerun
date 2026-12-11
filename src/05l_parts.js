@@ -402,7 +402,7 @@
           this._scene.add(new THREE.HemisphereLight(0xfff7e6, 0x3b1704, 1.0));
           const key = new THREE.DirectionalLight(0xffffff, 1.2); key.position.set(3, 5, 4); this._scene.add(key);
           const rim = new THREE.DirectionalLight(0x67e8f9, 0.8); rim.position.set(-4, 3, -5); this._scene.add(rim);
-          const disc = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 0.18, 40), new THREE.MeshStandardMaterial({ color: 0x2a1407, roughness: 0.6, metalness: 0.2 }));
+          const disc = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 0.18, 40), new THREE.MeshStandardMaterial({ color: 0x1a2766, roughness: 0.55, metalness: 0.25 }));
           disc.position.y = -0.09; this._scene.add(disc);
           const glowRing = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.04, 8, 64), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
           glowRing.rotation.x = Math.PI / 2; glowRing.position.y = 0.01; this._scene.add(glowRing);
