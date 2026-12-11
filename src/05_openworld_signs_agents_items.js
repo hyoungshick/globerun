@@ -1815,7 +1815,16 @@
       }
 
       document.getElementById('osmLoadingBanner').classList.remove('hidden');
+      // Sculpted monster bodies for this stage load alongside the map.
+      let monsterThemes = [];
+      try {
+        monsterThemes = [(getEffectiveBossSpec(city) || {}).cityTheme];
+        if (city.bonusKind === 'grandprix' && typeof GrandPrix !== 'undefined') monsterThemes = monsterThemes.concat(GrandPrix._pickRivals().map((c) => c.boss && c.boss.cityTheme));
+      } catch (err) {}
+      MonsterModelVault.keepOnly(monsterThemes);
+      const monsterLoad = MonsterModelVault.ensureMany(monsterThemes, 8000);
       const liveElements = city.noOsm ? null : await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
+      await monsterLoad;
       document.getElementById('osmLoadingBanner').classList.add('hidden');
 
       let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;

@@ -89,6 +89,7 @@
           brow.position.set(0, 0.26, 0.06);
           brow.rotation.z = sd * 0.35;
           eg.add(white, pupil, brow);
+          if (ud.sculpted) eg.visible = false;   // sculpted bodies have their own painted eyes
           ch.add(eg);
           L.eyes.push({ g: eg, pupil, brow, sd });
         });

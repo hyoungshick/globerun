@@ -4443,46 +4443,87 @@
     // =========================================================================
     const MonsterModelVault = {
       // len: chassis-local length (front +Z). y0: bottom height. wheelZ: wheel-well centres. wheelX: half track.
+      // rotY: turn applied so the model's front faces +Z (Meshy usually exports front = -X).
       models: {
-        nyc_bull:     { file: 'nyc_bull.glb',     len: 5.6, y0: 0.18, wheelZ: [1.68, -1.68], wheelX: 1.22, wRad: 0.70 },
-        london_siege: { file: 'london_siege.glb', len: 6.6, y0: 0.12, wheelZ: [1.52, -1.82], wheelX: 1.18, wRad: 0.66 }
+        nyc_bull: { file: 'nyc_bull.glb', len: 5.6, y0: 0.18, wheelZ: [1.68, -1.68], wheelX: 1.22, wRad: 0.67 },
+        london_siege: { file: 'london_siege.glb', len: 6.6, y0: 0.12, wheelZ: [1.52, -1.81], wheelX: 1.18, wRad: 0.66 },
+        busan_shark: { file: 'busan_shark.glb', len: 5.6, y0: 0.05, wheelZ: [1.06, -1.12], wheelX: 1.05, wRad: 0.59 },
+        cape_rhino: { file: 'cape_rhino.glb', len: 5.6, y0: 0.08, wheelZ: [1.62, -1.23], wheelX: 1.25, wRad: 0.59 },
+        dubai_falcon: { file: 'dubai_falcon.glb', len: 6.2, y0: 0.05, wheelZ: [1.24, -1.33], wheelX: 1.4, wRad: 0.62 },
+        joseon_hwacha: { file: 'joseon_hwacha.glb', len: 5.6, y0: 0.02, wheelZ: [0.81, -1.54], wheelX: 1.08, wRad: 0.56 },
+        rio_dragon: { file: 'rio_dragon.glb', len: 5.6, y0: 0.05, wheelZ: [1.23, -1.79], wheelX: 1.08, wRad: 0.5 },
+        rome_scythe: { file: 'rome_scythe.glb', len: 5.4, y0: 0.02, wheelZ: [1.78, -1.43], wheelX: 1.7, wRad: 0.59 },
+        sg_merlion: { file: 'sg_merlion.glb', len: 6.8, y0: 0.05, wheelZ: [2.04, -1.22], wheelX: 0.8, wRad: 0.5 },
+        shanghai_dragon: { file: 'shanghai_dragon.glb', len: 5.8, y0: 0.05, wheelZ: [1.51, -1.51], wheelX: 0.97, wRad: 0.5 },
+        sydney_roo: { file: 'sydney_roo.glb', len: 5.4, y0: 0.08, wheelZ: [1.73, -0.92], wheelX: 1.06, wRad: 0.54 },
+        tokyo_mecha: { file: 'tokyo_mecha.glb', len: 5.2, y0: 0.05, wheelZ: [1.35, -1.56], wheelX: 1.2, wRad: 0.52 },
+        sf_crawler: { file: 'sf_crawler.glb', len: 5.4, y0: 0.05, wheelZ: [1.24, -0.81], wheelX: 1.5, wRad: 0.59, rotY: 0 },
+        cairo_scarab: { file: 'cairo_scarab.glb', len: 5.6, y0: 0.85, rotY: 0 },
+        paris_clockwork: { file: 'paris_clockwork.glb', len: 5.2, y0: 0.9, rotY: 0 },
+        tongyeong_turtle: { file: 'tongyeong_turtle.glb', len: 6.0, y0: 0.85, rotY: 0 },
+        antarctic_titan: { file: 'antarctic_titan.glb', len: 5.0, y0: 0.35, rotY: 0 },
+        player_car: { file: 'player_car.glb', len: 3.8, y0: 0.06 }
       },
       templates: {},
-      initialized: false,
-      init() {
-        if (this.initialized || !THREE.GLTFLoader) return;
-        this.initialized = true;
-        const loader = new THREE.GLTFLoader();
-        Object.keys(this.models).forEach((theme) => {
-          const cfg = this.models[theme];
-          try {
-            loader.load('./assets/monsters/' + cfg.file, (gltf) => {
-              if (!gltf || !gltf.scene) return;
-              const inner = gltf.scene;
-              inner.rotation.y = Math.PI / 2;           // Meshy front is -X, game front is +Z
-              const holder = new THREE.Group();
-              holder.add(inner);
-              holder.updateMatrixWorld(true);
-              const box = new THREE.Box3().setFromObject(holder);
-              const sz = new THREE.Vector3(); box.getSize(sz);
-              const k = cfg.len / Math.max(0.001, sz.z);
-              inner.scale.setScalar(k);
-              holder.updateMatrixWorld(true);
-              box.setFromObject(holder);
-              inner.position.set(-(box.min.x + box.max.x) / 2, cfg.y0 - box.min.y, -(box.min.z + box.max.z) / 2);
-              holder.updateMatrixWorld(true);
-              box.setFromObject(holder);
-              inner.traverse((ch) => {
-                if (ch.isMesh) {
-                  ch.castShadow = true;
-                  if (ch.material) { ch.material.side = THREE.FrontSide; ch.material.envMapIntensity = 0.9; }
-                }
-              });
-              holder.userData.top = box.max.y;
-              this.templates[theme] = holder;
-            }, undefined, () => {});
-          } catch (err) {}
+      pending: {},
+      _loader: null,
+      init() {},   // models load per city (ensure), so nothing is fetched at boot
+      // Loads one theme's model; resolves when it is ready, failed, or after timeoutMs.
+      ensure(theme, timeoutMs) {
+        const cfg = this.models[theme];
+        if (!cfg || this.templates[theme] || !THREE.GLTFLoader) return Promise.resolve();
+        if (!this.pending[theme]) {
+          this.pending[theme] = new Promise((resolve) => {
+            if (!this._loader) this._loader = new THREE.GLTFLoader();
+            try {
+              this._loader.load('./assets/monsters/' + cfg.file, (gltf) => {
+                try { if (gltf && gltf.scene) this.templates[theme] = this._normalize(gltf.scene, cfg); } catch (err) {}
+                resolve();
+              }, undefined, () => { delete this.pending[theme]; resolve(); });
+            } catch (err) { resolve(); }
+          });
+        }
+        return Promise.race([this.pending[theme], new Promise((r) => setTimeout(r, timeoutMs || 6000))]);
+      },
+      ensureMany(themes, timeoutMs) {
+        return Promise.all((themes || []).filter(Boolean).map((t) => this.ensure(t, timeoutMs)));
+      },
+      // Keeps memory flat on phones: only the models still needed stay cached.
+      keepOnly(themes) {
+        const keep = new Set(themes || []);
+        Object.keys(this.templates).forEach((t) => {
+          if (keep.has(t)) return;
+          this.templates[t].traverse((ch) => {
+            if (!ch.isMesh) return;
+            if (ch.geometry) ch.geometry.dispose();
+            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+            mats.forEach((m) => { if (!m) return; ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'metalnessMap'].forEach((k) => { if (m[k]) m[k].dispose(); }); m.dispose(); });
+          });
+          delete this.templates[t]; delete this.pending[t];
         });
+      },
+      _normalize(inner, cfg) {
+        inner.rotation.y = cfg.rotY != null ? cfg.rotY : Math.PI / 2;
+        const holder = new THREE.Group();
+        holder.add(inner);
+        holder.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(holder);
+        const sz = new THREE.Vector3(); box.getSize(sz);
+        inner.scale.setScalar(cfg.len / Math.max(0.001, sz.z, sz.x));
+        holder.updateMatrixWorld(true);
+        box.setFromObject(holder);
+        inner.position.set(-(box.min.x + box.max.x) / 2, cfg.y0 - box.min.y, -(box.min.z + box.max.z) / 2);
+        holder.updateMatrixWorld(true);
+        box.setFromObject(holder);
+        inner.traverse((ch) => {
+          if (ch.isMesh) {
+            ch.castShadow = true;
+            if (ch.material) { ch.material.side = THREE.FrontSide; ch.material.envMapIntensity = 0.9; }
+          }
+        });
+        holder.userData.top = box.max.y;
+        holder.userData.width = box.max.x - box.min.x;
+        return holder;
       },
       get(theme) {
         const t = this.templates[theme];
@@ -5473,6 +5514,29 @@
       };
       group.add(car); mountMeshes.car = car;
 
+      // Sculpted roadster body (Meshy GLB). The primitive body stays until it loads, and is kept
+      // as the fallback if it never does; wheels, rider, steering and boost flames are unchanged.
+      MonsterModelVault.ensure('player_car', 15000).then(() => {
+        const sc = MonsterModelVault.get('player_car');
+        if (!sc) return;
+        [floor, chassis, centerStripe, hoodPivot, bumperF, wShield, wing, wingP1, wingP2, rollHoopL, rollHoopR, fSplitter, rDiffuser, ledTailStrip, dashScreen]
+          .forEach((o) => { o.visible = false; });
+        car.children.forEach((o) => {
+          // fenders, lamps, mirrors, exhausts and suspension arms belong to the primitive body
+          if (o.isMesh && o.material !== flameMat && o.material !== superFlameMat) o.visible = false;
+        });
+        car.add(sc.mesh);
+        const wz = [0.98, 0.98, -0.95, -0.95], wx = [-0.9, 0.9, -0.92, 0.92];
+        allCarWheels.forEach((w, i) => { w.position.z = wz[i]; w.position.x = wx[i]; w.position.y = 0.39; w.scale.setScalar(0.94); });
+        cRider.position.set(0, 0.62, -0.12);
+        steerPivot.position.set(0, 0.92, 0.34);
+        car.userData.deformMeshes = [];
+        car.userData.wingMesh = null; car.userData.bumperF = null;
+        car.userData.sculpted = true;
+        car.userData._partsBox = null;
+        try { if (typeof Parts !== 'undefined') Parts.fit(car, 'car'); } catch (err) {}
+      });
+
       // 2. Road Bicycle
       const bike = new THREE.Group();
       const bFrameMat = makeGlossyMat(0x06b6d4);
@@ -6404,10 +6468,13 @@
         // =====================================================================
         // LOCOMOTION: SPOKED MONSTER WHEELS AND/OR ARTICULATED WALKING LEGS!
         // =====================================================================
+        // Sculpted bodies get gunmetal legs so the thin primitive limbs do not clash with the model.
+        const legMain = sculpt ? new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 }) : mainMat;
+        const legAccent = sculpt ? new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.45, metalness: 0.55 }) : accentMat;
         if (loco === 'walker_legs') {
           [-1.85, 0.0, 1.85].forEach((lz, lIdx) => {
             [-1, 1].forEach((sideSign) => {
-              const legObj = this.makeArticulatedMechLeg(sideSign, mainMat, accentMat, chromeMat);
+              const legObj = this.makeArticulatedMechLeg(sideSign, legMain, legAccent, chromeMat);
               legObj.hipPivot.position.set(sideSign * 1.05, 1.15, lz);
               legObj.phaseOffset = (lIdx * 1.05) + (sideSign > 0 ? Math.PI : 0);
               chassis.add(legObj.hipPivot);
@@ -6436,7 +6503,7 @@
           if (loco === 'hybrid_legs') {
             [-1.1, 1.1].forEach((lz, lIdx) => {
               [-1, 1].forEach((sideSign) => {
-                const legObj = this.makeArticulatedMechLeg(sideSign, accentMat, mainMat, chromeMat);
+                const legObj = this.makeArticulatedMechLeg(sideSign, legAccent, legMain, chromeMat);
                 legObj.hipPivot.position.set(sideSign * 1.18, 1.18, lz);
                 legObj.phaseOffset = lIdx * Math.PI + (sideSign > 0 ? 1.5 : 0);
                 chassis.add(legObj.hipPivot);
@@ -6673,7 +6740,7 @@
         grp.add(bossArrow);
 
         // Cryo Titan: ice crown of crystals and a glowing blue core in the chest, as in the story art.
-        if (theme === 'antarctic_titan') {
+        if (theme === 'antarctic_titan' && !sculpt) {
           const k = chassis.scale.x;
           chassis.updateMatrixWorld(true);
           const bb = new THREE.Box3().setFromObject(chassis);
@@ -10669,7 +10736,16 @@
       }
 
       document.getElementById('osmLoadingBanner').classList.remove('hidden');
+      // Sculpted monster bodies for this stage load alongside the map.
+      let monsterThemes = [];
+      try {
+        monsterThemes = [(getEffectiveBossSpec(city) || {}).cityTheme];
+        if (city.bonusKind === 'grandprix' && typeof GrandPrix !== 'undefined') monsterThemes = monsterThemes.concat(GrandPrix._pickRivals().map((c) => c.boss && c.boss.cityTheme));
+      } catch (err) {}
+      MonsterModelVault.keepOnly(monsterThemes);
+      const monsterLoad = MonsterModelVault.ensureMany(monsterThemes, 8000);
       const liveElements = city.noOsm ? null : await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
+      await monsterLoad;
       document.getElementById('osmLoadingBanner').classList.add('hidden');
 
       let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;
@@ -12636,6 +12712,7 @@
           brow.position.set(0, 0.26, 0.06);
           brow.rotation.z = sd * 0.35;
           eg.add(white, pupil, brow);
+          if (ud.sculpted) eg.visible = false;   // sculpted bodies have their own painted eyes
           ch.add(eg);
           L.eyes.push({ g: eg, pupil, brow, sd });
         });
@@ -16965,6 +17042,7 @@
         let best = null, bestVol = 0;
         mount.traverse((o) => {
           if (!o.isMesh || o.userData.isPart || o.material.type === 'MeshBasicMaterial' || o.material.transparent) return;  // skip flames and glows
+          for (let v = o; v && v !== mount; v = v.parent) if (!v.visible) return;          // skip hidden fallback bodies
           let p = o; while (p && p !== mount) { if (p === rider) return; p = p.parent; }
           if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
           tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inv);

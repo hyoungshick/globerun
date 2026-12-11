@@ -80,14 +80,17 @@ if (fs.existsSync(twBin)) {
 // Precache list for the service worker: every runtime file so the game also works offline.
 const listFiles = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((d) =>
   d.isDirectory() ? listFiles(path.join(dir, d.name)) : [path.join(dir, d.name).split(path.sep).join('/')]);
+const runtimeFiles = ['vendor', 'assets'].filter((d) => fs.existsSync(path.join(root, d))).flatMap(listFiles).filter((f) => !/\.md$/.test(f) && !/^assets\/(osm|music)\//.test(f)).map((f) => './' + f);
+// Monster bodies load per stage and are cached when first fetched, so the first visit does not
+// download all of them; the player's car is needed everywhere and is precached.
 const precache = ['./', './index.html', './manifest.json', './firebase-config.js', './icons/icon-192.png', './icons/icon-512.png']
-  .concat(['vendor', 'assets'].filter((d) => fs.existsSync(path.join(root, d))).flatMap(listFiles).filter((f) => !/\.md$/.test(f) && !/^assets\/(osm|music)\//.test(f)).map((f) => './' + f));
+  .concat(runtimeFiles.filter((f) => !/^\.\/assets\/monsters\//.test(f) || /player_car\.glb$/.test(f)));
 const swPath = path.join(root, 'sw.js');
 const swSrc = fs.readFileSync(swPath, 'utf8');
 // The cache name covers the page and every precached file, so a replaced asset with the same
 // name (a re-recorded voice clip, a redrawn picture) also reaches players who already have the game cached.
 const tagHash = require('crypto').createHash('sha1').update(html);
-precache.filter((f) => f.startsWith('./assets/') || f.startsWith('./vendor/')).forEach((f) => {
+runtimeFiles.forEach((f) => {
   try { tagHash.update(f).update(fs.readFileSync(path.join(root, f.slice(2)))); } catch (e) {}
 });
 const buildTag = tagHash.digest('hex').slice(0, 10);
