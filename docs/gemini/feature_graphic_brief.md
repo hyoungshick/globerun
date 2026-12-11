@@ -1,5 +1,8 @@
 # Google Play feature graphic brief (for Gemini)
 
+Update (Dec 2026): the monsters and the hero's car were rebuilt as sculpted 3D models. Redraw the feature
+graphic so they match the game (references in `docs/gemini/refs/`). Everything else below is unchanged.
+
 Size: 1024 x 500 px, PNG/JPEG, no transparency. Keep the logo and key characters inside the central 900 x 420 area.
 
 ## Message
@@ -13,7 +16,13 @@ One look should say: real world cities, rebuilt from real maps, running on their
 - Each slice shows a city block seen from slightly above, like a 3D map: real street grid, toy-like low-poly buildings, landmark in the back.
 - A small local-time chip in the corner of each slice (e.g. "SEOUL 21:40 🌧", "PARIS 18:10 ☀", "LONDON 13:05 🌧"). Small, not dominant.
 - Center: the hero (light-blue fennec fox with brass racing goggles, determined but cute, red open roadster with white stripe) drifting toward the right with speed lines and sparks.
-- Around: 3 or 4 boxy landmark monsters on wheels with angry slit eyes (a red-yellow horned truck, a red double-decker bus monster, an orange dome spider), fleeing and smashing debris.
+- Around: 3 or 4 landmark monsters fleeing and smashing debris, drawn to match the new in-game models in `docs/gemini/refs/`
+  (one per slice if possible): the white-tiger pavilion wagon (`monster_seoul.png`) in Seoul, the navy-and-brass
+  clockwork dome with yellow porthole eyes (`monster_paris.png`) in Paris, the red double-decker bus with Big Ben on
+  its roof (`monster_london.png`) in London, or the hot-pink neon mech (`monster_tokyo.png`) in Tokyo.
+  Give legged monsters sturdy legs in their own colours (the grey legs in the renders are placeholders).
+- The hero's car must match `docs/gemini/refs/hero_car.png`: red open roadster, white stripes, chrome roll bar,
+  round yellow headlights.
 - Logo: "GLOBE RUN" in heavy rounded block letters, gold gradient (cream to yellow to orange) with a dark brown outline and warm glow, placed top-center or left-center. Same style as the in-game title.
 - Optional small red ribbon under the logo: "몬스터 추격 레이싱" (or "MONSTER CHASE" for English).
 

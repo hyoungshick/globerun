@@ -27,6 +27,9 @@ with sync_playwright() as p:
     }""")
     views = [('front34', 35, 12), ('side', 90, 8), ('back34', 150, 12), ('front', 0, 6)]
     subjects = subjects + [['player-car', '레이서 (플레이어)', 'Racer (player)']]
+    # Sculpted bodies load per stage in the game; load them all here before building.
+    pg.evaluate("async () => { const t = window.__subjects.map(x => x.spec.cityTheme).concat(['player_car']); await MonsterModelVault.ensureMany(t, 20000); }")
+    pg.wait_for_timeout(1500)
     for i,(key,name,nameEn) in enumerate(subjects):
         if key == 'player-car': i = -1
         info = pg.evaluate("""(i) => {
