@@ -16554,7 +16554,7 @@
         if (!el) { el = document.createElement('div'); el.id = 'phaseBanner'; document.body.appendChild(el); }
         const en = app.lang === 'en';
         el.innerHTML = phase === 2
-          ? `<div class="pb-top">PHASE 2</div><div class="pb-main">${en ? 'GLACIER RAMPAGE' : '빙하 폭주 모드'}</div>`
+          ? `<div class="pb-top">${en ? 'THE TITAN IS FURIOUS' : '타이탄이 화났다!'}</div><div class="pb-main">${en ? 'GLACIER RAMPAGE' : '빙하 폭주 모드'}</div>`
           : `<div class="pb-top">FINAL FORM</div><div class="pb-main">${en ? 'ABSOLUTE ZERO' : '절대영도 최종 변신'}</div>`;
         el.className = 'pb-' + phase;
         void el.offsetWidth; el.classList.add('pb-show');
