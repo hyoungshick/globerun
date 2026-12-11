@@ -84,7 +84,7 @@ const runtimeFiles = ['vendor', 'assets'].filter((d) => fs.existsSync(path.join(
 // Monster bodies load per stage and are cached when first fetched, so the first visit does not
 // download all of them; the player's car is needed everywhere and is precached.
 const precache = ['./', './index.html', './manifest.json', './firebase-config.js', './icons/icon-192.png', './icons/icon-512.png']
-  .concat(runtimeFiles.filter((f) => !/^\.\/assets\/monsters\//.test(f) || /player_car\.glb$/.test(f)));
+  .concat(runtimeFiles.filter((f) => !/^\.\/assets\/monsters\//.test(f) || /(player_car|mount_[a-z]+)\.glb$/.test(f)));
 const swPath = path.join(root, 'sw.js');
 const swSrc = fs.readFileSync(swPath, 'utf8');
 // The cache name covers the page and every precached file, so a replaced asset with the same

@@ -4462,7 +4462,11 @@
         paris_clockwork: { file: 'paris_clockwork.glb', len: 5.2, y0: 0.9, rotY: 0 },
         tongyeong_turtle: { file: 'tongyeong_turtle.glb', len: 6.0, y0: 0.85, rotY: 0 },
         antarctic_titan: { file: 'antarctic_titan.glb', len: 5.0, y0: 0.35, rotY: 0 },
-        player_car: { file: 'player_car.glb', len: 3.8, y0: 0.06 }
+        player_car: { file: 'player_car.glb', len: 3.8, y0: 0.06 },
+        mount_bike: { file: 'mount_bike.glb', len: 1.75, y0: 0.5 },
+        mount_horse: { file: 'mount_horse.glb', len: 2.5, y0: 1.0, rotY: 0, zOff: 0.23 },
+        mount_hippo: { file: 'mount_hippo.glb', len: 2.8, y0: 0.35, rotY: 0 },
+        mount_dino: { file: 'mount_dino.glb', len: 3.7, y0: 1.2, rotY: 0, zOff: -0.55 }
       },
       templates: {},
       pending: {},
@@ -4512,7 +4516,7 @@
         inner.scale.setScalar(cfg.len / Math.max(0.001, sz.z, sz.x));
         holder.updateMatrixWorld(true);
         box.setFromObject(holder);
-        inner.position.set(-(box.min.x + box.max.x) / 2, cfg.y0 - box.min.y, -(box.min.z + box.max.z) / 2);
+        inner.position.set(-(box.min.x + box.max.x) / 2, cfg.y0 - box.min.y, -(box.min.z + box.max.z) / 2 + (cfg.zOff || 0));
         holder.updateMatrixWorld(true);
         box.setFromObject(holder);
         inner.traverse((ch) => {
@@ -5749,6 +5753,52 @@
       dino.userData.tail1 = dTail1; dino.userData.tail2 = dTail2;
       dino.userData.phase = 0; dino.userData.tailYaw1 = 0; dino.userData.tailYaw2 = 0; dino.userData.lastBeat = -1; dino.userData.primaryHex = 0x16a34a;
       dino.visible = false; group.add(dino); mountMeshes.dino = dino;
+
+      // Sculpted bodies for the other mounts: the model replaces the primitive torso and head, while
+      // the moving parts (wheels and crank, legs) stay procedural. Primitive bodies remain as fallback.
+      const sculptMount = (mount, key, hide, after) => {
+        MonsterModelVault.ensure(key, 15000).then(() => {
+          const sc = MonsterModelVault.get(key);
+          if (!sc) return;
+          hide.forEach((o) => { if (o) o.visible = false; });
+          mount.add(sc.mesh);
+          if (after) after(sc);
+          // Seat the rider on the sculpt: drop a ray onto the model where the rider sits.
+          const rider = mount.userData.rider;
+          if (rider) {
+            mount.updateMatrixWorld(true);
+            const from = mount.localToWorld(new THREE.Vector3(rider.position.x, 12, rider.position.z));
+            const down = mount.localToWorld(new THREE.Vector3(rider.position.x, 0, rider.position.z)).sub(from).normalize();
+            const hit = new THREE.Raycaster(from, down).intersectObject(sc.mesh, true)[0];
+            if (hit) rider.position.y = mount.worldToLocal(hit.point.clone()).y + (mount.userData.seatLift || 0.02);
+          }
+          mount.userData.sculpted = true;
+          mount.userData._partsBox = null;
+          try { if (typeof Parts !== 'undefined') Parts.fit(mount, Object.keys(mountMeshes).find((k) => mountMeshes[k] === mount)); } catch (err) {}
+        });
+      };
+      sculptMount(bike, 'mount_bike', bike.children.filter((o) => o.isMesh && o !== crank), () => {
+        bfw.position.set(0, 0.55, 0.74); brw.position.set(0, 0.55, -0.79);
+        crank.position.set(0, 0.66, 0.02);
+        hBar.position.set(0, 1.74, 0.52); hBar.visible = false;
+        bRider.position.set(0, 1.5, -0.24);
+      });
+      const thicken = (legs, k) => legs.forEach((lg) => lg.traverse((o) => { if (o.isMesh) { o.scale.x *= k; o.scale.z *= k; } }));
+      // Matte leg paint matched to the sculpt (the glossy body paint reads much lighter than the model).
+      const paintLegs = (legs, from, hex) => {
+        const m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.62, metalness: 0.05 });
+        legs.forEach((lg) => lg.traverse((o) => { if (o.isMesh && o.material === from) o.material = m; }));
+      };
+      sculptMount(horse, 'mount_horse', [hChest, hRib, hCroup, neckP, tailP, hPad, hSad].concat(horse.children.filter((o) => o.isMesh)), () => {
+        paintLegs(horse.userData.legs.map((l) => l.hip), bay, 0x3a1206); thicken(horse.userData.legs.map((l) => l.hip), 1.7);
+      });
+      sculptMount(hippo, 'mount_hippo', hippo.children.filter((o) => o !== hipRider && o !== hipHead && !hippo.userData.legs.includes(o)), () => {
+        hipHead.children.forEach((o) => { if (o !== spoutL && o !== spoutR) o.visible = false; });
+        paintLegs(hippo.userData.legs, hipHide, 0x3b2170);
+      });
+      sculptMount(dino, 'mount_dino', [dBody, dNeckP, dTail1, dSad].concat(dino.children.filter((o) => o.isMesh)), () => {
+        paintLegs(dino.userData.legs.map((l) => l.hip), dGreen, 0x143d16); thicken(dino.userData.legs.map((l) => l.hip), 1.3);
+      });
 
       return group;
     }

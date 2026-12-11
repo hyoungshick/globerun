@@ -1,4 +1,4 @@
-const CACHE_NAME = 'globerun-hersoft-ef3f05d9ce';
+const CACHE_NAME = 'globerun-hersoft-62d5935570';
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -139,6 +139,10 @@ const CORE_ASSETS = [
   "./assets/kaykit/car_taxi.bin",
   "./assets/kaykit/car_taxi.gltf",
   "./assets/kaykit/citybits_texture.png",
+  "./assets/monsters/mount_bike.glb",
+  "./assets/monsters/mount_dino.glb",
+  "./assets/monsters/mount_hippo.glb",
+  "./assets/monsters/mount_horse.glb",
   "./assets/monsters/player_car.glb",
   "./assets/sfx/break_0.mp3",
   "./assets/sfx/car_impact_0.mp3",
