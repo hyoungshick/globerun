@@ -1116,6 +1116,11 @@
         ud.transformRight.position.y = 1.55 + 0.45 * tl;
         const scT = Math.max(0.01, tl);
         ud.transformTop.scale.setScalar(scT);
+        if (ud.sculpted) {
+          // A sculpted shell cannot hide the folded wings inside it, so they grow out instead.
+          ud.transformLeft.scale.setScalar(scT); ud.transformRight.scale.setScalar(scT);
+          ud.transformLeft.visible = ud.transformRight.visible = tl > 0.02;
+        }
         ud.transformTop.position.y = 1.75 + 0.65 * tl;
         ud.transformTop.rotation.y += dt * 3.5;
       }

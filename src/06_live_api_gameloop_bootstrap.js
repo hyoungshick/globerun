@@ -3789,6 +3789,7 @@
       PhysicsArena.init();
       buildTextures();
       KayKitAssetVault.init();
+      MonsterModelVault.init();
 
       const container = document.getElementById('viewport3D');
       scene = new THREE.Scene();
