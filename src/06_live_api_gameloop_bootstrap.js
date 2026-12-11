@@ -2457,6 +2457,7 @@
       const nowSec = nowMs * 0.001;
       AutoAdvance.update(rawDt);
       CloudSave.update(rawDt);
+      if (app.mode !== 'driving') HeroActing.idleAll(allRiderRoots);
 
       if (app.paused) {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);

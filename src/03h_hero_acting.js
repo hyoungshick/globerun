@@ -2,9 +2,11 @@
     // 3H. HERO ACTING
     //     The sculpted hero is one static mesh, so it gets a small procedural rig instead of
     //     bones: every vertex belongs to one body part (head, arms, legs, tail, ears) with a soft
-    //     weight, and the vertex shader moves it with that part's matrix. Ears ride on the head.
-    //     Expressions are thin patches cut from the face surface: closed eyes for blinking,
-    //     happy ^ ^ eyes, hurt > < eyes and an open mouth.
+    //     weight, and the vertex shader turns it about that part's pivot by weight x angle, so
+    //     joints bend smoothly instead of collapsing. Ears ride on the head. The shadow pass
+    //     uses the same rig. Expressions (closed eyes for blinking, happy ^ ^, hurt > <, an open
+    //     mouth) are painted into copies of the body texture through the face UVs, so they keep
+    //     the fur's normal map and lighting.
     //     All shapes are in the model's normalized space (height 1.5, facing +Z, feet at y 0).
     // =========================================================================
     const HeroActing = (() => {
@@ -24,30 +26,43 @@
         if (y > 0.70) return [HEAD, ss(0.70, 0.80, y), HEAD, 0];
         if (z < -0.22) return [TAIL, ss(-0.22, -0.34, z), HEAD, 0];
         if (ax > 0.12 && y > 0.36 && y < 0.68 && z > 0.02) {
-          return [left ? ARM_L : ARM_R, ss(0.06, 0.16, z) * ss(0.13, 0.19, ax) * ss(0.36, 0.42, y) * ss(0.68, 0.62, y), HEAD, 0];
+          return [left ? ARM_L : ARM_R, ss(0.0, 0.10, z) * ss(0.12, 0.155, ax) * ss(0.36, 0.42, y) * ss(0.68, 0.62, y), HEAD, 0];
         }
         if (y < 0.40 && z > -0.04 && ax > 0.02) return [left ? LEG_L : LEG_R, ss(0.40, 0.29, y) * ss(-0.04, 0.10, z), HEAD, 0];
         return [HEAD, 0, HEAD, 0];
       }
 
-      function injectRig(mat, uRig) {
+      const RIG_GLSL = [
+        'attribute vec4 rigA;',
+        'uniform vec3 uPiv[' + PARTS + '];',
+        'uniform vec3 uRot[' + PARTS + '];',
+        'mat3 rigMat(int i, float w) {',
+        '  vec3 e = uRot[i] * w;',
+        '  float cx = cos(e.x), sx = sin(e.x), cy = cos(e.y), sy = sin(e.y), cz = cos(e.z), sz = sin(e.z);',
+        '  mat3 X = mat3(1.0, 0.0, 0.0, 0.0, cx, sx, 0.0, -sx, cx);',
+        '  mat3 Y = mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy);',
+        '  mat3 Z = mat3(cz, sz, 0.0, -sz, cz, 0.0, 0.0, 0.0, 1.0);',
+        '  return (i == 1 || i == 2) ? Z * X * Y : Y * X * Z;',
+        '}',
+        'vec3 rigPos(vec3 p) {',
+        '  int a = int(rigA.x + 0.5), b = int(rigA.z + 0.5);',
+        '  p = uPiv[a] + rigMat(a, rigA.y) * (p - uPiv[a]);',
+        '  return uPiv[b] + rigMat(b, rigA.w) * (p - uPiv[b]);',
+        '}',
+        'vec3 rigNrm(vec3 n) {',
+        '  int a = int(rigA.x + 0.5), b = int(rigA.z + 0.5);',
+        '  return rigMat(b, rigA.w) * (rigMat(a, rigA.y) * n);',
+        '}'].join('\n');
+      function injectRig(mat, rig) {
         mat.onBeforeCompile = (shader) => {
-          shader.uniforms.uRig = uRig;
+          shader.uniforms.uPiv = rig.uPiv;
+          shader.uniforms.uRot = rig.uRot;
           shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec4 rigA;\nuniform mat4 uRig[' + PARTS + '];')
-            .replace('#include <beginnormal_vertex>', [
-              'vec3 objectNormal = vec3( normal );',
-              '{ mat4 ra = uRig[int(rigA.x + 0.5)]; mat4 rb = uRig[int(rigA.z + 0.5)];',
-              '  objectNormal = normalize(mix(objectNormal, mat3(ra) * objectNormal, rigA.y));',
-              '  objectNormal = normalize(mix(objectNormal, mat3(rb) * objectNormal, rigA.w)); }',
-              '#ifdef USE_TANGENT\nvec3 objectTangent = vec3( tangent.xyz );\n#endif'].join('\n'))
-            .replace('#include <begin_vertex>', [
-              'vec3 transformed = vec3( position );',
-              '{ mat4 ra = uRig[int(rigA.x + 0.5)]; mat4 rb = uRig[int(rigA.z + 0.5)];',
-              '  transformed = mix(transformed, (ra * vec4(transformed, 1.0)).xyz, rigA.y);',
-              '  transformed = mix(transformed, (rb * vec4(transformed, 1.0)).xyz, rigA.w); }'].join('\n'));
+            .replace('#include <common>', '#include <common>\n' + RIG_GLSL)
+            .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = rigNrm(vec3( normal ));\n#ifdef USE_TANGENT\nvec3 objectTangent = rigNrm(vec3( tangent.xyz ));\n#endif')
+            .replace('#include <begin_vertex>', 'vec3 transformed = rigPos(vec3( position ));');
         };
-        mat.customProgramCacheKey = () => 'heroRig';
+        mat.customProgramCacheKey = () => 'heroRig2';
         mat.needsUpdate = true;
       }
 
@@ -62,8 +77,8 @@
           c.width = c.height = 1;
           const g = c.getContext('2d'), W = img.width, H = img.height, sum = [0, 0, 0];
           let n = 0;
-          // Average the fur around the eye: outer side, above and inner side.
-          [[-0.255, 0.93], [-0.16, 1.005], [-0.06, 0.97], [0.255, 0.93], [0.16, 1.005]].forEach((q) => {
+          // Average the fur beside and above the eyes (clear of the brows, muzzle and blush).
+          [[-0.27, 0.95], [-0.25, 1.0], [-0.21, 1.02], [0.27, 0.95], [0.25, 1.0], [0.21, 1.02]].forEach((q) => {
             let best = -1, bestZ = -1e9;
             for (let i = 0; i < pos.count; i++) {
               v.fromBufferAttribute(pos, i).applyMatrix4(rel);
@@ -75,15 +90,13 @@
             const d = g.getImageData(0, 0, 1, 1).data;
             sum[0] += d[0]; sum[1] += d[1]; sum[2] += d[2]; n++;
           });
-          if (n) skinHex = 'rgb(' + Math.round(sum[0] / n) + ',' + Math.round(sum[1] / n) + ',' + Math.round(sum[2] / n) + ')';
+          if (n) skinHex = "rgb(" + Math.round(sum[0] / n) + "," + Math.round(sum[1] / n) + "," + Math.round(sum[2] / n) + ")";
         } catch (err) {}
       }
       function makeTex(draw, w, h) {
         const c = document.createElement('canvas'); c.width = w; c.height = h;
         draw(c.getContext('2d'), w, h);
-        const t = new THREE.CanvasTexture(c);
-        t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
-        return t;
+        return c;
       }
       function lid(g, w, h) {
         // Fur-coloured lid with a soft rim, kept clear of the canvas edge so clamped UVs stay empty.
@@ -96,65 +109,92 @@
       }
       function textures() {
         if (texCache) return texCache;
-        const W = 128, H = 144;
+        const W = 256, H = 256;
         texCache = {
-          blink: makeTex((g, w, h) => { lid(g, w, h); g.lineWidth = 9; g.beginPath(); g.moveTo(w * 0.2, h * 0.5); g.quadraticCurveTo(w * 0.5, h * 0.66, w * 0.8, h * 0.5); g.stroke(); }, W, H),
-          happy: makeTex((g, w, h) => { lid(g, w, h); g.lineWidth = 12; g.beginPath(); g.moveTo(w * 0.2, h * 0.6); g.quadraticCurveTo(w * 0.5, h * 0.22, w * 0.8, h * 0.6); g.stroke(); }, W, H),
-          hurtL: makeTex((g, w, h) => { lid(g, w, h); g.lineWidth = 11; g.beginPath(); g.moveTo(w * 0.26, h * 0.3); g.lineTo(w * 0.72, h * 0.5); g.lineTo(w * 0.26, h * 0.7); g.stroke(); }, W, H),
-          hurtR: makeTex((g, w, h) => { lid(g, w, h); g.lineWidth = 11; g.beginPath(); g.moveTo(w * 0.74, h * 0.3); g.lineTo(w * 0.28, h * 0.5); g.lineTo(w * 0.74, h * 0.7); g.stroke(); }, W, H),
+          blink: makeTex((g, w, h) => { lid(g, w, h); g.lineWidth = 18; g.beginPath(); g.moveTo(w * 0.2, h * 0.5); g.quadraticCurveTo(w * 0.5, h * 0.66, w * 0.8, h * 0.5); g.stroke(); }, W, H),
+          happy: makeTex((g, w, h) => { lid(g, w, h); g.lineWidth = 24; g.beginPath(); g.moveTo(w * 0.2, h * 0.6); g.quadraticCurveTo(w * 0.5, h * 0.22, w * 0.8, h * 0.6); g.stroke(); }, W, H),
+          hurtL: makeTex((g, w, h) => { lid(g, w, h); g.lineWidth = 22; g.beginPath(); g.moveTo(w * 0.26, h * 0.3); g.lineTo(w * 0.72, h * 0.5); g.lineTo(w * 0.26, h * 0.7); g.stroke(); }, W, H),
+          hurtR: makeTex((g, w, h) => { lid(g, w, h); g.lineWidth = 22; g.beginPath(); g.moveTo(w * 0.74, h * 0.3); g.lineTo(w * 0.28, h * 0.5); g.lineTo(w * 0.74, h * 0.7); g.stroke(); }, W, H),
           mouthOpen: makeTex((g, w, h) => {
             g.fillStyle = '#3b0d1c'; g.beginPath(); g.moveTo(w * 0.24, h * 0.3); g.quadraticCurveTo(w * 0.5, h * 0.36, w * 0.76, h * 0.3);
             g.quadraticCurveTo(w * 0.72, h * 0.92, w * 0.5, h * 0.92); g.quadraticCurveTo(w * 0.28, h * 0.92, w * 0.24, h * 0.3); g.fill();
             g.fillStyle = '#f472b6'; g.beginPath(); g.ellipse(w * 0.5, h * 0.78, w * 0.15, h * 0.13, 0, 0, Math.PI * 2); g.fill();
-          }, 128, 96),
+          }, 256, 192),
           mouthHurt: makeTex((g, w, h) => {
             g.fillStyle = '#3b0d1c'; g.beginPath(); g.ellipse(w * 0.5, h * 0.55, w * 0.2, h * 0.24, 0, 0, Math.PI * 2); g.fill();
             g.fillStyle = '#ffffff'; g.fillRect(w * 0.36, h * 0.35, w * 0.28, h * 0.1);
-          }, 128, 96)
+          }, 256, 192)
         };
         return texCache;
       }
 
-      // A patch of the face surface under a rectangle (in model space), lifted a little along the
-      // normal, with planar UVs, so a drawing on it follows the curve of the face.
-      function cutPatch(mesh, rel, relInv, nrmRel, box, lift) {
-        const geo = mesh.geometry, pos = geo.attributes.position, nrm = geo.attributes.normal;
+      // Face triangles under a rectangle (model space) with their texture UVs, for painting.
+      function faceTris(mesh, rel, nrmRel, box) {
+        const geo = mesh.geometry, pos = geo.attributes.position, nrm = geo.attributes.normal, uv = geo.attributes.uv;
         const idx = geo.index ? geo.index.array : null;
         const triCount = idx ? idx.length / 3 : pos.count / 3;
-        const P = [], N = [], UV = [], R = [];
-        const a = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Vector3();
-        const vi = [0, 0, 0], hp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+        const out = [], c = new THREE.Vector3(), n = new THREE.Vector3();
+        const hp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], vi = [0, 0, 0];
         for (let t = 0; t < triCount; t++) {
           for (let k = 0; k < 3; k++) { vi[k] = idx ? idx[t * 3 + k] : t * 3 + k; hp[k].fromBufferAttribute(pos, vi[k]).applyMatrix4(rel); }
           c.copy(hp[0]).add(hp[1]).add(hp[2]).multiplyScalar(1 / 3);
           if (Math.abs(c.x - box.x) > box.w * 0.62 || Math.abs(c.y - box.y) > box.h * 0.62 || c.z < 0.15) continue;
           if (nrm) { n.fromBufferAttribute(nrm, vi[0]).applyMatrix3(nrmRel).normalize(); if (n.z < 0.25) continue; }
-          for (let k = 0; k < 3; k++) {
-            n.set(0, 0, 1);
-            if (nrm) n.fromBufferAttribute(nrm, vi[k]).applyMatrix3(nrmRel).normalize();
-            a.copy(hp[k]).addScaledVector(n, lift);
-            const r = classify(hp[k].x, hp[k].y, hp[k].z);
-            UV.push((hp[k].x - box.x) / box.w + 0.5, (hp[k].y - box.y) / box.h + 0.5);
-            R.push(r[0], r[1], r[2], r[3]);
-            a.applyMatrix4(relInv);
-            P.push(a.x, a.y, a.z);
-            if (nrm) { n.fromBufferAttribute(nrm, vi[k]); N.push(n.x, n.y, n.z); }
-          }
+          // design coords (0..1, y down) and texture coords (0..1, glTF v down)
+          out.push(vi.map((v, k) => [(hp[k].x - box.x) / box.w + 0.5, 0.5 - (hp[k].y - box.y) / box.h, uv.getX(v), uv.getY(v)]));
         }
-        if (!P.length) return null;
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-        if (N.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); else g.computeVertexNormals();
-        g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
-        g.setAttribute('rigA', new THREE.Float32BufferAttribute(R, 4));
-        return g;
+        return out;
       }
-      function patchMesh(geo, uRig) {
-        const m = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-        injectRig(m, uRig);
-        const mesh = new THREE.Mesh(geo, m);
-        mesh.visible = false; mesh.renderOrder = 2; mesh.frustumCulled = false;
-        return mesh;
+      // Paints a design canvas onto the texture canvas through each triangle's affine map.
+      function paint(g, TW, TH, tris, design) {
+        const DW = design.width, DH = design.height;
+        tris.forEach((tr) => {
+          const d = tr.map((q) => [q[0] * DW, q[1] * DH]), t = tr.map((q) => [q[2] * TW, q[3] * TH]);
+          const dx1 = d[1][0] - d[0][0], dy1 = d[1][1] - d[0][1], dx2 = d[2][0] - d[0][0], dy2 = d[2][1] - d[0][1];
+          const det = dx1 * dy2 - dx2 * dy1;
+          if (Math.abs(det) < 1e-6) return;
+          const tx1 = t[1][0] - t[0][0], ty1 = t[1][1] - t[0][1], tx2 = t[2][0] - t[0][0], ty2 = t[2][1] - t[0][1];
+          const A = (tx1 * dy2 - tx2 * dy1) / det, C = (tx2 * dx1 - tx1 * dx2) / det;
+          const B = (ty1 * dy2 - ty2 * dy1) / det, D = (ty2 * dx1 - ty1 * dx2) / det;
+          const E = t[0][0] - A * d[0][0] - C * d[0][1], F = t[0][1] - B * d[0][0] - D * d[0][1];
+          // clip to the triangle, grown by a pixel so neighbours meet without hairline gaps
+          const cx = (t[0][0] + t[1][0] + t[2][0]) / 3, cy = (t[0][1] + t[1][1] + t[2][1]) / 3;
+          g.save(); g.beginPath();
+          t.forEach((p, k) => { const vx = p[0] - cx, vy = p[1] - cy, l = Math.hypot(vx, vy) || 1, gx = p[0] + vx / l * 1.2, gy = p[1] + vy / l * 1.2; if (k) g.lineTo(gx, gy); else g.moveTo(gx, gy); });
+          g.closePath(); g.clip();
+          g.setTransform(A, B, C, D, E, F);
+          g.drawImage(design, 0, 0);
+          g.restore();
+        });
+      }
+      // One body texture per face, shared by every rider (all riders clone the same model).
+      let faceMaps = null;
+      function bakeFaces(body, rel, nrmRel) {
+        if (faceMaps) return faceMaps;
+        const base = body.material.map, img = base && base.image;
+        if (!img || !body.geometry.attributes.uv) return null;
+        const T = textures();
+        const eyeTris = EYES.map((e) => faceTris(body, rel, nrmRel, e));
+        const mouthTris = faceTris(body, rel, nrmRel, MOUTH);
+        const TW = img.width, TH = img.height;
+        const make = (eyes, mouth) => {
+          const c = document.createElement('canvas'); c.width = TW; c.height = TH;
+          const g = c.getContext('2d');
+          g.drawImage(img, 0, 0);
+          eyes.forEach((d, k) => paint(g, TW, TH, eyeTris[k], d));
+          if (mouth) paint(g, TW, TH, mouthTris, mouth);
+          const tex = new THREE.CanvasTexture(c);
+          tex.flipY = base.flipY; tex.encoding = base.encoding; tex.wrapS = base.wrapS; tex.wrapT = base.wrapT;
+          tex.anisotropy = base.anisotropy; tex.minFilter = base.minFilter; tex.magFilter = base.magFilter;
+          return tex;
+        };
+        faceMaps = {
+          '': base,
+          blink: make([T.blink, T.blink]),
+          happy: make([T.happy, T.happy], T.mouthOpen),
+          hurt: make([T.hurtL, T.hurtR], T.mouthHurt)
+        };
+        return faceMaps;
       }
 
       function attach(holder) {
@@ -173,43 +213,35 @@
           rig[i * 4] = r[0]; rig[i * 4 + 1] = r[1]; rig[i * 4 + 2] = r[2]; rig[i * 4 + 3] = r[3];
         }
         body.geometry.setAttribute('rigA', new THREE.BufferAttribute(rig, 4));
-        const uRig = { value: [] };
-        for (let i = 0; i < PARTS; i++) uRig.value.push(new THREE.Matrix4());
-        injectRig(body.material, uRig);
+        const rigU = { uPiv: { value: [] }, uRot: { value: [] } };
+        const pv = new THREE.Vector3();
+        for (let i = 0; i < PARTS; i++) {
+          rigU.uPiv.value.push(pv.set(PIVOT[i][0], PIVOT[i][1], PIVOT[i][2]).applyMatrix4(relInv).clone());
+          rigU.uRot.value.push(new THREE.Vector3());
+        }
+        injectRig(body.material, rigU);
+        // The shadow follows the pose too.
+        body.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        injectRig(body.customDepthMaterial, rigU);
         if (!texCache) sampleSkin(body, rel);
-        const tex = textures();
-        const eyes = EYES.map((e) => { const g = cutPatch(body, rel, relInv, nrmRel, e, 0.004); const m = g && patchMesh(g, uRig); if (m) body.add(m); return m; });
-        const mg = cutPatch(body, rel, relInv, nrmRel, MOUTH, 0.004);
-        const mouth = mg && patchMesh(mg, uRig);
-        if (mouth) body.add(mouth);
+        let maps = null;
+        try { maps = bakeFaces(body, rel, nrmRel); } catch (err) { maps = null; }
         return {
-          uRig, rel, relInv, eyes, mouth, tex,
+          rigU, body, maps,
           ang: new Float32Array(PARTS * 3), // current x, y, z rotation of each part
           tgt: new Float32Array(PARTS * 3),
           last: 0, blinkAt: 2 + Math.random() * 2, blinkEnd: 0, face: ''
         };
       }
 
-      const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _t = new THREE.Matrix4(), _e = new THREE.Euler();
       function setPart(st, i) {
-        const p = PIVOT[i], a = st.ang;
-        // Arms raise first and then swing out to the side; everything else turns, then nods.
-        _e.set(a[i * 3], a[i * 3 + 1], a[i * 3 + 2], (i === ARM_L || i === ARM_R) ? 'ZXY' : 'YXZ');
-        _r.makeRotationFromEuler(_e);
-        _m.makeTranslation(p[0], p[1], p[2]).multiply(_r).multiply(_t.makeTranslation(-p[0], -p[1], -p[2]));
-        st.uRig.value[i].copy(st.relInv).multiply(_m).multiply(st.rel);
+        const a = st.ang;
+        st.rigU.uRot.value[i].set(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
       }
       function showFace(st, mode) {
-        if (st.face === mode) return;
+        if (st.face === mode || !st.maps) return;
         st.face = mode;
-        const T = st.tex;
-        const eyeMap = mode === 'blink' ? [T.blink, T.blink] : mode === 'happy' ? [T.happy, T.happy] : mode === 'hurt' ? [T.hurtL, T.hurtR] : null;
-        st.eyes.forEach((m, k) => { if (!m) return; m.visible = !!eyeMap; if (eyeMap) { m.material.map = eyeMap[k]; m.material.needsUpdate = true; } });
-        if (st.mouth) {
-          const mm = mode === 'happy' ? T.mouthOpen : mode === 'hurt' ? T.mouthHurt : null;
-          st.mouth.visible = !!mm;
-          if (mm) { st.mouth.material.map = mm; st.mouth.material.needsUpdate = true; }
-        }
+        st.body.material.map = st.maps[mode] || st.maps[''];
       }
 
       // a: { steer, kmh, mount, pedal, air, dash, move }, set by the game loop each frame;
@@ -273,5 +305,16 @@
         showFace(st, face);
       }
 
-      return { attach, tick };
+      // Outside the chase (lobby, garage, results) riders keep breathing: blinks, glances, a wag.
+      function idleAll(riders) {
+        const now = performance.now() * 0.001;
+        riders.forEach((r) => {
+          const ud = r.userData;
+          if (!ud.acting || now - (ud.lastSync || 0) < 0.3) return;
+          ud.mood = 'normal'; ud.wince = 0; ud.dmg = 0; ud.act = null;
+          tick(r);
+        });
+      }
+
+      return { attach, tick, idleAll };
     })();

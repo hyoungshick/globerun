@@ -1431,6 +1431,7 @@
           rud.mood = winceAmt > 0 ? 'hurt' : (isCheering ? 'happy' : 'normal');
           rud.wince = winceAmt;
           rud.dmg = Math.min(1, Math.max(0, 1 - hpRatio));
+          rud.lastSync = performance.now() * 0.001;
           HeroActing.tick(r);
         }
         const p = r.userData.pink;
