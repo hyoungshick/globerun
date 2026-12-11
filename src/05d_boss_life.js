@@ -12,24 +12,24 @@
 
     const BOSS_PERSONA = {
       seoul_cyber:      { move: 'blink',     ko: '잔상 급가속',     en: 'Afterimage Surge', traitKo: '변신 후 플라즈마 연사, 잔상을 남기며 급가속', traitEn: 'Transforms, fires plasma, surges ahead' },
-      joseon_hwacha:    { move: 'pounce',    ko: '백호 도약',         en: 'Tiger Pounce',     traitKo: '포효 후 도약해 착지 충격파, 공중에선 무적', traitEn: 'Roars, leaps and slams down; untouchable mid-air' },
-      busan_shark:      { move: 'zigzag',    ko: '상어 지그재그',     en: 'Shark Zigzag',     traitKo: '차선을 마구 바꾸며 돌진, 기뢰 투하', traitEn: 'Erratic lane slashing, drops mines' },
+      joseon_hwacha:    { move: 'barrage',   ko: '신기전 일제사격',   en: 'Singijeon Volley', traitKo: '불화살 일제사격, 바닥의 붉은 원을 피해요', traitEn: 'Fire-arrow volley: steer out of the red circles' },
+      busan_shark:      { move: 'dive',      ko: '땅속 잠수',         en: 'Street Dive',      traitKo: '잠수 중엔 공격 불가, 솟구친 뒤엔 어질어질', traitEn: 'Untouchable while under the road; dazed after it breaches' },
       tongyeong_turtle: { move: 'shell',     ko: '철갑 등껍질',       en: 'Iron Shell',       traitKo: '등껍질을 닫으면 정면 피해 감소, 뒤와 옆이 약점', traitEn: 'Shell up: front armored, rear and flanks weak' },
       tokyo_mecha:      { move: 'blink',     ko: '네온 급가속',     en: 'Neon Surge',       traitKo: '잔상을 남기며 급가속, 변신 후 빨라짐', traitEn: 'Surges leaving afterimages, faster when transformed' },
-      paris_clockwork:  { move: 'pounce',    ko: '거미 도약',         en: 'Spider Leap',      traitKo: '태엽 다리로 높이 도약, 착지 충격파', traitEn: 'Clockwork legs leap high, landing shockwave' },
-      london_siege:     { move: 'shell',     ko: '장갑 방어',         en: 'Siege Armor',      traitKo: '포탑 연사와 장갑 모드, 뒤를 노려라', traitEn: 'Turret fire and armor mode; hit it from behind' },
-      nyc_bull:         { move: 'sideswipe', ko: '황소 뿔치기',       en: 'Bull Horn Swipe',  traitKo: '옆에 붙으면 뿔로 들이받음, 뒤에서 공격', traitEn: 'Gores you if you ride alongside; attack from behind' },
+      paris_clockwork:  { move: 'web',       ko: '태엽 거미줄',       en: 'Clockwork Web',    traitKo: '거미줄을 뿌려요, 걸리면 느려져요', traitEn: 'Sprays web patches that slow you down' },
+      london_siege:     { move: 'barrage',   ko: '빅벤 포격',         en: 'Big Ben Bombard',  traitKo: '큰 포탄이 떨어져요, 다리 위에서 옆으로 밀면 추락', traitEn: 'Big shells rain down; ram it off a bridge' },
+      nyc_bull:         { move: 'charge',    ko: '투우 돌진',         en: 'Matador Charge',   traitKo: '붉은 선으로 돌진해요, 피하면 기절', traitEn: 'Charges along a red line; dodge it to stun it' },
       rome_scythe:      { move: 'sideswipe', ko: '회전칼날 베기',     en: 'Scythe Swipe',     traitKo: '바퀴 칼날로 옆을 베어냄, 옆자리 위험', traitEn: 'Wheel scythes slash its flanks' },
-      sf_crawler:       { move: 'zigzag',    ko: '게걸음',            en: 'Crab Scuttle',     traitKo: '게처럼 옆걸음으로 차선 이동', traitEn: 'Scuttles sideways across lanes' },
+      sf_crawler:       { move: 'throw',     ko: '자동차 던지기',     en: 'Car Toss',         traitKo: '집게로 차를 던져요, 떨어지는 원을 피해요', traitEn: 'Hurls cars: avoid the landing circles' },
       tuscany_windmill: { move: 'gust',      ko: '풍차 돌풍',         en: 'Windmill Gust',    traitKo: '뒤따르면 돌풍으로 옆으로 밀어냄', traitEn: 'Blows chasers sideways with a gust' },
       alps_yeti:        { move: 'gust',      ko: '눈보라',            en: 'Blizzard Blast',   traitKo: '눈보라로 밀어내고 빙결 지뢰 투하', traitEn: 'Blizzard pushback and cryo mines' },
       sg_merlion:       { move: 'gust',      ko: '물대포',            en: 'Water Cannon',     traitKo: '물대포로 뒤따르는 차량을 밀어냄', traitEn: 'Water cannon blasts pursuers aside' },
-      dubai_falcon:     { move: 'blink',     ko: '제트 터빈 급가속',  en: 'Jet Burst',        traitKo: '제트 터빈으로 순간 급가속', traitEn: 'Jet turbine bursts forward' },
+      dubai_falcon:     { move: 'dive',      ko: '매의 급강하',       en: 'Falcon Dive',      traitKo: '하늘로 솟았다가 급강하, 내려온 직후엔 어질어질', traitEn: 'Soars up and dives; dazed right after' },
       cairo_scarab:     { move: 'shell',     ko: '스카라브 껍질',     en: 'Scarab Carapace',  traitKo: '딱지 방어 중엔 정면이 단단함', traitEn: 'Carapace armors the front' },
-      rio_dragon:       { move: 'pounce',    ko: '날개 활공',         en: 'Wing Glide',       traitKo: '날개로 활공해 넘어감, 착지 충격파', traitEn: 'Glides over traffic, landing shockwave' },
-      shanghai_dragon:  { move: 'zigzag',    ko: '용춤 지그재그',     en: 'Dragon Dance',     traitKo: '용춤처럼 차선을 휘저으며 화염 발사', traitEn: 'Snakes across lanes like a lion dance, spits fire' },
-      cape_rhino:       { move: 'sideswipe', ko: '코뿔소 돌진',       en: 'Rhino Charge',     traitKo: '옆에 붙으면 뿔로 들이받음, 뒤에서 노려라', traitEn: 'Horn-rams anything alongside; strike from behind' },
-      sydney_roo:       { move: 'pounce',    ko: '캥거루 점프',       en: 'Roo Hop',          traitKo: '연속 점프로 도망, 공중에선 무적', traitEn: 'Hops away; untouchable mid-air' }
+      rio_dragon:       { move: 'barrage',   ko: '카니발 폭죽',       en: 'Carnival Fireworks', traitKo: '폭죽 원이 많아요, 사이로 빠져나가요', traitEn: 'Many firework circles: weave between them' },
+      shanghai_dragon:  { move: 'tailwall',  ko: '용꼬리 벽',         en: 'Dragon Tail Wall', traitKo: '뒤로 꼬리 벽을 세워요, 점프로 넘어요', traitEn: 'Raises tail walls behind it: jump them' },
+      cape_rhino:       { move: 'charge',    ko: '코뿔소 돌진',       en: 'Rhino Charge',     traitKo: '거대한 몸으로 돌진해요, 피하면 기절', traitEn: 'A huge charge; dodge it to stun it' },
+      sydney_roo:       { move: 'pounce',    ko: '캥거루 점프',       en: 'Roo Hop',          traitKo: '작고 날쌔요, 공중에선 무적이니 착지를 노려요', traitEn: 'Small and quick; untouchable mid-air, hit it as it lands' }
     };
 
     function getBossPersona(spec) {
@@ -129,7 +129,7 @@
         return m;
       },
 
-      isAirborne(b) { return !!(b.life && b.life.lift > 1.8); },
+      isAirborne(b) { return !!(b.life && (b.life.lift > 1.8 || b.life.sigUntouchable)); },
 
       onHit(b, ux, uz, dmg) {
         const L = b.life;
@@ -168,15 +168,16 @@
         const mv = L.persona.move;
         const diff = StageDifficulty.current();
         if (mv === 'sideswipe') return;           // sideswipe is reactive, see _sideswipe
+        if (mv === 'charge') { L.chargeCd = 0; L.moveCd = diff.bossMoveCd * (L.phase2 ? 0.75 : 1); return; }   // MonsterKit runs the charge
         if (mv === 'gust') {
           const toPx = app.px - b.x, toPz = app.pz - b.z;
           const behind = -(toPx * Math.sin(b.yaw) + toPz * Math.cos(b.yaw));
           if (behind < 4 || distToPlayer > 34) { L.moveCd = 1.2; return; }
         }
         L.move = mv;
-        L.tele = mv === 'pounce' ? 0.75 : (mv === 'shell' ? 0.45 : 0.6);
+        L.tele = MonsterSignature.handles(mv) ? MonsterSignature.teleFor(mv) : (mv === 'pounce' ? 0.75 : (mv === 'shell' ? 0.45 : 0.6));
         L.moveT = 0;
-        L.moveCd = diff.bossMoveCd * (0.8 + Math.random() * 0.4);
+        L.moveCd = diff.bossMoveCd * (0.8 + Math.random() * 0.4) * (L.phase2 ? 0.75 : 1);
         this._say('⚠️ ' + this.label(b) + '!', '#fda4af');
         SfxBank.play('forcefield_0', { gain: distToPlayer < 40 ? 0.35 : 0.15, rate: mv === 'pounce' ? 0.75 : 1.0 });
       },
@@ -184,6 +185,7 @@
       _execMove(b, edge) {
         const L = b.life;
         const mv = L.move;
+        if (MonsterSignature.handles(mv)) { MonsterSignature.exec(b, mv, edge); return; }
         if (mv === 'pounce') { L.moveT = 1.05; L.liftV = 11.5; SfxBank.play('lowboom_0', { gain: 0.35, rate: 1.4 }); }
         else if (mv === 'zigzag') { L.moveT = 2.4; L.zigT = 0; }
         else if (mv === 'shell') { L.moveT = 3.2; SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 }); }
@@ -205,8 +207,10 @@
         const L = b.life;
         if (!L) return;
         const hpPct = b.hp / Math.max(1, b.maxHp);
-        // Breakdown 1: part failure at half health.
+        // Breakdown 1: part failure at half health, and the monster enters phase 2.
         if (!L.broken && hpPct <= 0.5) this._breakPart(b);
+        if (!L.phase2 && hpPct <= 0.5 && !b.practice && app.phase === 'chase') MonsterSignature.enterPhase2(b);
+        MonsterSignature.settle(b, dt);
         // Breakdown 2: engine stalls in the last quarter.
         if (hpPct <= 0.25) {
           if (L.stallT > 0) {
@@ -242,7 +246,8 @@
             }
           }
           if (L.move === 'gust') this._gust(b, dt);
-          if (L.moveT <= 0) { L.move = null; }
+          if (MonsterSignature.handles(L.move)) MonsterSignature.tick(b, dt);
+          if (L.moveT <= 0) { if (MonsterSignature.handles(L.move)) MonsterSignature.endMove(b); L.move = null; }
         } else if (L.stallT <= 0 && distToPlayer < 48) {
           L.moveCd -= dt;
           if (L.moveCd <= 0) this._startMove(b, distToPlayer);
@@ -427,7 +432,7 @@
         const breathe = Math.sin(L.t * 2.4) * 0.012;
         const sq = L.squash;
         ch.scale.set(1.92 * (1 + sq * 0.5), 1.92 * (1 - sq + breathe), 1.92 * (1 + sq * 0.5));
-        ch.position.y = L.bounce + stepBob + L.lift / 1.0 - sq * 0.6;
+        ch.position.y = L.bounce + stepBob + L.lift / 1.0 - sq * 0.6 + (L.sigY || 0);
 
         // Head tracks the player; jaws/heads chomp when angry
         const hasHead = b.spec && (b.spec.kind === 'tiger_chariot' || b.spec.kind === 'turtle_mech');

@@ -699,10 +699,21 @@
         if (forceAll || hpFrac <= ap.hpThresh) {
           ap.detached = true;
           const wPos = new THREE.Vector3();
-          ap.mesh.getWorldPosition(wPos);
-          ap.mesh.visible = false;
-          const flyMesh = new THREE.Mesh(ap.mesh.geometry.clone(), ap.mesh.material);
-          flyMesh.scale.setScalar(1.92);
+          let flyMesh;
+          if (ap.virtual) {
+            // A chunk of the sculpted skin: a rough box wearing the model's own texture.
+            wPos.copy(ap.local); b.mesh.userData.chassis.localToWorld(wPos);
+            const g = new THREE.DodecahedronGeometry(0.62, 0); g.scale(1.3, 0.75, 1.0);
+            flyMesh = new THREE.Mesh(g, ap.mat || new THREE.MeshStandardMaterial({ color: b.mesh.userData.primaryHex || 0x888888 }));
+            flyMesh.scale.setScalar(1.92);
+            FXPool.spawnMetalDebris(wPos.x, wPos.y, wPos.z, b.mesh.userData.primaryHex, b.mesh.userData.accentHex, 14);
+            FXPool.spawnShockwave(wPos.x, Math.max(0.3, wPos.y - 1), wPos.z, 0xfde047, 6);
+          } else {
+            ap.mesh.getWorldPosition(wPos);
+            ap.mesh.visible = false;
+            flyMesh = new THREE.Mesh(ap.mesh.geometry.clone(), ap.mesh.material);
+            flyMesh.scale.setScalar(1.92);
+          }
           flyMesh.position.copy(wPos);
           cityWorldGroup.add(flyMesh);
           const ang = Math.random() * Math.PI * 2;
@@ -1117,11 +1128,10 @@
         const scT = Math.max(0.01, tl);
         ud.transformTop.scale.setScalar(scT);
         if (ud.sculpted) {
-          // A sculpted shell cannot hide the folded wings inside it, so they grow out instead.
-          ud.transformLeft.scale.setScalar(scT); ud.transformRight.scale.setScalar(scT);
-          ud.transformLeft.visible = ud.transformRight.visible = tl > 0.02;
+          // Folded slab wings look pasted on over a sculpt: only the glowing core rises out of it.
+          ud.transformLeft.visible = ud.transformRight.visible = false;
         }
-        ud.transformTop.position.y = 1.75 + 0.65 * tl;
+        ud.transformTop.position.y = ud.sculpted ? (ud.sculptTop || 2.4) + 0.2 + 0.65 * tl : 1.75 + 0.65 * tl;
         ud.transformTop.rotation.y += dt * 3.5;
       }
 
