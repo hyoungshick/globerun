@@ -3665,6 +3665,10 @@
         rUd.bouncePivot.position.y = (app.mountId === 'horse' && PhysicsArena.grounded) ? Math.abs(Math.sin(nowSec * 7.5)) * 0.12 * moveFactor : 0;
 
         const cheer = (isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
+        rUd.act = {
+          steer, kmh, mount: app.mountId, move: moveFactor, air: !PhysicsArena.grounded, dash: isDashing,
+          pedal: (mountMeshes.bike && mountMeshes.bike.userData.pedalA) || 0, stamp: performance.now()
+        };
         syncMascotExpressionAndHeartDamage(cheer, nowSec);
         if (rUd.pink && rUd.pink.userData) {
           const pud = rUd.pink.userData;

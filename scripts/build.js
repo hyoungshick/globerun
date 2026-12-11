@@ -11,6 +11,7 @@ const parts = [
   '02_wasm_and_audio.js',
   '02b_sfx_bank.js',
   '03_textures_globe_mascots.js',
+  '03h_hero_acting.js',
   '04_physics_and_fx.js',
   '05_openworld_signs_agents_items.js',
   '05b_render_fx_and_feel.js',
