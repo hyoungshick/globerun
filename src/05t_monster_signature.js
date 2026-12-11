@@ -236,7 +236,7 @@
         L.phase2 = true;
         L.moveCd = Math.min(L.moveCd || 0, 1.2);
         if (L.chargeCd != null) L.chargeCd = Math.min(L.chargeCd, 1.5);
-        FirstRun.callout(en ? 'PHASE 2!' : '2페이즈!', en ? 'It is furious: faster and stronger' : '몬스터가 분노했어요: 더 빠르고 강해져요', '#ef4444');
+        FirstRun.callout(en ? 'IT IS FURIOUS!' : '몬스터가 화났다!', en ? 'Faster and fiercer' : '더 빠르고 사나워져요', '#ef4444');
         FeelFX.flash = Math.max(FeelFX.flash, 0.35); FeelFX.flashColor.setHex(0xef4444);
         FeelFX.rollTrauma = Math.min(0.7, FeelFX.rollTrauma + 0.4);
         FXPool.spawnShockwave(b.x, 0.4, b.z, 0xef4444, 16);
