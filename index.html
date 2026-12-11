@@ -11130,7 +11130,31 @@
       });
     }
 
+    // Frees the GPU buffers of the previous city. Without this every stage left its
+    // geometries, materials and canvas textures behind (about 1,500 geometries a stage), which
+    // ends in an out-of-memory crash on phones after a long session. Shared textures (Tex) stay;
+    // anything that is drawn again later is simply uploaded again.
+    function disposeCityObjects(group) {
+      const shared = new Set();
+      try { Object.keys(Tex).forEach((k) => { if (Tex[k] && Tex[k].isTexture) shared.add(Tex[k]); }); } catch (err) {}
+      const geos = new Set(), mats = new Set(), texs = new Set();
+      group.traverse((o) => {
+        if (o.geometry) geos.add(o.geometry);
+        const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        ms.forEach((m) => {
+          mats.add(m);
+          for (const k in m) { const v = m[k]; if (v && v.isTexture && !shared.has(v)) texs.add(v); }
+          if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k] && m.uniforms[k].value; if (v && v.isTexture && !shared.has(v)) texs.add(v); }
+        });
+      });
+      geos.forEach((g) => { try { g.dispose(); } catch (err) {} });
+      mats.forEach((m) => { try { m.dispose(); } catch (err) {} });
+      texs.forEach((t) => { try { t.dispose(); } catch (err) {} });
+      return { geos: geos.size, mats: mats.size, texs: texs.size };
+    }
+
     async function buildCityOpenWorld(city) {
+      disposeCityObjects(cityWorldGroup);
       while (cityWorldGroup.children.length > 0) {
         cityWorldGroup.remove(cityWorldGroup.children[0]);
       }
