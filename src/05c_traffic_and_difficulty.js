@@ -26,7 +26,6 @@
         return this._cushion(a, {
           step: s,
           k: ease,
-          stageSec: s >= 4 ? 45 : 50,
           trafficUrban: Math.round(13 + 12 * ease),
           trafficRural: Math.round(8 + 9 * ease),
           trafficSpeedMult: 0.90 + 0.16 * ease,

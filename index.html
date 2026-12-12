@@ -11582,9 +11582,8 @@
 
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       StaticBatcher.pending = staticCityParts;
-      // The step is known before the player is placed, so the stage clock uses this city's step.
-      app.currentStageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
       placePlayerOnStartingStreet();
+      app.currentStageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
       spawnRunawayCityBoss(cityWorldGroup, city, world.startEdgeRef);
       spawnLivingCityAgents(cityWorldGroup, city);
       PhysicsArena.spawnRichRoadObstacles(cityWorldGroup, world.startEdgeRef);
@@ -12586,7 +12585,6 @@
         return this._cushion(a, {
           step: s,
           k: ease,
-          stageSec: s >= 4 ? 45 : 50,
           trafficUrban: Math.round(13 + 12 * ease),
           trafficRural: Math.round(8 + 9 * ease),
           trafficSpeedMult: 0.90 + 0.16 * ease,
@@ -19857,8 +19855,7 @@
           bossHpMult: d.bossHpMult * (1 - 0.06 * n),
           bossMoveCd: d.bossMoveCd * (1 + 0.1 * n),
           bossSpeedMult: d.bossSpeedMult * (1 - 0.025 * n),
-          weaponCdMult: d.weaponCdMult * (1 + 0.1 * n),
-          stageSec: d.stageSec ? d.stageSec + 3 * n : d.stageSec
+          weaponCdMult: d.weaponCdMult * (1 + 0.1 * n)
         });
       }
     };
@@ -21254,11 +21251,7 @@
       app.boostTimer = 0;
       app.reflexSlowTimer = 0;
       app.reflexSlowCooldown = 0;
-      // City stages: 50 s for the first four cities, 45 s after that (bot playtests: winners had
-      // about 20 s to spare, so the clock added no pressure); a few seconds come back after
-      // losses on the same city (RetryCushion).
-      const diffNow = (typeof StageDifficulty !== 'undefined') ? StageDifficulty.current() : null;
-      app.stageMaxSec = (app.activeCity && app.activeCity.stageSec) || (diffNow && diffNow.stageSec) || CHALLENGE_PROFILE.stageSec;
+      app.stageMaxSec = (app.activeCity && app.activeCity.stageSec) || CHALLENGE_PROFILE.stageSec;
       app.timeLeft = app.stageMaxSec;
       // Reward from a cleared bonus stage applies to the next real stage.
       if (app.bonusReward && app.activeCity && !app.activeCity.isBonus && !app.activeCity.isTutorial) {

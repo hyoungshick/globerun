@@ -260,8 +260,7 @@
           bossHpMult: d.bossHpMult * (1 - 0.06 * n),
           bossMoveCd: d.bossMoveCd * (1 + 0.1 * n),
           bossSpeedMult: d.bossSpeedMult * (1 - 0.025 * n),
-          weaponCdMult: d.weaponCdMult * (1 + 0.1 * n),
-          stageSec: d.stageSec ? d.stageSec + 3 * n : d.stageSec
+          weaponCdMult: d.weaponCdMult * (1 + 0.1 * n)
         });
       }
     };

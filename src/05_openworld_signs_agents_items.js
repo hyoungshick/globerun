@@ -2220,9 +2220,8 @@
 
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       StaticBatcher.pending = staticCityParts;
-      // The step is known before the player is placed, so the stage clock uses this city's step.
-      app.currentStageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
       placePlayerOnStartingStreet();
+      app.currentStageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
       spawnRunawayCityBoss(cityWorldGroup, city, world.startEdgeRef);
       spawnLivingCityAgents(cityWorldGroup, city);
       PhysicsArena.spawnRichRoadObstacles(cityWorldGroup, world.startEdgeRef);
