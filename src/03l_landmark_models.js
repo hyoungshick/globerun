@@ -15,6 +15,7 @@
         'busan-haeundae__sky-capsule',
         'cairo-giza__bab-zuweila-gate',
         'cairo-giza__great-pyramid',
+        'cairo-giza__great-sphinx',
         'cairo-giza__khafre-pyramid',
         'cairo-giza__nile-felucca-pier',
         'cape-town__bo-kaap',
@@ -29,20 +30,27 @@
         'dubai-downtown__royal-palm-gate',
         'london-westminster__big-ben',
         'london-westminster__london-eye',
+        'london-westminster__piccadilly',
         'london-westminster__royal-fountain',
         'london-westminster__tower-bridge',
         'nyc-manhattan__brooklyn-pier',
+        'nyc-manhattan__charging-bull',
         'nyc-manhattan__liberty-statue',
         'nyc-manhattan__one-world',
         'nyc-manhattan__times-square',
+        'paris-eiffel__arc-de-triomphe',
         'paris-eiffel__eiffel-tower',
+        'paris-eiffel__louvre-pyramid',
+        'paris-eiffel__red-windmill',
         'paris-eiffel__seine-pier',
         'rio-copacabana__christ-redeemer',
         'rio-copacabana__copacabana-beach',
         'rio-copacabana__ipanema-point',
         'rio-copacabana__sambadrome-arch',
+        'rio-copacabana__sugarloaf-cable',
         'rome-colosseum__colosseum',
         'rome-colosseum__pantheon',
+        'rome-colosseum__roman-arch',
         'rome-colosseum__santangelo',
         'rome-colosseum__trevi-fountain',
         'san-francisco-gg__alcatraz',
@@ -50,6 +58,7 @@
         'san-francisco-gg__lombard-hill',
         'san-francisco-gg__palace-dome',
         'san-francisco-gg__pyramid-spire',
+        'seoul-gwanghwamun__admiral-yi',
         'seoul-gwanghwamun__bosingak-bell',
         'seoul-gwanghwamun__bukchon-hanok',
         'seoul-gwanghwamun__gwanghwamun',
@@ -61,6 +70,7 @@
         'shanghai-bund__yu-garden',
         'singapore-marina__helix-bridge',
         'singapore-marina__marina-bay-sands',
+        'singapore-marina__merlion-park',
         'singapore-marina__singapore-flyer',
         'singapore-marina__supertree-grove',
         'sydney-harbour__bondi-surf-zone',
@@ -73,6 +83,10 @@
         'tokyo-minato__tokyo-tower',
         'tokyo-minato__torii-gates'
       ]),
+      // Cable-car lines (model space, metres) for cabins that ride a sloped cable between two peaks.
+      TRACKS: {
+        'rio-copacabana__sugarloaf-cable': [[-7.1, 51.0, -11.9], [13.4, 28.6, 15.6]]
+      },
       templates: {},
       pending: {},
       _loader: null,
@@ -126,11 +140,26 @@
         const find = (n) => model.getObjectByName(n);
         const spins = [], water = [], flames = [], movers = [];
         ['wheel'].forEach((n) => { const o = find(n); if (o) spins.push({ node: o, axis: 'x', speed: 0.22 }); });
-        ['water'].forEach((n) => { const o = find(n); if (o) water.push({ node: o, sy: o.scale.y, phase: Math.random() * 6 }); });
+        ['blades'].forEach((n) => { const o = find(n); if (o) spins.push({ node: o, axis: 'z', speed: 0.9 }); });   // windmill sails
+        ['water'].forEach((n) => {
+          const o = find(n);
+          if (!o) return;
+          // A high water jet (the Merlion spout) pulses in width so it stays attached to the mouth;
+          // pools and low fountains pulse in height.
+          const wb = new THREE.Box3().setFromObject(o);
+          water.push({ node: o, sy: o.scale.y, sx: o.scale.x, jet: wb.max.y > 4, phase: Math.random() * 6 });
+        });
         ['flame'].forEach((n) => { const o = find(n); if (o) flames.push({ node: o, s: o.scale.clone() }); });
         ['capsule', 'cabin'].forEach((n) => {
           const o = find(n);
           if (!o) return;
+          // A cable car on a sloped line between two peaks rides that line (ends inset from the stations).
+          const track = this.TRACKS[key];
+          if (track) {
+            const a = new THREE.Vector3().fromArray(track[0]), b = new THREE.Vector3().fromArray(track[1]);
+            movers.push({ node: o, line: [a.clone().lerp(b, 0.15), a.clone().lerp(b, 0.85)], t: Math.random() });
+            return;
+          }
           // Travel along the gondola's own track: the longer horizontal side of the model's footprint.
           const box = new THREE.Box3().setFromObject(t), sz = new THREE.Vector3(); box.getSize(sz);
           const alongX = sz.x >= sz.z;
@@ -145,10 +174,18 @@
           // Animated nodes are listed here so the static batcher leaves them movable.
           parts: [].concat(spins.map((s) => s.node), water.map((w) => w.node), flames.map((f) => f.node), movers.map((m) => m.node), [hands.h, hands.m].filter(Boolean)),
           tick(dt, now) {
-            spins.forEach((s) => { s.node.rotateX(dt * s.speed); });   // about the wheel's own axle
-            water.forEach((w) => { w.node.scale.y = w.sy * (0.82 + 0.22 * Math.abs(Math.sin(now * 2.6 + w.phase))); });
+            spins.forEach((s) => { if (s.axis === 'z') s.node.rotateZ(dt * s.speed); else s.node.rotateX(dt * s.speed); });   // about the part's own axle
+            water.forEach((w) => {
+              const k = Math.abs(Math.sin(now * 2.6 + w.phase));
+              if (w.jet) w.node.scale.x = w.sx * (0.85 + 0.3 * k); else w.node.scale.y = w.sy * (0.82 + 0.22 * k);
+            });
             flames.forEach((f) => { const k = 0.9 + 0.12 * Math.sin(now * 17) + 0.06 * Math.sin(now * 31); f.node.scale.set(f.s.x * k, f.s.y * (0.92 + 0.16 * Math.abs(Math.sin(now * 13))), f.s.z * k); });
-            movers.forEach((m) => { m.t = (m.t + dt * 0.05) % 1; const u = Math.sin(m.t * Math.PI * 2); m.node.position.copy(m.base); m.node.position[m.axis] += u * m.amp; });
+            movers.forEach((m) => {
+              m.t = (m.t + dt * 0.05) % 1;
+              const u = Math.sin(m.t * Math.PI * 2);
+              if (m.line) { m.node.position.copy(m.line[0]).lerp(m.line[1], 0.5 + 0.5 * u); return; }
+              m.node.position.copy(m.base); m.node.position[m.axis] += u * m.amp;
+            });
             if (hands.h || hands.m) {
               const d = new Date(Date.now() + utc * 3600000), mins = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
               if (hands.m) hands.m.rotation.z = handBase.m - ((mins % 60) / 60) * Math.PI * 2;
