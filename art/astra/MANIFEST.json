@@ -122,6 +122,28 @@
     "validator_errors": 0
   },
   {
+    "file": "art/astra/landmarks/busan-haeundae__sky-capsule.glb",
+    "task": "C",
+    "triangles": 156,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 35200,
+    "bbox_m": [
+      72.0,
+      11.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "capsule",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
     "file": "art/astra/landmarks/cairo-giza__bab-zuweila-gate.glb",
     "task": "C",
     "triangles": 1060,
@@ -185,6 +207,27 @@
     "validator_errors": 0
   },
   {
+    "file": "art/astra/landmarks/cairo-giza__khafre-pyramid.glb",
+    "task": "C",
+    "triangles": 492,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 57952,
+    "bbox_m": [
+      96.0,
+      48.0,
+      96.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
     "file": "art/astra/landmarks/cairo-giza__nile-felucca-pier.glb",
     "task": "C",
     "triangles": 852,
@@ -201,6 +244,49 @@
     "clips": [],
     "morphs": [],
     "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cape-town__bo-kaap.glb",
+    "task": "C",
+    "triangles": 648,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 68876,
+    "bbox_m": [
+      35.0,
+      8.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cape-town__cape-wheel.glb",
+    "task": "C",
+    "triangles": 1696,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 134020,
+    "bbox_m": [
+      49.0,
+      56.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel",
       "shell"
     ],
     "validator_errors": 0
@@ -400,6 +486,92 @@
     "validator_errors": 0
   },
   {
+    "file": "art/astra/landmarks/london-westminster__london-eye.glb",
+    "task": "C",
+    "triangles": 1984,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 168004,
+    "bbox_m": [
+      49.0,
+      56.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/london-westminster__piccadilly.glb",
+    "task": "C",
+    "triangles": 892,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 63236,
+    "bbox_m": [
+      35.0,
+      6.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/london-westminster__royal-fountain.glb",
+    "task": "C",
+    "triangles": 2080,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 84364,
+    "bbox_m": [
+      35.0,
+      14.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "water",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/london-westminster__tower-bridge.glb",
+    "task": "C",
+    "triangles": 1624,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 136944,
+    "bbox_m": [
+      35.0,
+      45.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
     "file": "art/astra/landmarks/nyc-manhattan__brooklyn-pier.glb",
     "task": "C",
     "triangles": 712,
@@ -485,6 +657,48 @@
     "validator_errors": 0
   },
   {
+    "file": "art/astra/landmarks/nyc-manhattan__times-square.glb",
+    "task": "C",
+    "triangles": 1300,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 110356,
+    "bbox_m": [
+      35.0,
+      46.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/paris-eiffel__arc-de-triomphe.glb",
+    "task": "C",
+    "triangles": 484,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 47148,
+    "bbox_m": [
+      35.0,
+      28.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
     "file": "art/astra/landmarks/paris-eiffel__eiffel-tower.glb",
     "task": "C",
     "triangles": 1384,
@@ -501,6 +715,49 @@
     "clips": [],
     "morphs": [],
     "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/paris-eiffel__louvre-pyramid.glb",
+    "task": "C",
+    "triangles": 884,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 85268,
+    "bbox_m": [
+      38.0,
+      15.0,
+      38.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/paris-eiffel__red-windmill.glb",
+    "task": "C",
+    "triangles": 572,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 54576,
+    "bbox_m": [
+      35.0,
+      24.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "blades",
       "shell"
     ],
     "validator_errors": 0
@@ -611,6 +868,28 @@
     "validator_errors": 0
   },
   {
+    "file": "art/astra/landmarks/rio-copacabana__sugarloaf-cable.glb",
+    "task": "C",
+    "triangles": 1600,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 72916,
+    "bbox_m": [
+      48.0,
+      51.0,
+      66.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "cabin",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
     "file": "art/astra/landmarks/rome-colosseum__colosseum.glb",
     "task": "C",
     "triangles": 4972,
@@ -627,6 +906,91 @@
     "clips": [],
     "morphs": [],
     "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rome-colosseum__pantheon.glb",
+    "task": "C",
+    "triangles": 1476,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 71476,
+    "bbox_m": [
+      35.0,
+      20.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rome-colosseum__roman-arch.glb",
+    "task": "C",
+    "triangles": 484,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 47148,
+    "bbox_m": [
+      35.0,
+      28.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rome-colosseum__santangelo.glb",
+    "task": "C",
+    "triangles": 1504,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 72476,
+    "bbox_m": [
+      40.0,
+      18.0,
+      40.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rome-colosseum__trevi-fountain.glb",
+    "task": "C",
+    "triangles": 1588,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 80644,
+    "bbox_m": [
+      35.0,
+      18.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "water",
       "shell"
     ],
     "validator_errors": 0
@@ -674,6 +1038,28 @@
     "validator_errors": 0
   },
   {
+    "file": "art/astra/landmarks/san-francisco-gg__lombard-hill.glb",
+    "task": "C",
+    "triangles": 4244,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 200472,
+    "bbox_m": [
+      48.0,
+      51.0,
+      66.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "cabin",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
     "file": "art/astra/landmarks/san-francisco-gg__palace-dome.glb",
     "task": "C",
     "triangles": 1380,
@@ -686,6 +1072,69 @@
       40.0,
       26.0,
       40.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/san-francisco-gg__pyramid-spire.glb",
+    "task": "C",
+    "triangles": 644,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 63476,
+    "bbox_m": [
+      38.0,
+      86.0,
+      38.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/seoul-gwanghwamun__admiral-yi.glb",
+    "task": "C",
+    "triangles": 1108,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 57552,
+    "bbox_m": [
+      35.0,
+      19.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/seoul-gwanghwamun__bosingak-bell.glb",
+    "task": "C",
+    "triangles": 684,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 52188,
+    "bbox_m": [
+      42.0,
+      20.0,
+      42.0
     ],
     "clips": [],
     "morphs": [],
@@ -728,6 +1177,27 @@
       42.0,
       20.0,
       42.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/seoul-gwanghwamun__spring-tower.glb",
+    "task": "C",
+    "triangles": 4480,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 157920,
+    "bbox_m": [
+      35.0,
+      21.0,
+      35.0
     ],
     "clips": [],
     "morphs": [],
@@ -790,6 +1260,27 @@
     "bbox_m": [
       35.0,
       124.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/shanghai-bund__the-bund-facades.glb",
+    "task": "C",
+    "triangles": 1584,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 122876,
+    "bbox_m": [
+      39.0,
+      40.0,
       35.0
     ],
     "clips": [],
@@ -1055,6 +1546,49 @@
     "validator_errors": 0
   },
   {
+    "file": "art/astra/landmarks/tokyo-minato__neon-arcade.glb",
+    "task": "C",
+    "triangles": 1212,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 108356,
+    "bbox_m": [
+      35.0,
+      46.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/tokyo-minato__odaiba-wheel.glb",
+    "task": "C",
+    "triangles": 1696,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 134020,
+    "bbox_m": [
+      49.0,
+      56.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
     "file": "art/astra/landmarks/tokyo-minato__tokyo-tower.glb",
     "task": "C",
     "triangles": 1480,
@@ -1067,6 +1601,27 @@
       45.0,
       100.0,
       45.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/tokyo-minato__torii-gates.glb",
+    "task": "C",
+    "triangles": 1608,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 74636,
+    "bbox_m": [
+      35.0,
+      10.0,
+      35.0
     ],
     "clips": [],
     "morphs": [],
