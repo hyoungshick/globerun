@@ -1090,9 +1090,21 @@
         // =====================================================================
         if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0 && !MonsterKit.charging(world.boss)) {
           const b = world.boss;
-          const dx = px - b.x, dz = pz - b.z;
-          const dist = Math.hypot(dx, dz);
+          let dx = px - b.x, dz = pz - b.z;
+          let dist = Math.hypot(dx, dz);
           const bossHitR = pRad + (b.hitR || 4.35);
+          // Swept check: at dash and hyper speed the car can move several metres per frame (more on
+          // slow phones), so test the closest approach during the frame, not just where it ended.
+          if (dist >= bossHitR && this._sweepB === b && this._sweepPx != null) {
+            const r0x = this._sweepPx - this._sweepBx, r0z = this._sweepPz - this._sweepBz;
+            const mx = dx - r0x, mz = dz - r0z, mm = mx * mx + mz * mz;
+            if (mm > 1e-4 && mm < 144) {   // ignore teleports (respawn, cutscenes): only real frame moves
+              const t = Math.max(0, Math.min(1, -(r0x * mx + r0z * mz) / mm));
+              const cx = r0x + mx * t, cz = r0z + mz * t, cd = Math.hypot(cx, cz);
+              if (cd < bossHitR) { dx = cx; dz = cz; dist = cd; }
+            }
+          }
+          this._sweepB = b; this._sweepPx = px; this._sweepPz = pz; this._sweepBx = b.x; this._sweepBz = b.z;
 
           // A pouncing / gliding monster is out of reach unless the player jumps too.
           const bossAirborne = BossLife.isAirborne(b) && app.py < 1.2;

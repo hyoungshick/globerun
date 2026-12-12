@@ -3170,9 +3170,12 @@
       // Ram assist: when the player is lined up on the monster and not steering, nudge the last few degrees.
       let ramAssist = 0;
       const bAs = world.boss;
+      // Its reach is measured in time, not metres: at dash and hyper speed it starts further out,
+      // so the assist still gets about 0.8 s to line the shot up.
+      const assistReach = Math.max(34, Math.abs(app.speed) * 0.8);
       if (bAs && !bAs.defeated && !left && !right && Math.abs(app.speed) > 10) {
         const adx = bAs.x - app.px, adz = bAs.z - app.pz, ad = Math.hypot(adx, adz);
-        if (ad > 3 && ad < 34) {
+        if (ad > 3 && ad < assistReach) {
           let da = Math.atan2(adx, adz) - app.heading;
           while (da > Math.PI) da -= Math.PI * 2;
           while (da < -Math.PI) da += Math.PI * 2;
@@ -3426,7 +3429,9 @@
         // Car: yaw rate follows a speed curve (nimble when slow, steady at top speed, like a
         // kart racer) and builds up with a little inertia instead of snapping on and off.
         const spdK = Math.min(1, Math.max(0, (spdR - 0.22) / 0.78));
-        const speedCurve = 1 - 0.46 * spdK * spdK * (3 - 2 * spdK);
+        // Dash and hyper keep more of the car's turn, so a dash can still be aimed at the monster.
+        const dashNow = app.boostTimer > 0 || app.superDashTimer > 0 || app.hyperWarpTimer > 0;
+        const speedCurve = 1 - (dashNow ? 0.26 : 0.46) * spdK * spdK * (3 - 2 * spdK);
         const lowSpeedFade = Math.min(1, Math.abs(app.speed) / 4);
         const targetYaw = Math.abs(app.speed) > 0.3 ? steer * mount.turnRate * turnMult * speedCurve * lowSpeedFade * (app.speed >= 0 ? 1 : -1) : 0;
         const yv = app.yawVel || 0;
@@ -3504,18 +3509,22 @@
         const b = world.boss;
         const toBx = b.x - app.px, toBz = b.z - app.pz;
         const distB = Math.hypot(toBx, toBz);
-        if (distB > 0.5 && distB < 30.0 && b.hitCooldown <= 0.2 && !avoidanceSteerApplied) {
-          const bossEvadingNow = Boolean(b.evadeTimer && b.evadeTimer > 0);
+        // Homing window in time rather than metres: about 0.75 s of travel, never less than 30 m.
+        const homeRange = isDashing ? Math.max(30, Math.min(80, Math.abs(app.speed) * 0.75)) : 30;
+        if (distB > 0.5 && distB < homeRange && b.hitCooldown <= 0.2 && !avoidanceSteerApplied) {
+          // A hyper charge is earned: the monster's dodge does not shake the homing off it.
+          const bossEvadingNow = Boolean(b.evadeTimer && b.evadeTimer > 0) && !isHyperWarp;
           const desiredYaw = Math.atan2(toBx, toBz);
           const yawErr = Math.atan2(Math.sin(desiredYaw - app.heading), Math.cos(desiredYaw - app.heading));
           const maxCone = bossEvadingNow ? 0.38 : 0.56;
           if (Math.abs(yawErr) < maxCone) {
             const userFighting = (steer !== 0 && Math.sign(steer) !== Math.sign(yawErr));
             const evadeDamp = bossEvadingNow ? 0.38 : 0.78;
-            const conePull = (userFighting ? 0.25 : evadeDamp) * (isHyperWarp ? 3.1 : (isDashing ? 2.0 : 1.55)) * (1.0 - distB / 30.0);
+            const conePull = (userFighting ? 0.25 : evadeDamp) * (isHyperWarp ? 3.1 : (isDashing ? 2.0 : 1.55)) * (1.0 - distB / homeRange);
             app.heading += yawErr * Math.min(1, conePull * dt);
           }
-          if (!bossEvadingNow && distB < 6.4 && Math.abs(yawErr) < 0.48) {
+          const magnetR = isDashing ? 6.4 + Math.abs(app.speed) * 0.05 : 6.4;
+          if (!bossEvadingNow && distB < magnetR && Math.abs(yawErr) < 0.48) {
             const pullRate = Math.min(1, (isHyperWarp ? 5.2 : 2.8) * dt);
             app.px += toBx * pullRate * 0.10;
             app.pz += toBz * pullRate * 0.10;
