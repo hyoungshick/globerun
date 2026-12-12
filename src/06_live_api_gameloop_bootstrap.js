@@ -3179,7 +3179,18 @@
           if (Math.abs(da) < 0.5) ramAssist = Math.max(-0.6, Math.min(0.6, da * 2.2));
         }
       }
-      const steer = MonsterKit.steerMult() * Math.max(-1, Math.min(1, (left ? 1 : 0) - (right ? 1 : 0) + ramAssist + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
+      // Steering eases in instead of snapping to full lock: a quick tap is a small correction,
+      // holding reaches full lock in about 0.18 s, and letting go recentres fast. At high speed
+      // the same press turns a little less, so the car does not twitch on straights.
+      const rawSteer = (left ? 1 : 0) - (right ? 1 : 0);
+      let sa = app.steerAxis || 0;
+      if (rawSteer === 0) sa = Math.sign(sa) * Math.max(0, Math.abs(sa) - dt * 11);
+      else if (Math.sign(sa) !== rawSteer && sa !== 0) sa = rawSteer * Math.min(1, dt * 5.5);  // reversing: start from centre
+      else sa = rawSteer * Math.min(1, Math.abs(sa) + dt * 5.5);
+      app.steerAxis = sa;
+      const spdR = Math.abs(app.speed) / Math.max(10, MOUNTS[app.mountId].maxKmh * KMH_TO_MPS);
+      const hiSpeedTrim = 1 - 0.22 * Math.min(1, Math.max(0, (spdR - 0.45) / 0.55));
+      const steer = MonsterKit.steerMult() * Math.max(-1, Math.min(1, sa * hiSpeedTrim + ramAssist + (Math.abs(app.speed) > 8 ? PlayerCondition.steerPull() : 0)));
 
       const env = queryEnvironmentAt(app.px, app.pz);
       WaterAlert.update(env, rawDt);
