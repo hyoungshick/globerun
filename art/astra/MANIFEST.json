@@ -36,5 +36,150 @@
       "face"
     ],
     "validator_errors": 0
+  },
+  {
+    "file": "art/astra/mounts/mount_bike.glb",
+    "task": "B",
+    "triangles": 5056,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 219456,
+    "bbox_m": [
+      0.6,
+      1.628,
+      2.24606
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "frame",
+      "seat",
+      "fx_back",
+      "fork",
+      "grip_L",
+      "grip_R",
+      "wheel_front",
+      "wheel_rear",
+      "crank",
+      "pedal_L",
+      "foot_L",
+      "pedal_R",
+      "foot_R",
+      "basket",
+      "dmg1_basket",
+      "dmg2_basket"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/mounts/mount_dino.glb",
+    "task": "B",
+    "triangles": 5434,
+    "bones": 19,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 331236,
+    "bbox_m": [
+      1.4,
+      4.1057,
+      3.7
+    ],
+    "clips": [
+      "idle",
+      "run",
+      "jump",
+      "hit",
+      "ko",
+      "limp"
+    ],
+    "morphs": [],
+    "nodes": [
+      "foot_L",
+      "grip_L",
+      "foot_R",
+      "grip_R",
+      "seat",
+      "fx_back",
+      "shell",
+      "dmg1_wrap",
+      "dmg2_wrap"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/mounts/mount_hippo.glb",
+    "task": "B",
+    "triangles": 8808,
+    "bones": 25,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 477008,
+    "bbox_m": [
+      2.8,
+      2.19907,
+      2.8
+    ],
+    "clips": [
+      "idle",
+      "run",
+      "jump",
+      "hit",
+      "ko",
+      "limp",
+      "swim"
+    ],
+    "morphs": [],
+    "nodes": [
+      "foot_L",
+      "grip_L",
+      "foot_R",
+      "grip_R",
+      "seat",
+      "fx_back",
+      "shell",
+      "dmg1_wrap",
+      "dmg2_wrap"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/mounts/mount_horse.glb",
+    "task": "B",
+    "triangles": 6528,
+    "bones": 25,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 370676,
+    "bbox_m": [
+      1.0,
+      3.01916,
+      2.6
+    ],
+    "clips": [
+      "idle",
+      "run",
+      "jump",
+      "hit",
+      "ko",
+      "limp"
+    ],
+    "morphs": [],
+    "nodes": [
+      "foot_L",
+      "grip_L",
+      "foot_R",
+      "grip_R",
+      "seat",
+      "fx_back",
+      "shell",
+      "dmg1_wrap",
+      "dmg2_wrap"
+    ],
+    "validator_errors": 0
   }
 ]
