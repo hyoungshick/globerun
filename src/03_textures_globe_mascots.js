@@ -1894,6 +1894,10 @@
       },
 
       buildAttraction(attr, city, index) {
+        if (typeof LandmarkVault !== 'undefined') {
+          const sculpted = LandmarkVault.build(attr, city);
+          if (sculpted) return sculpted;
+        }
         const grp = new THREE.Group();
         const kind = attr.kind;
         const anim = { type: 'none', group: grp, parts: [] };

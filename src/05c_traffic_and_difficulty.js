@@ -185,6 +185,8 @@
       ANIMAL: { cow: 1, camel: 1, kangaroo: 1 },
 
       pickKind(city, i) {
+        const own = typeof VehicleVault !== 'undefined' ? VehicleVault.pick(city, i) : null;
+        if (own) return own;
         const mix = CITY_TRAFFIC_MIX[city.id];
         if (!mix || i % 8 === 0) return null;            // keep the regular bus cadence
         if (i % 5 === 1 || i % 5 === 3 || i % 7 === 2) return mix[(i * 7 + 3) % mix.length];
@@ -250,6 +252,11 @@
 
       // Returns { mesh, wheels, legs, hitR, hitH, soft, speed, label }
       build(kind, i) {
+        if (typeof kind === 'string' && kind.indexOf('astra:') === 0) {
+          const v = typeof VehicleVault !== 'undefined' ? VehicleVault.build(kind.slice(6)) : null;
+          if (v) { v.mesh.add(PedFactory.shadow(Math.max(1.2, v.hitR * 1.5), Math.max(1.6, v.hitR * 2.6))); v.mesh.userData = { deformMeshes: [], wheels: v.wheels, crumpleCount: 0 }; }
+          return v;
+        }
         const g = new THREE.Group();
         const wheels = [];
         let legs = [];

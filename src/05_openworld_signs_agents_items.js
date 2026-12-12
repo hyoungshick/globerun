@@ -1749,6 +1749,7 @@
 
     function buildCityLandmarkAttractions(city, attractionsList, parentGroup, rawNodes, rawEdges) {
       world.animatedAttractions = [];
+      world.landmarkSpots = [];
       attractionsList.forEach((attr, idx) => {
         let lx = attr.x, lz = attr.z;
         const isDriveThroughArch = (attr.kind === 'arc_de_triomphe' || attr.kind === 'roman_triumph_arch' || attr.kind === 'torii_shrine_avenue' || attr.kind === 'arc_triomphe');
@@ -1781,7 +1782,22 @@
 
         const built = CityAttractionFactory.buildAttraction(attr, city, idx);
         built.group.position.set(lx, 0, lz);
+        // Sculpted models have a front (+Z): turn it toward the nearest road so players see it.
+        if (built.fromModel && !isDriveThroughArch && Array.isArray(rawEdges) && Array.isArray(rawNodes)) {
+          let best = Infinity, fx = 0, fz = 0;
+          for (let i = 0; i < rawEdges.length; i++) {
+            const re = rawEdges[i], na = rawNodes[re.a], nb = rawNodes[re.b];
+            if (!na || !nb) continue;
+            const dx = nb.x - na.x, dz = nb.z - na.z, len2 = dx * dx + dz * dz;
+            if (len2 < 1) continue;
+            const t = Math.max(0, Math.min(1, ((lx - na.x) * dx + (lz - na.z) * dz) / len2));
+            const px = na.x + dx * t, pz = na.z + dz * t, d = Math.hypot(lx - px, lz - pz);
+            if (d < best) { best = d; fx = px - lx; fz = pz - lz; }
+          }
+          if (best < Infinity && Math.hypot(fx, fz) > 0.5) built.group.rotation.y = Math.atan2(fx, fz);
+        }
         parentGroup.add(built.group);
+        world.landmarkSpots.push({ name: attr.nameEn || attr.name, x: lx, z: lz, model: !!built.fromModel });
         if (built.anim && built.anim.type !== 'none') world.animatedAttractions.push(built.anim);
 
         const labelY = (attr.kind.includes('tower') || attr.kind === 'eiffel_grand' || attr.kind === 'one_world_spire' || attr.kind === 'big_ben_clock' || attr.kind === 'lct_triple_towers' || attr.kind === 'burj_khalifa') ? 90 : 38;
@@ -1871,8 +1887,10 @@
       } catch (err) {}
       MonsterModelVault.keepOnly(monsterThemes);
       const monsterLoad = MonsterModelVault.ensureMany(monsterThemes, 8000);
+      const landmarkLoad = typeof LandmarkVault !== 'undefined' ? Promise.all([LandmarkVault.ensureCity(city, 8000), VehicleVault.ensureCity(city, 8000)]) : Promise.resolve();
       const liveElements = city.noOsm ? null : await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
       await monsterLoad;
+      await landmarkLoad;
       document.getElementById('osmLoadingBanner').classList.add('hidden');
 
       let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;

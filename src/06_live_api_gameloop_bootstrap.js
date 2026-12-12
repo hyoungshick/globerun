@@ -2572,6 +2572,7 @@
       }
       if (world.animatedAttractions.length > 0) {
         world.animatedAttractions.forEach((an) => {
+          if (an.type === 'glb') { an.tick(rawDt, nowSec); return; }
           if (an.type === 'ferris_wheel' && an.wheel) {
             an.wheel.rotation.z += rawDt * 0.30;
             an.parts.forEach((podHolder) => { podHolder.rotation.z = -an.wheel.rotation.z; });
