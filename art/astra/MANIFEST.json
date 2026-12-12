@@ -188,12 +188,12 @@
   {
     "file": "art/astra/landmarks/cairo-giza__great-sphinx.glb",
     "task": "C",
-    "triangles": 1012,
+    "triangles": 2340,
     "bones": 0,
     "textures": [
       "512x512 jpg"
     ],
-    "bytes": 52748,
+    "bytes": 90676,
     "bbox_m": [
       16.0,
       14.0,
@@ -595,12 +595,12 @@
   {
     "file": "art/astra/landmarks/nyc-manhattan__charging-bull.glb",
     "task": "C",
-    "triangles": 1164,
+    "triangles": 3048,
     "bones": 0,
     "textures": [
       "512x512 jpg"
     ],
-    "bytes": 58908,
+    "bytes": 115644,
     "bbox_m": [
       14.0,
       9.0,
@@ -1356,12 +1356,12 @@
   {
     "file": "art/astra/landmarks/singapore-marina__merlion-park.glb",
     "task": "C",
-    "triangles": 2512,
+    "triangles": 4596,
     "bones": 0,
     "textures": [
       "512x512 jpg"
     ],
-    "bytes": 96140,
+    "bytes": 168944,
     "bbox_m": [
       20.0,
       14.0,
@@ -1506,12 +1506,12 @@
   {
     "file": "art/astra/landmarks/sydney-harbour__sydney-opera-house.glb",
     "task": "C",
-    "triangles": 4396,
+    "triangles": 2928,
     "bones": 0,
     "textures": [
-      "1024x1024 jpg"
+      "512x512 jpg"
     ],
-    "bytes": 190568,
+    "bytes": 234624,
     "bbox_m": [
       44.0,
       28.0,
