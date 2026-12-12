@@ -1508,12 +1508,13 @@
   {
     "file": "art/astra/landmarks/sydney-harbour__sydney-opera-house.glb",
     "task": "C",
-    "triangles": 2928,
+    "triangles": 9760,
     "bones": 0,
     "textures": [
-      "512x512 jpg"
+      "512x512 jpg",
+      "128x128 jpg"
     ],
-    "bytes": 234624,
+    "bytes": 320684,
     "bbox_m": [
       44.0,
       28.0,

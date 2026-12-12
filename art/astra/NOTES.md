@@ -13,6 +13,8 @@ Bike prioritizes exact axle, radius and crank coordinates. They imply a 2.25 m t
 ## C
 Landmarks follow table envelopes. Turn wheel nodes around their local X (pre-oriented to face +Z). Water, cable cars and clock parts are separate where specified. These are stylized interpretations for distance viewing.
 
+Sydney Opera House (#12) retains the stepped podium and single shell node. White tiled sails surround recessed +Z glazing. A 128 px emissive mask keeps tiles legible in low light. Tested in standalone Three.js at 0°, 120° and 240° under day and night lighting. Sydney map review remains with the integrator.
+
 ## D
 18 traffic variants for the 15 listed cities. Related cabs share a chassis. For centerline wheels (scooters and tuk-tuk front), the left node carries the wheel, the right node is an empty pivot at the same axle.
 
