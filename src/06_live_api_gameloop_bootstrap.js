@@ -1203,7 +1203,11 @@
       app.boostTimer = 0;
       app.reflexSlowTimer = 0;
       app.reflexSlowCooldown = 0;
-      app.stageMaxSec = (app.activeCity && app.activeCity.stageSec) || CHALLENGE_PROFILE.stageSec;
+      // City stages: 50 s for the first four cities, 45 s after that (bot playtests: winners had
+      // about 20 s to spare, so the clock added no pressure); a few seconds come back after
+      // losses on the same city (RetryCushion).
+      const diffNow = (typeof StageDifficulty !== 'undefined') ? StageDifficulty.current() : null;
+      app.stageMaxSec = (app.activeCity && app.activeCity.stageSec) || (diffNow && diffNow.stageSec) || CHALLENGE_PROFILE.stageSec;
       app.timeLeft = app.stageMaxSec;
       // Reward from a cleared bonus stage applies to the next real stage.
       if (app.bonusReward && app.activeCity && !app.activeCity.isBonus && !app.activeCity.isTutorial) {

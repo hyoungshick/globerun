@@ -1301,8 +1301,14 @@
               this.vz = Math.cos(app.heading) * app.speed;
 
               SoundStudio.playHeavyMetalCrash(1.15, false);
-              this.addImpactFeedback(hitWorldX, 1.2, hitWorldZ, 1.1, '#fb7185', 'prop', ux * 1.3, 0.8);
-              this.losePlayerHearts(0.5, hitWorldX, hitWorldZ, 1.25);
+              // A slow bump only bounces you off (it used to cost half a heart, the biggest and least
+              // fair-feeling heart loss in bot playtests); the hint says what to do instead.
+              this.addImpactFeedback(hitWorldX, 1.2, hitWorldZ, 0.8, '#fde68a', 'prop', ux * 1.3, 0.6);
+              const nowS = performance.now() * 0.001;
+              if (!(this._slowRamHintAt > nowS - 4)) {
+                this._slowRamHintAt = nowS;
+                FXPool.addFloatingText(app.lang === 'en' ? 'FASTER! Ram it at speed' : '더 빠르게 들이받아!', '#fde68a', hitWorldX, 3.4, hitWorldZ);
+              }
             }
           }
         }
@@ -1454,7 +1460,7 @@
               const cVx = Math.sin(cYaw) * (ac.speed || 0), cVz = Math.cos(cYaw) * (ac.speed || 0);
               const pVx = this.vx || Math.sin(app.heading) * app.speed, pVz = this.vz || Math.cos(app.heading) * app.speed;
               const closing = (pVx - cVx) * nx + (pVz - cVz) * nz;
-              const hardHit = closing > (ac.isBus ? 13 : 17);
+              const hardHit = closing > (ac.isBus ? 15 : 19); // a little more room before a scrape costs a heart
               SoundStudio.playHeavyMetalCrash(hardHit ? (ac.isBus ? 1.15 : 0.92) : 0.6, false);
               this.addImpactFeedback(cx, 1.0, cz, hardHit ? (ac.isBus ? 0.95 : 0.78) : 0.45, hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);
               if (hardHit) this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);

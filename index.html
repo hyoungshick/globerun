@@ -8511,8 +8511,14 @@
               this.vz = Math.cos(app.heading) * app.speed;
 
               SoundStudio.playHeavyMetalCrash(1.15, false);
-              this.addImpactFeedback(hitWorldX, 1.2, hitWorldZ, 1.1, '#fb7185', 'prop', ux * 1.3, 0.8);
-              this.losePlayerHearts(0.5, hitWorldX, hitWorldZ, 1.25);
+              // A slow bump only bounces you off (it used to cost half a heart, the biggest and least
+              // fair-feeling heart loss in bot playtests); the hint says what to do instead.
+              this.addImpactFeedback(hitWorldX, 1.2, hitWorldZ, 0.8, '#fde68a', 'prop', ux * 1.3, 0.6);
+              const nowS = performance.now() * 0.001;
+              if (!(this._slowRamHintAt > nowS - 4)) {
+                this._slowRamHintAt = nowS;
+                FXPool.addFloatingText(app.lang === 'en' ? 'FASTER! Ram it at speed' : '더 빠르게 들이받아!', '#fde68a', hitWorldX, 3.4, hitWorldZ);
+              }
             }
           }
         }
@@ -8664,7 +8670,7 @@
               const cVx = Math.sin(cYaw) * (ac.speed || 0), cVz = Math.cos(cYaw) * (ac.speed || 0);
               const pVx = this.vx || Math.sin(app.heading) * app.speed, pVz = this.vz || Math.cos(app.heading) * app.speed;
               const closing = (pVx - cVx) * nx + (pVz - cVz) * nz;
-              const hardHit = closing > (ac.isBus ? 13 : 17);
+              const hardHit = closing > (ac.isBus ? 15 : 19); // a little more room before a scrape costs a heart
               SoundStudio.playHeavyMetalCrash(hardHit ? (ac.isBus ? 1.15 : 0.92) : 0.6, false);
               this.addImpactFeedback(cx, 1.0, cz, hardHit ? (ac.isBus ? 0.95 : 0.78) : 0.45, hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);
               if (hardHit) this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
@@ -11576,8 +11582,9 @@
 
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       StaticBatcher.pending = staticCityParts;
-      placePlayerOnStartingStreet();
+      // The step is known before the player is placed, so the stage clock uses this city's step.
       app.currentStageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
+      placePlayerOnStartingStreet();
       spawnRunawayCityBoss(cityWorldGroup, city, world.startEdgeRef);
       spawnLivingCityAgents(cityWorldGroup, city);
       PhysicsArena.spawnRichRoadObstacles(cityWorldGroup, world.startEdgeRef);
@@ -12568,8 +12575,9 @@
 
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
-      // Onboarding cushion for the first two cities only, gone from the third.
-      early(step) { return [0.78, 0.88][Math.max(0, step | 0)] || 1; },
+      // Onboarding cushion that fades over the first three cities (it used to stop at once after
+      // the second, which made the third city the hardest step of the early game).
+      early(step) { return [0.78, 0.86, 0.93][Math.max(0, step | 0)] || 1; },
       forStep(step) {
         const s = Math.max(0, step | 0);
         const k = Math.min(1, s / 12);
@@ -12578,10 +12586,11 @@
         return this._cushion(a, {
           step: s,
           k: ease,
-          trafficUrban: Math.round(13 + 17 * ease),
-          trafficRural: Math.round(8 + 12 * ease),
+          stageSec: s >= 4 ? 45 : 50,
+          trafficUrban: Math.round(13 + 12 * ease),
+          trafficRural: Math.round(8 + 9 * ease),
           trafficSpeedMult: 0.90 + 0.16 * ease,
-          yieldChance: 0.92 - 0.24 * ease,
+          yieldChance: 0.92 - 0.18 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(80 - 20 * ease),
           bossHpMult: 0.88 + 0.17 * ease,
@@ -19848,7 +19857,8 @@
           bossHpMult: d.bossHpMult * (1 - 0.06 * n),
           bossMoveCd: d.bossMoveCd * (1 + 0.1 * n),
           bossSpeedMult: d.bossSpeedMult * (1 - 0.025 * n),
-          weaponCdMult: d.weaponCdMult * (1 + 0.1 * n)
+          weaponCdMult: d.weaponCdMult * (1 + 0.1 * n),
+          stageSec: d.stageSec ? d.stageSec + 3 * n : d.stageSec
         });
       }
     };
@@ -21244,7 +21254,11 @@
       app.boostTimer = 0;
       app.reflexSlowTimer = 0;
       app.reflexSlowCooldown = 0;
-      app.stageMaxSec = (app.activeCity && app.activeCity.stageSec) || CHALLENGE_PROFILE.stageSec;
+      // City stages: 50 s for the first four cities, 45 s after that (bot playtests: winners had
+      // about 20 s to spare, so the clock added no pressure); a few seconds come back after
+      // losses on the same city (RetryCushion).
+      const diffNow = (typeof StageDifficulty !== 'undefined') ? StageDifficulty.current() : null;
+      app.stageMaxSec = (app.activeCity && app.activeCity.stageSec) || (diffNow && diffNow.stageSec) || CHALLENGE_PROFILE.stageSec;
       app.timeLeft = app.stageMaxSec;
       // Reward from a cleared bonus stage applies to the next real stage.
       if (app.bonusReward && app.activeCity && !app.activeCity.isBonus && !app.activeCity.isTutorial) {
