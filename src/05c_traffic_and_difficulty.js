@@ -15,8 +15,9 @@
 
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
-      // Onboarding cushion for the first two cities only, gone from the third.
-      early(step) { return [0.78, 0.88][Math.max(0, step | 0)] || 1; },
+      // Onboarding cushion that fades over the first three cities (it used to stop at once after
+      // the second, which made the third city the hardest step of the early game).
+      early(step) { return [0.78, 0.86, 0.93][Math.max(0, step | 0)] || 1; },
       forStep(step) {
         const s = Math.max(0, step | 0);
         const k = Math.min(1, s / 12);
@@ -25,10 +26,10 @@
         return this._cushion(a, {
           step: s,
           k: ease,
-          trafficUrban: Math.round(13 + 17 * ease),
-          trafficRural: Math.round(8 + 12 * ease),
+          trafficUrban: Math.round(13 + 12 * ease),
+          trafficRural: Math.round(8 + 9 * ease),
           trafficSpeedMult: 0.90 + 0.16 * ease,
-          yieldChance: 0.92 - 0.24 * ease,
+          yieldChance: 0.92 - 0.18 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(80 - 20 * ease),
           bossHpMult: 0.88 + 0.17 * ease,
