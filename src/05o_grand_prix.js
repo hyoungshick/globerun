@@ -62,6 +62,37 @@
           }
         }
         this.vmax = vmax;
+        this.corners = this._findCorners();
+      },
+
+      // The circuit's corners, found once: runs of nodes that keep turning the same way, merged
+      // when only a short straight separates them. Each corner has a start and end distance,
+      // a direction and its total turn, so the guide never flickers while you drive.
+      _findCorners() {
+        const N = this.line.length, raw = [];
+        let cur = null;
+        for (let i = 0; i < N; i++) {
+          const t0 = this.tan[i], t1 = this.tan[(i + 1) % N], n0 = this.nrm[i];
+          const turn = Math.atan2(t1.x * n0.x + t1.z * n0.z, t1.x * t0.x + t1.z * t0.z);   // + is right
+          const ds = this.segS[i + 1] - this.segS[i];
+          const k = turn / Math.max(1, ds);
+          const sign = Math.abs(k) > 0.0045 ? Math.sign(k) : 0;
+          if (sign && cur && cur.dir === sign) { cur.e = this.segS[i + 1]; cur.turn += turn; cur.kMax = Math.max(cur.kMax, Math.abs(k)); }
+          else if (sign) { cur = { s: this.segS[i], e: this.segS[i + 1], dir: sign, turn, kMax: Math.abs(k) }; raw.push(cur); }
+          else cur = null;
+        }
+        const merged = [];
+        raw.forEach((c) => {
+          const last = merged[merged.length - 1];
+          if (last && last.dir === c.dir && c.s - last.e < 30) { last.e = c.e; last.turn += c.turn; last.kMax = Math.max(last.kMax, c.kMax); }
+          else merged.push(Object.assign({}, c));
+        });
+        // The loop's last and first corner can be one corner across the start line.
+        if (merged.length > 1) {
+          const a = merged[merged.length - 1], b = merged[0];
+          if (a.dir === b.dir && b.s + this.L - a.e < 30) { b.s = a.s - this.L; b.turn += a.turn; b.kMax = Math.max(a.kMax, b.kMax); merged.pop(); }
+        }
+        return merged.filter((c) => Math.abs(c.turn) > 0.45).map((c) => ({ s: c.s, e: c.e, right: c.dir > 0, turn: c.turn, kMax: c.kMax, sharp: Math.abs(c.turn) > 1.5 || c.kMax > 1 / 78 }));
       },
 
       // Point on the line at distance s (wraps), plus lateral offset.
@@ -268,22 +299,23 @@
         BonusRunner.setHud(this._hudHtml(), this.wrongT > 1.2);
       },
 
-      // Big arrow at the top: which way the next corner goes and how sharp, shown well before it.
+      // Big arrow at the top for the next corner: shown from 150 m before it until its exit,
+      // pulsing in the last 50 m. One corner at a time, so it does not flicker.
       _cornerGuide(running) {
         let el = document.getElementById('gpTurn');
         if (!el) { el = document.createElement('div'); el.id = 'gpTurn'; document.body.appendChild(el); }
-        if (!running || this.finished || this.wrongT > 1.2) { el.className = ''; return; }
-        const s = this.pProg, base = this._at(s + 15, 0), t0 = this.tan[base.i], n0 = this.nrm[base.i];
-        let best = 0, startD = 0;
-        for (let d = 25; d <= 125; d += 10) {
-          const p = this._at(s + d, 0), t = this.tan[p.i];
-          const ang = Math.atan2(t.x * n0.x + t.z * n0.z, t.x * t0.x + t.z * t0.z);
-          if (Math.abs(ang) > Math.abs(best)) { best = ang; if (!startD && Math.abs(ang) > 0.18) startD = d; }
+        if (!running || this.finished || this.wrongT > 1.2 || !this.corners || !this.corners.length) { el.className = ''; el.dataset.k = ''; return; }
+        const L = this.L, s = ((this.pProg % L) + L) % L;
+        let c = null, dist = 0;
+        for (let lap = 0; lap < 2 && !c; lap++) {
+          for (const k of this.corners) {
+            const cs = k.s + lap * L, ce = k.e + lap * L;
+            if (ce - 12 > s) { c = k; dist = cs - s; break; }
+          }
         }
-        const a = Math.abs(best);
-        if (a < 0.38) { el.className = ''; return; }
-        const right = best > 0, sharp = a > 1.15, en = app.lang === 'en';
-        const key = (right ? 'R' : 'L') + (sharp ? 2 : 1);
+        if (!c || dist > 150) { el.className = ''; el.dataset.k = ''; return; }
+        const right = c.right, sharp = c.sharp, en = app.lang === 'en';
+        const key = (right ? 'R' : 'L') + (sharp ? 2 : 1) + ':' + Math.round(c.s);
         if (el.dataset.k !== key) {
           el.dataset.k = key;
           const nCh = sharp ? 3 : 2, w = 46 * nCh;
@@ -294,7 +326,7 @@
           el.innerHTML = right ? `<span class="t-lab">${label}</span><span class="t-arr">${arrows}</span>` : `<span class="t-arr">${arrows}</span><span class="t-lab">${label}</span>`;
           if (sharp && typeof SoundStudio !== 'undefined' && SoundStudio.playUiTick) SoundStudio.playUiTick();
         }
-        el.className = 'on ' + (sharp ? 'sharp' : 'mild') + (startD && startD < 55 ? ' near' : '');
+        el.className = 'on ' + (sharp ? 'sharp' : 'mild') + (dist < 50 ? ' near' : '');
       },
 
       _trackPlayer(dt, running) {
