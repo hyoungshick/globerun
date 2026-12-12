@@ -256,18 +256,20 @@
       startCity() {
         this.active = false;
         if (app.activeCity && app.activeCity.isTutorial) { TrainingRun.begin(); return; }
+        if (app.activeCity && app.activeCity.isBonus) {
+          const kind = app.activeCity.bonusKind;
+          const stage = kind === 'rings' ? RingRush : (kind === 'grandprix' ? GrandPrix : BonusEscape);
+          // Retrying the Titan escape: same mount, no story, straight to the countdown.
+          if (this.quickRetry) { this.quickRetry = false; BonusRunner.start(stage); return; }
+          const go = () => { if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage)); };
+          Story.playOnce(kind === 'rings' ? 'rings' : (kind === 'grandprix' ? 'grandprix' : 'escape'), go);
+          return;
+        }
         // Retry: no second free ride, straight to the rampage and the countdown.
         if (this.quickRetry) {
           this.quickRetry = false;
           this.beginCruise();
           this.startRampage();
-          return;
-        }
-        if (app.activeCity && app.activeCity.isBonus) {
-          const kind = app.activeCity.bonusKind;
-          const stage = kind === 'rings' ? RingRush : (kind === 'grandprix' ? GrandPrix : BonusEscape);
-          const go = () => { if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage)); };
-          Story.playOnce(kind === 'rings' ? 'rings' : (kind === 'grandprix' ? 'grandprix' : 'escape'), go);
           return;
         }
         if (app.activeCity && app.activeCity.isFinal && !Story.seen('final') && !this._storyDone) {
@@ -1029,6 +1031,9 @@
         if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) {
           app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
         }
+        // The Titan escape blocks the tour until it is cleared.
+        const must = SpecialStages.mandatory();
+        if (must) { app.activeCity = must; await launchDiveIntoCity(); return; }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.

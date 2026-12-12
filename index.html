@@ -2150,11 +2150,11 @@
         ]
       };
 
-    // Bonus stage (once, after the 11th city): the Cryo Titan itself chases YOU; survive the clock.
+    // Titan escape (after the 11th city, must be cleared to go on): the Cryo Titan itself chases YOU.
     // Story: the hero meets the final boss early and can only run (see tools/story/story_lines.py).
     const BONUS_CITY = {
         id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 34,
-        flag: '❄️', name: '보너스: 타이탄 탈출', nameEn: 'Bonus: Escape the Titan', lat: 36.46, lon: -116.87, utcOffsetH: -8,
+        flag: '❄️', name: '타이탄 탈출', nameEn: 'Escape the Titan', lat: 36.46, lon: -116.87, utcOffsetH: -8,
         heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'palm_tree',
         groundHex: 0xd9c7a8, taxiHex: 0x38bdf8, busHex: 0x6366f1,
         boss: Object.assign({}, FINAL_CITY.boss, { isFinal: false, emoji: '🧊', name: '크라이오 타이탄', nameEn: 'Cryo Titan' }),
@@ -15000,18 +15000,20 @@
       startCity() {
         this.active = false;
         if (app.activeCity && app.activeCity.isTutorial) { TrainingRun.begin(); return; }
+        if (app.activeCity && app.activeCity.isBonus) {
+          const kind = app.activeCity.bonusKind;
+          const stage = kind === 'rings' ? RingRush : (kind === 'grandprix' ? GrandPrix : BonusEscape);
+          // Retrying the Titan escape: same mount, no story, straight to the countdown.
+          if (this.quickRetry) { this.quickRetry = false; BonusRunner.start(stage); return; }
+          const go = () => { if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage)); };
+          Story.playOnce(kind === 'rings' ? 'rings' : (kind === 'grandprix' ? 'grandprix' : 'escape'), go);
+          return;
+        }
         // Retry: no second free ride, straight to the rampage and the countdown.
         if (this.quickRetry) {
           this.quickRetry = false;
           this.beginCruise();
           this.startRampage();
-          return;
-        }
-        if (app.activeCity && app.activeCity.isBonus) {
-          const kind = app.activeCity.bonusKind;
-          const stage = kind === 'rings' ? RingRush : (kind === 'grandprix' ? GrandPrix : BonusEscape);
-          const go = () => { if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage)); };
-          Story.playOnce(kind === 'rings' ? 'rings' : (kind === 'grandprix' ? 'grandprix' : 'escape'), go);
           return;
         }
         if (app.activeCity && app.activeCity.isFinal && !Story.seen('final') && !this._storyDone) {
@@ -15773,6 +15775,9 @@
         if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) {
           app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
         }
+        // The Titan escape blocks the tour until it is cleared.
+        const must = SpecialStages.mandatory();
+        if (must) { app.activeCity = must; await launchDiveIntoCity(); return; }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
@@ -16423,7 +16428,8 @@
     //                         stages mid-tour, the Antarctic final after the last city).
     //     BonusRunner       : shared setup, countdown, HUD and result for bonus stages.
     //     RingRush          : sunny coastal bonus, fly through golden rings on the clock.
-    //     BonusEscape       : the monster chases YOU along your own trail; survive the clock.
+    //     BonusEscape       : the Titan chases YOU through a walled road grid; survive the clock.
+    //                         Not a bonus: the tour does not go on until you escape.
     //     FinalBossDirector : the giant final boss breaks apart and transforms twice.
     //     WaterSplashFX     : droplet spray, entry bursts and foam rings on water.
     // =========================================================================
@@ -16471,6 +16477,12 @@
       // Permanent upgrades won in bonus stages: extra max heart (Ring Rush), ram power (Escape).
       perks() { return this.state.perks || { hearts: 0, power: 0 }; },
       grant(kind, amount) { const p = this.perks(); p[kind] = Math.max(p[kind] || 0, amount); this.state.perks = p; this.save(); },
+      // The Titan escape must be cleared before the tour goes on (once 11 cities are cleared).
+      mandatory() {
+        const n = countClearedWorldRegions();
+        if (n >= 11 && n < GLOBE_CITIES.length && !this.state.done[BONUS_CITY.id]) return BONUS_CITY;
+        return null;
+      },
       // Called after a regular win: returns the special city to fly to, or null.
       pickNext() {
         const n = countClearedWorldRegions();
@@ -16488,7 +16500,8 @@
       // Common entry: the city is built; hide the regular monster and run the intro.
       start(stage) {
         this.active = stage; this.phase = 'intro'; this.t = 0; this.countStep = -1; this.hits = 0;
-        SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save();
+        // Bonus stages count as done once played; the escape only once you get away.
+        if (stage !== BonusEscape) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
         StageFlow.active = false;
         this.boss = world.boss; world.boss = null;
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
@@ -16507,7 +16520,7 @@
         const word = w && w.querySelector('.warn-word'), sub = document.getElementById('warningSub');
         if (w) {
           this._word = word ? word.textContent : 'WARNING';
-          if (word) word.textContent = 'BONUS';
+          if (word) word.textContent = stage === BonusEscape ? 'ESCAPE' : 'BONUS';
           if (sub) sub.textContent = stage.subtitle();
           w.classList.add('bonus-look');
           w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run');
@@ -16575,6 +16588,14 @@
         savePbRecords();
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
+        const mustRetry = st === BonusEscape && !success;
+        if (st === BonusEscape && success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
+        if (mustRetry) {
+          // Caught: like losing a city, the only way on is to try again (retry or START from the globe).
+          if (typeof RetryCushion !== 'undefined') RetryCushion.lost(app.activeCity.id);
+          showResultPoster(0, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, false);
+          return;
+        }
         const showPoster = () => {
           showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
           // A bonus stage scores rings or hits, not a lap time: label it as the result and drop the time BEST row.
@@ -17066,7 +17087,7 @@
         return {
           stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
           value: en ? `Hits taken: ${hits}` : `맞은 횟수: ${hits}`,
-          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'No power-up this time' : '이번엔 강화 실패'),
+          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'Escape the Titan to go on with the tour' : '타이탄에게서 벗어나야 여정을 이어갈 수 있다'),
           rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get hit'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 맞기'],
           reward: null
         };
@@ -20434,7 +20455,7 @@
       if (lockBanner) lockBanner.classList.toggle('hidden', !locked);
       if (locked && lockText) {
         const d = I18N[app.lang] || I18N.ko;
-        const targetC = ensureLockedRandomRegion();
+        const targetC = SpecialStages.mandatory() || ensureLockedRandomRegion();
         lockText.textContent = `${d.randomLockedPrefix} ${targetC.flag} ${getCityDisplayName(targetC)}`;
       }
     }
@@ -21293,6 +21314,15 @@
 
     function onHeartsZeroFinishRun() {
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
+      if (BonusRunner.active === BonusEscape) {
+        // Caught by the Titan: the same slow-motion wreck as any other stage, then the retry poster.
+        const en = app.lang === 'en';
+        if (typeof RearMirror !== 'undefined') RearMirror.hide();
+        BonusRunner._hud(false);
+        TimeUpFX.start(() => { if (BonusRunner.active) BonusRunner.finish(false); }, 'ko',
+          en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나자!');
+        return;
+      }
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
       if (typeof FirstRun !== 'undefined' && FirstRun.tryLastStand()) return;
       app.lastRunWon = false;
@@ -21317,11 +21347,44 @@
       ResultBrief.show('wreck');
     }
 
+    // Damage that builds up hit by hit on animal and bike mounts (the car has its own crumple):
+    // the coat or paint gets darker and scuffed, and the gait starts to limp and lean.
+    const MountWear = {
+      _cache: new Map(), _shade: new THREE.Color(0x3b2f2a),
+      update(m, nowSec, move) {
+        if (!m) return;
+        const isCar = app.mountId === 'car';
+        const dmg = isCar ? 0 : Math.min(1, Math.max(0, 1 - app.hearts / Math.max(1, app.maxHearts)));
+        let c = this._cache.get(m);
+        if (!c) {
+          c = { mats: [], last: -1 };
+          const seen = new Set();
+          m.traverse((o) => {
+            if (!o.isMesh || !o.material) return;
+            if (m.userData.rider && (o === m.userData.rider || isDescendant(o, m.userData.rider))) return;
+            (Array.isArray(o.material) ? o.material : [o.material]).forEach((mt) => {
+              if (mt && mt.color && !seen.has(mt)) { seen.add(mt); c.mats.push([mt, mt.color.clone()]); }
+            });
+          });
+          this._cache.set(m, c);
+        }
+        const q = Math.round(dmg * 20) / 20;
+        if (q !== c.last) {
+          c.last = q;
+          const k = q * 0.52;
+          c.mats.forEach(([mt, base]) => mt.color.copy(base).lerp(this._shade, k));
+        }
+        // Limp: a hitch in the stride that grows with damage, plus a slight lean to one side.
+        m.rotation.z = isCar ? 0 : dmg * (0.05 + 0.09 * Math.max(0, Math.sin(nowSec * 7.5)) * move);
+      }
+    };
+    function isDescendant(o, root) { for (let p = o.parent; p; p = p.parent) if (p === root) return true; return false; }
+
     // TIME UP: the world slows to a stop and drains of colour, a falling buzzer rings out under a
     // big TIME UP slam, the monster rolls away, and then the retry question appears.
     const TimeUpFX = {
       active: false, t: 0, done: null,
-      start(done, kind) {
+      start(done, kind, subText) {
         this.active = true; this.t = 0; this.done = done; this.kind = kind || 'time';
         app.mode = 'timeUp';
         const ko = this.kind === 'ko';
@@ -21339,7 +21402,7 @@
         const en = app.lang === 'en';
         const b = world.boss, hpPct = b ? Math.round(b.hp / Math.max(1, b.maxHp) * 100) : 0;
         const close = hpPct <= 30;
-        const sub = ko
+        const sub = subText ? subText : ko
           ? (en ? (close ? `So close! Only ${hpPct}% left on the monster` : `The monster still has ${hpPct}%. Again!`) : (close ? `아깝다! 몬스터 체력 ${hpPct}%만 남았어요` : `몬스터 체력 ${hpPct}%. 다시 붙어보자!`))
           : (en ? (close ? `So close! The monster escaped with ${hpPct}%` : `The monster got away with ${hpPct}% left...`) : (close ? `아깝다! 몬스터가 체력 ${hpPct}%로 겨우 도망쳤어요` : `몬스터가 체력 ${hpPct}%를 남기고 달아났습니다...`));
         el.innerHTML = `<div class="tu-word">${ko ? 'K.O.' : 'TIME UP'}</div><div class="tu-sub">${sub}</div>`;
@@ -23957,6 +24020,7 @@
           if (pud.scarfPivot) pud.scarfPivot.rotation.x = Math.min(0.75, kmh / 180) + Math.sin(nowSec * 22) * 0.12;
         }
       }
+      MountWear.update(activeMountObj, nowSec, moveFactor);
 
       const effectiveVisualY = app.py + (PhysicsArena.grounded ? (app.waterSubmergeOffset + PhysicsArena.suspDisp) : 0) + bobY + 0.04;
       playerRoot.position.set(app.px, effectiveVisualY, app.pz);

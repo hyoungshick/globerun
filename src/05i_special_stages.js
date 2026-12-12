@@ -5,7 +5,8 @@
     //                         stages mid-tour, the Antarctic final after the last city).
     //     BonusRunner       : shared setup, countdown, HUD and result for bonus stages.
     //     RingRush          : sunny coastal bonus, fly through golden rings on the clock.
-    //     BonusEscape       : the monster chases YOU along your own trail; survive the clock.
+    //     BonusEscape       : the Titan chases YOU through a walled road grid; survive the clock.
+    //                         Not a bonus: the tour does not go on until you escape.
     //     FinalBossDirector : the giant final boss breaks apart and transforms twice.
     //     WaterSplashFX     : droplet spray, entry bursts and foam rings on water.
     // =========================================================================
@@ -53,6 +54,12 @@
       // Permanent upgrades won in bonus stages: extra max heart (Ring Rush), ram power (Escape).
       perks() { return this.state.perks || { hearts: 0, power: 0 }; },
       grant(kind, amount) { const p = this.perks(); p[kind] = Math.max(p[kind] || 0, amount); this.state.perks = p; this.save(); },
+      // The Titan escape must be cleared before the tour goes on (once 11 cities are cleared).
+      mandatory() {
+        const n = countClearedWorldRegions();
+        if (n >= 11 && n < GLOBE_CITIES.length && !this.state.done[BONUS_CITY.id]) return BONUS_CITY;
+        return null;
+      },
       // Called after a regular win: returns the special city to fly to, or null.
       pickNext() {
         const n = countClearedWorldRegions();
@@ -70,7 +77,8 @@
       // Common entry: the city is built; hide the regular monster and run the intro.
       start(stage) {
         this.active = stage; this.phase = 'intro'; this.t = 0; this.countStep = -1; this.hits = 0;
-        SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save();
+        // Bonus stages count as done once played; the escape only once you get away.
+        if (stage !== BonusEscape) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
         StageFlow.active = false;
         this.boss = world.boss; world.boss = null;
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
@@ -89,7 +97,7 @@
         const word = w && w.querySelector('.warn-word'), sub = document.getElementById('warningSub');
         if (w) {
           this._word = word ? word.textContent : 'WARNING';
-          if (word) word.textContent = 'BONUS';
+          if (word) word.textContent = stage === BonusEscape ? 'ESCAPE' : 'BONUS';
           if (sub) sub.textContent = stage.subtitle();
           w.classList.add('bonus-look');
           w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run');
@@ -157,6 +165,14 @@
         savePbRecords();
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
+        const mustRetry = st === BonusEscape && !success;
+        if (st === BonusEscape && success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
+        if (mustRetry) {
+          // Caught: like losing a city, the only way on is to try again (retry or START from the globe).
+          if (typeof RetryCushion !== 'undefined') RetryCushion.lost(app.activeCity.id);
+          showResultPoster(0, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, false);
+          return;
+        }
         const showPoster = () => {
           showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
           // A bonus stage scores rings or hits, not a lap time: label it as the result and drop the time BEST row.
@@ -648,7 +664,7 @@
         return {
           stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
           value: en ? `Hits taken: ${hits}` : `맞은 횟수: ${hits}`,
-          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'No power-up this time' : '이번엔 강화 실패'),
+          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'Escape the Titan to go on with the tour' : '타이탄에게서 벗어나야 여정을 이어갈 수 있다'),
           rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get hit'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 맞기'],
           reward: null
         };

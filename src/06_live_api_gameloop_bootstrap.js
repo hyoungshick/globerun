@@ -167,7 +167,7 @@
       if (lockBanner) lockBanner.classList.toggle('hidden', !locked);
       if (locked && lockText) {
         const d = I18N[app.lang] || I18N.ko;
-        const targetC = ensureLockedRandomRegion();
+        const targetC = SpecialStages.mandatory() || ensureLockedRandomRegion();
         lockText.textContent = `${d.randomLockedPrefix} ${targetC.flag} ${getCityDisplayName(targetC)}`;
       }
     }
@@ -1026,6 +1026,15 @@
 
     function onHeartsZeroFinishRun() {
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
+      if (BonusRunner.active === BonusEscape) {
+        // Caught by the Titan: the same slow-motion wreck as any other stage, then the retry poster.
+        const en = app.lang === 'en';
+        if (typeof RearMirror !== 'undefined') RearMirror.hide();
+        BonusRunner._hud(false);
+        TimeUpFX.start(() => { if (BonusRunner.active) BonusRunner.finish(false); }, 'ko',
+          en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나자!');
+        return;
+      }
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
       if (typeof FirstRun !== 'undefined' && FirstRun.tryLastStand()) return;
       app.lastRunWon = false;
@@ -1050,11 +1059,44 @@
       ResultBrief.show('wreck');
     }
 
+    // Damage that builds up hit by hit on animal and bike mounts (the car has its own crumple):
+    // the coat or paint gets darker and scuffed, and the gait starts to limp and lean.
+    const MountWear = {
+      _cache: new Map(), _shade: new THREE.Color(0x3b2f2a),
+      update(m, nowSec, move) {
+        if (!m) return;
+        const isCar = app.mountId === 'car';
+        const dmg = isCar ? 0 : Math.min(1, Math.max(0, 1 - app.hearts / Math.max(1, app.maxHearts)));
+        let c = this._cache.get(m);
+        if (!c) {
+          c = { mats: [], last: -1 };
+          const seen = new Set();
+          m.traverse((o) => {
+            if (!o.isMesh || !o.material) return;
+            if (m.userData.rider && (o === m.userData.rider || isDescendant(o, m.userData.rider))) return;
+            (Array.isArray(o.material) ? o.material : [o.material]).forEach((mt) => {
+              if (mt && mt.color && !seen.has(mt)) { seen.add(mt); c.mats.push([mt, mt.color.clone()]); }
+            });
+          });
+          this._cache.set(m, c);
+        }
+        const q = Math.round(dmg * 20) / 20;
+        if (q !== c.last) {
+          c.last = q;
+          const k = q * 0.52;
+          c.mats.forEach(([mt, base]) => mt.color.copy(base).lerp(this._shade, k));
+        }
+        // Limp: a hitch in the stride that grows with damage, plus a slight lean to one side.
+        m.rotation.z = isCar ? 0 : dmg * (0.05 + 0.09 * Math.max(0, Math.sin(nowSec * 7.5)) * move);
+      }
+    };
+    function isDescendant(o, root) { for (let p = o.parent; p; p = p.parent) if (p === root) return true; return false; }
+
     // TIME UP: the world slows to a stop and drains of colour, a falling buzzer rings out under a
     // big TIME UP slam, the monster rolls away, and then the retry question appears.
     const TimeUpFX = {
       active: false, t: 0, done: null,
-      start(done, kind) {
+      start(done, kind, subText) {
         this.active = true; this.t = 0; this.done = done; this.kind = kind || 'time';
         app.mode = 'timeUp';
         const ko = this.kind === 'ko';
@@ -1072,7 +1114,7 @@
         const en = app.lang === 'en';
         const b = world.boss, hpPct = b ? Math.round(b.hp / Math.max(1, b.maxHp) * 100) : 0;
         const close = hpPct <= 30;
-        const sub = ko
+        const sub = subText ? subText : ko
           ? (en ? (close ? `So close! Only ${hpPct}% left on the monster` : `The monster still has ${hpPct}%. Again!`) : (close ? `아깝다! 몬스터 체력 ${hpPct}%만 남았어요` : `몬스터 체력 ${hpPct}%. 다시 붙어보자!`))
           : (en ? (close ? `So close! The monster escaped with ${hpPct}%` : `The monster got away with ${hpPct}% left...`) : (close ? `아깝다! 몬스터가 체력 ${hpPct}%로 겨우 도망쳤어요` : `몬스터가 체력 ${hpPct}%를 남기고 달아났습니다...`));
         el.innerHTML = `<div class="tu-word">${ko ? 'K.O.' : 'TIME UP'}</div><div class="tu-sub">${sub}</div>`;
@@ -3690,6 +3732,7 @@
           if (pud.scarfPivot) pud.scarfPivot.rotation.x = Math.min(0.75, kmh / 180) + Math.sin(nowSec * 22) * 0.12;
         }
       }
+      MountWear.update(activeMountObj, nowSec, moveFactor);
 
       const effectiveVisualY = app.py + (PhysicsArena.grounded ? (app.waterSubmergeOffset + PhysicsArena.suspDisp) : 0) + bobY + 0.04;
       playerRoot.position.set(app.px, effectiveVisualY, app.pz);
