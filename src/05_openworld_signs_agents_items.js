@@ -126,8 +126,21 @@
         for (let i = 0; i < ids.length; i++) rawEdges.push({ a: ids[i], b: ids[(i + 1) % ids.length], halfW: 18, name: 'Training Oval', isBridge: false, surface: 'asphalt', isNarrow: false });
         return { nodes, rawEdges, buildings: [] };
       }
+      if (kind === 'bonus') {
+        // Titan escape: a closed grid of walled roads (5 x 5 junctions, 800 x 600 m) with two
+        // diagonals. You cannot simply run off in one direction: you pick turns at junctions while
+        // the Titan, which strides straight over the walls, cuts the corners.
+        const cols = 5, rows = 5, sx = 200, sz = 150, grid = [];
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) grid.push(add((c - 2) * sx, (r - 2) * sz));
+        const at = (c, r) => grid[r * cols + c];
+        const road = (a, b, name) => rawEdges.push({ a, b, halfW: 10.5, name, isBridge: false, surface: 'asphalt', isNarrow: false });
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols - 1; c++) road(at(c, r), at(c + 1, r), r === 2 ? 'Start Straight' : 'Ice Run');
+        for (let c = 0; c < cols; c++) for (let r = 0; r < rows - 1; r++) road(at(c, r), at(c, r + 1), 'Ice Run');
+        road(at(0, 0), at(1, 1), 'Ice Diagonal'); road(at(4, 4), at(3, 3), 'Ice Diagonal');
+        return { nodes, rawEdges, buildings: [] };
+      }
       const loop = [];
-      // Tutorial loop; the final battle and the bonus escape use wider circuits.
+      // Tutorial loop; the final battle uses a wider circuit.
       const RX = kind === 'bonus' ? 420 : (kind === 'final' ? 330 : (kind === 'rings' ? 300 : 240)), RZ = kind === 'bonus' ? 290 : (kind === 'final' ? 240 : (kind === 'rings' ? 200 : 170)), N = kind ? 24 : 16;
       for (let i = 0; i < N; i++) {
         const a = (i / N) * Math.PI * 2;

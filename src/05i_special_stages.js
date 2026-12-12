@@ -335,7 +335,7 @@
       // It stays 14-26 m behind you whatever your speed: it matches your pace, sprints when it
       // falls back, and if a dash still leaves it far behind it leaps back onto your trail.
       // A rear-view camera, frost at the screen edges and its footsteps show how close it is.
-      stun: 0, hitCd: 0, spd: 0, spikes: [], roars: [], spikeCd: 0, roarCd: 0, leap: null, leapCd: 0, stepT: 0,
+      stun: 0, hitCd: 0, spd: 0, spikes: [], roars: [], spikeCd: 0, roarCd: 0, leap: null, leapCd: 0, stepT: 0, walls: null, wallCd: 0,
       subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
       introSound() { StageFlow._siren(); },
 
@@ -352,6 +352,90 @@
         }
         BonusRunner.setHud(this._hudHtml(26));
         RearMirror.show();
+        this._buildWalls();
+      },
+
+      // Ice walls along both sides of every road, with rings of blocks closing the corners at
+      // junctions. Only you are held in by them (afterPhysics); the Titan strides over.
+      _nodes() {
+        if (this._nodeCache && this._nodeCache.edges === world.edges) return this._nodeCache.list;
+        const m = new Map();
+        const key = (x, z) => Math.round(x) + ',' + Math.round(z);
+        world.edges.forEach((e) => {
+          [[e.ax, e.az, e.dx, e.dz], [e.bx, e.bz, -e.dx, -e.dz]].forEach(([x, z, dx, dz]) => {
+            const k = key(x, z); let n = m.get(k);
+            if (!n) { n = { x, z, dirs: [], hw: 0 }; m.set(k, n); }
+            const l = Math.hypot(dx, dz) || 1; n.dirs.push(Math.atan2(dx / l, dz / l)); n.hw = Math.max(n.hw, e.halfW);
+          });
+        });
+        const list = [...m.values()];
+        this._nodeCache = { edges: world.edges, list };
+        return list;
+      },
+      _buildWalls() {
+        if (!world.edges || !world.edges.length || (this.walls && this.walls.parent === cityWorldGroup)) return;
+        const pieces = [], step = 5.5;
+        world.edges.forEach((e) => {
+          const L = Math.hypot(e.dx, e.dz), ux = e.dx / L, uz = e.dz / L, off = e.halfW + 2.3, gap = e.halfW * 1.45 + 2;
+          for (let t = gap; t < L - gap; t += step) {
+            const len = Math.min(step, L - gap - t), cx = e.ax + ux * (t + len / 2), cz = e.az + uz * (t + len / 2);
+            pieces.push([cx + uz * off, cz - ux * off, Math.atan2(ux, uz), len]);
+            pieces.push([cx - uz * off, cz + ux * off, Math.atan2(ux, uz), len]);
+          }
+        });
+        this._nodes().forEach((n) => {
+          const R = n.hw * 1.45 + 2.3, arcStep = step / R;
+          for (let a = 0; a < Math.PI * 2; a += arcStep) {
+            const blocked = n.dirs.some((d) => { let q = a - d; while (q > Math.PI) q -= Math.PI * 2; while (q < -Math.PI) q += Math.PI * 2; return Math.abs(q) < Math.asin(Math.min(1, (n.hw + 2.6) / R)); });
+            if (blocked) continue;
+            pieces.push([n.x + Math.sin(a) * R, n.z + Math.cos(a) * R, a + Math.PI / 2, step]);
+          }
+        });
+        const geo = new THREE.BoxGeometry(1, 3.4, 1.6);
+        const mat = new THREE.MeshStandardMaterial({ color: 0xd6ecff, roughness: 0.35, metalness: 0.0, emissive: 0x0c2a4a, emissiveIntensity: 0.25 });
+        const im = new THREE.InstancedMesh(geo, mat, pieces.length);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+        const tint = new THREE.Color();
+        pieces.forEach((pc, i) => {
+          q.setFromAxisAngle(up, pc[2]); p.set(pc[0], 1.6, pc[1]); sc.set(1, 0.85 + ((i * 37) % 10) * 0.035, pc[3] + 0.2);
+          m4.compose(p, q, sc); im.setMatrixAt(i, m4);
+          im.setColorAt(i, tint.setHSL(0.56, 0.45, 0.82 + ((i * 53) % 7) * 0.02));
+        });
+        im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+        im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        cityWorldGroup.add(im);
+        this.walls = im;
+      },
+
+      // Keeps you on the road network (inside the union of the roads and the junction circles).
+      afterPhysics(dt) {
+        if (BonusRunner.active !== this || !world.edges || !world.edges.length) return;
+        if (this.wallCd > 0) this.wallCd -= dt;
+        let best = null, bestOver = Infinity;
+        for (const e of world.edges) {
+          const t = Math.max(0, Math.min(1, ((app.px - e.ax) * e.dx + (app.pz - e.az) * e.dz) / e.lenSq));
+          const qx = e.ax + e.dx * t, qz = e.az + e.dz * t, d = Math.hypot(app.px - qx, app.pz - qz);
+          const over = d - (e.halfW + 1.4);
+          if (over <= 0) return;
+          if (over < bestOver) { bestOver = over; best = { qx, qz, d }; }
+        }
+        for (const n of this._nodes()) {
+          const d = Math.hypot(app.px - n.x, app.pz - n.z), over = d - (n.hw * 1.45 + 1.2);
+          if (over <= 0) return;
+          if (over < bestOver) { bestOver = over; best = { qx: n.x, qz: n.z, d }; }
+        }
+        if (!best || best.d < 0.01) return;
+        const nx = (app.px - best.qx) / best.d, nz = (app.pz - best.qz) / best.d;
+        app.px -= nx * bestOver; app.pz -= nz * bestOver;
+        const vn = PhysicsArena.vx * nx + PhysicsArena.vz * nz;
+        if (vn > 0) { PhysicsArena.vx -= nx * vn * 1.3; PhysicsArena.vz -= nz * vn * 1.3; }
+        if ((this.wallCd || 0) <= 0 && Math.abs(app.speed) > 12) {
+          this.wallCd = 0.5;
+          app.speed *= 0.65;
+          FXPool.spawnBurst(app.px + nx * 1.5, 1.2, app.pz + nz * 1.5, 0xe0f2fe, 10);
+          SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.45, false);
+          FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.25);
+        }
       },
       _hudHtml(gap) {
         const en = app.lang === 'en';
@@ -397,7 +481,7 @@
         const late = elapsed > app.stageMaxSec * 0.5;
         // Ice spikes
         this.spikeCd -= dt;
-        if (this.spikeCd <= 0 && elapsed > 2.5) { this._castSpikes(late); this.spikeCd = (late ? 3.4 : 4.6) + Math.random() * 1.2; }
+        if (this.spikeCd <= 0 && elapsed > 2.5) { this._castSpikes(late); this.spikeCd = (late ? 2.6 : 3.6) + Math.random() * 1.0; }
         for (let i = this.spikes.length - 1; i >= 0; i--) {
           const k = this.spikes[i];
           if (!k.ice) {
@@ -471,7 +555,7 @@
           b.yaw = Math.atan2(L.x1 - L.x0, L.z1 - L.z0);
           b.mesh.position.set(b.x, 0.04 + Math.sin(k * Math.PI) * 16, b.z); b.mesh.rotation.y = b.yaw;
           if (k >= 1) {
-            this.leap = null; this.leapCd = 5.5; this.spd = Math.max(pv, ref * 0.7);
+            this.leap = null; this.leapCd = 4.5; this.spd = Math.max(pv, ref * 0.75);
             b.mesh.position.y = 0.04;
             FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 16);
             FXPool.spawnBurst(b.x, 1.5, b.z, 0xe0f2fe, 30);
@@ -484,21 +568,21 @@
           BonusRunner.setHud(this._hudHtml(d), d < 20);
           return;
         }
-        if (d > 75 && this.leapCd <= 0 && elapsed > 2) {
-          // Left far behind (a dash, a jump): it leaps back to about 28 m behind you.
+        if (d > 60 && this.leapCd <= 0 && elapsed > 2) {
+          // Left far behind (a dash, a jump): it leaps back to about 22 m behind you.
           const hx = Math.sin(app.heading), hz = Math.cos(app.heading);
-          this.leap = { t: 0, dur: 1.1, x0: b.x, z0: b.z, x1: app.px - hx * 30 + hx * pv * 0.9, z1: app.pz - hz * 30 + hz * pv * 0.9 };
+          this.leap = { t: 0, dur: 1.1, x0: b.x, z0: b.z, x1: app.px - hx * 22 + hx * pv * 0.9, z1: app.pz - hz * 22 + hz * pv * 0.9 };
           FXPool.addFloatingText(app.lang === 'en' ? '❄️ THE TITAN LEAPS!' : '❄️ 타이탄이 뛰어오른다!', '#bae6fd');
           if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.6, rate: 0.6 });
           HQVoice.say('esc_roar', { prio: 1, cd: 12000, maxDelay: 800 });
           return;
         }
         // Pace: your speed, plus a sprint the further back it is (it eases off right on your bumper).
-        let want = Math.max(ref * 0.55, pv) * (d > 40 ? 1.5 : 1 + (d - 20) / 30) * ramp;
-        if (d > 40) want += 15;
+        let want = Math.max(ref * 0.6, pv) * (d > 36 ? 1.5 : 1 + (d - 15) / 26) * ramp;
+        if (d > 36) want += 15;
         if (elapsed < 1.0) want = 0;  // head start
         if (this.stun > 0) { this.stun -= dt; want *= 0.25; }
-        this.spd = this.spd + Math.max(-30 * dt, Math.min(30 * dt, want - this.spd));
+        this.spd = this.spd + Math.max(-40 * dt, Math.min(45 * dt, want - this.spd));
         // Heads straight for you, but turns slower than you do.
         const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
@@ -510,14 +594,18 @@
         if (spd > 10 && Math.random() < 0.08) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 5, 0.2, b.z - Math.cos(b.yaw) * 5, 0xe0f2fe);
         this._pressure(dt, d, spd);
         this._updateAttacks(dt, d, elapsed);
+        // Its body is solid: you cannot drive through it.
+        const bodyR = (MOUNTS[app.mountId].radius || 1.2) + 3.0;
+        if (d < bodyR && d > 0.01) { const ux = (app.px - b.x) / d, uz = (app.pz - b.z) / d; app.px = b.x + ux * bodyR; app.pz = b.z + uz * bodyR; }
         // Caught.
         if (this.hitCd > 0) this.hitCd -= dt;
-        if (d < (MOUNTS[app.mountId].radius || 1.2) + 3.4 && this.hitCd <= 0 && app.invulnTimer <= 0) {
+        if (d < bodyR + 0.6 && this.hitCd <= 0 && app.invulnTimer <= 0) {
           if (MountSkills.dodging()) { MountSkills.onDodged('slam'); this.hitCd = 0.8; }
           else {
-            this.hitCd = 1.6; this.stun = 2.0; this.spd *= 0.3;
-            // Knocked back a little so the chase reopens instead of a slam chain.
-            b.x -= Math.sin(b.yaw) * 6; b.z -= Math.cos(b.yaw) * 6;
+            // It catches you: you take the hit (it takes none) and are thrown forward; it only pauses
+            // a moment, so the chase goes straight on.
+            this.hitCd = 1.4; this.stun = 1.0; this.spd *= 0.45;
+            b.x -= Math.sin(b.yaw) * 4; b.z -= Math.cos(b.yaw) * 4;
             BonusRunner.hits++;
             PhysicsArena.losePlayerHearts(1, b.x, b.z, 0.4, true);
             app.speed = Math.max(app.speed, ref * 0.85);
@@ -563,7 +651,7 @@
       },
       cleanup() {
         this._clearFx(); MonsterKit.reset && MonsterKit.reset(); if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; }
-        this.b = null; this.leap = null;
+        this.b = null; this.leap = null; this.walls = null; this._nodeCache = null;
         RearMirror.hide();
         const el = document.getElementById('escapeFrost'); if (el) el.remove();
       }

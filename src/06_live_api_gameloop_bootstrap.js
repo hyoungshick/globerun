@@ -2107,7 +2107,8 @@
       ctx.fillStyle = '#182b20';
       ctx.fillRect(0, 0, w, h);
 
-      const scale = 0.22;
+      // The escape grid is shown wider so the Titan and the next junctions fit on the map.
+      const scale = (typeof BonusEscape !== 'undefined' && BonusRunner.active === BonusEscape) ? 0.13 : 0.22;
       ctx.save();
       ctx.translate(half, half);
       ctx.rotate(app.heading - Math.PI);
@@ -2173,13 +2174,21 @@
         });
         const tb = BonusEscape.b;
         let tx = (tb.x - app.px) * scale, tz = (tb.z - app.pz) * scale;
-        const td = Math.hypot(tx, tz), lim = half - 11;
-        if (td > lim) { tx = tx / td * lim; tz = tz / td * lim; }
-        const pr = 9 + Math.sin(performance.now() * 0.02) * 3;
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+        let td = Math.hypot(tx, tz);
+        const lim = half - 13, minR = 26;  // never hidden under your own marker
+        if (td > lim) { tx = tx / td * lim; tz = tz / td * lim; td = lim; }
+        else if (td < minR && td > 0.01) { tx = tx / td * minR; tz = tz / td * minR; td = minR; }
+        const near = tb && Math.hypot(tb.x - app.px, tb.z - app.pz) < 20;
+        ctx.strokeStyle = near ? 'rgba(239,68,68,0.9)' : 'rgba(248,113,113,0.6)'; ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(tx, tz); ctx.stroke(); ctx.setLineDash([]);
+        const pr = 13 + Math.sin(performance.now() * (near ? 0.03 : 0.015)) * 3;
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
         ctx.beginPath(); ctx.arc(tx, tz, pr + 3, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#0ea5e9'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.arc(tx, tz, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ef4444'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(tx, tz, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.save(); ctx.translate(tx, tz); ctx.rotate(-(app.heading - Math.PI));
+        ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🧊', 0, 0.5);
+        ctx.restore();
       }
 
       if (world.boss && !world.boss.defeated) {
@@ -3536,6 +3545,7 @@
 
       PhysicsArena.stepPhysics(dt, mount, steer, env);
       if (GrandPrix.active) GrandPrix.afterPhysics(dt);
+      if (BonusRunner.active === BonusEscape) BonusEscape.afterPhysics(dt);
       if (app.mode !== 'driving') return;
 
       const kmh = Math.max(0, Math.round(Math.abs(app.speed) / KMH_TO_MPS));
