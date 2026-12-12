@@ -428,11 +428,11 @@
         ]
       };
 
-    // Bonus stage (once, after the 11th city): the Cryo Titan itself chases YOU; survive the clock.
+    // Titan escape (after the 11th city, must be cleared to go on): the Cryo Titan itself chases YOU.
     // Story: the hero meets the final boss early and can only run (see tools/story/story_lines.py).
     const BONUS_CITY = {
         id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 34,
-        flag: '❄️', name: '보너스: 타이탄 탈출', nameEn: 'Bonus: Escape the Titan', lat: 36.46, lon: -116.87, utcOffsetH: -8,
+        flag: '❄️', name: '타이탄 탈출', nameEn: 'Escape the Titan', lat: 36.46, lon: -116.87, utcOffsetH: -8,
         heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'palm_tree',
         groundHex: 0xd9c7a8, taxiHex: 0x38bdf8, busHex: 0x6366f1,
         boss: Object.assign({}, FINAL_CITY.boss, { isFinal: false, emoji: '🧊', name: '크라이오 타이탄', nameEn: 'Cryo Titan' }),

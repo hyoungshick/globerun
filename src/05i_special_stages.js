@@ -5,7 +5,8 @@
     //                         stages mid-tour, the Antarctic final after the last city).
     //     BonusRunner       : shared setup, countdown, HUD and result for bonus stages.
     //     RingRush          : sunny coastal bonus, fly through golden rings on the clock.
-    //     BonusEscape       : the monster chases YOU along your own trail; survive the clock.
+    //     BonusEscape       : the Titan chases YOU through a walled road grid; survive the clock.
+    //                         Not a bonus: the tour does not go on until you escape.
     //     FinalBossDirector : the giant final boss breaks apart and transforms twice.
     //     WaterSplashFX     : droplet spray, entry bursts and foam rings on water.
     // =========================================================================
@@ -53,6 +54,12 @@
       // Permanent upgrades won in bonus stages: extra max heart (Ring Rush), ram power (Escape).
       perks() { return this.state.perks || { hearts: 0, power: 0 }; },
       grant(kind, amount) { const p = this.perks(); p[kind] = Math.max(p[kind] || 0, amount); this.state.perks = p; this.save(); },
+      // The Titan escape must be cleared before the tour goes on (once 11 cities are cleared).
+      mandatory() {
+        const n = countClearedWorldRegions();
+        if (n >= 11 && n < GLOBE_CITIES.length && !this.state.done[BONUS_CITY.id]) return BONUS_CITY;
+        return null;
+      },
       // Called after a regular win: returns the special city to fly to, or null.
       pickNext() {
         const n = countClearedWorldRegions();
@@ -70,7 +77,8 @@
       // Common entry: the city is built; hide the regular monster and run the intro.
       start(stage) {
         this.active = stage; this.phase = 'intro'; this.t = 0; this.countStep = -1; this.hits = 0;
-        SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save();
+        // Bonus stages count as done once played; the escape only once you get away.
+        if (stage !== BonusEscape) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
         StageFlow.active = false;
         this.boss = world.boss; world.boss = null;
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
@@ -89,7 +97,7 @@
         const word = w && w.querySelector('.warn-word'), sub = document.getElementById('warningSub');
         if (w) {
           this._word = word ? word.textContent : 'WARNING';
-          if (word) word.textContent = 'BONUS';
+          if (word) word.textContent = stage === BonusEscape ? 'ESCAPE' : 'BONUS';
           if (sub) sub.textContent = stage.subtitle();
           w.classList.add('bonus-look');
           w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run');
@@ -157,6 +165,14 @@
         savePbRecords();
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
+        const mustRetry = st === BonusEscape && !success;
+        if (st === BonusEscape && success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
+        if (mustRetry) {
+          // Caught: like losing a city, the only way on is to try again (retry or START from the globe).
+          if (typeof RetryCushion !== 'undefined') RetryCushion.lost(app.activeCity.id);
+          showResultPoster(0, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, false);
+          return;
+        }
         const showPoster = () => {
           showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
           // A bonus stage scores rings or hits, not a lap time: label it as the result and drop the time BEST row.
@@ -332,7 +348,10 @@
       //  - frost roar: an expanding ring that slows you if it catches you on the ground,
       //  - a body slam if it reaches you (1 heart).
       // It turns slower than you, so a sharp swerve buys a little room; a wall hit lets it close in.
-      stun: 0, hitCd: 0, spd: 0, spikes: [], roars: [], spikeCd: 0, roarCd: 0,
+      // It runs at its own pace (just under your cruising speed, rising to it) and walks straight
+      // over the walls, so the gap depends on how you drive; far behind it may leap.
+      // A rear-view camera, frost at the screen edges and its footsteps show how close it is.
+      stun: 0, hitCd: 0, spd: 0, spikes: [], roars: [], spikeCd: 0, roarCd: 0, leap: null, leapCd: 0, stepT: 0, walls: null, wallCd: 0,
       subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
       introSound() { StageFlow._siren(); },
 
@@ -340,14 +359,99 @@
         const b = runner.boss;
         this.b = b; this.stun = 0; this.hitCd = 0; this.spd = 0;
         this._clearFx();
-        this.spikeCd = 3.2; this.roarCd = 6.5;
+        this.spikeCd = 3.2; this.roarCd = 6.5; this.leap = null; this.leapCd = 6; this.stepT = 0;
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
         if (b && b.mesh) {
           b.mesh.visible = true;
-          b.x = app.px - fx * 55; b.z = app.pz - fz * 55; b.yaw = app.heading;
+          b.x = app.px - fx * 38; b.z = app.pz - fz * 38; b.yaw = app.heading;
           b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         }
-        BonusRunner.setHud(this._hudHtml(55));
+        BonusRunner.setHud(this._hudHtml(38));
+        RearMirror.show();
+        this._buildWalls();
+      },
+
+      // Ice walls along both sides of every road, with rings of blocks closing the corners at
+      // junctions. Only you are held in by them (afterPhysics); the Titan strides over.
+      _nodes() {
+        if (this._nodeCache && this._nodeCache.edges === world.edges) return this._nodeCache.list;
+        const m = new Map();
+        const key = (x, z) => Math.round(x) + ',' + Math.round(z);
+        world.edges.forEach((e) => {
+          [[e.ax, e.az, e.dx, e.dz], [e.bx, e.bz, -e.dx, -e.dz]].forEach(([x, z, dx, dz]) => {
+            const k = key(x, z); let n = m.get(k);
+            if (!n) { n = { x, z, dirs: [], hw: 0 }; m.set(k, n); }
+            const l = Math.hypot(dx, dz) || 1; n.dirs.push(Math.atan2(dx / l, dz / l)); n.hw = Math.max(n.hw, e.halfW);
+          });
+        });
+        const list = [...m.values()];
+        this._nodeCache = { edges: world.edges, list };
+        return list;
+      },
+      _buildWalls() {
+        if (!world.edges || !world.edges.length || (this.walls && this.walls.parent === cityWorldGroup)) return;
+        const pieces = [], step = 5.5;
+        world.edges.forEach((e) => {
+          const L = Math.hypot(e.dx, e.dz), ux = e.dx / L, uz = e.dz / L, off = e.halfW + 2.3, gap = e.halfW * 1.45 + 2;
+          for (let t = gap; t < L - gap; t += step) {
+            const len = Math.min(step, L - gap - t), cx = e.ax + ux * (t + len / 2), cz = e.az + uz * (t + len / 2);
+            pieces.push([cx + uz * off, cz - ux * off, Math.atan2(ux, uz), len]);
+            pieces.push([cx - uz * off, cz + ux * off, Math.atan2(ux, uz), len]);
+          }
+        });
+        this._nodes().forEach((n) => {
+          const R = n.hw * 1.45 + 2.3, arcStep = step / R;
+          for (let a = 0; a < Math.PI * 2; a += arcStep) {
+            const blocked = n.dirs.some((d) => { let q = a - d; while (q > Math.PI) q -= Math.PI * 2; while (q < -Math.PI) q += Math.PI * 2; return Math.abs(q) < Math.asin(Math.min(1, (n.hw + 2.6) / R)); });
+            if (blocked) continue;
+            pieces.push([n.x + Math.sin(a) * R, n.z + Math.cos(a) * R, a + Math.PI / 2, step]);
+          }
+        });
+        const geo = new THREE.BoxGeometry(1, 3.4, 1.6);
+        const mat = new THREE.MeshStandardMaterial({ color: 0xd6ecff, roughness: 0.35, metalness: 0.0, emissive: 0x0c2a4a, emissiveIntensity: 0.25 });
+        const im = new THREE.InstancedMesh(geo, mat, pieces.length);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+        const tint = new THREE.Color();
+        pieces.forEach((pc, i) => {
+          q.setFromAxisAngle(up, pc[2]); p.set(pc[0], 1.6, pc[1]); sc.set(1, 0.85 + ((i * 37) % 10) * 0.035, pc[3] + 0.2);
+          m4.compose(p, q, sc); im.setMatrixAt(i, m4);
+          im.setColorAt(i, tint.setHSL(0.56, 0.45, 0.82 + ((i * 53) % 7) * 0.02));
+        });
+        im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+        im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        cityWorldGroup.add(im);
+        this.walls = im;
+      },
+
+      // Keeps you on the road network (inside the union of the roads and the junction circles).
+      afterPhysics(dt) {
+        if (BonusRunner.active !== this || !world.edges || !world.edges.length) return;
+        if (this.wallCd > 0) this.wallCd -= dt;
+        let best = null, bestOver = Infinity;
+        for (const e of world.edges) {
+          const t = Math.max(0, Math.min(1, ((app.px - e.ax) * e.dx + (app.pz - e.az) * e.dz) / e.lenSq));
+          const qx = e.ax + e.dx * t, qz = e.az + e.dz * t, d = Math.hypot(app.px - qx, app.pz - qz);
+          const over = d - (e.halfW + 1.4);
+          if (over <= 0) return;
+          if (over < bestOver) { bestOver = over; best = { qx, qz, d }; }
+        }
+        for (const n of this._nodes()) {
+          const d = Math.hypot(app.px - n.x, app.pz - n.z), over = d - (n.hw * 1.45 + 1.2);
+          if (over <= 0) return;
+          if (over < bestOver) { bestOver = over; best = { qx: n.x, qz: n.z, d }; }
+        }
+        if (!best || best.d < 0.01) return;
+        const nx = (app.px - best.qx) / best.d, nz = (app.pz - best.qz) / best.d;
+        app.px -= nx * bestOver; app.pz -= nz * bestOver;
+        const vn = PhysicsArena.vx * nx + PhysicsArena.vz * nz;
+        if (vn > 0) { PhysicsArena.vx -= nx * vn * 1.3; PhysicsArena.vz -= nz * vn * 1.3; }
+        if ((this.wallCd || 0) <= 0 && Math.abs(app.speed) > 12) {
+          this.wallCd = 0.5;
+          app.speed *= 0.65;
+          FXPool.spawnBurst(app.px + nx * 1.5, 1.2, app.pz + nz * 1.5, 0xe0f2fe, 10);
+          SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.45, false);
+          FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.25);
+        }
       },
       _hudHtml(gap) {
         const en = app.lang === 'en';
@@ -393,7 +497,7 @@
         const late = elapsed > app.stageMaxSec * 0.5;
         // Ice spikes
         this.spikeCd -= dt;
-        if (this.spikeCd <= 0 && elapsed > 2.5) { this._castSpikes(late); this.spikeCd = (late ? 3.4 : 4.6) + Math.random() * 1.2; }
+        if (this.spikeCd <= 0 && elapsed > 2.5) { this._castSpikes(late); this.spikeCd = (late ? 2.6 : 3.6) + Math.random() * 1.0; }
         for (let i = this.spikes.length - 1; i >= 0; i--) {
           const k = this.spikes[i];
           if (!k.ice) {
@@ -455,12 +559,50 @@
         const d = Math.hypot(app.px - b.x, app.pz - b.z);
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         const elapsed = app.stageMaxSec - app.timeLeft;
-        const ramp = 1 + Math.min(1, elapsed / app.stageMaxSec) * 0.05;
-        // Rubber band around 15-30 m: it never falls far behind, and any slip lets it reach you.
-        let want = ref * (d > 70 ? 1.15 : (d > 35 ? 1.02 : (d > 18 ? 0.96 : 0.9))) * ramp;
-        if (elapsed < 1.5) want = 0;  // head start
+        const pv = Math.abs(app.speed);
+        if (this.leapCd > 0) this.leapCd -= dt;
+        if (this.leap) {
+          // Mid-leap: a high arc back onto your trail, then a ground-shaking landing.
+          const L = this.leap;
+          L.t += dt;
+          const k = Math.min(1, L.t / L.dur);
+          b.x = L.x0 + (L.x1 - L.x0) * k; b.z = L.z0 + (L.z1 - L.z0) * k;
+          b.yaw = Math.atan2(L.x1 - L.x0, L.z1 - L.z0);
+          b.mesh.position.set(b.x, 0.04 + Math.sin(k * Math.PI) * 16, b.z); b.mesh.rotation.y = b.yaw;
+          if (k >= 1) {
+            this.leap = null; this.leapCd = 9; this.spd = ref * 0.6;
+            b.mesh.position.y = 0.04;
+            FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 16);
+            FXPool.spawnBurst(b.x, 1.5, b.z, 0xe0f2fe, 30);
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.55);
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.9, rate: 0.7 });
+            if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+          }
+          this._updateAttacks(dt, d, elapsed);
+          this._pressure(dt, d, this.spd);
+          BonusRunner.setHud(this._hudHtml(d), d < 20);
+          return;
+        }
+        if (d > 110 && this.leapCd <= 0 && elapsed > 4) {
+          // Far behind it may (not always) take one huge leap, covering about half the gap.
+          this.leapCd = 3;
+          if (Math.random() < 0.5) {
+            const k = 0.45 + Math.random() * 0.15, tx = b.x + (app.px - b.x) * k, tz = b.z + (app.pz - b.z) * k;
+            this.leap = { t: 0, dur: 1.2, x0: b.x, z0: b.z, x1: tx, z1: tz };
+            FXPool.addFloatingText(app.lang === 'en' ? '❄️ THE TITAN LEAPS!' : '❄️ 타이탄이 뛰어오른다!', '#bae6fd');
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.6, rate: 0.6 });
+            HQVoice.say('esc_roar', { prio: 1, cd: 12000, maxDelay: 800 });
+            return;
+          }
+        }
+        // Its own pace, not yours: a little under your cruising speed at first, as fast as you by
+        // the end. Straight lines over the walls are its advantage; dashes and clean driving are
+        // yours, so the gap is whatever you make of it.
+        const cruise = ref * CRUISE_SPEED_MULT;
+        let want = cruise * (0.86 + 0.16 * Math.min(1, elapsed / app.stageMaxSec));
+        if (elapsed < 1.0) want = 0;  // head start
         if (this.stun > 0) { this.stun -= dt; want *= 0.25; }
-        this.spd = this.spd + Math.max(-14 * dt, Math.min(9 * dt, want - this.spd));
+        this.spd = this.spd + Math.max(-30 * dt, Math.min(14 * dt, want - this.spd));
         // Heads straight for you, but turns slower than you do.
         const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
@@ -470,17 +612,20 @@
         b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         if (b.mesh.userData.wheels) b.mesh.userData.wheels.forEach((w) => { w.rotation.x += spd * dt * 0.8; });
         if (spd > 10 && Math.random() < 0.08) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 5, 0.2, b.z - Math.cos(b.yaw) * 5, 0xe0f2fe);
-        // Close: the screen shakes with its footsteps.
-        if (d < 25) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.18 * (1 - d / 25));
+        this._pressure(dt, d, spd);
         this._updateAttacks(dt, d, elapsed);
+        // Its body is solid: you cannot drive through it.
+        const bodyR = (MOUNTS[app.mountId].radius || 1.2) + 3.0;
+        if (d < bodyR && d > 0.01) { const ux = (app.px - b.x) / d, uz = (app.pz - b.z) / d; app.px = b.x + ux * bodyR; app.pz = b.z + uz * bodyR; }
         // Caught.
         if (this.hitCd > 0) this.hitCd -= dt;
-        if (d < (MOUNTS[app.mountId].radius || 1.2) + 3.4 && this.hitCd <= 0 && app.invulnTimer <= 0) {
+        if (d < bodyR + 0.6 && this.hitCd <= 0 && app.invulnTimer <= 0) {
           if (MountSkills.dodging()) { MountSkills.onDodged('slam'); this.hitCd = 0.8; }
           else {
-            this.hitCd = 1.6; this.stun = 2.0; this.spd *= 0.3;
-            // Knocked back a little so the chase reopens instead of a slam chain.
-            b.x -= Math.sin(b.yaw) * 6; b.z -= Math.cos(b.yaw) * 6;
+            // It catches you: you take the hit (it takes none) and are thrown forward; it only pauses
+            // a moment, so the chase goes straight on.
+            this.hitCd = 1.4; this.stun = 1.0; this.spd *= 0.45;
+            b.x -= Math.sin(b.yaw) * 4; b.z -= Math.cos(b.yaw) * 4;
             BonusRunner.hits++;
             PhysicsArena.losePlayerHearts(1, b.x, b.z, 0.4, true);
             app.speed = Math.max(app.speed, ref * 0.85);
@@ -492,6 +637,26 @@
         BonusRunner.setHud(this._hudHtml(d), d < 20);
       },
 
+      // How close it is, felt: footsteps (sound, shake, a buzz) that quicken and grow louder,
+      // and frost creeping in from the screen edges.
+      _pressure(dt, d, spd) {
+        const near = Math.max(0, Math.min(1, (50 - d) / 38));
+        this.stepT -= dt * Math.max(1.2, spd / 9);
+        if (this.stepT <= 0) {
+          this.stepT = 1;
+          if (near > 0.05) {
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.12 + 0.5 * near, rate: 0.75 });
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.06 + 0.2 * near);
+            if (near > 0.6 && navigator.vibrate) try { navigator.vibrate(25); } catch (e) {}
+          }
+        }
+        let el = document.getElementById('escapeFrost');
+        if (!el) { el = document.createElement('div'); el.id = 'escapeFrost'; document.body.appendChild(el); }
+        el.style.opacity = (0.15 + 0.85 * near).toFixed(2);
+        el.classList.toggle('ef-danger', d < 20);
+        RearMirror.warn(d < 20);
+      },
+
       result(success) {
         const en = app.lang === 'en', hits = BonusRunner.hits;
         const stars = !success ? 0 : (hits === 0 ? 3 : (app.damageTaken < app.maxHearts / 2 ? 2 : 1));
@@ -499,12 +664,60 @@
         return {
           stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
           value: en ? `Hits taken: ${hits}` : `맞은 횟수: ${hits}`,
-          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'No power-up this time' : '이번엔 강화 실패'),
+          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'Escape the Titan to go on with the tour' : '타이탄에게서 벗어나야 여정을 이어갈 수 있다'),
           rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get hit'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 맞기'],
           reward: null
         };
       },
-      cleanup() { this._clearFx(); MonsterKit.reset && MonsterKit.reset(); if (this.b && this.b.mesh) this.b.mesh.visible = false; this.b = null; }
+      cleanup() {
+        this._clearFx(); MonsterKit.reset && MonsterKit.reset(); if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; }
+        this.b = null; this.leap = null; this.walls = null; this._nodeCache = null;
+        RearMirror.hide();
+        const el = document.getElementById('escapeFrost'); if (el) el.remove();
+      }
+    };
+
+    // Rear-view camera for the escape: a small second view of the road behind you, drawn over the
+    // top of the screen after the main frame.
+    const RearMirror = {
+      cam: null, el: null, on: false,
+      show() {
+        if (!this.cam) this.cam = new THREE.PerspectiveCamera(36, 2.6, 0.5, 700);
+        if (!this.el) {
+          this.el = document.createElement('div'); this.el.id = 'rearMirror';
+          this.el.innerHTML = '<span class="rm-label"></span>';
+          document.body.appendChild(this.el);
+        }
+        this.el.querySelector('.rm-label').textContent = app.lang === 'en' ? 'BEHIND YOU' : '후방';
+        this.el.classList.remove('hidden');
+        this.on = true;
+      },
+      hide() { this.on = false; if (this.el) this.el.classList.add('hidden'); },
+      warn(on) { if (this.el) this.el.classList.toggle('rm-warn', !!on); },
+      render() {
+        if (!this.on || !this.el || app.phase !== 'bonus' && app.phase !== 'bonusintro') return;
+        const r = RenderFX.renderer, cv = r.domElement;
+        const cr = cv.getBoundingClientRect(), mr = this.el.getBoundingClientRect();
+        const w = mr.width - 6, h = mr.height - 6;
+        if (w < 20 || h < 20) return;
+        const x = mr.left + 3 - cr.left, y = cr.bottom - (mr.bottom - 3);
+        const hx = Math.sin(app.heading), hz = Math.cos(app.heading);
+        const cam = this.cam;
+        cam.position.set(app.px - hx * 2.4, app.py + 2.8, app.pz - hz * 2.4);
+        cam.lookAt(app.px - hx * 40, app.py + 4.5, app.pz - hz * 40);
+        cam.aspect = w / h; cam.updateProjectionMatrix();
+        const size = r.getSize(new THREE.Vector2());
+        const ac = r.autoClear;
+        r.setRenderTarget(null);
+        r.autoClear = false;
+        r.setScissorTest(true);
+        r.setScissor(x, y, w, h); r.setViewport(x, y, w, h);
+        r.clear(true, true, false);
+        r.render(RenderFX.scene, cam);
+        r.setScissorTest(false);
+        r.setViewport(0, 0, size.x, size.y);
+        r.autoClear = ac;
+      }
     };
 
     // ---------------------------------------------------------------------------------------
