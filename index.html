@@ -16750,8 +16750,8 @@
       //  - frost roar: an expanding ring that slows you if it catches you on the ground,
       //  - a body slam if it reaches you (1 heart).
       // It turns slower than you, so a sharp swerve buys a little room; a wall hit lets it close in.
-      // It stays 14-26 m behind you whatever your speed: it matches your pace, sprints when it
-      // falls back, and if a dash still leaves it far behind it leaps back onto your trail.
+      // It runs at its own pace (just under your cruising speed, rising to it) and walks straight
+      // over the walls, so the gap depends on how you drive; far behind it may leap.
       // A rear-view camera, frost at the screen edges and its footsteps show how close it is.
       stun: 0, hitCd: 0, spd: 0, spikes: [], roars: [], spikeCd: 0, roarCd: 0, leap: null, leapCd: 0, stepT: 0, walls: null, wallCd: 0,
       subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
@@ -16761,14 +16761,14 @@
         const b = runner.boss;
         this.b = b; this.stun = 0; this.hitCd = 0; this.spd = 0;
         this._clearFx();
-        this.spikeCd = 3.2; this.roarCd = 6.5; this.leap = null; this.leapCd = 2.5; this.stepT = 0;
+        this.spikeCd = 3.2; this.roarCd = 6.5; this.leap = null; this.leapCd = 6; this.stepT = 0;
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
         if (b && b.mesh) {
           b.mesh.visible = true;
-          b.x = app.px - fx * 26; b.z = app.pz - fz * 26; b.yaw = app.heading;
+          b.x = app.px - fx * 38; b.z = app.pz - fz * 38; b.yaw = app.heading;
           b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         }
-        BonusRunner.setHud(this._hudHtml(26));
+        BonusRunner.setHud(this._hudHtml(38));
         RearMirror.show();
         this._buildWalls();
       },
@@ -16961,7 +16961,6 @@
         const d = Math.hypot(app.px - b.x, app.pz - b.z);
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         const elapsed = app.stageMaxSec - app.timeLeft;
-        const ramp = 1 + Math.min(1, elapsed / app.stageMaxSec) * 0.06;
         const pv = Math.abs(app.speed);
         if (this.leapCd > 0) this.leapCd -= dt;
         if (this.leap) {
@@ -16973,7 +16972,7 @@
           b.yaw = Math.atan2(L.x1 - L.x0, L.z1 - L.z0);
           b.mesh.position.set(b.x, 0.04 + Math.sin(k * Math.PI) * 16, b.z); b.mesh.rotation.y = b.yaw;
           if (k >= 1) {
-            this.leap = null; this.leapCd = 4.5; this.spd = Math.max(pv, ref * 0.75);
+            this.leap = null; this.leapCd = 9; this.spd = ref * 0.6;
             b.mesh.position.y = 0.04;
             FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 16);
             FXPool.spawnBurst(b.x, 1.5, b.z, 0xe0f2fe, 30);
@@ -16986,21 +16985,26 @@
           BonusRunner.setHud(this._hudHtml(d), d < 20);
           return;
         }
-        if (d > 60 && this.leapCd <= 0 && elapsed > 2) {
-          // Left far behind (a dash, a jump): it leaps back to about 22 m behind you.
-          const hx = Math.sin(app.heading), hz = Math.cos(app.heading);
-          this.leap = { t: 0, dur: 1.1, x0: b.x, z0: b.z, x1: app.px - hx * 22 + hx * pv * 0.9, z1: app.pz - hz * 22 + hz * pv * 0.9 };
-          FXPool.addFloatingText(app.lang === 'en' ? '❄️ THE TITAN LEAPS!' : '❄️ 타이탄이 뛰어오른다!', '#bae6fd');
-          if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.6, rate: 0.6 });
-          HQVoice.say('esc_roar', { prio: 1, cd: 12000, maxDelay: 800 });
-          return;
+        if (d > 110 && this.leapCd <= 0 && elapsed > 4) {
+          // Far behind it may (not always) take one huge leap, covering about half the gap.
+          this.leapCd = 3;
+          if (Math.random() < 0.5) {
+            const k = 0.45 + Math.random() * 0.15, tx = b.x + (app.px - b.x) * k, tz = b.z + (app.pz - b.z) * k;
+            this.leap = { t: 0, dur: 1.2, x0: b.x, z0: b.z, x1: tx, z1: tz };
+            FXPool.addFloatingText(app.lang === 'en' ? '❄️ THE TITAN LEAPS!' : '❄️ 타이탄이 뛰어오른다!', '#bae6fd');
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.6, rate: 0.6 });
+            HQVoice.say('esc_roar', { prio: 1, cd: 12000, maxDelay: 800 });
+            return;
+          }
         }
-        // Pace: your speed, plus a sprint the further back it is (it eases off right on your bumper).
-        let want = Math.max(ref * 0.6, pv) * (d > 36 ? 1.5 : 1 + (d - 15) / 26) * ramp;
-        if (d > 36) want += 15;
+        // Its own pace, not yours: a little under your cruising speed at first, as fast as you by
+        // the end. Straight lines over the walls are its advantage; dashes and clean driving are
+        // yours, so the gap is whatever you make of it.
+        const cruise = ref * CRUISE_SPEED_MULT;
+        let want = cruise * (0.86 + 0.16 * Math.min(1, elapsed / app.stageMaxSec));
         if (elapsed < 1.0) want = 0;  // head start
         if (this.stun > 0) { this.stun -= dt; want *= 0.25; }
-        this.spd = this.spd + Math.max(-40 * dt, Math.min(45 * dt, want - this.spd));
+        this.spd = this.spd + Math.max(-30 * dt, Math.min(14 * dt, want - this.spd));
         // Heads straight for you, but turns slower than you do.
         const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
