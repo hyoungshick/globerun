@@ -9,3 +9,6 @@ Seated origin. Facial targets live on the skinned face mesh. Use rotation-only t
 Use the seat node in world space, including its local Z offset. The animals have rounded articulated segments with rigid weights. Enable the selected dmgN_wrap by setting its matching dmgN_wrap_pivot bone scale to (1,1,1), reset to zero to hide. Skinned mesh visibility alone cannot be authored in core glTF. For bike damage change the dmgN_basket node scale directly. Set visible=true as needed. Swap the matching JPEG with flipY=false and sRGB colour space.
 
 Bike prioritizes exact axle, radius and crank coordinates. They imply a 2.25 m tyre envelope and 0.19 m ground gap, incompatible with 1.75 m and tyre contact at y=0. Apply a ground offset in game. Steer fork around normalized (0,0.77,-0.21) in frame space. Pedals inherit crank rotation, counter-rotate them to keep level. No authored bike clips.
+
+## C
+Landmarks follow table envelopes. Turn wheel nodes around their local X (pre-oriented to face +Z). Water, cable cars and clock parts are separate where specified. These are stylized interpretations for distance viewing.
