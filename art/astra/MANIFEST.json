@@ -1774,5 +1774,455 @@
       "dmg2_wrap"
     ],
     "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/busan-haeundae__city-bus.glb",
+    "task": "D",
+    "triangles": 1492,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 69908,
+    "bbox_m": [
+      2.5,
+      3.245,
+      11.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/cairo-giza__tuk-tuk.glb",
+    "task": "D",
+    "triangles": 1212,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 52160,
+    "bbox_m": [
+      1.54,
+      1.955,
+      2.8
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/cairo-giza__two-tone-taxi.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.0154,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/cape-town__minibus.glb",
+    "task": "D",
+    "triangles": 1348,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 59820,
+    "bbox_m": [
+      2.5,
+      2.705,
+      5.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/dubai-downtown__luxury-suv.glb",
+    "task": "D",
+    "triangles": 1636,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 64664,
+    "bbox_m": [
+      2.01,
+      1.9199,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/london-westminster__black-cab.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.1594,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/london-westminster__double-decker.glb",
+    "task": "D",
+    "triangles": 1708,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 85028,
+    "bbox_m": [
+      2.5,
+      4.615,
+      10.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/nyc-manhattan__yellow-cab.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.0154,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/paris-eiffel__hatchback.glb",
+    "task": "D",
+    "triangles": 1636,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 64664,
+    "bbox_m": [
+      2.01,
+      1.9199,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/rio-copacabana__striped-taxi.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.0154,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/rome-colosseum__city-car.glb",
+    "task": "D",
+    "triangles": 1636,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 64668,
+    "bbox_m": [
+      2.01,
+      1.9199,
+      2.7
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/rome-colosseum__scooter.glb",
+    "task": "D",
+    "triangles": 648,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 33356,
+    "bbox_m": [
+      0.74,
+      1.291,
+      2.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/san-francisco-gg__cable-tram.glb",
+    "task": "D",
+    "triangles": 1432,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 65708,
+    "bbox_m": [
+      2.5,
+      3.56,
+      8.5
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/seoul-gwanghwamun__orange-taxi.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.0154,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/shanghai-bund__electric-scooter.glb",
+    "task": "D",
+    "triangles": 996,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 45240,
+    "bbox_m": [
+      0.74,
+      2.13,
+      2.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/singapore-marina__electric-taxi.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.0154,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/sydney-harbour__ute.glb",
+    "task": "D",
+    "triangles": 1648,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 65504,
+    "bbox_m": [
+      2.01,
+      1.7759,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/tokyo-minato__black-taxi.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.1594,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
   }
 ]

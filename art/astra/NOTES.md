@@ -12,3 +12,9 @@ Bike prioritizes exact axle, radius and crank coordinates. They imply a 2.25 m t
 
 ## C
 Landmarks follow table envelopes. Turn wheel nodes around their local X (pre-oriented to face +Z). Water, cable cars and clock parts are separate where specified. These are stylized interpretations for distance viewing.
+
+## D
+18 traffic variants for the 15 listed cities. Related cabs share a chassis. For centerline wheels (scooters and tuk-tuk front), the left node carries the wheel, the right node is an empty pivot at the same axle.
+
+## Review
+The 98 GLBs passed Khronos validation. Checked dimensional budgets, animation sampling, loop endpoints and the six arch corridors offline. Render sheets use a custom orthographic renderer. The artwork is an original stylization, not a scan. In-game appearance, additive blending, extreme joint bends, foot planting and rider fit still need visual review. Some landmarks share architectural motifs.
