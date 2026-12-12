@@ -719,56 +719,56 @@
   {
    "en": "First shard recovered! The Core reacted the moment you touched it.",
    "ko": "첫 번째 조각 회수! 조각에 손이 닿자마자 코어가 반응했어요.",
-   "dur": 3.62
+   "dur": 4.08
   }
  ],
  "tour_2": [
   {
    "en": "Two shards. Every monster you stop gives a city its landmark back.",
    "ko": "조각 두 개. 괴물을 멈출 때마다 도시의 상징물이 제자리로 돌아와요.",
-   "dur": 4.39
+   "dur": 4.9
   }
  ],
  "tour_4": [
   {
    "en": "The shards grow colder the more of them we hold. Keep moving.",
    "ko": "조각이 모일수록 점점 차가워져요. 멈추지 말아요.",
-   "dur": 2.9
+   "dur": 4.49
   }
  ],
  "tour_5": [
   {
    "en": "...Little racer. Gather my shards if you like. They will lead you to me.",
    "ko": "...작은 레이서여. 내 조각을 모아 보아라. 결국 그 조각이 너를 내게 데려올 것이다.",
-   "dur": 9.79
+   "dur": 10.7
   }
  ],
  "tour_6": [
   {
    "en": "I couldn't trace that voice. Whatever it is, it knows about you now.",
    "ko": "그 목소리, 어디서 온 건지 추적이 안 돼요. 그게 뭐든 이제 당신을 알아요.",
-   "dur": 3.62
+   "dur": 3.91
   }
  ],
  "tour_8": [
   {
    "en": "Eight shards. They hum louder every time we add one.",
    "ko": "조각 여덟 개. 하나 모을 때마다 울림이 커져요.",
-   "dur": 3.22
+   "dur": 3.62
   }
  ],
  "tour_9": [
   {
    "en": "You are fast. I have seen enough. Soon I will come to see you myself.",
    "ko": "빠르구나. 충분히 지켜보았다. 곧 내가 직접 너를 보러 가겠다.",
-   "dur": 13.2
+   "dur": 10.3
   }
  ],
  "tour_10": [
   {
    "en": "Racer, it is moving. Stay sharp out there.",
    "ko": "레이서, 그게 움직이기 시작했어요. 정신 바짝 차려요.",
-   "dur": 2.4
+   "dur": 2.98
   }
  ],
  "tour_12": [
@@ -782,231 +782,231 @@
   {
    "en": "Two left. The Core is almost whole again.",
    "ko": "두 개 남았어요. 코어가 거의 다 모였어요.",
-   "dur": 3.12
+   "dur": 3.19
   }
  ],
  "tour_14": [
   {
    "en": "One shard left. Then you will see what you have been gathering them for.",
    "ko": "하나 남았구나. 그러면 알게 될 것이다. 네가 무엇을 위해 조각을 모았는지.",
-   "dur": 8.98
+   "dur": 8.47
   }
  ],
  "tour_15": [
   {
    "en": "All fifteen! The Core is whole... wait. Something is pulling the shards south. Hold on!",
    "ko": "열다섯 개 전부! 코어가 다... 잠깐, 뭔가 조각을 끌어당기고 있어요. 꽉 잡아요!",
-   "dur": 6.62
+   "dur": 5.71
   }
  ],
  "hint_ram": [
   {
    "en": "Ram it! Drive straight into the monster!",
    "ko": "들이받아요! 괴물에게 그대로 돌진해요!",
-   "dur": 2.33
+   "dur": 2.45
   }
  ],
  "hint_dash": [
   {
    "en": "Gauge is up. Double tap and hold to dash!",
    "ko": "게이지가 찼어요. 두 번 누르고 꾹, 대시!",
-   "dur": 2.78
+   "dur": 2.83
   }
  ],
  "hint_dodge": [
   {
    "en": "Incoming! Tap a direction twice to roll!",
    "ko": "공격이 와요! 방향을 두 번 눌러 굴러요!",
-   "dur": 2.59
+   "dur": 2.64
   }
  ],
  "hint_skill": [
   {
    "en": "Full gauge! Dash now and unleash your skill!",
    "ko": "게이지 MAX! 지금 대시하면 기술이 나가요!",
-   "dur": 3.24
+   "dur": 3.65
   }
  ],
  "desperate": [
   {
    "en": "Ten seconds! It's running for its life. Don't let it go!",
    "ko": "10초 남았어요! 필사적으로 도망쳐요. 놓치지 마요!",
-   "dur": 3.96
+   "dur": 3.55
   }
  ],
  "esc_spikes": [
   {
    "en": "Ice spikes! Get out of the red circles!",
    "ko": "얼음 가시! 빨간 원에서 벗어나요!",
-   "dur": 2.66
+   "dur": 2.26
   }
  ],
  "esc_roar": [
   {
    "en": "Frost roar! Jump or roll through it!",
    "ko": "냉기 포효! 점프하거나 굴러서 넘겨요!",
-   "dur": 2.35
+   "dur": 2.26
   }
  ],
  "duel_start": [
   {
    "en": "No music. No crowd. Only the wind... and the two of them.",
    "ko": "음악도, 관중도 없다. 바람 소리와 둘뿐.",
-   "dur": 8.71
+   "dur": 7.8
   }
  ],
  "duel_armor": [
   {
    "en": "That's solid armor. Hit the red weak points!",
    "ko": "단단한 갑옷이에요. 빨간 약점을 노려요!",
-   "dur": 3.07
+   "dur": 2.93
   }
  ],
  "duel_moved": [
   {
    "en": "The weak point moved. Find it again!",
    "ko": "약점이 옮겨 갔어요. 다시 찾아요!",
-   "dur": 1.9
+   "dur": 1.94
   }
  ],
  "duel_break": [
   {
    "en": "Weak point destroyed! Keep going!",
    "ko": "약점 파괴! 계속 가요!",
-   "dur": 2.57
+   "dur": 2.69
   }
  ],
  "duel_allbroken": [
   {
    "en": "That's all of them! Something's happening...",
    "ko": "전부 부쉈어요! 뭔가 일어나고 있어요...",
-   "dur": 2.76
+   "dur": 2.59
   }
  ],
  "duel_phase2": [
   {
    "en": "You crack my ice... Then I will become the glacier itself!",
    "ko": "내 얼음을 깨뜨렸구나... 그렇다면 빙하 그 자체가 되어 주마!",
-   "dur": 7.75
+   "dur": 8.33
   }
  ],
  "duel_phase3": [
   {
    "en": "Absolute zero. Nothing moves here but me.",
    "ko": "절대영도. 여기서 움직이는 건 나뿐이다.",
-   "dur": 8.47
+   "dur": 8.06
   }
  ],
  "duel_charge": [
   {
    "en": "It's charging! Get out of the red line!",
    "ko": "돌진해요! 빨간 선에서 벗어나요!",
-   "dur": 2.33
+   "dur": 2.52
   }
  ],
  "duel_open": [
   {
    "en": "It missed! It's wide open, hit it now!",
    "ko": "빗나갔어요! 빈틈이에요, 지금 쳐요!",
-   "dur": 2.76
+   "dur": 3.17
   }
  ],
  "ending_thanks": [
   {
    "en": "Thank you, racer. The world is warm again... because of you.",
    "ko": "고마워요, 레이서. 당신 덕분에 세상이 다시 따뜻해졌어요.",
-   "dur": 5.45
+   "dur": 6.84
   }
  ],
  "ev_seoul-gwanghwamun": [
   {
    "en": "Fire arrows from the sky! Stay out of the red circles!",
    "ko": "하늘에서 신기전 화살비예요! 빨간 원을 피해요!",
-   "dur": 3.34
+   "dur": 3.24
   }
  ],
  "ev_busan-haeundae": [
   {
    "en": "Sea gale! The wind's pushing you, steer against it!",
    "ko": "해풍 돌풍이에요! 바람 반대쪽으로 조향해요!",
-   "dur": 2.95
+   "dur": 2.74
   }
  ],
  "ev_tokyo-minato": [
   {
    "en": "Blackout! Follow its glowing eyes!",
    "ko": "정전이에요! 괴물의 눈빛을 쫓아가요!",
-   "dur": 2.35
+   "dur": 2.3
   }
  ],
  "ev_shanghai-bund": [
   {
    "en": "Fireworks are coming down! Dodge them!",
    "ko": "불꽃이 떨어져요! 피해요!",
-   "dur": 2.35
+   "dur": 2.33
   }
  ],
  "ev_paris-eiffel": [
   {
    "en": "Fog on the Seine. Use your minimap!",
    "ko": "센강에 안개가 꼈어요. 미니맵을 봐요!",
-   "dur": 2.47
+   "dur": 2.06
   }
  ],
  "ev_london-westminster": [
   {
    "en": "Downpour! The roads are slick, ease into the turns!",
    "ko": "폭우예요! 길이 미끄러우니 코너는 부드럽게!",
-   "dur": 3.58
+   "dur": 3.14
   }
  ],
  "ev_nyc-manhattan": [
   {
    "en": "Gusts between the towers! Hold your line!",
    "ko": "빌딩 사이 돌풍이에요! 라인을 지켜요!",
-   "dur": 2.5
+   "dur": 2.35
   }
  ],
  "ev_rome-colosseum": [
   {
    "en": "Catapults! Rocks incoming!",
    "ko": "투석기예요! 돌이 날아와요!",
-   "dur": 1.9
+   "dur": 2.11
   }
  ],
  "ev_san-francisco-gg": [
   {
    "en": "The fog's rolling in over the bridge. Watch the minimap!",
    "ko": "금문교에 해무가 몰려와요. 미니맵을 봐요!",
-   "dur": 3.07
+   "dur": 2.81
   }
  ],
  "ev_singapore-marina": [
   {
    "en": "Tropical squall! Careful, it's slippery!",
    "ko": "열대 스콜이에요! 미끄러우니 조심해요!",
-   "dur": 2.54
+   "dur": 2.95
   }
  ],
  "ev_cape-town": [
   {
    "en": "The Cape Doctor's blowing! Steer against the wind!",
    "ko": "테이블마운틴 돌풍이에요! 바람 반대로 조향해요!",
-   "dur": 2.71
+   "dur": 3.55
   }
  ],
  "ev_rio-copacabana": [
   {
    "en": "It's carnival! Keep chasing through the confetti!",
    "ko": "카니발이에요! 꽃가루 사이로 계속 쫓아가요!",
-   "dur": 2.81
+   "dur": 2.54
   }
  ],
  "ev_sydney-harbour": [
   {
    "en": "Boomerangs! Stay out of the blue circles!",
    "ko": "부메랑이 날아와요! 파란 원을 피해요!",
-   "dur": 2.33
+   "dur": 2.4
   }
  ]
 }
