@@ -510,12 +510,12 @@
   {
     "file": "art/astra/landmarks/london-westminster__piccadilly.glb",
     "task": "C",
-    "triangles": 892,
+    "triangles": 3040,
     "bones": 0,
     "textures": [
       "512x512 jpg"
     ],
-    "bytes": 63236,
+    "bytes": 175320,
     "bbox_m": [
       35.0,
       6.0,
@@ -524,6 +524,7 @@
     "clips": [],
     "morphs": [],
     "nodes": [
+      "water",
       "shell"
     ],
     "validator_errors": 0
@@ -680,12 +681,12 @@
   {
     "file": "art/astra/landmarks/paris-eiffel__arc-de-triomphe.glb",
     "task": "C",
-    "triangles": 484,
+    "triangles": 3688,
     "bones": 0,
     "textures": [
       "512x512 jpg"
     ],
-    "bytes": 47148,
+    "bytes": 185684,
     "bbox_m": [
       35.0,
       28.0,
@@ -722,12 +723,12 @@
   {
     "file": "art/astra/landmarks/paris-eiffel__louvre-pyramid.glb",
     "task": "C",
-    "triangles": 884,
+    "triangles": 2020,
     "bones": 0,
     "textures": [
       "512x512 jpg"
     ],
-    "bytes": 85268,
+    "bytes": 166188,
     "bbox_m": [
       38.0,
       15.0,
@@ -736,6 +737,7 @@
     "clips": [],
     "morphs": [],
     "nodes": [
+      "water",
       "shell"
     ],
     "validator_errors": 0
@@ -743,12 +745,12 @@
   {
     "file": "art/astra/landmarks/paris-eiffel__red-windmill.glb",
     "task": "C",
-    "triangles": 572,
+    "triangles": 2764,
     "bones": 0,
     "textures": [
       "512x512 jpg"
     ],
-    "bytes": 54576,
+    "bytes": 144912,
     "bbox_m": [
       35.0,
       24.0,
@@ -870,12 +872,12 @@
   {
     "file": "art/astra/landmarks/rio-copacabana__sugarloaf-cable.glb",
     "task": "C",
-    "triangles": 1600,
+    "triangles": 2704,
     "bones": 0,
     "textures": [
       "512x512 jpg"
     ],
-    "bytes": 72916,
+    "bytes": 101596,
     "bbox_m": [
       48.0,
       51.0,
@@ -934,12 +936,12 @@
   {
     "file": "art/astra/landmarks/rome-colosseum__roman-arch.glb",
     "task": "C",
-    "triangles": 484,
+    "triangles": 2416,
     "bones": 0,
     "textures": [
       "512x512 jpg"
     ],
-    "bytes": 47148,
+    "bytes": 167040,
     "bbox_m": [
       35.0,
       28.0,
@@ -1104,12 +1106,12 @@
   {
     "file": "art/astra/landmarks/seoul-gwanghwamun__admiral-yi.glb",
     "task": "C",
-    "triangles": 1108,
+    "triangles": 3082,
     "bones": 0,
     "textures": [
       "512x512 jpg"
     ],
-    "bytes": 57552,
+    "bytes": 130684,
     "bbox_m": [
       35.0,
       19.0,
