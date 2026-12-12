@@ -2443,6 +2443,7 @@
       InstanceMirror.update(camera);
       PerfHUD.beginRender();
       RenderFX.render(dt);
+      if (RearMirror.on) RearMirror.render();
       PerfHUD.endRender();
       if (moved) {
         camera.position.copy(_camSave.p); camera.quaternion.copy(_camSave.q);

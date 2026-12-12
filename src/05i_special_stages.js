@@ -332,7 +332,10 @@
       //  - frost roar: an expanding ring that slows you if it catches you on the ground,
       //  - a body slam if it reaches you (1 heart).
       // It turns slower than you, so a sharp swerve buys a little room; a wall hit lets it close in.
-      stun: 0, hitCd: 0, spd: 0, spikes: [], roars: [], spikeCd: 0, roarCd: 0,
+      // It stays 14-26 m behind you whatever your speed: it matches your pace, sprints when it
+      // falls back, and if a dash still leaves it far behind it leaps back onto your trail.
+      // A rear-view camera, frost at the screen edges and its footsteps show how close it is.
+      stun: 0, hitCd: 0, spd: 0, spikes: [], roars: [], spikeCd: 0, roarCd: 0, leap: null, leapCd: 0, stepT: 0,
       subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
       introSound() { StageFlow._siren(); },
 
@@ -340,14 +343,15 @@
         const b = runner.boss;
         this.b = b; this.stun = 0; this.hitCd = 0; this.spd = 0;
         this._clearFx();
-        this.spikeCd = 3.2; this.roarCd = 6.5;
+        this.spikeCd = 3.2; this.roarCd = 6.5; this.leap = null; this.leapCd = 2.5; this.stepT = 0;
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
         if (b && b.mesh) {
           b.mesh.visible = true;
-          b.x = app.px - fx * 55; b.z = app.pz - fz * 55; b.yaw = app.heading;
+          b.x = app.px - fx * 26; b.z = app.pz - fz * 26; b.yaw = app.heading;
           b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         }
-        BonusRunner.setHud(this._hudHtml(55));
+        BonusRunner.setHud(this._hudHtml(26));
+        RearMirror.show();
       },
       _hudHtml(gap) {
         const en = app.lang === 'en';
@@ -455,12 +459,46 @@
         const d = Math.hypot(app.px - b.x, app.pz - b.z);
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         const elapsed = app.stageMaxSec - app.timeLeft;
-        const ramp = 1 + Math.min(1, elapsed / app.stageMaxSec) * 0.05;
-        // Rubber band around 15-30 m: it never falls far behind, and any slip lets it reach you.
-        let want = ref * (d > 70 ? 1.15 : (d > 35 ? 1.02 : (d > 18 ? 0.96 : 0.9))) * ramp;
-        if (elapsed < 1.5) want = 0;  // head start
+        const ramp = 1 + Math.min(1, elapsed / app.stageMaxSec) * 0.06;
+        const pv = Math.abs(app.speed);
+        if (this.leapCd > 0) this.leapCd -= dt;
+        if (this.leap) {
+          // Mid-leap: a high arc back onto your trail, then a ground-shaking landing.
+          const L = this.leap;
+          L.t += dt;
+          const k = Math.min(1, L.t / L.dur);
+          b.x = L.x0 + (L.x1 - L.x0) * k; b.z = L.z0 + (L.z1 - L.z0) * k;
+          b.yaw = Math.atan2(L.x1 - L.x0, L.z1 - L.z0);
+          b.mesh.position.set(b.x, 0.04 + Math.sin(k * Math.PI) * 16, b.z); b.mesh.rotation.y = b.yaw;
+          if (k >= 1) {
+            this.leap = null; this.leapCd = 5.5; this.spd = Math.max(pv, ref * 0.7);
+            b.mesh.position.y = 0.04;
+            FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 16);
+            FXPool.spawnBurst(b.x, 1.5, b.z, 0xe0f2fe, 30);
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.55);
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.9, rate: 0.7 });
+            if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+          }
+          this._updateAttacks(dt, d, elapsed);
+          this._pressure(dt, d, this.spd);
+          BonusRunner.setHud(this._hudHtml(d), d < 20);
+          return;
+        }
+        if (d > 75 && this.leapCd <= 0 && elapsed > 2) {
+          // Left far behind (a dash, a jump): it leaps back to about 28 m behind you.
+          const hx = Math.sin(app.heading), hz = Math.cos(app.heading);
+          this.leap = { t: 0, dur: 1.1, x0: b.x, z0: b.z, x1: app.px - hx * 30 + hx * pv * 0.9, z1: app.pz - hz * 30 + hz * pv * 0.9 };
+          FXPool.addFloatingText(app.lang === 'en' ? '❄️ THE TITAN LEAPS!' : '❄️ 타이탄이 뛰어오른다!', '#bae6fd');
+          if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.6, rate: 0.6 });
+          HQVoice.say('esc_roar', { prio: 1, cd: 12000, maxDelay: 800 });
+          return;
+        }
+        // Pace: your speed, plus a sprint the further back it is (it eases off right on your bumper).
+        let want = Math.max(ref * 0.55, pv) * (d > 40 ? 1.5 : 1 + (d - 20) / 30) * ramp;
+        if (d > 40) want += 15;
+        if (elapsed < 1.0) want = 0;  // head start
         if (this.stun > 0) { this.stun -= dt; want *= 0.25; }
-        this.spd = this.spd + Math.max(-14 * dt, Math.min(9 * dt, want - this.spd));
+        this.spd = this.spd + Math.max(-30 * dt, Math.min(30 * dt, want - this.spd));
         // Heads straight for you, but turns slower than you do.
         const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
@@ -470,8 +508,7 @@
         b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         if (b.mesh.userData.wheels) b.mesh.userData.wheels.forEach((w) => { w.rotation.x += spd * dt * 0.8; });
         if (spd > 10 && Math.random() < 0.08) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 5, 0.2, b.z - Math.cos(b.yaw) * 5, 0xe0f2fe);
-        // Close: the screen shakes with its footsteps.
-        if (d < 25) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.18 * (1 - d / 25));
+        this._pressure(dt, d, spd);
         this._updateAttacks(dt, d, elapsed);
         // Caught.
         if (this.hitCd > 0) this.hitCd -= dt;
@@ -492,6 +529,26 @@
         BonusRunner.setHud(this._hudHtml(d), d < 20);
       },
 
+      // How close it is, felt: footsteps (sound, shake, a buzz) that quicken and grow louder,
+      // and frost creeping in from the screen edges.
+      _pressure(dt, d, spd) {
+        const near = Math.max(0, Math.min(1, (50 - d) / 38));
+        this.stepT -= dt * Math.max(1.2, spd / 9);
+        if (this.stepT <= 0) {
+          this.stepT = 1;
+          if (near > 0.05) {
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.12 + 0.5 * near, rate: 0.75 });
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.06 + 0.2 * near);
+            if (near > 0.6 && navigator.vibrate) try { navigator.vibrate(25); } catch (e) {}
+          }
+        }
+        let el = document.getElementById('escapeFrost');
+        if (!el) { el = document.createElement('div'); el.id = 'escapeFrost'; document.body.appendChild(el); }
+        el.style.opacity = (0.15 + 0.85 * near).toFixed(2);
+        el.classList.toggle('ef-danger', d < 20);
+        RearMirror.warn(d < 20);
+      },
+
       result(success) {
         const en = app.lang === 'en', hits = BonusRunner.hits;
         const stars = !success ? 0 : (hits === 0 ? 3 : (app.damageTaken < app.maxHearts / 2 ? 2 : 1));
@@ -504,7 +561,55 @@
           reward: null
         };
       },
-      cleanup() { this._clearFx(); MonsterKit.reset && MonsterKit.reset(); if (this.b && this.b.mesh) this.b.mesh.visible = false; this.b = null; }
+      cleanup() {
+        this._clearFx(); MonsterKit.reset && MonsterKit.reset(); if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; }
+        this.b = null; this.leap = null;
+        RearMirror.hide();
+        const el = document.getElementById('escapeFrost'); if (el) el.remove();
+      }
+    };
+
+    // Rear-view camera for the escape: a small second view of the road behind you, drawn over the
+    // top of the screen after the main frame.
+    const RearMirror = {
+      cam: null, el: null, on: false,
+      show() {
+        if (!this.cam) this.cam = new THREE.PerspectiveCamera(36, 2.6, 0.5, 700);
+        if (!this.el) {
+          this.el = document.createElement('div'); this.el.id = 'rearMirror';
+          this.el.innerHTML = '<span class="rm-label"></span>';
+          document.body.appendChild(this.el);
+        }
+        this.el.querySelector('.rm-label').textContent = app.lang === 'en' ? 'BEHIND YOU' : '후방';
+        this.el.classList.remove('hidden');
+        this.on = true;
+      },
+      hide() { this.on = false; if (this.el) this.el.classList.add('hidden'); },
+      warn(on) { if (this.el) this.el.classList.toggle('rm-warn', !!on); },
+      render() {
+        if (!this.on || !this.el || app.phase !== 'bonus' && app.phase !== 'bonusintro') return;
+        const r = RenderFX.renderer, cv = r.domElement;
+        const cr = cv.getBoundingClientRect(), mr = this.el.getBoundingClientRect();
+        const w = mr.width - 6, h = mr.height - 6;
+        if (w < 20 || h < 20) return;
+        const x = mr.left + 3 - cr.left, y = cr.bottom - (mr.bottom - 3);
+        const hx = Math.sin(app.heading), hz = Math.cos(app.heading);
+        const cam = this.cam;
+        cam.position.set(app.px - hx * 2.4, app.py + 2.8, app.pz - hz * 2.4);
+        cam.lookAt(app.px - hx * 40, app.py + 4.5, app.pz - hz * 40);
+        cam.aspect = w / h; cam.updateProjectionMatrix();
+        const size = r.getSize(new THREE.Vector2());
+        const ac = r.autoClear;
+        r.setRenderTarget(null);
+        r.autoClear = false;
+        r.setScissorTest(true);
+        r.setScissor(x, y, w, h); r.setViewport(x, y, w, h);
+        r.clear(true, true, false);
+        r.render(RenderFX.scene, cam);
+        r.setScissorTest(false);
+        r.setViewport(0, 0, size.x, size.y);
+        r.autoClear = ac;
+      }
     };
 
     // ---------------------------------------------------------------------------------------

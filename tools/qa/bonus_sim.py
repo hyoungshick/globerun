@@ -65,7 +65,7 @@ async ([which, skill, seed]) => {
       if (Math.hypot(ex - app.px, ez - app.pz) < 10) { const nx = pickNextEdge(fwd ? e.b : e.a, edge); edge = nx.e; fwd = nx.fwd; }
       const e2 = world.edges[edge];
       tx = fwd ? e2.bx : e2.ax; tz = fwd ? e2.bz : e2.az;
-      minGap = Math.min(minGap, BonusEscape._gap());
+      minGap = Math.min(minGap, BonusEscape.b ? Math.hypot(app.px - BonusEscape.b.x, app.pz - BonusEscape.b.z) : 999);
     }
     const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
     let avoid = 0;

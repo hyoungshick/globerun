@@ -836,6 +836,15 @@
     #bonusHud { position: fixed; top: max(64px, calc(env(safe-area-inset-top) + 56px)); left: 50%; transform: translateX(-50%); z-index: 26; pointer-events: none; display: flex; gap: 10px; align-items: center;
       background: linear-gradient(90deg, rgba(14,165,233,0.85), rgba(16,185,129,0.85)); border: 3px solid #fff; border-radius: 18px; padding: 4px 14px; color: #fff; font-weight: 900; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
     #bonusHud.hidden { display: none; }
+    /* Escape stage: rear-view camera under the HUD, frost creeping in as the Titan closes. */
+    #rearMirror { position: fixed; top: max(108px, calc(env(safe-area-inset-top) + 100px)); left: 50%; transform: translateX(-50%); width: min(36vw, 320px); aspect-ratio: 2.6 / 1; z-index: 25; pointer-events: none;
+      border: 3px solid #0b1235; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.45), inset 0 0 0 2px rgba(255,255,255,0.35); }
+    #rearMirror.hidden { display: none; }
+    #rearMirror.rm-warn { border-color: #ef4444; box-shadow: 0 0 18px rgba(239,68,68,0.8), inset 0 0 0 2px rgba(255,255,255,0.35); animation: tiBlink 0.5s infinite; }
+    #rearMirror .rm-label { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); background: #0b1235; color: #e0f2fe; font: 800 11px/1 system-ui, sans-serif; padding: 3px 8px; border-radius: 8px; letter-spacing: 0.08em; }
+    #escapeFrost { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 0.25s;
+      background: radial-gradient(ellipse at center, rgba(186,230,253,0) 55%, rgba(186,230,253,0.35) 78%, rgba(125,211,252,0.7) 100%); }
+    #escapeFrost.ef-danger { background: radial-gradient(ellipse at center, rgba(239,68,68,0) 55%, rgba(186,230,253,0.4) 76%, rgba(239,68,68,0.55) 100%); }
     #bonusHud.bh-warn { background: linear-gradient(90deg, rgba(220,38,38,0.9), rgba(249,115,22,0.9)); animation: tiBlink 0.5s infinite; }
     #bonusHud .bh-title { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 16px; }
     #bonusHud .bh-val { font-size: 18px; }
