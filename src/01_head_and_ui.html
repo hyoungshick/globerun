@@ -844,6 +844,14 @@
     #rearMirror .rm-label { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); background: #0b1235; color: #e0f2fe; font: 800 11px/1 system-ui, sans-serif; padding: 3px 8px; border-radius: 8px; letter-spacing: 0.08em; }
     #escapeFrost { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 0.25s;
       background: radial-gradient(ellipse at center, rgba(186,230,253,0) 55%, rgba(186,230,253,0.35) 78%, rgba(125,211,252,0.7) 100%); }
+    #offroadVeil { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
+      background: radial-gradient(ellipse at center, rgba(20,28,12,0) 48%, rgba(20,28,12,0.38) 76%, rgba(20,28,12,0.8) 100%); }
+    #offroadPill { position: fixed; left: 50%; top: 19%; transform: translateX(-50%); z-index: 12; pointer-events: none; display: none;
+      align-items: center; gap: 8px; padding: 5px 14px 5px 10px; border-radius: 999px; white-space: nowrap;
+      font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 15px; color: #fef9c3;
+      background: rgba(22,60,30,0.88); border: 2px solid #86efac; box-shadow: 0 3px 0 rgba(0,0,0,0.35); }
+    #offroadPill.on { display: flex; }
+    #offroadPill .op-arrow { display: inline-block; font-size: 17px; color: #fde047; transition: transform 0.12s linear; }
     #escapeFrost.ef-danger { background: radial-gradient(ellipse at center, rgba(239,68,68,0) 55%, rgba(186,230,253,0.4) 76%, rgba(239,68,68,0.55) 100%); }
     #bonusHud.bh-warn { background: linear-gradient(90deg, rgba(220,38,38,0.9), rgba(249,115,22,0.9)); animation: tiBlink 0.5s infinite; }
     #bonusHud .bh-title { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 16px; }
@@ -856,6 +864,15 @@
     #mountPick .mp-perk { color: #fda4af !important; }
     #warningOverlay.bonus-look::before { background: radial-gradient(ellipse at center, rgba(14,165,233,0) 35%, rgba(14,165,233,0.45) 100%); }
     #warningOverlay.bonus-look .warn-word { color: #fde047; }
+    #duelForm { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 21; pointer-events: none; display: flex; align-items: center; gap: 5px; padding: 3px 12px 3px 9px; border-radius: 999px; background: rgba(15,23,42,0.72); border: 1.5px solid rgba(186,230,253,0.75); color: #e0f2fe; font: 900 11px/1.4 sans-serif; letter-spacing: 0.06em; white-space: nowrap; }
+    #duelForm.hidden { display: none; }
+    #duelForm i { width: 9px; height: 9px; transform: rotate(45deg); background: #7dd3fc; box-shadow: 0 0 6px #38bdf8; }
+    #duelForm i.off { background: transparent; border: 1.5px solid rgba(186,230,253,0.6); box-shadow: none; }
+    #duelForm span { margin-left: 4px; }
+    #duelForm.df-2 { border-color: rgba(196,181,253,0.85); color: #ede9fe; }
+    #duelForm.df-2 i { background: #a78bfa; box-shadow: 0 0 6px #8b5cf6; }
+    #duelForm.df-rage { border-color: #fda4af; color: #ffe4e6; animation: dfRage 0.5s ease-in-out infinite alternate; }
+    @keyframes dfRage { from { box-shadow: 0 0 0 rgba(244,63,94,0); } to { box-shadow: 0 0 14px rgba(244,63,94,0.8); } }
     #phaseBanner { position: fixed; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(0.6); z-index: 44; pointer-events: none; text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.35s cubic-bezier(.2,1.6,.4,1); }
     #phaseBanner.pb-show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
     #phaseBanner .pb-top { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 28px); letter-spacing: 0.3em; color: #fff; text-shadow: 0 2px 8px #000; }

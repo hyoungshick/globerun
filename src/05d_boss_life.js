@@ -431,7 +431,9 @@
         ch.rotation.z = L.roll;
         const breathe = Math.sin(L.t * 2.4) * 0.012;
         const sq = L.squash;
-        ch.scale.set(1.92 * (1 + sq * 0.5), 1.92 * (1 - sq + breathe), 1.92 * (1 + sq * 0.5));
+        // Base size follows the spec (size tiers, the Titan), as the hit radius already does.
+        const S0 = 1.92 * ((b.spec && b.spec.scaleMult) || 1);
+        ch.scale.set(S0 * (1 + sq * 0.5), S0 * (1 - sq + breathe), S0 * (1 + sq * 0.5));
         ch.position.y = L.bounce + stepBob + L.lift / 1.0 - sq * 0.6 + (L.sigY || 0);
 
         // Head tracks the player; jaws/heads chomp when angry

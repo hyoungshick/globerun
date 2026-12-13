@@ -107,7 +107,10 @@
           const rel = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
           box.copy(g.boundingBox).applyMatrix4(rel);
           box.getCenter(ctr);
-          const cx = Math.floor(ctr.x / this.CELL), cz = Math.floor(ctr.z / this.CELL);
+          // Thin city-wide layers (kerb strips) are cheap to draw but would add a batch per cell:
+          // they ask for one batch for the whole map instead.
+          const wide = m.userData && m.userData.batchWide;
+          const cx = wide ? 0 : Math.floor(ctr.x / this.CELL), cz = wide ? 0 : Math.floor(ctr.z / this.CELL);
           this._parts(m).forEach((p) => {
             const mk = this._matKey(p.mat, refs);
             if (!canon.has(mk)) canon.set(mk, p.mat);

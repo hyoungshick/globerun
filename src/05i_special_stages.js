@@ -615,7 +615,8 @@
         this._pressure(dt, d, spd);
         this._updateAttacks(dt, d, elapsed);
         // Its body is solid: you cannot drive through it.
-        const bodyR = (MOUNTS[app.mountId].radius || 1.2) + 3.0;
+        // Its outline is the model's own (wide shoulders, shallow front to back), as in the final duel.
+        const bodyR = (MOUNTS[app.mountId].radius || 1.2) + Math.max(3.0, (typeof FinalDuel !== 'undefined' ? FinalDuel._contactR(b, app.px, app.pz) : 3.6) - 0.6);
         if (d < bodyR && d > 0.01) { const ux = (app.px - b.x) / d, uz = (app.pz - b.z) / d; app.px = b.x + ux * bodyR; app.pz = b.z + uz * bodyR; }
         // Caught.
         if (this.hitCd > 0) this.hitCd -= dt;

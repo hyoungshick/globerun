@@ -309,6 +309,16 @@
         aCtx.fillStyle = (i % 2 === 0) ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.09)';
         aCtx.fillRect((i * 73) % 256, (i * 139) % 256, 2, 4);
       }
+      // Racing kerb: red and white blocks along the road edge.
+      const kC = document.createElement('canvas');
+      kC.width = 32; kC.height = 128;
+      const kCtx = kC.getContext('2d');
+      kCtx.fillStyle = '#f8fafc'; kCtx.fillRect(0, 0, 32, 128);
+      kCtx.fillStyle = '#e11d48'; kCtx.fillRect(0, 0, 32, 64);
+      kCtx.fillStyle = 'rgba(15,23,42,0.28)'; kCtx.fillRect(0, 0, 32, 3); kCtx.fillRect(0, 64, 32, 3);
+      Tex.kerb = new THREE.CanvasTexture(kC);
+      Tex.kerb.wrapS = THREE.RepeatWrapping; Tex.kerb.wrapT = THREE.RepeatWrapping;
+
       Tex.asphaltFill = new THREE.CanvasTexture(aC);
       Tex.asphaltFill.wrapS = THREE.RepeatWrapping; Tex.asphaltFill.wrapT = THREE.RepeatWrapping;
 
@@ -409,14 +419,24 @@
       const gC = document.createElement('canvas');
       gC.width = 256; gC.height = 256;
       const gCtx = gC.getContext('2d');
+      // Ground off the road: soft mottling plus short tufts, tiled every 14 m. Up close it reads as
+      // rough grass rushing past (clearly not the smooth road); far away it blends to a flat tone.
       gCtx.fillStyle = '#2f6f44'; gCtx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 450; i++) {
-        gCtx.fillStyle = (i % 2 === 0) ? '#27603a' : '#3a8252';
-        gCtx.fillRect((i * 53) % 256, (i * 97) % 256, 8, 8);
+      for (let i = 0; i < 46; i++) {
+        gCtx.fillStyle = (i % 2 === 0) ? 'rgba(39,96,58,0.55)' : 'rgba(58,130,82,0.5)';
+        const bx = (i * 53) % 256, by = (i * 97) % 256, bs = 26 + (i * 7) % 22;
+        gCtx.beginPath(); gCtx.ellipse(bx, by, bs, bs * 0.7, i, 0, Math.PI * 2); gCtx.fill();
+        gCtx.beginPath(); gCtx.ellipse(bx - 256, by, bs, bs * 0.7, i, 0, Math.PI * 2); gCtx.fill();
+        gCtx.beginPath(); gCtx.ellipse(bx, by - 256, bs, bs * 0.7, i, 0, Math.PI * 2); gCtx.fill();
+      }
+      for (let i = 0; i < 620; i++) {
+        const tx = (i * 71 + (i * i) % 13) % 256, ty = (i * 113 + (i * 7) % 29) % 256;
+        gCtx.fillStyle = i % 5 === 0 ? '#4d9a63' : (i % 2 === 0 ? '#1f5231' : '#3f8a58');
+        gCtx.fillRect(tx, ty, 2 + (i % 2), 5 + (i % 4) * 2);
       }
       Tex.ground = new THREE.CanvasTexture(gC);
       Tex.ground.wrapS = THREE.RepeatWrapping; Tex.ground.wrapT = THREE.RepeatWrapping;
-      Tex.ground.repeat.set(70, 70);
+      Tex.ground.repeat.set(500, 500);
 
       Tex.facePinkbean = makePinkMascotFaceTexture('normal');
       Tex.facePinkbeanHappy = makePinkMascotFaceTexture('happy');
@@ -2333,55 +2353,60 @@
 
       buildCityStreetFlora(floraKind, treeCoords, parentGroup) {
         if (!treeCoords.length) return;
-        const cnt = treeCoords.length;
-        const dm = new THREE.Object3D();
-
-        if (floraKind === 'cherry_blossom') {
-          const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.25, 2.5, 6), new THREE.MeshStandardMaterial({ color: 0x4a2c2a }), cnt);
-          const crowns = new THREE.InstancedMesh(new THREE.SphereGeometry(2.15, 10, 8), new THREE.MeshStandardMaterial({ color: 0xf9a8d4, emissive: 0xf472b6, emissiveIntensity: 0.12, roughness: 0.65 }), cnt);
-          treeCoords.forEach((tc, idx) => {
-            dm.position.set(tc.x, 1.25, tc.z); dm.scale.set(1, 1, 1); dm.updateMatrix(); trunks.setMatrixAt(idx, dm.matrix);
-            dm.position.set(tc.x, 3.6, tc.z); dm.scale.set(1.18, 0.92, 1.18); dm.updateMatrix(); crowns.setMatrixAt(idx, dm.matrix);
-          });
-          trunks.instanceMatrix.needsUpdate = true; crowns.instanceMatrix.needsUpdate = true;
-          trunks.castShadow = crowns.castShadow = true; parentGroup.add(trunks, crowns);
-        } else if (floraKind === 'palm_tree') {
-          const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.28, 5.4, 7), new THREE.MeshStandardMaterial({ color: 0x92400e }), cnt);
-          const fronds = new THREE.InstancedMesh(new THREE.ConeGeometry(2.55, 1.35, 7), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 }), cnt);
-          treeCoords.forEach((tc, idx) => {
-            dm.position.set(tc.x, 2.7, tc.z); dm.scale.set(1, 1, 1); dm.updateMatrix(); trunks.setMatrixAt(idx, dm.matrix);
-            dm.position.set(tc.x, 5.5, tc.z); dm.scale.set(1.15, 0.7, 1.15); dm.updateMatrix(); fronds.setMatrixAt(idx, dm.matrix);
-          });
-          trunks.instanceMatrix.needsUpdate = true; fronds.instanceMatrix.needsUpdate = true;
-          trunks.castShadow = fronds.castShadow = true; parentGroup.add(trunks, fronds);
-        } else if (floraKind === 'stone_pine') {
-          const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 5.0, 7), new THREE.MeshStandardMaterial({ color: 0x5c3d24 }), cnt);
-          const canopy = new THREE.InstancedMesh(new THREE.SphereGeometry(2.6, 10, 8), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.75 }), cnt);
-          treeCoords.forEach((tc, idx) => {
-            dm.position.set(tc.x, 2.5, tc.z); dm.scale.set(1, 1, 1); dm.updateMatrix(); trunks.setMatrixAt(idx, dm.matrix);
-            dm.position.set(tc.x, 5.3, tc.z); dm.scale.set(1.35, 0.48, 1.35); dm.updateMatrix(); canopy.setMatrixAt(idx, dm.matrix);
-          });
-          trunks.instanceMatrix.needsUpdate = true; canopy.instanceMatrix.needsUpdate = true;
-          trunks.castShadow = canopy.castShadow = true; parentGroup.add(trunks, canopy);
-        } else if (floraKind === 'pine_tree') {
-          const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 2.4, 6), new THREE.MeshStandardMaterial({ color: 0x5c3d24 }), cnt);
-          const cones = new THREE.InstancedMesh(new THREE.ConeGeometry(1.95, 4.2, 8), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.72 }), cnt);
-          treeCoords.forEach((tc, idx) => {
-            dm.position.set(tc.x, 1.2, tc.z); dm.scale.set(1, 1, 1); dm.updateMatrix(); trunks.setMatrixAt(idx, dm.matrix);
-            dm.position.set(tc.x, 3.8, tc.z); dm.scale.set(1, 1, 1); dm.updateMatrix(); cones.setMatrixAt(idx, dm.matrix);
-          });
-          trunks.instanceMatrix.needsUpdate = true; cones.instanceMatrix.needsUpdate = true;
-          trunks.castShadow = cones.castShadow = true; parentGroup.add(trunks, cones);
-        } else {
-          const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 2.6, 6), new THREE.MeshStandardMaterial({ color: 0x5c3d24 }), cnt);
-          const crowns = new THREE.InstancedMesh(new THREE.SphereGeometry(1.9, 10, 8), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.70 }), cnt);
-          treeCoords.forEach((tc, idx) => {
-            dm.position.set(tc.x, 1.3, tc.z); dm.scale.set(1, 1, 1); dm.updateMatrix(); trunks.setMatrixAt(idx, dm.matrix);
-            dm.position.set(tc.x, 3.6, tc.z); dm.scale.set(1.0, 1.12, 1.0); dm.updateMatrix(); crowns.setMatrixAt(idx, dm.matrix);
-          });
-          trunks.instanceMatrix.needsUpdate = true; crowns.instanceMatrix.needsUpdate = true;
-          trunks.castShadow = crowns.castShadow = true; parentGroup.add(trunks, crowns);
+        const std = (o) => new THREE.MeshStandardMaterial(o);
+        // Each kind: [geometry, material, y, [sx, sy, sz]] for the trunk and for the crown.
+        const KINDS = {
+          cherry_blossom: [[new THREE.CylinderGeometry(0.16, 0.25, 2.5, 6), std({ color: 0x4a2c2a }), 1.25, [1, 1, 1]],
+            [new THREE.SphereGeometry(2.15, 10, 8), std({ color: 0xf9a8d4, emissive: 0xf472b6, emissiveIntensity: 0.12, roughness: 0.65 }), 3.6, [1.18, 0.92, 1.18]]],
+          palm_tree: [[new THREE.CylinderGeometry(0.16, 0.28, 5.4, 7), std({ color: 0x92400e }), 2.7, [1, 1, 1]],
+            [new THREE.ConeGeometry(2.55, 1.35, 7), std({ color: 0x16a34a, roughness: 0.6 }), 5.5, [1.15, 0.7, 1.15]]],
+          stone_pine: [[new THREE.CylinderGeometry(0.18, 0.28, 5.0, 7), std({ color: 0x5c3d24 }), 2.5, [1, 1, 1]],
+            [new THREE.SphereGeometry(2.6, 10, 8), std({ color: 0x15803d, roughness: 0.75 }), 5.3, [1.35, 0.48, 1.35]]],
+          pine_tree: [[new THREE.CylinderGeometry(0.16, 0.24, 2.4, 6), std({ color: 0x5c3d24 }), 1.2, [1, 1, 1]],
+            [new THREE.ConeGeometry(1.95, 4.2, 8), std({ color: 0x0f766e, roughness: 0.72 }), 3.8, [1, 1, 1]]]
+        };
+        const parts = KINDS[floraKind] || [[new THREE.CylinderGeometry(0.16, 0.24, 2.6, 6), std({ color: 0x5c3d24 }), 1.3, [1, 1, 1]],
+          [new THREE.SphereGeometry(1.9, 10, 8), std({ color: 0x22c55e, roughness: 0.70 }), 3.6, [1.0, 1.12, 1.0]]];
+        // Trees are grouped by map square so the renderer can skip the squares that are off screen
+        // (and outside the shadow area) instead of drawing every tree in the city each frame.
+        const CELL = 400, cells = new Map();
+        // Trunks are a few triangles each: one mesh for the whole city costs less than a draw per square.
+        {
+          const [geo, mat, y, sc] = parts[0], dmT = new THREE.Object3D();
+          const trunks = new THREE.InstancedMesh(geo, mat, treeCoords.length);
+          treeCoords.forEach((tc, idx) => { dmT.position.set(tc.x, y, tc.z); dmT.scale.set(sc[0], sc[1], sc[2]); dmT.updateMatrix(); trunks.setMatrixAt(idx, dmT.matrix); });
+          trunks.instanceMatrix.needsUpdate = true; trunks.castShadow = true; trunks.frustumCulled = false;
+          parentGroup.add(trunks);
         }
+        treeCoords.forEach((tc) => {
+          const k = Math.floor(tc.x / CELL) + ',' + Math.floor(tc.z / CELL);
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k).push(tc);
+        });
+        const dm = new THREE.Object3D();
+        cells.forEach((list) => {
+          let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          list.forEach((tc) => { minX = Math.min(minX, tc.x); maxX = Math.max(maxX, tc.x); minZ = Math.min(minZ, tc.z); maxZ = Math.max(maxZ, tc.z); });
+          const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+          const sphere = new THREE.Sphere(new THREE.Vector3(0, 3.5, 0), Math.hypot(maxX - minX, maxZ - minZ) / 2 + 7);
+          parts.slice(1).forEach(([geo, mat, y, sc]) => {
+            // A light copy of the geometry so each square carries its own culling sphere.
+            const g = new THREE.BufferGeometry();
+            g.setIndex(geo.index);
+            Object.keys(geo.attributes).forEach((n) => g.setAttribute(n, geo.attributes[n]));
+            g.boundingSphere = sphere.clone();
+            const im = new THREE.InstancedMesh(g, mat, list.length);
+            list.forEach((tc, idx) => {
+              dm.position.set(tc.x - cx, y, tc.z - cz); dm.scale.set(sc[0], sc[1], sc[2]); dm.updateMatrix(); im.setMatrixAt(idx, dm.matrix);
+            });
+            im.instanceMatrix.needsUpdate = true;
+            im.position.set(cx, 0, cz);
+            if ('boundingSphere' in im) im.boundingSphere = sphere.clone();
+            im.castShadow = true; im.frustumCulled = true;
+            im.userData.floraChunk = true;
+            parentGroup.add(im);
+          });
+        });
       }
     };
 
@@ -2886,6 +2911,14 @@
           chassis.add(core, frame, halo);
         }
 
+        // The Titan is a sculpted golem standing on its own legs: no mechanical walker legs under it.
+        // Nor exhaust flames, strobes or weapon rings: everything but the sculpt goes into a hidden group
+        // (the parts stay alive for the code that animates them).
+        if (sculpt && theme === 'antarctic_titan') {
+          const stash = new THREE.Group(); stash.visible = false;
+          chassis.children.slice().forEach((c) => { if (c !== sculpt.mesh) stash.add(c); });
+          chassis.add(stash);
+        }
         grp.traverse((ch) => { if (ch.isMesh && !ch.userData.noShadow) ch.castShadow = true; });
         grp.userData = {
           chassis, wheels, legs, spinRotors, flapWings,

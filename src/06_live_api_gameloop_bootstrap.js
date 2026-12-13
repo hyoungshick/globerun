@@ -603,9 +603,12 @@
         RenderFX.clearEnvironment();
       }
       if (inCity) {
-        const fogDens = WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.00055 : 0.00016;
-        if (!scene.fog) scene.fog = new THREE.FogExp2(fogHex, fogDens);
-        else { scene.fog.color.setHex(fogHex); scene.fog.density = fogDens; }
+        // The final duel keeps its own blizzard haze (this used to overwrite it every update).
+        const duelFog = (typeof FinalDuel !== 'undefined') ? FinalDuel.fog : null;
+        const fogDens = duelFog ? duelFog.d : (WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.00055 : 0.00016);
+        const fogCol = duelFog ? duelFog.hex : fogHex;
+        if (!scene.fog) scene.fog = new THREE.FogExp2(fogCol, fogDens);
+        else { scene.fog.color.setHex(fogCol); scene.fog.density = fogDens; }
       }
     }
 
@@ -1569,7 +1572,7 @@
         // Resume rolling: the cutscene does not stop the bike/car dead.
         app.speed = Math.min(StageFlow.savedSpeed || 0, MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38);
         // Final battle: a western-style standoff before the count.
-        if (app.activeCity && app.activeCity.isFinal && FinalDuel.beginStandoff(() => StageFlow.beginCountdown())) return;
+        if (app.activeCity && app.activeCity.isFinal && FinalDuel.beginStandoff(() => StageFlow.beginCountdown(), StageFlow.finalQuick)) return;
         StageFlow.beginCountdown();
         return;
       }
@@ -2482,6 +2485,8 @@
     };
 
     function presentFrame(rawDt) {
+      if (app.mode !== 'driving' && RoadFeel.veilOn > 0) RoadFeel.reset();
+      if (app.mode !== 'driving' && FinalDuel.b) FinalDuel._hud();   // the form label only shows while fighting
       Parts.update(rawDt || 0.016);
       TensionFX.update(rawDt || 0.016);
       const dt = rawDt || 0.016;
@@ -3311,6 +3316,7 @@
         maxKmh *= 0.72;
         penaltyText = tDict.slow;
       }
+      const onIce = !!(app.activeCity && app.activeCity.isFinal);
       if (inWaterSurface && !isSuperDash) {
         if (app.mountId === 'hippo') {
           maxKmh = Math.max(maxKmh, mount.shallowSwimKmh);
@@ -3319,18 +3325,23 @@
           maxKmh *= mount.shallowWaterMult;
           if (!penaltyText) penaltyText = tDict.slow;
         }
+      } else if (onIce) {
+        // The whole arena is ice: no road, so no off-road penalty either.
       } else if (!env.onRoad && !isSuperDash) {
         maxKmh *= mount.offroadMult;
-        if (mount.offroadMult < 0.88 && !penaltyText) penaltyText = tDict.slow;
+        if (mount.offroadMult < 0.88 && !penaltyText) penaltyText = tDict.surfOffroad;
       } else if (isGravelRoad && !isSuperDash) {
         maxKmh *= (mount.gravelMult || 0.90);
       }
       if (!isSuperDash) maxKmh *= PlayerCondition.speedMult();
 
-      const penPill = document.getElementById('hudPenaltyPill');
-      if (penPill) {
-        penPill.classList.toggle('hidden', !penaltyText);
-        if (penaltyText) penPill.textContent = penaltyText;
+      if (app._penaltyShown !== penaltyText) {
+        app._penaltyShown = penaltyText;
+        const penPill = document.getElementById('hudPenaltyPill');
+        if (penPill) {
+          penPill.classList.toggle('hidden', !penaltyText);
+          if (penaltyText) penPill.textContent = penaltyText;
+        }
       }
 
       // =======================================================================
@@ -3348,11 +3359,21 @@
         surfKind = 'water';
         surfBadgeText = app.mountId === 'hippo' ? tDict.aqua : tDict.surfWater;
         surfBadgeCls = 'text-cyan-200 border-cyan-400/70';
+      } else if (onIce) {
+        // Sheet ice (the final arena): almost no side grip, so a turn carries on sideways, and it
+        // coasts a long way off the throttle. Hooves and claws bite a little better than tyres.
+        const isWheeled = (app.mountId === 'car' || app.mountId === 'bike');
+        surfMu = isWheeled ? 0.2 : 0.27;
+        rollRes = 0.005;
+        surfAccelMult = 0.92;
+        surfKind = 'ice';
+        surfBadgeText = tDict.surfIce || (app.lang === 'en' ? 'ICE' : '빙판');
+        surfBadgeCls = 'text-sky-100 border-sky-300/80';
       } else if (!env.onRoad) {
         const isWheeled = (app.mountId === 'car' || app.mountId === 'bike');
-        surfMu = isWheeled ? 0.68 : 0.94;
-        rollRes = isWheeled ? 0.054 : 0.028;
-        surfAccelMult = isWheeled ? 0.72 : 0.92;
+        surfMu = isWheeled ? 0.66 : 0.94;
+        rollRes = isWheeled ? 0.085 : 0.028;
+        surfAccelMult = isWheeled ? 0.62 : 0.92;
         surfKind = 'offroad';
         surfBadgeText = tDict.surfOffroad;
         surfBadgeCls = 'text-emerald-200 border-emerald-400/70';
@@ -3377,15 +3398,20 @@
         surfBadgeText = tDict.surfWarp;
         surfBadgeCls = 'text-fuchsia-200 border-fuchsia-400/90 warp-pill-glow';
       }
-      const surfBadgeEl = document.getElementById('hudSurfaceBadge');
-      if (surfBadgeEl) {
-        surfBadgeEl.textContent = surfBadgeText;
-        surfBadgeEl.className = `text-[9px] font-black px-1.5 py-0.5 rounded bg-black/45 border ${surfBadgeCls}`;
+      // Only touch the badge when it changes: rewriting its class every frame forces a style pass.
+      if (app._surfBadgeKey !== surfBadgeText + surfBadgeCls) {
+        app._surfBadgeKey = surfBadgeText + surfBadgeCls;
+        const surfBadgeEl = document.getElementById('hudSurfaceBadge');
+        if (surfBadgeEl) {
+          surfBadgeEl.textContent = surfBadgeText;
+          surfBadgeEl.className = `text-[9px] font-black px-1.5 py-0.5 rounded bg-black/45 border ${surfBadgeCls}`;
+        }
       }
 
       PhysicsArena.surfaceMu = surfMu;
       PhysicsArena.rollingRes = rollRes;
       PhysicsArena.surfKind = surfKind;
+      RoadFeel.update(dt, env, inWaterSurface, isSuperDash);
 
       // Progressive Throttle Hold: starts calmly, builds exhilarating torque as you keep holding gas!
       if (up || isSuperDash) {
@@ -3411,10 +3437,19 @@
         rate = mount.accel * (0.72 + 0.28 * Math.min(1.15, surfMu));
       } else if (down) {
         targetMps = app.speed > 1.2 ? 0 : -20 * KMH_TO_MPS;
-        rate = mount.brake * (0.68 + 0.32 * Math.min(1.15, surfMu));
+        rate = mount.brake * (0.68 + 0.32 * Math.min(1.15, surfMu)) * (surfKind === 'ice' ? 0.55 : 1);
       }
       const prevSpdStep = app.speed;
-      app.speed = stepVehicleSpeedSmooth(app.speed, targetMps, rate, down, isDashing, isSuperDash, dt, rollRes, app.throttleHoldSec, surfAccelMult, isHyperWarp);
+      if (surfKind === 'ice' && !up && !down && !isDashing && !isSuperDash && !isHyperWarp) {
+        // Off the throttle on ice it glides: only a little drag, nothing like a road's engine braking.
+        const dec = (0.3 + 0.0014 * app.speed * app.speed) * dt;
+        app.speed = Math.abs(app.speed) <= dec ? 0 : app.speed - Math.sign(app.speed) * dec;
+      } else if (surfKind === 'ice' && down && !up && app.speed > 1.2 && !isSuperDash && !isHyperWarp) {
+        // Brakes barely bite on ice: a steady, long stop instead of the road's instant one.
+        app.speed = Math.max(0, app.speed - 26 * dt);
+      } else {
+        app.speed = stepVehicleSpeedSmooth(app.speed, targetMps, rate, down, isDashing, isSuperDash, dt, rollRes, app.throttleHoldSec, surfAccelMult, isHyperWarp);
+      }
 
       const curSpdRatio = Math.abs(app.speed) / Math.max(10, mount.maxKmh * KMH_TO_MPS);
       app.telemetry.avgSpeedRatio += (curSpdRatio - app.telemetry.avgSpeedRatio) * Math.min(1, dt * 0.6);
@@ -3560,9 +3595,9 @@
         // much lower than static, so wet, gravel and grass let the mount slide wide in fast turns.
         const gripLimit = 4.2 + surfMu * surfMu * 6.0;
         const sliding = Math.abs(prevLat) > gripLimit && !app.isDrifting && !isHandbrakeTurn;
-        if (sliding) latStiffness *= (surfKind === 'asphalt' ? 0.7 : 0.42);
+        if (sliding) latStiffness *= (surfKind === 'asphalt' ? 0.7 : (surfKind === 'ice' ? 0.6 : 0.42));
         PhysicsArena.vLat = prevLat * Math.exp(-latStiffness * dt);
-        if (sliding && surfKind !== 'asphalt' && Math.abs(app.speed) > 12) {
+        if (sliding && surfKind !== 'asphalt' && surfKind !== 'ice' && Math.abs(app.speed) > 12) {
           PhysicsArena._slideNoteT = (PhysicsArena._slideNoteT || 0) - dt;
           if (PhysicsArena._slideNoteT <= 0) {
             PhysicsArena._slideNoteT = 2.5;
@@ -3796,7 +3831,12 @@
         const targetFov = Math.min(114, 63 + speedNorm * 24 + boostFovAdd + PhysicsArena.camFovKick);
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10.0);
         camera.updateProjectionMatrix();
-        const dist = mount.camDist - speedNorm * 0.62 + (isSuperDash ? 0.55 : 0);
+        // The chase camera sits higher and looks down the road, so the car is in the lower third
+        // of the screen and the road ahead fills the middle instead of hiding behind the mount.
+        // Final duel: the Titan stands 20 m tall, so near it the camera drops back and tips up.
+        app._duelLift = (app._duelLift || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camLift() : 0) - (app._duelLift || 0)) * Math.min(1, dt * 3);
+        const duelLift = app._duelLift;
+        const dist = mount.camDist + 0.15 - speedNorm * 0.62 + (isSuperDash ? 0.55 : 0) + duelLift * 3.6;
         // Car: the camera's yaw trails the car's heading, so a turn shows the car rotating on
         // screen first and the world follows smoothly, instead of the whole view snapping.
         let cy = app.heading;
@@ -3810,11 +3850,18 @@
         const swingZ = -Math.sin(cy) * PhysicsArena.camSwingX;
         const tx = app.px - Math.sin(cy) * dist + swingX;
         const tz = app.pz - Math.cos(cy) * dist + swingZ;
-        const ty = Math.max(1.25, effectiveVisualY + mount.camHeight - speedNorm * 0.22);
+        const camH = mount.camHeight + 1.15;
+        const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
         camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 14) + shakeX;
         camera.position.z += (tz - camera.position.z) * Math.min(1, dt * 14);
         camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 12) + shakeY;
-        camera.lookAt(app.px + Math.sin(cy) * 8.5 - swingX * 0.4, Math.max(0.85, effectiveVisualY + mount.lookY), app.pz + Math.cos(cy) * 8.5 - swingZ * 0.4);
+        // Look at a point well down the road, and a little into the turn: the view leads the
+        // corner instead of trailing it.
+        const LOOK_AHEAD = 15;
+        let lead = app.heading - cy; lead = Math.atan2(Math.sin(lead), Math.cos(lead));
+        const ly = cy + lead * 0.75 + Math.max(-0.16, Math.min(0.16, (app.yawVel || 0) * 0.09));
+        const pitch = 0.2 - speedNorm * 0.025 - duelLift * 0.31;   // about 11.5 degrees down on the road
+        camera.lookAt(app.px + Math.sin(ly) * LOOK_AHEAD - swingX * 0.4, effectiveVisualY + camH - Math.tan(pitch) * (dist + LOOK_AHEAD), app.pz + Math.cos(ly) * LOOK_AHEAD - swingZ * 0.4);
       }
 
       setTextIfChanged('hudSpeedNum', String(kmh));

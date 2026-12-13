@@ -1838,6 +1838,7 @@
 
     async function buildCityOpenWorld(city) {
       InstanceMirror.reset();
+      if (typeof RoadFeel !== 'undefined') RoadFeel.reset();
       disposeCityObjects(cityWorldGroup);
       while (cityWorldGroup.children.length > 0) {
         cityWorldGroup.remove(cityWorldGroup.children[0]);
@@ -2039,6 +2040,10 @@
 
       const rawTreeCandidates = [];
       const sidewalkWidthPad = 1.85;
+      // Racing kerbs along every road edge: the red and white band marks where the road ends.
+      // Drawn just under the asphalt layer, so crossing roads and junctions cover them cleanly.
+      const kerbMat = new THREE.MeshStandardMaterial({ map: Tex.kerb, roughness: 0.6, metalness: 0.02, depthWrite: false });
+      const nodeMaxHW = world.nodes.map((n) => n.adj.reduce((m, ei) => Math.max(m, world.edges[ei].halfW), 0));
       let portalSignCount = 0, trafficLightCount = 0;
 
       world.edges.forEach((edgeObj, eIdx) => {
@@ -2055,6 +2060,28 @@
           const swMesh = new THREE.Mesh(new THREE.PlaneGeometry((edgeObj.halfW + sidewalkWidthPad) * 2, edgeObj.len).rotateX(-Math.PI / 2), sidewalkMat);
           swMesh.renderOrder = -8; swMesh.receiveShadow = true; swMesh.position.set(midX, 0.015, midZ); swMesh.rotation.y = yaw;
           cityWorldGroup.add(swMesh);
+        }
+
+        if (!edgeObj.isBridge) {
+          const kA = na.adj.length >= 2 ? nodeMaxHW[edgeObj.a] + sidewalkWidthPad : 0;
+          const kB = nb.adj.length >= 2 ? nodeMaxHW[edgeObj.b] + sidewalkWidthPad : 0;
+          const kLen = edgeObj.len - kA - kB;
+          if (kLen > 5) {
+            const kux = edgeObj.dx / edgeObj.len, kuz = edgeObj.dz / edgeObj.len, kMid = kA + kLen * 0.5;
+            const kW = edgeObj.isNarrow ? 0.5 : 0.85;
+            [-1, 1].forEach((sd) => {
+              const kGeo = new THREE.PlaneGeometry(kW, kLen).rotateX(-Math.PI / 2);
+              const kUv = kGeo.attributes.uv, kRep = Math.max(1, Math.round(kLen / 3.4));
+              for (let k = 0; k < kUv.count; k++) kUv.setY(k, kUv.getY(k) * kRep);
+              const kerb = new THREE.Mesh(kGeo, kerbMat);
+              kerb.userData.batchWide = true;
+              const off = sd * (edgeObj.halfW + kW * 0.5 - 0.18);
+              kerb.renderOrder = -7.5; kerb.receiveShadow = true;
+              kerb.position.set(na.x + kux * kMid + edgeObj.nx * off, 0.018, na.z + kuz * kMid + edgeObj.nz * off);
+              kerb.rotation.y = yaw;
+              cityWorldGroup.add(kerb);
+            });
+          }
         }
 
         const aspGeo = new THREE.PlaneGeometry(edgeObj.halfW * 2, edgeObj.len).rotateX(-Math.PI / 2);
@@ -2442,6 +2469,8 @@
         waterDepth,
         distToWater,
         roadSurface,
-        nearestEdge: bestEdge
+        nearestEdge: bestEdge,
+        // Metres past the asphalt edge of the nearest road (negative while on the asphalt).
+        roadMargin: minLatDist
       };
     }
