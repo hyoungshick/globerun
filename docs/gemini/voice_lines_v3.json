@@ -1,0 +1,74 @@
+[
+ {
+  "key": "duel_ram",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "No weak spots this time. Just ram it, and knock that ice armor off!",
+  "ko": "이번엔 약점 같은 거 없어요. 그냥 들이받아서 얼음 갑옷을 벗겨 내요!",
+  "direction": "final duel, first second of the fight, urgent but confident"
+ },
+ {
+  "key": "duel_ice",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "It's sheet ice! Turn early, you'll slide!",
+  "ko": "빙판이에요! 미끄러지니까 일찍 꺾어요!",
+  "direction": "final duel, first time the racer slides, quick warning"
+ },
+ {
+  "key": "duel_crack",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "Its armor's cracking! Keep hitting it!",
+  "ko": "갑옷에 금이 가요! 계속 들이받아요!",
+  "direction": "final duel, a slab of armor breaks off, excited"
+ },
+ {
+  "key": "duel_allbroken",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "The armor's shattered! Wait... something's happening.",
+  "ko": "갑옷이 산산조각 났어요! 잠깐... 뭔가 이상해요.",
+  "direction": "final duel, armor fully broken, excited then uneasy (replaces the old weak-point line)"
+ },
+ {
+  "key": "duel_split",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "It's splitting apart! Don't let up!",
+  "ko": "몸이 갈라지고 있어요! 몰아붙여요!",
+  "direction": "final duel second form, body cracking, intense"
+ },
+ {
+  "key": "duel_beam",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "Frost beam! Keep moving, run around it!",
+  "ko": "냉기 광선이에요! 멈추지 말고 옆으로 돌아요!",
+  "direction": "final duel, beam charging, urgent"
+ },
+ {
+  "key": "duel_rain",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "Icicles falling! Get out of the red circles!",
+  "ko": "고드름이 떨어져요! 빨간 원에서 벗어나요!",
+  "direction": "final duel, icicle storm, urgent"
+ },
+ {
+  "key": "duel_spent",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "It's worn out! Ram it now!",
+  "ko": "지쳤어요! 지금 들이받아요!",
+  "direction": "final duel, after the beam ends, eager"
+ },
+ {
+  "key": "duel_bonus",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "Clean hit! Strike it when it's open!",
+  "ko": "제대로 들어갔어요! 빈틈일 때 치면 더 세요!",
+  "direction": "final duel, hit during an opening, pleased"
+ }
+]

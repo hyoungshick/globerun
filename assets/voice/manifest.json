@@ -855,32 +855,11 @@
    "dur": 7.8
   }
  ],
- "duel_armor": [
-  {
-   "en": "That's solid armor. Hit the red weak points!",
-   "ko": "단단한 갑옷이에요. 빨간 약점을 노려요!",
-   "dur": 2.93
-  }
- ],
- "duel_moved": [
-  {
-   "en": "The weak point moved. Find it again!",
-   "ko": "약점이 옮겨 갔어요. 다시 찾아요!",
-   "dur": 1.94
-  }
- ],
- "duel_break": [
-  {
-   "en": "Weak point destroyed! Keep going!",
-   "ko": "약점 파괴! 계속 가요!",
-   "dur": 2.69
-  }
- ],
  "duel_allbroken": [
   {
-   "en": "That's all of them! Something's happening...",
-   "ko": "전부 부쉈어요! 뭔가 일어나고 있어요...",
-   "dur": 2.59
+   "en": "The armor's shattered! Wait... something's happening.",
+   "ko": "갑옷이 산산조각 났어요! 잠깐... 뭔가 이상해요.",
+   "dur": 3.74
   }
  ],
  "duel_phase2": [
@@ -1007,6 +986,62 @@
    "en": "Boomerangs! Stay out of the blue circles!",
    "ko": "부메랑이 날아와요! 파란 원을 피해요!",
    "dur": 2.4
+  }
+ ],
+ "duel_ram": [
+  {
+   "en": "No weak spots this time. Just ram it, and knock that ice armor off!",
+   "ko": "이번엔 약점 같은 거 없어요. 그냥 들이받아서 얼음 갑옷을 벗겨 내요!",
+   "dur": 4.63
+  }
+ ],
+ "duel_ice": [
+  {
+   "en": "It's sheet ice! Turn early, you'll slide!",
+   "ko": "빙판이에요! 미끄러지니까 일찍 꺾어요!",
+   "dur": 2.95
+  }
+ ],
+ "duel_crack": [
+  {
+   "en": "Its armor's cracking! Keep hitting it!",
+   "ko": "갑옷에 금이 가요! 계속 들이받아요!",
+   "dur": 2.47
+  }
+ ],
+ "duel_split": [
+  {
+   "en": "It's splitting apart! Don't let up!",
+   "ko": "몸이 갈라지고 있어요! 몰아붙여요!",
+   "dur": 2.62
+  }
+ ],
+ "duel_beam": [
+  {
+   "en": "Frost beam! Keep moving, run around it!",
+   "ko": "냉기 광선이에요! 멈추지 말고 옆으로 돌아요!",
+   "dur": 2.54
+  }
+ ],
+ "duel_rain": [
+  {
+   "en": "Icicles falling! Get out of the red circles!",
+   "ko": "고드름이 떨어져요! 빨간 원에서 벗어나요!",
+   "dur": 2.76
+  }
+ ],
+ "duel_spent": [
+  {
+   "en": "It's worn out! Ram it now!",
+   "ko": "지쳤어요! 지금 들이받아요!",
+   "dur": 2.38
+  }
+ ],
+ "duel_bonus": [
+  {
+   "en": "Clean hit! Strike it when it's open!",
+   "ko": "제대로 들어갔어요! 빈틈일 때 치면 더 세요!",
+   "dur": 2.93
   }
  ]
 }
