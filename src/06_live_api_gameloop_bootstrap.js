@@ -2486,6 +2486,7 @@
 
     function presentFrame(rawDt) {
       ExhaustFX.tick(Math.min(0.1, rawDt || 0.016));
+      ImpactFeel.update(Math.min(0.1, rawDt || 0.016));
       if (app.mode !== 'driving' && RoadFeel.veilOn > 0) RoadFeel.reset();
       if (app.mode !== 'driving' && FinalDuel.b) FinalDuel._hud();   // the form label only shows while fighting
       Parts.update(rawDt || 0.016);

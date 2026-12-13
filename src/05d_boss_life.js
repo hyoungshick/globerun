@@ -69,6 +69,16 @@
         ch.children.forEach((c) => { if (c.isMesh || c.isGroup) box.expandByObject(c); });
         b.mesh.position.copy(save.p); b.mesh.rotation.copy(save.r); b.mesh.updateMatrixWorld(true);
         const s = ch.scale.x || 1;
+        // Footprint of the visible body (the sculpt when there is one), for the contact outline.
+        if (ch.userData.sculptMeshes) {
+          const fb = new THREE.Box3(); const invB = new THREE.Matrix4();
+          b.mesh.position.set(0, 0, 0); b.mesh.rotation.set(0, 0, 0); b.mesh.updateMatrixWorld(true);
+          ch.userData.sculptMeshes.forEach((m) => fb.expandByObject(m));
+          b.mesh.position.copy(save.p); b.mesh.rotation.copy(save.r); b.mesh.updateMatrixWorld(true);
+          // world units at the base scale (the body animation squashes around it)
+          const k = (1.92 * ((b.spec && b.spec.scaleMult) || 1)) / s;
+          L.foot = { hw: Math.max(Math.abs(fb.min.x), fb.max.x) * k, hl: Math.max(Math.abs(fb.min.z), fb.max.z) * k };
+        }
         const front = (ud.zFront || box.max.z) / s;
         const topY = (box.max.y || 3) / s;
         const eyeY = Math.max(0.9, Math.min(topY * 0.72, 2.6));
@@ -129,6 +139,16 @@
         return m;
       },
 
+      // Contact radius toward a point: an ellipse fitted to the body, so a ram lands where the
+      // body is seen (wide monsters are hit from the side sooner, long ones from behind later).
+      contactR(b, px, pz) {
+        const F = b.life && b.life.foot;
+        if (!F) return b.hitR;
+        const a = F.hw * 0.92 + 0.3, c = F.hl * 0.92 + 0.3;
+        const dx = px - b.x, dz = pz - b.z, n = Math.hypot(dx, dz) || 1;
+        const lx = (dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw)) / n, lz = (dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / n;
+        return (a * c) / Math.sqrt(c * c * lx * lx + a * a * lz * lz);
+      },
       isAirborne(b) { return !!(b.life && (b.life.lift > 1.8 || b.life.sigUntouchable)); },
 
       onHit(b, ux, uz, dmg) {
@@ -357,6 +377,7 @@
         const ud = b.mesh.userData;
         const ch = ud.chassis;
         L.t += dt;
+        if (L.foot && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) b.hitR = this.contactR(b, app.px, app.pz);
         // Velocity in boss space
         const vx = (b.x - L.px) / dt, vz = (b.z - L.pz) / dt;
         L.px = b.x; L.pz = b.z;

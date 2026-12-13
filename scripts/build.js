@@ -20,6 +20,7 @@ const parts = [
   '05c_traffic_and_difficulty.js',
   '05d_boss_life.js',
   '05x_monster_face.js',
+  '05y_impact_feel.js',
   '05e_player_systems.js',
   '05f_live_atmosphere_and_transit.js',
   '05g_flow_voice_tension.js',
