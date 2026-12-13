@@ -52,7 +52,10 @@
         // Ocean swell rolling toward the shore (0 for rivers). uShoreSide: 1 = shore at uv.y = 1.
         uSwell: { value: 0.0 },
         uShoreSide: { value: 1.0 },
-        uDepthM: { value: 220.0 }
+        uDepthM: { value: 220.0 },
+        // Land mask baked by bakeWaterShores (banks of roads that run through the water).
+        uLandMask: { value: null }, uHasMask: { value: 0.0 },
+        uMaskMin: { value: new THREE.Vector2() }, uMaskSize: { value: new THREE.Vector2(1, 1) }
       };
 
       const vertexShader = `
@@ -61,6 +64,7 @@
         uniform float uSwell;
         uniform float uShoreSide;
         uniform float uDepthM;
+        attribute float aLand;
         varying vec3 vWorldPos;
         varying vec3 vNormalW;
         varying vec2 vUv;
@@ -69,6 +73,8 @@
         void main() {
           vUv = uv;
           vec3 pos = position;
+          // waves die down toward any bank
+          float calm = 1.0 - smoothstep(0.03, 0.42, aLand);
           float shoreFade = smoothstep(0.0, 0.18, uv.y) * smoothstep(1.0, 0.85, uv.y);
           // Swell: crests roll in toward the beach, steepen and grow in the shallows, then break.
           float shoreC = uShoreSide > 0.5 ? (1.0 - uv.y) : uv.y;
@@ -78,18 +84,19 @@
           float crest = base * base * base;
           float shoal = smoothstep(0.0, 0.05, shoreC) * (1.0 + 0.9 * (1.0 - smoothstep(0.0, 0.4, shoreC)));
           float swellH = uSwell * (crest * 1.25 - 0.32) * shoal;
-          vCrest = uSwell * crest * (1.0 - smoothstep(0.04, 0.5, shoreC)) * smoothstep(0.0, 0.03, shoreC);
+          vCrest = uSwell * crest * (1.0 - smoothstep(0.04, 0.5, shoreC)) * smoothstep(0.0, 0.03, shoreC) * calm;
           float dSwell = uSwell * 1.25 * 3.0 * base * base * 0.5 * cos(ph) * 0.23 * shoal;
           float w1 = sin(pos.x * 0.085 + uTime * 2.1) * cos(pos.z * 0.065 + uTime * 1.5);
           float w2 = sin(pos.x * 0.19 - uTime * 2.8 + pos.z * 0.14) * 0.5;
           float w3 = cos(pos.z * 0.31 + uTime * 3.4 - pos.x * 0.11) * 0.28;
-          pos.y += (w1 + w2 + w3) * uWaveAmp * shoreFade + swellH;
+          pos.y += ((w1 + w2 + w3) * uWaveAmp * shoreFade + swellH) * calm;
 
           float dx = (0.085 * cos(pos.x * 0.085 + uTime * 2.1) * cos(pos.z * 0.065 + uTime * 1.5)
                     + 0.095 * cos(pos.x * 0.19 - uTime * 2.8 + pos.z * 0.14)) * uWaveAmp * shoreFade;
           float dz = (-0.065 * sin(pos.x * 0.085 + uTime * 2.1) * sin(pos.z * 0.065 + uTime * 1.5)
                     - 0.085 * sin(pos.z * 0.31 + uTime * 3.4 - pos.x * 0.11)) * uWaveAmp * shoreFade;
           dz += dSwell * (uShoreSide > 0.5 ? 1.0 : -1.0);
+          dx *= calm; dz *= calm;
           vec3 nLocal = normalize(vec3(-dx * 2.8, 1.0, -dz * 2.8));
 
           vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
@@ -106,19 +113,30 @@
         uniform vec3 uSkyColor;
         uniform vec3 uShallowColor;
         uniform vec3 uDeepColor;
+        uniform sampler2D uLandMask;
+        uniform float uHasMask;
+        uniform vec2 uMaskMin;
+        uniform vec2 uMaskSize;
         varying vec3 vWorldPos;
         varying vec3 vNormalW;
         varying vec2 vUv;
         varying float vCrest;
 
         void main() {
+          // metres offshore from the nearest bank (0 = waterline, negative = on the bank)
+          float off = 24.0;
+          if (uHasMask > 0.5) {
+            vec2 muv = (vWorldPos.xz - uMaskMin) / uMaskSize;
+            if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) off = (0.5 - texture2D(uLandMask, muv).r) * 48.0;
+          }
           float rip1 = sin(vWorldPos.x * 1.35 + uTime * 3.6 + sin(vWorldPos.z * 0.9)) * 0.035;
           float rip2 = cos(vWorldPos.z * 1.75 - uTime * 4.1 + cos(vWorldPos.x * 1.1)) * 0.035;
           vec3 N = normalize(vNormalW + vec3(rip1, 0.0, rip2));
           vec3 V = normalize(cameraPosition - vWorldPos);
 
           float shoreDist = min(vUv.y, 1.0 - vUv.y) * 2.0;
-          float depthMix = smoothstep(0.02, 0.58, shoreDist);
+          // shallow, paler water beside causeway banks as well as at the beach
+          float depthMix = smoothstep(0.02, 0.58, shoreDist) * smoothstep(0.0, 16.0, off);
           vec3 waterBase = mix(uShallowColor, uDeepColor, depthMix);
 
           float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4);
@@ -132,13 +150,19 @@
           float waveSurf = sin(vWorldPos.x * 0.18 + uTime * 2.9) * 0.018 + sin(vWorldPos.x * 0.52 - uTime * 4.2) * 0.010;
           float foamBand1 = 1.0 - smoothstep(0.0, 0.055 + waveSurf, shoreDist);
           float foamBand2 = (1.0 - smoothstep(0.0, 0.018, abs(shoreDist - (0.095 + waveSurf * 1.4)))) * 0.65;
-          float foam = clamp(foamBand1 + foamBand2, 0.0, 1.0);
+          // foam lapping the banks: a broken line at the waterline and a fainter one further out
+          float lap = sin(uTime * 1.6 + vWorldPos.x * 0.21 + vWorldPos.z * 0.17) * 0.45;
+          float bankFoam = (1.0 - smoothstep(0.3 + lap, 1.9 + lap, off)) * (0.7 + 0.3 * sin(vWorldPos.x * 1.9 + uTime * 2.1) * sin(vWorldPos.z * 2.3 - uTime * 1.7));
+          bankFoam += (1.0 - smoothstep(0.0, 0.45, abs(off - (4.0 + lap * 1.6)))) * 0.32;
+          float foam = clamp(foamBand1 + foamBand2 + bankFoam, 0.0, 1.0);
           col = mix(col, vec3(0.96, 0.99, 1.0), foam * 0.88);
           // White water on breaking crests, broken up so it reads as foam, not a stripe.
           float speck = 0.55 + 0.45 * sin(vWorldPos.x * 2.3 + uTime * 1.7) * sin(vWorldPos.z * 3.1 - uTime * 1.3);
           col = mix(col, vec3(0.97, 0.99, 1.0), smoothstep(0.45, 0.85, vCrest) * speck * 0.9);
 
           float alpha = mix(0.76, 0.95, smoothstep(0.0, 0.16, shoreDist));
+          alpha = mix(0.68, alpha, smoothstep(0.5, 7.0, off));
+          alpha *= smoothstep(-0.5, 0.3, off);   // no water on the bank itself
           gl_FragColor = vec4(col, alpha);
         }
       `;

@@ -1053,7 +1053,7 @@
           if (this.exhaustPuffClock <= 0 && (spdAbs > 1.5 || app.keys.up)) {
             this.exhaustPuffClock = app.mountId === 'car' ? (spdAbs > 24 ? 0.14 : 0.2) : 0.095;
             const cH = Math.cos(app.heading), sH = Math.sin(app.heading);
-            if (app.mountId === 'car') {
+            if (app.mountId === 'car' && this.surfKind !== 'water') {   // no exhaust smoke with the pipes under water
               [-0.38, 0.38].forEach((exOff) => {
                 FXPool.spawnDamageSmoke(
                   app.px + cH * exOff - sH * 2.05,
@@ -1080,7 +1080,7 @@
               FXPool.spawnSkidMark(app.px, app.pz, app.heading + this.driftSlip * 0.5, markHex, Math.min(0.78, 0.24 + this.slipRatio * 0.48));
             }
           }
-          if (spdAbs > 6.0 && (this.slipRatio > 0.30 || this.surfKind === 'offroad' || this.surfKind === 'wet')) {
+          if (spdAbs > 6.0 && this.surfKind !== 'water' && (this.slipRatio > 0.30 || this.surfKind === 'offroad' || this.surfKind === 'wet')) {
             this.surfaceSprayClock -= dt;
             if (this.surfaceSprayClock <= 0) {
               this.surfaceSprayClock = this.surfKind === 'offroad' ? 0.042 : 0.052;
@@ -1114,11 +1114,7 @@
         }
 
         if (envInfo && envInfo.waterDepth > 0.05 && app.py <= 0.15 && Math.abs(app.speed) > 2.0) {
-          this.waterSprayClock -= dt;
-          if (this.waterSprayClock <= 0) {
-            this.waterSprayClock = app.mountId === 'hippo' ? 0.028 : 0.046;
-            FXPool.spawnWaterSpray(app.px, 0.18, app.pz, app.heading, Math.abs(app.speed) * (app.mountId === 'hippo' ? 1.45 : 1.0));
-          }
+          // (the spray itself comes from WaterSplashFX.drive)
           if (app.mountId === 'hippo' && app.superDashTimer <= 0 && app.boostTimer <= 0) app.boostGauge = Math.min(100, app.boostGauge + 4.0 * dt);
         }
 

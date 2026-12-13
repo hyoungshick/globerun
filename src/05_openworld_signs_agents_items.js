@@ -29,6 +29,8 @@
     };
 
     const GRID_CELL = 90;
+    const WATER_BANK_M = 12;   // dry bank kept beside a land road that runs through water
+    const WATER_FIELD_M = 48;  // metres per unit of the baked shore field (0.5 = waterline)
     function addEdgeToSpatialGrid(edgeIdx, e) {
       const minGx = Math.floor((Math.min(e.ax, e.bx) - 24) / GRID_CELL);
       const maxGx = Math.floor((Math.max(e.ax, e.bx) + 24) / GRID_CELL);
@@ -1643,6 +1645,83 @@
     // =========================================================================
     // 8C. SCENIC WATERFRONT & BRIDGE (Pulled cleanly past streets for Busan!)
     // =========================================================================
+    // WATER SHORES. The water is one big rectangle, but real roads run through it on causeways.
+    // Once the roads exist this bakes, per water body:
+    //  - the base ground rebuilt with a hole under the water, keeping land only along those roads
+    //    (the ground used to run on just under the surface, so wave troughs showed grass);
+    //  - a land mask for the water shader: no water drawn on the banks, foam along them;
+    //  - a per-vertex land factor that calms the waves near any bank.
+    // The mask uses the same rule as the physics (queryEnvironmentAt), so what looks like water is water.
+    function bakeWaterShores() {
+      const g = world.baseGround;
+      if (!g || !world.waterRects.length) return;
+      const CELL = 5, G = 3600, pos = [], uv = [], nor = [];
+      const quad = (xa, za, xb, zb) => {
+        if (xb - xa < 0.01 || zb - za < 0.01) return;
+        [[xa, za], [xa, zb], [xb, zb], [xa, za], [xb, zb], [xb, za]].forEach(([x, z]) => { pos.push(x, 0, z); nor.push(0, 1, 0); uv.push((x + G) / (2 * G), 1 - (z + G) / (2 * G)); });
+      };
+      // Metres to the nearest land: a road standing on land counts from 12 m off its asphalt
+      // (WATER_BANK_M), a building from 7 m off its walls. Zero is the waterline.
+      const offshore = (x, z) => {
+        let m = queryEnvironmentAt(x, z, true).landMargin - WATER_BANK_M;
+        const gx = Math.floor(x / 75), gz = Math.floor(z / 75);
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+          const list = PhysicsArena.buildingGrid[`${gx + ox},${gz + oz}`];
+          if (!list) continue;
+          for (let k = 0; k < list.length; k++) {
+            const ov = PhysicsArena.bldOverlap(PhysicsArena.buildings[list[k]], x, z, 40);
+            if (ov) m = Math.min(m, 40 - ov.pen - 7);
+          }
+        }
+        return m;
+      };
+      const wr = world.waterRects[0], wm = world.waterMeshes[0], mat = world.waterShaderMats[0];
+      // The beach side keeps 3 m of ground under the first waves; the other sides end at the rect.
+      const shoreZ = wr.shoreZ, sgn = wr.shoreSign;
+      const x0 = wr.cx - wr.hw + 2, x1 = wr.cx + wr.hw - 2;
+      const za = shoreZ + sgn * 3, zb = wr.cz + sgn * (wr.hd - 2), z0 = Math.min(za, zb), z1 = Math.max(za, zb);
+      quad(-G, -G, G, z0); quad(-G, z1, G, G); quad(-G, z0, x0, z1); quad(x1, z0, G, z1);
+      const nx = Math.ceil((x1 - x0) / CELL), nz = Math.ceil((z1 - z0) / CELL), cw = (x1 - x0) / nx, ch = (z1 - z0) / nz;
+      // land field: 0.5 at the waterline, falling to 0 at 24 m offshore (WATER_FIELD_M per unit)
+      const data = new Uint8Array(nx * nz), calm = new Uint8Array(nx * nz);
+      for (let j = 0; j < nz; j++) {
+        let run = -1;
+        for (let i = 0; i <= nx; i++) {
+          let m = 999;
+          if (i < nx) {
+            const x = x0 + (i + 0.5) * cw, z = z0 + (j + 0.5) * ch;
+            m = offshore(x, z);
+            data[j * nx + i] = Math.round(Math.max(0, Math.min(1, 0.5 - m / WATER_FIELD_M)) * 255);
+            const bm = queryEnvironmentAt(x, z, true).bridgeMargin;
+            calm[j * nx + i] = Math.round(Math.max(Math.max(0, Math.min(1, 1 - (m - 2) / 12)), Math.max(0, Math.min(1, 1 - (bm - 6) / 14))) * 255);
+          }
+          // ground reaches a little under the water's edge (where the waves are calmed flat over it)
+          if (m < 2.5 && run < 0) run = i;
+          else if (m >= 2.5 && run >= 0) { quad(x0 + run * cw, z0 + j * ch, x0 + i * cw, z0 + (j + 1) * ch); run = -1; }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+      g.geometry.dispose(); g.geometry = geo;
+      // kept for the physics (queryEnvironmentAt) and for WaterSurface.heightAt
+      wr.calm = { data: calm, nx, nz, x0, z0, w: x1 - x0, h: z1 - z0 };
+      wr.land = { data, nx, nz, x0, z0, w: x1 - x0, h: z1 - z0 };
+      if (!wm || !mat) return;
+      const tex = new THREE.DataTexture(data, nx, nz, THREE.LuminanceFormat);
+      tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+      mat.uniforms.uLandMask.value = tex; mat.uniforms.uHasMask.value = 1;
+      mat.uniforms.uMaskMin.value.set(x0, z0); mat.uniforms.uMaskSize.value.set(x1 - x0, z1 - z0);
+      const P = wm.geometry.attributes.position, aLand = new Float32Array(P.count);
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i) + wm.position.x, z = P.getZ(i) + wm.position.z;
+        // Bridges make no land, but the water under and beside a deck lies flat so no crest pokes through it.
+        aLand[i] = WaterSurface.gridAt(wr.calm, x, z);
+      }
+      wm.geometry.setAttribute('aLand', new THREE.BufferAttribute(aLand, 1));
+    }
+
     function buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, parentGroup) {
       const isOcean = (city.waterKind === 'ocean');
       const signZ = (city.waterSide === 'south') ? 1 : -1;
@@ -1662,7 +1741,7 @@
       waterMat.uniforms.uShoreSide.value = signZ > 0 ? 1.0 : 0.0;
       waterMat.uniforms.uDepthM.value = waterHalfDepth * 2;
       world.waterShaderMats.push(waterMat);
-      const waterGeo = new THREE.PlaneGeometry(2600, waterHalfDepth * 2, isOcean ? 200 : 128, isOcean ? 72 : 36).rotateX(-Math.PI / 2);
+      const waterGeo = new THREE.PlaneGeometry(2600, waterHalfDepth * 2, 320, isOcean ? 72 : 36).rotateX(-Math.PI / 2);
       const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.position.set(0, -0.04, wz);
       waterMesh.renderOrder = -3;
@@ -1677,7 +1756,7 @@
       bedMesh.renderOrder = -9;
       parentGroup.add(bedMesh);
 
-      world.waterRects.push({ cx: 0, cz: wz, hw: 1300, hd: waterHalfDepth, isOcean });
+      world.waterRects.push({ cx: 0, cz: wz, hw: 1300, hd: waterHalfDepth, isOcean, shoreZ: shoreEdgeZ, shoreSign: signZ });
 
       const beachMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(2200, 62).rotateX(-Math.PI / 2),
@@ -1878,6 +1957,7 @@
       );
       baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
       cityWorldGroup.add(baseGround);
+      world.baseGround = baseGround;
       buildDistantHorizonPanorama(city, cityWorldGroup);
 
       const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.86 });
@@ -2292,6 +2372,7 @@
         }
       }
 
+      try { bakeWaterShores(); } catch (e) { console.warn('[water shores] skipped', e); }
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       StaticBatcher.pending = staticCityParts;
       placePlayerOnStartingStreet();
@@ -2429,9 +2510,10 @@
       }
     }
 
-    function queryEnvironmentAt(px, pz) {
+    // raw = true skips the baked shore field (used while baking it).
+    function queryEnvironmentAt(px, pz, raw) {
       const gx = Math.floor(px / GRID_CELL), gz = Math.floor(pz / GRID_CELL);
-      let minLatDist = Infinity, bestEdge = null;
+      let minLatDist = Infinity, bestEdge = null, minLandDist = Infinity, minBridgeDist = Infinity;
       for (let dx = -1; dx <= 1; dx++) {
         for (let dz = -1; dz <= 1; dz++) {
           const list = world.spatialGrid[`${gx + dx},${gz + dz}`];
@@ -2443,11 +2525,14 @@
             const dist = Math.hypot(px - (e.ax + e.dx * t), pz - (e.az + e.dz * t));
             const margin = dist - e.halfW;
             if (margin < minLatDist) { minLatDist = margin; bestEdge = e; }
+            if (e.isBridge) { if (margin < minBridgeDist) minBridgeDist = margin; } else if (margin < minLandDist) minLandDist = margin;
           }
         }
       }
       const onRoad = minLatDist <= 1.4;
-      const nearAnyRoadBuffer = minLatDist <= 12.0; // Protects coastal streets & sidewalks from water overlap!
+      // A road standing on land keeps a 12 m bank of dry ground on each side (WATER_BANK_M). A bridge
+      // does not: beside and under it is water.
+      const nearAnyRoadBuffer = minLandDist <= WATER_BANK_M;
       const onBridge = Boolean(onRoad && bestEdge && bestEdge.isBridge);
 
       let waterDepth = 0;
@@ -2459,12 +2544,20 @@
         const outDist = Math.hypot(dxOut, dzOut);
         if (outDist < distToWater) distToWater = outDist;
 
-        if (!onRoad && !onBridge && !nearAnyRoadBuffer) {
+        // Land inside the water: the baked shore field (banks of roads and buildings) once it exists,
+        // otherwise the plain 12 m bank beside land roads.
+        const f = (!raw && wr.land) ? WaterSurface.gridAt(wr.land, px, pz) : -1;
+        const offM = f >= 0 ? (0.5 - f) * WATER_FIELD_M : minLandDist - WATER_BANK_M;   // metres offshore
+        if (!onRoad && !onBridge && offM > 0) {
           const inX = wr.hw - Math.abs(px - wr.cx), inZ = wr.hd - Math.abs(pz - wr.cz);
           if (inX > 0 && inZ > 0) {
             const shoreIn = Math.min(inX, inZ);
             // Gentle 55m shallow wading surf before deep channel!
-            const depthHere = shoreIn <= 58 ? (0.24 + shoreIn * 0.032) : (2.10 + (shoreIn - 58) * 0.06);
+            let depthHere = shoreIn <= 58 ? (0.24 + shoreIn * 0.032) : (2.10 + (shoreIn - 58) * 0.06);
+            // The bed also slopes away from every bank, and stays wadeable right beside a bridge
+            // (so slipping off the deck gets you pushed back, not drowned).
+            if (offM < WATER_FIELD_M * 0.5 - 0.5) depthHere = Math.min(depthHere, 0.24 + offM * 0.09);
+            if (minBridgeDist < 14) depthHere = Math.min(depthHere, 1.3 + Math.max(0, minBridgeDist - 1.4) * 0.1);
             waterDepth = Math.max(waterDepth, Math.min(3.4, depthHere));
           }
         }
@@ -2487,6 +2580,9 @@
         roadSurface,
         nearestEdge: bestEdge,
         // Metres past the asphalt edge of the nearest road (negative while on the asphalt).
-        roadMargin: minLatDist
+        roadMargin: minLatDist,
+        // Same, to the nearest road that stands on land (bridges excluded).
+        landMargin: minLandDist,
+        bridgeMargin: minBridgeDist
       };
     }

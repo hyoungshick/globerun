@@ -824,17 +824,18 @@
         if (y < -0.2 && !this.splashed) {
           this.splashed = true;
           const sx = b.x, sz = b.z;
-          FXPool.spawnBurst(sx, 0.4, sz, 0xbae6fd, 70);
-          FXPool.spawnBurst(sx, 1.2, sz, 0xffffff, 40);
+          // A monster-sized splash: three overlapping crowns of real spray, mist and spreading rings.
+          WaterSplashFX.burst(sx, sz, 1.6, this.dx * 0.4, this.dz * 0.4);
+          WaterSplashFX.burst(sx + this.dz * 2.5, sz - this.dx * 2.5, 1.4, 0, 0);
+          WaterSplashFX.burst(sx - this.dz * 2.5, sz + this.dx * 2.5, 1.4, 0, 0);
           FXPool.spawnShockwave(sx, 0.05, sz, 0x7dd3fc, 18);
-          FXPool.spawnShockwave(sx, 0.05, sz, 0xe0f2fe, 11);
-          SoundStudio.playSplash && SoundStudio.playSplash();
           SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.8, false);
           FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.6);
           SoundStudio.playMaleCommentary && SoundStudio.playMaleCommentary('bridge_ko', true);
           SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('bridge_ko');
         }
-        if (this.splashed) { y = Math.max(-9, y); if (Math.random() < 0.5) FXPool.spawnDriftPuff(b.x + (Math.random() - 0.5) * 4, 0.3, b.z + (Math.random() - 0.5) * 4, 0xe0f2fe); }
+        if (this.splashed) { y = Math.max(-9, y); if (Math.random() < 0.3) WaterSplashFX._ring(b.x + (Math.random() - 0.5) * 5, b.z + (Math.random() - 0.5) * 5, 1 + Math.random() * 1.5, 1.2, 4); }
+        WaterSplashFX.update(rawDt);
         b.x = this.x0 + this.dx * side; b.z = this.z0 + this.dz * side; b.y = y;
         b.mesh.position.set(b.x, y, b.z);
         // Tip over the railing toward the water.
@@ -1725,6 +1726,7 @@
         ctx.restore();
       }
 
+      WaterSplashFX.drawLens(ctx, cw.width, cw.height, 1 / 60);
       if (inWaterNow && app.mode === 'driving') {
         const wg = ctx.createLinearGradient(0, cw.height * 0.72, 0, cw.height);
         wg.addColorStop(0, 'rgba(6, 182, 212, 0)');
@@ -2449,9 +2451,7 @@
         }
         this.to = { x, z, h };
         this.FLY = Math.max(0.8, Math.min(1.8, 0.8 + Math.hypot(x - app.px, z - app.pz) / 150));  // longer trips fly a little slower
-        SoundStudio.playSplash();
-        FXPool.spawnShockwave(app.px, 0.1, app.pz, 0x7dd3fc, 7);
-        FXPool.spawnBurst(app.px, 0.6, app.pz, 0xe0f2fe, 30);
+        WaterSplashFX.burst(app.px, app.pz, 1.0, 0, 0);
         FXPool.addFloatingText(app.lang === 'en' ? '💦 SPLASH!' : '💦 풍덩!', '#7dd3fc');
         // Landing marker on the road.
         if (!this.ring) {
@@ -2466,10 +2466,12 @@
         this.t += dt;
         const pulse = 1 + Math.sin(this.t * 12) * 0.12;
         if (this.ring) { this.ring.scale.setScalar(pulse); this.ring.material.opacity = 0.6 + Math.sin(this.t * 12) * 0.3; }
+        WaterSplashFX.drive(dt, false); WaterSplashFX.update(dt);
         if (this.t < this.SINK) {
-          // Sink with bubbles.
+          // Sink: rings spread where it went down and bubbles break the surface.
           app.py = -this.t * 2.2;
-          if (Math.random() < 0.5) FXPool.spawnDriftPuff(this.from.x + (Math.random() - 0.5) * 2, 0.2, this.from.z + (Math.random() - 0.5) * 2, 0xe0f2fe);
+          if (Math.random() < 0.25) WaterSplashFX._ring(this.from.x + (Math.random() - 0.5) * 2, this.from.z + (Math.random() - 0.5) * 2, 0.4 + Math.random() * 0.5, 0.8, 1.6);
+          if (Math.random() < 0.5) WaterSplashFX._emit(this.from.x + (Math.random() - 0.5) * 1.6, 0.05, this.from.z + (Math.random() - 0.5) * 1.6, 0, 1.2 + Math.random(), 0, 0.3);
         } else {
           // Carried back along an arc to the road, turning to face along it.
           const k = Math.min(1, (this.t - this.SINK) / this.FLY), e = k * k * (3 - 2 * k);
@@ -3251,7 +3253,7 @@
           SoundStudio.playSplash && SoundStudio.playSplash();
           FXPool.addFloatingText(app.lang === 'en' ? '🌊 Back to the road!' : '🌊 도로로!', '#7dd3fc');
         }
-        for (let k = 0; k < 3; k++) FXPool.spawnDriftPuff(app.px - ux * 2, 0.3, app.pz - uz * 2, 0xe0f2fe);
+        if (Math.random() < 0.5) WaterSplashFX._puff(app.px - ux * 2, 0.5, app.pz - uz * 2, -ux * 2, 1.5, -uz * 2, 0.6);
       }
 
       if (app.damageSlowTimer > 0) app.damageSlowTimer = Math.max(0, app.damageSlowTimer - dt);
@@ -3292,29 +3294,46 @@
       }
 
       const inWaterSurface = !env.onBridge && env.waterDepth > 0.08 && app.py <= 0.25;
+      // 0 ankle deep (fords, the first metres from the bank) .. 1 hull deep
+      const waterDepthK = inWaterSurface ? Math.max(0, Math.min(1, (env.waterDepth - 0.08) / 1.0)) : 0;
+      const hullW = (mount.radius || 1.2) * 0.85, hullL = (mount.radius || 1.2) * 1.5;
       if (inWaterSurface && !app.wasInWater) {
-        WaterSplashFX.burst(app.px, app.pz, Math.min(1.6, Math.abs(app.speed) / 22 + Math.max(0, -PhysicsArena.vy) / 10));
-        FXPool.spawnBurst(app.px, 0.35, app.pz, 0xe0f2fe, 28);
-        FXPool.spawnShockwave(app.px, 0.1, app.pz, 0x67e8f9, 6.5);
+        // Hitting the water: a wall of spray, the nose digs in and the water takes a bite out of the speed.
+        const vIn = Math.abs(app.speed), fall = Math.max(0, -PhysicsArena.vy);
+        // (bouncing between a bank and the water must not fire a full splash every time)
+        const nowW = performance.now(), again = nowW - (app._splashAt || 0) < 1200;
+        app._splashAt = nowW;
+        const power = Math.min(1.6, (vIn / 22 + fall / 10) * (0.55 + 0.45 * waterDepthK)) * (again ? 0.3 : 1);
+        WaterSplashFX.burst(app.px, app.pz, power, Math.sin(app.heading) * Math.sign(app.speed || 1), Math.cos(app.heading) * Math.sign(app.speed || 1));
+        const skim = app.superDashTimer > 0 || app.hyperWarpTimer > 0;
+        if (app.mountId !== 'hippo' && !skim && vIn > 8) {
+          app.speed *= 1 - 0.3 * Math.min(1, vIn / 30) * (0.5 + 0.5 * waterDepthK);
+          PhysicsArena.suspPitchVel += 2.2 * Math.min(1, power);
+          PhysicsArena.squash = Math.max(PhysicsArena.squash, 0.12 + 0.12 * Math.min(1, power));
+        }
+        PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.25 + 0.3 * Math.min(1, power));
+        FeelFX.vibrate(power > 0.8 ? [0, 45, 25, 30] : 25);
         if (app.mountId === 'hippo') SoundStudio.playFemalePraise('drift');
       }
+      if (!inWaterSurface && app.wasInWater && PhysicsArena.grounded) {
+        // Climbing out: water pours off the mount and the tyres leave wet tracks for a moment.
+        WaterSplashFX.startDrip(1.6);
+        app._wetTrackT = 2.2;
+      }
+      if (app._wetTrackT > 0) {
+        app._wetTrackT -= dt;
+        if (!inWaterSurface && PhysicsArena.grounded && Math.abs(app.speed) > 3 && Math.random() < 0.6) FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x1e3a5f, 0.3 * Math.min(1, app._wetTrackT / 1.2));
+      }
       app.wasInWater = inWaterSurface;
-      WaterSplashFX.drive(rawDt, inWaterSurface, app.speed, app.heading);
+      WaterSplashFX.drive(rawDt, inWaterSurface, app.speed, app.heading, waterDepthK, hullW, hullL);
       WaterSplashFX.update(rawDt);
 
-      const targetSink = inWaterSurface ? (mount.waterSinkY || -0.55) : 0.0;
-      app.waterSubmergeOffset += (targetSink - app.waterSubmergeOffset) * Math.min(1, dt * 8.5);
+      // The deeper the water, the lower the mount rides in it.
+      const targetSink = inWaterSurface ? (-0.1 + ((mount.waterSinkY || -0.55) * 1.2 + 0.1) * (0.25 + 0.75 * waterDepthK)) : 0.0;
+      app.waterSubmergeOffset += (targetSink - app.waterSubmergeOffset) * Math.min(1, dt * (inWaterSurface ? 5.5 : 8.5));
 
-      if (playerWaterWakeGroup) {
-        playerWaterWakeGroup.visible = inWaterSurface;
-        if (inWaterSurface) {
-          playerWaterWakeGroup.position.set(app.px, 0.03, app.pz);
-          playerWaterWakeGroup.rotation.y = app.heading;
-          const rippleScale = (app.mountId === 'hippo' ? 1.28 : 0.95) + Math.sin(nowSec * 9.0) * 0.08;
-          playerWaterWakeGroup.userData.innerCollar.scale.setScalar(rippleScale);
-          playerWaterWakeGroup.userData.outerRipple.scale.setScalar(rippleScale * (1.05 + Math.cos(nowSec * 7.0) * 0.10));
-        }
-      }
+      // The old flat rings and wake wings are replaced by WaterSplashFX's collar and wake ribbons.
+      if (playerWaterWakeGroup) playerWaterWakeGroup.visible = false;
 
       const isHyperWarp = app.hyperWarpTimer > 0;
       const isSuperDash = isHyperWarp || app.superDashTimer > 0;
@@ -3339,7 +3358,9 @@
           maxKmh = Math.max(maxKmh, mount.shallowSwimKmh);
           penaltyText = tDict.aqua;
         } else {
-          maxKmh *= mount.shallowWaterMult;
+          // Ankle-deep water barely slows you; hull-deep water drags hard (a wheeled mount ploughs,
+          // it does not plane), so a short cut through deep water costs real time.
+          maxKmh *= 0.9 + (mount.shallowWaterMult * 0.74 - 0.9) * waterDepthK;
           if (!penaltyText) penaltyText = tDict.slow;
         }
       } else if (onIce) {
@@ -3703,10 +3724,27 @@
       }
 
       const moveFactor = Math.min(1.35, Math.abs(app.speed) / 9.5);
-      const swimBob = inWaterSurface ? (Math.sin(nowSec * 5.2) * 0.08) : 0;
+      // Afloat: the hull rides the waves that are drawn. It rises and falls with the surface under it and
+      // tips with its slope (eased, as a hull has weight), with a little chop on top at speed.
+      const wk = waterDepthK, chop = Math.min(1, Math.abs(app.speed) / 20);
+      let wavePitch = 0, waveRoll = 0, waveY = 0;
+      if (inWaterSurface) {
+        const fwX = Math.sin(app.heading), fwZ = Math.cos(app.heading), ride = 0.35 + 0.65 * wk;
+        const hC = WaterSurface.heightAt(app.px, app.pz);
+        const hF = WaterSurface.heightAt(app.px + fwX * hullL, app.pz + fwZ * hullL), hB = WaterSurface.heightAt(app.px - fwX * hullL, app.pz - fwZ * hullL);
+        const hR = WaterSurface.heightAt(app.px + fwZ * hullW, app.pz - fwX * hullW), hLft = WaterSurface.heightAt(app.px - fwZ * hullW, app.pz + fwX * hullW);
+        waveY = (hC + 0.04) * ride + Math.sin(nowSec * 7.3) * 0.025 * chop;
+        wavePitch = Math.max(-0.2, Math.min(0.2, Math.atan2(hB - hF, hullL * 2))) * ride - 0.03 * chop * wk + (app.mountId === 'hippo' ? -0.06 : 0);
+        waveRoll = Math.max(-0.22, Math.min(0.22, Math.atan2(hR - hLft, hullW * 2))) * ride;
+      }
+      const wEase = Math.min(1, dt * 6);
+      app._waveY = (app._waveY || 0) + (waveY - (app._waveY || 0)) * Math.min(1, dt * 16);   // heave follows closely; the tilt lags
+      app._wavePitch = (app._wavePitch || 0) + (wavePitch - (app._wavePitch || 0)) * wEase;
+      app._waveRoll = (app._waveRoll || 0) + (waveRoll - (app._waveRoll || 0)) * wEase;
+      const swimBob = app._waveY;
       let bobY = swimBob;
-      let pitch = PhysicsArena.suspPitch + (inWaterSurface && app.mountId === 'hippo' ? -0.06 : 0);
-      let roll = PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0) + MountSkills.dodgeRoll();
+      let pitch = PhysicsArena.suspPitch + app._wavePitch;
+      let roll = PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0) + MountSkills.dodgeRoll() + app._waveRoll;
       const extraYaw = (PhysicsArena.trickSpinActive ? PhysicsArena.trickSpinAngle : 0) + ((typeof MonsterKit !== 'undefined' && MonsterKit.spinYaw) || 0);
 
       if (app.mountId === 'car') {

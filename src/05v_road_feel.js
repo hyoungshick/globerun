@@ -125,7 +125,8 @@
             for (let i = 0; i < n; i++) {
               const side = (i % 2 ? 1 : -1) * (0.55 + Math.random() * 0.5);
               const back = 0.6 + Math.random() * 1.2;
-              const hex = Math.random() < 0.72 ? (Math.random() < 0.5 ? 0x4ade80 : 0x16a34a) : 0x8b6b3d;
+              // sand on the beach, grass and dirt elsewhere
+              const hex = env.distToWater < 55 ? (Math.random() < 0.6 ? 0xe7d7a8 : 0xcbb681) : (Math.random() < 0.72 ? (Math.random() < 0.5 ? 0x4ade80 : 0x16a34a) : 0x8b6b3d);
               this._tuft(app.px + cH * side - sH * back, 0.15, app.pz - sH * side - cH * back,
                 sH * spd * 0.25 + cH * side * (1.5 + Math.random() * 3), 3.2 + Math.random() * 3.6 + sNorm * 2.2, cH * spd * 0.25 - sH * side * (1.5 + Math.random() * 3),
                 hex, 0.8 + Math.random() * 0.9);

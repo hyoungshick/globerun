@@ -3832,15 +3832,27 @@
         src.start(t); src.stop(t + 0.32);
       },
 
-      playSplash() {
+      // Water impact: a low thump of the hull hitting, a broad crash of water that falls in pitch,
+      // then a hiss of spray raining back down. power 0..1.6 (omitted: a medium splash).
+      playSplash(power) {
         if (!this.ready || this.muted || !this.sfxOn) return;
-        const t = this.ctx.currentTime;
-        const src = this.ctx.createBufferSource(); src.buffer = this.whiteBuf;
-        const flt = this.ctx.createBiquadFilter(); flt.type = 'bandpass';
-        flt.frequency.setValueAtTime(1250, t); flt.frequency.exponentialRampToValueAtTime(280, t + 0.48);
-        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.40, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.50);
-        src.connect(flt).connect(g).connect(this.sfxGain);
-        src.start(t); src.stop(t + 0.52);
+        const p = Math.max(0.25, Math.min(1.6, power === undefined ? 0.7 : power)), t = this.ctx.currentTime;
+        const noise = (type, f0, f1, q, g0, dur, delay) => {
+          const src = this.ctx.createBufferSource(); src.buffer = this.whiteBuf; src.loop = true;
+          const flt = this.ctx.createBiquadFilter(); flt.type = type; flt.Q.value = q;
+          const st = t + (delay || 0);
+          flt.frequency.setValueAtTime(f0, st); flt.frequency.exponentialRampToValueAtTime(f1, st + dur);
+          const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, st); g.gain.linearRampToValueAtTime(g0, st + 0.012); g.gain.exponentialRampToValueAtTime(0.001, st + dur);
+          src.connect(flt).connect(g).connect(this.sfxGain);
+          src.start(st); src.stop(st + dur + 0.02);
+        };
+        noise('lowpass', 2600 + p * 1400, 320, 0.7, 0.34 * Math.min(1.2, p + 0.2), 0.45 + p * 0.3);            // crash
+        noise('bandpass', 1300, 420, 1.1, 0.2 * p, 0.5);                                                         // body
+        noise('highpass', 5200, 3200, 0.5, 0.11 * p, 0.7 + p * 0.5, 0.12);                                       // spray coming down
+        const sub = this.ctx.createOscillator(); sub.type = 'sine';
+        sub.frequency.setValueAtTime(110, t); sub.frequency.exponentialRampToValueAtTime(42, t + 0.22);
+        const sg = this.ctx.createGain(); sg.gain.setValueAtTime(0.3 * Math.min(1, p), t); sg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+        sub.connect(sg).connect(this.sfxGain); sub.start(t); sub.stop(t + 0.28);
       },
 
       playBoostEmptyClick() {
@@ -4164,7 +4176,10 @@
         // Ocean swell rolling toward the shore (0 for rivers). uShoreSide: 1 = shore at uv.y = 1.
         uSwell: { value: 0.0 },
         uShoreSide: { value: 1.0 },
-        uDepthM: { value: 220.0 }
+        uDepthM: { value: 220.0 },
+        // Land mask baked by bakeWaterShores (banks of roads that run through the water).
+        uLandMask: { value: null }, uHasMask: { value: 0.0 },
+        uMaskMin: { value: new THREE.Vector2() }, uMaskSize: { value: new THREE.Vector2(1, 1) }
       };
 
       const vertexShader = `
@@ -4173,6 +4188,7 @@
         uniform float uSwell;
         uniform float uShoreSide;
         uniform float uDepthM;
+        attribute float aLand;
         varying vec3 vWorldPos;
         varying vec3 vNormalW;
         varying vec2 vUv;
@@ -4181,6 +4197,8 @@
         void main() {
           vUv = uv;
           vec3 pos = position;
+          // waves die down toward any bank
+          float calm = 1.0 - smoothstep(0.03, 0.42, aLand);
           float shoreFade = smoothstep(0.0, 0.18, uv.y) * smoothstep(1.0, 0.85, uv.y);
           // Swell: crests roll in toward the beach, steepen and grow in the shallows, then break.
           float shoreC = uShoreSide > 0.5 ? (1.0 - uv.y) : uv.y;
@@ -4190,18 +4208,19 @@
           float crest = base * base * base;
           float shoal = smoothstep(0.0, 0.05, shoreC) * (1.0 + 0.9 * (1.0 - smoothstep(0.0, 0.4, shoreC)));
           float swellH = uSwell * (crest * 1.25 - 0.32) * shoal;
-          vCrest = uSwell * crest * (1.0 - smoothstep(0.04, 0.5, shoreC)) * smoothstep(0.0, 0.03, shoreC);
+          vCrest = uSwell * crest * (1.0 - smoothstep(0.04, 0.5, shoreC)) * smoothstep(0.0, 0.03, shoreC) * calm;
           float dSwell = uSwell * 1.25 * 3.0 * base * base * 0.5 * cos(ph) * 0.23 * shoal;
           float w1 = sin(pos.x * 0.085 + uTime * 2.1) * cos(pos.z * 0.065 + uTime * 1.5);
           float w2 = sin(pos.x * 0.19 - uTime * 2.8 + pos.z * 0.14) * 0.5;
           float w3 = cos(pos.z * 0.31 + uTime * 3.4 - pos.x * 0.11) * 0.28;
-          pos.y += (w1 + w2 + w3) * uWaveAmp * shoreFade + swellH;
+          pos.y += ((w1 + w2 + w3) * uWaveAmp * shoreFade + swellH) * calm;
 
           float dx = (0.085 * cos(pos.x * 0.085 + uTime * 2.1) * cos(pos.z * 0.065 + uTime * 1.5)
                     + 0.095 * cos(pos.x * 0.19 - uTime * 2.8 + pos.z * 0.14)) * uWaveAmp * shoreFade;
           float dz = (-0.065 * sin(pos.x * 0.085 + uTime * 2.1) * sin(pos.z * 0.065 + uTime * 1.5)
                     - 0.085 * sin(pos.z * 0.31 + uTime * 3.4 - pos.x * 0.11)) * uWaveAmp * shoreFade;
           dz += dSwell * (uShoreSide > 0.5 ? 1.0 : -1.0);
+          dx *= calm; dz *= calm;
           vec3 nLocal = normalize(vec3(-dx * 2.8, 1.0, -dz * 2.8));
 
           vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
@@ -4218,19 +4237,30 @@
         uniform vec3 uSkyColor;
         uniform vec3 uShallowColor;
         uniform vec3 uDeepColor;
+        uniform sampler2D uLandMask;
+        uniform float uHasMask;
+        uniform vec2 uMaskMin;
+        uniform vec2 uMaskSize;
         varying vec3 vWorldPos;
         varying vec3 vNormalW;
         varying vec2 vUv;
         varying float vCrest;
 
         void main() {
+          // metres offshore from the nearest bank (0 = waterline, negative = on the bank)
+          float off = 24.0;
+          if (uHasMask > 0.5) {
+            vec2 muv = (vWorldPos.xz - uMaskMin) / uMaskSize;
+            if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) off = (0.5 - texture2D(uLandMask, muv).r) * 48.0;
+          }
           float rip1 = sin(vWorldPos.x * 1.35 + uTime * 3.6 + sin(vWorldPos.z * 0.9)) * 0.035;
           float rip2 = cos(vWorldPos.z * 1.75 - uTime * 4.1 + cos(vWorldPos.x * 1.1)) * 0.035;
           vec3 N = normalize(vNormalW + vec3(rip1, 0.0, rip2));
           vec3 V = normalize(cameraPosition - vWorldPos);
 
           float shoreDist = min(vUv.y, 1.0 - vUv.y) * 2.0;
-          float depthMix = smoothstep(0.02, 0.58, shoreDist);
+          // shallow, paler water beside causeway banks as well as at the beach
+          float depthMix = smoothstep(0.02, 0.58, shoreDist) * smoothstep(0.0, 16.0, off);
           vec3 waterBase = mix(uShallowColor, uDeepColor, depthMix);
 
           float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4);
@@ -4244,13 +4274,19 @@
           float waveSurf = sin(vWorldPos.x * 0.18 + uTime * 2.9) * 0.018 + sin(vWorldPos.x * 0.52 - uTime * 4.2) * 0.010;
           float foamBand1 = 1.0 - smoothstep(0.0, 0.055 + waveSurf, shoreDist);
           float foamBand2 = (1.0 - smoothstep(0.0, 0.018, abs(shoreDist - (0.095 + waveSurf * 1.4)))) * 0.65;
-          float foam = clamp(foamBand1 + foamBand2, 0.0, 1.0);
+          // foam lapping the banks: a broken line at the waterline and a fainter one further out
+          float lap = sin(uTime * 1.6 + vWorldPos.x * 0.21 + vWorldPos.z * 0.17) * 0.45;
+          float bankFoam = (1.0 - smoothstep(0.3 + lap, 1.9 + lap, off)) * (0.7 + 0.3 * sin(vWorldPos.x * 1.9 + uTime * 2.1) * sin(vWorldPos.z * 2.3 - uTime * 1.7));
+          bankFoam += (1.0 - smoothstep(0.0, 0.45, abs(off - (4.0 + lap * 1.6)))) * 0.32;
+          float foam = clamp(foamBand1 + foamBand2 + bankFoam, 0.0, 1.0);
           col = mix(col, vec3(0.96, 0.99, 1.0), foam * 0.88);
           // White water on breaking crests, broken up so it reads as foam, not a stripe.
           float speck = 0.55 + 0.45 * sin(vWorldPos.x * 2.3 + uTime * 1.7) * sin(vWorldPos.z * 3.1 - uTime * 1.3);
           col = mix(col, vec3(0.97, 0.99, 1.0), smoothstep(0.45, 0.85, vCrest) * speck * 0.9);
 
           float alpha = mix(0.76, 0.95, smoothstep(0.0, 0.16, shoreDist));
+          alpha = mix(0.68, alpha, smoothstep(0.5, 7.0, off));
+          alpha *= smoothstep(-0.5, 0.3, off);   // no water on the bank itself
           gl_FragColor = vec4(col, alpha);
         }
       `;
@@ -8685,7 +8721,7 @@
           if (this.exhaustPuffClock <= 0 && (spdAbs > 1.5 || app.keys.up)) {
             this.exhaustPuffClock = app.mountId === 'car' ? (spdAbs > 24 ? 0.14 : 0.2) : 0.095;
             const cH = Math.cos(app.heading), sH = Math.sin(app.heading);
-            if (app.mountId === 'car') {
+            if (app.mountId === 'car' && this.surfKind !== 'water') {   // no exhaust smoke with the pipes under water
               [-0.38, 0.38].forEach((exOff) => {
                 FXPool.spawnDamageSmoke(
                   app.px + cH * exOff - sH * 2.05,
@@ -8712,7 +8748,7 @@
               FXPool.spawnSkidMark(app.px, app.pz, app.heading + this.driftSlip * 0.5, markHex, Math.min(0.78, 0.24 + this.slipRatio * 0.48));
             }
           }
-          if (spdAbs > 6.0 && (this.slipRatio > 0.30 || this.surfKind === 'offroad' || this.surfKind === 'wet')) {
+          if (spdAbs > 6.0 && this.surfKind !== 'water' && (this.slipRatio > 0.30 || this.surfKind === 'offroad' || this.surfKind === 'wet')) {
             this.surfaceSprayClock -= dt;
             if (this.surfaceSprayClock <= 0) {
               this.surfaceSprayClock = this.surfKind === 'offroad' ? 0.042 : 0.052;
@@ -8746,11 +8782,7 @@
         }
 
         if (envInfo && envInfo.waterDepth > 0.05 && app.py <= 0.15 && Math.abs(app.speed) > 2.0) {
-          this.waterSprayClock -= dt;
-          if (this.waterSprayClock <= 0) {
-            this.waterSprayClock = app.mountId === 'hippo' ? 0.028 : 0.046;
-            FXPool.spawnWaterSpray(app.px, 0.18, app.pz, app.heading, Math.abs(app.speed) * (app.mountId === 'hippo' ? 1.45 : 1.0));
-          }
+          // (the spray itself comes from WaterSplashFX.drive)
           if (app.mountId === 'hippo' && app.superDashTimer <= 0 && app.boostTimer <= 0) app.boostGauge = Math.min(100, app.boostGauge + 4.0 * dt);
         }
 
@@ -9877,6 +9909,8 @@
     };
 
     const GRID_CELL = 90;
+    const WATER_BANK_M = 12;   // dry bank kept beside a land road that runs through water
+    const WATER_FIELD_M = 48;  // metres per unit of the baked shore field (0.5 = waterline)
     function addEdgeToSpatialGrid(edgeIdx, e) {
       const minGx = Math.floor((Math.min(e.ax, e.bx) - 24) / GRID_CELL);
       const maxGx = Math.floor((Math.max(e.ax, e.bx) + 24) / GRID_CELL);
@@ -11491,6 +11525,83 @@
     // =========================================================================
     // 8C. SCENIC WATERFRONT & BRIDGE (Pulled cleanly past streets for Busan!)
     // =========================================================================
+    // WATER SHORES. The water is one big rectangle, but real roads run through it on causeways.
+    // Once the roads exist this bakes, per water body:
+    //  - the base ground rebuilt with a hole under the water, keeping land only along those roads
+    //    (the ground used to run on just under the surface, so wave troughs showed grass);
+    //  - a land mask for the water shader: no water drawn on the banks, foam along them;
+    //  - a per-vertex land factor that calms the waves near any bank.
+    // The mask uses the same rule as the physics (queryEnvironmentAt), so what looks like water is water.
+    function bakeWaterShores() {
+      const g = world.baseGround;
+      if (!g || !world.waterRects.length) return;
+      const CELL = 5, G = 3600, pos = [], uv = [], nor = [];
+      const quad = (xa, za, xb, zb) => {
+        if (xb - xa < 0.01 || zb - za < 0.01) return;
+        [[xa, za], [xa, zb], [xb, zb], [xa, za], [xb, zb], [xb, za]].forEach(([x, z]) => { pos.push(x, 0, z); nor.push(0, 1, 0); uv.push((x + G) / (2 * G), 1 - (z + G) / (2 * G)); });
+      };
+      // Metres to the nearest land: a road standing on land counts from 12 m off its asphalt
+      // (WATER_BANK_M), a building from 7 m off its walls. Zero is the waterline.
+      const offshore = (x, z) => {
+        let m = queryEnvironmentAt(x, z, true).landMargin - WATER_BANK_M;
+        const gx = Math.floor(x / 75), gz = Math.floor(z / 75);
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+          const list = PhysicsArena.buildingGrid[`${gx + ox},${gz + oz}`];
+          if (!list) continue;
+          for (let k = 0; k < list.length; k++) {
+            const ov = PhysicsArena.bldOverlap(PhysicsArena.buildings[list[k]], x, z, 40);
+            if (ov) m = Math.min(m, 40 - ov.pen - 7);
+          }
+        }
+        return m;
+      };
+      const wr = world.waterRects[0], wm = world.waterMeshes[0], mat = world.waterShaderMats[0];
+      // The beach side keeps 3 m of ground under the first waves; the other sides end at the rect.
+      const shoreZ = wr.shoreZ, sgn = wr.shoreSign;
+      const x0 = wr.cx - wr.hw + 2, x1 = wr.cx + wr.hw - 2;
+      const za = shoreZ + sgn * 3, zb = wr.cz + sgn * (wr.hd - 2), z0 = Math.min(za, zb), z1 = Math.max(za, zb);
+      quad(-G, -G, G, z0); quad(-G, z1, G, G); quad(-G, z0, x0, z1); quad(x1, z0, G, z1);
+      const nx = Math.ceil((x1 - x0) / CELL), nz = Math.ceil((z1 - z0) / CELL), cw = (x1 - x0) / nx, ch = (z1 - z0) / nz;
+      // land field: 0.5 at the waterline, falling to 0 at 24 m offshore (WATER_FIELD_M per unit)
+      const data = new Uint8Array(nx * nz), calm = new Uint8Array(nx * nz);
+      for (let j = 0; j < nz; j++) {
+        let run = -1;
+        for (let i = 0; i <= nx; i++) {
+          let m = 999;
+          if (i < nx) {
+            const x = x0 + (i + 0.5) * cw, z = z0 + (j + 0.5) * ch;
+            m = offshore(x, z);
+            data[j * nx + i] = Math.round(Math.max(0, Math.min(1, 0.5 - m / WATER_FIELD_M)) * 255);
+            const bm = queryEnvironmentAt(x, z, true).bridgeMargin;
+            calm[j * nx + i] = Math.round(Math.max(Math.max(0, Math.min(1, 1 - (m - 2) / 12)), Math.max(0, Math.min(1, 1 - (bm - 6) / 14))) * 255);
+          }
+          // ground reaches a little under the water's edge (where the waves are calmed flat over it)
+          if (m < 2.5 && run < 0) run = i;
+          else if (m >= 2.5 && run >= 0) { quad(x0 + run * cw, z0 + j * ch, x0 + i * cw, z0 + (j + 1) * ch); run = -1; }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+      g.geometry.dispose(); g.geometry = geo;
+      // kept for the physics (queryEnvironmentAt) and for WaterSurface.heightAt
+      wr.calm = { data: calm, nx, nz, x0, z0, w: x1 - x0, h: z1 - z0 };
+      wr.land = { data, nx, nz, x0, z0, w: x1 - x0, h: z1 - z0 };
+      if (!wm || !mat) return;
+      const tex = new THREE.DataTexture(data, nx, nz, THREE.LuminanceFormat);
+      tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+      mat.uniforms.uLandMask.value = tex; mat.uniforms.uHasMask.value = 1;
+      mat.uniforms.uMaskMin.value.set(x0, z0); mat.uniforms.uMaskSize.value.set(x1 - x0, z1 - z0);
+      const P = wm.geometry.attributes.position, aLand = new Float32Array(P.count);
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i) + wm.position.x, z = P.getZ(i) + wm.position.z;
+        // Bridges make no land, but the water under and beside a deck lies flat so no crest pokes through it.
+        aLand[i] = WaterSurface.gridAt(wr.calm, x, z);
+      }
+      wm.geometry.setAttribute('aLand', new THREE.BufferAttribute(aLand, 1));
+    }
+
     function buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, parentGroup) {
       const isOcean = (city.waterKind === 'ocean');
       const signZ = (city.waterSide === 'south') ? 1 : -1;
@@ -11510,7 +11621,7 @@
       waterMat.uniforms.uShoreSide.value = signZ > 0 ? 1.0 : 0.0;
       waterMat.uniforms.uDepthM.value = waterHalfDepth * 2;
       world.waterShaderMats.push(waterMat);
-      const waterGeo = new THREE.PlaneGeometry(2600, waterHalfDepth * 2, isOcean ? 200 : 128, isOcean ? 72 : 36).rotateX(-Math.PI / 2);
+      const waterGeo = new THREE.PlaneGeometry(2600, waterHalfDepth * 2, 320, isOcean ? 72 : 36).rotateX(-Math.PI / 2);
       const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.position.set(0, -0.04, wz);
       waterMesh.renderOrder = -3;
@@ -11525,7 +11636,7 @@
       bedMesh.renderOrder = -9;
       parentGroup.add(bedMesh);
 
-      world.waterRects.push({ cx: 0, cz: wz, hw: 1300, hd: waterHalfDepth, isOcean });
+      world.waterRects.push({ cx: 0, cz: wz, hw: 1300, hd: waterHalfDepth, isOcean, shoreZ: shoreEdgeZ, shoreSign: signZ });
 
       const beachMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(2200, 62).rotateX(-Math.PI / 2),
@@ -11726,6 +11837,7 @@
       );
       baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
       cityWorldGroup.add(baseGround);
+      world.baseGround = baseGround;
       buildDistantHorizonPanorama(city, cityWorldGroup);
 
       const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.86 });
@@ -12140,6 +12252,7 @@
         }
       }
 
+      try { bakeWaterShores(); } catch (e) { console.warn('[water shores] skipped', e); }
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       StaticBatcher.pending = staticCityParts;
       placePlayerOnStartingStreet();
@@ -12277,9 +12390,10 @@
       }
     }
 
-    function queryEnvironmentAt(px, pz) {
+    // raw = true skips the baked shore field (used while baking it).
+    function queryEnvironmentAt(px, pz, raw) {
       const gx = Math.floor(px / GRID_CELL), gz = Math.floor(pz / GRID_CELL);
-      let minLatDist = Infinity, bestEdge = null;
+      let minLatDist = Infinity, bestEdge = null, minLandDist = Infinity, minBridgeDist = Infinity;
       for (let dx = -1; dx <= 1; dx++) {
         for (let dz = -1; dz <= 1; dz++) {
           const list = world.spatialGrid[`${gx + dx},${gz + dz}`];
@@ -12291,11 +12405,14 @@
             const dist = Math.hypot(px - (e.ax + e.dx * t), pz - (e.az + e.dz * t));
             const margin = dist - e.halfW;
             if (margin < minLatDist) { minLatDist = margin; bestEdge = e; }
+            if (e.isBridge) { if (margin < minBridgeDist) minBridgeDist = margin; } else if (margin < minLandDist) minLandDist = margin;
           }
         }
       }
       const onRoad = minLatDist <= 1.4;
-      const nearAnyRoadBuffer = minLatDist <= 12.0; // Protects coastal streets & sidewalks from water overlap!
+      // A road standing on land keeps a 12 m bank of dry ground on each side (WATER_BANK_M). A bridge
+      // does not: beside and under it is water.
+      const nearAnyRoadBuffer = minLandDist <= WATER_BANK_M;
       const onBridge = Boolean(onRoad && bestEdge && bestEdge.isBridge);
 
       let waterDepth = 0;
@@ -12307,12 +12424,20 @@
         const outDist = Math.hypot(dxOut, dzOut);
         if (outDist < distToWater) distToWater = outDist;
 
-        if (!onRoad && !onBridge && !nearAnyRoadBuffer) {
+        // Land inside the water: the baked shore field (banks of roads and buildings) once it exists,
+        // otherwise the plain 12 m bank beside land roads.
+        const f = (!raw && wr.land) ? WaterSurface.gridAt(wr.land, px, pz) : -1;
+        const offM = f >= 0 ? (0.5 - f) * WATER_FIELD_M : minLandDist - WATER_BANK_M;   // metres offshore
+        if (!onRoad && !onBridge && offM > 0) {
           const inX = wr.hw - Math.abs(px - wr.cx), inZ = wr.hd - Math.abs(pz - wr.cz);
           if (inX > 0 && inZ > 0) {
             const shoreIn = Math.min(inX, inZ);
             // Gentle 55m shallow wading surf before deep channel!
-            const depthHere = shoreIn <= 58 ? (0.24 + shoreIn * 0.032) : (2.10 + (shoreIn - 58) * 0.06);
+            let depthHere = shoreIn <= 58 ? (0.24 + shoreIn * 0.032) : (2.10 + (shoreIn - 58) * 0.06);
+            // The bed also slopes away from every bank, and stays wadeable right beside a bridge
+            // (so slipping off the deck gets you pushed back, not drowned).
+            if (offM < WATER_FIELD_M * 0.5 - 0.5) depthHere = Math.min(depthHere, 0.24 + offM * 0.09);
+            if (minBridgeDist < 14) depthHere = Math.min(depthHere, 1.3 + Math.max(0, minBridgeDist - 1.4) * 0.1);
             waterDepth = Math.max(waterDepth, Math.min(3.4, depthHere));
           }
         }
@@ -12335,7 +12460,10 @@
         roadSurface,
         nearestEdge: bestEdge,
         // Metres past the asphalt edge of the nearest road (negative while on the asphalt).
-        roadMargin: minLatDist
+        roadMargin: minLatDist,
+        // Same, to the nearest road that stands on land (bridges excluded).
+        landMargin: minLandDist,
+        bridgeMargin: minBridgeDist
       };
     }
     // =========================================================================
@@ -14240,14 +14368,15 @@
     // Eye positions were measured on each model from the front, in chassis space; the depth
     // is found by a ray onto the model so the parts sit on the face.
     const MonsterFace = {
-      // theme: eye centre x (mirrored), y and radius, chassis units; 'draw' = the model has no eyes
-      // (the rhino truck), so cartoon eyes are drawn on its windscreen
+      // theme: eye centre x (mirrored), y and radius, chassis units; 'draw' = cartoon eyes drawn on
+      // a model that has none. A fifth entry { yaw, z, glow } is for eyes on the side of the head
+      // (the rhino truck's red slits): they face outward by yaw, sit at depth z, and always glow a little.
       EYES: {
         joseon_hwacha: [0.38, 1.6, 0.11], busan_shark: [0.58, 1.33, 0.09], tokyo_mecha: [0.36, 0.77, 0.11],
         shanghai_dragon: [0.44, 1.32, 0.15], paris_clockwork: [0.84, 2.29, 0.36], london_siege: [0.85, 1.88, 0.2],
         nyc_bull: [0.69, 1.21, 0.19], rome_scythe: [0.52, 2.41, 0.17], sf_crawler: [0.45, 1.81, 0.2],
         sg_merlion: [0.27, 1.55, 0.11], dubai_falcon: [0.49, 1.03, 0.16], cairo_scarab: [0.42, 2.14, 0.12, 'pale'],
-        cape_rhino: [0.48, 2.14, 0.22, 'draw'], rio_dragon: [0.34, 1.53, 0.09], sydney_roo: [0.51, 1.63, 0.14],
+        cape_rhino: [0.8, 1.44, 0.19, 'pale', { yaw: 0.95, z: 2.03, glow: 0.45 }], rio_dragon: [0.34, 1.53, 0.09], sydney_roo: [0.51, 1.63, 0.14],
         tongyeong_turtle: [0.26, 2.95, 0.1]
       },
       tex: {},
@@ -14302,7 +14431,7 @@
         const theme = b.spec && b.spec.cityTheme, E = this.EYES[theme];
         if (!ch || !E || !ud.sculpted || !ch.userData.sculptMeshes || b.life.face) return;
         this._textures();
-        const [ex, ey, er, opt] = E; const draw = opt;
+        const [ex, ey, er, opt, side] = E; const draw = opt;
         // Depth of the face at each eye: a ray from in front of the model.
         b.mesh.updateMatrixWorld(true);
         const box = new THREE.Box3(); ch.userData.sculptMeshes.forEach((m) => box.expandByObject(m));
@@ -14314,13 +14443,25 @@
         const browMat = new THREE.MeshBasicMaterial({ color: 0x0b0b0b, fog: false });
         let lum = 0.5;
         const eyes = [-1, 1].map((sd) => {
-          const o = new THREE.Vector3(sd * ex, ey, boxL.max.z + 3).applyMatrix4(ch.matrixWorld);
-          const d = new THREE.Vector3(0, 0, -1).transformDirection(ch.matrixWorld);
-          rc.set(o, d);
-          const hit = rc.intersectObjects(ch.userData.sculptMeshes, false)[0];
-          const z = hit ? hit.point.clone().applyMatrix4(inv).z : boxL.max.z;
-          if (hit && sd === -1) lum = this._lum(hit, er);
-          const g = new THREE.Group(); g.position.set(sd * ex, ey, z + er * 0.35);
+          const g = new THREE.Group();
+          if (side) {
+            // Eye on the side of the head: find the surface along its outward normal and face that way.
+            const n = new THREE.Vector3(sd * Math.sin(side.yaw), 0, Math.cos(side.yaw));
+            const c = new THREE.Vector3(sd * ex, ey, side.z);
+            rc.set(c.clone().addScaledVector(n, 3).applyMatrix4(ch.matrixWorld), n.clone().negate().transformDirection(ch.matrixWorld));
+            const hit = rc.intersectObjects(ch.userData.sculptMeshes, false)[0];
+            const sp = hit ? hit.point.clone().applyMatrix4(inv) : c;
+            g.position.copy(sp).addScaledVector(n, er * 0.3); g.rotation.y = sd * side.yaw;
+            lum = 0.1;
+          } else {
+            const o = new THREE.Vector3(sd * ex, ey, boxL.max.z + 3).applyMatrix4(ch.matrixWorld);
+            const d = new THREE.Vector3(0, 0, -1).transformDirection(ch.matrixWorld);
+            rc.set(o, d);
+            const hit = rc.intersectObjects(ch.userData.sculptMeshes, false)[0];
+            const z = hit ? hit.point.clone().applyMatrix4(inv).z : boxL.max.z;
+            if (hit && sd === -1) lum = this._lum(hit, er);
+            g.position.set(sd * ex, ey, z + er * 0.35);
+          }
           // lid: the part of the eye disc above a (tilting) line; rebuilt as it moves
           const N = 26, pos = new Float32Array((N + 3) * 3 * 3);
           const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); lg.setDrawRange(0, 0);
@@ -14347,7 +14488,7 @@
         const stars = [0, 1, 2].map(() => { const s = this._sprite(this.tex.star, false); face.add(s); return s; });
         face.add(emote);
         ch.add(face);
-        b.life.face = { face, eyes, er, emote, stars, top, mood: '', moodT: 0, emoteT: 0, emoteKind: '', blinkT: 1 + Math.random() * 3, blink: 0, glowCol: new THREE.Color() };
+        b.life.face = { face, eyes, er, emote, stars, top, baseGlow: (side && side.glow) || 0, mood: '', moodT: 0, emoteT: 0, emoteKind: '', blinkT: 1 + Math.random() * 3, blink: 0, glowCol: new THREE.Color() };
       },
 
       // Brightness of the painted face around a ray hit (0 dark .. 1 light).
@@ -14419,6 +14560,8 @@
         else if (mood === 'hurt') { cov = 1.05; ang = -0.25; bOn = 1; bRot = -0.55; bY = 0.25; }
         else if (mood === 'smug') { cov = 0.5; ang = -0.08; bOn = 1; bRot = 0.15; bY = 0.05; glow = 0.3; gHex = 0xfde047; }
         else if (mood === 'scared') { cov = 0.18; ang = -0.45; bOn = 1; bRot = -0.5; bY = 0.3; }
+        // eyes that always smoulder (the rhino truck): a red glow unless they are shut or another mood lights them
+        if (F.baseGlow && glow < F.baseGlow && mood !== 'hurt' && mood !== 'dizzy') { glow = F.baseGlow * (0.85 + 0.15 * Math.sin(now * 3)); gHex = 0xff2a1a; }
         // blink (not while hurt or dizzy)
         F.blinkT -= dt;
         if (F.blinkT <= 0) { F.blink = 0.13; F.blinkT = (mood === 'scared' ? 0.9 : 2.4) + Math.random() * 2.8; }
@@ -18232,25 +18375,118 @@
     };
 
     // ---------------------------------------------------------------------------------------
-    // WATER SPLASH: droplets thrown sideways and back while moving through water, a tall burst
-    // and a foam ring on entry or landing, and small rings trailing behind.
+    // WATER SURFACE on the CPU: the same waves as the water shader (createRealisticWaterShaderMaterial),
+    // so the mount and its foam ride the swell that is drawn. Keep the two formulas in step.
+    const WaterSurface = {
+      // Bilinear sample (0..1) of a grid baked by bakeWaterShores; -1 outside it.
+      gridAt(c, x, z) {
+        if (!c) return -1;
+        const fx = (x - c.x0) / c.w * c.nx - 0.5, fz = (z - c.z0) / c.h * c.nz - 0.5;
+        if (fx < -0.5 || fz < -0.5 || fx > c.nx - 0.5 || fz > c.nz - 0.5) return -1;
+        const i0 = Math.max(0, Math.min(c.nx - 1, Math.floor(fx))), j0 = Math.max(0, Math.min(c.nz - 1, Math.floor(fz)));
+        const i1 = Math.min(c.nx - 1, i0 + 1), j1 = Math.min(c.nz - 1, j0 + 1), tx = Math.max(0, Math.min(1, fx - i0)), tz = Math.max(0, Math.min(1, fz - j0));
+        const d = c.data, a = d[j0 * c.nx + i0], b = d[j0 * c.nx + i1], e = d[j1 * c.nx + i0], f = d[j1 * c.nx + i1];
+        return ((a + (b - a) * tx) * (1 - tz) + (e + (f - e) * tx) * tz) / 255;
+      },
+      // World height of the water surface at (x, z) now.
+      heightAt(x, z) {
+        const wr = world.waterRects && world.waterRects[0], mat = world.waterShaderMats && world.waterShaderMats[0], wm = world.waterMeshes && world.waterMeshes[0];
+        if (!wr || !mat || !wm) return -0.04;
+        const U = mat.uniforms, t = U.uTime.value, H = wr.hd * 2;
+        const lx = x - wm.position.x, lz = z - wm.position.z;
+        const uvy = 0.5 - lz / H;
+        if (uvy < 0 || uvy > 1 || Math.abs(lx) > wr.hw) return wm.position.y;
+        const ss = (a, b, v) => { const q = Math.max(0, Math.min(1, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
+        const shoreFade = ss(0, 0.18, uvy) * ss(1, 0.85, uvy);
+        const shoreC = U.uShoreSide.value > 0.5 ? (1 - uvy) : uvy;
+        const ph = shoreC * U.uDepthM.value * 0.23 + t * 1.8 + Math.sin(lx * 0.021) * 1.6 + Math.sin(lx * 0.007 + 1.3) * 2.2;
+        const base = 0.5 + 0.5 * Math.sin(ph), crest = base * base * base;
+        const shoal = ss(0, 0.05, shoreC) * (1 + 0.9 * (1 - ss(0, 0.4, shoreC)));
+        const swellH = U.uSwell.value * (crest * 1.25 - 0.32) * shoal;
+        const w1 = Math.sin(lx * 0.085 + t * 2.1) * Math.cos(lz * 0.065 + t * 1.5);
+        const w2 = Math.sin(lx * 0.19 - t * 2.8 + lz * 0.14) * 0.5;
+        const w3 = Math.cos(lz * 0.31 + t * 3.4 - lx * 0.11) * 0.28;
+        const calm = 1 - ss(0.03, 0.42, Math.max(0, this.gridAt(wr.calm, x, z)));
+        return wm.position.y + ((w1 + w2 + w3) * U.uWaveAmp.value * shoreFade + swellH) * calm;
+      }
+    };
+
+    // ---------------------------------------------------------------------------------------
+    // WATER: what makes driving into water read as water.
+    //   - a splash crown and a forward sheet of spray on entry, with mist hanging behind it
+    //   - rooster tails from both sides and a bow spray while moving
+    //   - a V-shaped foam wake that spreads and fades behind the mount, plus churned foam astern
+    //   - a soft foam collar hugging the hull and soft ripple rings
+    //   - drops on the camera lens, and water dripping off the mount after it climbs out
     const WaterSplashFX = {
-      N: 700, pts: null, vel: null, life: null, idx: 0, rings: [], ringT: 0,
+      N: 900, M: 280, idx: 0, midx: 0, rings: [], ringT: 0, trail: [], trailT: 0, dripT: 0, lens: [],
+      TRAIL_MAX: 46, TRAIL_LIFE: 2.6,
+      _tex(draw, w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h || w; draw(c.getContext('2d'), c.width, c.height); return new THREE.CanvasTexture(c); },
       _init() {
         if (this.pts) return;
+        // droplets
         const g = new THREE.BufferGeometry();
-        this.pos = new Float32Array(this.N * 3).fill(-999);
-        this.vel = new Float32Array(this.N * 3);
-        this.life = new Float32Array(this.N);
+        this.pos = new Float32Array(this.N * 3).fill(-999); this.vel = new Float32Array(this.N * 3); this.life = new Float32Array(this.N);
         g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-        const dc = document.createElement('canvas'); dc.width = dc.height = 32;
-        const dx = dc.getContext('2d'); const gr = dx.createRadialGradient(16, 16, 0, 16, 16, 15);
-        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(224,242,254,0.85)'); gr.addColorStop(1, 'rgba(186,230,253,0)');
-        dx.fillStyle = gr; dx.fillRect(0, 0, 32, 32);
-        this.pts = new THREE.Points(g, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(dc), color: 0xffffff, size: 0.32, transparent: true, opacity: 0.95, depthWrite: false }));
-        this.pts.frustumCulled = false;
-        scene.add(this.pts);
-        this.ringGeo = new THREE.RingGeometry(0.7, 1.0, 32).rotateX(-Math.PI / 2);
+        const drop = this._tex((x) => { const gr = x.createRadialGradient(16, 16, 0, 16, 16, 15); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(224,242,254,0.85)'); gr.addColorStop(1, 'rgba(186,230,253,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); }, 32);
+        this.pts = new THREE.Points(g, new THREE.PointsMaterial({ map: drop, color: 0xffffff, size: 0.46, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
+        this.pts.frustumCulled = false; scene.add(this.pts);
+        // mist: big soft puffs that fade (additive, so fading the colour fades the puff)
+        const mg = new THREE.BufferGeometry();
+        this.mpos = new Float32Array(this.M * 3).fill(-999); this.mvel = new Float32Array(this.M * 3); this.mlife = new Float32Array(this.M); this.mmax = new Float32Array(this.M); this.mcol = new Float32Array(this.M * 3);
+        mg.setAttribute('position', new THREE.BufferAttribute(this.mpos, 3)); mg.setAttribute('color', new THREE.BufferAttribute(this.mcol, 3));
+        const puff = this._tex((x) => { const gr = x.createRadialGradient(32, 32, 0, 32, 32, 31); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.5, 'rgba(235,248,255,0.22)'); gr.addColorStop(1, 'rgba(235,248,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); }, 64);
+        this.mist = new THREE.Points(mg, new THREE.PointsMaterial({ map: puff, size: 2.4, transparent: true, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        this.mist.frustumCulled = false; scene.add(this.mist);
+        // soft ripple rings (pooled)
+        const ringTex = this._tex((x) => { const gr = x.createRadialGradient(64, 64, 34, 64, 64, 63); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.75, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); }, 128);
+        const ringGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+        for (let i = 0; i < 16; i++) {
+          const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: ringTex, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+          m.visible = false; m.renderOrder = 2; scene.add(m); this.rings.push({ m, life: 0, max: 1, grow: 1 });
+        }
+        // foam collar around the hull: a blotchy soft ring, stretched to the mount's shape
+        const collarTex = this._tex((x) => {
+          x.translate(64, 64);
+          for (let i = 0; i < 150; i++) { const a = Math.random() * Math.PI * 2, r = 36 + Math.random() * 20, q = 5 + Math.random() * 9; const gr = x.createRadialGradient(Math.cos(a) * r, Math.sin(a) * r, 0, Math.cos(a) * r, Math.sin(a) * r, q); gr.addColorStop(0, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(-64, -64, 128, 128); }
+        }, 128);
+        this.collar = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: collarTex, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
+        this.collar.visible = false; this.collar.renderOrder = 3; scene.add(this.collar);
+        // spray wings: a sheet of water thrown up and out from each side of the hull at speed
+        const wingTex = this._tex((x, w, h) => {
+          for (let i = 0; i < 70; i++) {
+            const x0 = Math.random() * w, len = 20 + Math.random() * 60, a = 0.3 + Math.random() * 0.45;
+            const gr = x.createLinearGradient(0, h, 0, h - len * 1.6); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+            x.strokeStyle = gr; x.lineWidth = 2 + Math.random() * 5; x.beginPath(); x.moveTo(x0, h); x.quadraticCurveTo(x0 + 10, h - len, x0 + 26 + Math.random() * 20, h - len * 1.5); x.stroke();
+          }
+          const baseG = x.createLinearGradient(0, h, 0, h * 0.35); baseG.addColorStop(0, 'rgba(255,255,255,0.55)'); baseG.addColorStop(1, 'rgba(255,255,255,0)');
+          x.fillStyle = baseG; x.fillRect(0, 0, w, h);
+          const fade = x.createLinearGradient(0, 0, w, 0); fade.addColorStop(0, 'rgba(0,0,0,0.9)'); fade.addColorStop(0.18, 'rgba(0,0,0,0)'); fade.addColorStop(0.7, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
+          x.globalCompositeOperation = 'destination-out'; x.fillStyle = fade; x.fillRect(0, 0, w, h);
+        }, 128, 64);
+        const wingGeo = new THREE.PlaneGeometry(1, 1); wingGeo.translate(0.5, 0.5, 0);   // origin at the front bottom corner
+        this.wings = [-1, 1].map((side) => {
+          const m = new THREE.Mesh(wingGeo, new THREE.MeshBasicMaterial({ map: wingTex.clone(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+          m.material.map.wrapS = THREE.RepeatWrapping; m.material.map.needsUpdate = true; m.visible = false; m.renderOrder = 4; scene.add(m);
+          return { side, m };
+        });
+        // wake: three ribbons rebuilt every frame from the trail (left arm, right arm, churned centre)
+        const foamTex = this._tex((x, w, h) => {
+          const gr = x.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, w, h);
+          x.globalCompositeOperation = 'destination-out';
+          for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(0,0,0,${0.15 + Math.random() * 0.4})`; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 1 + Math.random() * 4, 2 + Math.random() * 9, 0, 0, Math.PI * 2); x.fill(); }
+        }, 32, 128);
+        foamTex.wrapT = THREE.RepeatWrapping;
+        const V = this.TRAIL_MAX * 2;
+        this.wake = [-1, 1, 0].map((side) => {
+          const wg = new THREE.BufferGeometry();
+          const pos = new Float32Array(V * 3), uv = new Float32Array(V * 2), col = new Float32Array(V * 3), ix = [];
+          for (let i = 0; i < this.TRAIL_MAX - 1; i++) { const k = i * 2; ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+          wg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); wg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); wg.setAttribute('color', new THREE.BufferAttribute(col, 3)); wg.setIndex(ix);
+          const m = new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ map: foamTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+          m.frustumCulled = false; m.renderOrder = 2; m.visible = false; scene.add(m);
+          return { side, m, pos, uv, col };
+        });
       },
       _emit(x, y, z, vx, vy, vz, life) {
         const i = this.idx; this.idx = (this.idx + 1) % this.N;
@@ -18258,38 +18494,132 @@
         this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
         this.life[i] = life;
       },
-      _ring(x, z, size, life) {
-        const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }));
-        m.position.set(x, 0.08, z); m.scale.setScalar(size);
-        scene.add(m);
-        this.rings.push({ m, life, max: life, grow: size * 2.4 });
+      _puff(x, y, z, vx, vy, vz, life) {
+        if (!this.mist) this._init();
+        const i = this.midx; this.midx = (this.midx + 1) % this.M;
+        this.mpos[i * 3] = x; this.mpos[i * 3 + 1] = y; this.mpos[i * 3 + 2] = z;
+        this.mvel[i * 3] = vx; this.mvel[i * 3 + 1] = vy; this.mvel[i * 3 + 2] = vz;
+        this.mlife[i] = this.mmax[i] = life;
       },
-      // Big splash when a mount hits the water (entering at speed or landing from a jump).
-      burst(x, z, power) {
+      _ring(x, z, size, life, grow) {
+        let r = this.rings[0];
+        for (const q of this.rings) { if (q.life <= 0) { r = q; break; } if (q.life < r.life) r = q; }
+        r.m.position.set(x, WaterSurface.heightAt(x, z) + 0.09, z); r.m.scale.setScalar(size); r.m.visible = true;
+        r.life = r.max = life; r.grow = grow || size * 2.2;
+      },
+      // The mount hits the water. power 0..1.6; (fx, fz) is its direction of travel.
+      burst(x, z, power, fx, fz) {
         this._init();
-        const n = Math.round(40 + power * 70);
+        fx = fx || 0; fz = fz || 0;
+        const fwd = Math.min(1, power) * 9;
+        // crown: a ring of drops thrown up and out
+        const n = Math.round(45 + power * 75);
         for (let k = 0; k < n; k++) {
-          const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 6 * power;
-          this._emit(x, 0.2, z, Math.cos(a) * r, 5 + Math.random() * 9 * power, Math.sin(a) * r, 1.2);
+          const a = Math.random() * Math.PI * 2, r = 2.5 + Math.random() * 5 * power, up = 6 + Math.random() * 9 * power;
+          this._emit(x + Math.cos(a) * 0.9, 0.2, z + Math.sin(a) * 0.9, Math.cos(a) * r + fx * fwd * 0.5, up, Math.sin(a) * r + fz * fwd * 0.5, 1.5);
         }
-        this._ring(x, z, 1.5 + power * 2, 1.1);
-        this._ring(x, z, 0.8 + power, 0.8);
-        if (SoundStudio.playSplash) SoundStudio.playSplash();
+        // forward sheet: the water the nose ploughs up
+        const m = Math.round(power * 55);
+        for (let k = 0; k < m; k++) {
+          const lat = (Math.random() - 0.5) * 2.4, sp = fwd * (0.6 + Math.random() * 0.9);
+          this._emit(x + fx * 1.6 - fz * lat, 0.25, z + fz * 1.6 + fx * lat, fx * sp - fz * lat * 2.2, 3.5 + Math.random() * 7 * power, fz * sp + fx * lat * 2.2, 1.3);
+        }
+        // mist that hangs for a moment
+        const pn = Math.round(8 + power * 14);
+        for (let k = 0; k < pn; k++) {
+          const a = Math.random() * Math.PI * 2, r = Math.random() * 2.2;
+          this._puff(x + Math.cos(a) * r, 0.5 + Math.random() * 1.2, z + Math.sin(a) * r, Math.cos(a) * (1 + Math.random() * 2) + fx * fwd * 0.25, 1.5 + Math.random() * 3 * power, Math.sin(a) * (1 + Math.random() * 2) + fz * fwd * 0.25, 0.9 + Math.random() * 0.7);
+        }
+        this._ring(x, z, 1.6 + power * 1.6, 1.3, 7 + power * 5);
+        this._ring(x, z, 0.9 + power, 0.9, 4 + power * 3);
+        this._ring(x, z, 0.5, 0.6, 3);
+        if (power > 0.5) this.wetLens(Math.round(2 + power * 4));
+        if (SoundStudio.playSplash) SoundStudio.playSplash(power);
       },
-      // Continuous spray while driving through water.
-      drive(dt, inWater, speed, heading) {
-        if (!inWater || Math.abs(speed) < 3) return;
+      // Continuous spray, wake and collar while in the water. depthK 0 (ankle deep) .. 1 (hull deep).
+      drive(dt, inWater, speed, heading, depthK, hullW, hullL) {
+        if (!inWater) { if (this.collar) { this.collar.visible = false; this.wings.forEach((w) => { w.m.visible = false; }); } return; }
         this._init();
         const fx = Math.sin(heading), fz = Math.cos(heading), rx = Math.cos(heading), rz = -Math.sin(heading);
-        const s = Math.min(1.6, Math.abs(speed) / 25);
-        const n = Math.round(dt * 260 * s);
+        const v = Math.abs(speed), s = Math.min(1.6, v / 25), dk = 0.45 + 0.55 * (depthK || 0);
+        const hw = (hullW || 1.1), hl = (hullL || 1.9);
+        const now = performance.now() * 0.001;
+        // collar: hugs the hull, breathes, brighter when moving
+        this.collar.visible = true;
+        this.collar.position.set(app.px + fx * 0.15, WaterSurface.heightAt(app.px, app.pz) + 0.1, app.pz + fz * 0.15);
+        this.collar.rotation.y = heading;
+        const br = 1 + Math.sin(now * 5.5) * 0.05;
+        this.collar.scale.set(hw * 4.4 * br, 1, hl * 3.6 * br);
+        this.collar.material.opacity = (0.45 + 0.45 * Math.min(1, s)) * dk;
+        // spray wings: grow with speed, flicker, lean out and back
+        const wingK = Math.max(0, Math.min(1, (v - 5) / 16)) * dk;
+        const surfY = this.collar.position.y - 0.1;
+        this.wings.forEach((w) => {
+          w.m.visible = wingK > 0.03;
+          if (!w.m.visible) return;
+          const dir = Math.sign(speed) || 1, back = 0.5 + 0.25 * wingK;      // how far it sweeps back vs out
+          w.m.position.set(app.px + rx * w.side * hw * 0.95 + fx * dir * hl * 0.75, surfY, app.pz + rz * w.side * hw * 0.95 + fz * dir * hl * 0.75);
+          // local +x runs back and outward; then tip the sheet outward
+          const ox = rx * w.side * (1 - back) - fx * dir * back, oz = rz * w.side * (1 - back) - fz * dir * back;
+          w.m.rotation.set(0, Math.atan2(-oz, ox), 0);
+          w.m.rotateX(w.side * dir * 0.5);
+          const fl = 0.85 + 0.15 * Math.sin(now * 31 + w.side);
+          w.m.scale.set((2.4 + 3.4 * wingK) * fl, (0.5 + 1.5 * wingK) * fl, 1);
+          w.m.material.opacity = 0.85 * wingK;
+          w.m.material.map.offset.x = (now * 1.7) % 1;
+        });
+        if (v < 1.2) { this.ringT -= dt; if (this.ringT <= 0) { this.ringT = 0.7; this._ring(app.px, app.pz, hw * 1.5, 1.6, 2.2); } return; }
+        // rooster tails off both sides, thrown out and back
+        const n = Math.round(dt * 320 * s * dk + Math.random() * 0.6);
         for (let k = 0; k < n; k++) {
-          const side = k % 2 ? 1 : -1, out = 3 + Math.random() * 5 * s;
-          this._emit(app.px + rx * side * 1.1 - fx * 0.8, 0.25, app.pz + rz * side * 1.1 - fz * 0.8,
-            rx * side * out - fx * (2 + Math.random() * 3), 2.5 + Math.random() * 4.5 * s, rz * side * out - fz * (2 + Math.random() * 3), 0.9);
+          const side = Math.random() < 0.5 ? 1 : -1, out = (2.5 + Math.random() * 5) * s, along = (Math.random() - 0.35) * hl;
+          this._emit(app.px + rx * side * hw + fx * along, 0.2, app.pz + rz * side * hw + fz * along,
+            rx * side * out + fx * v * 0.25, (2.2 + Math.random() * 5) * s * dk, rz * side * out + fz * v * 0.25, 1.0);
+        }
+        // bow spray: water piling up in front at speed
+        if (v > 9) {
+          const bn = Math.round(dt * 150 * (s - 0.3) * dk);
+          for (let k = 0; k < bn; k++) {
+            const lat = (Math.random() - 0.5) * hw * 2;
+            this._emit(app.px + fx * hl + rx * lat, 0.3, app.pz + fz * hl + rz * lat, fx * v * 0.75 + rx * lat * 2.5, 1.5 + Math.random() * 3.5 * s, fz * v * 0.75 + rz * lat * 2.5, 0.7);
+          }
+        }
+        // mist off the tails
+        if (Math.random() < dt * 22 * s * dk) {
+          const side = Math.random() < 0.5 ? 1 : -1;
+          this._puff(app.px + rx * side * (hw + 0.4) - fx * 0.6, 0.5 + Math.random() * 0.6, app.pz + rz * side * (hw + 0.4) - fz * 0.6, rx * side * 2 + fx * v * 0.3, 1 + Math.random() * 1.5, rz * side * 2 + fz * v * 0.3, 0.7 + Math.random() * 0.5);
+        }
+        // trail samples for the wake
+        this.trailT -= dt;
+        if (this.trailT <= 0) {
+          this.trailT = 0.05;
+          this.trail.unshift({ x: app.px - fx * hl * 0.6, z: app.pz - fz * hl * 0.6, rx, rz, age: 0, s: Math.min(1, s) * dk, hw });
+          if (this.trail.length > this.TRAIL_MAX) this.trail.pop();
         }
         this.ringT -= dt;
-        if (this.ringT <= 0) { this.ringT = 0.12; this._ring(app.px - fx * 1.5, app.pz - fz * 1.5, 0.9 + s * 0.6, 0.9); }
+        if (this.ringT <= 0) { this.ringT = 0.22; this._ring(app.px - fx * (hl + 0.6), app.pz - fz * (hl + 0.6), 0.9 + s * 0.5, 1.1, 2.6); }
+        if (s > 0.9 && Math.random() < dt * 0.5) this.wetLens(1);
+      },
+      // The mount has just left the water: it sheds water for a moment.
+      startDrip(sec) { this._init(); this.dripT = Math.max(this.dripT, sec || 1.5); this.dripMax = this.dripT; },
+      // Drops on the camera lens (drawn on the 2D overlay): they bead, run down and dry.
+      wetLens(n) { for (let i = 0; i < n && this.lens.length < 26; i++) this.lens.push({ x: Math.random(), y: Math.random() * 0.75, r: 5 + Math.random() * 13, vy: 0.02 + Math.random() * 0.1, life: 1.2 + Math.random() * 1.4, max: 2.6, wob: Math.random() * 6 }); },
+      drawLens(ctx, w, h, dt) {
+        if (!this.lens.length) return;
+        const k = Math.min(w, h) / 412;
+        for (let i = this.lens.length - 1; i >= 0; i--) {
+          const d = this.lens[i];
+          d.life -= dt; if (d.life <= 0) { this.lens.splice(i, 1); continue; }
+          d.vy += dt * 0.06; d.y += d.vy * dt; d.x += Math.sin(d.wob + d.y * 30) * 0.0006;
+          const a = Math.min(1, d.life / 0.6), x = d.x * w, y = d.y * h, r = d.r * k;
+          // a faint trail above the drop, then the bead itself: a pale rim and a small highlight
+          const sg = ctx.createLinearGradient(x, y - r * 4, x, y); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(1, `rgba(224,242,254,${0.07 * a})`);
+          ctx.fillStyle = sg; ctx.fillRect(x - r * 0.3, y - r * 4, r * 0.6, r * 4);
+          const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r);
+          g.addColorStop(0, `rgba(224,242,254,${0.05 * a})`); g.addColorStop(0.75, `rgba(186,230,253,${0.13 * a})`); g.addColorStop(0.92, `rgba(255,255,255,${0.22 * a})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, r * 0.85, r, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = `rgba(255,255,255,${0.35 * a})`; ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.4, r * 0.16, r * 0.24, -0.5, 0, Math.PI * 2); ctx.fill();
+        }
       },
       update(dt) {
         if (!this.pts) return;
@@ -18299,21 +18629,73 @@
           const o = i * 3;
           this.vel[o + 1] -= 18 * dt;
           this.pos[o] += this.vel[o] * dt; this.pos[o + 1] += this.vel[o + 1] * dt; this.pos[o + 2] += this.vel[o + 2] * dt;
-          if (this.pos[o + 1] < 0 || this.life[i] <= 0) { this.life[i] = 0; this.pos[o + 1] = -999; }
+          if (this.pos[o + 1] < -0.5 || this.life[i] <= 0) { this.life[i] = 0; this.pos[o + 1] = -999; }
         }
         this.pts.geometry.attributes.position.needsUpdate = true;
-        for (let k = this.rings.length - 1; k >= 0; k--) {
-          const r = this.rings[k];
+        const dr = Math.pow(0.25, dt);
+        for (let i = 0; i < this.M; i++) {
+          if (this.mlife[i] <= 0) continue;
+          this.mlife[i] -= dt;
+          const o = i * 3;
+          this.mvel[o] *= dr; this.mvel[o + 2] *= dr; this.mvel[o + 1] = this.mvel[o + 1] * dr - 1.6 * dt;
+          this.mpos[o] += this.mvel[o] * dt; this.mpos[o + 1] += this.mvel[o + 1] * dt; this.mpos[o + 2] += this.mvel[o + 2] * dt;
+          const p = Math.max(0, this.mlife[i] / this.mmax[i]), c = Math.min(1, (1 - p) * 6) * p * 0.3;
+          this.mcol[o] = c; this.mcol[o + 1] = c; this.mcol[o + 2] = c;
+          if (this.mlife[i] <= 0) this.mpos[o + 1] = -999;
+        }
+        this.mist.geometry.attributes.position.needsUpdate = true; this.mist.geometry.attributes.color.needsUpdate = true;
+        for (const r of this.rings) {
+          if (r.life <= 0) continue;
           r.life -= dt;
           const p = 1 - r.life / r.max;
-          r.m.scale.setScalar(r.m.scale.x + r.grow * dt);
-          r.m.material.opacity = 0.7 * (1 - p);
-          if (r.life <= 0) { scene.remove(r.m); r.m.material.dispose(); this.rings.splice(k, 1); }
+          r.m.scale.setScalar(r.m.scale.x + r.grow * dt * (1 - p * 0.6));
+          r.m.position.y = WaterSurface.heightAt(r.m.position.x, r.m.position.z) + 0.09;
+          r.m.material.opacity = 0.5 * (1 - p) * (1 - p);
+          if (r.life <= 0) r.m.visible = false;
         }
+        // water running off the mount after it climbs out
+        if (this.dripT > 0) {
+          this.dripT -= dt;
+          const k = this.dripT / (this.dripMax || 1.5), n = Math.round(dt * 160 * k + Math.random() * 0.5);
+          for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 0.9;
+            this._emit(app.px + Math.cos(a) * r, app.py + 0.5 + Math.random() * 0.8, app.pz + Math.sin(a) * r, Math.cos(a) * 0.8, 0.5, Math.sin(a) * 0.8, 0.6);
+          }
+        }
+        this._wake(dt);
+      },
+      // Rebuild the wake ribbons: each trail sample drifts outward with age (the V), widens and fades.
+      _wake(dt) {
+        const T = this.trail, L = this.TRAIL_LIFE;
+        for (let i = T.length - 1; i >= 0; i--) { T[i].age += dt; if (T[i].age > L) T.pop(); }
+        const n = T.length;
+        this.wake.forEach((W) => {
+          W.m.visible = n >= 2;
+          if (n < 2) return;
+          for (let i = 0; i < this.TRAIL_MAX; i++) {
+            const t = T[Math.min(i, n - 1)], a = t.age, p = a / L, k = i * 2;
+            const fade = i >= n ? 0 : Math.pow(1 - p, 1.6) * Math.min(1, a * 9 + 0.25) * t.s;
+            let off, w, c;
+            if (W.side) { off = W.side * (t.hw * 0.9 + a * (1.8 + 2.6 * t.s)); w = 0.4 + a * 0.55; c = fade * 0.5; }
+            else { off = 0; w = t.hw * 0.8 + a * 0.3; c = Math.pow(1 - Math.min(1, a / 1.0), 1.6) * t.s * (i >= n ? 0 : 0.3); }
+            const cx = t.x + t.rx * off, cz = t.z + t.rz * off;
+            const ax = cx - t.rx * w, az = cz - t.rz * w, bx = cx + t.rx * w, bz = cz + t.rz * w;
+            W.pos[k * 3] = ax; W.pos[k * 3 + 1] = (c > 0.004 ? WaterSurface.heightAt(ax, az) : 0) + 0.08; W.pos[k * 3 + 2] = az;
+            W.pos[k * 3 + 3] = bx; W.pos[k * 3 + 4] = (c > 0.004 ? WaterSurface.heightAt(bx, bz) : 0) + 0.08; W.pos[k * 3 + 5] = bz;
+            W.uv[k * 2] = 0; W.uv[k * 2 + 1] = i * 0.22; W.uv[k * 2 + 2] = 1; W.uv[k * 2 + 3] = i * 0.22;
+            W.col[k * 3] = W.col[k * 3 + 1] = W.col[k * 3 + 2] = W.col[k * 3 + 3] = W.col[k * 3 + 4] = W.col[k * 3 + 5] = c;
+          }
+          const ga = W.m.geometry.attributes; ga.position.needsUpdate = true; ga.uv.needsUpdate = true; ga.color.needsUpdate = true;
+        });
       },
       clear() {
         if (this.life) this.life.fill(0);
-        this.rings.forEach((r) => scene.remove(r.m)); this.rings = [];
+        if (this.mlife) { this.mlife.fill(0); this.mpos.fill(-999); }
+        this.rings.forEach((r) => { r.life = 0; r.m.visible = false; });
+        this.trail = []; this.dripT = 0; this.lens = [];
+        if (this.wake) this.wake.forEach((W) => { W.m.visible = false; });
+        if (this.collar) this.collar.visible = false;
+        if (this.wings) this.wings.forEach((w) => { w.m.visible = false; });
       }
     };
 
@@ -18806,7 +19188,8 @@
             for (let i = 0; i < n; i++) {
               const side = (i % 2 ? 1 : -1) * (0.55 + Math.random() * 0.5);
               const back = 0.6 + Math.random() * 1.2;
-              const hex = Math.random() < 0.72 ? (Math.random() < 0.5 ? 0x4ade80 : 0x16a34a) : 0x8b6b3d;
+              // sand on the beach, grass and dirt elsewhere
+              const hex = env.distToWater < 55 ? (Math.random() < 0.6 ? 0xe7d7a8 : 0xcbb681) : (Math.random() < 0.72 ? (Math.random() < 0.5 ? 0x4ade80 : 0x16a34a) : 0x8b6b3d);
               this._tuft(app.px + cH * side - sH * back, 0.15, app.pz - sH * side - cH * back,
                 sH * spd * 0.25 + cH * side * (1.5 + Math.random() * 3), 3.2 + Math.random() * 3.6 + sNorm * 2.2, cH * spd * 0.25 - sH * side * (1.5 + Math.random() * 3),
                 hex, 0.8 + Math.random() * 0.9);
@@ -23270,17 +23653,18 @@
         if (y < -0.2 && !this.splashed) {
           this.splashed = true;
           const sx = b.x, sz = b.z;
-          FXPool.spawnBurst(sx, 0.4, sz, 0xbae6fd, 70);
-          FXPool.spawnBurst(sx, 1.2, sz, 0xffffff, 40);
+          // A monster-sized splash: three overlapping crowns of real spray, mist and spreading rings.
+          WaterSplashFX.burst(sx, sz, 1.6, this.dx * 0.4, this.dz * 0.4);
+          WaterSplashFX.burst(sx + this.dz * 2.5, sz - this.dx * 2.5, 1.4, 0, 0);
+          WaterSplashFX.burst(sx - this.dz * 2.5, sz + this.dx * 2.5, 1.4, 0, 0);
           FXPool.spawnShockwave(sx, 0.05, sz, 0x7dd3fc, 18);
-          FXPool.spawnShockwave(sx, 0.05, sz, 0xe0f2fe, 11);
-          SoundStudio.playSplash && SoundStudio.playSplash();
           SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.8, false);
           FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.6);
           SoundStudio.playMaleCommentary && SoundStudio.playMaleCommentary('bridge_ko', true);
           SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('bridge_ko');
         }
-        if (this.splashed) { y = Math.max(-9, y); if (Math.random() < 0.5) FXPool.spawnDriftPuff(b.x + (Math.random() - 0.5) * 4, 0.3, b.z + (Math.random() - 0.5) * 4, 0xe0f2fe); }
+        if (this.splashed) { y = Math.max(-9, y); if (Math.random() < 0.3) WaterSplashFX._ring(b.x + (Math.random() - 0.5) * 5, b.z + (Math.random() - 0.5) * 5, 1 + Math.random() * 1.5, 1.2, 4); }
+        WaterSplashFX.update(rawDt);
         b.x = this.x0 + this.dx * side; b.z = this.z0 + this.dz * side; b.y = y;
         b.mesh.position.set(b.x, y, b.z);
         // Tip over the railing toward the water.
@@ -24171,6 +24555,7 @@
         ctx.restore();
       }
 
+      WaterSplashFX.drawLens(ctx, cw.width, cw.height, 1 / 60);
       if (inWaterNow && app.mode === 'driving') {
         const wg = ctx.createLinearGradient(0, cw.height * 0.72, 0, cw.height);
         wg.addColorStop(0, 'rgba(6, 182, 212, 0)');
@@ -24895,9 +25280,7 @@
         }
         this.to = { x, z, h };
         this.FLY = Math.max(0.8, Math.min(1.8, 0.8 + Math.hypot(x - app.px, z - app.pz) / 150));  // longer trips fly a little slower
-        SoundStudio.playSplash();
-        FXPool.spawnShockwave(app.px, 0.1, app.pz, 0x7dd3fc, 7);
-        FXPool.spawnBurst(app.px, 0.6, app.pz, 0xe0f2fe, 30);
+        WaterSplashFX.burst(app.px, app.pz, 1.0, 0, 0);
         FXPool.addFloatingText(app.lang === 'en' ? '💦 SPLASH!' : '💦 풍덩!', '#7dd3fc');
         // Landing marker on the road.
         if (!this.ring) {
@@ -24912,10 +25295,12 @@
         this.t += dt;
         const pulse = 1 + Math.sin(this.t * 12) * 0.12;
         if (this.ring) { this.ring.scale.setScalar(pulse); this.ring.material.opacity = 0.6 + Math.sin(this.t * 12) * 0.3; }
+        WaterSplashFX.drive(dt, false); WaterSplashFX.update(dt);
         if (this.t < this.SINK) {
-          // Sink with bubbles.
+          // Sink: rings spread where it went down and bubbles break the surface.
           app.py = -this.t * 2.2;
-          if (Math.random() < 0.5) FXPool.spawnDriftPuff(this.from.x + (Math.random() - 0.5) * 2, 0.2, this.from.z + (Math.random() - 0.5) * 2, 0xe0f2fe);
+          if (Math.random() < 0.25) WaterSplashFX._ring(this.from.x + (Math.random() - 0.5) * 2, this.from.z + (Math.random() - 0.5) * 2, 0.4 + Math.random() * 0.5, 0.8, 1.6);
+          if (Math.random() < 0.5) WaterSplashFX._emit(this.from.x + (Math.random() - 0.5) * 1.6, 0.05, this.from.z + (Math.random() - 0.5) * 1.6, 0, 1.2 + Math.random(), 0, 0.3);
         } else {
           // Carried back along an arc to the road, turning to face along it.
           const k = Math.min(1, (this.t - this.SINK) / this.FLY), e = k * k * (3 - 2 * k);
@@ -25697,7 +26082,7 @@
           SoundStudio.playSplash && SoundStudio.playSplash();
           FXPool.addFloatingText(app.lang === 'en' ? '🌊 Back to the road!' : '🌊 도로로!', '#7dd3fc');
         }
-        for (let k = 0; k < 3; k++) FXPool.spawnDriftPuff(app.px - ux * 2, 0.3, app.pz - uz * 2, 0xe0f2fe);
+        if (Math.random() < 0.5) WaterSplashFX._puff(app.px - ux * 2, 0.5, app.pz - uz * 2, -ux * 2, 1.5, -uz * 2, 0.6);
       }
 
       if (app.damageSlowTimer > 0) app.damageSlowTimer = Math.max(0, app.damageSlowTimer - dt);
@@ -25738,29 +26123,46 @@
       }
 
       const inWaterSurface = !env.onBridge && env.waterDepth > 0.08 && app.py <= 0.25;
+      // 0 ankle deep (fords, the first metres from the bank) .. 1 hull deep
+      const waterDepthK = inWaterSurface ? Math.max(0, Math.min(1, (env.waterDepth - 0.08) / 1.0)) : 0;
+      const hullW = (mount.radius || 1.2) * 0.85, hullL = (mount.radius || 1.2) * 1.5;
       if (inWaterSurface && !app.wasInWater) {
-        WaterSplashFX.burst(app.px, app.pz, Math.min(1.6, Math.abs(app.speed) / 22 + Math.max(0, -PhysicsArena.vy) / 10));
-        FXPool.spawnBurst(app.px, 0.35, app.pz, 0xe0f2fe, 28);
-        FXPool.spawnShockwave(app.px, 0.1, app.pz, 0x67e8f9, 6.5);
+        // Hitting the water: a wall of spray, the nose digs in and the water takes a bite out of the speed.
+        const vIn = Math.abs(app.speed), fall = Math.max(0, -PhysicsArena.vy);
+        // (bouncing between a bank and the water must not fire a full splash every time)
+        const nowW = performance.now(), again = nowW - (app._splashAt || 0) < 1200;
+        app._splashAt = nowW;
+        const power = Math.min(1.6, (vIn / 22 + fall / 10) * (0.55 + 0.45 * waterDepthK)) * (again ? 0.3 : 1);
+        WaterSplashFX.burst(app.px, app.pz, power, Math.sin(app.heading) * Math.sign(app.speed || 1), Math.cos(app.heading) * Math.sign(app.speed || 1));
+        const skim = app.superDashTimer > 0 || app.hyperWarpTimer > 0;
+        if (app.mountId !== 'hippo' && !skim && vIn > 8) {
+          app.speed *= 1 - 0.3 * Math.min(1, vIn / 30) * (0.5 + 0.5 * waterDepthK);
+          PhysicsArena.suspPitchVel += 2.2 * Math.min(1, power);
+          PhysicsArena.squash = Math.max(PhysicsArena.squash, 0.12 + 0.12 * Math.min(1, power));
+        }
+        PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.25 + 0.3 * Math.min(1, power));
+        FeelFX.vibrate(power > 0.8 ? [0, 45, 25, 30] : 25);
         if (app.mountId === 'hippo') SoundStudio.playFemalePraise('drift');
       }
+      if (!inWaterSurface && app.wasInWater && PhysicsArena.grounded) {
+        // Climbing out: water pours off the mount and the tyres leave wet tracks for a moment.
+        WaterSplashFX.startDrip(1.6);
+        app._wetTrackT = 2.2;
+      }
+      if (app._wetTrackT > 0) {
+        app._wetTrackT -= dt;
+        if (!inWaterSurface && PhysicsArena.grounded && Math.abs(app.speed) > 3 && Math.random() < 0.6) FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x1e3a5f, 0.3 * Math.min(1, app._wetTrackT / 1.2));
+      }
       app.wasInWater = inWaterSurface;
-      WaterSplashFX.drive(rawDt, inWaterSurface, app.speed, app.heading);
+      WaterSplashFX.drive(rawDt, inWaterSurface, app.speed, app.heading, waterDepthK, hullW, hullL);
       WaterSplashFX.update(rawDt);
 
-      const targetSink = inWaterSurface ? (mount.waterSinkY || -0.55) : 0.0;
-      app.waterSubmergeOffset += (targetSink - app.waterSubmergeOffset) * Math.min(1, dt * 8.5);
+      // The deeper the water, the lower the mount rides in it.
+      const targetSink = inWaterSurface ? (-0.1 + ((mount.waterSinkY || -0.55) * 1.2 + 0.1) * (0.25 + 0.75 * waterDepthK)) : 0.0;
+      app.waterSubmergeOffset += (targetSink - app.waterSubmergeOffset) * Math.min(1, dt * (inWaterSurface ? 5.5 : 8.5));
 
-      if (playerWaterWakeGroup) {
-        playerWaterWakeGroup.visible = inWaterSurface;
-        if (inWaterSurface) {
-          playerWaterWakeGroup.position.set(app.px, 0.03, app.pz);
-          playerWaterWakeGroup.rotation.y = app.heading;
-          const rippleScale = (app.mountId === 'hippo' ? 1.28 : 0.95) + Math.sin(nowSec * 9.0) * 0.08;
-          playerWaterWakeGroup.userData.innerCollar.scale.setScalar(rippleScale);
-          playerWaterWakeGroup.userData.outerRipple.scale.setScalar(rippleScale * (1.05 + Math.cos(nowSec * 7.0) * 0.10));
-        }
-      }
+      // The old flat rings and wake wings are replaced by WaterSplashFX's collar and wake ribbons.
+      if (playerWaterWakeGroup) playerWaterWakeGroup.visible = false;
 
       const isHyperWarp = app.hyperWarpTimer > 0;
       const isSuperDash = isHyperWarp || app.superDashTimer > 0;
@@ -25785,7 +26187,9 @@
           maxKmh = Math.max(maxKmh, mount.shallowSwimKmh);
           penaltyText = tDict.aqua;
         } else {
-          maxKmh *= mount.shallowWaterMult;
+          // Ankle-deep water barely slows you; hull-deep water drags hard (a wheeled mount ploughs,
+          // it does not plane), so a short cut through deep water costs real time.
+          maxKmh *= 0.9 + (mount.shallowWaterMult * 0.74 - 0.9) * waterDepthK;
           if (!penaltyText) penaltyText = tDict.slow;
         }
       } else if (onIce) {
@@ -26149,10 +26553,27 @@
       }
 
       const moveFactor = Math.min(1.35, Math.abs(app.speed) / 9.5);
-      const swimBob = inWaterSurface ? (Math.sin(nowSec * 5.2) * 0.08) : 0;
+      // Afloat: the hull rides the waves that are drawn. It rises and falls with the surface under it and
+      // tips with its slope (eased, as a hull has weight), with a little chop on top at speed.
+      const wk = waterDepthK, chop = Math.min(1, Math.abs(app.speed) / 20);
+      let wavePitch = 0, waveRoll = 0, waveY = 0;
+      if (inWaterSurface) {
+        const fwX = Math.sin(app.heading), fwZ = Math.cos(app.heading), ride = 0.35 + 0.65 * wk;
+        const hC = WaterSurface.heightAt(app.px, app.pz);
+        const hF = WaterSurface.heightAt(app.px + fwX * hullL, app.pz + fwZ * hullL), hB = WaterSurface.heightAt(app.px - fwX * hullL, app.pz - fwZ * hullL);
+        const hR = WaterSurface.heightAt(app.px + fwZ * hullW, app.pz - fwX * hullW), hLft = WaterSurface.heightAt(app.px - fwZ * hullW, app.pz + fwX * hullW);
+        waveY = (hC + 0.04) * ride + Math.sin(nowSec * 7.3) * 0.025 * chop;
+        wavePitch = Math.max(-0.2, Math.min(0.2, Math.atan2(hB - hF, hullL * 2))) * ride - 0.03 * chop * wk + (app.mountId === 'hippo' ? -0.06 : 0);
+        waveRoll = Math.max(-0.22, Math.min(0.22, Math.atan2(hR - hLft, hullW * 2))) * ride;
+      }
+      const wEase = Math.min(1, dt * 6);
+      app._waveY = (app._waveY || 0) + (waveY - (app._waveY || 0)) * Math.min(1, dt * 16);   // heave follows closely; the tilt lags
+      app._wavePitch = (app._wavePitch || 0) + (wavePitch - (app._wavePitch || 0)) * wEase;
+      app._waveRoll = (app._waveRoll || 0) + (waveRoll - (app._waveRoll || 0)) * wEase;
+      const swimBob = app._waveY;
       let bobY = swimBob;
-      let pitch = PhysicsArena.suspPitch + (inWaterSurface && app.mountId === 'hippo' ? -0.06 : 0);
-      let roll = PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0) + MountSkills.dodgeRoll();
+      let pitch = PhysicsArena.suspPitch + app._wavePitch;
+      let roll = PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0) + MountSkills.dodgeRoll() + app._waveRoll;
       const extraYaw = (PhysicsArena.trickSpinActive ? PhysicsArena.trickSpinAngle : 0) + ((typeof MonsterKit !== 'undefined' && MonsterKit.spinYaw) || 0);
 
       if (app.mountId === 'car') {

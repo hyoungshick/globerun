@@ -2086,15 +2086,27 @@
         src.start(t); src.stop(t + 0.32);
       },
 
-      playSplash() {
+      // Water impact: a low thump of the hull hitting, a broad crash of water that falls in pitch,
+      // then a hiss of spray raining back down. power 0..1.6 (omitted: a medium splash).
+      playSplash(power) {
         if (!this.ready || this.muted || !this.sfxOn) return;
-        const t = this.ctx.currentTime;
-        const src = this.ctx.createBufferSource(); src.buffer = this.whiteBuf;
-        const flt = this.ctx.createBiquadFilter(); flt.type = 'bandpass';
-        flt.frequency.setValueAtTime(1250, t); flt.frequency.exponentialRampToValueAtTime(280, t + 0.48);
-        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.40, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.50);
-        src.connect(flt).connect(g).connect(this.sfxGain);
-        src.start(t); src.stop(t + 0.52);
+        const p = Math.max(0.25, Math.min(1.6, power === undefined ? 0.7 : power)), t = this.ctx.currentTime;
+        const noise = (type, f0, f1, q, g0, dur, delay) => {
+          const src = this.ctx.createBufferSource(); src.buffer = this.whiteBuf; src.loop = true;
+          const flt = this.ctx.createBiquadFilter(); flt.type = type; flt.Q.value = q;
+          const st = t + (delay || 0);
+          flt.frequency.setValueAtTime(f0, st); flt.frequency.exponentialRampToValueAtTime(f1, st + dur);
+          const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, st); g.gain.linearRampToValueAtTime(g0, st + 0.012); g.gain.exponentialRampToValueAtTime(0.001, st + dur);
+          src.connect(flt).connect(g).connect(this.sfxGain);
+          src.start(st); src.stop(st + dur + 0.02);
+        };
+        noise('lowpass', 2600 + p * 1400, 320, 0.7, 0.34 * Math.min(1.2, p + 0.2), 0.45 + p * 0.3);            // crash
+        noise('bandpass', 1300, 420, 1.1, 0.2 * p, 0.5);                                                         // body
+        noise('highpass', 5200, 3200, 0.5, 0.11 * p, 0.7 + p * 0.5, 0.12);                                       // spray coming down
+        const sub = this.ctx.createOscillator(); sub.type = 'sine';
+        sub.frequency.setValueAtTime(110, t); sub.frequency.exponentialRampToValueAtTime(42, t + 0.22);
+        const sg = this.ctx.createGain(); sg.gain.setValueAtTime(0.3 * Math.min(1, p), t); sg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+        sub.connect(sg).connect(this.sfxGain); sub.start(t); sub.stop(t + 0.28);
       },
 
       playBoostEmptyClick() {
