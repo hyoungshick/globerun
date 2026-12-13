@@ -131,6 +131,7 @@
         } catch (e) {}
         savePbRecords(true);
         syncWorldTourProgressUI();
+        if (app.mode === 'globe' && typeof pendingSpecialCity === 'function' && pendingSpecialCity()) focusGlobeOnCity(pendingSpecialCity(), false, true);
         renderCityChips();
         refreshLobbyBestLabel();
       },

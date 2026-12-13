@@ -1279,7 +1279,7 @@
             if (!blist) continue;
             for (let k = 0; k < blist.length; k++) {
               const bld = PhysicsArena.buildings[blist[k]];
-              if (Math.abs(b.x - bld.cx) < bld.hw + 3.2 && Math.abs(b.z - bld.cz) < bld.hd + 3.2) {
+              if (PhysicsArena.bldOverlap(bld, b.x, b.z, 3.2)) {
                 hitWall = true;
                 break;
               }
@@ -1810,7 +1810,19 @@
         world.placeSprites.push(sp);
 
         if (!isDriveThroughArch) {
-          PhysicsArena.registerBuildingBox(lx, lz, 13, 13, 45);
+          // Collide with the landmark's own footprint (turned with it), trimmed a little because
+          // towers taper and roofs overhang. Thin or tiny models keep the old 13 m block.
+          const yaw = built.group.rotation.y;
+          built.group.rotation.y = 0; built.group.updateMatrixWorld(true);
+          const lb = new THREE.Box3().setFromObject(built.group);
+          built.group.rotation.y = yaw; built.group.updateMatrixWorld(true);
+          let lw = (lb.max.x - lb.min.x) * 0.5 * 0.82, ld = (lb.max.z - lb.min.z) * 0.5 * 0.82;
+          if (!isFinite(lw) || !isFinite(ld) || lw < 6.5 || ld < 6.5 || lw > 70 || ld > 70) { lw = 6.5; ld = 6.5; }
+          const ocx = (lb.min.x + lb.max.x) * 0.5 - lx, ocz = (lb.min.z + lb.max.z) * 0.5 - lz;
+          const ccx = lx + ocx * Math.cos(yaw) + ocz * Math.sin(yaw), ccz = lz - ocx * Math.sin(yaw) + ocz * Math.cos(yaw);
+          const ext = Math.hypot(lw, ld);
+          PhysicsArena.registerBuildingBox(ccx, ccz, ext * 2, ext * 2, 45, yaw ? { yaw, lw, ld } : null);
+          if (!yaw) { const r = PhysicsArena.buildings[PhysicsArena.buildings.length - 1]; r.hw = lw; r.hd = ld; }
         }
       });
     }
@@ -1971,7 +1983,9 @@
           ]);
           bMesh.castShadow = true; bMesh.receiveShadow = true;
           cityWorldGroup.add(bMesh);
-          PhysicsArena.registerBuildingBox(cx, cz, bw * 0.64, bd * 0.64, bh);
+          // The collider is the real footprint, so the walls you see are the walls you hit.
+          const poly = []; pts2D.forEach((pt) => poly.push(pt.x, pt.z));
+          PhysicsArena.registerBuildingBox(cx, cz, bw, bd, bh, { poly });
           extrudedOsmBuildings++;
         });
       }
@@ -1987,7 +2001,7 @@
             : KenneyKayKitFactory.makeCommercialBuilding(b.w, b.d, b.h, b.seed);
           bObj.position.set(b.cx, 0, b.cz);
           cityWorldGroup.add(bObj);
-          PhysicsArena.registerBuildingBox(b.cx, b.cz, b.w * 0.72, b.d * 0.72, b.suburban ? 10 : b.h);
+          PhysicsArena.registerBuildingBox(b.cx, b.cz, b.w * 0.94, b.d * 0.94, b.suburban ? 10 : b.h);
         });
       }
 

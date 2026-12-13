@@ -672,7 +672,7 @@
       animation: creditsScroll 34s linear 1 forwards;
     }
     /* After the credits: a quiet thank-you, then back to the title screen. */
-    #endingThanks { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #020617; color: #f8fafc; opacity: 0; transition: opacity 2.2s ease; pointer-events: none; text-align: center; }
+    #endingThanks { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #000; color: #f8fafc; opacity: 0; transition: opacity 2.2s ease; pointer-events: none; text-align: center; }
     #endingThanks.on { opacity: 1; pointer-events: auto; }
     #endingThanks b { font: 400 54px/1.1 'Black Han Sans', sans-serif; letter-spacing: 0.12em; color: #fde68a; }
     #endingThanks span { font: 700 16px/1.5 sans-serif; color: #cbd5e1; letter-spacing: 0.08em; }
@@ -1623,7 +1623,7 @@
   <!-- ===================================================================== -->
   <!-- WINDOW 6: HERSOFT GRAND ENDING CINEMA & ROLLING CREDITS!              -->
   <!-- ===================================================================== -->
-  <div id="grandEndingCreditsModal" class="hidden fixed inset-0 z-50 bg-gradient-to-b from-slate-950 via-indigo-950/95 to-amber-950/90 backdrop-blur-md flex flex-col justify-between overflow-hidden p-4 sm:p-6">
+  <div id="grandEndingCreditsModal" class="hidden fixed inset-0 z-50 bg-black flex flex-col justify-between overflow-hidden p-4 sm:p-6">
     <!-- Top Champion Header -->
     <div class="relative z-10 flex items-center justify-between max-w-4xl w-full mx-auto pt-1">
       <div class="flex items-center gap-2.5">
@@ -1639,7 +1639,7 @@
     </div>
 
     <!-- Center Scrolling Credits Viewport -->
-    <div class="relative flex-1 my-4 max-w-2xl w-full mx-auto overflow-hidden rounded-3xl border-2 border-amber-300/45 bg-black/55 shadow-2xl flex items-center justify-center">
+    <div class="relative flex-1 my-4 max-w-2xl w-full mx-auto overflow-hidden flex items-center justify-center">
       <div id="creditsRollContainer" class="credits-roll-track w-full px-6 py-8 text-center space-y-7">
         <div class="space-y-2">
           <div class="text-xs font-arcade tracking-[0.3em] text-cyan-300">★ GRAND FINALE · ENDING CREDITS ★</div>
@@ -1649,14 +1649,14 @@
           <div class="text-sm font-bold text-amber-200/90">WORLD MONSTER CHASE TOUR</div>
         </div>
 
-        <div class="py-4 px-6 rounded-2xl bg-amber-500/10 border border-amber-300/40 space-y-1.5">
+        <div class="py-2 space-y-1.5">
           <div class="text-xs font-arcade tracking-[0.25em] text-amber-300">PRESENTED &amp; DEVELOPED BY</div>
           <div class="font-luxury font-black text-3xl sm:text-4xl text-white tracking-[0.22em] drop-shadow-[0_2px_12px_rgba(250,204,21,0.75)]">
             HERSOFT
           </div>
         </div>
 
-        <div class="py-4 px-6 rounded-2xl bg-cyan-500/10 border border-cyan-300/40 space-y-1.5">
+        <div class="py-2 space-y-1.5">
           <div class="text-xs font-arcade tracking-[0.22em] text-cyan-300">SOLO GAME DESIGNER &amp; DIRECTOR · 1인 기획자</div>
           <div class="font-luxury font-black text-2xl sm:text-3xl text-amber-200 tracking-wider">
             Hyoungshick Kim
@@ -8158,10 +8158,16 @@
         ReplayDirector.reset();
       },
 
-      registerBuildingBox(cx, cz, w, d, h) {
+      // A building collider. hw/hd are the world-axis half extents (used for the grid and quick
+      // checks). opt.poly is the real footprint ([x0, z0, x1, z1, ...] in world metres); opt.yaw
+      // turns a box (opt.lw/opt.ld are then its own half sizes).
+      registerBuildingBox(cx, cz, w, d, h, opt) {
         const idx = this.buildings.length;
         const hw = Math.max(2.5, w * 0.5), hd = Math.max(2.5, d * 0.5);
-        this.buildings.push({ cx, cz, hw, hd, h });
+        const rec = { cx, cz, hw, hd, h };
+        if (opt && opt.poly && opt.poly.length >= 6) rec.poly = opt.poly;
+        else if (opt && opt.yaw) { rec.yaw = opt.yaw; rec.lw = opt.lw; rec.ld = opt.ld; rec.cs = Math.cos(opt.yaw); rec.sn = Math.sin(opt.yaw); }
+        this.buildings.push(rec);
         const cell = 75;
         const minGx = Math.floor((cx - hw - 4) / cell), maxGx = Math.floor((cx + hw + 4) / cell);
         const minGz = Math.floor((cz - hd - 4) / cell), maxGz = Math.floor((cz + hd + 4) / cell);
@@ -8172,6 +8178,46 @@
             this.buildingGrid[k].push(idx);
           }
         }
+      },
+
+      // How far a circle of radius r at (x, z) overlaps building b: { nx, nz, pen } pointing out of
+      // the building, or null when they do not touch.
+      bldOverlap(b, x, z, r) {
+        if (Math.abs(x - b.cx) > b.hw + r || Math.abs(z - b.cz) > b.hd + r) return null;
+        if (b.poly) {
+          const P = b.poly, n = P.length >> 1;
+          let inside = false, best = Infinity, bx = 0, bz = 0;
+          for (let i = 0, j = n - 1; i < n; j = i++) {
+            const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+            if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi) inside = !inside;
+            const ex = xi - xj, ez = zi - zj, L2 = ex * ex + ez * ez || 1e-9;
+            const t = Math.max(0, Math.min(1, ((x - xj) * ex + (z - zj) * ez) / L2));
+            const qx = xj + ex * t, qz = zj + ez * t, dd = (x - qx) * (x - qx) + (z - qz) * (z - qz);
+            if (dd < best) { best = dd; bx = qx; bz = qz; }
+          }
+          const dist = Math.sqrt(best);
+          if (!inside && dist >= r) return null;
+          let nx = x - bx, nz = z - bz;
+          const l = Math.hypot(nx, nz);
+          if (l < 1e-4) { nx = x - b.cx; nz = z - b.cz; const l2 = Math.hypot(nx, nz) || 1; nx /= l2; nz /= l2; } else { nx /= l; nz /= l; }
+          if (inside) { nx = -nx; nz = -nz; return { nx, nz, pen: r + dist }; }
+          return { nx, nz, pen: r - dist };
+        }
+        let lx = x - b.cx, lz = z - b.cz, ew = b.hw, ed = b.hd, cs = 1, sn = 0;
+        if (b.yaw) { cs = b.cs; sn = b.sn; const tx = lx * cs - lz * sn, tz = lx * sn + lz * cs; lx = tx; lz = tz; ew = b.lw; ed = b.ld; }
+        // Rounded box: closest point on the box, then the circle against it.
+        const qx = Math.max(-ew, Math.min(ew, lx)), qz = Math.max(-ed, Math.min(ed, lz));
+        let nx, nz, pen;
+        if (qx === lx && qz === lz) {
+          const px = ew - Math.abs(lx), pz = ed - Math.abs(lz);
+          if (px < pz) { nx = lx >= 0 ? 1 : -1; nz = 0; pen = px + r; } else { nx = 0; nz = lz >= 0 ? 1 : -1; pen = pz + r; }
+        } else {
+          const dx = lx - qx, dz = lz - qz, dd = Math.hypot(dx, dz);
+          if (dd >= r) return null;
+          nx = dx / dd; nz = dz / dd; pen = r - dd;
+        }
+        if (b.yaw) { const wx = nx * cs + nz * sn, wz = -nx * sn + nz * cs; nx = wx; nz = wz; }
+        return { nx, nz, pen };
       },
 
       spawnSinglePropAt(parentGroup, px, pz, kindIdx) {
@@ -8899,10 +8945,13 @@
               app.px = b.x + ux * (bossHitR + 1.25);
               app.pz = b.z + uz * (bossHitR + 1.25);
               // Ramming costs the rammer a little too (not while invincible).
-              if (!isSuperDashHit && !MountSkills.ghosting() && RamCombo.count <= 1) this.chipHearts(0.25);  // chain links are free
+              // Not against the final boss: there the danger is its attacks, and you bounce off and ram again and again.
+              if (!isSuperDashHit && !MountSkills.ghosting() && RamCombo.count <= 1 && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) this.chipHearts(0.25);  // chain links are free
               // Keep pushing after a clean ram: the mount stays latched to the monster and grinds
               // it for a few rapid ticks ("drrrrk"), each one a small hit in the combo.
-              const grinding = b.hp > 0 && !isSuperDashHit;
+              // Not against the final boss: it barely moves, so the latch would pin the racer to its
+              // crawl speed and the ram would feel like hitting a wall. There you bounce off and come again.
+              const grinding = b.hp > 0 && !isSuperDashHit && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b);
               this.impVx = ux * (grinding ? 4.5 : 13.5);
               this.impVz = uz * (grinding ? 4.5 : 13.5);
               if (grinding) {
@@ -8913,7 +8962,8 @@
               this.squash = 0.28;
               // The rammer loses speed in proportion to the mass it hit (J / mP).
               const keep = Math.min(1.1, 0.7 + 0.3 * mP / (b._lastMass || 1));
-              app.speed *= (grinding ? 0.78 : 0.44) * keep;
+              const vsFinal = typeof FinalDuel !== 'undefined' && FinalDuel.b === b;
+              app.speed *= vsFinal ? 0.62 : (grinding ? 0.78 : 0.44) * keep;
               this.vx = Math.sin(app.heading) * app.speed;
               this.vz = Math.cos(app.heading) * app.speed;
 
@@ -9320,13 +9370,11 @@
             if (!list) continue;
             for (let k = 0; k < list.length; k++) {
               const b = this.buildings[list[k]];
-              const ex = b.hw + pRad, ez = b.hd + pRad;
-              const dx = app.px - b.cx, dz = app.pz - b.cz;
-              if (Math.abs(dx) < ex && Math.abs(dz) < ez && app.py < b.h) {
-                const penX = ex - Math.abs(dx), penZ = ez - Math.abs(dz);
-                let nx = 0, nz = 0;
-                if (penX < penZ) { nx = dx >= 0 ? 1 : -1; app.px = b.cx + nx * (ex + 0.08); }
-                else { nz = dz >= 0 ? 1 : -1; app.pz = b.cz + nz * (ez + 0.08); }
+              if (app.py >= b.h) continue;
+              const ov = this.bldOverlap(b, app.px, app.pz, pRad);
+              if (ov) {
+                const nx = ov.nx, nz = ov.nz;
+                app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
                 const vxCur = Math.sin(app.heading) * app.speed + this.impVx;
                 const vzCur = Math.cos(app.heading) * app.speed + this.impVz;
                 const vn = vxCur * nx + vzCur * nz;
@@ -11079,7 +11127,7 @@
             if (!blist) continue;
             for (let k = 0; k < blist.length; k++) {
               const bld = PhysicsArena.buildings[blist[k]];
-              if (Math.abs(b.x - bld.cx) < bld.hw + 3.2 && Math.abs(b.z - bld.cz) < bld.hd + 3.2) {
+              if (PhysicsArena.bldOverlap(bld, b.x, b.z, 3.2)) {
                 hitWall = true;
                 break;
               }
@@ -11610,7 +11658,19 @@
         world.placeSprites.push(sp);
 
         if (!isDriveThroughArch) {
-          PhysicsArena.registerBuildingBox(lx, lz, 13, 13, 45);
+          // Collide with the landmark's own footprint (turned with it), trimmed a little because
+          // towers taper and roofs overhang. Thin or tiny models keep the old 13 m block.
+          const yaw = built.group.rotation.y;
+          built.group.rotation.y = 0; built.group.updateMatrixWorld(true);
+          const lb = new THREE.Box3().setFromObject(built.group);
+          built.group.rotation.y = yaw; built.group.updateMatrixWorld(true);
+          let lw = (lb.max.x - lb.min.x) * 0.5 * 0.82, ld = (lb.max.z - lb.min.z) * 0.5 * 0.82;
+          if (!isFinite(lw) || !isFinite(ld) || lw < 6.5 || ld < 6.5 || lw > 70 || ld > 70) { lw = 6.5; ld = 6.5; }
+          const ocx = (lb.min.x + lb.max.x) * 0.5 - lx, ocz = (lb.min.z + lb.max.z) * 0.5 - lz;
+          const ccx = lx + ocx * Math.cos(yaw) + ocz * Math.sin(yaw), ccz = lz - ocx * Math.sin(yaw) + ocz * Math.cos(yaw);
+          const ext = Math.hypot(lw, ld);
+          PhysicsArena.registerBuildingBox(ccx, ccz, ext * 2, ext * 2, 45, yaw ? { yaw, lw, ld } : null);
+          if (!yaw) { const r = PhysicsArena.buildings[PhysicsArena.buildings.length - 1]; r.hw = lw; r.hd = ld; }
         }
       });
     }
@@ -11771,7 +11831,9 @@
           ]);
           bMesh.castShadow = true; bMesh.receiveShadow = true;
           cityWorldGroup.add(bMesh);
-          PhysicsArena.registerBuildingBox(cx, cz, bw * 0.64, bd * 0.64, bh);
+          // The collider is the real footprint, so the walls you see are the walls you hit.
+          const poly = []; pts2D.forEach((pt) => poly.push(pt.x, pt.z));
+          PhysicsArena.registerBuildingBox(cx, cz, bw, bd, bh, { poly });
           extrudedOsmBuildings++;
         });
       }
@@ -11787,7 +11849,7 @@
             : KenneyKayKitFactory.makeCommercialBuilding(b.w, b.d, b.h, b.seed);
           bObj.position.set(b.cx, 0, b.cz);
           cityWorldGroup.add(bObj);
-          PhysicsArena.registerBuildingBox(b.cx, b.cz, b.w * 0.72, b.d * 0.72, b.suburban ? 10 : b.h);
+          PhysicsArena.registerBuildingBox(b.cx, b.cz, b.w * 0.94, b.d * 0.94, b.suburban ? 10 : b.h);
         });
       }
 
@@ -13089,10 +13151,11 @@
     const DIFF_TIME_BONUS = 3.5;
 
     const StageDifficulty = {
-      // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
+      // Values were tuned with tools/qa/sim.py (scripted bot runs per stage). Raised in Dec 2026:
+      // players found it too easy, wins came with 15-25 s to spare.
       // Onboarding cushion that fades over the first three cities (it used to stop at once after
       // the second, which made the third city the hardest step of the early game).
-      early(step) { return [0.78, 0.86, 0.93][Math.max(0, step | 0)] || 1; },
+      early(step) { return [0.86, 0.92, 0.97][Math.max(0, step | 0)] || 1; },
       forStep(step) {
         const s = Math.max(0, step | 0);
         const k = Math.min(1, s / 12);
@@ -13107,11 +13170,11 @@
           yieldChance: 0.92 - 0.18 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(80 - 20 * ease),
-          bossHpMult: 0.88 + 0.17 * ease,
-          bossMoveCd: 11.5 - 5.0 * ease,
-          weaponCdMult: 1.45 - 0.18 * ease,
-          bossDodgeMult: 0.86 + 0.12 * ease,
-          bossSpeedMult: 0.85 + 0.12 * ease
+          bossHpMult: 1.0 + 0.2 * ease,
+          bossMoveCd: 9.5 - 4.5 * ease,
+          weaponCdMult: 1.25 - 0.2 * ease,
+          bossDodgeMult: 0.92 + 0.12 * ease,
+          bossSpeedMult: 0.89 + 0.12 * ease
         });
       },
       _cushion(a, d) {
@@ -17208,6 +17271,7 @@
         } catch (e) {}
         savePbRecords(true);
         syncWorldTourProgressUI();
+        if (app.mode === 'globe' && typeof pendingSpecialCity === 'function' && pendingSpecialCity()) focusGlobeOnCity(pendingSpecialCity(), false, true);
         renderCityChips();
         refreshLobbyBestLabel();
       },
@@ -20531,8 +20595,8 @@
     const FinalDuel = {
       b: null, form: 1, R: 112, cx: 0, cz: 0, pool: 0,
       FORMS: [
-        { hp: 300, move: 0.5, turn: 0.85, gap: [2.4, 3.4] },
-        { hp: 230, move: 0.64, turn: 1.15, gap: [1.6, 2.3] }   // the core car
+        { hp: 380, move: 0.58, turn: 0.95, gap: [1.8, 2.6] },
+        { hp: 260, move: 0.7, turn: 1.2, gap: [1.2, 1.8] }   // the core car
       ],
 
       // ---------------------------------------------------------------- standoff
@@ -20966,9 +21030,10 @@
         this.pool = Math.max(0, this.pool - dmg);
         const after = this.pool / F.hp;
         const big = Math.min(1, dmg / 60);
-        // Every hit: ice flies, the frame catches for an instant, glass cracks.
+        // Every hit: ice flies and glass cracks.
         this._shardBurst(hx, 2.4, hz, Math.round(8 + big * 14), 13 + big * 9, 0.7 + big * 0.5, ux, uz, this.form === 2);
-        PhysicsArena.hitStopTimer = Math.max(PhysicsArena.hitStopTimer, 0.06 + big * 0.07);
+        // No freeze frame: the whole game pausing on every ram reads as a stutter. The monster
+        // shudders (ImpactFeel) and the camera kicks instead.
         PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.45 + big * 0.35);
         if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_' + Math.floor(Math.random() * 3), { gain: 0.5 + big * 0.3, rate: 0.85 + Math.random() * 0.3 });
         const stage = (f) => (f <= 0 ? 4 : (f <= 0.25 ? 3 : (f <= 0.5 ? 2 : (f <= 0.75 ? 1 : 0))));
@@ -20987,7 +21052,6 @@
           }
           if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
           if (typeof SfxBank !== 'undefined') SfxBank.play('break_0', { gain: 0.8, rate: 0.8 });
-          PhysicsArena.hitStopTimer = Math.max(PhysicsArena.hitStopTimer, 0.26);
           FeelFX.flash = Math.max(FeelFX.flash, 0.3); FeelFX.flashColor.setHex(0xe0f2fe);
           FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.6);
           FeelFX.vibrate([0, 60, 30, 90]);
@@ -21266,7 +21330,7 @@
       // Picks the next attack: never the same one twice running, the second form has more.
       _pickAttack(d, hr) {
         const opts = [['charge', 3], ['spikes', 2], ['slam', d < hr + 48 ? 2.2 : 0.6]];
-        if (this.pool < this.FORMS[0].hp * 0.55) opts.push(['beam', d < hr + 70 ? 2.6 : 0.8], ['rain', 2.6]);
+        if (this.pool < this.FORMS[0].hp * 0.7) opts.push(['beam', d < hr + 70 ? 2.6 : 0.8], ['rain', 2.6]);
         const pool = opts.filter((o) => o[0] !== this.lastAtk);
         let r = Math.random() * pool.reduce((s, o) => s + o[1], 0);
         for (const o of pool) { r -= o[1]; if (r <= 0) return o[0]; }
@@ -21275,13 +21339,13 @@
 
       _startAttack(kind, b, d) {
         this.lastAtk = kind;
-        const f2 = this.pool < this.FORMS[0].hp * 0.55;   // the second half of the Titan fight is fiercer
+        const f2 = this.pool < this.FORMS[0].hp * 0.7;   // the second half of the Titan fight is fiercer
         if (b.life) b.life.anger = 1;
         if (kind === 'charge') {
           this.chain = f2 ? (this.enraged ? 3 : 2) : 1;
           this._startLunge(b, 0.95);
         } else if (kind === 'spikes') {
-          this._castPath(f2 ? 5 : 3);
+          this._castPath(f2 ? 6 : 4);
           this.state = 'cast'; this.st = 0.7;
           if (b.life) b.life.squashV += 5;
           this._say('🧊 얼음 가시!', '🧊 ICE SPIKES!', '#bae6fd'); this._tip('🔴 빨간 원 밖으로!', '🔴 Out of the red circles!', 1.6);
@@ -21299,7 +21363,7 @@
           HQVoice.say('duel_beam', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('laser_1', { gain: 0.5, rate: 0.5 });
         } else if (kind === 'rain') {
-          this._castRain(this.enraged ? 11 : 8);
+          this._castRain(this.enraged ? 13 : 10);
           this.state = 'cast'; this.st = 0.9;
           if (b.life) b.life.squashV += 6;
           this._tip('☄️ 빨간 원을 피해 계속 달려라!', '☄️ Keep moving, avoid the red circles!', 2.0);
@@ -21643,7 +21707,7 @@
           m.ring.material.opacity = armed ? 0.45 + 0.45 * Math.abs(Math.sin(m.t * 9)) : 0.25;
           if (m.t > 11) { this._popMine(i, true); continue; }
           if (armed && app.py < 1.5 && Math.hypot(app.px - m.x, app.pz - m.z) < 2.2 + pR) {
-            if (this._hurt(0.25, m.x, m.z, 10, 'mine')) { app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9); }
+            if (this._hurt(0.4, m.x, m.z, 10, 'mine')) { app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9); }
             this._popMine(i, true);
           }
         }
@@ -21678,11 +21742,11 @@
               this.wp = best; this.wpT = 3.5;
             }
             wantYaw = Math.atan2(this.wp.x - b.x, this.wp.z - b.z);
-            wantSpd = this.state === 'recover' ? cruise * 0.3 : cruise * (this.enraged ? 0.8 : 0.72);
+            wantSpd = this.state === 'recover' ? cruise * 0.3 : cruise * (this.enraged ? 0.82 : 0.75);
             // mines behind it
             this.mineCd -= dt;
             if (this.mineCd <= 0 && this.state === 'flee') {
-              this.mineCd = (this.enraged ? 2.3 : 3.2) + Math.random() * 0.8;
+              this.mineCd = (this.enraged ? 1.7 : 2.4) + Math.random() * 0.7;
               this._mine(b.x - Math.sin(b.yaw) * (this._carDim.hd + 2.5), b.z - Math.cos(b.yaw) * (this._carDim.hd + 2.5));
               HQVoice.say('duel_mine', { prio: 1, cd: 15000, maxDelay: 1000 });
             }
@@ -21709,9 +21773,9 @@
             }
           } else if (this.state === 'dash') {
             wantYaw = this.dashYaw; turnRate = 0.4; wantSpd = cruise * (this.enraged ? 1.55 : 1.45);
-            if (!this.lungeHit && d < b.hitR + (MOUNTS[app.mountId].radius || 1.25) + 0.6) { this.lungeHit = true; this._hurt(0.5, b.x, b.z, 28, 'ram'); }
+            if (!this.lungeHit && d < b.hitR + (MOUNTS[app.mountId].radius || 1.25) + 0.6) { this.lungeHit = true; this._hurt(0.75, b.x, b.z, 28, 'ram'); }
             if (this.st <= 0) {
-              this.turnCd = (this.enraged ? 3.8 : 4.8) + Math.random() * 1.5;
+              this.turnCd = (this.enraged ? 3.0 : 3.9) + Math.random() * 1.3;
               if (!this.lungeHit) {
                 this.state = 'recover'; this.st = 1.7; this.openBonus = true;
                 this._say('💫 빗나갔다! 빈틈이다, 지금!', '💫 MISSED! It is open, strike now!', '#fde047');
@@ -23571,12 +23635,25 @@
     // with a red X and it cannot be picked again.
     function isCityLocked(c) { return !!(c && app.clearedRegions[c.id]) && countClearedWorldRegions() < GLOBE_CITIES.length; }
     function firstOpenCity() { return GLOBE_CITIES.find((c) => !isCityLocked(c)) || GLOBE_CITIES[0]; }
+    // The stage that START will launch no matter which city is picked: the Antarctic final once
+    // every city is cleared, or the mandatory Titan escape. The lobby must show that stage, not
+    // a city the player cannot actually go to (it used to say Gwanghwamun and then fly to Antarctica).
+    function pendingSpecialCity() {
+      if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) return FINAL_CITY;
+      return SpecialStages.mandatory();
+    }
     function warnLockedCity(c) {
       SoundStudio.playBoostEmptyClick && SoundStudio.playBoostEmptyClick();
       if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `✖ ${getCityDisplayName(c)} is already cleared. Pick another city!` : `✖ ${getCityDisplayName(c)}은(는) 이미 격파한 도시입니다. 다른 도시를 고르세요!`);
     }
 
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
+      const must = pendingSpecialCity();
+      if (!allowProgrammatic && must && city.id !== must.id) {
+        SoundStudio.playBoostEmptyClick && SoundStudio.playBoostEmptyClick();
+        if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `${must.flag} ${getCityDisplayName(must)} comes first!` : `${must.flag} ${getCityDisplayName(must)}부터 통과해야 합니다!`);
+        city = must;
+      }
       if (!allowProgrammatic && isCityLocked(city)) { warnLockedCity(city); return; }
       if (allowProgrammatic && isCityLocked(city) && app.mode === 'globe') city = firstOpenCity();
       if (isRandomTourLocked() && !allowProgrammatic) {
@@ -23903,10 +23980,12 @@
       document.getElementById('drivingHud').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
       document.getElementById('globeLobbyUI').classList.remove('hidden');
-      if (isRandomTourLocked()) {
+      if (pendingSpecialCity()) {
+        focusGlobeOnCity(pendingSpecialCity(), false, true);
+      } else if (isRandomTourLocked()) {
         const lockedC = ensureLockedRandomRegion();
         focusGlobeOnCity(lockedC, false, true);
-      } else if (isCityLocked(app.activeCity)) {
+      } else if (isCityLocked(app.activeCity) || SpecialStages.isSpecial(app.activeCity)) {
         focusGlobeOnCity(firstOpenCity(), false, true);
       }
       renderCityChips();
@@ -25807,8 +25886,8 @@
             if (!bList) continue;
             for (let k = 0; k < bList.length; k++) {
               const bb = PhysicsArena.buildings[bList[k]];
-              if (Math.abs(lx - bb.cx) < bb.hw + 1.4 && Math.abs(lz - bb.cz) < bb.hd + 1.4) hitLeftBldg = true;
-              if (Math.abs(rx - bb.cx) < bb.hw + 1.4 && Math.abs(rz - bb.cz) < bb.hd + 1.4) hitRightBldg = true;
+              if (PhysicsArena.bldOverlap(bb, lx, lz, 1.4)) hitLeftBldg = true;
+              if (PhysicsArena.bldOverlap(bb, rx, rz, 1.4)) hitRightBldg = true;
             }
           }
         }
@@ -26302,7 +26381,9 @@
 
       initSmartHoverTooltipsAndTactileClicks();
       applyLanguageUI();
-      if (isRandomTourLocked()) {
+      if (pendingSpecialCity()) {
+        focusGlobeOnCity(pendingSpecialCity(), false, true);
+      } else if (isRandomTourLocked()) {
         focusGlobeOnCity(ensureLockedRandomRegion(), false, true);
       } else {
         focusGlobeOnCity(firstOpenCity(), false, true);
@@ -26492,7 +26573,8 @@
         if (AutoAdvance.target) { AutoAdvance.go(); return; }
         document.getElementById('stageFinishModal').classList.add('hidden');
         if (app.lastRunWon || isRandomTourLocked()) {
-          const randNext = ensureLockedRandomRegion();
+          // After the last city the next stage is the final (or the escape), never a random city.
+          const randNext = (app.lastRunWon && SpecialStages.pickNext()) || pendingSpecialCity() || ensureLockedRandomRegion();
           focusGlobeOnCity(randNext, false, true);
         }
         await launchDiveIntoCity();
