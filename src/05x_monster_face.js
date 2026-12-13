@@ -7,13 +7,14 @@
     // Eye positions were measured on each model from the front, in chassis space; the depth
     // is found by a ray onto the model so the parts sit on the face.
     const MonsterFace = {
-      // theme: eye centre x (mirrored), y and radius, chassis units
+      // theme: eye centre x (mirrored), y and radius, chassis units; 'draw' = the model has no eyes
+      // (the rhino truck), so cartoon eyes are drawn on its windscreen
       EYES: {
         joseon_hwacha: [0.38, 1.6, 0.11], busan_shark: [0.58, 1.33, 0.09], tokyo_mecha: [0.36, 0.77, 0.11],
         shanghai_dragon: [0.44, 1.32, 0.15], paris_clockwork: [0.84, 2.29, 0.36], london_siege: [0.85, 1.88, 0.2],
         nyc_bull: [0.69, 1.21, 0.19], rome_scythe: [0.52, 2.41, 0.17], sf_crawler: [0.45, 1.81, 0.2],
-        sg_merlion: [0.27, 1.55, 0.11], dubai_falcon: [0.53, 1.16, 0.12], cairo_scarab: [0.42, 2.14, 0.12],
-        cape_rhino: [0.62, 1.45, 0.13], rio_dragon: [0.34, 1.53, 0.09], sydney_roo: [0.51, 1.63, 0.14],
+        sg_merlion: [0.27, 1.55, 0.11], dubai_falcon: [0.49, 1.03, 0.16], cairo_scarab: [0.42, 2.14, 0.12, 'pale'],
+        cape_rhino: [0.48, 2.14, 0.22, 'draw'], rio_dragon: [0.34, 1.53, 0.09], sydney_roo: [0.51, 1.63, 0.14],
         tongyeong_turtle: [0.26, 2.95, 0.1]
       },
       tex: {},
@@ -68,7 +69,7 @@
         const theme = b.spec && b.spec.cityTheme, E = this.EYES[theme];
         if (!ch || !E || !ud.sculpted || !ch.userData.sculptMeshes || b.life.face) return;
         this._textures();
-        const [ex, ey, er] = E;
+        const [ex, ey, er, opt] = E; const draw = opt;
         // Depth of the face at each eye: a ray from in front of the model.
         b.mesh.updateMatrixWorld(true);
         const box = new THREE.Box3(); ch.userData.sculptMeshes.forEach((m) => box.expandByObject(m));
@@ -78,12 +79,14 @@
         const face = new THREE.Group(); face.name = 'monsterFace';
         const lidMat = new THREE.MeshBasicMaterial({ color: 0x15100e, side: THREE.DoubleSide, fog: false });
         const browMat = new THREE.MeshBasicMaterial({ color: 0x0b0b0b, fog: false });
+        let lum = 0.5;
         const eyes = [-1, 1].map((sd) => {
           const o = new THREE.Vector3(sd * ex, ey, boxL.max.z + 3).applyMatrix4(ch.matrixWorld);
           const d = new THREE.Vector3(0, 0, -1).transformDirection(ch.matrixWorld);
           rc.set(o, d);
           const hit = rc.intersectObjects(ch.userData.sculptMeshes, false)[0];
           const z = hit ? hit.point.clone().applyMatrix4(inv).z : boxL.max.z;
+          if (hit && sd === -1) lum = this._lum(hit, er);
           const g = new THREE.Group(); g.position.set(sd * ex, ey, z + er * 0.35);
           // lid: the part of the eye disc above a (tilting) line; rebuilt as it moves
           const N = 26, pos = new Float32Array((N + 3) * 3 * 3);
@@ -94,15 +97,39 @@
           const glow = this._sprite(this.tex.glow, true); glow.scale.setScalar(er * 3.2);
           const spiral = this._sprite(this.tex.spiral, false); spiral.scale.setScalar(er * 2.3);
           g.add(lid, brow, glow, spiral);
+          let pupil = null;
+          if (draw === 'draw') {
+            const white = new THREE.Mesh(new THREE.CircleGeometry(er, 24), new THREE.MeshBasicMaterial({ color: 0xfff7d6, fog: false, toneMapped: false }));
+            pupil = new THREE.Mesh(new THREE.CircleGeometry(er * 0.45, 18), new THREE.MeshBasicMaterial({ color: 0x0b0b0b, fog: false }));
+            white.position.z = -0.01; pupil.position.z = 0.0; lid.position.z = 0.01; white.renderOrder = 3; pupil.renderOrder = 3;
+            g.add(white, pupil);
+          }
           face.add(g);
-          return { sd, g, lid, pos, lg, brow, glow, spiral, cov: 0, ang: 0, bRot: 0, bY: 0, bOn: 0 };
+          return { sd, g, lid, pos, lg, brow, glow, spiral, pupil, cov: 0, ang: 0, bRot: 0, bY: 0, bOn: 0 };
         });
+        // Dark faces (the scarab, the rhino truck) get pale brows with a dark edge so they still read.
+        if (lum < 0.3 || draw === 'pale' || draw === 'draw') { browMat.color.setHex(0xe8edf5); eyes.forEach((e) => { const edge = new THREE.Mesh(e.brow.geometry, new THREE.MeshBasicMaterial({ color: 0x0b0b0b, fog: false })); edge.scale.set(1.12, 1.5, 0.8); edge.position.z = -0.02; e.brow.add(edge); }); }
         const emote = this._sprite(this.tex.anger, false);
         const top = new THREE.Vector3(0, boxL.max.y + 0.7, (boxL.max.z + boxL.min.z) * 0.5 + (boxL.max.z - boxL.min.z) * 0.15);
         const stars = [0, 1, 2].map(() => { const s = this._sprite(this.tex.star, false); face.add(s); return s; });
         face.add(emote);
         ch.add(face);
         b.life.face = { face, eyes, er, emote, stars, top, mood: '', moodT: 0, emoteT: 0, emoteKind: '', blinkT: 1 + Math.random() * 3, blink: 0, glowCol: new THREE.Color() };
+      },
+
+      // Brightness of the painted face around a ray hit (0 dark .. 1 light).
+      _lum(hit, er) {
+        try {
+          const m = hit.object.material, img = m && m.map && m.map.image, uv = hit.uv;
+          if (!img || !uv) return 0.5;
+          const c = this._lc || (this._lc = document.createElement('canvas')); c.width = 16; c.height = 16;
+          const g = c.getContext('2d');
+          const W = img.width, H = img.height, u = uv.x * W, v = (m.map.flipY === false ? uv.y : 1 - uv.y) * H;
+          g.drawImage(img, Math.max(0, u - 24), Math.max(0, v - 40), 48, 32, 0, 0, 16, 16);   // just above the eye
+          const d = g.getImageData(0, 0, 16, 16).data; let L = 0;
+          for (let i = 0; i < d.length; i += 4) L += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+          return L / 256;
+        } catch (e) { return 0.5; }
       },
 
       // Lid: the eye circle (radius R) cut by a line at height h (from -R to R) tilted by a.
@@ -180,6 +207,12 @@
           }
           e.glow.visible = glow > 0.02;
           if (e.glow.visible) { e.glow.material.color.setHex(gHex).multiplyScalar(Math.max(0, glow)); }
+          if (e.pupil) {
+            // drawn eyes follow the player a little
+            const dx = app.px - b.x, dz = app.pz - b.z, lat = Math.max(-1, Math.min(1, (dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw)) / 25));
+            e.pupil.position.x += (-lat * R * 0.35 - e.pupil.position.x) * k;
+            e.pupil.visible = mood !== 'dizzy';
+          }
           e.spiral.visible = mood === 'dizzy';
           if (e.spiral.visible) e.spiral.material.rotation = now * 9 * e.sd;
         });
