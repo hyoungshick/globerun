@@ -3707,7 +3707,7 @@
       let bobY = swimBob;
       let pitch = PhysicsArena.suspPitch + (inWaterSurface && app.mountId === 'hippo' ? -0.06 : 0);
       let roll = PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0) + MountSkills.dodgeRoll();
-      const extraYaw = PhysicsArena.trickSpinActive ? PhysicsArena.trickSpinAngle : 0;
+      const extraYaw = (PhysicsArena.trickSpinActive ? PhysicsArena.trickSpinAngle : 0) + ((typeof MonsterKit !== 'undefined' && MonsterKit.spinYaw) || 0);
 
       if (app.mountId === 'car') {
         const c = mountMeshes.car;

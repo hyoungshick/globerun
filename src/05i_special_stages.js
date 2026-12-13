@@ -211,13 +211,19 @@
       setup() {
         this.cleanup();
         this.got = 0; this.combo = 0; this.comboT = 0;
-        const mat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.7, metalness: 0.6, roughness: 0.25 });
-        const geo = new THREE.TorusGeometry(1.7, 0.2, 10, 28);
+        // Big, thick, polished gold rings: a gold matcap (bright streaks like a studio-lit metal
+        // toy, the same in any light and cheap on phones) plus a star glint that runs around each ring.
+        const R = this.RING_R, TUBE = this.RING_TUBE;
+        const mat = new THREE.MeshMatcapMaterial({ matcap: this._goldMatcap(), fog: false, toneMapped: false });
+        const geo = new THREE.TorusGeometry(R, TUBE, 18, 48);
+        const glintMat = new THREE.SpriteMaterial({ map: this._glintTex(), color: 0xfffbe6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
         const place = (x, z, y, yaw) => {
           const m = new THREE.Mesh(geo, mat);
           m.position.set(x, y, z); m.rotation.y = yaw;
+          const g = new THREE.Sprite(glintMat.clone());
+          g.scale.setScalar(1.6); m.add(g);
           cityWorldGroup.add(m);
-          this.rings.push({ mesh: m, x, y, z, got: false, spin: Math.random() * 6 });
+          this.rings.push({ mesh: m, glint: g, x, y, z, got: false, spin: Math.random() * 6 });
         };
         world.edges.forEach((e, k) => {
           if (e.len < 40 || e.name === 'Cross Straight') return;
@@ -226,21 +232,56 @@
           for (let i = 0; i < n; i++) {
             const t = 0.18 + (i / Math.max(1, n - 1)) * 0.64;
             const lat = Math.sin(i * 0.9 + k) * Math.min(3.2, e.halfW * 0.35);
-            place(e.ax + e.dx * t + e.nx * lat, e.az + e.dz * t + e.nz * lat, 1.9, yaw);
+            place(e.ax + e.dx * t + e.nx * lat, e.az + e.dz * t + e.nz * lat, R + TUBE + 0.15, yaw);
           }
         });
         // High rings right after each jump ramp.
         (OpeningActionGuide.pads || []).forEach((p) => {
           if (p.kind !== 'jump') return;
           const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-          place(p.x + fx * 12, p.z + fz * 12, 5.6, p.yaw);
-          place(p.x + fx * 20, p.z + fz * 20, 4.6, p.yaw);
+          place(p.x + fx * 12, p.z + fz * 12, 6.4, p.yaw);
+          place(p.x + fx * 20, p.z + fz * 20, 5.4, p.yaw);
         });
         this.total = this.rings.length;
         this.goal = Math.min(30, this.total);   // a fixed, clear target: 30 rings
         this.reached = false;
         BonusRunner.setHud(this._hudHtml());
       },
+      RING_R: 2.6, RING_TUBE: 0.5,
+      // Gold matcap: dark amber rim, warm gold body, a hot white highlight top-left and a second
+      // softer one low right, with a few bright bands like a reflected studio light.
+      _goldMatcap() {
+        if (this._mc) return this._mc;
+        const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+        const g = c.getContext('2d');
+        const base = g.createRadialGradient(S * 0.42, S * 0.38, S * 0.05, S * 0.5, S * 0.5, S * 0.5);
+        base.addColorStop(0, '#fff3b0'); base.addColorStop(0.28, '#f2c53d'); base.addColorStop(0.62, '#c8901a');
+        base.addColorStop(0.86, '#7a4d08'); base.addColorStop(1, '#3d2402');
+        g.fillStyle = base; g.fillRect(0, 0, S, S);
+        const spot = (x, y, r, a) => { const h = g.createRadialGradient(x, y, 0, x, y, r); h.addColorStop(0, `rgba(255,255,245,${a})`); h.addColorStop(1, 'rgba(255,250,220,0)'); g.fillStyle = h; g.fillRect(0, 0, S, S); };
+        spot(S * 0.33, S * 0.27, S * 0.2, 1); spot(S * 0.68, S * 0.74, S * 0.16, 0.55);
+        g.globalCompositeOperation = 'lighter';
+        [[0.18, 0.1], [0.46, 0.06], [0.6, 0.05]].forEach(([y, a]) => { g.fillStyle = `rgba(255,240,180,${a})`; g.beginPath(); g.ellipse(S * 0.5, S * y, S * 0.42, S * 0.035, -0.35, 0, Math.PI * 2); g.fill(); });
+        g.globalCompositeOperation = 'destination-in';
+        g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); g.fill();
+        return (this._mc = new THREE.CanvasTexture(c));
+      },
+      // Four-point star glint.
+      _glintTex() {
+        if (this._gt) return this._gt;
+        const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+        const g = c.getContext('2d'), m = S / 2;
+        const core = g.createRadialGradient(m, m, 0, m, m, m * 0.45); core.addColorStop(0, 'rgba(255,255,255,1)'); core.addColorStop(0.3, 'rgba(255,245,200,0.6)'); core.addColorStop(1, 'rgba(255,230,150,0)');
+        g.fillStyle = core; g.fillRect(0, 0, S, S);
+        g.fillStyle = 'rgba(255,255,240,0.95)';
+        [[m * 0.96, 3], [m * 0.6, 2]].forEach(([len, w], k) => {
+          g.save(); g.translate(m, m); g.rotate(k ? Math.PI / 4 : 0);
+          for (let i = 0; i < 2; i++) { g.rotate(Math.PI / 2 * i); g.beginPath(); g.moveTo(-len, 0); g.quadraticCurveTo(0, -w, len, 0); g.quadraticCurveTo(0, w, -len, 0); g.fill(); }
+          g.restore();
+        });
+        return (this._gt = new THREE.CanvasTexture(c));
+      },
+
       // Big counter: rings collected over the GOAL (reaching it wins a permanent extra heart).
       _hudHtml() {
         const en = app.lang === 'en';
@@ -274,7 +315,8 @@
         FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 36);
         FXPool.spawnBurst(r.x, r.y, r.z, 0xffffff, 18);
         FXPool.spawnShockwave(r.x, r.y, r.z, 0xfacc15, 5 + Math.min(4, c * 0.3));
-        if (r.mesh && r.mesh.material) { r.mesh.material = r.mesh.material.clone(); r.mesh.material.emissive.setHex(0xffffff); r.mesh.material.emissiveIntensity = 2.2; }
+        if (r.mesh && r.mesh.material) { r.mesh.material = r.mesh.material.clone(); r.mesh.material.color.setRGB(1.8, 1.7, 1.3); }
+        if (r.glint) { r.glint.material.opacity = 1; r.glint.scale.setScalar(4.5); }
         app.boostTimer = Math.max(app.boostTimer || 0, 0.35);
         app.speed = Math.min(app.speed + 1.5, (app.maxSpeed || 40) * 1.08);
         FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.06);
@@ -301,10 +343,19 @@
           }
           r.mesh.rotation.z = Math.sin(now * 2 + r.spin) * 0.15;
           r.mesh.position.y = r.y + Math.sin(now * 2.4 + r.spin) * 0.18;
+          if (r.glint) {
+            // The glint slides around the upper rim and flares now and then.
+            const a = 0.9 + Math.sin(now * 0.7 + r.spin) * 1.1, rr = this.RING_R + this.RING_TUBE * 0.6;
+            r.glint.position.set(Math.cos(a) * rr, Math.sin(a) * rr, this.RING_TUBE * 0.9);
+            const f = Math.pow(Math.max(0, Math.sin(now * 2.6 + r.spin * 3)), 6);
+            r.glint.material.opacity = 0.25 + 0.75 * f;
+            r.glint.material.rotation = now * 0.8 + r.spin;
+            r.glint.scale.setScalar(1.1 + 1.6 * f);
+          }
           if (!running) continue;
           const dx = app.px - r.x, dz = app.pz - r.z;
-          if (dx * dx + dz * dz > 10.5) continue;
-          if (Math.abs((app.py + 1.2) - r.y) > 2.3) continue;
+          if (dx * dx + dz * dz > 14) continue;
+          if (Math.abs((app.py + 1.2) - r.y) > this.RING_R + 0.2) continue;
           r.got = true; this.got++;
           this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;
           this._pickupFx(r);
