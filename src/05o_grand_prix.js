@@ -24,6 +24,7 @@
     }
 
     const GrandPrix = {
+      RIVAL_TOP: 1.0,
       active: false, line: null, segS: null, L: 0, racers: [], decor: null, lights: [],
       pIdx: 0, pLap: 0, pProg: 0, finished: false, place: 0, finishOrder: [], wrongT: 0, wallCd: 0, lastLapShown: 0,
 
@@ -42,7 +43,7 @@
           const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
           this.segS[i + 1] = this.segS[i] + l;
           this.tan.push({ x: dx / l, z: dz / l });
-          this.nrm.push({ x: dz / l, z: -dx / l });   // right-hand normal
+          this.nrm.push({ x: dz / l, z: -dx / l });   // left-hand normal (heading grows to the left)
         }
         this.L = this.segS[N];
         // Corner speed per node from the local radius, then braking zones backwards.
@@ -73,7 +74,7 @@
         let cur = null;
         for (let i = 0; i < N; i++) {
           const t0 = this.tan[i], t1 = this.tan[(i + 1) % N], n0 = this.nrm[i];
-          const turn = Math.atan2(t1.x * n0.x + t1.z * n0.z, t1.x * t0.x + t1.z * t0.z);   // + is right
+          const turn = Math.atan2(t1.x * n0.x + t1.z * n0.z, t1.x * t0.x + t1.z * t0.z);   // + is left (nrm points left: heading grows to the left)
           const ds = this.segS[i + 1] - this.segS[i];
           const k = turn / Math.max(1, ds);
           const sign = Math.abs(k) > 0.0045 ? Math.sign(k) : 0;
@@ -92,7 +93,7 @@
           const a = merged[merged.length - 1], b = merged[0];
           if (a.dir === b.dir && b.s + this.L - a.e < 30) { b.s = a.s - this.L; b.turn += a.turn; b.kMax = Math.max(a.kMax, b.kMax); merged.pop(); }
         }
-        return merged.filter((c) => Math.abs(c.turn) > 0.45).map((c) => ({ s: c.s, e: c.e, right: c.dir > 0, turn: c.turn, kMax: c.kMax, sharp: Math.abs(c.turn) > 1.5 || c.kMax > 1 / 78 }));
+        return merged.filter((c) => Math.abs(c.turn) > 0.45).map((c) => ({ s: c.s, e: c.e, right: c.dir < 0, turn: c.turn, kMax: c.kMax, sharp: Math.abs(c.turn) > 1.5 || c.kMax > 1 / 78 }));
       },
 
       // Point on the line at distance s (wraps), plus lateral offset.
@@ -216,7 +217,8 @@
         let tyres = 0;
         for (let i = 0; i < N && tyres < 60; i++) {
           if (this.curv[i] < 1 / 40) continue;
-          const sideOut = Math.sign(this._turnSign(i)) || 1;
+          // _turnSign < 0 is a left turn; nrm points left, so the outside is -nrm for a left turn.
+          const sideOut = -(Math.sign(this._turnSign(i)) || 1);
           for (let h = 0; h < 3; h++) {
             const t = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.28, 6, 12), tyreMat);
             const p = this._at(this.segS[i], -sideOut * (GP_HALF_W + 4.2));
@@ -400,22 +402,25 @@
           // Speed: the slower of the corner here and the corner ahead, scaled to the player's mount.
           const scale = ref / 70;
           let want = Math.min(here.vmax, look.vmax) * scale * r.skill;
-          want = Math.min(want, ref * 1.1 * r.skill);
+          // On a straight a rival tops out a little under the player's own cruising speed (the best of
+          // them at 97%), so flat out you hold your place or gain; dashes and cleaner corners win races.
+          const cruise = ref * CRUISE_SPEED_MULT;
+          want = Math.min(want, cruise * Math.min(1, r.skill) * this.RIVAL_TOP);
           // Nitro bursts: every rival fires one now and then (flames out the back).
           r.nitroCd = (r.nitroCd == null ? 4 + Math.random() * 6 : r.nitroCd) - dt;
           if (r.nitroCd <= 0) { r.nitroCd = 7 + Math.random() * 6; r.nitroT = 1.6; }
+          if (r.mesh.userData.nitroBlueMat) r.mesh.userData.nitroBlueMat.opacity = r.nitroT > 0 ? 1 : 0;
           if (r.nitroT > 0) {
-            r.nitroT -= dt; want *= 1.25;
+            r.nitroT -= dt; want *= 1.12;
             if (Math.random() < 0.7) FXPool.spawnDriftPuff(r.x - Math.sin(r.yaw) * 3.2, 0.8, r.z - Math.cos(r.yaw) * 3.2, 0xfb923c);
           }
           // Keep the race tight: rivals never let the player get away, and ease off only when far ahead.
           const gap = r.s - this.pProg;
           if (gap > 120) want *= 0.9;
-          else if (gap < -120) want *= 1.3;
-          else if (gap < -50) want *= 1.18;
-          else if (gap < -15) want *= 1.08;
+          else if (gap < -150) want *= 1.15;
+          else if (gap < -70) want *= 1.07;
           if (this.finished) want *= 0.85;
-          const acc = want > r.v ? 13 : 24;
+          const acc = want > r.v ? 10 : 24;
           r.v += Math.max(-acc * dt, Math.min(acc * dt, want - r.v));
           // Side by side with the player: lean into them (a shove, never hearts).
           const pds = this.pProg - r.s, plat = (this.pLat || 0) - r.lat;
