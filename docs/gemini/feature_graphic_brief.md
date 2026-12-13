@@ -15,7 +15,7 @@ One look should say: real world cities, rebuilt from real maps, running on their
   3. London in a downpour or Tokyo at noon: Big Ben or Tokyo Tower, clear contrast with slice 1.
 - Each slice shows a city block seen from slightly above, like a 3D map: real street grid, toy-like low-poly buildings, landmark in the back.
 - A small local-time chip in the corner of each slice (e.g. "SEOUL 21:40 🌧", "PARIS 18:10 ☀", "LONDON 13:05 🌧"). Small, not dominant.
-- Center: the hero (light-blue fennec fox with brass racing goggles, determined but cute, red open roadster with white stripe) drifting toward the right with speed lines and sparks.
+- Center: the hero (pale sky-blue fennec fox with gold goggles and an orange striped scarf, sheet 17b) in the in-game modern red sports roadster (sheet 17, not a classic Cobra) drifting toward the right with speed lines and sparks.
 - Around: 3 or 4 landmark monsters fleeing and smashing debris, drawn to match the new in-game models in `docs/gemini/refs/`
   (one per slice if possible): the white-tiger pavilion wagon (`monster_seoul.png`) in Seoul, the navy-and-brass
   clockwork dome with yellow porthole eyes (`monster_paris.png`) in Paris, the red double-decker bus with Big Ben on
