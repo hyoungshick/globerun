@@ -57,3 +57,15 @@ splashes. Bright and saturated.
 | gp2 | 호랑이 마차와 상어 차 위에 작은 동물이 타고 있음 | 동물 운전자를 빼고 시트와 같은 모습으로. 여우와 빨간 차는 지금 그대로 | 01, 02, 03, 07, 17, 17b |
 | gp3 | 몬스터 위에 작은 운전자 | 운전자를 빼고 시트와 같은 모습으로. 여우와 빨간 차는 지금 그대로 | 01, 02, 03, 07, 17, 17b |
 | ed2 | 파리 몬스터가 남색 공 로봇, 런던 버스에 시계탑 없음 | 세 칸 구성 유지, 평화로운 분위기. 각 몬스터(01, 05, 06)는 작아지고 순해진 모습으로 랜드마크 앞에 서 있고 사람들이 반김. 모양은 시트 그대로 | 01, 05, 06 |
+
+## 3차 요청 (대표 이미지 런던 구역만)
+
+2차 결과는 대부분 좋습니다. 대표 이미지 런던 구역에만 빅벤 모양 시계탑이 두 개 남아 있습니다
+(버스 뒤 가운데 하나, 오른쪽 하나). `docs/store/feature_graphic_bg.png`만 고쳐 주세요.
+
+```
+Edit only the London slice of this 1024x500 banner and keep everything else pixel-identical.
+Remove the left/middle clock tower standing behind the bus so that only ONE full-size Big Ben
+remains (the tall one on the right). Put the bus's own small clock tower on its roof next to the
+cannon, as in sheet 06, so the bus matches the in-game model. No text.
+```
