@@ -655,6 +655,7 @@
         this.pull = null;
         this.cv = 0; this.cvx = 0; this.cvz = 0; this.mineCd = 2.2; this.turnCd = 4.5; this.wp = null; this.state = 'flee';
         this._tip('🚗 빙하의 심장을 쫓아 들이받아라!', '🚗 Chase the Heart and ram it!', 2.6);
+        HQVoice.say('duel_core', { prio: 2, cd: 0, maxDelay: 1500 });
         b.finalPhase = 3; b.isTransformed = true;
         // Thrown clear by the blast, facing it, a moment of safety, and straight back in.
         const d = this._dims(b), out = 30;
@@ -1165,6 +1166,7 @@
             if (this.mineCd <= 0 && this.state === 'flee') {
               this.mineCd = (this.enraged ? 2.3 : 3.2) + Math.random() * 0.8;
               this._mine(b.x - Math.sin(b.yaw) * (this._carDim.hd + 2.5), b.z - Math.cos(b.yaw) * (this._carDim.hd + 2.5));
+              HQVoice.say('duel_mine', { prio: 1, cd: 15000, maxDelay: 1000 });
             }
             this.turnCd -= dt;
             if (this.turnCd <= 0 && this.state === 'flee' && d > 14 && d < 95) {
@@ -1172,7 +1174,7 @@
               if (!this.aimLine) this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
               this.aimLine.scale.x = this._carDim.hw * 2.4; cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
               this._tip('⬅ 돌아서 돌진한다! 빨간 선에서 비켜라 ➡', '⬅ It turns to charge! Off the red line ➡', 1.4);
-              HQVoice.say('duel_charge', { prio: 1, cd: 9000 });
+              HQVoice.say('duel_turn', { prio: 1, cd: 9000 });
               if (typeof SfxBank !== 'undefined') SfxBank.play('laser_0', { gain: 0.4, rate: 0.6 });
             }
           } else if (this.state === 'spin') {
