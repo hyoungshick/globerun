@@ -2619,6 +2619,14 @@
         });
       }
 
+      if (app.mode === 'gpPodium') {
+        GrandPrix.updateCeremony(rawDt);
+        FXPool.update(rawDt, 0);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
+      }
+
       if (app.mode === 'bridgeFallCam') {
         BridgeFallFX.update(rawDt);
         RainFX.update(rawDt);

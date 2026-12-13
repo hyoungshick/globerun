@@ -605,6 +605,15 @@
     #gpTurn.on { display: flex; }
     #gpTurn .t-arr { display: flex; font-size: clamp(54px, 9vw, 88px); line-height: 1; }
     #gpTurn .t-arr svg { fill: #fde047; stroke: #713f12; stroke-width: 5; stroke-linejoin: round; filter: drop-shadow(0 0 10px rgba(250,204,21,.8)); }
+    #gpPodium { display: none; position: fixed; left: 50%; top: 5%; transform: translateX(-50%); z-index: 40; text-align: center; pointer-events: none; font-family: 'Black Han Sans', sans-serif; }
+    #gpPodium.on { display: block; animation: gppIn .5s cubic-bezier(.2,1.4,.4,1) both; }
+    @keyframes gppIn { from { transform: translateX(-50%) scale(.4); opacity: 0; } }
+    #gpPodium .gpp-place { font-size: clamp(34px, 7vw, 64px); color: #fff; text-shadow: 0 4px 0 #1e1b4b, 0 0 18px rgba(96,165,250,.8); letter-spacing: .04em; }
+    #gpPodium .gpp-place.win { color: #fde047; text-shadow: 0 4px 0 #713f12, 0 0 22px rgba(250,204,21,.95); }
+    #gpPodium .gpp-list { margin-top: 6px; display: inline-flex; gap: 10px; background: rgba(15,23,42,.72); border: 2px solid rgba(250,204,21,.6); border-radius: 14px; padding: 6px 14px; font-size: clamp(13px, 2.4vw, 18px); color: #e2e8f0; }
+    #gpPodium .gpp-list > div { white-space: nowrap; }
+    #gpPodium .gpp-list .me { color: #fde047; }
+    #gpPodium .gpp-skip { margin-top: 6px; font: 700 12px/1 sans-serif; color: rgba(255,255,255,.7); letter-spacing: .15em; }
     #gpTurn .t-lab { font-size: clamp(20px, 3.4vw, 30px); color: #fff; background: rgba(15,23,42,.72); padding: 4px 14px; border-radius: 12px; border: 3px solid #fde047; }
     #gpTurn.sharp .t-arr svg { fill: #f87171; stroke: #7f1d1d; filter: drop-shadow(0 0 12px rgba(239,68,68,.95)); }
     #gpTurn.sharp .t-lab { border-color: #f87171; }
@@ -17650,6 +17659,8 @@
       finish(success) {
         const st = this.active;
         if (!st) return;
+        // A stage with a ceremony (the Grand Prix podium) plays it first, then comes back here.
+        if (st.ceremony && !st.ceremonyDone) { app.mode = 'gpPodium'; st.ceremony(() => { app.mode = 'driving'; this.finish(success); }); return; }
         this.active = null; this.phase = 'off';
         app.mode = 'stageClear'; app.lastRunWon = !!success; app.speed = 0;
         document.body.classList.remove('phase-bonus');
@@ -20134,6 +20145,10 @@
       RIVAL_TOP: 1.0,
       active: false, line: null, segS: null, L: 0, racers: [], decor: null, lights: [],
       pIdx: 0, pLap: 0, pProg: 0, finished: false, place: 0, finishOrder: [], wrongT: 0, wallCd: 0, lastLapShown: 0,
+      // The ace: the fastest monster on the grid starts on pole and on the straights it is a touch
+      // quicker than you at full throttle, so you need dashes, slipstream and clean corners to beat it.
+      ACE_TOP: 1.02, ACE_SKILL: 1.03,
+      ace: null, piles: [], pileCd: 0, dropCd: 3, aceSaid: '',
 
       subtitle() { return app.lang === 'en' ? 'MONSTER GRAND PRIX · 3 laps, finish first!' : '몬스터 그랑프리 · 3바퀴, 1등으로 들어와라!'; },
       introSound() { if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.35, rate: 0.9 }); },
@@ -20360,6 +20375,13 @@
         const playerSlot = 2;
         this.racers = [];
         const rivals = this._pickRivals();
+        // The ace goes on pole: a speed-type monster if one is on the grid, else the first rival.
+        const aceIdx = Math.max(0, rivals.findIndex((c) => { const t = MonsterKit.profile(c.boss); return t && t.type === 'speed'; }));
+        rivals.unshift(rivals.splice(aceIdx, 1)[0]);
+        this.piles.forEach((pl) => { if (pl.mesh.parent) pl.mesh.parent.remove(pl.mesh); });
+        this.piles = []; this.pileCd = 0; this.dropCd = 6; this.aceSaid = ''; this.ceremonyDone = false;
+        MonsterKit.hazards.forEach((h) => { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); if (h.ring && h.ring.parent) h.ring.parent.remove(h.ring); });
+        MonsterKit.hazards = [];
         let ri = 0;
         slots.forEach((slot, idx) => {
           if (idx === playerSlot) return;
@@ -20371,8 +20393,10 @@
           mesh.scale.multiplyScalar(5.2 / Math.max(1, sz.z, sz.x));
           cityWorldGroup.add(mesh);
           const p = this._at(slot.s, slot.lat);
-          const r = { city, mesh, spec: city.boss, s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, skill: [1.06, 1.03, 1.0, 0.97, 0.94][ri - 1] || 0.98, x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i };
+          const isAce = ri === 1;
+          const r = { city, mesh, spec: city.boss, s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, skill: isAce ? this.ACE_SKILL : ([1.03, 1.0, 0.97, 0.94][ri - 2] || 0.96), x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i, ace: isAce, dropCd: 8 + ri * 2.5, spinT: 0, spinYaw: 0 };
           mesh.position.set(p.x, 0.04, p.z); mesh.rotation.y = p.yaw;
+          if (isAce) { this.ace = r; r.tag = this._aceTag(); mesh.add(r.tag); r.tag.position.set(0, Math.max(4, sz.y * 5.2 / Math.max(1, sz.z, sz.x)) / mesh.scale.y + 2 / mesh.scale.y, 0); r.tag.scale.multiplyScalar(1 / mesh.scale.y); }
           try { BossLife.attach(r); } catch (e) { r.life = null; }
           this.racers.push(r);
         });
@@ -20402,7 +20426,7 @@
         this._trackPlayer(dt, running);
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         this.racers.forEach((r) => this._driveRacer(r, dt, running, ref, now));
-        if (running) this._ranking();
+        if (running) { this._ranking(); this._hazards(dt); this._aceTalk(); }
         this._cornerGuide(running);
         if (this.crowd && Math.random() < 0.3) this.crowd.position.y = Math.abs(Math.sin(now * 9)) * 0.12;
         BonusRunner.setHud(this._hudHtml(), this.wrongT > 1.2);
@@ -20432,7 +20456,8 @@
           for (let i = 0; i < nCh; i++) { const x = i * 46; poly += right ? `<polygon points="${x},0 ${x + 22},0 ${x + 52},40 ${x + 22},80 ${x},80 ${x + 30},40"/>` : `<polygon points="${x + 52},0 ${x + 30},0 ${x},40 ${x + 30},80 ${x + 52},80 ${x + 22},40"/>`; }
           const arrows = `<svg viewBox="-4 -4 ${w + 14} 88" height="1em">${poly}</svg>`;
           const label = sharp ? (en ? (right ? 'SHARP RIGHT' : 'SHARP LEFT') : (right ? '급 오른쪽' : '급 왼쪽')) : (en ? (right ? 'RIGHT' : 'LEFT') : (right ? '오른쪽 커브' : '왼쪽 커브'));
-          el.innerHTML = right ? `<span class="t-lab">${label}</span><span class="t-arr">${arrows}</span>` : `<span class="t-arr">${arrows}</span><span class="t-lab">${label}</span>`;
+          // Arrows only: the shape, colour and count already say which way and how sharp.
+          el.innerHTML = `<span class="t-arr">${arrows}</span>`; el.setAttribute('aria-label', label);
           if (sharp && typeof SoundStudio !== 'undefined' && SoundStudio.playUiTick) SoundStudio.playUiTick();
         }
         el.className = 'on ' + (sharp ? 'sharp' : 'mild') + (dist < 50 ? ' near' : '');
@@ -20454,14 +20479,16 @@
         if (lap > this.lastLapShown && lap >= 2 && lap <= GP_LAPS) {
           this.lastLapShown = lap;
           const en = app.lang === 'en';
-          FirstRun.callout(lap === GP_LAPS ? (en ? 'FINAL LAP!' : '마지막 바퀴!') : `LAP ${lap}/${GP_LAPS}`, '', lap === GP_LAPS ? '#f97316' : '#facc15');
+          // From lap 2 crashed debris lies on the straights; the final lap gets more of it.
+          this._spawnPiles(lap === GP_LAPS ? 3 : 3, lap);
+          FirstRun.callout(lap === GP_LAPS ? (en ? 'FINAL LAP!' : '마지막 바퀴!') : `LAP ${lap}/${GP_LAPS}`, en ? '⚠ Debris on the track!' : '⚠ 코스에 잔해가 떨어졌다!', lap === GP_LAPS ? '#f97316' : '#facc15');
           SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
         }
         if (this.pProg >= GP_LAPS * this.L) {
           this.finished = true;
           this.finishOrder.push('player');
           this.place = this.finishOrder.length;
-          setTimeout(() => { if (BonusRunner.active === this) BonusRunner.finish(true); }, 900);
+          setTimeout(() => { if (BonusRunner.active === this) BonusRunner.finish(true); }, 1400);
         }
       },
 
@@ -20483,6 +20510,28 @@
             FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.25);
           }
         }
+        // Debris piles: a hard knock, a big loss of speed and a twitch of the wheel. No hearts.
+        if (this.pileCd > 0) this.pileCd -= dt;
+        const pRad = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
+        this.piles.forEach((pl) => {
+          const dx = app.px - pl.x, dz = app.pz - pl.z, d = Math.hypot(dx, dz), R = pl.r + pRad;
+          if (d < R && d > 0.01 && app.py < 1.4) {
+            const ux = dx / d, uz = dz / d;
+            app.px = pl.x + ux * R; app.pz = pl.z + uz * R;
+            if (this.pileCd <= 0 && Math.abs(app.speed) > 6) {
+              this.pileCd = 0.8;
+              app.speed *= 0.45; PhysicsArena.yawSpinVel = (PhysicsArena.yawSpinVel || 0) + (Math.random() < 0.5 ? -1 : 1) * 2.2;
+              PhysicsArena.impVx = ux * 7; PhysicsArena.impVz = uz * 7;
+              FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(pl.x, 1, pl.z, 0xdc2626, 0xf8fafc, 14);
+              SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.9, false);
+              PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.6);
+              FeelFX.vibrate && FeelFX.vibrate([0, 50, 30, 40]);
+              FXPool.addFloatingText(app.lang === 'en' ? '💥 HIT THE DEBRIS!' : '💥 잔해에 부딪혔다!', '#fca5a5');
+              pl.hitT = 0.4;
+            }
+          }
+          if (pl.hitT > 0) { pl.hitT -= dt; pl.mesh.rotation.z = Math.sin(pl.hitT * 60) * 0.06 * pl.hitT; }
+        });
         // Contact with rivals: shove apart, trade a little speed, no damage.
         this.racers.forEach((r) => {
           const dx = app.px - r.x, dz = app.pz - r.z, d = Math.hypot(dx, dz);
@@ -20512,7 +20561,9 @@
           // On a straight a rival tops out a little under the player's own cruising speed (the best of
           // them at 97%), so flat out you hold your place or gain; dashes and cleaner corners win races.
           const cruise = ref * CRUISE_SPEED_MULT;
-          want = Math.min(want, cruise * Math.min(1, r.skill) * this.RIVAL_TOP);
+          want = Math.min(want, cruise * (r.ace ? this.ACE_TOP : Math.min(1, r.skill) * this.RIVAL_TOP));
+          // spun out on a peel or oil: brakes hard for a moment
+          if (r.spinT > 0) { r.spinT -= dt; want *= 0.35; r.spinYaw += dt * 11 * (r.spinDir || 1); if (r.spinT <= 0) r.spinYaw = 0; }
           // Nitro bursts: every rival fires one now and then (flames out the back).
           r.nitroCd = (r.nitroCd == null ? 4 + Math.random() * 6 : r.nitroCd) - dt;
           if (r.nitroCd <= 0) { r.nitroCd = 7 + Math.random() * 6; r.nitroT = 1.6; }
@@ -20523,6 +20574,13 @@
           }
           // Keep the race tight: rivals never let the player get away, and ease off only when far ahead.
           const gap = r.s - this.pProg;
+          // The ace is the real rival: it hangs on to a dashing player instead of fading, so the lead
+          // keeps changing hands. Behind, it opens up (more the further back it is); well ahead it eases.
+          if (r.ace) {
+            if (gap < -12) want = Math.max(want, Math.min(here.vmax, look.vmax) * scale) * (gap < -60 ? 1.2 : 1.1);
+            else if (gap > 10) want *= gap > 40 ? 0.93 : 0.97;
+            if (gap < -12 && r.nitroCd > 2.5 && Math.random() < dt * 0.25) r.nitroCd = 0;
+          }
           if (gap > 120) want *= 0.9;
           else if (gap < -150) want *= 1.15;
           else if (gap < -70) want *= 1.07;
@@ -20536,11 +20594,12 @@
           // Lanes: drift to the inside of the next corner, dodge a racer right ahead.
           const turn = this._turnSign(look.i);
           let laneT = Math.abs(this.curv[look.i]) > 1 / 120 ? -Math.sign(turn) * 6 : r.laneT;
-          const blockers = this.racers.concat([{ s: this.pProg, lat: this.pLat || 0, isP: true }]);
+          const lapS = Math.floor(r.s / this.L) * this.L;
+          const blockers = this.racers.concat([{ s: this.pProg, lat: this.pLat || 0, isP: true }], this.piles.map((pl) => ({ s: lapS + pl.s + (lapS + pl.s < r.s ? this.L : 0), lat: pl.lat })));
           blockers.forEach((o) => {
             if (o === r) return;
             const ds = (o.s - r.s);
-            if (ds > 0 && ds < 14 && Math.abs((o.lat || 0) - r.lat) < 4.5) laneT = (o.lat || 0) > 0 ? (o.lat || 0) - 6.5 : (o.lat || 0) + 6.5;
+            if (ds > 0 && ds < (o.isP || o.city ? 14 : 30) && Math.abs((o.lat || 0) - r.lat) < 4.5) laneT = (o.lat || 0) > 0 ? (o.lat || 0) - 6.5 : (o.lat || 0) + 6.5;
           });
           laneT = Math.max(-GP_HALF_W + 2.5, Math.min(GP_HALF_W - 2.5, laneT));
           r.lat += Math.max(-5 * dt, Math.min(5 * dt, laneT - r.lat));
@@ -20554,10 +20613,218 @@
         let dy = p.yaw - r.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
         r.yaw += dy * Math.min(1, dt * 8);
         r.x = p.x; r.z = p.z;
-        r.mesh.position.set(p.x, 0.04, p.z); r.mesh.rotation.y = r.yaw;
+        r.mesh.position.set(p.x, 0.04, p.z); r.mesh.rotation.y = r.yaw + (r.spinYaw || 0);
         if (r.life) { try { BossLife.animate(r, dt, now); } catch (e) { r.life = null; } }
         if (r.mesh.userData.wheels) r.mesh.userData.wheels.forEach((w) => { w.rotation.x += r.v * dt * 0.8; });
         if (r.v > 30 && Math.random() < 0.05) FXPool.spawnDriftPuff(p.x - Math.sin(r.yaw) * 3, 0.3, p.z - Math.cos(r.yaw) * 3, 0xe5e7eb);
+      },
+
+      // ---- hazards ------------------------------------------------------------------------------
+      // Debris piles (barrels and crates) on straights ahead of the player, on alternating sides.
+      _spawnPiles(n, lap) {
+        const N = this.line.length, s0 = ((this.pProg % this.L) + this.L) % this.L;
+        const spots = [];
+        for (let k = 0; k < 400 && spots.length < n; k++) {
+          const s = (s0 + 140 + Math.random() * (this.L - 260)) % this.L;
+          const i = this._at(s, 0).i;
+          let straight = true;
+          for (let j = -6; j <= 6; j++) if (this.curv[(i + j + N) % N] > 1 / 160) { straight = false; break; }
+          if (!straight || spots.some((q) => Math.abs(q - s) < 120) || this.piles.some((q) => Math.abs(q.s - s) < 120) || s < 60 || s > this.L - 60) continue;
+          spots.push(s);
+        }
+        spots.forEach((s, k) => {
+          const lat = ((k + lap) % 2 ? 1 : -1) * (4 + Math.random() * 5);
+          const p = this._at(s, lat);
+          const mesh = this._pileMesh(); mesh.position.set(p.x, 0, p.z); mesh.rotation.y = p.yaw + Math.random() * 0.6;
+          cityWorldGroup.add(mesh);
+          // falls in from above with a thud
+          mesh.position.y = 14; const pl = { s, lat, x: p.x, z: p.z, r: 2.9, mesh, fallT: 0.6, hitT: 0 };
+          this.piles.push(pl);
+        });
+      },
+      _pileMesh() {
+        if (!this._pileMats) this._pileMats = {
+          red: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 }), white: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 }),
+          crate: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8 }), tyre: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 }),
+          stripe: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+          barrel: new THREE.CylinderGeometry(0.55, 0.55, 1.3, 12), box: new THREE.BoxGeometry(1.3, 1.3, 1.3), tor: new THREE.TorusGeometry(0.55, 0.28, 6, 12)
+        };
+        const M = this._pileMats, g = new THREE.Group();
+        [[-1.2, 0, 0.4, 'red'], [0, 0, -0.6, 'white'], [1.1, 0, 0.5, 'red'], [-0.3, 1.3, 0.1, 'white']].forEach(([x, y, z, c]) => { const b = new THREE.Mesh(M.barrel, M[c]); b.position.set(x, 0.65 + y, z); g.add(b); });
+        const crate = new THREE.Mesh(M.box, M.crate); crate.position.set(0.4, 0.65, 1.4); crate.rotation.y = 0.5; g.add(crate);
+        const crate2 = new THREE.Mesh(M.box, M.crate); crate2.position.set(-1.6, 0.65, -1.2); crate2.rotation.y = -0.3; crate2.scale.setScalar(0.8); g.add(crate2);
+        [[1.8, -0.9], [-2.1, 0.9]].forEach(([x, z]) => { for (let h = 0; h < 2; h++) { const t = new THREE.Mesh(M.tor, M.tyre); t.rotation.x = Math.PI / 2; t.position.set(x, 0.3 + h * 0.5, z); g.add(t); } });
+        g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+        return g;
+      },
+      _hazards(dt) {
+        // piles drop in
+        this.piles.forEach((pl) => {
+          if (pl.fallT > 0) {
+            pl.fallT -= dt; pl.mesh.position.y = Math.max(0, pl.fallT / 0.6) ** 2 * 14;
+            if (pl.fallT <= 0) { pl.mesh.position.y = 0; FXPool.spawnShockwave && FXPool.spawnShockwave(pl.x, 0.2, pl.z, 0xfde047, 5); if (Math.hypot(pl.x - app.px, pl.z - app.pz) < 160 && SoundStudio.playHeavyMetalCrash) SoundStudio.playHeavyMetalCrash(0.4, false); }
+          }
+        });
+        // rivals ahead throw peels or oil back at you: one at a time, only when you are close behind
+        MonsterKit.update(dt);
+        if (this.dropCd > 0) this.dropCd -= dt;
+        if (!this.finished && this.dropCd <= 0) {
+          const r = this.racers.find((q) => { const gap = q.s - this.pProg; return !q.done && gap > 14 && gap < 55 && (q.dropCd -= 0) <= 0; });
+          if (r) {
+            const kind = (MonsterKit.profile(r.spec) || {}).special === 'banana' || Math.random() < 0.5 ? 'banana' : 'oil';
+            MonsterKit.fireSpecial({ x: r.x, z: r.z, yaw: r.yaw, spec: r.spec }, kind);
+            this.dropCd = 5 + Math.random() * 4; r.dropCd = 12;
+          }
+        }
+        this.racers.forEach((r) => { if (r.dropCd > 0) r.dropCd -= dt; });
+        // rivals hit hazards too (not the one they just dropped)
+        MonsterKit.hazards.forEach((h) => {
+          if ((h.kind !== 'banana' && h.kind !== 'oil') || (h.flyT != null && h.flyT < h.fly) || h.kick) return;
+          this.racers.forEach((r) => {
+            if (r.done || r.spinT > 0 || (h.owner && h.owner.spec === r.spec && h.life > 6)) return;
+            if (Math.hypot(r.x - h.x, r.z - h.z) < (h.kind === 'oil' ? h.r : 2.4)) {
+              r.spinT = 0.9; r.spinDir = Math.random() < 0.5 ? -1 : 1; r.v *= 0.6;
+              if (h.kind === 'banana') { h.kick = { vx: Math.sin(r.yaw) * 10, vy: 8, vz: Math.cos(r.yaw) * 10 }; h.life = 1.2; if (h.ring) h.ring.visible = false; }
+              if (Math.hypot(r.x - app.px, r.z - app.pz) < 90) { FXPool.addFloatingText(app.lang === 'en' ? `🍌 ${r.city.flag} SPUN OUT!` : `🍌 ${r.city.flag} 미끄덩!`, '#fde047'); SoundStudio.playTireScreechUTurn && SoundStudio.playTireScreechUTurn(); }
+            }
+          });
+        });
+        // piles knock rivals too
+        this.piles.forEach((pl) => {
+          if (pl.fallT > 0) return;
+          this.racers.forEach((r) => { if (!r.done && r.spinT <= 0 && Math.hypot(r.x - pl.x, r.z - pl.z) < pl.r + 2) { r.spinT = 0.7; r.spinDir = 1; r.v *= 0.5; } });
+        });
+      },
+      // The ace's name tag (⚡ over its roof) and a word when it passes you or you pass it.
+      _aceTag() {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+        const g = c.getContext('2d');
+        g.fillStyle = 'rgba(15,23,42,0.85)'; g.beginPath(); g.roundRect ? g.roundRect(8, 10, 240, 70, 22) : g.rect(8, 10, 240, 70); g.fill();
+        g.lineWidth = 6; g.strokeStyle = '#facc15'; g.stroke();
+        g.fillStyle = '#fde047'; g.font = 'bold 44px "Black Han Sans", sans-serif'; g.textAlign = 'center'; g.fillText(app.lang === 'en' ? '⚡ ACE' : '⚡ 에이스', 128, 62);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+        sp.scale.set(4.2, 1.6, 1); sp.renderOrder = 10;
+        return sp;
+      },
+      _aceTalk() {
+        const a = this.ace; if (!a || this.finished) return;
+        const ahead = a.s > this.pProg, en = app.lang === 'en';
+        const st = ahead ? 'a' : 'p';
+        if (this.aceSaid && st !== this.aceSaid && Math.abs(a.s - this.pProg) < 20) {
+          if (st === 'p') { FXPool.addFloatingText(en ? '⚡ You passed the ACE!' : '⚡ 에이스를 제쳤다!', '#fde047'); MountSkills.gain(15); }
+          else FXPool.addFloatingText(en ? '⚡ The ACE is back in front!' : '⚡ 에이스가 다시 앞질렀다!', '#fca5a5');
+        }
+        this.aceSaid = st;
+      },
+
+      // ---- podium -----------------------------------------------------------------------------
+      // After the race: the top three on a podium by the start line, confetti and fireworks, the
+      // camera circling. Tap to skip. Then the usual result card.
+      ceremony(done) {
+        if (this.ceremonyDone || !this.line) { done(); return; }
+        this.ceremonyDone = true;
+        const en = app.lang === 'en';
+        // final order: finished first, then by distance
+        this._ranking();
+        const all = this.racers.map((r) => ({ r, prog: r.done ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf(r) : r.s }));
+        all.push({ r: 'player', prog: this.finished ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf('player') : this.pProg });
+        all.sort((a, b) => b.prog - a.prog);
+        const top = all.slice(0, 3).map((x) => x.r), place = all.findIndex((x) => x.r === 'player') + 1;
+        // podium beside the start straight
+        const p0 = this._at(-30, GP_HALF_W + 24), yaw = p0.yaw - Math.PI / 2;
+        const g = new THREE.Group(); g.position.set(p0.x, 0, p0.z); g.rotation.y = yaw;
+        const blockMat = [0xfacc15, 0xe5e7eb, 0xd97706].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, metalness: 0.35 }));
+        const H = [3.2, 2.2, 1.4], X = [0, -6.2, 6.2];
+        const numTex = (n) => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.font = 'bold 96px "Black Han Sans", sans-serif'; x.textAlign = 'center'; x.fillText(String(n), 64, 100); return new THREE.CanvasTexture(c); };
+        for (let k = 0; k < 3; k++) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(5.8, H[k], 5.2), blockMat[k]); b.position.set(X[k], H[k] / 2, 0); g.add(b);
+          const nm = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: numTex(k + 1), transparent: true })); nm.position.set(X[k], H[k] * 0.5, 2.62); g.add(nm);
+        }
+        const back = new THREE.Mesh(new THREE.BoxGeometry(22, 9, 0.6), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.6 })); back.position.set(0, 4.5, -4.2); g.add(back);
+        const bc = document.createElement('canvas'); bc.width = 512; bc.height = 96; const bx = bc.getContext('2d');
+        bx.fillStyle = '#fde047'; bx.font = 'bold 60px "Black Han Sans", sans-serif'; bx.textAlign = 'center'; bx.fillText('🏆 GRAND PRIX', 256, 72);
+        const banner = new THREE.Mesh(new THREE.PlaneGeometry(16, 3), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true })); banner.position.set(0, 7.2, -3.85); g.add(banner);
+        cityWorldGroup.add(g); g.updateMatrixWorld(true);
+        // racers on the blocks (the player's own mount stands in for the player)
+        const stands = [];
+        top.forEach((who, k) => {
+          let m;
+          if (who === 'player') { m = playerRoot; }
+          else { m = who.mesh; }
+          const wp = new THREE.Vector3(X[k], H[k] + 0.05, 0).applyMatrix4(g.matrixWorld);
+          stands.push({ m, wp, k, isP: who === 'player', y0: H[k] + 0.05, who });
+          if (who !== 'player') { m.position.copy(wp); m.rotation.set(0, yaw, 0); const sc = 3.6 / Math.max(1, new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).x); m.scale.multiplyScalar(Math.min(1, sc)); }
+        });
+        // rivals not on the podium are hidden; the player is parked on the podium or in front of it
+        this.racers.forEach((r) => { if (!top.includes(r)) r.mesh.visible = false; if (r.tag) r.tag.visible = false; });
+        const pp = stands.find((x) => x.isP);
+        if (pp) { app.px = pp.wp.x; app.pz = pp.wp.z; app.py = pp.y0; app.heading = yaw; }
+        else { const fw = new THREE.Vector3(0, 0, 9).applyMatrix4(g.matrixWorld); app.px = fw.x; app.pz = fw.z; app.py = 0; app.heading = yaw + Math.PI; }
+        playerRoot.position.set(app.px, app.py, app.pz); playerRoot.rotation.set(0, app.heading, 0);
+        // trophy over the winner
+        const trophy = new THREE.Group();
+        const gold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2, emissive: 0x7c5a00, emissiveIntensity: 0.4 });
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.35, 1.3, 20, 1, true), gold); cup.position.y = 1.6; trophy.add(cup);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.7, 10), gold); stem.position.y = 0.6; trophy.add(stem);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.35, 1.1), new THREE.MeshStandardMaterial({ color: 0x1f2937 })); base.position.y = 0.18; trophy.add(base);
+        [-1, 1].forEach((sd) => { const h = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.08, 8, 16, Math.PI), gold); h.position.set(sd * 0.95, 1.7, 0); h.rotation.z = -sd * Math.PI / 2; trophy.add(h); });
+        const tw = new THREE.Vector3(0, H[0] + 5.6, 0).applyMatrix4(g.matrixWorld); trophy.position.copy(tw); cityWorldGroup.add(trophy);
+        // label
+        let card = document.getElementById('gpPodium');
+        if (!card) { card = document.createElement('div'); card.id = 'gpPodium'; document.body.appendChild(card); }
+        const ord = (n) => en ? (['', '1st', '2nd', '3rd'][n] || `${n}th`) : `${n}위`;
+        const name = (who) => who === 'player' ? (en ? 'YOU' : '나') : `${who.city.flag} ${String((en && who.city.nameEn) || who.city.name || '').split(/[ ·]/)[0]}`;
+        card.innerHTML = `<div class="gpp-place ${place === 1 ? 'win' : ''}">${place === 1 ? (en ? '🏆 CHAMPION!' : '🏆 우승!') : (place <= 3 ? (en ? `🥈 ${ord(place)} PLACE!` : `${place === 2 ? '🥈' : '🥉'} ${ord(place)}!`) : (en ? `${ord(place)} place` : `${ord(place)}`))}</div>` +
+          `<div class="gpp-list">${top.map((w, k) => `<div class="${w === 'player' ? 'me' : ''}"><b>${['🥇', '🥈', '🥉'][k]}</b> ${name(w)}</div>`).join('')}</div><div class="gpp-skip">${en ? 'tap to continue' : '탭하면 계속'}</div>`;
+        card.className = 'on';
+        if (typeof BonusRunner !== 'undefined') BonusRunner._hud(false);
+        const tu = document.getElementById('gpTurn'); if (tu) tu.className = '';
+        document.getElementById('drivingHud').classList.add('hidden');
+        if (place === 1) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('takedown'); }
+        else if (SoundStudio.playUiConfirmSweep) SoundStudio.playUiConfirmSweep();
+        this._pod = { g, trophy, stands, t: 0, done, fw: 0, card, yaw, place };
+        app.mode = 'gpPodium';
+        const skip = () => { if (this._pod && this._pod.t > 0.6) this._endCeremony(); };
+        this._podSkip = skip; window.addEventListener('pointerdown', skip); window.addEventListener('keydown', skip);
+      },
+      updateCeremony(dt) {
+        const P = this._pod; if (!P) return;
+        P.t += dt;
+        const t = P.t;
+        // camera: rises in from the front and circles slowly
+        const c = new THREE.Vector3(0, 3.5, 0).applyMatrix4(P.g.matrixWorld);
+        const a = P.yaw + Math.sin(t * 0.35) * 0.55, dist = 23 - Math.min(5, t * 2);
+        camera.position.set(c.x + Math.sin(a) * dist, 6 + Math.max(0, 4 - t * 2.2), c.z + Math.cos(a) * dist);
+        camera.lookAt(c.x, 3.4, c.z);
+        if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }
+        // winners hop, the champion spins once; the trophy turns and glints
+        P.stands.forEach((s) => {
+          const hop = Math.max(0, Math.sin(t * 5.5 + s.k)) * (s.k === 0 ? 0.6 : 0.3) * Math.min(1, t);
+          if (s.isP) { playerRoot.position.y = s.y0 + hop; if (s.k === 0 && t < 1.2) playerRoot.rotation.y = P.yaw + t / 1.2 * Math.PI * 2; }
+          else { s.m.position.y = s.wp.y + hop; if (s.k === 0 && t < 1.2) s.m.rotation.y = P.yaw + t / 1.2 * Math.PI * 2; if (s.who.life) { try { BossLife.animate(s.who, dt, performance.now() / 1000); } catch (e) {} } }
+        });
+        P.trophy.rotation.y += dt * 1.6; P.trophy.position.y += Math.sin(t * 3) * 0.004;
+        // confetti and fireworks
+        if (Math.random() < 0.7) { const q = new THREE.Vector3((Math.random() - 0.5) * 18, 10 + Math.random() * 3, (Math.random() - 0.5) * 6).applyMatrix4(P.g.matrixWorld); FXPool.spawnBurst(q.x, q.y, q.z, [0xef4444, 0xfacc15, 0x22d3ee, 0xa3e635, 0xf472b6][Math.floor(Math.random() * 5)], 3); }
+        P.fw -= dt;
+        if (P.fw <= 0) {
+          P.fw = 0.55 + Math.random() * 0.5;
+          const q = new THREE.Vector3((Math.random() - 0.5) * 30, 16 + Math.random() * 8, -8 - Math.random() * 6).applyMatrix4(P.g.matrixWorld);
+          const col = [0xfde047, 0xf472b6, 0x60a5fa, 0x4ade80][Math.floor(Math.random() * 4)];
+          FXPool.spawnBurst(q.x, q.y, q.z, col, 26); FXPool.spawnShockwave && FXPool.spawnShockwave(q.x, q.y, q.z, col, 6);
+          if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.18, rate: 1.6 + Math.random() * 0.4 });
+        }
+        if (t > 6.5) this._endCeremony();
+      },
+      _endCeremony() {
+        const P = this._pod; if (!P) return;
+        this._pod = null;
+        window.removeEventListener('pointerdown', this._podSkip); window.removeEventListener('keydown', this._podSkip);
+        P.card.className = '';
+        if (P.trophy.parent) P.trophy.parent.remove(P.trophy);
+        app.py = 0;
+        P.done();
+        if (P.g.parent) P.g.parent.remove(P.g);
       },
 
       _ranking() {
@@ -20583,6 +20850,10 @@
           if (ahead.length) gapTxt = `<span class="bh-note">${en ? 'ahead' : '앞차'} ${Math.round(ahead[0] - this.pProg)}m</span>`;
           else if (behind.length) gapTxt = `<span class="bh-note" style="color:#fca5a5">${en ? 'behind' : '뒤차'} ${Math.round(this.pProg - behind[behind.length - 1])}m</span>`;
         }
+        if (this.ace && !this.finished && !this.ace.done) {
+          const g = Math.round(this.ace.s - this.pProg);
+          gapTxt += `<span class="bh-note" style="color:${g > 0 ? '#fde047' : '#86efac'}">⚡ ${en ? 'ACE' : '에이스'} ${g > 0 ? (en ? `+${g}m ahead` : `앞 ${g}m`) : (en ? `${-g}m behind` : `뒤 ${-g}m`)}</span>`;
+        }
         return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${gapTxt}${wrong}`;
       },
 
@@ -20606,7 +20877,11 @@
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
         this.active = false;
         this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
-        this.racers = [];
+        this.racers = []; this.ace = null;
+        this.piles.forEach((pl) => { if (pl.mesh.parent) pl.mesh.parent.remove(pl.mesh); }); this.piles = [];
+        MonsterKit.hazards.forEach((h) => { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); if (h.ring && h.ring.parent) h.ring.parent.remove(h.ring); });
+        MonsterKit.hazards = []; MonsterKit.spinT = 0; MonsterKit.spinYaw = 0; MonsterKit.oilT = 0;
+        if (this._pod) { const P = this._pod; this._pod = null; window.removeEventListener('pointerdown', this._podSkip); window.removeEventListener('keydown', this._podSkip); P.card.className = ''; [P.g, P.trophy].forEach((o) => { if (o.parent) o.parent.remove(o); }); }
         if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
         this.decor = null; this.pLat = null;
       }
@@ -20795,8 +21070,9 @@
 
       // ---- special attacks -------------------------------------------------------------------
       // Called instead of every other normal shot for monsters with a special attack.
-      fireSpecial(b) {
-        const p = this.profile(b.spec);
+      // kind forces the attack (the Grand Prix uses banana or oil for every rival).
+      fireSpecial(b, kind) {
+        const p0 = this.profile(b.spec), p = kind ? { special: kind } : p0;
         if (!p || !p.special) return false;
         const back = { x: -Math.sin(b.yaw), z: -Math.cos(b.yaw) };
         const right = { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) };
@@ -20823,7 +21099,7 @@
             g.position.set(b.x, 2.6, b.z); cityWorldGroup.add(g);
             const ring = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.75, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0, depthWrite: false, fog: false }));
             ring.position.set(x, 0.07, z); cityWorldGroup.add(ring);
-            this.hazards.push({ kind: 'banana', mesh: g, ring, x, z, sx: b.x, sz: b.z, fly: 0.55 + i * 0.08, flyT: 0, life: 10 });
+            this.hazards.push({ kind: 'banana', mesh: g, ring, x, z, sx: b.x, sz: b.z, fly: 0.55 + i * 0.08, flyT: 0, life: 10, owner: b });
           });
           SoundStudio.playSlipstreamWhoosh && SoundStudio.playSlipstreamWhoosh();
           FXPool.addFloatingText(en ? '🍌 BANANA PEELS THROWN! Steer round or jump' : '🍌 바나나 껍질 투척! 피하거나 점프!', '#fde047');
@@ -20831,7 +21107,7 @@
           const x = b.x + back.x * 6, z = b.z + back.z * 6;
           const m = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), new THREE.MeshStandardMaterial({ color: 0x0b0f19, roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.88 }));
           m.rotation.x = -Math.PI / 2; m.position.set(x, 0.06, z); m.scale.set(0.2, 0.2, 0.2); cityWorldGroup.add(m);
-          this.hazards.push({ kind: 'oil', mesh: m, x, z, r: 4.2, life: 8, grow: 0 });
+          this.hazards.push({ kind: 'oil', mesh: m, x, z, r: 4.2, life: 8, grow: 0, owner: b });
           FXPool.addFloatingText(en ? '🛢️ OIL SLICK!' : '🛢️ 기름 웅덩이!', '#94a3b8');
         }
         return true;
@@ -25446,6 +25722,14 @@
             an.wheel.rotation.z += rawDt * 1.0;
           }
         });
+      }
+
+      if (app.mode === 'gpPodium') {
+        GrandPrix.updateCeremony(rawDt);
+        FXPool.update(rawDt, 0);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
       }
 
       if (app.mode === 'bridgeFallCam') {

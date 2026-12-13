@@ -182,8 +182,9 @@
 
       // ---- special attacks -------------------------------------------------------------------
       // Called instead of every other normal shot for monsters with a special attack.
-      fireSpecial(b) {
-        const p = this.profile(b.spec);
+      // kind forces the attack (the Grand Prix uses banana or oil for every rival).
+      fireSpecial(b, kind) {
+        const p0 = this.profile(b.spec), p = kind ? { special: kind } : p0;
         if (!p || !p.special) return false;
         const back = { x: -Math.sin(b.yaw), z: -Math.cos(b.yaw) };
         const right = { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) };
@@ -210,7 +211,7 @@
             g.position.set(b.x, 2.6, b.z); cityWorldGroup.add(g);
             const ring = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.75, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0, depthWrite: false, fog: false }));
             ring.position.set(x, 0.07, z); cityWorldGroup.add(ring);
-            this.hazards.push({ kind: 'banana', mesh: g, ring, x, z, sx: b.x, sz: b.z, fly: 0.55 + i * 0.08, flyT: 0, life: 10 });
+            this.hazards.push({ kind: 'banana', mesh: g, ring, x, z, sx: b.x, sz: b.z, fly: 0.55 + i * 0.08, flyT: 0, life: 10, owner: b });
           });
           SoundStudio.playSlipstreamWhoosh && SoundStudio.playSlipstreamWhoosh();
           FXPool.addFloatingText(en ? '🍌 BANANA PEELS THROWN! Steer round or jump' : '🍌 바나나 껍질 투척! 피하거나 점프!', '#fde047');
@@ -218,7 +219,7 @@
           const x = b.x + back.x * 6, z = b.z + back.z * 6;
           const m = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), new THREE.MeshStandardMaterial({ color: 0x0b0f19, roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.88 }));
           m.rotation.x = -Math.PI / 2; m.position.set(x, 0.06, z); m.scale.set(0.2, 0.2, 0.2); cityWorldGroup.add(m);
-          this.hazards.push({ kind: 'oil', mesh: m, x, z, r: 4.2, life: 8, grow: 0 });
+          this.hazards.push({ kind: 'oil', mesh: m, x, z, r: 4.2, life: 8, grow: 0, owner: b });
           FXPool.addFloatingText(en ? '🛢️ OIL SLICK!' : '🛢️ 기름 웅덩이!', '#94a3b8');
         }
         return true;
