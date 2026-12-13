@@ -1,3 +1,4 @@
+import os
 """Headless difficulty simulator for GlobeRun.
 
 Runs scripted bot chases with rendering stubbed out and the game loop stepped
@@ -69,7 +70,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
     // Target: next GPS route point towards the boss, else the boss itself
     let tx = b.x, tz = b.z;
     const gp = world.gpsPathPoints;
-    if (gp && gp.length > 1) {
+    if (gp && gp.length > 1 && cityIdx >= 0) {
       for (let k = 0; k < gp.length; k++) { const p = gp[k]; const d = Math.hypot(p.x - app.px, p.z - app.pz); if (d > 14) { tx = p.x; tz = p.z; break; } }
     }
     if (Math.hypot(b.x - app.px, b.z - app.pz) < 45) { tx = b.x; tz = b.z; }
@@ -96,6 +97,10 @@ async ([cityIdx, step, mount, skill, seed]) => {
       }
       if ((F.zones || []).some((k) => !k.ice && k.t < 0.35 && Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5)) roll = true;
       if ((F.rings || []).some((r) => r.delay <= 0 && !r.hit && Math.abs(dd - r.r) < 5 && Math.hypot(app.px - r.x, app.pz - r.z) > 1)) roll = true;
+      (F.mines || []).forEach((m) => {
+        const vx = m.x - app.px, vz = m.z - app.pz, along = vx * Math.sin(app.heading) + vz * Math.cos(app.heading), lat = vx * Math.cos(app.heading) - vz * Math.sin(app.heading);
+        if (along > 0 && along < 16 && Math.abs(lat) < 4.5) { const s2 = lat >= 0 ? -1 : 1; tx = app.px + Math.sin(app.heading) * 10 + Math.cos(app.heading) * 6 * s2; tz = app.pz + Math.cos(app.heading) * 10 - Math.sin(app.heading) * 6 * s2; }
+      });
       if (F.state === 'beam') { let off = Math.atan2(dxp, dzp) - F.beamYaw; off = Math.atan2(Math.sin(off), Math.cos(off)); if (Math.abs(off) < 0.22 && off * F.beamDir > -0.05) roll = true; }
       if (roll && !MountSkills.dodging() && app.boostGauge >= 10 && rnd() < 0.5) { MountSkills.dodge(rnd() < 0.5 ? 1 : -1); stats.dodges = (stats.dodges || 0) + 1; }
     }
@@ -124,7 +129,8 @@ async ([cityIdx, step, mount, skill, seed]) => {
     }
     stepT(16.7);
     if (cityIdx < 0 && FinalDuel.b) { if (FinalDuel.form === 2 && stats.form !== 2) { stats.form2At = +(frames / 60).toFixed(1); prevHp = world.boss.hp; } stats.form = FinalDuel.form; }
-    if (world.boss && world.boss.hp < prevHp) { stats.bossHits++; prevHp = world.boss.hp; }
+    if (world.boss && world.boss.hp < prevHp) { stats.bossHits++; if (stats.form === 2) stats.f2hits = (stats.f2hits || 0) + 1; prevHp = world.boss.hp; }
+    if (cityIdx < 0 && FinalDuel.form === 2 && frames % 60 === 0) { const b = world.boss; stats.f2d = (stats.f2d || []); if (stats.f2d.length < 40) stats.f2d.push(Math.round(Math.hypot(app.px - b.x, app.pz - b.z)) + ':' + FinalDuel.state[0]); }
     if (window.__simTrace && frames % 60 === 0) window.__simTrace.push([frames / 60, Math.round(dist), Math.round(app.speed * 2.65), app.hearts, Math.round(diff * 100) / 100, (world.gpsPathPoints || []).length]);
   }
   // Let the finale/result settle
@@ -135,6 +141,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
   stats.heartsLost = +(stats.heartsStart - app.hearts).toFixed(2);
   stats.crashes = app.telemetry.crashesTaken || 0;
   stats.bossHpLeft = world.boss ? Math.round(world.boss.hp) : 0;
+  if (cityIdx < 0) stats.causes = JSON.stringify(FinalDuel.hurtLog || {});
   stats.timeLeft = +Math.max(0, app.timeLeft).toFixed(1);
   stats.heartsLeft = app.hearts;
   stats.bossFrac = world.boss && world.boss.maxHp ? +(Math.max(0, world.boss.hp) / world.boss.maxHp).toFixed(2) : 0;
@@ -193,5 +200,7 @@ with sync_playwright() as p:
             for c in cell:
                 for k, v in (c.get('sources') or {}).items(): src[k] = src.get(k, 0) + v
             summary['src'] = dict(sorted(src.items(), key=lambda kv: -kv[1])[:5])
+            if os.environ.get('SIM_DEBUG'):
+                for c in cell: print('  run', c.get('won'), c.get('bossHpLeft'), c.get('f2hits'), c.get('causes'), ' '.join(c.get('f2d') or []))
             print(mount, step, json.dumps(summary), [c.get('errs') or c.get('error') for c in cell if c.get('errs') or c.get('error')], flush=True)
     br.close()

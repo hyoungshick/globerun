@@ -305,7 +305,7 @@
         document.body.classList.remove('phase-cruise');
         world.boss = this.boss;
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = true;
-        this.placed = true; this.savedSpeed = 0; this.finalQuick = !!quick;
+        this.placed = true; this.savedSpeed = 0; this.finalQuick = false;   // the standoff always plays (a tap skips it)
         this.phase = app.phase = 'intro';
         this.t = 0;
         enterBossIntroCutscene();

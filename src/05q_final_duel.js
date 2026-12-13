@@ -14,7 +14,7 @@
       b: null, form: 1, R: 112, cx: 0, cz: 0, pool: 0,
       FORMS: [
         { hp: 300, move: 0.5, turn: 0.85, gap: [2.4, 3.4] },
-        { hp: 380, move: 0.64, turn: 1.15, gap: [1.6, 2.3] }
+        { hp: 230, move: 0.64, turn: 1.15, gap: [1.6, 2.3] }   // the core car
       ],
 
       // ---------------------------------------------------------------- standoff
@@ -36,6 +36,7 @@
         if (mountMeshes[app.mountId]) mountMeshes[app.mountId].visible = true;
         app.camYaw = app.heading;
         this._setup(b);   // the armour is on from the first shot
+        if (typeof MonsterModelVault !== 'undefined') { MonsterModelVault.ensure('titan_core', 30000); MonsterModelVault.ensure('player_car', 30000); }
         if (quick) { if (done) done(); return true; }
         this.so = { t: 0, t0: performance.now(), done, shot: -1 };
         app.mode = 'duelStandoff';
@@ -190,6 +191,7 @@
       // ---------------------------------------------------------------- size and contact
       // Half-width, half-depth and height of the visible body, measured from the model itself.
       _dims(b) {
+        if (this.car && b.mesh === this.car && this._carDim) return this._carDim;
         const k = (b.mesh.scale.x || 1) / (b._duelScale0 || b.mesh.scale.x || 1);
         if (!this._dim0 || this._dimFor !== b) {
           const ud = b.mesh.userData, ch = ud.chassis, S0 = 1.92 * ((b.spec && b.spec.scaleMult) || 1) * (b._duelScale0 || 1);
@@ -228,7 +230,7 @@
       // How far the chase camera should tip up: full when the Titan is close and ahead.
       camLift() {
         const b = this.b;
-        if (!b || app.mode !== 'driving') return 0;
+        if (!b || app.mode !== 'driving' || (this.car && b.mesh === this.car)) return 0;
         const dx = b.x - app.px, dz = b.z - app.pz, d = Math.hypot(dx, dz) || 1;
         const ahead = (dx * Math.sin(app.heading) + dz * Math.cos(app.heading)) / d;
         return Math.max(0, Math.min(1, (100 - d) / 60)) * Math.max(0, Math.min(1, (ahead - 0.15) / 0.5));
@@ -424,7 +426,7 @@
           el.className = 'df-' + this.form + (this.enraged ? ' df-rage' : '');
           el.innerHTML = this.form === 1
             ? `<i></i><i class="off"></i><span>${en ? 'GLACIER ARMOUR' : '빙하 갑옷'}</span>`
-            : `<i></i><i></i><span>${this.enraged ? (en ? 'ABSOLUTE ZERO' : '절대영도') : (en ? 'FINAL FORM' : '최종 형태')}</span>`;
+            : `<i></i><i></i><span>${this.enraged ? (en ? 'ABSOLUTE ZERO' : '절대영도') : (en ? 'HEART OF THE GLACIER' : '빙하의 심장')}</span>`;
         }
         el.classList.toggle('hidden', app.mode !== 'driving' || !this.b);
       },
@@ -565,20 +567,20 @@
             if (cap) { cap.className = 'dc-line'; cap.textContent = en ? '"You crack my ice... Then I will become the glacier itself!"' : '"내 얼음을 깨뜨렸구나... 그렇다면 빙하 그 자체가 되어 주마!"'; }
             if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.6, rate: 0.5 });
           } else if (step === 3) {
-            // Risen: bigger, dark, crowned.
+            // The shell bursts apart and its heart comes out as a small, fast ice car.
             this.pull = null;
-            this._buildCrown(b);
-            for (let i = 0; i < 5; i++) this._shardBurst(b.x, H * (0.3 + i * 0.15), b.z, 16, 38, 1.8, 0, 0, true);
-            FXPool.spawnShockwave(b.x, 0.4, b.z, 0x818cf8, 44); FXPool.spawnShockwave(b.x, 0.6, b.z, 0xffffff, 30); FXPool.spawnShockwave(b.x, H * 0.6, b.z, 0xc4b5fd, 26);
+            for (let i = 0; i < 7; i++) this._shardBurst(b.x + (Math.random() - 0.5) * d.hw, H * (0.15 + i * 0.12), b.z + (Math.random() - 0.5) * d.hw, 20, 40, 2.4, 0, 0, true);
+            FXPool.spawnShockwave(b.x, 0.4, b.z, 0x818cf8, 44); FXPool.spawnShockwave(b.x, 0.6, b.z, 0xffffff, 30); FXPool.spawnShockwave(b.x, H * 0.4, b.z, 0xc4b5fd, 26);
+            FXPool.spawnMetalDebris(b.x, H * 0.4, b.z, 0x1e3a8a, 0xbae6fd, 70);
             FeelFX.flash = Math.max(FeelFX.flash, 0.9); FeelFX.flashColor.setHex(0xc4b5fd);
             FeelFX.rollTrauma = 1; FeelFX.vibrate([0, 200]);
             SoundStudio.playBossTransformSFX && SoundStudio.playBossTransformSFX();
-            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 1, rate: 0.45 });
+            if (typeof SfxBank !== 'undefined') { SfxBank.play('lowboom_1', { gain: 1, rate: 0.45 }); SfxBank.play('glass_heavy_1', { gain: 0.9, rate: 0.6 }); }
             if (cap) { cap.className = ''; cap.textContent = ''; }
-            this._banner(en ? 'FINAL FORM' : '최종 변신', en ? 'THE GLACIER ITSELF' : '빙하의 화신', 2);
+            this._banner(en ? 'FINAL FORM' : '최종 변신', en ? 'HEART OF THE GLACIER' : '빙하의 심장', 2);
+            this._swapToCar(b);
             // The silence ends here: the battle music comes in with the second form.
             SoundStudio.silenceBgm = false; SoundStudio._ensureBgmPlaying && SoundStudio._ensureBgmPlaying();
-            if (b.life) b.life.anger = 1;
           }
         }
         // Body: shudder, drop, lie dark, then rise.
@@ -593,11 +595,20 @@
           sink = H * 0.16 * (1 - e); lean = 0.34 * (1 - e) - 0.12 * Math.sin(p * Math.PI); tint = 1; glow = 0.3 + (1 - p) * 1.6;
           if (this.crown) this.crown.scale.setScalar(Math.max(0.001, e * (1 + Math.sin(p * Math.PI) * 0.35)));
         }
-        this._tint(tint, dead, glow);
-        b.mesh.scale.setScalar(sc);
-        if (typeof BossLife !== 'undefined' && b.life) BossLife.animate(b, rawDt, now);
-        b.mesh.position.set(b.x + (Math.random() - 0.5) * jit, 0.04 - sink, b.z + (Math.random() - 0.5) * jit);
-        b.mesh.rotation.set(lean, b.yaw, 0);
+        if (this.car && b.mesh === this.car) {
+          // The core car revs where the Titan stood: it pops up, settles, and spins its wheels.
+          const p = k(3.5, 4.1), pop = 1 + Math.sin(Math.min(1, p) * Math.PI) * 0.25;
+          this.car.scale.setScalar(Math.max(0.05, Math.min(1, p * 2.2)) * pop);
+          this.car.position.set(b.x + (Math.random() - 0.5) * 0.15, 0.04 + Math.max(0, Math.sin(p * Math.PI)) * 2.2, b.z);
+          this.car.rotation.set(0, b.yaw + Math.sin(t * 30) * 0.05, 0);
+          if (Math.random() < 0.6) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 3, 0.3, b.z - Math.cos(b.yaw) * 3, 0xe0f2fe);
+        } else {
+          this._tint(tint, dead, glow);
+          b.mesh.scale.setScalar(sc);
+          if (typeof BossLife !== 'undefined' && b.life) BossLife.animate(b, rawDt, now);
+          b.mesh.position.set(b.x + (Math.random() - 0.5) * jit, 0.04 - sink, b.z + (Math.random() - 0.5) * jit);
+          b.mesh.rotation.set(lean, b.yaw, 0);
+        }
         if (this.crown && this.crown.userData.halo) this.crown.userData.halo.rotation.y += rawDt * 1.4;
         if (step === 2 && Math.random() < 0.7) {
           // Ice lifts off the arena floor towards it.
@@ -619,15 +630,16 @@
           camera.fov = 40; camera.position.set(b.x + ux * dist - sx * 12 + jx, 3.2 + jy, b.z + uz * dist - sz * 12);
           camera.lookAt(b.x, H * 0.32, b.z);
         } else {
-          const p = k(3.5, 5.4), dist = d.hw + 24 + p * 10;
-          camera.fov = 58; camera.position.set(b.x + ux * dist + sx * 5 + jx, 2.2 + jy, b.z + uz * dist + sz * 5);
-          camera.lookAt(b.x, H * (0.55 + 0.1 * p), b.z);
+          // Low and close on the car that came out of the Titan.
+          const p = k(3.5, 5.4), dist = 11 + p * 5;
+          camera.fov = 50; camera.position.set(b.x + Math.sin(b.yaw) * dist + Math.cos(b.yaw) * 4 + jx, 1.6 + p * 1.2 + jy, b.z + Math.cos(b.yaw) * dist - Math.sin(b.yaw) * 4);
+          camera.lookAt(b.x, 1.2, b.z);
         }
         // Keep the camera inside the ring of ice peaks so nothing stands in front of the lens.
         const cd = Math.hypot(camera.position.x - this.cx, camera.position.z - this.cz), cl = this.R - 12;
         if (cd > cl) {
           camera.position.x = this.cx + (camera.position.x - this.cx) / cd * cl; camera.position.z = this.cz + (camera.position.z - this.cz) / cd * cl;
-          camera.lookAt(b.x, H * (step === 3 ? 0.6 : 0.34), b.z);
+          camera.lookAt(b.x, step === 3 ? 1.2 : H * 0.34, b.z);
         }
         camera.updateProjectionMatrix();
         if (step === 4) this._endBreak();
@@ -638,14 +650,14 @@
         window.removeEventListener('pointerdown', this._skip);
         window.removeEventListener('keydown', this._skip);
         const cap = document.getElementById('duelCaption'); if (cap) { cap.className = ''; cap.textContent = ''; }
-        b.mesh.scale.setScalar((b._duelScale0 || 1) * 1.24);
-        b.mesh.rotation.set(0, b.yaw, 0); b.mesh.position.set(b.x, 0.04, b.z);
-        if (this.crown) this.crown.scale.setScalar(1);
-        this._tint(1, 0, 0.3);
+        if (!this.car || b.mesh !== this.car) this._swapToCar(b);
+        this.car.scale.setScalar(1); this.car.rotation.set(0, b.yaw, 0); this.car.position.set(b.x, 0.04, b.z);
         this.pull = null;
+        this.cv = 0; this.cvx = 0; this.cvz = 0; this.mineCd = 2.2; this.turnCd = 4.5; this.wp = null; this.state = 'flee';
+        this._tip('🚗 빙하의 심장을 쫓아 들이받아라!', '🚗 Chase the Heart and ram it!', 2.6);
         b.finalPhase = 3; b.isTransformed = true;
         // Thrown clear by the blast, facing it, a moment of safety, and straight back in.
-        const d = this._dims(b), out = d.hw + 36;
+        const d = this._dims(b), out = 30;
         let px = b.x + so.ux * out, pz = b.z + so.uz * out;
         const pd = Math.hypot(px - this.cx, pz - this.cz);
         if (pd > this.R - 8) { px = this.cx + (px - this.cx) / pd * (this.R - 8); pz = this.cz + (pz - this.cz) / pd * (this.R - 8); }
@@ -654,7 +666,7 @@
         app.invulnTimer = Math.max(app.invulnTimer || 0, 2.0);
         PhysicsArena.bossHitCooldown = Math.max(PhysicsArena.bossHitCooldown || 0, 0.6);
         if (PhysicsArena.grind) PhysicsArena.grind = null;
-        this.state = 'stalk'; this.gap = 1.6; this.lastAtk = '';
+        this.gap = 1.6; this.lastAtk = '';
         app.mode = 'driving';
         document.getElementById('drivingHud').classList.remove('hidden');
         this._hud();
@@ -667,7 +679,8 @@
         this.b = b; this.form = 1; this.state = 'stalk'; this.st = 0; this.enraged = false; this.breaking = false; this._cracks = 0;
         b._duelScale0 = b._duelScale0 || b.mesh.scale.x || 1; b._duelR0 = b._duelR0 || b.hitR || 8.7;
         b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {};
-        this.zones = []; this.rings = []; this.vx = 0; this.vz = 0;
+        this.zones = []; this.rings = []; this.mines = []; this.vx = 0; this.vz = 0;
+        if (typeof MonsterModelVault !== 'undefined') MonsterModelVault.ensure('titan_core', 30000);
         this.gap = 2.4; this.lastAtk = ''; this.chain = 0;
         this._dim0 = null;
         this._ensureArena();
@@ -691,10 +704,16 @@
       },
 
       _safe() { return app.py > 0.7 || app.superDashTimer > 0 || app.hyperWarpTimer > 0 || app.invulnTimer > 0; },
-      _hurt(hearts, x, z, knock) {
+      // cause: what hit you, said in plain words so the player learns each attack.
+      _hurt(hearts, x, z, knock, cause) {
         if (MountSkills.dodging()) { MountSkills.onDodged('duel'); return false; }
         if (this._safe()) return false;
         PhysicsArena.losePlayerHearts(hearts, x, z, 0.5, true);
+        this.hurtLog = this.hurtLog || {}; this.hurtLog[cause || '?'] = (this.hurtLog[cause || '?'] || 0) + 1;
+        if (cause) {
+          const C = this.CAUSE[cause];
+          if (C) { FXPool.addFloatingText(app.lang === 'en' ? C[1] : C[0], '#f87171'); this._tip(C[2], C[3], 1.6, 'hit'); }
+        }
         if (knock) {
           const dx = app.px - x, dz = app.pz - z, n = Math.hypot(dx, dz) || 1;
           PhysicsArena.impVx += dx / n * knock; PhysicsArena.impVz += dz / n * knock;
@@ -705,10 +724,30 @@
 
       _say(ko, en, color) { FXPool.addFloatingText(app.lang === 'en' ? en : ko, color || '#f87171'); },
 
+      // [ko hit text, en hit text, ko tip, en tip]: what hit you and how to avoid it next time.
+      CAUSE: {
+        charge: ['💥 돌진에 맞았다!', '💥 Hit by the charge!', '빨간 선이 보이면 옆으로 비켜라', 'Red line: steer off it'],
+        spikes: ['💥 얼음 가시에 맞았다!', '💥 Hit by ice spikes!', '빨간 원이 차기 전에 빠져나가라', 'Leave a red circle before it fills'],
+        ring: ['🥶 충격파에 얼었다!', '🥶 Caught by the shockwave!', '퍼지는 고리는 점프나 구르기로 넘어라', 'Jump or roll over the ring'],
+        beam: ['💥 냉기 광선에 맞았다!', '💥 Hit by the frost beam!', '광선이 도는 방향 반대로 달려라', 'Drive against the sweep'],
+        mine: ['💥 얼음 지뢰를 밟았다!', '💥 You hit an ice mine!', '깜빡이는 지뢰는 피해서 달려라', 'Steer round the blinking mines'],
+        ram: ['💥 정면으로 들이받혔다!', '💥 Rammed head-on!', '돌진하는 차 정면에 서지 마라', 'Get out of its way when it turns']
+      },
+      // A big instruction in the middle of the screen while an attack is coming (kind: warn or hit).
+      _tip(ko, en, sec, kind) {
+        let el = document.getElementById('duelTip');
+        if (!el) { el = document.createElement('div'); el.id = 'duelTip'; document.body.appendChild(el); }
+        el.textContent = app.lang === 'en' ? en : ko;
+        el.className = 'dt-' + (kind || 'warn');
+        void el.offsetWidth; el.classList.add('dt-on');
+        clearTimeout(this._tipT);
+        this._tipT = setTimeout(() => el.classList.remove('dt-on'), (sec || 1.4) * 1000);
+      },
+
       // Picks the next attack: never the same one twice running, the second form has more.
       _pickAttack(d, hr) {
         const opts = [['charge', 3], ['spikes', 2], ['slam', d < hr + 48 ? 2.2 : 0.6]];
-        if (this.form === 2) opts.push(['beam', d < hr + 70 ? 2.6 : 0.8], ['rain', 2.6]);
+        if (this.pool < this.FORMS[0].hp * 0.55) opts.push(['beam', d < hr + 70 ? 2.6 : 0.8], ['rain', 2.6]);
         const pool = opts.filter((o) => o[0] !== this.lastAtk);
         let r = Math.random() * pool.reduce((s, o) => s + o[1], 0);
         for (const o of pool) { r -= o[1]; if (r <= 0) return o[0]; }
@@ -717,7 +756,7 @@
 
       _startAttack(kind, b, d) {
         this.lastAtk = kind;
-        const f2 = this.form === 2;
+        const f2 = this.pool < this.FORMS[0].hp * 0.55;   // the second half of the Titan fight is fiercer
         if (b.life) b.life.anger = 1;
         if (kind === 'charge') {
           this.chain = f2 ? (this.enraged ? 3 : 2) : 1;
@@ -726,25 +765,25 @@
           this._castPath(f2 ? 5 : 3);
           this.state = 'cast'; this.st = 0.7;
           if (b.life) b.life.squashV += 5;
-          this._say('🧊 얼음 가시!', '🧊 ICE SPIKES!', '#bae6fd');
+          this._say('🧊 얼음 가시!', '🧊 ICE SPIKES!', '#bae6fd'); this._tip('🔴 빨간 원 밖으로!', '🔴 Out of the red circles!', 1.6);
           HQVoice.say('esc_spikes', { prio: 1, cd: 14000, maxDelay: 1200 });
         } else if (kind === 'slam') {
           this.state = 'slamUp'; this.st = 0.85; this.slamLeft = f2 ? (this.enraged ? 3 : 2) : 1;
           if (b.life) { b.life.liftV = 12.5; b.life.lift = Math.max(b.life.lift, 0.05); }
-          this._say('❄️ 냉기 충격파! 점프나 구르기로 넘겨라', '❄️ FROST SHOCKWAVE! Jump or roll through', '#bae6fd');
+          this._tip('⤴ 고리가 오면 점프 또는 구르기!', '⤴ Jump or roll over the ring!', 2.0);
           HQVoice.say('esc_roar', { prio: 1, cd: 14000, maxDelay: 1200 });
         } else if (kind === 'beam') {
           this.state = 'beamAim'; this.st = 1.0;
           this.beamYaw = Math.atan2(app.px - b.x, app.pz - b.z);
           this._beamShow(true);
-          this._say('⚡ 냉기 광선! 옆으로 달려 피해라', '⚡ FROST BEAM! Run round it', '#c4b5fd');
+          this._tip('⚡ 광선 반대 방향으로 달려라!', '⚡ Drive against the beam!', 2.2);
           HQVoice.say('duel_beam', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('laser_1', { gain: 0.5, rate: 0.5 });
         } else if (kind === 'rain') {
           this._castRain(this.enraged ? 11 : 8);
           this.state = 'cast'; this.st = 0.9;
           if (b.life) b.life.squashV += 6;
-          this._say('☄️ 고드름 폭격! 빨간 원을 피해라', '☄️ ICICLE STORM! Leave the red circles', '#c4b5fd');
+          this._tip('☄️ 빨간 원을 피해 계속 달려라!', '☄️ Keep moving, avoid the red circles!', 2.0);
           HQVoice.say('duel_rain', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 });
         }
@@ -803,7 +842,7 @@
               this._shardBurst(k.x, 1.2, k.z, k.fall ? 9 : 6, 15, 0.8, 0, 0, this.form === 2);
               FXPool.spawnShockwave(k.x, 0.2, k.z, k.fall ? 0x818cf8 : 0x7dd3fc, k.r * 1.3);
               if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_' + (i % 3), { gain: 0.35, rate: 1.1 });
-              if (Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5 && this._hurt(0.5, k.x, k.z, 12)) {
+              if (Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5 && this._hurt(0.5, k.x, k.z, 12, 'spikes')) {
                 app.speed *= 0.5; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.7);
               }
               if (Math.hypot(app.px - k.x, app.pz - k.z) < 40) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.3);
@@ -841,7 +880,7 @@
             else if (!this._safe()) {
               MonsterKit.slowT = Math.max(MonsterKit.slowT, 1.5);
               if (this.form === 2) PhysicsArena.losePlayerHearts(0.25, r.x, r.z, 0.3, true);
-              this._say('🥶 얼어붙었다!', '🥶 FROZEN!', '#93c5fd');
+              this._say('🥶 충격파에 얼었다!', '🥶 FROZEN by the shockwave!', '#93c5fd'); this._tip(this.CAUSE.ring[2], this.CAUSE.ring[3], 1.6, 'hit');
             }
           }
           if (r.r > 70) { cityWorldGroup.remove(r.mesh); r.mesh.material.dispose(); r.mesh.userData.wall.material.dispose(); this.rings.splice(i, 1); }
@@ -875,6 +914,7 @@
       update(b, dt) {
         if (this.b !== b) this._setup(b);
         if (this.breaking && app.mode === 'driving') { this._beginBreak(); return; }
+        if (this.car && b.mesh === this.car) { this._updateCar(b, dt); return; }
         this._hideMarkers(b);
         this._hud();
         const now = performance.now() * 0.001;
@@ -925,7 +965,7 @@
             if (Math.random() < 0.7) this._shard(b.x + (Math.random() - 0.5) * hr, 0.5, b.z + (Math.random() - 0.5) * hr, -tvx * 0.2 + (Math.random() - 0.5) * 8, 5 + Math.random() * 6, -tvz * 0.2 + (Math.random() - 0.5) * 8, 0.5 + Math.random() * 0.6, 0xe0f2fe, 0.9);
             if (!this.lungeHit && d < hr + 2.4) {
               this.lungeHit = true;
-              this._hurt(0.75, b.x, b.z, 30);
+              this._hurt(0.75, b.x, b.z, 30, 'charge');
             }
             if (this.st <= 0) {
               this.chain--;
@@ -969,7 +1009,7 @@
             u.glow.scale.set(1 + 0.25 * Math.sin(now * 40), 1 + 0.25 * Math.cos(now * 33), 1);
             let off = toYaw - this.beamYaw; while (off > Math.PI) off -= Math.PI * 2; while (off < -Math.PI) off += Math.PI * 2;
             if (!this.beamHit && d > hr * 0.5 && d < u.L && Math.abs(off) < Math.atan2(3.4, d) && app.py < 3) {
-              if (this._hurt(0.75, b.x, b.z, 26)) this.beamHit = true;
+              if (this._hurt(0.75, b.x, b.z, 26, 'beam')) this.beamHit = true;
             }
             if (Math.random() < 0.8) { const r = 12 + Math.random() * 70; this._shard(b.x + Math.sin(this.beamYaw) * r, 0.5, b.z + Math.cos(this.beamYaw) * r, (Math.random() - 0.5) * 10, 6 + Math.random() * 8, (Math.random() - 0.5) * 10, 0.5 + Math.random() * 0.5, 0xc4b5fd, 0.8); }
             PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.18);
@@ -1010,6 +1050,188 @@
         if (d < 40) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.12 * (1 - d / 40) * (b.curSpd > 5 ? 1 : 0.4));
       },
 
+      // ---------------------------------------------------------------- second form: the core car
+      _buildCar() {
+        const root = new THREE.Group(), ch = new THREE.Group();
+        root.add(ch);
+        let sc = MonsterModelVault.get('titan_core'), meshes = [];
+        let len = 4.6;
+        if (sc) { ch.add(sc.mesh); meshes = sc.meshes; len = sc.cfg.len; }
+        else {
+          // Fallback until the model is in: the racer's own car body, frozen dark blue.
+          sc = MonsterModelVault.get('player_car');
+          if (sc) {
+            ch.add(sc.mesh); meshes = sc.meshes; len = sc.cfg.len;
+            meshes.forEach((m) => { m.material.color.setHex(0x1e3a8a); if (m.material.emissive) { m.material.emissive.setHex(0x6d28d9); m.material.emissiveIntensity = 0.35; } });
+          } else {
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 4.2), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, emissive: 0x4c1d95, emissiveIntensity: 0.4, roughness: 0.2 }));
+            body.position.y = 0.8; ch.add(body); meshes = [body]; len = 4.2;
+          }
+        }
+        const S = 7.2 / len;   // about twice the length of the racer's car
+        ch.scale.setScalar(S);
+        // its heart glows through the ice
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: MonsterFace._textures().glow, color: 0xa78bfa, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+        glow.scale.setScalar(4); ch.add(glow);
+        root.updateMatrixWorld(true);
+        const box = new THREE.Box3(); meshes.forEach((m) => box.expandByObject(m));
+        glow.position.set(0, (box.max.y / S) * 0.75, 0);
+        // exhaust: violet flames that follow its speed
+        const fl = [];
+        [-0.45, 0.45].forEach((x) => { const f = ExhaustFX.make(0.24, 2.0, 'violet', () => Math.min(1, (this.cv || 0) / 40)); f.position.set(x * 2 / S * 1.2, 0.5 / S * 1.4, box.min.z / S + 0.05); ch.add(f); fl.push(f); });
+        root.userData = { chassis: ch, deformMeshes: meshes, wheels: [], legs: [], spinRotors: [], flapWings: [], detachablePanels: [], primaryHex: 0x1e3a8a, accentHex: 0xa78bfa, sculpted: false, coreGlow: glow };
+        root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+        this._carDim = { hw: (box.max.x - box.min.x) / 2, hd: (box.max.z - box.min.z) / 2, h: box.max.y, k: 1 };
+        return root;
+      },
+      _swapToCar(b) {
+        if (this.car && b.mesh === this.car) return;
+        if (!this.car) this.car = this._buildCar();
+        this.titanMesh = b.mesh;
+        this.titanMesh.visible = false;
+        (this.armour || []).forEach((p) => { if (p.m.parent) p.m.parent.remove(p.m); p.gone = true; });
+        this.car.position.set(b.x, 0.04, b.z); this.car.rotation.set(0, b.yaw, 0);
+        cityWorldGroup.add(this.car);
+        b.mesh = this.car;
+        if (typeof FeelFX !== 'undefined') FeelFX.bossFlashMats = null;
+      },
+
+      _mine(x, z) {
+        const g = new THREE.Group();
+        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), new THREE.MeshStandardMaterial({ color: 0x93c5fd, emissive: 0x6d28d9, emissiveIntensity: 0.6, roughness: 0.1, flatShading: true }));
+        crystal.position.y = 0.9; crystal.scale.y = 1.4;
+        const ring = new THREE.Mesh(this._ringGeo || (this._ringGeo = new THREE.RingGeometry(0.82, 1, 32).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.8, depthWrite: false, fog: false }));
+        ring.position.y = 0.12; ring.scale.setScalar(2.6);
+        g.add(crystal, ring); g.position.set(x, 0, z);
+        cityWorldGroup.add(g);
+        this.mines.push({ x, z, t: 0, g, crystal, ring });
+        if (this.mines.length > 9) this._popMine(0, false);
+      },
+      _popMine(i, boom) {
+        const m = this.mines[i];
+        if (boom) { this._shardBurst(m.x, 1, m.z, 14, 16, 0.9, 0, 0, true); FXPool.spawnShockwave(m.x, 0.3, m.z, 0xa78bfa, 7); if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_2', { gain: 0.6, rate: 1 }); }
+        if (m.g.parent) m.g.parent.remove(m.g);
+        m.crystal.geometry.dispose(); m.crystal.material.dispose(); m.ring.material.dispose();
+        this.mines.splice(i, 1);
+      },
+      _updateMines(dt) {
+        const pR = MOUNTS[app.mountId].radius || 1.25;
+        for (let i = this.mines.length - 1; i >= 0; i--) {
+          const m = this.mines[i];
+          m.t += dt;
+          const armed = m.t > 0.6;
+          m.crystal.rotation.y += dt * 2;
+          m.ring.material.opacity = armed ? 0.45 + 0.45 * Math.abs(Math.sin(m.t * 9)) : 0.25;
+          if (m.t > 11) { this._popMine(i, true); continue; }
+          if (armed && app.py < 1.5 && Math.hypot(app.px - m.x, app.pz - m.z) < 2.2 + pR) {
+            if (this._hurt(0.25, m.x, m.z, 10, 'mine')) { app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9); }
+            this._popMine(i, true);
+          }
+        }
+      },
+
+      // The core car: runs from you across the ice, drops blinking mines behind it, and every few
+      // seconds spins round and charges along a red line. A charge that misses leaves it open.
+      _updateCar(b, dt) {
+        this._hud();
+        const now = performance.now() * 0.001, en = app.lang === 'en';
+        const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS, cruise = ref * CRUISE_SPEED_MULT;
+        const fighting = app.phase === 'chase';
+        const dxp = app.px - b.x, dzp = app.pz - b.z, d = Math.hypot(dxp, dzp) || 1;
+        b.hitR = this._contactR(b, app.px, app.pz);
+        if (b.stunTimer > 0) b.stunTimer -= dt;
+        const stunned = (b.stunTimer || 0) > 0;
+        let wantSpd = 0, wantYaw = b.yaw, turnRate = 2.1;
+        if (fighting && !stunned) {
+          this.st -= dt;
+          if (this.state === 'flee' || this.state === 'recover') {
+            if (this.state === 'recover' && this.st <= 0) { this.state = 'flee'; this.openBonus = false; }
+            // a waypoint on the far side of the arena from you
+            if (!this.wp || Math.hypot(this.wp.x - b.x, this.wp.z - b.z) < 14 || (this.wpT = (this.wpT || 0) - dt) <= 0) {
+              let best = null, bd = -Infinity;
+              for (let k = 0; k < 7; k++) {
+                const a = Math.random() * Math.PI * 2, r = this.R * (0.35 + Math.random() * 0.4);
+                const x = this.cx + Math.cos(a) * r, z = this.cz + Math.sin(a) * r;
+                // keeps a teasing distance: out of easy reach, never across the whole arena
+                const score = -Math.abs(Math.hypot(x - app.px, z - app.pz) - 50) - 0.3 * Math.hypot(x - b.x, z - b.z);
+                if (score > bd) { bd = score; best = { x, z }; }
+              }
+              this.wp = best; this.wpT = 3.5;
+            }
+            wantYaw = Math.atan2(this.wp.x - b.x, this.wp.z - b.z);
+            wantSpd = this.state === 'recover' ? cruise * 0.3 : cruise * (this.enraged ? 0.8 : 0.72);
+            // mines behind it
+            this.mineCd -= dt;
+            if (this.mineCd <= 0 && this.state === 'flee') {
+              this.mineCd = (this.enraged ? 2.3 : 3.2) + Math.random() * 0.8;
+              this._mine(b.x - Math.sin(b.yaw) * (this._carDim.hd + 2.5), b.z - Math.cos(b.yaw) * (this._carDim.hd + 2.5));
+            }
+            this.turnCd -= dt;
+            if (this.turnCd <= 0 && this.state === 'flee' && d > 14 && d < 95) {
+              this.state = 'spin'; this.st = 0.85; this.lungeHit = false;
+              if (!this.aimLine) this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
+              this.aimLine.scale.x = this._carDim.hw * 2.4; cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
+              this._tip('⬅ 돌아서 돌진한다! 빨간 선에서 비켜라 ➡', '⬅ It turns to charge! Off the red line ➡', 1.4);
+              HQVoice.say('duel_charge', { prio: 1, cd: 9000 });
+              if (typeof SfxBank !== 'undefined') SfxBank.play('laser_0', { gain: 0.4, rate: 0.6 });
+            }
+          } else if (this.state === 'spin') {
+            // brakes into a skid and turns to face you
+            wantYaw = Math.atan2(dxp, dzp); turnRate = 5.5; wantSpd = 0;
+            if (Math.random() < 0.8) this._shard(b.x + (Math.random() - 0.5) * 3, 0.4, b.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 8, 4 + Math.random() * 4, (Math.random() - 0.5) * 8, 0.5, 0xe0f2fe, 0.8);
+            this.aimLine.position.set(b.x + Math.sin(b.yaw) * 45, 0.15, b.z + Math.cos(b.yaw) * 45);
+            this.aimLine.rotation.y = b.yaw;
+            this.aimLine.material.opacity = 0.35 + 0.45 * Math.abs(Math.sin(now * 18));
+            if (this.st <= 0) {
+              this.state = 'dash'; this.st = 1.15; this.dashYaw = b.yaw; this.aimLine.visible = false;
+              if (this.enraged) this._ringWave(b, 0);
+              if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.6, rate: 0.9 });
+            }
+          } else if (this.state === 'dash') {
+            wantYaw = this.dashYaw; turnRate = 0.4; wantSpd = cruise * (this.enraged ? 1.55 : 1.45);
+            if (!this.lungeHit && d < b.hitR + (MOUNTS[app.mountId].radius || 1.25) + 0.6) { this.lungeHit = true; this._hurt(0.5, b.x, b.z, 28, 'ram'); }
+            if (this.st <= 0) {
+              this.turnCd = (this.enraged ? 3.8 : 4.8) + Math.random() * 1.5;
+              if (!this.lungeHit) {
+                this.state = 'recover'; this.st = 1.7; this.openBonus = true;
+                this._say('💫 빗나갔다! 빈틈이다, 지금!', '💫 MISSED! It is open, strike now!', '#fde047');
+                HQVoice.say('duel_open', { prio: 2, cd: 6000 });
+              } else this.state = 'flee';
+            }
+          }
+        }
+        // drive: turn, speed, and a slide on the ice (the heading leads, the motion follows)
+        let dy = wantYaw - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+        const yawStep = Math.max(-turnRate * dt, Math.min(turnRate * dt, dy));
+        b.yaw += yawStep;
+        this.cv += Math.max(-40 * dt, Math.min(22 * dt, wantSpd - this.cv));
+        const tvx = Math.sin(b.yaw) * this.cv, tvz = Math.cos(b.yaw) * this.cv, grip = this.state === 'dash' ? 6 : 2.2;
+        this.cvx += (tvx - this.cvx) * Math.min(1, dt * grip); this.cvz += (tvz - this.cvz) * Math.min(1, dt * grip);
+        b.knockVx = (b.knockVx || 0) * Math.exp(-3 * dt); b.knockVz = (b.knockVz || 0) * Math.exp(-3 * dt);
+        b.x += (this.cvx + b.knockVx * 0.3) * dt; b.z += (this.cvz + b.knockVz * 0.3) * dt;
+        const bd = Math.hypot(b.x - this.cx, b.z - this.cz), lim = this.R - 7;
+        if (bd > lim) {
+          b.x = this.cx + (b.x - this.cx) / bd * lim; b.z = this.cz + (b.z - this.cz) / bd * lim;
+          this.cvx *= 0.3; this.cvz *= 0.3; this.wp = null;
+          if (this.state === 'dash') this.st = 0;
+        }
+        b.curSpd = Math.hypot(this.cvx, this.cvz);
+        // body: lean into turns, squat under acceleration, bob on the ice
+        const ch = b.mesh.userData.chassis;
+        ch.rotation.z += ((-yawStep / Math.max(dt, 1e-3)) * 0.06 - ch.rotation.z) * Math.min(1, dt * 6);
+        ch.rotation.x += (((wantSpd - this.cv) > 5 ? -0.05 : 0.02) - ch.rotation.x) * Math.min(1, dt * 5);
+        b.mesh.position.set(b.x, 0.04 + Math.abs(Math.sin(now * 13)) * 0.04 * Math.min(1, b.curSpd / 20), b.z);
+        b.mesh.rotation.set(0, b.yaw, 0);
+        const g = b.mesh.userData.coreGlow;
+        if (g) g.material.opacity = 0.6 + 0.4 * Math.sin(now * (this.enraged ? 12 : 5)) + (this.state === 'recover' && this.openBonus ? 0.4 : 0);
+        // ice spray when it slides
+        const slip = Math.abs(this.cvx * Math.cos(b.yaw) - this.cvz * Math.sin(b.yaw));
+        if (slip > 4 && Math.random() < 0.7) this._shard(b.x - Math.sin(b.yaw) * 3, 0.3, b.z - Math.cos(b.yaw) * 3, -this.cvx * 0.2 + (Math.random() - 0.5) * 6, 3 + Math.random() * 3, -this.cvz * 0.2 + (Math.random() - 0.5) * 6, 0.45, 0xe0f2fe, 0.8);
+        this._updateMines(dt); this._updateRings(dt); this._updateZones(dt);
+        this._shardTick(dt);
+        this._fence();
+      },
+
       _toStalk(F) {
         this.state = 'stalk'; this.openBonus = false;
         this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1);
@@ -1022,7 +1244,7 @@
         }
         this.aimLine.scale.x = this._dims(b).hw * 1.5;
         cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
-        this._say('⚠️ 돌진 준비!', '⚠️ CHARGE!');
+        this._tip('⬅ 빨간 선에서 옆으로 비켜라 ➡', '⬅ Steer off the red line ➡', 1.4);
         HQVoice.say('duel_charge', { prio: 1, cd: 10000 });
         if (b.life) b.life.squashV += 7;
       },
@@ -1054,6 +1276,9 @@
 
       cleanup(keepMood) {
         const b = this.b;
+        (this.mines || []).slice().forEach(() => this._popMine(0, false));
+        if (this.car) { if (this.car.parent) this.car.parent.remove(this.car); if (b && b.mesh === this.car && this.titanMesh) b.mesh = this.titanMesh; this.car = null; }
+        if (this.titanMesh) { this.titanMesh.visible = true; this.titanMesh = null; }
         if (b) {
           const v = this.pool;
           delete b.hp; b.hp = (b._hpRaw != null ? v : 0);
