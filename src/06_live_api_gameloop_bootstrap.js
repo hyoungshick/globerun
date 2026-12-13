@@ -1293,12 +1293,25 @@
     // with a red X and it cannot be picked again.
     function isCityLocked(c) { return !!(c && app.clearedRegions[c.id]) && countClearedWorldRegions() < GLOBE_CITIES.length; }
     function firstOpenCity() { return GLOBE_CITIES.find((c) => !isCityLocked(c)) || GLOBE_CITIES[0]; }
+    // The stage that START will launch no matter which city is picked: the Antarctic final once
+    // every city is cleared, or the mandatory Titan escape. The lobby must show that stage, not
+    // a city the player cannot actually go to (it used to say Gwanghwamun and then fly to Antarctica).
+    function pendingSpecialCity() {
+      if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) return FINAL_CITY;
+      return SpecialStages.mandatory();
+    }
     function warnLockedCity(c) {
       SoundStudio.playBoostEmptyClick && SoundStudio.playBoostEmptyClick();
       if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `✖ ${getCityDisplayName(c)} is already cleared. Pick another city!` : `✖ ${getCityDisplayName(c)}은(는) 이미 격파한 도시입니다. 다른 도시를 고르세요!`);
     }
 
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
+      const must = pendingSpecialCity();
+      if (!allowProgrammatic && must && city.id !== must.id) {
+        SoundStudio.playBoostEmptyClick && SoundStudio.playBoostEmptyClick();
+        if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `${must.flag} ${getCityDisplayName(must)} comes first!` : `${must.flag} ${getCityDisplayName(must)}부터 통과해야 합니다!`);
+        city = must;
+      }
       if (!allowProgrammatic && isCityLocked(city)) { warnLockedCity(city); return; }
       if (allowProgrammatic && isCityLocked(city) && app.mode === 'globe') city = firstOpenCity();
       if (isRandomTourLocked() && !allowProgrammatic) {
@@ -1625,10 +1638,12 @@
       document.getElementById('drivingHud').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
       document.getElementById('globeLobbyUI').classList.remove('hidden');
-      if (isRandomTourLocked()) {
+      if (pendingSpecialCity()) {
+        focusGlobeOnCity(pendingSpecialCity(), false, true);
+      } else if (isRandomTourLocked()) {
         const lockedC = ensureLockedRandomRegion();
         focusGlobeOnCity(lockedC, false, true);
-      } else if (isCityLocked(app.activeCity)) {
+      } else if (isCityLocked(app.activeCity) || SpecialStages.isSpecial(app.activeCity)) {
         focusGlobeOnCity(firstOpenCity(), false, true);
       }
       renderCityChips();
@@ -3529,8 +3544,8 @@
             if (!bList) continue;
             for (let k = 0; k < bList.length; k++) {
               const bb = PhysicsArena.buildings[bList[k]];
-              if (Math.abs(lx - bb.cx) < bb.hw + 1.4 && Math.abs(lz - bb.cz) < bb.hd + 1.4) hitLeftBldg = true;
-              if (Math.abs(rx - bb.cx) < bb.hw + 1.4 && Math.abs(rz - bb.cz) < bb.hd + 1.4) hitRightBldg = true;
+              if (PhysicsArena.bldOverlap(bb, lx, lz, 1.4)) hitLeftBldg = true;
+              if (PhysicsArena.bldOverlap(bb, rx, rz, 1.4)) hitRightBldg = true;
             }
           }
         }
@@ -4024,7 +4039,9 @@
 
       initSmartHoverTooltipsAndTactileClicks();
       applyLanguageUI();
-      if (isRandomTourLocked()) {
+      if (pendingSpecialCity()) {
+        focusGlobeOnCity(pendingSpecialCity(), false, true);
+      } else if (isRandomTourLocked()) {
         focusGlobeOnCity(ensureLockedRandomRegion(), false, true);
       } else {
         focusGlobeOnCity(firstOpenCity(), false, true);
@@ -4214,7 +4231,8 @@
         if (AutoAdvance.target) { AutoAdvance.go(); return; }
         document.getElementById('stageFinishModal').classList.add('hidden');
         if (app.lastRunWon || isRandomTourLocked()) {
-          const randNext = ensureLockedRandomRegion();
+          // After the last city the next stage is the final (or the escape), never a random city.
+          const randNext = (app.lastRunWon && SpecialStages.pickNext()) || pendingSpecialCity() || ensureLockedRandomRegion();
           focusGlobeOnCity(randNext, false, true);
         }
         await launchDiveIntoCity();

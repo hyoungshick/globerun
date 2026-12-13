@@ -13,8 +13,8 @@
     const FinalDuel = {
       b: null, form: 1, R: 112, cx: 0, cz: 0, pool: 0,
       FORMS: [
-        { hp: 300, move: 0.5, turn: 0.85, gap: [2.4, 3.4] },
-        { hp: 230, move: 0.64, turn: 1.15, gap: [1.6, 2.3] }   // the core car
+        { hp: 380, move: 0.58, turn: 0.95, gap: [1.8, 2.6] },
+        { hp: 260, move: 0.7, turn: 1.2, gap: [1.2, 1.8] }   // the core car
       ],
 
       // ---------------------------------------------------------------- standoff
@@ -448,9 +448,10 @@
         this.pool = Math.max(0, this.pool - dmg);
         const after = this.pool / F.hp;
         const big = Math.min(1, dmg / 60);
-        // Every hit: ice flies, the frame catches for an instant, glass cracks.
+        // Every hit: ice flies and glass cracks.
         this._shardBurst(hx, 2.4, hz, Math.round(8 + big * 14), 13 + big * 9, 0.7 + big * 0.5, ux, uz, this.form === 2);
-        PhysicsArena.hitStopTimer = Math.max(PhysicsArena.hitStopTimer, 0.06 + big * 0.07);
+        // No freeze frame: the whole game pausing on every ram reads as a stutter. The monster
+        // shudders (ImpactFeel) and the camera kicks instead.
         PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.45 + big * 0.35);
         if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_' + Math.floor(Math.random() * 3), { gain: 0.5 + big * 0.3, rate: 0.85 + Math.random() * 0.3 });
         const stage = (f) => (f <= 0 ? 4 : (f <= 0.25 ? 3 : (f <= 0.5 ? 2 : (f <= 0.75 ? 1 : 0))));
@@ -469,7 +470,6 @@
           }
           if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
           if (typeof SfxBank !== 'undefined') SfxBank.play('break_0', { gain: 0.8, rate: 0.8 });
-          PhysicsArena.hitStopTimer = Math.max(PhysicsArena.hitStopTimer, 0.26);
           FeelFX.flash = Math.max(FeelFX.flash, 0.3); FeelFX.flashColor.setHex(0xe0f2fe);
           FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.6);
           FeelFX.vibrate([0, 60, 30, 90]);
@@ -748,7 +748,7 @@
       // Picks the next attack: never the same one twice running, the second form has more.
       _pickAttack(d, hr) {
         const opts = [['charge', 3], ['spikes', 2], ['slam', d < hr + 48 ? 2.2 : 0.6]];
-        if (this.pool < this.FORMS[0].hp * 0.55) opts.push(['beam', d < hr + 70 ? 2.6 : 0.8], ['rain', 2.6]);
+        if (this.pool < this.FORMS[0].hp * 0.7) opts.push(['beam', d < hr + 70 ? 2.6 : 0.8], ['rain', 2.6]);
         const pool = opts.filter((o) => o[0] !== this.lastAtk);
         let r = Math.random() * pool.reduce((s, o) => s + o[1], 0);
         for (const o of pool) { r -= o[1]; if (r <= 0) return o[0]; }
@@ -757,13 +757,13 @@
 
       _startAttack(kind, b, d) {
         this.lastAtk = kind;
-        const f2 = this.pool < this.FORMS[0].hp * 0.55;   // the second half of the Titan fight is fiercer
+        const f2 = this.pool < this.FORMS[0].hp * 0.7;   // the second half of the Titan fight is fiercer
         if (b.life) b.life.anger = 1;
         if (kind === 'charge') {
           this.chain = f2 ? (this.enraged ? 3 : 2) : 1;
           this._startLunge(b, 0.95);
         } else if (kind === 'spikes') {
-          this._castPath(f2 ? 5 : 3);
+          this._castPath(f2 ? 6 : 4);
           this.state = 'cast'; this.st = 0.7;
           if (b.life) b.life.squashV += 5;
           this._say('🧊 얼음 가시!', '🧊 ICE SPIKES!', '#bae6fd'); this._tip('🔴 빨간 원 밖으로!', '🔴 Out of the red circles!', 1.6);
@@ -781,7 +781,7 @@
           HQVoice.say('duel_beam', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('laser_1', { gain: 0.5, rate: 0.5 });
         } else if (kind === 'rain') {
-          this._castRain(this.enraged ? 11 : 8);
+          this._castRain(this.enraged ? 13 : 10);
           this.state = 'cast'; this.st = 0.9;
           if (b.life) b.life.squashV += 6;
           this._tip('☄️ 빨간 원을 피해 계속 달려라!', '☄️ Keep moving, avoid the red circles!', 2.0);
@@ -1125,7 +1125,7 @@
           m.ring.material.opacity = armed ? 0.45 + 0.45 * Math.abs(Math.sin(m.t * 9)) : 0.25;
           if (m.t > 11) { this._popMine(i, true); continue; }
           if (armed && app.py < 1.5 && Math.hypot(app.px - m.x, app.pz - m.z) < 2.2 + pR) {
-            if (this._hurt(0.25, m.x, m.z, 10, 'mine')) { app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9); }
+            if (this._hurt(0.4, m.x, m.z, 10, 'mine')) { app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9); }
             this._popMine(i, true);
           }
         }
@@ -1160,11 +1160,11 @@
               this.wp = best; this.wpT = 3.5;
             }
             wantYaw = Math.atan2(this.wp.x - b.x, this.wp.z - b.z);
-            wantSpd = this.state === 'recover' ? cruise * 0.3 : cruise * (this.enraged ? 0.8 : 0.72);
+            wantSpd = this.state === 'recover' ? cruise * 0.3 : cruise * (this.enraged ? 0.82 : 0.75);
             // mines behind it
             this.mineCd -= dt;
             if (this.mineCd <= 0 && this.state === 'flee') {
-              this.mineCd = (this.enraged ? 2.3 : 3.2) + Math.random() * 0.8;
+              this.mineCd = (this.enraged ? 1.7 : 2.4) + Math.random() * 0.7;
               this._mine(b.x - Math.sin(b.yaw) * (this._carDim.hd + 2.5), b.z - Math.cos(b.yaw) * (this._carDim.hd + 2.5));
               HQVoice.say('duel_mine', { prio: 1, cd: 15000, maxDelay: 1000 });
             }
@@ -1191,9 +1191,9 @@
             }
           } else if (this.state === 'dash') {
             wantYaw = this.dashYaw; turnRate = 0.4; wantSpd = cruise * (this.enraged ? 1.55 : 1.45);
-            if (!this.lungeHit && d < b.hitR + (MOUNTS[app.mountId].radius || 1.25) + 0.6) { this.lungeHit = true; this._hurt(0.5, b.x, b.z, 28, 'ram'); }
+            if (!this.lungeHit && d < b.hitR + (MOUNTS[app.mountId].radius || 1.25) + 0.6) { this.lungeHit = true; this._hurt(0.75, b.x, b.z, 28, 'ram'); }
             if (this.st <= 0) {
-              this.turnCd = (this.enraged ? 3.8 : 4.8) + Math.random() * 1.5;
+              this.turnCd = (this.enraged ? 3.0 : 3.9) + Math.random() * 1.3;
               if (!this.lungeHit) {
                 this.state = 'recover'; this.st = 1.7; this.openBonus = true;
                 this._say('💫 빗나갔다! 빈틈이다, 지금!', '💫 MISSED! It is open, strike now!', '#fde047');

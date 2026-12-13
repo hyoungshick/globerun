@@ -526,10 +526,16 @@
         ReplayDirector.reset();
       },
 
-      registerBuildingBox(cx, cz, w, d, h) {
+      // A building collider. hw/hd are the world-axis half extents (used for the grid and quick
+      // checks). opt.poly is the real footprint ([x0, z0, x1, z1, ...] in world metres); opt.yaw
+      // turns a box (opt.lw/opt.ld are then its own half sizes).
+      registerBuildingBox(cx, cz, w, d, h, opt) {
         const idx = this.buildings.length;
         const hw = Math.max(2.5, w * 0.5), hd = Math.max(2.5, d * 0.5);
-        this.buildings.push({ cx, cz, hw, hd, h });
+        const rec = { cx, cz, hw, hd, h };
+        if (opt && opt.poly && opt.poly.length >= 6) rec.poly = opt.poly;
+        else if (opt && opt.yaw) { rec.yaw = opt.yaw; rec.lw = opt.lw; rec.ld = opt.ld; rec.cs = Math.cos(opt.yaw); rec.sn = Math.sin(opt.yaw); }
+        this.buildings.push(rec);
         const cell = 75;
         const minGx = Math.floor((cx - hw - 4) / cell), maxGx = Math.floor((cx + hw + 4) / cell);
         const minGz = Math.floor((cz - hd - 4) / cell), maxGz = Math.floor((cz + hd + 4) / cell);
@@ -540,6 +546,46 @@
             this.buildingGrid[k].push(idx);
           }
         }
+      },
+
+      // How far a circle of radius r at (x, z) overlaps building b: { nx, nz, pen } pointing out of
+      // the building, or null when they do not touch.
+      bldOverlap(b, x, z, r) {
+        if (Math.abs(x - b.cx) > b.hw + r || Math.abs(z - b.cz) > b.hd + r) return null;
+        if (b.poly) {
+          const P = b.poly, n = P.length >> 1;
+          let inside = false, best = Infinity, bx = 0, bz = 0;
+          for (let i = 0, j = n - 1; i < n; j = i++) {
+            const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+            if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi) inside = !inside;
+            const ex = xi - xj, ez = zi - zj, L2 = ex * ex + ez * ez || 1e-9;
+            const t = Math.max(0, Math.min(1, ((x - xj) * ex + (z - zj) * ez) / L2));
+            const qx = xj + ex * t, qz = zj + ez * t, dd = (x - qx) * (x - qx) + (z - qz) * (z - qz);
+            if (dd < best) { best = dd; bx = qx; bz = qz; }
+          }
+          const dist = Math.sqrt(best);
+          if (!inside && dist >= r) return null;
+          let nx = x - bx, nz = z - bz;
+          const l = Math.hypot(nx, nz);
+          if (l < 1e-4) { nx = x - b.cx; nz = z - b.cz; const l2 = Math.hypot(nx, nz) || 1; nx /= l2; nz /= l2; } else { nx /= l; nz /= l; }
+          if (inside) { nx = -nx; nz = -nz; return { nx, nz, pen: r + dist }; }
+          return { nx, nz, pen: r - dist };
+        }
+        let lx = x - b.cx, lz = z - b.cz, ew = b.hw, ed = b.hd, cs = 1, sn = 0;
+        if (b.yaw) { cs = b.cs; sn = b.sn; const tx = lx * cs - lz * sn, tz = lx * sn + lz * cs; lx = tx; lz = tz; ew = b.lw; ed = b.ld; }
+        // Rounded box: closest point on the box, then the circle against it.
+        const qx = Math.max(-ew, Math.min(ew, lx)), qz = Math.max(-ed, Math.min(ed, lz));
+        let nx, nz, pen;
+        if (qx === lx && qz === lz) {
+          const px = ew - Math.abs(lx), pz = ed - Math.abs(lz);
+          if (px < pz) { nx = lx >= 0 ? 1 : -1; nz = 0; pen = px + r; } else { nx = 0; nz = lz >= 0 ? 1 : -1; pen = pz + r; }
+        } else {
+          const dx = lx - qx, dz = lz - qz, dd = Math.hypot(dx, dz);
+          if (dd >= r) return null;
+          nx = dx / dd; nz = dz / dd; pen = r - dd;
+        }
+        if (b.yaw) { const wx = nx * cs + nz * sn, wz = -nx * sn + nz * cs; nx = wx; nz = wz; }
+        return { nx, nz, pen };
       },
 
       spawnSinglePropAt(parentGroup, px, pz, kindIdx) {
@@ -1267,10 +1313,13 @@
               app.px = b.x + ux * (bossHitR + 1.25);
               app.pz = b.z + uz * (bossHitR + 1.25);
               // Ramming costs the rammer a little too (not while invincible).
-              if (!isSuperDashHit && !MountSkills.ghosting() && RamCombo.count <= 1) this.chipHearts(0.25);  // chain links are free
+              // Not against the final boss: there the danger is its attacks, and you bounce off and ram again and again.
+              if (!isSuperDashHit && !MountSkills.ghosting() && RamCombo.count <= 1 && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) this.chipHearts(0.25);  // chain links are free
               // Keep pushing after a clean ram: the mount stays latched to the monster and grinds
               // it for a few rapid ticks ("drrrrk"), each one a small hit in the combo.
-              const grinding = b.hp > 0 && !isSuperDashHit;
+              // Not against the final boss: it barely moves, so the latch would pin the racer to its
+              // crawl speed and the ram would feel like hitting a wall. There you bounce off and come again.
+              const grinding = b.hp > 0 && !isSuperDashHit && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b);
               this.impVx = ux * (grinding ? 4.5 : 13.5);
               this.impVz = uz * (grinding ? 4.5 : 13.5);
               if (grinding) {
@@ -1281,7 +1330,8 @@
               this.squash = 0.28;
               // The rammer loses speed in proportion to the mass it hit (J / mP).
               const keep = Math.min(1.1, 0.7 + 0.3 * mP / (b._lastMass || 1));
-              app.speed *= (grinding ? 0.78 : 0.44) * keep;
+              const vsFinal = typeof FinalDuel !== 'undefined' && FinalDuel.b === b;
+              app.speed *= vsFinal ? 0.62 : (grinding ? 0.78 : 0.44) * keep;
               this.vx = Math.sin(app.heading) * app.speed;
               this.vz = Math.cos(app.heading) * app.speed;
 
@@ -1688,13 +1738,11 @@
             if (!list) continue;
             for (let k = 0; k < list.length; k++) {
               const b = this.buildings[list[k]];
-              const ex = b.hw + pRad, ez = b.hd + pRad;
-              const dx = app.px - b.cx, dz = app.pz - b.cz;
-              if (Math.abs(dx) < ex && Math.abs(dz) < ez && app.py < b.h) {
-                const penX = ex - Math.abs(dx), penZ = ez - Math.abs(dz);
-                let nx = 0, nz = 0;
-                if (penX < penZ) { nx = dx >= 0 ? 1 : -1; app.px = b.cx + nx * (ex + 0.08); }
-                else { nz = dz >= 0 ? 1 : -1; app.pz = b.cz + nz * (ez + 0.08); }
+              if (app.py >= b.h) continue;
+              const ov = this.bldOverlap(b, app.px, app.pz, pRad);
+              if (ov) {
+                const nx = ov.nx, nz = ov.nz;
+                app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
                 const vxCur = Math.sin(app.heading) * app.speed + this.impVx;
                 const vzCur = Math.cos(app.heading) * app.speed + this.impVz;
                 const vn = vxCur * nx + vzCur * nz;

@@ -14,10 +14,11 @@
     const DIFF_TIME_BONUS = 3.5;
 
     const StageDifficulty = {
-      // Values were tuned with tools/qa/sim.py (scripted bot runs per stage).
+      // Values were tuned with tools/qa/sim.py (scripted bot runs per stage). Raised in Dec 2026:
+      // players found it too easy, wins came with 15-25 s to spare.
       // Onboarding cushion that fades over the first three cities (it used to stop at once after
       // the second, which made the third city the hardest step of the early game).
-      early(step) { return [0.78, 0.86, 0.93][Math.max(0, step | 0)] || 1; },
+      early(step) { return [0.86, 0.92, 0.97][Math.max(0, step | 0)] || 1; },
       forStep(step) {
         const s = Math.max(0, step | 0);
         const k = Math.min(1, s / 12);
@@ -32,11 +33,11 @@
           yieldChance: 0.92 - 0.18 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(80 - 20 * ease),
-          bossHpMult: 0.88 + 0.17 * ease,
-          bossMoveCd: 11.5 - 5.0 * ease,
-          weaponCdMult: 1.45 - 0.18 * ease,
-          bossDodgeMult: 0.86 + 0.12 * ease,
-          bossSpeedMult: 0.85 + 0.12 * ease
+          bossHpMult: 1.0 + 0.2 * ease,
+          bossMoveCd: 9.5 - 4.5 * ease,
+          weaponCdMult: 1.25 - 0.2 * ease,
+          bossDodgeMult: 0.92 + 0.12 * ease,
+          bossSpeedMult: 0.89 + 0.12 * ease
         });
       },
       _cushion(a, d) {
