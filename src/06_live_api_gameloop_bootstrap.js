@@ -2485,6 +2485,7 @@
     };
 
     function presentFrame(rawDt) {
+      ExhaustFX.tick(Math.min(0.1, rawDt || 0.016));
       if (app.mode !== 'driving' && RoadFeel.veilOn > 0) RoadFeel.reset();
       if (app.mode !== 'driving' && FinalDuel.b) FinalDuel._hud();   // the form label only shows while fighting
       Parts.update(rawDt || 0.016);
@@ -3697,7 +3698,8 @@
         c.userData.wheelSpins.forEach((ws) => { ws.rotation.x += app.speed * dt * 3.0; });
         c.userData.frontWheels.forEach((fw) => { fw.rotation.y = steer * 0.44; });
         c.userData.steerPivot.rotation.z = steer * 0.65;
-        c.userData.flameMat.opacity = isDashing ? (0.82 + Math.random() * 0.18) : 0;
+        // A short blue lick when you floor it, the full plume on a dash.
+        c.userData.flameMat.opacity = isDashing ? 1 : (up && app.speed > 3 && app.throttleHoldSec < 0.6 ? 0.35 : 0);
         if (c.userData.superFlameMat) c.userData.superFlameMat.opacity = isSuperDash ? 0.95 : 0;
       } else if (app.mountId === 'bike') {
         const b = mountMeshes.bike;

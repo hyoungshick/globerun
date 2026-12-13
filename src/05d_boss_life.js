@@ -143,6 +143,7 @@
         L.squashV += 6.5 * k;
         L.bounceV += 2.2 * k;
         L.anger = 1;
+        L.hurtT = 0.6;   // the face winces
       },
 
       speedMult(b, dt) {
@@ -460,6 +461,7 @@
         L.eyeMat.color.setRGB(eyeCol.x, eyeCol.y, eyeCol.z);
         const toPx2 = app.px - b.x, toPz2 = app.pz - b.z;
         const latP = Math.max(-1, Math.min(1, (toPx2 * cy - toPz2 * sy) / 20));
+        if (ud.sculpted) { if (!L.face) MonsterFace.attach(b); MonsterFace.update(b, dt, nowSec); }
         L.eyes.forEach((e) => {
           e.g.scale.y = L.eyeClose > 0 ? 0.12 : (angry ? 0.8 : 1);
           e.pupil.position.x = latP * 0.08;

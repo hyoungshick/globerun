@@ -1558,8 +1558,9 @@
         const hl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfef9c3 })); hl.scale.set(1, 0.7, 0.5); hl.position.set(tx, 0.72, 1.78);
         const tl = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 12).rotateX(Math.PI / 2), tailMat); tl.position.set(tx, 0.66, -1.78);
         const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.30, 10).rotateX(Math.PI / 2), chrome); ex.position.set(tx * 0.68, 0.35, -1.86);
-        const fl = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.95, 10).rotateX(-Math.PI / 2), flameMat); fl.position.set(tx * 0.68, 0.35, -2.32);
-        const sfl = new THREE.Mesh(new THREE.ConeGeometry(0.24, 2.05, 12).rotateX(-Math.PI / 2), superFlameMat); sfl.position.set(tx * 0.68, 0.36, -2.85);
+        // Flames grow out of the tailpipes: blue on a dash, a big gold plume on a super dash.
+        const fl = ExhaustFX.make(0.2, 1.9, 'blue', () => flameMat.opacity); fl.position.set(tx * 0.68, 0.35, -2.0);
+        const sfl = ExhaustFX.make(0.27, 2.5, 'gold', () => superFlameMat.opacity); sfl.position.set(tx * 0.68, 0.36, -2.02);
         const mir = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), redPaint); mir.scale.set(1.3, 0.8, 0.8); mir.position.set(tx * 1.62, 0.92, 0.38);
         car.add(hl, tl, ex, fl, sfl, mir);
       });
@@ -2509,6 +2510,7 @@
           zRear = -sculpt.cfg.len / 2; zFront = sculpt.cfg.len / 2;
           chassis.add(sculpt.mesh);
           deformMeshes.push(...sculpt.meshes);
+          chassis.userData.sculptMeshes = sculpt.meshes;   // MonsterFace finds the face on these
         } else if (kind === 'cyber_limo') {
           zRear = -3.35; zFront = 3.35;
           const body = new THREE.Mesh(makeDeformableBoxGeo(2.45, 0.92, 6.5, 7, 3, 12), mainMat); body.position.y = 0.86;
@@ -2830,10 +2832,11 @@
 
         const blueNitroFlames = [];
         [-0.68, 0.68].forEach((fx) => {
-          const fl = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.55, 10).rotateX(-Math.PI / 2), flameMat);
-          fl.position.set(fx, 0.68, zRear - 0.75);
-          const bfl = new THREE.Mesh(new THREE.ConeGeometry(0.40, 2.85, 12).rotateX(-Math.PI / 2), nitroBlueMat);
-          bfl.position.set(fx, 0.68, zRear - 1.45);
+          // A small orange flame that idles and flickers; the blue nitro plume takes over on a dash.
+          const fl = ExhaustFX.make(0.2, 1.1, 'fire', () => flameMat.opacity * 0.4);
+          fl.position.set(fx, 0.68, zRear - 0.1);
+          const bfl = ExhaustFX.make(0.26, 2.0, 'blue', () => nitroBlueMat.opacity);
+          bfl.position.set(fx, 0.68, zRear - 0.12);
           chassis.add(fl, bfl);
           blueNitroFlames.push(bfl);
         });

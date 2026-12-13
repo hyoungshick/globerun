@@ -680,6 +680,7 @@
         const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * (fromMonster ? MonsterKit.damageMult() : 1) * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15 + Parts.extraInvuln();
+        if (fromMonster && world.boss && world.boss.life) world.boss.life.tauntT = 1.8;   // it is pleased with itself
         app.hurtWinceTimer = 1.35;
         app.hitCombo = 0;
         RamCombo.reset();
