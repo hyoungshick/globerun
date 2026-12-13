@@ -1370,7 +1370,7 @@
       BossLife.animate(b, dt, nowSec);
 
       if (b.mesh.userData.nitroBlueMat) {
-        b.mesh.userData.nitroBlueMat.opacity = b.dashTimer > 0 ? (0.82 + Math.random() * 0.18) : 0.0;
+        b.mesh.userData.nitroBlueMat.opacity = b.dashTimer > 0 ? 1 : 0.0;
       }
 
       const stateBadge = document.getElementById('hudBossStateBadge');
