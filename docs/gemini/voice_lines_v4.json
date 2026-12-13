@@ -1,0 +1,34 @@
+[
+ {
+  "key": "duel_phase2",
+  "speaker": "titan",
+  "voice": "Fenrir",
+  "en": "You crack my ice... Then my heart will run you down itself!",
+  "ko": "내 얼음을 깨뜨렸구나... 그렇다면 내 심장이 직접 너를 쫓아가 주마!",
+  "direction": "final duel, the armor has just shattered, angry, re-record (replaces the old line about becoming the glacier)"
+ },
+ {
+  "key": "duel_core",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "That's its heart! It's a car now. Chase it down and ram it!",
+  "ko": "저게 녀석의 심장이에요! 이제 차예요. 쫓아가서 들이받아요!",
+  "direction": "final duel, the ice car has just burst out, urgent"
+ },
+ {
+  "key": "duel_mine",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "It's dropping ice mines! Steer around the blinking ones!",
+  "ko": "얼음 지뢰를 떨어뜨려요! 깜빡이는 건 피해서 달려요!",
+  "direction": "final duel, first mines behind the ice car"
+ },
+ {
+  "key": "duel_turn",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "It's turning on you! Get off the red line!",
+  "ko": "돌아서 달려들어요! 빨간 선에서 비켜요!",
+  "direction": "final duel, the ice car spins round to charge, urgent"
+ }
+]
