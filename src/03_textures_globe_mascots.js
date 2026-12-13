@@ -480,7 +480,7 @@
         cairo_scarab: { file: 'cairo_scarab.glb', len: 5.6, y0: 0.85, rotY: 0 },
         paris_clockwork: { file: 'paris_clockwork.glb', len: 5.2, y0: 0.9, rotY: 0 },
         tongyeong_turtle: { file: 'tongyeong_turtle.glb', len: 6.0, y0: 0.85, rotY: 0 },
-        antarctic_titan: { file: 'antarctic_titan.glb', len: 5.0, y0: 0.12, rotY: 0 },   // stands on its own feet (no walker legs)
+        antarctic_titan: { file: 'antarctic_titan.glb', len: 5.0, height: 6.0, y0: 0.02, rotY: 0 },   // upright biped on its own legs (no walker legs)
         titan_core: { file: 'titan_core.glb', len: 4.6, y0: 0.02 },   // the Titan's heart, the final duel's second form
         player_car: { file: 'player_car.glb', len: 3.8, y0: 0.06 },
         mount_bike: { file: 'mount_bike.glb', len: 1.75, y0: 0.5 },
