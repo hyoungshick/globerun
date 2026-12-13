@@ -1538,8 +1538,8 @@
       app.readyVoiceTriggered = false;
 
       // Thrilling English Announcer Voiceover: "Alert! The city monster is on a rampage! Chase it down and smash it!"
-      SoundStudio.playVoiceClip('vo_monster_intro', 0.98);
-      SoundStudio.playBossNitroSurge();
+      // Not for the final duel: it opens with its own standoff, not a city-monster alarm.
+      if (!(app.activeCity && app.activeCity.isFinal)) { SoundStudio.playVoiceClip('vo_monster_intro', 0.98); SoundStudio.playBossNitroSurge(); }
     }
 
     // Compile every shader the stage can use (pooled sparks, flares, debris) before the chase, so the

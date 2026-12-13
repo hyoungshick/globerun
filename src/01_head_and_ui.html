@@ -868,6 +868,9 @@
     #mountPick .mp-perk { color: #fda4af !important; }
     #warningOverlay.bonus-look::before { background: radial-gradient(ellipse at center, rgba(14,165,233,0) 35%, rgba(14,165,233,0.45) 100%); }
     #warningOverlay.bonus-look .warn-word { color: #fde047; }
+    #duelTip { position: fixed; left: 50%; top: 27%; transform: translateX(-50%) scale(0.9); z-index: 22; pointer-events: none; opacity: 0; transition: opacity 0.15s, transform 0.15s; padding: 6px 16px; border-radius: 14px; font: 900 clamp(16px, 3.4vw, 24px)/1.25 'Black Han Sans', sans-serif; color: #fff; text-align: center; white-space: nowrap; background: rgba(127,29,29,0.82); border: 2px solid #fca5a5; text-shadow: 0 2px 0 #000; }
+    #duelTip.dt-on { opacity: 1; transform: translateX(-50%) scale(1); }
+    #duelTip.dt-hit { background: rgba(15,23,42,0.85); border-color: #fde047; color: #fde047; }
     #duelForm { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 21; pointer-events: none; display: flex; align-items: center; gap: 5px; padding: 3px 12px 3px 9px; border-radius: 999px; background: rgba(15,23,42,0.72); border: 1.5px solid rgba(186,230,253,0.75); color: #e0f2fe; font: 900 11px/1.4 sans-serif; letter-spacing: 0.06em; white-space: nowrap; }
     #duelForm.hidden { display: none; }
     #duelForm i { width: 9px; height: 9px; transform: rotate(45deg); background: #7dd3fc; box-shadow: 0 0 6px #38bdf8; }

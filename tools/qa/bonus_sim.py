@@ -24,7 +24,7 @@ async ([which, skill, seed]) => {
   const prof = { novice: { noise: 0.5, react: 0.35, avoid: 0.35, boost: 0.3 }, casual: { noise: 0.25, react: 0.18, avoid: 0.65, boost: 0.7 }, expert: { noise: 0.08, react: 0.06, avoid: 0.9, boost: 1 } }[skill];
   let guard = 0;
   while (app.phase !== 'bonus' && guard++ < 60 * 8) stepT(16.7);
-  let frames = 0, react = 0, steerCmd = 0, edge = null, fwd = true, target = null, minGap = 999;
+  let gapSum = 0, gapN = 0, near40 = 0; const gapLog = []; let frames = 0, react = 0, steerCmd = 0, edge = null, fwd = true, target = null, minGap = 999;
   const pickNextEdge = (nodeIdx, fromE) => {
     const nd = world.nodes[nodeIdx];
     const opts = nd.adj.filter((ei) => ei !== fromE);
@@ -66,7 +66,7 @@ async ([which, skill, seed]) => {
       if (Math.hypot(ex - app.px, ez - app.pz) < 10) { const nx = pickNextEdge(fwd ? e.b : e.a, edge); edge = nx.e; fwd = nx.fwd; }
       const e2 = world.edges[edge];
       tx = fwd ? e2.bx : e2.ax; tz = fwd ? e2.bz : e2.az;
-      minGap = Math.min(minGap, BonusEscape.b ? Math.hypot(app.px - BonusEscape.b.x, app.pz - BonusEscape.b.z) : 999);
+      { const g = BonusEscape.b ? Math.hypot(app.px - BonusEscape.b.x, app.pz - BonusEscape.b.z) : 999; minGap = Math.min(minGap, g); gapSum = (gapSum || 0) + g; gapN = (gapN || 0) + 1; if (g < 40) near40 = (near40 || 0) + 1; if (frames % 120 === 0) gapLog.push(Math.round(g) + (BonusEscape.leap ? 'L' : '') + '/' + Math.round(BonusEscape.spd) + '/' + Math.round(Math.abs(app.speed))); }
     }
     const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
     let avoid = 0;
@@ -88,7 +88,7 @@ async ([which, skill, seed]) => {
   }
   const res = { won: !!app.lastRunWon, time: +(frames / 60).toFixed(1), hearts: app.hearts, maxHearts: app.maxHearts, mode: app.mode };
   if (which === 'rings') Object.assign(res, { got: RingRush.got, goal: RingRush.goal, total: RingRush.total });
-  else Object.assign(res, { hits: BonusRunner.hits, minGap: Math.round(minGap) });
+  else Object.assign(res, { hits: BonusRunner.hits, minGap: Math.round(minGap), avgGap: Math.round(gapSum / Math.max(1, gapN)), near40: +(near40 / Math.max(1, gapN)).toFixed(2), gapLog: gapLog.join(' ') });
   res.perks = SpecialStages.perks();
   return res;
 }

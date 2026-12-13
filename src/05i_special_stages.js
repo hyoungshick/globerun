@@ -359,7 +359,7 @@
         const b = runner.boss;
         this.b = b; this.stun = 0; this.hitCd = 0; this.spd = 0;
         this._clearFx();
-        this.spikeCd = 3.2; this.roarCd = 6.5; this.leap = null; this.leapCd = 6; this.stepT = 0;
+        this.spikeCd = 3.2; this.roarCd = 6.5; this.leap = null; this.leapCd = 6; this.stepT = 0; this.cutCd = 9;
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
         if (b && b.mesh) {
           b.mesh.visible = true;
@@ -568,9 +568,13 @@
           const k = Math.min(1, L.t / L.dur);
           b.x = L.x0 + (L.x1 - L.x0) * k; b.z = L.z0 + (L.z1 - L.z0) * k;
           b.yaw = Math.atan2(L.x1 - L.x0, L.z1 - L.z0);
-          b.mesh.position.set(b.x, 0.04 + Math.sin(k * Math.PI) * 16, b.z); b.mesh.rotation.y = b.yaw;
+          b.mesh.position.set(b.x, 0.04 + Math.sin(k * Math.PI) * (L.ahead ? 10 : 16), b.z); b.mesh.rotation.y = b.yaw;
+          if (L.mark) { L.mark.material.opacity = 0.45 + 0.4 * Math.abs(Math.sin(L.t * 14)); L.mark.scale.setScalar(9 * (0.6 + 0.4 * k)); }
           if (k >= 1) {
-            this.leap = null; this.leapCd = 9; this.spd = ref * 0.6;
+            const ahead = L.ahead;
+            if (L.mark) { cityWorldGroup.remove(L.mark); L.mark.material.dispose(); }
+            this.leap = null; this.leapCd = ahead ? 5 : 9; this.spd = ahead ? 0 : ref * 0.6;
+            if (ahead) { this.stun = 0.9; b.yaw = Math.atan2(app.px - b.x, app.pz - b.z); b.mesh.rotation.y = b.yaw; }
             b.mesh.position.y = 0.04;
             FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 16);
             FXPool.spawnBurst(b.x, 1.5, b.z, 0xe0f2fe, 30);
@@ -583,11 +587,30 @@
           BonusRunner.setHud(this._hudHtml(d), d < 20);
           return;
         }
-        if (d > 110 && this.leapCd <= 0 && elapsed > 4) {
-          // Far behind it may (not always) take one huge leap, covering about half the gap.
+        // Cut-off: now and then it vaults right over you and lands on the road ahead, facing you.
+        // You see it come over your head, and you have to get round it.
+        if (this.cutCd == null) this.cutCd = 9;
+        this.cutCd -= dt;
+        if (this.cutCd <= 0 && d > 22 && d < 85 && elapsed > 6 && app.timeLeft > 5 && pv > 8) {
+          this.cutCd = 10 + Math.random() * 4;
+          const t = this._roadAhead(55);
+          if (t) {
+            // a red landing mark on the road shows where it will come down
+            const mark = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.8, depthWrite: false, fog: false }));
+            mark.position.set(t.x, 0.15, t.z); mark.scale.setScalar(5); cityWorldGroup.add(mark);
+            this.leap = { t: 0, dur: 1.5, x0: b.x, z0: b.z, x1: t.x, z1: t.z, ahead: true, mark };
+            FXPool.addFloatingText(app.lang === 'en' ? '⚠️ IT JUMPED OVER YOU! Get round it!' : '⚠️ 머리 위로 넘어왔다! 피해서 돌아가라!', '#fca5a5');
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.8, rate: 0.55 });
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.35);
+            HQVoice.say('esc_roar', { prio: 1, cd: 9000, maxDelay: 800 });
+            return;
+          }
+        }
+        if (d > 70 && this.leapCd <= 0 && elapsed > 4) {
+          // Far behind it takes huge leaps to close the gap.
           this.leapCd = 3;
-          if (Math.random() < 0.5) {
-            const k = 0.45 + Math.random() * 0.15, tx = b.x + (app.px - b.x) * k, tz = b.z + (app.pz - b.z) * k;
+          if (Math.random() < 0.65) {
+            const k = 0.55 + Math.random() * 0.15, tx = b.x + (app.px - b.x) * k, tz = b.z + (app.pz - b.z) * k;
             this.leap = { t: 0, dur: 1.2, x0: b.x, z0: b.z, x1: tx, z1: tz };
             FXPool.addFloatingText(app.lang === 'en' ? '❄️ THE TITAN LEAPS!' : '❄️ 타이탄이 뛰어오른다!', '#bae6fd');
             if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.6, rate: 0.6 });
@@ -599,10 +622,12 @@
         // the end. Straight lines over the walls are its advantage; dashes and clean driving are
         // yours, so the gap is whatever you make of it.
         const cruise = ref * CRUISE_SPEED_MULT;
-        let want = cruise * (0.86 + 0.16 * Math.min(1, elapsed / app.stageMaxSec));
+        let want = cruise * (0.92 + 0.14 * Math.min(1, elapsed / app.stageMaxSec));
+        // It never lets you get far away (it is always in the mirror), but it does not pile onto you.
+        if (d > 90) want *= 1.3; else if (d > 55) want *= 1.16; else if (d < 16) want *= 0.9;
         if (elapsed < 1.0) want = 0;  // head start
         if (this.stun > 0) { this.stun -= dt; want *= 0.25; }
-        this.spd = this.spd + Math.max(-30 * dt, Math.min(14 * dt, want - this.spd));
+        this.spd = this.spd + Math.max(-30 * dt, Math.min((d > 60 ? 24 : 14) * dt, want - this.spd));
         // Heads straight for you, but turns slower than you do.
         const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
@@ -625,10 +650,10 @@
           else {
             // It catches you: you take the hit (it takes none) and are thrown forward; it only pauses
             // a moment, so the chase goes straight on.
-            this.hitCd = 1.4; this.stun = 1.0; this.spd *= 0.45;
+            this.hitCd = 1.6; this.stun = 0.8; this.spd *= 0.6;
             b.x -= Math.sin(b.yaw) * 4; b.z -= Math.cos(b.yaw) * 4;
             BonusRunner.hits++;
-            PhysicsArena.losePlayerHearts(1, b.x, b.z, 0.4, true);
+            PhysicsArena.losePlayerHearts(0.75, b.x, b.z, 0.4, true);
             app.speed = Math.max(app.speed, ref * 0.85);
             FXPool.spawnShockwave(app.px, 0.3, app.pz, 0xf97316, 9);
             ComicHit.show(app.px, 2.4, app.pz, 'big');
@@ -636,6 +661,20 @@
           }
         }
         BonusRunner.setHud(this._hudHtml(d), d < 20);
+      },
+
+      // A point on the road about `dist` metres ahead of the player (where it lands a cut-off leap).
+      _roadAhead(dist) {
+        const tx = app.px + Math.sin(app.heading) * dist, tz = app.pz + Math.cos(app.heading) * dist;
+        let best = null, bd = 1e9;
+        (world.edges || []).forEach((e) => {
+          const t = Math.max(0, Math.min(1, ((tx - e.ax) * e.dx + (tz - e.az) * e.dz) / (e.lenSq || (e.dx * e.dx + e.dz * e.dz))));
+          const x = e.ax + e.dx * t, z = e.az + e.dz * t, dd = Math.hypot(x - tx, z - tz);
+          if (dd < bd) { bd = dd; best = { x, z }; }
+        });
+        if (!best || bd > 30) return null;
+        const ahead = (best.x - app.px) * Math.sin(app.heading) + (best.z - app.pz) * Math.cos(app.heading);
+        return ahead > 25 ? best : null;
       },
 
       // How close it is, felt: footsteps (sound, shake, a buzz) that quicken and grow louder,
@@ -672,6 +711,7 @@
       },
       cleanup() {
         this._clearFx(); MonsterKit.reset && MonsterKit.reset(); if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; }
+        if (this.leap && this.leap.mark) cityWorldGroup.remove(this.leap.mark);
         this.b = null; this.leap = null; this.walls = null; this._nodeCache = null;
         RearMirror.hide();
         const el = document.getElementById('escapeFrost'); if (el) el.remove();

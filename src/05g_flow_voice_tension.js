@@ -305,7 +305,7 @@
         document.body.classList.remove('phase-cruise');
         world.boss = this.boss;
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = true;
-        this.placed = true; this.savedSpeed = 0; this.finalQuick = !!quick;
+        this.placed = true; this.savedSpeed = 0; this.finalQuick = false;   // the standoff always plays (a tap skips it)
         this.phase = app.phase = 'intro';
         this.t = 0;
         enterBossIntroCutscene();
@@ -509,6 +509,24 @@
           this.t += rawDt;
           // The player keeps driving; the monster idles ahead until the cutscene cuts in.
           if (this.boss && this.boss.mesh && typeof BossLife !== 'undefined') BossLife.animate(this.boss, rawDt, performance.now() * 0.001);
+          // It is already a body: drive into it and you bounce off, and that starts the fight at once.
+          const b = this.boss;
+          if (b && b.mesh && b.mesh.visible && app.mode === 'driving') {
+            const pR = MOUNTS[app.mountId].radius || 1.25;
+            const r = (typeof BossLife !== 'undefined' ? BossLife.contactR(b, app.px, app.pz) : b.hitR) + pR;
+            const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz);
+            if (d < r && d > 0.01) {
+              const ux = dx / d, uz = dz / d;
+              app.px = b.x + ux * (r + 0.4); app.pz = b.z + uz * (r + 0.4);
+              PhysicsArena.impVx += ux * 14; PhysicsArena.impVz += uz * 14;
+              app.speed *= 0.3; PhysicsArena.vx = Math.sin(app.heading) * app.speed; PhysicsArena.vz = Math.cos(app.heading) * app.speed;
+              PhysicsArena.addImpactFeedback(b.x + ux * (r - pR), 1.3, b.z + uz * (r - pR), 1.0, '#fde047', 'vehicle', ux, 0.9);
+              if (BossLife.onHit) BossLife.onHit(b, -ux, -uz, 20);
+              FXPool.addFloatingText(app.lang === 'en' ? '💢 You woke it up!' : '💢 괴물을 건드렸다!', '#fca5a5');
+              this.startRampage();
+              return;
+            }
+          }
           if (this.t >= 2.2) this.startRampage();
         } else if (this.phase === 'countdown') {
           if (app.mode !== 'driving') return;

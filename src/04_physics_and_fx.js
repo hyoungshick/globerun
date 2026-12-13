@@ -1241,8 +1241,8 @@
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
               FeelFX.damageNumber(hitWorldX, 3.2, hitWorldZ, finalDmg, isSuperDashHit, false);
-              // The word over the monster uses the same count as the combo counter on screen.
-              if (RamCombo.hits >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.hits} HIT!`, RamCombo.count >= 3 ? 'big' : 'combo');
+              // The word over the monster uses the same count as the combo counter on screen (rams, not grind ticks).
+              if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 3 ? 'big' : 'combo');
               else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
               ImpactFeel.ram(b, hitWorldX, hitWorldZ, ux, uz, RamCombo.count, isSuperDashHit, finalDmg);
               if (isCrit) {
