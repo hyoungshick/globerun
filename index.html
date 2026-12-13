@@ -18164,6 +18164,7 @@
             if (slip > 4.5 && !this._iceNote) {
               this._iceNote = 1;
               FXPool.addFloatingText(app.lang === 'en' ? '🧊 SHEET ICE! Turn early, it slides' : '🧊 빙판이다! 미끄러지니 일찍 꺾어라', '#bae6fd');
+              HQVoice.say('duel_ice', { prio: 1, cd: 0, maxDelay: 1200 });
             }
           }
         }
@@ -20465,6 +20466,7 @@
         if (open) {
           dmg *= 1.5;
           FXPool.addFloatingText(app.lang === 'en' ? '💥 OPENING HIT! x1.5' : '💥 빈틈 공격! 피해 1.5배', '#fde047');
+          HQVoice.say('duel_bonus', { prio: 1, cd: 9000, maxDelay: 800 });
         }
         const before = this.pool / F.hp;
         this.pool = Math.max(0, this.pool - dmg);
@@ -20482,9 +20484,11 @@
           if (this.form === 1) {
             this._dropArmour(3, app.px, app.pz);
             FXPool.addFloatingText(en ? '🧊 ARMOUR BREAKING!' : '🧊 얼음 갑옷이 떨어져 나간다!', '#bae6fd');
+            HQVoice.say('duel_crack', { prio: 1, cd: 4000, maxDelay: 1000 });
           } else {
             this._shardBurst(b.x, this._dims(b).h * 0.5, b.z, 26, 24, 1.6, ux, uz, true);
             FXPool.addFloatingText(en ? '💥 IT IS CRACKING!' : '💥 몸이 갈라진다!', '#c4b5fd');
+            HQVoice.say('duel_split', { prio: 1, cd: 4000, maxDelay: 1000 });
             this._cracks = stage(after);
           }
           if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
@@ -20685,6 +20689,7 @@
       // ---------------------------------------------------------------- the fight
       _setup(b) {
         this.cleanup(true);
+        this._ramSaid = false;
         this.b = b; this.form = 1; this.state = 'stalk'; this.st = 0; this.enraged = false; this.breaking = false; this._cracks = 0;
         b._duelScale0 = b._duelScale0 || b.mesh.scale.x || 1; b._duelR0 = b._duelR0 || b.hitR || 8.7;
         b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {};
@@ -20759,12 +20764,14 @@
           this.beamYaw = Math.atan2(app.px - b.x, app.pz - b.z);
           this._beamShow(true);
           this._say('⚡ 냉기 광선! 옆으로 달려 피해라', '⚡ FROST BEAM! Run round it', '#c4b5fd');
+          HQVoice.say('duel_beam', { prio: 1, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('laser_1', { gain: 0.5, rate: 0.5 });
         } else if (kind === 'rain') {
           this._castRain(this.enraged ? 11 : 8);
           this.state = 'cast'; this.st = 0.9;
           if (b.life) b.life.squashV += 6;
           this._say('☄️ 고드름 폭격! 빨간 원을 피해라', '☄️ ICICLE STORM! Leave the red circles', '#c4b5fd');
+          HQVoice.say('duel_rain', { prio: 1, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 });
         }
       },
@@ -20901,6 +20908,8 @@
         b.hitR = this._contactR(b, app.px, app.pz);
         const F = this.FORMS[this.form - 1], f2 = this.form === 2, rage = this.enraged ? 1.25 : 1;
         const fighting = app.phase === 'chase';
+        // First moment of the fight: the one rule, in Echo's voice.
+        if (fighting && !this._ramSaid) { this._ramSaid = true; HQVoice.say('duel_ram', { prio: 2, cd: 0, maxDelay: 1500 }); }
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         const dxp = app.px - b.x, dzp = app.pz - b.z, d = Math.hypot(dxp, dzp) || 1;
         const hr = b.hitR;
@@ -20995,6 +21004,7 @@
               this._beamShow(false, true);
               this.state = 'recover'; this.st = 1.6; this.openBonus = true;
               this._say('💫 숨을 고른다! 지금 들이받아라', '💫 It is spent! Ram it now', '#fde047');
+              HQVoice.say('duel_spent', { prio: 2, cd: 6000, maxDelay: 800 });
             }
           } else if (this.state === 'recover') {
             if (this.st <= 0) this._toStalk(F);

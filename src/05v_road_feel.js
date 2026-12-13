@@ -85,6 +85,7 @@
             if (slip > 4.5 && !this._iceNote) {
               this._iceNote = 1;
               FXPool.addFloatingText(app.lang === 'en' ? '🧊 SHEET ICE! Turn early, it slides' : '🧊 빙판이다! 미끄러지니 일찍 꺾어라', '#bae6fd');
+              HQVoice.say('duel_ice', { prio: 1, cd: 0, maxDelay: 1200 });
             }
           }
         }
