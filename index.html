@@ -605,10 +605,6 @@
     #gpTurn.on { display: flex; }
     #gpTurn .t-arr { display: flex; font-size: clamp(54px, 9vw, 88px); line-height: 1; }
     #gpTurn .t-arr svg { fill: #fde047; stroke: #713f12; stroke-width: 5; stroke-linejoin: round; filter: drop-shadow(0 0 10px rgba(250,204,21,.8)); }
-    #gpGrid { display: none; position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%); z-index: 40; gap: 8px; pointer-events: none; }
-    #gpGrid.on { display: flex; animation: gppIn .4s ease-out both; }
-    #gpGrid > div { display: flex; flex-direction: column; align-items: center; background: rgba(15,23,42,.72); border: 2px solid rgba(255,255,255,.25); border-radius: 12px; padding: 4px 10px; color: #e2e8f0; font: 700 clamp(11px, 2vw, 14px)/1.25 sans-serif; white-space: nowrap; }
-    #gpGrid > div span { font-size: clamp(18px, 3.4vw, 26px); }
     #gpPodium { display: none; position: fixed; left: 50%; top: 5%; transform: translateX(-50%); z-index: 40; text-align: center; pointer-events: none; font-family: 'Black Han Sans', sans-serif; }
     #gpPodium.on { display: block; animation: gppIn .5s cubic-bezier(.2,1.4,.4,1) both; }
     @keyframes gppIn { from { transform: translateX(-50%) scale(.4); opacity: 0; } }
@@ -20417,7 +20413,6 @@
           try { BossLife.attach(r); } catch (e) { r.life = null; }
           this.racers.push(r);
         });
-        this._lineup(true);
         const ps = this._at(slots[playerSlot].s, slots[playerSlot].lat);
         app.px = ps.x; app.pz = ps.z; app.heading = ps.yaw; app.speed = 0;
         PhysicsArena.vx = PhysicsArena.vz = 0;
@@ -20428,19 +20423,8 @@
       },
 
       go() {
-        this._lineup(false);
         this.lights.forEach((l) => l.material.color.setHex(0x22c55e));
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.4, rate: 1.2 });
-      },
-
-      // Starting grid card: who is racing and how each one drives (shown until the lights go green).
-      _lineup(on) {
-        let el = document.getElementById('gpGrid');
-        if (!on) { if (el) el.className = ''; return; }
-        if (!el) { el = document.createElement('div'); el.id = 'gpGrid'; document.body.appendChild(el); }
-        const en = app.lang === 'en';
-        el.innerHTML = this.racers.slice().reverse().map((r) => `<div><span>${r.city.flag}</span><b>${r.st.icon} ${en ? r.st.en : r.st.ko}</b></div>`).join('');
-        el.className = 'on';
       },
 
       // ---- per frame ----------------------------------------------------------------------------
@@ -20876,7 +20860,6 @@
       },
 
       cleanup() {
-        this._lineup(false);
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
         this.active = false;
         this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });

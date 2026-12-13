@@ -295,7 +295,6 @@
           try { BossLife.attach(r); } catch (e) { r.life = null; }
           this.racers.push(r);
         });
-        this._lineup(true);
         const ps = this._at(slots[playerSlot].s, slots[playerSlot].lat);
         app.px = ps.x; app.pz = ps.z; app.heading = ps.yaw; app.speed = 0;
         PhysicsArena.vx = PhysicsArena.vz = 0;
@@ -306,19 +305,8 @@
       },
 
       go() {
-        this._lineup(false);
         this.lights.forEach((l) => l.material.color.setHex(0x22c55e));
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.4, rate: 1.2 });
-      },
-
-      // Starting grid card: who is racing and how each one drives (shown until the lights go green).
-      _lineup(on) {
-        let el = document.getElementById('gpGrid');
-        if (!on) { if (el) el.className = ''; return; }
-        if (!el) { el = document.createElement('div'); el.id = 'gpGrid'; document.body.appendChild(el); }
-        const en = app.lang === 'en';
-        el.innerHTML = this.racers.slice().reverse().map((r) => `<div><span>${r.city.flag}</span><b>${r.st.icon} ${en ? r.st.en : r.st.ko}</b></div>`).join('');
-        el.className = 'on';
       },
 
       // ---- per frame ----------------------------------------------------------------------------
@@ -754,7 +742,6 @@
       },
 
       cleanup() {
-        this._lineup(false);
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
         this.active = false;
         this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
