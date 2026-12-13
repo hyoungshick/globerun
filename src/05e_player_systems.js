@@ -140,7 +140,7 @@
       update(dt) {
         if (this.left <= 0) return;
         this.left -= dt;
-        if (this.left <= 0) { if (this.hits >= 3) FXPool.addFloatingText(app.lang === 'en' ? `${this.hits} HIT COMBO END` : `${this.hits}연속 콤보 종료`, '#94a3b8'); this.reset(); }
+        if (this.left <= 0) { if (this.count >= 3) FXPool.addFloatingText(app.lang === 'en' ? `${this.count} HIT COMBO END` : `${this.count}연속 콤보 종료`, '#94a3b8'); this.reset(); }
         else this._ui();
       },
       _ui() {
@@ -150,13 +150,13 @@
         if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '')) { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
         // Big number that pops on every new hit, coloured by how long the chain is.
-        const tier = this.hits >= 12 ? '#e879f9' : (this.hits >= 8 ? '#f43f5e' : (this.hits >= 4 ? '#fb923c' : '#fde047'));
+        const tier = this.count >= 6 ? '#e879f9' : (this.count >= 4 ? '#f43f5e' : (this.count >= 3 ? '#fb923c' : '#fde047'));
         el.style.setProperty('--cp', tier);
-        if (this.hits !== this._shown) {
-          if (this.hits > (this._shown || 0)) { el.classList.remove('cp-pop'); void el.offsetWidth; el.classList.add('cp-pop'); }
-          this._shown = this.hits;
+        if (this.count !== this._shown) {
+          if (this.count > (this._shown || 0)) { el.classList.remove('cp-pop'); void el.offsetWidth; el.classList.add('cp-pop'); }
+          this._shown = this.count;
         }
-        el.innerHTML = `<div class="cp-count">${this.hits >= 2 ? `<span class="cp-num">${this.hits}</span><span class="cp-lbl">HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}</span>` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
+        el.innerHTML = `<div class="cp-count">${this.count >= 2 ? `<span class="cp-num">${this.count}</span><span class="cp-lbl">HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}</span>` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
           `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.win() * 100).toFixed(0)}%"></i></div>`;
         el.classList.remove('hidden');
       }
