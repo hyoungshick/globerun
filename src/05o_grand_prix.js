@@ -29,8 +29,21 @@
       pIdx: 0, pLap: 0, pProg: 0, finished: false, place: 0, finishOrder: [], wrongT: 0, wallCd: 0, lastLapShown: 0,
       // The ace: the fastest monster on the grid starts on pole and on the straights it is a touch
       // quicker than you at full throttle, so you need dashes, slipstream and clean corners to beat it.
-      ACE_TOP: 1.14, ACE_SKILL: 1.0,
-      ace: null, piles: [], pileCd: 0, dropCd: 3,
+      // Each monster type races differently (Mario Kart style): top speed on straights (x cruise),
+      // acceleration (m/s^2), cornering (x corner speed), weight (who gives way in a shove) and how
+      // often it throws peels or oil back.
+      RACE_STATS: {
+        speed:     { top: 1.09, acc: 17, corner: 0.95, weight: 0.8, drop: 1.0, ko: '최고속', en: 'top speed', icon: '⚡' },
+        assault:   { top: 1.06, acc: 22, corner: 1.04,  weight: 1.15, drop: 0.7, ko: '몸싸움', en: 'rough', icon: '💪' },
+        armor:     { top: 1.1, acc: 12, corner: 0.95,  weight: 1.6, drop: 0.5, ko: '묵직함', en: 'heavy', icon: '🛡' },
+        trickster: { top: 1.07, acc: 20, corner: 1.14, weight: 0.9, drop: 2.0, ko: '함정', en: 'traps', icon: '🍌' }
+      },
+      _stats(spec) {
+        const pr = MonsterKit.profile(spec) || { type: 'assault', size: 1.0 };
+        const st = this.RACE_STATS[pr.type] || this.RACE_STATS.assault;
+        return Object.assign({ type: pr.type }, st, { weight: st.weight * (pr.size || 1) });
+      },
+      piles: [], pileCd: 0, dropCd: 3,
 
       subtitle() { return app.lang === 'en' ? 'MONSTER GRAND PRIX · 3 laps, finish first!' : '몬스터 그랑프리 · 3바퀴, 1등으로 들어와라!'; },
       introSound() { if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.35, rate: 0.9 }); },
@@ -240,9 +253,12 @@
       // ---- racers -----------------------------------------------------------------------------
       _pickRivals() {
         const beaten = GLOBE_CITIES.filter((c) => app.clearedRegions[c.id]);
-        const pool = (beaten.length >= 2 ? beaten : GLOBE_CITIES).slice(-5);
-        while (pool.length < 5) pool.push(GLOBE_CITIES[pool.length]);
-        return pool.slice(0, 5);
+        // A mixed grid: one of each racing type first, then fill from the most recent cities.
+        const src = (beaten.length >= 5 ? beaten : GLOBE_CITIES.filter((c) => c.boss && MonsterKit.profile(c.boss))).slice().reverse();
+        const pick = [], seen = {};
+        src.forEach((c) => { const t = (MonsterKit.profile(c.boss) || {}).type; if (pick.length < 5 && t && !seen[t]) { seen[t] = 1; pick.push(c); } });
+        src.forEach((c) => { if (pick.length < 5 && pick.indexOf(c) < 0) pick.push(c); });
+        return pick.slice(0, 5);
       },
 
       setup() {
@@ -257,9 +273,8 @@
         const playerSlot = 2;
         this.racers = [];
         const rivals = this._pickRivals();
-        // The ace goes on pole: a speed-type monster if one is on the grid, else the first rival.
-        const aceIdx = Math.max(0, rivals.findIndex((c) => { const t = MonsterKit.profile(c.boss); return t && t.type === 'speed'; }));
-        rivals.unshift(rivals.splice(aceIdx, 1)[0]);
+        // Heavy machines start from the back, light ones up front.
+        rivals.sort((a, b) => this._stats(a.boss).weight - this._stats(b.boss).weight);
         this.piles.forEach((pl) => { if (pl.mesh.parent) pl.mesh.parent.remove(pl.mesh); });
         this.piles = []; this.pileCd = 0; this.dropCd = 6; this.ceremonyDone = false;
         MonsterKit.hazards.forEach((h) => { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); if (h.ring && h.ring.parent) h.ring.parent.remove(h.ring); });
@@ -275,13 +290,12 @@
           mesh.scale.multiplyScalar(5.2 / Math.max(1, sz.z, sz.x));
           cityWorldGroup.add(mesh);
           const p = this._at(slot.s, slot.lat);
-          const isAce = ri === 1;
-          const r = { city, mesh, spec: city.boss, s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, skill: isAce ? this.ACE_SKILL : ([1.03, 1.0, 0.97, 0.94][ri - 2] || 0.96), x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i, ace: isAce, dropCd: 8 + ri * 2.5, spinT: 0, spinYaw: 0 };
+          const r = { city, mesh, spec: city.boss, st: this._stats(city.boss), s: slot.s, lat: slot.lat, laneT: slot.lat, v: 0, x: p.x, z: p.z, yaw: p.yaw, done: false, bumpCd: 0, idx: p.i, dropCd: 8 + ri * 2.5, spinT: 0, spinYaw: 0 };
           mesh.position.set(p.x, 0.04, p.z); mesh.rotation.y = p.yaw;
-          if (isAce) this.ace = r;
           try { BossLife.attach(r); } catch (e) { r.life = null; }
           this.racers.push(r);
         });
+        this._lineup(true);
         const ps = this._at(slots[playerSlot].s, slots[playerSlot].lat);
         app.px = ps.x; app.pz = ps.z; app.heading = ps.yaw; app.speed = 0;
         PhysicsArena.vx = PhysicsArena.vz = 0;
@@ -292,8 +306,19 @@
       },
 
       go() {
+        this._lineup(false);
         this.lights.forEach((l) => l.material.color.setHex(0x22c55e));
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.4, rate: 1.2 });
+      },
+
+      // Starting grid card: who is racing and how each one drives (shown until the lights go green).
+      _lineup(on) {
+        let el = document.getElementById('gpGrid');
+        if (!on) { if (el) el.className = ''; return; }
+        if (!el) { el = document.createElement('div'); el.id = 'gpGrid'; document.body.appendChild(el); }
+        const en = app.lang === 'en';
+        el.innerHTML = this.racers.slice().reverse().map((r) => `<div><span>${r.city.flag}</span><b>${r.st.icon} ${en ? r.st.en : r.st.ko}</b></div>`).join('');
+        el.className = 'on';
       },
 
       // ---- per frame ----------------------------------------------------------------------------
@@ -423,8 +448,11 @@
             r.lat -= (ux * this.nrm[r.idx].x + uz * this.nrm[r.idx].z) * push;
             if (r.bumpCd <= 0) {
               r.bumpCd = 0.6;
-              const ahead = (r.s > this.pProg);
-              r.v *= ahead ? 0.92 : 1.0; app.speed *= ahead ? 0.97 : 0.95;
+              const ahead = (r.s > this.pProg), w = r.st.weight;
+              // Heavy machines barely flinch and knock you aside; light ones get bounced.
+              r.v *= ahead ? Math.min(1, 1.0 - 0.08 / w) : Math.min(1, 1.04 - 0.06 / w);
+              app.speed *= ahead ? Math.max(0.9, 1.0 - 0.03 * w) : Math.max(0.86, 1.0 - 0.05 * w);
+              if (w > 1.2) { PhysicsArena.impVx = (PhysicsArena.impVx || 0) + ux * 5 * (w - 1); PhysicsArena.impVz = (PhysicsArena.impVz || 0) + uz * 5 * (w - 1); PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.35); }
               FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px - ux * 2, 1, app.pz - uz * 2, 0xfacc15, 0xffffff, 3);
               SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);
             }
@@ -439,11 +467,11 @@
           const look = this._at(r.s + 25 + r.v * 0.6, 0);
           // Speed: the slower of the corner here and the corner ahead, scaled to the player's mount.
           const scale = ref / 70;
-          let want = Math.min(here.vmax, look.vmax) * scale * r.skill;
+          let want = Math.min(here.vmax, look.vmax) * scale * r.st.corner;
           // On a straight a rival tops out a little under the player's own cruising speed (the best of
           // them at 97%), so flat out you hold your place or gain; dashes and cleaner corners win races.
           const cruise = ref * CRUISE_SPEED_MULT;
-          want = Math.min(want, cruise * (r.ace ? this.ACE_TOP : Math.min(1, r.skill) * this.RIVAL_TOP));
+          want = Math.min(want, cruise * r.st.top);
           // spun out on a peel or oil: brakes hard for a moment
           if (r.spinT > 0) { r.spinT -= dt; want *= 0.35; r.spinYaw += dt * 11 * (r.spinDir || 1); if (r.spinT <= 0) r.spinYaw = 0; }
           // Nitro bursts: every rival fires one now and then (flames out the back).
@@ -460,7 +488,7 @@
           else if (gap < -150) want *= 1.15;
           else if (gap < -70) want *= 1.07;
           if (this.finished) want *= 0.85;
-          const acc = want > r.v ? 10 : 24;
+          const acc = want > r.v ? r.st.acc : 24;
           r.v += Math.max(-acc * dt, Math.min(acc * dt, want - r.v));
           // Side by side with the player: lean into them (a shove, never hearts).
           const pds = this.pProg - r.s, plat = (this.pLat || 0) - r.lat;
@@ -544,11 +572,11 @@
         MonsterKit.update(dt);
         if (this.dropCd > 0) this.dropCd -= dt;
         if (!this.finished && this.dropCd <= 0) {
-          const r = this.racers.find((q) => { const gap = q.s - this.pProg; return !q.done && gap > 14 && gap < 55 && (q.dropCd -= 0) <= 0; });
+          const r = this.racers.find((q) => { const gap = q.s - this.pProg; return !q.done && gap > 14 && gap < 40 + 20 * q.st.drop && q.dropCd <= 0 && Math.random() < Math.min(1, q.st.drop); });
           if (r) {
             const kind = (MonsterKit.profile(r.spec) || {}).special === 'banana' || Math.random() < 0.5 ? 'banana' : 'oil';
             MonsterKit.fireSpecial({ x: r.x, z: r.z, yaw: r.yaw, spec: r.spec }, kind);
-            this.dropCd = 5 + Math.random() * 4; r.dropCd = 12;
+            this.dropCd = 5 + Math.random() * 4; r.dropCd = 12 / r.st.drop;
           }
         }
         this.racers.forEach((r) => { if (r.dropCd > 0) r.dropCd -= dt; });
@@ -558,7 +586,7 @@
           this.racers.forEach((r) => {
             if (r.done || r.spinT > 0 || (h.owner && h.owner.spec === r.spec && h.life > 6)) return;
             if (Math.hypot(r.x - h.x, r.z - h.z) < (h.kind === 'oil' ? h.r : 2.4)) {
-              r.spinT = 0.9; r.spinDir = Math.random() < 0.5 ? -1 : 1; r.v *= 0.6;
+              r.spinT = 0.9 / Math.max(1, r.st.weight * 0.85); r.spinDir = Math.random() < 0.5 ? -1 : 1; r.v *= r.st.weight > 1.3 ? 0.75 : 0.6;
               if (h.kind === 'banana') { h.kick = { vx: Math.sin(r.yaw) * 10, vy: 8, vz: Math.cos(r.yaw) * 10 }; h.life = 1.2; if (h.ring) h.ring.visible = false; }
               if (Math.hypot(r.x - app.px, r.z - app.pz) < 90) { FXPool.addFloatingText(app.lang === 'en' ? `🍌 ${r.city.flag} SPUN OUT!` : `🍌 ${r.city.flag} 미끄덩!`, '#fde047'); SoundStudio.playTireScreechUTurn && SoundStudio.playTireScreechUTurn(); }
             }
@@ -726,10 +754,11 @@
       },
 
       cleanup() {
+        this._lineup(false);
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
         this.active = false;
         this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
-        this.racers = []; this.ace = null;
+        this.racers = [];
         this.piles.forEach((pl) => { if (pl.mesh.parent) pl.mesh.parent.remove(pl.mesh); }); this.piles = [];
         MonsterKit.hazards.forEach((h) => { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); if (h.ring && h.ring.parent) h.ring.parent.remove(h.ring); });
         MonsterKit.hazards = []; MonsterKit.spinT = 0; MonsterKit.spinYaw = 0; MonsterKit.oilT = 0;
