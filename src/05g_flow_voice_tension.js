@@ -269,7 +269,8 @@
         if (this.quickRetry) {
           this.quickRetry = false;
           this.beginCruise();
-          this.startRampage();
+          if (app.activeCity && app.activeCity.isFinal) this.beginFinal(true);
+          else this.startRampage();
           return;
         }
         if (app.activeCity && app.activeCity.isFinal && !Story.seen('final') && !this._storyDone) {
@@ -292,6 +293,23 @@
       beginIntro() {
         this.cruiseDur = 10;
         this.beginCruise();
+        // The final battle has no free ride: straight to the standoff with the Titan.
+        if (app.activeCity && app.activeCity.isFinal) this.beginFinal(false);
+      },
+
+      // Final battle entry: no cruise, no WARNING, no rampage cut. The duel's own standoff is the
+      // introduction (skipped on a retry).
+      beginFinal(quick) {
+        const cb = document.getElementById('cruiseBanner');
+        if (cb) cb.classList.add('hidden');
+        document.body.classList.remove('phase-cruise');
+        world.boss = this.boss;
+        if (this.boss && this.boss.mesh) this.boss.mesh.visible = true;
+        this.placed = true; this.savedSpeed = 0; this.finalQuick = !!quick;
+        this.phase = app.phase = 'intro';
+        this.t = 0;
+        enterBossIntroCutscene();
+        finishBossIntroAndStartChase();
       },
 
       _showCityWorld() {

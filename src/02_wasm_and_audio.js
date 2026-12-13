@@ -422,7 +422,7 @@
         flag: '🧊', name: '남극 최종 결전', nameEn: 'Antarctica: Final Battle', lat: -77.846, lon: 166.676, utcOffsetH: 13,
         heroKind: 'countryside', regionType: 'mountain_pass', waterSide: 'north', waterKind: 'ocean', floraKind: 'pine_tree',
         groundHex: 0xeef2f7, taxiHex: 0x38bdf8, busHex: 0x6366f1,
-        boss: { kind: 'phantom_royale', cityTheme: 'antarctic_titan', locomotion: 'walker_legs', canTransform: true, weaponKind: 'plasma', emoji: '🧊', name: '빙하 제왕 크라이오 타이탄', nameEn: 'Cryo Titan, Glacier King', primaryHex: 0xbae6fd, accentHex: 0x6366f1, baseMps: 31.2, spdPct: 97, armPct: 99, scaleMult: 3.2, hpMult: 2.0, isFinal: true },
+        boss: { kind: 'phantom_royale', cityTheme: 'antarctic_titan', locomotion: 'walker_legs', canTransform: true, weaponKind: 'plasma', emoji: '🧊', name: '빙하 제왕 크라이오 타이탄', nameEn: 'Cryo Titan, Glacier King', primaryHex: 0xbae6fd, accentHex: 0x6366f1, baseMps: 31.2, spdPct: 97, armPct: 99, scaleMult: 2.0, hpMult: 2.0, isFinal: true },
         attractions: [
           { kind: 'hansando_lighthouse', icon: '📡', name: '남극 기지', nameEn: 'Polar Base', x: 120, z: -80 }
         ]
@@ -451,7 +451,7 @@
         maxKmh: 194, boostKmh: 242, superBoostKmh: 342, warpKmh: 368, isSmallMount: false,
         accel: 4.35, brake: 16.5, turnRate: 3.22,
         jumpVel: 9.8, jumpForwardBoost: 4.2,
-        offroadMult: 0.85, shallowWaterMult: 0.66, waterSinkY: -0.46, dashTurnMult: 1.36,
+        offroadMult: 0.72, shallowWaterMult: 0.66, waterSinkY: -0.46, dashTurnMult: 1.36,
         camHeight: 2.08, camDist: 5.2, lookY: 1.18, pov: { y: 1.54, z: 0.14 }
       },
       bike: {
@@ -460,7 +460,7 @@
         maxKmh: 152, boostKmh: 196, superBoostKmh: 312, warpKmh: 336, isSmallMount: true,
         accel: 4.10, brake: 14.0, turnRate: 3.55,
         jumpVel: 12.6, jumpForwardBoost: 3.6,
-        offroadMult: 0.88, shallowWaterMult: 0.70, waterSinkY: -0.52, dashTurnMult: 1.48,
+        offroadMult: 0.78, shallowWaterMult: 0.70, waterSinkY: -0.52, dashTurnMult: 1.48,
         camHeight: 2.20, camDist: 4.5, lookY: 1.45, pov: { y: 2.20, z: 0.25 }
       },
       horse: {
@@ -1856,9 +1856,10 @@
           } else if (surfKind === 'offroad') {
             const oNorm = Math.min(1.4, kmh / 100);
             this.roadRollFilter.frequency.setTargetAtTime(145 + oNorm * 190, now, 0.05);
-            this.roadRollGain.gain.setTargetAtTime(oNorm * 0.15, now, 0.05);
-            this.gravelFilter.frequency.setTargetAtTime(980 + oNorm * 520, now, 0.05);
-            this.gravelGain.gain.setTargetAtTime(oNorm * 0.11, now, 0.05);
+            // Grass and dirt: a deeper rumble with a louder, rustling grit layer on top.
+            this.roadRollGain.gain.setTargetAtTime(oNorm * 0.21, now, 0.05);
+            this.gravelFilter.frequency.setTargetAtTime(1150 + oNorm * 620 + Math.sin(now * 23) * 180, now, 0.05);
+            this.gravelGain.gain.setTargetAtTime(oNorm * 0.2, now, 0.05);
           } else {
             const rollNorm = Math.min(1.4, kmh / 115);
             const wheelWeight = mountId === 'car' ? 1.0 : (mountId === 'bike' ? 0.62 : 0.45);

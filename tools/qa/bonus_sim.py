@@ -7,7 +7,8 @@ preferring the straightest exit at every junction. Prints per-run results and a 
 import json, sys
 from playwright.sync_api import sync_playwright
 
-BASE = 'http://127.0.0.1:8080/index.html'
+import os
+BASE = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
 runs = int(sys.argv[1]) if len(sys.argv) > 1 else 3
 which = sys.argv[2] if len(sys.argv) > 2 else 'rings'
 mounts = (sys.argv[3] if len(sys.argv) > 3 else 'car').split(',')

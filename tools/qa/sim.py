@@ -60,7 +60,9 @@ async ([cityIdx, step, mount, skill, seed]) => {
     return origLose(d, x, z, sl);
   };
   let prevHp = world.boss.hp, react = 0, steerCmd = 0, frames = 0;
-  while (app.mode === 'driving' && frames < 60 * 90) {
+  while ((app.mode === 'driving' || app.mode === 'duelStandoff') && frames < 60 * (cityIdx < 0 ? 130 : 90)) {
+    // The final duel's break-and-transform cut runs on the wall clock: skip through it.
+    if (app.mode === 'duelStandoff') { if (FinalDuel.so) FinalDuel.so.t0 -= 400; stepT(16.7); stats.cuts = (stats.cuts || 0) + 1; continue; }
     frames++;
     const b = world.boss;
     if (!b) break;
@@ -81,6 +83,21 @@ async ([cityIdx, step, mount, skill, seed]) => {
         const along = dx * fx + dz * fz, lat = dx * fz - dz * fx;
         if (along > 2 && along < 16 + Math.abs(app.speed) * 0.4 && Math.abs(lat) < 3.0) { avoid = lat > 0 ? 1 : -1; break; }
       }
+    }
+    // Final duel: a person reads the red warnings. Step out of a charge lane, and roll when a
+    // circle, ring or beam is about to land (as often as this skill level reacts).
+    if (typeof FinalDuel !== 'undefined' && FinalDuel.b === b && rnd() < prof.avoid) {
+      const F = FinalDuel, dxp = app.px - b.x, dzp = app.pz - b.z, dd = Math.hypot(dxp, dzp);
+      let roll = false;
+      if (F.state === 'aim' || F.state === 'lunge') {
+        const yaw = F.state === 'lunge' ? F.lungeYaw : b.yaw;
+        const along = dxp * Math.sin(yaw) + dzp * Math.cos(yaw), lat = dxp * Math.cos(yaw) - dzp * Math.sin(yaw);
+        if (along > 0 && Math.abs(lat) < 11) { tx = app.px + Math.cos(yaw) * (lat >= 0 ? 30 : -30); tz = app.pz - Math.sin(yaw) * (lat >= 0 ? 30 : -30); if (F.state === 'lunge' && dd < 26) roll = true; }
+      }
+      if ((F.zones || []).some((k) => !k.ice && k.t < 0.35 && Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5)) roll = true;
+      if ((F.rings || []).some((r) => r.delay <= 0 && !r.hit && Math.abs(dd - r.r) < 5 && Math.hypot(app.px - r.x, app.pz - r.z) > 1)) roll = true;
+      if (F.state === 'beam') { let off = Math.atan2(dxp, dzp) - F.beamYaw; off = Math.atan2(Math.sin(off), Math.cos(off)); if (Math.abs(off) < 0.22 && off * F.beamDir > -0.05) roll = true; }
+      if (roll && !MountSkills.dodging() && app.boostGauge >= 10 && rnd() < 0.5) { MountSkills.dodge(rnd() < 0.5 ? 1 : -1); stats.dodges = (stats.dodges || 0) + 1; }
     }
     let desired = Math.atan2(tx - app.px, tz - app.pz);
     let diff = desired - app.heading;
@@ -106,6 +123,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
       if (near) { MountSkills.dodge(rnd() < 0.5 ? 1 : -1); stats.dodges = (stats.dodges || 0) + 1; }
     }
     stepT(16.7);
+    if (cityIdx < 0 && FinalDuel.b) { if (FinalDuel.form === 2 && stats.form !== 2) { stats.form2At = +(frames / 60).toFixed(1); prevHp = world.boss.hp; } stats.form = FinalDuel.form; }
     if (world.boss && world.boss.hp < prevHp) { stats.bossHits++; prevHp = world.boss.hp; }
     if (window.__simTrace && frames % 60 === 0) window.__simTrace.push([frames / 60, Math.round(dist), Math.round(app.speed * 2.65), app.hearts, Math.round(diff * 100) / 100, (world.gpsPathPoints || []).length]);
   }
@@ -167,7 +185,8 @@ with sync_playwright() as p:
                 'clutchWins': sum(1 for c in won if c.get('timeLeft', 99) <= 12 or c.get('heartsLeft', 9) <= 1.5),
                 'dodges': round(sum(c.get('dodges', 0) for c in cell) / len(cell), 1),
                 'perfect': round(sum(c.get('perfect', 0) for c in cell) / len(cell), 1),
-                'nearLosses': sum(1 for c in cell if not c.get('won') and c.get('bossFrac', 1) <= 0.3)
+                'nearLosses': sum(1 for c in cell if not c.get('won') and c.get('bossFrac', 1) <= 0.3),
+                'form2': sum(1 for c in cell if c.get('form') == 2), 'form2At': round(sum(c.get('form2At', 0) for c in cell if c.get('form2At')) / max(1, sum(1 for c in cell if c.get('form2At'))), 1)
             }
             results[f'{mount}@{step}'] = summary
             src = {}

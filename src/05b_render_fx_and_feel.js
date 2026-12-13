@@ -262,7 +262,23 @@
         const pr = Math.max(0.75, this.basePixelRatio * prScale);
         this.renderer.setPixelRatio(pr);
         this.resize();
+        this._applyShadowTier(tier);
         if (!silent) this._syncOptionLabel();
+      },
+
+      // Sun shadows scale with the tier: a smaller map over a smaller area keeps the same sharpness
+      // near the player while drawing far fewer shadow pixels on phones.
+      _applyShadowTier(tier) {
+        if (typeof dirLight === 'undefined' || !dirLight || !dirLight.shadow) return;
+        const size = tier === 'high' ? 2048 : (tier === 'medium' ? 1536 : 1024);
+        const bound = tier === 'high' ? 140 : (tier === 'medium' ? 110 : 85);
+        const sh = dirLight.shadow;
+        if (sh.mapSize.width !== size) {
+          sh.mapSize.set(size, size);
+          if (sh.map) { sh.map.dispose(); sh.map = null; }
+        }
+        const c = sh.camera;
+        if (c.right !== bound) { c.left = -bound; c.right = bound; c.top = bound; c.bottom = -bound; c.updateProjectionMatrix(); }
       },
 
       setUserTier(t) {

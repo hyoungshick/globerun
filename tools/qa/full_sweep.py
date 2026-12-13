@@ -178,10 +178,12 @@ with sync_playwright() as p:
     for key, city in (('rings', 'RING_CITY'), ('grandprix', 'GP_CITY'), ('escape', 'BONUS_CITY'), ('final', 'FINAL_CITY')):
         pg.evaluate(f"app.activeCity = {city}; window.__qaSkipPick = true; launchDiveIntoCity()")
         if key == 'final':
-            okk = wait_for(pg, "app.mode==='bossIntro' || (app.mode==='driving' && app.phase==='cruise')", 200000)
-            if pg.evaluate("app.phase==='cruise'"): tap(pg, '#cruiseSkipBtn'); wait_for(pg, "app.mode==='bossIntro'", 30000)
-            pg.evaluate('finishBossIntroAndStartChase()')
-            okk = wait_for(pg, "app.phase==='chase'", 30000)
+            # No free ride in the final: the dive goes straight to the standoff cut, then the count.
+            okk = wait_for(pg, "app.mode==='duelStandoff' || (app.mode==='driving' && (app.phase==='countdown' || app.phase==='chase'))", 200000)
+            report['checks']['final_no_cruise'] = pg.evaluate("app.phase!=='cruise' && app.phase!=='warning'")
+            pg.wait_for_timeout(1500); shot(pg, '19_final_standoff')
+            pg.mouse.click(300, 200)   # a tap skips the cut
+            okk = wait_for(pg, "app.mode==='driving' && app.phase==='chase'", 40000)
         else:
             okk = wait_for(pg, "BonusRunner.active && app.phase==='bonus'", 200000)
         report['checks'][f'{key}_starts'] = okk
