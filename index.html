@@ -17564,13 +17564,19 @@
       setup() {
         this.cleanup();
         this.got = 0; this.combo = 0; this.comboT = 0;
-        const mat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.7, metalness: 0.6, roughness: 0.25 });
-        const geo = new THREE.TorusGeometry(1.7, 0.2, 10, 28);
+        // Big, thick, polished gold rings: a gold matcap (bright streaks like a studio-lit metal
+        // toy, the same in any light and cheap on phones) plus a star glint that runs around each ring.
+        const R = this.RING_R, TUBE = this.RING_TUBE;
+        const mat = new THREE.MeshMatcapMaterial({ matcap: this._goldMatcap(), fog: false, toneMapped: false });
+        const geo = new THREE.TorusGeometry(R, TUBE, 18, 48);
+        const glintMat = new THREE.SpriteMaterial({ map: this._glintTex(), color: 0xfffbe6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
         const place = (x, z, y, yaw) => {
           const m = new THREE.Mesh(geo, mat);
           m.position.set(x, y, z); m.rotation.y = yaw;
+          const g = new THREE.Sprite(glintMat.clone());
+          g.scale.setScalar(1.6); m.add(g);
           cityWorldGroup.add(m);
-          this.rings.push({ mesh: m, x, y, z, got: false, spin: Math.random() * 6 });
+          this.rings.push({ mesh: m, glint: g, x, y, z, got: false, spin: Math.random() * 6 });
         };
         world.edges.forEach((e, k) => {
           if (e.len < 40 || e.name === 'Cross Straight') return;
@@ -17579,21 +17585,56 @@
           for (let i = 0; i < n; i++) {
             const t = 0.18 + (i / Math.max(1, n - 1)) * 0.64;
             const lat = Math.sin(i * 0.9 + k) * Math.min(3.2, e.halfW * 0.35);
-            place(e.ax + e.dx * t + e.nx * lat, e.az + e.dz * t + e.nz * lat, 1.9, yaw);
+            place(e.ax + e.dx * t + e.nx * lat, e.az + e.dz * t + e.nz * lat, R + TUBE + 0.15, yaw);
           }
         });
         // High rings right after each jump ramp.
         (OpeningActionGuide.pads || []).forEach((p) => {
           if (p.kind !== 'jump') return;
           const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-          place(p.x + fx * 12, p.z + fz * 12, 5.6, p.yaw);
-          place(p.x + fx * 20, p.z + fz * 20, 4.6, p.yaw);
+          place(p.x + fx * 12, p.z + fz * 12, 6.4, p.yaw);
+          place(p.x + fx * 20, p.z + fz * 20, 5.4, p.yaw);
         });
         this.total = this.rings.length;
         this.goal = Math.min(30, this.total);   // a fixed, clear target: 30 rings
         this.reached = false;
         BonusRunner.setHud(this._hudHtml());
       },
+      RING_R: 2.6, RING_TUBE: 0.5,
+      // Gold matcap: dark amber rim, warm gold body, a hot white highlight top-left and a second
+      // softer one low right, with a few bright bands like a reflected studio light.
+      _goldMatcap() {
+        if (this._mc) return this._mc;
+        const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+        const g = c.getContext('2d');
+        const base = g.createRadialGradient(S * 0.42, S * 0.38, S * 0.05, S * 0.5, S * 0.5, S * 0.5);
+        base.addColorStop(0, '#fff3b0'); base.addColorStop(0.28, '#f2c53d'); base.addColorStop(0.62, '#c8901a');
+        base.addColorStop(0.86, '#7a4d08'); base.addColorStop(1, '#3d2402');
+        g.fillStyle = base; g.fillRect(0, 0, S, S);
+        const spot = (x, y, r, a) => { const h = g.createRadialGradient(x, y, 0, x, y, r); h.addColorStop(0, `rgba(255,255,245,${a})`); h.addColorStop(1, 'rgba(255,250,220,0)'); g.fillStyle = h; g.fillRect(0, 0, S, S); };
+        spot(S * 0.33, S * 0.27, S * 0.2, 1); spot(S * 0.68, S * 0.74, S * 0.16, 0.55);
+        g.globalCompositeOperation = 'lighter';
+        [[0.18, 0.1], [0.46, 0.06], [0.6, 0.05]].forEach(([y, a]) => { g.fillStyle = `rgba(255,240,180,${a})`; g.beginPath(); g.ellipse(S * 0.5, S * y, S * 0.42, S * 0.035, -0.35, 0, Math.PI * 2); g.fill(); });
+        g.globalCompositeOperation = 'destination-in';
+        g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); g.fill();
+        return (this._mc = new THREE.CanvasTexture(c));
+      },
+      // Four-point star glint.
+      _glintTex() {
+        if (this._gt) return this._gt;
+        const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+        const g = c.getContext('2d'), m = S / 2;
+        const core = g.createRadialGradient(m, m, 0, m, m, m * 0.45); core.addColorStop(0, 'rgba(255,255,255,1)'); core.addColorStop(0.3, 'rgba(255,245,200,0.6)'); core.addColorStop(1, 'rgba(255,230,150,0)');
+        g.fillStyle = core; g.fillRect(0, 0, S, S);
+        g.fillStyle = 'rgba(255,255,240,0.95)';
+        [[m * 0.96, 3], [m * 0.6, 2]].forEach(([len, w], k) => {
+          g.save(); g.translate(m, m); g.rotate(k ? Math.PI / 4 : 0);
+          for (let i = 0; i < 2; i++) { g.rotate(Math.PI / 2 * i); g.beginPath(); g.moveTo(-len, 0); g.quadraticCurveTo(0, -w, len, 0); g.quadraticCurveTo(0, w, -len, 0); g.fill(); }
+          g.restore();
+        });
+        return (this._gt = new THREE.CanvasTexture(c));
+      },
+
       // Big counter: rings collected over the GOAL (reaching it wins a permanent extra heart).
       _hudHtml() {
         const en = app.lang === 'en';
@@ -17627,7 +17668,8 @@
         FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 36);
         FXPool.spawnBurst(r.x, r.y, r.z, 0xffffff, 18);
         FXPool.spawnShockwave(r.x, r.y, r.z, 0xfacc15, 5 + Math.min(4, c * 0.3));
-        if (r.mesh && r.mesh.material) { r.mesh.material = r.mesh.material.clone(); r.mesh.material.emissive.setHex(0xffffff); r.mesh.material.emissiveIntensity = 2.2; }
+        if (r.mesh && r.mesh.material) { r.mesh.material = r.mesh.material.clone(); r.mesh.material.color.setRGB(1.8, 1.7, 1.3); }
+        if (r.glint) { r.glint.material.opacity = 1; r.glint.scale.setScalar(4.5); }
         app.boostTimer = Math.max(app.boostTimer || 0, 0.35);
         app.speed = Math.min(app.speed + 1.5, (app.maxSpeed || 40) * 1.08);
         FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.06);
@@ -17654,10 +17696,19 @@
           }
           r.mesh.rotation.z = Math.sin(now * 2 + r.spin) * 0.15;
           r.mesh.position.y = r.y + Math.sin(now * 2.4 + r.spin) * 0.18;
+          if (r.glint) {
+            // The glint slides around the upper rim and flares now and then.
+            const a = 0.9 + Math.sin(now * 0.7 + r.spin) * 1.1, rr = this.RING_R + this.RING_TUBE * 0.6;
+            r.glint.position.set(Math.cos(a) * rr, Math.sin(a) * rr, this.RING_TUBE * 0.9);
+            const f = Math.pow(Math.max(0, Math.sin(now * 2.6 + r.spin * 3)), 6);
+            r.glint.material.opacity = 0.25 + 0.75 * f;
+            r.glint.material.rotation = now * 0.8 + r.spin;
+            r.glint.scale.setScalar(1.1 + 1.6 * f);
+          }
           if (!running) continue;
           const dx = app.px - r.x, dz = app.pz - r.z;
-          if (dx * dx + dz * dz > 10.5) continue;
-          if (Math.abs((app.py + 1.2) - r.y) > 2.3) continue;
+          if (dx * dx + dz * dz > 14) continue;
+          if (Math.abs((app.py + 1.2) - r.y) > this.RING_R + 0.2) continue;
           r.got = true; this.got++;
           this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;
           this._pickupFx(r);
@@ -20226,7 +20277,7 @@
     const DESERT_CITIES = { 'dubai-downtown': 1, 'cairo-giza': 1 };
 
     const MonsterKit = {
-      hazards: [], trapT: 0, slowT: 0, spinT: 0, spinDir: 1, oilT: 0, bubbleMesh: null,
+      hazards: [], trapT: 0, slowT: 0, spinT: 0, spinDir: 1, spinYaw: 0, oilT: 0, bubbleMesh: null,
       stormT: 0, stormOn: 0, bridgeSaid: false,
 
       profile(spec) { return (spec && MONSTER_PROFILES[spec.cityTheme]) || null; },
@@ -20329,10 +20380,34 @@
         this.hazards.forEach((h) => { if (h.mesh && h.mesh.parent) h.mesh.parent.remove(h.mesh); });
         this.hazards = [];
         if (typeof MonsterSignature !== 'undefined') MonsterSignature.reset();
-        this.trapT = this.slowT = this.spinT = this.oilT = 0; this._despShown = false;
+        this.trapT = this.slowT = this.spinT = this.oilT = 0; this.spinYaw = 0; this._despShown = false;
         if (this.bubbleMesh) this.bubbleMesh.visible = false;
         this.stormT = 14; this.stormOn = 0; this.bridgeSaid = false;
         this._fog(false);
+      },
+
+      // A banana peel you can read at a glance: a bent yellow skin with three floppy flaps, a brown
+      // stem and tip. One shared set of geometry; about 1.6 m across so it shows from the car.
+      _peelMesh() {
+        if (!this._peel) {
+          const yel = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5, emissive: 0x7c5a00, emissiveIntensity: 0.35 });
+          const inner = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 });
+          const brown = new THREE.MeshStandardMaterial({ color: 0x5b3a1a, roughness: 0.8 });
+          this._peel = { yel, inner, brown, flap: new THREE.SphereGeometry(0.5, 10, 8, 0, Math.PI, 0, Math.PI * 0.5), stem: new THREE.CylinderGeometry(0.07, 0.1, 0.35, 6), body: new THREE.SphereGeometry(0.3, 12, 10) };
+        }
+        const P = this._peel, g = new THREE.Group();
+        const body = new THREE.Mesh(P.body, P.yel); body.scale.set(1, 0.8, 1.3); body.position.y = 0.25; g.add(body);
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          const f = new THREE.Group();
+          const out = new THREE.Mesh(P.flap, P.yel), inn = new THREE.Mesh(P.flap, P.inner);
+          out.scale.set(0.55, 0.3, 1.6); inn.scale.set(0.5, 0.26, 1.5); inn.position.y = 0.02; inn.rotation.x = Math.PI;
+          f.add(out, inn); f.position.set(Math.sin(a) * 0.35, 0.18, Math.cos(a) * 0.35); f.rotation.y = a; f.rotation.x = 0.25;
+          g.add(f);
+        }
+        const st = new THREE.Mesh(P.stem, P.brown); st.position.y = 0.55; st.rotation.z = 0.4; g.add(st);
+        g.scale.setScalar(1.15);
+        return g;
       },
 
       // ---- special attacks -------------------------------------------------------------------
@@ -20357,18 +20432,18 @@
           SfxBank.play('laser_1', { gain: 0.3, rate: 0.55 });
           FXPool.addFloatingText(en ? '🔊 SONIC WAVE! Jump it' : '🔊 음파! 점프로 넘어요', '#d8b4fe');
         } else if (p.special === 'banana') {
-          [-1, 0, 1].forEach((k) => {
-            const x = b.x + back.x * (5 + Math.abs(k) * 2) + right.x * k * 3.2, z = b.z + back.z * (5 + Math.abs(k) * 2) + right.z * k * 3.2;
-            const g = new THREE.Group();
-            const peelMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
-            for (let i = 0; i < 4; i++) {
-              const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 6), peelMat);
-              leaf.rotation.set(Math.PI / 2.4, (i / 4) * Math.PI * 2, 0); leaf.position.y = 0.2; g.add(leaf);
-            }
-            g.position.set(x, 0.05, z); cityWorldGroup.add(g);
-            this.hazards.push({ kind: 'banana', mesh: g, x, z, life: 9 });
+          // Three peels are lobbed out of the back in a visible arc and land with a red warning
+          // circle under each, so the player sees what was thrown and where it lies.
+          [-1, 0, 1].forEach((k, i) => {
+            const x = b.x + back.x * (8 + Math.abs(k) * 2.5) + right.x * k * 3.6, z = b.z + back.z * (8 + Math.abs(k) * 2.5) + right.z * k * 3.6;
+            const g = this._peelMesh();
+            g.position.set(b.x, 2.6, b.z); cityWorldGroup.add(g);
+            const ring = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.75, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+            ring.position.set(x, 0.07, z); cityWorldGroup.add(ring);
+            this.hazards.push({ kind: 'banana', mesh: g, ring, x, z, sx: b.x, sz: b.z, fly: 0.55 + i * 0.08, flyT: 0, life: 10 });
           });
-          FXPool.addFloatingText(en ? '🍌 BANANA PEELS!' : '🍌 바나나 껍질!', '#fde047');
+          SoundStudio.playSlipstreamWhoosh && SoundStudio.playSlipstreamWhoosh();
+          FXPool.addFloatingText(en ? '🍌 BANANA PEELS THROWN! Steer round or jump' : '🍌 바나나 껍질 투척! 피하거나 점프!', '#fde047');
         } else if (p.special === 'oil') {
           const x = b.x + back.x * 6, z = b.z + back.z * 6;
           const m = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), new THREE.MeshStandardMaterial({ color: 0x0b0f19, roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.88 }));
@@ -20395,7 +20470,7 @@
         for (let i = this.hazards.length - 1; i >= 0; i--) {
           const h = this.hazards[i];
           h.life -= dt;
-          if (h.life <= 0) { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); this.hazards.splice(i, 1); continue; }
+          if (h.life <= 0) { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); if (h.ring && h.ring.parent) h.ring.parent.remove(h.ring); this.hazards.splice(i, 1); continue; }
           if (h.kind === 'bubble') {
             h.x += h.vx * dt; h.z += h.vz * dt; h.mesh.position.set(h.x, 1.4 + Math.sin(h.life * 6) * 0.2, h.z);
             const near = Math.hypot(app.px - h.x, app.pz - h.z) < pr + 1.4;
@@ -20417,15 +20492,37 @@
               FXPool.addFloatingText(en ? '🔊 SLOWED!' : '🔊 감속!', '#d8b4fe');
             }
           } else if (h.kind === 'banana') {
-            h.mesh.rotation.y += dt;
-            const nearB = Math.hypot(app.px - h.x, app.pz - h.z) < pr + 0.9;
+            if (h.flyT < h.fly) {
+              // in the air: an arc from the monster's back to the road, tumbling
+              h.flyT += dt; const t = Math.min(1, h.flyT / h.fly);
+              h.mesh.position.set(h.sx + (h.x - h.sx) * t, 2.6 * (1 - t) + 4.5 * t * (1 - t) + 0.05, h.sz + (h.z - h.sz) * t);
+              h.mesh.rotation.x += dt * 14; h.mesh.rotation.z += dt * 9;
+              if (t >= 1) { h.mesh.rotation.set(0, Math.random() * 6, 0); FXPool.spawnBurst(h.x, 0.3, h.z, 0xfde047, 10); if (typeof SfxBank !== 'undefined') SfxBank.play('crunch_1', { gain: 0.25, rate: 1.7 }); }
+              continue;
+            }
+            h.ring.material.opacity = 0.35 + 0.4 * Math.abs(Math.sin(performance.now() * 0.008));
+            if (h.life < 1) { h.ring.material.opacity *= h.life; }
+            const nearB = !h.kick && Math.hypot(app.px - h.x, app.pz - h.z) < pr + 1.0;
             if (nearB && roll && !h.dodged) { h.dodged = true; MountSkills.onDodged('banana'); }
             else if (nearB && !air && !roll && Math.abs(app.speed) > 6) {
-              this.spinT = 0.9; this.spinDir = Math.random() < 0.5 ? -1 : 1; app.speed *= 0.5;
-              FXPool.addFloatingText(en ? '🍌 SPIN OUT!' : '🍌 미끄덩!', '#fde047');
+              // Stepped on it: the peel shoots out from under the wheel, the car spins one full
+              // turn on the spot while it keeps sliding the way it was going, and veers a little.
+              this.spinT = 1.0; this.spinTotal = 1.0; this.spinDir = Math.random() < 0.5 ? -1 : 1; app.speed *= 0.55;
+              this.spinDrift = this.spinDir * 0.35;
+              h.kick = { vx: Math.sin(app.heading) * 12 + (Math.random() - 0.5) * 6, vy: 9, vz: Math.cos(app.heading) * 12 + (Math.random() - 0.5) * 6 };
+              h.ring.visible = false; h.life = 1.2;
+              FXPool.addFloatingText(en ? '🍌 STEPPED ON A PEEL! SPIN OUT!' : '🍌 바나나 껍질을 밟았다! 미끄덩!', '#fde047');
+              FXPool.spawnBurst(app.px, 0.4, app.pz, 0xfde047, 12);
               SoundStudio.playTireScreechUTurn && SoundStudio.playTireScreechUTurn();
-              h.life = 0;
+              if (typeof SfxBank !== 'undefined') SfxBank.play('crunch_2', { gain: 0.45, rate: 1.5 });
+              FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.5);
+              try { if (navigator.vibrate) navigator.vibrate([0, 40, 30, 40]); } catch (e) {}
+              if (!this._peelTip) { this._peelTip = true; FXPool.addFloatingText(en ? 'Tip: jump or roll over the yellow circles' : '팁: 노란 원은 점프나 구르기로 넘어요', '#fef08a'); }
             }
+            if (h.kick) {
+              h.mesh.position.x += h.kick.vx * dt; h.mesh.position.y += h.kick.vy * dt; h.mesh.position.z += h.kick.vz * dt;
+              h.kick.vy -= 22 * dt; h.mesh.rotation.x += dt * 16; h.mesh.rotation.y += dt * 11;
+            } else h.mesh.rotation.y += dt * 0.6;
           } else if (h.kind === 'oil') {
             h.grow = Math.min(1, h.grow + dt * 3); h.mesh.scale.setScalar(Math.max(0.2, h.grow));
             if (h.life < 1) h.mesh.material.opacity = h.life * 0.88;
@@ -20454,9 +20551,16 @@
           if (Math.random() < 0.3) FXPool.spawnDriftPuff(app.px, 1.2, app.pz, 0xd8b4fe);
         }
         if (this.spinT > 0) {
+          // The body pirouettes (visual yaw); the travel direction only veers a little, so the
+          // camera does not whirl and the player sees their own car spinning.
           this.spinT -= dt;
-          app.heading += this.spinDir * dt * (Math.PI * 2 / 0.9);
-          if (Math.random() < 0.6) FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x111827);
+          const k = 1 - Math.max(0, this.spinT) / (this.spinTotal || 0.9);
+          const ease = 1 - Math.pow(1 - k, 2);
+          this.spinYaw = this.spinDir * ease * Math.PI * 2;
+          app.heading += (this.spinDrift || 0) * dt / (this.spinTotal || 0.9);
+          if (Math.random() < 0.8) FXPool.spawnSkidMark(app.px, app.pz, app.heading + this.spinYaw, 0x111827, 0.5);
+          if (Math.random() < 0.15) FXPool.spawnDriftPuff(app.px, 0.3, app.pz, 0x9ca3af);
+          if (this.spinT <= 0) this.spinYaw = 0;
         }
         if (this.oilT > 0) {
           this.oilT -= dt;
@@ -26049,7 +26153,7 @@
       let bobY = swimBob;
       let pitch = PhysicsArena.suspPitch + (inWaterSurface && app.mountId === 'hippo' ? -0.06 : 0);
       let roll = PhysicsArena.suspRoll + (PhysicsArena.barrelRollActive ? PhysicsArena.barrelRollAngle : 0) + MountSkills.dodgeRoll();
-      const extraYaw = PhysicsArena.trickSpinActive ? PhysicsArena.trickSpinAngle : 0;
+      const extraYaw = (PhysicsArena.trickSpinActive ? PhysicsArena.trickSpinAngle : 0) + ((typeof MonsterKit !== 'undefined' && MonsterKit.spinYaw) || 0);
 
       if (app.mountId === 'car') {
         const c = mountMeshes.car;

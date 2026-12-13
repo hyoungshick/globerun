@@ -47,7 +47,7 @@
     const DESERT_CITIES = { 'dubai-downtown': 1, 'cairo-giza': 1 };
 
     const MonsterKit = {
-      hazards: [], trapT: 0, slowT: 0, spinT: 0, spinDir: 1, oilT: 0, bubbleMesh: null,
+      hazards: [], trapT: 0, slowT: 0, spinT: 0, spinDir: 1, spinYaw: 0, oilT: 0, bubbleMesh: null,
       stormT: 0, stormOn: 0, bridgeSaid: false,
 
       profile(spec) { return (spec && MONSTER_PROFILES[spec.cityTheme]) || null; },
@@ -150,10 +150,34 @@
         this.hazards.forEach((h) => { if (h.mesh && h.mesh.parent) h.mesh.parent.remove(h.mesh); });
         this.hazards = [];
         if (typeof MonsterSignature !== 'undefined') MonsterSignature.reset();
-        this.trapT = this.slowT = this.spinT = this.oilT = 0; this._despShown = false;
+        this.trapT = this.slowT = this.spinT = this.oilT = 0; this.spinYaw = 0; this._despShown = false;
         if (this.bubbleMesh) this.bubbleMesh.visible = false;
         this.stormT = 14; this.stormOn = 0; this.bridgeSaid = false;
         this._fog(false);
+      },
+
+      // A banana peel you can read at a glance: a bent yellow skin with three floppy flaps, a brown
+      // stem and tip. One shared set of geometry; about 1.6 m across so it shows from the car.
+      _peelMesh() {
+        if (!this._peel) {
+          const yel = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5, emissive: 0x7c5a00, emissiveIntensity: 0.35 });
+          const inner = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 });
+          const brown = new THREE.MeshStandardMaterial({ color: 0x5b3a1a, roughness: 0.8 });
+          this._peel = { yel, inner, brown, flap: new THREE.SphereGeometry(0.5, 10, 8, 0, Math.PI, 0, Math.PI * 0.5), stem: new THREE.CylinderGeometry(0.07, 0.1, 0.35, 6), body: new THREE.SphereGeometry(0.3, 12, 10) };
+        }
+        const P = this._peel, g = new THREE.Group();
+        const body = new THREE.Mesh(P.body, P.yel); body.scale.set(1, 0.8, 1.3); body.position.y = 0.25; g.add(body);
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          const f = new THREE.Group();
+          const out = new THREE.Mesh(P.flap, P.yel), inn = new THREE.Mesh(P.flap, P.inner);
+          out.scale.set(0.55, 0.3, 1.6); inn.scale.set(0.5, 0.26, 1.5); inn.position.y = 0.02; inn.rotation.x = Math.PI;
+          f.add(out, inn); f.position.set(Math.sin(a) * 0.35, 0.18, Math.cos(a) * 0.35); f.rotation.y = a; f.rotation.x = 0.25;
+          g.add(f);
+        }
+        const st = new THREE.Mesh(P.stem, P.brown); st.position.y = 0.55; st.rotation.z = 0.4; g.add(st);
+        g.scale.setScalar(1.15);
+        return g;
       },
 
       // ---- special attacks -------------------------------------------------------------------
@@ -178,18 +202,18 @@
           SfxBank.play('laser_1', { gain: 0.3, rate: 0.55 });
           FXPool.addFloatingText(en ? '🔊 SONIC WAVE! Jump it' : '🔊 음파! 점프로 넘어요', '#d8b4fe');
         } else if (p.special === 'banana') {
-          [-1, 0, 1].forEach((k) => {
-            const x = b.x + back.x * (5 + Math.abs(k) * 2) + right.x * k * 3.2, z = b.z + back.z * (5 + Math.abs(k) * 2) + right.z * k * 3.2;
-            const g = new THREE.Group();
-            const peelMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
-            for (let i = 0; i < 4; i++) {
-              const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 6), peelMat);
-              leaf.rotation.set(Math.PI / 2.4, (i / 4) * Math.PI * 2, 0); leaf.position.y = 0.2; g.add(leaf);
-            }
-            g.position.set(x, 0.05, z); cityWorldGroup.add(g);
-            this.hazards.push({ kind: 'banana', mesh: g, x, z, life: 9 });
+          // Three peels are lobbed out of the back in a visible arc and land with a red warning
+          // circle under each, so the player sees what was thrown and where it lies.
+          [-1, 0, 1].forEach((k, i) => {
+            const x = b.x + back.x * (8 + Math.abs(k) * 2.5) + right.x * k * 3.6, z = b.z + back.z * (8 + Math.abs(k) * 2.5) + right.z * k * 3.6;
+            const g = this._peelMesh();
+            g.position.set(b.x, 2.6, b.z); cityWorldGroup.add(g);
+            const ring = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.75, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+            ring.position.set(x, 0.07, z); cityWorldGroup.add(ring);
+            this.hazards.push({ kind: 'banana', mesh: g, ring, x, z, sx: b.x, sz: b.z, fly: 0.55 + i * 0.08, flyT: 0, life: 10 });
           });
-          FXPool.addFloatingText(en ? '🍌 BANANA PEELS!' : '🍌 바나나 껍질!', '#fde047');
+          SoundStudio.playSlipstreamWhoosh && SoundStudio.playSlipstreamWhoosh();
+          FXPool.addFloatingText(en ? '🍌 BANANA PEELS THROWN! Steer round or jump' : '🍌 바나나 껍질 투척! 피하거나 점프!', '#fde047');
         } else if (p.special === 'oil') {
           const x = b.x + back.x * 6, z = b.z + back.z * 6;
           const m = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), new THREE.MeshStandardMaterial({ color: 0x0b0f19, roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.88 }));
@@ -216,7 +240,7 @@
         for (let i = this.hazards.length - 1; i >= 0; i--) {
           const h = this.hazards[i];
           h.life -= dt;
-          if (h.life <= 0) { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); this.hazards.splice(i, 1); continue; }
+          if (h.life <= 0) { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); if (h.ring && h.ring.parent) h.ring.parent.remove(h.ring); this.hazards.splice(i, 1); continue; }
           if (h.kind === 'bubble') {
             h.x += h.vx * dt; h.z += h.vz * dt; h.mesh.position.set(h.x, 1.4 + Math.sin(h.life * 6) * 0.2, h.z);
             const near = Math.hypot(app.px - h.x, app.pz - h.z) < pr + 1.4;
@@ -238,15 +262,37 @@
               FXPool.addFloatingText(en ? '🔊 SLOWED!' : '🔊 감속!', '#d8b4fe');
             }
           } else if (h.kind === 'banana') {
-            h.mesh.rotation.y += dt;
-            const nearB = Math.hypot(app.px - h.x, app.pz - h.z) < pr + 0.9;
+            if (h.flyT < h.fly) {
+              // in the air: an arc from the monster's back to the road, tumbling
+              h.flyT += dt; const t = Math.min(1, h.flyT / h.fly);
+              h.mesh.position.set(h.sx + (h.x - h.sx) * t, 2.6 * (1 - t) + 4.5 * t * (1 - t) + 0.05, h.sz + (h.z - h.sz) * t);
+              h.mesh.rotation.x += dt * 14; h.mesh.rotation.z += dt * 9;
+              if (t >= 1) { h.mesh.rotation.set(0, Math.random() * 6, 0); FXPool.spawnBurst(h.x, 0.3, h.z, 0xfde047, 10); if (typeof SfxBank !== 'undefined') SfxBank.play('crunch_1', { gain: 0.25, rate: 1.7 }); }
+              continue;
+            }
+            h.ring.material.opacity = 0.35 + 0.4 * Math.abs(Math.sin(performance.now() * 0.008));
+            if (h.life < 1) { h.ring.material.opacity *= h.life; }
+            const nearB = !h.kick && Math.hypot(app.px - h.x, app.pz - h.z) < pr + 1.0;
             if (nearB && roll && !h.dodged) { h.dodged = true; MountSkills.onDodged('banana'); }
             else if (nearB && !air && !roll && Math.abs(app.speed) > 6) {
-              this.spinT = 0.9; this.spinDir = Math.random() < 0.5 ? -1 : 1; app.speed *= 0.5;
-              FXPool.addFloatingText(en ? '🍌 SPIN OUT!' : '🍌 미끄덩!', '#fde047');
+              // Stepped on it: the peel shoots out from under the wheel, the car spins one full
+              // turn on the spot while it keeps sliding the way it was going, and veers a little.
+              this.spinT = 1.0; this.spinTotal = 1.0; this.spinDir = Math.random() < 0.5 ? -1 : 1; app.speed *= 0.55;
+              this.spinDrift = this.spinDir * 0.35;
+              h.kick = { vx: Math.sin(app.heading) * 12 + (Math.random() - 0.5) * 6, vy: 9, vz: Math.cos(app.heading) * 12 + (Math.random() - 0.5) * 6 };
+              h.ring.visible = false; h.life = 1.2;
+              FXPool.addFloatingText(en ? '🍌 STEPPED ON A PEEL! SPIN OUT!' : '🍌 바나나 껍질을 밟았다! 미끄덩!', '#fde047');
+              FXPool.spawnBurst(app.px, 0.4, app.pz, 0xfde047, 12);
               SoundStudio.playTireScreechUTurn && SoundStudio.playTireScreechUTurn();
-              h.life = 0;
+              if (typeof SfxBank !== 'undefined') SfxBank.play('crunch_2', { gain: 0.45, rate: 1.5 });
+              FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.5);
+              try { if (navigator.vibrate) navigator.vibrate([0, 40, 30, 40]); } catch (e) {}
+              if (!this._peelTip) { this._peelTip = true; FXPool.addFloatingText(en ? 'Tip: jump or roll over the yellow circles' : '팁: 노란 원은 점프나 구르기로 넘어요', '#fef08a'); }
             }
+            if (h.kick) {
+              h.mesh.position.x += h.kick.vx * dt; h.mesh.position.y += h.kick.vy * dt; h.mesh.position.z += h.kick.vz * dt;
+              h.kick.vy -= 22 * dt; h.mesh.rotation.x += dt * 16; h.mesh.rotation.y += dt * 11;
+            } else h.mesh.rotation.y += dt * 0.6;
           } else if (h.kind === 'oil') {
             h.grow = Math.min(1, h.grow + dt * 3); h.mesh.scale.setScalar(Math.max(0.2, h.grow));
             if (h.life < 1) h.mesh.material.opacity = h.life * 0.88;
@@ -275,9 +321,16 @@
           if (Math.random() < 0.3) FXPool.spawnDriftPuff(app.px, 1.2, app.pz, 0xd8b4fe);
         }
         if (this.spinT > 0) {
+          // The body pirouettes (visual yaw); the travel direction only veers a little, so the
+          // camera does not whirl and the player sees their own car spinning.
           this.spinT -= dt;
-          app.heading += this.spinDir * dt * (Math.PI * 2 / 0.9);
-          if (Math.random() < 0.6) FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x111827);
+          const k = 1 - Math.max(0, this.spinT) / (this.spinTotal || 0.9);
+          const ease = 1 - Math.pow(1 - k, 2);
+          this.spinYaw = this.spinDir * ease * Math.PI * 2;
+          app.heading += (this.spinDrift || 0) * dt / (this.spinTotal || 0.9);
+          if (Math.random() < 0.8) FXPool.spawnSkidMark(app.px, app.pz, app.heading + this.spinYaw, 0x111827, 0.5);
+          if (Math.random() < 0.15) FXPool.spawnDriftPuff(app.px, 0.3, app.pz, 0x9ca3af);
+          if (this.spinT <= 0) this.spinYaw = 0;
         }
         if (this.oilT > 0) {
           this.oilT -= dt;
