@@ -2074,6 +2074,7 @@
               const kUv = kGeo.attributes.uv, kRep = Math.max(1, Math.round(kLen / 3.4));
               for (let k = 0; k < kUv.count; k++) kUv.setY(k, kUv.getY(k) * kRep);
               const kerb = new THREE.Mesh(kGeo, kerbMat);
+              kerb.userData.batchWide = true;
               const off = sd * (edgeObj.halfW + kW * 0.5 - 0.18);
               kerb.renderOrder = -7.5; kerb.receiveShadow = true;
               kerb.position.set(na.x + kux * kMid + edgeObj.nx * off, 0.018, na.z + kuz * kMid + edgeObj.nz * off);
