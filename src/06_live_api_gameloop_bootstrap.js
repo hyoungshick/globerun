@@ -1250,6 +1250,13 @@
       app.reflexSlowTimer = 0;
       app.reflexSlowCooldown = 0;
       app.stageMaxSec = (app.activeCity && app.activeCity.stageSec) || CHALLENGE_PROFILE.stageSec;
+      // Onboarding: the first four regular cities give a few extra seconds (8, 6, 4, 2), so new players
+      // learn to chase at full speed instead of being slowed down. Retries after a loss add 3 s each (max 3).
+      if (app.activeCity && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial && !app.activeCity.stageSec) {
+        const st = app.currentStageStep || 0, n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
+        app.stageMaxSec += Math.max(0, 8 - 2 * st) + 3 * Math.min(3, n);
+      }
+      if (app.activeCity && app.activeCity.isFinal && typeof RetryCushion !== 'undefined') app.stageMaxSec += 5 * Math.min(3, RetryCushion.streak[app.activeCity.id] || 0);
       app.timeLeft = app.stageMaxSec;
       // Reward from a cleared bonus stage applies to the next real stage.
       if (app.bonusReward && app.activeCity && !app.activeCity.isBonus && !app.activeCity.isTutorial) {

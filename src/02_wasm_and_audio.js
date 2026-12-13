@@ -418,7 +418,7 @@
     // Final battle: unlocked after every city is cleared. A frozen circuit at McMurdo Sound with
     // a giant three-phase monster (see FinalBossDirector).
     const FINAL_CITY = {
-        id: 'antarctica-final', isFinal: true, noTraffic: true, noOsm: true, plainGround: true, circuit: 'final', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 120,
+        id: 'antarctica-final', isFinal: true, noTraffic: true, noOsm: true, plainGround: true, circuit: 'final', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 105,
         flag: '🧊', name: '남극 최종 결전', nameEn: 'Antarctica: Final Battle', lat: -77.846, lon: 166.676, utcOffsetH: 13,
         heroKind: 'countryside', regionType: 'mountain_pass', waterSide: 'north', waterKind: 'ocean', floraKind: 'pine_tree',
         groundHex: 0xeef2f7, taxiHex: 0x38bdf8, busHex: 0x6366f1,
