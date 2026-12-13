@@ -21100,14 +21100,14 @@
           this.beamYaw = Math.atan2(app.px - b.x, app.pz - b.z);
           this._beamShow(true);
           this._say('⚡ 냉기 광선! 옆으로 달려 피해라', '⚡ FROST BEAM! Run round it', '#c4b5fd');
-          HQVoice.say('duel_beam', { prio: 1, cd: 12000, maxDelay: 1000 });
+          HQVoice.say('duel_beam', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('laser_1', { gain: 0.5, rate: 0.5 });
         } else if (kind === 'rain') {
           this._castRain(this.enraged ? 11 : 8);
           this.state = 'cast'; this.st = 0.9;
           if (b.life) b.life.squashV += 6;
           this._say('☄️ 고드름 폭격! 빨간 원을 피해라', '☄️ ICICLE STORM! Leave the red circles', '#c4b5fd');
-          HQVoice.say('duel_rain', { prio: 1, cd: 12000, maxDelay: 1000 });
+          HQVoice.say('duel_rain', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 });
         }
       },
