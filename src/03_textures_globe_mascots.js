@@ -2829,13 +2829,14 @@
         );
         rearWeaponRing.position.set(0, 1.18, zRear - 0.06);
         chassis.add(roofStrobe, rearWeaponRing);
+        if (sculpt) rearWeaponRing.visible = false;   // a sculpted monster has its own rear; the ring floated behind it
 
         const blueNitroFlames = [];
         [-0.68, 0.68].forEach((fx) => {
           // A small orange flame that idles and flickers; the blue nitro plume takes over on a dash.
           const fl = ExhaustFX.make(0.2, 1.1, 'fire', () => flameMat.opacity * 0.4);
           fl.position.set(fx, 0.68, zRear - 0.1);
-          const bfl = ExhaustFX.make(0.26, 2.0, 'blue', () => nitroBlueMat.opacity);
+          const bfl = ExhaustFX.make(0.2, 1.6, 'blue', () => nitroBlueMat.opacity);
           bfl.position.set(fx, 0.68, zRear - 0.12);
           chassis.add(fl, bfl);
           blueNitroFlames.push(bfl);

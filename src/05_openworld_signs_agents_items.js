@@ -718,7 +718,7 @@
             wPos.copy(ap.local); b.mesh.userData.chassis.localToWorld(wPos);
             const g = new THREE.DodecahedronGeometry(0.62, 0); g.scale(1.3, 0.75, 1.0);
             flyMesh = new THREE.Mesh(g, ap.mat || new THREE.MeshStandardMaterial({ color: b.mesh.userData.primaryHex || 0x888888 }));
-            flyMesh.scale.setScalar(1.92);
+            flyMesh.scale.setScalar(1.15);
             FXPool.spawnMetalDebris(wPos.x, wPos.y, wPos.z, b.mesh.userData.primaryHex, b.mesh.userData.accentHex, 14);
             FXPool.spawnShockwave(wPos.x, Math.max(0.3, wPos.y - 1), wPos.z, 0xfde047, 6);
           } else {
@@ -729,7 +729,9 @@
           }
           flyMesh.position.copy(wPos);
           cityWorldGroup.add(flyMesh);
-          const ang = Math.random() * Math.PI * 2;
+          // Thrown away from the player (never into the camera), fanning out to the sides.
+          const awayA = Math.atan2(b.z - app.pz, b.x - app.px);
+          const ang = awayA + (Math.random() - 0.5) * 2.2;
           const spdOut = 10 + Math.random() * 14;
           world.flyingArmorParts.push({
             mesh: flyMesh,

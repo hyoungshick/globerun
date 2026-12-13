@@ -657,6 +657,7 @@
           if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.42, rate: 1.15 + g.ticks * 0.05, rateVar: 0.06 });
           try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
           if (g.ticks % 2 === 0) ComicHit.word(hx, 2.4, hz, g.ticks >= 5 ? 'DRRRAK!!' : 'DRRK!', g.ticks >= 5 ? 'big' : 'combo');
+          ImpactFeel.tick(b, hx, hz, ux, uz, g.ticks);
           if (b.hp <= 0 && typeof onBossBustedVictory === 'function') { this.grind = null; onBossBustedVictory(); return; }
           if (g.ticks >= 5) this._endGrind(b);
         }
@@ -1240,8 +1241,10 @@
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
               FeelFX.damageNumber(hitWorldX, 3.2, hitWorldZ, finalDmg, isSuperDashHit, false);
-              if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 4 ? 'big' : 'combo');
+              // The word over the monster uses the same count as the combo counter on screen.
+              if (RamCombo.hits >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.hits} HIT!`, RamCombo.count >= 3 ? 'big' : 'combo');
               else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
+              ImpactFeel.ram(b, hitWorldX, hitWorldZ, ux, uz, RamCombo.count, isSuperDashHit, finalDmg);
               if (isCrit) {
                 FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);
                 FeelFX.rollTrauma = 1; this.camTrauma = Math.max(this.camTrauma, 0.9);

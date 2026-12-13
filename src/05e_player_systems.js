@@ -136,7 +136,7 @@
       win() { return this.WINDOW * Parts.comboWindowMult(); },
       addHit() { if (this.left <= 0) { this.count = 1; this.hits = 0; } this.hits++; this.left = Math.max(this.left, this.win() * 0.8); this._ui(); },
       mult() { return 1 + 0.15 * Math.min(4, Math.max(0, this.count - 1)); },
-      reset() { this.count = 0; this.hits = 0; this.left = 0; this._ui(); },
+      reset() { this.count = 0; this.hits = 0; this.left = 0; this._shown = 0; this._ui(); },
       update(dt) {
         if (this.left <= 0) return;
         this.left -= dt;
@@ -149,7 +149,14 @@
         // Only during the chase: never left over on the takedown, replay or result screens.
         if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '')) { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
-        el.innerHTML = `<div class="cp-count">${this.hits >= 2 ? `${this.hits} HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
+        // Big number that pops on every new hit, coloured by how long the chain is.
+        const tier = this.hits >= 12 ? '#e879f9' : (this.hits >= 8 ? '#f43f5e' : (this.hits >= 4 ? '#fb923c' : '#fde047'));
+        el.style.setProperty('--cp', tier);
+        if (this.hits !== this._shown) {
+          if (this.hits > (this._shown || 0)) { el.classList.remove('cp-pop'); void el.offsetWidth; el.classList.add('cp-pop'); }
+          this._shown = this.hits;
+        }
+        el.innerHTML = `<div class="cp-count">${this.hits >= 2 ? `<span class="cp-num">${this.hits}</span><span class="cp-lbl">HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}</span>` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
           `<div class="cp-bar"><i style="width:${Math.min(100, this.left / this.win() * 100).toFixed(0)}%"></i></div>`;
         el.classList.remove('hidden');
       }
