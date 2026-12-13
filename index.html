@@ -14240,14 +14240,15 @@
     // Eye positions were measured on each model from the front, in chassis space; the depth
     // is found by a ray onto the model so the parts sit on the face.
     const MonsterFace = {
-      // theme: eye centre x (mirrored), y and radius, chassis units; 'draw' = the model has no eyes
-      // (the rhino truck), so cartoon eyes are drawn on its windscreen
+      // theme: eye centre x (mirrored), y and radius, chassis units; 'draw' = cartoon eyes drawn on
+      // a model that has none. A fifth entry { yaw, z, glow } is for eyes on the side of the head
+      // (the rhino truck's red slits): they face outward by yaw, sit at depth z, and always glow a little.
       EYES: {
         joseon_hwacha: [0.38, 1.6, 0.11], busan_shark: [0.58, 1.33, 0.09], tokyo_mecha: [0.36, 0.77, 0.11],
         shanghai_dragon: [0.44, 1.32, 0.15], paris_clockwork: [0.84, 2.29, 0.36], london_siege: [0.85, 1.88, 0.2],
         nyc_bull: [0.69, 1.21, 0.19], rome_scythe: [0.52, 2.41, 0.17], sf_crawler: [0.45, 1.81, 0.2],
         sg_merlion: [0.27, 1.55, 0.11], dubai_falcon: [0.49, 1.03, 0.16], cairo_scarab: [0.42, 2.14, 0.12, 'pale'],
-        cape_rhino: [0.48, 2.14, 0.22, 'draw'], rio_dragon: [0.34, 1.53, 0.09], sydney_roo: [0.51, 1.63, 0.14],
+        cape_rhino: [0.8, 1.44, 0.19, 'pale', { yaw: 0.95, z: 2.03, glow: 0.45 }], rio_dragon: [0.34, 1.53, 0.09], sydney_roo: [0.51, 1.63, 0.14],
         tongyeong_turtle: [0.26, 2.95, 0.1]
       },
       tex: {},
@@ -14302,7 +14303,7 @@
         const theme = b.spec && b.spec.cityTheme, E = this.EYES[theme];
         if (!ch || !E || !ud.sculpted || !ch.userData.sculptMeshes || b.life.face) return;
         this._textures();
-        const [ex, ey, er, opt] = E; const draw = opt;
+        const [ex, ey, er, opt, side] = E; const draw = opt;
         // Depth of the face at each eye: a ray from in front of the model.
         b.mesh.updateMatrixWorld(true);
         const box = new THREE.Box3(); ch.userData.sculptMeshes.forEach((m) => box.expandByObject(m));
@@ -14314,13 +14315,25 @@
         const browMat = new THREE.MeshBasicMaterial({ color: 0x0b0b0b, fog: false });
         let lum = 0.5;
         const eyes = [-1, 1].map((sd) => {
-          const o = new THREE.Vector3(sd * ex, ey, boxL.max.z + 3).applyMatrix4(ch.matrixWorld);
-          const d = new THREE.Vector3(0, 0, -1).transformDirection(ch.matrixWorld);
-          rc.set(o, d);
-          const hit = rc.intersectObjects(ch.userData.sculptMeshes, false)[0];
-          const z = hit ? hit.point.clone().applyMatrix4(inv).z : boxL.max.z;
-          if (hit && sd === -1) lum = this._lum(hit, er);
-          const g = new THREE.Group(); g.position.set(sd * ex, ey, z + er * 0.35);
+          const g = new THREE.Group();
+          if (side) {
+            // Eye on the side of the head: find the surface along its outward normal and face that way.
+            const n = new THREE.Vector3(sd * Math.sin(side.yaw), 0, Math.cos(side.yaw));
+            const c = new THREE.Vector3(sd * ex, ey, side.z);
+            rc.set(c.clone().addScaledVector(n, 3).applyMatrix4(ch.matrixWorld), n.clone().negate().transformDirection(ch.matrixWorld));
+            const hit = rc.intersectObjects(ch.userData.sculptMeshes, false)[0];
+            const sp = hit ? hit.point.clone().applyMatrix4(inv) : c;
+            g.position.copy(sp).addScaledVector(n, er * 0.3); g.rotation.y = sd * side.yaw;
+            lum = 0.1;
+          } else {
+            const o = new THREE.Vector3(sd * ex, ey, boxL.max.z + 3).applyMatrix4(ch.matrixWorld);
+            const d = new THREE.Vector3(0, 0, -1).transformDirection(ch.matrixWorld);
+            rc.set(o, d);
+            const hit = rc.intersectObjects(ch.userData.sculptMeshes, false)[0];
+            const z = hit ? hit.point.clone().applyMatrix4(inv).z : boxL.max.z;
+            if (hit && sd === -1) lum = this._lum(hit, er);
+            g.position.set(sd * ex, ey, z + er * 0.35);
+          }
           // lid: the part of the eye disc above a (tilting) line; rebuilt as it moves
           const N = 26, pos = new Float32Array((N + 3) * 3 * 3);
           const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); lg.setDrawRange(0, 0);
@@ -14347,7 +14360,7 @@
         const stars = [0, 1, 2].map(() => { const s = this._sprite(this.tex.star, false); face.add(s); return s; });
         face.add(emote);
         ch.add(face);
-        b.life.face = { face, eyes, er, emote, stars, top, mood: '', moodT: 0, emoteT: 0, emoteKind: '', blinkT: 1 + Math.random() * 3, blink: 0, glowCol: new THREE.Color() };
+        b.life.face = { face, eyes, er, emote, stars, top, baseGlow: (side && side.glow) || 0, mood: '', moodT: 0, emoteT: 0, emoteKind: '', blinkT: 1 + Math.random() * 3, blink: 0, glowCol: new THREE.Color() };
       },
 
       // Brightness of the painted face around a ray hit (0 dark .. 1 light).
@@ -14419,6 +14432,8 @@
         else if (mood === 'hurt') { cov = 1.05; ang = -0.25; bOn = 1; bRot = -0.55; bY = 0.25; }
         else if (mood === 'smug') { cov = 0.5; ang = -0.08; bOn = 1; bRot = 0.15; bY = 0.05; glow = 0.3; gHex = 0xfde047; }
         else if (mood === 'scared') { cov = 0.18; ang = -0.45; bOn = 1; bRot = -0.5; bY = 0.3; }
+        // eyes that always smoulder (the rhino truck): a red glow unless they are shut or another mood lights them
+        if (F.baseGlow && glow < F.baseGlow && mood !== 'hurt' && mood !== 'dizzy') { glow = F.baseGlow * (0.85 + 0.15 * Math.sin(now * 3)); gHex = 0xff2a1a; }
         // blink (not while hurt or dizzy)
         F.blinkT -= dt;
         if (F.blinkT <= 0) { F.blink = 0.13; F.blinkT = (mood === 'scared' ? 0.9 : 2.4) + Math.random() * 2.8; }
