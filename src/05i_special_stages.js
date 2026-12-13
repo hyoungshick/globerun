@@ -879,25 +879,118 @@
     };
 
     // ---------------------------------------------------------------------------------------
-    // WATER SPLASH: droplets thrown sideways and back while moving through water, a tall burst
-    // and a foam ring on entry or landing, and small rings trailing behind.
+    // WATER SURFACE on the CPU: the same waves as the water shader (createRealisticWaterShaderMaterial),
+    // so the mount and its foam ride the swell that is drawn. Keep the two formulas in step.
+    const WaterSurface = {
+      // Bilinear sample (0..1) of a grid baked by bakeWaterShores; -1 outside it.
+      gridAt(c, x, z) {
+        if (!c) return -1;
+        const fx = (x - c.x0) / c.w * c.nx - 0.5, fz = (z - c.z0) / c.h * c.nz - 0.5;
+        if (fx < -0.5 || fz < -0.5 || fx > c.nx - 0.5 || fz > c.nz - 0.5) return -1;
+        const i0 = Math.max(0, Math.min(c.nx - 1, Math.floor(fx))), j0 = Math.max(0, Math.min(c.nz - 1, Math.floor(fz)));
+        const i1 = Math.min(c.nx - 1, i0 + 1), j1 = Math.min(c.nz - 1, j0 + 1), tx = Math.max(0, Math.min(1, fx - i0)), tz = Math.max(0, Math.min(1, fz - j0));
+        const d = c.data, a = d[j0 * c.nx + i0], b = d[j0 * c.nx + i1], e = d[j1 * c.nx + i0], f = d[j1 * c.nx + i1];
+        return ((a + (b - a) * tx) * (1 - tz) + (e + (f - e) * tx) * tz) / 255;
+      },
+      // World height of the water surface at (x, z) now.
+      heightAt(x, z) {
+        const wr = world.waterRects && world.waterRects[0], mat = world.waterShaderMats && world.waterShaderMats[0], wm = world.waterMeshes && world.waterMeshes[0];
+        if (!wr || !mat || !wm) return -0.04;
+        const U = mat.uniforms, t = U.uTime.value, H = wr.hd * 2;
+        const lx = x - wm.position.x, lz = z - wm.position.z;
+        const uvy = 0.5 - lz / H;
+        if (uvy < 0 || uvy > 1 || Math.abs(lx) > wr.hw) return wm.position.y;
+        const ss = (a, b, v) => { const q = Math.max(0, Math.min(1, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
+        const shoreFade = ss(0, 0.18, uvy) * ss(1, 0.85, uvy);
+        const shoreC = U.uShoreSide.value > 0.5 ? (1 - uvy) : uvy;
+        const ph = shoreC * U.uDepthM.value * 0.23 + t * 1.8 + Math.sin(lx * 0.021) * 1.6 + Math.sin(lx * 0.007 + 1.3) * 2.2;
+        const base = 0.5 + 0.5 * Math.sin(ph), crest = base * base * base;
+        const shoal = ss(0, 0.05, shoreC) * (1 + 0.9 * (1 - ss(0, 0.4, shoreC)));
+        const swellH = U.uSwell.value * (crest * 1.25 - 0.32) * shoal;
+        const w1 = Math.sin(lx * 0.085 + t * 2.1) * Math.cos(lz * 0.065 + t * 1.5);
+        const w2 = Math.sin(lx * 0.19 - t * 2.8 + lz * 0.14) * 0.5;
+        const w3 = Math.cos(lz * 0.31 + t * 3.4 - lx * 0.11) * 0.28;
+        const calm = 1 - ss(0.03, 0.42, Math.max(0, this.gridAt(wr.calm, x, z)));
+        return wm.position.y + ((w1 + w2 + w3) * U.uWaveAmp.value * shoreFade + swellH) * calm;
+      }
+    };
+
+    // ---------------------------------------------------------------------------------------
+    // WATER: what makes driving into water read as water.
+    //   - a splash crown and a forward sheet of spray on entry, with mist hanging behind it
+    //   - rooster tails from both sides and a bow spray while moving
+    //   - a V-shaped foam wake that spreads and fades behind the mount, plus churned foam astern
+    //   - a soft foam collar hugging the hull and soft ripple rings
+    //   - drops on the camera lens, and water dripping off the mount after it climbs out
     const WaterSplashFX = {
-      N: 700, pts: null, vel: null, life: null, idx: 0, rings: [], ringT: 0,
+      N: 900, M: 280, idx: 0, midx: 0, rings: [], ringT: 0, trail: [], trailT: 0, dripT: 0, lens: [],
+      TRAIL_MAX: 46, TRAIL_LIFE: 2.6,
+      _tex(draw, w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h || w; draw(c.getContext('2d'), c.width, c.height); return new THREE.CanvasTexture(c); },
       _init() {
         if (this.pts) return;
+        // droplets
         const g = new THREE.BufferGeometry();
-        this.pos = new Float32Array(this.N * 3).fill(-999);
-        this.vel = new Float32Array(this.N * 3);
-        this.life = new Float32Array(this.N);
+        this.pos = new Float32Array(this.N * 3).fill(-999); this.vel = new Float32Array(this.N * 3); this.life = new Float32Array(this.N);
         g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-        const dc = document.createElement('canvas'); dc.width = dc.height = 32;
-        const dx = dc.getContext('2d'); const gr = dx.createRadialGradient(16, 16, 0, 16, 16, 15);
-        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(224,242,254,0.85)'); gr.addColorStop(1, 'rgba(186,230,253,0)');
-        dx.fillStyle = gr; dx.fillRect(0, 0, 32, 32);
-        this.pts = new THREE.Points(g, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(dc), color: 0xffffff, size: 0.32, transparent: true, opacity: 0.95, depthWrite: false }));
-        this.pts.frustumCulled = false;
-        scene.add(this.pts);
-        this.ringGeo = new THREE.RingGeometry(0.7, 1.0, 32).rotateX(-Math.PI / 2);
+        const drop = this._tex((x) => { const gr = x.createRadialGradient(16, 16, 0, 16, 16, 15); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(224,242,254,0.85)'); gr.addColorStop(1, 'rgba(186,230,253,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); }, 32);
+        this.pts = new THREE.Points(g, new THREE.PointsMaterial({ map: drop, color: 0xffffff, size: 0.46, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
+        this.pts.frustumCulled = false; scene.add(this.pts);
+        // mist: big soft puffs that fade (additive, so fading the colour fades the puff)
+        const mg = new THREE.BufferGeometry();
+        this.mpos = new Float32Array(this.M * 3).fill(-999); this.mvel = new Float32Array(this.M * 3); this.mlife = new Float32Array(this.M); this.mmax = new Float32Array(this.M); this.mcol = new Float32Array(this.M * 3);
+        mg.setAttribute('position', new THREE.BufferAttribute(this.mpos, 3)); mg.setAttribute('color', new THREE.BufferAttribute(this.mcol, 3));
+        const puff = this._tex((x) => { const gr = x.createRadialGradient(32, 32, 0, 32, 32, 31); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.5, 'rgba(235,248,255,0.22)'); gr.addColorStop(1, 'rgba(235,248,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); }, 64);
+        this.mist = new THREE.Points(mg, new THREE.PointsMaterial({ map: puff, size: 2.4, transparent: true, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        this.mist.frustumCulled = false; scene.add(this.mist);
+        // soft ripple rings (pooled)
+        const ringTex = this._tex((x) => { const gr = x.createRadialGradient(64, 64, 34, 64, 64, 63); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.75, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); }, 128);
+        const ringGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+        for (let i = 0; i < 16; i++) {
+          const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: ringTex, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+          m.visible = false; m.renderOrder = 2; scene.add(m); this.rings.push({ m, life: 0, max: 1, grow: 1 });
+        }
+        // foam collar around the hull: a blotchy soft ring, stretched to the mount's shape
+        const collarTex = this._tex((x) => {
+          x.translate(64, 64);
+          for (let i = 0; i < 150; i++) { const a = Math.random() * Math.PI * 2, r = 36 + Math.random() * 20, q = 5 + Math.random() * 9; const gr = x.createRadialGradient(Math.cos(a) * r, Math.sin(a) * r, 0, Math.cos(a) * r, Math.sin(a) * r, q); gr.addColorStop(0, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(-64, -64, 128, 128); }
+        }, 128);
+        this.collar = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: collarTex, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
+        this.collar.visible = false; this.collar.renderOrder = 3; scene.add(this.collar);
+        // spray wings: a sheet of water thrown up and out from each side of the hull at speed
+        const wingTex = this._tex((x, w, h) => {
+          for (let i = 0; i < 70; i++) {
+            const x0 = Math.random() * w, len = 20 + Math.random() * 60, a = 0.3 + Math.random() * 0.45;
+            const gr = x.createLinearGradient(0, h, 0, h - len * 1.6); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+            x.strokeStyle = gr; x.lineWidth = 2 + Math.random() * 5; x.beginPath(); x.moveTo(x0, h); x.quadraticCurveTo(x0 + 10, h - len, x0 + 26 + Math.random() * 20, h - len * 1.5); x.stroke();
+          }
+          const baseG = x.createLinearGradient(0, h, 0, h * 0.35); baseG.addColorStop(0, 'rgba(255,255,255,0.55)'); baseG.addColorStop(1, 'rgba(255,255,255,0)');
+          x.fillStyle = baseG; x.fillRect(0, 0, w, h);
+          const fade = x.createLinearGradient(0, 0, w, 0); fade.addColorStop(0, 'rgba(0,0,0,0.9)'); fade.addColorStop(0.18, 'rgba(0,0,0,0)'); fade.addColorStop(0.7, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
+          x.globalCompositeOperation = 'destination-out'; x.fillStyle = fade; x.fillRect(0, 0, w, h);
+        }, 128, 64);
+        const wingGeo = new THREE.PlaneGeometry(1, 1); wingGeo.translate(0.5, 0.5, 0);   // origin at the front bottom corner
+        this.wings = [-1, 1].map((side) => {
+          const m = new THREE.Mesh(wingGeo, new THREE.MeshBasicMaterial({ map: wingTex.clone(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+          m.material.map.wrapS = THREE.RepeatWrapping; m.material.map.needsUpdate = true; m.visible = false; m.renderOrder = 4; scene.add(m);
+          return { side, m };
+        });
+        // wake: three ribbons rebuilt every frame from the trail (left arm, right arm, churned centre)
+        const foamTex = this._tex((x, w, h) => {
+          const gr = x.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, w, h);
+          x.globalCompositeOperation = 'destination-out';
+          for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(0,0,0,${0.15 + Math.random() * 0.4})`; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 1 + Math.random() * 4, 2 + Math.random() * 9, 0, 0, Math.PI * 2); x.fill(); }
+        }, 32, 128);
+        foamTex.wrapT = THREE.RepeatWrapping;
+        const V = this.TRAIL_MAX * 2;
+        this.wake = [-1, 1, 0].map((side) => {
+          const wg = new THREE.BufferGeometry();
+          const pos = new Float32Array(V * 3), uv = new Float32Array(V * 2), col = new Float32Array(V * 3), ix = [];
+          for (let i = 0; i < this.TRAIL_MAX - 1; i++) { const k = i * 2; ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+          wg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); wg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); wg.setAttribute('color', new THREE.BufferAttribute(col, 3)); wg.setIndex(ix);
+          const m = new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ map: foamTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+          m.frustumCulled = false; m.renderOrder = 2; m.visible = false; scene.add(m);
+          return { side, m, pos, uv, col };
+        });
       },
       _emit(x, y, z, vx, vy, vz, life) {
         const i = this.idx; this.idx = (this.idx + 1) % this.N;
@@ -905,38 +998,132 @@
         this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
         this.life[i] = life;
       },
-      _ring(x, z, size, life) {
-        const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }));
-        m.position.set(x, 0.08, z); m.scale.setScalar(size);
-        scene.add(m);
-        this.rings.push({ m, life, max: life, grow: size * 2.4 });
+      _puff(x, y, z, vx, vy, vz, life) {
+        if (!this.mist) this._init();
+        const i = this.midx; this.midx = (this.midx + 1) % this.M;
+        this.mpos[i * 3] = x; this.mpos[i * 3 + 1] = y; this.mpos[i * 3 + 2] = z;
+        this.mvel[i * 3] = vx; this.mvel[i * 3 + 1] = vy; this.mvel[i * 3 + 2] = vz;
+        this.mlife[i] = this.mmax[i] = life;
       },
-      // Big splash when a mount hits the water (entering at speed or landing from a jump).
-      burst(x, z, power) {
+      _ring(x, z, size, life, grow) {
+        let r = this.rings[0];
+        for (const q of this.rings) { if (q.life <= 0) { r = q; break; } if (q.life < r.life) r = q; }
+        r.m.position.set(x, WaterSurface.heightAt(x, z) + 0.09, z); r.m.scale.setScalar(size); r.m.visible = true;
+        r.life = r.max = life; r.grow = grow || size * 2.2;
+      },
+      // The mount hits the water. power 0..1.6; (fx, fz) is its direction of travel.
+      burst(x, z, power, fx, fz) {
         this._init();
-        const n = Math.round(40 + power * 70);
+        fx = fx || 0; fz = fz || 0;
+        const fwd = Math.min(1, power) * 9;
+        // crown: a ring of drops thrown up and out
+        const n = Math.round(45 + power * 75);
         for (let k = 0; k < n; k++) {
-          const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 6 * power;
-          this._emit(x, 0.2, z, Math.cos(a) * r, 5 + Math.random() * 9 * power, Math.sin(a) * r, 1.2);
+          const a = Math.random() * Math.PI * 2, r = 2.5 + Math.random() * 5 * power, up = 6 + Math.random() * 9 * power;
+          this._emit(x + Math.cos(a) * 0.9, 0.2, z + Math.sin(a) * 0.9, Math.cos(a) * r + fx * fwd * 0.5, up, Math.sin(a) * r + fz * fwd * 0.5, 1.5);
         }
-        this._ring(x, z, 1.5 + power * 2, 1.1);
-        this._ring(x, z, 0.8 + power, 0.8);
-        if (SoundStudio.playSplash) SoundStudio.playSplash();
+        // forward sheet: the water the nose ploughs up
+        const m = Math.round(power * 55);
+        for (let k = 0; k < m; k++) {
+          const lat = (Math.random() - 0.5) * 2.4, sp = fwd * (0.6 + Math.random() * 0.9);
+          this._emit(x + fx * 1.6 - fz * lat, 0.25, z + fz * 1.6 + fx * lat, fx * sp - fz * lat * 2.2, 3.5 + Math.random() * 7 * power, fz * sp + fx * lat * 2.2, 1.3);
+        }
+        // mist that hangs for a moment
+        const pn = Math.round(8 + power * 14);
+        for (let k = 0; k < pn; k++) {
+          const a = Math.random() * Math.PI * 2, r = Math.random() * 2.2;
+          this._puff(x + Math.cos(a) * r, 0.5 + Math.random() * 1.2, z + Math.sin(a) * r, Math.cos(a) * (1 + Math.random() * 2) + fx * fwd * 0.25, 1.5 + Math.random() * 3 * power, Math.sin(a) * (1 + Math.random() * 2) + fz * fwd * 0.25, 0.9 + Math.random() * 0.7);
+        }
+        this._ring(x, z, 1.6 + power * 1.6, 1.3, 7 + power * 5);
+        this._ring(x, z, 0.9 + power, 0.9, 4 + power * 3);
+        this._ring(x, z, 0.5, 0.6, 3);
+        if (power > 0.5) this.wetLens(Math.round(2 + power * 4));
+        if (SoundStudio.playSplash) SoundStudio.playSplash(power);
       },
-      // Continuous spray while driving through water.
-      drive(dt, inWater, speed, heading) {
-        if (!inWater || Math.abs(speed) < 3) return;
+      // Continuous spray, wake and collar while in the water. depthK 0 (ankle deep) .. 1 (hull deep).
+      drive(dt, inWater, speed, heading, depthK, hullW, hullL) {
+        if (!inWater) { if (this.collar) { this.collar.visible = false; this.wings.forEach((w) => { w.m.visible = false; }); } return; }
         this._init();
         const fx = Math.sin(heading), fz = Math.cos(heading), rx = Math.cos(heading), rz = -Math.sin(heading);
-        const s = Math.min(1.6, Math.abs(speed) / 25);
-        const n = Math.round(dt * 260 * s);
+        const v = Math.abs(speed), s = Math.min(1.6, v / 25), dk = 0.45 + 0.55 * (depthK || 0);
+        const hw = (hullW || 1.1), hl = (hullL || 1.9);
+        const now = performance.now() * 0.001;
+        // collar: hugs the hull, breathes, brighter when moving
+        this.collar.visible = true;
+        this.collar.position.set(app.px + fx * 0.15, WaterSurface.heightAt(app.px, app.pz) + 0.1, app.pz + fz * 0.15);
+        this.collar.rotation.y = heading;
+        const br = 1 + Math.sin(now * 5.5) * 0.05;
+        this.collar.scale.set(hw * 4.4 * br, 1, hl * 3.6 * br);
+        this.collar.material.opacity = (0.45 + 0.45 * Math.min(1, s)) * dk;
+        // spray wings: grow with speed, flicker, lean out and back
+        const wingK = Math.max(0, Math.min(1, (v - 5) / 16)) * dk;
+        const surfY = this.collar.position.y - 0.1;
+        this.wings.forEach((w) => {
+          w.m.visible = wingK > 0.03;
+          if (!w.m.visible) return;
+          const dir = Math.sign(speed) || 1, back = 0.5 + 0.25 * wingK;      // how far it sweeps back vs out
+          w.m.position.set(app.px + rx * w.side * hw * 0.95 + fx * dir * hl * 0.75, surfY, app.pz + rz * w.side * hw * 0.95 + fz * dir * hl * 0.75);
+          // local +x runs back and outward; then tip the sheet outward
+          const ox = rx * w.side * (1 - back) - fx * dir * back, oz = rz * w.side * (1 - back) - fz * dir * back;
+          w.m.rotation.set(0, Math.atan2(-oz, ox), 0);
+          w.m.rotateX(w.side * dir * 0.5);
+          const fl = 0.85 + 0.15 * Math.sin(now * 31 + w.side);
+          w.m.scale.set((2.4 + 3.4 * wingK) * fl, (0.5 + 1.5 * wingK) * fl, 1);
+          w.m.material.opacity = 0.85 * wingK;
+          w.m.material.map.offset.x = (now * 1.7) % 1;
+        });
+        if (v < 1.2) { this.ringT -= dt; if (this.ringT <= 0) { this.ringT = 0.7; this._ring(app.px, app.pz, hw * 1.5, 1.6, 2.2); } return; }
+        // rooster tails off both sides, thrown out and back
+        const n = Math.round(dt * 320 * s * dk + Math.random() * 0.6);
         for (let k = 0; k < n; k++) {
-          const side = k % 2 ? 1 : -1, out = 3 + Math.random() * 5 * s;
-          this._emit(app.px + rx * side * 1.1 - fx * 0.8, 0.25, app.pz + rz * side * 1.1 - fz * 0.8,
-            rx * side * out - fx * (2 + Math.random() * 3), 2.5 + Math.random() * 4.5 * s, rz * side * out - fz * (2 + Math.random() * 3), 0.9);
+          const side = Math.random() < 0.5 ? 1 : -1, out = (2.5 + Math.random() * 5) * s, along = (Math.random() - 0.35) * hl;
+          this._emit(app.px + rx * side * hw + fx * along, 0.2, app.pz + rz * side * hw + fz * along,
+            rx * side * out + fx * v * 0.25, (2.2 + Math.random() * 5) * s * dk, rz * side * out + fz * v * 0.25, 1.0);
+        }
+        // bow spray: water piling up in front at speed
+        if (v > 9) {
+          const bn = Math.round(dt * 150 * (s - 0.3) * dk);
+          for (let k = 0; k < bn; k++) {
+            const lat = (Math.random() - 0.5) * hw * 2;
+            this._emit(app.px + fx * hl + rx * lat, 0.3, app.pz + fz * hl + rz * lat, fx * v * 0.75 + rx * lat * 2.5, 1.5 + Math.random() * 3.5 * s, fz * v * 0.75 + rz * lat * 2.5, 0.7);
+          }
+        }
+        // mist off the tails
+        if (Math.random() < dt * 22 * s * dk) {
+          const side = Math.random() < 0.5 ? 1 : -1;
+          this._puff(app.px + rx * side * (hw + 0.4) - fx * 0.6, 0.5 + Math.random() * 0.6, app.pz + rz * side * (hw + 0.4) - fz * 0.6, rx * side * 2 + fx * v * 0.3, 1 + Math.random() * 1.5, rz * side * 2 + fz * v * 0.3, 0.7 + Math.random() * 0.5);
+        }
+        // trail samples for the wake
+        this.trailT -= dt;
+        if (this.trailT <= 0) {
+          this.trailT = 0.05;
+          this.trail.unshift({ x: app.px - fx * hl * 0.6, z: app.pz - fz * hl * 0.6, rx, rz, age: 0, s: Math.min(1, s) * dk, hw });
+          if (this.trail.length > this.TRAIL_MAX) this.trail.pop();
         }
         this.ringT -= dt;
-        if (this.ringT <= 0) { this.ringT = 0.12; this._ring(app.px - fx * 1.5, app.pz - fz * 1.5, 0.9 + s * 0.6, 0.9); }
+        if (this.ringT <= 0) { this.ringT = 0.22; this._ring(app.px - fx * (hl + 0.6), app.pz - fz * (hl + 0.6), 0.9 + s * 0.5, 1.1, 2.6); }
+        if (s > 0.9 && Math.random() < dt * 0.5) this.wetLens(1);
+      },
+      // The mount has just left the water: it sheds water for a moment.
+      startDrip(sec) { this._init(); this.dripT = Math.max(this.dripT, sec || 1.5); this.dripMax = this.dripT; },
+      // Drops on the camera lens (drawn on the 2D overlay): they bead, run down and dry.
+      wetLens(n) { for (let i = 0; i < n && this.lens.length < 26; i++) this.lens.push({ x: Math.random(), y: Math.random() * 0.75, r: 5 + Math.random() * 13, vy: 0.02 + Math.random() * 0.1, life: 1.2 + Math.random() * 1.4, max: 2.6, wob: Math.random() * 6 }); },
+      drawLens(ctx, w, h, dt) {
+        if (!this.lens.length) return;
+        const k = Math.min(w, h) / 412;
+        for (let i = this.lens.length - 1; i >= 0; i--) {
+          const d = this.lens[i];
+          d.life -= dt; if (d.life <= 0) { this.lens.splice(i, 1); continue; }
+          d.vy += dt * 0.06; d.y += d.vy * dt; d.x += Math.sin(d.wob + d.y * 30) * 0.0006;
+          const a = Math.min(1, d.life / 0.6), x = d.x * w, y = d.y * h, r = d.r * k;
+          // a faint trail above the drop, then the bead itself: a pale rim and a small highlight
+          const sg = ctx.createLinearGradient(x, y - r * 4, x, y); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(1, `rgba(224,242,254,${0.07 * a})`);
+          ctx.fillStyle = sg; ctx.fillRect(x - r * 0.3, y - r * 4, r * 0.6, r * 4);
+          const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r);
+          g.addColorStop(0, `rgba(224,242,254,${0.05 * a})`); g.addColorStop(0.75, `rgba(186,230,253,${0.13 * a})`); g.addColorStop(0.92, `rgba(255,255,255,${0.22 * a})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, r * 0.85, r, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = `rgba(255,255,255,${0.35 * a})`; ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.4, r * 0.16, r * 0.24, -0.5, 0, Math.PI * 2); ctx.fill();
+        }
       },
       update(dt) {
         if (!this.pts) return;
@@ -946,20 +1133,72 @@
           const o = i * 3;
           this.vel[o + 1] -= 18 * dt;
           this.pos[o] += this.vel[o] * dt; this.pos[o + 1] += this.vel[o + 1] * dt; this.pos[o + 2] += this.vel[o + 2] * dt;
-          if (this.pos[o + 1] < 0 || this.life[i] <= 0) { this.life[i] = 0; this.pos[o + 1] = -999; }
+          if (this.pos[o + 1] < -0.5 || this.life[i] <= 0) { this.life[i] = 0; this.pos[o + 1] = -999; }
         }
         this.pts.geometry.attributes.position.needsUpdate = true;
-        for (let k = this.rings.length - 1; k >= 0; k--) {
-          const r = this.rings[k];
+        const dr = Math.pow(0.25, dt);
+        for (let i = 0; i < this.M; i++) {
+          if (this.mlife[i] <= 0) continue;
+          this.mlife[i] -= dt;
+          const o = i * 3;
+          this.mvel[o] *= dr; this.mvel[o + 2] *= dr; this.mvel[o + 1] = this.mvel[o + 1] * dr - 1.6 * dt;
+          this.mpos[o] += this.mvel[o] * dt; this.mpos[o + 1] += this.mvel[o + 1] * dt; this.mpos[o + 2] += this.mvel[o + 2] * dt;
+          const p = Math.max(0, this.mlife[i] / this.mmax[i]), c = Math.min(1, (1 - p) * 6) * p * 0.3;
+          this.mcol[o] = c; this.mcol[o + 1] = c; this.mcol[o + 2] = c;
+          if (this.mlife[i] <= 0) this.mpos[o + 1] = -999;
+        }
+        this.mist.geometry.attributes.position.needsUpdate = true; this.mist.geometry.attributes.color.needsUpdate = true;
+        for (const r of this.rings) {
+          if (r.life <= 0) continue;
           r.life -= dt;
           const p = 1 - r.life / r.max;
-          r.m.scale.setScalar(r.m.scale.x + r.grow * dt);
-          r.m.material.opacity = 0.7 * (1 - p);
-          if (r.life <= 0) { scene.remove(r.m); r.m.material.dispose(); this.rings.splice(k, 1); }
+          r.m.scale.setScalar(r.m.scale.x + r.grow * dt * (1 - p * 0.6));
+          r.m.position.y = WaterSurface.heightAt(r.m.position.x, r.m.position.z) + 0.09;
+          r.m.material.opacity = 0.5 * (1 - p) * (1 - p);
+          if (r.life <= 0) r.m.visible = false;
         }
+        // water running off the mount after it climbs out
+        if (this.dripT > 0) {
+          this.dripT -= dt;
+          const k = this.dripT / (this.dripMax || 1.5), n = Math.round(dt * 160 * k + Math.random() * 0.5);
+          for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 0.9;
+            this._emit(app.px + Math.cos(a) * r, app.py + 0.5 + Math.random() * 0.8, app.pz + Math.sin(a) * r, Math.cos(a) * 0.8, 0.5, Math.sin(a) * 0.8, 0.6);
+          }
+        }
+        this._wake(dt);
+      },
+      // Rebuild the wake ribbons: each trail sample drifts outward with age (the V), widens and fades.
+      _wake(dt) {
+        const T = this.trail, L = this.TRAIL_LIFE;
+        for (let i = T.length - 1; i >= 0; i--) { T[i].age += dt; if (T[i].age > L) T.pop(); }
+        const n = T.length;
+        this.wake.forEach((W) => {
+          W.m.visible = n >= 2;
+          if (n < 2) return;
+          for (let i = 0; i < this.TRAIL_MAX; i++) {
+            const t = T[Math.min(i, n - 1)], a = t.age, p = a / L, k = i * 2;
+            const fade = i >= n ? 0 : Math.pow(1 - p, 1.6) * Math.min(1, a * 9 + 0.25) * t.s;
+            let off, w, c;
+            if (W.side) { off = W.side * (t.hw * 0.9 + a * (1.8 + 2.6 * t.s)); w = 0.4 + a * 0.55; c = fade * 0.5; }
+            else { off = 0; w = t.hw * 0.8 + a * 0.3; c = Math.pow(1 - Math.min(1, a / 1.0), 1.6) * t.s * (i >= n ? 0 : 0.3); }
+            const cx = t.x + t.rx * off, cz = t.z + t.rz * off;
+            const ax = cx - t.rx * w, az = cz - t.rz * w, bx = cx + t.rx * w, bz = cz + t.rz * w;
+            W.pos[k * 3] = ax; W.pos[k * 3 + 1] = (c > 0.004 ? WaterSurface.heightAt(ax, az) : 0) + 0.08; W.pos[k * 3 + 2] = az;
+            W.pos[k * 3 + 3] = bx; W.pos[k * 3 + 4] = (c > 0.004 ? WaterSurface.heightAt(bx, bz) : 0) + 0.08; W.pos[k * 3 + 5] = bz;
+            W.uv[k * 2] = 0; W.uv[k * 2 + 1] = i * 0.22; W.uv[k * 2 + 2] = 1; W.uv[k * 2 + 3] = i * 0.22;
+            W.col[k * 3] = W.col[k * 3 + 1] = W.col[k * 3 + 2] = W.col[k * 3 + 3] = W.col[k * 3 + 4] = W.col[k * 3 + 5] = c;
+          }
+          const ga = W.m.geometry.attributes; ga.position.needsUpdate = true; ga.uv.needsUpdate = true; ga.color.needsUpdate = true;
+        });
       },
       clear() {
         if (this.life) this.life.fill(0);
-        this.rings.forEach((r) => scene.remove(r.m)); this.rings = [];
+        if (this.mlife) { this.mlife.fill(0); this.mpos.fill(-999); }
+        this.rings.forEach((r) => { r.life = 0; r.m.visible = false; });
+        this.trail = []; this.dripT = 0; this.lens = [];
+        if (this.wake) this.wake.forEach((W) => { W.m.visible = false; });
+        if (this.collar) this.collar.visible = false;
+        if (this.wings) this.wings.forEach((w) => { w.m.visible = false; });
       }
     };
