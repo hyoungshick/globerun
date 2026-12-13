@@ -864,9 +864,9 @@
  ],
  "duel_phase2": [
   {
-   "en": "You crack my ice... Then I will become the glacier itself!",
-   "ko": "내 얼음을 깨뜨렸구나... 그렇다면 빙하 그 자체가 되어 주마!",
-   "dur": 8.33
+   "en": "You crack my ice... Then my heart will run you down itself!",
+   "ko": "내 얼음을 깨뜨렸구나... 그렇다면 내 심장이 직접 너를 쫓아가 주마!",
+   "dur": 8.88
   }
  ],
  "duel_phase3": [
@@ -1042,6 +1042,27 @@
    "en": "Clean hit! Strike it when it's open!",
    "ko": "제대로 들어갔어요! 빈틈일 때 치면 더 세요!",
    "dur": 2.93
+  }
+ ],
+ "duel_core": [
+  {
+   "en": "That's its heart! It's a car now. Chase it down and ram it!",
+   "ko": "저게 녀석의 심장이에요! 이제 차예요. 쫓아가서 들이받아요!",
+   "dur": 3.0
+  }
+ ],
+ "duel_mine": [
+  {
+   "en": "It's dropping ice mines! Steer around the blinking ones!",
+   "ko": "얼음 지뢰를 떨어뜨려요! 깜빡이는 건 피해서 달려요!",
+   "dur": 2.76
+  }
+ ],
+ "duel_turn": [
+  {
+   "en": "It's turning on you! Get off the red line!",
+   "ko": "돌아서 달려들어요! 빨간 선에서 비켜요!",
+   "dur": 2.4
   }
  ]
 }

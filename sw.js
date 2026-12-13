@@ -1,4 +1,4 @@
-const CACHE_NAME = 'globerun-hersoft-3a8fe287d2';
+const CACHE_NAME = 'globerun-hersoft-024c29ccb3';
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -233,8 +233,10 @@ const CORE_ASSETS = [
   "./assets/voice/duel_beam_0.mp3",
   "./assets/voice/duel_bonus_0.mp3",
   "./assets/voice/duel_charge_0.mp3",
+  "./assets/voice/duel_core_0.mp3",
   "./assets/voice/duel_crack_0.mp3",
   "./assets/voice/duel_ice_0.mp3",
+  "./assets/voice/duel_mine_0.mp3",
   "./assets/voice/duel_open_0.mp3",
   "./assets/voice/duel_phase2_0.mp3",
   "./assets/voice/duel_phase3_0.mp3",
@@ -243,6 +245,7 @@ const CORE_ASSETS = [
   "./assets/voice/duel_spent_0.mp3",
   "./assets/voice/duel_split_0.mp3",
   "./assets/voice/duel_start_0.mp3",
+  "./assets/voice/duel_turn_0.mp3",
   "./assets/voice/ending_thanks_0.mp3",
   "./assets/voice/esc_roar_0.mp3",
   "./assets/voice/esc_spikes_0.mp3",
