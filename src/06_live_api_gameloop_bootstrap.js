@@ -1208,8 +1208,12 @@
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
       let bestScore = Infinity;
+      // Start on the city's main road network, never on a cut-off fragment of map data.
+      if (typeof BossNav !== 'undefined') BossNav.build();
+      const mainOnly = typeof BossNav !== 'undefined' && world.edges.some((e) => !e.isBridge && e.len >= 95 && BossNav.inMain(e));
       world.edges.forEach((e) => {
         if (e.isBridge) return;
+        if (mainOnly && !BossNav.inMain(e)) return;
         const d = Math.hypot((e.ax + e.bx) * 0.5, (e.az + e.bz) * 0.5);
         const lenPenalty = e.len >= 95 ? 0 : 480;
         if (d + lenPenalty < bestScore) {
