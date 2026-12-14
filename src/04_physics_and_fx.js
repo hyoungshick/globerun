@@ -951,7 +951,7 @@
           this.holdDashActive = true;
           this.actionAnimTimer = 1.45;
           this.squash = 0.30;
-          this.suspPitch = app.mountId === 'horse' ? -0.34 : -0.20;
+          this.suspPitch = -0.20;
           this.camTrauma = Math.max(this.camTrauma, 0.62);
           this.camFovKick = 22.0;
           this.screenFlashAlpha = 0.30;
@@ -1166,7 +1166,7 @@
 
             const bFwdX = Math.sin(b.yaw), bFwdZ = Math.cos(b.yaw);
             const sideBroadside = Math.abs(ux * bFwdZ - uz * bFwdX);
-            const atkMass = Math.max(CHALLENGE_PROFILE.minAttackMass || 1.0, mount.massFactor || 1.0);
+            const atkMass = Math.max(CHALLENGE_PROFILE.minAttackMass || 1.0, mount.massFactor || 1.0, (b.spec && b.spec.isFinal) ? 1.2 : 0);
 
             const isHyperWarpNow = (app.hyperWarpTimer > 0);
             const isSuperDashHit = (app.superDashTimer > 0 || isHyperWarpNow);
@@ -1197,7 +1197,9 @@
               // mu = mP * mB / (mP + mB) is the reduced mass and v_n the closing speed. Damage follows J,
               // so a heavier mount, a faster closing speed (head-on is fastest but hurts you too), a hit
               // into the monster's flank and a long straight run-up all count.
-              const mP = mount.massFactor || 1, mB = MonsterKit.mass(b.spec);
+              // Against the final boss the light bike hits as if a little heavier: on its true weight
+              // its rams only chipped the armour and the duel ran out of time.
+              const mP = Math.max(mount.massFactor || 1, (b.spec && b.spec.isFinal) ? 1.2 : 0), mB = MonsterKit.mass(b.spec);
               const vN = Math.max(0, playerIntoBoss + bossIntoPlayer);
               const muRed = mP * mB / (mP + mB);
               const impulseJ = 1.35 * muRed * vN;
@@ -1576,7 +1578,7 @@
           }
         }
 
-        // 3C. Narrow Shortcut Alley Bollard Gates (`자전거·경주마 소형 전용 지름길 골목!`)
+        // 3C. Narrow Shortcut Alley Bollard Gates (`자전거 전용 지름길 골목!`)
         if (Array.isArray(world.narrowGates)) {
           for (let i = 0; i < world.narrowGates.length; i++) {
             const ng = world.narrowGates[i];

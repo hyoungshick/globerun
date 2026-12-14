@@ -284,7 +284,7 @@
         // Legs: pedal on the bike, squeeze the saddle on animals, dangle in the air, kick for joy.
         if (a.air) { T[LEG_L * 3] = T[LEG_R * 3] = -0.35 + Math.sin(now * 10) * 0.1; }
         else if (a.mount === 'bike') { const s = Math.sin(a.pedal || 0) * 0.4; T[LEG_L * 3] = s; T[LEG_R * 3] = -s; }
-        else if (a.mount === 'horse' || a.mount === 'hippo' || a.mount === 'dino') { const s = Math.abs(Math.sin(now * 7.5)) * 0.16 * move; T[LEG_L * 3] = T[LEG_R * 3] = -s; }
+        else if (a.mount === 'hippo' || a.mount === 'dino') { const s = Math.abs(Math.sin(now * 7.5)) * 0.16 * move; T[LEG_L * 3] = T[LEG_R * 3] = -s; }
         if (happy && !a.air && a.mount !== 'bike') { T[LEG_L * 3] += Math.sin(now * 16) * 0.3; T[LEG_R * 3] -= Math.sin(now * 16) * 0.3; }
         // Tail: wags all the time, faster when happy; streams out behind at speed, sags when hurt.
         T[TAIL * 3 + 1] = Math.sin(now * (happy ? 15 : 5.5)) * (happy ? 0.55 : 0.28) * (1 - sp * 0.5) - steer * 0.35;

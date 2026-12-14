@@ -65,7 +65,7 @@
         best: '최고기록',
         play: 'START',
         searchPh: '도시 검색 (서울, 파리...)',
-        mounts: { car: '오픈카', bike: '자전거', horse: '경주마', hippo: '하마', dino: '공룡' },
+        mounts: { car: '오픈카', bike: '자전거', hippo: '하마', dino: '공룡' },
         options: '옵션',
         resume: '계속하기',
         restart: '재시작',
@@ -108,7 +108,7 @@
         best: 'BEST',
         play: 'START',
         searchPh: 'Search city...',
-        mounts: { car: 'ROADSTER', bike: 'CYCLE', horse: 'STALLION', hippo: 'HIPPO', dino: 'RAPTOR' },
+        mounts: { car: 'ROADSTER', bike: 'CYCLE', hippo: 'HIPPO', dino: 'RAPTOR' },
         options: 'OPTIONS',
         resume: 'RESUME',
         restart: 'RESTART',
@@ -463,15 +463,6 @@
         offroadMult: 0.78, shallowWaterMult: 0.70, waterSinkY: -0.52, dashTurnMult: 1.48,
         camHeight: 2.20, camDist: 4.5, lookY: 1.45, pov: { y: 2.20, z: 0.25 }
       },
-      horse: {
-        id: 'horse', name: '서러브레드 말', emoji: '🐎',
-        maxHearts: 4, massFactor: 1.08, gripFactor: 1.12, maxAirJumps: 0, radius: 1.16,
-        maxKmh: 166, boostKmh: 214, superBoostKmh: 326, warpKmh: 348, isSmallMount: true,
-        accel: 4.05, brake: 13.0, turnRate: 3.05,
-        jumpVel: 14.0, jumpForwardBoost: 8.4,
-        offroadMult: 1.05, shallowWaterMult: 0.82, waterSinkY: -0.78, dashTurnMult: 1.26,
-        camHeight: 2.95, camDist: 5.6, lookY: 1.95, pov: { y: 2.84, z: 0.36 }
-      },
       hippo: {
         id: 'hippo', name: '수륙양용 하마', emoji: '🦛',
         maxHearts: 5, massFactor: 1.45, gripFactor: 1.04, maxAirJumps: 0, radius: 1.46,
@@ -479,16 +470,16 @@
         accel: 3.85, brake: 12.0, turnRate: 2.82,
         jumpVel: 11.8, jumpForwardBoost: 2.8,
         offroadMult: 1.02, shallowWaterMult: 1.55, waterSinkY: -1.12, dashTurnMult: 1.22,
-        camHeight: 2.75, camDist: 5.8, lookY: 1.70, pov: { y: 2.42, z: 0.40 }
+        camHeight: 2.7, camDist: 5.4, lookY: 1.70, pov: { y: 2.42, z: 0.40 }
       },
       dino: {
         id: 'dino', name: '벨로시 공룡', emoji: '🦖',
         maxHearts: 4, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
         maxKmh: 164, boostKmh: 210, superBoostKmh: 328, warpKmh: 348, isSmallMount: false,
         accel: 3.98, brake: 12.5, turnRate: 2.90,
-        jumpVel: 14.8, jumpForwardBoost: 5.6,
+        jumpVel: 14.8, jumpForwardBoost: 7.2,
         offroadMult: 1.03, shallowWaterMult: 0.84, waterSinkY: -0.88, dashTurnMult: 1.24,
-        camHeight: 4.18, camDist: 7.6, lookY: 2.78, pov: { y: 4.15, z: 0.50 }
+        camHeight: 4.15, camDist: 6.2, lookY: 2.7, pov: { y: 4.15, z: 0.50 }
       }
     };
 
@@ -1026,20 +1017,6 @@
             ns.start(st); ns.stop(st + 0.024);
           }
           this.playTrafficWhoosh();
-        } else if (mountId === 'horse') {
-          // Majestic Stallion Whinny + Breath Snort + Double Hoof Stamp!
-          this.playVoiceOrBoost('horse');
-          const snort = this.ctx.createBufferSource(); snort.buffer = this.noiseBuf;
-          const sf = this.ctx.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 680; sf.Q.value = 2.2;
-          const sg = this.ctx.createGain(); sg.gain.setValueAtTime(0.24, t + 0.55); sg.gain.exponentialRampToValueAtTime(0.001, t + 0.82);
-          snort.connect(sf).connect(sg).connect(this.sfxGain);
-          snort.start(t + 0.55); snort.stop(t + 0.85);
-          setTimeout(() => this.playFootstep('horse', false, false, true), 350);
-          setTimeout(() => this.playFootstep('horse', false, false, false), 520);
-        } else if (mountId === 'hippo') {
-          // Deep Sub-Bass Amphibious Bellow + Twin Water-Geyser Blast!
-          this.playVoiceOrBoost('hippo');
-          this.playSplash();
         } else if (mountId === 'dino') {
           // Ferocious Multi-Formant Jurassic Predator Roar + Heavy Earth Stomp!
           this.playVoiceOrBoost('dino');
@@ -1930,29 +1907,7 @@
           th.start(t); th.stop(t + 0.14);
           return;
         }
-        if (mountId === 'horse') {
-          // Authentic 2-strike galloping hoof clop (`따-그닥!` heel-strike + iron-shoe ring + gravel/turf grit)!
-          [0.0, 0.019].forEach((off, strikeIdx) => {
-            const clop = this.ctx.createBufferSource(); clop.buffer = this.whiteBuf;
-            const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
-            const baseHz = onTurf ? (alt ? 510 : 430) : (isGravel ? (alt ? 1580 : 1320) : (alt ? 1280 : 980));
-            bp.frequency.value = baseHz * (strikeIdx === 1 ? 1.32 : 1.0);
-            bp.Q.value = onTurf ? 2.8 : (isGravel ? 3.6 : 6.8);
-            const g = this.ctx.createGain();
-            g.gain.setValueAtTime((onTurf ? 0.22 : 0.30) * (strikeIdx === 0 ? 0.72 : 1.0), t + off);
-            g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.048);
-            clop.connect(bp).connect(g).connect(this.sfxGain);
-            clop.start(t + off); clop.stop(t + off + 0.055);
-          });
-          // Hollow hoof-cup body resonance
-          const cup = this.ctx.createOscillator(); cup.type = 'triangle';
-          cup.frequency.setValueAtTime(alt ? 740 : 610, t + 0.015);
-          cup.frequency.exponentialRampToValueAtTime(260, t + 0.058);
-          const cg = this.ctx.createGain(); cg.gain.setValueAtTime(onTurf ? 0.08 : 0.14, t + 0.015); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.062);
-          cup.connect(cg).connect(this.sfxGain);
-          cup.start(t + 0.015); cup.stop(t + 0.068);
-          if (isGravel) this.playGravelPebblePing();
-        } else if (mountId === 'hippo') {
+        if (mountId === 'hippo') {
           // Heavy amphibious pachyderm thud + leathery pad slap (`쿵! 퍽!`)!
           const sub = this.ctx.createOscillator(); sub.type = 'sine';
           sub.frequency.setValueAtTime(alt ? 112 : 96, t); sub.frequency.exponentialRampToValueAtTime(28, t + 0.16);
@@ -2005,29 +1960,6 @@
             const g = this.ctx.createGain(); g.gain.setValueAtTime(0.10 / (hIdx + 1), t); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.28);
             o.connect(g).connect(this.sfxGain);
             o.start(t); o.stop(t + 0.30);
-          });
-        } else if (mountId === 'horse') {
-          const osc = this.ctx.createOscillator(); osc.type = 'sawtooth';
-          const vib = this.ctx.createOscillator(); vib.frequency.value = 17.5;
-          const vg = this.ctx.createGain(); vg.gain.value = 48;
-          vib.connect(vg).connect(osc.frequency);
-          osc.frequency.setValueAtTime(520, t);
-          osc.frequency.exponentialRampToValueAtTime(1020, t + 0.14);
-          osc.frequency.exponentialRampToValueAtTime(380, t + 0.58);
-          const form1 = this.ctx.createBiquadFilter(); form1.type = 'bandpass'; form1.frequency.value = 1480; form1.Q.value = 3.2;
-          const g = this.ctx.createGain(); g.gain.setValueAtTime(0.24, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
-          osc.connect(form1).connect(g).connect(this.sfxGain);
-          vib.start(t); osc.start(t); vib.stop(t + 0.64); osc.stop(t + 0.64);
-        } else if (mountId === 'hippo') {
-          [0, 0.20].forEach((off, idx) => {
-            const o = this.ctx.createOscillator(); o.type = 'sawtooth';
-            o.frequency.setValueAtTime(idx === 0 ? 108 : 92, t + off);
-            o.frequency.exponentialRampToValueAtTime(48, t + off + 0.20);
-            const sh = this.ctx.createWaveShaper(); sh.curve = this._makeWarmDriveCurve(3.6);
-            const flt = this.ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 360; flt.Q.value = 3.8;
-            const g = this.ctx.createGain(); g.gain.setValueAtTime(0.34, t + off); g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.22);
-            o.connect(sh).connect(flt).connect(g).connect(this.sfxGain);
-            o.start(t + off); o.stop(t + off + 0.24);
           });
         } else if (mountId === 'dino') {
           this.playDinoRoarWave();

@@ -508,9 +508,11 @@
         titan_core: { file: 'titan_core.glb', len: 4.6, y0: 0.02 },   // the Titan's heart, the final duel's second form
         player_car: { file: 'player_car.glb', len: 3.8, y0: 0.06 },
         mount_bike: { file: 'mount_bike.glb', len: 1.75, y0: 0.5 },
-        mount_horse: { file: 'mount_horse.glb', len: 2.5, y0: 1.0, rotY: 0, zOff: 0.23 },
         mount_hippo: { file: 'mount_hippo.glb', len: 2.8, y0: 0.35, rotY: 0 },
         mount_dino: { file: 'mount_dino.glb', len: 3.7, y0: 1.2, rotY: 0, zOff: -0.55 },
+        // One leg each; the gait pivots carry a copy per leg (y0 is the sole, measured from the pivot).
+        leg_hippo: { file: 'leg_hippo.glb', height: 0.98, y0: -0.76, rotY: 0 },
+        leg_dino: { file: 'leg_dino.glb', height: 2.42, y0: -2.14, rotY: 0, zOff: 0.06 },
         hero: { file: 'hero.glb', height: 1.5, y0: 0, rotY: 0, zOff: -0.04 }
       },
       templates: {},
@@ -851,7 +853,7 @@
         return grp;
       },
 
-      // Narrow Shortcut Alley Entrance Bollard Gate (`자전거·경주마 전용 작은 길목 게이트`)!
+      // Narrow Shortcut Alley Entrance Bollard Gate (`자전거 전용 작은 길목 게이트`)!
       makeNarrowShortcutGate() {
         const grp = new THREE.Group();
         const postMat = new THREE.MeshStandardMaterial({ map: Tex.hurdleStripe, roughness: 0.35 });
@@ -1681,63 +1683,6 @@
       bike.userData = { wheels: [bfw, brw], crank, hBar, basket, rider: bRider, pedalA: 0, primaryHex: 0x06b6d4 };
       bike.visible = false; group.add(bike); mountMeshes.bike = bike;
 
-      // 3. Horse
-      const horse = new THREE.Group();
-      const bay = makeGlossyMat(0x92400e);
-      const darkMane = new THREE.MeshStandardMaterial({ color: 0x291811, roughness: 0.65 });
-      const hChest = new THREE.Mesh(new THREE.SphereGeometry(0.54, 16, 14), bay); hChest.position.set(0, 1.56, 0.72);
-      const hRib = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.48, 1.36, 16).rotateX(Math.PI / 2), bay); hRib.position.set(0, 1.58, 0);
-      const hCroup = new THREE.Mesh(new THREE.SphereGeometry(0.53, 16, 14), bay); hCroup.position.set(0, 1.60, -0.74);
-      const neckP = new THREE.Group(); neckP.position.set(0, 1.78, 0.84);
-      const nLow = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.39, 0.96, 14), bay); nLow.position.set(0, 0.40, 0.24); nLow.rotation.x = 0.46;
-      const hHead = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.23, 0.68, 14).rotateX(Math.PI / 2 + 0.36), bay); hHead.position.set(0, 0.80, 0.76);
-      const blaze = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.42), makeGlossyMat(0xffffff)); blaze.position.set(0, 0.87, 0.78); blaze.rotation.x = 0.36;
-      [-0.12, 0.12].forEach((ex) => { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.22, 8), bay); ear.position.set(ex, 1.12, 0.44); neckP.add(ear); });
-      for (let m = 0; m < 5; m++) {
-        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.28, 6), darkMane);
-        tuft.position.set(0, 0.22 + m * 0.18, -0.02 + m * 0.09);
-        tuft.rotation.x = -0.65;
-        neckP.add(tuft);
-      }
-      const bridleBand = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 6, 14), makeGlossyMat(0xfacc15));
-      bridleBand.position.set(0, 0.76, 0.86); bridleBand.rotation.x = 0.4;
-      neckP.add(nLow, hHead, blaze, bridleBand);
-      const tailP = new THREE.Group(); tailP.position.set(0, 1.70, -1.22);
-      const tPlume = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.08, 10).rotateX(Math.PI - 0.25), darkMane); tPlume.position.set(0, -0.48, -0.20);
-      tailP.add(tPlume);
-      const hPad = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.14, 0.86), makeGlossyMat(0x10b981)); hPad.position.set(0, 2.00, 0.02);
-      const hSad = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.20, 0.72), leather); hSad.position.set(0, 2.10, 0);
-      [-0.48, 0.48].forEach((sx) => {
-        const stirrup = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 12), makeGlossyMat(0xfacc15));
-        stirrup.rotation.y = Math.PI / 2; stirrup.position.set(sx, 1.62, 0.04);
-        horse.add(stirrup);
-      });
-      horse.add(hChest, hRib, hCroup, neckP, tailP, hPad, hSad);
-      horse.userData.legs = [];
-      [[-0.31, 1.34, 0.74], [0.31, 1.34, 0.74], [-0.32, 1.36, -0.76], [0.32, 1.36, -0.76]].forEach(([x, y, z]) => {
-        const hip = new THREE.Group(); hip.position.set(x, y, z);
-        const up = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.10, 0.65, 10), bay); up.position.y = -0.31;
-        const low = new THREE.Group(); low.position.y = -0.63;
-        const can = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.55, 10), darkMane); can.position.y = -0.27;
-        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.14, 10), tireMat); hoof.position.y = -0.58;
-        low.add(can, hoof); hip.add(up, low); horse.add(hip);
-        horse.userData.legs.push({ hip, low });
-      });
-      const hRider = createRiderCharacter({ mascotScale: 1.00 }); hRider.position.set(0, 2.16, -0.02);
-      horse.add(hRider);
-      // Reins from the bridle back to the rider's hands.
-      const reinMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 });
-      [-0.15, 0.15].forEach((rx) => {
-        const rein = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.95, 6).rotateX(Math.PI / 2 - 0.55), reinMat);
-        rein.position.set(rx, 0.52, 0.30); neckP.add(rein);
-      });
-      setRiderAnchors(hRider, {
-        armL: _anchor(neckP, -0.15, 0.30, -0.12), armR: _anchor(neckP, 0.15, 0.30, -0.12),
-        legL: _anchor(horse, -0.48, 1.66, 0.04), legR: _anchor(horse, 0.48, 1.66, 0.04)
-      });
-      horse.userData.rider = hRider; horse.userData.neckP = neckP; horse.userData.tailP = tailP; horse.userData.phase = 0; horse.userData.lastBeat = -1; horse.userData.primaryHex = 0xfacc15;
-      horse.visible = false; group.add(horse); mountMeshes.horse = horse;
-
       // 4. Hippo
       const hippo = new THREE.Group();
       const hipHide = makeGlossyMat(0x8b7aa8);
@@ -1880,15 +1825,12 @@
         hBar.position.set(0, 1.74, 0.52); hBar.visible = false;
         bRider.position.set(0, 1.5, -0.24);
       });
-      const thicken = (legs, k) => legs.forEach((lg) => lg.traverse((o) => { if (o.isMesh) { o.scale.x *= k; o.scale.z *= k; } }));
+      const thicken = (legs, k) => legs.forEach((lg) => lg.traverse((o) => { if (o.isMesh && !o.userData.sculptLeg) { o.scale.x *= k; o.scale.z *= k; } }));
       // Matte leg paint matched to the sculpt (the glossy body paint reads much lighter than the model).
       const paintLegs = (legs, from, hex) => {
         const m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.62, metalness: 0.05 });
         legs.forEach((lg) => lg.traverse((o) => { if (o.isMesh && o.material === from) o.material = m; }));
       };
-      sculptMount(horse, 'mount_horse', [hChest, hRib, hCroup, neckP, tailP, hPad, hSad].concat(horse.children.filter((o) => o.isMesh)), () => {
-        paintLegs(horse.userData.legs.map((l) => l.hip), bay, 0x3a1206); thicken(horse.userData.legs.map((l) => l.hip), 1.7);
-      });
       sculptMount(hippo, 'mount_hippo', hippo.children.filter((o) => o !== hipRider && o !== hipHead && !hippo.userData.legs.includes(o)), () => {
         hipHead.children.forEach((o) => { if (o !== spoutL && o !== spoutR) o.visible = false; });
         paintLegs(hippo.userData.legs, hipHide, 0x3b2170);
@@ -1896,6 +1838,76 @@
       dino.userData.seatLift = -0.38;   // the ray lands on the saddle's grab handle
       sculptMount(dino, 'mount_dino', [dBody, dNeckP, dTail1, dSad].concat(dino.children.filter((o) => o.isMesh)), () => {
         paintLegs(dino.userData.legs.map((l) => l.hip), dGreen, 0x143d16); thicken(dino.userData.legs.map((l) => l.hip), 1.3);
+      });
+
+      // Sculpted legs hang on the same pivots the gait already swings, so the stride, the limp and
+      // the footstep timing stay as they were. The primitive legs remain as the fallback.
+      const sculptLegs = (mount, key, apply) => {
+        MonsterModelVault.ensure(key, 15000).then(() => {
+          if (!MonsterModelVault.templates[key]) return;
+          const added = [];
+          try { apply(added); } catch (err) { return; }
+          mount.userData._partsBox = null;
+          // Wear shading keeps a list of the mount's materials: the new legs join it.
+          try {
+            const c = typeof MountWear !== 'undefined' && MountWear._cache.get(mount);
+            if (c) { added.forEach((o) => o.traverse((ch) => { if (ch.isMesh && ch.material && ch.material.color) c.mats.push([ch.material, ch.material.color.clone()]); })); c.last = -1; }
+          } catch (err) {}
+        });
+      };
+      const legTone = (root, r, g, b) => root.traverse((o) => { if (o.isMesh && o.material) { o.userData.sculptLeg = true; o.material.color.setRGB(r, g, b); o.material.roughness = 0.6; } });
+      sculptLegs(hippo, 'leg_hippo', (added) => {
+        hippo.userData.legs.forEach((lg) => {
+          const sc = MonsterModelVault.get('leg_hippo');
+          if (!sc) return;
+          lg.children.forEach((o) => { o.visible = false; });
+          legTone(sc.mesh, 1, 1, 1);
+          lg.add(sc.mesh); added.push(sc.mesh);
+        });
+      });
+      // The dino leg bends at the knee: the model is cut there into a thigh (on the hip pivot) and a
+      // shin with the foot (on the knee pivot). The two overlap a little and a ball fills the joint.
+      sculptLegs(dino, 'leg_dino', (added) => {
+        const KNEE_Y = -0.88, LAP = 0.06;
+        dino.userData.legs.forEach((lg) => {
+          const sc = MonsterModelVault.get('leg_dino');
+          if (!sc || !sc.meshes[0]) return;
+          const holder = sc.mesh, src = sc.meshes[0];
+          holder.updateMatrixWorld(true);
+          const g = src.geometry, pos = g.attributes.position;
+          const idx = g.index ? g.index.array : null;
+          const triN = (idx ? idx.length : pos.count) / 3;
+          const v = new THREE.Vector3(), up = [], low = [];
+          let kz0 = Infinity, kz1 = -Infinity, kx0 = Infinity, kx1 = -Infinity;
+          const ys = new Float32Array(pos.count), zs = new Float32Array(pos.count), xs = new Float32Array(pos.count);
+          for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(src.matrixWorld);
+            xs[i] = v.x; ys[i] = v.y; zs[i] = v.z;
+            if (Math.abs(v.y - KNEE_Y) < 0.06) { kz0 = Math.min(kz0, v.z); kz1 = Math.max(kz1, v.z); kx0 = Math.min(kx0, v.x); kx1 = Math.max(kx1, v.x); }
+          }
+          for (let t = 0; t < triN; t++) {
+            const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+            const cy = (ys[a] + ys[b] + ys[c]) / 3;
+            if (cy > KNEE_Y - LAP) up.push(a, b, c);
+            if (cy < KNEE_Y + LAP) low.push(a, b, c);
+          }
+          const lowerHolder = holder.clone();
+          let lowMesh = null;
+          lowerHolder.traverse((o) => { if (o.isMesh) lowMesh = o; });
+          const gLow = g.clone(); gLow.setIndex(low); lowMesh.geometry = gLow;
+          g.setIndex(up);
+          const kz = isFinite(kz0) ? (kz0 + kz1) / 2 : 0.1;
+          lg.hip.children.forEach((o) => { if (o !== lg.knee) o.visible = false; });
+          lg.knee.children.forEach((o) => { o.visible = false; });
+          lg.knee.position.set(0, KNEE_Y, kz);
+          lowerHolder.position.set(0, -KNEE_Y, -kz);
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshStandardMaterial({ color: 0x1c4a1b, roughness: 0.62, metalness: 0.02 }));
+          const rx = isFinite(kx0) ? (kx1 - kx0) / 2 : 0.3, rz = isFinite(kz0) ? (kz1 - kz0) / 2 : 0.3;
+          ball.scale.set(rx * 0.82, Math.min(rx, rz) * 0.82, rz * 0.82); ball.position.set(isFinite(kx0) ? (kx0 + kx1) / 2 : 0, KNEE_Y, kz);
+          legTone(holder, 1.2, 1.25, 1.2); legTone(lowerHolder, 1.2, 1.25, 1.2);
+          lg.hip.add(holder, ball); lg.knee.add(lowerHolder);
+          added.push(holder, lowerHolder, ball);
+        });
       });
 
       return group;

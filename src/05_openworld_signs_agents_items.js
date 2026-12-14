@@ -209,7 +209,7 @@
           if (r < rows - 1) rawEdges.push({ a: idx, b: idx + cols, halfW: c === 3 ? 15.0 : 9.6, name: namePool[(c + 3) % namePool.length], surface: isGravelV ? 'gravel' : 'asphalt', hasTramRail: Boolean(city.hasTram && c === 3) });
         }
       }
-      // 4 Narrow Shortcut Alleys (`자전거나 경주마만 통과할 수 있는 작은 길목`) + Grand Diagonal Boulevards!
+      // 4 Narrow Shortcut Alleys (`자전거만 통과할 수 있는 작은 길목`) + Grand Diagonal Boulevards!
       for (let k = 0; k < cols - 1; k++) {
         const isNarrowShortcut = (k === 1 || k === 2 || k === 4);
         rawEdges.push({
@@ -2109,7 +2109,7 @@
 
     async function buildCityOpenWorld(city) {
       InstanceMirror.reset();
-      if (typeof RoadFeel !== 'undefined') RoadFeel.reset();
+      if (typeof RoadFeel !== 'undefined') RoadFeel.reset(city);
       disposeCityObjects(cityWorldGroup);
       while (cityWorldGroup.children.length > 0) {
         cityWorldGroup.remove(cityWorldGroup.children[0]);

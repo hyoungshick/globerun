@@ -25,7 +25,7 @@
 
 서울의 광화문, 파리의 에펠탑, 런던의 빅벤. 도시의 상징물이 괴물이 되어 거리를 부수고 있습니다.
 
-오픈카, 자전거, 말, 하마, 공룡 중 하나를 골라 괴물을 쫓아가 들이받으세요. 제한 시간은 짧고, 괴물은 끝까지 도망칩니다.
+오픈카, 자전거, 하마, 공룡 중 하나를 골라 괴물을 쫓아가 들이받으세요. 제한 시간은 짧고, 괴물은 끝까지 도망칩니다.
 
 ■ 진짜 도시, 지금 그 시각
 - 실제 지도 데이터(OpenStreetMap)로 도로와 건물 배치를 재현한 15개 도시를 달립니다.
@@ -56,7 +56,7 @@
 
 Gwanghwamun in Seoul, the Eiffel Tower, Big Ben. The landmarks of the world have turned into monsters and are tearing up their own streets.
 
-Pick a roadster, a bike, a horse, a hippo or a dinosaur, chase the monster down and ram it before the clock runs out.
+Pick a roadster, a bike, a hippo or a dinosaur, chase the monster down and ram it before the clock runs out.
 
 ■ Real cities, right now
 - Streets and blocks rebuilt from real map data (OpenStreetMap) for all 15 cities.

@@ -125,7 +125,7 @@
       } catch (e) {}
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
-      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 } };
+      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       GameMode.newGame();
       if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
@@ -2751,8 +2751,6 @@
             mountMeshes.car.userData.superFlameMat.opacity = Math.abs(Math.sin(revPhase * 12));
             playerRoot.rotation.z = Math.sin(revPhase * 28) * 0.045; // V8 chassis torque rock!
             mountMeshes.car.userData.wheelSpins.forEach((ws) => { ws.rotation.x += rawDt * 26; });
-          } else if (app.mountId === 'horse') {
-            playerRoot.rotation.x = -Math.abs(Math.sin(revPhase * 3.5)) * 0.28; // Stallion rearing!
           } else if (app.mountId === 'dino' && mountMeshes.dino) {
             mountMeshes.dino.userData.dJawPivot.rotation.x = 0.55; // Raptor roaring!
           } else if (app.mountId === 'hippo' && mountMeshes.hippo) {
@@ -3795,24 +3793,6 @@
         b.userData.crank.rotation.x = b.userData.pedalA;
         if (isDashing) { roll += Math.sin(nowSec * 18) * 0.16; bobY += 0.12; }
         roll += steer * 0.22 * Math.min(1, kmh / 25);
-      } else if (app.mountId === 'horse') {
-        const h = mountMeshes.horse;
-        if (Math.abs(app.speed) > 0.4) {
-          h.userData.phase += (5.2 + Math.abs(app.speed) * 0.36) * dt;
-          const ph = h.userData.phase;
-          if (!inWaterSurface) bobY += Math.abs(Math.sin(ph)) * 0.14 * moveFactor;
-          pitch += Math.cos(ph) * 0.045 * moveFactor - (PhysicsArena.actionAnimTimer > 0 ? 0.32 : 0);
-          const offs = [0, Math.PI, Math.PI * 0.5, Math.PI * 1.5];
-          h.userData.legs.forEach((lg, idx) => {
-            const sw = Math.sin(ph + offs[idx]) * 0.58 * moveFactor;
-            lg.hip.rotation.x = sw; lg.low.rotation.x = Math.max(0, -sw * 0.85);
-          });
-          const beat = Math.floor(ph / (Math.PI * 0.5)) % 4;
-          if (beat !== h.userData.lastBeat && (beat === 0 || beat === 2) && PhysicsArena.grounded) {
-            h.userData.lastBeat = beat;
-            if (app.phase !== 'warning') SoundStudio.playFootstep('horse', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
-          }
-        }
       } else if (app.mountId === 'hippo') {
         const hp = mountMeshes.hippo;
         if (Math.abs(app.speed) > 0.4) {
@@ -3870,11 +3850,10 @@
         const dizzyWobble = (app.hearts <= 1.0) ? Math.sin(nowSec * 12.0) * 0.18 : 0;
         rUd.bouncePivot.scale.set(bs * (1 + sq * 0.55), bs * (1 - sq * 0.75), bs * (1 + sq * 0.55));
         rUd.bouncePivot.rotation.z = -steer * 0.18 + dizzyWobble;
-        // Riding posture: lean into the ride (more on the bike and horse, more with speed);
-        // the horse rider posts up and down with the gallop.
-        const leanBase = { bike: 0.32, horse: 0.26, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12;
+        // Riding posture: lean into the ride (more on the bike, more with speed).
+        const leanBase = { bike: 0.32, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12;
         rUd.bouncePivot.rotation.x = leanBase + Math.min(0.22, kmh / 600) * (app.mountId === 'car' ? 0.2 : 1);
-        rUd.bouncePivot.position.y = (app.mountId === 'horse' && PhysicsArena.grounded) ? Math.abs(Math.sin(nowSec * 7.5)) * 0.12 * moveFactor : 0;
+        rUd.bouncePivot.position.y = 0;
 
         const cheer = (isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
         rUd.act = {

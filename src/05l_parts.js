@@ -43,9 +43,6 @@
       bike: { color: 0x22d3ee, prices: [2, 4],
         lv: [{ ko: '고스트 위브 3초 → 4.5초', en: 'Ghost Weave 3s → 4.5s' },
              { ko: '통과한 차량마다 부스트 게이지 충전', en: 'Every car you phase through charges boost' }] },
-      horse: { color: 0xfacc15, prices: [2, 4],
-        lv: [{ ko: '천마 낙하 기절 1.1초 → 1.6초', en: 'Sky Strike stun 1.1s → 1.6s' },
-             { ko: '착지 충격파 범위 확대', en: 'Wider landing shockwave' }] },
       hippo: { color: 0xa855f7, prices: [2, 4],
         lv: [{ ko: '불도저 돌진 3초 → 4초', en: 'Bulldozer 3s → 4s' },
              { ko: '벽에 몰아붙인 피해 2배', en: 'Wall-slam damage x2' }] },
@@ -56,13 +53,15 @@
 
     const Parts = {
       KEY: 'globerun_parts_v1',
-      state: { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 } },
+      state: { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } },
       _base: {},
 
       load() {
         try {
           const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-          if (v) { Object.assign(this.state, v); this.state.core = Object.assign({ car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 }, v.core || {}); }
+          if (v) { Object.assign(this.state, v); this.state.core = Object.assign({ car: 0, bike: 0, hippo: 0, dino: 0 }, v.core || {}); }
+          // A save from before a mount was retired: its core levels go (the stars come back by themselves).
+          Object.keys(this.state.core).forEach((k) => { if (!PART_CORES[k]) delete this.state.core[k]; });
         } catch (e) {}
       },
       save() {
@@ -164,7 +163,7 @@
         return this._mats;
       },
 
-      // Torso box in the mount's own space: the largest solid mesh (car body, horse barrel, hippo belly,
+      // Torso box in the mount's own space: the largest solid mesh (car body, hippo belly,
       // dino chest). Parts hang on the torso so they sit right on every mount shape.
       _box(mount) {
         if (mount.userData._partsBox) return mount.userData._partsBox;
@@ -187,7 +186,6 @@
         // The bike has no big body: use its whole frame.
         const torso = (id === 'bike' || !best) ? all.clone() : best;
         if (id === 'bike') { torso.min.y = all.min.y + (all.max.y - all.min.y) * 0.3; torso.max.y = all.min.y + (all.max.y - all.min.y) * 0.75; torso.min.x = -0.34; torso.max.x = 0.34; }
-        if (id === 'horse') { torso.min.z = -1.2; torso.max.z = 1.22; }  // the barrel mesh is shorter than the horse body
         const out = { torso, all };
         mount.userData._partsBox = out;
         return out;
