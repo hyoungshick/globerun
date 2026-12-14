@@ -40,6 +40,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
   const others = GLOBE_CITIES.filter((c) => c !== C);
   for (let i = 0; i < step && i < others.length; i++) app.clearedRegions[others[i].id] = true;
   if (window.__simParts != null) { const L = window.__simParts; Parts.state.engine = L; Parts.state.body = L; Parts.state.ram = L; Object.keys(Parts.state.core).forEach((k) => { Parts.state.core[k] = Math.min(2, L); }); }
+  if (window.__simMode && typeof GameMode !== 'undefined') GameMode.state.id = window.__simMode;
   pickMount(mount, false);
   app.activeCity = C; focusGlobeOnCity(C, false, true);
   app.timeIdx = 0; app.weatherIdx = 0;
@@ -177,6 +178,7 @@ with sync_playwright() as p:
                 pg.wait_for_timeout(2500)
                 pg.evaluate(SETUP)
                 if os.environ.get('SIM_BTRACE'): pg.evaluate('window.__btrace = 1')
+                if os.environ.get('SIM_MODE'): pg.evaluate('(m) => { window.__simMode = m; }', os.environ['SIM_MODE'])
                 if os.environ.get("SIM_PARTS"): pg.evaluate("(L) => { window.__simParts = L; }", int(os.environ["SIM_PARTS"]))
                 city = [0, 2, 4, 6, 7, 11, 14][(r + step) % 7]
                 if os.environ.get('SIM_CITY') == 'final':

@@ -459,7 +459,7 @@
           // On a straight a rival tops out a little under the player's own cruising speed (the best of
           // them at 97%), so flat out you hold your place or gain; dashes and cleaner corners win races.
           const cruise = ref * CRUISE_SPEED_MULT;
-          want = Math.min(want, cruise * r.st.top);
+          want = Math.min(want, cruise * r.st.top * GameMode.cur().rival);
           // spun out on a peel or oil: brakes hard for a moment
           if (r.spinT > 0) { r.spinT -= dt; want *= 0.35; r.spinYaw += dt * 11 * (r.spinDir || 1); if (r.spinT <= 0) r.spinYaw = 0; }
           // Nitro bursts: every rival fires one now and then (flames out the back).

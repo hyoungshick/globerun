@@ -450,6 +450,24 @@
     #garageBtn { position: relative; }
     #garageBtn.garage-new::after { content: 'NEW'; position: absolute; top: 3px; right: 3px; padding: 1px 6px; border-radius: 999px; background: #ef4444; color: #fff; font: 900 10px/1.4 'Black Han Sans', sans-serif; box-shadow: 0 2px 0 #7f1d1d; animation: garageNew 0.9s ease-in-out infinite alternate; }
     @keyframes garageNew { from { transform: scale(1); } to { transform: scale(1.15); } }
+    /* Difficulty choice at the start of a tour. */
+    #modeModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); }
+    #modeModal.hidden { display: none; }
+    #modeModal .gm-box { width: min(640px, 95vw); max-height: 94vh; overflow-y: auto; padding: 14px 16px; color: #fef3c7; text-align: center; }
+    #modeModal .gm-title { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 24px; margin-bottom: 10px; }
+    #modeModal .gm-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    #modeModal .gm-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px 8px; border-radius: 16px; background: rgba(0,0,0,0.3); border: 3px solid rgba(255,255,255,0.12); color: #fef3c7; cursor: pointer; transition: transform .12s; }
+    #modeModal .gm-card:active { transform: scale(0.97); }
+    #modeModal .gm-card.on { border-color: var(--gm); box-shadow: 0 0 0 3px rgba(255,255,255,0.08), 0 0 18px -4px var(--gm); }
+    #modeModal .gm-card b { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 20px; color: var(--gm); }
+    #modeModal .gm-icon { font-size: 30px; line-height: 1; }
+    #modeModal .gm-sub { font-size: 12px; font-weight: 800; line-height: 1.35; color: #fde68a; word-break: keep-all; }
+    #modeModal .gm-done { font-size: 11px; font-weight: 900; color: #fde047; min-height: 15px; }
+    #modeModal .gm-note { font-size: 11px; font-weight: 800; color: #cbd5e1; margin-top: 8px; }
+    body.short-h #modeModal .gm-title { font-size: 20px; margin-bottom: 6px; }
+    body.short-h #modeModal .gm-icon { font-size: 24px; }
+    @media (max-width: 480px) { #modeModal .gm-row { grid-template-columns: 1fr; } }
+    #endingThanks .ending-mode { display: block; font-style: normal; font-weight: 900; font-size: 14px; color: #fde047; margin-top: 6px; }
     /* City chips: no visible scrollbar; the arrows and swipe scroll the row. */
     #cityChipsRow { scrollbar-width: none; }
     #cityChipsRow::-webkit-scrollbar { display: none; }
@@ -970,6 +988,7 @@
           <span class="icon-pop">💠</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
+        <span id="lobbyModeTag" class="hidden wood-subslot rounded-full px-2.5 py-1.5 text-xs font-arcade border border-white/20"></span>
 
         <button id="cloudLoginBtn" type="button" class="hidden wood-subslot rounded-full h-9 px-3 flex items-center text-xs font-black text-sky-100 border border-sky-300/50 hover:brightness-110"
                 data-tip-ko="구글 로그인: 어느 기기에서든 이어서 플레이" data-tip-en="Google sign-in: continue on any device">
@@ -1218,6 +1237,13 @@
           <div id="shopCore"></div>
         </div>
       </div>
+    </div>
+  </div>
+  <div id="modeModal" class="hidden">
+    <div class="gm-box wood-panel rounded-3xl">
+      <div class="gm-title" data-gm-title>난이도 선택</div>
+      <div class="gm-row" data-gm-row></div>
+      <div class="gm-note" data-gm-note></div>
     </div>
   </div>
   <div id="conquestModal" class="hidden">
@@ -1530,6 +1556,10 @@
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span id="optCamLabel" class="font-arcade text-xs text-amber-100" data-en="🎥 CAMERA" data-ko="🎥 카메라">🎥 카메라</span>
           <button id="optCamBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">3D</button>
+        </div>
+        <div id="optModeRow" class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span class="font-arcade text-xs text-amber-100" data-en="🎚 DIFFICULTY" data-ko="🎚 난이도">🎚 난이도</span>
+          <button id="optModeBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">보통</button>
         </div>
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100" data-en="🦶 AUTO GAS" data-ko="🦶 자동 가속">🦶 자동 가속</span>
@@ -8401,7 +8431,7 @@
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
         if (app.superDashTimer <= 0) app.boostGauge = Math.max(0, (app.boostGauge || 0) - 10);  // a hit knocks the gauge back
         if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
-        const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * (fromMonster ? MonsterKit.damageMult() : 1) * 4) / 4);
+        const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * GameMode.cur().dmg * (fromMonster ? MonsterKit.damageMult() : 1) * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15 + Parts.extraInvuln();
         if (fromMonster && world.boss && world.boss.life) world.boss.life.tauntT = 1.8;   // it is pleased with itself
@@ -13478,7 +13508,7 @@
         const k = Math.min(1, s / 12);
         const ease = k * k * (3 - 2 * k);
         const a = this.early(s);
-        return this._cushion(a, {
+        const d = this._cushion(a, {
           step: s,
           k: ease,
           trafficUrban: Math.round(13 + 9 * ease),
@@ -13493,6 +13523,8 @@
           bossDodgeMult: 0.92 + 0.16 * ease,
           bossSpeedMult: 0.89 + 0.12 * ease
         });
+        // EASY / HARD scale the tuned NORMAL values.
+        return (typeof GameMode !== 'undefined') ? GameMode.tune(d) : d;
       },
       _cushion(a, d) {
         if (a >= 1) return d;
@@ -16999,7 +17031,7 @@
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
         const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
         app.affinityMatch = !!match;
-        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts();
+        app.maxHearts = GameMode.hearts(m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts(), app.activeCity);
         app.hearts = app.maxHearts;
         app.boostGauge = match ? 40 : 16;
         renderTopRightHearts();
@@ -17042,6 +17074,8 @@
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
+        // A new tour starts by choosing the difficulty.
+        if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
         if (!Story.seen('opening')) { Story.playOnce('opening', () => launchDiveIntoCity()); return; }
         await launchDiveIntoCity();
       },
@@ -17571,7 +17605,7 @@
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
         const cRun = d.newGameAt || 0, lRun = this._localNewGame();
-        if (cRun < lRun) d = { records: d.records };
+        if (cRun < lRun) d = { records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame();
           try { localStorage.setItem('globerun_newgame_at', String(cRun)); } catch (e) {}
@@ -17587,6 +17621,7 @@
           SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
           try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
         }
+        if (typeof GameMode !== 'undefined') GameMode.merge(d.mode);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
         const stx = d.stars || {};
         if (!app.cityStars) app.cityStars = {};
@@ -17617,6 +17652,7 @@
           stars: app.cityStars || {},
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.state : {},
           parts: (typeof Parts !== 'undefined') ? Parts.state : {},
+          mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
           records: app.records,
           lockedNext: app.lockedNextCityId || null,
           training,
@@ -18360,7 +18396,7 @@
         // the end. Straight lines over the walls are its advantage; dashes and clean driving are
         // yours, so the gap is whatever you make of it.
         const cruise = ref * CRUISE_SPEED_MULT;
-        let want = cruise * (0.92 + 0.14 * Math.min(1, elapsed / app.stageMaxSec));
+        let want = cruise * (0.92 + 0.14 * Math.min(1, elapsed / app.stageMaxSec)) * GameMode.cur().titan;
         // It never lets you get far away (it is always in the mirror), but it does not pile onto you.
         if (d > 90) want *= 1.3; else if (d > 55) want *= 1.16; else if (d < 16) want *= 0.9;
         if (elapsed < 1.0) want = 0;  // head start
@@ -20046,6 +20082,160 @@
       }
     };
 
+    // =========================================================================
+    // 8W. DIFFICULTY: EASY / NORMAL / HARD
+    //     Chosen when a new tour starts (like a console game) and changeable from Options on the
+    //     globe. NORMAL is the tuned baseline; the other two scale it:
+    //       EASY  softer and slower monsters, lighter traffic, more time, one more heart,
+    //             less damage taken and a stronger retry cushion
+    //       HARD  tougher and faster monsters, heavier traffic, less time, a weaker retry cushion,
+    //             and a longer, denser final duel
+    //     The ending records the difficulty the tour was cleared on: the lowest one used for any
+    //     win in that tour, so switching to EASY for one city makes it an EASY clear.
+    //     Clear marks are kept through "new game" and travel with the cloud save.
+    // =========================================================================
+    const GameMode = {
+      KEY: 'globerun_mode_v1',
+      ORDER: ['easy', 'normal', 'hard'],
+      MODES: {
+        easy: {
+          icon: '🌱', ko: '쉬움', en: 'EASY', color: '#4ade80',
+          subKo: '몬스터가 약하고 느려요. 시간과 하트가 넉넉해요.', subEn: 'Weaker, slower monsters. More time and one more heart.',
+          hp: 0.72, speed: 0.89, dodge: 0.75, moveCd: 1.25, weaponCd: 1.3, traffic: 0.75, yieldAdd: 0.05,
+          sec: 20, hearts: 1, dmg: 0.7, cushion: 1.5, finalHp: 0.75, finalGap: 1.3, finalSec: 15, rival: 0.96, titan: 0.95
+        },
+        normal: {
+          icon: '⚔️', ko: '보통', en: 'NORMAL', color: '#fde047',
+          subKo: '기본 난이도. 긴장감 있는 추격전.', subEn: 'The standard game. A tense chase.',
+          hp: 1, speed: 1, dodge: 1, moveCd: 1, weaponCd: 1, traffic: 1, yieldAdd: 0,
+          sec: 0, hearts: 0, dmg: 1, cushion: 1, finalHp: 1, finalGap: 1, finalSec: 0, rival: 1, titan: 1
+        },
+        hard: {
+          icon: '🔥', ko: '어려움', en: 'HARD', color: '#f87171',
+          subKo: '몬스터가 강하고 빨라요. 시간이 빠듯하고 실수를 봐주지 않아요.', subEn: 'Tougher, faster monsters. Less time, little mercy.',
+          hp: 1.18, speed: 1.04, dodge: 1.12, moveCd: 0.85, weaponCd: 0.85, traffic: 1.2, yieldAdd: -0.05,
+          sec: -4, hearts: 0, dmg: 1, cushion: 0.5, finalHp: 1.15, finalGap: 0.85, finalSec: -5, rival: 1.03, titan: 1.04
+        }
+      },
+      state: { id: 'normal', picked: false, tourMin: null, cleared: { easy: 0, normal: 0, hard: 0 } },
+      _onPick: null,
+
+      load() {
+        let had = false;
+        try {
+          const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
+          if (v) { had = true; Object.assign(this.state, v); this.state.cleared = Object.assign({ easy: 0, normal: 0, hard: 0 }, v.cleared || {}); }
+          // Players already in a tour from before this feature stay on NORMAL without being asked.
+          if (!had && localStorage.getItem('globerun_cleared_v7') && Object.keys(JSON.parse(localStorage.getItem('globerun_cleared_v7')) || {}).length) this.state.picked = true;
+        } catch (e) {}
+        if (!this.MODES[this.state.id]) this.state.id = 'normal';
+      },
+      save() {
+        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
+      },
+      // Cloud merge: clear marks never go down; a tour picked on another device carries its choice over.
+      merge(o) {
+        if (!o) return;
+        const s = this.state, oc = o.cleared || {};
+        this.ORDER.forEach((k) => { s.cleared[k] = Math.max(s.cleared[k] || 0, oc[k] || 0); });
+        if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; s.tourMin = o.tourMin || null; }
+        try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
+        this.syncUI();
+      },
+
+      cur() { return this.MODES[this.state.id] || this.MODES.normal; },
+      rank(id) { return this.ORDER.indexOf(id); },
+      set(id) {
+        if (!this.MODES[id]) return;
+        this.state.id = id; this.state.picked = true;
+        this.save(); this.syncUI();
+      },
+
+      // ---- what the difficulty changes --------------------------------------------------------
+      tune(d) {
+        const m = this.cur();
+        if (m === this.MODES.normal) return d;
+        return Object.assign({}, d, {
+          bossHpMult: d.bossHpMult * m.hp,
+          bossSpeedMult: d.bossSpeedMult * m.speed,
+          bossDodgeMult: d.bossDodgeMult * m.dodge,
+          bossMoveCd: d.bossMoveCd * m.moveCd,
+          weaponCdMult: d.weaponCdMult * m.weaponCd,
+          trafficUrban: Math.round(d.trafficUrban * m.traffic),
+          trafficRural: Math.round(d.trafficRural * m.traffic),
+          yieldChance: Math.max(0.5, Math.min(0.98, d.yieldChance + m.yieldAdd))
+        });
+      },
+      seconds(s, city) { const m = this.cur(); return Math.max(25, s + ((city && city.isFinal) ? m.finalSec : ((city && (city.isBonus || city.isTutorial)) ? 0 : m.sec))); },
+      hearts(n, city) { return (city && city.isTutorial) ? n : n + this.cur().hearts; },
+
+      // ---- clear record -----------------------------------------------------------------------
+      // A win on a lower difficulty than before lowers the tour's mark.
+      noteWin() {
+        const s = this.state;
+        if (s.tourMin === null || this.rank(s.id) < this.rank(s.tourMin)) { s.tourMin = s.id; this.save(); }
+      },
+      // The final battle is won: the tour counts as cleared on its lowest difficulty.
+      onTourCleared() {
+        this.noteWin();
+        const k = this.state.tourMin || this.state.id;
+        this.state.cleared[k] = (this.state.cleared[k] || 0) + 1;
+        this.lastClear = k;
+        this.save();
+        return k;
+      },
+      // A new tour asks again; clear marks stay.
+      newGame() { this.state.picked = false; this.state.tourMin = null; try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {} this.syncUI(); },
+      // Line for the ending card.
+      endingLine() {
+        const k = this.lastClear, en = app.lang === 'en';
+        if (!k) return '';
+        const m = this.MODES[k];
+        const next = k === 'hard' ? '' : (en ? ` Next: ${this.MODES[this.ORDER[this.rank(k) + 1]].en}?` : ` 다음은 ${this.MODES[this.ORDER[this.rank(k) + 1]].ko}에 도전해 보세요.`);
+        return (en ? `${m.icon} Cleared on ${m.en}.` : `${m.icon} ${m.ko} 난이도 클리어!`) + next;
+      },
+
+      // ---- UI ---------------------------------------------------------------------------------
+      label(id) { const m = this.MODES[id || this.state.id]; return `${m.icon} ${app.lang === 'en' ? m.en : m.ko}`; },
+      syncUI() {
+        const ob = document.getElementById('optModeBtn');
+        if (ob) ob.textContent = this.label();
+        const pill = document.getElementById('lobbyModeTag');
+        if (pill) { pill.textContent = this.label(); pill.style.color = this.cur().color; pill.classList.toggle('hidden', !this.state.picked); }
+      },
+      // Options: step to the next difficulty (globe only).
+      cycle() {
+        const i = this.rank(this.state.id);
+        this.set(this.ORDER[(i + 1) % this.ORDER.length]);
+        SoundStudio.playUiTick();
+      },
+      // Start of a tour: ask once, then go on.
+      ask(onPick) {
+        const m = document.getElementById('modeModal');
+        if (!m) { this.state.picked = true; onPick && onPick(); return; }
+        this._onPick = onPick;
+        const en = app.lang === 'en';
+        m.querySelector('[data-gm-title]').textContent = en ? 'CHOOSE DIFFICULTY' : '난이도 선택';
+        m.querySelector('[data-gm-note]').textContent = en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.';
+        m.querySelector('[data-gm-row]').innerHTML = this.ORDER.map((k) => {
+          const d = this.MODES[k], n = this.state.cleared[k] || 0;
+          return `<button type="button" class="gm-card${k === this.state.id ? ' on' : ''}" data-mode="${k}" style="--gm:${d.color}">
+            <span class="gm-icon">${d.icon}</span><b>${en ? d.en : d.ko}</b><span class="gm-sub">${en ? d.subEn : d.subKo}</span>
+            <span class="gm-done">${n ? (en ? '👑 CLEARED' : '👑 클리어') : ''}</span></button>`;
+        }).join('');
+        m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', () => {
+          SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
+          this.set(b.dataset.mode);
+          m.classList.add('hidden');
+          const f = this._onPick; this._onPick = null;
+          if (f) f();
+        }));
+        m.classList.remove('hidden');
+      }
+    };
+    GameMode.load();
+
     // Generated by tools/story/export_js.py from tools/story/story_lines.py. Do not edit by hand.
     const STORY_SCENES = {
       "opening": [
@@ -20757,7 +20947,7 @@
           // On a straight a rival tops out a little under the player's own cruising speed (the best of
           // them at 97%), so flat out you hold your place or gain; dashes and cleaner corners win races.
           const cruise = ref * CRUISE_SPEED_MULT;
-          want = Math.min(want, cruise * r.st.top);
+          want = Math.min(want, cruise * r.st.top * GameMode.cur().rival);
           // spun out on a peel or oil: brakes hard for a moment
           if (r.spinT > 0) { r.spinT -= dt; want *= 0.35; r.spinYaw += dt * 11 * (r.spinDir || 1); if (r.spinT <= 0) r.spinYaw = 0; }
           // Nitro bursts: every rival fires one now and then (flames out the back).
@@ -21529,8 +21719,8 @@
       ],
       // The last fight is meant to be the hardest in the game. After each loss in a row it eases a
       // little (up to three times): less HP and longer breaths between attacks.
-      _ease() { const c = app.activeCity, n = (typeof RetryCushion !== 'undefined' && c) ? (RetryCushion.streak[c.id] || 0) : 0; return Math.min(3, n); },
-      _hp(i) { return Math.round(this.FORMS[i].hp * (1 - 0.08 * this._ease())); },
+      _ease() { const c = app.activeCity, n = (typeof RetryCushion !== 'undefined' && c) ? (RetryCushion.streak[c.id] || 0) : 0; return Math.min(3, n) * GameMode.cur().cushion; },
+      _hp(i) { return Math.round(this.FORMS[i].hp * GameMode.cur().finalHp * (1 - 0.08 * this._ease())); },
 
       // ---------------------------------------------------------------- standoff
       // quick: a retry skips the cut and goes straight to the count.
@@ -22751,7 +22941,7 @@
 
       _toStalk(F) {
         this.state = 'stalk'; this.openBonus = false;
-        this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease());
+        this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease()) * GameMode.cur().finalGap;
       },
 
       _startLunge(b, aimSec) {
@@ -23079,7 +23269,7 @@
         const c = app.activeCity, n0 = c ? (this.streak[c.id] || 0) : 0;
         if (!n0 || c.isTutorial || c.isBonus) return d;
         // Early cities forgive faster: new players should not get stuck on their first monsters.
-        const n = (app.currentStageStep || 0) < 4 ? n0 * 1.5 : n0;
+        const n = ((app.currentStageStep || 0) < 4 ? n0 * 1.5 : n0) * GameMode.cur().cushion;
         return Object.assign({}, d, {
           bossHpMult: d.bossHpMult * (1 - 0.06 * n),
           bossMoveCd: d.bossMoveCd * (1 + 0.1 * n),
@@ -23403,6 +23593,7 @@
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 } };
+      GameMode.newGame();
       if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
@@ -23511,6 +23702,7 @@
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
       if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '기술 트레이닝';
+      if (typeof GameMode !== 'undefined') GameMode.syncUI();
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
@@ -23903,6 +24095,8 @@
       const qb = document.getElementById('optQuitBtn');
       if (qb) { qb.classList.toggle('hidden', app.mode !== 'globe' || !isNativeApp()); qb.textContent = app.lang === 'en' ? '🚪 QUIT GAME' : '🚪 게임 종료'; }
       if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
+      // Difficulty can be changed on the globe, not in the middle of a stage.
+      { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
       document.getElementById('optionsModal').classList.remove('hidden');
     }
@@ -24036,6 +24230,7 @@
       let el = document.getElementById('endingThanks');
       if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
       el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`
+        + (GameMode.endingLine() ? `<em class="ending-mode">${GameMode.endingLine()}</em>` : '')
         + `<div class="ending-actions"><button type="button" id="endTitleBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'TITLE' : '처음 화면으로'}</button>`
         + (isNativeApp() ? `<button type="button" id="endExitBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'QUIT' : '게임 종료'}</button>` : '') + `</div>`;
       el.querySelector('#endTitleBtn').addEventListener('click', () => location.reload());
@@ -24143,6 +24338,7 @@
         // The final battle ends the tour; clearing the last regular city leads to it instead.
         if (app.activeCity && app.activeCity.isFinal) {
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
+          GameMode.onTourCleared();
           Story.playOnce('ending', openGrandEndingCreditsModal);
           return;
         }
@@ -24238,6 +24434,7 @@
       }
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       RetryCushion.won(app.activeCity.id);
+      GameMode.noteWin();
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
@@ -24511,7 +24708,7 @@
       const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
       const cityMatch = !!(affM && affM[0] === app.mountId);
       const perkHearts = (typeof SpecialStages !== 'undefined' && app.activeCity && !app.activeCity.isTutorial) ? (SpecialStages.perks().hearts || 0) : 0;
-      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0);
+      app.maxHearts = GameMode.hearts(m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0), app.activeCity);
       app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
@@ -24534,9 +24731,12 @@
       // Onboarding: the first four regular cities give a few extra seconds (8, 6, 4, 2), so new players
       // learn to chase at full speed instead of being slowed down. Retries after a loss add 3 s each (max 3).
       if (app.activeCity && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial && !app.activeCity.stageSec) {
-        const st = app.currentStageStep || 0, n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
+        // The step is counted here: app.currentStageStep is only set later in the city build, so
+        // reading it gave the previous stage's value (and +8 s on the first stage after every app start).
+        const st = countClearedWorldRegions(), n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
         app.stageMaxSec += Math.max(0, 8 - 2 * st) + 3 * Math.min(3, n);
       }
+      app.stageMaxSec = GameMode.seconds(app.stageMaxSec, app.activeCity);
       if (app.activeCity && app.activeCity.isFinal && typeof RetryCushion !== 'undefined') app.stageMaxSec += 5 * Math.min(3, RetryCushion.streak[app.activeCity.id] || 0);
       app.timeLeft = app.stageMaxSec;
       // Reward from a cleared bonus stage applies to the next real stage.
@@ -27428,6 +27628,8 @@
       });
 
       document.getElementById('garageBtn').addEventListener('click', () => StarShop.open());
+      document.getElementById('optModeBtn').addEventListener('click', () => GameMode.cycle());
+      GameMode.syncUI();
       document.getElementById('posterGarageBtn').addEventListener('click', () => {
         // From the result card: back to the globe, then straight into the garage.
         document.getElementById('modalGlobeBtn').click();

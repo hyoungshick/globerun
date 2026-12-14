@@ -18,8 +18,8 @@
       ],
       // The last fight is meant to be the hardest in the game. After each loss in a row it eases a
       // little (up to three times): less HP and longer breaths between attacks.
-      _ease() { const c = app.activeCity, n = (typeof RetryCushion !== 'undefined' && c) ? (RetryCushion.streak[c.id] || 0) : 0; return Math.min(3, n); },
-      _hp(i) { return Math.round(this.FORMS[i].hp * (1 - 0.08 * this._ease())); },
+      _ease() { const c = app.activeCity, n = (typeof RetryCushion !== 'undefined' && c) ? (RetryCushion.streak[c.id] || 0) : 0; return Math.min(3, n) * GameMode.cur().cushion; },
+      _hp(i) { return Math.round(this.FORMS[i].hp * GameMode.cur().finalHp * (1 - 0.08 * this._ease())); },
 
       // ---------------------------------------------------------------- standoff
       // quick: a retry skips the cut and goes straight to the count.
@@ -1240,7 +1240,7 @@
 
       _toStalk(F) {
         this.state = 'stalk'; this.openBonus = false;
-        this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease());
+        this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease()) * GameMode.cur().finalGap;
       },
 
       _startLunge(b, aimSec) {

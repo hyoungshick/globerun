@@ -1030,7 +1030,7 @@
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
         const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
         app.affinityMatch = !!match;
-        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts();
+        app.maxHearts = GameMode.hearts(m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts(), app.activeCity);
         app.hearts = app.maxHearts;
         app.boostGauge = match ? 40 : 16;
         renderTopRightHearts();
@@ -1073,6 +1073,8 @@
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
+        // A new tour starts by choosing the difficulty.
+        if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
         if (!Story.seen('opening')) { Story.playOnce('opening', () => launchDiveIntoCity()); return; }
         await launchDiveIntoCity();
       },

@@ -44,6 +44,7 @@
 - 괴물을 쓰러뜨릴 때마다 코어 조각을 되찾습니다.
 - 사이사이 링 레이스, 몬스터 그랑프리, 그리고 정체를 알 수 없는 무언가가 기다립니다.
 - 매일 접속할 필요 없이, 처음부터 엔딩까지 한 편의 이야기를 달립니다.
+- 쉬움, 보통, 어려움 세 가지 난이도. 엔딩을 본 뒤 더 높은 난이도로 다시 도전하세요.
 
 ■ 정비소와 기록
 - 별을 모아 엔진, 차체, 범퍼와 탈것 전용 코어를 강화하세요.
@@ -74,6 +75,7 @@ Pick a roadster, a bike, a horse, a hippo or a dinosaur, chase the monster down 
 - Every monster you stop gives back a shard of the Core.
 - Ring races, a monster Grand Prix, and something else waiting along the way.
 - No daily log-ins. Play it from the first city to the credits.
+- Three difficulties: Easy, Normal and Hard. Beat it, then take it on again one step up.
 
 ■ Garage and records
 - Spend stars on engine, body, ram and ride-specific cores.

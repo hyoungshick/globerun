@@ -24,7 +24,7 @@
         const k = Math.min(1, s / 12);
         const ease = k * k * (3 - 2 * k);
         const a = this.early(s);
-        return this._cushion(a, {
+        const d = this._cushion(a, {
           step: s,
           k: ease,
           trafficUrban: Math.round(13 + 9 * ease),
@@ -39,6 +39,8 @@
           bossDodgeMult: 0.92 + 0.16 * ease,
           bossSpeedMult: 0.89 + 0.12 * ease
         });
+        // EASY / HARD scale the tuned NORMAL values.
+        return (typeof GameMode !== 'undefined') ? GameMode.tune(d) : d;
       },
       _cushion(a, d) {
         if (a >= 1) return d;

@@ -99,7 +99,7 @@
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
         const cRun = d.newGameAt || 0, lRun = this._localNewGame();
-        if (cRun < lRun) d = { records: d.records };
+        if (cRun < lRun) d = { records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame();
           try { localStorage.setItem('globerun_newgame_at', String(cRun)); } catch (e) {}
@@ -115,6 +115,7 @@
           SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
           try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
         }
+        if (typeof GameMode !== 'undefined') GameMode.merge(d.mode);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
         const stx = d.stars || {};
         if (!app.cityStars) app.cityStars = {};
@@ -145,6 +146,7 @@
           stars: app.cityStars || {},
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.state : {},
           parts: (typeof Parts !== 'undefined') ? Parts.state : {},
+          mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
           records: app.records,
           lockedNext: app.lockedNextCityId || null,
           training,
