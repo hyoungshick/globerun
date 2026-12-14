@@ -44,11 +44,11 @@
 - 괴물을 쓰러뜨릴 때마다 코어 조각을 되찾습니다.
 - 사이사이 링 레이스, 몬스터 그랑프리, 그리고 정체를 알 수 없는 무언가가 기다립니다.
 - 매일 접속할 필요 없이, 처음부터 엔딩까지 한 편의 이야기를 달립니다.
-- 쉬움, 보통, 어려움 세 가지 난이도. 엔딩을 본 뒤 더 높은 난이도로 다시 도전하세요.
+- 쉬움, 보통, 어려움 세 가지 난이도. 엔딩 뒤에는 이어서 플레이하거나 더 높은 난이도로 새 세계 일주를 시작하세요.
 
 ■ 정비소와 기록
 - 별을 모아 엔진, 차체, 범퍼와 탈것 전용 코어를 강화하세요.
-- 도시별 최고 기록과 별 세 개(무피해 격파)에 도전하세요.
+- 도시별 최고 기록과 별 세 개(무피해 격파)에 도전하세요. 정복한 도시는 언제든 다시 도전할 수 있습니다.
 
 광고 없음.
 
@@ -79,7 +79,7 @@ Pick a roadster, a bike, a hippo or a dinosaur, chase the monster down and ram i
 
 ■ Garage and records
 - Spend stars on engine, body, ram and ride-specific cores.
-- Beat your best time in every city and go for three stars (no damage).
+- Beat your best time in every city and go for three stars (no damage). Conquered cities can be replayed at any time.
 
 No ads.
 

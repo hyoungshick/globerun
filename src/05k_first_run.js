@@ -18,20 +18,31 @@
         return countClearedWorldRegions() === 0 && !((app.currentStageStep || 0) > 0);
       },
 
-      // Applied on top of StageDifficulty for the very first city.
+      _regular() {
+        const c = app.activeCity;
+        if (!c || c.isBonus || c.isFinal) return false;
+        return !(typeof TrainingRun !== 'undefined' && TrainingRun.active);
+      },
+      // Applied on top of StageDifficulty. Full strength in the very first city, then fading over
+      // the next two: it used to stop dead after the first win, and the second city was a wall
+      // (monster HP +35%, half as much traffic again, and no second chance).
       soften(d) {
-        if (!this.active()) return d;
+        const f = this._regular() ? ([1, 0.7, 0.35][d.step | 0] || 0) : 0;
+        if (!f) return d;
+        const mix = (v) => 1 + (v - 1) * f;
         return Object.assign({}, d, {
-          bossHpMult: d.bossHpMult * 0.78,
-          bossSpeedMult: d.bossSpeedMult * 0.92,
-          bossDodgeMult: d.bossDodgeMult * 0.75,
-          bossMoveCd: d.bossMoveCd * 1.25,
-          weaponCdMult: d.weaponCdMult * 1.3,
-          trafficUrban: Math.round(d.trafficUrban * 0.7),
-          trafficRural: Math.round(d.trafficRural * 0.7),
-          yieldChance: Math.min(0.98, d.yieldChance + 0.05)
+          bossHpMult: d.bossHpMult * mix(0.78),
+          bossSpeedMult: d.bossSpeedMult * mix(0.92),
+          bossDodgeMult: d.bossDodgeMult * mix(0.75),
+          bossMoveCd: d.bossMoveCd * mix(1.25),
+          weaponCdMult: d.weaponCdMult * mix(1.3),
+          trafficUrban: Math.round(d.trafficUrban * mix(0.7)),
+          trafficRural: Math.round(d.trafficRural * mix(0.7)),
+          yieldChance: Math.min(0.98, d.yieldChance + 0.05 * f)
         });
       },
+      // The one second chance per run also covers the second city.
+      standOk() { return this._regular() && countClearedWorldRegions() <= 1 && (app.currentStageStep || 0) <= 1; },
 
       // Korean object particle: 을 after a final consonant, 를 otherwise.
       _eulReul(word) {
@@ -65,7 +76,7 @@
 
       // Called when the hearts hit zero. Returns true if the run was saved.
       tryLastStand() {
-        if (!this.active() || this._lastStandUsed || app.phase !== 'chase' || app.mode !== 'driving') return false;
+        if (!this.standOk() || this._lastStandUsed || app.phase !== 'chase' || app.mode !== 'driving') return false;
         this._lastStandUsed = true;
         app.hearts = 1;
         app.invulnTimer = Math.max(app.invulnTimer || 0, 2.5);
@@ -109,7 +120,8 @@
         el.innerHTML = `<div class="fc-confetti">${bits}</div>
           <div class="fc-banner"><div class="fc-flag">${city.flag || '🏁'}</div>
           <div class="fc-title">${en ? 'FIRST CONQUEST!' : '첫 도시 정복!'}</div>
-          <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작됩니다!`}</div></div>`;
+          <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작됩니다!`}</div>
+          <div class="fc-gift">${en ? '🎁 First conquest gift: ⭐⭐ · pick a part in the garage' : '🎁 첫 정복 선물: ⭐⭐ · 정비소에서 부품을 골라 보세요'}</div></div>`;
         el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
         if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); setTimeout(() => SoundStudio.playMissionCompleteTrill(), 450); }
         clearTimeout(this._fcT);

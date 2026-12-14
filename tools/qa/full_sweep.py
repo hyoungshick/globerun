@@ -164,6 +164,10 @@ with sync_playwright() as p:
     # Hearts to zero
     pg.wait_for_timeout(800)
     pg.evaluate("app.invulnTimer=0; app.hearts=0.5; PhysicsArena.losePlayerHearts(1, app.px, app.pz, 0.2)")
+    # The second city still has the one second chance: the first knockout gives a heart back.
+    pg.wait_for_timeout(500)
+    report['checks']['second_city_second_chance'] = pg.evaluate("app.mode==='driving' && app.hearts===1")
+    pg.evaluate("app.invulnTimer=0; app.hearts=0.5; PhysicsArena.losePlayerHearts(1, app.px, app.pz, 0.2)")
     report['checks']['dead_poster'] = wait_for(pg, "app.mode==='stageClear' || app.mode==='timeUp'", 30000)
     wait_for(pg, "app.mode==='stageClear'", 30000)
     pg.wait_for_timeout(1500); shot(pg, '17_poster_dead')

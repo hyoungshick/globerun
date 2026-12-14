@@ -120,6 +120,13 @@
         const stx = d.stars || {};
         if (!app.cityStars) app.cityStars = {};
         Object.keys(stx).forEach((k) => { app.cityStars[k] = Math.max(app.cityStars[k] || 0, stx[k] || 0); });
+        if (typeof Parts !== 'undefined') {
+          const back = Parts.reconcile();
+          if (back) {
+            Parts.applyMount(); this.markDirty();
+            this._toast(app.lang === 'en' ? 'Parts bought on two devices cost more stars than you have. Some were refunded as stars.' : '두 기기에서 산 부품이 가진 별보다 많아, 일부를 별로 돌려드렸어요.');
+          }
+        }
         const rec = d.records || {};
         Object.keys(rec).forEach((k) => {
           const v = rec[k], mine = app.records[k];

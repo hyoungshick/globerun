@@ -732,6 +732,7 @@
         app.hitCombo = 0;
         RamCombo.reset();
         app.telemetry.crashesTaken = (app.telemetry.crashesTaken || 0) + 1;
+        if (fromMonster) app.telemetry.monsterHits = (app.telemetry.monsterHits || 0) + 1; else app.telemetry.trafficHits = (app.telemetry.trafficHits || 0) + 1;
         app.damageTaken = (app.damageTaken || 0) + loss;
 
         if (app.mountId !== 'hippo' && slowSec > 0) {

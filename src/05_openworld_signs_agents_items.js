@@ -1499,7 +1499,7 @@
         world.navChevrons.push(cm);
       }
 
-      const stageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
+      const stageStep = typeof stageStepFor === 'function' ? stageStepFor(city) : 0;
       app.currentStageStep = stageStep;
       const diff = (typeof FirstRun !== "undefined") ? FirstRun.soften(StageDifficulty.forStep(stageStep)) : StageDifficulty.forStep(stageStep);
       const isRuralRegion = (city.regionType === 'countryside' || city.regionType === 'mountain_pass');
@@ -2556,7 +2556,7 @@
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       StaticBatcher.pending = staticCityParts;
       placePlayerOnStartingStreet();
-      app.currentStageStep = typeof countClearedWorldRegions === 'function' ? countClearedWorldRegions() : 0;
+      app.currentStageStep = typeof stageStepFor === 'function' ? stageStepFor(city) : 0;
       spawnRunawayCityBoss(cityWorldGroup, city, world.startEdgeRef);
       spawnLivingCityAgents(cityWorldGroup, city);
       PhysicsArena.spawnRichRoadObstacles(cityWorldGroup, world.startEdgeRef);
