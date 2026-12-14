@@ -286,6 +286,13 @@
         }
         // The monster is introduced right away: mount pick, WARNING, rampage cutscene, countdown.
         if (window.__qaSkipPick) { this.beginIntro(); return; }
+        // Daily challenge: the mount is set for the day, so there is nothing to pick.
+        if (DailyChallenge.active) {
+          const R = DailyChallenge.RULES[DailyChallenge.cur.rule], en = app.lang === 'en';
+          this.beginIntro();
+          FirstRun.callout(`${R.icon} ${en ? R.en : R.ko}`, en ? R.subEn : R.subKo, '#fde047');
+          return;
+        }
         MountPick.open(() => this.beginIntro());
       },
 
@@ -1030,7 +1037,7 @@
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
         const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
         app.affinityMatch = !!match;
-        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts();
+        app.maxHearts = DailyChallenge.hearts(m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts());
         app.hearts = app.maxHearts;
         app.boostGauge = match ? 40 : 16;
         renderTopRightHearts();
@@ -1069,6 +1076,7 @@
         }
         // The Titan escape blocks the tour until it is cleared.
         const must = SpecialStages.mandatory();
+        DailyChallenge.active = false;
         if (must) { app.activeCity = must; await launchDiveIntoCity(); return; }
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context

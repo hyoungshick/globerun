@@ -80,7 +80,8 @@
       core(mountId) { return (this.state.core || {})[mountId || app.mountId] || 0; },
 
       // ---- stars ---------------------------------------------------------------------------
-      earned() { const s = app.cityStars || {}; return Object.keys(s).reduce((a, k) => a + (s[k] || 0), 0); },
+      // Stars from cities and special stages, plus bonus stars from daily challenges.
+      earned() { const s = app.cityStars || {}; return Object.keys(s).reduce((a, k) => a + (s[k] || 0), 0) + ((typeof DailyChallenge !== 'undefined' && DailyChallenge.state.bonus) || 0); },
       spent() {
         let n = 0;
         ['engine', 'body', 'ram'].forEach((k) => { for (let i = 0; i < this.lv(k); i++) n += PART_SLOTS[k].prices[i]; });

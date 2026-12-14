@@ -31,6 +31,7 @@ const parts = [
   '05v_road_feel.js',
   '05k_first_run.js',
   '05l_parts.js',
+  '05w_daily_challenge.js',
   '05m_story_data.js',
   '05n_story_player.js',
   '05o_grand_prix.js',

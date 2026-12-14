@@ -177,6 +177,7 @@
       const el = document.getElementById('worldTourCountText');
       if (el) el.textContent = `${cnt} / ${GLOBE_CITIES.length}`;
       if (typeof StarShop !== 'undefined') StarShop.syncButton();
+      if (typeof DailyChallenge !== 'undefined') DailyChallenge.syncButton();
       const btn = document.getElementById('worldTourProgressBtn');
       if (btn) {
         btn.classList.toggle('warp-pill-glow', cnt >= GLOBE_CITIES.length);
@@ -234,6 +235,7 @@
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
       if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '기술 트레이닝';
+      if (typeof DailyChallenge !== 'undefined') DailyChallenge.syncButton();
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
@@ -659,7 +661,8 @@
       const rb = document.getElementById('retryStageBtn'), nb = document.getElementById('nextDestContinueBtn');
       if (rb && nb) {
         rb.classList.toggle('hidden', !!won);
-        nb.classList.toggle('hidden', !won);
+        // A daily challenge win has no next city: the globe button is the way on.
+        nb.classList.toggle('hidden', !won || DailyChallenge.active);
         rb.className = won ? rb.className : 'luxury-start-btn w-16 h-16 rounded-full font-arcade text-2xl flex items-center justify-center';
         rb.textContent = '▶';
         rb.setAttribute('aria-label', app.lang === 'en' ? 'Retry' : '다시 도전');
@@ -877,7 +880,7 @@
         if (p.first && typeof FirstRun !== 'undefined') FirstRun.celebrate(app.activeCity);
         ResultBrief.show('win');
       }
-      if (p && app.lastRunWon) {
+      if (p && app.lastRunWon && !DailyChallenge.active) {
         // Debrief card first (time left, hearts), then straight on to the next city by plane.
         const special = SpecialStages.pickNext();
         const nextC = special || ensureLockedRandomRegion();
@@ -953,7 +956,10 @@
       SoundStudio.playVoiceOrBoost(app.mountId);
       app.lastRunWon = true;
 
-      const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
+      // A daily challenge run never changes the tour: no new conquest, no new next city.
+      const daily = DailyChallenge.active;
+      const tourCleared = Boolean(app.clearedRegions[app.activeCity.id]);
+      const wasAlreadyCleared = daily || tourCleared;
       if (!wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial) {
         const nShard = countClearedWorldRegions() + 1;
         // Counts that open a bonus stage play that stage's story scene instead.
@@ -961,7 +967,7 @@
       }
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       RetryCushion.won(app.activeCity.id);
-      app.clearedRegions[app.activeCity.id] = true;
+      if (!daily) app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
       const prevBest = app.records[key];
@@ -975,8 +981,8 @@
       refreshLobbyBestLabel();
 
       // Automatically assign RANDOM next region (no manual user region selection after clearing 1 stage!)
-      const nextRandCity = pickRandomNextRegionObject(app.activeCity.id);
-      app.lockedNextCityId = nextRandCity.id;
+      const nextRandCity = daily ? app.activeCity : pickRandomNextRegionObject(app.activeCity.id);
+      if (!daily) app.lockedNextCityId = nextRandCity.id;
       savePbRecords();
       syncWorldTourProgressUI();
 
@@ -993,7 +999,8 @@
       const stars = dmg <= 0.001 ? 3 : (dmg < app.maxHearts / 2 ? 2 : 1);
       app.lastStarInfo = { stars, dmg };
       if (!app.cityStars) app.cityStars = {};
-      app.cityStars[app.activeCity.id] = Math.max(app.cityStars[app.activeCity.id] || 0, stars);
+      if (!daily || tourCleared) app.cityStars[app.activeCity.id] = Math.max(app.cityStars[app.activeCity.id] || 0, stars);
+      if (daily) DailyChallenge.onWin();
       savePbRecords();
       const bTitle = world.boss ? getBossDisplayName(world.boss.spec) : '';
 
@@ -1003,7 +1010,7 @@
         title: `${app.activeCity.flag} ${bTitle}`,
         curVal: fmtSec(clearSec),
         deltaMsg: isNew ? d.newBest : d.clearTag,
-        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`,
+        nextRandText: daily ? DailyChallenge.resultLine() : `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`,
         first: firstConquest
       };
 
@@ -1234,7 +1241,7 @@
       const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
       const cityMatch = !!(affM && affM[0] === app.mountId);
       const perkHearts = (typeof SpecialStages !== 'undefined' && app.activeCity && !app.activeCity.isTutorial) ? (SpecialStages.perks().hearts || 0) : 0;
-      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0);
+      app.maxHearts = DailyChallenge.hearts(m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0));
       app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
@@ -1257,9 +1264,12 @@
       // Onboarding: the first four regular cities give a few extra seconds (8, 6, 4, 2), so new players
       // learn to chase at full speed instead of being slowed down. Retries after a loss add 3 s each (max 3).
       if (app.activeCity && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial && !app.activeCity.stageSec) {
-        const st = app.currentStageStep || 0, n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
+        // The step is counted here: app.currentStageStep is only set later in the city build, so
+        // reading it gave the previous stage's value (and +8 s on the first stage after every app start).
+        const st = countClearedWorldRegions(), n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
         app.stageMaxSec += Math.max(0, 8 - 2 * st) + 3 * Math.min(3, n);
       }
+      app.stageMaxSec = DailyChallenge.seconds(app.stageMaxSec);
       if (app.activeCity && app.activeCity.isFinal && typeof RetryCushion !== 'undefined') app.stageMaxSec += 5 * Math.min(3, RetryCushion.streak[app.activeCity.id] || 0);
       app.timeLeft = app.stageMaxSec;
       // Reward from a cleared bonus stage applies to the next real stage.
@@ -1650,6 +1660,9 @@
       document.getElementById('drivingHud').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
       document.getElementById('globeLobbyUI').classList.remove('hidden');
+      const wasDaily = DailyChallenge.active;
+      DailyChallenge.exit();
+      if (wasDaily && app.activeCity) focusGlobeOnCity(app.activeCity, false, true);
       if (pendingSpecialCity()) {
         focusGlobeOnCity(pendingSpecialCity(), false, true);
       } else if (isRandomTourLocked()) {
@@ -4151,6 +4164,7 @@
       });
 
       document.getElementById('garageBtn').addEventListener('click', () => StarShop.open());
+      DailyChallenge.bind();
       document.getElementById('posterGarageBtn').addEventListener('click', () => {
         // From the result card: back to the globe, then straight into the garage.
         document.getElementById('modalGlobeBtn').click();
@@ -4286,6 +4300,7 @@
 
       document.getElementById('nextDestContinueBtn').addEventListener('click', async () => {
         if (AutoAdvance.target) { AutoAdvance.go(); return; }
+        if (DailyChallenge.active) { returnToEarthGlobe(); return; }
         document.getElementById('stageFinishModal').classList.add('hidden');
         if (app.lastRunWon || isRandomTourLocked()) {
           // After the last city the next stage is the final (or the escape), never a random city.

@@ -48,6 +48,7 @@
 ■ 정비소와 기록
 - 별을 모아 엔진, 차체, 범퍼와 탈것 전용 코어를 강화하세요.
 - 도시별 최고 기록과 별 세 개(무피해 격파)에 도전하세요.
+- 하루에 하나, 오늘의 도전: 정해진 탈것과 규칙으로 정복한 도시를 다시 달리고 보너스 별을 받으세요.
 
 광고 없음.
 
@@ -78,6 +79,7 @@ Pick a roadster, a bike, a horse, a hippo or a dinosaur, chase the monster down 
 ■ Garage and records
 - Spend stars on engine, body, ram and ride-specific cores.
 - Beat your best time in every city and go for three stars (no damage).
+- One daily challenge: replay a conquered city with a set ride and a twist for a bonus star.
 
 No ads.
 
