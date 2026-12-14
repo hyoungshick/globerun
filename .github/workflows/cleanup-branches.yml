@@ -1,0 +1,48 @@
+name: Clean up merged branches
+
+# After every push to main, delete branches whose commits are all already in main.
+# Runs with the repository's own GITHUB_TOKEN.
+# Never touches: main, release-latest, android-signing, branches with an open PR,
+# and branches that still have commits main does not have.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: cleanup-branches
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete branches already merged into main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          KEEP="main release-latest android-signing"
+          OPEN=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == env.REPO) | .head.ref')
+          deleted=0; kept=0
+          while IFS= read -r b; do
+            [ -z "$b" ] && continue
+            case " $KEEP " in *" $b "*) echo "keep (protected name): $b"; kept=$((kept+1)); continue;; esac
+            if printf '%s\n' "$OPEN" | grep -Fxq -- "$b"; then echo "keep (open PR): $b"; kept=$((kept+1)); continue; fi
+            enc=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$b")
+            ahead=$(gh api "repos/$REPO/compare/main...$enc" --jq '.ahead_by' 2>/dev/null || echo "?")
+            if [ "$ahead" != "0" ]; then echo "keep (not in main, ahead=$ahead): $b"; kept=$((kept+1)); continue; fi
+            if gh api -X DELETE "repos/$REPO/git/refs/heads/$enc" >/dev/null; then
+              echo "deleted: $b"; deleted=$((deleted+1))
+            else
+              echo "::warning::could not delete $b"
+            fi
+          done < <(gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[].name')
+          echo "deleted=$deleted kept=$kept"
+          echo "### Branch cleanup: deleted $deleted, kept $kept" >> "$GITHUB_STEP_SUMMARY"
