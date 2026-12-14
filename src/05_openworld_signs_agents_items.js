@@ -404,9 +404,71 @@
       }
     }
 
+    // City-wide roaming for runaway monsters. The road graph from map data has many small
+    // fragments and dead ends, and a monster that only looked one junction ahead could get stuck
+    // shuttling inside one pocket (London: one 200 m road between two dead ends). BossNav keeps
+    // monsters on the largest connected road network and gives them a far destination to run to,
+    // so the chase moves across the city and the next turn is hard to predict.
+    const BossNav = {
+      comp: null, mainId: -1, dist: null, goal: -1, goalT: 0,
+      _wide(e) { return e && !e.isNarrow; },
+      build() {
+        const N = world.nodes.length, comp = new Int32Array(N).fill(-1), size = [];
+        let id = 0;
+        for (let s = 0; s < N; s++) {
+          if (comp[s] >= 0) continue;
+          let len = 0; const st = [s]; comp[s] = id;
+          while (st.length) {
+            const n = st.pop(), nd = world.nodes[n]; if (!nd) continue;
+            nd.adj.forEach((ei) => { const e = world.edges[ei]; if (!this._wide(e)) return; len += e.len * 0.5; const o = e.a === n ? e.b : e.a; if (comp[o] < 0) { comp[o] = id; st.push(o); } });
+          }
+          size.push(len); id++;
+        }
+        this.comp = comp; this.mainId = size.indexOf(Math.max(...size)); this.dist = null; this.goal = -1; this.goalT = 0;
+      },
+      inMain(e) { return !!(this.comp && e && this._wide(e) && this.comp[e.a] === this.mainId); },
+      // Shortest road distance from every node to the goal (Dijkstra on a small binary heap).
+      _field(goal) {
+        const N = world.nodes.length, d = new Float32Array(N).fill(Infinity), h = [[0, goal]]; d[goal] = 0;
+        const push = (x) => { h.push(x); let i = h.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } };
+        const pop = () => { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; };
+        while (h.length) {
+          const [dd, n] = pop(); if (dd > d[n]) continue;
+          world.nodes[n].adj.forEach((ei) => { const e = world.edges[ei]; if (!this._wide(e)) return; const o = e.a === n ? e.b : e.a, nd2 = dd + e.len; if (nd2 < d[o]) { d[o] = nd2; push([nd2, o]); } });
+        }
+        return d;
+      },
+      // A new destination: a main-network junction 220-700 m away, on the side away from the
+      // player, picked at random among the good ones.
+      pickGoal(b) {
+        if (!this.comp) this.build();
+        const cand = [];
+        world.nodes.forEach((n, i) => {
+          if (this.comp[i] !== this.mainId || n.adj.length < 3) return;
+          const db = Math.hypot(n.x - b.x, n.z - b.z); if (db < 220 || db > 700) return;
+          const away = ((n.x - b.x) * (b.x - app.px) + (n.z - b.z) * (b.z - app.pz)) / (db * Math.max(1, Math.hypot(b.x - app.px, b.z - app.pz)));
+          if (away < -0.2) return;   // never run back through the player
+          cand.push(i);
+        });
+        if (!cand.length) world.nodes.forEach((n, i) => { if (this.comp[i] === this.mainId && n.adj.length >= 2 && Math.hypot(n.x - b.x, n.z - b.z) > 150) cand.push(i); });
+        if (!cand.length) { this.goal = -1; this.dist = null; return; }
+        this.goal = cand[(Math.random() * cand.length) | 0];
+        this.dist = this._field(this.goal);
+        this.goalT = 9 + Math.random() * 7;
+      },
+      update(b, dt) {
+        this.goalT -= dt;
+        const g = world.nodes[this.goal];
+        if (this.goal < 0 || !this.dist || this.goalT <= 0 || (g && Math.hypot(g.x - b.x, g.z - b.z) < 45)) this.pickGoal(b);
+      },
+      // Road distance still to run if the monster takes this exit (Infinity off the network).
+      cost(farNode) { return this.dist ? this.dist[farNode] : Infinity; }
+    };
+
     function spawnRunawayCityBoss(parentGroup, city, startEdge) {
       const spec = MonsterKit.decorateSpec(getEffectiveBossSpec(city));
       const bossMesh = CityBossFactory.buildBoss3D(spec);
+      BossNav.build();
       const eIdx = Math.max(0, world.edges.indexOf(startEdge));
       const e = world.edges[eIdx] || world.edges[0];
 
@@ -1189,6 +1251,7 @@
         const dv = targetBossSpd - cur;
         b.curSpd = cur + Math.max(-aDown, Math.min(aUp, dv));
       }
+      if (!b.practice) BossNav.update(b, dt);
       b.t += ((b.curSpd * dt) / Math.max(10, edge.len)) * b.dir;
 
       if (b.t > 1 || b.t < 0) {
@@ -1209,7 +1272,12 @@
             const edgeDirX = (farNode.x - nd.x) / Math.max(1, ce.len);
             const edgeDirZ = (farNode.z - nd.z) / Math.max(1, ce.len);
             const turnSharpness = distToPlayer < 35 ? (1.0 - Math.abs(edgeDirX * pFwdX + edgeDirZ * pFwdZ)) * 24 : 0;
-            const score = dPlayer * 0.8 + turnSharpness + Math.random() * 28;
+            let score = dPlayer * 0.8 + turnSharpness + Math.random() * 28;
+            // Head for the current destination across the city; a road that leads toward the
+            // player is still avoided, and off-network pockets and dead ends are never entered.
+            const rc = BossNav.cost(ce.a === atNodeIdx ? ce.b : ce.a);
+            if (BossNav.dist && isFinite(BossNav.cost(atNodeIdx))) score = isFinite(rc) ? -rc + Math.min(dPlayer, 60) * 1.2 + turnSharpness + Math.random() * 12 : -1e6;
+            if (b.practice) score = dPlayer * 0.8 + Math.random() * 28;
             if (score > bestScore) { bestScore = score; bestEi = ei; }
           });
           const nextEdge = world.edges[bestEi];
@@ -1929,6 +1997,116 @@
       return { geos: geos.size, mats: mats.size, texs: texs.size };
     }
 
+    // Map data arrives as many separate pieces: ways that cross without sharing a node, short
+    // stubs, and segments under 3 m that are dropped when edges are built. Left alone, the city is
+    // dozens of small road islands (London: 25 km of road, the largest connected piece 2.6 km), so
+    // traffic and monsters circle inside one block. This joins the pieces where roads visibly meet:
+    // nodes closer than 3 m are merged, and each dead end is linked to the nearest road node within
+    // 14 m. Real dead ends further away stay as they are.
+    function knitRoadNetwork(nodes, edges) {
+      const N = nodes.length, par = new Int32Array(N); for (let i = 0; i < N; i++) par[i] = i;
+      const find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+      const len = (a, b) => (nodes[a] && nodes[b]) ? Math.hypot(nodes[a].x - nodes[b].x, nodes[a].z - nodes[b].z) : 1e9;
+      edges.forEach((e) => { if (!e.isBridge && len(e.a, e.b) < 3) { const ra = find(e.a), rb = find(e.b); if (ra !== rb) par[rb] = ra; } });
+      const seen = new Set(), out = [];
+      const add = (e) => {
+        const a = find(e.a), b = find(e.b); if (a === b || len(a, b) < 3) return;
+        const k = a < b ? a + ':' + b : b + ':' + a; if (seen.has(k)) return; seen.add(k);
+        out.push(Object.assign({}, e, { a, b }));
+      };
+      edges.forEach(add);
+      const deg = new Int32Array(N), wide = new Float32Array(N), nb = new Map();
+      out.forEach((e) => { deg[e.a]++; deg[e.b]++; wide[e.a] = Math.max(wide[e.a], e.halfW || 7.8); wide[e.b] = Math.max(wide[e.b], e.halfW || 7.8);
+        (nb.get(e.a) || nb.set(e.a, new Set()).get(e.a)).add(e.b); (nb.get(e.b) || nb.set(e.b, new Set()).get(e.b)).add(e.a); });
+      const CELL = 16, grid = new Map(), key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
+      for (let i = 0; i < N; i++) if (deg[i] > 0 && find(i) === i) { const k = key(nodes[i].x, nodes[i].z); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+      const firstHop = (i) => (nb.get(i) ? [...nb.get(i)] : []);
+      for (let i = 0; i < N; i++) {
+        if (deg[i] !== 1 || find(i) !== i) continue;
+        const p = nodes[i], gx = Math.floor(p.x / CELL), gz = Math.floor(p.z / CELL);
+        // Skip the node itself and the next two nodes back along its own road.
+        const own = new Set([i]); firstHop(i).forEach((j) => { own.add(j); firstHop(j).forEach((k) => own.add(k)); });
+        let best = -1, bd = 14;
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) (grid.get((gx + ox) + ',' + (gz + oz)) || []).forEach((j) => {
+          if (own.has(j)) return; const d = len(i, j); if (d < bd) { bd = d; best = j; }
+        });
+        if (best < 0) continue;
+        const base = out.find((e) => e.a === i || e.b === i) || {};
+        add({ a: i, b: best, halfW: Math.min(wide[i] || 7.8, wide[best] || 7.8), name: base.name || 'Link', surface: base.surface, isNarrow: !!base.isNarrow, isBridge: false, isLink: true });
+        deg[i]++; deg[best]++;
+      }
+      // Roads that end against the side of another road (a T junction without a shared node):
+      // split that road at the closest point and link the end to it.
+      const SC = 24, sgrid = new Map(), skey = (x, z) => Math.floor(x / SC) + ',' + Math.floor(z / SC);
+      const indexSeg = (ei) => { const e = out[ei], A = nodes[e.a], B = nodes[e.b];
+        for (let x = Math.floor(Math.min(A.x, B.x) / SC); x <= Math.floor(Math.max(A.x, B.x) / SC); x++)
+          for (let z = Math.floor(Math.min(A.z, B.z) / SC); z <= Math.floor(Math.max(A.z, B.z) / SC); z++) { const k = x + ',' + z; (sgrid.get(k) || sgrid.set(k, []).get(k)).push(ei); } };
+      for (let ei = 0; ei < out.length; ei++) indexSeg(ei);
+      for (let i = 0; i < N; i++) {
+        if (deg[i] !== 1 || find(i) !== i) continue;
+        const p = nodes[i], gx = Math.floor(p.x / SC), gz = Math.floor(p.z / SC);
+        let best = -1, bd = 18, bt = 0;
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) (sgrid.get((gx + ox) + ',' + (gz + oz)) || []).forEach((ei) => {
+          const e = out[ei]; if (!e || e.dead || e.a === i || e.b === i || e.isBridge) return;
+          const A = nodes[e.a], B = nodes[e.b], dx = B.x - A.x, dz = B.z - A.z, L2 = dx * dx + dz * dz; if (L2 < 1) return;
+          const t = ((p.x - A.x) * dx + (p.z - A.z) * dz) / L2; if (t <= 0.08 || t >= 0.92) return;
+          const d = Math.hypot(A.x + dx * t - p.x, A.z + dz * t - p.z); if (d < bd) { bd = d; best = ei; bt = t; }
+        });
+        if (best < 0) continue;
+        const e = out[best], A = nodes[e.a], B = nodes[e.b];
+        const m = nodes.length; nodes.push({ id: m, x: A.x + (B.x - A.x) * bt, z: A.z + (B.z - A.z) * bt }); par.length; // new junction node
+        e.dead = true;
+        const e1 = Object.assign({}, e, { a: e.a, b: m }), e2 = Object.assign({}, e, { a: m, b: e.b }); delete e1.dead; delete e2.dead;
+        out.push(e1, e2); indexSeg(out.length - 2); indexSeg(out.length - 1);
+        const base = out.find((q) => !q.dead && (q.a === i || q.b === i)) || {};
+        out.push({ a: i, b: m, halfW: Math.min(wide[i] || 7.8, e.halfW || 7.8), name: base.name || 'Link', surface: base.surface, isNarrow: !!base.isNarrow, isBridge: false, isLink: true });
+        indexSeg(out.length - 1); deg[i]++;
+      }
+      // Islands: pieces still separate after that (often cut at the edge of the map tile) are
+      // joined to a neighbouring piece by the shortest clear link up to 70 m, never through a
+      // building or over water.
+      let live = out.filter((e) => !e.dead);
+      const clear = (A, B) => {
+        for (let k = 1; k < 8; k++) {
+          const x = A.x + (B.x - A.x) * k / 8, z = A.z + (B.z - A.z) * k / 8;
+          if ((world.waterRects || []).some((w) => w.hw !== undefined && Math.abs(x - w.cx) < w.hw && Math.abs(z - w.cz) < w.hd)) return false;
+          const list = PhysicsArena.buildingGrid && PhysicsArena.buildingGrid[Math.floor(x / 75) + ',' + Math.floor(z / 75)];
+          if (list && list.some((bi) => PhysicsArena.bldOverlap(PhysicsArena.buildings[bi], x, z, 2.5))) return false;
+        }
+        return true;
+      };
+      for (let round = 0; round < 6; round++) {
+        const M = nodes.length, cp = new Int32Array(M).fill(-1), adj = new Map(), clen = [];
+        // Wide roads only: monsters and traffic cannot use the narrow shortcut alleys.
+        live.forEach((e) => { if (e.isNarrow) return; (adj.get(e.a) || adj.set(e.a, []).get(e.a)).push(e); (adj.get(e.b) || adj.set(e.b, []).get(e.b)).push(e); });
+        let cid = 0;
+        adj.forEach((_, s0) => { if (cp[s0] >= 0) return; let L = 0; const st = [s0]; cp[s0] = cid;
+          while (st.length) { const n = st.pop(); adj.get(n).forEach((e) => { L += len(e.a, e.b) / 2; const o = e.a === n ? e.b : e.a; if (cp[o] < 0) { cp[o] = cid; st.push(o); } }); }
+          clen.push(L); cid++; });
+        if (cid < 2) break;
+        const CG = 70, ng = new Map(); adj.forEach((_, n) => { const k = Math.floor(nodes[n].x / CG) + ',' + Math.floor(nodes[n].z / CG); (ng.get(k) || ng.set(k, []).get(k)).push(n); });
+        const bestFor = new Map();
+        adj.forEach((_, n) => { const c0 = cp[n]; if (clen[c0] < 60) return; const P = nodes[n], gx = Math.floor(P.x / CG), gz = Math.floor(P.z / CG);
+          for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) (ng.get((gx + ox) + ',' + (gz + oz)) || []).forEach((j) => {
+            const c1 = cp[j]; if (c1 === c0 || clen[c1] < 60) return; const d = len(n, j); if (d > 70) return;
+            const small = clen[c0] <= clen[c1] ? c0 : c1;
+            (bestFor.get(small) || bestFor.set(small, []).get(small)).push({ a: n, b: j, d });
+          }); });
+        let added = 0;
+        const tries = [];
+        bestFor.forEach((list) => { list.sort((x, y) => x.d - y.d); tries.push(...list.slice(0, 12)); });
+        tries.sort((x, y) => x.d - y.d).forEach((L) => {
+          if (cp[L.a] === cp[L.b] || !clear(nodes[L.a], nodes[L.b])) return;
+          const ea = adj.get(L.a)[0], eb = adj.get(L.b)[0];
+          live.push({ a: L.a, b: L.b, halfW: Math.min(ea.halfW || 7.8, eb.halfW || 7.8), name: ea.name || 'Link', surface: ea.surface, isNarrow: false, isBridge: false, isLink: true });
+          const from = cp[L.b], to = cp[L.a]; for (let q = 0; q < M; q++) if (cp[q] === from) cp[q] = to;   // keep this round consistent
+          added++;
+        });
+        if (!added) break;
+      }
+      return live;
+    }
+
     async function buildCityOpenWorld(city) {
       InstanceMirror.reset();
       if (typeof RoadFeel !== 'undefined') RoadFeel.reset();
@@ -2098,6 +2276,7 @@
       if (!city.noWater) buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, cityWorldGroup);
       buildCityLandmarkAttractions(city, attractionsList, cityWorldGroup, rawNodes, rawEdges);
 
+      if (!city.isTutorial && !city.circuit) rawEdges = knitRoadNetwork(rawNodes, rawEdges);
       world.nodes = rawNodes.map((n) => ({ id: n.id, x: n.x, z: n.z, adj: [] }));
       const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.82, depthWrite: false });
       const bridgeDeckMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 });
@@ -2127,6 +2306,7 @@
           isBridge: Boolean(re.isBridge),
           isNarrow: Boolean(re.isNarrow),
           hasTramRail: Boolean(re.hasTramRail),
+          isLink: Boolean(re.isLink),
           surface: surfType
         };
         world.edges.push(edgeObj);

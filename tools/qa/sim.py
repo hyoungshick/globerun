@@ -132,6 +132,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
     if (cityIdx < 0 && FinalDuel.b) { if (FinalDuel.form === 2 && stats.form !== 2) { stats.form2At = +(frames / 60).toFixed(1); prevHp = world.boss.hp; } stats.form = FinalDuel.form; }
     if (world.boss && world.boss.hp < prevHp) { stats.bossHits++; if (stats.form === 2) stats.f2hits = (stats.f2hits || 0) + 1; prevHp = world.boss.hp; }
     if (cityIdx < 0 && FinalDuel.form === 2 && frames % 60 === 0) { const b = world.boss; stats.f2d = (stats.f2d || []); if (stats.f2d.length < 40) stats.f2d.push(Math.round(Math.hypot(app.px - b.x, app.pz - b.z)) + ':' + FinalDuel.state[0]); }
+    if (frames % 60 === 0 && b) { stats._bp = stats._bp || []; stats._bp.push([b.x, b.z]); stats._edges = stats._edges || {}; stats._edges[b.edgeIdx] = 1; } if (window.__btrace && frames % 30 === 0 && b) { const e = world.edges[b.edgeIdx]; (stats.bt = stats.bt || []).push([Math.round(frames/60*10)/10, b.edgeIdx, +b.t.toFixed(2), b.dir, e ? world.nodes[e.a].adj.length + '/' + world.nodes[e.b].adj.length : '-', e ? Math.round(e.len) : 0, Math.round(b.curSpd || 0), Math.round(dist), b.aiState, b.life && b.life.move, (b.stunTimer > 0 ? 'S' : '')].join(' ')); }
     if (window.__simTrace && frames % 60 === 0) window.__simTrace.push([frames / 60, Math.round(dist), Math.round(app.speed * 2.65), app.hearts, Math.round(diff * 100) / 100, (world.gpsPathPoints || []).length]);
   }
   // Let the finale/result settle
@@ -144,6 +145,14 @@ async ([cityIdx, step, mount, skill, seed]) => {
   stats.bossHpLeft = world.boss ? Math.round(world.boss.hp) : 0;
   if (cityIdx < 0) stats.causes = JSON.stringify(FinalDuel.hurtLog || {});
   stats.timeLeft = +Math.max(0, app.timeLeft).toFixed(1);
+  if (stats._bp && stats._bp.length > 3) {   // how much of the city the monster used
+    const P = stats._bp, xs = P.map((q) => q[0]), zs = P.map((q) => q[1]);
+    stats.roamSpan = Math.round(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)));
+    let back = 0; for (let i = 20; i < P.length; i++) { for (let j = 0; j <= i - 20; j++) if (Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]) < 50) { back++; break; } }
+    stats.revisit = +(back / Math.max(1, P.length - 20)).toFixed(2);
+    stats.edgesSeen = Object.keys(stats._edges).length;
+  }
+  delete stats._bp; delete stats._edges;
   stats.heartsLeft = app.hearts;
   stats.bossFrac = world.boss && world.boss.maxHp ? +(Math.max(0, world.boss.hp) / world.boss.maxHp).toFixed(2) : 0;
   stats.traffic = world.aiCars.length;
@@ -167,6 +176,7 @@ with sync_playwright() as p:
                 pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); window.__qaSkipPick = true")
                 pg.wait_for_timeout(2500)
                 pg.evaluate(SETUP)
+                if os.environ.get('SIM_BTRACE'): pg.evaluate('window.__btrace = 1')
                 if os.environ.get("SIM_PARTS"): pg.evaluate("(L) => { window.__simParts = L; }", int(os.environ["SIM_PARTS"]))
                 city = [0, 2, 4, 6, 7, 11, 14][(r + step) % 7]
                 if os.environ.get('SIM_CITY') == 'final':
@@ -188,6 +198,7 @@ with sync_playwright() as p:
                 'heartsLost': round(sum(c.get('heartsLost', 0) for c in cell) / len(cell), 2),
                 'crashes': round(sum(c.get('crashes', 0) for c in cell) / len(cell), 1),
                 'bossHits': round(sum(c.get('bossHits', 0) for c in cell) / len(cell), 1),
+                'roamSpan': round(sum(c.get('roamSpan', 0) for c in cell) / len(cell)), 'revisit': round(sum(c.get('revisit', 0) for c in cell) / len(cell), 2), 'edgesSeen': round(sum(c.get('edgesSeen', 0) for c in cell) / len(cell), 1),
                 'bossHp': cell[0].get('bossHpStart'), 'traffic': cell[0].get('traffic'),
                 # Tension: wins with little time or health left, losses with the monster nearly down.
                 'leftOnWin': round(sum(c.get('timeLeft', 0) for c in won) / max(1, len(won)), 1),
@@ -203,6 +214,6 @@ with sync_playwright() as p:
                 for k, v in (c.get('sources') or {}).items(): src[k] = src.get(k, 0) + v
             summary['src'] = dict(sorted(src.items(), key=lambda kv: -kv[1])[:5])
             if os.environ.get('SIM_DEBUG'):
-                for c in cell: print('  run', c.get('won'), c.get('bossHpLeft'), c.get('f2hits'), c.get('causes'), ' '.join(c.get('f2d') or []))
+                for c in cell: [print('   ', x) for x in (c.get('bt') or [])]; print('  run', c.get('won'), c.get('bossHpLeft'), c.get('f2hits'), c.get('causes'), ' '.join(c.get('f2d') or []))
             print(mount, step, json.dumps(summary), [c.get('errs') or c.get('error') for c in cell if c.get('errs') or c.get('error')], flush=True)
     br.close()
