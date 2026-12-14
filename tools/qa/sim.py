@@ -39,6 +39,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
   const C = cityIdx < 0 ? FINAL_CITY : GLOBE_CITIES[cityIdx];
   const others = GLOBE_CITIES.filter((c) => c !== C);
   for (let i = 0; i < step && i < others.length; i++) app.clearedRegions[others[i].id] = true;
+  if (window.__simParts != null) { const L = window.__simParts; Parts.state.engine = L; Parts.state.body = L; Parts.state.ram = L; Object.keys(Parts.state.core).forEach((k) => { Parts.state.core[k] = Math.min(2, L); }); }
   pickMount(mount, false);
   app.activeCity = C; focusGlobeOnCity(C, false, true);
   app.timeIdx = 0; app.weatherIdx = 0;
@@ -166,6 +167,7 @@ with sync_playwright() as p:
                 pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); window.__qaSkipPick = true")
                 pg.wait_for_timeout(2500)
                 pg.evaluate(SETUP)
+                if os.environ.get("SIM_PARTS"): pg.evaluate("(L) => { window.__simParts = L; }", int(os.environ["SIM_PARTS"]))
                 city = [0, 2, 4, 6, 7, 11, 14][(r + step) % 7]
                 if os.environ.get('SIM_CITY') == 'final':
                     city = -1

@@ -605,6 +605,15 @@
     #gpTurn.on { display: flex; }
     #gpTurn .t-arr { display: flex; font-size: clamp(54px, 9vw, 88px); line-height: 1; }
     #gpTurn .t-arr svg { fill: #fde047; stroke: #713f12; stroke-width: 5; stroke-linejoin: round; filter: drop-shadow(0 0 10px rgba(250,204,21,.8)); }
+    #gpPodium { display: none; position: fixed; left: 50%; top: 5%; transform: translateX(-50%); z-index: 40; text-align: center; pointer-events: none; font-family: 'Black Han Sans', sans-serif; }
+    #gpPodium.on { display: block; animation: gppIn .5s cubic-bezier(.2,1.4,.4,1) both; }
+    @keyframes gppIn { from { transform: translateX(-50%) scale(.4); opacity: 0; } }
+    #gpPodium .gpp-place { font-size: clamp(34px, 7vw, 64px); color: #fff; text-shadow: 0 4px 0 #1e1b4b, 0 0 18px rgba(96,165,250,.8); letter-spacing: .04em; }
+    #gpPodium .gpp-place.win { color: #fde047; text-shadow: 0 4px 0 #713f12, 0 0 22px rgba(250,204,21,.95); }
+    #gpPodium .gpp-list { margin-top: 6px; display: inline-flex; gap: 10px; background: rgba(15,23,42,.72); border: 2px solid rgba(250,204,21,.6); border-radius: 14px; padding: 6px 14px; font-size: clamp(13px, 2.4vw, 18px); color: #e2e8f0; }
+    #gpPodium .gpp-list > div { white-space: nowrap; }
+    #gpPodium .gpp-list .me { color: #fde047; }
+    #gpPodium .gpp-skip { margin-top: 6px; font: 700 12px/1 sans-serif; color: rgba(255,255,255,.7); letter-spacing: .15em; }
     #gpTurn .t-lab { font-size: clamp(20px, 3.4vw, 30px); color: #fff; background: rgba(15,23,42,.72); padding: 4px 14px; border-radius: 12px; border: 3px solid #fde047; }
     #gpTurn.sharp .t-arr svg { fill: #f87171; stroke: #7f1d1d; filter: drop-shadow(0 0 12px rgba(239,68,68,.95)); }
     #gpTurn.sharp .t-lab { border-color: #f87171; }

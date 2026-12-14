@@ -13,9 +13,13 @@
     const FinalDuel = {
       b: null, form: 1, R: 112, cx: 0, cz: 0, pool: 0,
       FORMS: [
-        { hp: 380, move: 0.58, turn: 0.95, gap: [1.8, 2.6] },
-        { hp: 260, move: 0.7, turn: 1.2, gap: [1.2, 1.8] }   // the core car
+        { hp: 450, move: 0.6, turn: 1.0, gap: [1.5, 2.2] },
+        { hp: 315, move: 0.72, turn: 1.25, gap: [1.0, 1.5] }   // the core car
       ],
+      // The last fight is meant to be the hardest in the game. After each loss in a row it eases a
+      // little (up to three times): less HP and longer breaths between attacks.
+      _ease() { const c = app.activeCity, n = (typeof RetryCushion !== 'undefined' && c) ? (RetryCushion.streak[c.id] || 0) : 0; return Math.min(3, n); },
+      _hp(i) { return Math.round(this.FORMS[i].hp * (1 - 0.08 * this._ease())); },
 
       // ---------------------------------------------------------------- standoff
       // quick: a retry skips the cut and goes straight to the count.
@@ -481,7 +485,7 @@
           // The armour is gone: it shatters and comes back as its second form. The pool is
           // refilled now so the ram that broke it does not also end the fight.
           this.form = 2;
-          this.pool = this.FORMS[1].hp; b.maxHp = this.pool;
+          this.pool = this._hp(1); b.maxHp = this.pool;
           this.breaking = true; this.breakHit = { ux, uz };
           this._cancelAttack();
         }
@@ -689,7 +693,7 @@
         this._hideMarkers(b);
         this._saveLook(b);
         this._buildArmour(b);
-        this.pool = this.FORMS[0].hp; b.maxHp = this.pool;
+        this.pool = this._hp(0); b.maxHp = this.pool;
         const self = this;
         b._hpRaw = b.hp;
         Object.defineProperty(b, 'hp', {
@@ -748,7 +752,7 @@
       // Picks the next attack: never the same one twice running, the second form has more.
       _pickAttack(d, hr) {
         const opts = [['charge', 3], ['spikes', 2], ['slam', d < hr + 48 ? 2.2 : 0.6]];
-        if (this.pool < this.FORMS[0].hp * 0.7) opts.push(['beam', d < hr + 70 ? 2.6 : 0.8], ['rain', 2.6]);
+        if (this.pool < this._hp(0) * 0.7) opts.push(['beam', d < hr + 70 ? 2.6 : 0.8], ['rain', 2.6]);
         const pool = opts.filter((o) => o[0] !== this.lastAtk);
         let r = Math.random() * pool.reduce((s, o) => s + o[1], 0);
         for (const o of pool) { r -= o[1]; if (r <= 0) return o[0]; }
@@ -757,7 +761,7 @@
 
       _startAttack(kind, b, d) {
         this.lastAtk = kind;
-        const f2 = this.pool < this.FORMS[0].hp * 0.7;   // the second half of the Titan fight is fiercer
+        const f2 = this.pool < this._hp(0) * 0.7;   // the second half of the Titan fight is fiercer
         if (b.life) b.life.anger = 1;
         if (kind === 'charge') {
           this.chain = f2 ? (this.enraged ? 3 : 2) : 1;
@@ -1236,7 +1240,7 @@
 
       _toStalk(F) {
         this.state = 'stalk'; this.openBonus = false;
-        this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1);
+        this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease());
       },
 
       _startLunge(b, aimSec) {
