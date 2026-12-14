@@ -450,6 +450,24 @@
     #garageBtn { position: relative; }
     #garageBtn.garage-new::after { content: 'NEW'; position: absolute; top: 3px; right: 3px; padding: 1px 6px; border-radius: 999px; background: #ef4444; color: #fff; font: 900 10px/1.4 'Black Han Sans', sans-serif; box-shadow: 0 2px 0 #7f1d1d; animation: garageNew 0.9s ease-in-out infinite alternate; }
     @keyframes garageNew { from { transform: scale(1); } to { transform: scale(1.15); } }
+    /* Difficulty choice at the start of a tour. */
+    #modeModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); }
+    #modeModal.hidden { display: none; }
+    #modeModal .gm-box { width: min(640px, 95vw); max-height: 94vh; overflow-y: auto; padding: 14px 16px; color: #fef3c7; text-align: center; }
+    #modeModal .gm-title { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 24px; margin-bottom: 10px; }
+    #modeModal .gm-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    #modeModal .gm-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px 8px; border-radius: 16px; background: rgba(0,0,0,0.3); border: 3px solid rgba(255,255,255,0.12); color: #fef3c7; cursor: pointer; transition: transform .12s; }
+    #modeModal .gm-card:active { transform: scale(0.97); }
+    #modeModal .gm-card.on { border-color: var(--gm); box-shadow: 0 0 0 3px rgba(255,255,255,0.08), 0 0 18px -4px var(--gm); }
+    #modeModal .gm-card b { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 20px; color: var(--gm); }
+    #modeModal .gm-icon { font-size: 30px; line-height: 1; }
+    #modeModal .gm-sub { font-size: 12px; font-weight: 800; line-height: 1.35; color: #fde68a; word-break: keep-all; }
+    #modeModal .gm-done { font-size: 11px; font-weight: 900; color: #fde047; min-height: 15px; }
+    #modeModal .gm-note { font-size: 11px; font-weight: 800; color: #cbd5e1; margin-top: 8px; }
+    body.short-h #modeModal .gm-title { font-size: 20px; margin-bottom: 6px; }
+    body.short-h #modeModal .gm-icon { font-size: 24px; }
+    @media (max-width: 480px) { #modeModal .gm-row { grid-template-columns: 1fr; } }
+    #endingThanks .ending-mode { display: block; font-style: normal; font-weight: 900; font-size: 14px; color: #fde047; margin-top: 6px; }
     /* City chips: no visible scrollbar; the arrows and swipe scroll the row. */
     #cityChipsRow { scrollbar-width: none; }
     #cityChipsRow::-webkit-scrollbar { display: none; }
@@ -950,6 +968,7 @@
           <span class="icon-pop">💠</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
+        <span id="lobbyModeTag" class="hidden wood-subslot rounded-full px-2.5 py-1.5 text-xs font-arcade border border-white/20"></span>
 
         <button id="cloudLoginBtn" type="button" class="hidden wood-subslot rounded-full h-9 px-3 flex items-center text-xs font-black text-sky-100 border border-sky-300/50 hover:brightness-110"
                 data-tip-ko="구글 로그인: 어느 기기에서든 이어서 플레이" data-tip-en="Google sign-in: continue on any device">
@@ -1071,20 +1090,6 @@
           </div>
         </button>
 
-        <button id="pickMount-horse" data-mount="horse" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
-                data-tip-ko="🐎 경주마 (❤️×4): 좁은 지름길 통과 · 초장거리 롱점프 · 오프로드 감속 없음"
-                data-tip-en="🐎 Stallion (❤️×4): Narrow Shortcut Access · Long-Jump · Zero Off-Road Penalty">
-          <div class="flex items-center justify-between">
-            <span class="text-2xl sm:text-3xl icon-pop">🐎</span>
-            <span id="mName-horse" class="font-ko-title text-xs">경주마</span>
-          </div>
-          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️</div>
-          <div class="space-y-1 w-full">
-            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:85%"></div></div></div>
-            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:78%"></div></div></div>
-          </div>
-        </button>
-
         <button id="pickMount-hippo" data-mount="hippo" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
                 data-tip-ko="🦛 수륙양용 하마 (❤️×5): 깊은 강·바다 고속 수영 · 착지 광역 충격파!"
                 data-tip-en="🦛 Amphibious Hippo (❤️×5): 5 Hearts Tank · Deep Water Swim · Heavy Landing Shockwave!">
@@ -1198,6 +1203,13 @@
           <div id="shopCore"></div>
         </div>
       </div>
+    </div>
+  </div>
+  <div id="modeModal" class="hidden">
+    <div class="gm-box wood-panel rounded-3xl">
+      <div class="gm-title" data-gm-title>난이도 선택</div>
+      <div class="gm-row" data-gm-row></div>
+      <div class="gm-note" data-gm-note></div>
     </div>
   </div>
   <div id="conquestModal" class="hidden">
@@ -1511,6 +1523,10 @@
           <span id="optCamLabel" class="font-arcade text-xs text-amber-100" data-en="🎥 CAMERA" data-ko="🎥 카메라">🎥 카메라</span>
           <button id="optCamBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">3D</button>
         </div>
+        <div id="optModeRow" class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span class="font-arcade text-xs text-amber-100" data-en="🎚 DIFFICULTY" data-ko="🎚 난이도">🎚 난이도</span>
+          <button id="optModeBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">보통</button>
+        </div>
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100" data-en="🦶 AUTO GAS" data-ko="🦶 자동 가속">🦶 자동 가속</span>
           <button id="optAutoGasBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">OFF</button>
@@ -1679,7 +1695,7 @@
         </div>
 
         <div class="pt-4 space-y-2">
-          <div class="text-2xl">🏆 🌟 🏎️ 🚲 🐎 🦛 🦖 🌟 🏆</div>
+          <div class="text-2xl">🏆 🌟 🏎️ 🚲 🦛 🦖 🌟 🏆</div>
           <div class="font-luxury font-black text-xl sm:text-2xl text-amber-300 tracking-widest">THANK YOU FOR PLAYING!</div>
           <div class="text-xs font-arcade text-amber-200/80">© HERSOFT · Hyoungshick Kim · All Rights Reserved</div>
         </div>

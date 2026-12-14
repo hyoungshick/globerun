@@ -1,19 +1,29 @@
     // =====================================================================================
     // ROAD FEEL: makes the road, its kerb and the ground beside it feel different.
     //  - Kerb strip (just past the asphalt): a rumble through the suspension, sound and phone.
-    //  - Off the road: the mount bucks over the rough ground, grass and dirt fly up from under it,
-    //    wheels leave ruts, and wheeled mounts get a green haze at the screen edges while slowed.
+    //  - Off the road: the mount bucks over the rough ground, tufts of grass and clods of dirt fly up
+    //    from under it (a burst on leaving the road and on landing a jump, a fan to the outside of
+    //    a hard turn), wheels leave ruts, and wheeled mounts get a green haze at the screen edges
+    //    while slowed. Sandy cities throw sand instead of grass.
     //  - Animals keep their speed off the road, so they only get the gentler grass effects.
     // =====================================================================================
     const RoadFeel = {
-      N: 44, mesh: null, parts: [], cursor: 0, veil: null, veilOn: 0,
+      N: 150, mesh: null, parts: [], cursor: 0, veil: null, veilOn: 0,
+      CN: 64, clods: null, cparts: [], ccursor: 0, _wasOff: false, _wasAir: false,
       odoKerb: 0, odoBump: 0, vibAt: 0, thumpAt: 0, rutClock: 0, tuftClock: 0, offSec: 0,
       _m: null, _col: null,
 
       _ensure() {
         if (!this.mesh) {
-          const geo = new THREE.BoxGeometry(0.2, 0.62, 0.06);
-          const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff }), this.N);
+          // A tuft: three tapered blades fanned from one root.
+          const v = [];
+          [[-0.5, 0.0], [0.05, 1.0], [0.55, -0.9]].forEach(([lean, turn]) => {
+            const c = Math.cos(turn), sn = Math.sin(turn), w = 0.075, h = 0.62, tip = lean * 0.3;
+            v.push(-w * c, 0, -w * sn, w * c, 0, w * sn, tip * c, h, tip * sn);
+          });
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+          const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), this.N);
           im.frustumCulled = false; im.count = this.N;
           this._m = new THREE.Object3D(); this._col = new THREE.Color();
           this._m.scale.setScalar(0); this._m.updateMatrix();
@@ -23,8 +33,18 @@
           }
           im.visible = false;
           this.mesh = im;
+          // Clods: lumps of dirt, sand or snow.
+          const cm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), this.CN);
+          cm.frustumCulled = false; cm.count = this.CN;
+          for (let i = 0; i < this.CN; i++) {
+            cm.setMatrixAt(i, this._m.matrix); cm.setColorAt(i, this._col.setHex(0x8b6b3d));
+            this.cparts.push({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, s: 1, spin: 0 });
+          }
+          cm.visible = false;
+          this.clods = cm;
         }
         if (!this.mesh.parent && FXPool.group) FXPool.group.add(this.mesh);
+        if (!this.clods.parent && FXPool.group) FXPool.group.add(this.clods);
         if (!this.veil) {
           let el = document.getElementById('offroadVeil');
           if (!el) { el = document.createElement('div'); el.id = 'offroadVeil'; document.body.appendChild(el); }
@@ -35,14 +55,33 @@
         }
       },
 
-      _tuft(x, y, z, vx, vy, vz, hex, s) {
-        const p = this.parts[this.cursor]; const i = this.cursor;
-        this.cursor = (this.cursor + 1) % this.N;
-        p.life = 0.55 + Math.random() * 0.35; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz;
+      _tuft(x, y, z, vx, vy, vz, hex, s, clod) {
+        const mesh = clod ? this.clods : this.mesh, i = clod ? this.ccursor : this.cursor;
+        const p = (clod ? this.cparts : this.parts)[i];
+        if (clod) this.ccursor = (i + 1) % this.CN; else this.cursor = (i + 1) % this.N;
+        p.life = 0.6 + Math.random() * 0.4; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz;
         p.rx = Math.random() * 6; p.rz = Math.random() * 6; p.spin = 6 + Math.random() * 10; p.s = s;
-        this.mesh.setColorAt(i, this._col.setHex(hex));
-        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-        this.mesh.visible = true;
+        mesh.setColorAt(i, this._col.setHex(hex));
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.visible = true;
+      },
+
+      // What the ground here is made of: [is it a clod, colour].
+      _bit(env) {
+        const sandy = env.distToWater < 55 || this._sandy;
+        if (sandy) return Math.random() < 0.5 ? [true, Math.random() < 0.6 ? 0xe7d7a8 : 0xcbb681] : [false, 0xe2cf9a];
+        return Math.random() < 0.7 ? [false, Math.random() < 0.5 ? 0x4ade80 : (Math.random() < 0.5 ? 0x22c55e : 0x16a34a)] : [true, Math.random() < 0.6 ? 0x8b6b3d : 0x6b4f2a];
+      },
+      // A burst thrown outward and up: leaving the road, landing a jump on the grass.
+      _burst(env, n, power) {
+        const sH = Math.sin(app.heading), cH = Math.cos(app.heading), spd = Math.abs(app.speed);
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 0.9, out = (2.5 + Math.random() * 4.5) * power;
+          const b = this._bit(env);
+          this._tuft(app.px + Math.cos(a) * r, 0.15, app.pz + Math.sin(a) * r,
+            Math.cos(a) * out + sH * spd * 0.3, (4 + Math.random() * 4.5) * power, Math.sin(a) * out + cH * spd * 0.3,
+            b[1], (b[0] ? 0.9 : 1.0) + Math.random() * 0.9, b[0]);
+        }
       },
 
       // Called every driving frame with the ground under the player.
@@ -105,6 +144,12 @@
 
         // ---- off the road
         this.offSec = off ? this.offSec + dt : 0;
+        const air = !PhysicsArena.grounded;
+        const softGround = dry && !env.onRoad && !ice;
+        // the moment the mount leaves the road, or lands a jump on the grass: a burst
+        if (off && !this._wasOff && !this._wasAir && spd > 9) this._burst(env, 12 + Math.round(sNorm * 8), 0.8 + sNorm * 0.4);
+        if (this._wasAir && !air && softGround) { this._burst(env, 22, 1.15); PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma, 0.2); }
+        this._wasOff = off; this._wasAir = air;
         if (off && spd > 4) {
           this.odoBump += spd * dt;
           if (this.odoBump > 2.4) {
@@ -121,15 +166,19 @@
           this.tuftClock -= dt;
           if (this.tuftClock <= 0) {
             this.tuftClock = 0.05 - sNorm * 0.022;
-            const n = spd > 22 ? 4 : 2;
+            // a hard turn throws a fan to the outside
+            const lat = PhysicsArena.vLat || 0, slip = Math.min(1, Math.abs(lat) / 7), dir = lat >= 0 ? 1 : -1;
+            const n = (spd > 22 ? 4 : 2) + Math.round(slip * 3);
+            const carry = 0.25 + 0.3 * sNorm;   // at speed the bits are carried along, so they stay in view
             for (let i = 0; i < n; i++) {
               const side = (i % 2 ? 1 : -1) * (0.55 + Math.random() * 0.5);
               const back = 0.6 + Math.random() * 1.2;
-              // sand on the beach, grass and dirt elsewhere
-              const hex = env.distToWater < 55 ? (Math.random() < 0.6 ? 0xe7d7a8 : 0xcbb681) : (Math.random() < 0.72 ? (Math.random() < 0.5 ? 0x4ade80 : 0x16a34a) : 0x8b6b3d);
+              // sand on the beach and in the desert cities, grass and dirt elsewhere
+              const b = this._bit(env);
+              const fling = i >= 4 ? dir * (4 + Math.random() * 5) * slip : side * (1.5 + Math.random() * 3);
               this._tuft(app.px + cH * side - sH * back, 0.15, app.pz - sH * side - cH * back,
-                sH * spd * 0.25 + cH * side * (1.5 + Math.random() * 3), 3.2 + Math.random() * 3.6 + sNorm * 2.2, cH * spd * 0.25 - sH * side * (1.5 + Math.random() * 3),
-                hex, 0.8 + Math.random() * 0.9);
+                sH * spd * carry + cH * fling, 3.4 + Math.random() * 3.8 + sNorm * 2.6, cH * spd * carry - sH * fling,
+                b[1], (b[0] ? 0.8 : 0.95) + Math.random() * 0.9, b[0]);
             }
           }
           // Wheel ruts in the grass.
@@ -170,11 +219,15 @@
       },
 
       _tick(dt) {
-        if (!this.mesh || !this.mesh.visible) return;
+        if (!this.mesh) return;
+        if (this.mesh.visible) this._tickPool(dt, this.mesh, this.parts, this.N);
+        if (this.clods.visible) this._tickPool(dt, this.clods, this.cparts, this.CN);
+      },
+      _tickPool(dt, mesh, parts, N) {
         let alive = 0;
         const m = this._m;
-        for (let i = 0; i < this.N; i++) {
-          const p = this.parts[i];
+        for (let i = 0; i < N; i++) {
+          const p = parts[i];
           if (p.life <= 0) continue;
           p.life -= dt;
           p.vy -= 17 * dt;
@@ -184,15 +237,18 @@
           if (p.life <= 0 || p.y < 0.02) { p.life = 0; m.scale.setScalar(0); }
           else { alive++; m.scale.setScalar(p.s * Math.min(1, p.life * 4)); }
           m.position.set(p.x, p.y, p.z); m.rotation.set(p.rx, 0, p.rz); m.updateMatrix();
-          this.mesh.setMatrixAt(i, m.matrix);
+          mesh.setMatrixAt(i, m.matrix);
         }
-        this.mesh.instanceMatrix.needsUpdate = true;
-        if (!alive) this.mesh.visible = false;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (!alive) mesh.visible = false;
       },
 
       // Clear everything (stage change, result screens).
-      reset() {
-        this.offSec = 0; this.veilOn = 0; this._veilShown = 0; this._iceNote = 0;
+      reset(city) {
+        this.offSec = 0; this.veilOn = 0; this._veilShown = 0; this._iceNote = 0; this._wasOff = false; this._wasAir = false;
+        // desert cities (ground more red than green) throw sand
+        const c = city || app.activeCity, gh = (c && c.groundHex) || 0;
+        this._sandy = ((gh >> 16) & 255) > ((gh >> 8) & 255) + 8;
         if (this.veil) this.veil.style.opacity = 0;
         if (this.pill) this.pill.classList.remove('on');
         this._pillKey = '';
@@ -200,6 +256,8 @@
           this._m.scale.setScalar(0); this._m.updateMatrix();
           for (let i = 0; i < this.N; i++) { this.parts[i].life = 0; this.mesh.setMatrixAt(i, this._m.matrix); }
           this.mesh.instanceMatrix.needsUpdate = true; this.mesh.visible = false;
+          for (let i = 0; i < this.CN; i++) { this.cparts[i].life = 0; this.clods.setMatrixAt(i, this._m.matrix); }
+          this.clods.instanceMatrix.needsUpdate = true; this.clods.visible = false;
         }
       }
     };

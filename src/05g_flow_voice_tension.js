@@ -897,14 +897,14 @@
     // Pick a mount in the city before every stage: the chosen mount stands on the start road
     // under a slow orbit camera. Each city favours one mount (+1 heart, +40 BP at the start).
     const CITY_MOUNT_AFFINITY = {
-      'seoul-gwanghwamun': ['horse', '궁궐 광장과 옛 골목', 'Palace plazas and old lanes'],
+      'seoul-gwanghwamun': ['car', '곧게 뻗은 세종대로', 'Wide, straight Sejong-daero'],
       'busan-haeundae': ['hippo', '해변과 바다', 'Beach and open sea'],
       'tokyo-minato': ['bike', '촘촘한 좁은 골목', 'Tight narrow streets'],
       'shanghai-bund': ['car', '강변 대로 와이탄', 'Riverside Bund boulevard'],
       'paris-eiffel': ['bike', '파리 골목과 다리', 'Paris lanes and bridges'],
-      'london-westminster': ['horse', '근위 기마대의 도시', 'Home of the Household Cavalry'],
+      'london-westminster': ['bike', '골목과 다리의 도시', 'A city of lanes and bridges'],
       'nyc-manhattan': ['car', '바둑판 애비뉴', 'Grid avenues'],
-      'rome-colosseum': ['horse', '검투사의 도시', 'City of gladiators'],
+      'rome-colosseum': ['dino', '콜로세움의 야수', 'Beast of the Colosseum'],
       'san-francisco-gg': ['dino', '언덕과 큰 점프', 'Hills and big jumps'],
       'singapore-marina': ['hippo', '마리나 베이 물길', 'Marina Bay waterways'],
       'dubai-downtown': ['car', '초고속 하이웨이', 'High-speed highways'],
@@ -913,10 +913,10 @@
       'rio-copacabana': ['bike', '해변 산책로', 'Beachfront promenade'],
       'sydney-harbour': ['hippo', '시드니 하버', 'Sydney Harbour']
     };
-    const MOUNT_NAMES_EN = { car: 'Sports Roadster', bike: 'Road Bike', horse: 'Thoroughbred', hippo: 'Amphibious Hippo', dino: 'Velociraptor' };
+    const MOUNT_NAMES_EN = { car: 'Sports Roadster', bike: 'Road Bike', hippo: 'Amphibious Hippo', dino: 'Velociraptor' };
 
     const MountPick = {
-      active: false, idx: 0, ids: ['car', 'bike', 'horse', 'hippo', 'dino'], orbit: 0, onDone: null, ring: null,
+      active: false, idx: 0, ids: ['car', 'bike', 'hippo', 'dino'], orbit: 0, onDone: null, ring: null,
 
       affinity() { return CITY_MOUNT_AFFINITY[app.activeCity && app.activeCity.id] || null; },
 
@@ -1006,7 +1006,7 @@
         const mm = mountMeshes[app.mountId];
         if (mm && mm.userData.rider) {
           const rUd = mm.userData.rider.userData;
-          rUd.bouncePivot.rotation.set({ bike: 0.32, horse: 0.26, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12, 0, 0);
+          rUd.bouncePivot.rotation.set({ bike: 0.32, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12, 0, 0);
           rUd.bouncePivot.position.y = 0;
           updateRiderLimbs(mm.userData.rider, false);
         }
@@ -1030,7 +1030,7 @@
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
         const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
         app.affinityMatch = !!match;
-        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts();
+        app.maxHearts = GameMode.hearts(m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts(), app.activeCity);
         app.hearts = app.maxHearts;
         app.boostGauge = match ? 40 : 16;
         renderTopRightHearts();
@@ -1073,6 +1073,8 @@
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
+        // A new tour starts by choosing the difficulty.
+        if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
         if (!Story.seen('opening')) { Story.playOnce('opening', () => launchDiveIntoCity()); return; }
         await launchDiveIntoCity();
       },

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'globerun-hersoft-a52fa393e3';
+const CACHE_NAME = 'globerun-hersoft-e8b0eb79e1';
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -143,7 +143,6 @@ const CORE_ASSETS = [
   "./assets/monsters/mount_bike.glb",
   "./assets/monsters/mount_dino.glb",
   "./assets/monsters/mount_hippo.glb",
-  "./assets/monsters/mount_horse.glb",
   "./assets/monsters/player_car.glb",
   "./assets/sfx/break_0.mp3",
   "./assets/sfx/car_impact_0.mp3",

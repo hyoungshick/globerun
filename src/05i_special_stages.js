@@ -675,7 +675,7 @@
         // the end. Straight lines over the walls are its advantage; dashes and clean driving are
         // yours, so the gap is whatever you make of it.
         const cruise = ref * CRUISE_SPEED_MULT;
-        let want = cruise * (0.92 + 0.14 * Math.min(1, elapsed / app.stageMaxSec));
+        let want = cruise * (0.92 + 0.14 * Math.min(1, elapsed / app.stageMaxSec)) * GameMode.cur().titan;
         // It never lets you get far away (it is always in the mirror), but it does not pile onto you.
         if (d > 90) want *= 1.3; else if (d > 55) want *= 1.16; else if (d < 16) want *= 0.9;
         if (elapsed < 1.0) want = 0;  // head start

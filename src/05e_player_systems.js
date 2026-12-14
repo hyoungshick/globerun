@@ -233,15 +233,9 @@
       },
       bike: {
         icon: '👻', cd: 13, ko: '고스트 위브', en: 'Ghost Weave',
-        descKo: '3초간 차량을 통과하고 스침 BP 2배', descEn: 'Phase through traffic for 3s, double slipstream BP',
+        descKo: '3초간 차량과 지뢰를 통과하고 스침 BP 2배', descEn: 'Phase through traffic and mines for 3s, double slipstream BP',
         passiveKo: '공중 2단 점프, 좁은 골목 지름길 통과', passiveEn: 'Air double-jump, fits through alley shortcuts',
         statKo: '속도 ★★★  체력 ★★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★★  Agility ★★★★★'
-      },
-      horse: {
-        icon: '🌠', cd: 9, ko: '천마 낙하', en: 'Sky Strike',
-        descKo: '하늘 높이 뛰어올라 내리찍기, 착지 충격파로 몬스터 기절', descEn: 'Leaps high and slams down; the landing shockwave stuns the monster',
-        passiveKo: '도로 밖 감속 없음, 점프가 가장 멀리 감', passiveEn: 'No off-road slowdown, longest jumps',
-        statKo: '속도 ★★★★  체력 ★★★  회피 ★★★★', statEn: 'Speed ★★★★  Armor ★★★  Agility ★★★★'
       },
       hippo: {
         icon: '🛡️', cd: 15, ko: '불도저 돌진', en: 'Bulldozer',
@@ -252,8 +246,8 @@
       dino: {
         icon: '🦖', cd: 16, ko: '공룡 포효', en: 'Dino Roar',
         descKo: '포효로 앞 차량을 날리고 근처 몬스터를 1.5초 기절', descEn: 'Roar blasts traffic ahead and stuns a nearby boss for 1.5s',
-        passiveKo: '하트 5개, 높은 점프, 묵직한 박치기', passiveEn: '5 hearts, high jumps, heavy rams',
-        statKo: '속도 ★★★  체력 ★★★★★  회피 ★★★', statEn: 'Speed ★★★  Armor ★★★★★  Agility ★★★'
+        passiveKo: '가장 높고 먼 점프, 도로 밖 감속 없음, 묵직한 박치기', passiveEn: 'Highest and longest jumps, no off-road slowdown, heavy rams',
+        statKo: '속도 ★★★  체력 ★★★★  회피 ★★★', statEn: 'Speed ★★★  Armor ★★★★  Agility ★★★'
       }
     };
 
@@ -351,16 +345,6 @@
             this.weaveId = (this.weaveId || 0) + 1;
             this._setGhost(true);
             SfxBank.play('forcefield_0', { gain: 0.45, rate: 1.5 });
-            break;
-          case 'horse':
-            PhysicsArena.vy = (m.jumpVel || 14) * 1.35;
-            PhysicsArena.grounded = false;
-            app.speed = Math.min(m.boostKmh * KMH_TO_MPS, Math.abs(app.speed) + 9);
-            PhysicsArena.vx = fx * app.speed; PhysicsArena.vz = fz * app.speed;
-            app.boostTimer = Math.max(app.boostTimer, 0.9);
-            FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfde68a, 6);
-            SoundStudio.playJumpSpring();
-            this.leapArmed = 1;
             break;
           case 'hippo':
             this.bulldozeTimer = Parts.core('hippo') >= 1 ? 4.0 : 3.0;
@@ -479,19 +463,6 @@
         if (this.perfectT > 0) this.perfectT = Math.max(0, this.perfectT - dt);
         this._apexCue();
         if (this.ramTimer > 0) this.ramTimer -= dt;
-        // Horse core II: the leap lands with a shockwave that slows a nearby monster.
-        if (this.leapArmed === 1 && !PhysicsArena.grounded) this.leapArmed = 2;
-        else if (this.leapArmed === 2 && PhysicsArena.grounded) {
-          this.leapArmed = 0;
-          const big = Parts.core('horse') >= 2;
-          FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfacc15, big ? 20 : 14);
-          FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.5);
-          const b = world.boss;
-          if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < (big ? 40 : 28)) {
-            b.stunTimer = Math.max(b.stunTimer || 0, Parts.core('horse') >= 1 ? 1.6 : 1.1);
-            FXPool.addFloatingText(app.lang === 'en' ? '🌠 SHOCKWAVE!' : '🌠 착지 충격파!', '#fde047');
-          }
-        }
         if (this.bulldozeTimer > 0) {
           this.bulldozeTimer -= dt;
           if (Math.random() < 0.6) FXPool.spawnDriftPuff(app.px, 0.4, app.pz, 0xa855f7);
@@ -542,7 +513,7 @@
 
       reset() { this.tier = 0; this.sputterT = 0; this.sputterCd = 4; this._lastTier = 0; this.pullDir = Math.random() < 0.5 ? -1 : 1; this._badge(); },
 
-      isAnimal() { return app.mountId === 'horse' || app.mountId === 'hippo' || app.mountId === 'dino'; },
+      isAnimal() { return app.mountId === 'hippo' || app.mountId === 'dino'; },
 
       update(dt) {
         const lost = 1 - app.hearts / Math.max(1, app.maxHearts);

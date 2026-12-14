@@ -71,6 +71,8 @@ def new_page(b):
     ctx = b.new_context(**VIEW)
     # Story cutscenes are tested on their own; mark them seen so the flow is not blocked.
     ctx.add_init_script("localStorage.setItem('globerun_story_v1', JSON.stringify({opening:1,rings:1,grandprix:1,escape:1,escape_after:1,final:1,ending:1}))")
+    # The difficulty card at the start of a tour is tested in tools/qa/game_mode.py.
+    ctx.add_init_script("if (!localStorage.getItem('globerun_mode_v1')) localStorage.setItem('globerun_mode_v1', JSON.stringify({id:'normal',picked:true,tourMin:null,cleared:{easy:0,normal:0,hard:0}}))")
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: report['errors'].append('pageerror: ' + str(e)[:200]))
     pg.on('console', lambda m: (m.type == 'error' and not any(n in m.text for n in NOISE)) and report['errors'].append('console: ' + m.text[:200]))

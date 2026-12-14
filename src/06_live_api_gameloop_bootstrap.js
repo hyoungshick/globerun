@@ -125,7 +125,8 @@
       } catch (e) {}
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
-      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 } };
+      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
+      GameMode.newGame();
       if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
@@ -234,6 +235,7 @@
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
       if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '기술 트레이닝';
+      if (typeof GameMode !== 'undefined') GameMode.syncUI();
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
@@ -626,6 +628,8 @@
       const qb = document.getElementById('optQuitBtn');
       if (qb) { qb.classList.toggle('hidden', app.mode !== 'globe' || !isNativeApp()); qb.textContent = app.lang === 'en' ? '🚪 QUIT GAME' : '🚪 게임 종료'; }
       if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
+      // Difficulty can be changed on the globe, not in the middle of a stage.
+      { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
       document.getElementById('optionsModal').classList.remove('hidden');
     }
@@ -759,6 +763,7 @@
       let el = document.getElementById('endingThanks');
       if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
       el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`
+        + (GameMode.endingLine() ? `<em class="ending-mode">${GameMode.endingLine()}</em>` : '')
         + `<div class="ending-actions"><button type="button" id="endTitleBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'TITLE' : '처음 화면으로'}</button>`
         + (isNativeApp() ? `<button type="button" id="endExitBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'QUIT' : '게임 종료'}</button>` : '') + `</div>`;
       el.querySelector('#endTitleBtn').addEventListener('click', () => location.reload());
@@ -866,6 +871,7 @@
         // The final battle ends the tour; clearing the last regular city leads to it instead.
         if (app.activeCity && app.activeCity.isFinal) {
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
+          GameMode.onTourCleared();
           Story.playOnce('ending', openGrandEndingCreditsModal);
           return;
         }
@@ -961,6 +967,7 @@
       }
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       RetryCushion.won(app.activeCity.id);
+      GameMode.noteWin();
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
@@ -1234,7 +1241,7 @@
       const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
       const cityMatch = !!(affM && affM[0] === app.mountId);
       const perkHearts = (typeof SpecialStages !== 'undefined' && app.activeCity && !app.activeCity.isTutorial) ? (SpecialStages.perks().hearts || 0) : 0;
-      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0);
+      app.maxHearts = GameMode.hearts(m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0), app.activeCity);
       app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
@@ -1257,9 +1264,12 @@
       // Onboarding: the first four regular cities give a few extra seconds (8, 6, 4, 2), so new players
       // learn to chase at full speed instead of being slowed down. Retries after a loss add 3 s each (max 3).
       if (app.activeCity && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial && !app.activeCity.stageSec) {
-        const st = app.currentStageStep || 0, n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
+        // The step is counted here: app.currentStageStep is only set later in the city build, so
+        // reading it gave the previous stage's value (and +8 s on the first stage after every app start).
+        const st = countClearedWorldRegions(), n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
         app.stageMaxSec += Math.max(0, 8 - 2 * st) + 3 * Math.min(3, n);
       }
+      app.stageMaxSec = GameMode.seconds(app.stageMaxSec, app.activeCity);
       if (app.activeCity && app.activeCity.isFinal && typeof RetryCushion !== 'undefined') app.stageMaxSec += 5 * Math.min(3, RetryCushion.streak[app.activeCity.id] || 0);
       app.timeLeft = app.stageMaxSec;
       // Reward from a cleared bonus stage applies to the next real stage.
@@ -2741,8 +2751,6 @@
             mountMeshes.car.userData.superFlameMat.opacity = Math.abs(Math.sin(revPhase * 12));
             playerRoot.rotation.z = Math.sin(revPhase * 28) * 0.045; // V8 chassis torque rock!
             mountMeshes.car.userData.wheelSpins.forEach((ws) => { ws.rotation.x += rawDt * 26; });
-          } else if (app.mountId === 'horse') {
-            playerRoot.rotation.x = -Math.abs(Math.sin(revPhase * 3.5)) * 0.28; // Stallion rearing!
           } else if (app.mountId === 'dino' && mountMeshes.dino) {
             mountMeshes.dino.userData.dJawPivot.rotation.x = 0.55; // Raptor roaring!
           } else if (app.mountId === 'hippo' && mountMeshes.hippo) {
@@ -3785,24 +3793,6 @@
         b.userData.crank.rotation.x = b.userData.pedalA;
         if (isDashing) { roll += Math.sin(nowSec * 18) * 0.16; bobY += 0.12; }
         roll += steer * 0.22 * Math.min(1, kmh / 25);
-      } else if (app.mountId === 'horse') {
-        const h = mountMeshes.horse;
-        if (Math.abs(app.speed) > 0.4) {
-          h.userData.phase += (5.2 + Math.abs(app.speed) * 0.36) * dt;
-          const ph = h.userData.phase;
-          if (!inWaterSurface) bobY += Math.abs(Math.sin(ph)) * 0.14 * moveFactor;
-          pitch += Math.cos(ph) * 0.045 * moveFactor - (PhysicsArena.actionAnimTimer > 0 ? 0.32 : 0);
-          const offs = [0, Math.PI, Math.PI * 0.5, Math.PI * 1.5];
-          h.userData.legs.forEach((lg, idx) => {
-            const sw = Math.sin(ph + offs[idx]) * 0.58 * moveFactor;
-            lg.hip.rotation.x = sw; lg.low.rotation.x = Math.max(0, -sw * 0.85);
-          });
-          const beat = Math.floor(ph / (Math.PI * 0.5)) % 4;
-          if (beat !== h.userData.lastBeat && (beat === 0 || beat === 2) && PhysicsArena.grounded) {
-            h.userData.lastBeat = beat;
-            if (app.phase !== 'warning') SoundStudio.playFootstep('horse', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
-          }
-        }
       } else if (app.mountId === 'hippo') {
         const hp = mountMeshes.hippo;
         if (Math.abs(app.speed) > 0.4) {
@@ -3860,11 +3850,10 @@
         const dizzyWobble = (app.hearts <= 1.0) ? Math.sin(nowSec * 12.0) * 0.18 : 0;
         rUd.bouncePivot.scale.set(bs * (1 + sq * 0.55), bs * (1 - sq * 0.75), bs * (1 + sq * 0.55));
         rUd.bouncePivot.rotation.z = -steer * 0.18 + dizzyWobble;
-        // Riding posture: lean into the ride (more on the bike and horse, more with speed);
-        // the horse rider posts up and down with the gallop.
-        const leanBase = { bike: 0.32, horse: 0.26, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12;
+        // Riding posture: lean into the ride (more on the bike, more with speed).
+        const leanBase = { bike: 0.32, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12;
         rUd.bouncePivot.rotation.x = leanBase + Math.min(0.22, kmh / 600) * (app.mountId === 'car' ? 0.2 : 1);
-        rUd.bouncePivot.position.y = (app.mountId === 'horse' && PhysicsArena.grounded) ? Math.abs(Math.sin(nowSec * 7.5)) * 0.12 * moveFactor : 0;
+        rUd.bouncePivot.position.y = 0;
 
         const cheer = (isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
         rUd.act = {
@@ -4151,6 +4140,8 @@
       });
 
       document.getElementById('garageBtn').addEventListener('click', () => StarShop.open());
+      document.getElementById('optModeBtn').addEventListener('click', () => GameMode.cycle());
+      GameMode.syncUI();
       document.getElementById('posterGarageBtn').addEventListener('click', () => {
         // From the result card: back to the globe, then straight into the garage.
         document.getElementById('modalGlobeBtn').click();

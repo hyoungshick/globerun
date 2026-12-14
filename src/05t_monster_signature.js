@@ -257,7 +257,7 @@
         const c = app.activeCity, n0 = c ? (this.streak[c.id] || 0) : 0;
         if (!n0 || c.isTutorial || c.isBonus) return d;
         // Early cities forgive faster: new players should not get stuck on their first monsters.
-        const n = (app.currentStageStep || 0) < 4 ? n0 * 1.5 : n0;
+        const n = ((app.currentStageStep || 0) < 4 ? n0 * 1.5 : n0) * GameMode.cur().cushion;
         return Object.assign({}, d, {
           bossHpMult: d.bossHpMult * (1 - 0.06 * n),
           bossMoveCd: d.bossMoveCd * (1 + 0.1 * n),

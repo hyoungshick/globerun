@@ -18,8 +18,11 @@
       ],
       // The last fight is meant to be the hardest in the game. After each loss in a row it eases a
       // little (up to three times): less HP and longer breaths between attacks.
-      _ease() { const c = app.activeCity, n = (typeof RetryCushion !== 'undefined' && c) ? (RetryCushion.streak[c.id] || 0) : 0; return Math.min(3, n); },
-      _hp(i) { return Math.round(this.FORMS[i].hp * (1 - 0.08 * this._ease())); },
+      _ease() { const c = app.activeCity, n = (typeof RetryCushion !== 'undefined' && c) ? (RetryCushion.streak[c.id] || 0) : 0; return Math.min(3, n) * GameMode.cur().cushion; },
+      _hp(i) { return Math.round(this.FORMS[i].hp * GameMode.cur().finalHp * (1 - 0.08 * this._ease())); },
+      // The boss paces itself by what you ride, but only up to a point: fully matching the fast
+      // car made it the hardest ride here (the same arena, with everything quicker).
+      _ref() { const own = MOUNTS[app.mountId].maxKmh; return Math.min(own, own * 0.5 + 83) * KMH_TO_MPS; },
 
       // ---------------------------------------------------------------- standoff
       // quick: a retry skips the cut and goes straight to the count.
@@ -847,7 +850,7 @@
               this._shardBurst(k.x, 1.2, k.z, k.fall ? 9 : 6, 15, 0.8, 0, 0, this.form === 2);
               FXPool.spawnShockwave(k.x, 0.2, k.z, k.fall ? 0x818cf8 : 0x7dd3fc, k.r * 1.3);
               if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_' + (i % 3), { gain: 0.35, rate: 1.1 });
-              if (Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5 && this._hurt(0.5, k.x, k.z, 12, 'spikes')) {
+              if (!MountSkills.ghosting() && Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5 && this._hurt(0.5, k.x, k.z, 12, 'spikes')) {
                 app.speed *= 0.5; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.7);
               }
               if (Math.hypot(app.px - k.x, app.pz - k.z) < 40) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.3);
@@ -929,7 +932,7 @@
         const fighting = app.phase === 'chase';
         // First moment of the fight: the one rule, in Echo's voice.
         if (fighting && !this._ramSaid) { this._ramSaid = true; HQVoice.say('duel_ram', { prio: 2, cd: 0, maxDelay: 1500 }); }
-        const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
+        const ref = this._ref();
         const dxp = app.px - b.x, dzp = app.pz - b.z, d = Math.hypot(dxp, dzp) || 1;
         const hr = b.hitR;
         const toYaw = Math.atan2(dxp, dzp);
@@ -1128,7 +1131,8 @@
           m.crystal.rotation.y += dt * 2;
           m.ring.material.opacity = armed ? 0.45 + 0.45 * Math.abs(Math.sin(m.t * 9)) : 0.25;
           if (m.t > 11) { this._popMine(i, true); continue; }
-          if (armed && app.py < 1.5 && Math.hypot(app.px - m.x, app.pz - m.z) < 2.2 + pR) {
+          // The bike's Ghost Weave slips through mines and ground spikes, as it does through traffic.
+          if (armed && !MountSkills.ghosting() && app.py < 1.5 && Math.hypot(app.px - m.x, app.pz - m.z) < 2.2 + pR) {
             if (this._hurt(0.4, m.x, m.z, 10, 'mine')) { app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9); }
             this._popMine(i, true);
           }
@@ -1140,7 +1144,7 @@
       _updateCar(b, dt) {
         this._hud();
         const now = performance.now() * 0.001, en = app.lang === 'en';
-        const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS, cruise = ref * CRUISE_SPEED_MULT;
+        const ref = this._ref(), cruise = ref * CRUISE_SPEED_MULT;
         const fighting = app.phase === 'chase';
         const dxp = app.px - b.x, dzp = app.pz - b.z, d = Math.hypot(dxp, dzp) || 1;
         b.hitR = this._contactR(b, app.px, app.pz);
@@ -1240,7 +1244,7 @@
 
       _toStalk(F) {
         this.state = 'stalk'; this.openBonus = false;
-        this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease());
+        this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease()) * GameMode.cur().finalGap;
       },
 
       _startLunge(b, aimSec) {

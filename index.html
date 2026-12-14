@@ -450,6 +450,24 @@
     #garageBtn { position: relative; }
     #garageBtn.garage-new::after { content: 'NEW'; position: absolute; top: 3px; right: 3px; padding: 1px 6px; border-radius: 999px; background: #ef4444; color: #fff; font: 900 10px/1.4 'Black Han Sans', sans-serif; box-shadow: 0 2px 0 #7f1d1d; animation: garageNew 0.9s ease-in-out infinite alternate; }
     @keyframes garageNew { from { transform: scale(1); } to { transform: scale(1.15); } }
+    /* Difficulty choice at the start of a tour. */
+    #modeModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); }
+    #modeModal.hidden { display: none; }
+    #modeModal .gm-box { width: min(640px, 95vw); max-height: 94vh; overflow-y: auto; padding: 14px 16px; color: #fef3c7; text-align: center; }
+    #modeModal .gm-title { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 24px; margin-bottom: 10px; }
+    #modeModal .gm-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    #modeModal .gm-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px 8px; border-radius: 16px; background: rgba(0,0,0,0.3); border: 3px solid rgba(255,255,255,0.12); color: #fef3c7; cursor: pointer; transition: transform .12s; }
+    #modeModal .gm-card:active { transform: scale(0.97); }
+    #modeModal .gm-card.on { border-color: var(--gm); box-shadow: 0 0 0 3px rgba(255,255,255,0.08), 0 0 18px -4px var(--gm); }
+    #modeModal .gm-card b { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 20px; color: var(--gm); }
+    #modeModal .gm-icon { font-size: 30px; line-height: 1; }
+    #modeModal .gm-sub { font-size: 12px; font-weight: 800; line-height: 1.35; color: #fde68a; word-break: keep-all; }
+    #modeModal .gm-done { font-size: 11px; font-weight: 900; color: #fde047; min-height: 15px; }
+    #modeModal .gm-note { font-size: 11px; font-weight: 800; color: #cbd5e1; margin-top: 8px; }
+    body.short-h #modeModal .gm-title { font-size: 20px; margin-bottom: 6px; }
+    body.short-h #modeModal .gm-icon { font-size: 24px; }
+    @media (max-width: 480px) { #modeModal .gm-row { grid-template-columns: 1fr; } }
+    #endingThanks .ending-mode { display: block; font-style: normal; font-weight: 900; font-size: 14px; color: #fde047; margin-top: 6px; }
     /* City chips: no visible scrollbar; the arrows and swipe scroll the row. */
     #cityChipsRow { scrollbar-width: none; }
     #cityChipsRow::-webkit-scrollbar { display: none; }
@@ -970,6 +988,7 @@
           <span class="icon-pop">💠</span>
           <span id="worldTourCountText">0 / 15</span>
         </button>
+        <span id="lobbyModeTag" class="hidden wood-subslot rounded-full px-2.5 py-1.5 text-xs font-arcade border border-white/20"></span>
 
         <button id="cloudLoginBtn" type="button" class="hidden wood-subslot rounded-full h-9 px-3 flex items-center text-xs font-black text-sky-100 border border-sky-300/50 hover:brightness-110"
                 data-tip-ko="구글 로그인: 어느 기기에서든 이어서 플레이" data-tip-en="Google sign-in: continue on any device">
@@ -1091,20 +1110,6 @@
           </div>
         </button>
 
-        <button id="pickMount-horse" data-mount="horse" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
-                data-tip-ko="🐎 경주마 (❤️×4): 좁은 지름길 통과 · 초장거리 롱점프 · 오프로드 감속 없음"
-                data-tip-en="🐎 Stallion (❤️×4): Narrow Shortcut Access · Long-Jump · Zero Off-Road Penalty">
-          <div class="flex items-center justify-between">
-            <span class="text-2xl sm:text-3xl icon-pop">🐎</span>
-            <span id="mName-horse" class="font-ko-title text-xs">경주마</span>
-          </div>
-          <div class="text-[10px] tracking-tighter my-0.5">❤️❤️❤️❤️</div>
-          <div class="space-y-1 w-full">
-            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">⚡</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-blue" style="width:85%"></div></div></div>
-            <div class="flex items-center gap-1"><span class="text-[10px] icon-pop">💥</span><div class="bar-trough h-2 flex-1"><div class="h-full bar-fill-green" style="width:78%"></div></div></div>
-          </div>
-        </button>
-
         <button id="pickMount-hippo" data-mount="hippo" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
                 data-tip-ko="🦛 수륙양용 하마 (❤️×5): 깊은 강·바다 고속 수영 · 착지 광역 충격파!"
                 data-tip-en="🦛 Amphibious Hippo (❤️×5): 5 Hearts Tank · Deep Water Swim · Heavy Landing Shockwave!">
@@ -1218,6 +1223,13 @@
           <div id="shopCore"></div>
         </div>
       </div>
+    </div>
+  </div>
+  <div id="modeModal" class="hidden">
+    <div class="gm-box wood-panel rounded-3xl">
+      <div class="gm-title" data-gm-title>난이도 선택</div>
+      <div class="gm-row" data-gm-row></div>
+      <div class="gm-note" data-gm-note></div>
     </div>
   </div>
   <div id="conquestModal" class="hidden">
@@ -1531,6 +1543,10 @@
           <span id="optCamLabel" class="font-arcade text-xs text-amber-100" data-en="🎥 CAMERA" data-ko="🎥 카메라">🎥 카메라</span>
           <button id="optCamBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">3D</button>
         </div>
+        <div id="optModeRow" class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span class="font-arcade text-xs text-amber-100" data-en="🎚 DIFFICULTY" data-ko="🎚 난이도">🎚 난이도</span>
+          <button id="optModeBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">보통</button>
+        </div>
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100" data-en="🦶 AUTO GAS" data-ko="🦶 자동 가속">🦶 자동 가속</span>
           <button id="optAutoGasBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">OFF</button>
@@ -1699,7 +1715,7 @@
         </div>
 
         <div class="pt-4 space-y-2">
-          <div class="text-2xl">🏆 🌟 🏎️ 🚲 🐎 🦛 🦖 🌟 🏆</div>
+          <div class="text-2xl">🏆 🌟 🏎️ 🚲 🦛 🦖 🌟 🏆</div>
           <div class="font-luxury font-black text-xl sm:text-2xl text-amber-300 tracking-widest">THANK YOU FOR PLAYING!</div>
           <div class="text-xs font-arcade text-amber-200/80">© HERSOFT · Hyoungshick Kim · All Rights Reserved</div>
         </div>
@@ -1820,7 +1836,7 @@
         best: '최고기록',
         play: 'START',
         searchPh: '도시 검색 (서울, 파리...)',
-        mounts: { car: '오픈카', bike: '자전거', horse: '경주마', hippo: '하마', dino: '공룡' },
+        mounts: { car: '오픈카', bike: '자전거', hippo: '하마', dino: '공룡' },
         options: '옵션',
         resume: '계속하기',
         restart: '재시작',
@@ -1863,7 +1879,7 @@
         best: 'BEST',
         play: 'START',
         searchPh: 'Search city...',
-        mounts: { car: 'ROADSTER', bike: 'CYCLE', horse: 'STALLION', hippo: 'HIPPO', dino: 'RAPTOR' },
+        mounts: { car: 'ROADSTER', bike: 'CYCLE', hippo: 'HIPPO', dino: 'RAPTOR' },
         options: 'OPTIONS',
         resume: 'RESUME',
         restart: 'RESTART',
@@ -2218,15 +2234,6 @@
         offroadMult: 0.78, shallowWaterMult: 0.70, waterSinkY: -0.52, dashTurnMult: 1.48,
         camHeight: 2.20, camDist: 4.5, lookY: 1.45, pov: { y: 2.20, z: 0.25 }
       },
-      horse: {
-        id: 'horse', name: '서러브레드 말', emoji: '🐎',
-        maxHearts: 4, massFactor: 1.08, gripFactor: 1.12, maxAirJumps: 0, radius: 1.16,
-        maxKmh: 166, boostKmh: 214, superBoostKmh: 326, warpKmh: 348, isSmallMount: true,
-        accel: 4.05, brake: 13.0, turnRate: 3.05,
-        jumpVel: 14.0, jumpForwardBoost: 8.4,
-        offroadMult: 1.05, shallowWaterMult: 0.82, waterSinkY: -0.78, dashTurnMult: 1.26,
-        camHeight: 2.95, camDist: 5.6, lookY: 1.95, pov: { y: 2.84, z: 0.36 }
-      },
       hippo: {
         id: 'hippo', name: '수륙양용 하마', emoji: '🦛',
         maxHearts: 5, massFactor: 1.45, gripFactor: 1.04, maxAirJumps: 0, radius: 1.46,
@@ -2234,16 +2241,16 @@
         accel: 3.85, brake: 12.0, turnRate: 2.82,
         jumpVel: 11.8, jumpForwardBoost: 2.8,
         offroadMult: 1.02, shallowWaterMult: 1.55, waterSinkY: -1.12, dashTurnMult: 1.22,
-        camHeight: 2.75, camDist: 5.8, lookY: 1.70, pov: { y: 2.42, z: 0.40 }
+        camHeight: 2.7, camDist: 5.4, lookY: 1.70, pov: { y: 2.42, z: 0.40 }
       },
       dino: {
         id: 'dino', name: '벨로시 공룡', emoji: '🦖',
         maxHearts: 4, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
         maxKmh: 164, boostKmh: 210, superBoostKmh: 328, warpKmh: 348, isSmallMount: false,
         accel: 3.98, brake: 12.5, turnRate: 2.90,
-        jumpVel: 14.8, jumpForwardBoost: 5.6,
+        jumpVel: 14.8, jumpForwardBoost: 7.2,
         offroadMult: 1.03, shallowWaterMult: 0.84, waterSinkY: -0.88, dashTurnMult: 1.24,
-        camHeight: 4.18, camDist: 7.6, lookY: 2.78, pov: { y: 4.15, z: 0.50 }
+        camHeight: 4.15, camDist: 6.2, lookY: 2.7, pov: { y: 4.15, z: 0.50 }
       }
     };
 
@@ -2781,20 +2788,6 @@
             ns.start(st); ns.stop(st + 0.024);
           }
           this.playTrafficWhoosh();
-        } else if (mountId === 'horse') {
-          // Majestic Stallion Whinny + Breath Snort + Double Hoof Stamp!
-          this.playVoiceOrBoost('horse');
-          const snort = this.ctx.createBufferSource(); snort.buffer = this.noiseBuf;
-          const sf = this.ctx.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 680; sf.Q.value = 2.2;
-          const sg = this.ctx.createGain(); sg.gain.setValueAtTime(0.24, t + 0.55); sg.gain.exponentialRampToValueAtTime(0.001, t + 0.82);
-          snort.connect(sf).connect(sg).connect(this.sfxGain);
-          snort.start(t + 0.55); snort.stop(t + 0.85);
-          setTimeout(() => this.playFootstep('horse', false, false, true), 350);
-          setTimeout(() => this.playFootstep('horse', false, false, false), 520);
-        } else if (mountId === 'hippo') {
-          // Deep Sub-Bass Amphibious Bellow + Twin Water-Geyser Blast!
-          this.playVoiceOrBoost('hippo');
-          this.playSplash();
         } else if (mountId === 'dino') {
           // Ferocious Multi-Formant Jurassic Predator Roar + Heavy Earth Stomp!
           this.playVoiceOrBoost('dino');
@@ -3685,29 +3678,7 @@
           th.start(t); th.stop(t + 0.14);
           return;
         }
-        if (mountId === 'horse') {
-          // Authentic 2-strike galloping hoof clop (`따-그닥!` heel-strike + iron-shoe ring + gravel/turf grit)!
-          [0.0, 0.019].forEach((off, strikeIdx) => {
-            const clop = this.ctx.createBufferSource(); clop.buffer = this.whiteBuf;
-            const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
-            const baseHz = onTurf ? (alt ? 510 : 430) : (isGravel ? (alt ? 1580 : 1320) : (alt ? 1280 : 980));
-            bp.frequency.value = baseHz * (strikeIdx === 1 ? 1.32 : 1.0);
-            bp.Q.value = onTurf ? 2.8 : (isGravel ? 3.6 : 6.8);
-            const g = this.ctx.createGain();
-            g.gain.setValueAtTime((onTurf ? 0.22 : 0.30) * (strikeIdx === 0 ? 0.72 : 1.0), t + off);
-            g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.048);
-            clop.connect(bp).connect(g).connect(this.sfxGain);
-            clop.start(t + off); clop.stop(t + off + 0.055);
-          });
-          // Hollow hoof-cup body resonance
-          const cup = this.ctx.createOscillator(); cup.type = 'triangle';
-          cup.frequency.setValueAtTime(alt ? 740 : 610, t + 0.015);
-          cup.frequency.exponentialRampToValueAtTime(260, t + 0.058);
-          const cg = this.ctx.createGain(); cg.gain.setValueAtTime(onTurf ? 0.08 : 0.14, t + 0.015); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.062);
-          cup.connect(cg).connect(this.sfxGain);
-          cup.start(t + 0.015); cup.stop(t + 0.068);
-          if (isGravel) this.playGravelPebblePing();
-        } else if (mountId === 'hippo') {
+        if (mountId === 'hippo') {
           // Heavy amphibious pachyderm thud + leathery pad slap (`쿵! 퍽!`)!
           const sub = this.ctx.createOscillator(); sub.type = 'sine';
           sub.frequency.setValueAtTime(alt ? 112 : 96, t); sub.frequency.exponentialRampToValueAtTime(28, t + 0.16);
@@ -3760,29 +3731,6 @@
             const g = this.ctx.createGain(); g.gain.setValueAtTime(0.10 / (hIdx + 1), t); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.28);
             o.connect(g).connect(this.sfxGain);
             o.start(t); o.stop(t + 0.30);
-          });
-        } else if (mountId === 'horse') {
-          const osc = this.ctx.createOscillator(); osc.type = 'sawtooth';
-          const vib = this.ctx.createOscillator(); vib.frequency.value = 17.5;
-          const vg = this.ctx.createGain(); vg.gain.value = 48;
-          vib.connect(vg).connect(osc.frequency);
-          osc.frequency.setValueAtTime(520, t);
-          osc.frequency.exponentialRampToValueAtTime(1020, t + 0.14);
-          osc.frequency.exponentialRampToValueAtTime(380, t + 0.58);
-          const form1 = this.ctx.createBiquadFilter(); form1.type = 'bandpass'; form1.frequency.value = 1480; form1.Q.value = 3.2;
-          const g = this.ctx.createGain(); g.gain.setValueAtTime(0.24, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
-          osc.connect(form1).connect(g).connect(this.sfxGain);
-          vib.start(t); osc.start(t); vib.stop(t + 0.64); osc.stop(t + 0.64);
-        } else if (mountId === 'hippo') {
-          [0, 0.20].forEach((off, idx) => {
-            const o = this.ctx.createOscillator(); o.type = 'sawtooth';
-            o.frequency.setValueAtTime(idx === 0 ? 108 : 92, t + off);
-            o.frequency.exponentialRampToValueAtTime(48, t + off + 0.20);
-            const sh = this.ctx.createWaveShaper(); sh.curve = this._makeWarmDriveCurve(3.6);
-            const flt = this.ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 360; flt.Q.value = 3.8;
-            const g = this.ctx.createGain(); g.gain.setValueAtTime(0.34, t + off); g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.22);
-            o.connect(sh).connect(flt).connect(g).connect(this.sfxGain);
-            o.start(t + off); o.stop(t + off + 0.24);
           });
         } else if (mountId === 'dino') {
           this.playDinoRoarWave();
@@ -4641,9 +4589,11 @@
         titan_core: { file: 'titan_core.glb', len: 4.6, y0: 0.02 },   // the Titan's heart, the final duel's second form
         player_car: { file: 'player_car.glb', len: 3.8, y0: 0.06 },
         mount_bike: { file: 'mount_bike.glb', len: 1.75, y0: 0.5 },
-        mount_horse: { file: 'mount_horse.glb', len: 2.5, y0: 1.0, rotY: 0, zOff: 0.23 },
         mount_hippo: { file: 'mount_hippo.glb', len: 2.8, y0: 0.35, rotY: 0 },
         mount_dino: { file: 'mount_dino.glb', len: 3.7, y0: 1.2, rotY: 0, zOff: -0.55 },
+        // One leg each; the gait pivots carry a copy per leg (y0 is the sole, measured from the pivot).
+        leg_hippo: { file: 'leg_hippo.glb', height: 0.98, y0: -0.76, rotY: 0 },
+        leg_dino: { file: 'leg_dino.glb', height: 2.42, y0: -2.14, rotY: 0, zOff: 0.06 },
         hero: { file: 'hero.glb', height: 1.5, y0: 0, rotY: 0, zOff: -0.04 }
       },
       templates: {},
@@ -4984,7 +4934,7 @@
         return grp;
       },
 
-      // Narrow Shortcut Alley Entrance Bollard Gate (`자전거·경주마 전용 작은 길목 게이트`)!
+      // Narrow Shortcut Alley Entrance Bollard Gate (`자전거 전용 작은 길목 게이트`)!
       makeNarrowShortcutGate() {
         const grp = new THREE.Group();
         const postMat = new THREE.MeshStandardMaterial({ map: Tex.hurdleStripe, roughness: 0.35 });
@@ -5814,63 +5764,6 @@
       bike.userData = { wheels: [bfw, brw], crank, hBar, basket, rider: bRider, pedalA: 0, primaryHex: 0x06b6d4 };
       bike.visible = false; group.add(bike); mountMeshes.bike = bike;
 
-      // 3. Horse
-      const horse = new THREE.Group();
-      const bay = makeGlossyMat(0x92400e);
-      const darkMane = new THREE.MeshStandardMaterial({ color: 0x291811, roughness: 0.65 });
-      const hChest = new THREE.Mesh(new THREE.SphereGeometry(0.54, 16, 14), bay); hChest.position.set(0, 1.56, 0.72);
-      const hRib = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.48, 1.36, 16).rotateX(Math.PI / 2), bay); hRib.position.set(0, 1.58, 0);
-      const hCroup = new THREE.Mesh(new THREE.SphereGeometry(0.53, 16, 14), bay); hCroup.position.set(0, 1.60, -0.74);
-      const neckP = new THREE.Group(); neckP.position.set(0, 1.78, 0.84);
-      const nLow = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.39, 0.96, 14), bay); nLow.position.set(0, 0.40, 0.24); nLow.rotation.x = 0.46;
-      const hHead = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.23, 0.68, 14).rotateX(Math.PI / 2 + 0.36), bay); hHead.position.set(0, 0.80, 0.76);
-      const blaze = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.42), makeGlossyMat(0xffffff)); blaze.position.set(0, 0.87, 0.78); blaze.rotation.x = 0.36;
-      [-0.12, 0.12].forEach((ex) => { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.22, 8), bay); ear.position.set(ex, 1.12, 0.44); neckP.add(ear); });
-      for (let m = 0; m < 5; m++) {
-        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.28, 6), darkMane);
-        tuft.position.set(0, 0.22 + m * 0.18, -0.02 + m * 0.09);
-        tuft.rotation.x = -0.65;
-        neckP.add(tuft);
-      }
-      const bridleBand = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 6, 14), makeGlossyMat(0xfacc15));
-      bridleBand.position.set(0, 0.76, 0.86); bridleBand.rotation.x = 0.4;
-      neckP.add(nLow, hHead, blaze, bridleBand);
-      const tailP = new THREE.Group(); tailP.position.set(0, 1.70, -1.22);
-      const tPlume = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.08, 10).rotateX(Math.PI - 0.25), darkMane); tPlume.position.set(0, -0.48, -0.20);
-      tailP.add(tPlume);
-      const hPad = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.14, 0.86), makeGlossyMat(0x10b981)); hPad.position.set(0, 2.00, 0.02);
-      const hSad = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.20, 0.72), leather); hSad.position.set(0, 2.10, 0);
-      [-0.48, 0.48].forEach((sx) => {
-        const stirrup = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 12), makeGlossyMat(0xfacc15));
-        stirrup.rotation.y = Math.PI / 2; stirrup.position.set(sx, 1.62, 0.04);
-        horse.add(stirrup);
-      });
-      horse.add(hChest, hRib, hCroup, neckP, tailP, hPad, hSad);
-      horse.userData.legs = [];
-      [[-0.31, 1.34, 0.74], [0.31, 1.34, 0.74], [-0.32, 1.36, -0.76], [0.32, 1.36, -0.76]].forEach(([x, y, z]) => {
-        const hip = new THREE.Group(); hip.position.set(x, y, z);
-        const up = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.10, 0.65, 10), bay); up.position.y = -0.31;
-        const low = new THREE.Group(); low.position.y = -0.63;
-        const can = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.55, 10), darkMane); can.position.y = -0.27;
-        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.14, 10), tireMat); hoof.position.y = -0.58;
-        low.add(can, hoof); hip.add(up, low); horse.add(hip);
-        horse.userData.legs.push({ hip, low });
-      });
-      const hRider = createRiderCharacter({ mascotScale: 1.00 }); hRider.position.set(0, 2.16, -0.02);
-      horse.add(hRider);
-      // Reins from the bridle back to the rider's hands.
-      const reinMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 });
-      [-0.15, 0.15].forEach((rx) => {
-        const rein = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.95, 6).rotateX(Math.PI / 2 - 0.55), reinMat);
-        rein.position.set(rx, 0.52, 0.30); neckP.add(rein);
-      });
-      setRiderAnchors(hRider, {
-        armL: _anchor(neckP, -0.15, 0.30, -0.12), armR: _anchor(neckP, 0.15, 0.30, -0.12),
-        legL: _anchor(horse, -0.48, 1.66, 0.04), legR: _anchor(horse, 0.48, 1.66, 0.04)
-      });
-      horse.userData.rider = hRider; horse.userData.neckP = neckP; horse.userData.tailP = tailP; horse.userData.phase = 0; horse.userData.lastBeat = -1; horse.userData.primaryHex = 0xfacc15;
-      horse.visible = false; group.add(horse); mountMeshes.horse = horse;
-
       // 4. Hippo
       const hippo = new THREE.Group();
       const hipHide = makeGlossyMat(0x8b7aa8);
@@ -6013,15 +5906,12 @@
         hBar.position.set(0, 1.74, 0.52); hBar.visible = false;
         bRider.position.set(0, 1.5, -0.24);
       });
-      const thicken = (legs, k) => legs.forEach((lg) => lg.traverse((o) => { if (o.isMesh) { o.scale.x *= k; o.scale.z *= k; } }));
+      const thicken = (legs, k) => legs.forEach((lg) => lg.traverse((o) => { if (o.isMesh && !o.userData.sculptLeg) { o.scale.x *= k; o.scale.z *= k; } }));
       // Matte leg paint matched to the sculpt (the glossy body paint reads much lighter than the model).
       const paintLegs = (legs, from, hex) => {
         const m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.62, metalness: 0.05 });
         legs.forEach((lg) => lg.traverse((o) => { if (o.isMesh && o.material === from) o.material = m; }));
       };
-      sculptMount(horse, 'mount_horse', [hChest, hRib, hCroup, neckP, tailP, hPad, hSad].concat(horse.children.filter((o) => o.isMesh)), () => {
-        paintLegs(horse.userData.legs.map((l) => l.hip), bay, 0x3a1206); thicken(horse.userData.legs.map((l) => l.hip), 1.7);
-      });
       sculptMount(hippo, 'mount_hippo', hippo.children.filter((o) => o !== hipRider && o !== hipHead && !hippo.userData.legs.includes(o)), () => {
         hipHead.children.forEach((o) => { if (o !== spoutL && o !== spoutR) o.visible = false; });
         paintLegs(hippo.userData.legs, hipHide, 0x3b2170);
@@ -6029,6 +5919,76 @@
       dino.userData.seatLift = -0.38;   // the ray lands on the saddle's grab handle
       sculptMount(dino, 'mount_dino', [dBody, dNeckP, dTail1, dSad].concat(dino.children.filter((o) => o.isMesh)), () => {
         paintLegs(dino.userData.legs.map((l) => l.hip), dGreen, 0x143d16); thicken(dino.userData.legs.map((l) => l.hip), 1.3);
+      });
+
+      // Sculpted legs hang on the same pivots the gait already swings, so the stride, the limp and
+      // the footstep timing stay as they were. The primitive legs remain as the fallback.
+      const sculptLegs = (mount, key, apply) => {
+        MonsterModelVault.ensure(key, 15000).then(() => {
+          if (!MonsterModelVault.templates[key]) return;
+          const added = [];
+          try { apply(added); } catch (err) { return; }
+          mount.userData._partsBox = null;
+          // Wear shading keeps a list of the mount's materials: the new legs join it.
+          try {
+            const c = typeof MountWear !== 'undefined' && MountWear._cache.get(mount);
+            if (c) { added.forEach((o) => o.traverse((ch) => { if (ch.isMesh && ch.material && ch.material.color) c.mats.push([ch.material, ch.material.color.clone()]); })); c.last = -1; }
+          } catch (err) {}
+        });
+      };
+      const legTone = (root, r, g, b) => root.traverse((o) => { if (o.isMesh && o.material) { o.userData.sculptLeg = true; o.material.color.setRGB(r, g, b); o.material.roughness = 0.6; } });
+      sculptLegs(hippo, 'leg_hippo', (added) => {
+        hippo.userData.legs.forEach((lg) => {
+          const sc = MonsterModelVault.get('leg_hippo');
+          if (!sc) return;
+          lg.children.forEach((o) => { o.visible = false; });
+          legTone(sc.mesh, 1, 1, 1);
+          lg.add(sc.mesh); added.push(sc.mesh);
+        });
+      });
+      // The dino leg bends at the knee: the model is cut there into a thigh (on the hip pivot) and a
+      // shin with the foot (on the knee pivot). The two overlap a little and a ball fills the joint.
+      sculptLegs(dino, 'leg_dino', (added) => {
+        const KNEE_Y = -0.88, LAP = 0.06;
+        dino.userData.legs.forEach((lg) => {
+          const sc = MonsterModelVault.get('leg_dino');
+          if (!sc || !sc.meshes[0]) return;
+          const holder = sc.mesh, src = sc.meshes[0];
+          holder.updateMatrixWorld(true);
+          const g = src.geometry, pos = g.attributes.position;
+          const idx = g.index ? g.index.array : null;
+          const triN = (idx ? idx.length : pos.count) / 3;
+          const v = new THREE.Vector3(), up = [], low = [];
+          let kz0 = Infinity, kz1 = -Infinity, kx0 = Infinity, kx1 = -Infinity;
+          const ys = new Float32Array(pos.count), zs = new Float32Array(pos.count), xs = new Float32Array(pos.count);
+          for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(src.matrixWorld);
+            xs[i] = v.x; ys[i] = v.y; zs[i] = v.z;
+            if (Math.abs(v.y - KNEE_Y) < 0.06) { kz0 = Math.min(kz0, v.z); kz1 = Math.max(kz1, v.z); kx0 = Math.min(kx0, v.x); kx1 = Math.max(kx1, v.x); }
+          }
+          for (let t = 0; t < triN; t++) {
+            const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+            const cy = (ys[a] + ys[b] + ys[c]) / 3;
+            if (cy > KNEE_Y - LAP) up.push(a, b, c);
+            if (cy < KNEE_Y + LAP) low.push(a, b, c);
+          }
+          const lowerHolder = holder.clone();
+          let lowMesh = null;
+          lowerHolder.traverse((o) => { if (o.isMesh) lowMesh = o; });
+          const gLow = g.clone(); gLow.setIndex(low); lowMesh.geometry = gLow;
+          g.setIndex(up);
+          const kz = isFinite(kz0) ? (kz0 + kz1) / 2 : 0.1;
+          lg.hip.children.forEach((o) => { if (o !== lg.knee) o.visible = false; });
+          lg.knee.children.forEach((o) => { o.visible = false; });
+          lg.knee.position.set(0, KNEE_Y, kz);
+          lowerHolder.position.set(0, -KNEE_Y, -kz);
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshStandardMaterial({ color: 0x1c4a1b, roughness: 0.62, metalness: 0.02 }));
+          const rx = isFinite(kx0) ? (kx1 - kx0) / 2 : 0.3, rz = isFinite(kz0) ? (kz1 - kz0) / 2 : 0.3;
+          ball.scale.set(rx * 0.82, Math.min(rx, rz) * 0.82, rz * 0.82); ball.position.set(isFinite(kx0) ? (kx0 + kx1) / 2 : 0, KNEE_Y, kz);
+          legTone(holder, 1.2, 1.25, 1.2); legTone(lowerHolder, 1.2, 1.25, 1.2);
+          lg.hip.add(holder, ball); lg.knee.add(lowerHolder);
+          added.push(holder, lowerHolder, ball);
+        });
       });
 
       return group;
@@ -7379,7 +7339,7 @@
         // Legs: pedal on the bike, squeeze the saddle on animals, dangle in the air, kick for joy.
         if (a.air) { T[LEG_L * 3] = T[LEG_R * 3] = -0.35 + Math.sin(now * 10) * 0.1; }
         else if (a.mount === 'bike') { const s = Math.sin(a.pedal || 0) * 0.4; T[LEG_L * 3] = s; T[LEG_R * 3] = -s; }
-        else if (a.mount === 'horse' || a.mount === 'hippo' || a.mount === 'dino') { const s = Math.abs(Math.sin(now * 7.5)) * 0.16 * move; T[LEG_L * 3] = T[LEG_R * 3] = -s; }
+        else if (a.mount === 'hippo' || a.mount === 'dino') { const s = Math.abs(Math.sin(now * 7.5)) * 0.16 * move; T[LEG_L * 3] = T[LEG_R * 3] = -s; }
         if (happy && !a.air && a.mount !== 'bike') { T[LEG_L * 3] += Math.sin(now * 16) * 0.3; T[LEG_R * 3] -= Math.sin(now * 16) * 0.3; }
         // Tail: wags all the time, faster when happy; streams out behind at speed, sags when hurt.
         T[TAIL * 3 + 1] = Math.sin(now * (happy ? 15 : 5.5)) * (happy ? 0.55 : 0.28) * (1 - sp * 0.5) - steer * 0.35;
@@ -8401,7 +8361,7 @@
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
         if (app.superDashTimer <= 0) app.boostGauge = Math.max(0, (app.boostGauge || 0) - 10);  // a hit knocks the gauge back
         if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
-        const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * (fromMonster ? MonsterKit.damageMult() : 1) * 4) / 4);
+        const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * GameMode.cur().dmg * (fromMonster ? MonsterKit.damageMult() : 1) * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15 + Parts.extraInvuln();
         if (fromMonster && world.boss && world.boss.life) world.boss.life.tauntT = 1.8;   // it is pleased with itself
@@ -8628,7 +8588,7 @@
           this.holdDashActive = true;
           this.actionAnimTimer = 1.45;
           this.squash = 0.30;
-          this.suspPitch = app.mountId === 'horse' ? -0.34 : -0.20;
+          this.suspPitch = -0.20;
           this.camTrauma = Math.max(this.camTrauma, 0.62);
           this.camFovKick = 22.0;
           this.screenFlashAlpha = 0.30;
@@ -8843,7 +8803,7 @@
 
             const bFwdX = Math.sin(b.yaw), bFwdZ = Math.cos(b.yaw);
             const sideBroadside = Math.abs(ux * bFwdZ - uz * bFwdX);
-            const atkMass = Math.max(CHALLENGE_PROFILE.minAttackMass || 1.0, mount.massFactor || 1.0);
+            const atkMass = Math.max(CHALLENGE_PROFILE.minAttackMass || 1.0, mount.massFactor || 1.0, (b.spec && b.spec.isFinal) ? 1.2 : 0);
 
             const isHyperWarpNow = (app.hyperWarpTimer > 0);
             const isSuperDashHit = (app.superDashTimer > 0 || isHyperWarpNow);
@@ -8874,7 +8834,9 @@
               // mu = mP * mB / (mP + mB) is the reduced mass and v_n the closing speed. Damage follows J,
               // so a heavier mount, a faster closing speed (head-on is fastest but hurts you too), a hit
               // into the monster's flank and a long straight run-up all count.
-              const mP = mount.massFactor || 1, mB = MonsterKit.mass(b.spec);
+              // Against the final boss the light bike hits as if a little heavier: on its true weight
+              // its rams only chipped the armour and the duel ran out of time.
+              const mP = Math.max(mount.massFactor || 1, (b.spec && b.spec.isFinal) ? 1.2 : 0), mB = MonsterKit.mass(b.spec);
               const vN = Math.max(0, playerIntoBoss + bossIntoPlayer);
               const muRed = mP * mB / (mP + mB);
               const impulseJ = 1.35 * muRed * vN;
@@ -9253,7 +9215,7 @@
           }
         }
 
-        // 3C. Narrow Shortcut Alley Bollard Gates (`자전거·경주마 소형 전용 지름길 골목!`)
+        // 3C. Narrow Shortcut Alley Bollard Gates (`자전거 전용 지름길 골목!`)
         if (Array.isArray(world.narrowGates)) {
           for (let i = 0; i < world.narrowGates.length; i++) {
             const ng = world.narrowGates[i];
@@ -10098,7 +10060,7 @@
           if (r < rows - 1) rawEdges.push({ a: idx, b: idx + cols, halfW: c === 3 ? 15.0 : 9.6, name: namePool[(c + 3) % namePool.length], surface: isGravelV ? 'gravel' : 'asphalt', hasTramRail: Boolean(city.hasTram && c === 3) });
         }
       }
-      // 4 Narrow Shortcut Alleys (`자전거나 경주마만 통과할 수 있는 작은 길목`) + Grand Diagonal Boulevards!
+      // 4 Narrow Shortcut Alleys (`자전거만 통과할 수 있는 작은 길목`) + Grand Diagonal Boulevards!
       for (let k = 0; k < cols - 1; k++) {
         const isNarrowShortcut = (k === 1 || k === 2 || k === 4);
         rawEdges.push({
@@ -11998,7 +11960,7 @@
 
     async function buildCityOpenWorld(city) {
       InstanceMirror.reset();
-      if (typeof RoadFeel !== 'undefined') RoadFeel.reset();
+      if (typeof RoadFeel !== 'undefined') RoadFeel.reset(city);
       disposeCityObjects(cityWorldGroup);
       while (cityWorldGroup.children.length > 0) {
         cityWorldGroup.remove(cityWorldGroup.children[0]);
@@ -13478,7 +13440,7 @@
         const k = Math.min(1, s / 12);
         const ease = k * k * (3 - 2 * k);
         const a = this.early(s);
-        return this._cushion(a, {
+        const d = this._cushion(a, {
           step: s,
           k: ease,
           trafficUrban: Math.round(13 + 9 * ease),
@@ -13493,6 +13455,8 @@
           bossDodgeMult: 0.92 + 0.16 * ease,
           bossSpeedMult: 0.89 + 0.12 * ease
         });
+        // EASY / HARD scale the tuned NORMAL values.
+        return (typeof GameMode !== 'undefined') ? GameMode.tune(d) : d;
       },
       _cushion(a, d) {
         if (a >= 1) return d;
@@ -15095,15 +15059,9 @@
       },
       bike: {
         icon: '👻', cd: 13, ko: '고스트 위브', en: 'Ghost Weave',
-        descKo: '3초간 차량을 통과하고 스침 BP 2배', descEn: 'Phase through traffic for 3s, double slipstream BP',
+        descKo: '3초간 차량과 지뢰를 통과하고 스침 BP 2배', descEn: 'Phase through traffic and mines for 3s, double slipstream BP',
         passiveKo: '공중 2단 점프, 좁은 골목 지름길 통과', passiveEn: 'Air double-jump, fits through alley shortcuts',
         statKo: '속도 ★★★  체력 ★★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★★  Agility ★★★★★'
-      },
-      horse: {
-        icon: '🌠', cd: 9, ko: '천마 낙하', en: 'Sky Strike',
-        descKo: '하늘 높이 뛰어올라 내리찍기, 착지 충격파로 몬스터 기절', descEn: 'Leaps high and slams down; the landing shockwave stuns the monster',
-        passiveKo: '도로 밖 감속 없음, 점프가 가장 멀리 감', passiveEn: 'No off-road slowdown, longest jumps',
-        statKo: '속도 ★★★★  체력 ★★★  회피 ★★★★', statEn: 'Speed ★★★★  Armor ★★★  Agility ★★★★'
       },
       hippo: {
         icon: '🛡️', cd: 15, ko: '불도저 돌진', en: 'Bulldozer',
@@ -15114,8 +15072,8 @@
       dino: {
         icon: '🦖', cd: 16, ko: '공룡 포효', en: 'Dino Roar',
         descKo: '포효로 앞 차량을 날리고 근처 몬스터를 1.5초 기절', descEn: 'Roar blasts traffic ahead and stuns a nearby boss for 1.5s',
-        passiveKo: '하트 5개, 높은 점프, 묵직한 박치기', passiveEn: '5 hearts, high jumps, heavy rams',
-        statKo: '속도 ★★★  체력 ★★★★★  회피 ★★★', statEn: 'Speed ★★★  Armor ★★★★★  Agility ★★★'
+        passiveKo: '가장 높고 먼 점프, 도로 밖 감속 없음, 묵직한 박치기', passiveEn: 'Highest and longest jumps, no off-road slowdown, heavy rams',
+        statKo: '속도 ★★★  체력 ★★★★  회피 ★★★', statEn: 'Speed ★★★  Armor ★★★★  Agility ★★★'
       }
     };
 
@@ -15213,16 +15171,6 @@
             this.weaveId = (this.weaveId || 0) + 1;
             this._setGhost(true);
             SfxBank.play('forcefield_0', { gain: 0.45, rate: 1.5 });
-            break;
-          case 'horse':
-            PhysicsArena.vy = (m.jumpVel || 14) * 1.35;
-            PhysicsArena.grounded = false;
-            app.speed = Math.min(m.boostKmh * KMH_TO_MPS, Math.abs(app.speed) + 9);
-            PhysicsArena.vx = fx * app.speed; PhysicsArena.vz = fz * app.speed;
-            app.boostTimer = Math.max(app.boostTimer, 0.9);
-            FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfde68a, 6);
-            SoundStudio.playJumpSpring();
-            this.leapArmed = 1;
             break;
           case 'hippo':
             this.bulldozeTimer = Parts.core('hippo') >= 1 ? 4.0 : 3.0;
@@ -15341,19 +15289,6 @@
         if (this.perfectT > 0) this.perfectT = Math.max(0, this.perfectT - dt);
         this._apexCue();
         if (this.ramTimer > 0) this.ramTimer -= dt;
-        // Horse core II: the leap lands with a shockwave that slows a nearby monster.
-        if (this.leapArmed === 1 && !PhysicsArena.grounded) this.leapArmed = 2;
-        else if (this.leapArmed === 2 && PhysicsArena.grounded) {
-          this.leapArmed = 0;
-          const big = Parts.core('horse') >= 2;
-          FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xfacc15, big ? 20 : 14);
-          FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.5);
-          const b = world.boss;
-          if (b && !b.defeated && Math.hypot(b.x - app.px, b.z - app.pz) < (big ? 40 : 28)) {
-            b.stunTimer = Math.max(b.stunTimer || 0, Parts.core('horse') >= 1 ? 1.6 : 1.1);
-            FXPool.addFloatingText(app.lang === 'en' ? '🌠 SHOCKWAVE!' : '🌠 착지 충격파!', '#fde047');
-          }
-        }
         if (this.bulldozeTimer > 0) {
           this.bulldozeTimer -= dt;
           if (Math.random() < 0.6) FXPool.spawnDriftPuff(app.px, 0.4, app.pz, 0xa855f7);
@@ -15404,7 +15339,7 @@
 
       reset() { this.tier = 0; this.sputterT = 0; this.sputterCd = 4; this._lastTier = 0; this.pullDir = Math.random() < 0.5 ? -1 : 1; this._badge(); },
 
-      isAnimal() { return app.mountId === 'horse' || app.mountId === 'hippo' || app.mountId === 'dino'; },
+      isAnimal() { return app.mountId === 'hippo' || app.mountId === 'dino'; },
 
       update(dt) {
         const lost = 1 - app.hearts / Math.max(1, app.maxHearts);
@@ -16866,14 +16801,14 @@
     // Pick a mount in the city before every stage: the chosen mount stands on the start road
     // under a slow orbit camera. Each city favours one mount (+1 heart, +40 BP at the start).
     const CITY_MOUNT_AFFINITY = {
-      'seoul-gwanghwamun': ['horse', '궁궐 광장과 옛 골목', 'Palace plazas and old lanes'],
+      'seoul-gwanghwamun': ['car', '곧게 뻗은 세종대로', 'Wide, straight Sejong-daero'],
       'busan-haeundae': ['hippo', '해변과 바다', 'Beach and open sea'],
       'tokyo-minato': ['bike', '촘촘한 좁은 골목', 'Tight narrow streets'],
       'shanghai-bund': ['car', '강변 대로 와이탄', 'Riverside Bund boulevard'],
       'paris-eiffel': ['bike', '파리 골목과 다리', 'Paris lanes and bridges'],
-      'london-westminster': ['horse', '근위 기마대의 도시', 'Home of the Household Cavalry'],
+      'london-westminster': ['bike', '골목과 다리의 도시', 'A city of lanes and bridges'],
       'nyc-manhattan': ['car', '바둑판 애비뉴', 'Grid avenues'],
-      'rome-colosseum': ['horse', '검투사의 도시', 'City of gladiators'],
+      'rome-colosseum': ['dino', '콜로세움의 야수', 'Beast of the Colosseum'],
       'san-francisco-gg': ['dino', '언덕과 큰 점프', 'Hills and big jumps'],
       'singapore-marina': ['hippo', '마리나 베이 물길', 'Marina Bay waterways'],
       'dubai-downtown': ['car', '초고속 하이웨이', 'High-speed highways'],
@@ -16882,10 +16817,10 @@
       'rio-copacabana': ['bike', '해변 산책로', 'Beachfront promenade'],
       'sydney-harbour': ['hippo', '시드니 하버', 'Sydney Harbour']
     };
-    const MOUNT_NAMES_EN = { car: 'Sports Roadster', bike: 'Road Bike', horse: 'Thoroughbred', hippo: 'Amphibious Hippo', dino: 'Velociraptor' };
+    const MOUNT_NAMES_EN = { car: 'Sports Roadster', bike: 'Road Bike', hippo: 'Amphibious Hippo', dino: 'Velociraptor' };
 
     const MountPick = {
-      active: false, idx: 0, ids: ['car', 'bike', 'horse', 'hippo', 'dino'], orbit: 0, onDone: null, ring: null,
+      active: false, idx: 0, ids: ['car', 'bike', 'hippo', 'dino'], orbit: 0, onDone: null, ring: null,
 
       affinity() { return CITY_MOUNT_AFFINITY[app.activeCity && app.activeCity.id] || null; },
 
@@ -16975,7 +16910,7 @@
         const mm = mountMeshes[app.mountId];
         if (mm && mm.userData.rider) {
           const rUd = mm.userData.rider.userData;
-          rUd.bouncePivot.rotation.set({ bike: 0.32, horse: 0.26, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12, 0, 0);
+          rUd.bouncePivot.rotation.set({ bike: 0.32, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12, 0, 0);
           rUd.bouncePivot.position.y = 0;
           updateRiderLimbs(mm.userData.rider, false);
         }
@@ -16999,7 +16934,7 @@
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
         const m = MOUNTS[app.mountId], aff = this.affinity(), match = aff && aff[0] === app.mountId;
         app.affinityMatch = !!match;
-        app.maxHearts = m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts();
+        app.maxHearts = GameMode.hearts(m.maxHearts + (match ? 1 : 0) + (SpecialStages.perks().hearts || 0) + Parts.extraHearts(), app.activeCity);
         app.hearts = app.maxHearts;
         app.boostGauge = match ? 40 : 16;
         renderTopRightHearts();
@@ -17042,6 +16977,8 @@
         if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
+        // A new tour starts by choosing the difficulty.
+        if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
         if (!Story.seen('opening')) { Story.playOnce('opening', () => launchDiveIntoCity()); return; }
         await launchDiveIntoCity();
       },
@@ -17571,7 +17508,7 @@
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
         const cRun = d.newGameAt || 0, lRun = this._localNewGame();
-        if (cRun < lRun) d = { records: d.records };
+        if (cRun < lRun) d = { records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame();
           try { localStorage.setItem('globerun_newgame_at', String(cRun)); } catch (e) {}
@@ -17587,6 +17524,7 @@
           SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
           try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
         }
+        if (typeof GameMode !== 'undefined') GameMode.merge(d.mode);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
         const stx = d.stars || {};
         if (!app.cityStars) app.cityStars = {};
@@ -17617,6 +17555,7 @@
           stars: app.cityStars || {},
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.state : {},
           parts: (typeof Parts !== 'undefined') ? Parts.state : {},
+          mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
           records: app.records,
           lockedNext: app.lockedNextCityId || null,
           training,
@@ -18360,7 +18299,7 @@
         // the end. Straight lines over the walls are its advantage; dashes and clean driving are
         // yours, so the gap is whatever you make of it.
         const cruise = ref * CRUISE_SPEED_MULT;
-        let want = cruise * (0.92 + 0.14 * Math.min(1, elapsed / app.stageMaxSec));
+        let want = cruise * (0.92 + 0.14 * Math.min(1, elapsed / app.stageMaxSec)) * GameMode.cur().titan;
         // It never lets you get far away (it is always in the mirror), but it does not pile onto you.
         if (d > 90) want *= 1.3; else if (d > 55) want *= 1.16; else if (d < 16) want *= 0.9;
         if (elapsed < 1.0) want = 0;  // head start
@@ -19255,19 +19194,29 @@
     // =====================================================================================
     // ROAD FEEL: makes the road, its kerb and the ground beside it feel different.
     //  - Kerb strip (just past the asphalt): a rumble through the suspension, sound and phone.
-    //  - Off the road: the mount bucks over the rough ground, grass and dirt fly up from under it,
-    //    wheels leave ruts, and wheeled mounts get a green haze at the screen edges while slowed.
+    //  - Off the road: the mount bucks over the rough ground, tufts of grass and clods of dirt fly up
+    //    from under it (a burst on leaving the road and on landing a jump, a fan to the outside of
+    //    a hard turn), wheels leave ruts, and wheeled mounts get a green haze at the screen edges
+    //    while slowed. Sandy cities throw sand instead of grass.
     //  - Animals keep their speed off the road, so they only get the gentler grass effects.
     // =====================================================================================
     const RoadFeel = {
-      N: 44, mesh: null, parts: [], cursor: 0, veil: null, veilOn: 0,
+      N: 150, mesh: null, parts: [], cursor: 0, veil: null, veilOn: 0,
+      CN: 64, clods: null, cparts: [], ccursor: 0, _wasOff: false, _wasAir: false,
       odoKerb: 0, odoBump: 0, vibAt: 0, thumpAt: 0, rutClock: 0, tuftClock: 0, offSec: 0,
       _m: null, _col: null,
 
       _ensure() {
         if (!this.mesh) {
-          const geo = new THREE.BoxGeometry(0.2, 0.62, 0.06);
-          const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff }), this.N);
+          // A tuft: three tapered blades fanned from one root.
+          const v = [];
+          [[-0.5, 0.0], [0.05, 1.0], [0.55, -0.9]].forEach(([lean, turn]) => {
+            const c = Math.cos(turn), sn = Math.sin(turn), w = 0.075, h = 0.62, tip = lean * 0.3;
+            v.push(-w * c, 0, -w * sn, w * c, 0, w * sn, tip * c, h, tip * sn);
+          });
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+          const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), this.N);
           im.frustumCulled = false; im.count = this.N;
           this._m = new THREE.Object3D(); this._col = new THREE.Color();
           this._m.scale.setScalar(0); this._m.updateMatrix();
@@ -19277,8 +19226,18 @@
           }
           im.visible = false;
           this.mesh = im;
+          // Clods: lumps of dirt, sand or snow.
+          const cm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), this.CN);
+          cm.frustumCulled = false; cm.count = this.CN;
+          for (let i = 0; i < this.CN; i++) {
+            cm.setMatrixAt(i, this._m.matrix); cm.setColorAt(i, this._col.setHex(0x8b6b3d));
+            this.cparts.push({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, s: 1, spin: 0 });
+          }
+          cm.visible = false;
+          this.clods = cm;
         }
         if (!this.mesh.parent && FXPool.group) FXPool.group.add(this.mesh);
+        if (!this.clods.parent && FXPool.group) FXPool.group.add(this.clods);
         if (!this.veil) {
           let el = document.getElementById('offroadVeil');
           if (!el) { el = document.createElement('div'); el.id = 'offroadVeil'; document.body.appendChild(el); }
@@ -19289,14 +19248,33 @@
         }
       },
 
-      _tuft(x, y, z, vx, vy, vz, hex, s) {
-        const p = this.parts[this.cursor]; const i = this.cursor;
-        this.cursor = (this.cursor + 1) % this.N;
-        p.life = 0.55 + Math.random() * 0.35; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz;
+      _tuft(x, y, z, vx, vy, vz, hex, s, clod) {
+        const mesh = clod ? this.clods : this.mesh, i = clod ? this.ccursor : this.cursor;
+        const p = (clod ? this.cparts : this.parts)[i];
+        if (clod) this.ccursor = (i + 1) % this.CN; else this.cursor = (i + 1) % this.N;
+        p.life = 0.6 + Math.random() * 0.4; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz;
         p.rx = Math.random() * 6; p.rz = Math.random() * 6; p.spin = 6 + Math.random() * 10; p.s = s;
-        this.mesh.setColorAt(i, this._col.setHex(hex));
-        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-        this.mesh.visible = true;
+        mesh.setColorAt(i, this._col.setHex(hex));
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.visible = true;
+      },
+
+      // What the ground here is made of: [is it a clod, colour].
+      _bit(env) {
+        const sandy = env.distToWater < 55 || this._sandy;
+        if (sandy) return Math.random() < 0.5 ? [true, Math.random() < 0.6 ? 0xe7d7a8 : 0xcbb681] : [false, 0xe2cf9a];
+        return Math.random() < 0.7 ? [false, Math.random() < 0.5 ? 0x4ade80 : (Math.random() < 0.5 ? 0x22c55e : 0x16a34a)] : [true, Math.random() < 0.6 ? 0x8b6b3d : 0x6b4f2a];
+      },
+      // A burst thrown outward and up: leaving the road, landing a jump on the grass.
+      _burst(env, n, power) {
+        const sH = Math.sin(app.heading), cH = Math.cos(app.heading), spd = Math.abs(app.speed);
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 0.9, out = (2.5 + Math.random() * 4.5) * power;
+          const b = this._bit(env);
+          this._tuft(app.px + Math.cos(a) * r, 0.15, app.pz + Math.sin(a) * r,
+            Math.cos(a) * out + sH * spd * 0.3, (4 + Math.random() * 4.5) * power, Math.sin(a) * out + cH * spd * 0.3,
+            b[1], (b[0] ? 0.9 : 1.0) + Math.random() * 0.9, b[0]);
+        }
       },
 
       // Called every driving frame with the ground under the player.
@@ -19359,6 +19337,12 @@
 
         // ---- off the road
         this.offSec = off ? this.offSec + dt : 0;
+        const air = !PhysicsArena.grounded;
+        const softGround = dry && !env.onRoad && !ice;
+        // the moment the mount leaves the road, or lands a jump on the grass: a burst
+        if (off && !this._wasOff && !this._wasAir && spd > 9) this._burst(env, 12 + Math.round(sNorm * 8), 0.8 + sNorm * 0.4);
+        if (this._wasAir && !air && softGround) { this._burst(env, 22, 1.15); PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma, 0.2); }
+        this._wasOff = off; this._wasAir = air;
         if (off && spd > 4) {
           this.odoBump += spd * dt;
           if (this.odoBump > 2.4) {
@@ -19375,15 +19359,19 @@
           this.tuftClock -= dt;
           if (this.tuftClock <= 0) {
             this.tuftClock = 0.05 - sNorm * 0.022;
-            const n = spd > 22 ? 4 : 2;
+            // a hard turn throws a fan to the outside
+            const lat = PhysicsArena.vLat || 0, slip = Math.min(1, Math.abs(lat) / 7), dir = lat >= 0 ? 1 : -1;
+            const n = (spd > 22 ? 4 : 2) + Math.round(slip * 3);
+            const carry = 0.25 + 0.3 * sNorm;   // at speed the bits are carried along, so they stay in view
             for (let i = 0; i < n; i++) {
               const side = (i % 2 ? 1 : -1) * (0.55 + Math.random() * 0.5);
               const back = 0.6 + Math.random() * 1.2;
-              // sand on the beach, grass and dirt elsewhere
-              const hex = env.distToWater < 55 ? (Math.random() < 0.6 ? 0xe7d7a8 : 0xcbb681) : (Math.random() < 0.72 ? (Math.random() < 0.5 ? 0x4ade80 : 0x16a34a) : 0x8b6b3d);
+              // sand on the beach and in the desert cities, grass and dirt elsewhere
+              const b = this._bit(env);
+              const fling = i >= 4 ? dir * (4 + Math.random() * 5) * slip : side * (1.5 + Math.random() * 3);
               this._tuft(app.px + cH * side - sH * back, 0.15, app.pz - sH * side - cH * back,
-                sH * spd * 0.25 + cH * side * (1.5 + Math.random() * 3), 3.2 + Math.random() * 3.6 + sNorm * 2.2, cH * spd * 0.25 - sH * side * (1.5 + Math.random() * 3),
-                hex, 0.8 + Math.random() * 0.9);
+                sH * spd * carry + cH * fling, 3.4 + Math.random() * 3.8 + sNorm * 2.6, cH * spd * carry - sH * fling,
+                b[1], (b[0] ? 0.8 : 0.95) + Math.random() * 0.9, b[0]);
             }
           }
           // Wheel ruts in the grass.
@@ -19424,11 +19412,15 @@
       },
 
       _tick(dt) {
-        if (!this.mesh || !this.mesh.visible) return;
+        if (!this.mesh) return;
+        if (this.mesh.visible) this._tickPool(dt, this.mesh, this.parts, this.N);
+        if (this.clods.visible) this._tickPool(dt, this.clods, this.cparts, this.CN);
+      },
+      _tickPool(dt, mesh, parts, N) {
         let alive = 0;
         const m = this._m;
-        for (let i = 0; i < this.N; i++) {
-          const p = this.parts[i];
+        for (let i = 0; i < N; i++) {
+          const p = parts[i];
           if (p.life <= 0) continue;
           p.life -= dt;
           p.vy -= 17 * dt;
@@ -19438,15 +19430,18 @@
           if (p.life <= 0 || p.y < 0.02) { p.life = 0; m.scale.setScalar(0); }
           else { alive++; m.scale.setScalar(p.s * Math.min(1, p.life * 4)); }
           m.position.set(p.x, p.y, p.z); m.rotation.set(p.rx, 0, p.rz); m.updateMatrix();
-          this.mesh.setMatrixAt(i, m.matrix);
+          mesh.setMatrixAt(i, m.matrix);
         }
-        this.mesh.instanceMatrix.needsUpdate = true;
-        if (!alive) this.mesh.visible = false;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (!alive) mesh.visible = false;
       },
 
       // Clear everything (stage change, result screens).
-      reset() {
-        this.offSec = 0; this.veilOn = 0; this._veilShown = 0; this._iceNote = 0;
+      reset(city) {
+        this.offSec = 0; this.veilOn = 0; this._veilShown = 0; this._iceNote = 0; this._wasOff = false; this._wasAir = false;
+        // desert cities (ground more red than green) throw sand
+        const c = city || app.activeCity, gh = (c && c.groundHex) || 0;
+        this._sandy = ((gh >> 16) & 255) > ((gh >> 8) & 255) + 8;
         if (this.veil) this.veil.style.opacity = 0;
         if (this.pill) this.pill.classList.remove('on');
         this._pillKey = '';
@@ -19454,6 +19449,8 @@
           this._m.scale.setScalar(0); this._m.updateMatrix();
           for (let i = 0; i < this.N; i++) { this.parts[i].life = 0; this.mesh.setMatrixAt(i, this._m.matrix); }
           this.mesh.instanceMatrix.needsUpdate = true; this.mesh.visible = false;
+          for (let i = 0; i < this.CN; i++) { this.cparts[i].life = 0; this.clods.setMatrixAt(i, this._m.matrix); }
+          this.clods.instanceMatrix.needsUpdate = true; this.clods.visible = false;
         }
       }
     };
@@ -19621,9 +19618,6 @@
       bike: { color: 0x22d3ee, prices: [2, 4],
         lv: [{ ko: '고스트 위브 3초 → 4.5초', en: 'Ghost Weave 3s → 4.5s' },
              { ko: '통과한 차량마다 부스트 게이지 충전', en: 'Every car you phase through charges boost' }] },
-      horse: { color: 0xfacc15, prices: [2, 4],
-        lv: [{ ko: '천마 낙하 기절 1.1초 → 1.6초', en: 'Sky Strike stun 1.1s → 1.6s' },
-             { ko: '착지 충격파 범위 확대', en: 'Wider landing shockwave' }] },
       hippo: { color: 0xa855f7, prices: [2, 4],
         lv: [{ ko: '불도저 돌진 3초 → 4초', en: 'Bulldozer 3s → 4s' },
              { ko: '벽에 몰아붙인 피해 2배', en: 'Wall-slam damage x2' }] },
@@ -19634,13 +19628,15 @@
 
     const Parts = {
       KEY: 'globerun_parts_v1',
-      state: { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 } },
+      state: { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } },
       _base: {},
 
       load() {
         try {
           const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-          if (v) { Object.assign(this.state, v); this.state.core = Object.assign({ car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 }, v.core || {}); }
+          if (v) { Object.assign(this.state, v); this.state.core = Object.assign({ car: 0, bike: 0, hippo: 0, dino: 0 }, v.core || {}); }
+          // A save from before a mount was retired: its core levels go (the stars come back by themselves).
+          Object.keys(this.state.core).forEach((k) => { if (!PART_CORES[k]) delete this.state.core[k]; });
         } catch (e) {}
       },
       save() {
@@ -19742,7 +19738,7 @@
         return this._mats;
       },
 
-      // Torso box in the mount's own space: the largest solid mesh (car body, horse barrel, hippo belly,
+      // Torso box in the mount's own space: the largest solid mesh (car body, hippo belly,
       // dino chest). Parts hang on the torso so they sit right on every mount shape.
       _box(mount) {
         if (mount.userData._partsBox) return mount.userData._partsBox;
@@ -19765,7 +19761,6 @@
         // The bike has no big body: use its whole frame.
         const torso = (id === 'bike' || !best) ? all.clone() : best;
         if (id === 'bike') { torso.min.y = all.min.y + (all.max.y - all.min.y) * 0.3; torso.max.y = all.min.y + (all.max.y - all.min.y) * 0.75; torso.min.x = -0.34; torso.max.x = 0.34; }
-        if (id === 'horse') { torso.min.z = -1.2; torso.max.z = 1.22; }  // the barrel mesh is shorter than the horse body
         const out = { torso, all };
         mount.userData._partsBox = out;
         return out;
@@ -20045,6 +20040,160 @@
         this._cam.lookAt(0, hgt * 0.45, 0);
       }
     };
+
+    // =========================================================================
+    // 8W. DIFFICULTY: EASY / NORMAL / HARD
+    //     Chosen when a new tour starts (like a console game) and changeable from Options on the
+    //     globe. NORMAL is the tuned baseline; the other two scale it:
+    //       EASY  softer and slower monsters, lighter traffic, more time, one more heart,
+    //             less damage taken and a stronger retry cushion
+    //       HARD  tougher and faster monsters, heavier traffic, less time, a weaker retry cushion,
+    //             and a longer, denser final duel
+    //     The ending records the difficulty the tour was cleared on: the lowest one used for any
+    //     win in that tour, so switching to EASY for one city makes it an EASY clear.
+    //     Clear marks are kept through "new game" and travel with the cloud save.
+    // =========================================================================
+    const GameMode = {
+      KEY: 'globerun_mode_v1',
+      ORDER: ['easy', 'normal', 'hard'],
+      MODES: {
+        easy: {
+          icon: '🌱', ko: '쉬움', en: 'EASY', color: '#4ade80',
+          subKo: '몬스터가 약하고 느려요. 시간과 하트가 넉넉해요.', subEn: 'Weaker, slower monsters. More time and one more heart.',
+          hp: 0.72, speed: 0.89, dodge: 0.75, moveCd: 1.25, weaponCd: 1.3, traffic: 0.75, yieldAdd: 0.05,
+          sec: 20, hearts: 1, dmg: 0.7, cushion: 1.5, finalHp: 0.75, finalGap: 1.3, finalSec: 15, rival: 0.96, titan: 0.95
+        },
+        normal: {
+          icon: '⚔️', ko: '보통', en: 'NORMAL', color: '#fde047',
+          subKo: '기본 난이도. 긴장감 있는 추격전.', subEn: 'The standard game. A tense chase.',
+          hp: 1, speed: 1, dodge: 1, moveCd: 1, weaponCd: 1, traffic: 1, yieldAdd: 0,
+          sec: 0, hearts: 0, dmg: 1, cushion: 1, finalHp: 1, finalGap: 1, finalSec: 0, rival: 1, titan: 1
+        },
+        hard: {
+          icon: '🔥', ko: '어려움', en: 'HARD', color: '#f87171',
+          subKo: '몬스터가 강하고 빨라요. 시간이 빠듯하고 실수를 봐주지 않아요.', subEn: 'Tougher, faster monsters. Less time, little mercy.',
+          hp: 1.18, speed: 1.04, dodge: 1.12, moveCd: 0.85, weaponCd: 0.85, traffic: 1.2, yieldAdd: -0.05,
+          sec: -4, hearts: 0, dmg: 1, cushion: 0.5, finalHp: 1.15, finalGap: 0.85, finalSec: -5, rival: 1.03, titan: 1.04
+        }
+      },
+      state: { id: 'normal', picked: false, tourMin: null, cleared: { easy: 0, normal: 0, hard: 0 } },
+      _onPick: null,
+
+      load() {
+        let had = false;
+        try {
+          const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
+          if (v) { had = true; Object.assign(this.state, v); this.state.cleared = Object.assign({ easy: 0, normal: 0, hard: 0 }, v.cleared || {}); }
+          // Players already in a tour from before this feature stay on NORMAL without being asked.
+          if (!had && localStorage.getItem('globerun_cleared_v7') && Object.keys(JSON.parse(localStorage.getItem('globerun_cleared_v7')) || {}).length) this.state.picked = true;
+        } catch (e) {}
+        if (!this.MODES[this.state.id]) this.state.id = 'normal';
+      },
+      save() {
+        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
+      },
+      // Cloud merge: clear marks never go down; a tour picked on another device carries its choice over.
+      merge(o) {
+        if (!o) return;
+        const s = this.state, oc = o.cleared || {};
+        this.ORDER.forEach((k) => { s.cleared[k] = Math.max(s.cleared[k] || 0, oc[k] || 0); });
+        if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; s.tourMin = o.tourMin || null; }
+        try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
+        this.syncUI();
+      },
+
+      cur() { return this.MODES[this.state.id] || this.MODES.normal; },
+      rank(id) { return this.ORDER.indexOf(id); },
+      set(id) {
+        if (!this.MODES[id]) return;
+        this.state.id = id; this.state.picked = true;
+        this.save(); this.syncUI();
+      },
+
+      // ---- what the difficulty changes --------------------------------------------------------
+      tune(d) {
+        const m = this.cur();
+        if (m === this.MODES.normal) return d;
+        return Object.assign({}, d, {
+          bossHpMult: d.bossHpMult * m.hp,
+          bossSpeedMult: d.bossSpeedMult * m.speed,
+          bossDodgeMult: d.bossDodgeMult * m.dodge,
+          bossMoveCd: d.bossMoveCd * m.moveCd,
+          weaponCdMult: d.weaponCdMult * m.weaponCd,
+          trafficUrban: Math.round(d.trafficUrban * m.traffic),
+          trafficRural: Math.round(d.trafficRural * m.traffic),
+          yieldChance: Math.max(0.5, Math.min(0.98, d.yieldChance + m.yieldAdd))
+        });
+      },
+      seconds(s, city) { const m = this.cur(); return Math.max(25, s + ((city && city.isFinal) ? m.finalSec : ((city && (city.isBonus || city.isTutorial)) ? 0 : m.sec))); },
+      hearts(n, city) { return (city && city.isTutorial) ? n : n + this.cur().hearts; },
+
+      // ---- clear record -----------------------------------------------------------------------
+      // A win on a lower difficulty than before lowers the tour's mark.
+      noteWin() {
+        const s = this.state;
+        if (s.tourMin === null || this.rank(s.id) < this.rank(s.tourMin)) { s.tourMin = s.id; this.save(); }
+      },
+      // The final battle is won: the tour counts as cleared on its lowest difficulty.
+      onTourCleared() {
+        this.noteWin();
+        const k = this.state.tourMin || this.state.id;
+        this.state.cleared[k] = (this.state.cleared[k] || 0) + 1;
+        this.lastClear = k;
+        this.save();
+        return k;
+      },
+      // A new tour asks again; clear marks stay.
+      newGame() { this.state.picked = false; this.state.tourMin = null; try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {} this.syncUI(); },
+      // Line for the ending card.
+      endingLine() {
+        const k = this.lastClear, en = app.lang === 'en';
+        if (!k) return '';
+        const m = this.MODES[k];
+        const next = k === 'hard' ? '' : (en ? ` Next: ${this.MODES[this.ORDER[this.rank(k) + 1]].en}?` : ` 다음은 ${this.MODES[this.ORDER[this.rank(k) + 1]].ko}에 도전해 보세요.`);
+        return (en ? `${m.icon} Cleared on ${m.en}.` : `${m.icon} ${m.ko} 난이도 클리어!`) + next;
+      },
+
+      // ---- UI ---------------------------------------------------------------------------------
+      label(id) { const m = this.MODES[id || this.state.id]; return `${m.icon} ${app.lang === 'en' ? m.en : m.ko}`; },
+      syncUI() {
+        const ob = document.getElementById('optModeBtn');
+        if (ob) ob.textContent = this.label();
+        const pill = document.getElementById('lobbyModeTag');
+        if (pill) { pill.textContent = this.label(); pill.style.color = this.cur().color; pill.classList.toggle('hidden', !this.state.picked); }
+      },
+      // Options: step to the next difficulty (globe only).
+      cycle() {
+        const i = this.rank(this.state.id);
+        this.set(this.ORDER[(i + 1) % this.ORDER.length]);
+        SoundStudio.playUiTick();
+      },
+      // Start of a tour: ask once, then go on.
+      ask(onPick) {
+        const m = document.getElementById('modeModal');
+        if (!m) { this.state.picked = true; onPick && onPick(); return; }
+        this._onPick = onPick;
+        const en = app.lang === 'en';
+        m.querySelector('[data-gm-title]').textContent = en ? 'CHOOSE DIFFICULTY' : '난이도 선택';
+        m.querySelector('[data-gm-note]').textContent = en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.';
+        m.querySelector('[data-gm-row]').innerHTML = this.ORDER.map((k) => {
+          const d = this.MODES[k], n = this.state.cleared[k] || 0;
+          return `<button type="button" class="gm-card${k === this.state.id ? ' on' : ''}" data-mode="${k}" style="--gm:${d.color}">
+            <span class="gm-icon">${d.icon}</span><b>${en ? d.en : d.ko}</b><span class="gm-sub">${en ? d.subEn : d.subKo}</span>
+            <span class="gm-done">${n ? (en ? '👑 CLEARED' : '👑 클리어') : ''}</span></button>`;
+        }).join('');
+        m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', () => {
+          SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
+          this.set(b.dataset.mode);
+          m.classList.add('hidden');
+          const f = this._onPick; this._onPick = null;
+          if (f) f();
+        }));
+        m.classList.remove('hidden');
+      }
+    };
+    GameMode.load();
 
     // Generated by tools/story/export_js.py from tools/story/story_lines.py. Do not edit by hand.
     const STORY_SCENES = {
@@ -20757,7 +20906,7 @@
           // On a straight a rival tops out a little under the player's own cruising speed (the best of
           // them at 97%), so flat out you hold your place or gain; dashes and cleaner corners win races.
           const cruise = ref * CRUISE_SPEED_MULT;
-          want = Math.min(want, cruise * r.st.top);
+          want = Math.min(want, cruise * r.st.top * GameMode.cur().rival);
           // spun out on a peel or oil: brakes hard for a moment
           if (r.spinT > 0) { r.spinT -= dt; want *= 0.35; r.spinYaw += dt * 11 * (r.spinDir || 1); if (r.spinT <= 0) r.spinYaw = 0; }
           // Nitro bursts: every rival fires one now and then (flames out the back).
@@ -21529,8 +21678,11 @@
       ],
       // The last fight is meant to be the hardest in the game. After each loss in a row it eases a
       // little (up to three times): less HP and longer breaths between attacks.
-      _ease() { const c = app.activeCity, n = (typeof RetryCushion !== 'undefined' && c) ? (RetryCushion.streak[c.id] || 0) : 0; return Math.min(3, n); },
-      _hp(i) { return Math.round(this.FORMS[i].hp * (1 - 0.08 * this._ease())); },
+      _ease() { const c = app.activeCity, n = (typeof RetryCushion !== 'undefined' && c) ? (RetryCushion.streak[c.id] || 0) : 0; return Math.min(3, n) * GameMode.cur().cushion; },
+      _hp(i) { return Math.round(this.FORMS[i].hp * GameMode.cur().finalHp * (1 - 0.08 * this._ease())); },
+      // The boss paces itself by what you ride, but only up to a point: fully matching the fast
+      // car made it the hardest ride here (the same arena, with everything quicker).
+      _ref() { const own = MOUNTS[app.mountId].maxKmh; return Math.min(own, own * 0.5 + 83) * KMH_TO_MPS; },
 
       // ---------------------------------------------------------------- standoff
       // quick: a retry skips the cut and goes straight to the count.
@@ -22358,7 +22510,7 @@
               this._shardBurst(k.x, 1.2, k.z, k.fall ? 9 : 6, 15, 0.8, 0, 0, this.form === 2);
               FXPool.spawnShockwave(k.x, 0.2, k.z, k.fall ? 0x818cf8 : 0x7dd3fc, k.r * 1.3);
               if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_' + (i % 3), { gain: 0.35, rate: 1.1 });
-              if (Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5 && this._hurt(0.5, k.x, k.z, 12, 'spikes')) {
+              if (!MountSkills.ghosting() && Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5 && this._hurt(0.5, k.x, k.z, 12, 'spikes')) {
                 app.speed *= 0.5; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.7);
               }
               if (Math.hypot(app.px - k.x, app.pz - k.z) < 40) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.3);
@@ -22440,7 +22592,7 @@
         const fighting = app.phase === 'chase';
         // First moment of the fight: the one rule, in Echo's voice.
         if (fighting && !this._ramSaid) { this._ramSaid = true; HQVoice.say('duel_ram', { prio: 2, cd: 0, maxDelay: 1500 }); }
-        const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
+        const ref = this._ref();
         const dxp = app.px - b.x, dzp = app.pz - b.z, d = Math.hypot(dxp, dzp) || 1;
         const hr = b.hitR;
         const toYaw = Math.atan2(dxp, dzp);
@@ -22639,7 +22791,8 @@
           m.crystal.rotation.y += dt * 2;
           m.ring.material.opacity = armed ? 0.45 + 0.45 * Math.abs(Math.sin(m.t * 9)) : 0.25;
           if (m.t > 11) { this._popMine(i, true); continue; }
-          if (armed && app.py < 1.5 && Math.hypot(app.px - m.x, app.pz - m.z) < 2.2 + pR) {
+          // The bike's Ghost Weave slips through mines and ground spikes, as it does through traffic.
+          if (armed && !MountSkills.ghosting() && app.py < 1.5 && Math.hypot(app.px - m.x, app.pz - m.z) < 2.2 + pR) {
             if (this._hurt(0.4, m.x, m.z, 10, 'mine')) { app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9); }
             this._popMine(i, true);
           }
@@ -22651,7 +22804,7 @@
       _updateCar(b, dt) {
         this._hud();
         const now = performance.now() * 0.001, en = app.lang === 'en';
-        const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS, cruise = ref * CRUISE_SPEED_MULT;
+        const ref = this._ref(), cruise = ref * CRUISE_SPEED_MULT;
         const fighting = app.phase === 'chase';
         const dxp = app.px - b.x, dzp = app.pz - b.z, d = Math.hypot(dxp, dzp) || 1;
         b.hitR = this._contactR(b, app.px, app.pz);
@@ -22751,7 +22904,7 @@
 
       _toStalk(F) {
         this.state = 'stalk'; this.openBonus = false;
-        this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease());
+        this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease()) * GameMode.cur().finalGap;
       },
 
       _startLunge(b, aimSec) {
@@ -23079,7 +23232,7 @@
         const c = app.activeCity, n0 = c ? (this.streak[c.id] || 0) : 0;
         if (!n0 || c.isTutorial || c.isBonus) return d;
         // Early cities forgive faster: new players should not get stuck on their first monsters.
-        const n = (app.currentStageStep || 0) < 4 ? n0 * 1.5 : n0;
+        const n = ((app.currentStageStep || 0) < 4 ? n0 * 1.5 : n0) * GameMode.cur().cushion;
         return Object.assign({}, d, {
           bossHpMult: d.bossHpMult * (1 - 0.06 * n),
           bossMoveCd: d.bossMoveCd * (1 + 0.1 * n),
@@ -23402,7 +23555,8 @@
       } catch (e) {}
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
-      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, horse: 0, hippo: 0, dino: 0 } };
+      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
+      GameMode.newGame();
       if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
@@ -23511,6 +23665,7 @@
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
       if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '기술 트레이닝';
+      if (typeof GameMode !== 'undefined') GameMode.syncUI();
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
       document.documentElement.lang = app.lang;
@@ -23903,6 +24058,8 @@
       const qb = document.getElementById('optQuitBtn');
       if (qb) { qb.classList.toggle('hidden', app.mode !== 'globe' || !isNativeApp()); qb.textContent = app.lang === 'en' ? '🚪 QUIT GAME' : '🚪 게임 종료'; }
       if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
+      // Difficulty can be changed on the globe, not in the middle of a stage.
+      { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
       document.getElementById('optionsModal').classList.remove('hidden');
     }
@@ -24036,6 +24193,7 @@
       let el = document.getElementById('endingThanks');
       if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
       el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`
+        + (GameMode.endingLine() ? `<em class="ending-mode">${GameMode.endingLine()}</em>` : '')
         + `<div class="ending-actions"><button type="button" id="endTitleBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'TITLE' : '처음 화면으로'}</button>`
         + (isNativeApp() ? `<button type="button" id="endExitBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'QUIT' : '게임 종료'}</button>` : '') + `</div>`;
       el.querySelector('#endTitleBtn').addEventListener('click', () => location.reload());
@@ -24143,6 +24301,7 @@
         // The final battle ends the tour; clearing the last regular city leads to it instead.
         if (app.activeCity && app.activeCity.isFinal) {
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
+          GameMode.onTourCleared();
           Story.playOnce('ending', openGrandEndingCreditsModal);
           return;
         }
@@ -24238,6 +24397,7 @@
       }
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       RetryCushion.won(app.activeCity.id);
+      GameMode.noteWin();
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
@@ -24511,7 +24671,7 @@
       const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
       const cityMatch = !!(affM && affM[0] === app.mountId);
       const perkHearts = (typeof SpecialStages !== 'undefined' && app.activeCity && !app.activeCity.isTutorial) ? (SpecialStages.perks().hearts || 0) : 0;
-      app.maxHearts = m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0);
+      app.maxHearts = GameMode.hearts(m.maxHearts + (cityMatch ? 1 : 0) + perkHearts + ((app.activeCity && !app.activeCity.isTutorial) ? Parts.extraHearts() : 0), app.activeCity);
       app.hearts = app.maxHearts;
       app.invulnTimer = 0;
       app.hurtWinceTimer = 0;
@@ -24534,9 +24694,12 @@
       // Onboarding: the first four regular cities give a few extra seconds (8, 6, 4, 2), so new players
       // learn to chase at full speed instead of being slowed down. Retries after a loss add 3 s each (max 3).
       if (app.activeCity && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial && !app.activeCity.stageSec) {
-        const st = app.currentStageStep || 0, n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
+        // The step is counted here: app.currentStageStep is only set later in the city build, so
+        // reading it gave the previous stage's value (and +8 s on the first stage after every app start).
+        const st = countClearedWorldRegions(), n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
         app.stageMaxSec += Math.max(0, 8 - 2 * st) + 3 * Math.min(3, n);
       }
+      app.stageMaxSec = GameMode.seconds(app.stageMaxSec, app.activeCity);
       if (app.activeCity && app.activeCity.isFinal && typeof RetryCushion !== 'undefined') app.stageMaxSec += 5 * Math.min(3, RetryCushion.streak[app.activeCity.id] || 0);
       app.timeLeft = app.stageMaxSec;
       // Reward from a cleared bonus stage applies to the next real stage.
@@ -26018,8 +26181,6 @@
             mountMeshes.car.userData.superFlameMat.opacity = Math.abs(Math.sin(revPhase * 12));
             playerRoot.rotation.z = Math.sin(revPhase * 28) * 0.045; // V8 chassis torque rock!
             mountMeshes.car.userData.wheelSpins.forEach((ws) => { ws.rotation.x += rawDt * 26; });
-          } else if (app.mountId === 'horse') {
-            playerRoot.rotation.x = -Math.abs(Math.sin(revPhase * 3.5)) * 0.28; // Stallion rearing!
           } else if (app.mountId === 'dino' && mountMeshes.dino) {
             mountMeshes.dino.userData.dJawPivot.rotation.x = 0.55; // Raptor roaring!
           } else if (app.mountId === 'hippo' && mountMeshes.hippo) {
@@ -27062,24 +27223,6 @@
         b.userData.crank.rotation.x = b.userData.pedalA;
         if (isDashing) { roll += Math.sin(nowSec * 18) * 0.16; bobY += 0.12; }
         roll += steer * 0.22 * Math.min(1, kmh / 25);
-      } else if (app.mountId === 'horse') {
-        const h = mountMeshes.horse;
-        if (Math.abs(app.speed) > 0.4) {
-          h.userData.phase += (5.2 + Math.abs(app.speed) * 0.36) * dt;
-          const ph = h.userData.phase;
-          if (!inWaterSurface) bobY += Math.abs(Math.sin(ph)) * 0.14 * moveFactor;
-          pitch += Math.cos(ph) * 0.045 * moveFactor - (PhysicsArena.actionAnimTimer > 0 ? 0.32 : 0);
-          const offs = [0, Math.PI, Math.PI * 0.5, Math.PI * 1.5];
-          h.userData.legs.forEach((lg, idx) => {
-            const sw = Math.sin(ph + offs[idx]) * 0.58 * moveFactor;
-            lg.hip.rotation.x = sw; lg.low.rotation.x = Math.max(0, -sw * 0.85);
-          });
-          const beat = Math.floor(ph / (Math.PI * 0.5)) % 4;
-          if (beat !== h.userData.lastBeat && (beat === 0 || beat === 2) && PhysicsArena.grounded) {
-            h.userData.lastBeat = beat;
-            if (app.phase !== 'warning') SoundStudio.playFootstep('horse', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
-          }
-        }
       } else if (app.mountId === 'hippo') {
         const hp = mountMeshes.hippo;
         if (Math.abs(app.speed) > 0.4) {
@@ -27137,11 +27280,10 @@
         const dizzyWobble = (app.hearts <= 1.0) ? Math.sin(nowSec * 12.0) * 0.18 : 0;
         rUd.bouncePivot.scale.set(bs * (1 + sq * 0.55), bs * (1 - sq * 0.75), bs * (1 + sq * 0.55));
         rUd.bouncePivot.rotation.z = -steer * 0.18 + dizzyWobble;
-        // Riding posture: lean into the ride (more on the bike and horse, more with speed);
-        // the horse rider posts up and down with the gallop.
-        const leanBase = { bike: 0.32, horse: 0.26, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12;
+        // Riding posture: lean into the ride (more on the bike, more with speed).
+        const leanBase = { bike: 0.32, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12;
         rUd.bouncePivot.rotation.x = leanBase + Math.min(0.22, kmh / 600) * (app.mountId === 'car' ? 0.2 : 1);
-        rUd.bouncePivot.position.y = (app.mountId === 'horse' && PhysicsArena.grounded) ? Math.abs(Math.sin(nowSec * 7.5)) * 0.12 * moveFactor : 0;
+        rUd.bouncePivot.position.y = 0;
 
         const cheer = (isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
         rUd.act = {
@@ -27428,6 +27570,8 @@
       });
 
       document.getElementById('garageBtn').addEventListener('click', () => StarShop.open());
+      document.getElementById('optModeBtn').addEventListener('click', () => GameMode.cycle());
+      GameMode.syncUI();
       document.getElementById('posterGarageBtn').addEventListener('click', () => {
         // From the result card: back to the globe, then straight into the garage.
         document.getElementById('modalGlobeBtn').click();
