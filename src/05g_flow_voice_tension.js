@@ -1006,8 +1006,8 @@
         const mm = mountMeshes[app.mountId];
         if (mm && mm.userData.rider) {
           const rUd = mm.userData.rider.userData;
-          rUd.bouncePivot.rotation.set({ bike: 0.32, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12, 0, 0);
-          rUd.bouncePivot.position.y = 0;
+          rUd.bouncePivot.rotation.set(0, 0, 0);
+          setRiderLean(rUd, RIDER_LEAN[app.mountId] || 0.12);
           updateRiderLimbs(mm.userData.rider, false);
         }
         camera.fov = 50; camera.updateProjectionMatrix();

@@ -3851,9 +3851,9 @@
         rUd.bouncePivot.scale.set(bs * (1 + sq * 0.55), bs * (1 - sq * 0.75), bs * (1 + sq * 0.55));
         rUd.bouncePivot.rotation.z = -steer * 0.18 + dizzyWobble;
         // Riding posture: lean into the ride (more on the bike, more with speed).
-        const leanBase = { bike: 0.32, car: 0.05, hippo: 0.14, dino: 0.18 }[app.mountId] || 0.12;
-        rUd.bouncePivot.rotation.x = leanBase + Math.min(0.22, kmh / 600) * (app.mountId === 'car' ? 0.2 : 1);
-        rUd.bouncePivot.position.y = 0;
+        // A rider holding a grip keeps close to its rest lean, or the hands would leave the grip.
+        const leanBase = RIDER_LEAN[app.mountId] || 0.12;
+        setRiderLean(rUd, leanBase + Math.min(0.22, kmh / 600) * ((app.mountId === 'car' || rUd.gripOn) ? 0.2 : 1));
 
         const cheer = (isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
         rUd.act = {

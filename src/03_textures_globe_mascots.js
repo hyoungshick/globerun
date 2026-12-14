@@ -1399,6 +1399,8 @@
       };
       Object.values(limbs).forEach((l) => { l.tube.visible = l.tube2.visible = l.joint.visible = l.end.visible = false; root.add(l.tube, l.tube2, l.joint, l.end); });
       root.userData = { bouncePivot, pink, baseScale: scaleS, scarfPivot: pink.userData.scarfPivot, limbs, anchors: null };
+      if (o.lean) setRiderLean(root.userData, o.lean);
+      root.userData.legLevel = !!o.legLevel;
       allRiderRoots.push(root);
       MonsterModelVault.ensure('hero', 15000).then(() => applyHeroSculpt(root));
       return root;
@@ -1421,6 +1423,17 @@
     }
 
     function setRiderAnchors(rider, anchors) { rider.userData.anchors = anchors; }
+    // How far each rider leans forward at rest. With the hands on a grip the lean is what brings
+    // the short arms within reach, so the game loop adds only a little more with speed.
+    const RIDER_LEAN = { bike: 0.45, car: 0.05, hippo: 0.4, dino: 0.3 };
+    // Leans a rider forward about the hips (not the feet, which are the model's origin), so the
+    // seat stays under it however far it leans.
+    function setRiderLean(ud, lean) {
+      const k = ud.baseScale || 1, hy = 0.25 * k, hz = -0.12 * k, c = Math.cos(lean), sn = Math.sin(lean);
+      ud.bouncePivot.rotation.x = lean;
+      ud.bouncePivot.position.set(0, hy - (hy * c - hz * sn), hz - (hy * sn + hz * c));
+      ud.lean = lean;
+    }
 
     // Shoulder / hip points in the mascot's own space (before the bounce pivot scale).
     const RIDER_JOINTS = { armL: [-0.42, 0.74, 0.18], armR: [0.42, 0.74, 0.18], legL: [-0.24, 0.24, 0.08], legR: [0.24, 0.24, 0.08] };
@@ -1609,6 +1622,7 @@
       const cRider = createRiderCharacter({ mascotScale: 1.04 }); cRider.position.set(0, 0.68, -0.22);
       car.add(cRider);
       setRiderAnchors(cRider, { armL: _anchor(steerPivot, -0.17, 0, 0), armR: _anchor(steerPivot, 0.17, 0, 0) });
+      cRider.userData.gripOn = true;   // both hands follow the steering wheel
       car.userData = {
         frontWheels, wheelSpins, wheels: allCarWheels, steerPivot, rider: cRider,
         tailMat, flameMat, superFlameMat, deformMeshes: carDeformMeshes,
@@ -1674,7 +1688,7 @@
         bike.add(dropGrip);
       });
       bike.add(crank, hBar, bell, bSeat, basket, bottle, rearLed);
-      const bRider = createRiderCharacter({ mascotScale: 0.94 }); bRider.position.set(0, 1.38, -0.30);
+      const bRider = createRiderCharacter({ mascotScale: 0.94, lean: RIDER_LEAN.bike }); bRider.position.set(0, 1.38, -0.30);
       bike.add(bRider);
       setRiderAnchors(bRider, {
         armL: _anchor(hBar, -0.3, 0, 0), armR: _anchor(hBar, 0.3, 0, 0),
@@ -1715,7 +1729,7 @@
         lg.add(c); hippo.add(lg); hippo.userData.legs.push(lg);
       });
       const hipSad = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.20, 0.78), makeGlossyMat(0x06b6d4)); hipSad.position.set(0, 2.12, -0.04);
-      const hipRider = createRiderCharacter({ mascotScale: 1.04 }); hipRider.position.set(0, 2.18, -0.06);
+      const hipRider = createRiderCharacter({ mascotScale: 1.04, lean: RIDER_LEAN.hippo, legLevel: true }); hipRider.position.set(0, 2.18, -0.06);
       [-0.96, 0.96].forEach((jx) => {
         const jetPod = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.86, 12).rotateX(Math.PI / 2), makeGlossyMat(0xf59e0b));
         jetPod.position.set(jx, 1.48, -0.25);
@@ -1767,7 +1781,7 @@
         dino.userData.legs.push({ hip, knee });
       });
       const dSad = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.22, 0.82), leather); dSad.position.set(0, 3.22, 0.12);
-      const dRider = createRiderCharacter({ mascotScale: 1.06 }); dRider.position.set(0, 3.28, -0.02);
+      const dRider = createRiderCharacter({ mascotScale: 1.06, lean: RIDER_LEAN.dino, legLevel: true }); dRider.position.set(0, 3.28, -0.02);
       const spineMat = makeGlossyMat(0xf97316);
       for (let sp = 0; sp < 5; sp++) {
         const plate = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.36, 4), spineMat);
@@ -1819,25 +1833,116 @@
           try { if (typeof Parts !== 'undefined') Parts.fit(mount, Object.keys(mountMeshes).find((k) => mountMeshes[k] === mount)); } catch (err) {}
         });
       };
-      sculptMount(bike, 'mount_bike', bike.children.filter((o) => o.isMesh && o !== crank), () => {
+      // Moves a rider's hand anchors onto real grips of the sculpt (mount space) and switches the
+      // hands to holding them.
+      const gripAt = (mount, rider, l, r) => {
+        const an = rider.userData.anchors;
+        mount.add(an.armL, an.armR);
+        an.armL.position.copy(l); an.armR.position.copy(r);
+        rider.userData.gripOn = true;
+      };
+      // The sculpted bike came with its handlebar turned and tilted. Straighten it: find the bar's
+      // own line, then turn the bar's vertices about the stem until that line runs straight across.
+      // Returns the two grip centres in mount space.
+      const straightenBar = (mount, body) => {
+        mount.updateMatrixWorld(true);
+        const M = new THREE.Matrix4().copy(mount.matrixWorld).invert().multiply(body.matrixWorld), Mi = new THREE.Matrix4().copy(M).invert();
+        const N = new THREE.Matrix3().setFromMatrix4(M), Ni = new THREE.Matrix3().setFromMatrix4(Mi);
+        const pos = body.geometry.attributes.position, nrm = body.geometry.attributes.normal, v = new THREE.Vector3(), n = new THREE.Vector3();
+        const P = new Float32Array(pos.count * 3);
+        const c = new THREE.Vector3(); let cn = 0;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(M); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z;
+          if (Math.abs(v.x) > 0.27 && v.y > 1.5) { c.add(v); cn++; }
+        }
+        if (cn < 20) return null;
+        c.multiplyScalar(1 / cn);
+        // principal direction of the bar ends (power iteration on their covariance)
+        const C = [0, 0, 0, 0, 0, 0];
+        for (let i = 0; i < pos.count; i++) {
+          const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+          if (!(Math.abs(x) > 0.27 && y > 1.5)) continue;
+          const a = x - c.x, b = y - c.y, d = z - c.z;
+          C[0] += a * a; C[1] += a * b; C[2] += a * d; C[3] += b * b; C[4] += b * d; C[5] += d * d;
+        }
+        const dir = new THREE.Vector3(1, 0, 0);
+        for (let k = 0; k < 24; k++) dir.set(C[0] * dir.x + C[1] * dir.y + C[2] * dir.z, C[1] * dir.x + C[3] * dir.y + C[4] * dir.z, C[2] * dir.x + C[4] * dir.y + C[5] * dir.z).normalize();
+        if (dir.x < 0) dir.negate();
+        const p0 = c.clone().addScaledVector(dir, -c.x / dir.x);   // where the bar crosses the middle of the bike
+        const q = new THREE.Quaternion().setFromUnitVectors(dir, new THREE.Vector3(1, 0, 0));
+        const gl = new THREE.Vector3(), gr = new THREE.Vector3(); let nl = 0, nr = 0;
+        const orig = body.geometry.userData.origPos;
+        for (let i = 0; i < pos.count; i++) {
+          v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+          if (v.y < 1.5) continue;
+          const t = v.clone().sub(p0), along = t.dot(dir);
+          if (Math.abs(along) > 0.62 || t.addScaledVector(dir, -along).length() > 0.085) continue;
+          v.sub(p0).applyQuaternion(q).add(p0); v.x -= p0.x;
+          if (v.x < -0.3) { gl.add(v); nl++; } else if (v.x > 0.3) { gr.add(v); nr++; }
+          v.applyMatrix4(Mi); pos.setXYZ(i, v.x, v.y, v.z);
+          if (orig) { orig[i * 3] = v.x; orig[i * 3 + 1] = v.y; orig[i * 3 + 2] = v.z; }
+          if (nrm) { n.fromBufferAttribute(nrm, i).applyMatrix3(N).normalize().applyQuaternion(q).applyMatrix3(Ni).normalize(); nrm.setXYZ(i, n.x, n.y, n.z); }
+        }
+        pos.needsUpdate = true; if (nrm) nrm.needsUpdate = true;
+        body.geometry.computeBoundingBox(); body.geometry.computeBoundingSphere();
+        if (!nl || !nr) return null;
+        return [gl.multiplyScalar(1 / nl), gr.multiplyScalar(1 / nr)];
+      };
+      bike.userData.seatLift = -0.11;   // the hero's feet are its origin: the saddle goes under its bottom, legs down either side
+      sculptMount(bike, 'mount_bike', bike.children.filter((o) => o.isMesh && o !== crank), (sc) => {
         bfw.position.set(0, 0.55, 0.74); brw.position.set(0, 0.55, -0.79);
         crank.position.set(0, 0.66, 0.02);
         hBar.position.set(0, 1.74, 0.52); hBar.visible = false;
-        bRider.position.set(0, 1.5, -0.24);
+        bRider.position.set(0, 1.5, -0.14);
+        let grips = null;
+        try { grips = sc.meshes[0] ? straightenBar(bike, sc.meshes[0]) : null; } catch (err) { grips = null; }
+        if (grips) { grips[0].x *= 0.9; grips[1].x *= 0.9; gripAt(bike, bRider, grips[0], grips[1]); }
       });
+      // A grab hoop in front of the rider, standing on the sculpt: two feet, two posts and a bar
+      // across the top for the hands. (Both sculpted saddles only have a handle behind the seat.)
+      const gripHoop = (mount, rider, sc, z, halfW, gx, topY, barHex, footHex) => {
+        mount.updateMatrixWorld(true);
+        const rc = new THREE.Raycaster();
+        const footY = (x) => {
+          const from = mount.localToWorld(new THREE.Vector3(x, 12, z));
+          const down = mount.localToWorld(new THREE.Vector3(x, 0, z)).sub(from).normalize();
+          rc.set(from, down);
+          const hit = rc.intersectObject(sc.mesh, true)[0];
+          return hit ? mount.worldToLocal(hit.point.clone()).y : topY - 0.3;
+        };
+        const yl = footY(-halfW), yr = footY(halfW), bend = 0.07;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-halfW, yl - 0.05, z), new THREE.Vector3(-halfW, topY - bend, z), new THREE.Vector3(-halfW + bend, topY, z),
+          new THREE.Vector3(halfW - bend, topY, z), new THREE.Vector3(halfW, topY - bend, z), new THREE.Vector3(halfW, yr - 0.05, z)
+        ], false, 'catmullrom', 0.12);
+        const barMat = new THREE.MeshStandardMaterial({ color: barHex, roughness: 0.38, metalness: 0.25 });
+        const hoop = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.034, 10, false), barMat);
+        hoop.castShadow = true;
+        const g = new THREE.Group(); g.add(hoop);
+        const footMat = new THREE.MeshStandardMaterial({ color: footHex, roughness: 0.5, metalness: 0.1 });
+        [[-halfW, yl], [halfW, yr]].forEach(([x, y]) => {
+          const f = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), footMat);
+          f.scale.set(1, 0.55, 1); f.position.set(x, y + 0.01, z); g.add(f);
+        });
+        mount.add(g);
+        gripAt(mount, rider, new THREE.Vector3(-gx, topY, z), new THREE.Vector3(gx, topY, z));
+        return g;
+      };
       const thicken = (legs, k) => legs.forEach((lg) => lg.traverse((o) => { if (o.isMesh && !o.userData.sculptLeg) { o.scale.x *= k; o.scale.z *= k; } }));
       // Matte leg paint matched to the sculpt (the glossy body paint reads much lighter than the model).
       const paintLegs = (legs, from, hex) => {
         const m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.62, metalness: 0.05 });
         legs.forEach((lg) => lg.traverse((o) => { if (o.isMesh && o.material === from) o.material = m; }));
       };
-      sculptMount(hippo, 'mount_hippo', hippo.children.filter((o) => o !== hipRider && o !== hipHead && !hippo.userData.legs.includes(o)), () => {
+      sculptMount(hippo, 'mount_hippo', hippo.children.filter((o) => o !== hipRider && o !== hipHead && !hippo.userData.legs.includes(o)), (sc) => {
         hipHead.children.forEach((o) => { if (o !== spoutL && o !== spoutR) o.visible = false; });
         paintLegs(hippo.userData.legs, hipHide, 0x3b2170);
+        try { gripHoop(hippo, hipRider, sc, 0.44, 0.28, 0.2, 2.10, 0xaab4c0, 0x6d28d9); } catch (err) {}
       });
       dino.userData.seatLift = -0.38;   // the ray lands on the saddle's grab handle
-      sculptMount(dino, 'mount_dino', [dBody, dNeckP, dTail1, dSad].concat(dino.children.filter((o) => o.isMesh)), () => {
+      sculptMount(dino, 'mount_dino', [dBody, dNeckP, dTail1, dSad].concat(dino.children.filter((o) => o.isMesh)), (sc) => {
         paintLegs(dino.userData.legs.map((l) => l.hip), dGreen, 0x143d16); thicken(dino.userData.legs.map((l) => l.hip), 1.3);
+        try { gripHoop(dino, dRider, sc, 0.57, 0.25, 0.2, 3.74, 0xe2361c, 0xb91c1c); } catch (err) {}
       });
 
       // Sculpted legs hang on the same pivots the gait already swings, so the stride, the limp and

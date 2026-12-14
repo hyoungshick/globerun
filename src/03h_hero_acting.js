@@ -213,6 +213,19 @@
           rig[i * 4] = r[0]; rig[i * 4 + 1] = r[1]; rig[i * 4 + 2] = r[2]; rig[i * 4 + 3] = r[3];
         }
         body.geometry.setAttribute('rigA', new THREE.BufferAttribute(rig, 4));
+        // Hand centres (mesh space): the far end of each arm, which is what reaches for a grip.
+        const hand = [ARM_L, ARM_R].map((part) => {
+          const pts = []; let far = 0;
+          for (let i = 0; i < pos.count; i++) {
+            if (rig[i * 4] !== part || rig[i * 4 + 1] < 0.98) continue;
+            v.fromBufferAttribute(pos, i).applyMatrix4(rel);
+            const d = Math.hypot(v.x - PIVOT[part][0], v.y - PIVOT[part][1], v.z - PIVOT[part][2]);
+            pts.push([d, i]); if (d > far) far = d;
+          }
+          const c = new THREE.Vector3(); let n = 0;
+          pts.forEach(([d, i]) => { if (d > far * 0.8) { c.add(v.fromBufferAttribute(pos, i)); n++; } });
+          return n ? c.multiplyScalar(1 / n) : null;
+        });
         const rigU = { uPiv: { value: [] }, uRot: { value: [] } };
         const pv = new THREE.Vector3();
         for (let i = 0; i < PARTS; i++) {
@@ -227,7 +240,7 @@
         let maps = null;
         try { maps = bakeFaces(body, rel, nrmRel); } catch (err) { maps = null; }
         return {
-          rigU, body, maps,
+          rigU, body, maps, hand: (hand[0] && hand[1]) ? hand : null,
           ang: new Float32Array(PARTS * 3), // current x, y, z rotation of each part
           tgt: new Float32Array(PARTS * 3),
           last: 0, blinkAt: 2 + Math.random() * 2, blinkEnd: 0, face: ''
@@ -242,6 +255,28 @@
         if (st.face === mode || !st.maps) return;
         st.face = mode;
         st.body.material.map = st.maps[mode] || st.maps[''];
+      }
+
+      // Where a hand is right now (world space), with the arm's current pose applied.
+      const _e = new THREE.Euler(0, 0, 0, 'ZXY'), _q = new THREE.Vector3(), _d0 = new THREE.Vector3(), _d1 = new THREE.Vector3();
+      function handWorld(rider, k) {
+        const st = rider.userData.acting, part = k ? ARM_R : ARM_L;
+        if (!st || !st.hand) return null;
+        const piv = st.rigU.uPiv.value[part], a = st.ang;
+        _e.set(a[part * 3], a[part * 3 + 1], a[part * 3 + 2], 'ZXY');
+        return st.body.localToWorld(new THREE.Vector3().copy(st.hand[k]).sub(piv).applyEuler(_e).add(piv));
+      }
+      // Turns an arm so its hand points at a grip (an Object3D on the mount). The arm is one stiff
+      // piece, so this sets its direction: yaw first, then pitch, as the rig applies them.
+      function reach(st, k, grip, T) {
+        const part = k ? ARM_R : ARM_L, piv = st.rigU.uPiv.value[part];
+        grip.getWorldPosition(_q); st.body.worldToLocal(_q);
+        _d0.copy(st.hand[k]).sub(piv).normalize(); _d1.copy(_q).sub(piv).normalize();
+        const r = Math.hypot(_d0.x, _d0.z) || 1e-6, phi = Math.atan2(_d0.x, _d0.z);
+        const yaw = Math.asin(Math.max(-1, Math.min(1, _d1.x / r))) - phi;
+        const zp = r * Math.cos(phi + yaw);
+        const pitch = Math.atan2(_d1.z, _d1.y) - Math.atan2(zp, _d0.y);
+        T[part * 3] = Math.atan2(Math.sin(pitch), Math.cos(pitch)); T[part * 3 + 1] = yaw; T[part * 3 + 2] = 0;
       }
 
       // a: { steer, kmh, mount, pedal, air, dash, move }, set by the game loop each frame;
@@ -262,6 +297,7 @@
         T[HEAD * 3 + 1] = steer * 0.42 + (1 - sp) * Math.sin(now * 0.6) * 0.14;
         T[HEAD * 3] = sp * 0.12 - (happy ? 0.12 : 0) + (dmg > 0.6 ? 0.1 : 0);
         T[HEAD * 3 + 2] = -steer * 0.1 + (happy ? Math.sin(now * 9) * 0.2 : 0) + (dmg > 0.6 ? Math.sin(now * 4.5) * 0.12 : 0);
+        T[HEAD * 3] -= (ud.lean || 0) * 0.6;   // leaning forward, the head still looks up the road
         if (wince > 0) { T[HEAD * 3 + 1] += Math.sin(now * 42) * 0.3 * wince; T[HEAD * 3] -= 0.28 * wince; }
         // Ears: perk up when happy, droop as hearts run out, sweep back and flutter with speed.
         const droop = 0.12 + dmg * 0.75 - (happy ? 0.25 : 0);
@@ -276,15 +312,21 @@
         } else if (wince > 0.2) {
           T[ARM_L * 3] = -0.45 + Math.sin(now * 30) * 0.4; T[ARM_R * 3] = -0.45 - Math.sin(now * 30) * 0.4;
           T[ARM_L * 3 + 2] = 0.45; T[ARM_R * 3 + 2] = -0.45;
+        } else if (st.hand && ud.anchors && ud.anchors.armL && ud.anchors.armR && ud.gripOn) {
+          // Both hands stay on the mount's grips.
+          reach(st, 0, ud.anchors.armL, T); reach(st, 1, ud.anchors.armR, T);
         } else {
           const turn = a.mount === 'bike' ? 0.12 : 0.26;
           T[ARM_L * 3] = -steer * turn; T[ARM_R * 3] = steer * turn; // left turn: right hand rises over the top
           if (happy) { T[ARM_L * 3] -= 0.35 + Math.sin(now * 12) * 0.15; T[ARM_R * 3] -= 0.35 - Math.sin(now * 12) * 0.15; }
         }
         // Legs: pedal on the bike, squeeze the saddle on animals, dangle in the air, kick for joy.
-        if (a.air) { T[LEG_L * 3] = T[LEG_R * 3] = -0.35 + Math.sin(now * 10) * 0.1; }
+        // On an animal the legs stay level along its back while the body leans forward.
+        const level = ud.legLevel ? -(ud.lean || 0) : 0;
+        T[LEG_L * 3] = T[LEG_R * 3] = level;
+        if (a.air) { T[LEG_L * 3] = T[LEG_R * 3] = level - 0.35 + Math.sin(now * 10) * 0.1; }
         else if (a.mount === 'bike') { const s = Math.sin(a.pedal || 0) * 0.4; T[LEG_L * 3] = s; T[LEG_R * 3] = -s; }
-        else if (a.mount === 'hippo' || a.mount === 'dino') { const s = Math.abs(Math.sin(now * 7.5)) * 0.16 * move; T[LEG_L * 3] = T[LEG_R * 3] = -s; }
+        else if (a.mount === 'hippo' || a.mount === 'dino') { const s = Math.abs(Math.sin(now * 7.5)) * 0.16 * move; T[LEG_L * 3] = T[LEG_R * 3] = level - s; }
         if (happy && !a.air && a.mount !== 'bike') { T[LEG_L * 3] += Math.sin(now * 16) * 0.3; T[LEG_R * 3] -= Math.sin(now * 16) * 0.3; }
         // Tail: wags all the time, faster when happy; streams out behind at speed, sags when hurt.
         T[TAIL * 3 + 1] = Math.sin(now * (happy ? 15 : 5.5)) * (happy ? 0.55 : 0.28) * (1 - sp * 0.5) - steer * 0.35;
@@ -316,5 +358,5 @@
         });
       }
 
-      return { attach, tick, idleAll };
+      return { attach, tick, idleAll, handWorld };
     })();
