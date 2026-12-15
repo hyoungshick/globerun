@@ -127,7 +127,7 @@
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       GameMode.newGame();
-      Journey.reset(); TourStory.reset();
+      Journey.reset(); TourStory.reset(); WinClips.clear();
       if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
@@ -612,7 +612,7 @@
           skyMesh.material.color.setHex(skyHex);
         }
       }
-      const inCity = (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'finalTakedownCam' || app.mode === 'bridgeFallCam' || app.mode === 'highlightReplay' || app.mode === 'stageClear' || app.mode === 'endingCredits');
+      const inCity = (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'finalTakedownCam' || app.mode === 'bridgeFallCam' || app.mode === 'highlightReplay' || app.mode === 'stageClear' || app.mode === 'endingCredits' || app.mode === 'endingTour');
       if (sunOrbMesh) {
         sunOrbMesh.visible = inCity && !(skyMesh && skyMesh.material && skyMesh.material.uniforms);
         sunOrbMesh.position.set(app.px + sx * 8.5, sy * 8.5, app.pz + sz * 8.5);
@@ -911,6 +911,7 @@
 
     function finishHighlightReplayToPoster() {
       if (app.mode !== 'highlightReplay' && app.mode !== 'finalTakedownCam') return;
+      WinClips.stop();
       if (!app.missionBannerShown) {
         app.missionBannerShown = true;
         SoundStudio.playMissionCompleteTrill();
@@ -924,7 +925,7 @@
           GameMode.onTourCleared();
           Trophies.checkState();
           // Ending scene, then the player's own trip read back, then the credits.
-          Story.playOnce('ending', () => JourneyRecap.play(openGrandEndingCreditsModal));
+          Story.playOnce('ending', () => EndingTour.play(() => JourneyRecap.play(openGrandEndingCreditsModal)));
           return;
         }
       }
@@ -1098,6 +1099,7 @@
       if (progBar) progBar.style.width = '0%';
       document.getElementById('highlightReplayOverlay').classList.remove('hidden');
       app.mode = 'finalTakedownCam';
+      WinClips.start();   // record the takedown for the ending's tour
     }
 
     function onHeartsZeroFinishRun() {
@@ -2756,6 +2758,12 @@
         RainFX.update(rawDt);
         renderSpeedStreaksAndPopups(0, false);
         presentFrame(rawDt);
+        return;
+      }
+
+      if (app.mode === 'endingTour') {
+        // The ending's look back at a few cities. Nothing is drawn while the next one is built.
+        if (EndingTour.update(rawDt)) { FXPool.update(rawDt, 0); RainFX.update(rawDt); renderSpeedStreaksAndPopups(0, false); presentFrame(rawDt); }
         return;
       }
 

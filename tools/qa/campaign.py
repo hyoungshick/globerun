@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Campaign checks: story radio queue, bonus and story progress saved at the right moment, the Hard
 trophy, city events on a quick win, the counter hit, the final battle's own advice, the globe's
-chapters and the journey recap before the credits.
+chapters, the ending's tour of a few cities and the journey recap before the credits.
 Usage: campaign.py [out_dir]   (GLOBERUN_URL overrides the page)"""
 import json, os, sys
 from playwright.sync_api import sync_playwright
@@ -96,6 +96,26 @@ with sync_playwright() as p:
     checks['recap_fits_phone'] = r['fits']
     pg.click('#journeyRecap .jr-go'); pg.wait_for_timeout(300)
     checks['recap_continues'] = pg.evaluate("window.__recapDone === 1 && document.getElementById('journeyRecap').classList.contains('hidden')")
+    # --- the ending goes back to three or four cities of this tour
+    pg.evaluate("""(ids)=>{ app.activeCity=GLOBE_CITIES.find(c=>c.id===ids[1]); app.mountId='bike'; app.timeLeft=2.4; Journey.won(app.activeCity,true); Journey.lost(ids[5]); }""", ids)
+    picks = json.loads(pg.evaluate("JSON.stringify(EndingTour.picks().map(s=>s.city.id))"))
+    checks['tour_picks_first_hard_clutch_last'] = picks == [ids[4], ids[1], ids[5], ids[14]] or (len(picks) == 4 and set(picks) == {ids[4], ids[1], ids[5], ids[14]} and picks[0] == ids[4])
+    pg.evaluate("EndingTour.SHOT = 1.5; window.__tourDone = 0; EndingTour.play(()=>{ window.__tourDone = 1; })")
+    seen = {'day': True, 'shots': set(), 'boss': False}
+    for i in range(400):
+        pg.wait_for_timeout(500)
+        st = json.loads(pg.evaluate("JSON.stringify({i: EndingTour.i, ph: EndingTour.phase, done: window.__tourDone, day: app.timeIdx === 0 && WEATHER_MODES[app.weatherIdx].id === 'clear', boss: !!world.boss, mode: app.mode})"))
+        if st['ph'] == 'shot':
+            if st['i'] not in seen['shots']:
+                seen['shots'].add(st['i'])
+                if st['i'] == 0: pg.wait_for_timeout(700); pg.screenshot(path=f'{OUT}/tour.png')
+            seen['day'] &= st['day']; seen['boss'] |= st['boss']
+        if st['done']: break
+    checks['tour_visits_each_stop'] = len(seen['shots']) == len(picks)
+    checks['tour_clear_day_no_monster'] = seen['day'] and not seen['boss']
+    checks['tour_hands_on'] = st['done'] == 1
+    checks['ending_plays_tour'] = pg.evaluate("finishHighlightReplayToPoster.toString().includes('EndingTour.play')")
+    pg.evaluate("returnToEarthGlobe()"); pg.wait_for_function("app.mode==='globe'", timeout=60000); pg.wait_for_timeout(800)
     checks['ending_plays_recap'] = pg.evaluate("finishHighlightReplayToPoster.toString().includes('JourneyRecap.play')")
     pg.evaluate("localStorage.setItem('globerun_cleared_v7','{}'); resetProgressForNewGame()")
     checks['new_tour_clears_journey'] = pg.evaluate("Journey.order().length === 0 && Journey.load().rams === 0 && TourStory.queue.length === 0")
@@ -112,6 +132,30 @@ with sync_playwright() as p:
     pg.evaluate("app.timeLeft = app.stageMaxSec - 8; world.boss.hp = world.boss.maxHp * 0.55;")
     pg.wait_for_timeout(1500)
     checks['city_event_on_hurt_monster'] = early is False and pg.evaluate("CityEvents.fired === true && app.timeLeft > app.stageMaxSec * 0.55")
+
+    # --- the takedown is recorded and the ending's tour plays it back
+    checks['clutch_any_margin'] = pg.evaluate("(()=>{ const s=Journey.load(); const keep=s.clutch, o=s.order.slice(); s.order=['seoul-gwanghwamun','tokyo-minato','paris-eiffel']; ['seoul-gwanghwamun','tokyo-minato','paris-eiffel'].forEach(i=>app.clearedRegions[i]=true); s.clutch={id:'tokyo-minato',left:31.5}; const r=EndingTour.picks().some(p=>p.city.id==='tokyo-minato' && p.cap.includes('31.5')); s.clutch=keep; s.order=o; app.clearedRegions={}; return r; })()")
+    if pg.evaluate("WinClips.supported()"):
+        pg.evaluate("WinClips.clear().then(()=>{ app.timeLeft = 4.2; world.boss.hp = 0; onBossBustedVictory(); })")
+        pg.wait_for_function("app.mode==='stageClear'", timeout=120000)
+        pg.wait_for_function("WinClips.saved >= 1", timeout=30000)
+        clip = json.loads(pg.evaluate("WinClips.get('seoul-gwanghwamun').then(c=>JSON.stringify(c ? {size: c.blob.size, left: c.left, type: c.blob.type} : null))"))
+        checks['clip_recorded'] = bool(clip) and clip['size'] > 20000 and abs(clip['left'] - 4.2) < 0.5
+        print('clip', clip, file=sys.stderr)
+        pg.evaluate("document.getElementById('stageFinishModal').classList.add('hidden'); window.__qaSkipFlow = false; window.__tourDone = 0; EndingTour.play(()=>{ window.__tourDone = 1; })")
+        saw = False
+        for i in range(60):
+            pg.wait_for_timeout(400)
+            st = json.loads(pg.evaluate("JSON.stringify({ph: EndingTour.phase, on: !!document.querySelector('#endingTour video.on'), t: (document.querySelector('#endingTour video')||{}).currentTime || 0, done: window.__tourDone})"))
+            if st['ph'] == 'clip' and st['on'] and st['t'] > 0.5 and not saw:
+                saw = True; pg.screenshot(path=f'{OUT}/tour_clip.png')
+            if st['done']: break
+        checks['tour_plays_clip'] = saw
+        checks['tour_clip_hands_on'] = st['done'] == 1
+        pg.evaluate("resetProgressForNewGame()"); pg.wait_for_timeout(500)
+        checks['new_tour_clears_clips'] = pg.evaluate("WinClips.keys().then(k=>k.length===0)")
+    else:
+        print('no MediaRecorder here: clip checks skipped', file=sys.stderr)
     b.close()
 
 print(json.dumps({'checks': checks, 'errors': errors[:8]}, ensure_ascii=False))
