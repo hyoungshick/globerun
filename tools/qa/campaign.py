@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Campaign checks: story radio queue, bonus and story progress saved at the right moment, the Hard
 trophy, city events on a quick win, the counter hit, the final battle's own advice, the globe's
-chapters and the journey recap before the credits.
+chapters, the ending's tour of a few cities and the journey recap before the credits.
 Usage: campaign.py [out_dir]   (GLOBERUN_URL overrides the page)"""
 import json, os, sys
 from playwright.sync_api import sync_playwright
@@ -96,6 +96,26 @@ with sync_playwright() as p:
     checks['recap_fits_phone'] = r['fits']
     pg.click('#journeyRecap .jr-go'); pg.wait_for_timeout(300)
     checks['recap_continues'] = pg.evaluate("window.__recapDone === 1 && document.getElementById('journeyRecap').classList.contains('hidden')")
+    # --- the ending goes back to three or four cities of this tour
+    pg.evaluate("""(ids)=>{ app.activeCity=GLOBE_CITIES.find(c=>c.id===ids[1]); app.mountId='bike'; app.timeLeft=2.4; Journey.won(app.activeCity,true); Journey.lost(ids[5]); }""", ids)
+    picks = json.loads(pg.evaluate("JSON.stringify(EndingTour.picks().map(s=>s.city.id))"))
+    checks['tour_picks_first_hard_clutch_last'] = picks == [ids[4], ids[1], ids[5], ids[14]] or (len(picks) == 4 and set(picks) == {ids[4], ids[1], ids[5], ids[14]} and picks[0] == ids[4])
+    pg.evaluate("EndingTour.SHOT = 1.5; window.__tourDone = 0; EndingTour.play(()=>{ window.__tourDone = 1; })")
+    seen = {'day': True, 'shots': set(), 'boss': False}
+    for i in range(400):
+        pg.wait_for_timeout(500)
+        st = json.loads(pg.evaluate("JSON.stringify({i: EndingTour.i, ph: EndingTour.phase, done: window.__tourDone, day: app.timeIdx === 0 && WEATHER_MODES[app.weatherIdx].id === 'clear', boss: !!world.boss, mode: app.mode})"))
+        if st['ph'] == 'shot':
+            if st['i'] not in seen['shots']:
+                seen['shots'].add(st['i'])
+                if st['i'] == 0: pg.wait_for_timeout(700); pg.screenshot(path=f'{OUT}/tour.png')
+            seen['day'] &= st['day']; seen['boss'] |= st['boss']
+        if st['done']: break
+    checks['tour_visits_each_stop'] = len(seen['shots']) == len(picks)
+    checks['tour_clear_day_no_monster'] = seen['day'] and not seen['boss']
+    checks['tour_hands_on'] = st['done'] == 1
+    checks['ending_plays_tour'] = pg.evaluate("finishHighlightReplayToPoster.toString().includes('EndingTour.play')")
+    pg.evaluate("returnToEarthGlobe()"); pg.wait_for_function("app.mode==='globe'", timeout=60000); pg.wait_for_timeout(800)
     checks['ending_plays_recap'] = pg.evaluate("finishHighlightReplayToPoster.toString().includes('JourneyRecap.play')")
     pg.evaluate("localStorage.setItem('globerun_cleared_v7','{}'); resetProgressForNewGame()")
     checks['new_tour_clears_journey'] = pg.evaluate("Journey.order().length === 0 && Journey.load().rams === 0 && TourStory.queue.length === 0")

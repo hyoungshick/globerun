@@ -612,7 +612,7 @@
           skyMesh.material.color.setHex(skyHex);
         }
       }
-      const inCity = (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'finalTakedownCam' || app.mode === 'bridgeFallCam' || app.mode === 'highlightReplay' || app.mode === 'stageClear' || app.mode === 'endingCredits');
+      const inCity = (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'finalTakedownCam' || app.mode === 'bridgeFallCam' || app.mode === 'highlightReplay' || app.mode === 'stageClear' || app.mode === 'endingCredits' || app.mode === 'endingTour');
       if (sunOrbMesh) {
         sunOrbMesh.visible = inCity && !(skyMesh && skyMesh.material && skyMesh.material.uniforms);
         sunOrbMesh.position.set(app.px + sx * 8.5, sy * 8.5, app.pz + sz * 8.5);
@@ -924,7 +924,7 @@
           GameMode.onTourCleared();
           Trophies.checkState();
           // Ending scene, then the player's own trip read back, then the credits.
-          Story.playOnce('ending', () => JourneyRecap.play(openGrandEndingCreditsModal));
+          Story.playOnce('ending', () => EndingTour.play(() => JourneyRecap.play(openGrandEndingCreditsModal)));
           return;
         }
       }
@@ -2756,6 +2756,12 @@
         RainFX.update(rawDt);
         renderSpeedStreaksAndPopups(0, false);
         presentFrame(rawDt);
+        return;
+      }
+
+      if (app.mode === 'endingTour') {
+        // The ending's look back at a few cities. Nothing is drawn while the next one is built.
+        if (EndingTour.update(rawDt)) { FXPool.update(rawDt, 0); RainFX.update(rawDt); renderSpeedStreaksAndPopups(0, false); presentFrame(rawDt); }
         return;
       }
 

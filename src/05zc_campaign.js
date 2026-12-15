@@ -5,11 +5,13 @@
     //  - Chapter: the globe changes as shards come in. Patches of cracked ice spread over it after
     //    4, 8, 11 and 14 cities (a little thicker towards the south) and from 11 the globe and its
     //    light turn colder; all of it clears when the final battle is won.
+    //  - EndingTour: before that card the ending goes back to three or four cities of this tour
+    //    (where it began, the hardest, the closest win, the last) for a slow look at each, at peace.
     //  - JourneyRecap: the card between the ending scene and the credits.
     // =====================================================================================
     const Journey = {
       KEY: 'globerun_journey_v1', s: null, _last: 0, _dirty: 0,
-      _blank() { return { order: [], mounts: {}, losses: {}, rams: 0, sec: 0 }; },
+      _blank() { return { order: [], mounts: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
       load() {
         if (this.s) return this.s;
         try { this.s = Object.assign(this._blank(), JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}); } catch (e) { this.s = this._blank(); }
@@ -22,6 +24,11 @@
         if (!city || city.isTutorial) return;
         s.mounts[app.mountId] = (s.mounts[app.mountId] || 0) + 1;
         if (!already && !city.isBonus && !city.isFinal && !s.order.includes(city.id)) s.order.push(city.id);
+        if (!city.isBonus && !city.isFinal) {
+          s.rides[city.id] = app.mountId;                    // the ride this city was last won on
+          const left = Math.max(0, app.timeLeft || 0);       // the closest win of the tour
+          if (!s.clutch || left < s.clutch.left) s.clutch = { id: city.id, left: Math.round(left * 10) / 10 };
+        }
         this.save();
       },
       lost(id) { const s = this.load(); if (!id) return; s.losses[id] = (s.losses[id] || 0) + 1; this.save(); },
@@ -157,13 +164,138 @@
         void el.offsetWidth; el.classList.add('on');
         this._t.forEach(clearTimeout); this._t = [];
         const flags = el.querySelectorAll('.jr-flag');
-        flags.forEach((f, i) => this._t.push(setTimeout(() => { f.classList.add('on'); if (SoundStudio.playUiTick) SoundStudio.playUiTick(); }, 900 + i * 260)));
-        const after = 900 + flags.length * 260;
+        flags.forEach((f, i) => this._t.push(setTimeout(() => f.classList.add('on'), 500 + i * 70)));
+        const after = 500 + flags.length * 70;
         this._t.push(setTimeout(() => el.classList.add('s2'), after + 300));
         this._t.push(setTimeout(() => el.classList.add('s3'), after + 1500));
         let gone = false;
         const go = () => { if (gone) return; gone = true; this._t.forEach(clearTimeout); el.classList.add('hidden'); next && next(); };
         el.querySelector('.jr-go').addEventListener('click', go);
         this._t.push(setTimeout(go, after + 16000));
+      }
+    };
+
+    const EndingTour = {
+      active: false, phase: 'off', t: 0, stops: [], i: 0, next: null, focus: null, SHOT: 6.5,
+      // Which cities to go back to, and why. Three or four, in the order they were won.
+      picks() {
+        const en = app.lang === 'en', order = Journey.order(), s = Journey.load(), out = [];
+        if (!order.length) return out;
+        const add = (c, ko, eng) => { if (c && !c.isBonus && !c.isFinal && !out.some((o) => o.city.id === c.id)) out.push({ city: c, cap: en ? eng : ko }); };
+        add(order[0], '여정이 시작된 곳', 'Where it began');
+        const hard = Journey.hardest();
+        if (hard && s.losses[hard.id] >= 2) add(hard, `${s.losses[hard.id]}번 넘어지고 다시 일어선 곳`, `Lost ${s.losses[hard.id]} times, won in the end`);
+        const cl = s.clutch && s.clutch.left <= 12 ? GLOBE_CITIES.find((c) => c.id === s.clutch.id) : null;
+        if (cl) add(cl, `${s.clutch.left.toFixed(1)}초를 남기고 이긴 곳`, `Won with ${s.clutch.left.toFixed(1)} s left`);
+        if (order.length > 1) add(order[order.length - 1], '마지막 조각을 찾은 곳', 'Where the last shard was');
+        // Not enough stories yet (an old save, or a smooth tour): the middle of the trip.
+        if (out.length < 3 && order.length > 2) add(order[Math.floor(order.length / 2)], '여정의 한가운데', 'Halfway round the world');
+        out.sort((a, b) => order.indexOf(a.city) - order.indexOf(b.city));
+        return out.slice(0, 4);
+      },
+      _el() {
+        let el = document.getElementById('endingTour');
+        if (!el) {
+          el = document.createElement('div'); el.id = 'endingTour';
+          el.innerHTML = '<div class="et-veil"><div class="et-city"></div><div class="et-cap"></div></div><div class="et-tag"><b></b><span></span></div><button type="button" class="et-skip gold-btn rounded-2xl px-4 py-1.5 font-arcade text-xs"></button>';
+          document.body.appendChild(el);
+          el.querySelector('.et-skip').addEventListener('click', () => this.finish());
+        }
+        el.querySelector('.et-skip').textContent = app.lang === 'en' ? 'SKIP ▶▶' : '건너뛰기 ▶▶';
+        return el;
+      },
+      play(next) {
+        this.stops = this.picks();
+        if (window.__qaSkipFlow || !this.stops.length) { next && next(); return; }
+        this.next = next; this.active = true; this.i = -1;
+        app.mode = 'endingTour'; app.paused = false; app.speed = 0;
+        ['highlightReplayOverlay', 'stageFinishModal', 'drivingHud', 'globeLobbyUI', 'bossIntroOverlay'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
+        document.body.classList.remove('phase-chase', 'phase-cruise', 'phase-bonus');
+        this._el().classList.remove('hidden');
+        try { SoundStudio.switchBgmMode('ending'); } catch (e) {}
+        this._go();
+      },
+      // Fade to black with the city's name, build it, then open on the shot.
+      async _go() {
+        this.i++;
+        if (!this.active) return;
+        if (this.i >= this.stops.length) { this.finish(); return; }
+        const st = this.stops[this.i], el = this._el(), my = this.i;
+        this.phase = 'load';
+        el.querySelector('.et-city').textContent = `${st.city.flag} ${getCityDisplayName(st.city)}`;
+        el.querySelector('.et-cap').textContent = st.cap;
+        el.querySelector('.et-tag b').textContent = `${st.city.flag} ${getCityDisplayName(st.city)}`;
+        el.querySelector('.et-tag span').textContent = st.cap;
+        el.classList.add('dark'); el.classList.remove('shot');
+        const t0 = performance.now();
+        let ok = true;
+        try {
+          await new Promise((r) => setTimeout(r, 700));          // let the fade finish before the build blocks a frame
+          if (!this.active || my !== this.i) return;
+          try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); BonusRunner.abort(); } catch (e) {}
+          // A clear day, whatever the weather was when the city was fought for.
+          const city = Object.assign({}, st.city, { forceWeather: 'clear' });
+          app.activeCity = city;
+          syncLiveCityWeatherAndTime(city, true);
+          const ride = Journey.load().rides[st.city.id] || Journey.favMount();
+          if (MOUNTS[ride]) pickMount(ride, false);
+          await Promise.race([buildCityOpenWorld(city), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 25000))]);
+        } catch (e) { ok = false; }
+        if (!this.active || my !== this.i) return;
+        if (!ok) { this._go(); return; }
+        // The city at peace: no monster, the ride parked on its street.
+        if (world.boss && world.boss.mesh) world.boss.mesh.visible = false;
+        world.boss = null;
+        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        // Park on the road by the city's landmark (its first attraction), facing it.
+        (world.items || []).forEach((it) => { if (it.mesh) it.mesh.visible = false; });
+        const spot = (world.landmarkSpots || [])[0];
+        const lm = (spot && isFinite(spot.x) && isFinite(spot.z)) ? spot : ((st.city.attractions || []).find((l) => isFinite(l.x) && isFinite(l.z)) || null);
+        if (lm && world.nodes && world.nodes.length) {
+          // far enough back for the whole landmark to fit the frame (about 70 m)
+          let best = null, bs = Infinity;
+          world.nodes.forEach((n) => {
+            const d = Math.hypot(n.x - lm.x, n.z - lm.z);
+            if (d < 45 || d > 140 || !n.adj || !n.adj.length) return;
+            if (queryEnvironmentAt(n.x, n.z).waterDepth > 0.05) return;
+            const sc = Math.abs(d - 70);
+            if (sc < bs) { bs = sc; best = n; }
+          });
+          if (best) { app.px = best.x; app.pz = best.z; app.heading = Math.atan2(lm.x - best.x, lm.z - best.z); }
+        }
+        app.py = 0; app.speed = 0;
+        StageFlow._showCityWorld();
+        this.focus = lm;
+        // The camera starts behind the ride, on the far side from the landmark, and swings round.
+        this.ang0 = (lm ? Math.atan2(app.px - lm.x, app.pz - lm.z) : app.heading + Math.PI) - 0.55; this.t = 0;
+        const wait = Math.max(0, 1900 - (performance.now() - t0));   // the name stays readable even when the build is quick
+        setTimeout(() => { if (this.active && my === this.i) { this.phase = 'shot'; el.classList.remove('dark'); el.classList.add('shot'); } }, wait);
+      },
+      // Called every frame in the endingTour mode. Returns false while there is nothing to draw.
+      update(dt) {
+        if (!this.active || this.phase !== 'shot') return this.phase === 'out';
+        this.t += dt;
+        const p = Math.min(1, this.t / this.SHOT), e = p * p * (3 - 2 * p);
+        const ang = this.ang0 + e * 1.1, r = 8 + e * 8, h = 2.4 + e * 6.5;
+        const f = this.focus, k = f ? 0.22 + 0.2 * e : 0;
+        const lx = app.px + (f ? (f.x - app.px) * k : 0), lz = app.pz + (f ? (f.z - app.pz) * k : 0);
+        camera.fov = 52; camera.updateProjectionMatrix();
+        camera.position.set(app.px + Math.sin(ang) * r, h, app.pz + Math.cos(ang) * r);
+        camera.lookAt(lx, 2.2 + e * 5.5, lz);
+        if (this.t >= this.SHOT) {
+          this.phase = 'out';
+          this._el().classList.add('dark'); this._el().classList.remove('shot');
+          const my = this.i;
+          setTimeout(() => { if (this.active && my === this.i) this._go(); }, 800);
+        }
+        return true;
+      },
+      finish() {
+        if (!this.active) return;
+        this.active = false; this.phase = 'off'; this.i = 1e9;
+        const el = this._el(); el.classList.add('dark');
+        const n = this.next; this.next = null;
+        setTimeout(() => { el.classList.add('hidden'); el.classList.remove('dark', 'shot'); }, 900);
+        setTimeout(() => { n && n(); }, 500);
       }
     };
