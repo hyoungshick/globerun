@@ -133,7 +133,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
     if (cityIdx < 0 && FinalDuel.b) { if (FinalDuel.form === 2 && stats.form !== 2) { stats.form2At = +(frames / 60).toFixed(1); prevHp = world.boss.hp; } stats.form = FinalDuel.form; }
     if (world.boss && world.boss.hp < prevHp) { stats.bossHits++; if (cityIdx < 0) { const k = stats.form === 2 ? 'dm2' : 'dm1'; (stats[k] = stats[k] || []).push(Math.round(prevHp - world.boss.hp)); } if (stats.form === 2) stats.f2hits = (stats.f2hits || 0) + 1; prevHp = world.boss.hp; }
     if (cityIdx < 0 && FinalDuel.form === 2 && frames % 60 === 0) { const b = world.boss; stats.f2d = (stats.f2d || []); if (stats.f2d.length < 40) stats.f2d.push(Math.round(Math.hypot(app.px - b.x, app.pz - b.z)) + ':' + FinalDuel.state[0]); }
-    if (frames % 60 === 0 && b) { stats._bp = stats._bp || []; stats._bp.push([b.x, b.z]); stats._edges = stats._edges || {}; stats._edges[b.edgeIdx] = 1; } if (window.__btrace && frames % 30 === 0 && b) { const e = world.edges[b.edgeIdx]; (stats.bt = stats.bt || []).push([Math.round(frames/60*10)/10, b.edgeIdx, +b.t.toFixed(2), b.dir, e ? world.nodes[e.a].adj.length + '/' + world.nodes[e.b].adj.length : '-', e ? Math.round(e.len) : 0, Math.round(b.curSpd || 0), Math.round(dist), b.aiState, b.life && b.life.move, (b.stunTimer > 0 ? 'S' : '')].join(' ')); }
+    if (frames % 60 === 0 && b) { stats._bp = stats._bp || []; stats._bp.push([b.x, b.z]); stats._edges = stats._edges || {}; stats._edges[b.edgeIdx] = 1; if (!BossNav.inMain(world.edges[b.edgeIdx])) stats.offMain = (stats.offMain || 0) + 1; } if (window.__btrace && frames % 30 === 0 && b) { const e = world.edges[b.edgeIdx]; (stats.bt = stats.bt || []).push([Math.round(frames/60*10)/10, b.edgeIdx, +b.t.toFixed(2), b.dir, e ? world.nodes[e.a].adj.length + '/' + world.nodes[e.b].adj.length : '-', e ? Math.round(e.len) : 0, Math.round(b.curSpd || 0), Math.round(dist), b.aiState, b.life && b.life.move, (b.stunTimer > 0 ? 'S' : '')].join(' ')); }
     if (window.__simTrace && frames % 60 === 0) window.__simTrace.push([frames / 60, Math.round(dist), Math.round(app.speed * 2.65), app.hearts, Math.round(diff * 100) / 100, (world.gpsPathPoints || []).length]);
   }
   // Let the finale/result settle
@@ -153,6 +153,9 @@ async ([cityIdx, step, mount, skill, seed]) => {
     let back = 0; for (let i = 20; i < P.length; i++) { for (let j = 0; j <= i - 20; j++) if (Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]) < 50) { back++; break; } }
     stats.revisit = +(back / Math.max(1, P.length - 20)).toFixed(2);
     stats.edgesSeen = Object.keys(stats._edges).length;
+    // longest time (s) the monster stayed within 70 m of where it had been
+    let stay = 0; for (let i = 0; i < P.length; i++) { let j = i; while (j + 1 < P.length && Math.hypot(P[j + 1][0] - P[i][0], P[j + 1][1] - P[i][1]) < 70) j++; stay = Math.max(stay, j - i); }
+    stats.maxStay = stay;
   }
   delete stats._bp; delete stats._edges;
   stats.heartsLeft = app.hearts;
@@ -220,6 +223,6 @@ with sync_playwright() as p:
             if os.environ.get('SIM_DEBUG'):
                 for c in cell: [print('   ', x) for x in (c.get('bt') or [])]; print('  run', c.get('won'), 'hp', c.get('bossHpLeft'), 'left', c.get('timeLeft'), 'lost', c.get('heartsLost'), 'f2at', c.get('form2At'), c.get('causes'), 'dm1', c.get('dm1'), 'dm2', c.get('dm2'))
             if os.environ.get('SIM_ROWS'):
-                for c in cell: print('ROW', json.dumps({'mount': mount, 'step': step, 'city': c.get('city'), 'won': bool(c.get('won')), 'bossFrac': c.get('bossFrac'), 'timeLeft': c.get('timeLeft'), 'heartsLost': c.get('heartsLost'), 'hits': c.get('bossHits')}), flush=True)
+                for c in cell: print('ROW', json.dumps({'mount': mount, 'step': step, 'city': c.get('city'), 'won': bool(c.get('won')), 'bossFrac': c.get('bossFrac'), 'timeLeft': c.get('timeLeft'), 'heartsLost': c.get('heartsLost'), 'hits': c.get('bossHits'), 'span': c.get('roamSpan'), 'revisit': c.get('revisit'), 'edges': c.get('edgesSeen'), 'stay': c.get('maxStay'), 'offMain': c.get('offMain', 0), 'time': c.get('time')}), flush=True)
             print(mount, step, json.dumps(summary), [c.get('errs') or c.get('error') for c in cell if c.get('errs') or c.get('error')], flush=True)
     br.close()

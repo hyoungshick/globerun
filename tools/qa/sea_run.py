@@ -66,7 +66,7 @@ with sync_playwright() as p:
     # --- the bay run: the shark goes round by road, the buoy lane is the short way across
     lane = json.loads(pg.evaluate("""JSON.stringify((()=>{ const [s0,s1]=SeaRun._sides(); const pts=SeaRun.lanePts();
       let L=0; for(let i=1;i<pts.length;i++) L+=Math.hypot(pts[i].x-pts[i-1].x, pts[i].z-pts[i-1].z);
-      const road = BossNav._field(s1.node, true)[s0.node];
+      const road = BossNav._field(s1.node)[s0.node];
       const wet = pts.slice(1,-1).every(q=>queryEnvironmentAt(q.x,q.z).waterDepth>=1.25);
       return { buoys: SeaRun.lane.length, L, road, wet }; })())"""))
     checks['buoys_shown'] = lane['buoys'] >= 8
@@ -93,7 +93,7 @@ with sync_playwright() as p:
         seen['wet'] |= st['wet']
         if st['on'] and seen['shot'] and 'jump' not in seen:
             # the full loop is about 1.3 km of road; move the shark to the last stretch of its route
-            seen['jump'] = pg.evaluate("""(()=>{ const S=SeaRun.S, d=BossNav._field(S.to.node, true), b=world.boss;
+            seen['jump'] = pg.evaluate("""(()=>{ const S=SeaRun.S, d=BossNav._field(S.to.node), b=world.boss;
               let best=-1, bd=Infinity; world.edges.forEach((e,i)=>{ if(e.isNarrow) return; const far=Math.max(d[e.a],d[e.b]), near=Math.min(d[e.a],d[e.b]);
                 if (isFinite(far) && far>120 && near<far && Math.abs(far-220)<bd) { bd=Math.abs(far-220); best=i; } });
               if (best<0) return false; const e=world.edges[best], fwd=d[e.b]<d[e.a]; b.edgeIdx=best; b.dir=fwd?1:-1; b.t=fwd?0.05:0.95;
