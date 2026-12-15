@@ -129,7 +129,12 @@ async ([cityIdx, step, mount, skill, seed]) => {
         (b.life && b.life.charge && b.life.charge.phase === 'run' && dist < 10);
       if (near) { MountSkills.dodge(rnd() < 0.5 ? 1 : -1); stats.dodges = (stats.dodges || 0) + 1; }
     }
+    const jb = window.__simJumps && world.boss, j0 = jb ? { x: world.boss.x, z: world.boss.z, e: world.boss.edgeIdx, t: world.boss.t, off: BossNav.offT || 0, ch: !!(world.boss.life && world.boss.life.charge), mv: world.boss.life && world.boss.life.move } : null;
     stepT(16.7);
+    if (j0 && world.boss) {
+      const B = world.boss, d = Math.hypot(B.x - j0.x, B.z - j0.z), lim = Math.max(2.0, Math.abs(B.curSpd || 0) * 0.0167 * 2.5 + 0.6);
+      if (d > lim && !B.defeated && app.mode === 'driving') (stats.jumps = stats.jumps || []).push({ t: +(frames / 60).toFixed(1), d: +d.toFixed(1), spd: +(B.curSpd || 0).toFixed(1), e0: j0.e, e1: B.edgeIdx, t0: +j0.t.toFixed(2), t1: +B.t.toFixed(2), offReset: j0.off > 2.9 && (BossNav.offT || 0) < 0.1, ch0: j0.ch, ch1: !!(B.life && B.life.charge), mv0: j0.mv || null, mv1: (B.life && B.life.move) || null, lift: +((B.life && B.life.lift) || 0).toFixed(1), uturn: +(B.uturnTimer || 0).toFixed(2), dir: B.dir, knock: +Math.hypot(B.knockDispX || 0, B.knockDispZ || 0).toFixed(1), stun: +(B.stunTimer || 0).toFixed(1), evade: +(B.evadeTimer || 0).toFixed(2) });
+    }
     if (cityIdx < 0 && FinalDuel.b) { if (FinalDuel.form === 2 && stats.form !== 2) { stats.form2At = +(frames / 60).toFixed(1); prevHp = world.boss.hp; } stats.form = FinalDuel.form; }
     if (world.boss && world.boss.hp < prevHp) { stats.bossHits++; if (cityIdx < 0) { const k = stats.form === 2 ? 'dm2' : 'dm1'; (stats[k] = stats[k] || []).push(Math.round(prevHp - world.boss.hp)); } if (stats.form === 2) stats.f2hits = (stats.f2hits || 0) + 1; prevHp = world.boss.hp; }
     if (cityIdx < 0 && FinalDuel.form === 2 && frames % 60 === 0) { const b = world.boss; stats.f2d = (stats.f2d || []); if (stats.f2d.length < 40) stats.f2d.push(Math.round(Math.hypot(app.px - b.x, app.pz - b.z)) + ':' + FinalDuel.state[0]); }
@@ -182,6 +187,7 @@ with sync_playwright() as p:
                 pg.wait_for_timeout(2500)
                 pg.evaluate(SETUP)
                 if os.environ.get('SIM_BTRACE'): pg.evaluate('window.__btrace = 1')
+                if os.environ.get('SIM_JUMPS'): pg.evaluate('window.__simJumps = 1')
                 if os.environ.get('SIM_MODE'): pg.evaluate('(m) => { window.__simMode = m; }', os.environ['SIM_MODE'])
                 if os.environ.get("SIM_PARTS"): pg.evaluate("(L) => { window.__simParts = L; }", int(os.environ["SIM_PARTS"]))
                 city = [0, 2, 4, 6, 7, 11, 14][(r + step) % 7]
@@ -223,6 +229,6 @@ with sync_playwright() as p:
             if os.environ.get('SIM_DEBUG'):
                 for c in cell: [print('   ', x) for x in (c.get('bt') or [])]; print('  run', c.get('won'), 'hp', c.get('bossHpLeft'), 'left', c.get('timeLeft'), 'lost', c.get('heartsLost'), 'f2at', c.get('form2At'), c.get('causes'), 'dm1', c.get('dm1'), 'dm2', c.get('dm2'))
             if os.environ.get('SIM_ROWS'):
-                for c in cell: print('ROW', json.dumps({'mount': mount, 'step': step, 'city': c.get('city'), 'won': bool(c.get('won')), 'bossFrac': c.get('bossFrac'), 'timeLeft': c.get('timeLeft'), 'heartsLost': c.get('heartsLost'), 'hits': c.get('bossHits'), 'span': c.get('roamSpan'), 'revisit': c.get('revisit'), 'edges': c.get('edgesSeen'), 'stay': c.get('maxStay'), 'offMain': c.get('offMain', 0), 'time': c.get('time')}), flush=True)
+                for c in cell: print('ROW', json.dumps({'mount': mount, 'step': step, 'city': c.get('city'), 'won': bool(c.get('won')), 'bossFrac': c.get('bossFrac'), 'timeLeft': c.get('timeLeft'), 'heartsLost': c.get('heartsLost'), 'hits': c.get('bossHits'), 'span': c.get('roamSpan'), 'revisit': c.get('revisit'), 'edges': c.get('edgesSeen'), 'stay': c.get('maxStay'), 'offMain': c.get('offMain', 0), 'time': c.get('time'), 'jumps': c.get('jumps', [])}), flush=True)
             print(mount, step, json.dumps(summary), [c.get('errs') or c.get('error') for c in cell if c.get('errs') or c.get('error')], flush=True)
     br.close()
