@@ -77,8 +77,6 @@
       // Common entry: the city is built; hide the regular monster and run the intro.
       start(stage) {
         this.active = stage; this.phase = 'intro'; this.t = 0; this.countStep = -1; this.hits = 0;
-        // Bonus stages count as done once played; the escape only once you get away.
-        if (stage !== BonusEscape) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
         StageFlow.active = false;
         this.boss = world.boss; world.boss = null;
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
@@ -168,7 +166,10 @@
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
         const mustRetry = st === BonusEscape && !success;
-        if (st === BonusEscape && success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
+        // A bonus stage counts as done once it has been played to its end (leaving half-way keeps
+        // it for next time); the escape only once you get away.
+        if (st !== BonusEscape || success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
+        if (success) Journey.won(app.activeCity, true); else Journey.lost(app.activeCity.id);
         if (typeof Trophies !== 'undefined') Trophies.checkState();
         if (mustRetry) {
           // Caught: like losing a city, the only way on is to try again (retry or START from the globe).
@@ -187,7 +188,7 @@
           if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
           if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
           const nextC = ensureLockedRandomRegion();
-          if (nextC) AutoAdvance.start(nextC, 6.5);
+          if (nextC && app.autoFly !== false) AutoAdvance.start(nextC, 6.5);
         };
         // After the Titan escape the Titan has one more line before the result.
         if (st === BonusEscape) Story.playOnce('escape_after', showPoster); else showPoster();

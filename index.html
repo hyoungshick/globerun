@@ -512,6 +512,24 @@
     @keyframes mcBlink { from { opacity: 0.4; } to { opacity: 1; } }
     #radioLine { position: fixed; left: 12px; bottom: 168px; z-index: 45; display: flex; gap: 10px; align-items: center; max-width: min(520px, 80vw); padding: 10px 14px; border-radius: 16px; background: rgba(15,23,42,0.92); color: #e2e8f0; border: 2px solid #38bdf8; box-shadow: 0 8px 24px rgba(0,0,0,0.45); transform: translateX(-120%); transition: transform 0.45s ease; }
     #radioLine.on { transform: none; }
+    #journeyRecap { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, #1e3a8a 0%, #0b1235 55%, #020617 100%); color: #f8fafc; opacity: 0; transition: opacity 1.2s; overflow-y: auto; }
+    #journeyRecap.on { opacity: 1; }
+    #journeyRecap .jr-in { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 16px; max-width: 720px; width: 100%; }
+    #journeyRecap .jr-title { font: 900 clamp(20px, 4.6vw, 34px)/1.1 sans-serif; letter-spacing: 0.08em; color: #fde047; text-shadow: 0 3px 0 #0b1235; }
+    #journeyRecap .jr-flags { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 3px; font-size: clamp(18px, 3.6vw, 28px); }
+    #journeyRecap .jr-flags i { font-style: normal; font-size: 0.6em; color: #64748b; }
+    #journeyRecap .jr-flag { opacity: 0.12; transform: scale(0.6); transition: opacity 0.3s, transform 0.3s cubic-bezier(.2,1.6,.4,1); }
+    #journeyRecap .jr-flag.on { opacity: 1; transform: none; }
+    #journeyRecap .jr-from, #journeyRecap .jr-rows, #journeyRecap .jr-end, #journeyRecap .jr-go { opacity: 0; transition: opacity 0.9s; }
+    #journeyRecap.s2 .jr-from, #journeyRecap.s2 .jr-rows { opacity: 1; }
+    #journeyRecap.s3 .jr-end, #journeyRecap.s3 .jr-go { opacity: 1; }
+    #journeyRecap .jr-from { font: 700 14px/1.4 sans-serif; color: #bae6fd; word-break: keep-all; text-align: center; }
+    #journeyRecap .jr-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; width: 100%; max-width: 560px; }
+    #journeyRecap .jr-row { display: flex; align-items: baseline; gap: 6px; padding: 3px 8px; border-radius: 10px; background: rgba(15,23,42,0.55); font: 700 13px/1.4 sans-serif; }
+    #journeyRecap .jr-row em { font-style: normal; color: #94a3b8; flex: 1; white-space: nowrap; }
+    #journeyRecap .jr-row b { color: #f8fafc; white-space: nowrap; }
+    #journeyRecap .jr-end { font: 900 15px/1.4 sans-serif; color: #fde047; word-break: keep-all; text-align: center; }
+    @media (max-width: 520px) { #journeyRecap .jr-rows { grid-template-columns: 1fr; } }
     #radioLine.rl-titan { border-color: #ef4444; background: rgba(30,10,20,0.94); }
     #radioLine.rl-titan.on { animation: rlGlitch 0.18s steps(2) 6; }
     #radioLine .rl-ava { font-size: 28px; }
@@ -5257,6 +5275,7 @@
         fragmentShader: 'uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.0 - abs(dot(vN, vV)); float rim = pow(smoothstep(0.0, 1.0, 1.0 - f), 3.0); gl_FragColor = vec4(uColor * rim * 1.35, rim); }'
       });
       const atmo = new THREE.Mesh(new THREE.SphereGeometry(24.6, 64, 40), atmoMat);
+      globeGroup.userData.atmoMat = atmoMat;
       globeGroup.add(atmo);
       const innerGlow = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -9139,6 +9158,7 @@
               b.wallSlamArmed = isSuperDashHit ? 1.40 : 1.05;
               if (isSuperDashHit) b.stunTimer = 0.65;
               app.telemetry.cleanHits = (app.telemetry.cleanHits || 0) + 1;
+              Journey.ram();
 
               if (b.hp > 0 && b.hp <= b.maxHp * 0.30) {
                 SoundStudio.playMaleCommentary('critical', false);
@@ -15395,13 +15415,21 @@
 
       reset() {
         RamCombo.reset();
-        this.cdLeft = 0; this.ramTimer = 0; this.bulldozeTimer = 0; this.dodgeT = 0; this.dodgeDir = 0; this.dodgeAngle = 0;
+        this.cdLeft = 0; this.ramTimer = 0; this.counterT = 0; this.bulldozeTimer = 0; this.dodgeT = 0; this.dodgeDir = 0; this.dodgeAngle = 0;
         this._setGhost(false); this.ghostTimer = 0;
         this.syncButton();
       },
 
       damageMult() {
         let m = this.ramTimer > 0 ? 1.5 : 1;
+        // Counter: the first ram within 3 s of rolling through an attack. The same rule as the
+        // final battle's opening hits, met in the cities first (the final keeps its own).
+        if (this.counterT > 0 && !(app.activeCity && app.activeCity.isFinal)) {
+          this.counterT = 0; m *= 1.5;
+          FXPool.addFloatingText(app.lang === 'en' ? '💥 COUNTER! x1.5' : '💥 반격! 피해 1.5배', '#fde047');
+          if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.6 });
+          app.telemetry.counters = (app.telemetry.counters || 0) + 1;
+        }
         return m;
       },
 
@@ -15557,6 +15585,8 @@
         const b = world.boss;
         if (b && !b.defeated) { b.stunTimer = Math.max(b.stunTimer || 0, 1.0); if (b.life) b.life.stallT = Math.max(b.life.stallT || 0, 1.0); }
         app.telemetry.perfectDodges = (app.telemetry.perfectDodges || 0) + 1;
+        this.counterT = 3.0;
+        if (!(app.activeCity && app.activeCity.isFinal)) FXPool.addFloatingText(app.lang === 'en' ? '✨ DODGED! Ram it now' : '✨ 피했어요! 지금 들이받아요', '#fde047');
       },
 
       chordHeld() { return (app.touch.left && app.touch.right) || (app.keys.left && app.keys.right); },
@@ -15594,6 +15624,7 @@
         if (app.mode === 'driving' && app.phase === 'chase' && tb && !tb.defeated && Math.abs(app.speed) > 10 &&
             Math.hypot(tb.x - app.px, tb.z - app.pz) < 15) this.gain(4 * dt);
         if (this.perfectT > 0) this.perfectT = Math.max(0, this.perfectT - dt);
+        if (this.counterT > 0) this.counterT = Math.max(0, this.counterT - dt);
         this._apexCue();
         if (this.ramTimer > 0) this.ramTimer -= dt;
         if (this.bulldozeTimer > 0) {
@@ -16081,10 +16112,12 @@
         const d = I18N[app.lang] || I18N.ko;
         this.from = fromCity; this.to = toCity;
         this.active = true;
-        setTimeout(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600); this.t = 0; this.built = false; this.abortTo = null;
+        const storyLine = TourStory.onFlight();   // Echo or the Titan over the flight, when a line is waiting
+        if (!storyLine) setTimeout(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600);
+        this.t = 0; this.built = false; this.abortTo = null;
         const a = latLonToSphereVec3(fromCity.lat, fromCity.lon, 1), b = latLonToSphereVec3(toCity.lat, toCity.lon, 1);
         const ang = a.angleTo(b);
-        this.dur = Math.max(2.8, Math.min(4.6, 2.4 + ang * 1.25));
+        this.dur = Math.max(storyLine ? 5.2 : 2.8, Math.min(4.6, 2.4 + ang * 1.25));
         this.va = a; this.vb = b; this.ang = ang;
         if (!this.plane) this.plane = this._makePlane();
         earthSphereMesh.add(this.plane);
@@ -16836,6 +16869,14 @@
         const streak = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[c.id] || 0) : 0;
         if (streak >= 3 && !c.isFinal && GameMode.state.id !== 'easy') return en ? 'Stuck here? Practise on the training ground, or switch to Easy in the options on the globe.' : '여기서 막혔다면 기술 트레이닝에서 연습하거나, 지구본 화면의 옵션에서 난이도를 쉬움으로 바꿀 수 있어요.';
         if (!(t.boostsUsed > 0)) return touch ? (en ? 'You never dashed. When the gauge fills, tap 🔴 twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 🔴을 두 번 누르고 꾹 눌러 보세요.') : (en ? 'You never dashed. When the gauge fills, press SPACE twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 SPACE를 두 번 누르고 꾹 눌러 보세요.');
+        if (c.isFinal) {
+          // The final battle is fought on ice against attacks with a tell: its own advice.
+          if (kind === 'wreck') return en ? 'Its attacks show first as a red line or circle. Move off the mark, or roll through it.' : '공격은 빨간 선이나 원으로 먼저 보여요. 표시 밖으로 비키거나 굴러서 피해 보세요.';
+          if (hpPct <= 12) return en ? 'Almost there! Keep a full gauge for the moment it stops to catch its breath.' : '거의 다 잡았어요! 게이지를 가득 모아 두었다가 숨을 고를 때 MAX 대시로 들이받아 보세요.';
+          if ((t.cleanHits || 0) <= 3) return en ? 'It slows right after a charge misses. A ram in that opening does 1.5 times the damage.' : '돌진이 빗나간 직후에는 잠시 느려져요. 그 빈틈에 들이받으면 피해가 1.5배예요.';
+          if ((t.avgSpeedRatio || 1) < 0.6) return en ? 'The ice slides. Turn a little early and keep your speed.' : '빙판에서는 미끄러져요. 조금 일찍 방향을 틀어 속도를 지켜 보세요.';
+          return en ? 'Short on time? Save the dash for the openings after its attacks.' : '시간이 모자랐다면 대시를 아껴 두었다가 공격 직후의 빈틈에 써 보세요.';
+        }
         if (kind === 'wreck') {
           if ((t.trafficHits || 0) > (t.monsterHits || 0)) {
             if (typeof Parts !== 'undefined' && Parts.open() && Parts.lv('body') < 1) return en ? 'Traffic did most of the damage. Armor plating from the garage takes the edge off.' : '차량에 부딪혀 잃은 하트가 많았어요. 정비소의 강화 장갑이 도움이 돼요.';
@@ -18057,8 +18098,6 @@
       // Common entry: the city is built; hide the regular monster and run the intro.
       start(stage) {
         this.active = stage; this.phase = 'intro'; this.t = 0; this.countStep = -1; this.hits = 0;
-        // Bonus stages count as done once played; the escape only once you get away.
-        if (stage !== BonusEscape) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
         StageFlow.active = false;
         this.boss = world.boss; world.boss = null;
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
@@ -18148,7 +18187,10 @@
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
         const mustRetry = st === BonusEscape && !success;
-        if (st === BonusEscape && success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
+        // A bonus stage counts as done once it has been played to its end (leaving half-way keeps
+        // it for next time); the escape only once you get away.
+        if (st !== BonusEscape || success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
+        if (success) Journey.won(app.activeCity, true); else Journey.lost(app.activeCity.id);
         if (typeof Trophies !== 'undefined') Trophies.checkState();
         if (mustRetry) {
           // Caught: like losing a city, the only way on is to try again (retry or START from the globe).
@@ -18167,7 +18209,7 @@
           if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
           if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
           const nextC = ensureLockedRandomRegion();
-          if (nextC) AutoAdvance.start(nextC, 6.5);
+          if (nextC && app.autoFly !== false) AutoAdvance.start(nextC, 6.5);
         };
         // After the Titan escape the Titan has one more line before the result.
         if (st === BonusEscape) Story.playOnce('escape_after', showPoster); else showPoster();
@@ -20753,7 +20795,6 @@
       },
 
       play(scene, next) {
-        this._mark(scene);
         this.scene = scene; this.idx = 0; this.done = next || null; this.active = true;
         let el = document.getElementById('storyPlayer');
         if (!el) {
@@ -20824,6 +20865,7 @@
       end() {
         if (!this.active) return;
         this.active = false;
+        this._mark(this.scene);   // seen once it ends or is skipped; closing the game half-way shows it again
         clearTimeout(this._timer); this._stopVoice();
         const el = document.getElementById('storyPlayer');
         if (el) el.classList.add('hidden');
@@ -23635,6 +23677,9 @@
     //  - After each new shard Echo radios a line on the globe; the Titan breaks in twice to
     //    hint that something is watching, without saying where or what (the final is a twist). Counts that open a bonus stage are skipped
     //    because that stage's own story scene plays instead.
+    //  - A line waits in a saved queue until it has been shown: on the globe, or over the flight
+    //    when the game flies straight on to the next city (it used to play on the globe only, and
+    //    one waiting line replaced another, so automatic flights lost the Titan's lines).
     // =====================================================================================
     const TourStory = {
       LINES: {
@@ -23653,19 +23698,35 @@
       },
 
       // A regular city was conquered for the first time.
-      onShard(count) { this.pending = count; },
-
-      // Back on the globe: play the line for the newest shard, if there is one.
-      onGlobe() {
-        const n = this.pending; this.pending = 0;
-        if (!n || app.mode !== 'globe') return;
+      KEY: 'globerun_tourstory_v1', queue: null,
+      _load() {
+        if (this.queue) return;
+        try { this.queue = JSON.parse(localStorage.getItem(this.KEY) || '[]') || []; } catch (e) { this.queue = []; }
+        if (!Array.isArray(this.queue)) this.queue = [];
+      },
+      _save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {} },
+      reset() { this.queue = []; this._save(); },
+      onShard(count) { this._load(); if (this.LINES[count] && !this.queue.includes(count)) { this.queue.push(count); this._save(); } },
+      _next() { this._load(); return this.queue.length ? this.queue[0] : 0; },
+      // Show the oldest waiting line; it leaves the queue once it is on screen.
+      _play(n) {
         const L = this.LINES[n];
+        this.queue = this.queue.filter((x) => x !== n); this._save();
         if (!L) return;
-        setTimeout(() => {
-          if (app.mode !== 'globe') return;
-          this.radio(L[0], app.lang === 'en' ? L[1] : L[2]);
-          HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
-        }, 900);
+        this.radio(L[0], app.lang === 'en' ? L[1] : L[2]);
+        HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
+      },
+
+      // Back on the globe.
+      onGlobe() {
+        if (!this._next() || app.mode !== 'globe') return;
+        setTimeout(() => { const n = this._next(); if (n && app.mode === 'globe') this._play(n); }, 900);
+      },
+      // The plane has taken off for the next city. Returns true when a line will play.
+      onFlight() {
+        if (!this._next()) return false;
+        setTimeout(() => { const n = this._next(); if (n && (app.mode === 'flightTransit' || app.mode === 'globe')) this._play(n); }, 700);
+        return true;
       },
 
       radio(who, text) {
@@ -23720,7 +23781,8 @@
         if (!c || app.mode !== 'driving' || app.phase !== 'chase') { if (this.state) this._clear(); return; }
         const def = this.DEFS[c.id];
         if (!def) return;
-        if (!this.fired && app.timeLeft <= app.stageMaxSec * 0.55 && app.timeLeft > 12) this._start(def);
+        const b = world.boss, hurt = b && b.maxHp > 0 && b.hp / b.maxHp <= 0.6 && (app.stageMaxSec - app.timeLeft) > 6;
+        if (!this.fired && (hurt || app.timeLeft <= app.stageMaxSec * 0.55) && app.timeLeft > 12) this._start(def);
         const st = this.state;
         if (!st) return;
         st.t += dt;
@@ -23988,6 +24050,175 @@
       }
     };
     // =====================================================================================
+    // CAMPAIGN: what ties the fifteen cities into one trip.
+    //  - Journey: a log of this tour (order of conquests, wins per ride, losses per city, rams,
+    //    time on the road). The ending reads it back to the player.
+    //  - Chapter: the globe changes as shards come in. Patches of cracked ice spread over it after
+    //    4, 8, 11 and 14 cities (a little thicker towards the south) and from 11 the globe and its
+    //    light turn colder; all of it clears when the final battle is won.
+    //  - JourneyRecap: the card between the ending scene and the credits.
+    // =====================================================================================
+    const Journey = {
+      KEY: 'globerun_journey_v1', s: null, _last: 0, _dirty: 0,
+      _blank() { return { order: [], mounts: {}, losses: {}, rams: 0, sec: 0 }; },
+      load() {
+        if (this.s) return this.s;
+        try { this.s = Object.assign(this._blank(), JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}); } catch (e) { this.s = this._blank(); }
+        return this.s;
+      },
+      save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) {} this._dirty = 0; },
+      reset() { this.s = this._blank(); this.save(); },
+      won(city, already) {
+        const s = this.load();
+        if (!city || city.isTutorial) return;
+        s.mounts[app.mountId] = (s.mounts[app.mountId] || 0) + 1;
+        if (!already && !city.isBonus && !city.isFinal && !s.order.includes(city.id)) s.order.push(city.id);
+        this.save();
+      },
+      lost(id) { const s = this.load(); if (!id) return; s.losses[id] = (s.losses[id] || 0) + 1; this.save(); },
+      ram() { this.load().rams++; this._dirty++; },
+      // Time on the road, counted while a stage is being driven.
+      tick() {
+        const now = performance.now(), dt = this._last ? Math.min(1, (now - this._last) / 1000) : 0;
+        this._last = now;
+        if (app.mode !== 'driving' || app.paused) return;
+        const s = this.load(); s.sec += dt;
+        if (++this._dirty > 600) this.save();
+      },
+      // Conquest order; saves from before the log fall back to the globe's own order.
+      order() {
+        const s = this.load(), seen = {}, out = [];
+        s.order.forEach((id) => { const c = GLOBE_CITIES.find((x) => x.id === id); if (c && app.clearedRegions[id] && !seen[id]) { seen[id] = 1; out.push(c); } });
+        GLOBE_CITIES.forEach((c) => { if (app.clearedRegions[c.id] && !seen[c.id]) out.push(c); });
+        return out;
+      },
+      favMount() {
+        const m = this.load().mounts; let best = null;
+        Object.keys(m).forEach((k) => { if (MOUNTS[k] && (!best || m[k] > m[best])) best = k; });
+        return best || app.mountId;
+      },
+      hardest() {
+        const l = this.load().losses; let best = null;
+        Object.keys(l).forEach((k) => { if (!best || l[k] > l[best]) best = k; });
+        if (!best) return null;
+        return GLOBE_CITIES.find((c) => c.id === best) || (typeof FINAL_CITY !== 'undefined' && FINAL_CITY.id === best ? FINAL_CITY : null) || (typeof BONUS_CITY !== 'undefined' && BONUS_CITY.id === best ? BONUS_CITY : null);
+      }
+    };
+
+    const Chapter = {
+      shell: null, veil: null, _n: -1, _f: 0,
+      // Share of the globe under cracked ice, by shards held (-2 = none).
+      reach(n) { return n >= 14 ? 0.8 : n >= 11 ? 0.6 : n >= 8 ? 0.42 : n >= 4 ? 0.26 : -2; },
+      _build() {
+        if (this.shell || typeof earthSphereMesh === 'undefined' || !earthSphereMesh) return;
+        const mat = new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false,
+          uniforms: { uReach: { value: -2 }, uTime: { value: 0 } },
+          vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+          fragmentShader: [
+            'uniform float uReach; uniform float uTime; varying vec3 vP;',
+            'vec3 h3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6))); return fract(sin(p)*43758.5453); }',
+            // distance to the nearest cell border of a 3D Voronoi: thin lines that branch like cracks
+            'float crack(vec3 x){ vec3 p = floor(x), f = fract(x); float d1 = 8.0, d2 = 8.0;',
+            '  for(int k=-1;k<=1;k++) for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 g = vec3(float(i),float(j),float(k)); vec3 r = g + h3(p+g) - f; float d = dot(r,r); if(d<d1){ d2=d1; d1=d; } else if(d<d2){ d2=d; } }',
+            '  return sqrt(d2) - sqrt(d1); }',
+            'float vn(vec3 x){ vec3 p = floor(x), f = fract(x); f = f*f*(3.0-2.0*f); float n = 0.0;',
+            '  for(int k=0;k<=1;k++) for(int j=0;j<=1;j++) for(int i=0;i<=1;i++){ vec3 g = vec3(float(i),float(j),float(k)); vec3 w = mix(1.0-f, f, g); n += h3(p+g).x * w.x*w.y*w.z; }',
+            '  return n; }',
+            'void main(){',
+            '  if (uReach < 0.0) discard;',
+            // patches: low-frequency noise, leaning south
+            '  float field = 0.72 * (0.65 * vn(vP * 2.3 + 11.0) + 0.35 * vn(vP * 5.1)) + 0.28 * (0.5 - 0.5 * vP.y);',
+            '  float m = smoothstep(1.0 - uReach - 0.16, 1.0 - uReach + 0.02, field + 0.18);',
+            '  if (m <= 0.001) discard;',
+            '  float c = crack(vP * 8.0), c2 = crack(vP * 19.0 + 3.0);',
+            '  float line = (1.0 - smoothstep(0.0, 0.05, c)) + 0.45 * (1.0 - smoothstep(0.0, 0.05, c2));',
+            '  float frost = 0.22 * m;',
+            '  float pulse = 0.85 + 0.15 * sin(uTime * 1.6 + vP.x * 9.0);',
+            '  float a = clamp(line * m * pulse * 0.95 + frost, 0.0, 0.95);',
+            '  gl_FragColor = vec4(mix(vec3(0.62,0.88,1.0), vec3(1.0), line * 0.6), a);',
+            '}'].join('\n')
+        });
+        this.shell = new THREE.Mesh(new THREE.SphereGeometry(22.14, 56, 40), mat);
+        this.shell.renderOrder = 2; this.shell.visible = false;
+        earthSphereMesh.add(this.shell);
+        const ui = document.getElementById('globeLobbyUI');
+        if (ui && !this.veil) {
+          this.veil = document.createElement('div'); this.veil.id = 'chapterVeil';
+          this.veil.style.cssText = 'position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.5s;background:radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 42%, rgba(125,211,252,0.16) 78%, rgba(186,230,253,0.30) 100%)';
+          ui.appendChild(this.veil);
+        }
+      },
+      // Called every frame on the globe.
+      update(nowSec) {
+        this._build();
+        if (!this.shell) return;
+        if ((this._f++ % 30) === 0) {
+          const healed = !!(SpecialStages.state && SpecialStages.state.finalBeaten);
+          const n = healed ? 0 : countClearedWorldRegions();
+          if (n !== this._n) {
+            this._n = n;
+            this.target = this.reach(n);
+            if (this.veil) this.veil.style.opacity = n >= 11 ? '1' : '0';
+            const atmo = globeGroup.userData.atmoMat;
+            if (atmo) atmo.uniforms.uColor.value.setHex(n >= 11 ? 0xd6f1ff : 0x5ec8ff);
+            if (earthSphereMesh.material && earthSphereMesh.material.color) earthSphereMesh.material.color.setHex(n >= 11 ? 0xa9c6e8 : 0xffffff);
+          }
+        }
+        const u = this.shell.material.uniforms;
+        const tg = this.target === undefined ? -2 : this.target;
+        if (tg < 0) u.uReach.value = -2; else { if (u.uReach.value < 0) u.uReach.value = 0.05; u.uReach.value += (tg - u.uReach.value) * 0.02; }
+        u.uTime.value = nowSec;
+        this.shell.visible = u.uReach.value > 0;
+      }
+    };
+
+    const JourneyRecap = {
+      _t: [],
+      fmtTime(sec) { const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return app.lang === 'en' ? `${m} min ${s} s` : `${m}분 ${s}초`; },
+      rows() {
+        const en = app.lang === 'en', s = Journey.load(), rows = [];
+        const stars = GLOBE_CITIES.reduce((a, c) => a + ((app.cityStars && app.cityStars[c.id]) || 0), 0);
+        rows.push(['🌍', en ? 'Cities set free' : '되찾은 도시', `${countClearedWorldRegions()} / ${GLOBE_CITIES.length}`]);
+        rows.push(['⭐', en ? 'Stars' : '모은 별', `${stars} / ${GLOBE_CITIES.length * 3}`]);
+        const fav = Journey.favMount();
+        if (MOUNTS[fav]) rows.push([MOUNTS[fav].emoji || '🏎️', en ? 'Favourite ride' : '가장 많이 탄 탈것', en ? (MOUNT_NAMES_EN[fav] || fav) : MOUNTS[fav].name]);
+        const hard = Journey.hardest();
+        if (hard) rows.push(['🔥', en ? 'Toughest stop' : '가장 힘들었던 곳', `${hard.flag} ${getCityDisplayName(hard)}`]);
+        if (s.rams > 0) rows.push(['💥', en ? 'Rams landed' : '들이받은 횟수', String(s.rams)]);
+        if (s.sec > 30) rows.push(['⏱️', en ? 'Time on the road' : '달린 시간', this.fmtTime(s.sec)]);
+        if (GameMode.lastClear) rows.push(['🎮', en ? 'Difficulty' : '난이도', GameMode.label(GameMode.lastClear)]);
+        return rows;
+      },
+      play(next) {
+        const en = app.lang === 'en', order = Journey.order();
+        if (window.__qaSkipFlow || !order.length) { next && next(); return; }
+        app.mode = 'endingRecap';
+        ['highlightReplayOverlay', 'stageFinishModal', 'drivingHud', 'globeLobbyUI'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
+        let el = document.getElementById('journeyRecap');
+        if (!el) { el = document.createElement('div'); el.id = 'journeyRecap'; document.body.appendChild(el); }
+        const first = order[0];
+        el.innerHTML = `<div class="jr-in"><div class="jr-title">${en ? 'WORLD TOUR COMPLETE' : '세계 일주 완주'}</div>`
+          + `<div class="jr-flags">${order.map((c, i) => `<span class="jr-flag" title="${getCityDisplayName(c)}">${c.flag}</span>${i < order.length - 1 ? '<i>›</i>' : ''}`).join('')}</div>`
+          + `<div class="jr-from">${en ? `It began in ${first.flag} ${getCityDisplayName(first)}.` : `${first.flag} ${getCityDisplayName(first)}에서 시작한 여정이에요.`}</div>`
+          + `<div class="jr-rows">${this.rows().map((r) => `<div class="jr-row"><span>${r[0]}</span><em>${r[1]}</em><b>${r[2]}</b></div>`).join('')}</div>`
+          + `<div class="jr-end">${en ? 'You got the world moving again.' : '당신 덕분에 세상이 다시 달리기 시작했어요.'}</div>`
+          + `<button type="button" class="jr-go gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'CONTINUE ▶' : '계속 ▶'}</button></div>`;
+        el.classList.remove('hidden', 'on');
+        void el.offsetWidth; el.classList.add('on');
+        this._t.forEach(clearTimeout); this._t = [];
+        const flags = el.querySelectorAll('.jr-flag');
+        flags.forEach((f, i) => this._t.push(setTimeout(() => { f.classList.add('on'); if (SoundStudio.playUiTick) SoundStudio.playUiTick(); }, 900 + i * 260)));
+        const after = 900 + flags.length * 260;
+        this._t.push(setTimeout(() => el.classList.add('s2'), after + 300));
+        this._t.push(setTimeout(() => el.classList.add('s3'), after + 1500));
+        let gone = false;
+        const go = () => { if (gone) return; gone = true; this._t.forEach(clearTimeout); el.classList.add('hidden'); next && next(); };
+        el.querySelector('.jr-go').addEventListener('click', go);
+        this._t.push(setTimeout(go, after + 16000));
+      }
+    };
+    // =====================================================================================
     // PASSPORT: records per difficulty, the pace against your best run, trophies, and the
     // travel passport (city stamps, a monster album with 3D models, and how each city plays).
     // =====================================================================================
@@ -24158,7 +24389,7 @@
           if (ctx.timeLeft >= 30) this.award('swift');
         }
         if (ctx.replayGain > 0) this.award('better');
-        if (c.isFinal && GameMode.state.id === 'hard') this.award('hard');
+        if (c.isFinal && (GameMode.state.tourMin || GameMode.state.id) === 'hard') this.award('hard');
         this.checkState();
       },
       onCombo(count) { if (count >= 5) this.award('combo5'); }
@@ -24549,6 +24780,7 @@
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       GameMode.newGame();
+      Journey.reset(); TourStory.reset();
       if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
@@ -25344,7 +25576,8 @@
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
           GameMode.onTourCleared();
           Trophies.checkState();
-          Story.playOnce('ending', openGrandEndingCreditsModal);
+          // Ending scene, then the player's own trip read back, then the credits.
+          Story.playOnce('ending', () => JourneyRecap.play(openGrandEndingCreditsModal));
           return;
         }
       }
@@ -25444,6 +25677,7 @@
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       RetryCushion.won(app.activeCity.id);
       GameMode.noteWin();
+      Journey.won(app.activeCity, wasAlreadyCleared);
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
@@ -25540,6 +25774,7 @@
     function showWreckResult() {
       const d = I18N[app.lang] || I18N.ko;
       if (app.activeCity) RetryCushion.lost(app.activeCity.id);
+      if (app.activeCity) Journey.lost(app.activeCity.id);
       app.mode = 'stageClear';
       app.lastRunWon = false;
       app.speed = 0;
@@ -25679,6 +25914,7 @@
       app.mode = 'stageClear';
       app.lastRunWon = false;
       if (app.activeCity) RetryCushion.lost(app.activeCity.id);
+      if (app.activeCity) Journey.lost(app.activeCity.id);
       app.speed = 0;
       showResultPoster(
         0,
@@ -27078,6 +27314,7 @@
         earthSphereMesh.rotation.y = app.globeRotY;
         earthSphereMesh.rotation.x = app.globeRotX;
         if (globeGroup.userData.cloudShell) { globeGroup.userData.cloudShell.rotation.x = app.globeRotX; globeGroup.userData.cloudShell.rotation.y = app.globeRotY + nowSec * 0.012; }
+        Chapter.update(nowSec);
 
         // Animate Selected Lever Light Glow + Translucent Expanding Circle!
         if (globeGroup && globeGroup.userData.selectorAura) {
@@ -28434,6 +28671,7 @@
       setTextIfChanged('hudSpeedMiniNum', String(kmh));
       setTextIfChanged('hudRunTime', fmtSec(app.elapsedSec));
       PaceBook.tick();
+      Journey.tick();
       SeaRun.tick();
       renderSegmentedBoostBar(app.boostGauge, isSuperDash);
 

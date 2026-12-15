@@ -41,6 +41,7 @@ const parts = [
   '05r_tour_story.js',
   '05s_city_events.js',
   '05zb_sea_run.js',
+  '05zc_campaign.js',
   '05z_passport.js',
   '06_live_api_gameloop_bootstrap.js'
 ];

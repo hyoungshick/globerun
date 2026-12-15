@@ -127,6 +127,7 @@
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       GameMode.newGame();
+      Journey.reset(); TourStory.reset();
       if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
@@ -922,7 +923,8 @@
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
           GameMode.onTourCleared();
           Trophies.checkState();
-          Story.playOnce('ending', openGrandEndingCreditsModal);
+          // Ending scene, then the player's own trip read back, then the credits.
+          Story.playOnce('ending', () => JourneyRecap.play(openGrandEndingCreditsModal));
           return;
         }
       }
@@ -1022,6 +1024,7 @@
       const firstConquest = !wasAlreadyCleared && countClearedWorldRegions() === 0;
       RetryCushion.won(app.activeCity.id);
       GameMode.noteWin();
+      Journey.won(app.activeCity, wasAlreadyCleared);
       app.clearedRegions[app.activeCity.id] = true;
       const clearSec = Math.max(1.0, app.elapsedSec);
       const key = currentStageKey();
@@ -1118,6 +1121,7 @@
     function showWreckResult() {
       const d = I18N[app.lang] || I18N.ko;
       if (app.activeCity) RetryCushion.lost(app.activeCity.id);
+      if (app.activeCity) Journey.lost(app.activeCity.id);
       app.mode = 'stageClear';
       app.lastRunWon = false;
       app.speed = 0;
@@ -1257,6 +1261,7 @@
       app.mode = 'stageClear';
       app.lastRunWon = false;
       if (app.activeCity) RetryCushion.lost(app.activeCity.id);
+      if (app.activeCity) Journey.lost(app.activeCity.id);
       app.speed = 0;
       showResultPoster(
         0,
@@ -2656,6 +2661,7 @@
         earthSphereMesh.rotation.y = app.globeRotY;
         earthSphereMesh.rotation.x = app.globeRotX;
         if (globeGroup.userData.cloudShell) { globeGroup.userData.cloudShell.rotation.x = app.globeRotX; globeGroup.userData.cloudShell.rotation.y = app.globeRotY + nowSec * 0.012; }
+        Chapter.update(nowSec);
 
         // Animate Selected Lever Light Glow + Translucent Expanding Circle!
         if (globeGroup && globeGroup.userData.selectorAura) {
@@ -4012,6 +4018,7 @@
       setTextIfChanged('hudSpeedMiniNum', String(kmh));
       setTextIfChanged('hudRunTime', fmtSec(app.elapsedSec));
       PaceBook.tick();
+      Journey.tick();
       SeaRun.tick();
       renderSegmentedBoostBar(app.boostGauge, isSuperDash);
 

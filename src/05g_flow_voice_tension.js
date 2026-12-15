@@ -625,6 +625,14 @@
         const streak = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[c.id] || 0) : 0;
         if (streak >= 3 && !c.isFinal && GameMode.state.id !== 'easy') return en ? 'Stuck here? Practise on the training ground, or switch to Easy in the options on the globe.' : '여기서 막혔다면 기술 트레이닝에서 연습하거나, 지구본 화면의 옵션에서 난이도를 쉬움으로 바꿀 수 있어요.';
         if (!(t.boostsUsed > 0)) return touch ? (en ? 'You never dashed. When the gauge fills, tap 🔴 twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 🔴을 두 번 누르고 꾹 눌러 보세요.') : (en ? 'You never dashed. When the gauge fills, press SPACE twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 SPACE를 두 번 누르고 꾹 눌러 보세요.');
+        if (c.isFinal) {
+          // The final battle is fought on ice against attacks with a tell: its own advice.
+          if (kind === 'wreck') return en ? 'Its attacks show first as a red line or circle. Move off the mark, or roll through it.' : '공격은 빨간 선이나 원으로 먼저 보여요. 표시 밖으로 비키거나 굴러서 피해 보세요.';
+          if (hpPct <= 12) return en ? 'Almost there! Keep a full gauge for the moment it stops to catch its breath.' : '거의 다 잡았어요! 게이지를 가득 모아 두었다가 숨을 고를 때 MAX 대시로 들이받아 보세요.';
+          if ((t.cleanHits || 0) <= 3) return en ? 'It slows right after a charge misses. A ram in that opening does 1.5 times the damage.' : '돌진이 빗나간 직후에는 잠시 느려져요. 그 빈틈에 들이받으면 피해가 1.5배예요.';
+          if ((t.avgSpeedRatio || 1) < 0.6) return en ? 'The ice slides. Turn a little early and keep your speed.' : '빙판에서는 미끄러져요. 조금 일찍 방향을 틀어 속도를 지켜 보세요.';
+          return en ? 'Short on time? Save the dash for the openings after its attacks.' : '시간이 모자랐다면 대시를 아껴 두었다가 공격 직후의 빈틈에 써 보세요.';
+        }
         if (kind === 'wreck') {
           if ((t.trafficHits || 0) > (t.monsterHits || 0)) {
             if (typeof Parts !== 'undefined' && Parts.open() && Parts.lv('body') < 1) return en ? 'Traffic did most of the damage. Armor plating from the garage takes the edge off.' : '차량에 부딪혀 잃은 하트가 많았어요. 정비소의 강화 장갑이 도움이 돼요.';

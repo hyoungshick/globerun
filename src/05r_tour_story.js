@@ -4,6 +4,9 @@
     //  - After each new shard Echo radios a line on the globe; the Titan breaks in twice to
     //    hint that something is watching, without saying where or what (the final is a twist). Counts that open a bonus stage are skipped
     //    because that stage's own story scene plays instead.
+    //  - A line waits in a saved queue until it has been shown: on the globe, or over the flight
+    //    when the game flies straight on to the next city (it used to play on the globe only, and
+    //    one waiting line replaced another, so automatic flights lost the Titan's lines).
     // =====================================================================================
     const TourStory = {
       LINES: {
@@ -22,19 +25,35 @@
       },
 
       // A regular city was conquered for the first time.
-      onShard(count) { this.pending = count; },
-
-      // Back on the globe: play the line for the newest shard, if there is one.
-      onGlobe() {
-        const n = this.pending; this.pending = 0;
-        if (!n || app.mode !== 'globe') return;
+      KEY: 'globerun_tourstory_v1', queue: null,
+      _load() {
+        if (this.queue) return;
+        try { this.queue = JSON.parse(localStorage.getItem(this.KEY) || '[]') || []; } catch (e) { this.queue = []; }
+        if (!Array.isArray(this.queue)) this.queue = [];
+      },
+      _save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {} },
+      reset() { this.queue = []; this._save(); },
+      onShard(count) { this._load(); if (this.LINES[count] && !this.queue.includes(count)) { this.queue.push(count); this._save(); } },
+      _next() { this._load(); return this.queue.length ? this.queue[0] : 0; },
+      // Show the oldest waiting line; it leaves the queue once it is on screen.
+      _play(n) {
         const L = this.LINES[n];
+        this.queue = this.queue.filter((x) => x !== n); this._save();
         if (!L) return;
-        setTimeout(() => {
-          if (app.mode !== 'globe') return;
-          this.radio(L[0], app.lang === 'en' ? L[1] : L[2]);
-          HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
-        }, 900);
+        this.radio(L[0], app.lang === 'en' ? L[1] : L[2]);
+        HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
+      },
+
+      // Back on the globe.
+      onGlobe() {
+        if (!this._next() || app.mode !== 'globe') return;
+        setTimeout(() => { const n = this._next(); if (n && app.mode === 'globe') this._play(n); }, 900);
+      },
+      // The plane has taken off for the next city. Returns true when a line will play.
+      onFlight() {
+        if (!this._next()) return false;
+        setTimeout(() => { const n = this._next(); if (n && (app.mode === 'flightTransit' || app.mode === 'globe')) this._play(n); }, 700);
+        return true;
       },
 
       radio(who, text) {
