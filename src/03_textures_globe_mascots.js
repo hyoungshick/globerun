@@ -2548,6 +2548,55 @@
         };
         const parts = KINDS[floraKind] || [[new THREE.CylinderGeometry(0.16, 0.24, 2.6, 6), std({ color: 0x5c3d24 }), 1.3, [1, 1, 1]],
           [puffy(1.45), crown({ color: 0x3fbf5a }), 3.7, [1.0, 1.05, 1.0]]];
+        // City-kit trees (Astra): sculpted trunks and crowns, a few variants per kind, and a bush in
+        // place of every fifth street tree. One instanced mesh per variant per map square.
+        if (typeof CityKit !== 'undefined' && CityKit.has('tree_round_a')) {
+          const MIX = {
+            manicured_avenue: [['tree_round_a', 1, 1], ['tree_round_b', 1, 1], ['tree_tall', 0.35, 1]],
+            pine_tree: [['tree_pine_a', 1, 1], ['tree_pine_b', 1, 1]],
+            palm_tree: [['tree_palm_coconut', 1, 1], ['tree_palm_date', 1, 1]],
+            tropical_palm: [['tree_palm_coconut', 1.3, 1], ['tree_palm_date', 0.7, 1], ['tree_round_b', 0.3, 1]],
+            cherry_blossom: [['tree_blossom', 1.6, 1], ['tree_round_a', 0.4, 1]],
+            stone_pine: [['tree_round_b', 1, 0.72], ['tree_tall', 0.3, 1]]
+          };
+          const mix = (MIX[floraKind] || MIX.manicured_avenue).filter((m) => CityKit.has(m[0]));
+          const bushes = ['bush_round', 'bush_flower'].filter((n) => CityKit.has(n));
+          const tot = mix.reduce((a, m) => a + m[1], 0);
+          const byKind = new Map();
+          treeCoords.forEach((tc, i) => {
+            const h = ((i * 2654435761) >>> 0) / 4294967296;
+            let kind, squash = 1;
+            if (bushes.length && i % 5 === 4) kind = bushes[i % 2 === 0 || bushes.length < 2 ? 0 : 1];
+            else { let r = h * tot; for (const m of mix) { r -= m[1]; if (r <= 0) { kind = m[0]; squash = m[2]; break; } } kind = kind || mix[0][0]; }
+            if (!byKind.has(kind)) byKind.set(kind, []);
+            byKind.get(kind).push({ x: tc.x, z: tc.z, s: 0.88 + ((i * 7919) % 100) / 100 * 0.3, yaw: h * Math.PI * 2, squash });
+          });
+          const CELL = 400, dm = new THREE.Object3D();
+          byKind.forEach((list, kind) => {
+            const model = CityKit.models[kind], cells = new Map();
+            list.forEach((t) => { const k = Math.floor(t.x / CELL) + ',' + Math.floor(t.z / CELL); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); });
+            cells.forEach((cl) => {
+              let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+              cl.forEach((t) => { minX = Math.min(minX, t.x); maxX = Math.max(maxX, t.x); minZ = Math.min(minZ, t.z); maxZ = Math.max(maxZ, t.z); });
+              const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+              const sphere = new THREE.Sphere(new THREE.Vector3(0, 4, 0), Math.hypot(maxX - minX, maxZ - minZ) / 2 + 10);
+              const g = new THREE.BufferGeometry();
+              Object.keys(model.geo.attributes).forEach((n) => g.setAttribute(n, model.geo.attributes[n]));
+              g.boundingSphere = sphere.clone();
+              const im = new THREE.InstancedMesh(g, model.mat, cl.length);
+              cl.forEach((t, idx) => {
+                dm.position.set(t.x - cx, 0, t.z - cz); dm.rotation.set(0, t.yaw, 0); dm.scale.set(t.s, t.s * t.squash, t.s);
+                dm.updateMatrix(); im.setMatrixAt(idx, dm.matrix);
+              });
+              im.instanceMatrix.needsUpdate = true;
+              im.position.set(cx, 0, cz);
+              im.castShadow = true; im.receiveShadow = true; im.frustumCulled = true;
+              im.userData.floraChunk = true;
+              parentGroup.add(im);
+            });
+          });
+          return;
+        }
         // Trees are grouped by map square so the renderer can skip the squares that are off screen
         // (and outside the shadow area) instead of drawing every tree in the city each frame.
         const CELL = 400, cells = new Map();
