@@ -474,3 +474,10 @@ Until the first city is conquered:
 - NEW TOUR+ on the ending card: cities start over, parts stay, and the stars earned so far are carried under `cityStars['carry-tour']`.
 - Options: "next city automatically" (`globerun_autofly`). The start road is chosen to face the city's signature landmark.
 
+
+## Busan bay and the shark's run round it (`05zb_sea_run.js`)
+- Busan's city def has `bay: { cx, rx, rz }`: a half-ellipse cut into the shore between the south-west dead end and the diagonal road. `world.bay` holds it at runtime; `bayInner` / `inBay` test points. `queryEnvironmentAt` gives the bay the same depth profile as the sea, and its mouth is kept deep so it cannot be waded. `bakeWaterShores` bakes the bay into the shore masks and ground hole; the beach strip and the piers skip it. No road crosses it (`bay_no_roads` in the QA).
+- Only the hippo swims it. A row of orange and white buoys marks the short way across (`SeaRun.lanePts`, about half the 1.3 km road round), also drawn dashed on the minimap.
+- `SeaRun` sets where the shark's road navigation heads; it never moves the shark itself. About 5 s into the chase the shark makes for the nearer side of the bay, then runs round to the other side with a yellow flag there (minimap dot). It gives up after 35 s (a full directed run made the car lose most Busan chases) and roams as usual; badly hurt (HP ≤ 55%) with 20 s left it tries once more.
+- It uses `BossNav._field(goal, true)`, a Float64 Dijkstra. The default `_field` keeps its Float32 array on purpose: the rounding makes the search stop after a few nodes, the chase balance everywhere was tuned on that, and the exact field makes monsters run much further (bike win rate fell from 5/7 to 1/7 in a step-6 sim). Changing it means rebalancing every city.
+- Hints: the passport's Busan entry, the lobby tip and the mount-pick event line. QA: `tools/qa/sea_run.py` (19 checks); `sim.py` reports `seaRuns`. Busan step-5 sims, N=8: car 6/8 (7/8 before), hippo 8/8 in 27.2 s (31.6 s before).

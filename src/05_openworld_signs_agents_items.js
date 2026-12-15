@@ -58,6 +58,17 @@
       return { x: x * c + z * s, z: -x * s + z * c };
     }
 
+    // A bay cut into the coast (Busan's Haeundae): half an ellipse of sea reaching inland from the
+    // shoreline. Metres inside its edge (negative outside it); null where the city has no bay or
+    // the spot is on the open-sea side of the shoreline.
+    function bayInner(x, z) {
+      const B = world.bay;
+      if (!B || (z - B.cz) * B.sgn > 0) return null;
+      const u = (x - B.cx) / B.rx, v = (z - B.cz) / B.rz;
+      return (1 - Math.sqrt(u * u + v * v)) * Math.min(B.rx, B.rz);
+    }
+    function inBay(x, z) { const b = bayInner(x, z); return b !== null && b > 0; }
+
     // Is there river or sea under this spot? Boxes are cached per city build.
     function isWaterAt(x, z) {
       const ms = world.waterMeshes || [];
@@ -66,6 +77,8 @@
         isWaterAt._n = ms.length; isWaterAt._src = ms[0];
       }
       if (!isWaterAt._boxes.some((bb) => x > bb.min.x && x < bb.max.x && z > bb.min.z && z < bb.max.z)) return false;
+      const bi = bayInner(x, z);
+      if (bi !== null && bi <= 0) return false;   // inland of the shoreline, outside the bay
       // A road drawn there means solid ground (or another deck), not open water.
       const es = world.edges || [], ns = world.nodes || [];
       for (let i = 0; i < es.length; i++) {
@@ -428,8 +441,12 @@
       },
       inMain(e) { return !!(this.comp && e && this._wide(e) && this.comp[e.a] === this.mainId); },
       // Shortest road distance from every node to the goal (Dijkstra on a small binary heap).
-      _field(goal) {
-        const N = world.nodes.length, d = new Float32Array(N).fill(Infinity), h = [[0, goal]]; d[goal] = 0;
+      //   exact=false keeps the Float32 array the chase balance was tuned with: it rounds the stored
+      //   distance, the popped distance then reads as stale and the search stops after a few nodes,
+      //   so far goals are often unreachable and the monster roams locally. exact=true (Float64)
+      //   reaches the whole network; Busan's bay run needs it to find the far side of the bay.
+      _field(goal, exact) {
+        const N = world.nodes.length, d = new (exact ? Float64Array : Float32Array)(N).fill(Infinity), h = [[0, goal]]; d[goal] = 0;
         const push = (x) => { h.push(x); let i = h.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } };
         const pop = () => { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; };
         while (h.length) {
@@ -1012,6 +1029,8 @@
       }
 
       if (!b.practice) BossLife.updateAI(b, dt, edge, distToPlayer);
+      // Busan: twice a chase the shark runs round the bay (only the hippo can cut across).
+      SeaRun.update(b, dt);
       // Assault monsters: a telegraphed head-on charge takes over movement while it runs.
       if (MonsterKit.updateCharge(b, dt, distToPlayer)) return;
       if (b.dashCooldown > 0) b.dashCooldown -= dt;
@@ -1741,13 +1760,18 @@
             if (ov) m = Math.min(m, 40 - ov.pen - 7);
           }
         }
+        // Inland of the shoreline everything is ground except the bay.
+        const bi = bayInner(x, z);
+        if (bi !== null) m = Math.min(m, bi);
         return m;
       };
       const wr = world.waterRects[0], wm = world.waterMeshes[0], mat = world.waterShaderMats[0];
       // The beach side keeps 3 m of ground under the first waves; the other sides end at the rect.
+      // With a bay the grid reaches inland over it, so its ground gets the hole and the mask.
       const shoreZ = wr.shoreZ, sgn = wr.shoreSign;
       const x0 = wr.cx - wr.hw + 2, x1 = wr.cx + wr.hw - 2;
-      const za = shoreZ + sgn * 3, zb = wr.cz + sgn * (wr.hd - 2), z0 = Math.min(za, zb), z1 = Math.max(za, zb);
+      const za = world.bay ? shoreZ - sgn * (world.bay.rz + 8) : shoreZ + sgn * 3;
+      const zb = wr.cz + sgn * (wr.hd - 2), z0 = Math.min(za, zb), z1 = Math.max(za, zb);
       quad(-G, -G, G, z0); quad(-G, z1, G, G); quad(-G, z0, x0, z1); quad(x1, z0, G, z1);
       const nx = Math.ceil((x1 - x0) / CELL), nz = Math.ceil((z1 - z0) / CELL), cw = (x1 - x0) / nx, ch = (z1 - z0) / nz;
       // land field: 0.5 at the waterline, falling to 0 at 24 m offshore (WATER_FIELD_M per unit)
@@ -1779,15 +1803,20 @@
       if (!wm || !mat) return;
       const tex = new THREE.DataTexture(data, nx, nz, THREE.LuminanceFormat);
       tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
-      mat.uniforms.uLandMask.value = tex; mat.uniforms.uHasMask.value = 1;
-      mat.uniforms.uMaskMin.value.set(x0, z0); mat.uniforms.uMaskSize.value.set(x1 - x0, z1 - z0);
-      const P = wm.geometry.attributes.position, aLand = new Float32Array(P.count);
-      for (let i = 0; i < P.count; i++) {
-        const x = P.getX(i) + wm.position.x, z = P.getZ(i) + wm.position.z;
-        // Bridges make no land, but the water under and beside a deck lies flat so no crest pokes through it.
-        aLand[i] = WaterSurface.gridAt(wr.calm, x, z);
-      }
-      wm.geometry.setAttribute('aLand', new THREE.BufferAttribute(aLand, 1));
+      // every water surface of the body (the sea, and a bay if there is one) shares the mask
+      world.waterMeshes.forEach((mesh, k) => {
+        const mt = world.waterShaderMats[k];
+        if (!mt) return;
+        mt.uniforms.uLandMask.value = tex; mt.uniforms.uHasMask.value = 1;
+        mt.uniforms.uMaskMin.value.set(x0, z0); mt.uniforms.uMaskSize.value.set(x1 - x0, z1 - z0);
+        const P = mesh.geometry.attributes.position, aLand = new Float32Array(P.count);
+        for (let i = 0; i < P.count; i++) {
+          const x = P.getX(i) + mesh.position.x, z = P.getZ(i) + mesh.position.z;
+          // Bridges make no land, but the water under and beside a deck lies flat so no crest pokes through it.
+          aLand[i] = WaterSurface.gridAt(wr.calm, x, z);
+        }
+        mesh.geometry.setAttribute('aLand', new THREE.BufferAttribute(aLand, 1));
+      });
     }
 
     function buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, parentGroup) {
@@ -1826,15 +1855,49 @@
 
       world.waterRects.push({ cx: 0, cz: wz, hw: 1300, hd: waterHalfDepth, isOcean, shoreZ: shoreEdgeZ, shoreSign: signZ });
 
-      const beachMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(2200, 62).rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ map: Tex.shoreSand, roughness: 0.85, depthWrite: false })
-      );
-      beachMesh.renderOrder = -8;
-      beachMesh.position.set(0, 0.01, shoreEdgeZ - signZ * 18);
-      parentGroup.add(beachMesh);
+      const sandMat = new THREE.MeshStandardMaterial({ map: Tex.shoreSand, roughness: 0.85, depthWrite: false });
+      // A bay (Busan): half an ellipse of sea reaching inland from the shoreline, with its own
+      // water surface and sea bed, a sandy rim, and the straight beach broken where it opens.
+      const bay = city.bay ? { cx: city.bay.cx, cz: shoreEdgeZ, rx: city.bay.rx, rz: city.bay.rz, sgn: signZ } : null;
+      world.bay = bay;
+      const beachStrip = (xa, xb) => {
+        if (xb - xa < 4) return;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(xb - xa, 62).rotateX(-Math.PI / 2), sandMat);
+        m.renderOrder = -8;
+        m.position.set((xa + xb) / 2, 0.01, shoreEdgeZ - signZ * 18);
+        parentGroup.add(m);
+      };
+      if (!bay) beachStrip(-1100, 1100);
+      else {
+        beachStrip(-1100, bay.cx - bay.rx - 2);
+        beachStrip(bay.cx + bay.rx + 2, 1100);
+        const D = bay.rz + 14;
+        const bayMat = createRealisticWaterShaderMaterial(true);
+        bayMat.uniforms.uSwell.value = 0.25;
+        bayMat.uniforms.uShoreSide.value = signZ > 0 ? 1.0 : 0.0;   // waves run in from the open sea and break inland
+        bayMat.uniforms.uDepthM.value = D;
+        world.waterShaderMats.push(bayMat);
+        const bayMesh = new THREE.Mesh(new THREE.PlaneGeometry(bay.rx * 2 + 24, D, 120, 48).rotateX(-Math.PI / 2), bayMat);
+        bayMesh.position.set(bay.cx, -0.045, shoreEdgeZ - signZ * (D / 2 - 6));
+        bayMesh.renderOrder = -3;
+        parentGroup.add(bayMesh);
+        world.waterMeshes.push(bayMesh);
+        const bayBed = new THREE.Mesh(new THREE.PlaneGeometry(bay.rx * 2 + 40, D + 20).rotateX(-Math.PI / 2),
+          new THREE.MeshStandardMaterial({ map: Tex.shoreSand, color: 0xdde7c7, roughness: 0.9 }));
+        bayBed.position.set(bay.cx, -1.85, shoreEdgeZ - signZ * (D / 2));
+        bayBed.renderOrder = -9;
+        parentGroup.add(bayBed);
+        // the sandy rim: a half ring on the land side, about 22 m wide
+        const k = 1 + 22 / Math.min(bay.rx, bay.rz);
+        const rim = new THREE.Mesh(new THREE.RingGeometry(0.985, k, 96, 1, signZ > 0 ? 0 : Math.PI, Math.PI).rotateX(-Math.PI / 2), sandMat);
+        rim.scale.set(bay.rx, 1, bay.rz);
+        rim.position.set(bay.cx, 0.012, shoreEdgeZ);
+        rim.renderOrder = -8;
+        parentGroup.add(rim);
+      }
 
       [-135, 145].forEach((pierX) => {
+        if (bay && Math.abs(pierX - bay.cx) < bay.rx + 30) return;   // no pier standing in the bay mouth
         const pier = KenneyKayKitFactory.makeMarinaPierAndParasols();
         pier.position.set(pierX, 0.05, shoreEdgeZ + signZ * 12);
         if (signZ < 0) pier.rotation.y = Math.PI;
@@ -2070,6 +2133,7 @@
         for (let k = 1; k < 8; k++) {
           const x = A.x + (B.x - A.x) * k / 8, z = A.z + (B.z - A.z) * k / 8;
           if ((world.waterRects || []).some((w) => w.hw !== undefined && Math.abs(x - w.cx) < w.hw && Math.abs(z - w.cz) < w.hd)) return false;
+          if (inBay(x, z)) return false;
           const list = PhysicsArena.buildingGrid && PhysicsArena.buildingGrid[Math.floor(x / 75) + ',' + Math.floor(z / 75)];
           if (list && list.some((bi) => PhysicsArena.bldOverlap(PhysicsArena.buildings[bi], x, z, 2.5))) return false;
         }
@@ -2117,7 +2181,7 @@
       PhysicsArena.resetCityPhysics();
 
       world.nodes = []; world.edges = []; world.spatialGrid = {};
-      world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = [];
+      world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = []; world.bay = null;
       world.watercraft = []; world.animatedAttractions = []; world.boss = null; world.rampageVictims = [];
       world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];
@@ -2731,7 +2795,9 @@
         if (!onRoad && !onBridge && offM > 0) {
           const inX = wr.hw - Math.abs(px - wr.cx), inZ = wr.hd - Math.abs(pz - wr.cz);
           if (inX > 0 && inZ > 0) {
-            const shoreIn = Math.min(inX, inZ);
+            let shoreIn = Math.min(inX, inZ);
+            // In front of a bay the sea is as deep as the bay's middle: no sandbar to wade across its mouth.
+            if (i === 0 && world.bay && Math.abs(px - world.bay.cx) < world.bay.rx) shoreIn = Math.max(shoreIn, (1 - Math.abs(px - world.bay.cx) / world.bay.rx) * Math.min(world.bay.rx, world.bay.rz));
             // Gentle 55m shallow wading surf before deep channel!
             let depthHere = shoreIn <= 58 ? (0.24 + shoreIn * 0.032) : (2.10 + (shoreIn - 58) * 0.06);
             // The bed also slopes away from every bank, and stays wadeable right beside a bridge
@@ -2739,6 +2805,16 @@
             if (offM < WATER_FIELD_M * 0.5 - 0.5) depthHere = Math.min(depthHere, 0.24 + offM * 0.09);
             if (minBridgeDist < 14) depthHere = Math.min(depthHere, 1.3 + Math.max(0, minBridgeDist - 1.4) * 0.1);
             waterDepth = Math.max(waterDepth, Math.min(3.4, depthHere));
+          }
+        }
+        // The bay: deepening away from its sandy rim, the same slope as the open-sea beach.
+        if (i === 0 && world.bay && !onRoad && !onBridge && offM > 0) {
+          const bi = bayInner(px, pz);
+          if (bi !== null && bi > 0) {
+            let depthHere = bi <= 58 ? (0.24 + bi * 0.032) : (2.10 + (bi - 58) * 0.06);
+            if (offM < WATER_FIELD_M * 0.5 - 0.5) depthHere = Math.min(depthHere, 0.24 + offM * 0.09);
+            waterDepth = Math.max(waterDepth, Math.min(3.4, depthHere));
+            distToWater = 0;
           }
         }
       }

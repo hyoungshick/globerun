@@ -142,6 +142,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
   stats.perfect = (app.telemetry && app.telemetry.perfectDodges) || 0;
   stats.time = +(frames / 60).toFixed(1);
   stats.heartsLost = +(stats.heartsStart - app.hearts).toFixed(2);
+  stats.seaRuns = (typeof SeaRun !== 'undefined') ? SeaRun.loops + (SeaRun.active() ? 0.5 : 0) : 0;
   stats.crashes = app.telemetry.crashesTaken || 0;
   stats.bossHpLeft = world.boss ? Math.round(world.boss.hp) : 0;
   if (cityIdx < 0) stats.causes = JSON.stringify(FinalDuel.hurtLog || {});
@@ -198,6 +199,7 @@ with sync_playwright() as p:
                 'win': f"{len(won)}/{len(cell)}",
                 'avgTime': round(sum(c.get('time', 0) for c in won) / max(1, len(won)), 1),
                 'heartsLost': round(sum(c.get('heartsLost', 0) for c in cell) / len(cell), 2),
+                'seaRuns': round(sum(c.get('seaRuns', 0) for c in cell) / len(cell), 2),
                 'crashes': round(sum(c.get('crashes', 0) for c in cell) / len(cell), 1),
                 'bossHits': round(sum(c.get('bossHits', 0) for c in cell) / len(cell), 1),
                 'roamSpan': round(sum(c.get('roamSpan', 0) for c in cell) / len(cell)), 'revisit': round(sum(c.get('revisit', 0) for c in cell) / len(cell), 2), 'edgesSeen': round(sum(c.get('edgesSeen', 0) for c in cell) / len(cell), 1),
