@@ -118,6 +118,8 @@
           try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
         }
         if (typeof GameMode !== 'undefined') GameMode.merge(d.mode);
+        if (typeof Journey !== 'undefined') Journey.merge(d.journey);
+        if (typeof Story !== 'undefined' && d.story) Story.merge(d.story);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
         const stx = d.stars || {};
         if (!app.cityStars) app.cityStars = {};
@@ -158,6 +160,8 @@
           mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
           records: app.records,
           trophies: (typeof Trophies !== 'undefined') ? (Trophies.load(), Trophies.got) : {},
+          journey: (typeof Journey !== 'undefined') ? Journey.load() : null,
+          story: (typeof Story !== 'undefined') ? (Story._load(), Story.seenMap) : {},
           lockedNext: app.lockedNextCityId || null,
           training,
           newGameAt: this.newGameAt || this._localNewGame(),
@@ -168,27 +172,39 @@
         };
       },
 
+      // One write at a time. A change made while a write is in flight is sent right after it
+      // (it used to be dropped, and the badge read synced with the cloud one city behind), and a
+      // failed write is tried again after a pause (BUG-06).
       async _write() {
-        if (!this.user || !this.ready || this.writing) return;
-        this.writing = true;
+        if (!this.user || !this.ready) return;
+        if (this.writing) { this.again = true; return; }
+        this.writing = true; this.again = false;
+        const seq = this.seq || 0;
+        let ok = false;
         try {
           const { fsM, db } = this.fb;
           await fsM.setDoc(fsM.doc(db, 'players', this.user.uid), this._payload(), { merge: true });
-          this.state = 'synced';
+          ok = true;
         } catch (e) {
-          this.state = 'error'; this.lastErr = String(e && (e.code || e.message) || e);
+          this.lastErr = String(e && (e.code || e.message) || e);
         }
         this.writing = false;
+        if (!ok) { this.state = 'error'; this.dirtyT = performance.now() + 8000; }
+        else if (this.again || (this.seq || 0) !== seq) { this.again = false; this.state = 'saving'; this.dirtyT = performance.now() - 1200; }
+        else this.state = 'synced';
         this._ui();
       },
 
-      markDirty() { if (this.user) this.dirtyT = performance.now(); },
+      markDirty() { if (this.user) { this.dirtyT = performance.now(); this.seq = (this.seq || 0) + 1; } },
 
       update() {
         if (this.dirtyT > 0 && performance.now() - this.dirtyT > 1500) { this.dirtyT = 0; this._write(); }
       },
 
-      async flush() { if (this.dirtyT > 0) { this.dirtyT = 0; await this._write(); } },
+      async flush() {
+        if (this.dirtyT > 0) { this.dirtyT = 0; await this._write(); }
+        if (this.dirtyT > 0 && !this.writing) { this.dirtyT = 0; await this._write(); }
+      },
 
       _toast(msg) {
         const el = document.getElementById('cloudToast');

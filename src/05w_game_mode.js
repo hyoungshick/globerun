@@ -56,6 +56,8 @@
         const s = this.state, oc = o.cleared || {};
         this.ORDER.forEach((k) => { s.cleared[k] = Math.max(s.cleared[k] || 0, oc[k] || 0); });
         if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; s.tourMin = o.tourMin || null; }
+        // The tour's mark is its lowest difficulty on any device (BUG-08).
+        if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
         try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
         this.syncUI();
       },

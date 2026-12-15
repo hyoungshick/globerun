@@ -24,7 +24,8 @@
         try { this.seenMap = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.seenMap = {}; }
       },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
-      _mark(scene) { this._load(); this.seenMap[scene] = 1; try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} },
+      _mark(scene) { this._load(); this.seenMap[scene] = 1; try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} if (typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
+      merge(o) { this._load(); let ch = false; Object.keys(o || {}).forEach((k) => { if (o[k] && !this.seenMap[k]) { this.seenMap[k] = 1; ch = true; } }); if (ch) try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} },
 
       // Plays a scene the first time only, then calls next(). Test and QA runs skip it.
       playOnce(scene, next) {
@@ -33,6 +34,7 @@
       },
 
       play(scene, next) {
+        this.plays = (this.plays || 0) + 1;
         this.scene = scene; this.idx = 0; this.done = next || null; this.active = true;
         let el = document.getElementById('storyPlayer');
         if (!el) {

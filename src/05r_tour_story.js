@@ -50,9 +50,16 @@
         setTimeout(() => { const n = this._next(); if (n && app.mode === 'globe') this._play(n); }, 900);
       },
       // The plane has taken off for the next city. Returns true when a line will play.
-      onFlight() {
+      onFlight() { return this.playNext(); },
+      // A waiting line plays now if the screen is calm: the flight, the dive into the next city
+      // or its mount pick (the continue button skips both the flight and the globe), never over a
+      // story scene. Returns true when a line will play.
+      playNext() {
         if (!this._next()) return false;
-        setTimeout(() => { const n = this._next(); if (n && (app.mode === 'flightTransit' || app.mode === 'globe')) this._play(n); }, 700);
+        setTimeout(() => {
+          const n = this._next();
+          if (n && ['flightTransit', 'globe', 'diving', 'mountPick'].includes(app.mode) && !(typeof Story !== 'undefined' && Story.active)) this._play(n);
+        }, 700);
         return true;
       },
 

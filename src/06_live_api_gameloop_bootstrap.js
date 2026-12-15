@@ -329,7 +329,7 @@
       m.querySelector('[data-cq-count]').textContent = `${done} / ${total}`;
       m.querySelector('[data-cq-bar]').style.width = `${(done / total * 100).toFixed(1)}%`;
       m.querySelector('[data-cq-close]').textContent = en ? 'Close' : '닫기';
-      m.querySelector('[data-cq-rule]').textContent = en ? '★ clear in time · ★★ lose under half your hearts · ★★★ perfect, no heart lost' : '★ 시간 안에 격파 · ★★ 하트 절반 넘게 안 잃기 · ★★★ 퍼펙트, 하트 하나도 안 잃기';
+      m.querySelector('[data-cq-rule]').textContent = en ? '★ clear in time · ★★ lose under half your hearts · ★★★ perfect, no heart lost' : '★ 시간 안에 격파 · ★★ 하트를 절반보다 적게 잃기 · ★★★ 퍼펙트, 하트 하나도 안 잃기';
       const list = GLOBE_CITIES.slice().sort((a, b) => (app.clearedRegions[b.id] ? 1 : 0) - (app.clearedRegions[a.id] ? 1 : 0));
       m.querySelector('[data-cq-list]').innerHTML = list.map((c) => {
         const ok = !!app.clearedRegions[c.id];
@@ -712,7 +712,7 @@
         const en = app.lang === 'en';
         const lines = [
           en ? 'Take the monster down in time' : '시간 안에 몬스터 격파',
-          en ? 'Lose less than half your hearts' : '하트를 절반 넘게 잃지 않기',
+          en ? 'Lose less than half your hearts' : '하트를 절반보다 적게 잃기',
           en ? 'PERFECT: no heart lost' : '퍼펙트: 하트 하나도 안 잃기'
         ];
         rules.innerHTML = lines.map((t, i) => `<div class="sr-row ${i < starsEarned ? '' : 'off'}"><span class="sr-mark">${i < starsEarned ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join('');
@@ -925,6 +925,8 @@
           GameMode.onTourCleared();
           Trophies.checkState();
           // Ending scene, then the player's own trip read back, then the credits.
+          // The ending holds the game still: no result card, no auto-flight, no clock (BUG-02/03).
+          app.mode = 'endingStory'; app.timeLeft = Math.max(app.timeLeft, 1); AutoAdvance.cancel();
           Story.playOnce('ending', () => EndingTour.play(() => JourneyRecap.play(openGrandEndingCreditsModal)));
           return;
         }
@@ -940,8 +942,7 @@
         // Debrief card first (time left, hearts), then straight on to the next city by plane.
         // Not after the first conquest (time to take in the result and the garage gift) and
         // not after replaying a conquered city (the player chose where to be).
-        const special = SpecialStages.pickNext();
-        const nextC = special || ensureLockedRandomRegion();
+        const nextC = nextStopAfterWin();
         if (nextC && nextC.id !== app.activeCity.id) AutoAdvance.start(nextC, 6.5);
       }
       if (p && p.replay && p.starsGained > 0 && typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `⭐ +${p.starsGained} star${p.starsGained > 1 ? 's' : ''} for this city` : `⭐ 이 도시의 별 +${p.starsGained}`);
@@ -1074,7 +1075,7 @@
         title: `${app.activeCity.flag} ${bTitle}`,
         curVal: fmtSec(clearSec),
         deltaMsg: isNew ? d.newBest : d.clearTag,
-        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`,
+        nextRandText: (() => { const nx = nextStopAfterWin(); return nx ? `${d.nextRandomLabel} ${nx.flag} ${getCityDisplayName(nx)}` : ''; })(),
         first: firstConquest,
         replay: (wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal) || (!!app.activeCity.isFinal && SpecialStages.state.finalBeaten),
         starsGained: Math.max(0, stars - starsBefore)
@@ -1398,6 +1399,13 @@
     // The stage that START will launch no matter which city is picked: the Antarctic final once
     // every city is cleared, or the mandatory Titan escape. The lobby must show that stage, not
     // a city the player cannot actually go to (it used to say Gwanghwamun and then fly to Antarctica).
+    // The stage that comes after a win: a bonus stage when one is due, the final or the escape when
+    // it is waiting, otherwise the random city picked for this win. The result card, the auto-flight
+    // and the continue button all ask here, so they agree (BUG-09).
+    function nextStopAfterWin() {
+      return SpecialStages.pickNext() || pendingSpecialCity() || ensureLockedRandomRegion();
+    }
+
     function pendingSpecialCity() {
       if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) return FINAL_CITY;
       return SpecialStages.mandatory();
@@ -1603,7 +1611,8 @@
       document.getElementById('globeLobbyUI').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
       app.mode = 'diving';
-      app.diveProgress = 0;
+      app.diveProgress = 0; app.diveStarted = false;
+      TourStory.playNext();   // a story line still waiting (no flight and no globe since the last win)
     }
 
     // =========================================================================
@@ -2638,6 +2647,9 @@
       requestAnimationFrame(tick);
       PerfHUD.beginTick(nowMs);
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
+      // The clock only counts what was played: a longer gap (paused, tab hidden, app in the
+      // background) moves the run's start time forward too, or the best time would include it.
+      if (lastFrameMs && nowMs - lastFrameMs > 50) app.stageStartMs += nowMs - lastFrameMs - 50;
       lastFrameMs = nowMs;
       const nowSec = nowMs * 0.001;
       AutoAdvance.update(rawDt);
@@ -2695,7 +2707,9 @@
         const ease = 1 - Math.pow(1 - p, 3);
         camera.position.set(0, 2 * (1 - ease), 58 - ease * 33);
         camera.lookAt(5 * (1 - ease), 0, 0);
-        if (p >= 1) StageFlow.startCity();
+        // Once: the city's story scene (or the mount pick) takes over from here. Calling it every
+        // frame restarted a story that was still playing (BUG-01).
+        if (p >= 1 && !app.diveStarted) { app.diveStarted = true; StageFlow.startCity(); }
         presentFrame(rawDt);
         return;
       }
@@ -2868,7 +2882,7 @@
         return;
       }
 
-      if (app.mode === 'endingCredits') {
+      if (app.mode === 'endingCredits' || app.mode === 'endingStory' || app.mode === 'endingRecap') {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         FXPool.update(rawDt, 0);
         camera.fov = 52;
@@ -4416,7 +4430,7 @@
         document.getElementById('stageFinishModal').classList.add('hidden');
         if (app.lastRunWon || isRandomTourLocked()) {
           // After the last city the next stage is the final (or the escape), never a random city.
-          const randNext = (app.lastRunWon && SpecialStages.pickNext()) || pendingSpecialCity() || ensureLockedRandomRegion();
+          const randNext = app.lastRunWon ? nextStopAfterWin() : (pendingSpecialCity() || ensureLockedRandomRegion());
           focusGlobeOnCity(randNext, false, true);
         }
         await launchDiveIntoCity();
