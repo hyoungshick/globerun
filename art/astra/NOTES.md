@@ -20,3 +20,17 @@ Sydney Opera House (#12) retains the stepped podium and single shell node. White
 
 ## Review
 The 98 GLBs passed Khronos validation. Checked dimensional budgets, animation sampling, loop endpoints and the six arch corridors offline. Render sheets use a custom orthographic renderer. The artwork is an original stylization, not a scan. In-game appearance, additive blending, extreme joint bends, foot planting and rider fit still need visual review. Some landmarks share architectural motifs.
+
+## E · City kit (#13–16)
+
+The manifest root is now an object. Read the unchanged 98 A–D records from `assets` and the new 52 runtime files and 56 studio PNGs from `citykit`. Each runtime entry links to its preview. A flat texture's bounding box denotes its repeat dimensions in metres. Previews have no physical bounds.
+
+- E1 uses a single embedded 1024² foliage JPEG. Each plant has separate `trunk` and `crown` parts in ground coordinates. For wind, bend the crown gently about its lower extent.
+- E2 and E4 share the same embedded 1024² enamel JPEG. Atlas hashes identify duplicates for batching. Each GLB uses one opaque material. A separate 128² UV0 emission map confines glow to the lamp heads and signal lenses on Three.js r128. All three signal lenses are lit in the source. To switch them independently, clone the shared material per controlled lens and adjust emission. The flag starts at the pole and extends along +X.
+- Place 4 m modules at 4 m centres along +X. For bends, use matching end sections on a common angle bisector. A rigid rotation alone can open a wedge at the outside edge. Shift each end's X by ±Z × tan(half turn) with opposite signs for the adjoining sections. Checked coincident section vertices for 0°, 5°, 10°, 20° and 30° turns after this adjustment. The balloon arch leaves 14 m clear between the feet and stands 7 m high. Allow 16.702 m overall width including balloons and bases.
+- E3 uses sRGB walls at 24 × 48 m per tile. Sample the aligned grayscale mask as linear data and tint it at night. Each mask lights 29 of 72 bays. Repeat shopfronts horizontally at 24 × 6 m. The roof repeats at 24 × 24 m. Opposing repeat edges match exactly after JPEG decoding.
+- E4 uses the props atlas, including the 6 × 6 m garden. Align the Y=0 base to the roof plane.
+
+### Checks
+
+33 GLBs, 12,576 triangles total, 1,079,352 bytes including embedded maps. 19 facade and roof JPEGs total 1,417,026 bytes. All 33 passed Khronos glTF Validator 2.0.0-dev.3.10 with zero errors and warnings. Loaded each using the project's Three.js r128 and GLTFLoader in Node with a CPU image decoder. Built 700 instance transforms per mesh. Studio views are offline renders. In-game checks in Seoul, Paris, Rome and the training circuit, including day/night chase views, draw calls and mobile frame time, remain with integration.
