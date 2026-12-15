@@ -537,3 +537,32 @@ Measured with `sim.py` on the casual bot, Normal, step 6, parts level 1, two cha
 - Measured on the casual bot (Normal, step 6, parts level 1, one chase per city and ride, 60 chases): before 41 wins, 1.0 s off the network on average (25 s in one Cape Town chase, one Sydney chase spent on a single road), revisit 0.24; after 44 wins, 0 s off the network, revisit 0.13. An earlier note here said the exact field made chases much harder; that came from 7 chases and did not hold up.
 - `sim.py` rows also give `span`, `revisit`, `edges`, `stay` (longest time within 70 m) and `offMain`.
 - **No teleports.** The monster's position is worked out from its road, the distance along it and its lane offset. That position jumped when the lane offset was re-expressed on the next road at a junction, when it was clamped to a narrower road, when a wall slam cut the knock-back short, and when a move ended: in 30 bot chases the body moved 3 to 24 m in a single frame 101 times. `updateRunawayBossAI` now keeps a correction (`b.corrX`, `b.corrZ`) that takes up such a jump and fades in about 0.3 s, and the body never moves further in a frame than its speed, a hard swerve (16 m/s) and the knock-back allow. A step of more than 30 m is a deliberate placement and is not smoothed. After: 0 jumps during chases (the takedown launch is meant to fly). `SIM_JUMPS=1` makes `sim.py` rows list each jump.
+
+## State flow between features (`tools/qa/flow.py`)
+
+`flow.py` plays the joins between systems through the real game loop rather than calling a scene
+directly. These are the rules it guards:
+
+- **Entering a stage.** The `diving` loop branch calls `StageFlow.startCity()` once (`app.diveStarted`).
+  Calling it every frame restarted a story scene that was still playing.
+- **Final win.** `finishHighlightReplayToPoster` sets `app.mode='endingStory'` before the ending story.
+  `endingStory` and `endingRecap` share the `endingCredits` loop branch, so the clock, the loss
+  check, the result card and the auto-flight never run under the ending.
+- **Next stop.** `nextStopAfterWin()` is the one answer for the result card, the auto-flight and
+  the continue button: a due bonus stage, then the final or escape, then the locked random city.
+- **Play time.** In `tick`, a gap between frames longer than 50 ms (paused, tab hidden, app in the
+  background) moves `app.stageStartMs` forward, so best times hold only played time.
+- **Final arena wall.** The clamp uses a fixed radius from `_dims(b)`, not the contact radius that
+  changes as the Titan turns.
+- **Cloud save.** One write at a time. A change made during a write (`markDirty` bumps `seq`) is sent
+  right after it; a failed write is retried 8 s later. The payload carries `journey` and `story`.
+  - `Journey.merge`: local order first, then the other device's extra cities; counts take the max;
+    the closest win takes the smaller margin.
+  - `Story.merge`: union of seen scenes.
+  - `GameMode.merge`: the tour's lowest difficulty (`tourMin`) wins.
+- **Journey.** `Journey.s.ride` records seconds per ride; the recap's most-driven ride uses it,
+  falling back to wins per ride for older logs.
+- **Story radio.** `TourStory.playNext()` plays a waiting line in the flight, on the globe, while
+  diving or at the mount pick, never over a story scene. The continue button skips the flight, so
+  `launchDiveIntoCity` asks for it too.
+- **Star rule text.** Korean: 하트를 절반보다 적게 잃기 (matches `dmg < maxHearts / 2`).

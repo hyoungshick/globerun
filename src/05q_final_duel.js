@@ -1046,7 +1046,10 @@
         this.vx += (tvx - this.vx) * kk; this.vz += (tvz - this.vz) * kk;
         b.knockVx = (b.knockVx || 0) * Math.exp(-3 * dt); b.knockVz = (b.knockVz || 0) * Math.exp(-3 * dt);
         b.x += (this.vx + b.knockVx * 0.3) * dt; b.z += (this.vz + b.knockVz * 0.3) * dt;
-        const bd = Math.hypot(b.x - this.cx, b.z - this.cz), lim = this.R - hr - 4;
+        // The arena wall uses a fixed radius (the body's largest half-size). The contact radius
+        // changes as the Titan turns, and using it here pushed the body up to 4.6 m in one frame.
+        const dm = this._dims(b), wallR = Math.max(dm.hw * 0.82, dm.hd * 1.05);
+        const bd = Math.hypot(b.x - this.cx, b.z - this.cz), lim = this.R - wallR - 4;
         if (bd > lim) {
           b.x = this.cx + (b.x - this.cx) / bd * lim; b.z = this.cz + (b.z - this.cz) / bd * lim;
           if (Math.hypot(this.vx, this.vz) > 25) { this._shardBurst(b.x, 3, b.z, 14, 18, 1.2, 0, 0); FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.4); SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(1.0, false); }

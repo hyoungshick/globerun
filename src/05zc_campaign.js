@@ -15,13 +15,25 @@
     // =====================================================================================
     const Journey = {
       KEY: 'globerun_journey_v1', s: null, _last: 0, _dirty: 0,
-      _blank() { return { order: [], mounts: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
+      _blank() { return { order: [], mounts: {}, ride: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
       load() {
         if (this.s) return this.s;
         try { this.s = Object.assign(this._blank(), JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}); } catch (e) { this.s = this._blank(); }
         return this.s;
       },
-      save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) {} this._dirty = 0; },
+      save(quiet) { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) {} this._dirty = 0; if (!quiet && typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
+      // Cloud merge (BUG-07): the order this device knows comes first, the other device's extra
+      // cities follow; counts take the larger value, the closest win the smaller margin.
+      merge(o) {
+        if (!o || typeof o !== 'object') return;
+        const s = this.load();
+        (o.order || []).forEach((id) => { if (!s.order.includes(id)) s.order.push(id); });
+        ['mounts', 'ride', 'losses'].forEach((k) => { s[k] = s[k] || {}; Object.keys(o[k] || {}).forEach((id) => { s[k][id] = Math.max(s[k][id] || 0, o[k][id] || 0); }); });
+        s.rides = s.rides || {}; Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
+        if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = o.clutch;
+        s.rams = Math.max(s.rams || 0, o.rams || 0); s.sec = Math.max(s.sec || 0, o.sec || 0);
+        try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
+      },
       reset() { this.s = this._blank(); this.save(); },
       won(city, already) {
         const s = this.load();
@@ -43,7 +55,8 @@
         this._last = now;
         if (app.mode !== 'driving' || app.paused) return;
         const s = this.load(); s.sec += dt;
-        if (++this._dirty > 600) this.save();
+        s.ride = s.ride || {}; s.ride[app.mountId] = (s.ride[app.mountId] || 0) + dt;   // time on each ride
+        if (++this._dirty > 600) this.save(true);   // the clock alone does not wake a cloud write
       },
       // Conquest order; saves from before the log fall back to the globe's own order.
       order() {
@@ -53,7 +66,9 @@
         return out;
       },
       favMount() {
-        const m = this.load().mounts; let best = null;
+        // The ride driven longest (time on the road); older logs only had wins per ride.
+        const r = this.load().ride || {};
+        const m = Object.keys(r).length ? r : this.load().mounts; let best = null;
         Object.keys(m).forEach((k) => { if (MOUNTS[k] && (!best || m[k] > m[best])) best = k; });
         return best || app.mountId;
       },

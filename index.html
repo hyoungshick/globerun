@@ -16299,7 +16299,7 @@
           FeelFX.resetForStage();
           document.getElementById('globeLobbyUI').classList.add('hidden');
           app.mode = 'diving';
-          app.diveProgress = 0;
+          app.diveProgress = 0; app.diveStarted = false;
         }
       }
     };
@@ -17975,6 +17975,8 @@
           try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
         }
         if (typeof GameMode !== 'undefined') GameMode.merge(d.mode);
+        if (typeof Journey !== 'undefined') Journey.merge(d.journey);
+        if (typeof Story !== 'undefined' && d.story) Story.merge(d.story);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
         const stx = d.stars || {};
         if (!app.cityStars) app.cityStars = {};
@@ -18015,6 +18017,8 @@
           mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
           records: app.records,
           trophies: (typeof Trophies !== 'undefined') ? (Trophies.load(), Trophies.got) : {},
+          journey: (typeof Journey !== 'undefined') ? Journey.load() : null,
+          story: (typeof Story !== 'undefined') ? (Story._load(), Story.seenMap) : {},
           lockedNext: app.lockedNextCityId || null,
           training,
           newGameAt: this.newGameAt || this._localNewGame(),
@@ -18025,27 +18029,39 @@
         };
       },
 
+      // One write at a time. A change made while a write is in flight is sent right after it
+      // (it used to be dropped, and the badge read synced with the cloud one city behind), and a
+      // failed write is tried again after a pause (BUG-06).
       async _write() {
-        if (!this.user || !this.ready || this.writing) return;
-        this.writing = true;
+        if (!this.user || !this.ready) return;
+        if (this.writing) { this.again = true; return; }
+        this.writing = true; this.again = false;
+        const seq = this.seq || 0;
+        let ok = false;
         try {
           const { fsM, db } = this.fb;
           await fsM.setDoc(fsM.doc(db, 'players', this.user.uid), this._payload(), { merge: true });
-          this.state = 'synced';
+          ok = true;
         } catch (e) {
-          this.state = 'error'; this.lastErr = String(e && (e.code || e.message) || e);
+          this.lastErr = String(e && (e.code || e.message) || e);
         }
         this.writing = false;
+        if (!ok) { this.state = 'error'; this.dirtyT = performance.now() + 8000; }
+        else if (this.again || (this.seq || 0) !== seq) { this.again = false; this.state = 'saving'; this.dirtyT = performance.now() - 1200; }
+        else this.state = 'synced';
         this._ui();
       },
 
-      markDirty() { if (this.user) this.dirtyT = performance.now(); },
+      markDirty() { if (this.user) { this.dirtyT = performance.now(); this.seq = (this.seq || 0) + 1; } },
 
       update() {
         if (this.dirtyT > 0 && performance.now() - this.dirtyT > 1500) { this.dirtyT = 0; this._write(); }
       },
 
-      async flush() { if (this.dirtyT > 0) { this.dirtyT = 0; await this._write(); } },
+      async flush() {
+        if (this.dirtyT > 0) { this.dirtyT = 0; await this._write(); }
+        if (this.dirtyT > 0 && !this.writing) { this.dirtyT = 0; await this._write(); }
+      },
 
       _toast(msg) {
         const el = document.getElementById('cloudToast');
@@ -18842,7 +18858,7 @@
           stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
           value: en ? `Hits taken: ${hits}` : `맞은 횟수: ${hits}`,
           note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'Escape the Titan to go on with the tour' : '타이탄에게서 벗어나야 여정을 이어갈 수 있어요'),
-          rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get hit'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 맞기'],
+          rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get hit'] : ['끝까지 버티기', '하트를 절반보다 적게 잃기', '한 번도 안 맞기'],
           reward: null
         };
       },
@@ -20588,6 +20604,8 @@
         const s = this.state, oc = o.cleared || {};
         this.ORDER.forEach((k) => { s.cleared[k] = Math.max(s.cleared[k] || 0, oc[k] || 0); });
         if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; s.tourMin = o.tourMin || null; }
+        // The tour's mark is its lowest difficulty on any device (BUG-08).
+        if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
         try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
         this.syncUI();
       },
@@ -20847,7 +20865,8 @@
         try { this.seenMap = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.seenMap = {}; }
       },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
-      _mark(scene) { this._load(); this.seenMap[scene] = 1; try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} },
+      _mark(scene) { this._load(); this.seenMap[scene] = 1; try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} if (typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
+      merge(o) { this._load(); let ch = false; Object.keys(o || {}).forEach((k) => { if (o[k] && !this.seenMap[k]) { this.seenMap[k] = 1; ch = true; } }); if (ch) try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} },
 
       // Plays a scene the first time only, then calls next(). Test and QA runs skip it.
       playOnce(scene, next) {
@@ -20856,6 +20875,7 @@
       },
 
       play(scene, next) {
+        this.plays = (this.plays || 0) + 1;
         this.scene = scene; this.idx = 0; this.done = next || null; this.active = true;
         let el = document.getElementById('storyPlayer');
         if (!el) {
@@ -23191,7 +23211,10 @@
         this.vx += (tvx - this.vx) * kk; this.vz += (tvz - this.vz) * kk;
         b.knockVx = (b.knockVx || 0) * Math.exp(-3 * dt); b.knockVz = (b.knockVz || 0) * Math.exp(-3 * dt);
         b.x += (this.vx + b.knockVx * 0.3) * dt; b.z += (this.vz + b.knockVz * 0.3) * dt;
-        const bd = Math.hypot(b.x - this.cx, b.z - this.cz), lim = this.R - hr - 4;
+        // The arena wall uses a fixed radius (the body's largest half-size). The contact radius
+        // changes as the Titan turns, and using it here pushed the body up to 4.6 m in one frame.
+        const dm = this._dims(b), wallR = Math.max(dm.hw * 0.82, dm.hd * 1.05);
+        const bd = Math.hypot(b.x - this.cx, b.z - this.cz), lim = this.R - wallR - 4;
         if (bd > lim) {
           b.x = this.cx + (b.x - this.cx) / bd * lim; b.z = this.cz + (b.z - this.cz) / bd * lim;
           if (Math.hypot(this.vx, this.vz) > 25) { this._shardBurst(b.x, 3, b.z, 14, 18, 1.2, 0, 0); FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.4); SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(1.0, false); }
@@ -23782,9 +23805,16 @@
         setTimeout(() => { const n = this._next(); if (n && app.mode === 'globe') this._play(n); }, 900);
       },
       // The plane has taken off for the next city. Returns true when a line will play.
-      onFlight() {
+      onFlight() { return this.playNext(); },
+      // A waiting line plays now if the screen is calm: the flight, the dive into the next city
+      // or its mount pick (the continue button skips both the flight and the globe), never over a
+      // story scene. Returns true when a line will play.
+      playNext() {
         if (!this._next()) return false;
-        setTimeout(() => { const n = this._next(); if (n && (app.mode === 'flightTransit' || app.mode === 'globe')) this._play(n); }, 700);
+        setTimeout(() => {
+          const n = this._next();
+          if (n && ['flightTransit', 'globe', 'diving', 'mountPick'].includes(app.mode) && !(typeof Story !== 'undefined' && Story.active)) this._play(n);
+        }, 700);
         return true;
       },
 
@@ -24125,13 +24155,25 @@
     // =====================================================================================
     const Journey = {
       KEY: 'globerun_journey_v1', s: null, _last: 0, _dirty: 0,
-      _blank() { return { order: [], mounts: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
+      _blank() { return { order: [], mounts: {}, ride: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
       load() {
         if (this.s) return this.s;
         try { this.s = Object.assign(this._blank(), JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}); } catch (e) { this.s = this._blank(); }
         return this.s;
       },
-      save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) {} this._dirty = 0; },
+      save(quiet) { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) {} this._dirty = 0; if (!quiet && typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
+      // Cloud merge (BUG-07): the order this device knows comes first, the other device's extra
+      // cities follow; counts take the larger value, the closest win the smaller margin.
+      merge(o) {
+        if (!o || typeof o !== 'object') return;
+        const s = this.load();
+        (o.order || []).forEach((id) => { if (!s.order.includes(id)) s.order.push(id); });
+        ['mounts', 'ride', 'losses'].forEach((k) => { s[k] = s[k] || {}; Object.keys(o[k] || {}).forEach((id) => { s[k][id] = Math.max(s[k][id] || 0, o[k][id] || 0); }); });
+        s.rides = s.rides || {}; Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
+        if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = o.clutch;
+        s.rams = Math.max(s.rams || 0, o.rams || 0); s.sec = Math.max(s.sec || 0, o.sec || 0);
+        try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
+      },
       reset() { this.s = this._blank(); this.save(); },
       won(city, already) {
         const s = this.load();
@@ -24153,7 +24195,8 @@
         this._last = now;
         if (app.mode !== 'driving' || app.paused) return;
         const s = this.load(); s.sec += dt;
-        if (++this._dirty > 600) this.save();
+        s.ride = s.ride || {}; s.ride[app.mountId] = (s.ride[app.mountId] || 0) + dt;   // time on each ride
+        if (++this._dirty > 600) this.save(true);   // the clock alone does not wake a cloud write
       },
       // Conquest order; saves from before the log fall back to the globe's own order.
       order() {
@@ -24163,7 +24206,9 @@
         return out;
       },
       favMount() {
-        const m = this.load().mounts; let best = null;
+        // The ride driven longest (time on the road); older logs only had wins per ride.
+        const r = this.load().ride || {};
+        const m = Object.keys(r).length ? r : this.load().mounts; let best = null;
         Object.keys(m).forEach((k) => { if (MOUNTS[k] && (!best || m[k] > m[best])) best = k; });
         return best || app.mountId;
       },
@@ -25290,7 +25335,7 @@
       m.querySelector('[data-cq-count]').textContent = `${done} / ${total}`;
       m.querySelector('[data-cq-bar]').style.width = `${(done / total * 100).toFixed(1)}%`;
       m.querySelector('[data-cq-close]').textContent = en ? 'Close' : '닫기';
-      m.querySelector('[data-cq-rule]').textContent = en ? '★ clear in time · ★★ lose under half your hearts · ★★★ perfect, no heart lost' : '★ 시간 안에 격파 · ★★ 하트 절반 넘게 안 잃기 · ★★★ 퍼펙트, 하트 하나도 안 잃기';
+      m.querySelector('[data-cq-rule]').textContent = en ? '★ clear in time · ★★ lose under half your hearts · ★★★ perfect, no heart lost' : '★ 시간 안에 격파 · ★★ 하트를 절반보다 적게 잃기 · ★★★ 퍼펙트, 하트 하나도 안 잃기';
       const list = GLOBE_CITIES.slice().sort((a, b) => (app.clearedRegions[b.id] ? 1 : 0) - (app.clearedRegions[a.id] ? 1 : 0));
       m.querySelector('[data-cq-list]').innerHTML = list.map((c) => {
         const ok = !!app.clearedRegions[c.id];
@@ -25673,7 +25718,7 @@
         const en = app.lang === 'en';
         const lines = [
           en ? 'Take the monster down in time' : '시간 안에 몬스터 격파',
-          en ? 'Lose less than half your hearts' : '하트를 절반 넘게 잃지 않기',
+          en ? 'Lose less than half your hearts' : '하트를 절반보다 적게 잃기',
           en ? 'PERFECT: no heart lost' : '퍼펙트: 하트 하나도 안 잃기'
         ];
         rules.innerHTML = lines.map((t, i) => `<div class="sr-row ${i < starsEarned ? '' : 'off'}"><span class="sr-mark">${i < starsEarned ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join('');
@@ -25886,6 +25931,8 @@
           GameMode.onTourCleared();
           Trophies.checkState();
           // Ending scene, then the player's own trip read back, then the credits.
+          // The ending holds the game still: no result card, no auto-flight, no clock (BUG-02/03).
+          app.mode = 'endingStory'; app.timeLeft = Math.max(app.timeLeft, 1); AutoAdvance.cancel();
           Story.playOnce('ending', () => EndingTour.play(() => JourneyRecap.play(openGrandEndingCreditsModal)));
           return;
         }
@@ -25901,8 +25948,7 @@
         // Debrief card first (time left, hearts), then straight on to the next city by plane.
         // Not after the first conquest (time to take in the result and the garage gift) and
         // not after replaying a conquered city (the player chose where to be).
-        const special = SpecialStages.pickNext();
-        const nextC = special || ensureLockedRandomRegion();
+        const nextC = nextStopAfterWin();
         if (nextC && nextC.id !== app.activeCity.id) AutoAdvance.start(nextC, 6.5);
       }
       if (p && p.replay && p.starsGained > 0 && typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `⭐ +${p.starsGained} star${p.starsGained > 1 ? 's' : ''} for this city` : `⭐ 이 도시의 별 +${p.starsGained}`);
@@ -26035,7 +26081,7 @@
         title: `${app.activeCity.flag} ${bTitle}`,
         curVal: fmtSec(clearSec),
         deltaMsg: isNew ? d.newBest : d.clearTag,
-        nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`,
+        nextRandText: (() => { const nx = nextStopAfterWin(); return nx ? `${d.nextRandomLabel} ${nx.flag} ${getCityDisplayName(nx)}` : ''; })(),
         first: firstConquest,
         replay: (wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal) || (!!app.activeCity.isFinal && SpecialStages.state.finalBeaten),
         starsGained: Math.max(0, stars - starsBefore)
@@ -26359,6 +26405,13 @@
     // The stage that START will launch no matter which city is picked: the Antarctic final once
     // every city is cleared, or the mandatory Titan escape. The lobby must show that stage, not
     // a city the player cannot actually go to (it used to say Gwanghwamun and then fly to Antarctica).
+    // The stage that comes after a win: a bonus stage when one is due, the final or the escape when
+    // it is waiting, otherwise the random city picked for this win. The result card, the auto-flight
+    // and the continue button all ask here, so they agree (BUG-09).
+    function nextStopAfterWin() {
+      return SpecialStages.pickNext() || pendingSpecialCity() || ensureLockedRandomRegion();
+    }
+
     function pendingSpecialCity() {
       if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) return FINAL_CITY;
       return SpecialStages.mandatory();
@@ -26564,7 +26617,8 @@
       document.getElementById('globeLobbyUI').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
       app.mode = 'diving';
-      app.diveProgress = 0;
+      app.diveProgress = 0; app.diveStarted = false;
+      TourStory.playNext();   // a story line still waiting (no flight and no globe since the last win)
     }
 
     // =========================================================================
@@ -27599,6 +27653,9 @@
       requestAnimationFrame(tick);
       PerfHUD.beginTick(nowMs);
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
+      // The clock only counts what was played: a longer gap (paused, tab hidden, app in the
+      // background) moves the run's start time forward too, or the best time would include it.
+      if (lastFrameMs && nowMs - lastFrameMs > 50) app.stageStartMs += nowMs - lastFrameMs - 50;
       lastFrameMs = nowMs;
       const nowSec = nowMs * 0.001;
       AutoAdvance.update(rawDt);
@@ -27656,7 +27713,9 @@
         const ease = 1 - Math.pow(1 - p, 3);
         camera.position.set(0, 2 * (1 - ease), 58 - ease * 33);
         camera.lookAt(5 * (1 - ease), 0, 0);
-        if (p >= 1) StageFlow.startCity();
+        // Once: the city's story scene (or the mount pick) takes over from here. Calling it every
+        // frame restarted a story that was still playing (BUG-01).
+        if (p >= 1 && !app.diveStarted) { app.diveStarted = true; StageFlow.startCity(); }
         presentFrame(rawDt);
         return;
       }
@@ -27829,7 +27888,7 @@
         return;
       }
 
-      if (app.mode === 'endingCredits') {
+      if (app.mode === 'endingCredits' || app.mode === 'endingStory' || app.mode === 'endingRecap') {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         FXPool.update(rawDt, 0);
         camera.fov = 52;
@@ -29377,7 +29436,7 @@
         document.getElementById('stageFinishModal').classList.add('hidden');
         if (app.lastRunWon || isRandomTourLocked()) {
           // After the last city the next stage is the final (or the escape), never a random city.
-          const randNext = (app.lastRunWon && SpecialStages.pickNext()) || pendingSpecialCity() || ensureLockedRandomRegion();
+          const randNext = app.lastRunWon ? nextStopAfterWin() : (pendingSpecialCity() || ensureLockedRandomRegion());
           focusGlobeOnCity(randNext, false, true);
         }
         await launchDiveIntoCity();
