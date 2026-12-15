@@ -6859,11 +6859,12 @@
           out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
           return out;
         };
-        const ball = (r, x, y, z) => ({ g: new THREE.IcosahedronGeometry(r, 2).translate(x, y, z) });
-        const puffy = (r) => merge([ball(r, 0, 0, 0), ball(r * 0.72, r * 0.62, -r * 0.18, r * 0.2), ball(r * 0.7, -r * 0.6, -r * 0.12, -r * 0.18),
-          ball(r * 0.66, r * 0.05, -r * 0.2, -r * 0.62), ball(r * 0.64, -r * 0.1, -r * 0.22, r * 0.6), ball(r * 0.6, r * 0.12, r * 0.55, r * 0.05)]);
+        const ball = (r, x, y, z) => ({ g: new THREE.IcosahedronGeometry(r, 1).translate(x, y, z) });
+        // Four lobes of 80 triangles: 320 a crown, twice a plain ball, for up to 700 trees a city.
+        const puffy = (r) => merge([ball(r, 0, 0, 0), ball(r * 0.72, r * 0.62, -r * 0.16, r * 0.22), ball(r * 0.7, -r * 0.6, -r * 0.12, -r * 0.2),
+          ball(r * 0.62, r * 0.05, r * 0.5, -r * 0.05)]);
         const tiers = (r, h) => {
-          const cone = (rr, hh, y) => { const g = new THREE.ConeGeometry(rr, hh, 12, 1).toNonIndexed(); g.translate(0, y, 0); g.computeVertexNormals(); return { g }; };
+          const cone = (rr, hh, y) => { const g = new THREE.ConeGeometry(rr, hh, 9, 1).toNonIndexed(); g.translate(0, y, 0); g.computeVertexNormals(); return { g }; };
           return merge([cone(r, h * 0.5, 0), cone(r * 0.78, h * 0.42, h * 0.26), cone(r * 0.52, h * 0.34, h * 0.5)]);
         };
         const crown = (o) => std(Object.assign({ vertexColors: true, roughness: 0.78 }, o));

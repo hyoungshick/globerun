@@ -611,7 +611,7 @@ Tapping a level focuses it, and tapping it again picks it. Arrow keys and Enter 
 
 ## Scenery toward a kart-racer look
 
-- **Trees.** Crowns are soft clumps of overlapping balls (pines are three rounded tiers), shaded darker underneath and lighter on top by vertex colour. Each kind is still one instanced mesh per map square.
+- **Trees.** Crowns are soft clumps of four overlapping balls of 80 triangles each, 320 per crown (pines are three rounded tiers), shaded darker underneath and lighter on top by vertex colour. Each kind is still one instanced mesh per map square.
 - **Horizon.** Rolling dome hills replace the pyramid cones. Alpine cities keep pointed peaks.
 - **Grass.** Mowed-lawn bands, soft mottling and fine blades.
 - **Asphalt.** A deep warm grey with fine aggregate and very little sky reflection, so kerbs, lines and karts stand out.
