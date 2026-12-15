@@ -73,7 +73,7 @@
           this.S.t += dt;
           const T = this.S.to;
           if (at(T) < 55 || this.S.t > 35) { this.lastArrived = at(T) < 55; this._end(); return false; }
-          if (BossNav.goal !== T.node) { BossNav.goal = T.node; BossNav.dist = BossNav._field(T.node, true); }
+          if (BossNav.goal !== T.node) { BossNav.goal = T.node; BossNav.dist = BossNav._field(T.node); }
           BossNav.goalT = 60;
           return false;
         }
@@ -83,7 +83,7 @@
         const near = sides.slice().sort((p, q) => at(p) - at(q))[0];
         if (at(near) > 140) {
           // make for the nearer side first
-          if (BossNav.goal !== near.node) { BossNav.goal = near.node; BossNav.dist = BossNav._field(near.node, true); }
+          if (BossNav.goal !== near.node) { BossNav.goal = near.node; BossNav.dist = BossNav._field(near.node); }
           BossNav.goalT = 40;
           return false;
         }
@@ -93,7 +93,7 @@
 
       _begin(from, to) {
         this.S = { from, to, t: 0 };
-        BossNav.goal = to.node; BossNav.dist = BossNav._field(to.node, true); BossNav.goalT = 60;
+        BossNav.goal = to.node; BossNav.dist = BossNav._field(to.node); BossNav.goalT = 60;
         const n = world.nodes[to.node];
         this._flagAt(n.x, n.z);
         const en = app.lang === 'en', hippo = app.mountId === 'hippo';

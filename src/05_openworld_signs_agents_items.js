@@ -440,13 +440,27 @@
         this.comp = comp; this.mainId = size.indexOf(Math.max(...size)); this.dist = null; this.goal = -1; this.goalT = 0;
       },
       inMain(e) { return !!(this.comp && e && this._wide(e) && this.comp[e.a] === this.mainId); },
+      // The closest point on a road of the main network (any road if there is no network).
+      nearestMain(x, z) {
+        if (!this.comp) this.build();
+        let best = null;
+        for (let pass = 0; pass < 2 && !best; pass++) {
+          world.edges.forEach((e, k) => {
+            if (pass === 0 && !this.inMain(e)) return;
+            let t = ((x - e.ax) * e.dx + (z - e.az) * e.dz) / e.lenSq; t = Math.max(0.02, Math.min(0.98, t));
+            const d = Math.hypot(x - (e.ax + e.dx * t), z - (e.az + e.dz * t));
+            if (!best || d < best.d) best = { k, t, d };
+          });
+        }
+        return best;
+      },
       // Shortest road distance from every node to the goal (Dijkstra on a small binary heap).
-      //   exact=false keeps the Float32 array the chase balance was tuned with: it rounds the stored
-      //   distance, the popped distance then reads as stale and the search stops after a few nodes,
-      //   so far goals are often unreachable and the monster roams locally. exact=true (Float64)
-      //   reaches the whole network; Busan's bay run needs it to find the far side of the bay.
-      _field(goal, exact) {
-        const N = world.nodes.length, d = new (exact ? Float64Array : Float32Array)(N).fill(Infinity), h = [[0, goal]]; d[goal] = 0;
+      //   Float64 on purpose: a Float32 array rounds the stored distance, the popped distance then
+      //   reads as stale and the search stops after a few nodes, so most junctions had no route to
+      //   the destination and the monster fell back to picking exits by eye (London: it shuttled
+      //   in and out of dead-end stubs).
+      _field(goal) {
+        const N = world.nodes.length, d = new Float64Array(N).fill(Infinity), h = [[0, goal]]; d[goal] = 0;
         const push = (x) => { h.push(x); let i = h.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } };
         const pop = () => { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; };
         while (h.length) {
@@ -474,6 +488,20 @@
         this.goalT = 9 + Math.random() * 7;
       },
       update(b, dt) {
+        // Safety net: a monster that is somehow off the main network for 3 s (knocked there, or
+        // put there by a move) steps back onto it and picks a new destination.
+        const cur = world.edges[b.edgeIdx];
+        this.offT = (cur && this.comp && !this.inMain(cur)) ? (this.offT || 0) + dt : 0;
+        if (this.offT > 3) {
+          this.offT = 0;
+          const nm = this.nearestMain(b.x, b.z);
+          if (nm && this.inMain(world.edges[nm.k])) {
+            const e = world.edges[nm.k];
+            b.edgeIdx = nm.k; b.t = nm.t; b.laneOffset = 0; b.latV = 0;
+            b.dir = (Math.sin(b.yaw) * e.dx + Math.cos(b.yaw) * e.dz) >= 0 ? 1 : -1;
+            this.goalT = 0;
+          }
+        }
         this.goalT -= dt;
         const g = world.nodes[this.goal];
         if (this.goal < 0 || !this.dist || this.goalT <= 0 || (g && Math.hypot(g.x - b.x, g.z - b.z) < 45)) this.pickGoal(b);

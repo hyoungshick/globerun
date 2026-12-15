@@ -438,13 +438,11 @@
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0xfde047, 9);
           FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! Stunned, ram it!' : '💫 빗나감! 기절, 지금 들이받아!', '#fde047');
         }
-        // Back onto the nearest road, facing the way it was going.
-        let best = null, bd = Infinity, bt = 0.5;
-        world.edges.forEach((e, k) => {
-          let t = ((b.x - e.ax) * e.dx + (b.z - e.az) * e.dz) / e.lenSq; t = Math.max(0.02, Math.min(0.98, t));
-          const d = Math.hypot(b.x - (e.ax + e.dx * t), b.z - (e.az + e.dz * t));
-          if (d < bd) { bd = d; best = k; bt = t; }
-        });
+        // Back onto the nearest road of the main network, facing the way it was going. (It used
+        // to take the nearest road of any kind, so a charge could leave the monster on an alley
+        // or a cut-off stub of map data, where it shuttled up and down.)
+        const near = BossNav.nearestMain(b.x, b.z);
+        const best = near ? near.k : null, bt = near ? near.t : 0.5;
         if (best != null) {
           const e = world.edges[best];
           b.edgeIdx = best; b.t = bt;
