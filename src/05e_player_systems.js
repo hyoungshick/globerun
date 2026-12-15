@@ -15,10 +15,10 @@
     const ItemRoulette = {
       ORDER: ['boost', 'time', 'heart', 'warp'],
       INFO: {
-        boost: { icon: '⚡', ko: '게이지 충전', en: 'Gauge Charge', dKo: '게이지 +26. 원하는 순간 대시로 써요', dEn: 'Gauge +26. Dash whenever you choose', color: '#38bdf8' },
-        time: { icon: '⏳', ko: '시간 보너스', en: 'Time Bonus', dKo: '남은 시간 +' + DIFF_TIME_BONUS.toFixed(1) + '초', dEn: '+' + DIFF_TIME_BONUS.toFixed(1) + 's on the clock', color: '#fde047' },
-        heart: { icon: '❤️', ko: '하트 회복', en: 'Heart', dKo: '하트 1칸 회복', dEn: 'Restores one heart', color: '#fb7185' },
-        warp: { icon: '🌟', ko: '하이퍼 워프', en: 'Hyper Warp', dKo: '4.6초 무적 초고속, 물 위도 질주!', dEn: '4.6 s invincible top speed, even over water!', color: '#e879f9' }
+        boost: { icon: '⚡', ko: '게이지 충전', en: 'Gauge Charge', dKo: '게이지를 채워 줘요. 원하는 순간 대시로 써요', dEn: 'Fills up your gauge. Dash whenever you choose', color: '#38bdf8' },
+        time: { icon: '⏳', ko: '시간 보너스', en: 'Time Bonus', dKo: '남은 시간이 늘어나요', dEn: 'More time on the clock', color: '#fde047' },
+        heart: { icon: '❤️', ko: '하트 회복', en: 'Heart', dKo: '하트 하나를 되찾아요', dEn: 'Gets a heart back', color: '#fb7185' },
+        warp: { icon: '🌟', ko: '하이퍼 워프', en: 'Hyper Warp', dKo: '잠시 무적이 되어 물 위까지 질주해요!', dEn: 'Invincible for a moment, racing even over water!', color: '#e879f9' }
       },
       _timer: null, _pending: null, _hideT: null,
 
@@ -228,26 +228,26 @@
     const MOUNT_SKILLS = {
       car: {
         icon: '🔥', cd: 12, ko: '니트로 견인', en: 'Nitro Tow',
-        descKo: '앞쪽 몬스터를 붙잡아 2.5초 감속, 그동안 타격 1.5배', descEn: 'Hooks the monster ahead: slowed 2.5s, your hits deal 1.5x',
-        passiveKo: '최고 속도 1위, 드리프트로 게이지 빠르게 충전', passiveEn: 'Top speed king, drifting charges the gauge fast',
+        descKo: '앞쪽 몬스터를 붙잡아 끌어당겨요. 그때 들이받으면 더 아파요', descEn: 'Hooks the monster ahead and holds it back. Ram it while it is hooked',
+        passiveKo: '가장 빠르고, 드리프트로 게이지가 잘 차요', passiveEn: 'The fastest ride; drifting fills the gauge',
         statKo: '속도 ★★★★★  체력 ★★★  회피 ★★★', statEn: 'Speed ★★★★★  Armor ★★★  Agility ★★★'
       },
       bike: {
         icon: '👻', cd: 13, ko: '고스트 위브', en: 'Ghost Weave',
-        descKo: '3초간 차량과 지뢰를 통과하고 스칠 때 게이지 2배', descEn: 'Phase through traffic and mines for 3s, double gauge from near misses',
+        descKo: '잠시 차량과 지뢰를 그대로 통과해요', descEn: 'Phase straight through traffic and mines for a moment',
         passiveKo: '공중 2단 점프, 좁은 골목 지름길 통과', passiveEn: 'Air double-jump, fits through alley shortcuts',
         statKo: '속도 ★★★  체력 ★★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★★  Agility ★★★★★'
       },
       hippo: {
         icon: '🛡️', cd: 15, ko: '불도저 돌진', en: 'Bulldozer',
-        descKo: '3초 무적 돌진, 차량을 튕겨내고 몬스터를 벽으로 밀침', descEn: '3s invulnerable charge, bulldozes traffic, sets up wall slams',
-        passiveKo: '하트 5개, 피격 감속 없음, 물에서 가장 빠름', passiveEn: '5 hearts, no hit slowdown, fastest in water',
+        descKo: '무엇에도 멈추지 않고 돌진해 몬스터를 벽으로 밀어붙여요', descEn: 'An unstoppable charge that shoves the monster into walls',
+        passiveKo: '가장 튼튼하고, 물에서 가장 빨라요', passiveEn: 'The toughest ride, and the fastest in water',
         statKo: '속도 ★★  체력 ★★★★★  회피 ★★', statEn: 'Speed ★★  Armor ★★★★★  Agility ★★'
       },
       dino: {
         icon: '🦖', cd: 16, ko: '공룡 포효', en: 'Dino Roar',
-        descKo: '포효로 앞 차량을 날리고 근처 몬스터를 1.5초 기절', descEn: 'Roar blasts traffic ahead and stuns a nearby boss for 1.5s',
-        passiveKo: '가장 높고 먼 점프, 도로 밖 감속 없음, 묵직한 박치기', passiveEn: 'Highest and longest jumps, no off-road slowdown, heavy rams',
+        descKo: '포효로 앞 차량을 날려 버리고 근처 몬스터를 기절시켜요', descEn: 'A roar that blasts traffic aside and stuns a nearby monster',
+        passiveKo: '가장 높이 뛰고, 풀밭에서도 느려지지 않아요', passiveEn: 'Jumps highest and keeps its pace on the grass',
         statKo: '속도 ★★★  체력 ★★★★  회피 ★★★', statEn: 'Speed ★★★  Armor ★★★★  Agility ★★★'
       }
     };
@@ -274,7 +274,7 @@
         // final battle's opening hits, met in the cities first (the final keeps its own).
         if (this.counterT > 0 && !(app.activeCity && app.activeCity.isFinal)) {
           this.counterT = 0; m *= 1.5;
-          FXPool.addFloatingText(app.lang === 'en' ? '💥 COUNTER! x1.5' : '💥 반격! 피해 1.5배', '#fde047');
+          FXPool.addFloatingText(app.lang === 'en' ? '💥 COUNTER!' : '💥 반격!', '#fde047');
           if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.6 });
           app.telemetry.counters = (app.telemetry.counters || 0) + 1;
         }
@@ -637,7 +637,7 @@
         switch (this.step) {
           case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절해요. 가속은 자동이에요.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿔요.') };
           case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프해요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프해요!') };
-          case 2: return { badge: touch ? '🔴🔴 ⏸' : 'SPACE ×2', msg: touch ? (en ? 'Double-tap 🔴 and hold to DASH (the ring is the gauge, needs 30).' : '🔴 두 번 누르고 유지하면 대시! (버튼 테두리 게이지가 30 이상일 때)') : (en ? 'Double-tap & hold SPACE to DASH (needs gauge 30).' : 'SPACE 를 두 번 누르고 유지하면 대시! (게이지 30 이상)') };
+          case 2: return { badge: touch ? '🔴🔴 ⏸' : 'SPACE ×2', msg: touch ? (en ? 'Double-tap 🔴 and hold to DASH when the ring around it has filled.' : '버튼 테두리가 차오르면 🔴을 두 번 누르고 유지해서 대시!') : (en ? 'Double-tap & hold SPACE to DASH (needs gauge 30).' : 'SPACE 를 두 번 누르고 유지하면 대시! (게이지 30 이상)') };
           case 3: return { badge: touch ? '◀▶ + 🔴' : '←→ + SPACE', msg: touch ? (en ? `Skill ${sk.icon} ${sk.en}: hold ◀▶ together and tap 🔴!` : `기술 ${sk.icon} ${sk.ko}: ◀▶를 함께 누른 채 🔴!`) : (en ? `Skill ${sk.icon} ${sk.en}: hold ← → together and tap SPACE!` : `기술 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE!`) };
           case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받아요! 빠를수록 강하고, 경고(⚠️) 기술은 피해요.' };
           default: return null;

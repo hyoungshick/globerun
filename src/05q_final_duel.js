@@ -448,7 +448,7 @@
         const open = this.state === 'recover' && this.openBonus;
         if (open) {
           dmg *= 1.5;
-          FXPool.addFloatingText(app.lang === 'en' ? '💥 OPENING HIT! x1.5' : '💥 빈틈 공격! 피해 1.5배', '#fde047');
+          FXPool.addFloatingText(app.lang === 'en' ? '💥 OPENING HIT!' : '💥 빈틈 공격!', '#fde047');
           HQVoice.say('duel_bonus', { prio: 1, cd: 9000, maxDelay: 800 });
         }
         const before = this.pool / F.hp;

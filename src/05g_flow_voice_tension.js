@@ -629,7 +629,7 @@
           // The final battle is fought on ice against attacks with a tell: its own advice.
           if (kind === 'wreck') return en ? 'Its attacks show first as a red line or circle. Move off the mark, or roll through it.' : '공격은 빨간 선이나 원으로 먼저 보여요. 표시 밖으로 비키거나 굴러서 피해 보세요.';
           if (hpPct <= 12) return en ? 'Almost there! Keep a full gauge for the moment it stops to catch its breath.' : '거의 다 잡았어요! 게이지를 가득 모아 두었다가 숨을 고를 때 MAX 대시로 들이받아 보세요.';
-          if ((t.cleanHits || 0) <= 3) return en ? 'It slows right after a charge misses. A ram in that opening does 1.5 times the damage.' : '돌진이 빗나간 직후에는 잠시 느려져요. 그 빈틈에 들이받으면 피해가 1.5배예요.';
+          if ((t.cleanHits || 0) <= 3) return en ? 'It slows right after a charge misses. Ram it in that opening.' : '돌진이 빗나간 직후에는 잠시 느려져요. 그 빈틈을 노려 들이받아 보세요.';
           if ((t.avgSpeedRatio || 1) < 0.6) return en ? 'The ice slides. Turn a little early and keep your speed.' : '빙판에서는 미끄러져요. 조금 일찍 방향을 틀어 속도를 지켜 보세요.';
           return en ? 'Short on time? Save the dash for the openings after its attacks.' : '시간이 모자랐다면 대시를 아껴 두었다가 공격 직후의 빈틈에 써 보세요.';
         }
@@ -641,10 +641,10 @@
           }
           return touch ? (en ? 'The monster\'s attacks got you. Tap ◀◀ or ▶▶ twice to roll out of the way.' : '몬스터 공격에 당했어요. ◀◀ 또는 ▶▶을 두 번 눌러 굴러서 피해 보세요.') : (en ? 'The monster\'s attacks got you. Tap ← or → twice to roll out of the way.' : '몬스터 공격에 당했어요. ← 또는 →를 두 번 눌러 굴러서 피해 보세요.');
         }
-        if (hpPct <= 12) return en ? 'Almost there! Save a full gauge for the end: a MAX dash hits twice as hard.' : '거의 다 잡았어요! 마지막에는 게이지를 가득 모아 MAX 대시로 들이받아 보세요. 피해가 두 배예요.';
+        if (hpPct <= 12) return en ? 'Almost there! Save a full gauge for the end and finish it with a MAX dash.' : '거의 다 잡았어요! 마지막에는 게이지를 가득 모아 MAX 대시로 들이받아 보세요.';
         if ((t.cleanHits || 0) <= 2) return en ? 'Too few hits landed. Aim for its side as it slows to turn.' : '들이받은 횟수가 적었어요. 몬스터가 방향을 바꾸며 느려질 때 옆구리를 노려 보세요.';
         if ((t.avgSpeedRatio || 1) < 0.6) return en ? 'You lost a lot of speed. Stay on the road and off the grass to keep up.' : '속도를 많이 잃었어요. 풀밭보다 도로 위로 달려야 따라잡을 수 있어요.';
-        return en ? 'Hits on the run-up and into its side do more damage.' : '멀리서 달려와 들이받거나 옆구리를 치면 피해가 더 커요.';
+        return en ? 'Take a run-up, or hit it in the side.' : '멀리서 달려와 들이받거나 옆구리를 노려 보세요.';
       },
       // Fill the debrief block and say the verdict. kind: 'win' | 'time' | 'wreck'
       show(kind) {
@@ -997,7 +997,7 @@
         const city = app.activeCity;
         const root = document.getElementById('mountPick');
         root.querySelector('[data-mp-city]').textContent = `${city.flag || '🌏'} ${getCityDisplayName(city)} · ${en ? 'CHOOSE YOUR RIDE' : '탈것 선택'}`;
-        root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️, gauge starts at 40` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 게이지 40으로 시작`) : '';
+        root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]})` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]})으로 시작`) : '';
         // What this city throws at you, as a hint for the pick.
         const ev = (typeof Passport !== 'undefined') ? Passport.cityEvent(city) : null;
         const evEl = root.querySelector('[data-mp-ev]');
@@ -1079,7 +1079,7 @@
         if (typeof savePbRecords === 'function') savePbRecords();
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
         if (match) setTimeout(() => {
-          const msg = app.lang === 'en' ? '★ City match! +1 ❤️, gauge starts at 40' : '★ 도시 궁합 보너스! 하트 +1, 게이지 40으로 시작';
+          const msg = app.lang === 'en' ? '★ City match! An extra ❤️ and a head start' : '★ 도시 궁합! 하트 하나 더, 게이지도 미리 채워 줘요';
           // During the free ride the card at the top carries it (floating text would sit under the card).
           const sub = document.body.classList.contains('phase-cruise') && document.querySelector('#cruiseBanner [data-cruise-sub]');
           if (sub) sub.textContent = msg; else FXPool.addFloatingText(msg, '#fde047');

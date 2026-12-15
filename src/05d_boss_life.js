@@ -14,7 +14,7 @@
       seoul_cyber:      { move: 'blink',     ko: '잔상 급가속',     en: 'Afterimage Surge', traitKo: '변신 후 플라즈마 연사, 잔상을 남기며 급가속', traitEn: 'Transforms, fires plasma, surges ahead' },
       joseon_hwacha:    { move: 'barrage',   ko: '신기전 일제사격',   en: 'Singijeon Volley', traitKo: '불화살 일제사격, 바닥의 빨간 원을 피해요', traitEn: 'Fire-arrow volley: steer out of the red circles' },
       busan_shark:      { move: 'dive',      ko: '땅속 잠수',         en: 'Street Dive',      traitKo: '잠수 중엔 공격 불가, 솟구친 뒤엔 어질어질', traitEn: 'Untouchable while under the road; dazed after it breaches' },
-      tongyeong_turtle: { move: 'shell',     ko: '철갑 등껍질',       en: 'Iron Shell',       traitKo: '등껍질을 닫으면 정면 피해 감소, 뒤와 옆이 약점', traitEn: 'Shell up: front armored, rear and flanks weak' },
+      tongyeong_turtle: { move: 'shell',     ko: '철갑 등껍질',       en: 'Iron Shell',       traitKo: '등껍질을 닫으면 앞은 단단해요, 뒤와 옆을 노려요', traitEn: 'Shell up: front armored, rear and flanks weak' },
       tokyo_mecha:      { move: 'blink',     ko: '네온 급가속',     en: 'Neon Surge',       traitKo: '잔상을 남기며 급가속, 변신 후 빨라짐', traitEn: 'Surges leaving afterimages, faster when transformed' },
       paris_clockwork:  { move: 'web',       ko: '태엽 거미줄',       en: 'Clockwork Web',    traitKo: '거미줄을 뿌려요, 걸리면 느려져요', traitEn: 'Sprays web patches that slow you down' },
       london_siege:     { move: 'barrage',   ko: '빅벤 포격',         en: 'Big Ben Bombard',  traitKo: '큰 포탄이 떨어져요, 다리 위에서 옆으로 밀면 추락', traitEn: 'Big shells rain down; ram it off a bridge' },
