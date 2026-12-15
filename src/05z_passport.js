@@ -92,12 +92,12 @@
         { id: 'allmounts', icon: '🦖', ko: '네 탈것의 기수', en: 'Rider of Four', dko: '네 탈것 모두로 도시를 정복해요', den: 'Win a city on each of the four mounts' },
         { id: 'half', icon: '🧭', ko: '반환점', en: 'Halfway Round', dko: '도시 8곳을 정복해요', den: 'Free eight cities' },
         { id: 'gp', icon: '🏁', ko: '그랑프리 챔피언', en: 'Grand Prix Champion', dko: '몬스터 그랑프리에서 우승해요', den: 'Win the monster Grand Prix' },
-        { id: 'rings', icon: '💍', ko: '링 마스터', en: 'Ring Master', dko: '링 레이스에서 별 세 개를 받아요', den: 'Three stars in the ring race' },
+        { id: 'rings', icon: '💍', ko: '링 마스터', en: 'Ring Master', dko: '링 러시에서 별 세 개를 받아요', den: 'Three stars in the ring race' },
         { id: 'escape', icon: '🏃', ko: '대탈출', en: 'Great Escape', dko: '끝까지 쫓아오는 거인에게서 벗어나요', den: 'Get away from the giant on your tail', hidden: true },
-        { id: 'tour', icon: '🌍', ko: '세계 일주', en: 'Round the World', dko: '마지막 결전에서 이겨요', den: 'Win the final battle' },
+        { id: 'tour', icon: '🌍', ko: '세계 일주', en: 'Round the World', dko: '최종 결전에서 이겨요', den: 'Win the final battle' },
         { id: 'hard', icon: '💀', ko: '강철 심장', en: 'Heart of Steel', dko: '어려움 난이도로 세계 일주를 마쳐요', den: 'Finish the tour on Hard' },
         { id: 'allstars', icon: '🌟', ko: '별 수집가', en: 'Star Collector', dko: '15개 도시 모두 별 세 개를 받아요', den: 'Three stars in all 15 cities' },
-        { id: 'garage', icon: '🔧', ko: '풀 튜닝', en: 'Fully Tuned', dko: '엔진, 장갑, 범퍼를 모두 끝까지 강화해요', den: 'Max out engine, armor and ram' }
+        { id: 'garage', icon: '🔧', ko: '풀 튜닝', en: 'Fully Tuned', dko: '엔진, 장갑, 램을 모두 끝까지 강화해요', den: 'Max out engine, armor and ram' }
       ],
 
       load() {
@@ -313,7 +313,7 @@
             ${ok ? `<div class="pp-line"><b>${en ? 'Signature' : '필살기'}</b> ${en ? persona.en : persona.ko}: ${en ? persona.traitEn : persona.traitKo}</div>` : ''}
             ${ev ? `<div class="pp-line"><b>${en ? 'City event' : '도시 이벤트'}</b> ${en ? ev.en : ev.ko} ${en ? ev.subEn : ev.subKo}</div>` : ''}
             ${this.EXTRA[c.id] ? `<div class="pp-line"><b>${en ? 'Shortcut' : '지름길'}</b> ${en ? this.EXTRA[c.id].en : this.EXTRA[c.id].ko}: ${en ? this.EXTRA[c.id].subEn : this.EXTRA[c.id].subKo}</div>` : ''}
-            ${aff ? `<div class="pp-line"><b>${en ? 'Best ride' : '추천 탈것'}</b> ${MOUNTS[aff[0]].emoji} ${en ? aff[2] : aff[1]} (+1 ❤️, +40 BP)</div>` : ''}
+            ${aff ? `<div class="pp-line"><b>${en ? 'Best ride' : '추천 탈것'}</b> ${MOUNTS[aff[0]].emoji} ${en ? aff[2] : aff[1]} (${en ? '+1 ❤️, gauge starts at 40' : '하트 +1, 게이지 40으로 시작'})</div>` : ''}
             <div class="pp-recs">${rows}</div>
             <button type="button" class="pp-back" data-pp-back>${en ? '◀ Back' : '◀ 목록'}</button>
           </div></div>`;

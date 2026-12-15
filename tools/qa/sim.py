@@ -219,5 +219,7 @@ with sync_playwright() as p:
             summary['src'] = dict(sorted(src.items(), key=lambda kv: -kv[1])[:5])
             if os.environ.get('SIM_DEBUG'):
                 for c in cell: [print('   ', x) for x in (c.get('bt') or [])]; print('  run', c.get('won'), 'hp', c.get('bossHpLeft'), 'left', c.get('timeLeft'), 'lost', c.get('heartsLost'), 'f2at', c.get('form2At'), c.get('causes'), 'dm1', c.get('dm1'), 'dm2', c.get('dm2'))
+            if os.environ.get('SIM_ROWS'):
+                for c in cell: print('ROW', json.dumps({'mount': mount, 'step': step, 'city': c.get('city'), 'won': bool(c.get('won')), 'bossFrac': c.get('bossFrac'), 'timeLeft': c.get('timeLeft'), 'heartsLost': c.get('heartsLost'), 'hits': c.get('bossHits')}), flush=True)
             print(mount, step, json.dumps(summary), [c.get('errs') or c.get('error') for c in cell if c.get('errs') or c.get('error')], flush=True)
     br.close()

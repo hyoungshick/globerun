@@ -653,7 +653,7 @@
             const mark = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.8, depthWrite: false, fog: false }));
             mark.position.set(t.x, 0.15, t.z); mark.scale.setScalar(5); cityWorldGroup.add(mark);
             this.leap = { t: 0, dur: 1.5, x0: b.x, z0: b.z, x1: t.x, z1: t.z, ahead: true, mark };
-            FXPool.addFloatingText(app.lang === 'en' ? '⚠️ IT JUMPED OVER YOU! Get round it!' : '⚠️ 머리 위로 넘어왔다! 피해서 돌아가라!', '#fca5a5');
+            FXPool.addFloatingText(app.lang === 'en' ? '⚠️ IT JUMPED OVER YOU! Get round it!' : '⚠️ 머리 위로 넘어왔어요! 피해서 돌아가요!', '#fca5a5');
             if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.8, rate: 0.55 });
             PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.35);
             HQVoice.say('esc_roar', { prio: 1, cd: 9000, maxDelay: 800 });
@@ -758,7 +758,7 @@
         return {
           stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
           value: en ? `Hits taken: ${hits}` : `맞은 횟수: ${hits}`,
-          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'Escape the Titan to go on with the tour' : '타이탄에게서 벗어나야 여정을 이어갈 수 있다'),
+          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'Escape the Titan to go on with the tour' : '타이탄에게서 벗어나야 여정을 이어갈 수 있어요'),
           rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get hit'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 맞기'],
           reward: null
         };

@@ -16,16 +16,16 @@
 
 ## 2. 간단한 설명 (80자)
 
-- KO: 실제 지도로 만든 세계 15개 도시, 지금 그곳의 날씨와 낮밤 속에서 괴물을 쫓아라!
+- KO: 실제 지도로 만든 세계 15개 도시, 지금 그곳의 날씨와 낮밤 속에서 몬스터를 쫓아라!
 - EN: 15 real-map cities with live local weather and day/night. Chase the monsters!
 
 ## 3. 자세한 설명
 
 ### KO
 
-서울의 광화문, 파리의 에펠탑, 런던의 빅벤. 도시의 상징물이 괴물이 되어 거리를 부수고 있습니다.
+서울의 광화문, 파리의 에펠탑, 런던의 빅벤. 도시의 상징물이 몬스터가 되어 거리를 부수고 있습니다.
 
-오픈카, 자전거, 하마, 공룡 중 하나를 골라 괴물을 쫓아가 들이받으세요. 제한 시간은 짧고, 괴물은 끝까지 도망칩니다.
+오픈카, 자전거, 하마, 공룡 중 하나를 골라 몬스터를 쫓아가 들이받으세요. 제한 시간은 짧고, 몬스터는 끝까지 도망칩니다.
 
 ■ 진짜 도시, 지금 그 시각
 - 실제 지도 데이터(OpenStreetMap)로 도로와 건물 배치를 재현한 15개 도시를 달립니다.
@@ -36,18 +36,18 @@
 - 무거운 탈것일수록, 곧게 달려와 옆구리를 칠수록 더 큰 충격을 줍니다.
 - 게이지를 가득 채워 대시하면 탈것마다 다른 기술이 터집니다.
 
-■ 도시마다 다른 괴물, 다른 사건
-- 15개 도시에 각기 다른 괴물이 있습니다. 돌진하는 놈, 작고 빠른 놈, 물방울과 음파를 쏘는 놈.
+■ 도시마다 다른 몬스터, 다른 사건
+- 15개 도시에 각기 다른 몬스터가 있습니다. 돌진하는 놈, 작고 빠른 놈, 물방울과 음파를 쏘는 놈.
 - 신기전 화살비, 와이탄 불꽃놀이, 도쿄 대정전, 런던 폭우. 도시마다 추격 중에 사건이 터집니다.
 
 ■ 끝이 있는 여정
-- 괴물을 쓰러뜨릴 때마다 코어 조각을 되찾습니다.
-- 사이사이 링 레이스, 몬스터 그랑프리, 그리고 정체를 알 수 없는 무언가가 기다립니다.
+- 몬스터를 쓰러뜨릴 때마다 코어 조각을 되찾습니다.
+- 사이사이 링 러시, 몬스터 그랑프리, 그리고 정체를 알 수 없는 무언가가 기다립니다.
 - 매일 접속할 필요 없이, 처음부터 엔딩까지 한 편의 이야기를 달립니다.
 - 쉬움, 보통, 어려움 세 가지 난이도. 엔딩 뒤에는 이어서 플레이하거나 더 높은 난이도로 새 세계 일주를 시작하세요.
 
 ■ 정비소와 기록
-- 별을 모아 엔진, 차체, 범퍼와 탈것 전용 코어를 강화하세요.
+- 별을 모아 엔진, 장갑, 램과 탈것 전용 코어를 강화하세요.
 - 도시별 최고 기록과 별 세 개(무피해 격파)에 도전하세요. 정복한 도시는 언제든 다시 도전할 수 있습니다.
 - 세계 여행 여권에 도시 스탬프와 몬스터 도감, 업적 16개를 모아 보세요.
 
@@ -74,7 +74,7 @@ Pick a roadster, a bike, a hippo or a dinosaur, chase the monster down and ram i
 
 ■ A journey with an ending
 - Every monster you stop gives back a shard of the Core.
-- Ring races, a monster Grand Prix, and something else waiting along the way.
+- Ring Rush, a monster Grand Prix, and something else waiting along the way.
 - No daily log-ins. Play it from the first city to the credits.
 - Three difficulties: Easy, Normal and Hard. Beat it, then take it on again one step up.
 

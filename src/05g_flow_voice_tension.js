@@ -130,15 +130,15 @@
 
     // Korean subtitles for the existing English caster / co-driver clips.
     const VOICE_SUB_KO = {
-      'Throttle down! Build up your momentum and hunt that monster!': '가속하세요! 속도를 올려 괴물을 쫓아요!',
+      'Throttle down! Build up your momentum and hunt that monster!': '가속해요! 속도를 올려 몬스터를 쫓아요!',
       'Threading right through heavy traffic! What fearless driving!': '차량 사이를 뚫고 나갑니다! 겁 없는 운전이에요!',
       'Clever move! Cutting straight through the narrow shortcut alley!': '영리해요! 좁은 지름길로 파고듭니다!',
       'Drifting sideways across the loose gravel! Pure rally control!': '자갈길 드리프트! 완벽한 랠리 컨트롤!',
       'Crushed into the building wall! Huge bonus damage!': '건물 벽에 처박았어요! 추가 피해!',
-      'Over the bridge! He knocked the monster straight off the bridge!': '다리 밖으로 괴물을 날려 버렸어요!',
+      'Over the bridge! He knocked the monster straight off the bridge!': '다리 밖으로 몬스터를 날려 버렸어요!',
       'Lightspeed hyper-warp activated! Unstoppable cosmic power!': '광속 하이퍼 워프! 아무도 못 막아요!',
-      'Careful! The villain changes pace and weaves away! Stay locked on!': '조심! 괴물이 속도를 바꿔 빠져나가요! 놓치지 마요!',
-      'Final stretch! Monster armor is critical — one big smash takes it!': '마지막 고비! 괴물 장갑이 한계예요, 한 방이면 끝!',
+      'Careful! The villain changes pace and weaves away! Stay locked on!': '조심! 몬스터가 속도를 바꿔 빠져나가요! 놓치지 마요!',
+      'Final stretch! Monster armor is critical — one big smash takes it!': '마지막 고비! 몬스터 장갑이 한계예요, 한 방이면 끝!',
       'Amazing takedown! Mission complete!': '멋진 제압! 미션 성공!',
       'All stages cleared! You are the world champion!': '모든 스테이지 클리어! 당신이 세계 챔피언!',
       'Bridge knockout! You are unstoppable!': '다리 넉아웃! 아무도 못 막아요!',
@@ -346,7 +346,7 @@
         if (banner) {
           const c = app.activeCity;
           banner.querySelector('[data-cruise-city]').textContent = `${c.flag} ${getCityDisplayName(c)}`;
-          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'Enjoy the ride!' : 'Enjoy the ride!';
+          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'Free ride until the monster shows up' : '몬스터가 나타날 때까지 자유 주행';
           banner.classList.remove('hidden');
         }
         SoundStudio.updateTensionTempo(60, false);
@@ -523,7 +523,7 @@
               app.speed *= 0.3; PhysicsArena.vx = Math.sin(app.heading) * app.speed; PhysicsArena.vz = Math.cos(app.heading) * app.speed;
               PhysicsArena.addImpactFeedback(b.x + ux * (r - pR), 1.3, b.z + uz * (r - pR), 1.0, '#fde047', 'vehicle', ux, 0.9);
               if (BossLife.onHit) BossLife.onHit(b, -ux, -uz, 20);
-              FXPool.addFloatingText(app.lang === 'en' ? '💢 You woke it up!' : '💢 괴물을 건드렸다!', '#fca5a5');
+              FXPool.addFloatingText(app.lang === 'en' ? '💢 You woke it up!' : '💢 몬스터를 건드렸다!', '#fca5a5');
               this.startRampage();
               return;
             }
@@ -623,7 +623,7 @@
         if (!c || c.isBonus || c.isTutorial) return '';
         const touch = (typeof CoachTutorial !== 'undefined' && CoachTutorial.isTouch && CoachTutorial.isTouch());
         const streak = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[c.id] || 0) : 0;
-        if (streak >= 3 && !c.isFinal && GameMode.state.id !== 'easy') return en ? 'Stuck here? Practise on the training ground, or switch to Easy in the options on the globe.' : '여기서 막혔다면 훈련장에서 연습하거나, 지구본 화면의 옵션에서 난이도를 쉬움으로 바꿀 수 있어요.';
+        if (streak >= 3 && !c.isFinal && GameMode.state.id !== 'easy') return en ? 'Stuck here? Practise on the training ground, or switch to Easy in the options on the globe.' : '여기서 막혔다면 기술 트레이닝에서 연습하거나, 지구본 화면의 옵션에서 난이도를 쉬움으로 바꿀 수 있어요.';
         if (!(t.boostsUsed > 0)) return touch ? (en ? 'You never dashed. When the gauge fills, tap 🔴 twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 🔴을 두 번 누르고 꾹 눌러 보세요.') : (en ? 'You never dashed. When the gauge fills, press SPACE twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 SPACE를 두 번 누르고 꾹 눌러 보세요.');
         if (kind === 'wreck') {
           if ((t.trafficHits || 0) > (t.monsterHits || 0)) {
@@ -653,13 +653,13 @@
           else if (hFrac >= 0.99 && tl >= app.stageMaxSec * 0.45) { key = 'win_perfect'; verdict = en ? 'FLAWLESS chase' : '완벽한 추격'; tone = 'perfect'; }
           else { key = 'win_solid'; verdict = en ? 'Clean takedown' : '깔끔한 제압'; tone = 'solid'; }
         } else if (kind === 'wreck') {
-          key = 'lose_wreck'; verdict = en ? `Wrecked · monster had ${hpPct}% left` : `차량 대파 · 괴물 체력 ${hpPct}% 남음`; tone = 'bad';
+          key = 'lose_wreck'; verdict = (typeof PlayerCondition !== 'undefined' && PlayerCondition.isAnimal()) ? (en ? `Worn out · monster had ${hpPct}% left` : `탈진 · 몬스터 체력 ${hpPct}% 남음`) : (en ? `Wrecked · monster had ${hpPct}% left` : `대파 · 몬스터 체력 ${hpPct}% 남음`); tone = 'bad';
         } else if (hpPct <= 20) {
-          key = 'lose_near'; verdict = en ? `SO CLOSE! Only ${hpPct}% monster HP left` : `아까워요! 괴물 체력 ${hpPct}%만 남았어요`; tone = 'near';
+          key = 'lose_near'; verdict = en ? `SO CLOSE! Only ${hpPct}% monster HP left` : `아까워요! 몬스터 체력 ${hpPct}%만 남았어요`; tone = 'near';
         } else if (hpPct <= 55) {
-          key = 'lose_mid'; verdict = en ? `Out of time · monster at ${hpPct}%` : `시간 부족 · 괴물 체력 ${hpPct}% 남음`; tone = 'bad';
+          key = 'lose_mid'; verdict = en ? `Out of time · monster at ${hpPct}%` : `시간 부족 · 몬스터 체력 ${hpPct}% 남음`; tone = 'bad';
         } else {
-          key = 'lose_far'; verdict = en ? `Not even close · monster at ${hpPct}%` : `많이 부족했어요 · 괴물 체력 ${hpPct}% 남음`; tone = 'bad';
+          key = 'lose_far'; verdict = en ? `Not even close · monster at ${hpPct}%` : `많이 부족했어요 · 몬스터 체력 ${hpPct}% 남음`; tone = 'bad';
         }
         const box = document.getElementById('resDebrief');
         if (box) {
@@ -678,7 +678,7 @@
           const bt = box.querySelector('[data-db-boss]'); if (bt) bt.textContent = `${hpPct}%`;
           const tLbl = box.querySelector('[data-db-time-label]'); if (tLbl) tLbl.textContent = en ? 'TIME LEFT' : '남은 시간';
           const hLbl = box.querySelector('[data-db-hearts-label]'); if (hLbl) hLbl.textContent = en ? 'HEARTS' : '하트';
-          const bLbl = box.querySelector('[data-db-boss-label]'); if (bLbl) bLbl.textContent = en ? 'MONSTER HP' : '괴물 체력';
+          const bLbl = box.querySelector('[data-db-boss-label]'); if (bLbl) bLbl.textContent = en ? 'MONSTER HP' : '몬스터 체력';
           // After a loss: one piece of advice drawn from how this run actually went.
           let tipEl = box.querySelector('[data-db-tip]');
           if (!tipEl) { tipEl = document.createElement('div'); tipEl.setAttribute('data-db-tip', ''); tipEl.className = 'db-tip'; box.appendChild(tipEl); }
@@ -989,7 +989,7 @@
         const city = app.activeCity;
         const root = document.getElementById('mountPick');
         root.querySelector('[data-mp-city]').textContent = `${city.flag || '🌏'} ${getCityDisplayName(city)} · ${en ? 'CHOOSE YOUR RIDE' : '탈것 선택'}`;
-        root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️ and +40 BP` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 시작 BP +40`) : '';
+        root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️, gauge starts at 40` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 게이지 40으로 시작`) : '';
         // What this city throws at you, as a hint for the pick.
         const ev = (typeof Passport !== 'undefined') ? Passport.cityEvent(city) : null;
         const evEl = root.querySelector('[data-mp-ev]');
@@ -1021,7 +1021,7 @@
       _partsLine(id, en) {
         if (typeof Parts === 'undefined' || !Parts.open()) return '';
         const dots = (n, max) => '●'.repeat(n) + '○'.repeat(max - n);
-        return `<small class="mp-perk">🔧 ${en ? 'Parts' : '파츠'} 🔥${dots(Parts.lv('engine'), 3)} 🛡️${dots(Parts.lv('body'), 3)} 🔱${dots(Parts.lv('ram'), 3)} 💠${dots(Parts.core(id), 2)}</small>`;
+        return `<small class="mp-perk">🔧 ${en ? 'Parts' : '부품'} 🔥${dots(Parts.lv('engine'), 3)} 🛡️${dots(Parts.lv('body'), 3)} 🔱${dots(Parts.lv('ram'), 3)} 💠${dots(Parts.core(id), 2)}</small>`;
       },
 
       onKey(code) {
@@ -1070,7 +1070,12 @@
         renderSegmentedBoostBar(app.boostGauge, false);
         if (typeof savePbRecords === 'function') savePbRecords();
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
-        if (match) setTimeout(() => FXPool.addFloatingText(app.lang === 'en' ? '★ CITY MATCH! +1 ❤️ +40 BP' : '★ 도시 궁합 보너스! 하트 +1, BP +40', '#fde047'), 600);
+        if (match) setTimeout(() => {
+          const msg = app.lang === 'en' ? '★ City match! +1 ❤️, gauge starts at 40' : '★ 도시 궁합 보너스! 하트 +1, 게이지 40으로 시작';
+          // During the free ride the card at the top carries it (floating text would sit under the card).
+          const sub = document.body.classList.contains('phase-cruise') && document.querySelector('#cruiseBanner [data-cruise-sub]');
+          if (sub) sub.textContent = msg; else FXPool.addFloatingText(msg, '#fde047');
+        }, 600);
         const f = this.onDone; this.onDone = null;
         if (f) f();
       },

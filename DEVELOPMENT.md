@@ -1,6 +1,6 @@
 # GlobeRun 개발자 및 AI 에이전트 유지보수 가이드 (DEVELOPMENT.md)
 
-- **프로젝트명:** GlobeRun — 3D World Monster Chase
+- **프로젝트명:** GlobeRun: Monster Chase Racing
 - **스튜디오 / 기획·개발:** HERSOFT / Hyoungshick Kim (1인 기획자)
 - **라이브 서비스 URL:** `https://hyoungshick.github.io/globerun/`
 - **GitHub 저장소:** `https://github.com/hyoungshick/globerun`
@@ -481,3 +481,37 @@ Until the first city is conquered:
 - `SeaRun` sets where the shark's road navigation heads; it never moves the shark itself. About 5 s into the chase the shark makes for the nearer side of the bay, then runs round to the other side with a yellow flag there (minimap dot). It gives up after 35 s (a full directed run made the car lose most Busan chases) and roams as usual; badly hurt (HP ≤ 55%) with 20 s left it tries once more.
 - It uses `BossNav._field(goal, true)`, a Float64 Dijkstra. The default `_field` keeps its Float32 array on purpose: the rounding makes the search stop after a few nodes, the chase balance everywhere was tuned on that, and the exact field makes monsters run much further (bike win rate fell from 5/7 to 1/7 in a step-6 sim). Changing it means rebalancing every city.
 - Hints: the passport's Busan entry, the lobby tip and the mount-pick event line. QA: `tools/qa/sea_run.py` (19 checks); `sim.py` reports `seaRuns`. Busan step-5 sims, N=8: car 6/8 (7/8 before), hippo 8/8 in 27.2 s (31.6 s before).
+
+## Words and tone of the game text (`tools/qa/text_terms.py`)
+One word per thing, in every screen, tooltip and subtitle:
+
+| Thing | Korean | English | Not used |
+| --- | --- | --- | --- |
+| a city's monster | 몬스터 | monster | 괴물, 빌런, 보스 (the Titan is 타이탄) |
+| the dash | 대시 | dash | 대쉬 |
+| the dash meter | 게이지 | gauge | BP, 부스트 포인트 |
+| a ride's move | 기술 | skill | 스킬 |
+| the side roll | 구르기 | roll | 측면 대시 |
+| garage items | 부품 | parts | 파츠 |
+| attack markers | 빨간 원, 빨간 선 | red circle, red line | 붉은 |
+
+- Echo, tips, tooltips and cards speak in 해요체 (no 합니다체). Short shouts on the HUD stay as they are (들이받아!, 쿵!), mission banners keep their 하라 form (몬스터를 쫓아가 박살내라!), and story narration and the Titan keep their own voice.
+- Result stamps: Korean 미션 성공! / 시간 초과! / K.O., English MISSION COMPLETE / TIME UP / K.O. A run that ends with no hearts reads 대파 for the car and bike and 탈진 for the hippo and dino.
+- The voice clips are English; `assets/voice/manifest.json` holds the Korean subtitles (source lines in `tools/voice/lines.py`), so subtitles can be reworded without new recordings.
+- `python3 tools/qa/text_terms.py` scans the string literals of `src/` and the subtitles for the words in the last column and for em dashes, and exits 1 when it finds one.
+- Names: the page title, the web manifest and the store listing all say `GlobeRun: Monster Chase Racing`.
+
+## Ride balance (`MOUNTS[*].ramMult`)
+Measured with `sim.py` on the casual bot, Normal, step 6, parts level 1, two chases in each of the 15 cities per ride (`SIM_CITY`, `SIM_ROWS=1` prints one line per chase):
+
+| Ride | Before | After |
+| --- | --- | --- |
+| Car | 12/30 (22/55 with the step 0/6/12 runs) | 17/30 |
+| Bike | 14/30 | unchanged |
+| Hippo | 24/30 (44/55) | 18/30 |
+| Dino | 18/30 | unchanged |
+
+- The hippo's edge was not its hit strength but how long it stays on the monster: five hearts, no slowdown when hit, none off the road, and the bulldozer charge. The car, the starter ride, lost the most time to hits and grass.
+- `ramMult` scales ram damage per ride: car 1.10, hippo 0.85 (0.92 left the hippo at 27/30). Bike and dino stay at 1.
+- One chase is noisy (a rerun of Shanghai went from 1/8 to 5/6), so judge a ride on 30 chases or more and a single city on far more than 8.
+- Other checks from the same pass (run before the `ramMult` change), 5 chases a cell: casual Normal without parts 18/20, 9/20, 5/20 at steps 0, 6, 12; with parts (level 1 at step 6, level 2 at step 12) 13/20 and 10/20; novice on Easy 9/10 at step 0 and 3/10 at step 6; expert on Hard at step 12 with full parts 4/10. The bot does not jump over attacks, so people do better than these numbers.

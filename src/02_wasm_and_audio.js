@@ -61,8 +61,8 @@
     const I18N = {
       ko: {
         brandSub: 'MONSTER CHASE',
-        bossRibbon: '빌런 보스',
-        best: '최고기록',
+        bossRibbon: '몬스터',
+        best: '최고 기록',
         play: 'START',
         searchPh: '도시 검색 (서울, 파리...)',
         mounts: { car: '오픈카', bike: '자전거', hippo: '하마', dino: '공룡' },
@@ -71,21 +71,21 @@
         restart: '재시작',
         exit: '지구본으로',
         armor: '💀 장갑',
-        bossDash: '⚡ 보스 대쉬!',
-        bossUturn: '↩ 보스 유턴!',
+        bossDash: '⚡ 몬스터 대시!',
+        bossUturn: '↩ 몬스터 유턴!',
         slow: '감속!',
         aqua: '🦛 수중질주!',
-        winStamp: 'MISSION COMPLETE',
-        loseTimeStamp: 'TIME OVER',
-        loseHeartStamp: 'WRECKED',
+        winStamp: '미션 성공!',
+        loseTimeStamp: '시간 초과!',
+        loseHeartStamp: 'K.O.',
         newBest: '★ 신기록 달성 ★',
-        clearTag: '미션 완수!',
+        clearTag: '미션 성공!',
         retryTag: '다시 추격하세요!',
         cam3d: '3인칭 시점',
         cam1st: '1인칭 시점',
         soundOn: '사운드 켜짐',
         soundOff: '음소거됨',
-        introAct1: '🚨 빌런 도심 파괴 중!',
+        introAct1: '🚨 몬스터 도심 파괴 중!',
         introAct2: '🔥 출격 준비 완료!',
         introMission: '몬스터를 쫓아가 박살내라!',
         cueJump: '점프대! 톡 눌러 점프',
@@ -97,14 +97,14 @@
         surfWarp: '🌌 광속 우주워프!',
         bossWeave: '〰️ 칼치기 회피',
         bossTaunt: '🔥 과열 감속(찬스!)',
-        randomLockedPrefix: '🎲 랜덤 자동 배정 목적지:',
-        nextRandomLabel: '🎲 다음 랜덤 출격지:',
-        bossTransform: '🤖 보스 메카 변신!',
+        randomLockedPrefix: '다음 도시:',
+        nextRandomLabel: '다음 도시:',
+        bossTransform: '🤖 몬스터 메카 변신!',
         bossEvade: '💨 긴급 회피기동!'
       },
       en: {
         brandSub: 'MONSTER CHASE',
-        bossRibbon: 'VILLAIN',
+        bossRibbon: 'MONSTER',
         best: 'BEST',
         play: 'START',
         searchPh: 'Search city...',
@@ -114,13 +114,13 @@
         restart: 'RESTART',
         exit: 'WORLD MAP',
         armor: '💀 ARMOR',
-        bossDash: '⚡ BOSS DASH!',
-        bossUturn: '↩ BOSS U-TURN!',
+        bossDash: '⚡ MONSTER DASH!',
+        bossUturn: '↩ MONSTER U-TURN!',
         slow: 'SLOW!',
         aqua: '🦛 AQUA RUSH!',
         winStamp: 'MISSION COMPLETE',
         loseTimeStamp: 'TIME UP',
-        loseHeartStamp: 'WRECKED',
+        loseHeartStamp: 'K.O.',
         newBest: '★ NEW BEST ★',
         clearTag: 'MISSION COMPLETE!',
         retryTag: 'CHASE AGAIN!',
@@ -128,7 +128,7 @@
         cam1st: 'DRIVER POV',
         soundOn: 'SOUND ON',
         soundOff: 'MUTED',
-        introAct1: '🚨 VILLAIN RAMPAGE!',
+        introAct1: '🚨 MONSTER RAMPAGE!',
         introAct2: '🔥 RIDER READY!',
         introMission: 'Chase the monster down and smash it!',
         cueJump: 'Ramp! Tap to jump',
@@ -140,15 +140,15 @@
         surfWarp: '🌌 HYPER-WARP!',
         bossWeave: '〰️ WEAVING',
         bossTaunt: '🔥 OVERHEAT CHANCE!',
-        randomLockedPrefix: '🎲 Auto-Assigned Random Stage:',
-        nextRandomLabel: '🎲 Next Random Stage:',
+        randomLockedPrefix: 'Next:',
+        nextRandomLabel: 'Next:',
         bossTransform: '🤖 MECH TRANSFORM!',
         bossEvade: '💨 EVASIVE JUKE!'
       }
     };
 
     // 8-Round Monte-Carlo Street-Blueprint Verified Upper-Intermediate Challenge!
-    // (Novice ~11% | Casual ~35% | Upper-Mid ~60–72% | Expert ~82%, equalized across all 5 mounts!)
+    // (Novice ~11% | Casual ~35% | Upper-Mid ~60–72% | Expert ~82%, equalized across all 4 mounts!)
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
@@ -447,10 +447,13 @@
     // =========================================================================
     // 3. 5 HIGH-SPEED MOUNTS (Hippo swims across ALL water depths freely!)
     // =========================================================================
+    // ramMult evens out the rides: in bot chases at step 6 the hippo (most hearts, no hit slowdown,
+    // no off-road slowdown) won 80% and the car 40%, so the car's rams count 10% more and the
+    // hippo's 15% less. See DEVELOPMENT.md, "Ride balance".
     const MOUNTS = {
       car: {
         id: 'car', name: '스포츠 오픈카', emoji: '🏎️',
-        maxHearts: 4, massFactor: 1.28, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
+        maxHearts: 4, massFactor: 1.28, ramMult: 1.10, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
         maxKmh: 194, boostKmh: 242, superBoostKmh: 342, warpKmh: 368, isSmallMount: false,
         accel: 4.35, brake: 16.5, turnRate: 3.22,
         jumpVel: 9.8, jumpForwardBoost: 4.2,
@@ -468,7 +471,7 @@
       },
       hippo: {
         id: 'hippo', name: '수륙양용 하마', emoji: '🦛',
-        maxHearts: 5, massFactor: 1.45, gripFactor: 1.04, maxAirJumps: 0, radius: 1.46,
+        maxHearts: 5, massFactor: 1.45, ramMult: 0.85, gripFactor: 1.04, maxAirJumps: 0, radius: 1.46,
         maxKmh: 156, boostKmh: 200, superBoostKmh: 316, warpKmh: 340, shallowSwimKmh: 220, isSmallMount: false,
         accel: 3.85, brake: 12.0, turnRate: 2.82,
         jumpVel: 11.8, jumpForwardBoost: 2.8,
@@ -1547,7 +1550,7 @@
         const badgeEl = document.getElementById('lobbyCityBgmBadge');
         if (badgeEl) {
           const label = (typeof app !== 'undefined' && app.lang === 'en') ? prof.en : prof.ko;
-          badgeEl.textContent = `🎵 GEMINI BGM · ${label}`;
+          badgeEl.textContent = `🎵 ${label}`;
         }
 
         // Per-city soundtrack (assets/music/manifest.json) wins over the shared regional loops.

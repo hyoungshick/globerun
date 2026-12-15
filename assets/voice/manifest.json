@@ -19,7 +19,7 @@
   },
   {
    "en": "Ten seconds! Move it!",
-   "ko": "10초! 서둘러!",
+   "ko": "10초! 서둘러요!",
    "dur": 1.46
   }
  ],
@@ -33,53 +33,53 @@
  "flight": [
   {
    "en": "Wheels up. Heading to the next city.",
-   "ko": "이륙합니다. 다음 도시로 이동합니다.",
+   "ko": "이륙해요. 다음 도시로 이동해요.",
    "dur": 1.94
   },
   {
    "en": "Next destination locked. The next monster is waiting.",
-   "ko": "다음 목적지 확정. 다음 괴물이 기다립니다.",
+   "ko": "다음 목적지 확정. 다음 몬스터가 기다려요.",
    "dur": 3.05
   }
  ],
  "cruise": [
   {
    "en": "All quiet for now. Enjoy the drive.",
-   "ko": "아직은 조용합니다. 드라이브를 즐기세요.",
+   "ko": "아직은 조용해요. 드라이브를 즐겨요.",
    "dur": 2.09
   },
   {
    "en": "Streets are clear. Stay sharp.",
-   "ko": "도로는 깨끗합니다. 긴장은 늦추지 마세요.",
+   "ko": "도로는 깨끗해요. 긴장은 늦추지 마요.",
    "dur": 1.66
   }
  ],
  "warning": [
   {
    "en": "Warning! Monster signal downtown!",
-   "ko": "경고! 도심에 괴물 신호 포착!",
+   "ko": "경고! 도심에 몬스터 신호 포착!",
    "dur": 1.94
   },
   {
    "en": "Alert! Something huge just broke loose!",
-   "ko": "비상! 거대한 무언가가 풀려났습니다!",
+   "ko": "비상! 거대한 무언가가 풀려났어요!",
    "dur": 2.02
   },
   {
    "en": "Emergency! A monster is tearing up the streets!",
-   "ko": "긴급! 괴물이 거리를 부수고 있습니다!",
+   "ko": "긴급! 몬스터가 거리를 부수고 있어요!",
    "dur": 2.5
   }
  ],
  "rampage": [
   {
    "en": "It is smashing cars! Civilians are running!",
-   "ko": "차들을 부수고 있어요! 시민들이 대피 중입니다!",
+   "ko": "차들을 부수고 있어요! 시민들이 대피 중이에요!",
    "dur": 2.62
   },
   {
    "en": "Total chaos down there! Get after it!",
-   "ko": "아래는 아수라장입니다! 쫓아가세요!",
+   "ko": "아래는 아수라장이에요! 쫓아가요!",
    "dur": 1.82
   }
  ],
@@ -114,7 +114,7 @@
  "t30": [
   {
    "en": "Thirty seconds left!",
-   "ko": "30초 남았습니다!",
+   "ko": "30초 남았어요!",
    "dur": 1.01
   },
   {
@@ -172,14 +172,14 @@
   },
   {
    "en": "Closing in! Do not let up!",
-   "ko": "거리가 좁혀집니다! 늦추지 마요!",
+   "ko": "거리가 좁혀져요! 늦추지 마요!",
    "dur": 1.7
   }
  ],
  "losing": [
   {
    "en": "It is getting away! Close the gap!",
-   "ko": "도망칩니다! 거리를 좁혀요!",
+   "ko": "달아나고 있어요! 거리를 좁혀요!",
    "dur": 1.85
   },
   {
@@ -218,7 +218,7 @@
   },
   {
    "en": "Warning! Your ride is barely holding together!",
-   "ko": "경고! 차량이 한계입니다!",
+   "ko": "경고! 더는 못 버텨요!",
    "dur": 2.47
   }
  ],
@@ -232,12 +232,12 @@
  "skill": [
   {
    "en": "Skill online!",
-   "ko": "스킬 발동!",
+   "ko": "기술 발동!",
    "dur": 1.15
   },
   {
    "en": "Skill engaged!",
-   "ko": "스킬 사용!",
+   "ko": "기술 사용!",
    "dur": 1.18
   }
  ],
@@ -283,14 +283,14 @@
   },
   {
    "en": "Great chase! The monster is down!",
-   "ko": "훌륭한 추격! 괴물을 쓰러뜨렸어요!",
+   "ko": "훌륭한 추격! 몬스터를 쓰러뜨렸어요!",
    "dur": 2.88
   }
  ],
  "win_perfect": [
   {
    "en": "Flawless! It never stood a chance!",
-   "ko": "완벽해요! 괴물이 손쓸 틈도 없었어요!",
+   "ko": "완벽해요! 몬스터가 손쓸 틈도 없었어요!",
    "dur": 2.62
   },
   {
@@ -331,45 +331,45 @@
  "lose_far": [
   {
    "en": "That was not close. Stay on its tail and attack more.",
-   "ko": "많이 부족했어요. 더 바짝 붙어서 공격하세요.",
+   "ko": "많이 부족했어요. 더 바짝 붙어서 공격해요.",
    "dur": 3.62
   },
   {
    "en": "It got away easily. Use your boost and skill.",
-   "ko": "괴물이 쉽게 빠져나갔어요. 부스트와 스킬을 쓰세요.",
+   "ko": "몬스터가 쉽게 빠져나갔어요. 대시와 기술을 써 봐요.",
    "dur": 2.9
   }
  ],
  "lose_wreck": [
   {
    "en": "Your ride is wrecked. Dodge the traffic next time.",
-   "ko": "차량이 버티지 못했어요. 다음엔 교통을 피하세요.",
+   "ko": "더는 버티지 못했어요. 다음엔 다른 차를 피해요.",
    "dur": 3.1
   },
   {
    "en": "Out of durability. Jump over incoming weapons.",
-   "ko": "내구도가 바닥났어요. 날아오는 무기는 점프로 피하세요.",
+   "ko": "하트가 바닥났어요. 날아오는 공격은 점프로 피해요.",
    "dur": 3.43
   }
  ],
  "tut_welcome": [
   {
    "en": "Welcome to the tutorial. One move at a time.",
-   "ko": "튜토리얼입니다. 하나씩 차근차근 익혀요.",
+   "ko": "튜토리얼이에요. 하나씩 차근차근 익혀요.",
    "dur": 2.76
   }
  ],
  "tut_gas": [
   {
    "en": "Hit the gas.",
-   "ko": "가속하세요.",
+   "ko": "가속해요.",
    "dur": 0.79
   }
  ],
  "tut_steer": [
   {
    "en": "Steer left and right through the gates.",
-   "ko": "좌우로 방향을 틀어 게이트를 통과하세요.",
+   "ko": "좌우로 방향을 틀어 게이트를 통과해요.",
    "dur": 2.14
   }
  ],
@@ -390,7 +390,7 @@
  "tut_skill": [
   {
    "en": "Last one. Press left and right together for your skill.",
-   "ko": "마지막입니다. 왼쪽과 오른쪽을 함께 눌러 스킬을 쓰세요.",
+   "ko": "마지막이에요. 왼쪽과 오른쪽을 함께 눌러 기술을 써요.",
    "dur": 3.24
   }
  ],
@@ -414,126 +414,126 @@
  "tut_done": [
   {
    "en": "Training complete. Let us go hunt a real monster.",
-   "ko": "튜토리얼 완료. 진짜 괴물을 잡으러 갑시다.",
+   "ko": "튜토리얼 완료. 진짜 몬스터를 잡으러 가요.",
    "dur": 3.05
   }
  ],
  "arrive_seoul-gwanghwamun": [
   {
    "en": "Welcome to Seoul, Gwanghwamun. Take a short drive.",
-   "ko": "서울 광화문에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "서울 광화문에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 4.34
   }
  ],
  "arrive_busan-haeundae": [
   {
    "en": "Welcome to Busan, Haeundae. Take a short drive.",
-   "ko": "부산 해운대에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "부산 해운대에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 3.65
   }
  ],
  "arrive_tokyo-minato": [
   {
    "en": "Welcome to Tokyo. Take a short drive.",
-   "ko": "도쿄에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "도쿄에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 2.52
   }
  ],
  "arrive_shanghai-bund": [
   {
    "en": "Welcome to Shanghai, the Bund. Take a short drive.",
-   "ko": "상하이 와이탄에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "상하이 와이탄에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 4.68
   }
  ],
  "arrive_singapore-marina": [
   {
    "en": "Welcome to Singapore, Marina Bay. Take a short drive.",
-   "ko": "싱가포르 마리나베이에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "싱가포르 마리나베이에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 2.88
   }
  ],
  "arrive_sydney-harbour": [
   {
    "en": "Welcome to Sydney Harbour. Take a short drive.",
-   "ko": "시드니 하버에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "시드니 하버에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 2.69
   }
  ],
  "arrive_dubai-downtown": [
   {
    "en": "Welcome to Dubai. Take a short drive.",
-   "ko": "두바이에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "두바이에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 2.38
   }
  ],
  "arrive_cairo-giza": [
   {
    "en": "Welcome to Cairo, Giza. Take a short drive.",
-   "ko": "카이로 기자에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "카이로 기자에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 3.77
   }
  ],
  "arrive_cape-town": [
   {
    "en": "Welcome to Cape Town. Take a short drive.",
-   "ko": "케이프타운에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "케이프타운에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 2.3
   }
  ],
  "arrive_paris-eiffel": [
   {
    "en": "Welcome to Paris. Take a short drive.",
-   "ko": "파리에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "파리에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 2.3
   }
  ],
  "arrive_london-westminster": [
   {
    "en": "Welcome to London. Take a short drive.",
-   "ko": "런던에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "런던에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 2.33
   }
  ],
  "arrive_rome-colosseum": [
   {
    "en": "Welcome to Rome. Take a short drive.",
-   "ko": "로마에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "로마에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 2.4
   }
  ],
  "arrive_nyc-manhattan": [
   {
    "en": "Welcome to New York, Manhattan. Take a short drive.",
-   "ko": "뉴욕 맨해튼에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "뉴욕 맨해튼에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 3.22
   }
  ],
  "arrive_san-francisco-gg": [
   {
    "en": "Welcome to San Francisco. Take a short drive.",
-   "ko": "샌프란시스코에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "샌프란시스코에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 2.74
   }
  ],
  "arrive_rio-copacabana": [
   {
    "en": "Welcome to Rio de Janeiro. Take a short drive.",
-   "ko": "리우데자네이루에 도착했습니다. 잠시 드라이브를 즐기세요.",
+   "ko": "리우데자네이루에 도착했어요. 잠시 드라이브를 즐겨요.",
    "dur": 3.96
   }
  ],
  "tut_skill2": [
   {
    "en": "Hold left and right together, then hit the red button. That is your skill.",
-   "ko": "왼쪽과 오른쪽을 함께 누른 채 빨간 버튼. 그게 스킬이에요.",
+   "ko": "왼쪽과 오른쪽을 함께 누른 채 빨간 버튼. 그게 기술이에요.",
    "dur": 4.03
   }
  ],
  "tut_side": [
   {
    "en": "Tap one direction twice, fast. Side dash!",
-   "ko": "한쪽 방향을 빠르게 두 번. 측면 대시!",
+   "ko": "한쪽 방향을 빠르게 두 번. 옆으로 구르기!",
    "dur": 3.17
   }
  ],
@@ -585,14 +585,14 @@
  "story_op3": [
   {
    "en": "Wherever it landed, the city's own landmarks turned into monsters.",
-   "ko": "빛이 닿은 도시마다 상징물이 괴물로 변해 거리를 부수기 시작했다.",
+   "ko": "빛이 닿은 도시마다 상징물이 몬스터로 변해 거리를 부수기 시작했다.",
    "dur": 5.35
   }
  ],
  "story_op4": [
   {
    "en": "Racer, this is Echo. Every monster carries a shard of the Core. Chase them down and bring the shards home!",
-   "ko": "레이서, 여기는 에코예요. 괴물마다 코어 조각이 들어 있어요. 쫓아가서 조각을 되찾아 와요!",
+   "ko": "레이서, 여기는 에코예요. 몬스터마다 코어 조각이 들어 있어요. 쫓아가서 조각을 되찾아 와요!",
    "dur": 5.66
   }
  ],
@@ -620,7 +620,7 @@
  "story_gp1": [
   {
    "en": "Freed from the Core, the defeated monsters were not done yet.",
-   "ko": "코어에서 풀려난 괴물들은 아직 승부가 끝나지 않았다고 했다.",
+   "ko": "코어에서 풀려난 몬스터들은 아직 승부가 끝나지 않았다고 했다.",
    "dur": 4.27
   }
  ],
@@ -725,7 +725,7 @@
  "tour_2": [
   {
    "en": "Two shards. Every monster you stop gives a city its landmark back.",
-   "ko": "조각 두 개. 괴물을 멈출 때마다 도시의 상징물이 제자리로 돌아와요.",
+   "ko": "조각 두 개. 몬스터를 멈출 때마다 도시의 상징물이 제자리로 돌아와요.",
    "dur": 4.9
   }
  ],
@@ -802,7 +802,7 @@
  "hint_ram": [
   {
    "en": "Ram it! Drive straight into the monster!",
-   "ko": "들이받아요! 괴물에게 그대로 돌진해요!",
+   "ko": "들이받아요! 몬스터에게 그대로 돌진해요!",
    "dur": 2.45
   }
  ],
@@ -914,7 +914,7 @@
  "ev_tokyo-minato": [
   {
    "en": "Blackout! Follow its glowing eyes!",
-   "ko": "정전이에요! 괴물의 눈빛을 쫓아가요!",
+   "ko": "정전이에요! 몬스터의 눈빛을 쫓아가요!",
    "dur": 2.3
   }
  ],

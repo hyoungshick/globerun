@@ -12,7 +12,7 @@
         lv: [
           { ko: '최고 속도 +4%', en: 'Top speed +4%' },
           { ko: '가속 +8%', en: 'Acceleration +8%' },
-          { ko: '부스트 게이지 충전 +15%', en: 'Boost gauge charge +15%' }
+          { ko: '게이지 충전 +15%', en: 'Boost gauge charge +15%' }
         ],
         lookKo: '뒤쪽 쌍발 부스터, 터보 핀, 푸른 화염', lookEn: 'Twin rear boosters, turbo fins, blue flames'
       },
@@ -42,7 +42,7 @@
              { ko: '견인 중 몬스터 타격 시 게이지 1/3 회복', en: 'Hitting the monster while towing refills a third of the gauge' }] },
       bike: { color: 0x22d3ee, prices: [2, 4],
         lv: [{ ko: '고스트 위브 3초 → 4.5초', en: 'Ghost Weave 3s → 4.5s' },
-             { ko: '통과한 차량마다 부스트 게이지 충전', en: 'Every car you phase through charges boost' }] },
+             { ko: '통과한 차량마다 게이지 충전', en: 'Every car you phase through charges boost' }] },
       hippo: { color: 0xa855f7, prices: [2, 4],
         lv: [{ ko: '불도저 돌진 3초 → 4초', en: 'Bulldozer 3s → 4s' },
              { ko: '벽에 몰아붙인 피해 2배', en: 'Wall-slam damage x2' }] },
