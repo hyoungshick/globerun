@@ -179,6 +179,10 @@
     const Passport = {
       tab: 'cities', sel: null, _thumbs: {}, _r: null,
       SANDSTORM: { ko: '🏜️ 모래폭풍', en: '🏜️ SANDSTORM', subKo: '시야가 흐려져요, 미니맵으로 쫓아요', subEn: 'Sight drops: chase it by the minimap' },
+      // Cities with a second trick of their own (shown after the city event).
+      EXTRA: {
+        'busan-haeundae': { ko: '🦈 바다 지름길', en: '🦈 SEA SHORTCUT', subKo: '상어가 해운대 만을 돌아 달릴 때 하마는 부표 길로 만을 가로질러 앞질러요', subEn: 'When the shark runs round Haeundae bay, the hippo swims the buoy line across and cuts it off' }
+      },
 
       cityEvent(c) {
         if (!c) return null;
@@ -194,6 +198,8 @@
         const aff = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && c) ? CITY_MOUNT_AFFINITY[c.id] : null;
         const parts = [];
         if (ev) parts.push(en ? ev.en : ev.ko);
+        const ex = c && this.EXTRA[c.id];
+        if (ex) parts.push(en ? ex.en : ex.ko);
         if (aff && MOUNTS[aff[0]]) parts.push(`${en ? 'Best ride' : '추천'} ${MOUNTS[aff[0]].emoji}`);
         el.textContent = parts.length ? '🎯 ' + parts.join(' · ') : '';
         el.title = ev ? (en ? ev.subEn : ev.subKo) : '';
@@ -306,6 +312,7 @@
             <div class="pp-dname">${ok ? `${spec.emoji} ${getBossDisplayName(spec)}` : '❓ ???'}</div>
             ${ok ? `<div class="pp-line"><b>${en ? 'Signature' : '필살기'}</b> ${en ? persona.en : persona.ko}: ${en ? persona.traitEn : persona.traitKo}</div>` : ''}
             ${ev ? `<div class="pp-line"><b>${en ? 'City event' : '도시 이벤트'}</b> ${en ? ev.en : ev.ko} ${en ? ev.subEn : ev.subKo}</div>` : ''}
+            ${this.EXTRA[c.id] ? `<div class="pp-line"><b>${en ? 'Shortcut' : '지름길'}</b> ${en ? this.EXTRA[c.id].en : this.EXTRA[c.id].ko}: ${en ? this.EXTRA[c.id].subEn : this.EXTRA[c.id].subKo}</div>` : ''}
             ${aff ? `<div class="pp-line"><b>${en ? 'Best ride' : '추천 탈것'}</b> ${MOUNTS[aff[0]].emoji} ${en ? aff[2] : aff[1]} (+1 ❤️, +40 BP)</div>` : ''}
             <div class="pp-recs">${rows}</div>
             <button type="button" class="pp-back" data-pp-back>${en ? '◀ Back' : '◀ 목록'}</button>
@@ -354,6 +361,7 @@
       },
       _draw(obj, w, h, dark) {
         const r = this._r;
+        if (!r) return;
         r.setSize(w, h, false);
         this._cam.aspect = w / h; this._cam.updateProjectionMatrix();
         this._scene.add(obj);
@@ -375,6 +383,7 @@
             if (!this._renderer()) return;
             await MonsterModelVault.ensure(theme, 8000);
             const t = MonsterModelVault.templates[theme];
+            if (!this._r || !document.body.contains(slot)) return;   // closed while the model loaded
             if (!t) continue;
             const holder = new THREE.Group(); holder.add(t);
             this._frame(holder, -0.6);
@@ -397,7 +406,7 @@
         if (!cv || !theme || !this._renderer()) return;
         await MonsterModelVault.ensure(theme, 8000);
         const t = MonsterModelVault.templates[theme];
-        if (!t || !document.body.contains(cv)) return;
+        if (!t || !this._r || !document.body.contains(cv)) return;
         const holder = new THREE.Group(); holder.add(t);
         const ctx = cv.getContext('2d');
         let yaw = -0.6, drag = null, vel = 0.25;

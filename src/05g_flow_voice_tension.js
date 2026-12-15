@@ -993,7 +993,8 @@
         // What this city throws at you, as a hint for the pick.
         const ev = (typeof Passport !== 'undefined') ? Passport.cityEvent(city) : null;
         const evEl = root.querySelector('[data-mp-ev]');
-        if (evEl) evEl.textContent = ev ? `${en ? ev.en : ev.ko} ${en ? ev.subEn : ev.subKo}` : '';
+        const ex = (typeof Passport !== 'undefined') ? Passport.EXTRA[city.id] : null;
+        if (evEl) evEl.textContent = [ev ? `${en ? ev.en : ev.ko} ${en ? ev.subEn : ev.subKo}` : '', ex ? `${en ? ex.en : ex.ko}: ${en ? 'the hippo swims across the bay' : '하마는 부표 길로 만을 건너요'}` : ''].filter(Boolean).join(' · ');
         root.querySelector('[data-mp-name]').textContent = `${m.emoji} ${en ? MOUNT_NAMES_EN[id] : m.name}`;
         const badge = root.querySelector('[data-mp-badge]');
         badge.classList.add('hidden');  // no city-match marks on this screen

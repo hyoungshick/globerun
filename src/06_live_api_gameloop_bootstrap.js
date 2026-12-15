@@ -1273,6 +1273,7 @@
       PaceBook.stop();
       MonsterKit.reset();
       CityEvents.reset();
+      SeaRun.reset();
       FinalDuel.cleanup();
       if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
@@ -2273,6 +2274,11 @@
         ctx.fillStyle = wr.isOcean ? '#0284c7' : '#0d9488';
         ctx.fillRect((wr.cx - wr.hw - app.px) * scale, (wr.cz - wr.hd - app.pz) * scale, wr.hw * 2 * scale, wr.hd * 2 * scale);
       });
+      if (world.bay) {
+        const B = world.bay;
+        ctx.fillStyle = '#0284c7';
+        ctx.beginPath(); ctx.ellipse((B.cx - app.px) * scale, (B.cz - app.pz) * scale, B.rx * scale, B.rz * scale, 0, 0, Math.PI * 2); ctx.fill();
+      }
 
       ctx.lineCap = 'round';
       world.edges.forEach((e) => {
@@ -2347,6 +2353,7 @@
         ctx.restore();
       }
 
+      SeaRun.drawMini(ctx, scale);
       if (world.boss && !world.boss.defeated) {
         let bx = (world.boss.x - app.px) * scale;
         let bz = (world.boss.z - app.pz) * scale;
@@ -4005,6 +4012,7 @@
       setTextIfChanged('hudSpeedMiniNum', String(kmh));
       setTextIfChanged('hudRunTime', fmtSec(app.elapsedSec));
       PaceBook.tick();
+      SeaRun.tick();
       renderSegmentedBoostBar(app.boostGauge, isSuperDash);
 
       renderSpeedStreaksAndPopups(kmh, inWaterSurface);

@@ -220,6 +220,9 @@
       {
         id: 'busan-haeundae', flag: '🇰🇷', name: '부산 해운대·마린시티', nameEn: 'Busan Haeundae', lat: 35.1586, lon: 129.1605, utcOffsetH: 9,
         heroKind: 'coastal_skyline', waterSide: 'south', waterKind: 'ocean', floraKind: 'palm_tree',
+        // Haeundae bay: the sea reaches inland between the southwest road and the road to the bridge,
+        // so the hippo can swim straight across what the other rides must drive round.
+        bay: { cx: -330, rx: 252, rz: 238 },
         groundHex: 0x2a6f68, taxiHex: 0xfacc15, busHex: 0x0ea5e9,
         boss: { kind: 'shark_buggy', cityTheme: 'busan_shark', locomotion: 'wheels', canTransform: true, weaponKind: 'mine', emoji: '🦈', name: '메가샤크 크라켄 제트카', nameEn: 'Mega-Shark Kraken Jet', primaryHex: 0x0284c7, accentHex: 0xf43f5e, baseMps: 30.8, spdPct: 92, armPct: 86 },
         attractions: [
