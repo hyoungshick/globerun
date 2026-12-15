@@ -119,7 +119,7 @@
             m *= 0.8;
             if (!this.bridgeSaid && Math.hypot(b.x - app.px, b.z - app.pz) < 60) {
               this.bridgeSaid = true;
-              FXPool.addFloatingText(app.lang === 'en' ? '🌉 BRIDGE! It slows down: strike!' : '🌉 다리 위! 몬스터 감속, 공격 기회', '#fde047');
+              FXPool.addFloatingText(app.lang === 'en' ? '🌉 ON THE BRIDGE! Strike now!' : '🌉 다리 위! 지금이 기회예요', '#fde047');
             }
           }
         } else if (terr === 'desert' && this.stormOn > 0) {

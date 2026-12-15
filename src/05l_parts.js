@@ -10,27 +10,27 @@
       engine: {
         icon: '🔥', ko: '부스터 엔진', en: 'Booster Engine', prices: [2, 3, 4],
         lv: [
-          { ko: '최고 속도 +4%', en: 'Top speed +4%' },
-          { ko: '가속 +8%', en: 'Acceleration +8%' },
-          { ko: '게이지 충전 +15%', en: 'Boost gauge charge +15%' }
+          { ko: '최고 속도가 올라가요', en: 'Higher top speed' },
+          { ko: '출발과 가속이 빨라져요', en: 'Quicker acceleration' },
+          { ko: '게이지가 더 빨리 차요', en: 'The gauge fills faster' }
         ],
         lookKo: '뒤쪽 쌍발 부스터, 터보 핀, 푸른 화염', lookEn: 'Twin rear boosters, turbo fins, blue flames'
       },
       body: {
         icon: '🛡️', ko: '강화 장갑', en: 'Armor Plating', prices: [2, 3, 4],
         lv: [
-          { ko: '받는 피해 -15%', en: 'Damage taken -15%' },
-          { ko: '최대 하트 +1', en: 'Max hearts +1' },
-          { ko: '맞은 뒤 무적 +0.5초', en: '+0.5s invulnerability after a hit' }
+          { ko: '부딪혀도 덜 다쳐요', en: 'Hits hurt less' },
+          { ko: '하트가 하나 늘어요', en: 'One more heart' },
+          { ko: '맞은 뒤 보호 시간이 길어져요', en: 'Longer protection after a hit' }
         ],
         lookKo: '카본 측면 장갑, 네온 이음새, 보호막 링', lookEn: 'Carbon side armor, neon seams, shield ring'
       },
       ram: {
         icon: '🔱', ko: '돌격 램', en: 'Battle Ram', prices: [2, 3, 4],
         lv: [
-          { ko: '몬스터 타격 +10%', en: 'Monster damage +10%' },
-          { ko: '콤보 유지 시간 +30%', en: 'Combo window +30%' },
-          { ko: '콤보 3타부터 피해 +25%', en: '+25% damage from the 3rd combo hit' }
+          { ko: '들이받기가 강해져요', en: 'Harder rams' },
+          { ko: '콤보가 더 오래 이어져요', en: 'Combos last longer' },
+          { ko: '콤보가 이어질수록 더 강해져요', en: 'Long combos hit harder' }
         ],
         lookKo: '크롬 램 바, 쐐기 스파이크, 달아오른 날', lookEn: 'Chrome ram bar, wedge spikes, glowing edge'
       }
@@ -38,17 +38,17 @@
 
     const PART_CORES = {
       car: { color: 0xff5a36, prices: [2, 4],
-        lv: [{ ko: '니트로 견인 지속 +1초', en: 'Nitro Tow lasts 1s longer' },
-             { ko: '견인 중 몬스터 타격 시 게이지 1/3 회복', en: 'Hitting the monster while towing refills a third of the gauge' }] },
+        lv: [{ ko: '니트로 견인이 더 오래가요', en: 'Nitro Tow lasts longer' },
+             { ko: '견인 중에 들이받으면 게이지가 차요', en: 'Ramming while towing fills the gauge' }] },
       bike: { color: 0x22d3ee, prices: [2, 4],
-        lv: [{ ko: '고스트 위브 3초 → 4.5초', en: 'Ghost Weave 3s → 4.5s' },
+        lv: [{ ko: '고스트 위브가 더 오래가요', en: 'Ghost Weave lasts longer' },
              { ko: '통과한 차량마다 게이지 충전', en: 'Every car you phase through charges boost' }] },
       hippo: { color: 0xa855f7, prices: [2, 4],
-        lv: [{ ko: '불도저 돌진 3초 → 4초', en: 'Bulldozer 3s → 4s' },
-             { ko: '벽에 몰아붙인 피해 2배', en: 'Wall-slam damage x2' }] },
+        lv: [{ ko: '불도저 돌진이 더 오래가요', en: 'Bulldozer lasts longer' },
+             { ko: '벽에 몰아붙이면 훨씬 아파요', en: 'Wall slams hit much harder' }] },
       dino: { color: 0x84cc16, prices: [2, 4],
-        lv: [{ ko: '포효 기절 1.5초 → 2.2초', en: 'Roar stun 1.5s → 2.2s' },
-             { ko: '포효 범위 확대, 기절한 몬스터 받는 피해 +25%', en: 'Wider roar; stunned monsters take +25% damage' }] }
+        lv: [{ ko: '포효의 기절이 더 오래가요', en: 'The roar stuns for longer' },
+             { ko: '포효가 더 멀리 닿고, 기절한 몬스터가 더 아파해요', en: 'A wider roar; stunned monsters take harder hits' }] }
     };
 
     const Parts = {

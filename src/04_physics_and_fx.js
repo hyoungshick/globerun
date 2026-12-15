@@ -872,7 +872,7 @@
           this.suspVertVel = Math.max(this.suspVertVel, landMag * 1.15);
           if (!inShallows) {
             SoundStudio.playCurbSuspensionThump(landMag * 0.95);
-            FXPool.spawnDriftPuff(app.px, 0.16, app.pz, this.surfKind === 'offroad' ? 0xd6d3d1 : 0xe2e8f0);
+            if (this.surfKind !== 'offroad') FXPool.spawnDriftPuff(app.px, 0.16, app.pz, 0xe2e8f0);   // grass landings: RoadFeel's burst
           }
         }
 
@@ -936,7 +936,7 @@
         if (!isMaxSuper && app.boostGauge < 30) {
           this.holdDashActive = false;
           SoundStudio.playBoostEmptyClick();
-          FXPool.addFloatingText(app.lang === 'en' ? '⚡ GAUGE TOO LOW! (NEED 30)' : '⚡ 게이지 부족! (30 필요)', '#fca5a5');
+          FXPool.addFloatingText(app.lang === 'en' ? '⚡ GAUGE TOO LOW' : '⚡ 게이지가 부족해요', '#fca5a5');
           return;
         }
 
@@ -1034,7 +1034,7 @@
             this.suspRollVel += ((steerInput || (Math.random() > 0.5 ? 1 : -1)) * 2.35 * curbInt);
             this.camTrauma = Math.min(1.0, this.camTrauma + 0.15 * curbInt);
             SoundStudio.playCurbSuspensionThump(0.55 + curbInt * 0.45);
-            FXPool.spawnSurfaceContactSpray(app.px, app.py + 0.12, app.pz, app.heading, spdAbs, envInfo.onRoad ? 'asphalt' : 'offroad', 0.65);
+            if (envInfo.onRoad) FXPool.spawnSurfaceContactSpray(app.px, app.py + 0.12, app.pz, app.heading, spdAbs, 'asphalt', 0.65);
           }
           this.wasOnRoad = envInfo.onRoad;
 
@@ -1067,8 +1067,9 @@
             }
             // Dust only off the tarmac; paved roads stay clean so the view behind the mount is clear.
             if (spdAbs > 8.5 && envInfo.waterDepth <= 0.05 && (this.surfKind === 'gravel' || this.surfKind === 'offroad')) {
-              const dustHex = this.surfKind === 'gravel' ? 0xd6bfa0 : (this.surfKind === 'offroad' ? 0x86efac : 0xcbd5e1);
-              FXPool.spawnDriftPuff(app.px - sH * 1.45, app.py + 0.18, app.pz - cH * 1.45, dustHex);
+              // gravel: soft dust behind the mount (grass is handled by RoadFeel, from the rear wheels)
+              if (this.surfKind === 'gravel' && typeof RoadFeel !== 'undefined' && Math.random() < 0.5)
+                RoadFeel.puff(app.px - sH * 1.45, app.py + 0.3, app.pz - cH * 1.45, -sH * 0, 0.6, 0, 0xcdb89a, 0.6, 2.2, 0.3, 0.7);
             }
           }
 
@@ -1081,7 +1082,7 @@
               FXPool.spawnSkidMark(app.px, app.pz, app.heading + this.driftSlip * 0.5, markHex, Math.min(0.78, 0.24 + this.slipRatio * 0.48));
             }
           }
-          if (spdAbs > 6.0 && this.surfKind !== 'water' && (this.slipRatio > 0.30 || this.surfKind === 'offroad' || this.surfKind === 'wet')) {
+          if (spdAbs > 6.0 && this.surfKind !== 'water' && this.surfKind !== 'offroad' && (this.slipRatio > 0.30 || this.surfKind === 'wet')) {
             this.surfaceSprayClock -= dt;
             if (this.surfaceSprayClock <= 0) {
               this.surfaceSprayClock = this.surfKind === 'offroad' ? 0.042 : 0.052;
@@ -1455,7 +1456,7 @@
             if (Parts.core('bike') >= 2 && app.mountId === 'bike' && ac._ghostBpAt !== MountSkills.weaveId) {
               ac._ghostBpAt = MountSkills.weaveId;
               app.boostGauge = Math.min(100, app.boostGauge + 8);
-              FXPool.addFloatingText((app.lang === 'en' ? '👻 +GAUGE' : '👻 게이지 +'), '#67e8f9');
+              FXPool.addFloatingText((app.lang === 'en' ? '👻 GAUGE UP' : '👻 게이지 충전'), '#67e8f9');
             }
             continue;
           }
@@ -1673,7 +1674,7 @@
                   app.boostGauge = Math.min(100, app.boostGauge + 26);
                   app.boostRechargeDelay = 0;  // gauge only: the player decides when to dash
                   SoundStudio.playFemalePraise('boost');
-                  FXPool.addFloatingText(app.boostGauge >= 99.5 ? (app.lang === 'en' ? '🎁 GAUGE MAX!' : '🎁 게이지 MAX!') : (app.lang === 'en' ? '🎁 GAUGE +26' : '🎁 게이지 +26'), '#38bdf8');
+                  FXPool.addFloatingText(app.boostGauge >= 99.5 ? (app.lang === 'en' ? '🎁 GAUGE MAX!' : '🎁 게이지 MAX!') : (app.lang === 'en' ? '🎁 GAUGE UP' : '🎁 게이지 충전'), '#38bdf8');
                 } else if (rolledKind === 'time') {
                   app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
                   HQVoice.say('time_bonus', { prio: 1, cd: 4000 });

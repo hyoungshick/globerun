@@ -313,7 +313,7 @@
             ${ok ? `<div class="pp-line"><b>${en ? 'Signature' : '필살기'}</b> ${en ? persona.en : persona.ko}: ${en ? persona.traitEn : persona.traitKo}</div>` : ''}
             ${ev ? `<div class="pp-line"><b>${en ? 'City event' : '도시 이벤트'}</b> ${en ? ev.en : ev.ko} ${en ? ev.subEn : ev.subKo}</div>` : ''}
             ${this.EXTRA[c.id] ? `<div class="pp-line"><b>${en ? 'Shortcut' : '지름길'}</b> ${en ? this.EXTRA[c.id].en : this.EXTRA[c.id].ko}: ${en ? this.EXTRA[c.id].subEn : this.EXTRA[c.id].subKo}</div>` : ''}
-            ${aff ? `<div class="pp-line"><b>${en ? 'Best ride' : '추천 탈것'}</b> ${MOUNTS[aff[0]].emoji} ${en ? aff[2] : aff[1]} (${en ? '+1 ❤️, gauge starts at 40' : '하트 +1, 게이지 40으로 시작'})</div>` : ''}
+            ${aff ? `<div class="pp-line"><b>${en ? 'Best ride' : '추천 탈것'}</b> ${MOUNTS[aff[0]].emoji} ${en ? aff[2] : aff[1]}</div>` : ''}
             <div class="pp-recs">${rows}</div>
             <button type="button" class="pp-back" data-pp-back>${en ? '◀ Back' : '◀ 목록'}</button>
           </div></div>`;

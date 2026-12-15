@@ -566,3 +566,24 @@ directly. These are the rules it guards:
   diving or at the mount pick, never over a story scene. The continue button skips the flight, so
   `launchDiveIntoCity` asks for it too.
 - **Star rule text.** Korean: 하트를 절반보다 적게 잃기 (matches `dmg < maxHearts / 2`).
+
+## Ground spray off the road (`05v_road_feel.js`, `tools/qa/ground_fx.py`)
+
+Driving on the grass kicks material up from the rear wheels (or feet), in three layers:
+
+- **Soft dust.** `RoadFeel.puff` draws one `THREE.Points` cloud with a small shader: round, feathered puffs that swell and thin out. Colour is scaled by the scene light (sun plus sky), so a night field does not throw glowing clouds. Puffs fade right in front of the camera.
+- **Clippings.** Five short blades per clump, darker at the root. Greens are the turf's own. They are light: air drag holds them up and they flutter instead of tumbling. A hard turn throws more to the outside.
+- **Clods.** Small rounded lumps of earth, sand or snow, lit by the scene.
+
+Clippings and clods shrink away within about 2 m of the camera rather than filling the screen.
+
+The old solid green spray spheres (`spawnSurfaceContactSpray` 'offroad' and the green `spawnDriftPuff`) no longer run on grass. Gravel uses the soft dust. Sheet ice throws snow dust and ice chips.
+
+## Game text: say what happens, not the numbers
+
+Floating texts, tips, ride and item cards, part upgrades and difficulty cards describe what the player sees or does. They do not give multipliers, seconds, gauge points or percentages.
+
+- **Avoid:** 피해 1.5배, 2.5초 감속, 게이지 +26, 30 필요, +15%.
+- **Use instead:** 반격!, 빈틈 공격!, 게이지 충전, 게이지가 더 빨리 차요.
+
+Numbers stay only where they are the thing itself: the clock, time callouts, trophy conditions and the result card's star rules.

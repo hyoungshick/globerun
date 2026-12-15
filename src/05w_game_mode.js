@@ -16,19 +16,19 @@
       MODES: {
         easy: {
           icon: '🌱', ko: '쉬움', en: 'EASY', color: '#4ade80',
-          subKo: '몬스터가 약하고 느려요. 시간과 하트가 넉넉해요.', subEn: 'Weaker, slower monsters. More time and one more heart.',
+          subKo: '처음이거나 편하게 즐기고 싶을 때', subEn: 'For a first tour, or an easygoing one',
           hp: 0.72, speed: 0.89, dodge: 0.75, moveCd: 1.25, weaponCd: 1.3, traffic: 0.75, yieldAdd: 0.05,
           sec: 20, hearts: 1, dmg: 0.7, cushion: 1.5, finalHp: 0.75, finalGap: 1.3, finalSec: 15, rival: 0.96, titan: 0.95
         },
         normal: {
           icon: '⚔️', ko: '보통', en: 'NORMAL', color: '#fde047',
-          subKo: '기본 난이도. 긴장감 있는 추격전.', subEn: 'The standard game. A tense chase.',
+          subKo: '이 게임 본래의 추격전', subEn: 'The chase as it was meant to be played',
           hp: 1, speed: 1, dodge: 1, moveCd: 1, weaponCd: 1, traffic: 1, yieldAdd: 0,
           sec: 0, hearts: 0, dmg: 1, cushion: 1, finalHp: 1, finalGap: 1, finalSec: 0, rival: 1, titan: 1
         },
         hard: {
           icon: '🔥', ko: '어려움', en: 'HARD', color: '#f87171',
-          subKo: '몬스터가 강하고 빨라요. 시간이 빠듯하고 실수를 봐주지 않아요.', subEn: 'Tougher, faster monsters. Less time, little mercy.',
+          subKo: '실력을 끝까지 시험하고 싶을 때', subEn: 'For a real test of skill',
           hp: 1.18, speed: 1.04, dodge: 1.12, moveCd: 0.85, weaponCd: 0.85, traffic: 1.2, yieldAdd: -0.05,
           sec: -4, hearts: 0, dmg: 1, cushion: 0.5, finalHp: 1.15, finalGap: 0.85, finalSec: -5, rival: 1.03, titan: 1.04
         }
