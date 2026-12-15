@@ -51,6 +51,14 @@ with sync_playwright() as p:
     checks['monster_leaves_stub'] = off and back
     pg.wait_for_timeout(6000)
     checks['monster_stays_on_network'] = pg.evaluate("BossNav.inMain(world.edges[world.boss.edgeIdx])")
+    # a sudden change of the road position (as at a junction or a clamp) must not move the body in one frame
+    jump = json.loads(pg.evaluate("""new Promise((res) => { const b = world.boss, e = world.edges[b.edgeIdx];
+      b.stunTimer = 0; const x0 = b.x, z0 = b.z; b.laneOffset = (b.laneOffset > 0 ? -1 : 1) * e.halfW * 0.8; b.latV = 0;
+      const out = []; let n = 0; const tick = () => { out.push(+Math.hypot(b.x - (out.px ?? x0), b.z - (out.pz ?? z0)).toFixed(2)); out.px = b.x; out.pz = b.z;
+        if (++n < 30) requestAnimationFrame(tick); else res(JSON.stringify({ steps: out.slice(), corr: +Math.hypot(b.corrX || 0, b.corrZ || 0).toFixed(2) })); };
+      requestAnimationFrame(tick); })"""))
+    print('lane jump steps', jump, file=sys.stderr)
+    checks['no_teleport_on_lane_jump'] = max(jump['steps'][1:]) < 3.0
     checks['charge_snaps_to_network'] = pg.evaluate("MonsterKit._endCharge.toString().includes('BossNav.nearestMain')")
     b.close()
 

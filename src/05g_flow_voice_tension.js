@@ -1324,7 +1324,7 @@
           // Drive away from the player along the edge.
           const away = ((e.dx * fx + e.dz * fz) >= 0) ? 1 : -1;
           b.edgeIdx = best; b.t = bestT; b.dir = away;
-          b.x = e.ax + e.dx * bestT; b.z = e.az + e.dz * bestT; b.yaw = Math.atan2(e.dx * away, e.dz * away);
+          b.x = e.ax + e.dx * bestT; b.z = e.az + e.dz * bestT; b.yaw = Math.atan2(e.dx * away, e.dz * away); b.corrX = b.corrZ = 0;
         }
         b.practice = true; b.defeated = false;
         b.hp = b.maxHp = 150;
