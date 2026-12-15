@@ -277,7 +277,7 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Stage flow: mount pick, then WARNING (2.2 s) and the rampage cutscene right away, then the countdown. The free-ride cruise is no longer used. Retry goes straight to the rampage.
 - Retry bug: `StageFlow.placed` was left true from the previous run, so after a retry the rebuilt monster was never placed or shown. `beginCruise` now resets it.
 - Monster motion (05): speed is acceleration-limited (7.5 m/s², 11 when surging, braking 15 m/s²); lane changes go through a lateral speed and acceleration limit (sideways speed at most 30% of forward speed, 6.5 m/s² or 10.5 m/s² when dodging); at junctions the lane offset is re-projected onto the new road so the body does not jump; heading follows the path with a yaw-rate limit.
-- Trophy button opens the conquered-city list (`openConquestModal`). Cleared cities' levers are thrown down (bent at the collar) and locked.
+- Trophy button opens the conquered-city list (`openConquestModal`). Cleared cities stay open for replays (gold knob under the stars); stars and best times only go up. After the ending the progress is kept: KEEP PLAYING or a confirmed NEW WORLD TOUR.
 - "Training" is now "Tutorial" in the UI. The English voice lines still say "training ground".
 - `sim.py` accepts `SIM_CITY=<city-id>` to test one city.
 

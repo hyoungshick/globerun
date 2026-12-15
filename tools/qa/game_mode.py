@@ -74,6 +74,6 @@ with sync_playwright() as p:
     pg = boot(b, MID)
     pg.evaluate("window.__qaSkipFlow = true"); pg.tap('#launchOpenWorldBtn'); to_chase(pg)
     mid = json.loads(pg.evaluate(VALS))
-    checks['old_save_stays_normal'] = mid['mode'] == 'normal' and pg.evaluate("document.getElementById('modeModal').classList.contains('hidden')") and mid['sec'] == 50 + 2
+    checks['old_save_stays_normal'] = mid['mode'] == 'normal' and pg.evaluate("document.getElementById('modeModal').classList.contains('hidden')") and mid['sec'] == 50 + 4   # fourth city: 4 extra seconds of the onboarding cushion
     b.close()
 print(json.dumps({'checks': checks, 'errors': errors}, ensure_ascii=False))

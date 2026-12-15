@@ -131,6 +131,14 @@
       savePbRecords();
     }
 
+    const FIRST_GIFT_KEY = 'gift-first';
+    // The stage number that sets the difficulty. A city that is already conquered is replayed at
+    // the level of the last conquest, not of the next new city.
+    function stageStepFor(city) {
+      const n = countClearedWorldRegions();
+      return (city && app.clearedRegions[city.id] && !city.isBonus && !city.isFinal && !city.isTutorial) ? Math.max(0, n - 1) : n;
+    }
+
     function countClearedWorldRegions() {
       return GLOBE_CITIES.filter((c) => Boolean(app.clearedRegions[c.id])).length;
     }
@@ -313,7 +321,7 @@
         const st = ok ? `<span class="cq-stars">${starText(sc)}</span>${best.length ? ' ' + fmtSec(Math.min.apply(null, best)) : ''}` : (en ? 'not yet' : '미정복');
         return `<div class="cq-item ${ok ? 'done' : ''}"><span>${c.flag}</span><span>${getCityDisplayName(c)}</span><span class="cq-st">${st}</span></div>`;
       }).join('');
-      if (done >= total) {
+      if (done >= total && SpecialStages.state.finalBeaten) {
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'cq-close'; btn.textContent = en ? '🎬 Ending credits' : '🎬 엔딩 크레딧';
         btn.addEventListener('click', () => { m.classList.add('hidden'); openGrandEndingCreditsModal(); });
@@ -325,20 +333,22 @@
     function renderCityChips() {
       const chipsRow = document.getElementById('cityChipsRow');
       if (!chipsRow) return;
-      chipsRow.innerHTML = GLOBE_CITIES.map((c) => {
-        const locked = isCityLocked(c);
+      const finalChip = countClearedWorldRegions() >= GLOBE_CITIES.length
+        ? `<button type="button" data-city-id="${FINAL_CITY.id}" class="city-chip chip-final ${app.activeCity && app.activeCity.id === FINAL_CITY.id ? 'active' : ''} rounded-xl px-2.5 py-1 text-xs font-black shrink-0">${FINAL_CITY.flag} ${getCityShortName(FINAL_CITY)}${SpecialStages.state.finalBeaten ? ' ✓' : ''}</button>` : '';
+      chipsRow.innerHTML = finalChip + GLOBE_CITIES.map((c) => {
+        const locked = false, again = !!app.clearedRegions[c.id];
         const clearedMark = app.clearedRegions[c.id] ? ' ' + starText(Math.max(1, (app.cityStars || {})[c.id] || 1)) : '';
         return `
         <button type="button" data-city-id="${c.id}"
-                data-tip-ko="${c.flag} ${c.name}${locked ? ' (격파 완료, 선택 불가)' : ' 클릭하여 선택'}"
-                data-tip-en="${c.flag} ${c.nameEn || c.name}${locked ? ' (Cleared, locked)' : ' Click to select'}"
+                data-tip-ko="${c.flag} ${c.name}${again ? ' (정복 완료, 다시 도전해 별을 올릴 수 있어요)' : ' 클릭하여 선택'}"
+                data-tip-en="${c.flag} ${c.nameEn || c.name}${again ? ' (Conquered: play again for more stars)' : ' Click to select'}"
                 class="city-chip ${locked ? 'chip-locked' : ''} ${app.activeCity && app.activeCity.id === c.id ? 'active' : ''} rounded-xl px-2.5 py-1 text-xs font-black shrink-0">
           ${c.flag} ${getCityShortName(c)}${clearedMark}
         </button>`;
       }).join('');
       chipsRow.querySelectorAll('.city-chip').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const c = GLOBE_CITIES.find((x) => x.id === btn.dataset.cityId);
+          const c = btn.dataset.cityId === FINAL_CITY.id ? FINAL_CITY : GLOBE_CITIES.find((x) => x.id === btn.dataset.cityId);
           if (c) focusGlobeOnCity(c, true);
         });
       });
@@ -764,9 +774,26 @@
       if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
       el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`
         + (GameMode.endingLine() ? `<em class="ending-mode">${GameMode.endingLine()}</em>` : '')
-        + `<div class="ending-actions"><button type="button" id="endTitleBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'TITLE' : '처음 화면으로'}</button>`
+        + `<p class="ending-keep">${en ? 'Your cities, stars and parts are kept. Every city is open to play again.' : '정복한 도시와 별, 부품은 그대로 남아요. 모든 도시에 다시 도전할 수 있어요.'}</p>`
+        + `<div class="ending-actions"><button type="button" id="endTitleBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'KEEP PLAYING' : '계속 플레이'}</button>`
+        + `<button type="button" id="endNewBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'NEW WORLD TOUR' : '새로운 세계 일주'}</button>`
         + (isNativeApp() ? `<button type="button" id="endExitBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'QUIT' : '게임 종료'}</button>` : '') + `</div>`;
       el.querySelector('#endTitleBtn').addEventListener('click', () => location.reload());
+      // A new tour wipes cities, stars and parts (best times stay), so it takes a second tap.
+      const nb = el.querySelector('#endNewBtn'); let armed = 0;
+      nb.addEventListener('click', () => {
+        clearTimeout(app._endingReload);
+        if (!armed || performance.now() - armed > 5000) {
+          armed = performance.now();
+          nb.textContent = en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터';
+          setTimeout(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; nb.textContent = en ? 'NEW WORLD TOUR' : '새로운 세계 일주'; } }, 5000);
+          return;
+        }
+        armed = 0;
+        try { resetProgressForNewGame(); } catch (e) {}
+        setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
+        setTimeout(() => location.reload(), 1200);
+      });
       const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', () => exitGame());
       requestAnimationFrame(() => el.classList.add('on'));
       setTimeout(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200);
@@ -774,11 +801,11 @@
       const au = SoundStudio.endingAudioEl;
       if (au) { let v = au.volume; const fade = setInterval(() => { v = Math.max(0, v - 0.02); au.volume = v; if (v <= 0) clearInterval(fade); }, 120); }
       try { savePbRecords(); } catch (e) {}
-      // The tour is complete: start the next one from scratch (best times stay).
-      try { resetProgressForNewGame(); } catch (e) {}
+      // Watching the credits never resets anything: the tour's progress stays, and a new tour is
+      // the player's own choice on this card (or in the options).
       setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500);
       setTimeout(() => el.classList.add('actions'), 3500);
-      setTimeout(() => { location.reload(); }, 20000);
+      app._endingReload = setTimeout(() => { location.reload(); }, 45000);
     }
 
     function closeGrandEndingCreditsModal() {
@@ -869,7 +896,7 @@
       if (app.justCompletedAllRegions || (app.activeCity && app.activeCity.isFinal)) {
         app.justCompletedAllRegions = false;
         // The final battle ends the tour; clearing the last regular city leads to it instead.
-        if (app.activeCity && app.activeCity.isFinal) {
+        if (app.activeCity && app.activeCity.isFinal && !SpecialStages.state.finalBeaten) {
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
           GameMode.onTourCleared();
           Story.playOnce('ending', openGrandEndingCreditsModal);
@@ -883,12 +910,15 @@
         if (p.first && typeof FirstRun !== 'undefined') FirstRun.celebrate(app.activeCity);
         ResultBrief.show('win');
       }
-      if (p && app.lastRunWon) {
+      if (p && app.lastRunWon && !p.first && !p.replay) {
         // Debrief card first (time left, hearts), then straight on to the next city by plane.
+        // Not after the first conquest (time to take in the result and the garage gift) and
+        // not after replaying a conquered city (the player chose where to be).
         const special = SpecialStages.pickNext();
         const nextC = special || ensureLockedRandomRegion();
         if (nextC && nextC.id !== app.activeCity.id) AutoAdvance.start(nextC, 6.5);
       }
+      if (p && p.replay && p.starsGained > 0 && typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `⭐ +${p.starsGained} star${p.starsGained > 1 ? 's' : ''} for this city` : `⭐ 이 도시의 별 +${p.starsGained}`);
     }
 
     function onBossBustedVictory() {
@@ -1000,7 +1030,11 @@
       const stars = dmg <= 0.001 ? 3 : (dmg < app.maxHearts / 2 ? 2 : 1);
       app.lastStarInfo = { stars, dmg };
       if (!app.cityStars) app.cityStars = {};
-      app.cityStars[app.activeCity.id] = Math.max(app.cityStars[app.activeCity.id] || 0, stars);
+      const starsBefore = app.cityStars[app.activeCity.id] || 0;
+      app.cityStars[app.activeCity.id] = Math.max(starsBefore, stars);
+      // First conquest gift: two stars, so the garage always has a first part to offer (the
+      // cheapest costs two, and a first win can earn just one).
+      if (firstConquest) app.cityStars[FIRST_GIFT_KEY] = 2;
       savePbRecords();
       const bTitle = world.boss ? getBossDisplayName(world.boss.spec) : '';
 
@@ -1011,7 +1045,9 @@
         curVal: fmtSec(clearSec),
         deltaMsg: isNew ? d.newBest : d.clearTag,
         nextRandText: `${d.nextRandomLabel} ${nextRandCity.flag} ${getCityDisplayName(nextRandCity)}`,
-        first: firstConquest
+        first: firstConquest,
+        replay: (wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal) || (!!app.activeCity.isFinal && SpecialStages.state.finalBeaten),
+        starsGained: Math.max(0, stars - starsBefore)
       };
 
       // Launch 4-Act Matrix Bullet-Time Highlight Finale (5.65s): Pre-Impact Charge -> 300-deg Bullet-Time Freeze -> 50-Part Shatter -> MISSION COMPLETE!
@@ -1261,13 +1297,14 @@
       app.reflexSlowTimer = 0;
       app.reflexSlowCooldown = 0;
       app.stageMaxSec = (app.activeCity && app.activeCity.stageSec) || CHALLENGE_PROFILE.stageSec;
-      // Onboarding: the first four regular cities give a few extra seconds (8, 6, 4, 2), so new players
-      // learn to chase at full speed instead of being slowed down. Retries after a loss add 3 s each (max 3).
+      // Onboarding: the first five regular cities give a few extra seconds (8, 8, 6, 4, 2), so new players
+      // learn to chase at full speed instead of being slowed down. The second city keeps the full 8:
+      // new players mostly lose it on the clock. Retries after a loss add 3 s each (max 3).
       if (app.activeCity && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial && !app.activeCity.stageSec) {
         // The step is counted here: app.currentStageStep is only set later in the city build, so
         // reading it gave the previous stage's value (and +8 s on the first stage after every app start).
-        const st = countClearedWorldRegions(), n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
-        app.stageMaxSec += Math.max(0, 8 - 2 * st) + 3 * Math.min(3, n);
+        const st = stageStepFor(app.activeCity), n = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[app.activeCity.id] || 0) : 0;
+        app.stageMaxSec += (st <= 1 ? 8 : Math.max(0, 10 - 2 * st)) + 3 * Math.min(3, n);
       }
       app.stageMaxSec = GameMode.seconds(app.stageMaxSec, app.activeCity);
       if (app.activeCity && app.activeCity.isFinal && typeof RetryCushion !== 'undefined') app.stageMaxSec += 5 * Math.min(3, RetryCushion.streak[app.activeCity.id] || 0);
@@ -1311,10 +1348,10 @@
     }
     function starText(n) { return '★'.repeat(n) + '☆'.repeat(Math.max(0, 3 - n)); }
 
-    // A cleared city is locked (until every city is cleared): its lever is driven into the globe
-    // with a red X and it cannot be picked again.
-    function isCityLocked(c) { return !!(c && app.clearedRegions[c.id]) && countClearedWorldRegions() < GLOBE_CITIES.length; }
-    function firstOpenCity() { return GLOBE_CITIES.find((c) => !isCityLocked(c)) || GLOBE_CITIES[0]; }
+    // A conquered city stays open: it can be picked again to raise its stars and its best time.
+    // "Done" only decides where the lobby looks by itself (the next city still to conquer).
+    function isCityDone(c) { return !!(c && app.clearedRegions[c.id]) && countClearedWorldRegions() < GLOBE_CITIES.length; }
+    function firstOpenCity() { return GLOBE_CITIES.find((c) => !isCityDone(c)) || GLOBE_CITIES[0]; }
     // The stage that START will launch no matter which city is picked: the Antarctic final once
     // every city is cleared, or the mandatory Titan escape. The lobby must show that stage, not
     // a city the player cannot actually go to (it used to say Gwanghwamun and then fly to Antarctica).
@@ -1322,20 +1359,18 @@
       if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) return FINAL_CITY;
       return SpecialStages.mandatory();
     }
-    function warnLockedCity(c) {
-      SoundStudio.playBoostEmptyClick && SoundStudio.playBoostEmptyClick();
-      if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `✖ ${getCityDisplayName(c)} is already cleared. Pick another city!` : `✖ ${getCityDisplayName(c)}은(는) 이미 격파한 도시입니다. 다른 도시를 고르세요!`);
-    }
 
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
-      const must = pendingSpecialCity();
+      // Only the Titan escape is forced. With the final waiting, conquered cities can still be
+      // replayed first (for stars), and the final has its own chip to come back to.
+      const must = SpecialStages.mandatory();
       if (!allowProgrammatic && must && city.id !== must.id) {
         SoundStudio.playBoostEmptyClick && SoundStudio.playBoostEmptyClick();
         if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `${must.flag} ${getCityDisplayName(must)} comes first!` : `${must.flag} ${getCityDisplayName(must)}부터 통과해야 합니다!`);
         city = must;
       }
-      if (!allowProgrammatic && isCityLocked(city)) { warnLockedCity(city); return; }
-      if (allowProgrammatic && isCityLocked(city) && app.mode === 'globe') city = firstOpenCity();
+      if (allowProgrammatic && isCityDone(city) && app.mode === 'globe') city = firstOpenCity();
+      app._replayPick = allowProgrammatic ? null : city.id;   // a city the player chose by hand
       if (isRandomTourLocked() && !allowProgrammatic) {
         const lockedC = ensureLockedRandomRegion();
         if (city.id !== lockedC.id) {
@@ -1383,10 +1418,11 @@
         const cItem = GLOBE_CITIES[idx];
         const isSel = cItem.id === city.id;
         const isClr = Boolean(app.clearedRegions[cItem.id]);
-        const locked = isCityLocked(cItem);
-        pm.userData.headMat.color.setHex(isSel ? 0xfef08a : (locked ? 0x475569 : 0xf43f5e));
-        pm.userData.headMat.emissive.setHex(isSel ? 0xfacc15 : (locked ? 0x000000 : 0x881337));
-        pm.userData.headMat.emissiveIntensity = isSel ? 1.28 : (locked ? 0 : 0.22);
+        // Conquered cities stay up and selectable; their knob turns gold under the stars.
+        const locked = false;
+        pm.userData.headMat.color.setHex(isSel ? 0xfef08a : (isClr ? 0xd9a41a : 0xf43f5e));
+        pm.userData.headMat.emissive.setHex(isSel ? 0xfacc15 : (isClr ? 0x7c5a0a : 0x881337));
+        pm.userData.headMat.emissiveIntensity = isSel ? 1.28 : (isClr ? 0.3 : 0.22);
         pm.scale.setScalar(isSel ? 1.24 : 1.0);
         // Cleared (locked): the lever is thrown, bent over and pushed down into its collar, knob greyed.
         const lp = pm.userData.leverPivot;
@@ -1665,7 +1701,7 @@
       } else if (isRandomTourLocked()) {
         const lockedC = ensureLockedRandomRegion();
         focusGlobeOnCity(lockedC, false, true);
-      } else if (isCityLocked(app.activeCity) || SpecialStages.isSpecial(app.activeCity)) {
+      } else if (isCityDone(app.activeCity) || SpecialStages.isSpecial(app.activeCity)) {
         focusGlobeOnCity(firstOpenCity(), false, true);
       }
       renderCityChips();
@@ -4004,6 +4040,26 @@
       });
     }
 
+    // Shown when the 3D graphics cannot start, or stop while playing.
+    const GfxTrouble = {
+      show(kind) {
+        const en = app.lang === 'en' || (!localStorage.getItem('globerun_lang_v6') && !/^ko/i.test(navigator.language || 'ko'));
+        let el = document.getElementById('gfxTrouble');
+        if (!el) { el = document.createElement('div'); el.id = 'gfxTrouble'; document.body.appendChild(el); }
+        const start = kind === 'start';
+        el.innerHTML = `<div class="gt-box"><div class="gt-icon">${start ? '🛠️' : '⚠️'}</div>
+          <b>${start ? (en ? 'The 3D graphics could not start' : '3D 그래픽을 시작하지 못했어요') : (en ? 'The graphics stopped' : '그래픽이 멈췄어요')}</b>
+          <p>${start
+            ? (en ? 'This game needs WebGL. Check that hardware acceleration is on in your browser settings, close other heavy tabs or apps, or try a recent Chrome, Edge or Safari.' : '이 게임은 WebGL이 필요해요. 브라우저 설정에서 하드웨어 가속이 켜져 있는지 확인하고, 무거운 탭이나 앱을 닫거나, 최신 Chrome, Edge, Safari에서 열어 보세요.')
+            : (en ? 'The device took the graphics away, usually because memory ran short. Your progress is saved.' : '기기가 그래픽 연결을 끊었어요. 대개 메모리가 부족할 때 생깁니다. 진행 상황은 저장되어 있어요.')}</p>
+          <button type="button" class="gt-btn">${en ? 'Try again' : '다시 시도'}</button></div>`;
+        el.querySelector('.gt-btn').addEventListener('click', () => location.reload());
+        el.classList.add('on');
+        const ti = document.getElementById('titleIntro'); if (ti && start) ti.classList.add('hidden');
+      },
+      hide() { const el = document.getElementById('gfxTrouble'); if (el) el.classList.remove('on'); }
+    };
+
     async function bootstrap() {
       await initWasmKernel();
       PhysicsArena.init();
@@ -4016,7 +4072,16 @@
       scene.background = new THREE.Color(0x061428);
 
       camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.75, 2800);
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      // Graphics start-up can fail (no WebGL, a blocked GPU, a crashed driver). Try once more with
+      // plain settings, and if that fails too, say so instead of leaving a dead title screen.
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      } catch (err1) {
+        try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false }); }
+        catch (err2) { GfxTrouble.show('start'); return; }
+      }
+      renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); GfxTrouble.show('lost'); });
+      renderer.domElement.addEventListener('webglcontextrestored', () => GfxTrouble.hide());
       renderer.setSize(container.clientWidth, container.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = true;

@@ -616,6 +616,27 @@
 
     // ------------------------------------------------------------------------
     const ResultBrief = {
+      // What to try next time, picked from this run's own numbers (first match wins).
+      tip(kind, hpPct) {
+        const en = app.lang === 'en', t = app.telemetry || {}, c = app.activeCity;
+        if (!c || c.isBonus || c.isTutorial) return '';
+        const touch = (typeof CoachTutorial !== 'undefined' && CoachTutorial.isTouch && CoachTutorial.isTouch());
+        const streak = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[c.id] || 0) : 0;
+        if (streak >= 3 && !c.isFinal && GameMode.cur().id !== 'easy') return en ? 'Stuck here? Practise on the training ground, or switch to Easy in the options on the globe.' : '여기서 막혔다면 훈련장에서 연습하거나, 지구본 화면의 옵션에서 난이도를 쉬움으로 바꿀 수 있어요.';
+        if (!(t.boostsUsed > 0)) return touch ? (en ? 'You never dashed. When the gauge fills, tap 🔴 twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 🔴을 두 번 누르고 꾹 눌러 보세요.') : (en ? 'You never dashed. When the gauge fills, press SPACE twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 SPACE를 두 번 누르고 꾹 눌러 보세요.');
+        if (kind === 'wreck') {
+          if ((t.trafficHits || 0) > (t.monsterHits || 0)) {
+            if (typeof Parts !== 'undefined' && Parts.open() && Parts.lv('body') < 1) return en ? 'Traffic did most of the damage. Armor plating from the garage takes the edge off.' : '차량에 부딪혀 잃은 하트가 많았어요. 정비소의 강화 장갑이 도움이 돼요.';
+            if (app.mountId !== 'hippo') return en ? 'Traffic did most of the damage. The hippo has the most hearts and shrugs cars off.' : '차량에 부딪혀 잃은 하트가 많았어요. 하트가 가장 많은 하마를 타 보세요.';
+            return en ? 'Traffic did most of the damage. Stay in the gaps and let the dash carry you past.' : '차량에 부딪혀 잃은 하트가 많았어요. 차 사이 빈 곳으로 달리고 대시로 빠져나가 보세요.';
+          }
+          return touch ? (en ? 'The monster\'s attacks got you. Tap ◀◀ or ▶▶ twice to roll out of the way.' : '몬스터 공격에 당했어요. ◀◀ 또는 ▶▶을 두 번 눌러 굴러서 피해 보세요.') : (en ? 'The monster\'s attacks got you. Tap ← or → twice to roll out of the way.' : '몬스터 공격에 당했어요. ← 또는 →를 두 번 눌러 굴러서 피해 보세요.');
+        }
+        if (hpPct <= 12) return en ? 'Almost there! Save a full gauge for the end: a MAX dash hits twice as hard.' : '거의 다 잡았어요! 마지막에는 게이지를 가득 모아 MAX 대시로 들이받아 보세요. 피해가 두 배예요.';
+        if ((t.cleanHits || 0) <= 2) return en ? 'Too few hits landed. Aim for its side as it slows to turn.' : '들이받은 횟수가 적었어요. 몬스터가 방향을 바꾸며 느려질 때 옆구리를 노려 보세요.';
+        if ((t.avgSpeedRatio || 1) < 0.6) return en ? 'You lost a lot of speed. Stay on the road and off the grass to keep up.' : '속도를 많이 잃었어요. 풀밭보다 도로 위로 달려야 따라잡을 수 있어요.';
+        return en ? 'Hits on the run-up and into its side do more damage.' : '멀리서 달려와 들이받거나 옆구리를 치면 피해가 더 커요.';
+      },
       // Fill the debrief block and say the verdict. kind: 'win' | 'time' | 'wreck'
       show(kind) {
         const en = app.lang === 'en';
@@ -657,6 +678,12 @@
           const tLbl = box.querySelector('[data-db-time-label]'); if (tLbl) tLbl.textContent = en ? 'TIME LEFT' : '남은 시간';
           const hLbl = box.querySelector('[data-db-hearts-label]'); if (hLbl) hLbl.textContent = en ? 'HEARTS' : '하트';
           const bLbl = box.querySelector('[data-db-boss-label]'); if (bLbl) bLbl.textContent = en ? 'MONSTER HP' : '괴물 체력';
+          // After a loss: one piece of advice drawn from how this run actually went.
+          let tipEl = box.querySelector('[data-db-tip]');
+          if (!tipEl) { tipEl = document.createElement('div'); tipEl.setAttribute('data-db-tip', ''); tipEl.className = 'db-tip'; box.appendChild(tipEl); }
+          const tip = kind === 'win' ? '' : this.tip(kind, hpPct);
+          tipEl.textContent = tip ? '💡 ' + tip : '';
+          tipEl.classList.toggle('hidden', !tip);
         }
         const poster = document.getElementById('resultPosterBox');
         if (poster) poster.classList.add('has-debrief');
@@ -1064,13 +1091,14 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
-        if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) {
+        // With every city conquered the final is what START launches, unless the player picked a
+        // conquered city to replay first.
+        if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten && !(app.activeCity && GLOBE_CITIES.indexOf(app.activeCity) >= 0 && app._replayPick === app.activeCity.id)) {
           app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
         }
         // The Titan escape blocks the tour until it is cleared.
         const must = SpecialStages.mandatory();
         if (must) { app.activeCity = must; await launchDiveIntoCity(); return; }
-        if (typeof isCityLocked === 'function' && isCityLocked(app.activeCity)) { warnLockedCity(app.activeCity); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
         // A new tour starts by choosing the difficulty.

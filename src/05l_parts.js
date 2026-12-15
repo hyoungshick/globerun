@@ -74,6 +74,22 @@
         Object.keys(this.state.core).forEach((k) => { this.state.core[k] = Math.max(this.state.core[k] || 0, (o.core || {})[k] || 0); });
         try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
       },
+      // Two devices can each spend the same stars on different parts, and merging takes the higher
+      // level of each. If the merged parts cost more than the stars earned, the dearest top levels
+      // are handed back (as stars) until the books balance. Returns how many levels came back.
+      reconcile() {
+        let n = 0;
+        for (let guard = 0; guard < 24 && this.spent() > this.earned(); guard++) {
+          let best = null;
+          Object.keys(PART_CORES).forEach((m) => { const l = this.core(m); if (l > 0) { const p = PART_CORES[m].prices[l - 1]; if (!best || p > best.p) best = { p, core: m }; } });
+          ['ram', 'body', 'engine'].forEach((k) => { const l = this.lv(k); if (l > 0) { const p = PART_SLOTS[k].prices[l - 1]; if (!best || p > best.p) best = { p, slot: k }; } });
+          if (!best) break;
+          if (best.core) this.state.core[best.core]--; else this.state[best.slot]--;
+          n++;
+        }
+        if (n) { try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {} }
+        return n;
+      },
 
       lv(slot) { return this.state[slot] || 0; },
       core(mountId) { return (this.state.core || {})[mountId || app.mountId] || 0; },
