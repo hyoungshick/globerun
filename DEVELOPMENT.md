@@ -616,3 +616,19 @@ Tapping a level focuses it, and tapping it again picks it. Arrow keys and Enter 
 - **Grass.** Mowed-lawn bands, soft mottling and fine blades.
 - **Asphalt.** A deep warm grey with fine aggregate and very little sky reflection, so kerbs, lines and karts stand out.
 - **Grade.** Saturation 1.18.
+
+## City kit (`03m_city_kit.js`, assets/citykit/, Astra task E)
+
+`CityKit.ensureCity` loads with the map, alongside the landmarks. It loads the 33 models once and keeps them, about 1 MB. It loads the facade textures per city and releases the styles that city does not use. Each model becomes one merged geometry with position, normal and uv, plus its one material, so props batch through `StaticBatcher` and trees draw as instances. When a file is missing or late, every use falls back to the procedural version.
+
+- **Trees** (`buildCityStreetFlora`). Each flora kind uses a mix of variants. Every fifth street tree is a bush. Trees are instanced per variant per 400 m square.
+- **Street props.**
+  - Lamps replace the procedural lamps: a single lamp's arm points over the road, a double lamp sits along wide roads, and `CityKit.setNight` makes the heads glow.
+  - Traffic lights face the incoming road.
+  - Benches, bins, planters, hydrants, bollards and bus shelters sit on the sidewalk between trees, up to 260 per city. They are kept off roads, water, landmarks and tree spots, and are decorative only (no colliders), like the trees and lamps.
+- **Facades.** OSM buildings take a style per city from `CityKit.STYLE`; buildings over 34 m use glass.
+  - UVs are 24 m x 48 m per tile.
+  - The night masks join `LiveAtmosphere.nightMasks`.
+  - A 6 m ground-floor ring, inflated 7 cm from the footprint, carries the shop fronts.
+  - Roofs use `roof_flat`. Up to 140 roof props sit on flat roofs of mid-rise blocks.
+- **Cost (rendered triangles over a frame with shadows, before -> after).** Seoul 0.66M -> 1.22M, Paris 1.06M -> 1.27M, Rome 0.89M -> 1.07M. Draw calls rose 6 to 13%.

@@ -1,0 +1,3921 @@
+{
+"assets": [
+  {
+    "file": "art/astra/hero/hero_rigged.glb",
+    "task": "A",
+    "triangles": 9328,
+    "bones": 30,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 754148,
+    "bbox_m": [
+      0.92421,
+      1.5,
+      1.10759
+    ],
+    "clips": [
+      "idle_ride",
+      "steer_L",
+      "steer_R",
+      "lean_fast",
+      "pedal",
+      "cheer",
+      "hit",
+      "ko",
+      "look_back"
+    ],
+    "morphs": [
+      "blink",
+      "happy",
+      "hurt",
+      "mouth_open",
+      "dizzy"
+    ],
+    "nodes": [
+      "shell",
+      "face"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/busan-haeundae__gwangan-arch.glb",
+    "task": "C",
+    "triangles": 1308,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 115076,
+    "bbox_m": [
+      45.0,
+      30.0,
+      20.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/busan-haeundae__haeundae-beach.glb",
+    "task": "C",
+    "triangles": 624,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 53748,
+    "bbox_m": [
+      45.0,
+      10.0,
+      45.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/busan-haeundae__lct-towers.glb",
+    "task": "C",
+    "triangles": 648,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 104844,
+    "bbox_m": [
+      35.0,
+      96.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/busan-haeundae__nurimaru.glb",
+    "task": "C",
+    "triangles": 2352,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 92156,
+    "bbox_m": [
+      40.0,
+      16.0,
+      40.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/busan-haeundae__sky-capsule.glb",
+    "task": "C",
+    "triangles": 156,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 35200,
+    "bbox_m": [
+      72.0,
+      11.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "capsule",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cairo-giza__bab-zuweila-gate.glb",
+    "task": "C",
+    "triangles": 1060,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 65968,
+    "bbox_m": [
+      30.0,
+      24.0,
+      12.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cairo-giza__great-pyramid.glb",
+    "task": "C",
+    "triangles": 492,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 93920,
+    "bbox_m": [
+      96.0,
+      48.0,
+      96.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cairo-giza__great-sphinx.glb",
+    "task": "C",
+    "triangles": 2340,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 90676,
+    "bbox_m": [
+      16.0,
+      14.0,
+      38.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cairo-giza__khafre-pyramid.glb",
+    "task": "C",
+    "triangles": 492,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 57952,
+    "bbox_m": [
+      96.0,
+      48.0,
+      96.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cairo-giza__nile-felucca-pier.glb",
+    "task": "C",
+    "triangles": 852,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 60692,
+    "bbox_m": [
+      35.0,
+      12.0,
+      25.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cape-town__bo-kaap.glb",
+    "task": "C",
+    "triangles": 648,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 68876,
+    "bbox_m": [
+      35.0,
+      8.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cape-town__cape-wheel.glb",
+    "task": "C",
+    "triangles": 1696,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 134020,
+    "bbox_m": [
+      49.0,
+      56.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cape-town__castle-of-good-hope.glb",
+    "task": "C",
+    "triangles": 364,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 40860,
+    "bbox_m": [
+      45.0,
+      14.0,
+      45.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cape-town__green-point-lighthouse.glb",
+    "task": "C",
+    "triangles": 1440,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 67480,
+    "bbox_m": [
+      14.0,
+      28.0,
+      14.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/cape-town__table-mountain.glb",
+    "task": "C",
+    "triangles": 1424,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 104892,
+    "bbox_m": [
+      227.0,
+      48.0,
+      93.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "cabin",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/dubai-downtown__ain-dubai-wheel.glb",
+    "task": "C",
+    "triangles": 1696,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 134020,
+    "bbox_m": [
+      45.0,
+      60.0,
+      20.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/dubai-downtown__burj-khalifa.glb",
+    "task": "C",
+    "triangles": 5584,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 227012,
+    "bbox_m": [
+      35.0,
+      132.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/dubai-downtown__dubai-fountain.glb",
+    "task": "C",
+    "triangles": 1440,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 65148,
+    "bbox_m": [
+      45.0,
+      12.0,
+      45.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "water",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/dubai-downtown__museum-of-future.glb",
+    "task": "C",
+    "triangles": 1392,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 72572,
+    "bbox_m": [
+      40.0,
+      34.0,
+      24.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/dubai-downtown__royal-palm-gate.glb",
+    "task": "C",
+    "triangles": 680,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 57736,
+    "bbox_m": [
+      30.0,
+      20.0,
+      10.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/london-westminster__big-ben.glb",
+    "task": "C",
+    "triangles": 7252,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 280840,
+    "bbox_m": [
+      35.0,
+      77.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "hand_hour",
+      "hand_min",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/london-westminster__london-eye.glb",
+    "task": "C",
+    "triangles": 1984,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 168004,
+    "bbox_m": [
+      49.0,
+      56.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/london-westminster__piccadilly.glb",
+    "task": "C",
+    "triangles": 3040,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 175320,
+    "bbox_m": [
+      35.0,
+      6.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "water",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/london-westminster__royal-fountain.glb",
+    "task": "C",
+    "triangles": 2080,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 84364,
+    "bbox_m": [
+      35.0,
+      14.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "water",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/london-westminster__tower-bridge.glb",
+    "task": "C",
+    "triangles": 1624,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 136944,
+    "bbox_m": [
+      35.0,
+      45.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/nyc-manhattan__brooklyn-pier.glb",
+    "task": "C",
+    "triangles": 712,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 62156,
+    "bbox_m": [
+      45.0,
+      30.0,
+      30.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/nyc-manhattan__charging-bull.glb",
+    "task": "C",
+    "triangles": 3048,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 115644,
+    "bbox_m": [
+      14.0,
+      9.0,
+      20.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/nyc-manhattan__liberty-statue.glb",
+    "task": "C",
+    "triangles": 1108,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 98092,
+    "bbox_m": [
+      35.0,
+      48.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "flame",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/nyc-manhattan__one-world.glb",
+    "task": "C",
+    "triangles": 620,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 97764,
+    "bbox_m": [
+      35.0,
+      94.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/nyc-manhattan__times-square.glb",
+    "task": "C",
+    "triangles": 1300,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 110356,
+    "bbox_m": [
+      35.0,
+      46.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/paris-eiffel__arc-de-triomphe.glb",
+    "task": "C",
+    "triangles": 3688,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 185684,
+    "bbox_m": [
+      35.0,
+      28.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/paris-eiffel__eiffel-tower.glb",
+    "task": "C",
+    "triangles": 1384,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 146128,
+    "bbox_m": [
+      51.0,
+      102.0,
+      51.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/paris-eiffel__louvre-pyramid.glb",
+    "task": "C",
+    "triangles": 2020,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 166188,
+    "bbox_m": [
+      38.0,
+      15.0,
+      38.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "water",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/paris-eiffel__red-windmill.glb",
+    "task": "C",
+    "triangles": 2764,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 144912,
+    "bbox_m": [
+      35.0,
+      24.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "blades",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/paris-eiffel__seine-pier.glb",
+    "task": "C",
+    "triangles": 664,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 52644,
+    "bbox_m": [
+      40.0,
+      8.0,
+      30.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rio-copacabana__christ-redeemer.glb",
+    "task": "C",
+    "triangles": 1684,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 109524,
+    "bbox_m": [
+      46.0,
+      72.0,
+      48.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rio-copacabana__copacabana-beach.glb",
+    "task": "C",
+    "triangles": 984,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 78380,
+    "bbox_m": [
+      45.0,
+      10.0,
+      45.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rio-copacabana__ipanema-point.glb",
+    "task": "C",
+    "triangles": 1744,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 81596,
+    "bbox_m": [
+      40.0,
+      20.0,
+      40.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rio-copacabana__sambadrome-arch.glb",
+    "task": "C",
+    "triangles": 664,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 56872,
+    "bbox_m": [
+      30.0,
+      22.0,
+      10.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rio-copacabana__sugarloaf-cable.glb",
+    "task": "C",
+    "triangles": 2704,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 101596,
+    "bbox_m": [
+      48.0,
+      51.0,
+      66.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "cabin",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rome-colosseum__colosseum.glb",
+    "task": "C",
+    "triangles": 4972,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 235436,
+    "bbox_m": [
+      40.0,
+      18.0,
+      40.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rome-colosseum__pantheon.glb",
+    "task": "C",
+    "triangles": 1476,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 71476,
+    "bbox_m": [
+      35.0,
+      20.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rome-colosseum__roman-arch.glb",
+    "task": "C",
+    "triangles": 2416,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 167040,
+    "bbox_m": [
+      35.0,
+      28.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rome-colosseum__santangelo.glb",
+    "task": "C",
+    "triangles": 1504,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 72476,
+    "bbox_m": [
+      40.0,
+      18.0,
+      40.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/rome-colosseum__trevi-fountain.glb",
+    "task": "C",
+    "triangles": 1588,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 80644,
+    "bbox_m": [
+      35.0,
+      18.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "water",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/san-francisco-gg__alcatraz.glb",
+    "task": "C",
+    "triangles": 2104,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 95276,
+    "bbox_m": [
+      45.0,
+      24.0,
+      40.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/san-francisco-gg__golden-gate.glb",
+    "task": "C",
+    "triangles": 1308,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 151044,
+    "bbox_m": [
+      35.0,
+      76.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/san-francisco-gg__lombard-hill.glb",
+    "task": "C",
+    "triangles": 4244,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 200472,
+    "bbox_m": [
+      48.0,
+      51.0,
+      66.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "cabin",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/san-francisco-gg__palace-dome.glb",
+    "task": "C",
+    "triangles": 1380,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 64756,
+    "bbox_m": [
+      40.0,
+      26.0,
+      40.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/san-francisco-gg__pyramid-spire.glb",
+    "task": "C",
+    "triangles": 644,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 63476,
+    "bbox_m": [
+      38.0,
+      86.0,
+      38.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/seoul-gwanghwamun__admiral-yi.glb",
+    "task": "C",
+    "triangles": 3082,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 130684,
+    "bbox_m": [
+      35.0,
+      19.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/seoul-gwanghwamun__bosingak-bell.glb",
+    "task": "C",
+    "triangles": 684,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 52188,
+    "bbox_m": [
+      42.0,
+      20.0,
+      42.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/seoul-gwanghwamun__bukchon-hanok.glb",
+    "task": "C",
+    "triangles": 1964,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 125160,
+    "bbox_m": [
+      42.0,
+      12.0,
+      42.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/seoul-gwanghwamun__gwanghwamun.glb",
+    "task": "C",
+    "triangles": 904,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 104844,
+    "bbox_m": [
+      42.0,
+      20.0,
+      42.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/seoul-gwanghwamun__spring-tower.glb",
+    "task": "C",
+    "triangles": 4480,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 157920,
+    "bbox_m": [
+      35.0,
+      21.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/shanghai-bund__nanjing-road.glb",
+    "task": "C",
+    "triangles": 1616,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 127680,
+    "bbox_m": [
+      35.0,
+      40.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/shanghai-bund__oriental-pearl-tower.glb",
+    "task": "C",
+    "triangles": 2936,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 133936,
+    "bbox_m": [
+      35.0,
+      103.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/shanghai-bund__shanghai-tower.glb",
+    "task": "C",
+    "triangles": 864,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 119968,
+    "bbox_m": [
+      35.0,
+      124.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/shanghai-bund__the-bund-facades.glb",
+    "task": "C",
+    "triangles": 1584,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 122876,
+    "bbox_m": [
+      39.0,
+      40.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/shanghai-bund__yu-garden.glb",
+    "task": "C",
+    "triangles": 904,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 68876,
+    "bbox_m": [
+      42.0,
+      20.0,
+      42.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/singapore-marina__helix-bridge.glb",
+    "task": "C",
+    "triangles": 1116,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 101636,
+    "bbox_m": [
+      45.0,
+      18.0,
+      16.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/singapore-marina__marina-bay-sands.glb",
+    "task": "C",
+    "triangles": 1424,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 125884,
+    "bbox_m": [
+      54.0,
+      60.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/singapore-marina__merlion-park.glb",
+    "task": "C",
+    "triangles": 4596,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 168944,
+    "bbox_m": [
+      20.0,
+      14.0,
+      25.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "water",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/singapore-marina__singapore-flyer.glb",
+    "task": "C",
+    "triangles": 1696,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 134016,
+    "bbox_m": [
+      45.0,
+      55.0,
+      20.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/singapore-marina__supertree-grove.glb",
+    "task": "C",
+    "triangles": 2472,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 98252,
+    "bbox_m": [
+      40.0,
+      35.0,
+      40.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/sydney-harbour__bondi-surf-zone.glb",
+    "task": "C",
+    "triangles": 924,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 62276,
+    "bbox_m": [
+      45.0,
+      8.0,
+      45.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/sydney-harbour__circular-quay.glb",
+    "task": "C",
+    "triangles": 664,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 52644,
+    "bbox_m": [
+      40.0,
+      10.0,
+      30.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/sydney-harbour__harbour-bridge.glb",
+    "task": "C",
+    "triangles": 1116,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 101636,
+    "bbox_m": [
+      45.0,
+      30.0,
+      16.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/sydney-harbour__luna-park-wheel.glb",
+    "task": "C",
+    "triangles": 2496,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 156756,
+    "bbox_m": [
+      35.0,
+      30.0,
+      14.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/sydney-harbour__sydney-opera-house.glb",
+    "task": "C",
+    "triangles": 9760,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg",
+      "128x128 jpg"
+    ],
+    "bytes": 320684,
+    "bbox_m": [
+      44.0,
+      28.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/tokyo-minato__bay-deck.glb",
+    "task": "C",
+    "triangles": 1204,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 64596,
+    "bbox_m": [
+      45.0,
+      14.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/tokyo-minato__neon-arcade.glb",
+    "task": "C",
+    "triangles": 1212,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 108356,
+    "bbox_m": [
+      35.0,
+      46.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/tokyo-minato__odaiba-wheel.glb",
+    "task": "C",
+    "triangles": 1696,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 134020,
+    "bbox_m": [
+      49.0,
+      56.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/tokyo-minato__tokyo-tower.glb",
+    "task": "C",
+    "triangles": 1480,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 116880,
+    "bbox_m": [
+      45.0,
+      100.0,
+      45.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/landmarks/tokyo-minato__torii-gates.glb",
+    "task": "C",
+    "triangles": 1608,
+    "bones": 0,
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bytes": 74636,
+    "bbox_m": [
+      35.0,
+      10.0,
+      35.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/mounts/mount_bike.glb",
+    "task": "B",
+    "triangles": 5056,
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 219456,
+    "bbox_m": [
+      0.6,
+      1.628,
+      2.24606
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "frame",
+      "seat",
+      "fx_back",
+      "fork",
+      "grip_L",
+      "grip_R",
+      "wheel_front",
+      "wheel_rear",
+      "crank",
+      "pedal_L",
+      "foot_L",
+      "pedal_R",
+      "foot_R",
+      "basket",
+      "dmg1_basket",
+      "dmg2_basket"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/mounts/mount_dino.glb",
+    "task": "B",
+    "triangles": 5434,
+    "bones": 19,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 331236,
+    "bbox_m": [
+      1.4,
+      4.1057,
+      3.7
+    ],
+    "clips": [
+      "idle",
+      "run",
+      "jump",
+      "hit",
+      "ko",
+      "limp"
+    ],
+    "morphs": [],
+    "nodes": [
+      "foot_L",
+      "grip_L",
+      "foot_R",
+      "grip_R",
+      "seat",
+      "fx_back",
+      "shell",
+      "dmg1_wrap",
+      "dmg2_wrap"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/mounts/mount_hippo.glb",
+    "task": "B",
+    "triangles": 8808,
+    "bones": 25,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 477008,
+    "bbox_m": [
+      2.8,
+      2.19907,
+      2.8
+    ],
+    "clips": [
+      "idle",
+      "run",
+      "jump",
+      "hit",
+      "ko",
+      "limp",
+      "swim"
+    ],
+    "morphs": [],
+    "nodes": [
+      "foot_L",
+      "grip_L",
+      "foot_R",
+      "grip_R",
+      "seat",
+      "fx_back",
+      "shell",
+      "dmg1_wrap",
+      "dmg2_wrap"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/mounts/mount_horse.glb",
+    "task": "B",
+    "triangles": 6528,
+    "bones": 25,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "bytes": 370676,
+    "bbox_m": [
+      1.0,
+      3.01916,
+      2.6
+    ],
+    "clips": [
+      "idle",
+      "run",
+      "jump",
+      "hit",
+      "ko",
+      "limp"
+    ],
+    "morphs": [],
+    "nodes": [
+      "foot_L",
+      "grip_L",
+      "foot_R",
+      "grip_R",
+      "seat",
+      "fx_back",
+      "shell",
+      "dmg1_wrap",
+      "dmg2_wrap"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/busan-haeundae__city-bus.glb",
+    "task": "D",
+    "triangles": 1492,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 69908,
+    "bbox_m": [
+      2.5,
+      3.245,
+      11.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/cairo-giza__tuk-tuk.glb",
+    "task": "D",
+    "triangles": 1212,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 52160,
+    "bbox_m": [
+      1.54,
+      1.955,
+      2.8
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/cairo-giza__two-tone-taxi.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.0154,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/cape-town__minibus.glb",
+    "task": "D",
+    "triangles": 1348,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 59820,
+    "bbox_m": [
+      2.5,
+      2.705,
+      5.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/dubai-downtown__luxury-suv.glb",
+    "task": "D",
+    "triangles": 1636,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 64664,
+    "bbox_m": [
+      2.01,
+      1.9199,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/london-westminster__black-cab.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.1594,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/london-westminster__double-decker.glb",
+    "task": "D",
+    "triangles": 1708,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 85028,
+    "bbox_m": [
+      2.5,
+      4.615,
+      10.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/nyc-manhattan__yellow-cab.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.0154,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/paris-eiffel__hatchback.glb",
+    "task": "D",
+    "triangles": 1636,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 64664,
+    "bbox_m": [
+      2.01,
+      1.9199,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/rio-copacabana__striped-taxi.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.0154,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/rome-colosseum__city-car.glb",
+    "task": "D",
+    "triangles": 1636,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 64668,
+    "bbox_m": [
+      2.01,
+      1.9199,
+      2.7
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/rome-colosseum__scooter.glb",
+    "task": "D",
+    "triangles": 648,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 33356,
+    "bbox_m": [
+      0.74,
+      1.291,
+      2.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/san-francisco-gg__cable-tram.glb",
+    "task": "D",
+    "triangles": 1432,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 65708,
+    "bbox_m": [
+      2.5,
+      3.56,
+      8.5
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/seoul-gwanghwamun__orange-taxi.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.0154,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/shanghai-bund__electric-scooter.glb",
+    "task": "D",
+    "triangles": 996,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 45240,
+    "bbox_m": [
+      0.74,
+      2.13,
+      2.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/singapore-marina__electric-taxi.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.0154,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/sydney-harbour__ute.glb",
+    "task": "D",
+    "triangles": 1648,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 65504,
+    "bbox_m": [
+      2.01,
+      1.7759,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/vehicles/tokyo-minato__black-taxi.glb",
+    "task": "D",
+    "triangles": 1732,
+    "bones": 0,
+    "textures": [
+      "256x256 jpg"
+    ],
+    "bytes": 67544,
+    "bbox_m": [
+      2.01,
+      2.1594,
+      4.2
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "wheel_FL",
+      "wheel_FR",
+      "wheel_BL",
+      "wheel_BR",
+      "shell"
+    ],
+    "validator_errors": 0
+  }
+],
+"citykit": [
+  {
+    "file": "art/astra/citykit/trees/bush_flower.glb",
+    "task": "E1",
+    "bytes": 29876,
+    "triangles": 286,
+    "preview": "art/astra/citykit/previews/bush_flower.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      2.53266,
+      1.2,
+      1.35702
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/trees/bush_round.glb",
+    "task": "E1",
+    "bytes": 26340,
+    "triangles": 146,
+    "preview": "art/astra/citykit/previews/bush_round.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      2.53266,
+      1.2,
+      1.3259
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/trees/flowerbed_4m.glb",
+    "task": "E1",
+    "bytes": 34096,
+    "triangles": 388,
+    "preview": "art/astra/citykit/previews/flowerbed_4m.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      4.0,
+      0.5,
+      1.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/trees/tree_blossom.glb",
+    "task": "E1",
+    "bytes": 34896,
+    "triangles": 518,
+    "preview": "art/astra/citykit/previews/tree_blossom.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      4.67704,
+      6.0,
+      4.74649
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/trees/tree_palm_coconut.glb",
+    "task": "E1",
+    "bytes": 37184,
+    "triangles": 616,
+    "preview": "art/astra/citykit/previews/tree_palm_coconut.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      5.98208,
+      8.0,
+      5.98208
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/trees/tree_palm_date.glb",
+    "task": "E1",
+    "bytes": 38252,
+    "triangles": 664,
+    "preview": "art/astra/citykit/previews/tree_palm_date.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      4.61697,
+      7.0,
+      4.61697
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/trees/tree_pine_a.glb",
+    "task": "E1",
+    "bytes": 30696,
+    "triangles": 344,
+    "preview": "art/astra/citykit/previews/tree_pine_a.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      4.38,
+      7.35,
+      4.16563
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/trees/tree_pine_b.glb",
+    "task": "E1",
+    "bytes": 32964,
+    "triangles": 444,
+    "preview": "art/astra/citykit/previews/tree_pine_b.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      3.723,
+      8.8,
+      3.54078
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/trees/tree_round_a.glb",
+    "task": "E1",
+    "bytes": 34912,
+    "triangles": 518,
+    "preview": "art/astra/citykit/previews/tree_round_a.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      5.01148,
+      6.3,
+      4.74649
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/trees/tree_round_b.glb",
+    "task": "E1",
+    "bytes": 35396,
+    "triangles": 540,
+    "preview": "art/astra/citykit/previews/tree_round_b.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      5.08806,
+      6.9,
+      5.09758
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/trees/tree_tall.glb",
+    "task": "E1",
+    "bytes": 33404,
+    "triangles": 450,
+    "preview": "art/astra/citykit/previews/tree_tall.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "11d56d6d92e1a9faa81a015fbe836d39ac5efdf60af8956d72a460b12b28753c",
+    "bbox_m": [
+      2.71898,
+      9.0,
+      2.72561
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "trunk",
+      "crown"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/balloon_arch.glb",
+    "task": "E2",
+    "bytes": 51968,
+    "triangles": 1280,
+    "preview": "art/astra/citykit/previews/balloon_arch.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      16.702,
+      7.0,
+      1.366
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/barrier_stripe_4m.glb",
+    "task": "E2",
+    "bytes": 30808,
+    "triangles": 180,
+    "preview": "art/astra/citykit/previews/barrier_stripe_4m.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      4.0,
+      1.0,
+      0.57
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/bench.glb",
+    "task": "E2",
+    "bytes": 33976,
+    "triangles": 316,
+    "preview": "art/astra/citykit/previews/bench.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      1.8,
+      0.98586,
+      0.67189
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/bin.glb",
+    "task": "E2",
+    "bytes": 26648,
+    "triangles": 196,
+    "preview": "art/astra/citykit/previews/bin.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      0.74096,
+      1.0,
+      0.75239
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/bollard.glb",
+    "task": "E2",
+    "bytes": 24632,
+    "triangles": 110,
+    "preview": "art/astra/citykit/previews/bollard.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      0.388,
+      0.9,
+      0.388
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/bus_shelter.glb",
+    "task": "E2",
+    "bytes": 39684,
+    "triangles": 632,
+    "preview": "art/astra/citykit/previews/bus_shelter.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      4.0,
+      2.6,
+      1.6
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/cone.glb",
+    "task": "E2",
+    "bytes": 25644,
+    "triangles": 144,
+    "preview": "art/astra/citykit/previews/cone.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      0.53,
+      0.7,
+      0.53
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/fence_4m.glb",
+    "task": "E2",
+    "bytes": 31824,
+    "triangles": 176,
+    "preview": "art/astra/citykit/previews/fence_4m.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      4.0,
+      1.1,
+      0.224
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/flag_pole.glb",
+    "task": "E2",
+    "bytes": 28876,
+    "triangles": 262,
+    "preview": "art/astra/citykit/previews/flag_pole.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      2.339,
+      6.0,
+      0.53259
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body",
+      "flag"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/guardrail_4m.glb",
+    "task": "E2",
+    "bytes": 29528,
+    "triangles": 220,
+    "preview": "art/astra/citykit/previews/guardrail_4m.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      4.0,
+      0.8,
+      0.279
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/hedge_4m.glb",
+    "task": "E2",
+    "bytes": 29204,
+    "triangles": 278,
+    "preview": "art/astra/citykit/previews/hedge_4m.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      4.0,
+      1.2,
+      0.824
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/hydrant.glb",
+    "task": "E2",
+    "bytes": 27956,
+    "triangles": 246,
+    "preview": "art/astra/citykit/previews/hydrant.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      0.747,
+      0.8,
+      0.487
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/lamp_double.glb",
+    "task": "E2",
+    "bytes": 36932,
+    "triangles": 576,
+    "preview": "art/astra/citykit/previews/lamp_double.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg",
+      "128x128 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      0.62,
+      7.0,
+      3.27
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body",
+      "lamp_glow"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/lamp_single.glb",
+    "task": "E2",
+    "bytes": 32004,
+    "triangles": 364,
+    "preview": "art/astra/citykit/previews/lamp_single.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg",
+      "128x128 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      0.62,
+      6.0,
+      1.9013
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body",
+      "lamp_glow"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/planter_box.glb",
+    "task": "E2",
+    "bytes": 29412,
+    "triangles": 292,
+    "preview": "art/astra/citykit/previews/planter_box.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      1.6,
+      1.129,
+      0.8
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/traffic_light.glb",
+    "task": "E2",
+    "bytes": 39728,
+    "triangles": 552,
+    "preview": "art/astra/citykit/previews/traffic_light.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg",
+      "128x128 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      0.8,
+      5.0,
+      0.8853
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body",
+      "light_red",
+      "light_amber",
+      "light_green"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/props/tyre_stack.glb",
+    "task": "E2",
+    "bytes": 31560,
+    "triangles": 384,
+    "preview": "art/astra/citykit/previews/tyre_stack.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      0.922,
+      1.1,
+      0.922
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/facades/apartment_east_asia_color.jpg",
+    "task": "E3",
+    "bytes": 178531,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/apartment_east_asia_color.png",
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/apartment_east_asia_ground.jpg",
+    "task": "E3",
+    "bytes": 23922,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/apartment_east_asia_ground.png",
+    "textures": [
+      "512x128 jpg"
+    ],
+    "bbox_m": [
+      24,
+      6,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/apartment_east_asia_night.jpg",
+    "task": "E3",
+    "bytes": 40206,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/apartment_east_asia_night.png",
+    "lit_bays": 29,
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/brick_city_color.jpg",
+    "task": "E3",
+    "bytes": 178888,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/brick_city_color.png",
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/brick_city_ground.jpg",
+    "task": "E3",
+    "bytes": 25098,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/brick_city_ground.png",
+    "textures": [
+      "512x128 jpg"
+    ],
+    "bbox_m": [
+      24,
+      6,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/brick_city_night.jpg",
+    "task": "E3",
+    "bytes": 38771,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/brick_city_night.png",
+    "lit_bays": 29,
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/glass_tower_color.jpg",
+    "task": "E3",
+    "bytes": 123769,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/glass_tower_color.png",
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/glass_tower_ground.jpg",
+    "task": "E3",
+    "bytes": 25706,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/glass_tower_ground.png",
+    "textures": [
+      "512x128 jpg"
+    ],
+    "bbox_m": [
+      24,
+      6,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/glass_tower_night.jpg",
+    "task": "E3",
+    "bytes": 30516,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/glass_tower_night.png",
+    "lit_bays": 29,
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/roof_flat.jpg",
+    "task": "E3",
+    "bytes": 28636,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/roof_flat.png",
+    "textures": [
+      "512x512 jpg"
+    ],
+    "bbox_m": [
+      24,
+      0,
+      24
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/shophouse_tropical_color.jpg",
+    "task": "E3",
+    "bytes": 169893,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/shophouse_tropical_color.png",
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/shophouse_tropical_ground.jpg",
+    "task": "E3",
+    "bytes": 41458,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/shophouse_tropical_ground.png",
+    "textures": [
+      "512x128 jpg"
+    ],
+    "bbox_m": [
+      24,
+      6,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/shophouse_tropical_night.jpg",
+    "task": "E3",
+    "bytes": 18442,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/shophouse_tropical_night.png",
+    "lit_bays": 29,
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/stone_europe_color.jpg",
+    "task": "E3",
+    "bytes": 178654,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/stone_europe_color.png",
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/stone_europe_ground.jpg",
+    "task": "E3",
+    "bytes": 31401,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/stone_europe_ground.png",
+    "textures": [
+      "512x128 jpg"
+    ],
+    "bbox_m": [
+      24,
+      6,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/stone_europe_night.jpg",
+    "task": "E3",
+    "bytes": 39613,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/stone_europe_night.png",
+    "lit_bays": 29,
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/stucco_warm_color.jpg",
+    "task": "E3",
+    "bytes": 179348,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/stucco_warm_color.png",
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/stucco_warm_ground.jpg",
+    "task": "E3",
+    "bytes": 35144,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/stucco_warm_ground.png",
+    "textures": [
+      "512x128 jpg"
+    ],
+    "bbox_m": [
+      24,
+      6,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/facades/stucco_warm_night.jpg",
+    "task": "E3",
+    "bytes": 29030,
+    "triangles": 0,
+    "preview": "art/astra/citykit/previews/stucco_warm_night.png",
+    "lit_bays": 29,
+    "textures": [
+      "512x1024 jpg"
+    ],
+    "bbox_m": [
+      24,
+      48,
+      0
+    ]
+  },
+  {
+    "file": "art/astra/citykit/roof/roof_ac_unit.glb",
+    "task": "E4",
+    "bytes": 28388,
+    "triangles": 148,
+    "preview": "art/astra/citykit/previews/roof_ac_unit.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      2.0,
+      1.0945,
+      1.169
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/roof/roof_antenna.glb",
+    "task": "E4",
+    "bytes": 28068,
+    "triangles": 246,
+    "preview": "art/astra/citykit/previews/roof_antenna.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      1.28528,
+      5.0,
+      1.33088
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/roof/roof_garden.glb",
+    "task": "E4",
+    "bytes": 42804,
+    "triangles": 592,
+    "preview": "art/astra/citykit/previews/roof_garden.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      6.0,
+      1.361,
+      6.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/roof/roof_stair_hut.glb",
+    "task": "E4",
+    "bytes": 30804,
+    "triangles": 184,
+    "preview": "art/astra/citykit/previews/roof_stair_hut.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      3.0,
+      3.0,
+      3.0
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/roof/roof_water_tank.glb",
+    "task": "E4",
+    "bytes": 30888,
+    "triangles": 284,
+    "preview": "art/astra/citykit/previews/roof_water_tank.png",
+    "bones": 0,
+    "textures": [
+      "1024x1024 jpg"
+    ],
+    "atlas_sha256": "89ee4b820bb03bfae8062bf27f161f781b14443311fc5e1d192d09a6f490bd70",
+    "bbox_m": [
+      2.036,
+      3.0,
+      2.036
+    ],
+    "clips": [],
+    "morphs": [],
+    "nodes": [
+      "body"
+    ],
+    "validator_errors": 0
+  },
+  {
+    "file": "art/astra/citykit/previews/bush_flower.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 82717,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/bush_round.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 85899,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/flowerbed_4m.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 84751,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/tree_blossom.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 108884,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/tree_palm_coconut.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 107267,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/tree_palm_date.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 108769,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/tree_pine_a.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 95716,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/tree_pine_b.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 78017,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/tree_round_a.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 104289,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/tree_round_b.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 101803,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/tree_tall.png",
+    "task": "E1",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 87834,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/trees_contact.png",
+    "task": "E1",
+    "kind": "contact_sheet",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 94895,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/balloon_arch.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 111127,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/barrier_stripe_4m.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 67162,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/bench.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 69715,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/bin.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 87766,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/bollard.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 62468,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/bus_shelter.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 62285,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/cone.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 72108,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/fence_4m.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 75393,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/flag_pole.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 64236,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/guardrail_4m.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 70130,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/hedge_4m.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 66235,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/hydrant.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 92267,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/lamp_double.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 48430,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/lamp_single.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 49685,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/planter_box.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 60215,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/traffic_light.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 54074,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/tyre_stack.png",
+    "task": "E2",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 57851,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/props_contact.png",
+    "task": "E2",
+    "kind": "contact_sheet",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 94997,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/apartment_east_asia_color.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 253328,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/apartment_east_asia_ground.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 148080,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/apartment_east_asia_night.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 162995,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/brick_city_color.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 402529,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/brick_city_ground.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 176115,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/brick_city_night.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 230406,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/glass_tower_color.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 244245,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/glass_tower_ground.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 121490,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/glass_tower_night.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 128306,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/roof_flat.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 44892,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/shophouse_tropical_color.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 366813,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/shophouse_tropical_ground.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 155989,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/shophouse_tropical_night.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 203656,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/stone_europe_color.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 264642,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/stone_europe_ground.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 148131,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/stone_europe_night.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 187014,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/stucco_warm_color.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 226506,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/stucco_warm_ground.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 128003,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/stucco_warm_night.png",
+    "task": "E3",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 156795,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/facades_contact.png",
+    "task": "E3",
+    "kind": "contact_sheet",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 383747,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/roof_ac_unit.png",
+    "task": "E4",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 61709,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/roof_antenna.png",
+    "task": "E4",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 79713,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/roof_garden.png",
+    "task": "E4",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 113770,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/roof_stair_hut.png",
+    "task": "E4",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 54190,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/roof_water_tank.png",
+    "task": "E4",
+    "kind": "preview",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 82787,
+    "bbox_m": null
+  },
+  {
+    "file": "art/astra/citykit/previews/roof_contact.png",
+    "task": "E4",
+    "kind": "contact_sheet",
+    "triangles": 0,
+    "textures": [
+      "1600x900 png"
+    ],
+    "bytes": 70345,
+    "bbox_m": null
+  }
+]
+}

@@ -1,10 +1,22 @@
 # Astra asset integration log
 
-- Last integrated astra/3d-assets commit: 89bdf2a
-- Last PR #56 comment id read: 7658306919 ([DONE #12] 7658303865, then [ASTRA-IDLE])
-- Date: 2026-12-12
+- Last integrated astra/3d-assets commit: 3b20d95
+- Last PR #56 comment id read: 7747395687 ([DONE #13] to [DONE #16], then [ASTRA-STATUS])
+- Date: 2026-12-16
 
 ## Integrated
+- Task E city kit (2026-12-16, astra b632364, faed94b, 2162a03, 3b20d95; brief docs/astra/CITY_KIT.md on docs/astra-citykit):
+  33 GLBs (Khronos 0 errors, 0 warnings, core glTF, one material each, trees 146 to 664 triangles, props 110 to 1,280,
+  roof 148 to 592) and 19 facade JPEGs (512 x 1024 colour, greyscale night masks, 512 x 128 ground strips, 512 roof),
+  copied to assets/citykit/ (2.6 MB). Loaded by CityKit (src/03m_city_kit.js) with the map; every use falls back to the
+  procedural version.
+  - Trees: per flora kind a mix of variants, every fifth street tree a bush, instanced per variant per 400 m square.
+  - Street lamps (single, double on wide roads; head glows at night), traffic lights at junctions, benches, bins,
+    planters, hydrants, bollards and bus shelters on sidewalks (up to 260 a city, kept off roads, water, landmarks, trees).
+  - OSM buildings: city-kit facades per city style (towers glass), UV 24 m x 48 m, night window masks, a 6 m ground-floor
+    ring 7 cm proud of the wall, roof_flat on roofs, up to 140 roof props on mid-rise flat roofs.
+  - Not used yet: cone, barrier_stripe_4m, guardrail_4m, fence_4m, hedge_4m, tyre_stack, flag_pole, balloon_arch,
+    flowerbed_4m (circuit and track dressing, next step).
 - Task C landmarks: all 75 in assets/landmarks/, loaded per city by LandmarkVault (src/03l_landmark_models.js).
   Animated nodes: wheel, blades (windmill, local Z), hand_hour, hand_min, water, flame, capsule, cabin.
   Models face the nearest road (arches stay along Z).
@@ -39,4 +51,4 @@
 - sim 10 runs, steps 0,4,8, car casual: branch 10/10, 7/10, 8/10; main 10/10, 9/10, 5/10 (within noise).
 
 ## Open [ASTRA-TODO]
-None. #1 to #12 done; Astra posted [ASTRA-IDLE] (comment 7658306919).
+None. #1 to #16 done.

@@ -2229,7 +2229,7 @@
       }
       PhysicsArena.resetCityPhysics();
 
-      world.nodes = []; world.edges = []; world.spatialGrid = {};
+      world.nodes = []; world.edges = []; world.spatialGrid = {}; world._roofProps = 0; world._kitFacadeMats = null; world._kitProps = 0;
       world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = []; world.bay = null;
       world.watercraft = []; world.animatedAttractions = []; world.boss = null; world.rampageVictims = [];
       world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
@@ -2273,7 +2273,7 @@
       } catch (err) {}
       MonsterModelVault.keepOnly(monsterThemes);
       const monsterLoad = MonsterModelVault.ensureMany(monsterThemes, 8000);
-      const landmarkLoad = typeof LandmarkVault !== 'undefined' ? Promise.all([LandmarkVault.ensureCity(city, 8000), VehicleVault.ensureCity(city, 8000)]) : Promise.resolve();
+      const landmarkLoad = typeof LandmarkVault !== 'undefined' ? Promise.all([LandmarkVault.ensureCity(city, 8000), VehicleVault.ensureCity(city, 8000), CityKit.ensureCity(city, 8000)]) : Promise.resolve();
       const liveElements = city.noOsm ? null : await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
       await monsterLoad;
       await landmarkLoad;
@@ -2342,18 +2342,56 @@
             bh = isFinite(lv) ? lv * 3.5 : (tags.building === 'apartments' ? 32 : 16 + (extrudedOsmBuildings % 22));
           }
           bh = Math.max(6, Math.min(125, bh)) + (extrudedOsmBuildings % 11) * 0.04;
+          // Facades from the city kit (24 m x 48 m tiles, night window masks, a ground-floor strip
+          // and a roof tile); the generated textures remain the fallback.
+          const kitFac = CityKit.facadeFor(city, bh, extrudedOsmBuildings);
           const extGeo = new THREE.ExtrudeGeometry(shape, { depth: bh, bevelEnabled: false });
-          const bUv = extGeo.attributes.uv;
-          if (bUv) { for (let ui = 0; ui < bUv.count; ui++) bUv.setXY(ui, bUv.getX(ui) / 24, bUv.getY(ui) / 42); }
+          const bUv = extGeo.attributes.uv, vScale = kitFac ? 48 : 42;
+          if (bUv) { for (let ui = 0; ui < bUv.count; ui++) bUv.setXY(ui, bUv.getX(ui) / 24, bUv.getY(ui) / vScale); }
           extGeo.rotateX(-Math.PI / 2);
           const isEuro = (city.id === 'paris-eiffel' || city.id === 'london-westminster' || city.id === 'rome-colosseum');
-          const facTex = isEuro ? Tex.euroStone : (bh > 34 ? Tex.glassTower : Tex.aptBlock);
-          const bMesh = new THREE.Mesh(extGeo, [
-            new THREE.MeshStandardMaterial({ color: isEuro ? 0x9a3412 : 0xe2e8f0, roughness: 0.65 }),
-            new THREE.MeshStandardMaterial({ map: facTex, roughness: 0.35, metalness: bh > 34 ? 0.30 : 0.08 })
-          ]);
+          const facTex = kitFac ? kitFac.color : (isEuro ? Tex.euroStone : (bh > 34 ? Tex.glassTower : Tex.aptBlock));
+          const kitMats = world._kitFacadeMats || (world._kitFacadeMats = new Map());
+          const matFor = (key, make) => { if (!kitMats.has(key)) kitMats.set(key, make()); return kitMats.get(key); };
+          const roofMat = kitFac && CityKit.roofTex
+            ? matFor('roof', () => new THREE.MeshStandardMaterial({ map: CityKit.roofTex, roughness: 0.9 }))
+            : new THREE.MeshStandardMaterial({ color: isEuro ? 0x9a3412 : 0xe2e8f0, roughness: 0.65 });
+          const wallMat = kitFac
+            ? matFor(facTex.uuid, () => new THREE.MeshStandardMaterial({ map: facTex, roughness: bh > 34 ? 0.3 : 0.75, metalness: facTex === (CityKit.facades.glass_tower || {}).color ? 0.25 : 0.02 }))
+            : new THREE.MeshStandardMaterial({ map: facTex, roughness: 0.35, metalness: bh > 34 ? 0.30 : 0.08 });
+          const bMesh = new THREE.Mesh(extGeo, [roofMat, wallMat]);
           bMesh.castShadow = true; bMesh.receiveShadow = true;
           cityWorldGroup.add(bMesh);
+          if (kitFac && kitFac.ground) {
+            // Ground floor: shop fronts and entrances on a 6 m ring just proud of the wall.
+            const ring = CityKit.inflate(pts2D, 0.07), gShape = new THREE.Shape();
+            ring.forEach((pt, i) => { if (i === 0) gShape.moveTo(pt.x, -pt.z); else gShape.lineTo(pt.x, -pt.z); });
+            const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: 6, bevelEnabled: false });
+            const gUv = gGeo.attributes.uv;
+            for (let ui = 0; ui < gUv.count; ui++) gUv.setXY(ui, gUv.getX(ui) / 24, Math.min(0.999, Math.max(0.001, gUv.getY(ui) / 6)));
+            gGeo.rotateX(-Math.PI / 2);
+            const gMesh = new THREE.Mesh(gGeo, matFor(kitFac.ground.uuid, () => new THREE.MeshStandardMaterial({ map: kitFac.ground, roughness: 0.7 })));
+            gMesh.receiveShadow = true;
+            cityWorldGroup.add(gMesh);
+          }
+          // A few roof props on the flat tops of mid-rise blocks.
+          if (kitFac && bh < 60 && bw > 14 && bd > 14 && (world._roofProps || 0) < 140) {
+            const kinds = ['roof_ac_unit', 'roof_water_tank', 'roof_stair_hut', 'roof_antenna', 'roof_ac_unit', 'roof_garden'];
+            const n = 1 + (extrudedOsmBuildings % 3);
+            for (let k = 0; k < n; k++) {
+              const kind = kinds[(extrudedOsmBuildings * 3 + k) % kinds.length];
+              if (kind === 'roof_garden' && (bw < 22 || bd < 22)) continue;
+              const rx = cx + (((extrudedOsmBuildings * 7 + k * 13) % 9) / 9 - 0.45) * bw * 0.5;
+              const rz = cz + (((extrudedOsmBuildings * 11 + k * 5) % 9) / 9 - 0.45) * bd * 0.5;
+              if (!CityKit.inside(pts2D, rx, rz) || !CityKit.inside(pts2D, rx + 3, rz) || !CityKit.inside(pts2D, rx - 3, rz) || !CityKit.inside(pts2D, rx, rz + 3) || !CityKit.inside(pts2D, rx, rz - 3)) continue;
+              const rp = CityKit.mesh(kind);
+              if (!rp) break;
+              rp.position.set(rx, bh, rz); rp.rotation.y = ((extrudedOsmBuildings + k) % 4) * Math.PI / 2;
+              rp.castShadow = false;
+              cityWorldGroup.add(rp);
+              world._roofProps = (world._roofProps || 0) + 1;
+            }
+          }
           // The collider is the real footprint, so the walls you see are the walls you hit.
           const poly = []; pts2D.forEach((pt) => poly.push(pt.x, pt.z));
           PhysicsArena.registerBuildingBox(cx, cz, bw, bd, bh, { poly });
@@ -2557,6 +2595,17 @@
           portalSignCount++;
         }
 
+        if (!edgeObj.isBridge && !edgeObj.isNarrow && edgeObj.len >= 40 && CityKit.has('bench') && (world._kitProps || 0) < 260) {
+          // Street furniture on the sidewalk, between the trees: benches, bins, planters, hydrants,
+          // bollards, and a bus shelter on wide roads. Placed later, once the map can say where is clear.
+          const cycle = edgeObj.halfW >= 7 ? ['bench', 'bin', 'bus_shelter', 'planter_box', 'hydrant', 'bench', 'bollard'] : ['bench', 'bin', 'planter_box', 'hydrant', 'bollard'];
+          for (let d = 31; d < edgeObj.len - 14; d += 52) {
+            const frac = d / edgeObj.len, side = ((eIdx + d) % 2) ? 1 : -1, kind = cycle[(eIdx * 3 + Math.round(d / 52)) % cycle.length];
+            const off = edgeObj.halfW + (kind === 'bus_shelter' ? 2.4 : 1.7);
+            (world._kitPropSpots || (world._kitPropSpots = [])).push({ kind, x: na.x + edgeObj.dx * frac + edgeObj.nx * off * side, z: na.z + edgeObj.dz * frac + edgeObj.nz * off * side, tx: -edgeObj.nx * side, tz: -edgeObj.nz * side });
+            world._kitProps = (world._kitProps || 0) + 1;
+          }
+        }
         if (!edgeObj.isBridge) {
           for (let d = 18; d < edgeObj.len - 16; d += 26) {
             const frac = d / edgeObj.len;
@@ -2565,7 +2614,23 @@
             rawTreeCandidates.push({ x: sx - edgeObj.nx * (edgeObj.halfW + 3.1), z: sz - edgeObj.nz * (edgeObj.halfW + 3.1) });
           }
           // Ornate Curved-Arm Glowing Streetlamps & Sidewalk Café Parasols outside driving lanes!
-          if (!edgeObj.isNarrow && edgeObj.len >= 48 && eIdx % 2 === 0) {
+          if (!edgeObj.isNarrow && edgeObj.len >= 48 && eIdx % 2 === 0 && CityKit.has('lamp_single')) {
+            // City-kit street lamps: the arm reaches over the road, the head glows at night.
+            const kind = edgeObj.halfW >= 9 && CityKit.has('lamp_double') ? 'lamp_double' : 'lamp_single';
+            const head = CityKit.partCentre(kind, 'lamp_glow') || new THREE.Vector3(0, 5, 1);
+            if (!world._kitPoolMat) world._kitPoolMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            [0.28, 0.72].forEach((lf, lIdx) => {
+              const sideS = lIdx === 0 ? 1 : -1;
+              const lx = na.x + edgeObj.dx * lf + edgeObj.nx * (edgeObj.halfW + 1.55) * sideS;
+              const lz = na.z + edgeObj.dz * lf + edgeObj.nz * (edgeObj.halfW + 1.55) * sideS;
+              const lamp = CityKit.mesh(kind);
+              lamp.position.set(lx, 0, lz);
+              // a double lamp reaches both ways (along the road); a single one reaches over the road
+              lamp.rotation.y = kind === 'lamp_double' ? CityKit.yawFor(1, 0, edgeObj.dx, edgeObj.dz) : CityKit.yawFor(head.x, head.z, -edgeObj.nx * sideS, -edgeObj.nz * sideS);
+              cityWorldGroup.add(lamp);
+              LiveAtmosphere.registerLamp(world._kitPoolMat, lx - edgeObj.nx * sideS * 2.2, lz - edgeObj.nz * sideS * 2.2, cityWorldGroup);
+            });
+          } else if (!edgeObj.isNarrow && edgeObj.len >= 48 && eIdx % 2 === 0) {
             const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.35 });
             const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false });
             [0.28, 0.72].forEach((lf, lIdx) => {
@@ -2620,8 +2685,10 @@
           const e0 = world.edges[nd.adj[0]];
           const tx = nd.x + e0.nx * (maxHW + 1.45), tz = nd.z + e0.nz * (maxHW + 1.45);
           if (!queryEnvironmentAt(tx, tz).onRoad) {
-            const tl = KenneyKayKitFactory.makeTrafficLightPole();
-            tl.position.set(tx, 0, tz); tl.rotation.y = Math.atan2(e0.dx, e0.dz);
+            const dirOut = e0.a === nd.id ? 1 : -1;
+            const tl = CityKit.mesh('traffic_light') || KenneyKayKitFactory.makeTrafficLightPole();
+            // the city-kit light faces +Z: turn it to face the traffic coming in along this road
+            tl.position.set(tx, 0, tz); tl.rotation.y = tl.isMesh ? Math.atan2(e0.dx * dirOut, e0.dz * dirOut) : Math.atan2(e0.dx, e0.dz);
             cityWorldGroup.add(tl);
             trafficLightCount++;
           }
@@ -2641,6 +2708,18 @@
         return !env.onRoad && env.waterDepth <= 0.02;
       }).slice(0, 680);
       CityAttractionFactory.buildCityStreetFlora(city.floraKind || 'manicured_avenue', treeCoords, cityWorldGroup);
+      (world._kitPropSpots || []).forEach((sp) => {
+        const env = queryEnvironmentAt(sp.x, sp.z);
+        if (env.onRoad || env.waterDepth > 0.02) return;
+        if (attractionsList.some((at) => Math.hypot(sp.x - at.x, sp.z - at.z) < 26)) return;
+        if (treeCoords.some((t) => Math.abs(t.x - sp.x) < 2.4 && Math.abs(t.z - sp.z) < 2.4)) return;
+        const m = CityKit.mesh(sp.kind);
+        if (!m) return;
+        m.position.set(sp.x, 0, sp.z); m.rotation.y = Math.atan2(sp.tx, sp.tz);   // front (+Z) to the road
+        if (sp.kind === 'bollard' || sp.kind === 'hydrant' || sp.kind === 'bin') m.castShadow = false;
+        cityWorldGroup.add(m);
+      });
+      world._kitPropSpots = [];
 
       const isAlps = (city.regionType === 'mountain_pass');
       const isTuscany = (city.regionType === 'countryside');
