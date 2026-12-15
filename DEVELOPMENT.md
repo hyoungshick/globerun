@@ -538,9 +538,9 @@ Measured with `sim.py` on the casual bot, Normal, step 6, parts level 1, two cha
 - `sim.py` rows also give `span`, `revisit`, `edges`, `stay` (longest time within 70 m) and `offMain`.
 - **No teleports.** The monster's position is worked out from its road, the distance along it and its lane offset. That position jumped when the lane offset was re-expressed on the next road at a junction, when it was clamped to a narrower road, when a wall slam cut the knock-back short, and when a move ended: in 30 bot chases the body moved 3 to 24 m in a single frame 101 times. `updateRunawayBossAI` now keeps a correction (`b.corrX`, `b.corrZ`) that takes up such a jump and fades in about 0.3 s, and the body never moves further in a frame than its speed, a hard swerve (16 m/s) and the knock-back allow. A step of more than 30 m is a deliberate placement and is not smoothed. After: 0 jumps during chases (the takedown launch is meant to fly). `SIM_JUMPS=1` makes `sim.py` rows list each jump.
 
-## State flow between features (`tools/qa/flow.py`)
+## State flow between features (`tools/qa/state_flow.py`)
 
-`flow.py` plays the joins between systems through the real game loop rather than calling a scene
+`state_flow.py` plays the joins between systems through the real game loop rather than calling a scene
 directly. These are the rules it guards:
 
 - **Entering a stage.** The `diving` loop branch calls `StageFlow.startCity()` once (`app.diveStarted`).
