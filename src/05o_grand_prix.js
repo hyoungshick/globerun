@@ -730,6 +730,7 @@
         this._ranking();
         const place = this.finished ? this.place : this.pos || 6;
         const stars = place === 1 ? 3 : (place === 2 ? 2 : (place === 3 ? 1 : 0));
+        if (place === 1 && typeof Trophies !== 'undefined') Trophies.award('gp');
         const ord = en ? (['', '1st', '2nd', '3rd'][place] || `${place}th`) : `${place}위`;
         return {
           stars,

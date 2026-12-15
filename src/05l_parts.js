@@ -114,6 +114,7 @@
         if (isCore) this.state.core[id] = cur + 1; else this.state[id] = cur + 1;
         this.save();
         this.applyMount();
+        if (typeof Trophies !== 'undefined') Trophies.checkState();
         return true;
       },
 

@@ -121,7 +121,7 @@
           <div class="fc-banner"><div class="fc-flag">${city.flag || '🏁'}</div>
           <div class="fc-title">${en ? 'FIRST CONQUEST!' : '첫 도시 정복!'}</div>
           <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작됩니다!`}</div>
-          <div class="fc-gift">${en ? '🎁 First conquest gift: ⭐⭐ · pick a part in the garage' : '🎁 첫 정복 선물: ⭐⭐ · 정비소에서 부품을 골라 보세요'}</div></div>`;
+          ${(app.cityStars || {})['gift-first'] ? `<div class="fc-gift">${en ? '🎁 First conquest gift: ⭐⭐ · pick a part in the garage' : '🎁 첫 정복 선물: ⭐⭐ · 정비소에서 부품을 골라 보세요'}</div>` : ''}</div>`;
         el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
         if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); setTimeout(() => SoundStudio.playMissionCompleteTrill(), 450); }
         clearTimeout(this._fcT);

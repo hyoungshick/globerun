@@ -457,6 +457,7 @@
         app.timeLeft = app.stageMaxSec;
         app.lastUrgentSec = -1;
         app.stageStartMs = performance.now();
+        PaceBook.start();
         const el = document.getElementById('countdownOverlay');
         if (el) setTimeout(() => el.classList.add('hidden'), 650);
         // Rolling start: on the gas and at the countdown speed cap at GO = launch boost.
@@ -622,7 +623,7 @@
         if (!c || c.isBonus || c.isTutorial) return '';
         const touch = (typeof CoachTutorial !== 'undefined' && CoachTutorial.isTouch && CoachTutorial.isTouch());
         const streak = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[c.id] || 0) : 0;
-        if (streak >= 3 && !c.isFinal && GameMode.cur().id !== 'easy') return en ? 'Stuck here? Practise on the training ground, or switch to Easy in the options on the globe.' : '여기서 막혔다면 훈련장에서 연습하거나, 지구본 화면의 옵션에서 난이도를 쉬움으로 바꿀 수 있어요.';
+        if (streak >= 3 && !c.isFinal && GameMode.state.id !== 'easy') return en ? 'Stuck here? Practise on the training ground, or switch to Easy in the options on the globe.' : '여기서 막혔다면 훈련장에서 연습하거나, 지구본 화면의 옵션에서 난이도를 쉬움으로 바꿀 수 있어요.';
         if (!(t.boostsUsed > 0)) return touch ? (en ? 'You never dashed. When the gauge fills, tap 🔴 twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 🔴을 두 번 누르고 꾹 눌러 보세요.') : (en ? 'You never dashed. When the gauge fills, press SPACE twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 SPACE를 두 번 누르고 꾹 눌러 보세요.');
         if (kind === 'wreck') {
           if ((t.trafficHits || 0) > (t.monsterHits || 0)) {
@@ -989,6 +990,10 @@
         const root = document.getElementById('mountPick');
         root.querySelector('[data-mp-city]').textContent = `${city.flag || '🌏'} ${getCityDisplayName(city)} · ${en ? 'CHOOSE YOUR RIDE' : '탈것 선택'}`;
         root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️ and +40 BP` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 시작 BP +40`) : '';
+        // What this city throws at you, as a hint for the pick.
+        const ev = (typeof Passport !== 'undefined') ? Passport.cityEvent(city) : null;
+        const evEl = root.querySelector('[data-mp-ev]');
+        if (evEl) evEl.textContent = ev ? `${en ? ev.en : ev.ko} ${en ? ev.subEn : ev.subKo}` : '';
         root.querySelector('[data-mp-name]').textContent = `${m.emoji} ${en ? MOUNT_NAMES_EN[id] : m.name}`;
         const badge = root.querySelector('[data-mp-badge]');
         badge.classList.add('hidden');  // no city-match marks on this screen
