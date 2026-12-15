@@ -40,7 +40,8 @@ with sync_playwright() as p:
     pg.tap('#launchOpenWorldBtn'); pg.wait_for_timeout(500)
     checks['card_on_new_tour'] = pg.evaluate("!document.getElementById('modeModal').classList.contains('hidden') && app.mode === 'globe'")
     pg.screenshot(path=f'{out}/card.png')
-    pg.tap('#modeModal .gm-card[data-mode="hard"]')
+    pg.tap('#modeModal .gm-card[data-mode="hard"]')   # focus
+    pg.tap('#modeModal [data-gm-go]')                  # start
     pg.wait_for_function("app.mode==='driving' && (app.phase==='cruise' || app.phase==='chase')", timeout=300000); pg.wait_for_timeout(500)
     hard = json.loads(pg.evaluate(VALS))
     checks['hard_applied'] = hard['mode'] == 'hard' and hard['sec'] == 50 + 8 - 4

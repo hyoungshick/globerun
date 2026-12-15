@@ -2394,9 +2394,10 @@
       const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.82, depthWrite: false });
       const bridgeDeckMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 });
       const asphaltMat = new THREE.MeshStandardMaterial({
-        map: Tex.asphaltFill,
-        roughness: WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.22 : 0.78,
-        metalness: WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.28 : 0.05,
+        // A deep, slightly warm grey with little sky reflection, so the kerbs, lines and karts pop.
+        map: Tex.asphaltFill, color: 0xb9b6b2,
+        roughness: WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.22 : 0.9,
+        metalness: WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.28 : 0.0,
         depthWrite: false
       });
       world.asphaltMaterial = asphaltMat;
@@ -2643,8 +2644,8 @@
 
       const isAlps = (city.regionType === 'mountain_pass');
       const isTuscany = (city.regionType === 'countryside');
-      const mtMat = new THREE.MeshStandardMaterial({ color: isAlps ? 0x475569 : (isTuscany ? 0x65a30d : 0x15803d), roughness: 0.88, flatShading: true });
-      const mtFarMat = new THREE.MeshStandardMaterial({ color: isAlps ? 0x64748b : 0x1e6091, roughness: 0.92, flatShading: true });
+      const mtMat = new THREE.MeshStandardMaterial({ color: isAlps ? 0x475569 : (isTuscany ? 0x7cb82f : 0x3a9a4a), roughness: 0.9, flatShading: isAlps });
+      const mtFarMat = new THREE.MeshStandardMaterial({ color: isAlps ? 0x64748b : 0x4f8f8a, roughness: 0.95, flatShading: isAlps });
       const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55, flatShading: true });
       // Flat delta cities (Shanghai) get no distant mountain ring.
       const mtCount = city.horizon === 'skyline' ? 0 : (isAlps ? 18 : 12);
@@ -2653,8 +2654,12 @@
         const dist = isAlps ? (440 + (m % 3) * 95) : (740 + (m % 3) * 110);
         const mh = isAlps ? (145 + (m % 4) * 55) : (isTuscany ? (38 + (m % 3) * 18) : (64 + (m % 4) * 32));
         const mr = isAlps ? (135 + (m % 3) * 42) : (148 + (m % 3) * 38);
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 18), m % 2 === 0 ? mtMat : mtFarMat);
-        cone.position.set(Math.cos(ang) * dist, mh * 0.44 - 2, Math.sin(ang) * dist);
+        // Alpine peaks stay pointed; elsewhere the horizon is soft rolling hills, not pyramids.
+        const cone = isAlps
+          ? new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 18), m % 2 === 0 ? mtMat : mtFarMat)
+          : new THREE.Mesh(new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), m % 2 === 0 ? mtMat : mtFarMat);
+        if (isAlps) cone.position.set(Math.cos(ang) * dist, mh * 0.44 - 2, Math.sin(ang) * dist);
+        else { cone.scale.set(mr * 1.15, mh * 0.8, mr * (0.8 + (m % 3) * 0.15)); cone.rotation.y = ang; cone.position.set(Math.cos(ang) * dist, -2, Math.sin(ang) * dist); }
         cone.userData.horizon = true;
         if (dist < roadReach + 120) continue;  // never on top of real roads
         cityWorldGroup.add(cone);

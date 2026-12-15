@@ -128,27 +128,54 @@
         this.set(this.ORDER[(i + 1) % this.ORDER.length]);
         SoundStudio.playUiTick();
       },
-      // Start of a tour: ask once, then go on.
+      // Start of a tour: ask once, then go on. Laid out like a console difficulty screen: the
+      // three levels as a list on the left, the focused one described on the right, and one
+      // button to start. Tapping a level focuses it; tapping it again (or START, or Enter) picks it.
       ask(onPick) {
         const m = document.getElementById('modeModal');
         if (!m) { this.state.picked = true; onPick && onPick(); return; }
         this._onPick = onPick;
         const en = app.lang === 'en';
-        m.querySelector('[data-gm-title]').textContent = en ? 'CHOOSE DIFFICULTY' : '난이도 선택';
+        let focus = this.state.id;
+        m.querySelector('[data-gm-title]').textContent = en ? 'Difficulty' : '난이도';
         m.querySelector('[data-gm-note]').textContent = en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.';
-        m.querySelector('[data-gm-row]').innerHTML = this.ORDER.map((k) => {
+        m.querySelector('[data-gm-row]').innerHTML = this.ORDER.map((k, i) => {
           const d = this.MODES[k], n = this.state.cleared[k] || 0;
-          return `<button type="button" class="gm-card${k === this.state.id ? ' on' : ''}" data-mode="${k}" style="--gm:${d.color}">
-            <span class="gm-icon">${d.icon}</span><b>${en ? d.en : d.ko}</b><span class="gm-sub">${en ? d.subEn : d.subKo}</span>
-            <span class="gm-done">${n ? (en ? '👑 CLEARED' : '👑 클리어') : ''}</span></button>`;
+          return `<button type="button" class="gm-card" data-mode="${k}" style="--gm:${d.color}">
+            <span class="gm-pips">${[0, 1, 2].map((j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</span>
+            <b>${en ? d.en : d.ko}</b><span class="gm-done">${n ? (en ? 'CLEARED' : '클리어') : ''}</span></button>`;
         }).join('');
-        m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', () => {
+        const detail = m.querySelector('[data-gm-detail]'), go = m.querySelector('[data-gm-go]');
+        const show = (k) => {
+          focus = k;
+          const d = this.MODES[k];
+          m.querySelectorAll('.gm-card').forEach((b) => b.classList.toggle('on', b.dataset.mode === k));
+          detail.style.setProperty('--gm', d.color);
+          detail.innerHTML = `<div class="gm-dname">${en ? d.en : d.ko}</div><div class="gm-ddesc">${en ? d.subEn : d.subKo}</div>`;
+          go.textContent = en ? 'START' : '시작';
+        };
+        const pick = () => {
           SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
-          this.set(b.dataset.mode);
+          this.set(focus);
           m.classList.add('hidden');
+          window.removeEventListener('keydown', this._gmKeys);
           const f = this._onPick; this._onPick = null;
           if (f) f();
+        };
+        m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', () => {
+          if (focus === b.dataset.mode && b.classList.contains('on')) { pick(); return; }
+          SoundStudio.unlock(); SoundStudio.playUiTick(); show(b.dataset.mode);
         }));
+        go.onclick = pick;
+        if (this._gmKeys) window.removeEventListener('keydown', this._gmKeys);
+        this._gmKeys = (e) => {
+          const i = this.rank(focus);
+          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(this.ORDER[Math.max(0, i - 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
+          else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(this.ORDER[Math.min(2, i + 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
+          else if (e.key === 'Enter' || e.key === ' ') { pick(); e.preventDefault(); }
+        };
+        window.addEventListener('keydown', this._gmKeys);
+        show(focus);
         m.classList.remove('hidden');
       }
     };
