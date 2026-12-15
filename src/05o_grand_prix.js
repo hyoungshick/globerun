@@ -27,8 +27,6 @@
       RIVAL_TOP: 1.0,
       active: false, line: null, segS: null, L: 0, racers: [], decor: null, lights: [],
       pIdx: 0, pLap: 0, pProg: 0, finished: false, place: 0, finishOrder: [], wrongT: 0, wallCd: 0, lastLapShown: 0,
-      // The ace: the fastest monster on the grid starts on pole and on the straights it is a touch
-      // quicker than you at full throttle, so you need dashes, slipstream and clean corners to beat it.
       // Each monster type races differently (Mario Kart style): top speed on straights (x cruise),
       // acceleration (m/s^2), cornering (x corner speed), weight (who gives way in a shove) and how
       // often it throws peels or oil back.
@@ -586,7 +584,6 @@
           this.racers.forEach((r) => { if (!r.done && r.spinT <= 0 && Math.hypot(r.x - pl.x, r.z - pl.z) < pl.r + 2) { r.spinT = 0.7; r.spinDir = 1; r.v *= 0.5; } });
         });
       },
-      // The ace's name tag (⚡ over its roof) and a word when it passes you or you pass it.
 
 
       // ---- podium -----------------------------------------------------------------------------
@@ -736,7 +733,7 @@
           stars,
           stamp: place === 1 ? (en ? 'CHAMPION!' : '우승!') : (stars ? (en ? 'PODIUM!' : '시상대!') : (en ? 'NICE RACE' : '좋은 경기!')),
           value: `🏁 ${ord}${this.finished ? '' : (en ? ' (time up)' : ' (시간 종료)')}`,
-          note: place === 1 ? (en ? '🏆 Grand Prix champion! Spend the stars in the garage.' : '🏆 그랑프리 챔피언! 별로 정비소에서 파츠를 사세요.') : (en ? 'The podium earns stars for the garage.' : '시상대에 오르면 정비소에서 쓸 별을 받아요.'),
+          note: place === 1 ? (en ? '🏆 Grand Prix champion! Spend the stars in the garage.' : '🏆 그랑프리 챔피언! 별로 정비소에서 부품를 사세요.') : (en ? 'The podium earns stars for the garage.' : '시상대에 오르면 정비소에서 쓸 별을 받아요.'),
           rules: en ? ['Finish 3rd or better', 'Finish 2nd or better', 'Win the race'] : ['3위 안에 들기', '2위 안에 들기', '1위로 우승'],
           reward: null
         };

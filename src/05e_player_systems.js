@@ -15,7 +15,7 @@
     const ItemRoulette = {
       ORDER: ['boost', 'time', 'heart', 'warp'],
       INFO: {
-        boost: { icon: '⚡', ko: '부스트 충전', en: 'Boost Charge', dKo: 'BP +26. 원하는 순간 대시로 쓰세요', dEn: '+26 BP. Dash whenever you choose', color: '#38bdf8' },
+        boost: { icon: '⚡', ko: '게이지 충전', en: 'Gauge Charge', dKo: '게이지 +26. 원하는 순간 대시로 써요', dEn: 'Gauge +26. Dash whenever you choose', color: '#38bdf8' },
         time: { icon: '⏳', ko: '시간 보너스', en: 'Time Bonus', dKo: '남은 시간 +' + DIFF_TIME_BONUS.toFixed(1) + '초', dEn: '+' + DIFF_TIME_BONUS.toFixed(1) + 's on the clock', color: '#fde047' },
         heart: { icon: '❤️', ko: '하트 회복', en: 'Heart', dKo: '하트 1칸 회복', dEn: 'Restores one heart', color: '#fb7185' },
         warp: { icon: '🌟', ko: '하이퍼 워프', en: 'Hyper Warp', dKo: '4.6초 무적 초고속, 물 위도 질주!', dEn: '4.6 s invincible top speed, even over water!', color: '#e879f9' }
@@ -200,7 +200,7 @@
           el = document.createElement('div'); el.id = 'waterAlert'; el.className = 'hidden';
           document.body.appendChild(el);
         }
-        if (on) el.textContent = app.lang === 'en' ? '🌊 DEEP WATER! Steer away' : '🌊 깊은 물! 피하세요';
+        if (on) el.textContent = app.lang === 'en' ? '🌊 DEEP WATER! Steer away' : '🌊 깊은 물! 피해요';
         el.classList.toggle('hidden', !on);
       },
       // Two quick high-low "bee-yoo" sweeps.
@@ -229,12 +229,12 @@
       car: {
         icon: '🔥', cd: 12, ko: '니트로 견인', en: 'Nitro Tow',
         descKo: '앞쪽 몬스터를 붙잡아 2.5초 감속, 그동안 타격 1.5배', descEn: 'Hooks the monster ahead: slowed 2.5s, your hits deal 1.5x',
-        passiveKo: '최고 속도 1위, 드리프트로 BP 빠르게 충전', passiveEn: 'Top speed king, drifting charges BP fast',
+        passiveKo: '최고 속도 1위, 드리프트로 게이지 빠르게 충전', passiveEn: 'Top speed king, drifting charges the gauge fast',
         statKo: '속도 ★★★★★  체력 ★★★  회피 ★★★', statEn: 'Speed ★★★★★  Armor ★★★  Agility ★★★'
       },
       bike: {
         icon: '👻', cd: 13, ko: '고스트 위브', en: 'Ghost Weave',
-        descKo: '3초간 차량과 지뢰를 통과하고 스침 BP 2배', descEn: 'Phase through traffic and mines for 3s, double slipstream BP',
+        descKo: '3초간 차량과 지뢰를 통과하고 스칠 때 게이지 2배', descEn: 'Phase through traffic and mines for 3s, double gauge from near misses',
         passiveKo: '공중 2단 점프, 좁은 골목 지름길 통과', passiveEn: 'Air double-jump, fits through alley shortcuts',
         statKo: '속도 ★★★  체력 ★★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★★  Agility ★★★★★'
       },
@@ -316,7 +316,7 @@
         this._ramRefund = false;
         if (perfect) {
           this.perfectT = 3.0;
-          FXPool.addFloatingText(app.lang === 'en' ? '⭐ PERFECT SKILL!' : '⭐ 퍼펙트 스킬!', '#fde047');
+          FXPool.addFloatingText(app.lang === 'en' ? '⭐ PERFECT SKILL!' : '⭐ 퍼펙트 기술!', '#fde047');
           FeelFX.flash = Math.max(FeelFX.flash, 0.25); FeelFX.flashColor.setHex(0xfde047);
           if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.8 });
         }
@@ -624,11 +624,11 @@
         const en = app.lang === 'en';
         const sk = MountSkills.def();
         switch (this.step) {
-          case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절하세요. 가속은 자동입니다.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿉니다.') };
-          case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
-          case 2: return { badge: touch ? '🔴🔴 ⏸' : 'SPACE ×2', msg: touch ? (en ? 'Double-tap 🔴 and hold to DASH (needs 30 BP, the ring).' : '🔴 두 번 누르고 유지하면 대시! (버튼 테두리가 30 BP 이상일 때)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
-          case 3: return { badge: touch ? '◀▶ + 🔴' : '←→ + SPACE', msg: touch ? (en ? `Skill ${sk.icon} ${sk.en}: hold ◀▶ together and tap 🔴!` : `스킬 ${sk.icon} ${sk.ko}: ◀▶를 함께 누른 채 🔴!`) : (en ? `Skill ${sk.icon} ${sk.en}: hold ← → together and tap SPACE!` : `스킬 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE!`) };
-          case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받으세요! 빠를수록 강하고, 경고(⚠️) 기술은 피하세요.' };
+          case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절해요. 가속은 자동이에요.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿔요.') };
+          case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프해요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프해요!') };
+          case 2: return { badge: touch ? '🔴🔴 ⏸' : 'SPACE ×2', msg: touch ? (en ? 'Double-tap 🔴 and hold to DASH (the ring is the gauge, needs 30).' : '🔴 두 번 누르고 유지하면 대시! (버튼 테두리 게이지가 30 이상일 때)') : (en ? 'Double-tap & hold SPACE to DASH (needs gauge 30).' : 'SPACE 를 두 번 누르고 유지하면 대시! (게이지 30 이상)') };
+          case 3: return { badge: touch ? '◀▶ + 🔴' : '←→ + SPACE', msg: touch ? (en ? `Skill ${sk.icon} ${sk.en}: hold ◀▶ together and tap 🔴!` : `기술 ${sk.icon} ${sk.ko}: ◀▶를 함께 누른 채 🔴!`) : (en ? `Skill ${sk.icon} ${sk.en}: hold ← → together and tap SPACE!` : `기술 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE!`) };
+          case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받아요! 빠를수록 강하고, 경고(⚠️) 기술은 피해요.' };
           default: return null;
         }
       },

@@ -8,7 +8,7 @@
     const TourStory = {
       LINES: {
         1: ['echo', 'First shard recovered! The Core reacted the moment you touched it.', '첫 번째 조각 회수! 조각에 손이 닿자마자 코어가 반응했어요.'],
-        2: ['echo', 'Two shards. Every monster you stop gives a city its landmark back.', '조각 두 개. 괴물을 멈출 때마다 도시의 상징물이 제자리로 돌아와요.'],
+        2: ['echo', 'Two shards. Every monster you stop gives a city its landmark back.', '조각 두 개. 몬스터를 멈출 때마다 도시의 상징물이 제자리로 돌아와요.'],
         4: ['echo', 'The shards grow colder the more of them we hold. Keep moving.', '조각이 모일수록 점점 차가워져요. 멈추지 말아요.'],
         5: ['titan', '...Little racer. Gather my shards if you like. They will lead you to me.', '...작은 레이서여. 내 조각을 모아 보아라. 결국 그 조각이 너를 내게 데려올 것이다.'],
         6: ['echo', "I couldn't trace that voice. Whatever it is, it knows about you now.", "그 목소리, 어디서 온 건지 추적이 안 돼요. 그게 뭐든 이제 당신을 알아요."],

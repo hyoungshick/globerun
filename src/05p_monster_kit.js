@@ -389,7 +389,7 @@
           const line = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
           line.rotation.x = -Math.PI / 2;
           cityWorldGroup.add(line); L.charge.line = line;
-          FXPool.addFloatingText(app.lang === 'en' ? '⚠️ CHARGE! Get out of the line' : '⚠️ 돌진! 붉은 선에서 피해요', '#f87171');
+          FXPool.addFloatingText(app.lang === 'en' ? '⚠️ CHARGE! Get out of the line' : '⚠️ 돌진! 빨간 선에서 피해요', '#f87171');
           SfxBank.play('lowboom_1', { gain: 0.45, rate: 0.8 });
         }
         const C = L.charge;

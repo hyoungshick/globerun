@@ -81,8 +81,8 @@
             this.marks.push({ mesh: ring, shell, x, z, r, t: 0, delay: 1.05 + i * 0.16 + (mv === 'throw' ? 0.3 : 0), fly: 0.6,
               sx: b.x, sy: (b.mesh.userData.sculptTop || 3) * 1.92, sz: b.z, kind: mv, hex: st.hex || 0xf97316, volley });
           }
-          FXPool.addFloatingText(mv === 'throw' ? (en ? '🚗 CAR TOSS! Leave the red circles' : '🚗 자동차 던지기! 붉은 원을 피해요')
-            : (en ? '🎯 INCOMING! Leave the red circles' : '🎯 포격! 붉은 원을 피해요'), '#fca5a5');
+          FXPool.addFloatingText(mv === 'throw' ? (en ? '🚗 CAR TOSS! Leave the red circles' : '🚗 자동차 던지기! 빨간 원을 피해요')
+            : (en ? '🎯 INCOMING! Leave the red circles' : '🎯 포격! 빨간 원을 피해요'), '#fca5a5');
           SfxBank.play('lowboom_1', { gain: 0.4, rate: 1.2 });
           L.moveT = 2.2;
         } else if (mv === 'dive') {

@@ -46,7 +46,7 @@
       },
 
       async signIn() {
-        if (!this.ready) { if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았습니다.'); return; }
+        if (!this.ready) { if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았어요.'); return; }
         const { authM, auth } = this.fb;
         const provider = new authM.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
@@ -209,7 +209,7 @@
         if (this.user) txt = (this.user.displayName || (en ? 'Player' : '플레이어')).split(' ')[0];
         if (this.state === 'loading') txt = en ? 'Cloud…' : '연결 중';
         if (lab) lab.textContent = `${icon} ${txt}`;
-        btn.title = this.user ? (en ? 'Signed in. Click to sign out.' : '로그인됨. 누르면 로그아웃합니다.') : (en ? 'Sign in with Google to keep your progress on every device.' : '구글로 로그인하면 어느 기기에서든 이어서 플레이할 수 있습니다.');
+        btn.title = this.user ? (en ? 'Signed in. Click to sign out.' : '로그인됨. 누르면 로그아웃해요.') : (en ? 'Sign in with Google to keep your progress on every device.' : '구글로 로그인하면 어느 기기에서든 이어서 플레이할 수 있어요.');
       },
 
       onButton() {
@@ -219,7 +219,7 @@
           // Second tap within 3 s signs out (no blocking browser dialog).
           if (this._outArmed && performance.now() - this._outArmed < 3000) { this._outArmed = 0; this.signOut(); return; }
           this._outArmed = performance.now();
-          this._toast(en ? 'Tap again to sign out. Progress stays on this device.' : '한 번 더 누르면 로그아웃합니다. 이 기기의 기록은 그대로 남습니다.');
+          this._toast(en ? 'Tap again to sign out. Progress stays on this device.' : '한 번 더 누르면 로그아웃해요. 이 기기의 기록은 그대로 남아요.');
         } else this.signIn();
       }
     };

@@ -10,7 +10,7 @@
     // =====================================================================================
     const CityEvents = {
       DEFS: {
-        'seoul-gwanghwamun': { kind: 'volley', color: 0xf97316, ko: '🏹 신기전 화살비!', en: '🏹 FIRE-ARROW RAIN!', subKo: '붉은 원을 피해요', subEn: 'Stay out of the red circles' },
+        'seoul-gwanghwamun': { kind: 'volley', color: 0xf97316, ko: '🏹 신기전 화살비!', en: '🏹 FIRE-ARROW RAIN!', subKo: '빨간 원을 피해요', subEn: 'Stay out of the red circles' },
         'busan-haeundae': { kind: 'crosswind', dir: 1, ko: '🌊 해풍 돌풍!', en: '🌊 SEA GALE!', subKo: '바람에 밀려요, 반대로 조향', subEn: 'The wind pushes you, steer against it' },
         'tokyo-minato': { kind: 'blackout', ko: '🌃 도쿄 대정전!', en: '🌃 TOKYO BLACKOUT!', subKo: '몬스터의 눈빛을 쫓아요', subEn: 'Follow the glowing eyes' },
         'shanghai-bund': { kind: 'volley', color: 0xf43f5e, rainbow: true, ko: '🎆 와이탄 불꽃놀이!', en: '🎆 BUND FIREWORKS!', subKo: '떨어지는 불꽃을 피해요', subEn: 'Dodge the falling fireworks' },

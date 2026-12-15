@@ -356,7 +356,7 @@
         const clearedMark = app.clearedRegions[c.id] ? ' ' + starText(Math.max(1, (app.cityStars || {})[c.id] || 1)) : '';
         return `
         <button type="button" data-city-id="${c.id}"
-                data-tip-ko="${c.flag} ${c.name}${again ? ' (정복 완료, 다시 도전해 별을 올릴 수 있어요)' : ' 클릭하여 선택'}"
+                data-tip-ko="${c.flag} ${c.name}${again ? ' (정복 완료, 다시 도전해 별을 올릴 수 있어요)' : ' 눌러서 선택'}"
                 data-tip-en="${c.flag} ${c.nameEn || c.name}${again ? ' (Conquered: play again for more stars)' : ' Click to select'}"
                 class="city-chip ${locked ? 'chip-locked' : ''} ${app.activeCity && app.activeCity.id === c.id ? 'active' : ''} rounded-xl px-2.5 py-1 text-xs font-black shrink-0">
           ${c.flag} ${getCityShortName(c)}${clearedMark}
@@ -442,7 +442,7 @@
       const bpTxt = document.getElementById('hudBoostPointText');
       if (bpTxt) {
         if (isSuperDash) {
-          bpTxt.textContent = `🌌 SUPER DASH (${Math.ceil(bp)} BP)`;
+          bpTxt.textContent = `🌌 SUPER DASH (${Math.ceil(bp)})`;
           bpTxt.className = 'font-arcade text-[10px] text-fuchsia-700 tabular-nums';
         } else if (isMaxReady) {
           bpTxt.textContent = '🔥 100 MAX! SUPER READY!';
@@ -451,7 +451,7 @@
           bpTxt.textContent = `${Math.floor(bp)} / 100 (MIN 30)`;
           bpTxt.className = 'font-arcade text-[10px] text-amber-700 tabular-nums';
         } else {
-          bpTxt.textContent = `${Math.floor(bp)} / 100 BP`;
+          bpTxt.textContent = `${Math.floor(bp)} / 100`;
           bpTxt.className = 'font-arcade text-[10px] text-sky-800 tabular-nums';
         }
       }
@@ -704,7 +704,7 @@
       }
       let ask = document.getElementById('resRetryAsk');
       if (!ask) { ask = document.createElement('div'); ask.id = 'resRetryAsk'; const row = rb && rb.parentElement; if (row) row.parentElement.insertBefore(ask, row); }
-      ask.textContent = won ? '' : (app.lang === 'en' ? 'Try again?' : '다시 도전하겠습니까?');
+      ask.textContent = won ? '' : (app.lang === 'en' ? 'Try again?' : '다시 도전할까요?');
       ask.classList.toggle('hidden', !!won);
       const rules = document.getElementById('resStarRules');
       if (rules) {
@@ -1105,7 +1105,7 @@
         if (typeof RearMirror !== 'undefined') RearMirror.hide();
         BonusRunner._hud(false);
         TimeUpFX.start(() => { if (BonusRunner.active) BonusRunner.finish(false); }, 'ko',
-          en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나자!');
+          en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나요!');
         return;
       }
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
@@ -1188,8 +1188,8 @@
         const b = world.boss, hpPct = b ? Math.round(b.hp / Math.max(1, b.maxHp) * 100) : 0;
         const close = hpPct <= 30;
         const sub = subText ? subText : ko
-          ? (en ? (close ? `So close! Only ${hpPct}% left on the monster` : `The monster still has ${hpPct}%. Again!`) : (close ? `아깝다! 몬스터 체력 ${hpPct}%만 남았어요` : `몬스터 체력 ${hpPct}%. 다시 붙어보자!`))
-          : (en ? (close ? `So close! The monster escaped with ${hpPct}%` : `The monster got away with ${hpPct}% left...`) : (close ? `아깝다! 몬스터가 체력 ${hpPct}%로 겨우 도망쳤어요` : `몬스터가 체력 ${hpPct}%를 남기고 달아났습니다...`));
+          ? (en ? (close ? `So close! Only ${hpPct}% left on the monster` : `The monster still has ${hpPct}%. Again!`) : (close ? `아깝다! 몬스터 체력 ${hpPct}%만 남았어요` : `몬스터 체력 ${hpPct}%. 다시 붙어 봐요!`))
+          : (en ? (close ? `So close! The monster escaped with ${hpPct}%` : `The monster got away with ${hpPct}% left...`) : (close ? `아깝다! 몬스터가 체력 ${hpPct}%로 겨우 도망쳤어요` : `몬스터가 체력 ${hpPct}%를 남기고 달아났어요...`));
         el.innerHTML = `<div class="tu-word">${ko ? 'K.O.' : 'TIME UP'}</div><div class="tu-sub">${sub}</div>`;
         el.className = ''; void el.offsetWidth; el.classList.add('tu-show');
         if (ko) el.classList.add('tu-ko');
@@ -1402,7 +1402,7 @@
       const must = SpecialStages.mandatory();
       if (!allowProgrammatic && must && city.id !== must.id) {
         SoundStudio.playBoostEmptyClick && SoundStudio.playBoostEmptyClick();
-        if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `${must.flag} ${getCityDisplayName(must)} comes first!` : `${must.flag} ${getCityDisplayName(must)}부터 통과해야 합니다!`);
+        if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `${must.flag} ${getCityDisplayName(must)} comes first!` : `${must.flag} ${getCityDisplayName(must)}부터 통과해야 해요!`);
         city = must;
       }
       if (allowProgrammatic && isCityDone(city) && app.mode === 'globe') city = firstOpenCity();
@@ -1558,7 +1558,7 @@
       if (typeof Parts === 'undefined' || !Parts.open()) { pr.innerHTML = ''; return; }
       const star = (n, max) => '●'.repeat(n) + '○'.repeat(max - n);
       pr.innerHTML = `<span>🔥${star(Parts.lv('engine'), 3)}</span><span>🛡️${star(Parts.lv('body'), 3)}</span><span>🔱${star(Parts.lv('ram'), 3)}</span><span>💠${star(Parts.core(app.mountId), 2)}</span>` +
-        `<button type="button" class="gold-btn rounded-full px-2 py-0.5 text-[11px] font-arcade">🔧 ${en ? 'UPGRADE' : '파츠 강화'}</button>`;
+        `<button type="button" class="gold-btn rounded-full px-2 py-0.5 text-[11px] font-arcade">🔧 ${en ? 'UPGRADE' : '부품 강화'}</button>`;
     }
 
     function pickMount(mId, playSfx) {
@@ -1886,7 +1886,7 @@
         ctx.fillStyle = '#67e8f9';
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 4;
-        const slowMsg = app.lang === 'en' ? '⏱️ REFLEX SLOW-MO — STEER TO DODGE!' : '⏱️ 리플렉스 슬로우 — 좌우로 회피하세요!';
+        const slowMsg = app.lang === 'en' ? '⏱️ SLOW-MO! STEER TO DODGE' : '⏱️ 슬로모션! 좌우로 피해요';
         ctx.strokeText(slowMsg, cw.width * 0.5, cw.height * 0.22);
         ctx.fillText(slowMsg, cw.width * 0.5, cw.height * 0.22);
         ctx.restore();
@@ -4097,7 +4097,7 @@
           <b>${start ? (en ? 'The 3D graphics could not start' : '3D 그래픽을 시작하지 못했어요') : (en ? 'The graphics stopped' : '그래픽이 멈췄어요')}</b>
           <p>${start
             ? (en ? 'This game needs WebGL. Check that hardware acceleration is on in your browser settings, close other heavy tabs or apps, or try a recent Chrome, Edge or Safari.' : '이 게임은 WebGL이 필요해요. 브라우저 설정에서 하드웨어 가속이 켜져 있는지 확인하고, 무거운 탭이나 앱을 닫거나, 최신 Chrome, Edge, Safari에서 열어 보세요.')
-            : (en ? 'The device took the graphics away, usually because memory ran short. Your progress is saved.' : '기기가 그래픽 연결을 끊었어요. 대개 메모리가 부족할 때 생깁니다. 진행 상황은 저장되어 있어요.')}</p>
+            : (en ? 'The device took the graphics away, usually because memory ran short. Your progress is saved.' : '기기가 그래픽 연결을 끊었어요. 대개 메모리가 부족할 때 생겨요. 진행 상황은 저장되어 있어요.')}</p>
           <button type="button" class="gt-btn">${en ? 'Try again' : '다시 시도'}</button></div>`;
         el.querySelector('.gt-btn').addEventListener('click', () => location.reload());
         el.classList.add('on');

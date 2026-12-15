@@ -17,13 +17,13 @@
           "id": "op3",
           "sp": "narrator",
           "en": "Wherever it landed, the city's own landmarks turned into monsters.",
-          "ko": "빛이 닿은 도시마다 상징물이 괴물로 변해 거리를 부수기 시작했다."
+          "ko": "빛이 닿은 도시마다 상징물이 몬스터로 변해 거리를 부수기 시작했다."
         },
         {
           "id": "op4",
           "sp": "echo",
           "en": "Racer, this is Echo. Every monster carries a shard of the Core. Chase them down and bring the shards home!",
-          "ko": "레이서, 여기는 에코예요. 괴물마다 코어 조각이 들어 있어요. 쫓아가서 조각을 되찾아 와요!"
+          "ko": "레이서, 여기는 에코예요. 몬스터마다 코어 조각이 들어 있어요. 쫓아가서 조각을 되찾아 와요!"
         }
       ],
       "rings": [
@@ -51,7 +51,7 @@
           "id": "gp1",
           "sp": "narrator",
           "en": "Freed from the Core, the defeated monsters were not done yet.",
-          "ko": "코어에서 풀려난 괴물들은 아직 승부가 끝나지 않았다고 했다."
+          "ko": "코어에서 풀려난 몬스터들은 아직 승부가 끝나지 않았다고 했다."
         },
         {
           "id": "gp2",

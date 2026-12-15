@@ -661,7 +661,7 @@
         this.car.scale.setScalar(1); this.car.rotation.set(0, b.yaw, 0); this.car.position.set(b.x, 0.04, b.z);
         this.pull = null;
         this.cv = 0; this.cvx = 0; this.cvz = 0; this.mineCd = 2.2; this.turnCd = 4.5; this.wp = null; this.state = 'flee';
-        this._tip('🚗 빙하의 심장을 쫓아 들이받아라!', '🚗 Chase the Heart and ram it!', 2.6);
+        this._tip('🚗 빙하의 심장을 쫓아가 들이받아요!', '🚗 Chase the Heart and ram it!', 2.6);
         HQVoice.say('duel_core', { prio: 2, cd: 0, maxDelay: 1500 });
         b.finalPhase = 3; b.isTransformed = true;
         // Thrown clear by the blast, facing it, a moment of safety, and straight back in.
@@ -734,12 +734,12 @@
 
       // [ko hit text, en hit text, ko tip, en tip]: what hit you and how to avoid it next time.
       CAUSE: {
-        charge: ['💥 돌진에 맞았다!', '💥 Hit by the charge!', '빨간 선이 보이면 옆으로 비켜라', 'Red line: steer off it'],
-        spikes: ['💥 얼음 가시에 맞았다!', '💥 Hit by ice spikes!', '빨간 원이 차기 전에 빠져나가라', 'Leave a red circle before it fills'],
-        ring: ['🥶 충격파에 얼었다!', '🥶 Caught by the shockwave!', '퍼지는 고리는 점프나 구르기로 넘어라', 'Jump or roll over the ring'],
-        beam: ['💥 냉기 광선에 맞았다!', '💥 Hit by the frost beam!', '광선이 도는 방향 반대로 달려라', 'Drive against the sweep'],
-        mine: ['💥 얼음 지뢰를 밟았다!', '💥 You hit an ice mine!', '깜빡이는 지뢰는 피해서 달려라', 'Steer round the blinking mines'],
-        ram: ['💥 정면으로 들이받혔다!', '💥 Rammed head-on!', '돌진하는 차 정면에 서지 마라', 'Get out of its way when it turns']
+        charge: ['💥 돌진에 맞았다!', '💥 Hit by the charge!', '빨간 선이 보이면 옆으로 비켜요', 'Red line: steer off it'],
+        spikes: ['💥 얼음 가시에 맞았다!', '💥 Hit by ice spikes!', '빨간 원이 차기 전에 빠져나가요', 'Leave a red circle before it fills'],
+        ring: ['🥶 충격파에 얼었다!', '🥶 Caught by the shockwave!', '퍼지는 고리는 점프나 구르기로 넘어요', 'Jump or roll over the ring'],
+        beam: ['💥 냉기 광선에 맞았다!', '💥 Hit by the frost beam!', '광선이 도는 방향 반대로 달려요', 'Drive against the sweep'],
+        mine: ['💥 얼음 지뢰를 밟았다!', '💥 You hit an ice mine!', '깜빡이는 지뢰는 피해서 달려요', 'Steer round the blinking mines'],
+        ram: ['💥 정면으로 들이받혔다!', '💥 Rammed head-on!', '돌진하는 차 정면에 서지 마요', 'Get out of its way when it turns']
       },
       // A big instruction in the middle of the screen while an attack is coming (kind: warn or hit).
       _tip(ko, en, sec, kind) {
@@ -784,14 +784,14 @@
           this.state = 'beamAim'; this.st = 1.0;
           this.beamYaw = Math.atan2(app.px - b.x, app.pz - b.z);
           this._beamShow(true);
-          this._tip('⚡ 광선 반대 방향으로 달려라!', '⚡ Drive against the beam!', 2.2);
+          this._tip('⚡ 광선 반대 방향으로 달려요!', '⚡ Drive against the beam!', 2.2);
           HQVoice.say('duel_beam', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('laser_1', { gain: 0.5, rate: 0.5 });
         } else if (kind === 'rain') {
           this._castRain(this.enraged ? 13 : 10);
           this.state = 'cast'; this.st = 0.9;
           if (b.life) b.life.squashV += 6;
-          this._tip('☄️ 빨간 원을 피해 계속 달려라!', '☄️ Keep moving, avoid the red circles!', 2.0);
+          this._tip('☄️ 빨간 원을 피해 계속 달려요!', '☄️ Keep moving, avoid the red circles!', 2.0);
           HQVoice.say('duel_rain', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 });
         }
@@ -981,7 +981,7 @@
               else {
                 // A miss leaves it sliding on the ice with its guard down.
                 this.state = 'recover'; this.st = this.lungeHit ? 0.9 : 2.0; this.openBonus = !this.lungeHit;
-                if (!this.lungeHit) { this._say('💫 빗나갔다! 빈틈이다, 지금!', '💫 MISSED! It is open, strike now!', '#fde047'); HQVoice.say('duel_open', { prio: 2, cd: 6000 }); }
+                if (!this.lungeHit) { this._say('💫 빗나갔어요! 빈틈이에요, 지금!', '💫 MISSED! It is open, strike now!', '#fde047'); HQVoice.say('duel_open', { prio: 2, cd: 6000 }); }
               }
             }
           } else if (this.state === 'slamUp') {
@@ -1025,7 +1025,7 @@
               // Spent: it has to gather itself.
               this._beamShow(false, true);
               this.state = 'recover'; this.st = 1.6; this.openBonus = true;
-              this._say('💫 숨을 고른다! 지금 들이받아라', '💫 It is spent! Ram it now', '#fde047');
+              this._say('💫 숨을 고르고 있어요! 지금 들이받아요', '💫 It is spent! Ram it now', '#fde047');
               HQVoice.say('duel_spent', { prio: 2, cd: 6000, maxDelay: 800 });
             }
           } else if (this.state === 'recover') {
@@ -1181,7 +1181,7 @@
               this.state = 'spin'; this.st = 0.85; this.lungeHit = false;
               if (!this.aimLine) this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
               this.aimLine.scale.x = this._carDim.hw * 2.4; cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
-              this._tip('⬅ 돌아서 돌진한다! 빨간 선에서 비켜라 ➡', '⬅ It turns to charge! Off the red line ➡', 1.4);
+              this._tip('⬅ 돌아서 돌진해요! 빨간 선에서 비켜요 ➡', '⬅ It turns to charge! Off the red line ➡', 1.4);
               HQVoice.say('duel_turn', { prio: 1, cd: 9000 });
               if (typeof SfxBank !== 'undefined') SfxBank.play('laser_0', { gain: 0.4, rate: 0.6 });
             }
@@ -1204,7 +1204,7 @@
               this.turnCd = (this.enraged ? 3.0 : 3.9) + Math.random() * 1.3;
               if (!this.lungeHit) {
                 this.state = 'recover'; this.st = 1.7; this.openBonus = true;
-                this._say('💫 빗나갔다! 빈틈이다, 지금!', '💫 MISSED! It is open, strike now!', '#fde047');
+                this._say('💫 빗나갔어요! 빈틈이에요, 지금!', '💫 MISSED! It is open, strike now!', '#fde047');
                 HQVoice.say('duel_open', { prio: 2, cd: 6000 });
               } else this.state = 'flee';
             }
@@ -1254,7 +1254,7 @@
         }
         this.aimLine.scale.x = this._dims(b).hw * 1.5;
         cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
-        this._tip('⬅ 빨간 선에서 옆으로 비켜라 ➡', '⬅ Steer off the red line ➡', 1.4);
+        this._tip('⬅ 빨간 선에서 옆으로 비켜요 ➡', '⬅ Steer off the red line ➡', 1.4);
         HQVoice.say('duel_charge', { prio: 1, cd: 10000 });
         if (b.life) b.life.squashV += 7;
       },

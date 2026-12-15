@@ -53,15 +53,15 @@ html = html.replace(
 );
 
 const pwaHead = `
-  <meta name="description" content="GlobeRun — 전 세계 17개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
+  <meta name="description" content="GlobeRun: 실제 지도로 만든 세계 15개 도시에서 몬스터를 쫓아가 들이받는 3D 추격 레이싱 (HERSOFT)">
   <meta name="theme-color" content="#061428">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="GlobeRun">
   <meta name="mobile-web-app-capable" content="yes">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="GlobeRun — 3D World Monster Chase | HERSOFT">
-  <meta property="og:description" content="서울·도쿄·상하이·파리·케이프타운·리우 등 17개 월드 스테이지에서 펼쳐지는 3D 몬스터 추격 레이싱!">
+  <meta property="og:title" content="GlobeRun: Monster Chase Racing | HERSOFT">
+  <meta property="og:description" content="서울, 도쿄, 파리, 런던 등 세계 15개 도시에서 펼쳐지는 3D 몬스터 추격 레이싱!">
   <meta property="og:image" content="./icons/og-banner.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">

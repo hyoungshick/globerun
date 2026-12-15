@@ -936,7 +936,7 @@
         if (!isMaxSuper && app.boostGauge < 30) {
           this.holdDashActive = false;
           SoundStudio.playBoostEmptyClick();
-          FXPool.addFloatingText(app.lang === 'en' ? '⚡ NEED 30 BP!' : '⚡ 부스트 포인트 부족! (30 BP)', '#fca5a5');
+          FXPool.addFloatingText(app.lang === 'en' ? '⚡ GAUGE TOO LOW! (NEED 30)' : '⚡ 게이지 부족! (30 필요)', '#fca5a5');
           return;
         }
 
@@ -981,7 +981,7 @@
           FeelFX.boostStart(false);
           if (app.mountId === 'dino') this.triggerDinoUltrasonicRoar();
           FXPool.spawnShockwave(app.px, Math.max(0.2, app.py), app.pz, 0x38bdf8, 5.8);
-          FXPool.addFloatingText('💨 DASH! (-BP)', '#38bdf8');
+          FXPool.addFloatingText((app.lang === 'en' ? '💨 DASH!' : '💨 대시!'), '#38bdf8');
         }
       },
 
@@ -1247,7 +1247,7 @@
               }
 
               app.hitCombo = Math.min(6, (app.hitCombo || 0) + 1);
-              finalDmg = Math.round(finalDmg * RamCombo.onHit() * (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)) * Parts.ramMult());
+              finalDmg = Math.round(finalDmg * RamCombo.onHit() * (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)) * Parts.ramMult() * (mount.ramMult || 1));
               MountSkills.onBossRam();
               finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               // Last-seconds comeback: a clean ram into the monster's rear can roll a CRITICAL.
@@ -1454,7 +1454,7 @@
             if (Parts.core('bike') >= 2 && app.mountId === 'bike' && ac._ghostBpAt !== MountSkills.weaveId) {
               ac._ghostBpAt = MountSkills.weaveId;
               app.boostGauge = Math.min(100, app.boostGauge + 8);
-              FXPool.addFloatingText('👻 +BP', '#67e8f9');
+              FXPool.addFloatingText((app.lang === 'en' ? '👻 +GAUGE' : '👻 게이지 +'), '#67e8f9');
             }
             continue;
           }
@@ -1672,7 +1672,7 @@
                   app.boostGauge = Math.min(100, app.boostGauge + 26);
                   app.boostRechargeDelay = 0;  // gauge only: the player decides when to dash
                   SoundStudio.playFemalePraise('boost');
-                  FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
+                  FXPool.addFloatingText(app.boostGauge >= 99.5 ? (app.lang === 'en' ? '🎁 GAUGE MAX!' : '🎁 게이지 MAX!') : (app.lang === 'en' ? '🎁 GAUGE +26' : '🎁 게이지 +26'), '#38bdf8');
                 } else if (rolledKind === 'time') {
                   app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
                   HQVoice.say('time_bonus', { prio: 1, cd: 4000 });

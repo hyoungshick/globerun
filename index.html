@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>GlobeRun — WORLD COMBAT RACER</title>
+  <title>GlobeRun: Monster Chase Racing</title>
   <link rel="stylesheet" href="./vendor/tailwind.css" />
   <link rel="stylesheet" href="./vendor/fonts.css" />
   <script src="./firebase-config.js"></script>
@@ -997,15 +997,15 @@
 
 </style>
 
-  <meta name="description" content="GlobeRun — 전 세계 17개 명소를 질주하며 거대 빌런 몬스터카를 추격·격파하는 3D 아케이드 레이싱 액션 (HERSOFT · Hyoungshick Kim)">
+  <meta name="description" content="GlobeRun: 실제 지도로 만든 세계 15개 도시에서 몬스터를 쫓아가 들이받는 3D 추격 레이싱 (HERSOFT)">
   <meta name="theme-color" content="#061428">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="GlobeRun">
   <meta name="mobile-web-app-capable" content="yes">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="GlobeRun — 3D World Monster Chase | HERSOFT">
-  <meta property="og:description" content="서울·도쿄·상하이·파리·케이프타운·리우 등 17개 월드 스테이지에서 펼쳐지는 3D 몬스터 추격 레이싱!">
+  <meta property="og:title" content="GlobeRun: Monster Chase Racing | HERSOFT">
+  <meta property="og:description" content="서울, 도쿄, 파리, 런던 등 세계 15개 도시에서 펼쳐지는 3D 몬스터 추격 레이싱!">
   <meta property="og:image" content="./icons/og-banner.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
@@ -1032,8 +1032,8 @@
     <!-- Top Bar: Brand Crest + [한국어|EN] + City Search + BGM & Options Only! -->
     <div class="flex flex-wrap items-center justify-between gap-2 max-w-6xl w-full mx-auto pointer-events-auto">
       <div class="tan-panel rounded-2xl overflow-hidden flex items-center pr-4"
-           data-tip-ko="지구본을 드래그하거나 도시 핀을 클릭해 추격전을 펼칠 도시를 선택하세요"
-           data-tip-en="Drag the 3D globe or click any city lever pin to choose your arena">
+           data-tip-ko="지구본을 돌리거나 도시 핀을 눌러 추격할 도시를 골라요"
+           data-tip-en="Drag the globe or tap a city pin to choose a city">
         <div class="red-ribbon px-3.5 py-2 rounded-r-xl flex items-center gap-2">
           <span class="text-xl icon-pop">🌍</span>
           <span class="font-arcade text-lg sm:text-xl tracking-wider">GLOBERUN</span>
@@ -1053,7 +1053,7 @@
 
         <!-- Clean City Search (Unexplained API buttons removed!) -->
         <button id="worldTourProgressBtn" type="button" class="wood-subslot rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade text-amber-200 border border-amber-400/50 hover:brightness-110 transition"
-                data-tip-ko="코어 조각: 도시의 괴물을 쓰러뜨릴 때마다 하나씩 모여요."
+                data-tip-ko="코어 조각: 도시의 몬스터를 쓰러뜨릴 때마다 하나씩 모여요."
                 data-tip-en="Core shards: one from every monster you take down.">
           <span class="icon-pop">💠</span>
           <span id="worldTourCountText">0 / 15</span>
@@ -1069,13 +1069,13 @@
           <span class="icon-pop">🎯</span><span id="lobbyTrainingLabel" class="ml-1">기술 트레이닝</span>
         </button>
         <button id="lobbyBgmBtn" type="button" class="wood-round-btn w-9 h-9 rounded-full flex items-center justify-center text-sm"
-                data-tip-ko="제미나이 AI 작곡 격투 레이싱 배경음악 켜기/끄기"
-                data-tip-en="Toggle Gemini AI combat-racing BGM">
+                data-tip-ko="배경음악 켜기/끄기"
+                data-tip-en="Music on / off">
           <span id="lobbyBgmIcon" class="icon-pop">🎵</span>
         </button>
         <button id="lobbyOptionsBtn" type="button" class="wood-round-btn w-9 h-9 rounded-full flex items-center justify-center text-sm"
-                data-tip-ko="사운드 및 언어 옵션 열기"
-                data-tip-en="Open Sound & Language Options">
+                data-tip-ko="옵션 열기"
+                data-tip-en="Open options">
           <span class="icon-pop">⚙️</span>
         </button>
       </div>
@@ -1087,7 +1087,7 @@
         <div class="hazard-strip h-3 w-full"></div>
         <div class="px-4 pt-2.5 pb-3.5">
           <div class="red-ribbon rounded-xl px-3 py-1 flex items-center justify-between">
-            <span class="font-arcade text-xs flex items-center gap-1">💀 <span id="uiBossCardRibbon">VILLAIN</span></span>
+            <span class="font-arcade text-xs flex items-center gap-1">💀 <span id="uiBossCardRibbon">MONSTER</span></span>
             <span id="selectedCoordsText" class="text-[10px] font-extrabold opacity-90 tabular-nums">37.5°N 126.9°E</span>
           </div>
 
@@ -1101,24 +1101,24 @@
             </div>
           </div>
           <div id="lobbyCityBgmBadge" class="mt-1 px-2.5 py-0.5 rounded-full bg-[#0a1134]/85 border border-amber-300/50 text-[10px] font-bold text-amber-200 truncate"
-               data-tip-ko="제미나이(Lyria)가 도시별 분위기에 맞춰 생성한 전용 BGM 테마입니다"
-               data-tip-en="Custom city-atmosphere BGM generated by Gemini Lyria">
-            🎵 GEMINI BGM · 네오 서울 사이버 신스
+               data-tip-ko="도시마다 다른 전용 배경음악이에요"
+               data-tip-en="Each city has its own soundtrack">
+            🎵
           </div>
 
           <!-- Boss Visual Badge + Pure GUI Stat Bars with Hover Tooltips -->
           <div class="mt-2 wood-subslot rounded-2xl p-2.5 text-amber-50"
-               data-tip-ko="도심을 난폭하게 질주하는 빌런 몬스터 차량입니다. 제한시간 내에 몸통 박치기로 격파하세요!"
-               data-tip-en="City Villain Monster! Hunt it down and smash its armor to zero before time runs out!">
+               data-tip-ko="도시를 부수며 달아나는 몬스터예요. 시간 안에 들이받아 격파해요!"
+               data-tip-en="This city's monster. Chase it down and ram its HP to zero before time runs out!">
             <div class="flex items-center gap-2.5">
               <div id="lobbyBossEmoji" class="w-11 h-11 rounded-xl bg-amber-500/25 border-2 border-amber-300/65 flex items-center justify-center text-3xl shrink-0">🚘</div>
               <div class="min-w-0 flex-1">
                 <div id="lobbyBossName" class="font-ko-title text-sm text-amber-100 truncate">골드 사이버 리무진</div>
-                <div class="mt-1 flex items-center gap-1.5" data-tip-ko="⚡ 빌런 도주 및 대쉬 속도" data-tip-en="⚡ Villain escape & dash speed">
+                <div class="mt-1 flex items-center gap-1.5" data-tip-ko="⚡ 몬스터 속도" data-tip-en="⚡ Monster speed">
                   <span class="text-[11px] icon-pop">⚡</span>
                   <div class="bar-trough h-2.5 flex-1"><div id="lobbyBossSpdBar" class="h-full bar-fill-blue" style="width:88%"></div></div>
                 </div>
-                <div class="mt-1 flex items-center gap-1.5" data-tip-ko="🛡️ 빌런 차체 장갑 내구도" data-tip-en="🛡️ Villain armor durability">
+                <div class="mt-1 flex items-center gap-1.5" data-tip-ko="🛡️ 몬스터 체력" data-tip-en="🛡️ Monster HP">
                   <span class="text-[11px] icon-pop">🛡️</span>
                   <div class="bar-trough h-2.5 flex-1"><div id="lobbyBossArmBar" class="h-full bar-fill-crimson" style="width:84%"></div></div>
                 </div>
@@ -1148,7 +1148,7 @@
         <button id="cityScrollRightBtn" type="button" data-tip-ko="싱가포르·두바이·카이로·리우·시드니 등 세계 명소 보기" data-tip-en="More global regions (Singapore, Dubai, Cairo, Rio, Sydney...)" class="gold-btn rounded-xl w-7 h-7 flex items-center justify-center text-xs shrink-0">▶</button>
       </div>
       <div id="randomTourLockedBanner" class="hidden rounded-2xl px-3.5 py-1.5 bg-[#0a1134]/90 border-2 border-amber-400/80 text-amber-200 text-xs font-black flex items-center justify-between gap-2 shadow-md">
-        <span id="randomTourLockedText" class="truncate">🎲 랜덤 월드투어 진행 중 — 다음 목적지가 자동 선택되었습니다!</span>
+        <span id="randomTourLockedText" class="truncate">다음 도시가 정해졌어요</span>
         <span class="px-2 py-0.5 rounded-lg bg-amber-400/20 border border-amber-300/60 text-[10px] font-arcade text-amber-300 shrink-0">AUTO RANDOM</span>
       </div>
 
@@ -1196,7 +1196,7 @@
         </button>
 
         <button id="pickMount-dino" data-mount="dino" type="button" class="mount-choice rounded-2xl p-2 flex flex-col justify-between"
-                data-tip-ko="🦖 벨로시 공룡 (❤️×4): 초고도 점프 · 대쉬 시 주변 차량을 날려버리는 초음파 포효!"
+                data-tip-ko="🦖 벨로시 공룡 (❤️×4): 초고도 점프 · 대시 시 주변 차량을 날려버리는 초음파 포효!"
                 data-tip-en="🦖 Raptor Dino (❤️×4): 4 Hearts · High Vault Jump · Ultrasonic Roar!">
           <div class="flex items-center justify-between">
             <span class="text-2xl sm:text-3xl icon-pop">🦖</span>
@@ -1211,7 +1211,7 @@
 
         <!-- Star garage: next to START, where you get ready for the next run -->
         <button id="garageBtn" type="button" class="garage-btn gold-btn rounded-2xl px-3 py-2 flex flex-col items-center justify-center gap-0.5"
-                data-tip-ko="별로 파츠를 사서 탈것을 강화해요" data-tip-en="Spend stars on parts for your mounts">
+                data-tip-ko="별로 부품를 사서 탈것을 강화해요" data-tip-en="Spend stars on parts for your mounts">
           <span class="text-xl leading-none icon-pop">🔧</span>
           <span class="font-arcade text-xs leading-none" data-en="GARAGE" data-ko="정비소">정비소</span>
           <span class="garage-stars text-[10px] font-black leading-none">⭐ <b id="shopStarText">0</b></span>
@@ -1219,8 +1219,8 @@
 
         <!-- Luxurious Metallic-Gold & Royal-Emerald START Crest Button -->
         <button id="launchOpenWorldBtn" type="button" class="luxury-start-btn rounded-2xl px-3 py-2 flex flex-col items-center justify-center gap-1"
-                data-tip-ko="선택한 도시로 출격해 난폭한 몬스터 빌런을 추격합니다!"
-                data-tip-en="Launch into the city and hunt down the Villain Monster!">
+                data-tip-ko="고른 도시로 출격해 몬스터를 추격해요!"
+                data-tip-en="Launch into the city and chase down its monster!">
           <div class="w-9 h-9 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 border-2 border-white shadow-md flex items-center justify-center">
             <svg viewBox="0 0 24 24" class="w-5 h-5 fill-emerald-950 ml-0.5"><polygon points="6,4 20,12 6,20"/></svg>
           </div>
@@ -1244,7 +1244,7 @@
     <!-- Cinema Letterbox Top Bar -->
     <div class="bg-gradient-to-b from-black/85 via-black/55 to-transparent pt-3 pb-6 px-5 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <span id="introActBadge" class="red-ribbon px-3 py-1 rounded-lg font-arcade text-xs tracking-wider">🚨 VILLAIN RAMPAGE</span>
+        <span id="introActBadge" class="red-ribbon px-3 py-1 rounded-lg font-arcade text-xs tracking-wider">🚨 MONSTER RAMPAGE</span>
         <span id="introCityBadge" class="font-arcade text-xs text-amber-300">🇰🇷 SEOUL</span>
       </div>
       <button id="introSkipBtn" type="button" class="pointer-events-auto gold-btn rounded-full px-4 py-1 font-arcade text-xs"><span class="kb-only">[SPACE] </span>SKIP ▶</button>
@@ -1288,7 +1288,7 @@
           <div id="shopMountRow" class="shop-mounts"></div>
         </div>
         <div class="shop-right">
-          <div class="shop-sec" data-en="SHARED PARTS · every mount" data-ko="공용 파츠 · 모든 탈것에 장착">공용 파츠 · 모든 탈것에 장착</div>
+          <div class="shop-sec" data-en="SHARED PARTS · every mount" data-ko="공용 부품 · 모든 탈것에 장착">공용 부품 · 모든 탈것에 장착</div>
           <div id="shopSlots"></div>
           <div class="shop-sec" id="shopCoreTitle"></div>
           <div id="shopCore"></div>
@@ -1375,8 +1375,8 @@
     <div id="hudSpeedMini"><b id="hudSpeedMiniNum">0</b><i>km/h</i></div>
     <!-- TOP-LEFT: PROMINENT MONSTER HP GAUGE + RED COMPASS ARROW -->
     <div id="hudBossCard" class="fixed top-3 left-3 sm:top-4 sm:left-4 tan-panel rounded-2xl px-3.5 py-2.5 flex items-center gap-3 pointer-events-auto shadow-2xl"
-         data-tip-ko="상대 몬스터 체력 게이지! 슈퍼 대쉬(MAX BP)로 충돌하면 2배 데미지를 입힙니다!"
-         data-tip-en="Monster HP Gauge! Smash with SUPER DASH (MAX BP) for 2X Double Damage!">
+         data-tip-ko="몬스터 체력이에요. 게이지 MAX 대시로 들이받으면 피해가 두 배예요."
+         data-tip-en="Monster HP. A dash on a full gauge deals double damage.">
       <div class="relative w-12 h-12 rounded-full wood-subslot flex items-center justify-center shrink-0">
         <svg id="hudRedCompassSvg" viewBox="0 0 64 64" class="w-9 h-9 drop-shadow-[0_2px_6px_rgba(239,68,68,0.95)]">
           <polygon points="32,4 56,34 41,34 41,58 23,58 23,34 8,34" fill="#ef4444" stroke="#fff8eb" stroke-width="4" stroke-linejoin="round" />
@@ -1432,8 +1432,8 @@
     <div class="hud-topright fixed top-3 right-3 sm:top-4 sm:right-4 flex flex-col items-end gap-2 pointer-events-auto">
       <div class="flex items-start gap-2">
         <div id="hudPlayerHpCard" class="tan-panel rounded-2xl px-3.5 py-2 min-w-[196px] sm:min-w-[254px] shadow-2xl"
-             data-tip-ko="나의 체력 게이지(MY HP)! 도로의 ? 아이템 박스에서 하트(+1)를 회복할 수 있습니다"
-             data-tip-en="Your Health Gauge (MY HP)! Smash '?' boxes on the street to heal +1 Heart">
+             data-tip-ko="내 하트예요. 도로의 ? 상자에서 하트를 회복할 수 있어요."
+             data-tip-en="Your hearts. A ? box on the road can restore one.">
           <div class="flex items-center justify-between gap-2">
             <span id="hudMyHpTitle" class="font-arcade text-xs text-emerald-950">❤️ MY HP</span>
             <span id="hudPlayerHpText" class="font-arcade text-xs text-red-700 tabular-nums">4.0 / 4</span>
@@ -1506,15 +1506,15 @@
 
     <!-- BOTTOM-LEFT: WOOD & GOLD RIM RADAR -->
     <div class="hud-radar fixed bottom-3 left-3 sm:bottom-4 sm:left-4 wood-panel rounded-full p-1.5 pointer-events-auto"
-         data-tip-ko="실시간 도시 레이더 (붉은 점: 도주 중인 빌런 몬스터)"
-         data-tip-en="Live City Radar (Pulsing red dot: Runaway Villain)">
+         data-tip-ko="미니맵 (빨간 점: 달아나는 몬스터)"
+         data-tip-en="Minimap (red dot: the monster)">
       <canvas id="openWorldMapCanvas" width="164" height="164" class="w-28 h-28 sm:w-36 sm:h-36 rounded-full block"></canvas>
     </div>
 
     <!-- BOTTOM-RIGHT: SPEEDOMETER + EXPLICIT BOOST POINT (BP) & SUPER DASH GAUGE -->
     <div id="hudTachoCard" class="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 tan-panel rounded-2xl px-3.5 py-2.5 pointer-events-auto min-w-[196px] sm:min-w-[232px]"
-         data-tip-ko="대쉬는 30 BP 이상 필요하며 사용 시 소모됩니다. 100 MAX 달성 시 광속 SUPER DASH(몬스터 2배 타격) 발동!"
-         data-tip-en="Dash requires 30+ BP and drains while active. Reach 100 MAX for Lightspeed SUPER DASH (2X Monster Damage)!">
+         data-tip-ko="대시는 게이지 30 이상에서 쓸 수 있고 쓰는 동안 줄어들어요. 게이지 MAX에서 대시하면 탈것 기술이 나가고 피해가 두 배예요."
+         data-tip-en="Dash needs gauge 30 and drains while you hold it. Dash on a full gauge for your ride's skill and double damage.">
       <div class="flex items-center justify-between gap-1 mb-1">
         <div id="hudSurfaceBadge" class="px-2 py-0.5 rounded-lg text-[10px] font-arcade bg-slate-800 text-amber-100 border border-amber-400/40 truncate">🛣️ ASPHALT</div>
         <div id="hudPenaltyPill" class="hidden red-ribbon rounded-lg px-2 py-0.5 text-[10px] font-arcade text-center">SLOW!</div>
@@ -1530,8 +1530,8 @@
       </div>
 
       <div class="flex items-center justify-between mt-1.5 mb-0.5">
-        <span class="font-arcade text-[10px] text-amber-950">⚡ BOOST POINT</span>
-        <span id="hudBoostPointText" class="font-arcade text-[10px] text-sky-800 tabular-nums">42 / 100 BP</span>
+        <span class="font-arcade text-[10px] text-amber-950">⚡ GAUGE</span>
+        <span id="hudBoostPointText" class="font-arcade text-[10px] text-sky-800 tabular-nums">42 / 100</span>
       </div>
       <div class="relative">
         <div id="hudBoostSegments" class="wood-subslot rounded-xl p-1 flex items-center gap-0.5 h-4">
@@ -1715,7 +1715,7 @@
       <div class="flex items-center justify-center gap-4 mt-4">
         <button id="retryStageBtn" type="button" class="wood-round-btn w-14 h-14 rounded-full font-arcade text-2xl flex items-center justify-center" data-tip-ko="다시 도전" data-tip-en="Retry Stage">↻</button>
         <button id="nextDestContinueBtn" type="button" class="luxury-start-btn w-16 h-16 rounded-full font-arcade text-2xl flex items-center justify-center" data-tip-ko="다음 도시 출격" data-tip-en="Next City">▶</button>
-        <button id="posterGarageBtn" type="button" class="hidden gold-btn w-14 h-14 rounded-full flex items-center justify-center text-2xl" aria-label="정비소" data-tip-ko="정비소에서 별로 파츠 사기" data-tip-en="Spend stars in the garage"><span class="icon-pop">🔧</span></button>
+        <button id="posterGarageBtn" type="button" class="hidden gold-btn w-14 h-14 rounded-full flex items-center justify-center text-2xl" aria-label="정비소" data-tip-ko="정비소에서 별로 부품 사기" data-tip-en="Spend stars in the garage"><span class="icon-pop">🔧</span></button>
         <button id="modalGlobeBtn" type="button" class="wood-round-btn w-14 h-14 rounded-full text-2xl flex items-center justify-center" data-tip-ko="지구본으로 돌아가기" data-tip-en="World Globe"><span class="icon-pop">🌍</span></button>
       </div>
     </div>
@@ -1908,8 +1908,8 @@
     const I18N = {
       ko: {
         brandSub: 'MONSTER CHASE',
-        bossRibbon: '빌런 보스',
-        best: '최고기록',
+        bossRibbon: '몬스터',
+        best: '최고 기록',
         play: 'START',
         searchPh: '도시 검색 (서울, 파리...)',
         mounts: { car: '오픈카', bike: '자전거', hippo: '하마', dino: '공룡' },
@@ -1918,21 +1918,21 @@
         restart: '재시작',
         exit: '지구본으로',
         armor: '💀 장갑',
-        bossDash: '⚡ 보스 대쉬!',
-        bossUturn: '↩ 보스 유턴!',
+        bossDash: '⚡ 몬스터 대시!',
+        bossUturn: '↩ 몬스터 유턴!',
         slow: '감속!',
         aqua: '🦛 수중질주!',
-        winStamp: 'MISSION COMPLETE',
-        loseTimeStamp: 'TIME OVER',
-        loseHeartStamp: 'WRECKED',
+        winStamp: '미션 성공!',
+        loseTimeStamp: '시간 초과!',
+        loseHeartStamp: 'K.O.',
         newBest: '★ 신기록 달성 ★',
-        clearTag: '미션 완수!',
+        clearTag: '미션 성공!',
         retryTag: '다시 추격하세요!',
         cam3d: '3인칭 시점',
         cam1st: '1인칭 시점',
         soundOn: '사운드 켜짐',
         soundOff: '음소거됨',
-        introAct1: '🚨 빌런 도심 파괴 중!',
+        introAct1: '🚨 몬스터 도심 파괴 중!',
         introAct2: '🔥 출격 준비 완료!',
         introMission: '몬스터를 쫓아가 박살내라!',
         cueJump: '점프대! 톡 눌러 점프',
@@ -1944,14 +1944,14 @@
         surfWarp: '🌌 광속 우주워프!',
         bossWeave: '〰️ 칼치기 회피',
         bossTaunt: '🔥 과열 감속(찬스!)',
-        randomLockedPrefix: '🎲 랜덤 자동 배정 목적지:',
-        nextRandomLabel: '🎲 다음 랜덤 출격지:',
-        bossTransform: '🤖 보스 메카 변신!',
+        randomLockedPrefix: '다음 도시:',
+        nextRandomLabel: '다음 도시:',
+        bossTransform: '🤖 몬스터 메카 변신!',
         bossEvade: '💨 긴급 회피기동!'
       },
       en: {
         brandSub: 'MONSTER CHASE',
-        bossRibbon: 'VILLAIN',
+        bossRibbon: 'MONSTER',
         best: 'BEST',
         play: 'START',
         searchPh: 'Search city...',
@@ -1961,13 +1961,13 @@
         restart: 'RESTART',
         exit: 'WORLD MAP',
         armor: '💀 ARMOR',
-        bossDash: '⚡ BOSS DASH!',
-        bossUturn: '↩ BOSS U-TURN!',
+        bossDash: '⚡ MONSTER DASH!',
+        bossUturn: '↩ MONSTER U-TURN!',
         slow: 'SLOW!',
         aqua: '🦛 AQUA RUSH!',
         winStamp: 'MISSION COMPLETE',
         loseTimeStamp: 'TIME UP',
-        loseHeartStamp: 'WRECKED',
+        loseHeartStamp: 'K.O.',
         newBest: '★ NEW BEST ★',
         clearTag: 'MISSION COMPLETE!',
         retryTag: 'CHASE AGAIN!',
@@ -1975,7 +1975,7 @@
         cam1st: 'DRIVER POV',
         soundOn: 'SOUND ON',
         soundOff: 'MUTED',
-        introAct1: '🚨 VILLAIN RAMPAGE!',
+        introAct1: '🚨 MONSTER RAMPAGE!',
         introAct2: '🔥 RIDER READY!',
         introMission: 'Chase the monster down and smash it!',
         cueJump: 'Ramp! Tap to jump',
@@ -1987,15 +1987,15 @@
         surfWarp: '🌌 HYPER-WARP!',
         bossWeave: '〰️ WEAVING',
         bossTaunt: '🔥 OVERHEAT CHANCE!',
-        randomLockedPrefix: '🎲 Auto-Assigned Random Stage:',
-        nextRandomLabel: '🎲 Next Random Stage:',
+        randomLockedPrefix: 'Next:',
+        nextRandomLabel: 'Next:',
         bossTransform: '🤖 MECH TRANSFORM!',
         bossEvade: '💨 EVASIVE JUKE!'
       }
     };
 
     // 8-Round Monte-Carlo Street-Blueprint Verified Upper-Intermediate Challenge!
-    // (Novice ~11% | Casual ~35% | Upper-Mid ~60–72% | Expert ~82%, equalized across all 5 mounts!)
+    // (Novice ~11% | Casual ~35% | Upper-Mid ~60–72% | Expert ~82%, equalized across all 4 mounts!)
     // Simulation-Tuned Accessible & Thrilling v7 Balance (Slightly easier than v6 + Varied Boss Patterns + Tactical KOs!)
     const CHALLENGE_PROFILE = {
       id: 'upper_mid',
@@ -2294,10 +2294,13 @@
     // =========================================================================
     // 3. 5 HIGH-SPEED MOUNTS (Hippo swims across ALL water depths freely!)
     // =========================================================================
+    // ramMult evens out the rides: in bot chases at step 6 the hippo (most hearts, no hit slowdown,
+    // no off-road slowdown) won 80% and the car 40%, so the car's rams count 10% more and the
+    // hippo's 15% less. See DEVELOPMENT.md, "Ride balance".
     const MOUNTS = {
       car: {
         id: 'car', name: '스포츠 오픈카', emoji: '🏎️',
-        maxHearts: 4, massFactor: 1.28, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
+        maxHearts: 4, massFactor: 1.28, ramMult: 1.10, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
         maxKmh: 194, boostKmh: 242, superBoostKmh: 342, warpKmh: 368, isSmallMount: false,
         accel: 4.35, brake: 16.5, turnRate: 3.22,
         jumpVel: 9.8, jumpForwardBoost: 4.2,
@@ -2315,7 +2318,7 @@
       },
       hippo: {
         id: 'hippo', name: '수륙양용 하마', emoji: '🦛',
-        maxHearts: 5, massFactor: 1.45, gripFactor: 1.04, maxAirJumps: 0, radius: 1.46,
+        maxHearts: 5, massFactor: 1.45, ramMult: 0.85, gripFactor: 1.04, maxAirJumps: 0, radius: 1.46,
         maxKmh: 156, boostKmh: 200, superBoostKmh: 316, warpKmh: 340, shallowSwimKmh: 220, isSmallMount: false,
         accel: 3.85, brake: 12.0, turnRate: 2.82,
         jumpVel: 11.8, jumpForwardBoost: 2.8,
@@ -3394,7 +3397,7 @@
         const badgeEl = document.getElementById('lobbyCityBgmBadge');
         if (badgeEl) {
           const label = (typeof app !== 'undefined' && app.lang === 'en') ? prof.en : prof.ko;
-          badgeEl.textContent = `🎵 GEMINI BGM · ${label}`;
+          badgeEl.textContent = `🎵 ${label}`;
         }
 
         // Per-city soundtrack (assets/music/manifest.json) wins over the shared regional loops.
@@ -8799,7 +8802,7 @@
         if (!isMaxSuper && app.boostGauge < 30) {
           this.holdDashActive = false;
           SoundStudio.playBoostEmptyClick();
-          FXPool.addFloatingText(app.lang === 'en' ? '⚡ NEED 30 BP!' : '⚡ 부스트 포인트 부족! (30 BP)', '#fca5a5');
+          FXPool.addFloatingText(app.lang === 'en' ? '⚡ GAUGE TOO LOW! (NEED 30)' : '⚡ 게이지 부족! (30 필요)', '#fca5a5');
           return;
         }
 
@@ -8844,7 +8847,7 @@
           FeelFX.boostStart(false);
           if (app.mountId === 'dino') this.triggerDinoUltrasonicRoar();
           FXPool.spawnShockwave(app.px, Math.max(0.2, app.py), app.pz, 0x38bdf8, 5.8);
-          FXPool.addFloatingText('💨 DASH! (-BP)', '#38bdf8');
+          FXPool.addFloatingText((app.lang === 'en' ? '💨 DASH!' : '💨 대시!'), '#38bdf8');
         }
       },
 
@@ -9110,7 +9113,7 @@
               }
 
               app.hitCombo = Math.min(6, (app.hitCombo || 0) + 1);
-              finalDmg = Math.round(finalDmg * RamCombo.onHit() * (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)) * Parts.ramMult());
+              finalDmg = Math.round(finalDmg * RamCombo.onHit() * (1 + ((typeof SpecialStages !== 'undefined' && SpecialStages.perks().power) || 0)) * Parts.ramMult() * (mount.ramMult || 1));
               MountSkills.onBossRam();
               finalDmg = Math.round(finalDmg * BossLife.damageMult(b, ux, uz) * MountSkills.damageMult() * PaceDirector.damageMult(b));
               // Last-seconds comeback: a clean ram into the monster's rear can roll a CRITICAL.
@@ -9317,7 +9320,7 @@
             if (Parts.core('bike') >= 2 && app.mountId === 'bike' && ac._ghostBpAt !== MountSkills.weaveId) {
               ac._ghostBpAt = MountSkills.weaveId;
               app.boostGauge = Math.min(100, app.boostGauge + 8);
-              FXPool.addFloatingText('👻 +BP', '#67e8f9');
+              FXPool.addFloatingText((app.lang === 'en' ? '👻 +GAUGE' : '👻 게이지 +'), '#67e8f9');
             }
             continue;
           }
@@ -9535,7 +9538,7 @@
                   app.boostGauge = Math.min(100, app.boostGauge + 26);
                   app.boostRechargeDelay = 0;  // gauge only: the player decides when to dash
                   SoundStudio.playFemalePraise('boost');
-                  FXPool.addFloatingText(app.boostGauge >= 99.5 ? '🎁 ? ➔ 🔥 100 BP SUPER READY!' : '🎁 ? ➔ ⚡ +26 BOOST PT!', '#38bdf8');
+                  FXPool.addFloatingText(app.boostGauge >= 99.5 ? (app.lang === 'en' ? '🎁 GAUGE MAX!' : '🎁 게이지 MAX!') : (app.lang === 'en' ? '🎁 GAUGE +26' : '🎁 게이지 +26'), '#38bdf8');
                 } else if (rolledKind === 'time') {
                   app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
                   HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
@@ -14298,13 +14301,13 @@
 
     const BOSS_PERSONA = {
       seoul_cyber:      { move: 'blink',     ko: '잔상 급가속',     en: 'Afterimage Surge', traitKo: '변신 후 플라즈마 연사, 잔상을 남기며 급가속', traitEn: 'Transforms, fires plasma, surges ahead' },
-      joseon_hwacha:    { move: 'barrage',   ko: '신기전 일제사격',   en: 'Singijeon Volley', traitKo: '불화살 일제사격, 바닥의 붉은 원을 피해요', traitEn: 'Fire-arrow volley: steer out of the red circles' },
+      joseon_hwacha:    { move: 'barrage',   ko: '신기전 일제사격',   en: 'Singijeon Volley', traitKo: '불화살 일제사격, 바닥의 빨간 원을 피해요', traitEn: 'Fire-arrow volley: steer out of the red circles' },
       busan_shark:      { move: 'dive',      ko: '땅속 잠수',         en: 'Street Dive',      traitKo: '잠수 중엔 공격 불가, 솟구친 뒤엔 어질어질', traitEn: 'Untouchable while under the road; dazed after it breaches' },
       tongyeong_turtle: { move: 'shell',     ko: '철갑 등껍질',       en: 'Iron Shell',       traitKo: '등껍질을 닫으면 정면 피해 감소, 뒤와 옆이 약점', traitEn: 'Shell up: front armored, rear and flanks weak' },
       tokyo_mecha:      { move: 'blink',     ko: '네온 급가속',     en: 'Neon Surge',       traitKo: '잔상을 남기며 급가속, 변신 후 빨라짐', traitEn: 'Surges leaving afterimages, faster when transformed' },
       paris_clockwork:  { move: 'web',       ko: '태엽 거미줄',       en: 'Clockwork Web',    traitKo: '거미줄을 뿌려요, 걸리면 느려져요', traitEn: 'Sprays web patches that slow you down' },
       london_siege:     { move: 'barrage',   ko: '빅벤 포격',         en: 'Big Ben Bombard',  traitKo: '큰 포탄이 떨어져요, 다리 위에서 옆으로 밀면 추락', traitEn: 'Big shells rain down; ram it off a bridge' },
-      nyc_bull:         { move: 'charge',    ko: '투우 돌진',         en: 'Matador Charge',   traitKo: '붉은 선으로 돌진해요, 피하면 기절', traitEn: 'Charges along a red line; dodge it to stun it' },
+      nyc_bull:         { move: 'charge',    ko: '투우 돌진',         en: 'Matador Charge',   traitKo: '빨간 선으로 돌진해요, 피하면 기절', traitEn: 'Charges along a red line; dodge it to stun it' },
       rome_scythe:      { move: 'sideswipe', ko: '회전칼날 베기',     en: 'Scythe Swipe',     traitKo: '바퀴 칼날로 옆을 베어냄, 옆자리 위험', traitEn: 'Wheel scythes slash its flanks' },
       sf_crawler:       { move: 'throw',     ko: '자동차 던지기',     en: 'Car Toss',         traitKo: '집게로 차를 던져요, 떨어지는 원을 피해요', traitEn: 'Hurls cars: avoid the landing circles' },
       tuscany_windmill: { move: 'gust',      ko: '풍차 돌풍',         en: 'Windmill Gust',    traitKo: '뒤따르면 돌풍으로 옆으로 밀어냄', traitEn: 'Blows chasers sideways with a gust' },
@@ -15144,7 +15147,7 @@
     const ItemRoulette = {
       ORDER: ['boost', 'time', 'heart', 'warp'],
       INFO: {
-        boost: { icon: '⚡', ko: '부스트 충전', en: 'Boost Charge', dKo: 'BP +26. 원하는 순간 대시로 쓰세요', dEn: '+26 BP. Dash whenever you choose', color: '#38bdf8' },
+        boost: { icon: '⚡', ko: '게이지 충전', en: 'Gauge Charge', dKo: '게이지 +26. 원하는 순간 대시로 써요', dEn: 'Gauge +26. Dash whenever you choose', color: '#38bdf8' },
         time: { icon: '⏳', ko: '시간 보너스', en: 'Time Bonus', dKo: '남은 시간 +' + DIFF_TIME_BONUS.toFixed(1) + '초', dEn: '+' + DIFF_TIME_BONUS.toFixed(1) + 's on the clock', color: '#fde047' },
         heart: { icon: '❤️', ko: '하트 회복', en: 'Heart', dKo: '하트 1칸 회복', dEn: 'Restores one heart', color: '#fb7185' },
         warp: { icon: '🌟', ko: '하이퍼 워프', en: 'Hyper Warp', dKo: '4.6초 무적 초고속, 물 위도 질주!', dEn: '4.6 s invincible top speed, even over water!', color: '#e879f9' }
@@ -15329,7 +15332,7 @@
           el = document.createElement('div'); el.id = 'waterAlert'; el.className = 'hidden';
           document.body.appendChild(el);
         }
-        if (on) el.textContent = app.lang === 'en' ? '🌊 DEEP WATER! Steer away' : '🌊 깊은 물! 피하세요';
+        if (on) el.textContent = app.lang === 'en' ? '🌊 DEEP WATER! Steer away' : '🌊 깊은 물! 피해요';
         el.classList.toggle('hidden', !on);
       },
       // Two quick high-low "bee-yoo" sweeps.
@@ -15358,12 +15361,12 @@
       car: {
         icon: '🔥', cd: 12, ko: '니트로 견인', en: 'Nitro Tow',
         descKo: '앞쪽 몬스터를 붙잡아 2.5초 감속, 그동안 타격 1.5배', descEn: 'Hooks the monster ahead: slowed 2.5s, your hits deal 1.5x',
-        passiveKo: '최고 속도 1위, 드리프트로 BP 빠르게 충전', passiveEn: 'Top speed king, drifting charges BP fast',
+        passiveKo: '최고 속도 1위, 드리프트로 게이지 빠르게 충전', passiveEn: 'Top speed king, drifting charges the gauge fast',
         statKo: '속도 ★★★★★  체력 ★★★  회피 ★★★', statEn: 'Speed ★★★★★  Armor ★★★  Agility ★★★'
       },
       bike: {
         icon: '👻', cd: 13, ko: '고스트 위브', en: 'Ghost Weave',
-        descKo: '3초간 차량과 지뢰를 통과하고 스침 BP 2배', descEn: 'Phase through traffic and mines for 3s, double slipstream BP',
+        descKo: '3초간 차량과 지뢰를 통과하고 스칠 때 게이지 2배', descEn: 'Phase through traffic and mines for 3s, double gauge from near misses',
         passiveKo: '공중 2단 점프, 좁은 골목 지름길 통과', passiveEn: 'Air double-jump, fits through alley shortcuts',
         statKo: '속도 ★★★  체력 ★★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★★  Agility ★★★★★'
       },
@@ -15445,7 +15448,7 @@
         this._ramRefund = false;
         if (perfect) {
           this.perfectT = 3.0;
-          FXPool.addFloatingText(app.lang === 'en' ? '⭐ PERFECT SKILL!' : '⭐ 퍼펙트 스킬!', '#fde047');
+          FXPool.addFloatingText(app.lang === 'en' ? '⭐ PERFECT SKILL!' : '⭐ 퍼펙트 기술!', '#fde047');
           FeelFX.flash = Math.max(FeelFX.flash, 0.25); FeelFX.flashColor.setHex(0xfde047);
           if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.8 });
         }
@@ -15753,11 +15756,11 @@
         const en = app.lang === 'en';
         const sk = MountSkills.def();
         switch (this.step) {
-          case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절하세요. 가속은 자동입니다.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿉니다.') };
-          case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프하세요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프하세요!') };
-          case 2: return { badge: touch ? '🔴🔴 ⏸' : 'SPACE ×2', msg: touch ? (en ? 'Double-tap 🔴 and hold to DASH (needs 30 BP, the ring).' : '🔴 두 번 누르고 유지하면 대시! (버튼 테두리가 30 BP 이상일 때)') : (en ? 'Double-tap & hold SPACE to DASH (needs 30 BP).' : 'SPACE 를 두 번 누르고 유지하면 대쉬! (BP 30 이상)') };
-          case 3: return { badge: touch ? '◀▶ + 🔴' : '←→ + SPACE', msg: touch ? (en ? `Skill ${sk.icon} ${sk.en}: hold ◀▶ together and tap 🔴!` : `스킬 ${sk.icon} ${sk.ko}: ◀▶를 함께 누른 채 🔴!`) : (en ? `Skill ${sk.icon} ${sk.en}: hold ← → together and tap SPACE!` : `스킬 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE!`) };
-          case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받으세요! 빠를수록 강하고, 경고(⚠️) 기술은 피하세요.' };
+          case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절해요. 가속은 자동이에요.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿔요.') };
+          case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프해요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프해요!') };
+          case 2: return { badge: touch ? '🔴🔴 ⏸' : 'SPACE ×2', msg: touch ? (en ? 'Double-tap 🔴 and hold to DASH (the ring is the gauge, needs 30).' : '🔴 두 번 누르고 유지하면 대시! (버튼 테두리 게이지가 30 이상일 때)') : (en ? 'Double-tap & hold SPACE to DASH (needs gauge 30).' : 'SPACE 를 두 번 누르고 유지하면 대시! (게이지 30 이상)') };
+          case 3: return { badge: touch ? '◀▶ + 🔴' : '←→ + SPACE', msg: touch ? (en ? `Skill ${sk.icon} ${sk.en}: hold ◀▶ together and tap 🔴!` : `기술 ${sk.icon} ${sk.ko}: ◀▶를 함께 누른 채 🔴!`) : (en ? `Skill ${sk.icon} ${sk.en}: hold ← → together and tap SPACE!` : `기술 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE!`) };
+          case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받아요! 빠를수록 강하고, 경고(⚠️) 기술은 피해요.' };
           default: return null;
         }
       },
@@ -16338,15 +16341,15 @@
 
     // Korean subtitles for the existing English caster / co-driver clips.
     const VOICE_SUB_KO = {
-      'Throttle down! Build up your momentum and hunt that monster!': '가속하세요! 속도를 올려 괴물을 쫓아요!',
+      'Throttle down! Build up your momentum and hunt that monster!': '가속해요! 속도를 올려 몬스터를 쫓아요!',
       'Threading right through heavy traffic! What fearless driving!': '차량 사이를 뚫고 나갑니다! 겁 없는 운전이에요!',
       'Clever move! Cutting straight through the narrow shortcut alley!': '영리해요! 좁은 지름길로 파고듭니다!',
       'Drifting sideways across the loose gravel! Pure rally control!': '자갈길 드리프트! 완벽한 랠리 컨트롤!',
       'Crushed into the building wall! Huge bonus damage!': '건물 벽에 처박았어요! 추가 피해!',
-      'Over the bridge! He knocked the monster straight off the bridge!': '다리 밖으로 괴물을 날려 버렸어요!',
+      'Over the bridge! He knocked the monster straight off the bridge!': '다리 밖으로 몬스터를 날려 버렸어요!',
       'Lightspeed hyper-warp activated! Unstoppable cosmic power!': '광속 하이퍼 워프! 아무도 못 막아요!',
-      'Careful! The villain changes pace and weaves away! Stay locked on!': '조심! 괴물이 속도를 바꿔 빠져나가요! 놓치지 마요!',
-      'Final stretch! Monster armor is critical — one big smash takes it!': '마지막 고비! 괴물 장갑이 한계예요, 한 방이면 끝!',
+      'Careful! The villain changes pace and weaves away! Stay locked on!': '조심! 몬스터가 속도를 바꿔 빠져나가요! 놓치지 마요!',
+      'Final stretch! Monster armor is critical — one big smash takes it!': '마지막 고비! 몬스터 장갑이 한계예요, 한 방이면 끝!',
       'Amazing takedown! Mission complete!': '멋진 제압! 미션 성공!',
       'All stages cleared! You are the world champion!': '모든 스테이지 클리어! 당신이 세계 챔피언!',
       'Bridge knockout! You are unstoppable!': '다리 넉아웃! 아무도 못 막아요!',
@@ -16554,7 +16557,7 @@
         if (banner) {
           const c = app.activeCity;
           banner.querySelector('[data-cruise-city]').textContent = `${c.flag} ${getCityDisplayName(c)}`;
-          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'Enjoy the ride!' : 'Enjoy the ride!';
+          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'Free ride until the monster shows up' : '몬스터가 나타날 때까지 자유 주행';
           banner.classList.remove('hidden');
         }
         SoundStudio.updateTensionTempo(60, false);
@@ -16731,7 +16734,7 @@
               app.speed *= 0.3; PhysicsArena.vx = Math.sin(app.heading) * app.speed; PhysicsArena.vz = Math.cos(app.heading) * app.speed;
               PhysicsArena.addImpactFeedback(b.x + ux * (r - pR), 1.3, b.z + uz * (r - pR), 1.0, '#fde047', 'vehicle', ux, 0.9);
               if (BossLife.onHit) BossLife.onHit(b, -ux, -uz, 20);
-              FXPool.addFloatingText(app.lang === 'en' ? '💢 You woke it up!' : '💢 괴물을 건드렸다!', '#fca5a5');
+              FXPool.addFloatingText(app.lang === 'en' ? '💢 You woke it up!' : '💢 몬스터를 건드렸다!', '#fca5a5');
               this.startRampage();
               return;
             }
@@ -16831,7 +16834,7 @@
         if (!c || c.isBonus || c.isTutorial) return '';
         const touch = (typeof CoachTutorial !== 'undefined' && CoachTutorial.isTouch && CoachTutorial.isTouch());
         const streak = (typeof RetryCushion !== 'undefined') ? (RetryCushion.streak[c.id] || 0) : 0;
-        if (streak >= 3 && !c.isFinal && GameMode.state.id !== 'easy') return en ? 'Stuck here? Practise on the training ground, or switch to Easy in the options on the globe.' : '여기서 막혔다면 훈련장에서 연습하거나, 지구본 화면의 옵션에서 난이도를 쉬움으로 바꿀 수 있어요.';
+        if (streak >= 3 && !c.isFinal && GameMode.state.id !== 'easy') return en ? 'Stuck here? Practise on the training ground, or switch to Easy in the options on the globe.' : '여기서 막혔다면 기술 트레이닝에서 연습하거나, 지구본 화면의 옵션에서 난이도를 쉬움으로 바꿀 수 있어요.';
         if (!(t.boostsUsed > 0)) return touch ? (en ? 'You never dashed. When the gauge fills, tap 🔴 twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 🔴을 두 번 누르고 꾹 눌러 보세요.') : (en ? 'You never dashed. When the gauge fills, press SPACE twice and hold.' : '대시를 한 번도 안 썼어요. 게이지가 차면 SPACE를 두 번 누르고 꾹 눌러 보세요.');
         if (kind === 'wreck') {
           if ((t.trafficHits || 0) > (t.monsterHits || 0)) {
@@ -16861,13 +16864,13 @@
           else if (hFrac >= 0.99 && tl >= app.stageMaxSec * 0.45) { key = 'win_perfect'; verdict = en ? 'FLAWLESS chase' : '완벽한 추격'; tone = 'perfect'; }
           else { key = 'win_solid'; verdict = en ? 'Clean takedown' : '깔끔한 제압'; tone = 'solid'; }
         } else if (kind === 'wreck') {
-          key = 'lose_wreck'; verdict = en ? `Wrecked · monster had ${hpPct}% left` : `차량 대파 · 괴물 체력 ${hpPct}% 남음`; tone = 'bad';
+          key = 'lose_wreck'; verdict = (typeof PlayerCondition !== 'undefined' && PlayerCondition.isAnimal()) ? (en ? `Worn out · monster had ${hpPct}% left` : `탈진 · 몬스터 체력 ${hpPct}% 남음`) : (en ? `Wrecked · monster had ${hpPct}% left` : `대파 · 몬스터 체력 ${hpPct}% 남음`); tone = 'bad';
         } else if (hpPct <= 20) {
-          key = 'lose_near'; verdict = en ? `SO CLOSE! Only ${hpPct}% monster HP left` : `아까워요! 괴물 체력 ${hpPct}%만 남았어요`; tone = 'near';
+          key = 'lose_near'; verdict = en ? `SO CLOSE! Only ${hpPct}% monster HP left` : `아까워요! 몬스터 체력 ${hpPct}%만 남았어요`; tone = 'near';
         } else if (hpPct <= 55) {
-          key = 'lose_mid'; verdict = en ? `Out of time · monster at ${hpPct}%` : `시간 부족 · 괴물 체력 ${hpPct}% 남음`; tone = 'bad';
+          key = 'lose_mid'; verdict = en ? `Out of time · monster at ${hpPct}%` : `시간 부족 · 몬스터 체력 ${hpPct}% 남음`; tone = 'bad';
         } else {
-          key = 'lose_far'; verdict = en ? `Not even close · monster at ${hpPct}%` : `많이 부족했어요 · 괴물 체력 ${hpPct}% 남음`; tone = 'bad';
+          key = 'lose_far'; verdict = en ? `Not even close · monster at ${hpPct}%` : `많이 부족했어요 · 몬스터 체력 ${hpPct}% 남음`; tone = 'bad';
         }
         const box = document.getElementById('resDebrief');
         if (box) {
@@ -16886,7 +16889,7 @@
           const bt = box.querySelector('[data-db-boss]'); if (bt) bt.textContent = `${hpPct}%`;
           const tLbl = box.querySelector('[data-db-time-label]'); if (tLbl) tLbl.textContent = en ? 'TIME LEFT' : '남은 시간';
           const hLbl = box.querySelector('[data-db-hearts-label]'); if (hLbl) hLbl.textContent = en ? 'HEARTS' : '하트';
-          const bLbl = box.querySelector('[data-db-boss-label]'); if (bLbl) bLbl.textContent = en ? 'MONSTER HP' : '괴물 체력';
+          const bLbl = box.querySelector('[data-db-boss-label]'); if (bLbl) bLbl.textContent = en ? 'MONSTER HP' : '몬스터 체력';
           // After a loss: one piece of advice drawn from how this run actually went.
           let tipEl = box.querySelector('[data-db-tip]');
           if (!tipEl) { tipEl = document.createElement('div'); tipEl.setAttribute('data-db-tip', ''); tipEl.className = 'db-tip'; box.appendChild(tipEl); }
@@ -17197,7 +17200,7 @@
         const city = app.activeCity;
         const root = document.getElementById('mountPick');
         root.querySelector('[data-mp-city]').textContent = `${city.flag || '🌏'} ${getCityDisplayName(city)} · ${en ? 'CHOOSE YOUR RIDE' : '탈것 선택'}`;
-        root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️ and +40 BP` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 시작 BP +40`) : '';
+        root.querySelector('[data-mp-aff]').textContent = aff ? (en ? `★ City match: ${MOUNTS[aff[0]].emoji} ${MOUNT_NAMES_EN[aff[0]]} (${aff[2]}) gets +1 ❤️, gauge starts at 40` : `★ 도시 궁합: ${MOUNTS[aff[0]].emoji} ${MOUNTS[aff[0]].name} (${aff[1]}) 선택 시 하트 +1, 게이지 40으로 시작`) : '';
         // What this city throws at you, as a hint for the pick.
         const ev = (typeof Passport !== 'undefined') ? Passport.cityEvent(city) : null;
         const evEl = root.querySelector('[data-mp-ev]');
@@ -17229,7 +17232,7 @@
       _partsLine(id, en) {
         if (typeof Parts === 'undefined' || !Parts.open()) return '';
         const dots = (n, max) => '●'.repeat(n) + '○'.repeat(max - n);
-        return `<small class="mp-perk">🔧 ${en ? 'Parts' : '파츠'} 🔥${dots(Parts.lv('engine'), 3)} 🛡️${dots(Parts.lv('body'), 3)} 🔱${dots(Parts.lv('ram'), 3)} 💠${dots(Parts.core(id), 2)}</small>`;
+        return `<small class="mp-perk">🔧 ${en ? 'Parts' : '부품'} 🔥${dots(Parts.lv('engine'), 3)} 🛡️${dots(Parts.lv('body'), 3)} 🔱${dots(Parts.lv('ram'), 3)} 💠${dots(Parts.core(id), 2)}</small>`;
       },
 
       onKey(code) {
@@ -17278,7 +17281,12 @@
         renderSegmentedBoostBar(app.boostGauge, false);
         if (typeof savePbRecords === 'function') savePbRecords();
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
-        if (match) setTimeout(() => FXPool.addFloatingText(app.lang === 'en' ? '★ CITY MATCH! +1 ❤️ +40 BP' : '★ 도시 궁합 보너스! 하트 +1, BP +40', '#fde047'), 600);
+        if (match) setTimeout(() => {
+          const msg = app.lang === 'en' ? '★ City match! +1 ❤️, gauge starts at 40' : '★ 도시 궁합 보너스! 하트 +1, 게이지 40으로 시작';
+          // During the free ride the card at the top carries it (floating text would sit under the card).
+          const sub = document.body.classList.contains('phase-cruise') && document.querySelector('#cruiseBanner [data-cruise-sub]');
+          if (sub) sub.textContent = msg; else FXPool.addFloatingText(msg, '#fde047');
+        }, 600);
         const f = this.onDone; this.onDone = null;
         if (f) f();
       },
@@ -17793,7 +17801,7 @@
       },
 
       async signIn() {
-        if (!this.ready) { if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았습니다.'); return; }
+        if (!this.ready) { if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았어요.'); return; }
         const { authM, auth } = this.fb;
         const provider = new authM.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
@@ -17956,7 +17964,7 @@
         if (this.user) txt = (this.user.displayName || (en ? 'Player' : '플레이어')).split(' ')[0];
         if (this.state === 'loading') txt = en ? 'Cloud…' : '연결 중';
         if (lab) lab.textContent = `${icon} ${txt}`;
-        btn.title = this.user ? (en ? 'Signed in. Click to sign out.' : '로그인됨. 누르면 로그아웃합니다.') : (en ? 'Sign in with Google to keep your progress on every device.' : '구글로 로그인하면 어느 기기에서든 이어서 플레이할 수 있습니다.');
+        btn.title = this.user ? (en ? 'Signed in. Click to sign out.' : '로그인됨. 누르면 로그아웃해요.') : (en ? 'Sign in with Google to keep your progress on every device.' : '구글로 로그인하면 어느 기기에서든 이어서 플레이할 수 있어요.');
       },
 
       onButton() {
@@ -17966,7 +17974,7 @@
           // Second tap within 3 s signs out (no blocking browser dialog).
           if (this._outArmed && performance.now() - this._outArmed < 3000) { this._outArmed = 0; this.signOut(); return; }
           this._outArmed = performance.now();
-          this._toast(en ? 'Tap again to sign out. Progress stays on this device.' : '한 번 더 누르면 로그아웃합니다. 이 기기의 기록은 그대로 남습니다.');
+          this._toast(en ? 'Tap again to sign out. Progress stays on this device.' : '한 번 더 누르면 로그아웃해요. 이 기기의 기록은 그대로 남아요.');
         } else this.signIn();
       }
     };
@@ -18625,7 +18633,7 @@
             const mark = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.8, depthWrite: false, fog: false }));
             mark.position.set(t.x, 0.15, t.z); mark.scale.setScalar(5); cityWorldGroup.add(mark);
             this.leap = { t: 0, dur: 1.5, x0: b.x, z0: b.z, x1: t.x, z1: t.z, ahead: true, mark };
-            FXPool.addFloatingText(app.lang === 'en' ? '⚠️ IT JUMPED OVER YOU! Get round it!' : '⚠️ 머리 위로 넘어왔다! 피해서 돌아가라!', '#fca5a5');
+            FXPool.addFloatingText(app.lang === 'en' ? '⚠️ IT JUMPED OVER YOU! Get round it!' : '⚠️ 머리 위로 넘어왔어요! 피해서 돌아가요!', '#fca5a5');
             if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.8, rate: 0.55 });
             PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.35);
             HQVoice.say('esc_roar', { prio: 1, cd: 9000, maxDelay: 800 });
@@ -18730,7 +18738,7 @@
         return {
           stars, stamp: success ? (en ? 'ESCAPED!' : '탈출 성공!') : (en ? 'CAUGHT!' : '잡혔다!'),
           value: en ? `Hits taken: ${hits}` : `맞은 횟수: ${hits}`,
-          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'Escape the Titan to go on with the tour' : '타이탄에게서 벗어나야 여정을 이어갈 수 있다'),
+          note: success ? (en ? '💪 POWER UP! Ram damage +20% for the rest of the tour' : '💪 파워 강화! 남은 여정 동안 들이받기 피해 +20%') : (en ? 'Escape the Titan to go on with the tour' : '타이탄에게서 벗어나야 여정을 이어갈 수 있어요'),
           rules: en ? ['Survive the clock', 'Lose under half your hearts', 'Never get hit'] : ['끝까지 버티기', '하트 절반 넘게 안 잃기', '한 번도 안 맞기'],
           reward: null
         };
@@ -19665,7 +19673,7 @@
             if (slip > 5 && now - this.vibAt > 140) { this.vibAt = now; FeelFX.vibrate(6); }
             if (slip > 4.5 && !this._iceNote) {
               this._iceNote = 1;
-              FXPool.addFloatingText(app.lang === 'en' ? '🧊 SHEET ICE! Turn early, it slides' : '🧊 빙판이다! 미끄러지니 일찍 꺾어라', '#bae6fd');
+              FXPool.addFloatingText(app.lang === 'en' ? '🧊 SHEET ICE! Turn early, it slides' : '🧊 빙판이에요! 미끄러지니 일찍 꺾어요', '#bae6fd');
               HQVoice.say('duel_ice', { prio: 1, cd: 0, maxDelay: 1200 });
             }
           }
@@ -19925,7 +19933,7 @@
         el.innerHTML = `<div class="fc-confetti">${bits}</div>
           <div class="fc-banner"><div class="fc-flag">${city.flag || '🏁'}</div>
           <div class="fc-title">${en ? 'FIRST CONQUEST!' : '첫 도시 정복!'}</div>
-          <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작됩니다!`}</div>
+          <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작돼요!`}</div>
           ${(app.cityStars || {})['gift-first'] ? `<div class="fc-gift">${en ? '🎁 First conquest gift: ⭐⭐ · pick a part in the garage' : '🎁 첫 정복 선물: ⭐⭐ · 정비소에서 부품을 골라 보세요'}</div>` : ''}</div>`;
         el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
         if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); setTimeout(() => SoundStudio.playMissionCompleteTrill(), 450); }
@@ -19948,7 +19956,7 @@
         lv: [
           { ko: '최고 속도 +4%', en: 'Top speed +4%' },
           { ko: '가속 +8%', en: 'Acceleration +8%' },
-          { ko: '부스트 게이지 충전 +15%', en: 'Boost gauge charge +15%' }
+          { ko: '게이지 충전 +15%', en: 'Boost gauge charge +15%' }
         ],
         lookKo: '뒤쪽 쌍발 부스터, 터보 핀, 푸른 화염', lookEn: 'Twin rear boosters, turbo fins, blue flames'
       },
@@ -19978,7 +19986,7 @@
              { ko: '견인 중 몬스터 타격 시 게이지 1/3 회복', en: 'Hitting the monster while towing refills a third of the gauge' }] },
       bike: { color: 0x22d3ee, prices: [2, 4],
         lv: [{ ko: '고스트 위브 3초 → 4.5초', en: 'Ghost Weave 3s → 4.5s' },
-             { ko: '통과한 차량마다 부스트 게이지 충전', en: 'Every car you phase through charges boost' }] },
+             { ko: '통과한 차량마다 게이지 충전', en: 'Every car you phase through charges boost' }] },
       hippo: { color: 0xa855f7, prices: [2, 4],
         lv: [{ ko: '불도저 돌진 3초 → 4초', en: 'Bulldozer 3s → 4s' },
              { ko: '벽에 몰아붙인 피해 2배', en: 'Wall-slam damage x2' }] },
@@ -20592,13 +20600,13 @@
           "id": "op3",
           "sp": "narrator",
           "en": "Wherever it landed, the city's own landmarks turned into monsters.",
-          "ko": "빛이 닿은 도시마다 상징물이 괴물로 변해 거리를 부수기 시작했다."
+          "ko": "빛이 닿은 도시마다 상징물이 몬스터로 변해 거리를 부수기 시작했다."
         },
         {
           "id": "op4",
           "sp": "echo",
           "en": "Racer, this is Echo. Every monster carries a shard of the Core. Chase them down and bring the shards home!",
-          "ko": "레이서, 여기는 에코예요. 괴물마다 코어 조각이 들어 있어요. 쫓아가서 조각을 되찾아 와요!"
+          "ko": "레이서, 여기는 에코예요. 몬스터마다 코어 조각이 들어 있어요. 쫓아가서 조각을 되찾아 와요!"
         }
       ],
       "rings": [
@@ -20626,7 +20634,7 @@
           "id": "gp1",
           "sp": "narrator",
           "en": "Freed from the Core, the defeated monsters were not done yet.",
-          "ko": "코어에서 풀려난 괴물들은 아직 승부가 끝나지 않았다고 했다."
+          "ko": "코어에서 풀려난 몬스터들은 아직 승부가 끝나지 않았다고 했다."
         },
         {
           "id": "gp2",
@@ -20852,8 +20860,6 @@
       RIVAL_TOP: 1.0,
       active: false, line: null, segS: null, L: 0, racers: [], decor: null, lights: [],
       pIdx: 0, pLap: 0, pProg: 0, finished: false, place: 0, finishOrder: [], wrongT: 0, wallCd: 0, lastLapShown: 0,
-      // The ace: the fastest monster on the grid starts on pole and on the straights it is a touch
-      // quicker than you at full throttle, so you need dashes, slipstream and clean corners to beat it.
       // Each monster type races differently (Mario Kart style): top speed on straights (x cruise),
       // acceleration (m/s^2), cornering (x corner speed), weight (who gives way in a shove) and how
       // often it throws peels or oil back.
@@ -21411,7 +21417,6 @@
           this.racers.forEach((r) => { if (!r.done && r.spinT <= 0 && Math.hypot(r.x - pl.x, r.z - pl.z) < pl.r + 2) { r.spinT = 0.7; r.spinDir = 1; r.v *= 0.5; } });
         });
       },
-      // The ace's name tag (⚡ over its roof) and a word when it passes you or you pass it.
 
 
       // ---- podium -----------------------------------------------------------------------------
@@ -21561,7 +21566,7 @@
           stars,
           stamp: place === 1 ? (en ? 'CHAMPION!' : '우승!') : (stars ? (en ? 'PODIUM!' : '시상대!') : (en ? 'NICE RACE' : '좋은 경기!')),
           value: `🏁 ${ord}${this.finished ? '' : (en ? ' (time up)' : ' (시간 종료)')}`,
-          note: place === 1 ? (en ? '🏆 Grand Prix champion! Spend the stars in the garage.' : '🏆 그랑프리 챔피언! 별로 정비소에서 파츠를 사세요.') : (en ? 'The podium earns stars for the garage.' : '시상대에 오르면 정비소에서 쓸 별을 받아요.'),
+          note: place === 1 ? (en ? '🏆 Grand Prix champion! Spend the stars in the garage.' : '🏆 그랑프리 챔피언! 별로 정비소에서 부품를 사세요.') : (en ? 'The podium earns stars for the garage.' : '시상대에 오르면 정비소에서 쓸 별을 받아요.'),
           rules: en ? ['Finish 3rd or better', 'Finish 2nd or better', 'Win the race'] : ['3위 안에 들기', '2위 안에 들기', '1위로 우승'],
           reward: null
         };
@@ -21971,7 +21976,7 @@
           const line = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
           line.rotation.x = -Math.PI / 2;
           cityWorldGroup.add(line); L.charge.line = line;
-          FXPool.addFloatingText(app.lang === 'en' ? '⚠️ CHARGE! Get out of the line' : '⚠️ 돌진! 붉은 선에서 피해요', '#f87171');
+          FXPool.addFloatingText(app.lang === 'en' ? '⚠️ CHARGE! Get out of the line' : '⚠️ 돌진! 빨간 선에서 피해요', '#f87171');
           SfxBank.play('lowboom_1', { gain: 0.45, rate: 0.8 });
         }
         const C = L.charge;
@@ -22700,7 +22705,7 @@
         this.car.scale.setScalar(1); this.car.rotation.set(0, b.yaw, 0); this.car.position.set(b.x, 0.04, b.z);
         this.pull = null;
         this.cv = 0; this.cvx = 0; this.cvz = 0; this.mineCd = 2.2; this.turnCd = 4.5; this.wp = null; this.state = 'flee';
-        this._tip('🚗 빙하의 심장을 쫓아 들이받아라!', '🚗 Chase the Heart and ram it!', 2.6);
+        this._tip('🚗 빙하의 심장을 쫓아가 들이받아요!', '🚗 Chase the Heart and ram it!', 2.6);
         HQVoice.say('duel_core', { prio: 2, cd: 0, maxDelay: 1500 });
         b.finalPhase = 3; b.isTransformed = true;
         // Thrown clear by the blast, facing it, a moment of safety, and straight back in.
@@ -22773,12 +22778,12 @@
 
       // [ko hit text, en hit text, ko tip, en tip]: what hit you and how to avoid it next time.
       CAUSE: {
-        charge: ['💥 돌진에 맞았다!', '💥 Hit by the charge!', '빨간 선이 보이면 옆으로 비켜라', 'Red line: steer off it'],
-        spikes: ['💥 얼음 가시에 맞았다!', '💥 Hit by ice spikes!', '빨간 원이 차기 전에 빠져나가라', 'Leave a red circle before it fills'],
-        ring: ['🥶 충격파에 얼었다!', '🥶 Caught by the shockwave!', '퍼지는 고리는 점프나 구르기로 넘어라', 'Jump or roll over the ring'],
-        beam: ['💥 냉기 광선에 맞았다!', '💥 Hit by the frost beam!', '광선이 도는 방향 반대로 달려라', 'Drive against the sweep'],
-        mine: ['💥 얼음 지뢰를 밟았다!', '💥 You hit an ice mine!', '깜빡이는 지뢰는 피해서 달려라', 'Steer round the blinking mines'],
-        ram: ['💥 정면으로 들이받혔다!', '💥 Rammed head-on!', '돌진하는 차 정면에 서지 마라', 'Get out of its way when it turns']
+        charge: ['💥 돌진에 맞았다!', '💥 Hit by the charge!', '빨간 선이 보이면 옆으로 비켜요', 'Red line: steer off it'],
+        spikes: ['💥 얼음 가시에 맞았다!', '💥 Hit by ice spikes!', '빨간 원이 차기 전에 빠져나가요', 'Leave a red circle before it fills'],
+        ring: ['🥶 충격파에 얼었다!', '🥶 Caught by the shockwave!', '퍼지는 고리는 점프나 구르기로 넘어요', 'Jump or roll over the ring'],
+        beam: ['💥 냉기 광선에 맞았다!', '💥 Hit by the frost beam!', '광선이 도는 방향 반대로 달려요', 'Drive against the sweep'],
+        mine: ['💥 얼음 지뢰를 밟았다!', '💥 You hit an ice mine!', '깜빡이는 지뢰는 피해서 달려요', 'Steer round the blinking mines'],
+        ram: ['💥 정면으로 들이받혔다!', '💥 Rammed head-on!', '돌진하는 차 정면에 서지 마요', 'Get out of its way when it turns']
       },
       // A big instruction in the middle of the screen while an attack is coming (kind: warn or hit).
       _tip(ko, en, sec, kind) {
@@ -22823,14 +22828,14 @@
           this.state = 'beamAim'; this.st = 1.0;
           this.beamYaw = Math.atan2(app.px - b.x, app.pz - b.z);
           this._beamShow(true);
-          this._tip('⚡ 광선 반대 방향으로 달려라!', '⚡ Drive against the beam!', 2.2);
+          this._tip('⚡ 광선 반대 방향으로 달려요!', '⚡ Drive against the beam!', 2.2);
           HQVoice.say('duel_beam', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('laser_1', { gain: 0.5, rate: 0.5 });
         } else if (kind === 'rain') {
           this._castRain(this.enraged ? 13 : 10);
           this.state = 'cast'; this.st = 0.9;
           if (b.life) b.life.squashV += 6;
-          this._tip('☄️ 빨간 원을 피해 계속 달려라!', '☄️ Keep moving, avoid the red circles!', 2.0);
+          this._tip('☄️ 빨간 원을 피해 계속 달려요!', '☄️ Keep moving, avoid the red circles!', 2.0);
           HQVoice.say('duel_rain', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 });
         }
@@ -23020,7 +23025,7 @@
               else {
                 // A miss leaves it sliding on the ice with its guard down.
                 this.state = 'recover'; this.st = this.lungeHit ? 0.9 : 2.0; this.openBonus = !this.lungeHit;
-                if (!this.lungeHit) { this._say('💫 빗나갔다! 빈틈이다, 지금!', '💫 MISSED! It is open, strike now!', '#fde047'); HQVoice.say('duel_open', { prio: 2, cd: 6000 }); }
+                if (!this.lungeHit) { this._say('💫 빗나갔어요! 빈틈이에요, 지금!', '💫 MISSED! It is open, strike now!', '#fde047'); HQVoice.say('duel_open', { prio: 2, cd: 6000 }); }
               }
             }
           } else if (this.state === 'slamUp') {
@@ -23064,7 +23069,7 @@
               // Spent: it has to gather itself.
               this._beamShow(false, true);
               this.state = 'recover'; this.st = 1.6; this.openBonus = true;
-              this._say('💫 숨을 고른다! 지금 들이받아라', '💫 It is spent! Ram it now', '#fde047');
+              this._say('💫 숨을 고르고 있어요! 지금 들이받아요', '💫 It is spent! Ram it now', '#fde047');
               HQVoice.say('duel_spent', { prio: 2, cd: 6000, maxDelay: 800 });
             }
           } else if (this.state === 'recover') {
@@ -23220,7 +23225,7 @@
               this.state = 'spin'; this.st = 0.85; this.lungeHit = false;
               if (!this.aimLine) this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
               this.aimLine.scale.x = this._carDim.hw * 2.4; cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
-              this._tip('⬅ 돌아서 돌진한다! 빨간 선에서 비켜라 ➡', '⬅ It turns to charge! Off the red line ➡', 1.4);
+              this._tip('⬅ 돌아서 돌진해요! 빨간 선에서 비켜요 ➡', '⬅ It turns to charge! Off the red line ➡', 1.4);
               HQVoice.say('duel_turn', { prio: 1, cd: 9000 });
               if (typeof SfxBank !== 'undefined') SfxBank.play('laser_0', { gain: 0.4, rate: 0.6 });
             }
@@ -23243,7 +23248,7 @@
               this.turnCd = (this.enraged ? 3.0 : 3.9) + Math.random() * 1.3;
               if (!this.lungeHit) {
                 this.state = 'recover'; this.st = 1.7; this.openBonus = true;
-                this._say('💫 빗나갔다! 빈틈이다, 지금!', '💫 MISSED! It is open, strike now!', '#fde047');
+                this._say('💫 빗나갔어요! 빈틈이에요, 지금!', '💫 MISSED! It is open, strike now!', '#fde047');
                 HQVoice.say('duel_open', { prio: 2, cd: 6000 });
               } else this.state = 'flee';
             }
@@ -23293,7 +23298,7 @@
         }
         this.aimLine.scale.x = this._dims(b).hw * 1.5;
         cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
-        this._tip('⬅ 빨간 선에서 옆으로 비켜라 ➡', '⬅ Steer off the red line ➡', 1.4);
+        this._tip('⬅ 빨간 선에서 옆으로 비켜요 ➡', '⬅ Steer off the red line ➡', 1.4);
         HQVoice.say('duel_charge', { prio: 1, cd: 10000 });
         if (b.life) b.life.squashV += 7;
       },
@@ -23435,8 +23440,8 @@
             this.marks.push({ mesh: ring, shell, x, z, r, t: 0, delay: 1.05 + i * 0.16 + (mv === 'throw' ? 0.3 : 0), fly: 0.6,
               sx: b.x, sy: (b.mesh.userData.sculptTop || 3) * 1.92, sz: b.z, kind: mv, hex: st.hex || 0xf97316, volley });
           }
-          FXPool.addFloatingText(mv === 'throw' ? (en ? '🚗 CAR TOSS! Leave the red circles' : '🚗 자동차 던지기! 붉은 원을 피해요')
-            : (en ? '🎯 INCOMING! Leave the red circles' : '🎯 포격! 붉은 원을 피해요'), '#fca5a5');
+          FXPool.addFloatingText(mv === 'throw' ? (en ? '🚗 CAR TOSS! Leave the red circles' : '🚗 자동차 던지기! 빨간 원을 피해요')
+            : (en ? '🎯 INCOMING! Leave the red circles' : '🎯 포격! 빨간 원을 피해요'), '#fca5a5');
           SfxBank.play('lowboom_1', { gain: 0.4, rate: 1.2 });
           L.moveT = 2.2;
         } else if (mv === 'dive') {
@@ -23634,7 +23639,7 @@
     const TourStory = {
       LINES: {
         1: ['echo', 'First shard recovered! The Core reacted the moment you touched it.', '첫 번째 조각 회수! 조각에 손이 닿자마자 코어가 반응했어요.'],
-        2: ['echo', 'Two shards. Every monster you stop gives a city its landmark back.', '조각 두 개. 괴물을 멈출 때마다 도시의 상징물이 제자리로 돌아와요.'],
+        2: ['echo', 'Two shards. Every monster you stop gives a city its landmark back.', '조각 두 개. 몬스터를 멈출 때마다 도시의 상징물이 제자리로 돌아와요.'],
         4: ['echo', 'The shards grow colder the more of them we hold. Keep moving.', '조각이 모일수록 점점 차가워져요. 멈추지 말아요.'],
         5: ['titan', '...Little racer. Gather my shards if you like. They will lead you to me.', '...작은 레이서여. 내 조각을 모아 보아라. 결국 그 조각이 너를 내게 데려올 것이다.'],
         6: ['echo', "I couldn't trace that voice. Whatever it is, it knows about you now.", "그 목소리, 어디서 온 건지 추적이 안 돼요. 그게 뭐든 이제 당신을 알아요."],
@@ -23692,7 +23697,7 @@
     // =====================================================================================
     const CityEvents = {
       DEFS: {
-        'seoul-gwanghwamun': { kind: 'volley', color: 0xf97316, ko: '🏹 신기전 화살비!', en: '🏹 FIRE-ARROW RAIN!', subKo: '붉은 원을 피해요', subEn: 'Stay out of the red circles' },
+        'seoul-gwanghwamun': { kind: 'volley', color: 0xf97316, ko: '🏹 신기전 화살비!', en: '🏹 FIRE-ARROW RAIN!', subKo: '빨간 원을 피해요', subEn: 'Stay out of the red circles' },
         'busan-haeundae': { kind: 'crosswind', dir: 1, ko: '🌊 해풍 돌풍!', en: '🌊 SEA GALE!', subKo: '바람에 밀려요, 반대로 조향', subEn: 'The wind pushes you, steer against it' },
         'tokyo-minato': { kind: 'blackout', ko: '🌃 도쿄 대정전!', en: '🌃 TOKYO BLACKOUT!', subKo: '몬스터의 눈빛을 쫓아요', subEn: 'Follow the glowing eyes' },
         'shanghai-bund': { kind: 'volley', color: 0xf43f5e, rainbow: true, ko: '🎆 와이탄 불꽃놀이!', en: '🎆 BUND FIREWORKS!', subKo: '떨어지는 불꽃을 피해요', subEn: 'Dodge the falling fireworks' },
@@ -24076,12 +24081,12 @@
         { id: 'allmounts', icon: '🦖', ko: '네 탈것의 기수', en: 'Rider of Four', dko: '네 탈것 모두로 도시를 정복해요', den: 'Win a city on each of the four mounts' },
         { id: 'half', icon: '🧭', ko: '반환점', en: 'Halfway Round', dko: '도시 8곳을 정복해요', den: 'Free eight cities' },
         { id: 'gp', icon: '🏁', ko: '그랑프리 챔피언', en: 'Grand Prix Champion', dko: '몬스터 그랑프리에서 우승해요', den: 'Win the monster Grand Prix' },
-        { id: 'rings', icon: '💍', ko: '링 마스터', en: 'Ring Master', dko: '링 레이스에서 별 세 개를 받아요', den: 'Three stars in the ring race' },
+        { id: 'rings', icon: '💍', ko: '링 마스터', en: 'Ring Master', dko: '링 러시에서 별 세 개를 받아요', den: 'Three stars in the ring race' },
         { id: 'escape', icon: '🏃', ko: '대탈출', en: 'Great Escape', dko: '끝까지 쫓아오는 거인에게서 벗어나요', den: 'Get away from the giant on your tail', hidden: true },
-        { id: 'tour', icon: '🌍', ko: '세계 일주', en: 'Round the World', dko: '마지막 결전에서 이겨요', den: 'Win the final battle' },
+        { id: 'tour', icon: '🌍', ko: '세계 일주', en: 'Round the World', dko: '최종 결전에서 이겨요', den: 'Win the final battle' },
         { id: 'hard', icon: '💀', ko: '강철 심장', en: 'Heart of Steel', dko: '어려움 난이도로 세계 일주를 마쳐요', den: 'Finish the tour on Hard' },
         { id: 'allstars', icon: '🌟', ko: '별 수집가', en: 'Star Collector', dko: '15개 도시 모두 별 세 개를 받아요', den: 'Three stars in all 15 cities' },
-        { id: 'garage', icon: '🔧', ko: '풀 튜닝', en: 'Fully Tuned', dko: '엔진, 장갑, 범퍼를 모두 끝까지 강화해요', den: 'Max out engine, armor and ram' }
+        { id: 'garage', icon: '🔧', ko: '풀 튜닝', en: 'Fully Tuned', dko: '엔진, 장갑, 램을 모두 끝까지 강화해요', den: 'Max out engine, armor and ram' }
       ],
 
       load() {
@@ -24297,7 +24302,7 @@
             ${ok ? `<div class="pp-line"><b>${en ? 'Signature' : '필살기'}</b> ${en ? persona.en : persona.ko}: ${en ? persona.traitEn : persona.traitKo}</div>` : ''}
             ${ev ? `<div class="pp-line"><b>${en ? 'City event' : '도시 이벤트'}</b> ${en ? ev.en : ev.ko} ${en ? ev.subEn : ev.subKo}</div>` : ''}
             ${this.EXTRA[c.id] ? `<div class="pp-line"><b>${en ? 'Shortcut' : '지름길'}</b> ${en ? this.EXTRA[c.id].en : this.EXTRA[c.id].ko}: ${en ? this.EXTRA[c.id].subEn : this.EXTRA[c.id].subKo}</div>` : ''}
-            ${aff ? `<div class="pp-line"><b>${en ? 'Best ride' : '추천 탈것'}</b> ${MOUNTS[aff[0]].emoji} ${en ? aff[2] : aff[1]} (+1 ❤️, +40 BP)</div>` : ''}
+            ${aff ? `<div class="pp-line"><b>${en ? 'Best ride' : '추천 탈것'}</b> ${MOUNTS[aff[0]].emoji} ${en ? aff[2] : aff[1]} (${en ? '+1 ❤️, gauge starts at 40' : '하트 +1, 게이지 40으로 시작'})</div>` : ''}
             <div class="pp-recs">${rows}</div>
             <button type="button" class="pp-back" data-pp-back>${en ? '◀ Back' : '◀ 목록'}</button>
           </div></div>`;
@@ -24773,7 +24778,7 @@
         const clearedMark = app.clearedRegions[c.id] ? ' ' + starText(Math.max(1, (app.cityStars || {})[c.id] || 1)) : '';
         return `
         <button type="button" data-city-id="${c.id}"
-                data-tip-ko="${c.flag} ${c.name}${again ? ' (정복 완료, 다시 도전해 별을 올릴 수 있어요)' : ' 클릭하여 선택'}"
+                data-tip-ko="${c.flag} ${c.name}${again ? ' (정복 완료, 다시 도전해 별을 올릴 수 있어요)' : ' 눌러서 선택'}"
                 data-tip-en="${c.flag} ${c.nameEn || c.name}${again ? ' (Conquered: play again for more stars)' : ' Click to select'}"
                 class="city-chip ${locked ? 'chip-locked' : ''} ${app.activeCity && app.activeCity.id === c.id ? 'active' : ''} rounded-xl px-2.5 py-1 text-xs font-black shrink-0">
           ${c.flag} ${getCityShortName(c)}${clearedMark}
@@ -24859,7 +24864,7 @@
       const bpTxt = document.getElementById('hudBoostPointText');
       if (bpTxt) {
         if (isSuperDash) {
-          bpTxt.textContent = `🌌 SUPER DASH (${Math.ceil(bp)} BP)`;
+          bpTxt.textContent = `🌌 SUPER DASH (${Math.ceil(bp)})`;
           bpTxt.className = 'font-arcade text-[10px] text-fuchsia-700 tabular-nums';
         } else if (isMaxReady) {
           bpTxt.textContent = '🔥 100 MAX! SUPER READY!';
@@ -24868,7 +24873,7 @@
           bpTxt.textContent = `${Math.floor(bp)} / 100 (MIN 30)`;
           bpTxt.className = 'font-arcade text-[10px] text-amber-700 tabular-nums';
         } else {
-          bpTxt.textContent = `${Math.floor(bp)} / 100 BP`;
+          bpTxt.textContent = `${Math.floor(bp)} / 100`;
           bpTxt.className = 'font-arcade text-[10px] text-sky-800 tabular-nums';
         }
       }
@@ -25121,7 +25126,7 @@
       }
       let ask = document.getElementById('resRetryAsk');
       if (!ask) { ask = document.createElement('div'); ask.id = 'resRetryAsk'; const row = rb && rb.parentElement; if (row) row.parentElement.insertBefore(ask, row); }
-      ask.textContent = won ? '' : (app.lang === 'en' ? 'Try again?' : '다시 도전하겠습니까?');
+      ask.textContent = won ? '' : (app.lang === 'en' ? 'Try again?' : '다시 도전할까요?');
       ask.classList.toggle('hidden', !!won);
       const rules = document.getElementById('resStarRules');
       if (rules) {
@@ -25522,7 +25527,7 @@
         if (typeof RearMirror !== 'undefined') RearMirror.hide();
         BonusRunner._hud(false);
         TimeUpFX.start(() => { if (BonusRunner.active) BonusRunner.finish(false); }, 'ko',
-          en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나자!');
+          en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나요!');
         return;
       }
       if (BonusRunner.active) { BonusRunner.finish(false); return; }
@@ -25605,8 +25610,8 @@
         const b = world.boss, hpPct = b ? Math.round(b.hp / Math.max(1, b.maxHp) * 100) : 0;
         const close = hpPct <= 30;
         const sub = subText ? subText : ko
-          ? (en ? (close ? `So close! Only ${hpPct}% left on the monster` : `The monster still has ${hpPct}%. Again!`) : (close ? `아깝다! 몬스터 체력 ${hpPct}%만 남았어요` : `몬스터 체력 ${hpPct}%. 다시 붙어보자!`))
-          : (en ? (close ? `So close! The monster escaped with ${hpPct}%` : `The monster got away with ${hpPct}% left...`) : (close ? `아깝다! 몬스터가 체력 ${hpPct}%로 겨우 도망쳤어요` : `몬스터가 체력 ${hpPct}%를 남기고 달아났습니다...`));
+          ? (en ? (close ? `So close! Only ${hpPct}% left on the monster` : `The monster still has ${hpPct}%. Again!`) : (close ? `아깝다! 몬스터 체력 ${hpPct}%만 남았어요` : `몬스터 체력 ${hpPct}%. 다시 붙어 봐요!`))
+          : (en ? (close ? `So close! The monster escaped with ${hpPct}%` : `The monster got away with ${hpPct}% left...`) : (close ? `아깝다! 몬스터가 체력 ${hpPct}%로 겨우 도망쳤어요` : `몬스터가 체력 ${hpPct}%를 남기고 달아났어요...`));
         el.innerHTML = `<div class="tu-word">${ko ? 'K.O.' : 'TIME UP'}</div><div class="tu-sub">${sub}</div>`;
         el.className = ''; void el.offsetWidth; el.classList.add('tu-show');
         if (ko) el.classList.add('tu-ko');
@@ -25819,7 +25824,7 @@
       const must = SpecialStages.mandatory();
       if (!allowProgrammatic && must && city.id !== must.id) {
         SoundStudio.playBoostEmptyClick && SoundStudio.playBoostEmptyClick();
-        if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `${must.flag} ${getCityDisplayName(must)} comes first!` : `${must.flag} ${getCityDisplayName(must)}부터 통과해야 합니다!`);
+        if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `${must.flag} ${getCityDisplayName(must)} comes first!` : `${must.flag} ${getCityDisplayName(must)}부터 통과해야 해요!`);
         city = must;
       }
       if (allowProgrammatic && isCityDone(city) && app.mode === 'globe') city = firstOpenCity();
@@ -25975,7 +25980,7 @@
       if (typeof Parts === 'undefined' || !Parts.open()) { pr.innerHTML = ''; return; }
       const star = (n, max) => '●'.repeat(n) + '○'.repeat(max - n);
       pr.innerHTML = `<span>🔥${star(Parts.lv('engine'), 3)}</span><span>🛡️${star(Parts.lv('body'), 3)}</span><span>🔱${star(Parts.lv('ram'), 3)}</span><span>💠${star(Parts.core(app.mountId), 2)}</span>` +
-        `<button type="button" class="gold-btn rounded-full px-2 py-0.5 text-[11px] font-arcade">🔧 ${en ? 'UPGRADE' : '파츠 강화'}</button>`;
+        `<button type="button" class="gold-btn rounded-full px-2 py-0.5 text-[11px] font-arcade">🔧 ${en ? 'UPGRADE' : '부품 강화'}</button>`;
     }
 
     function pickMount(mId, playSfx) {
@@ -26303,7 +26308,7 @@
         ctx.fillStyle = '#67e8f9';
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 4;
-        const slowMsg = app.lang === 'en' ? '⏱️ REFLEX SLOW-MO — STEER TO DODGE!' : '⏱️ 리플렉스 슬로우 — 좌우로 회피하세요!';
+        const slowMsg = app.lang === 'en' ? '⏱️ SLOW-MO! STEER TO DODGE' : '⏱️ 슬로모션! 좌우로 피해요';
         ctx.strokeText(slowMsg, cw.width * 0.5, cw.height * 0.22);
         ctx.fillText(slowMsg, cw.width * 0.5, cw.height * 0.22);
         ctx.restore();
@@ -28514,7 +28519,7 @@
           <b>${start ? (en ? 'The 3D graphics could not start' : '3D 그래픽을 시작하지 못했어요') : (en ? 'The graphics stopped' : '그래픽이 멈췄어요')}</b>
           <p>${start
             ? (en ? 'This game needs WebGL. Check that hardware acceleration is on in your browser settings, close other heavy tabs or apps, or try a recent Chrome, Edge or Safari.' : '이 게임은 WebGL이 필요해요. 브라우저 설정에서 하드웨어 가속이 켜져 있는지 확인하고, 무거운 탭이나 앱을 닫거나, 최신 Chrome, Edge, Safari에서 열어 보세요.')
-            : (en ? 'The device took the graphics away, usually because memory ran short. Your progress is saved.' : '기기가 그래픽 연결을 끊었어요. 대개 메모리가 부족할 때 생깁니다. 진행 상황은 저장되어 있어요.')}</p>
+            : (en ? 'The device took the graphics away, usually because memory ran short. Your progress is saved.' : '기기가 그래픽 연결을 끊었어요. 대개 메모리가 부족할 때 생겨요. 진행 상황은 저장되어 있어요.')}</p>
           <button type="button" class="gt-btn">${en ? 'Try again' : '다시 시도'}</button></div>`;
         el.querySelector('.gt-btn').addEventListener('click', () => location.reload());
         el.classList.add('on');
