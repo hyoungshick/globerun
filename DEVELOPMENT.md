@@ -587,3 +587,32 @@ Floating texts, tips, ride and item cards, part upgrades and difficulty cards de
 - **Use instead:** 반격!, 빈틈 공격!, 게이지 충전, 게이지가 더 빨리 차요.
 
 Numbers stay only where they are the thing itself: the clock, time callouts, trophy conditions and the result card's star rules.
+
+## Design system v2 (`01_head_and_ui.html`, end of the main style block)
+
+Every screen shares one look, set by CSS variables in `:root` (`--ui-panel`, `--ui-line`, `--ui-accent`, `--ui-text`, `--ui-sub`, `--ui-shadow`).
+
+- **Panels.** Dark panels with a 1 px light edge and a soft shadow. There is no white rim, no black outline and no hard drop. Light HUD cards (`.tan-panel`) follow the same edge and shadow.
+- **One accent.** Yellow is the main action everywhere: START, 시작, 출격, 계속하기 and the primary result buttons. Secondary buttons are quiet glass circles. Red (`.red-ribbon`) is only a small tag (logo, NEW BEST, SPACE); panel headings are plain titles.
+- **Bars and pips.** Bars use thin dark troughs with flat fills. Stat bars and upgrade pips use the accent.
+- **Type.** Pretendard (SIL OFL) is used for text. `'GR Title'` is Pretendard ExtraBold for headings and buttons (it replaces Black Han Sans in the DOM). Russo One is kept for racing numbers. The fonts are dynamic subsets under `vendor/fonts/pretendard*`, so a phone loads only the glyphs it shows.
+- **No `backdrop-filter`.** It re-blurs the live 3D view every frame on phones. Panels are opaque enough without it.
+- **Old rules converted.** Component rules written for the old kit were converted mechanically: 2–3 px white borders became 1 px lines, and `#0b1235` outlines and hard drops were removed. Components with their own boxes (mount pick, mission card, first conquest, cruise card, radio line, item roulette, trophy toast, bonus HUD) take the shared panel through overrides at the end of the style block.
+
+### Difficulty select (`GameMode.ask`)
+
+The screen is laid out like a console difficulty screen:
+
+- the three levels are a list on the left, each with level pips and a CLEARED mark;
+- the focused level is described on the right;
+- one 시작 button starts the tour.
+
+Tapping a level focuses it, and tapping it again picks it. Arrow keys and Enter also work.
+
+## Scenery toward a kart-racer look
+
+- **Trees.** Crowns are soft clumps of overlapping balls (pines are three rounded tiers), shaded darker underneath and lighter on top by vertex colour. Each kind is still one instanced mesh per map square.
+- **Horizon.** Rolling dome hills replace the pyramid cones. Alpine cities keep pointed peaks.
+- **Grass.** Mowed-lawn bands, soft mottling and fine blades.
+- **Asphalt.** A deep warm grey with fine aggregate and very little sky reflection, so kerbs, lines and karts stand out.
+- **Grade.** Saturation 1.18.

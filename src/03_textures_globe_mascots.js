@@ -328,10 +328,15 @@
       const aC = document.createElement('canvas');
       aC.width = 256; aC.height = 256;
       const aCtx = aC.getContext('2d');
-      aCtx.fillStyle = '#2b313a'; aCtx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 720; i++) {
-        aCtx.fillStyle = (i % 2 === 0) ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.09)';
-        aCtx.fillRect((i * 73) % 256, (i * 139) % 256, 2, 4);
+      // Asphalt: a fine aggregate of light and dark grains on a warm grey, with faint patches.
+      aCtx.fillStyle = '#33343a'; aCtx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 14; i++) {
+        aCtx.fillStyle = i % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.05)';
+        aCtx.beginPath(); aCtx.ellipse((i * 89) % 256, (i * 151) % 256, 40 + (i * 13) % 40, 22 + (i * 7) % 20, i, 0, Math.PI * 2); aCtx.fill();
+      }
+      for (let i = 0; i < 2600; i++) {
+        aCtx.fillStyle = (i % 3 === 0) ? 'rgba(255,255,255,0.07)' : 'rgba(10,10,14,0.12)';
+        aCtx.fillRect((i * 73 + (i * i) % 17) % 256, (i * 139 + (i * 5) % 23) % 256, 1 + (i % 2), 1 + ((i >> 1) % 2));
       }
       // Racing kerb: red and white blocks along the road edge.
       const kC = document.createElement('canvas');
@@ -445,18 +450,19 @@
       const gCtx = gC.getContext('2d');
       // Ground off the road: soft mottling plus short tufts, tiled every 14 m. Up close it reads as
       // rough grass rushing past (clearly not the smooth road); far away it blends to a flat tone.
-      gCtx.fillStyle = '#2f6f44'; gCtx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 46; i++) {
-        gCtx.fillStyle = (i % 2 === 0) ? 'rgba(39,96,58,0.55)' : 'rgba(58,130,82,0.5)';
-        const bx = (i * 53) % 256, by = (i * 97) % 256, bs = 26 + (i * 7) % 22;
-        gCtx.beginPath(); gCtx.ellipse(bx, by, bs, bs * 0.7, i, 0, Math.PI * 2); gCtx.fill();
-        gCtx.beginPath(); gCtx.ellipse(bx - 256, by, bs, bs * 0.7, i, 0, Math.PI * 2); gCtx.fill();
-        gCtx.beginPath(); gCtx.ellipse(bx, by - 256, bs, bs * 0.7, i, 0, Math.PI * 2); gCtx.fill();
+      // Mowed-lawn bands (one light and one dark band per tile), soft mottling and fine blades:
+      // reads as a tended verge up close and as gentle stripes across a field.
+      gCtx.fillStyle = '#3a8a4f'; gCtx.fillRect(0, 0, 256, 256);
+      gCtx.fillStyle = 'rgba(255,255,255,0.06)'; gCtx.fillRect(0, 0, 128, 256);
+      for (let i = 0; i < 40; i++) {
+        gCtx.fillStyle = (i % 2 === 0) ? 'rgba(28,86,48,0.22)' : 'rgba(120,190,110,0.16)';
+        const bx = (i * 53) % 256, by = (i * 97) % 256, bs = 30 + (i * 7) % 26;
+        [[0, 0], [-256, 0], [0, -256]].forEach(([ox, oy]) => { gCtx.beginPath(); gCtx.ellipse(bx + ox, by + oy, bs, bs * 0.7, i, 0, Math.PI * 2); gCtx.fill(); });
       }
-      for (let i = 0; i < 620; i++) {
+      for (let i = 0; i < 900; i++) {
         const tx = (i * 71 + (i * i) % 13) % 256, ty = (i * 113 + (i * 7) % 29) % 256;
-        gCtx.fillStyle = i % 5 === 0 ? '#4d9a63' : (i % 2 === 0 ? '#1f5231' : '#3f8a58');
-        gCtx.fillRect(tx, ty, 2 + (i % 2), 5 + (i % 4) * 2);
+        gCtx.fillStyle = i % 4 === 0 ? 'rgba(150,215,120,0.55)' : (i % 2 === 0 ? 'rgba(30,90,50,0.45)' : 'rgba(90,165,95,0.5)');
+        gCtx.fillRect(tx, ty, 1 + (i % 2), 3 + (i % 3));
       }
       Tex.ground = new THREE.CanvasTexture(gC);
       Tex.ground.wrapS = THREE.RepeatWrapping; Tex.ground.wrapT = THREE.RepeatWrapping;
@@ -2498,19 +2504,49 @@
       buildCityStreetFlora(floraKind, treeCoords, parentGroup) {
         if (!treeCoords.length) return;
         const std = (o) => new THREE.MeshStandardMaterial(o);
+        // Crowns are soft, rounded clumps (several overlapping balls) shaded darker underneath and
+        // lighter on top through vertex colours, like stylised kart-racer trees. Pines are three
+        // stacked rounded tiers. One merged geometry per kind, so it stays one instanced draw.
+        const merge = (pieces) => {
+          const pos = [], nrm = [], col = [];
+          let minY = Infinity, maxY = -Infinity;
+          pieces.forEach(({ g }) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { minY = Math.min(minY, p.getY(i)); maxY = Math.max(maxY, p.getY(i)); } });
+          pieces.forEach(({ g }) => {
+            const p = g.attributes.position, n = g.attributes.normal;
+            for (let i = 0; i < p.count; i++) {
+              const y = p.getY(i), t = (y - minY) / Math.max(0.01, maxY - minY);
+              // dark core underneath, bright crown on top, a little brighter where the surface faces up
+              const k = 0.62 + 0.42 * t + 0.12 * Math.max(0, n.getY(i));
+              pos.push(p.getX(i), y, p.getZ(i)); nrm.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(k, k, k * 0.96);
+            }
+          });
+          const out = new THREE.BufferGeometry();
+          out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+          out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+          return out;
+        };
+        const ball = (r, x, y, z) => ({ g: new THREE.IcosahedronGeometry(r, 2).translate(x, y, z) });
+        const puffy = (r) => merge([ball(r, 0, 0, 0), ball(r * 0.72, r * 0.62, -r * 0.18, r * 0.2), ball(r * 0.7, -r * 0.6, -r * 0.12, -r * 0.18),
+          ball(r * 0.66, r * 0.05, -r * 0.2, -r * 0.62), ball(r * 0.64, -r * 0.1, -r * 0.22, r * 0.6), ball(r * 0.6, r * 0.12, r * 0.55, r * 0.05)]);
+        const tiers = (r, h) => {
+          const cone = (rr, hh, y) => { const g = new THREE.ConeGeometry(rr, hh, 12, 1).toNonIndexed(); g.translate(0, y, 0); g.computeVertexNormals(); return { g }; };
+          return merge([cone(r, h * 0.5, 0), cone(r * 0.78, h * 0.42, h * 0.26), cone(r * 0.52, h * 0.34, h * 0.5)]);
+        };
+        const crown = (o) => std(Object.assign({ vertexColors: true, roughness: 0.78 }, o));
         // Each kind: [geometry, material, y, [sx, sy, sz]] for the trunk and for the crown.
         const KINDS = {
           cherry_blossom: [[new THREE.CylinderGeometry(0.16, 0.25, 2.5, 6), std({ color: 0x4a2c2a }), 1.25, [1, 1, 1]],
-            [new THREE.SphereGeometry(2.15, 10, 8), std({ color: 0xf9a8d4, emissive: 0xf472b6, emissiveIntensity: 0.12, roughness: 0.65 }), 3.6, [1.18, 0.92, 1.18]]],
+            [puffy(1.55), crown({ color: 0xf9a8d4, emissive: 0xf472b6, emissiveIntensity: 0.1, roughness: 0.65 }), 3.7, [1.1, 0.95, 1.1]]],
           palm_tree: [[new THREE.CylinderGeometry(0.16, 0.28, 5.4, 7), std({ color: 0x92400e }), 2.7, [1, 1, 1]],
             [new THREE.ConeGeometry(2.55, 1.35, 7), std({ color: 0x16a34a, roughness: 0.6 }), 5.5, [1.15, 0.7, 1.15]]],
           stone_pine: [[new THREE.CylinderGeometry(0.18, 0.28, 5.0, 7), std({ color: 0x5c3d24 }), 2.5, [1, 1, 1]],
-            [new THREE.SphereGeometry(2.6, 10, 8), std({ color: 0x15803d, roughness: 0.75 }), 5.3, [1.35, 0.48, 1.35]]],
+            [puffy(1.9), crown({ color: 0x2f9e4f }), 5.3, [1.35, 0.55, 1.35]]],
           pine_tree: [[new THREE.CylinderGeometry(0.16, 0.24, 2.4, 6), std({ color: 0x5c3d24 }), 1.2, [1, 1, 1]],
-            [new THREE.ConeGeometry(1.95, 4.2, 8), std({ color: 0x0f766e, roughness: 0.72 }), 3.8, [1, 1, 1]]]
+            [tiers(1.95, 4.6), crown({ color: 0x1f8a63 }), 2.3, [1, 1, 1]]]
         };
         const parts = KINDS[floraKind] || [[new THREE.CylinderGeometry(0.16, 0.24, 2.6, 6), std({ color: 0x5c3d24 }), 1.3, [1, 1, 1]],
-          [new THREE.SphereGeometry(1.9, 10, 8), std({ color: 0x22c55e, roughness: 0.70 }), 3.6, [1.0, 1.12, 1.0]]];
+          [puffy(1.45), crown({ color: 0x3fbf5a }), 3.7, [1.0, 1.05, 1.0]]];
         // Trees are grouped by map square so the renderer can skip the squares that are off screen
         // (and outside the shadow area) instead of drawing every tree in the city each frame.
         const CELL = 400, cells = new Map();

@@ -23,7 +23,7 @@
         uFlash: { value: 0 },
         uDamage: { value: 0 },
         uVignette: { value: 0.26 },
-        uSat: { value: 1.12 },
+        uSat: { value: 1.18 },
         uContrast: { value: 1.08 },
         uWarm: { value: 0.5 },
         uGrain: { value: 0.018 },
