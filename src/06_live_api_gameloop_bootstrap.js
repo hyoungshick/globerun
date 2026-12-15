@@ -131,6 +131,19 @@
       savePbRecords();
     }
 
+    // NEW TOUR+: the cities start over, but the parts stay fitted and every star earned so far is
+    // carried over (so the parts stay paid for), and the stars of the new tour come on top.
+    const CARRY_KEY = 'carry-tour';
+    function startNewTourPlus() {
+      const keep = JSON.parse(JSON.stringify(Parts.state));
+      const carry = Parts.earned();
+      resetProgressForNewGame();
+      Parts.state = keep; Parts.save(); Parts.applyMount();
+      app.cityStars = {}; app.cityStars[CARRY_KEY] = carry;
+      try { localStorage.setItem('globerun_tourplus', String((parseInt(localStorage.getItem('globerun_tourplus') || '0', 10) || 0) + 1)); } catch (e) {}
+      savePbRecords();
+    }
+
     const FIRST_GIFT_KEY = 'gift-first';
     // The stage number that sets the difficulty. A city that is already conquered is replayed at
     // the level of the last conquest, not of the next new city.
@@ -193,8 +206,11 @@
       syncRandomTourLockUI();
     }
 
+    // Best times are kept per city, mount and difficulty. Normal keeps the old two-part key, so
+    // records from before difficulties existed stay where they were.
     function currentStageKey() {
-      return `${app.activeCity.id}__${app.mountId}`;
+      const md = (typeof GameMode !== 'undefined' && GameMode.MODES[GameMode.state.id]) ? GameMode.state.id : 'normal';
+      return `${app.activeCity.id}__${app.mountId}` + (md === 'normal' ? '' : `__${md}`);
     }
 
     function fmtSec(sec) {
@@ -776,24 +792,30 @@
         + (GameMode.endingLine() ? `<em class="ending-mode">${GameMode.endingLine()}</em>` : '')
         + `<p class="ending-keep">${en ? 'Your cities, stars and parts are kept. Every city is open to play again.' : '정복한 도시와 별, 부품은 그대로 남아요. 모든 도시에 다시 도전할 수 있어요.'}</p>`
         + `<div class="ending-actions"><button type="button" id="endTitleBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'KEEP PLAYING' : '계속 플레이'}</button>`
+        + `<button type="button" id="endPlusBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm" data-tip-ko="도시는 처음부터, 부품과 별은 그대로" data-tip-en="Cities start over, parts and stars stay">${en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)'}</button>`
         + `<button type="button" id="endNewBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'NEW WORLD TOUR' : '새로운 세계 일주'}</button>`
         + (isNativeApp() ? `<button type="button" id="endExitBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'QUIT' : '게임 종료'}</button>` : '') + `</div>`;
       el.querySelector('#endTitleBtn').addEventListener('click', () => location.reload());
-      // A new tour wipes cities, stars and parts (best times stay), so it takes a second tap.
-      const nb = el.querySelector('#endNewBtn'); let armed = 0;
-      nb.addEventListener('click', () => {
-        clearTimeout(app._endingReload);
-        if (!armed || performance.now() - armed > 5000) {
-          armed = performance.now();
-          nb.textContent = en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터';
-          setTimeout(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; nb.textContent = en ? 'NEW WORLD TOUR' : '새로운 세계 일주'; } }, 5000);
-          return;
-        }
-        armed = 0;
-        try { resetProgressForNewGame(); } catch (e) {}
-        setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
-        setTimeout(() => location.reload(), 1200);
-      });
+      // Both new tours start the cities over, so each takes a second tap. The plain one also
+      // clears stars and parts (best times and trophies stay); NEW TOUR+ keeps them.
+      const twoTap = (btn, label, sure, act) => {
+        let armed = 0;
+        btn.addEventListener('click', () => {
+          clearTimeout(app._endingReload);
+          if (!armed || performance.now() - armed > 5000) {
+            armed = performance.now();
+            btn.textContent = sure;
+            setTimeout(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; btn.textContent = label; } }, 5000);
+            return;
+          }
+          armed = 0;
+          try { act(); } catch (e) {}
+          setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
+          setTimeout(() => location.reload(), 1200);
+        });
+      };
+      twoTap(el.querySelector('#endNewBtn'), en ? 'NEW WORLD TOUR' : '새로운 세계 일주', en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터', () => resetProgressForNewGame());
+      twoTap(el.querySelector('#endPlusBtn'), en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)', en ? 'Tap again: cities start over' : '한 번 더 누르면 도시만 처음부터', () => startNewTourPlus());
       const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', () => exitGame());
       requestAnimationFrame(() => el.classList.add('on'));
       setTimeout(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200);
@@ -899,6 +921,7 @@
         if (app.activeCity && app.activeCity.isFinal && !SpecialStages.state.finalBeaten) {
           SpecialStages.state.finalBeaten = true; SpecialStages.save();
           GameMode.onTourCleared();
+          Trophies.checkState();
           Story.playOnce('ending', openGrandEndingCreditsModal);
           return;
         }
@@ -910,7 +933,7 @@
         if (p.first && typeof FirstRun !== 'undefined') FirstRun.celebrate(app.activeCity);
         ResultBrief.show('win');
       }
-      if (p && app.lastRunWon && !p.first && !p.replay) {
+      if (p && app.lastRunWon && !p.first && !p.replay && app.autoFly !== false) {
         // Debrief card first (time left, hearts), then straight on to the next city by plane.
         // Not after the first conquest (time to take in the result and the garage gift) and
         // not after replaying a conquered city (the player chose where to be).
@@ -922,6 +945,7 @@
     }
 
     function onBossBustedVictory() {
+      const maxFinish = (app.superDashTimer > 0 || app.hyperWarpTimer > 0);
       if (typeof RamCombo !== 'undefined') { RamCombo.reset(); const cp = document.getElementById('comboPrompt'); if (cp) cp.classList.add('hidden'); }
       if (PhysicsArena.grind) PhysicsArena.grind = null;
       if (TrainingRun.active) { if (TrainingRun.monsterLive) TrainingRun.onDummyDown(); return; }
@@ -1006,6 +1030,7 @@
       if (isNew) {
         app.records[key] = Math.round(clearSec * 100) / 100;
       }
+      PaceBook.onWin(isNew);
       savePbRecords();
       syncWorldTourProgressUI();
       renderCityChips();
@@ -1034,8 +1059,9 @@
       app.cityStars[app.activeCity.id] = Math.max(starsBefore, stars);
       // First conquest gift: two stars, so the garage always has a first part to offer (the
       // cheapest costs two, and a first win can earn just one).
-      if (firstConquest) app.cityStars[FIRST_GIFT_KEY] = 2;
+      if (firstConquest && !app.cityStars[CARRY_KEY]) app.cityStars[FIRST_GIFT_KEY] = 2;
       savePbRecords();
+      Trophies.onWin({ stars, maxFinish, timeLeft: app.timeLeft, replayGain: wasAlreadyCleared ? Math.max(0, stars - starsBefore) : 0 });
       const bTitle = world.boss ? getBossDisplayName(world.boss.spec) : '';
 
       app.pendingWinPoster = {
@@ -1244,6 +1270,7 @@
     }
 
     function placePlayerOnStartingStreet() {
+      PaceBook.stop();
       MonsterKit.reset();
       CityEvents.reset();
       FinalDuel.cleanup();
@@ -1254,13 +1281,21 @@
       // Start on the city's main road network, never on a cut-off fragment of map data.
       if (typeof BossNav !== 'undefined') BossNav.build();
       const mainOnly = typeof BossNav !== 'undefined' && world.edges.some((e) => !e.isBridge && e.len >= 95 && BossNav.inMain(e));
+      // Start facing the city's signature landmark, so the first thing on screen says where you are.
+      const spots = world.landmarkSpots || [];
+      const mark = spots.find((s) => s.model) || spots[0] || null;
       world.edges.forEach((e) => {
         if (e.isBridge) return;
         if (mainOnly && !BossNav.inMain(e)) return;
         const d = Math.hypot((e.ax + e.bx) * 0.5, (e.az + e.bz) * 0.5);
         const lenPenalty = e.len >= 95 ? 0 : 480;
-        if (d + lenPenalty < bestScore) {
-          bestScore = d + lenPenalty;
+        let lookPenalty = 0;
+        if (mark) {
+          const lx = mark.x - e.ax, lz = mark.z - e.az, ll = Math.hypot(lx, lz), el = Math.hypot(e.dx, e.dz) || 1;
+          if (ll > 40) lookPenalty = 150 * Math.max(0, 1 - (lx * e.dx + lz * e.dz) / (ll * el) - 0.18);
+        }
+        if (d + lenPenalty + lookPenalty < bestScore) {
+          bestScore = d + lenPenalty + lookPenalty;
           startEdge = e;
         }
       });
@@ -1396,6 +1431,7 @@
       document.getElementById('lobbyBossName').textContent = getBossDisplayName(bSpec);
       updateBossCardStats(city);
       refreshLobbyBestLabel();
+      Passport.lobbyTip(city);
 
       document.querySelectorAll('.city-chip').forEach((ch) => {
         const isAct = ch.dataset.cityId === city.id;
@@ -1631,6 +1667,7 @@
       app.mode = 'driving';
       app.paused = false;
       app.stageStartMs = performance.now();
+      PaceBook.start();
       // Starts gently from 0 km/h and builds exhilarating speed as you hold throttle!
       app.speed = 0;
       app.throttleHoldSec = 0;
@@ -3967,6 +4004,7 @@
       setTextIfChanged('hudSpeedNum', String(kmh));
       setTextIfChanged('hudSpeedMiniNum', String(kmh));
       setTextIfChanged('hudRunTime', fmtSec(app.elapsedSec));
+      PaceBook.tick();
       renderSegmentedBoostBar(app.boostGauge, isSuperDash);
 
       renderSpeedStreaksAndPopups(kmh, inWaterSurface);
@@ -4218,7 +4256,7 @@
       document.getElementById('worldTourProgressBtn').addEventListener('click', () => {
         SoundStudio.unlock();
         SoundStudio.playUiTick();
-        openConquestModal();
+        Passport.open();
       });
       document.getElementById('conquestCloseBtn').addEventListener('click', () => { SoundStudio.playUiTick(); document.getElementById('conquestModal').classList.add('hidden'); });
       document.getElementById('conquestModal').addEventListener('click', (e) => { if (e.target.id === 'conquestModal') e.currentTarget.classList.add('hidden'); });
@@ -4302,6 +4340,16 @@
         SoundStudio.playUiTick();
         document.getElementById('optSfxToggleBtn').textContent = nextSfx ? 'ON' : 'OFF';
         syncHudActionPills();
+      });
+      const afBtn = document.getElementById('optAutoFlyBtn');
+      const syncAutoFly = () => { if (afBtn) afBtn.textContent = app.autoFly === false ? 'OFF' : 'ON'; };
+      try { if (localStorage.getItem('globerun_autofly') === '0') app.autoFly = false; } catch (e) {}
+      syncAutoFly();
+      if (afBtn) afBtn.addEventListener('click', () => {
+        SoundStudio.unlock(); SoundStudio.playUiTick();
+        app.autoFly = app.autoFly === false;
+        try { localStorage.setItem('globerun_autofly', app.autoFly ? '1' : '0'); } catch (e) {}
+        syncAutoFly();
       });
       const agBtn = document.getElementById('optAutoGasBtn');
       if (agBtn) agBtn.addEventListener('click', () => {
@@ -4506,6 +4554,7 @@
       })();
 
       TitleIntro.begin();
+      Trophies.catchUp();
       document.getElementById('mpPrev').addEventListener('click', () => MountPick.step(-1));
       document.getElementById('mpNext').addEventListener('click', () => MountPick.step(1));
       SoundStudio.loadCityMusicManifest();

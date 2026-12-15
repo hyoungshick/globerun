@@ -49,6 +49,7 @@
 ■ 정비소와 기록
 - 별을 모아 엔진, 차체, 범퍼와 탈것 전용 코어를 강화하세요.
 - 도시별 최고 기록과 별 세 개(무피해 격파)에 도전하세요. 정복한 도시는 언제든 다시 도전할 수 있습니다.
+- 세계 여행 여권에 도시 스탬프와 몬스터 도감, 업적 16개를 모아 보세요.
 
 광고 없음.
 
@@ -80,6 +81,7 @@ Pick a roadster, a bike, a hippo or a dinosaur, chase the monster down and ram i
 ■ Garage and records
 - Spend stars on engine, body, ram and ride-specific cores.
 - Beat your best time in every city and go for three stars (no damage). Conquered cities can be replayed at any time.
+- Fill your travel passport: city stamps, a monster album and 16 trophies.
 
 No ads.
 

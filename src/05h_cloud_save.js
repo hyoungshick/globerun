@@ -99,6 +99,8 @@
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
         const cRun = d.newGameAt || 0, lRun = this._localNewGame();
+        // Trophies are for good: a new tour on either side does not take them away.
+        if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
         if (cRun < lRun) d = { records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame();
@@ -155,6 +157,7 @@
           parts: (typeof Parts !== 'undefined') ? Parts.state : {},
           mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
           records: app.records,
+          trophies: (typeof Trophies !== 'undefined') ? (Trophies.load(), Trophies.got) : {},
           lockedNext: app.lockedNextCityId || null,
           training,
           newGameAt: this.newGameAt || this._localNewGame(),

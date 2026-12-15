@@ -169,6 +169,7 @@
         if (st.cleanup) st.cleanup();
         const mustRetry = st === BonusEscape && !success;
         if (st === BonusEscape && success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
+        if (typeof Trophies !== 'undefined') Trophies.checkState();
         if (mustRetry) {
           // Caught: like losing a city, the only way on is to try again (retry or START from the globe).
           if (typeof RetryCushion !== 'undefined') RetryCushion.lost(app.activeCity.id);

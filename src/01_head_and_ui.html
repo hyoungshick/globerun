@@ -799,6 +799,8 @@
     #mountPick .mp-top { text-align: center; background: rgba(15,23,42,0.62); border: 1.5px solid rgba(253,224,71,0.55); border-radius: 14px; padding: 3px 14px; }
     #mountPick .mp-city { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: clamp(15px, 2.2vw, 19px); color: #fff; }
     #mountPick .mp-aff { display: none; }  /* the ★ on the matching mount's chip says enough */
+    #mountPick .mp-ev { font-size: 11px; font-weight: 800; color: #fde68a; line-height: 1.35; }
+    #mountPick .mp-ev:empty { display: none; }
     #mountPick .mp-mid { position: absolute; top: 42%; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 2vw; pointer-events: none; }
     #mountPick .mp-arrow { pointer-events: auto; width: clamp(46px, 6.5vw, 58px); height: clamp(46px, 6.5vw, 58px); border-radius: 9999px; font-size: clamp(20px, 3vw, 28px); color: #fff; background: rgba(15,23,42,0.6); border: 3px solid #fde047; box-shadow: 0 6px 16px rgba(0,0,0,0.45); }
     #mountPick .mp-arrow:active { transform: scale(0.92); }
@@ -850,6 +852,62 @@
     #titleIntro .ti-gatebox .tg-main { margin-top: 8px; font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 15px; letter-spacing: 0.4em; padding-left: 0.4em; }
     #titleIntro .ti-gatebox .tg-sub { margin-top: 4px; font-size: 10px; letter-spacing: 0.15em; color: #94a3b8; font-weight: 700; }
 
+    .hud-pace { margin-top: 3px; font: 900 11px/1.5 sans-serif; padding: 0 8px; border-radius: 999px; background: rgba(15,23,42,0.8); color: #e2e8f0; white-space: nowrap; border: 1.5px solid rgba(255,255,255,0.7); }
+    .hud-pace.hidden { display: none; }
+    .hud-pace.ahead { background: #15803d; color: #f0fdf4; }
+    .hud-pace.behind { background: #b91c1c; color: #fef2f2; }
+    #trophyToast { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; z-index: 99980; display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 10px; border-radius: 16px; background: linear-gradient(135deg, #0b1235, #1e1b4b); border: 2px solid #facc15; color: #fef3c7; font-weight: 900; box-shadow: 0 8px 24px rgba(0,0,0,0.45); transform: translate(-50%, -140%); transition: transform 0.4s cubic-bezier(.2,1.4,.4,1); pointer-events: none; }
+    #trophyToast.on { transform: translate(-50%, 0); }
+    #trophyToast .tt-icon { font-size: 26px; }
+    #trophyToast .tt-txt { display: flex; flex-direction: column; font-size: 14px; line-height: 1.2; }
+    #trophyToast .tt-txt b { font-size: 10px; letter-spacing: 1px; color: #facc15; }
+    #passportModal { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.66); }
+    #passportModal.hidden { display: none; }
+    #passportModal .pp-box { width: min(760px, 96vw); height: min(560px, 92vh); display: flex; flex-direction: column; padding: 12px 14px; color: #fef3c7; }
+    #passportModal .pp-head { display: flex; align-items: center; gap: 10px; font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 20px; }
+    #passportModal .pp-count { font-size: 15px; color: #fde047; margin-left: auto; }
+    #passportModal .pp-x { width: 30px; height: 30px; border-radius: 10px; background: rgba(0,0,0,0.35); color: #fde68a; font-size: 15px; }
+    #passportModal .pp-tabs { display: flex; gap: 6px; margin: 8px 0; }
+    #passportModal .pp-tabs button { flex: 1; padding: 5px 8px; border-radius: 12px; background: rgba(0,0,0,0.3); color: #fde68a; font-weight: 900; font-size: 13px; border: 2px solid transparent; }
+    #passportModal .pp-tabs button.on { background: #f59e0b; color: #0b1235; }
+    #passportModal .pp-body { flex: 1; min-height: 0; overflow-y: auto; }
+    #passportModal .pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+    #passportModal .pp-card { position: relative; display: flex; flex-direction: column; align-items: stretch; text-align: left; padding: 6px; border-radius: 14px; background: rgba(0,0,0,0.28); border: 2px solid rgba(255,255,255,0.08); color: #fef3c7; overflow: hidden; }
+    #passportModal .pp-card.done { background: rgba(16,185,129,0.16); border-color: rgba(52,211,153,0.6); }
+    #passportModal .pp-thumb { height: 72px; border-radius: 10px; background: radial-gradient(circle at 50% 70%, rgba(250,204,21,0.25), rgba(15,23,42,0.6)); background-size: cover; background-position: center; display: flex; align-items: center; justify-content: center; }
+    #passportModal .pp-thumb.pic { background-size: contain; background-repeat: no-repeat; background-color: rgba(15,23,42,0.45); }
+    #passportModal .pp-thumb.pic i { display: none; }
+    #passportModal .pp-thumb i { font-style: normal; font-size: 30px; opacity: 0.8; }
+    #passportModal .pp-cname { margin-top: 4px; font-weight: 900; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #passportModal .pp-mname { font-size: 10px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #passportModal .pp-meta { font-size: 10px; color: #a7f3d0; min-height: 13px; }
+    #passportModal .pp-meta em, #passportModal .pp-dcity em { font-style: normal; color: #facc15; letter-spacing: 1px; }
+    #passportModal .pp-stamp { position: absolute; top: 8px; right: 6px; transform: rotate(-14deg); padding: 1px 6px; border: 2px solid #f43f5e; border-radius: 6px; color: #fb7185; font-size: 10px; font-weight: 900; letter-spacing: 1px; background: rgba(15,23,42,0.55); }
+    #passportModal .pp-credits { display: block; margin: 12px auto 4px; padding: 6px 22px; border-radius: 14px; background: #f59e0b; color: #0b1235; font-weight: 900; }
+    #passportModal .pp-detail { display: flex; gap: 12px; height: 100%; }
+    #passportModal .pp-view { position: relative; flex: 1.1; min-width: 0; border-radius: 16px; background: radial-gradient(circle at 50% 65%, rgba(250,204,21,0.22), rgba(15,23,42,0.7)); }
+    #passportModal .pp-view canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+    #passportModal .pp-lock { position: absolute; left: 8px; right: 8px; bottom: 30px; text-align: center; font-size: 12px; font-weight: 800; color: #e2e8f0; }
+    #passportModal .pp-hint { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 10px; color: #94a3b8; }
+    #passportModal .pp-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+    #passportModal .pp-dcity { font-weight: 900; font-size: 15px; }
+    #passportModal .pp-dname { font-family: 'Black Han Sans', 'Arial Black', sans-serif; font-size: 17px; color: #fde047; }
+    #passportModal .pp-line { font-size: 12px; line-height: 1.45; color: #e2e8f0; word-break: keep-all; }
+    #passportModal .pp-line b { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 6px; background: rgba(250,204,21,0.2); color: #fde68a; font-size: 10px; }
+    #passportModal .pp-recs { display: grid; gap: 3px; margin-top: 2px; }
+    #passportModal .pp-rec { display: flex; justify-content: space-between; padding: 3px 8px; border-radius: 8px; background: rgba(0,0,0,0.28); font-size: 12px; font-weight: 800; }
+    #passportModal .pp-rec b { color: #fde047; font-variant-numeric: tabular-nums; }
+    #passportModal .pp-back { align-self: flex-start; margin-top: auto; padding: 5px 16px; border-radius: 12px; background: rgba(0,0,0,0.35); color: #fde68a; font-weight: 900; font-size: 12px; }
+    #passportModal .pp-trophies { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+    #passportModal .pp-tro { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 12px; background: rgba(0,0,0,0.28); border: 2px solid rgba(255,255,255,0.06); opacity: 0.62; }
+    #passportModal .pp-tro.got { opacity: 1; background: rgba(250,204,21,0.14); border-color: rgba(250,204,21,0.55); }
+    #passportModal .pt-icon { font-size: 22px; filter: grayscale(1); }
+    #passportModal .pp-tro.got .pt-icon { filter: none; }
+    #passportModal .pt-txt { display: flex; flex-direction: column; min-width: 0; }
+    #passportModal .pt-txt b { font-size: 13px; }
+    #passportModal .pt-txt i { font-style: normal; font-size: 11px; color: #cbd5e1; word-break: keep-all; }
+    #passportModal .pt-ok { margin-left: auto; color: #4ade80; font-weight: 900; }
+    @media (max-height: 430px) { #passportModal .pp-box { height: 94vh; padding: 8px 12px; } #passportModal .pp-thumb { height: 58px; } }
     #conquestModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.6); }
     #conquestModal.hidden { display: none; }
     #conquestModal .cq-box { width: min(560px, 94vw); max-height: 86vh; display: flex; flex-direction: column; padding: 14px 16px; color: #fef3c7; }
@@ -1048,7 +1106,8 @@
             </div>
           </div>
 
-          <div class="mt-2.5 flex items-center justify-between px-1">
+          <div id="lobbyCityTip" class="mt-1.5 px-2 py-0.5 rounded-lg bg-amber-950/10 border border-amber-900/25 text-[10px] font-black text-amber-950 truncate"></div>
+          <div class="mt-2 flex items-center justify-between px-1">
             <span class="font-arcade text-xs text-amber-950 flex items-center gap-1"><span class="icon-pop">⭐</span> <span id="uiBestLabel">BEST</span></span>
             <span id="selectedBestRecord" class="font-arcade text-sm text-amber-950 bg-amber-200 border-2 border-amber-800/40 px-2.5 py-0.5 rounded-full">--:--.--</span>
           </div>
@@ -1275,7 +1334,7 @@
     </div>
   </div>
   <div id="mountPick" class="hidden">
-    <div class="mp-top"><div class="mp-city" data-mp-city>🌏</div><div class="mp-aff" data-mp-aff></div></div>
+    <div class="mp-top"><div class="mp-city" data-mp-city>🌏</div><div class="mp-aff" data-mp-aff></div><div class="mp-ev" data-mp-ev></div></div>
     <div class="mp-mid"><button type="button" class="mp-arrow" id="mpPrev">◀</button><button type="button" class="mp-arrow" id="mpNext">▶</button></div>
     <div class="mp-card">
       <div class="mp-name"><span data-mp-name>🏎️</span><span class="mp-badge hidden" data-mp-badge>★</span></div>
@@ -1337,6 +1396,7 @@
         </div>
       </div>
 
+      <span id="hudPace" class="hud-pace hidden"></span>
       <div id="topRedUrgentStage" class="hidden flex flex-col items-center">
         <div id="topGiantRedNum" class="font-arcade text-6xl sm:text-7xl leading-none giant-red-digits tabular-nums">30</div>
       </div>
@@ -1542,6 +1602,10 @@
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100" data-en="🦶 AUTO GAS" data-ko="🦶 자동 가속">🦶 자동 가속</span>
           <button id="optAutoGasBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">OFF</button>
+        </div>
+        <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span class="font-arcade text-xs text-amber-100" data-en="✈️ AUTO FLY" data-ko="✈️ 다음 도시 자동 이동">✈️ 다음 도시 자동 이동</span>
+          <button id="optAutoFlyBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">ON</button>
         </div>
       </div>
 

@@ -465,3 +465,12 @@ Until the first city is conquered:
 - **Balance** (`sim.py 3 4,10 car casual`, five cities): 17/30 wins.
   - The bot now dodges and only uses the skill on a full gauge.
   - Busan is still the hardest, mostly from traffic hits.
+
+## Passport, records and trophies (`05z_passport.js`)
+- Best times are kept per city, mount and difficulty: `city__mount` for Normal (the old key), `city__mount__easy|hard` otherwise.
+- `PaceBook` samples the monster's HP once a second; a new best keeps its curve (localStorage `globerun_pace_v1`, local only, 140 newest), and replays show the HP gap to it under the timer. A ghost car was left out on purpose: the monster roams differently every run, so the route of the best run says little.
+- `Trophies`: 16 fixed trophies, kept through new tours and merged as a union in the cloud save. Progress from before trophies existed is awarded quietly at start-up (`catchUp`).
+- `Passport`: the trophy button opens it. Cities and monsters (thumbnails and a turnable 3D view drawn by a small renderer that closes with the passport; unconquered monsters are silhouettes), the city event, the best ride, records per difficulty, and the trophy list.
+- NEW TOUR+ on the ending card: cities start over, parts stay, and the stars earned so far are carried under `cityStars['carry-tour']`.
+- Options: "next city automatically" (`globerun_autofly`). The start road is chosen to face the city's signature landmark.
+

@@ -130,6 +130,7 @@
         this.hits++;
         this.left = this.win();
         this._ui();
+        if (typeof Trophies !== 'undefined' && !(typeof TrainingRun !== 'undefined' && TrainingRun.active)) Trophies.onCombo(this.count);
         return this.mult() * Parts.comboLateMult(this.count);
       },
       // A grinding tick while pushing into the monster: adds to the hit counter only.
