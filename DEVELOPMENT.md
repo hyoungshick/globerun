@@ -515,3 +515,14 @@ Measured with `sim.py` on the casual bot, Normal, step 6, parts level 1, two cha
 - `ramMult` scales ram damage per ride: car 1.10, hippo 0.85 (0.92 left the hippo at 27/30). Bike and dino stay at 1.
 - One chase is noisy (a rerun of Shanghai went from 1/8 to 5/6), so judge a ride on 30 chases or more and a single city on far more than 8.
 - Other checks from the same pass (run before the `ramMult` change), 5 chases a cell: casual Normal without parts 18/20, 9/20, 5/20 at steps 0, 6, 12; with parts (level 1 at step 6, level 2 at step 12) 13/20 and 10/20; novice on Easy 9/10 at step 0 and 3/10 at step 6; expert on Hard at step 12 with full parts 4/10. The bot does not jump over attacks, so people do better than these numbers.
+
+## Campaign: story radio, chapters, journey recap (`05zc_campaign.js`, `05r_tour_story.js`)
+- **Story radio.** `TourStory` keeps the lines that have not been shown in a saved queue (`globerun_tourstory_v1`). A line plays on the globe or, when the game flies straight on, over the flight (`StageTransit.begin` calls `TourStory.onFlight()`, drops the stock flight line and holds the flight for at least 5.2 s). It used to play on the globe only, with one slot, so automatic flights lost the Titan's lines at 5, 9 and 14.
+- **Saved when it ends.** A bonus stage is marked done in `BonusRunner.finish` (was on entry); a story scene is marked seen in `Story.end` (was at the start); the bonus result card follows the auto-flight option.
+- **Hard trophy** goes by the tour's lowest difficulty (`GameMode.state.tourMin`), like the ending card.
+- **City events** start at 55% of the time left or once the monster is down to 60% HP (6 s into the chase at the earliest), so a quick win still meets the city's scene.
+- **Counter.** Rolling through an attack opens a 3 s window in which the next ram does 1.5 times the damage (`MountSkills.counterT`), the same rule as the final battle's opening hits, which keep their own bonus.
+- **Final battle advice.** `ResultBrief.tip` has its own lines for the final (red marks, the opening after a missed charge, ice, saving the dash).
+- **Chapters.** `Chapter.update` runs on the globe: patches of cracked ice cover 26, 42, 60 and 80% of it after 4, 8, 11 and 14 cities, from 11 the globe and its rim light turn colder, and everything clears once the final is won.
+- **Journey.** `Journey` (`globerun_journey_v1`, this device only) logs the order of conquests, wins per ride, losses per city, rams and time on the road; it resets with a new tour. `JourneyRecap.play` shows it between the ending scene and the credits: flags in the order they were won, the city it began in, and up to seven lines. Saves from before the log use the globe's order and leave out what was not counted.
+- QA: `tools/qa/campaign.py` (29 checks).

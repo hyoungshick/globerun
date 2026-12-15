@@ -1273,6 +1273,7 @@
               b.wallSlamArmed = isSuperDashHit ? 1.40 : 1.05;
               if (isSuperDashHit) b.stunTimer = 0.65;
               app.telemetry.cleanHits = (app.telemetry.cleanHits || 0) + 1;
+              Journey.ram();
 
               if (b.hp > 0 && b.hp <= b.maxHp * 0.30) {
                 SoundStudio.playMaleCommentary('critical', false);

@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Campaign checks: story radio queue, bonus and story progress saved at the right moment, the Hard
+trophy, city events on a quick win, the counter hit, the final battle's own advice, the globe's
+chapters and the journey recap before the credits.
+Usage: campaign.py [out_dir]   (GLOBERUN_URL overrides the page)"""
+import json, os, sys
+from playwright.sync_api import sync_playwright
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/campaign'
+os.makedirs(OUT, exist_ok=True)
+URL = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html') + '?notitle'
+GL = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+BASE = ("localStorage.setItem('globerun_story_v1', JSON.stringify({opening:1,rings:1,grandprix:1,escape:1,escape_after:1,final:1,ending:1}));"
+        "localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1');"
+        "localStorage.setItem('globerun_mode_v1', JSON.stringify({id:'normal',picked:true,tourMin:null,cleared:{easy:0,normal:0,hard:0}}));")
+checks, errors = {}, []
+
+with sync_playwright() as p:
+    b = p.chromium.launch(args=GL)
+    ctx = b.new_context(viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True)
+    ctx.add_init_script(BASE)
+    pg = ctx.new_page()
+    pg.on('pageerror', lambda e: errors.append(str(e)[:200]))
+    pg.goto(URL)
+    pg.wait_for_function("typeof app!=='undefined' && app.mode==='globe'", timeout=180000)
+    pg.wait_for_timeout(1500)
+    ids = pg.evaluate("GLOBE_CITIES.map(c=>c.id)")
+
+    # --- story radio: a saved queue, nothing overwritten, played on the flight too
+    pg.evaluate("TourStory.reset(); TourStory.onShard(5); TourStory.onShard(6);")
+    checks['radio_queue_keeps_both'] = pg.evaluate("JSON.stringify(TourStory.queue)") == '[5,6]'
+    checks['radio_queue_saved'] = pg.evaluate("localStorage.getItem(TourStory.KEY)") == '[5,6]'
+    checks['radio_on_flight'] = pg.evaluate("(()=>{ const m=app.mode; app.mode='flightTransit'; const r=TourStory.onFlight(); return new Promise(res=>setTimeout(()=>{ const t=document.querySelector('#radioLine'); const ok = r===true && t && t.classList.contains('rl-titan') && JSON.stringify(TourStory.queue)==='[6]'; app.mode=m; res(ok); }, 1100)); })()")
+    pg.evaluate("TourStory.onGlobe()"); pg.wait_for_timeout(1400)
+    checks['radio_on_globe_next'] = pg.evaluate("document.querySelector('#radioLine').classList.contains('rl-echo') && TourStory.queue.length===0")
+    checks['flight_uses_story'] = pg.evaluate("StageTransit.begin.toString().includes('TourStory.onFlight')")
+
+    # --- progress is saved when a thing ends, not when it starts
+    checks['bonus_not_done_on_entry'] = pg.evaluate("!BonusRunner.start.toString().includes('done[')")
+    checks['bonus_autofly_option'] = pg.evaluate("BonusRunner.finish.toString().includes('app.autoFly !== false')")
+    pg.evaluate("Story._load(); delete Story.seenMap.rings; Story.play('rings', ()=>{ window.__storyDone = 1; })")
+    pg.wait_for_timeout(400)
+    checks['story_not_seen_at_start'] = pg.evaluate("!Story.seen('rings') && Story.active")
+    pg.evaluate("Story.end()")
+    checks['story_seen_at_end'] = pg.evaluate("Story.seen('rings') && window.__storyDone === 1")
+
+    # --- Hard trophy goes by the tour's lowest difficulty
+    hard = pg.evaluate("""(()=>{ Trophies.load(); delete Trophies.got.hard; const c=app.activeCity; app.activeCity=FINAL_CITY;
+      GameMode.state.id='hard'; GameMode.state.tourMin='easy'; Trophies.onWin({stars:1,timeLeft:10}); const a=!!Trophies.got.hard;
+      GameMode.state.tourMin='hard'; Trophies.onWin({stars:1,timeLeft:10}); const b2=!!Trophies.got.hard;
+      delete Trophies.got.hard; GameMode.state.id='normal'; GameMode.state.tourMin=null; app.activeCity=c; return [a,b2]; })()""")
+    checks['hard_trophy_needs_hard_tour'] = hard == [False, True]
+
+    # --- final battle advice, counter hit
+    tip = pg.evaluate("""(()=>{ const c=app.activeCity; app.activeCity=FINAL_CITY; app.telemetry={boostsUsed:1,cleanHits:9,avgSpeedRatio:0.4};
+      const a=ResultBrief.tip('time',50); app.telemetry={boostsUsed:1,cleanHits:1}; const b2=ResultBrief.tip('time',50); const w=ResultBrief.tip('wreck',50); app.activeCity=c; return [a,b2,w]; })()""")
+    checks['final_tip_ice'] = '빙판' in tip[0] and '풀밭' not in tip[0]
+    checks['final_tip_opening'] = '빈틈' in tip[1]
+    checks['final_tip_wreck'] = '빨간' in tip[2]
+    cnt = pg.evaluate("(()=>{ app.telemetry=app.telemetry||{}; MountSkills.counterT=3; const a=MountSkills.damageMult(); const b2=MountSkills.damageMult(); return [a,b2]; })()")
+    checks['counter_once'] = cnt == [1.5, 1]
+
+    # --- chapters on the globe
+    def cleared(n):
+        pg.evaluate("(ids)=>{ app.clearedRegions={}; ids.forEach(i=>app.clearedRegions[i]=true); Chapter._f=0; }", ids[:n])
+        pg.wait_for_timeout(2600)
+        return json.loads(pg.evaluate("JSON.stringify({vis: Chapter.shell && Chapter.shell.visible, reach: Chapter.shell ? Chapter.shell.material.uniforms.uReach.value : null, veil: Chapter.veil ? Chapter.veil.style.opacity : null})"))
+    c2 = cleared(2); c8 = cleared(8)
+    pg.wait_for_timeout(3000); pg.screenshot(path=f'{OUT}/globe_8.png')
+    c12 = cleared(12)
+    pg.wait_for_timeout(3000); pg.screenshot(path=f'{OUT}/globe_12.png')
+    checks['chapter_none_early'] = c2['vis'] is False and c2['veil'] == '0'
+    checks['chapter_cracks_at_8'] = c8['vis'] is True and c8['veil'] == '0'
+    checks['chapter_cold_at_12'] = c12['vis'] is True and c12['veil'] == '1' and c12['reach'] > c8['reach']
+    pg.evaluate("SpecialStages.state.finalBeaten = true; Chapter._f=0"); pg.wait_for_timeout(1200)
+    checks['chapter_healed_after_final'] = pg.evaluate("Chapter.target < 0 && Chapter.shell.visible === false && Chapter.veil.style.opacity === '0'")
+    pg.evaluate("SpecialStages.state.finalBeaten = false")
+
+    # --- journey log and the recap before the credits
+    pg.evaluate("""(ids)=>{ Journey.reset(); app.clearedRegions={}; app.cityStars={};
+      const order=[ids[4],ids[0],ids[2]].concat(ids.filter((x,i)=>![4,0,2].includes(i)));
+      order.forEach((id,i)=>{ app.activeCity=GLOBE_CITIES.find(c=>c.id===id); app.mountId = i%3===0 ? 'car' : 'dino'; Journey.won(app.activeCity,false); app.clearedRegions[id]=true; app.cityStars[id]=2+(i%2); });
+      Journey.lost(ids[5]); Journey.lost(ids[5]); Journey.lost(ids[1]); for(let i=0;i<187;i++) Journey.ram(); Journey.s.sec=2538; Journey.save(); GameMode.lastClear='normal'; }""", ids)
+    j = json.loads(pg.evaluate("JSON.stringify({first: Journey.order()[0].id, n: Journey.order().length, fav: Journey.favMount(), hard: Journey.hardest().id, saved: JSON.parse(localStorage.getItem(Journey.KEY)).rams})"))
+    checks['journey_order_first'] = j['first'] == ids[4] and j['n'] == 15
+    checks['journey_fav_and_hardest'] = j['fav'] == 'dino' and j['hard'] == ids[5]
+    checks['journey_saved'] = j['saved'] == 187
+    pg.evaluate("window.__qaSkipFlow = false; window.__recapDone = 0; JourneyRecap.play(()=>{ window.__recapDone = 1; })")
+    pg.wait_for_timeout(7800)
+    pg.screenshot(path=f'{OUT}/recap.png')
+    r = json.loads(pg.evaluate("""JSON.stringify((()=>{ const el=document.getElementById('journeyRecap'); const rc=el.querySelector('.jr-in').getBoundingClientRect(); const go=el.querySelector('.jr-go').getBoundingClientRect();
+      return { flags: el.querySelectorAll('.jr-flag.on').length, rows: el.querySelectorAll('.jr-row').length, from: el.querySelector('.jr-from').textContent, fits: go.bottom <= innerHeight + 1 && rc.top >= -1, mode: app.mode }; })())"""))
+    checks['recap_flags_all'] = r['flags'] == 15
+    checks['recap_rows'] = r['rows'] == 7
+    checks['recap_names_first_city'] = pg.evaluate("(id)=>getCityDisplayName(GLOBE_CITIES.find(c=>c.id===id))", ids[4]) in r['from']
+    checks['recap_fits_phone'] = r['fits']
+    pg.click('#journeyRecap .jr-go'); pg.wait_for_timeout(300)
+    checks['recap_continues'] = pg.evaluate("window.__recapDone === 1 && document.getElementById('journeyRecap').classList.contains('hidden')")
+    checks['ending_plays_recap'] = pg.evaluate("finishHighlightReplayToPoster.toString().includes('JourneyRecap.play')")
+    pg.evaluate("localStorage.setItem('globerun_cleared_v7','{}'); resetProgressForNewGame()")
+    checks['new_tour_clears_journey'] = pg.evaluate("Journey.order().length === 0 && Journey.load().rams === 0 && TourStory.queue.length === 0")
+
+    # --- a city's event also starts once the monster is down to 60%
+    pg.evaluate("([c,m])=>{ pickMount(m,false); app.activeCity = GLOBE_CITIES.find(x=>x.id===c); window.__qaSkipFlow = true; launchDiveIntoCity(); }", ['seoul-gwanghwamun', 'car'])
+    pg.wait_for_function("app.mode==='mountPick' || app.mode==='driving'", timeout=300000)
+    pg.evaluate("if (MountPick.active) MountPick.confirm()")
+    pg.wait_for_function("app.mode==='driving'", timeout=60000)
+    pg.evaluate("StageFlow.skipCruise && StageFlow.skipCruise()")
+    pg.wait_for_function("app.phase==='chase'", timeout=90000)
+    pg.wait_for_timeout(2500)
+    early = pg.evaluate("CityEvents.fired")
+    pg.evaluate("app.timeLeft = app.stageMaxSec - 8; world.boss.hp = world.boss.maxHp * 0.55;")
+    pg.wait_for_timeout(1500)
+    checks['city_event_on_hurt_monster'] = early is False and pg.evaluate("CityEvents.fired === true && app.timeLeft > app.stageMaxSec * 0.55")
+    b.close()
+
+print(json.dumps({'checks': checks, 'errors': errors[:8]}, ensure_ascii=False))

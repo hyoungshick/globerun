@@ -512,6 +512,24 @@
     @keyframes mcBlink { from { opacity: 0.4; } to { opacity: 1; } }
     #radioLine { position: fixed; left: 12px; bottom: 168px; z-index: 45; display: flex; gap: 10px; align-items: center; max-width: min(520px, 80vw); padding: 10px 14px; border-radius: 16px; background: rgba(15,23,42,0.92); color: #e2e8f0; border: 2px solid #38bdf8; box-shadow: 0 8px 24px rgba(0,0,0,0.45); transform: translateX(-120%); transition: transform 0.45s ease; }
     #radioLine.on { transform: none; }
+    #journeyRecap { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, #1e3a8a 0%, #0b1235 55%, #020617 100%); color: #f8fafc; opacity: 0; transition: opacity 1.2s; overflow-y: auto; }
+    #journeyRecap.on { opacity: 1; }
+    #journeyRecap .jr-in { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 16px; max-width: 720px; width: 100%; }
+    #journeyRecap .jr-title { font: 900 clamp(20px, 4.6vw, 34px)/1.1 sans-serif; letter-spacing: 0.08em; color: #fde047; text-shadow: 0 3px 0 #0b1235; }
+    #journeyRecap .jr-flags { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 3px; font-size: clamp(18px, 3.6vw, 28px); }
+    #journeyRecap .jr-flags i { font-style: normal; font-size: 0.6em; color: #64748b; }
+    #journeyRecap .jr-flag { opacity: 0.12; transform: scale(0.6); transition: opacity 0.3s, transform 0.3s cubic-bezier(.2,1.6,.4,1); }
+    #journeyRecap .jr-flag.on { opacity: 1; transform: none; }
+    #journeyRecap .jr-from, #journeyRecap .jr-rows, #journeyRecap .jr-end, #journeyRecap .jr-go { opacity: 0; transition: opacity 0.9s; }
+    #journeyRecap.s2 .jr-from, #journeyRecap.s2 .jr-rows { opacity: 1; }
+    #journeyRecap.s3 .jr-end, #journeyRecap.s3 .jr-go { opacity: 1; }
+    #journeyRecap .jr-from { font: 700 14px/1.4 sans-serif; color: #bae6fd; word-break: keep-all; text-align: center; }
+    #journeyRecap .jr-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; width: 100%; max-width: 560px; }
+    #journeyRecap .jr-row { display: flex; align-items: baseline; gap: 6px; padding: 3px 8px; border-radius: 10px; background: rgba(15,23,42,0.55); font: 700 13px/1.4 sans-serif; }
+    #journeyRecap .jr-row em { font-style: normal; color: #94a3b8; flex: 1; white-space: nowrap; }
+    #journeyRecap .jr-row b { color: #f8fafc; white-space: nowrap; }
+    #journeyRecap .jr-end { font: 900 15px/1.4 sans-serif; color: #fde047; word-break: keep-all; text-align: center; }
+    @media (max-width: 520px) { #journeyRecap .jr-rows { grid-template-columns: 1fr; } }
     #radioLine.rl-titan { border-color: #ef4444; background: rgba(30,10,20,0.94); }
     #radioLine.rl-titan.on { animation: rlGlitch 0.18s steps(2) 6; }
     #radioLine .rl-ava { font-size: 28px; }

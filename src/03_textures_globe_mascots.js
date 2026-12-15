@@ -1094,6 +1094,7 @@
         fragmentShader: 'uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.0 - abs(dot(vN, vV)); float rim = pow(smoothstep(0.0, 1.0, 1.0 - f), 3.0); gl_FragColor = vec4(uColor * rim * 1.35, rim); }'
       });
       const atmo = new THREE.Mesh(new THREE.SphereGeometry(24.6, 64, 40), atmoMat);
+      globeGroup.userData.atmoMat = atmoMat;
       globeGroup.add(atmo);
       const innerGlow = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,

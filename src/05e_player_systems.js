@@ -263,13 +263,21 @@
 
       reset() {
         RamCombo.reset();
-        this.cdLeft = 0; this.ramTimer = 0; this.bulldozeTimer = 0; this.dodgeT = 0; this.dodgeDir = 0; this.dodgeAngle = 0;
+        this.cdLeft = 0; this.ramTimer = 0; this.counterT = 0; this.bulldozeTimer = 0; this.dodgeT = 0; this.dodgeDir = 0; this.dodgeAngle = 0;
         this._setGhost(false); this.ghostTimer = 0;
         this.syncButton();
       },
 
       damageMult() {
         let m = this.ramTimer > 0 ? 1.5 : 1;
+        // Counter: the first ram within 3 s of rolling through an attack. The same rule as the
+        // final battle's opening hits, met in the cities first (the final keeps its own).
+        if (this.counterT > 0 && !(app.activeCity && app.activeCity.isFinal)) {
+          this.counterT = 0; m *= 1.5;
+          FXPool.addFloatingText(app.lang === 'en' ? '💥 COUNTER! x1.5' : '💥 반격! 피해 1.5배', '#fde047');
+          if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.6 });
+          app.telemetry.counters = (app.telemetry.counters || 0) + 1;
+        }
         return m;
       },
 
@@ -425,6 +433,8 @@
         const b = world.boss;
         if (b && !b.defeated) { b.stunTimer = Math.max(b.stunTimer || 0, 1.0); if (b.life) b.life.stallT = Math.max(b.life.stallT || 0, 1.0); }
         app.telemetry.perfectDodges = (app.telemetry.perfectDodges || 0) + 1;
+        this.counterT = 3.0;
+        if (!(app.activeCity && app.activeCity.isFinal)) FXPool.addFloatingText(app.lang === 'en' ? '✨ DODGED! Ram it now' : '✨ 피했어요! 지금 들이받아요', '#fde047');
       },
 
       chordHeld() { return (app.touch.left && app.touch.right) || (app.keys.left && app.keys.right); },
@@ -462,6 +472,7 @@
         if (app.mode === 'driving' && app.phase === 'chase' && tb && !tb.defeated && Math.abs(app.speed) > 10 &&
             Math.hypot(tb.x - app.px, tb.z - app.pz) < 15) this.gain(4 * dt);
         if (this.perfectT > 0) this.perfectT = Math.max(0, this.perfectT - dt);
+        if (this.counterT > 0) this.counterT = Math.max(0, this.counterT - dt);
         this._apexCue();
         if (this.ramTimer > 0) this.ramTimer -= dt;
         if (this.bulldozeTimer > 0) {

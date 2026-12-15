@@ -33,7 +33,8 @@
         if (!c || app.mode !== 'driving' || app.phase !== 'chase') { if (this.state) this._clear(); return; }
         const def = this.DEFS[c.id];
         if (!def) return;
-        if (!this.fired && app.timeLeft <= app.stageMaxSec * 0.55 && app.timeLeft > 12) this._start(def);
+        const b = world.boss, hurt = b && b.maxHp > 0 && b.hp / b.maxHp <= 0.6 && (app.stageMaxSec - app.timeLeft) > 6;
+        if (!this.fired && (hurt || app.timeLeft <= app.stageMaxSec * 0.55) && app.timeLeft > 12) this._start(def);
         const st = this.state;
         if (!st) return;
         st.t += dt;

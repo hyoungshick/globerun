@@ -33,7 +33,6 @@
       },
 
       play(scene, next) {
-        this._mark(scene);
         this.scene = scene; this.idx = 0; this.done = next || null; this.active = true;
         let el = document.getElementById('storyPlayer');
         if (!el) {
@@ -104,6 +103,7 @@
       end() {
         if (!this.active) return;
         this.active = false;
+        this._mark(this.scene);   // seen once it ends or is skipped; closing the game half-way shows it again
         clearTimeout(this._timer); this._stopVoice();
         const el = document.getElementById('storyPlayer');
         if (el) el.classList.add('hidden');

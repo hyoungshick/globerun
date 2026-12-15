@@ -169,7 +169,7 @@
           if (ctx.timeLeft >= 30) this.award('swift');
         }
         if (ctx.replayGain > 0) this.award('better');
-        if (c.isFinal && GameMode.state.id === 'hard') this.award('hard');
+        if (c.isFinal && (GameMode.state.tourMin || GameMode.state.id) === 'hard') this.award('hard');
         this.checkState();
       },
       onCombo(count) { if (count >= 5) this.award('combo5'); }
