@@ -132,6 +132,30 @@ with sync_playwright() as p:
     pg.evaluate("app.timeLeft = app.stageMaxSec - 8; world.boss.hp = world.boss.maxHp * 0.55;")
     pg.wait_for_timeout(1500)
     checks['city_event_on_hurt_monster'] = early is False and pg.evaluate("CityEvents.fired === true && app.timeLeft > app.stageMaxSec * 0.55")
+
+    # --- the takedown is recorded and the ending's tour plays it back
+    checks['clutch_any_margin'] = pg.evaluate("(()=>{ const s=Journey.load(); const keep=s.clutch, o=s.order.slice(); s.order=['seoul-gwanghwamun','tokyo-minato','paris-eiffel']; ['seoul-gwanghwamun','tokyo-minato','paris-eiffel'].forEach(i=>app.clearedRegions[i]=true); s.clutch={id:'tokyo-minato',left:31.5}; const r=EndingTour.picks().some(p=>p.city.id==='tokyo-minato' && p.cap.includes('31.5')); s.clutch=keep; s.order=o; app.clearedRegions={}; return r; })()")
+    if pg.evaluate("WinClips.supported()"):
+        pg.evaluate("WinClips.clear().then(()=>{ app.timeLeft = 4.2; world.boss.hp = 0; onBossBustedVictory(); })")
+        pg.wait_for_function("app.mode==='stageClear'", timeout=120000)
+        pg.wait_for_function("WinClips.saved >= 1", timeout=30000)
+        clip = json.loads(pg.evaluate("WinClips.get('seoul-gwanghwamun').then(c=>JSON.stringify(c ? {size: c.blob.size, left: c.left, type: c.blob.type} : null))"))
+        checks['clip_recorded'] = bool(clip) and clip['size'] > 20000 and abs(clip['left'] - 4.2) < 0.5
+        print('clip', clip, file=sys.stderr)
+        pg.evaluate("document.getElementById('stageFinishModal').classList.add('hidden'); window.__qaSkipFlow = false; window.__tourDone = 0; EndingTour.play(()=>{ window.__tourDone = 1; })")
+        saw = False
+        for i in range(60):
+            pg.wait_for_timeout(400)
+            st = json.loads(pg.evaluate("JSON.stringify({ph: EndingTour.phase, on: !!document.querySelector('#endingTour video.on'), t: (document.querySelector('#endingTour video')||{}).currentTime || 0, done: window.__tourDone})"))
+            if st['ph'] == 'clip' and st['on'] and st['t'] > 0.5 and not saw:
+                saw = True; pg.screenshot(path=f'{OUT}/tour_clip.png')
+            if st['done']: break
+        checks['tour_plays_clip'] = saw
+        checks['tour_clip_hands_on'] = st['done'] == 1
+        pg.evaluate("resetProgressForNewGame()"); pg.wait_for_timeout(500)
+        checks['new_tour_clears_clips'] = pg.evaluate("WinClips.keys().then(k=>k.length===0)")
+    else:
+        print('no MediaRecorder here: clip checks skipped', file=sys.stderr)
     b.close()
 
 print(json.dumps({'checks': checks, 'errors': errors[:8]}, ensure_ascii=False))

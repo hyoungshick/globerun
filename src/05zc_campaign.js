@@ -7,6 +7,10 @@
     //    light turn colder; all of it clears when the final battle is won.
     //  - EndingTour: before that card the ending goes back to three or four cities of this tour
     //    (where it began, the hardest, the closest win, the last) for a slow look at each, at peace.
+    //  - WinClips: the slow-motion takedown of a city win is recorded from the canvas (3 to 6 s,
+    //    after the win is settled, so the chase itself is untouched) and kept for the cities the
+    //    ending will go back to. The tour plays the clip where there is one and stages the shot
+    //    where there is none (no recorder on the device, an older save, a failed recording).
     //  - JourneyRecap: the card between the ending scene and the credits.
     // =====================================================================================
     const Journey = {
@@ -185,7 +189,7 @@
         add(order[0], '여정이 시작된 곳', 'Where it began');
         const hard = Journey.hardest();
         if (hard && s.losses[hard.id] >= 2) add(hard, `${s.losses[hard.id]}번 넘어지고 다시 일어선 곳`, `Lost ${s.losses[hard.id]} times, won in the end`);
-        const cl = s.clutch && s.clutch.left <= 12 ? GLOBE_CITIES.find((c) => c.id === s.clutch.id) : null;
+        const cl = s.clutch ? GLOBE_CITIES.find((c) => c.id === s.clutch.id) : null;   // the closest win, however close
         if (cl) add(cl, `${s.clutch.left.toFixed(1)}초를 남기고 이긴 곳`, `Won with ${s.clutch.left.toFixed(1)} s left`);
         if (order.length > 1) add(order[order.length - 1], '마지막 조각을 찾은 곳', 'Where the last shard was');
         // Not enough stories yet (an old save, or a smooth tour): the middle of the trip.
@@ -232,6 +236,11 @@
         try {
           await new Promise((r) => setTimeout(r, 700));          // let the fade finish before the build blocks a frame
           if (!this.active || my !== this.i) return;
+          // The player's own takedown of this city, if it was recorded.
+          const clip = await WinClips.get(st.city.id);
+          if (!this.active || my !== this.i) return;
+          if (clip && await this._playClip(clip, el, my, t0)) return;
+          if (!this.active || my !== this.i) return;
           try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); BonusRunner.abort(); } catch (e) {}
           // A clear day, whatever the weather was when the city was fought for.
           const city = Object.assign({}, st.city, { forceWeather: 'clear' });
@@ -271,6 +280,42 @@
         const wait = Math.max(0, 1900 - (performance.now() - t0));   // the name stays readable even when the build is quick
         setTimeout(() => { if (this.active && my === this.i) { this.phase = 'shot'; el.classList.remove('dark'); el.classList.add('shot'); } }, wait);
       },
+      // Plays a recorded takedown over the tour. Resolves true when it played (and moved on),
+      // false when the video would not start, so the staged shot can take over.
+      _playClip(clip, el, my, t0) {
+        return new Promise((resolve) => {
+          let v = el.querySelector('video');
+          if (!v) { v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); el.insertBefore(v, el.firstChild); }
+          let url = null, started = false, over = false;
+          try { url = URL.createObjectURL(clip.blob); } catch (e) { resolve(false); return; }
+          const clean = () => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} v.classList.remove('on'); if (url) URL.revokeObjectURL(url); };
+          const done = () => {
+            if (over) return; over = true;
+            clearTimeout(cap);
+            if (!this.active || my !== this.i) { clean(); return; }
+            this.phase = 'out'; el.classList.add('dark'); el.classList.remove('shot');
+            setTimeout(() => { clean(); if (this.active && my === this.i) this._go(); }, 800);
+          };
+          const fail = setTimeout(() => { if (!started) { over = true; clean(); resolve(false); } }, 3000);
+          let cap = 0;
+          v.onplaying = () => {
+            if (started || over) return; started = true; clearTimeout(fail);
+            const wait = Math.max(0, 1900 - (performance.now() - t0));
+            v.pause();
+            setTimeout(() => {
+              if (!this.active || my !== this.i) { clean(); return; }
+              this.phase = 'clip'; v.classList.add('on'); el.classList.remove('dark'); el.classList.add('shot');
+              v.playbackRate = 0.85; v.play().catch(() => {});
+              cap = setTimeout(done, 9000);
+            }, wait);
+            resolve(true);
+          };
+          v.onended = done;
+          v.onerror = () => { if (!started) { clearTimeout(fail); over = true; clean(); resolve(false); } else done(); };
+          v.src = url;
+          const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
+        });
+      },
       // Called every frame in the endingTour mode. Returns false while there is nothing to draw.
       update(dt) {
         if (!this.active || this.phase !== 'shot') return this.phase === 'out';
@@ -297,5 +342,77 @@
         const n = this.next; this.next = null;
         setTimeout(() => { el.classList.add('hidden'); el.classList.remove('dark', 'shot'); }, 900);
         setTimeout(() => { n && n(); }, 500);
+      }
+    };
+
+    const WinClips = {
+      DB: 'globerun_clips_v1', rec: null, chunks: [], meta: null, _stopT: 0, _db: null,
+      supported() { return typeof MediaRecorder !== 'undefined' && typeof indexedDB !== 'undefined' && !!(renderer && renderer.domElement && renderer.domElement.captureStream); },
+      _open() {
+        if (this._db) return this._db;
+        this._db = new Promise((res, rej) => {
+          try {
+            const rq = indexedDB.open(this.DB, 1);
+            rq.onupgradeneeded = () => rq.result.createObjectStore('clips');
+            rq.onsuccess = () => res(rq.result);
+            rq.onerror = () => rej(rq.error);
+          } catch (e) { rej(e); }
+        });
+        this._db.catch(() => { this._db = null; });
+        return this._db;
+      },
+      async _tx(mode, fn) {
+        const db = await this._open();
+        return new Promise((res, rej) => {
+          const tx = db.transaction('clips', mode), st = tx.objectStore('clips');
+          const rq = fn(st);
+          tx.oncomplete = () => res(rq && rq.result);
+          tx.onerror = tx.onabort = () => rej(tx.error);
+        });
+      },
+      async get(id) { try { const c = await this._tx('readonly', (st) => st.get(id)); return (c && c.blob && c.blob.size > 20000) ? c : null; } catch (e) { return null; } },
+      async keys() { try { return (await this._tx('readonly', (st) => st.getAllKeys())) || []; } catch (e) { return []; } },
+      async clear() { try { await this._tx('readwrite', (st) => st.clear()); } catch (e) {} },
+      // The takedown camera has just started on a city win.
+      start() {
+        const c = app.activeCity;
+        if (this.rec || !c || c.isBonus || c.isFinal || c.isTutorial || window.__noClips) return;
+        try {
+          if (!this.supported()) return;
+          const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+          const type = types.find((t) => MediaRecorder.isTypeSupported(t));
+          if (!type) return;
+          const stream = renderer.domElement.captureStream(30);
+          const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 2200000 });
+          this.chunks = []; this.meta = { id: c.id, left: Math.max(0, app.timeLeft || 0), mount: app.mountId, type };
+          rec.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data); };
+          rec.onstop = () => { try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {} this._save(); };
+          rec.onerror = () => { this.rec = null; this.chunks = []; };
+          rec.start();
+          this.rec = rec;
+          clearTimeout(this._stopT);
+          this._stopT = setTimeout(() => this.stop(), 6000);     // never longer than this
+        } catch (e) { this.rec = null; }
+      },
+      stop() {
+        clearTimeout(this._stopT);
+        const r = this.rec; this.rec = null;
+        if (r && r.state !== 'inactive') { try { r.stop(); } catch (e) {} }
+      },
+      // Keep the clip, then only the clips of the cities the ending would visit as things stand.
+      async _save() {
+        const m = this.meta, chunks = this.chunks; this.meta = null; this.chunks = [];
+        if (!m || !chunks.length) return;
+        try {
+          const blob = new Blob(chunks, { type: m.type.split(';')[0] });
+          if (blob.size < 20000 || blob.size > 8000000) return;
+          const old = await this.get(m.id);
+          if (old && old.left <= m.left) { this.saved = (this.saved || 0) + 1; return; }   // the closer win of this city stays
+          await this._tx('readwrite', (st) => st.put({ blob, left: m.left, mount: m.mount, at: Date.now() }, m.id));
+          const keep = EndingTour.picks().map((p) => p.city.id);
+          const all = await this.keys();
+          for (const k of all) if (!keep.includes(k)) await this._tx('readwrite', (st) => st.delete(k));
+          this.saved = (this.saved || 0) + 1;
+        } catch (e) {}
       }
     };

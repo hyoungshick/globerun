@@ -127,7 +127,7 @@
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       GameMode.newGame();
-      Journey.reset(); TourStory.reset();
+      Journey.reset(); TourStory.reset(); WinClips.clear();
       if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
@@ -911,6 +911,7 @@
 
     function finishHighlightReplayToPoster() {
       if (app.mode !== 'highlightReplay' && app.mode !== 'finalTakedownCam') return;
+      WinClips.stop();
       if (!app.missionBannerShown) {
         app.missionBannerShown = true;
         SoundStudio.playMissionCompleteTrill();
@@ -1098,6 +1099,7 @@
       if (progBar) progBar.style.width = '0%';
       document.getElementById('highlightReplayOverlay').classList.remove('hidden');
       app.mode = 'finalTakedownCam';
+      WinClips.start();   // record the takedown for the ending's tour
     }
 
     function onHeartsZeroFinishRun() {
