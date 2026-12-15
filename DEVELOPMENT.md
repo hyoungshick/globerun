@@ -632,3 +632,13 @@ Tapping a level focuses it, and tapping it again picks it. Arrow keys and Enter 
   - A 6 m ground-floor ring, inflated 7 cm from the footprint, carries the shop fronts.
   - Roofs use `roof_flat`. Up to 140 roof props sit on flat roofs of mid-rise blocks.
 - **Cost (rendered triangles over a frame with shadows, before -> after).** Seoul 0.66M -> 1.22M, Paris 1.06M -> 1.27M, Rome 0.89M -> 1.07M. Draw calls rose 6 to 13%.
+
+## Globe frost (`Chapter`, `05zc_campaign.js`)
+
+As shards are collected, the world freezes over. The globe shows this as a soft frost sheet, not a net of cracks:
+
+- **Spread.** The sheet creeps up from the south, following low-frequency noise.
+- **Edge.** It ends in a feathered, softly glowing rim.
+- **Texture and glints.** Inside, a fine grain gives it texture, with sparse glints.
+
+`reach(n)` sets how far it has spread. After the final it is gone.
