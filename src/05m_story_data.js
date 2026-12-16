@@ -118,8 +118,8 @@
         {
           "id": "ed2",
           "sp": "narrator",
-          "en": "One by one, the landmarks came home.",
-          "ko": "상징물들이 하나둘 제자리로 돌아왔다."
+          "en": "Freed from the Core, the monsters became the guardians of their cities again.",
+          "ko": "코어에서 풀려난 몬스터들은 다시 자기 도시를 지키는 수호자가 되었다."
         },
         {
           "id": "ed3",

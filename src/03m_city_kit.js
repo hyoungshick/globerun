@@ -132,7 +132,8 @@
       inflate(pts, d) {
         let area = 0;
         for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a.x * b.z - b.x * a.z; }
-        const s = area > 0 ? -1 : 1, out = [];
+        // area > 0: counter-clockwise in x-z, and the right-hand normal (e.z, -e.x) points out
+        const s = area > 0 ? 1 : -1, out = [];
         for (let i = 0; i < pts.length; i++) {
           const p = pts[(i - 1 + pts.length) % pts.length], c = pts[i], nx = pts[(i + 1) % pts.length];
           const e1x = c.x - p.x, e1z = c.z - p.z, e2x = nx.x - c.x, e2z = nx.z - c.z;

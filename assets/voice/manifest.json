@@ -687,13 +687,6 @@
    "dur": 4.58
   }
  ],
- "story_ed2": [
-  {
-   "en": "One by one, the landmarks came home.",
-   "ko": "상징물들이 하나둘 제자리로 돌아왔다.",
-   "dur": 3.43
-  }
- ],
  "story_ed3": [
   {
    "en": "You did it, racer. The whole world is cheering for you!",
@@ -876,13 +869,6 @@
    "dur": 8.06
   }
  ],
- "duel_charge": [
-  {
-   "en": "It's charging! Get out of the red line!",
-   "ko": "돌진해요! 빨간 선에서 벗어나요!",
-   "dur": 2.52
-  }
- ],
  "duel_open": [
   {
    "en": "It missed! It's wide open, hit it now!",
@@ -1023,13 +1009,6 @@
    "dur": 2.54
   }
  ],
- "duel_rain": [
-  {
-   "en": "Icicles falling! Get out of the red circles!",
-   "ko": "고드름이 떨어져요! 빨간 원에서 벗어나요!",
-   "dur": 2.76
-  }
- ],
  "duel_spent": [
   {
    "en": "It's worn out! Ram it now!",
@@ -1056,13 +1035,6 @@
    "en": "It's dropping ice mines! Steer around the blinking ones!",
    "ko": "얼음 지뢰를 떨어뜨려요! 깜빡이는 건 피해서 달려요!",
    "dur": 2.76
-  }
- ],
- "duel_turn": [
-  {
-   "en": "It's turning on you! Get off the red line!",
-   "ko": "돌아서 달려들어요! 빨간 선에서 비켜요!",
-   "dur": 2.4
   }
  ]
 }

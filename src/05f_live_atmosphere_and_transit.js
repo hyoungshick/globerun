@@ -113,8 +113,13 @@
             [Tex.euroStone, this._mask(6, 10, 37)], [Tex.goldTower, this._mask(10, 24, 51)]
           ]);
         }
-        // City-kit facades bring their own window masks.
-        if (typeof CityKit !== 'undefined') Object.values(CityKit.facades).forEach((f) => { if (f.color && f.night) this.nightMasks.set(f.color, f.night); });
+        // City-kit facades bring their own window masks; those of facades let go since are dropped.
+        if (!this._baseMasks) this._baseMasks = new Set(this.nightMasks.keys());
+        if (typeof CityKit !== 'undefined') {
+          const live = new Set(Object.values(CityKit.facades).map((f) => f.color));
+          [...this.nightMasks.keys()].forEach((k) => { if (!this._baseMasks.has(k) && !live.has(k)) this.nightMasks.delete(k); });
+          Object.values(CityKit.facades).forEach((f) => { if (f.color && f.night) this.nightMasks.set(f.color, f.night); });
+        }
         this.facadeMats = [];
         const seen = new Set();
         cityWorldGroup.traverse((o) => {

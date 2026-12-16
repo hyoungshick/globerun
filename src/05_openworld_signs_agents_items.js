@@ -659,6 +659,20 @@
 
     // A unit glacier peak (radius 1, height 1, base at y 0): a 24-sided cone pushed into ridges and
     // gullies, white where it faces up and pale blue ice in the steep folds. Four shapes, made once.
+    // ExtrudeGeometry's side walls take v = 1 - height, so a facade came out upside down and the
+    // 6 m ground-floor strip used only its first sixth. This sets v from the height on the walls
+    // (group 1; the caps keep theirs): 0 at the ground, 1 at `span` metres up.
+    function wallUvFromHeight(g, span, clamp) {
+      const uv = g.attributes.uv, pos = g.attributes.position, side = (g.groups || []).find((gr) => gr.materialIndex === 1);
+      if (!uv || !side) return;
+      for (let i = side.start; i < side.start + side.count; i++) {
+        let v = pos.getZ(i) / span;
+        if (clamp) v = Math.min(0.999, Math.max(0.001, v));
+        uv.setY(i, v);
+      }
+      uv.needsUpdate = true;
+    }
+
     const _glacierGeos = [];
     function glacierPeakGeo(v) {
       if (_glacierGeos[v]) return _glacierGeos[v];
@@ -2385,6 +2399,7 @@
           const extGeo = new THREE.ExtrudeGeometry(shape, { depth: bh, bevelEnabled: false });
           const bUv = extGeo.attributes.uv, vScale = kitFac ? 48 : 42;
           if (bUv) { for (let ui = 0; ui < bUv.count; ui++) bUv.setXY(ui, bUv.getX(ui) / 24, bUv.getY(ui) / vScale); }
+          wallUvFromHeight(extGeo, vScale, false);
           extGeo.rotateX(-Math.PI / 2);
           const isEuro = (city.id === 'paris-eiffel' || city.id === 'london-westminster' || city.id === 'rome-colosseum');
           const facTex = kitFac ? kitFac.color : (isEuro ? Tex.euroStone : (bh > 34 ? Tex.glassTower : Tex.aptBlock));
@@ -2405,7 +2420,8 @@
             ring.forEach((pt, i) => { if (i === 0) gShape.moveTo(pt.x, -pt.z); else gShape.lineTo(pt.x, -pt.z); });
             const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: 6, bevelEnabled: false });
             const gUv = gGeo.attributes.uv;
-            for (let ui = 0; ui < gUv.count; ui++) gUv.setXY(ui, gUv.getX(ui) / 24, Math.min(0.999, Math.max(0.001, gUv.getY(ui) / 6)));
+            for (let ui = 0; ui < gUv.count; ui++) gUv.setX(ui, gUv.getX(ui) / 24);
+            wallUvFromHeight(gGeo, 6, true);
             gGeo.rotateX(-Math.PI / 2);
             const gMesh = new THREE.Mesh(gGeo, matFor(kitFac.ground.uuid, () => new THREE.MeshStandardMaterial({ map: kitFac.ground, roughness: 0.7 })));
             gMesh.receiveShadow = true;

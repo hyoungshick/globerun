@@ -138,6 +138,7 @@
       },
       // Called every frame on the globe.
       update(nowSec) {
+        EndingResume.update();
         this._build();
         if (!this.shell) return;
         const dt = Math.min(0.1, this._last ? nowSec - this._last : 0); this._last = nowSec;
@@ -164,6 +165,27 @@
         if (!title) this._snap = false;
         U.uCover.value = this.cover; U.uTime.value = nowSec;
         this.shell.visible = this.cover > 0.001;
+      }
+    };
+
+    // The final was won but the ending was cut short (the app closed during it): the globe offers
+    // it once per session, as soon as the title is gone.
+    const EndingResume = {
+      asked: false,
+      update() {
+        if (this.asked || app.mode !== 'globe' || (typeof TitleIntro !== 'undefined' && TitleIntro.active)) return;
+        if (!SpecialStages.state.finalBeaten || SpecialStages.state.endingSeen !== false || window.__qaSkipFlow) return;
+        this.asked = true;
+        const en = app.lang === 'en';
+        let el = document.getElementById('endingResume');
+        if (!el) { el = document.createElement('div'); el.id = 'endingResume'; document.body.appendChild(el); }
+        el.innerHTML = `<div class="er-card"><b>${en ? 'Your ending is waiting' : '엔딩을 끝까지 보지 못했어요'}</b>`
+          + `<p>${en ? 'The world is saved. Watch the rest of the journey?' : '세계는 구했어요. 여행의 마지막을 이어서 볼까요?'}</p>`
+          + `<div class="er-actions"><button type="button" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm" data-er-go>${en ? 'WATCH THE ENDING' : '엔딩 보기'}</button>`
+          + `<button type="button" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100" data-er-later>${en ? 'LATER' : '나중에'}</button></div></div>`;
+        el.classList.remove('hidden');
+        el.querySelector('[data-er-go]').addEventListener('click', () => { el.classList.add('hidden'); SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep(); playFullEnding(); });
+        el.querySelector('[data-er-later]').addEventListener('click', () => { el.classList.add('hidden'); SoundStudio.playUiTick && SoundStudio.playUiTick(); });
       }
     };
 

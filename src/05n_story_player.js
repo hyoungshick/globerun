@@ -24,6 +24,8 @@
         try { this.seenMap = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.seenMap = {}; }
       },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
+      // New game: forget the scenes in memory too, or the next cloud save would send them back.
+      reset() { this.seenMap = {}; try { localStorage.removeItem(this.KEY); } catch (e) {} },
       _mark(scene) { this._load(); this.seenMap[scene] = 1; try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} if (typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
       merge(o) { this._load(); let ch = false; Object.keys(o || {}).forEach((k) => { if (o[k] && !this.seenMap[k]) { this.seenMap[k] = 1; ch = true; } }); if (ch) try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} },
 
