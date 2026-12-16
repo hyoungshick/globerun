@@ -533,6 +533,7 @@
     #endingTour .et-skip { position: absolute; right: 14px; top: 12px; pointer-events: auto; opacity: 0.85; }
     #journeyRecap { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, #1e3a8a 0%, #0b1235 55%, #020617 100%); color: #f8fafc; opacity: 0; transition: opacity 1.2s; overflow-y: auto; }
     #journeyRecap.on { opacity: 1; }
+    #journeyRecap.hidden { display: none; }   /* the id rule sets display:flex, which beat the plain .hidden class */
     #journeyRecap .jr-in { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 16px; max-width: 720px; width: 100%; }
     #journeyRecap .jr-title { font: 900 clamp(20px, 4.6vw, 34px)/1.1 sans-serif; letter-spacing: 0.08em; color: #fde047; text-shadow: 0 3px 0 #0b1235; }
     #journeyRecap .jr-flags { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 3px; font-size: clamp(18px, 3.6vw, 28px); }
@@ -11150,6 +11151,30 @@
       }
     }
 
+    // A unit glacier peak (radius 1, height 1, base at y 0): a 24-sided cone pushed into ridges and
+    // gullies, white where it faces up and pale blue ice in the steep folds. Four shapes, made once.
+    const _glacierGeos = [];
+    function glacierPeakGeo(v) {
+      if (_glacierGeos[v]) return _glacierGeos[v];
+      const g = new THREE.ConeGeometry(1, 1, 28, 10); g.translate(0, 0.5, 0);
+      const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
+      const sd = v * 1.37 + 0.4;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), r = Math.hypot(x, z);
+        if (r < 1e-4) { col.set([0.98, 0.99, 1.0], i * 3); continue; }
+        const a = Math.atan2(z, x);
+        const ridge = 0.16 * Math.sin(a * 5 + sd) + 0.09 * Math.sin(a * 11 + sd * 2.1) + 0.05 * Math.sin(a * 23 + y * 9);
+        const k = 1 + ridge * (0.4 + y);
+        const yy = y + 0.06 * Math.sin(a * 3 + sd) * (1 - y);
+        pos.setXYZ(i, x * k, yy * (1 + 0.12 * Math.sin(sd * 3)), z * k);
+        // snow where it faces up (the ridges, the top), ice in the folds
+        const snow = Math.min(1, Math.max(0, 0.45 + ridge * 2.6 + y * 0.6));
+        col.set([0.62 + 0.36 * snow, 0.78 + 0.21 * snow, 0.92 + 0.08 * snow], i * 3);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.computeVertexNormals();
+      return (_glacierGeos[v] = g);
+    }
     function buildDistantHorizonPanorama(city, parentGroup) {
       const isMountain = city.regionType === 'mountain_pass';
       const isRural = city.regionType === 'countryside';
@@ -11161,6 +11186,7 @@
       const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfde047, fog: false });
 
       // 360° Horizon Ridges & Distant City Skyline Silhouette
+      let glacierMat = null;
       const count = 40;
       const farLandmarks = getEffectiveCityAttractions(city).filter((a) => Math.hypot(a.x, a.z) > 450);
       for (let i = 0; i < count; i++) {
@@ -11186,6 +11212,15 @@
         } else {
           const mh = isMountain ? (135 + (i % 5) * 38) : (65 + (i % 4) * 26);
           const mr = isMountain ? 92 : 78;
+          if (city.isFinal) {
+            // Antarctica: rugged glacier peaks, snow on the tops and blue ice in the gullies.
+            const pk = new THREE.Mesh(glacierPeakGeo(i % 4), glacierMat || (glacierMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
+            pk.scale.set(mr * 1.25, mh * 0.9, mr * 1.25); pk.rotation.y = i * 1.7;
+            pk.position.set(hx, -4, hz);
+            pk.userData.horizon = true;
+            parentGroup.add(pk);
+            continue;
+          }
           const pk = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), hillMat);
           pk.position.set(hx, mh * 0.46 - 4, hz);
           pk.userData.horizon = true;
@@ -11473,7 +11508,8 @@
       if (ud.bossGroundRing && !b.defeated) {
         ud.bossGroundRing.scale.setScalar(1.0 + Math.sin(nowSec * 8.5) * 0.16);
       }
-      if (app.mode === 'driving' && !b.defeated) {
+      // (not under the final boss: the duel shows its own attacks)
+      if (app.mode === 'driving' && !b.defeated && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) {
         b.trailClock = (b.trailClock || 0) - dt;
         if (b.trailClock <= 0) {
           b.trailClock = 0.22;
@@ -13221,6 +13257,7 @@
       const mtFarMat = new THREE.MeshStandardMaterial({ color: isAlps ? 0x64748b : 0x4f8f8a, roughness: 0.95, flatShading: isAlps });
       const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55, flatShading: true });
       // Flat delta cities (Shanghai) get no distant mountain ring.
+      let mtFinalMat = null;
       const mtCount = city.horizon === 'skyline' ? 0 : (isAlps ? 18 : 12);
       for (let m = 0; m < mtCount; m++) {
         const ang = (m / mtCount) * Math.PI * 2 + 0.25;
@@ -13228,6 +13265,14 @@
         const mh = isAlps ? (145 + (m % 4) * 55) : (isTuscany ? (38 + (m % 3) * 18) : (64 + (m % 4) * 32));
         const mr = isAlps ? (135 + (m % 3) * 42) : (148 + (m % 3) * 38);
         // Alpine peaks stay pointed; elsewhere the horizon is soft rolling hills, not pyramids.
+        if (city.isFinal) {
+          // the Antarctic range: glacier peaks like the far ring, larger and nearer
+          const gp = new THREE.Mesh(glacierPeakGeo(m % 4), mtFinalMat || (mtFinalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
+          gp.scale.set(mr * 1.05, mh * 1.05, mr * 1.05); gp.rotation.y = m * 2.1;
+          gp.position.set(Math.cos(ang) * dist, -2, Math.sin(ang) * dist); gp.userData.horizon = true;
+          if (dist >= roadReach + 120) cityWorldGroup.add(gp);
+          continue;
+        }
         const cone = isAlps
           ? new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 18), m % 2 === 0 ? mtMat : mtFarMat)
           : new THREE.Mesh(new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), m % 2 === 0 ? mtMat : mtFarMat);
@@ -22920,19 +22965,86 @@
       },
 
       // ---------------------------------------------------------------- arena and mood
+      // Sheet ice in the ring, packed snow outside it. A lit standard material (so shadows and the
+      // sunset fall on it) with its colour drawn in the shader: cloudy blue ice with white cracks,
+      // the sky caught at grazing angles and glints that twinkle as you move; or soft snow.
+      _iceMat(snow) {
+        const U = { uTime: { value: 0 }, uC: { value: new THREE.Vector2(this.cx, this.cz) }, uR: { value: this.R } };
+        const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: snow ? 0.95 : 0.16, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        m.onBeforeCompile = (sh) => {
+          Object.assign(sh.uniforms, U);
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIceW;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIceW = (modelMatrix * vec4(position, 1.0)).xyz;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+            varying vec3 vIceW; uniform float uTime; uniform vec2 uC; uniform float uR;
+            float iH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float iN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+              return mix(mix(iH(i), iH(i + vec2(1.0, 0.0)), f.x), mix(iH(i + vec2(0.0, 1.0)), iH(i + vec2(1.0, 1.0)), f.x), f.y); }
+            float iF(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * iN(p); p *= 2.03; a *= 0.5; } return s; }
+            float iCrack(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+              for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 o = vec2(iH(i + g), iH(i + g + 17.3));
+                vec2 r = g + o - f; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+              return sqrt(d2) - sqrt(d1); }`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+            vec2 ip = vIceW.xz; vec3 iV = normalize(cameraPosition - vIceW);
+            float iCl = iF(ip * 0.03), iSw = iF(ip * 0.11 + iCl * 2.0);
+            ${snow ? `
+            vec3 iCol = mix(vec3(0.80, 0.88, 0.97), vec3(1.0), smoothstep(0.3, 0.75, iCl * 0.6 + iSw * 0.55));
+            ` : `
+            vec3 iCol = mix(vec3(0.14, 0.45, 0.82), vec3(0.66, 0.87, 1.0), smoothstep(0.25, 0.8, iCl * 0.7 + iSw * 0.5));
+            iCol = mix(iCol, vec3(0.96, 0.99, 1.0), (1.0 - smoothstep(0.0, 0.035, iCrack(ip * 0.08))) * 0.6);
+            iCol = mix(iCol, vec3(0.90, 0.96, 1.0), (1.0 - smoothstep(0.0, 0.035, iCrack(ip * 0.3 + 7.0))) * 0.35);
+            iCol = mix(iCol, vec3(0.97, 0.99, 1.0), smoothstep(0.94, 1.0, length(ip - uC) / uR) * 0.85);
+            `}
+            diffuseColor.rgb *= iCol * ${snow ? '1.0' : '0.7'};`)
+            .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            { float fr = pow(1.0 - clamp(iV.y, 0.0, 1.0), 4.0);
+              totalEmissiveRadiance += iCol * ${snow ? '0.14' : '0.34'};   // the ice glows its own blue under any sky
+              totalEmissiveRadiance += vec3(1.0, 0.88, 0.84) * fr * ${snow ? '0.1' : '0.16'};
+              float g = iH(floor(ip * ${snow ? '2.2' : '1.5'}));
+              float tw = step(${snow ? '0.992' : '0.986'}, g) * pow(0.5 + 0.5 * sin(uTime * 3.0 + g * 60.0 + dot(iV.xz, vec2(9.0, 7.0))), 8.0);
+              totalEmissiveRadiance += vec3(1.0) * tw * 1.4; }`);
+        };
+        m.customProgramCacheKey = () => (snow ? 'duelSnow' : 'duelIce');
+        this._iceU = this._iceU || []; this._iceU.push(U);
+        return m;
+      },
       _ensureArena() {
         if (this.arena && this.arena.parent) return;
-        const g = new THREE.Group();
-        const mat = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, emissive: 0x38bdf8, emissiveIntensity: 0.18, roughness: 0.15, transparent: true, opacity: 0.92 });
-        for (let i = 0; i < 56; i++) {
-          const a = (i / 56) * Math.PI * 2, h = 7 + ((i * 37) % 11);
-          const m = new THREE.Mesh(new THREE.ConeGeometry(2.6 + (i % 3), h, 6), mat);
-          m.position.set(this.cx + Math.cos(a) * (this.R + 5), h / 2 - 0.5, this.cz + Math.sin(a) * (this.R + 5));
-          m.rotation.z = Math.sin(i * 1.7) * 0.18;
-          g.add(m);
+        const g = new THREE.Group(), R = this.R;
+        this._iceU = [];
+        const rink = new THREE.Mesh(new THREE.CircleGeometry(R + 1, 96).rotateX(-Math.PI / 2), this._iceMat(false));
+        rink.position.set(this.cx, -0.06, this.cz); rink.receiveShadow = true; rink.renderOrder = -9;
+        const field = new THREE.Mesh(new THREE.RingGeometry(R + 0.5, 1100, 96, 1).rotateX(-Math.PI / 2), this._iceMat(true));
+        field.position.set(this.cx, 0.12, this.cz); field.receiveShadow = true; field.renderOrder = -9;
+        g.add(rink, field);
+        // A bank of soft snow round the rink: overlapping mounds, the wall you bounce off.
+        const nb = 72, bank = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 1 }), nb);
+        const o = new THREE.Object3D();
+        for (let i = 0; i < nb; i++) {
+          const a = (i / nb) * Math.PI * 2, r = R + 4 + Math.sin(i * 2.3) * 0.8, sz = 4.6 + ((i * 37) % 7) * 0.35;
+          o.position.set(this.cx + Math.cos(a) * r, -0.6, this.cz + Math.sin(a) * r);
+          o.rotation.set(0, -a, 0); o.scale.set(sz * 1.25, sz * (0.42 + ((i * 13) % 5) * 0.03), sz); o.updateMatrix();
+          bank.setMatrixAt(i, o.matrix);
         }
-        const ring = new THREE.Mesh(new THREE.RingGeometry(this.R - 1.2, this.R, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.35, depthWrite: false }));
-        ring.position.set(this.cx, 0.08, this.cz); g.add(ring);
+        bank.receiveShadow = true; g.add(bank);
+        // Clusters of clear blue crystal standing out of the bank.
+        const crys = new THREE.MeshStandardMaterial({ color: 0x8fe3ff, emissive: 0x22a6e8, emissiveIntensity: 0.32, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.86, flatShading: true });
+        const body = new THREE.CylinderGeometry(0.62, 1, 1, 6); body.translate(0, 0.5, 0);
+        const tip = new THREE.ConeGeometry(0.62, 0.5, 6); tip.translate(0, 1.25, 0);
+        const nc = 26 * 3, ib = new THREE.InstancedMesh(body, crys, nc), it = new THREE.InstancedMesh(tip, crys, nc);
+        for (let c = 0, k = 0; c < 26; c++) {
+          const a = (c / 26) * Math.PI * 2 + 0.11, r = R + 9 + (c % 3) * 3;
+          for (let j = 0; j < 3; j++, k++) {
+            const h = (j === 0 ? 11 : 6) + ((c * 7 + j * 5) % 6), w = j === 0 ? 2.1 : 1.4;
+            o.position.set(this.cx + Math.cos(a) * r + (j - 1) * 2.4, -0.4, this.cz + Math.sin(a) * r + (j === 1 ? 1.6 : -0.8));
+            o.rotation.set((j - 1) * 0.32, a * 3 + j, (j === 2 ? -0.3 : 0.18) * (c % 2 ? 1 : -1));
+            o.scale.set(w, h, w); o.updateMatrix();
+            ib.setMatrixAt(k, o.matrix); it.setMatrixAt(k, o.matrix);
+          }
+        }
+        ib.castShadow = it.castShadow = true;
+        g.add(ib, it);
         cityWorldGroup.add(g); this.arena = g;
       },
 
@@ -22941,7 +23053,7 @@
         let fx = document.getElementById('duelBlizzard');
         if (on) {
           if (!this._fogSaved) { this._fogSaved = true; this._oldFog = sc.fog; }
-          this.fog = { d: 0.004, hex: 0xdbe7f3 };
+          this.fog = { d: 0.0028, hex: 0xcfe0f5 };
           sc.fog = new THREE.FogExp2(this.fog.hex, this.fog.d);
           if (!fx) { fx = document.createElement('div'); fx.id = 'duelBlizzard'; document.body.appendChild(fx); }
           fx.classList.remove('hidden');
@@ -23315,7 +23427,7 @@
       _beginBreak() {
         const b = this.b;
         this.breaking = false;
-        this._clearHazards();
+        this._clearHazards(); this._legRest(b);
         this.so = { kind: 'break', t: 0, t0: performance.now(), step: -1, ux: this.breakHit.ux, uz: this.breakHit.uz, side: Math.random() < 0.5 ? 1 : -1 };
         app.mode = 'duelStandoff';
         app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = 0; PhysicsArena.vLat = 0; PhysicsArena.impVx = PhysicsArena.impVz = 0;
@@ -23333,7 +23445,7 @@
         so.t = Math.max(so.t, (performance.now() - so.t0) / 1000);
         const t = so.t, en = app.lang === 'en', d = this._dims(b), H = d.h;
         const now = performance.now() * 0.001;
-        const step = t < 0.6 ? 0 : (t < 2.3 ? 1 : (t < 3.5 ? 2 : (t < 5.4 ? 3 : 4)));
+        const step = t < 0.6 ? 0 : (t < 2.3 ? 1 : (t < 3.5 ? 2 : (t < 6.6 ? 3 : 4)));
         const cap = document.getElementById('duelCaption');
         const k = (a, c) => Math.min(1, Math.max(0, (t - a) / (c - a)));
         if (step !== so.step) {
@@ -23372,10 +23484,8 @@
             SoundStudio.playBossTransformSFX && SoundStudio.playBossTransformSFX();
             if (typeof SfxBank !== 'undefined') { SfxBank.play('lowboom_1', { gain: 1, rate: 0.45 }); SfxBank.play('glass_heavy_1', { gain: 0.9, rate: 0.6 }); }
             if (cap) { cap.className = ''; cap.textContent = ''; }
-            this._banner(en ? 'FINAL FORM' : '최종 변신', en ? 'HEART OF THE GLACIER' : '빙하의 심장', 2);
-            this._swapToCar(b);
-            // The silence ends here: the battle music comes in with the second form.
-            SoundStudio.silenceBgm = false; SoundStudio._ensureBgmPlaying && SoundStudio._ensureBgmPlaying();
+            // The heart tears out of the chest; the shell crumbles round it (see below).
+            this._heartMake(b, H);
           }
         }
         // Body: shudder, drop, lie dark, then rise.
@@ -23385,19 +23495,45 @@
         else if (step === 1) { const p = k(0.6, 1.1); sink = p * H * 0.16; lean = p * 0.34; dead = p; jit = 0.15 * (1 - p); }
         else if (step === 2) { const p = k(2.3, 3.5); sink = H * 0.16; lean = 0.34; dead = 1 - p * 0.5; tint = p; glow = p * p * 1.6 * (0.7 + 0.3 * Math.sin(t * 30)); jit = 0.25 * p; }
         else {
-          const p = k(3.5, 3.95), e = 1 - Math.pow(1 - p, 3);
-          sc = base * (1 + 0.24 * (e + Math.sin(p * Math.PI) * 0.18));
-          sink = H * 0.16 * (1 - e); lean = 0.34 * (1 - e) - 0.12 * Math.sin(p * Math.PI); tint = 1; glow = 0.3 + (1 - p) * 1.6;
-          if (this.crown) this.crown.scale.setScalar(Math.max(0.001, e * (1 + Math.sin(p * Math.PI) * 0.35)));
+          // The shell crumbles away round the heart: it shrinks, sinks and sheds ice, then is gone.
+          const p = k(3.5, 4.6), e = p * p;
+          sc = base * (1 - 0.55 * e); sink = H * (0.16 + 0.5 * e); lean = 0.34 * (1 - p); tint = 1; dead = 0.6 + 0.4 * p; glow = 0.4 * (1 - p);
+          if (t < 4.6 && Math.random() < 0.8) this._shard(b.x + (Math.random() - 0.5) * d.hw * 1.6, H * (0.2 + Math.random() * 0.6) * (1 - e * 0.6), b.z + (Math.random() - 0.5) * d.hw * 1.6, (Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6, 0.9 + Math.random() * 1.4, Math.random() < 0.5 ? 0x1e3a8a : 0xbae6fd, 1.4);
+          if (t >= 4.6 && !so.shellGone) {
+            so.shellGone = true;
+            b.mesh.visible = false;
+            this._shardBurst(b.x, H * 0.2, b.z, 40, 26, 2.0, 0, 0, true);
+            FXPool.spawnShockwave(b.x, 0.4, b.z, 0x818cf8, 30);
+            if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_2', { gain: 0.8, rate: 0.5 });
+          }
+          // Shards lift off the ice and stream into the falling heart: the new body gathering.
+          if (t > 4.4 && t < 5.5 && this.heart) {
+            for (let n = 0; n < 3; n++) {
+              const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 22, hp = this.heart.position;
+              const sx = b.x + Math.cos(a) * r, sz = b.z + Math.sin(a) * r, sy = 0.5 + Math.random() * 3, T = 0.55;
+              this._shard(sx, sy, sz, (hp.x - sx) / T, (hp.y - sy) / T + 4, (hp.z - sz) / T, 0.6 + Math.random() * 0.8, Math.random() < 0.5 ? 0xc4b5fd : 0xe0f2fe, T);
+            }
+          }
+          if (t >= 5.45 && !so.carBorn) {
+            so.carBorn = true;
+            this._swapToCar(b);
+            this._banner(en ? 'FINAL FORM' : '최종 변신', en ? 'HEART OF THE GLACIER' : '빙하의 심장', 2);
+            FeelFX.flash = Math.max(FeelFX.flash, 0.9); FeelFX.flashColor.setHex(0xc4b5fd); FeelFX.vibrate([0, 160]);
+            FXPool.spawnShockwave(b.x, 0.5, b.z, 0xffffff, 26); FXPool.spawnShockwave(b.x, 0.5, b.z, 0xa78bfa, 40);
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 1, rate: 0.6 });
+            // The silence ends here: the battle music comes in with the second form.
+            SoundStudio.silenceBgm = false; SoundStudio._ensureBgmPlaying && SoundStudio._ensureBgmPlaying();
+          }
+          this._heartPose(b, H, t);
         }
         if (this.car && b.mesh === this.car) {
-          // The core car revs where the Titan stood: it pops up, settles, and spins its wheels.
-          const p = k(3.5, 4.1), pop = 1 + Math.sin(Math.min(1, p) * Math.PI) * 0.25;
-          this.car.scale.setScalar(Math.max(0.05, Math.min(1, p * 2.2)) * pop);
-          this.car.position.set(b.x + (Math.random() - 0.5) * 0.15, 0.04 + Math.max(0, Math.sin(p * Math.PI)) * 2.2, b.z);
-          this.car.rotation.set(0, b.yaw + Math.sin(t * 30) * 0.05, 0);
-          if (Math.random() < 0.6) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 3, 0.3, b.z - Math.cos(b.yaw) * 3, 0xe0f2fe);
-        } else {
+          // The car takes shape round the heart: it unfolds from a spark, overshoots, settles and revs.
+          const p = k(5.45, 6.1), el = p < 1 ? 1 - Math.pow(2, -9 * p) * Math.cos(p * 9) : 1;
+          this.car.scale.setScalar(Math.max(0.05, el));
+          this.car.position.set(b.x + (Math.random() - 0.5) * 0.1 * (1 - p), 0.04 + Math.max(0, Math.sin(Math.min(1, p * 1.4) * Math.PI)) * 1.2, b.z);
+          this.car.rotation.set(0, b.yaw + (1 - p) * 4.5 + Math.sin(t * 30) * 0.04, 0);
+          if (t > 6.0 && Math.random() < 0.6) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 3, 0.3, b.z - Math.cos(b.yaw) * 3, 0xe0f2fe);
+        } else if (!(step === 3 && so.shellGone)) {
           this._tint(tint, dead, glow);
           b.mesh.scale.setScalar(sc);
           if (typeof BossLife !== 'undefined' && b.life) BossLife.animate(b, rawDt, now);
@@ -23424,9 +23560,14 @@
           const p = k(2.3, 3.5), dist = d.hw + 22 - p * 4;
           camera.fov = 40; camera.position.set(b.x + ux * dist - sx * 12 + jx, 3.2 + jy, b.z + uz * dist - sz * 12);
           camera.lookAt(b.x, H * 0.32, b.z);
+        } else if (t < 5.35 && this.heart) {
+          // Following the heart out of the chest, up, and down to the ice.
+          const hp = this.heart.position, p = k(3.5, 5.35), dist = d.hw + 26 - p * 8;
+          camera.fov = 46; camera.position.set(b.x + ux * dist - sx * 10 + jx, 3 + p * 1.5 + jy, b.z + uz * dist - sz * 10);
+          camera.lookAt(hp.x, hp.y * 0.85 + 1, hp.z);
         } else {
           // Low and close on the car that came out of the Titan.
-          const p = k(3.5, 5.4), dist = 11 + p * 5;
+          const p = k(5.35, 6.6), dist = 11 + p * 5;
           camera.fov = 50; camera.position.set(b.x + Math.sin(b.yaw) * dist + Math.cos(b.yaw) * 4 + jx, 1.6 + p * 1.2 + jy, b.z + Math.cos(b.yaw) * dist - Math.sin(b.yaw) * 4);
           camera.lookAt(b.x, 1.2, b.z);
         }
@@ -23434,10 +23575,41 @@
         const cd = Math.hypot(camera.position.x - this.cx, camera.position.z - this.cz), cl = this.R - 12;
         if (cd > cl) {
           camera.position.x = this.cx + (camera.position.x - this.cx) / cd * cl; camera.position.z = this.cz + (camera.position.z - this.cz) / cd * cl;
-          camera.lookAt(b.x, step === 3 ? 1.2 : H * 0.34, b.z);
+          if (step === 3 && t < 5.35 && this.heart) camera.lookAt(this.heart.position.x, this.heart.position.y * 0.85 + 1, this.heart.position.z); else camera.lookAt(b.x, step === 3 ? 1.2 : H * 0.34, b.z);
         }
         camera.updateProjectionMatrix();
         if (step === 4) this._endBreak();
+      },
+
+      // The glacier's heart: a bright crystal in a violet glow. It tears out of the chest, rises,
+      // then drops to the ice, where the core car forms round it.
+      _heartMake(b, H) {
+        if (!this.heart) {
+          const g = new THREE.Group();
+          const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), new THREE.MeshBasicMaterial({ color: 0xf5f3ff, toneMapped: false, fog: false }));
+          core.scale.y = 1.5;
+          const glowM = new THREE.Mesh(new THREE.SphereGeometry(2.4, 18, 12), new THREE.MeshBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.12, 6, 40), new THREE.MeshBasicMaterial({ color: 0xe0e7ff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+          g.add(core, glowM, ring); g.userData = { core, glowM, ring };
+          this.heart = g;
+        }
+        this.heart.visible = true; this.heart.scale.setScalar(0.3);
+        this.heart.position.set(b.x + Math.sin(b.yaw) * this._dims(b).hd * 0.9, H * 0.55, b.z + Math.cos(b.yaw) * this._dims(b).hd * 0.9);
+        cityWorldGroup.add(this.heart);
+      },
+      _heartPose(b, H, t) {
+        const g = this.heart;
+        if (!g) return;
+        const k = (a, c) => Math.min(1, Math.max(0, (t - a) / (c - a)));
+        const out = k(3.5, 4.3), drop = k(4.6, 5.3), into = k(5.3, 5.7);
+        const fx = b.x + Math.sin(b.yaw) * this._dims(b).hd * 0.9 * (1 - out), fz = b.z + Math.cos(b.yaw) * this._dims(b).hd * 0.9 * (1 - out);
+        const y = H * 0.55 + out * H * 0.25 - drop * drop * (H * 0.8 - 1.8);
+        g.position.set(fx, Math.max(1.6, y), fz);
+        const pulse = 1 + 0.12 * Math.sin(t * 18);
+        g.scale.setScalar(Math.max(0.01, (0.3 + 0.9 * out) * pulse * (1 - into)));
+        g.rotation.y += 0.08 + drop * 0.3; g.userData.ring.rotation.x = Math.PI / 2 + Math.sin(t * 3) * 0.4;
+        g.userData.glowM.material.opacity = 0.35 + 0.25 * Math.sin(t * 9) ** 2;
+        if (into >= 1) g.visible = false;
       },
 
       _endBreak() {
@@ -23446,6 +23618,7 @@
         window.removeEventListener('keydown', this._skip);
         const cap = document.getElementById('duelCaption'); if (cap) { cap.className = ''; cap.textContent = ''; }
         if (!this.car || b.mesh !== this.car) this._swapToCar(b);
+        if (this.heart) { this.heart.visible = false; if (this.heart.parent) this.heart.parent.remove(this.heart); }
         this.car.scale.setScalar(1); this.car.rotation.set(0, b.yaw, 0); this.car.position.set(b.x, 0.04, b.z);
         this.pull = null;
         this.cv = 0; this.cvx = 0; this.cvz = 0; this.mineCd = 2.2; this.turnCd = 4.5; this.wp = null; this.state = 'flee';
@@ -23522,12 +23695,12 @@
 
       // [ko hit text, en hit text, ko tip, en tip]: what hit you and how to avoid it next time.
       CAUSE: {
-        charge: ['💥 돌진에 맞았다!', '💥 Hit by the charge!', '빨간 선이 보이면 옆으로 비켜요', 'Red line: steer off it'],
-        spikes: ['💥 얼음 가시에 맞았다!', '💥 Hit by ice spikes!', '빨간 원이 차기 전에 빠져나가요', 'Leave a red circle before it fills'],
+        charge: ['💥 돌진에 맞았다!', '💥 Hit by the charge!', '몸을 웅크리면 곧 돌진해요, 옆으로 비켜요', 'When it crouches, it charges: steer aside'],
+        spikes: ['💥 얼음 가시에 맞았다!', '💥 Hit by ice spikes!', '금이 간 얼음과 떨어지는 고드름 그림자를 피해요', 'Avoid cracking ice and icicle shadows'],
         ring: ['🥶 충격파에 얼었다!', '🥶 Caught by the shockwave!', '퍼지는 고리는 점프나 구르기로 넘어요', 'Jump or roll over the ring'],
         beam: ['💥 냉기 광선에 맞았다!', '💥 Hit by the frost beam!', '광선이 도는 방향 반대로 달려요', 'Drive against the sweep'],
         mine: ['💥 얼음 지뢰를 밟았다!', '💥 You hit an ice mine!', '깜빡이는 지뢰는 피해서 달려요', 'Steer round the blinking mines'],
-        ram: ['💥 정면으로 들이받혔다!', '💥 Rammed head-on!', '돌진하는 차 정면에 서지 마요', 'Get out of its way when it turns']
+        ram: ['💥 정면으로 들이받혔다!', '💥 Rammed head-on!', '돌아서 바퀴를 헛돌리면 곧 돌진해요', 'When it spins its wheels, it is about to charge']
       },
       // A big instruction in the middle of the screen while an attack is coming (kind: warn or hit).
       _tip(ko, en, sec, kind) {
@@ -23561,7 +23734,7 @@
           this._castPath(f2 ? 6 : 4);
           this.state = 'cast'; this.st = 0.7;
           if (b.life) b.life.squashV += 5;
-          this._say('🧊 얼음 가시!', '🧊 ICE SPIKES!', '#bae6fd'); this._tip('🔴 빨간 원 밖으로!', '🔴 Out of the red circles!', 1.6);
+          this._say('🧊 얼음 가시!', '🧊 ICE SPIKES!', '#bae6fd'); this._tip('🧊 얼음이 갈라지는 곳을 피해요!', '🧊 Keep off the cracking ice!', 1.6);
           HQVoice.say('esc_spikes', { prio: 1, cd: 14000, maxDelay: 1200 });
         } else if (kind === 'slam') {
           this.state = 'slamUp'; this.st = 0.85; this.slamLeft = f2 ? (this.enraged ? 3 : 2) : 1;
@@ -23579,7 +23752,7 @@
           this._castRain(this.enraged ? 13 : 10);
           this.state = 'cast'; this.st = 0.9;
           if (b.life) b.life.squashV += 6;
-          this._tip('☄️ 빨간 원을 피해 계속 달려요!', '☄️ Keep moving, avoid the red circles!', 2.0);
+          this._tip('☄️ 고드름이 떨어져요! 그림자를 피해 달려요', '☄️ Icicles! Dodge their shadows', 2.0);
           HQVoice.say('duel_rain', { prio: 2, cd: 12000, maxDelay: 1000 });
           if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 });
         }
@@ -23590,15 +23763,57 @@
         if (this.state !== 'recover') { this.state = 'recover'; this.st = 0.8; this.openBonus = false; }
       },
 
-      // Warning circles on the ice; `fall` ones come down from the sky as icicles.
+      // Soft round blot ('soft') or a star of cracks ('crack'), drawn once.
+      _tex(kind) {
+        this._texs = this._texs || {};
+        if (this._texs[kind]) return this._texs[kind];
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const g = c.getContext('2d');
+        if (kind === 'soft') {
+          const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+          gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.65)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+        } else {
+          g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 2.6;
+          for (let i = 0; i < 10; i++) {
+            let a = (i / 10) * Math.PI * 2 + Math.random() * 0.4, r = 4;
+            g.beginPath(); g.moveTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+            while (r < 58) { r += 7 + Math.random() * 8; a += (Math.random() - 0.5) * 0.55; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); }
+            g.stroke();
+          }
+          const gr = g.createRadialGradient(64, 64, 0, 64, 64, 26);
+          gr.addColorStop(0, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+        }
+        return (this._texs[kind] = new THREE.CanvasTexture(c));
+      },
+      // An attack you can see coming: an icicle dropping out of the sky with its shadow growing
+      // under it (fall), or the ice cracking open as spike tips break through (spikes).
       _zone(x, z, r, t, fall) {
         const lim = this.R - 4, pd = Math.hypot(x - this.cx, z - this.cz);
         if (pd > lim) { x = this.cx + (x - this.cx) / pd * lim; z = this.cz + (z - this.cz) / pd * lim; }
-        const ring = new THREE.Mesh(this._ringGeo || (this._ringGeo = new THREE.RingGeometry(0.82, 1, 32).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
-        const fill = new THREE.Mesh(this._discGeo || (this._discGeo = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.22, depthWrite: false, fog: false }));
-        ring.position.set(x, 0.12, z); ring.scale.setScalar(r); fill.scale.setScalar(0.01); ring.add(fill);
-        cityWorldGroup.add(ring);
-        this.zones.push({ x, z, r, t, t0: t, ring, fill, ice: null, life: 0, fall: !!fall });
+        const mark = new THREE.Mesh(this._discGeo || (this._discGeo = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2)),
+          new THREE.MeshBasicMaterial({ color: fall ? 0x1e293b : 0x0369a1, map: this._tex(fall ? 'soft' : 'crack'), transparent: true, opacity: 0, depthWrite: false, fog: false }));
+        mark.position.set(x, 0.1, z); mark.rotation.y = Math.random() * 6.28; mark.scale.setScalar(r * (fall ? 1 : 1.15));
+        cityWorldGroup.add(mark);
+        const mat = new THREE.MeshStandardMaterial({ color: fall ? 0xc7d2fe : 0xbae6fd, emissive: fall ? 0x818cf8 : 0x38bdf8, emissiveIntensity: 0.45, transparent: true, opacity: 0.95, roughness: 0.1, flatShading: true });
+        const geo = this._coneGeo || (this._coneGeo = new THREE.ConeGeometry(1, 1, 6));
+        const w = new THREE.Group(), h = fall ? 13 : 7;
+        if (fall) {
+          const m = new THREE.Mesh(geo, mat); m.scale.set(r * 0.42, h, r * 0.42); m.rotation.x = Math.PI; w.add(m);
+        } else {
+          // a main spike and a crown of smaller ones leaning out: the whole cracked patch is dangerous
+          [[0, 0, 1, 1], [0.62, 0.3, 0.55, 0.6], [0.6, 1.5, 0.5, 0.55], [0.64, 2.6, 0.55, 0.62], [0.58, 3.8, 0.48, 0.5], [0.62, 5.0, 0.52, 0.58]].forEach(([rr, a, sz, hh]) => {
+            const m = new THREE.Mesh(geo, mat);
+            m.scale.set(r * 0.42 * sz, h * hh, r * 0.42 * sz);
+            m.position.set(Math.cos(a) * rr * r, -h * (1 - hh) / 2, Math.sin(a) * rr * r);
+            m.rotation.set(Math.sin(a) * 0.35 * rr, 0, -Math.cos(a) * 0.35 * rr);
+            w.add(m);
+          });
+        }
+        w.position.set(x, fall ? h / 2 + 45 : -h / 2, z);
+        cityWorldGroup.add(w);
+        this.zones.push({ x, z, r, t, t0: t, ring: mark, w, mat, ice: null, h, life: 0, fall: !!fall });
       },
       // Along where the racer will be.
       _castPath(count) {
@@ -23626,15 +23841,23 @@
           if (!k.ice) {
             k.t -= dt;
             const p = Math.max(0, Math.min(1, 1 - k.t / k.t0));
-            k.ring.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(performance.now() * 0.02));
-            k.fill.scale.setScalar(Math.max(0.01, p));   // fills up: full means it lands
+            if (k.fall) {
+              // falls from high up, faster and faster; its shadow darkens and gathers under it
+              k.w.position.y = k.h / 2 + 45 * Math.pow(Math.max(0, k.t) / k.t0, 2);
+              k.w.rotation.y += dt * 3;
+              k.ring.material.opacity = 0.12 + 0.5 * p * p;
+              k.ring.scale.setScalar(k.r * (0.55 + 0.45 * p));
+            } else {
+              // the ice cracks first, then the tips push up through it, shaking
+              const rise = p < 0.3 ? 0 : (p - 0.3) / 0.7, j = 0.25 * rise;
+              k.w.position.set(k.x + (Math.random() - 0.5) * j, -k.h / 2 + k.h * 0.17 * rise, k.z + (Math.random() - 0.5) * j);
+              k.ring.material.opacity = 0.85 * Math.min(1, p * 1.8);
+              k.ring.scale.setScalar(k.r * 1.15 * (0.6 + 0.4 * Math.min(1, p * 1.5)));
+              if (Math.random() < 0.4 * p) this._shard(k.x + (Math.random() - 0.5) * k.r, 0.3, k.z + (Math.random() - 0.5) * k.r, (Math.random() - 0.5) * 3, 3 + Math.random() * 3, (Math.random() - 0.5) * 3, 0.3, 0xe0f2fe, 0.5);
+            }
             if (k.t <= 0) {
-              const h = k.fall ? 13 : 7;
-              k.ice = new THREE.Mesh(new THREE.ConeGeometry(k.r * 0.42, h, 6), new THREE.MeshStandardMaterial({ color: k.fall ? 0xc7d2fe : 0xbae6fd, emissive: k.fall ? 0x818cf8 : 0x38bdf8, emissiveIntensity: 0.45, transparent: true, opacity: 0.92, roughness: 0.1, flatShading: true }));
-              k.h = h;
-              if (k.fall) k.ice.rotation.x = Math.PI;
-              k.ice.position.set(k.x, k.fall ? h / 2 : -h / 2, k.z); cityWorldGroup.add(k.ice);
-              k.ring.visible = false;
+              k.ice = k.w;
+              if (k.fall) { k.w.position.y = k.h / 2; k.ring.visible = false; }
               this._shardBurst(k.x, 1.2, k.z, k.fall ? 9 : 6, 15, 0.8, 0, 0, this.form === 2);
               FXPool.spawnShockwave(k.x, 0.2, k.z, k.fall ? 0x818cf8 : 0x7dd3fc, k.r * 1.3);
               if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_' + (i % 3), { gain: 0.35, rate: 1.1 });
@@ -23646,11 +23869,18 @@
           } else {
             k.life += dt;
             const up = Math.min(1, k.life * 9), gone = Math.max(0, k.life - 0.9);
-            k.ice.position.y = k.fall ? (k.h / 2 - gone * 14) : (-k.h / 2 + up * k.h * 0.75 - gone * 10);
-            k.ice.material.opacity = Math.max(0, 0.92 - gone * 2);
-            if (k.life > 1.4) { cityWorldGroup.remove(k.ice); cityWorldGroup.remove(k.ring); k.ice.geometry.dispose(); k.ice.material.dispose(); k.ring.material.dispose(); k.fill.material.dispose(); this.zones.splice(i, 1); }
+            k.w.position.y = k.fall ? (k.h / 2 - gone * 14) : (-k.h / 2 + up * k.h * 0.75 - gone * 10);
+            k.mat.opacity = Math.max(0, 0.95 - gone * 2);
+            if (!k.fall) k.ring.material.opacity = Math.max(0, 0.85 - gone * 2);
+            if (k.life > 1.4) this._dropZone(i);
           }
         }
+      },
+      _dropZone(i) {
+        const k = this.zones[i];
+        cityWorldGroup.remove(k.w); cityWorldGroup.remove(k.ring);
+        k.mat.dispose(); k.ring.material.dispose();
+        this.zones.splice(i, 1);
       },
 
       _ringWave(b, delay) {
@@ -23688,11 +23918,12 @@
         if (!this.beam) {
           if (!on) return;
           const L = 90, g = new THREE.Group();
-          const tele = new THREE.Mesh(new THREE.PlaneGeometry(1.4, L).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
+          // while it aims: a ball of cold light gathering at its chest (tele)
+          const tele = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xc4b5fd, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
           const core = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, L, 8).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf5f3ff, toneMapped: false, fog: false }));
           const glow = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, L, 10, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, fog: false }));
           const floor = new THREE.Mesh(new THREE.PlaneGeometry(6.5, L).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.3, depthWrite: false, fog: false }));
-          tele.position.set(0, -2.2, L / 2); floor.position.set(0, -2.2, L / 2); core.position.z = L / 2; glow.position.z = L / 2;
+          floor.position.set(0, -2.2, L / 2); core.position.z = L / 2; glow.position.z = L / 2;
           g.add(tele, core, glow, floor); g.userData = { tele, core, glow, floor, L };
           this.beam = g;
         }
@@ -23749,11 +23980,9 @@
             if (this.st <= 0) this._toStalk(F);
           } else if (this.state === 'aim') {
             turn(F.turn * 1.6);
-            if (this.aimLine) {
-              this.aimLine.position.set(b.x + Math.sin(b.yaw) * 45, 0.15, b.z + Math.cos(b.yaw) * 45);
-              this.aimLine.rotation.y = b.yaw;
-              this.aimLine.material.opacity = 0.35 + 0.45 * Math.abs(Math.sin(now * 18));
-            }
+            // It crouches and paws at the ice, throwing frost back: the charge is coming.
+            if (b.life) b.life.squashV += dt * 30 * Math.sin(now * 14);
+            if (Math.random() < 0.7) { const bk = this._dims(b).hd; this._shard(b.x - Math.sin(b.yaw) * bk + (Math.random() - 0.5) * 4, 0.4, b.z - Math.cos(b.yaw) * bk + (Math.random() - 0.5) * 4, -Math.sin(b.yaw) * 9 + (Math.random() - 0.5) * 4, 4 + Math.random() * 5, -Math.cos(b.yaw) * 9 + (Math.random() - 0.5) * 4, 0.5, 0xe0f2fe, 0.8); }
             if (this.st <= 0) { this.state = 'lunge'; this.st = 1.1; this.lungeYaw = b.yaw; this._hideAim(); if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.6, rate: 0.7 }); }
           } else if (this.state === 'lunge') {
             const spd = ref * (1.2 + (f2 ? 0.14 : 0));
@@ -23787,7 +24016,10 @@
             // Tracks the racer, then locks a little before it fires.
             if (this.st > 0.3) { turn(F.turn * 1.4); this.beamYaw = b.yaw; }
             this._beamPose(b);
-            this.beam.userData.tele.material.opacity = 0.3 + 0.5 * Math.abs(Math.sin(now * 20));
+            { const tl = this.beam.userData.tele, gp = 1 - Math.max(0, this.st) / 1.0;
+              tl.scale.setScalar(0.6 + gp * 2.6 + 0.25 * Math.sin(now * 30)); tl.material.opacity = 0.55 + 0.35 * Math.abs(Math.sin(now * 20));
+              if (Math.random() < 0.9) { const a = Math.random() * 6.28, rr = 9 + Math.random() * 6, gx = this.beam.position.x, gz = this.beam.position.z, gy = this.beam.position.y;
+                this._shard(gx + Math.cos(a) * rr, gy + (Math.random() - 0.3) * 6, gz + Math.sin(a) * rr, -Math.cos(a) * rr * 2.5, 0, -Math.sin(a) * rr * 2.5, 0.35, 0xc4b5fd, 0.4); } }
             if (this.st <= 0) {
               this.state = 'beam'; this.st = this.beamDur = this.enraged ? 2.9 : 2.4;
               // Sweeps towards the side the racer is on, so standing still gets hit.
@@ -23821,6 +24053,7 @@
           }
         }
         this._updateZones(dt); this._updateRings(dt);
+        (this._iceU || []).forEach((u) => { u.uTime.value = performance.now() * 0.001; });
         this._shardTick(dt);
         if (this.crown && this.crown.userData.halo) this.crown.userData.halo.rotation.y += dt * (this.enraged ? 2.6 : 1.2);
         if (f2 && this._orig) {
@@ -23845,9 +24078,75 @@
         }
         b.curSpd = Math.hypot(this.vx, this.vz);
         b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
+        this._legTick(b, dt, b.curSpd, this.state === 'aim' || this.state === 'slamUp');
         this._fence();
         if (d < 40) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.12 * (1 - d / 40) * (b.curSpd > 5 ? 1 : 0.4));
       },
+
+      // ---------------------------------------------------------------- legs
+      // The Titan is one sculpted mesh with no rig. Its legs are bent in the vertex shader: every
+      // vertex below the hip turns round the hip (and below the knee round the knee), left and
+      // right legs in opposite phase, so it strides when it moves and stamps before a charge.
+      _legRig(b) {
+        if (b._legRig !== undefined) return b._legRig;
+        let best = null;
+        b.mesh.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes.position && (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count)) best = o; });
+        if (!best || best.geometry.attributes.position.count < 3000) return (b._legRig = null);
+        best.geometry.computeBoundingBox();
+        const bb = best.geometry.boundingBox, H = bb.max.y - bb.min.y;
+        const U = {
+          uLeg: { value: new THREE.Vector4() },
+          uLegP: { value: new THREE.Vector4(bb.min.y + H * 0.29, bb.min.y + H * 0.15, (bb.min.z + bb.max.z) / 2, H) },
+          uLegX: { value: (bb.min.x + bb.max.x) / 2 }
+        };
+        const head = `uniform vec4 uLeg; uniform vec4 uLegP; uniform float uLegX;
+          vec2 legRot(vec2 p, vec2 c, float a) { p -= c; float cs = cos(a), sn = sin(a); return vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) + c; }
+          vec2 legAng(vec3 p) {
+            float side = smoothstep(uLegX - 0.03 * uLegP.w, uLegX + 0.03 * uLegP.w, p.x);
+            float hipW = smoothstep(uLegP.x + 0.05 * uLegP.w, uLegP.x - 0.04 * uLegP.w, p.y);
+            float kneeW = smoothstep(uLegP.y + 0.03 * uLegP.w, uLegP.y - 0.03 * uLegP.w, p.y);
+            return vec2(mix(uLeg.x, uLeg.y, side) * hipW, mix(uLeg.z, uLeg.w, side) * kneeW);
+          }
+`;
+        const patch = (sh) => {
+          Object.assign(sh.uniforms, U);
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + head);
+          if (sh.vertexShader.indexOf('#include <beginnormal_vertex>') >= 0) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ vec2 la = legAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), la.x + la.y); }');
+          sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec2 la = legAng(position); transformed.yz = legRot(transformed.yz, uLegP.yz, la.y); transformed.yz = legRot(transformed.yz, uLegP.xz, la.x); }');
+        };
+        const m = best.material;
+        m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'titanLegs'; m.needsUpdate = true;
+        const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        dm.onBeforeCompile = patch; dm.customProgramCacheKey = () => 'titanLegsDepth';
+        best.customDepthMaterial = dm;
+        return (b._legRig = { mesh: best, U, ph: 0, amp: 0, lift: H * 0.29, lastS: 0 });
+      },
+      _legTick(b, dt, spd, stomp) {
+        const R = this._legRig(b);
+        if (!R) return;
+        const run = Math.min(1, spd / 24);
+        const want = stomp ? 0.32 : (spd > 1.5 ? 0.14 + 0.34 * run : 0);
+        R.amp += (want - R.amp) * Math.min(1, dt * 5);
+        R.ph += dt * (stomp ? 9 : 2.4 + spd * 0.2);
+        const sn = Math.sin(R.ph), cs = Math.cos(R.ph), A = R.amp;
+        // forward is +Z: a negative hip angle swings the foot forward; the swinging leg bends its knee
+        R.U.uLeg.value.set(-sn * A, sn * A, Math.max(0, cs) * A * 1.4, Math.max(0, -cs) * A * 1.4);
+        // keep the standing foot on the ice
+        const ws = new THREE.Vector3().setFromMatrixScale(R.mesh.matrixWorld).y;
+        b.mesh.position.y -= R.lift * (1 - Math.cos(sn * A)) * ws * 0.9;
+        // footfalls
+        if (A > 0.12 && Math.sign(sn) !== Math.sign(R.lastS) && R.lastS !== 0) {
+          const dmn = this._dims(b), side = sn > 0 ? 1 : -1;
+          const fx = b.x + Math.cos(b.yaw) * dmn.hw * 0.35 * side, fz = b.z - Math.sin(b.yaw) * dmn.hw * 0.35 * side;
+          FXPool.spawnShockwave(fx, 0.2, fz, 0xe0f2fe, 4 + A * 6);
+          for (let i = 0; i < 4; i++) this._shard(fx + (Math.random() - 0.5) * 3, 0.3, fz + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 6, 3 + Math.random() * 3, (Math.random() - 0.5) * 6, 0.4, 0xe0f2fe, 0.6);
+          const pd = Math.hypot(app.px - b.x, app.pz - b.z);
+          if (pd < 70) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.12 * A * (1 - pd / 70) * 4);
+          if (typeof SfxBank !== 'undefined' && pd < 90) SfxBank.play('lowboom_1', { gain: 0.25 * (1 - pd / 90), rate: 1.3 });
+        }
+        R.lastS = sn;
+      },
+      _legRest(b) { const R = b && b._legRig; if (R) { R.amp = 0; R.U.uLeg.value.set(0, 0, 0, 0); } },
 
       // ---------------------------------------------------------------- second form: the core car
       _buildCar() {
@@ -23899,7 +24198,7 @@
         const g = new THREE.Group();
         const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), new THREE.MeshStandardMaterial({ color: 0x93c5fd, emissive: 0x6d28d9, emissiveIntensity: 0.6, roughness: 0.1, flatShading: true }));
         crystal.position.y = 0.9; crystal.scale.y = 1.4;
-        const ring = new THREE.Mesh(this._ringGeo || (this._ringGeo = new THREE.RingGeometry(0.82, 1, 32).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.8, depthWrite: false, fog: false }));
+        const ring = new THREE.Mesh(this._discGeo || (this._discGeo = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: 0x8b5cf6, map: this._tex('soft'), transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
         ring.position.y = 0.12; ring.scale.setScalar(2.6);
         g.add(crystal, ring); g.position.set(x, 0, z);
         cityWorldGroup.add(g);
@@ -23971,8 +24270,8 @@
             if (this.turnCd <= 0 && this.state === 'flee' && d > 14 && d < 95) {
               this.state = 'spin'; this.st = 0.85; this.lungeHit = false;
               if (!this.aimLine) this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
-              this.aimLine.scale.x = this._carDim.hw * 2.4; cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
-              this._tip('⬅ 돌아서 돌진해요! 빨간 선에서 비켜요 ➡', '⬅ It turns to charge! Off the red line ➡', 1.4);
+              this.aimLine.visible = false;
+              this._tip('⬅ 돌아서 돌진해요! 옆으로 비켜요 ➡', '⬅ It turns to charge! Steer aside ➡', 1.4);
               HQVoice.say('duel_turn', { prio: 1, cd: 9000 });
               if (typeof SfxBank !== 'undefined') SfxBank.play('laser_0', { gain: 0.4, rate: 0.6 });
             }
@@ -23980,9 +24279,8 @@
             // brakes into a skid and turns to face you
             wantYaw = Math.atan2(dxp, dzp); turnRate = 5.5; wantSpd = 0;
             if (Math.random() < 0.8) this._shard(b.x + (Math.random() - 0.5) * 3, 0.4, b.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 8, 4 + Math.random() * 4, (Math.random() - 0.5) * 8, 0.5, 0xe0f2fe, 0.8);
-            this.aimLine.position.set(b.x + Math.sin(b.yaw) * 45, 0.15, b.z + Math.cos(b.yaw) * 45);
-            this.aimLine.rotation.y = b.yaw;
-            this.aimLine.material.opacity = 0.35 + 0.45 * Math.abs(Math.sin(now * 18));
+            // spins its wheels before it goes: smoke off the back
+            if (typeof RoadFeel !== 'undefined' && RoadFeel.puff && Math.random() < 0.8) { const bk = this._carDim.hd; RoadFeel.puff(b.x - Math.sin(b.yaw) * bk, 0.6, b.z - Math.cos(b.yaw) * bk, -Math.sin(b.yaw) * 5 + (Math.random() - 0.5) * 3, 1.5, -Math.cos(b.yaw) * 5 + (Math.random() - 0.5) * 3, 0xe9d5ff, 1.2, 4.5, 0.55, 0.8); }
             if (this.st <= 0) {
               this.state = 'dash'; this.st = 1.15; this.dashYaw = b.yaw; this.aimLine.visible = false;
               if (this.enraged) this._ringWave(b, 0);
@@ -24029,6 +24327,7 @@
         const slip = Math.abs(this.cvx * Math.cos(b.yaw) - this.cvz * Math.sin(b.yaw));
         if (slip > 4 && Math.random() < 0.7) this._shard(b.x - Math.sin(b.yaw) * 3, 0.3, b.z - Math.cos(b.yaw) * 3, -this.cvx * 0.2 + (Math.random() - 0.5) * 6, 3 + Math.random() * 3, -this.cvz * 0.2 + (Math.random() - 0.5) * 6, 0.45, 0xe0f2fe, 0.8);
         this._updateMines(dt); this._updateRings(dt); this._updateZones(dt);
+        (this._iceU || []).forEach((u) => { u.uTime.value = performance.now() * 0.001; });
         this._shardTick(dt);
         this._fence();
       },
@@ -24044,8 +24343,8 @@
           this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
         }
         this.aimLine.scale.x = this._dims(b).hw * 1.5;
-        cityWorldGroup.add(this.aimLine); this.aimLine.visible = true;
-        this._tip('⬅ 빨간 선에서 옆으로 비켜요 ➡', '⬅ Steer off the red line ➡', 1.4);
+        this.aimLine.visible = false;
+        this._tip('⬅ 돌진해 와요! 옆으로 비켜요 ➡', '⬅ It is charging! Steer aside ➡', 1.4);
         HQVoice.say('duel_charge', { prio: 1, cd: 10000 });
         if (b.life) b.life.squashV += 7;
       },
@@ -24069,7 +24368,7 @@
       },
 
       _clearHazards() {
-        (this.zones || []).forEach((k) => { if (k.ring.parent) k.ring.parent.remove(k.ring); if (k.ice && k.ice.parent) k.ice.parent.remove(k.ice); });
+        (this.zones || []).forEach((k) => { if (k.ring.parent) k.ring.parent.remove(k.ring); if (k.w && k.w.parent) k.w.parent.remove(k.w); });
         (this.rings || []).forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
         this.zones = []; this.rings = [];
         this._hideAim(); this._beamShow(false, true);
@@ -24086,6 +24385,7 @@
           this._restoreLook();
           (this.armour || []).forEach((p) => { if (p.m.parent) p.m.parent.remove(p.m); });
           if (this.crown && this.crown.parent) this.crown.parent.remove(this.crown);
+          if (this.heart && this.heart.parent) this.heart.parent.remove(this.heart);
           if (b.mesh && b._duelScale0) { b.mesh.scale.setScalar(b._duelScale0); b.mesh.rotation.x = 0; }
           if (b._duelR0) b.hitR = b._duelR0;
         }
@@ -24769,10 +25069,10 @@
     //    4, 8, 11 and 14 cities (a little thicker towards the south) and from 11 the globe and its
     //    light turn colder; all of it clears when the final battle is won.
     //  - EndingTour: before that card the ending goes back to three or four cities of this tour
-    //    (where it began, the hardest, the closest win, the last) for a slow look at each, at peace.
+    //    (where it began, the hardest, the closest win, the last) for a joyride down each one's streets.
     //  - WinClips: the slow-motion takedown of a city win is recorded from the canvas (3 to 6 s,
     //    after the win is settled, so the chase itself is untouched) and kept for the cities the
-    //    ending will go back to. The tour plays the clip where there is one and stages the shot
+    //    ending will go back to. The tour plays the clip where there is one and stages the ride
     //    where there is none (no recorder on the device, an older save, a failed recording).
     //  - JourneyRecap: the card between the ending scene and the credits.
     // =====================================================================================
@@ -25053,8 +25353,8 @@
         app.py = 0; app.speed = 0;
         StageFlow._showCityWorld();
         this.focus = lm;
-        // The camera starts behind the ride, on the far side from the landmark, and swings round.
-        this.ang0 = (lm ? Math.atan2(app.px - lm.x, app.pz - lm.z) : app.heading + Math.PI) - 0.55; this.t = 0;
+        // A joyride down the city's streets: the ride follows the road, the camera runs alongside.
+        this.path = this._route(); this.s = 0; this.v = 10; this.hop = 0; this.hopT = 1.6; this.camP = null; this.t = 0;
         const wait = Math.max(0, 1900 - (performance.now() - t0));   // the name stays readable even when the build is quick
         setTimeout(() => { if (this.active && my === this.i) { this.phase = 'shot'; el.classList.remove('dark'); el.classList.add('shot'); } }, wait);
       },
@@ -25094,17 +25394,90 @@
           const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
         });
       },
+      // From where the ride stands, the longest run of fairly straight dry road: about 300 m.
+      _route() {
+        const ns = world.nodes || [], es = world.edges || [];
+        let cur = -1, bd = Infinity;
+        ns.forEach((n, i) => { if (!n.adj || n.adj.length < 2) return; const d = Math.hypot(n.x - app.px, n.z - app.pz); if (d < bd) { bd = d; cur = i; } });
+        if (cur < 0) return null;
+        const pts = [{ x: ns[cur].x, z: ns[cur].z }], seen = new Set([cur]);
+        let h = app.heading, len = 0;
+        for (let step = 0; step < 40 && len < 320; step++) {
+          let best = -1, bs = Infinity;
+          ns[cur].adj.forEach((ei) => {
+            const e = es[ei]; if (!e) return;
+            const o = e.a === cur ? e.b : e.a, n = ns[o];
+            if (!n || seen.has(o)) return;
+            if (queryEnvironmentAt(n.x, n.z).waterDepth > 0.05) return;
+            let dh = Math.atan2(n.x - ns[cur].x, n.z - ns[cur].z) - h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+            const sc = Math.abs(dh) + Math.random() * 0.25;
+            if (Math.abs(dh) < (step === 0 ? Math.PI : 1.2) && sc < bs) { bs = sc; best = o; }
+          });
+          if (best < 0) break;
+          const n = ns[best];
+          h = Math.atan2(n.x - ns[cur].x, n.z - ns[cur].z);
+          len += Math.hypot(n.x - ns[cur].x, n.z - ns[cur].z);
+          pts.push({ x: n.x, z: n.z }); seen.add(best); cur = best;
+        }
+        if (pts.length < 2 || len < 60) return null;
+        const cum = [0];
+        for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+        app.px = pts[0].x; app.pz = pts[0].z; app.heading = Math.atan2(pts[1].x - pts[0].x, pts[1].z - pts[0].z);
+        return { pts, cum, len: cum[cum.length - 1] };
+      },
+      _at(s) {
+        const P = this.path, n = P.pts.length;
+        s = Math.max(0, Math.min(P.len - 0.01, s));
+        let i = 1; while (i < n - 1 && P.cum[i] < s) i++;
+        const a = P.pts[i - 1], b = P.pts[i], k = (s - P.cum[i - 1]) / Math.max(0.01, P.cum[i] - P.cum[i - 1]);
+        return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
+      },
+      // The ride on the move: wheels turning, a happy hop now and then, a puff of exhaust.
+      _ride(dt) {
+        const P = this.path;
+        this.v = Math.min(24, this.v + dt * 7);
+        this.s = Math.min(P.len - 1, this.s + this.v * dt);
+        const q = this._at(this.s), ahead = this._at(this.s + 7);
+        let want = Math.atan2(ahead.x - q.x, ahead.z - q.z), dh = want - app.heading;
+        while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+        app.heading += dh * Math.min(1, dt * 4);
+        app.px = q.x; app.pz = q.z; app.speed = this.v;
+        this.hopT -= dt;
+        if (this.hopT <= 0) { this.hop = 0.001; this.hopT = 1.9 + Math.random() * 1.2; FXPool.spawnDriftPuff(app.px, 0.4, app.pz, 0xffffff); }
+        if (this.hop > 0) { this.hop += dt / 0.55; if (this.hop >= 1) { this.hop = 0; FXPool.spawnShockwave(app.px, 0.15, app.pz, 0xfde68a, 3.5); } }
+        app.py = this.hop > 0 ? Math.sin(this.hop * Math.PI) * 1.1 : 0;
+        playerRoot.position.set(app.px, app.py, app.pz);
+        playerRoot.rotation.set(this.hop > 0 ? -0.18 * Math.sin(this.hop * Math.PI * 2) : 0, app.heading, -dh * 0.3);
+        const m = typeof mountMeshes !== 'undefined' && mountMeshes[app.mountId], ud = m && m.userData;
+        if (ud) {
+          (ud.wheelSpins || []).forEach((w) => { w.rotation.x += this.v * dt * 3; });
+          (ud.wheels || []).forEach((w) => { w.rotation.x += this.v * dt * 2.6; });
+          if (ud.pedalA != null) ud.pedalA += (5.2 + this.v * 0.58) * dt;
+          if (m.children[0] && !ud.wheels && !ud.wheelSpins) m.children[0].position.y = Math.abs(Math.sin(this.t * 9)) * 0.18;   // an animal's gallop
+        }
+        if (Math.random() < 0.5) FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.8, 0.35 + app.py, app.pz - Math.cos(app.heading) * 1.8, 0xe2e8f0);
+      },
       // Called every frame in the endingTour mode. Returns false while there is nothing to draw.
       update(dt) {
         if (!this.active || this.phase !== 'shot') return this.phase === 'out';
         this.t += dt;
         const p = Math.min(1, this.t / this.SHOT), e = p * p * (3 - 2 * p);
-        const ang = this.ang0 + e * 1.1, r = 8 + e * 8, h = 2.4 + e * 6.5;
-        const f = this.focus, k = f ? 0.22 + 0.2 * e : 0;
-        const lx = app.px + (f ? (f.x - app.px) * k : 0), lz = app.pz + (f ? (f.z - app.pz) * k : 0);
-        camera.fov = 52; camera.updateProjectionMatrix();
-        camera.position.set(app.px + Math.sin(ang) * r, h, app.pz + Math.cos(ang) * r);
-        camera.lookAt(lx, 2.2 + e * 5.5, lz);
+        camera.fov = 54; camera.updateProjectionMatrix();
+        if (this.path) {
+          this._ride(dt);
+          // The camera starts low beside the front wheel and swings round behind as the ride pulls away.
+          const ang = app.heading + Math.PI * (0.3 + 0.7 * e), r = 7.5 + e * 3.5, h = 1.6 + e * 2.2;
+          const tx = app.px + Math.sin(ang) * r, tz = app.pz + Math.cos(ang) * r;
+          if (!this.camP) this.camP = new THREE.Vector3(tx, h, tz);
+          this.camP.lerp(new THREE.Vector3(tx, h, tz), Math.min(1, dt * 6));
+          camera.position.copy(this.camP);
+          camera.lookAt(app.px + Math.sin(app.heading) * 3, 1.3 + app.py * 0.5, app.pz + Math.cos(app.heading) * 3);
+        } else {
+          // no road to run on: a slow swing round the parked ride
+          const ang = app.heading + Math.PI - 0.55 + e * 1.1, r = 8 + e * 5;
+          camera.position.set(app.px + Math.sin(ang) * r, 2.4 + e * 3, app.pz + Math.cos(ang) * r);
+          camera.lookAt(app.px, 1.5, app.pz);
+        }
         if (this.t >= this.SHOT) {
           this.phase = 'out';
           this._el().classList.add('dark'); this._el().classList.remove('shot');
@@ -27601,18 +27974,20 @@
       if (app.mode === 'driving' && world.boss && !world.boss.defeated && camera) {
         const b = world.boss;
         const distM = Math.round(Math.hypot(b.x - app.px, b.z - app.pz));
-        _projVec.set(b.x, (b.y || 0) + 2.85, b.z).project(camera);
+        // The final boss is huge and always in view: no lock-on diamond, and its gauge sits at its shoulders.
+        const duelBoss = typeof FinalDuel !== 'undefined' && FinalDuel.b === b;
+        _projVec.set(b.x, (b.y || 0) + (duelBoss ? FinalDuel._dims(b).h * 0.72 : 2.85), b.z).project(camera);
         const inFront = _projVec.z < 1.0;
         const rawSx = (_projVec.x * 0.5 + 0.5) * cw.width;
         const rawSy = (-_projVec.y * 0.5 + 0.5) * cw.height;
         const margin = 64;
-        const onScreen = inFront && rawSx >= margin && rawSx <= cw.width - margin && rawSy >= margin + 28 && rawSy <= cw.height - margin;
+        const onScreen = inFront && rawSx >= margin && rawSx <= cw.width - margin && (duelBoss || (rawSy >= margin + 28 && rawSy <= cw.height - margin));
         const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.012);
 
         ctx.save();
         if (onScreen) {
           // Subtle holographic tracker beam from player lower-center to Boss target when > 28m
-          if (distM > 28) {
+          if (distM > 28 && !duelBoss) {
             ctx.save();
             ctx.setLineDash([8, 8]);
             ctx.lineWidth = 2.2;
@@ -27625,7 +28000,8 @@
           }
 
           // Through-Wall Glowing Target Diamond + Corner Lock-On Brackets!
-          const rSize = 26 + pulse * 6;
+          const rSize = duelBoss ? 0 : 26 + pulse * 6;
+          if (!duelBoss) {
           ctx.strokeStyle = '#ff1e42';
           ctx.lineWidth = 3.5;
           ctx.beginPath();
@@ -27647,8 +28023,10 @@
             ctx.stroke();
           });
 
+          }
+
           // PROMINENT DIEGETIC MONSTER HP GAUGE FLOATING RIGHT ABOVE THE MONSTER!
-          const tagY = Math.max(54, rawSy - rSize - 34);
+          const tagY = Math.max(duelBoss ? 100 : 54, rawSy - rSize - 34);
           const hpFrac = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
           // Red damage chunk holds for a moment, then drains down to the yellow.
           if (app.bossCanvasGhost === undefined) app.bossCanvasGhost = hpFrac;
