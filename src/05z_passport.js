@@ -129,6 +129,10 @@
         return true;
       },
       _next() {
+        // The ending's story and joyride are not covered: trophies wait for the journey recap.
+        if ((this._queue || []).length && (app.mode === 'endingStory' || app.mode === 'endingTour' || (typeof Story !== 'undefined' && Story.active))) {
+          this._showing = true; clearTimeout(this._holdT); this._holdT = setTimeout(() => this._next(), 600); return;
+        }
         const t = (this._queue || []).shift();
         let el = document.getElementById('trophyToast');
         if (!t) { this._showing = false; if (el) el.classList.remove('on'); return; }
