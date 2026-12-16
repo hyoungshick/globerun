@@ -10,7 +10,7 @@
     // =========================================================================
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
-      fb: null, user: null, ready: false, state: 'off', dirtyT: 0, writing: false, lastErr: '',
+      fb: null, user: null, ready: false, state: 'off', seq: 0, savedSeq: 0, pending: false, dueT: 0, writing: false, lastErr: '',
 
       configured() {
         const c = window.GLOBERUN_FIREBASE;
@@ -82,8 +82,9 @@
           const ref = fsM.doc(db, 'players', u.uid);
           const snap = await fsM.getDoc(ref);
           if (snap.exists()) this._merge(snap.data());
-          // the badge and the toast say synced only when the write went through (BUG-05)
-          if (!(await this._write())) { this._ui(); return; }
+          // the badge and the toast say synced only once the cloud holds the latest change
+          this.pending = true;
+          if (!(await this._saveLatest(8000))) { this._ui(); return; }
           this.state = 'synced';
           this._toast(app.lang === 'en' ? `☁️ Progress synced (${countClearedWorldRegions()} cities)` : `☁️ 진행 상황 동기화 완료 (${countClearedWorldRegions()}개 도시)`);
         } catch (e) {
@@ -176,28 +177,31 @@
         };
       },
 
-      // One write at a time. A change made while a write is in flight is sent right after it
-      // (it used to be dropped, and the badge read synced with the cloud one city behind), and a
-      // failed write is tried again after a pause (BUG-06).
-      // Resolves true when the cloud has this save. A call made while a write is in flight waits
-      // for that write (and asks for one more after it).
+      // Every change bumps seq; savedSeq is the newest change the cloud is known to hold. Synced
+      // means savedSeq has caught up with seq, so a change made during a write is never reported
+      // as saved. One write at a time; a failed write is tried again after a pause.
+      synced() { return this.savedSeq >= this.seq && !this.pending; },
+
+      // The whole save goes up each time (no merge), so a new tour's empty maps replace the old
+      // tour's stars and cities in the cloud instead of leaving them behind.
       async _write() {
         if (!this.user || !this.ready) return false;
-        if (this.writing) { this.again = true; return this._inflight; }
-        this.writing = true; this.again = false;
-        const seq = this.seq || 0;
+        if (this.writing) { this.pending = true; return this._inflight; }
+        this.writing = true; this.pending = false;
+        const seq = this.seq;
         this._inflight = (async () => {
           let ok = false;
           try {
             const { fsM, db } = this.fb;
-            await fsM.setDoc(fsM.doc(db, 'players', this.user.uid), this._payload(), { merge: true });
+            await fsM.setDoc(fsM.doc(db, 'players', this.user.uid), this._payload());
             ok = true;
           } catch (e) {
             this.lastErr = String(e && (e.code || e.message) || e);
           }
           this.writing = false;
-          if (!ok) { this.state = 'error'; this.dirtyT = performance.now() + 8000; }
-          else if (this.again || (this.seq || 0) !== seq) { this.again = false; this.state = 'saving'; this.dirtyT = performance.now() - 1200; }
+          if (ok) this.savedSeq = Math.max(this.savedSeq, seq);
+          if (!ok) { this.pending = true; this.dueT = performance.now() + 8000; this.state = 'error'; }
+          else if (this.savedSeq < this.seq || this.pending) { this.pending = true; this.dueT = performance.now(); this.state = 'syncing'; }
           else this.state = 'synced';
           this._ui();
           return ok;
@@ -205,17 +209,31 @@
         return this._inflight;
       },
 
-      markDirty() { if (this.user) { this.dirtyT = performance.now(); this.seq = (this.seq || 0) + 1; } },
-
-      update() {
-        if (this.dirtyT > 0 && performance.now() - this.dirtyT > 1500) { this.dirtyT = 0; this._write(); }
+      // Writes until the cloud holds the latest change, a write fails, or time runs out.
+      async _saveLatest(ms) {
+        const end = performance.now() + (ms || 6000);
+        while (performance.now() < end) {
+          if (this.writing) { await this._inflight; continue; }
+          if (this.synced()) return true;
+          if (!(await this._write())) return false;
+        }
+        return this.synced();
       },
 
-      // Before the app closes: wait for a write in flight, then send whatever is still waiting.
-      async flush() {
-        if (this.writing && this._inflight) await this._inflight;
-        if (this.dirtyT > 0 || this.again) { this.dirtyT = 0; this.again = false; await this._write(); }
-        if (this.writing && this._inflight) await this._inflight;
+      markDirty() {
+        if (!this.user) return;
+        this.seq++; this.pending = true;
+        this.dueT = performance.now() + 1500;   // changes close together go up as one write
+      },
+
+      update() {
+        if (this.pending && !this.writing && this.user && performance.now() >= this.dueT) this._write();
+      },
+
+      // Before the app closes: send what is still waiting, and whatever changes meanwhile, for a few seconds.
+      async flush(ms) {
+        if (!this.user) return true;
+        return this._saveLatest(ms || 4000);
       },
 
       _toast(msg) {

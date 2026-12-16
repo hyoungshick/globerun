@@ -1367,7 +1367,9 @@
                 finalDmg = Math.max(finalDmg * 3, Math.round(b.maxHp * 0.32));
               }
               if (MountSkills.bulldozing()) b.wallSlamArmed = 1.6;
+              const fdRam = typeof FinalDuel !== 'undefined'; if (fdRam) FinalDuel._lastRam = true;   // the final's last blow only takes a ram
               b.hp = Math.max(0, b.hp - finalDmg);
+              if (fdRam) FinalDuel._lastRam = false;
               BossLife.onHit(b, ux, uz, finalDmg);
               if (!isSuperDashHit) MountSkills.gain(RamCombo.count > 1 ? 25 : 20);
               b.stunTimer = 0.28;
@@ -1459,7 +1461,9 @@
             } else {
               this.bossHitCooldown = 0.65;
               const chipDmg = Math.max(8, Math.round(relImpactMps * 0.25));
+              const fdRam = typeof FinalDuel !== 'undefined'; if (fdRam) FinalDuel._lastRam = true;   // the final's last blow only takes a ram
               b.hp = Math.max(6, b.hp - chipDmg);
+              if (fdRam) FinalDuel._lastRam = false;
               const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, 0.55, bossDmgRatio);
               FeelFX.damageNumber(hitWorldX, 2.8, hitWorldZ, chipDmg, false, true);

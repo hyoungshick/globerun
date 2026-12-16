@@ -364,9 +364,9 @@
         }
       },
       _fog(on) {
-        const sc = RenderFX.composer && RenderFX.composer.passes[0].scene;
+        const sc = RenderFX.liveScene();
         if (!sc) return;
-        if (on) { this._oldFog = sc.fog; sc.fog = new THREE.FogExp2(0xd6b47a, 0.012); }
+        if (on) { this._oldFog = sc.fog; sc.fog = new THREE.FogExp2(0xd6b47a, 0.012); sc.fog.owned = true; }
         else if (this._oldFog !== undefined) { sc.fog = this._oldFog; this._oldFog = undefined; }
       },
 

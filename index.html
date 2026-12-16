@@ -9753,7 +9753,9 @@
                 finalDmg = Math.max(finalDmg * 3, Math.round(b.maxHp * 0.32));
               }
               if (MountSkills.bulldozing()) b.wallSlamArmed = 1.6;
+              const fdRam = typeof FinalDuel !== 'undefined'; if (fdRam) FinalDuel._lastRam = true;   // the final's last blow only takes a ram
               b.hp = Math.max(0, b.hp - finalDmg);
+              if (fdRam) FinalDuel._lastRam = false;
               BossLife.onHit(b, ux, uz, finalDmg);
               if (!isSuperDashHit) MountSkills.gain(RamCombo.count > 1 ? 25 : 20);
               b.stunTimer = 0.28;
@@ -9845,7 +9847,9 @@
             } else {
               this.bossHitCooldown = 0.65;
               const chipDmg = Math.max(8, Math.round(relImpactMps * 0.25));
+              const fdRam = typeof FinalDuel !== 'undefined'; if (fdRam) FinalDuel._lastRam = true;   // the final's last blow only takes a ram
               b.hp = Math.max(6, b.hp - chipDmg);
+              if (fdRam) FinalDuel._lastRam = false;
               const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, 0.55, bossDmgRatio);
               FeelFX.damageNumber(hitWorldX, 2.8, hitWorldZ, chipDmg, false, true);
@@ -13942,6 +13946,9 @@
       basePixelRatio: 1,
       toneFixClock: 0,
 
+      // The scene being drawn, with or without the post-processing composer.
+      liveScene() { return this.scene || (typeof scene !== 'undefined' ? scene : null); },
+
       init(renderer, scene, camera) {
         this.renderer = renderer; this.scene = scene; this.camera = camera;
         try { this.userTier = localStorage.getItem('globerun_gfx_tier') || 'auto'; } catch (e) {}
@@ -17007,7 +17014,7 @@
         if (!show) return;
         const p = app.pendingWinPoster || {};
         const d = I18N[app.lang] || I18N.ko;
-        el.querySelector('[data-tc-stars]').textContent = '⭐'.repeat(p.stars || 1) + '☆'.repeat(3 - (p.stars || 1));
+        el.querySelector('[data-tc-stars]').textContent = '⭐'.repeat(p.stars ?? 1) + '☆'.repeat(3 - (p.stars ?? 1));
         el.querySelector('[data-tc-title]').textContent = p.title || '';
         el.querySelector('[data-tc-time]').textContent = p.curVal || '';
         el.querySelector('[data-tc-delta]').textContent = p.deltaMsg || d.clearTag;
@@ -17880,7 +17887,7 @@
         this._titleHit();
         // While the title waits for a tap, get the next step ready so the swoop into the globe stays smooth.
         try { HQVoice.prefetch(['title']); } catch (e) {}
-        try { const sc = RenderFX.composer.passes[0].scene; renderer.compile(sc, camera); } catch (e) {}
+        try { const sc = RenderFX.liveScene(); renderer.compile(sc, camera); } catch (e) {}
       },
 
       // Long, soft-decaying impulse for the ident's lingering tail.
@@ -18654,7 +18661,7 @@
     // =========================================================================
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
-      fb: null, user: null, ready: false, state: 'off', dirtyT: 0, writing: false, lastErr: '',
+      fb: null, user: null, ready: false, state: 'off', seq: 0, savedSeq: 0, pending: false, dueT: 0, writing: false, lastErr: '',
 
       configured() {
         const c = window.GLOBERUN_FIREBASE;
@@ -18726,8 +18733,9 @@
           const ref = fsM.doc(db, 'players', u.uid);
           const snap = await fsM.getDoc(ref);
           if (snap.exists()) this._merge(snap.data());
-          // the badge and the toast say synced only when the write went through (BUG-05)
-          if (!(await this._write())) { this._ui(); return; }
+          // the badge and the toast say synced only once the cloud holds the latest change
+          this.pending = true;
+          if (!(await this._saveLatest(8000))) { this._ui(); return; }
           this.state = 'synced';
           this._toast(app.lang === 'en' ? `☁️ Progress synced (${countClearedWorldRegions()} cities)` : `☁️ 진행 상황 동기화 완료 (${countClearedWorldRegions()}개 도시)`);
         } catch (e) {
@@ -18820,28 +18828,31 @@
         };
       },
 
-      // One write at a time. A change made while a write is in flight is sent right after it
-      // (it used to be dropped, and the badge read synced with the cloud one city behind), and a
-      // failed write is tried again after a pause (BUG-06).
-      // Resolves true when the cloud has this save. A call made while a write is in flight waits
-      // for that write (and asks for one more after it).
+      // Every change bumps seq; savedSeq is the newest change the cloud is known to hold. Synced
+      // means savedSeq has caught up with seq, so a change made during a write is never reported
+      // as saved. One write at a time; a failed write is tried again after a pause.
+      synced() { return this.savedSeq >= this.seq && !this.pending; },
+
+      // The whole save goes up each time (no merge), so a new tour's empty maps replace the old
+      // tour's stars and cities in the cloud instead of leaving them behind.
       async _write() {
         if (!this.user || !this.ready) return false;
-        if (this.writing) { this.again = true; return this._inflight; }
-        this.writing = true; this.again = false;
-        const seq = this.seq || 0;
+        if (this.writing) { this.pending = true; return this._inflight; }
+        this.writing = true; this.pending = false;
+        const seq = this.seq;
         this._inflight = (async () => {
           let ok = false;
           try {
             const { fsM, db } = this.fb;
-            await fsM.setDoc(fsM.doc(db, 'players', this.user.uid), this._payload(), { merge: true });
+            await fsM.setDoc(fsM.doc(db, 'players', this.user.uid), this._payload());
             ok = true;
           } catch (e) {
             this.lastErr = String(e && (e.code || e.message) || e);
           }
           this.writing = false;
-          if (!ok) { this.state = 'error'; this.dirtyT = performance.now() + 8000; }
-          else if (this.again || (this.seq || 0) !== seq) { this.again = false; this.state = 'saving'; this.dirtyT = performance.now() - 1200; }
+          if (ok) this.savedSeq = Math.max(this.savedSeq, seq);
+          if (!ok) { this.pending = true; this.dueT = performance.now() + 8000; this.state = 'error'; }
+          else if (this.savedSeq < this.seq || this.pending) { this.pending = true; this.dueT = performance.now(); this.state = 'syncing'; }
           else this.state = 'synced';
           this._ui();
           return ok;
@@ -18849,17 +18860,31 @@
         return this._inflight;
       },
 
-      markDirty() { if (this.user) { this.dirtyT = performance.now(); this.seq = (this.seq || 0) + 1; } },
-
-      update() {
-        if (this.dirtyT > 0 && performance.now() - this.dirtyT > 1500) { this.dirtyT = 0; this._write(); }
+      // Writes until the cloud holds the latest change, a write fails, or time runs out.
+      async _saveLatest(ms) {
+        const end = performance.now() + (ms || 6000);
+        while (performance.now() < end) {
+          if (this.writing) { await this._inflight; continue; }
+          if (this.synced()) return true;
+          if (!(await this._write())) return false;
+        }
+        return this.synced();
       },
 
-      // Before the app closes: wait for a write in flight, then send whatever is still waiting.
-      async flush() {
-        if (this.writing && this._inflight) await this._inflight;
-        if (this.dirtyT > 0 || this.again) { this.dirtyT = 0; this.again = false; await this._write(); }
-        if (this.writing && this._inflight) await this._inflight;
+      markDirty() {
+        if (!this.user) return;
+        this.seq++; this.pending = true;
+        this.dueT = performance.now() + 1500;   // changes close together go up as one write
+      },
+
+      update() {
+        if (this.pending && !this.writing && this.user && performance.now() >= this.dueT) this._write();
+      },
+
+      // Before the app closes: send what is still waiting, and whatever changes meanwhile, for a few seconds.
+      async flush(ms) {
+        if (!this.user) return true;
+        return this._saveLatest(ms || 4000);
       },
 
       _toast(msg) {
@@ -19078,10 +19103,11 @@
           return;
         }
         // This stage's own result (the poster and the flight card read it), not the last city's.
-        const nextC = ensureLockedRandomRegion();
+        // the same stop the NEXT button and the auto flight go to
+        const nextC = app.lastRunWon ? nextStopAfterWin() : (pendingSpecialCity() || ensureLockedRandomRegion());
         {
           const d = I18N[app.lang] || I18N.ko;
-          app.pendingWinPoster = { stars: r.stars || 1, stamp: r.stamp, title: `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, curVal: r.value, deltaMsg: r.note,
+          app.pendingWinPoster = { stars: r.stars ?? 1, stamp: r.stamp, title: `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, curVal: r.value, deltaMsg: r.note,
             nextRandText: nextC ? `${d.nextRandomLabel} ${nextC.flag} ${getCityDisplayName(nextC)}` : '', first: false, replay: false, starsGained: 0 };
         }
         const showPoster = () => {
@@ -21519,6 +21545,9 @@
       },
       state: { id: 'normal', picked: false, tourMin: null, cleared: { easy: 0, normal: 0, hard: 0 } },
       _onPick: null,
+      // difficulty the last tour was cleared on (saved)
+      get lastClear() { return (this.state && this.MODES[this.state.lastClear]) ? this.state.lastClear : null; },
+      set lastClear(k) { this.state.lastClear = k; },
 
       load() {
         let had = false;
@@ -21541,6 +21570,7 @@
         this.ORDER.forEach((k) => { s.cleared[k] = Math.max(s.cleared[k] || 0, oc[k] || 0); });
         if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; s.tourMin = o.tourMin || null; }
         // The tour's mark is its lowest difficulty on any device (BUG-08).
+        if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
         if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
         try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
         this.syncUI();
@@ -21583,7 +21613,7 @@
         this.noteWin();
         const k = this.state.tourMin || this.state.id;
         this.state.cleared[k] = (this.state.cleared[k] || 0) + 1;
-        this.lastClear = k;
+        this.state.lastClear = k;   // kept, so a resumed or replayed ending names it too
         this.save();
         return k;
       },
@@ -23039,9 +23069,9 @@
         }
       },
       _fog(on) {
-        const sc = RenderFX.composer && RenderFX.composer.passes[0].scene;
+        const sc = RenderFX.liveScene();
         if (!sc) return;
-        if (on) { this._oldFog = sc.fog; sc.fog = new THREE.FogExp2(0xd6b47a, 0.012); }
+        if (on) { this._oldFog = sc.fog; sc.fog = new THREE.FogExp2(0xd6b47a, 0.012); sc.fog.owned = true; }
         else if (this._oldFog !== undefined) { sc.fog = this._oldFog; this._oldFog = undefined; }
       },
 
@@ -23346,7 +23376,7 @@
       },
 
       _atmosphere(on) {
-        const sc = RenderFX.composer.passes[0].scene;
+        const sc = RenderFX.liveScene();
         let fx = document.getElementById('duelBlizzard');
         if (on) {
           if (!this._fogSaved) { this._fogSaved = true; this._oldFog = sc.fog; }
@@ -23648,12 +23678,19 @@
           FXPool.addFloatingText(app.lang === 'en' ? '💥 OPENING HIT!' : '💥 빈틈 공격!', '#fde047');
           HQVoice.say('duel_bonus', { prio: 1, cd: 9000, maxDelay: 800 });
         }
-        const before = this.pool / F.hp;
-        if (this.last && this.last.armed) { this._lastHit(); this.pool = 0; return; }
+        // the form's real full health, after difficulty and the losing-streak ease
+        const full = b.maxHp || this._hp(this.form - 1);
+        const before = this.pool / full;
+        // The last blow belongs to the player's ram: nothing else (a landing, a grind) can end it,
+        // and nothing gets through while it gathers.
+        if (this.last) {
+          if (!this.last.armed || !this._lastRam) return;
+          this._lastHit(); this.pool = 0; return;
+        }
         this.pool = Math.max(0, this.pool - dmg);
         // Nearly done: the fight stops for the last blow, which is the player's to land.
-        if (this.form === 2 && !this.last && this.pool / F.hp <= 0.12) { this.pool = Math.max(this.pool, F.hp * 0.04); this._lastStart(); }
-        const after = this.pool / F.hp;
+        if (this.form === 2 && this.pool / full <= 0.12) { this.pool = Math.max(this.pool, full * 0.04); this._lastStart(); }
+        const after = this.pool / full;
         const big = Math.min(1, dmg / 60);
         // Every hit: ice flies and glass cracks.
         this._shardBurst(hx, 2.4, hz, Math.round(8 + big * 14), 13 + big * 9, 0.7 + big * 0.5, ux, uz, this.form === 2);
@@ -23724,12 +23761,16 @@
       },
       _lastUpdate(b, dt) {
         const L = this.last, now = performance.now() * 0.001;
+        // a light bump landed the blow: finish here if the ram's own path did not
+        if (L.hit) { if (app.mode === 'driving' && b.hp <= 0 && typeof onBossBustedVictory === 'function') onBossBustedVictory(); return; }
         L.t += dt;
         app.invulnTimer = Math.max(app.invulnTimer || 0, 2);
         app.timeLeft = Math.max(app.timeLeft, 10);
         // the fog thins: the sky clears over the ice
-        const sc = RenderFX.composer.passes[0].scene;
-        if (sc.fog && sc.fog.density) sc.fog.density = Math.max(0.0012, sc.fog.density - dt * 0.0008);
+        // (the sky update applies FinalDuel.fog every frame, so the duel's own fog value is what thins)
+        if (this.fog) this.fog.d = Math.max(0.0012, this.fog.d - dt * 0.0008);
+        const sc = RenderFX.liveScene();
+        if (sc.fog && this.fog) sc.fog.density = this.fog.d;
         // shards gather round the player and turn about them
         L.shards.forEach((m, i) => {
           const k = Math.min(1, L.t / 1.4), a = now * 1.3 + (i / L.shards.length) * Math.PI * 2, r = 2.1 + Math.sin(now * 2 + i) * 0.15;
@@ -23751,7 +23792,7 @@
         const reach = (b.hitR || 3) + (MOUNTS[app.mountId].radius || 1.25);
         const facing = (Math.sin(app.heading) * -dx + Math.cos(app.heading) * -dz) / d;
         if (L.armed && !L.hit && app.mode === 'driving' && Math.abs(app.speed) > 3 && (d < reach + 2.5 || (d < reach + 7 && facing > 0.5) || (L.t > 8 && d < reach + 9))) {
-          b.hp = 0;   // the setter runs _lastHit
+          this._lastRam = true; b.hp = 0; this._lastRam = false;   // the setter runs _lastHit
           if (typeof onBossBustedVictory === 'function') onBossBustedVictory();
           return;
         }
@@ -23769,7 +23810,8 @@
         // light spreads from the impact; the shards fly into the core
         FeelFX.flash = 1; FeelFX.flashColor.setHex(0xffffff); FeelFX.vibrate([0, 120, 40, 200]);
         FXPool.spawnShockwave(b.x, 0.4, b.z, 0xffffff, 60); FXPool.spawnShockwave(b.x, 0.4, b.z, 0xfde68a, 90);
-        const sc = RenderFX.composer.passes[0].scene;
+        if (this.fog) this.fog.d = 0.0008;
+        const sc = RenderFX.liveScene();
         if (sc.fog && sc.fog.density) sc.fog.density = 0.0008;
         L.shards.forEach((m, i) => { const sx = m.position.x, sz = m.position.z; FXPool.spawnBurst && FXPool.spawnBurst(sx, m.position.y, sz, 0xffffff, 6); });
         this._lastClear(true);
@@ -23794,7 +23836,7 @@
         SoundStudio.playBossTransformSFX && SoundStudio.playBossTransformSFX();
         HQVoice.say('duel_phase3', { prio: 2, cd: 0, maxDelay: 2500 });
         this._banner(en ? 'THE TITAN RAGES' : '타이탄이 폭주한다', en ? 'ABSOLUTE ZERO' : '절대영도', 3);
-        const sc = RenderFX.composer.passes[0].scene;
+        const sc = RenderFX.liveScene();
         if (this.fog) this.fog.d = 0.0058;
         if (sc.fog && sc.fog.density != null) sc.fog.density = 0.0058;
       },
@@ -25215,10 +25257,10 @@
         HQVoice.say('ev_' + app.activeCity.id, { prio: 2, cd: 0, maxDelay: 2500, noSub: true });
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.4, rate: 0.9 });
         if (def.kind === 'fog' || def.kind === 'rain') {
-          const sc = RenderFX.composer.passes[0].scene;
+          const sc = RenderFX.liveScene();
           this.state.oldFog = sc.fog;
           sc.fog = new THREE.FogExp2(def.kind === 'fog' ? 0xe5e7eb : 0x64748b, sc.fog && sc.fog.density ? sc.fog.density : 0.002);
-          this.state.fog = sc.fog; this.state.fogBase = sc.fog.density;
+          sc.fog.owned = true; this.state.fog = sc.fog; this.state.fogBase = sc.fog.density;
           if (def.kind === 'rain') { this.state.overlay = this._overlay('ceRain'); this.state.oldGrip = true; app.wetGrip = 0.82; }
         } else if (def.kind === 'blackout') {
           this.state.overlay = this._overlay('ceBlackout');
@@ -25271,7 +25313,7 @@
         const st = this.state;
         if (!st) return;
         (st.circles || []).forEach((k) => { if (k.ring.parent) k.ring.parent.remove(k.ring); });
-        if (st.fog) { const sc = RenderFX.composer.passes[0].scene; sc.fog = st.oldFog; }
+        if (st.fog) { const sc = RenderFX.liveScene(); sc.fog = st.oldFog; }
         if (st.oldGrip) app.wetGrip = 1;
         const el = document.getElementById('cityEventFx'); if (el) { el.style.opacity = '0'; el.className = ''; }
         this.state = null;
@@ -27068,9 +27110,14 @@
       if (inCity) {
         // The final duel keeps its own blizzard haze (this used to overwrite it every update).
         const duelFog = (typeof FinalDuel !== 'undefined') ? FinalDuel.fog : null;
+        // Fog has one owner at a time: the final duel, then a city event or monster effect that put
+        // in its own fog (marked .owned), then the weather.
         const fogDens = duelFog ? duelFog.d : (WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.00055 : 0.00016);
         const fogCol = duelFog ? duelFog.hex : fogHex;
-        if (!scene.fog) scene.fog = new THREE.FogExp2(fogCol, fogDens);
+        if (!duelFog && scene.fog && scene.fog.owned) {
+          const ev = typeof CityEvents !== 'undefined' ? CityEvents.state : null;
+          if (ev && ev.fog === scene.fog) ev.fogBase = fogDens;   // the event adds its haze on top each frame
+        } else if (!scene.fog) scene.fog = new THREE.FogExp2(fogCol, fogDens);
         else { scene.fog.color.setHex(fogCol); scene.fog.density = fogDens; }
       }
     }

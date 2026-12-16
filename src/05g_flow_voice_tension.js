@@ -788,7 +788,7 @@
         this._titleHit();
         // While the title waits for a tap, get the next step ready so the swoop into the globe stays smooth.
         try { HQVoice.prefetch(['title']); } catch (e) {}
-        try { const sc = RenderFX.composer.passes[0].scene; renderer.compile(sc, camera); } catch (e) {}
+        try { const sc = RenderFX.liveScene(); renderer.compile(sc, camera); } catch (e) {}
       },
 
       // Long, soft-decaying impulse for the ident's lingering tail.
