@@ -124,10 +124,17 @@
       return (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null) ? CloudSave.newGameAt : (parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0);
     }
     function staleRun() { return app.runTour != null && app.runTour !== currentTourId(); }
-    const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'stageClear'];
+    const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
     function abandonStaleRun() {
+      // Cloud cleanup runs on a later tick. A fresh run may already have started.
+      if (app.mode === 'endingCredits' && app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
+      if (app.mode === 'endingStory' && app.endingTourId !== currentTourId()) { returnFromOldTour(); return; }
+      if (!staleRun() || app.cityLoading) return;
+      if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
+      if (RUN_MODES.includes(app.mode) || BonusRunner.active) returnFromOldTour();
+    }
+    function returnFromOldTour() {
       app.finalJustWon = false; app.pendingWinPoster = null; app.justCompletedAllRegions = false;
-      if (!RUN_MODES.includes(app.mode) && !BonusRunner.active) return;
       const sfm = document.getElementById('stageFinishModal'); if (sfm) sfm.classList.add('hidden');
       returnToEarthGlobe();
       setTimeout(() => CloudSave._toast(app.lang === 'en'
@@ -148,6 +155,9 @@
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       GameMode.newGame();
       Journey.reset(); TourStory.reset(); WinClips.clear(); Story.reset();
+      const resume = document.getElementById('endingResume');
+      if (resume) resume.classList.add('hidden');
+      if (typeof EndingResume !== 'undefined') EndingResume.asked = false;
       if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
@@ -696,6 +706,7 @@
     };
 
     function openOptionsModal() {
+      if (app.cityLoading) return;
       DrivingInput.reset();
       SoundStudio.playUiTick();
       if (app.mode === 'driving') app.paused = true;
@@ -714,6 +725,15 @@
     }
 
     // Yes/no card for an action that cannot be undone. Cancel, a tap outside and closing it do nothing.
+    function dismissConfirm() {
+      const el = document.getElementById('confirmCard');
+      if (!el || el.classList.contains('hidden')) return false;
+      el.classList.add('hidden'); el.innerHTML = ''; el.onclick = null;
+      const previous = el.returnFocus;
+      el.returnFocus = null;
+      if (previous && previous.isConnected) previous.focus();
+      return true;
+    }
     function askConfirm(o, onYes) {
       let el = document.getElementById('confirmCard');
       if (!el) { el = document.createElement('div'); el.id = 'confirmCard'; document.body.appendChild(el); }
@@ -721,13 +741,16 @@
         + `<div class="er-actions"><button type="button" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100" data-c-no>${o.no}</button>`
         + `<button type="button" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm" data-c-yes>${o.yes}</button></div></div>`;
       el.classList.remove('hidden');
-      const close = () => { el.classList.add('hidden'); el.innerHTML = ''; };
-      el.querySelector('[data-c-no]').addEventListener('click', () => { SoundStudio.playUiTick(); close(); });
-      el.onclick = (e) => { if (e.target === el) close(); };
-      el.querySelector('[data-c-yes]').addEventListener('click', () => { close(); onYes(); });
+      el.returnFocus = document.activeElement;
+      const cancel = el.querySelector('[data-c-no]');
+      cancel.addEventListener('click', () => { SoundStudio.playUiTick(); dismissConfirm(); });
+      cancel.focus();
+      el.onclick = (e) => { if (e.target === el) dismissConfirm(); };
+      el.querySelector('[data-c-yes]').addEventListener('click', () => { if (dismissConfirm()) onYes(); });
     }
 
     function closeOptionsModal() {
+      dismissConfirm();
       SoundStudio.playUiTick();
       app.paused = false;
       document.getElementById('optionsModal').classList.add('hidden');
@@ -820,12 +843,23 @@
     function playFullEnding() {
       app.mode = 'endingStory'; app.paused = false; app.timeLeft = Math.max(app.timeLeft || 0, 1); AutoAdvance.cancel();
       ['globeLobbyUI', 'stageFinishModal', 'drivingHud'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
-      const credits = () => { SpecialStages.state.endingSeen = true; SpecialStages.save(); if (typeof CloudSave !== 'undefined') CloudSave.markDirty(); openGrandEndingCreditsModal(); };
-      const tour = () => EndingTour.play(() => JourneyRecap.play(credits));
+      // Replays from the passport may have no active race, so track the ending separately.
+      const tourId = app.endingTourId = currentTourId();
+      const sameTour = fn => () => {
+        if (tourId !== currentTourId()) { returnFromOldTour(); return; }
+        fn();
+      };
+      const credits = sameTour(() => {
+        SpecialStages.state.endingSeen = true;
+        SpecialStages.save();
+        openGrandEndingCreditsModal();
+      });
+      const tour = sameTour(() => EndingTour.play(sameTour(() => JourneyRecap.play(credits))));
       if (window.__qaSkipFlow || window.__qaSkipPick) tour(); else Story.play('ending', tour);
     }
 
     function openGrandEndingCreditsModal() {
+      app.endingTourId = currentTourId();
       app.mode = 'endingCredits';
       app.paused = false;
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
@@ -842,8 +876,8 @@
       // The roll plays once; then a thank-you card lingers and the game returns to its title screen.
       if (roll) {
         clearTimeout(app._endingTimer);
-        const onEnd = () => { roll.removeEventListener('animationend', onEnd); showEndingThanks(); };
-        roll.addEventListener('animationend', onEnd);
+        const onEnd = () => { roll.onanimationend = null; showEndingThanks(); };
+        roll.onanimationend = onEnd;
         app._endingTimer = setTimeout(onEnd, 36000);
       }
       SoundStudio.switchBgmMode('ending');
@@ -863,6 +897,7 @@
 
     function showEndingThanks() {
       if (app.mode !== 'endingCredits') return;
+      if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
       clearTimeout(app._endingTimer);
       const en = app.lang === 'en';
       let el = document.getElementById('endingThanks');
@@ -880,6 +915,7 @@
       const twoTap = (btn, label, sure, act) => {
         let armed = 0;
         btn.addEventListener('click', () => {
+          if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
           clearTimeout(app._endingReload);
           if (!armed || performance.now() - armed > 5000) {
             armed = performance.now();
@@ -896,21 +932,36 @@
       twoTap(el.querySelector('#endNewBtn'), en ? 'NEW WORLD TOUR' : '새로운 세계 일주', en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터', () => resetProgressForNewGame());
       twoTap(el.querySelector('#endPlusBtn'), en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)', en ? 'Tap again: cities start over' : '한 번 더 누르면 도시만 처음부터', () => startNewTourPlus());
       const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', () => exitGame());
-      requestAnimationFrame(() => el.classList.add('on'));
-      setTimeout(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200);
+      app._thanksFrame = requestAnimationFrame(() => el.classList.add('on'));
+      app._thanksVoice = setTimeout(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200);
       // Fade the ending music out under the card, then go back to the very first screen.
       const au = SoundStudio.endingAudioEl;
-      if (au) { let v = au.volume; const fade = setInterval(() => { v = Math.max(0, v - 0.02); au.volume = v; if (v <= 0) clearInterval(fade); }, 120); }
+      if (au) {
+        let v = au.volume;
+        app._thanksFade = setInterval(() => {
+          v = Math.max(0, v - 0.02); au.volume = v;
+          if (v <= 0) clearInterval(app._thanksFade);
+        }, 120);
+      }
       try { savePbRecords(); } catch (e) {}
       // Watching the credits never resets anything: the tour's progress stays, and a new tour is
       // the player's own choice on this card (or in the options).
       setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500);
-      setTimeout(() => el.classList.add('actions'), 3500);
+      app._thanksActions = setTimeout(() => el.classList.add('actions'), 3500);
       app._endingReload = setTimeout(() => { location.reload(); }, 45000);
     }
 
     function closeGrandEndingCreditsModal() {
       clearTimeout(app._endingTimer);
+      clearTimeout(app._endingReload);
+      clearTimeout(app._thanksVoice);
+      clearTimeout(app._thanksActions);
+      clearInterval(app._thanksFade);
+      cancelAnimationFrame(app._thanksFrame);
+      const roll = document.getElementById('creditsRollContainer');
+      if (roll) roll.onanimationend = null;
+      const thanks = document.getElementById('endingThanks');
+      if (thanks) thanks.remove();
       document.getElementById('grandEndingCreditsModal').classList.add('hidden');
       SoundStudio.switchBgmMode('combat');
       returnToEarthGlobe();
@@ -1686,13 +1737,29 @@
     let cityLoadRun = null;
     function launchDiveIntoCity() {
       if (cityLoadRun) return cityLoadRun;
-      const btn = document.getElementById('launchOpenWorldBtn');
-      app.cityLoading = true; if (btn) btn.disabled = true;
+      const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn'].map(id => document.getElementById(id)).filter(Boolean);
+      app.cityLoading = true;
+      buttons.forEach(btn => { btn.disabled = true; });
       cityLoadRun = (async () => {
+        let failed = false;
         try { await loadAndDiveIntoCity(); }
-        finally { cityLoadRun = null; app.cityLoading = false; if (btn) btn.disabled = false; }
+        catch (err) { failed = true; console.warn('City load failed', err); }
+        finally {
+          cityLoadRun = null; app.cityLoading = false;
+          buttons.forEach(btn => { btn.disabled = false; });
+        }
+        // Unlock focusGlobeOnCity before returning to the lobby.
+        if (failed || staleRun()) recoverCityLoad();
       })();
       return cityLoadRun;
+    }
+
+    function recoverCityLoad() {
+      const banner = document.getElementById('osmLoadingBanner');
+      if (banner) banner.classList.add('hidden');
+      if (staleRun()) { returnFromOldTour(); return; }
+      returnToEarthGlobe();
+      CloudSave._toast(app.lang === 'en' ? 'Could not load the city. Please try again.' : '도시를 불러오지 못했어요. 다시 시도해 주세요.');
     }
 
     async function loadAndDiveIntoCity() {
@@ -1711,6 +1778,7 @@
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
       SoundStudio.playUiConfirmSweep();
       await buildCityOpenWorld(app.activeCity);
+      if (staleRun()) return;
 
       document.getElementById('globeLobbyUI').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
@@ -2779,6 +2847,8 @@
       const nowSec = nowMs * 0.001;
       AutoAdvance.update(rawDt);
       CloudSave.update(rawDt);
+      // A restart can still be in driving mode while the old world is being replaced.
+      if (app.cityLoading && app.mode !== 'globe') return;
       if (app.mode !== 'driving') HeroActing.idleAll(allRiderRoots);
 
       if (app.paused) {
@@ -4609,7 +4679,9 @@
           syncHudActionPills();
         }
         if (c === 'Escape') {
-          if (app.mode === 'endingCredits') closeGrandEndingCreditsModal();
+          if (e.repeat || dismissConfirm() || app.cityLoading) return;
+          if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
+          else if (app.mode === 'endingCredits') closeGrandEndingCreditsModal();
           else if (!document.getElementById('optionsModal').classList.contains('hidden')) closeOptionsModal();
           else if (app.mode === 'driving') openOptionsModal();
           else if (app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam') finishHighlightReplayToPoster();
@@ -4710,10 +4782,13 @@
         const App = C.Plugins && C.Plugins.App;
         if (!App) return;
         App.addListener('backButton', () => {
+          if (dismissConfirm() || app.cityLoading) return;
+          if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
+          if (app.mode === 'endingCredits') { closeGrandEndingCreditsModal(); return; }
           const opt = document.getElementById('optionsModal');
           if (opt && !opt.classList.contains('hidden')) closeOptionsModal();
           else if (app.mode === 'globe') {
-            if (performance.now() - (app._backAt || 0) < 2000) { exitGame(); return; }
+            if (app._backAt != null && performance.now() - app._backAt < 2000) { app._backAt = null; exitGame(); return; }
             app._backAt = performance.now();
             CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
           }

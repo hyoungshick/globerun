@@ -1128,6 +1128,7 @@
       },
 
       async start() {
+        if (app.cityLoading) return;
         this.prevCity = app.activeCity.isTutorial ? (this.prevCity || GLOBE_CITIES[0]) : app.activeCity;
         app.activeCity = TUTORIAL_CITY;
         await launchDiveIntoCity();
@@ -1513,6 +1514,7 @@
       },
 
       async retrain() {
+        if (app.cityLoading) return;
         app.paused = false;
         document.getElementById('trainingDone').classList.add('hidden');
         this.abort();
