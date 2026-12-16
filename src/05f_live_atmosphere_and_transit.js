@@ -330,7 +330,7 @@
         if (!show) return;
         const p = app.pendingWinPoster || {};
         const d = I18N[app.lang] || I18N.ko;
-        el.querySelector('[data-tc-stars]').textContent = '⭐'.repeat(p.stars || 1) + '☆'.repeat(3 - (p.stars || 1));
+        el.querySelector('[data-tc-stars]').textContent = '⭐'.repeat(p.stars ?? 1) + '☆'.repeat(3 - (p.stars ?? 1));
         el.querySelector('[data-tc-title]').textContent = p.title || '';
         el.querySelector('[data-tc-time]').textContent = p.curVal || '';
         el.querySelector('[data-tc-delta]').textContent = p.deltaMsg || d.clearTag;

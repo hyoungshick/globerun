@@ -181,10 +181,11 @@
           return;
         }
         // This stage's own result (the poster and the flight card read it), not the last city's.
-        const nextC = ensureLockedRandomRegion();
+        // the same stop the NEXT button and the auto flight go to
+        const nextC = app.lastRunWon ? nextStopAfterWin() : (pendingSpecialCity() || ensureLockedRandomRegion());
         {
           const d = I18N[app.lang] || I18N.ko;
-          app.pendingWinPoster = { stars: r.stars || 1, stamp: r.stamp, title: `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, curVal: r.value, deltaMsg: r.note,
+          app.pendingWinPoster = { stars: r.stars ?? 1, stamp: r.stamp, title: `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, curVal: r.value, deltaMsg: r.note,
             nextRandText: nextC ? `${d.nextRandomLabel} ${nextC.flag} ${getCityDisplayName(nextC)}` : '', first: false, replay: false, starsGained: 0 };
         }
         const showPoster = () => {

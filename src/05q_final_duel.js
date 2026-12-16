@@ -216,7 +216,7 @@
       },
 
       _atmosphere(on) {
-        const sc = RenderFX.composer.passes[0].scene;
+        const sc = RenderFX.liveScene();
         let fx = document.getElementById('duelBlizzard');
         if (on) {
           if (!this._fogSaved) { this._fogSaved = true; this._oldFog = sc.fog; }
@@ -518,12 +518,19 @@
           FXPool.addFloatingText(app.lang === 'en' ? '💥 OPENING HIT!' : '💥 빈틈 공격!', '#fde047');
           HQVoice.say('duel_bonus', { prio: 1, cd: 9000, maxDelay: 800 });
         }
-        const before = this.pool / F.hp;
-        if (this.last && this.last.armed) { this._lastHit(); this.pool = 0; return; }
+        // the form's real full health, after difficulty and the losing-streak ease
+        const full = b.maxHp || this._hp(this.form - 1);
+        const before = this.pool / full;
+        // The last blow belongs to the player's ram: nothing else (a landing, a grind) can end it,
+        // and nothing gets through while it gathers.
+        if (this.last) {
+          if (!this.last.armed || !this._lastRam) return;
+          this._lastHit(); this.pool = 0; return;
+        }
         this.pool = Math.max(0, this.pool - dmg);
         // Nearly done: the fight stops for the last blow, which is the player's to land.
-        if (this.form === 2 && !this.last && this.pool / F.hp <= 0.12) { this.pool = Math.max(this.pool, F.hp * 0.04); this._lastStart(); }
-        const after = this.pool / F.hp;
+        if (this.form === 2 && this.pool / full <= 0.12) { this.pool = Math.max(this.pool, full * 0.04); this._lastStart(); }
+        const after = this.pool / full;
         const big = Math.min(1, dmg / 60);
         // Every hit: ice flies and glass cracks.
         this._shardBurst(hx, 2.4, hz, Math.round(8 + big * 14), 13 + big * 9, 0.7 + big * 0.5, ux, uz, this.form === 2);
@@ -594,12 +601,16 @@
       },
       _lastUpdate(b, dt) {
         const L = this.last, now = performance.now() * 0.001;
+        // a light bump landed the blow: finish here if the ram's own path did not
+        if (L.hit) { if (app.mode === 'driving' && b.hp <= 0 && typeof onBossBustedVictory === 'function') onBossBustedVictory(); return; }
         L.t += dt;
         app.invulnTimer = Math.max(app.invulnTimer || 0, 2);
         app.timeLeft = Math.max(app.timeLeft, 10);
         // the fog thins: the sky clears over the ice
-        const sc = RenderFX.composer.passes[0].scene;
-        if (sc.fog && sc.fog.density) sc.fog.density = Math.max(0.0012, sc.fog.density - dt * 0.0008);
+        // (the sky update applies FinalDuel.fog every frame, so the duel's own fog value is what thins)
+        if (this.fog) this.fog.d = Math.max(0.0012, this.fog.d - dt * 0.0008);
+        const sc = RenderFX.liveScene();
+        if (sc.fog && this.fog) sc.fog.density = this.fog.d;
         // shards gather round the player and turn about them
         L.shards.forEach((m, i) => {
           const k = Math.min(1, L.t / 1.4), a = now * 1.3 + (i / L.shards.length) * Math.PI * 2, r = 2.1 + Math.sin(now * 2 + i) * 0.15;
@@ -621,7 +632,7 @@
         const reach = (b.hitR || 3) + (MOUNTS[app.mountId].radius || 1.25);
         const facing = (Math.sin(app.heading) * -dx + Math.cos(app.heading) * -dz) / d;
         if (L.armed && !L.hit && app.mode === 'driving' && Math.abs(app.speed) > 3 && (d < reach + 2.5 || (d < reach + 7 && facing > 0.5) || (L.t > 8 && d < reach + 9))) {
-          b.hp = 0;   // the setter runs _lastHit
+          this._lastRam = true; b.hp = 0; this._lastRam = false;   // the setter runs _lastHit
           if (typeof onBossBustedVictory === 'function') onBossBustedVictory();
           return;
         }
@@ -639,7 +650,8 @@
         // light spreads from the impact; the shards fly into the core
         FeelFX.flash = 1; FeelFX.flashColor.setHex(0xffffff); FeelFX.vibrate([0, 120, 40, 200]);
         FXPool.spawnShockwave(b.x, 0.4, b.z, 0xffffff, 60); FXPool.spawnShockwave(b.x, 0.4, b.z, 0xfde68a, 90);
-        const sc = RenderFX.composer.passes[0].scene;
+        if (this.fog) this.fog.d = 0.0008;
+        const sc = RenderFX.liveScene();
         if (sc.fog && sc.fog.density) sc.fog.density = 0.0008;
         L.shards.forEach((m, i) => { const sx = m.position.x, sz = m.position.z; FXPool.spawnBurst && FXPool.spawnBurst(sx, m.position.y, sz, 0xffffff, 6); });
         this._lastClear(true);
@@ -664,7 +676,7 @@
         SoundStudio.playBossTransformSFX && SoundStudio.playBossTransformSFX();
         HQVoice.say('duel_phase3', { prio: 2, cd: 0, maxDelay: 2500 });
         this._banner(en ? 'THE TITAN RAGES' : '타이탄이 폭주한다', en ? 'ABSOLUTE ZERO' : '절대영도', 3);
-        const sc = RenderFX.composer.passes[0].scene;
+        const sc = RenderFX.liveScene();
         if (this.fog) this.fog.d = 0.0058;
         if (sc.fog && sc.fog.density != null) sc.fog.density = 0.0058;
       },

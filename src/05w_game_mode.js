@@ -35,6 +35,9 @@
       },
       state: { id: 'normal', picked: false, tourMin: null, cleared: { easy: 0, normal: 0, hard: 0 } },
       _onPick: null,
+      // difficulty the last tour was cleared on (saved)
+      get lastClear() { return (this.state && this.MODES[this.state.lastClear]) ? this.state.lastClear : null; },
+      set lastClear(k) { this.state.lastClear = k; },
 
       load() {
         let had = false;
@@ -57,6 +60,7 @@
         this.ORDER.forEach((k) => { s.cleared[k] = Math.max(s.cleared[k] || 0, oc[k] || 0); });
         if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; s.tourMin = o.tourMin || null; }
         // The tour's mark is its lowest difficulty on any device (BUG-08).
+        if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
         if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
         try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
         this.syncUI();
@@ -99,7 +103,7 @@
         this.noteWin();
         const k = this.state.tourMin || this.state.id;
         this.state.cleared[k] = (this.state.cleared[k] || 0) + 1;
-        this.lastClear = k;
+        this.state.lastClear = k;   // kept, so a resumed or replayed ending names it too
         this.save();
         return k;
       },

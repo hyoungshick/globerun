@@ -64,10 +64,10 @@
         HQVoice.say('ev_' + app.activeCity.id, { prio: 2, cd: 0, maxDelay: 2500, noSub: true });
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.4, rate: 0.9 });
         if (def.kind === 'fog' || def.kind === 'rain') {
-          const sc = RenderFX.composer.passes[0].scene;
+          const sc = RenderFX.liveScene();
           this.state.oldFog = sc.fog;
           sc.fog = new THREE.FogExp2(def.kind === 'fog' ? 0xe5e7eb : 0x64748b, sc.fog && sc.fog.density ? sc.fog.density : 0.002);
-          this.state.fog = sc.fog; this.state.fogBase = sc.fog.density;
+          sc.fog.owned = true; this.state.fog = sc.fog; this.state.fogBase = sc.fog.density;
           if (def.kind === 'rain') { this.state.overlay = this._overlay('ceRain'); this.state.oldGrip = true; app.wetGrip = 0.82; }
         } else if (def.kind === 'blackout') {
           this.state.overlay = this._overlay('ceBlackout');
@@ -120,7 +120,7 @@
         const st = this.state;
         if (!st) return;
         (st.circles || []).forEach((k) => { if (k.ring.parent) k.ring.parent.remove(k.ring); });
-        if (st.fog) { const sc = RenderFX.composer.passes[0].scene; sc.fog = st.oldFog; }
+        if (st.fog) { const sc = RenderFX.liveScene(); sc.fog = st.oldFog; }
         if (st.oldGrip) app.wetGrip = 1;
         const el = document.getElementById('cityEventFx'); if (el) { el.style.opacity = '0'; el.className = ''; }
         this.state = null;

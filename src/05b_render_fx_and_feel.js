@@ -159,6 +159,9 @@
       basePixelRatio: 1,
       toneFixClock: 0,
 
+      // The scene being drawn, with or without the post-processing composer.
+      liveScene() { return this.scene || (typeof scene !== 'undefined' ? scene : null); },
+
       init(renderer, scene, camera) {
         this.renderer = renderer; this.scene = scene; this.camera = camera;
         try { this.userTier = localStorage.getItem('globerun_gfx_tier') || 'auto'; } catch (e) {}

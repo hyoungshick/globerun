@@ -116,20 +116,57 @@ with sync_playwright() as p:
       const calls = []; let fail = 1;
       CloudSave.user = { uid: 't' }; CloudSave.ready = true;
       CloudSave.fb = { db: 0, fsM: { doc: () => 0, serverTimestamp: () => 0, setDoc: async (_d, data) => { const n = Object.keys(data.cleared).length; await new Promise(r => setTimeout(r, 300)); calls.push(n); } } };
-      app.clearedRegions = { 'seoul-gwanghwamun': true }; CloudSave.markDirty(); CloudSave.dirtyT = 0; const w = CloudSave._write();
+      app.clearedRegions = { 'seoul-gwanghwamun': true }; CloudSave.markDirty(); const w = CloudSave._write();
       await new Promise(r => setTimeout(r, 50));
       app.clearedRegions['tokyo-minato'] = true; CloudSave.markDirty();
       await w; await new Promise(r => setTimeout(r, 2500));
       const afterRace = { calls: calls.slice(), state: CloudSave.state };
       CloudSave.fb.fsM.setDoc = async () => { throw new Error('offline'); };
-      CloudSave.markDirty(); CloudSave.dirtyT = 0; await CloudSave._write();
-      const afterFail = { state: CloudSave.state, retryIn: CloudSave.dirtyT - performance.now() };
+      CloudSave.markDirty(); await CloudSave._write();
+      const afterFail = { state: CloudSave.state, retryIn: CloudSave.dueT - performance.now() };
       CloudSave.user = null;
       return JSON.stringify({ afterRace, afterFail });
     })()"""))
     print('cloud', cloud, file=sys.stderr)
     checks['cloud_change_during_write_sent'] = cloud['afterRace']['calls'] == [1, 2] and cloud['afterRace']['state'] == 'synced'
     checks['cloud_failed_write_retried'] = cloud['afterFail']['state'] == 'error' and cloud['afterFail']['retryIn'] > 1000
+    # sign-in while the progress changes, flush on close, and a new tour+ replacing the cloud copy
+    cloud2 = json.loads(pg.evaluate("""(async () => {
+      let store = null; const toasts = [];
+      const mergeSet = (data, opts) => { if (opts && opts.merge && store) { const m = Object.assign({}, store); Object.keys(data).forEach((k) => { m[k] = (data[k] && typeof data[k] === 'object' && !Array.isArray(data[k]) && store[k] && typeof store[k] === 'object') ? Object.assign({}, store[k], data[k]) : data[k]; }); store = m; } else store = JSON.parse(JSON.stringify(data)); };
+      CloudSave._toast = (m) => toasts.push([m, store ? Object.keys(store.cleared || {}).length : -1]);
+      CloudSave.ready = true; CloudSave.seq = 0; CloudSave.savedSeq = 0; CloudSave.pending = false;
+      CloudSave.fb = { db: 0, fsM: { doc: () => 0, serverTimestamp: () => 0, getDoc: async () => ({ exists: () => false }),
+        setDoc: async (_d, data, opts) => { const snap = JSON.parse(JSON.stringify(data)); await new Promise(r => setTimeout(r, 300)); mergeSet(snap, opts); } } };
+      app.clearedRegions = { 'seoul-gwanghwamun': true };
+      const login = CloudSave._onUser({ uid: 't' });
+      await new Promise(r => setTimeout(r, 120));
+      app.clearedRegions['tokyo-minato'] = true; CloudSave.markDirty();
+      await login;
+      const afterLogin = { stored: Object.keys(store.cleared).length, state: CloudSave.state, toast: toasts.slice() };
+      // close: a change made during the flush still goes up
+      app.clearedRegions['paris-eiffel'] = true; CloudSave.markDirty();
+      const fl = CloudSave.flush();
+      await new Promise(r => setTimeout(r, 100));
+      app.clearedRegions['london-westminster'] = true; CloudSave.markDirty();
+      const flushed = await fl;
+      const afterFlush = { stored: Object.keys(store.cleared).length, flushed };
+      // new tour+: the old tour's stars must not come back from the cloud
+      GLOBE_CITIES.slice(0, 10).forEach((c) => { app.cityStars[c.id] = 3; app.clearedRegions[c.id] = true; });
+      CloudSave.markDirty(); await CloudSave.flush();
+      const before = Parts.earned();
+      startNewTourPlus(); await CloudSave.flush();
+      const cloudStars = Object.values(store.stars || {}).reduce((a, v) => a + (v || 0), 0);
+      CloudSave._merge(JSON.parse(JSON.stringify(store)));
+      const localStars = Object.values(app.cityStars || {}).reduce((a, v) => a + (v || 0), 0);
+      CloudSave.user = null;
+      return JSON.stringify({ afterLogin, afterFlush, tour: { before, cloudStars, localStars, cleared: Object.keys(store.cleared || {}).length } });
+    })()"""))
+    print('cloud2', cloud2, file=sys.stderr)
+    checks['cloud_login_race_synced'] = cloud2['afterLogin']['stored'] == 2 and cloud2['afterLogin']['state'] == 'synced' and all(t[1] == 2 for t in cloud2['afterLogin']['toast'])
+    checks['cloud_flush_sends_late_change'] = cloud2['afterFlush']['flushed'] is True and cloud2['afterFlush']['stored'] == 4
+    t = cloud2['tour']
+    checks['cloud_tourplus_no_double_stars'] = t['cloudStars'] == t['before'] and t['localStars'] == t['before'] and t['cleared'] == 0
     m = json.loads(pg.evaluate("""JSON.stringify((() => {
       Journey.reset(); Journey.s.order = []; Journey.merge({ order: ['paris-eiffel', 'seoul-gwanghwamun'], losses: { 'london-westminster': 3 }, ride: { bike: 500 }, rams: 90, sec: 1200, clutch: { id: 'rome-colosseum', left: 1.2 } });
       const j = { first: Journey.order.length !== undefined ? Journey.s.order[0] : null, loss: Journey.s.losses['london-westminster'], fav: Journey.favMount(), clutch: Journey.s.clutch.id };
