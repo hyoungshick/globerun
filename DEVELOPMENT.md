@@ -712,3 +712,13 @@ Run `node --test tools/qa/save_and_controls.cjs` for the in-memory two-device te
 - **One city load at a time.** `launchDiveIntoCity` is single-flight: a second call returns the same load, START is disabled while it runs and re-enabled whatever happens, and city taps on the globe are ignored meanwhile (`app.cityLoading`).
 - **Last blow, who lands it.** `FinalDuel.canFinishRam(ux, uz, t)` always needs the player driving forward (never parked or reversing). For the first 8 s it also needs pointing at the car and closing on it; after 8 s either one is enough, and after 16 s any forward run near it lands, so the held clock cannot leave the fight running for ever (`sim.py` had runs circling the car with no end).
 - **Titan escape before the final.** `SpecialStages.mandatory()` asks for the escape from 11 cities on, also with all 15 (two devices' cities merged can skip past 14), unless the final is already beaten. `pickNext`, `pendingSpecialCity` and the lobby START check it before the final.
+
+## Freeze cinematic after the opening (`FreezeCine`, `05zc_campaign.js`; `tools/qa/freeze_cine.py`)
+
+The first START plays the opening story, then the world freezes over on the globe (about 6.6 s), then the first dive. A transparent `#freezeCineSkip` layer covers the screen: a tap skips to the frozen globe and goes on, and it keeps the globe from being turned meanwhile. The lobby is hidden while it plays. It does not play when the ice is already on (a reload), or under `__qaSkipFlow`.
+
+- **0 to 1.75 s:** a low boom and a glass crack; cold rings go out from every city the monsters hold (`uRing`), each city a little after the last (a per-city delay in the shader's seed distance); the camera shakes briefly.
+- **0.6 to 4.8 s:** the ice front moves steadily (`FreezeCine.cover()` turns the front distance into `uCover`), frost veins grow just ahead of it (`ahead`, drawn from Worley cell edges), crackles pan left and right, a band-passed noise wind rises, icy flecks (`THREE.Points` on the globe) drift down onto it, the camera pushes in and the globe turns.
+- **4.9 to 6.6 s:** a sheen crosses the face of the globe left to right (`uSweep`, world-space normal) with a high glass ting; the camera eases back.
+
+The shell shader keeps three things after the cinematic: patchy thin-ice cracks and hairlines (Worley edges masked by `fbm`), a faint icy rim (fresnel) and the existing sparkle. The cell pattern is only worked out where ice or the frost front can show. `uFx`, `uRing` and `uSweep` are 0, -1 and -9 outside the cinematic.

@@ -534,6 +534,9 @@
     #journeyRecap { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, #1e3a8a 0%, #0b1235 55%, #020617 100%); color: #f8fafc; opacity: 0; transition: opacity 1.2s; overflow-y: auto; }
     #journeyRecap.on { opacity: 1; }
     #journeyRecap.hidden { display: none; }
+    /* tap anywhere to skip the freeze cinematic; it also keeps the globe from being turned meanwhile */
+    #freezeCineSkip { position: fixed; inset: 0; z-index: 60; background: transparent; }
+    #freezeCineSkip.hidden { display: none; }
     /* yes/no card for actions that cannot be undone (new game) */
     #confirmCard { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.6); }
     #confirmCard.hidden { display: none; }

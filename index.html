@@ -534,6 +534,9 @@
     #journeyRecap { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, #1e3a8a 0%, #0b1235 55%, #020617 100%); color: #f8fafc; opacity: 0; transition: opacity 1.2s; overflow-y: auto; }
     #journeyRecap.on { opacity: 1; }
     #journeyRecap.hidden { display: none; }
+    /* tap anywhere to skip the freeze cinematic; it also keeps the globe from being turned meanwhile */
+    #freezeCineSkip { position: fixed; inset: 0; z-index: 60; background: transparent; }
+    #freezeCineSkip.hidden { display: none; }
     /* yes/no card for actions that cannot be undone (new game) */
     #confirmCard { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.6); }
     #confirmCard.hidden { display: none; }
@@ -18241,7 +18244,8 @@
         // (FirstRun hints); the training ground is optional practice from the lobby.
         // A new tour starts by choosing the difficulty.
         if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
-        if (!Story.seen('opening')) { Story.playOnce('opening', () => launchDiveIntoCity()); return; }
+        // the opening story, then the world freezes over on the globe, then the first dive
+        if (!Story.seen('opening')) { Story.playOnce('opening', () => FreezeCine.play(() => launchDiveIntoCity())); return; }
         await launchDiveIntoCity();
       },
 
@@ -25666,10 +25670,13 @@
         while (cs.length < 20) cs.push(new THREE.Vector4(0, 1, 0, -2));
         const mat = new THREE.ShaderMaterial({
           transparent: true, depthWrite: false,
-          uniforms: { uCover: { value: 0 }, uTime: { value: 0 }, uMelt: { value: this.MELT }, uC: { value: cs } },
-          vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+          uniforms: { uCover: { value: 0 }, uTime: { value: 0 }, uMelt: { value: this.MELT }, uC: { value: cs },
+            uFx: { value: 0 }, uRing: { value: -1 }, uSweep: { value: -9 } },
+          vertexShader: 'varying vec3 vP; varying vec3 vW; varying vec3 vN; void main(){ vP = normalize(position); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
           fragmentShader: [
             'uniform float uCover; uniform float uTime; uniform float uMelt; uniform vec4 uC[20]; varying vec3 vP;',
+            // freeze cinematic: uFx its strength, uRing the cold shock rings, uSweep the closing sheen
+            'uniform float uFx; uniform float uRing; uniform float uSweep; varying vec3 vW; varying vec3 vN;',
             // A thin sheet of ice that spreads over the world from the cities the monsters hold, and
             // thaws back round each city as it is set free (a wet rim where it is melting).
             'vec3 h3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6))); return fract(sin(p)*43758.5453); }',
@@ -25677,14 +25684,21 @@
             '  for(int k=0;k<=1;k++) for(int j=0;j<=1;j++) for(int i=0;i<=1;i++){ vec3 g = vec3(float(i),float(j),float(k)); vec3 w = mix(1.0-f, f, g); n += h3(p+g).x * w.x*w.y*w.z; }',
             '  return n; }',
             'float fbm(vec3 x){ float a = 0.5, s = 0.0; for(int i=0;i<4;i++){ s += a * vn(x); x = x * 2.03 + 7.1; a *= 0.5; } return s; }',
+            // nearest and second-nearest cell points: their difference draws the cracks of thin ice
+            'vec2 wor(vec3 x){ vec3 p = floor(x), f = fract(x); float d1 = 8.0, d2 = 8.0;',
+            '  for(int k=-1;k<=1;k++) for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 g = vec3(float(i),float(j),float(k)); vec3 r = g + h3(p+g) - f; float d = dot(r,r); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }',
+            '  return vec2(sqrt(d1), sqrt(d2)); }',
             'void main(){',
-            '  if (uCover <= 0.001) discard;',
+            '  if (uCover <= 0.001 && uRing < 0.0) discard;',
             '  float n = fbm(vP * 3.0 + 5.0);',
-            '  float seed = 9.0, hole = 0.0, wet = 0.0, rim = 0.0;',
+            '  float seed = 9.0, hole = 0.0, wet = 0.0, rim = 0.0, ring = 0.0;',
             '  for (int i = 0; i < 20; i++) {',
             '    vec4 c = uC[i]; if (c.w < -1.5) continue;',
             '    float ang = acos(clamp(dot(vP, c.xyz), -1.0, 1.0));',
-            '    if (c.w < 0.0) { seed = min(seed, ang); continue; }',
+            // each monster city starts freezing a little after the last, and sends out a cold ring
+            '    if (c.w < 0.0) { seed = min(seed, ang + h3(c.xyz * 13.0).x * 0.45);',
+            '      if (uRing >= 0.0) ring = max(ring, exp(-pow((ang - uRing) / 0.018, 2.0)) * (1.0 - uRing / 0.75));',
+            '      continue; }',
             '    float d = ang + (n - 0.5) * 0.12;',
             '    hole = max(hole, 1.0 - smoothstep(c.w * 0.82, c.w, d));',
             '    float r = exp(-pow((d - c.w) / 0.025, 2.0)) * step(0.01, c.w);',
@@ -25697,13 +25711,29 @@
             '  float cov = 1.0 - smoothstep(front - 0.1, front, df);',
             '  float edge = exp(-pow((df - front + 0.05) / 0.05, 2.0)) * step(uCover, 0.98);',
             '  float ice = cov * (1.0 - hole);',
-            '  if (ice + edge + wet <= 0.003) discard;',
+            // frost veins grow just ahead of the sheet, like crystals reaching out
+            '  float ahead = (1.0 - cov) * smoothstep(front + 0.17, front - 0.02, df) * step(uCover, 0.98);',
+            '  float fres = pow(1.0 - max(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0), 3.0);',
+            '  if (ice + edge + wet + ahead + ring <= 0.003) discard;',
             '  float grain = fbm(vP * 16.0 + 3.0);',
             '  vec3 g = floor(vP * 160.0); float spark = step(0.992, h3(g).x) * (0.5 + 0.5 * sin(uTime * 2.5 + h3(g).y * 40.0));',
-            '  float a = ice * (0.26 + 0.26 * grain + spark * 0.8) + edge * 0.6 * cov + wet * 0.4 * cov + rim * 0.18 * cov;',
-            '  vec3 col = mix(vec3(0.74, 0.90, 1.0), vec3(1.0), clamp(0.3 + grain * 0.6 + spark + edge, 0.0, 1.0));',
+            '  float patchy = smoothstep(0.42, 0.62, fbm(vP * 2.6 + 9.0));',   // cracks only here and there
+            '  float crack = 0.0, hair = 0.0, vein = 0.0;',
+            '  if (ice * patchy + ahead > 0.01) {',   // the cell pattern is only worked out where it can show
+            '    vec3 q = vP * (1.0 + (fbm(vP * 5.0 + 11.0) - 0.5) * 0.12);',
+            '    vec2 w1 = wor(q * 9.0); vec2 w2 = wor(q * 24.0 + 4.0);',
+            '    float c1 = 1.0 - smoothstep(0.0, 0.032, w1.y - w1.x), c2 = 1.0 - smoothstep(0.0, 0.05, w2.y - w2.x);',
+            '    crack = c1 * patchy; hair = c2 * patchy;',   // the long cracks of thin ice, and fine hairlines between them
+            '    vein = ahead * max(1.0 - smoothstep(0.0, 0.045, w1.y - w1.x), (1.0 - smoothstep(0.0, 0.06, w2.y - w2.x)) * 0.7);',
+            '  }',
+            // a band of light crossing the face of the globe from left to right (world space, so it shows from the camera)
+            '  float sheen = exp(-pow((dot(normalize(vN), normalize(vec3(1.0, 0.35, 0.0))) - uSweep) / 0.1, 2.0)) * ice;',
+            '  float a = ice * (0.24 + 0.24 * grain + spark * 0.8 + crack * 0.2 + hair * 0.06 + fres * 0.22) + edge * (0.6 + 0.4 * uFx) * cov + wet * 0.4 * cov + rim * 0.18 * cov',
+            '          + vein * (0.35 + 0.45 * uFx) + ring * 0.8 * uFx + sheen * 0.45;',
+            '  vec3 col = mix(vec3(0.74, 0.90, 1.0), vec3(1.0), clamp(0.3 + grain * 0.6 + spark + edge + crack * 0.5 + sheen, 0.0, 1.0));',
+            '  col = mix(col, vec3(0.62, 0.88, 1.0), clamp(vein + ring, 0.0, 1.0) * 0.6);',
             '  col = mix(col, vec3(0.45, 0.74, 0.96), clamp(wet * cov * 0.8, 0.0, 1.0));',   // melting: wet and blue
-            '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.8));',
+            '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.8 + 0.12 * uFx));',
             '}'].join('\n')
         });
         this.shell = new THREE.Mesh(new THREE.SphereGeometry(22.14, 64, 44), mat);
@@ -25724,7 +25754,8 @@
         const want = (!title && begun && !healed) ? 1 : 0;
         const cs = this._cities(), U = this.shell.material.uniforms;
         if (title) this._sawTitle = true;
-        if (title || this._snap) { this.cover = (title || this._sawTitle) ? 0 : want; }
+        if (FreezeCine.active) this.cover = FreezeCine.cover();
+        else if (title || this._snap) { this.cover = (title || this._sawTitle) ? 0 : want; }
         else {
           // freezing over takes a few seconds; the final thaw takes longer
           this.cover = want > this.cover ? Math.min(want, this.cover + dt / 4.5) : Math.max(want, this.cover - dt / 4.5);
@@ -25739,7 +25770,116 @@
         });
         if (!title) this._snap = false;
         U.uCover.value = this.cover; U.uTime.value = nowSec;
-        this.shell.visible = this.cover > 0.001;
+        U.uFx.value = FreezeCine.active ? FreezeCine.fx() : 0;
+        U.uRing.value = FreezeCine.active ? FreezeCine.ring() : -1;
+        U.uSweep.value = FreezeCine.active ? FreezeCine.sweep() : -9;
+        this.shell.visible = this.cover > 0.001 || U.uRing.value >= 0;
+      }
+    };
+
+    // After the opening story: the world freezes over on the globe before the first dive. Cold rings
+    // go out from the cities the monsters hold, frost veins race ahead of a sheet of thin ice, the
+    // camera pushes in as the globe turns, and a sheen crosses the ice at the end. Tap to skip.
+    const FreezeCine = {
+      active: false, t: 0, done: null, DUR: 6.6, flakes: null, _wind: null,
+      _ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); },
+      // uCover drives the shader's front as 3.4 * cover^1.6; pick cover so the front itself moves
+      // steadily (to about 1 rad from each city) from 0.6 s to 4.8 s, then the last gaps close.
+      cover() {
+        const u = Math.max(0, Math.min(1, (this.t - 0.6) / 4.2)), f = 1.05 * Math.pow(u, 0.85);
+        const c = Math.pow(f / 3.4, 1 / 1.6);
+        return this.t < 4.8 ? c : c + (1 - c) * this._ease((this.t - 4.8) / 0.6);
+      },
+      ring() { return this.t < 0.15 || this.t > 1.75 ? -1 : 0.75 * (1 - Math.pow(1 - (this.t - 0.15) / 1.6, 2)); },
+      sweep() { return this.t < 4.9 ? -9 : -1.1 + 2.2 * this._ease((this.t - 4.9) / 1.2); },
+      fx() { return 1 - this._ease((this.t - 5.4) / 1.2); },
+      play(done) {
+        Chapter._build();
+        if (this.active || !Chapter.shell || window.__qaSkipFlow || Chapter.cover > 0.5) { done && done(); return; }
+        this.active = true; this.t = 0; this.done = done;
+        ['globeLobbyUI', 'cityChipsBar'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
+        let skip = document.getElementById('freezeCineSkip');
+        if (!skip) { skip = document.createElement('div'); skip.id = 'freezeCineSkip'; document.body.appendChild(skip); }
+        skip.classList.remove('hidden');
+        skip.onpointerdown = (e) => { e.preventDefault(); this.finish(); };
+        this._flakes(true);
+        this._sound();
+      },
+      _flakes(on) {
+        if (!on) { if (this.flakes) this.flakes.visible = false; return; }
+        if (!this.flakes) {
+          const n = 700, pos = new Float32Array(n * 3), seed = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) {
+            const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
+            seed[i * 3] = Math.atan2(r * Math.sin(a), r * Math.cos(a)); seed[i * 3 + 1] = Math.asin(u); seed[i * 3 + 2] = Math.random();
+          }
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+          const cx = cv.getContext('2d'), gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+          gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(210,238,255,0.8)'); gr.addColorStop(1, 'rgba(180,225,255,0)');
+          cx.fillStyle = gr; cx.fillRect(0, 0, 32, 32);
+          const mat = new THREE.PointsMaterial({ size: 0.42, map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true });
+          this.flakes = new THREE.Points(geo, mat); this.flakes.userData.seed = seed; this.flakes.renderOrder = 3;
+          earthSphereMesh.add(this.flakes);
+        }
+        this.flakes.visible = true;
+      },
+      _sound() {
+        const S = typeof SfxBank !== 'undefined' ? SfxBank : null;
+        if (!S || !S.ctx) return;
+        try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.55, 5.5); } catch (e) {}
+        S.play('lowboom_0', { rate: 0.55, lowpass: 900, gain: 0.55, rateVar: 0 });
+        S.play('glass_heavy_0', { rate: 1.9, highpass: 1800, gain: 0.3, delay: 0.15 });
+        for (let i = 0; i < 14; i++) {
+          S.play('glass_heavy_' + (i % 3), { rate: 2.4 + Math.random(), highpass: 3000, gain: 0.07 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, delay: 0.8 + i * 0.29 + Math.random() * 0.15 });
+        }
+        S.play('glass_heavy_2', { rate: 3.8, highpass: 4500, gain: 0.22, delay: 5.0, rateVar: 0 });
+        // a cold wind that rises and dies away: band-passed noise sweeping upward
+        const ctx = S.ctx, len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.4;
+        const g = ctx.createGain(), t0 = ctx.currentTime;
+        bp.frequency.setValueAtTime(300, t0); bp.frequency.exponentialRampToValueAtTime(2600, t0 + 4.6);
+        g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.2, t0 + 1.4); g.gain.linearRampToValueAtTime(0.12, t0 + 4.4); g.gain.linearRampToValueAtTime(0, t0 + 6.0);
+        src.connect(bp).connect(g).connect(S.out); src.start(t0); src.stop(t0 + 6.2);
+        this._wind = { src, g };
+      },
+      update(dt) {
+        if (!this.active) return;
+        this.t += dt;
+        app.targetGlobeRotY += dt * 0.32;   // the globe turns under the spreading ice
+        if (this.flakes) {
+          const P = this.flakes.geometry.attributes.position, sd = this.flakes.userData.seed, n = P.count;
+          for (let i = 0; i < n; i++) {
+            const lon = sd[i * 3] + this.t * (0.12 + sd[i * 3 + 2] * 0.1), lat = sd[i * 3 + 1];
+            // each fleck drifts down from high above onto the ice
+            const r = 22.3 + Math.max(0, 5.5 - this.t * (1.2 + sd[i * 3 + 2])) ;
+            P.setXYZ(i, r * Math.cos(lat) * Math.cos(lon), r * Math.sin(lat), r * Math.cos(lat) * Math.sin(lon));
+          }
+          P.needsUpdate = true;
+          this.flakes.material.opacity = Math.min(1, this.t / 0.6) * (1 - this._ease((this.t - 4.6) / 1.6)) * 0.9;
+        }
+        if (this.t >= this.DUR) this.finish();
+      },
+      // Camera on the globe: a slow push in, a short shake as the cold rings go out, back out at the end.
+      camera() {
+        if (!this.active) return;
+        const push = this._ease(this.t / 2.4) * (1 - this._ease((this.t - 5.2) / 1.4));
+        const sh = this.t > 0.15 && this.t < 1.2 ? (1.2 - this.t) * 0.35 : 0;
+        camera.position.set((Math.random() - 0.5) * sh, 2 + (Math.random() - 0.5) * sh, 58 - push * 9);
+        camera.lookAt(5, 0, 0);
+      },
+      finish() {
+        if (!this.active) return;
+        this.active = false; this.t = this.DUR;
+        Chapter.cover = 1;
+        this._flakes(false);
+        if (this._wind) { try { this._wind.g.gain.cancelScheduledValues(0); this._wind.g.gain.setTargetAtTime(0, this._wind.src.context.currentTime, 0.15); } catch (e) {} this._wind = null; }
+        const skip = document.getElementById('freezeCineSkip'); if (skip) skip.classList.add('hidden');
+        const done = this.done; this.done = null;
+        done && done();
       }
     };
 
@@ -29454,6 +29594,8 @@
         camera.updateProjectionMatrix();
         camera.position.set(0, 2, 58);
         camera.lookAt(5, 0, 0);
+        FreezeCine.update(rawDt);
+        FreezeCine.camera();
         TitleIntro.update(rawDt);
         TitleIntro.camera(rawDt);
         renderSpeedStreaksAndPopups(0, false);
