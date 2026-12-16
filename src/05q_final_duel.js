@@ -601,10 +601,16 @@
       },
       // Both the cinematic assist and a physical contact require a forward approach.
       // A boss moving into a parked or reversing player must not trigger the ending.
-      canFinishRam(ux, uz) {
+      // Driving forward is always required (never parked or reversing). After 8 s of the car
+      // coming in, pointing at it or closing on it is enough, and after 16 s any forward run near
+      // it lands, so the last blow cannot go on for ever with the clock held.
+      canFinishRam(ux, uz, t) {
         const facing = Math.sin(app.heading) * ux + Math.cos(app.heading) * uz;
         const approach = PhysicsArena.vx * ux + PhysicsArena.vz * uz;
-        return app.speed > 3 && facing > 0.5 && approach > 1.5;
+        if (!(app.speed > 3)) return false;
+        if (t > 16) return true;
+        if (t > 8) return facing > 0.2 || approach > 1.5;
+        return facing > 0.5 && approach > 1.5;
       },
       _lastUpdate(b, dt) {
         const L = this.last, now = performance.now() * 0.001;
@@ -637,7 +643,7 @@
         b.curSpd = creep;
         // the takedown cut stages the impact itself, so a run at the car from close by is enough
         const reach = (b.hitR || 3) + (MOUNTS[app.mountId].radius || 1.25);
-        if (L.armed && !L.hit && app.mode === 'driving' && d < reach + (L.t > 8 ? 9 : 7) && this.canFinishRam(-dx / d, -dz / d)) {
+        if (L.armed && !L.hit && app.mode === 'driving' && d < reach + (L.t > 8 ? 9 : 7) && this.canFinishRam(-dx / d, -dz / d, L.t)) {
           this._lastRam = true; b.hp = 0; this._lastRam = false;   // the setter runs _lastHit
           if (typeof onBossBustedVictory === 'function') onBossBustedVictory();
           return;

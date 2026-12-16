@@ -110,6 +110,8 @@
           resetProgressForNewGame();
           try { localStorage.setItem('globerun_newgame_at', String(cRun)); } catch (e) {}
           this.newGameAt = cRun;
+          // a run started in the old tour ends here, uncounted
+          if (typeof abandonStaleRun === 'function') setTimeout(() => abandonStaleRun(), 0);
         }
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });

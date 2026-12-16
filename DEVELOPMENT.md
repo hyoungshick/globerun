@@ -703,3 +703,12 @@ What changed:
 ## Save and driving regressions
 
 Run `node --test tools/qa/save_and_controls.cjs` for the in-memory two-device tests, delayed saves, ending difficulty, final ram direction, keyboard and graphics interruption checks. These tests require no Firebase account. For the rendered game, run `tools/qa/review_fixes2.py` and `tools/qa/state_flow.py` against a local build.
+
+## Third review, December 2026 (`tools/qa/review_fixes3.py`, tour checks in `save_and_controls.cjs`)
+
+- **NEW GAME** opens a yes/no card (`askConfirm`) that says what is erased (cities, stars, parts, story) and what stays (trophies, best times). Nothing is armed on the settings button, so closing and reopening the settings cannot leave a one-tap reset; cancel and a tap outside do nothing.
+- **The final counts at the takedown.** `onBossBustedVictory` saves `finalBeaten`, `endingSeen: false` and the cleared difficulty, marks the cloud save dirty and flushes, and sets `app.finalJustWon`. The replay then plays the ending only for that flag. Quit during the 5.65 s takedown and the game reopens with the ending offered (`EndingResume`), not the battle.
+- **A run belongs to a tour.** `loadAndDiveIntoCity` records `app.runTour = currentTourId()` (the tour's NEW GAME time). When a sync brings a newer tour from another device, `abandonStaleRun()` returns the old run to the globe with a short message and drops its win; `onBossBustedVictory` also refuses a stale run.
+- **One city load at a time.** `launchDiveIntoCity` is single-flight: a second call returns the same load, START is disabled while it runs and re-enabled whatever happens, and city taps on the globe are ignored meanwhile (`app.cityLoading`).
+- **Last blow, who lands it.** `FinalDuel.canFinishRam(ux, uz, t)` always needs the player driving forward (never parked or reversing). For the first 8 s it also needs pointing at the car and closing on it; after 8 s either one is enough, and after 16 s any forward run near it lands, so the held clock cannot leave the fight running for ever (`sim.py` had runs circling the car with no end).
+- **Titan escape before the final.** `SpecialStages.mandatory()` asks for the escape from 11 cities on, also with all 15 (two devices' cities merged can skip past 14), unless the final is already beaten. `pickNext`, `pendingSpecialCity` and the lobby START check it before the final.

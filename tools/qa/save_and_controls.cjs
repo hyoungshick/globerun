@@ -23,9 +23,10 @@ function device(store) {
     document: { getElementById: () => null },
     Trophies: {load: noop, merge: noop, got: {}}, TourStory: {reset: noop}, WinClips: {clear: noop},
     syncWorldTourProgressUI: noop, renderCityChips: noop, refreshLobbyBestLabel: noop,
-    GLOBE_CITIES: Array.from({length: 15}, (_, i) => ({id: 'city-' + i, boss: {}})), BONUS_CITY: {}, MOUNTS: {car: {radius: 1.25}},
+    GLOBE_CITIES: Array.from({length: 15}, (_, i) => ({id: 'city-' + i, boss: {}})), BONUS_CITY: {id: 'escape-city'}, FINAL_CITY: {id: 'final-city', isFinal: true}, MOUNTS: {car: {radius: 1.25}},
     RenderFX: {liveScene: () => ({})}, PhysicsArena: {vx: 0, vz: 0}, MountSkills: {}, lastFrameMs: 0,
     openOptionsModal() { context.app.paused = true; },
+    returnToEarthGlobe() { context.app.mode = 'globe'; context.app.leftRun = (context.app.leftRun || 0) + 1; },
     countClearedWorldRegions: () => Object.keys(context.app.clearedRegions).length
   });
   const code = [
@@ -126,15 +127,29 @@ test('a newer cloud ending replaces the previous local difficulty', async () => 
   assert.equal(b.mode.state.cleared.easy, 1);
 });
 
-test('final assist rejects reverse, retreat and side slip even after eight seconds', () => {
+test('final assist rejects reverse, retreat and side slip in its first eight seconds', () => {
   const d = device({}), f = d.duel;
   const b = { x: 0, z: 6, yaw: 0, hitR: 3, hp: 20 };
-  f.last = { t: 9, armed: true, shards: [], nudged: true };
+  f.last = { t: 7, armed: true, shards: [], nudged: true };
   for (const [heading, speed, vz] of [[0,-4,-4],[Math.PI,12,-12],[0,10,0],[0,0,0]]) {
     Object.assign(d.app, {heading, speed}); d.physics.vz = vz;
     f._lastUpdate(b, 0); assert.equal(b.hp, 20);
   }
   d.app.speed = d.physics.vz = 12; f._lastUpdate(b, 0); assert.equal(b.hp, 0);
+});
+
+test('later in the last blow a forward run lands, but parked or reversing never does', () => {
+  const d = device({}), f = d.duel;
+  for (const t of [9, 17]) {
+    const b = { x: 0, z: 6, yaw: 0, hitR: 3, hp: 20 };
+    f.last = { t, armed: true, shards: [], nudged: true };
+    for (const [heading, speed, vz] of [[0,-4,-4],[0,0,0],[Math.PI,-6,6]]) {
+      Object.assign(d.app, {heading, speed}); d.physics.vz = vz;
+      f._lastUpdate(b, 0); assert.equal(b.hp, 20);
+    }
+    Object.assign(d.app, {heading: t > 16 ? Math.PI / 2 : 0, speed: 10}); d.physics.vz = 0;
+    f._lastUpdate(b, 0); assert.equal(b.hp, 0, 't=' + t);
+  }
 });
 
 test('focus loss clears held keys even without a keyup event', () => {
@@ -167,4 +182,35 @@ test('alias keys and graphics loss release controls without firing a dash', () =
   assert.ok(gfx.lost); assert.equal(app.keys.up, false); assert.equal(input.pointers.size, 0);
   assert.equal(app.touch.action, false); assert.equal(physics.secondPressArmed, false);
   gfx.onRestored(); assert.ok(!gfx.lost && app.paused);
+});
+
+test('a run started in an old tour is dropped when another device starts a new tour', async () => {
+  const store = {}, a = device(store), b = device(store);
+  for (let i = 0; i < 15; i++) a.win('city-' + i, 2);
+  await a.login(); await b.login();
+  b.app.mode = 'driving'; b.run('app.runTour = currentTourId()');
+  assert.equal(b.run('staleRun()'), false);
+  a.startNewTourPlus(); await a.cloud.flush();
+  b.app.cityStars.x = 1; b.cloud.markDirty(); await b.cloud.flush();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(b.run('staleRun()'), true);
+  assert.equal(b.app.leftRun, 1); assert.equal(b.app.mode, 'globe');
+  assert.equal(Object.keys(b.app.clearedRegions).length, 0);
+  assert.equal(b.special.state.finalBeaten, false);
+});
+
+test('15 cities merged from two devices still need the Titan escape before the final', async () => {
+  const store = {}, a = device(store), b = device(store);
+  for (let i = 0; i < 8; i++) a.win('city-' + i, 1);
+  for (let i = 8; i < 15; i++) b.win('city-' + i, 1);
+  await a.login(); await b.login();
+  const c = device(store); await c.login();
+  assert.equal(Object.keys(c.app.clearedRegions).length, 15);
+  assert.equal(c.special.mandatory(), c.run('BONUS_CITY'));
+  assert.notEqual(c.special.pickNext(), c.run('FINAL_CITY'));
+  c.special.BONUSES.forEach(x => { if (x.city !== c.run('BONUS_CITY')) c.special.state.done[x.city.id] = true; });
+  assert.equal(c.special.pickNext(), c.run('BONUS_CITY'));
+  c.special.state.done[c.run('BONUS_CITY').id] = true;
+  assert.equal(c.special.mandatory(), null);
+  assert.equal(c.special.pickNext(), c.run('FINAL_CITY'));
 });

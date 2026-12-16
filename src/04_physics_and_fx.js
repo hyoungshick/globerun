@@ -1271,7 +1271,7 @@
             const bVelX = Math.sin(b.yaw) * (b.curSpd || 22), bVelZ = Math.cos(b.yaw) * (b.curSpd || 22);
 
             // Capture the incoming direction before the collision impulse changes velocity.
-            const lastRam = typeof FinalDuel !== 'undefined' && FinalDuel.b === b && FinalDuel.last && FinalDuel.canFinishRam(-ux, -uz);
+            const lastRam = typeof FinalDuel !== 'undefined' && FinalDuel.b === b && FinalDuel.last && FinalDuel.canFinishRam(-ux, -uz, FinalDuel.last.t);
             const playerIntoBoss = pVelX * (-ux) + pVelZ * (-uz);
             const bossIntoPlayer = bVelX * ux + bVelZ * uz;
             const relImpactMps = Math.max(4.0, playerIntoBoss + bossIntoPlayer);
