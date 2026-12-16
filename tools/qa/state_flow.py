@@ -81,7 +81,7 @@ with sync_playwright() as p:
     checks['recap_clock_stopped'] = pg.evaluate("app.timeLeft") == t0 and pg.evaluate("app.timeLeft > 0 && app.lastRunWon")
     checks['recap_no_loss_counted'] = pg.evaluate("(RetryCushion.streak[FINAL_CITY.id] || 0)") == losses0
     pg.click('#journeyRecap .jr-go'); pg.wait_for_timeout(800)
-    checks['credits_after_recap'] = pg.evaluate("app.mode === 'endingCredits'")
+    checks['credits_after_recap'] = pg.evaluate("app.mode === 'endingCredits' && getComputedStyle(document.getElementById('journeyRecap')).display === 'none'")
     b.close()
 
     # ---- 4. the next stop: the result card, the auto-flight and the continue button agree

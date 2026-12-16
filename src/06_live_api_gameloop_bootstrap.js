@@ -1972,18 +1972,20 @@
       if (app.mode === 'driving' && world.boss && !world.boss.defeated && camera) {
         const b = world.boss;
         const distM = Math.round(Math.hypot(b.x - app.px, b.z - app.pz));
-        _projVec.set(b.x, (b.y || 0) + 2.85, b.z).project(camera);
+        // The final boss is huge and always in view: no lock-on diamond, and its gauge sits at its shoulders.
+        const duelBoss = typeof FinalDuel !== 'undefined' && FinalDuel.b === b;
+        _projVec.set(b.x, (b.y || 0) + (duelBoss ? FinalDuel._dims(b).h * 0.72 : 2.85), b.z).project(camera);
         const inFront = _projVec.z < 1.0;
         const rawSx = (_projVec.x * 0.5 + 0.5) * cw.width;
         const rawSy = (-_projVec.y * 0.5 + 0.5) * cw.height;
         const margin = 64;
-        const onScreen = inFront && rawSx >= margin && rawSx <= cw.width - margin && rawSy >= margin + 28 && rawSy <= cw.height - margin;
+        const onScreen = inFront && rawSx >= margin && rawSx <= cw.width - margin && (duelBoss || (rawSy >= margin + 28 && rawSy <= cw.height - margin));
         const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.012);
 
         ctx.save();
         if (onScreen) {
           // Subtle holographic tracker beam from player lower-center to Boss target when > 28m
-          if (distM > 28) {
+          if (distM > 28 && !duelBoss) {
             ctx.save();
             ctx.setLineDash([8, 8]);
             ctx.lineWidth = 2.2;
@@ -1996,7 +1998,8 @@
           }
 
           // Through-Wall Glowing Target Diamond + Corner Lock-On Brackets!
-          const rSize = 26 + pulse * 6;
+          const rSize = duelBoss ? 0 : 26 + pulse * 6;
+          if (!duelBoss) {
           ctx.strokeStyle = '#ff1e42';
           ctx.lineWidth = 3.5;
           ctx.beginPath();
@@ -2018,8 +2021,10 @@
             ctx.stroke();
           });
 
+          }
+
           // PROMINENT DIEGETIC MONSTER HP GAUGE FLOATING RIGHT ABOVE THE MONSTER!
-          const tagY = Math.max(54, rawSy - rSize - 34);
+          const tagY = Math.max(duelBoss ? 100 : 54, rawSy - rSize - 34);
           const hpFrac = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
           // Red damage chunk holds for a moment, then drains down to the yellow.
           if (app.bossCanvasGhost === undefined) app.bossCanvasGhost = hpFrac;
