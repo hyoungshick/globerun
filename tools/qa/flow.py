@@ -23,6 +23,9 @@ with sync_playwright() as p:
     pg.wait_for_load_state('load'); pg.evaluate("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1')")
     if city: pg.evaluate(f"focusGlobeOnCity(GLOBE_CITIES.find(c => c.id === '{city}'), false, true)")
     pg.click('#launchOpenWorldBtn')
+    # a new tour first asks for the difficulty
+    pg.wait_for_timeout(800)
+    if pg.evaluate("!document.getElementById('modeModal').classList.contains('hidden')"): pg.click('#modeModal [data-gm-go]')
     ok = wait_for(pg, "app.mode === 'mountPick'")
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/00_pick.png')
     pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(600); pg.keyboard.press('ArrowLeft'); pg.wait_for_timeout(600)

@@ -635,10 +635,11 @@
         // The final duel keeps its own blizzard haze (this used to overwrite it every update).
         const duelFog = (typeof FinalDuel !== 'undefined') ? FinalDuel.fog : null;
         // Fog has one owner at a time: the final duel, then a city event or monster effect that put
-        // in its own fog (marked .owned), then the weather.
+        // in its own fog (marked .owned) while you drive, then the weather. Once the run is over
+        // (the win cut, the replay, the result) an effect's fog no longer holds.
         const fogDens = duelFog ? duelFog.d : (WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.00055 : 0.00016);
         const fogCol = duelFog ? duelFog.hex : fogHex;
-        if (!duelFog && scene.fog && scene.fog.owned) {
+        if (!duelFog && scene.fog && scene.fog.owned && app.mode === 'driving') {
           const ev = typeof CityEvents !== 'undefined' ? CityEvents.state : null;
           if (ev && ev.fog === scene.fog) ev.fogBase = fogDens;   // the event adds its haze on top each frame
         } else if (!scene.fog) scene.fog = new THREE.FogExp2(fogCol, fogDens);

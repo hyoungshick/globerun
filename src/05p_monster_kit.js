@@ -349,7 +349,7 @@
 
       // ---- desert sandstorm -----------------------------------------------------------------
       _storm(dt) {
-        if (this.terrain(app.activeCity) !== 'desert' || app.phase !== 'chase') return;
+        if (this.terrain(app.activeCity) !== 'desert' || app.phase !== 'chase') { if (this.stormOn > 0) { this.stormOn = 0; this.stormT = 18; this._fog(false); } return; }
         if (this.stormOn > 0) {
           this.stormOn -= dt;
           if (Math.random() < 0.8) FXPool.spawnDriftPuff(app.px + (Math.random() - 0.5) * 30, 1 + Math.random() * 3, app.pz + (Math.random() - 0.5) * 30, 0xd6b47a);

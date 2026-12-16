@@ -23054,7 +23054,7 @@
 
       // ---- desert sandstorm -----------------------------------------------------------------
       _storm(dt) {
-        if (this.terrain(app.activeCity) !== 'desert' || app.phase !== 'chase') return;
+        if (this.terrain(app.activeCity) !== 'desert' || app.phase !== 'chase') { if (this.stormOn > 0) { this.stormOn = 0; this.stormT = 18; this._fog(false); } return; }
         if (this.stormOn > 0) {
           this.stormOn -= dt;
           if (Math.random() < 0.8) FXPool.spawnDriftPuff(app.px + (Math.random() - 0.5) * 30, 1 + Math.random() * 3, app.pz + (Math.random() - 0.5) * 30, 0xd6b47a);
@@ -26172,6 +26172,10 @@
         return true;
       },
       _next() {
+        // The ending's story and joyride are not covered: trophies wait for the journey recap.
+        if ((this._queue || []).length && (app.mode === 'endingStory' || app.mode === 'endingTour' || (typeof Story !== 'undefined' && Story.active))) {
+          this._showing = true; clearTimeout(this._holdT); this._holdT = setTimeout(() => this._next(), 600); return;
+        }
         const t = (this._queue || []).shift();
         let el = document.getElementById('trophyToast');
         if (!t) { this._showing = false; if (el) el.classList.remove('on'); return; }
@@ -27111,10 +27115,11 @@
         // The final duel keeps its own blizzard haze (this used to overwrite it every update).
         const duelFog = (typeof FinalDuel !== 'undefined') ? FinalDuel.fog : null;
         // Fog has one owner at a time: the final duel, then a city event or monster effect that put
-        // in its own fog (marked .owned), then the weather.
+        // in its own fog (marked .owned) while you drive, then the weather. Once the run is over
+        // (the win cut, the replay, the result) an effect's fog no longer holds.
         const fogDens = duelFog ? duelFog.d : (WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.00055 : 0.00016);
         const fogCol = duelFog ? duelFog.hex : fogHex;
-        if (!duelFog && scene.fog && scene.fog.owned) {
+        if (!duelFog && scene.fog && scene.fog.owned && app.mode === 'driving') {
           const ev = typeof CityEvents !== 'undefined' ? CityEvents.state : null;
           if (ev && ev.fog === scene.fog) ev.fogBase = fogDens;   // the event adds its haze on top each frame
         } else if (!scene.fog) scene.fog = new THREE.FogExp2(fogCol, fogDens);
