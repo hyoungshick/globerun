@@ -1,4 +1,4 @@
-# GlobeRun 오프닝 그림 통일 요청 (코어 장면, 주인공, 에코, 빅벤 버스)
+# GlobeRun 오프닝 그림 통일 요청 (코어 장면, 주인공, 에코, 런던 버스)
 
 오프닝 데모의 그림 일부가 나머지 그림과 톤이 맞지 않습니다. 아래 장면을 다시 그려 주세요.
 
@@ -16,7 +16,7 @@
   (밝고 반짝이는 3D 카툰, 부드러운 빛, 채도 높은 색, 둥글둥글한 형태)
 - 레이서와 차: `docs/story-refs/sheets/17_player-car.png`, `17b_player-closeup.png`
 - 에코: `docs/gemini/refs/echo_ref.png` (청록 단발, 큰 눈, 주황과 흰색 줄무늬 유니폼, 헤드셋)
-- 런던 버스 몬스터: `docs/story-refs/sheets/06_london-westminster.png` (단, 지붕의 작은 빅벤 시계탑은 그리지 않음)
+- 런던 버스 몬스터: `docs/story-refs/sheets/06_london-westminster.png` (지붕에는 대포만 있음. 게임 모델에서도 시계탑을 지웠으니 어느 그림에도 그리지 않음)
 
 ## 모든 장면 프롬프트 앞에 붙일 공통 지시
 
