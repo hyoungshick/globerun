@@ -656,6 +656,30 @@
       }
     }
 
+    // A unit glacier peak (radius 1, height 1, base at y 0): a 24-sided cone pushed into ridges and
+    // gullies, white where it faces up and pale blue ice in the steep folds. Four shapes, made once.
+    const _glacierGeos = [];
+    function glacierPeakGeo(v) {
+      if (_glacierGeos[v]) return _glacierGeos[v];
+      const g = new THREE.ConeGeometry(1, 1, 28, 10); g.translate(0, 0.5, 0);
+      const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
+      const sd = v * 1.37 + 0.4;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), r = Math.hypot(x, z);
+        if (r < 1e-4) { col.set([0.98, 0.99, 1.0], i * 3); continue; }
+        const a = Math.atan2(z, x);
+        const ridge = 0.16 * Math.sin(a * 5 + sd) + 0.09 * Math.sin(a * 11 + sd * 2.1) + 0.05 * Math.sin(a * 23 + y * 9);
+        const k = 1 + ridge * (0.4 + y);
+        const yy = y + 0.06 * Math.sin(a * 3 + sd) * (1 - y);
+        pos.setXYZ(i, x * k, yy * (1 + 0.12 * Math.sin(sd * 3)), z * k);
+        // snow where it faces up (the ridges, the top), ice in the folds
+        const snow = Math.min(1, Math.max(0, 0.45 + ridge * 2.6 + y * 0.6));
+        col.set([0.62 + 0.36 * snow, 0.78 + 0.21 * snow, 0.92 + 0.08 * snow], i * 3);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.computeVertexNormals();
+      return (_glacierGeos[v] = g);
+    }
     function buildDistantHorizonPanorama(city, parentGroup) {
       const isMountain = city.regionType === 'mountain_pass';
       const isRural = city.regionType === 'countryside';
@@ -667,6 +691,7 @@
       const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfde047, fog: false });
 
       // 360° Horizon Ridges & Distant City Skyline Silhouette
+      let glacierMat = null;
       const count = 40;
       const farLandmarks = getEffectiveCityAttractions(city).filter((a) => Math.hypot(a.x, a.z) > 450);
       for (let i = 0; i < count; i++) {
@@ -692,6 +717,15 @@
         } else {
           const mh = isMountain ? (135 + (i % 5) * 38) : (65 + (i % 4) * 26);
           const mr = isMountain ? 92 : 78;
+          if (city.isFinal) {
+            // Antarctica: rugged glacier peaks, snow on the tops and blue ice in the gullies.
+            const pk = new THREE.Mesh(glacierPeakGeo(i % 4), glacierMat || (glacierMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
+            pk.scale.set(mr * 1.25, mh * 0.9, mr * 1.25); pk.rotation.y = i * 1.7;
+            pk.position.set(hx, -4, hz);
+            pk.userData.horizon = true;
+            parentGroup.add(pk);
+            continue;
+          }
           const pk = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), hillMat);
           pk.position.set(hx, mh * 0.46 - 4, hz);
           pk.userData.horizon = true;
@@ -979,7 +1013,8 @@
       if (ud.bossGroundRing && !b.defeated) {
         ud.bossGroundRing.scale.setScalar(1.0 + Math.sin(nowSec * 8.5) * 0.16);
       }
-      if (app.mode === 'driving' && !b.defeated) {
+      // (not under the final boss: the duel shows its own attacks)
+      if (app.mode === 'driving' && !b.defeated && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) {
         b.trailClock = (b.trailClock || 0) - dt;
         if (b.trailClock <= 0) {
           b.trailClock = 0.22;
@@ -2727,6 +2762,7 @@
       const mtFarMat = new THREE.MeshStandardMaterial({ color: isAlps ? 0x64748b : 0x4f8f8a, roughness: 0.95, flatShading: isAlps });
       const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55, flatShading: true });
       // Flat delta cities (Shanghai) get no distant mountain ring.
+      let mtFinalMat = null;
       const mtCount = city.horizon === 'skyline' ? 0 : (isAlps ? 18 : 12);
       for (let m = 0; m < mtCount; m++) {
         const ang = (m / mtCount) * Math.PI * 2 + 0.25;
@@ -2734,6 +2770,14 @@
         const mh = isAlps ? (145 + (m % 4) * 55) : (isTuscany ? (38 + (m % 3) * 18) : (64 + (m % 4) * 32));
         const mr = isAlps ? (135 + (m % 3) * 42) : (148 + (m % 3) * 38);
         // Alpine peaks stay pointed; elsewhere the horizon is soft rolling hills, not pyramids.
+        if (city.isFinal) {
+          // the Antarctic range: glacier peaks like the far ring, larger and nearer
+          const gp = new THREE.Mesh(glacierPeakGeo(m % 4), mtFinalMat || (mtFinalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
+          gp.scale.set(mr * 1.05, mh * 1.05, mr * 1.05); gp.rotation.y = m * 2.1;
+          gp.position.set(Math.cos(ang) * dist, -2, Math.sin(ang) * dist); gp.userData.horizon = true;
+          if (dist >= roadReach + 120) cityWorldGroup.add(gp);
+          continue;
+        }
         const cone = isAlps
           ? new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 18), m % 2 === 0 ? mtMat : mtFarMat)
           : new THREE.Mesh(new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), m % 2 === 0 ? mtMat : mtFarMat);

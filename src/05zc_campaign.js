@@ -6,10 +6,10 @@
     //    (the monsters have come) a thin sheet of ice spreads over it from the cities they hold, and
     //    each city set free thaws a circle round it; the last of the ice melts when the final is won.
     //  - EndingTour: before that card the ending goes back to three or four cities of this tour
-    //    (where it began, the hardest, the closest win, the last) for a slow look at each, at peace.
+    //    (where it began, the hardest, the closest win, the last) for a joyride down each one's streets.
     //  - WinClips: the slow-motion takedown of a city win is recorded from the canvas (3 to 6 s,
     //    after the win is settled, so the chase itself is untouched) and kept for the cities the
-    //    ending will go back to. The tour plays the clip where there is one and stages the shot
+    //    ending will go back to. The tour plays the clip where there is one and stages the ride
     //    where there is none (no recorder on the device, an older save, a failed recording).
     //  - JourneyRecap: the card between the ending scene and the credits.
     // =====================================================================================
@@ -309,8 +309,8 @@
         app.py = 0; app.speed = 0;
         StageFlow._showCityWorld();
         this.focus = lm;
-        // The camera starts behind the ride, on the far side from the landmark, and swings round.
-        this.ang0 = (lm ? Math.atan2(app.px - lm.x, app.pz - lm.z) : app.heading + Math.PI) - 0.55; this.t = 0;
+        // A joyride down the city's streets: the ride follows the road, the camera runs alongside.
+        this.path = this._route(); this.s = 0; this.v = 10; this.hop = 0; this.hopT = 1.6; this.camP = null; this.t = 0;
         const wait = Math.max(0, 1900 - (performance.now() - t0));   // the name stays readable even when the build is quick
         setTimeout(() => { if (this.active && my === this.i) { this.phase = 'shot'; el.classList.remove('dark'); el.classList.add('shot'); } }, wait);
       },
@@ -350,17 +350,90 @@
           const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
         });
       },
+      // From where the ride stands, the longest run of fairly straight dry road: about 300 m.
+      _route() {
+        const ns = world.nodes || [], es = world.edges || [];
+        let cur = -1, bd = Infinity;
+        ns.forEach((n, i) => { if (!n.adj || n.adj.length < 2) return; const d = Math.hypot(n.x - app.px, n.z - app.pz); if (d < bd) { bd = d; cur = i; } });
+        if (cur < 0) return null;
+        const pts = [{ x: ns[cur].x, z: ns[cur].z }], seen = new Set([cur]);
+        let h = app.heading, len = 0;
+        for (let step = 0; step < 40 && len < 320; step++) {
+          let best = -1, bs = Infinity;
+          ns[cur].adj.forEach((ei) => {
+            const e = es[ei]; if (!e) return;
+            const o = e.a === cur ? e.b : e.a, n = ns[o];
+            if (!n || seen.has(o)) return;
+            if (queryEnvironmentAt(n.x, n.z).waterDepth > 0.05) return;
+            let dh = Math.atan2(n.x - ns[cur].x, n.z - ns[cur].z) - h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+            const sc = Math.abs(dh) + Math.random() * 0.25;
+            if (Math.abs(dh) < (step === 0 ? Math.PI : 1.2) && sc < bs) { bs = sc; best = o; }
+          });
+          if (best < 0) break;
+          const n = ns[best];
+          h = Math.atan2(n.x - ns[cur].x, n.z - ns[cur].z);
+          len += Math.hypot(n.x - ns[cur].x, n.z - ns[cur].z);
+          pts.push({ x: n.x, z: n.z }); seen.add(best); cur = best;
+        }
+        if (pts.length < 2 || len < 60) return null;
+        const cum = [0];
+        for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+        app.px = pts[0].x; app.pz = pts[0].z; app.heading = Math.atan2(pts[1].x - pts[0].x, pts[1].z - pts[0].z);
+        return { pts, cum, len: cum[cum.length - 1] };
+      },
+      _at(s) {
+        const P = this.path, n = P.pts.length;
+        s = Math.max(0, Math.min(P.len - 0.01, s));
+        let i = 1; while (i < n - 1 && P.cum[i] < s) i++;
+        const a = P.pts[i - 1], b = P.pts[i], k = (s - P.cum[i - 1]) / Math.max(0.01, P.cum[i] - P.cum[i - 1]);
+        return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
+      },
+      // The ride on the move: wheels turning, a happy hop now and then, a puff of exhaust.
+      _ride(dt) {
+        const P = this.path;
+        this.v = Math.min(24, this.v + dt * 7);
+        this.s = Math.min(P.len - 1, this.s + this.v * dt);
+        const q = this._at(this.s), ahead = this._at(this.s + 7);
+        let want = Math.atan2(ahead.x - q.x, ahead.z - q.z), dh = want - app.heading;
+        while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+        app.heading += dh * Math.min(1, dt * 4);
+        app.px = q.x; app.pz = q.z; app.speed = this.v;
+        this.hopT -= dt;
+        if (this.hopT <= 0) { this.hop = 0.001; this.hopT = 1.9 + Math.random() * 1.2; FXPool.spawnDriftPuff(app.px, 0.4, app.pz, 0xffffff); }
+        if (this.hop > 0) { this.hop += dt / 0.55; if (this.hop >= 1) { this.hop = 0; FXPool.spawnShockwave(app.px, 0.15, app.pz, 0xfde68a, 3.5); } }
+        app.py = this.hop > 0 ? Math.sin(this.hop * Math.PI) * 1.1 : 0;
+        playerRoot.position.set(app.px, app.py, app.pz);
+        playerRoot.rotation.set(this.hop > 0 ? -0.18 * Math.sin(this.hop * Math.PI * 2) : 0, app.heading, -dh * 0.3);
+        const m = typeof mountMeshes !== 'undefined' && mountMeshes[app.mountId], ud = m && m.userData;
+        if (ud) {
+          (ud.wheelSpins || []).forEach((w) => { w.rotation.x += this.v * dt * 3; });
+          (ud.wheels || []).forEach((w) => { w.rotation.x += this.v * dt * 2.6; });
+          if (ud.pedalA != null) ud.pedalA += (5.2 + this.v * 0.58) * dt;
+          if (m.children[0] && !ud.wheels && !ud.wheelSpins) m.children[0].position.y = Math.abs(Math.sin(this.t * 9)) * 0.18;   // an animal's gallop
+        }
+        if (Math.random() < 0.5) FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.8, 0.35 + app.py, app.pz - Math.cos(app.heading) * 1.8, 0xe2e8f0);
+      },
       // Called every frame in the endingTour mode. Returns false while there is nothing to draw.
       update(dt) {
         if (!this.active || this.phase !== 'shot') return this.phase === 'out';
         this.t += dt;
         const p = Math.min(1, this.t / this.SHOT), e = p * p * (3 - 2 * p);
-        const ang = this.ang0 + e * 1.1, r = 8 + e * 8, h = 2.4 + e * 6.5;
-        const f = this.focus, k = f ? 0.22 + 0.2 * e : 0;
-        const lx = app.px + (f ? (f.x - app.px) * k : 0), lz = app.pz + (f ? (f.z - app.pz) * k : 0);
-        camera.fov = 52; camera.updateProjectionMatrix();
-        camera.position.set(app.px + Math.sin(ang) * r, h, app.pz + Math.cos(ang) * r);
-        camera.lookAt(lx, 2.2 + e * 5.5, lz);
+        camera.fov = 54; camera.updateProjectionMatrix();
+        if (this.path) {
+          this._ride(dt);
+          // The camera starts low beside the front wheel and swings round behind as the ride pulls away.
+          const ang = app.heading + Math.PI * (0.3 + 0.7 * e), r = 7.5 + e * 3.5, h = 1.6 + e * 2.2;
+          const tx = app.px + Math.sin(ang) * r, tz = app.pz + Math.cos(ang) * r;
+          if (!this.camP) this.camP = new THREE.Vector3(tx, h, tz);
+          this.camP.lerp(new THREE.Vector3(tx, h, tz), Math.min(1, dt * 6));
+          camera.position.copy(this.camP);
+          camera.lookAt(app.px + Math.sin(app.heading) * 3, 1.3 + app.py * 0.5, app.pz + Math.cos(app.heading) * 3);
+        } else {
+          // no road to run on: a slow swing round the parked ride
+          const ang = app.heading + Math.PI - 0.55 + e * 1.1, r = 8 + e * 5;
+          camera.position.set(app.px + Math.sin(ang) * r, 2.4 + e * 3, app.pz + Math.cos(ang) * r);
+          camera.lookAt(app.px, 1.5, app.pz);
+        }
         if (this.t >= this.SHOT) {
           this.phase = 'out';
           this._el().classList.add('dark'); this._el().classList.remove('shot');
