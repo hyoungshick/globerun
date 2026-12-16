@@ -214,7 +214,7 @@
         if (s !== this.lastBigSec) {
           this.lastBigSec = s;
           el.textContent = String(s);
-          el.classList.remove('tension-slam'); void el.offsetWidth; el.classList.add('tension-slam');
+          restartAnim(el, 'tension-slam');
         }
       },
 
@@ -365,7 +365,7 @@
         const banner = document.getElementById('cruiseBanner');
         if (banner) banner.classList.add('hidden');
         const w = document.getElementById('warningOverlay');
-        if (w) { w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run'); }
+        if (w) { w.classList.remove('hidden'); restartAnim(w, 'warning-run'); }
         HQVoice.say('warning', { prio: 2, cd: 0 });
         this._siren();
         FeelFX.flash = Math.max(FeelFX.flash, 0.35);
@@ -1394,7 +1394,7 @@
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
         FXPool.addFloatingText(app.lang === 'en' ? '✅ NICE!' : '✅ 좋아요!', '#6ee7b7');
         const el = document.getElementById('trainingPanel');
-        if (el) { el.classList.remove('tp-ok'); void el.offsetWidth; el.classList.add('tp-ok'); }
+        if (el) { restartAnim(el, 'tp-ok'); }
       },
 
       notify(evt) {
@@ -1507,7 +1507,7 @@
         setTimeout(() => {
           if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(en ? '🌏 Spin the globe and tap a city!' : '🌏 지구본을 돌려 출격할 도시를 고르세요!');
           const bar = document.getElementById('cityPickerBarWrap');
-          if (bar) { bar.classList.remove('pick-pulse'); void bar.offsetWidth; bar.classList.add('pick-pulse'); }
+          if (bar) { restartAnim(bar, 'pick-pulse'); }
         }, 300);
       },
 

@@ -875,7 +875,7 @@
         if (!el) { el = document.createElement('div'); el.id = 'duelTip'; document.body.appendChild(el); }
         el.textContent = app.lang === 'en' ? en : ko;
         el.className = 'dt-' + (kind || 'warn');
-        void el.offsetWidth; el.classList.add('dt-on');
+        restartAnim(el, 'dt-on');
         clearTimeout(this._tipT);
         this._tipT = setTimeout(() => el.classList.remove('dt-on'), (sec || 1.4) * 1000);
       },

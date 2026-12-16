@@ -152,3 +152,92 @@
         return inn;
       }
     };
+
+    // ---------------------------------------------------------------------------------------
+    // FloraLOD: the kit trees are about 500 triangles each. Only those near the camera are drawn
+    // as the kit model; the rest are drawn as a light stand-in of about 100 triangles (a crown
+    // and a trunk in the model's own colours), which reads the same at that distance. Each
+    // instanced chunk of trees has a detail mesh and a stand-in mesh; update() re-sorts the trees
+    // between the two when the camera has moved on a few metres.
+    const FloraLOD = {
+      NEAR: 95, chunks: [], _proxy: {}, _last: null, _t: 0,
+      reset() { this.chunks = []; this._last = null; },
+      // A stand-in for kit model `name`: its crown and trunk as simple shapes, coloured from the
+      // model's own texture where the crown and the trunk are mapped.
+      proxyGeo(name) {
+        if (this._proxy[name]) return this._proxy[name];
+        const m = CityKit.models[name];
+        const tex = m.mat && m.mat.map, img = tex && tex.image;
+        let ctx = null;
+        try { if (img && img.width) { const c = document.createElement('canvas'); c.width = c.height = 64; ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, 64, 64); } } catch (e) { ctx = null; }
+        const data = ctx ? ctx.getImageData(0, 0, 64, 64).data : null;
+        const avg = (g, fb) => {
+          const col = new THREE.Color(fb);
+          if (!data || !g || !g.attributes.uv) return col;
+          const uv = g.attributes.uv; let r = 0, gg = 0, b = 0, n = 0;
+          for (let i = 0; i < uv.count; i += 3) {
+            const u = uv.getX(i) - Math.floor(uv.getX(i)), v = uv.getY(i) - Math.floor(uv.getY(i));
+            const px = Math.min(63, Math.floor(u * 64)), py = Math.min(63, Math.floor((tex.flipY === false ? v : 1 - v) * 64)), k = (py * 64 + px) * 4;
+            r += data[k]; gg += data[k + 1]; b += data[k + 2]; n++;
+          }
+          if (!n) return col;
+          col.setRGB(r / n / 255, gg / n / 255, b / n / 255);
+          if (tex.encoding === THREE.sRGBEncoding) col.convertSRGBToLinear();
+          if (m.mat.color) col.multiply(m.mat.color);
+          return col;
+        };
+        const box = (g) => { g.computeBoundingBox(); return g.boundingBox; };
+        const trunkG = m.parts.trunk, crownG = m.parts.crown || m.geo;
+        const pieces = [];
+        const push = (g, col, topK) => {
+          g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals();
+          const p = g.attributes.position, nrm = g.attributes.normal, cc = new Float32Array(p.count * 3);
+          g.computeBoundingBox(); const y0 = g.boundingBox.min.y, y1 = g.boundingBox.max.y;
+          for (let i = 0; i < p.count; i++) {
+            const t = (p.getY(i) - y0) / Math.max(0.01, y1 - y0), k = topK ? 0.68 + 0.4 * t + 0.1 * Math.max(0, nrm.getY(i)) : 1;
+            cc[i * 3] = col.r * k; cc[i * 3 + 1] = col.g * k; cc[i * 3 + 2] = col.b * k;
+          }
+          g.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+          ['uv'].forEach((a) => g.deleteAttribute && g.attributes[a] && g.deleteAttribute(a));
+          pieces.push(g);
+        };
+        if (trunkG) {
+          const b = box(trunkG), w = Math.max(0.12, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.5), h = b.max.y - b.min.y;
+          push(new THREE.CylinderGeometry(w * 0.7, w, h, 5).translate((b.min.x + b.max.x) / 2, b.min.y + h / 2, (b.min.z + b.max.z) / 2), avg(trunkG, 0x6b4a2f), false);
+        }
+        {
+          const b = box(crownG), sx = (b.max.x - b.min.x) / 2, sy = (b.max.y - b.min.y) / 2, sz = (b.max.z - b.min.z) / 2;
+          const pine = /pine/.test(name), g = pine ? new THREE.ConeGeometry(1, 2, 8) : new THREE.IcosahedronGeometry(1, 1);
+          g.scale(sx * (pine ? 1 : 0.92), sy * (pine ? 1 : 0.92), sz * (pine ? 1 : 0.92)).translate((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+          push(g, avg(crownG, 0x3fbf5a), true);
+        }
+        let n = 0; pieces.forEach((g) => { n += g.attributes.position.count; });
+        const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3);
+        let o = 0;
+        pieces.forEach((g) => { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); C.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; });
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(N, 3)); out.setAttribute('color', new THREE.BufferAttribute(C, 3));
+        this._proxyMat = this._proxyMat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+        return (this._proxy[name] = out);
+      },
+      // detail, proxy: the two instanced meshes of one chunk (same position); list: its trees
+      // with their local matrices and world positions.
+      add(detail, proxy, list) { this.chunks.push({ detail, proxy, list }); this._last = null; },
+      update(cam) {
+        if (!this.chunks.length || !cam) return;
+        const x = cam.position.x, z = cam.position.z, now = performance.now();
+        if (this._last && Math.hypot(x - this._last.x, z - this._last.z) < 6 && now - this._t < 1500) return;
+        this._last = { x, z }; this._t = now;
+        const R2 = this.NEAR * this.NEAR;
+        this.chunks.forEach((c) => {
+          let k = 0, j = 0;
+          for (let i = 0; i < c.list.length; i++) {
+            const t = c.list[i], dx = t.wx - x, dz = t.wz - z;
+            if (dx * dx + dz * dz < R2) c.detail.setMatrixAt(k++, t.m); else c.proxy.setMatrixAt(j++, t.m);
+          }
+          if (k !== c.detail.count || k) { c.detail.count = k; c.detail.instanceMatrix.needsUpdate = true; }
+          if (j !== c.proxy.count || j) { c.proxy.count = j; c.proxy.instanceMatrix.needsUpdate = true; }
+          c.detail.visible = k > 0; c.proxy.visible = j > 0;
+        });
+      }
+    };

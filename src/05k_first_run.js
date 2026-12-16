@@ -98,7 +98,7 @@
         el.querySelector('.frc-title').textContent = title;
         el.querySelector('.frc-sub').textContent = sub || '';
         el.style.setProperty('--frc', color || '#facc15');
-        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+        restartAnim(el, 'show');
       },
 
       // Confetti and a gold banner over the result card for the first conquered city.
@@ -122,7 +122,7 @@
           <div class="fc-title">${en ? 'FIRST CONQUEST!' : '첫 도시 정복!'}</div>
           <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작돼요!`}</div>
           ${(app.cityStars || {})['gift-first'] ? `<div class="fc-gift">${en ? '🎁 First conquest gift: ⭐⭐ · pick a part in the garage' : '🎁 첫 정복 선물: ⭐⭐ · 정비소에서 부품을 골라 보세요'}</div>` : ''}</div>`;
-        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+        restartAnim(el, 'show');
         if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); setTimeout(() => SoundStudio.playMissionCompleteTrill(), 450); }
         clearTimeout(this._fcT);
         this._fcT = setTimeout(() => el.classList.remove('show'), 3600);

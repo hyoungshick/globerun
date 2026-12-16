@@ -402,7 +402,7 @@
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.4 });
         const f = document.getElementById('shopFitFlash');
         f.textContent = app.lang === 'en' ? 'FITTED!' : '장착 완료!';
-        f.classList.remove('show'); void f.offsetWidth; f.classList.add('show');
+        restartAnim(f, 'show');
         this._pop = 1;
         this.render(); this._buildPreview(); this.syncButton();
       },

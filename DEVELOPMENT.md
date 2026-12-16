@@ -651,3 +651,23 @@ The shader takes the cities as `uC` (direction, and the thaw radius or -1 for a 
 - **Transformation.** At the break, a heart of light tears out of the chest and rises while the shell shrinks and crumbles. The shell bursts at 4.6 s, ice streams into the falling heart, and the core car unfolds round it at 5.45 s, overshoots and settles. The camera follows the heart. The cut is 6.6 s (was 5.4 s).
 - **Legs.** The Titan is one sculpted mesh with no rig. `_legRig` bends its legs in the vertex shader (and the shadow depth material): vertices below the hip turn round the hip and below the knee round the knee, left and right in opposite phase. `_legTick` drives the stride from its speed, stamps before a charge or a slam, keeps the standing foot on the ice, and adds a footfall puff, shake and thud.
 - **Sheet-ice arena.** The ring is sheet ice: cloudy blue with white cracks, the sky caught at grazing angles, and glints that twinkle as you move (`_iceMat`, a standard material with its colour drawn in the shader, so shadows and the sunset still fall on it). Outside is packed snow. The ring is closed by a bank of snow mounds with clusters of blue crystal behind (instanced). The Antarctic horizon uses rugged glacier peaks (`glacierPeakGeo` in `05_openworld_signs_agents_items.js`). The fog is lighter and bluer.
+
+## Hit hitch (`tools/qa/hit_perf.py`)
+
+Rams had grown a visible hitch. Measured in Paris (chase, 20 rams, Chromium):
+
+| | before | after |
+|---|---|---|
+| draw calls, normal frame | 626 | 598 |
+| extra draw calls on a ram | about 70 | none |
+| triangles, normal frame | 624k | 410k |
+| JS time of a ram frame (median, drawing off) | 18 ms | 11 ms |
+| forced page layouts during the rams | 347 ms | 0 |
+
+What changed:
+
+- **FX pools are instanced.** Sparks, debris, smoke, speed streaks, shock rings and skid marks are each one `InstancedMesh` (`FXPool._pool`, `_sync`). The pool code keeps its stand-in objects (position, rotation, scale, visible, `material.color`, `material.opacity`); `_sync` packs the visible ones once a frame, with the colour per instance and the opacity in an instanced attribute.
+- **Kit trees far away use a stand-in.** A kit tree is about 500 triangles. `FloraLOD` draws the trees within 95 m of the camera as the kit model and the rest as a crown and a trunk of about 100 triangles, in colours sampled from the model's texture. Each chunk has the two instanced meshes and is re-sorted when the camera moves 6 m. This brings the triangles back to what they were before the city kit.
+- **No forced layout.** The old way of restarting a CSS animation (remove the class, read `offsetWidth`, add it back) laid out the whole page mid-frame. The gauge did it every frame near the monster. `restartAnim(el, cls)` puts the class back on the next frame instead, and the gauge pulses at most twice a second for the slow trickle.
+- **Text is stamped.** Floating lines and damage numbers are drawn once into a small canvas and then stamped; outlined text, emoji above all, was slow to redraw every frame.
+- **Dents cost less.** `CrumpleEngine.deformVehicle` works on the arrays directly and re-shades only the triangles round the moved vertices (a vertex-to-triangle table built once per geometry, at stage load by `prepare`). It uploads only the changed span of the position and normal buffers. A throwaway ball is dented at load so the first ram does not pay for the engine warming up.
