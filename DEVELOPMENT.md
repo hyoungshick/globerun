@@ -523,7 +523,7 @@ Measured with `sim.py` on the casual bot, Normal, step 6, parts level 1, two cha
 - **City events** start at 55% of the time left or once the monster is down to 60% HP (6 s into the chase at the earliest), so a quick win still meets the city's scene.
 - **Counter.** Rolling through an attack opens a 3 s window in which the next ram does 1.5 times the damage (`MountSkills.counterT`), the same rule as the final battle's opening hits, which keep their own bonus.
 - **Final battle advice.** `ResultBrief.tip` has its own lines for the final (red marks, the opening after a missed charge, ice, saving the dash).
-- **Chapters.** `Chapter.update` runs on the globe: patches of cracked ice cover 26, 42, 60 and 80% of it after 4, 8, 11 and 14 cities, from 11 the globe and its rim light turn colder, and everything clears once the final is won.
+- **Chapters.** `Chapter.update` runs on the globe: after the opening story frost covers it, each city set free thaws a circle round it, and the rest melts once the final is won (see Globe frost).
 - **Journey.** `Journey` (`globerun_journey_v1`, this device only) logs the order of conquests, wins per ride, losses per city, rams and time on the road; it resets with a new tour. `JourneyRecap.play` shows it between the ending scene and the credits: flags in the order they were won, the city it began in, and up to seven lines. Saves from before the log use the globe's order and leave out what was not counted.
 - **Ending tour.** `EndingTour.play` runs after the ending scene and before the recap card, in its own loop mode (`endingTour`). `picks()` chooses three or four cities of this tour: where it began, the one lost most (2 or more losses), the closest win (`Journey.s.clutch`, whatever the margin), the last, and the middle of the trip when there are too few. For each it fades to black with the city's name and the reason, builds the city on a clear day (`forceWeather: 'clear'` on a copy of the city), hides the monster and the item boxes, parks the ride that won the city (`Journey.s.rides`) on a road about 70 m from the main landmark (`world.landmarkSpots[0]`) and swings the camera round it for 6.5 s. A city that fails to build in 25 s is skipped; SKIP ends the tour. Where there is no clip of the win (see below) the shot is staged.
 - **Win clips.** `WinClips` records the slow-motion takedown of a city win from the canvas with `MediaRecorder` (`captureStream(30)`, 2.2 Mbit/s, from the start of the takedown camera to the result card, 6 s at most) and stores it in IndexedDB (`globerun_clips_v1`, keyed by city). Recording starts only after the win is settled. After each save only the clips of the cities `EndingTour.picks()` would visit are kept (four at most), a city's closer win replaces its clip, and a new tour clears them. In the tour a stop with a clip plays it instead of building the city; if the video does not start within 3 s, or there is no recorder on the device, the staged shot is used. `window.__noClips = true` turns recording off.
@@ -635,10 +635,11 @@ Tapping a level focuses it, and tapping it again picks it. Arrow keys and Enter 
 
 ## Globe frost (`Chapter`, `05zc_campaign.js`)
 
-As shards are collected, the world freezes over. The globe shows this as a soft frost sheet, not a net of cracks:
+The globe tells the story of the tour in ice:
 
-- **Spread.** The sheet creeps up from the south, following low-frequency noise.
-- **Edge.** It ends in a feathered, softly glowing rim.
-- **Texture and glints.** Inside, a fine grain gives it texture, with sparse glints.
+- **Title.** The title shows the world as it was, with no ice.
+- **Freeze.** Once the opening story has run (the monsters have come), a thin sheet of frost spreads over the globe from every city a monster still holds, over about four and a half seconds. A returning player sees the same spread after the title.
+- **Thaw.** Each city set free thaws a circle round it (`MELT`, in radians on the globe). The thaw plays when the globe is back on screen after the win, with a wet blue rim while it melts; Antarctica counts as a city until the final is won.
+- **End.** When the final is won, the last of the ice melts away.
 
-`reach(n)` sets how far it has spread. After the final it is gone.
+The shader takes the cities as `uC` (direction, and the thaw radius or -1 for a city still held). `tools/qa/campaign.py` checks the iced globe, the thawed cities and the final melt.
