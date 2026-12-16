@@ -47,6 +47,7 @@
         this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
       },
       save() {
+        if (CloudSave.outdatedTab()) return;
         try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },

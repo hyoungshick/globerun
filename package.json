@@ -5,7 +5,7 @@
   "description": "GlobeRun — 3D World Monster Chase Arcade Racing by HERSOFT (Hyoungshick Kim)",
   "author": "Hyoungshick Kim (HERSOFT)",
   "scripts": {
-    "test": "node --test tools/qa/save_and_controls.cjs tools/qa/menu_input.cjs tools/qa/touch_input.cjs",
+    "test": "node --test tools/qa/save_and_controls.cjs tools/qa/menu_input.cjs tools/qa/touch_input.cjs tools/qa/gameplay_input.cjs",
     "build": "node scripts/build.js",
     "serve": "npx serve . -l 8080",
     "build:www": "npm run build && node scripts/sync-mobile.js",

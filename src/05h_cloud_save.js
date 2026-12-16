@@ -99,17 +99,19 @@
       // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
       _localNewGame() { try { return parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0; } catch (e) { return 0; } },
 
+      // Tabs share localStorage even when signed out. A suspended tab can wake up and
+      // write before its storage event runs, so also check at persistence boundaries.
+      outdatedTab() { return this.newGameAt != null && this._localNewGame() > this.newGameAt; },
+
       _merge(d) {
-        if (!d) return;
+        if (!d || this.outdatedTab()) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
         const cRun = d.newGameAt || 0, lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
         if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
         if (cRun < lRun) d = { records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
-          resetProgressForNewGame();
-          try { localStorage.setItem('globerun_newgame_at', String(cRun)); } catch (e) {}
-          this.newGameAt = cRun;
+          resetProgressForNewGame(cRun);
           // a run started in the old tour ends here, uncounted
           if (typeof abandonStaleRun === 'function') setTimeout(() => abandonStaleRun(), 0);
         }
@@ -196,6 +198,7 @@
           const result = await fsM.runTransaction(db, async (tx) => {
             const snap = await tx.get(ref);
             if (session !== this.session) throw new Error('session_changed');
+            if (this.outdatedTab()) throw new Error('tour_changed');
             const remote = snap.exists() ? snap.data() : null;
             const revision = remote ? (remote.revision || 0) : 0;
             if (remote && revision !== this.revision) return { remote, revision };
@@ -204,6 +207,7 @@
             return { seq: this.seq, revision: revision + 1 };
           });
           if (session !== this.session) throw new Error('session_changed');
+          if (this.outdatedTab()) throw new Error('tour_changed');
           if (result.remote) this._merge(result.remote);
           this.revision = result.revision;
           if (!result.remote) return result.seq;
@@ -212,7 +216,7 @@
       },
 
       _write() {
-        if (!this.user || !this.ready) return Promise.resolve(false);
+        if (!this.user || !this.ready || this.outdatedTab()) return Promise.resolve(false);
         if (this.writing) return this._inflight;
         const session = this.session;
         this.writing = true; this.pending = false; this.state = 'syncing';

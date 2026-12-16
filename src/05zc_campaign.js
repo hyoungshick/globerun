@@ -21,7 +21,7 @@
         try { this.s = Object.assign(this._blank(), JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}); } catch (e) { this.s = this._blank(); }
         return this.s;
       },
-      save(quiet) { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) {} this._dirty = 0; if (!quiet && typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
+      save(quiet) { if (CloudSave.outdatedTab()) return; try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) {} this._dirty = 0; if (!quiet && typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
       // Cloud merge (BUG-07): the order this device knows comes first, the other device's extra
       // cities follow; counts take the larger value, the closest win the smaller margin.
       merge(o) {

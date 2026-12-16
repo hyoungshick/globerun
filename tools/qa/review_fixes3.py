@@ -102,3 +102,5 @@ with sync_playwright() as p:
 bad = [k for k, v in checks.items() if not v]
 print(json.dumps({'checks': checks, 'errors': errors[:5]}))
 print('FAIL:', bad, 'PASS', len(checks) - len(bad), '/', len(checks))
+if bad or errors:
+    raise SystemExit(1)

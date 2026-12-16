@@ -455,3 +455,29 @@ test('same-tour credits record the ending and Android Back leaves no reload time
   assert.equal(d.app.mode, 'globe');
   assert.equal(d.run('Array.from(pending.values()).includes(45000)'), false);
 });
+
+test('an older tab cannot upload an obsolete save even before the storage event arrives', async () => {
+  const store = {}, d = device(store);
+  await d.login();
+  d.win('seoul', 3);
+  d.run("localStorage.setItem('globerun_newgame_at', '456')");
+  assert.equal(await d.cloud.flush(), false);
+  assert.deepEqual(store.data.cleared, {});
+});
+
+test('a tab that becomes outdated during a Firestore read cannot proceed to tx.set', async () => {
+  const store = {}, d = device(store);
+  await d.login();
+  d.win('tokyo', 2);
+  const transaction = d.cloud.fb.fsM.runTransaction;
+  d.cloud.fb.fsM.runTransaction = (db, callback) => transaction(db, tx => callback({
+    ...tx,
+    async get(ref) {
+      const snapshot = await tx.get(ref);
+      d.run("localStorage.setItem('globerun_newgame_at', '789')");
+      return snapshot;
+    }
+  }));
+  assert.equal(await d.cloud.flush(), false);
+  assert.deepEqual(store.data.cleared, {});
+});

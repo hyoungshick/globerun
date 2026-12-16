@@ -31,7 +31,7 @@
         try { this.queue = JSON.parse(localStorage.getItem(this.KEY) || '[]') || []; } catch (e) { this.queue = []; }
         if (!Array.isArray(this.queue)) this.queue = [];
       },
-      _save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {} },
+      _save() { if (CloudSave.outdatedTab()) return; try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {} },
       reset() { this.queue = []; this._save(); },
       onShard(count) { this._load(); if (this.LINES[count] && !this.queue.includes(count)) { this.queue.push(count); this._save(); } },
       _next() { this._load(); return this.queue.length ? this.queue[0] : 0; },

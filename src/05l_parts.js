@@ -65,6 +65,7 @@
         } catch (e) {}
       },
       save() {
+        if (CloudSave.outdatedTab()) return;
         try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
@@ -350,6 +351,7 @@
       },
 
       open() {
+        if (app.mode !== 'globe' || app.cityLoading) return;
         SoundStudio.unlock(); SoundStudio.playUiTick();
         if (!Parts.open()) {
           FirstRun.callout(app.lang === 'en' ? 'LOCKED' : '잠겨 있어요', app.lang === 'en' ? 'Conquer your first city to open the garage.' : '첫 도시를 정복하면 정비소가 열려요.', '#facc15');
