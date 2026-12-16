@@ -696,6 +696,8 @@
     };
 
     function openOptionsModal() {
+      // Training completion owns its pause until the player picks a destination.
+      if (app.mode === 'driving' && app.paused) return;
       DrivingInput.reset();
       SoundStudio.playUiTick();
       if (app.mode === 'driving') app.paused = true;
@@ -725,6 +727,13 @@
       el.querySelector('[data-c-no]').addEventListener('click', () => { SoundStudio.playUiTick(); close(); });
       el.onclick = (e) => { if (e.target === el) close(); };
       el.querySelector('[data-c-yes]').addEventListener('click', () => { close(); onYes(); });
+    }
+
+    function cancelOpenConfirmation() {
+      const card = document.getElementById('confirmCard');
+      if (!card || card.classList.contains('hidden')) return false;
+      card.querySelector('[data-c-no]').click();
+      return true;
     }
 
     function closeOptionsModal() {
@@ -4596,6 +4605,8 @@
         SoundStudio.unlock();
         const c = e.code;
         if (app.mode === 'mountPick') { if (!e.repeat) MountPick.onKey(c); e.preventDefault(); return; }
+        if (e.repeat && (c === 'Escape' || c === 'KeyV')) return;
+        if (c === 'Escape' && cancelOpenConfirmation()) return;
         if (app.paused && c !== 'Escape') return;
         DrivingInput.direction(c, true);
         if (c === 'Space') {
@@ -4710,10 +4721,11 @@
         const App = C.Plugins && C.Plugins.App;
         if (!App) return;
         App.addListener('backButton', () => {
+          if (cancelOpenConfirmation()) return;
           const opt = document.getElementById('optionsModal');
           if (opt && !opt.classList.contains('hidden')) closeOptionsModal();
           else if (app.mode === 'globe') {
-            if (performance.now() - (app._backAt || 0) < 2000) { exitGame(); return; }
+            if (app._backAt != null && performance.now() - app._backAt < 2000) { exitGame(); return; }
             app._backAt = performance.now();
             CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
           }
