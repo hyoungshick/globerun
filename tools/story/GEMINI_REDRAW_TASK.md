@@ -26,7 +26,7 @@ All in `tools/story/ref/v2/`. Each monster has a three-quarter view and a side v
 | `boss_02_*` | Tokyo | small hot-pink neon sports mech with a big rear wing |
 | `boss_03_*` | Shanghai | long red-and-gold dragon-dance racer with a white lion-dance head |
 | `boss_04_*` | Paris | navy-and-brass clockwork dome with Eiffel lattice, gears and two yellow porthole eyes, on mech legs |
-| `boss_05_*` | London | red riveted double-decker bus with an angry toothy grille, Big Ben clock tower and a cannon on the roof |
+| `boss_05_*` | London | red riveted double-decker bus with an angry toothy grille and a cannon on the roof (no clock tower) |
 | `boss_06_*` | New York | yellow taxi with bull horns and a black bull nose grille |
 | `boss_07_*` | Rome | bronze gladiator-helmet chariot with a red crest and scythe wheels |
 | `boss_08_*` | San Francisco | red crab with big claws and a little Golden Gate bridge on its back, on mech legs |

@@ -277,7 +277,7 @@
         id: 'london-westminster', flag: '🇬🇧', name: '런던 빅벤·템스강', nameEn: 'London Big Ben', lat: 51.5007, lon: -0.1246, utcOffsetH: 0,
         heroKind: 'big_ben', waterSide: 'south', waterKind: 'river', floraKind: 'manicured_avenue', hasTram: true,
         groundHex: 0x2f5d50, taxiHex: 0x1e293b, busHex: 0xdc2626,
-        boss: { kind: 'royal_double_decker', cityTheme: 'london_siege', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🚌', name: '빅벤 포탑 장갑2층버스', nameEn: 'Big Ben Siege Double-Decker', primaryHex: 0xdc2626, accentHex: 0xfacc15, baseMps: 29.5, spdPct: 85, armPct: 96 },
+        boss: { kind: 'royal_double_decker', cityTheme: 'london_siege', locomotion: 'wheels', canTransform: false, weaponKind: 'mine', emoji: '🚌', name: '대포 장갑2층버스', nameEn: 'Cannon Siege Double-Decker', primaryHex: 0xdc2626, accentHex: 0xfacc15, baseMps: 29.5, spdPct: 85, armPct: 96 },
         attractions: [
           { kind: 'big_ben_clock', icon: '🕰️', name: '빅벤', nameEn: 'Big Ben', x: 85, z: -68 },
           { kind: 'ferris_wheel_ride', icon: '🎡', name: '런던아이', nameEn: 'London Eye', x: -95, z: 138 },
