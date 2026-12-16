@@ -57,13 +57,14 @@
       // The Titan escape must be cleared before the tour goes on (once 11 cities are cleared).
       mandatory() {
         const n = countClearedWorldRegions();
-        if (n >= 11 && n < GLOBE_CITIES.length && !this.state.done[BONUS_CITY.id]) return BONUS_CITY;
+        // from 11 cities on, and still with all 15 (two devices' cities merged can jump past 14)
+        if (n >= 11 && !this.state.done[BONUS_CITY.id] && !this.state.finalBeaten) return BONUS_CITY;
         return null;
       },
       // Called after a regular win: returns the special city to fly to, or null.
       pickNext() {
         const n = countClearedWorldRegions();
-        if (n >= GLOBE_CITIES.length && !this.state.finalBeaten) return FINAL_CITY;
+        if (n >= GLOBE_CITIES.length && !this.state.finalBeaten && !this.mandatory()) return FINAL_CITY;
         for (const b of this.BONUSES) if (n >= b.after && !this.state.done[b.city.id]) return b.city;
         return null;
       }

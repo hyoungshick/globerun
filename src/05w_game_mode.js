@@ -108,7 +108,7 @@
         return k;
       },
       // A new tour asks again; clear marks stay.
-      newGame() { this.state.picked = false; this.state.tourMin = null; try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {} this.syncUI(); },
+      newGame() { this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null; try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {} this.syncUI(); },
       // Line for the ending card.
       endingLine() {
         const k = this.lastClear, en = app.lang === 'en';

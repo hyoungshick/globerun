@@ -113,15 +113,18 @@ with sync_playwright() as p:
     # ---- 5. cloud: a change during a write is sent after it; a failed write is retried; merges
     b, pg = boot(p)
     cloud = json.loads(pg.evaluate("""(async () => {
-      const calls = []; let fail = 1;
+      const calls = [];
       CloudSave.user = { uid: 't' }; CloudSave.ready = true;
-      CloudSave.fb = { db: 0, fsM: { doc: () => 0, serverTimestamp: () => 0, setDoc: async (_d, data) => { const n = Object.keys(data.cleared).length; await new Promise(r => setTimeout(r, 300)); calls.push(n); } } };
+      CloudSave.fb = { db: 0, fsM: { doc: () => 0, serverTimestamp: () => 0, runTransaction: async (_, fn) => {
+        const out = await fn({ get: async () => ({exists: () => false}), set: (_, data) => calls.push(Object.keys(data.cleared).length) });
+        await new Promise(r => setTimeout(r, 300)); return out;
+      } } };
       app.clearedRegions = { 'seoul-gwanghwamun': true }; CloudSave.markDirty(); const w = CloudSave._write();
       await new Promise(r => setTimeout(r, 50));
       app.clearedRegions['tokyo-minato'] = true; CloudSave.markDirty();
       await w; await new Promise(r => setTimeout(r, 2500));
       const afterRace = { calls: calls.slice(), state: CloudSave.state };
-      CloudSave.fb.fsM.setDoc = async () => { throw new Error('offline'); };
+      CloudSave.fb.fsM.runTransaction = async () => { throw new Error('offline'); };
       CloudSave.markDirty(); await CloudSave._write();
       const afterFail = { state: CloudSave.state, retryIn: CloudSave.dueT - performance.now() };
       CloudSave.user = null;
@@ -133,11 +136,16 @@ with sync_playwright() as p:
     # sign-in while the progress changes, flush on close, and a new tour+ replacing the cloud copy
     cloud2 = json.loads(pg.evaluate("""(async () => {
       let store = null; const toasts = [];
-      const mergeSet = (data, opts) => { if (opts && opts.merge && store) { const m = Object.assign({}, store); Object.keys(data).forEach((k) => { m[k] = (data[k] && typeof data[k] === 'object' && !Array.isArray(data[k]) && store[k] && typeof store[k] === 'object') ? Object.assign({}, store[k], data[k]) : data[k]; }); store = m; } else store = JSON.parse(JSON.stringify(data)); };
       CloudSave._toast = (m) => toasts.push([m, store ? Object.keys(store.cleared || {}).length : -1]);
       CloudSave.ready = true; CloudSave.seq = 0; CloudSave.savedSeq = 0; CloudSave.pending = false;
-      CloudSave.fb = { db: 0, fsM: { doc: () => 0, serverTimestamp: () => 0, getDoc: async () => ({ exists: () => false }),
-        setDoc: async (_d, data, opts) => { const snap = JSON.parse(JSON.stringify(data)); await new Promise(r => setTimeout(r, 300)); mergeSet(snap, opts); } } };
+      CloudSave.fb = { db: 0, fsM: { doc: () => 0, serverTimestamp: () => 0, runTransaction: async (_, fn) => {
+        let next;
+        const out = await fn({ get: async () => ({ exists: () => !!store, data: () => store }),
+          set: (_, data) => { next = JSON.parse(JSON.stringify(data)); } });
+        await new Promise(r => setTimeout(r, 300));
+        if (next) store = next;
+        return out;
+      } } };
       app.clearedRegions = { 'seoul-gwanghwamun': true };
       const login = CloudSave._onUser({ uid: 't' });
       await new Promise(r => setTimeout(r, 120));

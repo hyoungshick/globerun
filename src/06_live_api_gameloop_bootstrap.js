@@ -102,6 +102,9 @@
       if (savedLang === 'en' || savedLang === 'ko') app.lang = savedLang;
     } catch (e) {}
 
+    // Pin this tab's tour ID. A newer tour in a second tab must not re-label this tab's old progress.
+    CloudSave.newGameAt = CloudSave._localNewGame();
+
     function savePbRecords(fromCloud) {
       if (!fromCloud && typeof CloudSave !== 'undefined') CloudSave.markDirty();
       try {
@@ -115,6 +118,23 @@
     // New game: clears the tour (cities, stars, parts, bonus stages, story) but keeps best times,
     // training best, settings and the controls already learned. Also used after the ending.
     // The time stamp travels with the cloud save so an older cloud copy cannot bring the old tour back.
+    // The tour a save belongs to (its NEW GAME time). A run remembers the tour it started in; if
+    // another device starts a new tour meanwhile, that run counts for nothing (BUG-20).
+    function currentTourId() {
+      return (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null) ? CloudSave.newGameAt : (parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0);
+    }
+    function staleRun() { return app.runTour != null && app.runTour !== currentTourId(); }
+    const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'stageClear'];
+    function abandonStaleRun() {
+      app.finalJustWon = false; app.pendingWinPoster = null; app.justCompletedAllRegions = false;
+      if (!RUN_MODES.includes(app.mode) && !BonusRunner.active) return;
+      const sfm = document.getElementById('stageFinishModal'); if (sfm) sfm.classList.add('hidden');
+      returnToEarthGlobe();
+      setTimeout(() => CloudSave._toast(app.lang === 'en'
+        ? '🌏 A new world tour was started on another device. This run was not counted.'
+        : '🌏 다른 기기에서 새 세계 일주를 시작해서 이번 판은 기록되지 않았어요.'), 600);
+    }
+
     function resetProgressForNewGame() {
       const now = Date.now();
       try {
@@ -650,7 +670,33 @@
     // =========================================================================
     // 9C. MISSION COMPLETE HIGHLIGHT REPLAY -> 3-STAR RESULT POSTER!
     // =========================================================================
+    const DrivingInput = {
+      held: new Set(), pointers: new Map(),
+      bindings: { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'] },
+      direction(code, down) {
+        for (const [action, keys] of Object.entries(this.bindings)) {
+          if (!keys.includes(code)) continue;
+          if (down) this.held.add(code); else this.held.delete(code);
+          const pressed = keys.some(key => this.held.has(key));
+          if (pressed && !app.keys[action] && (action === 'left' || action === 'right')) MountSkills.noteSteerPress(action);
+          app.keys[action] = pressed;
+          return;
+        }
+      },
+      reset() {
+        this.held.clear(); this.pointers.clear();
+        for (const states of [app.keys, app.touch]) for (const key of Object.keys(states)) states[key] = false;
+        for (const id of ['mLeftBtn', 'mRightBtn', 'mJumpBtn']) {
+          const el = document.getElementById(id); if (el) el.classList.remove('pressed');
+        }
+        MountSkills._lastSide = null; MountSkills._lastSideAt = -1e9;
+        PhysicsArena.lastSpaceTapMs = -9999; PhysicsArena.secondPressArmed = false;
+        PhysicsArena.secondPressHoldSec = 0; PhysicsArena.holdDashActive = false;
+      }
+    };
+
     function openOptionsModal() {
+      DrivingInput.reset();
       SoundStudio.playUiTick();
       if (app.mode === 'driving') app.paused = true;
       document.getElementById('optBgmToggleBtn').textContent = SoundStudio.bgmOn ? 'ON' : 'OFF';
@@ -665,6 +711,20 @@
       { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
       document.getElementById('optionsModal').classList.remove('hidden');
+    }
+
+    // Yes/no card for an action that cannot be undone. Cancel, a tap outside and closing it do nothing.
+    function askConfirm(o, onYes) {
+      let el = document.getElementById('confirmCard');
+      if (!el) { el = document.createElement('div'); el.id = 'confirmCard'; document.body.appendChild(el); }
+      el.innerHTML = `<div class="er-card" role="alertdialog" aria-modal="true"><b>${o.title}</b><p>${o.body}</p>`
+        + `<div class="er-actions"><button type="button" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100" data-c-no>${o.no}</button>`
+        + `<button type="button" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm" data-c-yes>${o.yes}</button></div></div>`;
+      el.classList.remove('hidden');
+      const close = () => { el.classList.add('hidden'); el.innerHTML = ''; };
+      el.querySelector('[data-c-no]').addEventListener('click', () => { SoundStudio.playUiTick(); close(); });
+      el.onclick = (e) => { if (e.target === el) close(); };
+      el.querySelector('[data-c-yes]').addEventListener('click', () => { close(); onYes(); });
     }
 
     function closeOptionsModal() {
@@ -938,10 +998,10 @@
       if (app.justCompletedAllRegions || (app.activeCity && app.activeCity.isFinal)) {
         app.justCompletedAllRegions = false;
         // The final battle ends the tour; clearing the last regular city leads to it instead.
-        if (app.activeCity && app.activeCity.isFinal && !SpecialStages.state.finalBeaten) {
-          // endingSeen stays false until the credits start: quit half-way and it is offered again.
-          SpecialStages.state.finalBeaten = true; SpecialStages.state.endingSeen = false; SpecialStages.save();
-          GameMode.onTourCleared();
+        if (app.activeCity && app.activeCity.isFinal && app.finalJustWon) {
+          // The win was saved at the takedown; endingSeen stays false until the credits start, so
+          // quitting half-way offers the ending again.
+          app.finalJustWon = false;
           Trophies.checkState();
           playFullEnding();
           return;
@@ -969,6 +1029,7 @@
       if (typeof RamCombo !== 'undefined') { RamCombo.reset(); const cp = document.getElementById('comboPrompt'); if (cp) cp.classList.add('hidden'); }
       if (PhysicsArena.grind) PhysicsArena.grind = null;
       if (TrainingRun.active) { if (TrainingRun.monsterLive) TrainingRun.onDummyDown(); return; }
+      if (staleRun()) { abandonStaleRun(); return; }
       const d = I18N[app.lang] || I18N.ko;
       SoundStudio.updateTensionTempo(60, false);
       PhysicsArena.hitStopTimer = 0;
@@ -1096,6 +1157,14 @@
         replay: (wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal) || (!!app.activeCity.isFinal && SpecialStages.state.finalBeaten),
         starsGained: Math.max(0, stars - starsBefore)
       };
+      // The final counts the moment it falls, not after the replay: quit during the takedown and
+      // the game reopens with the ending to watch, not the battle to fight again (BUG-19).
+      if (app.activeCity.isFinal && !SpecialStages.state.finalBeaten) {
+        SpecialStages.state.finalBeaten = true; SpecialStages.state.endingSeen = false; SpecialStages.save();
+        GameMode.onTourCleared();
+        app.finalJustWon = true;
+        if (typeof CloudSave !== 'undefined') { CloudSave.markDirty(); CloudSave.flush && CloudSave.flush(); }
+      }
 
       // Launch 4-Act Matrix Bullet-Time Highlight Finale (5.65s): Pre-Impact Charge -> 300-deg Bullet-Time Freeze -> 50-Part Shatter -> MISSION COMPLETE!
       app.takedownCamElapsed = 0;
@@ -1423,11 +1492,15 @@
     }
 
     function pendingSpecialCity() {
+      // the Titan escape comes before the final, however the 15 cities were gathered
+      const must = SpecialStages.mandatory();
+      if (must) return must;
       if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) return FINAL_CITY;
-      return SpecialStages.mandatory();
+      return null;
     }
 
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
+      if (app.cityLoading) return;   // the city being loaded stays the one picked
       // Only the Titan escape is forced. With the final waiting, conquered cities can still be
       // replayed first (for stars), and the final has its own chip to come back to.
       const must = SpecialStages.mandatory();
@@ -1608,7 +1681,22 @@
       }
     }
 
-    async function launchDiveIntoCity() {
+    // One city load at a time: a second START (or a city tap) while a city is loading does nothing,
+    // and START is disabled until the load ends, whether it worked or not.
+    let cityLoadRun = null;
+    function launchDiveIntoCity() {
+      if (cityLoadRun) return cityLoadRun;
+      const btn = document.getElementById('launchOpenWorldBtn');
+      app.cityLoading = true; if (btn) btn.disabled = true;
+      cityLoadRun = (async () => {
+        try { await loadAndDiveIntoCity(); }
+        finally { cityLoadRun = null; app.cityLoading = false; if (btn) btn.disabled = false; }
+      })();
+      return cityLoadRun;
+    }
+
+    async function loadAndDiveIntoCity() {
+      app.runTour = currentTourId();   // the tour this run belongs to (BUG-20)
       if (app.activeCity && app.activeCity.forceWeather) syncLiveCityWeatherAndTime(app.activeCity, true);
       StageFlow.abort();
       BonusRunner.abort();
@@ -2680,6 +2768,8 @@
 
     function tick(nowMs) {
       requestAnimationFrame(tick);
+      // Do not tick physics, timers or the renderer while the WebGL context is lost.
+      if (GfxTrouble.lost) return;
       PerfHUD.beginTick(nowMs);
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
       // The clock only counts what was played: a longer gap (paused, tab hidden, app in the
@@ -4150,6 +4240,24 @@
 
     // Shown when the 3D graphics cannot start, or stop while playing.
     const GfxTrouble = {
+      lost: false,
+      onLost(e) {
+        e.preventDefault();
+        if (this.lost) return;
+        this.lost = true;
+        DrivingInput.reset();
+        this.show('lost');
+      },
+      onRestored() {
+        if (!this.lost) return;
+        const now = performance.now();
+        app.stageStartMs += Math.max(0, now - lastFrameMs);
+        lastFrameMs = now;
+        this.lost = false;
+        this.hide();
+        // Resume only when the player is ready. Preserve an existing pause.
+        if (app.mode === 'driving' && !app.paused) openOptionsModal();
+      },
       show(kind) {
         const en = app.lang === 'en' || (!localStorage.getItem('globerun_lang_v6') && !/^ko/i.test(navigator.language || 'ko'));
         let el = document.getElementById('gfxTrouble');
@@ -4188,8 +4296,8 @@
         try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false }); }
         catch (err2) { GfxTrouble.show('start'); return; }
       }
-      renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); GfxTrouble.show('lost'); });
-      renderer.domElement.addEventListener('webglcontextrestored', () => GfxTrouble.hide());
+      renderer.domElement.addEventListener('webglcontextlost', (e) => GfxTrouble.onLost(e));
+      renderer.domElement.addEventListener('webglcontextrestored', () => GfxTrouble.onRestored());
       renderer.setSize(container.clientWidth, container.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = true;
@@ -4333,21 +4441,21 @@
       {
         const ng = document.getElementById('optNewGameBtn');
         if (ng) {
-          let armed = 0;
-          const label = () => { ng.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; };
-          label();
+          ng.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시';
+          // Erasing the tour takes its own yes on a card that says what goes; nothing is armed
+          // on the button, so closing and reopening the settings cannot leave a one-tap reset.
           ng.addEventListener('click', () => {
             const en = app.lang === 'en';
-            if (!armed || performance.now() - armed > 4000) {
-              armed = performance.now();
-              ng.textContent = en ? 'Tap again to reset' : '한 번 더 누르면 초기화';
-              setTimeout(() => { if (armed && performance.now() - armed >= 3900) { armed = 0; label(); } }, 4000);
-              return;
-            }
-            armed = 0;
-            resetProgressForNewGame();
-            setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
-            setTimeout(() => location.reload(), 1200);
+            askConfirm({
+              title: en ? 'Start over?' : '처음부터 다시 할까요?',
+              body: en ? 'Your conquered cities, stars, parts and story progress will be erased. Trophies and best times stay.'
+                       : '정복한 도시와 별, 부품, 스토리 진행이 모두 지워져요. 업적과 최고 기록은 남아요.',
+              yes: en ? 'START OVER' : '처음부터 다시', no: en ? 'CANCEL' : '취소',
+            }, () => {
+              resetProgressForNewGame();
+              setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
+              setTimeout(() => location.reload(), 1200);
+            });
           });
         }
       }
@@ -4478,19 +4586,18 @@
       });
       document.getElementById('modalGlobeBtn').addEventListener('click', returnToEarthGlobe);
 
+      window.addEventListener('blur', () => DrivingInput.reset());
+      document.addEventListener('visibilitychange', () => { if (document.hidden) DrivingInput.reset(); });
       window.addEventListener('keydown', (e) => {
+        if (GfxTrouble.lost) return;
         if (document.activeElement && document.activeElement.tagName === 'INPUT') {
           return;
         }
         SoundStudio.unlock();
         const c = e.code;
         if (app.mode === 'mountPick') { if (!e.repeat) MountPick.onKey(c); e.preventDefault(); return; }
-        if (c === 'ArrowUp' || c === 'KeyW') app.keys.up = true;
-        if (c === 'ArrowDown' || c === 'KeyS') app.keys.down = true;
-        if ((c === 'ArrowLeft' || c === 'KeyA') && !e.repeat) MountSkills.noteSteerPress('left');
-        if ((c === 'ArrowRight' || c === 'KeyD') && !e.repeat) MountSkills.noteSteerPress('right');
-        if (c === 'ArrowLeft' || c === 'KeyA') app.keys.left = true;
-        if (c === 'ArrowRight' || c === 'KeyD') app.keys.right = true;
+        if (app.paused && c !== 'Escape') return;
+        DrivingInput.direction(c, true);
         if (c === 'Space') {
           e.preventDefault();
           if (!e.repeat && !app.paused) PhysicsArena.handleSpaceDown();
@@ -4512,10 +4619,7 @@
 
       window.addEventListener('keyup', (e) => {
         const c = e.code;
-        if (c === 'ArrowUp' || c === 'KeyW') app.keys.up = false;
-        if (c === 'ArrowDown' || c === 'KeyS') app.keys.down = false;
-        if (c === 'ArrowLeft' || c === 'KeyA') app.keys.left = false;
-        if (c === 'ArrowRight' || c === 'KeyD') app.keys.right = false;
+        DrivingInput.direction(c, false);
         if (c === 'Space') {
           app.keys.space = false;
           PhysicsArena.handleSpaceUp();
@@ -4537,7 +4641,7 @@
         const lb = document.getElementById('mLeftBtn'), rb = document.getElementById('mRightBtn');
         if (!lb || !rb) return;
         const row = lb.parentElement;
-        const ptrs = new Map();
+        const ptrs = DrivingInput.pointers;
         const zoneAt = (x) => {
           const a = lb.getBoundingClientRect(), b = rb.getBoundingClientRect();
           const mid = (a.right + b.left) / 2;
@@ -4617,6 +4721,7 @@
         });
         App.addListener('appStateChange', (st) => {
           if (!st.isActive) {
+            DrivingInput.reset();
             if (app.mode === 'driving' && !app.paused) openOptionsModal();
             if (SoundStudio.ctx) SoundStudio.ctx.suspend().catch(() => {});
           } else if (SoundStudio.ctx && !SoundStudio.muted) SoundStudio.ctx.resume().catch(() => {});

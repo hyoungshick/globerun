@@ -688,7 +688,8 @@ What changed:
 
 - **No composer.** When post-processing cannot start, the game draws directly. Code that needs the scene uses `RenderFX.liveScene()`, never `RenderFX.composer.passes[0].scene`.
 - **Fog has one owner.** `updateDynamicSunAndSky` sets the fog every update. The final duel's fog comes from `FinalDuel.fog` (so the last blow thins that value, not the scene's). A city event or a desert sandstorm that puts in its own fog marks it `.owned`; while you drive, the sky leaves an owned fog alone and only hands a city event its base density. Once the run is over (win cut, replay, result) the sky sets the fog again, and a sandstorm still blowing when the chase ends stops (`tools/qa/sweep_fixes.py`).
-- **Cloud save.** Each change bumps `seq`; `savedSeq` is the newest change the cloud holds. "Synced" (badge and sign-in toast) needs `savedSeq >= seq`. `markDirty` sets `pending` and a due time; `update` writes when due; `flush` writes until the latest change is up or about 4 s pass. The whole save is written each time (no `merge`), so a new tour's empty maps replace the old tour's stars and cities in the cloud.
+- **Cloud save.** Every write reads the player document inside a Firestore transaction. A different `revision` returns the remote save for a local merge outside the retryable callback. The next transaction rechecks that revision before replacing the document. Legacy saves start at revision zero. The newest `newGameAt` owns the tour. Records and trophies survive a reset.
+- **Waiting for saves.** Local changes increment `seq`. The badge shows a completed sync only after `savedSeq` catches up and no write is pending. A failed read leaves the save pending. A flush normally waits up to four seconds, including any in-flight transaction. A late commit can still finish. Signing out waits for confirmation that the changes reached the server.
 - **Cleared difficulty** is saved in the mode state (`GameMode.lastClear`), so a resumed or replayed ending names it.
 - **Bonus results** name `nextStopAfterWin()` (the same stop as the NEXT button and the auto flight) and keep 0 stars as 0 (`??`, not `||`).
 
@@ -697,3 +698,17 @@ What changed:
 - **Trophy pop-ups** wait while the ending story or joyride (or any story scene) plays and show once it is over, so "Round the World" lands on the journey recap, not on the art.
 - **Stale QA scripts.** `flow.py` and `mobile_flow.py` now pick the difficulty when a new tour asks for it; `mobile_flow.py` opens the training ground from the lobby button (the first START no longer goes there).
 - **Sweep coverage** used for this round: every script in `tools/qa` on phone, tablet and PC; every city played in a row (dive, chase, win, result, back to the globe) with and without the post-processing composer, checking page errors and JS heap and GPU object counts after each city; the final through the whole ending in English with no composer; the cloud payload checked against Firestore's rules (no `undefined`, no nested arrays) for a fresh start, a full tour, NEW TOUR+ and a new game.
+
+
+## Save and driving regressions
+
+Run `node --test tools/qa/save_and_controls.cjs` for the in-memory two-device tests, delayed saves, ending difficulty, final ram direction, keyboard and graphics interruption checks. These tests require no Firebase account. For the rendered game, run `tools/qa/review_fixes2.py` and `tools/qa/state_flow.py` against a local build.
+
+## Third review, December 2026 (`tools/qa/review_fixes3.py`, tour checks in `save_and_controls.cjs`)
+
+- **NEW GAME** opens a yes/no card (`askConfirm`) that says what is erased (cities, stars, parts, story) and what stays (trophies, best times). Nothing is armed on the settings button, so closing and reopening the settings cannot leave a one-tap reset; cancel and a tap outside do nothing.
+- **The final counts at the takedown.** `onBossBustedVictory` saves `finalBeaten`, `endingSeen: false` and the cleared difficulty, marks the cloud save dirty and flushes, and sets `app.finalJustWon`. The replay then plays the ending only for that flag. Quit during the 5.65 s takedown and the game reopens with the ending offered (`EndingResume`), not the battle.
+- **A run belongs to a tour.** `loadAndDiveIntoCity` records `app.runTour = currentTourId()` (the tour's NEW GAME time). When a sync brings a newer tour from another device, `abandonStaleRun()` returns the old run to the globe with a short message and drops its win; `onBossBustedVictory` also refuses a stale run.
+- **One city load at a time.** `launchDiveIntoCity` is single-flight: a second call returns the same load, START is disabled while it runs and re-enabled whatever happens, and city taps on the globe are ignored meanwhile (`app.cityLoading`).
+- **Last blow, who lands it.** `FinalDuel.canFinishRam(ux, uz, t)` always needs the player driving forward (never parked or reversing). For the first 8 s it also needs pointing at the car and closing on it; after 8 s either one is enough, and after 16 s any forward run near it lands, so the held clock cannot leave the fight running for ever (`sim.py` had runs circling the car with no end).
+- **Titan escape before the final.** `SpecialStages.mandatory()` asks for the escape from 11 cities on, also with all 15 (two devices' cities merged can skip past 14), unless the final is already beaten. `pickNext`, `pendingSpecialCity` and the lobby START check it before the final.

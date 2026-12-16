@@ -1110,14 +1110,15 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
+        if (app.cityLoading) return;   // START again while a city loads does nothing
+        // The Titan escape blocks the tour (and the final) until it is cleared.
+        const must = SpecialStages.mandatory();
+        if (must) { app.activeCity = must; await launchDiveIntoCity(); return; }
         // With every city conquered the final is what START launches, unless the player picked a
         // conquered city to replay first.
         if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten && !(app.activeCity && GLOBE_CITIES.indexOf(app.activeCity) >= 0 && app._replayPick === app.activeCity.id)) {
           app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
         }
-        // The Titan escape blocks the tour until it is cleared.
-        const must = SpecialStages.mandatory();
-        if (must) { app.activeCity = must; await launchDiveIntoCity(); return; }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
         // A new tour starts by choosing the difficulty.

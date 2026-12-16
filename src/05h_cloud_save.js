@@ -12,6 +12,8 @@
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
       fb: null, user: null, ready: false, state: 'off', seq: 0, savedSeq: 0, pending: false, dueT: 0, writing: false, lastErr: '',
 
+      session: 0, revision: null,
+
       configured() {
         const c = window.GLOBERUN_FIREBASE;
         return !!(c && c.apiKey && c.projectId && c.authDomain);
@@ -62,8 +64,14 @@
 
       async signOut() {
         if (!this.ready) return;
-        await this.flush();
-        try { await this.fb.authM.signOut(this.fb.auth); } catch (e) {}
+        const session = this.session;
+        const saved = await this.flush();
+        if (this.session !== session) return;
+        if (!saved || !this.synced()) {
+          this._toast(app.lang === 'en' ? 'Not signed out. Progress is saved on this device. Reconnect and try again.' : '기기에만 저장되어 로그아웃하지 않았어요. 연결을 확인하고 다시 시도해 주세요.');
+          return;
+        }
+        try { await this.fb.authM.signOut(this.fb.auth); } catch (e) { this._fail(e); }
       },
 
       _fail(e) {
@@ -73,25 +81,19 @@
       },
 
       async _onUser(u) {
+        const session = ++this.session;
         this.user = u || null;
+        this.revision = null;
+        this.seq = this.savedSeq = 0;
+        this.writing = false; this._inflight = null;
+        this.pending = !!u; this.dueT = 0; this.lastErr = '';
         this.state = u ? 'syncing' : 'out';
         this._ui();
         if (!u) return;
-        try {
-          const { fsM, db } = this.fb;
-          const ref = fsM.doc(db, 'players', u.uid);
-          const snap = await fsM.getDoc(ref);
-          if (snap.exists()) this._merge(snap.data());
-          // the badge and the toast say synced only once the cloud holds the latest change
-          this.pending = true;
-          if (!(await this._saveLatest(8000))) { this._ui(); return; }
-          this.state = 'synced';
+        // The initial read and every retry go through the same transaction.
+        if (await this._saveLatest(8000) && session === this.session && this.synced()) {
           this._toast(app.lang === 'en' ? `☁️ Progress synced (${countClearedWorldRegions()} cities)` : `☁️ 진행 상황 동기화 완료 (${countClearedWorldRegions()}개 도시)`);
-        } catch (e) {
-          this.state = 'error'; this.lastErr = String(e && (e.code || e.message) || e);
-          console.warn('[CloudSave] sync failed', e);
         }
-        this._ui();
       },
 
       // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
@@ -100,7 +102,7 @@
       _merge(d) {
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
-        const cRun = d.newGameAt || 0, lRun = this._localNewGame();
+        const cRun = d.newGameAt || 0, lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
         if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
         if (cRun < lRun) d = { records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
@@ -108,6 +110,8 @@
           resetProgressForNewGame();
           try { localStorage.setItem('globerun_newgame_at', String(cRun)); } catch (e) {}
           this.newGameAt = cRun;
+          // a run started in the old tour ends here, uncounted
+          if (typeof abandonStaleRun === 'function') setTimeout(() => abandonStaleRun(), 0);
         }
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
@@ -169,7 +173,7 @@
           story: (typeof Story !== 'undefined') ? (Story._load(), Story.seenMap) : {},
           lockedNext: app.lockedNextCityId || null,
           training,
-          newGameAt: this.newGameAt || this._localNewGame(),
+          newGameAt: this.newGameAt ?? this._localNewGame(),
           lang: app.lang,
           mount: app.mountId,
           name: (this.user && this.user.displayName) || '',
@@ -180,49 +184,78 @@
       // Every change bumps seq; savedSeq is the newest change the cloud is known to hold. Synced
       // means savedSeq has caught up with seq, so a change made during a write is never reported
       // as saved. One write at a time; a failed write is tried again after a pause.
-      synced() { return this.savedSeq >= this.seq && !this.pending; },
+      synced() { return !this.writing && !this.pending && this.savedSeq >= this.seq; },
 
-      // The whole save goes up each time (no merge), so a new tour's empty maps replace the old
-      // tour's stars and cities in the cloud instead of leaving them behind.
-      async _write() {
-        if (!this.user || !this.ready) return false;
-        if (this.writing) { this.pending = true; return this._inflight; }
-        this.writing = true; this.pending = false;
-        const seq = this.seq;
+      // Never modify the live game in a transaction callback: Firestore may replay it.
+      // Return an unfamiliar revision without writing, merge it once locally, then
+      // recheck the revision before committing. Legacy documents start at revision 0.
+      async _commit(session) {
+        const { fsM, db } = this.fb;
+        const ref = fsM.doc(db, 'players', this.user.uid);
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const result = await fsM.runTransaction(db, async (tx) => {
+            const snap = await tx.get(ref);
+            if (session !== this.session) throw new Error('session_changed');
+            const remote = snap.exists() ? snap.data() : null;
+            const revision = remote ? (remote.revision || 0) : 0;
+            if (remote && revision !== this.revision) return { remote, revision };
+            // tx.set takes a snapshot now. Changes during commit still bump seq.
+            tx.set(ref, { ...this._payload(), revision: revision + 1 });
+            return { seq: this.seq, revision: revision + 1 };
+          });
+          if (session !== this.session) throw new Error('session_changed');
+          if (result.remote) this._merge(result.remote);
+          this.revision = result.revision;
+          if (!result.remote) return result.seq;
+        }
+        throw new Error('save_conflict');
+      },
+
+      _write() {
+        if (!this.user || !this.ready) return Promise.resolve(false);
+        if (this.writing) return this._inflight;
+        const session = this.session;
+        this.writing = true; this.pending = false; this.state = 'syncing';
+        this._ui();
         this._inflight = (async () => {
-          let ok = false;
           try {
-            const { fsM, db } = this.fb;
-            await fsM.setDoc(fsM.doc(db, 'players', this.user.uid), this._payload());
-            ok = true;
+            const seq = await this._commit(session);
+            if (session !== this.session) return false;
+            this.savedSeq = seq; this.lastErr = '';
+            this.pending = this.seq > seq; this.dueT = performance.now();
+            this.state = this.pending ? 'syncing' : 'synced';
+            return true;
           } catch (e) {
+            if (session !== this.session) return false;
             this.lastErr = String(e && (e.code || e.message) || e);
+            this.pending = true; this.dueT = performance.now() + 8000; this.state = 'error';
+            return false;
+          } finally {
+            if (session === this.session) { this.writing = false; this._ui(); }
           }
-          this.writing = false;
-          if (ok) this.savedSeq = Math.max(this.savedSeq, seq);
-          if (!ok) { this.pending = true; this.dueT = performance.now() + 8000; this.state = 'error'; }
-          else if (this.savedSeq < this.seq || this.pending) { this.pending = true; this.dueT = performance.now(); this.state = 'syncing'; }
-          else this.state = 'synced';
-          this._ui();
-          return ok;
         })();
         return this._inflight;
       },
 
-      // Writes until the cloud holds the latest change, a write fails, or time runs out.
+      // Bound the caller's wait, including time spent in an existing request.
+      // A slow transaction can still commit. Keep it single-flight until it settles.
       async _saveLatest(ms) {
-        const end = performance.now() + (ms || 6000);
-        while (performance.now() < end) {
-          if (this.writing) { await this._inflight; continue; }
-          if (this.synced()) return true;
-          if (!(await this._write())) return false;
-        }
-        return this.synced();
+        const session = this.session;
+        let timer;
+        const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(false), ms); });
+        try {
+          while (session === this.session && this.user && this.ready) {
+            if (this.synced()) return true;
+            if (!(await Promise.race([this._write(), timeout]))) return false;
+          }
+          return false;
+        } finally { clearTimeout(timer); }
       },
 
       markDirty() {
         if (!this.user) return;
         this.seq++; this.pending = true;
+        if (this.state === 'synced') { this.state = 'syncing'; this._ui(); }
         this.dueT = performance.now() + 1500;   // changes close together go up as one write
       },
 

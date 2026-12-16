@@ -53,7 +53,7 @@ with sync_playwright() as p:
     pg.evaluate("if(MountPick.active)MountPick.confirm()")
     pg.wait_for_function("app.mode==='driving' && FinalDuel.b", timeout=180000)
     checks['final_runs_without_composer'] = pg.evaluate("RenderFX.composer === null && !!RenderFX.liveScene().fog")
-    pg.evaluate("FinalDuel.breakHit={ux:0,uz:1}; FinalDuel.form=2; FinalDuel.pool=FinalDuel._hp(1); FinalDuel._beginBreak()")
+    pg.evaluate("FinalDuel.breakHit={ux:0,uz:1}; FinalDuel.form=2; world.boss.maxHp=FinalDuel.pool=FinalDuel._hp(1); FinalDuel._beginBreak()")
     pg.wait_for_function("FinalDuel.car && !FinalDuel.breaking", timeout=90000)
     pg.wait_for_timeout(600)
     # the last blow starts at the same share of the real health, here on easy with the ease on
@@ -74,8 +74,16 @@ with sync_playwright() as p:
     fog = json.loads(pg.evaluate("""(() => { FinalDuel.fog.d = 0.0013; updateDynamicSunAndSky();
         return JSON.stringify({ d: RenderFX.liveScene().fog.density }); })()"""))
     checks['duel_fog_kept'] = abs(fog['d'] - 0.0013) < 1e-6
-    # a ram ends it
-    pg.evaluate("FinalDuel._lastRam = true; world.boss.hp = 0; FinalDuel._lastRam = false")
+    # Drive the same approach test as gameplay, including the late assist.
+    checks['cannot_reverse_to_win'] = pg.evaluate("""() => {
+        const b = world.boss;
+        b.x = app.px; b.z = app.pz + 6; app.heading = 0;
+        FinalDuel.last.t = 9; app.speed = PhysicsArena.vz = -4; PhysicsArena.vx = 0;
+        FinalDuel._lastUpdate(b, 0);
+        const blocked = b.hp > 0 && app.mode === 'driving';
+        app.speed = PhysicsArena.vz = 12; FinalDuel._lastUpdate(b, 0);
+        return blocked;
+    }""")
     pg.wait_for_timeout(800)
     checks['ram_ends_it'] = pg.evaluate("app.mode !== 'driving' && FinalDuel.pool === 0")
 
