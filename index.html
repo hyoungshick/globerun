@@ -10391,11 +10391,12 @@
           mat.customProgramCacheKey = () => 'fxPoolAlpha';
         }
         const im = new THREE.InstancedMesh(geo, mat, n);
+        const items = [], white = new THREE.Color(0xffffff);
+        // the colour buffer is sized from im.count when it is first made, so fill it before count drops to 0
+        for (let i = 0; i < n; i++) im.setColorAt(i, white);
         im.frustumCulled = false; im.count = 0; im.visible = false;
         if (order) im.renderOrder = order;
-        const items = [], white = new THREE.Color(0xffffff);
         for (let i = 0; i < n; i++) {
-          im.setColorAt(i, white);
           const o = new THREE.Object3D(); o.visible = false;
           o.material = { color: new THREE.Color(hex), opacity: alpha ? 0 : 1 };
           items.push(o);
