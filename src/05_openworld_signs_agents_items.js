@@ -564,6 +564,7 @@
         defeated: false,
         flyVy: 0
       };
+      try { CrumpleEngine.prepare(bossMesh); } catch (e) {}   // dent tables built now, not on the first ram
 
       BossLife.attach(world.boss);
       spawnVillainRampageDemoActors(parentGroup, e);
@@ -2272,6 +2273,7 @@
       world.cloudGroups = []; world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
       LiveAtmosphere.resetCity();
       world.placeSprites = []; world.gpsPathPoints = [];
+      if (typeof FloraLOD !== 'undefined') FloraLOD.reset();
       world.startEdgeRef = null; world.asphaltMaterial = null; world._crosswalkMat = null;
 
       mapRotRad = ((city && city.mapRotDeg) || 0) * Math.PI / 180;

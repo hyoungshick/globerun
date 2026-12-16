@@ -6885,6 +6885,7 @@
         // City-kit trees (Astra): sculpted trunks and crowns, a few variants per kind, and a bush in
         // place of every fifth street tree. One instanced mesh per variant per map square.
         if (typeof CityKit !== 'undefined' && CityKit.has('tree_round_a')) {
+          FloraLOD.reset();
           const MIX = {
             manicured_avenue: [['tree_round_a', 1, 1], ['tree_round_b', 1, 1], ['tree_tall', 0.35, 1]],
             pine_tree: [['tree_pine_a', 1, 1], ['tree_pine_b', 1, 1]],
@@ -6918,15 +6919,26 @@
               Object.keys(model.geo.attributes).forEach((n) => g.setAttribute(n, model.geo.attributes[n]));
               g.boundingSphere = sphere.clone();
               const im = new THREE.InstancedMesh(g, model.mat, cl.length);
+              const lod = [];
               cl.forEach((t, idx) => {
                 dm.position.set(t.x - cx, 0, t.z - cz); dm.rotation.set(0, t.yaw, 0); dm.scale.set(t.s, t.s * t.squash, t.s);
                 dm.updateMatrix(); im.setMatrixAt(idx, dm.matrix);
+                lod.push({ m: dm.matrix.clone(), wx: t.x, wz: t.z });
               });
               im.instanceMatrix.needsUpdate = true;
               im.position.set(cx, 0, cz);
               im.castShadow = true; im.receiveShadow = true; im.frustumCulled = true;
               im.userData.floraChunk = true;
               parentGroup.add(im);
+              // the light stand-in drawn for the trees of this chunk that are far from the camera
+              const pg = FloraLOD.proxyGeo(kind), pgc = new THREE.BufferGeometry();
+              Object.keys(pg.attributes).forEach((n) => pgc.setAttribute(n, pg.attributes[n]));
+              pgc.boundingSphere = sphere.clone();
+              const px = new THREE.InstancedMesh(pgc, FloraLOD._proxyMat, cl.length);
+              px.position.set(cx, 0, cz); px.count = 0; px.visible = false; px.receiveShadow = true; px.frustumCulled = true;
+              px.userData.floraChunk = true;
+              parentGroup.add(px);
+              FloraLOD.add(im, px, lod);
             });
           });
           return;
@@ -8276,6 +8288,105 @@
         return inn;
       }
     };
+
+    // ---------------------------------------------------------------------------------------
+    // FloraLOD: the kit trees are about 500 triangles each. Only those near the camera are drawn
+    // as the kit model; the rest are drawn as a light stand-in of about 100 triangles (a crown
+    // and a trunk in the model's own colours), which reads the same at that distance. Each
+    // instanced chunk of trees has a detail mesh and a stand-in mesh; update() re-sorts the trees
+    // between the two when the camera has moved on a few metres.
+    const FloraLOD = {
+      NEAR: 95, chunks: [], _proxy: {}, _last: null, _t: 0,
+      reset() { this.chunks = []; this._last = null; },
+      // A stand-in for kit model `name`: its crown and trunk as simple shapes, coloured from the
+      // model's own texture where the crown and the trunk are mapped.
+      proxyGeo(name) {
+        if (this._proxy[name]) return this._proxy[name];
+        const m = CityKit.models[name];
+        const tex = m.mat && m.mat.map, img = tex && tex.image;
+        let ctx = null;
+        try { if (img && img.width) { const c = document.createElement('canvas'); c.width = c.height = 64; ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, 64, 64); } } catch (e) { ctx = null; }
+        const data = ctx ? ctx.getImageData(0, 0, 64, 64).data : null;
+        const avg = (g, fb) => {
+          const col = new THREE.Color(fb);
+          if (!data || !g || !g.attributes.uv) return col;
+          const uv = g.attributes.uv; let r = 0, gg = 0, b = 0, n = 0;
+          for (let i = 0; i < uv.count; i += 3) {
+            const u = uv.getX(i) - Math.floor(uv.getX(i)), v = uv.getY(i) - Math.floor(uv.getY(i));
+            const px = Math.min(63, Math.floor(u * 64)), py = Math.min(63, Math.floor((tex.flipY === false ? v : 1 - v) * 64)), k = (py * 64 + px) * 4;
+            r += data[k]; gg += data[k + 1]; b += data[k + 2]; n++;
+          }
+          if (!n) return col;
+          col.setRGB(r / n / 255, gg / n / 255, b / n / 255);
+          if (tex.encoding === THREE.sRGBEncoding) col.convertSRGBToLinear();
+          if (m.mat.color) col.multiply(m.mat.color);
+          return col;
+        };
+        const box = (g) => { g.computeBoundingBox(); return g.boundingBox; };
+        const trunkG = m.parts.trunk, crownG = m.parts.crown || m.geo;
+        const pieces = [];
+        const push = (g, col, topK) => {
+          g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals();
+          const p = g.attributes.position, nrm = g.attributes.normal, cc = new Float32Array(p.count * 3);
+          g.computeBoundingBox(); const y0 = g.boundingBox.min.y, y1 = g.boundingBox.max.y;
+          for (let i = 0; i < p.count; i++) {
+            const t = (p.getY(i) - y0) / Math.max(0.01, y1 - y0), k = topK ? 0.68 + 0.4 * t + 0.1 * Math.max(0, nrm.getY(i)) : 1;
+            cc[i * 3] = col.r * k; cc[i * 3 + 1] = col.g * k; cc[i * 3 + 2] = col.b * k;
+          }
+          g.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+          ['uv'].forEach((a) => g.deleteAttribute && g.attributes[a] && g.deleteAttribute(a));
+          pieces.push(g);
+        };
+        if (trunkG) {
+          const b = box(trunkG), w = Math.max(0.12, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.5), h = b.max.y - b.min.y;
+          push(new THREE.CylinderGeometry(w * 0.7, w, h, 5).translate((b.min.x + b.max.x) / 2, b.min.y + h / 2, (b.min.z + b.max.z) / 2), avg(trunkG, 0x6b4a2f), false);
+        }
+        {
+          const b = box(crownG), sx = (b.max.x - b.min.x) / 2, sy = (b.max.y - b.min.y) / 2, sz = (b.max.z - b.min.z) / 2;
+          const pine = /pine/.test(name), g = pine ? new THREE.ConeGeometry(1, 2, 8) : new THREE.IcosahedronGeometry(1, 1);
+          g.scale(sx * (pine ? 1 : 0.92), sy * (pine ? 1 : 0.92), sz * (pine ? 1 : 0.92)).translate((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+          push(g, avg(crownG, 0x3fbf5a), true);
+        }
+        let n = 0; pieces.forEach((g) => { n += g.attributes.position.count; });
+        const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3);
+        let o = 0;
+        pieces.forEach((g) => { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); C.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; });
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(N, 3)); out.setAttribute('color', new THREE.BufferAttribute(C, 3));
+        this._proxyMat = this._proxyMat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+        return (this._proxy[name] = out);
+      },
+      // detail, proxy: the two instanced meshes of one chunk (same position); list: its trees
+      // with their local matrices and world positions.
+      add(detail, proxy, list) { this.chunks.push({ detail, proxy, list }); this._last = null; },
+      update(cam) {
+        if (!this.chunks.length || !cam) return;
+        const x = cam.position.x, z = cam.position.z, now = performance.now();
+        if (this._last && Math.hypot(x - this._last.x, z - this._last.z) < 6 && now - this._t < 1500) return;
+        this._last = { x, z }; this._t = now;
+        const R2 = this.NEAR * this.NEAR;
+        this.chunks.forEach((c) => {
+          let k = 0, j = 0;
+          for (let i = 0; i < c.list.length; i++) {
+            const t = c.list[i], dx = t.wx - x, dz = t.wz - z;
+            if (dx * dx + dz * dz < R2) c.detail.setMatrixAt(k++, t.m); else c.proxy.setMatrixAt(j++, t.m);
+          }
+          if (k !== c.detail.count || k) { c.detail.count = k; c.detail.instanceMatrix.needsUpdate = true; }
+          if (j !== c.proxy.count || j) { c.proxy.count = j; c.proxy.instanceMatrix.needsUpdate = true; }
+          c.detail.visible = k > 0; c.proxy.visible = j > 0;
+        });
+      }
+    };
+    // Restarts a CSS animation class without forcing a layout (the old remove / read offsetWidth /
+    // add trick made the browser lay out the whole page in the middle of a frame, a hitch on every
+    // ram): the class comes off now and goes back on at the next frame.
+    function restartAnim(el, cls) {
+      if (!el) return;
+      el.classList.remove(cls);
+      if (el._raF) cancelAnimationFrame(el._raF);
+      el._raF = requestAnimationFrame(() => { el._raF = 0; el.classList.add(cls); });
+    }
+
     // =========================================================================
     // 7B. REAL-TIME 3D VEHICLE CRUMPLING (`CrumpleEngine`), OPENING JUMP/BOOST
     //     ACTION PADS, HIGHLIGHT REPLAY RECORDER (`ReplayDirector`) & COMBAT FX!
@@ -8594,6 +8705,99 @@
     const CrumpleEngine = {
       _tmpVec: new THREE.Vector3(),
 
+      // Re-shades only the triangles round the moved vertices and sends only the changed span of
+      // the buffers to the GPU. The vertex-to-triangle table is built once per geometry.
+      // Vertex -> triangle table for an indexed geometry, with scratch space for _reshade. Built
+      // once; prepare() builds it while a stage loads so the first ram does not pay for it.
+      _adj(g) {
+        let A = g.userData.vf;
+        if (A) return A;
+        const idx = g.index.array, nv = g.attributes.position.count, nf = idx.length / 3, cnt = new Uint32Array(nv + 1);
+        for (let i = 0; i < idx.length; i++) cnt[idx[i] + 1]++;
+        for (let i = 0; i < nv; i++) cnt[i + 1] += cnt[i];
+        const list = new Uint32Array(idx.length), fill = cnt.slice(0, nv);
+        for (let i = 0; i < idx.length; i++) list[fill[idx[i]]++] = (i / 3) | 0;
+        A = g.userData.vf = { start: cnt, list, fn: new Float32Array(nf * 3), fMark: new Uint32Array(nf), vMark: new Uint32Array(nv), fBuf: new Uint32Array(nf), vBuf: new Uint32Array(nv), gen: 0 };
+        return A;
+      },
+      prepare(group) {
+        if (!this._warm) {
+          // Run the dent code a few times on a throwaway ball so the first real ram does not pay
+          // for the engine warming up to it (about 35 ms on the first call otherwise).
+          this._warm = true;
+          try {
+            const m = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), new THREE.MeshStandardMaterial());   // indexed, like the monsters
+            const gq = new THREE.Group(); gq.add(m); gq.userData = { deformMeshes: [m] };
+            for (let i = 0; i < 6; i++) this.deformVehicle(gq, Math.sin(i) * 0.5, Math.cos(i) * 0.5, 1.4, 0.3);
+            m.geometry.dispose(); m.material.dispose();
+          } catch (e) {}
+        }
+        const ud = group && group.userData;
+        (ud && ud.deformMeshes || []).forEach((m) => { const g = m && m.geometry; if (g && g.index && g.attributes.position && g.attributes.normal) this._adj(g); });
+      },
+      _reshade(g, moved) {
+        const pos = g.attributes.position, nrm = g.attributes.normal, P = pos.array;
+        let lo = Infinity, hi = -1;
+        if (!nrm) { g.computeVertexNormals(); pos.needsUpdate = true; return; }
+        const N = nrm.array, idx = g.index ? g.index.array : null;
+        const markVert = (v) => { if (v < lo) lo = v; if (v > hi) hi = v; };
+        const fn = (a, b, c, out) => {
+          const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
+          const e1x = P[b * 3] - ax, e1y = P[b * 3 + 1] - ay, e1z = P[b * 3 + 2] - az;
+          const e2x = P[c * 3] - ax, e2y = P[c * 3 + 1] - ay, e2z = P[c * 3 + 2] - az;
+          out[0] = e1y * e2z - e1z * e2y; out[1] = e1z * e2x - e1x * e2z; out[2] = e1x * e2y - e1y * e2x;
+        };
+        const f = this._fn || (this._fn = [0, 0, 0]);
+        if (!idx) {
+          // separate triangles: each vertex takes its own face's normal
+          const faces = new Set(); moved.forEach((v) => faces.add((v / 3) | 0));
+          faces.forEach((t) => {
+            fn(t * 3, t * 3 + 1, t * 3 + 2, f);
+            const l = Math.hypot(f[0], f[1], f[2]) || 1;
+            for (let k = 0; k < 3; k++) { const v = t * 3 + k; N[v * 3] = f[0] / l; N[v * 3 + 1] = f[1] / l; N[v * 3 + 2] = f[2] / l; markVert(v); }
+          });
+        } else {
+          const A = this._adj(g), nf = idx.length / 3;
+          // marks instead of sets: a face or vertex is in this pass when its mark equals gen
+          const gen = (A.gen = (A.gen + 1) >>> 0) || (A.gen = 1, A.fMark.fill(0), A.vMark.fill(0), 1);
+          const faces = A.fBuf, verts = A.vBuf;
+          let nF = 0, nV = 0;
+          for (let m = 0; m < moved.length; m++) {
+            const v = moved[m];
+            for (let k = A.start[v]; k < A.start[v + 1]; k++) { const t = A.list[k]; if (A.fMark[t] !== gen) { A.fMark[t] = gen; faces[nF++] = t; } }
+          }
+          for (let q = 0; q < nF; q++) {
+            const t = faces[q];
+            fn(idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2], f);
+            A.fn[t * 3] = f[0]; A.fn[t * 3 + 1] = f[1]; A.fn[t * 3 + 2] = f[2];
+            for (let c = 0; c < 3; c++) { const v = idx[t * 3 + c]; if (A.vMark[v] !== gen) { A.vMark[v] = gen; verts[nV++] = v; } }
+          }
+          for (let q = 0; q < nV; q++) {
+            const v = verts[q];
+            let x = 0, y = 0, z = 0;
+            for (let k = A.start[v]; k < A.start[v + 1]; k++) {
+              const t = A.list[k];
+              if (A.fMark[t] !== gen) { fn(idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2], f); A.fn[t * 3] = f[0]; A.fn[t * 3 + 1] = f[1]; A.fn[t * 3 + 2] = f[2]; A.fMark[t] = gen; }
+              x += A.fn[t * 3]; y += A.fn[t * 3 + 1]; z += A.fn[t * 3 + 2];
+            }
+            const l = Math.hypot(x, y, z) || 1;
+            N[v * 3] = x / l; N[v * 3 + 1] = y / l; N[v * 3 + 2] = z / l; markVert(v);
+          }
+          if (nf === 0) return;
+        }
+        moved.forEach(markVert);
+        if (hi < lo) return;
+        // only the changed span goes up to the GPU
+        [pos, nrm].forEach((a) => {
+          const off = lo * 3, count = (hi - lo + 1) * 3;
+          if (a.updateRange.count !== -1) {   // merge with a span already waiting this frame
+            const e = Math.max(a.updateRange.offset + a.updateRange.count, off + count);
+            a.updateRange.offset = Math.min(a.updateRange.offset, off); a.updateRange.count = e - a.updateRange.offset;
+          } else { a.updateRange.offset = off; a.updateRange.count = count; }
+          a.needsUpdate = true;
+        });
+      },
+
       deformVehicle(targetGroup, hitWorldX, hitWorldZ, severity, damageRatio) {
         if (!targetGroup || !targetGroup.userData) return 0;
         const ud = targetGroup.userData;
@@ -8617,34 +8821,39 @@
             const rSq = radius * radius;
             let touched = false;
 
-            for (let i = 0; i < pos.count; i++) {
-              const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
-              const dx = vx - localHit.x, dy = vy - localHit.y, dz = vz - localHit.z;
+            // Straight on the arrays (no accessors), and only the dented part re-shaded and re-sent
+            // to the GPU: recomputing every normal of a 15,000-vertex monster and uploading all
+            // its buffers on each ram was the biggest cost of a hit.
+            const P = pos.array, op = mesh.geometry.userData.origPos, cc = ud.crumpleCount;
+            const moved = this._moved || (this._moved = []);
+            moved.length = 0;
+            if (pos.isInterleavedBufferAttribute || !P) return;
+            const hx = localHit.x, hy = localHit.y, hz = localHit.z;
+            for (let i = 0, j = 0; i < pos.count; i++, j += 3) {
+              const vx = P[j], vy = P[j + 1], vz = P[j + 2];
+              const dx = vx - hx, dy = vy - hy, dz = vz - hz;
               const dSq = dx * dx + dy * dy * 0.65 + dz * dz;
               if (dSq < rSq) {
                 const falloff = 1.0 - Math.sqrt(dSq) / radius;
                 const dent = falloff * falloff * 0.68 * sev;
-                const crease = Math.sin(vx * 7.3 * unit + vz * 9.1 * unit + ud.crumpleCount * 1.7) * 0.13 * sev * falloff / unit;
+                const crease = Math.sin(vx * 7.3 * unit + vz * 9.1 * unit + cc * 1.7) * 0.13 * sev * falloff / unit;
                 const kd = unit > 1 ? 0.22 : 1;   // shells are thin: dent them less so they never fold through
                 let nx = vx * (1.0 - dent * 0.55 * kd) + crease;
                 let ny = vy + Math.abs(dent) * 0.28 / unit * kd + crease * 0.6;
-                let nz = vz * (1.0 - dent * 0.38 * kd) - Math.sign(localHit.z || 1) * dent * 0.26 / unit * kd;
-                const op = mesh.geometry.userData.origPos;
+                let nz = vz * (1.0 - dent * 0.38 * kd) - Math.sign(hz || 1) * dent * 0.26 / unit * kd;
                 if (unit > 1 && op) {
                   // Wear accumulates, but a shell vertex never strays more than 7% of the model from its shape.
-                  const ox = op[i * 3], oy = op[i * 3 + 1], oz = op[i * 3 + 2], lim = 0.07;
+                  const ox = op[j], oy = op[j + 1], oz = op[j + 2], lim = 0.07;
                   const ddx = nx - ox, ddy = ny - oy, ddz = nz - oz, dl = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
                   if (dl > lim) { const f = lim / dl; nx = ox + ddx * f; ny = oy + ddy * f; nz = oz + ddz * f; }
                 }
-                pos.setXYZ(i, nx, ny, nz);
+                P[j] = nx; P[j + 1] = ny; P[j + 2] = nz;
+                moved.push(i);
                 touched = true;
                 deformedVertices++;
               }
             }
-            if (touched) {
-              pos.needsUpdate = true;
-              mesh.geometry.computeVertexNormals();
-            }
+            if (touched) this._reshade(mesh.geometry, moved);
             if (mesh.material && mesh.material.roughness !== undefined) {
               mesh.material.roughness = Math.min(0.88, (mesh.userData_origRough || 0.22) + dmg * 0.52);
             }
@@ -10118,31 +10327,21 @@
         this.group = new THREE.Group();
         sceneRef.add(this.group);
 
-        const sGeo = new THREE.SphereGeometry(0.20, 6, 6);
-        for (let i = 0; i < 140; i++) {
-          const m = new THREE.Mesh(sGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0 }));
-          m.visible = false; this.group.add(m);
-          this.sparks.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5, gravity: 18 });
-        }
+        // The busy particle pools are each one instanced draw (see _pool): a ram used to light up
+        // around a hundred separate meshes for a moment, a spike of draw calls on phones.
+        this._pools = [];
+        const sp = this._pool(new THREE.SphereGeometry(0.20, 6, 6), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 140, 0xfacc15);
+        for (let i = 0; i < 140; i++) this.sparks.push({ mesh: sp[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5, gravity: 18 });
 
-        const plateGeo = new THREE.BoxGeometry(0.46, 0.08, 0.32);
-        for (let i = 0; i < 42; i++) {
-          const m = new THREE.Mesh(plateGeo, new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25 }));
-          m.visible = false; this.group.add(m);
-          this.debris.push({ mesh: m, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0, maxLife: 1.2 });
-        }
+        const db = this._pool(new THREE.BoxGeometry(0.46, 0.08, 0.32), new THREE.MeshStandardMaterial({ metalness: 0.65, roughness: 0.25 }), 42, 0xfacc15);
+        for (let i = 0; i < 42; i++) this.debris.push({ mesh: db[i], vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0, maxLife: 1.2 });
 
-        const smkGeo = new THREE.SphereGeometry(0.42, 8, 8);
-        for (let i = 0; i < 48; i++) {
-          const m = new THREE.Mesh(smkGeo, new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0, depthWrite: false }));
-          m.visible = false; this.group.add(m);
-          this.smokePuffs.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
-        }
+        const sk = this._pool(new THREE.SphereGeometry(0.42, 8, 8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 48, 0x64748b);
+        for (let i = 0; i < 48; i++) this.smokePuffs.push({ mesh: sk[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
 
-        const strkGeo = new THREE.BoxGeometry(0.055, 0.055, 5.8);
+        const st = this._pool(new THREE.BoxGeometry(0.055, 0.055, 5.8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 36, 0xf0f9ff);
         for (let i = 0; i < 36; i++) {
-          const m = new THREE.Mesh(strkGeo, new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0x7dd3fc : 0xf0f9ff, transparent: true, opacity: 0, depthWrite: false }));
-          m.visible = false; this.group.add(m);
+          const m = st[i]; m.material.color.setHex(i % 3 === 0 ? 0x7dd3fc : 0xf0f9ff);
           this.speedStreaks3D.push({
             mesh: m,
             latOff: (i % 2 === 0 ? 1 : -1) * (2.6 + (i % 7) * 1.15),
@@ -10151,12 +10350,8 @@
           });
         }
 
-        const rGeo = new THREE.RingGeometry(0.65, 1.0, 24).rotateX(-Math.PI / 2);
-        for (let i = 0; i < 14; i++) {
-          const m = new THREE.Mesh(rGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
-          m.visible = false; this.group.add(m);
-          this.rings.push({ mesh: m, life: 0, maxLife: 0.45, maxRadius: 5 });
-        }
+        const rg = this._pool(new THREE.RingGeometry(0.65, 1.0, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false }), 14, 0x38bdf8);
+        for (let i = 0; i < 14; i++) this.rings.push({ mesh: rg[i], life: 0, maxLife: 0.45, maxRadius: 5 });
 
         const mGeo = new THREE.TorusGeometry(1.0, 0.14, 10, 28);
         for (let i = 0; i < 8; i++) {
@@ -10174,13 +10369,58 @@
           this.windRibbons.push({ mesh: rMesh, side });
         });
 
-        const skGeo = new THREE.PlaneGeometry(0.34, 1.65).rotateX(-Math.PI / 2);
-        for (let i = 0; i < 96; i++) {
-          const sm = new THREE.Mesh(skGeo, new THREE.MeshBasicMaterial({ color: 0x111827, transparent: true, opacity: 0, depthWrite: false }));
-          sm.renderOrder = -5; sm.visible = false;
-          this.group.add(sm);
-          this.skidMarks.push({ mesh: sm, life: 0 });
+        const sm = this._pool(new THREE.PlaneGeometry(0.34, 1.65).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 96, 0x111827, -5);
+        for (let i = 0; i < 96; i++) this.skidMarks.push({ mesh: sm[i], life: 0 });
+      },
+
+      // A pool of n particles drawn as one InstancedMesh. Each particle is a stand-in object with
+      // the fields the pool code uses (position, rotation, scale, visible, material.color and
+      // material.opacity); _sync packs the visible ones into the instances once a frame, with the
+      // colour per instance and the opacity in an instanced attribute.
+      _pool(geo, mat, n, hex, order) {
+        const alpha = !!mat.transparent;
+        mat.color.setHex(0xffffff);
+        if (alpha) {
+          geo.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(new Float32Array(n), 1));
+          mat.onBeforeCompile = (sh) => {
+            sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAlpha; varying float vAlpha;')
+              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlpha = aAlpha;');
+            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAlpha;')
+              .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vAlpha;');
+          };
+          mat.customProgramCacheKey = () => 'fxPoolAlpha';
         }
+        const im = new THREE.InstancedMesh(geo, mat, n);
+        im.frustumCulled = false; im.count = 0; im.visible = false;
+        if (order) im.renderOrder = order;
+        const items = [], white = new THREE.Color(0xffffff);
+        for (let i = 0; i < n; i++) {
+          im.setColorAt(i, white);
+          const o = new THREE.Object3D(); o.visible = false;
+          o.material = { color: new THREE.Color(hex), opacity: alpha ? 0 : 1 };
+          items.push(o);
+        }
+        this.group.add(im);
+        this._pools.push({ im, items, alpha: alpha ? geo.attributes.aAlpha : null });
+        return items;
+      },
+      _sync() {
+        (this._pools || []).forEach((P) => {
+          const im = P.im, a = P.alpha;
+          let k = 0;
+          for (let i = 0; i < P.items.length; i++) {
+            const o = P.items[i];
+            if (!o.visible) continue;
+            o.updateMatrix();
+            im.setMatrixAt(k, o.matrix); im.setColorAt(k, o.material.color);
+            if (a) a.array[k] = o.material.opacity;
+            k++;
+          }
+          if (!k && !im.visible) return;
+          im.count = k; im.visible = k > 0;
+          im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
+          if (a) a.needsUpdate = true;
+        });
       },
 
       spawnMetalDebris(x, y, z, primaryHex, accentHex, count) {
@@ -10491,6 +10731,7 @@
           this.impactBursts2D[i].life -= dt;
           if (this.impactBursts2D[i].life <= 0) this.impactBursts2D.splice(i, 1);
         }
+        this._sync();
       }
     };
     // =========================================================================
@@ -11059,6 +11300,7 @@
         defeated: false,
         flyVy: 0
       };
+      try { CrumpleEngine.prepare(bossMesh); } catch (e) {}   // dent tables built now, not on the first ram
 
       BossLife.attach(world.boss);
       spawnVillainRampageDemoActors(parentGroup, e);
@@ -12767,6 +13009,7 @@
       world.cloudGroups = []; world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
       LiveAtmosphere.resetCity();
       world.placeSprites = []; world.gpsPathPoints = [];
+      if (typeof FloraLOD !== 'undefined') FloraLOD.reset();
       world.startEdgeRef = null; world.asphaltMaterial = null; world._crosswalkMat = null;
 
       mapRotRad = ((city && city.mapRotDeg) || 0) * Math.PI / 180;
@@ -15877,7 +16120,7 @@
         const tier = this.count >= 6 ? '#e879f9' : (this.count >= 4 ? '#f43f5e' : (this.count >= 3 ? '#fb923c' : '#fde047'));
         el.style.setProperty('--cp', tier);
         if (this.count !== this._shown) {
-          if (this.count > (this._shown || 0)) { el.classList.remove('cp-pop'); void el.offsetWidth; el.classList.add('cp-pop'); }
+          if (this.count > (this._shown || 0)) { restartAnim(el, 'cp-pop'); }
           this._shown = this.count;
         }
         el.innerHTML = `<div class="cp-count">${this.count >= 2 ? `<span class="cp-num">${this.count}</span><span class="cp-lbl">HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}</span>` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
@@ -16031,12 +16274,14 @@
         const before = app.boostGauge || 0;
         app.boostGauge = Math.min(100, before + n);
         const el = document.getElementById('mJumpBtn');
-        if (el) { el.classList.remove('gauge-gain'); void el.offsetWidth; el.classList.add('gauge-gain'); }
+        // A pulse for a real gain; the slow trickle near the monster pulses at most twice a second.
+        const now = performance.now();
+        if (el && (n >= 1 || now - (this._pulseAt || 0) > 500)) { this._pulseAt = now; restartAnim(el, 'gauge-gain'); }
         if (before < 99.5 && app.boostGauge >= 99.5) this._readyCue();
       },
       _readyCue() {
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 2.0 });
-        ['mJumpBtn', 'hudSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { el.classList.remove('skill-fired'); void el.offsetWidth; el.classList.add('skill-fired'); } });
+        ['mJumpBtn', 'hudSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { restartAnim(el, 'skill-fired'); } });
       },
       bulldozing() { return this.bulldozeTimer > 0; },
 
@@ -16098,7 +16343,7 @@
           }
         }
         CoachTutorial.notify('skill');
-        ['hudSkillBtn', 'mSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { el.classList.remove('skill-fired'); void el.offsetWidth; el.classList.add('skill-fired'); } });
+        ['hudSkillBtn', 'mSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { restartAnim(el, 'skill-fired'); } });
         this.syncButton();
       },
 
@@ -17032,7 +17277,7 @@
         if (s !== this.lastBigSec) {
           this.lastBigSec = s;
           el.textContent = String(s);
-          el.classList.remove('tension-slam'); void el.offsetWidth; el.classList.add('tension-slam');
+          restartAnim(el, 'tension-slam');
         }
       },
 
@@ -17183,7 +17428,7 @@
         const banner = document.getElementById('cruiseBanner');
         if (banner) banner.classList.add('hidden');
         const w = document.getElementById('warningOverlay');
-        if (w) { w.classList.remove('hidden'); w.classList.remove('warning-run'); void w.offsetWidth; w.classList.add('warning-run'); }
+        if (w) { w.classList.remove('hidden'); restartAnim(w, 'warning-run'); }
         HQVoice.say('warning', { prio: 2, cd: 0 });
         this._siren();
         FeelFX.flash = Math.max(FeelFX.flash, 0.35);
@@ -18212,7 +18457,7 @@
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
         FXPool.addFloatingText(app.lang === 'en' ? '✅ NICE!' : '✅ 좋아요!', '#6ee7b7');
         const el = document.getElementById('trainingPanel');
-        if (el) { el.classList.remove('tp-ok'); void el.offsetWidth; el.classList.add('tp-ok'); }
+        if (el) { restartAnim(el, 'tp-ok'); }
       },
 
       notify(evt) {
@@ -18325,7 +18570,7 @@
         setTimeout(() => {
           if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(en ? '🌏 Spin the globe and tap a city!' : '🌏 지구본을 돌려 출격할 도시를 고르세요!');
           const bar = document.getElementById('cityPickerBarWrap');
-          if (bar) { bar.classList.remove('pick-pulse'); void bar.offsetWidth; bar.classList.add('pick-pulse'); }
+          if (bar) { restartAnim(bar, 'pick-pulse'); }
         }, 300);
       },
 
@@ -20671,7 +20916,7 @@
         el.querySelector('.frc-title').textContent = title;
         el.querySelector('.frc-sub').textContent = sub || '';
         el.style.setProperty('--frc', color || '#facc15');
-        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+        restartAnim(el, 'show');
       },
 
       // Confetti and a gold banner over the result card for the first conquered city.
@@ -20695,7 +20940,7 @@
           <div class="fc-title">${en ? 'FIRST CONQUEST!' : '첫 도시 정복!'}</div>
           <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작돼요!`}</div>
           ${(app.cityStars || {})['gift-first'] ? `<div class="fc-gift">${en ? '🎁 First conquest gift: ⭐⭐ · pick a part in the garage' : '🎁 첫 정복 선물: ⭐⭐ · 정비소에서 부품을 골라 보세요'}</div>` : ''}</div>`;
-        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+        restartAnim(el, 'show');
         if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); setTimeout(() => SoundStudio.playMissionCompleteTrill(), 450); }
         clearTimeout(this._fcT);
         this._fcT = setTimeout(() => el.classList.remove('show'), 3600);
@@ -21106,7 +21351,7 @@
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.4 });
         const f = document.getElementById('shopFitFlash');
         f.textContent = app.lang === 'en' ? 'FITTED!' : '장착 완료!';
-        f.classList.remove('show'); void f.offsetWidth; f.classList.add('show');
+        restartAnim(f, 'show');
         this._pop = 1;
         this.render(); this._buildPreview(); this.syncButton();
       },
@@ -23708,7 +23953,7 @@
         if (!el) { el = document.createElement('div'); el.id = 'duelTip'; document.body.appendChild(el); }
         el.textContent = app.lang === 'en' ? en : ko;
         el.className = 'dt-' + (kind || 'warn');
-        void el.offsetWidth; el.classList.add('dt-on');
+        restartAnim(el, 'dt-on');
         clearTimeout(this._tipT);
         this._tipT = setTimeout(() => el.classList.remove('dt-on'), (sec || 1.4) * 1000);
       },
@@ -28243,13 +28488,18 @@
           ctx.translate(x, y);
           ctx.scale(pop, pop);
           ctx.rotate((ft.offX || 0) * 0.0012);
-          ctx.font = '900 19px "Russo One", "Black Han Sans", sans-serif';
-          ctx.lineJoin = 'round';
-          ctx.strokeStyle = 'rgba(20, 8, 2, 0.92)';
-          ctx.lineWidth = 5;
-          ctx.strokeText(ft.text, 0, 0);
-          ctx.fillStyle = ft.color;
-          ctx.fillText(ft.text, 0, 0);
+          // Drawn once into its own small canvas, then stamped: outlined text (emoji above all) is
+          // slow to draw, and redrawing every line every frame showed up as a hitch on rams.
+          if (!ft._img) {
+            const c2 = document.createElement('canvas'), g2 = c2.getContext('2d'), font = '900 19px "Russo One", "Black Han Sans", sans-serif';
+            g2.font = font; const w = Math.ceil(g2.measureText(ft.text).width) + 14;
+            c2.width = w; c2.height = 34;
+            g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'alphabetic'; g2.lineJoin = 'round';
+            g2.strokeStyle = 'rgba(20, 8, 2, 0.92)'; g2.lineWidth = 5; g2.strokeText(ft.text, w / 2, 25);
+            g2.fillStyle = ft.color; g2.fillText(ft.text, w / 2, 25);
+            ft._img = c2;
+          }
+          ctx.drawImage(ft._img, -ft._img.width / 2, -25);
           ctx.restore();
         });
         ctx.restore();
@@ -28270,16 +28520,24 @@
         const sx = (v.x * 0.5 + 0.5) * c.width + n.jx * p * 40;
         const sy = (-v.y * 0.5 + 0.5) * c.height;
         const pop = p < 0.1 ? 0.4 + (p / 0.1) * 1.1 : (p < 0.2 ? 1.5 - ((p - 0.1) / 0.1) * 0.5 : 1.0);
-        const size = n.size * pop;
         ctx.globalAlpha = Math.min(1, n.life * 3.0);
-        ctx.font = `900 ${Math.round(size)}px "Russo One", "Black Han Sans", sans-serif`;
-        ctx.lineWidth = Math.max(4, size * 0.2);
-        ctx.strokeStyle = 'rgba(25, 6, 0, 0.95)';
-        ctx.strokeText(n.text, sx, sy);
-        const gr = ctx.createLinearGradient(0, sy - size * 0.8, 0, sy + size * 0.1);
-        gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, n.color); gr.addColorStop(1, n.color2);
-        ctx.fillStyle = gr;
-        ctx.fillText(n.text, sx, sy);
+        // Drawn once at its largest (the pop's peak), then stamped and scaled: re-drawing outlined
+        // text at a new size every frame was a hitch on every hit.
+        if (!n._img) {
+          const big = Math.round(n.size * 1.5), c2 = document.createElement('canvas'), g2 = c2.getContext('2d');
+          const font = `900 ${big}px "Russo One", "Black Han Sans", sans-serif`;
+          g2.font = font; const lw = Math.max(4, big * 0.2), w = Math.ceil(g2.measureText(n.text).width + lw * 2 + 4);
+          c2.width = w; c2.height = Math.ceil(big * 1.3 + lw * 2);
+          const by = Math.round(big + lw);
+          g2.font = font; g2.textAlign = 'center'; g2.lineJoin = 'round'; g2.lineWidth = lw;
+          g2.strokeStyle = 'rgba(25, 6, 0, 0.95)'; g2.strokeText(n.text, w / 2, by);
+          const gr = g2.createLinearGradient(0, by - big * 0.8, 0, by + big * 0.1);
+          gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, n.color); gr.addColorStop(1, n.color2);
+          g2.fillStyle = gr; g2.fillText(n.text, w / 2, by);
+          n._img = c2; n._by = by; n._big = big;
+        }
+        const k = pop / 1.5;
+        ctx.drawImage(n._img, sx - n._img.width / 2 * k, sy - n._by * k, n._img.width * k, n._img.height * k);
       });
       ctx.restore();
     }
@@ -28645,6 +28903,7 @@
     };
 
     function presentFrame(rawDt) {
+      FloraLOD.update(camera);
       ExhaustFX.tick(Math.min(0.1, rawDt || 0.016));
       ImpactFeel.update(Math.min(0.1, rawDt || 0.016));
       if (app.mode !== 'driving' && RoadFeel.veilOn > 0) RoadFeel.reset();
@@ -28837,7 +29096,7 @@
           const cap = document.getElementById('introMissionCallout');
           if (cap) {
             cap.textContent = app.lang === 'en' ? '💢 It is wrecking the city. TAKE IT DOWN before time runs out!' : '💢 도시를 부수고 있다! 시간 안에 몬스터를 해치워라!';
-            cap.classList.remove('intro-caption-pop'); void cap.offsetWidth; cap.classList.add('intro-caption-pop');
+            restartAnim(cap, 'intro-caption-pop');
           }
           FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.3);
         }
@@ -29326,9 +29585,7 @@
         if (curWholeSec !== app.lastUrgentSec) {
           app.lastUrgentSec = curWholeSec;
           SoundStudio.playStopwatchTickTock(curWholeSec, app.timeLeft);
-          redNum.classList.remove('red-countdown-pop');
-          void redNum.offsetWidth;
-          redNum.classList.add('red-countdown-pop');
+          restartAnim(redNum, 'red-countdown-pop');
         }
         SoundStudio.updateTensionTempo(app.timeLeft, true);
       } else {

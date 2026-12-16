@@ -1,3 +1,13 @@
+    // Restarts a CSS animation class without forcing a layout (the old remove / read offsetWidth /
+    // add trick made the browser lay out the whole page in the middle of a frame, a hitch on every
+    // ram): the class comes off now and goes back on at the next frame.
+    function restartAnim(el, cls) {
+      if (!el) return;
+      el.classList.remove(cls);
+      if (el._raF) cancelAnimationFrame(el._raF);
+      el._raF = requestAnimationFrame(() => { el._raF = 0; el.classList.add(cls); });
+    }
+
     // =========================================================================
     // 7B. REAL-TIME 3D VEHICLE CRUMPLING (`CrumpleEngine`), OPENING JUMP/BOOST
     //     ACTION PADS, HIGHLIGHT REPLAY RECORDER (`ReplayDirector`) & COMBAT FX!
@@ -316,6 +326,99 @@
     const CrumpleEngine = {
       _tmpVec: new THREE.Vector3(),
 
+      // Re-shades only the triangles round the moved vertices and sends only the changed span of
+      // the buffers to the GPU. The vertex-to-triangle table is built once per geometry.
+      // Vertex -> triangle table for an indexed geometry, with scratch space for _reshade. Built
+      // once; prepare() builds it while a stage loads so the first ram does not pay for it.
+      _adj(g) {
+        let A = g.userData.vf;
+        if (A) return A;
+        const idx = g.index.array, nv = g.attributes.position.count, nf = idx.length / 3, cnt = new Uint32Array(nv + 1);
+        for (let i = 0; i < idx.length; i++) cnt[idx[i] + 1]++;
+        for (let i = 0; i < nv; i++) cnt[i + 1] += cnt[i];
+        const list = new Uint32Array(idx.length), fill = cnt.slice(0, nv);
+        for (let i = 0; i < idx.length; i++) list[fill[idx[i]]++] = (i / 3) | 0;
+        A = g.userData.vf = { start: cnt, list, fn: new Float32Array(nf * 3), fMark: new Uint32Array(nf), vMark: new Uint32Array(nv), fBuf: new Uint32Array(nf), vBuf: new Uint32Array(nv), gen: 0 };
+        return A;
+      },
+      prepare(group) {
+        if (!this._warm) {
+          // Run the dent code a few times on a throwaway ball so the first real ram does not pay
+          // for the engine warming up to it (about 35 ms on the first call otherwise).
+          this._warm = true;
+          try {
+            const m = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), new THREE.MeshStandardMaterial());   // indexed, like the monsters
+            const gq = new THREE.Group(); gq.add(m); gq.userData = { deformMeshes: [m] };
+            for (let i = 0; i < 6; i++) this.deformVehicle(gq, Math.sin(i) * 0.5, Math.cos(i) * 0.5, 1.4, 0.3);
+            m.geometry.dispose(); m.material.dispose();
+          } catch (e) {}
+        }
+        const ud = group && group.userData;
+        (ud && ud.deformMeshes || []).forEach((m) => { const g = m && m.geometry; if (g && g.index && g.attributes.position && g.attributes.normal) this._adj(g); });
+      },
+      _reshade(g, moved) {
+        const pos = g.attributes.position, nrm = g.attributes.normal, P = pos.array;
+        let lo = Infinity, hi = -1;
+        if (!nrm) { g.computeVertexNormals(); pos.needsUpdate = true; return; }
+        const N = nrm.array, idx = g.index ? g.index.array : null;
+        const markVert = (v) => { if (v < lo) lo = v; if (v > hi) hi = v; };
+        const fn = (a, b, c, out) => {
+          const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
+          const e1x = P[b * 3] - ax, e1y = P[b * 3 + 1] - ay, e1z = P[b * 3 + 2] - az;
+          const e2x = P[c * 3] - ax, e2y = P[c * 3 + 1] - ay, e2z = P[c * 3 + 2] - az;
+          out[0] = e1y * e2z - e1z * e2y; out[1] = e1z * e2x - e1x * e2z; out[2] = e1x * e2y - e1y * e2x;
+        };
+        const f = this._fn || (this._fn = [0, 0, 0]);
+        if (!idx) {
+          // separate triangles: each vertex takes its own face's normal
+          const faces = new Set(); moved.forEach((v) => faces.add((v / 3) | 0));
+          faces.forEach((t) => {
+            fn(t * 3, t * 3 + 1, t * 3 + 2, f);
+            const l = Math.hypot(f[0], f[1], f[2]) || 1;
+            for (let k = 0; k < 3; k++) { const v = t * 3 + k; N[v * 3] = f[0] / l; N[v * 3 + 1] = f[1] / l; N[v * 3 + 2] = f[2] / l; markVert(v); }
+          });
+        } else {
+          const A = this._adj(g), nf = idx.length / 3;
+          // marks instead of sets: a face or vertex is in this pass when its mark equals gen
+          const gen = (A.gen = (A.gen + 1) >>> 0) || (A.gen = 1, A.fMark.fill(0), A.vMark.fill(0), 1);
+          const faces = A.fBuf, verts = A.vBuf;
+          let nF = 0, nV = 0;
+          for (let m = 0; m < moved.length; m++) {
+            const v = moved[m];
+            for (let k = A.start[v]; k < A.start[v + 1]; k++) { const t = A.list[k]; if (A.fMark[t] !== gen) { A.fMark[t] = gen; faces[nF++] = t; } }
+          }
+          for (let q = 0; q < nF; q++) {
+            const t = faces[q];
+            fn(idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2], f);
+            A.fn[t * 3] = f[0]; A.fn[t * 3 + 1] = f[1]; A.fn[t * 3 + 2] = f[2];
+            for (let c = 0; c < 3; c++) { const v = idx[t * 3 + c]; if (A.vMark[v] !== gen) { A.vMark[v] = gen; verts[nV++] = v; } }
+          }
+          for (let q = 0; q < nV; q++) {
+            const v = verts[q];
+            let x = 0, y = 0, z = 0;
+            for (let k = A.start[v]; k < A.start[v + 1]; k++) {
+              const t = A.list[k];
+              if (A.fMark[t] !== gen) { fn(idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2], f); A.fn[t * 3] = f[0]; A.fn[t * 3 + 1] = f[1]; A.fn[t * 3 + 2] = f[2]; A.fMark[t] = gen; }
+              x += A.fn[t * 3]; y += A.fn[t * 3 + 1]; z += A.fn[t * 3 + 2];
+            }
+            const l = Math.hypot(x, y, z) || 1;
+            N[v * 3] = x / l; N[v * 3 + 1] = y / l; N[v * 3 + 2] = z / l; markVert(v);
+          }
+          if (nf === 0) return;
+        }
+        moved.forEach(markVert);
+        if (hi < lo) return;
+        // only the changed span goes up to the GPU
+        [pos, nrm].forEach((a) => {
+          const off = lo * 3, count = (hi - lo + 1) * 3;
+          if (a.updateRange.count !== -1) {   // merge with a span already waiting this frame
+            const e = Math.max(a.updateRange.offset + a.updateRange.count, off + count);
+            a.updateRange.offset = Math.min(a.updateRange.offset, off); a.updateRange.count = e - a.updateRange.offset;
+          } else { a.updateRange.offset = off; a.updateRange.count = count; }
+          a.needsUpdate = true;
+        });
+      },
+
       deformVehicle(targetGroup, hitWorldX, hitWorldZ, severity, damageRatio) {
         if (!targetGroup || !targetGroup.userData) return 0;
         const ud = targetGroup.userData;
@@ -339,34 +442,39 @@
             const rSq = radius * radius;
             let touched = false;
 
-            for (let i = 0; i < pos.count; i++) {
-              const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
-              const dx = vx - localHit.x, dy = vy - localHit.y, dz = vz - localHit.z;
+            // Straight on the arrays (no accessors), and only the dented part re-shaded and re-sent
+            // to the GPU: recomputing every normal of a 15,000-vertex monster and uploading all
+            // its buffers on each ram was the biggest cost of a hit.
+            const P = pos.array, op = mesh.geometry.userData.origPos, cc = ud.crumpleCount;
+            const moved = this._moved || (this._moved = []);
+            moved.length = 0;
+            if (pos.isInterleavedBufferAttribute || !P) return;
+            const hx = localHit.x, hy = localHit.y, hz = localHit.z;
+            for (let i = 0, j = 0; i < pos.count; i++, j += 3) {
+              const vx = P[j], vy = P[j + 1], vz = P[j + 2];
+              const dx = vx - hx, dy = vy - hy, dz = vz - hz;
               const dSq = dx * dx + dy * dy * 0.65 + dz * dz;
               if (dSq < rSq) {
                 const falloff = 1.0 - Math.sqrt(dSq) / radius;
                 const dent = falloff * falloff * 0.68 * sev;
-                const crease = Math.sin(vx * 7.3 * unit + vz * 9.1 * unit + ud.crumpleCount * 1.7) * 0.13 * sev * falloff / unit;
+                const crease = Math.sin(vx * 7.3 * unit + vz * 9.1 * unit + cc * 1.7) * 0.13 * sev * falloff / unit;
                 const kd = unit > 1 ? 0.22 : 1;   // shells are thin: dent them less so they never fold through
                 let nx = vx * (1.0 - dent * 0.55 * kd) + crease;
                 let ny = vy + Math.abs(dent) * 0.28 / unit * kd + crease * 0.6;
-                let nz = vz * (1.0 - dent * 0.38 * kd) - Math.sign(localHit.z || 1) * dent * 0.26 / unit * kd;
-                const op = mesh.geometry.userData.origPos;
+                let nz = vz * (1.0 - dent * 0.38 * kd) - Math.sign(hz || 1) * dent * 0.26 / unit * kd;
                 if (unit > 1 && op) {
                   // Wear accumulates, but a shell vertex never strays more than 7% of the model from its shape.
-                  const ox = op[i * 3], oy = op[i * 3 + 1], oz = op[i * 3 + 2], lim = 0.07;
+                  const ox = op[j], oy = op[j + 1], oz = op[j + 2], lim = 0.07;
                   const ddx = nx - ox, ddy = ny - oy, ddz = nz - oz, dl = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
                   if (dl > lim) { const f = lim / dl; nx = ox + ddx * f; ny = oy + ddy * f; nz = oz + ddz * f; }
                 }
-                pos.setXYZ(i, nx, ny, nz);
+                P[j] = nx; P[j + 1] = ny; P[j + 2] = nz;
+                moved.push(i);
                 touched = true;
                 deformedVertices++;
               }
             }
-            if (touched) {
-              pos.needsUpdate = true;
-              mesh.geometry.computeVertexNormals();
-            }
+            if (touched) this._reshade(mesh.geometry, moved);
             if (mesh.material && mesh.material.roughness !== undefined) {
               mesh.material.roughness = Math.min(0.88, (mesh.userData_origRough || 0.22) + dmg * 0.52);
             }
@@ -1840,31 +1948,21 @@
         this.group = new THREE.Group();
         sceneRef.add(this.group);
 
-        const sGeo = new THREE.SphereGeometry(0.20, 6, 6);
-        for (let i = 0; i < 140; i++) {
-          const m = new THREE.Mesh(sGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0 }));
-          m.visible = false; this.group.add(m);
-          this.sparks.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5, gravity: 18 });
-        }
+        // The busy particle pools are each one instanced draw (see _pool): a ram used to light up
+        // around a hundred separate meshes for a moment, a spike of draw calls on phones.
+        this._pools = [];
+        const sp = this._pool(new THREE.SphereGeometry(0.20, 6, 6), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 140, 0xfacc15);
+        for (let i = 0; i < 140; i++) this.sparks.push({ mesh: sp[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5, gravity: 18 });
 
-        const plateGeo = new THREE.BoxGeometry(0.46, 0.08, 0.32);
-        for (let i = 0; i < 42; i++) {
-          const m = new THREE.Mesh(plateGeo, new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25 }));
-          m.visible = false; this.group.add(m);
-          this.debris.push({ mesh: m, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0, maxLife: 1.2 });
-        }
+        const db = this._pool(new THREE.BoxGeometry(0.46, 0.08, 0.32), new THREE.MeshStandardMaterial({ metalness: 0.65, roughness: 0.25 }), 42, 0xfacc15);
+        for (let i = 0; i < 42; i++) this.debris.push({ mesh: db[i], vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0, maxLife: 1.2 });
 
-        const smkGeo = new THREE.SphereGeometry(0.42, 8, 8);
-        for (let i = 0; i < 48; i++) {
-          const m = new THREE.Mesh(smkGeo, new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0, depthWrite: false }));
-          m.visible = false; this.group.add(m);
-          this.smokePuffs.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
-        }
+        const sk = this._pool(new THREE.SphereGeometry(0.42, 8, 8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 48, 0x64748b);
+        for (let i = 0; i < 48; i++) this.smokePuffs.push({ mesh: sk[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
 
-        const strkGeo = new THREE.BoxGeometry(0.055, 0.055, 5.8);
+        const st = this._pool(new THREE.BoxGeometry(0.055, 0.055, 5.8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 36, 0xf0f9ff);
         for (let i = 0; i < 36; i++) {
-          const m = new THREE.Mesh(strkGeo, new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0x7dd3fc : 0xf0f9ff, transparent: true, opacity: 0, depthWrite: false }));
-          m.visible = false; this.group.add(m);
+          const m = st[i]; m.material.color.setHex(i % 3 === 0 ? 0x7dd3fc : 0xf0f9ff);
           this.speedStreaks3D.push({
             mesh: m,
             latOff: (i % 2 === 0 ? 1 : -1) * (2.6 + (i % 7) * 1.15),
@@ -1873,12 +1971,8 @@
           });
         }
 
-        const rGeo = new THREE.RingGeometry(0.65, 1.0, 24).rotateX(-Math.PI / 2);
-        for (let i = 0; i < 14; i++) {
-          const m = new THREE.Mesh(rGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
-          m.visible = false; this.group.add(m);
-          this.rings.push({ mesh: m, life: 0, maxLife: 0.45, maxRadius: 5 });
-        }
+        const rg = this._pool(new THREE.RingGeometry(0.65, 1.0, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false }), 14, 0x38bdf8);
+        for (let i = 0; i < 14; i++) this.rings.push({ mesh: rg[i], life: 0, maxLife: 0.45, maxRadius: 5 });
 
         const mGeo = new THREE.TorusGeometry(1.0, 0.14, 10, 28);
         for (let i = 0; i < 8; i++) {
@@ -1896,13 +1990,58 @@
           this.windRibbons.push({ mesh: rMesh, side });
         });
 
-        const skGeo = new THREE.PlaneGeometry(0.34, 1.65).rotateX(-Math.PI / 2);
-        for (let i = 0; i < 96; i++) {
-          const sm = new THREE.Mesh(skGeo, new THREE.MeshBasicMaterial({ color: 0x111827, transparent: true, opacity: 0, depthWrite: false }));
-          sm.renderOrder = -5; sm.visible = false;
-          this.group.add(sm);
-          this.skidMarks.push({ mesh: sm, life: 0 });
+        const sm = this._pool(new THREE.PlaneGeometry(0.34, 1.65).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 96, 0x111827, -5);
+        for (let i = 0; i < 96; i++) this.skidMarks.push({ mesh: sm[i], life: 0 });
+      },
+
+      // A pool of n particles drawn as one InstancedMesh. Each particle is a stand-in object with
+      // the fields the pool code uses (position, rotation, scale, visible, material.color and
+      // material.opacity); _sync packs the visible ones into the instances once a frame, with the
+      // colour per instance and the opacity in an instanced attribute.
+      _pool(geo, mat, n, hex, order) {
+        const alpha = !!mat.transparent;
+        mat.color.setHex(0xffffff);
+        if (alpha) {
+          geo.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(new Float32Array(n), 1));
+          mat.onBeforeCompile = (sh) => {
+            sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAlpha; varying float vAlpha;')
+              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlpha = aAlpha;');
+            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAlpha;')
+              .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vAlpha;');
+          };
+          mat.customProgramCacheKey = () => 'fxPoolAlpha';
         }
+        const im = new THREE.InstancedMesh(geo, mat, n);
+        im.frustumCulled = false; im.count = 0; im.visible = false;
+        if (order) im.renderOrder = order;
+        const items = [], white = new THREE.Color(0xffffff);
+        for (let i = 0; i < n; i++) {
+          im.setColorAt(i, white);
+          const o = new THREE.Object3D(); o.visible = false;
+          o.material = { color: new THREE.Color(hex), opacity: alpha ? 0 : 1 };
+          items.push(o);
+        }
+        this.group.add(im);
+        this._pools.push({ im, items, alpha: alpha ? geo.attributes.aAlpha : null });
+        return items;
+      },
+      _sync() {
+        (this._pools || []).forEach((P) => {
+          const im = P.im, a = P.alpha;
+          let k = 0;
+          for (let i = 0; i < P.items.length; i++) {
+            const o = P.items[i];
+            if (!o.visible) continue;
+            o.updateMatrix();
+            im.setMatrixAt(k, o.matrix); im.setColorAt(k, o.material.color);
+            if (a) a.array[k] = o.material.opacity;
+            k++;
+          }
+          if (!k && !im.visible) return;
+          im.count = k; im.visible = k > 0;
+          im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
+          if (a) a.needsUpdate = true;
+        });
       },
 
       spawnMetalDebris(x, y, z, primaryHex, accentHex, count) {
@@ -2213,5 +2352,6 @@
           this.impactBursts2D[i].life -= dt;
           if (this.impactBursts2D[i].life <= 0) this.impactBursts2D.splice(i, 1);
         }
+        this._sync();
       }
     };

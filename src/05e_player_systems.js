@@ -154,7 +154,7 @@
         const tier = this.count >= 6 ? '#e879f9' : (this.count >= 4 ? '#f43f5e' : (this.count >= 3 ? '#fb923c' : '#fde047'));
         el.style.setProperty('--cp', tier);
         if (this.count !== this._shown) {
-          if (this.count > (this._shown || 0)) { el.classList.remove('cp-pop'); void el.offsetWidth; el.classList.add('cp-pop'); }
+          if (this.count > (this._shown || 0)) { restartAnim(el, 'cp-pop'); }
           this._shown = this.count;
         }
         el.innerHTML = `<div class="cp-count">${this.count >= 2 ? `<span class="cp-num">${this.count}</span><span class="cp-lbl">HIT COMBO${this.count >= 2 ? ` <b>×${this.mult().toFixed(2)}</b>` : ''}</span>` : (en ? 'Keep pushing or ram again!' : '계속 밀거나 다시 들이받으면 콤보!')}</div>` +
@@ -308,12 +308,14 @@
         const before = app.boostGauge || 0;
         app.boostGauge = Math.min(100, before + n);
         const el = document.getElementById('mJumpBtn');
-        if (el) { el.classList.remove('gauge-gain'); void el.offsetWidth; el.classList.add('gauge-gain'); }
+        // A pulse for a real gain; the slow trickle near the monster pulses at most twice a second.
+        const now = performance.now();
+        if (el && (n >= 1 || now - (this._pulseAt || 0) > 500)) { this._pulseAt = now; restartAnim(el, 'gauge-gain'); }
         if (before < 99.5 && app.boostGauge >= 99.5) this._readyCue();
       },
       _readyCue() {
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 2.0 });
-        ['mJumpBtn', 'hudSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { el.classList.remove('skill-fired'); void el.offsetWidth; el.classList.add('skill-fired'); } });
+        ['mJumpBtn', 'hudSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { restartAnim(el, 'skill-fired'); } });
       },
       bulldozing() { return this.bulldozeTimer > 0; },
 
@@ -375,7 +377,7 @@
           }
         }
         CoachTutorial.notify('skill');
-        ['hudSkillBtn', 'mSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { el.classList.remove('skill-fired'); void el.offsetWidth; el.classList.add('skill-fired'); } });
+        ['hudSkillBtn', 'mSkillBtn'].forEach((id) => { const el = document.getElementById(id); if (el) { restartAnim(el, 'skill-fired'); } });
         this.syncButton();
       },
 

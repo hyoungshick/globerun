@@ -2551,6 +2551,7 @@
         // City-kit trees (Astra): sculpted trunks and crowns, a few variants per kind, and a bush in
         // place of every fifth street tree. One instanced mesh per variant per map square.
         if (typeof CityKit !== 'undefined' && CityKit.has('tree_round_a')) {
+          FloraLOD.reset();
           const MIX = {
             manicured_avenue: [['tree_round_a', 1, 1], ['tree_round_b', 1, 1], ['tree_tall', 0.35, 1]],
             pine_tree: [['tree_pine_a', 1, 1], ['tree_pine_b', 1, 1]],
@@ -2584,15 +2585,26 @@
               Object.keys(model.geo.attributes).forEach((n) => g.setAttribute(n, model.geo.attributes[n]));
               g.boundingSphere = sphere.clone();
               const im = new THREE.InstancedMesh(g, model.mat, cl.length);
+              const lod = [];
               cl.forEach((t, idx) => {
                 dm.position.set(t.x - cx, 0, t.z - cz); dm.rotation.set(0, t.yaw, 0); dm.scale.set(t.s, t.s * t.squash, t.s);
                 dm.updateMatrix(); im.setMatrixAt(idx, dm.matrix);
+                lod.push({ m: dm.matrix.clone(), wx: t.x, wz: t.z });
               });
               im.instanceMatrix.needsUpdate = true;
               im.position.set(cx, 0, cz);
               im.castShadow = true; im.receiveShadow = true; im.frustumCulled = true;
               im.userData.floraChunk = true;
               parentGroup.add(im);
+              // the light stand-in drawn for the trees of this chunk that are far from the camera
+              const pg = FloraLOD.proxyGeo(kind), pgc = new THREE.BufferGeometry();
+              Object.keys(pg.attributes).forEach((n) => pgc.setAttribute(n, pg.attributes[n]));
+              pgc.boundingSphere = sphere.clone();
+              const px = new THREE.InstancedMesh(pgc, FloraLOD._proxyMat, cl.length);
+              px.position.set(cx, 0, cz); px.count = 0; px.visible = false; px.receiveShadow = true; px.frustumCulled = true;
+              px.userData.floraChunk = true;
+              parentGroup.add(px);
+              FloraLOD.add(im, px, lod);
             });
           });
           return;

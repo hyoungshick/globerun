@@ -2222,13 +2222,18 @@
           ctx.translate(x, y);
           ctx.scale(pop, pop);
           ctx.rotate((ft.offX || 0) * 0.0012);
-          ctx.font = '900 19px "Russo One", "Black Han Sans", sans-serif';
-          ctx.lineJoin = 'round';
-          ctx.strokeStyle = 'rgba(20, 8, 2, 0.92)';
-          ctx.lineWidth = 5;
-          ctx.strokeText(ft.text, 0, 0);
-          ctx.fillStyle = ft.color;
-          ctx.fillText(ft.text, 0, 0);
+          // Drawn once into its own small canvas, then stamped: outlined text (emoji above all) is
+          // slow to draw, and redrawing every line every frame showed up as a hitch on rams.
+          if (!ft._img) {
+            const c2 = document.createElement('canvas'), g2 = c2.getContext('2d'), font = '900 19px "Russo One", "Black Han Sans", sans-serif';
+            g2.font = font; const w = Math.ceil(g2.measureText(ft.text).width) + 14;
+            c2.width = w; c2.height = 34;
+            g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'alphabetic'; g2.lineJoin = 'round';
+            g2.strokeStyle = 'rgba(20, 8, 2, 0.92)'; g2.lineWidth = 5; g2.strokeText(ft.text, w / 2, 25);
+            g2.fillStyle = ft.color; g2.fillText(ft.text, w / 2, 25);
+            ft._img = c2;
+          }
+          ctx.drawImage(ft._img, -ft._img.width / 2, -25);
           ctx.restore();
         });
         ctx.restore();
@@ -2249,16 +2254,24 @@
         const sx = (v.x * 0.5 + 0.5) * c.width + n.jx * p * 40;
         const sy = (-v.y * 0.5 + 0.5) * c.height;
         const pop = p < 0.1 ? 0.4 + (p / 0.1) * 1.1 : (p < 0.2 ? 1.5 - ((p - 0.1) / 0.1) * 0.5 : 1.0);
-        const size = n.size * pop;
         ctx.globalAlpha = Math.min(1, n.life * 3.0);
-        ctx.font = `900 ${Math.round(size)}px "Russo One", "Black Han Sans", sans-serif`;
-        ctx.lineWidth = Math.max(4, size * 0.2);
-        ctx.strokeStyle = 'rgba(25, 6, 0, 0.95)';
-        ctx.strokeText(n.text, sx, sy);
-        const gr = ctx.createLinearGradient(0, sy - size * 0.8, 0, sy + size * 0.1);
-        gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, n.color); gr.addColorStop(1, n.color2);
-        ctx.fillStyle = gr;
-        ctx.fillText(n.text, sx, sy);
+        // Drawn once at its largest (the pop's peak), then stamped and scaled: re-drawing outlined
+        // text at a new size every frame was a hitch on every hit.
+        if (!n._img) {
+          const big = Math.round(n.size * 1.5), c2 = document.createElement('canvas'), g2 = c2.getContext('2d');
+          const font = `900 ${big}px "Russo One", "Black Han Sans", sans-serif`;
+          g2.font = font; const lw = Math.max(4, big * 0.2), w = Math.ceil(g2.measureText(n.text).width + lw * 2 + 4);
+          c2.width = w; c2.height = Math.ceil(big * 1.3 + lw * 2);
+          const by = Math.round(big + lw);
+          g2.font = font; g2.textAlign = 'center'; g2.lineJoin = 'round'; g2.lineWidth = lw;
+          g2.strokeStyle = 'rgba(25, 6, 0, 0.95)'; g2.strokeText(n.text, w / 2, by);
+          const gr = g2.createLinearGradient(0, by - big * 0.8, 0, by + big * 0.1);
+          gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, n.color); gr.addColorStop(1, n.color2);
+          g2.fillStyle = gr; g2.fillText(n.text, w / 2, by);
+          n._img = c2; n._by = by; n._big = big;
+        }
+        const k = pop / 1.5;
+        ctx.drawImage(n._img, sx - n._img.width / 2 * k, sy - n._by * k, n._img.width * k, n._img.height * k);
       });
       ctx.restore();
     }
@@ -2624,6 +2637,7 @@
     };
 
     function presentFrame(rawDt) {
+      FloraLOD.update(camera);
       ExhaustFX.tick(Math.min(0.1, rawDt || 0.016));
       ImpactFeel.update(Math.min(0.1, rawDt || 0.016));
       if (app.mode !== 'driving' && RoadFeel.veilOn > 0) RoadFeel.reset();
@@ -2816,7 +2830,7 @@
           const cap = document.getElementById('introMissionCallout');
           if (cap) {
             cap.textContent = app.lang === 'en' ? '💢 It is wrecking the city. TAKE IT DOWN before time runs out!' : '💢 도시를 부수고 있다! 시간 안에 몬스터를 해치워라!';
-            cap.classList.remove('intro-caption-pop'); void cap.offsetWidth; cap.classList.add('intro-caption-pop');
+            restartAnim(cap, 'intro-caption-pop');
           }
           FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.3);
         }
@@ -3305,9 +3319,7 @@
         if (curWholeSec !== app.lastUrgentSec) {
           app.lastUrgentSec = curWholeSec;
           SoundStudio.playStopwatchTickTock(curWholeSec, app.timeLeft);
-          redNum.classList.remove('red-countdown-pop');
-          void redNum.offsetWidth;
-          redNum.classList.add('red-countdown-pop');
+          restartAnim(redNum, 'red-countdown-pop');
         }
         SoundStudio.updateTensionTempo(app.timeLeft, true);
       } else {
