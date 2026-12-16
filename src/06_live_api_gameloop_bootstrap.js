@@ -707,6 +707,8 @@
 
     function openOptionsModal() {
       if (app.cityLoading) return;
+      // Training completion owns its pause until the player picks a destination.
+      if (app.mode === 'driving' && app.paused) return;
       DrivingInput.reset();
       SoundStudio.playUiTick();
       if (app.mode === 'driving') app.paused = true;
@@ -4666,6 +4668,7 @@
         SoundStudio.unlock();
         const c = e.code;
         if (app.mode === 'mountPick') { if (!e.repeat) MountPick.onKey(c); e.preventDefault(); return; }
+        if (e.repeat && (c === 'Escape' || c === 'KeyV')) return;
         if (app.paused && c !== 'Escape') return;
         DrivingInput.direction(c, true);
         if (c === 'Space') {
