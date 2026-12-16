@@ -102,6 +102,9 @@
       if (savedLang === 'en' || savedLang === 'ko') app.lang = savedLang;
     } catch (e) {}
 
+    // Pin this tab's tour ID. A newer tour in a second tab must not re-label this tab's old progress.
+    CloudSave.newGameAt = CloudSave._localNewGame();
+
     function savePbRecords(fromCloud) {
       if (!fromCloud && typeof CloudSave !== 'undefined') CloudSave.markDirty();
       try {
@@ -650,7 +653,33 @@
     // =========================================================================
     // 9C. MISSION COMPLETE HIGHLIGHT REPLAY -> 3-STAR RESULT POSTER!
     // =========================================================================
+    const DrivingInput = {
+      held: new Set(), pointers: new Map(),
+      bindings: { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'] },
+      direction(code, down) {
+        for (const [action, keys] of Object.entries(this.bindings)) {
+          if (!keys.includes(code)) continue;
+          if (down) this.held.add(code); else this.held.delete(code);
+          const pressed = keys.some(key => this.held.has(key));
+          if (pressed && !app.keys[action] && (action === 'left' || action === 'right')) MountSkills.noteSteerPress(action);
+          app.keys[action] = pressed;
+          return;
+        }
+      },
+      reset() {
+        this.held.clear(); this.pointers.clear();
+        for (const states of [app.keys, app.touch]) for (const key of Object.keys(states)) states[key] = false;
+        for (const id of ['mLeftBtn', 'mRightBtn', 'mJumpBtn']) {
+          const el = document.getElementById(id); if (el) el.classList.remove('pressed');
+        }
+        MountSkills._lastSide = null; MountSkills._lastSideAt = -1e9;
+        PhysicsArena.lastSpaceTapMs = -9999; PhysicsArena.secondPressArmed = false;
+        PhysicsArena.secondPressHoldSec = 0; PhysicsArena.holdDashActive = false;
+      }
+    };
+
     function openOptionsModal() {
+      DrivingInput.reset();
       SoundStudio.playUiTick();
       if (app.mode === 'driving') app.paused = true;
       document.getElementById('optBgmToggleBtn').textContent = SoundStudio.bgmOn ? 'ON' : 'OFF';
@@ -2680,6 +2709,8 @@
 
     function tick(nowMs) {
       requestAnimationFrame(tick);
+      // Do not tick physics, timers or the renderer while the WebGL context is lost.
+      if (GfxTrouble.lost) return;
       PerfHUD.beginTick(nowMs);
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
       // The clock only counts what was played: a longer gap (paused, tab hidden, app in the
@@ -4150,6 +4181,24 @@
 
     // Shown when the 3D graphics cannot start, or stop while playing.
     const GfxTrouble = {
+      lost: false,
+      onLost(e) {
+        e.preventDefault();
+        if (this.lost) return;
+        this.lost = true;
+        DrivingInput.reset();
+        this.show('lost');
+      },
+      onRestored() {
+        if (!this.lost) return;
+        const now = performance.now();
+        app.stageStartMs += Math.max(0, now - lastFrameMs);
+        lastFrameMs = now;
+        this.lost = false;
+        this.hide();
+        // Resume only when the player is ready. Preserve an existing pause.
+        if (app.mode === 'driving' && !app.paused) openOptionsModal();
+      },
       show(kind) {
         const en = app.lang === 'en' || (!localStorage.getItem('globerun_lang_v6') && !/^ko/i.test(navigator.language || 'ko'));
         let el = document.getElementById('gfxTrouble');
@@ -4188,8 +4237,8 @@
         try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false }); }
         catch (err2) { GfxTrouble.show('start'); return; }
       }
-      renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); GfxTrouble.show('lost'); });
-      renderer.domElement.addEventListener('webglcontextrestored', () => GfxTrouble.hide());
+      renderer.domElement.addEventListener('webglcontextlost', (e) => GfxTrouble.onLost(e));
+      renderer.domElement.addEventListener('webglcontextrestored', () => GfxTrouble.onRestored());
       renderer.setSize(container.clientWidth, container.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = true;
@@ -4478,19 +4527,18 @@
       });
       document.getElementById('modalGlobeBtn').addEventListener('click', returnToEarthGlobe);
 
+      window.addEventListener('blur', () => DrivingInput.reset());
+      document.addEventListener('visibilitychange', () => { if (document.hidden) DrivingInput.reset(); });
       window.addEventListener('keydown', (e) => {
+        if (GfxTrouble.lost) return;
         if (document.activeElement && document.activeElement.tagName === 'INPUT') {
           return;
         }
         SoundStudio.unlock();
         const c = e.code;
         if (app.mode === 'mountPick') { if (!e.repeat) MountPick.onKey(c); e.preventDefault(); return; }
-        if (c === 'ArrowUp' || c === 'KeyW') app.keys.up = true;
-        if (c === 'ArrowDown' || c === 'KeyS') app.keys.down = true;
-        if ((c === 'ArrowLeft' || c === 'KeyA') && !e.repeat) MountSkills.noteSteerPress('left');
-        if ((c === 'ArrowRight' || c === 'KeyD') && !e.repeat) MountSkills.noteSteerPress('right');
-        if (c === 'ArrowLeft' || c === 'KeyA') app.keys.left = true;
-        if (c === 'ArrowRight' || c === 'KeyD') app.keys.right = true;
+        if (app.paused && c !== 'Escape') return;
+        DrivingInput.direction(c, true);
         if (c === 'Space') {
           e.preventDefault();
           if (!e.repeat && !app.paused) PhysicsArena.handleSpaceDown();
@@ -4512,10 +4560,7 @@
 
       window.addEventListener('keyup', (e) => {
         const c = e.code;
-        if (c === 'ArrowUp' || c === 'KeyW') app.keys.up = false;
-        if (c === 'ArrowDown' || c === 'KeyS') app.keys.down = false;
-        if (c === 'ArrowLeft' || c === 'KeyA') app.keys.left = false;
-        if (c === 'ArrowRight' || c === 'KeyD') app.keys.right = false;
+        DrivingInput.direction(c, false);
         if (c === 'Space') {
           app.keys.space = false;
           PhysicsArena.handleSpaceUp();
@@ -4537,7 +4582,7 @@
         const lb = document.getElementById('mLeftBtn'), rb = document.getElementById('mRightBtn');
         if (!lb || !rb) return;
         const row = lb.parentElement;
-        const ptrs = new Map();
+        const ptrs = DrivingInput.pointers;
         const zoneAt = (x) => {
           const a = lb.getBoundingClientRect(), b = rb.getBoundingClientRect();
           const mid = (a.right + b.left) / 2;
@@ -4617,6 +4662,7 @@
         });
         App.addListener('appStateChange', (st) => {
           if (!st.isActive) {
+            DrivingInput.reset();
             if (app.mode === 'driving' && !app.paused) openOptionsModal();
             if (SoundStudio.ctx) SoundStudio.ctx.suspend().catch(() => {});
           } else if (SoundStudio.ctx && !SoundStudio.muted) SoundStudio.ctx.resume().catch(() => {});

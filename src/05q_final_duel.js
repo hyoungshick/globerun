@@ -599,6 +599,13 @@
         this._tip('지금이에요! 모은 조각이 전부 함께해요. 들이받아요!', 'Now! Every shard you gathered is with you. Ram it!', 4, 'hit');
         HQVoice.say('duel_last', { prio: 3, cd: 0, maxDelay: 400 });
       },
+      // Both the cinematic assist and a physical contact require a forward approach.
+      // A boss moving into a parked or reversing player must not trigger the ending.
+      canFinishRam(ux, uz) {
+        const facing = Math.sin(app.heading) * ux + Math.cos(app.heading) * uz;
+        const approach = PhysicsArena.vx * ux + PhysicsArena.vz * uz;
+        return app.speed > 3 && facing > 0.5 && approach > 1.5;
+      },
       _lastUpdate(b, dt) {
         const L = this.last, now = performance.now() * 0.001;
         // a light bump landed the blow: finish here if the ram's own path did not
@@ -630,8 +637,7 @@
         b.curSpd = creep;
         // the takedown cut stages the impact itself, so a run at the car from close by is enough
         const reach = (b.hitR || 3) + (MOUNTS[app.mountId].radius || 1.25);
-        const facing = (Math.sin(app.heading) * -dx + Math.cos(app.heading) * -dz) / d;
-        if (L.armed && !L.hit && app.mode === 'driving' && Math.abs(app.speed) > 3 && (d < reach + 2.5 || (d < reach + 7 && facing > 0.5) || (L.t > 8 && d < reach + 9))) {
+        if (L.armed && !L.hit && app.mode === 'driving' && d < reach + (L.t > 8 ? 9 : 7) && this.canFinishRam(-dx / d, -dz / d)) {
           this._lastRam = true; b.hp = 0; this._lastRam = false;   // the setter runs _lastHit
           if (typeof onBossBustedVictory === 'function') onBossBustedVictory();
           return;
