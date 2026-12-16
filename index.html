@@ -24765,9 +24765,9 @@
     // CAMPAIGN: what ties the fifteen cities into one trip.
     //  - Journey: a log of this tour (order of conquests, wins per ride, losses per city, rams,
     //    time on the road). The ending reads it back to the player.
-    //  - Chapter: the globe changes as shards come in. Patches of cracked ice spread over it after
-    //    4, 8, 11 and 14 cities (a little thicker towards the south) and from 11 the globe and its
-    //    light turn colder; all of it clears when the final battle is won.
+    //  - Chapter: the globe on the title is the world as it was. Once the opening story has run
+    //    (the monsters have come) a thin sheet of ice spreads over it from the cities they hold, and
+    //    each city set free thaws a circle round it; the last of the ice melts when the final is won.
     //  - EndingTour: before that card the ending goes back to three or four cities of this tour
     //    (where it began, the hardest, the closest win, the last) for a slow look at each, at peace.
     //  - WinClips: the slow-motion takedown of a city win is recorded from the canvas (3 to 6 s,
@@ -24844,70 +24844,89 @@
     };
 
     const Chapter = {
-      shell: null, veil: null, _n: -1, _f: 0,
-      // Share of the globe under cracked ice, by shards held (-2 = none).
-      reach(n) { return n >= 14 ? 0.8 : n >= 11 ? 0.6 : n >= 8 ? 0.42 : n >= 4 ? 0.26 : -2; },
+      shell: null, _f: 0, cover: 0, melt: null, _snap: true,
+      MELT: 0.26,   // radius (radians on the globe) that thaws round a city set free
+      _cities() { return GLOBE_CITIES.concat([FINAL_CITY]); },
       _build() {
         if (this.shell || typeof earthSphereMesh === 'undefined' || !earthSphereMesh) return;
+        const N = this._cities().length;
+        const cs = this._cities().map((c) => { const v = latLonToSphereVec3(c.lat, c.lon, 1).normalize(); return new THREE.Vector4(v.x, v.y, v.z, -1); });
+        while (cs.length < 20) cs.push(new THREE.Vector4(0, 1, 0, -2));
         const mat = new THREE.ShaderMaterial({
           transparent: true, depthWrite: false,
-          uniforms: { uReach: { value: -2 }, uTime: { value: 0 } },
+          uniforms: { uCover: { value: 0 }, uTime: { value: 0 }, uMelt: { value: this.MELT }, uC: { value: cs } },
           vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
           fragmentShader: [
-            'uniform float uReach; uniform float uTime; varying vec3 vP;',
+            'uniform float uCover; uniform float uTime; uniform float uMelt; uniform vec4 uC[20]; varying vec3 vP;',
+            // A thin sheet of ice that spreads over the world from the cities the monsters hold, and
+            // thaws back round each city as it is set free (a wet rim where it is melting).
             'vec3 h3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6))); return fract(sin(p)*43758.5453); }',
-            // distance to the nearest cell border of a 3D Voronoi: thin lines that branch like cracks
-            'float crack(vec3 x){ vec3 p = floor(x), f = fract(x); float d1 = 8.0, d2 = 8.0;',
-            '  for(int k=-1;k<=1;k++) for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 g = vec3(float(i),float(j),float(k)); vec3 r = g + h3(p+g) - f; float d = dot(r,r); if(d<d1){ d2=d1; d1=d; } else if(d<d2){ d2=d; } }',
-            '  return sqrt(d2) - sqrt(d1); }',
             'float vn(vec3 x){ vec3 p = floor(x), f = fract(x); f = f*f*(3.0-2.0*f); float n = 0.0;',
             '  for(int k=0;k<=1;k++) for(int j=0;j<=1;j++) for(int i=0;i<=1;i++){ vec3 g = vec3(float(i),float(j),float(k)); vec3 w = mix(1.0-f, f, g); n += h3(p+g).x * w.x*w.y*w.z; }',
             '  return n; }',
+            'float fbm(vec3 x){ float a = 0.5, s = 0.0; for(int i=0;i<4;i++){ s += a * vn(x); x = x * 2.03 + 7.1; a *= 0.5; } return s; }',
             'void main(){',
-            '  if (uReach < 0.0) discard;',
-            // patches: low-frequency noise, leaning south
-            '  float field = 0.72 * (0.65 * vn(vP * 2.3 + 11.0) + 0.35 * vn(vP * 5.1)) + 0.28 * (0.5 - 0.5 * vP.y);',
-            '  float m = smoothstep(1.0 - uReach - 0.16, 1.0 - uReach + 0.02, field + 0.18);',
-            '  if (m <= 0.001) discard;',
-            '  float c = crack(vP * 8.0), c2 = crack(vP * 19.0 + 3.0);',
-            '  float line = (1.0 - smoothstep(0.0, 0.05, c)) + 0.45 * (1.0 - smoothstep(0.0, 0.05, c2));',
-            '  float frost = 0.22 * m;',
-            '  float pulse = 0.85 + 0.15 * sin(uTime * 1.6 + vP.x * 9.0);',
-            '  float a = clamp(line * m * pulse * 0.95 + frost, 0.0, 0.95);',
-            '  gl_FragColor = vec4(mix(vec3(0.62,0.88,1.0), vec3(1.0), line * 0.6), a);',
+            '  if (uCover <= 0.001) discard;',
+            '  float n = fbm(vP * 3.0 + 5.0);',
+            '  float seed = 9.0, hole = 0.0, wet = 0.0, rim = 0.0;',
+            '  for (int i = 0; i < 20; i++) {',
+            '    vec4 c = uC[i]; if (c.w < -1.5) continue;',
+            '    float ang = acos(clamp(dot(vP, c.xyz), -1.0, 1.0));',
+            '    if (c.w < 0.0) { seed = min(seed, ang); continue; }',
+            '    float d = ang + (n - 0.5) * 0.12;',
+            '    hole = max(hole, 1.0 - smoothstep(c.w * 0.82, c.w, d));',
+            '    float r = exp(-pow((d - c.w) / 0.025, 2.0)) * step(0.01, c.w);',
+            '    wet = max(wet, r * (1.0 - smoothstep(uMelt * 0.8, uMelt, c.w)));',   // only while it is thawing
+            '    rim = max(rim, r);',
+            '  }',
+            '  if (seed > 8.0) seed = 0.0;',
+            '  float front = pow(uCover, 1.6) * 3.4;',
+            '  float df = seed + (n - 0.5) * 0.5;',
+            '  float cov = 1.0 - smoothstep(front - 0.1, front, df);',
+            '  float edge = exp(-pow((df - front + 0.05) / 0.05, 2.0)) * step(uCover, 0.98);',
+            '  float ice = cov * (1.0 - hole);',
+            '  if (ice + edge + wet <= 0.003) discard;',
+            '  float grain = fbm(vP * 16.0 + 3.0);',
+            '  vec3 g = floor(vP * 160.0); float spark = step(0.992, h3(g).x) * (0.5 + 0.5 * sin(uTime * 2.5 + h3(g).y * 40.0));',
+            '  float a = ice * (0.26 + 0.26 * grain + spark * 0.8) + edge * 0.6 * cov + wet * 0.4 * cov + rim * 0.18 * cov;',
+            '  vec3 col = mix(vec3(0.74, 0.90, 1.0), vec3(1.0), clamp(0.3 + grain * 0.6 + spark + edge, 0.0, 1.0));',
+            '  col = mix(col, vec3(0.45, 0.74, 0.96), clamp(wet * cov * 0.8, 0.0, 1.0));',   // melting: wet and blue
+            '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.8));',
             '}'].join('\n')
         });
-        this.shell = new THREE.Mesh(new THREE.SphereGeometry(22.14, 56, 40), mat);
+        this.shell = new THREE.Mesh(new THREE.SphereGeometry(22.14, 64, 44), mat);
         this.shell.renderOrder = 2; this.shell.visible = false;
         earthSphereMesh.add(this.shell);
-        const ui = document.getElementById('globeLobbyUI');
-        if (ui && !this.veil) {
-          this.veil = document.createElement('div'); this.veil.id = 'chapterVeil';
-          this.veil.style.cssText = 'position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.5s;background:radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 42%, rgba(125,211,252,0.16) 78%, rgba(186,230,253,0.30) 100%)';
-          ui.appendChild(this.veil);
-        }
+        this.melt = new Array(N).fill(0);
       },
       // Called every frame on the globe.
       update(nowSec) {
         this._build();
         if (!this.shell) return;
-        if ((this._f++ % 30) === 0) {
-          const healed = !!(SpecialStages.state && SpecialStages.state.finalBeaten);
-          const n = healed ? 0 : countClearedWorldRegions();
-          if (n !== this._n) {
-            this._n = n;
-            this.target = this.reach(n);
-            if (this.veil) this.veil.style.opacity = n >= 11 ? '1' : '0';
-            const atmo = globeGroup.userData.atmoMat;
-            if (atmo) atmo.uniforms.uColor.value.setHex(n >= 11 ? 0xd6f1ff : 0x5ec8ff);
-            if (earthSphereMesh.material && earthSphereMesh.material.color) earthSphereMesh.material.color.setHex(n >= 11 ? 0xa9c6e8 : 0xffffff);
-          }
+        const dt = Math.min(0.1, this._last ? nowSec - this._last : 0); this._last = nowSec;
+        const title = typeof TitleIntro !== 'undefined' && TitleIntro.active;
+        const healed = !!(SpecialStages.state && SpecialStages.state.finalBeaten);
+        const begun = (typeof Story !== 'undefined' && Story.seen('opening')) || countClearedWorldRegions() > 0;
+        // The title shows the world as it was; once the monsters have come it is iced over.
+        const want = (!title && begun && !healed) ? 1 : 0;
+        const cs = this._cities(), U = this.shell.material.uniforms;
+        if (title) this._sawTitle = true;
+        if (title || this._snap) { this.cover = (title || this._sawTitle) ? 0 : want; }
+        else {
+          // freezing over takes a few seconds; the final thaw takes longer
+          this.cover = want > this.cover ? Math.min(want, this.cover + dt / 4.5) : Math.max(want, this.cover - dt / 4.5);
         }
-        const u = this.shell.material.uniforms;
-        const tg = this.target === undefined ? -2 : this.target;
-        if (tg < 0) u.uReach.value = -2; else { if (u.uReach.value < 0) u.uReach.value = 0.05; u.uReach.value += (tg - u.uReach.value) * 0.02; }
-        u.uTime.value = nowSec;
-        this.shell.visible = u.uReach.value > 0;
+        cs.forEach((c, i) => {
+          const free = !!app.clearedRegions[c.id] || (c.isFinal && healed);
+          const tg = free ? this.MELT : 0;
+          if (this._snap) this.melt[i] = tg;
+          // a city set free while you were away thaws once the ice is back on screen
+          else if (this.cover > 0.7 || tg < this.melt[i]) this.melt[i] += Math.sign(tg - this.melt[i]) * Math.min(Math.abs(tg - this.melt[i]), dt * this.MELT / 2.6);
+          U.uC.value[i].w = free || this.melt[i] > 0.001 ? this.melt[i] : -1;
+        });
+        if (!title) this._snap = false;
+        U.uCover.value = this.cover; U.uTime.value = nowSec;
+        this.shell.visible = this.cover > 0.001;
       }
     };
 

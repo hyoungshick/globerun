@@ -60,20 +60,19 @@ with sync_playwright() as p:
     cnt = pg.evaluate("(()=>{ app.telemetry=app.telemetry||{}; MountSkills.counterT=3; const a=MountSkills.damageMult(); const b2=MountSkills.damageMult(); return [a,b2]; })()")
     checks['counter_once'] = cnt == [1.5, 1]
 
-    # --- chapters on the globe
-    def cleared(n):
-        pg.evaluate("(ids)=>{ app.clearedRegions={}; ids.forEach(i=>app.clearedRegions[i]=true); Chapter._f=0; }", ids[:n])
-        pg.wait_for_timeout(2600)
-        return json.loads(pg.evaluate("JSON.stringify({vis: Chapter.shell && Chapter.shell.visible, reach: Chapter.shell ? Chapter.shell.material.uniforms.uReach.value : null, veil: Chapter.veil ? Chapter.veil.style.opacity : null})"))
-    c2 = cleared(2); c8 = cleared(8)
-    pg.wait_for_timeout(3000); pg.screenshot(path=f'{OUT}/globe_8.png')
-    c12 = cleared(12)
-    pg.wait_for_timeout(3000); pg.screenshot(path=f'{OUT}/globe_12.png')
-    checks['chapter_none_early'] = c2['vis'] is False and c2['veil'] == '0'
-    checks['chapter_cracks_at_8'] = c8['vis'] is True and c8['veil'] == '0'
-    checks['chapter_cold_at_12'] = c12['vis'] is True and c12['veil'] == '1' and c12['reach'] > c8['reach']
-    pg.evaluate("SpecialStages.state.finalBeaten = true; Chapter._f=0"); pg.wait_for_timeout(1200)
-    checks['chapter_healed_after_final'] = pg.evaluate("Chapter.target < 0 && Chapter.shell.visible === false && Chapter.veil.style.opacity === '0'")
+    # --- chapters on the globe: iced over once the story has begun, thawed round each city set free
+    def cleared(n, wait=4200):
+        pg.evaluate("(ids)=>{ app.clearedRegions={}; ids.forEach(i=>app.clearedRegions[i]=true); }", ids[:n])
+        pg.wait_for_timeout(wait)
+        return json.loads(pg.evaluate("""JSON.stringify({vis: !!(Chapter.shell && Chapter.shell.visible), cover: Chapter.cover,
+          melt: GLOBE_CITIES.map((c,i)=>+Chapter.melt[i].toFixed(3)), MELT: Chapter.MELT})"""))
+    pg.evaluate("Story._load(); Story.seenMap.opening = 1")
+    c0 = cleared(0); pg.screenshot(path=f'{OUT}/globe_0.png')
+    c8 = cleared(8, 6000); pg.screenshot(path=f'{OUT}/globe_8.png')
+    checks['chapter_iced_after_opening'] = c0['vis'] is True and c0['cover'] > 0.99 and max(c0['melt']) == 0
+    checks['chapter_thaws_cleared'] = c8['vis'] is True and sum(1 for m in c8['melt'] if abs(m - c8['MELT']) < 0.01) == 8
+    pg.evaluate("SpecialStages.state.finalBeaten = true"); pg.wait_for_timeout(5500)
+    checks['chapter_healed_after_final'] = pg.evaluate("Chapter.cover === 0 && Chapter.shell.visible === false")
     pg.evaluate("SpecialStages.state.finalBeaten = false")
 
     # --- journey log and the recap before the credits
