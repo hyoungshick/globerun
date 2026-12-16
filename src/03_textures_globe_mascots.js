@@ -2892,7 +2892,7 @@
         // CITY-DISTINCTIVE ANIMATED SIGNATURE GADGETS!
         // =====================================================================
         if (sculpt) {
-          // The sculpted body already carries its signature parts (horns, clock tower, cannon).
+          // The sculpted body already carries its signature parts (horns, cannon).
         } else if (theme === 'tuscany_windmill') {
           const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 2.2, 8), darkMat); mast.position.set(0, 2.3, -1.1);
           const rotor = new THREE.Group(); rotor.position.set(0, 3.15, -1.35);

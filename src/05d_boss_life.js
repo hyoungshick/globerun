@@ -17,7 +17,7 @@
       tongyeong_turtle: { move: 'shell',     ko: '철갑 등껍질',       en: 'Iron Shell',       traitKo: '등껍질을 닫으면 앞은 단단해요, 뒤와 옆을 노려요', traitEn: 'Shell up: front armored, rear and flanks weak' },
       tokyo_mecha:      { move: 'blink',     ko: '네온 급가속',     en: 'Neon Surge',       traitKo: '잔상을 남기며 급가속, 변신 후 빨라짐', traitEn: 'Surges leaving afterimages, faster when transformed' },
       paris_clockwork:  { move: 'web',       ko: '태엽 거미줄',       en: 'Clockwork Web',    traitKo: '거미줄을 뿌려요, 걸리면 느려져요', traitEn: 'Sprays web patches that slow you down' },
-      london_siege:     { move: 'barrage',   ko: '빅벤 포격',         en: 'Big Ben Bombard',  traitKo: '큰 포탄이 떨어져요, 다리 위에서 옆으로 밀면 추락', traitEn: 'Big shells rain down; ram it off a bridge' },
+      london_siege:     { move: 'barrage',   ko: '대포 포격',         en: 'Cannon Barrage',   traitKo: '큰 포탄이 떨어져요, 다리 위에서 옆으로 밀면 추락', traitEn: 'Big shells rain down; ram it off a bridge' },
       nyc_bull:         { move: 'charge',    ko: '투우 돌진',         en: 'Matador Charge',   traitKo: '빨간 선으로 돌진해요, 피하면 기절', traitEn: 'Charges along a red line; dodge it to stun it' },
       rome_scythe:      { move: 'sideswipe', ko: '회전칼날 베기',     en: 'Scythe Swipe',     traitKo: '바퀴 칼날로 옆을 베어냄, 옆자리 위험', traitEn: 'Wheel scythes slash its flanks' },
       sf_crawler:       { move: 'throw',     ko: '자동차 던지기',     en: 'Car Toss',         traitKo: '집게로 차를 던져요, 떨어지는 원을 피해요', traitEn: 'Hurls cars: avoid the landing circles' },
