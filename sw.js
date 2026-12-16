@@ -1,4 +1,4 @@
-const CACHE_NAME = 'globerun-hersoft-506c6f48a9';
+const CACHE_NAME = 'globerun-hersoft-f9f3b5abec';
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -614,7 +614,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      // only this game's old caches: other apps on the same site keep theirs
+      Promise.all(keys.filter((k) => k.startsWith('globerun-') && k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });

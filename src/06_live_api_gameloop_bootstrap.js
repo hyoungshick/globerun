@@ -127,7 +127,7 @@
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       GameMode.newGame();
-      Journey.reset(); TourStory.reset(); WinClips.clear();
+      Journey.reset(); TourStory.reset(); WinClips.clear(); Story.reset();
       if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
@@ -747,6 +747,18 @@
       fitResultPoster();
     }
 
+    // The whole ending: the ending scene, the tour revisited, the player's own trip read back, then
+    // the credits. Played after the final, offered again if it was cut short, and from the passport.
+    // It counts as seen when the credits start. The ending holds the game still: no result card,
+    // no auto-flight, no clock.
+    function playFullEnding() {
+      app.mode = 'endingStory'; app.paused = false; app.timeLeft = Math.max(app.timeLeft || 0, 1); AutoAdvance.cancel();
+      ['globeLobbyUI', 'stageFinishModal', 'drivingHud'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
+      const credits = () => { SpecialStages.state.endingSeen = true; SpecialStages.save(); if (typeof CloudSave !== 'undefined') CloudSave.markDirty(); openGrandEndingCreditsModal(); };
+      const tour = () => EndingTour.play(() => JourneyRecap.play(credits));
+      if (window.__qaSkipFlow || window.__qaSkipPick) tour(); else Story.play('ending', tour);
+    }
+
     function openGrandEndingCreditsModal() {
       app.mode = 'endingCredits';
       app.paused = false;
@@ -921,13 +933,11 @@
         app.justCompletedAllRegions = false;
         // The final battle ends the tour; clearing the last regular city leads to it instead.
         if (app.activeCity && app.activeCity.isFinal && !SpecialStages.state.finalBeaten) {
-          SpecialStages.state.finalBeaten = true; SpecialStages.save();
+          // endingSeen stays false until the credits start: quit half-way and it is offered again.
+          SpecialStages.state.finalBeaten = true; SpecialStages.state.endingSeen = false; SpecialStages.save();
           GameMode.onTourCleared();
           Trophies.checkState();
-          // Ending scene, then the player's own trip read back, then the credits.
-          // The ending holds the game still: no result card, no auto-flight, no clock (BUG-02/03).
-          app.mode = 'endingStory'; app.timeLeft = Math.max(app.timeLeft, 1); AutoAdvance.cancel();
-          Story.playOnce('ending', () => EndingTour.play(() => JourneyRecap.play(openGrandEndingCreditsModal)));
+          playFullEnding();
           return;
         }
       }

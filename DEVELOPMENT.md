@@ -650,6 +650,7 @@ The shader takes the cities as `uC` (direction, and the thaw radius or -1 for a 
 - **No markers on the final boss.** No red pulse trail under its feet and no lock-on diamond; its gauge sits at its shoulders and stays on screen however close it is.
 - **Transformation.** At the break, a heart of light tears out of the chest and rises while the shell shrinks and crumbles. The shell bursts at 4.6 s, ice streams into the falling heart, and the core car unfolds round it at 5.45 s, overshoots and settles. The camera follows the heart. The cut is 6.6 s (was 5.4 s).
 - **Legs.** The Titan is one sculpted mesh with no rig. `_legRig` bends its legs in the vertex shader (and the shadow depth material): vertices below the hip turn round the hip and below the knee round the knee, left and right in opposite phase. `_legTick` drives the stride from its speed, stamps before a charge or a slam, keeps the standing foot on the ice, and adds a footfall puff, shake and thud.
+- **Last blow.** When the core car's gauge falls to 12% (`_lastStart`), the attacks, hazards, mines and storm stop, the fog thins, the music ducks, and 15 shards of light (one per city) gather in a ring over the player's car. You cannot be hurt and the clock holds. After 2.2 s the car turns and drives in head on, faster each second; any ram, a run at it from close by, or (after 8 s) simply being near it ends the fight (`_lastUpdate`, `_lastHit`). The takedown cut stages the impact. `sim.py` no longer gets stuck here.
 - **Sheet-ice arena.** The ring is sheet ice: cloudy blue with white cracks, the sky caught at grazing angles, and glints that twinkle as you move (`_iceMat`, a standard material with its colour drawn in the shader, so shadows and the sunset still fall on it). Outside is packed snow. The ring is closed by a bank of snow mounds with clusters of blue crystal behind (instanced). The Antarctic horizon uses rugged glacier peaks (`glacierPeakGeo` in `05_openworld_signs_agents_items.js`). The fog is lighter and bluer.
 
 ## Hit hitch (`tools/qa/hit_perf.py`)
@@ -671,3 +672,14 @@ What changed:
 - **No forced layout.** The old way of restarting a CSS animation (remove the class, read `offsetWidth`, add it back) laid out the whole page mid-frame. The gauge did it every frame near the monster. `restartAnim(el, cls)` puts the class back on the next frame instead, and the gauge pulses at most twice a second for the slow trickle.
 - **Text is stamped.** Floating lines and damage numbers are drawn once into a small canvas and then stamped; outlined text, emoji above all, was slow to redraw every frame.
 - **Dents cost less.** `CrumpleEngine.deformVehicle` works on the arrays directly and re-shades only the triangles round the moved vertices (a vertex-to-triangle table built once per geometry, at stage load by `prepare`). It uploads only the changed span of the position and normal buffers. A throwaway ball is dented at load so the first ram does not pay for the engine warming up.
+
+## Review fixes, December 2026 (`tools/qa/review_fixes.py`)
+
+- **Interrupted ending.** A final win saves `finalBeaten` with `endingSeen: false`; `playFullEnding()` runs story, tour, recap and credits, and only the credits set `endingSeen`. If the app closed in between, the globe offers the ending once per session (`EndingResume`, `05zc_campaign.js`). The passport has "Watch the ending again". Cloud merge: `endingSeen` true wins.
+- **New game** clears `Story.seenMap` (`Story.reset()`), so the opening and stage stories play again.
+- **City kit.** `CityKit.inflate` grows the shopfront ring outward for both windings. Building walls take v from height (`wallUvFromHeight`), so facades are upright and the ground strip uses the whole texture.
+- **Night masks** of facades not in the live kit are dropped when a city is prepared.
+- **Cloud save** shows "synced" only after a write succeeds; `flush()` waits for a write in flight and writes again if something changed meanwhile.
+- **Bonus results** build their own poster with the next destination; the Titan escape counts toward the tour's difficulty record.
+- **Service worker** deletes only its own old caches (`globerun-*`).
+- **Ending lore.** The second ending panel says the monsters became guardians of their cities again. Voice lines that named red markers, and the old ending line, are out of the manifest until re-recorded (`docs/gemini/voice_lines_v5.md`).

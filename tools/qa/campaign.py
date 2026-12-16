@@ -72,6 +72,7 @@ with sync_playwright() as p:
     checks['chapter_iced_after_opening'] = c0['vis'] is True and c0['cover'] > 0.99 and max(c0['melt']) == 0
     checks['chapter_thaws_cleared'] = c8['vis'] is True and sum(1 for m in c8['melt'] if abs(m - c8['MELT']) < 0.01) == 8
     pg.evaluate("SpecialStages.state.finalBeaten = true"); pg.wait_for_timeout(5500)
+    pg.wait_for_function("Chapter.cover === 0", timeout=20000)
     checks['chapter_healed_after_final'] = pg.evaluate("Chapter.cover === 0 && Chapter.shell.visible === false")
     pg.evaluate("SpecialStages.state.finalBeaten = false")
 
@@ -113,9 +114,9 @@ with sync_playwright() as p:
     checks['tour_visits_each_stop'] = len(seen['shots']) == len(picks)
     checks['tour_clear_day_no_monster'] = seen['day'] and not seen['boss']
     checks['tour_hands_on'] = st['done'] == 1
-    checks['ending_plays_tour'] = pg.evaluate("finishHighlightReplayToPoster.toString().includes('EndingTour.play')")
+    checks['ending_plays_tour'] = pg.evaluate("finishHighlightReplayToPoster.toString().includes('playFullEnding') && playFullEnding.toString().includes('EndingTour.play')")
     pg.evaluate("returnToEarthGlobe()"); pg.wait_for_function("app.mode==='globe'", timeout=60000); pg.wait_for_timeout(800)
-    checks['ending_plays_recap'] = pg.evaluate("finishHighlightReplayToPoster.toString().includes('JourneyRecap.play')")
+    checks['ending_plays_recap'] = pg.evaluate("playFullEnding.toString().includes('JourneyRecap.play')")
     pg.evaluate("localStorage.setItem('globerun_cleared_v7','{}'); resetProgressForNewGame()")
     checks['new_tour_clears_journey'] = pg.evaluate("Journey.order().length === 0 && Journey.load().rams === 0 && TourStory.queue.length === 0")
 

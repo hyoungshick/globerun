@@ -1,0 +1,42 @@
+[
+ {
+  "key": "story_ed2",
+  "speaker": "narrator",
+  "voice": "Charon",
+  "en": "Freed from the Core, the monsters became the guardians of their cities again.",
+  "ko": "코어에서 풀려난 몬스터들은 다시 자기 도시를 지키는 수호자가 되었다.",
+  "direction": "ending story, second panel, calm and warm, re-record (replaces the old line about landmarks coming home)"
+ },
+ {
+  "key": "duel_charge",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "It's crouching to charge! Get out of its way!",
+  "ko": "웅크렸어요, 돌진해요! 옆으로 비켜요!",
+  "direction": "final duel, the Titan crouches before a charge, urgent, re-record (old line mentioned a red line)"
+ },
+ {
+  "key": "duel_rain",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "Icicles falling! Watch for their shadows!",
+  "ko": "고드름이 떨어져요! 그림자를 피해요!",
+  "direction": "final duel, icicles start falling, urgent, re-record (old line mentioned red circles)"
+ },
+ {
+  "key": "duel_turn",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "It's spinning its wheels! Get out of its way!",
+  "ko": "바퀴를 헛돌려요! 옆으로 비켜요!",
+  "direction": "final duel, the ice car spins its wheels before charging, urgent, re-record (old line mentioned a red line)"
+ },
+ {
+  "key": "duel_last",
+  "speaker": "echo",
+  "voice": "Kore",
+  "en": "Now, racer! Every shard you gathered is with you. Ram it!",
+  "ko": "지금이에요, 레이서! 모은 조각이 전부 함께해요. 들이받아요!",
+  "direction": "final duel, last blow: everything goes quiet, shards of light gather around the player's car, determined and moved, not shouting"
+ }
+]

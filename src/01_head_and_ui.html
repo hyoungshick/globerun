@@ -533,7 +533,13 @@
     #endingTour .et-skip { position: absolute; right: 14px; top: 12px; pointer-events: auto; opacity: 0.85; }
     #journeyRecap { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, #1e3a8a 0%, #0b1235 55%, #020617 100%); color: #f8fafc; opacity: 0; transition: opacity 1.2s; overflow-y: auto; }
     #journeyRecap.on { opacity: 1; }
-    #journeyRecap.hidden { display: none; }   /* the id rule sets display:flex, which beat the plain .hidden class */
+    #journeyRecap.hidden { display: none; }
+    #endingResume { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.55); }
+    #endingResume.hidden { display: none; }
+    #endingResume .er-card { max-width: 420px; margin: 16px; padding: 20px 22px; border-radius: 18px; background: rgba(15, 23, 42, 0.97); border: 1px solid var(--ui-line); color: var(--ui-ink); text-align: center; }
+    #endingResume .er-card b { display: block; font-family: 'GR Title', sans-serif; font-size: 20px; color: var(--ui-accent); }
+    #endingResume .er-card p { margin: 8px 0 16px; font-size: 14px; opacity: 0.9; }
+    #endingResume .er-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }   /* the id rule sets display:flex, which beat the plain .hidden class */
     #journeyRecap .jr-in { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 16px; max-width: 720px; width: 100%; }
     #journeyRecap .jr-title { font: 900 clamp(20px, 4.6vw, 34px)/1.1 sans-serif; letter-spacing: 0.08em; color: #fde047; text-shadow: 0 3px 0 #0b1235; }
     #journeyRecap .jr-flags { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 3px; font-size: clamp(18px, 3.6vw, 28px); }

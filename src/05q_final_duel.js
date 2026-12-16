@@ -519,7 +519,10 @@
           HQVoice.say('duel_bonus', { prio: 1, cd: 9000, maxDelay: 800 });
         }
         const before = this.pool / F.hp;
+        if (this.last && this.last.armed) { this._lastHit(); this.pool = 0; return; }
         this.pool = Math.max(0, this.pool - dmg);
+        // Nearly done: the fight stops for the last blow, which is the player's to land.
+        if (this.form === 2 && !this.last && this.pool / F.hp <= 0.12) { this.pool = Math.max(this.pool, F.hp * 0.04); this._lastStart(); }
         const after = this.pool / F.hp;
         const big = Math.min(1, dmg / 60);
         // Every hit: ice flies and glass cracks.
@@ -559,6 +562,94 @@
           this.breaking = true; this.breakHit = { ux, uz };
           this._cancelAttack();
         }
+      },
+
+      // ---------------------------------------------------------------- the last blow
+      // The core car is nearly spent. The storm stops, the music falls away, the fifteen shards
+      // gathered on the tour light up round the player, Echo says the word, and the car stalls and
+      // creeps toward you: the last ram is yours, and it cannot be missed or lost.
+      _lastStart() {
+        const b = this.b, en = app.lang === 'en';
+        this.last = { t: 0, armed: false, shards: [] };
+        this._cancelAttack(); this._clearHazards();
+        (this.mines || []).slice().forEach(() => this._popMine(0, false));
+        app.invulnTimer = Math.max(app.invulnTimer || 0, 30);
+        app.timeLeft = Math.max(app.timeLeft, 25);
+        // the storm stops
+        const fx = document.getElementById('duelBlizzard'); if (fx) fx.classList.add('hidden');
+        this._wind(false);
+        if (SoundStudio.duckMusic) SoundStudio.duckMusic(0.12, 8);
+        FeelFX.flash = Math.max(FeelFX.flash, 0.35); FeelFX.flashColor.setHex(0xffffff);
+        // the shards, one per city of the tour
+        const geo = new THREE.OctahedronGeometry(0.2, 0);
+        for (let i = 0; i < 15; i++) {
+          const c = GLOBE_CITIES[i] || {};
+          const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(0.5 + (i / 15) * 0.35, 0.85, 0.7), transparent: true, opacity: 0, fog: false, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false }));
+          m.scale.set(1, 1.7, 1); m.userData.city = c.id;
+          scene.add(m); this.last.shards.push(m);
+        }
+        b.stunTimer = 99;
+        this._tip('지금이에요! 모은 조각이 전부 함께해요. 들이받아요!', 'Now! Every shard you gathered is with you. Ram it!', 4, 'hit');
+        HQVoice.say('duel_last', { prio: 3, cd: 0, maxDelay: 400 });
+      },
+      _lastUpdate(b, dt) {
+        const L = this.last, now = performance.now() * 0.001;
+        L.t += dt;
+        app.invulnTimer = Math.max(app.invulnTimer || 0, 2);
+        app.timeLeft = Math.max(app.timeLeft, 10);
+        // the fog thins: the sky clears over the ice
+        const sc = RenderFX.composer.passes[0].scene;
+        if (sc.fog && sc.fog.density) sc.fog.density = Math.max(0.0012, sc.fog.density - dt * 0.0008);
+        // shards gather round the player and turn about them
+        L.shards.forEach((m, i) => {
+          const k = Math.min(1, L.t / 1.4), a = now * 1.3 + (i / L.shards.length) * Math.PI * 2, r = 2.1 + Math.sin(now * 2 + i) * 0.15;
+          // a ring of light over the car, coming down from the sky
+          m.position.set(app.px + Math.cos(a) * r, (app.py || 0) + 2.5 + Math.sin(now * 3 + i * 0.7) * 0.18 + (1 - k) * 8, app.pz + Math.sin(a) * r);
+          m.rotation.y += dt * 3; m.material.opacity = 0.95 * k;
+        });
+        if (!L.armed && L.t > 1.2) L.armed = true;
+        // the car sputters, turns to face you and creeps in, so the ram always lands
+        const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz) || 1;
+        const want = Math.atan2(dx, dz);
+        let dy = want - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+        b.yaw += L.t > 6 ? dy : dy * Math.min(1, dt * (L.t > 2.2 ? 6 : 2));   // later it never misses
+        // after a short pause it drives in to meet you head on, so the ram always lands
+        const creep = L.t > 2.2 ? Math.min(L.t > 6 ? Math.max(22, Math.abs(app.speed) + 8) : 22, (L.t - 2.2) * 9) : 0;
+        if (d > 4) { b.x += Math.sin(b.yaw) * creep * dt; b.z += Math.cos(b.yaw) * creep * dt; }
+        b.curSpd = creep;
+        // the takedown cut stages the impact itself, so a run at the car from close by is enough
+        const reach = (b.hitR || 3) + (MOUNTS[app.mountId].radius || 1.25);
+        const facing = (Math.sin(app.heading) * -dx + Math.cos(app.heading) * -dz) / d;
+        if (L.armed && !L.hit && app.mode === 'driving' && Math.abs(app.speed) > 3 && (d < reach + 2.5 || (d < reach + 7 && facing > 0.5) || (L.t > 8 && d < reach + 9))) {
+          b.hp = 0;   // the setter runs _lastHit
+          if (typeof onBossBustedVictory === 'function') onBossBustedVictory();
+          return;
+        }
+        if (this.car) {
+          this.car.position.set(b.x + (Math.random() - 0.5) * 0.08, 0.04, b.z + (Math.random() - 0.5) * 0.08);
+          this.car.rotation.set(0, b.yaw, Math.sin(now * 20) * 0.02);
+        }
+        if (Math.random() < 0.35 && typeof RoadFeel !== 'undefined' && RoadFeel.puff) RoadFeel.puff(b.x - Math.sin(b.yaw) * 2.6, 0.7, b.z - Math.cos(b.yaw) * 2.6, 0, 1.2, 0, 0xcbd5e1, 1.2, 3.5, 0.5, 1.2);
+        if (L.t > 7 && !L.nudged) { L.nudged = true; this._tip('가속해서 들이받아요!', 'Speed up and ram it!', 3, 'hit'); }
+      },
+      _lastHit() {
+        const L = this.last, b = this.b;
+        if (!L || L.hit) return;
+        L.hit = true;
+        // light spreads from the impact; the shards fly into the core
+        FeelFX.flash = 1; FeelFX.flashColor.setHex(0xffffff); FeelFX.vibrate([0, 120, 40, 200]);
+        FXPool.spawnShockwave(b.x, 0.4, b.z, 0xffffff, 60); FXPool.spawnShockwave(b.x, 0.4, b.z, 0xfde68a, 90);
+        const sc = RenderFX.composer.passes[0].scene;
+        if (sc.fog && sc.fog.density) sc.fog.density = 0.0008;
+        L.shards.forEach((m, i) => { const sx = m.position.x, sz = m.position.z; FXPool.spawnBurst && FXPool.spawnBurst(sx, m.position.y, sz, 0xffffff, 6); });
+        this._lastClear(true);
+      },
+      _lastClear(keepFlag) {
+        const L = this.last;
+        if (L) L.shards.forEach((m) => { if (m.parent) m.parent.remove(m); m.material.dispose(); });
+        if (L && L.shards[0]) L.shards[0].geometry.dispose();
+        if (L) L.shards = [];
+        if (!keepFlag) this.last = null;
       },
 
       _enrage() {
@@ -812,7 +903,7 @@
       _setup(b) {
         this.cleanup(true);
         this._ramSaid = false;
-        this.b = b; this.form = 1; this.state = 'stalk'; this.st = 0; this.enraged = false; this.breaking = false; this._cracks = 0;
+        this.b = b; this.form = 1; this.state = 'stalk'; this.st = 0; this.enraged = false; this.breaking = false; this._cracks = 0; this._lastClear();
         b._duelScale0 = b._duelScale0 || b.mesh.scale.x || 1; b._duelR0 = b._duelR0 || b.hitR || 8.7;
         b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {};
         this.zones = []; this.rings = []; this.mines = []; this.vx = 0; this.vz = 0;
@@ -871,6 +962,7 @@
       },
       // A big instruction in the middle of the screen while an attack is coming (kind: warn or hit).
       _tip(ko, en, sec, kind) {
+        if (this.last && kind !== 'hit') return;   // the last blow keeps its own words on screen
         let el = document.getElementById('duelTip');
         if (!el) { el = document.createElement('div'); el.id = 'duelTip'; document.body.appendChild(el); }
         el.textContent = app.lang === 'en' ? en : ko;
@@ -1400,6 +1492,7 @@
       // seconds spins round and charges along a red line. A charge that misses leaves it open.
       _updateCar(b, dt) {
         this._hud();
+        if (this.last) { this._lastUpdate(b, dt); return; }
         const now = performance.now() * 0.001, en = app.lang === 'en';
         const ref = this._ref(), cruise = ref * CRUISE_SPEED_MULT;
         const fighting = app.phase === 'chase';
@@ -1559,6 +1652,7 @@
         this.armour = null; this.crown = null; this._dim0 = null; this.pull = null;
         this._clearHazards();
         if (this.sh) { this.sh.parts.forEach((p) => { p.life = 0; }); this.sh.im.visible = false; if (this.sh.im.parent) this.sh.im.parent.remove(this.sh.im); }
+        this._lastClear();
         this.b = null; this.breaking = false; this.enraged = false; this.form = 1;
         const hud = document.getElementById('duelForm'); if (hud) hud.classList.add('hidden');
         this._hudKey = '';

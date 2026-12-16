@@ -170,12 +170,22 @@
         // it for next time); the escape only once you get away.
         if (st !== BonusEscape || success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
         if (success) Journey.won(app.activeCity, true); else Journey.lost(app.activeCity.id);
+        // The escape must be passed and follows the difficulty, so it counts toward the tour's mark.
+        if (success && st === BonusEscape && typeof GameMode !== 'undefined') GameMode.noteWin();
         if (typeof Trophies !== 'undefined') Trophies.checkState();
         if (mustRetry) {
           // Caught: like losing a city, the only way on is to try again (retry or START from the globe).
           if (typeof RetryCushion !== 'undefined') RetryCushion.lost(app.activeCity.id);
+          app.pendingWinPoster = null;
           showResultPoster(0, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, false);
           return;
+        }
+        // This stage's own result (the poster and the flight card read it), not the last city's.
+        const nextC = ensureLockedRandomRegion();
+        {
+          const d = I18N[app.lang] || I18N.ko;
+          app.pendingWinPoster = { stars: r.stars || 1, stamp: r.stamp, title: `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, curVal: r.value, deltaMsg: r.note,
+            nextRandText: nextC ? `${d.nextRandomLabel} ${nextC.flag} ${getCityDisplayName(nextC)}` : '', first: false, replay: false, starsGained: 0 };
         }
         const showPoster = () => {
           showResultPoster(r.stars, r.stamp, `${app.activeCity.flag} ${getCityDisplayName(app.activeCity)}`, r.value, r.note, true);
@@ -187,7 +197,6 @@
           const rules = document.getElementById('resStarRules');
           if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
           if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
-          const nextC = ensureLockedRandomRegion();
           if (nextC && app.autoFly !== false) AutoAdvance.start(nextC, 6.5);
         };
         // After the Titan escape the Titan has one more line before the result.

@@ -82,7 +82,8 @@
           const ref = fsM.doc(db, 'players', u.uid);
           const snap = await fsM.getDoc(ref);
           if (snap.exists()) this._merge(snap.data());
-          await this._write();
+          // the badge and the toast say synced only when the write went through (BUG-05)
+          if (!(await this._write())) { this._ui(); return; }
           this.state = 'synced';
           this._toast(app.lang === 'en' ? `☁️ Progress synced (${countClearedWorldRegions()} cities)` : `☁️ 진행 상황 동기화 완료 (${countClearedWorldRegions()}개 도시)`);
         } catch (e) {
@@ -113,6 +114,9 @@
         if (typeof SpecialStages !== 'undefined') {
           Object.keys(sp.done || {}).forEach((k) => { if (sp.done[k]) SpecialStages.state.done[k] = true; });
           if (sp.finalBeaten) SpecialStages.state.finalBeaten = true;
+          // the ending counts as seen once any device has seen it through
+          if (sp.endingSeen === true) SpecialStages.state.endingSeen = true;
+          else if (sp.endingSeen === false && SpecialStages.state.endingSeen === undefined) SpecialStages.state.endingSeen = false;
           const pk = sp.perks || {}, mine = SpecialStages.perks();
           SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
           try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
@@ -175,24 +179,30 @@
       // One write at a time. A change made while a write is in flight is sent right after it
       // (it used to be dropped, and the badge read synced with the cloud one city behind), and a
       // failed write is tried again after a pause (BUG-06).
+      // Resolves true when the cloud has this save. A call made while a write is in flight waits
+      // for that write (and asks for one more after it).
       async _write() {
-        if (!this.user || !this.ready) return;
-        if (this.writing) { this.again = true; return; }
+        if (!this.user || !this.ready) return false;
+        if (this.writing) { this.again = true; return this._inflight; }
         this.writing = true; this.again = false;
         const seq = this.seq || 0;
-        let ok = false;
-        try {
-          const { fsM, db } = this.fb;
-          await fsM.setDoc(fsM.doc(db, 'players', this.user.uid), this._payload(), { merge: true });
-          ok = true;
-        } catch (e) {
-          this.lastErr = String(e && (e.code || e.message) || e);
-        }
-        this.writing = false;
-        if (!ok) { this.state = 'error'; this.dirtyT = performance.now() + 8000; }
-        else if (this.again || (this.seq || 0) !== seq) { this.again = false; this.state = 'saving'; this.dirtyT = performance.now() - 1200; }
-        else this.state = 'synced';
-        this._ui();
+        this._inflight = (async () => {
+          let ok = false;
+          try {
+            const { fsM, db } = this.fb;
+            await fsM.setDoc(fsM.doc(db, 'players', this.user.uid), this._payload(), { merge: true });
+            ok = true;
+          } catch (e) {
+            this.lastErr = String(e && (e.code || e.message) || e);
+          }
+          this.writing = false;
+          if (!ok) { this.state = 'error'; this.dirtyT = performance.now() + 8000; }
+          else if (this.again || (this.seq || 0) !== seq) { this.again = false; this.state = 'saving'; this.dirtyT = performance.now() - 1200; }
+          else this.state = 'synced';
+          this._ui();
+          return ok;
+        })();
+        return this._inflight;
       },
 
       markDirty() { if (this.user) { this.dirtyT = performance.now(); this.seq = (this.seq || 0) + 1; } },
@@ -201,9 +211,11 @@
         if (this.dirtyT > 0 && performance.now() - this.dirtyT > 1500) { this.dirtyT = 0; this._write(); }
       },
 
+      // Before the app closes: wait for a write in flight, then send whatever is still waiting.
       async flush() {
-        if (this.dirtyT > 0) { this.dirtyT = 0; await this._write(); }
-        if (this.dirtyT > 0 && !this.writing) { this.dirtyT = 0; await this._write(); }
+        if (this.writing && this._inflight) await this._inflight;
+        if (this.dirtyT > 0 || this.again) { this.dirtyT = 0; this.again = false; await this._write(); }
+        if (this.writing && this._inflight) await this._inflight;
       },
 
       _toast(msg) {
