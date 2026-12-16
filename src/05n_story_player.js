@@ -25,7 +25,17 @@
       },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
       // New game: forget the scenes in memory too, or the next cloud save would send them back.
-      reset() { this.seenMap = {}; try { localStorage.removeItem(this.KEY); } catch (e) {} },
+      reset() {
+        // A cloud reset can arrive mid-scene. Do not launch the old stage or mark it seen.
+        if (this.active) {
+          this.active = false; this.done = null;
+          clearTimeout(this._timer); this._stopVoice();
+          const el = document.getElementById('storyPlayer');
+          if (el) el.classList.add('hidden');
+        }
+        this.seenMap = {};
+        try { localStorage.removeItem(this.KEY); } catch (e) {}
+      },
       _mark(scene) { this._load(); this.seenMap[scene] = 1; try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} if (typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
       merge(o) { this._load(); let ch = false; Object.keys(o || {}).forEach((k) => { if (o[k] && !this.seenMap[k]) { this.seenMap[k] = 1; ch = true; } }); if (ch) try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} },
 

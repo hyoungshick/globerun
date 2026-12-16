@@ -51,6 +51,9 @@ with sync_playwright() as p:
     outside = not card() and n() == 2
     checks['newgame_asks_every_time'] = first and cancelled and reopened_asks and outside
     pg.click('#optNewGameBtn'); pg.wait_for_timeout(200)
+    pg.keyboard.press('Escape')
+    checks['escape_cancels_only_reset'] = not card() and pg.is_visible('#optionsModal') and n() == 2
+    pg.click('#optNewGameBtn')
     pg.click('#confirmCard [data-c-yes]')
     pg.wait_for_timeout(2500); globe(pg); pg.wait_for_timeout(1500)
     checks['newgame_yes_resets'] = n() == 0
@@ -65,7 +68,9 @@ with sync_playwright() as p:
         app.activeCity = GLOBE_CITIES[0]; window.__qaSkipFlow = true;
         const p1 = launchDiveIntoCity(), p2 = launchDiveIntoCity();
         const btn = document.getElementById('launchOpenWorldBtn');
-        const city = app.activeCity.id; focusGlobeOnCity(GLOBE_CITIES[5], false, false);
+        const city = app.activeCity.id;
+        TrainingRun.start();
+        focusGlobeOnCity(GLOBE_CITIES[5], false, false);
         return JSON.stringify({ same: p1 === p2, disabled: !!btn.disabled, loading: !!app.cityLoading, keptCity: app.activeCity.id === city });
       })()"""))
     wf(pg, "!app.cityLoading", 240000)

@@ -153,8 +153,9 @@
       finish(success) {
         const st = this.active;
         if (!st) return;
+        if (staleRun()) { abandonStaleRun(); return; }
         // A stage with a ceremony (the Grand Prix podium) plays it first, then comes back here.
-        if (st.ceremony && !st.ceremonyDone) { app.mode = 'gpPodium'; st.ceremony(() => { app.mode = 'driving'; this.finish(success); }); return; }
+        if (st.ceremony && !st.ceremonyDone) { app.mode = 'gpPodium'; st.ceremony(() => { if (this.active !== st) return; app.mode = 'driving'; this.finish(success); }); return; }
         this.active = null; this.phase = 'off';
         app.mode = 'stageClear'; app.lastRunWon = !!success; app.speed = 0;
         document.body.classList.remove('phase-bonus');

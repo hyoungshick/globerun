@@ -280,12 +280,13 @@
       },
 
       begin(fromCity, toCity) {
+        if (staleRun()) { abandonStaleRun(); return; }
         const d = I18N[app.lang] || I18N.ko;
         this.from = fromCity; this.to = toCity;
         this.active = true;
         const storyLine = TourStory.onFlight();   // Echo or the Titan over the flight, when a line is waiting
         if (!storyLine) setTimeout(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600);
-        this.t = 0; this.built = false; this.abortTo = null;
+        this.t = 0; this.built = false; this.loadFailed = false; this.abortTo = null;
         const a = latLonToSphereVec3(fromCity.lat, fromCity.lon, 1), b = latLonToSphereVec3(toCity.lat, toCity.lon, 1);
         const ang = a.angleTo(b);
         this.dur = Math.max(storyLine ? 5.2 : 2.8, Math.min(4.6, 2.4 + ang * 1.25));
@@ -318,7 +319,14 @@
         focusGlobeOnCity(toCity, false, true);
         app.globeRotY = -(fromCity.lon + 90) * (Math.PI / 180);
         app.globeRotX = Math.max(-0.8, Math.min(0.85, fromCity.lat * (Math.PI / 180) * 0.65));
-        this.buildPromise = buildCityOpenWorld(toCity).then(() => { this.built = true; }).catch(() => { this.built = true; });
+        this.buildPromise = buildCityOpenWorld(toCity).then(() => {
+          this.built = true;
+        }).catch(err => {
+          this.loadFailed = true;
+          console.warn('Flight destination failed', err);
+          // requestAbort waits on this build, so do not return its promise here.
+          this.requestAbort('globe');
+        });
         SfxBank.loop('thrust_loop').set(0, 1, 0, 0.1);
         SoundStudio.playUiConfirmSweep();
       },
@@ -344,6 +352,7 @@
         SoundStudio.playUiTick();
         try { await this.buildPromise; } catch (e) {}
         this._end();
+        if (this.loadFailed || staleRun()) { recoverCityLoad(); return; }
         if (target === 'retry') {
           StageFlow.quickRetry = true;
           focusGlobeOnCity(this.from, false, true);
@@ -405,6 +414,7 @@
         const bar = document.querySelector('#transitCard [data-tc-bar]');
         if (bar) bar.style.width = `${(u * 100).toFixed(1)}%`;
         if (u >= 1 && this.built && !this.abortTo) {
+          if (staleRun()) { this.requestAbort('globe'); return; }
           this._end();
           FeelFX.resetForStage();
           document.getElementById('globeLobbyUI').classList.add('hidden');

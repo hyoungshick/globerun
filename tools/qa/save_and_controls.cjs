@@ -214,3 +214,244 @@ test('15 cities merged from two devices still need the Titan escape before the f
   assert.equal(c.special.mandatory(), null);
   assert.equal(c.special.pickNext(), c.run('FINAL_CITY'));
 });
+
+// Defer the real transition's world build to exercise taps, failures and cloud
+// resets at the point where the renderer would be waiting for map data.
+function transitionDevice() {
+  const d = device({});
+  const flow = src('05g_flow_voice_tension'), transit = src('05f_live_atmosphere_and_transit');
+  d.run(`
+    const noop = () => {}, el = () => ({style:{}, classList:{add:noop,remove:noop,toggle:noop}});
+    const nodes = {}, scene = {}, globeGroup = {}, cityWorldGroup = {}, playerRoot = {}, skyMesh = {};
+    document.getElementById = id => nodes[id] ||= el();
+    document.body = el();
+    const SoundStudio = {playUiConfirmSweep:noop, playUiTick:noop, updateFrame:noop},
+      StageFlow = {abort:noop}, WaterSplashFX = {clear:noop}, AutoAdvance = {cancel:noop},
+      FeelFX = {resetForStage:noop}, TUTORIAL_CITY = {isTutorial:true},
+      I18N = {ko:{}}, latLonToSphereVec3 = () => ({angleTo:()=>0}), earthSphereMesh = {add:noop},
+      playerWaterWakeGroup = null, sunOrbMesh = null, sunHaloSprite = null, weatherPointsMesh = null,
+      THREE = {Color:class {}}, SfxBank = {loop:()=>({set:noop})};
+    RenderFX.clearEnvironment = noop;
+    TourStory.onFlight = () => true;
+    TourStory.playNext = () => app.lines++;
+    app.lines = app.builds = 0;
+    app.mode = 'globe'; app.activeCity = GLOBE_CITIES[0]; app.runTour = currentTourId();
+    function focusGlobeOnCity(city) { app.activeCity = city; }
+    function buildCityOpenWorld(city) {
+      app.builds++;
+      return new Promise((ok, fail) => { app.ready = ok; app.fail = fail; });
+    }
+    const TrainingRun = {abort:noop, ${section(flow, 'async start() {', '// Called by StageFlow.startCity')}};
+    ${section(src('05i_special_stages'), 'const BonusRunner =', 'const RingRush =')}
+    ${section(boot, 'let cityLoadRun = null;', 'function enterBossIntroCutscene')}
+    ${transit.slice(transit.indexOf('const StageTransit ='))}
+    StageTransit.plane = {}; StageTransit._card = noop;
+    function fly() { StageTransit.begin(GLOBE_CITIES[0], GLOBE_CITIES[1]); }
+  `);
+  return d;
+}
+
+test('training cannot replace a city while START loads its map', async () => {
+  const d = transitionDevice();
+  const load = d.run('launchDiveIntoCity()'), practice = d.run('TrainingRun.start()');
+  d.app.ready(); await Promise.all([load, practice]);
+  assert.equal(d.app.activeCity.id, 'city-0');
+  assert.equal(d.app.builds, 1);
+  assert.equal(d.app.mode, 'diving');
+  assert.equal(d.run('nodes.lobbyTrainingBtn.disabled'), false);
+});
+
+test('a new tour during a city build cancels the dive and its story', async () => {
+  const d = transitionDevice(), load = d.run('launchDiveIntoCity()');
+  d.cloud._merge({newGameAt:123});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  d.app.ready(); await load;
+  assert.equal(d.app.mode, 'globe'); assert.equal(d.app.lines, 0);
+  assert.equal(d.app.cityLoading, false); assert.equal(d.app.leftRun, 1);
+});
+
+test('a delayed cloud notification leaves a freshly launched run alone', async () => {
+  const d = transitionDevice();
+  d.cloud._merge({newGameAt:123});
+  const load = d.run('launchDiveIntoCity()');
+  d.app.ready(); await load;
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(d.app.mode, 'diving');
+});
+
+test('failed map build returns to the lobby and another START works', async () => {
+  const d = transitionDevice(); d.app.mode = 'stageClear';
+  const load = d.run('launchDiveIntoCity()');
+  d.app.fail(Error('map unavailable')); await load;
+  assert.equal(d.app.mode, 'globe'); assert.equal(d.app.cityLoading, false);
+  assert.equal(d.run('nodes.launchOpenWorldBtn.disabled'), false);
+  const again = d.run('launchDiveIntoCity()');
+  d.app.ready(); await again;
+  assert.equal(d.app.mode, 'diving'); assert.equal(d.app.builds, 2);
+});
+
+test('flight cannot mark a failed destination ready', async () => {
+  const d = transitionDevice(); d.run('fly()');
+  d.app.fail(Error('map unavailable'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(d.run('StageTransit.built'), false);
+  assert.equal(d.run('StageTransit.active'), false);
+  assert.equal(d.app.mode, 'globe');
+});
+
+for (const retry of [false, true]) {
+  test('a new tour cancels a flight even with retry queued = ' + retry, async () => {
+    const d = transitionDevice(); d.run('fly()');
+    if (retry) d.run("StageTransit.requestAbort('retry')");
+    d.cloud.newGameAt = 123; d.run('abandonStaleRun()');
+    d.app.ready(); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(d.app.builds, 1); assert.equal(d.app.mode, 'globe');
+    assert.equal(d.run('StageTransit.active'), false);
+  });
+}
+
+test('an outdated bonus finish cannot grant stars before cloud cleanup', () => {
+  const d = transitionDevice();
+  d.cloud.newGameAt = 123;
+  d.run("app.mode = 'driving'; BonusRunner.active = {result(){throw Error('rewarded stale run')}}; BonusRunner._hud = () => {}; BonusRunner.finish(true)");
+  assert.equal(d.app.mode, 'globe'); assert.deepEqual({...d.app.cityStars}, {});
+});
+
+function backDevice() {
+  const d = device({});
+  d.run(`
+    const handlers = {}, SoundStudio = {unlock(){}, playUiTick(){}};
+    const App = {addListener(name, fn) { handlers[name] = fn; }};
+    window.addEventListener = document.addEventListener = (name, fn) => handlers[name] = fn;
+    const nodes = {};
+    document.getElementById = id => nodes[id];
+    document.createElement = () => {
+      const classes = new Set(), children = {};
+      return {
+        classList: {contains:k => classes.has(k), add:k => classes.add(k), remove:k => classes.delete(k)},
+        querySelector(sel) { return children[sel] ||= document.createElement(); },
+        addEventListener(name, fn) { this[name] = fn; },
+        remove() { delete nodes[this.id]; },
+        focus() { document.activeElement = this; }
+      };
+    };
+    document.body = {appendChild(el) { nodes[el.id] = el; }};
+    nodes.optionsModal = document.createElement();
+    app.mode = 'globe'; app.erased = false; app.exits = 0;
+    performance = {now: () => 800};
+    function exitGame() { app.exits++; }
+    ${section(boot, '// Yes/no card', 'function showResultPoster')}
+    ${section(boot, "window.addEventListener('blur'", 'function bindTouch')}
+    ${section(boot, "App.addListener('backButton'", "App.addListener('appStateChange'")}
+    function ask() { askConfirm({}, () => { app.erased = true; }); }
+  `);
+  return d;
+}
+
+for (const action of ["handlers.keydown({code:'Escape'})", 'handlers.backButton()']) {
+  test('cancel only the reset confirmation with ' + action, () => {
+    const d = backDevice();
+    d.run('ask(); ' + action);
+    assert.equal(d.run("nodes.confirmCard.classList.contains('hidden')"), true);
+    assert.equal(d.run("nodes.optionsModal.classList.contains('hidden')"), false);
+    assert.equal(d.app.erased, false);
+    d.run(action);
+    assert.equal(d.run("nodes.optionsModal.classList.contains('hidden')"), true);
+    assert.equal(d.app.exits, 0);
+  });
+}
+
+test('Android Back requires two presses even immediately after launch', () => {
+  const d = backDevice();
+  d.run("nodes.optionsModal.classList.add('hidden'); handlers.backButton()");
+  assert.equal(d.app.exits, 0);
+  d.run('handlers.backButton()');
+  assert.equal(d.app.exits, 1);
+});
+
+test('Android Back while flying requests a safe return, not the settings screen', () => {
+  const d = backDevice();
+  d.run("nodes.optionsModal.classList.add('hidden'); const StageTransit = {requestAbort(to) { app.abortTo = to; }}; app.mode = 'flightTransit'; handlers.backButton()");
+  assert.equal(d.app.abortTo, 'globe');
+  assert.ok(!d.app.paused);
+});
+
+function endingDevice() {
+  const d = backDevice();
+  d.run(`
+    const AutoAdvance = {cancel(){}}, EndingTour = {play(fn){ app.finishTour = fn; }},
+      JourneyRecap = {play(fn){ app.finishRecap = fn; }}, HQVoice = {say(){}};
+    const pending = new Map(), location = {reload() { app.reloaded = true; }};
+    setTimeout = (fn, ms) => { pending.set(fn, ms); return fn; };
+    clearTimeout = fn => pending.delete(fn);
+    const requestAnimationFrame = fn => fn(), cancelAnimationFrame = () => {}, clearInterval = () => {};
+    SoundStudio.switchBgmMode = SoundStudio.playMissionCompleteTrill = SoundStudio.playFemalePraise = () => {};
+    for (const id of ['grandEndingCreditsModal','highlightReplayOverlay','stageFinishModal','drivingHud','globeLobbyUI','creditsRollContainer']) {
+      nodes[id] = document.createElement();
+      nodes[id].removeEventListener = name => { delete nodes[id][name]; };
+    }
+    window.__qaSkipPick = true;
+    SpecialStages.state.finalBeaten = true;
+    GameMode.endingLine = () => '';
+    ${section(boot, 'function playFullEnding()', '// Bridge knockout')}
+  `);
+  return d;
+}
+
+test('leaving the ending card removes the overlay and cancels its automatic reload', () => {
+  const d = endingDevice();
+  d.run('openGrandEndingCreditsModal(); showEndingThanks()');
+  assert.ok(d.run('Array.from(pending.values()).includes(45000)'));
+  d.run("handlers.keydown({code:'Escape'})");
+  assert.equal(d.app.mode, 'globe');
+  assert.equal(d.run("!!nodes.endingThanks?.classList.contains('on')"), false);
+  assert.equal(d.run('Array.from(pending.values()).includes(45000)'), false);
+});
+
+test('ending recap cannot mark the next tour as already watched', () => {
+  const d = endingDevice();
+  d.run('playFullEnding(); app.finishTour(); CloudSave._merge({newGameAt:123}); app.finishRecap()');
+  assert.equal(d.app.mode, 'globe');
+  assert.ok(!d.special.state.endingSeen);
+});
+
+test('a reset during a story cancels the old continuation and seen flag', () => {
+  const d = device({});
+  d.run("Story.active = true; Story.scene = 'opening'; Story.done = () => { app.launched = true; }; CloudSave._merge({newGameAt:123}); Story.end()");
+  assert.ok(!d.app.launched);
+  assert.equal(d.run("Story.seen('opening')"), false);
+});
+
+test('a same-tour flight retry waits for the destination and reloads the origin once', async () => {
+  const d = transitionDevice(); d.run('fly()');
+  const retry = d.run("StageTransit.requestAbort('retry')");
+  assert.equal(d.app.builds, 1);
+  d.app.ready(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(d.app.builds, 2); assert.equal(d.app.activeCity.id, 'city-0');
+  d.app.ready(); await retry;
+  assert.equal(d.app.mode, 'diving'); assert.equal(d.run('StageFlow.quickRetry'), true);
+});
+
+test('a cloud reset also exits time-up and respawn transitions', () => {
+  for (const mode of ['timeUp', 'respawning']) {
+    const d = transitionDevice(); d.app.mode = mode;
+    d.cloud.newGameAt = 123; d.run('abandonStaleRun()');
+    assert.equal(d.app.mode, 'globe');
+  }
+});
+
+test('a fresh confirmation still accepts an explicit yes', () => {
+  const d = backDevice();
+  d.run("ask(); handlers.backButton(); ask(); nodes.confirmCard.querySelector('[data-c-yes]').click()");
+  assert.ok(d.app.erased);
+  assert.equal(d.run("nodes.confirmCard.classList.contains('hidden')"), true);
+});
+
+test('same-tour credits record the ending and Android Back leaves no reload timer', () => {
+  const d = endingDevice();
+  d.run('playFullEnding(); app.finishTour(); app.finishRecap()');
+  assert.equal(d.app.mode, 'endingCredits'); assert.equal(d.special.state.endingSeen, true);
+  d.run('(nodes.creditsRollContainer.onanimationend || nodes.creditsRollContainer.animationend)(); handlers.backButton()');
+  assert.equal(d.app.mode, 'globe');
+  assert.equal(d.run('Array.from(pending.values()).includes(45000)'), false);
+});
