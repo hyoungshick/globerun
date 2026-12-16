@@ -239,7 +239,7 @@
           const g = new THREE.Sprite(glintMat.clone());
           g.scale.setScalar(1.6); m.add(g);
           cityWorldGroup.add(m);
-          this.rings.push({ mesh: m, glint: g, x, y, z, got: false, spin: Math.random() * 6 });
+          this.rings.push({ mesh: m, glint: g, x, y, z, got: false, spin: Math.random() * 6, nx: Math.sin(yaw), nz: Math.cos(yaw), side: null, gotT: 0 });
         };
         world.edges.forEach((e, k) => {
           if (e.len < 40 || e.name === 'Cross Straight') return;
@@ -321,11 +321,30 @@
         });
       },
 
-      // One ring: bright layered chime that climbs with the combo, coin sparkle, gold shockwave and
-      // sparks at the ring, a gold flash on the screen edges, a short speed kick and a tap of haptics.
+      // A short rush of air through the ring: band-passed noise sweeping up.
+      _whoosh(c) {
+        const ss = SoundStudio;
+        if (!ss.ctx || ss.muted || !ss.sfxOn) return;
+        const ctx = ss.ctx, t = ctx.currentTime, len = Math.floor(ctx.sampleRate * 0.3);
+        if (!this._noise || this._noise.length !== len) { this._noise = ctx.createBuffer(1, len, ctx.sampleRate); const d = this._noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; }
+        const src = ctx.createBufferSource(); src.buffer = this._noise;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9;
+        bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(5200 + Math.min(4, c) * 300, t + 0.22);
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.28, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.28);
+        src.connect(bp).connect(g).connect(ss.sfxGain); src.start(t); src.stop(t + 0.3);
+      },
+
+      // One ring, the moment the car goes through it: a beat of hit-stop, a punch of zoom and blur,
+      // a rush of air, a chime that climbs with the combo, the ring flashing white and shrinking into
+      // the car, gold sparks and shockwave, a gold flash on the screen edges, a speed kick, the counter
+      // jumping and a tap of haptics.
       _pickupFx(r) {
         const c = this.combo;
         this._chime(c - 1, 0.22);
+        this._whoosh(c);
+        PhysicsArena.hitStopTimer = Math.max(PhysicsArena.hitStopTimer || 0, c % 5 === 0 ? 0.05 : 0.025);
+        FeelFX.zoomKick = Math.min(1.2, (FeelFX.zoomKick || 0) + (c % 5 === 0 ? 0.6 : 0.38));
+        FeelFX.flash = Math.max(FeelFX.flash || 0, 0.12); FeelFX.flashColor.setHex(0xfde047);
         if (typeof SfxBank !== 'undefined') SfxBank.play('coin_0', { gain: 0.55, rate: 1 + Math.min(0.6, (c - 1) * 0.05) });
         if (c % 5 === 0 && typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 1.4 });
         FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 36);
@@ -335,6 +354,7 @@
         if (r.glint) { r.glint.material.opacity = 1; r.glint.scale.setScalar(4.5); }
         app.boostTimer = Math.max(app.boostTimer || 0, 0.35);
         app.speed = Math.min(app.speed + 1.5, (app.maxSpeed || 40) * 1.08);
+        setTimeout(() => { if (this.rings.length) FXPool.spawnBurst(app.px, (app.py || 0) + 1.2, app.pz, 0xfde047, 14); }, 220);
         FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.06);
         let fl = document.getElementById('ringFlash');
         if (!fl) { fl = document.createElement('div'); fl.id = 'ringFlash'; document.body.appendChild(fl); }
@@ -343,7 +363,9 @@
         if (!cc) { cc = document.createElement('div'); cc.id = 'ringCombo'; document.body.appendChild(cc); }
         cc.textContent = c > 1 ? `💍 +1  ×${c}` : '💍 +1';
         cc.classList.remove('go'); void cc.offsetWidth; cc.classList.add('go');
-        if (navigator.vibrate) { try { navigator.vibrate(c % 5 === 0 ? 40 : 15); } catch (e) {} }
+        if (navigator.vibrate) { try { navigator.vibrate(c % 5 === 0 ? [25, 30, 40] : 22); } catch (e) {} }
+        // the counter jumps
+        setTimeout(() => { const big = document.querySelector('#bonusHud .bh-big'); if (big) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); } }, 0);
       },
 
       update(dt, running) {
@@ -351,10 +373,21 @@
         if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0 && this.combo) { this.combo = 0; BonusRunner.setHud(this._hudHtml()); } }
         for (const r of this.rings) {
           if (r.got) {
-            r.mesh.scale.multiplyScalar(1 + dt * 7);
-            r.mesh.rotation.y += dt * 14;
-            r.mesh.position.y += dt * 5;
-            if (r.mesh.scale.x > 3.2) r.mesh.visible = false;
+            // a white-hot pop, then the ring spins shut into the car
+            if (!r.mesh.visible) continue;
+            r.gotT += dt;
+            const k = r.gotT;
+            if (k < 0.07) r.mesh.scale.setScalar(1 + k / 0.07 * 0.3);
+            else {
+              const u = Math.min(1, (k - 0.07) / 0.24);
+              r.mesh.scale.setScalar(1.3 * (1 - u) * (1 - u));
+              r.mesh.rotation.y += dt * 22;
+              r.mesh.position.x += (app.px - r.mesh.position.x) * Math.min(1, dt * 14);
+              r.mesh.position.y += ((app.py || 0) + 1.2 - r.mesh.position.y) * Math.min(1, dt * 14);
+              r.mesh.position.z += (app.pz - r.mesh.position.z) * Math.min(1, dt * 14);
+              if (u >= 1) r.mesh.visible = false;
+            }
+            if (r.glint) r.glint.material.opacity = Math.max(0, 1 - k * 4);
             continue;
           }
           r.mesh.rotation.z = Math.sin(now * 2 + r.spin) * 0.15;
@@ -369,9 +402,17 @@
             r.glint.scale.setScalar(1.1 + 1.6 * f);
           }
           if (!running) continue;
-          const dx = app.px - r.x, dz = app.pz - r.z;
-          if (dx * dx + dz * dz > 14) continue;
-          if (Math.abs((app.py + 1.2) - r.y) > this.RING_R + 0.2) continue;
+          // Taken at the moment the car passes the ring, not when it first comes near: as it crosses
+          // the ring's plane, or at its closest point. The reach is as forgiving as before (3.7 m).
+          const dx = app.px - r.x, dz = app.pz - r.z, d2 = dx * dx + dz * dz;
+          if (d2 > 64) { r.side = null; r.prevD2 = null; continue; }
+          const along = dx * r.nx + dz * r.nz;
+          const side = along >= 0 ? 1 : -1, prevSide = r.side, prevD2 = r.prevD2;
+          r.side = side; r.prevD2 = d2;
+          const inReach = d2 < 14 && Math.abs(((app.py || 0) + 1.2) - r.y) <= this.RING_R + 0.2;
+          const crossed = prevSide !== null && prevSide !== side;
+          const leaving = prevD2 != null && d2 > prevD2 + 1e-4;
+          if (!inReach || !(crossed || leaving)) continue;
           r.got = true; this.got++;
           this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;
           this._pickupFx(r);

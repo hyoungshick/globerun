@@ -1015,6 +1015,8 @@
     #bonusHud .bh-big { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(30px, 5vw, 44px); line-height: 1; text-shadow: 0 3px 0 rgba(15,23,42,0.6); }
     #bonusHud .bh-big b { color: #fde047; font-weight: inherit; } #bonusHud .bh-big i { font-style: normal; opacity: 0.7; margin: 0 4px; }
     #bonusHud .bh-big.ok b { color: #fb7185; }
+    #bonusHud .bh-big.pop b { display: inline-block; animation: bhPop 0.32s cubic-bezier(.2,1.8,.4,1); }
+    @keyframes bhPop { 0% { transform: scale(1); } 35% { transform: scale(1.45); color: #fff; } 100% { transform: scale(1); } }
     #bonusHud .bh-note { font-size: 12px; opacity: 0.95; }
     #mountPick .mp-perk { color: #fda4af !important; }
     #warningOverlay.bonus-look::before { background: radial-gradient(ellipse at center, rgba(14,165,233,0) 35%, rgba(14,165,233,0.45) 100%); }

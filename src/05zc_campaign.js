@@ -92,12 +92,14 @@
         const mat = new THREE.ShaderMaterial({
           transparent: true, depthWrite: false,
           uniforms: { uCover: { value: 0 }, uTime: { value: 0 }, uMelt: { value: this.MELT }, uC: { value: cs },
-            uFx: { value: 0 }, uRing: { value: -1 }, uSweep: { value: -9 } },
+            uFx: { value: 0 }, uRing: { value: -1 }, uSweep: { value: -9 }, uB: { value: new Array(20).fill(-1) } },
           vertexShader: 'varying vec3 vP; varying vec3 vW; varying vec3 vN; void main(){ vP = normalize(position); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
           fragmentShader: [
             'uniform float uCover; uniform float uTime; uniform float uMelt; uniform vec4 uC[20]; varying vec3 vP;',
             // freeze cinematic: uFx its strength, uRing the cold shock rings, uSweep the closing sheen
             'uniform float uFx; uniform float uRing; uniform float uSweep; varying vec3 vW; varying vec3 vN;',
+            // a city just set free: its ice shatters (flash, breaking ring, cracks shooting out), 0..1, -1 off
+            'uniform float uB[20];',
             // A thin sheet of ice that spreads over the world from the cities the monsters hold, and
             // thaws back round each city as it is set free (a wet rim where it is melting).
             'vec3 h3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6))); return fract(sin(p)*43758.5453); }',
@@ -112,7 +114,7 @@
             'void main(){',
             '  if (uCover <= 0.001 && uRing < 0.0) discard;',
             '  float n = fbm(vP * 3.0 + 5.0);',
-            '  float seed = 9.0, hole = 0.0, wet = 0.0, rim = 0.0, ring = 0.0;',
+            '  float seed = 9.0, hole = 0.0, wet = 0.0, rim = 0.0, ring = 0.0, burst = 0.0, band = 0.0;',
             '  for (int i = 0; i < 20; i++) {',
             '    vec4 c = uC[i]; if (c.w < -1.5) continue;',
             '    float ang = acos(clamp(dot(vP, c.xyz), -1.0, 1.0));',
@@ -125,6 +127,15 @@
             '    float r = exp(-pow((d - c.w) / 0.025, 2.0)) * step(0.01, c.w);',
             '    wet = max(wet, r * (1.0 - smoothstep(uMelt * 0.8, uMelt, c.w)));',   // only while it is thawing
             '    rim = max(rim, r);',
+            '    float bp = uB[i];',
+            '    if (bp >= 0.0) {',
+            '      float fade = 1.0 - bp;',
+            '      float reach = c.w + 0.03 + 0.26 * sqrt(bp);',
+            '      burst = max(burst, exp(-pow(ang / (0.05 + 0.1 * bp), 2.0)) * fade * fade * 2.0',   // the flash at the city
+            '        + exp(-pow((ang - c.w - 0.015) / 0.014, 2.0)) * fade);',                         // the breaking edge
+            // the ice's own cracks light up in a band running out from the city
+            '      band = max(band, step(c.w, ang) * (1.0 - smoothstep(reach - 0.08, reach, ang)) * fade * (1.0 - smoothstep(0.0, reach, ang - c.w) * 0.6));',
+            '    }',
             '  }',
             '  if (seed > 8.0) seed = 0.0;',
             '  float front = pow(uCover, 1.6) * 3.4;',
@@ -135,32 +146,83 @@
             // frost veins grow just ahead of the sheet, like crystals reaching out
             '  float ahead = (1.0 - cov) * smoothstep(front + 0.17, front - 0.02, df) * step(uCover, 0.98);',
             '  float fres = pow(1.0 - max(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0), 3.0);',
-            '  if (ice + edge + wet + ahead + ring <= 0.003) discard;',
+            '  burst *= max(cov, 0.35); band *= cov;',
+            '  if (ice + edge + wet + ahead + ring + burst + band <= 0.003) discard;',
             '  float grain = fbm(vP * 16.0 + 3.0);',
             '  vec3 g = floor(vP * 160.0); float spark = step(0.992, h3(g).x) * (0.5 + 0.5 * sin(uTime * 2.5 + h3(g).y * 40.0));',
             '  float patchy = smoothstep(0.42, 0.62, fbm(vP * 2.6 + 9.0));',   // cracks only here and there
             '  float crack = 0.0, hair = 0.0, vein = 0.0;',
-            '  if (ice * patchy + ahead > 0.01) {',   // the cell pattern is only worked out where it can show
+            '  if (ice * patchy + ahead + band > 0.01) {',   // the cell pattern is only worked out where it can show
             '    vec3 q = vP * (1.0 + (fbm(vP * 5.0 + 11.0) - 0.5) * 0.12);',
             '    vec2 w1 = wor(q * 9.0); vec2 w2 = wor(q * 24.0 + 4.0);',
             '    float c1 = 1.0 - smoothstep(0.0, 0.032, w1.y - w1.x), c2 = 1.0 - smoothstep(0.0, 0.05, w2.y - w2.x);',
             '    crack = c1 * patchy; hair = c2 * patchy;',   // the long cracks of thin ice, and fine hairlines between them
             '    vein = ahead * max(1.0 - smoothstep(0.0, 0.045, w1.y - w1.x), (1.0 - smoothstep(0.0, 0.06, w2.y - w2.x)) * 0.7);',
+            '    burst += band * max(1.0 - smoothstep(0.0, 0.05, w1.y - w1.x), (1.0 - smoothstep(0.0, 0.07, w2.y - w2.x)) * 0.8) * 1.6;',
             '  }',
             // a band of light crossing the face of the globe from left to right (world space, so it shows from the camera)
             '  float sheen = exp(-pow((dot(normalize(vN), normalize(vec3(1.0, 0.35, 0.0))) - uSweep) / 0.1, 2.0)) * ice;',
             '  float a = ice * (0.24 + 0.24 * grain + spark * 0.8 + crack * 0.2 + hair * 0.06 + fres * 0.22) + edge * (0.6 + 0.4 * uFx) * cov + wet * 0.4 * cov + rim * 0.18 * cov',
-            '          + vein * (0.35 + 0.45 * uFx) + ring * 0.8 * uFx + sheen * 0.45;',
+            '          + vein * (0.35 + 0.45 * uFx) + ring * 0.8 * uFx + sheen * 0.45 + burst * 0.85;',
             '  vec3 col = mix(vec3(0.74, 0.90, 1.0), vec3(1.0), clamp(0.3 + grain * 0.6 + spark + edge + crack * 0.5 + sheen, 0.0, 1.0));',
             '  col = mix(col, vec3(0.62, 0.88, 1.0), clamp(vein + ring, 0.0, 1.0) * 0.6);',
+            '  col = mix(col, vec3(1.0), clamp(burst, 0.0, 1.0) * 0.7);',
             '  col = mix(col, vec3(0.45, 0.74, 0.96), clamp(wet * cov * 0.8, 0.0, 1.0));',   // melting: wet and blue
-            '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.8 + 0.12 * uFx));',
+            '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.8 + 0.12 * max(uFx, clamp(burst, 0.0, 1.0))));',
             '}'].join('\n')
         });
         this.shell = new THREE.Mesh(new THREE.SphereGeometry(22.14, 64, 44), mat);
         this.shell.renderOrder = 2; this.shell.visible = false;
         earthSphereMesh.add(this.shell);
         this.melt = new Array(N).fill(0);
+        this.burst = new Array(N).fill(-1);
+      },
+      BURST: 1.5,   // seconds the ice round a freed city takes to shatter and melt back
+      // Ice shards thrown up from a freed city, falling back as they fade (one burst at a time).
+      _shatter(city) {
+        const dir = latLonToSphereVec3(city.lat, city.lon, 1).normalize();
+        if (!this.shards) {
+          const n = 90, geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+          const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+          const cx = cv.getContext('2d'), gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+          gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(200,236,255,0.9)'); gr.addColorStop(1, 'rgba(160,215,255,0)');
+          cx.fillStyle = gr; cx.fillRect(0, 0, 32, 32);
+          this.shards = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.95, map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true }));
+          this.shards.renderOrder = 3; this.shards.userData.v = new Float32Array(n * 3);
+          earthSphereMesh.add(this.shards);
+        }
+        const P = this.shards.geometry.attributes.position, V = this.shards.userData.v;
+        const t1 = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0.001)).normalize(), t2 = new THREE.Vector3().crossVectors(dir, t1);
+        for (let i = 0; i < P.count; i++) {
+          const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 5, up = 2 + Math.random() * 4;
+          V[i * 3] = t1.x * Math.cos(a) * sp + t2.x * Math.sin(a) * sp + dir.x * up;
+          V[i * 3 + 1] = t1.y * Math.cos(a) * sp + t2.y * Math.sin(a) * sp + dir.y * up;
+          V[i * 3 + 2] = t1.z * Math.cos(a) * sp + t2.z * Math.sin(a) * sp + dir.z * up;
+        }
+        this.shards.userData.origin = dir.clone().multiplyScalar(22.3); this.shards.userData.t = 0;
+        this.shards.visible = true;
+        const S = typeof SfxBank !== 'undefined' ? SfxBank : null;
+        if (S && S.ctx) {
+          S.play('glass_heavy_' + Math.floor(Math.random() * 3), { rate: 1.05, gain: 0.5 });
+          S.play('glass_heavy_1', { rate: 2.6, highpass: 2600, gain: 0.22, delay: 0.1 });
+          S.play('glass_heavy_2', { rate: 3.6, highpass: 4200, gain: 0.16, delay: 0.32 });
+        }
+        if (navigator.vibrate) { try { navigator.vibrate([18, 40, 12]); } catch (e) {} }
+      },
+      _shardTick(dt) {
+        const sh = this.shards;
+        if (!sh || !sh.visible) return;
+        const u = sh.userData; u.t += dt;
+        const P = sh.geometry.attributes.position, V = u.v, o = u.origin, k = u.t, g = 6.5;
+        const n = o.clone().normalize();
+        for (let i = 0; i < P.count; i++) {
+          // thrown out along the surface and up, pulled back down toward the globe
+          P.setXYZ(i, o.x + V[i * 3] * k - n.x * g * k * k * 0.5, o.y + V[i * 3 + 1] * k - n.y * g * k * k * 0.5, o.z + V[i * 3 + 2] * k - n.z * g * k * k * 0.5);
+        }
+        P.needsUpdate = true;
+        sh.material.opacity = Math.max(0, 1 - k / 1.1);
+        if (k > 1.15) sh.visible = false;
       },
       // Called every frame on the globe.
       update(nowSec) {
@@ -181,14 +243,30 @@
           // freezing over takes a few seconds; the final thaw takes longer
           this.cover = want > this.cover ? Math.min(want, this.cover + dt / 4.5) : Math.max(want, this.cover - dt / 4.5);
         }
+        // A city set free shatters its ice the first time the frozen globe is on screen after it: just
+        // after take-off on the flight that leaves it, or on the globe. The final's thaw stays slow.
+        const inFlight = app.mode === 'flightTransit';
+        const burstNow = !inFlight || StageTransit.t > 0.3;   // on a flight, once the camera has left the ground
         cs.forEach((c, i) => {
           const free = !!app.clearedRegions[c.id] || (c.isFinal && healed);
           const tg = free ? this.MELT : 0;
-          if (this._snap) this.melt[i] = tg;
-          // a city set free while you were away thaws once the ice is back on screen
+          if (this._snap) { this.melt[i] = tg; this.burst[i] = -1; }
+          else if (this.burst[i] >= 0) {
+            this.burst[i] += dt;
+            const p = Math.min(1, this.burst[i] / this.BURST);
+            this.melt[i] = this.MELT * (1 - Math.pow(1 - p, 3));   // fast at first, settling
+            if (p >= 1) { this.melt[i] = tg; this.burst[i] = -1; }
+          } else if (tg > this.melt[i] && this.melt[i] < 0.001 && this.cover > 0.7 && !healed && !c.isFinal) {
+            // its ice is still whole: it shatters when its moment comes (on a flight only the city
+            // being left; others wait for the globe)
+            if (burstNow && (!inFlight || StageTransit.from === c)) { this.burst[i] = 0; this._shatter(c); }
+          }
+          // otherwise (the final's thaw, a refreeze, a thaw cut short) the old steady pace
           else if (this.cover > 0.7 || tg < this.melt[i]) this.melt[i] += Math.sign(tg - this.melt[i]) * Math.min(Math.abs(tg - this.melt[i]), dt * this.MELT / 2.6);
           U.uC.value[i].w = free || this.melt[i] > 0.001 ? this.melt[i] : -1;
+          U.uB.value[i] = this.burst[i] >= 0 ? Math.min(1, this.burst[i] / this.BURST) : -1;
         });
+        this._shardTick(dt);
         if (!title) this._snap = false;
         U.uCover.value = this.cover; U.uTime.value = nowSec;
         U.uFx.value = FreezeCine.active ? FreezeCine.fx() : 0;
