@@ -784,7 +784,8 @@
         if (!refreshStoredTourProgress()) return;
         // Progress can have changed while the result card's timer ran.
         const c = app.lastRunWon ? nextStopAfterWin() : (pendingSpecialCity() || ensureLockedRandomRegion());
-        if (!c) return;
+        // Like start(): never fly from a city to itself; NEXT on the card still works.
+        if (!c || c === app.activeCity) return;
         document.getElementById('stageFinishModal').classList.add('hidden');
         StageTransit.begin(app.activeCity, c);
       },
