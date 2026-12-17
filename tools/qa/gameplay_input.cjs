@@ -186,3 +186,63 @@ for (const mode of ['diving', 'respawning', 'gpIntro', 'duelStandoff']) {
     assert.equal(d.app.keys.up,false);
   });
 }
+
+function openingLobby() {
+  const d = setup();
+  d.run(`
+    app.mode = 'globe';
+    app.activeCity = GLOBE_CITIES[0];
+    app.starts = 0;
+    launchDiveIntoCity = () => { app.starts++; };
+    Chapter._build = FreezeCine._flakes = FreezeCine._sound = silent;
+    Chapter.shell = {}; Chapter.cover = 0;
+    Story.playOnce = (scene, next) => { Story._mark(scene); next(); };
+    document.getElementById('globeLobbyUI').classList.remove('hidden');
+  `);
+  return d;
+}
+
+test('a cloud reset cancels an old difficulty choice before Enter can start the new tour', async () => {
+  const d = openingLobby();
+  await d.run('TrainingRun.launchFromLobby()');
+  assert.ok(!d.get('modeModal').classList.contains('hidden'));
+  d.window.fire('keydown', {code:'ArrowRight', key:'ArrowRight'});
+  d.run("CloudSave._merge({newGameAt:123, mode:{id:'easy', picked:true}, story:{opening:1}})");
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});
+  assert.equal(d.run('GameMode.state.id'), 'easy');
+  assert.equal(d.app.starts, 0);
+  assert.ok(d.get('modeModal').classList.contains('hidden'));
+  assert.equal(d.run('GameMode._onPick'), null);
+});
+
+test('a same-tour sync leaves an active difficulty choice usable', async () => {
+  const d = openingLobby();
+  await d.run('TrainingRun.launchFromLobby()');
+  d.window.fire('keydown', {code:'ArrowRight', key:'ArrowRight'});
+  d.run('CloudSave._merge({newGameAt:currentTourId(), story:{opening:1}})');
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});
+  assert.equal(d.run('GameMode.state.id'), 'hard');
+  assert.equal(d.app.starts, 1);
+});
+
+test('cloud reset during the opening freeze returns to the lobby without starting a city', async () => {
+  const d = openingLobby();
+  await d.run("GameMode.set('normal'); TrainingRun.launchFromLobby()");
+  assert.equal(d.run('FreezeCine.active'), true);
+  d.run('CloudSave._merge({newGameAt:123})');
+  assert.equal(d.run('FreezeCine.active'), false);
+  assert.equal(d.run('FreezeCine.done'), null);
+  d.run('FreezeCine.finish()');
+  assert.equal(d.app.starts, 0);
+  assert.ok(!d.get('globeLobbyUI').classList.contains('hidden'));
+  assert.ok(d.get('freezeCineSkip').classList.contains('hidden'));
+  await d.run('TrainingRun.launchFromLobby()');
+  assert.ok(!d.get('modeModal').classList.contains('hidden'));
+});
+
+test('same-tour sync lets the opening freeze finish exactly once', async () => {
+  const d = openingLobby();
+  await d.run("GameMode.set('normal'); TrainingRun.launchFromLobby()");
+  d.run('CloudSave._merge({newGameAt:currentTourId()}); FreezeCine.finish(); FreezeCine.finish()');
+  assert.equal(d.app.starts, 1);
+});

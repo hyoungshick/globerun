@@ -26383,6 +26383,13 @@
         camera.position.set((Math.random() - 0.5) * sh, 2 + (Math.random() - 0.5) * sh, 58 - push * 9);
         camera.lookAt(5, 0, 0);
       },
+      cancel() {
+        if (!this.active) return;
+        this.done = null; // release the effects without launching the previous tour's city
+        this.finish();
+        Chapter.cover = 0;
+        ['globeLobbyUI', 'cityChipsBar'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); });
+      },
       finish() {
         if (!this.active) return;
         this.active = false; this.t = this.DUR;
@@ -27377,6 +27384,9 @@
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       CloudSave.newGameAt = now;
+      // START can still be waiting for a choice or the opening cinematic before a run exists.
+      GameMode.dismissPicker();
+      if (typeof FreezeCine !== 'undefined') FreezeCine.cancel();
       GameMode.newGame();
       Journey.reset(); TourStory.reset(); WinClips.clear(); Story.reset();
       const resume = document.getElementById('endingResume');
