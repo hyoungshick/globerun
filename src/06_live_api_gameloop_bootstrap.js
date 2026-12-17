@@ -166,6 +166,9 @@
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       CloudSave.newGameAt = now;
+      // START can still be waiting for a choice or the opening cinematic before a run exists.
+      GameMode.dismissPicker();
+      if (typeof FreezeCine !== 'undefined') FreezeCine.cancel();
       GameMode.newGame();
       Journey.reset(); TourStory.reset(); WinClips.clear(); Story.reset();
       const resume = document.getElementById('endingResume');

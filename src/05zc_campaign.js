@@ -370,6 +370,13 @@
         camera.position.set((Math.random() - 0.5) * sh, 2 + (Math.random() - 0.5) * sh, 58 - push * 9);
         camera.lookAt(5, 0, 0);
       },
+      cancel() {
+        if (!this.active) return;
+        this.done = null; // release the effects without launching the previous tour's city
+        this.finish();
+        Chapter.cover = 0;
+        ['globeLobbyUI', 'cityChipsBar'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); });
+      },
       finish() {
         if (!this.active) return;
         this.active = false; this.t = this.DUR;
