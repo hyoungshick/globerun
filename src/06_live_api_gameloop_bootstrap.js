@@ -105,36 +105,35 @@
     // Pin this tab's tour ID. A newer tour in a second tab must not re-label this tab's old progress.
     CloudSave.newGameAt = CloudSave._localNewGame();
 
+    // Local saves merge into the game. Cloud transactions pass copies so retries
+    // can include another tab's wins without modifying a race in progress.
+    function mergeStoredProgress(records, cleared, stars) {
+      const entries = key => {
+        try { return Object.entries(JSON.parse(localStorage.getItem(key) || '{}') || {}); }
+        catch (e) { return []; }
+      };
+      // Personal bests span tours, but city wins and stars belong to one tour.
+      for (const [key, time] of entries('globerun_boss_records_v7')) {
+        const mine = records[key];
+        if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) records[key] = time;
+      }
+      if (CloudSave._localNewGame() !== CloudSave.newGameAt) return;
+      for (const [id, won] of entries('globerun_cleared_v7')) {
+        if (won === true) cleared[id] = true;
+      }
+      for (const [id, n] of entries('globerun_stars_v1')) {
+        if (Number.isFinite(n) && n > (stars[id] || 0)) stars[id] = n;
+      }
+    }
+
     function savePbRecords(fromCloud) {
       if (!fromCloud && typeof CloudSave !== 'undefined') CloudSave.markDirty();
       try {
-        // Personal bests span tours. Keep the fastest positive time from either tab.
-        try {
-          const stored = JSON.parse(localStorage.getItem('globerun_boss_records_v7') || '{}');
-          for (const [key, time] of Object.entries(stored || {})) {
-            const mine = app.records[key];
-            if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) app.records[key] = time;
-          }
-        } catch (e) {}
+        if (!app.cityStars) app.cityStars = {};
+        mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
         localStorage.setItem('globerun_boss_records_v7', JSON.stringify(app.records));
         // A tab still racing the previous tour must not repopulate the new tab's city cache.
         if (CloudSave.staleTab()) return;
-        // Other tabs on this tour may have cleared more cities or improved their stars.
-        if (CloudSave._localNewGame() === CloudSave.newGameAt) {
-          try {
-            const cleared = JSON.parse(localStorage.getItem('globerun_cleared_v7') || '{}');
-            for (const [id, won] of Object.entries(cleared || {})) {
-              if (won === true) app.clearedRegions[id] = true;
-            }
-          } catch (e) {}
-          try {
-            const stars = JSON.parse(localStorage.getItem('globerun_stars_v1') || '{}');
-            if (!app.cityStars) app.cityStars = {};
-            for (const [id, n] of Object.entries(stars || {})) {
-              if (Number.isFinite(n) && n > (app.cityStars[id] || 0)) app.cityStars[id] = n;
-            }
-          } catch (e) {}
-        }
         localStorage.setItem('globerun_cleared_v7', JSON.stringify(app.clearedRegions));
         localStorage.setItem('globerun_stars_v1', JSON.stringify(app.cityStars || {}));
         if (app.lockedNextCityId) localStorage.setItem('globerun_locked_next_v8', app.lockedNextCityId);

@@ -987,3 +987,77 @@ test('a failed clear counter write cannot restore old cities during a tour reset
   assert.deepEqual(JSON.parse(local.get('globerun_cleared_v7')), {});
   assert.deepEqual(JSON.parse(local.get('globerun_stars_v1')), {});
 });
+
+for (const existing of [false, true]) {
+  test((existing ? 'known-revision write' : 'first upload') + ' includes city progress saved by another tab', async () => {
+    const local = new Map(), store = {}, a = device(store, local), b = device(store, local);
+    if (existing) await b.login();
+    a.win('seoul', 3);
+    a.win('paris', 2);
+    a.app.records = {seoul:30, paris:40};
+    a.run('savePbRecords()');
+    b.win('seoul', 1);
+    b.win('tokyo', 2);
+    b.app.records = {seoul:35, tokyo:25};
+    if (existing) assert.equal(await b.cloud.flush(), true);
+    else await b.login();
+    assert.ok(b.cloud.synced());
+    assert.deepEqual(store.data.cleared, {seoul:true, paris:true, tokyo:true});
+    assert.deepEqual(store.data.stars, {seoul:3, paris:2, tokyo:2});
+    assert.deepEqual(store.data.records, {seoul:30, paris:40, tokyo:25});
+    // Firestore may retry. Taking a snapshot must leave the live race alone.
+    assert.equal(b.app.clearedRegions.paris, undefined);
+    assert.equal(b.app.cityStars.seoul, 1);
+    assert.equal(b.app.records.seoul, 35);
+    const fresh = device(store);
+    await fresh.login();
+    assert.equal(fresh.app.cityStars.paris, 2);
+    assert.equal(fresh.app.records.seoul, 30);
+  });
+}
+
+test('a cloud merge counts another tab’s saved stars before refunding parts', async () => {
+  const local = new Map(), store = {}, remote = device(store);
+  remote.win('seoul', 2);
+  remote.run('Parts.state.body = 1; Parts.save()');
+  await remote.login();
+  const a = device(store, local), b = device(store, local);
+  b.win('seoul', 2);
+  b.run('Parts.state.engine = 1; Parts.save()');
+  a.win('tokyo', 2);
+  a.run('savePbRecords()');
+  await b.login();
+  assert.ok(b.cloud.synced());
+  assert.equal(b.run('Parts.earned()'), 4);
+  assert.equal(b.run('Parts.spent()'), 4);
+  assert.equal(store.data.parts.body, 1);
+  assert.equal(store.data.parts.engine, 1);
+});
+
+test('overlapping city wins still cannot fund two purchases with the same stars', async () => {
+  const store = {}, local = new Map(), remote = device(store), a = device(store, local), b = device(store, local);
+  remote.win('seoul', 2);
+  remote.run('Parts.state.body = 1; Parts.save()');
+  await remote.login();
+  a.win('seoul', 2);
+  a.run('savePbRecords()');
+  b.win('seoul', 2);
+  b.run('Parts.state.engine = 1; Parts.save()');
+  await b.login();
+  assert.ok(b.cloud.synced());
+  assert.equal(b.run('Parts.earned()'), 2);
+  assert.equal(b.run('Parts.spent()'), 2);
+  assert.equal(store.data.parts.body + store.data.parts.engine, 1);
+});
+
+test('an upload snapshot keeps lifetime records but cannot import stars from a different tour', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  a.run('resetProgressForNewGame()');
+  a.win('paris', 3);
+  a.app.records.paris = 31;
+  a.run('savePbRecords()');
+  const payload = b.cloud._payload();
+  assert.equal(payload.records.paris, 31);
+  assert.equal(payload.cleared.paris, undefined);
+  assert.equal(payload.stars.paris, undefined);
+});
