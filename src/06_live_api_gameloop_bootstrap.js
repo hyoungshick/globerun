@@ -3792,7 +3792,6 @@
         // The whole arena is ice: no road, so no off-road penalty either.
       } else if (!env.onRoad && !isSuperDash) {
         maxKmh *= mount.offroadMult;
-        if (mount.offroadMult < 0.88 && !penaltyText) penaltyText = tDict.surfOffroad;
       } else if (isGravelRoad && !isSuperDash) {
         maxKmh *= (mount.gravelMult || 0.90);
       }
@@ -3838,8 +3837,7 @@
         rollRes = isWheeled ? 0.085 : 0.028;
         surfAccelMult = isWheeled ? 0.62 : 0.92;
         surfKind = 'offroad';
-        surfBadgeText = tDict.surfOffroad;
-        surfBadgeCls = 'text-emerald-200 border-emerald-400/70';
+        surfBadgeText = '';   // off the road: no text, the arrow pill points back to the road
       } else if (isGravelRoad) {
         surfMu = 0.74;
         rollRes = 0.028;
@@ -3867,7 +3865,7 @@
         const surfBadgeEl = document.getElementById('hudSurfaceBadge');
         if (surfBadgeEl) {
           surfBadgeEl.textContent = surfBadgeText;
-          surfBadgeEl.className = `text-[9px] font-black px-1.5 py-0.5 rounded bg-black/45 border ${surfBadgeCls}`;
+          surfBadgeEl.className = `text-[9px] font-black px-1.5 py-0.5 rounded bg-black/45 border ${surfBadgeCls}${surfBadgeText ? '' : ' hidden'}`;
         }
       }
 

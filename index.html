@@ -1023,7 +1023,7 @@
     #offroadVeil { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
       background: radial-gradient(ellipse at center, rgba(20,28,12,0) 48%, rgba(20,28,12,0.38) 76%, rgba(20,28,12,0.8) 100%); }
     #offroadPill { position: fixed; left: 50%; top: 19%; transform: translateX(-50%); z-index: 12; pointer-events: none; display: none;
-      align-items: center; gap: 8px; padding: 5px 14px 5px 10px; border-radius: 999px; white-space: nowrap;
+      align-items: center; padding: 5px 10px; border-radius: 999px; white-space: nowrap;
       font-family: 'GR Title', 'Arial Black', sans-serif; font-size: 15px; color: #fef9c3;
       background: rgba(22,60,30,0.88); border: 1.5px solid #86efac; box-shadow: 0 3px 0 rgba(0,0,0,0.35); }
     #offroadPill.on { display: flex; }
@@ -2188,7 +2188,6 @@
         surfAsphalt: '🛣️ 일반도로',
         surfGravel: '🪨 자갈길 미끄럼',
         surfWater: '🌊 물길 저항',
-        surfOffroad: '🌿 도로 밖 감속',
         surfWarp: '🌌 광속 우주워프!',
         bossWeave: '〰️ 칼치기 회피',
         bossTaunt: '🔥 과열 감속(찬스!)',
@@ -2231,7 +2230,6 @@
         surfAsphalt: '🛣️ ASPHALT',
         surfGravel: '🪨 LOOSE GRAVEL',
         surfWater: '🌊 WATER FORD',
-        surfOffroad: '🌿 OFF-ROAD',
         surfWarp: '🌌 HYPER-WARP!',
         bossWeave: '〰️ WEAVING',
         bossTaunt: '🔥 OVERHEAT CHANCE!',
@@ -20841,7 +20839,7 @@
           if (!el) { el = document.createElement('div'); el.id = 'offroadVeil'; document.body.appendChild(el); }
           this.veil = el;
           let pl = document.getElementById('offroadPill');
-          if (!pl) { pl = document.createElement('div'); pl.id = 'offroadPill'; pl.innerHTML = '<span class="op-arrow">▲</span><span class="op-text"></span>'; document.body.appendChild(pl); }
+          if (!pl) { pl = document.createElement('div'); pl.id = 'offroadPill'; pl.innerHTML = '<span class="op-arrow">▲</span>'; document.body.appendChild(pl); }
           this.pill = pl;
         }
       },
@@ -21078,7 +21076,6 @@
           this._pillKey = key;
           this.pill.classList.toggle('on', showPill);
           if (showPill) {
-            this.pill.lastChild.textContent = app.lang === 'en' ? 'OFF ROAD · slowed' : '도로 밖 · 감속 중';
             this.pill.firstChild.style.transform = 'rotate(' + deg + 'deg)';
             this.pill.firstChild.style.visibility = env.nearestEdge ? 'visible' : 'hidden';
           }
@@ -31109,7 +31106,6 @@
         // The whole arena is ice: no road, so no off-road penalty either.
       } else if (!env.onRoad && !isSuperDash) {
         maxKmh *= mount.offroadMult;
-        if (mount.offroadMult < 0.88 && !penaltyText) penaltyText = tDict.surfOffroad;
       } else if (isGravelRoad && !isSuperDash) {
         maxKmh *= (mount.gravelMult || 0.90);
       }
@@ -31155,8 +31151,7 @@
         rollRes = isWheeled ? 0.085 : 0.028;
         surfAccelMult = isWheeled ? 0.62 : 0.92;
         surfKind = 'offroad';
-        surfBadgeText = tDict.surfOffroad;
-        surfBadgeCls = 'text-emerald-200 border-emerald-400/70';
+        surfBadgeText = '';   // off the road: no text, the arrow pill points back to the road
       } else if (isGravelRoad) {
         surfMu = 0.74;
         rollRes = 0.028;
@@ -31184,7 +31179,7 @@
         const surfBadgeEl = document.getElementById('hudSurfaceBadge');
         if (surfBadgeEl) {
           surfBadgeEl.textContent = surfBadgeText;
-          surfBadgeEl.className = `text-[9px] font-black px-1.5 py-0.5 rounded bg-black/45 border ${surfBadgeCls}`;
+          surfBadgeEl.className = `text-[9px] font-black px-1.5 py-0.5 rounded bg-black/45 border ${surfBadgeCls}${surfBadgeText ? '' : ' hidden'}`;
         }
       }
 
