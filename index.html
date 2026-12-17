@@ -18931,15 +18931,8 @@
         }
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
-        const sp = d.special || {};
         if (typeof SpecialStages !== 'undefined') {
-          Object.keys(sp.done || {}).forEach((k) => { if (sp.done[k]) SpecialStages.state.done[k] = true; });
-          if (sp.finalBeaten) SpecialStages.state.finalBeaten = true;
-          // the ending counts as seen once any device has seen it through
-          if (sp.endingSeen === true) SpecialStages.state.endingSeen = true;
-          else if (sp.endingSeen === false && SpecialStages.state.endingSeen === undefined) SpecialStages.state.endingSeen = false;
-          const pk = sp.perks || {}, mine = SpecialStages.perks();
-          SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
+          SpecialStages.state = SpecialStages.snapshot(d.special);
           this.storeTour(SpecialStages.KEY, SpecialStages.state);
         }
         if (typeof GameMode !== 'undefined') GameMode.merge(d.mode);
@@ -18990,7 +18983,7 @@
           v: 1,
           cleared: app.clearedRegions,
           stars: app.cityStars || {},
-          special: (typeof SpecialStages !== 'undefined') ? SpecialStages.state : {},
+          special: (typeof SpecialStages !== 'undefined') ? SpecialStages.snapshot() : {},
           parts: (typeof Parts !== 'undefined') ? Parts.state : {},
           mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
           records: app.records,
@@ -19179,7 +19172,28 @@
         try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v) this.state = Object.assign({ done: {}, finalBeaten: false }, v); } catch (e) {}
         this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
       },
+      // All of these rewards last for the tour. Include wins from another tab
+      // without mutating live state when Firestore retries a transaction.
+      snapshot(remote) {
+        const out = { ...this.state, done: { ...this.state.done }, perks: { ...this.perks() } };
+        let local;
+        if (CloudSave.newGameAt === CloudSave._localNewGame()) {
+          try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
+        }
+        for (const sp of [local, remote]) {
+          if (!sp) continue;
+          for (const [id, done] of Object.entries(sp.done || {})) if (done) out.done[id] = true;
+          if (sp.finalBeaten) out.finalBeaten = true;
+          if (sp.endingSeen === true) out.endingSeen = true;
+          else if (sp.endingSeen === false && out.endingSeen === undefined) out.endingSeen = false;
+          const pk = sp.perks || {};
+          out.perks.hearts = Math.max(out.perks.hearts || 0, pk.hearts || 0);
+          out.perks.power = Math.max(out.perks.power || 0, pk.power || 0);
+        }
+        return out;
+      },
       save() {
+        this.state = this.snapshot();
         CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
@@ -27353,6 +27367,22 @@
         localStorage.setItem('globerun_boss_records_v7', JSON.stringify(app.records));
         // A tab still racing the previous tour must not repopulate the new tab's city cache.
         if (CloudSave.staleTab()) return;
+        // Other tabs on this tour may have cleared more cities or improved their stars.
+        if (CloudSave._localNewGame() === CloudSave.newGameAt) {
+          try {
+            const cleared = JSON.parse(localStorage.getItem('globerun_cleared_v7') || '{}');
+            for (const [id, won] of Object.entries(cleared || {})) {
+              if (won === true) app.clearedRegions[id] = true;
+            }
+          } catch (e) {}
+          try {
+            const stars = JSON.parse(localStorage.getItem('globerun_stars_v1') || '{}');
+            if (!app.cityStars) app.cityStars = {};
+            for (const [id, n] of Object.entries(stars || {})) {
+              if (Number.isFinite(n) && n > (app.cityStars[id] || 0)) app.cityStars[id] = n;
+            }
+          } catch (e) {}
+        }
         localStorage.setItem('globerun_cleared_v7', JSON.stringify(app.clearedRegions));
         localStorage.setItem('globerun_stars_v1', JSON.stringify(app.cityStars || {}));
         if (app.lockedNextCityId) localStorage.setItem('globerun_locked_next_v8', app.lockedNextCityId);
@@ -27392,9 +27422,9 @@
       const now = remoteTourId ?? Math.max(Date.now(), Number(currentTourId()) + 1, CloudSave._localNewGame() + 1);
       try {
         localStorage.setItem('globerun_newgame_at', String(now));
+        ['globerun_cleared_v7', 'globerun_stars_v1', 'globerun_locked_next_v8', SpecialStages.KEY, Parts.KEY, Story.KEY, 'globerun_garage_hint'].forEach((k) => localStorage.removeItem(k));
         const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
         localStorage.setItem('globerun_clears', String(n));
-        ['globerun_cleared_v7', 'globerun_stars_v1', 'globerun_locked_next_v8', SpecialStages.KEY, Parts.KEY, Story.KEY, 'globerun_garage_hint'].forEach((k) => localStorage.removeItem(k));
       } catch (e) {}
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };

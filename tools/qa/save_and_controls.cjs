@@ -952,3 +952,38 @@ test('a restarted Grand Prix cannot receive the last race’s finish callback', 
   assert.equal(d.app.finishes, 0);
   assert.equal(d.app.mode, 'driving');
 });
+
+for (const sync of [false, true]) {
+  test('same-tour tab keeps other city wins and higher stars on ' + (sync ? 'cloud merge' : 'local save'), () => {
+    const local = new Map(), a = device({}, local), b = device({}, local);
+    a.win('seoul', 3);
+    a.win('paris', 2);
+    a.run('savePbRecords()');
+    b.win('seoul', 1);
+    b.win('tokyo', 3);
+    b.run(sync ? 'CloudSave._merge({newGameAt:0})' : 'savePbRecords()');
+    assert.deepEqual(JSON.parse(local.get('globerun_cleared_v7')), {seoul:true, paris:true, tokyo:true});
+    assert.deepEqual(JSON.parse(local.get('globerun_stars_v1')), {seoul:3, paris:2, tokyo:3});
+    assert.equal(b.cloud._payload().stars.seoul, 3);
+    assert.equal(b.cloud._payload().cleared.paris, true);
+    b.startNewTourPlus();
+    assert.deepEqual(JSON.parse(local.get('globerun_cleared_v7')), {});
+    assert.deepEqual(JSON.parse(local.get('globerun_stars_v1')), {'carry-tour':8});
+  });
+}
+
+test('a failed clear counter write cannot restore old cities during a tour reset', () => {
+  const local = new Map(), d = device({}, local);
+  d.win('seoul', 3);
+  d.run(`
+    savePbRecords();
+    const writeItem = localStorage.setItem;
+    localStorage.setItem = (key, value) => {
+      if (key === 'globerun_clears') throw Error('quota');
+      writeItem(key, value);
+    };
+    resetProgressForNewGame();
+  `);
+  assert.deepEqual(JSON.parse(local.get('globerun_cleared_v7')), {});
+  assert.deepEqual(JSON.parse(local.get('globerun_stars_v1')), {});
+});
