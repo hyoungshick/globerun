@@ -789,6 +789,7 @@
       else if (visible('conquestModal')) document.getElementById('conquestModal').classList.add('hidden');
       else if (visible('endingResume')) document.getElementById('endingResume').classList.add('hidden');
       else if (typeof Story !== 'undefined' && Story.active) return true;
+      else if (typeof FreezeCine !== 'undefined' && FreezeCine.active) return true;
       else if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
       else if (app.mode === 'globe') return false;
       else if (app.mode === 'driving') openOptionsModal();
