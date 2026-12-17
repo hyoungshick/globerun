@@ -3399,6 +3399,8 @@
       LiveAtmosphere.update(rawDt);
       StageFlow.update(rawDt);
       BonusRunner.update(rawDt);
+      // Do not tick the mission clock or physics again on the frame the podium opens.
+      if (app.mode === 'gpPodium') { presentFrame(rawDt); return; }
       FinalBossDirector.update(rawDt);
       TrainingRun.update(rawDt);
       ChaseCallouts.update(rawDt);
