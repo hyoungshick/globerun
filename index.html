@@ -18959,7 +18959,17 @@
         } catch (e) {}
         savePbRecords(true);
         syncWorldTourProgressUI();
-        if (app.mode === 'globe' && typeof pendingSpecialCity === 'function' && pendingSpecialCity()) focusGlobeOnCity(pendingSpecialCity(), false, true);
+        if (app.mode === 'globe' && !app.cityLoading && typeof pendingSpecialCity === 'function') {
+          const pending = pendingSpecialCity(), selected = app.activeCity;
+          // START allows an explicit replay before the final, but never before the escape.
+          const replay = pending === FINAL_CITY && cRun <= lRun && GLOBE_CITIES.includes(selected)
+            && app._replayPick === selected.id;
+          if (pending && !replay) focusGlobeOnCity(pending, false, true);
+          else if (selected === BONUS_CITY || (selected === FINAL_CITY && countClearedWorldRegions() < GLOBE_CITIES.length)) {
+            // A remote escape win or a new tour can invalidate the old destination.
+            focusGlobeOnCity(firstOpenCity(), false, true);
+          } else syncDriveBtn();
+        }
         renderCityChips();
         refreshLobbyBestLabel();
       },
@@ -27906,7 +27916,8 @@
           if (!keys.includes(code)) continue;
           if (down) this.held.add(code); else this.held.delete(code);
           const pressed = keys.some(key => this.held.has(key));
-          if (pressed && !app.keys[action] && (action === 'left' || action === 'right')) MountSkills.noteSteerPress(action);
+          // A steer press starts only when the direction was up on both input devices.
+          if (pressed && !app.keys[action] && !app.touch[action] && (action === 'left' || action === 'right')) MountSkills.noteSteerPress(action);
           app.keys[action] = pressed;
           return;
         }
@@ -32020,8 +32031,8 @@
         const sync = () => {
           let l = false, r = false;
           ptrs.forEach((z) => { if (z === 'left' || z === 'both') l = true; if (z === 'right' || z === 'both') r = true; });
-          if (l && !app.touch.left) MountSkills.noteSteerPress('left');
-          if (r && !app.touch.right) MountSkills.noteSteerPress('right');
+          if (l && !app.touch.left && !app.keys.left) MountSkills.noteSteerPress('left');
+          if (r && !app.touch.right && !app.keys.right) MountSkills.noteSteerPress('right');
           app.touch.left = l; app.touch.right = r;
           lb.classList.toggle('pressed', l); rb.classList.toggle('pressed', r);
         };
@@ -32032,7 +32043,17 @@
           ptrs.set(e.pointerId, zoneAt(e.clientX)); sync();
         });
         row.addEventListener('pointermove', (e) => { if (ptrs.has(e.pointerId)) { ptrs.set(e.pointerId, zoneAt(e.clientX)); sync(); } });
-        const end = (e) => { ptrs.delete(e.pointerId); sync(); };
+        const end = (e) => {
+          if (!ptrs.delete(e.pointerId)) return; // capture loss also follows a normal pointerup
+          const side = MountSkills._lastSide;
+          const cancelled = e.type !== 'pointerup' && side && app.touch[side];
+          sync();
+          // Only discard a cancelled tap if no other input still holds its direction.
+          if (cancelled && !app.touch[side] && !app.keys[side]) {
+            MountSkills._lastSide = null;
+            MountSkills._lastSideAt = -1e9;
+          }
+        };
         row.addEventListener('pointerup', end);
         row.addEventListener('pointercancel', end);
         row.addEventListener('lostpointercapture', end);
