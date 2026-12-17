@@ -2270,7 +2270,8 @@
       return live;
     }
 
-    async function buildCityOpenWorld(city) {
+    async function buildCityOpenWorld(city, isCurrent = () => true) {
+      if (!isCurrent()) return;
       InstanceMirror.reset();
       if (typeof RoadFeel !== 'undefined') RoadFeel.reset(city);
       disposeCityObjects(cityWorldGroup);
@@ -2328,6 +2329,9 @@
       const liveElements = city.noOsm ? null : await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
       await monsterLoad;
       await landmarkLoad;
+      // Ending playback can be skipped while the async assets are loading.
+      // Do not populate a shared world that now belongs to another scene.
+      if (!isCurrent()) return;
       document.getElementById('osmLoadingBanner').classList.add('hidden');
 
       let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;
