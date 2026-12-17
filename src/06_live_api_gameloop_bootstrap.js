@@ -960,6 +960,7 @@
         let armed = 0;
         btn.addEventListener('click', () => {
           if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
+          if (CloudSave.staleTab()) return;
           clearTimeout(app._endingReload);
           if (!armed || performance.now() - armed > 5000) {
             armed = performance.now();
@@ -1302,6 +1303,7 @@
     }
 
     function showWreckResult() {
+      if (staleRun()) { abandonStaleRun(); return; }
       const d = I18N[app.lang] || I18N.ko;
       if (app.activeCity) RetryCushion.lost(app.activeCity.id);
       if (app.activeCity) Journey.lost(app.activeCity.id);
@@ -1437,6 +1439,7 @@
     };
 
     function onTimeUpFinishRun() {
+      if (staleRun()) { abandonStaleRun(); return; }
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(true); return; }
       if (!TimeUpFX.active && app.mode === 'driving') { TimeUpFX.start(() => onTimeUpFinishRun()); return; }
@@ -4521,16 +4524,25 @@
 
       const raycaster = new THREE.Raycaster();
       const mouseNDC = new THREE.Vector2();
+      // Keep the drag origin and pin selection tied to the same finger.
+      let globePointerId = null;
+      function releaseGlobePointer() {
+        if (!app.draggingGlobe) return;
+        globePointerId = null;
+        app.draggingGlobe = false;
+        GlobeSpin.release();
+      }
       container.addEventListener('pointerdown', (e) => {
         SoundStudio.unlock();
         if (app.mode === 'bossIntro') { finishBossIntroAndStartChase(); return; }
-        if (app.mode !== 'globe') return;
+        if (app.mode !== 'globe' || app.draggingGlobe) return;
+        globePointerId = e.pointerId;
         app.draggingGlobe = true; app.dragMoved = false;
         app.lastPtrX = e.clientX; app.lastPtrY = e.clientY;
         GlobeSpin.grab(e);
       });
       window.addEventListener('pointermove', (e) => {
-        if (!app.draggingGlobe || app.mode !== 'globe') return;
+        if (!app.draggingGlobe || e.pointerId !== globePointerId || app.mode !== 'globe') return;
         const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
         for (const ev of evs) {
           const dx = ev.clientX - app.lastPtrX, dy = ev.clientY - app.lastPtrY;
@@ -4539,11 +4551,13 @@
         }
         if (GlobeSpin.travel > 6) app.dragMoved = true;
       });
-      window.addEventListener('pointercancel', () => { if (app.draggingGlobe) { app.draggingGlobe = false; GlobeSpin.release(); } });
+      window.addEventListener("blur", releaseGlobePointer);
+      window.addEventListener('pointercancel', (e) => {
+        if (e.pointerId === globePointerId) releaseGlobePointer();
+      });
       window.addEventListener('pointerup', (e) => {
-        if (!app.draggingGlobe) return;
-        app.draggingGlobe = false;
-        GlobeSpin.release();
+        if (!app.draggingGlobe || e.pointerId !== globePointerId) return;
+        releaseGlobePointer();
         if (app.mode === 'globe' && !app.dragMoved) {
           const rect = container.getBoundingClientRect();
           mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -4587,6 +4601,8 @@
           // Erasing the tour takes its own yes on a card that says what goes; nothing is armed
           // on the button, so closing and reopening the settings cannot leave a one-tap reset.
           ng.addEventListener('click', () => {
+            if (CloudSave.staleTab()) return;
+            const requestedTour = currentTourId();
             const en = app.lang === 'en';
             askConfirm({
               title: en ? 'Start over?' : '처음부터 다시 할까요?',
@@ -4594,6 +4610,8 @@
                        : '정복한 도시와 별, 부품, 스토리 진행이 모두 지워져요. 업적과 최고 기록은 남아요.',
               yes: en ? 'START OVER' : '처음부터 다시', no: en ? 'CANCEL' : '취소',
             }, () => {
+              // The prompt only applies to the tour open when the player requested a reset.
+              if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
               resetProgressForNewGame();
               setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
               setTimeout(() => location.reload(), 1200);

@@ -487,6 +487,66 @@ test('Android Back while flying requests a safe return, not the settings screen'
   assert.ok(!d.app.paused);
 });
 
+function pendingReset() {
+  const d = backDevice();
+  d.run(`
+    const timers = [];
+    setTimeout = (fn, ms) => timers.push(ms);
+    nodes.optNewGameBtn = document.createElement();
+    { ${section(boot, "const ng = document.getElementById('optNewGameBtn');", "{ const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener")}
+    nodes.optNewGameBtn.click();
+    const accept = nodes.confirmCard.querySelector('[data-c-yes]').click;
+  `);
+  return d;
+}
+
+test('an open reset prompt cannot erase a newer tour received from the cloud', () => {
+  const d = pendingReset();
+  d.run("CloudSave._merge({newGameAt: 200, stars: {tokyo: 3}, cleared: {tokyo: true}}); accept()");
+  assert.equal(d.cloud.newGameAt, 200);
+  assert.equal(d.app.cityStars.tokyo, 3);
+  assert.equal(d.app.clearedRegions.tokyo, true);
+  assert.equal(d.run('timers.includes(1200)'), false);
+});
+
+test('a pending reset in an old tab cannot erase a newer local tour', () => {
+  const d = pendingReset();
+  d.run(`
+    localStorage.setItem('globerun_newgame_at', '300');
+    localStorage.setItem('globerun_stars_v1', '{"seoul":2}');
+    accept();
+  `);
+  assert.equal(d.run("localStorage.getItem('globerun_newgame_at')"), '300');
+  assert.equal(d.run("localStorage.getItem('globerun_stars_v1')"), '{"seoul":2}');
+  assert.equal(d.run('timers.includes(1200)'), false);
+});
+
+test('a current reset prompt still starts one new tour and keeps best times', () => {
+  const d = pendingReset();
+  d.run('app.records.seoul = 30; app.cityStars.seoul = 2; accept(); accept()');
+  assert.ok(d.cloud.newGameAt > 0);
+  assert.equal(d.app.cityStars.seoul, undefined);
+  assert.equal(d.app.records.seoul, 30);
+  assert.equal(d.run('timers.filter(ms => ms === 1200).length'), 1);
+});
+
+for (const button of ['#endNewBtn', '#endPlusBtn']) {
+  test('a newer tour in another tab invalidates a pending ' + button + ' confirmation', () => {
+    const d = endingDevice();
+    d.run(`
+      openGrandEndingCreditsModal(); showEndingThanks();
+      const press = nodes.endingThanks.querySelector('${button}').click;
+      press();
+      localStorage.setItem('globerun_newgame_at', '300');
+      localStorage.setItem('globerun_stars_v1', '{"seoul":2}');
+      press();
+    `);
+    assert.equal(d.run("localStorage.getItem('globerun_newgame_at')"), '300');
+    assert.equal(d.run("localStorage.getItem('globerun_stars_v1')"), '{"seoul":2}');
+    assert.equal(d.run("localStorage.getItem('globerun_tourplus')"), undefined);
+  });
+}
+
 function endingDevice() {
   const d = backDevice();
   d.run(`
@@ -550,6 +610,45 @@ test('a cloud reset also exits time-up and respawn transitions', () => {
     assert.equal(d.app.mode, 'globe');
   }
 });
+
+function pendingLoss(handler) {
+  const d = transitionDevice();
+  d.run(`
+    const BonusEscape = {}, ResultBrief = {show: noop}, getCityDisplayName = () => 'City';
+    const RetryCushion = {lost() { app.retries++; }};
+    function showResultPoster() { app.posters++; }
+    const TimeUpFX = {start(done) { app.mode = 'timeUp'; this.done = done; }};
+    ${section(boot, 'function onHeartsZeroFinishRun()', '// Damage that builds up')}
+    ${section(boot, 'function onTimeUpFinishRun()', 'function placePlayerOnStartingStreet()')}
+    app.mode = 'driving'; app.retries = app.posters = 0;
+    ${handler}();
+  `);
+  assert.equal(d.app.mode, 'timeUp');
+  return d;
+}
+
+for (const handler of ['onTimeUpFinishRun', 'onHeartsZeroFinishRun']) {
+  test(handler + ' cannot charge a new cloud tour for an old loss', () => {
+    const d = pendingLoss(handler);
+    d.cloud._merge({newGameAt: 123, journey: {losses: {'city-0': 2}}});
+    // The animation frame can run before the deferred abandonStaleRun callback.
+    d.run('TimeUpFX.done()');
+    assert.equal(d.run("Journey.load().losses['city-0']"), 2);
+    assert.equal(d.app.retries, 0);
+    assert.equal(d.app.posters, 0);
+    assert.equal(d.app.mode, 'globe');
+  });
+
+  test(handler + ' still counts a loss after a same-tour sync', () => {
+    const d = pendingLoss(handler);
+    d.cloud._merge({newGameAt: d.app.runTour});
+    d.run('TimeUpFX.done()');
+    assert.equal(d.run("Journey.load().losses['city-0']"), 1);
+    assert.equal(d.app.retries, 1);
+    assert.equal(d.app.posters, 1);
+    assert.equal(d.app.mode, 'stageClear');
+  });
+}
 
 test('a fresh confirmation still accepts an explicit yes', () => {
   const d = backDevice();
