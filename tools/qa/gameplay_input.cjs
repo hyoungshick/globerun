@@ -519,6 +519,56 @@ for (const mode of ['globe','driving']) {
   });
 }
 
+function garageLobby(local, mode = 'globe') {
+  const d = setup(local);
+  d.run(`
+    app.mode = "${mode}"; app.activeCity = GLOBE_CITIES[0];
+    focusGlobeOnCity = city => { app.activeCity = city; };
+    Parts.applyMount = StarShop._startPreview = StarShop._buildPreview = SfxBank.play = silent;
+    Trophies._quiet = true;
+  `);
+  return d;
+}
+
+test('opening a garage in a second tab shows the newly earned stars and fitted upgrades', () => {
+  const local = new Map(), a = garageLobby(local), b = garageLobby(local);
+  a.run('app.cityStars = {seoul:3}; savePbRecords(); Parts.buy("slot","engine")');
+  b.run('StarShop.open()');
+  assert.ok(!b.get('shopModal').classList.contains('hidden'));
+  assert.equal(b.get('shopBalance').textContent, '1');
+  assert.equal(b.run('Parts.lv("engine")'), 1);
+});
+
+for (const mode of ['globe', 'driving']) {
+  test('part storage events refresh the garage only outside a run (' + mode + ')', () => {
+    const local = new Map(), a = garageLobby(local), b = garageLobby(local, mode);
+    for (const tab of [a,b]) tab.run('app.cityStars = {seoul:3}; savePbRecords()');
+    if (mode === 'globe') b.run('StarShop.open()');
+    a.run('Parts.buy("slot","ram")');
+    b.window.fire('storage', {key:b.run('Parts.KEY')});
+    assert.equal(b.run('Parts.lv("ram")'), mode === 'globe' ? 1 : 0);
+    if (mode === 'globe') assert.equal(b.get('shopBalance').textContent, '1');
+  });
+}
+
+test('a stale rendered buy button does not spend at a changed level before storage events arrive', () => {
+  const local = new Map(), a = garageLobby(local), b = garageLobby(local);
+  for (const tab of [a,b]) tab.run('app.cityStars = {seoul:3, tokyo:3}; savePbRecords()');
+  // The DOM adapter supplies the same dataset as the generated buy buttons.
+  b.run(`
+    const quote = {dataset:{kind:'slot', id:'body', level:'0'}};
+    document.querySelectorAll = selector => selector === '#shopModal .si-buy' ? [quote] : [];
+    StarShop.open();
+    const oldBuy = quote.onclick;
+  `);
+  a.run('Parts.buy("slot","body")');
+  b.run('oldBuy()');
+  assert.equal(b.run('Parts.lv("body")'), 1);
+  assert.equal(b.get('shopBalance').textContent, '4');
+  assert.equal(b.get('shopFitFlash').textContent, undefined);
+  assert.match(b.get('shopSlots').innerHTML, /data-id="body" data-level="1"/);
+});
+
 test('local new-tour storage notification closes the old story before its pending continuation', () => {
   const local = new Map(), a = setup(local), b = setup(local);
   b.run("app.mode='globe'; Story.active=true; Story.scene='opening'; Story.done=()=>{app.oldStoryStarted=true;}");
