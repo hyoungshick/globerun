@@ -46,7 +46,28 @@
         try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v) this.state = Object.assign({ done: {}, finalBeaten: false }, v); } catch (e) {}
         this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
       },
+      // All of these rewards last for the tour. Include wins from another tab
+      // without mutating live state when Firestore retries a transaction.
+      snapshot(remote) {
+        const out = { ...this.state, done: { ...this.state.done }, perks: { ...this.perks() } };
+        let local;
+        if (CloudSave.newGameAt === CloudSave._localNewGame()) {
+          try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
+        }
+        for (const sp of [local, remote]) {
+          if (!sp) continue;
+          for (const [id, done] of Object.entries(sp.done || {})) if (done) out.done[id] = true;
+          if (sp.finalBeaten) out.finalBeaten = true;
+          if (sp.endingSeen === true) out.endingSeen = true;
+          else if (sp.endingSeen === false && out.endingSeen === undefined) out.endingSeen = false;
+          const pk = sp.perks || {};
+          out.perks.hearts = Math.max(out.perks.hearts || 0, pk.hearts || 0);
+          out.perks.power = Math.max(out.perks.power || 0, pk.power || 0);
+        }
+        return out;
+      },
       save() {
+        this.state = this.snapshot();
         CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },

@@ -783,6 +783,52 @@ for (const [name, save] of [
   });
 }
 
+test('a later bonus save in another tab retains Ring Rush and escape rewards together', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  a.run('SpecialStages.state.done[RING_CITY.id] = true; SpecialStages.grant("hearts", 1)');
+  b.run('SpecialStages.state.done[BONUS_CITY.id] = true; SpecialStages.grant("power", 0.2)');
+  const fresh = device({}, local);
+  for (const tab of [b, fresh]) {
+    assert.equal(tab.run('SpecialStages.state.done[RING_CITY.id]'), true);
+    assert.equal(tab.run('SpecialStages.state.done[BONUS_CITY.id]'), true);
+    assert.deepEqual({...tab.special.perks()}, {hearts:1, power:0.2});
+  }
+});
+
+test('signing in from a second tab preserves the local final win and watched ending', async () => {
+  const local = new Map(), store = {data:{special:{finalBeaten:true, endingSeen:false}}};
+  const a = device(store, local), b = device(store, local);
+  for (let i = 0; i < 15; i++) b.win('city-' + i, 2);
+  a.run('SpecialStages.state.finalBeaten = true; SpecialStages.state.endingSeen = true; SpecialStages.save()');
+  await b.login();
+  const fresh = device({}, local);
+  for (const sp of [fresh.special.state, store.data.special]) {
+    assert.equal(sp.finalBeaten, true);
+    assert.equal(sp.endingSeen, true);
+  }
+});
+
+test('first upload from another tab includes the pending ending without marking it watched', async () => {
+  const local = new Map(), store = {}, a = device(store, local), b = device(store, local);
+  for (let i = 0; i < 15; i++) b.win('city-' + i, 2);
+  a.run('SpecialStages.state.finalBeaten = true; SpecialStages.state.endingSeen = false; SpecialStages.save()');
+  assert.equal(b.cloud._payload().special.finalBeaten, true);
+  assert.equal(b.special.state.finalBeaten, false, 'taking a transaction snapshot must not change the game');
+  await b.login();
+  assert.equal(store.data.special.finalBeaten, true);
+  assert.equal(store.data.special.endingSeen, false);
+});
+
+test('adopting a new cloud tour does not import the previous tour’s bonus perks or ending', () => {
+  const local = new Map(), a = device({}, local);
+  a.run('SpecialStages.state.finalBeaten = true; SpecialStages.state.endingSeen = true; SpecialStages.grant("hearts", 1)');
+  a.cloud._merge({newGameAt:123, special:{perks:{power:0.2}}});
+  const fresh = device({}, local);
+  assert.equal(fresh.special.state.finalBeaten, false);
+  assert.equal(fresh.special.state.endingSeen, undefined);
+  assert.deepEqual({...fresh.special.perks()}, {hearts:0, power:0.2});
+});
+
 test('best times survive interleaved writes from two tabs', () => {
   const local = new Map(), a = device({}, local), b = device({}, local);
   a.app.records = { seoul: 30, paris: 20 };

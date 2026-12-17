@@ -129,15 +129,8 @@
         }
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
-        const sp = d.special || {};
         if (typeof SpecialStages !== 'undefined') {
-          Object.keys(sp.done || {}).forEach((k) => { if (sp.done[k]) SpecialStages.state.done[k] = true; });
-          if (sp.finalBeaten) SpecialStages.state.finalBeaten = true;
-          // the ending counts as seen once any device has seen it through
-          if (sp.endingSeen === true) SpecialStages.state.endingSeen = true;
-          else if (sp.endingSeen === false && SpecialStages.state.endingSeen === undefined) SpecialStages.state.endingSeen = false;
-          const pk = sp.perks || {}, mine = SpecialStages.perks();
-          SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
+          SpecialStages.state = SpecialStages.snapshot(d.special);
           this.storeTour(SpecialStages.KEY, SpecialStages.state);
         }
         if (typeof GameMode !== 'undefined') GameMode.merge(d.mode);
@@ -188,7 +181,7 @@
           v: 1,
           cleared: app.clearedRegions,
           stars: app.cityStars || {},
-          special: (typeof SpecialStages !== 'undefined') ? SpecialStages.state : {},
+          special: (typeof SpecialStages !== 'undefined') ? SpecialStages.snapshot() : {},
           parts: (typeof Parts !== 'undefined') ? Parts.state : {},
           mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
           records: app.records,
