@@ -196,7 +196,8 @@
     // carried over (so the parts stay paid for), and the stars of the new tour come on top.
     const CARRY_KEY = 'carry-tour';
     function startNewTourPlus() {
-      const keep = JSON.parse(JSON.stringify(Parts.state));
+      const keep = Parts.snapshot();
+      mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
       const carry = Parts.earned();
       resetProgressForNewGame();
       Parts.state = keep; Parts.save(); Parts.applyMount();
