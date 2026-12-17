@@ -134,7 +134,7 @@ with sync_playwright() as p:
     checks['city_event_on_hurt_monster'] = early is False and pg.evaluate("CityEvents.fired === true && app.timeLeft > app.stageMaxSec * 0.55")
 
     # --- the takedown is recorded and the ending's tour plays it back
-    checks['clutch_any_margin'] = pg.evaluate("(()=>{ const s=Journey.load(); const keep=s.clutch, o=s.order.slice(); s.order=['seoul-gwanghwamun','tokyo-minato','paris-eiffel']; ['seoul-gwanghwamun','tokyo-minato','paris-eiffel'].forEach(i=>app.clearedRegions[i]=true); s.clutch={id:'tokyo-minato',left:31.5}; const r=EndingTour.picks().some(p=>p.city.id==='tokyo-minato' && p.cap.includes('31.5')); s.clutch=keep; s.order=o; app.clearedRegions={}; return r; })()")
+    checks['clutch_any_margin'] = pg.evaluate("(()=>{ const s=Journey.load(); const keep=s.clutch, o=s.order.slice(); s.order=['seoul-gwanghwamun','tokyo-minato','paris-eiffel']; ['seoul-gwanghwamun','tokyo-minato','paris-eiffel'].forEach(i=>app.clearedRegions[i]=true); s.clutch={id:'tokyo-minato',left:31.5}; Journey.save(true, s); const r=EndingTour.picks().some(p=>p.city.id==='tokyo-minato' && p.cap.includes('31.5')); s.clutch=keep; s.order=o; Journey.save(true, s); app.clearedRegions={}; return r; })()")
     if pg.evaluate("WinClips.supported()"):
         pg.evaluate("WinClips.clear().then(()=>{ app.timeLeft = 4.2; world.boss.hp = 0; onBossBustedVictory(); })")
         pg.wait_for_function("app.mode==='stageClear'", timeout=120000)

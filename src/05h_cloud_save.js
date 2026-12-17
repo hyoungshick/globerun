@@ -179,8 +179,8 @@
           parts: (typeof Parts !== 'undefined') ? Parts.snapshot() : {},
           mode: (typeof GameMode !== 'undefined') ? GameMode.snapshot() : {},
           records,
-          trophies: (typeof Trophies !== 'undefined') ? (Trophies.load(), Trophies.got) : {},
-          journey: (typeof Journey !== 'undefined') ? Journey.load() : null,
+          trophies: (typeof Trophies !== 'undefined') ? Trophies.snapshot() : {},
+          journey: (typeof Journey !== 'undefined') ? Journey.snapshot(undefined, false) : null,
           story: (typeof Story !== 'undefined') ? Story.snapshot() : {},
           lockedNext: app.lockedNextCityId || null,
           training,
@@ -202,6 +202,7 @@
       // recheck the revision before committing. Legacy documents start at revision 0.
       async _commit(session) {
         if (this.staleTab()) throw new Error('stale_tab');
+        if (typeof Journey !== 'undefined') Journey.flushPending();
         const { fsM, db } = this.fb;
         const ref = fsM.doc(db, 'players', this.user.uid);
         for (let attempt = 0; attempt < 5; attempt++) {

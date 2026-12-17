@@ -364,3 +364,22 @@ for (const event of ['skip', 'timeout']) {
     assert.equal(d.app.banners, 1);
   });
 }
+
+for (const operation of ['upload','read','award']) {
+  test('permanent trophy earned in another tab stays visible and cannot be lost by ' + operation, () => {
+    const store = new Map(), a = setup(store), b = setup(store);
+    for (const tab of [a,b]) tab.run('Trophies._quiet = true; Trophies.load()');
+    a.run("Trophies.award('clutch')");
+    const stamp = a.run("Trophies.got.clutch");
+    if (operation === 'upload') {
+      b.run('CloudSave.fb = { fsM:{ serverTimestamp:() => 0 } }');
+      assert.equal(b.run('CloudSave._payload().trophies.clutch'), stamp);
+    } else if (operation === 'read') {
+      assert.equal(b.run("Trophies.has('clutch')"), true);
+      assert.equal(b.run('Trophies.count()'), 1);
+    } else {
+      assert.equal(b.run("Trophies.award('clutch')"), false);
+      assert.equal(setup(store).run('Trophies.load(); Trophies.got.clutch'), stamp);
+    }
+  });
+}
