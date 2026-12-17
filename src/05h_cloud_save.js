@@ -181,7 +181,7 @@
           records,
           trophies: (typeof Trophies !== 'undefined') ? (Trophies.load(), Trophies.got) : {},
           journey: (typeof Journey !== 'undefined') ? Journey.load() : null,
-          story: (typeof Story !== 'undefined') ? (Story._load(), Story.seenMap) : {},
+          story: (typeof Story !== 'undefined') ? Story.snapshot() : {},
           lockedNext: app.lockedNextCityId || null,
           training,
           newGameAt: this.newGameAt ?? this._localNewGame(),

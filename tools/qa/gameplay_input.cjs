@@ -145,6 +145,17 @@ for (const input of ['esc', 'back']) {
   });
 }
 
+test('a storage event stops a second tab from replaying a scene already watched this tour', () => {
+  const local = new Map(), a = setup(local), b = setup(local);
+  assert.equal(b.run("Story.seen('rings')"), false);
+  a.run("Story._mark('rings')");
+  const key = a.run('Story.KEY');
+  b.window.fire('storage', {key, newValue:local.get(key)});
+  b.run("Story.play = () => { app.replayed = true; }; Story.playOnce('rings', () => { app.continued = true; })");
+  assert.equal(b.app.continued, true);
+  assert.ok(!b.app.replayed);
+});
+
 function resultGarage() {
   const d = setup();
   d.run(`
