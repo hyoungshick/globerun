@@ -18979,7 +18979,7 @@
           cleared, stars,
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.snapshot() : {},
           parts: (typeof Parts !== 'undefined') ? Parts.snapshot() : {},
-          mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
+          mode: (typeof GameMode !== 'undefined') ? GameMode.snapshot() : {},
           records,
           trophies: (typeof Trophies !== 'undefined') ? (Trophies.load(), Trophies.got) : {},
           journey: (typeof Journey !== 'undefined') ? Journey.load() : null,
@@ -21841,20 +21841,33 @@
         } catch (e) {}
         if (!this.MODES[this.state.id]) this.state.id = 'normal';
       },
+      // City progress can come from another tab. Keep its difficulty record too,
+      // without changing a live race when Firestore retries an upload.
+      snapshot(remote) {
+        const s = { ...this.state, cleared: { ...this.state.cleared } };
+        let local;
+        try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
+        for (const o of [local, remote]) {
+          if (!o) continue;
+          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k] || 0, o.cleared?.[k] || 0);
+          // Only the lifetime clear counts span different tours.
+          if (o === local && CloudSave.newGameAt !== CloudSave._localNewGame()) continue;
+          if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; }
+          if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
+          if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
+        }
+        return s;
+      },
       save() {
+        this.state = this.snapshot();
         CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       // Cloud merge: clear marks never go down; a tour picked on another device carries its choice over.
       merge(o) {
         if (!o) return;
-        const s = this.state, oc = o.cleared || {};
-        this.ORDER.forEach((k) => { s.cleared[k] = Math.max(s.cleared[k] || 0, oc[k] || 0); });
-        if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; s.tourMin = o.tourMin || null; }
-        // The tour's mark is its lowest difficulty on any device (BUG-08).
-        if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
-        if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
-        CloudSave.storeTour(this.KEY, s);
+        this.state = this.snapshot(o);
+        CloudSave.storeTour(this.KEY, this.state);
         this.syncUI();
       },
 
@@ -21887,12 +21900,15 @@
       // ---- clear record -----------------------------------------------------------------------
       // A win on a lower difficulty than before lowers the tour's mark.
       noteWin() {
+        // The trophy check reads tourMin even if this tab's difficulty hasn't changed.
+        this.state = this.snapshot();
         const s = this.state;
         if (s.tourMin === null || this.rank(s.id) < this.rank(s.tourMin)) { s.tourMin = s.id; this.save(); }
       },
       // The final battle is won: the tour counts as cleared on its lowest difficulty.
       onTourCleared() {
         this.noteWin();
+        if (this.lastClear) return this.lastClear;
         const k = this.state.tourMin || this.state.id;
         this.state.cleared[k] = (this.state.cleared[k] || 0) + 1;
         this.state.lastClear = k;   // kept, so a resumed or replayed ending names it too
@@ -21900,7 +21916,12 @@
         return k;
       },
       // A new tour asks again; clear marks stay.
-      newGame() { this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null; CloudSave.storeTour(this.KEY, this.state); this.syncUI(); },
+      newGame() {
+        this.state.cleared = this.snapshot().cleared;
+        this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null;
+        CloudSave.storeTour(this.KEY, this.state);
+        this.syncUI();
+      },
       // Line for the ending card.
       endingLine() {
         const k = this.lastClear, en = app.lang === 'en';

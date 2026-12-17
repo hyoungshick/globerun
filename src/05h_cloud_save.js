@@ -177,7 +177,7 @@
           cleared, stars,
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.snapshot() : {},
           parts: (typeof Parts !== 'undefined') ? Parts.snapshot() : {},
-          mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
+          mode: (typeof GameMode !== 'undefined') ? GameMode.snapshot() : {},
           records,
           trophies: (typeof Trophies !== 'undefined') ? (Trophies.load(), Trophies.got) : {},
           journey: (typeof Journey !== 'undefined') ? Journey.load() : null,
