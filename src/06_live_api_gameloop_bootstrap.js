@@ -4749,7 +4749,7 @@
           return;
         }
         if (app.paused) return;
-        if (app.mode === 'driving') DrivingInput.direction(c, true);
+        DrivingInput.direction(c, true);   // globe, loading and story already returned; cutscenes and respawns keep a key for when driving resumes
         if (c === 'Space') {
           e.preventDefault();
           if (!app.touch.action && !app.keys.space) PhysicsArena.handleSpaceDown();

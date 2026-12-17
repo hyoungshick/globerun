@@ -173,3 +173,16 @@ test('garage cannot interrupt a city load, even via the result card', () => {
   d.run('StarShop.open()');
   assert.ok(d.get('shopModal').classList.contains('hidden'));
 });
+
+for (const mode of ['diving', 'respawning', 'gpIntro', 'duelStandoff']) {
+  test('a key pressed during ' + mode + ' is still held when driving resumes', () => {
+    const d = setup();
+    d.app.mode = mode;
+    d.window.fire('keydown',{code:'ArrowUp',key:'ArrowUp'});
+    d.app.mode = 'driving';
+    d.window.fire('keydown',{code:'ArrowUp',key:'ArrowUp',repeat:true});
+    assert.equal(d.app.keys.up,true);
+    d.window.fire('keyup',{code:'ArrowUp',key:'ArrowUp'});
+    assert.equal(d.app.keys.up,false);
+  });
+}
