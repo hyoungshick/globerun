@@ -287,6 +287,81 @@ function transitionDevice() {
   return d;
 }
 
+function syncedLobby() {
+  const d = transitionDevice();
+  d.run(`
+    ${section(boot, 'function isCityDone(', 'function focusGlobeOnCity(')}
+    Object.assign(TrainingRun, { ${section(src('05g_flow_voice_tension'), 'async launchFromLobby() {', 'async start() {')} });
+    nodes.lobbyDriveBtn = el();
+    nodes.lobbyDriveBtn.classList.toggle = (name, hidden) => { app.driveHidden = hidden; };
+    GameMode.state.picked = true;
+    Story.merge({opening: 1});
+  `);
+  return d;
+}
+
+async function startSelectedCity(d) {
+  const load = d.run('TrainingRun.launchFromLobby()');
+  d.app.ready();
+  await load;
+  assert.equal(d.app.mode, 'diving');
+  return d.app.activeCity.id;
+}
+
+test('a cloud tour reset cannot launch the previous tour’s final from the globe', async () => {
+  const d = syncedLobby();
+  for (let i = 0; i < 15; i++) d.win('city-' + i, 1);
+  d.run('SpecialStages.state.done[BONUS_CITY.id] = true; app.activeCity = pendingSpecialCity()');
+  assert.equal(d.app.activeCity.id, 'final-city');
+  d.cloud._merge({newGameAt: 123, cleared: {'city-0': true}, story: {opening: 1},
+    mode: {picked: true, id: 'normal'}});
+  assert.equal(await startSelectedCity(d), 'city-1');
+});
+
+test('a cloud escape win releases the pending Titan destination', async () => {
+  const d = syncedLobby();
+  for (let i = 0; i < 11; i++) d.win('city-' + i, 1);
+  d.run('app.activeCity = pendingSpecialCity()');
+  assert.equal(d.app.activeCity.id, 'escape-city');
+  d.cloud._merge({special: {done: {'escape-city': true}}});
+  assert.equal(await startSelectedCity(d), 'city-11');
+});
+
+test('DRIVE follows cloud unlocks and resets without reselecting a regular city', () => {
+  const d = syncedLobby();
+  d.run('syncDriveBtn()');
+  assert.equal(d.app.driveHidden, true);
+  d.cloud._merge({cleared: {'city-0': true}});
+  assert.equal(d.app.driveHidden, false);
+  d.cloud._merge({newGameAt: 123});
+  assert.equal(d.app.driveHidden, true);
+});
+
+test('sync preserves an explicit city replay while the final waits', async () => {
+  const d = syncedLobby();
+  for (let i = 0; i < 15; i++) d.win('city-' + i, 1);
+  d.run('SpecialStages.state.done[BONUS_CITY.id] = true; app._replayPick = app.activeCity.id');
+  d.cloud._merge({stars: {'city-0': 2}});
+  assert.equal(await startSelectedCity(d), 'city-0');
+});
+
+test('the mandatory escape still takes precedence over a replay after sync', async () => {
+  const d = syncedLobby();
+  for (let i = 0; i < 10; i++) d.win('city-' + i, 1);
+  d.run('app._replayPick = app.activeCity.id');
+  d.cloud._merge({cleared: {'city-10': true}});
+  assert.equal(d.app.activeCity.id, 'escape-city');
+  assert.equal(await startSelectedCity(d), 'escape-city');
+});
+
+test('a completed final stays available for replay after syncing the same tour', async () => {
+  const d = syncedLobby();
+  for (let i = 0; i < 15; i++) d.win('city-' + i, 1);
+  d.run('SpecialStages.state.finalBeaten = true; app.activeCity = FINAL_CITY');
+  d.cloud._merge({special: {finalBeaten: true}});
+  assert.equal(await startSelectedCity(d), 'final-city');
+});
+
 test('training cannot replace a city while START loads its map', async () => {
   const d = transitionDevice();
   const load = d.run('launchDiveIntoCity()'), practice = d.run('TrainingRun.start()');
