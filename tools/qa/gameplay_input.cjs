@@ -261,3 +261,19 @@ for (const [code, key] of [['Enter', 'Enter'], ['Space', ' ']]) {
     assert.equal(d.run('FreezeCine.active'), true);
   });
 }
+
+for (const source of ['award', 'cloud merge']) {
+  test('a later ' + source + ' in another tab preserves locally earned trophies', () => {
+    const store = new Map(), a = setup(store), b = setup(store);
+    for (const tab of [a, b]) tab.run('Trophies._quiet = true; Trophies.load()');
+    a.run('Trophies.onCombo(5)');
+    const stamp = a.run('Trophies.got.combo5');
+    assert.ok(stamp);
+    if (source === 'award') b.run("Trophies.award('clutch')");
+    else b.run('CloudSave._merge({trophies:{clutch:123}})');
+    const reopened = setup(store);
+    assert.ok(reopened.run("Trophies.has('clutch')"));
+    assert.equal(reopened.run('Trophies.got.combo5'), stamp);
+    assert.equal(b.run('Trophies.got.combo5'), stamp);
+  });
+}

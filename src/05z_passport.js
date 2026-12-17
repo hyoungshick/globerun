@@ -104,15 +104,22 @@
         if (this.got) return;
         try { this.got = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.got = {}; }
       },
-      _save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.got)); } catch (e) {} },
+      _save() {
+        // Another tab may have earned permanent trophies since this tab loaded.
+        try { this._include(JSON.parse(localStorage.getItem(this.KEY) || '{}')); } catch (e) {}
+        try { localStorage.setItem(this.KEY, JSON.stringify(this.got)); } catch (e) {}
+      },
       has(id) { this.load(); return !!this.got[id]; },
       count() { this.load(); return this.LIST.filter((t) => this.got[t.id]).length; },
       merge(other) {
         this.load();
-        if (!other || typeof other !== 'object') return;
+        if (this._include(other)) this._save();
+      },
+      _include(other) {
+        if (!other || typeof other !== 'object') return false;
         let changed = false;
         Object.keys(other).forEach((k) => { if (other[k] && !this.got[k] && this.LIST.some((t) => t.id === k)) { this.got[k] = other[k]; changed = true; } });
-        if (changed) this._save();
+        return changed;
       },
 
       award(id) {
