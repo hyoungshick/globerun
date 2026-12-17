@@ -1577,7 +1577,16 @@
       },
 
       skip() {
-        try { localStorage.setItem(this.KEY, '1'); localStorage.setItem(CoachTutorial.KEY, '1'); } catch (e) {}
+        let changed = false;
+        try {
+          if (!this.done()) {
+            localStorage.setItem(this.KEY, '1');
+            changed = true;
+          }
+          localStorage.setItem(CoachTutorial.KEY, '1');
+        } catch (e) {}
+        // The first skip changes the training flag in the cloud payload, even mid-write.
+        if (changed && typeof CloudSave !== 'undefined') CloudSave.markDirty();
         this.active = false;
         this.goPickCity();
       }
