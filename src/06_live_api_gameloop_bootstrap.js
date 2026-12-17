@@ -126,7 +126,7 @@
       return (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null) ? CloudSave.newGameAt : (parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0);
     }
     function staleRun() { return app.runTour != null && app.runTour !== currentTourId(); }
-    const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
+    const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'gpIntro', 'gpPodium', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
     function abandonStaleRun() {
       // Cloud cleanup runs on a later tick. A fresh run may already have started.
       if (app.mode === 'endingCredits' && app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
@@ -722,7 +722,7 @@
       if (app.mode === 'driving') app.paused = true;
       document.getElementById('optBgmToggleBtn').textContent = SoundStudio.bgmOn ? 'ON' : 'OFF';
       document.getElementById('optSfxToggleBtn').textContent = (SoundStudio.sfxOn && !SoundStudio.muted) ? 'ON' : 'OFF';
-      document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe');
+      document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe' || !!app.cityDrive);
       document.getElementById('optExitBtn').classList.toggle('hidden', app.mode === 'globe');
       const ngb = document.getElementById('optNewGameBtn');
       const qb = document.getElementById('optQuitBtn');
@@ -1644,6 +1644,7 @@
         }
         if (pm.userData.starMark) pm.userData.starMark.visible = !!nStars;
       });
+      syncDriveBtn();
       syncLiveCityWeatherAndTime(city, app.liveSyncEnabled);
     }
 
@@ -1745,9 +1746,21 @@
     // One city load at a time: a second START (or a city tap) while a city is loading does nothing,
     // and START is disabled until the load ends, whether it worked or not.
     let cityLoadRun = null;
+    // City drive: a freed city can be driven freely, with no monster, from the lobby's DRIVE button.
+    function canCityDrive(c) { return !!(c && app.clearedRegions[c.id] && !c.isBonus && !c.isFinal && !c.isTutorial && GLOBE_CITIES.indexOf(c) >= 0); }
+    function syncDriveBtn() {
+      const btn = document.getElementById('lobbyDriveBtn');
+      if (btn) btn.classList.toggle('hidden', !canCityDrive(app.activeCity));
+    }
+    function startCityDrive() {
+      if (app.cityLoading || !canCityDrive(app.activeCity)) return;
+      app.cityDriveNext = app.activeCity.id;
+      return launchDiveIntoCity();
+    }
+
     function launchDiveIntoCity() {
       if (cityLoadRun) return cityLoadRun;
-      const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn'].map(id => document.getElementById(id)).filter(Boolean);
+      const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn', 'lobbyDriveBtn'].map(id => document.getElementById(id)).filter(Boolean);
       app.cityLoading = true;
       buttons.forEach(btn => { btn.disabled = true; });
       cityLoadRun = (async () => {
@@ -1765,6 +1778,7 @@
     }
 
     function recoverCityLoad() {
+      app.cityDriveNext = null;
       const banner = document.getElementById('osmLoadingBanner');
       if (banner) banner.classList.add('hidden');
       if (staleRun()) { returnFromOldTour(); return; }
@@ -1901,6 +1915,7 @@
       MountPick.cancel();
       BonusRunner.abort();
       WaterSplashFX.clear();
+      WaterAlert.reset();   // a deep-water warning must not stay up over the globe or the next stage
       app.paused = false;
       AutoAdvance.cancel();
       HQVoice.stop();
@@ -2947,6 +2962,14 @@
             an.wheel.rotation.z += rawDt * 1.0;
           }
         });
+      }
+
+      if (app.mode === 'gpIntro') {
+        GrandPrix.updateFlyby(rawDt);
+        FXPool.update(rawDt, 0);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
       }
 
       if (app.mode === 'gpPodium') {
@@ -4629,6 +4652,7 @@
 
       document.getElementById('launchOpenWorldBtn').addEventListener('click', () => TrainingRun.launchFromLobby());
       document.getElementById('lobbyTrainingBtn').addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); });
+      document.getElementById('lobbyDriveBtn').addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); startCityDrive(); });
       document.getElementById('trainingSkipBtn').addEventListener('click', (e) => { e.stopPropagation(); TrainingRun.skip(); });
       document.getElementById('trainingGoBtn').addEventListener('click', () => TrainingRun.goPickCity());
       document.getElementById('trainingLobbyBtn').addEventListener('click', () => TrainingRun.retrain());

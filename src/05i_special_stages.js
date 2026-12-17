@@ -83,7 +83,7 @@
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
         (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
         StageFlow._showCityWorld();
-        MountSkills.reset(); PlayerCondition.reset(); TensionFX.reset(); ItemRoulette.reset();
+        MountSkills.reset(); PlayerCondition.reset(); TensionFX.reset(); ItemRoulette.reset(); WaterAlert.reset();
         app.mode = 'driving'; app.paused = false;
         app.phase = 'bonusintro';
         app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = PhysicsArena.vLat = 0;
@@ -92,6 +92,11 @@
         document.getElementById('drivingHud').classList.remove('hidden');
         document.body.classList.add('phase-bonus');
         stage.setup(this);
+        if (stage.flyby && stage.flyby(() => { if (this.active === stage) { this.t = 0; this._banner(stage); } })) return;
+        this._banner(stage);
+      },
+
+      _banner(stage) {
         const w = document.getElementById('warningOverlay');
         const word = w && w.querySelector('.warn-word'), sub = document.getElementById('warningSub');
         if (w) {

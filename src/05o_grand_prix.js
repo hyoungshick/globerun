@@ -299,6 +299,8 @@
         const pr0 = this._project(app.px, app.pz, ps.i);
         // Behind the line the projection wraps to the end of the loop: that is lap -1.
         this.pIdx = pr0.i; this.pLap = pr0.s > this.L / 2 ? -1 : 0; this.pProg = this.pLap * this.L + pr0.s; this.pLat = pr0.lat;
+        this.pos = 0; this._ranking();
+        this._standBuild();
         BonusRunner.setHud(this._hudHtml());
       },
 
@@ -320,6 +322,7 @@
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         this.racers.forEach((r) => this._driveRacer(r, dt, running, ref, now));
         if (running) { this._ranking(); this._hazards(dt); }
+        if (!this._pod) this._standUpdate();
         this._cornerGuide(running);
         if (this.crowd && Math.random() < 0.3) this.crowd.position.y = Math.abs(Math.sin(now * 9)) * 0.12;
         BonusRunner.setHud(this._hudHtml(), this.wrongT > 1.2);
@@ -647,6 +650,7 @@
           `<div class="gpp-list">${top.map((w, k) => `<div class="${w === 'player' ? 'me' : ''}"><b>${['🥇', '🥈', '🥉'][k]}</b> ${name(w)}</div>`).join('')}</div><div class="gpp-skip">${en ? 'tap to continue' : '탭하면 계속'}</div>`;
         card.className = 'on';
         if (typeof BonusRunner !== 'undefined') BonusRunner._hud(false);
+        this._standHide();
         const tu = document.getElementById('gpTurn'); if (tu) tu.className = '';
         document.getElementById('drivingHud').classList.add('hidden');
         if (place === 1) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('takedown'); }
@@ -697,9 +701,10 @@
       },
 
       _ranking() {
-        const all = this.racers.map((r) => ({ prog: r.done ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf(r) : r.s, p: false }));
-        all.push({ prog: this.finished ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf('player') : this.pProg, p: true });
+        const all = this.racers.map((r, k) => ({ prog: r.done ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf(r) : r.s, p: false, k }));
+        all.push({ prog: this.finished ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf('player') : this.pProg, p: true, k: -1 });
         all.sort((a, b) => b.prog - a.prog);
+        this.order = all.map((x) => x.k);
         const np = all.findIndex((x) => x.p) + 1;
         if (this.pos && np < this.pos && !this.finished) MountSkills.gain(20);  // overtaking fills the gauge
         this.pos = np;
@@ -708,8 +713,6 @@
       _hudHtml() {
         const en = app.lang === 'en';
         const lap = Math.max(1, Math.min(GP_LAPS, Math.floor(Math.max(0, this.pProg) / Math.max(1, this.L)) + 1));
-        const pos = this.pos || 3, n = this.racers.length + 1;
-        const ord = en ? (['', '1st', '2nd', '3rd'][pos] || `${pos}th`) : `${pos}위`;
         const wrong = this.wrongT > 1.2 ? `<span class="bh-val" style="color:#fecaca">${en ? '⚠ WRONG WAY' : '⚠ 역주행!'}</span>` : '';
         // Gap to the car ahead (or behind, when leading), in metres along the track.
         let gapTxt = '';
@@ -719,7 +722,221 @@
           if (ahead.length) gapTxt = `<span class="bh-note">${en ? 'ahead' : '앞차'} ${Math.round(ahead[0] - this.pProg)}m</span>`;
           else if (behind.length) gapTxt = `<span class="bh-note" style="color:#fca5a5">${en ? 'behind' : '뒤차'} ${Math.round(this.pProg - behind[behind.length - 1])}m</span>`;
         }
-        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${gapTxt}${wrong}`;
+        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span>${gapTxt}${wrong}`;
+      },
+
+      // ---- standings: a big place number under the minimap and a column of racer portraits ----
+      // (Mario Kart style). Portraits are the racers' own 3D models, rendered once per race.
+      _visBox(obj) {
+        const box = new THREE.Box3(), tmp = new THREE.Box3();
+        obj.updateMatrixWorld(true);
+        const walk = (o) => {
+          if (!o.visible) return;
+          if ((o.isMesh || o.isSkinnedMesh) && o.geometry && !o.isSprite) {
+            if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+            tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); box.union(tmp);
+          }
+          o.children.forEach(walk);
+        };
+        walk(obj);
+        return box;
+      },
+
+      _portrait(obj) {
+        if (!obj || typeof renderer === 'undefined' || !renderer) return null;
+        const S = 128;
+        try {
+          if (!this._pt) {
+            const sc = new THREE.Scene();
+            sc.add(new THREE.HemisphereLight(0xfff7e6, 0x334155, 0.75));
+            const key = new THREE.DirectionalLight(0xffffff, 0.95); key.position.set(4, 6, 7); sc.add(key);
+            const rim = new THREE.DirectionalLight(0x93c5fd, 0.6); rim.position.set(-5, 3, -4); sc.add(rim);
+            const rt = new THREE.WebGLRenderTarget(S, S); rt.texture.encoding = THREE.sRGBEncoding;
+            const cv = document.createElement('canvas'); cv.width = cv.height = S;
+            this._pt = { sc, rt, cam: new THREE.PerspectiveCamera(26, 1, 0.05, 500), buf: new Uint8Array(S * S * 4), cv };
+          }
+          const P = this._pt, parent = obj.parent, pos = obj.position.clone(), rot = obj.rotation.clone(), vis = obj.visible;
+          P.sc.add(obj); obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.visible = true;
+          const bb = this._visBox(obj);
+          if (bb.isEmpty()) throw new Error('empty');
+          const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+          // head-and-shoulders from the front three-quarter (models face +Z)
+          const tgt = new THREE.Vector3(c.x, bb.min.y + sz.y * 0.52, c.z + sz.z * 0.12);
+          const r = Math.max(sz.x * 0.9, sz.y) * 0.4;
+          const dist = r / Math.tan(13 * Math.PI / 180) + sz.z * 0.3;
+          P.cam.position.copy(tgt).add(new THREE.Vector3(0.42, 0.22, 0.88).normalize().multiplyScalar(dist));
+          P.cam.lookAt(tgt);
+          const prevRT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
+          renderer.setRenderTarget(P.rt); renderer.setClearColor(0x000000, 0); renderer.clear();
+          renderer.render(P.sc, P.cam);
+          renderer.readRenderTargetPixels(P.rt, 0, 0, S, S, P.buf);
+          renderer.setRenderTarget(prevRT); renderer.setClearColor(prevC, prevA);
+          P.sc.remove(obj); if (parent) parent.add(obj);
+          obj.position.copy(pos); obj.rotation.copy(rot); obj.visible = vis;
+          const x = P.cv.getContext('2d'), img = x.createImageData(S, S);
+          for (let y = 0; y < S; y++) img.data.set(P.buf.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);   // GL rows run bottom-up
+          x.clearRect(0, 0, S, S); x.putImageData(img, 0, 0);
+          return P.cv.toDataURL('image/png');
+        } catch (e) {
+          if (this._pt && obj.parent === this._pt.sc) { this._pt.sc.remove(obj); }
+          return null;
+        }
+      },
+
+      // ---- intro: the camera visits each racer on the grid, then the player, then the start ----
+      // The first time the story lines run as captions with their voice.
+      flyby(done) {
+        if (window.__qaSkipFlow || !this.racers.length) return false;
+        const first = !(typeof Story !== 'undefined' && Story.seen('grandprix'));
+        const shots = this.racers.slice().sort((a, b) => b.s - a.s).map((r) => ({ r, d: first ? 0.95 : 0.8 }));
+        shots.push({ r: 'player', d: first ? 4.9 : 1.6 }, { r: 'wide', d: first ? 3.3 : 1.3 });
+        let t0 = 0; shots.forEach((s) => { s.t0 = t0; t0 += s.d; });
+        const lines = first && typeof STORY_SCENES !== 'undefined' ? (STORY_SCENES.grandprix || []) : [];
+        const lineAt = [0, shots[shots.length - 2].t0, shots[shots.length - 1].t0];
+        this._fly = { shots, t: 0, T: t0, done, first, k: -1, lines, lineAt, li: -1 };
+        let el = document.getElementById('gpFly');
+        if (!el) { el = document.createElement('div'); el.id = 'gpFly'; el.innerHTML = '<div class="gpf-name"></div><div class="gpf-line"></div>'; document.body.appendChild(el); }
+        el.className = 'on'; el.querySelector('.gpf-name').className = 'gpf-name'; el.querySelector('.gpf-line').textContent = '';
+        document.body.classList.add('gp-flyby');
+        app.mode = 'gpIntro';
+        this._flySkip = () => { if (this._fly && this._fly.t > 0.5) this._endFlyby(); };
+        window.addEventListener('pointerdown', this._flySkip); window.addEventListener('keydown', this._flySkip);
+        return true;
+      },
+
+      _flyVoice(id) {
+        if (this._flySrc) { try { this._flySrc.stop(); } catch (e) {} this._flySrc = null; }
+        const key = `story_${id}`;
+        if (!HQVoice.manifest || !HQVoice.manifest[key] || SoundStudio.muted || !SoundStudio.sfxOn) return;
+        HQVoice._load(`${key}_0`).then((buf) => {
+          if (!buf || !this._fly || !SoundStudio.ctx) return;
+          const ctx = SoundStudio.ctx, s = ctx.createBufferSource(); s.buffer = buf;
+          const g = ctx.createGain(); g.gain.value = 1.1;
+          s.connect(g).connect(SoundStudio.voiceBus || SoundStudio.sfxGain);
+          s.start(ctx.currentTime + 0.05); this._flySrc = s;
+          SoundStudio.duckMusic && SoundStudio.duckMusic(0.4, buf.duration + 0.3);
+        });
+      },
+
+      updateFlyby(dt) {
+        const F = this._fly; if (!F) return;
+        F.t += Math.min(dt, 0.1);
+        if (F.t >= F.T) { this._endFlyby(); return; }
+        let k = 0; while (k < F.shots.length - 1 && F.t >= F.shots[k + 1].t0) k++;
+        const sh = F.shots[k], u = Math.min(1, (F.t - sh.t0) / sh.d), en = app.lang === 'en';
+        const el = document.getElementById('gpFly');
+        if (k !== F.k) {
+          F.k = k;
+          const nm = el && el.querySelector('.gpf-name');
+          if (nm) {
+            let txt = '';
+            if (sh.r === 'player') txt = en ? 'YOU' : '나';
+            else if (sh.r !== 'wide') txt = `${sh.r.city.flag} ${typeof getBossDisplayName === 'function' ? getBossDisplayName(sh.r.spec) : (sh.r.city.name || '')}`;
+            nm.textContent = txt; nm.className = 'gpf-name'; if (txt) restartAnim(nm, 'in');
+          }
+          if (typeof SfxBank !== 'undefined' && sh.r !== 'wide') SfxBank.play('lowboom_0', { gain: 0.22, rate: 1.5 + Math.random() * 0.2 });
+        }
+        // story lines (first time): captions with their voice
+        let li = -1; F.lineAt.forEach((at, i) => { if (i < F.lines.length && F.t >= at) li = i; });
+        if (li !== F.li) {
+          F.li = li;
+          const ln = el && el.querySelector('.gpf-line'), L = F.lines[li];
+          if (ln && L) { ln.textContent = en ? L.en : L.ko; restartAnim(ln, 'in'); this._flyVoice(L.id); }
+        }
+        const now = performance.now() * 0.001;
+        this.racers.forEach((r) => { if (r.life) { try { BossLife.animate(r, dt, now); } catch (e) {} } });
+        // the driving loop is not running: put the player's car on its grid slot
+        playerRoot.visible = true; playerRoot.position.set(app.px, 0.04, app.pz); playerRoot.rotation.set(0, app.heading, 0);
+        // camera
+        let px, pz, yaw, h = 1.6, dist, side, up, look = 1.4;
+        if (sh.r === 'wide') {
+          px = app.px; pz = app.pz; yaw = app.heading;
+          const fx = Math.sin(yaw), fz = Math.cos(yaw);
+          camera.position.set(px - fx * (16 - u * 4), 7 + u * 2, pz - fz * (16 - u * 4));
+          camera.lookAt(px + fx * 24, 2, pz + fz * 24);
+        } else {
+          if (sh.r === 'player') { px = app.px; pz = app.pz; yaw = app.heading; dist = 6.2 + u * 1.6; side = 3.2 - u * 7.5; up = 1.7 + u * 1.2; look = 1.2; }
+          else { px = sh.r.x; pz = sh.r.z; yaw = sh.r.yaw; dist = 9.5 - u * 2.2; side = 3.8 - u * 4.6; up = 2.4 - u * 0.5; look = h; }
+          const fx = Math.sin(yaw), fz = Math.cos(yaw), sx = Math.cos(yaw), sz = -Math.sin(yaw);
+          camera.position.set(px + fx * dist + sx * side, up, pz + fz * dist + sz * side);
+          camera.lookAt(px + fx * 0.6, look, pz + fz * 0.6);
+        }
+        if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); }
+      },
+
+      _endFlyby() {
+        const F = this._fly; if (!F) return;
+        this._fly = null;
+        window.removeEventListener('pointerdown', this._flySkip); window.removeEventListener('keydown', this._flySkip);
+        if (this._flySrc) { try { this._flySrc.stop(); } catch (e) {} this._flySrc = null; }
+        const el = document.getElementById('gpFly'); if (el) el.className = '';
+        document.body.classList.remove('gp-flyby');
+        if (F.first && typeof Story !== 'undefined') Story._mark('grandprix');
+        if (app.mode === 'gpIntro') app.mode = 'driving';
+        F.done && F.done();
+      },
+
+      _standEl() {
+        let el = document.getElementById('gpStand');
+        if (!el) {
+          el = document.createElement('div'); el.id = 'gpStand'; el.className = 'hidden';
+          el.innerHTML = '<div class="gps-place"><span class="gps-num"></span><span class="gps-suf"></span><span class="gps-move"></span></div><div class="gps-list"></div>';
+          document.body.appendChild(el);
+        }
+        return el;
+      },
+
+      _standBuild() {
+        const el = this._standEl(), list = el.querySelector('.gps-list');
+        const pm = (typeof mountMeshes !== 'undefined') ? mountMeshes[app.mountId] : null;
+        const faces = { '-1': this._portrait(pm) };
+        this.racers.forEach((r, k) => { faces[k] = this._portrait(r.mesh); });
+        const keys = [-1].concat(this.racers.map((r, k) => k));
+        list.innerHTML = keys.map((k) => {
+          const img = faces[k] ? `<img src="${faces[k]}" alt="">` : `<span class="gps-emo">${k < 0 ? '🦊' : ((this.racers[k].spec && this.racers[k].spec.emoji) || '👾')}</span>`;
+          return `<div class="gps-row${k < 0 ? ' me' : ''}" data-k="${k}"><b></b><span class="gps-face">${img}</span></div>`;
+        }).join('');
+        this._rows = {};
+        list.querySelectorAll('.gps-row').forEach((row) => { this._rows[row.dataset.k] = row; });
+        this._shownPos = 0;
+        el.classList.remove('hidden');
+        this._standUpdate(true);
+      },
+
+      _standUpdate(force) {
+        if (!this._rows || !this.order) return;
+        const el = this._standEl();
+        this.order.forEach((k, i) => {
+          const row = this._rows[k]; if (!row) return;
+          if (row._i !== i || force) {
+            row._i = i;
+            row.style.setProperty('--i', i);
+            row.querySelector('b').textContent = String(i + 1);
+            row.classList.toggle('p1', i === 0); row.classList.toggle('p2', i === 1); row.classList.toggle('p3', i === 2);
+          }
+        });
+        const pos = this.pos || (this.order.indexOf(-1) + 1);
+        if (pos !== this._shownPos) {
+          const en = app.lang === 'en', prev = this._shownPos;
+          this._shownPos = pos;
+          const box = el.querySelector('.gps-place');
+          box.querySelector('.gps-num').textContent = String(pos);
+          box.querySelector('.gps-suf').textContent = en ? (['', 'st', 'nd', 'rd'][pos] || 'th') : '위';
+          box.className = 'gps-place' + (pos <= 3 ? ' p' + pos : '');
+          if (prev && !force) {
+            const mv = box.querySelector('.gps-move');
+            mv.textContent = pos < prev ? '▲' : '▼';
+            mv.className = 'gps-move ' + (pos < prev ? 'up' : 'down');
+            restartAnim(box, 'pop');
+            if (pos < prev && typeof SfxBank !== 'undefined') SfxBank.play('coin', { gain: 0.22, rate: 1.5 });
+          }
+        }
+      },
+
+      _standHide() {
+        const el = document.getElementById('gpStand');
+        if (el) el.classList.add('hidden');
+        this._rows = null;
       },
 
       result(success) {
@@ -741,6 +958,8 @@
 
       cleanup() {
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
+        if (this._fly) { const F = this._fly; F.done = null; this._endFlyby(); }
+        this._standHide();
         this.active = false;
         this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
         this.racers = [];
