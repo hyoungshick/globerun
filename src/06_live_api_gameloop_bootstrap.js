@@ -1106,6 +1106,8 @@
     function finishHighlightReplayToPoster() {
       if (app.mode !== 'highlightReplay' && app.mode !== 'finalTakedownCam') return;
       WinClips.stop();
+      // A cloud reset can arrive one tick before the previous tour's replay ends.
+      if (staleRun()) { abandonStaleRun(); return; }
       if (!app.missionBannerShown) {
         app.missionBannerShown = true;
         SoundStudio.playMissionCompleteTrill();
@@ -4678,6 +4680,7 @@
       const introSkip = document.getElementById('introSkipBtn');
       if (introSkip) introSkip.addEventListener('click', (e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } });
       document.getElementById('optRestartBtn').addEventListener('click', async () => {
+        if (staleRun()) { abandonStaleRun(); return; }
         closeOptionsModal();
         await launchDiveIntoCity();
       });
@@ -4748,6 +4751,7 @@
       });
 
       document.getElementById('nextDestContinueBtn').addEventListener('click', async () => {
+        if (staleRun()) { abandonStaleRun(); return; }
         if (AutoAdvance.target) { AutoAdvance.go(); return; }
         document.getElementById('stageFinishModal').classList.add('hidden');
         if (app.lastRunWon || isRandomTourLocked()) {
@@ -4760,6 +4764,7 @@
       document.getElementById('cruiseSkipBtn').addEventListener('click', (e) => { e.stopPropagation(); SoundStudio.playUiTick(); StageFlow.skipCruise(); });
       HQVoice.init();
       document.getElementById('retryStageBtn').addEventListener('click', async () => {
+        if (staleRun()) { abandonStaleRun(); return; }
         AutoAdvance.cancel();
         StageFlow.quickRetry = true;
         document.getElementById('stageFinishModal').classList.add('hidden');
