@@ -1,0 +1,188 @@
+// node --test tools/qa/*.cjs
+// Load the built game with its real input, physics and menu logic. Supply a small
+// event/DOM adapter in place of a browser. No GPU, audio device or Firebase needed.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const root = path.join(__dirname, '../..');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const game = new vm.Script(script, {filename: 'globerun.js'});
+function section(start, end) {
+  const a = script.indexOf(start), b = script.indexOf(end, a);
+  assert.ok(a !== -1 && b > a, start);
+  return script.slice(a,b);
+}
+
+function element() {
+  const events = new Map(), children = new Map(), classes = new Set();
+  return {
+    classList: {
+      add(...keys) { keys.forEach(k => classes.add(k)); },
+      remove(...keys) { keys.forEach(k => classes.delete(k)); },
+      contains(k) { return classes.has(k); },
+      toggle(k, on) { if (on ?? !classes.has(k)) classes.add(k); else classes.delete(k); }
+    },
+    style: {setProperty() {}}, dataset: {},
+    querySelector(key) {
+      if (!children.has(key)) children.set(key, element());
+      return children.get(key);
+    },
+    querySelectorAll() { return []; },
+    addEventListener(type, cb) {
+      if (!events.has(type)) events.set(type, new Set());
+      events.get(type).add(cb);
+    },
+    removeEventListener(type, cb) { events.get(type)?.delete(cb); },
+    fire(type, ev = {}) {
+      events.get(type)?.forEach(fn => fn({type,target:this, preventDefault(){}, ...ev}));
+    },
+    click() { this.fire('click'); this.onclick?.({target:this}); },
+    setPointerCapture() {}
+  };
+}
+
+function setup(store = new Map()) {
+  const nodes = new Map(), shell = element();
+  for (const [tag, id] of html.split('<script>')[0].matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)) {
+    const el = element(); el.id = id;
+    el.classList.add(...(tag.match(/class="([^"]*)"/)?.[1] || '').split(/\s+/));
+    nodes.set(id, el);
+  }
+  const get = id => nodes.get(id) || null;
+  const document = Object.assign(element(), {getElementById:get, body:element(), createElement:element});
+  document.body.appendChild = el => nodes.set(el.id,el);
+  const window = element();
+  window.Capacitor = {isNativePlatform:()=>true, Plugins:{App:{addListener:shell.addEventListener}}};
+  const context = vm.createContext({
+    window, document, navigator:{}, performance:{now:()=>1000}, location:{search:'',reload(){ window.reloaded = true; }}, console,
+    THREE: require(path.join(root, 'vendor/three.min.js')), CANNON: require(path.join(root, 'vendor/cannon.min.js')),
+    localStorage:{getItem:k=>store.get(k) ?? null, setItem:(k,v)=>store.set(k,v), removeItem:k=>store.delete(k)},
+    setTimeout(){}, clearTimeout(){}, requestAnimationFrame(){}, cancelAnimationFrame(){}, URLSearchParams, atob
+  });
+  const run = code => vm.runInContext(code,context);
+  game.runInContext(context);
+  run(`
+    const silent = () => {};
+    for (const k of Object.keys(SoundStudio)) if (typeof SoundStudio[k] === 'function') SoundStudio[k] = silent;
+    FXPool.addFloatingText = FXPool.spawnShockwave = FeelFX.boostStart = silent;
+    CoachTutorial.notify = silent;
+    ${section("window.addEventListener('blur', () => DrivingInput.reset()", 'function bindTouch')}
+    ${section("const jumpBtn = document.getElementById('mJumpBtn');", "window.addEventListener('resize'")}
+    ${section('(function initNativeShell()', 'TitleIntro.begin();')}
+  `);
+  const {app, physics} = run('({app, physics:PhysicsArena})');
+  const jump = (type,id=1) => get('mJumpBtn').fire('pointer'+type,{pointerId:id});
+  const back = () => shell.fire('backButton');
+  const esc = () => window.fire('keydown',{code:'Escape',key:'Escape'});
+  return {app,physics,run,window,get,jump,back,esc};
+}
+
+for (const mode of ['stageClear','diving','timeUp','respawning','gpPodium','duelStandoff','endingTour','endingRecap']) {
+  test('Android Back never opens a live driving menu during ' + mode, () => {
+    const {app,back,get} = setup();
+    app.mode = mode;
+    back();
+    assert.ok(get('optionsModal').classList.contains('hidden'));
+  });
+}
+
+for (const key of ['esc','back']) {
+  test(key + ' cancels difficulty selection, including its pending keyboard listener', () => {
+    const d = setup();
+    d.run('GameMode.ask(() => { app.started = true; })');
+    d[key]();
+    d.window.fire('keydown',{code:'Enter',key:'Enter'});
+    assert.ok(d.get('modeModal').classList.contains('hidden'));
+    assert.ok(!d.app.started && !d.run('GameMode.state.picked'));
+    assert.ok(d.app._backAt == null);
+  });
+  test(key + ' closes the garage without arming quit', () => {
+    const d = setup();
+    d.get('shopModal').classList.remove('hidden');
+    d[key]();
+    assert.ok(d.get('shopModal').classList.contains('hidden'));
+    assert.ok(d.app._backAt == null);
+  });
+}
+
+test('difficulty arrow keys do not steer or prime a side dash', () => {
+  const d = setup();
+  d.run('GameMode.ask(() => {})');
+  d.window.fire('keydown',{code:'ArrowLeft',key:'ArrowLeft'});
+  assert.equal(d.app.keys.left,false);
+  assert.equal(d.run('DrivingInput.held.size'),0);
+});
+
+test('normal Android pause and resume preserve the current run', () => {
+  const {app,back,get} = setup();
+  app.mode = 'driving';
+  back();
+  assert.ok(app.paused && !get('optionsModal').classList.contains('hidden'));
+  back();
+  assert.equal(app.mode,'driving');
+  assert.ok(!app.paused && get('optionsModal').classList.contains('hidden'));
+});
+
+test('the difficulty picker still starts the selected mode once', () => {
+  const d = setup();
+  d.run('app.starts = 0; GameMode.ask(() => app.starts++)');
+  d.window.fire('keydown',{code:'ArrowRight',key:'ArrowRight'});
+  d.window.fire('keydown',{code:'Enter',key:'Enter'});
+  d.window.fire('keydown',{code:'Enter',key:'Enter'});
+  assert.equal(d.run('GameMode.state.id'),'hard');
+  assert.equal(d.app.starts,1);
+});
+
+
+for (const input of ['esc', 'back']) {
+  test(input + ' closes the passport without arming quit', () => {
+    const d = setup();
+    d.run('Passport.render = Trophies.checkState = () => {}; Passport.open()');
+    d[input]();
+    assert.ok(d.get('passportModal').classList.contains('hidden'));
+    assert.ok(d.app._backAt == null);
+  });
+}
+
+function resultGarage() {
+  const d = setup();
+  d.run(`
+    app.mode = 'stageClear';
+    app.cityStars = {seoul:3};
+    StarShop.render = StarShop._startPreview = () => {};
+    document.getElementById('modalGlobeBtn').onclick = () => { app.mode = 'globe'; };
+    ${section("document.getElementById('posterGarageBtn').addEventListener", "document.getElementById('shopCloseBtn').addEventListener")}
+  `);
+  return d;
+}
+
+test('result garage opens as soon as the globe is restored', () => {
+  const d = resultGarage();
+  d.get('posterGarageBtn').click();
+  assert.equal(d.app.mode, 'globe');
+  assert.ok(!d.get('shopModal').classList.contains('hidden'));
+});
+
+test('garage cannot interrupt a city load, even via the result card', () => {
+  const d = resultGarage();
+  d.app.cityLoading = true;
+  d.get('posterGarageBtn').click();
+  assert.equal(d.app.mode, 'stageClear');
+  d.app.mode = 'globe';
+  d.run('StarShop.open()');
+  assert.ok(d.get('shopModal').classList.contains('hidden'));
+});
+
+for (const mode of ['diving', 'respawning', 'gpIntro', 'duelStandoff']) {
+  test('a key pressed during ' + mode + ' is still held when driving resumes', () => {
+    const d = setup();
+    d.app.mode = mode;
+    d.window.fire('keydown',{code:'ArrowUp',key:'ArrowUp'});
+    d.app.mode = 'driving';
+    d.window.fire('keydown',{code:'ArrowUp',key:'ArrowUp',repeat:true});
+    assert.equal(d.app.keys.up,true);
+    d.window.fire('keyup',{code:'ArrowUp',key:'ArrowUp'});
+    assert.equal(d.app.keys.up,false);
+  });
+}

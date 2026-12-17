@@ -413,11 +413,24 @@
           if (d2 > 64) { r.side = null; r.prevD2 = null; continue; }
           const along = dx * r.nx + dz * r.nz;
           const side = along >= 0 ? 1 : -1, prevSide = r.side, prevD2 = r.prevD2;
+          const dy = (app.py || 0) + 1.2 - r.y;
+          const x0 = r.prevX, z0 = r.prevZ, y0 = r.prevY;
           r.side = side; r.prevD2 = d2;
-          const inReach = d2 < 14 && Math.abs(((app.py || 0) + 1.2) - r.y) <= this.RING_R + 0.2;
+          r.prevX = dx; r.prevZ = dz; r.prevY = dy;
           const crossed = prevSide !== null && prevSide !== side;
           const leaving = prevD2 != null && d2 > prevD2 + 1e-4;
-          if (!inReach || !(crossed || leaving)) continue;
+          if (!crossed && !leaving) continue;
+          if (d2 >= 14 || Math.abs(dy) > this.RING_R + 0.2) {
+            // At low frame rates the first sample past the ring may already be
+            // outside it. Check the crossing or closest point with the same limits.
+            const vx = dx - x0, vz = dz - z0, len2 = vx * vx + vz * vz;
+            if (!(len2 > 0 && len2 <= 64)) continue;
+            const before = x0 * r.nx + z0 * r.nz;
+            const t = crossed ? before / (before - along)
+              : Math.max(0, Math.min(1, -(x0 * vx + z0 * vz) / len2));
+            const x = x0 + vx * t, z = z0 + vz * t;
+            if (x * x + z * z >= 14 || Math.abs(y0 + (dy - y0) * t) > this.RING_R + 0.2) continue;
+          }
           r.got = true; this.got++;
           this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;
           this._pickupFx(r);
