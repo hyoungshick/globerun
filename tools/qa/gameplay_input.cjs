@@ -198,6 +198,23 @@ for (const mode of ['diving', 'respawning', 'gpIntro', 'duelStandoff']) {
   });
 }
 
+for (const previous of ['easy', 'hard']) {
+  test('hard trophy at the final respects another tab’s win on ' + previous, () => {
+    const local = new Map(), a = setup(local), b = setup(local);
+    b.run("GameMode.set('hard'); GameMode.noteWin()");
+    a.run("GameMode.set('" + previous + "'); GameMode.noteWin()");
+    b.run(`
+      app.activeCity = FINAL_CITY;
+      Trophies._quiet = true;
+      GameMode.noteWin();
+      Trophies.onWin({stars:1, timeLeft:10});
+      GameMode.onTourCleared();
+    `);
+    assert.equal(!!b.run("Trophies.has('hard')"), previous === 'hard');
+    assert.equal(b.run('GameMode.lastClear'), previous);
+  });
+}
+
 function openingLobby() {
   const d = setup();
   d.run(`

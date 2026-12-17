@@ -118,6 +118,64 @@ test('timeout bounds the wait, then a late edit is saved after the delayed commi
   assert.deepEqual(store.data.stars, {seoul: 2, tokyo: 3});
 });
 
+for (const change of ['settings', 'sync', 'final']) {
+  test('a lower win in another tab counts toward the ending after ' + change, () => {
+    const local = new Map(), a = device({}, local), b = device({}, local);
+    b.mode.set('hard'); b.mode.noteWin();
+    a.mode.set('easy'); a.mode.noteWin();
+    if (change === 'settings') b.mode.set('normal');
+    if (change === 'sync') b.cloud._merge({mode:{picked:true, id:'hard', tourMin:'hard'}});
+    b.mode.noteWin();
+    assert.equal(b.mode.state.id, change === 'settings' ? 'normal' : 'hard');
+    assert.equal(b.mode.state.tourMin, 'easy');
+    assert.equal(b.mode.onTourCleared(), 'easy');
+    const fresh = device({}, local);
+    assert.equal(fresh.mode.lastClear, 'easy');
+    assert.equal(fresh.mode.state.cleared.hard, 0);
+  });
+}
+
+for (const existing of [false, true]) {
+  test((existing ? 'later' : 'first') + ' difficulty upload keeps another tab’s ending without changing live mode', async () => {
+    const store = {}, local = new Map(), a = device(store, local), b = device(store, local);
+    b.mode.set('hard');
+    if (existing) await b.login();
+    a.mode.set('normal'); a.mode.onTourCleared();
+    if (existing) { b.win('seoul', 2); assert.ok(await b.cloud.flush()); }
+    else await b.login();
+    assert.equal(store.data.mode.cleared.normal, 1);
+    assert.equal(store.data.mode.lastClear, 'normal');
+    assert.equal(store.data.mode.tourMin, 'normal');
+    assert.equal(b.mode.state.id, 'hard');
+    assert.equal(b.mode.state.cleared.normal, 0);
+    assert.equal(b.mode.state.tourMin, null);
+  });
+}
+
+for (const reset of ['new game', 'new tour+', 'cloud']) {
+  test(reset + ' keeps another tab’s lifetime difficulty marks but resets the current tour', () => {
+    const local = new Map(), a = device({}, local), b = device({}, local);
+    a.mode.set('easy'); a.mode.onTourCleared();
+    if (reset === 'cloud') b.cloud._merge({newGameAt:123});
+    else if (reset === 'new tour+') b.startNewTourPlus();
+    else b.run('resetProgressForNewGame()');
+    const fresh = device({}, local);
+    assert.equal(fresh.mode.state.cleared.easy, 1);
+    assert.equal(fresh.mode.lastClear, null);
+    assert.equal(fresh.mode.state.tourMin, null);
+    assert.equal(fresh.mode.state.picked, false);
+    fresh.mode.set('hard');
+    assert.equal(fresh.mode.onTourCleared(), 'hard');
+  });
+}
+
+test('two tabs finishing the same tour do not double its difficulty count', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  a.mode.set('hard'); b.mode.set('hard');
+  a.mode.onTourCleared(); b.mode.onTourCleared();
+  assert.equal(device({}, local).mode.state.cleared.hard, 1);
+});
+
 test('a newer cloud ending replaces the previous local difficulty', async () => {
   const store = {}, a = device(store), b = device(store);
   b.mode.set('easy'); b.mode.onTourCleared();
