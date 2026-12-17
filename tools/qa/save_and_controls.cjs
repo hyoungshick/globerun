@@ -1016,7 +1016,7 @@ for (const existing of [false, true]) {
   });
 }
 
-test('a cloud merge counts another tab’s saved stars before refunding parts', async () => {
+test('a cloud merge keeps parts bought on two devices and counts another tab’s stars', async () => {
   const local = new Map(), store = {}, remote = device(store);
   remote.win('seoul', 2);
   remote.run('Parts.state.body = 1; Parts.save()');
@@ -1034,7 +1034,7 @@ test('a cloud merge counts another tab’s saved stars before refunding parts', 
   assert.equal(store.data.parts.engine, 1);
 });
 
-test('overlapping city wins still cannot fund two purchases with the same stars', async () => {
+test('parts bought twice with the same stars are kept, never refunded', async () => {
   const store = {}, local = new Map(), remote = device(store), a = device(store, local), b = device(store, local);
   remote.win('seoul', 2);
   remote.run('Parts.state.body = 1; Parts.save()');
@@ -1046,8 +1046,10 @@ test('overlapping city wins still cannot fund two purchases with the same stars'
   await b.login();
   assert.ok(b.cloud.synced());
   assert.equal(b.run('Parts.earned()'), 2);
-  assert.equal(b.run('Parts.spent()'), 2);
-  assert.equal(store.data.parts.body + store.data.parts.engine, 1);
+  assert.equal(b.run('Parts.spent()'), 4);
+  assert.equal(b.run('Parts.balance()'), 0);
+  assert.equal(store.data.parts.body, 1);
+  assert.equal(store.data.parts.engine, 1);
 });
 
 test('an upload snapshot keeps lifetime records but cannot import stars from a different tour', () => {

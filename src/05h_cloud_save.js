@@ -150,15 +150,7 @@
           if (d.training) localStorage.setItem('globerun_training_v1', '1');
           if (d.training) localStorage.setItem('globerun_coach_v1', '1');
         } catch (e) {}
-        // Count stars saved by other tabs before deciding whether parts are over budget.
         savePbRecords(true);
-        if (typeof Parts !== 'undefined') {
-          const back = Parts.reconcile();
-          if (back) {
-            Parts.applyMount(); this.markDirty();
-            this._toast(app.lang === 'en' ? 'Parts bought on two devices cost more stars than you have. Some were refunded as stars.' : '두 기기에서 산 부품이 가진 별보다 많아, 일부를 별로 돌려드렸어요.');
-          }
-        }
         syncWorldTourProgressUI();
         if (app.mode === 'globe' && !app.cityLoading && typeof pendingSpecialCity === 'function') {
           const pending = pendingSpecialCity(), selected = app.activeCity;

@@ -409,7 +409,7 @@ Until the first city is conquered:
 `StageDifficulty.current()` and the traffic setup pass through `FirstRun.soften()`, which does nothing once any city is cleared.
 
 ### Star garage (src/05l_parts.js)
-- Stars from every city, bonus stage and the final (`app.cityStars`, max 57) buy parts. Spent stars are worked out from the owned levels, so cloud merges keep the higher level of each part.
+- Stars from every city, bonus stage and the final (`app.cityStars`, max 57) buy parts. Spent stars are worked out from the owned levels, so cloud merges keep the higher level of each part. Bought parts are never refunded or taken back (owner decision): if two devices spent the same stars, both parts stay and the balance stays at zero until earned stars catch up.
 - Shared slots, three levels each (2/3/4 stars): engine (top speed +4%, acceleration +8%, boost charge +15%), body (damage -15%, max hearts +1, +0.5 s invulnerability), ram (monster damage +10%, combo window +30%, +25% from the 3rd combo hit).
 - Mount cores, two levels each (2/4 stars), change the mount's skill: Nitro Ram longer / cooldown refund on a monster hit; Ghost Weave 4.5 s / boost per car phased; Sky Leap 7 s cooldown / landing shockwave; Bulldozer 4 s / wall slam x2; Dino Roar 2.2 s stun / wider roar and +25% damage on a stunned monster.
 - Parts are fitted in 3D on the mount's torso box (largest solid mesh): twin rear boosters with fins and blue flames that grow with speed and boost, carbon side armor with neon seams, chrome shoulder guards, a shield ring, a chrome ram bar with spikes and hot tips, and a pulsing core crystal in the mount's colour with an orbit ring.
