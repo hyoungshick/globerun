@@ -727,3 +727,12 @@ The shell shader keeps three things after the cinematic: patchy thin-ice cracks 
 
 A ring counts as the car goes through it: when the car crosses the ring's plane, or at its closest pass if it clips the edge, inside the old reach. Coming near a ring and stopping in front of it does not take it. On each ring: a short hit stop, a zoom kick, a gold flash, a rising whoosh with the coin chime, a gold burst at the car, a vibration, and the counter pops. The ring jumps bigger, then spins and shrinks into the car. Every fifth ring hits harder. The speed boost per ring is unchanged, so the stage keeps the same pace (`bonus_sim.py 3 rings` takes about as many rings as before).
 
+
+## Grand prix intro and standings (`GrandPrix`, `05o_grand_prix.js`; `tools/qa/race_drive.py`)
+
+- **Intro.** The grand prix has no picture story. After the grid is set (`setup`) the camera visits each rival in grid order, then the player's car, then a wide shot down the grid (`flyby`, mode `gpIntro`, letterboxed), with the racer's flag and name at the top left. The first time, the three story lines run as captions with their voice clips (`story_gp1..3`) and the scene is marked seen; later starts are a short version. A tap skips it. `BonusRunner.start` waits for it before the BONUS banner and the countdown (`_banner`).
+- **Standings.** A big place number under the minimap (gold, silver and bronze for the podium places, a green ▲ or red ▼ and a pop when it changes) and a column of racer portraits down the right side that reorders as the race order changes, the player's ringed in yellow. The portraits are the racers' own models, rendered once per race into a small render target (`_portrait`). The top pill keeps only the lap and the gap. Both go at the podium.
+
+## City drive (`StageFlow.beginDrive`, `05g_flow_voice_tension.js`; `tools/qa/race_drive.py`)
+
+A freed city shows a DRIVE button in the lobby beside START. It loads the city as usual and keeps the free ride with no end: no monster, no clock, no hearts, no skip. Passing near a landmark (75 m) names it once at the bottom. The pause menu offers EXIT only (no RESTART). START on the same city still runs the normal stage. `app.cityDriveNext` carries the choice through the load; `app.cityDrive` and `body.city-drive` hold while driving; `StageFlow.abort` ends it.

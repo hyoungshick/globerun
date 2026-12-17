@@ -492,6 +492,15 @@
     #lobbyMountGrid { justify-content: stretch !important; }
     #lobbyMountGrid #garageBtn { flex: 0 0 auto; min-width: 96px; }
     #lobbyMountGrid #launchOpenWorldBtn { flex: 1 1 auto; }
+    #lobbyMountGrid #lobbyDriveBtn { flex: 0 0 auto; min-width: 96px; }
+    #lobbyDriveBtn.hidden { display: none !important; }
+    .drive-btn { color: #082f49; background: linear-gradient(180deg, #e0f2fe 0%, #7dd3fc 48%, #0ea5e9 100%); border: 2px solid #0b1235; box-shadow: inset 0 2px 0 rgba(255,255,255,0.75), 0 4px 0 #0b1235; transition: transform 0.12s; }
+    .drive-btn:hover { transform: translateY(-1px); } .drive-btn:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255,255,255,0.75), 0 2px 0 #0b1235; }
+    /* City drive: no clock, no hearts, no skip; the city's landmarks are named as you pass them. */
+    body.city-drive #topCountdownWrap, body.city-drive #topRightHeartsRack, body.city-drive #cruiseProgress, body.city-drive #cruiseSkipBtn { visibility: hidden !important; }
+    #driveSpot { position: fixed; left: 50%; bottom: max(26px, calc(env(safe-area-inset-bottom) + 18px)); transform: translateX(-50%); z-index: 24; pointer-events: none; padding: 7px 18px; border-radius: 999px; background: rgba(8,20,48,0.82); border: 1.5px solid rgba(125,211,252,0.6); color: #f0f9ff; font: 900 15px/1.2 'GR Title', 'Arial Black', sans-serif; white-space: nowrap; opacity: 0; box-shadow: 0 6px 18px rgba(2,6,23,0.4); }
+    #driveSpot.on { animation: driveSpot 4s ease-out forwards; }
+    @keyframes driveSpot { 0% { opacity: 0; transform: translate(-50%, 10px); } 8% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
     /* Final duel: blizzard streaks over the screen and the standoff captions. */
     #duelBlizzard { position: fixed; inset: 0; z-index: 12; pointer-events: none; opacity: 0.55;
       background-image: radial-gradient(1.6px 1.6px at 20% 30%, #fff 50%, transparent 51%), radial-gradient(1.2px 1.2px at 70% 60%, #fff 50%, transparent 51%), radial-gradient(2px 2px at 40% 80%, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 85% 15%, #fff 50%, transparent 51%), linear-gradient(100deg, rgba(255,255,255,0.0) 40%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.0) 60%);
@@ -687,6 +696,18 @@
     #gpTurn.on { display: flex; }
     #gpTurn .t-arr { display: flex; font-size: clamp(54px, 9vw, 88px); line-height: 1; }
     #gpTurn .t-arr svg { fill: #fde047; stroke: #713f12; stroke-width: 5; stroke-linejoin: round; filter: drop-shadow(0 0 10px rgba(250,204,21,.8)); }
+    /* Grand prix intro: the racers on the grid in turn, a name lower left, story captions at the bottom. */
+    body.gp-flyby #drivingHud, body.gp-flyby #gpStand, body.gp-flyby #bonusHud, body.gp-flyby #mSteerPad, body.gp-flyby #mActionPad, body.gp-flyby #gpTurn { visibility: hidden !important; }
+    #gpFly { display: none; position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+    #gpFly.on { display: block; }
+    #gpFly.on::before, #gpFly.on::after { content: ''; position: absolute; left: 0; right: 0; height: 9vh; background: #000; }
+    #gpFly.on::before { top: 0; } #gpFly.on::after { bottom: 0; }
+    #gpFly .gpf-name { position: absolute; left: max(28px, env(safe-area-inset-left)); top: calc(9vh + 16px); font-family: 'GR Title', 'Arial Black', sans-serif; font-style: italic; font-size: clamp(22px, 3.6vw, 40px); color: #fff; -webkit-text-stroke: 2px #0b1235; paint-order: stroke fill; text-shadow: 0 4px 0 rgba(11,18,53,0.5); opacity: 0; }
+    #gpFly .gpf-name.in { animation: gpfName 0.9s ease-out forwards; }
+    @keyframes gpfName { 0% { opacity: 0; transform: translateX(-30px); } 20% { opacity: 1; transform: none; } 100% { opacity: 1; } }
+    #gpFly .gpf-line { position: absolute; left: 50%; bottom: calc(9vh + 26px); transform: translateX(-50%); max-width: min(90vw, 820px); text-align: center; color: #f8fafc; font: 800 clamp(14px, 2vw, 19px)/1.4 'Pretendard', 'Noto Sans KR', sans-serif; text-shadow: 0 2px 4px rgba(0,0,0,0.85); word-break: keep-all; }
+    #gpFly .gpf-line.in { animation: gpfLine 0.4s ease-out; }
+    @keyframes gpfLine { from { opacity: 0; } to { opacity: 1; } }
     #gpPodium { display: none; position: fixed; left: 50%; top: 5%; transform: translateX(-50%); z-index: 40; text-align: center; pointer-events: none; font-family: 'GR Title', sans-serif; }
     #gpPodium.on { display: block; animation: gppIn .5s cubic-bezier(.2,1.4,.4,1) both; }
     @keyframes gppIn { from { transform: translateX(-50%) scale(.4); opacity: 0; } }
@@ -1015,6 +1036,37 @@
     #bonusHud .bh-big { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(30px, 5vw, 44px); line-height: 1; text-shadow: 0 3px 0 rgba(15,23,42,0.6); }
     #bonusHud .bh-big b { color: #fde047; font-weight: inherit; } #bonusHud .bh-big i { font-style: normal; opacity: 0.7; margin: 0 4px; }
     #bonusHud .bh-big.ok b { color: #fb7185; }
+    /* Grand prix standings: big place number under the minimap, racer portraits down the right side. */
+    #gpStand { position: fixed; inset: 0; pointer-events: none; z-index: 25; }
+    #gpStand.hidden { display: none; }
+    #gpStand .gps-place { position: absolute; left: max(14px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 50px + 5.4rem + 18px); display: flex; align-items: flex-start; font-family: 'GR Title', 'Arial Black', sans-serif; font-style: italic; color: #fff; -webkit-text-stroke: 3px #0b1235; paint-order: stroke fill; filter: drop-shadow(0 4px 0 rgba(11,18,53,0.55)); transform-origin: 20% 60%; }
+    #gpStand .gps-num { font-size: 6rem; line-height: 0.9; background: linear-gradient(180deg, #ffffff 0%, #dbeafe 55%, #93c5fd 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 0 0.06em; }
+    #gpStand .gps-suf { font-size: 1.9rem; line-height: 1; margin-top: 0.5rem; color: #e0f2fe; }
+    #gpStand .gps-place.p1 .gps-num { background-image: linear-gradient(180deg, #fffbeb 0%, #fde047 45%, #f59e0b 100%); }
+    #gpStand .gps-place.p1 .gps-suf { color: #fde047; }
+    #gpStand .gps-place.p2 .gps-num { background-image: linear-gradient(180deg, #ffffff 0%, #e2e8f0 50%, #94a3b8 100%); }
+    #gpStand .gps-place.p3 .gps-num { background-image: linear-gradient(180deg, #ffedd5 0%, #fb923c 50%, #c2410c 100%); }
+    #gpStand .gps-place.p3 .gps-suf { color: #fdba74; }
+    #gpStand .gps-place.pop { animation: gpsPop 0.42s cubic-bezier(.2,1.7,.4,1); }
+    @keyframes gpsPop { 0% { transform: scale(1); } 30% { transform: scale(1.38) rotate(-4deg); } 100% { transform: scale(1); } }
+    #gpStand .gps-move { font-style: normal; font-size: 1.3rem; margin: 0.35rem 0 0 0.2rem; -webkit-text-stroke: 2px #0b1235; opacity: 0; }
+    #gpStand .gps-move.up { color: #4ade80; animation: gpsMove 1.1s ease-out; }
+    #gpStand .gps-move.down { color: #f87171; animation: gpsMove 1.1s ease-out; }
+    @keyframes gpsMove { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; } }
+    #gpStand .gps-list { --row: 50px; position: absolute; right: max(12px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 52px); width: 76px; height: calc(var(--row) * 6); }
+    #gpStand .gps-row { position: absolute; right: 0; top: 0; height: calc(var(--row) - 4px); display: flex; align-items: center; gap: 4px; transform: translateY(calc(var(--i, 0) * var(--row))); transition: transform 0.35s cubic-bezier(.3,1.3,.5,1); }
+    #gpStand .gps-row b { font-family: 'GR Title', 'Arial Black', sans-serif; font-style: italic; font-weight: 400; font-size: 15px; width: 16px; text-align: right; color: #fff; -webkit-text-stroke: 2px #0b1235; paint-order: stroke fill; }
+    #gpStand .gps-face { width: calc(var(--row) - 4px); height: calc(var(--row) - 4px); border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 35%, #475569, #1e293b); border: 2.5px solid #0b1235; box-shadow: 0 2px 0 rgba(11,18,53,0.5); display: flex; align-items: center; justify-content: center; }
+    #gpStand .gps-face img { width: 100%; height: 100%; object-fit: cover; }
+    #gpStand .gps-emo { font-size: 20px; }
+    #gpStand .gps-row.p1 .gps-face { border-color: #f59e0b; } #gpStand .gps-row.p2 .gps-face { border-color: #cbd5e1; } #gpStand .gps-row.p3 .gps-face { border-color: #c2410c; }
+    #gpStand .gps-row.me { z-index: 2; }
+    #gpStand .gps-row.me .gps-face { background: radial-gradient(circle at 50% 35%, #1d4ed8, #0b1235); border: 3px solid #fde047; box-shadow: 0 0 0 2px #0b1235, 0 0 12px rgba(253,224,71,0.9); transform: scale(1.12); }
+    #gpStand .gps-row.me b { color: #fde047; }
+    body.touch-ui.short-h #gpStand .gps-list { --row: 36px; width: 62px; }
+    body.touch-ui.short-h #gpStand .gps-place { top: calc(max(8px, env(safe-area-inset-top)) + 50px + 4.4rem + 14px); }
+    body.touch-ui.short-h #gpStand .gps-num { font-size: 4.6rem; }
+    body.touch-ui.short-h #gpStand .gps-suf { font-size: 1.45rem; }
     #bonusHud .bh-big.pop b { display: inline-block; animation: bhPop 0.32s cubic-bezier(.2,1.8,.4,1); }
     @keyframes bhPop { 0% { transform: scale(1); } 35% { transform: scale(1.45); color: #fff; } 100% { transform: scale(1); } }
     #bonusHud .bh-note { font-size: 12px; opacity: 0.95; }
@@ -1402,6 +1454,13 @@
           <span class="text-xl leading-none icon-pop">🔧</span>
           <span class="font-arcade text-xs leading-none" data-en="GARAGE" data-ko="정비소">정비소</span>
           <span class="garage-stars text-[10px] font-black leading-none">⭐ <b id="shopStarText">0</b></span>
+        </button>
+
+        <!-- City drive: a freed city can be driven freely, no monster -->
+        <button id="lobbyDriveBtn" type="button" class="hidden drive-btn rounded-2xl px-3 py-2 flex flex-col items-center justify-center gap-0.5"
+                data-tip-ko="몬스터 없이 이 도시를 자유롭게 달려요" data-tip-en="Drive this city freely, no monster">
+          <span class="text-xl leading-none icon-pop">🚗</span>
+          <span class="font-arcade text-xs leading-none" data-en="DRIVE" data-ko="드라이브">드라이브</span>
         </button>
 
         <!-- Luxurious Metallic-Gold & Royal-Emerald START Crest Button -->
@@ -12870,7 +12929,7 @@
           if (best < Infinity && Math.hypot(fx, fz) > 0.5) built.group.rotation.y = Math.atan2(fx, fz);
         }
         parentGroup.add(built.group);
-        world.landmarkSpots.push({ name: attr.nameEn || attr.name, x: lx, z: lz, model: !!built.fromModel });
+        world.landmarkSpots.push({ name: attr.nameEn || attr.name, nameKo: attr.name, x: lx, z: lz, model: !!built.fromModel });
         if (built.anim && built.anim.type !== 'none') world.animatedAttractions.push(built.anim);
 
         const labelY = (attr.kind.includes('tower') || attr.kind === 'eiffel_grand' || attr.kind === 'one_world_spire' || attr.kind === 'big_ben_clock' || attr.kind === 'lct_triple_towers' || attr.kind === 'burj_khalifa') ? 90 : 38;
@@ -17379,6 +17438,14 @@
       // Entry point after the dive animation. QA / sim and the tutorial skip the free drive.
       startCity() {
         this.active = false;
+        // City drive (a freed city picked with DRIVE in the lobby): free driving with no monster.
+        if (app.cityDriveNext && app.activeCity && app.cityDriveNext === app.activeCity.id) {
+          app.cityDriveNext = null;
+          if (window.__qaSkipPick) { this.beginDrive(); return; }
+          MountPick.open(() => this.beginDrive());
+          return;
+        }
+        app.cityDriveNext = null;
         if (app.activeCity && app.activeCity.isTutorial) { TrainingRun.begin(); return; }
         if (app.activeCity && app.activeCity.isBonus) {
           const kind = app.activeCity.bonusKind;
@@ -17386,7 +17453,9 @@
           // Retrying the Titan escape: same mount, no story, straight to the countdown.
           if (this.quickRetry) { this.quickRetry = false; BonusRunner.start(stage); return; }
           const go = () => { if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage)); };
-          Story.playOnce(kind === 'rings' ? 'rings' : (kind === 'grandprix' ? 'grandprix' : 'escape'), go);
+          // The grand prix opens on the real racers on the grid (GrandPrix.flyby), its story lines as captions.
+          if (kind === 'grandprix') { go(); return; }
+          Story.playOnce(kind === 'rings' ? 'rings' : 'escape', go);
           return;
         }
         // Retry: no second free ride, straight to the rampage and the countdown.
@@ -17478,7 +17547,48 @@
       },
 
       skipCruise() {
+        if (app.cityDrive) return;
         if (this.phase === 'cruise' && this.t > 0.4) this.beginWarning();
+      },
+
+      // City drive: the free ride with no end. No monster, no clock, no hearts; the pause menu's
+      // EXIT goes back to the globe. Passing a landmark shows its name once.
+      beginDrive() {
+        this.cruiseDur = Infinity;
+        app.cityDrive = true;
+        this.beginCruise();
+        this.seenSpots = {};
+        document.body.classList.add('city-drive');
+        const banner = document.getElementById('cruiseBanner');
+        if (banner) {
+          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'City drive' : '시티 드라이브';
+          clearTimeout(this._bannerT);
+          this._bannerT = setTimeout(() => { if (app.cityDrive) banner.classList.add('hidden'); }, 3500);
+        }
+      },
+
+      endDrive() {
+        if (!app.cityDrive) return;
+        app.cityDrive = false;
+        clearTimeout(this._bannerT);
+        document.body.classList.remove('city-drive');
+        const el = document.getElementById('driveSpot'); if (el) el.className = '';
+      },
+
+      _driveSpots() {
+        const spots = world.landmarkSpots || [];
+        for (let i = 0; i < spots.length; i++) {
+          const s = spots[i];
+          if (this.seenSpots[i]) continue;
+          if (Math.hypot(s.x - app.px, s.z - app.pz) > 75) continue;
+          this.seenSpots[i] = 1;
+          let el = document.getElementById('driveSpot');
+          if (!el) { el = document.createElement('div'); el.id = 'driveSpot'; document.body.appendChild(el); }
+          el.textContent = '📍 ' + ((app.lang === 'en' ? s.name : (s.nameKo || s.name)) || '');
+          restartAnim(el, 'on');
+          if (typeof SfxBank !== 'undefined') SfxBank.play('coin', { gain: 0.16, rate: 0.8 });
+          break;
+        }
       },
 
       beginWarning() {
@@ -17626,6 +17736,7 @@
           if (app.mode !== 'driving') return;
           this.t += rawDt;
           if (this.t > 1.0 && !this.voiceT.arrive) { this.voiceT.arrive = 1; HQVoice.say('arrive_' + app.activeCity.id, { prio: 1, cd: 0, maxDelay: 2500 }); }
+          if (app.cityDrive) { if (this.t > 2.5) this._driveSpots(); return; }
           if (this.t > 7.0 && !this.voiceT.cruise) { this.voiceT.cruise = 1; HQVoice.say('cruise', { prio: 0, cd: 0 }); }
           const bar = document.getElementById('cruiseProgress');
           if (bar) bar.style.width = `${Math.min(100, this.t / this.cruiseDur * 100).toFixed(1)}%`;
@@ -17674,6 +17785,7 @@
       holdsThrottle() { return false; },
 
       abort() {
+        this.endDrive();
         // Leaving a stage mid-flow (exit / retry): restore the monster reference.
         if (!world.boss && this.boss) world.boss = this.boss;
         this.active = false;
@@ -18235,6 +18347,7 @@
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
         if (app.cityLoading) return;   // START again while a city loads does nothing
+        app.cityDriveNext = null;
         // The Titan escape blocks the tour (and the final) until it is cleared.
         const must = SpecialStages.mandatory();
         if (must) { app.activeCity = must; await launchDiveIntoCity(); return; }
@@ -19065,7 +19178,7 @@
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
         (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
         StageFlow._showCityWorld();
-        MountSkills.reset(); PlayerCondition.reset(); TensionFX.reset(); ItemRoulette.reset();
+        MountSkills.reset(); PlayerCondition.reset(); TensionFX.reset(); ItemRoulette.reset(); WaterAlert.reset();
         app.mode = 'driving'; app.paused = false;
         app.phase = 'bonusintro';
         app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = PhysicsArena.vLat = 0;
@@ -19074,6 +19187,11 @@
         document.getElementById('drivingHud').classList.remove('hidden');
         document.body.classList.add('phase-bonus');
         stage.setup(this);
+        if (stage.flyby && stage.flyby(() => { if (this.active === stage) { this.t = 0; this._banner(stage); } })) return;
+        this._banner(stage);
+      },
+
+      _banner(stage) {
         const w = document.getElementById('warningOverlay');
         const word = w && w.querySelector('.warn-word'), sub = document.getElementById('warningSub');
         if (w) {
@@ -22363,6 +22481,8 @@
         const pr0 = this._project(app.px, app.pz, ps.i);
         // Behind the line the projection wraps to the end of the loop: that is lap -1.
         this.pIdx = pr0.i; this.pLap = pr0.s > this.L / 2 ? -1 : 0; this.pProg = this.pLap * this.L + pr0.s; this.pLat = pr0.lat;
+        this.pos = 0; this._ranking();
+        this._standBuild();
         BonusRunner.setHud(this._hudHtml());
       },
 
@@ -22384,6 +22504,7 @@
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
         this.racers.forEach((r) => this._driveRacer(r, dt, running, ref, now));
         if (running) { this._ranking(); this._hazards(dt); }
+        if (!this._pod) this._standUpdate();
         this._cornerGuide(running);
         if (this.crowd && Math.random() < 0.3) this.crowd.position.y = Math.abs(Math.sin(now * 9)) * 0.12;
         BonusRunner.setHud(this._hudHtml(), this.wrongT > 1.2);
@@ -22711,6 +22832,7 @@
           `<div class="gpp-list">${top.map((w, k) => `<div class="${w === 'player' ? 'me' : ''}"><b>${['🥇', '🥈', '🥉'][k]}</b> ${name(w)}</div>`).join('')}</div><div class="gpp-skip">${en ? 'tap to continue' : '탭하면 계속'}</div>`;
         card.className = 'on';
         if (typeof BonusRunner !== 'undefined') BonusRunner._hud(false);
+        this._standHide();
         const tu = document.getElementById('gpTurn'); if (tu) tu.className = '';
         document.getElementById('drivingHud').classList.add('hidden');
         if (place === 1) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('takedown'); }
@@ -22761,9 +22883,10 @@
       },
 
       _ranking() {
-        const all = this.racers.map((r) => ({ prog: r.done ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf(r) : r.s, p: false }));
-        all.push({ prog: this.finished ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf('player') : this.pProg, p: true });
+        const all = this.racers.map((r, k) => ({ prog: r.done ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf(r) : r.s, p: false, k }));
+        all.push({ prog: this.finished ? GP_LAPS * this.L + 1000 - this.finishOrder.indexOf('player') : this.pProg, p: true, k: -1 });
         all.sort((a, b) => b.prog - a.prog);
+        this.order = all.map((x) => x.k);
         const np = all.findIndex((x) => x.p) + 1;
         if (this.pos && np < this.pos && !this.finished) MountSkills.gain(20);  // overtaking fills the gauge
         this.pos = np;
@@ -22772,8 +22895,6 @@
       _hudHtml() {
         const en = app.lang === 'en';
         const lap = Math.max(1, Math.min(GP_LAPS, Math.floor(Math.max(0, this.pProg) / Math.max(1, this.L)) + 1));
-        const pos = this.pos || 3, n = this.racers.length + 1;
-        const ord = en ? (['', '1st', '2nd', '3rd'][pos] || `${pos}th`) : `${pos}위`;
         const wrong = this.wrongT > 1.2 ? `<span class="bh-val" style="color:#fecaca">${en ? '⚠ WRONG WAY' : '⚠ 역주행!'}</span>` : '';
         // Gap to the car ahead (or behind, when leading), in metres along the track.
         let gapTxt = '';
@@ -22783,7 +22904,221 @@
           if (ahead.length) gapTxt = `<span class="bh-note">${en ? 'ahead' : '앞차'} ${Math.round(ahead[0] - this.pProg)}m</span>`;
           else if (behind.length) gapTxt = `<span class="bh-note" style="color:#fca5a5">${en ? 'behind' : '뒤차'} ${Math.round(this.pProg - behind[behind.length - 1])}m</span>`;
         }
-        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span><span class="bh-val" style="color:${pos === 1 ? '#fde047' : '#fff'}">${ord} / ${n}</span>${gapTxt}${wrong}`;
+        return `<span class="bh-title">🏁 LAP ${lap}/${GP_LAPS}</span>${gapTxt}${wrong}`;
+      },
+
+      // ---- standings: a big place number under the minimap and a column of racer portraits ----
+      // (Mario Kart style). Portraits are the racers' own 3D models, rendered once per race.
+      _visBox(obj) {
+        const box = new THREE.Box3(), tmp = new THREE.Box3();
+        obj.updateMatrixWorld(true);
+        const walk = (o) => {
+          if (!o.visible) return;
+          if ((o.isMesh || o.isSkinnedMesh) && o.geometry && !o.isSprite) {
+            if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+            tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); box.union(tmp);
+          }
+          o.children.forEach(walk);
+        };
+        walk(obj);
+        return box;
+      },
+
+      _portrait(obj) {
+        if (!obj || typeof renderer === 'undefined' || !renderer) return null;
+        const S = 128;
+        try {
+          if (!this._pt) {
+            const sc = new THREE.Scene();
+            sc.add(new THREE.HemisphereLight(0xfff7e6, 0x334155, 0.75));
+            const key = new THREE.DirectionalLight(0xffffff, 0.95); key.position.set(4, 6, 7); sc.add(key);
+            const rim = new THREE.DirectionalLight(0x93c5fd, 0.6); rim.position.set(-5, 3, -4); sc.add(rim);
+            const rt = new THREE.WebGLRenderTarget(S, S); rt.texture.encoding = THREE.sRGBEncoding;
+            const cv = document.createElement('canvas'); cv.width = cv.height = S;
+            this._pt = { sc, rt, cam: new THREE.PerspectiveCamera(26, 1, 0.05, 500), buf: new Uint8Array(S * S * 4), cv };
+          }
+          const P = this._pt, parent = obj.parent, pos = obj.position.clone(), rot = obj.rotation.clone(), vis = obj.visible;
+          P.sc.add(obj); obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.visible = true;
+          const bb = this._visBox(obj);
+          if (bb.isEmpty()) throw new Error('empty');
+          const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+          // head-and-shoulders from the front three-quarter (models face +Z)
+          const tgt = new THREE.Vector3(c.x, bb.min.y + sz.y * 0.52, c.z + sz.z * 0.12);
+          const r = Math.max(sz.x * 0.9, sz.y) * 0.4;
+          const dist = r / Math.tan(13 * Math.PI / 180) + sz.z * 0.3;
+          P.cam.position.copy(tgt).add(new THREE.Vector3(0.42, 0.22, 0.88).normalize().multiplyScalar(dist));
+          P.cam.lookAt(tgt);
+          const prevRT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
+          renderer.setRenderTarget(P.rt); renderer.setClearColor(0x000000, 0); renderer.clear();
+          renderer.render(P.sc, P.cam);
+          renderer.readRenderTargetPixels(P.rt, 0, 0, S, S, P.buf);
+          renderer.setRenderTarget(prevRT); renderer.setClearColor(prevC, prevA);
+          P.sc.remove(obj); if (parent) parent.add(obj);
+          obj.position.copy(pos); obj.rotation.copy(rot); obj.visible = vis;
+          const x = P.cv.getContext('2d'), img = x.createImageData(S, S);
+          for (let y = 0; y < S; y++) img.data.set(P.buf.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);   // GL rows run bottom-up
+          x.clearRect(0, 0, S, S); x.putImageData(img, 0, 0);
+          return P.cv.toDataURL('image/png');
+        } catch (e) {
+          if (this._pt && obj.parent === this._pt.sc) { this._pt.sc.remove(obj); }
+          return null;
+        }
+      },
+
+      // ---- intro: the camera visits each racer on the grid, then the player, then the start ----
+      // The first time the story lines run as captions with their voice.
+      flyby(done) {
+        if (window.__qaSkipFlow || !this.racers.length) return false;
+        const first = !(typeof Story !== 'undefined' && Story.seen('grandprix'));
+        const shots = this.racers.slice().sort((a, b) => b.s - a.s).map((r) => ({ r, d: first ? 0.95 : 0.8 }));
+        shots.push({ r: 'player', d: first ? 4.9 : 1.6 }, { r: 'wide', d: first ? 3.3 : 1.3 });
+        let t0 = 0; shots.forEach((s) => { s.t0 = t0; t0 += s.d; });
+        const lines = first && typeof STORY_SCENES !== 'undefined' ? (STORY_SCENES.grandprix || []) : [];
+        const lineAt = [0, shots[shots.length - 2].t0, shots[shots.length - 1].t0];
+        this._fly = { shots, t: 0, T: t0, done, first, k: -1, lines, lineAt, li: -1 };
+        let el = document.getElementById('gpFly');
+        if (!el) { el = document.createElement('div'); el.id = 'gpFly'; el.innerHTML = '<div class="gpf-name"></div><div class="gpf-line"></div>'; document.body.appendChild(el); }
+        el.className = 'on'; el.querySelector('.gpf-name').className = 'gpf-name'; el.querySelector('.gpf-line').textContent = '';
+        document.body.classList.add('gp-flyby');
+        app.mode = 'gpIntro';
+        this._flySkip = () => { if (this._fly && this._fly.t > 0.5) this._endFlyby(); };
+        window.addEventListener('pointerdown', this._flySkip); window.addEventListener('keydown', this._flySkip);
+        return true;
+      },
+
+      _flyVoice(id) {
+        if (this._flySrc) { try { this._flySrc.stop(); } catch (e) {} this._flySrc = null; }
+        const key = `story_${id}`;
+        if (!HQVoice.manifest || !HQVoice.manifest[key] || SoundStudio.muted || !SoundStudio.sfxOn) return;
+        HQVoice._load(`${key}_0`).then((buf) => {
+          if (!buf || !this._fly || !SoundStudio.ctx) return;
+          const ctx = SoundStudio.ctx, s = ctx.createBufferSource(); s.buffer = buf;
+          const g = ctx.createGain(); g.gain.value = 1.1;
+          s.connect(g).connect(SoundStudio.voiceBus || SoundStudio.sfxGain);
+          s.start(ctx.currentTime + 0.05); this._flySrc = s;
+          SoundStudio.duckMusic && SoundStudio.duckMusic(0.4, buf.duration + 0.3);
+        });
+      },
+
+      updateFlyby(dt) {
+        const F = this._fly; if (!F) return;
+        F.t += Math.min(dt, 0.1);
+        if (F.t >= F.T) { this._endFlyby(); return; }
+        let k = 0; while (k < F.shots.length - 1 && F.t >= F.shots[k + 1].t0) k++;
+        const sh = F.shots[k], u = Math.min(1, (F.t - sh.t0) / sh.d), en = app.lang === 'en';
+        const el = document.getElementById('gpFly');
+        if (k !== F.k) {
+          F.k = k;
+          const nm = el && el.querySelector('.gpf-name');
+          if (nm) {
+            let txt = '';
+            if (sh.r === 'player') txt = en ? 'YOU' : '나';
+            else if (sh.r !== 'wide') txt = `${sh.r.city.flag} ${typeof getBossDisplayName === 'function' ? getBossDisplayName(sh.r.spec) : (sh.r.city.name || '')}`;
+            nm.textContent = txt; nm.className = 'gpf-name'; if (txt) restartAnim(nm, 'in');
+          }
+          if (typeof SfxBank !== 'undefined' && sh.r !== 'wide') SfxBank.play('lowboom_0', { gain: 0.22, rate: 1.5 + Math.random() * 0.2 });
+        }
+        // story lines (first time): captions with their voice
+        let li = -1; F.lineAt.forEach((at, i) => { if (i < F.lines.length && F.t >= at) li = i; });
+        if (li !== F.li) {
+          F.li = li;
+          const ln = el && el.querySelector('.gpf-line'), L = F.lines[li];
+          if (ln && L) { ln.textContent = en ? L.en : L.ko; restartAnim(ln, 'in'); this._flyVoice(L.id); }
+        }
+        const now = performance.now() * 0.001;
+        this.racers.forEach((r) => { if (r.life) { try { BossLife.animate(r, dt, now); } catch (e) {} } });
+        // the driving loop is not running: put the player's car on its grid slot
+        playerRoot.visible = true; playerRoot.position.set(app.px, 0.04, app.pz); playerRoot.rotation.set(0, app.heading, 0);
+        // camera
+        let px, pz, yaw, h = 1.6, dist, side, up, look = 1.4;
+        if (sh.r === 'wide') {
+          px = app.px; pz = app.pz; yaw = app.heading;
+          const fx = Math.sin(yaw), fz = Math.cos(yaw);
+          camera.position.set(px - fx * (16 - u * 4), 7 + u * 2, pz - fz * (16 - u * 4));
+          camera.lookAt(px + fx * 24, 2, pz + fz * 24);
+        } else {
+          if (sh.r === 'player') { px = app.px; pz = app.pz; yaw = app.heading; dist = 6.2 + u * 1.6; side = 3.2 - u * 7.5; up = 1.7 + u * 1.2; look = 1.2; }
+          else { px = sh.r.x; pz = sh.r.z; yaw = sh.r.yaw; dist = 9.5 - u * 2.2; side = 3.8 - u * 4.6; up = 2.4 - u * 0.5; look = h; }
+          const fx = Math.sin(yaw), fz = Math.cos(yaw), sx = Math.cos(yaw), sz = -Math.sin(yaw);
+          camera.position.set(px + fx * dist + sx * side, up, pz + fz * dist + sz * side);
+          camera.lookAt(px + fx * 0.6, look, pz + fz * 0.6);
+        }
+        if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); }
+      },
+
+      _endFlyby() {
+        const F = this._fly; if (!F) return;
+        this._fly = null;
+        window.removeEventListener('pointerdown', this._flySkip); window.removeEventListener('keydown', this._flySkip);
+        if (this._flySrc) { try { this._flySrc.stop(); } catch (e) {} this._flySrc = null; }
+        const el = document.getElementById('gpFly'); if (el) el.className = '';
+        document.body.classList.remove('gp-flyby');
+        if (F.first && typeof Story !== 'undefined') Story._mark('grandprix');
+        if (app.mode === 'gpIntro') app.mode = 'driving';
+        F.done && F.done();
+      },
+
+      _standEl() {
+        let el = document.getElementById('gpStand');
+        if (!el) {
+          el = document.createElement('div'); el.id = 'gpStand'; el.className = 'hidden';
+          el.innerHTML = '<div class="gps-place"><span class="gps-num"></span><span class="gps-suf"></span><span class="gps-move"></span></div><div class="gps-list"></div>';
+          document.body.appendChild(el);
+        }
+        return el;
+      },
+
+      _standBuild() {
+        const el = this._standEl(), list = el.querySelector('.gps-list');
+        const pm = (typeof mountMeshes !== 'undefined') ? mountMeshes[app.mountId] : null;
+        const faces = { '-1': this._portrait(pm) };
+        this.racers.forEach((r, k) => { faces[k] = this._portrait(r.mesh); });
+        const keys = [-1].concat(this.racers.map((r, k) => k));
+        list.innerHTML = keys.map((k) => {
+          const img = faces[k] ? `<img src="${faces[k]}" alt="">` : `<span class="gps-emo">${k < 0 ? '🦊' : ((this.racers[k].spec && this.racers[k].spec.emoji) || '👾')}</span>`;
+          return `<div class="gps-row${k < 0 ? ' me' : ''}" data-k="${k}"><b></b><span class="gps-face">${img}</span></div>`;
+        }).join('');
+        this._rows = {};
+        list.querySelectorAll('.gps-row').forEach((row) => { this._rows[row.dataset.k] = row; });
+        this._shownPos = 0;
+        el.classList.remove('hidden');
+        this._standUpdate(true);
+      },
+
+      _standUpdate(force) {
+        if (!this._rows || !this.order) return;
+        const el = this._standEl();
+        this.order.forEach((k, i) => {
+          const row = this._rows[k]; if (!row) return;
+          if (row._i !== i || force) {
+            row._i = i;
+            row.style.setProperty('--i', i);
+            row.querySelector('b').textContent = String(i + 1);
+            row.classList.toggle('p1', i === 0); row.classList.toggle('p2', i === 1); row.classList.toggle('p3', i === 2);
+          }
+        });
+        const pos = this.pos || (this.order.indexOf(-1) + 1);
+        if (pos !== this._shownPos) {
+          const en = app.lang === 'en', prev = this._shownPos;
+          this._shownPos = pos;
+          const box = el.querySelector('.gps-place');
+          box.querySelector('.gps-num').textContent = String(pos);
+          box.querySelector('.gps-suf').textContent = en ? (['', 'st', 'nd', 'rd'][pos] || 'th') : '위';
+          box.className = 'gps-place' + (pos <= 3 ? ' p' + pos : '');
+          if (prev && !force) {
+            const mv = box.querySelector('.gps-move');
+            mv.textContent = pos < prev ? '▲' : '▼';
+            mv.className = 'gps-move ' + (pos < prev ? 'up' : 'down');
+            restartAnim(box, 'pop');
+            if (pos < prev && typeof SfxBank !== 'undefined') SfxBank.play('coin', { gain: 0.22, rate: 1.5 });
+          }
+        }
+      },
+
+      _standHide() {
+        const el = document.getElementById('gpStand');
+        if (el) el.classList.add('hidden');
+        this._rows = null;
       },
 
       result(success) {
@@ -22805,6 +23140,8 @@
 
       cleanup() {
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
+        if (this._fly) { const F = this._fly; F.done = null; this._endFlyby(); }
+        this._standHide();
         this.active = false;
         this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
         this.racers = [];
@@ -26945,7 +27282,7 @@
       return (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null) ? CloudSave.newGameAt : (parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0);
     }
     function staleRun() { return app.runTour != null && app.runTour !== currentTourId(); }
-    const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
+    const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'gpIntro', 'gpPodium', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
     function abandonStaleRun() {
       // Cloud cleanup runs on a later tick. A fresh run may already have started.
       if (app.mode === 'endingCredits' && app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
@@ -27541,7 +27878,7 @@
       if (app.mode === 'driving') app.paused = true;
       document.getElementById('optBgmToggleBtn').textContent = SoundStudio.bgmOn ? 'ON' : 'OFF';
       document.getElementById('optSfxToggleBtn').textContent = (SoundStudio.sfxOn && !SoundStudio.muted) ? 'ON' : 'OFF';
-      document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe');
+      document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe' || !!app.cityDrive);
       document.getElementById('optExitBtn').classList.toggle('hidden', app.mode === 'globe');
       const ngb = document.getElementById('optNewGameBtn');
       const qb = document.getElementById('optQuitBtn');
@@ -28463,6 +28800,7 @@
         }
         if (pm.userData.starMark) pm.userData.starMark.visible = !!nStars;
       });
+      syncDriveBtn();
       syncLiveCityWeatherAndTime(city, app.liveSyncEnabled);
     }
 
@@ -28564,9 +28902,21 @@
     // One city load at a time: a second START (or a city tap) while a city is loading does nothing,
     // and START is disabled until the load ends, whether it worked or not.
     let cityLoadRun = null;
+    // City drive: a freed city can be driven freely, with no monster, from the lobby's DRIVE button.
+    function canCityDrive(c) { return !!(c && app.clearedRegions[c.id] && !c.isBonus && !c.isFinal && !c.isTutorial && GLOBE_CITIES.indexOf(c) >= 0); }
+    function syncDriveBtn() {
+      const btn = document.getElementById('lobbyDriveBtn');
+      if (btn) btn.classList.toggle('hidden', !canCityDrive(app.activeCity));
+    }
+    function startCityDrive() {
+      if (app.cityLoading || !canCityDrive(app.activeCity)) return;
+      app.cityDriveNext = app.activeCity.id;
+      return launchDiveIntoCity();
+    }
+
     function launchDiveIntoCity() {
       if (cityLoadRun) return cityLoadRun;
-      const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn'].map(id => document.getElementById(id)).filter(Boolean);
+      const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn', 'lobbyDriveBtn'].map(id => document.getElementById(id)).filter(Boolean);
       app.cityLoading = true;
       buttons.forEach(btn => { btn.disabled = true; });
       cityLoadRun = (async () => {
@@ -28584,6 +28934,7 @@
     }
 
     function recoverCityLoad() {
+      app.cityDriveNext = null;
       const banner = document.getElementById('osmLoadingBanner');
       if (banner) banner.classList.add('hidden');
       if (staleRun()) { returnFromOldTour(); return; }
@@ -28720,6 +29071,7 @@
       MountPick.cancel();
       BonusRunner.abort();
       WaterSplashFX.clear();
+      WaterAlert.reset();   // a deep-water warning must not stay up over the globe or the next stage
       app.paused = false;
       AutoAdvance.cancel();
       HQVoice.stop();
@@ -29766,6 +30118,14 @@
             an.wheel.rotation.z += rawDt * 1.0;
           }
         });
+      }
+
+      if (app.mode === 'gpIntro') {
+        GrandPrix.updateFlyby(rawDt);
+        FXPool.update(rawDt, 0);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
       }
 
       if (app.mode === 'gpPodium') {
@@ -31448,6 +31808,7 @@
 
       document.getElementById('launchOpenWorldBtn').addEventListener('click', () => TrainingRun.launchFromLobby());
       document.getElementById('lobbyTrainingBtn').addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); });
+      document.getElementById('lobbyDriveBtn').addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); startCityDrive(); });
       document.getElementById('trainingSkipBtn').addEventListener('click', (e) => { e.stopPropagation(); TrainingRun.skip(); });
       document.getElementById('trainingGoBtn').addEventListener('click', () => TrainingRun.goPickCity());
       document.getElementById('trainingLobbyBtn').addEventListener('click', () => TrainingRun.retrain());

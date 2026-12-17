@@ -2108,7 +2108,7 @@
           if (best < Infinity && Math.hypot(fx, fz) > 0.5) built.group.rotation.y = Math.atan2(fx, fz);
         }
         parentGroup.add(built.group);
-        world.landmarkSpots.push({ name: attr.nameEn || attr.name, x: lx, z: lz, model: !!built.fromModel });
+        world.landmarkSpots.push({ name: attr.nameEn || attr.name, nameKo: attr.name, x: lx, z: lz, model: !!built.fromModel });
         if (built.anim && built.anim.type !== 'none') world.animatedAttractions.push(built.anim);
 
         const labelY = (attr.kind.includes('tower') || attr.kind === 'eiffel_grand' || attr.kind === 'one_world_spire' || attr.kind === 'big_ben_clock' || attr.kind === 'lct_triple_towers' || attr.kind === 'burj_khalifa') ? 90 : 38;

@@ -255,6 +255,14 @@
       // Entry point after the dive animation. QA / sim and the tutorial skip the free drive.
       startCity() {
         this.active = false;
+        // City drive (a freed city picked with DRIVE in the lobby): free driving with no monster.
+        if (app.cityDriveNext && app.activeCity && app.cityDriveNext === app.activeCity.id) {
+          app.cityDriveNext = null;
+          if (window.__qaSkipPick) { this.beginDrive(); return; }
+          MountPick.open(() => this.beginDrive());
+          return;
+        }
+        app.cityDriveNext = null;
         if (app.activeCity && app.activeCity.isTutorial) { TrainingRun.begin(); return; }
         if (app.activeCity && app.activeCity.isBonus) {
           const kind = app.activeCity.bonusKind;
@@ -262,7 +270,9 @@
           // Retrying the Titan escape: same mount, no story, straight to the countdown.
           if (this.quickRetry) { this.quickRetry = false; BonusRunner.start(stage); return; }
           const go = () => { if (window.__qaSkipPick) BonusRunner.start(stage); else MountPick.open(() => BonusRunner.start(stage)); };
-          Story.playOnce(kind === 'rings' ? 'rings' : (kind === 'grandprix' ? 'grandprix' : 'escape'), go);
+          // The grand prix opens on the real racers on the grid (GrandPrix.flyby), its story lines as captions.
+          if (kind === 'grandprix') { go(); return; }
+          Story.playOnce(kind === 'rings' ? 'rings' : 'escape', go);
           return;
         }
         // Retry: no second free ride, straight to the rampage and the countdown.
@@ -354,7 +364,48 @@
       },
 
       skipCruise() {
+        if (app.cityDrive) return;
         if (this.phase === 'cruise' && this.t > 0.4) this.beginWarning();
+      },
+
+      // City drive: the free ride with no end. No monster, no clock, no hearts; the pause menu's
+      // EXIT goes back to the globe. Passing a landmark shows its name once.
+      beginDrive() {
+        this.cruiseDur = Infinity;
+        app.cityDrive = true;
+        this.beginCruise();
+        this.seenSpots = {};
+        document.body.classList.add('city-drive');
+        const banner = document.getElementById('cruiseBanner');
+        if (banner) {
+          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'City drive' : '시티 드라이브';
+          clearTimeout(this._bannerT);
+          this._bannerT = setTimeout(() => { if (app.cityDrive) banner.classList.add('hidden'); }, 3500);
+        }
+      },
+
+      endDrive() {
+        if (!app.cityDrive) return;
+        app.cityDrive = false;
+        clearTimeout(this._bannerT);
+        document.body.classList.remove('city-drive');
+        const el = document.getElementById('driveSpot'); if (el) el.className = '';
+      },
+
+      _driveSpots() {
+        const spots = world.landmarkSpots || [];
+        for (let i = 0; i < spots.length; i++) {
+          const s = spots[i];
+          if (this.seenSpots[i]) continue;
+          if (Math.hypot(s.x - app.px, s.z - app.pz) > 75) continue;
+          this.seenSpots[i] = 1;
+          let el = document.getElementById('driveSpot');
+          if (!el) { el = document.createElement('div'); el.id = 'driveSpot'; document.body.appendChild(el); }
+          el.textContent = '📍 ' + ((app.lang === 'en' ? s.name : (s.nameKo || s.name)) || '');
+          restartAnim(el, 'on');
+          if (typeof SfxBank !== 'undefined') SfxBank.play('coin', { gain: 0.16, rate: 0.8 });
+          break;
+        }
       },
 
       beginWarning() {
@@ -502,6 +553,7 @@
           if (app.mode !== 'driving') return;
           this.t += rawDt;
           if (this.t > 1.0 && !this.voiceT.arrive) { this.voiceT.arrive = 1; HQVoice.say('arrive_' + app.activeCity.id, { prio: 1, cd: 0, maxDelay: 2500 }); }
+          if (app.cityDrive) { if (this.t > 2.5) this._driveSpots(); return; }
           if (this.t > 7.0 && !this.voiceT.cruise) { this.voiceT.cruise = 1; HQVoice.say('cruise', { prio: 0, cd: 0 }); }
           const bar = document.getElementById('cruiseProgress');
           if (bar) bar.style.width = `${Math.min(100, this.t / this.cruiseDur * 100).toFixed(1)}%`;
@@ -550,6 +602,7 @@
       holdsThrottle() { return false; },
 
       abort() {
+        this.endDrive();
         // Leaving a stage mid-flow (exit / retry): restore the monster reference.
         if (!world.boss && this.boss) world.boss = this.boss;
         this.active = false;
@@ -1111,6 +1164,7 @@
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
         if (app.cityLoading) return;   // START again while a city loads does nothing
+        app.cityDriveNext = null;
         // The Titan escape blocks the tour (and the final) until it is cleared.
         const must = SpecialStages.mandatory();
         if (must) { app.activeCity = must; await launchDiveIntoCity(); return; }
