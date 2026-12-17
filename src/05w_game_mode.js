@@ -132,6 +132,13 @@
         this.set(this.ORDER[(i + 1) % this.ORDER.length]);
         SoundStudio.playUiTick();
       },
+      dismissPicker() {
+        const m = document.getElementById('modeModal');
+        if (m) m.classList.add('hidden');
+        if (this._gmKeys) window.removeEventListener('keydown', this._gmKeys);
+        this._gmKeys = null;
+        this._onPick = null;
+      },
       // Start of a tour: ask once, then go on. Laid out like a console difficulty screen: the
       // three levels as a list on the left, the focused one described on the right, and one
       // button to start. Tapping a level focuses it; tapping it again (or START, or Enter) picks it.
@@ -161,9 +168,8 @@
         const pick = () => {
           SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
           this.set(focus);
-          m.classList.add('hidden');
-          window.removeEventListener('keydown', this._gmKeys);
-          const f = this._onPick; this._onPick = null;
+          const f = this._onPick;
+          this.dismissPicker();
           if (f) f();
         };
         m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', () => {

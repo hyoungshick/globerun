@@ -19527,11 +19527,24 @@
           if (d2 > 64) { r.side = null; r.prevD2 = null; continue; }
           const along = dx * r.nx + dz * r.nz;
           const side = along >= 0 ? 1 : -1, prevSide = r.side, prevD2 = r.prevD2;
+          const dy = (app.py || 0) + 1.2 - r.y;
+          const x0 = r.prevX, z0 = r.prevZ, y0 = r.prevY;
           r.side = side; r.prevD2 = d2;
-          const inReach = d2 < 14 && Math.abs(((app.py || 0) + 1.2) - r.y) <= this.RING_R + 0.2;
+          r.prevX = dx; r.prevZ = dz; r.prevY = dy;
           const crossed = prevSide !== null && prevSide !== side;
           const leaving = prevD2 != null && d2 > prevD2 + 1e-4;
-          if (!inReach || !(crossed || leaving)) continue;
+          if (!crossed && !leaving) continue;
+          if (d2 >= 14 || Math.abs(dy) > this.RING_R + 0.2) {
+            // At low frame rates the first sample past the ring may already be
+            // outside it. Check the crossing or closest point with the same limits.
+            const vx = dx - x0, vz = dz - z0, len2 = vx * vx + vz * vz;
+            if (!(len2 > 0 && len2 <= 64)) continue;
+            const before = x0 * r.nx + z0 * r.nz;
+            const t = crossed ? before / (before - along)
+              : Math.max(0, Math.min(1, -(x0 * vx + z0 * vz) / len2));
+            const x = x0 + vx * t, z = z0 + vz * t;
+            if (x * x + z * z >= 14 || Math.abs(y0 + (dy - y0) * t) > this.RING_R + 0.2) continue;
+          }
           r.got = true; this.got++;
           this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;
           this._pickupFx(r);
@@ -21615,6 +21628,7 @@
       },
 
       open() {
+        if (app.mode !== 'globe' || app.cityLoading) return;
         SoundStudio.unlock(); SoundStudio.playUiTick();
         if (!Parts.open()) {
           FirstRun.callout(app.lang === 'en' ? 'LOCKED' : '잠겨 있어요', app.lang === 'en' ? 'Conquer your first city to open the garage.' : '첫 도시를 정복하면 정비소가 열려요.', '#facc15');
@@ -21882,6 +21896,13 @@
         this.set(this.ORDER[(i + 1) % this.ORDER.length]);
         SoundStudio.playUiTick();
       },
+      dismissPicker() {
+        const m = document.getElementById('modeModal');
+        if (m) m.classList.add('hidden');
+        if (this._gmKeys) window.removeEventListener('keydown', this._gmKeys);
+        this._gmKeys = null;
+        this._onPick = null;
+      },
       // Start of a tour: ask once, then go on. Laid out like a console difficulty screen: the
       // three levels as a list on the left, the focused one described on the right, and one
       // button to start. Tapping a level focuses it; tapping it again (or START, or Enter) picks it.
@@ -21911,9 +21932,8 @@
         const pick = () => {
           SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
           this.set(focus);
-          m.classList.add('hidden');
-          window.removeEventListener('keydown', this._gmKeys);
-          const f = this._onPick; this._onPick = null;
+          const f = this._onPick;
+          this.dismissPicker();
           if (f) f();
         };
         m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', () => {
@@ -27904,6 +27924,8 @@
 
     function openOptionsModal() {
       if (app.cityLoading) return;
+      if (app.mode !== 'globe' && app.mode !== 'driving') return;
+      app._backAt = null;
       // Training completion owns its pause until the player picks a destination.
       if (app.mode === 'driving' && app.paused) return;
       DrivingInput.reset();
@@ -27946,6 +27968,30 @@
       cancel.focus();
       el.onclick = (e) => { if (e.target === el) dismissConfirm(); };
       el.querySelector('[data-c-yes]').addEventListener('click', () => { if (dismissConfirm()) onYes(); });
+    }
+
+    // Escape and native Back close the same foreground UI. Only an unobstructed
+    // globe should ever reach the native double-Back-to-quit handler.
+    function handleGameBack(keyboard = false) {
+      const visible = id => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+      };
+      if (dismissConfirm() || app.cityLoading) return true;
+      if (app.mode === 'endingCredits') closeGrandEndingCreditsModal();
+      else if (visible('optionsModal')) closeOptionsModal();
+      else if (visible('modeModal')) GameMode.dismissPicker();
+      else if (visible('shopModal')) StarShop.close();
+      else if (visible('passportModal')) Passport.close();
+      else if (visible('conquestModal')) document.getElementById('conquestModal').classList.add('hidden');
+      else if (visible('endingResume')) document.getElementById('endingResume').classList.add('hidden');
+      else if (typeof Story !== 'undefined' && Story.active) return true;
+      else if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
+      else if (app.mode === 'globe') return false;
+      else if (app.mode === 'driving') openOptionsModal();
+      else if (keyboard && (app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam')) finishHighlightReplayToPoster();
+      else if (keyboard && app.mode === 'bossIntro') returnToEarthGlobe();
+      return true;
     }
 
     function closeOptionsModal() {
@@ -28457,6 +28503,7 @@
     }
 
     function showWreckResult() {
+      if (staleRun()) { abandonStaleRun(); return; }
       const d = I18N[app.lang] || I18N.ko;
       if (app.activeCity) RetryCushion.lost(app.activeCity.id);
       if (app.activeCity) Journey.lost(app.activeCity.id);
@@ -28592,6 +28639,7 @@
     };
 
     function onTimeUpFinishRun() {
+      if (staleRun()) { abandonStaleRun(); return; }
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(true); return; }
       if (!TimeUpFX.active && app.mode === 'driving') { TimeUpFX.start(() => onTimeUpFinishRun()); return; }
@@ -31676,16 +31724,25 @@
 
       const raycaster = new THREE.Raycaster();
       const mouseNDC = new THREE.Vector2();
+      // Keep the drag origin and pin selection tied to the same finger.
+      let globePointerId = null;
+      function releaseGlobePointer() {
+        if (!app.draggingGlobe) return;
+        globePointerId = null;
+        app.draggingGlobe = false;
+        GlobeSpin.release();
+      }
       container.addEventListener('pointerdown', (e) => {
         SoundStudio.unlock();
         if (app.mode === 'bossIntro') { finishBossIntroAndStartChase(); return; }
-        if (app.mode !== 'globe') return;
+        if (app.mode !== 'globe' || app.draggingGlobe) return;
+        globePointerId = e.pointerId;
         app.draggingGlobe = true; app.dragMoved = false;
         app.lastPtrX = e.clientX; app.lastPtrY = e.clientY;
         GlobeSpin.grab(e);
       });
       window.addEventListener('pointermove', (e) => {
-        if (!app.draggingGlobe || app.mode !== 'globe') return;
+        if (!app.draggingGlobe || e.pointerId !== globePointerId || app.mode !== 'globe') return;
         const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
         for (const ev of evs) {
           const dx = ev.clientX - app.lastPtrX, dy = ev.clientY - app.lastPtrY;
@@ -31694,11 +31751,13 @@
         }
         if (GlobeSpin.travel > 6) app.dragMoved = true;
       });
-      window.addEventListener('pointercancel', () => { if (app.draggingGlobe) { app.draggingGlobe = false; GlobeSpin.release(); } });
+      window.addEventListener("blur", releaseGlobePointer);
+      window.addEventListener('pointercancel', (e) => {
+        if (e.pointerId === globePointerId) releaseGlobePointer();
+      });
       window.addEventListener('pointerup', (e) => {
-        if (!app.draggingGlobe) return;
-        app.draggingGlobe = false;
-        GlobeSpin.release();
+        if (!app.draggingGlobe || e.pointerId !== globePointerId) return;
+        releaseGlobePointer();
         if (app.mode === 'globe' && !app.dragMoved) {
           const rect = container.getBoundingClientRect();
           mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -31720,9 +31779,10 @@
       document.getElementById('optModeBtn').addEventListener('click', () => GameMode.cycle());
       GameMode.syncUI();
       document.getElementById('posterGarageBtn').addEventListener('click', () => {
+        if (app.cityLoading) return;
         // From the result card: back to the globe, then straight into the garage.
         document.getElementById('modalGlobeBtn').click();
-        setTimeout(() => StarShop.open(), 900);
+        StarShop.open();
       });
       document.getElementById('shopCloseBtn').addEventListener('click', () => StarShop.close());
       document.getElementById('shopModal').addEventListener('click', (e) => { if (e.target.id === 'shopModal') StarShop.close(); });
@@ -31892,13 +31952,18 @@
         }
         SoundStudio.unlock();
         const c = e.code;
+        if (c === 'Escape') {
+          if (!e.repeat && handleGameBack(true)) app._backAt = null;
+          return;
+        }
+        if (app.cityLoading || app.mode === 'globe' || (typeof Story !== 'undefined' && Story.active)) return;
         if (app.mode === 'mountPick') { if (!e.repeat) MountPick.onKey(c); e.preventDefault(); return; }
         if (e.repeat) {
           if (c === 'Space') e.preventDefault();
           return;
         }
-        if (app.paused && c !== 'Escape') return;
-        DrivingInput.direction(c, true);
+        if (app.paused) return;
+        DrivingInput.direction(c, true);   // globe, loading and story already returned; cutscenes and respawns keep a key for when driving resumes
         if (c === 'Space') {
           e.preventDefault();
           if (!app.touch.action && !app.keys.space) PhysicsArena.handleSpaceDown();
@@ -31908,15 +31973,6 @@
           app.camMode = (app.camMode + 1) % 2;
           SoundStudio.playUiTick();
           syncHudActionPills();
-        }
-        if (c === 'Escape') {
-          if (e.repeat || dismissConfirm() || app.cityLoading) return;
-          if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
-          else if (app.mode === 'endingCredits') closeGrandEndingCreditsModal();
-          else if (!document.getElementById('optionsModal').classList.contains('hidden')) closeOptionsModal();
-          else if (app.mode === 'driving') openOptionsModal();
-          else if (app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam') finishHighlightReplayToPoster();
-          else if (app.mode === 'bossIntro') returnToEarthGlobe();
         }
       });
 
@@ -32036,17 +32092,10 @@
         const App = C.Plugins && C.Plugins.App;
         if (!App) return;
         App.addListener('backButton', () => {
-          if (dismissConfirm() || app.cityLoading) return;
-          if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
-          if (app.mode === 'endingCredits') { closeGrandEndingCreditsModal(); return; }
-          const opt = document.getElementById('optionsModal');
-          if (opt && !opt.classList.contains('hidden')) closeOptionsModal();
-          else if (app.mode === 'globe') {
-            if (app._backAt != null && performance.now() - app._backAt < 2000) { app._backAt = null; exitGame(); return; }
-            app._backAt = performance.now();
-            CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
-          }
-          else openOptionsModal();
+          if (handleGameBack()) { app._backAt = null; return; }
+          if (app._backAt != null && performance.now() - app._backAt < 2000) { app._backAt = null; exitGame(); return; }
+          app._backAt = performance.now();
+          CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
         });
         App.addListener('appStateChange', (st) => {
           if (!st.isActive) {

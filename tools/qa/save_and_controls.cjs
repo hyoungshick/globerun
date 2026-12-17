@@ -215,6 +215,42 @@ test('15 cities merged from two devices still need the Titan escape before the f
   assert.equal(c.special.pickNext(), c.run('FINAL_CITY'));
 });
 
+// Sample the same trajectory at different frame rates using the live pickup logic.
+function ringPass(points, dt = 0.05) {
+  const app = { boostGauge: 0, timeLeft: 15, lang: 'en' };
+  const rush = vm.runInNewContext(section(src('05i_special_stages'), 'const RingRush =', 'const BonusEscape =') + '\nRingRush', {
+    app, performance, BonusRunner: { setHud() {} }
+  });
+  rush.goal = 30; rush.total = 40;
+  rush.rings = [{ x: 0, z: 0, y: 3.25, nx: 0, nz: 1, side: null, spin: 0,
+    mesh: { rotation: {}, position: {}, visible: false } }];
+  rush._pickupFx = () => {};
+  for (const [x, z, y = 0] of points) {
+    Object.assign(app, {px:x, pz:z, py:y});
+    rush.update(dt, true);
+  }
+  return [rush.got, app.boostGauge];
+}
+
+test('Ring Rush credits a crossing between frames at the same reach as a slow pass', () => {
+  const smooth = ringPass([[3.5,-1.5], [3.5,-0.5], [3.5,0.5], [3.5,1.5]], 1 / 60);
+  assert.deepEqual(smooth, [1, 3]);
+  assert.deepEqual(ringPass([[3.5,-1.5], [3.5,1.5]]), smooth);
+  assert.deepEqual(ringPass([[3.5,1.5], [3.5,-1.5], [3.5,1.5]]), smooth);
+});
+
+test('Ring Rush credits a close pass when the first departing frame is out of reach', () => {
+  assert.deepEqual(ringPass([[-2,3.5], [-0.5,3.5], [2,3.5]]), [1, 3]);
+});
+
+test('Ring Rush keeps the horizontal and vertical limits and ignores approaches', () => {
+  assert.deepEqual(ringPass([[3.8,-1.5], [3.8,1.5]]), [0, 0]);
+  assert.deepEqual(ringPass([[0,-1], [0,1]], 1 / 30), [1, 3]);
+  assert.deepEqual(ringPass([[0,-1,6], [0,1,6]]), [0, 0]);
+  assert.deepEqual(ringPass([[0,-4], [0,-1]]), [0, 0]);
+  assert.deepEqual(ringPass([[0,-1], [0,10], [0,1]]), [0, 0]);
+});
+
 // Defer the real transition's world build to exercise taps, failures and cloud
 // resets at the point where the renderer would be waiting for map data.
 function transitionDevice() {
@@ -439,6 +475,45 @@ test('a cloud reset also exits time-up and respawn transitions', () => {
     assert.equal(d.app.mode, 'globe');
   }
 });
+
+function pendingLoss(handler) {
+  const d = transitionDevice();
+  d.run(`
+    const BonusEscape = {}, ResultBrief = {show: noop}, getCityDisplayName = () => 'City';
+    const RetryCushion = {lost() { app.retries++; }};
+    function showResultPoster() { app.posters++; }
+    const TimeUpFX = {start(done) { app.mode = 'timeUp'; this.done = done; }};
+    ${section(boot, 'function onHeartsZeroFinishRun()', '// Damage that builds up')}
+    ${section(boot, 'function onTimeUpFinishRun()', 'function placePlayerOnStartingStreet()')}
+    app.mode = 'driving'; app.retries = app.posters = 0;
+    ${handler}();
+  `);
+  assert.equal(d.app.mode, 'timeUp');
+  return d;
+}
+
+for (const handler of ['onTimeUpFinishRun', 'onHeartsZeroFinishRun']) {
+  test(handler + ' cannot charge a new cloud tour for an old loss', () => {
+    const d = pendingLoss(handler);
+    d.cloud._merge({newGameAt: 123, journey: {losses: {'city-0': 2}}});
+    // The animation frame can run before the deferred abandonStaleRun callback.
+    d.run('TimeUpFX.done()');
+    assert.equal(d.run("Journey.load().losses['city-0']"), 2);
+    assert.equal(d.app.retries, 0);
+    assert.equal(d.app.posters, 0);
+    assert.equal(d.app.mode, 'globe');
+  });
+
+  test(handler + ' still counts a loss after a same-tour sync', () => {
+    const d = pendingLoss(handler);
+    d.cloud._merge({newGameAt: d.app.runTour});
+    d.run('TimeUpFX.done()');
+    assert.equal(d.run("Journey.load().losses['city-0']"), 1);
+    assert.equal(d.app.retries, 1);
+    assert.equal(d.app.posters, 1);
+    assert.equal(d.app.mode, 'stageClear');
+  });
+}
 
 test('a fresh confirmation still accepts an explicit yes', () => {
   const d = backDevice();
