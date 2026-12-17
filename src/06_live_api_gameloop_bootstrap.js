@@ -4533,6 +4533,7 @@
       document.getElementById('optModeBtn').addEventListener('click', () => GameMode.cycle());
       GameMode.syncUI();
       document.getElementById('posterGarageBtn').addEventListener('click', () => {
+        if (app.cityLoading) return;
         // From the result card: back to the globe, then straight into the garage.
         document.getElementById('modalGlobeBtn').click();
         StarShop.open();

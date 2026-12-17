@@ -226,3 +226,42 @@ test('the built page includes the current game scripts', () => {
     assert.ok(script.includes(code), 'Run npm run build to include ' + file);
   }
 });
+
+for (const input of ['esc', 'back']) {
+  test(input + ' closes the passport without arming quit', () => {
+    const d = setup();
+    d.run('Passport.render = Trophies.checkState = () => {}; Passport.open()');
+    d[input]();
+    assert.ok(d.get('passportModal').classList.contains('hidden'));
+    assert.ok(d.app._backAt == null);
+  });
+}
+
+function resultGarage() {
+  const d = setup();
+  d.run(`
+    app.mode = 'stageClear';
+    app.cityStars = {seoul:3};
+    StarShop.render = StarShop._startPreview = () => {};
+    document.getElementById('modalGlobeBtn').onclick = () => { app.mode = 'globe'; };
+    ${section("document.getElementById('posterGarageBtn').addEventListener", "document.getElementById('shopCloseBtn').addEventListener")}
+  `);
+  return d;
+}
+
+test('result garage opens as soon as the globe is restored', () => {
+  const d = resultGarage();
+  d.get('posterGarageBtn').click();
+  assert.equal(d.app.mode, 'globe');
+  assert.ok(!d.get('shopModal').classList.contains('hidden'));
+});
+
+test('garage cannot interrupt a city load, even via the result card', () => {
+  const d = resultGarage();
+  d.app.cityLoading = true;
+  d.get('posterGarageBtn').click();
+  assert.equal(d.app.mode, 'stageClear');
+  d.app.mode = 'globe';
+  d.run('StarShop.open()');
+  assert.ok(d.get('shopModal').classList.contains('hidden'));
+});
