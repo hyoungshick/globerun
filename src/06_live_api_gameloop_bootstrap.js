@@ -723,6 +723,8 @@
 
     function openOptionsModal() {
       if (app.cityLoading) return;
+      if (app.mode !== 'globe' && app.mode !== 'driving') return;
+      app._backAt = null;
       // Training completion owns its pause until the player picks a destination.
       if (app.mode === 'driving' && app.paused) return;
       DrivingInput.reset();
@@ -765,6 +767,30 @@
       cancel.focus();
       el.onclick = (e) => { if (e.target === el) dismissConfirm(); };
       el.querySelector('[data-c-yes]').addEventListener('click', () => { if (dismissConfirm()) onYes(); });
+    }
+
+    // Escape and native Back close the same foreground UI. Only an unobstructed
+    // globe should ever reach the native double-Back-to-quit handler.
+    function handleGameBack(keyboard = false) {
+      const visible = id => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+      };
+      if (dismissConfirm() || app.cityLoading) return true;
+      if (app.mode === 'endingCredits') closeGrandEndingCreditsModal();
+      else if (visible('optionsModal')) closeOptionsModal();
+      else if (visible('modeModal')) GameMode.dismissPicker();
+      else if (visible('shopModal')) StarShop.close();
+      else if (visible('passportModal')) Passport.close();
+      else if (visible('conquestModal')) document.getElementById('conquestModal').classList.add('hidden');
+      else if (visible('endingResume')) document.getElementById('endingResume').classList.add('hidden');
+      else if (typeof Story !== 'undefined' && Story.active) return true;
+      else if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
+      else if (app.mode === 'globe') return false;
+      else if (app.mode === 'driving') openOptionsModal();
+      else if (keyboard && (app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam')) finishHighlightReplayToPoster();
+      else if (keyboard && app.mode === 'bossIntro') returnToEarthGlobe();
+      return true;
     }
 
     function closeOptionsModal() {
@@ -4537,9 +4563,10 @@
       document.getElementById('optModeBtn').addEventListener('click', () => GameMode.cycle());
       GameMode.syncUI();
       document.getElementById('posterGarageBtn').addEventListener('click', () => {
+        if (app.cityLoading) return;
         // From the result card: back to the globe, then straight into the garage.
         document.getElementById('modalGlobeBtn').click();
-        setTimeout(() => StarShop.open(), 900);
+        StarShop.open();
       });
       document.getElementById('shopCloseBtn').addEventListener('click', () => StarShop.close());
       document.getElementById('shopModal').addEventListener('click', (e) => { if (e.target.id === 'shopModal') StarShop.close(); });
@@ -4709,13 +4736,18 @@
         }
         SoundStudio.unlock();
         const c = e.code;
+        if (c === 'Escape') {
+          if (!e.repeat && handleGameBack(true)) app._backAt = null;
+          return;
+        }
+        if (app.cityLoading || app.mode === 'globe' || (typeof Story !== 'undefined' && Story.active)) return;
         if (app.mode === 'mountPick') { if (!e.repeat) MountPick.onKey(c); e.preventDefault(); return; }
         if (e.repeat) {
           if (c === 'Space') e.preventDefault();
           return;
         }
-        if (app.paused && c !== 'Escape') return;
-        DrivingInput.direction(c, true);
+        if (app.paused) return;
+        if (app.mode === 'driving') DrivingInput.direction(c, true);
         if (c === 'Space') {
           e.preventDefault();
           if (!app.touch.action && !app.keys.space) PhysicsArena.handleSpaceDown();
@@ -4725,15 +4757,6 @@
           app.camMode = (app.camMode + 1) % 2;
           SoundStudio.playUiTick();
           syncHudActionPills();
-        }
-        if (c === 'Escape') {
-          if (e.repeat || dismissConfirm() || app.cityLoading) return;
-          if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
-          else if (app.mode === 'endingCredits') closeGrandEndingCreditsModal();
-          else if (!document.getElementById('optionsModal').classList.contains('hidden')) closeOptionsModal();
-          else if (app.mode === 'driving') openOptionsModal();
-          else if (app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam') finishHighlightReplayToPoster();
-          else if (app.mode === 'bossIntro') returnToEarthGlobe();
         }
       });
 
@@ -4853,17 +4876,10 @@
         const App = C.Plugins && C.Plugins.App;
         if (!App) return;
         App.addListener('backButton', () => {
-          if (dismissConfirm() || app.cityLoading) return;
-          if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
-          if (app.mode === 'endingCredits') { closeGrandEndingCreditsModal(); return; }
-          const opt = document.getElementById('optionsModal');
-          if (opt && !opt.classList.contains('hidden')) closeOptionsModal();
-          else if (app.mode === 'globe') {
-            if (app._backAt != null && performance.now() - app._backAt < 2000) { app._backAt = null; exitGame(); return; }
-            app._backAt = performance.now();
-            CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
-          }
-          else openOptionsModal();
+          if (handleGameBack()) { app._backAt = null; return; }
+          if (app._backAt != null && performance.now() - app._backAt < 2000) { app._backAt = null; exitGame(); return; }
+          app._backAt = performance.now();
+          CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
         });
         App.addListener('appStateChange', (st) => {
           if (!st.isActive) {
