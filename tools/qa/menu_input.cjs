@@ -78,3 +78,6 @@ test('first Android back within two seconds of startup does not quit', () => {
   g.back(); assert.ok(!g.app.quit);
   g.back(); assert.ok(g.app.quit);
 });
+
+// Exercise the same controls against the built app as well as the isolated handlers.
+require('./gameplay_input.cjs');
