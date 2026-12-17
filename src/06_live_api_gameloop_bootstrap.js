@@ -1999,7 +1999,8 @@
     function returnToEarthGlobe() {
       FinalDuel.cleanup();
       CityEvents.reset();
-      setTimeout(() => TourStory.onGlobe(), 1400);
+      const radioTour = currentTourId();
+      setTimeout(() => { if (radioTour === currentTourId()) TourStory.onGlobe(); }, 1400);
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();

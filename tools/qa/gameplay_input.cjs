@@ -78,6 +78,115 @@ function setup(store = new Map()) {
   return {app,physics,run,window,get,jump,back,esc};
 }
 
+// Radio queue: replay the actual persistence and timer callbacks with independent tabs.
+function radioFixture(d) {
+  d.run(`
+    app.lines = [];
+    const radioTimers = new Map();
+    let nextRadioTimer = 0;
+    setTimeout = fn => { const id = ++nextRadioTimer; radioTimers.set(id, fn); return id; };
+    clearTimeout = id => radioTimers.delete(id);
+    const flushRadio = () => {
+      const ids = [...radioTimers.keys()];
+      for (const id of ids) { const fn = radioTimers.get(id); if (fn) { radioTimers.delete(id); fn(); } }
+    };
+    TourStory.radio = (who, line) => app.lines.push(line);
+    HQVoice.say = silent;
+    app.mode = 'globe';
+    app.lang = 'en';
+  `);
+  return d;
+}
+function pendingRadio(d) { return JSON.parse(d.run('JSON.stringify(TourStory.queue)')); }
+
+test('two tabs append independent shard lines without replacing the waiting queue', () => {
+  const store = new Map(), a = radioFixture(setup(store)), b = radioFixture(setup(store));
+  a.run('TourStory._next()'); b.run('TourStory._next()');
+  a.run('TourStory.onShard(1)'); b.run('TourStory.onShard(2)');
+  const reopened = radioFixture(setup(store));
+  reopened.run('TourStory._next()');
+  assert.deepEqual(pendingRadio(reopened), [1, 2]);
+});
+
+test('two tabs consuming the same queue do not replay a consumed line or restore it on reload', () => {
+  const store = new Map(), a = radioFixture(setup(store)), b = radioFixture(setup(store));
+  a.run('TourStory.onShard(1); TourStory.onShard(2)');
+  b.run('TourStory._next()');
+  a.run('TourStory.onGlobe(); flushRadio()');
+  b.run('TourStory.onGlobe(); flushRadio()');
+  assert.equal(a.app.lines.length, 1);
+  assert.equal(b.app.lines.length, 1);
+  assert.notEqual(a.app.lines[0], b.app.lines[0]);
+  const reopened = radioFixture(setup(store));
+  assert.equal(reopened.run('TourStory._next()'), 0);
+});
+
+for (const source of ['onGlobe', 'onFlight', 'playNext', 'onShard']) {
+  test('old tab cannot consume or add radio lines after another tab resets: ' + source, () => {
+    const store = new Map(), a = radioFixture(setup(store)), b = radioFixture(setup(store));
+    a.run('TourStory.onShard(5)');
+    b.run('TourStory._next()');
+    if (source !== 'onShard') b.run('TourStory.' + source + '()');
+    a.run('resetProgressForNewGame(123); TourStory.onShard(1)');
+    if (source === 'onShard') b.run('TourStory.onShard(6)');
+    b.run('flushRadio()');
+    assert.equal(b.app.lines.length, 0);
+    const reopened = radioFixture(setup(store));
+    reopened.run('TourStory._next()');
+    assert.deepEqual(pendingRadio(reopened), [1]);
+  });
+}
+
+for (const source of ['onGlobe', 'onFlight', 'playNext']) {
+  test('pending ' + source + ' callback from previous tour cannot consume fresh tour lines', () => {
+    const d = radioFixture(setup());
+    d.run('TourStory.onShard(5); TourStory.' + source + '(); resetProgressForNewGame(123); TourStory.onShard(1); flushRadio()');
+    assert.equal(d.app.lines.length, 0);
+    d.run('TourStory._next()');
+    assert.deepEqual(pendingRadio(d), [1]);
+    d.run('TourStory.onGlobe(); flushRadio()');
+    assert.equal(d.app.lines.length, 1);
+  });
+}
+
+test('overlapping globe and flight triggers consume only one waiting radio line', () => {
+  const d = radioFixture(setup());
+  d.run('TourStory.onShard(1); TourStory.onShard(2); TourStory.onGlobe(); TourStory.onFlight(); flushRadio()');
+  assert.equal(d.app.lines.length, 1);
+  assert.deepEqual(pendingRadio(d), [2]);
+  d.run('TourStory.playNext(); flushRadio()');
+  assert.equal(d.app.lines.length, 2);
+  assert.deepEqual(pendingRadio(d), []);
+});
+
+test('radio line waits for a story scene to finish, including on the globe', () => {
+  const d = radioFixture(setup());
+  d.run('TourStory.onShard(1); TourStory.onGlobe(); Story.active = true; flushRadio()');
+  assert.equal(d.app.lines.length, 0);
+  assert.deepEqual(pendingRadio(d), [1]);
+  d.run('Story.active = false; TourStory.onGlobe(); flushRadio()');
+  assert.equal(d.app.lines.length, 1);
+});
+
+test('return-to-globe timer from previous tour does not schedule a new-tour radio delivery', () => {
+  const d = radioFixture(setup());
+  d.run(`
+    FinalDuel.cleanup = CityEvents.reset = StageFlow.abort = TrainingRun.abort = TimeUpFX.cancel =
+      ItemRoulette.reset = MountPick.cancel = BonusRunner.abort = WaterSplashFX.clear =
+      WaterAlert.reset = AutoAdvance.cancel = HQVoice.stop = renderCityChips =
+      syncRandomTourLockUI = refreshLobbyBestLabel = silent;
+    globeGroup = {}; cityWorldGroup = {}; playerRoot = {}; skyMesh = {}; scene = {};
+    app.activeCity = GLOBE_CITIES[0];
+    TourStory.onShard(5);
+    returnToEarthGlobe();
+    resetProgressForNewGame(123); TourStory.onShard(1);
+    flushRadio(); flushRadio();
+  `);
+  assert.equal(d.app.lines.length, 0);
+  d.run('TourStory._next()');
+  assert.deepEqual(pendingRadio(d), [1]);
+});
+
 for (const mode of ['stageClear','diving','timeUp','respawning','gpPodium','duelStandoff','endingTour','endingRecap']) {
   test('Android Back never opens a live driving menu during ' + mode, () => {
     const {app,back,get} = setup();
