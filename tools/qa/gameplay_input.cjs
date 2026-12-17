@@ -78,6 +78,138 @@ function setup(store = new Map()) {
   return {app,physics,run,window,get,jump,back,esc};
 }
 
+// MediaRecorder events are delivered asynchronously. Use independent recorder
+// instances and a transactional in-memory clip-store adapter to order them.
+function clipFixture(store = new Map(), db = new Map()) {
+  const d = setup(store);
+  d.app.clipDB = db;
+  d.run(`
+    app.captureStreams = []; app.recorders = [];
+    app.activeCity = GLOBE_CITIES[0]; app.runTour = currentTourId();
+    globalThis.Blob = class { constructor(chunks, opt) { this.size=chunks.reduce((n,c)=>n+c.size,0); this.parts=chunks.map(c=>c.label).join(','); this.type=opt.type; } };
+    globalThis.indexedDB = {};
+    globalThis.MediaRecorder = class {
+      static isTypeSupported() { return true; }
+      constructor(stream) { if (app.failRecorder) throw Error('recorder unavailable'); this.stream=stream; this.state='inactive'; app.recorders.push(this); }
+      start() { this.state='recording'; }
+      stop() { this.state='inactive'; }
+      data(label) { this.ondataavailable({data:{label,size:25000}}); }
+      end() { this.onstop(); }
+    };
+    renderer = {domElement:{captureStream() {
+      const stream = {stopped:false, getTracks(){return [{stop:()=>{stream.stopped=true;}}];}};
+      app.captureStreams.push(stream); return stream;
+    }}};
+    EndingTour.picks = () => GLOBE_CITIES.slice(0,2).map(city=>({city}));
+    WinClips._tx = async (mode, fn) => {
+      if (mode === 'readwrite' && app.blockNextWrite) {
+        app.blockNextWrite = false;
+        await new Promise(resolve => {app.releaseWrite=resolve;});
+      }
+      const queue = [], db = app.clipDB;
+      const st = {
+        get: key => {const rq={result:db.get(key)}; queue.push(()=>rq.onsuccess?.()); return rq;},
+        getAllKeys: () => ({result:[...db.keys()]}),
+        put: (value,key) => {db.set(key,value); return {result:key};},
+        delete: key => {db.delete(key);},
+        clear: () => {db.clear();},
+        openCursor: () => {
+          const rq={}, keys=[...db.keys()]; let i=0;
+          const advance=()=>{const key=keys[i++]; rq.result=key===undefined?null:{key,value:db.get(key),delete:()=>db.delete(key),continue:()=>queue.push(advance)}; rq.onsuccess?.();};
+          queue.push(advance); return rq;
+        }
+      };
+      const rq=fn(st);
+      for (let i=0;i<queue.length;i++) queue[i]();
+      return rq?.result;
+    };
+    const recStart = (i,left=20) => { app.activeCity=GLOBE_CITIES[i]; app.timeLeft=left; WinClips.start(); return app.recorders.at(-1); };
+  `);
+  return d;
+}
+const clipsSettled = async () => { for (let i=0;i<20;i++) await Promise.resolve(); };
+const clipCity = (d,i) => d.run('GLOBE_CITIES['+i+'].id');
+
+test('late recorder data and stop belong only to their original city, not the next recording', async () => {
+  const d=clipFixture(), a=d.run('recStart(0)'); d.run('WinClips.stop()');
+  const b=d.run('recStart(1)'); a.data('first'); a.end(); b.data('second'); d.run('WinClips.stop()'); b.end();
+  await clipsSettled();
+  assert.equal(d.app.clipDB.get(clipCity(d,0))?.blob.parts,'first');
+  assert.equal(d.app.clipDB.get(clipCity(d,1))?.blob.parts,'second');
+});
+
+test('an old recording error releases only its own tracks and cannot clear the next recorder', () => {
+  const d=clipFixture(), a=d.run('recStart(0)'); d.run('WinClips.stop()');
+  const b=d.run('recStart(1)'); a.onerror();
+  assert.equal(d.run('WinClips.rec'),b);
+  assert.equal(d.app.captureStreams[0].stopped,true);
+  assert.equal(d.app.captureStreams[1].stopped,false);
+});
+
+test('a MediaRecorder constructor failure does not leave the capture stream running', () => {
+  const d=clipFixture(); d.app.failRecorder=true; d.run('recStart(0)');
+  assert.equal(d.app.captureStreams[0].stopped,true);
+  assert.equal(d.run('WinClips.rec'),null);
+});
+
+for (const source of ['local','other tab']) {
+  test(source+' reset prevents a late recorder stop from restoring clips to the new tour', async () => {
+    const store=new Map(), d=clipFixture(store), a=d.run('recStart(0)');
+    a.data('old');
+    if(source==='local') d.run('resetProgressForNewGame(123)');
+    else store.set('globerun_newgame_at','123');
+    await clipsSettled();
+    d.run('WinClips.stop()'); a.end(); await clipsSettled();
+    assert.equal(d.app.clipDB.size,0);
+  });
+}
+
+test('reset stops an active recorder immediately', () => {
+  const d=clipFixture(), a=d.run('recStart(0)');
+  d.run('resetProgressForNewGame(123)');
+  assert.equal(a.state,'inactive');
+  assert.equal(d.run('WinClips.rec'),null);
+});
+
+test('a delayed old-tour clip transaction cannot write after the reset', async () => {
+  const d=clipFixture(), a=d.run('recStart(0)'); a.data('old');
+  d.app.blockNextWrite=true; d.run('WinClips.stop()'); a.end(); await clipsSettled();
+  assert.equal(typeof d.app.releaseWrite,'function');
+  d.run('resetProgressForNewGame(123)'); await clipsSettled();
+  d.app.releaseWrite(); await clipsSettled();
+  assert.equal(d.app.clipDB.size,0);
+});
+
+test('late reset cleanup preserves a new tour clip written while the cleanup waits', async () => {
+  const d=clipFixture(); d.app.blockNextWrite=true; d.run('resetProgressForNewGame(123)'); await clipsSettled();
+  const a=d.run('app.runTour=currentTourId(); recStart(0)'); a.data('fresh'); d.run('WinClips.stop()'); a.end();
+  await clipsSettled(); d.app.releaseWrite(); await clipsSettled();
+  assert.equal(d.app.clipDB.get(clipCity(d,0))?.blob.parts,'fresh');
+});
+
+for (const reverse of [false,true]) {
+  test('concurrent same-city clip writes keep the closer win (reverse='+reverse+')', async () => {
+    const store=new Map(), db=new Map(), a=clipFixture(store,db), b=clipFixture(store,db);
+    const close=a.run('recStart(0,1)'), easy=b.run('recStart(0,20)');
+    close.data('close'); easy.data('easy');
+    a.run('WinClips.stop()'); b.run('WinClips.stop()');
+    for (const rec of reverse?[easy,close]:[close,easy]) rec.end();
+    await clipsSettled();
+    assert.equal(db.get(clipCity(a,0))?.blob.parts,'close');
+  });
+}
+
+test('clip lookup rejects an explicitly tagged older tour even before cleanup completes', async () => {
+  const store=new Map([['globerun_newgame_at','123']]), d=clipFixture(store);
+  d.app.clipDB.set(clipCity(d,0),{blob:{size:25000},tour:0});
+  assert.equal(await d.run('WinClips.get(GLOBE_CITIES[0].id)'),null);
+});
+
+test('legacy current-tour clips remain playable', async () => {
+  const d=clipFixture(); d.app.clipDB.set(clipCity(d,0),{blob:{size:25000},left:2});
+  assert.ok(await d.run('WinClips.get(GLOBE_CITIES[0].id)'));
+});
+
 // Radio queue: replay the actual persistence and timer callbacks with independent tabs.
 function radioFixture(d) {
   d.run(`
