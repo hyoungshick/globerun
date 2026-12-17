@@ -743,3 +743,145 @@ for (const operation of ['upload','read','award']) {
     }
   });
 }
+
+// Exercise ending playback against deterministic reset and async callback ordering.
+function endingFlowFixture(store) {
+  const d = radioFixture(setup(store));
+  d.run(`
+    app.activeCity = GLOBE_CITIES[0]; app.returns = app.continues = 0;
+    app.endingTourId = currentTourId();
+    Journey.order = () => [GLOBE_CITIES[0]];
+    JourneyRecap.rows = () => [];
+    EndingTour.picks = () => [{city:GLOBE_CITIES[0], cap:'first'}];
+    WinClips.get = () => new Promise(() => {});
+    returnToEarthGlobe = () => { app.mode = 'globe'; app.returns++; };
+    const resumeEnding = () => app.continues++;
+    function endFlowReset(source) {
+      if (source === 'cloud') resetProgressForNewGame(123);
+      else localStorage.setItem('globerun_newgame_at', '123');
+      abandonStaleRun();
+    }
+  `);
+  return d;
+}
+for (const [mode, controller, overlay] of [
+  ['endingTour', 'EndingTour', 'endingTour'],
+  ['endingRecap', 'JourneyRecap', 'journeyRecap']
+]) {
+  for (const source of ['cloud', 'tab']) {
+    test(source + ' reset immediately cancels ' + mode + ' without running its continuation', () => {
+      const d = endingFlowFixture();
+      d.run(controller + '.play(resumeEnding)');
+      assert.equal(d.app.mode, mode);
+      assert.ok(!d.get(overlay).classList.contains('hidden'));
+      d.run('endFlowReset("' + source + '"); flushRadio(); flushRadio()');
+      assert.equal(d.app.mode, 'globe');
+      assert.ok(d.get(overlay).classList.contains('hidden'));
+      assert.equal(d.app.continues, 0);
+      assert.equal(d.app.returns, 1);
+    });
+  }
+  test('same-tour sync does not dismiss ' + mode, () => {
+    const d = endingFlowFixture();
+    d.run(controller + '.play(resumeEnding); abandonStaleRun()');
+    assert.equal(d.app.mode, mode);
+    assert.ok(!d.get(overlay).classList.contains('hidden'));
+  });
+}
+
+test('an earlier ending fade cannot hide a restarted ending or call its old continuation', () => {
+  const d = endingFlowFixture();
+  d.run('EndingTour.play(resumeEnding); EndingTour.finish(); EndingTour.play(resumeEnding); flushRadio()');
+  assert.equal(d.app.mode, 'endingTour');
+  assert.ok(!d.get('endingTour').classList.contains('hidden'));
+  assert.equal(d.app.continues, 0);
+});
+
+test('old clip lookup cannot start a city build after another ending begins at the same index', async () => {
+  const d = endingFlowFixture();
+  d.run(`
+    app.builds = 0;
+    WinClips.get = () => new Promise(resolve => { app.readyClip = resolve; });
+    buildCityOpenWorld = () => { app.builds++; return new Promise(() => {}); };
+    FinalDuel.cleanup = CityEvents.reset = StageFlow.abort = BonusRunner.abort =
+      syncLiveCityWeatherAndTime = pickMount = silent;
+    EndingTour.play(resumeEnding); flushRadio();
+  `);
+  await Promise.resolve();
+  const old = d.app.readyClip;
+  assert.equal(typeof old, 'function');
+  d.run('EndingTour.finish(); EndingTour.play(resumeEnding)');
+  old(null);
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(d.app.builds, 0);
+});
+
+test('a pending ending build loses permission to change the world after skip', async () => {
+  const d = endingFlowFixture();
+  d.run(`
+    WinClips.get = async () => null;
+    buildCityOpenWorld = (city, alive) => { app.buildAllowed = alive || (() => true); return new Promise(() => {}); };
+    FinalDuel.cleanup = CityEvents.reset = StageFlow.abort = BonusRunner.abort =
+      syncLiveCityWeatherAndTime = pickMount = silent;
+    EndingTour.play(resumeEnding); flushRadio();
+  `);
+  for (let i=0; i<5; i++) await Promise.resolve();
+  assert.equal(typeof d.app.buildAllowed, 'function');
+  assert.equal(d.app.buildAllowed(), true);
+  d.run('EndingTour.finish()');
+  assert.equal(d.app.buildAllowed(), false);
+});
+
+test('skipping a playing ending clip releases its video and URL before the recap', () => {
+  const d = endingFlowFixture();
+  d.run(`
+    globalThis.URL = {createObjectURL: () => 'blob:old', revokeObjectURL: () => {app.revoked = true;}};
+    EndingTour.play(resumeEnding);
+    const el = EndingTour._el(), video = el.querySelector('video');
+    video.play = () => Promise.resolve(); video.pause = silent;
+    video.removeAttribute = () => { video.src = ''; }; video.load = silent;
+    EndingTour._playClip({blob:{}}, el, EndingTour.i, 1000);
+    video.onplaying();
+    flushRadio();
+    EndingTour.finish();
+  `);
+  assert.equal(d.app.revoked, true);
+  assert.equal(d.run('video.src'), '');
+});
+
+test('cancelled recap button cannot advance a new ending', () => {
+  const d = endingFlowFixture();
+  d.run('JourneyRecap.play(resumeEnding); endFlowReset("tab")');
+  d.get('journeyRecap').querySelector('.jr-go').click();
+  assert.equal(d.app.continues, 0);
+});
+
+// Execute the real world-construction prefix through the async map and model
+// loads. Stop at the geometry-population boundary to avoid rendering a city.
+for (const cancelled of ['before', 'during']) {
+  test('ending world build cancelled ' + cancelled + ' loading never populates the shared world', async () => {
+    let alive = cancelled === 'during', ready;
+    const app = {starts:0}, banner = element();
+    const ctx = vm.createContext({
+      THREE: require(path.join(root, 'vendor/three.min.js')),
+      Tex:{}, cityWorldGroup:new (require(path.join(root, 'vendor/three.min.js')).Group)(),
+      app, world:{}, mapRotRad:0, InstanceMirror:{reset(){app.starts++;}},
+      PhysicsArena:{resetCityPhysics(){}}, LiveAtmosphere:{resetCity(){}},
+      disposeCityObjects(){}, getEffectiveCityAttractions:()=>[], getEffectiveBossSpec:()=>({}),
+      buildDistantHorizonPanorama(){}, document:{getElementById:()=>banner},
+      MonsterModelVault:{keepOnly(){}, ensureMany:async()=>{}},
+      fetchRealOsmOpenWorld:()=>new Promise(resolve=>{ready=resolve;}),
+      valid:()=>alive
+    });
+    const fn = section('async function buildCityOpenWorld(', 'let rawNodes =');
+    const result = vm.runInContext(fn + 'app.populated = true; }\n buildCityOpenWorld({id:"test"}, valid)', ctx);
+    if (cancelled === 'during') {
+      assert.equal(app.starts, 1);
+      alive = false;
+      ready(null);
+    } else if (ready) ready(null);
+    await result;
+    assert.equal(app.starts, cancelled === 'before' ? 0 : 1);
+    assert.ok(!app.populated);
+  });
+}
