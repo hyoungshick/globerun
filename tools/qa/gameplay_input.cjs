@@ -225,6 +225,18 @@ test('a same-tour sync leaves an active difficulty choice usable', async () => {
   assert.equal(d.app.starts, 1);
 });
 
+test('Android Back cannot arm quit during the opening freeze', async () => {
+  const d = openingLobby();
+  await d.run("GameMode.set('normal'); TrainingRun.launchFromLobby()");
+  assert.equal(d.run('FreezeCine.active'), true);
+  d.back();
+  assert.ok(d.app._backAt == null);
+  d.back();
+  assert.ok(d.app._backAt == null);
+  d.run('FreezeCine.finish()');
+  assert.equal(d.app.starts, 1);
+});
+
 test('cloud reset during the opening freeze returns to the lobby without starting a city', async () => {
   const d = openingLobby();
   await d.run("GameMode.set('normal'); TrainingRun.launchFromLobby()");
