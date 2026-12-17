@@ -17960,8 +17960,13 @@
         if (ring) ring.classList.add('hidden');
       },
       go() {
-        const c = this.target;
+        const target = this.target;
         this.cancel();
+        if (!target) return;
+        if (staleRun()) { abandonStaleRun(); return; }
+        if (!refreshStoredTourProgress()) return;
+        // Progress can have changed while the result card's timer ran.
+        const c = app.lastRunWon ? nextStopAfterWin() : (pendingSpecialCity() || ensureLockedRandomRegion());
         if (!c) return;
         document.getElementById('stageFinishModal').classList.add('hidden');
         StageTransit.begin(app.activeCity, c);
@@ -18346,7 +18351,7 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
-        if (app.cityLoading) return;   // START again while a city loads does nothing
+        if (app.cityLoading || !refreshLocalLobbyProgress()) return;   // no new run from an outdated tour
         app.cityDriveNext = null;
         // The Titan escape blocks the tour (and the final) until it is cleared.
         const must = SpecialStages.mandatory();
@@ -22180,14 +22185,16 @@
       _load() { if (!this.seenMap) this.seenMap = this.snapshot(); },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
       // New game: forget the scenes in memory too, or the next cloud save would send them back.
+      cancel() {
+        if (!this.active) return;
+        this.active = false; this.done = null;
+        clearTimeout(this._timer); this._stopVoice();
+        const el = document.getElementById('storyPlayer');
+        if (el) el.classList.add('hidden');
+      },
       reset() {
-        // A cloud reset can arrive mid-scene. Do not launch the old stage or mark it seen.
-        if (this.active) {
-          this.active = false; this.done = null;
-          clearTimeout(this._timer); this._stopVoice();
-          const el = document.getElementById('storyPlayer');
-          if (el) el.classList.add('hidden');
-        }
+        // Do not launch the old stage or mark the scene seen.
+        this.cancel();
         this.seenMap = {};
         try { localStorage.removeItem(this.KEY); } catch (e) {}
       },
@@ -22274,6 +22281,7 @@
 
       end() {
         if (!this.active) return;
+        if (CloudSave.staleTab()) { this.cancel(); return; }
         this.active = false;
         this._mark(this.scene);   // seen once it ends or is skipped; closing the game half-way shows it again
         clearTimeout(this._timer); this._stopVoice();
@@ -27443,6 +27451,16 @@
       }
     }
 
+    // Reconcile saved same-tour progress before decisions that depend on other
+    // tabs' wins. Never import a new tour into a run pinned to the old one.
+    function refreshStoredTourProgress() {
+      if (CloudSave.staleTab()) return false;
+      if (!app.cityStars) app.cityStars = {};
+      mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
+      SpecialStages.state = SpecialStages.snapshot();
+      return true;
+    }
+
     function savePbRecords(fromCloud) {
       if (!fromCloud && typeof CloudSave !== 'undefined') CloudSave.markDirty();
       try {
@@ -27465,12 +27483,14 @@
     function currentTourId() {
       return (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null) ? CloudSave.newGameAt : (parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0);
     }
-    function staleRun() { return app.runTour != null && app.runTour !== currentTourId(); }
+    function staleRun() {
+      return app.runTour != null && (app.runTour !== currentTourId() || CloudSave._localNewGame() > app.runTour);
+    }
     const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'gpIntro', 'gpPodium', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
     function abandonStaleRun() {
       // Cloud cleanup runs on a later tick. A fresh run may already have started.
-      if (app.mode === 'endingCredits' && app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
-      if (app.mode === 'endingStory' && app.endingTourId !== currentTourId()) { returnFromOldTour(); return; }
+      if (app.mode === 'endingCredits' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { closeGrandEndingCreditsModal(); return; }
+      if (app.mode === 'endingStory' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { returnFromOldTour(); return; }
       if (!staleRun() || app.cityLoading) return;
       if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
       if (RUN_MODES.includes(app.mode) || BonusRunner.active) returnFromOldTour();
@@ -28228,7 +28248,7 @@
       // Replays from the passport may have no active race, so track the ending separately.
       const tourId = app.endingTourId = currentTourId();
       const sameTour = fn => () => {
-        if (tourId !== currentTourId()) { returnFromOldTour(); return; }
+        if (tourId !== currentTourId() || CloudSave.staleTab()) { returnFromOldTour(); return; }
         fn();
       };
       const credits = sameTour(() => {
@@ -28530,6 +28550,7 @@
       SoundStudio.playVoiceOrBoost(app.mountId);
       app.lastRunWon = true;
 
+      refreshStoredTourProgress();
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
       if (!wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial) {
         const nShard = countClearedWorldRegions() + 1;
@@ -28926,6 +28947,7 @@
     // it is waiting, otherwise the random city picked for this win. The result card, the auto-flight
     // and the continue button all ask here, so they agree (BUG-09).
     function nextStopAfterWin() {
+      refreshStoredTourProgress();
       return SpecialStages.pickNext() || pendingSpecialCity() || ensureLockedRandomRegion();
     }
 
@@ -28935,6 +28957,24 @@
       if (must) return must;
       if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) return FINAL_CITY;
       return null;
+    }
+
+    // Match the cloud-merge lobby rules when progress instead arrives through
+    // browser storage. Do not redirect a city build or an in-progress race.
+    function refreshLocalLobbyProgress() {
+      if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress()) return false;
+      const pending = pendingSpecialCity(), selected = app.activeCity;
+      const replay = pending === FINAL_CITY && GLOBE_CITIES.includes(selected)
+        && app._replayPick === selected.id;
+      if (pending && !replay && selected !== pending) focusGlobeOnCity(pending, false, true);
+      else if (!pending && (selected === BONUS_CITY || (selected === FINAL_CITY && countClearedWorldRegions() < GLOBE_CITIES.length))) {
+        focusGlobeOnCity(firstOpenCity(), false, true);
+      }
+      else syncDriveBtn();
+      syncWorldTourProgressUI();
+      renderCityChips();
+      refreshLobbyBestLabel();
+      return true;
     }
 
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
@@ -29130,13 +29170,14 @@
       if (btn) btn.classList.toggle('hidden', !canCityDrive(app.activeCity));
     }
     function startCityDrive() {
-      if (app.cityLoading || !canCityDrive(app.activeCity)) return;
+      if (app.cityLoading || !refreshStoredTourProgress() || !canCityDrive(app.activeCity)) return;
       app.cityDriveNext = app.activeCity.id;
       return launchDiveIntoCity();
     }
 
     function launchDiveIntoCity() {
       if (cityLoadRun) return cityLoadRun;
+      if (CloudSave.staleTab()) return;
       const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn', 'lobbyDriveBtn'].map(id => document.getElementById(id)).filter(Boolean);
       app.cityLoading = true;
       buttons.forEach(btn => { btn.disabled = true; });
@@ -29324,6 +29365,7 @@
       document.getElementById('drivingHud').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
       document.getElementById('globeLobbyUI').classList.remove('hidden');
+      refreshStoredTourProgress();
       if (pendingSpecialCity()) {
         focusGlobeOnCity(pendingSpecialCity(), false, true);
       } else if (isRandomTourLocked()) {
@@ -32262,6 +32304,15 @@
           } else if (SoundStudio.ctx && !SoundStudio.muted) SoundStudio.ctx.resume().catch(() => {});
         });
       })();
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === 'globerun_newgame_at' && CloudSave.staleTab()) {
+          Story.cancel(); GameMode.dismissPicker(); FreezeCine.cancel();
+          abandonStaleRun();
+          return;
+        }
+        if (['globerun_cleared_v7', 'globerun_stars_v1', SpecialStages.KEY].includes(e.key)) refreshLocalLobbyProgress();
+      });
 
       TitleIntro.begin();
       Trophies.catchUp();
