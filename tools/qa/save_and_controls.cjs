@@ -215,6 +215,42 @@ test('15 cities merged from two devices still need the Titan escape before the f
   assert.equal(c.special.pickNext(), c.run('FINAL_CITY'));
 });
 
+// Sample the same trajectory at different frame rates using the live pickup logic.
+function ringPass(points, dt = 0.05) {
+  const app = { boostGauge: 0, timeLeft: 15, lang: 'en' };
+  const rush = vm.runInNewContext(section(src('05i_special_stages'), 'const RingRush =', 'const BonusEscape =') + '\nRingRush', {
+    app, performance, BonusRunner: { setHud() {} }
+  });
+  rush.goal = 30; rush.total = 40;
+  rush.rings = [{ x: 0, z: 0, y: 3.25, nx: 0, nz: 1, side: null, spin: 0,
+    mesh: { rotation: {}, position: {}, visible: false } }];
+  rush._pickupFx = () => {};
+  for (const [x, z, y = 0] of points) {
+    Object.assign(app, {px:x, pz:z, py:y});
+    rush.update(dt, true);
+  }
+  return [rush.got, app.boostGauge];
+}
+
+test('Ring Rush credits a crossing between frames at the same reach as a slow pass', () => {
+  const smooth = ringPass([[3.5,-1.5], [3.5,-0.5], [3.5,0.5], [3.5,1.5]], 1 / 60);
+  assert.deepEqual(smooth, [1, 3]);
+  assert.deepEqual(ringPass([[3.5,-1.5], [3.5,1.5]]), smooth);
+  assert.deepEqual(ringPass([[3.5,1.5], [3.5,-1.5], [3.5,1.5]]), smooth);
+});
+
+test('Ring Rush credits a close pass when the first departing frame is out of reach', () => {
+  assert.deepEqual(ringPass([[-2,3.5], [-0.5,3.5], [2,3.5]]), [1, 3]);
+});
+
+test('Ring Rush keeps the horizontal and vertical limits and ignores approaches', () => {
+  assert.deepEqual(ringPass([[3.8,-1.5], [3.8,1.5]]), [0, 0]);
+  assert.deepEqual(ringPass([[0,-1], [0,1]], 1 / 30), [1, 3]);
+  assert.deepEqual(ringPass([[0,-1,6], [0,1,6]]), [0, 0]);
+  assert.deepEqual(ringPass([[0,-4], [0,-1]]), [0, 0]);
+  assert.deepEqual(ringPass([[0,-1], [0,10], [0,1]]), [0, 0]);
+});
+
 // Defer the real transition's world build to exercise taps, failures and cloud
 // resets at the point where the renderer would be waiting for map data.
 function transitionDevice() {
