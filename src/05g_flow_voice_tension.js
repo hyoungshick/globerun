@@ -777,8 +777,12 @@
         if (ring) ring.classList.add('hidden');
       },
       go() {
-        const c = this.target;
+        const target = this.target;
         this.cancel();
+        if (!target || !refreshStoredTourProgress()) return;
+        if (staleRun()) { abandonStaleRun(); return; }
+        // Progress can have changed while the result card's timer ran.
+        const c = app.lastRunWon ? nextStopAfterWin() : (pendingSpecialCity() || ensureLockedRandomRegion());
         if (!c) return;
         document.getElementById('stageFinishModal').classList.add('hidden');
         StageTransit.begin(app.activeCity, c);
@@ -1163,7 +1167,7 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
-        if (app.cityLoading) return;   // START again while a city loads does nothing
+        if (app.cityLoading || !refreshLocalLobbyProgress()) return;   // no new run from an outdated tour
         app.cityDriveNext = null;
         // The Titan escape blocks the tour (and the final) until it is cleared.
         const must = SpecialStages.mandatory();
