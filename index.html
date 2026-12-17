@@ -17960,9 +17960,15 @@
         if (ring) ring.classList.add('hidden');
       },
       go() {
-        const c = this.target;
+        const target = this.target;
         this.cancel();
-        if (!c) return;
+        if (!target) return;
+        if (staleRun()) { abandonStaleRun(); return; }
+        if (!refreshStoredTourProgress()) return;
+        // Progress can have changed while the result card's timer ran.
+        const c = app.lastRunWon ? nextStopAfterWin() : (pendingSpecialCity() || ensureLockedRandomRegion());
+        // Like start(): never fly from a city to itself; NEXT on the card still works.
+        if (!c || c === app.activeCity) return;
         document.getElementById('stageFinishModal').classList.add('hidden');
         StageTransit.begin(app.activeCity, c);
       },
@@ -18346,7 +18352,7 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
-        if (app.cityLoading) return;   // START again while a city loads does nothing
+        if (app.cityLoading || !refreshLocalLobbyProgress()) return;   // no new run from an outdated tour
         app.cityDriveNext = null;
         // The Titan escape blocks the tour (and the final) until it is cleared.
         const must = SpecialStages.mandatory();
@@ -18979,10 +18985,10 @@
           cleared, stars,
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.snapshot() : {},
           parts: (typeof Parts !== 'undefined') ? Parts.snapshot() : {},
-          mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
+          mode: (typeof GameMode !== 'undefined') ? GameMode.snapshot() : {},
           records,
-          trophies: (typeof Trophies !== 'undefined') ? (Trophies.load(), Trophies.got) : {},
-          journey: (typeof Journey !== 'undefined') ? Journey.load() : null,
+          trophies: (typeof Trophies !== 'undefined') ? Trophies.snapshot() : {},
+          journey: (typeof Journey !== 'undefined') ? Journey.snapshot(undefined, false) : null,
           story: (typeof Story !== 'undefined') ? Story.snapshot() : {},
           lockedNext: app.lockedNextCityId || null,
           training,
@@ -19004,6 +19010,7 @@
       // recheck the revision before committing. Legacy documents start at revision 0.
       async _commit(session) {
         if (this.staleTab()) throw new Error('stale_tab');
+        if (typeof Journey !== 'undefined') Journey.flushPending();
         const { fsM, db } = this.fb;
         const ref = fsM.doc(db, 'players', this.user.uid);
         for (let attempt = 0; attempt < 5; attempt++) {
@@ -21841,20 +21848,33 @@
         } catch (e) {}
         if (!this.MODES[this.state.id]) this.state.id = 'normal';
       },
+      // City progress can come from another tab. Keep its difficulty record too,
+      // without changing a live race when Firestore retries an upload.
+      snapshot(remote) {
+        const s = { ...this.state, cleared: { ...this.state.cleared } };
+        let local;
+        try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
+        for (const o of [local, remote]) {
+          if (!o) continue;
+          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k] || 0, o.cleared?.[k] || 0);
+          // Only the lifetime clear counts span different tours.
+          if (o === local && CloudSave.newGameAt !== CloudSave._localNewGame()) continue;
+          if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; }
+          if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
+          if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
+        }
+        return s;
+      },
       save() {
+        this.state = this.snapshot();
         CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       // Cloud merge: clear marks never go down; a tour picked on another device carries its choice over.
       merge(o) {
         if (!o) return;
-        const s = this.state, oc = o.cleared || {};
-        this.ORDER.forEach((k) => { s.cleared[k] = Math.max(s.cleared[k] || 0, oc[k] || 0); });
-        if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; s.tourMin = o.tourMin || null; }
-        // The tour's mark is its lowest difficulty on any device (BUG-08).
-        if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
-        if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
-        CloudSave.storeTour(this.KEY, s);
+        this.state = this.snapshot(o);
+        CloudSave.storeTour(this.KEY, this.state);
         this.syncUI();
       },
 
@@ -21887,12 +21907,15 @@
       // ---- clear record -----------------------------------------------------------------------
       // A win on a lower difficulty than before lowers the tour's mark.
       noteWin() {
+        // The trophy check reads tourMin even if this tab's difficulty hasn't changed.
+        this.state = this.snapshot();
         const s = this.state;
         if (s.tourMin === null || this.rank(s.id) < this.rank(s.tourMin)) { s.tourMin = s.id; this.save(); }
       },
       // The final battle is won: the tour counts as cleared on its lowest difficulty.
       onTourCleared() {
         this.noteWin();
+        if (this.lastClear) return this.lastClear;
         const k = this.state.tourMin || this.state.id;
         this.state.cleared[k] = (this.state.cleared[k] || 0) + 1;
         this.state.lastClear = k;   // kept, so a resumed or replayed ending names it too
@@ -21900,7 +21923,12 @@
         return k;
       },
       // A new tour asks again; clear marks stay.
-      newGame() { this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null; CloudSave.storeTour(this.KEY, this.state); this.syncUI(); },
+      newGame() {
+        this.state.cleared = this.snapshot().cleared;
+        this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null;
+        CloudSave.storeTour(this.KEY, this.state);
+        this.syncUI();
+      },
       // Line for the ending card.
       endingLine() {
         const k = this.lastClear, en = app.lang === 'en';
@@ -22158,14 +22186,16 @@
       _load() { if (!this.seenMap) this.seenMap = this.snapshot(); },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
       // New game: forget the scenes in memory too, or the next cloud save would send them back.
+      cancel() {
+        if (!this.active) return;
+        this.active = false; this.done = null;
+        clearTimeout(this._timer); this._stopVoice();
+        const el = document.getElementById('storyPlayer');
+        if (el) el.classList.add('hidden');
+      },
       reset() {
-        // A cloud reset can arrive mid-scene. Do not launch the old stage or mark it seen.
-        if (this.active) {
-          this.active = false; this.done = null;
-          clearTimeout(this._timer); this._stopVoice();
-          const el = document.getElementById('storyPlayer');
-          if (el) el.classList.add('hidden');
-        }
+        // Do not launch the old stage or mark the scene seen.
+        this.cancel();
         this.seenMap = {};
         try { localStorage.removeItem(this.KEY); } catch (e) {}
       },
@@ -22252,6 +22282,7 @@
 
       end() {
         if (!this.active) return;
+        if (CloudSave.staleTab()) { this.cancel(); return; }
         this.active = false;
         this._mark(this.scene);   // seen once it ends or is skipped; closing the game half-way shows it again
         clearTimeout(this._timer); this._stopVoice();
@@ -26067,29 +26098,56 @@
     // =====================================================================================
     const Journey = {
       KEY: 'globerun_journey_v1', s: null, _last: 0, _dirty: 0,
+      _pending: { rams: 0, sec: 0, ride: {} },
       _blank() { return { order: [], mounts: {}, ride: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
-      load() {
-        if (this.s) return this.s;
-        try { this.s = Object.assign(this._blank(), JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}); } catch (e) { this.s = this._blank(); }
-        return this.s;
+      _stored() {
+        // Tour logs are scoped to the pinned tour, unlike lifetime trophies.
+        if (CloudSave.newGameAt != null && CloudSave.newGameAt !== CloudSave._localNewGame()) return null;
+        try { return JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) { return null; }
       },
-      save(quiet) { CloudSave.storeTour(this.KEY, this.s); this._dirty = 0; if (!quiet && typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
-      // Cloud merge (BUG-07): the order this device knows comes first, the other device's extra
-      // cities follow; counts take the larger value, the closest win the smaller margin.
+      // Use the persisted order and last-used mounts first. Keep the existing
+      // max-count / closest-win merge policy for independent devices.
+      snapshot(remote, includePending = true) {
+        const s = this._blank();
+        const include = o => {
+          if (!o || typeof o !== 'object') return;
+          (o.order || []).forEach((id) => { if (!s.order.includes(id)) s.order.push(id); });
+          ['mounts', 'ride', 'losses'].forEach((k) => { Object.keys(o[k] || {}).forEach((id) => { s[k][id] = Math.max(s[k][id] || 0, o[k][id] || 0); }); });
+          Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
+          if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { ...o.clutch };
+          s.rams = Math.max(s.rams, o.rams || 0); s.sec = Math.max(s.sec, o.sec || 0);
+        };
+        include(this._stored());
+        include(this.s);
+        if (includePending) {
+          // Buffer local activity as deltas so the other tab's quiet save
+          // cannot swallow rams or seconds accumulated in this tab.
+          const p = this._pending;
+          s.rams += p.rams; s.sec += p.sec;
+          Object.keys(p.ride).forEach(id => { s.ride[id] = (s.ride[id] || 0) + p.ride[id]; });
+        }
+        include(remote);
+        return s;
+      },
+      // The recap and cloud upload read an independent copy. Avoid storage
+      // reads on the per-frame clock and ram paths.
+      load() { return this.snapshot(); },
+      save(quiet, s = this.snapshot()) {
+        this.s = s; CloudSave.storeTour(this.KEY, s); this._dirty = 0;
+        this._pending = { rams: 0, sec: 0, ride: {} };
+        if (!quiet) CloudSave.markDirty();
+      },
+      // Commit pending counters to the shared local cache before a cloud
+      // transaction starts, never inside its potentially repeated callback.
+      flushPending() { if (this._dirty) this.save(true); },
       merge(o) {
         if (!o || typeof o !== 'object') return;
-        const s = this.load();
-        (o.order || []).forEach((id) => { if (!s.order.includes(id)) s.order.push(id); });
-        ['mounts', 'ride', 'losses'].forEach((k) => { s[k] = s[k] || {}; Object.keys(o[k] || {}).forEach((id) => { s[k][id] = Math.max(s[k][id] || 0, o[k][id] || 0); }); });
-        s.rides = s.rides || {}; Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
-        if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = o.clutch;
-        s.rams = Math.max(s.rams || 0, o.rams || 0); s.sec = Math.max(s.sec || 0, o.sec || 0);
-        CloudSave.storeTour(this.KEY, s);
+        this.save(true, this.snapshot(o));
       },
-      reset() { this.s = this._blank(); this.save(); },
+      reset() { this._last = 0; this.save(false, this._blank()); },
       won(city, already) {
-        const s = this.load();
         if (!city || city.isTutorial) return;
+        const s = this.snapshot();
         s.mounts[app.mountId] = (s.mounts[app.mountId] || 0) + 1;
         if (!already && !city.isBonus && !city.isFinal && !s.order.includes(city.id)) s.order.push(city.id);
         if (!city.isBonus && !city.isFinal) {
@@ -26097,16 +26155,16 @@
           const left = Math.max(0, app.timeLeft || 0);       // the closest win of the tour
           if (!s.clutch || left < s.clutch.left) s.clutch = { id: city.id, left: Math.round(left * 10) / 10 };
         }
-        this.save();
+        this.save(false, s);
       },
-      lost(id) { const s = this.load(); if (!id) return; s.losses[id] = (s.losses[id] || 0) + 1; this.save(); },
-      ram() { this.load().rams++; this._dirty++; },
+      lost(id) { if (!id) return; const s = this.snapshot(); s.losses[id] = (s.losses[id] || 0) + 1; this.save(false, s); },
+      ram() { this._pending.rams++; this._dirty++; },
       // Time on the road, counted while a stage is being driven.
       tick() {
         const now = performance.now(), dt = this._last ? Math.min(1, (now - this._last) / 1000) : 0;
         this._last = now;
         if (app.mode !== 'driving' || app.paused) return;
-        const s = this.load(); s.sec += dt;
+        const s = this._pending; s.sec += dt;
         s.ride = s.ride || {}; s.ride[app.mountId] = (s.ride[app.mountId] || 0) + dt;   // time on each ride
         if (++this._dirty > 600) this.save(true);   // the clock alone does not wake a cloud write
       },
@@ -26920,13 +26978,17 @@
         { id: 'garage', icon: '🔧', ko: '풀 튜닝', en: 'Fully Tuned', dko: '엔진, 장갑, 램을 모두 끝까지 강화해요', den: 'Max out engine, armor and ram' }
       ],
 
-      load() {
-        if (this.got) return;
-        try { this.got = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.got = {}; }
+      snapshot() {
+        const got = { ...this.got };
+        try {
+          const local = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {};
+          this.LIST.forEach((t) => { if (local[t.id] && !got[t.id]) got[t.id] = local[t.id]; });
+        } catch (e) {}
+        return got;
       },
+      load() { this.got = this.snapshot(); },
       _save() {
-        // Another tab may have earned permanent trophies since this tab loaded.
-        try { this._include(JSON.parse(localStorage.getItem(this.KEY) || '{}')); } catch (e) {}
+        this.load();
         try { localStorage.setItem(this.KEY, JSON.stringify(this.got)); } catch (e) {}
       },
       has(id) { this.load(); return !!this.got[id]; },
@@ -27390,6 +27452,16 @@
       }
     }
 
+    // Reconcile saved same-tour progress before decisions that depend on other
+    // tabs' wins. Never import a new tour into a run pinned to the old one.
+    function refreshStoredTourProgress() {
+      if (CloudSave.staleTab()) return false;
+      if (!app.cityStars) app.cityStars = {};
+      mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
+      SpecialStages.state = SpecialStages.snapshot();
+      return true;
+    }
+
     function savePbRecords(fromCloud) {
       if (!fromCloud && typeof CloudSave !== 'undefined') CloudSave.markDirty();
       try {
@@ -27412,12 +27484,14 @@
     function currentTourId() {
       return (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null) ? CloudSave.newGameAt : (parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0);
     }
-    function staleRun() { return app.runTour != null && app.runTour !== currentTourId(); }
+    function staleRun() {
+      return app.runTour != null && (app.runTour !== currentTourId() || CloudSave._localNewGame() > app.runTour);
+    }
     const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'gpIntro', 'gpPodium', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
     function abandonStaleRun() {
       // Cloud cleanup runs on a later tick. A fresh run may already have started.
-      if (app.mode === 'endingCredits' && app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
-      if (app.mode === 'endingStory' && app.endingTourId !== currentTourId()) { returnFromOldTour(); return; }
+      if (app.mode === 'endingCredits' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { closeGrandEndingCreditsModal(); return; }
+      if (app.mode === 'endingStory' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { returnFromOldTour(); return; }
       if (!staleRun() || app.cityLoading) return;
       if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
       if (RUN_MODES.includes(app.mode) || BonusRunner.active) returnFromOldTour();
@@ -28175,7 +28249,7 @@
       // Replays from the passport may have no active race, so track the ending separately.
       const tourId = app.endingTourId = currentTourId();
       const sameTour = fn => () => {
-        if (tourId !== currentTourId()) { returnFromOldTour(); return; }
+        if (tourId !== currentTourId() || CloudSave.staleTab()) { returnFromOldTour(); return; }
         fn();
       };
       const credits = sameTour(() => {
@@ -28477,6 +28551,7 @@
       SoundStudio.playVoiceOrBoost(app.mountId);
       app.lastRunWon = true;
 
+      refreshStoredTourProgress();
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
       if (!wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial) {
         const nShard = countClearedWorldRegions() + 1;
@@ -28873,6 +28948,7 @@
     // it is waiting, otherwise the random city picked for this win. The result card, the auto-flight
     // and the continue button all ask here, so they agree (BUG-09).
     function nextStopAfterWin() {
+      refreshStoredTourProgress();
       return SpecialStages.pickNext() || pendingSpecialCity() || ensureLockedRandomRegion();
     }
 
@@ -28882,6 +28958,24 @@
       if (must) return must;
       if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) return FINAL_CITY;
       return null;
+    }
+
+    // Match the cloud-merge lobby rules when progress instead arrives through
+    // browser storage. Do not redirect a city build or an in-progress race.
+    function refreshLocalLobbyProgress() {
+      if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress()) return false;
+      const pending = pendingSpecialCity(), selected = app.activeCity;
+      const replay = pending === FINAL_CITY && GLOBE_CITIES.includes(selected)
+        && app._replayPick === selected.id;
+      if (pending && !replay && selected !== pending) focusGlobeOnCity(pending, false, true);
+      else if (!pending && (selected === BONUS_CITY || (selected === FINAL_CITY && countClearedWorldRegions() < GLOBE_CITIES.length))) {
+        focusGlobeOnCity(firstOpenCity(), false, true);
+      }
+      else syncDriveBtn();
+      syncWorldTourProgressUI();
+      renderCityChips();
+      refreshLobbyBestLabel();
+      return true;
     }
 
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
@@ -29077,13 +29171,14 @@
       if (btn) btn.classList.toggle('hidden', !canCityDrive(app.activeCity));
     }
     function startCityDrive() {
-      if (app.cityLoading || !canCityDrive(app.activeCity)) return;
+      if (app.cityLoading || !refreshStoredTourProgress() || !canCityDrive(app.activeCity)) return;
       app.cityDriveNext = app.activeCity.id;
       return launchDiveIntoCity();
     }
 
     function launchDiveIntoCity() {
       if (cityLoadRun) return cityLoadRun;
+      if (CloudSave.staleTab()) return;
       const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn', 'lobbyDriveBtn'].map(id => document.getElementById(id)).filter(Boolean);
       app.cityLoading = true;
       buttons.forEach(btn => { btn.disabled = true; });
@@ -29271,6 +29366,7 @@
       document.getElementById('drivingHud').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
       document.getElementById('globeLobbyUI').classList.remove('hidden');
+      refreshStoredTourProgress();
       if (pendingSpecialCity()) {
         focusGlobeOnCity(pendingSpecialCity(), false, true);
       } else if (isRandomTourLocked()) {
@@ -32209,6 +32305,15 @@
           } else if (SoundStudio.ctx && !SoundStudio.muted) SoundStudio.ctx.resume().catch(() => {});
         });
       })();
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === 'globerun_newgame_at' && CloudSave.staleTab()) {
+          Story.cancel(); GameMode.dismissPicker(); FreezeCine.cancel();
+          abandonStaleRun();
+          return;
+        }
+        if (['globerun_cleared_v7', 'globerun_stars_v1', SpecialStages.KEY].includes(e.key)) refreshLocalLobbyProgress();
+      });
 
       TitleIntro.begin();
       Trophies.catchUp();
