@@ -176,7 +176,7 @@
           v: 1,
           cleared, stars,
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.snapshot() : {},
-          parts: (typeof Parts !== 'undefined') ? Parts.state : {},
+          parts: (typeof Parts !== 'undefined') ? Parts.snapshot() : {},
           mode: (typeof GameMode !== 'undefined') ? GameMode.state : {},
           records,
           trophies: (typeof Trophies !== 'undefined') ? (Trophies.load(), Trophies.got) : {},

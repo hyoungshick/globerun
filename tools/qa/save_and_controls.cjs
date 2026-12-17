@@ -1139,3 +1139,85 @@ for (const reset of [false, true]) {
     }
   });
 }
+
+// Two already-open garages share storage but each starts with its own parts list.
+function garageTabs(store = {}) {
+  const local = new Map(), a = device(store, local), b = device(store, local);
+  for (const tab of [a, b]) {
+    tab.run('Trophies.checkState = () => {}');
+    tab.win('seoul', 3);
+    tab.win('tokyo', 3);
+    tab.run('savePbRecords()');
+  }
+  return {local, a, b};
+}
+
+test('a second garage purchase keeps the first tab’s upgrades and their cost after reload', () => {
+  const {local, a, b} = garageTabs();
+  assert.ok(a.run("Parts.buy('slot', 'engine')"));
+  assert.ok(a.run("Parts.buy('core', 'bike')"));
+  assert.ok(b.run("Parts.buy('slot', 'ram')"));
+  const fresh = device({}, local);
+  assert.equal(fresh.run('Parts.spent()'), 6);
+  assert.equal(fresh.run('Parts.state.engine'), 1);
+  assert.equal(fresh.run('Parts.state.core.bike'), 1);
+  assert.equal(fresh.run('Parts.state.ram'), 1);
+});
+
+for (const existing of [false, true]) {
+  test((existing ? 'known revision' : 'first upload') + ' includes another garage tab without changing live parts', async () => {
+    const store = {}, {a, b} = garageTabs(store);
+    if (existing) await b.login();
+    assert.ok(a.run("Parts.buy('core', 'car')"));
+    assert.ok(a.run("Parts.buy('slot', 'body')"));
+    if (existing) { b.win('paris', 1); assert.ok(await b.cloud.flush()); }
+    else await b.login();
+    assert.equal(store.data.parts.core.car, 1);
+    assert.equal(store.data.parts.body, 1);
+    assert.equal(b.run('Parts.spent()'), 0);
+  });
+}
+
+test('cloud garage merge keeps the highest shared and core levels from both tabs and the server', async () => {
+  const store = {}, remote = device(store);
+  remote.run('Parts.state.body = 1; Parts.state.core.car = 1; Parts.save()');
+  await remote.login();
+  const {local, a, b} = garageTabs(store);
+  assert.ok(a.run("Parts.buy('core', 'car')"));
+  assert.ok(a.run("Parts.buy('core', 'car')"));
+  await b.login();
+  assert.equal(store.data.parts.core.car, 2);
+  assert.equal(store.data.parts.body, 1);
+  assert.equal(device({}, local).run('Parts.state.core.car'), 2);
+});
+
+test('NEW TOUR+ carries the other tab’s purchases and the stars that paid for them', () => {
+  const {local, a, b} = garageTabs();
+  a.win('paris', 3);
+  a.run('savePbRecords()');
+  assert.ok(a.run("Parts.buy('slot', 'body')"));
+  b.startNewTourPlus();
+  const fresh = device({}, local);
+  assert.equal(fresh.run('Parts.state.body'), 1);
+  assert.deepEqual({...b.app.cityStars}, {'carry-tour':9});
+  assert.equal(b.run('Parts.balance()'), 7);
+});
+
+test('a plain new game drops the old garage and isolates the new one from an old tab', () => {
+  const {a, b} = garageTabs();
+  assert.ok(a.run("Parts.buy('slot', 'engine')"));
+  b.run('resetProgressForNewGame()');
+  assert.equal(b.cloud._payload().parts.engine, 0);
+  b.win('london', 2);
+  assert.ok(b.run("Parts.buy('core', 'bike')"));
+  assert.equal(a.cloud._payload().parts.core.bike, 0);
+});
+
+test('NEW TOUR+ counts each city’s best stars once across tabs', () => {
+  const {a, b} = garageTabs();
+  b.win('seoul', 1);
+  a.win('london', 2);
+  a.run('savePbRecords()');
+  b.startNewTourPlus();
+  assert.deepEqual({...b.app.cityStars}, {'carry-tour':8});
+});
