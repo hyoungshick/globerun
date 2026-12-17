@@ -18892,6 +18892,22 @@
       // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
       _localNewGame() { try { return parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0; } catch (e) { return 0; } },
 
+      // A second tab can start a new tour while this one is driving or awaiting Firestore.
+      staleTab() {
+        const stale = this.newGameAt != null && this._localNewGame() > this.newGameAt;
+        if (stale && !this._warnedTab) {
+          this._warnedTab = true;
+          this._toast(app.lang === 'en' ? 'New tour in another tab. Reload to continue saving.' : '다른 탭에서 새 일주를 시작했어요. 저장을 계속하려면 새로고침하세요.');
+        }
+        if (!stale) this._warnedTab = false;
+        return stale;
+      },
+
+      storeTour(key, value) {
+        if (this.staleTab()) return;
+        try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+      },
+
       _merge(d) {
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
@@ -18915,7 +18931,7 @@
           else if (sp.endingSeen === false && SpecialStages.state.endingSeen === undefined) SpecialStages.state.endingSeen = false;
           const pk = sp.perks || {}, mine = SpecialStages.perks();
           SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
-          try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
+          this.storeTour(SpecialStages.KEY, SpecialStages.state);
         }
         if (typeof GameMode !== 'undefined') GameMode.merge(d.mode);
         if (typeof Journey !== 'undefined') Journey.merge(d.journey);
@@ -18981,12 +18997,14 @@
       // Return an unfamiliar revision without writing, merge it once locally, then
       // recheck the revision before committing. Legacy documents start at revision 0.
       async _commit(session) {
+        if (this.staleTab()) throw new Error('stale_tab');
         const { fsM, db } = this.fb;
         const ref = fsM.doc(db, 'players', this.user.uid);
         for (let attempt = 0; attempt < 5; attempt++) {
           const result = await fsM.runTransaction(db, async (tx) => {
             const snap = await tx.get(ref);
             if (session !== this.session) throw new Error('session_changed');
+            if (this._localNewGame() > this.newGameAt) throw new Error('stale_tab');
             const remote = snap.exists() ? snap.data() : null;
             const revision = remote ? (remote.revision || 0) : 0;
             if (remote && revision !== this.revision) return { remote, revision };
@@ -18995,6 +19013,7 @@
             return { seq: this.seq, revision: revision + 1 };
           });
           if (session !== this.session) throw new Error('session_changed');
+          if (this.staleTab()) throw new Error('stale_tab');
           if (result.remote) this._merge(result.remote);
           this.revision = result.revision;
           if (!result.remote) return result.seq;
@@ -19019,7 +19038,7 @@
           } catch (e) {
             if (session !== this.session) return false;
             this.lastErr = String(e && (e.code || e.message) || e);
-            this.pending = true; this.dueT = performance.now() + 8000; this.state = 'error';
+            this.pending = true; this.dueT = this.lastErr === 'stale_tab' ? Infinity : performance.now() + 8000; this.state = 'error';
             return false;
           } finally {
             if (session === this.session) { this.writing = false; this._ui(); }
@@ -19142,7 +19161,7 @@
         this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
       },
       save() {
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       isSpecial(c) { return !!(c && (c.isBonus || c.isFinal)); },
@@ -21311,14 +21330,14 @@
         } catch (e) {}
       },
       save() {
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       merge(o) {
         if (!o) return;
         ['engine', 'body', 'ram'].forEach((k) => { this.state[k] = Math.max(this.state[k] || 0, o[k] || 0); });
         Object.keys(this.state.core).forEach((k) => { this.state.core[k] = Math.max(this.state.core[k] || 0, (o.core || {})[k] || 0); });
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, this.state);
       },
       // Two devices can each spend the same stars on different parts, and merging takes the higher
       // level of each. If the merged parts cost more than the stars earned, the dearest top levels
@@ -21333,7 +21352,7 @@
           if (best.core) this.state.core[best.core]--; else this.state[best.slot]--;
           n++;
         }
-        if (n) { try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {} }
+        if (n) { CloudSave.storeTour(this.KEY, this.state); }
         return n;
       },
 
@@ -21781,7 +21800,7 @@
         if (!this.MODES[this.state.id]) this.state.id = 'normal';
       },
       save() {
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       // Cloud merge: clear marks never go down; a tour picked on another device carries its choice over.
@@ -21793,7 +21812,7 @@
         // The tour's mark is its lowest difficulty on any device (BUG-08).
         if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
         if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
-        try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, s);
         this.syncUI();
       },
 
@@ -21839,7 +21858,7 @@
         return k;
       },
       // A new tour asks again; clear marks stay.
-      newGame() { this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null; try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {} this.syncUI(); },
+      newGame() { this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null; CloudSave.storeTour(this.KEY, this.state); this.syncUI(); },
       // Line for the ending card.
       endingLine() {
         const k = this.lastClear, en = app.lang === 'en';
@@ -22091,8 +22110,8 @@
         this.seenMap = {};
         try { localStorage.removeItem(this.KEY); } catch (e) {}
       },
-      _mark(scene) { this._load(); this.seenMap[scene] = 1; try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} if (typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
-      merge(o) { this._load(); let ch = false; Object.keys(o || {}).forEach((k) => { if (o[k] && !this.seenMap[k]) { this.seenMap[k] = 1; ch = true; } }); if (ch) try { localStorage.setItem(this.KEY, JSON.stringify(this.seenMap)); } catch (e) {} },
+      _mark(scene) { this._load(); this.seenMap[scene] = 1; CloudSave.storeTour(this.KEY, this.seenMap); if (typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
+      merge(o) { this._load(); let ch = false; Object.keys(o || {}).forEach((k) => { if (o[k] && !this.seenMap[k]) { this.seenMap[k] = 1; ch = true; } }); if (ch) CloudSave.storeTour(this.KEY, this.seenMap); },
 
       // Plays a scene the first time only, then calls next(). Test and QA runs skip it.
       playOnce(scene, next) {
@@ -25979,7 +25998,7 @@
         try { this.s = Object.assign(this._blank(), JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}); } catch (e) { this.s = this._blank(); }
         return this.s;
       },
-      save(quiet) { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) {} this._dirty = 0; if (!quiet && typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
+      save(quiet) { CloudSave.storeTour(this.KEY, this.s); this._dirty = 0; if (!quiet && typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
       // Cloud merge (BUG-07): the order this device knows comes first, the other device's extra
       // cities follow; counts take the larger value, the closest win the smaller margin.
       merge(o) {
@@ -25990,7 +26009,7 @@
         s.rides = s.rides || {}; Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
         if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = o.clutch;
         s.rams = Math.max(s.rams || 0, o.rams || 0); s.sec = Math.max(s.sec || 0, o.sec || 0);
-        try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, s);
       },
       reset() { this.s = this._blank(); this.save(); },
       won(city, already) {
@@ -27264,9 +27283,17 @@
     function savePbRecords(fromCloud) {
       if (!fromCloud && typeof CloudSave !== 'undefined') CloudSave.markDirty();
       try {
+        // Personal bests span tours. Keep the fastest positive time from either tab.
+        try {
+          const stored = JSON.parse(localStorage.getItem('globerun_boss_records_v7') || '{}');
+          for (const [key, time] of Object.entries(stored || {})) {
+            const mine = app.records[key];
+            if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) app.records[key] = time;
+          }
+        } catch (e) {}
         localStorage.setItem('globerun_boss_records_v7', JSON.stringify(app.records));
         // A tab still racing the previous tour must not repopulate the new tab's city cache.
-        if (CloudSave._localNewGame() > currentTourId()) return;
+        if (CloudSave.staleTab()) return;
         localStorage.setItem('globerun_cleared_v7', JSON.stringify(app.clearedRegions));
         localStorage.setItem('globerun_stars_v1', JSON.stringify(app.cityStars || {}));
         if (app.lockedNextCityId) localStorage.setItem('globerun_locked_next_v8', app.lockedNextCityId);
@@ -27313,12 +27340,12 @@
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
+      CloudSave.newGameAt = now;
       GameMode.newGame();
       Journey.reset(); TourStory.reset(); WinClips.clear(); Story.reset();
       const resume = document.getElementById('endingResume');
       if (resume) resume.classList.add('hidden');
       if (typeof EndingResume !== 'undefined') EndingResume.asked = false;
-      if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
 

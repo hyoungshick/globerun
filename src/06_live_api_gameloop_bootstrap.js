@@ -108,9 +108,17 @@
     function savePbRecords(fromCloud) {
       if (!fromCloud && typeof CloudSave !== 'undefined') CloudSave.markDirty();
       try {
+        // Personal bests span tours. Keep the fastest positive time from either tab.
+        try {
+          const stored = JSON.parse(localStorage.getItem('globerun_boss_records_v7') || '{}');
+          for (const [key, time] of Object.entries(stored || {})) {
+            const mine = app.records[key];
+            if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) app.records[key] = time;
+          }
+        } catch (e) {}
         localStorage.setItem('globerun_boss_records_v7', JSON.stringify(app.records));
         // A tab still racing the previous tour must not repopulate the new tab's city cache.
-        if (CloudSave._localNewGame() > currentTourId()) return;
+        if (CloudSave.staleTab()) return;
         localStorage.setItem('globerun_cleared_v7', JSON.stringify(app.clearedRegions));
         localStorage.setItem('globerun_stars_v1', JSON.stringify(app.cityStars || {}));
         if (app.lockedNextCityId) localStorage.setItem('globerun_locked_next_v8', app.lockedNextCityId);
@@ -157,12 +165,12 @@
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
+      CloudSave.newGameAt = now;
       GameMode.newGame();
       Journey.reset(); TourStory.reset(); WinClips.clear(); Story.reset();
       const resume = document.getElementById('endingResume');
       if (resume) resume.classList.add('hidden');
       if (typeof EndingResume !== 'undefined') EndingResume.asked = false;
-      if (typeof CloudSave !== 'undefined') { CloudSave.newGameAt = now; CloudSave.markDirty(); }
       savePbRecords();
     }
 

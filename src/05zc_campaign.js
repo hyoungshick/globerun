@@ -21,7 +21,7 @@
         try { this.s = Object.assign(this._blank(), JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}); } catch (e) { this.s = this._blank(); }
         return this.s;
       },
-      save(quiet) { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) {} this._dirty = 0; if (!quiet && typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
+      save(quiet) { CloudSave.storeTour(this.KEY, this.s); this._dirty = 0; if (!quiet && typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
       // Cloud merge (BUG-07): the order this device knows comes first, the other device's extra
       // cities follow; counts take the larger value, the closest win the smaller margin.
       merge(o) {
@@ -32,7 +32,7 @@
         s.rides = s.rides || {}; Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
         if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = o.clutch;
         s.rams = Math.max(s.rams || 0, o.rams || 0); s.sec = Math.max(s.sec || 0, o.sec || 0);
-        try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, s);
       },
       reset() { this.s = this._blank(); this.save(); },
       won(city, already) {

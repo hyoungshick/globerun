@@ -99,6 +99,22 @@
       // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
       _localNewGame() { try { return parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0; } catch (e) { return 0; } },
 
+      // A second tab can start a new tour while this one is driving or awaiting Firestore.
+      staleTab() {
+        const stale = this.newGameAt != null && this._localNewGame() > this.newGameAt;
+        if (stale && !this._warnedTab) {
+          this._warnedTab = true;
+          this._toast(app.lang === 'en' ? 'New tour in another tab. Reload to continue saving.' : '다른 탭에서 새 일주를 시작했어요. 저장을 계속하려면 새로고침하세요.');
+        }
+        if (!stale) this._warnedTab = false;
+        return stale;
+      },
+
+      storeTour(key, value) {
+        if (this.staleTab()) return;
+        try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+      },
+
       _merge(d) {
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
@@ -122,7 +138,7 @@
           else if (sp.endingSeen === false && SpecialStages.state.endingSeen === undefined) SpecialStages.state.endingSeen = false;
           const pk = sp.perks || {}, mine = SpecialStages.perks();
           SpecialStages.state.perks = { hearts: Math.max(mine.hearts || 0, pk.hearts || 0), power: Math.max(mine.power || 0, pk.power || 0) };
-          try { localStorage.setItem(SpecialStages.KEY, JSON.stringify(SpecialStages.state)); } catch (e) {}
+          this.storeTour(SpecialStages.KEY, SpecialStages.state);
         }
         if (typeof GameMode !== 'undefined') GameMode.merge(d.mode);
         if (typeof Journey !== 'undefined') Journey.merge(d.journey);
@@ -188,12 +204,14 @@
       // Return an unfamiliar revision without writing, merge it once locally, then
       // recheck the revision before committing. Legacy documents start at revision 0.
       async _commit(session) {
+        if (this.staleTab()) throw new Error('stale_tab');
         const { fsM, db } = this.fb;
         const ref = fsM.doc(db, 'players', this.user.uid);
         for (let attempt = 0; attempt < 5; attempt++) {
           const result = await fsM.runTransaction(db, async (tx) => {
             const snap = await tx.get(ref);
             if (session !== this.session) throw new Error('session_changed');
+            if (this._localNewGame() > this.newGameAt) throw new Error('stale_tab');
             const remote = snap.exists() ? snap.data() : null;
             const revision = remote ? (remote.revision || 0) : 0;
             if (remote && revision !== this.revision) return { remote, revision };
@@ -202,6 +220,7 @@
             return { seq: this.seq, revision: revision + 1 };
           });
           if (session !== this.session) throw new Error('session_changed');
+          if (this.staleTab()) throw new Error('stale_tab');
           if (result.remote) this._merge(result.remote);
           this.revision = result.revision;
           if (!result.remote) return result.seq;
@@ -226,7 +245,7 @@
           } catch (e) {
             if (session !== this.session) return false;
             this.lastErr = String(e && (e.code || e.message) || e);
-            this.pending = true; this.dueT = performance.now() + 8000; this.state = 'error';
+            this.pending = true; this.dueT = this.lastErr === 'stale_tab' ? Infinity : performance.now() + 8000; this.state = 'error';
             return false;
           } finally {
             if (session === this.session) { this.writing = false; this._ui(); }

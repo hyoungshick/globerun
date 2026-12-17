@@ -50,7 +50,7 @@
         if (!this.MODES[this.state.id]) this.state.id = 'normal';
       },
       save() {
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       // Cloud merge: clear marks never go down; a tour picked on another device carries its choice over.
@@ -62,7 +62,7 @@
         // The tour's mark is its lowest difficulty on any device (BUG-08).
         if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
         if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
-        try { localStorage.setItem(this.KEY, JSON.stringify(s)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, s);
         this.syncUI();
       },
 
@@ -108,7 +108,7 @@
         return k;
       },
       // A new tour asks again; clear marks stay.
-      newGame() { this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null; try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {} this.syncUI(); },
+      newGame() { this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null; CloudSave.storeTour(this.KEY, this.state); this.syncUI(); },
       // Line for the ending card.
       endingLine() {
         const k = this.lastClear, en = app.lang === 'en';
