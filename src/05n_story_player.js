@@ -24,7 +24,8 @@
       snapshot(remote) {
         const seen = { ...this.seenMap };
         let local;
-        if (CloudSave.newGameAt === CloudSave._localNewGame()) {
+        // The first read can come before the tab pins its tour ID; that tab is current.
+        if ((CloudSave.newGameAt ?? CloudSave._localNewGame()) === CloudSave._localNewGame()) {
           try { local = JSON.parse(localStorage.getItem(this.KEY) || '{}'); } catch (e) {}
         }
         for (const map of [local, remote]) {

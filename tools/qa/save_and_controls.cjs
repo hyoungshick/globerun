@@ -1253,3 +1253,11 @@ test('NEW TOUR+ counts each city’s best stars once across tabs', () => {
   b.startNewTourPlus();
   assert.deepEqual({...b.app.cityStars}, {'carry-tour':8});
 });
+
+test('story flags still load if a scene is checked before the tab pins its tour ID', () => {
+  const local = new Map(), a = device({}, local);
+  a.run("Story._mark('rings')");
+  const b = device({}, local);
+  b.run('Story.seenMap = null; CloudSave.newGameAt = undefined');
+  assert.equal(b.run("Story.seen('rings')"), true);
+});
