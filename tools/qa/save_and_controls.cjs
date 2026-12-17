@@ -312,8 +312,8 @@ test('Ring Rush keeps the horizontal and vertical limits and ignores approaches'
 
 // Defer the real transition's world build to exercise taps, failures and cloud
 // resets at the point where the renderer would be waiting for map data.
-function transitionDevice() {
-  const d = device({});
+function transitionDevice(local) {
+  const d = device({}, local);
   const flow = src('05g_flow_voice_tension'), transit = src('05f_live_atmosphere_and_transit');
   d.run(`
     const noop = () => {}, el = () => ({style:{}, classList:{add:noop,remove:noop,toggle:noop}});
@@ -346,8 +346,8 @@ function transitionDevice() {
   return d;
 }
 
-function syncedLobby() {
-  const d = transitionDevice();
+function syncedLobby(local) {
+  const d = transitionDevice(local);
   d.run(`
     ${section(boot, 'function isCityDone(', 'function focusGlobeOnCity(')}
     Object.assign(TrainingRun, { ${section(src('05g_flow_voice_tension'), 'async launchFromLobby() {', 'async start() {')} });
@@ -421,6 +421,117 @@ test('a completed final stays available for replay after syncing the same tour',
   assert.equal(await startSelectedCity(d), 'final-city');
 });
 
+// Local storage and cloud progress use the same routing rules even when a
+// player leaves a second lobby open while beating cities or bonus stages.
+function progressLobby(local) {
+  const d = syncedLobby(local);
+  d.run(section(boot, 'function isRandomTourLocked()', 'function syncRandomTourLockUI'));
+  const advance = section(src('05g_flow_voice_tension'), 'const AutoAdvance = {', 'const TitleIntro = {');
+  d.run('Object.assign(AutoAdvance, ' + advance.slice(advance.indexOf('{'), advance.indexOf('\n    };') + 6) + ');');
+  d.run('StageTransit.begin = (_, city) => { app.launched = city.id; };');
+  return d;
+}
+
+function saveConquests(d, n, stages) {
+  for (let i = 0; i < n; i++) d.win('city-' + i, 2);
+  d.run('savePbRecords()');
+  for (const stage of stages) d.run('SpecialStages.state.done[' + stage + '.id] = true; SpecialStages.save()');
+}
+
+for (const [n, done, expected] of [
+  [3, [], 'RING_CITY'],
+  [3, ['RING_CITY'], 'regular'],
+  [7, ['RING_CITY'], 'GP_CITY'],
+  [7, ['RING_CITY','GP_CITY'], 'regular'],
+  [11, ['RING_CITY','GP_CITY'], 'BONUS_CITY'],
+  [15, ['RING_CITY','GP_CITY','BONUS_CITY'], 'FINAL_CITY'],
+]) {
+  test('result destination refreshes same-tour storage at ' + n + ' clears with ' + done.join(', '), () => {
+    const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+    saveConquests(a, n, done);
+    const next = b.run('nextStopAfterWin()');
+    if (expected === 'regular') assert.ok(next.id.startsWith('city-') && Number(next.id.slice(5)) >= n);
+    else assert.equal(next.id, b.run(expected + '.id'));
+  });
+}
+
+for (const [n, completed, expected] of [[3,'RING_CITY','city-3'],[7,'GP_CITY','city-7']]) {
+  test('an already completed bonus is not flown to again after another tab wins at ' + n, () => {
+    const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+    saveConquests(b, n, n === 7 ? ['RING_CITY'] : []);
+    b.run('app.mode="stageClear"; app.lastRunWon=true; app.lockedNextCityId="' + expected + '"; AutoAdvance.target=' + completed);
+    a.run('SpecialStages.state.done[' + completed + '.id]=true; SpecialStages.save()');
+    b.run('AutoAdvance.go()');
+    assert.equal(b.app.launched, expected);
+  });
+}
+
+for (const n of [11,15]) {
+  test('START sees ' + n + ' newly saved city clears without reloading the second tab', async () => {
+    const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+    saveConquests(a, n, ['RING_CITY','GP_CITY',...(n === 15 ? ['BONUS_CITY'] : [])]);
+    assert.equal(await startSelectedCity(b), n === 11 ? 'escape-city' : 'final-city');
+  });
+}
+
+test('START leaves an escape completed in another tab and enters the next regular city', async () => {
+  const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+  saveConquests(b, 11, ['RING_CITY','GP_CITY']);
+  b.run('app.activeCity = BONUS_CITY');
+  a.run('SpecialStages.state.done[BONUS_CITY.id] = true; SpecialStages.save()');
+  assert.equal(await startSelectedCity(b), 'city-11');
+});
+
+test('the new city drive is permitted after another tab frees the selected city', async () => {
+  const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+  saveConquests(a, 1, []);
+  const load = b.run('startCityDrive()');
+  assert.equal(b.app.builds, 1);
+  b.app.ready(); await load;
+  assert.equal(b.app.cityDriveNext, 'city-0');
+});
+
+for (const via of ['local', 'cloud']) {
+  test('a pending automatic flight revalidates the mandatory stage after ' + via + ' sync', () => {
+    const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+    saveConquests(b, 10, ['RING_CITY','GP_CITY']);
+    b.run('app.mode="stageClear"; app.lastRunWon=true; AutoAdvance.target=GLOBE_CITIES[10]');
+    if (via === 'local') saveConquests(a, 11, ['RING_CITY','GP_CITY']);
+    else b.cloud._merge({cleared:{'city-10':true}});
+    b.run('AutoAdvance.go()');
+    assert.equal(b.app.launched, 'escape-city');
+  });
+}
+
+for (const via of ['local','cloud']) {
+  test('an automatic flight queued before a ' + via + ' reset leaves the old stage result', () => {
+    const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+    b.run('app.mode="stageClear"; app.lastRunWon=true; AutoAdvance.target=GLOBE_CITIES[1]');
+    if (via === 'local') a.run('resetProgressForNewGame()');
+    else b.cloud._merge({newGameAt:123});
+    b.run('AutoAdvance.go()');
+    assert.ok(!b.app.launched);
+    assert.equal(b.app.mode, 'globe');
+    assert.equal(b.run('AutoAdvance.target'), null);
+  });
+}
+
+test('a normal same-tour automatic flight preserves its still-valid locked destination', () => {
+  const d = progressLobby(new Map());
+  d.run('app.mode="stageClear"; app.lastRunWon=true; app.lockedNextCityId="city-1"; AutoAdvance.target=GLOBE_CITIES[1]; AutoAdvance.go()');
+  assert.equal(d.app.launched, 'city-1');
+});
+
+test('a second tab cannot start another unsavable run after a different tab resets the tour', async () => {
+  const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+  a.run('resetProgressForNewGame()');
+  const load = b.run('TrainingRun.launchFromLobby()');
+  if (b.app.ready) b.app.ready();
+  await load;
+  assert.equal(b.app.builds, 0);
+  assert.equal(b.app.mode, 'globe');
+});
+
 test('training cannot replace a city while START loads its map', async () => {
   const d = transitionDevice();
   const load = d.run('launchDiveIntoCity()'), practice = d.run('TrainingRun.start()');
@@ -479,6 +590,24 @@ for (const retry of [false, true]) {
     assert.equal(d.run('StageTransit.active'), false);
   });
 }
+
+test('an old tab cannot grant bonus rewards after a local tour reset', () => {
+  const local = new Map(), a = device({}, local), b = transitionDevice(local);
+  a.run('resetProgressForNewGame()');
+  b.run("app.mode = 'driving'; BonusRunner.active = {result(){throw Error('rewarded an old tab')}}; BonusRunner._hud = () => {}; BonusRunner.finish(true)");
+  assert.equal(b.app.mode, 'globe');
+  assert.deepEqual({...b.app.cityStars}, {});
+});
+
+test('a city load resolving after another tab starts a new tour returns to the globe', async () => {
+  const local = new Map(), a = device({}, local), b = transitionDevice(local);
+  const load = b.run('launchDiveIntoCity()');
+  a.run('resetProgressForNewGame()');
+  b.app.ready(); await load;
+  assert.equal(b.app.builds, 1);
+  assert.equal(b.app.mode, 'globe');
+  assert.equal(b.app.leftRun, 1);
+});
 
 test('an outdated bonus finish cannot grant stars before cloud cleanup', () => {
   const d = transitionDevice();
