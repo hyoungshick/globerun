@@ -455,3 +455,51 @@ test('same-tour credits record the ending and Android Back leaves no reload time
   assert.equal(d.app.mode, 'globe');
   assert.equal(d.run('Array.from(pending.values()).includes(45000)'), false);
 });
+
+for (const clock of [900, 1000]) {
+  test('new tour survives another device syncing when the clock reads ' + clock, async () => {
+    const store = {}, a = device(store), b = device(store);
+    a.run('Date.now = () => 1000; resetProgressForNewGame()');
+    a.win('seoul', 3);
+    await a.login();
+    await b.login();
+    b.run('Date.now = () => ' + clock + '; resetProgressForNewGame()');
+    b.win('tokyo', 2);
+    await b.cloud.flush();
+    a.win('paris', 1);
+    await a.cloud.flush();
+    const fresh = device(store);
+    await fresh.login();
+    assert.deepEqual({...fresh.app.cityStars}, {tokyo: 2});
+    assert.ok(store.data.newGameAt > 1000);
+    assert.equal(Number(b.run("localStorage.getItem('globerun_newgame_at')")), store.data.newGameAt);
+  });
+}
+
+test('a newer local tour keeps training from an older cloud tour without restoring cities', async () => {
+  const store = {}, a = device(store), b = device(store);
+  a.run("localStorage.setItem('globerun_training_v1', '1')");
+  a.win('seoul', 3);
+  await a.login();
+  b.run('resetProgressForNewGame()');
+  await b.login();
+  assert.equal(store.data.training, true);
+  assert.equal(b.run("localStorage.getItem('globerun_coach_v1')"), '1');
+  assert.deepEqual({...store.data.cleared}, {});
+});
+
+test('saving in an older tab cannot overwrite the new tour city cache', () => {
+  const d = device({});
+  d.win('seoul', 3);
+  d.run(`
+    localStorage.setItem('globerun_newgame_at', '1000');
+    localStorage.setItem('globerun_cleared_v7', '{"tokyo":true}');
+    localStorage.setItem('globerun_stars_v1', '{"tokyo":2}');
+    localStorage.setItem('globerun_locked_next_v8', 'rome');
+    app.lockedNextCityId = 'paris';
+    savePbRecords();
+  `);
+  assert.equal(d.run("localStorage.getItem('globerun_cleared_v7')"), '{"tokyo":true}');
+  assert.equal(d.run("localStorage.getItem('globerun_stars_v1')"), '{"tokyo":2}');
+  assert.equal(d.run("localStorage.getItem('globerun_locked_next_v8')"), 'rome');
+});

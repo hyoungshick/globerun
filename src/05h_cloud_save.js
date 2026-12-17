@@ -105,11 +105,9 @@
         const cRun = d.newGameAt || 0, lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
         if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
-        if (cRun < lRun) d = { records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
+        if (cRun < lRun) d = { training: d.training, records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
-          resetProgressForNewGame();
-          try { localStorage.setItem('globerun_newgame_at', String(cRun)); } catch (e) {}
-          this.newGameAt = cRun;
+          resetProgressForNewGame(cRun);
           // a run started in the old tour ends here, uncounted
           if (typeof abandonStaleRun === 'function') setTimeout(() => abandonStaleRun(), 0);
         }

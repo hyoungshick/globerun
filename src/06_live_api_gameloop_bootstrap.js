@@ -109,6 +109,8 @@
       if (!fromCloud && typeof CloudSave !== 'undefined') CloudSave.markDirty();
       try {
         localStorage.setItem('globerun_boss_records_v7', JSON.stringify(app.records));
+        // A tab still racing the previous tour must not repopulate the new tab's city cache.
+        if (CloudSave._localNewGame() > currentTourId()) return;
         localStorage.setItem('globerun_cleared_v7', JSON.stringify(app.clearedRegions));
         localStorage.setItem('globerun_stars_v1', JSON.stringify(app.cityStars || {}));
         if (app.lockedNextCityId) localStorage.setItem('globerun_locked_next_v8', app.lockedNextCityId);
@@ -142,8 +144,10 @@
         : '🌏 다른 기기에서 새 세계 일주를 시작해서 이번 판은 기록되지 않았어요.'), 600);
     }
 
-    function resetProgressForNewGame() {
-      const now = Date.now();
+    function resetProgressForNewGame(remoteTourId) {
+      // A local reset must advance even when the clock moved backwards. When
+      // adopting a cloud reset use its exact ID without publishing a transient one.
+      const now = remoteTourId ?? Math.max(Date.now(), Number(currentTourId()) + 1, CloudSave._localNewGame() + 1);
       try {
         localStorage.setItem('globerun_newgame_at', String(now));
         const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
