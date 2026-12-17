@@ -779,8 +779,9 @@
       go() {
         const target = this.target;
         this.cancel();
-        if (!target || !refreshStoredTourProgress()) return;
+        if (!target) return;
         if (staleRun()) { abandonStaleRun(); return; }
+        if (!refreshStoredTourProgress()) return;
         // Progress can have changed while the result card's timer ran.
         const c = app.lastRunWon ? nextStopAfterWin() : (pendingSpecialCity() || ensureLockedRandomRegion());
         if (!c) return;

@@ -444,6 +444,19 @@ for (const via of ['local', 'cloud']) {
   });
 }
 
+for (const via of ['local','cloud']) {
+  test('an automatic flight queued before a ' + via + ' reset leaves the old stage result', () => {
+    const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+    b.run('app.mode="stageClear"; app.lastRunWon=true; AutoAdvance.target=GLOBE_CITIES[1]');
+    if (via === 'local') a.run('resetProgressForNewGame()');
+    else b.cloud._merge({newGameAt:123});
+    b.run('AutoAdvance.go()');
+    assert.ok(!b.app.launched);
+    assert.equal(b.app.mode, 'globe');
+    assert.equal(b.run('AutoAdvance.target'), null);
+  });
+}
+
 test('a normal same-tour automatic flight preserves its still-valid locked destination', () => {
   const d = progressLobby(new Map());
   d.run('app.mode="stageClear"; app.lastRunWon=true; app.lockedNextCityId="city-1"; AutoAdvance.target=GLOBE_CITIES[1]; AutoAdvance.go()');
