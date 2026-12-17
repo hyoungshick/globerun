@@ -19,10 +19,21 @@
       },
       SPEAKER: { narrator: { ko: '내레이션', en: 'NARRATOR', c: '#fde68a' }, echo: { ko: '에코', en: 'ECHO', c: '#67e8f9' }, titan: { ko: '크라이오 타이탄', en: 'CRYO TITAN', c: '#c4b5fd' } },
 
-      _load() {
-        if (this.seenMap) return;
-        try { this.seenMap = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.seenMap = {}; }
+      // A tab can finish a scene before its storage event reaches the other tabs.
+      // Combine seen flags at save time, without mutating live state on a cloud retry.
+      snapshot(remote) {
+        const seen = { ...this.seenMap };
+        let local;
+        // The first read can come before the tab pins its tour ID; that tab is current.
+        if ((CloudSave.newGameAt ?? CloudSave._localNewGame()) === CloudSave._localNewGame()) {
+          try { local = JSON.parse(localStorage.getItem(this.KEY) || '{}'); } catch (e) {}
+        }
+        for (const map of [local, remote]) {
+          for (const [scene, watched] of Object.entries(map || {})) if (watched) seen[scene] = 1;
+        }
+        return seen;
       },
+      _load() { if (!this.seenMap) this.seenMap = this.snapshot(); },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
       // New game: forget the scenes in memory too, or the next cloud save would send them back.
       reset() {
@@ -36,8 +47,11 @@
         this.seenMap = {};
         try { localStorage.removeItem(this.KEY); } catch (e) {}
       },
-      _mark(scene) { this._load(); this.seenMap[scene] = 1; CloudSave.storeTour(this.KEY, this.seenMap); if (typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
-      merge(o) { this._load(); let ch = false; Object.keys(o || {}).forEach((k) => { if (o[k] && !this.seenMap[k]) { this.seenMap[k] = 1; ch = true; } }); if (ch) CloudSave.storeTour(this.KEY, this.seenMap); },
+      _mark(scene) { this.merge({ [scene]: 1 }); CloudSave.markDirty(); },
+      merge(o) {
+        this.seenMap = this.snapshot(o);
+        CloudSave.storeTour(this.KEY, this.seenMap);
+      },
 
       // Plays a scene the first time only, then calls next(). Test and QA runs skip it.
       playOnce(scene, next) {
@@ -125,3 +139,8 @@
         if (cb) cb();
       }
     };
+
+    // Chapter checks the opening every frame. Refresh the cache on changes only.
+    if (window.addEventListener) window.addEventListener('storage', (e) => {
+      if (e.key === Story.KEY) Story.seenMap = Story.snapshot();
+    });
