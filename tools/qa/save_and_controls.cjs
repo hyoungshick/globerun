@@ -686,6 +686,55 @@ for (const clock of [900, 1000]) {
   });
 }
 
+function skipTraining(d) {
+  d.run(`
+    const StageFlow = {}, CoachTutorial = {KEY: 'globerun_coach_v1'};
+    document.body = {classList: {remove() {}}};
+    document.getElementById = id => id === 'tpSideArrow' ? {} : null;
+    ${section(src('05g_flow_voice_tension'), 'const TrainingRun =', '// Shrink the result poster')}
+    app.activeCity = {isTutorial: true};
+    TrainingRun.active = true;
+    TrainingRun.skip();
+  `);
+  assert.equal(d.app.mode, 'globe');
+  assert.equal(d.run('TrainingRun.done()'), true);
+}
+
+test('skipping training then signing out syncs the skip to another device', async () => {
+  const store = {}, a = device(store);
+  await a.login();
+  assert.equal(store.data.training, false);
+  skipTraining(a);
+  await a.cloud.signOut();
+  assert.ok(a.signedOut);
+  const local = new Map();
+  await device(store, local).login();
+  assert.equal(local.get('globerun_training_v1'), '1');
+  assert.equal(local.get('globerun_coach_v1'), '1');
+});
+
+test('a skip during a pending city save is not lost when that write completes', async () => {
+  const store = {}, a = device(store);
+  await a.login();
+  a.win('seoul', 2);
+  store.beforeCommit = () => {
+    delete store.beforeCommit;
+    skipTraining(a);
+  };
+  assert.equal(await a.cloud.flush(), true);
+  assert.deepEqual(store.data.stars, {seoul: 2});
+  assert.equal(store.data.training, true);
+});
+
+test('skipping already synced training does not require a network connection to sign out', async () => {
+  const store = {}, a = device(store, new Map([['globerun_training_v1', '1']]));
+  await a.login();
+  store.offline = true;
+  skipTraining(a);
+  await a.cloud.signOut();
+  assert.ok(a.signedOut);
+});
+
 test('a newer local tour keeps training from an older cloud tour without restoring cities', async () => {
   const store = {}, a = device(store), b = device(store);
   a.run("localStorage.setItem('globerun_training_v1', '1')");
