@@ -4523,16 +4523,25 @@
 
       const raycaster = new THREE.Raycaster();
       const mouseNDC = new THREE.Vector2();
+      // Keep the drag origin and pin selection tied to the same finger.
+      let globePointerId = null;
+      function releaseGlobePointer() {
+        if (!app.draggingGlobe) return;
+        globePointerId = null;
+        app.draggingGlobe = false;
+        GlobeSpin.release();
+      }
       container.addEventListener('pointerdown', (e) => {
         SoundStudio.unlock();
         if (app.mode === 'bossIntro') { finishBossIntroAndStartChase(); return; }
-        if (app.mode !== 'globe') return;
+        if (app.mode !== 'globe' || app.draggingGlobe) return;
+        globePointerId = e.pointerId;
         app.draggingGlobe = true; app.dragMoved = false;
         app.lastPtrX = e.clientX; app.lastPtrY = e.clientY;
         GlobeSpin.grab(e);
       });
       window.addEventListener('pointermove', (e) => {
-        if (!app.draggingGlobe || app.mode !== 'globe') return;
+        if (!app.draggingGlobe || e.pointerId !== globePointerId || app.mode !== 'globe') return;
         const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
         for (const ev of evs) {
           const dx = ev.clientX - app.lastPtrX, dy = ev.clientY - app.lastPtrY;
@@ -4541,11 +4550,13 @@
         }
         if (GlobeSpin.travel > 6) app.dragMoved = true;
       });
-      window.addEventListener('pointercancel', () => { if (app.draggingGlobe) { app.draggingGlobe = false; GlobeSpin.release(); } });
+      window.addEventListener("blur", releaseGlobePointer);
+      window.addEventListener('pointercancel', (e) => {
+        if (e.pointerId === globePointerId) releaseGlobePointer();
+      });
       window.addEventListener('pointerup', (e) => {
-        if (!app.draggingGlobe) return;
-        app.draggingGlobe = false;
-        GlobeSpin.release();
+        if (!app.draggingGlobe || e.pointerId !== globePointerId) return;
+        releaseGlobePointer();
         if (app.mode === 'globe' && !app.dragMoved) {
           const rect = container.getBoundingClientRect();
           mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
