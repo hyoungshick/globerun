@@ -960,6 +960,7 @@
         let armed = 0;
         btn.addEventListener('click', () => {
           if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
+          if (CloudSave.staleTab()) return;
           clearTimeout(app._endingReload);
           if (!armed || performance.now() - armed > 5000) {
             armed = performance.now();
@@ -4600,6 +4601,8 @@
           // Erasing the tour takes its own yes on a card that says what goes; nothing is armed
           // on the button, so closing and reopening the settings cannot leave a one-tap reset.
           ng.addEventListener('click', () => {
+            if (CloudSave.staleTab()) return;
+            const requestedTour = currentTourId();
             const en = app.lang === 'en';
             askConfirm({
               title: en ? 'Start over?' : '처음부터 다시 할까요?',
@@ -4607,6 +4610,8 @@
                        : '정복한 도시와 별, 부품, 스토리 진행이 모두 지워져요. 업적과 최고 기록은 남아요.',
               yes: en ? 'START OVER' : '처음부터 다시', no: en ? 'CANCEL' : '취소',
             }, () => {
+              // The prompt only applies to the tour open when the player requested a reset.
+              if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
               resetProgressForNewGame();
               setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
               setTimeout(() => location.reload(), 1200);
