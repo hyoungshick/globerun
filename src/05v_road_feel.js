@@ -57,7 +57,7 @@
           if (!el) { el = document.createElement('div'); el.id = 'offroadVeil'; document.body.appendChild(el); }
           this.veil = el;
           let pl = document.getElementById('offroadPill');
-          if (!pl) { pl = document.createElement('div'); pl.id = 'offroadPill'; pl.innerHTML = '<span class="op-arrow">▲</span><span class="op-text"></span>'; document.body.appendChild(pl); }
+          if (!pl) { pl = document.createElement('div'); pl.id = 'offroadPill'; pl.innerHTML = '<span class="op-arrow">▲</span>'; document.body.appendChild(pl); }
           this.pill = pl;
         }
       },
@@ -294,7 +294,6 @@
           this._pillKey = key;
           this.pill.classList.toggle('on', showPill);
           if (showPill) {
-            this.pill.lastChild.textContent = app.lang === 'en' ? 'OFF ROAD · slowed' : '도로 밖 · 감속 중';
             this.pill.firstChild.style.transform = 'rotate(' + deg + 'deg)';
             this.pill.firstChild.style.visibility = env.nearestEdge ? 'visible' : 'hidden';
           }
