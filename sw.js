@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 const CACHE_NAME = 'globerun-hersoft-f1d915e1c3';
+=======
+const CACHE_NAME = 'globerun-hersoft-66053a31a7';
+>>>>>>> origin/astra/bugfix-menu-back-and-garage
 const CORE_ASSETS = [
   "./",
   "./index.html",
