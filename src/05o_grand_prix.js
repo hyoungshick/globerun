@@ -260,7 +260,7 @@
       },
 
       setup() {
-        this.active = true; this.finished = false; this.finishOrder = []; this.wrongT = 0; this.wallCd = 0; this.lastLapShown = 0;
+        this.active = true; this.finished = false; this.finishDelay = 0; this.finishOrder = []; this.wrongT = 0; this.wallCd = 0; this.lastLapShown = 0;
         this._prep();
         if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
         this.decor = this._buildDecor();
@@ -312,6 +312,12 @@
       // ---- per frame ----------------------------------------------------------------------------
       update(dt, running) {
         if (!this.active) return;
+        // Only active race frames count. A timeout may already have started the
+        // podium, and a retry reuses this object for a different race.
+        if (running && this.finished && this.finishDelay > 0) {
+          this.finishDelay = Math.max(0, this.finishDelay - dt);
+          if (!this.finishDelay) { BonusRunner.finish(true); return; }
+        }
         // Start lights follow the countdown: one more red each beat, all green on GO.
         if (!running) {
           const lit = BonusRunner.phase === 'count' ? Math.min(5, (BonusRunner.countStep + 1) * 2 - 1) : 0;
@@ -384,7 +390,7 @@
           this.finished = true;
           this.finishOrder.push('player');
           this.place = this.finishOrder.length;
-          setTimeout(() => { if (BonusRunner.active === this) BonusRunner.finish(true); }, 1400);
+          this.finishDelay = 1.4;
         }
       },
 
@@ -960,7 +966,7 @@
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
         if (this._fly) { const F = this._fly; F.done = null; this._endFlyby(); }
         this._standHide();
-        this.active = false;
+        this.active = false; this.finishDelay = 0;
         this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
         this.racers = [];
         this.piles.forEach((pl) => { if (pl.mesh.parent) pl.mesh.parent.remove(pl.mesh); }); this.piles = [];
