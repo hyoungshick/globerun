@@ -246,3 +246,18 @@ test('same-tour sync lets the opening freeze finish exactly once', async () => {
   d.run('CloudSave._merge({newGameAt:currentTourId()}); FreezeCine.finish(); FreezeCine.finish()');
   assert.equal(d.app.starts, 1);
 });
+
+for (const [code, key] of [['Enter', 'Enter'], ['Space', ' ']]) {
+  test('holding ' + code + ' cannot confirm a newly opened difficulty picker', async () => {
+    const d = openingLobby();
+    await d.run('TrainingRun.launchFromLobby()');
+    let prevented = false;
+    d.window.fire('keydown', {code, key, repeat:true, preventDefault() { prevented = true; }});
+    assert.equal(d.run('GameMode.state.picked'), false);
+    assert.ok(prevented);
+    assert.ok(!d.get('modeModal').classList.contains('hidden'));
+    d.window.fire('keydown', {code, key, repeat:false});
+    assert.equal(d.run('GameMode.state.picked'), true);
+    assert.equal(d.run('FreezeCine.active'), true);
+  });
+}
