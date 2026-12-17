@@ -265,6 +265,56 @@ test('a storage event stops a second tab from replaying a scene already watched 
   assert.ok(!b.app.replayed);
 });
 
+// Pace curves are lifetime personal-best data. Two tabs can finish different
+// city/mount/difficulty PBs in either order while their books are already loaded.
+const pacePatterns = [
+  ['different city', 1, 'car', 'normal'],
+  ['different mount', 0, 'bike', 'normal'],
+  ['different difficulty', 0, 'car', 'hard'],
+];
+function paceRun(d, city, mount, mode) {
+  d.run(`app.activeCity = GLOBE_CITIES[${city}]; app.mountId = "${mount}";
+    GameMode.state.id = "${mode}"; PaceBook.start(); PaceBook.curve = [1000, 800, 600]`);
+  return d.run('currentStageKey()');
+}
+for (const [label, city, mount, mode] of pacePatterns) {
+  for (const reverse of [false, true]) {
+    test('two tabs preserve both PB curves for ' + label + (reverse ? ' (reverse completion)' : ''), () => {
+      const store = new Map(), a = setup(store), b = setup(store);
+      const ka = paceRun(a, 0, 'car', 'normal'), kb = paceRun(b, city, mount, mode);
+      assert.notEqual(ka, kb);
+      b.run('PaceBook.curve = [1000, 500, 200]');
+      for (const tab of reverse ? [b, a] : [a, b]) tab.run('PaceBook.onWin(true)');
+      const reopened = setup(store);
+      paceRun(reopened, 0, 'car', 'normal');
+      assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')), [1000, 800, 600, 0]);
+      paceRun(reopened, city, mount, mode);
+      assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')), [1000, 500, 200, 0]);
+    });
+  }
+}
+
+test('a new chase uses a PB curve saved by another tab after this tab first read the book', () => {
+  const store = new Map(), a = setup(store), b = setup(store);
+  paceRun(a, 0, 'car', 'normal'); paceRun(b, 0, 'car', 'normal');
+  assert.equal(b.run('PaceBook.ref'), null);
+  a.run('PaceBook.onWin(true)');
+  b.run('PaceBook.stop(); PaceBook.start()');
+  assert.deepEqual(JSON.parse(b.run('JSON.stringify(PaceBook.ref)')), [1000, 800, 600, 0]);
+});
+
+test('New Game keeps PB curves, including curves added by another tab during the previous tour', () => {
+  const store = new Map(), a = setup(store), b = setup(store);
+  paceRun(a, 0, 'car', 'normal'); paceRun(b, 1, 'bike', 'hard');
+  a.run('PaceBook.onWin(true)');
+  b.run('resetProgressForNewGame(123); PaceBook.start(); PaceBook.curve = [1000, 400, 100]; PaceBook.onWin(true)');
+  const reopened = setup(store);
+  paceRun(reopened, 0, 'car', 'normal');
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')), [1000, 800, 600, 0]);
+  paceRun(reopened, 1, 'bike', 'hard');
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')), [1000, 400, 100, 0]);
+});
+
 function resultGarage() {
   const d = setup();
   d.run(`
