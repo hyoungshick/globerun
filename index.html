@@ -26918,8 +26918,9 @@
       book: null, curve: null, ref: null, nextT: 0, _shown: '',
 
       _load() {
-        if (this.book) return;
-        try { this.book = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.book = {}; }
+        // Another tab can set a PB since this tab last read its pace book.
+        // Refresh before both choosing the reference and adding a new curve.
+        try { this.book = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { if (!this.book) this.book = {}; }
       },
       _save() {
         const keys = Object.keys(this.book);
