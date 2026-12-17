@@ -586,6 +586,38 @@ test('ending recap cannot mark the next tour as already watched', () => {
   assert.ok(!d.special.state.endingSeen);
 });
 
+for (const source of ['local', 'remote']) {
+  test(source + ' story save retains scenes watched in another tab after reload', () => {
+    const local = new Map(), a = device({}, local), b = device({}, local);
+    assert.equal(b.run("Story.seen('rings')"), false);
+    a.run("Story._mark('rings')");
+    if (source === 'local') b.run("Story._mark('escape')");
+    else b.cloud._merge({story: {escape: 1}});
+    const fresh = device({}, local);
+    assert.equal(fresh.run("Story.seen('escape')"), true);
+    assert.equal(fresh.run("Story.seen('rings')"), true);
+  });
+}
+
+for (const loggedIn of [false, true]) {
+  test((loggedIn ? 'later upload' : 'first upload') + ' includes other tabs’ scenes without changing the active story', async () => {
+    const local = new Map(), store = {}, a = device(store, local), b = device(store, local);
+    b.run("Story._mark('opening')");
+    if (loggedIn) await b.login();
+    a.run("Story._mark('rings')");
+    if (loggedIn) { b.win('seoul', 2); assert.ok(await b.cloud.flush()); }
+    else await b.login();
+    assert.deepEqual(store.data.story, {opening: 1, rings: 1});
+    assert.equal(b.run('Story.seenMap.rings'), undefined);
+  });
+}
+
+test('a stale tab cannot read a different tour’s scenes into its upload', () => {
+  const local = new Map(), old = device({}, local), fresh = device({}, local);
+  fresh.run("resetProgressForNewGame(); Story._mark('opening')");
+  assert.equal(old.cloud._payload().story.opening, undefined);
+});
+
 test('a reset during a story cancels the old continuation and seen flag', () => {
   const d = device({});
   d.run("Story.active = true; Story.scene = 'opening'; Story.done = () => { app.launched = true; }; CloudSave._merge({newGameAt:123}); Story.end()");
