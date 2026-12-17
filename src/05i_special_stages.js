@@ -47,7 +47,7 @@
         this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
       },
       save() {
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       isSpecial(c) { return !!(c && (c.isBonus || c.isFinal)); },

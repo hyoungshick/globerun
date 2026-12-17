@@ -65,14 +65,14 @@
         } catch (e) {}
       },
       save() {
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       merge(o) {
         if (!o) return;
         ['engine', 'body', 'ram'].forEach((k) => { this.state[k] = Math.max(this.state[k] || 0, o[k] || 0); });
         Object.keys(this.state.core).forEach((k) => { this.state.core[k] = Math.max(this.state.core[k] || 0, (o.core || {})[k] || 0); });
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {}
+        CloudSave.storeTour(this.KEY, this.state);
       },
       // Two devices can each spend the same stars on different parts, and merging takes the higher
       // level of each. If the merged parts cost more than the stars earned, the dearest top levels
@@ -87,7 +87,7 @@
           if (best.core) this.state.core[best.core]--; else this.state[best.slot]--;
           n++;
         }
-        if (n) { try { localStorage.setItem(this.KEY, JSON.stringify(this.state)); } catch (e) {} }
+        if (n) { CloudSave.storeTour(this.KEY, this.state); }
         return n;
       },
 

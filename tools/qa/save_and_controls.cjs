@@ -13,8 +13,8 @@ function section(code, start, end) {
   return code.slice(a, b);
 }
 
-function device(store) {
-  const local = new Map(), noop = () => {};
+function device(store, local = new Map()) {
+  const noop = () => {};
   const context = vm.createContext({
     setTimeout, clearTimeout, performance, console, window: {},
     app: { lang: 'ko', clearedRegions: {}, cityStars: {}, records: {}, mountId: 'car', mode: 'driving',
@@ -502,4 +502,81 @@ test('saving in an older tab cannot overwrite the new tour city cache', () => {
   assert.equal(d.run("localStorage.getItem('globerun_cleared_v7')"), '{"tokyo":true}');
   assert.equal(d.run("localStorage.getItem('globerun_stars_v1')"), '{"tokyo":2}');
   assert.equal(d.run("localStorage.getItem('globerun_locked_next_v8')"), 'rome');
+});
+
+// Two tabs share localStorage but retain separate in-memory tours.
+for (const [name, save] of [
+  ['Parts', 'Parts.state.engine = 2; Parts.save()'],
+  ['GameMode', 'GameMode.state.tourMin = "hard"; GameMode.save()'],
+  ['Journey', 'Journey.lost("seoul")'],
+  ['SpecialStages', 'SpecialStages.grant("hearts", 1)'],
+  ['Story', 'Story._mark("ending")']
+]) {
+  test('old tab cannot overwrite ' + name + ' after a new tour', () => {
+    const local = new Map(), old = device({}, local), fresh = device({}, local);
+    fresh.run('resetProgressForNewGame()');
+    const key = fresh.run(name + '.KEY');
+    fresh.run('Parts.save(); GameMode.save(); Journey.save(); SpecialStages.save(); Story._mark("opening")');
+    const saved = local.get(key);
+    assert.ok(saved);
+    old.run(save);
+    assert.equal(local.get(key), saved);
+  });
+}
+
+test('best times survive interleaved writes from two tabs', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  a.app.records = { seoul: 30, paris: 20 };
+  b.app.records = { seoul: 40, tokyo: 35 };
+  a.run('savePbRecords()'); b.run('savePbRecords()');
+  assert.deepEqual(JSON.parse(local.get('globerun_boss_records_v7')), { seoul: 30, paris: 20, tokyo: 35 });
+});
+
+test('late cloud read cannot reset a newer local tour or discard its unsynced win', async () => {
+  const local = new Map(), store = {}, old = device(store, local), fresh = device(store, local);
+  const remote = device(store);
+  remote.run('Date.now = () => 100; resetProgressForNewGame()');
+  await remote.login();
+  let delayed = true;
+  store.beforeCommit = () => {
+    if (!delayed) return;
+    delayed = false;
+    fresh.run('Date.now = () => 200; resetProgressForNewGame()');
+    fresh.win('tokyo', 3);
+    fresh.run('savePbRecords()');
+  };
+  await old.login();
+  assert.equal(local.get('globerun_newgame_at'), '200');
+  assert.deepEqual(JSON.parse(local.get('globerun_stars_v1')), { tokyo: 3 });
+  assert.equal(old.cloud.synced(), false);
+  await fresh.login();
+  assert.deepEqual(store.data.stars, { tokyo: 3 });
+});
+
+test('adopting a cloud tour still persists its new state for the next tab', async () => {
+  const store = {}, local = new Map(), a = device(store), b = device(store, local);
+  a.run('resetProgressForNewGame(); SpecialStages.grant("hearts", 1); Story._mark("opening"); Journey.lost("seoul")');
+  await a.login();
+  await b.login();
+  assert.equal(b.cloud.synced(), true);
+  assert.equal(b.cloud.newGameAt, a.cloud.newGameAt);
+  assert.equal(b.run('JSON.parse(localStorage.getItem(SpecialStages.KEY)).perks.hearts'), 1);
+  assert.equal(b.run('JSON.parse(localStorage.getItem(Story.KEY)).opening'), 1);
+  assert.equal(b.run('JSON.parse(localStorage.getItem(Journey.KEY)).losses.seoul'), 1);
+  const reopened = device(store, local);
+  assert.equal(reopened.cloud.newGameAt, a.cloud.newGameAt);
+  assert.equal(reopened.run('Story.seen("opening")'), true);
+});
+
+test('an old tab cannot upload a previous tour before the new tab signs in', async () => {
+  const store = {}, local = new Map(), old = device(store, local), fresh = device(store, local);
+  await old.login();
+  fresh.run('resetProgressForNewGame()');
+  old.win('seoul', 3);
+  assert.equal(await old.cloud.flush(), false);
+  assert.equal(old.cloud.lastErr, 'stale_tab');
+  assert.deepEqual(store.data.stars, {});
+  fresh.win('tokyo', 2);
+  await fresh.login();
+  assert.deepEqual(store.data.stars, {tokyo: 2});
 });
