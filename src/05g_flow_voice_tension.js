@@ -1123,7 +1123,8 @@
         // (FirstRun hints); the training ground is optional practice from the lobby.
         // A new tour starts by choosing the difficulty.
         if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
-        if (!Story.seen('opening')) { Story.playOnce('opening', () => launchDiveIntoCity()); return; }
+        // the opening story, then the world freezes over on the globe, then the first dive
+        if (!Story.seen('opening')) { Story.playOnce('opening', () => FreezeCine.play(() => launchDiveIntoCity())); return; }
         await launchDiveIntoCity();
       },
 

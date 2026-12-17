@@ -639,7 +639,7 @@ The globe tells the story of the tour in ice:
 
 - **Title.** The title shows the world as it was, with no ice.
 - **Freeze.** Once the opening story has run (the monsters have come), a thin sheet of frost spreads over the globe from every city a monster still holds, over about four and a half seconds. A returning player sees the same spread after the title.
-- **Thaw.** Each city set free thaws a circle round it (`MELT`, in radians on the globe). The thaw plays when the globe is back on screen after the win, with a wet blue rim while it melts; Antarctica counts as a city until the final is won.
+- **Thaw.** Each city set free thaws a circle round it (`MELT`, in radians on the globe). Its ice shatters rather than melts: a flash at the city, the cracks lighting up in a ring that runs outward (`uB`, burst progress 0 to 1 per city, `BURST` 1.5 s), the circle opening behind it, glass shards thrown off the globe (`_shatter`, `THREE.Points`) and a glass break with a low boom. It plays on the flight out of that city, a little after take-off (`StageTransit.update` calls `Chapter.update`), and only for the city being left; a city freed with the globe off screen shatters the next time the globe shows. Antarctica keeps the plain melt and counts as a city until the final is won. `tools/qa/thaw_ring.py` checks the burst on the flight, that only the city left bursts, and the full radius at the end.
 - **End.** When the final is won, the last of the ice melts away.
 
 The shader takes the cities as `uC` (direction, and the thaw radius or -1 for a city still held). `tools/qa/campaign.py` checks the iced globe, the thawed cities and the final melt.
@@ -712,3 +712,18 @@ Run `node --test tools/qa/save_and_controls.cjs` for the in-memory two-device te
 - **One city load at a time.** `launchDiveIntoCity` is single-flight: a second call returns the same load, START is disabled while it runs and re-enabled whatever happens, and city taps on the globe are ignored meanwhile (`app.cityLoading`).
 - **Last blow, who lands it.** `FinalDuel.canFinishRam(ux, uz, t)` always needs the player driving forward (never parked or reversing). For the first 8 s it also needs pointing at the car and closing on it; after 8 s either one is enough, and after 16 s any forward run near it lands, so the held clock cannot leave the fight running for ever (`sim.py` had runs circling the car with no end).
 - **Titan escape before the final.** `SpecialStages.mandatory()` asks for the escape from 11 cities on, also with all 15 (two devices' cities merged can skip past 14), unless the final is already beaten. `pickNext`, `pendingSpecialCity` and the lobby START check it before the final.
+
+## Freeze cinematic after the opening (`FreezeCine`, `05zc_campaign.js`; `tools/qa/freeze_cine.py`)
+
+The first START plays the opening story, then the world freezes over on the globe (about 6.6 s), then the first dive. A transparent `#freezeCineSkip` layer covers the screen: a tap skips to the frozen globe and goes on, and it keeps the globe from being turned meanwhile. The lobby is hidden while it plays. It does not play when the ice is already on (a reload), or under `__qaSkipFlow`.
+
+- **0 to 1.75 s:** a low boom and a glass crack; cold rings go out from every city the monsters hold (`uRing`), each city a little after the last (a per-city delay in the shader's seed distance); the camera shakes briefly.
+- **0.6 to 4.8 s:** the ice front moves steadily (`FreezeCine.cover()` turns the front distance into `uCover`), frost veins grow just ahead of it (`ahead`, drawn from Worley cell edges), crackles pan left and right, a band-passed noise wind rises, icy flecks (`THREE.Points` on the globe) drift down onto it, the camera pushes in and the globe turns.
+- **4.9 to 6.6 s:** a sheen crosses the face of the globe left to right (`uSweep`, world-space normal) with a high glass ting; the camera eases back.
+
+The shell shader keeps three things after the cinematic: patchy thin-ice cracks and hairlines (Worley edges masked by `fbm`), a faint icy rim (fresnel) and the existing sparkle. The cell pattern is only worked out where ice or the frost front can show. `uFx`, `uRing` and `uSweep` are 0, -1 and -9 outside the cinematic.
+
+## Ring pickups (`RingRush`, `05i_special_stages.js`; `tools/qa/thaw_ring.py`)
+
+A ring counts as the car goes through it: when the car crosses the ring's plane, or at its closest pass if it clips the edge, inside the old reach. Coming near a ring and stopping in front of it does not take it. On each ring: a short hit stop, a zoom kick, a gold flash, a rising whoosh with the coin chime, a gold burst at the car, a vibration, and the counter pops. The ring jumps bigger, then spins and shrinks into the car. Every fifth ring hits harder. The speed boost per ring is unchanged, so the stage keeps the same pace (`bonus_sim.py 3 rings` takes about as many rings as before).
+

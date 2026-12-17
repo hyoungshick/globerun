@@ -2895,6 +2895,8 @@
         camera.updateProjectionMatrix();
         camera.position.set(0, 2, 58);
         camera.lookAt(5, 0, 0);
+        FreezeCine.update(rawDt);
+        FreezeCine.camera();
         TitleIntro.update(rawDt);
         TitleIntro.camera(rawDt);
         renderSpeedStreaksAndPopups(0, false);

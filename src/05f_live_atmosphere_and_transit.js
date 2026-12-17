@@ -406,6 +406,7 @@
         earthSphereMesh.rotation.y = app.globeRotY;
         earthSphereMesh.rotation.x = app.globeRotX;
         if (globeGroup.userData.cloudShell) { globeGroup.userData.cloudShell.rotation.x = app.globeRotX; globeGroup.userData.cloudShell.rotation.y = app.globeRotY + nowSec * 0.012; }
+        Chapter.update(nowSec);   // the ice on the globe, and the thaw of the city just set free
         camera.fov = 45 - Math.sin(Math.PI * u) * 6;
         camera.updateProjectionMatrix();
         camera.position.set(0, 2, 58 - Math.sin(Math.PI * u) * 8);
