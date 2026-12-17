@@ -21965,7 +21965,7 @@
           const i = this.rank(focus);
           if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(this.ORDER[Math.max(0, i - 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
           else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(this.ORDER[Math.min(2, i + 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
-          else if (e.key === 'Enter' || e.key === ' ') { pick(); e.preventDefault(); }
+          else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) pick(); }
         };
         window.addEventListener('keydown', this._gmKeys);
         show(focus);
