@@ -705,7 +705,8 @@
           if (!keys.includes(code)) continue;
           if (down) this.held.add(code); else this.held.delete(code);
           const pressed = keys.some(key => this.held.has(key));
-          if (pressed && !app.keys[action] && (action === 'left' || action === 'right')) MountSkills.noteSteerPress(action);
+          // A steer press starts only when the direction was up on both input devices.
+          if (pressed && !app.keys[action] && !app.touch[action] && (action === 'left' || action === 'right')) MountSkills.noteSteerPress(action);
           app.keys[action] = pressed;
           return;
         }
@@ -4819,8 +4820,8 @@
         const sync = () => {
           let l = false, r = false;
           ptrs.forEach((z) => { if (z === 'left' || z === 'both') l = true; if (z === 'right' || z === 'both') r = true; });
-          if (l && !app.touch.left) MountSkills.noteSteerPress('left');
-          if (r && !app.touch.right) MountSkills.noteSteerPress('right');
+          if (l && !app.touch.left && !app.keys.left) MountSkills.noteSteerPress('left');
+          if (r && !app.touch.right && !app.keys.right) MountSkills.noteSteerPress('right');
           app.touch.left = l; app.touch.right = r;
           lb.classList.toggle('pressed', l); rb.classList.toggle('pressed', r);
         };
@@ -4831,7 +4832,17 @@
           ptrs.set(e.pointerId, zoneAt(e.clientX)); sync();
         });
         row.addEventListener('pointermove', (e) => { if (ptrs.has(e.pointerId)) { ptrs.set(e.pointerId, zoneAt(e.clientX)); sync(); } });
-        const end = (e) => { ptrs.delete(e.pointerId); sync(); };
+        const end = (e) => {
+          if (!ptrs.delete(e.pointerId)) return; // capture loss also follows a normal pointerup
+          const side = MountSkills._lastSide;
+          const cancelled = e.type !== 'pointerup' && side && app.touch[side];
+          sync();
+          // Only discard a cancelled tap if no other input still holds its direction.
+          if (cancelled && !app.touch[side] && !app.keys[side]) {
+            MountSkills._lastSide = null;
+            MountSkills._lastSideAt = -1e9;
+          }
+        };
         row.addEventListener('pointerup', end);
         row.addEventListener('pointercancel', end);
         row.addEventListener('lostpointercapture', end);

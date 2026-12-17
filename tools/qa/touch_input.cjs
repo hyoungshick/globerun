@@ -93,6 +93,82 @@ test('key repeats after blur cannot restart steering or action', () => {
   assert.equal(app.keys.up, false); assert.equal(app.keys.space, false);
 });
 
+function steeringInput() {
+  const noop = () => {};
+  const events = {};
+  const row = {style: {}, setPointerCapture: noop, addEventListener(type, fn) { events[type] = fn; }};
+  const button = {parentElement: row, classList: {toggle: noop}, getBoundingClientRect: () => ({left: 100, right: 100})};
+  const document = {addEventListener: noop, getElementById: id => ['mLeftBtn', 'mRightBtn'].includes(id) ? button : null};
+  const app = {mode: 'driving', keys: {}, touch: {}, speed: 20, heading: 0, boostGauge: 50};
+  const arena = {impVx: 0, impVz: 0};
+  const code = [
+    'const MountSkills = {', section('noteSteerPress(side) {', '// A monster attack passed', html), '};',
+    section('const DrivingInput =', 'function openOptionsModal'),
+    section("window.addEventListener('blur'", 'const tcRetry =')
+  ].join('\n');
+  vm.runInNewContext(code, {
+    app, document, window: row, performance: {now: () => 1000}, PhysicsArena: arena, GfxTrouble: {},
+    SoundStudio: {unlock: noop, playSlipstreamWhoosh: noop}, FXPool: {spawnDriftPuff: noop}, CoachTutorial: {notify: noop}
+  });
+  const touch = (type, pointerId = 1, clientX = 20) => events[type]({type, pointerId, clientX, preventDefault: noop});
+  const key = (type, code) => events[type]({type, code});
+  return {touch, key, app, arena};
+}
+
+test('holding left on the keyboard and touching left is one continuous turn', () => {
+  const {touch, key, app, arena} = steeringInput();
+  key('keydown', 'KeyA');
+  touch('pointerdown');
+  key('keyup', 'KeyA');
+  assert.equal(app.touch.left, true);
+  assert.equal(app.boostGauge, 50);
+  assert.equal(arena.impVx, 0);
+});
+
+test('holding right on the pad and pressing right cannot spend a dodge', () => {
+  const {touch, key, app, arena} = steeringInput();
+  touch('pointerdown', 1, 180);
+  key('keydown', 'ArrowRight');
+  touch('pointerup');
+  assert.equal(app.keys.right, true);
+  assert.equal(app.boostGauge, 50);
+  assert.equal(arena.impVx, 0);
+});
+
+for (const end of ['pointercancel', 'lostpointercapture']) {
+  test(end + ' cannot prime a side dash for the next touch', () => {
+    const {touch, app, arena} = steeringInput();
+    touch('pointerdown');
+    touch(end);
+    touch('pointerdown', 2);
+    assert.equal(app.touch.left, true);
+    assert.equal(app.boostGauge, 50);
+    assert.equal(arena.impVx, 0);
+  });
+}
+
+test('a normal release followed by capture loss still allows a double tap', () => {
+  const {touch, app, arena} = steeringInput();
+  touch('pointerdown');
+  touch('pointerup');
+  touch('lostpointercapture');
+  touch('pointerdown', 2);
+  assert.equal(app.boostGauge, 40);
+  assert.ok(arena.impVx > 0);
+});
+
+test('cancelling one of two fingers preserves the other finger’s tap', () => {
+  const {touch, app, arena} = steeringInput();
+  touch('pointerdown', 1);
+  touch('pointerdown', 2);
+  touch('pointercancel', 2);
+  assert.equal(app.touch.left, true);
+  touch('pointerup', 1);
+  touch('pointerdown', 3);
+  assert.equal(app.boostGauge, 40);
+  assert.ok(arena.impVx > 0);
+});
+
 function globeInput() {
   const events = {};
   const app = { mode: 'globe', draggingGlobe: false };
