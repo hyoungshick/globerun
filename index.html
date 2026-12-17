@@ -17958,9 +17958,15 @@
         if (ring) ring.classList.add('hidden');
       },
       go() {
-        const c = this.target;
+        const target = this.target;
         this.cancel();
-        if (!c) return;
+        if (!target) return;
+        if (staleRun()) { abandonStaleRun(); return; }
+        if (!refreshStoredTourProgress()) return;
+        // Progress can have changed while the result card's timer ran.
+        const c = app.lastRunWon ? nextStopAfterWin() : (pendingSpecialCity() || ensureLockedRandomRegion());
+        // Like start(): never fly from a city to itself; NEXT on the card still works.
+        if (!c || c === app.activeCity) return;
         document.getElementById('stageFinishModal').classList.add('hidden');
         StageTransit.begin(app.activeCity, c);
       },
@@ -18344,7 +18350,7 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
-        if (app.cityLoading) return;   // START again while a city loads does nothing
+        if (app.cityLoading || !refreshLocalLobbyProgress()) return;   // no new run from an outdated tour
         app.cityDriveNext = null;
         // The Titan escape blocks the tour (and the final) until it is cleared.
         const must = SpecialStages.mandatory();
@@ -22177,14 +22183,16 @@
       _load() { if (!this.seenMap) this.seenMap = this.snapshot(); },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
       // New game: forget the scenes in memory too, or the next cloud save would send them back.
+      cancel() {
+        if (!this.active) return;
+        this.active = false; this.done = null;
+        clearTimeout(this._timer); this._stopVoice();
+        const el = document.getElementById('storyPlayer');
+        if (el) el.classList.add('hidden');
+      },
       reset() {
-        // A cloud reset can arrive mid-scene. Do not launch the old stage or mark it seen.
-        if (this.active) {
-          this.active = false; this.done = null;
-          clearTimeout(this._timer); this._stopVoice();
-          const el = document.getElementById('storyPlayer');
-          if (el) el.classList.add('hidden');
-        }
+        // Do not launch the old stage or mark the scene seen.
+        this.cancel();
         this.seenMap = {};
         try { localStorage.removeItem(this.KEY); } catch (e) {}
       },
@@ -22271,6 +22279,7 @@
 
       end() {
         if (!this.active) return;
+        if (CloudSave.staleTab()) { this.cancel(); return; }
         this.active = false;
         this._mark(this.scene);   // seen once it ends or is skipped; closing the game half-way shows it again
         clearTimeout(this._timer); this._stopVoice();
@@ -25712,17 +25721,36 @@
 
       // A regular city was conquered for the first time.
       KEY: 'globerun_tourstory_v1', queue: null,
-      _load() {
-        if (this.queue) return;
-        try { this.queue = JSON.parse(localStorage.getItem(this.KEY) || '[]') || []; } catch (e) { this.queue = []; }
-        if (!Array.isArray(this.queue)) this.queue = [];
+      // The queue is shared by tabs, but belongs only to the current tour.
+      _sameTour(tour = currentTourId()) {
+        return tour === currentTourId() && CloudSave._localNewGame() <= tour;
       },
-      _save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {} },
-      reset() { this.queue = []; this._save(); },
-      onShard(count) { this._load(); if (this.LINES[count] && !this.queue.includes(count)) { this.queue.push(count); this._save(); } },
-      _next() { this._load(); return this.queue.length ? this.queue[0] : 0; },
+      _load() {
+        if (!this._sameTour()) return false;
+        // Re-read on every operation: another tab can append or consume a line
+        // before its storage event reaches us.
+        try { this.queue = JSON.parse(localStorage.getItem(this.KEY) || '[]'); } catch (e) {}
+        if (!Array.isArray(this.queue)) this.queue = [];
+        return true;
+      },
+      _save() {
+        if (!this._sameTour()) return;
+        try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {}
+      },
+      reset() {
+        clearTimeout(this._pending); this._pending = null;
+        if (this._typer != null) clearInterval(this._typer);
+        clearTimeout(this._hide);
+        const el = document.getElementById('radioLine'); if (el) el.classList.remove('on');
+        this.queue = []; this._save();
+      },
+      onShard(count) {
+        if (this._load() && this.LINES[count] && !this.queue.includes(count)) { this.queue.push(count); this._save(); }
+      },
+      _next() { return this._load() && this.queue.length ? this.queue[0] : 0; },
       // Show the oldest waiting line; it leaves the queue once it is on screen.
       _play(n) {
+        if (!this._load() || !this.queue.includes(n)) return;
         const L = this.LINES[n];
         this.queue = this.queue.filter((x) => x !== n); this._save();
         if (!L) return;
@@ -25730,10 +25758,22 @@
         HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
       },
 
+      // Globe, flight and dive triggers can overlap. Keep one pending delivery,
+      // and never let a callback from the previous tour consume this tour's queue.
+      _schedule(delay, canPlay) {
+        if (!this._next()) return false;
+        clearTimeout(this._pending);
+        const tour = currentTourId();
+        this._pending = setTimeout(() => {
+          this._pending = null;
+          if (!this._sameTour(tour) || !canPlay() || (typeof Story !== 'undefined' && Story.active)) return;
+          const n = this._next(); if (n) this._play(n);
+        }, delay);
+        return true;
+      },
       // Back on the globe.
       onGlobe() {
-        if (!this._next() || app.mode !== 'globe') return;
-        setTimeout(() => { const n = this._next(); if (n && app.mode === 'globe') this._play(n); }, 900);
+        if (app.mode === 'globe') this._schedule(900, () => app.mode === 'globe');
       },
       // The plane has taken off for the next city. Returns true when a line will play.
       onFlight() { return this.playNext(); },
@@ -25741,12 +25781,7 @@
       // or its mount pick (the continue button skips both the flight and the globe), never over a
       // story scene. Returns true when a line will play.
       playNext() {
-        if (!this._next()) return false;
-        setTimeout(() => {
-          const n = this._next();
-          if (n && ['flightTransit', 'globe', 'diving', 'mountPick'].includes(app.mode) && !(typeof Story !== 'undefined' && Story.active)) this._play(n);
-        }, 700);
-        return true;
+        return this._schedule(700, () => ['flightTransit', 'globe', 'diving', 'mountPick'].includes(app.mode));
       },
 
       radio(who, text) {
@@ -26880,8 +26915,9 @@
       book: null, curve: null, ref: null, nextT: 0, _shown: '',
 
       _load() {
-        if (this.book) return;
-        try { this.book = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.book = {}; }
+        // Another tab can set a PB since this tab last read its pace book.
+        // Refresh before both choosing the reference and adding a new curve.
+        try { this.book = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { if (!this.book) this.book = {}; }
       },
       _save() {
         const keys = Object.keys(this.book);
@@ -27440,6 +27476,16 @@
       }
     }
 
+    // Reconcile saved same-tour progress before decisions that depend on other
+    // tabs' wins. Never import a new tour into a run pinned to the old one.
+    function refreshStoredTourProgress() {
+      if (CloudSave.staleTab()) return false;
+      if (!app.cityStars) app.cityStars = {};
+      mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
+      SpecialStages.state = SpecialStages.snapshot();
+      return true;
+    }
+
     function savePbRecords(fromCloud) {
       if (!fromCloud && typeof CloudSave !== 'undefined') CloudSave.markDirty();
       try {
@@ -27462,12 +27508,14 @@
     function currentTourId() {
       return (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null) ? CloudSave.newGameAt : (parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0);
     }
-    function staleRun() { return app.runTour != null && app.runTour !== currentTourId(); }
+    function staleRun() {
+      return app.runTour != null && (app.runTour !== currentTourId() || CloudSave._localNewGame() > app.runTour);
+    }
     const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'gpIntro', 'gpPodium', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
     function abandonStaleRun() {
       // Cloud cleanup runs on a later tick. A fresh run may already have started.
-      if (app.mode === 'endingCredits' && app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
-      if (app.mode === 'endingStory' && app.endingTourId !== currentTourId()) { returnFromOldTour(); return; }
+      if (app.mode === 'endingCredits' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { closeGrandEndingCreditsModal(); return; }
+      if (app.mode === 'endingStory' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { returnFromOldTour(); return; }
       if (!staleRun() || app.cityLoading) return;
       if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
       if (RUN_MODES.includes(app.mode) || BonusRunner.active) returnFromOldTour();
@@ -28225,7 +28273,7 @@
       // Replays from the passport may have no active race, so track the ending separately.
       const tourId = app.endingTourId = currentTourId();
       const sameTour = fn => () => {
-        if (tourId !== currentTourId()) { returnFromOldTour(); return; }
+        if (tourId !== currentTourId() || CloudSave.staleTab()) { returnFromOldTour(); return; }
         fn();
       };
       const credits = sameTour(() => {
@@ -28527,6 +28575,7 @@
       SoundStudio.playVoiceOrBoost(app.mountId);
       app.lastRunWon = true;
 
+      refreshStoredTourProgress();
       const wasAlreadyCleared = Boolean(app.clearedRegions[app.activeCity.id]);
       if (!wasAlreadyCleared && !app.activeCity.isBonus && !app.activeCity.isFinal && !app.activeCity.isTutorial) {
         const nShard = countClearedWorldRegions() + 1;
@@ -28923,6 +28972,7 @@
     // it is waiting, otherwise the random city picked for this win. The result card, the auto-flight
     // and the continue button all ask here, so they agree (BUG-09).
     function nextStopAfterWin() {
+      refreshStoredTourProgress();
       return SpecialStages.pickNext() || pendingSpecialCity() || ensureLockedRandomRegion();
     }
 
@@ -28932,6 +28982,24 @@
       if (must) return must;
       if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten) return FINAL_CITY;
       return null;
+    }
+
+    // Match the cloud-merge lobby rules when progress instead arrives through
+    // browser storage. Do not redirect a city build or an in-progress race.
+    function refreshLocalLobbyProgress() {
+      if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress()) return false;
+      const pending = pendingSpecialCity(), selected = app.activeCity;
+      const replay = pending === FINAL_CITY && GLOBE_CITIES.includes(selected)
+        && app._replayPick === selected.id;
+      if (pending && !replay && selected !== pending) focusGlobeOnCity(pending, false, true);
+      else if (!pending && (selected === BONUS_CITY || (selected === FINAL_CITY && countClearedWorldRegions() < GLOBE_CITIES.length))) {
+        focusGlobeOnCity(firstOpenCity(), false, true);
+      }
+      else syncDriveBtn();
+      syncWorldTourProgressUI();
+      renderCityChips();
+      refreshLobbyBestLabel();
+      return true;
     }
 
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
@@ -29127,13 +29195,14 @@
       if (btn) btn.classList.toggle('hidden', !canCityDrive(app.activeCity));
     }
     function startCityDrive() {
-      if (app.cityLoading || !canCityDrive(app.activeCity)) return;
+      if (app.cityLoading || !refreshStoredTourProgress() || !canCityDrive(app.activeCity)) return;
       app.cityDriveNext = app.activeCity.id;
       return launchDiveIntoCity();
     }
 
     function launchDiveIntoCity() {
       if (cityLoadRun) return cityLoadRun;
+      if (CloudSave.staleTab()) return;
       const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn', 'lobbyDriveBtn'].map(id => document.getElementById(id)).filter(Boolean);
       app.cityLoading = true;
       buttons.forEach(btn => { btn.disabled = true; });
@@ -29280,7 +29349,8 @@
     function returnToEarthGlobe() {
       FinalDuel.cleanup();
       CityEvents.reset();
-      setTimeout(() => TourStory.onGlobe(), 1400);
+      const radioTour = currentTourId();
+      setTimeout(() => { if (radioTour === currentTourId()) TourStory.onGlobe(); }, 1400);
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
@@ -29321,6 +29391,7 @@
       document.getElementById('drivingHud').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
       document.getElementById('globeLobbyUI').classList.remove('hidden');
+      refreshStoredTourProgress();
       if (pendingSpecialCity()) {
         focusGlobeOnCity(pendingSpecialCity(), false, true);
       } else if (isRandomTourLocked()) {
@@ -32257,6 +32328,15 @@
           } else if (SoundStudio.ctx && !SoundStudio.muted) SoundStudio.ctx.resume().catch(() => {});
         });
       })();
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === 'globerun_newgame_at' && CloudSave.staleTab()) {
+          Story.cancel(); GameMode.dismissPicker(); FreezeCine.cancel();
+          abandonStaleRun();
+          return;
+        }
+        if (['globerun_cleared_v7', 'globerun_stars_v1', SpecialStages.KEY].includes(e.key)) refreshLocalLobbyProgress();
+      });
 
       TitleIntro.begin();
       Trophies.catchUp();

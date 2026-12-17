@@ -36,14 +36,16 @@
       _load() { if (!this.seenMap) this.seenMap = this.snapshot(); },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
       // New game: forget the scenes in memory too, or the next cloud save would send them back.
+      cancel() {
+        if (!this.active) return;
+        this.active = false; this.done = null;
+        clearTimeout(this._timer); this._stopVoice();
+        const el = document.getElementById('storyPlayer');
+        if (el) el.classList.add('hidden');
+      },
       reset() {
-        // A cloud reset can arrive mid-scene. Do not launch the old stage or mark it seen.
-        if (this.active) {
-          this.active = false; this.done = null;
-          clearTimeout(this._timer); this._stopVoice();
-          const el = document.getElementById('storyPlayer');
-          if (el) el.classList.add('hidden');
-        }
+        // Do not launch the old stage or mark the scene seen.
+        this.cancel();
         this.seenMap = {};
         try { localStorage.removeItem(this.KEY); } catch (e) {}
       },
@@ -130,6 +132,7 @@
 
       end() {
         if (!this.active) return;
+        if (CloudSave.staleTab()) { this.cancel(); return; }
         this.active = false;
         this._mark(this.scene);   // seen once it ends or is skipped; closing the game half-way shows it again
         clearTimeout(this._timer); this._stopVoice();

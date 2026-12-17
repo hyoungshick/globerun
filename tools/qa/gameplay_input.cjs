@@ -78,6 +78,115 @@ function setup(store = new Map()) {
   return {app,physics,run,window,get,jump,back,esc};
 }
 
+// Radio queue: replay the actual persistence and timer callbacks with independent tabs.
+function radioFixture(d) {
+  d.run(`
+    app.lines = [];
+    const radioTimers = new Map();
+    let nextRadioTimer = 0;
+    setTimeout = fn => { const id = ++nextRadioTimer; radioTimers.set(id, fn); return id; };
+    clearTimeout = id => radioTimers.delete(id);
+    const flushRadio = () => {
+      const ids = [...radioTimers.keys()];
+      for (const id of ids) { const fn = radioTimers.get(id); if (fn) { radioTimers.delete(id); fn(); } }
+    };
+    TourStory.radio = (who, line) => app.lines.push(line);
+    HQVoice.say = silent;
+    app.mode = 'globe';
+    app.lang = 'en';
+  `);
+  return d;
+}
+function pendingRadio(d) { return JSON.parse(d.run('JSON.stringify(TourStory.queue)')); }
+
+test('two tabs append independent shard lines without replacing the waiting queue', () => {
+  const store = new Map(), a = radioFixture(setup(store)), b = radioFixture(setup(store));
+  a.run('TourStory._next()'); b.run('TourStory._next()');
+  a.run('TourStory.onShard(1)'); b.run('TourStory.onShard(2)');
+  const reopened = radioFixture(setup(store));
+  reopened.run('TourStory._next()');
+  assert.deepEqual(pendingRadio(reopened), [1, 2]);
+});
+
+test('two tabs consuming the same queue do not replay a consumed line or restore it on reload', () => {
+  const store = new Map(), a = radioFixture(setup(store)), b = radioFixture(setup(store));
+  a.run('TourStory.onShard(1); TourStory.onShard(2)');
+  b.run('TourStory._next()');
+  a.run('TourStory.onGlobe(); flushRadio()');
+  b.run('TourStory.onGlobe(); flushRadio()');
+  assert.equal(a.app.lines.length, 1);
+  assert.equal(b.app.lines.length, 1);
+  assert.notEqual(a.app.lines[0], b.app.lines[0]);
+  const reopened = radioFixture(setup(store));
+  assert.equal(reopened.run('TourStory._next()'), 0);
+});
+
+for (const source of ['onGlobe', 'onFlight', 'playNext', 'onShard']) {
+  test('old tab cannot consume or add radio lines after another tab resets: ' + source, () => {
+    const store = new Map(), a = radioFixture(setup(store)), b = radioFixture(setup(store));
+    a.run('TourStory.onShard(5)');
+    b.run('TourStory._next()');
+    if (source !== 'onShard') b.run('TourStory.' + source + '()');
+    a.run('resetProgressForNewGame(123); TourStory.onShard(1)');
+    if (source === 'onShard') b.run('TourStory.onShard(6)');
+    b.run('flushRadio()');
+    assert.equal(b.app.lines.length, 0);
+    const reopened = radioFixture(setup(store));
+    reopened.run('TourStory._next()');
+    assert.deepEqual(pendingRadio(reopened), [1]);
+  });
+}
+
+for (const source of ['onGlobe', 'onFlight', 'playNext']) {
+  test('pending ' + source + ' callback from previous tour cannot consume fresh tour lines', () => {
+    const d = radioFixture(setup());
+    d.run('TourStory.onShard(5); TourStory.' + source + '(); resetProgressForNewGame(123); TourStory.onShard(1); flushRadio()');
+    assert.equal(d.app.lines.length, 0);
+    d.run('TourStory._next()');
+    assert.deepEqual(pendingRadio(d), [1]);
+    d.run('TourStory.onGlobe(); flushRadio()');
+    assert.equal(d.app.lines.length, 1);
+  });
+}
+
+test('overlapping globe and flight triggers consume only one waiting radio line', () => {
+  const d = radioFixture(setup());
+  d.run('TourStory.onShard(1); TourStory.onShard(2); TourStory.onGlobe(); TourStory.onFlight(); flushRadio()');
+  assert.equal(d.app.lines.length, 1);
+  assert.deepEqual(pendingRadio(d), [2]);
+  d.run('TourStory.playNext(); flushRadio()');
+  assert.equal(d.app.lines.length, 2);
+  assert.deepEqual(pendingRadio(d), []);
+});
+
+test('radio line waits for a story scene to finish, including on the globe', () => {
+  const d = radioFixture(setup());
+  d.run('TourStory.onShard(1); TourStory.onGlobe(); Story.active = true; flushRadio()');
+  assert.equal(d.app.lines.length, 0);
+  assert.deepEqual(pendingRadio(d), [1]);
+  d.run('Story.active = false; TourStory.onGlobe(); flushRadio()');
+  assert.equal(d.app.lines.length, 1);
+});
+
+test('return-to-globe timer from previous tour does not schedule a new-tour radio delivery', () => {
+  const d = radioFixture(setup());
+  d.run(`
+    FinalDuel.cleanup = CityEvents.reset = StageFlow.abort = TrainingRun.abort = TimeUpFX.cancel =
+      ItemRoulette.reset = MountPick.cancel = BonusRunner.abort = WaterSplashFX.clear =
+      WaterAlert.reset = AutoAdvance.cancel = HQVoice.stop = renderCityChips =
+      syncRandomTourLockUI = refreshLobbyBestLabel = silent;
+    globeGroup = {}; cityWorldGroup = {}; playerRoot = {}; skyMesh = {}; scene = {};
+    app.activeCity = GLOBE_CITIES[0];
+    TourStory.onShard(5);
+    returnToEarthGlobe();
+    resetProgressForNewGame(123); TourStory.onShard(1);
+    flushRadio(); flushRadio();
+  `);
+  assert.equal(d.app.lines.length, 0);
+  d.run('TourStory._next()');
+  assert.deepEqual(pendingRadio(d), [1]);
+});
+
 for (const mode of ['stageClear','diving','timeUp','respawning','gpPodium','duelStandoff','endingTour','endingRecap']) {
   test('Android Back never opens a live driving menu during ' + mode, () => {
     const {app,back,get} = setup();
@@ -154,6 +263,56 @@ test('a storage event stops a second tab from replaying a scene already watched 
   b.run("Story.play = () => { app.replayed = true; }; Story.playOnce('rings', () => { app.continued = true; })");
   assert.equal(b.app.continued, true);
   assert.ok(!b.app.replayed);
+});
+
+// Pace curves are lifetime personal-best data. Two tabs can finish different
+// city/mount/difficulty PBs in either order while their books are already loaded.
+const pacePatterns = [
+  ['different city', 1, 'car', 'normal'],
+  ['different mount', 0, 'bike', 'normal'],
+  ['different difficulty', 0, 'car', 'hard'],
+];
+function paceRun(d, city, mount, mode) {
+  d.run(`app.activeCity = GLOBE_CITIES[${city}]; app.mountId = "${mount}";
+    GameMode.state.id = "${mode}"; PaceBook.start(); PaceBook.curve = [1000, 800, 600]`);
+  return d.run('currentStageKey()');
+}
+for (const [label, city, mount, mode] of pacePatterns) {
+  for (const reverse of [false, true]) {
+    test('two tabs preserve both PB curves for ' + label + (reverse ? ' (reverse completion)' : ''), () => {
+      const store = new Map(), a = setup(store), b = setup(store);
+      const ka = paceRun(a, 0, 'car', 'normal'), kb = paceRun(b, city, mount, mode);
+      assert.notEqual(ka, kb);
+      b.run('PaceBook.curve = [1000, 500, 200]');
+      for (const tab of reverse ? [b, a] : [a, b]) tab.run('PaceBook.onWin(true)');
+      const reopened = setup(store);
+      paceRun(reopened, 0, 'car', 'normal');
+      assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')), [1000, 800, 600, 0]);
+      paceRun(reopened, city, mount, mode);
+      assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')), [1000, 500, 200, 0]);
+    });
+  }
+}
+
+test('a new chase uses a PB curve saved by another tab after this tab first read the book', () => {
+  const store = new Map(), a = setup(store), b = setup(store);
+  paceRun(a, 0, 'car', 'normal'); paceRun(b, 0, 'car', 'normal');
+  assert.equal(b.run('PaceBook.ref'), null);
+  a.run('PaceBook.onWin(true)');
+  b.run('PaceBook.stop(); PaceBook.start()');
+  assert.deepEqual(JSON.parse(b.run('JSON.stringify(PaceBook.ref)')), [1000, 800, 600, 0]);
+});
+
+test('New Game keeps PB curves, including curves added by another tab during the previous tour', () => {
+  const store = new Map(), a = setup(store), b = setup(store);
+  paceRun(a, 0, 'car', 'normal'); paceRun(b, 1, 'bike', 'hard');
+  a.run('PaceBook.onWin(true)');
+  b.run('resetProgressForNewGame(123); PaceBook.start(); PaceBook.curve = [1000, 400, 100]; PaceBook.onWin(true)');
+  const reopened = setup(store);
+  paceRun(reopened, 0, 'car', 'normal');
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')), [1000, 800, 600, 0]);
+  paceRun(reopened, 1, 'bike', 'hard');
+  assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')), [1000, 400, 100, 0]);
 });
 
 function resultGarage() {
@@ -301,6 +460,75 @@ for (const [code, key] of [['Enter', 'Enter'], ['Space', ' ']]) {
     assert.equal(d.run('FreezeCine.active'), true);
   });
 }
+
+for (const final of [false,true]) {
+  test('winning a replay after the other tab won does not start a duplicate first-clear flow, final = ' + final, () => {
+    const local = new Map(), a = setup(local), b = setup(local);
+    a.run(final
+      ? 'GLOBE_CITIES.forEach(c => app.clearedRegions[c.id]=true); app.clearedRegions[FINAL_CITY.id]=true; SpecialStages.state.finalBeaten=true; SpecialStages.save(); savePbRecords()'
+      : 'app.clearedRegions[GLOBE_CITIES[0].id]=true; app.cityStars[GLOBE_CITIES[0].id]=3; savePbRecords()');
+    b.run(`
+      app.activeCity = ${final ? 'FINAL_CITY' : 'GLOBE_CITIES[0]'};
+      app.mode = 'driving'; app.runTour = currentTourId();
+      app.timeLeft = 9; app.elapsedSec = 21; app.hearts = app.maxHearts = 3;
+      app.damageTaken = 0; app.speed = 10;
+      Trophies._quiet = true; WinClips.start = silent;
+      syncWorldTourProgressUI = renderCityChips = refreshLobbyBestLabel = silent;
+      TourStory.onShard = () => { app.newShard = true; };
+      onBossBustedVictory();
+    `);
+    assert.equal(b.app.pendingWinPoster.replay, true);
+    assert.equal(b.app.pendingWinPoster.first, false);
+    assert.ok(!b.app.newShard);
+    assert.ok(!b.app.finalJustWon);
+  });
+}
+
+test('an old story continuation cannot run after a second tab starts a new tour', () => {
+  const local = new Map(), a = setup(local), b = setup(local);
+  b.run("app.mode='globe'; Story.active=true; Story.scene='opening'; Story.done=()=>{app.oldStoryStarted=true;}");
+  a.run('resetProgressForNewGame()');
+  b.run('Story.end()');
+  assert.equal(b.run('Story.active'), false);
+  assert.ok(!b.app.oldStoryStarted);
+  assert.equal(b.run('Story.done'), null);
+});
+
+function bindLocalTourStorage(d) {
+  const start = "window.addEventListener('storage', (e) => {\n        if (e.key === 'globerun_newgame_at'";
+  // Older versions have no listener for tour progress; the normal storage
+  // event still goes to any handlers that are actually present.
+  if (script.includes(start)) d.run(section(start, 'TitleIntro.begin();'));
+}
+
+// Execute the exact browser storage handler with the event adapter. Keep a
+// driving tab on its race, while a lobby reflects another tab's conquest.
+for (const mode of ['globe','driving']) {
+  test('storage updates refresh a resting lobby without redirecting a race in ' + mode, () => {
+    const local = new Map(), a = setup(local), b = setup(local);
+    b.run(`
+      app.activeCity = GLOBE_CITIES[0]; app.mode = "${mode}";
+      focusGlobeOnCity = city => { app.activeCity = city; };
+      syncWorldTourProgressUI = renderCityChips = refreshLobbyBestLabel = silent;
+    `);
+    bindLocalTourStorage(b);
+    a.run('GLOBE_CITIES.slice(0,11).forEach(c => app.clearedRegions[c.id]=true); savePbRecords()');
+    b.window.fire('storage',{key:'globerun_cleared_v7'});
+    assert.equal(b.run('app.activeCity.id'), b.run(mode === 'globe' ? 'BONUS_CITY.id' : 'GLOBE_CITIES[0].id'));
+    assert.equal(b.app.mode, mode);
+  });
+}
+
+test('local new-tour storage notification closes the old story before its pending continuation', () => {
+  const local = new Map(), a = setup(local), b = setup(local);
+  b.run("app.mode='globe'; Story.active=true; Story.scene='opening'; Story.done=()=>{app.oldStoryStarted=true;}");
+  bindLocalTourStorage(b);
+  a.run('resetProgressForNewGame()');
+  b.window.fire('storage',{key:'globerun_newgame_at'});
+  assert.equal(b.run('Story.active'), false);
+  assert.ok(!b.app.oldStoryStarted);
+  assert.equal(b.run('Story.done'), null);
+});
 
 for (const source of ['award', 'cloud merge']) {
   test('a later ' + source + ' in another tab preserves locally earned trophies', () => {
