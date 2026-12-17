@@ -23126,6 +23126,8 @@
         if (this._flySrc) { try { this._flySrc.stop(); } catch (e) {} this._flySrc = null; }
         const el = document.getElementById('gpFly'); if (el) el.className = '';
         document.body.classList.remove('gp-flyby');
+        // A cloud reset can end the old flyby through cleanup, a skip or its last frame.
+        if (staleRun()) return;
         if (F.first && typeof Story !== 'undefined') Story._mark('grandprix');
         if (app.mode === 'gpIntro') app.mode = 'driving';
         F.done && F.done();
