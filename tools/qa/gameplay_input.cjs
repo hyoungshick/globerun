@@ -300,3 +300,50 @@ for (const source of ['award', 'cloud merge']) {
     assert.equal(b.run('Trophies.got.combo5'), stamp);
   });
 }
+
+function grandPrixIntro() {
+  const d = setup();
+  d.run(`
+    app.runTour = currentTourId();
+    app.activeCity = GP_CITY;
+    app.banners = 0;
+    BonusRunner.active = GrandPrix;
+    GrandPrix.racers = [{s: 1, mesh: {}}];
+    GrandPrix.flyby(() => app.banners++);
+    GrandPrix._fly.t = GrandPrix._fly.T - 0.01;
+    // Keep the real bonus teardown without requiring a rendered globe.
+    returnToEarthGlobe = () => { BonusRunner.abort(); app.mode = 'globe'; };
+  `);
+  assert.equal(d.app.mode, 'gpIntro');
+  assert.equal(d.run('GrandPrix._fly.first'), true);
+  return d;
+}
+
+for (const event of ['cleanup', 'skip', 'timeout']) {
+  test('cloud reset during Grand Prix intro never credits the new tour on ' + event, () => {
+    const d = grandPrixIntro();
+    d.run('CloudSave._merge({newGameAt:123, story:{opening:1}})');
+    // A tap or frame can precede the deferred stale-run cleanup.
+    if (event === 'skip') d.window.fire('pointerdown');
+    if (event === 'timeout') d.run('GrandPrix.updateFlyby(0.02)');
+    d.run('abandonStaleRun()');
+    assert.equal(d.app.mode, 'globe');
+    assert.equal(d.run('GrandPrix._fly'), null);
+    assert.equal(d.run("Story.seen('grandprix')"), false);
+    assert.equal(d.run("Story.seen('opening')"), true);
+    assert.equal(d.app.banners, 0);
+  });
+}
+
+for (const event of ['skip', 'timeout']) {
+  test('same-tour Grand Prix intro records one completion on ' + event, () => {
+    const d = grandPrixIntro();
+    d.run('CloudSave._merge({newGameAt:currentTourId()})');
+    if (event === 'skip') d.window.fire('pointerdown');
+    else d.run('GrandPrix.updateFlyby(0.02)');
+    d.window.fire('pointerdown');
+    assert.equal(d.app.mode, 'driving');
+    assert.equal(d.run("Story.seen('grandprix')"), true);
+    assert.equal(d.app.banners, 1);
+  });
+}

@@ -64,14 +64,28 @@
           Object.keys(this.state.core).forEach((k) => { if (!PART_CORES[k]) delete this.state.core[k]; });
         } catch (e) {}
       },
+      // Purchases are permanent within one tour. Read other tabs' upgrades into
+      // a copy so a retried cloud transaction cannot change the active mount.
+      snapshot(remote) {
+        const out = { ...this.state, core: { ...this.state.core } };
+        let local;
+        if (CloudSave.newGameAt === CloudSave._localNewGame()) {
+          try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
+        }
+        for (const parts of [local, remote]) {
+          if (!parts) continue;
+          for (const k of Object.keys(PART_SLOTS)) out[k] = Math.max(out[k] || 0, parts[k] || 0);
+          for (const k of Object.keys(PART_CORES)) out.core[k] = Math.max(out.core[k] || 0, parts.core?.[k] || 0);
+        }
+        return out;
+      },
       save() {
+        this.state = this.snapshot();
         CloudSave.storeTour(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       merge(o) {
-        if (!o) return;
-        ['engine', 'body', 'ram'].forEach((k) => { this.state[k] = Math.max(this.state[k] || 0, o[k] || 0); });
-        Object.keys(this.state.core).forEach((k) => { this.state.core[k] = Math.max(this.state.core[k] || 0, (o.core || {})[k] || 0); });
+        this.state = this.snapshot(o);
         CloudSave.storeTour(this.KEY, this.state);
       },
       // Two devices can each spend the same stars on different parts. Merging keeps the higher
