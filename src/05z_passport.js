@@ -100,13 +100,17 @@
         { id: 'garage', icon: '🔧', ko: '풀 튜닝', en: 'Fully Tuned', dko: '엔진, 장갑, 램을 모두 끝까지 강화해요', den: 'Max out engine, armor and ram' }
       ],
 
-      load() {
-        if (this.got) return;
-        try { this.got = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { this.got = {}; }
+      snapshot() {
+        const got = { ...this.got };
+        try {
+          const local = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {};
+          this.LIST.forEach((t) => { if (local[t.id] && !got[t.id]) got[t.id] = local[t.id]; });
+        } catch (e) {}
+        return got;
       },
+      load() { this.got = this.snapshot(); },
       _save() {
-        // Another tab may have earned permanent trophies since this tab loaded.
-        try { this._include(JSON.parse(localStorage.getItem(this.KEY) || '{}')); } catch (e) {}
+        this.load();
         try { localStorage.setItem(this.KEY, JSON.stringify(this.got)); } catch (e) {}
       },
       has(id) { this.load(); return !!this.got[id]; },

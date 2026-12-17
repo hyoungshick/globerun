@@ -15,29 +15,56 @@
     // =====================================================================================
     const Journey = {
       KEY: 'globerun_journey_v1', s: null, _last: 0, _dirty: 0,
+      _pending: { rams: 0, sec: 0, ride: {} },
       _blank() { return { order: [], mounts: {}, ride: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
-      load() {
-        if (this.s) return this.s;
-        try { this.s = Object.assign(this._blank(), JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}); } catch (e) { this.s = this._blank(); }
-        return this.s;
+      _stored() {
+        // Tour logs are scoped to the pinned tour, unlike lifetime trophies.
+        if (CloudSave.newGameAt != null && CloudSave.newGameAt !== CloudSave._localNewGame()) return null;
+        try { return JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) { return null; }
       },
-      save(quiet) { CloudSave.storeTour(this.KEY, this.s); this._dirty = 0; if (!quiet && typeof CloudSave !== 'undefined') CloudSave.markDirty(); },
-      // Cloud merge (BUG-07): the order this device knows comes first, the other device's extra
-      // cities follow; counts take the larger value, the closest win the smaller margin.
+      // Use the persisted order and last-used mounts first. Keep the existing
+      // max-count / closest-win merge policy for independent devices.
+      snapshot(remote, includePending = true) {
+        const s = this._blank();
+        const include = o => {
+          if (!o || typeof o !== 'object') return;
+          (o.order || []).forEach((id) => { if (!s.order.includes(id)) s.order.push(id); });
+          ['mounts', 'ride', 'losses'].forEach((k) => { Object.keys(o[k] || {}).forEach((id) => { s[k][id] = Math.max(s[k][id] || 0, o[k][id] || 0); }); });
+          Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
+          if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { ...o.clutch };
+          s.rams = Math.max(s.rams, o.rams || 0); s.sec = Math.max(s.sec, o.sec || 0);
+        };
+        include(this._stored());
+        include(this.s);
+        if (includePending) {
+          // Buffer local activity as deltas so the other tab's quiet save
+          // cannot swallow rams or seconds accumulated in this tab.
+          const p = this._pending;
+          s.rams += p.rams; s.sec += p.sec;
+          Object.keys(p.ride).forEach(id => { s.ride[id] = (s.ride[id] || 0) + p.ride[id]; });
+        }
+        include(remote);
+        return s;
+      },
+      // The recap and cloud upload read an independent copy. Avoid storage
+      // reads on the per-frame clock and ram paths.
+      load() { return this.snapshot(); },
+      save(quiet, s = this.snapshot()) {
+        this.s = s; CloudSave.storeTour(this.KEY, s); this._dirty = 0;
+        this._pending = { rams: 0, sec: 0, ride: {} };
+        if (!quiet) CloudSave.markDirty();
+      },
+      // Commit pending counters to the shared local cache before a cloud
+      // transaction starts, never inside its potentially repeated callback.
+      flushPending() { if (this._dirty) this.save(true); },
       merge(o) {
         if (!o || typeof o !== 'object') return;
-        const s = this.load();
-        (o.order || []).forEach((id) => { if (!s.order.includes(id)) s.order.push(id); });
-        ['mounts', 'ride', 'losses'].forEach((k) => { s[k] = s[k] || {}; Object.keys(o[k] || {}).forEach((id) => { s[k][id] = Math.max(s[k][id] || 0, o[k][id] || 0); }); });
-        s.rides = s.rides || {}; Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
-        if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = o.clutch;
-        s.rams = Math.max(s.rams || 0, o.rams || 0); s.sec = Math.max(s.sec || 0, o.sec || 0);
-        CloudSave.storeTour(this.KEY, s);
+        this.save(true, this.snapshot(o));
       },
-      reset() { this.s = this._blank(); this.save(); },
+      reset() { this._last = 0; this.save(false, this._blank()); },
       won(city, already) {
-        const s = this.load();
         if (!city || city.isTutorial) return;
+        const s = this.snapshot();
         s.mounts[app.mountId] = (s.mounts[app.mountId] || 0) + 1;
         if (!already && !city.isBonus && !city.isFinal && !s.order.includes(city.id)) s.order.push(city.id);
         if (!city.isBonus && !city.isFinal) {
@@ -45,16 +72,16 @@
           const left = Math.max(0, app.timeLeft || 0);       // the closest win of the tour
           if (!s.clutch || left < s.clutch.left) s.clutch = { id: city.id, left: Math.round(left * 10) / 10 };
         }
-        this.save();
+        this.save(false, s);
       },
-      lost(id) { const s = this.load(); if (!id) return; s.losses[id] = (s.losses[id] || 0) + 1; this.save(); },
-      ram() { this.load().rams++; this._dirty++; },
+      lost(id) { if (!id) return; const s = this.snapshot(); s.losses[id] = (s.losses[id] || 0) + 1; this.save(false, s); },
+      ram() { this._pending.rams++; this._dirty++; },
       // Time on the road, counted while a stage is being driven.
       tick() {
         const now = performance.now(), dt = this._last ? Math.min(1, (now - this._last) / 1000) : 0;
         this._last = now;
         if (app.mode !== 'driving' || app.paused) return;
-        const s = this.load(); s.sec += dt;
+        const s = this._pending; s.sec += dt;
         s.ride = s.ride || {}; s.ride[app.mountId] = (s.ride[app.mountId] || 0) + dt;   // time on each ride
         if (++this._dirty > 600) this.save(true);   // the clock alone does not wake a cloud write
       },
