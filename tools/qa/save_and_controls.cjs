@@ -1063,3 +1063,79 @@ test('an upload snapshot keeps lifetime records but cannot import stars from a d
   assert.equal(payload.cleared.paris, undefined);
   assert.equal(payload.stars.paris, undefined);
 });
+
+function stageButton(id) {
+  const d = transitionDevice();
+  d.run(`
+    const clicks = {}, HQVoice = {init:noop};
+    const closeOptionsModal = () => { app.paused = false; };
+    for (const key of ['optRestartBtn', 'retryStageBtn', 'nextDestContinueBtn', 'cruiseSkipBtn']) {
+      nodes[key] = {...el(), addEventListener: (type, fn) => { clicks[key] = fn; }};
+    }
+    ${section(boot, "document.getElementById('optRestartBtn').addEventListener", "document.getElementById('optExitBtn').addEventListener")}
+    ${section(boot, "document.getElementById('nextDestContinueBtn').addEventListener", "document.getElementById('modalGlobeBtn').addEventListener")}
+    app.activeCity = FINAL_CITY;
+    app.autoFly = false;
+    app.lastRunWon = false;
+    let nextStopAfterWin = () => GLOBE_CITIES[1];
+  `);
+  d.app.paused = id === 'optRestartBtn';
+  d.app.mode = d.app.paused ? 'driving' : 'stageClear';
+  if (id === 'nextDestContinueBtn') {
+    d.app.lastRunWon = true;
+    d.run('app.activeCity = GLOBE_CITIES[0]');
+  }
+  d.click = () => d.run("clicks['" + id + "']()");
+  return d;
+}
+
+for (const id of ['retryStageBtn', 'optRestartBtn', 'nextDestContinueBtn']) {
+  test(id + ' cannot start the previous stage flow during a cloud tour reset', async () => {
+    const d = stageButton(id);
+    d.cloud._merge({newGameAt:123});
+    // Click before the deferred abandonStaleRun callback runs.
+    const action = d.click();
+    if (d.app.ready) d.app.ready();
+    await action;
+    assert.equal(d.app.builds, 0);
+    assert.equal(d.app.mode, 'globe');
+    assert.ok(!d.run('StageFlow.quickRetry'));
+    assert.equal(d.app.runTour, 0);
+  });
+
+  test(id + ' still loads the expected city after a same-tour sync', async () => {
+    const d = stageButton(id);
+    d.cloud._merge({newGameAt:0});
+    const action = d.click();
+    assert.equal(d.app.builds, 1);
+    d.app.ready();
+    await action;
+    assert.equal(d.app.mode, 'diving');
+    assert.equal(d.app.activeCity.id, id === 'nextDestContinueBtn' ? 'city-1' : 'final-city');
+  });
+}
+
+for (const reset of [false, true]) {
+  test('final replay can only start the ending of its own tour, reset = ' + reset, () => {
+    const d = endingDevice();
+    d.run(`
+      WinClips.stop = Trophies.checkState = () => {};
+      app.runTour = currentTourId();
+      app.mode = 'finalTakedownCam';
+      app.activeCity = FINAL_CITY;
+      app.finalJustWon = true;
+      ${section(boot, 'function finishHighlightReplayToPoster()', 'function onBossBustedVictory()')}
+    `);
+    d.cloud._merge({newGameAt:reset ? 123 : 0});
+    d.run('finishHighlightReplayToPoster()');
+    if (reset) {
+      assert.equal(d.app.mode, 'globe');
+      assert.equal(d.app.finishTour, undefined);
+      assert.ok(!d.special.state.endingSeen);
+    } else {
+      d.run('app.finishTour(); app.finishRecap()');
+      assert.equal(d.app.mode, 'endingCredits');
+      assert.equal(d.special.state.endingSeen, true);
+    }
+  });
+}
