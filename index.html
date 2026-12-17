@@ -25724,17 +25724,36 @@
 
       // A regular city was conquered for the first time.
       KEY: 'globerun_tourstory_v1', queue: null,
-      _load() {
-        if (this.queue) return;
-        try { this.queue = JSON.parse(localStorage.getItem(this.KEY) || '[]') || []; } catch (e) { this.queue = []; }
-        if (!Array.isArray(this.queue)) this.queue = [];
+      // The queue is shared by tabs, but belongs only to the current tour.
+      _sameTour(tour = currentTourId()) {
+        return tour === currentTourId() && CloudSave._localNewGame() <= tour;
       },
-      _save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {} },
-      reset() { this.queue = []; this._save(); },
-      onShard(count) { this._load(); if (this.LINES[count] && !this.queue.includes(count)) { this.queue.push(count); this._save(); } },
-      _next() { this._load(); return this.queue.length ? this.queue[0] : 0; },
+      _load() {
+        if (!this._sameTour()) return false;
+        // Re-read on every operation: another tab can append or consume a line
+        // before its storage event reaches us.
+        try { this.queue = JSON.parse(localStorage.getItem(this.KEY) || '[]'); } catch (e) {}
+        if (!Array.isArray(this.queue)) this.queue = [];
+        return true;
+      },
+      _save() {
+        if (!this._sameTour()) return;
+        try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {}
+      },
+      reset() {
+        clearTimeout(this._pending); this._pending = null;
+        if (this._typer != null) clearInterval(this._typer);
+        clearTimeout(this._hide);
+        const el = document.getElementById('radioLine'); if (el) el.classList.remove('on');
+        this.queue = []; this._save();
+      },
+      onShard(count) {
+        if (this._load() && this.LINES[count] && !this.queue.includes(count)) { this.queue.push(count); this._save(); }
+      },
+      _next() { return this._load() && this.queue.length ? this.queue[0] : 0; },
       // Show the oldest waiting line; it leaves the queue once it is on screen.
       _play(n) {
+        if (!this._load() || !this.queue.includes(n)) return;
         const L = this.LINES[n];
         this.queue = this.queue.filter((x) => x !== n); this._save();
         if (!L) return;
@@ -25742,10 +25761,22 @@
         HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
       },
 
+      // Globe, flight and dive triggers can overlap. Keep one pending delivery,
+      // and never let a callback from the previous tour consume this tour's queue.
+      _schedule(delay, canPlay) {
+        if (!this._next()) return false;
+        clearTimeout(this._pending);
+        const tour = currentTourId();
+        this._pending = setTimeout(() => {
+          this._pending = null;
+          if (!this._sameTour(tour) || !canPlay() || (typeof Story !== 'undefined' && Story.active)) return;
+          const n = this._next(); if (n) this._play(n);
+        }, delay);
+        return true;
+      },
       // Back on the globe.
       onGlobe() {
-        if (!this._next() || app.mode !== 'globe') return;
-        setTimeout(() => { const n = this._next(); if (n && app.mode === 'globe') this._play(n); }, 900);
+        if (app.mode === 'globe') this._schedule(900, () => app.mode === 'globe');
       },
       // The plane has taken off for the next city. Returns true when a line will play.
       onFlight() { return this.playNext(); },
@@ -25753,12 +25784,7 @@
       // or its mount pick (the continue button skips both the flight and the globe), never over a
       // story scene. Returns true when a line will play.
       playNext() {
-        if (!this._next()) return false;
-        setTimeout(() => {
-          const n = this._next();
-          if (n && ['flightTransit', 'globe', 'diving', 'mountPick'].includes(app.mode) && !(typeof Story !== 'undefined' && Story.active)) this._play(n);
-        }, 700);
-        return true;
+        return this._schedule(700, () => ['flightTransit', 'globe', 'diving', 'mountPick'].includes(app.mode));
       },
 
       radio(who, text) {
@@ -29325,7 +29351,8 @@
     function returnToEarthGlobe() {
       FinalDuel.cleanup();
       CityEvents.reset();
-      setTimeout(() => TourStory.onGlobe(), 1400);
+      const radioTour = currentTourId();
+      setTimeout(() => { if (radioTour === currentTourId()) TourStory.onGlobe(); }, 1400);
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();
