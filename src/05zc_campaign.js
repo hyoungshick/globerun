@@ -763,7 +763,7 @@
     };
 
     const WinClips = {
-      DB: 'globerun_clips_v1', rec: null, chunks: [], meta: null, _stopT: 0, _db: null,
+      DB: 'globerun_clips_v1', rec: null, _capture: null, _db: null,
       supported() { return typeof MediaRecorder !== 'undefined' && typeof indexedDB !== 'undefined' && !!(renderer && renderer.domElement && renderer.domElement.captureStream); },
       _open() {
         if (this._db) return this._db;
@@ -787,49 +787,114 @@
           tx.onerror = tx.onabort = () => rej(tx.error);
         });
       },
-      async get(id) { try { const c = await this._tx('readonly', (st) => st.get(id)); return (c && c.blob && c.blob.size > 20000) ? c : null; } catch (e) { return null; } },
+      _sameTour(tour) {
+        return currentTourId() === tour && CloudSave._localNewGame() <= tour;
+      },
+      // Older builds stored clips without a tour ID. Keep them readable until
+      // the next reset; all new clips are tagged to prevent late old writes.
+      _belongs(c, tour) { return c && (c.tour == null || c.tour === tour); },
+      async get(id) {
+        const tour = currentTourId();
+        try {
+          const c = await this._tx('readonly', st => st.get(id));
+          return this._sameTour(tour) && this._belongs(c, tour) && c.blob && c.blob.size > 20000 ? c : null;
+        } catch (e) { return null; }
+      },
       async keys() { try { return (await this._tx('readonly', (st) => st.getAllKeys())) || []; } catch (e) { return []; } },
-      async clear() { try { await this._tx('readwrite', (st) => st.clear()); } catch (e) {} },
-      // The takedown camera has just started on a city win.
+      async clear() {
+        this.stop();
+        const tour = currentTourId();
+        // Opening the database can take time. Do not clear a clip already
+        // recorded in the new tour by another tab while this cleanup waits.
+        try {
+          await this._tx('readwrite', st => {
+            if (!this._sameTour(tour)) return;
+            const rq = st.openCursor();
+            rq.onsuccess = () => {
+              const cur = rq.result;
+              if (!cur || !this._sameTour(tour)) return;
+              if (!cur.value || cur.value.tour == null || cur.value.tour < tour) cur.delete();
+              cur.continue();
+            };
+            return rq;
+          });
+        } catch (e) {}
+      },
+      // Recorder stop/data/error events may arrive after another recording has
+      // started. Each recorder owns its own chunks, metadata, timer and stream.
+      _release(capture) {
+        if (capture.closed) return false;
+        capture.closed = true;
+        clearTimeout(capture.timer);
+        if (this._capture === capture) { this._capture = null; this.rec = null; }
+        try { capture.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        return true;
+      },
       start() {
-        const c = app.activeCity;
-        if (this.rec || !c || c.isBonus || c.isFinal || c.isTutorial || window.__noClips) return;
+        const c = app.activeCity, tour = currentTourId();
+        if (this.rec || !c || c.isBonus || c.isFinal || c.isTutorial || window.__noClips || !this._sameTour(tour)) return;
+        let capture;
         try {
           if (!this.supported()) return;
           const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
-          const type = types.find((t) => MediaRecorder.isTypeSupported(t));
+          const type = types.find(t => MediaRecorder.isTypeSupported(t));
           if (!type) return;
           const stream = renderer.domElement.captureStream(30);
-          const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 2200000 });
-          this.chunks = []; this.meta = { id: c.id, left: Math.max(0, app.timeLeft || 0), mount: app.mountId, type };
-          rec.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data); };
-          rec.onstop = () => { try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {} this._save(); };
-          rec.onerror = () => { this.rec = null; this.chunks = []; };
+          capture = { stream, chunks: [], meta: { id: c.id, left: Math.max(0, app.timeLeft || 0), mount: app.mountId, type, tour } };
+          const rec = capture.rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 2200000 });
+          rec.ondataavailable = e => { if (!capture.closed && e.data && e.data.size) capture.chunks.push(e.data); };
+          rec.onstop = () => { if (this._release(capture)) this._save(capture.meta, capture.chunks); };
+          rec.onerror = () => { this._release(capture); capture.chunks = []; };
+          this._capture = capture; this.rec = rec;
           rec.start();
-          this.rec = rec;
-          clearTimeout(this._stopT);
-          this._stopT = setTimeout(() => this.stop(), 6000);     // never longer than this
-        } catch (e) { this.rec = null; }
+          capture.timer = setTimeout(() => { if (this._capture === capture) this.stop(); }, 6000);
+        } catch (e) { if (capture) this._release(capture); }
       },
       stop() {
-        clearTimeout(this._stopT);
-        const r = this.rec; this.rec = null;
-        if (r && r.state !== 'inactive') { try { r.stop(); } catch (e) {} }
+        const capture = this._capture;
+        if (!capture) return;
+        clearTimeout(capture.timer);
+        const r = capture.rec; this._capture = null; this.rec = null;
+        if (r && r.state !== 'inactive') {
+          try { r.stop(); } catch (e) { this._release(capture); }
+        }
       },
-      // Keep the clip, then only the clips of the cities the ending would visit as things stand.
-      async _save() {
-        const m = this.meta, chunks = this.chunks; this.meta = null; this.chunks = [];
-        if (!m || !chunks.length) return;
+      // Read and compare the existing closest win inside the same read-write
+      // transaction as put. Two tabs must not overwrite a closer clip.
+      async _save(m, chunks) {
+        if (!m || !chunks.length || !this._sameTour(m.tour)) return;
         try {
           const blob = new Blob(chunks, { type: m.type.split(';')[0] });
           if (blob.size < 20000 || blob.size > 8000000) return;
-          const old = await this.get(m.id);
-          if (old && old.left <= m.left) { this.saved = (this.saved || 0) + 1; return; }   // the closer win of this city stays
-          await this._tx('readwrite', (st) => st.put({ blob, left: m.left, mount: m.mount, at: Date.now() }, m.id));
-          const keep = EndingTour.picks().map((p) => p.city.id);
-          const all = await this.keys();
-          for (const k of all) if (!keep.includes(k)) await this._tx('readwrite', (st) => st.delete(k));
-          this.saved = (this.saved || 0) + 1;
+          let stored = false, kept = false;
+          await this._tx('readwrite', st => {
+            if (!this._sameTour(m.tour)) return;
+            const rq = st.get(m.id);
+            rq.onsuccess = () => {
+              if (!this._sameTour(m.tour)) return;
+              const old = rq.result;
+              if (this._belongs(old, m.tour) && old.blob && old.blob.size > 20000 && old.left <= m.left) { kept = true; return; }
+              st.put({ blob, left: m.left, mount: m.mount, tour: m.tour, at: Date.now() }, m.id);
+              stored = true;
+            };
+            return rq;
+          });
+          if (!this._sameTour(m.tour)) return;
+          if (stored) {
+            const keep = EndingTour.picks().map(p => p.city.id);
+            await this._tx('readwrite', st => {
+              if (!this._sameTour(m.tour)) return;
+              const rq = st.openCursor();
+              rq.onsuccess = () => {
+                const cur = rq.result;
+                if (!cur || !this._sameTour(m.tour)) return;
+                if (this._belongs(cur.value, m.tour) && !keep.includes(cur.key)) cur.delete();
+                cur.continue();
+              };
+              return rq;
+            });
+          }
+          if ((stored || kept) && this._sameTour(m.tour)) this.saved = (this.saved || 0) + 1;
         } catch (e) {}
       }
     };
