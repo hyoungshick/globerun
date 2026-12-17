@@ -1302,6 +1302,7 @@
     }
 
     function showWreckResult() {
+      if (staleRun()) { abandonStaleRun(); return; }
       const d = I18N[app.lang] || I18N.ko;
       if (app.activeCity) RetryCushion.lost(app.activeCity.id);
       if (app.activeCity) Journey.lost(app.activeCity.id);
@@ -1437,6 +1438,7 @@
     };
 
     function onTimeUpFinishRun() {
+      if (staleRun()) { abandonStaleRun(); return; }
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(true); return; }
       if (!TimeUpFX.active && app.mode === 'driving') { TimeUpFX.start(() => onTimeUpFinishRun()); return; }

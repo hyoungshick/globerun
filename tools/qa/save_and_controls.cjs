@@ -476,6 +476,45 @@ test('a cloud reset also exits time-up and respawn transitions', () => {
   }
 });
 
+function pendingLoss(handler) {
+  const d = transitionDevice();
+  d.run(`
+    const BonusEscape = {}, ResultBrief = {show: noop}, getCityDisplayName = () => 'City';
+    const RetryCushion = {lost() { app.retries++; }};
+    function showResultPoster() { app.posters++; }
+    const TimeUpFX = {start(done) { app.mode = 'timeUp'; this.done = done; }};
+    ${section(boot, 'function onHeartsZeroFinishRun()', '// Damage that builds up')}
+    ${section(boot, 'function onTimeUpFinishRun()', 'function placePlayerOnStartingStreet()')}
+    app.mode = 'driving'; app.retries = app.posters = 0;
+    ${handler}();
+  `);
+  assert.equal(d.app.mode, 'timeUp');
+  return d;
+}
+
+for (const handler of ['onTimeUpFinishRun', 'onHeartsZeroFinishRun']) {
+  test(handler + ' cannot charge a new cloud tour for an old loss', () => {
+    const d = pendingLoss(handler);
+    d.cloud._merge({newGameAt: 123, journey: {losses: {'city-0': 2}}});
+    // The animation frame can run before the deferred abandonStaleRun callback.
+    d.run('TimeUpFX.done()');
+    assert.equal(d.run("Journey.load().losses['city-0']"), 2);
+    assert.equal(d.app.retries, 0);
+    assert.equal(d.app.posters, 0);
+    assert.equal(d.app.mode, 'globe');
+  });
+
+  test(handler + ' still counts a loss after a same-tour sync', () => {
+    const d = pendingLoss(handler);
+    d.cloud._merge({newGameAt: d.app.runTour});
+    d.run('TimeUpFX.done()');
+    assert.equal(d.run("Journey.load().losses['city-0']"), 1);
+    assert.equal(d.app.retries, 1);
+    assert.equal(d.app.posters, 1);
+    assert.equal(d.app.mode, 'stageClear');
+  });
+}
+
 test('a fresh confirmation still accepts an explicit yes', () => {
   const d = backDevice();
   d.run("ask(); handlers.backButton(); ask(); nodes.confirmCard.querySelector('[data-c-yes]').click()");
