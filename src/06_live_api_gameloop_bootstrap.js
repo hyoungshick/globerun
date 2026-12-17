@@ -165,7 +165,11 @@
     function abandonStaleRun() {
       // Cloud cleanup runs on a later tick. A fresh run may already have started.
       if (app.mode === 'endingCredits' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { closeGrandEndingCreditsModal(); return; }
-      if (app.mode === 'endingStory' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { returnFromOldTour(); return; }
+      if (['endingStory', 'endingTour', 'endingRecap'].includes(app.mode) && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) {
+        if (app.mode === 'endingTour') EndingTour.cancel();
+        if (app.mode === 'endingRecap') JourneyRecap.cancel();
+        returnFromOldTour(); return;
+      }
       if (!staleRun() || app.cityLoading) return;
       if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
       if (RUN_MODES.includes(app.mode) || BonusRunner.active) returnFromOldTour();
