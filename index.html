@@ -18959,7 +18959,17 @@
         } catch (e) {}
         savePbRecords(true);
         syncWorldTourProgressUI();
-        if (app.mode === 'globe' && typeof pendingSpecialCity === 'function' && pendingSpecialCity()) focusGlobeOnCity(pendingSpecialCity(), false, true);
+        if (app.mode === 'globe' && !app.cityLoading && typeof pendingSpecialCity === 'function') {
+          const pending = pendingSpecialCity(), selected = app.activeCity;
+          // START allows an explicit replay before the final, but never before the escape.
+          const replay = pending === FINAL_CITY && cRun <= lRun && GLOBE_CITIES.includes(selected)
+            && app._replayPick === selected.id;
+          if (pending && !replay) focusGlobeOnCity(pending, false, true);
+          else if (selected === BONUS_CITY || (selected === FINAL_CITY && countClearedWorldRegions() < GLOBE_CITIES.length)) {
+            // A remote escape win or a new tour can invalidate the old destination.
+            focusGlobeOnCity(firstOpenCity(), false, true);
+          } else syncDriveBtn();
+        }
         renderCityChips();
         refreshLobbyBestLabel();
       },
