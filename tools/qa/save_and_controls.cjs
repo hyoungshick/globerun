@@ -29,6 +29,7 @@ function device(store, local = new Map()) {
     returnToEarthGlobe() { context.app.mode = 'globe'; context.app.leftRun = (context.app.leftRun || 0) + 1; },
     countClearedWorldRegions: () => Object.keys(context.app.clearedRegions).length
   });
+  context.Trophies.snapshot = () => ({...context.Trophies.got});
   const code = [
     src('05h_cloud_save'), src('05w_game_mode'), src('05n_story_player'), src('05l_parts'),
     src('05q_final_duel'), section(src('05i_special_stages'), 'const RING_CITY', 'const BonusRunner'),
@@ -115,6 +116,64 @@ test('timeout bounds the wait, then a late edit is saved after the delayed commi
   assert.equal(await timeout, false); assert.equal(a.cloud.synced(), false);
   release(); assert.equal(await a.cloud.flush(), true);
   assert.deepEqual(store.data.stars, {seoul: 2, tokyo: 3});
+});
+
+for (const change of ['settings', 'sync', 'final']) {
+  test('a lower win in another tab counts toward the ending after ' + change, () => {
+    const local = new Map(), a = device({}, local), b = device({}, local);
+    b.mode.set('hard'); b.mode.noteWin();
+    a.mode.set('easy'); a.mode.noteWin();
+    if (change === 'settings') b.mode.set('normal');
+    if (change === 'sync') b.cloud._merge({mode:{picked:true, id:'hard', tourMin:'hard'}});
+    b.mode.noteWin();
+    assert.equal(b.mode.state.id, change === 'settings' ? 'normal' : 'hard');
+    assert.equal(b.mode.state.tourMin, 'easy');
+    assert.equal(b.mode.onTourCleared(), 'easy');
+    const fresh = device({}, local);
+    assert.equal(fresh.mode.lastClear, 'easy');
+    assert.equal(fresh.mode.state.cleared.hard, 0);
+  });
+}
+
+for (const existing of [false, true]) {
+  test((existing ? 'later' : 'first') + ' difficulty upload keeps another tab’s ending without changing live mode', async () => {
+    const store = {}, local = new Map(), a = device(store, local), b = device(store, local);
+    b.mode.set('hard');
+    if (existing) await b.login();
+    a.mode.set('normal'); a.mode.onTourCleared();
+    if (existing) { b.win('seoul', 2); assert.ok(await b.cloud.flush()); }
+    else await b.login();
+    assert.equal(store.data.mode.cleared.normal, 1);
+    assert.equal(store.data.mode.lastClear, 'normal');
+    assert.equal(store.data.mode.tourMin, 'normal');
+    assert.equal(b.mode.state.id, 'hard');
+    assert.equal(b.mode.state.cleared.normal, 0);
+    assert.equal(b.mode.state.tourMin, null);
+  });
+}
+
+for (const reset of ['new game', 'new tour+', 'cloud']) {
+  test(reset + ' keeps another tab’s lifetime difficulty marks but resets the current tour', () => {
+    const local = new Map(), a = device({}, local), b = device({}, local);
+    a.mode.set('easy'); a.mode.onTourCleared();
+    if (reset === 'cloud') b.cloud._merge({newGameAt:123});
+    else if (reset === 'new tour+') b.startNewTourPlus();
+    else b.run('resetProgressForNewGame()');
+    const fresh = device({}, local);
+    assert.equal(fresh.mode.state.cleared.easy, 1);
+    assert.equal(fresh.mode.lastClear, null);
+    assert.equal(fresh.mode.state.tourMin, null);
+    assert.equal(fresh.mode.state.picked, false);
+    fresh.mode.set('hard');
+    assert.equal(fresh.mode.onTourCleared(), 'hard');
+  });
+}
+
+test('two tabs finishing the same tour do not double its difficulty count', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  a.mode.set('hard'); b.mode.set('hard');
+  a.mode.onTourCleared(); b.mode.onTourCleared();
+  assert.equal(device({}, local).mode.state.cleared.hard, 1);
 });
 
 test('a newer cloud ending replaces the previous local difficulty', async () => {
@@ -1389,4 +1448,94 @@ test('story flags still load if a scene is checked before the tab pins its tour 
   const b = device({}, local);
   b.run('Story.seenMap = null; CloudSave.newGameAt = undefined');
   assert.equal(b.run("Story.seen('rings')"), true);
+});
+
+// Check the same-tour log rather than just city/stars: it feeds the ending recap.
+for (const op of ['win', 'loss', 'quiet save', 'cloud merge']) {
+  test('a stale journey cache keeps another tab’s conquests and recap statistics after ' + op, () => {
+    const local = new Map(), a = device({}, local), b = device({}, local);
+    a.run('app.timeLeft = 8; Journey.won(GLOBE_CITIES[2], false); Journey.lost("city-2")');
+    b.run('Journey.load()');
+    a.run('app.timeLeft = 2; Journey.won(GLOBE_CITIES[1], false); Journey.lost("city-2"); Journey.ram(); Journey.save(true)');
+    if (op === 'win') b.run('app.timeLeft = 5; Journey.won(GLOBE_CITIES[0], false)');
+    if (op === 'loss') b.run('Journey.lost("city-2")');
+    if (op === 'quiet save') b.run('Journey.ram(); Journey.save(true)');
+    if (op === 'cloud merge') b.cloud._merge({journey:{order:['city-3'], mounts:{bike:1}, losses:{'city-3':2}, clutch:{id:'city-3',left:3}}});
+    const fresh = device({}, local), s = fresh.run('Journey.load()');
+    assert.deepEqual([...s.order], ['city-2', 'city-1', ...(op === 'win' ? ['city-0'] : op === 'cloud merge' ? ['city-3'] : [])]);
+    assert.equal(s.mounts.car, op === 'win' ? 3 : 2);
+    assert.equal(s.losses['city-2'], op === 'loss' ? 3 : 2);
+    assert.equal(s.clutch.id, 'city-1');
+    assert.equal(s.clutch.left, 2);
+    assert.ok(s.rams >= 1);
+    if (op === 'cloud merge') { assert.equal(s.mounts.bike, 1); assert.equal(s.losses['city-3'], 2); }
+  });
+}
+
+for (const loggedIn of [false,true]) {
+  test('journey upload includes another tab’s latest wins and losses, signed in = ' + loggedIn, async () => {
+    const local = new Map(), store = {}, a = device(store, local), b = device(store, local);
+    a.run('Journey.won(GLOBE_CITIES[1], false)');
+    b.run('Journey.load()');
+    if (loggedIn) await b.login();
+    a.run('Journey.won(GLOBE_CITIES[3], false); Journey.lost("city-3")');
+    if (!loggedIn) await b.login();
+    else { b.cloud.markDirty(); assert.ok(await b.cloud.flush()); }
+    assert.deepEqual(store.data.journey.order, ['city-1','city-3']);
+    assert.equal(store.data.journey.mounts.car, 2);
+    assert.equal(store.data.journey.losses['city-3'], 1);
+  });
+}
+
+test('a replay keeps the most recent mount for the ending after a cached tab saves', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  a.run('Journey.won(GLOBE_CITIES[0], false)');
+  b.run('Journey.load()');
+  a.run('app.mountId = "bike"; Journey.won(GLOBE_CITIES[0], true)');
+  b.run('Journey.lost("city-1")');
+  assert.equal(device({}, local).run('Journey.load().rides["city-0"]'), 'bike');
+  b.run('app.mountId = "hippo"; Journey.won(GLOBE_CITIES[0], true)');
+  assert.equal(device({}, local).run('Journey.load().rides["city-0"]'), 'hippo');
+});
+
+for (const reset of ['local','remote']) {
+  test('journey merges only the current tour and discards the old recap on ' + reset + ' reset', () => {
+    const local = new Map(), a = device({}, local), b = device({}, local);
+    a.run('Journey.won(GLOBE_CITIES[2], false); Journey.lost("city-1"); Journey.ram()');
+    b.run('Journey.load()');
+    if (reset === 'remote') b.cloud._merge({newGameAt:123, journey:{order:['city-3'], mounts:{bike:1}}});
+    else b.run('resetProgressForNewGame()');
+    a.run('Journey.won(GLOBE_CITIES[0], false); Journey.save(true)');
+    const fresh = device({}, local), s = fresh.run('Journey.load()');
+    assert.deepEqual([...s.order], reset === 'remote' ? ['city-3'] : []);
+    assert.equal(s.mounts.car, undefined);
+    assert.equal(s.losses['city-1'], undefined);
+    assert.equal(s.rams, 0);
+  });
+}
+
+test('buffered ram and ride totals add across same-tour tabs before quiet saves', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  // Each tab drives for one second and lands a ram from its own cached state.
+  for (const d of [a,b]) d.run('performance = {now:() => 2000}; Journey._last = 1000; Journey.tick(); Journey.ram()');
+  a.run('Journey.save(true)'); b.run('Journey.save(true)');
+  const s = device({}, local).run('Journey.load()');
+  assert.equal(s.rams, 2); assert.equal(s.sec, 2); assert.equal(s.ride.car, 2);
+});
+
+test('a cloud write persists pending journey activity exactly once even on transaction retry', async () => {
+  const store = {}, local = new Map(), a = device(store,local), b = device(store,local);
+  await a.login();
+  a.run('performance = {now:() => 2000}; Journey._last = 1000; Journey.tick(); Journey.ram()');
+  // Force a retry by replacing the Firestore snapshot after the transaction callback.
+  store.beforeCommit = async () => { store.beforeCommit = null; store.data = {...store.data}; };
+  a.cloud.markDirty(); assert.ok(await a.cloud.flush());
+  assert.equal(store.data.journey.rams, 1);
+  assert.equal(store.data.journey.sec, 1);
+  assert.equal(b.run('Journey.load().rams'), 1, 'upload activity is already persisted locally');
+  b.run('Journey.ram(); Journey.save(true)');
+  a.run('Journey.save(true)');
+  assert.equal(a.run('Journey.load().rams'), 2);
+  a.cloud.markDirty(); assert.ok(await a.cloud.flush());
+  assert.equal(store.data.journey.rams, 2);
 });

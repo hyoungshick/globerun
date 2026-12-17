@@ -198,6 +198,23 @@ for (const mode of ['diving', 'respawning', 'gpIntro', 'duelStandoff']) {
   });
 }
 
+for (const previous of ['easy', 'hard']) {
+  test('hard trophy at the final respects another tab’s win on ' + previous, () => {
+    const local = new Map(), a = setup(local), b = setup(local);
+    b.run("GameMode.set('hard'); GameMode.noteWin()");
+    a.run("GameMode.set('" + previous + "'); GameMode.noteWin()");
+    b.run(`
+      app.activeCity = FINAL_CITY;
+      Trophies._quiet = true;
+      GameMode.noteWin();
+      Trophies.onWin({stars:1, timeLeft:10});
+      GameMode.onTourCleared();
+    `);
+    assert.equal(!!b.run("Trophies.has('hard')"), previous === 'hard');
+    assert.equal(b.run('GameMode.lastClear'), previous);
+  });
+}
+
 function openingLobby() {
   const d = setup();
   d.run(`
@@ -414,5 +431,24 @@ for (const event of ['skip', 'timeout']) {
     assert.equal(d.app.mode, 'driving');
     assert.equal(d.run("Story.seen('grandprix')"), true);
     assert.equal(d.app.banners, 1);
+  });
+}
+
+for (const operation of ['upload','read','award']) {
+  test('permanent trophy earned in another tab stays visible and cannot be lost by ' + operation, () => {
+    const store = new Map(), a = setup(store), b = setup(store);
+    for (const tab of [a,b]) tab.run('Trophies._quiet = true; Trophies.load()');
+    a.run("Trophies.award('clutch')");
+    const stamp = a.run("Trophies.got.clutch");
+    if (operation === 'upload') {
+      b.run('CloudSave.fb = { fsM:{ serverTimestamp:() => 0 } }');
+      assert.equal(b.run('CloudSave._payload().trophies.clutch'), stamp);
+    } else if (operation === 'read') {
+      assert.equal(b.run("Trophies.has('clutch')"), true);
+      assert.equal(b.run('Trophies.count()'), 1);
+    } else {
+      assert.equal(b.run("Trophies.award('clutch')"), false);
+      assert.equal(setup(store).run('Trophies.load(); Trophies.got.clutch'), stamp);
+    }
   });
 }
