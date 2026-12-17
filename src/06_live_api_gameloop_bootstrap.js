@@ -4680,8 +4680,8 @@
       const introSkip = document.getElementById('introSkipBtn');
       if (introSkip) introSkip.addEventListener('click', (e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } });
       document.getElementById('optRestartBtn').addEventListener('click', async () => {
-        if (staleRun()) { abandonStaleRun(); return; }
         closeOptionsModal();
+        if (staleRun()) { abandonStaleRun(); return; }
         await launchDiveIntoCity();
       });
       document.getElementById('optExitBtn').addEventListener('click', returnToEarthGlobe);

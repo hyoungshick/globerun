@@ -1,4 +1,4 @@
-const CACHE_NAME = 'globerun-hersoft-0a5434c600';
+const CACHE_NAME = 'globerun-hersoft-b978a438b6';
 const CORE_ASSETS = [
   "./",
   "./index.html",
