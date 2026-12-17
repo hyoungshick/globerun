@@ -616,3 +616,70 @@ test('an old tab cannot upload a previous tour before the new tab signs in', asy
   await fresh.login();
   assert.deepEqual(store.data.stars, {tokyo: 2});
 });
+
+// Drive the real lap counter across the line. Wall time and active frames advance
+// independently so a pause, app suspension or late timeout is deterministic.
+function finishGrandPrix() {
+  const d = transitionDevice();
+  d.run(`
+    ${src('05o_grand_prix')}
+    const KMH_TO_MPS = 1 / 2.65, timers = [];
+    setTimeout = fn => timers.push(fn);
+    function advanceWall() { for (const fn of timers.splice(0)) fn(); }
+    function frames(n) { for (let i = 0; i < n; i++) BonusRunner.update(0.05); }
+    Object.assign(app, {mode:'driving', activeCity:GP_CITY, speed:20, paused:false, podiums:0, finishes:0});
+    Object.assign(GrandPrix, {
+      active:true, line:gpCenterline(), L:2000, tan:[{x:0,z:1}],
+      pLap:GP_LAPS-1, lastLapShown:GP_LAPS, _project:()=>({i:0,s:0,lat:0}),
+      _hazards:noop, _standUpdate:noop, _cornerGuide:noop, _hudHtml:noop,
+      ceremony(done) { app.podiums++; this.ceremonyDone = true; app.done = done; }
+    });
+    GrandPrix.pIdx = GrandPrix.line.length - 1;
+    Object.assign(BonusRunner, {active:GrandPrix, phase:'run', setHud:noop});
+    const finish = BonusRunner.finish;
+    BonusRunner.finish = function(success) {
+      app.finishes++;
+      if (!GrandPrix.ceremonyDone) finish.call(this, success);
+    };
+    frames(1);
+  `);
+  assert.equal(d.run('GrandPrix.finished'), true);
+  return d;
+}
+
+test('Grand Prix waits for 1.4 seconds of active driving before the podium', () => {
+  const d = finishGrandPrix();
+  d.run('app.paused = true; frames(60); advanceWall()');
+  assert.equal(d.app.mode, 'driving');
+  assert.equal(d.app.finishes, 0);
+  d.run('app.paused = false; frames(27)');
+  assert.equal(d.app.finishes, 0);
+  d.run('frames(2); advanceWall()');
+  assert.equal(d.app.mode, 'gpPodium');
+  assert.equal(d.app.podiums, 1);
+  assert.equal(d.app.finishes, 1);
+});
+
+test('Grand Prix time limit during the finish delay does not bypass the podium', () => {
+  const d = finishGrandPrix();
+  d.run('BonusRunner.finish(true); frames(40); advanceWall()');
+  assert.equal(d.app.mode, 'gpPodium');
+  assert.equal(d.app.finishes, 1);
+  d.run('app.done()');
+  assert.equal(d.app.finishes, 2);
+});
+
+test('a restarted Grand Prix cannot receive the last race’s finish callback', () => {
+  const d = finishGrandPrix();
+  d.run(`
+    const MonsterKit = { hazards: [] };
+    GrandPrix._standHide = BonusRunner._restoreWarning = BonusRunner._hud = noop;
+    document.getElementById = () => null;
+    BonusRunner.abort();
+    GrandPrix.active = true; GrandPrix.finished = false;
+    BonusRunner.active = GrandPrix; BonusRunner.phase = 'intro';
+    advanceWall();
+  `);
+  assert.equal(d.app.finishes, 0);
+  assert.equal(d.app.mode, 'driving');
+});
