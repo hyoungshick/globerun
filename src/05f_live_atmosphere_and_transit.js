@@ -281,6 +281,7 @@
 
       begin(fromCity, toCity) {
         if (staleRun()) { abandonStaleRun(); return; }
+        if (!refreshStoredTourProgress() || !Parts.refreshLocal()) return;
         const d = I18N[app.lang] || I18N.ko;
         this.from = fromCity; this.to = toCity;
         this.active = true;
@@ -319,7 +320,7 @@
         focusGlobeOnCity(toCity, false, true);
         app.globeRotY = -(fromCity.lon + 90) * (Math.PI / 180);
         app.globeRotX = Math.max(-0.8, Math.min(0.85, fromCity.lat * (Math.PI / 180) * 0.65));
-        this.buildPromise = buildCityOpenWorld(toCity).then(() => {
+        this.buildPromise = buildCityOpenWorld(toCity, () => this.active && !this.abortTo && !staleRun()).then(() => {
           this.built = true;
         }).catch(err => {
           this.loadFailed = true;
