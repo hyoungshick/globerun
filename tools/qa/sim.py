@@ -50,7 +50,6 @@ async ([cityIdx, step, mount, skill, seed]) => {
   for (let i = 0; i < 20; i++) stepT(16.7);
   finishBossIntroAndStartChase();
   if (window.__simTraceOn) window.__simTrace = [];
-  app.stageStartMs = window.__simNow;
   const stats = { trafficHits: 0, bossHits: 0, heartsStart: app.hearts, maxHearts: app.maxHearts, bossHpStart: world.boss.maxHp };
   const origLose = PhysicsArena.losePlayerHearts.bind(PhysicsArena);
   stats.sources = {};

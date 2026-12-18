@@ -102,7 +102,7 @@ with sync_playwright() as p:
     pg.evaluate("PaceBook._load(); PaceBook.book[currentStageKey()] = { hp: [1000,950,900,850,800,750,700,650,600,550,500,450,400,350,300,250,200,150,100,50,0], at: 1 }; PaceBook._save()")
     to_chase(pg)
     pg.wait_for_timeout(300)
-    pg.evaluate("app.stageStartMs = performance.now() - 10000; world.boss.hp = world.boss.maxHp * 0.3")
+    pg.evaluate("app.elapsedSec = 10; world.boss.hp = world.boss.maxHp * 0.3")
     pg.wait_for_timeout(500)
     checks['pace_ahead'] = pg.evaluate("(()=>{ const e=document.getElementById('hudPace'); return e.classList.contains('ahead') && /▲/.test(e.textContent); })()")
     pg.screenshot(path=f'{OUT}/hud_pace.png')

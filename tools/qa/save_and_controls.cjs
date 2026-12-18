@@ -2121,3 +2121,20 @@ test('narrative callback and skip doors use TourScope and Gate', () => {
   assert.match(ending, /addEventListener\('click', Gate\.onInput\(/);
   assert.match(freeze, /skip\.onpointerdown = Gate\.onInput\(/);
 });
+
+// A browser QA script that sets a game field the game no longer has still
+// passes its own setup step and then checks nothing (passport.py kept setting
+// app.stageStartMs after RunClock replaced it, and its pace checks quietly
+// went red). Every app field a QA script writes must exist in the game.
+test('QA scripts only write app fields the game still has', () => {
+  const game = fs.readdirSync(path.resolve(__dirname, '../../src')).filter(f => f.endsWith('.js'))
+    .map(f => fs.readFileSync(path.resolve(__dirname, '../../src', f), 'utf8')).join('\n');
+  const known = name => new RegExp('\\bapp\\.' + name + '\\b').test(game)
+    || new RegExp('(^|[\\s{,])' + name + '\\s*:', 'm').test(game);
+  const stale = [];
+  for (const f of fs.readdirSync(__dirname).filter(f => f.endsWith('.py'))) {
+    const text = fs.readFileSync(path.join(__dirname, f), 'utf8');
+    for (const m of text.matchAll(/\bapp\.(\w+)\s*=(?!=)/g)) if (!known(m[1])) stale.push(f + ': app.' + m[1]);
+  }
+  assert.deepEqual([...new Set(stale)], []);
+});
