@@ -321,14 +321,26 @@
         focusGlobeOnCity(toCity, false, true);
         app.globeRotY = -(fromCity.lon + 90) * (Math.PI / 180);
         app.globeRotX = Math.max(-0.8, Math.min(0.85, fromCity.lat * (Math.PI / 180) * 0.65));
-        this.buildPromise = buildCityOpenWorld(toCity, () => this.active && !this.abortTo && !staleRun()).then(() => {
-          this.built = true;
-        }).catch(err => {
-          this.loadFailed = true;
-          console.warn('Flight destination failed', err);
-          // requestAbort waits on this build, so do not return its promise here.
-          this.requestAbort('globe');
-        });
+        const task = TourScope.task('run', () => this.active && !staleRun());
+        const flightBuild = (async () => {
+          try {
+            await task.until(buildCityOpenWorld(toCity, () => task.valid() && !this.abortTo));
+            this.built = !this.abortTo;
+          } catch (err) {
+            if (this.buildPromise !== flightBuild) return;
+            if (TourScope.ended(err)) {
+              // A cloud reset must release this flight even while the old
+              // map request is pending. A queued retry also sees staleRun().
+              if (this.active && staleRun() && app.mode === 'flightTransit') this.requestAbort('globe');
+              return;
+            }
+            this.loadFailed = true;
+            console.warn('Flight destination failed', err);
+            // requestAbort waits on this build, so do not return its promise here.
+            this.requestAbort('globe');
+          }
+        })();
+        this.buildPromise = flightBuild;
         SfxBank.loop('thrust_loop').set(0, 1, 0, 0.1);
         SoundStudio.playUiConfirmSweep();
       },

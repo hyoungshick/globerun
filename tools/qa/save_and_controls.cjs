@@ -2308,3 +2308,111 @@ test('all DOM click entry points use Gate.onInput except ownership/graphics reco
     }
   }
 });
+
+// Scope termination must settle pending waits, not merely reject whenever
+// a slow network request or timer eventually returns. The obsolete flow
+// must release its loading lock so the current tour can start another city.
+for (const [scope, boundary, cancels] of [
+  ['run','newRun',true], ['run','newTour',true],
+  ['tour','newRun',false], ['tour','newTour',true],
+  ['page','newRun',false], ['page','newTour',false]
+]) {
+  for (const wait of ['promise','timer']) {
+    test('pending task '+wait+' releases at '+scope+' / '+boundary, async () => {
+      const d=device({});
+      d.run(`
+        const queue = new Map(); let next=0;
+        setTimeout=(fn,ms)=>{const id=++next; queue.set(id,fn); return id;};
+        clearTimeout=id=>queue.delete(id);
+        app.outcome='pending';
+        const task=TourScope.task('${scope}');
+        const source=new Promise((res,rej)=>{app.resolve=res; app.reject=rej;});
+        const awaited='${wait}'==='timer'?task.wait(700):task.until(source);
+        const result=awaited.then(v=>{app.outcome='ok';},e=>{app.outcome=TourScope.ended(e)?'ended':'error';});
+        TourScope.${boundary}();
+      `);
+      await new Promise(r=>setImmediate(r));
+      assert.equal(d.app.outcome,cancels?'ended':'pending');
+      if(wait==='timer') assert.equal(d.run('queue.size'),cancels?0:1);
+      // Late completion cannot revive the stale continuation. The surviving
+      // task still completes normally, including a tour task at a run boundary.
+      if(wait==='promise') d.app.resolve(1);
+      else d.run('for(const [id,fn] of queue){queue.delete(id);fn();}');
+      await d.run('result');
+      assert.equal(d.app.outcome,cancels?'ended':'ok');
+    });
+  }
+}
+for (const kind of ['start','training','retry','drive']) {
+  test('cloud new tour unlocks a pending '+kind+' city build before its old network reply', async () => {
+    const d=transitionDevice();
+    d.run("app.clearedRegions['city-0']=true");
+    if(kind==='retry') d.app.mode='stageClear';
+    const load=d.run(kind==='training'?'TrainingRun.start()':kind==='drive'?'startCityDrive()':'launchDiveIntoCity()');
+    const oldResolve=d.app.ready;
+    d.cloud._merge({newGameAt:123, records:{'city-0':28}, stars:{'city-1':2}});
+    await new Promise(r=>setImmediate(r));
+    assert.equal(d.app.cityLoading,false);
+    assert.equal(d.app.mode,'globe');
+    assert.equal(d.run('nodes.launchOpenWorldBtn.disabled'),false);
+    assert.equal(d.app.lines,0);
+    assert.equal(d.app.records['city-0'],28);
+    assert.equal(d.app.cityStars['city-1'],2);
+    const next=d.run('launchDiveIntoCity()');
+    const newResolve=d.app.ready;
+    assert.notEqual(newResolve,oldResolve);
+    oldResolve();
+    await load;
+    assert.equal(d.app.cityLoading,true);
+    assert.equal(d.app.lines,0);
+    newResolve(); await next;
+    assert.equal(d.app.mode,'diving');
+    assert.equal(d.app.builds,2);
+    assert.equal(d.app.lines,1);
+    assert.equal(d.app.runTour,123);
+  });
+}
+for (const retry of [false,true]) {
+  test('cloud new tour unlocks flight before old network reply, retry='+retry,async()=>{
+    const d=transitionDevice();
+    d.run('fly()');
+    const oldResolve=d.app.ready;
+    if(retry) d.run("StageTransit.requestAbort('retry')");
+    d.cloud._merge({newGameAt:123});
+    await new Promise(r=>setImmediate(r));
+    assert.equal(d.run('StageTransit.active'),false);
+    assert.equal(d.app.mode,'globe');
+    const next=d.run('launchDiveIntoCity()');
+    const newResolve=d.app.ready;
+    assert.notEqual(newResolve,oldResolve);
+    oldResolve(); await new Promise(r=>setImmediate(r));
+    assert.equal(d.app.cityLoading,true);
+    assert.equal(d.app.lines,0);
+    assert.equal(d.run('StageTransit.built'),false);
+    newResolve(); await next;
+    assert.equal(d.app.mode,'diving');
+    assert.equal(d.app.runTour,123);
+    assert.equal(d.app.builds,2);
+  });
+}
+
+test('scope cancellation does not consume a real current-run error or leak a late rejection', async () => {
+  const d=device({});
+  d.run(`
+    app.result=[];
+    const old=TourScope.task('run');
+    const p=old.until(new Promise((_,reject)=>{app.lateReject=reject;}))
+      .catch(e=>app.result.push(TourScope.ended(e)?'old-ended':'old-error'));
+    TourScope.newRun();
+  `);
+  await new Promise(r=>setImmediate(r));
+  assert.deepEqual([...d.app.result],['old-ended']);
+  d.app.lateReject(Error('old network failure'));
+  d.run(`
+    const fresh=TourScope.task('run');
+    const q=fresh.until(Promise.reject(Error('current failure')))
+      .catch(e=>app.result.push(e.message));
+  `);
+  await d.run('Promise.all([p,q])');
+  assert.deepEqual([...d.app.result],['old-ended','current failure']);
+});
