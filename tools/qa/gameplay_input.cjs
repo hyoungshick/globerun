@@ -1437,7 +1437,11 @@ for (const [name, transition, mode, won] of [
     const d=terminalFrame();
     d.run('updateRunawayBossAI=()=>{'+transition+'}; aiBoundary()');
     assert.equal(d.app.mode,mode);
-    assert.equal(d.app.timeLeft,.01);
+    // The run clock counts this frame once (RunClock.advance, before the AI); the expired clock
+    // must not turn the AI's outcome into a time-up.
+    assert.equal(d.app.timeLeft,0);
+    assert.notEqual(d.run('RunEnd.outcome'),'time');
+    assert.ok(!(d.run('TimeUpFX.active') && d.run('TimeUpFX.kind')==='time'));
     if (won !== undefined) assert.equal(d.app.lastRunWon,won);
     assert.equal(d.run('Journey.load().losses[app.activeCity.id]||0'),0);
     if(won) assert.equal(d.run('Journey.load().mounts.car'),1);
@@ -1517,7 +1521,7 @@ test('the final duel break stage uses its own clock and a stale win never reache
     aiBoundary();
   `);
   assert.equal(d.app.mode,'globe');
-  assert.equal(d.app.timeLeft,.01);
+  assert.notEqual(d.run('RunEnd.outcome'),'time', 'the expired clock of the old tour never ends it as a time-up');
   assert.equal(d.run('Journey.load().mounts.car||0'),0);
 });
 
@@ -2233,4 +2237,22 @@ for(const boundary of ['native background','graphics loss']) test('globe input r
   else d.run('GfxTrouble.onLost({preventDefault:silent})');
   assert.equal(d.app.draggingGlobe,false);
   assert.equal(d.app.globeReleased,1);
+});
+
+// THE RUN CLOCK: the countdown and the time played move together, and only while the run is played.
+test('the mission countdown and the time played advance together, only on played frames', () => {
+  const d = setup();
+  d.run(`app.mode='driving'; app.phase='chase'; app.paused=false; app.stageMaxSec=60; RunClock.start();
+    CoachTutorial.timeScale = () => 1;`);
+  const step = (setupCode) => d.run(setupCode + '; RunClock.advance(0.05)');
+  step('');                                                         // played
+  step("app.paused = true");                                       // pause
+  step("app.paused = false; app.mode = 'duelStandoff'");           // cinematic
+  step("app.mode = 'respawning'");                                  // rescue
+  step("app.mode = 'driving'; app.phase = 'countdown'");           // clock held by the stage flow
+  step("app.phase = 'chase'; CoachTutorial.timeScale = () => 0.5"); // coach slow-down: half
+  assert.equal(+d.app.elapsedSec.toFixed(4), 0.075);
+  assert.equal(+(60 - d.app.timeLeft).toFixed(4), 0.075);
+  d.run("CoachTutorial.timeScale = () => 1; RunClock.advance(-1); RunClock.advance(NaN)");
+  assert.equal(+d.app.elapsedSec.toFixed(4), 0.075, 'no negative or invalid frame time');
 });

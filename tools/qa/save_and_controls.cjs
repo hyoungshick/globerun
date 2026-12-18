@@ -1949,3 +1949,35 @@ test('a training drill starts with no state carried from the previous drill', ()
   for (const f of ['_dashSeenT', '_hintT', 'this.seenL', 'this.seenR', 'this.relockT'])
     assert.ok(!body.includes(f), `TrainingRun.${f.replace('this.', '')} must live in this.drill so a new drill resets it`);
 });
+
+// Only RunClock advances a run's time: no other code counts down the mission clock or adds to the
+// time played, so the two can never disagree or count a cinematic, rescue or pause.
+test('only RunClock advances the mission countdown and the time played', () => {
+  const dir = path.resolve(__dirname, '../../src');
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    let code = src(name.slice(0, -3));
+    const a = code.indexOf('const RunClock = {');
+    if (a >= 0) code = code.slice(0, a) + code.slice(code.indexOf('\n    };', a));
+    assert.ok(!/app\.elapsedSec\s*(\+=|-=)|app\.elapsedSec\s*=\s*(?!0\s*;)[^=\s]|app\.timeLeft\s*-=|app\.timeLeft\s*=\s*Math\.max\(0,\s*app\.timeLeft\s*-/.test(code),
+      `${name}: advance a run's time only through RunClock.advance (start it with RunClock.start)`);
+  }
+});
+
+// Held input has one owner. Only DrivingInput and the input event handlers write app.keys /
+// app.touch; other code asks DrivingInput to release, so its record of held keys, pointers and
+// the armed dash can never disagree with what the game reads.
+test('only DrivingInput and the input handlers write held input', () => {
+  const dir = path.resolve(__dirname, '../../src');
+  const cut = (code, start, end) => {
+    const a = code.indexOf(start); if (a < 0) return code;
+    const b = code.indexOf(end, a); return code.slice(0, a) + code.slice(b < 0 ? code.length : b);
+  };
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    let code = src(name.slice(0, -3));
+    code = cut(code, 'const DrivingInput = {', '\n    };');
+    code = cut(code, "window.addEventListener('blur', () => DrivingInput.reset());", "window.addEventListener('resize', () => { fitLobbyToViewport");
+    code = cut(code, "const jumpBtn = document.getElementById('mJumpBtn');", "window.addEventListener('resize', () => {\n");
+    const m = code.match(/app\.(keys|touch)(\.[a-z]+|\[[a-z]+\])\s*=[^=]/);
+    assert.ok(!m, `${name}: '${m && m[0]}' writes held input directly. Ask DrivingInput (reset / releaseThrottle) instead.`);
+  }
+});

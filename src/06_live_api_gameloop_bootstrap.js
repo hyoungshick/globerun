@@ -764,6 +764,11 @@
     // =========================================================================
     // 9C. MISSION COMPLETE HIGHLIGHT REPLAY -> 3-STAR RESULT POSTER!
     // =========================================================================
+    // DrivingInput owns every bit of held input (keys, touch buttons, pointers, the globe drag and
+    // the armed dash). Only it and the input event handlers below write app.keys / app.touch; any
+    // other code that needs input released asks it (reset, releaseThrottle). It is released at every
+    // run boundary (RUN_RELEASES) and on every way the page loses focus (blur, hidden, pagehide,
+    // native background, graphics loss, tab hand-over). A test keeps writes inside this module.
     const DrivingInput = {
       held: new Set(), pointers: new Map(),
       gas: new Set(), jump: new Set(), globePointerId: null,
@@ -787,6 +792,14 @@
           if (pressed && !app.keys[action] && !app.touch[action] && (action === 'left' || action === 'right')) MountSkills.noteSteerPress(action);
           app.keys[action] = pressed;
           return;
+        }
+      },
+      // Drop throttle and brake without touching steering, keeping the held-key record consistent
+      // (a cinematic that must not drive on afterwards; the player presses again to go).
+      releaseThrottle() {
+        for (const action of ['up', 'down']) {
+          this.bindings[action].forEach((k) => this.held.delete(k));
+          app.keys[action] = false;
         }
       },
       reset() {
@@ -1223,6 +1236,28 @@
       },
       // An ending already decided carrying on (the slow-motion K.O. finishing, a podium closing).
       is(kind) { return this.outcome === kind; }
+    };
+
+    // ---------------------------------------------------------------------------------------
+    // THE RUN CLOCK. One place moves a run's time: the mission countdown (app.timeLeft) and the
+    // time played (app.elapsedSec: personal bests, pace curves, result times) advance together,
+    // by the frame time of frames in which the run is actually played (driving, not paused, the
+    // stage flow not holding the clock), scaled by the coach's slow-down. Cinematics, rescues,
+    // pauses, flights, a backgrounded app and graphics recovery therefore count for neither.
+    // Nothing else advances these two values (pickups and stage rules may still add or cap time);
+    // a test in tools/qa/save_and_controls.cjs keeps it that way.
+    // ---------------------------------------------------------------------------------------
+    const RunClock = {
+      running() { return app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
+      // A run's clock starts full and at zero played.
+      start() { app.timeLeft = app.stageMaxSec; app.elapsedSec = 0; },
+      advance(rawDt) {
+        if (!this.running() || !(rawDt > 0)) return 0;
+        const d = rawDt * CoachTutorial.timeScale();
+        app.elapsedSec += d;
+        app.timeLeft = Math.max(0, app.timeLeft - d);
+        return d;
+      }
     };
 
     function onBossBustedVictory() {
@@ -2056,7 +2091,7 @@
       document.getElementById('drivingHud').classList.remove('hidden');
       app.mode = 'driving';
       app.paused = false;
-      app.elapsedSec = 0;
+      RunClock.start();
       PaceBook.start();
       // Starts gently from 0 km/h and builds exhilarating speed as you hold throttle!
       app.speed = 0;
@@ -3604,9 +3639,9 @@
         });
       }
 
-      // Count actual driving frames before the AI can settle a win in this frame.
-      // The coach's time scale also applies to the mission clock; reflex slow motion does not.
-      if (app.mode === 'driving') app.elapsedSec += rawDt * CoachTutorial.timeScale();
+      // The run clock (mission countdown and time played together) moves before the AI can settle
+      // a win in this frame, so the win records this frame too; time-up is checked further down.
+      RunClock.advance(rawDt);
 
       if (world.boss && !StageFlow.holdsBoss()) {
         const bossMode = app.mode;
@@ -3712,8 +3747,7 @@
       if (app.invulnTimer > 0) app.invulnTimer = Math.max(0, app.invulnTimer - dt);
       if (app.hurtWinceTimer > 0) app.hurtWinceTimer = Math.max(0, app.hurtWinceTimer - dt);
 
-      // The mission clock runs on real time: slow-motion beats must not stall the countdown.
-      if (!StageFlow.holdsClock()) app.timeLeft = Math.max(0, app.timeLeft - rawDt * CoachTutorial.timeScale());
+      // (The mission countdown already moved with RunClock.advance above.)
       const curWholeSec = Math.ceil(app.timeLeft);
 
       const normalPill = document.getElementById('topTimeNormalPill');
@@ -4905,6 +4939,7 @@
 
       window.addEventListener('blur', () => DrivingInput.reset());
       document.addEventListener('visibilitychange', () => { if (document.hidden) DrivingInput.reset(); });
+      window.addEventListener('pagehide', () => DrivingInput.reset());
       window.addEventListener('keydown', (e) => {
         if (GfxTrouble.lost) return;
         if (document.activeElement && document.activeElement.tagName === 'INPUT') {
