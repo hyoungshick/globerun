@@ -78,6 +78,88 @@ function setup(store = new Map()) {
   return {app,physics,run,window,get,jump,back,esc,shell};
 }
 
+// A collision itself may finish a chase; no subsequent collision, collectible
+// or suspension update from that same physical frame may mutate the result.
+function collisionFrame(kind, lethal, bossHp=1000, extra='') {
+  const d=terminalFrame();
+  d.run(`
+    app.hearts=${lethal ? (kind==='ram recoil' || kind==='wall' ? .25 : .5) : 3};
+    app.timeLeft=40; app.speed=40; app.heading=Math.PI/2; app.py=0;
+    app.invulnTimer=app.superDashTimer=app.hyperWarpTimer=app.boostTimer=0;
+    app.damageSlowTimer=0; app.boostGauge=20; app.hitCombo=0;
+    PhysicsArena.vx=40; PhysicsArena.vz=0; PhysicsArena.impVx=PhysicsArena.impVz=0;
+    PhysicsArena.grounded=true; PhysicsArena.grind=null;
+    PhysicsArena.hurdles=[]; PhysicsArena.props=[]; PhysicsArena.buildings=[]; PhysicsArena.buildingGrid={};
+    PhysicsArena.collisionCooldown=PhysicsArena.bossHitCooldown=0;
+    world.boss=null; world.aiCars=[]; world.trams=[]; world.narrowGates=[]; world.bossProjectiles=[];
+    world.items=[{active:true,x:0,z:0,mesh:{visible:true,userData:{core:{rotation:{y:0},position:{y:0}}}}}];
+    ItemRoulette.spin=()=>{app.boxSpins=(app.boxSpins||0)+1;};
+    PhysicsArena.addImpactFeedback=syncMascotExpressionAndHeartDamage=renderTopRightHearts=silent;
+    FeelFX.hurt=FeelFX.scrape=FeelFX.bossHit=FeelFX.damageNumber=ImpactFeel.ram=ComicHit.show=ComicHit.word=silent;
+    MountSkills.ghosting=MountSkills.bulldozing=MountSkills.dodging=()=>false;
+    BossLife.onHit=MountSkills.onBossRam=MountSkills.gain=silent;
+    BossLife.isAirborne=MonsterKit.charging=()=>false;
+    MountSkills.damageMult=BossLife.damageMult=PaceDirector.damageMult=()=>1;
+    if ('${kind}'==='hurdle') PhysicsArena.hurdles=[{x:0,z:0,halfW:2,yaw:0,hitCooldown:0,mesh:{rotation:{x:0}}}];
+    if ('${kind}'==='traffic' || '${kind}'==='bus') world.aiCars=[{isBus:'${kind}'==='bus',speed:15,hitCooldown:0,nearMissCooldown:0,mesh:{position:{x:1,z:0},rotation:{y:-Math.PI/2}}}];
+    if ('${kind}'==='tram') world.trams=[{mesh:{position:{x:1,z:0}},hitCooldown:0,bellCooldown:0}];
+    if ('${kind}'==='projectile') {
+      world.items=[]; world.bossProjectiles=[{active:true,x:0,z:0},{active:true,x:0,z:0}];
+    }
+    if ('${kind}'==='wall') {
+      world.items=[]; PhysicsArena.buildings=[{h:10},{h:10}]; PhysicsArena.buildingGrid={'0,0':[0,1]};
+      PhysicsArena.bldOverlap=()=>{app.wallChecks=(app.wallChecks||0)+1;return {nx:-1,nz:0,pen:1};};
+    }
+    if ('${kind}'.startsWith('ram')) {
+      world.boss={x:2,z:0,y:0,yaw:'${kind}'==='ram head-on'?-Math.PI/2:Math.PI/2,curSpd:20,hp:${bossHp},maxHp:1000,spec:app.activeCity.boss,mesh:null};
+      RamCombo.onHit=()=>1; RamCombo.count=0;
+    }
+    function collisionBoundary() {
+      const dt=.05,mount=MOUNTS[app.mountId],pRad=mount.radius,px=app.px,pz=app.pz,isDashingAny=false;
+      ${section('if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0', 'const longAccel = (app.speed - this.prevSpeed)')}
+      app.collisionTail=true;
+    }
+    // Normal damage and terminal outcomes are real, only rendering/audio is stubbed.
+    ${extra}
+    collisionBoundary.call(PhysicsArena);
+  `);
+  return d;
+}
+for (const kind of ['hurdle','traffic','bus','tram','projectile','wall','ram head-on','ram recoil']) {
+  for (const lethal of [true,false]) test(kind+' collision: only surviving runs continue same-frame physics ('+lethal+')',()=>{
+    const d=collisionFrame(kind,lethal);
+    assert.equal(d.app.mode,lethal?'timeUp':'driving');
+    assert.equal(!!d.app.collisionTail,!lethal);
+    if (kind==='projectile') assert.equal(d.run('world.bossProjectiles.length'),lethal?1:0);
+    else if(kind==='wall') assert.equal(d.app.wallChecks,lethal?1:2);
+    else assert.equal(d.app.boxSpins||0,lethal?0:1);
+  });
+}
+for(const kind of ['ram head-on','ram recoil']) {
+  test('simultaneously lethal '+kind+' preserves the existing victory without a KO overlay',()=>{
+    const d=collisionFrame(kind,true,1);
+    assert.equal(d.app.mode,'finalTakedownCam');
+    assert.equal(d.app.lastRunWon,true);
+    assert.equal(d.run('TimeUpFX.active'),false);
+    assert.equal(d.run('TimeUpFX.done'),null);
+    assert.equal(d.run('Journey.load().mounts.car'),1);
+  });
+}
+for (const bonus of ['escape','grandprix']) test(bonus+' terminal hurdle cannot start a mystery box roulette',()=>{
+  const d=collisionFrame('hurdle',true,1000,bonus==='escape'
+    ?'BonusRunner.active=BonusEscape;'
+    :'BonusRunner.active=GrandPrix; GrandPrix.ceremonyDone=false; GrandPrix.ceremony=silent;');
+  assert.equal(d.app.mode,bonus==='escape'?'timeUp':'gpPodium');
+  assert.equal(d.app.boxSpins||0,0);
+  assert.ok(!d.app.collisionTail);
+});
+test('first-run last stand is a rescue, not a terminal collision',()=>{
+  const d=collisionFrame('hurdle',true,1000,
+    'FirstRun.standOk=()=>true; FirstRun._lastStandUsed=false; FirstRun.callout=silent; FirstRun.tryLastStand=()=>{app.hearts=1;app.invulnTimer=2.5;return true;};');
+  assert.equal(d.app.mode,'driving'); assert.equal(d.app.hearts,1);
+  assert.equal(d.app.boxSpins,1); assert.ok(d.app.collisionTail);
+});
+
 // MediaRecorder events are delivered asynchronously. Use independent recorder
 // instances and a transactional in-memory clip-store adapter to order them.
 function clipFixture(store = new Map(), db = new Map()) {
@@ -1152,3 +1234,72 @@ for (const boundary of ['pagehide', 'visibilitychange', 'native background', 'gl
     assert.equal(reopened.run('Journey.load().ride.car'), 1);
   });
 }
+
+// A save reset can arrive just before a dive completes or a player confirms
+// the ride picker, before the deferred stale-run/storage event is delivered.
+function entryFixture(local=new Map()) {
+  const d=setup(local);
+  d.run(`
+    app.runTour=currentTourId(); app.mode='diving'; app.activeCity=GLOBE_CITIES[0];
+    app.entryCount=0;
+    MountPick.open=TrainingRun.begin=BonusRunner.start=StageFlow.beginDrive=()=>{app.entryCount++;};
+    Story.playOnce=()=>{app.entryCount++;};
+    renderTopRightHearts=renderSegmentedBoostBar=silent;
+    returnToEarthGlobe=()=>{MountPick.cancel();app.mode='globe';};
+  `);
+  return d;
+}
+for(const [kind,city,extra] of [
+  ['regular','GLOBE_CITIES[0]',''],
+  ['drive','GLOBE_CITIES[0]','app.cityDriveNext=app.activeCity.id;'],
+  ['rings','RING_CITY',''],['GP','GP_CITY',''],['escape','BONUS_CITY',''],
+  ['final','FINAL_CITY',''],['training','TUTORIAL_CITY','']
+]) {
+  for(const reset of ['tab','cloud','same']) {
+    test(`dive entry for ${kind} handles ${reset} tour before starting another controller`,()=>{
+      const local=new Map(),a=setup(local),b=entryFixture(local);
+      b.run(`app.activeCity=${city};${extra}`);
+      if(reset==='tab')a.run('resetProgressForNewGame()');
+      else b.run(`CloudSave._merge({newGameAt:${reset==='same'?'currentTourId()':'123'}})`);
+      b.run('StageFlow.startCity()');
+      assert.equal(b.app.entryCount,reset==='same'?1:0);
+      if(reset!=='same')assert.equal(b.app.mode,'globe');
+    });
+  }
+}
+for(const reset of ['tab','cloud','same']) {
+  test(`mount picker confirm after ${reset} sync only continues a current race once`,()=>{
+    const local=new Map(),a=setup(local),b=entryFixture(local);
+    b.run("app.mode='mountPick'; MountPick.active=true; MountPick.onDone=()=>app.entryCount++;");
+    if(reset==='tab')a.run('resetProgressForNewGame()');
+    else b.run(`CloudSave._merge({newGameAt:${reset==='same'?'currentTourId()':'123'}})`);
+    b.run('MountPick.confirm(); MountPick.confirm()');
+    assert.equal(b.app.entryCount,reset==='same'?1:0);
+    if(reset!=='same')assert.equal(b.app.mode,'globe');
+    assert.equal(b.run('MountPick.onDone'),null);
+  });
+}
+test('mount confirmation sees upgrade and perk gained while choosing the next ride',()=>{
+  const local=new Map(),a=setup(local),b=entryFixture(local);
+  b.run("app.mode='mountPick'; MountPick.active=true; MountPick.onDone=()=>app.entryCount++;");
+  a.run("Parts.state.body=2; Parts.save(); SpecialStages.grant('hearts',1);");
+  b.run("MountPick.confirm()");
+  assert.equal(b.run('Parts.lv("body")'),2);
+  assert.equal(b.run('SpecialStages.perks().hearts'),1);
+  assert.equal(b.app.entryCount,1);
+  assert.equal(b.app.maxHearts,b.run('GameMode.hearts(MOUNTS[app.mountId].maxHearts+1+1+(app.affinityMatch?1:0),app.activeCity)'));
+});
+test('cancelled final story does not skip the final story of a new tour',()=>{
+  const d=entryFixture();
+  d.run(`
+    app.activeCity=FINAL_CITY;
+    Story.playOnce=(name)=>{app.entryCount++; Story.active=true; Story.scene=name;};
+    StageFlow.startCity();
+    CloudSave._merge({newGameAt:123});
+    StageFlow.abort();
+    app.runTour=currentTourId(); app.mode='diving';
+    StageFlow.startCity();
+  `);
+  assert.equal(d.app.entryCount,2);
+  assert.equal(d.run('Story.active'),true);
+});

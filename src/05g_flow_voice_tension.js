@@ -254,6 +254,7 @@
 
       // Entry point after the dive animation. QA / sim and the tutorial skip the free drive.
       startCity() {
+        if (staleRun()) { abandonStaleRun(); return; }
         this.active = false;
         // City drive (a freed city picked with DRIVE in the lobby): free driving with no monster.
         if (app.cityDriveNext && app.activeCity && app.cityDriveNext === app.activeCity.id) {
@@ -603,6 +604,7 @@
 
       abort() {
         this.endDrive();
+        this._storyDone = false;
         // Leaving a stage mid-flow (exit / retry): restore the monster reference.
         if (!world.boss && this.boss) world.boss = this.boss;
         this.active = false;
@@ -1125,6 +1127,8 @@
 
       confirm() {
         if (!this.active) return;
+        if (staleRun()) { abandonStaleRun(); return; }
+        if (!refreshStoredTourProgress() || !Parts.refreshLocal()) return;
         this.active = false;
         document.getElementById('mountPick').classList.add('hidden');
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
@@ -1148,7 +1152,7 @@
       },
 
       cancel() {
-        this.active = false;
+        this.active = false; this.onDone = null;
         const el = document.getElementById('mountPick'); if (el) el.classList.add('hidden');
         if (this.ring && this.ring.parent) this.ring.parent.remove(this.ring);
       }
