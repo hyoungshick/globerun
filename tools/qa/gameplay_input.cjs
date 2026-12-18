@@ -1477,3 +1477,17 @@ test('a tab restored or refocused after losing the save notices without an event
   a.window.fire('focus');
   assert.equal(a.run('TabLock.inactive'), true);
 });
+
+test('a page preloaded in the background takes the save only once it is shown', () => {
+  const local = new Map(), a = setup(local);
+  a.run('TabLock.start()');
+  const pre = setup(local);
+  pre.run('document.prerendering = true; TabLock.start()');
+  a.window.fire('storage', {key: 'globerun_tab_owner'});
+  assert.equal(a.run('TabLock.inactive'), false, 'the played tab keeps the save while the other page is only preloaded');
+  pre.run('document.prerendering = false');
+  pre.run("document.fire('prerenderingchange')");
+  a.window.fire('storage', {key: 'globerun_tab_owner'});
+  assert.equal(a.run('TabLock.inactive'), true);
+  assert.equal(pre.run('TabLock.inactive'), false);
+});

@@ -52,6 +52,12 @@
 
       start() {
         if (this.id) return;
+        // A page the browser preloads in the background (typing the address, hovering a link)
+        // must not take the save from the tab being played; it claims it once it is shown.
+        if (typeof document !== 'undefined' && document.prerendering) {
+          document.addEventListener('prerenderingchange', () => this.start(), { once: true });
+          return;
+        }
         try {
           this._install(localStorage);
           this.id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
