@@ -18845,6 +18845,95 @@
     // later change is written back (debounced). Doc: players/{uid}.
     // Setup steps: docs/FIREBASE_SETUP.md
     // =========================================================================
+
+    // -------------------------------------------------------------------------
+    // One playing tab per device. The tab opened last owns the save; an older
+    // tab stops its game loop, sound and every save (local and cloud) and shows
+    // a notice. "Play here" reloads it, which makes it the newest tab again, so
+    // a tab never resumes from memory that another tab has moved past.
+    // Started from bootstrap(); before that (and in tests) the tab counts as owner.
+    // -------------------------------------------------------------------------
+    const TabLock = {
+      KEY: 'globerun_tab_owner',
+      id: null, inactive: false, _raw: null,
+
+      _read() {
+        try {
+          const v = this._raw ? this._raw.get(this.KEY) : localStorage.getItem(this.KEY);
+          return v ? JSON.parse(v).id : null;
+        } catch (e) { return null; }
+      },
+      owns() { return !this.id || this._read() === this.id; },
+
+      // Every write of game data passes here first.
+      blocks(key) {
+        if (key === this.KEY || typeof key !== 'string' || !key.startsWith('globerun_')) return false;
+        if (this.inactive) return true;
+        if (this.owns()) return false;
+        this.deactivate();
+        return true;
+      },
+
+      // Writes are gated where they happen, so no module can write from a tab
+      // that is no longer the owner, however the write was scheduled.
+      _install(storage) {
+        if (!storage || this._raw) return;
+        const self = this;
+        const proto = (typeof Storage !== 'undefined' && storage instanceof Storage) ? Storage.prototype : null;
+        const host = proto || storage;
+        const set = host.setItem, rem = host.removeItem;
+        this._raw = { get: (k) => storage.getItem(k), set: (k, v) => set.call(storage, k, v) };
+        host.setItem = function (k, v) { if (this === storage && self.blocks(k)) return; return set.call(this, k, v); };
+        host.removeItem = function (k) { if (this === storage && self.blocks(k)) return; return rem.call(this, k); };
+      },
+
+      start() {
+        if (this.id) return;
+        try {
+          this._install(localStorage);
+          this.id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+          this._raw.set(this.KEY, JSON.stringify({ id: this.id, at: Date.now() }));
+        } catch (e) { this.id = null; return; }   // no storage: nothing to share, nothing to lock
+        window.addEventListener('storage', (e) => { if (!e || e.key === this.KEY || e.key == null) this.check(); });
+        // A tab back from the background or the back/forward cache checks at once.
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') this.check(); });
+        window.addEventListener('pageshow', () => this.check());
+        window.addEventListener('focus', () => this.check());
+      },
+      check() { if (!this.inactive && !this.owns()) this.deactivate(); },
+
+      deactivate() {
+        if (this.inactive) return;
+        this.inactive = true;
+        const quiet = (fn) => { try { fn(); } catch (e) {} };
+        quiet(() => DrivingInput.reset());
+        quiet(() => { if (SoundStudio.ctx) SoundStudio.ctx.suspend().catch(() => {}); });
+        quiet(() => HQVoice.stop());
+        quiet(() => WinClips.stop());
+        quiet(() => this._notice());
+      },
+      takeOver() { try { location.reload(); } catch (e) {} },
+
+      _notice() {
+        if (typeof document === 'undefined' || !document.createElement || !document.body) return;
+        const en = typeof app !== 'undefined' && app.lang === 'en';
+        const el = document.createElement('div');
+        el.id = 'tabLockNotice';
+        el.setAttribute && el.setAttribute('role', 'alertdialog');
+        if (el.style) el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,10,24,0.94);color:#f8fafc;text-align:center;touch-action:none;';
+        el.innerHTML = `<div style="max-width:360px">
+          <div style="font-size:40px;line-height:1">🌍</div>
+          <div style="margin-top:12px;font-size:18px;font-weight:800">${en ? 'GlobeRun is open in another tab' : '다른 탭에서 GlobeRun을 하고 있어요'}</div>
+          <div style="margin-top:8px;font-size:14px;opacity:0.8">${en ? 'Only one tab can play and save at a time. Progress made in the other tab is kept.' : '한 번에 한 탭에서만 플레이하고 저장할 수 있어요. 다른 탭에서 한 진행은 그대로 남아요.'}</div>
+          <button type="button" id="tabLockTakeOver" style="margin-top:18px;padding:12px 22px;border:0;border-radius:999px;background:#facc15;color:#111827;font-size:16px;font-weight:800;cursor:pointer">${en ? 'Play here' : '여기서 계속하기'}</button>
+        </div>`;
+        document.body.appendChild(el);
+        const btn = el.querySelector && el.querySelector('#tabLockTakeOver');
+        if (btn) btn.addEventListener('click', () => this.takeOver());
+        else el.onclick = () => this.takeOver();
+      }
+    };
+
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
       fb: null, user: null, ready: false, state: 'off', seq: 0, savedSeq: 0, pending: false, dueT: 0, writing: false, lastErr: '',
@@ -19072,7 +19161,7 @@
       },
 
       _write() {
-        if (!this.user || !this.ready) return Promise.resolve(false);
+        if (!this.user || !this.ready || TabLock.inactive) return Promise.resolve(false);
         if (this.writing) return this._inflight;
         const session = this.session;
         this.writing = true; this.pending = false; this.state = 'syncing';
@@ -19113,7 +19202,7 @@
       },
 
       markDirty() {
-        if (!this.user) return;
+        if (!this.user || TabLock.inactive) return;
         this.seq++; this.pending = true;
         if (this.state === 'synced') { this.state = 'syncing'; this._ui(); }
         this.dueT = performance.now() + 1500;   // changes close together go up as one write
@@ -26960,6 +27049,8 @@
         return this._db;
       },
       async _tx(mode, fn) {
+        // Clips are tour progress too: a tab that lost the save to a newer tab keeps its hands off.
+        if (mode !== 'readonly' && typeof TabLock !== 'undefined' && TabLock.inactive) throw new Error('inactive_tab');
         const db = await this._open();
         return new Promise((res, rej) => {
           const tx = db.transaction('clips', mode), st = tx.objectStore('clips');
@@ -30504,8 +30595,9 @@
 
     function tick(nowMs) {
       requestAnimationFrame(tick);
-      // Do not tick physics, timers or the renderer while the WebGL context is lost.
-      if (GfxTrouble.lost) return;
+      // Do not tick physics, timers or the renderer while the WebGL context is lost,
+      // or once a newer tab has taken over the game on this device.
+      if (GfxTrouble.lost || (typeof TabLock !== 'undefined' && TabLock.inactive)) return;
       PerfHUD.beginTick(nowMs);
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
       // The clock only counts what was played: a longer gap (paused, tab hidden, app in the
@@ -32039,6 +32131,7 @@
     };
 
     async function bootstrap() {
+      TabLock.start();   // the newest tab owns the save; older tabs stop (see 05h)
       await initWasmKernel();
       PhysicsArena.init();
       buildTextures();

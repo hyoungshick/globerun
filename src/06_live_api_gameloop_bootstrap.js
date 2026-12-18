@@ -2974,8 +2974,9 @@
 
     function tick(nowMs) {
       requestAnimationFrame(tick);
-      // Do not tick physics, timers or the renderer while the WebGL context is lost.
-      if (GfxTrouble.lost) return;
+      // Do not tick physics, timers or the renderer while the WebGL context is lost,
+      // or once a newer tab has taken over the game on this device.
+      if (GfxTrouble.lost || (typeof TabLock !== 'undefined' && TabLock.inactive)) return;
       PerfHUD.beginTick(nowMs);
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
       // The clock only counts what was played: a longer gap (paused, tab hidden, app in the
@@ -4509,6 +4510,7 @@
     };
 
     async function bootstrap() {
+      TabLock.start();   // the newest tab owns the save; older tabs stop (see 05h)
       await initWasmKernel();
       PhysicsArena.init();
       buildTextures();
