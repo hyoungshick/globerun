@@ -1806,3 +1806,178 @@ for(const handover of [false,true]) {
     assert.equal(a.app.clipDeletes,handover?0:1);
   });
 }
+
+// Run-owned timers/media must end at the same boundary as decoded HQ voice.
+// A fake clock allows the old timer to become due while a city build is pending.
+function runClock(d) {
+  d.run(`
+    let clock=1000, nextTimer=0;
+    const timers=new Map();
+    performance.now=()=>clock;
+    setTimeout=(fn,ms=0)=>{const id=++nextTimer; timers.set(id,{fn,at:clock+ms}); return id;};
+    clearTimeout=id=>timers.delete(id);
+    const advanceResourceClock=ms=>{
+      const until=clock+ms;
+      for (;;) {
+        const due=[...timers.entries()].filter(([,t])=>t.at<=until).sort((a,b)=>a[1].at-b[1].at)[0];
+        if (!due) break;
+        clock=due[1].at; timers.delete(due[0]); due[1].fn();
+      }
+      clock=until;
+    };
+  `);
+}
+function rouletteFixture() {
+  const d=setup(); voiceBoundary(d); runClock(d);
+  d.run(`
+    app.mode='driving'; SfxBank.play=silent;
+    const box=ItemRoulette._el();
+    box.style.removeProperty=silent;
+    const cards=ItemRoulette.ORDER.map(k=>document.createElement('div'));
+    box.querySelectorAll=()=>cards;
+    const won=[];
+    const spin=kind=>ItemRoulette.spin(kind,()=>{if(app.mode==='driving')won.push(kind);});
+  `);
+  return d;
+}
+for(const [boundary,action] of [
+  ['new dive while loading','buildCityOpenWorld=()=>new Promise(()=>{}); loadAndDiveIntoCity()'],
+  ['new game','resetProgressForNewGame(123)'],
+  ['New Tour+','startNewTourPlus()'],
+  ['newer cloud tour','abandonStaleRun=silent; CloudSave._merge({newGameAt:123})']
+]) for(const phase of ['spinning','landed']) test('roulette '+phase+' is cleared on '+boundary,()=>{
+  const d=rouletteFixture();
+  d.run('spin("heart")');
+  if(phase==='landed')d.run('advanceResourceClock(1200)');
+  assert.equal(d.run('box.classList.contains("hidden")'),false);
+  d.run(action);
+  assert.equal(d.run('box.classList.contains("hidden")'),true);
+  assert.equal(d.run('ItemRoulette._pending'),null);
+  assert.equal(d.run('ItemRoulette._timer'),null);
+  assert.equal(d.run('ItemRoulette._hideT'),null);
+  d.run('advanceResourceClock(3000)');
+  assert.deepEqual(Array.from(d.run('won')),phase==='landed'?['heart']:[]);
+  d.run('app.mode="driving"; spin("time"); advanceResourceClock(1200)');
+  assert.deepEqual(Array.from(d.run('won')),phase==='landed'?['heart','time']:['time']);
+});
+test('same-run consecutive roulette boxes each land once and reset cancels the result hide',()=>{
+  const d=rouletteFixture();
+  d.run('spin("boost"); advanceResourceClock(60); spin("time"); advanceResourceClock(1200)');
+  assert.deepEqual(Array.from(d.run('won')),['boost','time']);
+  d.run('ItemRoulette.reset()');
+  assert.equal(d.run('ItemRoulette._hideT'),null);
+  assert.equal(d.run('box.classList.contains("hidden")'),true);
+});
+
+function legacyVoiceFixture() {
+  const d=voiceFixture(); voiceBoundary(d);
+  runClock(d);
+  d.run(`
+    Object.assign(SoundStudio, {${section('      _showCommentarySubtitle(','      // Live Male Motorsport Play-by-Play')}});
+    const media=()=>({paused:true,duration:4,currentTime:0,play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;}});
+    SoundStudio.voicePlayers={male:media(),female:media(),intro:media()};
+    SoundStudio.audioEl={volume:0.2};SoundStudio.bgmOn=true;SoundStudio.bgmMode='combat';
+    const legacy=(key,sub=true)=>SoundStudio.playVoiceClip(key,0.98,true,sub?{role:key,text:key}:null);
+  `);
+  return d;
+}
+for(const [boundary,action] of [
+  ['retry/dive','loadAndDiveIntoCity()'],
+  ['auto flight','StageTransit.begin(GLOBE_CITIES[0],GLOBE_CITIES[1]); StageTransit.buildPromise'],
+  ['local new game','resetProgressForNewGame(123)'],
+  ['new tour plus','startNewTourPlus()'],
+  ['newer cloud tour','abandonStaleRun=silent; CloudSave._merge({newGameAt:123})']
+]) for(const key of ['male','female','intro']) test('legacy '+key+' voice releases ownership on '+boundary,async()=>{
+  const d=legacyVoiceFixture();
+  assert.equal(d.run(`legacy("${key}",${key!=='intro'})`),true);
+  assert.equal(d.run(`SoundStudio.voicePlayers.${key}.paused`),false);
+  await d.run(action);
+  assert.equal(d.run(`SoundStudio.voicePlayers.${key}.paused`),true);
+  assert.equal(d.run('SoundStudio.voiceBusyUntilMs'),0);
+  if(key!=='intro')assert.equal(d.get('liveCommentaryBar').classList.contains('hidden'),true);
+  assert.equal(d.run('SoundStudio.audioEl.volume'),0.2);
+  assert.equal(d.run('say("two",1)'),true);
+});
+test('an interrupted legacy line cannot unduck a newer legacy line early',()=>{
+  const d=legacyVoiceFixture();
+  d.run('legacy("male"); advanceResourceClock(1000); legacy("female"); advanceResourceClock(2200)');
+  assert.equal(d.run('SoundStudio.audioEl.volume'),0.085);
+  d.run('advanceResourceClock(1000)');
+  assert.equal(d.run('SoundStudio.audioEl.volume'),0.2);
+});
+test('legacy run cleanup preserves the reservation of a newer tour-owned HQ line',async()=>{
+  const d=legacyVoiceFixture();
+  d.run('legacy("male"); HQVoice.say("one",{prio:2,scope:"tour",noSub:true,cd:0})');
+  const busy=d.run('SoundStudio.voiceBusyUntilMs');
+  d.run('TourScope.newRun(); resolveVoice(0,"narrative")');
+  assert.equal(d.run('SoundStudio.voiceBusyUntilMs'),busy);
+  await voiceSettled();
+  assert.deepEqual(Array.from(d.run('played')),['narrative']);
+});
+
+// Use the actual collision reward callback for every item variant, not a
+// stand-in effect. A newer cloud tour invalidates it before deferred teardown.
+for(const kind of ['boost','time','heart','warp']) test('cloud tour replacement drops the queued '+kind+' reward, but same-tour merge keeps it',()=>{
+  for(const newer of [false,true]) {
+    const d=rouletteFixture();
+    d.run(`
+      FeelFX.pickup=FXPool.spawnSonicMachCone=syncMascotExpressionAndHeartDamage=renderTopRightHearts=silent;
+      app.boostGauge=20; app.stageMaxSec=60; app.timeLeft=10; app.hearts=1; app.maxHearts=3;
+      app.hyperWarpTimer=app.superDashTimer=app.boostTimer=app.invulnTimer=0;
+      const itemState=()=>[app.boostGauge,app.timeLeft,app.hearts,app.hyperWarpTimer];
+      const rolledKind='${kind}';
+      ${section('              const applyItem = () => {','              ItemRoulette.spin(rolledKind, applyItem);')}
+      ItemRoulette.spin(rolledKind,applyItem);
+      // The old item timer can be queued before the cloud reset's deferred teardown.
+      abandonStaleRun=silent;
+      CloudSave._merge({newGameAt:${newer?'123':'currentTourId()'}});
+    `);
+    const before=Array.from(d.run('itemState()'));
+    d.run('advanceResourceClock(1200)');
+    const after=Array.from(d.run('itemState()'));
+    if(newer)assert.deepEqual(after,before);
+    else {
+      const index=['boost','time','heart','warp'].indexOf(kind);
+      assert.ok(after[index]>before[index],kind+' should have applied normally');
+    }
+  }
+});
+test('deactivated tab drops legacy audio and its pending roulette',()=>{
+  const voice=legacyVoiceFixture();
+  voice.run('legacy("male"); TabLock.deactivate()');
+  assert.equal(voice.run('SoundStudio.voicePlayers.male.paused'),true);
+  assert.equal(voice.get('liveCommentaryBar').classList.contains('hidden'),true);
+  const box=rouletteFixture();
+  box.run('spin("boost"); TabLock.deactivate(); advanceResourceClock(1200)');
+  assert.deepEqual(Array.from(box.run('won')),[]);
+  assert.equal(box.run('box.classList.contains("hidden")'),true);
+});
+for(const scope of ['run','tour']) test('HQ '+scope+' caption has the same lifetime as its audio, including muted playback',()=>{
+  for(const muted of [false,true]) {
+    const d=legacyVoiceFixture();
+    d.run(`SoundStudio.muted=${muted}; HQVoice.say("one",{prio:2,scope:"${scope}",cd:0})`);
+    assert.equal(d.get('liveCommentaryBar').classList.contains('hidden'),false);
+    d.run('TourScope.newRun()');
+    assert.equal(d.get('liveCommentaryBar').classList.contains('hidden'),scope==='run');
+    d.run('TourScope.newTour()');
+    assert.equal(d.get('liveCommentaryBar').classList.contains('hidden'),true);
+  }
+});
+test('legacy commentary cannot restore combat music during the final duel blizzard',()=>{
+  for(const lineBeforeBlizzard of [false,true]) {
+    const d=legacyVoiceFixture();
+    d.run(`
+      Object.assign(SoundStudio,{${section('      _ensureBgmPlaying() {','      _showCommentarySubtitle(')}});
+      SoundStudio.audioEl.paused=false;
+      RenderFX.liveScene=()=>scene; FinalDuel._wind=silent;
+    `);
+    if(lineBeforeBlizzard)d.run('legacy("male")');
+    d.run('FinalDuel._atmosphere(true)');
+    if(!lineBeforeBlizzard)d.run('legacy("female")');
+    assert.equal(d.run('SoundStudio.audioEl.volume'),0);
+    d.run('advanceResourceClock(3500)');
+    assert.equal(d.run('SoundStudio.audioEl.volume'),0);
+    d.run('FinalDuel._atmosphere(false)');
+    assert.equal(d.run('SoundStudio.audioEl.volume'),0.2);
+  }
+});

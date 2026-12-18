@@ -2868,7 +2868,7 @@
         }
       },
 
-      _showCommentarySubtitle(role, text) {
+      _showCommentarySubtitle(role, text, scope = 'run') {
         const bar = document.getElementById('liveCommentaryBar');
         const badge = document.getElementById('commentarySpeakerBadge');
         const sub = document.getElementById('commentarySubtitleText');
@@ -2882,8 +2882,31 @@
             : 'px-2 py-0.5 rounded-full text-[10px] font-arcade bg-pink-400 text-pink-950 shrink-0');
         sub.textContent = text;
         bar.classList.remove('hidden');
-        clearTimeout(this._subHideTmr);
-        this._subHideTmr = setTimeout(() => { bar.classList.add('hidden'); }, 3300);
+        TourScope.cancel(this._subHideTmr);
+        this._subtitleScope = scope;
+        this._subHideTmr = TourScope.later(() => { bar.classList.add('hidden'); this._subHideTmr = null; }, 3300, scope);
+      },
+
+      // The media-element commentary belongs to a run, just like decoded HQ audio.
+      // Release only its own reservation; a newer tour-narrative HQ line may own the bus.
+      stopRunVoice(all = false) {
+        Object.values(this.voicePlayers).forEach(p => { if (!p.paused) p.pause(); });
+        if (this.voiceBusyUntilMs === this._legacyVoiceBusyUntil) this.voiceBusyUntilMs = 0;
+        this._legacyVoiceBusyUntil = 0;
+        this._releaseLegacyDuck();
+        if (all || this._subtitleScope !== 'tour') {
+          TourScope.cancel(this._subHideTmr);
+          this._subHideTmr = null;
+          const bar = document.getElementById('liveCommentaryBar');
+          if (bar) bar.classList.add('hidden');
+        }
+      },
+
+      _releaseLegacyDuck() {
+        if (!this._legacyDuckTmr) return;
+        TourScope.cancel(this._legacyDuckTmr);
+        this._legacyDuckTmr = null;
+        if (this.audioEl && this.bgmOn && !this.muted && !this.silenceBgm && this.bgmMode === 'combat') this.audioEl.volume = 0.20;
       },
 
       playVoiceClip(clipKey, volumeScale, forceInterrupt, subtitleInfo) {
@@ -2898,13 +2921,12 @@
             player.currentTime = 0;
             player.volume = Math.min(1.0, (volumeScale || 0.94));
             const estDurMs = (isFinite(player.duration) && player.duration > 0.3) ? (player.duration * 1000) : 2400;
-            this.voiceBusyUntilMs = nowMs + estDurMs * 0.90;
+            this._legacyVoiceBusyUntil = this.voiceBusyUntilMs = nowMs + estDurMs * 0.90;
             if (subtitleInfo) this._showCommentarySubtitle(subtitleInfo.role, subtitleInfo.text);
-            if (this.audioEl && this.bgmOn && !this.muted && this.bgmMode === 'combat') {
+            this._releaseLegacyDuck();
+            if (this.audioEl && this.bgmOn && !this.muted && !this.silenceBgm && this.bgmMode === 'combat') {
               this.audioEl.volume = 0.085;
-              setTimeout(() => {
-                if (this.audioEl && this.bgmOn && !this.muted && this.bgmMode === 'combat') this.audioEl.volume = 0.20;
-              }, Math.min(3200, estDurMs));
+              this._legacyDuckTmr = TourScope.later(() => this._releaseLegacyDuck(), Math.min(3200, estDurMs), 'run');
             }
             player.play().catch(() => {});
             return true;
@@ -16130,14 +16152,14 @@
       },
 
       _finishPending() {
-        if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+        if (this._timer) { TourScope.cancel(this._timer); this._timer = null; }
         const f = this._pending; this._pending = null;
         if (f) f();
       },
 
       spin(kind, apply) {
         this._finishPending();
-        if (this._hideT) { clearTimeout(this._hideT); this._hideT = null; }
+        if (this._hideT) { TourScope.cancel(this._hideT); this._hideT = null; }
         const el = this._el();
         const en = app.lang === 'en';
         el.classList.remove('hidden', 'ir-done');
@@ -16155,7 +16177,7 @@
           cards.forEach((c, i) => c.classList.toggle('on', i === idx));
           if (typeof SfxBank !== 'undefined') SfxBank.play('ui_select', { gain: 0.22, rate: 1.0 + n * 0.05 });
           if (n >= delays.length - 1) { this._land(kind, cards[idx]); return; }
-          this._timer = setTimeout(() => { n++; idx = (idx + 1) % 4; step(); }, delays[n]);
+          this._timer = TourScope.later(() => { n++; idx = (idx + 1) % 4; step(); }, delays[n], 'run');
         };
         step();
       },
@@ -16170,11 +16192,12 @@
         el.querySelector('.ir-desc').textContent = en ? info.dEn : info.dKo;
         if (typeof SfxBank !== 'undefined') SfxBank.play('ui_confirm', { gain: 0.45 });
         this._finishPending();
-        this._hideT = setTimeout(() => { el.classList.add('hidden'); this._hideT = null; }, 1700);
+        this._hideT = TourScope.later(() => { el.classList.add('hidden'); this._hideT = null; }, 1700, 'run');
       },
 
       reset() {
-        if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+        if (this._timer) { TourScope.cancel(this._timer); this._timer = null; }
+        if (this._hideT) { TourScope.cancel(this._hideT); this._hideT = null; }
         this._pending = null;
         const el = document.getElementById('itemRoulette');
         if (el) el.classList.add('hidden');
@@ -17271,7 +17294,7 @@
         if (this.cool[key] && now - this.cool[key] < (o.cd == null ? 5000 : o.cd)) return false;
         const voiceBusy = Math.max(this.busyUntil, SoundStudio.voiceBusyUntilMs || 0);
         if (prio < 2 && now < voiceBusy) return false;
-        if (SoundStudio.muted || !SoundStudio.sfxOn) { ++this._request; this.cool[key] = now; if (!o.noSub) this._subtitle(key, 0); return true; }
+        if (SoundStudio.muted || !SoundStudio.sfxOn) { ++this._request; this.cool[key] = now; if (!o.noSub) this._subtitle(key, 0, o.scope); return true; }
         SoundStudio.unlock();
         if (!SoundStudio.ctx) return false;
         const request = ++this._request;
@@ -17289,14 +17312,14 @@
           if (!buf || request !== this._request || SoundStudio.muted || !SoundStudio.sfxOn || performance.now() - now > maxDelay) return;
           this._play(buf, prio, clip);
         }, scope));
-        if (!o.noSub) this._subtitle(key, idx);
+        if (!o.noSub) this._subtitle(key, idx, scope);
         return true;
       },
 
-      _subtitle(key, idx) {
+      _subtitle(key, idx, scope) {
         const c = this.manifest && this.manifest[key] && this.manifest[key][idx];
         if (!c) return;
-        SoundStudio._showCommentarySubtitle('hq', app.lang === 'en' ? c.en : c.ko);
+        SoundStudio._showCommentarySubtitle('hq', app.lang === 'en' ? c.en : c.ko, scope === 'tour' ? 'tour' : 'run');
       },
 
       _play(buf, prio, clip) {
@@ -18924,6 +18947,8 @@
         quiet(() => DrivingInput.reset());
         quiet(() => { if (SoundStudio.ctx) SoundStudio.ctx.suspend().catch(() => {}); });
         quiet(() => HQVoice.stop());
+        quiet(() => SoundStudio.stopRunVoice(true));
+        quiet(() => ItemRoulette.reset());
         quiet(() => WinClips.stop());
         quiet(() => this._notice());
       },
@@ -18997,6 +19022,8 @@
     if (typeof HQVoice !== 'undefined') TourScope.onRunReset(all => {
       if (all || HQVoice._scope !== 'tour') HQVoice.stop();
     });
+    if (typeof SoundStudio !== 'undefined' && SoundStudio.stopRunVoice) TourScope.onRunReset(all => SoundStudio.stopRunVoice(all));
+    if (typeof ItemRoulette !== 'undefined') TourScope.onRunReset(() => ItemRoulette.reset());
 
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',

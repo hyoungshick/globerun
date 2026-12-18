@@ -81,6 +81,8 @@
         quiet(() => DrivingInput.reset());
         quiet(() => { if (SoundStudio.ctx) SoundStudio.ctx.suspend().catch(() => {}); });
         quiet(() => HQVoice.stop());
+        quiet(() => SoundStudio.stopRunVoice(true));
+        quiet(() => ItemRoulette.reset());
         quiet(() => WinClips.stop());
         quiet(() => this._notice());
       },
@@ -154,6 +156,8 @@
     if (typeof HQVoice !== 'undefined') TourScope.onRunReset(all => {
       if (all || HQVoice._scope !== 'tour') HQVoice.stop();
     });
+    if (typeof SoundStudio !== 'undefined' && SoundStudio.stopRunVoice) TourScope.onRunReset(all => SoundStudio.stopRunVoice(all));
+    if (typeof ItemRoulette !== 'undefined') TourScope.onRunReset(() => ItemRoulette.reset());
 
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
