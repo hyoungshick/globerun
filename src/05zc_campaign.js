@@ -14,7 +14,7 @@
     //  - JourneyRecap: the card between the ending scene and the credits.
     // =====================================================================================
     const Journey = {
-      KEY: 'globerun_journey_v1', s: null, _last: 0, _dirty: 0,
+      KEY: 'globerun_journey_v1', s: null, _dirty: 0,
       _pending: { rams: 0, sec: 0, ride: {} },
       _blank() { return { order: [], mounts: {}, ride: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
       _stored() {
@@ -61,7 +61,7 @@
         if (!o || typeof o !== 'object') return;
         this.save(true, this.snapshot(o));
       },
-      reset() { this._last = 0; this.save(false, this._blank()); },
+      reset() { this.save(false, this._blank()); },
       won(city, already) {
         if (!city || city.isTutorial) return;
         const s = this.snapshot();
@@ -81,10 +81,10 @@
       _oldRun() { return app.runTour != null && app.runTour !== currentTourId(); },
       ram() { if (!this._oldRun()) { this._pending.rams++; this._dirty++; } },
       // Time on the road, counted while a stage is being driven.
-      tick() {
-        const now = performance.now(), dt = this._last ? Math.min(1, (now - this._last) / 1000) : 0;
-        this._last = now;
-        if (app.mode !== 'driving' || app.paused || this._oldRun()) return;
+      tick(dt) {
+        // The driving loop supplies its active frame duration. Wall-clock gaps
+        // include pauses, flights, background suspension and graphics recovery.
+        if (app.mode !== 'driving' || app.paused || this._oldRun() || !Number.isFinite(dt) || dt <= 0) return;
         const s = this._pending; s.sec += dt;
         s.ride = s.ride || {}; s.ride[app.mountId] = (s.ride[app.mountId] || 0) + dt;   // time on each ride
         if (++this._dirty > 600) this.save(true);   // the clock alone does not wake a cloud write

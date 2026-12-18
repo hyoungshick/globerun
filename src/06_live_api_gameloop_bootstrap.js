@@ -4460,7 +4460,7 @@
       setTextIfChanged('hudSpeedMiniNum', String(kmh));
       setTextIfChanged('hudRunTime', fmtSec(app.elapsedSec));
       PaceBook.tick();
-      Journey.tick();
+      Journey.tick(rawDt);
       SeaRun.tick();
       renderSegmentedBoostBar(app.boostGauge, isSuperDash);
 

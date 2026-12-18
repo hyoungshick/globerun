@@ -1461,8 +1461,7 @@ for (const boundary of ['pagehide', 'visibilitychange', 'native background', 'gl
     d.run(`
       app.activeCity = GLOBE_CITIES[0]; app.mode = 'driving';
       app.runTour = currentTourId(); app.paused = false;
-      Journey._last = 1000; performance.now = () => 2000;
-      Journey.tick(); Journey.ram();
+      Journey.tick(1); Journey.ram();
     `);
     await d.run('CloudSave.init()');
     if (boundary === 'pagehide') d.window.fire('pagehide');
@@ -1485,6 +1484,36 @@ for (const boundary of ['pagehide', 'visibilitychange', 'native background', 'gl
     assert.equal(reopened.run('Journey.load().ride.car'), 1);
   });
 }
+
+// The recap must count only actual driving frames. The game does not call
+// the HUD's Journey.tick during pause, flight, globe, or graphics loss.
+for(const interruption of ['pause','flight','globe','respawn','graphics loss']) test('journey ride time excludes '+interruption+' and keeps the first resumed frame',async()=>{
+  const local=new Map(),d=setup(local);
+  d.run(`
+    app.mode='driving'; app.runTour=currentTourId(); app.mountId='car';
+    let roadClock=1000; performance.now=()=>roadClock;
+    PaceBook.tick=silent;
+    const roadFrame=()=>{
+      const rawDt=.05;
+      roadClock+=50;
+      ${section('      PaceBook.tick();','      SeaRun.tick();')}
+    };
+    roadFrame(); roadFrame();
+    app.mode='${{pause:'driving',flight:'flightTransit',globe:'globe',respawn:'respawning','graphics loss':'driving'}[interruption]}';
+    app.paused=${interruption==='pause'};
+    GfxTrouble.lost=${interruption==='graphics loss'};
+    roadClock+=30000;
+    // Resume with a different mount after a flight or globe visit.
+    app.mode='driving'; app.paused=false; GfxTrouble.lost=false;
+    app.mountId='${['globe','flight'].includes(interruption)?'bike':'car'}'; roadFrame();
+    Journey.flushPending();
+  `);
+  const s=setup(local).run('Journey.load()');
+  assert.ok(Math.abs(s.sec-.15)<1e-9,'only three fifty-ms driving frames');
+  const changed=['globe','flight'].includes(interruption);
+  assert.ok(Math.abs(s.ride.car-(changed ? .1 : .15))<1e-9);
+  assert.ok(Math.abs((s.ride.bike||0)-(changed ? .05 : 0))<1e-9);
+});
 
 // A save reset can arrive just before a dive completes or a player confirms
 // the ride picker, before the deferred stale-run/storage event is delivered.
@@ -2010,4 +2039,80 @@ test('the standby page boots nothing, writes nothing, and a later reload plays n
   assert.equal(s.window.reloaded, true);
   const again = setup(local, session);
   assert.equal(again.run('TabLock.inactive'), false, 'a reload (or a restored tab) is a normal game');
+});
+
+// Training timing is an active-play clock, just like the regular race. Use
+// real begin/update/finish with a deterministic clock and lightweight props.
+function trainingFixture(store=new Map()) {
+  const d=setup(store);
+  d.run(`
+    app.activeCity=TUTORIAL_CITY; app.runTour=currentTourId(); app.autoGas=true;
+    StageFlow._showCityWorld=MountSkills.reset=PlayerCondition.reset=TensionFX.reset=silent;
+    TrainingRun._render=TrainingRun._cone=TrainingRun._barrier=HQVoice.prefetch=HQVoice.say=silent;
+    const trainingHints=[];
+    FXPool.addFloatingText=(message)=>trainingHints.push(message);
+    FXPool.spawnBurst=FXPool.spawnMetalDebris=silent;
+    let trainingClock=1000; performance.now=()=>trainingClock;
+    TrainingRun._placeCrates=function() {
+      this.crates=null;
+      this.cratePos={x:app.px+40,z:app.pz};
+    };
+    const trainingFrames=(count,dt=.05)=>{
+      for(let i=0;i<count;i++){trainingClock+=dt*1000; TrainingRun.update(dt);}
+    };
+    const trainingWall=ms=>{trainingClock+=ms;};
+    const trainingDash=()=>TrainingRun._enterStep(TrainingRun.STEPS.indexOf('dash'),0);
+    const trainingAtCrate=()=>{app.px=TrainingRun.cratePos.x;app.pz=TrainingRun.cratePos.z;};
+    TrainingRun.begin();
+  `);
+  return d;
+}
+
+for(const gap of ['pause','no frames','graphics lost']) test('training best excludes '+gap+' between active frames',()=>{
+  const store=new Map([['globerun_training_best','6.00']]);
+  const d=trainingFixture(store);
+  d.run('trainingFrames(20)');
+  if(gap==='pause'){
+    d.run('app.paused=true; trainingFrames(200); app.paused=false');
+  }else if(gap==='graphics lost'){
+    // A context loss stops the entire game tick; no training update is delivered.
+    d.run('GfxTrouble.lost=true; trainingWall(10000); GfxTrouble.lost=false');
+  }else d.run('trainingWall(10000)');
+  d.run('TrainingRun._enterStep(TrainingRun.STEPS.length-1,1); TrainingRun._ok(); trainingFrames(30)');
+  assert.equal(d.run('TrainingRun.active'),false);
+  assert.equal(d.app.paused,true);
+  assert.equal(store.get('globerun_training_best'),'2.50');
+});
+
+for(const boundary of ['next drill','abandon/retrain']) test('training dash requires a fresh action after '+boundary,()=>{
+  const d=trainingFixture();
+  d.run('trainingDash(); trainingAtCrate(); app.boostTimer=1; trainingFrames(1)');
+  assert.ok(d.run('TrainingRun.okT')>0);
+  d.run('app.boostTimer=app.superDashTimer=0; PhysicsArena.holdDashActive=false');
+  if(boundary==='next drill')d.run('trainingFrames(30)');
+  else d.run('TrainingRun.abort(); app.activeCity=TUTORIAL_CITY; TrainingRun.begin(); trainingDash()');
+  assert.equal(d.run('TrainingRun.name()'),'dash');
+  assert.equal(d.run('TrainingRun.round'),boundary==='next drill'?1:0);
+  d.run('trainingAtCrate(); trainingFrames(1)');
+  assert.ok(d.run('TrainingRun.okT')<=0,'an old dash cannot pass the new crate drill');
+  d.run('app.boostTimer=1; trainingFrames(1)');
+  assert.ok(d.run('TrainingRun.okT')>0,'a new dash still passes normally');
+});
+
+test('training dash hint can repeat after its cooldown expires',()=>{
+  const d=trainingFixture();
+  d.run('trainingDash(); trainingAtCrate(); trainingFrames(1)');
+  assert.equal(d.run('trainingHints.length'),1);
+  d.run('trainingFrames(45)');
+  assert.equal(d.run('TrainingRun.okT'),0);
+  assert.ok(d.run('trainingHints.length')>=2);
+});
+test('retraining resets the active clock and retains a better saved time',()=>{
+  const store=new Map([['globerun_training_best','3.00']]);
+  const d=trainingFixture(store);
+  d.run('trainingFrames(40); TrainingRun.abort(); trainingWall(30000); app.activeCity=TUTORIAL_CITY; TrainingRun.begin()');
+  d.run('trainingFrames(20); TrainingRun._enterStep(TrainingRun.STEPS.length-1,1); TrainingRun._ok(); trainingFrames(30)');
+  assert.equal(store.get('globerun_training_best'),'2.50');
+  d.run('TrainingRun.abort(); app.activeCity=TUTORIAL_CITY; TrainingRun.begin(); trainingFrames(40); TrainingRun._enterStep(TrainingRun.STEPS.length-1,1); TrainingRun._ok(); trainingFrames(30)');
+  assert.equal(store.get('globerun_training_best'),'2.50','a slower retry cannot overwrite a personal best');
 });
