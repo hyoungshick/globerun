@@ -206,6 +206,10 @@
         return !!t && t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
           && (typeof TabLock === 'undefined' || TabLock.check());
       },
+      // Frames, like timer/promise callbacks, must belong to the current tour.
+      // The scene owner discards an invalidated run or waits for its load to
+      // unwind. A fresh lobby can still tick after the old run has left.
+      admitFrame() { return !abandonStaleRun(); },
       later(fn, ms, scope = 'tour') {
         const t = this.ticket(scope);
         const h = setTimeout(() => { this._timers.delete(h); if (this.valid(t)) fn(); }, ms);

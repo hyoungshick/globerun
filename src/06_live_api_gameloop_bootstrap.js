@@ -162,16 +162,22 @@
     }
     const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'gpIntro', 'gpPodium', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
     function abandonStaleRun() {
-      // Cloud cleanup runs on a later tick. A fresh run may already have started.
-      if (app.mode === 'endingCredits' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { closeGrandEndingCreditsModal(); return; }
+      // A cloud merge can invalidate the world before its deferred cleanup.
+      // Report whether this scene belongs to the old tour, even if a build
+      // still has to finish before the old world can safely be removed.
+      if (app.mode === 'endingCredits' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { closeGrandEndingCreditsModal(); return true; }
       if (['endingStory', 'endingTour', 'endingRecap'].includes(app.mode) && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) {
         if (app.mode === 'endingTour') EndingTour.cancel();
         if (app.mode === 'endingRecap') JourneyRecap.cancel();
-        returnFromOldTour(); return;
+        returnFromOldTour(); return true;
       }
-      if (!staleRun() || app.cityLoading) return;
-      if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
-      if (RUN_MODES.includes(app.mode) || BonusRunner.active) returnFromOldTour();
+      if (app.mode !== 'flightTransit' && !RUN_MODES.includes(app.mode) && !BonusRunner.active) return false;
+      if (!staleRun()) return false;
+      if (!app.cityLoading) {
+        if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
+        else returnFromOldTour();
+      }
+      return true;
     }
     function returnFromOldTour() {
       app.finalJustWon = false; app.pendingWinPoster = null; app.justCompletedAllRegions = false;
@@ -1325,7 +1331,13 @@
     // a test in tools/qa/save_and_controls.cjs keeps it that way.
     // ---------------------------------------------------------------------------------------
     const RunClock = {
-      running() { return app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
+      nativeActive: true,
+      foreground() { return !document.hidden && this.nativeActive; },
+      // No suspended interval belongs to the first resumed frame, even if a
+      // WebView delivered no RAF at all while it was in the background.
+      syncFrameTime() { lastFrameMs = Math.max(lastFrameMs, performance.now()); },
+      setNativeActive(active) { this.nativeActive = active; this.syncFrameTime(); },
+      running() { return this.foreground() && app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
       // A run's clock starts full and at zero played.
       start() { app.timeLeft = app.stageMaxSec; app.elapsedSec = 0; },
       advance(rawDt) {
@@ -3158,6 +3170,11 @@
       // Do not tick physics, timers or the renderer while the WebGL context is lost,
       // or once a newer tab has taken over the game on this device.
       if (GfxTrouble.lost || (typeof TabLock !== 'undefined' && !TabLock.check())) return;
+      // Some browsers/WebViews still deliver queued or throttled background
+      // frames. Exclude them at the shared frame boundary, including bonuses,
+      // transition timers, the mission clock and Journey's road-time counter.
+      if (!RunClock.foreground()) return;
+      if (!TourScope.admitFrame()) return;
       if (typeof RunEnd !== 'undefined') RunEnd.tick();
       PerfHUD.beginTick(nowMs);
       // A RAF timestamp may precede performance.now() recorded by a resume handler.
@@ -5015,7 +5032,10 @@
       document.getElementById('modalGlobeBtn').addEventListener('click', returnToEarthGlobe);
 
       window.addEventListener('blur', () => DrivingInput.reset());
-      document.addEventListener('visibilitychange', () => { if (document.hidden) DrivingInput.reset(); });
+      document.addEventListener('visibilitychange', () => {
+        RunClock.syncFrameTime();
+        if (document.hidden) DrivingInput.reset();
+      });
       window.addEventListener('pagehide', () => DrivingInput.reset());
       window.addEventListener('keydown', (e) => {
         if (GfxTrouble.lost) return;
@@ -5136,6 +5156,7 @@
           CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
         });
         App.addListener('appStateChange', (st) => {
+          RunClock.setNativeActive(st.isActive);
           if (!st.isActive) {
             CloudSave.flush();
             DrivingInput.reset();

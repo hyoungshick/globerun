@@ -214,6 +214,7 @@ test('later in the last blow a forward run lands, but parked or reversing never 
 test('focus loss clears held keys even without a keyup event', () => {
   const d = device({});
   const handler = section(boot, "window.addEventListener('blur'", 'function bindTouch');
+  d.run(section(boot, 'const RunClock =', 'function onBossBustedVictory()'));
   d.run("const handlers = {}, SoundStudio = {unlock() {}}; window.addEventListener = document.addEventListener = (name, fn) => handlers[name] = fn;");
   d.run(handler);
   d.run("handlers.keydown({code:'KeyW'}); handlers.blur()");
@@ -1961,6 +1962,20 @@ test('only RunClock advances the mission countdown and the time played', () => {
     assert.ok(!/app\.elapsedSec\s*(\+=|-=)|app\.elapsedSec\s*=\s*(?!0\s*;)[^=\s]|app\.timeLeft\s*-=|app\.timeLeft\s*=\s*Math\.max\(0,\s*app\.timeLeft\s*-/.test(code),
       `${name}: advance a run's time only through RunClock.advance (start it with RunClock.start)`);
   }
+});
+
+// Every simulation/transition frame passes the same foreground gate before
+// the run outcome, clock or any other game work can advance.
+test('tick admits foreground frames through RunClock before game work', () => {
+  const tick = section(boot, 'function tick(nowMs)', 'PerfHUD.beginTick(nowMs)');
+  assert.ok(tick.includes('if (!RunClock.foreground()) return;'));
+  assert.ok(tick.indexOf('RunClock.foreground()') < tick.indexOf('RunEnd.tick()'));
+});
+
+test('run frames use the TourScope admission gate before game work', () => {
+  const tick = section(boot, 'function tick(nowMs)', 'PerfHUD.beginTick(nowMs)');
+  assert.ok(tick.includes('if (!TourScope.admitFrame()) return;'));
+  assert.ok(tick.indexOf('TourScope.admitFrame()') < tick.indexOf('RunEnd.tick()'));
 });
 
 // Held input has one owner. Only DrivingInput writes app.keys / app.touch: event handlers translate
