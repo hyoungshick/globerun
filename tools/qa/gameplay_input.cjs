@@ -1095,7 +1095,7 @@ function endingFlowFixture(store) {
   const d = radioFixture(setup(store));
   d.run(`
     app.activeCity = GLOBE_CITIES[0]; app.returns = app.continues = 0;
-    app.endingTourId = currentTourId();
+    Ending.active = true; Ending.tour = currentTourId();   // an ending session of this tour
     Journey.order = () => [GLOBE_CITIES[0]];
     JourneyRecap.rows = () => [];
     EndingTour.picks = () => [{city:GLOBE_CITIES[0], cap:'first'}];
@@ -2602,7 +2602,7 @@ for (const mode of ['globe','driving','mountPick','flightTransit','diving','boss
     test('no frame work in background: '+background+' / '+mode, () => {
       const d=setup();
       d.run(`
-        app.mode='${mode}'; app.runTour=currentTourId(); app.endingTourId=currentTourId(); app.phase='chase';
+        app.mode='${mode}'; app.runTour=currentTourId(); ${mode.startsWith('ending') ? 'Ending.active=true; Ending.tour=currentTourId();' : ''} app.phase='chase';
         app.paused=false; app.stageMaxSec=60; RunClock.start();
         CloudSave.flush=CloudSave.update=silent; openOptionsModal=()=>{app.paused=true;};
         let frames=0, rawFrames=[], time=1000; performance.now=()=>time;
@@ -2653,7 +2653,7 @@ for (const mode of ['driving','mountPick','diving','bossIntro','gpIntro','gpPodi
       const d=setup(new Map([['globerun_newgame_at','100']]));
       runClock(d);
       d.run(`
-        app.mode='${mode}'; app.runTour=currentTourId(); app.endingTourId=currentTourId();
+        app.mode='${mode}'; app.runTour=currentTourId(); ${mode.startsWith('ending') ? 'Ending.active=true; Ending.tour=currentTourId();' : ''}
         app.phase='chase'; app.activeCity=GLOBE_CITIES[0]; app.paused=false;
         let frames=0, abandons=0, flightAborts=0;
         returnToEarthGlobe=()=>{abandons++;app.mode='globe';};

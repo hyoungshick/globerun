@@ -776,6 +776,52 @@ test('ending recap cannot mark the next tour as already watched', () => {
   assert.ok(!d.special.state.endingSeen);
 });
 
+// The ending has one owner (Ending). A newer tour, or any run boundary, at any point of the ending
+// ends the whole of it: no old continuation, credits, thank-you card or automatic reload survives,
+// and nothing of the old ending can act on the new tour.
+for (const at of ['tour', 'recap', 'credits', 'thanks']) {
+  for (const by of ['newer tour', 'run boundary']) {
+    test(`a ${by} during the ending ${at} ends the whole ending`, () => {
+      const d = endingDevice();
+      d.run("nodes.grandEndingCreditsModal.classList.add('hidden'); playFullEnding()");   // hidden until the credits, as on the page
+      if (at !== 'tour') d.run('app.finishTour()');
+      if (at === 'credits' || at === 'thanks') d.run('app.finishRecap()');
+      if (at === 'thanks') d.run('showEndingThanks()');
+      assert.equal(d.run('Ending.current()'), true);
+      // (this harness's returnToEarthGlobe is a stub; the real one starts with TourScope.newRun)
+      d.run(by === 'newer tour' ? 'CloudSave._merge({newGameAt:123}); abandonStaleRun()' : 'TourScope.newRun(); returnToEarthGlobe()');
+      assert.equal(d.app.mode, 'globe');
+      assert.equal(d.run('Ending.active'), false);
+      // Old continuations and the card do nothing any more.
+      d.run('const tour = app.finishTour, recap = app.finishRecap; app.finishTour = app.finishRecap = null; tour && tour(); recap && recap(); showEndingThanks()');
+      assert.equal(d.app.mode, 'globe');
+      assert.ok(d.run("nodes.grandEndingCreditsModal.classList.contains('hidden')"));
+      assert.equal(d.run('Array.from(pending.values()).includes(45000)'), false);
+      assert.equal(d.run('!!nodes.endingThanks'), false);
+      if (at === 'tour' || at === 'recap') assert.ok(!d.special.state.endingSeen);
+    });
+  }
+}
+
+// Structure: one session owns the ending, and nothing else decides whether an ending is current.
+test('the ending has one owner', () => {
+  assert.doesNotMatch(fs.readdirSync(path.resolve(__dirname, '../../src')).filter(f => f.endsWith('.js')).map(f => src(f.slice(0, -3))).join('\n'), /endingTourId/);
+  const stale = section(boot, 'function abandonStaleRun()', 'function returnFromOldTour()');
+  assert.match(stale, /Ending\.stale\(\)\) \{ Ending\.abandon\(\); return true; \}/);
+  assert.doesNotMatch(stale, /'ending(Story|Tour|Recap|Credits)'/, 'abandonStaleRun has no per-phase ending branches');
+  const full = section(boot, 'function playFullEnding()', 'function openGrandEndingCreditsModal()');
+  assert.match(full, /const step = Ending\.begin\(\);/);
+  for (const phase of ['openGrandEndingCreditsModal()', 'EndingTour.play(', 'JourneyRecap.play(']) {
+    const i = full.indexOf(phase);
+    assert.ok(i > 0 && /step\(\(\) => [^\n]*$/.test(full.slice(full.lastIndexOf('\n', full.lastIndexOf('step(', i)), i).split('\n').pop() + '') || full.slice(full.lastIndexOf('step(', i) - 40, i).includes('step('), `${phase} is entered through the session's step`);
+  }
+  const credits = section(boot, 'function openGrandEndingCreditsModal()', 'const Ending = {');
+  assert.doesNotMatch(credits, /currentTourId\(\)/, 'the credits ask Ending.current(), not the tour id');
+  // Ending timers are the ending's run; only the player's confirmed new tour schedules page work (its flush and reload).
+  assert.equal((credits.match(/, 'page'\)/g) || []).length, 2);
+  assert.match(section(boot, 'const RUN_RELEASES = [', '];'), /\['Ending', /);
+});
+
 for (const source of ['local', 'remote']) {
   test(source + ' story save retains scenes watched in another tab after reload', () => {
     const local = new Map(), a = device({}, local), b = device({}, local);
@@ -1958,7 +2004,7 @@ test('run, tour and page timers end exactly at their own boundaries', async () =
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
   const RUN = ['DrivingInput', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
-    'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents', 'Story', 'EndingTour', 'JourneyRecap'];
+    'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents', 'Story', 'EndingTour', 'JourneyRecap', 'Ending'];
   const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine']; // Story's seen map is tour-scoped too.
   const SELF = {
     TourScope: 'the lifecycle mechanism itself',

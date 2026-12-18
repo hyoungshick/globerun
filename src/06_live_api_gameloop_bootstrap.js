@@ -165,15 +165,8 @@
       // A cloud merge can invalidate the world before its deferred cleanup.
       // Report whether this scene belongs to the old tour, even if a build
       // still has to finish before the old world can safely be removed.
-      // An ending carries the tour it was started in (playFullEnding). One with no tour tag is not
-      // proven old: it is left alone rather than closed on every frame.
-      const oldEnding = app.endingTourId != null && (app.endingTourId !== currentTourId() || CloudSave.staleTab());
-      if (app.mode === 'endingCredits' && oldEnding) { closeGrandEndingCreditsModal(); return true; }
-      if (['endingStory', 'endingTour', 'endingRecap'].includes(app.mode) && oldEnding) {
-        if (app.mode === 'endingTour') EndingTour.cancel();
-        if (app.mode === 'endingRecap') JourneyRecap.cancel();
-        returnFromOldTour(); return true;
-      }
+      // An ending belongs to the session that started it (Ending); a stale one goes back as a whole.
+      if (typeof Ending !== 'undefined' && Ending.stale()) { Ending.abandon(); return true; }
       if (app.mode !== 'flightTransit' && !RUN_MODES.includes(app.mode) && !BonusRunner.active) return false;
       if (!staleRun()) return false;
       if (!app.cityLoading) {
@@ -201,6 +194,9 @@
     // ---------------------------------------------------------------------------------------
     const RUN_RELEASES = [
       ['DrivingInput', () => DrivingInput.reset()],
+      // A run boundary ends the ending session. A new tour leaves it to go stale, so abandonStaleRun
+      // sends the old ending back to the globe as a whole.
+      ['Ending', (all) => { if (!all) Ending.release(); }],
       ['Story', () => Story.cancel()],
       ['EndingTour', () => EndingTour.cancel()],
       ['JourneyRecap', () => JourneyRecap.cancel()],
@@ -1072,35 +1068,29 @@
       fitResultPoster();
     }
 
-    // The whole ending: the ending scene, the tour revisited, the player's own trip read back, then
-    // the credits. Played after the final, offered again if it was cut short, and from the passport.
-    // It counts as seen when the credits start. The ending holds the game still: no result card,
-    // no auto-flight, no clock.
+    // The whole ending. It counts as seen when the credits start. The ending holds the game still:
+    // no result card, no auto-flight, no clock.
     function playFullEnding() {
+      const step = Ending.begin();
       app.mode = 'endingStory'; app.paused = false; app.timeLeft = Math.max(app.timeLeft || 0, 1); AutoAdvance.cancel();
       ['globeLobbyUI', 'stageFinishModal', 'drivingHud'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
-      // Replays from the passport may have no active race, so track the ending separately.
-      const tourId = app.endingTourId = currentTourId();
-      const sameTour = fn => () => {
-        if (tourId !== currentTourId() || CloudSave.staleTab()) { returnFromOldTour(); return; }
-        fn();
-      };
-      const credits = sameTour(() => {
+      const credits = step(() => {
         SpecialStages.state.endingSeen = true;
         SpecialStages.save();
         openGrandEndingCreditsModal();
       });
-      const tour = sameTour(() => EndingTour.play(sameTour(() => JourneyRecap.play(credits))));
+      const tour = step(() => EndingTour.play(step(() => JourneyRecap.play(credits))));
       if (window.__qaSkipFlow || window.__qaSkipPick) tour(); else Story.play('ending', tour);
     }
 
     function openGrandEndingCreditsModal() {
+      // The credits alone (from the conquest list) are an ending session of their own.
+      if (!Ending.current()) Ending.begin();
       const modal = document.getElementById('grandEndingCreditsModal');
       // Credits/thanks belong to this ending, not to the lifetime of the page.
       // Release the visible scene at a run/tour boundary, before deferred globe cleanup.
       TourScope.releaseRunEffect(modal);
       TourScope.runEffect(modal, releaseEndingCredits);
-      app.endingTourId = currentTourId();
       app.mode = 'endingCredits';
       app.paused = false;
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
@@ -1142,7 +1132,7 @@
 
     function showEndingThanks() {
       if (app.mode !== 'endingCredits') return;
-      if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
+      if (!Ending.current()) { if (Ending.stale()) Ending.abandon(); return; }
       TourScope.cancel(app._endingTimer);
       const en = app.lang === 'en';
       if (document.getElementById('endingThanks')) return;
@@ -1160,8 +1150,7 @@
       const twoTap = (btn, label, sure, act) => {
         let armed = 0;
         btn.addEventListener('click', Gate.onInput(() => {
-          if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
-          if (CloudSave.staleTab()) return;
+          if (!Ending.current()) { if (Ending.stale()) Ending.abandon(); return; }
           TourScope.cancel(app._endingReload);
           if (!armed || performance.now() - armed > 5000) {
             armed = performance.now();
@@ -1170,9 +1159,12 @@
             return;
           }
           armed = 0;
+          // The player ends this ending: the new tour is theirs, not a newer one from elsewhere.
+          Ending.release();
           try { act(); } catch (e) {}
           TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
           TourScope.later(() => location.reload(), 1200, 'page');
+          closeGrandEndingCreditsModal();
         }));
       };
       twoTap(el.querySelector('#endNewBtn'), en ? 'NEW WORLD TOUR' : '새로운 세계 일주', en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터', () => resetProgressForNewGame());
@@ -1216,6 +1208,40 @@
       TourScope.releaseRunEffect(document.getElementById('grandEndingCreditsModal'));
       returnToEarthGlobe();
     }
+
+    // ---------------------------------------------------------------------------------------
+    // THE ENDING SESSION. One owner for the whole ending: the ending scene, the tour revisited, the
+    // player's own trip read back, the credits and the thank-you card. Started by playFullEnding (after
+    // the final, from the passport, or offered again when it was cut short) or by the credits alone.
+    //   begin()    starts it as a run of its own (TourScope.newRun), so whatever ran before is released
+    //              and everything the ending schedules is 'run'-scoped and ends with it. It returns the
+    //              session's step(): every phase is entered through it.
+    //   current()  same session, same tour, owner tab. The only ending check; nothing else compares tours.
+    //   stale()    abandonStaleRun asks this; abandon() ends the ending's run, which releases every phase
+    //              at once (RUN_RELEASES, run effects), and sends the player back to the globe.
+    // A run boundary ends the session (RUN_RELEASES: Ending); a new tour makes it stale.
+    // ---------------------------------------------------------------------------------------
+    const Ending = {
+      session: 0, active: false, tour: null,
+      begin() {
+        TourScope.newRun();
+        this.session++; this.active = true; this.tour = currentTourId();
+        const s = this.session;
+        // A phase of this session runs only while it is current; one from a stale session sends it back.
+        return (fn) => (...args) => {
+          if (this.current(s)) return fn(...args);
+          if (s === this.session && this.active) this.abandon();
+        };
+      },
+      current(s = this.session) {
+        return this.active && s === this.session && this.tour === currentTourId()
+          && !(typeof CloudSave !== 'undefined' && CloudSave.staleTab());
+      },
+      stale() { return this.active && !this.current(); },
+      release() { this.active = false; this.session++; },
+      // The ending's run ends here (every phase is released by that one boundary), then the globe.
+      abandon() { this.release(); TourScope.newRun(); returnFromOldTour(); }
+    };
 
     // Bridge knockout: the monster is shoved over the railing, tumbles into the river with a big
     // splash and sinks, filmed in slow motion from the bank side. Then the usual result card.
