@@ -117,7 +117,7 @@
     // callback can never act on a newer tour or run.
     // -------------------------------------------------------------------------
     const TourScope = {
-      tour: 0, run: 0, _timers: new Map(), _resets: [],
+      tour: 0, run: 0, _timers: new Map(), _resets: [], _runResets: [],
       _tourId() { return typeof currentTourId === 'function' ? currentTourId() : 0; },
       ticket(scope = 'tour') { return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() }; },
       valid(t) {
@@ -133,17 +133,27 @@
       cancel(h) { if (h) { clearTimeout(h); this._timers.delete(h); } },
       bind(fn, scope = 'tour') { const t = this.ticket(scope); return (...args) => (this.valid(t) ? fn(...args) : undefined); },
       onReset(fn) { this._resets.push(fn); },
+      // Resources that cannot be cancelled by clearing a timeout (playing
+      // audio, pending decodes, etc.) are released with the same run boundary.
+      onRunReset(fn) { this._runResets.push(fn); },
+      _releaseRun(all) {
+        this._runResets.forEach(fn => { try { fn(all); } catch (e) { console.warn('[TourScope] run reset failed', e); } });
+      },
       _cancel(all) {
         for (const [h, scope] of this._timers) if (all || scope === 'run') { clearTimeout(h); this._timers.delete(h); }
       },
       // A run is started or left (dive, retry, flight on, back to the globe).
-      newRun() { this.run++; this._cancel(false); },
+      newRun() { this.run++; this._cancel(false); this._releaseRun(false); },
       // A new tour replaces this one (New Game, New Tour+, or a newer tour adopted from the cloud).
       newTour() {
-        this.tour++; this.run++; this._cancel(true);
+        this.tour++; this.run++; this._cancel(true); this._releaseRun(true);
         this._resets.forEach((fn) => { try { fn(); } catch (e) { console.warn('[TourScope] reset failed', e); } });
       }
     };
+
+    if (typeof HQVoice !== 'undefined') TourScope.onRunReset(all => {
+      if (all || HQVoice._scope !== 'tour') HQVoice.stop();
+    });
 
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',

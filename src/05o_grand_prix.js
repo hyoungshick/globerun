@@ -811,19 +811,23 @@
         return true;
       },
 
-      _flyVoice(id) {
-        const fly = this._fly, request = ++this._flyVoiceRequest;
+      _stopFlyVoice() {
+        ++this._flyVoiceRequest;
         if (this._flySrc) { try { this._flySrc.stop(); } catch (e) {} this._flySrc = null; }
+      },
+      _flyVoice(id) {
+        this._stopFlyVoice();
+        const fly = this._fly, request = this._flyVoiceRequest;
         const key = `story_${id}`;
         if (!HQVoice.manifest || !HQVoice.manifest[key] || SoundStudio.muted || !SoundStudio.sfxOn) return;
-        HQVoice._load(`${key}_0`).then((buf) => {
+        HQVoice._load(`${key}_0`).then(TourScope.bind((buf) => {
           if (!buf || !fly || this._fly !== fly || request !== this._flyVoiceRequest || SoundStudio.muted || !SoundStudio.sfxOn || !SoundStudio.ctx) return;
           const ctx = SoundStudio.ctx, s = ctx.createBufferSource(); s.buffer = buf;
           const g = ctx.createGain(); g.gain.value = 1.1;
           s.connect(g).connect(SoundStudio.voiceBus || SoundStudio.sfxGain);
           s.start(ctx.currentTime + 0.05); this._flySrc = s;
           SoundStudio.duckMusic && SoundStudio.duckMusic(0.4, buf.duration + 0.3);
-        });
+        }, 'run'));
       },
 
       updateFlyby(dt) {
@@ -876,7 +880,7 @@
         const F = this._fly; if (!F) return;
         this._fly = null;
         window.removeEventListener('pointerdown', this._flySkip); window.removeEventListener('keydown', this._flySkip);
-        if (this._flySrc) { try { this._flySrc.stop(); } catch (e) {} this._flySrc = null; }
+        this._stopFlyVoice();
         const el = document.getElementById('gpFly'); if (el) el.className = '';
         document.body.classList.remove('gp-flyby');
         // A cloud reset can end the old flyby through cleanup, a skip or its last frame.
@@ -981,3 +985,5 @@
         this.decor = null; this.pLat = null;
       }
     };
+
+    TourScope.onRunReset(() => GrandPrix._stopFlyVoice());

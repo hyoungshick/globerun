@@ -242,6 +242,86 @@ for(const controller of ['story','grandprix']) {
   }
 }
 
+// TourScope voids delayed work when a run/tour is replaced. The async HQ
+// decode (not just the timer that originally scheduled it) must be included.
+function voiceBoundary(d) {
+  d.run(`
+    app.activeCity=GLOBE_CITIES[0]; app.runTour=currentTourId();
+    StageFlow.abort=BonusRunner.abort=WaterSplashFX.clear=TrainingRun.abort=AutoAdvance.cancel=FeelFX.resetForStage=silent;
+    TourStory.playNext=silent; TourStory.onFlight=()=>true;
+    earthSphereMesh=new THREE.Group(); globeGroup=new THREE.Group(); cityWorldGroup=new THREE.Group();
+    playerRoot=new THREE.Group(); skyMesh=new THREE.Group(); scene={};
+    StageTransit._makePlane=()=>new THREE.Group(); StageTransit.trail=new THREE.Group();
+    StageTransit._card=silent; RenderFX.clearEnvironment=silent;
+    SfxBank.loop=()=>({set:silent});
+    focusGlobeOnCity=(city)=>{app.activeCity=city;};
+    buildCityOpenWorld=()=>Promise.resolve();
+  `);
+}
+for(const [boundary,action] of [
+  ['retry/dive','loadAndDiveIntoCity()'],
+  ['auto flight','StageTransit.begin(GLOBE_CITIES[0],GLOBE_CITIES[1]); StageTransit.buildPromise'],
+  ['local new game','resetProgressForNewGame(123)'],
+  ['new tour plus','startNewTourPlus()'],
+  ['newer cloud tour','CloudSave._merge({newGameAt:123})']
+]) {
+  for(const state of ['pending','playing']) test('scoped HQ audio leaves no old '+state+' clip on '+boundary,async()=>{
+    const d=voiceFixture();voiceBoundary(d);
+    d.run('say("one")');
+    if(state==='playing'){d.run('resolveVoice(0,"old")');await voiceSettled();}
+    await d.run(action);
+    if(state==='pending'){d.run('resolveVoice(0,"old")');await voiceSettled();}
+    assert.deepEqual(Array.from(d.run('played')),state==='playing'?['old']:[]);
+    if(state==='playing')assert.deepEqual(Array.from(d.run('stopped')),['old']);
+    assert.equal(d.run('HQVoice.src'),null);
+    assert.equal(d.run('HQVoice.busyUntil'),0);
+    assert.equal(d.run('SoundStudio.voiceBusyUntilMs'),0);
+    assert.equal(d.run('say("two",1)'),true);
+    d.run('resolveVoice(1,"new")');await voiceSettled();
+    assert.equal(d.run('HQVoice.src.buffer.id'),'new');
+  });
+}
+test('the narrative radio line belongs to the tour and can cross a flight boundary',async()=>{
+  const d=voiceFixture();voiceBoundary(d);
+  d.run('makeVoice("tour_1"); TourStory.onShard(1); TourStory.radio=silent; TourStory._play(1)');
+  await d.run('StageTransit.begin(GLOBE_CITIES[0],GLOBE_CITIES[1]); StageTransit.buildPromise');
+  d.run('resolveVoice(0,"story")');await voiceSettled();
+  assert.deepEqual(Array.from(d.run('played')),['story']);
+  d.run('resetProgressForNewGame(123)');
+  assert.deepEqual(Array.from(d.run('stopped')),['story']);
+});
+for(const controller of ['grandprix','story']) {
+  test(controller+' decode does not survive adoption of a new cloud tour',async()=>{
+    const d=voiceFixture();
+    if(controller==='grandprix')d.run('GrandPrix.racers=[{s:1}]; GrandPrix.flyby(silent); GrandPrix._flyVoice(STORY_SCENES.grandprix[0].id)');
+    else d.run('Story.play("opening",silent)');
+    d.run('CloudSave._merge({newGameAt:123})');
+    // Cloud cleanup of gpIntro is intentionally deferred to the game loop.
+    d.run('resolveVoice(0,"obsolete")');await voiceSettled();
+    assert.deepEqual(Array.from(d.run('played')),[]);
+  });
+}
+
+test('a pending tour story line is dropped when the tour is replaced',async()=>{
+  const d=voiceFixture();
+  d.run('makeVoice("tour_1"); TourStory.onShard(1); TourStory.radio=silent; TourStory._play(1); resetProgressForNewGame(123)');
+  d.run('resolveVoice(0,"obsolete")');await voiceSettled();
+  assert.deepEqual(Array.from(d.run('played')),[]);
+});
+test('playing Grand Prix voice is stopped at the cloud tour reset before flyby cleanup',async()=>{
+  const d=voiceFixture();
+  d.run('GrandPrix.racers=[{s:1}]; GrandPrix.flyby(silent); GrandPrix._flyVoice(STORY_SCENES.grandprix[0].id); resolveVoice(0,"gp")');
+  await voiceSettled();
+  d.run('CloudSave._merge({newGameAt:123})');
+  assert.deepEqual(Array.from(d.run('stopped')),['gp']);
+  assert.equal(d.run('GrandPrix._flySrc'),null);
+});
+test('same-tour cloud merge does not interrupt a pending HQ clip',async()=>{
+  const d=voiceFixture();d.run('say("one"); CloudSave._merge({newGameAt:currentTourId()}); resolveVoice(0,"kept")');
+  await voiceSettled();
+  assert.deepEqual(Array.from(d.run('played')),['kept']);
+});
+
 // MediaRecorder events are delivered asynchronously. Use independent recorder
 // instances and a transactional in-memory clip-store adapter to order them.
 function clipFixture(store = new Map(), db = new Map()) {

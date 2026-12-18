@@ -13,7 +13,7 @@
 
     const HQVoice = {
       manifest: null, buffers: {}, pending: {}, lastIdx: {}, cool: {}, src: null,
-      busyUntil: 0, _request: 0, base: './assets/voice/',
+      busyUntil: 0, _request: 0, _scope: 'run', base: './assets/voice/',
 
       init() {
         fetch(this.base + 'manifest.json').then((r) => r.json()).then((m) => {
@@ -52,7 +52,7 @@
         this.busyUntil = 0;
       },
 
-      // opts: { prio: 0 chatter | 1 normal | 2 must-play, cd: ms cooldown per key, maxDelay: ms }
+      // opts: { prio: 0 chatter | 1 normal | 2 must-play, cd: ms cooldown, maxDelay: ms, scope: 'run' | 'tour' }
       say(key, opts) {
         const o = opts || {};
         const prio = o.prio == null ? 1 : o.prio;
@@ -65,6 +65,7 @@
         SoundStudio.unlock();
         if (!SoundStudio.ctx) return false;
         const request = ++this._request;
+        const scope = this._scope = o.scope === 'tour' ? 'tour' : 'run';
         const list = this.manifest[key];
         let idx = Math.floor(Math.random() * list.length);
         if (list.length > 1 && idx === this.lastIdx[key]) idx = (idx + 1) % list.length;
@@ -74,10 +75,10 @@
         this.busyUntil = now + (clip.dur || 1.5) * 1000;
         SoundStudio.voiceBusyUntilMs = this.busyUntil;
         const maxDelay = o.maxDelay == null ? 900 : o.maxDelay;
-        this._load(this._file(key, idx)).then((buf) => {
+        this._load(this._file(key, idx)).then(TourScope.bind((buf) => {
           if (!buf || request !== this._request || SoundStudio.muted || !SoundStudio.sfxOn || performance.now() - now > maxDelay) return;
           this._play(buf, prio, clip);
-        });
+        }, scope));
         if (!o.noSub) this._subtitle(key, idx);
         return true;
       },
