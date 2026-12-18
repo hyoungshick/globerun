@@ -2138,3 +2138,38 @@ test('QA scripts only write app fields the game still has', () => {
   }
   assert.deepEqual([...new Set(stale)], []);
 });
+
+// AGENTS.md tells every coding agent which mechanism owns which kind of bug. A rule that names a
+// mechanism, method, file or test the code no longer has sends the next agent the wrong way, so the
+// document is checked like code: rename a mechanism and this fails until AGENTS.md is updated too.
+test('AGENTS.md names only mechanisms the code still has', () => {
+  const root = path.resolve(__dirname, '../..');
+  const doc = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+  const srcDir = path.join(root, 'src');
+  const game = fs.readdirSync(srcDir).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(srcDir, f), 'utf8')).join('\n');
+  const body = name => {
+    const a = game.indexOf(`const ${name} = {`);
+    return a < 0 ? null : game.slice(a, game.indexOf('\n    };', a));
+  };
+  const missing = [];
+  const code = [...doc.matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
+  for (const c of code) {
+    // Module.member, as in `TourScope.later(fn, ms, scope)` or `Gate.onInput(go)`
+    for (const m of c.matchAll(/\b([A-Z][A-Za-z]+)\.([a-zA-Z_]\w*)/g)) {
+      const [, mod, member] = m;
+      if (['Promise', 'Storage', 'Name'].includes(mod) || fs.existsSync(path.join(root, `${mod}.${member}`))) continue;   // Name: the doc's placeholder
+      const b = body(mod);
+      if (!b) missing.push(`${mod} (no "const ${mod} = {" in src)`);
+      else if (!new RegExp(`\\n      ${member}\\s*[(:]|[{,\\s]${member}\\s*:`).test(b)) missing.push(`${mod}.${member}`);
+    }
+    // Named functions and tables, as in `resetProgressForNewGame` or `RUN_RELEASES`
+    if (/^(RUN_RELEASES|resetProgressForNewGame|staleRun\(\)|buildCityOpenWorld)$/.test(c) && !game.includes(c.replace('()', ''))) missing.push(c);
+    // Files, as in `tools/qa/gameplay_input.cjs` or `src/06_live_api_gameloop_bootstrap.js`
+    if (/^(src|tools\/qa|scripts)\/[\w./-]+$/.test(c) && !fs.existsSync(path.join(root, c))) missing.push(c);
+    if (/^\w+\.py\b/.test(c) && !fs.existsSync(path.join(__dirname, c.split(' ')[0]))) missing.push(c);
+  }
+  // Tests quoted by name ("Enforced by: ...") must exist in the QA harnesses.
+  const harness = fs.readdirSync(__dirname).filter(f => f.endsWith('.cjs')).map(f => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
+  for (const m of doc.matchAll(/"([a-z][^"\n]{12,})"/g)) if (!harness.includes(m[1])) missing.push(`test "${m[1]}"`);
+  assert.deepEqual([...new Set(missing)], []);
+});

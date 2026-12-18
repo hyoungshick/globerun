@@ -8,6 +8,8 @@
 
 본 문서는 **인간 개발자**와 **AI 코딩 에이전트**(Gemini, Claude Code, Cursor, GitHub Copilot 등)가 프로젝트의 구조, 물리·사운드·AI 수식, 상태 머신, 확장 절차 및 런타임 안전 수칙을 빠르게 파악하고 안전하게 기능을 개선할 수 있도록 작성된 기술 명세서입니다.
 
+> **코드를 고치기 전에 [`AGENTS.md`](AGENTS.md)를 먼저 읽으세요.** 타이머 수명(`TourScope`), 런 단위 정리(`RUN_RELEASES`), 입력·실행 허가(`Gate`, `DrivingInput`), 시간(`RunClock`), 판 결과(`RunEnd`)를 어떻게 써야 하는지와 그것을 지키게 하는 테스트가 정리되어 있습니다.
+
 ## 1. 아키텍처 개요 및 빌드 구조
 
 GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 호스팅(GitHub Pages)과 모바일 WebView(Capacitor)에서 즉시 구동되도록 설계된 **무서버(Zero-Backend) 클라이언트 완결형 3D 웹 아케이드 게임**입니다.
@@ -213,6 +215,8 @@ python3 -c "import base64; print('data:audio/mpeg;base64,' + base64.b64encode(op
 ```
 
 ## 6. 유지보수 불변 조건 및 주의해야 할 함정 (Critical Guardrails)
+
+생명주기, 입력, 시간, 저장에 관한 규칙은 [`AGENTS.md`](AGENTS.md)에 있습니다. 아래 표는 그 밖의 렌더링·플랫폼 함정입니다.
 
 | 구분 | 반드시 지켜야 할 규칙 (Invariants & Gotchas) |
 | :--- | :--- |
