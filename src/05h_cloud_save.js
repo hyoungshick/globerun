@@ -31,10 +31,13 @@
       // Every write of game data passes here first.
       blocks(key) {
         if (key === this.KEY || typeof key !== 'string' || !key.startsWith('globerun_')) return false;
-        if (this.inactive) return true;
-        if (this.owns()) return false;
+        return !this.canWrite();
+      },
+      canWrite() {
+        if (this.inactive) return false;
+        if (this.owns()) return true;
         this.deactivate();
-        return true;
+        return false;
       },
 
       // Writes are gated where they happen, so no module can write from a tab
@@ -347,6 +350,7 @@
       // Return an unfamiliar revision without writing, merge it once locally, then
       // recheck the revision before committing. Legacy documents start at revision 0.
       async _commit(session) {
+        if (!TabLock.canWrite()) throw new Error('inactive_tab');
         if (this.staleTab()) throw new Error('stale_tab');
         const { fsM, db } = this.fb;
         const ref = fsM.doc(db, 'players', this.user.uid);
@@ -355,7 +359,10 @@
           // inside callbacks that Firestore can replay.
           if (typeof Journey !== 'undefined') Journey.flushPending();
           const result = await fsM.runTransaction(db, async (tx) => {
+            // Firestore may retry after this tab has handed the save over.
+            if (!TabLock.canWrite()) throw new Error('inactive_tab');
             const snap = await tx.get(ref);
+            if (!TabLock.canWrite()) throw new Error('inactive_tab');
             if (session !== this.session) throw new Error('session_changed');
             if (this._localNewGame() > this.newGameAt) throw new Error('stale_tab');
             const remote = snap.exists() ? snap.data() : null;
@@ -366,6 +373,7 @@
             tx.set(ref, { ...payload, revision: revision + 1 });
             return { seq: this.seq, revision: revision + 1, journey: JSON.stringify(payload.journey) };
           });
+          if (!TabLock.canWrite()) throw new Error('inactive_tab');
           if (session !== this.session) throw new Error('session_changed');
           if (this.staleTab()) throw new Error('stale_tab');
           if (result.remote) this._merge(result.remote);
@@ -379,7 +387,7 @@
       },
 
       _write() {
-        if (!this.user || !this.ready || TabLock.inactive) return Promise.resolve(false);
+        if (!this.user || !this.ready || !TabLock.canWrite()) return Promise.resolve(false);
         if (this.writing) return this._inflight;
         const session = this.session;
         this.writing = true; this.pending = false; this.state = 'syncing';
@@ -387,7 +395,7 @@
         this._inflight = (async () => {
           try {
             const seq = await this._commit(session);
-            if (session !== this.session) return false;
+            if (!TabLock.canWrite() || session !== this.session) return false;
             this.savedSeq = seq; this.lastErr = '';
             this.pending = this.seq > seq; this.dueT = performance.now();
             this.state = this.pending ? 'syncing' : 'synced';
@@ -420,7 +428,7 @@
       },
 
       markDirty() {
-        if (!this.user || TabLock.inactive) return;
+        if (!this.user || !TabLock.canWrite()) return;
         this.seq++; this.pending = true;
         if (this.state === 'synced') { this.state = 'syncing'; this._ui(); }
         this.dueT = performance.now() + 1500;   // changes close together go up as one write
@@ -432,6 +440,7 @@
 
       // Before the app closes: send what is still waiting, and whatever changes meanwhile, for a few seconds.
       async flush(ms) {
+        if (!TabLock.canWrite()) return false;
         if (typeof Journey !== 'undefined') {
           Journey.flushPending();
           // Quiet recap saves (including a second tab's) don't mark the

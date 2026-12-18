@@ -784,8 +784,9 @@
       },
       async _tx(mode, fn) {
         // Clips are tour progress too: a tab that lost the save to a newer tab keeps its hands off.
-        if (mode !== 'readonly' && typeof TabLock !== 'undefined' && TabLock.inactive) throw new Error('inactive_tab');
+        if (mode !== 'readonly' && !TabLock.canWrite()) throw new Error('inactive_tab');
         const db = await this._open();
+        if (mode !== 'readonly' && !TabLock.canWrite()) throw new Error('inactive_tab');
         return new Promise((res, rej) => {
           const tx = db.transaction('clips', mode), st = tx.objectStore('clips');
           const rq = fn(st);
@@ -796,6 +797,7 @@
       _sameTour(tour) {
         return currentTourId() === tour && CloudSave._localNewGame() <= tour;
       },
+      _canWrite(tour) { return TabLock.canWrite() && this._sameTour(tour); },
       // Older builds stored clips without a tour ID. Keep them readable until
       // the next reset; all new clips are tagged to prevent late old writes.
       _belongs(c, tour) { return c && (c.tour == null || c.tour === tour); },
@@ -814,11 +816,11 @@
         // recorded in the new tour by another tab while this cleanup waits.
         try {
           await this._tx('readwrite', st => {
-            if (!this._sameTour(tour)) return;
+            if (!this._canWrite(tour)) return;
             const rq = st.openCursor();
             rq.onsuccess = () => {
               const cur = rq.result;
-              if (!cur || !this._sameTour(tour)) return;
+              if (!cur || !this._canWrite(tour)) return;
               if (!cur.value || cur.value.tour == null || cur.value.tour < tour) cur.delete();
               cur.continue();
             };
@@ -838,7 +840,7 @@
       },
       start() {
         const c = app.activeCity, tour = currentTourId();
-        if (this.rec || !c || c.isBonus || c.isFinal || c.isTutorial || window.__noClips || !this._sameTour(tour)) return;
+        if (this.rec || !c || c.isBonus || c.isFinal || c.isTutorial || window.__noClips || !this._canWrite(tour)) return;
         let capture;
         try {
           if (!this.supported()) return;
@@ -868,16 +870,16 @@
       // Read and compare the existing closest win inside the same read-write
       // transaction as put. Two tabs must not overwrite a closer clip.
       async _save(m, chunks) {
-        if (!m || !chunks.length || !this._sameTour(m.tour)) return;
+        if (!m || !chunks.length || !this._canWrite(m.tour)) return;
         try {
           const blob = new Blob(chunks, { type: m.type.split(';')[0] });
           if (blob.size < 20000 || blob.size > 8000000) return;
           let stored = false, kept = false;
           await this._tx('readwrite', st => {
-            if (!this._sameTour(m.tour)) return;
+            if (!this._canWrite(m.tour)) return;
             const rq = st.get(m.id);
             rq.onsuccess = () => {
-              if (!this._sameTour(m.tour)) return;
+              if (!this._canWrite(m.tour)) return;
               const old = rq.result;
               if (this._belongs(old, m.tour) && old.blob && old.blob.size > 20000 && old.left <= m.left) { kept = true; return; }
               st.put({ blob, left: m.left, mount: m.mount, tour: m.tour, at: Date.now() }, m.id);
@@ -885,22 +887,22 @@
             };
             return rq;
           });
-          if (!this._sameTour(m.tour)) return;
+          if (!this._canWrite(m.tour)) return;
           if (stored) {
             const keep = EndingTour.picks().map(p => p.city.id);
             await this._tx('readwrite', st => {
-              if (!this._sameTour(m.tour)) return;
+              if (!this._canWrite(m.tour)) return;
               const rq = st.openCursor();
               rq.onsuccess = () => {
                 const cur = rq.result;
-                if (!cur || !this._sameTour(m.tour)) return;
+                if (!cur || !this._canWrite(m.tour)) return;
                 if (this._belongs(cur.value, m.tour) && !keep.includes(cur.key)) cur.delete();
                 cur.continue();
               };
               return rq;
             });
           }
-          if ((stored || kept) && this._sameTour(m.tour)) this.saved = (this.saved || 0) + 1;
+          if ((stored || kept) && this._canWrite(m.tour)) this.saved = (this.saved || 0) + 1;
         } catch (e) {}
       }
     };
