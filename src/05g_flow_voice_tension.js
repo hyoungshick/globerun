@@ -1165,7 +1165,7 @@
 
     const TrainingRun = {
       KEY: 'globerun_training_v1',
-      active: false, step: 0, t: 0, okT: 0, props: [], prevCity: null, seenL: 0, seenR: 0, dummyHp0: 0,
+      active: false, step: 0, t: 0, elapsed: 0, okT: 0, props: [], prevCity: null, seenL: 0, seenR: 0, dummyHp0: 0,
       // One skill per step, one try each. Gas is only taught when it is not automatic.
       // Left and right are separate steps so the two sides are never confused. Ramming is taught in
       // the first real chase (FirstRun hint), so there is no monster drill here.
@@ -1207,7 +1207,7 @@
       begin() {
         this.STEPS = this.ALL_STEPS.filter((k) => k !== 'gas' || !app.autoGas);
         this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
-        this.t0 = performance.now();
+        this.elapsed = 0;
         app.phase = 'training';
         StageFlow.boss = world.boss;
         world.boss = null;
@@ -1306,6 +1306,8 @@
 
       _enterStep(i, round) {
         this.step = i; this.t = 0; this.round = round || 0;
+        // A previous crate drill must not satisfy or suppress hints in this one.
+        this._dashSeenT = this._hintT = 0;
         this._clearProps();
         const name = this.name();
         const key = { gas: 'tut_gas', left: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
@@ -1478,6 +1480,7 @@
       update(rawDt) {
         if (!this.active || app.mode !== 'driving' || app.paused) return;
         this.t += rawDt;
+        this.elapsed += rawDt;  // only frames in which training is played
         app.hearts = app.maxHearts;
         if (this.okT > 0) {
           this.okT -= rawDt;
@@ -1506,14 +1509,14 @@
           if (p) {
             const d = Math.hypot(p.x - app.px, p.z - app.pz);
             const dashing = app.superDashTimer > 0 || app.boostTimer > 0 || PhysicsArena.holdDashActive;
-            if (dashing) this._dashSeenT = 1.6; else if (this._dashSeenT > 0) this._dashSeenT -= rawDt;
+            if (dashing) this._dashSeenT = 1.6; else if (this._dashSeenT > 0) this._dashSeenT = Math.max(0, this._dashSeenT - rawDt);
             if (d < 6.5 && (dashing || this._dashSeenT > 0)) this._smashCrates();
             else if (d < 6.5 && !this._hintT) { this._hintT = 2; FXPool.addFloatingText(app.lang === 'en' ? 'Dash into it!' : '대시로 부딪혀요!', '#fde047'); }
             // Missed it or drove past: put the crates in front again.
             const fwd = (p.x - app.px) * Math.sin(app.heading) + (p.z - app.pz) * Math.cos(app.heading);
             if ((fwd < -12 || d > 120) && this.t > 2) { this._placeCrates(); this.t = 2; }
           }
-          if (this._hintT > 0) this._hintT -= rawDt;
+          if (this._hintT > 0) this._hintT = Math.max(0, this._hintT - rawDt);
         } else if (n === 'monster') {
           if (!this.monsterLive) {
             this.monsterT += rawDt;
@@ -1541,7 +1544,7 @@
         const d = document.getElementById('trainingDone');
         const en = app.lang === 'en';
         // A time to beat: the whole drill set, best kept.
-        const sec = (performance.now() - (this.t0 || performance.now())) / 1000;
+        const sec = this.elapsed;
         let best = 0; try { best = parseFloat(localStorage.getItem('globerun_training_best')) || 0; } catch (e) {}
         const isBest = !best || sec < best;
         if (isBest) { best = sec; try { localStorage.setItem('globerun_training_best', String(sec.toFixed(2))); } catch (e) {} }
