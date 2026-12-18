@@ -384,15 +384,14 @@
         const banner = document.getElementById('cruiseBanner');
         if (banner) {
           banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'City drive' : '시티 드라이브';
-          clearTimeout(this._bannerT);
-          this._bannerT = setTimeout(() => { if (app.cityDrive) banner.classList.add('hidden'); }, 3500);
+          TourScope.runEffect(banner, () => banner.classList.add('hidden'), 3500);
         }
       },
 
       endDrive() {
         if (!app.cityDrive) return;
         app.cityDrive = false;
-        clearTimeout(this._bannerT);
+        TourScope.releaseRunEffect(document.getElementById('cruiseBanner'));
         document.body.classList.remove('city-drive');
         const el = document.getElementById('driveSpot'); if (el) el.className = '';
       },
@@ -502,8 +501,7 @@
         this.phase = app.phase = 'countdown';
         this.t = 0; this.countStep = -1;
         app.timeLeft = app.stageMaxSec;
-        const el = document.getElementById('countdownOverlay');
-        if (el) el.classList.remove('hidden');
+        this.showCountdown();
         HQVoice.prefetch(['go']);
       },
 
@@ -513,8 +511,7 @@
         RunClock.start();
         app.lastUrgentSec = -1;
         PaceBook.start();
-        const el = document.getElementById('countdownOverlay');
-        if (el) setTimeout(() => el.classList.add('hidden'), 650);
+        this.finishCountdown();
         // Rolling start: on the gas and at the countdown speed cap at GO = launch boost.
         const up = app.keys.up || app.touch.up || app.autoGas;
         const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
@@ -525,6 +522,19 @@
         }
         TourScope.later(() => { if (app.mode === 'driving' && app.phase === 'chase') SoundStudio.playMaleCommentary('launch', true); }, 1300, 'run');
         ChaseCallouts.reset();
+      },
+
+      // The chase and all bonus stages use the same countdown overlay and
+      // the same run-owned dismissal; GO may still be showing when a run ends.
+      showCountdown() {
+        const el = document.getElementById('countdownOverlay');
+        if (!el) return;
+        el.classList.remove('hidden');
+        TourScope.runEffect(el, () => el.classList.add('hidden'));
+      },
+      finishCountdown() {
+        const el = document.getElementById('countdownOverlay');
+        if (el) TourScope.runEffect(el, () => el.classList.add('hidden'), 650);
       },
 
       // One countdown beat: digit, voice, a deepening heartbeat boom, a red pulse and a small shake.
@@ -614,7 +624,7 @@
         this.phase = app.phase = 'chase';
         document.body.classList.remove('phase-cruise');
         ['cruiseBanner', 'warningOverlay', 'countdownOverlay'].forEach((id) => {
-          const el = document.getElementById(id); if (el) el.classList.add('hidden');
+          const el = document.getElementById(id); if (el) { TourScope.releaseRunEffect(el); el.classList.add('hidden'); }
         });
         TensionFX.reset();
       },
@@ -1579,11 +1589,11 @@
         app.activeCity = target;
         returnToEarthGlobe();
         const en = app.lang === 'en';
-        setTimeout(() => {
+        TourScope.later(() => {
           if (typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(en ? '🌏 Spin the globe and tap a city!' : '🌏 지구본을 돌려 출격할 도시를 고르세요!');
           const bar = document.getElementById('cityPickerBarWrap');
           if (bar) { restartAnim(bar, 'pick-pulse'); }
-        }, 300);
+        }, 300, 'run');
       },
 
       async retrain() {

@@ -699,8 +699,7 @@
         el.innerHTML = `<div class="pb-top">${top}</div><div class="pb-main">${main}</div>`;
         el.className = 'pb-' + cls;
         void el.offsetWidth; el.classList.add('pb-show');
-        clearTimeout(this._bannerT);
-        this._bannerT = setTimeout(() => el.classList.remove('pb-show'), 2400);
+        TourScope.runEffect(el, () => el.classList.remove('pb-show'), 2400);
       },
 
       // ---------------------------------------------------------------- break and transform
@@ -992,8 +991,7 @@
         el.textContent = app.lang === 'en' ? en : ko;
         el.className = 'dt-' + (kind || 'warn');
         restartAnim(el, 'dt-on');
-        clearTimeout(this._tipT);
-        this._tipT = setTimeout(() => el.classList.remove('dt-on'), (sec || 1.4) * 1000);
+        TourScope.runEffect(el, () => el.classList.remove('dt-on'), (sec || 1.4) * 1000);
       },
 
       // Picks the next attack: never the same one twice running, the second form has more.

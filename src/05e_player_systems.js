@@ -104,13 +104,13 @@
         el.style.top = Math.max(60, Math.min(window.innerHeight - 90, sy)) + 'px';
         el.style.setProperty('--rot', ((Math.random() - 0.5) * 24).toFixed(1) + 'deg');
         document.body.appendChild(el);
-        setTimeout(() => el.remove(), kind === 'crit' ? 1300 : 800);
+        TourScope.runEffect(el, () => el.remove(), kind === 'crit' ? 1300 : 800);
         // Outline shock ring at the impact point (no fill, so nothing gets covered).
         const ring = document.createElement('div');
         ring.className = 'comic-ring';
         ring.style.left = el.style.left; ring.style.top = el.style.top;
         document.body.appendChild(ring);
-        setTimeout(() => ring.remove(), 480);
+        TourScope.runEffect(ring, () => ring.remove(), 480);
       },
       word(x, y, z, text, kind) {
         const n = this._n; this.show(x, y, z, kind || 'combo');

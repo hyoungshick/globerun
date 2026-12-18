@@ -1929,6 +1929,128 @@ function runClock(d) {
     };
   `);
 }
+// Run-owned transient HUD: exercise the real display methods and deterministic
+// time. Old visual state must be gone at a run/tour boundary, not just when
+// a later timeout eventually fires.
+function transientHudFixture() {
+  const d=setup(); runClock(d);
+  d.run(`
+    app.mode='driving'; app.phase='chase'; app.paused=false;
+    app.runTour=currentTourId(); app.stageMaxSec=60; app.speed=0;
+    requestAnimationFrame=fn=>{fn(); return 1;};
+    StageFlow.beginCruise=()=>{document.getElementById('cruiseBanner').classList.remove('hidden');};
+    StageFlow._restoreWarning=silent; StageFlow.countBeat=silent;
+    HQVoice.prefetch=HQVoice.say=PaceBook.start=ChaseCallouts.reset=silent;
+    BonusRunner.active={update:silent,go:silent}; BonusRunner.phase='intro';
+    camera=new THREE.PerspectiveCamera(50,1,0.1,100); camera.position.set(0,0,10); camera.updateMatrixWorld();
+    window.innerWidth=600; window.innerHeight=400;
+    const comicNodes=[]; const append=document.body.appendChild;
+    document.body.appendChild=el=>{if(el.className?.startsWith('comic-')){comicNodes.push(el);el.remove=()=>{el.removed=true;};}else append(el);};
+  `);
+  return d;
+}
+const hudCases=[
+  ['chase GO','StageFlow.beginCountdown(); StageFlow.startChase()', 'countdownOverlay','hidden',false,650],
+  ['bonus GO','BonusRunner.update(1.5); BonusRunner.update(2)', 'countdownOverlay','hidden',false,650],
+  ['city drive','StageFlow.beginDrive()', 'cruiseBanner','hidden',false,3500],
+  ['titan phase','FinalBossDirector._banner(2)', 'phaseBanner','pb-show',true,2400],
+  ['duel phase','FinalDuel._banner("top","main",2)', 'phaseBanner','pb-show',true,2400],
+  ['duel attack tip','FinalDuel._tip("ko","en",2)', 'duelTip','dt-on',true,2000]
+];
+for(const [label,show,id,cls,on,ms] of hudCases) {
+  for(const boundary of ['newRun','newTour']) test(label+' releases its HUD at '+boundary,()=>{
+    const d=transientHudFixture();d.run(show);
+    assert.equal(d.get(id).classList.contains(cls),on);
+    d.run('TourScope.'+boundary+'()');
+    assert.equal(d.get(id).classList.contains(cls),!on);
+  });
+  test(label+' keeps its normal duration',()=>{
+    const d=transientHudFixture();d.run(show);
+    d.run('advanceResourceClock('+ (ms-1) +')');
+    assert.equal(d.get(id).classList.contains(cls),on);
+    d.run('advanceResourceClock(1)');
+    assert.equal(d.get(id).classList.contains(cls),!on);
+  });
+}
+for(const [label,show,id,cls,on,ms] of hudCases) test(label+' cannot hide its successor early after a run boundary',()=>{
+  const d=transientHudFixture();d.run(show);
+  d.run('advanceResourceClock(200); TourScope.newRun()');
+  if(label==='bonus GO')d.run("BonusRunner.phase='intro';BonusRunner.t=0;BonusRunner.countStep=-1");
+  d.run(show);
+  d.run('advanceResourceClock('+ (ms-200) +')');
+  assert.equal(d.get(id).classList.contains(cls),on);
+  d.run('advanceResourceClock(200)');
+  assert.equal(d.get(id).classList.contains(cls),!on);
+});
+test('titan and duel share a phase banner without an older timeout hiding it',()=>{
+  const d=transientHudFixture();
+  d.run('FinalBossDirector._banner(2); advanceResourceClock(1000); FinalDuel._banner("top","main",3); advanceResourceClock(1400)');
+  assert.equal(d.get('phaseBanner').classList.contains('pb-show'),true);
+  d.run('advanceResourceClock(1000)');
+  assert.equal(d.get('phaseBanner').classList.contains('pb-show'),false);
+});
+for(const boundary of ['newRun','newTour']) {
+  test('pending countdown is released at '+boundary,()=>{
+    for(const start of ['StageFlow.beginCountdown()', 'BonusRunner.update(1.5)']) {
+      const d=transientHudFixture();d.run(start);
+      assert.equal(d.get('countdownOverlay').classList.contains('hidden'),false);
+      d.run('TourScope.'+boundary+'()');
+      assert.equal(d.get('countdownOverlay').classList.contains('hidden'),true);
+    }
+  });
+  test('combat impact overlays are released at '+boundary,()=>{
+    const d=transientHudFixture();d.run('ComicHit.show(0,0,0,"crit")');
+    assert.equal(d.run('comicNodes.length'),2);
+    d.run('TourScope.'+boundary+'()');
+    assert.equal(d.run('comicNodes.every(el=>el.removed)'),true);
+  });
+}
+test('comic impact and ring retain their independent expiry',()=>{
+  const d=transientHudFixture();d.run('ComicHit.show(0,0,0,"crit"); advanceResourceClock(480)');
+  assert.equal(d.run('comicNodes[1].removed'),true); assert.equal(d.run('!!comicNodes[0].removed'),false);
+  d.run('advanceResourceClock(820)');
+  assert.equal(d.run('comicNodes.every(el=>el.removed)'),true);
+});
+
+for(const [label,show,id,cls,on,ms] of hudCases.filter(c=>['titan phase','duel phase','duel attack tip','city drive'].includes(c[0]))) test(label+' refresh replaces its previous expiry in the same run',()=>{
+  const d=transientHudFixture();d.run(show);
+  d.run('advanceResourceClock(200)');d.run(show);
+  d.run('advanceResourceClock('+ (ms-200) +')');
+  assert.equal(d.get(id).classList.contains(cls),on);
+  d.run('advanceResourceClock(200)');
+  assert.equal(d.get(id).classList.contains(cls),!on);
+});
+test('run effect owner expires/replaces/releases each resource once, even if a cancelled callback is delivered',()=>{
+  const d=setup(); runClock(d);
+  d.run(`
+    let released=[];
+    const resource={};
+    TourScope.runEffect(resource,()=>released.push('old'),500);
+    const queued=[...timers.values()][0].fn;
+    TourScope.runEffect(resource,()=>released.push('replacement'),1000);
+    queued(); // a queued callback from the old lease cannot dismiss the new one
+  `);
+  assert.deepEqual(Array.from(d.run('released')),[]);
+  d.run('TourScope.releaseRunEffect(resource); TourScope.newRun(); advanceResourceClock(2000)');
+  assert.deepEqual(Array.from(d.run('released')),['replacement']);
+  assert.equal(d.run('TourScope._runEffects.size'),0);
+  d.run("TourScope.runEffect(resource,()=>released.push('normal'),500); advanceResourceClock(500); TourScope.newTour()");
+  assert.deepEqual(Array.from(d.run('released')),['replacement','normal']);
+  assert.equal(d.run('TourScope._runEffects.size'),0);
+});
+for(const boundary of ['none','newRun','newTour']) test('training exit city-picker reminder belongs to the new lobby visit: '+boundary,()=>{
+  const d=setup(); runClock(d);
+  d.run(`
+    app.reminders=0; CloudSave._toast=()=>app.reminders++;
+    TrainingRun.abort=silent; TrainingRun.prevCity=GLOBE_CITIES[0];
+    returnToEarthGlobe=()=>{TourScope.newRun();app.mode='globe';};
+    TrainingRun.goPickCity();
+  `);
+  if(boundary!=='none')d.run('TourScope.'+boundary+'()');
+  d.run('advanceResourceClock(300)');
+  assert.equal(d.app.reminders,boundary==='none'?1:0);
+});
+
 // Run-scoped presentation work must never act in a successor run/tour, even
 // if the successor has already created the same HUD or ring objects.
 for (const boundary of ['same run', 'newRun', 'newTour']) {

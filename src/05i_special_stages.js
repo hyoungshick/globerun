@@ -157,7 +157,7 @@
         this.t += rawDt;
         if (this.phase !== 'run') { app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = 0; }
         if (this.phase === 'intro') {
-          if (this.t > 1.4) { this._restoreWarning(); this.phase = 'count'; this.t = 0; document.getElementById('countdownOverlay').classList.remove('hidden'); }
+          if (this.t > 1.4) { this._restoreWarning(); this.phase = 'count'; this.t = 0; StageFlow.showCountdown(); }
         } else if (this.phase === 'count') {
           const step = Math.floor(this.t / 0.65);
           if (step !== this.countStep) {
@@ -165,7 +165,7 @@
             if (step <= 2) StageFlow.countBeat(step);
             else {
               StageFlow.countBeat(3);
-              setTimeout(() => document.getElementById('countdownOverlay').classList.add('hidden'), 650);
+              StageFlow.finishCountdown();
               this.phase = 'run'; app.phase = 'bonus';
               app.timeLeft = app.stageMaxSec;
               st.go && st.go();
@@ -973,7 +973,7 @@
           : `<div class="pb-top">FINAL FORM</div><div class="pb-main">${en ? 'ABSOLUTE ZERO' : '절대영도 최종 변신'}</div>`;
         el.className = 'pb-' + phase;
         void el.offsetWidth; el.classList.add('pb-show');
-        setTimeout(() => el.classList.remove('pb-show'), 2400);
+        TourScope.runEffect(el, () => el.classList.remove('pb-show'), 2400);
       }
     };
 
