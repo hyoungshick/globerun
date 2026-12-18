@@ -25,6 +25,7 @@
 
     const GrandPrix = {
       RIVAL_TOP: 1.0,
+      _flyVoiceRequest: 0,
       active: false, line: null, segS: null, L: 0, racers: [], decor: null, lights: [],
       pIdx: 0, pLap: 0, pProg: 0, finished: false, place: 0, finishOrder: [], wrongT: 0, wallCd: 0, lastLapShown: 0,
       // Each monster type races differently (Mario Kart style): top speed on straights (x cruise),
@@ -811,11 +812,12 @@
       },
 
       _flyVoice(id) {
+        const fly = this._fly, request = ++this._flyVoiceRequest;
         if (this._flySrc) { try { this._flySrc.stop(); } catch (e) {} this._flySrc = null; }
         const key = `story_${id}`;
         if (!HQVoice.manifest || !HQVoice.manifest[key] || SoundStudio.muted || !SoundStudio.sfxOn) return;
         HQVoice._load(`${key}_0`).then((buf) => {
-          if (!buf || !this._fly || !SoundStudio.ctx) return;
+          if (!buf || !fly || this._fly !== fly || request !== this._flyVoiceRequest || SoundStudio.muted || !SoundStudio.sfxOn || !SoundStudio.ctx) return;
           const ctx = SoundStudio.ctx, s = ctx.createBufferSource(); s.buffer = buf;
           const g = ctx.createGain(); g.gain.value = 1.1;
           s.connect(g).connect(SoundStudio.voiceBus || SoundStudio.sfxGain);

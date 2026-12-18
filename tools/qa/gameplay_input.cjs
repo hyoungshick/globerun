@@ -160,6 +160,88 @@ test('first-run last stand is a rescue, not a terminal collision',()=>{
   assert.equal(d.app.boxSpins,1); assert.ok(d.app.collisionTail);
 });
 
+// Audio decoding can complete in any order, including after an old scene
+// has been stopped or reopened. Use real playback controllers with a fake
+// AudioContext and separately deferred buffers.
+function voiceFixture() {
+  const d=setup();
+  d.run(`
+    app.mode='driving'; app.activeCity=GLOBE_CITIES[0]; app.runTour=currentTourId();
+    let now=1000; performance.now=()=>now;
+    const pendingVoice=[], played=[], stopped=[];
+    SoundStudio.muted=false; SoundStudio.sfxOn=true; SoundStudio.voiceBusyUntilMs=0;
+    SoundStudio.ctx={currentTime:1,createGain(){return {gain:{value:1},connect(){return this;}};},
+      createBufferSource(){return {connect(){return this;},start(){played.push(this.buffer.id);},
+        stop(){stopped.push(this.buffer.id);}};}};
+    SoundStudio.voiceBus={}; SoundStudio.voicePlayers={}; HQVoice._squelch=silent;
+    const makeVoice=(key)=>{HQVoice.manifest[key]=[{dur:1,ko:key,en:key}];};
+    HQVoice.manifest={}; ['one','two','three'].forEach(makeVoice);
+    Object.values(STORY_SCENES).flat().forEach(p=>makeVoice('story_'+p.id));
+    HQVoice._load=file=>new Promise(resolve=>pendingVoice.push({file,resolve}));
+    const resolveVoice=(i,id)=>pendingVoice[i].resolve({id,duration:1});
+    const say=(key,prio=2)=>HQVoice.say(key,{prio,cd:0,maxDelay:2000,noSub:true});
+  `);
+  return d;
+}
+const voiceSettled=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+for(const mode of ['stop pending','newer priority first','newer priority pending','muted','sfx disabled']) {
+  test('HQ decoded voice is not allowed to play when '+mode, async()=>{
+    const d=voiceFixture();
+    assert.equal(d.run('say("one")'),true);
+    let expected=[];
+    if(mode==='stop pending') d.run('HQVoice.stop()');
+    else if(mode==='muted') d.run('SoundStudio.muted=true');
+    else if(mode==='sfx disabled') d.run('SoundStudio.sfxOn=false');
+    else {d.run('say("two")');expected=['new'];}
+    if(mode==='newer priority first') {d.run('resolveVoice(1,"new")');await voiceSettled();}
+    d.run('resolveVoice(0,"old")');await voiceSettled();
+    if(mode==='newer priority pending') {d.run('resolveVoice(1,"new")');await voiceSettled();}
+    assert.deepEqual(Array.from(d.run('played')),expected);
+    if(expected.length) assert.equal(d.run('HQVoice.src.buffer.id'),'new');
+  });
+}
+test('stopping the HQ reservation immediately permits normal radio but not while another voice is busy',async()=>{
+  const d=voiceFixture();
+  d.run('say("one"); HQVoice.stop()');
+  assert.equal(d.run('SoundStudio.voiceBusyUntilMs'),0);
+  assert.equal(d.run('say("two",1)'),true);
+  d.run('resolveVoice(1,"next")');await voiceSettled();
+  assert.deepEqual(Array.from(d.run('played')),['next']);
+  d.run('SoundStudio.voiceBusyUntilMs=9999; HQVoice.stop()');
+  assert.equal(d.run('SoundStudio.voiceBusyUntilMs'),9999);
+  assert.equal(d.run('say("three",1)'),false);
+});
+test('HQ accepts a fresh normal line after the previous one expires',async()=>{
+  const d=voiceFixture();
+  d.run('say("one",1); resolveVoice(0,"first")');await voiceSettled();
+  d.run('now=3000; say("two",1); resolveVoice(1,"second")');await voiceSettled();
+  assert.deepEqual(Array.from(d.run('played')),['first','second']);
+});
+for(const controller of ['story','grandprix']) {
+  for(const transition of ['reopen same scene','next line','cancel then decode','mute then decode','sfx disabled then decode','ordinary playback']) {
+    test(controller+' voice is bound to the active line: '+transition,async()=>{
+      const d=voiceFixture();
+      if(controller==='story') d.run('Story.play("opening",silent)');
+      else d.run('GrandPrix.racers=[{s:1}]; GrandPrix.flyby(silent); GrandPrix._flyVoice(STORY_SCENES.grandprix[0].id)');
+      if(transition==='reopen same scene') {
+        if(controller==='story') d.run('Story.cancel(); Story.play("opening",silent)');
+        else d.run('GrandPrix._endFlyby(); GrandPrix.flyby(silent); GrandPrix._flyVoice(STORY_SCENES.grandprix[0].id)');
+      } else if(transition==='next line') {
+        if(controller==='story') d.run('Story.next()');
+        else d.run('GrandPrix._flyVoice(STORY_SCENES.grandprix[1].id)');
+      } else if(transition==='cancel then decode') {
+        d.run(controller==='story'?'Story.cancel()':'GrandPrix._endFlyby()');
+      } else if(transition==='mute then decode') d.run('SoundStudio.muted=true');
+      else if(transition==='sfx disabled then decode') d.run('SoundStudio.sfxOn=false');
+      const hasNew=transition==='reopen same scene'||transition==='next line';
+      if(hasNew){d.run('resolveVoice(1,"new")');await voiceSettled();}
+      d.run('resolveVoice(0,"old")');await voiceSettled();
+      assert.deepEqual(Array.from(d.run('played')),hasNew?['new']:transition==='ordinary playback'?['old']:[]);
+      if(hasNew) assert.equal(d.run(controller==='story'?'Story._src.buffer.id':'GrandPrix._flySrc.buffer.id'),'new');
+    });
+  }
+}
+
 // MediaRecorder events are delivered asynchronously. Use independent recorder
 // instances and a transactional in-memory clip-store adapter to order them.
 function clipFixture(store = new Map(), db = new Map()) {

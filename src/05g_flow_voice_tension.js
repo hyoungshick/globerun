@@ -13,7 +13,7 @@
 
     const HQVoice = {
       manifest: null, buffers: {}, pending: {}, lastIdx: {}, cool: {}, src: null,
-      busyUntil: 0, base: './assets/voice/',
+      busyUntil: 0, _request: 0, base: './assets/voice/',
 
       init() {
         fetch(this.base + 'manifest.json').then((r) => r.json()).then((m) => {
@@ -46,7 +46,9 @@
       },
 
       stop() {
+        ++this._request; // invalidate audio loads as well as the current source
         if (this.src) { try { this.src.stop(); } catch (e) {} this.src = null; }
+        if (SoundStudio.voiceBusyUntilMs === this.busyUntil) SoundStudio.voiceBusyUntilMs = 0;
         this.busyUntil = 0;
       },
 
@@ -59,9 +61,10 @@
         if (this.cool[key] && now - this.cool[key] < (o.cd == null ? 5000 : o.cd)) return false;
         const voiceBusy = Math.max(this.busyUntil, SoundStudio.voiceBusyUntilMs || 0);
         if (prio < 2 && now < voiceBusy) return false;
-        if (SoundStudio.muted || !SoundStudio.sfxOn) { this.cool[key] = now; if (!o.noSub) this._subtitle(key, 0); return true; }
+        if (SoundStudio.muted || !SoundStudio.sfxOn) { ++this._request; this.cool[key] = now; if (!o.noSub) this._subtitle(key, 0); return true; }
         SoundStudio.unlock();
         if (!SoundStudio.ctx) return false;
+        const request = ++this._request;
         const list = this.manifest[key];
         let idx = Math.floor(Math.random() * list.length);
         if (list.length > 1 && idx === this.lastIdx[key]) idx = (idx + 1) % list.length;
@@ -72,7 +75,7 @@
         SoundStudio.voiceBusyUntilMs = this.busyUntil;
         const maxDelay = o.maxDelay == null ? 900 : o.maxDelay;
         this._load(this._file(key, idx)).then((buf) => {
-          if (!buf || performance.now() - now > maxDelay) return;
+          if (!buf || request !== this._request || SoundStudio.muted || !SoundStudio.sfxOn || performance.now() - now > maxDelay) return;
           this._play(buf, prio, clip);
         });
         if (!o.noSub) this._subtitle(key, idx);
