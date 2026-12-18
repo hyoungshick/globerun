@@ -29,6 +29,7 @@ function setup() {
   }
   const jump = target(), gas = target(), window = target();
   const app = { mode: 'driving', keys: {}, touch: {} };
+  const gfx = {};
   const arena = { downs: 0, dashes: 0, handleSpaceDown() { this.downs++; }, activateDashSurge() { this.dashes++; } };
   const document = { ...target(), getElementById: id => ({mGasBtn: gas, mJumpBtn: jump})[id] };
   const code = [
@@ -37,8 +38,8 @@ function setup() {
     section("window.addEventListener('blur'", 'const tcRetry ='),
     section("const jumpBtn = document.getElementById('mJumpBtn')", "window.addEventListener('resize'")
   ].join('\n');
-  vm.runInNewContext(code, { app, window, document, PhysicsArena: arena, MountSkills: {}, GfxTrouble: {}, SoundStudio: {unlock: noop} });
-  return { jump, gas, window, app, arena };
+  const input = vm.runInNewContext(code + "\nDrivingInput", { app, window, document, PhysicsArena: arena, MountSkills: {noteSteerPress: noop}, GfxTrouble: gfx, SoundStudio: {unlock: noop} });
+  return { jump, gas, window, app, arena, gfx, input };
 }
 
 for (const type of ['pointercancel', 'lostpointercapture']) {
@@ -101,18 +102,19 @@ function steeringInput() {
   const document = {addEventListener: noop, getElementById: id => ['mLeftBtn', 'mRightBtn'].includes(id) ? button : null};
   const app = {mode: 'driving', keys: {}, touch: {}, speed: 20, heading: 0, boostGauge: 50};
   const arena = {impVx: 0, impVz: 0};
+  const gfx = {};
   const code = [
     'const MountSkills = {', section('noteSteerPress(side) {', '// A monster attack passed', html), '};',
     section('const DrivingInput =', 'function openOptionsModal'),
     section("window.addEventListener('blur'", 'const tcRetry =')
   ].join('\n');
   vm.runInNewContext(code, {
-    app, document, window: row, performance: {now: () => 1000}, PhysicsArena: arena, GfxTrouble: {},
+    app, document, window: row, performance: {now: () => 1000}, PhysicsArena: arena, GfxTrouble: gfx,
     SoundStudio: {unlock: noop, playSlipstreamWhoosh: noop}, FXPool: {spawnDriftPuff: noop}, CoachTutorial: {notify: noop}
   });
   const touch = (type, pointerId = 1, clientX = 20) => events[type]({type, pointerId, clientX, preventDefault: noop});
   const key = (type, code) => events[type]({type, code});
-  return {touch, key, app, arena};
+  return {touch, key, app, arena, gfx};
 }
 
 test('holding left on the keyboard and touching left is one continuous turn', () => {
@@ -244,3 +246,48 @@ test('a hidden page cancels a globe tap without selecting the stale pointer', ()
   emit('pointerdown',2);emit('pointerup',2);
   assert.deepEqual(selected,['Seoul']);
 });
+
+// The shared input owner must release both devices, and late releases from
+// the pre-cinematic fingers must not clear a new throttle press.
+for (const source of ['keyboard', 'touch', 'mixed']) {
+  test('cinematic throttle release clears '+source+' without dropping steering/action', () => {
+    const {jump, gas, window, app, input} = setup();
+    window.emit('keydown', 1, 'KeyA'); jump.emit('pointerdown', 8);
+    if (source !== 'touch') { window.emit('keydown', 1, 'KeyW'); window.emit('keydown', 1, 'ArrowUp'); }
+    if (source !== 'keyboard') { gas.emit('pointerdown', 1); gas.emit('pointerdown', 2); }
+    input.releaseThrottle();
+    assert.equal(!!app.keys.up, false);
+    assert.equal(!!app.touch.up, false);
+    assert.equal(input.gas.size, 0);
+    assert.equal(app.keys.left, true);
+    assert.equal(app.touch.action, true);
+    gas.emit('pointerdown', 3); gas.emit('pointerup', 1); gas.emit('pointercancel', 2);
+    assert.equal(app.touch.up, true);
+    gas.emit('pointerup', 3); assert.equal(app.touch.up, false);
+  });
+}
+for (const barrier of ['paused', 'graphics lost']) {
+  test('new gas/jump inputs are ignored while '+barrier, () => {
+    const {gas, jump, window, app, gfx, input, arena} = setup();
+    if (barrier === 'paused') app.paused = true; else gfx.lost = true;
+    gas.emit('pointerdown', 1); jump.emit('pointerdown', 2); window.emit('keydown', 1, 'KeyW');
+    assert.equal(!!app.touch.up, false);
+    assert.equal(!!app.touch.action, false);
+    assert.equal(!!app.keys.up, false);
+    assert.equal(input.gas.size, 0);
+    assert.equal(arena.downs, 0);
+    app.paused = false; gfx.lost = false;
+    gas.emit('pointerdown', 3); assert.equal(app.touch.up, true);
+  });
+}
+
+for (const barrier of ['paused', 'graphics lost']) {
+  test('new steer presses are ignored while '+barrier, () => {
+    const {touch, key, app, gfx} = steeringInput();
+    if (barrier === 'paused') app.paused = true; else gfx.lost = true;
+    touch('pointerdown', 1, 20); touch('pointermove', 1, 180); key('keydown', 'KeyA');
+    assert.equal(!!app.touch.left, false); assert.equal(!!app.touch.right, false); assert.equal(!!app.keys.left, false);
+    app.paused = false; gfx.lost = false;
+    touch('pointerdown', 2, 20); assert.equal(app.touch.left, true);
+  });
+}

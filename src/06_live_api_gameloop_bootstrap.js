@@ -772,6 +772,7 @@
     const DrivingInput = {
       held: new Set(), pointers: new Map(),
       gas: new Set(), jump: new Set(), globePointerId: null,
+      acceptsPress() { return !app.paused && !GfxTrouble.lost; },
       releaseGlobe() {
         this.globePointerId = null;
         if (!app.draggingGlobe) return;
@@ -794,13 +795,15 @@
           return;
         }
       },
-      // Drop throttle and brake without touching steering, keeping the held-key record consistent
+      // Drop both keyboard and touch throttle/brake without touching steering or action, keeping the held-input records consistent
       // (a cinematic that must not drive on afterwards; the player presses again to go).
       releaseThrottle() {
         for (const action of ['up', 'down']) {
           this.bindings[action].forEach((k) => this.held.delete(k));
           app.keys[action] = false;
+          app.touch[action] = false;
         }
+        this.gas.clear();
       },
       reset() {
         this.releaseGlobe();
@@ -4957,7 +4960,7 @@
           if (c === 'Space') e.preventDefault();
           return;
         }
-        if (app.paused) return;
+        if (!DrivingInput.acceptsPress()) return;
         DrivingInput.direction(c, true);   // globe, loading and story already returned; cutscenes and respawns keep a key for when driving resumes
         if (c === 'Space') {
           e.preventDefault();
@@ -4985,7 +4988,9 @@
         if (!el) return;
         const held = DrivingInput.gas;
         el.addEventListener('pointerdown', (e) => {
-          e.preventDefault(); SoundStudio.unlock();
+          e.preventDefault();
+          if (!DrivingInput.acceptsPress()) return;
+          SoundStudio.unlock();
           held.add(e.pointerId); app.touch[prop] = true;
         });
         const end = (e) => {
@@ -5017,11 +5022,13 @@
         };
         row.style.touchAction = 'none';
         row.addEventListener('pointerdown', (e) => {
-          e.preventDefault(); SoundStudio.unlock();
+          e.preventDefault();
+          if (!DrivingInput.acceptsPress()) return;
+          SoundStudio.unlock();
           try { row.setPointerCapture(e.pointerId); } catch (err) {}
           ptrs.set(e.pointerId, zoneAt(e.clientX)); sync();
         });
-        row.addEventListener('pointermove', (e) => { if (ptrs.has(e.pointerId)) { ptrs.set(e.pointerId, zoneAt(e.clientX)); sync(); } });
+        row.addEventListener('pointermove', (e) => { if (DrivingInput.acceptsPress() && ptrs.has(e.pointerId)) { ptrs.set(e.pointerId, zoneAt(e.clientX)); sync(); } });
         const end = (e) => {
           if (!ptrs.delete(e.pointerId)) return; // capture loss also follows a normal pointerup
           const side = MountSkills._lastSide;
@@ -5060,7 +5067,7 @@
         const held = DrivingInput.jump;
         jumpBtn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          if (app.paused || GfxTrouble.lost) return;
+          if (!DrivingInput.acceptsPress()) return;
           SoundStudio.unlock();
           try { jumpBtn.setPointerCapture(e.pointerId); } catch (err) {}
           held.add(e.pointerId);
