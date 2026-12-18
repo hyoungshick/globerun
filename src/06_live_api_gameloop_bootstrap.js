@@ -201,6 +201,9 @@
       GameMode.dismissPicker();
       if (typeof FreezeCine !== 'undefined') FreezeCine.cancel();
       GameMode.newGame();
+      // Cloud adoption resets the tour in place rather than reloading the page.
+      // A loss streak belongs to the old tour, just like its conquered cities.
+      if (typeof RetryCushion !== 'undefined') RetryCushion.streak = {};
       Journey.reset(); TourStory.reset(); WinClips.clear(); Story.reset();
       const resume = document.getElementById('endingResume');
       if (resume) resume.classList.add('hidden');
@@ -548,8 +551,14 @@
       return { hh, mm, decimalHour: hh + mm / 60, formatted: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}` };
     }
 
+    let weatherRequestId = 0;
     async function syncLiveCityWeatherAndTime(city, applyImmediately) {
       if (!city) return;
+      // A later selection (even a fixed-weather stage or the same city
+      // selected again) invalidates an older response. Training may change
+      // activeCity without starting another weather request.
+      const request = ++weatherRequestId;
+      const isCurrent = () => request === weatherRequestId && app.activeCity === city;
       const approxOffsetSec = (city.utcOffsetH !== undefined ? city.utcOffsetH : Math.round(city.lon / 15)) * 3600;
       app.liveUtcOffsetSec = approxOffsetSec;
       const fallbackClk = computeLocalClockFromOffset(approxOffsetSec);
@@ -573,14 +582,15 @@
       }
       if (city.forceWeather) return;
 
+      let timer;
       try {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 4000);
+        timer = setTimeout(() => ctrl.abort(), 4000);
         const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat.toFixed(4)}&longitude=${city.lon.toFixed(4)}&current=temperature_2m,weather_code,is_day,wind_speed_10m&timezone=auto`;
         const res = await fetch(url, { signal: ctrl.signal });
-        clearTimeout(timer);
         if (res.ok) {
           const data = await res.json();
+          if (!isCurrent()) return;
           if (typeof data.utc_offset_seconds === 'number') app.liveUtcOffsetSec = data.utc_offset_seconds;
           const cur = data.current || {};
           const clk = computeLocalClockFromOffset(app.liveUtcOffsetSec);
@@ -601,7 +611,8 @@
           return;
         }
       } catch (err) {}
-      if (wthEl) wthEl.textContent = `🌤️19°`;
+      finally { clearTimeout(timer); }
+      if (isCurrent() && wthEl) wthEl.textContent = `🌤️19°`;
     }
 
     let scene, camera, renderer, skyMesh, sunOrbMesh, sunHaloSprite, weatherPointsMesh, hemiLight, dirLight, cityWorldGroup, playerRoot, playerWaterWakeGroup;
