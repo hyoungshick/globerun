@@ -669,7 +669,6 @@
           this.scale = 1;
           if (this.t > 5.5) this._next();
         }
-        if (this.scale < 1) app.stageStartMs += rawDt * 1000 * (1 - this.scale);
         this._render();
       },
 

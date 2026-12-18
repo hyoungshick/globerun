@@ -512,7 +512,7 @@
         this.active = false;
         app.timeLeft = app.stageMaxSec;
         app.lastUrgentSec = -1;
-        app.stageStartMs = performance.now();
+        app.elapsedSec = 0;
         PaceBook.start();
         const el = document.getElementById('countdownOverlay');
         if (el) setTimeout(() => el.classList.add('hidden'), 650);

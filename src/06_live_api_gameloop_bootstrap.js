@@ -81,7 +81,6 @@
       lastUrgentSec: -1,
       lastRunWon: false,
       pendingWinPoster: null,
-      stageStartMs: 0,
       elapsedSec: 0,
       telemetry: { avgSpeedRatio: 0.88, cleanHits: 0, crashesTaken: 0, boostsUsed: 0 },
       records: {},
@@ -1672,7 +1671,6 @@
       SoundStudio.updateTensionTempo(50, false);
       renderTopRightHearts();
       renderSegmentedBoostBar(app.boostGauge, false);
-      app.stageStartMs = performance.now();
       app.elapsedSec = 0;
     }
 
@@ -2058,7 +2056,7 @@
       document.getElementById('drivingHud').classList.remove('hidden');
       app.mode = 'driving';
       app.paused = false;
-      app.stageStartMs = performance.now();
+      app.elapsedSec = 0;
       PaceBook.start();
       // Starts gently from 0 km/h and builds exhilarating speed as you hold throttle!
       app.speed = 0;
@@ -3050,11 +3048,10 @@
       if (GfxTrouble.lost || (typeof TabLock !== 'undefined' && TabLock.inactive)) return;
       if (typeof RunEnd !== 'undefined') RunEnd.tick();
       PerfHUD.beginTick(nowMs);
-      const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
-      // The clock only counts what was played: a longer gap (paused, tab hidden, app in the
-      // background) moves the run's start time forward too, or the best time would include it.
-      if (lastFrameMs && nowMs - lastFrameMs > 50) app.stageStartMs += nowMs - lastFrameMs - 50;
-      lastFrameMs = nowMs;
+      // A RAF timestamp may precede performance.now() recorded by a resume handler.
+      // Never reverse time or count a suspended gap as played frames.
+      const rawDt = Math.min(0.05, Math.max(0, (nowMs - lastFrameMs) / 1000));
+      lastFrameMs = Math.max(lastFrameMs, nowMs);
       const nowSec = nowMs * 0.001;
       AutoAdvance.update(rawDt);
       CloudSave.update(rawDt);
@@ -3064,7 +3061,6 @@
 
       if (app.paused) {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
-        app.stageStartMs += rawDt * 1000;
         presentFrame(rawDt);
         return;
       }
@@ -3608,6 +3604,10 @@
         });
       }
 
+      // Count actual driving frames before the AI can settle a win in this frame.
+      // The coach's time scale also applies to the mission clock; reflex slow motion does not.
+      if (app.mode === 'driving') app.elapsedSec += rawDt * CoachTutorial.timeScale();
+
       if (world.boss && !StageFlow.holdsBoss()) {
         const bossMode = app.mode;
         updateRunawayBossAI(dt, nowSec);
@@ -3709,7 +3709,6 @@
       // =======================================================================
       // ACTIVE HIGH-SPEED COMBAT CHASE!
       // =======================================================================
-      app.elapsedSec = (nowMs - app.stageStartMs) / 1000;
       if (app.invulnTimer > 0) app.invulnTimer = Math.max(0, app.invulnTimer - dt);
       if (app.hurtWinceTimer > 0) app.hurtWinceTimer = Math.max(0, app.hurtWinceTimer - dt);
 
@@ -4556,7 +4555,6 @@
       onRestored() {
         if (!this.lost) return;
         const now = performance.now();
-        app.stageStartMs += Math.max(0, now - lastFrameMs);
         lastFrameMs = now;
         this.lost = false;
         this.hide();

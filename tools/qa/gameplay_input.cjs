@@ -1320,6 +1320,74 @@ for(const transition of ['another city','same city refreshed','final duel','esca
   });
 }
 
+// Stage PB time uses played frames. The in-game mission clock does not run
+// during a duel break or rescue, so the PB must not include those cutscenes.
+function stageClockFixture(){
+  const d=setup();
+  d.run(`
+    app.mode='driving'; app.phase='chase'; app.activeCity=GLOBE_CITIES[0];
+    app.runTour=currentTourId(); app.elapsedSec=0;
+    lastFrameMs=1000; let frameClock=1000, wallClock=1000;
+    performance.now=()=>wallClock;
+    presentFrame=silent; PaceBook.start=silent; CoachTutorial._render=silent;
+    world.skyBirds=[];world.watercraft=[];world.boss=null;
+    const stageFrame=(gap=50,begin=false)=>{
+      if(GfxTrouble.lost) return;
+      frameClock+=gap;wallClock=Math.max(wallClock,frameClock);
+      const nowMs=frameClock;
+      ${section('const rawDt = Math.min(0.05', 'const nowSec = nowMs * 0.001;')}
+      app.clockStep=rawDt;
+      const nowSec=nowMs*.001, dt=rawDt*CoachTutorial.timeScale();
+      ${section('      if (app.paused) {\n        SoundStudio.updateFrame', "      if (app.mode === 'flightTransit')")}
+      if(app.mode!=='driving') return;
+      if(begin){wallClock=nowMs+5; StageFlow.startChase();}
+      CoachTutorial.update(rawDt);
+      ${section('if (Array.isArray(world.skyBirds)', 'const trafficDiff = StageDifficulty.current();')}
+      ${section('// ACTIVE HIGH-SPEED COMBAT CHASE!', '      if (app.invulnTimer > 0)')}
+    };
+  `);
+  return d;
+}
+
+for(const mode of ['duelStandoff','respawning'])test('stage PB excludes non-played '+mode+' frames',()=>{
+  const d=stageClockFixture();
+  d.run(`
+    stageFrame();stageFrame();
+    app.mode='${mode}'; for(let i=0;i<80;i++)stageFrame();
+    app.mode='driving';stageFrame();
+  `);
+  assert.ok(Math.abs(d.app.elapsedSec-.15)<1e-9,'only 3 active frames, not the intervening cinematic');
+});
+test('starting the chase inside a RAF cannot produce a negative elapsed clock',()=>{
+  const d=stageClockFixture();
+  // performance.now() inside the callback can be later than the RAF timestamp.
+  d.run('stageFrame(50,true)');
+  assert.ok(d.app.elapsedSec>=0,'elapsed time is never negative');
+  d.run('stageFrame()');
+  assert.ok(Math.abs(d.app.elapsedSec-.10)<1e-9,'the active GO frame and its successor count');
+});
+test('a frame timestamp earlier than the resume clock never reverses played time',()=>{
+  const d=stageClockFixture();
+  d.run('stageFrame();lastFrameMs=frameClock+5;stageFrame(1)');
+  assert.ok(d.app.clockStep>=0);
+  assert.ok(Math.abs(d.app.elapsedSec-.05)<1e-9);
+});
+test('stage PB still excludes pause frames and caps a background gap',()=>{
+  const d=stageClockFixture();
+  d.run('stageFrame();app.paused=true;stageFrame();app.paused=false;stageFrame(30000);stageFrame()');
+  assert.ok(Math.abs(d.app.elapsedSec-.15)<1e-9);
+});
+test('stage PB applies coach slow motion to the same active frames as the mission clock',()=>{
+  const d=stageClockFixture();
+  d.run('CoachTutorial.active=true; CoachTutorial.step=2; CoachTutorial.t=2; stageFrame();stageFrame()');
+  assert.ok(Math.abs(d.app.elapsedSec-.045)<1e-9);
+});
+test('the winning AI frame is included in the persisted stage record',()=>{
+  const d=terminalFrame();
+  d.run('updateRunawayBossAI=()=>onBossBustedVictory(); aiBoundary()');
+  assert.equal(d.run('app.records[currentStageKey()]'),21.05);
+});
+
 // Exercise the real tick boundaries with deterministic frame timing. The AI
 // callbacks are injected at the exact point where wall slams/projectiles or
 // the final duel end a chase; the outcome handlers themselves are real.
@@ -1329,7 +1397,7 @@ function terminalFrame() {
     app.activeCity=GLOBE_CITIES[0]; app.mountId='car';
     app.mode='driving'; app.phase='chase'; app.runTour=currentTourId();
     app.timeLeft=.01; app.stageMaxSec=60; app.elapsedSec=21;
-    app.stageStartMs=0; app.hearts=app.maxHearts=3;
+    app.hearts=app.maxHearts=3;
     app.damageTaken=0; app.speed=10; app.px=app.pz=0;
     world.boss={x:5,z:0,y:0,hp:1,maxHp:100,spec:app.activeCity.boss,stunTimer:0};
     world.aiCars=[]; world.skyBirds=[]; world.watercraft=[];
@@ -1343,7 +1411,7 @@ function terminalFrame() {
     function aiBoundary() {
       const rawDt=.05, dt=.05, nowMs=21050, nowSec=21.05;
       ${section('if (Array.isArray(world.skyBirds)', 'const trafficDiff = StageDifficulty.current();')}
-      ${section('app.elapsedSec = (nowMs - app.stageStartMs) / 1000', 'const mount = MOUNTS[app.mountId];')}
+      ${section('      if (app.invulnTimer > 0) app.invulnTimer = Math.max(0, app.invulnTimer - dt);', 'const mount = MOUNTS[app.mountId];')}
       app.clockReached=true;
     }
     function landingBoundary() {
