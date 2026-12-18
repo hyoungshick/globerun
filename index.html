@@ -14309,7 +14309,7 @@
         this.frameTimes.length = 0;
         const now = performance.now();
         if (now - this.lastAdaptMs < 4000) return;
-        if (document.hidden) return;
+        if (!Gate.foreground()) return;
         if (p75 > 24 && this.tier !== 'low') {
           this.lastAdaptMs = now;
           this.applyTier(this.tier === 'high' ? 'medium' : 'low');
@@ -19091,7 +19091,7 @@
       ticket(scope = 'tour') { return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() }; },
       valid(t) {
         return !!t && t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
-          && (typeof TabLock === 'undefined' || TabLock.check());
+          && Gate.callback();
       },
       later(fn, ms, scope = 'tour') {
         const t = this.ticket(scope);
@@ -19118,6 +19118,36 @@
         this.tour++; this.run++; this._cancel(true); this._releaseRun(true);
         this._resets.forEach((fn) => { try { fn(); } catch (e) { console.warn('[TourScope] reset failed', e); } });
       }
+    };
+
+    // -------------------------------------------------------------------------
+    // GATE. Every way work enters the game asks here, and only here, whether it
+    // may run:
+    //   frame()     a game-loop frame (simulation, clocks, transitions, auto-advance)
+    //   press()     a new key or touch press (DrivingInput.acceptsPress)
+    //   callback()  a TourScope timer or promise callback (after its ticket matched)
+    //   write()     a write of game data (localStorage, cloud, clips)
+    // Each is built from the same named conditions. A new condition is added once,
+    // here, and every entry that needs it gets it; the matrix test in
+    // tools/qa/gameplay_input.cjs checks that each condition stops exactly the
+    // entries it should, and a guard test keeps the conditions from being
+    // re-checked piecemeal elsewhere.
+    // -------------------------------------------------------------------------
+    const Gate = {
+      nativeActive: true,   // the Android app is in front (Capacitor appStateChange)
+      // ---- conditions ----
+      owner() { return typeof TabLock === 'undefined' || TabLock.check(); },
+      graphics() { return !(typeof GfxTrouble !== 'undefined' && GfxTrouble.lost); },
+      foreground() { return !(typeof document !== 'undefined' && document.hidden) && this.nativeActive; },
+      unpaused() { return !app.paused; },
+      // The scene on screen still belongs to the current tour. An old one is sent back (or
+      // left to unwind its load) by abandonStaleRun, which reports whether it was old.
+      currentScene() { return typeof abandonStaleRun !== 'function' || !abandonStaleRun(); },
+      // ---- entries ----
+      frame() { return this.owner() && this.graphics() && this.foreground() && this.currentScene(); },
+      press() { return this.owner() && this.graphics() && this.foreground() && this.unpaused(); },
+      callback() { return this.owner(); },
+      write() { return typeof TabLock === 'undefined' || TabLock.canWrite(); }
     };
 
     // A tab opened as a standby page shuts every write before any module runs.
@@ -28001,16 +28031,25 @@
     }
     const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'gpIntro', 'gpPodium', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
     function abandonStaleRun() {
-      // Cloud cleanup runs on a later tick. A fresh run may already have started.
-      if (app.mode === 'endingCredits' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { closeGrandEndingCreditsModal(); return; }
-      if (['endingStory', 'endingTour', 'endingRecap'].includes(app.mode) && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) {
+      // A cloud merge can invalidate the world before its deferred cleanup.
+      // Report whether this scene belongs to the old tour, even if a build
+      // still has to finish before the old world can safely be removed.
+      // An ending carries the tour it was started in (playFullEnding). One with no tour tag is not
+      // proven old: it is left alone rather than closed on every frame.
+      const oldEnding = app.endingTourId != null && (app.endingTourId !== currentTourId() || CloudSave.staleTab());
+      if (app.mode === 'endingCredits' && oldEnding) { closeGrandEndingCreditsModal(); return true; }
+      if (['endingStory', 'endingTour', 'endingRecap'].includes(app.mode) && oldEnding) {
         if (app.mode === 'endingTour') EndingTour.cancel();
         if (app.mode === 'endingRecap') JourneyRecap.cancel();
-        returnFromOldTour(); return;
+        returnFromOldTour(); return true;
       }
-      if (!staleRun() || app.cityLoading) return;
-      if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
-      if (RUN_MODES.includes(app.mode) || BonusRunner.active) returnFromOldTour();
+      if (app.mode !== 'flightTransit' && !RUN_MODES.includes(app.mode) && !BonusRunner.active) return false;
+      if (!staleRun()) return false;
+      if (!app.cityLoading) {
+        if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
+        else returnFromOldTour();
+      }
+      return true;
     }
     function returnFromOldTour() {
       app.finalJustWon = false; app.pendingWinPoster = null; app.justCompletedAllRegions = false;
@@ -28615,7 +28654,7 @@
       gas: new Set(), jump: new Set(), globePointerId: null,
       // The one admission rule for a new press, whatever the device: not while paused, not while
       // the graphics are lost, not in a tab that no longer owns the game. Releases are always taken.
-      acceptsPress() { return !app.paused && !GfxTrouble.lost && (typeof TabLock === 'undefined' || TabLock.check()); },
+      acceptsPress() { return typeof Gate === 'undefined' || Gate.press(); },   // (no Gate: an isolated test harness)
 
       // ---- Every press and release goes through these; event handlers only translate events. ----
       keyDown(code) {
@@ -29166,7 +29205,10 @@
     // a test in tools/qa/save_and_controls.cjs keeps it that way.
     // ---------------------------------------------------------------------------------------
     const RunClock = {
-      running() { return app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
+      // No suspended interval belongs to the first resumed frame, even if a
+      // WebView delivered no RAF at all while it was in the background.
+      syncFrameTime() { lastFrameMs = Math.max(lastFrameMs, performance.now()); },
+      running() { return (typeof Gate === 'undefined' || Gate.foreground()) && app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
       // A run's clock starts full and at zero played.
       start() { app.timeLeft = app.stageMaxSec; app.elapsedSec = 0; },
       advance(rawDt) {
@@ -30996,9 +31038,10 @@
 
     function tick(nowMs) {
       requestAnimationFrame(tick);
-      // Do not tick physics, timers or the renderer while the WebGL context is lost,
-      // or once a newer tab has taken over the game on this device.
-      if (GfxTrouble.lost || (typeof TabLock !== 'undefined' && !TabLock.check())) return;
+      // One admission for every frame (see Gate): this tab owns the game, the graphics are up,
+      // the page/app is in front (throttled background frames are dropped), and the scene still
+      // belongs to the current tour.
+      if (typeof Gate !== 'undefined' && !Gate.frame()) return;
       if (typeof RunEnd !== 'undefined') RunEnd.tick();
       PerfHUD.beginTick(nowMs);
       // A RAF timestamp may precede performance.now() recorded by a resume handler.
@@ -32534,7 +32577,7 @@
     async function bootstrap() {
       if (!TabLock.prepareBoot()) return;   // only an activated owner with a current snapshot boots
       await initWasmKernel();
-      if (!TabLock.check()) return;   // another tab may have claimed the game during initialization
+      if (!Gate.owner()) return;   // another tab may have claimed the game during initialization
       PhysicsArena.init();
       buildTextures();
       KayKitAssetVault.init();
@@ -32856,10 +32899,13 @@
       document.getElementById('modalGlobeBtn').addEventListener('click', returnToEarthGlobe);
 
       window.addEventListener('blur', () => DrivingInput.reset());
-      document.addEventListener('visibilitychange', () => { if (document.hidden) DrivingInput.reset(); });
+      document.addEventListener('visibilitychange', () => {
+        RunClock.syncFrameTime();
+        if (document.hidden) DrivingInput.reset();
+      });
       window.addEventListener('pagehide', () => DrivingInput.reset());
       window.addEventListener('keydown', (e) => {
-        if (GfxTrouble.lost) return;
+        if (typeof Gate !== 'undefined' && !Gate.graphics()) return;
         if (document.activeElement && document.activeElement.tagName === 'INPUT') {
           return;
         }
@@ -32977,6 +33023,7 @@
           CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
         });
         App.addListener('appStateChange', (st) => {
+          Gate.nativeActive = st.isActive; RunClock.syncFrameTime();
           if (!st.isActive) {
             CloudSave.flush();
             DrivingInput.reset();

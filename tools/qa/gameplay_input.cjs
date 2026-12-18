@@ -2467,3 +2467,132 @@ for (const [key, before, after] of [
     assert.equal(b.window.reloaded,true);
   });
 }
+// RunClock owns foreground played time; even a delivered RAF must not advance
+// a hidden browser tab or backgrounded native shell. Test the real tick entry
+// for every game phase, not just a direct call to the countdown.
+for (const mode of ['globe','driving','mountPick','flightTransit','diving','bossIntro','gpIntro','gpPodium',
+  'duelStandoff','finalTakedownCam','highlightReplay','bridgeFallCam','timeUp','respawning',
+  'stageClear','endingStory','endingTour','endingRecap','endingCredits']) {
+  for (const background of ['browser','native']) {
+    test('no frame work in background: '+background+' / '+mode, () => {
+      const d=setup();
+      d.run(`
+        app.mode='${mode}'; app.runTour=currentTourId(); app.endingTourId=currentTourId(); app.phase='chase';
+        app.paused=false; app.stageMaxSec=60; RunClock.start();
+        CloudSave.flush=CloudSave.update=silent; openOptionsModal=()=>{app.paused=true;};
+        let frames=0, rawFrames=[], time=1000; performance.now=()=>time;
+        lastFrameMs=1000;
+        PerfHUD.beginTick=()=>{frames++;};
+        AutoAdvance.update=dt=>{rawFrames.push(dt); throw Error('frame boundary');};
+        function frame(ms){time=ms;try{tick(ms)}catch(e){if(e.message!=='frame boundary')throw e;}}
+      `);
+      // A real browser or WebView can still deliver throttled/queued frames.
+      if(background==='browser') d.run("document.hidden=true; document.visibilityState='hidden'; document.fire('visibilitychange')");
+      else d.shell.fire('appStateChange',{isActive:false});
+      d.run('frame(1030); frame(2000); frame(30000)');
+      assert.equal(d.run('frames'),0,'no game/transition frame work while backgrounded');
+      // Resume event happens before the first RAF; its gap is not played time.
+      d.run('time=40000');
+      if(background==='browser') d.run("document.hidden=false; document.visibilityState='visible'; document.fire('visibilitychange')");
+      else d.shell.fire('appStateChange',{isActive:true});
+      d.run('frame(40010)');
+      assert.deepEqual(Array.from(d.run('rawFrames')),[.01]);
+    });
+  }
+}
+
+test('RunClock rejects hidden driving frames and resumes both clocks together', () => {
+  const d=setup();
+  d.run(`
+    app.mode='driving'; app.phase='chase'; app.paused=false;
+    app.stageMaxSec=60; RunClock.start(); CoachTutorial.timeScale=()=>1;
+    RunClock.advance(.02);
+    document.hidden=true; document.visibilityState='hidden';
+    RunClock.advance(.05);
+    document.hidden=false; document.visibilityState='visible';
+    RunClock.advance(.03);
+  `);
+  assert.equal(+d.app.elapsedSec.toFixed(5),.05);
+  assert.equal(+(60-d.app.timeLeft).toFixed(5),.05);
+});
+
+// A cloud merge replaces the tour synchronously but its existing cleanup
+// timer can be queued behind a RAF. All old run/ending controllers must be
+// removed before that frame has a chance to touch the new tour.
+for (const mode of ['driving','mountPick','diving','bossIntro','gpIntro','gpPodium',
+  'duelStandoff','finalTakedownCam','highlightReplay','bridgeFallCam','timeUp',
+  'respawning','stageClear','endingStory','endingTour','endingRecap','endingCredits',
+  'flightTransit']) {
+  for (const incoming of [99,100,200]) {
+    test('frame admission after cloud tour '+incoming+' / '+mode, () => {
+      const d=setup(new Map([['globerun_newgame_at','100']]));
+      runClock(d);
+      d.run(`
+        app.mode='${mode}'; app.runTour=currentTourId(); app.endingTourId=currentTourId();
+        app.phase='chase'; app.activeCity=GLOBE_CITIES[0]; app.paused=false;
+        let frames=0, abandons=0, flightAborts=0;
+        returnToEarthGlobe=()=>{abandons++;app.mode='globe';};
+        closeGrandEndingCreditsModal=returnToEarthGlobe;
+        EndingTour.cancel=JourneyRecap.cancel=silent;
+        StageTransit.requestAbort=()=>{flightAborts++;};
+        PerfHUD.beginTick=()=>{frames++;throw Error('frame boundary');};
+        function frame(){try{tick(1010)}catch(e){if(e.message!=='frame boundary')throw e;}}
+        CloudSave._merge({newGameAt:${incoming},story:{opening:1}});
+        // No timers delivered yet.
+        frame();
+      `);
+      const stale=incoming>100, flight=mode==='flightTransit';
+      assert.equal(d.run('frames'),stale?0:1);
+      assert.equal(d.run('abandons'),stale&&!flight?1:0);
+      assert.equal(d.run('flightAborts'),stale&&flight?1:0);
+      if (stale&&!flight) {
+        assert.equal(d.app.mode,'globe');
+        // The old run's remembered ID must not prevent the new lobby from ticking.
+        d.run('frame()');
+        assert.equal(d.run('frames'),1);
+      }
+    });
+  }
+}
+
+test('stale pending city build cannot tick old world, but fresh lobby may tick', () => {
+  const d=setup(new Map([['globerun_newgame_at','100']]));
+  runClock(d);
+  d.run(`
+    app.mode='driving'; app.runTour=currentTourId(); app.cityLoading=true;
+    let frames=0; PerfHUD.beginTick=()=>{frames++;throw Error('frame boundary');};
+    function frame(){try{tick(1010)}catch(e){if(e.message!=='frame boundary')throw e;}}
+    CloudSave._merge({newGameAt:200}); frame();
+  `);
+  assert.equal(d.run('frames'),0);
+  d.run("app.mode='globe'; frame()");
+  assert.equal(d.run('frames'),1);
+});
+
+// GATE matrix: each admission condition stops exactly the entries it should.
+test('each admission condition stops exactly the entries that need it', () => {
+  const d = setup();
+  const entries = () => d.run('({frame: Gate.frame(), press: Gate.press(), callback: Gate.callback(), write: Gate.write()})');
+  const cases = [
+    // condition off                      frame  press  callback write
+    ['none',        '',                                                            [true,  true,  true,  true ]],
+    ['paused',      'app.paused = true',                                           [true,  false, true,  true ]],
+    ['graphics',    'GfxTrouble.lost = true',                                      [false, false, true,  true ]],
+    ['hidden',      "document.hidden = true",                                      [false, false, true,  true ]],
+    ['app behind',  'Gate.nativeActive = false',                                   [false, false, true,  true ]],
+    ['not owner',   "TabLock.start(); localStorage.setItem('globerun_tab_owner', 'other')", [false, false, false, false]],
+  ];
+  for (const [name, off, expected] of cases) {
+    const g = setup();
+    g.run("app.mode = 'globe'; app.paused = false; " + off);
+    const got = g.run('[Gate.frame(), Gate.press(), Gate.callback(), Gate.write()]');
+    assert.deepEqual([...got], expected, name);
+  }
+  // A scene from an older tour is not admitted as a frame (it is sent back), but presses are.
+  const old = setup();
+  old.run("app.mode = 'driving'; app.runTour = currentTourId(); app.paused = false; returnFromOldTour = () => { app.sentBack = true; app.mode = 'globe'; }");
+  old.run("localStorage.setItem('globerun_newgame_at', String(currentTourId() + 1000)); CloudSave.newGameAt = currentTourId() + 1000");
+  assert.equal(old.run('Gate.frame()'), false);
+  assert.equal(old.app.sentBack, true);
+  assert.equal(entries === undefined, false);
+});

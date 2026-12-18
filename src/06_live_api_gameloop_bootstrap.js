@@ -162,16 +162,25 @@
     }
     const RUN_MODES = ['mountPick', 'diving', 'bossIntro', 'driving', 'gpIntro', 'gpPodium', 'duelStandoff', 'finalTakedownCam', 'highlightReplay', 'bridgeFallCam', 'timeUp', 'respawning', 'stageClear'];
     function abandonStaleRun() {
-      // Cloud cleanup runs on a later tick. A fresh run may already have started.
-      if (app.mode === 'endingCredits' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { closeGrandEndingCreditsModal(); return; }
-      if (['endingStory', 'endingTour', 'endingRecap'].includes(app.mode) && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) {
+      // A cloud merge can invalidate the world before its deferred cleanup.
+      // Report whether this scene belongs to the old tour, even if a build
+      // still has to finish before the old world can safely be removed.
+      // An ending carries the tour it was started in (playFullEnding). One with no tour tag is not
+      // proven old: it is left alone rather than closed on every frame.
+      const oldEnding = app.endingTourId != null && (app.endingTourId !== currentTourId() || CloudSave.staleTab());
+      if (app.mode === 'endingCredits' && oldEnding) { closeGrandEndingCreditsModal(); return true; }
+      if (['endingStory', 'endingTour', 'endingRecap'].includes(app.mode) && oldEnding) {
         if (app.mode === 'endingTour') EndingTour.cancel();
         if (app.mode === 'endingRecap') JourneyRecap.cancel();
-        returnFromOldTour(); return;
+        returnFromOldTour(); return true;
       }
-      if (!staleRun() || app.cityLoading) return;
-      if (app.mode === 'flightTransit') { StageTransit.requestAbort('globe'); return; }
-      if (RUN_MODES.includes(app.mode) || BonusRunner.active) returnFromOldTour();
+      if (app.mode !== 'flightTransit' && !RUN_MODES.includes(app.mode) && !BonusRunner.active) return false;
+      if (!staleRun()) return false;
+      if (!app.cityLoading) {
+        if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
+        else returnFromOldTour();
+      }
+      return true;
     }
     function returnFromOldTour() {
       app.finalJustWon = false; app.pendingWinPoster = null; app.justCompletedAllRegions = false;
@@ -776,7 +785,7 @@
       gas: new Set(), jump: new Set(), globePointerId: null,
       // The one admission rule for a new press, whatever the device: not while paused, not while
       // the graphics are lost, not in a tab that no longer owns the game. Releases are always taken.
-      acceptsPress() { return !app.paused && !GfxTrouble.lost && (typeof TabLock === 'undefined' || TabLock.check()); },
+      acceptsPress() { return typeof Gate === 'undefined' || Gate.press(); },   // (no Gate: an isolated test harness)
 
       // ---- Every press and release goes through these; event handlers only translate events. ----
       keyDown(code) {
@@ -1327,7 +1336,10 @@
     // a test in tools/qa/save_and_controls.cjs keeps it that way.
     // ---------------------------------------------------------------------------------------
     const RunClock = {
-      running() { return app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
+      // No suspended interval belongs to the first resumed frame, even if a
+      // WebView delivered no RAF at all while it was in the background.
+      syncFrameTime() { lastFrameMs = Math.max(lastFrameMs, performance.now()); },
+      running() { return (typeof Gate === 'undefined' || Gate.foreground()) && app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
       // A run's clock starts full and at zero played.
       start() { app.timeLeft = app.stageMaxSec; app.elapsedSec = 0; },
       advance(rawDt) {
@@ -3157,9 +3169,10 @@
 
     function tick(nowMs) {
       requestAnimationFrame(tick);
-      // Do not tick physics, timers or the renderer while the WebGL context is lost,
-      // or once a newer tab has taken over the game on this device.
-      if (GfxTrouble.lost || (typeof TabLock !== 'undefined' && !TabLock.check())) return;
+      // One admission for every frame (see Gate): this tab owns the game, the graphics are up,
+      // the page/app is in front (throttled background frames are dropped), and the scene still
+      // belongs to the current tour.
+      if (typeof Gate !== 'undefined' && !Gate.frame()) return;
       if (typeof RunEnd !== 'undefined') RunEnd.tick();
       PerfHUD.beginTick(nowMs);
       // A RAF timestamp may precede performance.now() recorded by a resume handler.
@@ -4695,7 +4708,7 @@
     async function bootstrap() {
       if (!TabLock.prepareBoot()) return;   // only an activated owner with a current snapshot boots
       await initWasmKernel();
-      if (!TabLock.check()) return;   // another tab may have claimed the game during initialization
+      if (!Gate.owner()) return;   // another tab may have claimed the game during initialization
       PhysicsArena.init();
       buildTextures();
       KayKitAssetVault.init();
@@ -5017,10 +5030,13 @@
       document.getElementById('modalGlobeBtn').addEventListener('click', returnToEarthGlobe);
 
       window.addEventListener('blur', () => DrivingInput.reset());
-      document.addEventListener('visibilitychange', () => { if (document.hidden) DrivingInput.reset(); });
+      document.addEventListener('visibilitychange', () => {
+        RunClock.syncFrameTime();
+        if (document.hidden) DrivingInput.reset();
+      });
       window.addEventListener('pagehide', () => DrivingInput.reset());
       window.addEventListener('keydown', (e) => {
-        if (GfxTrouble.lost) return;
+        if (typeof Gate !== 'undefined' && !Gate.graphics()) return;
         if (document.activeElement && document.activeElement.tagName === 'INPUT') {
           return;
         }
@@ -5138,6 +5154,7 @@
           CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
         });
         App.addListener('appStateChange', (st) => {
+          Gate.nativeActive = st.isActive; RunClock.syncFrameTime();
           if (!st.isActive) {
             CloudSave.flush();
             DrivingInput.reset();

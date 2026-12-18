@@ -204,7 +204,7 @@
       ticket(scope = 'tour') { return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() }; },
       valid(t) {
         return !!t && t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
-          && (typeof TabLock === 'undefined' || TabLock.check());
+          && Gate.callback();
       },
       later(fn, ms, scope = 'tour') {
         const t = this.ticket(scope);
@@ -231,6 +231,36 @@
         this.tour++; this.run++; this._cancel(true); this._releaseRun(true);
         this._resets.forEach((fn) => { try { fn(); } catch (e) { console.warn('[TourScope] reset failed', e); } });
       }
+    };
+
+    // -------------------------------------------------------------------------
+    // GATE. Every way work enters the game asks here, and only here, whether it
+    // may run:
+    //   frame()     a game-loop frame (simulation, clocks, transitions, auto-advance)
+    //   press()     a new key or touch press (DrivingInput.acceptsPress)
+    //   callback()  a TourScope timer or promise callback (after its ticket matched)
+    //   write()     a write of game data (localStorage, cloud, clips)
+    // Each is built from the same named conditions. A new condition is added once,
+    // here, and every entry that needs it gets it; the matrix test in
+    // tools/qa/gameplay_input.cjs checks that each condition stops exactly the
+    // entries it should, and a guard test keeps the conditions from being
+    // re-checked piecemeal elsewhere.
+    // -------------------------------------------------------------------------
+    const Gate = {
+      nativeActive: true,   // the Android app is in front (Capacitor appStateChange)
+      // ---- conditions ----
+      owner() { return typeof TabLock === 'undefined' || TabLock.check(); },
+      graphics() { return !(typeof GfxTrouble !== 'undefined' && GfxTrouble.lost); },
+      foreground() { return !(typeof document !== 'undefined' && document.hidden) && this.nativeActive; },
+      unpaused() { return !app.paused; },
+      // The scene on screen still belongs to the current tour. An old one is sent back (or
+      // left to unwind its load) by abandonStaleRun, which reports whether it was old.
+      currentScene() { return typeof abandonStaleRun !== 'function' || !abandonStaleRun(); },
+      // ---- entries ----
+      frame() { return this.owner() && this.graphics() && this.foreground() && this.currentScene(); },
+      press() { return this.owner() && this.graphics() && this.foreground() && this.unpaused(); },
+      callback() { return this.owner(); },
+      write() { return typeof TabLock === 'undefined' || TabLock.canWrite(); }
     };
 
     // A tab opened as a standby page shuts every write before any module runs.

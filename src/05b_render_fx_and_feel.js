@@ -384,7 +384,7 @@
         this.frameTimes.length = 0;
         const now = performance.now();
         if (now - this.lastAdaptMs < 4000) return;
-        if (document.hidden) return;
+        if (!Gate.foreground()) return;
         if (p75 > 24 && this.tier !== 'low') {
           this.lastAdaptMs = now;
           this.applyTier(this.tier === 'high' ? 'medium' : 'low');
