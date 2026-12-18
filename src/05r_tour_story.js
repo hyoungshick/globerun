@@ -43,7 +43,7 @@
         try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {}
       },
       reset() {
-        clearTimeout(this._pending); this._pending = null;
+        TourScope.cancel(this._pending); this._pending = null;
         if (this._typer != null) clearInterval(this._typer);
         clearTimeout(this._hide);
         const el = document.getElementById('radioLine'); if (el) el.classList.remove('on');
@@ -67,9 +67,9 @@
       // and never let a callback from the previous tour consume this tour's queue.
       _schedule(delay, canPlay) {
         if (!this._next()) return false;
-        clearTimeout(this._pending);
+        TourScope.cancel(this._pending);
         const tour = currentTourId();
-        this._pending = setTimeout(() => {
+        this._pending = TourScope.later(() => {
           this._pending = null;
           if (!this._sameTour(tour) || !canPlay() || (typeof Story !== 'undefined' && Story.active)) return;
           const n = this._next(); if (n) this._play(n);

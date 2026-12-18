@@ -286,7 +286,7 @@
         this.from = fromCity; this.to = toCity;
         this.active = true;
         const storyLine = TourStory.onFlight();   // Echo or the Titan over the flight, when a line is waiting
-        if (!storyLine) setTimeout(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600);
+        if (!storyLine) TourScope.later(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600, 'run');
         this.t = 0; this.built = false; this.loadFailed = false; this.abortTo = null;
         const a = latLonToSphereVec3(fromCity.lat, fromCity.lon, 1), b = latLonToSphereVec3(toCity.lat, toCity.lon, 1);
         const ang = a.angleTo(b);

@@ -250,7 +250,7 @@
     // Retry cushion: each loss in a row on the same stage makes that stage's monster a little
     // gentler (up to three steps). Not announced; it resets when the stage is cleared.
     const RetryCushion = {
-      streak: {},
+      streak: {},   // loss streaks of this tour only: cleared on a new tour (TourScope.onReset below)
       lost(id) { if (id) this.streak[id] = Math.min(3, (this.streak[id] || 0) + 1); },
       won(id) { if (id) delete this.streak[id]; },
       apply(d) {
@@ -266,6 +266,7 @@
         });
       }
     };
+    TourScope.onReset(() => { RetryCushion.streak = {}; });
     (function () {
       const base = StageDifficulty.current.bind(StageDifficulty);
       StageDifficulty.current = function () { return RetryCushion.apply(base()); };

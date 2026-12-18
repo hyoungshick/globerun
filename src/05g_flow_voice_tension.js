@@ -490,7 +490,7 @@
         this.phase = app.phase = 'intro';
         this.t = 0;
         enterBossIntroCutscene();
-        setTimeout(() => { if (app.mode === 'bossIntro') HQVoice.say('rampage', { prio: 1, cd: 0 }); }, 1700);
+        TourScope.later(() => { if (app.mode === 'bossIntro') HQVoice.say('rampage', { prio: 1, cd: 0 }); }, 1700, 'run');
       },
 
       // Called from finishBossIntroAndStartChase when the flow is active.
@@ -520,7 +520,7 @@
           app.speed = Math.max(app.speed, 18);
           FXPool.addFloatingText(app.lang === 'en' ? '🚀 PERFECT START!' : '🚀 퍼펙트 스타트!', '#fde047');
         }
-        setTimeout(() => { if (app.mode === 'driving' && app.phase === 'chase') SoundStudio.playMaleCommentary('launch', true); }, 1300);
+        TourScope.later(() => { if (app.mode === 'driving' && app.phase === 'chase') SoundStudio.playMaleCommentary('launch', true); }, 1300, 'run');
         ChaseCallouts.reset();
       },
 
@@ -752,7 +752,7 @@
         const poster = document.getElementById('resultPosterBox');
         if (poster) poster.classList.add('has-debrief');
         fitResultPoster();
-        setTimeout(() => HQVoice.say(key, { prio: 2, cd: 0, maxDelay: 3000 }), 450);
+        TourScope.later(() => HQVoice.say(key, { prio: 2, cd: 0, maxDelay: 3000 }), 450, 'run');
         return { key, verdict, tone, hpPct };
       }
     };
@@ -1037,7 +1037,7 @@
         this._buildRow();
         this._sync(true);
         document.getElementById('mountPick').classList.remove('hidden');
-        setTimeout(() => { if (this.active) HQVoice.say('arrive_' + app.activeCity.id, { prio: 1, cd: 0, maxDelay: 2500 }); }, 700);
+        TourScope.later(() => { if (this.active) HQVoice.say('arrive_' + app.activeCity.id, { prio: 1, cd: 0, maxDelay: 2500 }); }, 700, 'run');
       },
 
       _buildRow() {
@@ -1141,12 +1141,12 @@
         renderSegmentedBoostBar(app.boostGauge, false);
         if (typeof savePbRecords === 'function') savePbRecords();
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
-        if (match) setTimeout(() => {
+        if (match) TourScope.later(() => {
           const msg = app.lang === 'en' ? '★ City match! An extra ❤️ and a head start' : '★ 도시 궁합! 하트 하나 더, 게이지도 미리 채워 줘요';
           // During the free ride the card at the top carries it (floating text would sit under the card).
           const sub = document.body.classList.contains('phase-cruise') && document.querySelector('#cruiseBanner [data-cruise-sub]');
           if (sub) sub.textContent = msg; else FXPool.addFloatingText(msg, '#fde047');
-        }, 600);
+        }, 600, 'run');
         const f = this.onDone; this.onDone = null;
         if (f) f();
       },
@@ -1219,8 +1219,8 @@
         document.getElementById('trainingPanel').classList.remove('hidden');
         this._render();
         HQVoice.prefetch(['tut_welcome', 'tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_dash2', 'tut_skill2', 'tut_side', 'tut_solo', 'tut_monster', 'tut_nice', 'tut_done']);
-        setTimeout(() => { if (this.active) HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 }); }, 500);
-        setTimeout(() => { if (this.active && this.step === 0) HQVoice.say(this.name() === 'gas' ? 'tut_gas' : 'tut_steer', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200);
+        TourScope.later(() => { if (this.active) HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 }); }, 500, 'run');
+        TourScope.later(() => { if (this.active && this.step === 0) HQVoice.say(this.name() === 'gas' ? 'tut_gas' : 'tut_steer', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200, 'run');
         this._enterStep(0, 0);
       },
 
@@ -1305,10 +1305,10 @@
         this._clearProps();
         const name = this.name();
         const key = { gas: 'tut_gas', left: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
-        if (i > 0 && key && !this.round) setTimeout(() => {
+        if (i > 0 && key && !this.round) TourScope.later(() => {
           if (!this.active || this.step !== i) return;
           if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
-        }, 700);
+        }, 700, 'run');
         if (name === 'left' || name === 'right') {
           this.seenL = this.seenR = 0;
           // A row of cones on the side to turn toward.
