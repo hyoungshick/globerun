@@ -60,7 +60,7 @@
         this.queue = this.queue.filter((x) => x !== n); this._save();
         if (!L) return;
         this.radio(L[0], app.lang === 'en' ? L[1] : L[2]);
-        HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true });
+        HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true, scope: 'tour' });
       },
 
       // Globe, flight and dive triggers can overlap. Keep one pending delivery,
