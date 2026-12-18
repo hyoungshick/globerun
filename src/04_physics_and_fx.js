@@ -1238,6 +1238,7 @@
         if (this.collisionCooldown > 0) this.collisionCooldown -= dt;
         if (this.bossHitCooldown > 0) this.bossHitCooldown -= dt;
         this.updateGrind(dt, pRad);
+        if (app.mode !== 'driving' || app.paused) return;
 
         // =====================================================================
         // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
