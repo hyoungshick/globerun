@@ -1717,3 +1717,76 @@ test('explicit flush during a pending transaction uploads newly buffered journey
   assert.equal(store.data.journey.sec, 2);
   assert.equal(device({}, local).run('Journey.load().rams'), 2);
 });
+
+// Automatic flight does not use launchDiveIntoCity. Test the actual start
+// methods and the shared world's late spawn boundary with a deferred map load.
+function nextBuildDevice(local) {
+  const d = transitionDevice(local);
+  d.run(`
+    cityWorldGroup.children=[];
+    const StaticBatcher={}, world={};
+    Parts.applyMount=()=>{app.fitted=Parts.lv('engine');};
+    function placePlayerOnStartingStreet() {
+      app.spawned=(app.spawned||0)+1;
+      app.spawnParts=Parts.spent();
+      app.spawnPerk=SpecialStages.perks().hearts;
+      app.spawnConquests=Object.keys(app.clearedRegions).length;
+    }
+    buildCityOpenWorld=function(city, valid=()=>true) {
+      app.builds++;
+      app.earlyParts=Parts.spent();
+      return new Promise((ok, fail)=>{app.ready=ok;app.fail=fail;}).then(()=>{
+        if (!valid()) return;
+        ${section(src('05_openworld_signs_agents_items'), 'const staticCityParts = cityWorldGroup.children.slice();', 'spawnRunawayCityBoss(cityWorldGroup, city, world.startEdgeRef);')}
+      });
+    };
+  `);
+  return d;
+}
+async function beginBuild(d, via) {
+  const p=via==='flight' ? (d.run('fly()'),d.run('StageTransit.buildPromise')) : d.run('launchDiveIntoCity()');
+  return {p};
+}
+for (const via of ['flight','start','retry']) {
+  for (const timing of ['before','during']) {
+    test(`${via} spawn observes same-tour purchases and earned perks ${timing} asset loading`, async () => {
+      const {local,a}=garageTabs(), b=nextBuildDevice(local);
+      b.app.mode=via==='start'?'globe':'stageClear';
+      const earn=()=>{
+        assert.ok(a.run("Parts.buy('slot','engine')"));
+        assert.ok(a.run("Parts.buy('slot','body')"));
+        a.run("SpecialStages.grant('hearts',1)");
+        a.win('paris',2);a.run('savePbRecords()');
+      };
+      if(timing==='before') earn();
+      const {p}=await beginBuild(b,via);
+      assert.equal(b.app.builds,1);
+      if(timing==='during') earn();
+      b.app.ready();await p;
+      assert.equal(b.app.spawned,1);
+      assert.equal(b.app.spawnParts,4);
+      assert.equal(b.app.spawnPerk,1);
+      assert.equal(b.app.spawnConquests,3);
+      assert.equal(b.app.fitted,1);
+    });
+  }
+}
+for(const via of ['flight','start','retry']) {
+  for(const reset of ['tab','cloud']) {
+    test(`${via} asset completion after ${reset} reset does not populate the old race`, async()=>{
+      const {local,a}=garageTabs(),b=nextBuildDevice(local);
+      b.app.mode=via==='start'?'globe':'stageClear';
+      const {p}=await beginBuild(b,via);
+      if(reset==='tab')a.run('resetProgressForNewGame()');
+      else b.cloud._merge({newGameAt:123});
+      b.app.ready();await p;
+      assert.ok(!b.app.spawned);
+    });
+  }
+}
+test('automatic flight with no intervening purchase still builds once',async()=>{
+  const d=nextBuildDevice(new Map());
+  const {p}=await beginBuild(d,'flight');
+  d.app.ready();await p;
+  assert.equal(d.app.spawned,1);assert.equal(d.app.spawnParts,0);
+});
