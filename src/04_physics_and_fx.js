@@ -5,7 +5,8 @@
       if (!el) return;
       el.classList.remove(cls);
       if (el._raF) cancelAnimationFrame(el._raF);
-      el._raF = requestAnimationFrame(() => { el._raF = 0; el.classList.add(cls); });
+      const apply = TourScope.bind(() => el.classList.add(cls), 'run');
+      el._raF = requestAnimationFrame(() => { el._raF = 0; apply(); });
     }
 
     // =========================================================================

@@ -251,7 +251,7 @@
     const RingRush = {
       rings: [], got: 0, combo: 0, comboT: 0,
       subtitle() { return app.lang === 'en' ? 'RING RUSH · fly through the golden rings!' : '링 러시 · 황금 링을 통과하세요!'; },
-      introSound() { this._chime(0, 0.12); setTimeout(() => this._chime(4, 0.12), 140); setTimeout(() => this._chime(7, 0.14), 280); },
+      introSound() { this._chime(0, 0.12); TourScope.later(() => this._chime(4, 0.12), 140, 'run'); TourScope.later(() => this._chime(7, 0.14), 280, 'run'); },
 
       setup() {
         this.cleanup();
@@ -383,7 +383,7 @@
         if (r.glint) { r.glint.material.opacity = 1; r.glint.scale.setScalar(4.5); }
         app.boostTimer = Math.max(app.boostTimer || 0, 0.35);
         app.speed = Math.min(app.speed + 1.5, (app.maxSpeed || 40) * 1.08);
-        setTimeout(() => { if (this.rings.length) FXPool.spawnBurst(app.px, (app.py || 0) + 1.2, app.pz, 0xfde047, 14); }, 220);
+        TourScope.later(() => { if (this.rings.length) FXPool.spawnBurst(app.px, (app.py || 0) + 1.2, app.pz, 0xfde047, 14); }, 220, 'run');
         FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.06);
         let fl = document.getElementById('ringFlash');
         if (!fl) { fl = document.createElement('div'); fl.id = 'ringFlash'; document.body.appendChild(fl); }
@@ -394,7 +394,7 @@
         cc.classList.remove('go'); void cc.offsetWidth; cc.classList.add('go');
         if (navigator.vibrate) { try { navigator.vibrate(c % 5 === 0 ? [25, 30, 40] : 22); } catch (e) {} }
         // the counter jumps
-        setTimeout(() => { const big = document.querySelector('#bonusHud .bh-big'); if (big) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); } }, 0);
+        TourScope.later(() => { const big = document.querySelector('#bonusHud .bh-big'); if (big) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); } }, 0, 'run');
       },
 
       update(dt, running) {
@@ -463,7 +463,7 @@
           if (!this.reached && this.got >= this.goal) {
             this.reached = true;
             FXPool.addFloatingText(app.lang === 'en' ? '🎉 GOAL! Max hearts +1' : '🎉 목표 달성! 최대 하트 +1', '#fb7185');
-            [0, 2, 4, 7].forEach((k, i) => setTimeout(() => this._chime(k + 5, 0.13), i * 90));
+            [0, 2, 4, 7].forEach((k, i) => TourScope.later(() => this._chime(k + 5, 0.13), i * 90, 'run'));
           }
           BonusRunner.setHud(this._hudHtml());
           if (this.got >= this.total) { app.timeLeft = Math.min(app.timeLeft, 0.01); }

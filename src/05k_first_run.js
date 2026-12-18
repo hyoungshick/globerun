@@ -51,7 +51,15 @@
         return '을(를)';
       },
 
-      resetRun() { this._lastStandUsed = false; },
+      reset() {
+        this._lastStandUsed = false;
+        TourScope.cancel(this._fcT);
+        this._fcT = null;
+        for (const id of ['firstConquest', 'firstRunCallout']) {
+          const el = document.getElementById(id);
+          if (el) el.classList.remove('show');
+        }
+      },
 
       // Learn by playing: each control is explained once, the first time it is useful in a real chase.
       _hintSeen: null,
@@ -123,9 +131,9 @@
           <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작돼요!`}</div>
           ${(app.cityStars || {})['gift-first'] ? `<div class="fc-gift">${en ? '🎁 First conquest gift: ⭐⭐ · pick a part in the garage' : '🎁 첫 정복 선물: ⭐⭐ · 정비소에서 부품을 골라 보세요'}</div>` : ''}</div>`;
         restartAnim(el, 'show');
-        if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); setTimeout(() => SoundStudio.playMissionCompleteTrill(), 450); }
-        clearTimeout(this._fcT);
-        this._fcT = setTimeout(() => el.classList.remove('show'), 3600);
+        if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); TourScope.later(() => SoundStudio.playMissionCompleteTrill(), 450, 'run'); }
+        TourScope.cancel(this._fcT);
+        this._fcT = TourScope.later(() => { this._fcT = null; el.classList.remove('show'); }, 3600, 'run');
         el.onclick = () => el.classList.remove('show');
       }
     };
