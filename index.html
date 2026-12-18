@@ -28034,8 +28034,11 @@
       // A cloud merge can invalidate the world before its deferred cleanup.
       // Report whether this scene belongs to the old tour, even if a build
       // still has to finish before the old world can safely be removed.
-      if (app.mode === 'endingCredits' && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) { closeGrandEndingCreditsModal(); return true; }
-      if (['endingStory', 'endingTour', 'endingRecap'].includes(app.mode) && (app.endingTourId !== currentTourId() || CloudSave.staleTab())) {
+      // An ending carries the tour it was started in (playFullEnding). One with no tour tag is not
+      // proven old: it is left alone rather than closed on every frame.
+      const oldEnding = app.endingTourId != null && (app.endingTourId !== currentTourId() || CloudSave.staleTab());
+      if (app.mode === 'endingCredits' && oldEnding) { closeGrandEndingCreditsModal(); return true; }
+      if (['endingStory', 'endingTour', 'endingRecap'].includes(app.mode) && oldEnding) {
         if (app.mode === 'endingTour') EndingTour.cancel();
         if (app.mode === 'endingRecap') JourneyRecap.cancel();
         returnFromOldTour(); return true;
