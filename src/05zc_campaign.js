@@ -436,8 +436,8 @@
           + `<div class="er-actions"><button type="button" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm" data-er-go>${en ? 'WATCH THE ENDING' : '엔딩 보기'}</button>`
           + `<button type="button" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100" data-er-later>${en ? 'LATER' : '나중에'}</button></div></div>`;
         el.classList.remove('hidden');
-        el.querySelector('[data-er-go]').addEventListener('click', () => { el.classList.add('hidden'); SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep(); playFullEnding(); });
-        el.querySelector('[data-er-later]').addEventListener('click', () => { el.classList.add('hidden'); SoundStudio.playUiTick && SoundStudio.playUiTick(); });
+        el.querySelector('[data-er-go]').addEventListener('click', Gate.onInput(() => { el.classList.add('hidden'); SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep(); playFullEnding(); }));
+        el.querySelector('[data-er-later]').addEventListener('click', Gate.onInput(() => { el.classList.add('hidden'); SoundStudio.playUiTick && SoundStudio.playUiTick(); }));
       }
     };
 

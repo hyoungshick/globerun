@@ -1058,8 +1058,8 @@
         const aff = this.affinity();
         row.innerHTML = this.ids.map((id, i) => `<button type="button" class="mp-chip${aff && aff[0] === id ? ' rec' : ''}" data-i="${i}">${MOUNTS[id].emoji}</button>`).join('') +
           `<button type="button" class="mp-go" id="mpGo">${app.lang === 'en' ? 'GO ▶' : '출격 ▶'}</button>`;
-        row.querySelectorAll('.mp-chip').forEach((b) => b.addEventListener('click', () => { this.idx = +b.dataset.i; this._sync(); }));
-        row.querySelector('#mpGo').addEventListener('click', () => this.confirm());
+        row.querySelectorAll('.mp-chip').forEach((b) => b.addEventListener('click', Gate.onInput(() => { this.idx = +b.dataset.i; this._sync(); })));
+        row.querySelector('#mpGo').addEventListener('click', Gate.onInput(() => this.confirm()));
       },
 
       step(d) { if (!this.active) return; this.idx = (this.idx + d + this.ids.length) % this.ids.length; this._sync(); },

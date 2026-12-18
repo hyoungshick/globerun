@@ -318,8 +318,10 @@
       frame() { return this.owner() && this.graphics() && this.foreground() && this.currentScene(); },
       interact() { return this.frame(); },   // same scene/foreground ownership; menus may be paused
       press() { return this.interact() && this.unpaused(); },
-      // Independent UI listeners (story, picker, cutscene skips) use the same
-      // admission as the main key handler. Keep the wrapped identity for removal.
+      // All gameplay and menu click/press listeners use the same admission as
+      // the main key handler, including while paused. Only the TabLock takeover
+      // and GfxTrouble recovery controls bypass this gate. Keep the wrapped
+      // identity for removal.
       onInput(fn) { return (...args) => { if (this.interact()) return fn(...args); }; },
       callback() { return this.owner(); },
       write() { return typeof TabLock === 'undefined' || TabLock.canWrite(); }

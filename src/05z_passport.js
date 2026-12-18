@@ -253,9 +253,9 @@
             <div class="pp-tabs"><button type="button" data-pp-tab="cities"></button><button type="button" data-pp-tab="trophies"></button></div>
             <div class="pp-body" data-pp-body></div></div>`;
           document.body.appendChild(m);
-          m.addEventListener('click', (e) => { if (e.target === m) this.close(); });
-          m.querySelector('[data-pp-close]').addEventListener('click', () => { SoundStudio.playUiTick(); this.close(); });
-          m.querySelectorAll('[data-pp-tab]').forEach((b) => b.addEventListener('click', () => { SoundStudio.playUiTick(); this.tab = b.dataset.ppTab; this.sel = null; this.render(); }));
+          m.addEventListener('click', Gate.onInput((e) => { if (e.target === m) this.close(); }));
+          m.querySelector('[data-pp-close]').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); this.close(); }));
+          m.querySelectorAll('[data-pp-tab]').forEach((b) => b.addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); this.tab = b.dataset.ppTab; this.sel = null; this.render(); })));
         }
         this.tab = 'cities'; this.sel = null;
         m.classList.remove('hidden');
@@ -285,12 +285,12 @@
         if (this.sel) { this._detail(body, this.sel); return; }
         body.innerHTML = `<div class="pp-grid">${this.cities().map((c) => this._cardHtml(c)).join('')}</div>`
           + (SpecialStages.state.finalBeaten ? `<button type="button" class="pp-credits" data-pp-credits>${en ? '🎬 Watch the ending again' : '🎬 엔딩 다시 보기'}</button>` : '');
-        body.querySelectorAll('[data-pp-city]').forEach((b) => b.addEventListener('click', () => {
+        body.querySelectorAll('[data-pp-city]').forEach((b) => b.addEventListener('click', Gate.onInput(() => {
           SoundStudio.playUiTick();
           this.sel = b.dataset.ppCity; this.render();
-        }));
+        })));
         const cr = body.querySelector('[data-pp-credits]');
-        if (cr) cr.addEventListener('click', () => { this.close(); playFullEnding(); });
+        if (cr) cr.addEventListener('click', Gate.onInput(() => { this.close(); playFullEnding(); }));
         this._fillThumbs(body);
       },
 
@@ -333,7 +333,7 @@
             <div class="pp-recs">${rows}</div>
             <button type="button" class="pp-back" data-pp-back>${en ? '◀ Back' : '◀ 목록'}</button>
           </div></div>`;
-        body.querySelector('[data-pp-back]').addEventListener('click', () => { SoundStudio.playUiTick(); this.sel = null; this.render(); });
+        body.querySelector('[data-pp-back]').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); this.sel = null; this.render(); }));
         this._spin(body.querySelector('[data-pp-view]'), c, ok);
       },
 
