@@ -186,9 +186,9 @@
       app.finalJustWon = false; app.pendingWinPoster = null; app.justCompletedAllRegions = false;
       const sfm = document.getElementById('stageFinishModal'); if (sfm) sfm.classList.add('hidden');
       returnToEarthGlobe();
-      setTimeout(() => CloudSave._toast(app.lang === 'en'
+      TourScope.later(() => CloudSave._toast(app.lang === 'en'
         ? '🌏 A new world tour was started on another device. This run was not counted.'
-        : '🌏 다른 기기에서 새 세계 일주를 시작해서 이번 판은 기록되지 않았어요.'), 600);
+        : '🌏 다른 기기에서 새 세계 일주를 시작해서 이번 판은 기록되지 않았어요.'), 600, 'page');
     }
 
     // ---------------------------------------------------------------------------------------
@@ -201,6 +201,9 @@
     // ---------------------------------------------------------------------------------------
     const RUN_RELEASES = [
       ['DrivingInput', () => DrivingInput.reset()],
+      ['Story', () => Story.cancel()],
+      ['EndingTour', () => EndingTour.cancel()],
+      ['JourneyRecap', () => JourneyRecap.cancel()],
       ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
       ['SoundStudio', (all) => SoundStudio.stopRunVoice(all)],
       ['SfxBank', () => SfxBank.cancel()],
@@ -1108,10 +1111,10 @@
       document.getElementById('grandEndingCreditsModal').classList.remove('hidden');
       // The roll plays once; then a thank-you card lingers and the game returns to its title screen.
       if (roll) {
-        clearTimeout(app._endingTimer);
+        TourScope.cancel(app._endingTimer);
         const onEnd = () => { roll.onanimationend = null; showEndingThanks(); };
         roll.onanimationend = onEnd;
-        app._endingTimer = setTimeout(onEnd, 36000);
+        app._endingTimer = TourScope.later(onEnd, 36000, 'page');
       }
       SoundStudio.switchBgmMode('ending');
       SoundStudio.playMissionCompleteTrill();
@@ -1131,7 +1134,7 @@
     function showEndingThanks() {
       if (app.mode !== 'endingCredits') return;
       if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
-      clearTimeout(app._endingTimer);
+      TourScope.cancel(app._endingTimer);
       const en = app.lang === 'en';
       let el = document.getElementById('endingThanks');
       if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
@@ -1150,47 +1153,47 @@
         btn.addEventListener('click', () => {
           if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
           if (CloudSave.staleTab()) return;
-          clearTimeout(app._endingReload);
+          TourScope.cancel(app._endingReload);
           if (!armed || performance.now() - armed > 5000) {
             armed = performance.now();
             btn.textContent = sure;
-            setTimeout(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; btn.textContent = label; } }, 5000);
+            TourScope.later(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; btn.textContent = label; } }, 5000, 'page');
             return;
           }
           armed = 0;
           try { act(); } catch (e) {}
-          setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
-          setTimeout(() => location.reload(), 1200);
+          TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
+          TourScope.later(() => location.reload(), 1200, 'page');
         });
       };
       twoTap(el.querySelector('#endNewBtn'), en ? 'NEW WORLD TOUR' : '새로운 세계 일주', en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터', () => resetProgressForNewGame());
       twoTap(el.querySelector('#endPlusBtn'), en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)', en ? 'Tap again: cities start over' : '한 번 더 누르면 도시만 처음부터', () => startNewTourPlus());
       const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', () => exitGame());
       app._thanksFrame = requestAnimationFrame(() => el.classList.add('on'));
-      app._thanksVoice = setTimeout(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200);
+      app._thanksVoice = TourScope.later(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200, 'page');
       // Fade the ending music out under the card, then go back to the very first screen.
       const au = SoundStudio.endingAudioEl;
       if (au) {
         let v = au.volume;
-        app._thanksFade = setInterval(() => {
+        app._thanksFade = TourScope.every(() => {
           v = Math.max(0, v - 0.02); au.volume = v;
-          if (v <= 0) clearInterval(app._thanksFade);
-        }, 120);
+          if (v <= 0) TourScope.cancel(app._thanksFade);
+        }, 120, 'page');
       }
       try { savePbRecords(); } catch (e) {}
       // Watching the credits never resets anything: the tour's progress stays, and a new tour is
       // the player's own choice on this card (or in the options).
-      setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500);
-      app._thanksActions = setTimeout(() => el.classList.add('actions'), 3500);
-      app._endingReload = setTimeout(() => { location.reload(); }, 45000);
+      TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500, 'page');
+      app._thanksActions = TourScope.later(() => el.classList.add('actions'), 3500, 'page');
+      app._endingReload = TourScope.later(() => { location.reload(); }, 45000, 'page');
     }
 
     function closeGrandEndingCreditsModal() {
-      clearTimeout(app._endingTimer);
-      clearTimeout(app._endingReload);
-      clearTimeout(app._thanksVoice);
-      clearTimeout(app._thanksActions);
-      clearInterval(app._thanksFade);
+      TourScope.cancel(app._endingTimer);
+      TourScope.cancel(app._endingReload);
+      TourScope.cancel(app._thanksVoice);
+      TourScope.cancel(app._thanksActions);
+      TourScope.cancel(app._thanksFade);
       cancelAnimationFrame(app._thanksFrame);
       const roll = document.getElementById('creditsRollContainer');
       if (roll) roll.onanimationend = null;
@@ -4902,8 +4905,8 @@
               // The prompt only applies to the tour open when the player requested a reset.
               if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
               resetProgressForNewGame();
-              setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
-              setTimeout(() => location.reload(), 1200);
+              TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
+              TourScope.later(() => location.reload(), 1200, 'page');
             });
           });
         }

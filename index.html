@@ -3141,7 +3141,7 @@
         } else if (mountId === 'dino') {
           // Ferocious Multi-Formant Jurassic Predator Roar + Heavy Earth Stomp!
           this.playVoiceOrBoost('dino');
-          setTimeout(() => this.playFootstep('dino', false, false, true), 420);
+          TourScope.later(() => this.playFootstep('dino', false, false, true), 420, 'run');
         }
       },
 
@@ -18101,8 +18101,8 @@
         SoundStudio.unlock();
         const el = document.getElementById('titleIntro');
         el.classList.remove('ti-gate');
-        setTimeout(() => this._identChime(), 120);
-        setTimeout(() => { if (this.stage === 1) this._toTitle(); }, 2700);
+        TourScope.later(() => this._identChime(), 120, 'page');
+        TourScope.later(() => { if (this.stage === 1) this._toTitle(); }, 2700, 'page');
       },
 
       _toTitle() {
@@ -18213,17 +18213,17 @@
         SoundStudio.unlock();
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.5, rate: 0.8 });
-        setTimeout(() => HQVoice.say('title', { prio: 2, cd: 0, maxDelay: 2500 }), 250);
+        TourScope.later(() => HQVoice.say('title', { prio: 2, cd: 0, maxDelay: 2500 }), 250, 'page');
         const el = document.getElementById('titleIntro');
         el.classList.add('ti-out');
         window.removeEventListener('keydown', this._go);
-        setTimeout(() => { el.classList.add('hidden'); }, 750);
+        TourScope.later(() => { el.classList.add('hidden'); }, 750, 'page');
         // The lobby panels fade in once the camera has landed, not in the middle of the swoop.
-        setTimeout(() => {
+        TourScope.later(() => {
           document.getElementById('globeLobbyUI').classList.remove('lobby-veiled');
           document.getElementById('globeLobbyUI').classList.add('lobby-reveal');
-        }, 1450);
-        setTimeout(() => { this.active = false; this.done = true; }, 1700);
+        }, 1450, 'page');
+        TourScope.later(() => { this.active = false; this.done = true; }, 1700, 'page');
       },
 
       update(rawDt) {
@@ -19091,25 +19091,58 @@
     // ticket when the work starts. A new run voids the run tickets and cancels
     // the run timers; a new tour voids everything and also runs the resets that
     // modules registered for state that lives for one tour only (onReset).
-    // In anything that touches a run or a tour, use TourScope.later instead of a
-    // bare setTimeout and TourScope.bind for a promise callback, so a late
-    // callback can never act on a newer tour or run.
+    // ALL delayed work goes through TourScope and declares how long it may live:
+    //   'run'   ends with the run (dive, retry, flight on, back to the globe)
+    //   'tour'  ends with the tour (New Game, New Tour+, a newer tour from the cloud)
+    //   'page'  lives as long as the page (title screen, toasts, reload timers)
+    // later() replaces setTimeout, every() replaces setInterval, bind() wraps a
+    // promise callback, cancel() clears any of them. Every callback also passes
+    // Gate.callback(). A test allows no bare setTimeout/setInterval anywhere
+    // else (only network-abort deadlines and Promise.race timeouts).
     // -------------------------------------------------------------------------
     const TourScope = {
       tour: 0, run: 0, _timers: new Map(), _resets: [], _runResets: [], _runEffects: new Map(),
       _tourId() { return typeof currentTourId === 'function' ? currentTourId() : 0; },
-      ticket(scope = 'tour') { return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() }; },
+      ticket(scope = 'tour') {
+        if (scope === 'page') return { page: true };
+        return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() };
+      },
       valid(t) {
-        return !!t && t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
+        if (!t) return false;
+        if (t.page) return Gate.callback();
+        return t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
           && Gate.callback();
       },
+      _scope(scope) {
+        if (scope !== 'run' && scope !== 'tour' && scope !== 'page') throw new Error('TourScope: scope must be run, tour or page');
+        return scope;
+      },
       later(fn, ms, scope = 'tour') {
-        const t = this.ticket(scope);
+        const t = this.ticket(this._scope(scope));
         const h = setTimeout(() => { this._timers.delete(h); if (this.valid(t)) fn(); }, ms);
         this._timers.set(h, scope);
         return h;
       },
-      cancel(h) { if (h) { clearTimeout(h); this._timers.delete(h); } },
+      // A repeating timer with a lifetime (in place of setInterval). It stops itself once its
+      // scope has ended, or when cancelled, also from inside its own callback.
+      every(fn, ms, scope = 'tour') {
+        const t = this.ticket(this._scope(scope));
+        const handle = { id: null, dead: false };
+        const step = () => {
+          this._timers.delete(handle);
+          if (handle.dead || !this.valid(t)) return;
+          fn();
+          if (handle.dead) return;
+          handle.id = setTimeout(step, ms); this._timers.set(handle, scope);
+        };
+        handle.id = setTimeout(step, ms); this._timers.set(handle, scope);
+        return handle;
+      },
+      cancel(h) {
+        if (h == null) return;
+        if (typeof h === 'object' && 'dead' in h) { h.dead = true; clearTimeout(h.id); } else clearTimeout(h);
+        this._timers.delete(h);
+      },
       bind(fn, scope = 'tour') { const t = this.ticket(scope); return (...args) => (this.valid(t) ? fn(...args) : undefined); },
       // A visible run-owned effect has both an expiry and an immediate release.
       // Key by the actual element/resource, so refreshing or sharing a HUD
@@ -19141,8 +19174,9 @@
         }
         this._runResets.forEach(fn => { try { fn(all); } catch (e) { console.warn('[TourScope] run reset failed', e); } });
       },
+      // A run boundary ends 'run' work; a tour boundary ends 'run' and 'tour' work. 'page' work stays.
       _cancel(all) {
-        for (const [h, scope] of this._timers) if (all || scope === 'run') { clearTimeout(h); this._timers.delete(h); }
+        for (const [h, scope] of this._timers) if (scope === 'run' || (all && scope === 'tour')) this.cancel(h);
       },
       // A run is started or left (dive, retry, flight on, back to the globe).
       newRun() { this.run++; this._cancel(false); this._releaseRun(false); },
@@ -19311,7 +19345,7 @@
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame(cRun);
           // a run started in the old tour ends here, uncounted
-          if (typeof abandonStaleRun === 'function') setTimeout(() => abandonStaleRun(), 0);
+          if (typeof abandonStaleRun === 'function') TourScope.later(() => abandonStaleRun(), 0, 'page');
         }
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
@@ -19494,7 +19528,7 @@
         if (!el) return;
         el.textContent = msg;
         el.classList.remove('hidden', 'cloud-toast-run'); void el.offsetWidth; el.classList.add('cloud-toast-run');
-        clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.add('hidden'), 3600);
+        TourScope.cancel(this._tt); this._tt = TourScope.later(() => el.classList.add('hidden'), 3600, 'page');
       },
 
       _ui() {
@@ -22621,7 +22655,7 @@
       cancel() {
         if (!this.active) return;
         this.active = false; this.done = null;
-        clearTimeout(this._timer); this._stopVoice();
+        TourScope.cancel(this._timer); this._stopVoice();
         const el = document.getElementById('storyPlayer');
         if (el) el.classList.add('hidden');
       },
@@ -22684,17 +22718,17 @@
 
       // Voice if the clip exists; the panel moves on by itself when the line is over.
       _voice(p) {
-        clearTimeout(this._timer);
+        TourScope.cancel(this._timer);
         this._stopVoice();
         const request = this._voiceRequest;
         const key = `story_${p.id}`;
         const clip = HQVoice.manifest && HQVoice.manifest[key] && HQVoice.manifest[key][0];
         const readMs = Math.max(3200, (app.lang === 'en' ? p.en : p.ko).length * 110);
         const wait = clip ? (clip.dur * 1000 + 1300) : readMs;
-        this._timer = setTimeout(() => this.next(), wait);
+        this._timer = TourScope.later(() => this.next(), wait, 'run');
         if (!clip || SoundStudio.muted || !SoundStudio.sfxOn) return;
         SoundStudio.unlock();
-        HQVoice._load(`${key}_0`).then((buf) => {
+        HQVoice._load(`${key}_0`).then(TourScope.bind((buf) => {
           if (!buf || request !== this._voiceRequest || !this.active || STORY_SCENES[this.scene][this.idx] !== p || SoundStudio.muted || !SoundStudio.sfxOn || !SoundStudio.ctx) return;
           const ctx = SoundStudio.ctx, s = ctx.createBufferSource(); s.buffer = buf;
           const g = ctx.createGain(); g.gain.value = 1.1;
@@ -22702,7 +22736,7 @@
           s.start(ctx.currentTime + 0.05);
           this._src = s;
           SoundStudio.duckMusic && SoundStudio.duckMusic(0.4, buf.duration + 0.3);
-        });
+        }, 'run'));
       },
       _stopVoice() { ++this._voiceRequest; if (this._src) { try { this._src.stop(); } catch (e) {} this._src = null; } },
 
@@ -22718,7 +22752,7 @@
         if (CloudSave.staleTab()) { this.cancel(); return; }
         this.active = false;
         this._mark(this.scene);   // seen once it ends or is skipped; closing the game half-way shows it again
-        clearTimeout(this._timer); this._stopVoice();
+        TourScope.cancel(this._timer); this._stopVoice();
         const el = document.getElementById('storyPlayer');
         if (el) el.classList.add('hidden');
         const cb = this.done; this.done = null;
@@ -26181,8 +26215,8 @@
       },
       reset() {
         TourScope.cancel(this._pending); this._pending = null;
-        if (this._typer != null) clearInterval(this._typer);
-        clearTimeout(this._hide);
+        TourScope.cancel(this._typer); this._typer = null;
+        TourScope.cancel(this._hide);
         const el = document.getElementById('radioLine'); if (el) el.classList.remove('on');
         this.queue = []; this._save();
       },
@@ -26236,11 +26270,11 @@
         void el.offsetWidth; el.classList.add('on');
         const t = el.querySelector('.rl-text');
         let i = 0;
-        clearInterval(this._typer);
-        this._typer = setInterval(() => { i++; t.textContent = text.slice(0, i); if (i >= text.length) clearInterval(this._typer); }, titan ? 55 : 32);
+        TourScope.cancel(this._typer);
+        this._typer = TourScope.every(() => { i++; t.textContent = text.slice(0, i); if (i >= text.length) TourScope.cancel(this._typer); }, titan ? 55 : 32, 'tour');
         if (typeof SfxBank !== 'undefined') SfxBank.play(titan ? 'lowboom_1' : 'forcefield_0', { gain: titan ? 0.35 : 0.15, rate: titan ? 0.55 : 2.4 });
-        clearTimeout(this._hide);
-        this._hide = setTimeout(() => el.classList.remove('on'), 4200 + text.length * (titan ? 60 : 40));
+        TourScope.cancel(this._hide);
+        this._hide = TourScope.later(() => el.classList.remove('on'), 4200 + text.length * (titan ? 60 : 40), 'tour');
       }
     };
     // =====================================================================================
@@ -26879,7 +26913,7 @@
         let skip = document.getElementById('freezeCineSkip');
         if (!skip) { skip = document.createElement('div'); skip.id = 'freezeCineSkip'; document.body.appendChild(skip); }
         skip.classList.remove('hidden');
-        skip.onpointerdown = (e) => { e.preventDefault(); this.finish(); };
+        skip.onpointerdown = Gate.onInput((e) => { e.preventDefault(); this.finish(); });
         this._flakes(true);
         this._sound();
       },
@@ -26993,7 +27027,7 @@
       _t: [], _generation: 0,
       cancel() {
         this._generation++;
-        this._t.forEach(clearTimeout); this._t = [];
+        this._t.forEach(h => TourScope.cancel(h)); this._t = [];
         const el = document.getElementById('journeyRecap'); if (el) el.classList.add('hidden');
       },
       fmtTime(sec) { const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return app.lang === 'en' ? `${m} min ${s} s` : `${m}분 ${s}초`; },
@@ -27029,15 +27063,15 @@
           + `<button type="button" class="jr-go gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'CONTINUE ▶' : '계속 ▶'}</button></div>`;
         el.classList.remove('hidden', 'on');
         void el.offsetWidth; el.classList.add('on');
-        this._t.forEach(clearTimeout); this._t = [];
+        this._t.forEach(h => TourScope.cancel(h)); this._t = [];
         const flags = el.querySelectorAll('.jr-flag');
-        flags.forEach((f, i) => this._t.push(setTimeout(() => f.classList.add('on'), 500 + i * 70)));
+        flags.forEach((f, i) => this._t.push(TourScope.later(() => f.classList.add('on'), 500 + i * 70, 'run')));
         const after = 500 + flags.length * 70;
-        this._t.push(setTimeout(() => el.classList.add('s2'), after + 300));
-        this._t.push(setTimeout(() => el.classList.add('s3'), after + 1500));
+        this._t.push(TourScope.later(() => el.classList.add('s2'), after + 300, 'run'));
+        this._t.push(TourScope.later(() => el.classList.add('s3'), after + 1500, 'run'));
         const go = () => { if (generation !== this._generation) return; this.cancel(); next && next(); };
-        el.querySelector('.jr-go').addEventListener('click', go);
-        this._t.push(setTimeout(go, after + 16000));
+        el.querySelector('.jr-go').addEventListener('click', Gate.onInput(go));
+        this._t.push(TourScope.later(go, after + 16000, 'run'));
       }
     };
 
@@ -27065,7 +27099,7 @@
           el = document.createElement('div'); el.id = 'endingTour';
           el.innerHTML = '<div class="et-veil"><div class="et-city"></div><div class="et-cap"></div></div><div class="et-tag"><b></b><span></span></div><button type="button" class="et-skip gold-btn rounded-2xl px-4 py-1.5 font-arcade text-xs"></button>';
           document.body.appendChild(el);
-          el.querySelector('.et-skip').addEventListener('click', () => this.finish());
+          el.querySelector('.et-skip').addEventListener('click', Gate.onInput(() => this.finish()));
         }
         el.querySelector('.et-skip').textContent = app.lang === 'en' ? 'SKIP ▶▶' : '건너뛰기 ▶▶';
         return el;
@@ -27142,14 +27176,14 @@
         // A joyride down the city's streets: the ride follows the road, the camera runs alongside.
         this.path = this._route(); this.s = 0; this.v = 10; this.hop = 0; this.hopT = 1.6; this.camP = null; this.t = 0;
         const wait = Math.max(0, 1900 - (performance.now() - t0));   // the name stays readable even when the build is quick
-        setTimeout(() => { if (valid()) { this.phase = 'shot'; el.classList.remove('dark'); el.classList.add('shot'); } }, wait);
+        TourScope.later(() => { if (valid()) { this.phase = 'shot'; el.classList.remove('dark'); el.classList.add('shot'); } }, wait, 'run');
       },
       // Plays a recorded takedown over the tour. Resolves true when it played (and moved on),
       // false when the video would not start, so the staged shot can take over.
       _validStop(my) {
-        const generation = this._generation, tour = currentTourId();
+        const generation = this._generation, ticket = TourScope.ticket('run');
         return () => this.active && generation === this._generation && my === this.i
-          && tour === currentTourId() && CloudSave._localNewGame() <= tour;
+          && TourScope.valid(ticket) && CloudSave._localNewGame() <= ticket.id;
       },
       _playClip(clip, el, my, t0, valid = this._validStop(my)) {
         return new Promise((resolve) => {
@@ -27161,7 +27195,7 @@
           const clean = () => {
             if (cleaned) return;
             cleaned = true;
-            for (const timer of [fail, reveal, cap, advance]) clearTimeout(timer);
+            for (const timer of [fail, reveal, cap, advance]) TourScope.cancel(timer);
             if (this._cancelClip === cancel) this._cancelClip = null;
             v.onplaying = v.onended = v.onerror = null;
             try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
@@ -27171,25 +27205,25 @@
           this._cancelClip = cancel;
           const done = () => {
             if (over) return; over = true;
-            clearTimeout(cap); clearTimeout(fail); clearTimeout(reveal);
+            TourScope.cancel(cap); TourScope.cancel(fail); TourScope.cancel(reveal);
             if (!valid()) { clean(); return; }
             this.phase = 'out'; el.classList.add('dark'); el.classList.remove('shot');
-            advance = setTimeout(() => { clean(); if (valid()) this._go(); }, 800);
+            advance = TourScope.later(() => { clean(); if (valid()) this._go(); }, 800, 'run');
           };
-          fail = setTimeout(() => { if (!started) cancel(); }, 3000);
+          fail = TourScope.later(() => { if (!started) cancel(); }, 3000, 'run');
           v.onplaying = () => {
             if (started || over) return;
             if (!valid()) { cancel(); return; }
-            started = true; clearTimeout(fail);
+            started = true; TourScope.cancel(fail);
             const wait = Math.max(0, 1900 - (performance.now() - t0));
             v.pause();
-            reveal = setTimeout(() => {
+            reveal = TourScope.later(() => {
               if (over) return;
               if (!valid()) { cancel(); return; }
               this.phase = 'clip'; v.classList.add('on'); el.classList.remove('dark'); el.classList.add('shot');
               v.playbackRate = 0.85; v.play().catch(() => {});
-              cap = setTimeout(done, 9000);
-            }, wait);
+              cap = TourScope.later(done, 9000, 'run');
+            }, wait, 'run');
             resolve(true);
           };
           v.onended = done;
@@ -27286,7 +27320,7 @@
           this.phase = 'out';
           this._el().classList.add('dark'); this._el().classList.remove('shot');
           const valid = this._validStop(this.i);
-          setTimeout(() => { if (valid()) this._go(); }, 800);
+          TourScope.later(() => { if (valid()) this._go(); }, 800, 'run');
         }
         return true;
       },
@@ -27309,8 +27343,8 @@
         const generation = this._generation;
         const el = this._el(); el.classList.add('dark');
         const n = this.next; this.next = null;
-        setTimeout(() => { if (generation === this._generation) { el.classList.add('hidden'); el.classList.remove('dark', 'shot'); } }, 900);
-        setTimeout(() => { if (generation === this._generation && n) n(); }, 500);
+        TourScope.later(() => { if (generation === this._generation) { el.classList.add('hidden'); el.classList.remove('dark', 'shot'); } }, 900, 'run');
+        TourScope.later(() => { if (generation === this._generation && n) n(); }, 500, 'run');
       }
     };
 
@@ -27381,7 +27415,7 @@
       _release(capture) {
         if (capture.closed) return false;
         capture.closed = true;
-        clearTimeout(capture.timer);
+        TourScope.cancel(capture.timer);
         if (this._capture === capture) { this._capture = null; this.rec = null; }
         try { capture.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
         return true;
@@ -27403,13 +27437,13 @@
           rec.onerror = () => { this._release(capture); capture.chunks = []; };
           this._capture = capture; this.rec = rec;
           rec.start();
-          capture.timer = setTimeout(() => { if (this._capture === capture) this.stop(); }, 6000);
+          capture.timer = TourScope.later(() => { if (this._capture === capture) this.stop(); }, 6000, 'page');   // a recorder is always stopped
         } catch (e) { if (capture) this._release(capture); }
       },
       stop() {
         const capture = this._capture;
         if (!capture) return;
-        clearTimeout(capture.timer);
+        TourScope.cancel(capture.timer);
         const r = capture.rec; this._capture = null; this.rec = null;
         if (r && r.state !== 'inactive') {
           try { r.stop(); } catch (e) { this._release(capture); }
@@ -27599,7 +27633,7 @@
       _next() {
         // The ending's story and joyride are not covered: trophies wait for the journey recap.
         if ((this._queue || []).length && (app.mode === 'endingStory' || app.mode === 'endingTour' || (typeof Story !== 'undefined' && Story.active))) {
-          this._showing = true; clearTimeout(this._holdT); this._holdT = setTimeout(() => this._next(), 600); return;
+          this._showing = true; TourScope.cancel(this._holdT); this._holdT = TourScope.later(() => this._next(), 600, 'page'); return;
         }
         const t = (this._queue || []).shift();
         let el = document.getElementById('trophyToast');
@@ -27610,7 +27644,7 @@
         el.innerHTML = `<span class="tt-icon">${t.icon}</span><span class="tt-txt"><b>${en ? 'TROPHY' : '업적 달성'}</b>${en ? t.en : t.ko}</span>`;
         el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
         if (typeof SfxBank !== 'undefined') SfxBank.play('coin_0', { gain: 0.3, rate: 1.25 });
-        setTimeout(() => { el.classList.remove('on'); setTimeout(() => this._next(), 450); }, 3200);
+        TourScope.later(() => { el.classList.remove('on'); TourScope.later(() => this._next(), 450, 'page'); }, 3200, 'page');
       },
 
       // At start-up: progress from before trophies existed earns them, without a burst of pop-ups.
@@ -28091,9 +28125,9 @@
       app.finalJustWon = false; app.pendingWinPoster = null; app.justCompletedAllRegions = false;
       const sfm = document.getElementById('stageFinishModal'); if (sfm) sfm.classList.add('hidden');
       returnToEarthGlobe();
-      setTimeout(() => CloudSave._toast(app.lang === 'en'
+      TourScope.later(() => CloudSave._toast(app.lang === 'en'
         ? '🌏 A new world tour was started on another device. This run was not counted.'
-        : '🌏 다른 기기에서 새 세계 일주를 시작해서 이번 판은 기록되지 않았어요.'), 600);
+        : '🌏 다른 기기에서 새 세계 일주를 시작해서 이번 판은 기록되지 않았어요.'), 600, 'page');
     }
 
     // ---------------------------------------------------------------------------------------
@@ -28106,6 +28140,9 @@
     // ---------------------------------------------------------------------------------------
     const RUN_RELEASES = [
       ['DrivingInput', () => DrivingInput.reset()],
+      ['Story', () => Story.cancel()],
+      ['EndingTour', () => EndingTour.cancel()],
+      ['JourneyRecap', () => JourneyRecap.cancel()],
       ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
       ['SoundStudio', (all) => SoundStudio.stopRunVoice(all)],
       ['SfxBank', () => SfxBank.cancel()],
@@ -29013,10 +29050,10 @@
       document.getElementById('grandEndingCreditsModal').classList.remove('hidden');
       // The roll plays once; then a thank-you card lingers and the game returns to its title screen.
       if (roll) {
-        clearTimeout(app._endingTimer);
+        TourScope.cancel(app._endingTimer);
         const onEnd = () => { roll.onanimationend = null; showEndingThanks(); };
         roll.onanimationend = onEnd;
-        app._endingTimer = setTimeout(onEnd, 36000);
+        app._endingTimer = TourScope.later(onEnd, 36000, 'page');
       }
       SoundStudio.switchBgmMode('ending');
       SoundStudio.playMissionCompleteTrill();
@@ -29036,7 +29073,7 @@
     function showEndingThanks() {
       if (app.mode !== 'endingCredits') return;
       if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
-      clearTimeout(app._endingTimer);
+      TourScope.cancel(app._endingTimer);
       const en = app.lang === 'en';
       let el = document.getElementById('endingThanks');
       if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
@@ -29055,47 +29092,47 @@
         btn.addEventListener('click', () => {
           if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
           if (CloudSave.staleTab()) return;
-          clearTimeout(app._endingReload);
+          TourScope.cancel(app._endingReload);
           if (!armed || performance.now() - armed > 5000) {
             armed = performance.now();
             btn.textContent = sure;
-            setTimeout(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; btn.textContent = label; } }, 5000);
+            TourScope.later(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; btn.textContent = label; } }, 5000, 'page');
             return;
           }
           armed = 0;
           try { act(); } catch (e) {}
-          setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
-          setTimeout(() => location.reload(), 1200);
+          TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
+          TourScope.later(() => location.reload(), 1200, 'page');
         });
       };
       twoTap(el.querySelector('#endNewBtn'), en ? 'NEW WORLD TOUR' : '새로운 세계 일주', en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터', () => resetProgressForNewGame());
       twoTap(el.querySelector('#endPlusBtn'), en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)', en ? 'Tap again: cities start over' : '한 번 더 누르면 도시만 처음부터', () => startNewTourPlus());
       const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', () => exitGame());
       app._thanksFrame = requestAnimationFrame(() => el.classList.add('on'));
-      app._thanksVoice = setTimeout(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200);
+      app._thanksVoice = TourScope.later(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200, 'page');
       // Fade the ending music out under the card, then go back to the very first screen.
       const au = SoundStudio.endingAudioEl;
       if (au) {
         let v = au.volume;
-        app._thanksFade = setInterval(() => {
+        app._thanksFade = TourScope.every(() => {
           v = Math.max(0, v - 0.02); au.volume = v;
-          if (v <= 0) clearInterval(app._thanksFade);
-        }, 120);
+          if (v <= 0) TourScope.cancel(app._thanksFade);
+        }, 120, 'page');
       }
       try { savePbRecords(); } catch (e) {}
       // Watching the credits never resets anything: the tour's progress stays, and a new tour is
       // the player's own choice on this card (or in the options).
-      setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500);
-      app._thanksActions = setTimeout(() => el.classList.add('actions'), 3500);
-      app._endingReload = setTimeout(() => { location.reload(); }, 45000);
+      TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500, 'page');
+      app._thanksActions = TourScope.later(() => el.classList.add('actions'), 3500, 'page');
+      app._endingReload = TourScope.later(() => { location.reload(); }, 45000, 'page');
     }
 
     function closeGrandEndingCreditsModal() {
-      clearTimeout(app._endingTimer);
-      clearTimeout(app._endingReload);
-      clearTimeout(app._thanksVoice);
-      clearTimeout(app._thanksActions);
-      clearInterval(app._thanksFade);
+      TourScope.cancel(app._endingTimer);
+      TourScope.cancel(app._endingReload);
+      TourScope.cancel(app._thanksVoice);
+      TourScope.cancel(app._thanksActions);
+      TourScope.cancel(app._thanksFade);
       cancelAnimationFrame(app._thanksFrame);
       const roll = document.getElementById('creditsRollContainer');
       if (roll) roll.onanimationend = null;
@@ -32807,8 +32844,8 @@
               // The prompt only applies to the tour open when the player requested a reset.
               if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
               resetProgressForNewGame();
-              setTimeout(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300);
-              setTimeout(() => location.reload(), 1200);
+              TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
+              TourScope.later(() => location.reload(), 1200, 'page');
             });
           });
         }

@@ -1844,26 +1844,57 @@ test('TourScope.cancel stops a timer and forgets it', async () => {
   assert.equal(d.run('TourScope._timers.size'), 0);
 });
 
-// A ratchet over every source file: new delayed work must go through TourScope
-// (later / bind) so it cannot outlive its tour or run. Timers that exist today
-// (mostly purely visual) are counted here; the counts may go down, never up, and
-// a file not listed may have none.
-test('no source file adds a bare setTimeout or .then (use TourScope.later / TourScope.bind)', () => {
-  const limits = {
-    '02_wasm_and_audio': [1, 2], '02b_sfx_bank': [0, 4], '03_textures_globe_mascots': [1, 4], '03l_landmark_models': [2, 0],
-    '03m_city_kit': [1, 2], '05_openworld_signs_agents_items': [1, 0], '05e_player_systems': [0, 0],
-    '05f_live_atmosphere_and_transit': [0, 1], '05g_flow_voice_tension': [6, 5], '05h_cloud_save': [4, 0],
-    '05i_special_stages': [0, 0], '05k_first_run': [0, 0], '05n_story_player': [1, 1], '05o_grand_prix': [0, 1],
-    '05q_final_duel': [0, 0], '05r_tour_story': [1, 0], '05z_passport': [3, 0], '05zc_campaign': [15, 0],
-    '06_live_api_gameloop_bootstrap': [13, 0]
+// Every delayed callback declares its lifetime. There is no bare setTimeout or setInterval
+// anywhere: delayed work goes through TourScope.later / TourScope.every with 'run', 'tour' or
+// 'page' (and TourScope.cancel), so a run, a tour or a lost tab ends it, and Gate admits it. The
+// only exceptions are TourScope itself, network-abort deadlines (ctrl.abort) and Promise.race
+// timeouts. Promise callbacks keep a per-file ratchet: wrap new ones in TourScope.bind.
+test('every delayed callback declares its lifetime (no bare setTimeout / setInterval)', () => {
+  const thenLimits = {
+    '02_wasm_and_audio': 2, '02b_sfx_bank': 4, '03_textures_globe_mascots': 4, '03m_city_kit': 2,
+    '05f_live_atmosphere_and_transit': 1, '05g_flow_voice_tension': 5, '05n_story_player': 1, '05o_grand_prix': 1
   };
   const dir = path.resolve(__dirname, '../../src');
   for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
-    const file = name.slice(0, -3), code = src(file), [timers, thens] = limits[file] || [0, 0];
-    const t = (code.match(/(?<![.\w])setTimeout\(/g) || []).length, p = (code.match(/\.then\(/g) || []).length;
-    assert.ok(t <= timers, `${file}: ${t} bare setTimeout calls (limit ${timers}). Use TourScope.later(fn, ms, 'run' | 'tour').`);
-    assert.ok(p <= thens, `${file}: ${p} .then calls (limit ${thens}). Wrap the callback in TourScope.bind(fn, 'run' | 'tour').`);
+    const file = name.slice(0, -3);
+    let code = src(file);
+    const ts = code.indexOf('const TourScope = {');
+    if (ts >= 0) code = code.slice(0, ts) + code.slice(code.indexOf('\n    };', ts));
+    code = code
+      .replace(/setTimeout\(\(\) => ctrl\.abort\(\), \d+\)/g, '')            // network-abort deadline
+      .replace(/finally \{ clearTimeout\(timer\); \}/g, '')                      // ... and its cleanup
+      .replace(/new Promise\(\(?\w*,?\s*\w*\)? => (\{\s*)?\w*\s*=?\s*setTimeout\(/g, '')   // Promise.race timeout
+      .replace(/new Promise\(\(_, rej\) => setTimeout\(/g, '');
+    const m = code.match(/(?<![.\w])(setTimeout|setInterval|clearTimeout|clearInterval)\(/);
+    if (m) {
+      const i = code.indexOf(m[0]);
+      assert.fail(`${file}: bare ${m[1]} near "${code.slice(Math.max(0, i - 60), i + 60).replace(/\s+/g, ' ')}". Use TourScope.later / every (fn, ms, 'run' | 'tour' | 'page') and TourScope.cancel.`);
+    }
+    const p = (src(file).match(/\.then\(/g) || []).length, limit = thenLimits[file] || 0;
+    assert.ok(p <= limit, `${file}: ${p} .then calls (limit ${limit}). Wrap the callback in TourScope.bind(fn, 'run' | 'tour').`);
   }
+});
+
+// Lifetimes behave as declared.
+test('run, tour and page timers end exactly at their own boundaries', async () => {
+  const d = device({});
+  d.run(`app.fired = [];
+    for (const scope of ['run', 'tour', 'page']) TourScope.later(() => app.fired.push('A-' + scope), 5, scope);
+    TourScope.newRun();
+    for (const scope of ['run', 'tour', 'page']) TourScope.later(() => app.fired.push('B-' + scope), 5, scope);
+    resetProgressForNewGame();`);
+  await new Promise(r => setTimeout(r, 30));
+  // The new run ended A-run; the new tour ended A-tour, B-run and B-tour. Page timers stay.
+  assert.deepEqual([...d.app.fired].sort(), ['A-page', 'B-page']);
+  d.run(`app.ticks = 0; app.iv = TourScope.every(() => { app.ticks++; }, 2, 'run');`);
+  await new Promise(r => setTimeout(r, 15));
+  d.run('TourScope.newRun(); app.after = app.ticks;');
+  await new Promise(r => setTimeout(r, 15));
+  assert.ok(d.app.ticks > 0 && d.app.ticks === d.app.after, 'an interval stops at its boundary');
+  d.run(`app.fired = []; TourScope.later(() => app.fired.push('C-tour'), 5, 'tour'); TourScope.newRun();`);
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual([...d.app.fired], ['C-tour'], 'a tour timer outlives a run boundary');
+  assert.throws(() => d.run("TourScope.later(() => {}, 1, 'forever')"), /scope must be run, tour or page/);
 });
 
 // Every module that holds state with reset/stop/cancel/cleanup/abort/clear/hide methods must say
@@ -1872,8 +1903,8 @@ test('no source file adds a bare setTimeout or .then (use TourScope.later / Tour
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
   const RUN = ['DrivingInput', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
-    'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents'];
-  const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine'];
+    'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents', 'Story', 'EndingTour', 'JourneyRecap'];
+  const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine']; // Story's seen map is tour-scoped too.
   const SELF = {
     TourScope: 'the lifecycle mechanism itself',
     GfxTrouble: 'device graphics state, not game state',
@@ -1897,8 +1928,6 @@ test('every stateful module has a declared lifecycle', () => {
     RingRush: 'cleaned up by BonusRunner.finish / abort',
     BonusEscape: 'cleaned up by BonusRunner.finish / abort',
     PaceBook: 'stopped with each run by the game loop',
-    JourneyRecap: 'ending only; cancelled by the ending flow',
-    EndingTour: 'ending only; cancelled by the ending flow and a new tour'
   };
   const files = fs.readdirSync(path.resolve(__dirname, '../../src')).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3));
   const all = files.map(src).join('\n');
@@ -2073,4 +2102,39 @@ test('every window-level press listener is admitted by Gate', () => {
       assert.match(definitions.at(-1)[1], /^Gate\.onInput\(/, `${name}: the ${type} listener ${id} must be created with Gate.onInput`);
     }
   }
+});
+
+// The narrative UI may persist its seen flags for the tour, but its delayed
+// presentation and continuation are scene resources. Keep all entrances using
+// the shared admission and cancellation mechanisms.
+test('narrative callback and skip doors use TourScope and Gate', () => {
+  const story = src('05n_story_player'), campaign = src('05zc_campaign');
+  const voice = section(story, '      _voice(p)', '      _stopVoice()');
+  const recap = section(campaign, 'const JourneyRecap =', 'const EndingTour =');
+  const ending = section(campaign, 'const EndingTour =', 'const WinClips =');
+  const freeze = section(campaign, 'const FreezeCine =', 'const JourneyRecap =');
+  assert.match(voice, /TourScope\.later\(\(\) => this\.next\(\), wait, 'run'\)/);
+  assert.match(voice, /\.then\(TourScope\.bind\(/);
+  assert.doesNotMatch(recap, /\bsetTimeout\(/);
+  assert.match(recap, /addEventListener\('click', Gate\.onInput\(go\)\)/);
+  assert.match(ending, /TourScope\.valid\(ticket\)/);
+  assert.match(ending, /addEventListener\('click', Gate\.onInput\(/);
+  assert.match(freeze, /skip\.onpointerdown = Gate\.onInput\(/);
+});
+
+// A browser QA script that sets a game field the game no longer has still
+// passes its own setup step and then checks nothing (passport.py kept setting
+// app.stageStartMs after RunClock replaced it, and its pace checks quietly
+// went red). Every app field a QA script writes must exist in the game.
+test('QA scripts only write app fields the game still has', () => {
+  const game = fs.readdirSync(path.resolve(__dirname, '../../src')).filter(f => f.endsWith('.js'))
+    .map(f => fs.readFileSync(path.resolve(__dirname, '../../src', f), 'utf8')).join('\n');
+  const known = name => new RegExp('\\bapp\\.' + name + '\\b').test(game)
+    || new RegExp('(^|[\\s{,])' + name + '\\s*:', 'm').test(game);
+  const stale = [];
+  for (const f of fs.readdirSync(__dirname).filter(f => f.endsWith('.py'))) {
+    const text = fs.readFileSync(path.join(__dirname, f), 'utf8');
+    for (const m of text.matchAll(/\bapp\.(\w+)\s*=(?!=)/g)) if (!known(m[1])) stale.push(f + ': app.' + m[1]);
+  }
+  assert.deepEqual([...new Set(stale)], []);
 });
