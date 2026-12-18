@@ -3083,7 +3083,7 @@
       requestAnimationFrame(tick);
       // Do not tick physics, timers or the renderer while the WebGL context is lost,
       // or once a newer tab has taken over the game on this device.
-      if (GfxTrouble.lost || (typeof TabLock !== 'undefined' && TabLock.inactive)) return;
+      if (GfxTrouble.lost || (typeof TabLock !== 'undefined' && !TabLock.check())) return;
       if (typeof RunEnd !== 'undefined') RunEnd.tick();
       PerfHUD.beginTick(nowMs);
       // A RAF timestamp may precede performance.now() recorded by a resume handler.
@@ -4620,6 +4620,7 @@
       if (TabLock.inactive) return;   // a standby tab never boots the game (see TabLock)
       TabLock.start();   // the newest tab owns the save; older tabs go to standby (see 05h)
       await initWasmKernel();
+      if (!TabLock.check()) return;   // another tab may have claimed the game during initialization
       PhysicsArena.init();
       buildTextures();
       KayKitAssetVault.init();
