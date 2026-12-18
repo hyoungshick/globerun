@@ -2416,3 +2416,87 @@ test('scope cancellation does not consume a real current-run error or leak a lat
   await d.run('Promise.all([p,q])');
   assert.deepEqual([...d.app.result],['old-ended','current failure']);
 });
+
+// The ending is a run-owned scene, not a page-owned title-screen action.
+// A newer cloud tour invalidates it before the deferred stale-world cleanup
+// or next RAF. Even timers/events already queued must not affect the new tour.
+for (const boundary of ['newRun', 'newTour', 'olderCloud', 'equalCloud', 'newerCloud']) {
+  for (const phase of ['roll', 'thanks']) {
+    test('ending ' + phase + ' lifetime on ' + boundary, () => {
+      const d = endingDevice();
+      d.run(`
+        CloudSave._merge({newGameAt:100});
+        pending.clear();
+        let voiceCalls=0;
+        HQVoice.say=()=>voiceCalls++;
+        SoundStudio.endingAudioEl={volume:1};
+        openGrandEndingCreditsModal();
+        if ('${phase}' === 'thanks') showEndingThanks();
+        const oldRoll = nodes.creditsRollContainer.onanimationend;
+        const queued = [...pending.entries()];
+        const oldCard = nodes.endingThanks;
+      `);
+      if (boundary==='newRun'||boundary==='newTour') d.run('TourScope.'+boundary+'()');
+      else d.run('CloudSave._merge({newGameAt:'+({olderCloud:99,equalCloud:100,newerCloud:200}[boundary])+'})');
+      const stale = ['newRun','newTour','newerCloud'].includes(boundary);
+      if (stale) {
+        assert.ok(d.run("nodes.grandEndingCreditsModal.classList.contains('hidden')"), 'old credits are released at boundary, before deferred cleanup');
+        assert.equal(d.run('!!nodes.endingThanks'), false);
+      }
+      d.run(`
+        // Deliver the old queued callbacks before the deferred abandon callback.
+        if (oldRoll) oldRoll();
+        for (const [fn,ms] of queued) { if(ms!==36000) fn(); }
+      `);
+      if (stale) {
+        assert.equal(d.app.reloaded, undefined);
+        assert.equal(d.run('voiceCalls'), 0);
+        assert.equal(d.run('SoundStudio.endingAudioEl.volume'), 1);
+        assert.equal(d.run('!!nodes.endingThanks'), false);
+      } else if (phase==='thanks') {
+        assert.equal(d.app.reloaded, true, 'the same tour still performs its normal automatic return');
+        assert.equal(d.run('voiceCalls'), 1);
+      } else {
+        assert.equal(d.run('!!nodes.endingThanks'), true, 'the normal credits animation still opens thanks');
+      }
+    });
+  }
+}
+
+for (const ms of [1200, 3500, 45000]) {
+  test('queued ending thanks callback ' + ms + ' cannot act after a cloud reset', () => {
+    const d = endingDevice();
+    d.run(`
+      CloudSave._merge({newGameAt:100}); pending.clear();
+      let calls=0; HQVoice.say=()=>calls++;
+      openGrandEndingCreditsModal(); showEndingThanks();
+      const card=nodes.endingThanks;
+      const old=[...pending].find(([fn,delay])=>delay===${ms})[0];
+      CloudSave._merge({newGameAt:200});
+      old();
+    `);
+    assert.equal(d.app.reloaded,undefined);
+    assert.equal(d.run('calls'),0);
+    assert.equal(d.run("card.classList.contains('actions')"),false);
+  });
+}
+
+for (const button of ['#endNewBtn','#endPlusBtn']) {
+  test('confirmed ' + button + ' keeps the intentional page reload after ending release', () => {
+    const d = endingDevice();
+    d.run(`
+      CloudSave._merge({newGameAt:100}); pending.clear();
+      app.cityStars.seoul=3; savePbRecords();
+      openGrandEndingCreditsModal(); showEndingThanks();
+      const press=nodes.endingThanks.querySelector('${button}').click;
+      press(); press();
+    `);
+    assert.ok(d.cloud.newGameAt>100);
+    assert.equal(d.run('!!nodes.endingThanks'),false);
+    assert.equal(d.run("nodes.grandEndingCreditsModal.classList.contains('hidden')"),true);
+    assert.equal(d.app.cityStars['carry-tour'],button==='#endPlusBtn'?3:undefined);
+    assert.equal(d.run('Array.from(pending.values()).filter(ms=>ms===1200).length'),1);
+    d.run('for (const [fn,ms] of [...pending]) if(ms===1200) fn()');
+    assert.equal(d.app.reloaded,true,'intentional reset reload is page-scoped');
+  });
+}
