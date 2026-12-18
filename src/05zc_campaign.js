@@ -331,7 +331,7 @@
         let skip = document.getElementById('freezeCineSkip');
         if (!skip) { skip = document.createElement('div'); skip.id = 'freezeCineSkip'; document.body.appendChild(skip); }
         skip.classList.remove('hidden');
-        skip.onpointerdown = (e) => { e.preventDefault(); this.finish(); };
+        skip.onpointerdown = Gate.onInput((e) => { e.preventDefault(); this.finish(); });
         this._flakes(true);
         this._sound();
       },
@@ -445,7 +445,7 @@
       _t: [], _generation: 0,
       cancel() {
         this._generation++;
-        this._t.forEach(clearTimeout); this._t = [];
+        this._t.forEach(h => TourScope.cancel(h)); this._t = [];
         const el = document.getElementById('journeyRecap'); if (el) el.classList.add('hidden');
       },
       fmtTime(sec) { const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return app.lang === 'en' ? `${m} min ${s} s` : `${m}분 ${s}초`; },
@@ -481,15 +481,15 @@
           + `<button type="button" class="jr-go gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'CONTINUE ▶' : '계속 ▶'}</button></div>`;
         el.classList.remove('hidden', 'on');
         void el.offsetWidth; el.classList.add('on');
-        this._t.forEach(clearTimeout); this._t = [];
+        this._t.forEach(h => TourScope.cancel(h)); this._t = [];
         const flags = el.querySelectorAll('.jr-flag');
-        flags.forEach((f, i) => this._t.push(setTimeout(() => f.classList.add('on'), 500 + i * 70)));
+        flags.forEach((f, i) => this._t.push(TourScope.later(() => f.classList.add('on'), 500 + i * 70, 'run')));
         const after = 500 + flags.length * 70;
-        this._t.push(setTimeout(() => el.classList.add('s2'), after + 300));
-        this._t.push(setTimeout(() => el.classList.add('s3'), after + 1500));
+        this._t.push(TourScope.later(() => el.classList.add('s2'), after + 300, 'run'));
+        this._t.push(TourScope.later(() => el.classList.add('s3'), after + 1500, 'run'));
         const go = () => { if (generation !== this._generation) return; this.cancel(); next && next(); };
-        el.querySelector('.jr-go').addEventListener('click', go);
-        this._t.push(setTimeout(go, after + 16000));
+        el.querySelector('.jr-go').addEventListener('click', Gate.onInput(go));
+        this._t.push(TourScope.later(go, after + 16000, 'run'));
       }
     };
 
@@ -517,7 +517,7 @@
           el = document.createElement('div'); el.id = 'endingTour';
           el.innerHTML = '<div class="et-veil"><div class="et-city"></div><div class="et-cap"></div></div><div class="et-tag"><b></b><span></span></div><button type="button" class="et-skip gold-btn rounded-2xl px-4 py-1.5 font-arcade text-xs"></button>';
           document.body.appendChild(el);
-          el.querySelector('.et-skip').addEventListener('click', () => this.finish());
+          el.querySelector('.et-skip').addEventListener('click', Gate.onInput(() => this.finish()));
         }
         el.querySelector('.et-skip').textContent = app.lang === 'en' ? 'SKIP ▶▶' : '건너뛰기 ▶▶';
         return el;
@@ -599,9 +599,9 @@
       // Plays a recorded takedown over the tour. Resolves true when it played (and moved on),
       // false when the video would not start, so the staged shot can take over.
       _validStop(my) {
-        const generation = this._generation, tour = currentTourId();
+        const generation = this._generation, ticket = TourScope.ticket('run');
         return () => this.active && generation === this._generation && my === this.i
-          && tour === currentTourId() && CloudSave._localNewGame() <= tour;
+          && TourScope.valid(ticket) && CloudSave._localNewGame() <= ticket.id;
       },
       _playClip(clip, el, my, t0, valid = this._validStop(my)) {
         return new Promise((resolve) => {
@@ -761,8 +761,8 @@
         const generation = this._generation;
         const el = this._el(); el.classList.add('dark');
         const n = this.next; this.next = null;
-        setTimeout(() => { if (generation === this._generation) { el.classList.add('hidden'); el.classList.remove('dark', 'shot'); } }, 900);
-        setTimeout(() => { if (generation === this._generation && n) n(); }, 500);
+        TourScope.later(() => { if (generation === this._generation) { el.classList.add('hidden'); el.classList.remove('dark', 'shot'); } }, 900, 'run');
+        TourScope.later(() => { if (generation === this._generation && n) n(); }, 500, 'run');
       }
     };
 

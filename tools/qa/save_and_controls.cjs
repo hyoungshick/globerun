@@ -1853,8 +1853,8 @@ test('no source file adds a bare setTimeout or .then (use TourScope.later / Tour
     '02_wasm_and_audio': [1, 2], '02b_sfx_bank': [0, 4], '03_textures_globe_mascots': [1, 4], '03l_landmark_models': [2, 0],
     '03m_city_kit': [1, 2], '05_openworld_signs_agents_items': [1, 0], '05e_player_systems': [0, 0],
     '05f_live_atmosphere_and_transit': [0, 1], '05g_flow_voice_tension': [6, 5], '05h_cloud_save': [4, 0],
-    '05i_special_stages': [0, 0], '05k_first_run': [0, 0], '05n_story_player': [1, 1], '05o_grand_prix': [0, 1],
-    '05q_final_duel': [0, 0], '05r_tour_story': [1, 0], '05z_passport': [3, 0], '05zc_campaign': [15, 0],
+    '05i_special_stages': [0, 0], '05k_first_run': [0, 0], '05n_story_player': [0, 1], '05o_grand_prix': [0, 1],
+    '05q_final_duel': [0, 0], '05r_tour_story': [1, 0], '05z_passport': [3, 0], '05zc_campaign': [9, 0],
     '06_live_api_gameloop_bootstrap': [13, 0]
   };
   const dir = path.resolve(__dirname, '../../src');
@@ -1872,8 +1872,8 @@ test('no source file adds a bare setTimeout or .then (use TourScope.later / Tour
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
   const RUN = ['DrivingInput', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
-    'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents'];
-  const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine'];
+    'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents', 'Story', 'EndingTour', 'JourneyRecap'];
+  const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine']; // Story's seen map is tour-scoped too.
   const SELF = {
     TourScope: 'the lifecycle mechanism itself',
     GfxTrouble: 'device graphics state, not game state',
@@ -1897,8 +1897,6 @@ test('every stateful module has a declared lifecycle', () => {
     RingRush: 'cleaned up by BonusRunner.finish / abort',
     BonusEscape: 'cleaned up by BonusRunner.finish / abort',
     PaceBook: 'stopped with each run by the game loop',
-    JourneyRecap: 'ending only; cancelled by the ending flow',
-    EndingTour: 'ending only; cancelled by the ending flow and a new tour'
   };
   const files = fs.readdirSync(path.resolve(__dirname, '../../src')).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3));
   const all = files.map(src).join('\n');
@@ -2073,4 +2071,22 @@ test('every window-level press listener is admitted by Gate', () => {
       assert.match(definitions.at(-1)[1], /^Gate\.onInput\(/, `${name}: the ${type} listener ${id} must be created with Gate.onInput`);
     }
   }
+});
+
+// The narrative UI may persist its seen flags for the tour, but its delayed
+// presentation and continuation are scene resources. Keep all entrances using
+// the shared admission and cancellation mechanisms.
+test('narrative callback and skip doors use TourScope and Gate', () => {
+  const story = src('05n_story_player'), campaign = src('05zc_campaign');
+  const voice = section(story, '      _voice(p)', '      _stopVoice()');
+  const recap = section(campaign, 'const JourneyRecap =', 'const EndingTour =');
+  const ending = section(campaign, 'const EndingTour =', 'const WinClips =');
+  const freeze = section(campaign, 'const FreezeCine =', 'const JourneyRecap =');
+  assert.match(voice, /TourScope\.later\(\(\) => this\.next\(\), wait, 'run'\)/);
+  assert.match(voice, /\.then\(TourScope\.bind\(/);
+  assert.doesNotMatch(recap, /\bsetTimeout\(/);
+  assert.match(recap, /addEventListener\('click', Gate\.onInput\(go\)\)/);
+  assert.match(ending, /TourScope\.valid\(ticket\)/);
+  assert.match(ending, /addEventListener\('click', Gate\.onInput\(/);
+  assert.match(freeze, /skip\.onpointerdown = Gate\.onInput\(/);
 });

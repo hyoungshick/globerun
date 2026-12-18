@@ -201,6 +201,9 @@
     // ---------------------------------------------------------------------------------------
     const RUN_RELEASES = [
       ['DrivingInput', () => DrivingInput.reset()],
+      ['Story', () => Story.cancel()],
+      ['EndingTour', () => EndingTour.cancel()],
+      ['JourneyRecap', () => JourneyRecap.cancel()],
       ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
       ['SoundStudio', (all) => SoundStudio.stopRunVoice(all)],
       ['SfxBank', () => SfxBank.cancel()],

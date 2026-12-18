@@ -2903,3 +2903,104 @@ test('story tap cannot advance a hidden story but a visible tap can',()=>{
   d.get('storyPlayer').fire('click',{target:{closest:()=>null}});
   assert.equal(d.run('Story.idx'),1);
 });
+
+// Narrative overlays are scene-owned, while their seen flags are tour-owned.
+// Exercise all scenes, not just the opening and the final-duel introduction.
+for (const scene of ['opening','rings','escape','escape_after','final','ending']) {
+  for (const boundary of ['newRun','newTour','same scope']) {
+    test('story '+scene+' timer/overlay on '+boundary, () => {
+      const d=setup(); runClock(d);
+      d.run('app.continues=0; SoundStudio.muted=true; Story.play("'+scene+'",()=>app.continues++)');
+      if(boundary!=='same scope') {
+        d.run('TourScope.'+boundary+'()');
+        assert.equal(d.run('Story.active'),false);
+        assert.ok(d.get('storyPlayer').classList.contains('hidden'));
+      }
+      d.run('advanceResourceClock(120000)');
+      assert.equal(d.app.continues,boundary==='same scope'?1:0);
+      assert.equal(d.run('Story.seen("'+scene+'")'),boundary==='same scope');
+    });
+  }
+}
+for (const boundary of ['newRun','newTour','takeover','same scope']) {
+  for (const state of ['pending','playing']) {
+    test('story voice '+state+' on '+boundary,async()=>{
+      const d=voiceFixture(); runClock(d);
+      if(boundary==='takeover') d.run('TabLock.start()');
+      d.run('Story.play("rings",silent)');
+      if(state==='playing'){d.run('resolveVoice(0,"old")');await voiceSettled();}
+      if(boundary==='takeover') {
+        // Simulate a newer claim without delivering the storage event first.
+        d.run('TabLock._raw.set(TabLock.KEY,JSON.stringify({id:"new-owner"}))');
+      } else if(boundary!=='same scope') d.run('TourScope.'+boundary+'()');
+      if(state==='pending'){d.run('resolveVoice(0,"old")');await voiceSettled();}
+      if(boundary==='takeover' && state==='playing') {
+        d.run('advanceResourceClock(2300)');
+        assert.equal(d.run('TabLock.inactive'),true);
+        assert.equal(d.run('Story.idx'),0);
+      }
+      if(state==='pending') assert.deepEqual(Array.from(d.run('played')),boundary==='same scope'?['old']:[]);
+      else if(boundary!=='same scope' && boundary!=='takeover') assert.deepEqual(Array.from(d.run('stopped')),['old']);
+    });
+  }
+}
+for (const scene of ['opening','rings','escape','escape_after','final','ending']) {
+  test('story '+scene+' cannot advance after an undelivered takeover',()=>{
+    const local=new Map(), a=setup(local); runClock(a);
+    a.run('TabLock.start(); SoundStudio.muted=true; app.continues=0; Story.play("'+scene+'",()=>app.continues++)');
+    const b=setup(local); b.run('TabLock.start()');
+    a.run('advanceResourceClock(120000)');
+    assert.equal(a.app.continues,0);
+    assert.equal(a.run('Story.seen("'+scene+'")'),false);
+    assert.equal(a.run('Story.idx'),0);
+    assert.equal(a.run('TabLock.inactive'),true);
+  });
+}
+for (const controller of ['JourneyRecap','EndingTour']) {
+  for(const boundary of ['newRun','newTour','takeover','same scope']) {
+    test(controller+' pending continuation on '+boundary,()=>{
+      const local=new Map(), d=endingFlowFixture(local); runClock(d);
+      if(boundary==='takeover')d.run('TabLock.start()');
+      d.run(controller+'.play(resumeEnding)');
+      if(controller==='EndingTour')d.run('EndingTour.finish()');
+      if(boundary==='takeover'){const b=setup(local);b.run('TabLock.start()');}
+      else if(boundary!=='same scope')d.run('TourScope.'+boundary+'()');
+      d.run('advanceResourceClock(30000)');
+      assert.equal(d.app.continues,boundary==='same scope'?1:0);
+      if(boundary==='newRun'||boundary==='newTour')assert.ok(d.get(controller==='EndingTour'?'endingTour':'journeyRecap').classList.contains('hidden'));
+    });
+  }
+}
+for(const controller of ['JourneyRecap','EndingTour']) {
+  test(controller+' hidden page cannot skip the ending',()=>{
+    const d=endingFlowFixture(); runClock(d);
+    d.run(controller+'.play(resumeEnding); document.hidden=true');
+    const button=d.get(controller==='EndingTour'?'endingTour':'journeyRecap').querySelector(controller==='EndingTour'?'.et-skip':'.jr-go');
+    button.click();
+    assert.equal(d.app.continues,0);
+    if(controller==='EndingTour')assert.equal(d.run('EndingTour.active'),true);
+    d.run('document.hidden=false');button.click();d.run('advanceResourceClock(1000)');
+    assert.equal(d.app.continues,1);
+  });
+}
+test('ending city build permission is revoked before old tab receives its storage event',async()=>{
+  const local=new Map(), d=endingFlowFixture(local);
+  d.run(`TabLock.start(); WinClips.get=async()=>null;
+    buildCityOpenWorld=(city,alive)=>{app.allowed=alive;return new Promise(()=>{});};
+    FinalDuel.cleanup=CityEvents.reset=StageFlow.abort=BonusRunner.abort=syncLiveCityWeatherAndTime=pickMount=silent;
+    EndingTour.play(resumeEnding);flushRadio();`);
+  await voiceSettled();
+  assert.equal(d.app.allowed(),true);
+  const b=setup(local);b.run('TabLock.start()');
+  assert.equal(d.app.allowed(),false);
+});
+test('opening freeze skip cannot launch a city while backgrounded',()=>{
+  const d=setup();
+  d.run(`Chapter._build=silent;Chapter.shell={};Chapter.cover=0;FreezeCine._flakes=FreezeCine._sound=silent;app.continues=0;FreezeCine.play(()=>app.continues++);document.hidden=true`);
+  const skip=d.get('freezeCineSkip');
+  skip.onpointerdown({preventDefault(){}});
+  assert.equal(d.app.continues,0);
+  assert.equal(d.run('FreezeCine.active'),true);
+  d.run('document.hidden=false');skip.onpointerdown({preventDefault(){}});
+  assert.equal(d.app.continues,1);
+});

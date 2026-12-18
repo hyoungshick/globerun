@@ -39,7 +39,7 @@
       cancel() {
         if (!this.active) return;
         this.active = false; this.done = null;
-        clearTimeout(this._timer); this._stopVoice();
+        TourScope.cancel(this._timer); this._stopVoice();
         const el = document.getElementById('storyPlayer');
         if (el) el.classList.add('hidden');
       },
@@ -102,17 +102,17 @@
 
       // Voice if the clip exists; the panel moves on by itself when the line is over.
       _voice(p) {
-        clearTimeout(this._timer);
+        TourScope.cancel(this._timer);
         this._stopVoice();
         const request = this._voiceRequest;
         const key = `story_${p.id}`;
         const clip = HQVoice.manifest && HQVoice.manifest[key] && HQVoice.manifest[key][0];
         const readMs = Math.max(3200, (app.lang === 'en' ? p.en : p.ko).length * 110);
         const wait = clip ? (clip.dur * 1000 + 1300) : readMs;
-        this._timer = setTimeout(() => this.next(), wait);
+        this._timer = TourScope.later(() => this.next(), wait, 'run');
         if (!clip || SoundStudio.muted || !SoundStudio.sfxOn) return;
         SoundStudio.unlock();
-        HQVoice._load(`${key}_0`).then((buf) => {
+        HQVoice._load(`${key}_0`).then(TourScope.bind((buf) => {
           if (!buf || request !== this._voiceRequest || !this.active || STORY_SCENES[this.scene][this.idx] !== p || SoundStudio.muted || !SoundStudio.sfxOn || !SoundStudio.ctx) return;
           const ctx = SoundStudio.ctx, s = ctx.createBufferSource(); s.buffer = buf;
           const g = ctx.createGain(); g.gain.value = 1.1;
@@ -120,7 +120,7 @@
           s.start(ctx.currentTime + 0.05);
           this._src = s;
           SoundStudio.duckMusic && SoundStudio.duckMusic(0.4, buf.duration + 0.3);
-        });
+        }, 'run'));
       },
       _stopVoice() { ++this._voiceRequest; if (this._src) { try { this._src.stop(); } catch (e) {} this._src = null; } },
 
@@ -136,7 +136,7 @@
         if (CloudSave.staleTab()) { this.cancel(); return; }
         this.active = false;
         this._mark(this.scene);   // seen once it ends or is skipped; closing the game half-way shows it again
-        clearTimeout(this._timer); this._stopVoice();
+        TourScope.cancel(this._timer); this._stopVoice();
         const el = document.getElementById('storyPlayer');
         if (el) el.classList.add('hidden');
         const cb = this.done; this.done = null;
