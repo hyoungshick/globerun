@@ -282,6 +282,7 @@
       begin(fromCity, toCity) {
         if (staleRun()) { abandonStaleRun(); return; }
         if (!refreshStoredTourProgress() || !Parts.refreshLocal()) return;
+        TourScope.newRun();   // the result screen's run is over: its pending lines must not play over the flight
         const d = I18N[app.lang] || I18N.ko;
         this.from = fromCity; this.to = toCity;
         this.active = true;
