@@ -36,6 +36,10 @@ function game(mode = 'driving') {
     assert.ok(a >= 0 && b > a);
     vm.runInContext(boot.slice(a, b), ctx);
   }
+  const gateSource = fs.readFileSync(path.join(__dirname, '../../src/05h_cloud_save.js'), 'utf8');
+  const ga = gateSource.indexOf('const Gate = {'), gb = gateSource.indexOf('\n    };', ga);
+  assert.ok(ga >= 0 && gb > ga);
+  vm.runInContext(gateSource.slice(ga, gb + '\n    };'.length), ctx);
   run('const DrivingInput =', 'function showResultPoster');
   run("window.addEventListener('blur'", 'function bindTouch');
   run('(function initNativeShell()', 'TitleIntro.begin();');

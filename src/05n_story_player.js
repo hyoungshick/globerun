@@ -71,8 +71,8 @@
             '<div class="sp-sub"><div class="sp-who"></div><div class="sp-line"></div><div class="sp-dots"></div></div>' +
             '<button type="button" class="sp-skip gold-btn"></button>';
           document.body.appendChild(el);
-          el.addEventListener('click', (e) => { if (e.target.closest('.sp-skip')) return; this.next(); });
-          el.querySelector('.sp-skip').addEventListener('click', (e) => { e.stopPropagation(); this.end(); });
+          el.addEventListener('click', Gate.onInput((e) => { if (e.target.closest('.sp-skip')) return; this.next(); }));
+          el.querySelector('.sp-skip').addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); this.end(); }));
         }
         el.querySelector('.sp-skip').textContent = app.lang === 'en' ? 'SKIP ▶▶' : '건너뛰기 ▶▶';
         el.classList.remove('hidden');

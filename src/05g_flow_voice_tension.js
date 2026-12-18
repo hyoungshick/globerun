@@ -823,12 +823,12 @@
         el.classList.remove('hidden');
         el.classList.add('ti-gate');
         document.getElementById('globeLobbyUI').classList.add('lobby-veiled');
-        const go = (e) => {
+        const go = Gate.onInput((e) => {
           if (e && e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
           if (this.stage === 0) { this._startIdent(); return; }
           if (this.stage === 1 && performance.now() - this._t1 > 900) { this._toTitle(); return; }
           if (this.stage === 2 && performance.now() - this._t2 > 350) this.start();
-        };
+        });
         el.addEventListener('pointerdown', go);
         window.addEventListener('keydown', go);
         this._go = go;

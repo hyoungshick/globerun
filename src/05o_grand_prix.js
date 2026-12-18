@@ -664,7 +664,7 @@
         else if (SoundStudio.playUiConfirmSweep) SoundStudio.playUiConfirmSweep();
         this._pod = { g, trophy, stands, t: 0, done, fw: 0, card, yaw, place };
         app.mode = 'gpPodium';
-        const skip = () => { if (this._pod && this._pod.t > 0.6) this._endCeremony(); };
+        const skip = Gate.onInput(() => { if (this._pod && this._pod.t > 0.6) this._endCeremony(); });
         this._podSkip = skip; window.addEventListener('pointerdown', skip); window.addEventListener('keydown', skip);
       },
       updateCeremony(dt) {
@@ -806,7 +806,7 @@
         el.className = 'on'; el.querySelector('.gpf-name').className = 'gpf-name'; el.querySelector('.gpf-line').textContent = '';
         document.body.classList.add('gp-flyby');
         app.mode = 'gpIntro';
-        this._flySkip = () => { if (this._fly && this._fly.t > 0.5) this._endFlyby(); };
+        this._flySkip = Gate.onInput(() => { if (this._fly && this._fly.t > 0.5) this._endFlyby(); });
         window.addEventListener('pointerdown', this._flySkip); window.addEventListener('keydown', this._flySkip);
         return true;
       },

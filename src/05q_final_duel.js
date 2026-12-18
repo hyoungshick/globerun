@@ -51,7 +51,7 @@
         let cap = document.getElementById('duelCaption');
         if (!cap) { cap = document.createElement('div'); cap.id = 'duelCaption'; document.body.appendChild(cap); }
         cap.className = ''; cap.innerHTML = '';
-        this._skip = () => { if (this.so && this.so.t > 1.2) this.so.t0 = Math.min(this.so.t0, performance.now() - 7000); };
+        this._skip = Gate.onInput(() => { if (this.so && this.so.t > 1.2) this.so.t0 = Math.min(this.so.t0, performance.now() - 7000); });
         window.addEventListener('pointerdown', this._skip);
         window.addEventListener('keydown', this._skip);
         return true;
@@ -716,7 +716,7 @@
         DrivingInput.releaseThrottle();
         document.getElementById('drivingHud').classList.add('hidden');
         const cap = document.getElementById('duelCaption'); if (cap) { cap.className = ''; cap.textContent = ''; }
-        this._skip = () => { if (this.so && this.so.kind === 'break' && this.so.t > 1.0 && this.so.t < 3.4) this.so.t0 = performance.now() - 3400; };
+        this._skip = Gate.onInput(() => { if (this.so && this.so.kind === 'break' && this.so.t > 1.0 && this.so.t < 3.4) this.so.t0 = performance.now() - 3400; });
         window.addEventListener('pointerdown', this._skip);
         window.addEventListener('keydown', this._skip);
         this._hud();
