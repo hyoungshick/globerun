@@ -332,17 +332,19 @@
     // The game never queries a map service at runtime.
     async function fetchRealOsmOpenWorld(lat, lon, cityId) {
       if (cityId) {
+        let timer;
         try {
           const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 7000);
+          // Keep the deadline active until the map body is read, not just the headers.
+          timer = setTimeout(() => ctrl.abort(), 7000);
           const res = await fetch(`./assets/osm/${cityId}.json`, { signal: ctrl.signal });
-          clearTimeout(timer);
           if (res.ok) {
             const j = await res.json();
             // Baked files were already checked for enough road length; a few long roads are fine.
             if (j && Array.isArray(j.elements) && j.elements.length > 0) return j.elements;
           }
         } catch (err) {}
+        finally { clearTimeout(timer); }
       }
       // All cities ship with baked map data; without it the city falls back to its built-in layout.
       return null;

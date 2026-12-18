@@ -1018,6 +1018,94 @@ for (const cancelled of ['before', 'during']) {
   });
 }
 
+// The fetch timeout must cover headers AND the body. The weather request must
+// also belong to the selected city at the moment its body actually arrives.
+function cityRequestFixture() {
+  const d=setup();
+  d.run(`
+    const requests=[], deadlines=new Map(); let timerSeq=0;
+    globalThis.setTimeout=(f,ms)=>{const id=++timerSeq;deadlines.set(id,{f,ms});return id;};
+    globalThis.clearTimeout=id=>deadlines.delete(id);
+    globalThis.AbortController=class {
+      constructor(){this.signal={aborted:false,handlers:[]};}
+      abort(){this.signal.aborted=true; this.signal.handlers.forEach(f=>f());}
+    };
+    globalThis.fetch=(url,{signal})=>new Promise((resolve,reject)=>{
+      const req={url,signal, fail:()=>reject(Error('offline')),
+        headers(ok=true){resolve({ok,json:()=>new Promise((res,rej)=>{
+          req.body=res;req.badBody=()=>rej(Error('bad JSON'));
+          if(signal.aborted) rej(Error('aborted'));
+          else signal.handlers.push(()=>rej(Error('aborted')));
+        })}); }};
+      signal.handlers.push(()=>reject(Error('aborted')));
+      requests.push(req);
+    });
+    const expire=()=>{for(const [id,t] of [...deadlines]) {deadlines.delete(id);t.f();}};
+    applyTimeAndWeatherVisuals=()=>{app.appliedWeather=(app.appliedWeather||0)+1;};
+    LiveAtmosphere.setLiveWeather=code=>{app.weatherCode=code;};
+    const chooseWeather=city=>{app.activeCity=city;return syncLiveCityWeatherAndTime(city,true);};
+    const weatherBody=(temp,code,offset)=>({current:{temperature_2m:temp,weather_code:code},utc_offset_seconds:offset});
+  `);
+  return d;
+}
+const requestSettled=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+for(const kind of ['map','weather']) {
+  for(const failure of ['headers timeout','body timeout','offline','bad JSON','HTTP error','success']) {
+    test(kind+' request releases its deadline and handles '+failure,async()=>{
+      const d=cityRequestFixture();
+      const p=d.run(kind==='map'?'fetchRealOsmOpenWorld(0,0,"map-test")':'chooseWeather(GLOBE_CITIES[0])');
+      if(failure==='headers timeout') {d.run('expire()');}
+      else if(failure==='offline') {d.run('requests[0].fail()');}
+      else {
+        d.run('requests[0].headers('+String(failure!=='HTTP error')+')');
+        await requestSettled();
+        if(failure==='body timeout') {
+          d.run('expire()');
+          assert.equal(d.run('requests[0].signal.aborted'),true,'deadline must survive headers');
+        } else if(failure==='bad JSON') d.run('requests[0].badBody()');
+        else if(failure==='success') d.run('requests[0].body('+ (kind==='map'?'{elements:[{id:1}]}':'weatherBody(15,61,3600)') +')');
+      }
+      const result=await p;
+      assert.equal(d.run('deadlines.size'),0);
+      if(kind==='map') assert.equal(result?.[0]?.id||null,failure==='success'?1:null);
+      else if(failure==='success') {
+        assert.equal(d.app.weatherCode,61);assert.equal(d.app.liveTempC,15);
+      } else assert.equal(d.get('liveWeatherDetailText').textContent,'🌤️19°');
+    });
+  }
+}
+for(const transition of ['another city','same city refreshed','final duel','escape','rings','grandprix','ending city','training without request']) {
+  for(const late of ['success','offline']) test('late weather '+late+' cannot overwrite '+transition,async()=>{
+    const d=cityRequestFixture();
+    const old=d.run('chooseWeather(GLOBE_CITIES[0])');
+    if(late==='success') {d.run('requests[0].headers()');await requestSettled();}
+    const target={
+      'another city':'GLOBE_CITIES[1]','same city refreshed':'GLOBE_CITIES[0]',
+      'final duel':'FINAL_CITY','escape':'BONUS_CITY','rings':'RING_CITY','grandprix':'GP_CITY',
+      'ending city':'({...GLOBE_CITIES[0],forceWeather:"clear"})','training without request':'TUTORIAL_CITY'
+    }[transition];
+    if(transition==='training without request') {
+      d.run('app.activeCity=TUTORIAL_CITY; app.weatherIdx=0; app.timeIdx=3; app.weatherCode=null;');
+    } else {
+      const newer=d.run('chooseWeather('+target+')');
+      if(d.run('requests.length')===2){
+        d.run('requests[1].headers()');await requestSettled();d.run('requests[1].body(weatherBody(25,0,7200))');
+      }
+      await newer;
+    }
+    const state=()=>({
+      city:d.app._liveWeatherCity,weatherIdx:d.app.weatherIdx,timeIdx:d.app.timeIdx,
+      offset:d.app.liveUtcOffsetSec,code:d.app.weatherCode,temp:d.app.liveTempC,
+      applied:d.app.appliedWeather,detail:d.get('liveWeatherDetailText').textContent,clock:d.get('liveLocalClockText').textContent
+    });
+    const expected=state();
+    if(late==='success') d.run('requests[0].body(weatherBody(-2,71,-18000))');
+    else d.run('requests[0].fail()');
+    await old;
+    assert.deepEqual(state(),expected);
+  });
+}
+
 // Exercise the real tick boundaries with deterministic frame timing. The AI
 // callbacks are injected at the exact point where wall slams/projectiles or
 // the final duel end a chase; the outcome handlers themselves are real.
