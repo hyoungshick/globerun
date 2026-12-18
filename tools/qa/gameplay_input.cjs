@@ -1622,3 +1622,107 @@ test('a page preloaded in the background takes the save only once it is shown', 
   assert.equal(a.run('TabLock.inactive'), true);
   assert.equal(pre.run('TabLock.inactive'), false);
 });
+
+// A lock handover can happen while an async storage operation is waiting,
+// rather than before the operation first enters CloudSave or WinClips.
+function ownershipCloud(a) {
+  a.run(`
+    CloudSave.user={uid:'p'}; CloudSave.ready=true; CloudSave.pending=true;
+    CloudSave.seq=1; CloudSave.savedSeq=0; CloudSave.revision=0;
+    app.cloudWrites=0; app.transactions=0; app.merges=0;
+    CloudSave._payload=()=>({journey:{},records:{seoul:12}});
+    CloudSave._merge=()=>{app.merges++;};
+    CloudSave.fb={db:{},fsM:{doc:()=>0,runTransaction:async(_,fn)=>{
+      app.transactions++;
+      const result=await fn({get:async()=>{
+        if(app.waitRead) await new Promise(r=>app.releaseRead=r);
+        return {exists:()=>!!app.remote,data:()=>app.remote};
+      },set:()=>{app.cloudWrites++;}});
+      if(app.waitResult) await new Promise(r=>app.releaseResult=r);
+      if(app.retryTx) { app.retryTx=false; return CloudSave.fb.fsM.runTransaction(null,fn); }
+      return result;
+    }}};
+  `);
+}
+for(const handover of ['before start','during read','during read without event','retry after initial attempt','remote merge response']) {
+  test('cloud owner is rechecked '+handover, async()=>{
+    const local=new Map(), a=setup(local); a.run('TabLock.start()'); ownershipCloud(a);
+    if(handover.startsWith('during read')) a.app.waitRead=true;
+    if(handover==='retry after initial attempt') {a.app.waitResult=true;a.app.retryTx=true;}
+    if(handover==='remote merge response') {a.app.waitResult=true;a.app.remote={revision:1,newGameAt:123};}
+    let task;
+    if(handover!=='before start') {task=a.run('CloudSave._write()');await voiceSettled();}
+    const b=setup(local); b.run('TabLock.start()');
+    if(handover!=='before start' && handover!=='during read without event') a.window.fire('storage',{key:'globerun_tab_owner'});
+    if(handover==='before start') task=a.run('CloudSave._write()');
+    if(a.app.releaseRead) a.app.releaseRead();
+    if(a.app.releaseResult) {a.app.waitResult=false;a.app.releaseResult();}
+    assert.equal(await task,false);
+    assert.equal(a.app.cloudWrites,handover==='retry after initial attempt'?1:0);
+    assert.equal(a.app.merges,0);
+    assert.equal(a.run('TabLock.inactive'),true);
+  });
+}
+test('current cloud owner still uploads normally',async()=>{
+  const a=setup();a.run('TabLock.start()');ownershipCloud(a);
+  assert.equal(await a.run('CloudSave._write()'),true);
+  assert.equal(a.app.cloudWrites,1);
+});
+
+// Use WinClips' real _tx rather than the earlier clip-store adapter. An IDB
+// connection can finish opening after takeover, and its request callbacks
+// can run after takeover even when the transaction was opened as the owner.
+function ownershipClips() {
+  const local=new Map(), a=setup(local);a.run('TabLock.start(); app.runTour=currentTourId()');
+  a.run(`
+    globalThis.Blob=class {constructor(){this.size=30000;}};
+    app.clipWrites=0;app.clipDeletes=0;app.clipTransactions=0;
+    WinClips._open=()=>app.waitOpen?new Promise(r=>app.releaseOpen=r):Promise.resolve(fakeDB);
+    const fakeDB={transaction:()=>{
+      app.clipTransactions++;
+      const tx={objectStore:()=>({
+        get:()=>{const rq={result:null};app.clipRequest=()=>{rq.onsuccess();tx.oncomplete();};return rq;},
+        put:()=>{app.clipWrites++;},
+        openCursor:()=>{const rq={};app.clipRequest=()=>{rq.result={value:{tour:app.cursorTour??-1},key:'old',delete(){app.clipDeletes++;},continue(){}};rq.onsuccess();tx.oncomplete();};return rq;}
+      })};return tx;
+    }};
+    EndingTour.picks=()=>[];
+    const clipSave=()=>WinClips._save({id:'test',type:'video/webm',left:1,mount:'car',tour:currentTourId()},[{}]);
+  `);
+  return {a,local};
+}
+for(const phase of ['open','get','cursor']) {
+  test('an inactive tab cannot mutate clips after delayed '+phase,async()=>{
+    const {a,local}=ownershipClips();
+    if(phase==='open')a.app.waitOpen=true;
+    const task=a.run(phase==='cursor'?'WinClips.clear()':'clipSave()');
+    await voiceSettled();
+    const b=setup(local);b.run('TabLock.start()');
+    // Deliberately miss the storage event for open; other cases receive it.
+    if(phase!=='open')a.window.fire('storage',{key:'globerun_tab_owner'});
+    if(phase==='open')a.run('app.waitOpen=false; app.releaseOpen(fakeDB)');
+    await voiceSettled();
+    if(a.app.clipRequest) a.app.clipRequest();
+    await voiceSettled();
+    // On the buggy opening path a put can schedule a subsequent pruning cursor.
+    if(a.app.clipTransactions>1 && a.app.clipRequest) a.app.clipRequest();
+    await task;
+    assert.equal(a.app.clipWrites,0);
+    assert.equal(a.app.clipDeletes,0);
+    if(phase==='open')assert.equal(a.app.clipTransactions,0);
+  });
+}
+
+for(const handover of [false,true]) {
+  test('clip pruning only writes while its owner is current: '+handover,async()=>{
+    const {a,local}=ownershipClips();
+    a.app.cursorTour=a.run('currentTourId()');
+    const task=a.run('clipSave()');await voiceSettled();
+    a.app.clipRequest();await voiceSettled();
+    assert.equal(a.app.clipWrites,1);
+    assert.equal(a.app.clipTransactions,2);
+    if(handover){const b=setup(local);b.run('TabLock.start()');}
+    a.app.clipRequest();await task;
+    assert.equal(a.app.clipDeletes,handover?0:1);
+  });
+}
