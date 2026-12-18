@@ -2116,3 +2116,53 @@ test('retraining resets the active clock and retains a better saved time',()=>{
   d.run('TrainingRun.abort(); app.activeCity=TUTORIAL_CITY; TrainingRun.begin(); trainingFrames(40); TrainingRun._enterStep(TrainingRun.STEPS.length-1,1); TrainingRun._ok(); trainingFrames(30)');
   assert.equal(store.get('globerun_training_best'),'2.50','a slower retry cannot overwrite a personal best');
 });
+
+// A run boundary must release input just like blur/pause; a finger or key
+// held in the ended run cannot drive or spend an action in the next one.
+for (const boundary of ['newRun', 'newTour']) test('run-owned input releases at '+boundary, () => {
+  const d=setup();
+  d.run(`
+    app.mode='driving'; app.runTour=currentTourId(); app.speed=0;
+    const left=document.getElementById('mLeftBtn'), right=document.getElementById('mRightBtn');
+    const steeringRow=document.createElement('div');
+    left.parentElement=right.parentElement=steeringRow;
+    left.getBoundingClientRect=right.getBoundingClientRect=()=>({left:100,right:100});
+    ${section('function bindTouch(id, prop)', 'const tcRetry =')}
+    window.fire('keydown',{code:'KeyW'});
+    window.fire('keydown',{code:'KeyA'});
+    document.getElementById('mGasBtn').fire('pointerdown',{pointerId:2});
+    steeringRow.fire('pointerdown',{pointerId:3,clientX:180});
+    document.getElementById('mJumpBtn').fire('pointerdown',{pointerId:4});
+    PhysicsArena.secondPressArmed=true; PhysicsArena.secondPressHoldSec=.04;
+  `);
+  assert.ok(d.app.keys.up && d.app.keys.left && d.app.touch.up && d.app.touch.right && d.app.touch.action);
+  d.run('TourScope.'+boundary+'()');
+  assert.deepEqual(Object.values(d.app.keys),[false,false,false,false,false]);
+  assert.ok(Object.values(d.app.touch).every(v=>!v));
+  assert.equal(d.run('DrivingInput.held.size+DrivingInput.gas.size+DrivingInput.pointers.size+DrivingInput.jump.size'),0);
+  assert.equal(d.run('PhysicsArena.secondPressArmed'),false);
+  assert.equal(d.run('MountSkills._lastSide'),null);
+  assert.equal(d.get('mRightBtn').classList.contains('pressed'),false);
+  d.run(`
+    document.getElementById('mGasBtn').fire('pointerdown',{pointerId:5});
+    document.getElementById('mGasBtn').fire('pointerup',{pointerId:2});
+    steeringRow.fire('pointerdown',{pointerId:6,clientX:20});
+    steeringRow.fire('lostpointercapture',{pointerId:3});
+    window.fire('keydown',{code:'KeyW'});
+  `);
+  assert.ok(d.app.touch.up && d.app.touch.left && d.app.keys.up);
+  assert.equal(d.app.touch.right,false);
+});
+
+for(const boundary of ['native background','graphics loss']) test('globe input releases at '+boundary,()=>{
+  const d=setup();
+  d.run(`
+    app.mode='globe'; app.draggingGlobe=true;
+    GlobeSpin.release=()=>{app.globeReleased=(app.globeReleased||0)+1;};
+    GfxTrouble.show=silent;
+  `);
+  if(boundary==='native background')d.shell.fire('appStateChange',{isActive:false});
+  else d.run('GfxTrouble.onLost({preventDefault:silent})');
+  assert.equal(d.app.draggingGlobe,false);
+  assert.equal(d.app.globeReleased,1);
+});
