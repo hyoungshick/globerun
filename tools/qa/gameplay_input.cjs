@@ -885,3 +885,136 @@ for (const cancelled of ['before', 'during']) {
     assert.ok(!app.populated);
   });
 }
+
+// Exercise the real tick boundaries with deterministic frame timing. The AI
+// callbacks are injected at the exact point where wall slams/projectiles or
+// the final duel end a chase; the outcome handlers themselves are real.
+function terminalFrame() {
+  const d = setup();
+  d.run(`
+    app.activeCity=GLOBE_CITIES[0]; app.mountId='car';
+    app.mode='driving'; app.phase='chase'; app.runTour=currentTourId();
+    app.timeLeft=.01; app.stageMaxSec=60; app.elapsedSec=21;
+    app.stageStartMs=0; app.hearts=app.maxHearts=3;
+    app.damageTaken=0; app.speed=10; app.px=app.pz=0;
+    world.boss={x:5,z:0,y:0,hp:1,maxHp:100,spec:app.activeCity.boss,stunTimer:0};
+    world.aiCars=[]; world.skyBirds=[]; world.watercraft=[];
+    Trophies._quiet=true; WinClips.start=silent;
+    syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=silent;
+    TourStory.onShard=silent; showResultPoster=silent; ResultBrief.show=silent;
+    FXPool.spawnBurst=FXPool.spawnMetalDebris=FXPool.addImpactBurst2D=FXPool.spawnDriftPuff=silent;
+    CrumpleEngine.deformVehicle=detachBossArmorPanelsForHp=silent;
+    FirstRun.tryLastStand=()=>false;
+    presentFrame=()=>{app.presented=(app.presented||0)+1;};
+    function aiBoundary() {
+      const rawDt=.05, dt=.05, nowMs=21050, nowSec=21.05;
+      ${section('if (Array.isArray(world.skyBirds)', 'const trafficDiff = StageDifficulty.current();')}
+      ${section('app.elapsedSec = (nowMs - app.stageStartMs) / 1000', 'const mount = MOUNTS[app.mountId];')}
+      app.clockReached=true;
+    }
+    function landingBoundary() {
+      const rawDt=.05, dt=.05, env={onBridge:false}, mount=MOUNTS[app.mountId], steer=0, inWaterSurface=false;
+      ${section('const floorY = env.onBridge ? 0.24 : 0.0;', 'const kmh = Math.max(0, Math.round(Math.abs(app.speed) / KMH_TO_MPS));')}
+      app.physicsReached=true;
+    }
+    function controllerBoundary() {
+      const rawDt=.05;
+      ${section('CoachTutorial.update(rawDt);', 'if (Array.isArray(world.skyBirds)')}
+      app.controllerReached=true;
+    }
+  `);
+  return d;
+}
+for (const [name, transition, mode, won] of [
+  ['wall-slam win', 'onBossBustedVictory()', 'finalTakedownCam', true],
+  ['final duel attack KO', 'onHeartsZeroFinishRun()', 'timeUp', false],
+  ['final duel last ram', 'FinalDuel.last={hit:true}; world.boss.hp=0; FinalDuel._lastUpdate(world.boss,.05)', 'finalTakedownCam', true],
+  ['final duel armour break', 'FinalDuel.b=world.boss; FinalDuel.breakHit={ux:1,uz:0}; FinalDuel._clearHazards=FinalDuel._legRest=silent; FinalDuel._beginBreak()', 'duelStandoff', undefined]
+]) {
+  test('boss AI terminal frame preserves '+name+' even when the clock would expire', () => {
+    const d=terminalFrame();
+    d.run('updateRunawayBossAI=()=>{'+transition+'}; aiBoundary()');
+    assert.equal(d.app.mode,mode);
+    assert.equal(d.app.timeLeft,.01);
+    if (won !== undefined) assert.equal(d.app.lastRunWon,won);
+    assert.equal(d.run('Journey.load().losses[app.activeCity.id]||0'),0);
+    if(won) assert.equal(d.run('Journey.load().mounts.car'),1);
+    if(mode==='timeUp') assert.equal(d.run('TimeUpFX.kind'),'ko');
+  });
+}
+test('ordinary boss AI frame still advances the active race clock', () => {
+  const d=terminalFrame();
+  d.run('app.timeLeft=5; updateRunawayBossAI=silent; aiBoundary()');
+  assert.equal(d.app.timeLeft,4.95); assert.ok(d.app.clockReached);
+});
+for (const lethal of [true,false]) {
+  test('hippo landing runs collision physics only if the boss survives: '+lethal, () => {
+    const d=terminalFrame();
+    d.run(`
+      app.mountId='hippo'; app.py=.05; PhysicsArena.grounded=false;
+      PhysicsArena.vy=-10; PhysicsArena.hippoSlamArmed=true;
+      world.boss.hp=${lethal?10:100};
+      PhysicsArena.stepPhysics=()=>{app.physicsSteps=(app.physicsSteps||0)+1;};
+      landingBoundary();
+    `);
+    assert.equal(d.app.mode,lethal?'finalTakedownCam':'driving');
+    assert.equal(d.app.physicsSteps||0,lethal?0:1);
+    assert.equal(d.run('Journey.load().mounts.hippo||0'),lethal?1:0);
+  });
+}
+for (const bonus of ['grandprix','escape']) {
+  test('a '+bonus+' terminal collision does not advance bonus post-physics', () => {
+    const d=terminalFrame();
+    d.run(`
+      let postSteps=0;
+      GrandPrix.active=${bonus==='grandprix'};
+      GrandPrix.afterPhysics=BonusEscape.afterPhysics=()=>{postSteps++;};
+      ${bonus==='escape'?'BonusRunner.active=BonusEscape;':'BonusRunner.active=GrandPrix; GrandPrix.ceremonyDone=false; GrandPrix.ceremony=silent;'}
+      PhysicsArena.stepPhysics=()=>{onHeartsZeroFinishRun();};
+      landingBoundary();
+    `);
+    assert.equal(d.app.mode,bonus==='escape'?'timeUp':'gpPodium');
+    assert.equal(d.run('postSteps'),0);
+  });
+}
+test('training completion does not continue the driving frame behind its paused panel', () => {
+  const d=terminalFrame();
+  d.run(`
+    CoachTutorial.update=LiveAtmosphere.update=StageFlow.update=BonusRunner.update=FinalBossDirector.update=ChaseCallouts.update=silent;
+    TrainingRun._clearProps=TrainingRun._sideArrow=HQVoice.say=silent;
+    TrainingRun.update=()=>TrainingRun.finish();
+    controllerBoundary();
+  `);
+  assert.ok(d.app.paused); assert.ok(!d.app.controllerReached);
+  assert.ok(!d.get('trainingDone').classList.contains('hidden'));
+});
+for (const lethal of [true,false]) {
+  test('grind collision path only continues if the boss survives: '+lethal, () => {
+    const d=terminalFrame();
+    d.run(`
+      app.autoGas=true; world.boss.hp=${lethal?1:100};
+      PhysicsArena.grind={t:1,ticks:0,next:0};
+      SparkFX.burst=FeelFX.damageNumber=ImpactFeel.tick=SfxBank.play=silent;
+      function grindBoundary() {
+        const dt=.05,pRad=MOUNTS.car.radius;
+        ${section('this.updateGrind(dt, pRad);','if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0')}
+        app.grindContinued=true;
+      }
+      grindBoundary.call(PhysicsArena);
+    `);
+    assert.equal(d.app.mode,lethal?'finalTakedownCam':'driving');
+    assert.equal(!!d.app.grindContinued,!lethal);
+  });
+}
+test('the final duel break stage uses its own clock and a stale win never reaches the old clock', () => {
+  const d=terminalFrame();
+  d.run(`
+    localStorage.setItem('globerun_newgame_at','12345');
+    returnToEarthGlobe=()=>{app.mode='globe';};
+    updateRunawayBossAI=()=>onBossBustedVictory();
+    aiBoundary();
+  `);
+  assert.equal(d.app.mode,'globe');
+  assert.equal(d.app.timeLeft,.01);
+  assert.equal(d.run('Journey.load().mounts.car||0'),0);
+});

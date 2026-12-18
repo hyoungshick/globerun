@@ -3488,14 +3488,18 @@
 
       CoachTutorial.update(rawDt);
       LiveAtmosphere.update(rawDt);
+      // A controller can end the stage, start a cinematic or pause training
+      // midway through this tick. Do not update another driving system afterwards.
+      const controllerMode = app.mode;
       StageFlow.update(rawDt);
+      if (app.mode !== controllerMode || app.paused) { presentFrame(rawDt); return; }
       BonusRunner.update(rawDt);
-      // Do not tick the mission clock or physics again on the frame the podium opens.
-      if (app.mode === 'gpPodium') { presentFrame(rawDt); return; }
+      if (app.mode !== controllerMode || app.paused) { presentFrame(rawDt); return; }
       FinalBossDirector.update(rawDt);
+      if (app.mode !== controllerMode || app.paused) { presentFrame(rawDt); return; }
       TrainingRun.update(rawDt);
+      if (app.mode !== controllerMode || app.paused) { presentFrame(rawDt); return; }
       ChaseCallouts.update(rawDt);
-      if (app.mode === 'bossIntro') { presentFrame(rawDt); return; }  // StageFlow just cut to the rampage cinematic
       const dt = ((app.mode === 'driving' && app.reflexSlowTimer > 0) ? (rawDt * 0.36) : rawDt) * CoachTutorial.timeScale();
 
       if (Array.isArray(world.skyBirds) && world.skyBirds.length > 0) {
@@ -3517,7 +3521,13 @@
         });
       }
 
-      if (world.boss && !StageFlow.holdsBoss()) updateRunawayBossAI(dt, nowSec);
+      if (world.boss && !StageFlow.holdsBoss()) {
+        const bossMode = app.mode;
+        updateRunawayBossAI(dt, nowSec);
+        // A wall slam, duel attack or form change may have already settled the
+        // outcome. In particular, expiry of the clock must not overwrite it.
+        if (app.mode !== bossMode || app.paused) { presentFrame(rawDt); return; }
+      }
 
       const trafficDiff = StageDifficulty.current();
       world.aiCars.forEach((ac) => {
@@ -4157,7 +4167,11 @@
         app.py = floorY;
       }
 
+      // Landing damage and collisions can both end the run. Do not move the
+      // player again, including bonus-stage barriers, once that has happened.
+      if (app.mode !== 'driving' || app.paused) return;
       PhysicsArena.stepPhysics(dt, mount, steer, env);
+      if (app.mode !== 'driving' || app.paused) return;
       if (GrandPrix.active) GrandPrix.afterPhysics(dt);
       if (BonusRunner.active === BonusEscape) BonusEscape.afterPhysics(dt);
       if (app.mode !== 'driving') return;
