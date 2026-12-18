@@ -783,6 +783,8 @@
         return this._db;
       },
       async _tx(mode, fn) {
+        // Clips are tour progress too: a tab that lost the save to a newer tab keeps its hands off.
+        if (mode !== 'readonly' && typeof TabLock !== 'undefined' && TabLock.inactive) throw new Error('inactive_tab');
         const db = await this._open();
         return new Promise((res, rej) => {
           const tx = db.transaction('clips', mode), st = tx.objectStore('clips');

@@ -1473,3 +1473,103 @@ test('cancelled final story does not skip the final story of a new tour',()=>{
   assert.equal(d.app.entryCount,2);
   assert.equal(d.run('Story.active'),true);
 });
+
+// One playing tab per device: the newest tab owns the save. Older tabs stop
+// writing anything (local or cloud) and offer to reload as the owner.
+function lockedTabs() {
+  const local = new Map(), a = setup(local);
+  a.run('TabLock.start()');
+  const b = setup(local);
+  b.run('TabLock.start()');
+  return {local, a, b};
+}
+
+test('opening a second tab hands the save to it and stops the first', () => {
+  const {a, b} = lockedTabs();
+  a.window.fire('storage', {key: 'globerun_tab_owner'});
+  assert.equal(a.run('TabLock.inactive'), true);
+  assert.equal(b.run('TabLock.inactive'), false);
+  assert.ok(a.get('tabLockNotice'), 'the old tab shows the notice');
+  assert.equal(b.get('tabLockNotice'), null);
+});
+
+test('a tab that missed the storage event still cannot write game data', () => {
+  const {local, a, b} = lockedTabs();
+  b.run("localStorage.setItem('globerun_stars_v1', JSON.stringify({seoul: 3}))");
+  // No storage event reached tab A (frozen tab, missed event): its own write is the check.
+  a.run("localStorage.setItem('globerun_stars_v1', JSON.stringify({seoul: 1, tokyo: 2}))");
+  a.run("localStorage.removeItem('globerun_stars_v1')");
+  assert.equal(local.get('globerun_stars_v1'), JSON.stringify({seoul: 3}));
+  assert.equal(a.run('TabLock.inactive'), true);
+  // Keys that are not game data are not gated.
+  a.run("localStorage.setItem('other_site_key', '1')");
+  assert.equal(local.get('other_site_key'), '1');
+});
+
+for (const write of [
+  ['journey', "app.runTour = currentTourId(); Journey.ram(); Journey.save(false)", 'globerun_journey_v1'],
+  ['records', "app.cityStars = {seoul: 3}; app.clearedRegions = {seoul: true}; savePbRecords()", 'globerun_stars_v1'],
+  ['parts', "Parts.state.engine = 1; Parts.save()", 'globerun_parts_v1'],
+]) {
+  test('an older tab cannot save ' + write[0], () => {
+    const {local, a} = lockedTabs();
+    const before = local.get(write[2]);
+    a.window.fire('storage', {key: 'globerun_tab_owner'});
+    a.run(write[1]);
+    assert.equal(local.get(write[2]), before);
+  });
+}
+
+test('the owner tab and a tab without the lock keep saving normally', () => {
+  const {local, b} = lockedTabs();
+  b.run("app.cityStars = {seoul: 3}; app.clearedRegions = {seoul: true}; savePbRecords()");
+  assert.match(local.get('globerun_stars_v1'), /seoul/);
+  const solo = setup();
+  solo.run("localStorage.setItem('globerun_hints', '1')");
+  assert.equal(solo.run("localStorage.getItem('globerun_hints')"), '1');
+});
+
+test('an older tab sends nothing to the cloud', async () => {
+  const {a} = lockedTabs();
+  a.run("CloudSave.user = {uid: 'p'}; CloudSave.ready = true; CloudSave.pending = false; CloudSave._commit = async () => { app.committed = true; return 1; }");
+  a.window.fire('storage', {key: 'globerun_tab_owner'});
+  a.run('CloudSave.markDirty()');
+  assert.equal(a.run('CloudSave.pending'), false);
+  // A change made before the hand-over is not sent from the old tab either.
+  a.run('CloudSave.pending = true; CloudSave.seq = 1');
+  assert.equal(await a.run('CloudSave._write()'), false);
+  assert.equal(await a.run('CloudSave.flush(50)'), false);
+  assert.equal(a.app.committed, undefined);
+});
+
+test('"Play here" reloads the older tab, which then owns the save again', () => {
+  const {local, a, b} = lockedTabs();
+  a.window.fire('storage', {key: 'globerun_tab_owner'});
+  a.get('tabLockNotice').querySelector('#tabLockTakeOver').fire('click');
+  assert.equal(a.window.reloaded, true);
+  const reloaded = setup(local);
+  reloaded.run('TabLock.start()');
+  b.window.fire('storage', {key: 'globerun_tab_owner'});
+  assert.equal(b.run('TabLock.inactive'), true);
+  assert.equal(reloaded.run('TabLock.inactive'), false);
+});
+
+test('a tab restored or refocused after losing the save notices without an event', () => {
+  const {a} = lockedTabs();
+  a.window.fire('focus');
+  assert.equal(a.run('TabLock.inactive'), true);
+});
+
+test('a page preloaded in the background takes the save only once it is shown', () => {
+  const local = new Map(), a = setup(local);
+  a.run('TabLock.start()');
+  const pre = setup(local);
+  pre.run('document.prerendering = true; TabLock.start()');
+  a.window.fire('storage', {key: 'globerun_tab_owner'});
+  assert.equal(a.run('TabLock.inactive'), false, 'the played tab keeps the save while the other page is only preloaded');
+  pre.run('document.prerendering = false');
+  pre.run("document.fire('prerenderingchange')");
+  a.window.fire('storage', {key: 'globerun_tab_owner'});
+  assert.equal(a.run('TabLock.inactive'), true);
+  assert.equal(pre.run('TabLock.inactive'), false);
+});
