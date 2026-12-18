@@ -379,7 +379,13 @@
         FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 36);
         FXPool.spawnBurst(r.x, r.y, r.z, 0xffffff, 18);
         FXPool.spawnShockwave(r.x, r.y, r.z, 0xfacc15, 5 + Math.min(4, c * 0.3));
-        if (r.mesh && r.mesh.material) { r.mesh.material = r.mesh.material.clone(); r.mesh.material.color.setRGB(1.8, 1.7, 1.3); }
+        if (r.mesh && r.mesh.material) {
+          const old = r.mesh.material;
+          r.mesh.material = old.clone(); r.mesh.material.color.setRGB(1.8, 1.7, 1.3);
+          // The base material is shared by the uncollected rings. Once its last
+          // user clones it, no scene traversal can find it to dispose it later.
+          if (!this.rings.some((other) => other.mesh.material === old)) old.dispose();
+        }
         if (r.glint) { r.glint.material.opacity = 1; r.glint.scale.setScalar(4.5); }
         app.boostTimer = Math.max(app.boostTimer || 0, 0.35);
         app.speed = Math.min(app.speed + 1.5, (app.maxSpeed || 40) * 1.08);
@@ -484,7 +490,9 @@
       },
 
       cleanup() {
-        this.rings.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
+        // Retire all rings as a batch: they share a torus and the uncollected
+        // rings share one material. The page-cached textures survive the run.
+        retireCityObjects(this.rings.map((r) => r.mesh), [this._mc, this._gt]);
         this.rings = [];
       }
     };
@@ -610,8 +618,7 @@
       go() { SoundStudio.playBossNitroSurge && SoundStudio.playBossNitroSurge(); },
 
       _clearFx() {
-        (this.spikes || []).forEach((k) => { if (k.ring && k.ring.parent) k.ring.parent.remove(k.ring); if (k.ice && k.ice.parent) k.ice.parent.remove(k.ice); });
-        (this.roars || []).forEach((r) => { if (r.mesh && r.mesh.parent) r.mesh.parent.remove(r.mesh); });
+        retireCityObjects((this.spikes || []).flatMap((k) => [k.ring, k.ice]).concat((this.roars || []).map((r) => r.mesh)));
         this.spikes = []; this.roars = [];
       },
 
@@ -676,7 +683,7 @@
             k.life += dt;
             k.ice.position.y = Math.min(2.6, k.life * 14) - Math.max(0, k.life - 0.8) * 6;
             k.ice.material.opacity = Math.max(0, 0.9 - Math.max(0, k.life - 0.6) * 1.5);
-            if (k.life > 1.3) { cityWorldGroup.remove(k.ice); cityWorldGroup.remove(k.ring); this.spikes.splice(i, 1); }
+            if (k.life > 1.3) { retireCityObjects([k.ice, k.ring]); this.spikes.splice(i, 1); }
           }
         }
         // Frost roar when it is close
@@ -695,7 +702,7 @@
               FXPool.addFloatingText(app.lang === 'en' ? '🥶 FROZEN!' : '🥶 얼어붙었다!', '#93c5fd');
             }
           }
-          if (r.r > 55) { cityWorldGroup.remove(r.mesh); this.roars.splice(i, 1); }
+          if (r.r > 55) { retireCityObjects([r.mesh]); this.roars.splice(i, 1); }
         }
       },
 
@@ -722,7 +729,7 @@
           if (L.mark) { L.mark.material.opacity = 0.45 + 0.4 * Math.abs(Math.sin(L.t * 14)); L.mark.scale.setScalar(9 * (0.6 + 0.4 * k)); }
           if (k >= 1) {
             const ahead = L.ahead;
-            if (L.mark) { cityWorldGroup.remove(L.mark); L.mark.material.dispose(); }
+            retireCityObjects([L.mark]);
             this.leap = null; this.leapCd = ahead ? 5 : 9; this.spd = ahead ? 0 : ref * 0.6;
             if (ahead) { this.stun = 0.9; b.yaw = Math.atan2(app.px - b.x, app.pz - b.z); b.mesh.rotation.y = b.yaw; }
             b.mesh.position.y = 0.04;
@@ -861,7 +868,7 @@
       },
       cleanup() {
         this._clearFx(); MonsterKit.reset && MonsterKit.reset(); if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; }
-        if (this.leap && this.leap.mark) cityWorldGroup.remove(this.leap.mark);
+        if (this.leap) retireCityObjects([this.leap.mark]);
         this.b = null; this.leap = null; this.walls = null; this._nodeCache = null;
         RearMirror.hide();
         const el = document.getElementById('escapeFrost'); if (el) el.remove();

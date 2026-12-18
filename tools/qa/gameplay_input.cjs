@@ -3202,3 +3202,217 @@ test('an animal mount strides through the takedown instead of gliding on still l
   for (let i = 0; i < 40; i++) vm.runInContext("MountGait.animate('hippo', 0.05, 0)", ctx);
   assert.ok(Math.abs(legs[0].rotation.x) < 0.01);
 });
+
+// GPU lifetime: a permanently retired attack owns its geometry and material
+// buffers, except for explicitly shared page/cached assets. Three.js removal
+// alone never dispatches a dispose event. Count real r128 resource events
+// rather than mocking the renderer or the removal methods.
+function attackResources() {
+  const d = setup();
+  d.run(`
+    cityWorldGroup = new THREE.Group();
+    Object.assign(app,{mode:'driving', paused:false, mountId:'car', px:500, pz:500, py:3, heading:0, speed:20, stageMaxSec:90});
+    world.boss=null;
+    HQVoice.say=SfxBank.play=FXPool.spawnBurst=FXPool.spawnMetalDebris=FXPool.spawnDriftPuff=silent;
+    MonsterKit._storm=MonsterKit._fog=silent;
+    var attackBoss={spec:{}, x:0, z:0, yaw:0, mesh:new THREE.Group(), life:{}};
+    var watched=new Map(), borrowed=new Set();
+    function watchAttack(roots, shared=[]) {
+      shared.forEach(x=>borrowed.add(x));
+      const watch=r=>{if(r && !watched.has(r)){watched.set(r,0);r.addEventListener('dispose',()=>watched.set(r,watched.get(r)+1));}};
+      for(const root of roots.filter(Boolean)) root.traverse(o=>{
+        if(!o.isSprite) watch(o.geometry);
+        for(const m of (Array.isArray(o.material)?o.material:o.material?[o.material]:[])){
+          watch(m);for(const k in m) if(m[k] && m[k].isTexture) watch(m[k]);
+        }
+      });
+    }
+    function unreleasedAttack(){return [...watched].filter(([r,n])=>n!==(borrowed.has(r)?0:1)).map(([r,n])=>r.type+':'+n);}
+  `);
+  return d;
+}
+
+for (const kind of ['bubble','sonic','banana','oil']) for(const end of ['expire','reset','grandprix cleanup']) {
+  test('attack GPU resources: '+kind+' '+end,()=>{
+    const d=attackResources();
+    d.run(`
+      MonsterKit.fireSpecial(attackBoss,'${kind}');
+      watchAttack(MonsterKit.hazards.flatMap(h=>[h.mesh,h.ring]), Object.values(MonsterKit._peel||{}));
+      if('${end}'==='expire') MonsterKit.update(20);
+      else if('${end}'==='reset') MonsterKit.reset();
+      else GrandPrix.cleanup();
+    `);
+    assert.equal(d.run('MonsterKit.hazards.length'),0);
+    assert.equal(d.run('cityWorldGroup.children.length'),0,'warning rings must also leave on reset');
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+  });
+}
+test('one expired banana retires only its own warning, not another banana or the shared peel',()=>{
+  const d=attackResources();
+  d.run(`
+    MonsterKit.fireSpecial(attackBoss,'banana');
+    var first=MonsterKit.hazards[0], second=MonsterKit.hazards[1];
+    watchAttack([first.mesh,first.ring],Object.values(MonsterKit._peel));
+    first.life=0; MonsterKit.update(.01);
+  `);
+  assert.equal(d.run('second.mesh.parent===cityWorldGroup&&second.ring.parent===cityWorldGroup'),true);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+for(const kind of ['barrage','throw','tailwall','web']) for(const end of ['expire','reset']) {
+  test('signature GPU resources: '+kind+' '+end,()=>{
+    const d=attackResources();
+    d.run(`
+      MonsterSignature.exec(attackBoss,'${kind}',null);
+      watchAttack(MonsterSignature.marks.concat(MonsterSignature.hazards).flatMap(h=>[h.mesh,h.shell]));
+      if('${end}'==='expire') MonsterSignature.update(20); else MonsterSignature.reset();
+    `);
+    assert.equal(d.run('cityWorldGroup.children.length'),0);
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+  });
+}
+
+for(const end of ['expire','cleanup']) {
+  test('escape spike, roar and ice GPU resources: '+end,()=>{
+    const d=attackResources();
+    d.run(`
+      BonusEscape.b=attackBoss; BonusEscape.spikeCd=BonusEscape.roarCd=100;
+      BonusEscape._castSpikes(false); BonusEscape._castRoar();
+      BonusEscape._updateAttacks(2,100,4);
+      watchAttack(BonusEscape.spikes.flatMap(h=>[h.ring,h.ice]).concat(BonusEscape.roars.map(h=>h.mesh)));
+      if('${end}'==='expire') BonusEscape._updateAttacks(4,100,4);
+      else BonusEscape.cleanup();
+    `);
+    assert.equal(d.run('cityWorldGroup.children.length'),0);
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+  });
+}
+
+for(const end of ['expire','clear']) {
+  test('duel zone and shockwave GPU resources: '+end,()=>{
+    const d=attackResources();
+    d.run(`
+      FinalDuel.R=200; FinalDuel.cx=FinalDuel.cz=0; FinalDuel.zones=[]; FinalDuel.rings=[];
+      FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
+      FinalDuel._contactR=()=>4;
+      FinalDuel._zone(0,0,5,1,false); FinalDuel._zone(10,10,5,1,true); FinalDuel._ringWave(attackBoss,0);
+      watchAttack(FinalDuel.zones.flatMap(h=>[h.ring,h.w]).concat(FinalDuel.rings.map(h=>h.mesh)),
+        [FinalDuel._discGeo,FinalDuel._coneGeo,FinalDuel._waveGeo,FinalDuel._wallGeo,...Object.values(FinalDuel._texs)]);
+      if('${end}'==='expire'){FinalDuel._dropZone(1);FinalDuel._dropZone(0);FinalDuel._updateRings(5);}
+      else FinalDuel._clearHazards();
+    `);
+    assert.equal(d.run('cityWorldGroup.children.length'),0);
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+  });
+}
+
+test('charge warning geometry is retired on normal completion',()=>{
+  const d=attackResources();
+  d.run(`
+    app.phase='chase'; app.px=30; app.pz=0;
+    MonsterKit.type=()=>MONSTER_TYPES.assault; attackBoss.life.chargeCd=0; attackBoss.stunTimer=0;
+    BossNav.nearestMain=()=>null;
+    MonsterKit.updateCharge(attackBoss,.01,30);
+    watchAttack([attackBoss.life.charge.line]);
+    MonsterKit._endCharge(attackBoss,true);
+  `);
+  assert.equal(d.run('attackBoss.life.charge'),null);
+  assert.equal(d.run('cityWorldGroup.children.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+test('escape leap landing mark is retired on abort',()=>{
+  const d=attackResources();
+  d.run(`
+    BonusEscape.b=attackBoss;
+    var mark=new THREE.Mesh(new THREE.RingGeometry(.75,1,40),new THREE.MeshBasicMaterial());
+    cityWorldGroup.add(mark); BonusEscape.leap={mark};
+    watchAttack([mark]); BonusEscape.cleanup();
+  `);
+  assert.equal(d.run('cityWorldGroup.children.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+test('city rebuild before attack reset does not dispatch a second disposal',()=>{
+  const d=attackResources();
+  d.run(`
+    MonsterKit.fireSpecial(attackBoss,'bubble'); watchAttack([MonsterKit.hazards[0].mesh]);
+    disposeCityObjects(cityWorldGroup); cityWorldGroup.remove(...cityWorldGroup.children);
+    MonsterKit.reset();
+  `);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+for (const collects of ['none','some','all']) test('ring rush releases shared and picked-up ring resources: '+collects,()=>{
+  const d=attackResources();
+  d.run(`
+    OpeningActionGuide.pads=[]; BonusRunner.setHud=silent;
+    RingRush._goldMatcap=function(){return this._mc||(this._mc=new THREE.Texture())};
+    RingRush._glintTex=function(){return this._gt||(this._gt=new THREE.Texture())};
+    RingRush._chime=RingRush._whoosh=silent; FeelFX.flashColor=new THREE.Color();
+    world.edges=[{len:90,name:'Road',dx:90,dz:0,ax:0,az:0,nx:0,nz:1,halfW:8}];
+    RingRush.setup();
+    watchAttack(RingRush.rings.map(r=>r.mesh),[RingRush._mc,RingRush._gt]);
+    var n='${collects}'==='none'?0:'${collects}'==='some'?1:RingRush.rings.length;
+    for(let i=0;i<n;i++){const r=RingRush.rings[i];r.got=true;RingRush.got++;RingRush.combo=1;RingRush._pickupFx(r);}
+    watchAttack(RingRush.rings.map(r=>r.mesh),[RingRush._mc,RingRush._gt]);
+    RingRush.cleanup();
+  `);
+  assert.equal(d.run('cityWorldGroup.children.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+for (const end of ['normal','abort']) test('grand prix podium props are retired on '+end,()=>{
+  const d=attackResources();
+  d.run(`
+    var prevCreate=document.createElement;
+    document.createElement=name=>name==='canvas'?{getContext:()=>({fillText:silent,fillRect:silent})}:prevCreate(name);
+    playerRoot=new THREE.Group();
+    GrandPrix._prep(); GrandPrix.pProg=0; GrandPrix.ceremonyDone=false;
+    var finished=0;
+    GrandPrix.ceremony(()=>finished++);
+    watchAttack([GrandPrix._pod.g,GrandPrix._pod.trophy]);
+    if('${end}'==='normal') GrandPrix._endCeremony(); else GrandPrix.cleanup();
+  `);
+  assert.equal(d.run('finished'),end==='normal'?1:0);
+  assert.equal(d.run('cityWorldGroup.children.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+test('grand prix track decor retires instance buffers, geometry, materials and sign textures',()=>{
+  const d=attackResources();
+  d.run(`
+    var prevCreate=document.createElement;
+    document.createElement=name=>name==='canvas'?{getContext:()=>({fillText:silent,fillRect:silent})}:prevCreate(name);
+    GrandPrix._prep(); GrandPrix.decor=GrandPrix._buildDecor();cityWorldGroup.add(GrandPrix.decor);
+    watchAttack([GrandPrix.decor]); var instanceDisposals=0,instanceCount=0;
+    GrandPrix.decor.traverse(o=>{if(o.isInstancedMesh){instanceCount++;o.addEventListener('dispose',()=>instanceDisposals++);}});
+    GrandPrix.cleanup();
+  `);
+  assert.equal(d.run('cityWorldGroup.children.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+  assert.equal(d.run('instanceDisposals'),d.run('instanceCount'));
+});
+
+test('duel mine cleanup after a city sweep cannot dispose a crystal twice',()=>{
+  const d=attackResources();
+  d.run(`
+    FinalDuel.mines=[];FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
+    FinalDuel._mine(1,2);watchAttack([FinalDuel.mines[0].g]);
+    disposeCityObjects(cityWorldGroup);cityWorldGroup.remove(...cityWorldGroup.children);
+    FinalDuel._popMine(0,false);
+  `);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+test('escape landing mark disposes both resources on completed leap',()=>{
+  const d=attackResources();
+  d.run(`
+    BonusEscape.b=attackBoss;attackBoss.life=null;app.timeLeft=50;
+    BonusEscape._updateAttacks=BonusEscape._pressure=silent;BonusRunner.setHud=silent;
+    var mark=new THREE.Mesh(new THREE.RingGeometry(.75,1,40),new THREE.MeshBasicMaterial());
+    cityWorldGroup.add(mark); BonusEscape.leap={mark,t:.9,dur:1,x0:0,z0:0,x1:20,z1:20,ahead:true};
+    watchAttack([mark]);BonusEscape.update(.2,true);
+  `);
+  assert.equal(d.run('BonusEscape.leap'),null);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});

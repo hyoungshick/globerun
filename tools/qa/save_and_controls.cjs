@@ -1209,7 +1209,8 @@ test('Grand Prix time limit during the finish delay does not bypass the podium',
 test('a restarted Grand Prix cannot receive the last race’s finish callback', () => {
   const d = finishGrandPrix();
   d.run(`
-    const MonsterKit = { hazards: [] };
+    ${src('05p_monster_kit')}
+    ${section(src('05_openworld_signs_agents_items'), 'function disposeCityObjects(', '// Map data arrives')}
     GrandPrix._standHide = BonusRunner._restoreWarning = BonusRunner._hud = noop;
     document.getElementById = () => null;
     BonusRunner.abort();
