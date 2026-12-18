@@ -2569,17 +2569,6 @@ test('a building outline collides inside its walls and leaves an arch passage op
   assert.ok(o.nx > 0.9 && o.pen > 1, 'pushed out of the leg toward the passage');
 });
 
-test('a fast move is stopped at the first wall on its path, not carried through it', () => {
-  const P = wallPhysics();
-  // a 0.6 m thick wall across the road at x = 10
-  P.registerBuildingBox(10.3, 0, 0.6, 40, 12, { poly: [10, -20, 10.6, -20, 10.6, 20, 10, 20] });
-  // one frame at dash speed: from x = 0 to x = 21 (the end point alone is past the wall)
-  assert.equal(P._bldAt(21, 0, 1, 1.2), null);
-  const hit = P.sweepBuildings(0, 0, 21, 0, 1, 1.2);
-  assert.ok(hit && hit.x < 10 && hit.x > 8, 'stopped in front of the wall: ' + JSON.stringify(hit));
-  assert.equal(P.sweepBuildings(0, 0, 21, 0, 13, 1.2), null, 'a jump over the wall height passes');
-});
-
 test('a wall hit stops a head-on ride, lets a graze keep its speed, and never adds speed', () => {
   const P = wallPhysics();
   const [hx, hz] = P.wallBounce(0, -30, 0, 1);                      // head-on at 30 m/s
@@ -2593,11 +2582,12 @@ test('a wall hit stops a head-on ride, lets a graze keep its speed, and never ad
   assert.deepEqual([...P.wallBounce(5, 3, 0, 1)], [5, 3], 'moving away from the wall: untouched');
 });
 
-// Every landmark model collides with its own outline at body height; the collision audit
-// (tools/qa/collision_audit.py) drives this for every city in a browser.
-test('landmark models collide with their outline at body height', () => {
+// Every landmark model collides with what it shows at a car's height (landmarkWallBoxes), and no
+// horizon scenery stands where a ride can drive; the collision audit (tools/qa/collision_audit.py)
+// checks both for every stage in a browser.
+test('landmarks collide with what they show and horizon scenery keeps clear of the roads', () => {
   const w = src('05_openworld_signs_agents_items');
-  assert.match(w, /built\.fromModel \? \[0\.55, 1\.0, 1\.45\]\.map\(\(y\) => sliceAtBodyHeight\(built\.group, parentGroup, y\)\)/);
+  assert.match(w, /let walls = landmarkWallBoxes\(built\.group\);/);
   assert.match(w, /clearHorizonFromRoads\(ROAD_REACH_MARGIN\);\n      const staticCityParts/);
   assert.ok(fs.existsSync(path.join(__dirname, 'collision_audit.py')));
 });

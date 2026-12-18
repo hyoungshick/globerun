@@ -3096,3 +3096,109 @@ for (const phase of ['map','monster','landmark']) {
     assert.ok(!app.populated);
   });
 }
+
+// ---------------------------------------------------------------------------------------------
+// Building walls, landmark walls, the podium's sound and the animal mounts' legs.
+// ---------------------------------------------------------------------------------------------
+function wallFrame(fromX, toX, speed, fromZ = 0, toZ = 0) {
+  const app = {px:toX, pz:toZ, py:0, speed, heading:Math.PI/2, mode:'driving'};
+  const ctx = vm.createContext({app, world:{}, FeelFX:{scrape(){}}, SoundStudio:{playCurbSuspensionThump(){}}, FXPool:{spawnBurst(){}}});
+  vm.runInContext(`const PhysicsArena = {${section('registerBuildingBox(cx, cz, w, d, h, opt) {', 'spawnSinglePropAt(')}
+    buildings:[], buildingGrid:{}, collisionCooldown:9, vx:${speed}, vz:0, impVx:0, impVz:0, wallX:${fromX}, wallZ:${fromZ},
+    halted:()=>false, losePlayerHearts(){}, addImpactFeedback(){} };
+    // A 4 m deep block across the road, from x = 10 to x = 14.
+    PhysicsArena.registerBuildingBox(12, 0, 4, 40, 20, {poly:[10,-20, 14,-20, 14,20, 10,20]});
+    function wallStep() { const dt = 0.05, pRad = 1.25; ${section('// 4. Building Wall Collision', 'const longAccel = (app.speed - this.prevSpeed)')} }
+    wallStep.call(PhysicsArena);`, ctx);
+  return app;
+}
+test('a dash cannot carry the mount through a building in one frame', () => {
+  // 100 m/s at 20 fps moves 5 m a frame: from in front of the wall to past it.
+  for (const to of [12.5, 16]) {
+    const app = wallFrame(8, to, 100);
+    assert.ok(app.px <= 10 - 1.25 + 0.2, 'stopped on the near side, not at ' + app.px);
+  }
+  // Driving away from a wall, or a teleport (a respawn) far beyond the velocity, is not swept.
+  assert.equal(wallFrame(30, 33, 60).px, 33);
+  assert.equal(wallFrame(8, 40, 0).px, 40);
+  // Gliding along the wall face keeps the whole run along it.
+  const glide = wallFrame(10 - 1.33, 10 - 1.1, 60, 0, 2.9);
+  assert.ok(Math.abs(glide.pz - 2.9) < 1e-9 && glide.px <= 10 - 1.25, 'slides on: ' + glide.px + ',' + glide.pz);
+});
+
+test('a landmark blocks with the walls it shows and keeps its openings open', () => {
+  const THREE = require(path.join(root, 'vendor/three.min.js'));
+  const ctx = vm.createContext({THREE});
+  vm.runInContext(section('function landmarkWallBoxes(', 'function buildCityLandmarkAttractions('), ctx);
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial();
+  const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); };
+  box(3, 10, 6, -6, 5, 0); box(3, 10, 6, 6, 5, 0);   // two pillars with a 9 m opening between them
+  box(15, 2, 6, 0, 9, 0);                            // the lintel, high above a car
+  box(0.3, 4, 0.3, 0, 2, 12);                        // a lone pole
+  g.position.set(100, 0, 50); g.rotation.y = 0.5; g.updateMatrixWorld(true);
+  const boxes = ctx.landmarkWallBoxes(g);
+  assert.ok(boxes && boxes.length);
+  assert.equal(g.rotation.y, 0.5);
+  const hit = (lx, lz) => {
+    const cs = Math.cos(0.5), sn = Math.sin(0.5), x = 100 + lx * cs + lz * sn, z = 50 - lx * sn + lz * cs;
+    return boxes.some((b) => {
+      const dx = x - b.cx, dz = z - b.cz, tx = dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw), tz = dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw);
+      return Math.abs(tx) <= b.lw && Math.abs(tz) <= b.ld;
+    });
+  };
+  assert.ok(hit(-6, 0) && hit(6, 0) && hit(-6, 2.5) && hit(6, -2.5), 'both pillars are solid');
+  assert.ok(!hit(0, 0) && !hit(-2.5, 0) && !hit(2.5, 1), 'the opening between them stays open');
+  assert.ok(!hit(0, 12), 'a lone pole is not a wall');
+});
+
+test('the podium silences the race and plays its own music, then the city track comes back', () => {
+  const played = [];
+  const media = (name) => ({ name, paused: true, ended: false, volume: 0, src: '', listeners: {},
+    play() { this.paused = false; played.push(this.name + ':' + this.src); return Promise.resolve(); },
+    pause() { this.paused = true; }, addEventListener(t, f) { this.listeners[t] = f; } });
+  const ctx = vm.createContext({ Audio: function () { return media('podium'); }, TourScope: {cancel(){}}, document: {getElementById: () => null} });
+  vm.runInContext(`globalThis.S = { bgmMode:'combat', muted:false, bgmOn:true, silenceBgm:false, voicePlayers:{}, _musicFile:(n)=>n,
+    _releaseLegacyDuck(){}, ${section('switchBgmMode(mode) {', '_showCommentarySubtitle(')}
+    ${section('stopRunVoice(all = false) {', '_releaseLegacyDuck() {')} };`, ctx);
+  const S = ctx.S; S.audioEl = media('city'); S.endingAudioEl = media('ending'); S.audioEl.paused = false;
+  S.playPodiumTheme(true);
+  assert.equal(S.audioEl.paused, true, 'the race track pauses');
+  assert.equal(S._podiumEl.paused, false);
+  assert.match(S._podiumEl.src, /podium_win\.mp3$/);
+  S._podiumEl.ended = true; S._podiumEl.paused = true; S._podiumEl.listeners.ended();
+  assert.equal(S.bgmMode, 'combat'); assert.equal(S.audioEl.paused, false, 'the city track resumes');
+  S.playPodiumTheme(false);
+  assert.match(S._podiumEl.src, /podium\.mp3$/);
+  S.stopRunVoice(false);   // a run boundary (retry, next flight) ends it
+  assert.equal(S.bgmMode, 'combat'); assert.equal(S._podiumEl.paused, true);
+  // The ceremony starts the music, and the podium frame turns the engine and road loops off.
+  assert.match(section('ceremony(done) {', 'updateCeremony(dt) {'), /SoundStudio\.playPodiumTheme\(place === 1\)/);
+  const calls = [];
+  const fctx = vm.createContext({ app: {mode:'gpPodium', mountId:'car'}, rawDt: 0.05,
+    SoundStudio: {updateFrame: (...a) => calls.push(a)}, GrandPrix: {updateCeremony(){}}, FXPool: {update(){}},
+    renderSpeedStreaksAndPopups(){}, presentFrame(){} });
+  vm.runInContext(`(function () { ${section("if (app.mode === 'gpPodium') {", "if (app.mode === 'bridgeFallCam') {")} })()`, fctx);
+  assert.equal(calls.length, 1); assert.equal(calls[0][5], false, 'driving audio is off under the ceremony');
+});
+
+test('an animal mount strides through the takedown instead of gliding on still legs', () => {
+  const legs = [0, 1, 2, 3].map(() => ({rotation:{x:0}}));
+  const node = () => ({ position:{x:0, y:0, z:0, set(x, y, z) { this.x = x; this.y = y; this.z = z; }}, rotation:{x:0, y:0, z:0, set(x, y, z) { this.x = x; this.y = y; this.z = z; }} });
+  const app = { mode:'finalTakedownCam', mountId:'hippo', px:0, pz:0, heading:0, takedownYaw:0, takedownCamElapsed:0.1, takedownCamDuration:5.65,
+    takedownImpactX:0, takedownImpactZ:22, takedownPlayerStartX:0, takedownPlayerStartZ:0, takedownBossStartX:0, takedownBossStartZ:30, matrixRings:[], lang:'ko' };
+  const ctx = vm.createContext({ app, world:{boss:null}, playerRoot:node(), mountMeshes:{hippo:{userData:{legs, phase:0}}},
+    PhysicsArena:{wallAt:()=>false}, MOUNTS:{hippo:{radius:1.5}},
+    camera:{fov:52, position:node().position, lookAt(){}, updateProjectionMatrix(){}}, document:{getElementById:()=>null},
+    SoundStudio:{updateFrame(){}}, FXPool:{update(){}, spawnDriftPuff(){}}, updateBossProjectilesAndFlyingArmor(){},
+    renderSpeedStreaksAndPopups(){}, presentFrame(){}, finishHighlightReplayToPoster(){}, Math });
+  vm.runInContext(`${section('const MountGait = {', '// Item box roulette')}
+    function frame(rawDt) { ${section("if (app.mode === 'finalTakedownCam') {", "if (app.mode === 'highlightReplay') {")} }`, ctx);
+  const seen = new Set();
+  for (let i = 0; i < 12; i++) { vm.runInContext('frame(0.05)', ctx); seen.add(legs[0].rotation.x.toFixed(3)); }
+  assert.ok(app.pz > 1, 'the charge moves the mount');
+  assert.ok(seen.size > 6 && Math.max(...[...seen].map(Number).map(Math.abs)) > 0.1, 'the legs swing with the charge');
+  assert.notEqual(Math.sign(legs[0].rotation.x), Math.sign(legs[1].rotation.x) || 2, 'left and right legs alternate');
+  // Standing still, the legs settle back under the body.
+  for (let i = 0; i < 40; i++) vm.runInContext("MountGait.animate('hippo', 0.05, 0)", ctx);
+  assert.ok(Math.abs(legs[0].rotation.x) < 0.01);
+});

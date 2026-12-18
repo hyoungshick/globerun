@@ -214,19 +214,19 @@ dash speed; gliding along walls at full speed.
 
 - A solid you draw collides with what you draw.
   - OSM buildings register their real footprint (`poly`).
-  - Landmark models register their outline cut at body height (`sliceAtBodyHeight`, three cuts).
+  - Landmark models register what they show at a car's height, as boxes (`landmarkWallBoxes`).
   - A new solid piece of scenery registers a collider from its geometry with
     `PhysicsArena.registerBuildingBox(..., { segs })`, not a guessed box.
 - Horizon scenery is placed by its real foot and kept clear of roads (`clearHorizonFromRoads`).
-- A frame's move is checked along its path (`PhysicsArena.sweepBuildings`), and a wall hit goes through
-  `PhysicsArena.wallBounce`: restitution and friction, no added speed, no heading snap along the wall.
+- The wall step walks a frame's move from the last resolved spot (`PhysicsArena.wallAt`), so a dash cannot
+  tunnel. A wall hit goes through `PhysicsArena.wallBounce`: restitution and friction, no added speed,
+  no heading snap along the wall.
 - After a change to scenery or landmarks, run `python3 tools/qa/collision_audit.py`. It loads every city,
   samples every visible solid at body height in the race area, and must report no holes.
 
 Enforced by:
-- "landmark models collide with their outline at body height"
+- "landmarks collide with what they show and horizon scenery keeps clear of the roads"
 - "a building outline collides inside its walls and leaves an arch passage open"
-- "a fast move is stopped at the first wall on its path, not carried through it"
 - "a wall hit stops a head-on ride, lets a graze keep its speed, and never adds speed"
 
 ## 9. A looping sound lives only while something keeps it going

@@ -258,8 +258,11 @@
         const fr = this.reelFrames[idx];
 
         // Position Player & Boss along recorded highlight trajectory
+        const fromX = playerRoot.position.x, fromZ = playerRoot.position.z;
         playerRoot.position.set(fr.px, fr.py, fr.pz);
         playerRoot.rotation.set(fr.pitch, fr.heading, fr.roll);
+        // An animal mount strides with the replayed motion instead of gliding.
+        if (rawDt > 0) { const g = MountGait.animate(app.mountId, rawDt, Math.hypot(fr.px - fromX, fr.pz - fromZ) / rawDt); playerRoot.position.y += g.bob; playerRoot.rotation.z += g.roll; }
         if (world.boss && world.boss.mesh) {
           world.boss.mesh.position.set(fr.bx, fr.by, fr.bz);
           world.boss.mesh.rotation.y = fr.bYaw;
@@ -615,6 +618,7 @@
         this.surfKind = 'asphalt'; this.odomMeters = 0; this.lastJointIdx = 0;
         this.suspDisp = 0; this.suspVertVel = 0; this.wasOnRoad = true; this.wasDriftingPrev = false;
         this.impVx = 0; this.impVz = 0; this.yawSpinVel = 0; this.grind = null;
+        this.wallX = null; this.wallZ = null;
         this.grounded = true;
         this.airJumpsLeft = 0;
         this.barrelRollAngle = 0; this.barrelRollActive = false;
@@ -641,9 +645,12 @@
       // A building collider. Its shape is, in order of preference: segs, the outline of the solid at
       // body height as wall segments [x1, z1, x2, z2, ...] (several loops allowed: the legs of an arch,
       // a ring); poly, one closed footprint [x, z, ...] (kept as its edges); or a box, turned by yaw.
+      // opt.exact keeps a small box at its own size (landmark wall boxes); w/d are then the
+      // world-axis extents of the (possibly turned) box.
       registerBuildingBox(cx, cz, w, d, h, opt) {
         const idx = this.buildings.length;
-        const hw = Math.max(2.5, w * 0.5), hd = Math.max(2.5, d * 0.5);
+        const minHalf = opt && opt.exact ? 0.3 : 2.5;
+        const hw = Math.max(minHalf, w * 0.5), hd = Math.max(minHalf, d * 0.5);
         const rec = { cx, cz, hw, hd, h };
         if (opt && opt.segs && opt.segs.length >= 12) rec.segs = opt.segs;
         else if (opt && opt.poly && opt.poly.length >= 6) {
@@ -665,10 +672,6 @@
         }
       },
 
-      // The first building the circle of radius r touches on its way from (x0, z0) to (x1, z1) at
-      // height y, or null. A frame's move is checked along its path, not only where it ends: at dash
-      // speed one frame can be longer than a wall is thick, and a centre that ends past the middle of
-      // a wall would be pushed out of the far side.
       WALL_E: 0.18,    // wall restitution: how much of the push into a wall comes back as a bounce
       WALL_MU: 0.45,   // wall friction: speed lost along the wall per unit of the hit
       // The velocity after hitting a wall with outward normal (nx, nz): the push into the wall comes
@@ -681,26 +684,20 @@
         const keep = vt > 1e-4 ? Math.max(0, 1 - this.WALL_MU * (1 + this.WALL_E) * -vn / vt) : 0;
         return [tx * keep - this.WALL_E * vn * nx, tz * keep - this.WALL_E * vn * nz];
       },
-      _bldAt(x, z, y, r) {
+      // Whether a circle of radius r at (x, z), at height y, touches any building wall.
+      wallAt(x, z, r, y) {
         const gx = Math.floor(x / 75), gz = Math.floor(z / 75);
-        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
-          const list = this.buildingGrid[`${gx + ox},${gz + oz}`];
-          if (!list) continue;
-          for (let k = 0; k < list.length; k++) {
-            const b = this.buildings[list[k]];
-            if (y < b.h && this.bldOverlap(b, x, z, r)) return b;
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oz = -1; oz <= 1; oz++) {
+            const list = this.buildingGrid[`${gx + ox},${gz + oz}`];
+            if (!list) continue;
+            for (let k = 0; k < list.length; k++) {
+              const b = this.buildings[list[k]];
+              if (y < b.h && this.bldOverlap(b, x, z, r)) return true;
+            }
           }
         }
-        return null;
-      },
-      sweepBuildings(x0, z0, x1, z1, y, r) {
-        const len = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(len / Math.max(0.25, r * 0.5));
-        if (n <= 1) return null;
-        for (let i = 1; i <= n; i++) {
-          const t = i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
-          if (this._bldAt(x, z, y, r)) return { x, z };
-        }
-        return null;
+        return false;
       },
 
       // How far a circle of radius r at (x, z) overlaps building b: { nx, nz, pen } pointing out of
@@ -1906,7 +1903,27 @@
         }
 
         // 4. Building Wall Collision
+        // Swept first: at dash speed a frame moves the mount further than its own radius, so it
+        // could jump over a wall, or land past the middle of a building and be pushed out of its
+        // far side. The path from last frame's resolved spot is walked in steps of half the radius;
+        // at the first step whose centre is inside a wall the mount is put back on the step before,
+        // and the push-out below meets the wall it really reached. Sliding along a wall keeps its
+        // centre a radius away, so it is not held back. A jump much longer than the velocity
+        // explains (a respawn, a cut to a new spot) is a teleport and is not swept.
         const cell = 75;
+        if (this.wallX != null) {
+          const mx = app.px - this.wallX, mz = app.pz - this.wallZ, ml = Math.hypot(mx, mz);
+          const explained = (Math.hypot(this.vx + this.impVx, this.vz + this.impVz) + Math.abs(app.speed)) * dt * 1.5 + 1.5;
+          if (ml > pRad * 0.5 && ml <= explained) {
+            const n = Math.min(64, Math.ceil(ml / (pRad * 0.5)));
+            for (let s = 1; s <= n; s++) {
+              if (this.wallAt(this.wallX + mx * s / n, this.wallZ + mz * s / n, 0.3, app.py)) {
+                app.px = this.wallX + mx * (s - 1) / n; app.pz = this.wallZ + mz * (s - 1) / n;
+                break;
+              }
+            }
+          }
+        }
         const gx = Math.floor(app.px / cell), gz = Math.floor(app.pz / cell);
         for (let ox = -1; ox <= 1; ox++) {
           for (let oz = -1; oz <= 1; oz++) {
@@ -1952,6 +1969,7 @@
             }
           }
         }
+        this.wallX = app.px; this.wallZ = app.pz;
 
         const longAccel = (app.speed - this.prevSpeed) / Math.max(0.008, dt);
         this.prevSpeed = app.speed;

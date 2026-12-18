@@ -2060,43 +2060,6 @@
       return true;
     }
 
-    // The outline of a model where a ride meets it: every triangle of every mesh cut by the plane at
-    // body height (y metres above the ground), as wall segments in the parent's space. An arch gives
-    // the loops of its legs and leaves its passage open; a ring gives its outer and inner walls.
-    function sliceAtBodyHeight(root, parent, y) {
-      parent.updateMatrixWorld(true);
-      const toParent = new THREE.Matrix4().copy(parent.matrixWorld).invert();
-      const M = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-      const segs = [];
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, top = 0;
-      const cut = (p, q, out) => {
-        if ((p.y - y) * (q.y - y) > 0 || p.y === q.y) return;
-        const t = (y - p.y) / (q.y - p.y);
-        out.push(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t);
-      };
-      root.traverse((m) => {
-        if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
-        M.multiplyMatrices(toParent, m.matrixWorld);
-        const pos = m.geometry.attributes.position, idx = m.geometry.index;
-        const n = idx ? idx.count : pos.count;
-        for (let i = 0; i + 2 < n; i += 3) {
-          a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(M);
-          b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(M);
-          c.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(M);
-          top = Math.max(top, a.y, b.y, c.y);
-          const pts = [];
-          cut(a, b, pts); cut(b, c, pts); cut(c, a, pts);
-          if (pts.length < 4) continue;
-          const [x1, z1, x2, z2] = pts;
-          if (Math.hypot(x2 - x1, z2 - z1) < 0.02) continue;
-          segs.push(x1, z1, x2, z2);
-          minX = Math.min(minX, x1, x2); maxX = Math.max(maxX, x1, x2); minZ = Math.min(minZ, z1, z2); maxZ = Math.max(maxZ, z1, z2);
-        }
-      });
-      if (segs.length < 12) return null;
-      return { segs: new Float32Array(segs), cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, w: maxX - minX, d: maxZ - minZ, h: top };
-    }
-
     // How far from a road a ride can be. Horizon scenery is kept beyond it, and the collision audit
     // (tools/qa/collision_audit.py) checks every solid within it.
     const ROAD_REACH_MARGIN = 80;
@@ -2126,6 +2089,154 @@
           const d = Math.hypot(ch.position.x, ch.position.z) || 1;
           ch.position.x += ch.position.x / d * need; ch.position.z += ch.position.z / d * need;
         }
+      });
+    }
+
+    // The parts of a landmark a car can hit, as boxes: every triangle of the model between a car's
+    // knees and its roof (0.6 m to 3 m) is drawn onto a 1.5 m grid in the model's own frame. Gaps
+    // narrower than a car are closed, enclosed courtyards filled, specks up to 3 m across (a lamp
+    // post, a flag pole) dropped, and the cells merged into boxes turned with the model. Returns null when the model
+    // shows nothing at that height or is too large to grid.
+    function landmarkWallBoxes(group, C = 1.5, y0 = 0.6, y1 = 3.0) {
+      const yaw = group.rotation.y;
+      group.rotation.y = 0; group.updateMatrixWorld(true);
+      const ox = group.position.x, oz = group.position.z;
+      const bb = new THREE.Box3().setFromObject(group);
+      const restore = () => { group.rotation.y = yaw; group.updateMatrixWorld(true); };
+      if (bb.isEmpty() || !isFinite(bb.min.x)) { restore(); return null; }
+      const minX = bb.min.x - ox - 2 * C, minZ = bb.min.z - oz - 2 * C;
+      const nx = Math.ceil((bb.max.x - bb.min.x) / C) + 5, nz = Math.ceil((bb.max.z - bb.min.z) / C) + 5;
+      if (nx * nz > 400000) { restore(); return null; }
+      const grid = new Uint8Array(nx * nz);
+      const mark = (x, z) => {
+        const i = Math.floor((x - minX) / C), j = Math.floor((z - minZ) / C);
+        if (i >= 0 && j >= 0 && i < nx && j < nz) grid[j * nx + i] = 1;
+      };
+      const clipY = (pts, lim, keepAbove) => {
+        const out = [];
+        for (let k = 0; k < pts.length; k++) {
+          const a = pts[k], b = pts[(k + 1) % pts.length];
+          const ina = keepAbove ? a.y >= lim : a.y <= lim, inb = keepAbove ? b.y >= lim : b.y <= lim;
+          if (ina) out.push(a);
+          if (ina !== inb) { const t = (lim - a.y) / ((b.y - a.y) || 1e-9); out.push({ x: a.x + (b.x - a.x) * t, y: lim, z: a.z + (b.z - a.z) * t }); }
+        }
+        return out;
+      };
+      const drawPoly = (P) => {
+        for (let k = 0; k < P.length; k++) {
+          const a = P[k], b = P[(k + 1) % P.length], L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / (C * 0.4)));
+          for (let s = 0; s <= n; s++) mark(a.x + (b.x - a.x) * s / n, a.z + (b.z - a.z) * s / n);
+        }
+        if (P.length < 3) return;
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        P.forEach((p) => { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); });
+        if (x1 - x0 < C || z1 - z0 < C) return;
+        for (let x = x0 + C * 0.5; x < x1; x += C * 0.5) {
+          for (let z = z0 + C * 0.5; z < z1; z += C * 0.5) {
+            let inside = false;
+            for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+              if ((P[i].z > z) !== (P[j].z > z) && x < (P[j].x - P[i].x) * (z - P[i].z) / ((P[j].z - P[i].z) || 1e-9) + P[i].x) inside = !inside;
+            }
+            if (inside) mark(x, z);
+          }
+        }
+      };
+      const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), im = new THREE.Matrix4(), mw = new THREE.Matrix4();
+      let any = false;
+      group.traverseVisible((m) => {
+        if (!m.isMesh || !m.geometry || !m.geometry.attributes || !m.geometry.attributes.position) return;
+        const pos = m.geometry.attributes.position, idx = m.geometry.index;
+        const triCount = idx ? idx.count / 3 : pos.count / 3;
+        const copies = m.isInstancedMesh ? m.count : 1;
+        for (let c = 0; c < copies; c++) {
+          if (m.isInstancedMesh) { m.getMatrixAt(c, im); mw.multiplyMatrices(m.matrixWorld, im); } else mw.copy(m.matrixWorld);
+          for (let t = 0; t < triCount; t++) {
+            const ia = idx ? idx.getX(t * 3) : t * 3, ib = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, ic = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+            va.fromBufferAttribute(pos, ia).applyMatrix4(mw); vb.fromBufferAttribute(pos, ib).applyMatrix4(mw); vc.fromBufferAttribute(pos, ic).applyMatrix4(mw);
+            if (Math.max(va.y, vb.y, vc.y) < y0 || Math.min(va.y, vb.y, vc.y) > y1) continue;
+            let P = [{ x: va.x - ox, y: va.y, z: va.z - oz }, { x: vb.x - ox, y: vb.y, z: vb.z - oz }, { x: vc.x - ox, y: vc.y, z: vc.z - oz }];
+            P = clipY(P, y0, true); if (P.length < 2) continue;
+            P = clipY(P, y1, false); if (P.length < 2) continue;
+            drawPoly(P); any = true;
+          }
+        }
+      });
+      const h = Math.max(4, bb.max.y - Math.max(0, bb.min.y));
+      restore();
+      if (!any) return null;
+      // Close gaps narrower than a car: dilate one cell, fill what the outside cannot reach, erode.
+      const at = (g, i, j) => i >= 0 && j >= 0 && i < nx && j < nz && g[j * nx + i] === 1;
+      const dil = new Uint8Array(nx * nz);
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+        let v = 0;
+        for (let dj = -1; dj <= 1 && !v; dj++) for (let di = -1; di <= 1 && !v; di++) if (at(grid, i + di, j + dj)) v = 1;
+        dil[j * nx + i] = v;
+      }
+      const outside = new Uint8Array(nx * nz), stack = [];
+      for (let i = 0; i < nx; i++) { stack.push(i, (nz - 1) * nx + i); }
+      for (let j = 0; j < nz; j++) { stack.push(j * nx, j * nx + nx - 1); }
+      while (stack.length) {
+        const k = stack.pop();
+        if (outside[k] || dil[k]) continue;
+        outside[k] = 1;
+        const i = k % nx, j = (k - i) / nx;
+        if (i > 0) stack.push(k - 1); if (i < nx - 1) stack.push(k + 1);
+        if (j > 0) stack.push(k - nx); if (j < nz - 1) stack.push(k + nx);
+      }
+      const filled = new Uint8Array(nx * nz);
+      for (let k = 0; k < nx * nz; k++) filled[k] = outside[k] ? 0 : 1;
+      const solid = new Uint8Array(nx * nz);
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+        if (!filled[j * nx + i]) continue;
+        let all = true;
+        for (let dj = -1; dj <= 1 && all; dj++) for (let di = -1; di <= 1 && all; di++) if (!at(filled, i + di, j + dj)) all = false;
+        if (all || grid[j * nx + i]) solid[j * nx + i] = 1;
+      }
+      // Drop specks, pieces no more than two cells (3 m) across: a lamp, a flag pole or a sign is
+      // not a wall to stop a car.
+      const comp = new Int32Array(nx * nz).fill(-1);
+      for (let k0 = 0; k0 < nx * nz; k0++) {
+        if (!solid[k0] || comp[k0] >= 0) continue;
+        const members = [k0]; comp[k0] = k0;
+        let i0 = nx, i1 = -1, j0 = nz, j1 = -1;
+        for (let q = 0; q < members.length; q++) {
+          const k = members[q], i = k % nx, j = (k - i) / nx;
+          i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j);
+          for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+            const ii = i + di, jj = j + dj;
+            if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue;
+            const kk = jj * nx + ii;
+            if (solid[kk] && comp[kk] < 0) { comp[kk] = k0; members.push(kk); }
+          }
+        }
+        if (i1 - i0 < 2 && j1 - j0 < 2) members.forEach((k) => { solid[k] = 0; });
+      }
+      // Merge cells into boxes: runs along each row, stacked while the next row has the same run.
+      const boxes = [], open = new Map();
+      for (let j = 0; j <= nz; j++) {
+        const runs = new Set();
+        if (j < nz) {
+          let i = 0;
+          while (i < nx) {
+            if (!solid[j * nx + i]) { i++; continue; }
+            const s = i; while (i < nx && solid[j * nx + i]) i++;
+            runs.add(s + ',' + (i - 1));
+          }
+        }
+        for (const [key, r] of open) if (!runs.has(key)) { boxes.push(r); open.delete(key); }
+        runs.forEach((key) => {
+          if (open.has(key)) open.get(key).j1 = j;
+          else { const [a, b] = key.split(',').map(Number); open.set(key, { i0: a, i1: b, j0: j, j1: j }); }
+        });
+      }
+      const cs = Math.cos(yaw), sn = Math.sin(yaw);
+      return boxes.map((r) => {
+        const lcx = minX + (r.i0 + r.i1 + 1) * 0.5 * C, lcz = minZ + (r.j0 + r.j1 + 1) * 0.5 * C;
+        const lw = (r.i1 - r.i0 + 1) * 0.5 * C, ld = (r.j1 - r.j0 + 1) * 0.5 * C;
+        return {
+          cx: ox + lcx * cs + lcz * sn, cz: oz - lcx * sn + lcz * cs, lw, ld, h, yaw,
+          ex: Math.abs(lw * cs) + Math.abs(ld * sn), ez: Math.abs(lw * sn) + Math.abs(ld * cs)
+        };
       });
     }
 
@@ -2189,27 +2300,46 @@
         parentGroup.add(sp);
         world.placeSprites.push(sp);
 
-        // A sculpted model collides with its own outline where a ride's body meets it: cut at the
-        // bottom, middle and top of the body, each cut its own collider, so the union is solid even
-        // where a model is not closed or has steps and benches near one height. The walls you see
-        // are the walls you hit, and an arch's passage stays open. (tools/qa/collision_audit.py
-        // checks every city.)
-        const outlines = built.fromModel ? [0.55, 1.0, 1.45].map((y) => sliceAtBodyHeight(built.group, parentGroup, y)).filter(Boolean) : [];
-        outlines.forEach((o) => PhysicsArena.registerBuildingBox(o.cx, o.cz, o.w, o.d, o.h, { segs: o.segs }));
-        if (!outlines.length && !isDriveThroughArch) {
-          // Collide with the landmark's own footprint (turned with it), trimmed a little because
-          // towers taper and roofs overhang. Thin or tiny models keep the old 13 m block.
-          const yaw = built.group.rotation.y;
-          built.group.rotation.y = 0; built.group.updateMatrixWorld(true);
-          const lb = new THREE.Box3().setFromObject(built.group);
-          built.group.rotation.y = yaw; built.group.updateMatrixWorld(true);
-          let lw = (lb.max.x - lb.min.x) * 0.5 * 0.82, ld = (lb.max.z - lb.min.z) * 0.5 * 0.82;
-          if (!isFinite(lw) || !isFinite(ld) || lw < 6.5 || ld < 6.5 || lw > 70 || ld > 70) { lw = 6.5; ld = 6.5; }
-          const ocx = (lb.min.x + lb.max.x) * 0.5 - lx, ocz = (lb.min.z + lb.max.z) * 0.5 - lz;
-          const ccx = lx + ocx * Math.cos(yaw) + ocz * Math.sin(yaw), ccz = lz - ocx * Math.sin(yaw) + ocz * Math.cos(yaw);
-          const ext = Math.hypot(lw, ld);
-          PhysicsArena.registerBuildingBox(ccx, ccz, ext * 2, ext * 2, 45, yaw ? { yaw, lw, ld } : null);
-          if (!yaw) { const r = PhysicsArena.buildings[PhysicsArena.buildings.length - 1]; r.hw = lw; r.hd = ld; }
+        // Collide with what the model shows at a car's height: its walls, pillars and legs.
+        // Openings a car fits through (an arch, between the legs of a tower) stay open.
+        let walls = landmarkWallBoxes(built.group);
+        // A drive-through arch is meant to be driven through: turn it so its passage runs along the
+        // road under it (of the turns along and across the nearest road, the one whose pillars
+        // stand on the least road), rather than leaving a pillar across the carriageway.
+        if (walls && isDriveThroughArch && Array.isArray(rawEdges) && Array.isArray(rawNodes)) {
+          const samples = [];
+          rawEdges.forEach((re) => {
+            const na = rawNodes[re.a], nb = rawNodes[re.b];
+            if (!na || !nb) return;
+            const len = Math.hypot(nb.x - na.x, nb.z - na.z);
+            for (let d = 0; d <= len; d += 1.5) {
+              const x = na.x + (nb.x - na.x) * d / (len || 1), z = na.z + (nb.z - na.z) * d / (len || 1);
+              if (Math.hypot(x - lx, z - lz) < 45) samples.push({ x, z, re });
+            }
+          });
+          const onRoad = (ws) => samples.filter((p) => ws.some((w) => {
+            const dx = p.x - w.cx, dz = p.z - w.cz, c = Math.cos(w.yaw), sn = Math.sin(w.yaw);
+            return Math.abs(dx * c - dz * sn) < w.lw + 1.25 && Math.abs(dx * sn + dz * c) < w.ld + 1.25;
+          })).length;
+          let near = null, nd = Infinity;
+          samples.forEach((p) => { const d = Math.hypot(p.x - lx, p.z - lz); if (d < nd) { nd = d; near = p.re; } });
+          if (near && onRoad(walls) > 0) {
+            const na = rawNodes[near.a], nb = rawNodes[near.b], along = Math.atan2(nb.x - na.x, nb.z - na.z);
+            let best = { yaw: built.group.rotation.y, walls, n: onRoad(walls) };
+            [along, along + Math.PI / 2].forEach((yaw) => {
+              built.group.rotation.y = yaw;
+              const ws = landmarkWallBoxes(built.group);
+              const n = ws ? onRoad(ws) : Infinity;
+              if (n < best.n) best = { yaw, walls: ws, n };
+            });
+            built.group.rotation.y = best.yaw; built.group.updateMatrixWorld(true);
+            walls = best.walls;
+          }
+        }
+        if (walls) {
+          walls.forEach((w) => PhysicsArena.registerBuildingBox(w.cx, w.cz, w.ex * 2, w.ez * 2, w.h, { yaw: w.yaw, lw: w.lw, ld: w.ld, exact: true }));
+        } else if (!isDriveThroughArch) {
+          PhysicsArena.registerBuildingBox(lx, lz, 13, 13, 45);
         }
       });
     }

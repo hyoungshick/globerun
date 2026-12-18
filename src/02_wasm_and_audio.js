@@ -756,8 +756,36 @@
         this._ensureBgmPlaying();
       },
 
+      // Grand prix podium: a short fanfare (podium_win when the player won, podium otherwise)
+      // takes over from the race track for the ceremony and rings out into the result card; the
+      // city track then resumes where it paused. A run boundary ends it (stopRunVoice).
+      playPodiumTheme(win) {
+        if (!this._podiumEl) {
+          const el = this._podiumEl = new Audio();
+          el.preload = 'auto';
+          el.addEventListener('ended', () => { if (this.bgmMode === 'podium') this.switchBgmMode('combat'); });
+        }
+        this._podiumEl.src = './assets/music/' + this._musicFile(win ? 'podium_win.mp3' : 'podium.mp3');
+        this.switchBgmMode('podium');
+      },
+
+      stopPodiumTheme() {
+        if (this.bgmMode === 'podium') this.switchBgmMode('combat');
+      },
+
       _ensureBgmPlaying() {
         const activeOn = (!this.muted && this.bgmOn && !this.silenceBgm);
+        const pod = this._podiumEl;
+        if (this.bgmMode === 'podium') {
+          if (this.audioEl) this.audioEl.pause();
+          if (this.endingAudioEl) this.endingAudioEl.pause();
+          if (pod) {
+            pod.volume = activeOn ? 0.30 : 0;
+            if (activeOn && pod.paused && !pod.ended) pod.play().catch(() => {});
+          }
+          return;
+        }
+        if (pod && !pod.paused) pod.pause();
         if (this.bgmMode === 'ending') {
           if (this.audioEl) this.audioEl.pause();
           if (this.endingAudioEl) {
@@ -795,6 +823,7 @@
       // The media-element commentary belongs to a run, just like decoded HQ audio.
       // Release only its own reservation; a newer tour-narrative HQ line may own the bus.
       stopRunVoice(all = false) {
+        this.stopPodiumTheme();
         Object.values(this.voicePlayers).forEach(p => { if (!p.paused) p.pause(); });
         if (this.voiceBusyUntilMs === this._legacyVoiceBusyUntil) this.voiceBusyUntilMs = 0;
         this._legacyVoiceBusyUntil = 0;
@@ -960,42 +989,6 @@
       // =======================================================================
       // EXHILARATING `뜨르륵!` MISSION COMPLETE TRILL + VICTORY CHORD!
       // =======================================================================
-      // The podium: a short brass fanfare (a rising triad held on the top chord) over a crowd cheer that
-      // swells and settles. A win gets the full fanfare; other places a shorter, softer one.
-      playPodiumFanfare(place = 1) {
-        this.unlock();
-        if (!this.ready || this.muted || !this.sfxOn) return;
-        const c = this.ctx, t = c.currentTime + 0.05, win = place === 1;
-        const brass = (f, st, dur, vol) => {
-          [0, 4].forEach((cents) => {
-            const o = c.createOscillator(); o.type = 'sawtooth';
-            o.frequency.setValueAtTime(f, st); o.detune.setValueAtTime(cents, st);
-            const lp = c.createBiquadFilter(); lp.type = 'lowpass';
-            lp.frequency.setValueAtTime(900, st); lp.frequency.linearRampToValueAtTime(3200, st + 0.06); lp.frequency.exponentialRampToValueAtTime(1500, st + dur);
-            const g = c.createGain();
-            g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(vol, st + 0.03);
-            g.gain.setValueAtTime(vol, st + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0008, st + dur);
-            o.connect(lp).connect(g).connect(this.sfxGain); o.start(st); o.stop(st + dur + 0.05);
-          });
-        };
-        // G4 C5 E5 | G5 (held over a C major chord)
-        const run = win ? [392.0, 523.25, 659.25] : [392.0, 523.25];
-        run.forEach((f, i) => brass(f, t + i * 0.16, 0.2, win ? 0.07 : 0.05));
-        const hold = t + run.length * 0.16;
-        (win ? [523.25, 659.25, 783.99, 1046.5] : [523.25, 659.25, 783.99]).forEach((f) => brass(f, hold, win ? 1.5 : 0.9, win ? 0.05 : 0.035));
-        // Crowd: band-passed noise in two layers, swelling in and dying away.
-        if (this.whiteBuf) {
-          [[900, 0.7, win ? 0.11 : 0.06], [2300, 1.1, win ? 0.06 : 0.035]].forEach(([fc, q, vol]) => {
-            const src = c.createBufferSource(); src.buffer = this.whiteBuf; src.loop = true;
-            const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = fc; bp.Q.value = q;
-            const g = c.createGain(), end = t + (win ? 3.6 : 2.2);
-            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.6);
-            g.gain.setValueAtTime(vol, t + (win ? 1.8 : 1.0)); g.gain.exponentialRampToValueAtTime(0.0005, end);
-            src.connect(bp).connect(g).connect(this.sfxGain); src.start(t); src.stop(end + 0.05);
-          });
-        }
-      },
-
       playMissionCompleteTrill() {
         this.unlock();
         if (!this.ready || this.muted || !this.sfxOn) return;
