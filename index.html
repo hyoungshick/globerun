@@ -21419,10 +21419,27 @@
       balance() { return Math.max(0, this.earned() - this.spent()); },
       open() { return countClearedWorldRegions() >= 1 || this.earned() > 0; },
 
-      buy(kind, id) {
+      // Read upgrades purchased in another tab before displaying the garage,
+      // spending stars, or fitting the next run. Do not change an active run
+      // just because a storage event or a cloud payload snapshot arrived.
+      refreshLocal() {
+        if (CloudSave.staleTab()) return false;
+        const next = this.snapshot();
+        const changed = Object.keys(PART_SLOTS).some(k => this.lv(k) !== next[k])
+          || Object.keys(PART_CORES).some(k => this.core(k) !== next.core[k]);
+        this.state = next;
+        if (changed) this.applyMount();
+        return true;
+      },
+
+      buy(kind, id, expectedLevel, expectedTour = currentTourId()) {
+        if (expectedTour !== currentTourId() || !refreshStoredTourProgress() || !this.refreshLocal()) return false;
         const isCore = kind === 'core';
         const cur = isCore ? this.core(id) : this.lv(id);
         const prices = isCore ? PART_CORES[id].prices : PART_SLOTS[id].prices;
+        // The displayed price belongs to a specific level. A stale button
+        // must not buy the next (possibly more expensive) tier instead.
+        if (expectedLevel != null && cur !== expectedLevel) return false;
         if (cur >= prices.length) return false;
         if (this.balance() < prices[cur]) return false;
         if (isCore) this.state.core[id] = cur + 1; else this.state[id] = cur + 1;
@@ -21648,6 +21665,10 @@
         if (b) { b.classList.toggle('locked', !Parts.open()); b.classList.toggle('can-buy', Parts.open() && this.canBuyAny()); }
         this.maybeGuide();
         if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
+        const modal = document.getElementById('shopModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          this.render(); this._buildPreview();
+        }
       },
       // True when at least one part is affordable right now.
       canBuyAny() {
@@ -21664,7 +21685,7 @@
       },
 
       open() {
-        if (app.mode !== 'globe' || app.cityLoading) return;
+        if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress() || !Parts.refreshLocal()) return;
         SoundStudio.unlock(); SoundStudio.playUiTick();
         if (!Parts.open()) {
           FirstRun.callout(app.lang === 'en' ? 'LOCKED' : '잠겨 있어요', app.lang === 'en' ? 'Conquer your first city to open the garage.' : '첫 도시를 정복하면 정비소가 열려요.', '#facc15');
@@ -21685,7 +21706,7 @@
       },
 
       render() {
-        const en = app.lang === 'en';
+        const en = app.lang === 'en', tour = currentTourId();
         document.getElementById('shopBalance').textContent = String(Parts.balance());
         const row = document.getElementById('shopMountRow');
         row.innerHTML = Object.keys(PART_CORES).map((id) => `<button type="button" data-m="${id}" class="${id === this.mountId ? 'on' : ''}">${MOUNTS[id].emoji}${Parts.core(id) ? `<i>${'◆'.repeat(Parts.core(id))}</i>` : ''}</button>`).join('');
@@ -21699,7 +21720,7 @@
             <div class="si-icon">${icon}</div>
             <div class="si-main"><div class="si-name">${name}<span class="si-pips">${prices.map((_, i) => `<b class="${i < level ? 'on' : ''}"></b>`).join('')}</span></div>
               <div class="si-next">${next}</div>${look ? `<div class="si-look">${look}</div>` : ''}</div>
-            <button type="button" class="si-buy ${max ? '' : 'gold-btn'}" data-kind="${kind}" data-id="${id}" ${can ? '' : 'disabled'}>${max ? 'MAX' : `⭐ ${price}`}</button></div>`;
+            <button type="button" class="si-buy ${max ? '' : 'gold-btn'}" data-kind="${kind}" data-id="${id}" data-level="${level}" ${can ? '' : 'disabled'}>${max ? 'MAX' : `⭐ ${price}`}</button></div>`;
         };
         document.getElementById('shopSlots').innerHTML = ['engine', 'body', 'ram'].map((k) => {
           const d = PART_SLOTS[k];
@@ -21708,18 +21729,22 @@
         const sk = MOUNT_SKILLS[this.mountId], cd = PART_CORES[this.mountId];
         document.getElementById('shopCoreTitle').textContent = en ? `${MOUNTS[this.mountId].emoji} CORE · changes ${sk.en}` : `${MOUNTS[this.mountId].emoji} 전용 코어 · ${sk.ko} 강화`;
         document.getElementById('shopCore').innerHTML = item('core', this.mountId, '💎', en ? `${sk.en} Core` : `${sk.ko} 코어`, cd.prices, Parts.core(this.mountId), cd.lv, '');
-        document.querySelectorAll('#shopModal .si-buy').forEach((b) => b.onclick = () => this.buy(b.dataset.kind, b.dataset.id));
+        document.querySelectorAll('#shopModal .si-buy').forEach((b) => b.onclick = () => this.buy(b.dataset.kind, b.dataset.id, Number(b.dataset.level), tour));
       },
 
-      buy(kind, id) {
-        if (!Parts.buy(kind, id)) { SoundStudio.playBoostEmptyClick(); return; }
+      buy(kind, id, level, tour) {
+        if (!Parts.buy(kind, id, level, tour)) {
+          SoundStudio.playBoostEmptyClick();
+          this.syncButton();
+          return;
+        }
         SoundStudio.playUiConfirmSweep();
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.4 });
         const f = document.getElementById('shopFitFlash');
         f.textContent = app.lang === 'en' ? 'FITTED!' : '장착 완료!';
         restartAnim(f, 'show');
         this._pop = 1;
-        this.render(); this._buildPreview(); this.syncButton();
+        this.syncButton();
       },
 
       _startPreview() {
@@ -29100,7 +29125,7 @@
     // Match the cloud-merge lobby rules when progress instead arrives through
     // browser storage. Do not redirect a city build or an in-progress race.
     function refreshLocalLobbyProgress() {
-      if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress()) return false;
+      if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress() || !Parts.refreshLocal()) return false;
       const pending = pendingSpecialCity(), selected = app.activeCity;
       const replay = pending === FINAL_CITY && GLOBE_CITIES.includes(selected)
         && app._replayPick === selected.id;
@@ -29315,7 +29340,7 @@
 
     function launchDiveIntoCity() {
       if (cityLoadRun) return cityLoadRun;
-      if (CloudSave.staleTab()) return;
+      if (!Parts.refreshLocal()) return;
       const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn', 'lobbyDriveBtn'].map(id => document.getElementById(id)).filter(Boolean);
       app.cityLoading = true;
       buttons.forEach(btn => { btn.disabled = true; });
@@ -29505,6 +29530,7 @@
       document.getElementById('stageFinishModal').classList.add('hidden');
       document.getElementById('globeLobbyUI').classList.remove('hidden');
       refreshStoredTourProgress();
+      Parts.refreshLocal();
       if (pendingSpecialCity()) {
         focusGlobeOnCity(pendingSpecialCity(), false, true);
       } else if (isRandomTourLocked()) {
@@ -29514,7 +29540,7 @@
         focusGlobeOnCity(firstOpenCity(), false, true);
       }
       renderCityChips();
-      syncRandomTourLockUI();
+      syncWorldTourProgressUI();
       refreshLobbyBestLabel();
     }
 
@@ -32448,7 +32474,7 @@
           abandonStaleRun();
           return;
         }
-        if (['globerun_cleared_v7', 'globerun_stars_v1', SpecialStages.KEY].includes(e.key)) refreshLocalLobbyProgress();
+        if (['globerun_cleared_v7', 'globerun_stars_v1', SpecialStages.KEY, Parts.KEY].includes(e.key)) refreshLocalLobbyProgress();
       });
 
       TitleIntro.begin();

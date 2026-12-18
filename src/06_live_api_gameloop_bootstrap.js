@@ -1641,7 +1641,7 @@
     // Match the cloud-merge lobby rules when progress instead arrives through
     // browser storage. Do not redirect a city build or an in-progress race.
     function refreshLocalLobbyProgress() {
-      if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress()) return false;
+      if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress() || !Parts.refreshLocal()) return false;
       const pending = pendingSpecialCity(), selected = app.activeCity;
       const replay = pending === FINAL_CITY && GLOBE_CITIES.includes(selected)
         && app._replayPick === selected.id;
@@ -1856,7 +1856,7 @@
 
     function launchDiveIntoCity() {
       if (cityLoadRun) return cityLoadRun;
-      if (CloudSave.staleTab()) return;
+      if (!Parts.refreshLocal()) return;
       const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn', 'lobbyDriveBtn'].map(id => document.getElementById(id)).filter(Boolean);
       app.cityLoading = true;
       buttons.forEach(btn => { btn.disabled = true; });
@@ -2046,6 +2046,7 @@
       document.getElementById('stageFinishModal').classList.add('hidden');
       document.getElementById('globeLobbyUI').classList.remove('hidden');
       refreshStoredTourProgress();
+      Parts.refreshLocal();
       if (pendingSpecialCity()) {
         focusGlobeOnCity(pendingSpecialCity(), false, true);
       } else if (isRandomTourLocked()) {
@@ -2055,7 +2056,7 @@
         focusGlobeOnCity(firstOpenCity(), false, true);
       }
       renderCityChips();
-      syncRandomTourLockUI();
+      syncWorldTourProgressUI();
       refreshLobbyBestLabel();
     }
 
@@ -4989,7 +4990,7 @@
           abandonStaleRun();
           return;
         }
-        if (['globerun_cleared_v7', 'globerun_stars_v1', SpecialStages.KEY].includes(e.key)) refreshLocalLobbyProgress();
+        if (['globerun_cleared_v7', 'globerun_stars_v1', SpecialStages.KEY, Parts.KEY].includes(e.key)) refreshLocalLobbyProgress();
       });
 
       TitleIntro.begin();
