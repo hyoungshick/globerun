@@ -773,7 +773,7 @@
         }
       },
 
-      _showCommentarySubtitle(role, text) {
+      _showCommentarySubtitle(role, text, scope = 'run') {
         const bar = document.getElementById('liveCommentaryBar');
         const badge = document.getElementById('commentarySpeakerBadge');
         const sub = document.getElementById('commentarySubtitleText');
@@ -787,8 +787,31 @@
             : 'px-2 py-0.5 rounded-full text-[10px] font-arcade bg-pink-400 text-pink-950 shrink-0');
         sub.textContent = text;
         bar.classList.remove('hidden');
-        clearTimeout(this._subHideTmr);
-        this._subHideTmr = setTimeout(() => { bar.classList.add('hidden'); }, 3300);
+        TourScope.cancel(this._subHideTmr);
+        this._subtitleScope = scope;
+        this._subHideTmr = TourScope.later(() => { bar.classList.add('hidden'); this._subHideTmr = null; }, 3300, scope);
+      },
+
+      // The media-element commentary belongs to a run, just like decoded HQ audio.
+      // Release only its own reservation; a newer tour-narrative HQ line may own the bus.
+      stopRunVoice(all = false) {
+        Object.values(this.voicePlayers).forEach(p => { if (!p.paused) p.pause(); });
+        if (this.voiceBusyUntilMs === this._legacyVoiceBusyUntil) this.voiceBusyUntilMs = 0;
+        this._legacyVoiceBusyUntil = 0;
+        this._releaseLegacyDuck();
+        if (all || this._subtitleScope !== 'tour') {
+          TourScope.cancel(this._subHideTmr);
+          this._subHideTmr = null;
+          const bar = document.getElementById('liveCommentaryBar');
+          if (bar) bar.classList.add('hidden');
+        }
+      },
+
+      _releaseLegacyDuck() {
+        if (!this._legacyDuckTmr) return;
+        TourScope.cancel(this._legacyDuckTmr);
+        this._legacyDuckTmr = null;
+        if (this.audioEl && this.bgmOn && !this.muted && !this.silenceBgm && this.bgmMode === 'combat') this.audioEl.volume = 0.20;
       },
 
       playVoiceClip(clipKey, volumeScale, forceInterrupt, subtitleInfo) {
@@ -803,13 +826,12 @@
             player.currentTime = 0;
             player.volume = Math.min(1.0, (volumeScale || 0.94));
             const estDurMs = (isFinite(player.duration) && player.duration > 0.3) ? (player.duration * 1000) : 2400;
-            this.voiceBusyUntilMs = nowMs + estDurMs * 0.90;
+            this._legacyVoiceBusyUntil = this.voiceBusyUntilMs = nowMs + estDurMs * 0.90;
             if (subtitleInfo) this._showCommentarySubtitle(subtitleInfo.role, subtitleInfo.text);
-            if (this.audioEl && this.bgmOn && !this.muted && this.bgmMode === 'combat') {
+            this._releaseLegacyDuck();
+            if (this.audioEl && this.bgmOn && !this.muted && !this.silenceBgm && this.bgmMode === 'combat') {
               this.audioEl.volume = 0.085;
-              setTimeout(() => {
-                if (this.audioEl && this.bgmOn && !this.muted && this.bgmMode === 'combat') this.audioEl.volume = 0.20;
-              }, Math.min(3200, estDurMs));
+              this._legacyDuckTmr = TourScope.later(() => this._releaseLegacyDuck(), Math.min(3200, estDurMs), 'run');
             }
             player.play().catch(() => {});
             return true;

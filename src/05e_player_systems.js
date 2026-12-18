@@ -35,14 +35,14 @@
       },
 
       _finishPending() {
-        if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+        if (this._timer) { TourScope.cancel(this._timer); this._timer = null; }
         const f = this._pending; this._pending = null;
         if (f) f();
       },
 
       spin(kind, apply) {
         this._finishPending();
-        if (this._hideT) { clearTimeout(this._hideT); this._hideT = null; }
+        if (this._hideT) { TourScope.cancel(this._hideT); this._hideT = null; }
         const el = this._el();
         const en = app.lang === 'en';
         el.classList.remove('hidden', 'ir-done');
@@ -60,7 +60,7 @@
           cards.forEach((c, i) => c.classList.toggle('on', i === idx));
           if (typeof SfxBank !== 'undefined') SfxBank.play('ui_select', { gain: 0.22, rate: 1.0 + n * 0.05 });
           if (n >= delays.length - 1) { this._land(kind, cards[idx]); return; }
-          this._timer = setTimeout(() => { n++; idx = (idx + 1) % 4; step(); }, delays[n]);
+          this._timer = TourScope.later(() => { n++; idx = (idx + 1) % 4; step(); }, delays[n], 'run');
         };
         step();
       },
@@ -75,11 +75,12 @@
         el.querySelector('.ir-desc').textContent = en ? info.dEn : info.dKo;
         if (typeof SfxBank !== 'undefined') SfxBank.play('ui_confirm', { gain: 0.45 });
         this._finishPending();
-        this._hideT = setTimeout(() => { el.classList.add('hidden'); this._hideT = null; }, 1700);
+        this._hideT = TourScope.later(() => { el.classList.add('hidden'); this._hideT = null; }, 1700, 'run');
       },
 
       reset() {
-        if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+        if (this._timer) { TourScope.cancel(this._timer); this._timer = null; }
+        if (this._hideT) { TourScope.cancel(this._hideT); this._hideT = null; }
         this._pending = null;
         const el = document.getElementById('itemRoulette');
         if (el) el.classList.add('hidden');

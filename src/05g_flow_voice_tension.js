@@ -61,7 +61,7 @@
         if (this.cool[key] && now - this.cool[key] < (o.cd == null ? 5000 : o.cd)) return false;
         const voiceBusy = Math.max(this.busyUntil, SoundStudio.voiceBusyUntilMs || 0);
         if (prio < 2 && now < voiceBusy) return false;
-        if (SoundStudio.muted || !SoundStudio.sfxOn) { ++this._request; this.cool[key] = now; if (!o.noSub) this._subtitle(key, 0); return true; }
+        if (SoundStudio.muted || !SoundStudio.sfxOn) { ++this._request; this.cool[key] = now; if (!o.noSub) this._subtitle(key, 0, o.scope); return true; }
         SoundStudio.unlock();
         if (!SoundStudio.ctx) return false;
         const request = ++this._request;
@@ -79,14 +79,14 @@
           if (!buf || request !== this._request || SoundStudio.muted || !SoundStudio.sfxOn || performance.now() - now > maxDelay) return;
           this._play(buf, prio, clip);
         }, scope));
-        if (!o.noSub) this._subtitle(key, idx);
+        if (!o.noSub) this._subtitle(key, idx, scope);
         return true;
       },
 
-      _subtitle(key, idx) {
+      _subtitle(key, idx, scope) {
         const c = this.manifest && this.manifest[key] && this.manifest[key][idx];
         if (!c) return;
-        SoundStudio._showCommentarySubtitle('hq', app.lang === 'en' ? c.en : c.ko);
+        SoundStudio._showCommentarySubtitle('hq', app.lang === 'en' ? c.en : c.ko, scope === 'tour' ? 'tour' : 'run');
       },
 
       _play(buf, prio, clip) {
