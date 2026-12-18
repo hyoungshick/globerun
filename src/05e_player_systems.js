@@ -10,6 +10,53 @@
     //                       jump, dash, skill and ramming, then never again.
     // =========================================================================
 
+    // MountGait: the legs of the animal mounts (hippo, dino). Driving and every scene that moves
+    // the mount on its own (the takedown charge and run-through, the highlight replay, the ending
+    // ride) step the legs here from the speed the mount really moves at, so the feet keep pace with
+    // the ground instead of the body gliding on frozen legs. At a standstill the legs settle back
+    // under the body and the animal breathes. dt is the scene's own step (a slow-motion scene
+    // passes its slowed step). Returns the body bob and roll to add to the mount.
+    const MountGait = {
+      animate(mountId, dt, speed, opt = {}) {
+        const out = { bob: 0, roll: 0 };
+        const m = typeof mountMeshes !== 'undefined' && mountMeshes[mountId], ud = m && m.userData;
+        if (!ud || !ud.legs || !ud.legs.length || !(dt > 0)) return out;
+        const v = Math.min(60, Math.abs(speed || 0)), move = Math.min(1.35, v / 9.5), water = !!opt.inWater;
+        ud.breath = (ud.breath || 0) + dt;
+        if (mountId === 'hippo') {
+          if (v > 0.4) {
+            ud.phase += (4.5 + v * 0.24) * dt;
+            const ph = ud.phase;
+            if (!water) out.bob = Math.abs(Math.sin(ph)) * 0.08 * move;
+            out.roll = Math.sin(ph) * (water ? 0.07 : 0.05) * move;
+            ud.legs.forEach((lg, idx) => { lg.rotation.x = Math.sin(ph + (idx % 2) * Math.PI) * (water ? 0.65 : 0.44) * move; });
+          } else {
+            const k = Math.min(1, dt * 8);
+            ud.legs.forEach((lg) => { lg.rotation.x -= lg.rotation.x * k; });
+            if (!water) out.bob = (Math.sin(ud.breath * 2.1) * 0.5 + 0.5) * 0.025;
+          }
+        } else if (mountId === 'dino') {
+          if (v > 0.35) {
+            ud.phase += (2.9 + v * 0.18) * dt;
+            const ph = ud.phase;
+            if (!water) out.bob = Math.abs(Math.sin(ph)) * 0.17 * move;
+            ud.legs.forEach((lg, idx) => {
+              const sw = Math.sin(ph + idx * Math.PI) * 0.56 * move;
+              lg.hip.rotation.x = sw; lg.knee.rotation.x = Math.max(0, -sw * 0.78);
+            });
+          } else {
+            const k = Math.min(1, dt * 8);
+            ud.legs.forEach((lg) => { lg.hip.rotation.x -= lg.hip.rotation.x * k; lg.knee.rotation.x -= lg.knee.rotation.x * k; });
+            if (!water) out.bob = (Math.sin(ud.breath * 1.7) * 0.5 + 0.5) * 0.03;
+          }
+        } else return out;
+        // A footfall on every half stride, for the caller's footstep sound.
+        const beat = Math.floor(ud.phase / Math.PI) % 2;
+        if (beat !== ud.lastBeat) { ud.lastBeat = beat; if (opt.onStep && v > 0.4) opt.onStep(beat === 0); }
+        return out;
+      },
+    };
+
     // Item box roulette: the four item cards light up in turn, slow down and stop on the
     // won item, which is then named and explained. The effect applies when it stops.
     const ItemRoulette = {

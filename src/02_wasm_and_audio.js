@@ -756,8 +756,36 @@
         this._ensureBgmPlaying();
       },
 
+      // Grand prix podium: a short fanfare (podium_win when the player won, podium otherwise)
+      // takes over from the race track for the ceremony and rings out into the result card; the
+      // city track then resumes where it paused. A run boundary ends it (stopRunVoice).
+      playPodiumTheme(win) {
+        if (!this._podiumEl) {
+          const el = this._podiumEl = new Audio();
+          el.preload = 'auto';
+          el.addEventListener('ended', () => { if (this.bgmMode === 'podium') this.switchBgmMode('combat'); });
+        }
+        this._podiumEl.src = './assets/music/' + this._musicFile(win ? 'podium_win.mp3' : 'podium.mp3');
+        this.switchBgmMode('podium');
+      },
+
+      stopPodiumTheme() {
+        if (this.bgmMode === 'podium') this.switchBgmMode('combat');
+      },
+
       _ensureBgmPlaying() {
         const activeOn = (!this.muted && this.bgmOn && !this.silenceBgm);
+        const pod = this._podiumEl;
+        if (this.bgmMode === 'podium') {
+          if (this.audioEl) this.audioEl.pause();
+          if (this.endingAudioEl) this.endingAudioEl.pause();
+          if (pod) {
+            pod.volume = activeOn ? 0.30 : 0;
+            if (activeOn && pod.paused && !pod.ended) pod.play().catch(() => {});
+          }
+          return;
+        }
+        if (pod && !pod.paused) pod.pause();
         if (this.bgmMode === 'ending') {
           if (this.audioEl) this.audioEl.pause();
           if (this.endingAudioEl) {
@@ -795,6 +823,7 @@
       // The media-element commentary belongs to a run, just like decoded HQ audio.
       // Release only its own reservation; a newer tour-narrative HQ line may own the bus.
       stopRunVoice(all = false) {
+        this.stopPodiumTheme();
         Object.values(this.voicePlayers).forEach(p => { if (!p.paused) p.pause(); });
         if (this.voiceBusyUntilMs === this._legacyVoiceBusyUntil) this.voiceBusyUntilMs = 0;
         this._legacyVoiceBusyUntil = 0;

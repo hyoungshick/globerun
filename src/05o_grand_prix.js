@@ -660,7 +660,9 @@
         this._standHide();
         const tu = document.getElementById('gpTurn'); if (tu) tu.className = '';
         document.getElementById('drivingHud').classList.add('hidden');
-        if (place === 1) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('takedown'); }
+        // The podium fanfare replaces the race track (and the short win trill, which clashed with it).
+        SoundStudio.playPodiumTheme(place === 1);
+        if (place === 1) { SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('takedown'); }
         else if (SoundStudio.playUiConfirmSweep) SoundStudio.playUiConfirmSweep();
         this._pod = { g, trophy, stands, t: 0, done, fw: 0, card, yaw, place };
         app.mode = 'gpPodium';

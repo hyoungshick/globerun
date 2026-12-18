@@ -707,7 +707,7 @@
           (ud.wheelSpins || []).forEach((w) => { w.rotation.x += this.v * dt * 3; });
           (ud.wheels || []).forEach((w) => { w.rotation.x += this.v * dt * 2.6; });
           if (ud.pedalA != null) ud.pedalA += (5.2 + this.v * 0.58) * dt;
-          if (m.children[0] && !ud.wheels && !ud.wheelSpins) m.children[0].position.y = Math.abs(Math.sin(this.t * 9)) * 0.18;   // an animal's gallop
+          if (ud.legs) playerRoot.position.y += MountGait.animate(app.mountId, dt, this.v).bob;   // an animal's stride
         }
         if (Math.random() < 0.5) FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.8, 0.35 + app.py, app.pz - Math.cos(app.heading) * 1.8, 0xe2e8f0);
       },
