@@ -171,9 +171,10 @@ test('cancelling one of two fingers preserves the other finger’s tap', () => {
 
 function globeInput() {
   const events = {};
-  const app = { mode: 'globe', draggingGlobe: false };
+  const app = { mode: 'globe', draggingGlobe: false, keys: {}, touch: {} };
   const moves = [], selected = [];
   const target = { addEventListener(type, fn) { events[type] = fn; } };
+  const document = {...target, hidden:false, getElementById:()=>null};
   const container = { ...target, getBoundingClientRect: () => ({left: 0, top: 0, width: 400, height: 400}) };
   const GlobeSpin = {
     travel: 0, grab() { this.travel = 0; }, release() {},
@@ -186,15 +187,18 @@ function globeInput() {
       intersectObjects() { return [{object: {userData: {cityIndex: 0}}}]; }
     }
   };
-  vm.runInNewContext(section('const raycaster = new THREE.Raycaster();', "document.getElementById('garageBtn')"), {
-    window: target, container, app, THREE, GlobeSpin, SoundStudio: {unlock() {}},
+  vm.runInNewContext([section('const DrivingInput =', 'function openOptionsModal'),
+    section('const raycaster = new THREE.Raycaster();', "document.getElementById('garageBtn')"),
+    section("window.addEventListener('blur'", 'function bindTouch')].join('\n'), {
+    window: target, document, container, app, THREE, GlobeSpin, SoundStudio: {unlock() {}},
+    MountSkills: {}, PhysicsArena: {}, GfxTrouble: {},
     camera: {}, pinMeshes: [], isRandomTourLocked: () => false,
     GLOBE_CITIES: ['Seoul'], focusGlobeOnCity: city => selected.push(city)
   });
   function emit(type, pointerId, clientX = 10) {
     events[type]?.({type, pointerId, clientX, clientY: 10, timeStamp: 100});
   }
-  return {app, moves, selected, emit};
+  return {app, moves, selected, emit, hide(){document.hidden=true; events.visibilitychange?.(); document.hidden=false;}};
 }
 
 test('a second finger cannot shift the globe drag origin or rotate it', () => {
@@ -228,4 +232,15 @@ test('losing focus cancels a globe tap and allows a fresh gesture', () => {
   emit('pointerdown', 2);
   emit('pointerup', 2);
   assert.deepEqual(selected, ['Seoul']);
+});
+
+test('a hidden page cancels a globe tap without selecting the stale pointer', () => {
+  const {emit,app,selected,hide}=globeInput();
+  emit('pointerdown',1);
+  hide();
+  assert.equal(app.draggingGlobe,false);
+  emit('pointerup',1);
+  assert.deepEqual(selected,[]);
+  emit('pointerdown',2);emit('pointerup',2);
+  assert.deepEqual(selected,['Seoul']);
 });

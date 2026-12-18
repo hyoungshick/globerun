@@ -1869,12 +1869,11 @@ test('no source file adds a bare setTimeout or .then (use TourScope.later / Tour
 // (resetProgressForNewGame), or by itself, with the reason. A new module fails here until it is
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
-  const RUN = ['HQVoice', 'SoundStudio', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
+  const RUN = ['DrivingInput', 'HQVoice', 'SoundStudio', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
     'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents'];
   const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine'];
   const SELF = {
     TourScope: 'the lifecycle mechanism itself',
-    DrivingInput: 'device input; reset on blur, page hide and every pause',
     GfxTrouble: 'device graphics state, not game state',
     FloraLOD: 'rebuilt with each city by buildCityOpenWorld',
     InstanceMirror: 'rebuilt with each city by buildCityOpenWorld',

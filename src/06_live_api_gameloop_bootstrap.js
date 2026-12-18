@@ -192,6 +192,7 @@
     // test in tools/qa/save_and_controls.cjs, which fails for an unclassified module.
     // ---------------------------------------------------------------------------------------
     const RUN_RELEASES = [
+      ['DrivingInput', () => DrivingInput.reset()],
       ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
       ['SoundStudio', (all) => SoundStudio.stopRunVoice(all)],
       ['ItemRoulette', () => ItemRoulette.reset()],
@@ -766,7 +767,13 @@
     // =========================================================================
     const DrivingInput = {
       held: new Set(), pointers: new Map(),
-      gas: new Set(), jump: new Set(),
+      gas: new Set(), jump: new Set(), globePointerId: null,
+      releaseGlobe() {
+        this.globePointerId = null;
+        if (!app.draggingGlobe) return;
+        app.draggingGlobe = false;
+        GlobeSpin.release();
+      },
       cancelAction() {
         PhysicsArena.lastSpaceTapMs = -9999; PhysicsArena.secondPressArmed = false;
         PhysicsArena.secondPressHoldSec = 0; PhysicsArena.holdDashActive = false;
@@ -784,6 +791,7 @@
         }
       },
       reset() {
+        this.releaseGlobe();
         this.held.clear(); this.pointers.clear(); this.gas.clear(); this.jump.clear();
         for (const states of [app.keys, app.touch]) for (const key of Object.keys(states)) states[key] = false;
         for (const id of ['mLeftBtn', 'mRightBtn', 'mJumpBtn']) {
@@ -4680,24 +4688,17 @@
       const raycaster = new THREE.Raycaster();
       const mouseNDC = new THREE.Vector2();
       // Keep the drag origin and pin selection tied to the same finger.
-      let globePointerId = null;
-      function releaseGlobePointer() {
-        if (!app.draggingGlobe) return;
-        globePointerId = null;
-        app.draggingGlobe = false;
-        GlobeSpin.release();
-      }
       container.addEventListener('pointerdown', (e) => {
         SoundStudio.unlock();
         if (app.mode === 'bossIntro') { finishBossIntroAndStartChase(); return; }
         if (app.mode !== 'globe' || app.draggingGlobe) return;
-        globePointerId = e.pointerId;
+        DrivingInput.globePointerId = e.pointerId;
         app.draggingGlobe = true; app.dragMoved = false;
         app.lastPtrX = e.clientX; app.lastPtrY = e.clientY;
         GlobeSpin.grab(e);
       });
       window.addEventListener('pointermove', (e) => {
-        if (!app.draggingGlobe || e.pointerId !== globePointerId || app.mode !== 'globe') return;
+        if (!app.draggingGlobe || e.pointerId !== DrivingInput.globePointerId || app.mode !== 'globe') return;
         const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
         for (const ev of evs) {
           const dx = ev.clientX - app.lastPtrX, dy = ev.clientY - app.lastPtrY;
@@ -4706,13 +4707,12 @@
         }
         if (GlobeSpin.travel > 6) app.dragMoved = true;
       });
-      window.addEventListener("blur", releaseGlobePointer);
       window.addEventListener('pointercancel', (e) => {
-        if (e.pointerId === globePointerId) releaseGlobePointer();
+        if (e.pointerId === DrivingInput.globePointerId) DrivingInput.releaseGlobe();
       });
       window.addEventListener('pointerup', (e) => {
-        if (!app.draggingGlobe || e.pointerId !== globePointerId) return;
-        releaseGlobePointer();
+        if (!app.draggingGlobe || e.pointerId !== DrivingInput.globePointerId) return;
+        DrivingInput.releaseGlobe();
         if (app.mode === 'globe' && !app.dragMoved) {
           const rect = container.getBoundingClientRect();
           mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
