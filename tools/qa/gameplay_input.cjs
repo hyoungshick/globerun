@@ -1153,12 +1153,14 @@ test('old clip lookup cannot start a city build after another ending begins at t
       syncLiveCityWeatherAndTime = pickMount = silent;
     EndingTour.play(resumeEnding); flushRadio();
   `);
-  await Promise.resolve();
+  // Let every pending continuation run (each await of the flow is a few microtasks).
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  await settle();
   const old = d.app.readyClip;
   assert.equal(typeof old, 'function');
   d.run('EndingTour.finish(); EndingTour.play(resumeEnding)');
   old(null);
-  await Promise.resolve(); await Promise.resolve();
+  await settle();
   assert.equal(d.app.builds, 0);
 });
 
@@ -1219,6 +1221,7 @@ for (const cancelled of ['before', 'during']) {
       fetchRealOsmOpenWorld:()=>new Promise(resolve=>{ready=resolve;}),
       valid:()=>alive
     });
+    vm.runInContext(section('const TourScope = {', '// A tab opened as a standby page') + '\nglobalThis.TourScope = TourScope; globalThis.Gate = Gate;', ctx);
     const fn = section('async function buildCityOpenWorld(', 'let rawNodes =');
     const result = vm.runInContext(fn + 'app.populated = true; }\n buildCityOpenWorld({id:"test"}, valid)', ctx);
     if (cancelled === 'during') {

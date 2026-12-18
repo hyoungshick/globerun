@@ -461,7 +461,7 @@
       if (done >= total && SpecialStages.state.finalBeaten) {
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'cq-close'; btn.textContent = en ? '🎬 Ending credits' : '🎬 엔딩 크레딧';
-        btn.addEventListener('click', () => { m.classList.add('hidden'); openGrandEndingCreditsModal(); });
+        btn.addEventListener('click', Gate.onInput(() => { m.classList.add('hidden'); openGrandEndingCreditsModal(); }));
         m.querySelector('[data-cq-list]').appendChild(btn);
       }
       m.classList.remove('hidden');
@@ -484,10 +484,10 @@
         </button>`;
       }).join('');
       chipsRow.querySelectorAll('.city-chip').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', Gate.onInput(() => {
           const c = btn.dataset.cityId === FINAL_CITY.id ? FINAL_CITY : GLOBE_CITIES.find((x) => x.id === btn.dataset.cityId);
           if (c) focusGlobeOnCity(c, true);
-        });
+        }));
       });
     }
 
@@ -953,10 +953,10 @@
       el.classList.remove('hidden');
       el.returnFocus = document.activeElement;
       const cancel = el.querySelector('[data-c-no]');
-      cancel.addEventListener('click', () => { SoundStudio.playUiTick(); dismissConfirm(); });
+      cancel.addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); dismissConfirm(); }));
       cancel.focus();
-      el.onclick = (e) => { if (e.target === el) dismissConfirm(); };
-      el.querySelector('[data-c-yes]').addEventListener('click', () => { if (dismissConfirm()) onYes(); });
+      el.onclick = Gate.onInput((e) => { if (e.target === el) dismissConfirm(); });
+      el.querySelector('[data-c-yes]').addEventListener('click', Gate.onInput(() => { if (dismissConfirm()) onYes(); }));
     }
 
     // Escape and native Back close the same foreground UI. Only an unobstructed
@@ -1145,12 +1145,12 @@
         + `<button type="button" id="endPlusBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm" data-tip-ko="도시는 처음부터, 부품과 별은 그대로" data-tip-en="Cities start over, parts and stars stay">${en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)'}</button>`
         + `<button type="button" id="endNewBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'NEW WORLD TOUR' : '새로운 세계 일주'}</button>`
         + (isNativeApp() ? `<button type="button" id="endExitBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'QUIT' : '게임 종료'}</button>` : '') + `</div>`;
-      el.querySelector('#endTitleBtn').addEventListener('click', () => location.reload());
+      el.querySelector('#endTitleBtn').addEventListener('click', Gate.onInput(() => location.reload()));
       // Both new tours start the cities over, so each takes a second tap. The plain one also
       // clears stars and parts (best times and trophies stay); NEW TOUR+ keeps them.
       const twoTap = (btn, label, sure, act) => {
         let armed = 0;
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', Gate.onInput(() => {
           if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
           if (CloudSave.staleTab()) return;
           TourScope.cancel(app._endingReload);
@@ -1164,11 +1164,11 @@
           try { act(); } catch (e) {}
           TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
           TourScope.later(() => location.reload(), 1200, 'page');
-        });
+        }));
       };
       twoTap(el.querySelector('#endNewBtn'), en ? 'NEW WORLD TOUR' : '새로운 세계 일주', en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터', () => resetProgressForNewGame());
       twoTap(el.querySelector('#endPlusBtn'), en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)', en ? 'Tap again: cities start over' : '한 번 더 누르면 도시만 처음부터', () => startNewTourPlus());
-      const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', () => exitGame());
+      const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', Gate.onInput(() => exitGame()));
       app._thanksFrame = requestAnimationFrame(() => el.classList.add('on'));
       app._thanksVoice = TourScope.later(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200, 'page');
       // Fade the ending music out under the card, then go back to the very first screen.
@@ -2029,7 +2029,7 @@
         pr = document.createElement('span'); pr.setAttribute('data-msi-parts', '');
         pr.className = 'flex items-center gap-1.5 text-amber-200';
         box.appendChild(pr);
-        pr.addEventListener('click', (ev) => { if (ev.target.closest('button')) { ev.stopPropagation(); StarShop.open(); } });
+        pr.addEventListener('click', Gate.onInput((ev) => { if (ev.target.closest('button')) { ev.stopPropagation(); StarShop.open(); } }));
       }
       if (typeof Parts === 'undefined' || !Parts.open()) { pr.innerHTML = ''; return; }
       const star = (n, max) => '●'.repeat(n) + '○'.repeat(max - n);
@@ -2114,8 +2114,10 @@
       document.getElementById('optionsModal').classList.add('hidden');
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
       SoundStudio.playUiConfirmSweep();
-      await buildCityOpenWorld(app.activeCity, () => !staleRun());
-      if (staleRun()) return;
+      // The dive goes on only while this run is current (not left, not replaced by a newer tour).
+      const task = TourScope.task('run', () => !staleRun());
+      try { await task.until(buildCityOpenWorld(app.activeCity, task.valid)); }
+      catch (e) { if (TourScope.ended(e)) return; throw e; }
 
       document.getElementById('globeLobbyUI').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
@@ -4708,7 +4710,7 @@
             ? (en ? 'This game needs WebGL. Check that hardware acceleration is on in your browser settings, close other heavy tabs or apps, or try a recent Chrome, Edge or Safari.' : '이 게임은 WebGL이 필요해요. 브라우저 설정에서 하드웨어 가속이 켜져 있는지 확인하고, 무거운 탭이나 앱을 닫거나, 최신 Chrome, Edge, Safari에서 열어 보세요.')
             : (en ? 'The device took the graphics away, usually because memory ran short. Your progress is saved.' : '기기가 그래픽 연결을 끊었어요. 대개 메모리가 부족할 때 생겨요. 진행 상황은 저장되어 있어요.')}</p>
           <button type="button" class="gt-btn">${en ? 'Try again' : '다시 시도'}</button></div>`;
-        el.querySelector('.gt-btn').addEventListener('click', () => location.reload());
+        el.querySelector('.gt-btn').addEventListener('click', Gate.ungated('the graphics-lost screen must still reload the page', () => location.reload()));
         el.classList.add('on');
         const ti = document.getElementById('titleIntro'); if (ti && start) ti.classList.add('hidden');
       },
@@ -4816,13 +4818,13 @@
       }
       syncRandomTourLockUI();
 
-      document.getElementById('langBtnKo').addEventListener('click', () => { SoundStudio.unlock(); setLanguage('ko'); });
-      document.getElementById('langBtnEn').addEventListener('click', () => { SoundStudio.unlock(); setLanguage('en'); });
+      document.getElementById('langBtnKo').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); setLanguage('ko'); }));
+      document.getElementById('langBtnEn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); setLanguage('en'); }));
 
       const raycaster = new THREE.Raycaster();
       const mouseNDC = new THREE.Vector2();
       // Keep the drag origin and pin selection tied to the same finger.
-      container.addEventListener('pointerdown', (e) => {
+      container.addEventListener('pointerdown', Gate.onInput((e) => {
         if (!DrivingInput.acceptsPress()) return;
         SoundStudio.unlock();
         if (app.mode === 'bossIntro') { finishBossIntroAndStartChase(); return; }
@@ -4831,7 +4833,7 @@
         app.draggingGlobe = true; app.dragMoved = false;
         app.lastPtrX = e.clientX; app.lastPtrY = e.clientY;
         GlobeSpin.grab(e);
-      });
+      }));
       window.addEventListener('pointermove', (e) => {
         if (!app.draggingGlobe || e.pointerId !== DrivingInput.globePointerId || app.mode !== 'globe') return;
         if (!DrivingInput.acceptsPress()) { DrivingInput.releaseGlobe(); return; }
@@ -4867,32 +4869,32 @@
         }
       });
 
-      document.getElementById('garageBtn').addEventListener('click', () => StarShop.open());
-      document.getElementById('optModeBtn').addEventListener('click', () => GameMode.cycle());
+      document.getElementById('garageBtn').addEventListener('click', Gate.onInput(() => StarShop.open()));
+      document.getElementById('optModeBtn').addEventListener('click', Gate.onInput(() => GameMode.cycle()));
       GameMode.syncUI();
-      document.getElementById('posterGarageBtn').addEventListener('click', () => {
+      document.getElementById('posterGarageBtn').addEventListener('click', Gate.onInput(() => {
         if (app.cityLoading) return;
         // From the result card: back to the globe, then straight into the garage.
         document.getElementById('modalGlobeBtn').click();
         StarShop.open();
-      });
-      document.getElementById('shopCloseBtn').addEventListener('click', () => StarShop.close());
-      document.getElementById('shopModal').addEventListener('click', (e) => { if (e.target.id === 'shopModal') StarShop.close(); });
+      }));
+      document.getElementById('shopCloseBtn').addEventListener('click', Gate.onInput(() => StarShop.close()));
+      document.getElementById('shopModal').addEventListener('click', Gate.onInput((e) => { if (e.target.id === 'shopModal') StarShop.close(); }));
       StarShop.syncButton();
-      document.getElementById('worldTourProgressBtn').addEventListener('click', () => {
+      document.getElementById('worldTourProgressBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock();
         SoundStudio.playUiTick();
         Passport.open();
-      });
-      document.getElementById('conquestCloseBtn').addEventListener('click', () => { SoundStudio.playUiTick(); document.getElementById('conquestModal').classList.add('hidden'); });
-      document.getElementById('conquestModal').addEventListener('click', (e) => { if (e.target.id === 'conquestModal') e.currentTarget.classList.add('hidden'); });
+      }));
+      document.getElementById('conquestCloseBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); document.getElementById('conquestModal').classList.add('hidden'); }));
+      document.getElementById('conquestModal').addEventListener('click', Gate.onInput((e) => { if (e.target.id === 'conquestModal') e.currentTarget.classList.add('hidden'); }));
       {
         const ng = document.getElementById('optNewGameBtn');
         if (ng) {
           ng.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시';
           // Erasing the tour takes its own yes on a card that says what goes; nothing is armed
           // on the button, so closing and reopening the settings cannot leave a one-tap reset.
-          ng.addEventListener('click', () => {
+          ng.addEventListener('click', Gate.onInput(() => {
             if (CloudSave.staleTab()) return;
             const requestedTour = currentTourId();
             const en = app.lang === 'en';
@@ -4908,23 +4910,23 @@
               TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
               TourScope.later(() => location.reload(), 1200, 'page');
             });
-          });
+          }));
         }
       }
-      { const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener('click', () => exitGame()); }
-      document.getElementById('closeEndingCreditsBtn').addEventListener('click', () => {
+      { const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener('click', Gate.onInput(() => exitGame())); }
+      document.getElementById('closeEndingCreditsBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock();
         closeGrandEndingCreditsModal();
-      });
+      }));
       const chipsRowEl = document.getElementById('cityChipsRow');
-      document.getElementById('cityScrollLeftBtn').addEventListener('click', () => {
+      document.getElementById('cityScrollLeftBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.playUiTick();
         if (chipsRowEl) chipsRowEl.scrollBy({ left: -240, behavior: 'smooth' });
-      });
-      document.getElementById('cityScrollRightBtn').addEventListener('click', () => {
+      }));
+      document.getElementById('cityScrollRightBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.playUiTick();
         if (chipsRowEl) chipsRowEl.scrollBy({ left: 240, behavior: 'smooth' });
-      });
+      }));
       if (chipsRowEl) {
         chipsRowEl.addEventListener('wheel', (e) => {
           if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -4934,36 +4936,35 @@
         }, { passive: false });
       }
 
-      document.querySelectorAll('.mount-choice').forEach((btn) => { btn.addEventListener('click', () => pickMount(btn.dataset.mount, true)); });
+      document.querySelectorAll('.mount-choice').forEach((btn) => { btn.addEventListener('click', Gate.onInput(() => pickMount(btn.dataset.mount, true))); });
 
-      document.getElementById('lobbyBgmBtn').addEventListener('click', () => {
+      document.getElementById('lobbyBgmBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock();
         SoundStudio.playUiTick();
         SoundStudio.setBgmOn(!SoundStudio.bgmOn);
         document.getElementById('lobbyBgmIcon').textContent = SoundStudio.bgmOn ? '🎵' : '🔇';
         syncHudActionPills();
-      });
+      }));
 
-      document.getElementById('lobbyOptionsBtn').addEventListener('click', openOptionsModal);
-      document.getElementById('hudPauseBtn').addEventListener('click', openOptionsModal);
-      document.getElementById('optResumeBtn').addEventListener('click', closeOptionsModal);
+      document.getElementById('lobbyOptionsBtn').addEventListener('click', Gate.onInput(openOptionsModal));
+      document.getElementById('hudPauseBtn').addEventListener('click', Gate.onInput(openOptionsModal));
+      document.getElementById('optResumeBtn').addEventListener('click', Gate.onInput(closeOptionsModal));
       const introSkip = document.getElementById('introSkipBtn');
-      if (introSkip) introSkip.addEventListener('click', (e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } });
-      document.getElementById('optRestartBtn').addEventListener('click', async () => {
+      if (introSkip) introSkip.addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } }));
+      document.getElementById('optRestartBtn').addEventListener('click', Gate.onInput(async () => {
         closeOptionsModal();
-        if (staleRun()) { abandonStaleRun(); return; }
         await launchDiveIntoCity();
-      });
-      document.getElementById('optExitBtn').addEventListener('click', returnToEarthGlobe);
-      document.getElementById('optBgmToggleBtn').addEventListener('click', () => {
+      }));
+      document.getElementById('optExitBtn').addEventListener('click', Gate.onInput(returnToEarthGlobe));
+      document.getElementById('optBgmToggleBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock();
         SoundStudio.playUiTick();
         SoundStudio.setBgmOn(!SoundStudio.bgmOn);
         document.getElementById('optBgmToggleBtn').textContent = SoundStudio.bgmOn ? 'ON' : 'OFF';
         document.getElementById('lobbyBgmIcon').textContent = SoundStudio.bgmOn ? '🎵' : '🔇';
         syncHudActionPills();
-      });
-      document.getElementById('optSfxToggleBtn').addEventListener('click', () => {
+      }));
+      document.getElementById('optSfxToggleBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock();
         const nextSfx = !(SoundStudio.sfxOn && !SoundStudio.muted);
         SoundStudio.setMuted(false);
@@ -4971,57 +4972,56 @@
         SoundStudio.playUiTick();
         document.getElementById('optSfxToggleBtn').textContent = nextSfx ? 'ON' : 'OFF';
         syncHudActionPills();
-      });
+      }));
       const afBtn = document.getElementById('optAutoFlyBtn');
       const syncAutoFly = () => { if (afBtn) afBtn.textContent = app.autoFly === false ? 'OFF' : 'ON'; };
       try { if (localStorage.getItem('globerun_autofly') === '0') app.autoFly = false; } catch (e) {}
       syncAutoFly();
-      if (afBtn) afBtn.addEventListener('click', () => {
+      if (afBtn) afBtn.addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock(); SoundStudio.playUiTick();
         app.autoFly = app.autoFly === false;
         try { localStorage.setItem('globerun_autofly', app.autoFly ? '1' : '0'); } catch (e) {}
         syncAutoFly();
-      });
+      }));
       const agBtn = document.getElementById('optAutoGasBtn');
-      if (agBtn) agBtn.addEventListener('click', () => {
+      if (agBtn) agBtn.addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock(); SoundStudio.playUiTick();
         app.autoGas = !app.autoGas;
         try { localStorage.setItem('globerun_autogas', app.autoGas ? '1' : '0'); } catch (e) {}
         syncAutoGasUI();
-      });
+      }));
       const gfxBtn = document.getElementById('optGfxToggleBtn');
       if (gfxBtn) {
-        gfxBtn.addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); RenderFX.cycleUserTier(); });
+        gfxBtn.addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); RenderFX.cycleUserTier(); }));
         RenderFX._syncOptionLabel();
       }
-      document.getElementById('optLangToggleBtn').addEventListener('click', () => {
+      document.getElementById('optLangToggleBtn').addEventListener('click', Gate.onInput(() => {
         setLanguage(app.lang === 'ko' ? 'en' : 'ko');
-      });
+      }));
 
-      document.getElementById('launchOpenWorldBtn').addEventListener('click', () => TrainingRun.launchFromLobby());
-      document.getElementById('lobbyTrainingBtn').addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); });
-      document.getElementById('lobbyDriveBtn').addEventListener('click', () => { SoundStudio.unlock(); SoundStudio.playUiTick(); startCityDrive(); });
-      document.getElementById('trainingSkipBtn').addEventListener('click', (e) => { e.stopPropagation(); TrainingRun.skip(); });
-      document.getElementById('trainingGoBtn').addEventListener('click', () => TrainingRun.goPickCity());
-      document.getElementById('trainingLobbyBtn').addEventListener('click', () => TrainingRun.retrain());
-      document.getElementById('skipReplayBtn').addEventListener('click', finishHighlightReplayToPoster);
+      document.getElementById('launchOpenWorldBtn').addEventListener('click', Gate.onInput(() => TrainingRun.launchFromLobby()));
+      document.getElementById('lobbyTrainingBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); }));
+      document.getElementById('lobbyDriveBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); startCityDrive(); }));
+      document.getElementById('trainingSkipBtn').addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); TrainingRun.skip(); }));
+      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goPickCity()));
+      document.getElementById('trainingLobbyBtn').addEventListener('click', Gate.onInput(() => TrainingRun.retrain()));
+      document.getElementById('skipReplayBtn').addEventListener('click', Gate.onInput(finishHighlightReplayToPoster));
 
       const optCam = document.getElementById('optCamBtn');
-      if (optCam) optCam.addEventListener('click', () => { document.getElementById('camSwitchBtn').click(); optCam.textContent = app.camMode === 0 ? '3D' : '1P'; });
-      document.getElementById('camSwitchBtn').addEventListener('click', () => {
+      if (optCam) optCam.addEventListener('click', Gate.onInput(() => { document.getElementById('camSwitchBtn').click(); optCam.textContent = app.camMode === 0 ? '3D' : '1P'; }));
+      document.getElementById('camSwitchBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.playUiTick();
         app.camMode = (app.camMode + 1) % 2;
         syncHudActionPills();
-      });
-      document.getElementById('muteSwitchBtn').addEventListener('click', () => {
+      }));
+      document.getElementById('muteSwitchBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock();
         SoundStudio.setMuted(!SoundStudio.muted);
         if (!SoundStudio.muted) SoundStudio.playUiTick();
         syncHudActionPills();
-      });
+      }));
 
-      document.getElementById('nextDestContinueBtn').addEventListener('click', async () => {
-        if (staleRun()) { abandonStaleRun(); return; }
+      document.getElementById('nextDestContinueBtn').addEventListener('click', Gate.onInput(async () => {
         if (AutoAdvance.target) { AutoAdvance.go(); return; }
         document.getElementById('stageFinishModal').classList.add('hidden');
         if (app.lastRunWon || isRandomTourLocked()) {
@@ -5030,19 +5030,20 @@
           focusGlobeOnCity(randNext, false, true);
         }
         await launchDiveIntoCity();
-      });
-      document.getElementById('cruiseSkipBtn').addEventListener('click', (e) => { e.stopPropagation(); SoundStudio.playUiTick(); StageFlow.skipCruise(); });
+      }));
+      document.getElementById('cruiseSkipBtn').addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); SoundStudio.playUiTick(); StageFlow.skipCruise(); }));
       HQVoice.init();
-      document.getElementById('retryStageBtn').addEventListener('click', async () => {
-        if (staleRun()) { abandonStaleRun(); return; }
+      document.getElementById('retryStageBtn').addEventListener('click', Gate.onInput(async () => {
         AutoAdvance.cancel();
         StageFlow.quickRetry = true;
         document.getElementById('stageFinishModal').classList.add('hidden');
         await launchDiveIntoCity();
-      });
-      document.getElementById('modalGlobeBtn').addEventListener('click', returnToEarthGlobe);
+      }));
+      document.getElementById('modalGlobeBtn').addEventListener('click', Gate.onInput(returnToEarthGlobe));
 
       window.addEventListener('blur', () => DrivingInput.reset());
+      // A flow that a run boundary ended (TourScope.task) is not an error, even where no caller waits on it.
+      window.addEventListener('unhandledrejection', (e) => { if (TourScope.ended(e.reason)) e.preventDefault(); });
       document.addEventListener('visibilitychange', () => {
         RunClock.syncFrameTime();
         if (document.hidden) DrivingInput.reset();
@@ -5080,10 +5081,10 @@
       function bindTouch(id, prop) {   // prop 'up': the gas button is the one held touch control
         const el = document.getElementById(id);
         if (!el) return;
-        el.addEventListener('pointerdown', (e) => {
+        el.addEventListener('pointerdown', Gate.onInput((e) => {
           e.preventDefault();
           if (DrivingInput.gasDown(e.pointerId)) SoundStudio.unlock();
-        });
+        }));
         const end = (e) => DrivingInput.gasUp(e.pointerId);
         for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, end);
       }
@@ -5101,12 +5102,12 @@
           return x < mid ? 'left' : 'right';
         };
         row.style.touchAction = 'none';
-        row.addEventListener('pointerdown', (e) => {
+        row.addEventListener('pointerdown', Gate.onInput((e) => {
           e.preventDefault();
           if (!DrivingInput.steerSet(e.pointerId, zoneAt(e.clientX), true)) return;
           SoundStudio.unlock();
           try { row.setPointerCapture(e.pointerId); } catch (err) {}
-        });
+        }));
         row.addEventListener('pointermove', (e) => { DrivingInput.steerSet(e.pointerId, zoneAt(e.clientX), false); });
         const end = (e) => DrivingInput.steerEnd(e.pointerId, e.type === 'pointerup');
         row.addEventListener('pointerup', end);
@@ -5116,11 +5117,11 @@
       bindTouch('mGasBtn', 'up');
 
       const tcRetry = document.getElementById('transitRetryBtn');
-      if (tcRetry) tcRetry.addEventListener('click', () => StageTransit.requestAbort('retry'));
+      if (tcRetry) tcRetry.addEventListener('click', Gate.onInput(() => StageTransit.requestAbort('retry')));
       const tcGlobe = document.getElementById('transitGlobeBtn');
-      if (tcGlobe) tcGlobe.addEventListener('click', () => StageTransit.requestAbort('globe'));
+      if (tcGlobe) tcGlobe.addEventListener('click', Gate.onInput(() => StageTransit.requestAbort('globe')));
       const coachSkip = document.getElementById('coachSkipBtn');
-      if (coachSkip) coachSkip.addEventListener('click', () => CoachTutorial.skip());
+      if (coachSkip) coachSkip.addEventListener('click', Gate.onInput(() => CoachTutorial.skip()));
       // Touch devices drive with auto-gas unless the player turned it off in options.
       try {
         const ag = localStorage.getItem('globerun_autogas');
@@ -5133,11 +5134,11 @@
       const jumpBtn = document.getElementById('mJumpBtn');
       if (jumpBtn) {
         // One button: tap = jump, double-tap and hold = dash (same as SPACE on a keyboard).
-        jumpBtn.addEventListener('pointerdown', (e) => {
+        jumpBtn.addEventListener('pointerdown', Gate.onInput((e) => {
           e.preventDefault();
           if (!DrivingInput.actionDown(e.pointerId)) return;
           try { jumpBtn.setPointerCapture(e.pointerId); } catch (err) {}
-        });
+        }));
         // Only an intentional release can trigger the quick double-tap dash.
         const end = (e) => DrivingInput.actionUp(e.pointerId, e.type === 'pointerup');
         for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) jumpBtn.addEventListener(type, end);
@@ -5186,10 +5187,10 @@
 
       TitleIntro.begin();
       Trophies.catchUp();
-      document.getElementById('mpPrev').addEventListener('click', () => MountPick.step(-1));
-      document.getElementById('mpNext').addEventListener('click', () => MountPick.step(1));
+      document.getElementById('mpPrev').addEventListener('click', Gate.onInput(() => MountPick.step(-1)));
+      document.getElementById('mpNext').addEventListener('click', Gate.onInput(() => MountPick.step(1)));
       SoundStudio.loadCityMusicManifest();
-      document.getElementById('cloudLoginBtn').addEventListener('click', () => CloudSave.onButton());
+      document.getElementById('cloudLoginBtn').addEventListener('click', Gate.onInput(() => CloudSave.onButton()));
       CloudSave.init();
       lastFrameMs = performance.now();
       requestAnimationFrame(tick);

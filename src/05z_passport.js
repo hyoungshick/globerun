@@ -253,9 +253,9 @@
             <div class="pp-tabs"><button type="button" data-pp-tab="cities"></button><button type="button" data-pp-tab="trophies"></button></div>
             <div class="pp-body" data-pp-body></div></div>`;
           document.body.appendChild(m);
-          m.addEventListener('click', (e) => { if (e.target === m) this.close(); });
-          m.querySelector('[data-pp-close]').addEventListener('click', () => { SoundStudio.playUiTick(); this.close(); });
-          m.querySelectorAll('[data-pp-tab]').forEach((b) => b.addEventListener('click', () => { SoundStudio.playUiTick(); this.tab = b.dataset.ppTab; this.sel = null; this.render(); }));
+          m.addEventListener('click', Gate.onInput((e) => { if (e.target === m) this.close(); }));
+          m.querySelector('[data-pp-close]').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); this.close(); }));
+          m.querySelectorAll('[data-pp-tab]').forEach((b) => b.addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); this.tab = b.dataset.ppTab; this.sel = null; this.render(); })));
         }
         this.tab = 'cities'; this.sel = null;
         m.classList.remove('hidden');
@@ -285,12 +285,12 @@
         if (this.sel) { this._detail(body, this.sel); return; }
         body.innerHTML = `<div class="pp-grid">${this.cities().map((c) => this._cardHtml(c)).join('')}</div>`
           + (SpecialStages.state.finalBeaten ? `<button type="button" class="pp-credits" data-pp-credits>${en ? '🎬 Watch the ending again' : '🎬 엔딩 다시 보기'}</button>` : '');
-        body.querySelectorAll('[data-pp-city]').forEach((b) => b.addEventListener('click', () => {
+        body.querySelectorAll('[data-pp-city]').forEach((b) => b.addEventListener('click', Gate.onInput(() => {
           SoundStudio.playUiTick();
           this.sel = b.dataset.ppCity; this.render();
-        }));
+        })));
         const cr = body.querySelector('[data-pp-credits]');
-        if (cr) cr.addEventListener('click', () => { this.close(); playFullEnding(); });
+        if (cr) cr.addEventListener('click', Gate.onInput(() => { this.close(); playFullEnding(); }));
         this._fillThumbs(body);
       },
 
@@ -333,7 +333,7 @@
             <div class="pp-recs">${rows}</div>
             <button type="button" class="pp-back" data-pp-back>${en ? '◀ Back' : '◀ 목록'}</button>
           </div></div>`;
-        body.querySelector('[data-pp-back]').addEventListener('click', () => { SoundStudio.playUiTick(); this.sel = null; this.render(); });
+        body.querySelector('[data-pp-back]').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); this.sel = null; this.render(); }));
         this._spin(body.querySelector('[data-pp-view]'), c, ok);
       },
 
@@ -397,9 +397,10 @@
           if (!slot || !theme) continue;
           if (!this._thumbs[key]) {
             if (!this._renderer()) return;
-            await MonsterModelVault.ensure(theme, 8000);
+            // The album lives as long as it is open: closed or redrawn while the model loaded ends it.
+            const task = TourScope.task('page', () => this._r && document.body.contains(slot));
+            try { await task.until(MonsterModelVault.ensure(theme, 8000)); } catch (e) { if (TourScope.ended(e)) return; throw e; }
             const t = MonsterModelVault.templates[theme];
-            if (!this._r || !document.body.contains(slot)) return;   // closed while the model loaded
             if (!t) continue;
             const holder = new THREE.Group(); holder.add(t);
             this._frame(holder, -0.6);
@@ -420,16 +421,18 @@
       async _spin(cv, c, ok) {
         const theme = this._theme(c);
         if (!cv || !theme || !this._renderer()) return;
-        await MonsterModelVault.ensure(theme, 8000);
+        // The album page lives as long as it is open: closed or redrawn while the model loaded ends it.
+        const task = TourScope.task('page', () => this._r && document.body.contains(cv));
+        try { await task.until(MonsterModelVault.ensure(theme, 8000)); } catch (e) { if (TourScope.ended(e)) return; throw e; }
         const t = MonsterModelVault.templates[theme];
-        if (!t || !this._r || !document.body.contains(cv)) return;
+        if (!t) return;
         const holder = new THREE.Group(); holder.add(t);
         const ctx = cv.getContext('2d');
         let yaw = -0.6, drag = null, vel = 0.25;
         const down = (e) => { drag = e.clientX; vel = 0; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); };
         const move = (e) => { if (drag == null) return; const dx = e.clientX - drag; drag = e.clientX; yaw += dx * 0.012; vel = dx * 0.6; };
         const up = () => { drag = null; };
-        cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+        cv.addEventListener('pointerdown', Gate.onInput(down)); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
         let last = performance.now();
         const loop = (now) => {
           if (!document.body.contains(cv) || !this._r) { holder.remove(t); return; }

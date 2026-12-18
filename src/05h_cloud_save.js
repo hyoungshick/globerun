@@ -183,8 +183,8 @@
         </div>`;
         document.body.appendChild(el);
         const btn = el.querySelector && el.querySelector('#tabLockTakeOver');
-        if (btn) btn.addEventListener('click', () => this.takeOver());
-        else el.onclick = () => this.takeOver();
+        if (btn) btn.addEventListener('click', Gate.ungated('the standby page has no save to own until it takes over', () => this.takeOver()));
+        else el.onclick = Gate.ungated('the standby page has no save to own until it takes over', () => this.takeOver());
       }
     };
 
@@ -247,6 +247,26 @@
         this._timers.delete(h);
       },
       bind(fn, scope = 'tour') { const t = this.ticket(scope); return (...args) => (this.valid(t) ? fn(...args) : undefined); },
+      // An async flow that goes on after a wait (a pause, a load, a clip) goes on only while the
+      // scope it started in is current and its own condition still holds. Every await of the flow
+      // goes through its task, so no step can be left without the check:
+      //   const task = TourScope.task('run', () => this.active);
+      //   await task.wait(700); const clip = await task.until(WinClips.get(id));
+      // Once the flow is stale, until() and wait() reject with TourScope.ENDED: nothing after them
+      // runs. A flow whose caller must not treat that as a failure catches it with TourScope.ended(e).
+      ENDED: Object.freeze({ ended: true, message: 'TourScope: this flow outlived its scope' }),
+      ended(e) { return e === this.ENDED; },
+      task(scope = 'run', still = () => true) {
+        const t = this.ticket(this._scope(scope));
+        const valid = () => this.valid(t) && !!still();
+        const until = async (p) => {
+          let v;
+          try { v = await p; } catch (e) { if (!valid()) throw this.ENDED; throw e; }
+          if (!valid()) throw this.ENDED;
+          return v;
+        };
+        return { valid, until, wait: (ms) => until(new Promise((res) => setTimeout(res, ms))) };
+      },
       // A visible run-owned effect has both an expiry and an immediate release.
       // Key by the actual element/resource, so refreshing or sharing a HUD
       // replaces its old expiry even within the same run. A null duration
@@ -321,6 +341,13 @@
       // Independent UI listeners (story, picker, cutscene skips) use the same
       // admission as the main key handler. Keep the wrapped identity for removal.
       onInput(fn) { return (...args) => { if (this.interact()) return fn(...args); }; },
+      // The few press handlers that must work while the game itself is not admitted: taking
+      // over the save on a standby page, reloading after the graphics were lost. The reason is
+      // required and kept in the code; a test allows no other unadmitted press listener.
+      ungated(reason, fn) {
+        if (typeof reason !== 'string' || reason.length < 12) throw new Error('Gate.ungated: give the reason');
+        return fn;
+      },
       callback() { return this.owner(); },
       write() { return typeof TabLock === 'undefined' || TabLock.canWrite(); }
     };

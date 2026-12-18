@@ -65,6 +65,18 @@ top of the new one.
   Any other scope throws. When unsure, choose the shorter one.
 - Promise callbacks (a load, a decode, a server reply) are wrapped with `TourScope.bind(fn, scope)`, as in
   `.then(TourScope.bind(fn, 'run'))`.
+- An async flow that goes on after an `await` makes a task and awaits through it:
+  ```js
+  const task = TourScope.task('run', () => this.active);   // scope, plus the flow's own condition
+  await task.wait(700);                                    // never: await new Promise(r => setTimeout(r, 700))
+  const clip = await task.until(WinClips.get(id));
+  ```
+  Once the scope or the condition is gone, `task.until` and `task.wait` reject with `TourScope.ENDED`, so no
+  step after them runs. You do not write `if (!valid()) return;` after each await. Where a caller must not
+  treat the end as a failure, catch it: `catch (e) { if (TourScope.ended(e)) return; throw e; }`. Pass
+  `task.valid` on to a load that takes a validity callback, such as `buildCityOpenWorld`.
+- Per-frame game work goes in the game loop. Do not start another `requestAnimationFrame` loop; the few that
+  exist are model previews that stop when their view closes.
 - A visible effect owned by the run (a HUD badge, a highlight) uses
   `TourScope.runEffect(key, release, ms)`. It is released when it expires, when it is replaced, or at the
   run boundary, whichever comes first.
@@ -73,9 +85,15 @@ top of the new one.
 
 Every callback also passes `Gate.callback`, so nothing fires in a tab that lost the save.
 
-Enforced by: "every delayed callback declares its lifetime", and "run, tour and page timers end exactly at
-their own boundaries" (`tools/qa/save_and_controls.cjs`). The only bare timers allowed are network-abort
-deadlines and `Promise.race` timeouts.
+Enforced by these tests in `tools/qa/save_and_controls.cjs`:
+- "every delayed callback declares its lifetime"
+- "run, tour and page timers end exactly at their own boundaries"
+- "async game flows await through TourScope tasks"
+- "a TourScope task ends its flow at the run boundary, and only there"
+- "no new animation-frame loop outside the game loop"
+
+The only bare timers allowed are network-abort deadlines and `Promise.race` timeouts. Raw awaits and
+animation-frame loops are counted per file; the counts may go down, never up.
 
 ## 2. Every stateful module declares its lifecycle (`RUN_RELEASES`)
 
@@ -116,18 +134,21 @@ a tab with lost graphics, or a scene from an old tour.
 | `Gate.callback` | every `TourScope` timer and promise callback |
 | `Gate.write` | game-data writes (`TabLock` also blocks `localStorage` writes from a non-owner tab) |
 
-- A new `keydown`, `pointerdown`, `click`, `touchstart` or `mousedown` listener on `window`, `document`, a
-  skip button or a picker is created with `Gate.onInput(fn)`, as in
-  `el.addEventListener('click', Gate.onInput(go))`. An inline window-level handler must start with
-  `if (typeof Gate !== 'undefined' && !Gate.interact()) return;`.
+- Every `keydown`, `pointerdown`, `click`, `touchstart` or `mousedown` listener, on `window`, `document` or
+  any element (a menu button, a skip button, a picker, a modal backdrop), and every `onclick`-style
+  property, is created with `Gate.onInput(fn)`, as in `el.addEventListener('click', Gate.onInput(go))`.
+  - Do not re-check a stale scene inside the handler; `Gate.interact` already sends an old scene back.
+  - A handler that must work while the game is not admitted is made with `Gate.ungated(reason, fn)`. Only
+    two exist: taking over on a standby page, and reloading after the graphics were lost. A new one needs
+    the owner's review.
 - Release events (`keyup`, `pointerup`, `pointercancel`) are not gated. They must always run so held input
   is cleared.
 - Do not check `document.hidden`, `document.visibilityState`, `TabLock.check()` or `GfxTrouble.lost`
   yourself. A new condition (for example a new overlay that freezes play) is added once, inside `Gate`, and
   the matrix test in `tools/qa/gameplay_input.cjs` is extended with it.
 
-Enforced by: "admission conditions are checked only in Gate", "every window-level press listener is admitted
-by Gate", and "tick admits frames through Gate.frame before any game work".
+Enforced by: "admission conditions are checked only in Gate", "every press listener, on any element, is
+admitted by Gate", and "tick admits frames through Gate.frame before any game work".
 
 ## 4. Held input belongs to `DrivingInput`
 
@@ -193,9 +214,9 @@ counted after New Game.
 ## Checklist for a new feature, overlay or cinematic
 
 - [ ] Every delay uses `TourScope.later` or `TourScope.every` with the right scope; promise callbacks use
-      `TourScope.bind`.
+      `TourScope.bind`; an async flow awaits through `TourScope.task`.
 - [ ] The module is in `RUN_RELEASES`, reset in `resetProgressForNewGame`, or listed as releasing itself.
-- [ ] Every press listener and skip button is made with `Gate.onInput`.
+- [ ] Every press listener, button and skip is made with `Gate.onInput`.
 - [ ] It does not write `app.keys` or `app.touch`; it calls `DrivingInput.reset()` if it takes input away.
 - [ ] It does not count time; it reads `app.elapsedSec`, or the run clock holds while it plays.
 - [ ] If it can end a run, it calls `RunEnd.settle` first.
