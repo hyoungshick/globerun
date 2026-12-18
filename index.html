@@ -29100,6 +29100,11 @@
     }
 
     function openGrandEndingCreditsModal() {
+      const modal = document.getElementById('grandEndingCreditsModal');
+      // Credits/thanks belong to this ending, not to the lifetime of the page.
+      // Release the visible scene at a run/tour boundary, before deferred globe cleanup.
+      TourScope.releaseRunEffect(modal);
+      TourScope.runEffect(modal, releaseEndingCredits);
       app.endingTourId = currentTourId();
       app.mode = 'endingCredits';
       app.paused = false;
@@ -29117,9 +29122,13 @@
       // The roll plays once; then a thank-you card lingers and the game returns to its title screen.
       if (roll) {
         TourScope.cancel(app._endingTimer);
-        const onEnd = () => { roll.onanimationend = null; showEndingThanks(); };
+        const onEnd = TourScope.bind(() => {
+          if (roll.onanimationend !== onEnd) return;
+          roll.onanimationend = null;
+          showEndingThanks();
+        }, 'run');
         roll.onanimationend = onEnd;
-        app._endingTimer = TourScope.later(onEnd, 36000, 'page');
+        app._endingTimer = TourScope.later(onEnd, 36000, 'run');
       }
       SoundStudio.switchBgmMode('ending');
       SoundStudio.playMissionCompleteTrill();
@@ -29141,8 +29150,8 @@
       if (app.endingTourId !== currentTourId()) { closeGrandEndingCreditsModal(); return; }
       TourScope.cancel(app._endingTimer);
       const en = app.lang === 'en';
-      let el = document.getElementById('endingThanks');
-      if (!el) { el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el); }
+      if (document.getElementById('endingThanks')) return;
+      const el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el);
       el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`
         + (GameMode.endingLine() ? `<em class="ending-mode">${GameMode.endingLine()}</em>` : '')
         + `<p class="ending-keep">${en ? 'Your cities, stars and parts are kept. Every city is open to play again.' : '정복한 도시와 별, 부품은 그대로 남아요. 모든 도시에 다시 도전할 수 있어요.'}</p>`
@@ -29162,7 +29171,7 @@
           if (!armed || performance.now() - armed > 5000) {
             armed = performance.now();
             btn.textContent = sure;
-            TourScope.later(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; btn.textContent = label; } }, 5000, 'page');
+            TourScope.later(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; btn.textContent = label; } }, 5000, 'run');
             return;
           }
           armed = 0;
@@ -29174,8 +29183,8 @@
       twoTap(el.querySelector('#endNewBtn'), en ? 'NEW WORLD TOUR' : '새로운 세계 일주', en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터', () => resetProgressForNewGame());
       twoTap(el.querySelector('#endPlusBtn'), en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)', en ? 'Tap again: cities start over' : '한 번 더 누르면 도시만 처음부터', () => startNewTourPlus());
       const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', Gate.onInput(() => exitGame()));
-      app._thanksFrame = requestAnimationFrame(() => el.classList.add('on'));
-      app._thanksVoice = TourScope.later(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200, 'page');
+      app._thanksFrame = requestAnimationFrame(TourScope.bind(() => el.classList.add('on'), 'run'));
+      app._thanksVoice = TourScope.later(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200, 'run');
       // Fade the ending music out under the card, then go back to the very first screen.
       const au = SoundStudio.endingAudioEl;
       if (au) {
@@ -29183,17 +29192,17 @@
         app._thanksFade = TourScope.every(() => {
           v = Math.max(0, v - 0.02); au.volume = v;
           if (v <= 0) TourScope.cancel(app._thanksFade);
-        }, 120, 'page');
+        }, 120, 'run');
       }
       try { savePbRecords(); } catch (e) {}
       // Watching the credits never resets anything: the tour's progress stays, and a new tour is
       // the player's own choice on this card (or in the options).
-      TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500, 'page');
-      app._thanksActions = TourScope.later(() => el.classList.add('actions'), 3500, 'page');
-      app._endingReload = TourScope.later(() => { location.reload(); }, 45000, 'page');
+      TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500, 'run');
+      app._thanksActions = TourScope.later(() => el.classList.add('actions'), 3500, 'run');
+      app._endingReload = TourScope.later(() => { location.reload(); }, 45000, 'run');
     }
 
-    function closeGrandEndingCreditsModal() {
+    function releaseEndingCredits() {
       TourScope.cancel(app._endingTimer);
       TourScope.cancel(app._endingReload);
       TourScope.cancel(app._thanksVoice);
@@ -29206,6 +29215,10 @@
       if (thanks) thanks.remove();
       document.getElementById('grandEndingCreditsModal').classList.add('hidden');
       SoundStudio.switchBgmMode('combat');
+    }
+
+    function closeGrandEndingCreditsModal() {
+      TourScope.releaseRunEffect(document.getElementById('grandEndingCreditsModal'));
       returnToEarthGlobe();
     }
 
