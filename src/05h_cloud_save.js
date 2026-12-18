@@ -59,12 +59,7 @@
         if (key === this.KEY || typeof key !== 'string' || !key.startsWith('globerun_')) return false;
         return !this.canWrite();
       },
-      canWrite() {
-        if (this.inactive) return false;
-        if (this.owns()) return true;
-        this.deactivate();
-        return false;
-      },
+      canWrite() { return this.check(); },
 
       // Writes are gated where they happen, so no module can write from a tab
       // that is no longer the owner, however the write was scheduled.
@@ -98,7 +93,12 @@
         window.addEventListener('pageshow', () => this.check());
         window.addEventListener('focus', () => this.check());
       },
-      check() { if (!this.inactive && !this.owns()) this.deactivate(); },
+      // The storage event is asynchronous. Check actual ownership before any
+      // frame, scoped callback or write, even if the notification is still queued.
+      check() {
+        if (!this.inactive && !this.owns()) this.deactivate();
+        return !this.inactive;
+      },
 
       deactivate() {
         if (this.inactive) return;
@@ -154,7 +154,7 @@
       ticket(scope = 'tour') { return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() }; },
       valid(t) {
         return !!t && t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
-          && !(typeof TabLock !== 'undefined' && TabLock.inactive);
+          && (typeof TabLock === 'undefined' || TabLock.check());
       },
       later(fn, ms, scope = 'tour') {
         const t = this.ticket(scope);

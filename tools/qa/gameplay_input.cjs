@@ -2256,3 +2256,42 @@ test('the mission countdown and the time played advance together, only on played
   d.run("CoachTutorial.timeScale = () => 1; RunClock.advance(-1); RunClock.advance(NaN)");
   assert.equal(+d.app.elapsedSec.toFixed(4), 0.075, 'no negative or invalid frame time');
 });
+
+// A storage notification can be queued behind timers, promises or a frame.
+// Ownership must be verified at each shared execution boundary.
+for (const callback of ['run timer', 'tour timer', 'run promise', 'tour promise', 'frame']) {
+  test('a tab that lost ownership before its storage event cannot execute '+callback, () => {
+    const local = new Map(), a = setup(local);
+    a.run('TabLock.start()'); runClock(a);
+    a.run('app.work = 0; var beforeFrame=RunEnd.frame;');
+    if (callback.endsWith('timer')) a.run("TourScope.later(()=>app.work++, 1, '"+callback.split(' ')[0]+"')");
+    if (callback.endsWith('promise')) a.run("var late=TourScope.bind(()=>app.work++, '"+callback.split(' ')[0]+"')");
+    // The owner changes while the old tab has not yet received the event.
+    const b = setup(local); b.run('TabLock.start()');
+    assert.equal(a.run('TabLock.inactive'), false);
+    if (callback.endsWith('timer')) a.run('advanceResourceClock(1)');
+    if (callback.endsWith('promise')) a.run('late()');
+    if (callback === 'frame') {
+      // Stop exactly at the first ordinary frame update if the shared gate fails.
+      a.run('PerfHUD.beginTick=()=>{app.work++; throw Error("unowned frame")};');
+      try { a.run('tick(1001)'); } catch(e) { if (!String(e).includes('unowned frame')) throw e; }
+      assert.equal(a.run('RunEnd.frame'), a.run('beforeFrame'));
+    }
+    assert.equal(a.app.work, 0);
+    assert.equal(a.run('TabLock.inactive'), true);
+    assert.equal(b.run('TabLock.inactive'), false);
+  });
+}
+
+test('a tab overtaken during async bootstrap does not initialize game systems', async () => {
+  const local = new Map(), a = setup(local);
+  a.run(`initWasmKernel = () => new Promise(r=>app.finishWasm=r);
+    PhysicsArena.init=()=>{app.didInit=true; throw Error('old tab booted');};`);
+  const booting = a.run('bootstrap()');
+  assert.equal(a.run('TabLock.owns()'), true);
+  const b = setup(local); b.run('TabLock.start()');
+  a.app.finishWasm();
+  await booting;
+  assert.equal(a.app.didInit, undefined);
+  assert.equal(a.run('TabLock.inactive'), true);
+});
