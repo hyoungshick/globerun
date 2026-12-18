@@ -4240,6 +4240,7 @@
       loading: false,
       lastPlay: {},
       loops: {},
+      _scheduled: new Map(),
 
       init(ctx, outNode) {
         if (this.ctx || !ctx) return;
@@ -4301,7 +4302,23 @@
         }
         node.connect(o.bus || this.out);
         src.start(t);
+        if (o.delay > 0) {
+          this._scheduled.set(src, t);
+          src.onended = () => this._scheduled.delete(src);
+        }
         return src;
+      },
+
+      // Web Audio schedules future starts independently of JavaScript timers.
+      // Retire pending starts at the same boundary as TourScope.later work;
+      // sounds already audible may finish normally.
+      cancel() {
+        for (const [src, t] of this._scheduled) {
+          if (t > this.ctx.currentTime) {
+            try { src.stop(); } catch (e) {}
+          }
+        }
+        this._scheduled.clear();
       },
 
       // Continuous loop with smoothed gain/rate control. Created lazily once the buffer exists.
@@ -8482,7 +8499,8 @@
       if (!el) return;
       el.classList.remove(cls);
       if (el._raF) cancelAnimationFrame(el._raF);
-      el._raF = requestAnimationFrame(() => { el._raF = 0; el.classList.add(cls); });
+      const apply = TourScope.bind(() => el.classList.add(cls), 'run');
+      el._raF = requestAnimationFrame(() => { el._raF = 0; apply(); });
     }
 
     // =========================================================================
@@ -17027,7 +17045,7 @@
             FeelFX.flashColor.set('#dbeafe');
             const delay = 0.3 + Math.random() * 1.2;
             SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.5, rate: 0.55, delay, lowpass: 900 });
-            setTimeout(() => { FeelFX.flash = Math.max(FeelFX.flash, 0.3); }, 120);
+            TourScope.later(() => { FeelFX.flash = Math.max(FeelFX.flash, 0.3); }, 120, 'run');
           }
         }
       },
@@ -19689,7 +19707,7 @@
     const RingRush = {
       rings: [], got: 0, combo: 0, comboT: 0,
       subtitle() { return app.lang === 'en' ? 'RING RUSH · fly through the golden rings!' : '링 러시 · 황금 링을 통과하세요!'; },
-      introSound() { this._chime(0, 0.12); setTimeout(() => this._chime(4, 0.12), 140); setTimeout(() => this._chime(7, 0.14), 280); },
+      introSound() { this._chime(0, 0.12); TourScope.later(() => this._chime(4, 0.12), 140, 'run'); TourScope.later(() => this._chime(7, 0.14), 280, 'run'); },
 
       setup() {
         this.cleanup();
@@ -19821,7 +19839,7 @@
         if (r.glint) { r.glint.material.opacity = 1; r.glint.scale.setScalar(4.5); }
         app.boostTimer = Math.max(app.boostTimer || 0, 0.35);
         app.speed = Math.min(app.speed + 1.5, (app.maxSpeed || 40) * 1.08);
-        setTimeout(() => { if (this.rings.length) FXPool.spawnBurst(app.px, (app.py || 0) + 1.2, app.pz, 0xfde047, 14); }, 220);
+        TourScope.later(() => { if (this.rings.length) FXPool.spawnBurst(app.px, (app.py || 0) + 1.2, app.pz, 0xfde047, 14); }, 220, 'run');
         FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.06);
         let fl = document.getElementById('ringFlash');
         if (!fl) { fl = document.createElement('div'); fl.id = 'ringFlash'; document.body.appendChild(fl); }
@@ -19832,7 +19850,7 @@
         cc.classList.remove('go'); void cc.offsetWidth; cc.classList.add('go');
         if (navigator.vibrate) { try { navigator.vibrate(c % 5 === 0 ? [25, 30, 40] : 22); } catch (e) {} }
         // the counter jumps
-        setTimeout(() => { const big = document.querySelector('#bonusHud .bh-big'); if (big) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); } }, 0);
+        TourScope.later(() => { const big = document.querySelector('#bonusHud .bh-big'); if (big) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); } }, 0, 'run');
       },
 
       update(dt, running) {
@@ -19901,7 +19919,7 @@
           if (!this.reached && this.got >= this.goal) {
             this.reached = true;
             FXPool.addFloatingText(app.lang === 'en' ? '🎉 GOAL! Max hearts +1' : '🎉 목표 달성! 최대 하트 +1', '#fb7185');
-            [0, 2, 4, 7].forEach((k, i) => setTimeout(() => this._chime(k + 5, 0.13), i * 90));
+            [0, 2, 4, 7].forEach((k, i) => TourScope.later(() => this._chime(k + 5, 0.13), i * 90, 'run'));
           }
           BonusRunner.setHud(this._hudHtml());
           if (this.got >= this.total) { app.timeLeft = Math.min(app.timeLeft, 0.01); }
@@ -21545,7 +21563,15 @@
         return '을(를)';
       },
 
-      resetRun() { this._lastStandUsed = false; },
+      reset() {
+        this._lastStandUsed = false;
+        TourScope.cancel(this._fcT);
+        this._fcT = null;
+        for (const id of ['firstConquest', 'firstRunCallout']) {
+          const el = document.getElementById(id);
+          if (el) el.classList.remove('show');
+        }
+      },
 
       // Learn by playing: each control is explained once, the first time it is useful in a real chase.
       _hintSeen: null,
@@ -21617,9 +21643,9 @@
           <div class="fc-sub">${en ? `${name} is free. The world tour begins!` : `${name}${FirstRun._eulReul(name)} 지켜냈어요. 세계 일주가 시작돼요!`}</div>
           ${(app.cityStars || {})['gift-first'] ? `<div class="fc-gift">${en ? '🎁 First conquest gift: ⭐⭐ · pick a part in the garage' : '🎁 첫 정복 선물: ⭐⭐ · 정비소에서 부품을 골라 보세요'}</div>` : ''}</div>`;
         restartAnim(el, 'show');
-        if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); setTimeout(() => SoundStudio.playMissionCompleteTrill(), 450); }
-        clearTimeout(this._fcT);
-        this._fcT = setTimeout(() => el.classList.remove('show'), 3600);
+        if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); TourScope.later(() => SoundStudio.playMissionCompleteTrill(), 450, 'run'); }
+        TourScope.cancel(this._fcT);
+        this._fcT = TourScope.later(() => { this._fcT = null; el.classList.remove('show'); }, 3600, 'run');
         el.onclick = () => el.classList.remove('show');
       }
     };
@@ -28007,6 +28033,8 @@
       ['DrivingInput', () => DrivingInput.reset()],
       ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
       ['SoundStudio', (all) => SoundStudio.stopRunVoice(all)],
+      ['SfxBank', () => SfxBank.cancel()],
+      ['FirstRun', () => FirstRun.reset()],
       ['ItemRoulette', () => ItemRoulette.reset()],
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
@@ -29509,7 +29537,7 @@
       CityEvents.reset();
       SeaRun.reset();
       FinalDuel.cleanup();
-      if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
+      if (typeof FirstRun !== 'undefined') FirstRun.reset();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
       let bestScore = Infinity;
