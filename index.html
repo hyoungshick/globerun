@@ -13203,7 +13203,7 @@
       const landmarkLoad = typeof LandmarkVault !== 'undefined' ? Promise.all([LandmarkVault.ensureCity(city, 8000), VehicleVault.ensureCity(city, 8000), CityKit.ensureCity(city, 8000)]) : Promise.resolve();
       // Ending playback can be skipped while the async assets are loading.
       // Do not populate a shared world that now belongs to another scene.
-      const task = TourScope.task('page', isCurrent);
+      const task = TourScope.task('run', isCurrent);
       let liveElements = null;
       try {
         liveElements = city.noOsm ? null : await task.until(fetchRealOsmOpenWorld(city.lat, city.lon, city.id));
@@ -17146,14 +17146,26 @@
         focusGlobeOnCity(toCity, false, true);
         app.globeRotY = -(fromCity.lon + 90) * (Math.PI / 180);
         app.globeRotX = Math.max(-0.8, Math.min(0.85, fromCity.lat * (Math.PI / 180) * 0.65));
-        this.buildPromise = buildCityOpenWorld(toCity, () => this.active && !this.abortTo && !staleRun()).then(() => {
-          this.built = true;
-        }).catch(err => {
-          this.loadFailed = true;
-          console.warn('Flight destination failed', err);
-          // requestAbort waits on this build, so do not return its promise here.
-          this.requestAbort('globe');
-        });
+        const task = TourScope.task('run', () => this.active && !staleRun());
+        const flightBuild = (async () => {
+          try {
+            await task.until(buildCityOpenWorld(toCity, () => task.valid() && !this.abortTo));
+            this.built = !this.abortTo;
+          } catch (err) {
+            if (this.buildPromise !== flightBuild) return;
+            if (TourScope.ended(err)) {
+              // A cloud reset must release this flight even while the old
+              // map request is pending. A queued retry also sees staleRun().
+              if (this.active && staleRun() && app.mode === 'flightTransit') this.requestAbort('globe');
+              return;
+            }
+            this.loadFailed = true;
+            console.warn('Flight destination failed', err);
+            // requestAbort waits on this build, so do not return its promise here.
+            this.requestAbort('globe');
+          }
+        })();
+        this.buildPromise = flightBuild;
         SfxBank.loop('thrust_loop').set(0, 1, 0, 0.1);
         SoundStudio.playUiConfirmSweep();
       },
@@ -19104,7 +19116,7 @@
     // else (only network-abort deadlines and Promise.race timeouts).
     // -------------------------------------------------------------------------
     const TourScope = {
-      tour: 0, run: 0, _timers: new Map(), _resets: [], _runResets: [], _runEffects: new Map(),
+      tour: 0, run: 0, _timers: new Map(), _awaits: new Map(), _resets: [], _runResets: [], _runEffects: new Map(),
       _tourId() { return typeof currentTourId === 'function' ? currentTourId() : 0; },
       ticket(scope = 'tour') {
         if (scope === 'page') return { page: true };
@@ -19159,13 +19171,33 @@
       task(scope = 'run', still = () => true) {
         const t = this.ticket(this._scope(scope));
         const valid = () => this.valid(t) && !!still();
-        const until = async (p) => {
-          let v;
-          try { v = await p; } catch (e) { if (!valid()) throw this.ENDED; throw e; }
-          if (!valid()) throw this.ENDED;
-          return v;
+        // A boundary must settle pending awaits now, even if the old asset
+        // request never returns. Settle the waiter rather than abort the underlying I/O:
+        // other consumers may share its promise, and late rejection is handled.
+        const until = (p, release = () => {}) => new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = (ok, value) => {
+            if (settled) return;
+            settled = true;
+            this._awaits.delete(end);
+            release();
+            if (ok) resolve(value); else reject(value);
+          };
+          const end = () => finish(false, this.ENDED);
+          this._awaits.set(end, scope);
+          // Observe the original promise even when already ended, so a
+          // late network rejection cannot become an unhandled rejection.
+          (async () => {
+            try { const v = await p; if (!settled) { if (valid()) finish(true, v); else end(); } }
+            catch (e) { if (!settled) finish(false, valid() ? e : this.ENDED); }
+          })();
+          if (!valid()) end();
+        });
+        const wait = (ms) => {
+          let timer;
+          return until(new Promise((res) => { timer = setTimeout(res, ms); }), () => clearTimeout(timer));
         };
-        return { valid, until, wait: (ms) => until(new Promise((res) => setTimeout(res, ms))) };
+        return { valid, until, wait };
       },
       // A visible run-owned effect has both an expiry and an immediate release.
       // Key by the actual element/resource, so refreshing or sharing a HUD
@@ -19200,6 +19232,7 @@
       // A run boundary ends 'run' work; a tour boundary ends 'run' and 'tour' work. 'page' work stays.
       _cancel(all) {
         for (const [h, scope] of this._timers) if (scope === 'run' || (all && scope === 'tour')) this.cancel(h);
+        for (const [end, scope] of this._awaits) if (scope === 'run' || (all && scope === 'tour')) { this._awaits.delete(end); end(); }
       },
       // A run is started or left (dive, retry, flight on, back to the globe).
       newRun() { this.run++; this._cancel(false); this._releaseRun(false); },
