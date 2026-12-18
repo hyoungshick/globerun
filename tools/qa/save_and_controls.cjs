@@ -1850,8 +1850,8 @@ test('no source file adds a bare setTimeout or .then (use TourScope.later / Tour
   const limits = {
     '02_wasm_and_audio': [1, 2], '02b_sfx_bank': [0, 4], '03_textures_globe_mascots': [1, 4], '03l_landmark_models': [2, 0],
     '03m_city_kit': [1, 2], '05_openworld_signs_agents_items': [1, 0], '05e_player_systems': [2, 0],
-    '05f_live_atmosphere_and_transit': [1, 1], '05g_flow_voice_tension': [9, 5], '05h_cloud_save': [4, 0],
-    '05i_special_stages': [7, 0], '05k_first_run': [2, 0], '05n_story_player': [1, 1], '05o_grand_prix': [0, 1],
+    '05f_live_atmosphere_and_transit': [0, 1], '05g_flow_voice_tension': [9, 5], '05h_cloud_save': [4, 0],
+    '05i_special_stages': [2, 0], '05k_first_run': [0, 0], '05n_story_player': [1, 1], '05o_grand_prix': [0, 1],
     '05q_final_duel': [2, 0], '05r_tour_story': [1, 0], '05z_passport': [3, 0], '05zc_campaign': [15, 0],
     '06_live_api_gameloop_bootstrap': [13, 0]
   };
@@ -1869,7 +1869,7 @@ test('no source file adds a bare setTimeout or .then (use TourScope.later / Tour
 // (resetProgressForNewGame), or by itself, with the reason. A new module fails here until it is
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
-  const RUN = ['DrivingInput', 'HQVoice', 'SoundStudio', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
+  const RUN = ['DrivingInput', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
     'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents'];
   const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine'];
   const SELF = {

@@ -223,7 +223,7 @@
             FeelFX.flashColor.set('#dbeafe');
             const delay = 0.3 + Math.random() * 1.2;
             SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.5, rate: 0.55, delay, lowpass: 900 });
-            setTimeout(() => { FeelFX.flash = Math.max(FeelFX.flash, 0.3); }, 120);
+            TourScope.later(() => { FeelFX.flash = Math.max(FeelFX.flash, 0.3); }, 120, 'run');
           }
         }
       },

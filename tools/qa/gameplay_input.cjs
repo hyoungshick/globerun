@@ -1929,6 +1929,100 @@ function runClock(d) {
     };
   `);
 }
+// Run-scoped presentation work must never act in a successor run/tour, even
+// if the successor has already created the same HUD or ring objects.
+for (const boundary of ['same run', 'newRun', 'newTour']) {
+  const stays = boundary === 'same run';
+  test('ring intro, collected-ring effects and goal notes respect '+boundary, () => {
+    const d=setup(); runClock(d);
+    d.run(`
+      app.notes=[]; app.bursts=[]; app.speed=10; app.px=0; app.py=0; app.pz=0;
+      SfxBank.play=silent;
+      RingRush._chime=k=>app.notes.push(k); RingRush._whoosh=silent;
+      FXPool.spawnBurst=(...args)=>app.bursts.push(args[0]);
+      const hudCounter=document.createElement('div');
+      document.querySelector=()=>hudCounter;
+      BonusRunner.setHud=silent;
+      RingRush.rings=[{got:false,x:0,y:1.2,z:0,nx:1,nz:0,side:-1,prevD2:1,
+        prevX:-1,prevY:0,prevZ:0,spin:0,mesh:{position:{},rotation:{}}}];
+      RingRush.goal=1; RingRush.total=2; RingRush.got=0; RingRush.combo=0; RingRush.comboT=0; RingRush.reached=false;
+      RingRush.introSound(); RingRush.update(.05,true);
+    `);
+    assert.deepEqual([...d.app.notes],[0,0]);
+    assert.equal(d.app.bursts.length,2);
+    assert.equal(d.run('RingRush.reached'),true);
+    if (!stays) d.run('TourScope.'+boundary+'(); app.px=99');
+    d.run('advanceResourceClock(500)');
+    assert.deepEqual([...d.app.notes],stays?[0,0,5,7,4,9,12,7]:[0,0]);
+    assert.equal(d.app.bursts.length,stays?3:2);
+    assert.equal(d.run("hudCounter.classList.contains('pop')"),stays);
+  });
+  test('first conquest overlay and reprise respect '+boundary, () => {
+    const d=setup(); runClock(d);
+    d.run(`
+      app.trills=0; SoundStudio.playMissionCompleteTrill=()=>app.trills++;
+      requestAnimationFrame=fn=>setTimeout(fn,16); cancelAnimationFrame=clearTimeout;
+      FirstRun.callout('old run','old hint','#fff');
+      FirstRun.celebrate(GLOBE_CITIES[0]); advanceResourceClock(16);
+    `);
+    assert.equal(d.get('firstConquest').classList.contains('show'),true);
+    assert.equal(d.get('firstRunCallout').classList.contains('show'),true);
+    if (!stays) d.run('TourScope.'+boundary+'()');
+    assert.equal(d.get('firstConquest').classList.contains('show'),stays);
+    assert.equal(d.get('firstRunCallout').classList.contains('show'),stays);
+    d.run('advanceResourceClock(450)');
+    assert.equal(d.app.trills,stays?2:1);
+    d.run('advanceResourceClock(3150)');
+    assert.equal(d.get('firstConquest').classList.contains('show'),false);
+  });
+  test('storm after-flash respects '+boundary, () => {
+    const d=setup(); runClock(d);
+    d.run(`
+      app.mode='driving'; app.weatherIdx=WEATHER_MODES.findIndex(w=>w.id==='rain');
+      RainFX.update=SfxBank.play=silent;
+      LiveAtmosphere.storm=true; LiveAtmosphere.lightningCd=0; FeelFX.flash=0;
+      LiveAtmosphere.update(.05);
+    `);
+    assert.equal(d.run('FeelFX.flash'),.55);
+    if (!stays) d.run('TourScope.'+boundary+'()');
+    d.run('FeelFX.flash=0; advanceResourceClock(120)');
+    assert.equal(d.run('FeelFX.flash'),stays?.3:0);
+  });
+}
+
+for (const boundary of ['newRun', 'newTour']) {
+  test('pending CSS animation frame cannot reopen first-conquest after '+boundary, () => {
+    const d=setup(); runClock(d);
+    d.run(`
+      requestAnimationFrame=fn=>setTimeout(fn,16); cancelAnimationFrame=clearTimeout;
+      FirstRun.celebrate(GLOBE_CITIES[0]);
+      FirstRun.callout('old','old','#fff');
+      TourScope.${boundary}();
+      advanceResourceClock(16);
+    `);
+    assert.equal(d.get('firstConquest').classList.contains('show'),false);
+    assert.equal(d.get('firstRunCallout').classList.contains('show'),false);
+  });
+}
+
+for (const boundary of ['same run', 'newRun', 'newTour']) {
+  test('scheduled audio buffer starts respect '+boundary, () => {
+    const d=setup();
+    d.run(`
+      app.sources=[];
+      const node=()=>({connect:silent,gain:{value:0},playbackRate:{value:0},
+        start(t){this.at=t;},stop(){this.stopped=true; if(this.onended)this.onended();}});
+      SfxBank.ctx={currentTime:1,createBufferSource(){const s=node(); app.sources.push(s); return s;},createGain:node};
+      SfxBank.out=node(); SfxBank.buffers.test={};
+      SfxBank.play('test'); SfxBank.play('test',{delay:.1}); SfxBank.play('test',{delay:1});
+      SfxBank.ctx.currentTime=1.2;
+    `);
+    if (boundary !== 'same run') d.run('TourScope.'+boundary+'()');
+    assert.deepEqual([...d.app.sources].map(s=>!!s.stopped),[false,false,boundary!=='same run']);
+    assert.deepEqual([...d.app.sources].map(s=>s.at),[1,1.1,2]);
+  });
+}
+
 function rouletteFixture() {
   const d=setup(); voiceBoundary(d); runClock(d);
   d.run(`

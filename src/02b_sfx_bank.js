@@ -26,6 +26,7 @@
       loading: false,
       lastPlay: {},
       loops: {},
+      _scheduled: new Map(),
 
       init(ctx, outNode) {
         if (this.ctx || !ctx) return;
@@ -87,7 +88,23 @@
         }
         node.connect(o.bus || this.out);
         src.start(t);
+        if (o.delay > 0) {
+          this._scheduled.set(src, t);
+          src.onended = () => this._scheduled.delete(src);
+        }
         return src;
+      },
+
+      // Web Audio schedules future starts independently of JavaScript timers.
+      // Retire pending starts at the same boundary as TourScope.later work;
+      // sounds already audible may finish normally.
+      cancel() {
+        for (const [src, t] of this._scheduled) {
+          if (t > this.ctx.currentTime) {
+            try { src.stop(); } catch (e) {}
+          }
+        }
+        this._scheduled.clear();
       },
 
       // Continuous loop with smoothed gain/rate control. Created lazily once the buffer exists.

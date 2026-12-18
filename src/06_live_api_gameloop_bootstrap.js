@@ -194,6 +194,8 @@
       ['DrivingInput', () => DrivingInput.reset()],
       ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
       ['SoundStudio', (all) => SoundStudio.stopRunVoice(all)],
+      ['SfxBank', () => SfxBank.cancel()],
+      ['FirstRun', () => FirstRun.reset()],
       ['ItemRoulette', () => ItemRoulette.reset()],
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
@@ -1696,7 +1698,7 @@
       CityEvents.reset();
       SeaRun.reset();
       FinalDuel.cleanup();
-      if (typeof FirstRun !== 'undefined') FirstRun.resetRun();
+      if (typeof FirstRun !== 'undefined') FirstRun.reset();
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       let startEdge = world.edges[0];
       let bestScore = Infinity;
