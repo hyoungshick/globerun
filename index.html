@@ -18073,12 +18073,12 @@
         el.classList.remove('hidden');
         el.classList.add('ti-gate');
         document.getElementById('globeLobbyUI').classList.add('lobby-veiled');
-        const go = (e) => {
+        const go = Gate.onInput((e) => {
           if (e && e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
           if (this.stage === 0) { this._startIdent(); return; }
           if (this.stage === 1 && performance.now() - this._t1 > 900) { this._toTitle(); return; }
           if (this.stage === 2 && performance.now() - this._t2 > 350) this.start();
-        };
+        });
         el.addEventListener('pointerdown', go);
         window.addEventListener('keydown', go);
         this._go = go;
@@ -19124,7 +19124,8 @@
     // GATE. Every way work enters the game asks here, and only here, whether it
     // may run:
     //   frame()     a game-loop frame (simulation, clocks, transitions, auto-advance)
-    //   press()     a new key or touch press (DrivingInput.acceptsPress)
+    //   interact()  a user action, including menus that must work while paused
+    //   press()     a gameplay input effect (including a dash on release)
     //   callback()  a TourScope timer or promise callback (after its ticket matched)
     //   write()     a write of game data (localStorage, cloud, clips)
     // Each is built from the same named conditions. A new condition is added once,
@@ -19145,7 +19146,11 @@
       currentScene() { return typeof abandonStaleRun !== 'function' || !abandonStaleRun(); },
       // ---- entries ----
       frame() { return this.owner() && this.graphics() && this.foreground() && this.currentScene(); },
-      press() { return this.owner() && this.graphics() && this.foreground() && this.unpaused(); },
+      interact() { return this.frame(); },   // same scene/foreground ownership; menus may be paused
+      press() { return this.interact() && this.unpaused(); },
+      // Independent UI listeners (story, picker, cutscene skips) use the same
+      // admission as the main key handler. Keep the wrapped identity for removal.
+      onInput(fn) { return (...args) => { if (this.interact()) return fn(...args); }; },
       callback() { return this.owner(); },
       write() { return typeof TabLock === 'undefined' || TabLock.canWrite(); }
     };
@@ -22379,25 +22384,25 @@
           detail.innerHTML = `<div class="gm-dname">${en ? d.en : d.ko}</div><div class="gm-ddesc">${en ? d.subEn : d.subKo}</div>`;
           go.textContent = en ? 'START' : '시작';
         };
-        const pick = () => {
+        const pick = Gate.onInput(() => {
           SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
           this.set(focus);
           const f = this._onPick;
           this.dismissPicker();
           if (f) f();
-        };
-        m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', () => {
+        });
+        m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', Gate.onInput(() => {
           if (focus === b.dataset.mode && b.classList.contains('on')) { pick(); return; }
           SoundStudio.unlock(); SoundStudio.playUiTick(); show(b.dataset.mode);
-        }));
+        })));
         go.onclick = pick;
         if (this._gmKeys) window.removeEventListener('keydown', this._gmKeys);
-        this._gmKeys = (e) => {
+        this._gmKeys = Gate.onInput((e) => {
           const i = this.rank(focus);
           if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(this.ORDER[Math.max(0, i - 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
           else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(this.ORDER[Math.min(2, i + 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
           else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) pick(); }
-        };
+        });
         window.addEventListener('keydown', this._gmKeys);
         show(focus);
         m.classList.remove('hidden');
@@ -22615,8 +22620,8 @@
             '<div class="sp-sub"><div class="sp-who"></div><div class="sp-line"></div><div class="sp-dots"></div></div>' +
             '<button type="button" class="sp-skip gold-btn"></button>';
           document.body.appendChild(el);
-          el.addEventListener('click', (e) => { if (e.target.closest('.sp-skip')) return; this.next(); });
-          el.querySelector('.sp-skip').addEventListener('click', (e) => { e.stopPropagation(); this.end(); });
+          el.addEventListener('click', Gate.onInput((e) => { if (e.target.closest('.sp-skip')) return; this.next(); }));
+          el.querySelector('.sp-skip').addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); this.end(); }));
         }
         el.querySelector('.sp-skip').textContent = app.lang === 'en' ? 'SKIP ▶▶' : '건너뛰기 ▶▶';
         el.classList.remove('hidden');
@@ -23358,7 +23363,7 @@
         else if (SoundStudio.playUiConfirmSweep) SoundStudio.playUiConfirmSweep();
         this._pod = { g, trophy, stands, t: 0, done, fw: 0, card, yaw, place };
         app.mode = 'gpPodium';
-        const skip = () => { if (this._pod && this._pod.t > 0.6) this._endCeremony(); };
+        const skip = Gate.onInput(() => { if (this._pod && this._pod.t > 0.6) this._endCeremony(); });
         this._podSkip = skip; window.addEventListener('pointerdown', skip); window.addEventListener('keydown', skip);
       },
       updateCeremony(dt) {
@@ -23500,7 +23505,7 @@
         el.className = 'on'; el.querySelector('.gpf-name').className = 'gpf-name'; el.querySelector('.gpf-line').textContent = '';
         document.body.classList.add('gp-flyby');
         app.mode = 'gpIntro';
-        this._flySkip = () => { if (this._fly && this._fly.t > 0.5) this._endFlyby(); };
+        this._flySkip = Gate.onInput(() => { if (this._fly && this._fly.t > 0.5) this._endFlyby(); });
         window.addEventListener('pointerdown', this._flySkip); window.addEventListener('keydown', this._flySkip);
         return true;
       },
@@ -24188,7 +24193,7 @@
         let cap = document.getElementById('duelCaption');
         if (!cap) { cap = document.createElement('div'); cap.id = 'duelCaption'; document.body.appendChild(cap); }
         cap.className = ''; cap.innerHTML = '';
-        this._skip = () => { if (this.so && this.so.t > 1.2) this.so.t0 = Math.min(this.so.t0, performance.now() - 7000); };
+        this._skip = Gate.onInput(() => { if (this.so && this.so.t > 1.2) this.so.t0 = Math.min(this.so.t0, performance.now() - 7000); });
         window.addEventListener('pointerdown', this._skip);
         window.addEventListener('keydown', this._skip);
         return true;
@@ -24853,7 +24858,7 @@
         DrivingInput.releaseThrottle();
         document.getElementById('drivingHud').classList.add('hidden');
         const cap = document.getElementById('duelCaption'); if (cap) { cap.className = ''; cap.textContent = ''; }
-        this._skip = () => { if (this.so && this.so.kind === 'break' && this.so.t > 1.0 && this.so.t < 3.4) this.so.t0 = performance.now() - 3400; };
+        this._skip = Gate.onInput(() => { if (this.so && this.so.kind === 'break' && this.so.t > 1.0 && this.so.t < 3.4) this.so.t0 = performance.now() - 3400; });
         window.addEventListener('pointerdown', this._skip);
         window.addEventListener('keydown', this._skip);
         this._hud();
@@ -28652,8 +28657,8 @@
     const DrivingInput = {
       held: new Set(), pointers: new Map(),
       gas: new Set(), jump: new Set(), globePointerId: null,
-      // The one admission rule for a new press, whatever the device: not while paused, not while
-      // the graphics are lost, not in a tab that no longer owns the game. Releases are always taken.
+      // All gameplay effects (including dash on release) require Gate.press.
+      // Releases always clear held state, but an inadmissible release is a cancellation.
       acceptsPress() { return typeof Gate === 'undefined' || Gate.press(); },   // (no Gate: an isolated test harness)
 
       // ---- Every press and release goes through these; event handlers only translate events. ----
@@ -28700,32 +28705,38 @@
       },
       // Jump / dash: SPACE and the action button are one control. source is 'key' or a pointer id.
       actionDown(source) {
+        if (!this.acceptsPress()) return false;
         if (source === 'key') {
-          if (app.keys.space) return;
+          if (app.keys.space) return true;
           if (!app.touch.action) PhysicsArena.handleSpaceDown();
           app.keys.space = true;
-          return;
+          return true;
         }
+        SoundStudio.unlock();
         this.jump.add(source);
-        if (app.touch.action) return;
+        if (app.touch.action) return true;
         app.touch.action = true;
         const b = document.getElementById('mJumpBtn'); if (b) b.classList.add('pressed');
         if (!app.keys.space) PhysicsArena.handleSpaceDown();
+        return true;
+      },
+      _finishAction(intentional) {
+        if (intentional && this.acceptsPress()) PhysicsArena.handleSpaceUp();
+        else this.cancelAction();
       },
       // intentional: a real release (key up, pointer up), which may complete the double-tap dash.
       actionUp(source, intentional) {
         if (source === 'key') {
           if (!app.keys.space) return;
           app.keys.space = false;
-          if (!app.touch.action) PhysicsArena.handleSpaceUp();
+          if (!app.touch.action) this._finishAction(intentional);
           return;
         }
         if (!this.jump.delete(source) || this.jump.size) return;
         app.touch.action = false;
         const b = document.getElementById('mJumpBtn'); if (b) b.classList.remove('pressed');
         if (app.keys.space) return;
-        if (intentional) PhysicsArena.handleSpaceUp();
-        else this.cancelAction();
+        this._finishAction(intentional);
       },
       releaseGlobe() {
         this.globePointerId = null;
@@ -28822,6 +28833,9 @@
     // Escape and native Back close the same foreground UI. Only an unobstructed
     // globe should ever reach the native double-Back-to-quit handler.
     function handleGameBack(keyboard = false) {
+      // Consume a rejected Back without resuming anything. With the graphics lost the game cannot
+      // recover on its own, so native Back may still reach the double-Back-to-quit handler.
+      if (!Gate.interact()) return Gate.graphics();
       const visible = id => {
         const el = document.getElementById(id);
         return el && !el.classList.contains('hidden');
@@ -32682,6 +32696,7 @@
       const mouseNDC = new THREE.Vector2();
       // Keep the drag origin and pin selection tied to the same finger.
       container.addEventListener('pointerdown', (e) => {
+        if (!DrivingInput.acceptsPress()) return;
         SoundStudio.unlock();
         if (app.mode === 'bossIntro') { finishBossIntroAndStartChase(); return; }
         if (app.mode !== 'globe' || app.draggingGlobe) return;
@@ -32692,6 +32707,7 @@
       });
       window.addEventListener('pointermove', (e) => {
         if (!app.draggingGlobe || e.pointerId !== DrivingInput.globePointerId || app.mode !== 'globe') return;
+        if (!DrivingInput.acceptsPress()) { DrivingInput.releaseGlobe(); return; }
         const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
         for (const ev of evs) {
           const dx = ev.clientX - app.lastPtrX, dy = ev.clientY - app.lastPtrY;
@@ -32706,6 +32722,7 @@
       window.addEventListener('pointerup', (e) => {
         if (!app.draggingGlobe || e.pointerId !== DrivingInput.globePointerId) return;
         DrivingInput.releaseGlobe();
+        if (!DrivingInput.acceptsPress()) return;
         if (app.mode === 'globe' && !app.dragMoved) {
           const rect = container.getBoundingClientRect();
           mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -32905,7 +32922,7 @@
       });
       window.addEventListener('pagehide', () => DrivingInput.reset());
       window.addEventListener('keydown', (e) => {
-        if (typeof Gate !== 'undefined' && !Gate.graphics()) return;
+        if (typeof Gate !== 'undefined' && !Gate.interact()) return;
         if (document.activeElement && document.activeElement.tagName === 'INPUT') {
           return;
         }
@@ -32991,10 +33008,8 @@
         // One button: tap = jump, double-tap and hold = dash (same as SPACE on a keyboard).
         jumpBtn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          if (!DrivingInput.acceptsPress()) return;
-          SoundStudio.unlock();
+          if (!DrivingInput.actionDown(e.pointerId)) return;
           try { jumpBtn.setPointerCapture(e.pointerId); } catch (err) {}
-          DrivingInput.actionDown(e.pointerId);
         });
         // Only an intentional release can trigger the quick double-tap dash.
         const end = (e) => DrivingInput.actionUp(e.pointerId, e.type === 'pointerup');

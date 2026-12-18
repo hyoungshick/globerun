@@ -2668,6 +2668,15 @@ for(const source of ['esc','back']) {
   }
 }
 
+test('Android Back with lost graphics can still arm quit without resuming the run', () => {
+  const d=setup(new Map());
+  d.run("TabLock.start();app.mode='driving';app.runTour=currentTourId();openOptionsModal();GfxTrouble.lost=true");
+  d.back();
+  assert.ok(d.app._backAt != null);
+  assert.equal(d.app.paused,true);
+  assert.equal(d.get('optionsModal').classList.contains('hidden'),false);
+});
+
 for(const blocker of ['none','hidden','native','graphics','takeover']) {
   test('difficulty key cannot begin a game outside admission: '+blocker, () => {
     const local=new Map(), d=setup(local);
