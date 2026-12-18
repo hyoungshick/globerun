@@ -1,0 +1,228 @@
+# GlobeRun coding rules for agents
+
+Read this before you change anything in `src/`. It applies to every coding agent (Astra, Claude, Gemini,
+Codex, Cursor) and to people. `DEVELOPMENT.md` explains how the game works. This file says how to change it
+without bringing back the bugs that have already been fixed.
+
+Most bugs fixed in 2026 were not one-off mistakes. They were the same few kinds, again and again:
+
+- A timer or sound from the last run firing in the next one.
+- A key held down across a cinematic.
+- A cinematic or pause counted as time played.
+- Two systems both ending the same run.
+- An old tab or an old tour writing over the new one.
+- A training drill keeping the last drill's state.
+
+Each kind now has one mechanism that owns it, and a test that fails when code goes around that mechanism.
+**Use the mechanism; do not add a local fix beside it.** If a guard test fails, change your code to use the
+mechanism. Do not add an exception to the test.
+
+---
+
+## 0. How to work
+
+1. Edit only `src/`. Rebuild with `node scripts/build.js`; it writes `index.html` and `sw.js`. Never hand-edit
+   those two. After the build, run `git checkout vendor/tailwind.css`.
+2. Do not read `src/01b_gemini_audio_assets.js` or the built `index.html` whole. They are mostly base64 audio.
+3. Run `npm test`. It must pass with no test removed, skipped or loosened.
+4. Run the browser QA in `tools/qa/` against a local server:
+   - Start the server with `python3 -m http.server 8080 --bind 127.0.0.1`.
+   - The core suites are `review_fixes3.py`, `state_flow.py`, `sweep_fixes.py`, `campaign.py`, `race_drive.py`
+     and `full_sweep.py phone /tmp/fs`.
+   - Add `touch_browser.py` for touch changes and `bonus_sim.py 3 rings` for ring or escape changes.
+5. A bug fix comes with a test that fails on `main` and passes with the fix.
+6. Fix the bug. Do not change game design, balance or visuals beyond what the fix needs.
+
+Pull requests that do any of the following are not merged automatically. Leave them out of a bug fix:
+
+- touch `.github/`, `package.json` dependencies, `scripts/build.js`, or signing or store files;
+- add network endpoints or secrets;
+- delete a test or weaken one so it passes.
+
+---
+
+## 1. Delayed work declares its lifetime (`TourScope`)
+
+**Bug it prevents:** a story line, toast, voice, clip or ending step from an old run or tour fires later, on
+top of the new one.
+
+- Never call `setTimeout`, `setInterval`, `clearTimeout` or `clearInterval` directly. Use these instead:
+
+  | Instead of | Use |
+  |---|---|
+  | `setTimeout` | `TourScope.later(fn, ms, scope)` |
+  | `setInterval` | `TourScope.every(fn, ms, scope)` |
+  | clearing either | `TourScope.cancel(handle)` |
+
+- Pick the scope by asking: when should this stop happening?
+
+  | Scope | Ends at | Use for |
+  |---|---|---|
+  | `'run'` | dive, retry, flight to the next city, back to the globe (`TourScope.newRun`) | anything about the current race: HUD, callouts, cinematics, story lines, ending shots |
+  | `'tour'` | New Game, New Tour+, a newer tour adopted from the cloud (`TourScope.newTour`) | things that may cross a flight but not a new tour: tour story typer, radio lines |
+  | `'page'` | never (the page is reloaded) | title screen, generic toasts, reload and reset timers |
+
+  Any other scope throws. When unsure, choose the shorter one.
+- Promise callbacks (a load, a decode, a server reply) are wrapped with `TourScope.bind(fn, scope)`, as in
+  `.then(TourScope.bind(fn, 'run'))`.
+- An async flow that goes on after an `await` makes a task and awaits through it:
+  ```js
+  const task = TourScope.task('run', () => this.active);   // scope, plus the flow's own condition
+  await task.wait(700);                                    // never: await new Promise(r => setTimeout(r, 700))
+  const clip = await task.until(WinClips.get(id));
+  ```
+  Once the scope or the condition is gone, `task.until` and `task.wait` reject with `TourScope.ENDED`, so no
+  step after them runs. You do not write `if (!valid()) return;` after each await. Where a caller must not
+  treat the end as a failure, catch it: `catch (e) { if (TourScope.ended(e)) return; throw e; }`. Pass
+  `task.valid` on to a load that takes a validity callback, such as `buildCityOpenWorld`.
+- Per-frame game work goes in the game loop. Do not start another `requestAnimationFrame` loop; the few that
+  exist are model previews that stop when their view closes.
+- A visible effect owned by the run (a HUD badge, a highlight) uses
+  `TourScope.runEffect(key, release, ms)`. It is released when it expires, when it is replaced, or at the
+  run boundary, whichever comes first.
+- Something a timeout cannot cancel (playing audio, a recorder, a pending decode) is released in
+  `RUN_RELEASES` (rule 2).
+
+Every callback also passes `Gate.callback`, so nothing fires in a tab that lost the save.
+
+Enforced by these tests in `tools/qa/save_and_controls.cjs`:
+- "every delayed callback declares its lifetime"
+- "run, tour and page timers end exactly at their own boundaries"
+- "async game flows await through TourScope tasks"
+- "a TourScope task ends its flow at the run boundary, and only there"
+- "no new animation-frame loop outside the game loop"
+
+The only bare timers allowed are network-abort deadlines and `Promise.race` timeouts. Raw awaits and
+animation-frame loops are counted per file; the counts may go down, never up.
+
+## 2. Every stateful module declares its lifecycle (`RUN_RELEASES`)
+
+**Bug it prevents:** a new module keeps state from the last run or tour because nobody resets it, or resets
+it on some paths and not others.
+
+If your module object has a `reset`, `stop`, `cancel`, `cleanup`, `abort`, `clear` or `hide` method, it must
+be released in exactly one of these places:
+
+- **Run state:** add `['Name', () => Name.reset()]` to `RUN_RELEASES` in
+  `src/06_live_api_gameloop_bootstrap.js`, and the name to the `RUN` list of the lifecycle audit test. It
+  runs at every run boundary and every new tour.
+- **Tour state:** reset it in `resetProgressForNewGame`, and add the name to the audit's `TOUR` list. (Plain
+  one-tour values that are not a module can register a reset with `TourScope.onReset(fn)`.)
+- **Releases itself:** add it to the `SELF` list of the lifecycle audit test, with the reason, for example
+  "rebuilt with each city by buildCityOpenWorld".
+
+Keep state that belongs to one attempt (a drill, a stage, a cinematic) in one fresh object made at its start,
+as `TrainingRun.drill` does. Do not reset fields one by one; the field you forget is the next bug.
+
+Do not add code at a call site that also clears X when returning to the globe. Add X to the table.
+
+Enforced by: "every stateful module has a declared lifecycle", and "a training drill starts with no state
+carried from the previous drill".
+
+## 3. Every way into the game asks `Gate`
+
+**Bug it prevents:** a cinematic skipped, a dash fired or a timer run from a background tab, a paused game,
+a tab with lost graphics, or a scene from an old tour.
+
+`Gate` is the only place that decides whether work may run:
+
+| Entry | Asked by |
+|---|---|
+| `Gate.frame` | the game loop, before any game work |
+| `Gate.interact` | a user action, including menus that work while paused |
+| `Gate.press` | a gameplay input effect (it also requires not paused) |
+| `Gate.callback` | every `TourScope` timer and promise callback |
+| `Gate.write` | game-data writes (`TabLock` also blocks `localStorage` writes from a non-owner tab) |
+
+- Every `keydown`, `pointerdown`, `click`, `touchstart` or `mousedown` listener, on `window`, `document` or
+  any element (a menu button, a skip button, a picker, a modal backdrop), and every `onclick`-style
+  property, is created with `Gate.onInput(fn)`, as in `el.addEventListener('click', Gate.onInput(go))`.
+  - Do not re-check a stale scene inside the handler; `Gate.interact` already sends an old scene back.
+  - A handler that must work while the game is not admitted is made with `Gate.ungated(reason, fn)`. Only
+    two exist: taking over on a standby page, and reloading after the graphics were lost. A new one needs
+    the owner's review.
+- Release events (`keyup`, `pointerup`, `pointercancel`) are not gated. They must always run so held input
+  is cleared.
+- Do not check `document.hidden`, `document.visibilityState`, `TabLock.check()` or `GfxTrouble.lost`
+  yourself. A new condition (for example a new overlay that freezes play) is added once, inside `Gate`, and
+  the matrix test in `tools/qa/gameplay_input.cjs` is extended with it.
+
+Enforced by: "admission conditions are checked only in Gate", "every press listener, on any element, is
+admitted by Gate", and "tick admits frames through Gate.frame before any game work".
+
+## 4. Held input belongs to `DrivingInput`
+
+**Bug it prevents:** a key or touch stuck down after a cinematic, a pause, a tab switch or a new run; a dash
+fired on release after the game was paused.
+
+- Only `DrivingInput` and the input event handlers next to it write `app.keys` or `app.touch`.
+- To release input, call `DrivingInput.reset()` or `DrivingInput.releaseThrottle()`. Never assign the fields.
+- A new input (button, gesture, key) gets a down and an up method in `DrivingInput`. The down method starts
+  with `if (!this.acceptsPress()) return false;`.
+
+Enforced by: "only DrivingInput writes held input".
+
+## 5. Time played comes from `RunClock`
+
+**Bug it prevents:** pauses, flights, rescues, cinematics or a backgrounded phone counted as race time, a
+personal best or a cooldown.
+
+- Only `RunClock.advance` moves `app.timeLeft` and `app.elapsedSec`. Pickups and stage rules may add time or
+  cap it, but they never count it down.
+- Anything measured in time played (records, cooldowns, grace periods, pace) reads `app.elapsedSec` or
+  accumulates the frame time (`rawDt`) passed to an update that only runs while playing.
+- `performance.now()` is for animation, audio scheduling and UI waits only. Each file has a fixed budget of
+  reads, which may go down but never up.
+
+Enforced by: "only RunClock advances the mission countdown and the time played", and "no source file adds a
+wall-clock read".
+
+## 6. One outcome per run (`RunEnd`)
+
+**Bug it prevents:** a win and a time-up both finishing the same run, double rewards, or a result screen over
+a game over.
+
+Every way a run can end (monster down, hearts gone, clock out, a bonus stage's own end) calls
+`RunEnd.settle(kind)` first and stops if it returns `false` (another outcome already stands). It returns
+`'superseded'` when a same-frame win replaces a loss; carry on with the win and cancel the loss effect that
+had started. New end conditions do the same; never switch to an end mode without settling first.
+
+## 7. One tab owns the save; a run belongs to its tour
+
+**Bug it prevents:** an old tab or another device overwriting progress, or a run from an old tour being
+counted after New Game.
+
+- The tab opened last owns the save (`TabLock`). An older tab becomes a standby page. Do not add another
+  ownership check; ask `Gate`.
+- Wrap every `localStorage` access in `try/catch`.
+- A run remembers its tour (`app.runTour`). Results of a run for which `staleRun()` is true are not counted.
+- Tour state is reset only by `resetProgressForNewGame`, never piece by piece elsewhere.
+- Owner rule: parts bought in the star garage are never refunded or taken back, by any reset or merge.
+
+## 8. Tests are the specification
+
+- A guard test that fails is telling you which mechanism to use. Use it. Adding an exception needs a comment
+  that says why, and the owner's review.
+- Never delete, skip or loosen a test to make a change pass.
+- Browser QA scripts may only set `app` fields the game still has ("QA scripts only write app fields the game
+  still has"). A script that sets a removed field passes its setup and then checks nothing.
+- This file is checked too: "AGENTS.md names only mechanisms the code still has". If you rename a mechanism,
+  update this file in the same change.
+
+---
+
+## Checklist for a new feature, overlay or cinematic
+
+- [ ] Every delay uses `TourScope.later` or `TourScope.every` with the right scope; promise callbacks use
+      `TourScope.bind`; an async flow awaits through `TourScope.task`.
+- [ ] The module is in `RUN_RELEASES`, reset in `resetProgressForNewGame`, or listed as releasing itself.
+- [ ] Every press listener, button and skip is made with `Gate.onInput`.
+- [ ] It does not write `app.keys` or `app.touch`; it calls `DrivingInput.reset()` if it takes input away.
+- [ ] It does not count time; it reads `app.elapsedSec`, or the run clock holds while it plays.
+- [ ] If it can end a run, it calls `RunEnd.settle` first.
+- [ ] It has been tried across a run boundary: start it, then retry, fly on, go back to the globe, start a
+      New Game, pause, and hide the tab. Nothing from it survives where it should not.
+- [ ] `npm test` and the browser QA pass; a new test fails on `main` without the change.
+
+The older guardrails in `DEVELOPMENT.md` section 6 still apply: canvas radii, `presentFrame`, no `alert()`,
+audio unlock and routing.

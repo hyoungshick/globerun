@@ -397,7 +397,7 @@
         document.getElementById('shopBalance').textContent = String(Parts.balance());
         const row = document.getElementById('shopMountRow');
         row.innerHTML = Object.keys(PART_CORES).map((id) => `<button type="button" data-m="${id}" class="${id === this.mountId ? 'on' : ''}">${MOUNTS[id].emoji}${Parts.core(id) ? `<i>${'◆'.repeat(Parts.core(id))}</i>` : ''}</button>`).join('');
-        row.querySelectorAll('button').forEach((b) => b.onclick = () => { SoundStudio.playUiTick(); this.mountId = b.dataset.m; this.render(); this._buildPreview(); });
+        row.querySelectorAll('button').forEach((b) => b.onclick = Gate.onInput(() => { SoundStudio.playUiTick(); this.mountId = b.dataset.m; this.render(); this._buildPreview(); }));
 
         const item = (kind, id, icon, name, prices, level, effects, look) => {
           const max = level >= prices.length, price = max ? 0 : prices[level];
@@ -416,7 +416,7 @@
         const sk = MOUNT_SKILLS[this.mountId], cd = PART_CORES[this.mountId];
         document.getElementById('shopCoreTitle').textContent = en ? `${MOUNTS[this.mountId].emoji} CORE · changes ${sk.en}` : `${MOUNTS[this.mountId].emoji} 전용 코어 · ${sk.ko} 강화`;
         document.getElementById('shopCore').innerHTML = item('core', this.mountId, '💎', en ? `${sk.en} Core` : `${sk.ko} 코어`, cd.prices, Parts.core(this.mountId), cd.lv, '');
-        document.querySelectorAll('#shopModal .si-buy').forEach((b) => b.onclick = () => this.buy(b.dataset.kind, b.dataset.id, Number(b.dataset.level), tour));
+        document.querySelectorAll('#shopModal .si-buy').forEach((b) => b.onclick = Gate.onInput(() => this.buy(b.dataset.kind, b.dataset.id, Number(b.dataset.level), tour)));
       },
 
       buy(kind, id, level, tour) {

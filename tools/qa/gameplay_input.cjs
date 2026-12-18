@@ -1153,12 +1153,14 @@ test('old clip lookup cannot start a city build after another ending begins at t
       syncLiveCityWeatherAndTime = pickMount = silent;
     EndingTour.play(resumeEnding); flushRadio();
   `);
-  await Promise.resolve();
+  // Let every pending continuation run (each await of the flow is a few microtasks).
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  await settle();
   const old = d.app.readyClip;
   assert.equal(typeof old, 'function');
   d.run('EndingTour.finish(); EndingTour.play(resumeEnding)');
   old(null);
-  await Promise.resolve(); await Promise.resolve();
+  await settle();
   assert.equal(d.app.builds, 0);
 });
 
@@ -1219,6 +1221,7 @@ for (const cancelled of ['before', 'during']) {
       fetchRealOsmOpenWorld:()=>new Promise(resolve=>{ready=resolve;}),
       valid:()=>alive
     });
+    vm.runInContext(section('const TourScope = {', '// A tab opened as a standby page') + '\nglobalThis.TourScope = TourScope; globalThis.Gate = Gate;', ctx);
     const fn = section('async function buildCityOpenWorld(', 'let rawNodes =');
     const result = vm.runInContext(fn + 'app.populated = true; }\n buildCityOpenWorld({id:"test"}, valid)', ctx);
     if (cancelled === 'during') {
@@ -3004,3 +3007,58 @@ test('opening freeze skip cannot launch a city while backgrounded',()=>{
   d.run('document.hidden=false');skip.onpointerdown({preventDefault(){}});
   assert.equal(d.app.continues,1);
 });
+
+// Exercise actual registered (including dynamically rendered) DOM handlers.
+for (const blocker of ['none','hidden','native','graphics','takeover']) {
+  const block = d => {
+    if (blocker === 'hidden') d.run('document.hidden=true');
+    if (blocker === 'native') d.run('Gate.nativeActive=false');
+    if (blocker === 'graphics') d.run('GfxTrouble.lost=true');
+    if (blocker === 'takeover') d.run("TabLock.start(); localStorage.setItem(TabLock.KEY,'other')");
+  };
+  for (const id of ['optResumeBtn','launchOpenWorldBtn','lobbyTrainingBtn','lobbyDriveBtn','trainingSkipBtn','trainingGoBtn','trainingLobbyBtn','skipReplayBtn','transitRetryBtn','transitGlobeBtn','coachSkipBtn','mpPrev','mpNext']) {
+    test('menu action click respects Gate: '+id+' / '+blocker, () => {
+      const d=setup();
+      d.run(`
+        app.mode='globe'; app.paused=true;
+        let actions=0; const acted=()=>actions++;
+        openOptionsModal=closeOptionsModal=acted;
+        TrainingRun.launchFromLobby=TrainingRun.start=TrainingRun.skip=TrainingRun.goPickCity=TrainingRun.retrain=acted;
+        startCityDrive=finishHighlightReplayToPoster=StageTransit.requestAbort=CoachTutorial.skip=MountPick.step=acted;
+        ${section("document.getElementById('lobbyOptionsBtn').addEventListener", 'const introSkip')}
+        ${section("document.getElementById('launchOpenWorldBtn').addEventListener", 'const optCam')}
+        ${section("const tcRetry = document", '// Touch devices drive')}
+        ${section("document.getElementById('mpPrev').addEventListener", "    SoundStudio.loadCityMusicManifest")}
+      `);
+      block(d);
+      d.get(id).fire('click',{stopPropagation(){}});
+      assert.equal(d.run('actions'),blocker==='none'?1:0);
+    });
+  }
+  test('rendered garage buy click respects Gate: '+blocker, () => {
+    const d=garageLobby(new Map());
+    d.run(`
+      app.cityStars={seoul:3,tokyo:3}; savePbRecords();
+      const quote={dataset:{kind:'slot',id:'body',level:'0'}};
+      document.querySelectorAll=selector=>selector==='#shopModal .si-buy'?[quote]:[];
+      StarShop.open();
+    `);
+    block(d);
+    d.run('quote.onclick()');
+    assert.equal(d.run('Parts.lv("body")'),blocker==='none'?1:0);
+  });
+  test('rendered mount confirm click respects Gate: '+blocker, () => {
+    const d=setup();
+    d.run(`
+      app.mode='mountPick'; app.runTour=currentTourId();
+      const row=document.getElementById('mountPick').querySelector('[data-mp-row]');
+      document.querySelector=()=>row;
+      MountPick.affinity=()=>null; MountPick.ids=['car']; let confirms=0;
+      MountPick.confirm=()=>confirms++;
+      MountPick._buildRow();
+    `);
+    block(d);
+    d.run("row.querySelector('#mpGo').click()");
+    assert.equal(d.run('confirms'),blocker==='none'?1:0);
+  });
+}

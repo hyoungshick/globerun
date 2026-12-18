@@ -134,6 +134,6 @@
         if (SoundStudio.playMissionCompleteTrill) { SoundStudio.playMissionCompleteTrill(); TourScope.later(() => SoundStudio.playMissionCompleteTrill(), 450, 'run'); }
         TourScope.cancel(this._fcT);
         this._fcT = TourScope.later(() => { this._fcT = null; el.classList.remove('show'); }, 3600, 'run');
-        el.onclick = () => el.classList.remove('show');
+        el.onclick = Gate.onInput(() => el.classList.remove('show'));
       }
     };

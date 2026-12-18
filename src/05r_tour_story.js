@@ -91,7 +91,7 @@
 
       radio(who, text) {
         let el = document.getElementById('radioLine');
-        if (!el) { el = document.createElement('div'); el.id = 'radioLine'; document.body.appendChild(el); el.addEventListener('pointerdown', () => el.classList.remove('on')); }
+        if (!el) { el = document.createElement('div'); el.id = 'radioLine'; document.body.appendChild(el); el.addEventListener('pointerdown', Gate.onInput(() => el.classList.remove('on'))); }
         const en = app.lang === 'en';
         const titan = who === 'titan';
         el.className = titan ? 'rl-titan' : 'rl-echo';

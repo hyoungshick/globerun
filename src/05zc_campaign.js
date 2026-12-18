@@ -436,8 +436,8 @@
           + `<div class="er-actions"><button type="button" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm" data-er-go>${en ? 'WATCH THE ENDING' : '엔딩 보기'}</button>`
           + `<button type="button" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100" data-er-later>${en ? 'LATER' : '나중에'}</button></div></div>`;
         el.classList.remove('hidden');
-        el.querySelector('[data-er-go]').addEventListener('click', () => { el.classList.add('hidden'); SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep(); playFullEnding(); });
-        el.querySelector('[data-er-later]').addEventListener('click', () => { el.classList.add('hidden'); SoundStudio.playUiTick && SoundStudio.playUiTick(); });
+        el.querySelector('[data-er-go]').addEventListener('click', Gate.onInput(() => { el.classList.add('hidden'); SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep(); playFullEnding(); }));
+        el.querySelector('[data-er-later]').addEventListener('click', Gate.onInput(() => { el.classList.add('hidden'); SoundStudio.playUiTick && SoundStudio.playUiTick(); }));
       }
     };
 
@@ -548,15 +548,13 @@
         el.querySelector('.et-tag span').textContent = st.cap;
         el.classList.add('dark'); el.classList.remove('shot');
         const t0 = performance.now();
+        const task = TourScope.task('run', valid);
         let ok = true;
         try {
-          await new Promise((r) => setTimeout(r, 700));          // let the fade finish before the build blocks a frame
-          if (!valid()) return;
+          await task.wait(700);          // let the fade finish before the build blocks a frame
           // The player's own takedown of this city, if it was recorded.
-          const clip = await WinClips.get(st.city.id);
-          if (!valid()) return;
-          if (clip && await this._playClip(clip, el, my, t0, valid)) return;
-          if (!valid()) return;
+          const clip = await task.until(WinClips.get(st.city.id));
+          if (clip && await task.until(this._playClip(clip, el, my, t0, valid))) return;
           try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); BonusRunner.abort(); } catch (e) {}
           // A clear day, whatever the weather was when the city was fought for.
           const city = Object.assign({}, st.city, { forceWeather: 'clear' });
@@ -564,9 +562,9 @@
           syncLiveCityWeatherAndTime(city, true);
           const ride = Journey.load().rides[st.city.id] || Journey.favMount();
           if (MOUNTS[ride]) pickMount(ride, false);
-          await Promise.race([buildCityOpenWorld(city, valid), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 25000))]);
-        } catch (e) { ok = false; }
-        if (!valid()) return;
+          await task.until(Promise.race([buildCityOpenWorld(city, valid), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 25000))]));
+        } catch (e) { if (TourScope.ended(e)) return; ok = false; }
+        if (!task.valid()) return;
         if (!ok) { this._go(); return; }
         // The city at peace: no monster, the ride parked on its street.
         if (world.boss && world.boss.mesh) world.boss.mesh.visible = false;

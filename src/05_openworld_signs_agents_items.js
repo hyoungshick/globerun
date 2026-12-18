@@ -2328,12 +2328,15 @@
       MonsterModelVault.keepOnly(monsterThemes);
       const monsterLoad = MonsterModelVault.ensureMany(monsterThemes, 8000);
       const landmarkLoad = typeof LandmarkVault !== 'undefined' ? Promise.all([LandmarkVault.ensureCity(city, 8000), VehicleVault.ensureCity(city, 8000), CityKit.ensureCity(city, 8000)]) : Promise.resolve();
-      const liveElements = city.noOsm ? null : await fetchRealOsmOpenWorld(city.lat, city.lon, city.id);
-      await monsterLoad;
-      await landmarkLoad;
       // Ending playback can be skipped while the async assets are loading.
       // Do not populate a shared world that now belongs to another scene.
-      if (!isCurrent()) return;
+      const task = TourScope.task('page', isCurrent);
+      let liveElements = null;
+      try {
+        liveElements = city.noOsm ? null : await task.until(fetchRealOsmOpenWorld(city.lat, city.lon, city.id));
+        await task.until(monsterLoad);
+        await task.until(landmarkLoad);
+      } catch (e) { if (TourScope.ended(e)) return; throw e; }
       document.getElementById('osmLoadingBanner').classList.add('hidden');
 
       let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;

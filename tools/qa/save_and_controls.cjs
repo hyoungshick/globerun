@@ -1863,8 +1863,10 @@ test('every delayed callback declares its lifetime (no bare setTimeout / setInte
     code = code
       .replace(/setTimeout\(\(\) => ctrl\.abort\(\), \d+\)/g, '')            // network-abort deadline
       .replace(/finally \{ clearTimeout\(timer\); \}/g, '')                      // ... and its cleanup
-      .replace(/new Promise\(\(?\w*,?\s*\w*\)? => (\{\s*)?\w*\s*=?\s*setTimeout\(/g, '')   // Promise.race timeout
-      .replace(/new Promise\(\(_, rej\) => setTimeout\(/g, '');
+      // a Promise.race timeout (a plain sleep, await new Promise(r => setTimeout(r, ms)), is not one: use task.wait)
+      .replace(/(Promise\.race\(\[[^\n]*?)new Promise\(\(?\w*,?\s*\w*\)? => (\{\s*)?\w*\s*=?\s*setTimeout\(/g, '$1')
+      .replace(/(Promise\.race\(\[[^\n]*?)new Promise\(\(_, rej\) => setTimeout\(/g, '$1')
+      .replace(/const timeout = new Promise\(resolve => \{ timer = setTimeout\(/g, '');   // a race deadline kept for a loop of Promise.race calls
     const m = code.match(/(?<![.\w])(setTimeout|setInterval|clearTimeout|clearInterval)\(/);
     if (m) {
       const i = code.indexOf(m[0]);
@@ -1873,6 +1875,59 @@ test('every delayed callback declares its lifetime (no bare setTimeout / setInte
     const p = (src(file).match(/\.then\(/g) || []).length, limit = thenLimits[file] || 0;
     assert.ok(p <= limit, `${file}: ${p} .then calls (limit ${limit}). Wrap the callback in TourScope.bind(fn, 'run' | 'tour').`);
   }
+});
+
+// An async flow that goes on after an await must go through a TourScope task, which ends the flow
+// once its run, tour or page scope (or its own condition) is gone. A raw await with work after it
+// needs a hand-written "if (!valid()) return;" after every step, and the step without one is the
+// next stale-scene bug. The raw awaits that exist today are counted: storage and cloud I/O with
+// their own session checks (05h, WinClips), boot-time loaders, network reads inside loaders, and
+// awaits that end their function (await launchDiveIntoCity(); return). Counts may go down, never up.
+test('async game flows await through TourScope tasks', () => {
+  const limits = {
+    '02_wasm_and_audio': 1, '03_textures_globe_mascots': 2, '05_openworld_signs_agents_items': 2,
+    '05f_live_atmosphere_and_transit': 2, '05g_flow_voice_tension': 5, '05h_cloud_save': 12,
+    '05zc_campaign': 6, '06_live_api_gameloop_bootstrap': 8
+  };
+  const dir = path.resolve(__dirname, '../../src');
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    const file = name.slice(0, -3), code = src(file);
+    const raw = (code.match(/\bawait (?!task\.(until|wait)\()(?=[\w(\[])/g) || []).length, limit = limits[file] || 0;
+    assert.ok(raw <= limit, `${file}: ${raw} raw awaits (limit ${limit}). In a game flow, make a task, const task = TourScope.task('run' | 'tour' | 'page', () => stillWanted), and await task.until(promise) / task.wait(ms).`);
+  }
+});
+
+// Game work runs in the game loop (tick), which Gate.frame admits and RunClock times. Another
+// requestAnimationFrame loop is a second clock with no run boundary and no admission: the ones that
+// exist (the loop itself, the garage and passport model previews that stop when their view closes,
+// a style flush, the thanks fade) are counted and may go down, never up.
+test('no new animation-frame loop outside the game loop', () => {
+  const limits = { '04_physics_and_fx': 1, '05l_parts': 2, '05z_passport': 2, '06_live_api_gameloop_bootstrap': 3 };
+  const dir = path.resolve(__dirname, '../../src');
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    const file = name.slice(0, -3), n = (src(file).match(/(?<![.\w])requestAnimationFrame\(/g) || []).length, limit = limits[file] || 0;
+    assert.ok(n <= limit, `${file}: ${n} requestAnimationFrame calls (limit ${limit}). Put per-frame game work in the game loop, or a page animation behind TourScope.every.`);
+  }
+});
+
+// A flow's task ends it at its own boundary: nothing after the await runs once the run is left.
+test('a TourScope task ends its flow at the run boundary, and only there', async () => {
+  const d = device({});
+  d.run(`
+    app.steps = []; app.still = true;
+    app.gate = new Promise((r) => { app.open = r; });
+    app.flow = async (tag, scope, still) => {
+      const task = TourScope.task(scope, still);
+      try { await task.until(Promise.resolve()); app.steps.push(tag + ':1'); await task.until(app.gate); app.steps.push(tag + ':2'); }
+      catch (e) { app.steps.push(tag + (TourScope.ended(e) ? ':ended' : ':error')); }
+    };
+    app.flows = Promise.all([app.flow('run', 'run'), app.flow('tour', 'tour'), app.flow('cond', 'tour', () => app.still)]);
+  `);
+  await new Promise(r => setImmediate(r));
+  d.run('TourScope.newRun(); app.still = false; app.open()');
+  await d.app.flows;
+  assert.deepEqual([...d.app.steps].sort(), ['cond:1', 'cond:ended', 'run:1', 'run:ended', 'tour:1', 'tour:2']);
+  assert.throws(() => d.run("TourScope.task('forever')"), /scope must be run, tour or page/);
 });
 
 // Lifetimes behave as declared.
@@ -2074,34 +2129,42 @@ test('admission conditions are checked only in Gate', () => {
   }
 });
 
-// Every window/document-level PRESS listener (keydown, pointerdown, click, touchstart, mousedown)
-// is admitted by Gate: either the one central key handler, whose first line asks Gate.interact(),
-// or a function created by Gate.onInput. Releases (keyup, pointerup, pointercancel) are not listed:
-// they must always run so held state is cleared. A new skip/confirm listener anywhere fails here
-// until it is bound through Gate.onInput, so no cinematic, picker or menu can be driven from a
-// background, graphics-lost, stale-scene or non-owner tab.
-test('every window-level press listener is admitted by Gate', () => {
+// Every PRESS listener (keydown, pointerdown, click, touchstart, mousedown), on the window, the
+// document or ANY element, and every on<press> property, is admitted by Gate: the central key
+// handler (whose first line asks Gate.interact()), a function made by Gate.onInput, or one of the
+// few handlers that must work while the game is not admitted, made by Gate.ungated(reason, fn).
+// Releases (keyup, pointerup, pointercancel) are not listed: they must always run so held state is
+// cleared. #166 and #169 were skip and continue buttons that a background, stale-scene or non-owner
+// tab could still press; a button added anywhere now fails here until it is admitted.
+test('every press listener, on any element, is admitted by Gate', () => {
   const dir = path.resolve(__dirname, '../../src');
-  const press = /(?:window|document)\.addEventListener\('(keydown|pointerdown|click|touchstart|mousedown)',\s*([^;\n]+)/g;
+  const press = /\.addEventListener\('(keydown|pointerdown|click|touchstart|mousedown)',\s*([^;\n]+)|\.on(keydown|pointerdown|click|touchstart|mousedown)\s*=\s*([^;\n]+)/g;
+  let seen = 0;
   for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
     const code = src(name.slice(0, -3));
     for (const match of code.matchAll(press)) {
-      const [, type, listener] = match;
+      seen++;
+      const type = match[1] || match[3], listener = match[2] || match[4];
+      if (/^(Gate\.onInput|Gate\.ungated)\(/.test(listener) || /^null\b/.test(listener)) continue;
       if (/^\((e|ev|event)?\) => \{/.test(listener)) {
         // An inline handler must ask Gate before anything else.
         const body = code.slice(match.index, match.index + 400);
-        assert.match(body, /=> \{\s*if \(typeof Gate !== 'undefined' && !Gate\.interact\(\)\) return;/, `${name}: inline ${type} listener must start with the Gate.interact() check`);
+        assert.match(body, /=> \{\s*if \(typeof Gate !== 'undefined' && !Gate\.interact\(\)\) return;/, `${name}: inline ${type} listener must be wrapped in Gate.onInput (or start with the Gate.interact() check)`);
         continue;
       }
-      const id = listener.match(/^((?:this\.)?[A-Za-z_$][\w$]*)\)/)?.[1];
-      assert.ok(id, `${name}: bind the ${type} listener through Gate.onInput`);
+      const id = listener.match(/^((?:this\.)?[A-Za-z_$][\w$]*)\)?/)?.[1];
+      assert.ok(id, `${name}: wrap the ${type} listener in Gate.onInput`);
       const escaped = id.replace('.', '\\.');
       const definitions = [...code.slice(0, match.index).matchAll(new RegExp('^\\s*(?:this\\._?\\w+ = )?' + (id.startsWith('this.') ? '' : '(?:const\\s+)?') + escaped + '\\s*=\\s*([^;\\n]+)', 'gm'))]
         .filter(m => !/^null\b/.test(m[1]));
-      assert.ok(definitions.length, `${name}: missing definition of the ${type} listener ${id}`);
-      assert.match(definitions.at(-1)[1], /^Gate\.onInput\(/, `${name}: the ${type} listener ${id} must be created with Gate.onInput`);
+      assert.ok(definitions.length, `${name}: the ${type} listener ${id} must be created with Gate.onInput (or passed as Gate.onInput(${id}))`);
+      assert.match(definitions.at(-1)[1], /^Gate\.(onInput|ungated)\(/, `${name}: the ${type} listener ${id} must be created with Gate.onInput`);
     }
   }
+  assert.ok(seen > 80, 'the scan found the press listeners');
+  // Ungated handlers are few and each states why.
+  const ungated = fs.readdirSync(dir).filter(f => f.endsWith('.js')).flatMap(f => [...src(f.slice(0, -3)).matchAll(/Gate\.ungated\('([^']+)'/g)].map(m => m[1]));
+  assert.deepEqual([...new Set(ungated)].sort(), ['the graphics-lost screen must still reload the page', 'the standby page has no save to own until it takes over']);
 });
 
 // The narrative UI may persist its seen flags for the tour, but its delayed
@@ -2137,4 +2200,111 @@ test('QA scripts only write app fields the game still has', () => {
     for (const m of text.matchAll(/\bapp\.(\w+)\s*=(?!=)/g)) if (!known(m[1])) stale.push(f + ': app.' + m[1]);
   }
   assert.deepEqual([...new Set(stale)], []);
+});
+
+// AGENTS.md tells every coding agent which mechanism owns which kind of bug. A rule that names a
+// mechanism, method, file or test the code no longer has sends the next agent the wrong way, so the
+// document is checked like code: rename a mechanism and this fails until AGENTS.md is updated too.
+test('AGENTS.md names only mechanisms the code still has', () => {
+  const root = path.resolve(__dirname, '../..');
+  const doc = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+  const srcDir = path.join(root, 'src');
+  const game = fs.readdirSync(srcDir).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(srcDir, f), 'utf8')).join('\n');
+  const body = name => {
+    const a = game.indexOf(`const ${name} = {`);
+    return a < 0 ? null : game.slice(a, game.indexOf('\n    };', a));
+  };
+  const missing = [];
+  const code = [...doc.matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
+  for (const c of code) {
+    // Module.member, as in `TourScope.later(fn, ms, scope)` or `Gate.onInput(go)`
+    for (const m of c.matchAll(/\b([A-Z][A-Za-z]+)\.([a-zA-Z_]\w*)/g)) {
+      const [, mod, member] = m;
+      if (['Promise', 'Storage', 'Name'].includes(mod) || fs.existsSync(path.join(root, `${mod}.${member}`))) continue;   // Name: the doc's placeholder
+      const b = body(mod);
+      if (!b) missing.push(`${mod} (no "const ${mod} = {" in src)`);
+      else if (!new RegExp(`\\n      ${member}\\s*[(:]|[{,\\s]${member}\\s*:`).test(b)) missing.push(`${mod}.${member}`);
+    }
+    // Named functions and tables, as in `resetProgressForNewGame` or `RUN_RELEASES`
+    if (/^(RUN_RELEASES|resetProgressForNewGame|staleRun\(\)|buildCityOpenWorld)$/.test(c) && !game.includes(c.replace('()', ''))) missing.push(c);
+    // Files, as in `tools/qa/gameplay_input.cjs` or `src/06_live_api_gameloop_bootstrap.js`
+    if (/^(src|tools\/qa|scripts)\/[\w./-]+$/.test(c) && !fs.existsSync(path.join(root, c))) missing.push(c);
+    if (/^\w+\.py\b/.test(c) && !fs.existsSync(path.join(__dirname, c.split(' ')[0]))) missing.push(c);
+  }
+  // Tests quoted by name ("Enforced by: ...") must exist in the QA harnesses.
+  const harness = fs.readdirSync(__dirname).filter(f => f.endsWith('.cjs')).map(f => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
+  for (const m of doc.matchAll(/"([a-z][^"\n]{12,})"/g)) if (!harness.includes(m[1])) missing.push(`test "${m[1]}"`);
+  assert.deepEqual([...new Set(missing)], []);
+});
+
+// The Gate rule applies equally to DOM click presses, even before the queued
+// visibility/storage/context-loss notice arrives. A paused menu is interactive.
+const clickBlockers = [
+  ['visible', ''],
+  ['hidden', 'document.hidden = true'],
+  ['native background', 'Gate.nativeActive = false'],
+  ['graphics lost', 'GfxTrouble.lost = true'],
+  ['ownership lost', "window.addEventListener ||= () => {}; document.addEventListener ||= () => {}; TabLock.start(); localStorage.setItem(TabLock.KEY, 'other')"]
+];
+for (const [name, block] of clickBlockers) {
+  test('reset confirmation click respects Gate: ' + name, () => {
+    const d = pendingReset();
+    d.run('app.records.seoul=30; app.cityStars.seoul=2; ' + block + '; accept()');
+    assert.equal(d.cloud.newGameAt > 0, !block);
+    assert.equal(d.app.cityStars.seoul, block ? 2 : undefined);
+    assert.equal(d.app.records.seoul, 30);
+    assert.equal(d.run('timers.includes(1200)'), !block);
+  });
+  for (const id of ['retryStageBtn', 'optRestartBtn', 'nextDestContinueBtn']) {
+    test(id + ' click respects Gate: ' + name, async () => {
+      const d = stageButton(id);
+      const mode = d.app.mode;
+      d.run(block);
+      const action = d.click();
+      if (d.app.ready) d.app.ready();
+      await action;
+      assert.equal(d.app.builds, block ? 0 : 1);
+      if (block && name !== 'ownership lost') assert.equal(d.app.mode, mode);
+    });
+  }
+  for (const button of ['#endNewBtn', '#endPlusBtn']) {
+    test(button + ' confirmation respects Gate: ' + name, () => {
+      const d = endingDevice();
+      d.run(`
+        app.cityStars.seoul=2;
+        openGrandEndingCreditsModal(); showEndingThanks();
+        const press=nodes.endingThanks.querySelector('${button}').click;
+        press(); ${block}; press();
+      `);
+      assert.equal(d.cloud.newGameAt > 0, !block);
+      if (block) assert.equal(d.app.cityStars.seoul, 2);
+    });
+  }
+}
+
+// The window-level guard above is not sufficient: ordinary buttons and
+// dynamically generated modal items are also entry points (including onclick).
+// Only the recovery controls must bypass the admission condition they repair.
+test('all DOM click entry points use Gate.onInput except ownership/graphics recovery', () => {
+  const dir = path.resolve(__dirname, '../../src');
+  const exceptions = new Map([
+    ['05h_cloud_save.js', ["btn.addEventListener('click', Gate.ungated('the standby page has no save to own until it takes over', () => this.takeOver()))", "el.onclick = Gate.ungated('the standby page has no save to own until it takes over', () => this.takeOver())"]],
+    ['06_live_api_gameloop_bootstrap.js', ["el.querySelector('.gt-btn').addEventListener('click', Gate.ungated('the graphics-lost screen must still reload the page', () => location.reload()))"]]
+  ]);
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    let code = src(name.slice(0,-3));
+    for (const recovery of exceptions.get(name) || []) {
+      assert.ok(code.includes(recovery), name + ': recovery control must remain available');
+      code = code.replace(recovery, '');
+    }
+    // No inline HTML onclick handlers either: they would skip the central gate.
+    assert.doesNotMatch(code, /\bonclick\s*=\s*["']/i, name);
+    for (const match of code.matchAll(/(?:\.addEventListener\(\s*['"]click['"]\s*,|\.onclick\s*=)\s*([^;\n]+)/g)) {
+      const listener = match[1];
+      if (/^Gate\.onInput\(/.test(listener) || /^null\b/.test(listener)) continue;
+      const id = listener.match(/^([\w$]+)\s*(?:\)|$)/)?.[1];
+      assert.ok(id && new RegExp('(?:const|let)\\s+' + id.replace(/[$]/g, '\\$&') + '\\s*=\\s*Gate\\.onInput\\(').test(code.slice(0, match.index)),
+        name + ': bind DOM click through Gate.onInput: ' + listener);
+    }
+  }
 });

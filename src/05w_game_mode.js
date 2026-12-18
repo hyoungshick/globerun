@@ -197,7 +197,7 @@
           if (focus === b.dataset.mode && b.classList.contains('on')) { pick(); return; }
           SoundStudio.unlock(); SoundStudio.playUiTick(); show(b.dataset.mode);
         })));
-        go.onclick = pick;
+        go.onclick = Gate.onInput(pick);
         if (this._gmKeys) window.removeEventListener('keydown', this._gmKeys);
         this._gmKeys = Gate.onInput((e) => {
           const i = this.rank(focus);
