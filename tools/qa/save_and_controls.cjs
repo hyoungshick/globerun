@@ -1384,6 +1384,68 @@ test('a second garage purchase keeps the first tab’s upgrades and their cost a
   assert.equal(fresh.run('Parts.state.ram'), 1);
 });
 
+// A purchase must use the latest same-tour stars and levels, not the
+// snapshots held by two independently opened garage screens.
+for (const [kind, id] of [
+  ['slot', 'engine'], ['slot', 'body'], ['slot', 'ram'],
+  ['core', 'car'], ['core', 'bike'], ['core', 'hippo'], ['core', 'dino']
+]) {
+  test('a stale garage quote for ' + id + ' cannot report a duplicate purchase or buy a pricier tier', () => {
+    const {local, a, b} = garageTabs();
+    const buy = (tab, level) => tab.run(`Parts.buy('${kind}', '${id}', ${level})`);
+    assert.ok(buy(a, 0));
+    assert.equal(buy(b, 0), false);
+    assert.equal(b.run('Parts.spent()'), 2);
+    assert.equal(b.run('Parts.balance()'), 4);
+    assert.ok(buy(b, 1));
+    const fresh = device({}, local);
+    fresh.run('refreshStoredTourProgress()');
+    assert.equal(fresh.run(kind === 'slot' ? `Parts.lv('${id}')` : `Parts.core('${id}')`), 2);
+    assert.equal(fresh.run('Parts.balance()'), kind === 'slot' ? 1 : 0);
+  });
+}
+
+test('a second same-browser garage cannot spend stars already spent on other parts', () => {
+  const {local, a, b} = garageTabs();
+  for (const id of ['engine', 'body', 'ram']) assert.ok(a.run(`Parts.buy('slot', '${id}')`));
+  assert.equal(b.run("Parts.buy('core', 'bike')"), false);
+  const fresh = device({}, local);
+  assert.equal(fresh.run('Parts.spent()'), 6);
+  assert.equal(fresh.run('Parts.core("bike")'), 0);
+});
+
+test('a purchase can use new stars saved by another tab without a reload', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  b.run('Trophies.checkState = () => {}');
+  a.win('seoul', 3); a.run('savePbRecords()');
+  assert.ok(b.run("Parts.buy('slot', 'body')"));
+  assert.equal(b.run('Parts.balance()'), 1);
+});
+
+test('a garage from a replaced tour cannot buy or mutate its mount', () => {
+  const {local, a, b} = garageTabs();
+  a.run('resetProgressForNewGame()');
+  assert.equal(b.run("Parts.buy('slot', 'ram')"), false);
+  assert.equal(b.run('Parts.lv("ram")'), 0);
+  assert.equal(device({}, local).run('Parts.lv("ram")'), 0);
+});
+
+for (const mode of ['globe', 'stageClear', 'driving', 'flightTransit']) {
+  test('launch from ' + mode + ' fits the same-tour upgrades before starting the next city', async () => {
+    const {local, a} = garageTabs(), b = transitionDevice(local);
+    b.app.mode = mode;
+    b.run('Parts.applyMount = () => { app.fitted = Parts.lv("engine"); }');
+    assert.ok(a.run("Parts.buy('slot', 'engine')"));
+    // Transaction snapshots may observe the purchase, but not change a live race.
+    assert.equal(b.cloud._payload().parts.engine, 1);
+    assert.equal(b.run('Parts.lv("engine")'), 0);
+    const load = b.run('launchDiveIntoCity()');
+    assert.equal(b.app.fitted, 1);
+    assert.equal(b.run('Parts.lv("engine")'), 1);
+    b.app.ready(); await load;
+  });
+}
+
 for (const existing of [false, true]) {
   test((existing ? 'known revision' : 'first upload') + ' includes another garage tab without changing live parts', async () => {
     const store = {}, {a, b} = garageTabs(store);
