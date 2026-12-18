@@ -22,7 +22,7 @@
     // -------------------------------------------------------------------------
     const TabLock = {
       KEY: 'globerun_tab_owner', STANDBY_FLAG: 'globerun_tab_standby',
-      id: null, inactive: false, _raw: null,
+      id: null, inactive: false, _raw: null, _claim: null,
 
       // Read and consume the one-shot standby request left by deactivate().
       standby() {
@@ -52,19 +52,19 @@
           return v ? JSON.parse(v).id : null;
         } catch (e) { return null; }
       },
-      owns() { return !this.id || this._read() === this.id; },
+      // Asked on every frame, timer callback, input press and write, so it compares the stored
+      // claim as a string instead of parsing it.
+      owns() {
+        if (!this.id) return true;
+        try { return (this._raw ? this._raw.get(this.KEY) : localStorage.getItem(this.KEY)) === this._claim; } catch (e) { return false; }
+      },
 
       // Every write of game data passes here first.
       blocks(key) {
         if (key === this.KEY || typeof key !== 'string' || !key.startsWith('globerun_')) return false;
         return !this.canWrite();
       },
-      canWrite() {
-        if (this.inactive) return false;
-        if (this.owns()) return true;
-        this.deactivate();
-        return false;
-      },
+      canWrite() { return this.check(); },
 
       // Writes are gated where they happen, so no module can write from a tab
       // that is no longer the owner, however the write was scheduled.
@@ -90,7 +90,8 @@
         try {
           this._install(localStorage);
           this.id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-          this._raw.set(this.KEY, JSON.stringify({ id: this.id, at: Date.now() }));
+          this._claim = JSON.stringify({ id: this.id, at: Date.now() });
+          this._raw.set(this.KEY, this._claim);
         } catch (e) { this.id = null; return; }   // no storage: nothing to share, nothing to lock
         window.addEventListener('storage', (e) => { if (!e || e.key === this.KEY || e.key == null) this.check(); });
         // A tab back from the background or the back/forward cache checks at once.
@@ -98,7 +99,12 @@
         window.addEventListener('pageshow', () => this.check());
         window.addEventListener('focus', () => this.check());
       },
-      check() { if (!this.inactive && !this.owns()) this.deactivate(); },
+      // The storage event is asynchronous. Check actual ownership before any
+      // frame, scoped callback or write, even if the notification is still queued.
+      check() {
+        if (!this.inactive && !this.owns()) this.deactivate();
+        return !this.inactive;
+      },
 
       deactivate() {
         if (this.inactive) return;
@@ -154,7 +160,7 @@
       ticket(scope = 'tour') { return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() }; },
       valid(t) {
         return !!t && t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
-          && !(typeof TabLock !== 'undefined' && TabLock.inactive);
+          && (typeof TabLock === 'undefined' || TabLock.check());
       },
       later(fn, ms, scope = 'tour') {
         const t = this.ticket(scope);
