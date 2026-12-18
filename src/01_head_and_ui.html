@@ -1141,6 +1141,15 @@
       box-shadow: 0 10px 26px rgba(3,6,22,0.35);
       color: #121a3a;
     }
+    /* The glass button is made for dark panels (light text on a see-through face). On a light panel
+       it vanished (white on white): there it gets ink text on a solid face with a visible edge. */
+    .tan-panel .wood-round-btn {
+      background: linear-gradient(180deg, #ffffff 0%, #e6ebf8 100%);
+      border: 1px solid rgba(18,26,58,0.28);
+      box-shadow: 0 2px 0 rgba(18,26,58,0.22), 0 4px 10px rgba(3,6,22,0.16);
+      color: #121a3a;
+    }
+    .tan-panel .wood-round-btn:active { box-shadow: 0 1px 0 rgba(18,26,58,0.22); }
     .wood-subslot {
       background: rgba(255,255,255,0.05);
       border: 1px solid var(--ui-line);

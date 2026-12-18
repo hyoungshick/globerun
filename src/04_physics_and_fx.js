@@ -638,11 +638,19 @@
       // A building collider. hw/hd are the world-axis half extents (used for the grid and quick
       // checks). opt.poly is the real footprint ([x0, z0, x1, z1, ...] in world metres); opt.yaw
       // turns a box (opt.lw/opt.ld are then its own half sizes).
+      // A building collider. Its shape is, in order of preference: segs, the outline of the solid at
+      // body height as wall segments [x1, z1, x2, z2, ...] (several loops allowed: the legs of an arch,
+      // a ring); poly, one closed footprint [x, z, ...] (kept as its edges); or a box, turned by yaw.
       registerBuildingBox(cx, cz, w, d, h, opt) {
         const idx = this.buildings.length;
         const hw = Math.max(2.5, w * 0.5), hd = Math.max(2.5, d * 0.5);
         const rec = { cx, cz, hw, hd, h };
-        if (opt && opt.poly && opt.poly.length >= 6) rec.poly = opt.poly;
+        if (opt && opt.segs && opt.segs.length >= 12) rec.segs = opt.segs;
+        else if (opt && opt.poly && opt.poly.length >= 6) {
+          const P = opt.poly, n = P.length >> 1, segs = new Float32Array(n * 4);
+          for (let i = 0, j = n - 1; i < n; j = i++) segs.set([P[j * 2], P[j * 2 + 1], P[i * 2], P[i * 2 + 1]], i * 4);
+          rec.segs = segs;
+        }
         else if (opt && opt.yaw) { rec.yaw = opt.yaw; rec.lw = opt.lw; rec.ld = opt.ld; rec.cs = Math.cos(opt.yaw); rec.sn = Math.sin(opt.yaw); }
         this.buildings.push(rec);
         const cell = 75;
@@ -657,15 +665,54 @@
         }
       },
 
+      // The first building the circle of radius r touches on its way from (x0, z0) to (x1, z1) at
+      // height y, or null. A frame's move is checked along its path, not only where it ends: at dash
+      // speed one frame can be longer than a wall is thick, and a centre that ends past the middle of
+      // a wall would be pushed out of the far side.
+      WALL_E: 0.18,    // wall restitution: how much of the push into a wall comes back as a bounce
+      WALL_MU: 0.45,   // wall friction: speed lost along the wall per unit of the hit
+      // The velocity after hitting a wall with outward normal (nx, nz): the push into the wall comes
+      // back as a small bounce (WALL_E) and the slide along it loses WALL_MU of the push (Coulomb),
+      // never more than it had. A hit never adds speed.
+      wallBounce(vx, vz, nx, nz) {
+        const vn = vx * nx + vz * nz;
+        if (vn >= 0) return [vx, vz];
+        const tx = vx - vn * nx, tz = vz - vn * nz, vt = Math.hypot(tx, tz);
+        const keep = vt > 1e-4 ? Math.max(0, 1 - this.WALL_MU * (1 + this.WALL_E) * -vn / vt) : 0;
+        return [tx * keep - this.WALL_E * vn * nx, tz * keep - this.WALL_E * vn * nz];
+      },
+      _bldAt(x, z, y, r) {
+        const gx = Math.floor(x / 75), gz = Math.floor(z / 75);
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+          const list = this.buildingGrid[`${gx + ox},${gz + oz}`];
+          if (!list) continue;
+          for (let k = 0; k < list.length; k++) {
+            const b = this.buildings[list[k]];
+            if (y < b.h && this.bldOverlap(b, x, z, r)) return b;
+          }
+        }
+        return null;
+      },
+      sweepBuildings(x0, z0, x1, z1, y, r) {
+        const len = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(len / Math.max(0.25, r * 0.5));
+        if (n <= 1) return null;
+        for (let i = 1; i <= n; i++) {
+          const t = i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+          if (this._bldAt(x, z, y, r)) return { x, z };
+        }
+        return null;
+      },
+
       // How far a circle of radius r at (x, z) overlaps building b: { nx, nz, pen } pointing out of
       // the building, or null when they do not touch.
       bldOverlap(b, x, z, r) {
         if (Math.abs(x - b.cx) > b.hw + r || Math.abs(z - b.cz) > b.hd + r) return null;
-        if (b.poly) {
-          const P = b.poly, n = P.length >> 1;
+        if (b.segs) {
+          // Inside by crossing parity (a ray to +x), out along the nearest wall segment.
+          const S = b.segs;
           let inside = false, best = Infinity, bx = 0, bz = 0;
-          for (let i = 0, j = n - 1; i < n; j = i++) {
-            const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+          for (let k = 0; k < S.length; k += 4) {
+            const xj = S[k], zj = S[k + 1], xi = S[k + 2], zi = S[k + 3];
             if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi) inside = !inside;
             const ex = xi - xj, ez = zi - zj, L2 = ex * ex + ez * ez || 1e-9;
             const t = Math.max(0, Math.min(1, ((x - xj) * ex + (z - zj) * ez) / L2));
@@ -1872,21 +1919,23 @@
               if (ov) {
                 const nx = ov.nx, nz = ov.nz;
                 app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
-                const vxCur = Math.sin(app.heading) * app.speed + this.impVx;
-                const vzCur = Math.cos(app.heading) * app.speed + this.impVz;
+                const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+                const vxCur = fx * app.speed + this.impVx;
+                const vzCur = fz * app.speed + this.impVz;
                 const vn = vxCur * nx + vzCur * nz;
                 if (vn < 0) {
-                  // Smooth arcade wall-gliding: slide cleanly along building facade & keep 89% momentum!
-                  this.impVx = nx * Math.min(6.5, Math.max(2.2, -vn * 0.28));
-                  this.impVz = nz * Math.min(6.5, Math.max(2.2, -vn * 0.28));
-                  app.speed *= 0.89;
+                  // A wall is a wall: the push into it is stopped with a little bounce (restitution),
+                  // and the slide along it loses speed to friction in proportion to how hard it hit
+                  // (Coulomb). A head-on hit stops the ride; a graze keeps most of its speed. The ride
+                  // keeps its heading (no snap along the wall); an off-centre hit only turns it a little.
                   const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
+                  const [outX, outZ] = this.wallBounce(vxCur, vzCur, nx, nz);
+                  app.speed = outX * fx + outZ * fz;
+                  this.impVx = outX - fx * app.speed; this.impVz = outZ - fz * app.speed;
                   FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
-                  if (Math.hypot(tangX, tangZ) > 0.8) {
-                    const wallYaw = Math.atan2(tangX, tangZ);
-                    const yDiff = Math.atan2(Math.sin(wallYaw - app.heading), Math.cos(wallYaw - app.heading));
-                    app.heading += yDiff * 0.65;
-                  }
+                  // Yaw from the hit: the side of the nose that met the wall is pushed back.
+                  const side = fx * nz - fz * nx;
+                  this.yawSpinVel += Math.max(-1.6, Math.min(1.6, side * -vn * 0.06));
                   // Scrapes & angled wall brushes deal ZERO damage! Only brutal head-on slams (>90 km/h perpendicular) chip 0.25 heart!
                   if (this.collisionCooldown <= 0 && Math.abs(vn) > 9.5) {
                     this.collisionCooldown = 1.65;

@@ -132,6 +132,7 @@
           set(gain, rate, lowpassHz, smoothSec) {
             if (!this.ensure()) return;
             const t = self.ctx.currentTime, k = smoothSec || 0.06;
+            this.live = gain > 0;
             this.gain.gain.setTargetAtTime(Math.max(0, gain), t, k);
             if (rate) this.src.playbackRate.setTargetAtTime(Math.max(0.25, Math.min(3.5, rate)), t, k);
             if (lowpassHz) this.filter.frequency.setTargetAtTime(lowpassHz, t, k);
@@ -146,5 +147,11 @@
 
       silenceLoops() {
         Object.keys(this.loops).forEach((k) => this.loops[k].stop());
+      },
+      // A loop sounds only while something keeps it going: one that no code set during the last
+      // frame fades out on its own. So an engine never keeps running into a scene that does not
+      // drive it (a podium, a menu, a cinematic), whatever that scene forgot to switch off.
+      beginFrame() {
+        Object.keys(this.loops).forEach((k) => { const ch = this.loops[k]; if (ch.live) ch.live = false; else ch.stop(); });
       }
     };

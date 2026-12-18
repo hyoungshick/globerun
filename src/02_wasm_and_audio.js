@@ -960,6 +960,42 @@
       // =======================================================================
       // EXHILARATING `뜨르륵!` MISSION COMPLETE TRILL + VICTORY CHORD!
       // =======================================================================
+      // The podium: a short brass fanfare (a rising triad held on the top chord) over a crowd cheer that
+      // swells and settles. A win gets the full fanfare; other places a shorter, softer one.
+      playPodiumFanfare(place = 1) {
+        this.unlock();
+        if (!this.ready || this.muted || !this.sfxOn) return;
+        const c = this.ctx, t = c.currentTime + 0.05, win = place === 1;
+        const brass = (f, st, dur, vol) => {
+          [0, 4].forEach((cents) => {
+            const o = c.createOscillator(); o.type = 'sawtooth';
+            o.frequency.setValueAtTime(f, st); o.detune.setValueAtTime(cents, st);
+            const lp = c.createBiquadFilter(); lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(900, st); lp.frequency.linearRampToValueAtTime(3200, st + 0.06); lp.frequency.exponentialRampToValueAtTime(1500, st + dur);
+            const g = c.createGain();
+            g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(vol, st + 0.03);
+            g.gain.setValueAtTime(vol, st + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0008, st + dur);
+            o.connect(lp).connect(g).connect(this.sfxGain); o.start(st); o.stop(st + dur + 0.05);
+          });
+        };
+        // G4 C5 E5 | G5 (held over a C major chord)
+        const run = win ? [392.0, 523.25, 659.25] : [392.0, 523.25];
+        run.forEach((f, i) => brass(f, t + i * 0.16, 0.2, win ? 0.07 : 0.05));
+        const hold = t + run.length * 0.16;
+        (win ? [523.25, 659.25, 783.99, 1046.5] : [523.25, 659.25, 783.99]).forEach((f) => brass(f, hold, win ? 1.5 : 0.9, win ? 0.05 : 0.035));
+        // Crowd: band-passed noise in two layers, swelling in and dying away.
+        if (this.whiteBuf) {
+          [[900, 0.7, win ? 0.11 : 0.06], [2300, 1.1, win ? 0.06 : 0.035]].forEach(([fc, q, vol]) => {
+            const src = c.createBufferSource(); src.buffer = this.whiteBuf; src.loop = true;
+            const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = fc; bp.Q.value = q;
+            const g = c.createGain(), end = t + (win ? 3.6 : 2.2);
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.6);
+            g.gain.setValueAtTime(vol, t + (win ? 1.8 : 1.0)); g.gain.exponentialRampToValueAtTime(0.0005, end);
+            src.connect(bp).connect(g).connect(this.sfxGain); src.start(t); src.stop(end + 0.05);
+          });
+        }
+      },
+
       playMissionCompleteTrill() {
         this.unlock();
         if (!this.ready || this.muted || !this.sfxOn) return;
@@ -1748,6 +1784,28 @@
         slap.start(t); slap.stop(t + 0.06);
       },
 
+      // The driving sound (engine bed, wind, tyres, road) plays only in frames that drive it. Called
+      // first in every game-loop frame: a frame after one that did not drive it silences it, so a
+      // scene that never calls updateFrame (a podium, a menu, a cinematic) is quiet without having
+      // to switch the engine off itself. Loops kept going by other code (the flight's thrust) stay.
+      beginFrame() {
+        if (typeof SfxBank !== 'undefined') SfxBank.beginFrame();
+        if (!this._driven && this.ready && this.ctx) this._silenceDriveSynth(this.ctx.currentTime);
+        this._driven = false;
+      },
+      _silenceDriveSynth(now) {
+        this.breezeGain.gain.setTargetAtTime(0, now, 0.08);
+        this.windGain.gain.setTargetAtTime(0, now, 0.08);
+        this.cityAmbGain.gain.setTargetAtTime(0, now, 0.1);
+        this.waveGain.gain.setTargetAtTime(0, now, 0.1);
+        this.rainGain.gain.setTargetAtTime(0, now, 0.1);
+        this.engGain.gain.setTargetAtTime(0, now, 0.08);
+        this.screechGain.gain.setTargetAtTime(0, now, 0.06);
+        this.tireGain.gain.setTargetAtTime(0, now, 0.08);
+        if (this.roadRollGain) this.roadRollGain.gain.setTargetAtTime(0, now, 0.06);
+        if (this.gravelGain) this.gravelGain.gain.setTargetAtTime(0, now, 0.06);
+      },
+
       updateFrame(mountId, kmh, isGas, steerSigned, isDrifting, activeDriving, nearWaterFactor, slipRatio, surfKind, grounded) {
         if (!this.ready || !this.ctx) return;
         const now = this.ctx.currentTime;
@@ -1757,19 +1815,11 @@
 
         if (!activeDriving || this.muted || !this.sfxOn) {
           SfxBank.silenceLoops();
-          this.breezeGain.gain.setTargetAtTime(0, now, 0.08);
-          this.windGain.gain.setTargetAtTime(0, now, 0.08);
-          this.cityAmbGain.gain.setTargetAtTime(0, now, 0.1);
-          this.waveGain.gain.setTargetAtTime(0, now, 0.1);
-          this.rainGain.gain.setTargetAtTime(0, now, 0.1);
-          this.engGain.gain.setTargetAtTime(0, now, 0.08);
-          this.screechGain.gain.setTargetAtTime(0, now, 0.06);
-          this.tireGain.gain.setTargetAtTime(0, now, 0.08);
-          if (this.roadRollGain) this.roadRollGain.gain.setTargetAtTime(0, now, 0.06);
-          if (this.gravelGain) this.gravelGain.gain.setTargetAtTime(0, now, 0.06);
+          this._silenceDriveSynth(now);
           this.updateTensionTempo(50, false);
           return;
         }
+        this._driven = true;
 
         this._updateRecordedLoops(mountId, kmh, isGas, isDrifting, slip, surfKind, isGrounded);
 

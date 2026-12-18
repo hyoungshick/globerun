@@ -2060,6 +2060,75 @@
       return true;
     }
 
+    // The outline of a model where a ride meets it: every triangle of every mesh cut by the plane at
+    // body height (y metres above the ground), as wall segments in the parent's space. An arch gives
+    // the loops of its legs and leaves its passage open; a ring gives its outer and inner walls.
+    function sliceAtBodyHeight(root, parent, y) {
+      parent.updateMatrixWorld(true);
+      const toParent = new THREE.Matrix4().copy(parent.matrixWorld).invert();
+      const M = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      const segs = [];
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, top = 0;
+      const cut = (p, q, out) => {
+        if ((p.y - y) * (q.y - y) > 0 || p.y === q.y) return;
+        const t = (y - p.y) / (q.y - p.y);
+        out.push(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t);
+      };
+      root.traverse((m) => {
+        if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
+        M.multiplyMatrices(toParent, m.matrixWorld);
+        const pos = m.geometry.attributes.position, idx = m.geometry.index;
+        const n = idx ? idx.count : pos.count;
+        for (let i = 0; i + 2 < n; i += 3) {
+          a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(M);
+          b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(M);
+          c.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(M);
+          top = Math.max(top, a.y, b.y, c.y);
+          const pts = [];
+          cut(a, b, pts); cut(b, c, pts); cut(c, a, pts);
+          if (pts.length < 4) continue;
+          const [x1, z1, x2, z2] = pts;
+          if (Math.hypot(x2 - x1, z2 - z1) < 0.02) continue;
+          segs.push(x1, z1, x2, z2);
+          minX = Math.min(minX, x1, x2); maxX = Math.max(maxX, x1, x2); minZ = Math.min(minZ, z1, z2); maxZ = Math.max(maxZ, z1, z2);
+        }
+      });
+      if (segs.length < 12) return null;
+      return { segs: new Float32Array(segs), cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, w: maxX - minX, d: maxZ - minZ, h: top };
+    }
+
+    // How far from a road a ride can be. Horizon scenery is kept beyond it, and the collision audit
+    // (tools/qa/collision_audit.py) checks every solid within it.
+    const ROAD_REACH_MARGIN = 80;
+    // Horizon scenery (ridges, glacier peaks, skyline silhouettes) is placed by its centre, but its
+    // foot can be hundreds of metres wide. Any piece whose foot comes within the margin of a road is
+    // moved straight outward until it clears, so no mountain stands where a ride can drive into it.
+    function clearHorizonFromRoads(margin) {
+      const edges = world.edges || [];
+      if (!edges.length) return;
+      const box = new THREE.Box3();
+      const nearest = (x, z) => {
+        let best = Infinity;
+        for (let i = 0; i < edges.length; i++) {
+          const e = edges[i], L2 = e.dx * e.dx + e.dz * e.dz || 1e-9;
+          const t = Math.max(0, Math.min(1, ((x - e.ax) * e.dx + (z - e.az) * e.dz) / L2));
+          best = Math.min(best, Math.hypot(x - (e.ax + e.dx * t), z - (e.az + e.dz * t)));
+        }
+        return best;
+      };
+      cityWorldGroup.children.forEach((ch) => {
+        if (!ch.userData || !ch.userData.horizon) return;
+        for (let k = 0; k < 4; k++) {
+          box.setFromObject(ch);
+          const foot = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+          const need = foot + margin - nearest((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2);
+          if (need <= 0.5) break;
+          const d = Math.hypot(ch.position.x, ch.position.z) || 1;
+          ch.position.x += ch.position.x / d * need; ch.position.z += ch.position.z / d * need;
+        }
+      });
+    }
+
     function buildCityLandmarkAttractions(city, attractionsList, parentGroup, rawNodes, rawEdges) {
       world.animatedAttractions = [];
       world.landmarkSpots = [];
@@ -2120,7 +2189,14 @@
         parentGroup.add(sp);
         world.placeSprites.push(sp);
 
-        if (!isDriveThroughArch) {
+        // A sculpted model collides with its own outline where a ride's body meets it: cut at the
+        // bottom, middle and top of the body, each cut its own collider, so the union is solid even
+        // where a model is not closed or has steps and benches near one height. The walls you see
+        // are the walls you hit, and an arch's passage stays open. (tools/qa/collision_audit.py
+        // checks every city.)
+        const outlines = built.fromModel ? [0.55, 1.0, 1.45].map((y) => sliceAtBodyHeight(built.group, parentGroup, y)).filter(Boolean) : [];
+        outlines.forEach((o) => PhysicsArena.registerBuildingBox(o.cx, o.cz, o.w, o.d, o.h, { segs: o.segs }));
+        if (!outlines.length && !isDriveThroughArch) {
           // Collide with the landmark's own footprint (turned with it), trimmed a little because
           // towers taper and roofs overhang. Thin or tiny models keep the old 13 m block.
           const yaw = built.group.rotation.y;
@@ -2801,8 +2877,14 @@
           // the Antarctic range: glacier peaks like the far ring, larger and nearer
           const gp = new THREE.Mesh(glacierPeakGeo(m % 4), mtFinalMat || (mtFinalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
           gp.scale.set(mr * 1.05, mh * 1.05, mr * 1.05); gp.rotation.y = m * 2.1;
-          gp.position.set(Math.cos(ang) * dist, -2, Math.sin(ang) * dist); gp.userData.horizon = true;
-          if (dist >= roadReach + 120) cityWorldGroup.add(gp);
+          // The foot of a peak is wider than its nominal radius: place it by its real base so the
+          // mountain never stands inside the race area (a ride could drive into its foot), moving
+          // a peak outward rather than dropping it.
+          gp.geometry.computeBoundingBox();
+          const gb = gp.geometry.boundingBox, foot = Math.max(-gb.min.x, gb.max.x, -gb.min.z, gb.max.z) * mr * 1.05;
+          const d = Math.max(dist, roadReach + 60 + foot);
+          gp.position.set(Math.cos(ang) * d, -2, Math.sin(ang) * d); gp.userData.horizon = true;
+          cityWorldGroup.add(gp);
           continue;
         }
         const cone = isAlps
@@ -2821,6 +2903,7 @@
       }
 
       try { bakeWaterShores(); } catch (e) { console.warn('[water shores] skipped', e); }
+      clearHorizonFromRoads(ROAD_REACH_MARGIN);
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       StaticBatcher.pending = staticCityParts;
       // Other tabs can earn stars, perks or buy parts while assets are loading.

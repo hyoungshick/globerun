@@ -660,8 +660,10 @@
         this._standHide();
         const tu = document.getElementById('gpTurn'); if (tu) tu.className = '';
         document.getElementById('drivingHud').classList.add('hidden');
-        if (place === 1) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('takedown'); }
-        else if (SoundStudio.playUiConfirmSweep) SoundStudio.playUiConfirmSweep();
+        // The race is over: the podium has its own sound (fanfare and crowd). The engine stops by itself,
+        // as no podium frame drives it (SoundStudio.beginFrame).
+        if (SoundStudio.playPodiumFanfare) SoundStudio.playPodiumFanfare(place);
+        if (place === 1 && SoundStudio.playFemalePraise) SoundStudio.playFemalePraise('takedown');
         this._pod = { g, trophy, stands, t: 0, done, fw: 0, card, yaw, place };
         app.mode = 'gpPodium';
         const skip = Gate.onInput(() => { if (this._pod && this._pod.t > 0.6) this._endCeremony(); });

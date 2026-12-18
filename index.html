@@ -1141,6 +1141,15 @@
       box-shadow: 0 10px 26px rgba(3,6,22,0.35);
       color: #121a3a;
     }
+    /* The glass button is made for dark panels (light text on a see-through face). On a light panel
+       it vanished (white on white): there it gets ink text on a solid face with a visible edge. */
+    .tan-panel .wood-round-btn {
+      background: linear-gradient(180deg, #ffffff 0%, #e6ebf8 100%);
+      border: 1px solid rgba(18,26,58,0.28);
+      box-shadow: 0 2px 0 rgba(18,26,58,0.22), 0 4px 10px rgba(3,6,22,0.16);
+      color: #121a3a;
+    }
+    .tan-panel .wood-round-btn:active { box-shadow: 0 1px 0 rgba(18,26,58,0.22); }
     .wood-subslot {
       background: rgba(255,255,255,0.05);
       border: 1px solid var(--ui-line);
@@ -3055,6 +3064,42 @@
       // =======================================================================
       // EXHILARATING `뜨르륵!` MISSION COMPLETE TRILL + VICTORY CHORD!
       // =======================================================================
+      // The podium: a short brass fanfare (a rising triad held on the top chord) over a crowd cheer that
+      // swells and settles. A win gets the full fanfare; other places a shorter, softer one.
+      playPodiumFanfare(place = 1) {
+        this.unlock();
+        if (!this.ready || this.muted || !this.sfxOn) return;
+        const c = this.ctx, t = c.currentTime + 0.05, win = place === 1;
+        const brass = (f, st, dur, vol) => {
+          [0, 4].forEach((cents) => {
+            const o = c.createOscillator(); o.type = 'sawtooth';
+            o.frequency.setValueAtTime(f, st); o.detune.setValueAtTime(cents, st);
+            const lp = c.createBiquadFilter(); lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(900, st); lp.frequency.linearRampToValueAtTime(3200, st + 0.06); lp.frequency.exponentialRampToValueAtTime(1500, st + dur);
+            const g = c.createGain();
+            g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(vol, st + 0.03);
+            g.gain.setValueAtTime(vol, st + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0008, st + dur);
+            o.connect(lp).connect(g).connect(this.sfxGain); o.start(st); o.stop(st + dur + 0.05);
+          });
+        };
+        // G4 C5 E5 | G5 (held over a C major chord)
+        const run = win ? [392.0, 523.25, 659.25] : [392.0, 523.25];
+        run.forEach((f, i) => brass(f, t + i * 0.16, 0.2, win ? 0.07 : 0.05));
+        const hold = t + run.length * 0.16;
+        (win ? [523.25, 659.25, 783.99, 1046.5] : [523.25, 659.25, 783.99]).forEach((f) => brass(f, hold, win ? 1.5 : 0.9, win ? 0.05 : 0.035));
+        // Crowd: band-passed noise in two layers, swelling in and dying away.
+        if (this.whiteBuf) {
+          [[900, 0.7, win ? 0.11 : 0.06], [2300, 1.1, win ? 0.06 : 0.035]].forEach(([fc, q, vol]) => {
+            const src = c.createBufferSource(); src.buffer = this.whiteBuf; src.loop = true;
+            const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = fc; bp.Q.value = q;
+            const g = c.createGain(), end = t + (win ? 3.6 : 2.2);
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.6);
+            g.gain.setValueAtTime(vol, t + (win ? 1.8 : 1.0)); g.gain.exponentialRampToValueAtTime(0.0005, end);
+            src.connect(bp).connect(g).connect(this.sfxGain); src.start(t); src.stop(end + 0.05);
+          });
+        }
+      },
+
       playMissionCompleteTrill() {
         this.unlock();
         if (!this.ready || this.muted || !this.sfxOn) return;
@@ -3843,6 +3888,28 @@
         slap.start(t); slap.stop(t + 0.06);
       },
 
+      // The driving sound (engine bed, wind, tyres, road) plays only in frames that drive it. Called
+      // first in every game-loop frame: a frame after one that did not drive it silences it, so a
+      // scene that never calls updateFrame (a podium, a menu, a cinematic) is quiet without having
+      // to switch the engine off itself. Loops kept going by other code (the flight's thrust) stay.
+      beginFrame() {
+        if (typeof SfxBank !== 'undefined') SfxBank.beginFrame();
+        if (!this._driven && this.ready && this.ctx) this._silenceDriveSynth(this.ctx.currentTime);
+        this._driven = false;
+      },
+      _silenceDriveSynth(now) {
+        this.breezeGain.gain.setTargetAtTime(0, now, 0.08);
+        this.windGain.gain.setTargetAtTime(0, now, 0.08);
+        this.cityAmbGain.gain.setTargetAtTime(0, now, 0.1);
+        this.waveGain.gain.setTargetAtTime(0, now, 0.1);
+        this.rainGain.gain.setTargetAtTime(0, now, 0.1);
+        this.engGain.gain.setTargetAtTime(0, now, 0.08);
+        this.screechGain.gain.setTargetAtTime(0, now, 0.06);
+        this.tireGain.gain.setTargetAtTime(0, now, 0.08);
+        if (this.roadRollGain) this.roadRollGain.gain.setTargetAtTime(0, now, 0.06);
+        if (this.gravelGain) this.gravelGain.gain.setTargetAtTime(0, now, 0.06);
+      },
+
       updateFrame(mountId, kmh, isGas, steerSigned, isDrifting, activeDriving, nearWaterFactor, slipRatio, surfKind, grounded) {
         if (!this.ready || !this.ctx) return;
         const now = this.ctx.currentTime;
@@ -3852,19 +3919,11 @@
 
         if (!activeDriving || this.muted || !this.sfxOn) {
           SfxBank.silenceLoops();
-          this.breezeGain.gain.setTargetAtTime(0, now, 0.08);
-          this.windGain.gain.setTargetAtTime(0, now, 0.08);
-          this.cityAmbGain.gain.setTargetAtTime(0, now, 0.1);
-          this.waveGain.gain.setTargetAtTime(0, now, 0.1);
-          this.rainGain.gain.setTargetAtTime(0, now, 0.1);
-          this.engGain.gain.setTargetAtTime(0, now, 0.08);
-          this.screechGain.gain.setTargetAtTime(0, now, 0.06);
-          this.tireGain.gain.setTargetAtTime(0, now, 0.08);
-          if (this.roadRollGain) this.roadRollGain.gain.setTargetAtTime(0, now, 0.06);
-          if (this.gravelGain) this.gravelGain.gain.setTargetAtTime(0, now, 0.06);
+          this._silenceDriveSynth(now);
           this.updateTensionTempo(50, false);
           return;
         }
+        this._driven = true;
 
         this._updateRecordedLoops(mountId, kmh, isGas, isDrifting, slip, surfKind, isGrounded);
 
@@ -4346,6 +4405,7 @@
           set(gain, rate, lowpassHz, smoothSec) {
             if (!this.ensure()) return;
             const t = self.ctx.currentTime, k = smoothSec || 0.06;
+            this.live = gain > 0;
             this.gain.gain.setTargetAtTime(Math.max(0, gain), t, k);
             if (rate) this.src.playbackRate.setTargetAtTime(Math.max(0.25, Math.min(3.5, rate)), t, k);
             if (lowpassHz) this.filter.frequency.setTargetAtTime(lowpassHz, t, k);
@@ -4360,6 +4420,12 @@
 
       silenceLoops() {
         Object.keys(this.loops).forEach((k) => this.loops[k].stop());
+      },
+      // A loop sounds only while something keeps it going: one that no code set during the last
+      // frame fades out on its own. So an engine never keeps running into a scene that does not
+      // drive it (a podium, a menu, a cinematic), whatever that scene forgot to switch off.
+      beginFrame() {
+        Object.keys(this.loops).forEach((k) => { const ch = this.loops[k]; if (ch.live) ch.live = false; else ch.stop(); });
       }
     };
     // ---------------------------------------------------------------------------------------
@@ -9132,11 +9198,19 @@
       // A building collider. hw/hd are the world-axis half extents (used for the grid and quick
       // checks). opt.poly is the real footprint ([x0, z0, x1, z1, ...] in world metres); opt.yaw
       // turns a box (opt.lw/opt.ld are then its own half sizes).
+      // A building collider. Its shape is, in order of preference: segs, the outline of the solid at
+      // body height as wall segments [x1, z1, x2, z2, ...] (several loops allowed: the legs of an arch,
+      // a ring); poly, one closed footprint [x, z, ...] (kept as its edges); or a box, turned by yaw.
       registerBuildingBox(cx, cz, w, d, h, opt) {
         const idx = this.buildings.length;
         const hw = Math.max(2.5, w * 0.5), hd = Math.max(2.5, d * 0.5);
         const rec = { cx, cz, hw, hd, h };
-        if (opt && opt.poly && opt.poly.length >= 6) rec.poly = opt.poly;
+        if (opt && opt.segs && opt.segs.length >= 12) rec.segs = opt.segs;
+        else if (opt && opt.poly && opt.poly.length >= 6) {
+          const P = opt.poly, n = P.length >> 1, segs = new Float32Array(n * 4);
+          for (let i = 0, j = n - 1; i < n; j = i++) segs.set([P[j * 2], P[j * 2 + 1], P[i * 2], P[i * 2 + 1]], i * 4);
+          rec.segs = segs;
+        }
         else if (opt && opt.yaw) { rec.yaw = opt.yaw; rec.lw = opt.lw; rec.ld = opt.ld; rec.cs = Math.cos(opt.yaw); rec.sn = Math.sin(opt.yaw); }
         this.buildings.push(rec);
         const cell = 75;
@@ -9151,15 +9225,54 @@
         }
       },
 
+      // The first building the circle of radius r touches on its way from (x0, z0) to (x1, z1) at
+      // height y, or null. A frame's move is checked along its path, not only where it ends: at dash
+      // speed one frame can be longer than a wall is thick, and a centre that ends past the middle of
+      // a wall would be pushed out of the far side.
+      WALL_E: 0.18,    // wall restitution: how much of the push into a wall comes back as a bounce
+      WALL_MU: 0.45,   // wall friction: speed lost along the wall per unit of the hit
+      // The velocity after hitting a wall with outward normal (nx, nz): the push into the wall comes
+      // back as a small bounce (WALL_E) and the slide along it loses WALL_MU of the push (Coulomb),
+      // never more than it had. A hit never adds speed.
+      wallBounce(vx, vz, nx, nz) {
+        const vn = vx * nx + vz * nz;
+        if (vn >= 0) return [vx, vz];
+        const tx = vx - vn * nx, tz = vz - vn * nz, vt = Math.hypot(tx, tz);
+        const keep = vt > 1e-4 ? Math.max(0, 1 - this.WALL_MU * (1 + this.WALL_E) * -vn / vt) : 0;
+        return [tx * keep - this.WALL_E * vn * nx, tz * keep - this.WALL_E * vn * nz];
+      },
+      _bldAt(x, z, y, r) {
+        const gx = Math.floor(x / 75), gz = Math.floor(z / 75);
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+          const list = this.buildingGrid[`${gx + ox},${gz + oz}`];
+          if (!list) continue;
+          for (let k = 0; k < list.length; k++) {
+            const b = this.buildings[list[k]];
+            if (y < b.h && this.bldOverlap(b, x, z, r)) return b;
+          }
+        }
+        return null;
+      },
+      sweepBuildings(x0, z0, x1, z1, y, r) {
+        const len = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(len / Math.max(0.25, r * 0.5));
+        if (n <= 1) return null;
+        for (let i = 1; i <= n; i++) {
+          const t = i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+          if (this._bldAt(x, z, y, r)) return { x, z };
+        }
+        return null;
+      },
+
       // How far a circle of radius r at (x, z) overlaps building b: { nx, nz, pen } pointing out of
       // the building, or null when they do not touch.
       bldOverlap(b, x, z, r) {
         if (Math.abs(x - b.cx) > b.hw + r || Math.abs(z - b.cz) > b.hd + r) return null;
-        if (b.poly) {
-          const P = b.poly, n = P.length >> 1;
+        if (b.segs) {
+          // Inside by crossing parity (a ray to +x), out along the nearest wall segment.
+          const S = b.segs;
           let inside = false, best = Infinity, bx = 0, bz = 0;
-          for (let i = 0, j = n - 1; i < n; j = i++) {
-            const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+          for (let k = 0; k < S.length; k += 4) {
+            const xj = S[k], zj = S[k + 1], xi = S[k + 2], zi = S[k + 3];
             if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi) inside = !inside;
             const ex = xi - xj, ez = zi - zj, L2 = ex * ex + ez * ez || 1e-9;
             const t = Math.max(0, Math.min(1, ((x - xj) * ex + (z - zj) * ez) / L2));
@@ -10366,21 +10479,23 @@
               if (ov) {
                 const nx = ov.nx, nz = ov.nz;
                 app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
-                const vxCur = Math.sin(app.heading) * app.speed + this.impVx;
-                const vzCur = Math.cos(app.heading) * app.speed + this.impVz;
+                const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+                const vxCur = fx * app.speed + this.impVx;
+                const vzCur = fz * app.speed + this.impVz;
                 const vn = vxCur * nx + vzCur * nz;
                 if (vn < 0) {
-                  // Smooth arcade wall-gliding: slide cleanly along building facade & keep 89% momentum!
-                  this.impVx = nx * Math.min(6.5, Math.max(2.2, -vn * 0.28));
-                  this.impVz = nz * Math.min(6.5, Math.max(2.2, -vn * 0.28));
-                  app.speed *= 0.89;
+                  // A wall is a wall: the push into it is stopped with a little bounce (restitution),
+                  // and the slide along it loses speed to friction in proportion to how hard it hit
+                  // (Coulomb). A head-on hit stops the ride; a graze keeps most of its speed. The ride
+                  // keeps its heading (no snap along the wall); an off-centre hit only turns it a little.
                   const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
+                  const [outX, outZ] = this.wallBounce(vxCur, vzCur, nx, nz);
+                  app.speed = outX * fx + outZ * fz;
+                  this.impVx = outX - fx * app.speed; this.impVz = outZ - fz * app.speed;
                   FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
-                  if (Math.hypot(tangX, tangZ) > 0.8) {
-                    const wallYaw = Math.atan2(tangX, tangZ);
-                    const yDiff = Math.atan2(Math.sin(wallYaw - app.heading), Math.cos(wallYaw - app.heading));
-                    app.heading += yDiff * 0.65;
-                  }
+                  // Yaw from the hit: the side of the nose that met the wall is pushed back.
+                  const side = fx * nz - fz * nx;
+                  this.yawSpinVel += Math.max(-1.6, Math.min(1.6, side * -vn * 0.06));
                   // Scrapes & angled wall brushes deal ZERO damage! Only brutal head-on slams (>90 km/h perpendicular) chip 0.25 heart!
                   if (this.collisionCooldown <= 0 && Math.abs(vn) > 9.5) {
                     this.collisionCooldown = 1.65;
@@ -12933,6 +13048,75 @@
       return true;
     }
 
+    // The outline of a model where a ride meets it: every triangle of every mesh cut by the plane at
+    // body height (y metres above the ground), as wall segments in the parent's space. An arch gives
+    // the loops of its legs and leaves its passage open; a ring gives its outer and inner walls.
+    function sliceAtBodyHeight(root, parent, y) {
+      parent.updateMatrixWorld(true);
+      const toParent = new THREE.Matrix4().copy(parent.matrixWorld).invert();
+      const M = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      const segs = [];
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, top = 0;
+      const cut = (p, q, out) => {
+        if ((p.y - y) * (q.y - y) > 0 || p.y === q.y) return;
+        const t = (y - p.y) / (q.y - p.y);
+        out.push(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t);
+      };
+      root.traverse((m) => {
+        if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
+        M.multiplyMatrices(toParent, m.matrixWorld);
+        const pos = m.geometry.attributes.position, idx = m.geometry.index;
+        const n = idx ? idx.count : pos.count;
+        for (let i = 0; i + 2 < n; i += 3) {
+          a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(M);
+          b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(M);
+          c.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(M);
+          top = Math.max(top, a.y, b.y, c.y);
+          const pts = [];
+          cut(a, b, pts); cut(b, c, pts); cut(c, a, pts);
+          if (pts.length < 4) continue;
+          const [x1, z1, x2, z2] = pts;
+          if (Math.hypot(x2 - x1, z2 - z1) < 0.02) continue;
+          segs.push(x1, z1, x2, z2);
+          minX = Math.min(minX, x1, x2); maxX = Math.max(maxX, x1, x2); minZ = Math.min(minZ, z1, z2); maxZ = Math.max(maxZ, z1, z2);
+        }
+      });
+      if (segs.length < 12) return null;
+      return { segs: new Float32Array(segs), cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, w: maxX - minX, d: maxZ - minZ, h: top };
+    }
+
+    // How far from a road a ride can be. Horizon scenery is kept beyond it, and the collision audit
+    // (tools/qa/collision_audit.py) checks every solid within it.
+    const ROAD_REACH_MARGIN = 80;
+    // Horizon scenery (ridges, glacier peaks, skyline silhouettes) is placed by its centre, but its
+    // foot can be hundreds of metres wide. Any piece whose foot comes within the margin of a road is
+    // moved straight outward until it clears, so no mountain stands where a ride can drive into it.
+    function clearHorizonFromRoads(margin) {
+      const edges = world.edges || [];
+      if (!edges.length) return;
+      const box = new THREE.Box3();
+      const nearest = (x, z) => {
+        let best = Infinity;
+        for (let i = 0; i < edges.length; i++) {
+          const e = edges[i], L2 = e.dx * e.dx + e.dz * e.dz || 1e-9;
+          const t = Math.max(0, Math.min(1, ((x - e.ax) * e.dx + (z - e.az) * e.dz) / L2));
+          best = Math.min(best, Math.hypot(x - (e.ax + e.dx * t), z - (e.az + e.dz * t)));
+        }
+        return best;
+      };
+      cityWorldGroup.children.forEach((ch) => {
+        if (!ch.userData || !ch.userData.horizon) return;
+        for (let k = 0; k < 4; k++) {
+          box.setFromObject(ch);
+          const foot = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+          const need = foot + margin - nearest((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2);
+          if (need <= 0.5) break;
+          const d = Math.hypot(ch.position.x, ch.position.z) || 1;
+          ch.position.x += ch.position.x / d * need; ch.position.z += ch.position.z / d * need;
+        }
+      });
+    }
+
     function buildCityLandmarkAttractions(city, attractionsList, parentGroup, rawNodes, rawEdges) {
       world.animatedAttractions = [];
       world.landmarkSpots = [];
@@ -12993,7 +13177,14 @@
         parentGroup.add(sp);
         world.placeSprites.push(sp);
 
-        if (!isDriveThroughArch) {
+        // A sculpted model collides with its own outline where a ride's body meets it: cut at the
+        // bottom, middle and top of the body, each cut its own collider, so the union is solid even
+        // where a model is not closed or has steps and benches near one height. The walls you see
+        // are the walls you hit, and an arch's passage stays open. (tools/qa/collision_audit.py
+        // checks every city.)
+        const outlines = built.fromModel ? [0.55, 1.0, 1.45].map((y) => sliceAtBodyHeight(built.group, parentGroup, y)).filter(Boolean) : [];
+        outlines.forEach((o) => PhysicsArena.registerBuildingBox(o.cx, o.cz, o.w, o.d, o.h, { segs: o.segs }));
+        if (!outlines.length && !isDriveThroughArch) {
           // Collide with the landmark's own footprint (turned with it), trimmed a little because
           // towers taper and roofs overhang. Thin or tiny models keep the old 13 m block.
           const yaw = built.group.rotation.y;
@@ -13674,8 +13865,14 @@
           // the Antarctic range: glacier peaks like the far ring, larger and nearer
           const gp = new THREE.Mesh(glacierPeakGeo(m % 4), mtFinalMat || (mtFinalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
           gp.scale.set(mr * 1.05, mh * 1.05, mr * 1.05); gp.rotation.y = m * 2.1;
-          gp.position.set(Math.cos(ang) * dist, -2, Math.sin(ang) * dist); gp.userData.horizon = true;
-          if (dist >= roadReach + 120) cityWorldGroup.add(gp);
+          // The foot of a peak is wider than its nominal radius: place it by its real base so the
+          // mountain never stands inside the race area (a ride could drive into its foot), moving
+          // a peak outward rather than dropping it.
+          gp.geometry.computeBoundingBox();
+          const gb = gp.geometry.boundingBox, foot = Math.max(-gb.min.x, gb.max.x, -gb.min.z, gb.max.z) * mr * 1.05;
+          const d = Math.max(dist, roadReach + 60 + foot);
+          gp.position.set(Math.cos(ang) * d, -2, Math.sin(ang) * d); gp.userData.horizon = true;
+          cityWorldGroup.add(gp);
           continue;
         }
         const cone = isAlps
@@ -13694,6 +13891,7 @@
       }
 
       try { bakeWaterShores(); } catch (e) { console.warn('[water shores] skipped', e); }
+      clearHorizonFromRoads(ROAD_REACH_MARGIN);
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       StaticBatcher.pending = staticCityParts;
       // Other tabs can earn stars, perks or buy parts while assets are loading.
@@ -23491,8 +23689,10 @@
         this._standHide();
         const tu = document.getElementById('gpTurn'); if (tu) tu.className = '';
         document.getElementById('drivingHud').classList.add('hidden');
-        if (place === 1) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('takedown'); }
-        else if (SoundStudio.playUiConfirmSweep) SoundStudio.playUiConfirmSweep();
+        // The race is over: the podium has its own sound (fanfare and crowd). The engine stops by itself,
+        // as no podium frame drives it (SoundStudio.beginFrame).
+        if (SoundStudio.playPodiumFanfare) SoundStudio.playPodiumFanfare(place);
+        if (place === 1 && SoundStudio.playFemalePraise) SoundStudio.playFemalePraise('takedown');
         this._pod = { g, trophy, stands, t: 0, done, fw: 0, card, yaw, place };
         app.mode = 'gpPodium';
         const skip = Gate.onInput(() => { if (this._pod && this._pod.t > 0.6) this._endCeremony(); });
@@ -26358,7 +26558,8 @@
         'busan-haeundae': { kind: 'crosswind', dir: 1, ko: '🌊 해풍 돌풍!', en: '🌊 SEA GALE!', subKo: '바람에 밀려요, 반대로 조향', subEn: 'The wind pushes you, steer against it' },
         'tokyo-minato': { kind: 'blackout', ko: '🌃 도쿄 대정전!', en: '🌃 TOKYO BLACKOUT!', subKo: '몬스터의 눈빛을 쫓아요', subEn: 'Follow the glowing eyes' },
         'shanghai-bund': { kind: 'volley', color: 0xf43f5e, rainbow: true, ko: '🎆 와이탄 불꽃놀이!', en: '🎆 BUND FIREWORKS!', subKo: '떨어지는 불꽃을 피해요', subEn: 'Dodge the falling fireworks' },
-        'paris-eiffel': { kind: 'fog', density: 0.02, ko: '🌫️ 센강 안개!', en: '🌫️ SEINE FOG!', subKo: '미니맵으로 쫓아요', subEn: 'Chase it by the minimap' },
+        // The Seine mist is a soft river haze: thin, a little blue, and it drifts in and out slowly.
+        'paris-eiffel': { kind: 'fog', density: 0.011, color: 0xdbe3ec, ease: 2.4, ko: '🌫️ 센강 안개!', en: '🌫️ SEINE FOG!', subKo: '미니맵으로 쫓아요', subEn: 'Chase it by the minimap' },
         'london-westminster': { kind: 'rain', density: 0.012, ko: '🌧️ 런던 폭우!', en: '🌧️ LONDON DOWNPOUR!', subKo: '길이 미끄러워요', subEn: 'The roads are slippery' },
         'nyc-manhattan': { kind: 'crosswind', dir: -1, ko: '🏙️ 빌딩 돌풍!', en: '🏙️ SKYSCRAPER GUSTS!', subKo: '빌딩 사이 바람에 밀려요', subEn: 'Gusts between the towers push you' },
         'rome-colosseum': { kind: 'volley', color: 0xa8a29e, ko: '🪨 투석기 공격!', en: '🪨 CATAPULT BARRAGE!', subKo: '떨어지는 돌을 피해요', subEn: 'Dodge the falling stones' },
@@ -26383,7 +26584,8 @@
         if (!st) return;
         st.t += dt;
         if (st.t > this.DUR) { this._clear(); return; }
-        const fade = Math.min(1, st.t / 0.8, (this.DUR - st.t) / 0.8);
+        const ease = def.ease || 0.8, lin = Math.max(0, Math.min(1, st.t / ease, (this.DUR - st.t) / ease));
+        const fade = def.ease ? lin * lin * (3 - 2 * lin) : lin;   // an eased event comes and goes smoothly
         if (def.kind === 'volley') this._volley(dt, def);
         else if (def.kind === 'crosswind') {
           const gust = (0.7 + 0.3 * Math.sin(st.t * 2.3)) * fade;
@@ -26410,7 +26612,7 @@
         if (def.kind === 'fog' || def.kind === 'rain') {
           const sc = RenderFX.liveScene();
           this.state.oldFog = sc.fog;
-          sc.fog = new THREE.FogExp2(def.kind === 'fog' ? 0xe5e7eb : 0x64748b, sc.fog && sc.fog.density ? sc.fog.density : 0.002);
+          sc.fog = new THREE.FogExp2(def.color || (def.kind === 'fog' ? 0xe5e7eb : 0x64748b), sc.fog && sc.fog.density ? sc.fog.density : 0.002);
           sc.fog.owned = true; this.state.fog = sc.fog; this.state.fogBase = sc.fog.density;
           if (def.kind === 'rain') { this.state.overlay = this._overlay('ceRain'); this.state.oldGrip = true; app.wetGrip = 0.82; }
         } else if (def.kind === 'blackout') {
@@ -30859,8 +31061,11 @@
       ctx.fillStyle = '#182b20';
       ctx.fillRect(0, 0, w, h);
 
-      // The escape grid is shown wider so the Titan and the next junctions fit on the map.
-      const scale = (typeof BonusEscape !== 'undefined' && BonusRunner.active === BonusEscape) ? 0.13 : 0.22;
+      // The escape grid is shown wider so the Titan and the next junctions fit on the map. The Grand
+      // Prix is shown closer: the pack races within a few car lengths, and at the usual scale every
+      // rival sat under the player's own arrow.
+      const gpMap = typeof GrandPrix !== 'undefined' && GrandPrix.active;
+      const scale = (typeof BonusEscape !== 'undefined' && BonusRunner.active === BonusEscape) ? 0.13 : (gpMap ? 0.55 : 0.22);
       ctx.save();
       ctx.translate(half, half);
       ctx.rotate(app.heading - Math.PI);
@@ -30907,16 +31112,25 @@
         }
       }
 
-      // Grand Prix: the track and every rival as a coloured dot.
+      // Grand Prix: every rival monster as its own marker, a coloured disc with a white rim and the
+      // monster's emoji (kept upright as the map turns), big enough to read at a glance.
       if (typeof GrandPrix !== 'undefined' && GrandPrix.active) {
-        const cols = ['#f87171', '#60a5fa', '#a3e635', '#f472b6', '#facc15'];
+        const cols = ['#ef4444', '#3b82f6', '#84cc16', '#ec4899', '#f59e0b'];
         GrandPrix.racers.forEach((r, i) => {
           let rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale;
-          const rd = Math.hypot(rx, rz), lim = half - 7, off = rd > lim;
+          const rd = Math.hypot(rx, rz), lim = half - 10, off = rd > lim;
           if (off) { rx = rx / rd * lim; rz = rz / rd * lim; }  // off the map: pinned to the rim
-          ctx.globalAlpha = off ? 0.75 : 1;
-          ctx.fillStyle = cols[i % cols.length]; ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(rx, rz, off ? 3.4 : 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          const rad = off ? 6.5 : 8.5;
+          ctx.globalAlpha = off ? 0.8 : 1;
+          ctx.fillStyle = cols[i % cols.length]; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(rx, rz, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          const emoji = r.spec && r.spec.emoji;
+          if (emoji) {
+            ctx.save(); ctx.translate(rx, rz); ctx.rotate(Math.PI - app.heading);
+            ctx.font = `${Math.round(rad * 1.25)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(emoji, 0, 0.5);
+            ctx.restore();
+          }
           ctx.globalAlpha = 1;
         });
       }
@@ -31230,6 +31444,8 @@
       // belongs to the current tour.
       if (typeof Gate !== 'undefined' && !Gate.frame()) return;
       if (typeof RunEnd !== 'undefined') RunEnd.tick();
+      // Driving sound plays only in frames that drive it (an engine never runs on into a podium or a menu).
+      if (SoundStudio.beginFrame) SoundStudio.beginFrame();
       PerfHUD.beginTick(nowMs);
       // A RAF timestamp may precede performance.now() recorded by a resume handler.
       // Never reverse time or count a suspended gap as played frames.
@@ -32418,8 +32634,12 @@
 
       PhysicsArena.vx = fwdX * app.speed + rightX * PhysicsArena.vLat;
       PhysicsArena.vz = fwdZ * app.speed + rightZ * PhysicsArena.vLat;
+      const moveX0 = app.px, moveZ0 = app.pz;
       app.px += (PhysicsArena.vx + PhysicsArena.impVx) * dt;
       app.pz += (PhysicsArena.vz + PhysicsArena.impVz) * dt;
+      // Stop at the first wall on the way (the wall collision then answers it from that side).
+      const firstWall = PhysicsArena.sweepBuildings(moveX0, moveZ0, app.px, app.pz, app.py, mount.radius || 1.25);
+      if (firstWall) { app.px = firstWall.x; app.pz = firstWall.z; }
 
       const floorY = env.onBridge ? 0.24 : 0.0;
       if (!PhysicsArena.grounded || app.py > floorY + 0.02 || PhysicsArena.vy > 0) {
