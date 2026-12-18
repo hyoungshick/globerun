@@ -7,7 +7,7 @@
     // =========================================================================
     const Story = {
       KEY: 'globerun_story_v1',
-      seenMap: null, active: false, scene: null, idx: 0, done: null, _timer: 0, _src: null,
+      seenMap: null, active: false, scene: null, idx: 0, done: null, _timer: 0, _src: null, _voiceRequest: 0,
       SCENE_LOOK: {
         opening: { bg: 'linear-gradient(160deg,#0b1f3a,#123e6b 55%,#67e8f9)', icon: '🧊' },
         rings: { bg: 'linear-gradient(160deg,#0e7490,#22d3ee 55%,#fde68a)', icon: '💍' },
@@ -104,6 +104,7 @@
       _voice(p) {
         clearTimeout(this._timer);
         this._stopVoice();
+        const request = this._voiceRequest;
         const key = `story_${p.id}`;
         const clip = HQVoice.manifest && HQVoice.manifest[key] && HQVoice.manifest[key][0];
         const readMs = Math.max(3200, (app.lang === 'en' ? p.en : p.ko).length * 110);
@@ -112,7 +113,7 @@
         if (!clip || SoundStudio.muted || !SoundStudio.sfxOn) return;
         SoundStudio.unlock();
         HQVoice._load(`${key}_0`).then((buf) => {
-          if (!buf || !this.active || STORY_SCENES[this.scene][this.idx] !== p || !SoundStudio.ctx) return;
+          if (!buf || request !== this._voiceRequest || !this.active || STORY_SCENES[this.scene][this.idx] !== p || SoundStudio.muted || !SoundStudio.sfxOn || !SoundStudio.ctx) return;
           const ctx = SoundStudio.ctx, s = ctx.createBufferSource(); s.buffer = buf;
           const g = ctx.createGain(); g.gain.value = 1.1;
           s.connect(g).connect(SoundStudio.voiceBus || SoundStudio.sfxGain);
@@ -121,7 +122,7 @@
           SoundStudio.duckMusic && SoundStudio.duckMusic(0.4, buf.duration + 0.3);
         });
       },
-      _stopVoice() { if (this._src) { try { this._src.stop(); } catch (e) {} this._src = null; } },
+      _stopVoice() { ++this._voiceRequest; if (this._src) { try { this._src.stop(); } catch (e) {} this._src = null; } },
 
       next() {
         if (!this.active) return;
