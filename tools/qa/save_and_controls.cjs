@@ -2045,28 +2045,32 @@ test('admission conditions are checked only in Gate', () => {
   }
 });
 
-// Every independently registered keydown route uses the same menu-capable
-// interaction entry. A new listener must be bound through Gate.onInput
-// rather than relying on a different window listener to reject its event.
-test('independent keyboard input listeners are admitted by Gate', () => {
-  const dir=path.resolve(__dirname,'../../src');
-  for(const name of fs.readdirSync(dir).filter(f=>f.endsWith('.js'))) {
-    const code=src(name.slice(0,-3));
-    const listeners=[...code.matchAll(/window\.addEventListener\('keydown',\s*([^;\n]+)/g)];
-    for(const match of listeners) {
-      const listener=match[1];
-      if(listener.startsWith('(e) => {')) {
-        assert.equal(name,'06_live_api_gameloop_bootstrap.js');
-        assert.match(code,/window\.addEventListener\('keydown', \(e\) => \{\s*if \(typeof Gate !== 'undefined' && !Gate\.interact\(\)\) return;/);
-      } else {
-        const id=listener.match(/^((?:this\.)?[A-Za-z_$][\w$]*)\)/)?.[1];
-        assert.ok(id,name+': bind keyboard listener through Gate.onInput');
-        const escaped=id.replace('.', '\\.');
-        const definitions=[...code.slice(0,match.index).matchAll(new RegExp('^\\s*'+(id.startsWith('this.')?'':'const\\s+')+escaped+'\\s*=\\s*([^;\\n]+)','gm'))]
-          .filter(m=>!/^null\b/.test(m[1]));
-        assert.ok(definitions.length,name+': missing listener definition '+id);
-        assert.match(definitions.at(-1)[1],/^Gate\.onInput\(/,name+': '+id);
+// Every window/document-level PRESS listener (keydown, pointerdown, click, touchstart, mousedown)
+// is admitted by Gate: either the one central key handler, whose first line asks Gate.interact(),
+// or a function created by Gate.onInput. Releases (keyup, pointerup, pointercancel) are not listed:
+// they must always run so held state is cleared. A new skip/confirm listener anywhere fails here
+// until it is bound through Gate.onInput, so no cinematic, picker or menu can be driven from a
+// background, graphics-lost, stale-scene or non-owner tab.
+test('every window-level press listener is admitted by Gate', () => {
+  const dir = path.resolve(__dirname, '../../src');
+  const press = /(?:window|document)\.addEventListener\('(keydown|pointerdown|click|touchstart|mousedown)',\s*([^;\n]+)/g;
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    const code = src(name.slice(0, -3));
+    for (const match of code.matchAll(press)) {
+      const [, type, listener] = match;
+      if (/^\((e|ev|event)?\) => \{/.test(listener)) {
+        // An inline handler must ask Gate before anything else.
+        const body = code.slice(match.index, match.index + 400);
+        assert.match(body, /=> \{\s*if \(typeof Gate !== 'undefined' && !Gate\.interact\(\)\) return;/, `${name}: inline ${type} listener must start with the Gate.interact() check`);
+        continue;
       }
+      const id = listener.match(/^((?:this\.)?[A-Za-z_$][\w$]*)\)/)?.[1];
+      assert.ok(id, `${name}: bind the ${type} listener through Gate.onInput`);
+      const escaped = id.replace('.', '\\.');
+      const definitions = [...code.slice(0, match.index).matchAll(new RegExp('^\\s*(?:this\\._?\\w+ = )?' + (id.startsWith('this.') ? '' : '(?:const\\s+)?') + escaped + '\\s*=\\s*([^;\\n]+)', 'gm'))]
+        .filter(m => !/^null\b/.test(m[1]));
+      assert.ok(definitions.length, `${name}: missing definition of the ${type} listener ${id}`);
+      assert.match(definitions.at(-1)[1], /^Gate\.onInput\(/, `${name}: the ${type} listener ${id} must be created with Gate.onInput`);
     }
   }
 });

@@ -959,7 +959,7 @@
     // Escape and native Back close the same foreground UI. Only an unobstructed
     // globe should ever reach the native double-Back-to-quit handler.
     function handleGameBack(keyboard = false) {
-      if (!Gate.interact()) return true;   // consume rejected Back without resuming or exiting
+      if (typeof Gate !== 'undefined' && !Gate.interact()) return true;   // consume rejected Back without resuming or exiting
       const visible = id => {
         const el = document.getElementById(id);
         return el && !el.classList.contains('hidden');
