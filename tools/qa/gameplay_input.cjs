@@ -521,6 +521,57 @@ function openingLobby() {
   return d;
 }
 
+// Retry assistance is scoped to a tour. A cloud adoption runs in-place,
+// whereas a new page has no old loss streak.
+for (const [label, reset, clears] of [
+  ['New Game','resetProgressForNewGame()',true],
+  ['New Tour+','startNewTourPlus()',true],
+  ['newer cloud tour','CloudSave._merge({newGameAt:200})',true],
+  ['equal cloud tour','CloudSave._merge({newGameAt:100})',false],
+  ['older cloud tour','CloudSave._merge({newGameAt:99})',false]
+]) test(label+' keeps only the current tour retry assistance',()=>{
+  const store=new Map([['globerun_newgame_at','100']]);
+  const d=setup(store);
+  d.run(`
+    app.activeCity=GLOBE_CITIES[0]; app.mode='driving';
+    GameMode.set('normal'); Parts.applyMount=silent;
+    const normalCity=app.activeCity.id, finalCity=FINAL_CITY.id;
+    RetryCushion.lost(normalCity); RetryCushion.lost(normalCity);
+    RetryCushion.lost(finalCity); RetryCushion.lost(finalCity); RetryCushion.lost(finalCity);
+    const before = {bossHpMult:RetryCushion.apply({bossHpMult:1,bossMoveCd:1,bossSpeedMult:1,weaponCdMult:1}).bossHpMult};
+    app.activeCity=FINAL_CITY;
+    const beforeEase=FinalDuel._ease();
+    ${reset};
+    // User starts again after reset: compare with a clean page in the same mode.
+    GameMode.set('normal');
+  `);
+  const fresh=setup(store); fresh.run("GameMode.set('normal'); app.activeCity=FINAL_CITY");
+  assert.ok(d.run('before.bossHpMult<1 && beforeEase>0'));
+  assert.equal(d.run('RetryCushion.streak[normalCity]||0'),clears?0:2);
+  assert.equal(d.run('RetryCushion.streak[finalCity]||0'),clears?0:3);
+  if(clears) assert.equal(d.run('FinalDuel._hp(0)'),fresh.run('FinalDuel._hp(0)'));
+  d.run('app.activeCity=GLOBE_CITIES[0]');
+  assert.equal(d.run('RetryCushion.apply({bossHpMult:1,bossMoveCd:1,bossSpeedMult:1,weaponCdMult:1}).bossHpMult'),clears?1:d.run('before.bossHpMult'));
+});
+
+test('retry assistance restarts at one after adoption and survives duplicate or older cloud saves',()=>{
+  const d=setup(new Map([['globerun_newgame_at','100']]));
+  d.run(`
+    app.mode='driving'; const id=GLOBE_CITIES[0].id, other=FINAL_CITY.id;
+    RetryCushion.lost(id); RetryCushion.lost(id);
+    CloudSave._merge({newGameAt:200});
+    RetryCushion.lost(id); RetryCushion.lost(other);
+    CloudSave._merge({newGameAt:200}); CloudSave._merge({newGameAt:100});
+  `);
+  assert.equal(d.run('RetryCushion.streak[id]'),1);
+  assert.equal(d.run('RetryCushion.streak[other]'),1);
+  d.run('RetryCushion.won(id)');
+  assert.equal(d.run('RetryCushion.streak[id]||0'),0);
+  assert.equal(d.run('RetryCushion.streak[other]'),1);
+  d.run('CloudSave._merge({newGameAt:300})');
+  assert.equal(d.run('RetryCushion.streak[other]||0'),0);
+});
+
 test('a cloud reset cancels an old difficulty choice before Enter can start the new tour', async () => {
   const d = openingLobby();
   await d.run('TrainingRun.launchFromLobby()');
