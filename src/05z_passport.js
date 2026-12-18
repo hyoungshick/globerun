@@ -143,7 +143,7 @@
       _next() {
         // The ending's story and joyride are not covered: trophies wait for the journey recap.
         if ((this._queue || []).length && (app.mode === 'endingStory' || app.mode === 'endingTour' || (typeof Story !== 'undefined' && Story.active))) {
-          this._showing = true; clearTimeout(this._holdT); this._holdT = setTimeout(() => this._next(), 600); return;
+          this._showing = true; TourScope.cancel(this._holdT); this._holdT = TourScope.later(() => this._next(), 600, 'page'); return;
         }
         const t = (this._queue || []).shift();
         let el = document.getElementById('trophyToast');
@@ -154,7 +154,7 @@
         el.innerHTML = `<span class="tt-icon">${t.icon}</span><span class="tt-txt"><b>${en ? 'TROPHY' : '업적 달성'}</b>${en ? t.en : t.ko}</span>`;
         el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
         if (typeof SfxBank !== 'undefined') SfxBank.play('coin_0', { gain: 0.3, rate: 1.25 });
-        setTimeout(() => { el.classList.remove('on'); setTimeout(() => this._next(), 450); }, 3200);
+        TourScope.later(() => { el.classList.remove('on'); TourScope.later(() => this._next(), 450, 'page'); }, 3200, 'page');
       },
 
       // At start-up: progress from before trophies existed earns them, without a burst of pop-ups.

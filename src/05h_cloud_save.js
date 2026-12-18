@@ -194,25 +194,58 @@
     // ticket when the work starts. A new run voids the run tickets and cancels
     // the run timers; a new tour voids everything and also runs the resets that
     // modules registered for state that lives for one tour only (onReset).
-    // In anything that touches a run or a tour, use TourScope.later instead of a
-    // bare setTimeout and TourScope.bind for a promise callback, so a late
-    // callback can never act on a newer tour or run.
+    // ALL delayed work goes through TourScope and declares how long it may live:
+    //   'run'   ends with the run (dive, retry, flight on, back to the globe)
+    //   'tour'  ends with the tour (New Game, New Tour+, a newer tour from the cloud)
+    //   'page'  lives as long as the page (title screen, toasts, reload timers)
+    // later() replaces setTimeout, every() replaces setInterval, bind() wraps a
+    // promise callback, cancel() clears any of them. Every callback also passes
+    // Gate.callback(). A test allows no bare setTimeout/setInterval anywhere
+    // else (only network-abort deadlines and Promise.race timeouts).
     // -------------------------------------------------------------------------
     const TourScope = {
       tour: 0, run: 0, _timers: new Map(), _resets: [], _runResets: [], _runEffects: new Map(),
       _tourId() { return typeof currentTourId === 'function' ? currentTourId() : 0; },
-      ticket(scope = 'tour') { return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() }; },
+      ticket(scope = 'tour') {
+        if (scope === 'page') return { page: true };
+        return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() };
+      },
       valid(t) {
-        return !!t && t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
+        if (!t) return false;
+        if (t.page) return Gate.callback();
+        return t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
           && Gate.callback();
       },
+      _scope(scope) {
+        if (scope !== 'run' && scope !== 'tour' && scope !== 'page') throw new Error('TourScope: scope must be run, tour or page');
+        return scope;
+      },
       later(fn, ms, scope = 'tour') {
-        const t = this.ticket(scope);
+        const t = this.ticket(this._scope(scope));
         const h = setTimeout(() => { this._timers.delete(h); if (this.valid(t)) fn(); }, ms);
         this._timers.set(h, scope);
         return h;
       },
-      cancel(h) { if (h) { clearTimeout(h); this._timers.delete(h); } },
+      // A repeating timer with a lifetime (in place of setInterval). It stops itself once its
+      // scope has ended, or when cancelled, also from inside its own callback.
+      every(fn, ms, scope = 'tour') {
+        const t = this.ticket(this._scope(scope));
+        const handle = { id: null, dead: false };
+        const step = () => {
+          this._timers.delete(handle);
+          if (handle.dead || !this.valid(t)) return;
+          fn();
+          if (handle.dead) return;
+          handle.id = setTimeout(step, ms); this._timers.set(handle, scope);
+        };
+        handle.id = setTimeout(step, ms); this._timers.set(handle, scope);
+        return handle;
+      },
+      cancel(h) {
+        if (h == null) return;
+        if (typeof h === 'object' && 'dead' in h) { h.dead = true; clearTimeout(h.id); } else clearTimeout(h);
+        this._timers.delete(h);
+      },
       bind(fn, scope = 'tour') { const t = this.ticket(scope); return (...args) => (this.valid(t) ? fn(...args) : undefined); },
       // A visible run-owned effect has both an expiry and an immediate release.
       // Key by the actual element/resource, so refreshing or sharing a HUD
@@ -244,8 +277,9 @@
         }
         this._runResets.forEach(fn => { try { fn(all); } catch (e) { console.warn('[TourScope] run reset failed', e); } });
       },
+      // A run boundary ends 'run' work; a tour boundary ends 'run' and 'tour' work. 'page' work stays.
       _cancel(all) {
-        for (const [h, scope] of this._timers) if (all || scope === 'run') { clearTimeout(h); this._timers.delete(h); }
+        for (const [h, scope] of this._timers) if (scope === 'run' || (all && scope === 'tour')) this.cancel(h);
       },
       // A run is started or left (dive, retry, flight on, back to the globe).
       newRun() { this.run++; this._cancel(false); this._releaseRun(false); },
@@ -414,7 +448,7 @@
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame(cRun);
           // a run started in the old tour ends here, uncounted
-          if (typeof abandonStaleRun === 'function') setTimeout(() => abandonStaleRun(), 0);
+          if (typeof abandonStaleRun === 'function') TourScope.later(() => abandonStaleRun(), 0, 'page');
         }
         const cl = d.cleared || {};
         Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
@@ -597,7 +631,7 @@
         if (!el) return;
         el.textContent = msg;
         el.classList.remove('hidden', 'cloud-toast-run'); void el.offsetWidth; el.classList.add('cloud-toast-run');
-        clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.add('hidden'), 3600);
+        TourScope.cancel(this._tt); this._tt = TourScope.later(() => el.classList.add('hidden'), 3600, 'page');
       },
 
       _ui() {

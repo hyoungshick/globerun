@@ -44,8 +44,8 @@
       },
       reset() {
         TourScope.cancel(this._pending); this._pending = null;
-        if (this._typer != null) clearInterval(this._typer);
-        clearTimeout(this._hide);
+        TourScope.cancel(this._typer); this._typer = null;
+        TourScope.cancel(this._hide);
         const el = document.getElementById('radioLine'); if (el) el.classList.remove('on');
         this.queue = []; this._save();
       },
@@ -99,10 +99,10 @@
         void el.offsetWidth; el.classList.add('on');
         const t = el.querySelector('.rl-text');
         let i = 0;
-        clearInterval(this._typer);
-        this._typer = setInterval(() => { i++; t.textContent = text.slice(0, i); if (i >= text.length) clearInterval(this._typer); }, titan ? 55 : 32);
+        TourScope.cancel(this._typer);
+        this._typer = TourScope.every(() => { i++; t.textContent = text.slice(0, i); if (i >= text.length) TourScope.cancel(this._typer); }, titan ? 55 : 32, 'tour');
         if (typeof SfxBank !== 'undefined') SfxBank.play(titan ? 'lowboom_1' : 'forcefield_0', { gain: titan ? 0.35 : 0.15, rate: titan ? 0.55 : 2.4 });
-        clearTimeout(this._hide);
-        this._hide = setTimeout(() => el.classList.remove('on'), 4200 + text.length * (titan ? 60 : 40));
+        TourScope.cancel(this._hide);
+        this._hide = TourScope.later(() => el.classList.remove('on'), 4200 + text.length * (titan ? 60 : 40), 'tour');
       }
     };

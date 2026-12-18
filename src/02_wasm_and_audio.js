@@ -1046,7 +1046,7 @@
         } else if (mountId === 'dino') {
           // Ferocious Multi-Formant Jurassic Predator Roar + Heavy Earth Stomp!
           this.playVoiceOrBoost('dino');
-          setTimeout(() => this.playFootstep('dino', false, false, true), 420);
+          TourScope.later(() => this.playFootstep('dino', false, false, true), 420, 'run');
         }
       },
 

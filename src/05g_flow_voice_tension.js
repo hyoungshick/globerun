@@ -851,8 +851,8 @@
         SoundStudio.unlock();
         const el = document.getElementById('titleIntro');
         el.classList.remove('ti-gate');
-        setTimeout(() => this._identChime(), 120);
-        setTimeout(() => { if (this.stage === 1) this._toTitle(); }, 2700);
+        TourScope.later(() => this._identChime(), 120, 'page');
+        TourScope.later(() => { if (this.stage === 1) this._toTitle(); }, 2700, 'page');
       },
 
       _toTitle() {
@@ -963,17 +963,17 @@
         SoundStudio.unlock();
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.5, rate: 0.8 });
-        setTimeout(() => HQVoice.say('title', { prio: 2, cd: 0, maxDelay: 2500 }), 250);
+        TourScope.later(() => HQVoice.say('title', { prio: 2, cd: 0, maxDelay: 2500 }), 250, 'page');
         const el = document.getElementById('titleIntro');
         el.classList.add('ti-out');
         window.removeEventListener('keydown', this._go);
-        setTimeout(() => { el.classList.add('hidden'); }, 750);
+        TourScope.later(() => { el.classList.add('hidden'); }, 750, 'page');
         // The lobby panels fade in once the camera has landed, not in the middle of the swoop.
-        setTimeout(() => {
+        TourScope.later(() => {
           document.getElementById('globeLobbyUI').classList.remove('lobby-veiled');
           document.getElementById('globeLobbyUI').classList.add('lobby-reveal');
-        }, 1450);
-        setTimeout(() => { this.active = false; this.done = true; }, 1700);
+        }, 1450, 'page');
+        TourScope.later(() => { this.active = false; this.done = true; }, 1700, 'page');
       },
 
       update(rawDt) {
