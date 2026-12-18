@@ -36,14 +36,14 @@
         };
         include(this._stored());
         include(this.s);
+        include(remote);
         if (includePending) {
-          // Buffer local activity as deltas so the other tab's quiet save
-          // cannot swallow rams or seconds accumulated in this tab.
+          // Add unpersisted local activity after merging all saved totals,
+          // so a larger remote snapshot cannot swallow the pending delta.
           const p = this._pending;
           s.rams += p.rams; s.sec += p.sec;
           Object.keys(p.ride).forEach(id => { s.ride[id] = (s.ride[id] || 0) + p.ride[id]; });
         }
-        include(remote);
         return s;
       },
       // The recap and cloud upload read an independent copy. Avoid storage
@@ -75,12 +75,16 @@
         this.save(false, s);
       },
       lost(id) { if (!id) return; const s = this.snapshot(); s.losses[id] = (s.losses[id] || 0) + 1; this.save(false, s); },
-      ram() { this._pending.rams++; this._dirty++; },
+      // A newer cloud tour resets the recap synchronously, but the old
+      // run's world is abandoned on a later tick. It cannot add to the reset
+      // log. Comparing pinned IDs avoids per-frame localStorage reads.
+      _oldRun() { return app.runTour != null && app.runTour !== currentTourId(); },
+      ram() { if (!this._oldRun()) { this._pending.rams++; this._dirty++; } },
       // Time on the road, counted while a stage is being driven.
       tick() {
         const now = performance.now(), dt = this._last ? Math.min(1, (now - this._last) / 1000) : 0;
         this._last = now;
-        if (app.mode !== 'driving' || app.paused) return;
+        if (app.mode !== 'driving' || app.paused || this._oldRun()) return;
         const s = this._pending; s.sec += dt;
         s.ride = s.ride || {}; s.ride[app.mountId] = (s.ride[app.mountId] || 0) + dt;   // time on each ride
         if (++this._dirty > 600) this.save(true);   // the clock alone does not wake a cloud write

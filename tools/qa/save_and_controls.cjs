@@ -1601,3 +1601,119 @@ test('a cloud write persists pending journey activity exactly once even on trans
   a.cloud.markDirty(); assert.ok(await a.cloud.flush());
   assert.equal(store.data.journey.rams, 2);
 });
+
+// The local journey buffer contains activity not yet reflected in the cloud.
+// Explicit save boundaries persist it, including guests and already-synced users.
+function driveJourney(d, n = 1) {
+  d.run(`app.mode = 'driving'; app.paused = false; app.runTour = currentTourId();
+    let t = Journey._last || 1000;
+    performance = {now: () => t}; Journey._last = t;
+    for (let i=0; i<${n}; i++) { t += 1000; Journey.tick(); Journey.ram(); }`);
+}
+
+for (const signedIn of [false, true]) {
+  for (const quiet of [false, true]) {
+    test('explicit flush keeps journey activity after reload (' + (signedIn ? 'synced' : 'guest') + ', ' + (quiet ? 'quiet stored' : 'buffered') + ')', async () => {
+      const local = new Map(), store = {}, a = device(store, local);
+      if (signedIn) await a.login();
+      driveJourney(a, 2);
+      if (quiet) a.run('Journey.save(true)');
+      assert.ok(await a.cloud.flush());
+      const s = device({}, local).run('Journey.load()');
+      assert.equal(s.rams, 2); assert.equal(s.sec, 2); assert.equal(s.ride.car, 2);
+      if (signedIn) {
+        assert.equal(store.data.journey.rams, 2);
+        assert.equal(store.data.journey.sec, 2);
+        assert.equal(store.data.journey.ride.car, 2);
+      }
+      assert.ok(await a.cloud.flush()); // repeated flush must not add a second copy
+      assert.equal(device({}, local).run('Journey.load().rams'), 2);
+      if (signedIn) assert.equal(store.data.journey.rams, 2);
+    });
+  }
+}
+
+test('offline explicit journey flush keeps local data and uploads on reconnect', async () => {
+  const store = {}, local = new Map(), a = device(store, local);
+  await a.login(); driveJourney(a, 2);
+  store.offline = true;
+  assert.equal(await a.cloud.flush(), false);
+  assert.equal(device({}, local).run('Journey.load().rams'), 2);
+  store.offline = false;
+  assert.ok(await a.cloud.flush());
+  assert.equal(store.data.journey.rams, 2);
+});
+
+for (const remoteCount of [0, 5]) {
+  test('locally buffered activity during a remote-revision check survives merge exactly once (remote ' + remoteCount + ')', async () => {
+    const store = {}, local = new Map(), a = device(store, local), b = device(store);
+    await a.login(); await b.login();
+    // Change the server revision on a different device.
+    driveJourney(b, remoteCount); b.cloud.markDirty(); assert.ok(await b.cloud.flush());
+    // Activity after the transaction starts must not disappear under remote max().
+    store.beforeCommit = async () => { store.beforeCommit = null; driveJourney(a, 2); };
+    a.cloud.markDirty(); assert.ok(await a.cloud.flush());
+    const expect = remoteCount + 2, s = device({}, local).run('Journey.load()');
+    assert.equal(s.rams, expect); assert.equal(s.sec, expect); assert.equal(s.ride.car, expect);
+    assert.equal(store.data.journey.rams, expect);
+    assert.equal(store.data.journey.sec, expect);
+    assert.equal(store.data.journey.ride.car, expect);
+    // A subsequent quiet save/upload cannot count that buffer again.
+    a.run('Journey.save(true)'); a.cloud.markDirty(); assert.ok(await a.cloud.flush());
+    assert.equal(store.data.journey.rams, expect);
+  });
+}
+
+test('a newer cloud tour cannot inherit a late ram or road tick from the abandoned run', () => {
+  const local = new Map(), a = device({}, local);
+  driveJourney(a, 2);
+  a.cloud._merge({newGameAt:123, journey:{rams:4, sec:4, ride:{bike:4}}});
+  assert.ok(a.run('staleRun()'));
+  // The asynchronous abandon callback has not run yet; the previous physics
+  // frame may still deliver a ram or tick before it does.
+  a.run('Journey.ram(); Journey._last = 1000; performance = {now:() => 2000}; Journey.tick(); Journey.save(true)');
+  const s = device({}, local).run('Journey.load()');
+  assert.equal(s.rams, 4); assert.equal(s.sec, 4);
+  assert.deepEqual({...s.ride}, {bike:4});
+});
+
+
+test('restarting an unfinished run persists the previous run’s buffered journey before loading', async () => {
+  const local = new Map(), d = transitionDevice(local);
+  driveJourney(d, 2);
+  const load = d.run('launchDiveIntoCity()');
+  assert.equal(device({}, local).run('Journey.load().rams'), 2);
+  d.app.ready(); await load;
+  assert.equal(d.app.mode, 'diving');
+});
+
+test('a synced tab explicitly flushes a quiet journey save made in another tab', async () => {
+  const store = {}, local = new Map(), a = device(store, local), b = device({}, local);
+  await a.login();
+  driveJourney(b, 2); b.run('Journey.save(true)');
+  assert.ok(a.cloud.synced());
+  assert.ok(await a.cloud.flush());
+  assert.equal(store.data.journey.rams, 2);
+  assert.equal(store.data.journey.sec, 2);
+  const rev = store.data.revision;
+  assert.ok(await a.cloud.flush());
+  assert.equal(store.data.revision, rev, 'unchanged explicit flush needs no extra cloud write');
+});
+
+test('explicit flush during a pending transaction uploads newly buffered journey exactly once', async () => {
+  const store = {}, local = new Map(), a = device(store, local);
+  await a.login();
+  let release, reached;
+  const gate = new Promise(resolve => { release = resolve; });
+  const ready = new Promise(resolve => { reached = resolve; });
+  store.beforeCommit = async () => { store.beforeCommit = null; reached(); await gate; };
+  a.win('seoul', 3);
+  const first = a.cloud.flush();
+  await ready; driveJourney(a, 2);
+  const second = a.cloud.flush();
+  release();
+  assert.deepEqual(await Promise.all([first, second]), [true, true]);
+  assert.equal(store.data.journey.rams, 2);
+  assert.equal(store.data.journey.sec, 2);
+  assert.equal(device({}, local).run('Journey.load().rams'), 2);
+});

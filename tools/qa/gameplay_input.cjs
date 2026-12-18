@@ -75,7 +75,7 @@ function setup(store = new Map()) {
   const jump = (type,id=1) => get('mJumpBtn').fire('pointer'+type,{pointerId:id});
   const back = () => shell.fire('backButton');
   const esc = () => window.fire('keydown',{code:'Escape',key:'Escape'});
-  return {app,physics,run,window,get,jump,back,esc};
+  return {app,physics,run,window,get,jump,back,esc,shell};
 }
 
 // MediaRecorder events are delivered asynchronously. Use independent recorder
@@ -933,5 +933,39 @@ for (const cancelled of ['before', 'during']) {
     await result;
     assert.equal(app.starts, cancelled === 'before' ? 0 : 1);
     assert.ok(!app.populated);
+  });
+}
+
+
+// The real page/native lifecycle handlers must persist local play, even when
+// no Firebase configuration or account is available.
+for (const boundary of ['pagehide', 'visibilitychange', 'native background', 'globe', 'exit']) {
+  test('guest journey activity survives ' + boundary + ' and reload', async () => {
+    const local = new Map(), d = setup(local);
+    d.run(`
+      app.activeCity = GLOBE_CITIES[0]; app.mode = 'driving';
+      app.runTour = currentTourId(); app.paused = false;
+      Journey._last = 1000; performance.now = () => 2000;
+      Journey.tick(); Journey.ram();
+    `);
+    await d.run('CloudSave.init()');
+    if (boundary === 'pagehide') d.window.fire('pagehide');
+    if (boundary === 'visibilitychange') d.run("document.hidden = true; document.visibilityState = 'hidden'; document.fire('visibilitychange')");
+    if (boundary === 'native background') d.shell.fire('appStateChange', {isActive:false});
+    if (boundary === 'globe') {
+      d.run(`
+        FinalDuel.cleanup = CityEvents.reset = StageFlow.abort = TrainingRun.abort = TimeUpFX.cancel =
+          ItemRoulette.reset = MountPick.cancel = BonusRunner.abort = WaterSplashFX.clear =
+          WaterAlert.reset = AutoAdvance.cancel = HQVoice.stop = renderCityChips =
+          syncRandomTourLockUI = refreshLobbyBestLabel = silent;
+        globeGroup = {}; cityWorldGroup = {}; playerRoot = {}; skyMesh = {}; scene = {};
+        returnToEarthGlobe();
+      `);
+    }
+    if (boundary === 'exit') await d.run('exitGame()');
+    const reopened = setup(local);
+    assert.equal(reopened.run('Journey.load().rams'), 1);
+    assert.equal(reopened.run('Journey.load().sec'), 1);
+    assert.equal(reopened.run('Journey.load().ride.car'), 1);
   });
 }
