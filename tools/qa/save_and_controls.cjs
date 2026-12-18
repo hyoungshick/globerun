@@ -1963,10 +1963,11 @@ test('only RunClock advances the mission countdown and the time played', () => {
   }
 });
 
-// Held input has one owner. Only DrivingInput and the input event handlers write app.keys /
-// app.touch; other code asks DrivingInput to release, so its record of held keys, pointers and
-// the armed dash can never disagree with what the game reads.
-test('only DrivingInput and the input handlers write held input', () => {
+// Held input has one owner. Only DrivingInput writes app.keys / app.touch: event handlers translate
+// events into DrivingInput.keyDown / gasDown / steerSet / actionDown (and their releases), which
+// apply the one admission rule; other code asks DrivingInput to release. So no handler can skip the
+// pause/graphics/tab rule and no partial release can leave held keys, pointers or the dash behind.
+test('only DrivingInput writes held input', () => {
   const dir = path.resolve(__dirname, '../../src');
   const cut = (code, start, end) => {
     const a = code.indexOf(start); if (a < 0) return code;
@@ -1975,9 +1976,29 @@ test('only DrivingInput and the input handlers write held input', () => {
   for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
     let code = src(name.slice(0, -3));
     code = cut(code, 'const DrivingInput = {', '\n    };');
-    code = cut(code, "window.addEventListener('blur', () => DrivingInput.reset());", "window.addEventListener('resize', () => { fitLobbyToViewport");
-    code = cut(code, "const jumpBtn = document.getElementById('mJumpBtn');", "window.addEventListener('resize', () => {\n");
     const m = code.match(/app\.(keys|touch)(\.[a-z]+|\[[a-z]+\])\s*=[^=]/);
-    assert.ok(!m, `${name}: '${m && m[0]}' writes held input directly. Ask DrivingInput (reset / releaseThrottle) instead.`);
+    assert.ok(!m, `${name}: '${m && m[0]}' writes held input directly. Route the event through DrivingInput (keyDown, gasDown, steerSet, actionDown and their releases) or ask it to release (reset / releaseThrottle).`);
   }
+});
+
+// Tab ownership is asked, not cached: code outside TabLock must call TabLock.check() (or canWrite),
+// which reads the current owner, instead of the TabLock.inactive flag, which lags behind a takeover
+// until the storage event arrives.
+test('code outside TabLock asks TabLock.check() instead of reading a cached flag', () => {
+  const dir = path.resolve(__dirname, '../../src');
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    let code = src(name.slice(0, -3));
+    const a = code.indexOf('const TabLock = {');
+    if (a >= 0) code = code.slice(0, a) + code.slice(code.indexOf('\n    };', a));
+    assert.ok(!/TabLock\.inactive/.test(code), `${name}: read TabLock.check() (current owner) instead of TabLock.inactive`);
+  }
+});
+
+// Every press, from any device, passes one admission rule.
+test('no new press is accepted while paused, with lost graphics or in a tab that lost the game', () => {
+  const code = src('06_live_api_gameloop_bootstrap');
+  const di = code.slice(code.indexOf('const DrivingInput = {'), code.indexOf('\n    };', code.indexOf('const DrivingInput = {')));
+  for (const fn of ['keyDown', 'gasDown', 'steerSet'])
+    assert.match(di, new RegExp(fn + '\\([^)]*\\) \\{\\s*if \\(!this\\.acceptsPress\\(\\)\\) return false;'), fn + ' must check acceptsPress first');
+  assert.match(di, /acceptsPress\(\) \{ return !app\.paused && !GfxTrouble\.lost && \(typeof TabLock === 'undefined' \|\| TabLock\.check\(\)\); \}/);
 });

@@ -22,7 +22,7 @@
     // -------------------------------------------------------------------------
     const TabLock = {
       KEY: 'globerun_tab_owner', STANDBY_FLAG: 'globerun_tab_standby',
-      id: null, inactive: false, _raw: null,
+      id: null, inactive: false, _raw: null, _claim: null,
 
       // Read and consume the one-shot standby request left by deactivate().
       standby() {
@@ -52,7 +52,12 @@
           return v ? JSON.parse(v).id : null;
         } catch (e) { return null; }
       },
-      owns() { return !this.id || this._read() === this.id; },
+      // Asked on every frame, timer callback, input press and write, so it compares the stored
+      // claim as a string instead of parsing it.
+      owns() {
+        if (!this.id) return true;
+        try { return (this._raw ? this._raw.get(this.KEY) : localStorage.getItem(this.KEY)) === this._claim; } catch (e) { return false; }
+      },
 
       // Every write of game data passes here first.
       blocks(key) {
@@ -85,7 +90,8 @@
         try {
           this._install(localStorage);
           this.id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-          this._raw.set(this.KEY, JSON.stringify({ id: this.id, at: Date.now() }));
+          this._claim = JSON.stringify({ id: this.id, at: Date.now() });
+          this._raw.set(this.KEY, this._claim);
         } catch (e) { this.id = null; return; }   // no storage: nothing to share, nothing to lock
         window.addEventListener('storage', (e) => { if (!e || e.key === this.KEY || e.key == null) this.check(); });
         // A tab back from the background or the back/forward cache checks at once.

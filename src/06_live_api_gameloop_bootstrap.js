@@ -772,7 +772,81 @@
     const DrivingInput = {
       held: new Set(), pointers: new Map(),
       gas: new Set(), jump: new Set(), globePointerId: null,
-      acceptsPress() { return !app.paused && !GfxTrouble.lost; },
+      // The one admission rule for a new press, whatever the device: not while paused, not while
+      // the graphics are lost, not in a tab that no longer owns the game. Releases are always taken.
+      acceptsPress() { return !app.paused && !GfxTrouble.lost && (typeof TabLock === 'undefined' || TabLock.check()); },
+
+      // ---- Every press and release goes through these; event handlers only translate events. ----
+      keyDown(code) {
+        if (!this.acceptsPress()) return false;
+        this.direction(code, true);
+        if (code === 'Space') this.actionDown('key');
+        return true;
+      },
+      keyUp(code) {
+        this.direction(code, false);
+        if (code === 'Space') this.actionUp('key', true);
+      },
+      gasDown(id) {
+        if (!this.acceptsPress()) return false;
+        this.gas.add(id); app.touch.up = true;
+        return true;
+      },
+      gasUp(id) { if (this.gas.delete(id)) app.touch.up = this.gas.size > 0; },
+      // Steering pad: each pointer sits in a zone ('left', 'right' or 'both').
+      steerSet(id, zone, isNew) {
+        if (!this.acceptsPress()) return false;
+        if (!isNew && !this.pointers.has(id)) return false;
+        this.pointers.set(id, zone); this._syncSteer();
+        return true;
+      },
+      steerEnd(id, intentional) {
+        if (!this.pointers.delete(id)) return; // capture loss also follows a normal pointerup
+        const side = MountSkills._lastSide;
+        const cancelled = !intentional && side && app.touch[side];
+        this._syncSteer();
+        // Only discard a cancelled tap if no other input still holds its direction.
+        if (cancelled && !app.touch[side] && !app.keys[side]) { MountSkills._lastSide = null; MountSkills._lastSideAt = -1e9; }
+      },
+      _syncSteer() {
+        let l = false, r = false;
+        this.pointers.forEach((z) => { if (z === 'left' || z === 'both') l = true; if (z === 'right' || z === 'both') r = true; });
+        if (l && !app.touch.left && !app.keys.left) MountSkills.noteSteerPress('left');
+        if (r && !app.touch.right && !app.keys.right) MountSkills.noteSteerPress('right');
+        app.touch.left = l; app.touch.right = r;
+        const lb = document.getElementById('mLeftBtn'), rb = document.getElementById('mRightBtn');
+        if (lb) lb.classList.toggle('pressed', l);
+        if (rb) rb.classList.toggle('pressed', r);
+      },
+      // Jump / dash: SPACE and the action button are one control. source is 'key' or a pointer id.
+      actionDown(source) {
+        if (source === 'key') {
+          if (app.keys.space) return;
+          if (!app.touch.action) PhysicsArena.handleSpaceDown();
+          app.keys.space = true;
+          return;
+        }
+        this.jump.add(source);
+        if (app.touch.action) return;
+        app.touch.action = true;
+        const b = document.getElementById('mJumpBtn'); if (b) b.classList.add('pressed');
+        if (!app.keys.space) PhysicsArena.handleSpaceDown();
+      },
+      // intentional: a real release (key up, pointer up), which may complete the double-tap dash.
+      actionUp(source, intentional) {
+        if (source === 'key') {
+          if (!app.keys.space) return;
+          app.keys.space = false;
+          if (!app.touch.action) PhysicsArena.handleSpaceUp();
+          return;
+        }
+        if (!this.jump.delete(source) || this.jump.size) return;
+        app.touch.action = false;
+        const b = document.getElementById('mJumpBtn'); if (b) b.classList.remove('pressed');
+        if (app.keys.space) return;
+        if (intentional) PhysicsArena.handleSpaceUp();
+        else this.cancelAction();
+      },
       releaseGlobe() {
         this.globePointerId = null;
         if (!app.draggingGlobe) return;
@@ -4617,7 +4691,7 @@
     };
 
     async function bootstrap() {
-      if (TabLock.inactive) return;   // a standby tab never boots the game (see TabLock)
+      if (!TabLock.check()) return;   // a standby tab never boots the game (see TabLock)
       TabLock.start();   // the newest tab owns the save; older tabs go to standby (see 05h)
       await initWasmKernel();
       if (!TabLock.check()) return;   // another tab may have claimed the game during initialization
@@ -4961,13 +5035,9 @@
           if (c === 'Space') e.preventDefault();
           return;
         }
-        if (!DrivingInput.acceptsPress()) return;
-        DrivingInput.direction(c, true);   // globe, loading and story already returned; cutscenes and respawns keep a key for when driving resumes
-        if (c === 'Space') {
-          e.preventDefault();
-          if (!app.touch.action && !app.keys.space) PhysicsArena.handleSpaceDown();
-          app.keys.space = true;
-        }
+        // globe, loading and story already returned; cutscenes and respawns keep a key for when driving resumes
+        if (!DrivingInput.keyDown(c)) return;
+        if (c === 'Space') e.preventDefault();
         if (c === 'KeyV' && app.mode === 'driving') {
           app.camMode = (app.camMode + 1) % 2;
           SoundStudio.playUiTick();
@@ -4975,28 +5045,16 @@
         }
       });
 
-      window.addEventListener('keyup', (e) => {
-        const c = e.code;
-        DrivingInput.direction(c, false);
-        if (c === 'Space' && app.keys.space) {
-          app.keys.space = false;
-          if (!app.touch.action) PhysicsArena.handleSpaceUp();
-        }
-      });
+      window.addEventListener('keyup', (e) => DrivingInput.keyUp(e.code));
 
-      function bindTouch(id, prop) {
+      function bindTouch(id, prop) {   // prop 'up': the gas button is the one held touch control
         const el = document.getElementById(id);
         if (!el) return;
-        const held = DrivingInput.gas;
         el.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          if (!DrivingInput.acceptsPress()) return;
-          SoundStudio.unlock();
-          held.add(e.pointerId); app.touch[prop] = true;
+          if (DrivingInput.gasDown(e.pointerId)) SoundStudio.unlock();
         });
-        const end = (e) => {
-          if (held.delete(e.pointerId)) app.touch[prop] = held.size > 0;
-        };
+        const end = (e) => DrivingInput.gasUp(e.pointerId);
         for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, end);
       }
       // Steering pad: zone-based multi-touch; sliding the thumb across steers without lifting.
@@ -5005,7 +5063,6 @@
         const lb = document.getElementById('mLeftBtn'), rb = document.getElementById('mRightBtn');
         if (!lb || !rb) return;
         const row = lb.parentElement;
-        const ptrs = DrivingInput.pointers;
         const zoneAt = (x) => {
           const a = lb.getBoundingClientRect(), b = rb.getBoundingClientRect();
           const mid = (a.right + b.left) / 2;
@@ -5013,34 +5070,15 @@
           if (Math.abs(x - mid) < 20) return 'both';
           return x < mid ? 'left' : 'right';
         };
-        const sync = () => {
-          let l = false, r = false;
-          ptrs.forEach((z) => { if (z === 'left' || z === 'both') l = true; if (z === 'right' || z === 'both') r = true; });
-          if (l && !app.touch.left && !app.keys.left) MountSkills.noteSteerPress('left');
-          if (r && !app.touch.right && !app.keys.right) MountSkills.noteSteerPress('right');
-          app.touch.left = l; app.touch.right = r;
-          lb.classList.toggle('pressed', l); rb.classList.toggle('pressed', r);
-        };
         row.style.touchAction = 'none';
         row.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          if (!DrivingInput.acceptsPress()) return;
+          if (!DrivingInput.steerSet(e.pointerId, zoneAt(e.clientX), true)) return;
           SoundStudio.unlock();
           try { row.setPointerCapture(e.pointerId); } catch (err) {}
-          ptrs.set(e.pointerId, zoneAt(e.clientX)); sync();
         });
-        row.addEventListener('pointermove', (e) => { if (DrivingInput.acceptsPress() && ptrs.has(e.pointerId)) { ptrs.set(e.pointerId, zoneAt(e.clientX)); sync(); } });
-        const end = (e) => {
-          if (!ptrs.delete(e.pointerId)) return; // capture loss also follows a normal pointerup
-          const side = MountSkills._lastSide;
-          const cancelled = e.type !== 'pointerup' && side && app.touch[side];
-          sync();
-          // Only discard a cancelled tap if no other input still holds its direction.
-          if (cancelled && !app.touch[side] && !app.keys[side]) {
-            MountSkills._lastSide = null;
-            MountSkills._lastSideAt = -1e9;
-          }
-        };
+        row.addEventListener('pointermove', (e) => { DrivingInput.steerSet(e.pointerId, zoneAt(e.clientX), false); });
+        const end = (e) => DrivingInput.steerEnd(e.pointerId, e.type === 'pointerup');
         row.addEventListener('pointerup', end);
         row.addEventListener('pointercancel', end);
         row.addEventListener('lostpointercapture', end);
@@ -5065,27 +5103,15 @@
       const jumpBtn = document.getElementById('mJumpBtn');
       if (jumpBtn) {
         // One button: tap = jump, double-tap and hold = dash (same as SPACE on a keyboard).
-        const held = DrivingInput.jump;
         jumpBtn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
           if (!DrivingInput.acceptsPress()) return;
           SoundStudio.unlock();
           try { jumpBtn.setPointerCapture(e.pointerId); } catch (err) {}
-          held.add(e.pointerId);
-          if (app.touch.action) return;
-          app.touch.action = true;
-          jumpBtn.classList.add('pressed');
-          if (!app.keys.space) PhysicsArena.handleSpaceDown();
+          DrivingInput.actionDown(e.pointerId);
         });
-        const end = (e) => {
-          if (!held.delete(e.pointerId) || held.size) return;
-          app.touch.action = false;
-          jumpBtn.classList.remove('pressed');
-          if (app.keys.space) return;
-          // Only an intentional release can trigger the quick double-tap dash.
-          if (e.type === 'pointerup') PhysicsArena.handleSpaceUp();
-          else DrivingInput.cancelAction();
-        };
+        // Only an intentional release can trigger the quick double-tap dash.
+        const end = (e) => DrivingInput.actionUp(e.pointerId, e.type === 'pointerup');
         for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) jumpBtn.addEventListener(type, end);
       }
 
