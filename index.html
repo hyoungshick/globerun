@@ -9693,6 +9693,7 @@
         if (this.collisionCooldown > 0) this.collisionCooldown -= dt;
         if (this.bossHitCooldown > 0) this.bossHitCooldown -= dt;
         this.updateGrind(dt, pRad);
+        if (app.mode !== 'driving' || app.paused) return;
 
         // =====================================================================
         // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
@@ -18822,7 +18823,7 @@
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
       fb: null, user: null, ready: false, state: 'off', seq: 0, savedSeq: 0, pending: false, dueT: 0, writing: false, lastErr: '',
 
-      session: 0, revision: null,
+      session: 0, revision: null, _lastJourney: null,
 
       configured() {
         const c = window.GLOBERUN_FIREBASE;
@@ -18831,6 +18832,10 @@
 
       async init() {
         this._ui();
+        // Local journey buffers must survive leaving the page even without
+        // Firebase config, sign-in, or a successful SDK load.
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flush(); });
+        window.addEventListener('pagehide', () => this.flush());
         if (!this.configured()) return;
         this.state = 'loading'; this._ui();
         try {
@@ -18847,9 +18852,6 @@
           this.state = 'out';
           authM.getRedirectResult(auth).catch(() => {});
           authM.onAuthStateChanged(auth, (u) => this._onUser(u));
-          // Mobile players leave by switching apps: save right away when the page is hidden.
-          document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flush(); });
-          window.addEventListener('pagehide', () => this.flush());
         } catch (e) {
           this.state = 'error'; this.lastErr = String(e && e.message || e);
           console.warn('[CloudSave] init failed', e);
@@ -18894,6 +18896,7 @@
         const session = ++this.session;
         this.user = u || null;
         this.revision = null;
+        this._lastJourney = null;
         this.seq = this.savedSeq = 0;
         this.writing = false; this._inflight = null;
         this.pending = !!u; this.dueT = 0; this.lastErr = '';
@@ -19012,10 +19015,12 @@
       // recheck the revision before committing. Legacy documents start at revision 0.
       async _commit(session) {
         if (this.staleTab()) throw new Error('stale_tab');
-        if (typeof Journey !== 'undefined') Journey.flushPending();
         const { fsM, db } = this.fb;
         const ref = fsM.doc(db, 'players', this.user.uid);
         for (let attempt = 0; attempt < 5; attempt++) {
+          // Include locally buffered activity before each transaction, not
+          // inside callbacks that Firestore can replay.
+          if (typeof Journey !== 'undefined') Journey.flushPending();
           const result = await fsM.runTransaction(db, async (tx) => {
             const snap = await tx.get(ref);
             if (session !== this.session) throw new Error('session_changed');
@@ -19024,14 +19029,18 @@
             const revision = remote ? (remote.revision || 0) : 0;
             if (remote && revision !== this.revision) return { remote, revision };
             // tx.set takes a snapshot now. Changes during commit still bump seq.
-            tx.set(ref, { ...this._payload(), revision: revision + 1 });
-            return { seq: this.seq, revision: revision + 1 };
+            const payload = this._payload();
+            tx.set(ref, { ...payload, revision: revision + 1 });
+            return { seq: this.seq, revision: revision + 1, journey: JSON.stringify(payload.journey) };
           });
           if (session !== this.session) throw new Error('session_changed');
           if (this.staleTab()) throw new Error('stale_tab');
           if (result.remote) this._merge(result.remote);
           this.revision = result.revision;
-          if (!result.remote) return result.seq;
+          if (!result.remote) {
+            this._lastJourney = result.journey;
+            return result.seq;
+          }
         }
         throw new Error('save_conflict');
       },
@@ -19090,6 +19099,13 @@
 
       // Before the app closes: send what is still waiting, and whatever changes meanwhile, for a few seconds.
       async flush(ms) {
+        if (typeof Journey !== 'undefined') {
+          Journey.flushPending();
+          // Quiet recap saves (including a second tab's) don't mark the
+          // cloud dirty. An explicit flush must still send them, but not
+          // perform another write when the committed snapshot is unchanged.
+          if (this.user && JSON.stringify(Journey.snapshot(undefined, false)) !== this._lastJourney) this.markDirty();
+        }
         if (!this.user) return true;
         return this._saveLatest(ms || 4000);
       },
@@ -21419,10 +21435,27 @@
       balance() { return Math.max(0, this.earned() - this.spent()); },
       open() { return countClearedWorldRegions() >= 1 || this.earned() > 0; },
 
-      buy(kind, id) {
+      // Read upgrades purchased in another tab before displaying the garage,
+      // spending stars, or fitting the next run. Do not change an active run
+      // just because a storage event or a cloud payload snapshot arrived.
+      refreshLocal() {
+        if (CloudSave.staleTab()) return false;
+        const next = this.snapshot();
+        const changed = Object.keys(PART_SLOTS).some(k => this.lv(k) !== next[k])
+          || Object.keys(PART_CORES).some(k => this.core(k) !== next.core[k]);
+        this.state = next;
+        if (changed) this.applyMount();
+        return true;
+      },
+
+      buy(kind, id, expectedLevel, expectedTour = currentTourId()) {
+        if (expectedTour !== currentTourId() || !refreshStoredTourProgress() || !this.refreshLocal()) return false;
         const isCore = kind === 'core';
         const cur = isCore ? this.core(id) : this.lv(id);
         const prices = isCore ? PART_CORES[id].prices : PART_SLOTS[id].prices;
+        // The displayed price belongs to a specific level. A stale button
+        // must not buy the next (possibly more expensive) tier instead.
+        if (expectedLevel != null && cur !== expectedLevel) return false;
         if (cur >= prices.length) return false;
         if (this.balance() < prices[cur]) return false;
         if (isCore) this.state.core[id] = cur + 1; else this.state[id] = cur + 1;
@@ -21648,6 +21681,10 @@
         if (b) { b.classList.toggle('locked', !Parts.open()); b.classList.toggle('can-buy', Parts.open() && this.canBuyAny()); }
         this.maybeGuide();
         if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
+        const modal = document.getElementById('shopModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          this.render(); this._buildPreview();
+        }
       },
       // True when at least one part is affordable right now.
       canBuyAny() {
@@ -21664,7 +21701,7 @@
       },
 
       open() {
-        if (app.mode !== 'globe' || app.cityLoading) return;
+        if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress() || !Parts.refreshLocal()) return;
         SoundStudio.unlock(); SoundStudio.playUiTick();
         if (!Parts.open()) {
           FirstRun.callout(app.lang === 'en' ? 'LOCKED' : '잠겨 있어요', app.lang === 'en' ? 'Conquer your first city to open the garage.' : '첫 도시를 정복하면 정비소가 열려요.', '#facc15');
@@ -21685,7 +21722,7 @@
       },
 
       render() {
-        const en = app.lang === 'en';
+        const en = app.lang === 'en', tour = currentTourId();
         document.getElementById('shopBalance').textContent = String(Parts.balance());
         const row = document.getElementById('shopMountRow');
         row.innerHTML = Object.keys(PART_CORES).map((id) => `<button type="button" data-m="${id}" class="${id === this.mountId ? 'on' : ''}">${MOUNTS[id].emoji}${Parts.core(id) ? `<i>${'◆'.repeat(Parts.core(id))}</i>` : ''}</button>`).join('');
@@ -21699,7 +21736,7 @@
             <div class="si-icon">${icon}</div>
             <div class="si-main"><div class="si-name">${name}<span class="si-pips">${prices.map((_, i) => `<b class="${i < level ? 'on' : ''}"></b>`).join('')}</span></div>
               <div class="si-next">${next}</div>${look ? `<div class="si-look">${look}</div>` : ''}</div>
-            <button type="button" class="si-buy ${max ? '' : 'gold-btn'}" data-kind="${kind}" data-id="${id}" ${can ? '' : 'disabled'}>${max ? 'MAX' : `⭐ ${price}`}</button></div>`;
+            <button type="button" class="si-buy ${max ? '' : 'gold-btn'}" data-kind="${kind}" data-id="${id}" data-level="${level}" ${can ? '' : 'disabled'}>${max ? 'MAX' : `⭐ ${price}`}</button></div>`;
         };
         document.getElementById('shopSlots').innerHTML = ['engine', 'body', 'ram'].map((k) => {
           const d = PART_SLOTS[k];
@@ -21708,18 +21745,22 @@
         const sk = MOUNT_SKILLS[this.mountId], cd = PART_CORES[this.mountId];
         document.getElementById('shopCoreTitle').textContent = en ? `${MOUNTS[this.mountId].emoji} CORE · changes ${sk.en}` : `${MOUNTS[this.mountId].emoji} 전용 코어 · ${sk.ko} 강화`;
         document.getElementById('shopCore').innerHTML = item('core', this.mountId, '💎', en ? `${sk.en} Core` : `${sk.ko} 코어`, cd.prices, Parts.core(this.mountId), cd.lv, '');
-        document.querySelectorAll('#shopModal .si-buy').forEach((b) => b.onclick = () => this.buy(b.dataset.kind, b.dataset.id));
+        document.querySelectorAll('#shopModal .si-buy').forEach((b) => b.onclick = () => this.buy(b.dataset.kind, b.dataset.id, Number(b.dataset.level), tour));
       },
 
-      buy(kind, id) {
-        if (!Parts.buy(kind, id)) { SoundStudio.playBoostEmptyClick(); return; }
+      buy(kind, id, level, tour) {
+        if (!Parts.buy(kind, id, level, tour)) {
+          SoundStudio.playBoostEmptyClick();
+          this.syncButton();
+          return;
+        }
         SoundStudio.playUiConfirmSweep();
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.35, rate: 1.4 });
         const f = document.getElementById('shopFitFlash');
         f.textContent = app.lang === 'en' ? 'FITTED!' : '장착 완료!';
         restartAnim(f, 'show');
         this._pop = 1;
-        this.render(); this._buildPreview(); this.syncButton();
+        this.syncButton();
       },
 
       _startPreview() {
@@ -26146,14 +26187,14 @@
         };
         include(this._stored());
         include(this.s);
+        include(remote);
         if (includePending) {
-          // Buffer local activity as deltas so the other tab's quiet save
-          // cannot swallow rams or seconds accumulated in this tab.
+          // Add unpersisted local activity after merging all saved totals,
+          // so a larger remote snapshot cannot swallow the pending delta.
           const p = this._pending;
           s.rams += p.rams; s.sec += p.sec;
           Object.keys(p.ride).forEach(id => { s.ride[id] = (s.ride[id] || 0) + p.ride[id]; });
         }
-        include(remote);
         return s;
       },
       // The recap and cloud upload read an independent copy. Avoid storage
@@ -26185,12 +26226,16 @@
         this.save(false, s);
       },
       lost(id) { if (!id) return; const s = this.snapshot(); s.losses[id] = (s.losses[id] || 0) + 1; this.save(false, s); },
-      ram() { this._pending.rams++; this._dirty++; },
+      // A newer cloud tour resets the recap synchronously, but the old
+      // run's world is abandoned on a later tick. It cannot add to the reset
+      // log. Comparing pinned IDs avoids per-frame localStorage reads.
+      _oldRun() { return app.runTour != null && app.runTour !== currentTourId(); },
+      ram() { if (!this._oldRun()) { this._pending.rams++; this._dirty++; } },
       // Time on the road, counted while a stage is being driven.
       tick() {
         const now = performance.now(), dt = this._last ? Math.min(1, (now - this._last) / 1000) : 0;
         this._last = now;
-        if (app.mode !== 'driving' || app.paused) return;
+        if (app.mode !== 'driving' || app.paused || this._oldRun()) return;
         const s = this._pending; s.sec += dt;
         s.ride = s.ride || {}; s.ride[app.mountId] = (s.ride[app.mountId] || 0) + dt;   // time on each ride
         if (++this._dirty > 600) this.save(true);   // the clock alone does not wake a cloud write
@@ -29100,7 +29145,7 @@
     // Match the cloud-merge lobby rules when progress instead arrives through
     // browser storage. Do not redirect a city build or an in-progress race.
     function refreshLocalLobbyProgress() {
-      if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress()) return false;
+      if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress() || !Parts.refreshLocal()) return false;
       const pending = pendingSpecialCity(), selected = app.activeCity;
       const replay = pending === FINAL_CITY && GLOBE_CITIES.includes(selected)
         && app._replayPick === selected.id;
@@ -29315,7 +29360,7 @@
 
     function launchDiveIntoCity() {
       if (cityLoadRun) return cityLoadRun;
-      if (CloudSave.staleTab()) return;
+      if (!Parts.refreshLocal()) return;
       const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn', 'lobbyDriveBtn'].map(id => document.getElementById(id)).filter(Boolean);
       app.cityLoading = true;
       buttons.forEach(btn => { btn.disabled = true; });
@@ -29343,6 +29388,7 @@
     }
 
     async function loadAndDiveIntoCity() {
+      Journey.flushPending();
       app.runTour = currentTourId();   // the tour this run belongs to (BUG-20)
       if (app.activeCity && app.activeCity.forceWeather) syncLiveCityWeatherAndTime(app.activeCity, true);
       StageFlow.abort();
@@ -29460,6 +29506,7 @@
     }
 
     function returnToEarthGlobe() {
+      Journey.flushPending();
       FinalDuel.cleanup();
       CityEvents.reset();
       const radioTour = currentTourId();
@@ -29505,6 +29552,7 @@
       document.getElementById('stageFinishModal').classList.add('hidden');
       document.getElementById('globeLobbyUI').classList.remove('hidden');
       refreshStoredTourProgress();
+      Parts.refreshLocal();
       if (pendingSpecialCity()) {
         focusGlobeOnCity(pendingSpecialCity(), false, true);
       } else if (isRandomTourLocked()) {
@@ -29514,7 +29562,7 @@
         focusGlobeOnCity(firstOpenCity(), false, true);
       }
       renderCityChips();
-      syncRandomTourLockUI();
+      syncWorldTourProgressUI();
       refreshLobbyBestLabel();
     }
 
@@ -30947,14 +30995,18 @@
 
       CoachTutorial.update(rawDt);
       LiveAtmosphere.update(rawDt);
+      // A controller can end the stage, start a cinematic or pause training
+      // midway through this tick. Do not update another driving system afterwards.
+      const controllerMode = app.mode;
       StageFlow.update(rawDt);
+      if (app.mode !== controllerMode || app.paused) { presentFrame(rawDt); return; }
       BonusRunner.update(rawDt);
-      // Do not tick the mission clock or physics again on the frame the podium opens.
-      if (app.mode === 'gpPodium') { presentFrame(rawDt); return; }
+      if (app.mode !== controllerMode || app.paused) { presentFrame(rawDt); return; }
       FinalBossDirector.update(rawDt);
+      if (app.mode !== controllerMode || app.paused) { presentFrame(rawDt); return; }
       TrainingRun.update(rawDt);
+      if (app.mode !== controllerMode || app.paused) { presentFrame(rawDt); return; }
       ChaseCallouts.update(rawDt);
-      if (app.mode === 'bossIntro') { presentFrame(rawDt); return; }  // StageFlow just cut to the rampage cinematic
       const dt = ((app.mode === 'driving' && app.reflexSlowTimer > 0) ? (rawDt * 0.36) : rawDt) * CoachTutorial.timeScale();
 
       if (Array.isArray(world.skyBirds) && world.skyBirds.length > 0) {
@@ -30976,7 +31028,13 @@
         });
       }
 
-      if (world.boss && !StageFlow.holdsBoss()) updateRunawayBossAI(dt, nowSec);
+      if (world.boss && !StageFlow.holdsBoss()) {
+        const bossMode = app.mode;
+        updateRunawayBossAI(dt, nowSec);
+        // A wall slam, duel attack or form change may have already settled the
+        // outcome. In particular, expiry of the clock must not overwrite it.
+        if (app.mode !== bossMode || app.paused) { presentFrame(rawDt); return; }
+      }
 
       const trafficDiff = StageDifficulty.current();
       world.aiCars.forEach((ac) => {
@@ -31616,7 +31674,11 @@
         app.py = floorY;
       }
 
+      // Landing damage and collisions can both end the run. Do not move the
+      // player again, including bonus-stage barriers, once that has happened.
+      if (app.mode !== 'driving' || app.paused) return;
       PhysicsArena.stepPhysics(dt, mount, steer, env);
+      if (app.mode !== 'driving' || app.paused) return;
       if (GrandPrix.active) GrandPrix.afterPhysics(dt);
       if (BonusRunner.active === BonusEscape) BonusEscape.afterPhysics(dt);
       if (app.mode !== 'driving') return;
@@ -32435,6 +32497,7 @@
         });
         App.addListener('appStateChange', (st) => {
           if (!st.isActive) {
+            CloudSave.flush();
             DrivingInput.reset();
             if (app.mode === 'driving' && !app.paused) openOptionsModal();
             if (SoundStudio.ctx) SoundStudio.ctx.suspend().catch(() => {});
@@ -32448,7 +32511,7 @@
           abandonStaleRun();
           return;
         }
-        if (['globerun_cleared_v7', 'globerun_stars_v1', SpecialStages.KEY].includes(e.key)) refreshLocalLobbyProgress();
+        if (['globerun_cleared_v7', 'globerun_stars_v1', SpecialStages.KEY, Parts.KEY].includes(e.key)) refreshLocalLobbyProgress();
       });
 
       TitleIntro.begin();

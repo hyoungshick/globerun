@@ -12,7 +12,7 @@
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
       fb: null, user: null, ready: false, state: 'off', seq: 0, savedSeq: 0, pending: false, dueT: 0, writing: false, lastErr: '',
 
-      session: 0, revision: null,
+      session: 0, revision: null, _lastJourney: null,
 
       configured() {
         const c = window.GLOBERUN_FIREBASE;
@@ -21,6 +21,10 @@
 
       async init() {
         this._ui();
+        // Local journey buffers must survive leaving the page even without
+        // Firebase config, sign-in, or a successful SDK load.
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flush(); });
+        window.addEventListener('pagehide', () => this.flush());
         if (!this.configured()) return;
         this.state = 'loading'; this._ui();
         try {
@@ -37,9 +41,6 @@
           this.state = 'out';
           authM.getRedirectResult(auth).catch(() => {});
           authM.onAuthStateChanged(auth, (u) => this._onUser(u));
-          // Mobile players leave by switching apps: save right away when the page is hidden.
-          document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flush(); });
-          window.addEventListener('pagehide', () => this.flush());
         } catch (e) {
           this.state = 'error'; this.lastErr = String(e && e.message || e);
           console.warn('[CloudSave] init failed', e);
@@ -84,6 +85,7 @@
         const session = ++this.session;
         this.user = u || null;
         this.revision = null;
+        this._lastJourney = null;
         this.seq = this.savedSeq = 0;
         this.writing = false; this._inflight = null;
         this.pending = !!u; this.dueT = 0; this.lastErr = '';
@@ -202,10 +204,12 @@
       // recheck the revision before committing. Legacy documents start at revision 0.
       async _commit(session) {
         if (this.staleTab()) throw new Error('stale_tab');
-        if (typeof Journey !== 'undefined') Journey.flushPending();
         const { fsM, db } = this.fb;
         const ref = fsM.doc(db, 'players', this.user.uid);
         for (let attempt = 0; attempt < 5; attempt++) {
+          // Include locally buffered activity before each transaction, not
+          // inside callbacks that Firestore can replay.
+          if (typeof Journey !== 'undefined') Journey.flushPending();
           const result = await fsM.runTransaction(db, async (tx) => {
             const snap = await tx.get(ref);
             if (session !== this.session) throw new Error('session_changed');
@@ -214,14 +218,18 @@
             const revision = remote ? (remote.revision || 0) : 0;
             if (remote && revision !== this.revision) return { remote, revision };
             // tx.set takes a snapshot now. Changes during commit still bump seq.
-            tx.set(ref, { ...this._payload(), revision: revision + 1 });
-            return { seq: this.seq, revision: revision + 1 };
+            const payload = this._payload();
+            tx.set(ref, { ...payload, revision: revision + 1 });
+            return { seq: this.seq, revision: revision + 1, journey: JSON.stringify(payload.journey) };
           });
           if (session !== this.session) throw new Error('session_changed');
           if (this.staleTab()) throw new Error('stale_tab');
           if (result.remote) this._merge(result.remote);
           this.revision = result.revision;
-          if (!result.remote) return result.seq;
+          if (!result.remote) {
+            this._lastJourney = result.journey;
+            return result.seq;
+          }
         }
         throw new Error('save_conflict');
       },
@@ -280,6 +288,13 @@
 
       // Before the app closes: send what is still waiting, and whatever changes meanwhile, for a few seconds.
       async flush(ms) {
+        if (typeof Journey !== 'undefined') {
+          Journey.flushPending();
+          // Quiet recap saves (including a second tab's) don't mark the
+          // cloud dirty. An explicit flush must still send them, but not
+          // perform another write when the committed snapshot is unchanged.
+          if (this.user && JSON.stringify(Journey.snapshot(undefined, false)) !== this._lastJourney) this.markDirty();
+        }
         if (!this.user) return true;
         return this._saveLatest(ms || 4000);
       },
