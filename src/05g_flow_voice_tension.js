@@ -1165,7 +1165,11 @@
 
     const TrainingRun = {
       KEY: 'globerun_training_v1',
-      active: false, step: 0, t: 0, elapsed: 0, okT: 0, props: [], prevCity: null, seenL: 0, seenR: 0, dummyHp0: 0,
+      active: false, step: 0, t: 0, elapsed: 0, okT: 0, props: [], prevCity: null, dummyHp0: 0,
+      // State that belongs to one drill lives in this object, which is created fresh for every
+      // drill (_newDrill). Nothing from a previous drill or training can carry over by mistake.
+      drill: null,
+      _newDrill() { return { dashSeenT: 0, hintT: 0, seenL: 0, seenR: 0, relockT: 0 }; },
       // One skill per step, one try each. Gas is only taught when it is not automatic.
       // Left and right are separate steps so the two sides are never confused. Ramming is taught in
       // the first real chase (FirstRun hint), so there is no monster drill here.
@@ -1206,7 +1210,7 @@
       // Called by StageFlow.startCity for the tutorial city.
       begin() {
         this.STEPS = this.ALL_STEPS.filter((k) => k !== 'gas' || !app.autoGas);
-        this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.seenL = this.seenR = 0;
+        this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.drill = this._newDrill();
         this.elapsed = 0;
         app.phase = 'training';
         StageFlow.boss = world.boss;
@@ -1306,8 +1310,7 @@
 
       _enterStep(i, round) {
         this.step = i; this.t = 0; this.round = round || 0;
-        // A previous crate drill must not satisfy or suppress hints in this one.
-        this._dashSeenT = this._hintT = 0;
+        this.drill = this._newDrill();   // a previous drill's dash grace, hints or steering never count here
         this._clearProps();
         const name = this.name();
         const key = { gas: 'tut_gas', left: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
@@ -1316,7 +1319,6 @@
           if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
         }, 700, 'run');
         if (name === 'left' || name === 'right') {
-          this.seenL = this.seenR = 0;
           // A row of cones on the side to turn toward.
           const lat = name === 'left' ? 3.5 : -3.5;
           [16, 24, 32].forEach((d) => { const p = this._ahead(d, lat); this._cone(p.x, p.z); });
@@ -1408,7 +1410,7 @@
         world.boss = b;
         app.phase = 'trainchase';
         document.body.classList.add('tut-monster');
-        this.monsterLive = true; this.relockT = 0;
+        this.monsterLive = true; this.drill.relockT = 0;
       },
 
       // Bullseye boards and a TRAINING flag so the turtle reads as a practice target.
@@ -1496,11 +1498,11 @@
         if (n === 'gas') {
           if (Math.abs(app.speed) > 11 && this.t > 1.2) this._ok();
         } else if (n === 'left') {
-          if (left && !right) this.seenL += rawDt;
-          if (this.seenL > 0.3) this._ok();
+          if (left && !right) this.drill.seenL += rawDt;
+          if (this.drill.seenL > 0.3) this._ok();
         } else if (n === 'right') {
-          if (right && !left) this.seenR += rawDt;
-          if (this.seenR > 0.3) this._ok();
+          if (right && !left) this.drill.seenR += rawDt;
+          if (this.drill.seenR > 0.3) this._ok();
         } else if (n === 'dodge') {
           if (app.boostGauge < 20) app.boostGauge = 50;  // keep retrying cheap
         } else if (n === 'dash') {
@@ -1509,14 +1511,14 @@
           if (p) {
             const d = Math.hypot(p.x - app.px, p.z - app.pz);
             const dashing = app.superDashTimer > 0 || app.boostTimer > 0 || PhysicsArena.holdDashActive;
-            if (dashing) this._dashSeenT = 1.6; else if (this._dashSeenT > 0) this._dashSeenT = Math.max(0, this._dashSeenT - rawDt);
-            if (d < 6.5 && (dashing || this._dashSeenT > 0)) this._smashCrates();
-            else if (d < 6.5 && !this._hintT) { this._hintT = 2; FXPool.addFloatingText(app.lang === 'en' ? 'Dash into it!' : '대시로 부딪혀요!', '#fde047'); }
+            if (dashing) this.drill.dashSeenT = 1.6; else if (this.drill.dashSeenT > 0) this.drill.dashSeenT = Math.max(0, this.drill.dashSeenT - rawDt);
+            if (d < 6.5 && (dashing || this.drill.dashSeenT > 0)) this._smashCrates();
+            else if (d < 6.5 && !this.drill.hintT) { this.drill.hintT = 2; FXPool.addFloatingText(app.lang === 'en' ? 'Dash into it!' : '대시로 부딪혀요!', '#fde047'); }
             // Missed it or drove past: put the crates in front again.
             const fwd = (p.x - app.px) * Math.sin(app.heading) + (p.z - app.pz) * Math.cos(app.heading);
             if ((fwd < -12 || d > 120) && this.t > 2) { this._placeCrates(); this.t = 2; }
           }
-          if (this._hintT > 0) this._hintT = Math.max(0, this._hintT - rawDt);
+          if (this.drill.hintT > 0) this.drill.hintT = Math.max(0, this.drill.hintT - rawDt);
         } else if (n === 'monster') {
           if (!this.monsterLive) {
             this.monsterT += rawDt;
@@ -1524,9 +1526,9 @@
           } else {
             const b = world.boss;
             if (app.boostGauge < 30 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 60;
-            this.relockT = (this.relockT || 0) + rawDt;
-            if (b && this.relockT > 8 && Math.hypot(b.x - app.px, b.z - app.pz) > 150) {  // lost it: bring it back in front
-              this.relockT = 0; this._releaseMonster(true);
+            this.drill.relockT += rawDt;
+            if (b && this.drill.relockT > 8 && Math.hypot(b.x - app.px, b.z - app.pz) > 150) {  // lost it: bring it back in front
+              this.drill.relockT = 0; this._releaseMonster(true);
             }
           }
           return;  // the practice chase has no time limit

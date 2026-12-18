@@ -1920,3 +1920,33 @@ test('every stateful module has a declared lifecycle', () => {
     assert.ok(new RegExp(`${name}\\.(reset|stop|cancel|cleanup|abort|clear|hide)\\(|${name}:|st\\.cleanup`).test(all), `${name} is said to release itself but nothing calls its release`);
   }
 });
+
+// Time played (records, totals, cooldowns, grace periods) must come from the game loop's frame
+// time (rawDt), which only advances while the game is actually played. performance.now() keeps
+// running through pauses, flights, the globe, a backgrounded app and graphics recovery, which is
+// how the training record and the journey road time went wrong (#153, #154). Wall-clock reads that
+// exist today (animation, audio scheduling, UI waits, input timing) are counted here; the counts may
+// go down, never up, and a file not listed may have none.
+test('no source file adds a wall-clock read (time played comes from frame time)', () => {
+  const limits = {
+    '02_wasm_and_audio': 4, '02c_exhaust_fx': 1, '03_textures_globe_mascots': 1, '03h_hero_acting': 3, '03m_city_kit': 1,
+    '04_physics_and_fx': 5, '05b_render_fx_and_feel': 1, '05c_traffic_and_difficulty': 2, '05e_player_systems': 2,
+    '05g_flow_voice_tension': 12, '05h_cloud_save': 6, '05i_special_stages': 4, '05j_static_batcher': 2, '05k_first_run': 2,
+    '05l_parts': 2, '05o_grand_prix': 3, '05p_monster_kit': 2, '05q_final_duel': 14, '05s_city_events': 1, '05v_road_feel': 1,
+    '05z_passport': 1, '05zb_sea_run': 1, '05zc_campaign': 3, '06_live_api_gameloop_bootstrap': 30
+  };
+  const dir = path.resolve(__dirname, '../../src');
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    const file = name.slice(0, -3), n = (src(file).match(/performance\.now\(\)/g) || []).length, limit = limits[file] || 0;
+    assert.ok(n <= limit, `${file}: ${n} performance.now() reads (limit ${limit}). For time played, accumulate the frame time the game loop passes (rawDt) in an update that only runs while playing; keep wall-clock reads for animation, audio and UI waits.`);
+  }
+});
+
+// Training drills: state that belongs to one drill is a fresh object per drill.
+test('a training drill starts with no state carried from the previous drill', () => {
+  const s = src('05g_flow_voice_tension');
+  const body = s.slice(s.indexOf('const TrainingRun = {'), s.indexOf('\n    };', s.indexOf('const TrainingRun = {')));
+  assert.match(body, /_enterStep\(i, round\) \{[\s\S]{0,200}this\.drill = this\._newDrill\(\)/);
+  for (const f of ['_dashSeenT', '_hintT', 'this.seenL', 'this.seenR', 'this.relockT'])
+    assert.ok(!body.includes(f), `TrainingRun.${f.replace('this.', '')} must live in this.drill so a new drill resets it`);
+});
