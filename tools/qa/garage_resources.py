@@ -28,6 +28,10 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(BASE + '?notitle')
     page.wait_for_function("typeof app!=='undefined' && app.mode==='globe' && TabLock.id", timeout=120000)
+    # Wait for boot-time sculpt loads (or their 15 s fallback deadlines) so
+    # a late GLB is not mistaken for a leaked kit in a full-assets checkout.
+    page.evaluate("""async()=>{await Promise.race([Promise.all(Object.values(MonsterModelVault.pending)),
+        new Promise(resolve=>setTimeout(resolve,16000))]);}""")
     page.locator('#garageBtn').click()
     page.wait_for_function('StarShop._r && StarShop._obj && StarShop._r.info.memory.geometries>0', timeout=60000)
     samples = []
