@@ -18876,15 +18876,41 @@
     // =========================================================================
 
     // -------------------------------------------------------------------------
-    // One playing tab per device. The tab opened last owns the save; an older
-    // tab stops its game loop, sound and every save (local and cloud) and shows
-    // a notice. "Play here" reloads it, which makes it the newest tab again, so
-    // a tab never resumes from memory that another tab has moved past.
+    // One playing tab per device. The tab opened last owns the save. An older
+    // tab does not keep running the game in the background: it reloads itself
+    // as a standby page that never boots the game, so no timer, sound,
+    // recorder, item or save of the old tab can outlive the hand-over. The
+    // standby request is a one-shot flag in this tab's sessionStorage (same
+    // URL, so it also works offline from the service worker cache); it is
+    // consumed at once, so a later reload or a restored tab plays normally.
+    // The standby page shows a notice; "Play here" reloads it as the owner.
     // Started from bootstrap(); before that (and in tests) the tab counts as owner.
     // -------------------------------------------------------------------------
     const TabLock = {
-      KEY: 'globerun_tab_owner',
+      KEY: 'globerun_tab_owner', STANDBY_FLAG: 'globerun_tab_standby',
       id: null, inactive: false, _raw: null,
+
+      // Read and consume the one-shot standby request left by deactivate().
+      standby() {
+        try {
+          if (typeof sessionStorage === 'undefined' || sessionStorage.getItem(this.STANDBY_FLAG) !== '1') return false;
+          sessionStorage.removeItem(this.STANDBY_FLAG);
+          return true;
+        } catch (e) { return false; }
+      },
+      // The standby page: every game-data write is refused, nothing else starts.
+      enterStandby() {
+        this.inactive = true;
+        try { this._install(localStorage); } catch (e) {}
+        const show = () => { try { this._notice(); } catch (e) {} };
+        if (typeof document !== 'undefined' && document.body) show();
+        else if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded', show, { once: true });
+      },
+      // The standby page runs before the game's state exists, so read the language directly.
+      _en() {
+        try { return app.lang === 'en'; } catch (e) {}
+        try { return localStorage.getItem('globerun_lang_v6') === 'en'; } catch (e) { return false; }   // same default as the game (Korean)
+      },
 
       _read() {
         try {
@@ -18951,12 +18977,16 @@
         quiet(() => ItemRoulette.reset());
         quiet(() => WinClips.stop());
         quiet(() => this._notice());
+        // Leave the game entirely: whatever the old page still had scheduled dies with it.
+        // Without sessionStorage the reload would boot and take the save back, so stay put then.
+        quiet(() => { sessionStorage.setItem(this.STANDBY_FLAG, '1'); location.reload(); });
       },
       takeOver() { try { location.reload(); } catch (e) {} },
 
       _notice() {
         if (typeof document === 'undefined' || !document.createElement || !document.body) return;
-        const en = typeof app !== 'undefined' && app.lang === 'en';
+        if (document.getElementById && document.getElementById('tabLockNotice')) return;
+        const en = this._en();
         const el = document.createElement('div');
         el.id = 'tabLockNotice';
         el.setAttribute && el.setAttribute('role', 'alertdialog');
@@ -19019,11 +19049,8 @@
       }
     };
 
-    if (typeof HQVoice !== 'undefined') TourScope.onRunReset(all => {
-      if (all || HQVoice._scope !== 'tour') HQVoice.stop();
-    });
-    if (typeof SoundStudio !== 'undefined' && SoundStudio.stopRunVoice) TourScope.onRunReset(all => SoundStudio.stopRunVoice(all));
-    if (typeof ItemRoulette !== 'undefined') TourScope.onRunReset(() => ItemRoulette.reset());
+    // A tab opened as a standby page shuts every write before any module runs.
+    if (TabLock.standby()) TabLock.enterStandby();
 
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
@@ -23543,7 +23570,6 @@
       }
     };
 
-    TourScope.onRunReset(() => GrandPrix._stopFlyVoice());
     // =========================================================================
     // 8P. MONSTER KIT: types, sizes, special attacks, terrain and stage damage
     //   Each monster has a type that changes its numbers, not just its look:
@@ -27916,6 +27942,32 @@
         : '🌏 다른 기기에서 새 세계 일주를 시작해서 이번 판은 기록되지 않았어요.'), 600);
     }
 
+    // ---------------------------------------------------------------------------------------
+    // RUN LIFECYCLE. What lives for one run is released here, at every run boundary
+    // (TourScope.newRun: dive, retry, flight to the next city, back to the globe) and at every
+    // new tour (TourScope.newTour). One-tour state is reset in resetProgressForNewGame below.
+    // Every module with reset/stop/cancel/cleanup/abort/clear/hide methods must be classified:
+    // here, in resetProgressForNewGame, or as releasing itself (with the reason) in the audit
+    // test in tools/qa/save_and_controls.cjs, which fails for an unclassified module.
+    // ---------------------------------------------------------------------------------------
+    const RUN_RELEASES = [
+      ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
+      ['SoundStudio', (all) => SoundStudio.stopRunVoice(all)],
+      ['ItemRoulette', () => ItemRoulette.reset()],
+      ['GrandPrix', () => GrandPrix._stopFlyVoice()],
+      ['TimeUpFX', () => TimeUpFX.cancel()],
+      ['RamCombo', () => RamCombo.reset()],
+      ['ChaseCallouts', () => ChaseCallouts.reset()],
+      ['WaterAlert', () => WaterAlert.reset()],
+      ['WaterSplashFX', () => WaterSplashFX.clear()],
+      ['RearMirror', () => RearMirror.hide()],
+      ['CityEvents', () => CityEvents.reset()]
+    ];
+    RUN_RELEASES.forEach(([name, release]) => TourScope.onRunReset((all) => {
+      // A module missing from this build (or from a test harness) is skipped; any other error is reported.
+      try { release(all); } catch (e) { if (!(e instanceof ReferenceError && String(e.message).includes(name))) console.warn('[RunLifecycle] ' + name, e); }
+    }));
+
     function resetProgressForNewGame(remoteTourId) {
       // A local reset must advance even when the clock moved backwards. When
       // adopting a cloud reset use its exact ID without publishing a transient one.
@@ -32281,7 +32333,8 @@
     };
 
     async function bootstrap() {
-      TabLock.start();   // the newest tab owns the save; older tabs stop (see 05h)
+      if (TabLock.inactive) return;   // a standby tab never boots the game (see TabLock)
+      TabLock.start();   // the newest tab owns the save; older tabs go to standby (see 05h)
       await initWasmKernel();
       PhysicsArena.init();
       buildTextures();

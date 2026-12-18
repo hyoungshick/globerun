@@ -10,15 +10,41 @@
     // =========================================================================
 
     // -------------------------------------------------------------------------
-    // One playing tab per device. The tab opened last owns the save; an older
-    // tab stops its game loop, sound and every save (local and cloud) and shows
-    // a notice. "Play here" reloads it, which makes it the newest tab again, so
-    // a tab never resumes from memory that another tab has moved past.
+    // One playing tab per device. The tab opened last owns the save. An older
+    // tab does not keep running the game in the background: it reloads itself
+    // as a standby page that never boots the game, so no timer, sound,
+    // recorder, item or save of the old tab can outlive the hand-over. The
+    // standby request is a one-shot flag in this tab's sessionStorage (same
+    // URL, so it also works offline from the service worker cache); it is
+    // consumed at once, so a later reload or a restored tab plays normally.
+    // The standby page shows a notice; "Play here" reloads it as the owner.
     // Started from bootstrap(); before that (and in tests) the tab counts as owner.
     // -------------------------------------------------------------------------
     const TabLock = {
-      KEY: 'globerun_tab_owner',
+      KEY: 'globerun_tab_owner', STANDBY_FLAG: 'globerun_tab_standby',
       id: null, inactive: false, _raw: null,
+
+      // Read and consume the one-shot standby request left by deactivate().
+      standby() {
+        try {
+          if (typeof sessionStorage === 'undefined' || sessionStorage.getItem(this.STANDBY_FLAG) !== '1') return false;
+          sessionStorage.removeItem(this.STANDBY_FLAG);
+          return true;
+        } catch (e) { return false; }
+      },
+      // The standby page: every game-data write is refused, nothing else starts.
+      enterStandby() {
+        this.inactive = true;
+        try { this._install(localStorage); } catch (e) {}
+        const show = () => { try { this._notice(); } catch (e) {} };
+        if (typeof document !== 'undefined' && document.body) show();
+        else if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded', show, { once: true });
+      },
+      // The standby page runs before the game's state exists, so read the language directly.
+      _en() {
+        try { return app.lang === 'en'; } catch (e) {}
+        try { return localStorage.getItem('globerun_lang_v6') === 'en'; } catch (e) { return false; }   // same default as the game (Korean)
+      },
 
       _read() {
         try {
@@ -85,12 +111,16 @@
         quiet(() => ItemRoulette.reset());
         quiet(() => WinClips.stop());
         quiet(() => this._notice());
+        // Leave the game entirely: whatever the old page still had scheduled dies with it.
+        // Without sessionStorage the reload would boot and take the save back, so stay put then.
+        quiet(() => { sessionStorage.setItem(this.STANDBY_FLAG, '1'); location.reload(); });
       },
       takeOver() { try { location.reload(); } catch (e) {} },
 
       _notice() {
         if (typeof document === 'undefined' || !document.createElement || !document.body) return;
-        const en = typeof app !== 'undefined' && app.lang === 'en';
+        if (document.getElementById && document.getElementById('tabLockNotice')) return;
+        const en = this._en();
         const el = document.createElement('div');
         el.id = 'tabLockNotice';
         el.setAttribute && el.setAttribute('role', 'alertdialog');
@@ -153,11 +183,8 @@
       }
     };
 
-    if (typeof HQVoice !== 'undefined') TourScope.onRunReset(all => {
-      if (all || HQVoice._scope !== 'tour') HQVoice.stop();
-    });
-    if (typeof SoundStudio !== 'undefined' && SoundStudio.stopRunVoice) TourScope.onRunReset(all => SoundStudio.stopRunVoice(all));
-    if (typeof ItemRoulette !== 'undefined') TourScope.onRunReset(() => ItemRoulette.reset());
+    // A tab opened as a standby page shuts every write before any module runs.
+    if (TabLock.standby()) TabLock.enterStandby();
 
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',

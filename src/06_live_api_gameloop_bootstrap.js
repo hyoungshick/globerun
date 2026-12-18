@@ -183,6 +183,32 @@
         : '🌏 다른 기기에서 새 세계 일주를 시작해서 이번 판은 기록되지 않았어요.'), 600);
     }
 
+    // ---------------------------------------------------------------------------------------
+    // RUN LIFECYCLE. What lives for one run is released here, at every run boundary
+    // (TourScope.newRun: dive, retry, flight to the next city, back to the globe) and at every
+    // new tour (TourScope.newTour). One-tour state is reset in resetProgressForNewGame below.
+    // Every module with reset/stop/cancel/cleanup/abort/clear/hide methods must be classified:
+    // here, in resetProgressForNewGame, or as releasing itself (with the reason) in the audit
+    // test in tools/qa/save_and_controls.cjs, which fails for an unclassified module.
+    // ---------------------------------------------------------------------------------------
+    const RUN_RELEASES = [
+      ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
+      ['SoundStudio', (all) => SoundStudio.stopRunVoice(all)],
+      ['ItemRoulette', () => ItemRoulette.reset()],
+      ['GrandPrix', () => GrandPrix._stopFlyVoice()],
+      ['TimeUpFX', () => TimeUpFX.cancel()],
+      ['RamCombo', () => RamCombo.reset()],
+      ['ChaseCallouts', () => ChaseCallouts.reset()],
+      ['WaterAlert', () => WaterAlert.reset()],
+      ['WaterSplashFX', () => WaterSplashFX.clear()],
+      ['RearMirror', () => RearMirror.hide()],
+      ['CityEvents', () => CityEvents.reset()]
+    ];
+    RUN_RELEASES.forEach(([name, release]) => TourScope.onRunReset((all) => {
+      // A module missing from this build (or from a test harness) is skipped; any other error is reported.
+      try { release(all); } catch (e) { if (!(e instanceof ReferenceError && String(e.message).includes(name))) console.warn('[RunLifecycle] ' + name, e); }
+    }));
+
     function resetProgressForNewGame(remoteTourId) {
       // A local reset must advance even when the clock moved backwards. When
       // adopting a cloud reset use its exact ID without publishing a transient one.
@@ -4548,7 +4574,8 @@
     };
 
     async function bootstrap() {
-      TabLock.start();   // the newest tab owns the save; older tabs stop (see 05h)
+      if (TabLock.inactive) return;   // a standby tab never boots the game (see TabLock)
+      TabLock.start();   // the newest tab owns the save; older tabs go to standby (see 05h)
       await initWasmKernel();
       PhysicsArena.init();
       buildTextures();
