@@ -24,6 +24,7 @@ function device(store, local = new Map()) {
     Trophies: {load: noop, merge: noop, got: {}}, TourStory: {reset: noop}, WinClips: {clear: noop},
     syncWorldTourProgressUI: noop, renderCityChips: noop, refreshLobbyBestLabel: noop,
     GLOBE_CITIES: Array.from({length: 15}, (_, i) => ({id: 'city-' + i, boss: {}})), BONUS_CITY: {id: 'escape-city'}, FINAL_CITY: {id: 'final-city', isFinal: true}, MOUNTS: {car: {radius: 1.25}},
+    BonusRunner: {active:null}, // no live bonus scene in this isolated save/menu device
     RenderFX: {liveScene: () => ({})}, PhysicsArena: {vx: 0, vz: 0}, MountSkills: {}, lastFrameMs: 0,
     openOptionsModal() { context.app.paused = true; },
     returnToEarthGlobe() { context.app.mode = 'globe'; context.app.leftRun = (context.app.leftRun || 0) + 1; },
@@ -1987,6 +1988,7 @@ test('only DrivingInput writes held input', () => {
     code = cut(code, 'const DrivingInput = {', '\n    };');
     const m = code.match(/app\.(keys|touch)(\.[a-z]+|\[[a-z]+\])\s*=[^=]/);
     assert.ok(!m, `${name}: '${m && m[0]}' writes held input directly. Route the event through DrivingInput (keyDown, gasDown, steerSet, actionDown and their releases) or ask it to release (reset / releaseThrottle).`);
+    assert.doesNotMatch(code, /PhysicsArena\.handleSpace(?:Up|Down)\(/, name + ': route action effects through DrivingInput');
   }
 });
 
@@ -2007,8 +2009,9 @@ test('code outside TabLock asks TabLock.check() instead of reading a cached flag
 test('no new press is accepted while paused, with lost graphics or in a tab that lost the game', () => {
   const code = src('06_live_api_gameloop_bootstrap');
   const di = code.slice(code.indexOf('const DrivingInput = {'), code.indexOf('\n    };', code.indexOf('const DrivingInput = {')));
-  for (const fn of ['keyDown', 'gasDown', 'steerSet'])
+  for (const fn of ['keyDown', 'gasDown', 'steerSet', 'actionDown'])
     assert.match(di, new RegExp(fn + '\\([^)]*\\) \\{\\s*if \\(!this\\.acceptsPress\\(\\)\\) return false;'), fn + ' must check acceptsPress first');
+  assert.match(di, /_finishAction\(intentional\) \{\s*if \(intentional && this\.acceptsPress\(\)\) PhysicsArena\.handleSpaceUp\(\);/);
   assert.match(di, /acceptsPress\(\) \{ return typeof Gate === 'undefined' \|\| Gate\.press\(\); \}/);
 });
 
@@ -2039,5 +2042,35 @@ test('admission conditions are checked only in Gate', () => {
     for (const a of allowed) { const i = code.indexOf(a); if (i >= 0) code = code.slice(0, i) + code.slice(code.indexOf('});', i)); }
     const m = code.match(/GfxTrouble\.lost|TabLock\.check\(\)|document\.hidden|document\.visibilityState/);
     assert.ok(!m, `${name}: '${m && m[0]}' re-checks an admission condition. Ask Gate (Gate.frame/press/callback/write or one of its conditions).`);
+  }
+});
+
+// Every window/document-level PRESS listener (keydown, pointerdown, click, touchstart, mousedown)
+// is admitted by Gate: either the one central key handler, whose first line asks Gate.interact(),
+// or a function created by Gate.onInput. Releases (keyup, pointerup, pointercancel) are not listed:
+// they must always run so held state is cleared. A new skip/confirm listener anywhere fails here
+// until it is bound through Gate.onInput, so no cinematic, picker or menu can be driven from a
+// background, graphics-lost, stale-scene or non-owner tab.
+test('every window-level press listener is admitted by Gate', () => {
+  const dir = path.resolve(__dirname, '../../src');
+  const press = /(?:window|document)\.addEventListener\('(keydown|pointerdown|click|touchstart|mousedown)',\s*([^;\n]+)/g;
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    const code = src(name.slice(0, -3));
+    for (const match of code.matchAll(press)) {
+      const [, type, listener] = match;
+      if (/^\((e|ev|event)?\) => \{/.test(listener)) {
+        // An inline handler must ask Gate before anything else.
+        const body = code.slice(match.index, match.index + 400);
+        assert.match(body, /=> \{\s*if \(typeof Gate !== 'undefined' && !Gate\.interact\(\)\) return;/, `${name}: inline ${type} listener must start with the Gate.interact() check`);
+        continue;
+      }
+      const id = listener.match(/^((?:this\.)?[A-Za-z_$][\w$]*)\)/)?.[1];
+      assert.ok(id, `${name}: bind the ${type} listener through Gate.onInput`);
+      const escaped = id.replace('.', '\\.');
+      const definitions = [...code.slice(0, match.index).matchAll(new RegExp('^\\s*(?:this\\._?\\w+ = )?' + (id.startsWith('this.') ? '' : '(?:const\\s+)?') + escaped + '\\s*=\\s*([^;\\n]+)', 'gm'))]
+        .filter(m => !/^null\b/.test(m[1]));
+      assert.ok(definitions.length, `${name}: missing definition of the ${type} listener ${id}`);
+      assert.match(definitions.at(-1)[1], /^Gate\.onInput\(/, `${name}: the ${type} listener ${id} must be created with Gate.onInput`);
+    }
   }
 });

@@ -783,8 +783,8 @@
     const DrivingInput = {
       held: new Set(), pointers: new Map(),
       gas: new Set(), jump: new Set(), globePointerId: null,
-      // The one admission rule for a new press, whatever the device: not while paused, not while
-      // the graphics are lost, not in a tab that no longer owns the game. Releases are always taken.
+      // All gameplay effects (including dash on release) require Gate.press.
+      // Releases always clear held state, but an inadmissible release is a cancellation.
       acceptsPress() { return typeof Gate === 'undefined' || Gate.press(); },   // (no Gate: an isolated test harness)
 
       // ---- Every press and release goes through these; event handlers only translate events. ----
@@ -831,32 +831,38 @@
       },
       // Jump / dash: SPACE and the action button are one control. source is 'key' or a pointer id.
       actionDown(source) {
+        if (!this.acceptsPress()) return false;
         if (source === 'key') {
-          if (app.keys.space) return;
+          if (app.keys.space) return true;
           if (!app.touch.action) PhysicsArena.handleSpaceDown();
           app.keys.space = true;
-          return;
+          return true;
         }
+        SoundStudio.unlock();
         this.jump.add(source);
-        if (app.touch.action) return;
+        if (app.touch.action) return true;
         app.touch.action = true;
         const b = document.getElementById('mJumpBtn'); if (b) b.classList.add('pressed');
         if (!app.keys.space) PhysicsArena.handleSpaceDown();
+        return true;
+      },
+      _finishAction(intentional) {
+        if (intentional && this.acceptsPress()) PhysicsArena.handleSpaceUp();
+        else this.cancelAction();
       },
       // intentional: a real release (key up, pointer up), which may complete the double-tap dash.
       actionUp(source, intentional) {
         if (source === 'key') {
           if (!app.keys.space) return;
           app.keys.space = false;
-          if (!app.touch.action) PhysicsArena.handleSpaceUp();
+          if (!app.touch.action) this._finishAction(intentional);
           return;
         }
         if (!this.jump.delete(source) || this.jump.size) return;
         app.touch.action = false;
         const b = document.getElementById('mJumpBtn'); if (b) b.classList.remove('pressed');
         if (app.keys.space) return;
-        if (intentional) PhysicsArena.handleSpaceUp();
-        else this.cancelAction();
+        this._finishAction(intentional);
       },
       releaseGlobe() {
         this.globePointerId = null;
@@ -953,6 +959,7 @@
     // Escape and native Back close the same foreground UI. Only an unobstructed
     // globe should ever reach the native double-Back-to-quit handler.
     function handleGameBack(keyboard = false) {
+      if (typeof Gate !== 'undefined' && !Gate.interact()) return true;   // consume rejected Back without resuming or exiting
       const visible = id => {
         const el = document.getElementById(id);
         return el && !el.classList.contains('hidden');
@@ -4813,6 +4820,7 @@
       const mouseNDC = new THREE.Vector2();
       // Keep the drag origin and pin selection tied to the same finger.
       container.addEventListener('pointerdown', (e) => {
+        if (!DrivingInput.acceptsPress()) return;
         SoundStudio.unlock();
         if (app.mode === 'bossIntro') { finishBossIntroAndStartChase(); return; }
         if (app.mode !== 'globe' || app.draggingGlobe) return;
@@ -4823,6 +4831,7 @@
       });
       window.addEventListener('pointermove', (e) => {
         if (!app.draggingGlobe || e.pointerId !== DrivingInput.globePointerId || app.mode !== 'globe') return;
+        if (!DrivingInput.acceptsPress()) { DrivingInput.releaseGlobe(); return; }
         const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
         for (const ev of evs) {
           const dx = ev.clientX - app.lastPtrX, dy = ev.clientY - app.lastPtrY;
@@ -4837,6 +4846,7 @@
       window.addEventListener('pointerup', (e) => {
         if (!app.draggingGlobe || e.pointerId !== DrivingInput.globePointerId) return;
         DrivingInput.releaseGlobe();
+        if (!DrivingInput.acceptsPress()) return;
         if (app.mode === 'globe' && !app.dragMoved) {
           const rect = container.getBoundingClientRect();
           mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -5036,7 +5046,7 @@
       });
       window.addEventListener('pagehide', () => DrivingInput.reset());
       window.addEventListener('keydown', (e) => {
-        if (typeof Gate !== 'undefined' && !Gate.graphics()) return;
+        if (typeof Gate !== 'undefined' && !Gate.interact()) return;
         if (document.activeElement && document.activeElement.tagName === 'INPUT') {
           return;
         }
@@ -5122,10 +5132,8 @@
         // One button: tap = jump, double-tap and hold = dash (same as SPACE on a keyboard).
         jumpBtn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          if (!DrivingInput.acceptsPress()) return;
-          SoundStudio.unlock();
+          if (!DrivingInput.actionDown(e.pointerId)) return;
           try { jumpBtn.setPointerCapture(e.pointerId); } catch (err) {}
-          DrivingInput.actionDown(e.pointerId);
         });
         // Only an intentional release can trigger the quick double-tap dash.
         const end = (e) => DrivingInput.actionUp(e.pointerId, e.type === 'pointerup');

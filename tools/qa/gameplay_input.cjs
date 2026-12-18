@@ -2571,28 +2571,213 @@ test('stale pending city build cannot tick old world, but fresh lobby may tick',
 
 // GATE matrix: each admission condition stops exactly the entries it should.
 test('each admission condition stops exactly the entries that need it', () => {
-  const d = setup();
-  const entries = () => d.run('({frame: Gate.frame(), press: Gate.press(), callback: Gate.callback(), write: Gate.write()})');
+  const entries = ['frame','interact','press','callback','write'];
   const cases = [
-    // condition off                      frame  press  callback write
-    ['none',        '',                                                            [true,  true,  true,  true ]],
-    ['paused',      'app.paused = true',                                           [true,  false, true,  true ]],
-    ['graphics',    'GfxTrouble.lost = true',                                      [false, false, true,  true ]],
-    ['hidden',      "document.hidden = true",                                      [false, false, true,  true ]],
-    ['app behind',  'Gate.nativeActive = false',                                   [false, false, true,  true ]],
-    ['not owner',   "TabLock.start(); localStorage.setItem('globerun_tab_owner', 'other')", [false, false, false, false]],
+    // condition off                       frame interact press callback write
+    ['none',        '',                    [true,true,true,true,true]],
+    ['paused',      'app.paused = true',   [true,true,false,true,true]],
+    ['graphics',    'GfxTrouble.lost = true', [false,false,false,true,true]],
+    ['hidden',      'document.hidden = true', [false,false,false,true,true]],
+    ['app behind',  'Gate.nativeActive = false', [false,false,false,true,true]],
+    ['not owner',   "TabLock.start(); localStorage.setItem('globerun_tab_owner', 'other')", [false,false,false,false,false]],
+    ['old scene',   "app.mode='driving';app.runTour=currentTourId();returnFromOldTour=()=>{app.sentBack=true;app.mode='globe';};CloudSave.newGameAt=currentTourId()+1000", [false,false,false,true,true]]
   ];
-  for (const [name, off, expected] of cases) {
-    const g = setup();
-    g.run("app.mode = 'globe'; app.paused = false; " + off);
-    const got = g.run('[Gate.frame(), Gate.press(), Gate.callback(), Gate.write()]');
-    assert.deepEqual([...got], expected, name);
+  for(const [name,off,expected] of cases) {
+    // Admission of a stale frame/press cleans up the scene. Use a fresh device
+    // for each entry so the first check cannot hide a missing gate in another.
+    const got=entries.map(entry=>{
+      const g=setup();
+      g.run("app.mode='globe';app.paused=false;"+off);
+      const result=g.run('Gate.'+entry+'()');
+      if(name==='old scene' && ['frame','interact','press'].includes(entry)) assert.equal(g.app.sentBack,true,entry);
+      return result;
+    });
+    assert.deepEqual(got,expected,name);
   }
-  // A scene from an older tour is not admitted as a frame (it is sent back), but presses are.
-  const old = setup();
-  old.run("app.mode = 'driving'; app.runTour = currentTourId(); app.paused = false; returnFromOldTour = () => { app.sentBack = true; app.mode = 'globe'; }");
-  old.run("localStorage.setItem('globerun_newgame_at', String(currentTourId() + 1000)); CloudSave.newGameAt = currentTourId() + 1000");
-  assert.equal(old.run('Gate.frame()'), false);
-  assert.equal(old.app.sentBack, true);
-  assert.equal(entries === undefined, false);
+});
+
+// Intentional action releases can spend a dash. A release must still clear
+// ownership even if the frame/press gate closed before its notification.
+for (const source of ['keyboard','touch','mixed']) {
+  for (const blocker of ['none','hidden','native','graphics','takeover']) {
+    test('action release respects admission: '+source+' / '+blocker, () => {
+      const local=new Map(), d=setup(local);
+      d.run(`
+        TabLock.start(); app.mode='driving'; app.runTour=currentTourId();
+        app.paused=false; app.spawnedDashes=0;
+        PhysicsArena.handleSpaceDown=silent;
+        PhysicsArena.activateDashSurge=()=>{app.spawnedDashes++;};
+      `);
+      if(source!=='touch') d.window.fire('keydown',{code:'Space'});
+      if(source!=='keyboard') d.jump('down',7);
+      d.run('PhysicsArena.secondPressArmed=true');
+      // No focus/storage/context-loss notification has been delivered yet.
+      if(blocker==='hidden') d.run('document.hidden=true');
+      if(blocker==='native') d.run('Gate.nativeActive=false');
+      if(blocker==='graphics') d.run('GfxTrouble.lost=true');
+      if(blocker==='takeover') { const b=setup(local); b.run('TabLock.start()'); }
+      if(source!=='touch') d.window.fire('keyup',{code:'Space'});
+      if(source!=='keyboard') d.jump('up',7);
+      assert.equal(d.app.spawnedDashes,blocker==='none'?1:0);
+      assert.equal(!!d.app.keys.space,false);
+      assert.equal(!!d.app.touch.action,false);
+      assert.equal(d.run('PhysicsArena.secondPressArmed'),false);
+      assert.equal(d.run('DrivingInput.jump.size'),0);
+    });
+  }
+}
+
+// Presses can immediately jump, dash or skip a cutscene before the next RAF.
+// The cloud reset's cleanup timer is still queued in this fixture.
+for(const incoming of [99,100,200]) {
+  for(const source of ['key','touch','gas','steer']) {
+    test('gameplay press belongs to current scene: '+source+' / '+incoming, () => {
+      const d=setup(new Map([['globerun_newgame_at','100']]));
+      runClock(d);
+      d.run(`
+        app.mode='driving'; app.phase='chase'; app.runTour=currentTourId();
+        app.activeCity=GLOBE_CITIES[0]; app.paused=false;
+        app.actionCount=0; PhysicsArena.handleSpaceDown=()=>app.actionCount++;
+        returnToEarthGlobe=()=>{DrivingInput.reset();app.mode='globe';};
+        CloudSave._merge({newGameAt:${incoming}});
+      `);
+      if(source==='key') d.window.fire('keydown',{code:'Space'});
+      if(source==='touch') d.jump('down',8);
+      if(source==='gas') d.run('DrivingInput.gasDown(8)');
+      if(source==='steer') d.run("DrivingInput.steerSet(8,'left',true)");
+      const accepted=source==='gas'?d.app.touch.up:source==='steer'?d.app.touch.left:d.app.actionCount===1;
+      assert.equal(!!accepted,incoming<=100);
+      if(incoming>100) assert.equal(d.app.mode,'globe');
+    });
+  }
+}
+
+for(const source of ['esc','back']) {
+  for(const blocker of ['none','hidden','native','graphics','takeover']) {
+    test('menu resume requires foreground ownership: '+source+' / '+blocker, () => {
+      const local=new Map(), d=setup(local);
+      d.run("TabLock.start();app.mode='driving';app.runTour=currentTourId();openOptionsModal()");
+      if(blocker==='hidden') d.run('document.hidden=true');
+      if(blocker==='native') d.run('Gate.nativeActive=false');
+      if(blocker==='graphics') d.run('GfxTrouble.lost=true');
+      if(blocker==='takeover') { const b=setup(local); b.run('TabLock.start()'); }
+      d[source]();
+      assert.equal(d.app.paused,blocker!=='none');
+      assert.equal(d.get('optionsModal').classList.contains('hidden'),blocker==='none');
+    });
+  }
+}
+
+for(const blocker of ['none','hidden','native','graphics','takeover']) {
+  test('difficulty key cannot begin a game outside admission: '+blocker, () => {
+    const local=new Map(), d=setup(local);
+    d.run("TabLock.start();app.mode='globe';app.starts=0;GameMode.ask(()=>app.starts++)");
+    if(blocker==='hidden') d.run('document.hidden=true');
+    if(blocker==='native') d.run('Gate.nativeActive=false');
+    if(blocker==='graphics') d.run('GfxTrouble.lost=true');
+    if(blocker==='takeover') { const b=setup(local); b.run('TabLock.start()'); }
+    d.window.fire('keydown',{code:'Enter',key:'Enter'});
+    assert.equal(d.app.starts,blocker==='none'?1:0);
+  });
+}
+for(const event of ['keydown','pointerdown']) {
+  test('Grand Prix intro cannot be skipped by an input from a hidden page: '+event, () => {
+    const d=grandPrixIntro();
+    d.run('document.hidden=true');
+    d.window.fire(event,{code:'Space',key:' '});
+    assert.equal(d.app.banners,0);
+    assert.equal(d.app.mode,'gpIntro');
+    d.run('document.hidden=false');
+    d.window.fire(event,{code:'Space',key:' '});
+    assert.equal(d.app.banners,1);
+  });
+  test('final duel break cannot be skipped by an input from a hidden page: '+event, () => {
+    const d=terminalFrame();
+    d.run(`
+      FinalDuel.b=world.boss; FinalDuel.breakHit={ux:1,uz:0};
+      FinalDuel._clearHazards=FinalDuel._legRest=FinalDuel._hud=silent;
+      FinalDuel._beginBreak(); FinalDuel.so.t=2; document.hidden=true;
+      var originalBreakStart=FinalDuel.so.t0;
+    `);
+    d.window.fire(event,{code:'Space',key:' '});
+    assert.equal(d.run('FinalDuel.so.t0'),d.run('originalBreakStart'));
+    d.run('document.hidden=false');
+    d.window.fire(event,{code:'Space',key:' '});
+    assert.notEqual(d.run('FinalDuel.so.t0'),d.run('originalBreakStart'));
+  });
+  test('title cannot be started by an input from a hidden page: '+event, () => {
+    const d=setup();
+    d.run("app.mode='globe';TitleIntro.begin();document.hidden=true");
+    if(event==='pointerdown')d.get('titleIntro').fire(event);
+    else d.window.fire(event,{code:'Enter',key:'Enter'});
+    assert.equal(d.run('TitleIntro.stage'),0);
+    d.run('document.hidden=false');
+    if(event==='pointerdown')d.get('titleIntro').fire(event);
+    else d.window.fire(event,{code:'Enter',key:'Enter'});
+    assert.equal(d.run('TitleIntro.stage'),1);
+  });
+}
+
+test('story skip cannot mark progress or continue a stage from a hidden page', () => {
+  const d=setup();
+  d.run("app.mode='globe';app.storyStarts=0; Story.play('opening',()=>app.storyStarts++);document.hidden=true");
+  d.get('storyPlayer').querySelector('.sp-skip').fire('click',{stopPropagation(){}});
+  assert.equal(d.app.storyStarts,0);
+  assert.equal(d.run("Story.seen('opening')"),false);
+  d.run('document.hidden=false');
+  d.get('storyPlayer').querySelector('.sp-skip').fire('click',{stopPropagation(){}});
+  assert.equal(d.app.storyStarts,1);
+  assert.equal(d.run("Story.seen('opening')"),true);
+});
+
+// Exercise the actual listener registration from the two 3D ceremonies,
+// isolating only their scene construction (canvas/GL resources).
+for(const event of ['keydown','pointerdown']) {
+  test('Grand Prix podium skip uses shared admission: '+event,()=>{
+    const d=setup();
+    d.run(`
+      app.runTour=currentTourId(); app.podiumEnds=0;
+      GrandPrix._pod={t:1}; GrandPrix._endCeremony=()=>app.podiumEnds++;
+      (function(){
+        ${section("app.mode = 'gpPodium';\n        const skip", '\n      },')}
+      }).call(GrandPrix);
+      document.hidden=true;
+    `);
+    d.window.fire(event,{code:'Space',key:' '}); assert.equal(d.app.podiumEnds,0);
+    d.run('document.hidden=false');
+    d.window.fire(event,{code:'Space',key:' '}); assert.equal(d.app.podiumEnds,1);
+  });
+  test('final duel standoff skip uses shared admission: '+event,()=>{
+    const d=setup();
+    d.run(`
+      app.mode='duelStandoff';app.runTour=currentTourId();
+      FinalDuel.so={t:2,t0:performance.now()};
+      (function(){
+        const cap=document.createElement('div');
+        ${section("cap.className = ''; cap.innerHTML = '';", '        return true;')}
+      }).call(FinalDuel);
+      var standoffStart=FinalDuel.so.t0;document.hidden=true;
+    `);
+    d.window.fire(event,{code:'Space',key:' '});assert.equal(d.run('FinalDuel.so.t0'),d.run('standoffStart'));
+    d.run('document.hidden=false');
+    d.window.fire(event,{code:'Space',key:' '});assert.notEqual(d.run('FinalDuel.so.t0'),d.run('standoffStart'));
+  });
+}
+test('difficulty START click cannot start a game from a hidden page',()=>{
+  const d=setup();
+  d.run("app.mode='globe';app.starts=0;GameMode.ask(()=>app.starts++);document.hidden=true");
+  d.get('modeModal').querySelector('[data-gm-go]').click();
+  assert.equal(d.app.starts,0);
+  d.run('document.hidden=false');
+  d.get('modeModal').querySelector('[data-gm-go]').click();
+  assert.equal(d.app.starts,1);
+});
+test('story tap cannot advance a hidden story but a visible tap can',()=>{
+  const d=setup();
+  d.run("app.mode='globe';Story.play('opening',silent);document.hidden=true");
+  d.get('storyPlayer').fire('click',{target:{closest:()=>null}});
+  assert.equal(d.run('Story.idx'),0);
+  d.run('document.hidden=false');
+  d.get('storyPlayer').fire('click',{target:{closest:()=>null}});
+  assert.equal(d.run('Story.idx'),1);
 });
