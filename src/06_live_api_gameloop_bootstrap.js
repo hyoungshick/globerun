@@ -201,9 +201,9 @@
       GameMode.dismissPicker();
       if (typeof FreezeCine !== 'undefined') FreezeCine.cancel();
       GameMode.newGame();
-      // Cloud adoption resets the tour in place rather than reloading the page.
-      // A loss streak belongs to the old tour, just like its conquered cities.
-      if (typeof RetryCushion !== 'undefined') RetryCushion.streak = {};
+      // Cloud adoption resets the tour in place rather than reloading the page: void every
+      // timer and callback of the old tour and clear its one-tour state (TourScope.onReset).
+      TourScope.newTour();
       Journey.reset(); TourStory.reset(); WinClips.clear(); Story.reset();
       const resume = document.getElementById('endingResume');
       if (resume) resume.classList.add('hidden');
@@ -1895,6 +1895,7 @@
     }
 
     async function loadAndDiveIntoCity() {
+      TourScope.newRun();
       Journey.flushPending();
       app.runTour = currentTourId();   // the tour this run belongs to (BUG-20)
       if (app.activeCity && app.activeCity.forceWeather) syncLiveCityWeatherAndTime(app.activeCity, true);
@@ -2013,11 +2014,12 @@
     }
 
     function returnToEarthGlobe() {
+      if (typeof TourScope !== 'undefined') TourScope.newRun();
       Journey.flushPending();
       FinalDuel.cleanup();
       CityEvents.reset();
       const radioTour = currentTourId();
-      setTimeout(() => { if (radioTour === currentTourId()) TourStory.onGlobe(); }, 1400);
+      TourScope.later(() => { if (radioTour === currentTourId()) TourStory.onGlobe(); }, 1400);
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();

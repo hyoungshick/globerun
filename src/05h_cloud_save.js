@@ -103,6 +103,45 @@
       }
     };
 
+    // -------------------------------------------------------------------------
+    // Work that finishes later (a timer, a load, a decoded sound, a server reply)
+    // belongs to the tour and the run it was started in. TourScope hands out a
+    // ticket when the work starts. A new run voids the run tickets and cancels
+    // the run timers; a new tour voids everything and also runs the resets that
+    // modules registered for state that lives for one tour only (onReset).
+    // In anything that touches a run or a tour, use TourScope.later instead of a
+    // bare setTimeout and TourScope.bind for a promise callback, so a late
+    // callback can never act on a newer tour or run.
+    // -------------------------------------------------------------------------
+    const TourScope = {
+      tour: 0, run: 0, _timers: new Map(), _resets: [],
+      _tourId() { return typeof currentTourId === 'function' ? currentTourId() : 0; },
+      ticket(scope = 'tour') { return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() }; },
+      valid(t) {
+        return !!t && t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
+          && !(typeof TabLock !== 'undefined' && TabLock.inactive);
+      },
+      later(fn, ms, scope = 'tour') {
+        const t = this.ticket(scope);
+        const h = setTimeout(() => { this._timers.delete(h); if (this.valid(t)) fn(); }, ms);
+        this._timers.set(h, scope);
+        return h;
+      },
+      cancel(h) { if (h) { clearTimeout(h); this._timers.delete(h); } },
+      bind(fn, scope = 'tour') { const t = this.ticket(scope); return (...args) => (this.valid(t) ? fn(...args) : undefined); },
+      onReset(fn) { this._resets.push(fn); },
+      _cancel(all) {
+        for (const [h, scope] of this._timers) if (all || scope === 'run') { clearTimeout(h); this._timers.delete(h); }
+      },
+      // A run is started or left (dive, retry, flight on, back to the globe).
+      newRun() { this.run++; this._cancel(false); },
+      // A new tour replaces this one (New Game, New Tour+, or a newer tour adopted from the cloud).
+      newTour() {
+        this.tour++; this.run++; this._cancel(true);
+        this._resets.forEach((fn) => { try { fn(); } catch (e) { console.warn('[TourScope] reset failed', e); } });
+      }
+    };
+
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
       fb: null, user: null, ready: false, state: 'off', seq: 0, savedSeq: 0, pending: false, dueT: 0, writing: false, lastErr: '',

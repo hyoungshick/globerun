@@ -17063,11 +17063,12 @@
       begin(fromCity, toCity) {
         if (staleRun()) { abandonStaleRun(); return; }
         if (!refreshStoredTourProgress() || !Parts.refreshLocal()) return;
+        TourScope.newRun();   // the result screen's run is over: its pending lines must not play over the flight
         const d = I18N[app.lang] || I18N.ko;
         this.from = fromCity; this.to = toCity;
         this.active = true;
         const storyLine = TourStory.onFlight();   // Echo or the Titan over the flight, when a line is waiting
-        if (!storyLine) setTimeout(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600);
+        if (!storyLine) TourScope.later(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600, 'run');
         this.t = 0; this.built = false; this.loadFailed = false; this.abortTo = null;
         const a = latLonToSphereVec3(fromCity.lat, fromCity.lon, 1), b = latLonToSphereVec3(toCity.lat, toCity.lon, 1);
         const ang = a.angleTo(b);
@@ -17701,7 +17702,7 @@
         this.phase = app.phase = 'intro';
         this.t = 0;
         enterBossIntroCutscene();
-        setTimeout(() => { if (app.mode === 'bossIntro') HQVoice.say('rampage', { prio: 1, cd: 0 }); }, 1700);
+        TourScope.later(() => { if (app.mode === 'bossIntro') HQVoice.say('rampage', { prio: 1, cd: 0 }); }, 1700, 'run');
       },
 
       // Called from finishBossIntroAndStartChase when the flow is active.
@@ -17731,7 +17732,7 @@
           app.speed = Math.max(app.speed, 18);
           FXPool.addFloatingText(app.lang === 'en' ? '🚀 PERFECT START!' : '🚀 퍼펙트 스타트!', '#fde047');
         }
-        setTimeout(() => { if (app.mode === 'driving' && app.phase === 'chase') SoundStudio.playMaleCommentary('launch', true); }, 1300);
+        TourScope.later(() => { if (app.mode === 'driving' && app.phase === 'chase') SoundStudio.playMaleCommentary('launch', true); }, 1300, 'run');
         ChaseCallouts.reset();
       },
 
@@ -17963,7 +17964,7 @@
         const poster = document.getElementById('resultPosterBox');
         if (poster) poster.classList.add('has-debrief');
         fitResultPoster();
-        setTimeout(() => HQVoice.say(key, { prio: 2, cd: 0, maxDelay: 3000 }), 450);
+        TourScope.later(() => HQVoice.say(key, { prio: 2, cd: 0, maxDelay: 3000 }), 450, 'run');
         return { key, verdict, tone, hpPct };
       }
     };
@@ -18248,7 +18249,7 @@
         this._buildRow();
         this._sync(true);
         document.getElementById('mountPick').classList.remove('hidden');
-        setTimeout(() => { if (this.active) HQVoice.say('arrive_' + app.activeCity.id, { prio: 1, cd: 0, maxDelay: 2500 }); }, 700);
+        TourScope.later(() => { if (this.active) HQVoice.say('arrive_' + app.activeCity.id, { prio: 1, cd: 0, maxDelay: 2500 }); }, 700, 'run');
       },
 
       _buildRow() {
@@ -18352,12 +18353,12 @@
         renderSegmentedBoostBar(app.boostGauge, false);
         if (typeof savePbRecords === 'function') savePbRecords();
         SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
-        if (match) setTimeout(() => {
+        if (match) TourScope.later(() => {
           const msg = app.lang === 'en' ? '★ City match! An extra ❤️ and a head start' : '★ 도시 궁합! 하트 하나 더, 게이지도 미리 채워 줘요';
           // During the free ride the card at the top carries it (floating text would sit under the card).
           const sub = document.body.classList.contains('phase-cruise') && document.querySelector('#cruiseBanner [data-cruise-sub]');
           if (sub) sub.textContent = msg; else FXPool.addFloatingText(msg, '#fde047');
-        }, 600);
+        }, 600, 'run');
         const f = this.onDone; this.onDone = null;
         if (f) f();
       },
@@ -18430,8 +18431,8 @@
         document.getElementById('trainingPanel').classList.remove('hidden');
         this._render();
         HQVoice.prefetch(['tut_welcome', 'tut_gas', 'tut_steer', 'tut_jump', 'tut_dash', 'tut_dash2', 'tut_skill2', 'tut_side', 'tut_solo', 'tut_monster', 'tut_nice', 'tut_done']);
-        setTimeout(() => { if (this.active) HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 }); }, 500);
-        setTimeout(() => { if (this.active && this.step === 0) HQVoice.say(this.name() === 'gas' ? 'tut_gas' : 'tut_steer', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200);
+        TourScope.later(() => { if (this.active) HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 }); }, 500, 'run');
+        TourScope.later(() => { if (this.active && this.step === 0) HQVoice.say(this.name() === 'gas' ? 'tut_gas' : 'tut_steer', { prio: 1, cd: 0, maxDelay: 3000 }); }, 4200, 'run');
         this._enterStep(0, 0);
       },
 
@@ -18516,10 +18517,10 @@
         this._clearProps();
         const name = this.name();
         const key = { gas: 'tut_gas', left: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
-        if (i > 0 && key && !this.round) setTimeout(() => {
+        if (i > 0 && key && !this.round) TourScope.later(() => {
           if (!this.active || this.step !== i) return;
           if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
-        }, 700);
+        }, 700, 'run');
         if (name === 'left' || name === 'right') {
           this.seenL = this.seenR = 0;
           // A row of cones on the side to turn toward.
@@ -18940,6 +18941,45 @@
         const btn = el.querySelector && el.querySelector('#tabLockTakeOver');
         if (btn) btn.addEventListener('click', () => this.takeOver());
         else el.onclick = () => this.takeOver();
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // Work that finishes later (a timer, a load, a decoded sound, a server reply)
+    // belongs to the tour and the run it was started in. TourScope hands out a
+    // ticket when the work starts. A new run voids the run tickets and cancels
+    // the run timers; a new tour voids everything and also runs the resets that
+    // modules registered for state that lives for one tour only (onReset).
+    // In anything that touches a run or a tour, use TourScope.later instead of a
+    // bare setTimeout and TourScope.bind for a promise callback, so a late
+    // callback can never act on a newer tour or run.
+    // -------------------------------------------------------------------------
+    const TourScope = {
+      tour: 0, run: 0, _timers: new Map(), _resets: [],
+      _tourId() { return typeof currentTourId === 'function' ? currentTourId() : 0; },
+      ticket(scope = 'tour') { return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() }; },
+      valid(t) {
+        return !!t && t.tour === this.tour && (t.run == null || t.run === this.run) && t.id === this._tourId()
+          && !(typeof TabLock !== 'undefined' && TabLock.inactive);
+      },
+      later(fn, ms, scope = 'tour') {
+        const t = this.ticket(scope);
+        const h = setTimeout(() => { this._timers.delete(h); if (this.valid(t)) fn(); }, ms);
+        this._timers.set(h, scope);
+        return h;
+      },
+      cancel(h) { if (h) { clearTimeout(h); this._timers.delete(h); } },
+      bind(fn, scope = 'tour') { const t = this.ticket(scope); return (...args) => (this.valid(t) ? fn(...args) : undefined); },
+      onReset(fn) { this._resets.push(fn); },
+      _cancel(all) {
+        for (const [h, scope] of this._timers) if (all || scope === 'run') { clearTimeout(h); this._timers.delete(h); }
+      },
+      // A run is started or left (dive, retry, flight on, back to the globe).
+      newRun() { this.run++; this._cancel(false); },
+      // A new tour replaces this one (New Game, New Tour+, or a newer tour adopted from the cloud).
+      newTour() {
+        this.tour++; this.run++; this._cancel(true);
+        this._resets.forEach((fn) => { try { fn(); } catch (e) { console.warn('[TourScope] reset failed', e); } });
       }
     };
 
@@ -25845,7 +25885,7 @@
     // Retry cushion: each loss in a row on the same stage makes that stage's monster a little
     // gentler (up to three steps). Not announced; it resets when the stage is cleared.
     const RetryCushion = {
-      streak: {},
+      streak: {},   // loss streaks of this tour only: cleared on a new tour (TourScope.onReset below)
       lost(id) { if (id) this.streak[id] = Math.min(3, (this.streak[id] || 0) + 1); },
       won(id) { if (id) delete this.streak[id]; },
       apply(d) {
@@ -25861,6 +25901,7 @@
         });
       }
     };
+    TourScope.onReset(() => { RetryCushion.streak = {}; });
     (function () {
       const base = StageDifficulty.current.bind(StageDifficulty);
       StageDifficulty.current = function () { return RetryCushion.apply(base()); };
@@ -25910,7 +25951,7 @@
         try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {}
       },
       reset() {
-        clearTimeout(this._pending); this._pending = null;
+        TourScope.cancel(this._pending); this._pending = null;
         if (this._typer != null) clearInterval(this._typer);
         clearTimeout(this._hide);
         const el = document.getElementById('radioLine'); if (el) el.classList.remove('on');
@@ -25934,9 +25975,9 @@
       // and never let a callback from the previous tour consume this tour's queue.
       _schedule(delay, canPlay) {
         if (!this._next()) return false;
-        clearTimeout(this._pending);
+        TourScope.cancel(this._pending);
         const tour = currentTourId();
-        this._pending = setTimeout(() => {
+        this._pending = TourScope.later(() => {
           this._pending = null;
           if (!this._sameTour(tour) || !canPlay() || (typeof Story !== 'undefined' && Story.active)) return;
           const n = this._next(); if (n) this._play(n);
@@ -27834,9 +27875,9 @@
       GameMode.dismissPicker();
       if (typeof FreezeCine !== 'undefined') FreezeCine.cancel();
       GameMode.newGame();
-      // Cloud adoption resets the tour in place rather than reloading the page.
-      // A loss streak belongs to the old tour, just like its conquered cities.
-      if (typeof RetryCushion !== 'undefined') RetryCushion.streak = {};
+      // Cloud adoption resets the tour in place rather than reloading the page: void every
+      // timer and callback of the old tour and clear its one-tour state (TourScope.onReset).
+      TourScope.newTour();
       Journey.reset(); TourStory.reset(); WinClips.clear(); Story.reset();
       const resume = document.getElementById('endingResume');
       if (resume) resume.classList.add('hidden');
@@ -29528,6 +29569,7 @@
     }
 
     async function loadAndDiveIntoCity() {
+      TourScope.newRun();
       Journey.flushPending();
       app.runTour = currentTourId();   // the tour this run belongs to (BUG-20)
       if (app.activeCity && app.activeCity.forceWeather) syncLiveCityWeatherAndTime(app.activeCity, true);
@@ -29646,11 +29688,12 @@
     }
 
     function returnToEarthGlobe() {
+      if (typeof TourScope !== 'undefined') TourScope.newRun();
       Journey.flushPending();
       FinalDuel.cleanup();
       CityEvents.reset();
       const radioTour = currentTourId();
-      setTimeout(() => { if (radioTour === currentTourId()) TourStory.onGlobe(); }, 1400);
+      TourScope.later(() => { if (radioTour === currentTourId()) TourStory.onGlobe(); }, 1400);
       StageFlow.abort();
       StageFlow.quickRetry = false;
       TrainingRun.abort();

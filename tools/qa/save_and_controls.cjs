@@ -1790,3 +1790,73 @@ test('automatic flight with no intervening purchase still builds once',async()=>
   d.app.ready();await p;
   assert.equal(d.app.spawned,1);assert.equal(d.app.spawnParts,0);
 });
+
+// ---------------------------------------------------------------------------
+// TourScope: late work belongs to the tour and run it was started in.
+test('TourScope drops run timers on a new run and everything on a new tour', async () => {
+  const d = device({});
+  d.run(`
+    app.fired = [];
+    TourScope.later(() => app.fired.push('run-old'), 5, 'run');
+    TourScope.later(() => app.fired.push('tour-kept'), 5);
+    TourScope.newRun();
+    TourScope.later(() => app.fired.push('run-new'), 5, 'run');
+  `);
+  await new Promise(r => setTimeout(r, 30));
+  assert.deepEqual([...d.app.fired].sort(), ['run-new', 'tour-kept']);
+  d.run(`
+    app.fired = [];
+    TourScope.later(() => app.fired.push('tour-old'), 5);
+    resetProgressForNewGame();
+    TourScope.later(() => app.fired.push('tour-new'), 5);
+  `);
+  await new Promise(r => setTimeout(r, 30));
+  assert.deepEqual([...d.app.fired], ['tour-new']);
+});
+
+test('TourScope.bind ignores a promise callback from an older tour, also one adopted from the cloud', async () => {
+  const d = device({});
+  d.run(`
+    app.got = [];
+    var oldCb = TourScope.bind(v => app.got.push(v));
+    var runCb = TourScope.bind(v => app.got.push('run:' + v), 'run');
+    TourScope.newRun();
+  `);
+  d.run(`runCb(1); oldCb(1)`);
+  d.run(`resetProgressForNewGame(currentTourId() + 1000); oldCb(2)`);
+  assert.deepEqual([...d.app.got], [1]);
+});
+
+test('one-tour state registered with TourScope.onReset is cleared by every new tour', () => {
+  const d = device({});
+  d.run(`app.streak = {seoul: 3}; TourScope.onReset(() => { app.streak = {}; })`);
+  d.run('resetProgressForNewGame()');
+  assert.deepEqual({...d.app.streak}, {});
+  d.run(`app.streak = {tokyo: 2}; resetProgressForNewGame(currentTourId() + 5)`);
+  assert.deepEqual({...d.app.streak}, {});
+});
+
+test('TourScope.cancel stops a timer and forgets it', async () => {
+  const d = device({});
+  d.run(`app.n = 0; var h = TourScope.later(() => app.n++, 5); TourScope.cancel(h)`);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(d.app.n, 0);
+  assert.equal(d.run('TourScope._timers.size'), 0);
+});
+
+// A ratchet: in the run and tour flow code, new delayed work must go through
+// TourScope (later / bind) so it cannot outlive its tour or run. Purely visual
+// timers that exist today are counted here; the counts may go down, never up.
+test('flow code adds no bare setTimeout or .then (use TourScope.later / TourScope.bind)', () => {
+  const limits = {
+    '05f_live_atmosphere_and_transit': [1, 1], '05g_flow_voice_tension': [9, 5], '05i_special_stages': [7, 0],
+    '05n_story_player': [1, 1], '05o_grand_prix': [0, 1], '05q_final_duel': [2, 0], '05r_tour_story': [1, 0],
+    '05zc_campaign': [15, 0], '06_live_api_gameloop_bootstrap': [13, 0]
+  };
+  for (const [file, [timers, thens]] of Object.entries(limits)) {
+    const code = src(file);
+    const t = (code.match(/(?<![.\w])setTimeout\(/g) || []).length, p = (code.match(/\.then\(/g) || []).length;
+    assert.ok(t <= timers, `${file}: ${t} bare setTimeout calls (limit ${timers}). Use TourScope.later(fn, ms, 'run' | 'tour').`);
+    assert.ok(p <= thens, `${file}: ${p} .then calls (limit ${thens}). Wrap the callback in TourScope.bind(fn, 'run' | 'tour').`);
+  }
+});
