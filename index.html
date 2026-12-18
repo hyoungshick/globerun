@@ -27729,6 +27729,9 @@
       GameMode.dismissPicker();
       if (typeof FreezeCine !== 'undefined') FreezeCine.cancel();
       GameMode.newGame();
+      // Cloud adoption resets the tour in place rather than reloading the page.
+      // A loss streak belongs to the old tour, just like its conquered cities.
+      if (typeof RetryCushion !== 'undefined') RetryCushion.streak = {};
       Journey.reset(); TourStory.reset(); WinClips.clear(); Story.reset();
       const resume = document.getElementById('endingResume');
       if (resume) resume.classList.add('hidden');
