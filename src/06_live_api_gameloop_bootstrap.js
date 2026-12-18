@@ -1856,7 +1856,7 @@
 
     function launchDiveIntoCity() {
       if (cityLoadRun) return cityLoadRun;
-      if (!Parts.refreshLocal()) return;
+      if (!refreshStoredTourProgress() || !Parts.refreshLocal()) return;
       const buttons = ['launchOpenWorldBtn', 'lobbyTrainingBtn', 'lobbyDriveBtn'].map(id => document.getElementById(id)).filter(Boolean);
       app.cityLoading = true;
       buttons.forEach(btn => { btn.disabled = true; });
@@ -1899,7 +1899,7 @@
       document.getElementById('optionsModal').classList.add('hidden');
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
       SoundStudio.playUiConfirmSweep();
-      await buildCityOpenWorld(app.activeCity);
+      await buildCityOpenWorld(app.activeCity, () => !staleRun());
       if (staleRun()) return;
 
       document.getElementById('globeLobbyUI').classList.add('hidden');
