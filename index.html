@@ -2851,8 +2851,36 @@
         this._ensureBgmPlaying();
       },
 
+      // Grand prix podium: a short fanfare (podium_win when the player won, podium otherwise)
+      // takes over from the race track for the ceremony and rings out into the result card; the
+      // city track then resumes where it paused. A run boundary ends it (stopRunVoice).
+      playPodiumTheme(win) {
+        if (!this._podiumEl) {
+          const el = this._podiumEl = new Audio();
+          el.preload = 'auto';
+          el.addEventListener('ended', () => { if (this.bgmMode === 'podium') this.switchBgmMode('combat'); });
+        }
+        this._podiumEl.src = './assets/music/' + this._musicFile(win ? 'podium_win.mp3' : 'podium.mp3');
+        this.switchBgmMode('podium');
+      },
+
+      stopPodiumTheme() {
+        if (this.bgmMode === 'podium') this.switchBgmMode('combat');
+      },
+
       _ensureBgmPlaying() {
         const activeOn = (!this.muted && this.bgmOn && !this.silenceBgm);
+        const pod = this._podiumEl;
+        if (this.bgmMode === 'podium') {
+          if (this.audioEl) this.audioEl.pause();
+          if (this.endingAudioEl) this.endingAudioEl.pause();
+          if (pod) {
+            pod.volume = activeOn ? 0.30 : 0;
+            if (activeOn && pod.paused && !pod.ended) pod.play().catch(() => {});
+          }
+          return;
+        }
+        if (pod && !pod.paused) pod.pause();
         if (this.bgmMode === 'ending') {
           if (this.audioEl) this.audioEl.pause();
           if (this.endingAudioEl) {
@@ -2890,6 +2918,7 @@
       // The media-element commentary belongs to a run, just like decoded HQ audio.
       // Release only its own reservation; a newer tour-narrative HQ line may own the bus.
       stopRunVoice(all = false) {
+        this.stopPodiumTheme();
         Object.values(this.voicePlayers).forEach(p => { if (!p.paused) p.pause(); });
         if (this.voiceBusyUntilMs === this._legacyVoiceBusyUntil) this.voiceBusyUntilMs = 0;
         this._legacyVoiceBusyUntil = 0;
@@ -8752,8 +8781,11 @@
         const fr = this.reelFrames[idx];
 
         // Position Player & Boss along recorded highlight trajectory
+        const fromX = playerRoot.position.x, fromZ = playerRoot.position.z;
         playerRoot.position.set(fr.px, fr.py, fr.pz);
         playerRoot.rotation.set(fr.pitch, fr.heading, fr.roll);
+        // An animal mount strides with the replayed motion instead of gliding.
+        if (rawDt > 0) { const g = MountGait.animate(app.mountId, rawDt, Math.hypot(fr.px - fromX, fr.pz - fromZ) / rawDt); playerRoot.position.y += g.bob; playerRoot.rotation.z += g.roll; }
         if (world.boss && world.boss.mesh) {
           world.boss.mesh.position.set(fr.bx, fr.by, fr.bz);
           world.boss.mesh.rotation.y = fr.bYaw;
@@ -9109,6 +9141,7 @@
         this.surfKind = 'asphalt'; this.odomMeters = 0; this.lastJointIdx = 0;
         this.suspDisp = 0; this.suspVertVel = 0; this.wasOnRoad = true; this.wasDriftingPrev = false;
         this.impVx = 0; this.impVz = 0; this.yawSpinVel = 0; this.grind = null;
+        this.wallX = null; this.wallZ = null;
         this.grounded = true;
         this.airJumpsLeft = 0;
         this.barrelRollAngle = 0; this.barrelRollActive = false;
@@ -9132,9 +9165,12 @@
       // A building collider. hw/hd are the world-axis half extents (used for the grid and quick
       // checks). opt.poly is the real footprint ([x0, z0, x1, z1, ...] in world metres); opt.yaw
       // turns a box (opt.lw/opt.ld are then its own half sizes).
+      // opt.exact keeps a small box at its own size (landmark wall boxes); w/d are then the
+      // world-axis extents of the (possibly turned) box.
       registerBuildingBox(cx, cz, w, d, h, opt) {
         const idx = this.buildings.length;
-        const hw = Math.max(2.5, w * 0.5), hd = Math.max(2.5, d * 0.5);
+        const minHalf = opt && opt.exact ? 0.3 : 2.5;
+        const hw = Math.max(minHalf, w * 0.5), hd = Math.max(minHalf, d * 0.5);
         const rec = { cx, cz, hw, hd, h };
         if (opt && opt.poly && opt.poly.length >= 6) rec.poly = opt.poly;
         else if (opt && opt.yaw) { rec.yaw = opt.yaw; rec.lw = opt.lw; rec.ld = opt.ld; rec.cs = Math.cos(opt.yaw); rec.sn = Math.sin(opt.yaw); }
@@ -9149,6 +9185,22 @@
             this.buildingGrid[k].push(idx);
           }
         }
+      },
+
+      // Whether a circle of radius r at (x, z), at height y, touches any building wall.
+      wallAt(x, z, r, y) {
+        const gx = Math.floor(x / 75), gz = Math.floor(z / 75);
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oz = -1; oz <= 1; oz++) {
+            const list = this.buildingGrid[`${gx + ox},${gz + oz}`];
+            if (!list) continue;
+            for (let k = 0; k < list.length; k++) {
+              const b = this.buildings[list[k]];
+              if (y < b.h && this.bldOverlap(b, x, z, r)) return true;
+            }
+          }
+        }
+        return false;
       },
 
       // How far a circle of radius r at (x, z) overlaps building b: { nx, nz, pen } pointing out of
@@ -10353,7 +10405,27 @@
         }
 
         // 4. Building Wall Collision
+        // Swept first: at dash speed a frame moves the mount further than its own radius, so it
+        // could jump over a wall, or land past the middle of a building and be pushed out of its
+        // far side. The path from last frame's resolved spot is walked in steps of half the radius;
+        // at the first step whose centre is inside a wall the mount is put back on the step before,
+        // and the push-out below meets the wall it really reached. Sliding along a wall keeps its
+        // centre a radius away, so it is not held back. A jump much longer than the velocity
+        // explains (a respawn, a cut to a new spot) is a teleport and is not swept.
         const cell = 75;
+        if (this.wallX != null) {
+          const mx = app.px - this.wallX, mz = app.pz - this.wallZ, ml = Math.hypot(mx, mz);
+          const explained = (Math.hypot(this.vx + this.impVx, this.vz + this.impVz) + Math.abs(app.speed)) * dt * 1.5 + 1.5;
+          if (ml > pRad * 0.5 && ml <= explained) {
+            const n = Math.min(64, Math.ceil(ml / (pRad * 0.5)));
+            for (let s = 1; s <= n; s++) {
+              if (this.wallAt(this.wallX + mx * s / n, this.wallZ + mz * s / n, 0.3, app.py)) {
+                app.px = this.wallX + mx * (s - 1) / n; app.pz = this.wallZ + mz * (s - 1) / n;
+                break;
+              }
+            }
+          }
+        }
         const gx = Math.floor(app.px / cell), gz = Math.floor(app.pz / cell);
         for (let ox = -1; ox <= 1; ox++) {
           for (let oz = -1; oz <= 1; oz++) {
@@ -10397,6 +10469,7 @@
             }
           }
         }
+        this.wallX = app.px; this.wallZ = app.pz;
 
         const longAccel = (app.speed - this.prevSpeed) / Math.max(0.008, dt);
         this.prevSpeed = app.speed;
@@ -12933,6 +13006,154 @@
       return true;
     }
 
+    // The parts of a landmark a car can hit, as boxes: every triangle of the model between a car's
+    // knees and its roof (0.6 m to 3 m) is drawn onto a 1.5 m grid in the model's own frame. Gaps
+    // narrower than a car are closed, enclosed courtyards filled, specks up to 3 m across (a lamp
+    // post, a flag pole) dropped, and the cells merged into boxes turned with the model. Returns null when the model
+    // shows nothing at that height or is too large to grid.
+    function landmarkWallBoxes(group, C = 1.5, y0 = 0.6, y1 = 3.0) {
+      const yaw = group.rotation.y;
+      group.rotation.y = 0; group.updateMatrixWorld(true);
+      const ox = group.position.x, oz = group.position.z;
+      const bb = new THREE.Box3().setFromObject(group);
+      const restore = () => { group.rotation.y = yaw; group.updateMatrixWorld(true); };
+      if (bb.isEmpty() || !isFinite(bb.min.x)) { restore(); return null; }
+      const minX = bb.min.x - ox - 2 * C, minZ = bb.min.z - oz - 2 * C;
+      const nx = Math.ceil((bb.max.x - bb.min.x) / C) + 5, nz = Math.ceil((bb.max.z - bb.min.z) / C) + 5;
+      if (nx * nz > 400000) { restore(); return null; }
+      const grid = new Uint8Array(nx * nz);
+      const mark = (x, z) => {
+        const i = Math.floor((x - minX) / C), j = Math.floor((z - minZ) / C);
+        if (i >= 0 && j >= 0 && i < nx && j < nz) grid[j * nx + i] = 1;
+      };
+      const clipY = (pts, lim, keepAbove) => {
+        const out = [];
+        for (let k = 0; k < pts.length; k++) {
+          const a = pts[k], b = pts[(k + 1) % pts.length];
+          const ina = keepAbove ? a.y >= lim : a.y <= lim, inb = keepAbove ? b.y >= lim : b.y <= lim;
+          if (ina) out.push(a);
+          if (ina !== inb) { const t = (lim - a.y) / ((b.y - a.y) || 1e-9); out.push({ x: a.x + (b.x - a.x) * t, y: lim, z: a.z + (b.z - a.z) * t }); }
+        }
+        return out;
+      };
+      const drawPoly = (P) => {
+        for (let k = 0; k < P.length; k++) {
+          const a = P[k], b = P[(k + 1) % P.length], L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / (C * 0.4)));
+          for (let s = 0; s <= n; s++) mark(a.x + (b.x - a.x) * s / n, a.z + (b.z - a.z) * s / n);
+        }
+        if (P.length < 3) return;
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        P.forEach((p) => { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); });
+        if (x1 - x0 < C || z1 - z0 < C) return;
+        for (let x = x0 + C * 0.5; x < x1; x += C * 0.5) {
+          for (let z = z0 + C * 0.5; z < z1; z += C * 0.5) {
+            let inside = false;
+            for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+              if ((P[i].z > z) !== (P[j].z > z) && x < (P[j].x - P[i].x) * (z - P[i].z) / ((P[j].z - P[i].z) || 1e-9) + P[i].x) inside = !inside;
+            }
+            if (inside) mark(x, z);
+          }
+        }
+      };
+      const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), im = new THREE.Matrix4(), mw = new THREE.Matrix4();
+      let any = false;
+      group.traverseVisible((m) => {
+        if (!m.isMesh || !m.geometry || !m.geometry.attributes || !m.geometry.attributes.position) return;
+        const pos = m.geometry.attributes.position, idx = m.geometry.index;
+        const triCount = idx ? idx.count / 3 : pos.count / 3;
+        const copies = m.isInstancedMesh ? m.count : 1;
+        for (let c = 0; c < copies; c++) {
+          if (m.isInstancedMesh) { m.getMatrixAt(c, im); mw.multiplyMatrices(m.matrixWorld, im); } else mw.copy(m.matrixWorld);
+          for (let t = 0; t < triCount; t++) {
+            const ia = idx ? idx.getX(t * 3) : t * 3, ib = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, ic = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+            va.fromBufferAttribute(pos, ia).applyMatrix4(mw); vb.fromBufferAttribute(pos, ib).applyMatrix4(mw); vc.fromBufferAttribute(pos, ic).applyMatrix4(mw);
+            if (Math.max(va.y, vb.y, vc.y) < y0 || Math.min(va.y, vb.y, vc.y) > y1) continue;
+            let P = [{ x: va.x - ox, y: va.y, z: va.z - oz }, { x: vb.x - ox, y: vb.y, z: vb.z - oz }, { x: vc.x - ox, y: vc.y, z: vc.z - oz }];
+            P = clipY(P, y0, true); if (P.length < 2) continue;
+            P = clipY(P, y1, false); if (P.length < 2) continue;
+            drawPoly(P); any = true;
+          }
+        }
+      });
+      const h = Math.max(4, bb.max.y - Math.max(0, bb.min.y));
+      restore();
+      if (!any) return null;
+      // Close gaps narrower than a car: dilate one cell, fill what the outside cannot reach, erode.
+      const at = (g, i, j) => i >= 0 && j >= 0 && i < nx && j < nz && g[j * nx + i] === 1;
+      const dil = new Uint8Array(nx * nz);
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+        let v = 0;
+        for (let dj = -1; dj <= 1 && !v; dj++) for (let di = -1; di <= 1 && !v; di++) if (at(grid, i + di, j + dj)) v = 1;
+        dil[j * nx + i] = v;
+      }
+      const outside = new Uint8Array(nx * nz), stack = [];
+      for (let i = 0; i < nx; i++) { stack.push(i, (nz - 1) * nx + i); }
+      for (let j = 0; j < nz; j++) { stack.push(j * nx, j * nx + nx - 1); }
+      while (stack.length) {
+        const k = stack.pop();
+        if (outside[k] || dil[k]) continue;
+        outside[k] = 1;
+        const i = k % nx, j = (k - i) / nx;
+        if (i > 0) stack.push(k - 1); if (i < nx - 1) stack.push(k + 1);
+        if (j > 0) stack.push(k - nx); if (j < nz - 1) stack.push(k + nx);
+      }
+      const filled = new Uint8Array(nx * nz);
+      for (let k = 0; k < nx * nz; k++) filled[k] = outside[k] ? 0 : 1;
+      const solid = new Uint8Array(nx * nz);
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+        if (!filled[j * nx + i]) continue;
+        let all = true;
+        for (let dj = -1; dj <= 1 && all; dj++) for (let di = -1; di <= 1 && all; di++) if (!at(filled, i + di, j + dj)) all = false;
+        if (all || grid[j * nx + i]) solid[j * nx + i] = 1;
+      }
+      // Drop specks, pieces no more than two cells (3 m) across: a lamp, a flag pole or a sign is
+      // not a wall to stop a car.
+      const comp = new Int32Array(nx * nz).fill(-1);
+      for (let k0 = 0; k0 < nx * nz; k0++) {
+        if (!solid[k0] || comp[k0] >= 0) continue;
+        const members = [k0]; comp[k0] = k0;
+        let i0 = nx, i1 = -1, j0 = nz, j1 = -1;
+        for (let q = 0; q < members.length; q++) {
+          const k = members[q], i = k % nx, j = (k - i) / nx;
+          i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j);
+          for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+            const ii = i + di, jj = j + dj;
+            if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue;
+            const kk = jj * nx + ii;
+            if (solid[kk] && comp[kk] < 0) { comp[kk] = k0; members.push(kk); }
+          }
+        }
+        if (i1 - i0 < 2 && j1 - j0 < 2) members.forEach((k) => { solid[k] = 0; });
+      }
+      // Merge cells into boxes: runs along each row, stacked while the next row has the same run.
+      const boxes = [], open = new Map();
+      for (let j = 0; j <= nz; j++) {
+        const runs = new Set();
+        if (j < nz) {
+          let i = 0;
+          while (i < nx) {
+            if (!solid[j * nx + i]) { i++; continue; }
+            const s = i; while (i < nx && solid[j * nx + i]) i++;
+            runs.add(s + ',' + (i - 1));
+          }
+        }
+        for (const [key, r] of open) if (!runs.has(key)) { boxes.push(r); open.delete(key); }
+        runs.forEach((key) => {
+          if (open.has(key)) open.get(key).j1 = j;
+          else { const [a, b] = key.split(',').map(Number); open.set(key, { i0: a, i1: b, j0: j, j1: j }); }
+        });
+      }
+      const cs = Math.cos(yaw), sn = Math.sin(yaw);
+      return boxes.map((r) => {
+        const lcx = minX + (r.i0 + r.i1 + 1) * 0.5 * C, lcz = minZ + (r.j0 + r.j1 + 1) * 0.5 * C;
+        const lw = (r.i1 - r.i0 + 1) * 0.5 * C, ld = (r.j1 - r.j0 + 1) * 0.5 * C;
+        return {
+          cx: ox + lcx * cs + lcz * sn, cz: oz - lcx * sn + lcz * cs, lw, ld, h, yaw,
+          ex: Math.abs(lw * cs) + Math.abs(ld * sn), ez: Math.abs(lw * sn) + Math.abs(ld * cs)
+        };
+      });
+    }
+
     function buildCityLandmarkAttractions(city, attractionsList, parentGroup, rawNodes, rawEdges) {
       world.animatedAttractions = [];
       world.landmarkSpots = [];
@@ -12993,20 +13214,46 @@
         parentGroup.add(sp);
         world.placeSprites.push(sp);
 
-        if (!isDriveThroughArch) {
-          // Collide with the landmark's own footprint (turned with it), trimmed a little because
-          // towers taper and roofs overhang. Thin or tiny models keep the old 13 m block.
-          const yaw = built.group.rotation.y;
-          built.group.rotation.y = 0; built.group.updateMatrixWorld(true);
-          const lb = new THREE.Box3().setFromObject(built.group);
-          built.group.rotation.y = yaw; built.group.updateMatrixWorld(true);
-          let lw = (lb.max.x - lb.min.x) * 0.5 * 0.82, ld = (lb.max.z - lb.min.z) * 0.5 * 0.82;
-          if (!isFinite(lw) || !isFinite(ld) || lw < 6.5 || ld < 6.5 || lw > 70 || ld > 70) { lw = 6.5; ld = 6.5; }
-          const ocx = (lb.min.x + lb.max.x) * 0.5 - lx, ocz = (lb.min.z + lb.max.z) * 0.5 - lz;
-          const ccx = lx + ocx * Math.cos(yaw) + ocz * Math.sin(yaw), ccz = lz - ocx * Math.sin(yaw) + ocz * Math.cos(yaw);
-          const ext = Math.hypot(lw, ld);
-          PhysicsArena.registerBuildingBox(ccx, ccz, ext * 2, ext * 2, 45, yaw ? { yaw, lw, ld } : null);
-          if (!yaw) { const r = PhysicsArena.buildings[PhysicsArena.buildings.length - 1]; r.hw = lw; r.hd = ld; }
+        // Collide with what the model shows at a car's height: its walls, pillars and legs.
+        // Openings a car fits through (an arch, between the legs of a tower) stay open.
+        let walls = landmarkWallBoxes(built.group);
+        // A drive-through arch is meant to be driven through: turn it so its passage runs along the
+        // road under it (of the turns along and across the nearest road, the one whose pillars
+        // stand on the least road), rather than leaving a pillar across the carriageway.
+        if (walls && isDriveThroughArch && Array.isArray(rawEdges) && Array.isArray(rawNodes)) {
+          const samples = [];
+          rawEdges.forEach((re) => {
+            const na = rawNodes[re.a], nb = rawNodes[re.b];
+            if (!na || !nb) return;
+            const len = Math.hypot(nb.x - na.x, nb.z - na.z);
+            for (let d = 0; d <= len; d += 1.5) {
+              const x = na.x + (nb.x - na.x) * d / (len || 1), z = na.z + (nb.z - na.z) * d / (len || 1);
+              if (Math.hypot(x - lx, z - lz) < 45) samples.push({ x, z, re });
+            }
+          });
+          const onRoad = (ws) => samples.filter((p) => ws.some((w) => {
+            const dx = p.x - w.cx, dz = p.z - w.cz, c = Math.cos(w.yaw), sn = Math.sin(w.yaw);
+            return Math.abs(dx * c - dz * sn) < w.lw + 1.25 && Math.abs(dx * sn + dz * c) < w.ld + 1.25;
+          })).length;
+          let near = null, nd = Infinity;
+          samples.forEach((p) => { const d = Math.hypot(p.x - lx, p.z - lz); if (d < nd) { nd = d; near = p.re; } });
+          if (near && onRoad(walls) > 0) {
+            const na = rawNodes[near.a], nb = rawNodes[near.b], along = Math.atan2(nb.x - na.x, nb.z - na.z);
+            let best = { yaw: built.group.rotation.y, walls, n: onRoad(walls) };
+            [along, along + Math.PI / 2].forEach((yaw) => {
+              built.group.rotation.y = yaw;
+              const ws = landmarkWallBoxes(built.group);
+              const n = ws ? onRoad(ws) : Infinity;
+              if (n < best.n) best = { yaw, walls: ws, n };
+            });
+            built.group.rotation.y = best.yaw; built.group.updateMatrixWorld(true);
+            walls = best.walls;
+          }
+        }
+        if (walls) {
+          walls.forEach((w) => PhysicsArena.registerBuildingBox(w.cx, w.cz, w.ex * 2, w.ez * 2, w.h, { yaw: w.yaw, lw: w.lw, ld: w.ld, exact: true }));
+        } else if (!isDriveThroughArch) {
+          PhysicsArena.registerBuildingBox(lx, lz, 13, 13, 45);
         }
       });
     }
@@ -16147,6 +16394,53 @@
     //     CoachTutorial   : first stage only, slow-motion prompts for steer,
     //                       jump, dash, skill and ramming, then never again.
     // =========================================================================
+
+    // MountGait: the legs of the animal mounts (hippo, dino). Driving and every scene that moves
+    // the mount on its own (the takedown charge and run-through, the highlight replay, the ending
+    // ride) step the legs here from the speed the mount really moves at, so the feet keep pace with
+    // the ground instead of the body gliding on frozen legs. At a standstill the legs settle back
+    // under the body and the animal breathes. dt is the scene's own step (a slow-motion scene
+    // passes its slowed step). Returns the body bob and roll to add to the mount.
+    const MountGait = {
+      animate(mountId, dt, speed, opt = {}) {
+        const out = { bob: 0, roll: 0 };
+        const m = typeof mountMeshes !== 'undefined' && mountMeshes[mountId], ud = m && m.userData;
+        if (!ud || !ud.legs || !ud.legs.length || !(dt > 0)) return out;
+        const v = Math.min(60, Math.abs(speed || 0)), move = Math.min(1.35, v / 9.5), water = !!opt.inWater;
+        ud.breath = (ud.breath || 0) + dt;
+        if (mountId === 'hippo') {
+          if (v > 0.4) {
+            ud.phase += (4.5 + v * 0.24) * dt;
+            const ph = ud.phase;
+            if (!water) out.bob = Math.abs(Math.sin(ph)) * 0.08 * move;
+            out.roll = Math.sin(ph) * (water ? 0.07 : 0.05) * move;
+            ud.legs.forEach((lg, idx) => { lg.rotation.x = Math.sin(ph + (idx % 2) * Math.PI) * (water ? 0.65 : 0.44) * move; });
+          } else {
+            const k = Math.min(1, dt * 8);
+            ud.legs.forEach((lg) => { lg.rotation.x -= lg.rotation.x * k; });
+            if (!water) out.bob = (Math.sin(ud.breath * 2.1) * 0.5 + 0.5) * 0.025;
+          }
+        } else if (mountId === 'dino') {
+          if (v > 0.35) {
+            ud.phase += (2.9 + v * 0.18) * dt;
+            const ph = ud.phase;
+            if (!water) out.bob = Math.abs(Math.sin(ph)) * 0.17 * move;
+            ud.legs.forEach((lg, idx) => {
+              const sw = Math.sin(ph + idx * Math.PI) * 0.56 * move;
+              lg.hip.rotation.x = sw; lg.knee.rotation.x = Math.max(0, -sw * 0.78);
+            });
+          } else {
+            const k = Math.min(1, dt * 8);
+            ud.legs.forEach((lg) => { lg.hip.rotation.x -= lg.hip.rotation.x * k; lg.knee.rotation.x -= lg.knee.rotation.x * k; });
+            if (!water) out.bob = (Math.sin(ud.breath * 1.7) * 0.5 + 0.5) * 0.03;
+          }
+        } else return out;
+        // A footfall on every half stride, for the caller's footstep sound.
+        const beat = Math.floor(ud.phase / Math.PI) % 2;
+        if (beat !== ud.lastBeat) { ud.lastBeat = beat; if (opt.onStep && v > 0.4) opt.onStep(beat === 0); }
+        return out;
+      },
+    };
 
     // Item box roulette: the four item cards light up in turn, slow down and stop on the
     // won item, which is then named and explained. The effect applies when it stops.
@@ -23491,7 +23785,9 @@
         this._standHide();
         const tu = document.getElementById('gpTurn'); if (tu) tu.className = '';
         document.getElementById('drivingHud').classList.add('hidden');
-        if (place === 1) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('takedown'); }
+        // The podium fanfare replaces the race track (and the short win trill, which clashed with it).
+        SoundStudio.playPodiumTheme(place === 1);
+        if (place === 1) { SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('takedown'); }
         else if (SoundStudio.playUiConfirmSweep) SoundStudio.playUiConfirmSweep();
         this._pod = { g, trophy, stands, t: 0, done, fw: 0, card, yaw, place };
         app.mode = 'gpPodium';
@@ -27354,7 +27650,7 @@
           (ud.wheelSpins || []).forEach((w) => { w.rotation.x += this.v * dt * 3; });
           (ud.wheels || []).forEach((w) => { w.rotation.x += this.v * dt * 2.6; });
           if (ud.pedalA != null) ud.pedalA += (5.2 + this.v * 0.58) * dt;
-          if (m.children[0] && !ud.wheels && !ud.wheelSpins) m.children[0].position.y = Math.abs(Math.sin(this.t * 9)) * 0.18;   // an animal's gallop
+          if (ud.legs) playerRoot.position.y += MountGait.animate(app.mountId, dt, this.v).bob;   // an animal's stride
         }
         if (Math.random() < 0.5) FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.8, 0.35 + app.py, app.pz - Math.cos(app.heading) * 1.8, 0xe2e8f0);
       },
@@ -31338,6 +31634,8 @@
       }
 
       if (app.mode === 'gpPodium') {
+        // The race is over: no engine, wind or tyre loop carries on under the ceremony.
+        SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         GrandPrix.updateCeremony(rawDt);
         FXPool.update(rawDt, 0);
         renderSpeedStreaksAndPopups(0, false);
@@ -31533,6 +31831,8 @@
         } else if (app.mountId === 'bike' && mountMeshes.bike) {
           mountMeshes.bike.userData.wheels.forEach((w) => { w.rotation.x += slowDt * 36; });
         }
+        // Remember where the mount stood, so the animal's legs can stride with how far it moves.
+        const gaitFromX = app.px, gaitFromZ = app.pz;
 
         let camX = impX, camY = 3.2, camZ = impZ, lookX = impX, lookY = baseY + 1.9, lookZ = impZ;
 
@@ -31654,9 +31954,10 @@
             SoundStudio.playFemalePraise('takedown');
           }
 
-          // Hero Rider blasts victoriously right through the expanding fireball & raining wreckage!
-          app.px += fwdX * 22.0 * slowDt;
-          app.pz += fwdZ * 22.0 * slowDt;
+          // Hero Rider blasts victoriously right through the expanding fireball & raining wreckage,
+          // pulling up at a wall rather than running through a building.
+          const runX = app.px + fwdX * 22.0 * slowDt, runZ = app.pz + fwdZ * 22.0 * slowDt;
+          if (!PhysicsArena.wallAt(runX, runZ, (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25, 0.5)) { app.px = runX; app.pz = runZ; }
           if (playerRoot) {
             playerRoot.position.set(app.px, baseY + 0.05, app.pz);
             playerRoot.rotation.set(0, yaw, 0);
@@ -31673,6 +31974,12 @@
           lookX = impX * 0.62 + app.px * 0.38;
           lookZ = impZ * 0.62 + app.pz * 0.38;
           lookY = baseY + 2.05;
+        }
+
+        // A hippo or dino gallops into the hit and runs on through the wreckage (in slow motion).
+        if (playerRoot && slowDt > 0) {
+          const g = MountGait.animate(app.mountId, slowDt, Math.hypot(app.px - gaitFromX, app.pz - gaitFromZ) / slowDt);
+          playerRoot.position.y += g.bob; playerRoot.rotation.z += g.roll;
         }
 
         const progBar = document.getElementById('replayProgressBar');
@@ -32512,20 +32819,10 @@
         roll += steer * 0.22 * Math.min(1, kmh / 25);
       } else if (app.mountId === 'hippo') {
         const hp = mountMeshes.hippo;
-        if (Math.abs(app.speed) > 0.4) {
-          hp.userData.phase += (4.5 + Math.abs(app.speed) * 0.24) * dt;
-          const ph = hp.userData.phase;
-          if (!inWaterSurface) bobY += Math.abs(Math.sin(ph)) * 0.08 * moveFactor;
-          roll += Math.sin(ph) * (inWaterSurface ? 0.07 : 0.05) * moveFactor;
-          hp.userData.legs.forEach((lg, idx) => {
-            lg.rotation.x = Math.sin(ph + (idx % 2) * Math.PI) * (inWaterSurface ? 0.65 : 0.44) * moveFactor;
-          });
-          const beat = Math.floor(ph / Math.PI) % 2;
-          if (beat !== hp.userData.lastBeat && PhysicsArena.grounded) {
-            hp.userData.lastBeat = beat;
-            if (app.phase !== 'warning') SoundStudio.playFootstep('hippo', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
-          }
-        }
+        const g = MountGait.animate('hippo', dt, app.speed, { inWater: inWaterSurface, onStep: (alt) => {
+          if (PhysicsArena.grounded && app.phase !== 'warning') SoundStudio.playFootstep('hippo', !env.onRoad, inWaterSurface, alt, PhysicsArena.surfKind);
+        } });
+        bobY += g.bob; roll += g.roll;
         if (hp.userData.spoutMat) {
           hp.userData.spoutMat.opacity = inWaterSurface ? (0.58 + Math.abs(Math.sin(nowSec * 10)) * 0.40) : 0.0;
           if (inWaterSurface && hp.userData.spoutL && hp.userData.spoutR) {
@@ -32536,20 +32833,10 @@
         }
       } else if (app.mountId === 'dino') {
         const dn = mountMeshes.dino;
-        if (Math.abs(app.speed) > 0.35) {
-          dn.userData.phase += (2.9 + Math.abs(app.speed) * 0.18) * dt;
-          const ph = dn.userData.phase;
-          if (!inWaterSurface) bobY += Math.abs(Math.sin(ph)) * 0.17 * moveFactor;
-          dn.userData.legs.forEach((lg, idx) => {
-            const sw = Math.sin(ph + idx * Math.PI) * 0.56 * moveFactor;
-            lg.hip.rotation.x = sw; lg.knee.rotation.x = Math.max(0, -sw * 0.78);
-          });
-          const beat = Math.floor(ph / Math.PI) % 2;
-          if (beat !== dn.userData.lastBeat && PhysicsArena.grounded) {
-            dn.userData.lastBeat = beat;
-            if (app.phase !== 'warning') SoundStudio.playFootstep('dino', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
-          }
-        }
+        const g = MountGait.animate('dino', dt, app.speed, { inWater: inWaterSurface, onStep: (alt) => {
+          if (PhysicsArena.grounded && app.phase !== 'warning') SoundStudio.playFootstep('dino', !env.onRoad, inWaterSurface, alt, PhysicsArena.surfKind);
+        } });
+        bobY += g.bob;
         const targetT1 = Math.sin(dn.userData.phase * 0.4) * 0.015 * moveFactor - steer * 0.032;
         const targetT2 = Math.cos(dn.userData.phase * 0.4) * 0.020 * moveFactor - steer * 0.032;
         dn.userData.tailYaw1 += (targetT1 - dn.userData.tailYaw1) * Math.min(1, dt * 5.0);

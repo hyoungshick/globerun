@@ -3333,6 +3333,8 @@
       }
 
       if (app.mode === 'gpPodium') {
+        // The race is over: no engine, wind or tyre loop carries on under the ceremony.
+        SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         GrandPrix.updateCeremony(rawDt);
         FXPool.update(rawDt, 0);
         renderSpeedStreaksAndPopups(0, false);
@@ -3528,6 +3530,8 @@
         } else if (app.mountId === 'bike' && mountMeshes.bike) {
           mountMeshes.bike.userData.wheels.forEach((w) => { w.rotation.x += slowDt * 36; });
         }
+        // Remember where the mount stood, so the animal's legs can stride with how far it moves.
+        const gaitFromX = app.px, gaitFromZ = app.pz;
 
         let camX = impX, camY = 3.2, camZ = impZ, lookX = impX, lookY = baseY + 1.9, lookZ = impZ;
 
@@ -3649,9 +3653,10 @@
             SoundStudio.playFemalePraise('takedown');
           }
 
-          // Hero Rider blasts victoriously right through the expanding fireball & raining wreckage!
-          app.px += fwdX * 22.0 * slowDt;
-          app.pz += fwdZ * 22.0 * slowDt;
+          // Hero Rider blasts victoriously right through the expanding fireball & raining wreckage,
+          // pulling up at a wall rather than running through a building.
+          const runX = app.px + fwdX * 22.0 * slowDt, runZ = app.pz + fwdZ * 22.0 * slowDt;
+          if (!PhysicsArena.wallAt(runX, runZ, (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25, 0.5)) { app.px = runX; app.pz = runZ; }
           if (playerRoot) {
             playerRoot.position.set(app.px, baseY + 0.05, app.pz);
             playerRoot.rotation.set(0, yaw, 0);
@@ -3668,6 +3673,12 @@
           lookX = impX * 0.62 + app.px * 0.38;
           lookZ = impZ * 0.62 + app.pz * 0.38;
           lookY = baseY + 2.05;
+        }
+
+        // A hippo or dino gallops into the hit and runs on through the wreckage (in slow motion).
+        if (playerRoot && slowDt > 0) {
+          const g = MountGait.animate(app.mountId, slowDt, Math.hypot(app.px - gaitFromX, app.pz - gaitFromZ) / slowDt);
+          playerRoot.position.y += g.bob; playerRoot.rotation.z += g.roll;
         }
 
         const progBar = document.getElementById('replayProgressBar');
@@ -4507,20 +4518,10 @@
         roll += steer * 0.22 * Math.min(1, kmh / 25);
       } else if (app.mountId === 'hippo') {
         const hp = mountMeshes.hippo;
-        if (Math.abs(app.speed) > 0.4) {
-          hp.userData.phase += (4.5 + Math.abs(app.speed) * 0.24) * dt;
-          const ph = hp.userData.phase;
-          if (!inWaterSurface) bobY += Math.abs(Math.sin(ph)) * 0.08 * moveFactor;
-          roll += Math.sin(ph) * (inWaterSurface ? 0.07 : 0.05) * moveFactor;
-          hp.userData.legs.forEach((lg, idx) => {
-            lg.rotation.x = Math.sin(ph + (idx % 2) * Math.PI) * (inWaterSurface ? 0.65 : 0.44) * moveFactor;
-          });
-          const beat = Math.floor(ph / Math.PI) % 2;
-          if (beat !== hp.userData.lastBeat && PhysicsArena.grounded) {
-            hp.userData.lastBeat = beat;
-            if (app.phase !== 'warning') SoundStudio.playFootstep('hippo', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
-          }
-        }
+        const g = MountGait.animate('hippo', dt, app.speed, { inWater: inWaterSurface, onStep: (alt) => {
+          if (PhysicsArena.grounded && app.phase !== 'warning') SoundStudio.playFootstep('hippo', !env.onRoad, inWaterSurface, alt, PhysicsArena.surfKind);
+        } });
+        bobY += g.bob; roll += g.roll;
         if (hp.userData.spoutMat) {
           hp.userData.spoutMat.opacity = inWaterSurface ? (0.58 + Math.abs(Math.sin(nowSec * 10)) * 0.40) : 0.0;
           if (inWaterSurface && hp.userData.spoutL && hp.userData.spoutR) {
@@ -4531,20 +4532,10 @@
         }
       } else if (app.mountId === 'dino') {
         const dn = mountMeshes.dino;
-        if (Math.abs(app.speed) > 0.35) {
-          dn.userData.phase += (2.9 + Math.abs(app.speed) * 0.18) * dt;
-          const ph = dn.userData.phase;
-          if (!inWaterSurface) bobY += Math.abs(Math.sin(ph)) * 0.17 * moveFactor;
-          dn.userData.legs.forEach((lg, idx) => {
-            const sw = Math.sin(ph + idx * Math.PI) * 0.56 * moveFactor;
-            lg.hip.rotation.x = sw; lg.knee.rotation.x = Math.max(0, -sw * 0.78);
-          });
-          const beat = Math.floor(ph / Math.PI) % 2;
-          if (beat !== dn.userData.lastBeat && PhysicsArena.grounded) {
-            dn.userData.lastBeat = beat;
-            if (app.phase !== 'warning') SoundStudio.playFootstep('dino', !env.onRoad, inWaterSurface, beat === 0, PhysicsArena.surfKind);
-          }
-        }
+        const g = MountGait.animate('dino', dt, app.speed, { inWater: inWaterSurface, onStep: (alt) => {
+          if (PhysicsArena.grounded && app.phase !== 'warning') SoundStudio.playFootstep('dino', !env.onRoad, inWaterSurface, alt, PhysicsArena.surfKind);
+        } });
+        bobY += g.bob;
         const targetT1 = Math.sin(dn.userData.phase * 0.4) * 0.015 * moveFactor - steer * 0.032;
         const targetT2 = Math.cos(dn.userData.phase * 0.4) * 0.020 * moveFactor - steer * 0.032;
         dn.userData.tailYaw1 += (targetT1 - dn.userData.tailYaw1) * Math.min(1, dt * 5.0);
