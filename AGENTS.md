@@ -11,6 +11,7 @@ Most bugs fixed in 2026 were not one-off mistakes. They were the same few kinds,
 - A cinematic or pause counted as time played.
 - Two systems both ending the same run.
 - An old tab or an old tour writing over the new one.
+- An ending (its scene, credits, voice or reload) carrying on after a newer tour arrived.
 - A training drill keeping the last drill's state.
 
 Each kind now has one mechanism that owns it, and a test that fails when code goes around that mechanism.
@@ -187,7 +188,26 @@ Every way a run can end (monster down, hearts gone, clock out, a bonus stage's o
 `'superseded'` when a same-frame win replaces a loss; carry on with the win and cancel the loss effect that
 had started. New end conditions do the same; never switch to an end mode without settling first.
 
-## 7. One tab owns the save; a run belongs to its tour
+## 7. The ending is one session (`Ending`)
+
+**Bug it prevents:** an old ending's scene, credits, thank-you card, voice or automatic reload carrying on
+over a newer tour; one phase of the ending checking the tour while another does not.
+
+- The ending is started only by `playFullEnding` (or the credits alone, by `openGrandEndingCreditsModal`).
+  Both start a session with `Ending.begin()`. That is a run of its own, so everything the ending schedules
+  is `'run'`-scoped and ends with it.
+- Every phase is entered through the session's `step` (`const step = Ending.begin()`), and anything on the
+  ending's cards asks `Ending.current()`. Do not compare tour ids yourself and do not add a per-phase
+  branch to `abandonStaleRun`: it asks `Ending.stale()`, and `Ending.abandon()` ends the ending's run, which
+  releases every phase at once.
+- A new phase is a module released in `RUN_RELEASES` (rule 2), entered through `step`.
+- Only the player's own confirmed new tour schedules page work (its flush and reload); it ends the session
+  first with `Ending.release()`.
+
+Enforced by: "the ending has one owner", and a behavior matrix in `tools/qa/save_and_controls.cjs` that
+interrupts every phase (tour, recap, credits, thank-you card) with a newer tour and with a run boundary.
+
+## 8. One tab owns the save; a run belongs to its tour
 
 **Bug it prevents:** an old tab or another device overwriting progress, or a run from an old tour being
 counted after New Game.
@@ -199,7 +219,7 @@ counted after New Game.
 - Tour state is reset only by `resetProgressForNewGame`, never piece by piece elsewhere.
 - Owner rule: parts bought in the star garage are never refunded or taken back, by any reset or merge.
 
-## 8. Tests are the specification
+## 9. Tests are the specification
 
 - A guard test that fails is telling you which mechanism to use. Use it. Adding an exception needs a comment
   that says why, and the owner's review.
@@ -220,6 +240,7 @@ counted after New Game.
 - [ ] It does not write `app.keys` or `app.touch`; it calls `DrivingInput.reset()` if it takes input away.
 - [ ] It does not count time; it reads `app.elapsedSec`, or the run clock holds while it plays.
 - [ ] If it can end a run, it calls `RunEnd.settle` first.
+- [ ] A part of the ending is entered through the ending session's `step` and asks `Ending.current()`.
 - [ ] It has been tried across a run boundary: start it, then retry, fly on, go back to the globe, start a
       New Game, pause, and hide the tab. Nothing from it survives where it should not.
 - [ ] `npm test` and the browser QA pass; a new test fails on `main` without the change.
