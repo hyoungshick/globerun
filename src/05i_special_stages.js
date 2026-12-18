@@ -180,6 +180,9 @@
         const st = this.active;
         if (!st) return;
         if (staleRun()) { abandonStaleRun(); return; }
+        // One outcome per run (RunEnd): the K.O. or the podium that already decided it may carry on.
+        const kind = success ? 'win' : 'loss';
+        if (typeof RunEnd !== 'undefined' && !RunEnd.is(kind) && !RunEnd.settle(kind)) return;
         // A stage with a ceremony (the Grand Prix podium) plays it first, then comes back here.
         if (st.ceremony && !st.ceremonyDone) { app.mode = 'gpPodium'; st.ceremony(() => { if (this.active !== st) return; app.mode = 'driving'; this.finish(success); }); return; }
         this.active = null; this.phase = 'off';

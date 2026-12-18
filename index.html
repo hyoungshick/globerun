@@ -9548,6 +9548,9 @@
         }
       },
 
+      // The run has ended (or paused) part-way through this frame: nothing more may happen to it.
+      halted() { return app.mode !== 'driving' || app.paused || (typeof RunEnd !== 'undefined' && RunEnd.over()); },
+
       stepPhysics(dt, mount, steerInput, envInfo) {
         if (this.cannonWorld) this.cannonWorld.step(1 / 60, dt, 2);
 
@@ -9693,7 +9696,7 @@
         if (this.collisionCooldown > 0) this.collisionCooldown -= dt;
         if (this.bossHitCooldown > 0) this.bossHitCooldown -= dt;
         this.updateGrind(dt, pRad);
-        if (app.mode !== 'driving' || app.paused) return;
+        if (this.halted()) return;
 
         // =====================================================================
         // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
@@ -9877,7 +9880,7 @@
               const isBrutalHeadOn = (bossIntoPlayer > 15.0 && !isSuperDashHit);
               if (isBrutalHeadOn) {
                 this.losePlayerHearts(0.5, hitWorldX, hitWorldZ, 0.5);
-                if (b.hp > 0 && (app.mode !== 'driving' || app.paused)) return;
+                if (b.hp > 0 && this.halted()) return;
               }
 
               app.px = b.x + ux * (bossHitR + 1.25);
@@ -9885,7 +9888,7 @@
               // Ramming costs the rammer a little too (not while invincible).
               // Not against the final boss: there the danger is its attacks, and you bounce off and ram again and again.
               if (!isSuperDashHit && !MountSkills.ghosting() && RamCombo.count <= 1 && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) this.chipHearts(0.25);  // chain links are free
-              if (b.hp > 0 && (app.mode !== 'driving' || app.paused)) return;
+              if (b.hp > 0 && this.halted()) return;
               // Keep pushing after a clean ram: the mount stays latched to the monster and grinds
               // it for a few rapid ticks ("drrrrk"), each one a small hit in the combo.
               // Not against the final boss: it barely moves, so the latch would pin the racer to its
@@ -9909,9 +9912,7 @@
               if (b.hp <= 0 && typeof onBossBustedVictory === 'function') {
                 SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.75 : 1.45, false);
                 this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.8 : 1.45, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, 1.15);
-                // Preserve the existing win on a simultaneous lethal ram, but
-                // discard the losing KO overlay/callback started by recoil.
-                if (app.mode === 'timeUp' && TimeUpFX.active && TimeUpFX.kind === 'ko') TimeUpFX.cancel();
+                // A K.O. from the recoil in this same frame gives way to the win (see RunEnd).
                 onBossBustedVictory();
                 return;
               } else {
@@ -9977,7 +9978,7 @@
                 app.speed *= 0.56;
                 this.addImpactFeedback(h.x, 0.6, h.z, 0.72, '#f97316', 'prop');
                 this.losePlayerHearts(0.5, h.x, h.z, 1.1);
-                if (app.mode !== 'driving' || app.paused) return;
+                if (this.halted()) return;
               }
             }
           }
@@ -10108,7 +10109,7 @@
               this.addImpactFeedback(cx, 1.0, cz, hardHit ? (ac.isBus ? 0.95 : 0.78) : 0.45, hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);
               if (hardHit) {
                 this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
-                if (app.mode !== 'driving' || app.paused) return;
+                if (this.halted()) return;
               }
               else FXPool.addFloatingText(app.lang === 'en' ? '💢 BUMP!' : '💢 쿵!', '#fde68a');
             }
@@ -10155,7 +10156,7 @@
                 SoundStudio.playTramBell();
                 this.addImpactFeedback(px + nx * pRad, 1.3, pz + nz * pRad, 1.2, '#facc15', 'vehicle', -nx, 0.85);
                 this.losePlayerHearts(0.5, px + nx * pRad, pz + nz * pRad, 1.0);
-                if (app.mode !== 'driving' || app.paused) return;
+                if (this.halted()) return;
               }
             }
           }
@@ -10305,7 +10306,7 @@
                 SoundStudio.playHeavyMetalCrash(0.95, false);
                 this.addImpactFeedback(pr.x, 1.0, pr.z, 0.72, '#fb7185', 'prop', 0, 0.45);
                 this.losePlayerHearts(0.5, pr.x, pr.z, 0.35, true);
-                if (app.mode !== 'driving' || app.paused) return;
+                if (this.halted()) return;
               }
             }
           }
@@ -10348,7 +10349,7 @@
                     if (Math.abs(vn) > 25.0) {
                       this.addImpactFeedback(app.px - nx * pRad, 1.0, app.pz - nz * pRad, 0.45, '#fde047', 'prop', nx, 0.3);
                       this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
-                      if (app.mode !== 'driving' || app.paused) return;
+                      if (this.halted()) return;
                     }
                   }
                 }
@@ -19486,6 +19487,9 @@
         const st = this.active;
         if (!st) return;
         if (staleRun()) { abandonStaleRun(); return; }
+        // One outcome per run (RunEnd): the K.O. or the podium that already decided it may carry on.
+        const kind = success ? 'win' : 'loss';
+        if (typeof RunEnd !== 'undefined' && !RunEnd.is(kind) && !RunEnd.settle(kind)) return;
         // A stage with a ceremony (the Grand Prix podium) plays it first, then comes back here.
         if (st.ceremony && !st.ceremonyDone) { app.mode = 'gpPodium'; st.ceremony(() => { if (this.active !== st) return; app.mode = 'driving'; this.finish(success); }); return; }
         this.active = null; this.phase = 'off';
@@ -28838,12 +28842,38 @@
       if (p && p.replay && p.starsGained > 0 && typeof CloudSave !== 'undefined' && CloudSave._toast) CloudSave._toast(app.lang === 'en' ? `⭐ +${p.starsGained} star${p.starsGained > 1 ? 's' : ''} for this city` : `⭐ 이 도시의 별 +${p.starsGained}`);
     }
 
+    // ---------------------------------------------------------------------------------------
+    // One outcome per run. Every way a run can end (monster down, hearts gone, clock out, a bonus
+    // stage's own end) asks RunEnd first; the first outcome stands and later ones are dropped, so
+    // two systems can never both finish the same run. One old rule is kept: a monster taken down
+    // in the same frame as the racer's last heart (or the clock's last tick) is still a win.
+    // Every run starts in placePlayerOnStartingStreet(), which opens a fresh outcome.
+    // ---------------------------------------------------------------------------------------
+    const RunEnd = {
+      run: 0, outcome: null, frame: 0, _settledFrame: -1,
+      begin() { this.run++; this.outcome = null; this._settledFrame = -1; },
+      over() { return this.outcome != null; },
+      tick() { this.frame++; },
+      // True only for the caller that decides this run's outcome ('superseded' for a same-frame win).
+      settle(kind) {
+        if (this.outcome == null) { this.outcome = kind; this._settledFrame = this.frame; return true; }
+        if (kind === 'win' && this.outcome !== 'win' && this._settledFrame === this.frame) { this.outcome = 'win'; return 'superseded'; }
+        return false;
+      },
+      // An ending already decided carrying on (the slow-motion K.O. finishing, a podium closing).
+      is(kind) { return this.outcome === kind; }
+    };
+
     function onBossBustedVictory() {
       const maxFinish = (app.superDashTimer > 0 || app.hyperWarpTimer > 0);
       if (typeof RamCombo !== 'undefined') { RamCombo.reset(); const cp = document.getElementById('comboPrompt'); if (cp) cp.classList.add('hidden'); }
       if (PhysicsArena.grind) PhysicsArena.grind = null;
       if (TrainingRun.active) { if (TrainingRun.monsterLive) TrainingRun.onDummyDown(); return; }
       if (staleRun()) { abandonStaleRun(); return; }
+      const decided = typeof RunEnd === 'undefined' ? true : RunEnd.settle('win');
+      if (!decided) return;
+      // The racer's last heart (or the clock) went in this same frame: drop the K.O. that had started.
+      if (decided === 'superseded' && TimeUpFX.active) TimeUpFX.cancel();
       const d = I18N[app.lang] || I18N.ko;
       SoundStudio.updateTensionTempo(60, false);
       PhysicsArena.hitStopTimer = 0;
@@ -29006,6 +29036,7 @@
     function onHeartsZeroFinishRun() {
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active === BonusEscape) {
+        if (!(typeof RunEnd === 'undefined' || RunEnd.settle('loss'))) return;
         // Caught by the Titan: the same slow-motion wreck as any other stage, then the retry poster.
         const en = app.lang === 'en';
         if (typeof RearMirror !== 'undefined') RearMirror.hide();
@@ -29014,8 +29045,9 @@
           en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나요!');
         return;
       }
-      if (BonusRunner.active) { BonusRunner.finish(false); return; }
+      if (BonusRunner.active) { if (typeof RunEnd === 'undefined' || RunEnd.settle('loss')) BonusRunner.finish(false); return; }
       if (typeof FirstRun !== 'undefined' && FirstRun.tryLastStand()) return;
+      if (!(typeof RunEnd === 'undefined' || RunEnd.settle('loss'))) return;
       app.lastRunWon = false;
       // Like losing a fighting-game round: a slow-motion K.O. first, then the retry question.
       TimeUpFX.start(() => showWreckResult(), 'ko');
@@ -29023,6 +29055,7 @@
 
     function showWreckResult() {
       if (staleRun()) { abandonStaleRun(); return; }
+      if (!(typeof RunEnd === 'undefined' || RunEnd.is('loss'))) return;   // the run ended another way after all
       const d = I18N[app.lang] || I18N.ko;
       if (app.activeCity) RetryCushion.lost(app.activeCity.id);
       if (app.activeCity) Journey.lost(app.activeCity.id);
@@ -29161,7 +29194,12 @@
       if (staleRun()) { abandonStaleRun(); return; }
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
       if (BonusRunner.active) { BonusRunner.finish(true); return; }
-      if (!TimeUpFX.active && app.mode === 'driving') { TimeUpFX.start(() => onTimeUpFinishRun()); return; }
+      if (!TimeUpFX.active && app.mode === 'driving') {
+        if (!(typeof RunEnd === 'undefined' || RunEnd.settle('time'))) return;
+        TimeUpFX.start(() => onTimeUpFinishRun());
+        return;
+      }
+      if (!(typeof RunEnd === 'undefined' || RunEnd.is('time'))) return;   // the run ended another way after all
       const d = I18N[app.lang] || I18N.ko;
       app.mode = 'stageClear';
       app.lastRunWon = false;
@@ -29219,6 +29257,7 @@
         app.px = 0; app.pz = 0; app.heading = 0;
       }
 
+      if (typeof RunEnd !== 'undefined') RunEnd.begin();   // every run starts here: a fresh outcome
       const m = MOUNTS[app.mountId];
       const affM = (typeof CITY_MOUNT_AFFINITY !== 'undefined' && app.activeCity) ? CITY_MOUNT_AFFINITY[app.activeCity.id] : null;
       const cityMatch = !!(affM && affM[0] === app.mountId);
@@ -30647,6 +30686,7 @@
       // Do not tick physics, timers or the renderer while the WebGL context is lost,
       // or once a newer tab has taken over the game on this device.
       if (GfxTrouble.lost || (typeof TabLock !== 'undefined' && TabLock.inactive)) return;
+      if (typeof RunEnd !== 'undefined') RunEnd.tick();
       PerfHUD.beginTick(nowMs);
       const rawDt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
       // The clock only counts what was played: a longer gap (paused, tab hidden, app in the
@@ -31854,9 +31894,9 @@
 
       // Landing damage and collisions can both end the run. Do not move the
       // player again, including bonus-stage barriers, once that has happened.
-      if (app.mode !== 'driving' || app.paused) return;
+      if (PhysicsArena.halted()) return;
       PhysicsArena.stepPhysics(dt, mount, steer, env);
-      if (app.mode !== 'driving' || app.paused) return;
+      if (PhysicsArena.halted()) return;
       if (GrandPrix.active) GrandPrix.afterPhysics(dt);
       if (BonusRunner.active === BonusEscape) BonusEscape.afterPhysics(dt);
       if (app.mode !== 'driving') return;

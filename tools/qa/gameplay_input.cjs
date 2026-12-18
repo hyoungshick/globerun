@@ -1478,6 +1478,55 @@ test('a tab restored or refocused after losing the save notices without an event
   assert.equal(a.run('TabLock.inactive'), true);
 });
 
+// RunEnd: one outcome per run, whichever system reports it.
+test('a loss stands: a stray clock or a later-frame win cannot end the same run again', () => {
+  const d = terminalFrame();
+  d.run('RunEnd.begin(); onHeartsZeroFinishRun()');
+  assert.equal(d.app.mode, 'timeUp');
+  d.run('RunEnd.tick(); app.mode = "driving"; onTimeUpFinishRun(); world.boss.hp = 0; onBossBustedVictory()');
+  assert.equal(d.run('RunEnd.outcome'), 'loss');
+  assert.equal(d.run('TimeUpFX.kind'), 'ko');
+  assert.equal(d.app.mode, 'driving', 'neither late ending took over the screen');
+});
+
+test('a win stands: a later clock or K.O. in the same run is ignored', () => {
+  const d = terminalFrame();
+  d.run('RunEnd.begin(); world.boss.hp = 0; onBossBustedVictory()');
+  assert.equal(d.app.mode, 'finalTakedownCam');
+  d.run('RunEnd.tick(); onTimeUpFinishRun(); onHeartsZeroFinishRun()');
+  assert.equal(d.run('RunEnd.outcome'), 'win');
+  assert.equal(d.run('TimeUpFX.active'), false);
+  assert.equal(d.app.mode, 'finalTakedownCam');
+});
+
+test('a takedown in the same frame as the clock running out is still a win', () => {
+  const d = terminalFrame();
+  d.run('RunEnd.begin(); app.mode = "driving"; onTimeUpFinishRun()');
+  assert.equal(d.run('TimeUpFX.active'), true);
+  d.run('world.boss.hp = 0; onBossBustedVictory()');
+  assert.equal(d.run('RunEnd.outcome'), 'win');
+  assert.equal(d.run('TimeUpFX.active'), false);
+  assert.equal(d.app.mode, 'finalTakedownCam');
+});
+
+test('the K.O. callback of a run that turned into a win shows no wreck poster', () => {
+  const d = terminalFrame();
+  d.run('RunEnd.begin(); RunEnd.settle("win"); app.mode = "timeUp"; app.posters = 0; showResultPoster = () => app.posters++; showWreckResult()');
+  assert.equal(d.app.posters, 0);
+});
+
+test('every new run opens a fresh outcome, and physics stops once one is decided', () => {
+  const d = terminalFrame();
+  d.run('RunEnd.begin(); onHeartsZeroFinishRun()');
+  d.run('RunEnd.begin(); app.mode = "driving"; app.paused = false');
+  assert.equal(d.run('PhysicsArena.halted()'), false);
+  d.run('world.boss.hp = 0; onBossBustedVictory()');
+  assert.equal(d.run('RunEnd.outcome'), 'win');
+  d.run('RunEnd.begin(); app.mode = "driving"; RunEnd.settle("loss")');
+  assert.equal(d.run('PhysicsArena.halted()'), true, 'a decided run is halted even before its screen changes');
+  assert.match(script, /function placePlayerOnStartingStreet\(\)[\s\S]{0,4000}RunEnd\.begin\(\)/, 'runs begin where every run is placed');
+});
+
 test('a page preloaded in the background takes the save only once it is shown', () => {
   const local = new Map(), a = setup(local);
   a.run('TabLock.start()');
