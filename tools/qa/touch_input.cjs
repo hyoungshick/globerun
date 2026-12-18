@@ -190,9 +190,10 @@ function globeInput() {
     }
   };
   vm.runInNewContext([section('const DrivingInput =', 'function openOptionsModal'),
+    section('const RunClock =', 'function onBossBustedVictory()'),
     section('const raycaster = new THREE.Raycaster();', "document.getElementById('garageBtn')"),
     section("window.addEventListener('blur'", 'function bindTouch')].join('\n'), {
-    window: target, document, container, app, THREE, GlobeSpin, SoundStudio: {unlock() {}},
+    window: target, document, container, app, THREE, GlobeSpin, performance, lastFrameMs:0, SoundStudio: {unlock() {}},
     MountSkills: {}, PhysicsArena: {}, GfxTrouble: {},
     camera: {}, pinMeshes: [], isRandomTourLocked: () => false,
     GLOBE_CITIES: ['Seoul'], focusGlobeOnCity: city => selected.push(city)
