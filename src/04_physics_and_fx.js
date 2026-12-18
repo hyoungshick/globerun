@@ -1422,6 +1422,7 @@
               const isBrutalHeadOn = (bossIntoPlayer > 15.0 && !isSuperDashHit);
               if (isBrutalHeadOn) {
                 this.losePlayerHearts(0.5, hitWorldX, hitWorldZ, 0.5);
+                if (b.hp > 0 && (app.mode !== 'driving' || app.paused)) return;
               }
 
               app.px = b.x + ux * (bossHitR + 1.25);
@@ -1429,6 +1430,7 @@
               // Ramming costs the rammer a little too (not while invincible).
               // Not against the final boss: there the danger is its attacks, and you bounce off and ram again and again.
               if (!isSuperDashHit && !MountSkills.ghosting() && RamCombo.count <= 1 && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) this.chipHearts(0.25);  // chain links are free
+              if (b.hp > 0 && (app.mode !== 'driving' || app.paused)) return;
               // Keep pushing after a clean ram: the mount stays latched to the monster and grinds
               // it for a few rapid ticks ("drrrrk"), each one a small hit in the combo.
               // Not against the final boss: it barely moves, so the latch would pin the racer to its
@@ -1452,6 +1454,9 @@
               if (b.hp <= 0 && typeof onBossBustedVictory === 'function') {
                 SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.75 : 1.45, false);
                 this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.8 : 1.45, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, 1.15);
+                // Preserve the existing win on a simultaneous lethal ram, but
+                // discard the losing KO overlay/callback started by recoil.
+                if (app.mode === 'timeUp' && TimeUpFX.active && TimeUpFX.kind === 'ko') TimeUpFX.cancel();
                 onBossBustedVictory();
                 return;
               } else {
@@ -1517,6 +1522,7 @@
                 app.speed *= 0.56;
                 this.addImpactFeedback(h.x, 0.6, h.z, 0.72, '#f97316', 'prop');
                 this.losePlayerHearts(0.5, h.x, h.z, 1.1);
+                if (app.mode !== 'driving' || app.paused) return;
               }
             }
           }
@@ -1645,7 +1651,10 @@
               const hardHit = closing > (ac.isBus ? 15 : 19); // a little more room before a scrape costs a heart
               SoundStudio.playHeavyMetalCrash(hardHit ? (ac.isBus ? 1.15 : 0.92) : 0.6, false);
               this.addImpactFeedback(cx, 1.0, cz, hardHit ? (ac.isBus ? 0.95 : 0.78) : 0.45, hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);
-              if (hardHit) this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
+              if (hardHit) {
+                this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
+                if (app.mode !== 'driving' || app.paused) return;
+              }
               else FXPool.addFloatingText(app.lang === 'en' ? '💢 BUMP!' : '💢 쿵!', '#fde68a');
             }
           } else if (dSq < (hitR + 2.8) * (hitR + 2.8) && ac.nearMissCooldown <= 0 && Math.abs(app.speed) > 14) {
@@ -1691,6 +1700,7 @@
                 SoundStudio.playTramBell();
                 this.addImpactFeedback(px + nx * pRad, 1.3, pz + nz * pRad, 1.2, '#facc15', 'vehicle', -nx, 0.85);
                 this.losePlayerHearts(0.5, px + nx * pRad, pz + nz * pRad, 1.0);
+                if (app.mode !== 'driving' || app.paused) return;
               }
             }
           }
@@ -1840,6 +1850,7 @@
                 SoundStudio.playHeavyMetalCrash(0.95, false);
                 this.addImpactFeedback(pr.x, 1.0, pr.z, 0.72, '#fb7185', 'prop', 0, 0.45);
                 this.losePlayerHearts(0.5, pr.x, pr.z, 0.35, true);
+                if (app.mode !== 'driving' || app.paused) return;
               }
             }
           }
@@ -1882,6 +1893,7 @@
                     if (Math.abs(vn) > 25.0) {
                       this.addImpactFeedback(app.px - nx * pRad, 1.0, app.pz - nz * pRad, 0.45, '#fde047', 'prop', nx, 0.3);
                       this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
+                      if (app.mode !== 'driving' || app.paused) return;
                     }
                   }
                 }
