@@ -15,6 +15,9 @@ function section(start, end, src = boot) {
   return code;
 }
 
+// The real admission rules (Gate, src/05h_cloud_save.js) decide which presses are taken.
+const gateCode = () => section('const Gate = {', '\n    };', read('src/05h_cloud_save.js')) + '\n};';
+
 function setup() {
   const noop = () => {};
   function target() {
@@ -34,7 +37,7 @@ function setup() {
   const document = { ...target(), getElementById: id => ({mGasBtn: gas, mJumpBtn: jump})[id] };
   const code = [
     'Object.assign(PhysicsArena, {', section('handleSpaceUp() {', 'onMountLanded(', html), '});',
-    section('const DrivingInput =', 'function openOptionsModal'),
+    gateCode(), section('const DrivingInput =', 'function openOptionsModal'),
     section("window.addEventListener('blur'", 'const tcRetry ='),
     section("const jumpBtn = document.getElementById('mJumpBtn')", "window.addEventListener('resize'")
   ].join('\n');
@@ -105,7 +108,7 @@ function steeringInput() {
   const gfx = {};
   const code = [
     'const MountSkills = {', section('noteSteerPress(side) {', '// A monster attack passed', html), '};',
-    section('const DrivingInput =', 'function openOptionsModal'),
+    gateCode(), section('const DrivingInput =', 'function openOptionsModal'),
     section("window.addEventListener('blur'", 'const tcRetry =')
   ].join('\n');
   vm.runInNewContext(code, {
@@ -189,7 +192,7 @@ function globeInput() {
       intersectObjects() { return [{object: {userData: {cityIndex: 0}}}]; }
     }
   };
-  vm.runInNewContext([section('const DrivingInput =', 'function openOptionsModal'),
+  vm.runInNewContext([gateCode(), section('const DrivingInput =', 'function openOptionsModal'),
     section('const RunClock =', 'function onBossBustedVictory()'),
     section('const raycaster = new THREE.Raycaster();', "document.getElementById('garageBtn')"),
     section("window.addEventListener('blur'", 'function bindTouch')].join('\n'), {

@@ -782,7 +782,7 @@
       gas: new Set(), jump: new Set(), globePointerId: null,
       // The one admission rule for a new press, whatever the device: not while paused, not while
       // the graphics are lost, not in a tab that no longer owns the game. Releases are always taken.
-      acceptsPress() { return !app.paused && !GfxTrouble.lost && (typeof TabLock === 'undefined' || TabLock.check()); },
+      acceptsPress() { return typeof Gate === 'undefined' || Gate.press(); },   // (no Gate: an isolated test harness)
 
       // ---- Every press and release goes through these; event handlers only translate events. ----
       keyDown(code) {
@@ -1333,13 +1333,10 @@
     // a test in tools/qa/save_and_controls.cjs keeps it that way.
     // ---------------------------------------------------------------------------------------
     const RunClock = {
-      nativeActive: true,
-      foreground() { return !document.hidden && this.nativeActive; },
       // No suspended interval belongs to the first resumed frame, even if a
       // WebView delivered no RAF at all while it was in the background.
       syncFrameTime() { lastFrameMs = Math.max(lastFrameMs, performance.now()); },
-      setNativeActive(active) { this.nativeActive = active; this.syncFrameTime(); },
-      running() { return this.foreground() && app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
+      running() { return (typeof Gate === 'undefined' || Gate.foreground()) && app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
       // A run's clock starts full and at zero played.
       start() { app.timeLeft = app.stageMaxSec; app.elapsedSec = 0; },
       advance(rawDt) {
@@ -3169,14 +3166,10 @@
 
     function tick(nowMs) {
       requestAnimationFrame(tick);
-      // Do not tick physics, timers or the renderer while the WebGL context is lost,
-      // or once a newer tab has taken over the game on this device.
-      if (GfxTrouble.lost || (typeof TabLock !== 'undefined' && !TabLock.check())) return;
-      // Some browsers/WebViews still deliver queued or throttled background
-      // frames. Exclude them at the shared frame boundary, including bonuses,
-      // transition timers, the mission clock and Journey's road-time counter.
-      if (!RunClock.foreground()) return;
-      if (!TourScope.admitFrame()) return;
+      // One admission for every frame (see Gate): this tab owns the game, the graphics are up,
+      // the page/app is in front (throttled background frames are dropped), and the scene still
+      // belongs to the current tour.
+      if (typeof Gate !== 'undefined' && !Gate.frame()) return;
       if (typeof RunEnd !== 'undefined') RunEnd.tick();
       PerfHUD.beginTick(nowMs);
       // A RAF timestamp may precede performance.now() recorded by a resume handler.
@@ -4712,7 +4705,7 @@
     async function bootstrap() {
       if (!TabLock.prepareBoot()) return;   // only an activated owner with a current snapshot boots
       await initWasmKernel();
-      if (!TabLock.check()) return;   // another tab may have claimed the game during initialization
+      if (!Gate.owner()) return;   // another tab may have claimed the game during initialization
       PhysicsArena.init();
       buildTextures();
       KayKitAssetVault.init();
@@ -5040,7 +5033,7 @@
       });
       window.addEventListener('pagehide', () => DrivingInput.reset());
       window.addEventListener('keydown', (e) => {
-        if (GfxTrouble.lost) return;
+        if (typeof Gate !== 'undefined' && !Gate.graphics()) return;
         if (document.activeElement && document.activeElement.tagName === 'INPUT') {
           return;
         }
@@ -5158,7 +5151,7 @@
           CloudSave._toast(app.lang === 'en' ? 'Press back again to quit' : '한 번 더 누르면 종료돼요');
         });
         App.addListener('appStateChange', (st) => {
-          RunClock.setNativeActive(st.isActive);
+          Gate.nativeActive = st.isActive; RunClock.syncFrameTime();
           if (!st.isActive) {
             CloudSave.flush();
             DrivingInput.reset();

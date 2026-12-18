@@ -2568,3 +2568,31 @@ test('stale pending city build cannot tick old world, but fresh lobby may tick',
   d.run("app.mode='globe'; frame()");
   assert.equal(d.run('frames'),1);
 });
+
+// GATE matrix: each admission condition stops exactly the entries it should.
+test('each admission condition stops exactly the entries that need it', () => {
+  const d = setup();
+  const entries = () => d.run('({frame: Gate.frame(), press: Gate.press(), callback: Gate.callback(), write: Gate.write()})');
+  const cases = [
+    // condition off                      frame  press  callback write
+    ['none',        '',                                                            [true,  true,  true,  true ]],
+    ['paused',      'app.paused = true',                                           [true,  false, true,  true ]],
+    ['graphics',    'GfxTrouble.lost = true',                                      [false, false, true,  true ]],
+    ['hidden',      "document.hidden = true",                                      [false, false, true,  true ]],
+    ['app behind',  'Gate.nativeActive = false',                                   [false, false, true,  true ]],
+    ['not owner',   "TabLock.start(); localStorage.setItem('globerun_tab_owner', 'other')", [false, false, false, false]],
+  ];
+  for (const [name, off, expected] of cases) {
+    const g = setup();
+    g.run("app.mode = 'globe'; app.paused = false; " + off);
+    const got = g.run('[Gate.frame(), Gate.press(), Gate.callback(), Gate.write()]');
+    assert.deepEqual([...got], expected, name);
+  }
+  // A scene from an older tour is not admitted as a frame (it is sent back), but presses are.
+  const old = setup();
+  old.run("app.mode = 'driving'; app.runTour = currentTourId(); app.paused = false; returnFromOldTour = () => { app.sentBack = true; app.mode = 'globe'; }");
+  old.run("localStorage.setItem('globerun_newgame_at', String(currentTourId() + 1000)); CloudSave.newGameAt = currentTourId() + 1000");
+  assert.equal(old.run('Gate.frame()'), false);
+  assert.equal(old.app.sentBack, true);
+  assert.equal(entries === undefined, false);
+});

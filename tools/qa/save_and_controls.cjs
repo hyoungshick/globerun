@@ -1964,18 +1964,12 @@ test('only RunClock advances the mission countdown and the time played', () => {
   }
 });
 
-// Every simulation/transition frame passes the same foreground gate before
-// the run outcome, clock or any other game work can advance.
-test('tick admits foreground frames through RunClock before game work', () => {
+// Every frame passes one admission (Gate.frame: owner tab, graphics up, in front, current-tour
+// scene) before the run outcome, the clock or any other game work.
+test('tick admits frames through Gate.frame before any game work', () => {
   const tick = section(boot, 'function tick(nowMs)', 'PerfHUD.beginTick(nowMs)');
-  assert.ok(tick.includes('if (!RunClock.foreground()) return;'));
-  assert.ok(tick.indexOf('RunClock.foreground()') < tick.indexOf('RunEnd.tick()'));
-});
-
-test('run frames use the TourScope admission gate before game work', () => {
-  const tick = section(boot, 'function tick(nowMs)', 'PerfHUD.beginTick(nowMs)');
-  assert.ok(tick.includes('if (!TourScope.admitFrame()) return;'));
-  assert.ok(tick.indexOf('TourScope.admitFrame()') < tick.indexOf('RunEnd.tick()'));
+  assert.ok(tick.includes("if (typeof Gate !== 'undefined' && !Gate.frame()) return;"));
+  assert.ok(tick.indexOf('Gate.frame()') < tick.indexOf('RunEnd.tick()'));
 });
 
 // Held input has one owner. Only DrivingInput writes app.keys / app.touch: event handlers translate
@@ -2015,7 +2009,7 @@ test('no new press is accepted while paused, with lost graphics or in a tab that
   const di = code.slice(code.indexOf('const DrivingInput = {'), code.indexOf('\n    };', code.indexOf('const DrivingInput = {')));
   for (const fn of ['keyDown', 'gasDown', 'steerSet'])
     assert.match(di, new RegExp(fn + '\\([^)]*\\) \\{\\s*if \\(!this\\.acceptsPress\\(\\)\\) return false;'), fn + ' must check acceptsPress first');
-  assert.match(di, /acceptsPress\(\) \{ return !app\.paused && !GfxTrouble\.lost && \(typeof TabLock === 'undefined' \|\| TabLock\.check\(\)\); \}/);
+  assert.match(di, /acceptsPress\(\) \{ return typeof Gate === 'undefined' \|\| Gate\.press\(\); \}/);
 });
 
 // Boot has one admission point: it must check the saved snapshot only after
@@ -2023,6 +2017,27 @@ test('no new press is accepted while paused, with lost graphics or in a tab that
 test('bootstrap delegates initial ownership and snapshot admission to TabLock', () => {
   const code = section(boot, 'async function bootstrap()', 'PhysicsArena.init();');
   assert.match(code, /if \(!TabLock\.prepareBoot\(\)\) return/);
-  assert.match(code, /await initWasmKernel\(\);[\s\S]*if \(!TabLock\.check\(\)\) return/);
+  assert.match(code, /await initWasmKernel\(\);[\s\S]*if \(!Gate\.owner\(\)\) return/);
   assert.doesNotMatch(code, /TabLock\.start\(/);
+});
+
+// The admission conditions live in Gate. Code elsewhere must ask Gate (frame / press / callback /
+// write, or a single condition such as Gate.foreground()) instead of re-checking them piecemeal,
+// which is how one entry ended up missing a condition the others had (#159, #160, #164).
+test('admission conditions are checked only in Gate', () => {
+  const dir = path.resolve(__dirname, '../../src');
+  const strip = (code, start) => {
+    const a = code.indexOf(start); if (a < 0) return code;
+    return code.slice(0, a) + code.slice(code.indexOf('\n    };', a));
+  };
+  const allowed = [
+    "document.addEventListener('visibilitychange', () => {",   // reacts to the change itself
+  ];
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    let code = src(name.slice(0, -3));
+    for (const owner of ['const Gate = {', 'const TabLock = {', 'const GfxTrouble = {']) code = strip(code, owner);
+    for (const a of allowed) { const i = code.indexOf(a); if (i >= 0) code = code.slice(0, i) + code.slice(code.indexOf('});', i)); }
+    const m = code.match(/GfxTrouble\.lost|TabLock\.check\(\)|document\.hidden|document\.visibilityState/);
+    assert.ok(!m, `${name}: '${m && m[0]}' re-checks an admission condition. Ask Gate (Gate.frame/press/callback/write or one of its conditions).`);
+  }
 });
