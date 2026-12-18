@@ -1579,7 +1579,7 @@ for (const reset of ['local','remote']) {
 test('buffered ram and ride totals add across same-tour tabs before quiet saves', () => {
   const local = new Map(), a = device({}, local), b = device({}, local);
   // Each tab drives for one second and lands a ram from its own cached state.
-  for (const d of [a,b]) d.run('performance = {now:() => 2000}; Journey._last = 1000; Journey.tick(); Journey.ram()');
+  for (const d of [a,b]) d.run('Journey.tick(1); Journey.ram()');
   a.run('Journey.save(true)'); b.run('Journey.save(true)');
   const s = device({}, local).run('Journey.load()');
   assert.equal(s.rams, 2); assert.equal(s.sec, 2); assert.equal(s.ride.car, 2);
@@ -1588,7 +1588,7 @@ test('buffered ram and ride totals add across same-tour tabs before quiet saves'
 test('a cloud write persists pending journey activity exactly once even on transaction retry', async () => {
   const store = {}, local = new Map(), a = device(store,local), b = device(store,local);
   await a.login();
-  a.run('performance = {now:() => 2000}; Journey._last = 1000; Journey.tick(); Journey.ram()');
+  a.run('Journey.tick(1); Journey.ram()');
   // Force a retry by replacing the Firestore snapshot after the transaction callback.
   store.beforeCommit = async () => { store.beforeCommit = null; store.data = {...store.data}; };
   a.cloud.markDirty(); assert.ok(await a.cloud.flush());
@@ -1606,9 +1606,7 @@ test('a cloud write persists pending journey activity exactly once even on trans
 // Explicit save boundaries persist it, including guests and already-synced users.
 function driveJourney(d, n = 1) {
   d.run(`app.mode = 'driving'; app.paused = false; app.runTour = currentTourId();
-    let t = Journey._last || 1000;
-    performance = {now: () => t}; Journey._last = t;
-    for (let i=0; i<${n}; i++) { t += 1000; Journey.tick(); Journey.ram(); }`);
+    for (let i=0; i<${n}; i++) { Journey.tick(1); Journey.ram(); }`);
 }
 
 for (const signedIn of [false, true]) {
@@ -1671,7 +1669,7 @@ test('a newer cloud tour cannot inherit a late ram or road tick from the abandon
   assert.ok(a.run('staleRun()'));
   // The asynchronous abandon callback has not run yet; the previous physics
   // frame may still deliver a ram or tick before it does.
-  a.run('Journey.ram(); Journey._last = 1000; performance = {now:() => 2000}; Journey.tick(); Journey.save(true)');
+  a.run('Journey.ram(); Journey.tick(1); Journey.save(true)');
   const s = device({}, local).run('Journey.load()');
   assert.equal(s.rams, 4); assert.equal(s.sec, 4);
   assert.deepEqual({...s.ride}, {bike:4});

@@ -1461,8 +1461,7 @@ for (const boundary of ['pagehide', 'visibilitychange', 'native background', 'gl
     d.run(`
       app.activeCity = GLOBE_CITIES[0]; app.mode = 'driving';
       app.runTour = currentTourId(); app.paused = false;
-      Journey._last = 1000; performance.now = () => 2000;
-      Journey.tick(); Journey.ram();
+      Journey.tick(1); Journey.ram();
     `);
     await d.run('CloudSave.init()');
     if (boundary === 'pagehide') d.window.fire('pagehide');
@@ -1485,6 +1484,36 @@ for (const boundary of ['pagehide', 'visibilitychange', 'native background', 'gl
     assert.equal(reopened.run('Journey.load().ride.car'), 1);
   });
 }
+
+// The recap must count only actual driving frames. The game does not call
+// the HUD's Journey.tick during pause, flight, globe, or graphics loss.
+for(const interruption of ['pause','flight','globe','respawn','graphics loss']) test('journey ride time excludes '+interruption+' and keeps the first resumed frame',async()=>{
+  const local=new Map(),d=setup(local);
+  d.run(`
+    app.mode='driving'; app.runTour=currentTourId(); app.mountId='car';
+    let roadClock=1000; performance.now=()=>roadClock;
+    PaceBook.tick=silent;
+    const roadFrame=()=>{
+      const rawDt=.05;
+      roadClock+=50;
+      ${section('      PaceBook.tick();','      SeaRun.tick();')}
+    };
+    roadFrame(); roadFrame();
+    app.mode='${{pause:'driving',flight:'flightTransit',globe:'globe',respawn:'respawning','graphics loss':'driving'}[interruption]}';
+    app.paused=${interruption==='pause'};
+    GfxTrouble.lost=${interruption==='graphics loss'};
+    roadClock+=30000;
+    // Resume with a different mount after a flight or globe visit.
+    app.mode='driving'; app.paused=false; GfxTrouble.lost=false;
+    app.mountId='${['globe','flight'].includes(interruption)?'bike':'car'}'; roadFrame();
+    Journey.flushPending();
+  `);
+  const s=setup(local).run('Journey.load()');
+  assert.ok(Math.abs(s.sec-.15)<1e-9,'only three fifty-ms driving frames');
+  const changed=['globe','flight'].includes(interruption);
+  assert.ok(Math.abs(s.ride.car-(changed ? .1 : .15))<1e-9);
+  assert.ok(Math.abs((s.ride.bike||0)-(changed ? .05 : 0))<1e-9);
+});
 
 // A save reset can arrive just before a dive completes or a player confirms
 // the ride picker, before the deferred stale-run/storage event is delivered.
