@@ -2002,3 +2002,12 @@ test('no new press is accepted while paused, with lost graphics or in a tab that
     assert.match(di, new RegExp(fn + '\\([^)]*\\) \\{\\s*if \\(!this\\.acceptsPress\\(\\)\\) return false;'), fn + ' must check acceptsPress first');
   assert.match(di, /acceptsPress\(\) \{ return !app\.paused && !GfxTrouble\.lost && \(typeof TabLock === 'undefined' \|\| TabLock\.check\(\)\); \}/);
 });
+
+// Boot has one admission point: it must check the saved snapshot only after
+// claiming ownership, and no code may start a game by calling start directly.
+test('bootstrap delegates initial ownership and snapshot admission to TabLock', () => {
+  const code = section(boot, 'async function bootstrap()', 'PhysicsArena.init();');
+  assert.match(code, /if \(!TabLock\.prepareBoot\(\)\) return/);
+  assert.match(code, /await initWasmKernel\(\);[\s\S]*if \(!TabLock\.check\(\)\) return/);
+  assert.doesNotMatch(code, /TabLock\.start\(/);
+});

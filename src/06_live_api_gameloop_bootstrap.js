@@ -4691,8 +4691,7 @@
     };
 
     async function bootstrap() {
-      if (!TabLock.check()) return;   // a standby tab never boots the game (see TabLock)
-      TabLock.start();   // the newest tab owns the save; older tabs go to standby (see 05h)
+      if (!TabLock.prepareBoot()) return;   // only an activated owner with a current snapshot boots
       await initWasmKernel();
       if (!TabLock.check()) return;   // another tab may have claimed the game during initialization
       PhysicsArena.init();

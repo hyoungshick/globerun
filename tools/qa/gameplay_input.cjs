@@ -58,7 +58,7 @@ function setup(store = new Map(), session = new Map()) {
     window, document, navigator:{}, performance:{now:()=>1000}, location:{search:'', reload(){ window.reloaded = true; }},
     sessionStorage:{getItem:k=>session.get(k) ?? null, setItem:(k,v)=>session.set(k,v), removeItem:k=>session.delete(k)}, console,
     THREE: require(path.join(root, 'vendor/three.min.js')), CANNON: require(path.join(root, 'vendor/cannon.min.js')),
-    localStorage:{getItem:k=>store.get(k) ?? null, setItem:(k,v)=>store.set(k,v), removeItem:k=>store.delete(k)},
+    localStorage:{get length(){return store.size;}, key:i=>[...store.keys()][i]??null, getItem:k=>store.get(k) ?? null, setItem:(k,v)=>store.set(k,v), removeItem:k=>store.delete(k)},
     setTimeout(){}, clearTimeout(){}, requestAnimationFrame(){}, cancelAnimationFrame(){}, URLSearchParams, atob
   });
   const run = code => vm.runInContext(code,context);
@@ -2295,3 +2295,81 @@ test('a tab overtaken during async bootstrap does not initialize game systems', 
   assert.equal(a.app.didInit, undefined);
   assert.equal(a.run('TabLock.inactive'), true);
 });
+
+// Script evaluation pins a tour before the window load event. A competing
+// owner can reset progress in that gap. Never boot a stale snapshot.
+test('ownership at boot cannot activate a snapshot of an older local tour', async () => {
+  const local = new Map(), a = setup(local);
+  a.run('TabLock.start()');
+  a.run("localStorage.setItem('globerun_stars_v1',JSON.stringify({seoul:3}))");
+  const b = setup(local);
+  assert.equal(b.app.cityStars.seoul, 3);
+  a.run("resetProgressForNewGame(123)");
+  assert.equal(b.run('currentTourId()'), 0);
+  b.run("initWasmKernel = async () => { app.booted=true; throw Error('reached initialization'); };");
+  await b.run('bootstrap().catch(()=>{})');
+  assert.equal(b.app.booted, undefined);
+  assert.equal(b.window.reloaded, true);
+  const fresh = setup(local);
+  assert.equal(fresh.run('currentTourId()'), 123);
+  assert.deepEqual({...fresh.app.cityStars}, {});
+});
+
+test('prerendered game does not initialize or claim the save before activation', async () => {
+  const local = new Map(), a = setup(local);
+  a.run('TabLock.start()');
+  const pre = setup(local);
+  pre.run("document.prerendering=true; initWasmKernel=async()=>{app.booted=true; throw Error('preloaded game booted');};");
+  await pre.run('bootstrap().catch(()=>{})');
+  assert.equal(pre.app.booted, undefined);
+  assert.equal(a.run('TabLock.owns()'), true);
+  // The activated page must re-read progress, not run the preloaded data.
+  a.run('resetProgressForNewGame(123)');
+  pre.run("document.prerendering=false; document.fire('prerenderingchange')");
+  assert.equal(pre.window.reloaded, true);
+  assert.equal(a.run('TabLock.owns()'), true);
+  assert.equal(setup(local).run('currentTourId()'), 123);
+});
+
+test('prerendered startup cannot write or remove game progress while waiting', async () => {
+  const local = new Map(), a = setup(local);
+  a.run("TabLock.start(); localStorage.setItem('globerun_stars_v1',JSON.stringify({seoul:3}))");
+  const pre = setup(local);
+  pre.run("document.prerendering=true; initWasmKernel=async()=>{throw Error('preloaded game booted')};");
+  await pre.run('bootstrap().catch(()=>{})');
+  pre.run("localStorage.removeItem('globerun_stars_v1'); localStorage.setItem('globerun_stars_v1','{}')");
+  assert.equal(local.get('globerun_stars_v1'), '{"seoul":3}');
+  assert.equal(a.run('TabLock.owns()'), true);
+});
+
+test('normal startup claims a current tour and proceeds without reloading', async () => {
+  const local = new Map([['globerun_newgame_at','123']]), d = setup(local);
+  d.run("initWasmKernel=async()=>{app.booted=true; throw Error('stop after WASM entry');};");
+  await d.run('bootstrap().catch(()=>{})');
+  assert.equal(d.app.booted, true);
+  assert.equal(d.run('TabLock.owns()'), true);
+  assert.equal(d.window.reloaded, undefined);
+});
+
+// Same-tour updates are also part of the startup snapshot. The stale page
+// must not boot with a previous unlock, a missing record, or a removed key.
+for (const [key, before, after] of [
+  ['globerun_stars_v1','{"seoul":1}','{"seoul":3}'],
+  ['globerun_locked_next_v8','seoul','tokyo'],
+  ['globerun_boss_records_v7',null,'{"seoul":12}'],
+  ['globerun_locked_next_v8','seoul',null]
+]) {
+  test('boot refreshes same-tour storage change '+key+' '+before+' -> '+after, async () => {
+    const local=new Map([['globerun_newgame_at','123']]);
+    if(before!==null) local.set(key,before);
+    const a=setup(local); a.run('TabLock.start()');
+    const b=setup(local);
+    if(after===null) a.run(`localStorage.removeItem(${JSON.stringify(key)})`);
+    else a.run(`localStorage.setItem(${JSON.stringify(key)},${JSON.stringify(after)})`);
+    assert.equal(b.run('currentTourId()'),123);
+    b.run("initWasmKernel=async()=>{app.booted=true;throw Error('stale boot');};");
+    await b.run('bootstrap().catch(()=>{})');
+    assert.equal(b.app.booted,undefined);
+    assert.equal(b.window.reloaded,true);
+  });
+}
