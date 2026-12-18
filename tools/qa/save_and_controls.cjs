@@ -1844,19 +1844,81 @@ test('TourScope.cancel stops a timer and forgets it', async () => {
   assert.equal(d.run('TourScope._timers.size'), 0);
 });
 
-// A ratchet: in the run and tour flow code, new delayed work must go through
-// TourScope (later / bind) so it cannot outlive its tour or run. Purely visual
-// timers that exist today are counted here; the counts may go down, never up.
-test('flow code adds no bare setTimeout or .then (use TourScope.later / TourScope.bind)', () => {
+// A ratchet over every source file: new delayed work must go through TourScope
+// (later / bind) so it cannot outlive its tour or run. Timers that exist today
+// (mostly purely visual) are counted here; the counts may go down, never up, and
+// a file not listed may have none.
+test('no source file adds a bare setTimeout or .then (use TourScope.later / TourScope.bind)', () => {
   const limits = {
-    '05f_live_atmosphere_and_transit': [1, 1], '05g_flow_voice_tension': [9, 5], '05i_special_stages': [7, 0],
-    '05n_story_player': [1, 1], '05o_grand_prix': [0, 1], '05q_final_duel': [2, 0], '05r_tour_story': [1, 0],
-    '05zc_campaign': [15, 0], '06_live_api_gameloop_bootstrap': [13, 0]
+    '02_wasm_and_audio': [1, 2], '02b_sfx_bank': [0, 4], '03_textures_globe_mascots': [1, 4], '03l_landmark_models': [2, 0],
+    '03m_city_kit': [1, 2], '05_openworld_signs_agents_items': [1, 0], '05e_player_systems': [2, 0],
+    '05f_live_atmosphere_and_transit': [1, 1], '05g_flow_voice_tension': [9, 5], '05h_cloud_save': [4, 0],
+    '05i_special_stages': [7, 0], '05k_first_run': [2, 0], '05n_story_player': [1, 1], '05o_grand_prix': [0, 1],
+    '05q_final_duel': [2, 0], '05r_tour_story': [1, 0], '05z_passport': [3, 0], '05zc_campaign': [15, 0],
+    '06_live_api_gameloop_bootstrap': [13, 0]
   };
-  for (const [file, [timers, thens]] of Object.entries(limits)) {
-    const code = src(file);
+  const dir = path.resolve(__dirname, '../../src');
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    const file = name.slice(0, -3), code = src(file), [timers, thens] = limits[file] || [0, 0];
     const t = (code.match(/(?<![.\w])setTimeout\(/g) || []).length, p = (code.match(/\.then\(/g) || []).length;
     assert.ok(t <= timers, `${file}: ${t} bare setTimeout calls (limit ${timers}). Use TourScope.later(fn, ms, 'run' | 'tour').`);
     assert.ok(p <= thens, `${file}: ${p} .then calls (limit ${thens}). Wrap the callback in TourScope.bind(fn, 'run' | 'tour').`);
+  }
+});
+
+// Every module that holds state with reset/stop/cancel/cleanup/abort/clear/hide methods must say
+// how it is released: at every run boundary (RUN_RELEASES), at a new tour
+// (resetProgressForNewGame), or by itself, with the reason. A new module fails here until it is
+// classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
+test('every stateful module has a declared lifecycle', () => {
+  const RUN = ['HQVoice', 'SoundStudio', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
+    'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents'];
+  const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine'];
+  const SELF = {
+    TourScope: 'the lifecycle mechanism itself',
+    DrivingInput: 'device input; reset on blur, page hide and every pause',
+    GfxTrouble: 'device graphics state, not game state',
+    FloraLOD: 'rebuilt with each city by buildCityOpenWorld',
+    InstanceMirror: 'rebuilt with each city by buildCityOpenWorld',
+    RoadFeel: 'rebuilt with each city by buildCityOpenWorld',
+    SparkFX: 'pooled effect particles that expire on their own',
+    ReplayDirector: 'reset when a run starts recording',
+    MonsterSignature: 'reset with the monster by MonsterKit',
+    SeaRun: 'reset with its city',
+    MountSkills: 'reset when every run starts (StageFlow, BonusRunner, TrainingRun)',
+    PlayerCondition: 'reset when every run starts (StageFlow, BonusRunner, TrainingRun)',
+    TensionFX: 'reset when every run starts (StageFlow, BonusRunner, TrainingRun)',
+    MonsterKit: 'reset when every run starts',
+    StageFlow: 'run controller; aborted by returnToEarthGlobe and loadAndDiveIntoCity',
+    BonusRunner: 'run controller; aborted by returnToEarthGlobe and loadAndDiveIntoCity',
+    TrainingRun: 'run controller; aborted by returnToEarthGlobe and loadAndDiveIntoCity',
+    AutoAdvance: 'starts the flight itself; cancelled by returnToEarthGlobe and loadAndDiveIntoCity',
+    MountPick: 'cancelled by returnToEarthGlobe',
+    FinalDuel: 'cleaned up by returnToEarthGlobe',
+    RingRush: 'cleaned up by BonusRunner.finish / abort',
+    BonusEscape: 'cleaned up by BonusRunner.finish / abort',
+    PaceBook: 'stopped with each run by the game loop',
+    JourneyRecap: 'ending only; cancelled by the ending flow',
+    EndingTour: 'ending only; cancelled by the ending flow and a new tour'
+  };
+  const files = fs.readdirSync(path.resolve(__dirname, '../../src')).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3));
+  const all = files.map(src).join('\n');
+  const found = new Set();
+  for (const code of files.map(src)) {
+    for (const m of code.matchAll(/\n    const ([A-Z][A-Za-z0-9]+) = \{/g)) {
+      const end = code.indexOf('\n    };', m.index + 1);
+      if (/\n      (reset|stop|cancel|cleanup|abort|clear|hide|endDrive)\s*\(/.test(code.slice(m.index, end))) found.add(m[1]);
+    }
+  }
+  const releases = section(boot, 'const RUN_RELEASES = [', '];');
+  const tourReset = section(boot, 'function resetProgressForNewGame(', 'savePbRecords();');
+  for (const name of found) {
+    const where = RUN.includes(name) ? 'run' : TOUR.includes(name) ? 'tour' : SELF[name] ? 'self' : null;
+    assert.ok(where, `${name} has reset/stop/cancel-style methods but no declared lifecycle. Add it to RUN_RELEASES (released at every run boundary), reset it in resetProgressForNewGame (one tour), or list it here as releasing itself with the reason.`);
+  }
+  for (const name of RUN) assert.ok(releases.includes(`'${name}'`), `${name} is declared run-scoped but RUN_RELEASES does not release it`);
+  for (const name of TOUR) assert.ok(tourReset.includes(`${name}.`), `${name} is declared tour-scoped but resetProgressForNewGame does not reset it`);
+  for (const name of Object.keys(SELF).filter(n => n !== 'TourScope')) {
+    assert.ok(new RegExp(`${name}\\.(reset|stop|cancel|cleanup|abort|clear|hide)\\(|${name}:|st\\.cleanup`).test(all), `${name} is said to release itself but nothing calls its release`);
   }
 });

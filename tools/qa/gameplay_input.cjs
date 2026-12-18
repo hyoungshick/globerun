@@ -42,7 +42,7 @@ function element() {
   };
 }
 
-function setup(store = new Map()) {
+function setup(store = new Map(), session = new Map()) {
   const nodes = new Map(), shell = element();
   for (const [tag, id] of html.split('<script>')[0].matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)) {
     const el = element(); el.id = id;
@@ -55,7 +55,8 @@ function setup(store = new Map()) {
   const window = element();
   window.Capacitor = {isNativePlatform:()=>true, Plugins:{App:{addListener:shell.addEventListener}}};
   const context = vm.createContext({
-    window, document, navigator:{}, performance:{now:()=>1000}, location:{search:'',reload(){ window.reloaded = true; }}, console,
+    window, document, navigator:{}, performance:{now:()=>1000}, location:{search:'', reload(){ window.reloaded = true; }},
+    sessionStorage:{getItem:k=>session.get(k) ?? null, setItem:(k,v)=>session.set(k,v), removeItem:k=>session.delete(k)}, console,
     THREE: require(path.join(root, 'vendor/three.min.js')), CANNON: require(path.join(root, 'vendor/cannon.min.js')),
     localStorage:{getItem:k=>store.get(k) ?? null, setItem:(k,v)=>store.set(k,v), removeItem:k=>store.delete(k)},
     setTimeout(){}, clearTimeout(){}, requestAnimationFrame(){}, cancelAnimationFrame(){}, URLSearchParams, atob
@@ -1980,4 +1981,33 @@ test('legacy commentary cannot restore combat music during the final duel blizza
     d.run('FinalDuel._atmosphere(false)');
     assert.equal(d.run('SoundStudio.audioEl.volume'),0.2);
   }
+});
+
+// An older tab does not keep the game running: it becomes a standby page that never boots
+// the game, so nothing it had scheduled (sound, items, recorders, saves) can outlive the hand-over.
+test('a tab that loses the save reloads as a standby page', () => {
+  const local = new Map(), session = new Map(), a = setup(local, session);
+  a.run('TabLock.start()');
+  setup(local).run('TabLock.start()');
+  a.window.fire('storage', {key: 'globerun_tab_owner'});
+  assert.equal(a.window.reloaded, true);
+  assert.equal(session.get('globerun_tab_standby'), '1');
+});
+
+test('the standby page boots nothing, writes nothing, and a later reload plays normally', async () => {
+  const local = new Map([['globerun_stars_v1', '{"seoul":3}']]), session = new Map([['globerun_tab_standby', '1']]);
+  const s = setup(local, session);
+  assert.equal(s.run('TabLock.inactive'), true);
+  assert.equal(session.has('globerun_tab_standby'), false, 'the request is used once');
+  assert.ok(s.get('tabLockNotice'), 'the notice is shown at once');
+  s.run("localStorage.setItem('globerun_stars_v1', '{}'); localStorage.removeItem('globerun_stars_v1')");
+  assert.equal(local.get('globerun_stars_v1'), '{"seoul":3}');
+  s.run('initWasmKernel = async () => { app.booted = true; }');
+  await s.run('bootstrap()');
+  assert.equal(s.app.booted, undefined, 'the game is never started on the standby page');
+  assert.equal(local.get('globerun_tab_owner'), undefined, 'the standby page does not claim the save');
+  s.get('tabLockNotice').querySelector('#tabLockTakeOver').fire('click');
+  assert.equal(s.window.reloaded, true);
+  const again = setup(local, session);
+  assert.equal(again.run('TabLock.inactive'), false, 'a reload (or a restored tab) is a normal game');
 });

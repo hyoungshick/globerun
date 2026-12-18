@@ -986,4 +986,3 @@
       }
     };
 
-    TourScope.onRunReset(() => GrandPrix._stopFlyVoice());
