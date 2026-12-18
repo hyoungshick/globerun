@@ -228,11 +228,35 @@
 
       fitAll() { if (typeof mountMeshes !== 'undefined') Object.keys(mountMeshes).forEach((id) => this.fit(mountMeshes[id], id)); },
 
+      // Each fitted kit owns its geometries and its non-palette materials.
+      // The mount owns one reference; a garage clone borrows another. A kit
+      // can be replaced by a purchase, a cloud merge, a tour reset or a late
+      // sculpt load while that clone is still visible. Dispose only after the
+      // final owner releases it, never dispose the shared palette or base ride.
+      _kitRefs: new WeakMap(),
+      retainKit(kit) {
+        this._kitRefs.set(kit, (this._kitRefs.get(kit) || 0) + 1);
+      },
+      releaseKit(kit) {
+        const n = this._kitRefs.get(kit);
+        if (!n) return;
+        if (n > 1) { this._kitRefs.set(kit, n - 1); return; }
+        this._kitRefs.delete(kit);
+        const shared = new Set(Object.values(this._mats || {})), geos = new Set(), mats = new Set();
+        kit.traverse(o => {
+          if (o.geometry) geos.add(o.geometry);
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          ms.forEach(m => { if (m && !shared.has(m)) mats.add(m); });
+        });
+        geos.forEach(g => g.dispose());
+        mats.forEach(m => m.dispose());
+      },
+
       // Builds the parts kit for one mount from the owned levels (rebuilt after every purchase).
       fit(mount, mountId) {
         if (!mount) return;
         const old = mount.userData.partsKit;
-        if (old) { mount.remove(old); }
+        if (old) { mount.remove(old); this.releaseKit(old); }
         const kit = new THREE.Group(); kit.userData.isPart = true;
         const M = this.mats(), B = this._box(mount), T = B.torso;
         const w = T.max.x - T.min.x, h = T.max.y - T.min.y, len = T.max.z - T.min.z;
@@ -315,6 +339,7 @@
         }
 
         mount.add(kit);
+        this.retainKit(kit);
         mount.userData.partsKit = kit;
       },
 
@@ -389,6 +414,7 @@
         SoundStudio.playUiTick();
         document.getElementById('shopModal').classList.add('hidden');
         cancelAnimationFrame(this._raf); this._raf = 0;
+        this._releasePreview();
         this.syncButton();
       },
 
@@ -476,9 +502,16 @@
         kit.userData.flames.forEach((fl) => fl.scale.set(1, 0.9 + Math.sin(t * 30) * 0.08, 1));
       },
 
+      _releasePreview() {
+        if (this._obj && this._scene) this._scene.remove(this._obj);
+        this._obj = null;
+        if (this._previewKit) Parts.releaseKit(this._previewKit);
+        this._previewKit = null;
+      },
+
       _buildPreview() {
         if (!this._scene) return;
-        if (this._obj) this._scene.remove(this._obj);
+        this._releasePreview();
         const src = mountMeshes[this.mountId];
         if (!src) return;
         Parts.fit(src, this.mountId);
@@ -497,6 +530,8 @@
           });
           kit.userData = Object.assign({ isPart: true }, ud);
           o.userData = Object.assign({}, o.userData, { partsKit: kit });
+          this._previewKit = srcKit;
+          Parts.retainKit(srcKit);
         }
         const box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3());
         this._baseScale = 3.4 / Math.max(size.x, size.z, size.y);
