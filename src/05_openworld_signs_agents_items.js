@@ -2330,7 +2330,7 @@
       const landmarkLoad = typeof LandmarkVault !== 'undefined' ? Promise.all([LandmarkVault.ensureCity(city, 8000), VehicleVault.ensureCity(city, 8000), CityKit.ensureCity(city, 8000)]) : Promise.resolve();
       // Ending playback can be skipped while the async assets are loading.
       // Do not populate a shared world that now belongs to another scene.
-      const task = TourScope.task('page', isCurrent);
+      const task = TourScope.task('run', isCurrent);
       let liveElements = null;
       try {
         liveElements = city.noOsm ? null : await task.until(fetchRealOsmOpenWorld(city.lat, city.lon, city.id));

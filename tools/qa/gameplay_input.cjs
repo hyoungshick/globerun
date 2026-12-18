@@ -3062,3 +3062,37 @@ for (const blocker of ['none','hidden','native','graphics','takeover']) {
     assert.equal(d.run('confirms'),blocker==='none'?1:0);
   });
 }
+
+// The real city builder is run-owned, not page-owned. A new run must
+// terminate each asynchronous loading phase before the old I/O completes.
+for (const phase of ['map','monster','landmark']) {
+  test('city builder releases a pending '+phase+' phase on a run boundary',async()=>{
+    const app={starts:0}, banner=element(), THREE=require(path.join(root,'vendor/three.min.js'));
+    let resolveOld;
+    const pending=new Promise(resolve=>{resolveOld=resolve;});
+    const ctx=vm.createContext({
+      THREE,Tex:{},cityWorldGroup:new THREE.Group(),app,world:{},mapRotRad:0,
+      InstanceMirror:{reset(){app.starts++;}},PhysicsArena:{resetCityPhysics(){}},
+      LiveAtmosphere:{resetCity(){}},disposeCityObjects(){},getEffectiveCityAttractions:()=>[],
+      getEffectiveBossSpec:()=>({}),buildDistantHorizonPanorama(){},
+      document:{getElementById:()=>banner},
+      MonsterModelVault:{keepOnly(){},ensureMany:()=>phase==='monster'?pending:Promise.resolve()},
+      fetchRealOsmOpenWorld:()=>phase==='map'?pending:Promise.resolve(null),
+      LandmarkVault:{ensureCity:()=>phase==='landmark'?pending:Promise.resolve()},
+      VehicleVault:{ensureCity:()=>Promise.resolve()},CityKit:{ensureCity:()=>Promise.resolve()}
+    });
+    vm.runInContext(section('const TourScope = {','// A tab opened as a standby page'),ctx);
+    const fn=section('async function buildCityOpenWorld(','let rawNodes =');
+    const result=vm.runInContext(fn+'app.populated=true; }\n buildCityOpenWorld({id:"test"})',ctx);
+    let settled=false; result.then(()=>{settled=true;});
+    await new Promise(r=>setImmediate(r));
+    assert.equal(app.starts,1);
+    assert.equal(settled,false);
+    vm.runInContext('TourScope.newRun()',ctx);
+    await new Promise(r=>setImmediate(r));
+    assert.equal(settled,true);
+    assert.ok(!app.populated);
+    resolveOld(null); await result;
+    assert.ok(!app.populated);
+  });
+}
