@@ -199,7 +199,7 @@
     // callback can never act on a newer tour or run.
     // -------------------------------------------------------------------------
     const TourScope = {
-      tour: 0, run: 0, _timers: new Map(), _resets: [], _runResets: [],
+      tour: 0, run: 0, _timers: new Map(), _resets: [], _runResets: [], _runEffects: new Map(),
       _tourId() { return typeof currentTourId === 'function' ? currentTourId() : 0; },
       ticket(scope = 'tour') { return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() }; },
       valid(t) {
@@ -214,11 +214,34 @@
       },
       cancel(h) { if (h) { clearTimeout(h); this._timers.delete(h); } },
       bind(fn, scope = 'tour') { const t = this.ticket(scope); return (...args) => (this.valid(t) ? fn(...args) : undefined); },
+      // A visible run-owned effect has both an expiry and an immediate release.
+      // Key by the actual element/resource, so refreshing or sharing a HUD
+      // replaces its old expiry even within the same run. A null duration
+      // keeps it until an explicit release or the run boundary.
+      runEffect(key, release, ms = null) {
+        const old = this._runEffects.get(key);
+        if (old) this.cancel(old.timer);
+        const effect = { release, timer: null };
+        this._runEffects.set(key, effect);
+        if (ms != null) effect.timer = this.later(() => {
+          if (this._runEffects.get(key) === effect) this.releaseRunEffect(key);
+        }, ms, 'run');
+      },
+      releaseRunEffect(key) {
+        const effect = this._runEffects.get(key);
+        if (!effect) return;
+        this._runEffects.delete(key);
+        this.cancel(effect.timer);
+        effect.release();
+      },
       onReset(fn) { this._resets.push(fn); },
       // Resources that cannot be cancelled by clearing a timeout (playing
       // audio, pending decodes, etc.) are released with the same run boundary.
       onRunReset(fn) { this._runResets.push(fn); },
       _releaseRun(all) {
+        for (const key of this._runEffects.keys()) {
+          try { this.releaseRunEffect(key); } catch (e) { console.warn('[TourScope] effect release failed', e); }
+        }
         this._runResets.forEach(fn => { try { fn(all); } catch (e) { console.warn('[TourScope] run reset failed', e); } });
       },
       _cancel(all) {

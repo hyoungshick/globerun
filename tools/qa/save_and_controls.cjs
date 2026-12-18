@@ -1851,10 +1851,10 @@ test('TourScope.cancel stops a timer and forgets it', async () => {
 test('no source file adds a bare setTimeout or .then (use TourScope.later / TourScope.bind)', () => {
   const limits = {
     '02_wasm_and_audio': [1, 2], '02b_sfx_bank': [0, 4], '03_textures_globe_mascots': [1, 4], '03l_landmark_models': [2, 0],
-    '03m_city_kit': [1, 2], '05_openworld_signs_agents_items': [1, 0], '05e_player_systems': [2, 0],
-    '05f_live_atmosphere_and_transit': [0, 1], '05g_flow_voice_tension': [9, 5], '05h_cloud_save': [4, 0],
-    '05i_special_stages': [2, 0], '05k_first_run': [0, 0], '05n_story_player': [1, 1], '05o_grand_prix': [0, 1],
-    '05q_final_duel': [2, 0], '05r_tour_story': [1, 0], '05z_passport': [3, 0], '05zc_campaign': [15, 0],
+    '03m_city_kit': [1, 2], '05_openworld_signs_agents_items': [1, 0], '05e_player_systems': [0, 0],
+    '05f_live_atmosphere_and_transit': [0, 1], '05g_flow_voice_tension': [6, 5], '05h_cloud_save': [4, 0],
+    '05i_special_stages': [0, 0], '05k_first_run': [0, 0], '05n_story_player': [1, 1], '05o_grand_prix': [0, 1],
+    '05q_final_duel': [0, 0], '05r_tour_story': [1, 0], '05z_passport': [3, 0], '05zc_campaign': [15, 0],
     '06_live_api_gameloop_bootstrap': [13, 0]
   };
   const dir = path.resolve(__dirname, '../../src');
