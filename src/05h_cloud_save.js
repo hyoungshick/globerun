@@ -22,7 +22,7 @@
     // -------------------------------------------------------------------------
     const TabLock = {
       KEY: 'globerun_tab_owner', STANDBY_FLAG: 'globerun_tab_standby',
-      id: null, inactive: false, _raw: null, _claim: null,
+      id: null, inactive: false, _raw: null, _claim: null, _bootSnapshot: null, _awaitActivation: false,
 
       // Read and consume the one-shot standby request left by deactivate().
       standby() {
@@ -99,9 +99,53 @@
         window.addEventListener('pageshow', () => this.check());
         window.addEventListener('focus', () => this.check());
       },
+      // Capture the actual stored game data before any later module reads it.
+      // Do not include the ownership claim itself; claiming is not progress.
+      _snapshot() {
+        try {
+          const entries = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith('globerun_') && key !== this.KEY) entries.push([key, localStorage.getItem(key)]);
+          }
+          return JSON.stringify(entries.sort((a, b) => a[0].localeCompare(b[0])));
+        } catch (e) { return null; }
+      },
+      captureBootSnapshot() {
+        try { this._install(localStorage); } catch (e) {}
+        this._bootSnapshot = this._snapshot();
+      },
+
+      // Boot is also an ownership boundary. A preloaded page has already read
+      // game data, but the live tab might have changed it before activation.
+      // Reload on activation to take a fresh snapshot, without claiming or
+      // allowing game-data writes while the page is only being preloaded.
+      prepareBoot() {
+        if (this.inactive) return false;
+        if (typeof document !== 'undefined' && document.prerendering) {
+          this._awaitActivation = true;
+          document.addEventListener('prerenderingchange', () => this.takeOver(), { once: true });
+          return false;
+        }
+        if (!this.check()) return false;
+        this.start();
+        if (!this.check()) return false;
+        // Script evaluation pins the tour before the load event; the previous
+        // owner can replace that tour in the meantime. Reload rather than label
+        // the stale in-memory modules and records with the new tour's ID.
+        const changed = this._bootSnapshot !== null && this._bootSnapshot !== this._snapshot();
+        if (changed || (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null && CloudSave.newGameAt !== CloudSave._localNewGame())) {
+          this._awaitActivation = true;
+          this.takeOver();
+          return false;
+        }
+        this._bootSnapshot = null;
+        return true;
+      },
       // The storage event is asynchronous. Check actual ownership before any
       // frame, scoped callback or write, even if the notification is still queued.
       check() {
+        if (this._awaitActivation || (typeof document !== 'undefined' && document.prerendering)) return false;
         if (!this.inactive && !this.owns()) this.deactivate();
         return !this.inactive;
       },
@@ -191,6 +235,7 @@
 
     // A tab opened as a standby page shuts every write before any module runs.
     if (TabLock.standby()) TabLock.enterStandby();
+    else TabLock.captureBootSnapshot();
 
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
