@@ -2236,3 +2236,75 @@ test('AGENTS.md names only mechanisms the code still has', () => {
   for (const m of doc.matchAll(/"([a-z][^"\n]{12,})"/g)) if (!harness.includes(m[1])) missing.push(`test "${m[1]}"`);
   assert.deepEqual([...new Set(missing)], []);
 });
+
+// The Gate rule applies equally to DOM click presses, even before the queued
+// visibility/storage/context-loss notice arrives. A paused menu is interactive.
+const clickBlockers = [
+  ['visible', ''],
+  ['hidden', 'document.hidden = true'],
+  ['native background', 'Gate.nativeActive = false'],
+  ['graphics lost', 'GfxTrouble.lost = true'],
+  ['ownership lost', "window.addEventListener ||= () => {}; document.addEventListener ||= () => {}; TabLock.start(); localStorage.setItem(TabLock.KEY, 'other')"]
+];
+for (const [name, block] of clickBlockers) {
+  test('reset confirmation click respects Gate: ' + name, () => {
+    const d = pendingReset();
+    d.run('app.records.seoul=30; app.cityStars.seoul=2; ' + block + '; accept()');
+    assert.equal(d.cloud.newGameAt > 0, !block);
+    assert.equal(d.app.cityStars.seoul, block ? 2 : undefined);
+    assert.equal(d.app.records.seoul, 30);
+    assert.equal(d.run('timers.includes(1200)'), !block);
+  });
+  for (const id of ['retryStageBtn', 'optRestartBtn', 'nextDestContinueBtn']) {
+    test(id + ' click respects Gate: ' + name, async () => {
+      const d = stageButton(id);
+      const mode = d.app.mode;
+      d.run(block);
+      const action = d.click();
+      if (d.app.ready) d.app.ready();
+      await action;
+      assert.equal(d.app.builds, block ? 0 : 1);
+      if (block && name !== 'ownership lost') assert.equal(d.app.mode, mode);
+    });
+  }
+  for (const button of ['#endNewBtn', '#endPlusBtn']) {
+    test(button + ' confirmation respects Gate: ' + name, () => {
+      const d = endingDevice();
+      d.run(`
+        app.cityStars.seoul=2;
+        openGrandEndingCreditsModal(); showEndingThanks();
+        const press=nodes.endingThanks.querySelector('${button}').click;
+        press(); ${block}; press();
+      `);
+      assert.equal(d.cloud.newGameAt > 0, !block);
+      if (block) assert.equal(d.app.cityStars.seoul, 2);
+    });
+  }
+}
+
+// The window-level guard above is not sufficient: ordinary buttons and
+// dynamically generated modal items are also entry points (including onclick).
+// Only the recovery controls must bypass the admission condition they repair.
+test('all DOM click entry points use Gate.onInput except ownership/graphics recovery', () => {
+  const dir = path.resolve(__dirname, '../../src');
+  const exceptions = new Map([
+    ['05h_cloud_save.js', ["btn.addEventListener('click', Gate.ungated('the standby page has no save to own until it takes over', () => this.takeOver()))", "el.onclick = Gate.ungated('the standby page has no save to own until it takes over', () => this.takeOver())"]],
+    ['06_live_api_gameloop_bootstrap.js', ["el.querySelector('.gt-btn').addEventListener('click', Gate.ungated('the graphics-lost screen must still reload the page', () => location.reload()))"]]
+  ]);
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    let code = src(name.slice(0,-3));
+    for (const recovery of exceptions.get(name) || []) {
+      assert.ok(code.includes(recovery), name + ': recovery control must remain available');
+      code = code.replace(recovery, '');
+    }
+    // No inline HTML onclick handlers either: they would skip the central gate.
+    assert.doesNotMatch(code, /\bonclick\s*=\s*["']/i, name);
+    for (const match of code.matchAll(/(?:\.addEventListener\(\s*['"]click['"]\s*,|\.onclick\s*=)\s*([^;\n]+)/g)) {
+      const listener = match[1];
+      if (/^Gate\.onInput\(/.test(listener) || /^null\b/.test(listener)) continue;
+      const id = listener.match(/^([\w$]+)\s*(?:\)|$)/)?.[1];
+      assert.ok(id && new RegExp('(?:const|let)\\s+' + id.replace(/[$]/g, '\\$&') + '\\s*=\\s*Gate\\.onInput\\(').test(code.slice(0, match.index)),
+        name + ': bind DOM click through Gate.onInput: ' + listener);
+    }
+  }
+});
