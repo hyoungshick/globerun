@@ -1884,6 +1884,7 @@
     }
 
     async function loadAndDiveIntoCity() {
+      Journey.flushPending();
       app.runTour = currentTourId();   // the tour this run belongs to (BUG-20)
       if (app.activeCity && app.activeCity.forceWeather) syncLiveCityWeatherAndTime(app.activeCity, true);
       StageFlow.abort();
@@ -2001,6 +2002,7 @@
     }
 
     function returnToEarthGlobe() {
+      Journey.flushPending();
       FinalDuel.cleanup();
       CityEvents.reset();
       const radioTour = currentTourId();
@@ -4976,6 +4978,7 @@
         });
         App.addListener('appStateChange', (st) => {
           if (!st.isActive) {
+            CloudSave.flush();
             DrivingInput.reset();
             if (app.mode === 'driving' && !app.paused) openOptionsModal();
             if (SoundStudio.ctx) SoundStudio.ctx.suspend().catch(() => {});
