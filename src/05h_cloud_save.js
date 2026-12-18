@@ -260,7 +260,8 @@
     // GATE. Every way work enters the game asks here, and only here, whether it
     // may run:
     //   frame()     a game-loop frame (simulation, clocks, transitions, auto-advance)
-    //   press()     a new key or touch press (DrivingInput.acceptsPress)
+    //   interact()  a user action, including menus that must work while paused
+    //   press()     a gameplay input effect (including a dash on release)
     //   callback()  a TourScope timer or promise callback (after its ticket matched)
     //   write()     a write of game data (localStorage, cloud, clips)
     // Each is built from the same named conditions. A new condition is added once,
@@ -281,7 +282,11 @@
       currentScene() { return typeof abandonStaleRun !== 'function' || !abandonStaleRun(); },
       // ---- entries ----
       frame() { return this.owner() && this.graphics() && this.foreground() && this.currentScene(); },
-      press() { return this.owner() && this.graphics() && this.foreground() && this.unpaused(); },
+      interact() { return this.frame(); },   // same scene/foreground ownership; menus may be paused
+      press() { return this.interact() && this.unpaused(); },
+      // Independent UI listeners (story, picker, cutscene skips) use the same
+      // admission as the main key handler. Keep the wrapped identity for removal.
+      onInput(fn) { return (...args) => { if (this.interact()) return fn(...args); }; },
       callback() { return this.owner(); },
       write() { return typeof TabLock === 'undefined' || TabLock.canWrite(); }
     };

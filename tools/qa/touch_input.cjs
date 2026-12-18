@@ -204,7 +204,7 @@ function globeInput() {
   function emit(type, pointerId, clientX = 10) {
     events[type]?.({type, pointerId, clientX, clientY: 10, timeStamp: 100});
   }
-  return {app, moves, selected, emit, hide(){document.hidden=true; events.visibilitychange?.(); document.hidden=false;}};
+  return {app, moves, selected, emit, hidden(v){document.hidden=v;}, hide(){document.hidden=true; events.visibilitychange?.(); document.hidden=false;}};
 }
 
 test('a second finger cannot shift the globe drag origin or rotate it', () => {
@@ -295,3 +295,22 @@ for (const barrier of ['paused', 'graphics lost']) {
     touch('pointerdown', 2, 20); assert.equal(app.touch.left, true);
   });
 }
+
+test('a globe press cannot start dragging after the page becomes hidden', ()=>{
+  const g=globeInput(); g.hidden(true); g.emit('pointerdown',1); g.emit('pointermove',1,80);
+  assert.equal(g.app.draggingGlobe,false); assert.equal(g.moves.length,0);
+  g.hidden(false);g.emit('pointerdown',2);g.emit('pointerup',2);
+  assert.deepEqual(g.selected,['Seoul']);
+});
+
+test('a globe release clears ownership but cannot select a pin after the page becomes hidden', ()=>{
+  const g=globeInput();g.emit('pointerdown',1);g.hidden(true);g.emit('pointerup',1);
+  assert.equal(g.app.draggingGlobe,false);assert.equal(g.selected.length,0);
+  g.hidden(false);g.emit('pointerdown',2);g.emit('pointerup',2);
+  assert.deepEqual(g.selected,['Seoul']);
+});
+
+test('a queued globe move cannot drag after visibility has been lost',()=>{
+  const g=globeInput();g.emit('pointerdown',1,10);g.hidden(true);g.emit('pointermove',1,80);
+  assert.equal(g.moves.length,0);assert.equal(g.app.draggingGlobe,false);
+});

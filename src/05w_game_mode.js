@@ -186,25 +186,25 @@
           detail.innerHTML = `<div class="gm-dname">${en ? d.en : d.ko}</div><div class="gm-ddesc">${en ? d.subEn : d.subKo}</div>`;
           go.textContent = en ? 'START' : '시작';
         };
-        const pick = () => {
+        const pick = Gate.onInput(() => {
           SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
           this.set(focus);
           const f = this._onPick;
           this.dismissPicker();
           if (f) f();
-        };
-        m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', () => {
+        });
+        m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', Gate.onInput(() => {
           if (focus === b.dataset.mode && b.classList.contains('on')) { pick(); return; }
           SoundStudio.unlock(); SoundStudio.playUiTick(); show(b.dataset.mode);
-        }));
+        })));
         go.onclick = pick;
         if (this._gmKeys) window.removeEventListener('keydown', this._gmKeys);
-        this._gmKeys = (e) => {
+        this._gmKeys = Gate.onInput((e) => {
           const i = this.rank(focus);
           if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(this.ORDER[Math.max(0, i - 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
           else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(this.ORDER[Math.min(2, i + 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
           else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) pick(); }
-        };
+        });
         window.addEventListener('keydown', this._gmKeys);
         show(focus);
         m.classList.remove('hidden');
