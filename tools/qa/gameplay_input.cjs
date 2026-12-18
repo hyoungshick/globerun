@@ -1183,3 +1183,72 @@ for (const boundary of ['pagehide', 'visibilitychange', 'native background', 'gl
     assert.equal(reopened.run('Journey.load().ride.car'), 1);
   });
 }
+
+// A save reset can arrive just before a dive completes or a player confirms
+// the ride picker, before the deferred stale-run/storage event is delivered.
+function entryFixture(local=new Map()) {
+  const d=setup(local);
+  d.run(`
+    app.runTour=currentTourId(); app.mode='diving'; app.activeCity=GLOBE_CITIES[0];
+    app.entryCount=0;
+    MountPick.open=TrainingRun.begin=BonusRunner.start=StageFlow.beginDrive=()=>{app.entryCount++;};
+    Story.playOnce=()=>{app.entryCount++;};
+    renderTopRightHearts=renderSegmentedBoostBar=silent;
+    returnToEarthGlobe=()=>{MountPick.cancel();app.mode='globe';};
+  `);
+  return d;
+}
+for(const [kind,city,extra] of [
+  ['regular','GLOBE_CITIES[0]',''],
+  ['drive','GLOBE_CITIES[0]','app.cityDriveNext=app.activeCity.id;'],
+  ['rings','RING_CITY',''],['GP','GP_CITY',''],['escape','BONUS_CITY',''],
+  ['final','FINAL_CITY',''],['training','TUTORIAL_CITY','']
+]) {
+  for(const reset of ['tab','cloud','same']) {
+    test(`dive entry for ${kind} handles ${reset} tour before starting another controller`,()=>{
+      const local=new Map(),a=setup(local),b=entryFixture(local);
+      b.run(`app.activeCity=${city};${extra}`);
+      if(reset==='tab')a.run('resetProgressForNewGame()');
+      else b.run(`CloudSave._merge({newGameAt:${reset==='same'?'currentTourId()':'123'}})`);
+      b.run('StageFlow.startCity()');
+      assert.equal(b.app.entryCount,reset==='same'?1:0);
+      if(reset!=='same')assert.equal(b.app.mode,'globe');
+    });
+  }
+}
+for(const reset of ['tab','cloud','same']) {
+  test(`mount picker confirm after ${reset} sync only continues a current race once`,()=>{
+    const local=new Map(),a=setup(local),b=entryFixture(local);
+    b.run("app.mode='mountPick'; MountPick.active=true; MountPick.onDone=()=>app.entryCount++;");
+    if(reset==='tab')a.run('resetProgressForNewGame()');
+    else b.run(`CloudSave._merge({newGameAt:${reset==='same'?'currentTourId()':'123'}})`);
+    b.run('MountPick.confirm(); MountPick.confirm()');
+    assert.equal(b.app.entryCount,reset==='same'?1:0);
+    if(reset!=='same')assert.equal(b.app.mode,'globe');
+    assert.equal(b.run('MountPick.onDone'),null);
+  });
+}
+test('mount confirmation sees upgrade and perk gained while choosing the next ride',()=>{
+  const local=new Map(),a=setup(local),b=entryFixture(local);
+  b.run("app.mode='mountPick'; MountPick.active=true; MountPick.onDone=()=>app.entryCount++;");
+  a.run("Parts.state.body=2; Parts.save(); SpecialStages.grant('hearts',1);");
+  b.run("MountPick.confirm()");
+  assert.equal(b.run('Parts.lv("body")'),2);
+  assert.equal(b.run('SpecialStages.perks().hearts'),1);
+  assert.equal(b.app.entryCount,1);
+  assert.equal(b.app.maxHearts,b.run('GameMode.hearts(MOUNTS[app.mountId].maxHearts+1+1+(app.affinityMatch?1:0),app.activeCity)'));
+});
+test('cancelled final story does not skip the final story of a new tour',()=>{
+  const d=entryFixture();
+  d.run(`
+    app.activeCity=FINAL_CITY;
+    Story.playOnce=(name)=>{app.entryCount++; Story.active=true; Story.scene=name;};
+    StageFlow.startCity();
+    CloudSave._merge({newGameAt:123});
+    StageFlow.abort();
+    app.runTour=currentTourId(); app.mode='diving';
+    StageFlow.startCity();
+  `);
+  assert.equal(d.app.entryCount,2);
+  assert.equal(d.run('Story.active'),true);
+});

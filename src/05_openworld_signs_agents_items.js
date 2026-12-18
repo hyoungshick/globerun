@@ -2818,6 +2818,13 @@
       try { bakeWaterShores(); } catch (e) { console.warn('[water shores] skipped', e); }
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       StaticBatcher.pending = staticCityParts;
+      // Other tabs can earn stars, perks or buy parts while assets are loading.
+      // Reconcile before computing the next city's starting stats, not mid-race.
+      // Ending playback is a replay, not a new playable run.
+      if (app.mode !== 'endingTour') {
+        refreshStoredTourProgress();
+        Parts.refreshLocal();
+      }
       placePlayerOnStartingStreet();
       app.currentStageStep = typeof stageStepFor === 'function' ? stageStepFor(city) : 0;
       spawnRunawayCityBoss(cityWorldGroup, city, world.startEdgeRef);
