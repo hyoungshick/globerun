@@ -510,9 +510,8 @@
       startChase() {
         this.phase = app.phase = 'chase';
         this.active = false;
-        app.timeLeft = app.stageMaxSec;
+        RunClock.start();
         app.lastUrgentSec = -1;
-        app.stageStartMs = performance.now();
         PaceBook.start();
         const el = document.getElementById('countdownOverlay');
         if (el) setTimeout(() => el.classList.add('hidden'), 650);

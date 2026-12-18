@@ -713,7 +713,7 @@
         this.so = { kind: 'break', t: 0, t0: performance.now(), step: -1, ux: this.breakHit.ux, uz: this.breakHit.uz, side: Math.random() < 0.5 ? 1 : -1 };
         app.mode = 'duelStandoff';
         app.speed = 0; PhysicsArena.vx = PhysicsArena.vz = 0; PhysicsArena.vLat = 0; PhysicsArena.impVx = PhysicsArena.impVz = 0;
-        app.keys.up = app.keys.down = false;
+        DrivingInput.releaseThrottle();
         document.getElementById('drivingHud').classList.add('hidden');
         const cap = document.getElementById('duelCaption'); if (cap) { cap.className = ''; cap.textContent = ''; }
         this._skip = () => { if (this.so && this.so.kind === 'break' && this.so.t > 1.0 && this.so.t < 3.4) this.so.t0 = performance.now() - 3400; };

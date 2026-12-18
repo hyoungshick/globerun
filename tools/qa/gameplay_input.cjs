@@ -1320,6 +1320,74 @@ for(const transition of ['another city','same city refreshed','final duel','esca
   });
 }
 
+// Stage PB time uses played frames. The in-game mission clock does not run
+// during a duel break or rescue, so the PB must not include those cutscenes.
+function stageClockFixture(){
+  const d=setup();
+  d.run(`
+    app.mode='driving'; app.phase='chase'; app.activeCity=GLOBE_CITIES[0];
+    app.runTour=currentTourId(); app.elapsedSec=0;
+    lastFrameMs=1000; let frameClock=1000, wallClock=1000;
+    performance.now=()=>wallClock;
+    presentFrame=silent; PaceBook.start=silent; CoachTutorial._render=silent;
+    world.skyBirds=[];world.watercraft=[];world.boss=null;
+    const stageFrame=(gap=50,begin=false)=>{
+      if(GfxTrouble.lost) return;
+      frameClock+=gap;wallClock=Math.max(wallClock,frameClock);
+      const nowMs=frameClock;
+      ${section('const rawDt = Math.min(0.05', 'const nowSec = nowMs * 0.001;')}
+      app.clockStep=rawDt;
+      const nowSec=nowMs*.001, dt=rawDt*CoachTutorial.timeScale();
+      ${section('      if (app.paused) {\n        SoundStudio.updateFrame', "      if (app.mode === 'flightTransit')")}
+      if(app.mode!=='driving') return;
+      if(begin){wallClock=nowMs+5; StageFlow.startChase();}
+      CoachTutorial.update(rawDt);
+      ${section('if (Array.isArray(world.skyBirds)', 'const trafficDiff = StageDifficulty.current();')}
+      ${section('// ACTIVE HIGH-SPEED COMBAT CHASE!', '      if (app.invulnTimer > 0)')}
+    };
+  `);
+  return d;
+}
+
+for(const mode of ['duelStandoff','respawning'])test('stage PB excludes non-played '+mode+' frames',()=>{
+  const d=stageClockFixture();
+  d.run(`
+    stageFrame();stageFrame();
+    app.mode='${mode}'; for(let i=0;i<80;i++)stageFrame();
+    app.mode='driving';stageFrame();
+  `);
+  assert.ok(Math.abs(d.app.elapsedSec-.15)<1e-9,'only 3 active frames, not the intervening cinematic');
+});
+test('starting the chase inside a RAF cannot produce a negative elapsed clock',()=>{
+  const d=stageClockFixture();
+  // performance.now() inside the callback can be later than the RAF timestamp.
+  d.run('stageFrame(50,true)');
+  assert.ok(d.app.elapsedSec>=0,'elapsed time is never negative');
+  d.run('stageFrame()');
+  assert.ok(Math.abs(d.app.elapsedSec-.10)<1e-9,'the active GO frame and its successor count');
+});
+test('a frame timestamp earlier than the resume clock never reverses played time',()=>{
+  const d=stageClockFixture();
+  d.run('stageFrame();lastFrameMs=frameClock+5;stageFrame(1)');
+  assert.ok(d.app.clockStep>=0);
+  assert.ok(Math.abs(d.app.elapsedSec-.05)<1e-9);
+});
+test('stage PB still excludes pause frames and caps a background gap',()=>{
+  const d=stageClockFixture();
+  d.run('stageFrame();app.paused=true;stageFrame();app.paused=false;stageFrame(30000);stageFrame()');
+  assert.ok(Math.abs(d.app.elapsedSec-.15)<1e-9);
+});
+test('stage PB applies coach slow motion to the same active frames as the mission clock',()=>{
+  const d=stageClockFixture();
+  d.run('CoachTutorial.active=true; CoachTutorial.step=2; CoachTutorial.t=2; stageFrame();stageFrame()');
+  assert.ok(Math.abs(d.app.elapsedSec-.045)<1e-9);
+});
+test('the winning AI frame is included in the persisted stage record',()=>{
+  const d=terminalFrame();
+  d.run('updateRunawayBossAI=()=>onBossBustedVictory(); aiBoundary()');
+  assert.equal(d.run('app.records[currentStageKey()]'),21.05);
+});
+
 // Exercise the real tick boundaries with deterministic frame timing. The AI
 // callbacks are injected at the exact point where wall slams/projectiles or
 // the final duel end a chase; the outcome handlers themselves are real.
@@ -1329,7 +1397,7 @@ function terminalFrame() {
     app.activeCity=GLOBE_CITIES[0]; app.mountId='car';
     app.mode='driving'; app.phase='chase'; app.runTour=currentTourId();
     app.timeLeft=.01; app.stageMaxSec=60; app.elapsedSec=21;
-    app.stageStartMs=0; app.hearts=app.maxHearts=3;
+    app.hearts=app.maxHearts=3;
     app.damageTaken=0; app.speed=10; app.px=app.pz=0;
     world.boss={x:5,z:0,y:0,hp:1,maxHp:100,spec:app.activeCity.boss,stunTimer:0};
     world.aiCars=[]; world.skyBirds=[]; world.watercraft=[];
@@ -1343,7 +1411,7 @@ function terminalFrame() {
     function aiBoundary() {
       const rawDt=.05, dt=.05, nowMs=21050, nowSec=21.05;
       ${section('if (Array.isArray(world.skyBirds)', 'const trafficDiff = StageDifficulty.current();')}
-      ${section('app.elapsedSec = (nowMs - app.stageStartMs) / 1000', 'const mount = MOUNTS[app.mountId];')}
+      ${section('      if (app.invulnTimer > 0) app.invulnTimer = Math.max(0, app.invulnTimer - dt);', 'const mount = MOUNTS[app.mountId];')}
       app.clockReached=true;
     }
     function landingBoundary() {
@@ -1369,7 +1437,11 @@ for (const [name, transition, mode, won] of [
     const d=terminalFrame();
     d.run('updateRunawayBossAI=()=>{'+transition+'}; aiBoundary()');
     assert.equal(d.app.mode,mode);
-    assert.equal(d.app.timeLeft,.01);
+    // The run clock counts this frame once (RunClock.advance, before the AI); the expired clock
+    // must not turn the AI's outcome into a time-up.
+    assert.equal(d.app.timeLeft,0);
+    assert.notEqual(d.run('RunEnd.outcome'),'time');
+    assert.ok(!(d.run('TimeUpFX.active') && d.run('TimeUpFX.kind')==='time'));
     if (won !== undefined) assert.equal(d.app.lastRunWon,won);
     assert.equal(d.run('Journey.load().losses[app.activeCity.id]||0'),0);
     if(won) assert.equal(d.run('Journey.load().mounts.car'),1);
@@ -1449,7 +1521,7 @@ test('the final duel break stage uses its own clock and a stale win never reache
     aiBoundary();
   `);
   assert.equal(d.app.mode,'globe');
-  assert.equal(d.app.timeLeft,.01);
+  assert.notEqual(d.run('RunEnd.outcome'),'time', 'the expired clock of the old tour never ends it as a time-up');
   assert.equal(d.run('Journey.load().mounts.car||0'),0);
 });
 
@@ -2115,4 +2187,72 @@ test('retraining resets the active clock and retains a better saved time',()=>{
   assert.equal(store.get('globerun_training_best'),'2.50');
   d.run('TrainingRun.abort(); app.activeCity=TUTORIAL_CITY; TrainingRun.begin(); trainingFrames(40); TrainingRun._enterStep(TrainingRun.STEPS.length-1,1); TrainingRun._ok(); trainingFrames(30)');
   assert.equal(store.get('globerun_training_best'),'2.50','a slower retry cannot overwrite a personal best');
+});
+
+// A run boundary must release input just like blur/pause; a finger or key
+// held in the ended run cannot drive or spend an action in the next one.
+for (const boundary of ['newRun', 'newTour']) test('run-owned input releases at '+boundary, () => {
+  const d=setup();
+  d.run(`
+    app.mode='driving'; app.runTour=currentTourId(); app.speed=0;
+    const left=document.getElementById('mLeftBtn'), right=document.getElementById('mRightBtn');
+    const steeringRow=document.createElement('div');
+    left.parentElement=right.parentElement=steeringRow;
+    left.getBoundingClientRect=right.getBoundingClientRect=()=>({left:100,right:100});
+    ${section('function bindTouch(id, prop)', 'const tcRetry =')}
+    window.fire('keydown',{code:'KeyW'});
+    window.fire('keydown',{code:'KeyA'});
+    document.getElementById('mGasBtn').fire('pointerdown',{pointerId:2});
+    steeringRow.fire('pointerdown',{pointerId:3,clientX:180});
+    document.getElementById('mJumpBtn').fire('pointerdown',{pointerId:4});
+    PhysicsArena.secondPressArmed=true; PhysicsArena.secondPressHoldSec=.04;
+  `);
+  assert.ok(d.app.keys.up && d.app.keys.left && d.app.touch.up && d.app.touch.right && d.app.touch.action);
+  d.run('TourScope.'+boundary+'()');
+  assert.deepEqual(Object.values(d.app.keys),[false,false,false,false,false]);
+  assert.ok(Object.values(d.app.touch).every(v=>!v));
+  assert.equal(d.run('DrivingInput.held.size+DrivingInput.gas.size+DrivingInput.pointers.size+DrivingInput.jump.size'),0);
+  assert.equal(d.run('PhysicsArena.secondPressArmed'),false);
+  assert.equal(d.run('MountSkills._lastSide'),null);
+  assert.equal(d.get('mRightBtn').classList.contains('pressed'),false);
+  d.run(`
+    document.getElementById('mGasBtn').fire('pointerdown',{pointerId:5});
+    document.getElementById('mGasBtn').fire('pointerup',{pointerId:2});
+    steeringRow.fire('pointerdown',{pointerId:6,clientX:20});
+    steeringRow.fire('lostpointercapture',{pointerId:3});
+    window.fire('keydown',{code:'KeyW'});
+  `);
+  assert.ok(d.app.touch.up && d.app.touch.left && d.app.keys.up);
+  assert.equal(d.app.touch.right,false);
+});
+
+for(const boundary of ['native background','graphics loss']) test('globe input releases at '+boundary,()=>{
+  const d=setup();
+  d.run(`
+    app.mode='globe'; app.draggingGlobe=true;
+    GlobeSpin.release=()=>{app.globeReleased=(app.globeReleased||0)+1;};
+    GfxTrouble.show=silent;
+  `);
+  if(boundary==='native background')d.shell.fire('appStateChange',{isActive:false});
+  else d.run('GfxTrouble.onLost({preventDefault:silent})');
+  assert.equal(d.app.draggingGlobe,false);
+  assert.equal(d.app.globeReleased,1);
+});
+
+// THE RUN CLOCK: the countdown and the time played move together, and only while the run is played.
+test('the mission countdown and the time played advance together, only on played frames', () => {
+  const d = setup();
+  d.run(`app.mode='driving'; app.phase='chase'; app.paused=false; app.stageMaxSec=60; RunClock.start();
+    CoachTutorial.timeScale = () => 1;`);
+  const step = (setupCode) => d.run(setupCode + '; RunClock.advance(0.05)');
+  step('');                                                         // played
+  step("app.paused = true");                                       // pause
+  step("app.paused = false; app.mode = 'duelStandoff'");           // cinematic
+  step("app.mode = 'respawning'");                                  // rescue
+  step("app.mode = 'driving'; app.phase = 'countdown'");           // clock held by the stage flow
+  step("app.phase = 'chase'; CoachTutorial.timeScale = () => 0.5"); // coach slow-down: half
+  assert.equal(+d.app.elapsedSec.toFixed(4), 0.075);
+  assert.equal(+(60 - d.app.timeLeft).toFixed(4), 0.075);
+  d.run("CoachTutorial.timeScale = () => 1; RunClock.advance(-1); RunClock.advance(NaN)");
+  assert.equal(+d.app.elapsedSec.toFixed(4), 0.075, 'no negative or invalid frame time');
 });
