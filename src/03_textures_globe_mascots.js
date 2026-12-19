@@ -490,6 +490,64 @@
     //      every procedural animation stay as they are. Falls back to the primitive
     //      body until (or unless) the file loads.
     // =========================================================================
+    // City asset caches own in-flight slots as well as completed assets. A
+    // keep-set change retires both: late callbacks cannot resurrect evicted
+    // assets or delete a newer request for the same key. Scene consumers still
+    // use TourScope; this is the independent lifetime of the shared cache.
+    const CityAssetCache = {
+      _waiters: new WeakMap(),
+      request(cache, key, start, dispose) {
+        if (cache.templates[key]) return Promise.resolve();
+        let pending = cache.pending[key];
+        if (!pending) {
+          let resolve;
+          pending = new Promise((r) => { resolve = r; });
+          // Publish before invoking even a synchronous loader/error callback.
+          cache.pending[key] = pending;
+          this._waiters.set(pending, resolve);
+          const finish = (asset, prepare = (v) => v) => {
+            if (cache.pending[key] !== pending) {
+              if (asset) dispose(asset);
+            } else {
+              delete cache.pending[key];
+              if (asset) {
+                try { cache.templates[key] = prepare(asset); }
+                catch (err) { dispose(asset); }
+              }
+            }
+            this._waiters.delete(pending);
+            resolve();
+          };
+          try { start(finish); } catch (err) { finish(null); }
+        }
+        return pending;
+      },
+      ensureModel(vault, key, url, prepare, timeoutMs) {
+        if (vault.templates[key] || !THREE.GLTFLoader) return Promise.resolve();
+        const pending = this.request(vault, key, (finish) => {
+          if (!vault._loader) vault._loader = new THREE.GLTFLoader();
+          vault._loader.load(url, (gltf) => finish(gltf && gltf.scene, prepare), undefined, () => finish(null));
+        }, disposeCityObjects);
+        return Promise.race([pending, new Promise((r) => setTimeout(r, timeoutMs || 6000))]);
+      },
+      keepOnly(cache, keys, dispose, pagePending = []) {
+        const keep = new Set(keys || []), page = new Set(pagePending);
+        for (const key of Object.keys(cache.pending)) {
+          if (keep.has(key) || page.has(key)) continue;
+          const pending = cache.pending[key];
+          delete cache.pending[key];
+          const resolve = this._waiters.get(pending);
+          this._waiters.delete(pending);
+          if (resolve) resolve();   // release old consumers even if the loader never answers
+        }
+        for (const key of Object.keys(cache.templates)) {
+          if (keep.has(key)) continue;
+          dispose(cache.templates[key]);
+          delete cache.templates[key];
+        }
+      }
+    };
+
     const MonsterModelVault = {
       // len: chassis-local length (front +Z). y0: bottom height. wheelZ: wheel-well centres. wheelX: half track.
       // rotY: turn applied so the model's front faces +Z (Meshy usually exports front = -X).
@@ -528,36 +586,18 @@
       // Loads one theme's model; resolves when it is ready, failed, or after timeoutMs.
       ensure(theme, timeoutMs) {
         const cfg = this.models[theme];
-        if (!cfg || this.templates[theme] || !THREE.GLTFLoader) return Promise.resolve();
-        if (!this.pending[theme]) {
-          this.pending[theme] = new Promise((resolve) => {
-            if (!this._loader) this._loader = new THREE.GLTFLoader();
-            try {
-              this._loader.load('./assets/monsters/' + cfg.file, (gltf) => {
-                try { if (gltf && gltf.scene) this.templates[theme] = this._normalize(gltf.scene, cfg); } catch (err) {}
-                resolve();
-              }, undefined, () => { delete this.pending[theme]; resolve(); });
-            } catch (err) { resolve(); }
-          });
-        }
-        return Promise.race([this.pending[theme], new Promise((r) => setTimeout(r, timeoutMs || 6000))]);
+        if (!cfg) return Promise.resolve();
+        return CityAssetCache.ensureModel(this, theme, './assets/monsters/' + cfg.file,
+          (scene) => this._normalize(scene, cfg), timeoutMs);
       },
       ensureMany(themes, timeoutMs) {
         return Promise.all((themes || []).filter(Boolean).map((t) => this.ensure(t, timeoutMs)));
       },
       // Keeps memory flat on phones: only the models still needed stay cached.
       keepOnly(themes) {
-        const keep = new Set(themes || []);
-        Object.keys(this.templates).forEach((t) => {
-          if (keep.has(t)) return;
-          this.templates[t].traverse((ch) => {
-            if (!ch.isMesh) return;
-            if (ch.geometry) ch.geometry.dispose();
-            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
-            mats.forEach((m) => { if (!m) return; ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'metalnessMap'].forEach((k) => { if (m[k]) m[k].dispose(); }); m.dispose(); });
-          });
-          delete this.templates[t]; delete this.pending[t];
-        });
+        // The title's rider/mount upgrades can still be loading at the first
+        // dive. Their in-flight consumers belong to the page, not that city.
+        CityAssetCache.keepOnly(this, themes, disposeCityObjects, ['hero', 'player_car', 'mount_bike', 'mount_hippo', 'mount_dino', 'leg_hippo', 'leg_dino']);
       },
       _normalize(inner, cfg) {
         inner.rotation.y = cfg.rotY != null ? cfg.rotY : Math.PI / 2;

@@ -3484,3 +3484,165 @@ test('garage preview keeps a replaced kit alive until its final borrower closes 
   assert.equal(d.run('StarShop._obj'),null);
   d.run('StarShop.close()'); d.expect(bikeOld,true);
 });
+
+// A per-city model template cache owns requests as well as completed templates.
+// A late result from an evicted city must not repopulate the cache, and a failed
+// load must remain retryable. Exercise all three GLTF vaults through their public
+// entry points, not through an invented implementation of the cache.
+function vaultFixture(kind) {
+  const d = setup();
+  d.run(`
+    var requests = [];
+    var OriginalGLTFLoader = THREE.GLTFLoader;
+    var modelLoader = { load(url, ok, progress, fail) { requests.push({url, ok, fail}); } };
+    var V = ${kind === 'monster' ? 'MonsterModelVault' : kind === 'landmark' ? 'LandmarkVault' : 'VehicleVault'};
+    THREE.GLTFLoader = function () { return modelLoader; };
+    V._loader = modelLoader;
+    var cityA = {id:'london-westminster',attractions:[{nameEn:'Big Ben'}]};
+    var cityB = {id:'nyc-manhattan',attractions:[{nameEn:'One World'}]};
+    var keyA = ${kind === 'monster' ? "'london_siege'" : 'V.keysFor(cityA)[0]'};
+    var keyB = ${kind === 'monster' ? "'nyc_bull'" : 'V.keysFor(cityB)[0]'};
+    function moveTo(key) {
+      if (V === MonsterModelVault) V.keepOnly([key]);
+      else V.ensureCity(key === keyA ? cityA : cityB, 8000);
+    }
+    function model() {
+      const root = new THREE.Group(), tex = new THREE.Texture();
+      const geo = new THREE.BoxGeometry(1,1,1), mat = new THREE.MeshStandardMaterial({map:tex});
+      const counts = {geo:0,mat:0,tex:0};
+      for (const [k,item] of [['geo',geo],['mat',mat],['tex',tex]]) item.addEventListener('dispose', () => counts[k]++);
+      // Sharing within one template must not make disposal run more than once.
+      root.add(new THREE.Mesh(geo, mat), new THREE.Mesh(geo, mat));
+      return {scene:root, counts};
+    }
+  `);
+  d.restore = () => d.run('THREE.GLTFLoader = OriginalGLTFLoader');
+  return d;
+}
+
+for (const kind of ['monster', 'landmark', 'vehicle']) {
+  test(kind + ' template vault: late result after a city switch is released and cannot replace the current cache', async () => {
+    const d = vaultFixture(kind);
+    try {
+      d.run('var oldWait = V.ensure(keyA); moveTo(keyB); var newWait = V.ensure(keyB); var old = model(), current = model();');
+      // The city switch invalidates A while its network read is still in progress.
+      d.run('requests.find(r => r.url.includes(keyA)).ok(old); requests.find(r => r.url.includes(keyB)).ok(current);');
+      await d.run('Promise.all([oldWait,newWait])');
+      assert.equal(d.run('!!V.templates[keyA]'), false, 'evicted city may not be cached again');
+      assert.equal(d.run('!!V.templates[keyB]'), true);
+      assert.deepEqual({...d.run('old.counts')}, {geo:1,mat:1,tex:1});
+      assert.deepEqual({...d.run('current.counts')}, {geo:0,mat:0,tex:0});
+    } finally { d.restore(); }
+  });
+
+  for (const order of ['old succeeds last', 'old fails first']) {
+    test(kind + ' template vault: leave and revisit in-flight city (' + order + ')', async () => {
+      const d = vaultFixture(kind);
+      try {
+        d.run('var first = V.ensure(keyA); moveTo(keyB); moveTo(keyA); var second = V.ensure(keyA);');
+        assert.equal(d.run('requests.filter(r => r.url.includes(keyA)).length'), 2, 'an evicted request must not be reused on revisit');
+        d.run('var arrivals = requests.filter(r => r.url.includes(keyA)); var newer = model(), older = model();');
+        if (order === 'old fails first') {
+          d.run('arrivals[0].fail(); V.ensure(keyA)');
+          assert.equal(d.run('requests.filter(r => r.url.includes(keyA)).length'), 2, 'late failure cannot clear a newer pending request');
+          d.run('arrivals[1].ok(newer)');
+        } else d.run('arrivals[1].ok(newer); arrivals[0].ok(older)');
+        await d.run('Promise.all([first,second])');
+        assert.equal(d.run('V.templates[keyA].getObjectById(newer.scene.id) === newer.scene'), true);
+        assert.deepEqual({...d.run('newer.counts')}, {geo:0,mat:0,tex:0});
+        if (order === 'old succeeds last') assert.deepEqual({...d.run('older.counts')}, {geo:1,mat:1,tex:1});
+      } finally { d.restore(); }
+    });
+  }
+
+  for (const failure of ['network', 'synchronous throw', 'empty GLTF']) {
+    test(kind + ' template vault: ' + failure + ' can be retried', async () => {
+      const d = vaultFixture(kind);
+      try {
+        if (failure === 'synchronous throw') d.run('V._loader = {load(){throw Error("loader failed")}}');
+        const first = d.run('V.ensure(keyA)');
+        if (failure === 'network') d.run('requests[0].fail()');
+        if (failure === 'empty GLTF') d.run('requests[0].ok({})');
+        await first;
+        assert.equal(d.run('!!V.pending[keyA]'), false, 'failed request must relinquish the cache slot');
+        d.run('V._loader = modelLoader; var next = V.ensure(keyA); V.ensure(keyA); var good = model();');
+        assert.equal(d.run('requests.length'), failure === 'synchronous throw' ? 1 : 2, 'concurrent demand for the same model shares one request');
+        d.run('requests[requests.length-1].ok(good)');
+        await d.run('next');
+        assert.equal(d.run('!!V.templates[keyA]'), true);
+      } finally { d.restore(); }
+    });
+  }
+}
+
+test('monster template vault: page-owned mount and rider loads survive the first city switch', async () => {
+  const d = vaultFixture('monster');
+  try {
+    d.run(`var pageKeys = ['hero','player_car','mount_bike','mount_hippo','mount_dino','leg_hippo','leg_dino'];
+      var pageLoads = pageKeys.map(k=>V.ensure(k)); moveTo(keyA);
+      requests.forEach(r => r.ok(model()));`);
+    await d.run('Promise.all(pageLoads)');
+    assert.equal(d.run('pageKeys.every(k => !!V.templates[k])'), true);
+  } finally { d.restore(); }
+});
+
+// The city-kit facade cache has the same keep-set lifetime, but loads three
+// textures per entry; the roof is a page-lifetime texture.
+function facadeFixture() {
+  const d = setup();
+  d.run(`
+    var oldTextureLoader = THREE.TextureLoader, oldFacadeGLTFLoader = THREE.GLTFLoader, textureRequests = [];
+    THREE.GLTFLoader = function () {};
+    THREE.TextureLoader = function () {
+      this.load = (url, ok, progress, fail) => textureRequests.push({url, ok, fail});
+    };
+    CityKit._pending = Promise.resolve(); // page-owned GLTFs already loaded
+    function texResult(r, failColor=false) {
+      if (failColor && r.url.endsWith('_color.jpg')) { r.fail(); return; }
+      r.tex = new THREE.Texture(); r.disposed = 0;
+      r.tex.addEventListener('dispose', () => r.disposed++);
+      r.ok(r.tex);
+    }
+    var aCity = {id:'seoul-gwanghwamun'}, bCity = {id:'london-westminster'};
+    var aStyle = 'apartment_east_asia', sharedStyle = 'glass_tower';
+    function styleRequests(s) { return textureRequests.filter(r => r.url.includes('/'+s+'_')); }
+  `);
+  d.restore = () => d.run('THREE.TextureLoader = oldTextureLoader; THREE.GLTFLoader = oldFacadeGLTFLoader');
+  return d;
+}
+test('facade cache: overlapping cities share pending common textures and release the old city', async () => {
+  const d=facadeFixture();
+  try {
+    d.run('var oldCity = CityKit.ensureCity(aCity); var newCity = CityKit.ensureCity(bCity); textureRequests.forEach(r=>texResult(r));');
+    await d.run('Promise.all([oldCity,newCity])');
+    assert.equal(d.run('styleRequests(sharedStyle).length'),3, 'one shared color/night/ground request set');
+    assert.equal(d.run('textureRequests.filter(r=>r.url.endsWith("roof_flat.jpg")).length'),1);
+    assert.equal(d.run('!!CityKit.facades[aStyle]'),false);
+    assert.equal(d.run('styleRequests(aStyle).every(r=>r.disposed===1)'),true);
+    assert.equal(d.run('styleRequests(sharedStyle).every(r=>r.disposed===0)'),true);
+  } finally { d.restore(); }
+});
+test('facade cache: a cancelled style cannot overwrite a newer style after a revisit', async () => {
+  const d=facadeFixture();
+  try {
+    d.run('var a=CityKit.ensureCity(aCity); var b=CityKit.ensureCity(bCity); var c=CityKit.ensureCity(aCity); var reqs=styleRequests(aStyle);');
+    assert.equal(d.run('reqs.length'),6);
+    d.run('textureRequests.filter(r=>!reqs.includes(r)).forEach(r=>texResult(r)); reqs.slice(3).forEach(r=>texResult(r)); reqs.slice(0,3).forEach(r=>texResult(r));');
+    await d.run('Promise.all([a,b,c])');
+    assert.equal(d.run('CityKit.facades[aStyle].color===reqs[3].tex'),true);
+    assert.equal(d.run('reqs.slice(0,3).every(r=>r.disposed===1)'),true);
+    assert.equal(d.run('reqs.slice(3).every(r=>r.disposed===0)'),true);
+  } finally { d.restore(); }
+});
+test('facade cache: partial color failure releases the other textures and permits retry', async () => {
+  const d=facadeFixture();
+  try {
+    d.run('var load1=CityKit.ensureCity(aCity); var first=styleRequests(aStyle); textureRequests.forEach(r=>texResult(r,first.includes(r)));');
+    await d.run('load1');
+    assert.equal(d.run('!!CityKit.facades[aStyle]'),false);
+    assert.equal(d.run('first.filter(r=>r.tex).every(r=>r.disposed===1)'),true);
+    d.run('var load2=CityKit.ensureCity(aCity); var next=styleRequests(aStyle).slice(3); next.forEach(r=>texResult(r));');
+    await d.run('load2');
+    assert.equal(d.run('CityKit.facades[aStyle].color===next[0].tex'),true);
+  } finally { d.restore(); }
+});

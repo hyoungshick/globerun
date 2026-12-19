@@ -25,7 +25,7 @@
         'cape-town': ['stucco_warm', 'shophouse_tropical'], 'rio-copacabana': ['stucco_warm', 'shophouse_tropical'],
         'sydney-harbour': ['brick_city', 'shophouse_tropical']
       },
-      models: {}, facades: {}, roofTex: null, lampMats: [], _loader: null, _pending: null,
+      models: {}, facades: {}, _facadePending: {}, roofTex: null, _roofPending: null, lampMats: [], _loader: null, _pending: null,
 
       // Everything is small (about 1 MB of models), so the models load once and stay; facade
       // textures load per city and the unused styles are released.
@@ -41,19 +41,29 @@
           })));
         }
         const want = new Set(this.stylesFor(city));
-        Object.keys(this.facades).forEach((s) => {
-          if (want.has(s)) return;
-          const f = this.facades[s]; ['color', 'night', 'ground'].forEach((k) => { if (f[k]) f[k].dispose(); });
-          delete this.facades[s];
-        });
+        const cache = { templates: this.facades, pending: this._facadePending };
+        const dispose = (f) => new Set([f.color, f.night, f.ground]).forEach((t) => { if (t) t.dispose(); });
+        CityAssetCache.keepOnly(cache, want, dispose);
         const tl = new THREE.TextureLoader();
         const tex = (url, repeatY) => new Promise((res) => {
-          tl.load(url, (t) => { t.wrapS = THREE.RepeatWrapping; t.wrapT = repeatY ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = 4; res(t); }, undefined, () => res(null));
+          try {
+            tl.load(url, (t) => { t.wrapS = THREE.RepeatWrapping; t.wrapT = repeatY ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = 4; res(t); }, undefined, () => res(null));
+          } catch (e) { res(null); }
         });
-        const loads = [...want].filter((s) => !this.facades[s]).map((s) => Promise.all([
-          tex('./assets/citykit/facades/' + s + '_color.jpg', true), tex('./assets/citykit/facades/' + s + '_night.jpg', true), tex('./assets/citykit/facades/' + s + '_ground.jpg', false)
-        ]).then(([color, night, ground]) => { if (color) this.facades[s] = { color, night, ground }; }));
-        if (!this.roofTex) loads.push(tex('./assets/citykit/facades/roof_flat.jpg', true).then((t) => { this.roofTex = t; }));
+        const loads = [...want].map((s) => CityAssetCache.request(cache, s, (finish) => {
+          Promise.all([
+            tex('./assets/citykit/facades/' + s + '_color.jpg', true), tex('./assets/citykit/facades/' + s + '_night.jpg', true), tex('./assets/citykit/facades/' + s + '_ground.jpg', false)
+          ]).then(([color, night, ground]) => {
+            const f = { color, night, ground };
+            if (color) finish(f);
+            else { dispose(f); finish(null); }
+          });
+        }, dispose));
+        // The roof is page-owned, not a per-city style. Share even its pending load.
+        if (!this.roofTex) {
+          if (!this._roofPending) this._roofPending = tex('./assets/citykit/facades/roof_flat.jpg', true).then((t) => { this.roofTex = t; this._roofPending = null; });
+          loads.push(this._roofPending);
+        }
         const all = Promise.all([this._pending].concat(loads));
         return Promise.race([all, new Promise((r) => setTimeout(r, timeoutMs || 8000))]);
       },
