@@ -2005,7 +2005,7 @@ test('run, tour and page timers end exactly at their own boundaries', async () =
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
   const RUN = ['DrivingInput', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
-    'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents', 'Story', 'EndingTour', 'JourneyRecap', 'Ending', 'Celebration'];
+    'WaterAlert', 'WaterSplashFX', 'WaterRescue', 'RearMirror', 'CityEvents', 'Story', 'EndingTour', 'JourneyRecap', 'Ending', 'Celebration'];
   const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine']; // Story's seen map is tour-scoped too.
   const SELF = {
     TourScope: 'the lifecycle mechanism itself',
@@ -2591,4 +2591,67 @@ test('landmarks collide with what they show and horizon scenery keeps clear of t
   assert.match(w, /let walls = landmarkWallBoxes\(built\.group\);/);
   assert.match(w, /clearHorizonFromRoads\(ROAD_REACH_MARGIN\);\n      const staticCityParts/);
   assert.ok(fs.existsSync(path.join(__dirname, 'collision_audit.py')));
+});
+
+test('WaterRescue retires its landing ring at run boundaries and never reuses a disposed ring', () => {
+  const openworld = src('05_openworld_signs_agents_items');
+  const retireCode = section(openworld, 'function disposeCityObjects(', 'function knitRoadNetwork(');
+  const wrCode = section(boot, '    const WaterRescue = {', '    function presentFrame(');
+  const releasesCode = section(boot, 'const RUN_RELEASES = [', '];');
+  assert.ok(releasesCode.includes("'WaterRescue'"), 'WaterRescue must be registered in RUN_RELEASES');
+
+  const disposed = [];
+  class FakeGeo { constructor() { this.isBufferGeometry = true; this.disposed = 0; } dispose() { this.disposed++; disposed.push(this); } }
+  class FakeMat { constructor() { this.disposed = 0; } dispose() { this.disposed++; disposed.push(this); } }
+  class FakeObj {
+    constructor() { this.children = []; this.parent = null; this.visible = true; this.position = { set(x, y, z) { this.x = x; this.y = y; this.z = z; } }; this.rotation = { x: 0, y: 0, z: 0 }; this.scale = { setScalar() {} }; }
+    add(c) { if (c.parent) c.parent.remove(c); c.parent = this; this.children.push(c); }
+    remove(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); if (c.parent === this) c.parent = null; }
+    traverse(fn) { fn(this); this.children.forEach(c => c.traverse(fn)); }
+  }
+  class FakeMesh extends FakeObj { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+  const cityWorldGroup = new FakeObj();
+  const app = { mode: 'driving', px: 10, pz: 20, py: 0, heading: 0, speed: 15, lang: 'en' };
+  const ctx = {
+    THREE: { RingGeometry: FakeGeo, MeshBasicMaterial: FakeMat, Mesh: FakeMesh, DoubleSide: 2 },
+    cityWorldGroup, app,
+    world: { edges: [{ ax: 0, az: 0, dx: 0, dz: 50, lenSq: 2500, isBridge: false }] },
+    PhysicsArena: { vx: 0, vz: 0, vLat: 0, vy: 0, grounded: true },
+    WaterSplashFX: { burst() {}, drive() {}, update() {}, _ring() {}, _emit() {} },
+    FXPool: { addFloatingText() {}, spawnDriftPuff() {}, spawnShockwave() {} },
+    SoundStudio: { playJumpSpring() {} },
+    playerRoot: { position: { set() {} }, rotation: { y: 0 } },
+    Set, Array, Math, Object
+  };
+  const WR = vm.runInNewContext(retireCode + '\n' + wrCode + '\nWaterRescue;', ctx);
+
+  // 1. Start a water rescue; ring is created and attached to cityWorldGroup.
+  WR.start({ waterDepth: 3.0 });
+  const ring1 = WR.ring;
+  assert.ok(ring1 && ring1.parent === cityWorldGroup && ring1.visible, 'ring attached and visible during rescue');
+
+  // 2. Run boundary resets WaterRescue: ring is retired (disposed + detached) and state cleared.
+  assert.equal(typeof WR.reset, 'function', 'WaterRescue must expose reset()');
+  WR.reset();
+  assert.equal(WR.ring, null, 'ring reference cleared on reset');
+  assert.equal(WR.t, 0, 'timer cleared on reset');
+  assert.equal(WR.from, null, 'from cleared on reset');
+  assert.equal(WR.to, null, 'to cleared on reset');
+  assert.equal(ring1.parent, null, 'ring detached from cityWorldGroup');
+  assert.equal(ring1.geometry.disposed, 1, 'ring geometry disposed once');
+  assert.equal(ring1.material.disposed, 1, 'ring material disposed once');
+
+  // 3. After a city sweep disposes cityWorldGroup children, a subsequent start creates a fresh ring
+  //    and calling reset() after an already-swept graph does not double-dispose.
+  WR.start({ waterDepth: 3.0 });
+  const ring2 = WR.ring;
+  assert.notEqual(ring2, ring1, 'fresh ring created after reset');
+  // Simulate buildCityOpenWorld sweeping and disposing cityWorldGroup directly.
+  ring2.geometry.dispose(); ring2.material.dispose(); cityWorldGroup.remove(ring2);
+  WR.reset();
+  assert.equal(ring2.geometry.disposed, 1, 'no double-dispose after city sweep');
+  assert.equal(ring2.material.disposed, 1, 'no double-dispose of material after city sweep');
+  WR.start({ waterDepth: 3.0 });
+  assert.notEqual(WR.ring, ring2, 'start never re-attaches a disposed ring');
+  assert.equal(WR.ring.geometry.disposed, 0, 'new ring has live geometry');
 });
