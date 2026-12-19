@@ -377,15 +377,21 @@
       },
       _draw(obj, w, h, dark) {
         const r = this._r;
-        if (!r) return;
-        r.setSize(w, h, false);
-        this._cam.aspect = w / h; this._cam.updateProjectionMatrix();
-        this._scene.add(obj);
-        this._scene.overrideMaterial = dark ? this._shadow : null;
-        r.setClearColor(0x000000, 0);
-        r.render(this._scene, this._cam);
-        this._scene.overrideMaterial = null;
-        this._scene.remove(obj);
+        if (!r) return false;
+        const previous = this._scene.overrideMaterial;
+        try {
+          r.setSize(w, h, false);
+          this._cam.aspect = w / h; this._cam.updateProjectionMatrix();
+          return RenderFX.withSceneObject(obj, this._scene, () => {
+            this._scene.overrideMaterial = dark ? this._shadow : null;
+            return RenderFX.withTarget(r, null, () => {
+              r.setClearColor(0x000000, 0);
+              r.render(this._scene, this._cam);
+              return true;
+            });
+          });
+        } catch (e) { return false; }
+        finally { this._scene.overrideMaterial = previous; }
       },
       // Thumbnails are drawn once per session, conquered monsters in colour, the rest as silhouettes.
       async _fillThumbs(body) {
@@ -402,11 +408,15 @@
             try { await task.until(MonsterModelVault.ensure(theme, 8000)); } catch (e) { if (TourScope.ended(e)) return; throw e; }
             const t = MonsterModelVault.templates[theme];
             if (!t) continue;
-            const holder = new THREE.Group(); holder.add(t);
-            this._frame(holder, -0.6);
-            this._draw(holder, 160, 120, !ok);
-            holder.remove(t);
-            try { this._thumbs[key] = this._r.domElement.toDataURL('image/png'); } catch (e) { continue; }
+            const holder = new THREE.Group();
+            try {
+              const drawn = RenderFX.withSceneObject(t, holder, () => {
+                this._frame(holder, -0.6);
+                return this._draw(holder, 160, 120, !ok);
+              });
+              if (!drawn) continue;
+              this._thumbs[key] = this._r.domElement.toDataURL('image/png');
+            } catch (e) { continue; }
           }
           if (!document.body.contains(slot)) return;   // the passport was closed or redrawn
           slot.style.backgroundImage = `url(${this._thumbs[key]})`;
@@ -426,7 +436,7 @@
         try { await task.until(MonsterModelVault.ensure(theme, 8000)); } catch (e) { if (TourScope.ended(e)) return; throw e; }
         const t = MonsterModelVault.templates[theme];
         if (!t) return;
-        const holder = new THREE.Group(); holder.add(t);
+        const holder = new THREE.Group();
         const ctx = cv.getContext('2d');
         let yaw = -0.6, drag = null, vel = 0.25;
         const down = (e) => { drag = e.clientX; vel = 0; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); };
@@ -435,15 +445,19 @@
         cv.addEventListener('pointerdown', Gate.onInput(down)); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
         let last = performance.now();
         const loop = (now) => {
-          if (!document.body.contains(cv) || !this._r) { holder.remove(t); return; }
+          if (!document.body.contains(cv) || !this._r) return;
           const dt = Math.min(0.05, (now - last) / 1000); last = now;
           if (drag == null) { vel += (0.25 - vel) * Math.min(1, dt * 2); yaw += vel * dt; }
           const w = Math.max(80, cv.clientWidth | 0), h = Math.max(80, cv.clientHeight | 0);
           if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-          this._frame(holder, yaw);
-          this._draw(holder, w, h, !ok);
-          ctx.clearRect(0, 0, w, h);
-          ctx.drawImage(this._r.domElement, 0, 0, w, h);
+          const drawn = RenderFX.withSceneObject(t, holder, () => {
+            this._frame(holder, yaw);
+            return this._draw(holder, w, h, !ok);
+          });
+          if (drawn) {
+            ctx.clearRect(0, 0, w, h);
+            ctx.drawImage(this._r.domElement, 0, 0, w, h);
+          }
           this._raf = requestAnimationFrame(loop);
         };
         this._raf = requestAnimationFrame(loop);

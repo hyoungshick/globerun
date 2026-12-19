@@ -191,19 +191,52 @@
         try { this.pmrem = new THREE.PMREMGenerator(renderer); this.pmrem.compileEquirectangularShader(); } catch (e) { this.pmrem = null; }
       },
 
+      // Offscreen work borrows renderer state, even if the driver rejects a
+      // framebuffer, render or readback. Restore the complete target binding
+      // (including cube face/mip), not just the target object.
+      withTarget(r, target, draw) {
+        const prev = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+        const color = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
+        try {
+          r.setRenderTarget(target);
+          return draw();
+        } finally {
+          try { r.setRenderTarget(prev, face, mip); }
+          finally { r.setClearColor(color, alpha); }
+        }
+      },
+
+      // A preview may temporarily render an object that still belongs to the
+      // live game or to a model cache. Never transfer its ownership or pose.
+      withSceneObject(obj, target, draw) {
+        const parent = obj.parent, index = parent ? parent.children.indexOf(obj) : -1;
+        const pos = obj.position.clone(), rot = obj.rotation.clone(), scale = obj.scale.clone(), visible = obj.visible;
+        try {
+          target.add(obj);
+          return draw();
+        } finally {
+          if (obj.parent !== parent) {
+            if (parent) parent.add(obj);
+            else if (obj.parent) obj.parent.remove(obj);
+          }
+          if (parent && index >= 0) {
+            const i = parent.children.indexOf(obj);
+            if (i !== index && i >= 0) { parent.children.splice(i, 1); parent.children.splice(index, 0, obj); }
+          }
+          obj.position.copy(pos); obj.rotation.copy(rot); obj.scale.copy(scale); obj.visible = visible;
+          obj.updateMatrixWorld(true);
+        }
+      },
+
       _fboOk(rt) {
         const r = this.renderer, gl = r.getContext();
-        const prev = r.getRenderTarget();
         try {
-          r.setRenderTarget(rt);
-          r.clear();
-          const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-          r.setRenderTarget(prev);
-          return st === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR;
-        } catch (e) {
-          r.setRenderTarget(prev);
-          return false;
-        }
+          return this.withTarget(r, rt, () => {
+            r.clear();
+            const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+            return st === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR;
+          });
+        } catch (e) { return false; }
       },
 
       _disposeComposer() {
