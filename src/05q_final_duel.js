@@ -906,7 +906,7 @@
         window.removeEventListener('keydown', this._skip);
         const cap = document.getElementById('duelCaption'); if (cap) { cap.className = ''; cap.textContent = ''; }
         if (!this.car || b.mesh !== this.car) this._swapToCar(b);
-        if (this.heart) { this.heart.visible = false; if (this.heart.parent) this.heart.parent.remove(this.heart); }
+        if (this.heart) this.heart.visible = false;
         this.car.scale.setScalar(1); this.car.rotation.set(0, b.yaw, 0); this.car.position.set(b.x, 0.04, b.z);
         this.pull = null;
         this.cv = 0; this.cvx = 0; this.cvz = 0; this.mineCd = 2.2; this.turnCd = 4.5; this.wp = null; this.state = 'flee';
@@ -1220,8 +1220,9 @@
           this.beam = g;
         }
         const g = this.beam, u = g.userData;
-        if (off) { if (g.parent) g.parent.remove(g); return; }
+        if (off) { g.visible = false; return; }
         if (!g.parent) cityWorldGroup.add(g);
+        g.visible = true;
         u.tele.visible = on; u.core.visible = u.glow.visible = u.floor.visible = !on;
       },
       _beamPose(b) {
@@ -1684,7 +1685,7 @@
           const v = this.pool;
           delete b.hp; b.hp = (b._hpRaw != null ? v : 0);
           this._restoreLook();
-          if (this.heart && this.heart.parent) this.heart.parent.remove(this.heart);
+          if (this.heart) this.heart.visible = false;
           if (b.mesh && b._duelScale0) { b.mesh.scale.setScalar(b._duelScale0); b.mesh.rotation.x = 0; }
           if (b._duelR0) b.hitR = b._duelR0;
         }
@@ -1692,14 +1693,14 @@
         retireCityObjects([this.crown], [], cityWorldGroup);
         this.armour = null; this.crown = null; this._dim0 = null; this.pull = null;
         this._clearHazards();
-        if (this.sh) { this.sh.parts.forEach((p) => { p.life = 0; }); this.sh.im.visible = false; if (this.sh.im.parent) this.sh.im.parent.remove(this.sh.im); }
+        if (this.sh) { this.sh.parts.forEach((p) => { p.life = 0; }); this.sh.im.visible = false; }
         this._lastClear();
         this.b = null; this.breaking = false; this.enraged = false; this.form = 1;
         const hud = document.getElementById('duelForm'); if (hud) hud.classList.add('hidden');
         this._hudKey = '';
         if (!keepMood) {
-          retireCityObjects([this.arena], [], cityWorldGroup);
-          this.arena = null;
+          retireCityObjects([this.arena, this.heart, this.sh && this.sh.im, this.beam], [], cityWorldGroup);
+          this.arena = null; this.heart = null; this.sh = null; this.beam = null;
           this._atmosphere(false);
           if (this.so) { window.removeEventListener('pointerdown', this._skip); window.removeEventListener('keydown', this._skip); this.so = null; }
           const cap = document.getElementById('duelCaption'); if (cap) { cap.className = ''; cap.textContent = ''; }

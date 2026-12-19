@@ -216,6 +216,7 @@
       ['WaterRescue', () => WaterRescue.reset()],
       ['RearMirror', () => RearMirror.hide()],
       ['CityEvents', () => CityEvents.reset()],
+      ['FinalDuel', () => FinalDuel.cleanup && FinalDuel.cleanup()],
       ['Celebration', () => Celebration.stop()]
     ];
     RUN_RELEASES.forEach(([name, release]) => TourScope.onRunReset((all) => {
