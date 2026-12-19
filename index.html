@@ -14489,19 +14489,52 @@
         try { this.pmrem = new THREE.PMREMGenerator(renderer); this.pmrem.compileEquirectangularShader(); } catch (e) { this.pmrem = null; }
       },
 
+      // Offscreen work borrows renderer state, even if the driver rejects a
+      // framebuffer, render or readback. Restore the complete target binding
+      // (including cube face/mip), not just the target object.
+      withTarget(r, target, draw) {
+        const prev = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+        const color = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
+        try {
+          r.setRenderTarget(target);
+          return draw();
+        } finally {
+          try { r.setRenderTarget(prev, face, mip); }
+          finally { r.setClearColor(color, alpha); }
+        }
+      },
+
+      // A preview may temporarily render an object that still belongs to the
+      // live game or to a model cache. Never transfer its ownership or pose.
+      withSceneObject(obj, target, draw) {
+        const parent = obj.parent, index = parent ? parent.children.indexOf(obj) : -1;
+        const pos = obj.position.clone(), rot = obj.rotation.clone(), scale = obj.scale.clone(), visible = obj.visible;
+        try {
+          target.add(obj);
+          return draw();
+        } finally {
+          if (obj.parent !== parent) {
+            if (parent) parent.add(obj);
+            else if (obj.parent) obj.parent.remove(obj);
+          }
+          if (parent && index >= 0) {
+            const i = parent.children.indexOf(obj);
+            if (i !== index && i >= 0) { parent.children.splice(i, 1); parent.children.splice(index, 0, obj); }
+          }
+          obj.position.copy(pos); obj.rotation.copy(rot); obj.scale.copy(scale); obj.visible = visible;
+          obj.updateMatrixWorld(true);
+        }
+      },
+
       _fboOk(rt) {
         const r = this.renderer, gl = r.getContext();
-        const prev = r.getRenderTarget();
         try {
-          r.setRenderTarget(rt);
-          r.clear();
-          const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-          r.setRenderTarget(prev);
-          return st === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR;
-        } catch (e) {
-          r.setRenderTarget(prev);
-          return false;
-        }
+          return this.withTarget(r, rt, () => {
+            r.clear();
+            const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+            return st === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR;
+          });
+        } catch (e) { return false; }
       },
 
       _disposeComposer() {
@@ -24053,30 +24086,29 @@
             const cv = document.createElement('canvas'); cv.width = cv.height = S;
             this._pt = { sc, rt, cam: new THREE.PerspectiveCamera(26, 1, 0.05, 500), buf: new Uint8Array(S * S * 4), cv };
           }
-          const P = this._pt, parent = obj.parent, pos = obj.position.clone(), rot = obj.rotation.clone(), vis = obj.visible;
-          P.sc.add(obj); obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.visible = true;
-          const bb = this._visBox(obj);
-          if (bb.isEmpty()) throw new Error('empty');
-          const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
-          // head-and-shoulders from the front three-quarter (models face +Z)
-          const tgt = new THREE.Vector3(c.x, bb.min.y + sz.y * 0.52, c.z + sz.z * 0.12);
-          const r = Math.max(sz.x * 0.9, sz.y) * 0.4;
-          const dist = r / Math.tan(13 * Math.PI / 180) + sz.z * 0.3;
-          P.cam.position.copy(tgt).add(new THREE.Vector3(0.42, 0.22, 0.88).normalize().multiplyScalar(dist));
-          P.cam.lookAt(tgt);
-          const prevRT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
-          renderer.setRenderTarget(P.rt); renderer.setClearColor(0x000000, 0); renderer.clear();
-          renderer.render(P.sc, P.cam);
-          renderer.readRenderTargetPixels(P.rt, 0, 0, S, S, P.buf);
-          renderer.setRenderTarget(prevRT); renderer.setClearColor(prevC, prevA);
-          P.sc.remove(obj); if (parent) parent.add(obj);
-          obj.position.copy(pos); obj.rotation.copy(rot); obj.visible = vis;
+          const P = this._pt;
+          RenderFX.withSceneObject(obj, P.sc, () => {
+            obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.visible = true;
+            const bb = this._visBox(obj);
+            if (bb.isEmpty()) throw new Error('empty');
+            const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+            // head-and-shoulders from the front three-quarter (models face +Z)
+            const tgt = new THREE.Vector3(c.x, bb.min.y + sz.y * 0.52, c.z + sz.z * 0.12);
+            const r = Math.max(sz.x * 0.9, sz.y) * 0.4;
+            const dist = r / Math.tan(13 * Math.PI / 180) + sz.z * 0.3;
+            P.cam.position.copy(tgt).add(new THREE.Vector3(0.42, 0.22, 0.88).normalize().multiplyScalar(dist));
+            P.cam.lookAt(tgt);
+            RenderFX.withTarget(renderer, P.rt, () => {
+              renderer.setClearColor(0x000000, 0); renderer.clear();
+              renderer.render(P.sc, P.cam);
+              renderer.readRenderTargetPixels(P.rt, 0, 0, S, S, P.buf);
+            });
+          });
           const x = P.cv.getContext('2d'), img = x.createImageData(S, S);
           for (let y = 0; y < S; y++) img.data.set(P.buf.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);   // GL rows run bottom-up
           x.clearRect(0, 0, S, S); x.putImageData(img, 0, 0);
           return P.cv.toDataURL('image/png');
         } catch (e) {
-          if (this._pt && obj.parent === this._pt.sc) { this._pt.sc.remove(obj); }
           return null;
         }
       },
@@ -28400,15 +28432,21 @@
       },
       _draw(obj, w, h, dark) {
         const r = this._r;
-        if (!r) return;
-        r.setSize(w, h, false);
-        this._cam.aspect = w / h; this._cam.updateProjectionMatrix();
-        this._scene.add(obj);
-        this._scene.overrideMaterial = dark ? this._shadow : null;
-        r.setClearColor(0x000000, 0);
-        r.render(this._scene, this._cam);
-        this._scene.overrideMaterial = null;
-        this._scene.remove(obj);
+        if (!r) return false;
+        const previous = this._scene.overrideMaterial;
+        try {
+          r.setSize(w, h, false);
+          this._cam.aspect = w / h; this._cam.updateProjectionMatrix();
+          return RenderFX.withSceneObject(obj, this._scene, () => {
+            this._scene.overrideMaterial = dark ? this._shadow : null;
+            return RenderFX.withTarget(r, null, () => {
+              r.setClearColor(0x000000, 0);
+              r.render(this._scene, this._cam);
+              return true;
+            });
+          });
+        } catch (e) { return false; }
+        finally { this._scene.overrideMaterial = previous; }
       },
       // Thumbnails are drawn once per session, conquered monsters in colour, the rest as silhouettes.
       async _fillThumbs(body) {
@@ -28425,11 +28463,15 @@
             try { await task.until(MonsterModelVault.ensure(theme, 8000)); } catch (e) { if (TourScope.ended(e)) return; throw e; }
             const t = MonsterModelVault.templates[theme];
             if (!t) continue;
-            const holder = new THREE.Group(); holder.add(t);
-            this._frame(holder, -0.6);
-            this._draw(holder, 160, 120, !ok);
-            holder.remove(t);
-            try { this._thumbs[key] = this._r.domElement.toDataURL('image/png'); } catch (e) { continue; }
+            const holder = new THREE.Group();
+            try {
+              const drawn = RenderFX.withSceneObject(t, holder, () => {
+                this._frame(holder, -0.6);
+                return this._draw(holder, 160, 120, !ok);
+              });
+              if (!drawn) continue;
+              this._thumbs[key] = this._r.domElement.toDataURL('image/png');
+            } catch (e) { continue; }
           }
           if (!document.body.contains(slot)) return;   // the passport was closed or redrawn
           slot.style.backgroundImage = `url(${this._thumbs[key]})`;
@@ -28449,7 +28491,7 @@
         try { await task.until(MonsterModelVault.ensure(theme, 8000)); } catch (e) { if (TourScope.ended(e)) return; throw e; }
         const t = MonsterModelVault.templates[theme];
         if (!t) return;
-        const holder = new THREE.Group(); holder.add(t);
+        const holder = new THREE.Group();
         const ctx = cv.getContext('2d');
         let yaw = -0.6, drag = null, vel = 0.25;
         const down = (e) => { drag = e.clientX; vel = 0; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); };
@@ -28458,15 +28500,19 @@
         cv.addEventListener('pointerdown', Gate.onInput(down)); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
         let last = performance.now();
         const loop = (now) => {
-          if (!document.body.contains(cv) || !this._r) { holder.remove(t); return; }
+          if (!document.body.contains(cv) || !this._r) return;
           const dt = Math.min(0.05, (now - last) / 1000); last = now;
           if (drag == null) { vel += (0.25 - vel) * Math.min(1, dt * 2); yaw += vel * dt; }
           const w = Math.max(80, cv.clientWidth | 0), h = Math.max(80, cv.clientHeight | 0);
           if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-          this._frame(holder, yaw);
-          this._draw(holder, w, h, !ok);
-          ctx.clearRect(0, 0, w, h);
-          ctx.drawImage(this._r.domElement, 0, 0, w, h);
+          const drawn = RenderFX.withSceneObject(t, holder, () => {
+            this._frame(holder, yaw);
+            return this._draw(holder, w, h, !ok);
+          });
+          if (drawn) {
+            ctx.clearRect(0, 0, w, h);
+            ctx.drawImage(this._r.domElement, 0, 0, w, h);
+          }
           this._raf = requestAnimationFrame(loop);
         };
         this._raf = requestAnimationFrame(loop);
