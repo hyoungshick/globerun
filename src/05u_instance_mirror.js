@@ -18,6 +18,14 @@
 
       reset() { this.sets = []; },
 
+      // A whole mirrored batch is being replaced. Retire sources and
+      // mirrors together because instance meshes borrow source geometry.
+      retire(label, roots) {
+        const sets = this.sets.filter(s => s.im.userData.mirror === label);
+        retireCityObjects(roots.concat(sets.map(s => s.im)));
+        this.sets = this.sets.filter(s => !sets.includes(s));
+      },
+
       // Content hash, so parts built from identical but separate geometries share a set.
       _gkey(g) {
         let k = this._geoKey.get(g);

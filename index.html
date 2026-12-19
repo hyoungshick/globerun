@@ -11398,6 +11398,7 @@
 
     // Spawns dedicated Civilian Cars & Pedestrians right ahead of the Villain for the Stage-Start Rampage Cutscene!
     function spawnVillainRampageDemoActors(parentGroup, e) {
+      InstanceMirror.retire('victims', (world.rampageVictims || []).map(v => v.mesh));
       world.rampageVictims = [];
       if (!e || !world.boss) return;
 
@@ -18250,7 +18251,6 @@
           b.yaw = Math.atan2(e.dx, e.dz);
           if (b.mesh) { b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw; }
           const prevBoss = world.boss; world.boss = b;
-          (world.rampageVictims || []).forEach((v) => { if (v.mesh && v.mesh.parent) v.mesh.parent.remove(v.mesh); });
           spawnVillainRampageDemoActors(cityWorldGroup, e);
           world.boss = prevBoss;
         }
@@ -19071,7 +19071,18 @@
         return { x: app.px + fx * dist + fz * (lat || 0), z: app.pz + fz * dist - fx * (lat || 0), yaw: app.heading };
       },
 
-      _clearProps() { this.props.forEach((m) => { if (m.parent) m.parent.remove(m); }); this.props = []; },
+      _clearProps() {
+        // Cones and barriers borrow the pedestrian contact shadow.
+        if (this.props.length) retireCityObjects(this.props, [PedFactory._g && PedFactory._g.shadow, PedFactory._shadowMat, PedFactory._shadowMat && PedFactory._shadowMat.map]);
+        this.props = []; this.crates = null; this.cratePos = null;
+      },
+
+      _retireCrates() {
+        const g = this.crates;
+        retireCityObjects([g]);
+        this.props = this.props.filter(m => m !== g);
+        this.crates = null; this.cratePos = null;
+      },
 
       _cone(x, z) {
         const g = new THREE.Group();
@@ -19125,7 +19136,7 @@
 
       // Dash target: a stack of bullseye crates on the road ahead (not the monster).
       _placeCrates() {
-        if (this.crates && this.crates.parent) this.crates.parent.remove(this.crates);
+        this._retireCrates();
         const p = this._ahead(Math.max(40, Math.abs(app.speed) * 1.8), 0);
         const g = new THREE.Group();
         const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -19147,8 +19158,7 @@
         FXPool.spawnShockwave(p.x, 0.3, p.z, 0xfde047, 10);
         FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(p.x, 1.2, p.z, 0xb45309, 0xef4444, 10);
         SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.7, false);
-        if (this.crates && this.crates.parent) this.crates.parent.remove(this.crates);
-        this.crates = null;
+        this._retireCrates();
         this._ok();
       },
 
@@ -21767,6 +21777,14 @@
 
       reset() { this.sets = []; },
 
+      // A whole mirrored batch is being replaced. Retire sources and
+      // mirrors together because instance meshes borrow source geometry.
+      retire(label, roots) {
+        const sets = this.sets.filter(s => s.im.userData.mirror === label);
+        retireCityObjects(roots.concat(sets.map(s => s.im)));
+        this.sets = this.sets.filter(s => !sets.includes(s));
+      },
+
       // Content hash, so parts built from identical but separate geometries share a set.
       _gkey(g) {
         let k = this._geoKey.get(g);
@@ -23763,7 +23781,7 @@
         const slots = [];
         for (let r = 0; r < 3; r++) [-4.6, 4.6].forEach((lat) => slots.push({ s: -10 - r * 11 - (lat > 0 ? 5 : 0), lat }));
         const playerSlot = 2;
-        this.racers = [];
+        this._retireRacers();
         const rivals = this._pickRivals();
         // Heavy machines start from the back, light ones up front.
         rivals.sort((a, b) => this._stats(a.boss).weight - this._stats(b.boss).weight);
@@ -24464,13 +24482,24 @@
         };
       },
 
+      // The race owns each rival body and its animated attachments, but not
+      // the model template maps or the page-wide exhaust/face caches.
+      _retireRacers() {
+        if (!this.racers.length) return;
+        retireCityObjects(this.racers.map(r => r.mesh), [
+          ...cityResourceRefs(Object.values(MonsterModelVault.templates)),
+          ExhaustFX.geo, ...Object.values(ExhaustFX.mats), ...Object.values(ExhaustFX.tex),
+          ...Object.values(MonsterFace.tex)
+        ]);
+        this.racers = [];
+      },
+
       cleanup() {
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
         if (this._fly) { const F = this._fly; F.done = null; this._endFlyby(); }
         this._standHide();
         this.active = false; this.finishDelay = 0;
-        this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
-        this.racers = [];
+        this._retireRacers();
         this.piles.forEach((pl) => { if (pl.mesh.parent) pl.mesh.parent.remove(pl.mesh); }); this.piles = [];
         MonsterKit.releaseHazards(); MonsterKit.spinT = 0; MonsterKit.spinYaw = 0; MonsterKit.oilT = 0;
         if (this._pod) { const P = this._pod; this._pod = null; window.removeEventListener('pointerdown', this._podSkip); window.removeEventListener('keydown', this._podSkip); P.card.className = ''; retireCityObjects([P.g, P.trophy]); }
@@ -27144,7 +27173,7 @@
                 app.speed *= 0.6;
               }
             }
-            cityWorldGroup.remove(k.ring);
+            retireCityObjects([k.ring]);
             st.circles.splice(i, 1);
           }
         }
@@ -27153,7 +27182,7 @@
       _clear() {
         const st = this.state;
         if (!st) return;
-        (st.circles || []).forEach((k) => { if (k.ring.parent) k.ring.parent.remove(k.ring); });
+        retireCityObjects((st.circles || []).map(k => k.ring));
         if (st.fog) { const sc = RenderFX.liveScene(); sc.fog = st.oldFog; }
         if (st.oldGrip) app.wetGrip = 1;
         const el = document.getElementById('cityEventFx'); if (el) { el.style.opacity = '0'; el.className = ''; }
