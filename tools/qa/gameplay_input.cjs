@@ -3847,3 +3847,98 @@ test('passport detail borrows a cached template only while drawing, including ca
   d.run('Passport._stopSpin()');
   assert.equal(d.run('frames.length===0 && template.parent===templateParent'),true);
 });
+
+// Stage-owned GPU lifetime: retire allocated roots at every permanent
+// removal, not only at city rebuild. Shared cache resources remain borrowed.
+for (const model of ['procedural','sculpted']) for (const end of ['cleanup','replace','abort']) {
+  test('stage GPU ownership: GP '+model+' rivals '+end,()=>{
+    const d=attackResources();
+    d.run(`
+      Tex.beaconFade=new THREE.Texture();
+      ExhaustFX.tex.fire=new THREE.Texture(); ExhaustFX.tex.blue=new THREE.Texture();
+      ['glow','spiral','anger','sweat','bang','star','note'].forEach(k=>MonsterFace.tex[k]=new THREE.Texture());
+      const cities=GLOBE_CITIES.filter(c=>c.boss && MonsterModelVault.models[c.boss.cityTheme]).slice(0,5);
+      GrandPrix._pickRivals=()=>cities.slice();
+      if('${model}'==='sculpted') cities.forEach(c=>{
+        const t=new THREE.Group(); t.add(new THREE.Mesh(new THREE.BoxGeometry(2,2,5),new THREE.MeshStandardMaterial({map:new THREE.Texture()})));
+        t.userData.top=2;t.userData.width=2;MonsterModelVault.templates[c.boss.cityTheme]=t;
+      });
+      GrandPrix._buildDecor=()=>new THREE.Group(); GrandPrix._standBuild=silent; BonusRunner.setHud=silent;
+      GrandPrix.setup();
+      const old=GrandPrix.racers.map(r=>r.mesh);
+      GrandPrix.racers.forEach(r=>MonsterFace.attach(r));
+      watchAttack(old,[...cityResourceRefs(Object.values(MonsterModelVault.templates)),...Object.values(Tex).filter(t=>t&&t.isTexture),ExhaustFX.geo,...Object.values(ExhaustFX.mats),...Object.values(ExhaustFX.tex),...Object.values(MonsterFace.tex)]);
+      if('${end}'==='replace') GrandPrix.setup();
+      else if('${end}'==='abort'){ BonusRunner.active=GrandPrix; BonusRunner.abort(); }
+      else GrandPrix.cleanup();
+    `);
+    assert.equal(d.run('old.every(m=>!m.parent)'),true);
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+    d.run('GrandPrix.cleanup(); GrandPrix.cleanup()');
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+  });
+}
+
+for(const end of ['impact','timeout','reset','mode exit']) test('stage GPU ownership: city volley '+end,()=>{
+  const d=attackResources();
+  d.run(`
+    app.activeCity=GLOBE_CITIES.find(c=>c.id==='seoul-gwanghwamun');
+    app.phase='chase'; app.timeLeft=30;
+    const def=CityEvents.DEFS[app.activeCity.id];
+    CityEvents._start(def); CityEvents._volley(.7,def);
+    const ring=CityEvents.state.circles[0].ring;
+    watchAttack([ring]);
+    if('${end}'==='impact'){CityEvents.state.next=10;CityEvents._volley(1,def);}
+    if('${end}'==='timeout') CityEvents.update(10);
+    if('${end}'==='reset') CityEvents.reset();
+    if('${end}'==='mode exit'){app.mode='globe';CityEvents.update(.1);}
+  `);
+  assert.equal(d.run('!ring.parent'),true);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+  d.run('CityEvents.reset()');
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+for(const end of ['step change','abort','finish','smash','replacement']) test('stage GPU ownership: training props '+end,()=>{
+  const d=attackResources();
+  d.run(`
+    const prevCreate=document.createElement;
+    document.createElement=name=>name==='canvas'?{getContext:()=>({fillRect:silent,strokeRect:silent,beginPath:silent,arc:silent,fill:silent,createRadialGradient:()=>({addColorStop:silent})})}:prevCreate(name);
+    TrainingRun._render=TrainingRun._ok=silent;
+    TrainingRun._cone(1,2); TrainingRun._barrier({x:1,z:3,yaw:0}); TrainingRun._placeCrates();
+    const old=TrainingRun.props.slice(), crates=TrainingRun.crates;
+    watchAttack(old,[PedFactory._g.shadow,PedFactory._shadowMat,PedFactory._shadowMat.map]);
+    if('${end}'==='step change') TrainingRun._enterStep(0,0);
+    if('${end}'==='abort') TrainingRun.abort();
+    if('${end}'==='finish') TrainingRun.finish();
+    if('${end}'==='smash') TrainingRun._smashCrates();
+    if('${end}'==='replacement') TrainingRun._placeCrates();
+  `);
+  if(end==='smash'||end==='replacement'){
+    assert.equal(d.run('!crates.parent'),true);
+    assert.equal(d.run('TrainingRun.props.includes(crates)'),false);
+    d.run('TrainingRun.abort()');
+  }
+  assert.equal(d.run('old.every(m=>!m.parent)'),true);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+for (const mirror of [false,true]) test('stage GPU ownership: replacing rampage actors with mirror='+mirror,()=>{
+  const d=attackResources();
+  d.run(`
+    const e={ax:0,az:0,dx:100,dz:0,len:100,nx:0,nz:1};
+    world.edges=[e]; world.boss=StageFlow.boss=attackBoss;
+    spawnVillainRampageDemoActors(cityWorldGroup,e);
+    const old=world.rampageVictims.map(v=>v.mesh);
+    if(${mirror}) InstanceMirror.add(old,cityWorldGroup,'victims');
+    const oldSets=InstanceMirror.sets.slice(), mirrors=oldSets.map(s=>s.im);
+    watchAttack(old.concat(mirrors));
+    let disposedInstances=0; mirrors.forEach(m=>m.addEventListener('dispose',()=>disposedInstances++));
+    StageFlow._placeMonsterAhead();
+  `);
+  assert.equal(d.run('old.every(m=>!m.parent)'),true);
+  assert.equal(d.run('mirrors.every(m=>!m.parent)'),true);
+  assert.equal(d.run('oldSets.every(s=>!InstanceMirror.sets.includes(s))'),true);
+  assert.equal(d.run('disposedInstances'),d.run('mirrors.length'));
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});

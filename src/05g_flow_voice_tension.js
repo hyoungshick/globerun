@@ -471,7 +471,6 @@
           b.yaw = Math.atan2(e.dx, e.dz);
           if (b.mesh) { b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw; }
           const prevBoss = world.boss; world.boss = b;
-          (world.rampageVictims || []).forEach((v) => { if (v.mesh && v.mesh.parent) v.mesh.parent.remove(v.mesh); });
           spawnVillainRampageDemoActors(cityWorldGroup, e);
           world.boss = prevBoss;
         }
@@ -1292,7 +1291,18 @@
         return { x: app.px + fx * dist + fz * (lat || 0), z: app.pz + fz * dist - fx * (lat || 0), yaw: app.heading };
       },
 
-      _clearProps() { this.props.forEach((m) => { if (m.parent) m.parent.remove(m); }); this.props = []; },
+      _clearProps() {
+        // Cones and barriers borrow the pedestrian contact shadow.
+        if (this.props.length) retireCityObjects(this.props, [PedFactory._g && PedFactory._g.shadow, PedFactory._shadowMat, PedFactory._shadowMat && PedFactory._shadowMat.map]);
+        this.props = []; this.crates = null; this.cratePos = null;
+      },
+
+      _retireCrates() {
+        const g = this.crates;
+        retireCityObjects([g]);
+        this.props = this.props.filter(m => m !== g);
+        this.crates = null; this.cratePos = null;
+      },
 
       _cone(x, z) {
         const g = new THREE.Group();
@@ -1346,7 +1356,7 @@
 
       // Dash target: a stack of bullseye crates on the road ahead (not the monster).
       _placeCrates() {
-        if (this.crates && this.crates.parent) this.crates.parent.remove(this.crates);
+        this._retireCrates();
         const p = this._ahead(Math.max(40, Math.abs(app.speed) * 1.8), 0);
         const g = new THREE.Group();
         const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -1368,8 +1378,7 @@
         FXPool.spawnShockwave(p.x, 0.3, p.z, 0xfde047, 10);
         FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(p.x, 1.2, p.z, 0xb45309, 0xef4444, 10);
         SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.7, false);
-        if (this.crates && this.crates.parent) this.crates.parent.remove(this.crates);
-        this.crates = null;
+        this._retireCrates();
         this._ok();
       },
 

@@ -363,6 +363,7 @@
 
     // Spawns dedicated Civilian Cars & Pedestrians right ahead of the Villain for the Stage-Start Rampage Cutscene!
     function spawnVillainRampageDemoActors(parentGroup, e) {
+      InstanceMirror.retire('victims', (world.rampageVictims || []).map(v => v.mesh));
       world.rampageVictims = [];
       if (!e || !world.boss) return;
 
