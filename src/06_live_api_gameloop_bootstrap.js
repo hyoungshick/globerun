@@ -2854,8 +2854,11 @@
       ctx.fillStyle = '#182b20';
       ctx.fillRect(0, 0, w, h);
 
-      // The escape grid is shown wider so the Titan and the next junctions fit on the map.
-      const scale = (typeof BonusEscape !== 'undefined' && BonusRunner.active === BonusEscape) ? 0.13 : 0.22;
+      // The escape grid is shown wider so the Titan and the next junctions fit on the map. The Grand
+      // Prix is shown closer: the pack races within a few car lengths, and at the usual scale every
+      // rival sat under the player's own arrow.
+      const gpMap = typeof GrandPrix !== 'undefined' && GrandPrix.active;
+      const scale = (typeof BonusEscape !== 'undefined' && BonusRunner.active === BonusEscape) ? 0.13 : (gpMap ? 0.55 : 0.22);
       ctx.save();
       ctx.translate(half, half);
       ctx.rotate(app.heading - Math.PI);
@@ -2902,16 +2905,25 @@
         }
       }
 
-      // Grand Prix: the track and every rival as a coloured dot.
+      // Grand Prix: every rival monster as its own marker, a coloured disc with a white rim and the
+      // monster's emoji (kept upright as the map turns), big enough to read at a glance.
       if (typeof GrandPrix !== 'undefined' && GrandPrix.active) {
-        const cols = ['#f87171', '#60a5fa', '#a3e635', '#f472b6', '#facc15'];
+        const cols = ['#ef4444', '#3b82f6', '#84cc16', '#ec4899', '#f59e0b'];
         GrandPrix.racers.forEach((r, i) => {
           let rx = (r.x - app.px) * scale, rz = (r.z - app.pz) * scale;
-          const rd = Math.hypot(rx, rz), lim = half - 7, off = rd > lim;
+          const rd = Math.hypot(rx, rz), lim = half - 10, off = rd > lim;
           if (off) { rx = rx / rd * lim; rz = rz / rd * lim; }  // off the map: pinned to the rim
-          ctx.globalAlpha = off ? 0.75 : 1;
-          ctx.fillStyle = cols[i % cols.length]; ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(rx, rz, off ? 3.4 : 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          const rad = off ? 6.5 : 8.5;
+          ctx.globalAlpha = off ? 0.8 : 1;
+          ctx.fillStyle = cols[i % cols.length]; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(rx, rz, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          const emoji = r.spec && r.spec.emoji;
+          if (emoji) {
+            ctx.save(); ctx.translate(rx, rz); ctx.rotate(Math.PI - app.heading);
+            ctx.font = `${Math.round(rad * 1.25)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(emoji, 0, 0.5);
+            ctx.restore();
+          }
           ctx.globalAlpha = 1;
         });
       }
@@ -3225,6 +3237,8 @@
       // belongs to the current tour.
       if (typeof Gate !== 'undefined' && !Gate.frame()) return;
       if (typeof RunEnd !== 'undefined') RunEnd.tick();
+      // Driving sound plays only in frames that drive it (an engine never runs on into a podium or a menu).
+      if (SoundStudio.beginFrame) SoundStudio.beginFrame();
       PerfHUD.beginTick(nowMs);
       // A RAF timestamp may precede performance.now() recorded by a resume handler.
       // Never reverse time or count a suspended gap as played frames.

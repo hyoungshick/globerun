@@ -207,7 +207,37 @@ over a newer tour; one phase of the ending checking the tour while another does 
 Enforced by: "the ending has one owner", and a behavior matrix in `tools/qa/save_and_controls.cjs` that
 interrupts every phase (tour, recap, credits, thank-you card) with a newer tour and with a run boundary.
 
-## 8. One tab owns the save; a run belongs to its tour
+## 8. What you see is what you hit (buildings and walls)
+
+**Bug it prevents:** driving through a landmark, a building or a mountain foot; tunnelling through a wall at
+dash speed; gliding along walls at full speed.
+
+- A solid you draw collides with what you draw.
+  - OSM buildings register their real footprint (`poly`).
+  - Landmark models register what they show at a car's height, as boxes (`landmarkWallBoxes`).
+  - A new solid piece of scenery registers a collider from its geometry with
+    `PhysicsArena.registerBuildingBox(..., { segs })`, not a guessed box.
+- Horizon scenery is placed by its real foot and kept clear of roads (`clearHorizonFromRoads`).
+- The wall step walks a frame's move from the last resolved spot (`PhysicsArena.wallAt`), so a dash cannot
+  tunnel. A wall hit goes through `PhysicsArena.wallBounce`: restitution and friction, no added speed,
+  no heading snap along the wall.
+- After a change to scenery or landmarks, run `python3 tools/qa/collision_audit.py`. It loads every city,
+  samples every visible solid at body height in the race area, and must report no holes.
+
+Enforced by:
+- "landmarks collide with what they show and horizon scenery keeps clear of the roads"
+- "a building outline collides inside its walls and leaves an arch passage open"
+- "a wall hit stops a head-on ride, lets a graze keep its speed, and never adds speed"
+
+## 9. A looping sound lives only while something keeps it going
+
+**Bug it prevents:** the engine or boost roar running on into a podium, a menu or a cinematic.
+
+- Engine, thrust and skid loops (`SfxBank.loop`) and the driving synth are set every frame by the code that
+  wants them. `SoundStudio.beginFrame()`, first in every frame, silences whatever no one set in the last
+  frame. Do not add a mode that switches the engine off; just do not drive it.
+
+## 10. One tab owns the save; a run belongs to its tour
 
 **Bug it prevents:** an old tab or another device overwriting progress, or a run from an old tour being
 counted after New Game.
@@ -219,7 +249,7 @@ counted after New Game.
 - Tour state is reset only by `resetProgressForNewGame`, never piece by piece elsewhere.
 - Owner rule: parts bought in the star garage are never refunded or taken back, by any reset or merge.
 
-## 9. Tests are the specification
+## 11. Tests are the specification
 
 - A guard test that fails is telling you which mechanism to use. Use it. Adding an exception needs a comment
   that says why, and the owner's review.

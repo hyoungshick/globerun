@@ -14,7 +14,8 @@
         'busan-haeundae': { kind: 'crosswind', dir: 1, ko: '🌊 해풍 돌풍!', en: '🌊 SEA GALE!', subKo: '바람에 밀려요, 반대로 조향', subEn: 'The wind pushes you, steer against it' },
         'tokyo-minato': { kind: 'blackout', ko: '🌃 도쿄 대정전!', en: '🌃 TOKYO BLACKOUT!', subKo: '몬스터의 눈빛을 쫓아요', subEn: 'Follow the glowing eyes' },
         'shanghai-bund': { kind: 'volley', color: 0xf43f5e, rainbow: true, ko: '🎆 와이탄 불꽃놀이!', en: '🎆 BUND FIREWORKS!', subKo: '떨어지는 불꽃을 피해요', subEn: 'Dodge the falling fireworks' },
-        'paris-eiffel': { kind: 'fog', density: 0.02, ko: '🌫️ 센강 안개!', en: '🌫️ SEINE FOG!', subKo: '미니맵으로 쫓아요', subEn: 'Chase it by the minimap' },
+        // The Seine mist is a soft river haze: thin, a little blue, and it drifts in and out slowly.
+        'paris-eiffel': { kind: 'fog', density: 0.011, color: 0xdbe3ec, ease: 2.4, ko: '🌫️ 센강 안개!', en: '🌫️ SEINE FOG!', subKo: '미니맵으로 쫓아요', subEn: 'Chase it by the minimap' },
         'london-westminster': { kind: 'rain', density: 0.012, ko: '🌧️ 런던 폭우!', en: '🌧️ LONDON DOWNPOUR!', subKo: '길이 미끄러워요', subEn: 'The roads are slippery' },
         'nyc-manhattan': { kind: 'crosswind', dir: -1, ko: '🏙️ 빌딩 돌풍!', en: '🏙️ SKYSCRAPER GUSTS!', subKo: '빌딩 사이 바람에 밀려요', subEn: 'Gusts between the towers push you' },
         'rome-colosseum': { kind: 'volley', color: 0xa8a29e, ko: '🪨 투석기 공격!', en: '🪨 CATAPULT BARRAGE!', subKo: '떨어지는 돌을 피해요', subEn: 'Dodge the falling stones' },
@@ -39,7 +40,8 @@
         if (!st) return;
         st.t += dt;
         if (st.t > this.DUR) { this._clear(); return; }
-        const fade = Math.min(1, st.t / 0.8, (this.DUR - st.t) / 0.8);
+        const ease = def.ease || 0.8, lin = Math.max(0, Math.min(1, st.t / ease, (this.DUR - st.t) / ease));
+        const fade = def.ease ? lin * lin * (3 - 2 * lin) : lin;   // an eased event comes and goes smoothly
         if (def.kind === 'volley') this._volley(dt, def);
         else if (def.kind === 'crosswind') {
           const gust = (0.7 + 0.3 * Math.sin(st.t * 2.3)) * fade;
@@ -66,7 +68,7 @@
         if (def.kind === 'fog' || def.kind === 'rain') {
           const sc = RenderFX.liveScene();
           this.state.oldFog = sc.fog;
-          sc.fog = new THREE.FogExp2(def.kind === 'fog' ? 0xe5e7eb : 0x64748b, sc.fog && sc.fog.density ? sc.fog.density : 0.002);
+          sc.fog = new THREE.FogExp2(def.color || (def.kind === 'fog' ? 0xe5e7eb : 0x64748b), sc.fog && sc.fog.density ? sc.fog.density : 0.002);
           sc.fog.owned = true; this.state.fog = sc.fog; this.state.fogBase = sc.fog.density;
           if (def.kind === 'rain') { this.state.overlay = this._overlay('ceRain'); this.state.oldGrip = true; app.wetGrip = 0.82; }
         } else if (def.kind === 'blackout') {
