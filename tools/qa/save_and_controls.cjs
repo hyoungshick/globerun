@@ -2004,7 +2004,7 @@ test('run, tour and page timers end exactly at their own boundaries', async () =
 // (resetProgressForNewGame), or by itself, with the reason. A new module fails here until it is
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
-  const RUN = ['DrivingInput', 'WallUnstick', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
+  const RUN = ['DrivingInput', 'WallUnstick', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'MountSkills', 'ChaseCallouts',
     'WaterAlert', 'WaterSplashFX', 'WaterRescue', 'RearMirror', 'CityEvents', 'Story', 'EndingTour', 'JourneyRecap', 'Ending', 'Celebration'];
   const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine']; // Story's seen map is tour-scoped too.
   const SELF = {
@@ -2017,7 +2017,6 @@ test('every stateful module has a declared lifecycle', () => {
     ReplayDirector: 'reset when a run starts recording',
     MonsterSignature: 'reset with the monster by MonsterKit',
     SeaRun: 'reset with its city',
-    MountSkills: 'reset when every run starts (StageFlow, BonusRunner, TrainingRun)',
     PlayerCondition: 'reset when every run starts (StageFlow, BonusRunner, TrainingRun)',
     TensionFX: 'reset when every run starts (StageFlow, BonusRunner, TrainingRun)',
     MonsterKit: 'reset when every run starts',
@@ -2654,4 +2653,58 @@ test('WaterRescue retires its landing ring at run boundaries and never reuses a 
   WR.start({ waterDepth: 3.0 });
   assert.notEqual(WR.ring, ring2, 'start never re-attaches a disposed ring');
   assert.equal(WR.ring.geometry.disposed, 0, 'new ring has live geometry');
+});
+
+test('MountSkills restores bike materials across stacked Ghost Weave and run boundaries', () => {
+  const ps = src('05e_player_systems');
+  const msCode = section(ps, '    const MountSkills = {', '    const PlayerCondition = {');
+  const releasesCode = section(boot, 'const RUN_RELEASES = [', '];');
+  assert.ok(releasesCode.includes("'MountSkills'"), 'MountSkills must be registered in RUN_RELEASES');
+
+  const matA = { transparent: false, opacity: 1 };
+  const matB = { transparent: true, opacity: 0.85 };
+  const makeMount = (mats) => ({
+    traverse(fn) { mats.forEach((m) => fn({ isMesh: true, material: m })); }
+  });
+  const app = { mode: 'driving', paused: false, phase: 'chase', mountId: 'bike', lang: 'en', boostGauge: 100, invulnTimer: 0, boostTimer: 0, telemetry: {} };
+  const ctx = {
+    app,
+    MOUNT_SKILLS: { bike: { icon: '👻', ko: '유령 주행', en: 'GHOST WEAVE' }, car: { icon: '🔥', ko: '니트로 견인', en: 'NITRO TOW' } },
+    MOUNTS: { bike: {}, car: {} },
+    mountMeshes: { bike: makeMount([matA, matA, matB]), car: makeMount([]) },
+    Parts: { core: () => 1 },
+    RamCombo: { reset() {}, update() {} }, PhysicsArena: { grounded: true, vy: 0 },
+    FXPool: { addFloatingText() {} },
+    FeelFX: { flash: 0, flashColor: { setHex() {} }, boostStart() {}, rollTrauma: 0 },
+    SoundStudio: { playUiConfirmSweep() {} },
+    HQVoice: { say() {} },
+    SfxBank: { play() {} },
+    CoachTutorial: { notify() {} },
+    document: { getElementById: () => null },
+    restartAnim() {},
+    world: { boss: null },
+    Set, Math, Array, Object, performance: { now: () => 1000 }
+  };
+  const MS = vm.runInNewContext(msCode + '\nMountSkills;', ctx);
+
+  // 1. Stacked Ghost Weave activation while already ghosting must keep original opacity/transparency.
+  MS.activate(false);
+  assert.equal(matA.transparent, true);
+  assert.equal(matA.opacity, 0.42);
+  MS.activate(false); // re-activated while ghostTimer > 0
+  MS.update(10);      // ghostTimer expires
+  assert.equal(matA.transparent, false, 'opaque bike material must return to transparent=false');
+  assert.equal(matA.opacity, 1, 'opaque bike material must return to opacity=1');
+  assert.equal(matB.transparent, true, 'originally transparent material keeps transparent=true');
+  assert.equal(matB.opacity, 0.85, 'originally transparent material keeps original opacity');
+
+  // 2. Run boundary reset restores bike materials even if app.mountId already changed, and clears timers.
+  MS.activate(true);
+  assert.equal(matA.opacity, 0.42);
+  app.mountId = 'car';
+  MS.reset();
+  assert.equal(MS.ghostTimer, 0);
+  assert.equal(MS.perfectT, 0);
+  assert.equal(matA.transparent, false, 'reset restores bike material even after mount switch');
+  assert.equal(matA.opacity, 1, 'reset restores bike opacity even after mount switch');
 });
