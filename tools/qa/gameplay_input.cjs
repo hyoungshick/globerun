@@ -3993,3 +3993,37 @@ test('the confetti show runs in game frames and ends at its run boundary', ()=>{
   assert.deepEqual({...out.afterRun},{on:false,canvas:false,banner:''});
   assert.equal(out.ended,true,'a show ends on its own');
 });
+
+// The globe levers: held cities stand red, conquered ones are thrown with a grey knob under their
+// stars, the selected one glows yellow; and progress from another device or a new tour shows at once.
+test('globe levers show held, conquered and selected cities, and follow progress from elsewhere', () => {
+  const d = setup();
+  const out = d.run(`
+    const color = () => { let h = 0; return { setHex(v) { h = v; }, get hex() { return h; } }; };
+    const vec = () => ({ x:0, y:0, z:0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } });
+    makeStarBadgeSprite = (n) => ({ n, visible: true, position: { y: 0 } });
+    pinMeshes = GLOBE_CITIES.map(() => ({
+      userData: { headMat: { color: color(), emissive: color(), emissiveIntensity: 0 }, leverPivot: { rotation: vec(), position: { y: 0.24 }, scale: vec() } },
+      scale: { setScalar(v) { this.v = v; } }, add() {}, remove() {}
+    }));
+    const look = () => pinMeshes.map((p, i) => ({ id: GLOBE_CITIES[i].id, knob: p.userData.headMat.color.hex, thrown: p.userData.leverPivot.rotation.z > 1,
+      stars: !!(p.userData.starMark && p.userData.starMark.visible) }));
+    app.activeCity = GLOBE_CITIES[3];
+    app.clearedRegions[GLOBE_CITIES[1].id] = true; app.cityStars[GLOBE_CITIES[1].id] = 2;
+    app.clearedRegions[GLOBE_CITIES[3].id] = true;
+    syncWorldTourProgressUI();
+    const a = look();
+    app.clearedRegions[GLOBE_CITIES[6].id] = true;   // another device conquered a city; the selection stays
+    syncWorldTourProgressUI();
+    const b = look();
+    app.clearedRegions = {}; app.cityStars = {};       // a new tour
+    syncWorldTourProgressUI();
+    ({ a, b, c: look() })
+  `);
+  const RED = 0xf43f5e, GREY = 0x64748b, YELLOW = 0xfef08a;
+  assert.deepEqual({...out.a[0]}, { id: out.a[0].id, knob: RED, thrown: false, stars: false });
+  assert.deepEqual({...out.a[1]}, { id: out.a[1].id, knob: GREY, thrown: true, stars: true });
+  assert.equal(out.a[3].knob, YELLOW); assert.equal(out.a[3].thrown, true, 'a selected conquered city keeps its thrown lever');
+  assert.equal(out.b[6].knob, GREY); assert.equal(out.b[6].thrown, true);
+  assert.ok(out.c.every((p, i) => p.knob === (i === 3 ? YELLOW : RED) && !p.thrown && !p.stars), 'a new tour stands every lever up again');
+});

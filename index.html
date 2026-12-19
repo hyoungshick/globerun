@@ -29027,6 +29027,7 @@
       const el = document.getElementById('worldTourCountText');
       if (el) el.textContent = `${cnt} / ${GLOBE_CITIES.length}`;
       if (typeof StarShop !== 'undefined') StarShop.syncButton();
+      if (typeof refreshGlobePins === 'function') refreshGlobePins();
       const btn = document.getElementById('worldTourProgressBtn');
       if (btn) {
         btn.classList.toggle('warp-pill-glow', cnt >= GLOBE_CITIES.length);
@@ -30676,25 +30677,35 @@
         aura.visible = true;
       }
 
+      refreshGlobePins(city);
+      syncDriveBtn();
+      syncLiveCityWeatherAndTime(city, app.liveSyncEnabled);
+    }
+
+    // The globe levers show the tour at a glance: a city still held by its monster stands up red; a
+    // conquered city's lever is thrown (bent over and pushed down into its collar) with a grey knob,
+    // under its earned stars; the selected city glows yellow (thrown or not). Called whenever the
+    // selection or the tour's progress changes (syncWorldTourProgressUI), so progress that arrives
+    // from another tab or device, or a new tour, shows at once.
+    function refreshGlobePins(sel = app.activeCity) {
+      if (typeof pinMeshes === 'undefined' || !Array.isArray(pinMeshes) || !pinMeshes.length) return;
       pinMeshes.forEach((pm, idx) => {
         const cItem = GLOBE_CITIES[idx];
-        const isSel = cItem.id === city.id;
+        if (!cItem || !pm.userData.headMat) return;
+        const isSel = !!sel && cItem.id === sel.id;
         const isClr = Boolean(app.clearedRegions[cItem.id]);
-        // Conquered cities stay up and selectable; their knob turns gold under the stars.
-        const locked = false;
-        pm.userData.headMat.color.setHex(isSel ? 0xfef08a : (isClr ? 0xd9a41a : 0xf43f5e));
-        pm.userData.headMat.emissive.setHex(isSel ? 0xfacc15 : (isClr ? 0x7c5a0a : 0x881337));
-        pm.userData.headMat.emissiveIntensity = isSel ? 1.28 : (isClr ? 0.3 : 0.22);
+        pm.userData.headMat.color.setHex(isSel ? 0xfef08a : (isClr ? 0x64748b : 0xf43f5e));
+        pm.userData.headMat.emissive.setHex(isSel ? 0xfacc15 : (isClr ? 0x000000 : 0x881337));
+        pm.userData.headMat.emissiveIntensity = isSel ? 1.28 : (isClr ? 0 : 0.22);
         pm.scale.setScalar(isSel ? 1.24 : 1.0);
-        // Cleared (locked): the lever is thrown, bent over and pushed down into its collar, knob greyed.
         const lp = pm.userData.leverPivot;
         if (lp) {
-          lp.rotation.set(0, 0, locked ? 1.25 : 0);
-          lp.position.y = locked ? 0.1 : 0.24;
-          lp.scale.set(1, locked ? 0.7 : 1, 1);
+          lp.rotation.set(0, 0, isClr ? 1.25 : 0);
+          lp.position.y = isClr ? 0.1 : 0.24;
+          lp.scale.set(1, isClr ? 0.7 : 1, 1);
         }
-        // Earned stars float over a cleared city's lever.
-        const nStars = app.clearedRegions[cItem.id] ? Math.max(1, (app.cityStars || {})[cItem.id] || 1) : 0;
+        // Earned stars float over a conquered city's lever.
+        const nStars = isClr ? Math.max(1, (app.cityStars || {})[cItem.id] || 1) : 0;
         if (nStars && pm.userData.starCount !== nStars) {
           if (pm.userData.starMark) pm.remove(pm.userData.starMark);
           pm.userData.starMark = makeStarBadgeSprite(nStars);
@@ -30704,8 +30715,6 @@
         }
         if (pm.userData.starMark) pm.userData.starMark.visible = !!nStars;
       });
-      syncDriveBtn();
-      syncLiveCityWeatherAndTime(city, app.liveSyncEnabled);
     }
 
     function refreshLobbyBestLabel() {
