@@ -3416,3 +3416,71 @@ test('escape landing mark disposes both resources on completed leap',()=>{
   assert.equal(d.run('BonusEscape.leap'),null);
   assert.deepEqual([...d.run('unreleasedAttack()')],[]);
 });
+
+// GPU resource lifetime: the fitted kit owns its transient geometry/materials,
+// and a garage preview borrows them. Replacing a kit or closing its last preview
+// must release the resources exactly once, but never the base mount or the
+// shared Parts material palette. Use actual r128 objects and disposal events.
+function partsResourceHarness() {
+  const THREE = require(path.join(root,'vendor/three.min.js'));
+  const ids = ['car','bike','hippo','dino'];
+  const mountMeshes = Object.fromEntries(ids.map(id => {
+    const m = new THREE.Group();
+    m.add(new THREE.Mesh(new THREE.BoxGeometry(2,1,3),new THREE.MeshStandardMaterial()));
+    return [id,m];
+  }));
+  const MOUNTS = Object.fromEntries(ids.map(id=>[id,{maxKmh:180,boostKmh:220,accel:10}]));
+  const modal = element();
+  const ctx = vm.createContext({THREE, mountMeshes, MOUNTS, app:{},
+    localStorage:{getItem:()=>null}, document:{getElementById:()=>modal},
+    SoundStudio:{playUiTick(){}}, cancelAnimationFrame(){}});
+  vm.runInContext(fs.readFileSync(path.join(root,'src/05l_parts.js'),'utf8'), ctx);
+  const run = code => vm.runInContext(code,ctx);
+  run(`Parts.state={engine:3,body:3,ram:3,core:{car:2,bike:2,hippo:2,dino:2}};
+    StarShop._scene=new THREE.Scene(); StarShop._cam=new THREE.PerspectiveCamera(); StarShop.syncButton=()=>{};`);
+  const shared = new Set(Object.values(run('Parts.mats()')));
+  const watch = obj => {
+    const geos=new Set(), mats=new Set(), counts=new Map();
+    obj.traverse(o=>{if(o.geometry)geos.add(o.geometry);if(o.material)mats.add(o.material);});
+    for(const r of [...geos,...mats]){counts.set(r,0);r.addEventListener('dispose',()=>counts.set(r,counts.get(r)+1));}
+    return {geos,mats,counts};
+  };
+  const expect = (w, disposed) => {
+    for(const [resource,n] of w.counts) assert.equal(n,shared.has(resource)?0:(disposed?1:0),resource.type);
+  };
+  return {run,mountMeshes,ids,watch,expect};
+}
+for (const id of ['car','bike','hippo','dino']) {
+  test('a changed '+id+' kit releases replaced GPU buffers, not its shared palette or body',()=>{
+    const d=partsResourceHarness(), mount=d.mountMeshes[id], base=d.watch(mount);
+    d.run(`Parts.fit(mountMeshes.${id},'${id}')`);
+    const original=mount.userData.partsKit, old=d.watch(original);
+    assert.ok(old.geos.size>0 && old.mats.size>1);
+    d.run(`Parts.state.core.${id}=1; Parts.fit(mountMeshes.${id},'${id}')`);
+    assert.notEqual(mount.userData.partsKit,original);
+    assert.equal(original.parent,null);
+    d.expect(old,true); d.expect(base,false);
+    const current=d.watch(mount.userData.partsKit);
+    // A new tour has no fitted parts; a late model load also refits via Parts.fit.
+    d.run(`Parts.state={engine:0,body:0,ram:0,core:{}}; mountMeshes.${id}.userData._partsBox=null; Parts.fit(mountMeshes.${id},'${id}')`);
+    d.expect(current,true); d.expect(old,true); d.expect(base,false);
+  });
+}
+test('garage preview keeps a replaced kit alive until its final borrower closes or switches',()=>{
+  const d=partsResourceHarness();
+  d.run('StarShop._buildPreview()');
+  const first=d.mountMeshes.car.userData.partsKit, old=d.watch(first), preview=d.run('StarShop._obj');
+  assert.ok(preview.userData.partsKit);
+  assert.ok(preview.userData.partsKit.children.some(c=>first.children.some(f=>c.geometry&&c.geometry===f.geometry)));
+  // Same as a cloud merge / new-tour re-fit while the preview is still displayed.
+  d.run('Parts.state.ram=2; Parts.applyMount()');
+  assert.notEqual(d.mountMeshes.car.userData.partsKit,first);
+  d.expect(old,false);
+  d.run('StarShop.mountId="bike"; StarShop._buildPreview()');
+  d.expect(old,true); assert.equal(preview.parent,null);
+  const bike=d.mountMeshes.bike.userData.partsKit, bikeOld=d.watch(bike);
+  d.run('Parts.state.ram=1; Parts.applyMount()'); d.expect(bikeOld,false);
+  d.run('StarShop.close()'); d.expect(bikeOld,true); d.expect(old,true);
+  assert.equal(d.run('StarShop._obj'),null);
+  d.run('StarShop.close()'); d.expect(bikeOld,true);
+});
