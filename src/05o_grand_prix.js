@@ -270,7 +270,7 @@
         const slots = [];
         for (let r = 0; r < 3; r++) [-4.6, 4.6].forEach((lat) => slots.push({ s: -10 - r * 11 - (lat > 0 ? 5 : 0), lat }));
         const playerSlot = 2;
-        this.racers = [];
+        this._retireRacers();
         const rivals = this._pickRivals();
         // Heavy machines start from the back, light ones up front.
         rivals.sort((a, b) => this._stats(a.boss).weight - this._stats(b.boss).weight);
@@ -971,13 +971,24 @@
         };
       },
 
+      // The race owns each rival body and its animated attachments, but not
+      // the model template maps or the page-wide exhaust/face caches.
+      _retireRacers() {
+        if (!this.racers.length) return;
+        retireCityObjects(this.racers.map(r => r.mesh), [
+          ...cityResourceRefs(Object.values(MonsterModelVault.templates)),
+          ExhaustFX.geo, ...Object.values(ExhaustFX.mats), ...Object.values(ExhaustFX.tex),
+          ...Object.values(MonsterFace.tex)
+        ]);
+        this.racers = [];
+      },
+
       cleanup() {
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
         if (this._fly) { const F = this._fly; F.done = null; this._endFlyby(); }
         this._standHide();
         this.active = false; this.finishDelay = 0;
-        this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
-        this.racers = [];
+        this._retireRacers();
         this.piles.forEach((pl) => { if (pl.mesh.parent) pl.mesh.parent.remove(pl.mesh); }); this.piles = [];
         MonsterKit.releaseHazards(); MonsterKit.spinT = 0; MonsterKit.spinYaw = 0; MonsterKit.oilT = 0;
         if (this._pod) { const P = this._pod; this._pod = null; window.removeEventListener('pointerdown', this._podSkip); window.removeEventListener('keydown', this._podSkip); P.card.className = ''; retireCityObjects([P.g, P.trophy]); }

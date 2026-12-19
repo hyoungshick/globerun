@@ -112,7 +112,7 @@
                 app.speed *= 0.6;
               }
             }
-            cityWorldGroup.remove(k.ring);
+            retireCityObjects([k.ring]);
             st.circles.splice(i, 1);
           }
         }
@@ -121,7 +121,7 @@
       _clear() {
         const st = this.state;
         if (!st) return;
-        (st.circles || []).forEach((k) => { if (k.ring.parent) k.ring.parent.remove(k.ring); });
+        retireCityObjects((st.circles || []).map(k => k.ring));
         if (st.fog) { const sc = RenderFX.liveScene(); sc.fog = st.oldFog; }
         if (st.oldGrip) app.wetGrip = 1;
         const el = document.getElementById('cityEventFx'); if (el) { el.style.opacity = '0'; el.className = ''; }
