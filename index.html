@@ -28949,6 +28949,7 @@
       ['ChaseCallouts', () => ChaseCallouts.reset()],
       ['WaterAlert', () => WaterAlert.reset()],
       ['WaterSplashFX', () => WaterSplashFX.clear()],
+      ['WaterRescue', () => WaterRescue.reset()],
       ['RearMirror', () => RearMirror.hide()],
       ['CityEvents', () => CityEvents.reset()],
       ['Celebration', () => Celebration.stop()]
@@ -31895,7 +31896,8 @@
         this.FLY = Math.max(0.8, Math.min(1.8, 0.8 + Math.hypot(x - app.px, z - app.pz) / 150));  // longer trips fly a little slower
         WaterSplashFX.burst(app.px, app.pz, 1.0, 0, 0);
         FXPool.addFloatingText(app.lang === 'en' ? '💦 SPLASH!' : '💦 풍덩!', '#7dd3fc');
-        // Landing marker on the road.
+        // Landing marker on the road. Never reuse a ring whose parent city graph was swept.
+        if (this.ring && this.ring.parent !== cityWorldGroup) this.ring = null;
         if (!this.ring) {
           this.ring = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.4, 40), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
           this.ring.rotation.x = -Math.PI / 2;
@@ -31940,6 +31942,14 @@
         SoundStudio.playJumpSpring && SoundStudio.playJumpSpring();
         if (this.ring) this.ring.visible = false;
         app.mode = 'driving';
+      },
+      reset() {
+        if (this.ring) {
+          if (typeof retireCityObjects === 'function') retireCityObjects([this.ring], [], typeof cityWorldGroup !== 'undefined' ? cityWorldGroup : null);
+          else if (this.ring.parent) this.ring.parent.remove(this.ring);
+          this.ring = null;
+        }
+        this.t = 0; this.from = null; this.to = null; this.FLY = 0.95;
       }
     };
 
