@@ -194,6 +194,7 @@
     // ---------------------------------------------------------------------------------------
     const RUN_RELEASES = [
       ['DrivingInput', () => DrivingInput.reset()],
+      ['WallUnstick', () => WallUnstick.reset()],
       // A run boundary ends the ending session. A new tour leaves it to go stale, so abandonStaleRun
       // sends the old ending back to the globe as a whole.
       ['Ending', (all) => { if (!all) Ending.release(); }],
@@ -907,6 +908,46 @@
         }
         MountSkills._lastSide = null; MountSkills._lastSideAt = -1e9;
         this.cancelAction();
+      }
+    };
+
+    // Backing out of a wall. Touch has no reverse control and auto-gas keeps the ride pressed into
+    // a building after a head-on hit, where it is too slow to turn. Once the ride has sat against a
+    // wall under throttle for a moment, it reverses with the wheel turned until its nose no longer
+    // points into the wall, then drives on. It only steers the game loop's own throttle and steering
+    // for those frames (held input stays the player's); pressing reverse yourself cancels it.
+    // State belongs to one attempt (`this.m`), released at every run boundary (RUN_RELEASES).
+    const WallUnstick = {
+      PIN_SEC: 0.45,     // time pressed into a wall, nearly stopped, before backing out
+      MAX_SEC: 1.3,      // longest back-out
+      MIN_SEC: 0.4,      // shortest back-out, so it clears the wall before turning back in
+      pinSec: 0, sinceWall: 9, m: null,
+      reset() { this.pinSec = 0; this.sinceWall = 9; this.m = null; },
+      // Called once a driving frame with the player's own throttle; returns null (no change) or
+      // { steer } for a back-out frame (throttle off, reverse on, steering given).
+      update(dt, up, down) {
+        const push = PhysicsArena.wallPush;
+        PhysicsArena.wallPush = null;
+        if (push) { this.sinceWall = 0; this.lastNx = push.nx; this.lastNz = push.nz; }
+        else this.sinceWall += dt;
+        if (down) { this.reset(); return null; }   // the player is reversing on their own
+        const m = this.m;
+        if (m) {
+          m.t += dt;
+          const fdn = Math.sin(app.heading) * m.nx + Math.cos(app.heading) * m.nz;   // -1: nose into the wall
+          if (m.t >= this.MAX_SEC || (m.t >= this.MIN_SEC && fdn > -0.35)) { this.m = null; this.pinSec = 0; return null; }
+          return { steer: m.steer };
+        }
+        const pinned = up && this.sinceWall < 0.3 && Math.abs(app.speed) < 3 && PhysicsArena.grounded;
+        this.pinSec = pinned ? this.pinSec + dt : 0;
+        if (this.pinSec < this.PIN_SEC) return null;
+        // Turn the nose toward the open side: reversing, steering one way swings the nose the other.
+        let da = Math.atan2(this.lastNx, this.lastNz) - app.heading;
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        const steer = Math.abs(Math.abs(da) - Math.PI) < 0.08 ? 1 : -Math.sign(da || 1);
+        this.m = { t: 0, nx: this.lastNx, nz: this.lastNz, steer };
+        return { steer };
       }
     };
 
@@ -3970,11 +4011,15 @@
       const mount = MOUNTS[app.mountId];
       MountSkills.update(dt);
       PlayerCondition.update(dt);
-      const down = app.keys.down || app.touch.down;
+      const heldDown = app.keys.down || app.touch.down;
       // Auto-gas (default on touch devices): hold nothing, just steer. Sputtering engines cut power.
-      const up = (app.keys.up || app.touch.up || (app.autoGas && !down)) && !PlayerCondition.throttleCut() && !StageFlow.holdsThrottle();
-      const left = app.keys.left || app.touch.left;
-      const right = app.keys.right || app.touch.right;
+      const heldUp = (app.keys.up || app.touch.up || (app.autoGas && !heldDown)) && !PlayerCondition.throttleCut() && !StageFlow.holdsThrottle();
+      // Pressed into a wall under throttle: back out by itself for a moment (WallUnstick).
+      const unstick = WallUnstick.update(dt, heldUp, heldDown);
+      const down = heldDown || !!unstick;
+      const up = heldUp && !unstick;
+      const left = unstick ? unstick.steer > 0 : (app.keys.left || app.touch.left);
+      const right = unstick ? unstick.steer < 0 : (app.keys.right || app.touch.right);
       // Ram assist: when the player is lined up on the monster and not steering, nudge the last few degrees.
       let ramAssist = 0;
       const bAs = world.boss;
