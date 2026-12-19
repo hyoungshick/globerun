@@ -708,6 +708,15 @@
     #gpFly .gpf-line { position: absolute; left: 50%; bottom: calc(9vh + 26px); transform: translateX(-50%); max-width: min(90vw, 820px); text-align: center; color: #f8fafc; font: 800 clamp(14px, 2vw, 19px)/1.4 'Pretendard', 'Noto Sans KR', sans-serif; text-shadow: 0 2px 4px rgba(0,0,0,0.85); word-break: keep-all; }
     #gpFly .gpf-line.in { animation: gpfLine 0.4s ease-out; }
     @keyframes gpfLine { from { opacity: 0; } to { opacity: 1; } }
+    /* Bonus goal celebration: confetti over everything (taps go through), the result's words in gold. */
+    #celebrateCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 45; pointer-events: none; display: none; }
+    #celebrateCanvas.on { display: block; }
+    #celebrateBanner { display: none; position: fixed; left: 50%; top: 30%; z-index: 46; pointer-events: none; white-space: nowrap; font-family: 'GR Title', sans-serif; font-size: clamp(36px, 8vw, 78px); letter-spacing: .04em; color: #fde047; text-shadow: 0 5px 0 #92400e, 0 0 26px rgba(250,204,21,.9), 0 0 60px rgba(244,114,182,.55); transform: translate(-50%, -50%); }
+    #celebrateBanner.on { display: block; animation: celebIn .7s cubic-bezier(.2,1.5,.4,1) both, celebGlow 1s ease-in-out .7s infinite alternate; }
+    #celebrateBanner.off { display: block; animation: celebOut .35s ease-in both; }
+    @keyframes celebIn { 0% { transform: translate(-50%, -50%) scale(.2) rotate(-8deg); opacity: 0; } 60% { transform: translate(-50%, -50%) scale(1.18) rotate(2deg); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1) rotate(0); } }
+    @keyframes celebGlow { from { filter: brightness(1); } to { filter: brightness(1.25) drop-shadow(0 0 12px rgba(253,224,71,.8)); } }
+    @keyframes celebOut { to { transform: translate(-50%, -80%) scale(.9); opacity: 0; } }
     #gpPodium { display: none; position: fixed; left: 50%; top: 5%; transform: translateX(-50%); z-index: 40; text-align: center; pointer-events: none; font-family: 'GR Title', sans-serif; }
     #gpPodium.on { display: block; animation: gppIn .5s cubic-bezier(.2,1.4,.4,1) both; }
     @keyframes gppIn { from { transform: translateX(-50%) scale(.4); opacity: 0; } }
@@ -3064,6 +3073,25 @@
         bg.gain.exponentialRampToValueAtTime(0.001, t + 0.024);
         body.connect(bg).connect(this.sfxGain);
         body.start(t + 0.004); body.stop(t + 0.026);
+      },
+
+      // A party popper: a sharp paper crack, a burst of rustle and a bright little whistle up.
+      playConfettiPop() {
+        this.unlock();
+        if (!this.ready || this.muted || !this.sfxOn) return;
+        const t = this.ctx.currentTime;
+        const crack = this.ctx.createBufferSource(); crack.buffer = this.whiteBuf;
+        const cf = this.ctx.createBiquadFilter(); cf.type = 'highpass'; cf.frequency.value = 1400;
+        const cg = this.ctx.createGain(); cg.gain.setValueAtTime(0.42, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+        crack.connect(cf).connect(cg).connect(this.sfxGain); crack.start(t); crack.stop(t + 0.08);
+        const rustle = this.ctx.createBufferSource(); rustle.buffer = this.whiteBuf;
+        const rf = this.ctx.createBiquadFilter(); rf.type = 'bandpass'; rf.frequency.setValueAtTime(5200, t + 0.03); rf.frequency.exponentialRampToValueAtTime(2600, t + 0.6); rf.Q.value = 0.8;
+        const rg = this.ctx.createGain(); rg.gain.setValueAtTime(0.001, t + 0.02); rg.gain.linearRampToValueAtTime(0.09, t + 0.06); rg.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+        rustle.connect(rf).connect(rg).connect(this.sfxGain); rustle.start(t + 0.02); rustle.stop(t + 0.72);
+        const wh = this.ctx.createOscillator(); wh.type = 'sine';
+        wh.frequency.setValueAtTime(900, t + 0.02); wh.frequency.exponentialRampToValueAtTime(2400, t + 0.22);
+        const wg = this.ctx.createGain(); wg.gain.setValueAtTime(0.001, t + 0.02); wg.gain.linearRampToValueAtTime(0.06, t + 0.06); wg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+        wh.connect(wg).connect(this.sfxGain); wh.start(t + 0.02); wh.stop(t + 0.28);
       },
 
       playUiConfirmSweep() {
@@ -20202,6 +20230,103 @@
     SpecialStages.load();
 
     // ---------------------------------------------------------------------------------------
+    // ---------------------------------------------------------------------------------------
+    // CELEBRATION: a bonus stage's goal is reached. Party poppers fire confetti up from both
+    // bottom corners (twice), a shower of paper falls from the top, and the result's own words
+    // pop in as a big gold banner; the result card then comes up under the falling confetti
+    // (opt.then, called on the show's own clock so the banner is gone first even on a slow phone).
+    // One 2D canvas over the game, stepped by the game loop (no timers, no loop of its own); a
+    // show is one fresh object made at its start, and it ends with the run (RUN_RELEASES).
+    const Celebration = {
+      show: null,
+      COLORS: ['#ff4d6d', '#ffd166', '#06d6a0', '#4cc9f0', '#b388ff', '#ff9f1c', '#ffffff', '#facc15', '#f472b6'],
+
+      start(opt = {}) {
+        let cv = document.getElementById('celebrateCanvas');
+        if (!cv) { cv = document.createElement('canvas'); cv.id = 'celebrateCanvas'; document.body.appendChild(cv); }
+        const dpr = Math.min(2, window.devicePixelRatio || 1), W = window.innerWidth || 800, H = window.innerHeight || 600;
+        cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+        cv.classList.add('on');
+        let bn = document.getElementById('celebrateBanner');
+        if (!bn) { bn = document.createElement('div'); bn.id = 'celebrateBanner'; document.body.appendChild(bn); }
+        bn.className = '';
+        if (opt.title) { bn.textContent = '🎉 ' + opt.title + ' 🎉'; void bn.offsetWidth; bn.className = 'on'; }
+        const big = !!opt.big;
+        this.show = {
+          t: 0, W, H, dpr, ctx: cv.getContext('2d'), cv, bn, parts: [],
+          volleys: big ? [0, 0.55, 1.2] : [0, 0.6], fired: 0,
+          rain: big ? 3.2 : 2.4, rainAcc: 0, bannerOff: opt.title ? 1.55 : -1, cap: big ? 560 : 420,
+          then: opt.then || null, thenAt: 1.75
+        };
+        SoundStudio.playConfettiPop && SoundStudio.playConfettiPop();
+      },
+
+      _piece(S, x, y, vx, vy) {
+        const kind = Math.random();
+        return {
+          x, y, vx, vy,
+          w: (kind < 0.18 ? 4 : 7 + Math.random() * 6) * (S.W < 700 ? 0.85 : 1),
+          h: kind < 0.18 ? 16 + Math.random() * 10 : 4 + Math.random() * 6,   // a few long streamers
+          round: kind > 0.9, color: this.COLORS[(Math.random() * this.COLORS.length) | 0],
+          rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 12,
+          flip: Math.random() * 6.28, vf: 6 + Math.random() * 8, sway: Math.random() * 6.28
+        };
+      },
+
+      _volley(S) {
+        const n = Math.min(90, Math.max(0, S.cap - S.parts.length) >> 1), sp = Math.max(S.H, 500);
+        [0, 1].forEach((side) => {
+          for (let i = 0; i < n; i++) {
+            const a = (side ? -1 : 1) * (0.18 + Math.random() * 0.42), v = sp * (1.05 + Math.random() * 0.75);
+            S.parts.push(this._piece(S, side ? S.W + 10 : -10, S.H + 10, Math.sin(a) * v, -Math.cos(a) * v));
+          }
+        });
+        if (S.fired > 0) SoundStudio.playConfettiPop && SoundStudio.playConfettiPop();
+      },
+
+      update(dt) {
+        const S = this.show;
+        if (!S || !(dt > 0)) return;
+        S.t += dt;
+        while (S.fired < S.volleys.length && S.t >= S.volleys[S.fired]) { this._volley(S); S.fired++; }
+        if (S.t < S.rain && S.parts.length < S.cap) {
+          S.rainAcc += dt * 90;
+          for (; S.rainAcc >= 1; S.rainAcc--) S.parts.push(this._piece(S, Math.random() * S.W, -20 - Math.random() * 40, (Math.random() - 0.5) * 60, 60 + Math.random() * 120));
+        }
+        if (S.bannerOff >= 0 && S.t >= S.bannerOff) { S.bannerOff = -1; S.bn.className = 'off'; }
+        if (S.then && S.t >= S.thenAt) { const f = S.then; S.then = null; f(); if (this.show !== S) return; }
+        const g = 620, c = S.ctx;
+        c.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+        c.clearRect(0, 0, S.W, S.H);
+        const fade = Math.max(0, Math.min(1, (6.5 - S.t) / 1.5));
+        c.globalAlpha = fade;
+        for (let i = S.parts.length - 1; i >= 0; i--) {
+          const q = S.parts[i];
+          // Paper: falls slowly once the pop's push is spent, swaying and flipping as it goes.
+          q.vy += g * dt; q.vx *= Math.pow(0.35, dt); q.vy *= Math.pow(q.vy > 0 ? 0.12 : 0.6, dt);
+          q.sway += dt * 3.2; q.x += (q.vx + Math.sin(q.sway) * 38) * dt; q.y += q.vy * dt;
+          q.rot += q.vr * dt; q.flip += q.vf * dt;
+          if (q.y > S.H + 40 && q.vy > 0) { S.parts.splice(i, 1); continue; }
+          c.save(); c.translate(q.x, q.y); c.rotate(q.rot); c.scale(1, Math.cos(q.flip));
+          c.fillStyle = q.color;
+          if (q.round) { c.beginPath(); c.arc(0, 0, q.w * 0.45, 0, 6.283); c.fill(); }
+          else c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
+          c.restore();
+        }
+        c.globalAlpha = 1;
+        if (S.t > 6.5 || (S.t > S.rain && S.fired >= S.volleys.length && !S.parts.length)) this.stop();
+      },
+
+      stop() {
+        const S = this.show;
+        this.show = null;
+        const cv = document.getElementById('celebrateCanvas');
+        if (cv) { cv.classList.remove('on'); const c = S && S.ctx; if (c) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); } }
+        const bn = document.getElementById('celebrateBanner');
+        if (bn) bn.className = '';
+      }
+    };
+
     const BonusRunner = {
       active: null, phase: 'off', t: 0, countStep: -1, hits: 0,
 
@@ -20337,11 +20462,20 @@
           if (bestRow) bestRow.classList.add('hidden');
           const rules = document.getElementById('resStarRules');
           if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
-          if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
+          // A reached goal already has its fanfare; the short trill is for a run that ends below it.
+          if (success && !goal) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
           if (nextC && app.autoFly !== false) AutoAdvance.start(nextC, 6.5);
         };
+        // Goal reached (a star or more): confetti, the result's words in gold and the fanfare at the
+        // stage's end, then the result card. The grand prix celebrates on its own podium.
+        const goal = success && (r.stars || 0) >= 1 && !st.ceremony;
+        const end = goal ? () => {
+          document.getElementById('drivingHud').classList.add('hidden');   // the stage is over: clear the view for the show
+          Celebration.start({ title: r.stamp, big: r.stars >= 3, then: showPoster });
+          SoundStudio.playPodiumTheme && SoundStudio.playPodiumTheme(true);
+        } : showPoster;
         // After the Titan escape the Titan has one more line before the result.
-        if (st === BonusEscape) Story.playOnce('escape_after', showPoster); else showPoster();
+        if (st === BonusEscape) Story.playOnce('escape_after', end); else end();
       },
 
       abort() {
@@ -24020,6 +24154,7 @@
         document.getElementById('drivingHud').classList.add('hidden');
         // The podium fanfare replaces the race track (and the short win trill, which clashed with it).
         SoundStudio.playPodiumTheme(place === 1);
+        if (place <= 3) Celebration.start({ big: place === 1 });
         if (place === 1) { SoundStudio.playFemalePraise && SoundStudio.playFemalePraise('takedown'); }
         else if (SoundStudio.playUiConfirmSweep) SoundStudio.playUiConfirmSweep();
         this._pod = { g, trophy, stands, t: 0, done, fw: 0, card, yaw, place };
@@ -28786,7 +28921,8 @@
       ['WaterAlert', () => WaterAlert.reset()],
       ['WaterSplashFX', () => WaterSplashFX.clear()],
       ['RearMirror', () => RearMirror.hide()],
-      ['CityEvents', () => CityEvents.reset()]
+      ['CityEvents', () => CityEvents.reset()],
+      ['Celebration', () => Celebration.stop()]
     ];
     RUN_RELEASES.forEach(([name, release]) => TourScope.onRunReset((all) => {
       // A module missing from this build (or from a test harness) is skipped; any other error is reported.
@@ -31821,6 +31957,7 @@
       const nowSec = nowMs * 0.001;
       AutoAdvance.update(rawDt);
       CloudSave.update(rawDt);
+      Celebration.update(rawDt);
       // A restart can still be in driving mode while the old world is being replaced.
       if (app.cityLoading && app.mode !== 'globe') return;
       if (app.mode !== 'driving') HeroActing.idleAll(allRiderRoots);

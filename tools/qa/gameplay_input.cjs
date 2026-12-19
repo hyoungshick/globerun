@@ -3368,6 +3368,7 @@ for (const end of ['normal','abort']) test('grand prix podium props are retired 
     var prevCreate=document.createElement;
     document.createElement=name=>name==='canvas'?{getContext:()=>({fillText:silent,fillRect:silent})}:prevCreate(name);
     playerRoot=new THREE.Group();
+    Celebration.start=silent;   // screen confetti is a DOM canvas, not a podium prop
     GrandPrix._prep(); GrandPrix.pProg=0; GrandPrix.ceremonyDone=false;
     var finished=0;
     GrandPrix.ceremony(()=>finished++);
@@ -3938,4 +3939,57 @@ test('passport detail borrows a cached template only while drawing, including ca
   assert.equal(d.run('template.parent===templateParent'),true);
   d.run('Passport._stopSpin()');
   assert.equal(d.run('frames.length===0 && template.parent===templateParent'),true);
+});
+
+// Reaching a bonus stage's goal ends it with confetti, the result's words and the fanfare, then
+// the result card; a run below the goal goes straight to the card. The show ends with the run.
+for (const reached of [true, false]) test('bonus goal '+(reached?'reached celebrates before the result':'missed goes straight to the result'),()=>{
+  const d=setup();
+  const out=d.run(`
+    const shown=[], music=[];
+    var started=null;
+    Celebration.start=(o)=>{ started=o; };
+    SoundStudio.playPodiumTheme=(w)=>music.push(w);
+    showResultPoster=(...a)=>shown.push(a[1]);
+    AutoAdvance.start=silent; Story.playOnce=(k,fn)=>fn();
+    app.mode='driving'; app.activeCity=SpecialStages.BONUSES[0].city; app.runTour=currentTourId();
+    RunEnd.settle=()=>true; RunEnd.is=()=>false;
+    BonusRunner.active=RingRush; BonusRunner.phase='run'; RingRush.cleanup=silent;
+    RingRush.total=40; RingRush.goal=12; RingRush.got=${reached?14:5};
+    BonusRunner.finish(true);
+    const before=shown.length;
+    if (started && started.then) started.then();
+    ({before, after: shown.length, stamp: shown[0], title: started && started.title, music})
+  `);
+  if (reached) {
+    assert.equal(out.before,0,'the result card waits for the celebration');
+    assert.equal(out.after,1);
+    assert.equal(out.title,out.stamp,'the banner shows the result words');
+    assert.deepEqual([...out.music],[true]);
+  } else {
+    assert.equal(out.before,1); assert.equal(out.title,null); assert.deepEqual([...out.music],[]);
+  }
+});
+test('the confetti show runs in game frames and ends at its run boundary', ()=>{
+  const d=setup();
+  const out=d.run(`
+    const ctx2d={setTransform:silent,clearRect:silent,save:silent,restore:silent,translate:silent,rotate:silent,scale:silent,fillRect:silent,beginPath:silent,arc:silent,fill:silent};
+    const prev=document.createElement;
+    document.createElement=(n)=>{ const e=prev(n); if(n==='canvas') e.getContext=()=>ctx2d; return e; };
+    var thenAt=-1, t=0;
+    Celebration.start({title:'GOAL CLEAR!', big:true, then:()=>{ thenAt=t; }});
+    for (let i=0;i<20;i++) { t+=0.05; Celebration.update(0.05); }
+    const mid={on:!!Celebration.show, parts:Celebration.show.parts.length, canvas:document.getElementById('celebrateCanvas').classList.contains('on'),
+      banner:document.getElementById('celebrateBanner').className};
+    for (let i=0;i<20;i++) { t+=0.05; Celebration.update(0.05); }
+    TourScope.newRun();
+    const afterRun={on:!!Celebration.show, canvas:document.getElementById('celebrateCanvas').classList.contains('on'), banner:document.getElementById('celebrateBanner').className};
+    Celebration.start({});
+    for (let i=0;i<200;i++) Celebration.update(0.05);
+    ({mid, afterRun, ended:!Celebration.show, thenAt})
+  `);
+  assert.ok(out.thenAt>=1.7 && out.thenAt<1.85, 'the result card comes on the show clock, after the banner: '+out.thenAt);
+  assert.ok(out.mid.on && out.mid.parts>100 && out.mid.canvas && out.mid.banner==='on');
+  assert.deepEqual({...out.afterRun},{on:false,canvas:false,banner:''});
+  assert.equal(out.ended,true,'a show ends on its own');
 });

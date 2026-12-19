@@ -962,6 +962,25 @@
         body.start(t + 0.004); body.stop(t + 0.026);
       },
 
+      // A party popper: a sharp paper crack, a burst of rustle and a bright little whistle up.
+      playConfettiPop() {
+        this.unlock();
+        if (!this.ready || this.muted || !this.sfxOn) return;
+        const t = this.ctx.currentTime;
+        const crack = this.ctx.createBufferSource(); crack.buffer = this.whiteBuf;
+        const cf = this.ctx.createBiquadFilter(); cf.type = 'highpass'; cf.frequency.value = 1400;
+        const cg = this.ctx.createGain(); cg.gain.setValueAtTime(0.42, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+        crack.connect(cf).connect(cg).connect(this.sfxGain); crack.start(t); crack.stop(t + 0.08);
+        const rustle = this.ctx.createBufferSource(); rustle.buffer = this.whiteBuf;
+        const rf = this.ctx.createBiquadFilter(); rf.type = 'bandpass'; rf.frequency.setValueAtTime(5200, t + 0.03); rf.frequency.exponentialRampToValueAtTime(2600, t + 0.6); rf.Q.value = 0.8;
+        const rg = this.ctx.createGain(); rg.gain.setValueAtTime(0.001, t + 0.02); rg.gain.linearRampToValueAtTime(0.09, t + 0.06); rg.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+        rustle.connect(rf).connect(rg).connect(this.sfxGain); rustle.start(t + 0.02); rustle.stop(t + 0.72);
+        const wh = this.ctx.createOscillator(); wh.type = 'sine';
+        wh.frequency.setValueAtTime(900, t + 0.02); wh.frequency.exponentialRampToValueAtTime(2400, t + 0.22);
+        const wg = this.ctx.createGain(); wg.gain.setValueAtTime(0.001, t + 0.02); wg.gain.linearRampToValueAtTime(0.06, t + 0.06); wg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+        wh.connect(wg).connect(this.sfxGain); wh.start(t + 0.02); wh.stop(t + 0.28);
+      },
+
       playUiConfirmSweep() {
         this.unlock();
         if (!this.ready || this.muted || !this.sfxOn) return;

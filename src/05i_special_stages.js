@@ -93,6 +93,103 @@
     SpecialStages.load();
 
     // ---------------------------------------------------------------------------------------
+    // ---------------------------------------------------------------------------------------
+    // CELEBRATION: a bonus stage's goal is reached. Party poppers fire confetti up from both
+    // bottom corners (twice), a shower of paper falls from the top, and the result's own words
+    // pop in as a big gold banner; the result card then comes up under the falling confetti
+    // (opt.then, called on the show's own clock so the banner is gone first even on a slow phone).
+    // One 2D canvas over the game, stepped by the game loop (no timers, no loop of its own); a
+    // show is one fresh object made at its start, and it ends with the run (RUN_RELEASES).
+    const Celebration = {
+      show: null,
+      COLORS: ['#ff4d6d', '#ffd166', '#06d6a0', '#4cc9f0', '#b388ff', '#ff9f1c', '#ffffff', '#facc15', '#f472b6'],
+
+      start(opt = {}) {
+        let cv = document.getElementById('celebrateCanvas');
+        if (!cv) { cv = document.createElement('canvas'); cv.id = 'celebrateCanvas'; document.body.appendChild(cv); }
+        const dpr = Math.min(2, window.devicePixelRatio || 1), W = window.innerWidth || 800, H = window.innerHeight || 600;
+        cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+        cv.classList.add('on');
+        let bn = document.getElementById('celebrateBanner');
+        if (!bn) { bn = document.createElement('div'); bn.id = 'celebrateBanner'; document.body.appendChild(bn); }
+        bn.className = '';
+        if (opt.title) { bn.textContent = '🎉 ' + opt.title + ' 🎉'; void bn.offsetWidth; bn.className = 'on'; }
+        const big = !!opt.big;
+        this.show = {
+          t: 0, W, H, dpr, ctx: cv.getContext('2d'), cv, bn, parts: [],
+          volleys: big ? [0, 0.55, 1.2] : [0, 0.6], fired: 0,
+          rain: big ? 3.2 : 2.4, rainAcc: 0, bannerOff: opt.title ? 1.55 : -1, cap: big ? 560 : 420,
+          then: opt.then || null, thenAt: 1.75
+        };
+        SoundStudio.playConfettiPop && SoundStudio.playConfettiPop();
+      },
+
+      _piece(S, x, y, vx, vy) {
+        const kind = Math.random();
+        return {
+          x, y, vx, vy,
+          w: (kind < 0.18 ? 4 : 7 + Math.random() * 6) * (S.W < 700 ? 0.85 : 1),
+          h: kind < 0.18 ? 16 + Math.random() * 10 : 4 + Math.random() * 6,   // a few long streamers
+          round: kind > 0.9, color: this.COLORS[(Math.random() * this.COLORS.length) | 0],
+          rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 12,
+          flip: Math.random() * 6.28, vf: 6 + Math.random() * 8, sway: Math.random() * 6.28
+        };
+      },
+
+      _volley(S) {
+        const n = Math.min(90, Math.max(0, S.cap - S.parts.length) >> 1), sp = Math.max(S.H, 500);
+        [0, 1].forEach((side) => {
+          for (let i = 0; i < n; i++) {
+            const a = (side ? -1 : 1) * (0.18 + Math.random() * 0.42), v = sp * (1.05 + Math.random() * 0.75);
+            S.parts.push(this._piece(S, side ? S.W + 10 : -10, S.H + 10, Math.sin(a) * v, -Math.cos(a) * v));
+          }
+        });
+        if (S.fired > 0) SoundStudio.playConfettiPop && SoundStudio.playConfettiPop();
+      },
+
+      update(dt) {
+        const S = this.show;
+        if (!S || !(dt > 0)) return;
+        S.t += dt;
+        while (S.fired < S.volleys.length && S.t >= S.volleys[S.fired]) { this._volley(S); S.fired++; }
+        if (S.t < S.rain && S.parts.length < S.cap) {
+          S.rainAcc += dt * 90;
+          for (; S.rainAcc >= 1; S.rainAcc--) S.parts.push(this._piece(S, Math.random() * S.W, -20 - Math.random() * 40, (Math.random() - 0.5) * 60, 60 + Math.random() * 120));
+        }
+        if (S.bannerOff >= 0 && S.t >= S.bannerOff) { S.bannerOff = -1; S.bn.className = 'off'; }
+        if (S.then && S.t >= S.thenAt) { const f = S.then; S.then = null; f(); if (this.show !== S) return; }
+        const g = 620, c = S.ctx;
+        c.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+        c.clearRect(0, 0, S.W, S.H);
+        const fade = Math.max(0, Math.min(1, (6.5 - S.t) / 1.5));
+        c.globalAlpha = fade;
+        for (let i = S.parts.length - 1; i >= 0; i--) {
+          const q = S.parts[i];
+          // Paper: falls slowly once the pop's push is spent, swaying and flipping as it goes.
+          q.vy += g * dt; q.vx *= Math.pow(0.35, dt); q.vy *= Math.pow(q.vy > 0 ? 0.12 : 0.6, dt);
+          q.sway += dt * 3.2; q.x += (q.vx + Math.sin(q.sway) * 38) * dt; q.y += q.vy * dt;
+          q.rot += q.vr * dt; q.flip += q.vf * dt;
+          if (q.y > S.H + 40 && q.vy > 0) { S.parts.splice(i, 1); continue; }
+          c.save(); c.translate(q.x, q.y); c.rotate(q.rot); c.scale(1, Math.cos(q.flip));
+          c.fillStyle = q.color;
+          if (q.round) { c.beginPath(); c.arc(0, 0, q.w * 0.45, 0, 6.283); c.fill(); }
+          else c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
+          c.restore();
+        }
+        c.globalAlpha = 1;
+        if (S.t > 6.5 || (S.t > S.rain && S.fired >= S.volleys.length && !S.parts.length)) this.stop();
+      },
+
+      stop() {
+        const S = this.show;
+        this.show = null;
+        const cv = document.getElementById('celebrateCanvas');
+        if (cv) { cv.classList.remove('on'); const c = S && S.ctx; if (c) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); } }
+        const bn = document.getElementById('celebrateBanner');
+        if (bn) bn.className = '';
+      }
+    };
+
     const BonusRunner = {
       active: null, phase: 'off', t: 0, countStep: -1, hits: 0,
 
@@ -228,11 +325,20 @@
           if (bestRow) bestRow.classList.add('hidden');
           const rules = document.getElementById('resStarRules');
           if (rules) { rules.innerHTML = r.rules.map((t, i) => `<div class="sr-row ${i < r.stars ? '' : 'off'}"><span class="sr-mark">${i < r.stars ? '✔' : '·'}</span><span>${'★'.repeat(i + 1)} ${t}</span></div>`).join(''); rules.classList.remove('hidden'); }
-          if (success) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
+          // A reached goal already has its fanfare; the short trill is for a run that ends below it.
+          if (success && !goal) { SoundStudio.playMissionCompleteTrill && SoundStudio.playMissionCompleteTrill(); }
           if (nextC && app.autoFly !== false) AutoAdvance.start(nextC, 6.5);
         };
+        // Goal reached (a star or more): confetti, the result's words in gold and the fanfare at the
+        // stage's end, then the result card. The grand prix celebrates on its own podium.
+        const goal = success && (r.stars || 0) >= 1 && !st.ceremony;
+        const end = goal ? () => {
+          document.getElementById('drivingHud').classList.add('hidden');   // the stage is over: clear the view for the show
+          Celebration.start({ title: r.stamp, big: r.stars >= 3, then: showPoster });
+          SoundStudio.playPodiumTheme && SoundStudio.playPodiumTheme(true);
+        } : showPoster;
         // After the Titan escape the Titan has one more line before the result.
-        if (st === BonusEscape) Story.playOnce('escape_after', showPoster); else showPoster();
+        if (st === BonusEscape) Story.playOnce('escape_after', end); else end();
       },
 
       abort() {

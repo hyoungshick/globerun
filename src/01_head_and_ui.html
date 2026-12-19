@@ -708,6 +708,15 @@
     #gpFly .gpf-line { position: absolute; left: 50%; bottom: calc(9vh + 26px); transform: translateX(-50%); max-width: min(90vw, 820px); text-align: center; color: #f8fafc; font: 800 clamp(14px, 2vw, 19px)/1.4 'Pretendard', 'Noto Sans KR', sans-serif; text-shadow: 0 2px 4px rgba(0,0,0,0.85); word-break: keep-all; }
     #gpFly .gpf-line.in { animation: gpfLine 0.4s ease-out; }
     @keyframes gpfLine { from { opacity: 0; } to { opacity: 1; } }
+    /* Bonus goal celebration: confetti over everything (taps go through), the result's words in gold. */
+    #celebrateCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 45; pointer-events: none; display: none; }
+    #celebrateCanvas.on { display: block; }
+    #celebrateBanner { display: none; position: fixed; left: 50%; top: 30%; z-index: 46; pointer-events: none; white-space: nowrap; font-family: 'GR Title', sans-serif; font-size: clamp(36px, 8vw, 78px); letter-spacing: .04em; color: #fde047; text-shadow: 0 5px 0 #92400e, 0 0 26px rgba(250,204,21,.9), 0 0 60px rgba(244,114,182,.55); transform: translate(-50%, -50%); }
+    #celebrateBanner.on { display: block; animation: celebIn .7s cubic-bezier(.2,1.5,.4,1) both, celebGlow 1s ease-in-out .7s infinite alternate; }
+    #celebrateBanner.off { display: block; animation: celebOut .35s ease-in both; }
+    @keyframes celebIn { 0% { transform: translate(-50%, -50%) scale(.2) rotate(-8deg); opacity: 0; } 60% { transform: translate(-50%, -50%) scale(1.18) rotate(2deg); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1) rotate(0); } }
+    @keyframes celebGlow { from { filter: brightness(1); } to { filter: brightness(1.25) drop-shadow(0 0 12px rgba(253,224,71,.8)); } }
+    @keyframes celebOut { to { transform: translate(-50%, -80%) scale(.9); opacity: 0; } }
     #gpPodium { display: none; position: fixed; left: 50%; top: 5%; transform: translateX(-50%); z-index: 40; text-align: center; pointer-events: none; font-family: 'GR Title', sans-serif; }
     #gpPodium.on { display: block; animation: gppIn .5s cubic-bezier(.2,1.4,.4,1) both; }
     @keyframes gppIn { from { transform: translateX(-50%) scale(.4); opacity: 0; } }
