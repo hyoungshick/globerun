@@ -1157,10 +1157,14 @@
           }
         }
       },
+      // Individual attacks borrow these reusable templates. Retire only owned
+      // buffers and materials on expiry, phase transition or cancellation.
+      _retireHazards(objects) {
+        retireCityObjects(objects, [this._discGeo, this._coneGeo, this._waveGeo, this._wallGeo, ...Object.values(this._texs || {})]);
+      },
       _dropZone(i) {
         const k = this.zones[i];
-        cityWorldGroup.remove(k.w); cityWorldGroup.remove(k.ring);
-        k.mat.dispose(); k.ring.material.dispose();
+        this._retireHazards([k.w, k.ring]);
         this.zones.splice(i, 1);
       },
 
@@ -1190,7 +1194,7 @@
               this._say('🥶 충격파에 얼었다!', '🥶 FROZEN by the shockwave!', '#93c5fd'); this._tip(this.CAUSE.ring[2], this.CAUSE.ring[3], 1.6, 'hit');
             }
           }
-          if (r.r > 70) { cityWorldGroup.remove(r.mesh); r.mesh.material.dispose(); r.mesh.userData.wall.material.dispose(); this.rings.splice(i, 1); }
+          if (r.r > 70) { this._retireHazards([r.mesh]); this.rings.splice(i, 1); }
         }
       },
 
@@ -1489,8 +1493,7 @@
       _popMine(i, boom) {
         const m = this.mines[i];
         if (boom) { this._shardBurst(m.x, 1, m.z, 14, 16, 0.9, 0, 0, true); FXPool.spawnShockwave(m.x, 0.3, m.z, 0xa78bfa, 7); if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_2', { gain: 0.6, rate: 1 }); }
-        if (m.g.parent) m.g.parent.remove(m.g);
-        m.crystal.geometry.dispose(); m.crystal.material.dispose(); m.ring.material.dispose();
+        this._retireHazards([m.g]);
         this.mines.splice(i, 1);
       },
       _updateMines(dt) {
@@ -1650,8 +1653,7 @@
       },
 
       _clearHazards() {
-        (this.zones || []).forEach((k) => { if (k.ring.parent) k.ring.parent.remove(k.ring); if (k.w && k.w.parent) k.w.parent.remove(k.w); });
-        (this.rings || []).forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
+        this._retireHazards((this.zones || []).flatMap((k) => [k.ring, k.w]).concat((this.rings || []).map((r) => r.mesh)));
         this.zones = []; this.rings = [];
         this._hideAim(); this._beamShow(false, true);
       },

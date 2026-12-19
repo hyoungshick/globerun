@@ -263,7 +263,7 @@
       setup() {
         this.active = true; this.finished = false; this.finishDelay = 0; this.finishOrder = []; this.wrongT = 0; this.wallCd = 0; this.lastLapShown = 0;
         this._prep();
-        if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
+        retireCityObjects([this.decor]);
         this.decor = this._buildDecor();
         cityWorldGroup.add(this.decor);
         // Grid: two columns, 9 m rows behind the line. The player starts third (row 2, left).
@@ -276,8 +276,7 @@
         rivals.sort((a, b) => this._stats(a.boss).weight - this._stats(b.boss).weight);
         this.piles.forEach((pl) => { if (pl.mesh.parent) pl.mesh.parent.remove(pl.mesh); });
         this.piles = []; this.pileCd = 0; this.dropCd = 6; this.ceremonyDone = false;
-        MonsterKit.hazards.forEach((h) => { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); if (h.ring && h.ring.parent) h.ring.parent.remove(h.ring); });
-        MonsterKit.hazards = [];
+        MonsterKit.releaseHazards();
         let ri = 0;
         slots.forEach((slot, idx) => {
           if (idx === playerSlot) return;
@@ -703,10 +702,10 @@
         this._pod = null;
         window.removeEventListener('pointerdown', this._podSkip); window.removeEventListener('keydown', this._podSkip);
         P.card.className = '';
-        if (P.trophy.parent) P.trophy.parent.remove(P.trophy);
+        retireCityObjects([P.trophy]);
         app.py = 0;
         P.done();
-        if (P.g.parent) P.g.parent.remove(P.g);
+        retireCityObjects([P.g]);
       },
 
       _ranking() {
@@ -980,10 +979,9 @@
         this.racers.forEach((r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); });
         this.racers = [];
         this.piles.forEach((pl) => { if (pl.mesh.parent) pl.mesh.parent.remove(pl.mesh); }); this.piles = [];
-        MonsterKit.hazards.forEach((h) => { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); if (h.ring && h.ring.parent) h.ring.parent.remove(h.ring); });
-        MonsterKit.hazards = []; MonsterKit.spinT = 0; MonsterKit.spinYaw = 0; MonsterKit.oilT = 0;
-        if (this._pod) { const P = this._pod; this._pod = null; window.removeEventListener('pointerdown', this._podSkip); window.removeEventListener('keydown', this._podSkip); P.card.className = ''; [P.g, P.trophy].forEach((o) => { if (o.parent) o.parent.remove(o); }); }
-        if (this.decor && this.decor.parent) this.decor.parent.remove(this.decor);
+        MonsterKit.releaseHazards(); MonsterKit.spinT = 0; MonsterKit.spinYaw = 0; MonsterKit.oilT = 0;
+        if (this._pod) { const P = this._pod; this._pod = null; window.removeEventListener('pointerdown', this._podSkip); window.removeEventListener('keydown', this._podSkip); P.card.className = ''; retireCityObjects([P.g, P.trophy]); }
+        retireCityObjects([this.decor]);
         this.decor = null; this.pLat = null;
       }
     };

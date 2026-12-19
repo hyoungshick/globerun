@@ -146,9 +146,16 @@
         return `${en ? t.en : t.ko}${p && p.size < 0.85 ? (en ? ' (small)' : ' (소형)') : ''}${sp}${tl}`;
       },
 
-      reset() {
-        this.hazards.forEach((h) => { if (h.mesh && h.mesh.parent) h.mesh.parent.remove(h.mesh); });
+      // The normal chase and Grand Prix share the same hazard owner. Banana peel
+      // meshes borrow their cached geometry/materials; their individual warnings do not.
+      _retireHazard(h) { retireCityObjects([h.mesh, h.ring], Object.values(this._peel || {})); },
+      releaseHazards() {
+        this.hazards.forEach((h) => this._retireHazard(h));
         this.hazards = [];
+      },
+
+      reset() {
+        this.releaseHazards();
         if (typeof MonsterSignature !== 'undefined') MonsterSignature.reset();
         this.trapT = this.slowT = this.spinT = this.oilT = 0; this.spinYaw = 0; this._despShown = false;
         if (this.bubbleMesh) this.bubbleMesh.visible = false;
@@ -241,7 +248,7 @@
         for (let i = this.hazards.length - 1; i >= 0; i--) {
           const h = this.hazards[i];
           h.life -= dt;
-          if (h.life <= 0) { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); if (h.ring && h.ring.parent) h.ring.parent.remove(h.ring); this.hazards.splice(i, 1); continue; }
+          if (h.life <= 0) { this._retireHazard(h); this.hazards.splice(i, 1); continue; }
           if (h.kind === 'bubble') {
             h.x += h.vx * dt; h.z += h.vz * dt; h.mesh.position.set(h.x, 1.4 + Math.sin(h.life * 6) * 0.2, h.z);
             const near = Math.hypot(app.px - h.x, app.pz - h.z) < pr + 1.4;
@@ -431,7 +438,7 @@
       },
       _endCharge(b, missed) {
         const L = b.life, C = L.charge;
-        if (C && C.line && C.line.parent) C.line.parent.remove(C.line);
+        if (C) retireCityObjects([C.line]);
         L.charge = null;
         if (missed) {
           b.stunTimer = Math.max(b.stunTimer || 0, 2.0);

@@ -31,7 +31,7 @@
       teleFor(mv) { return { barrage: 0.7, throw: 0.85, dive: 0.6, tailwall: 0.5, web: 0.45 }[mv] || 0.6; },
 
       reset() {
-        this.hazards.concat(this.marks).forEach((h) => { [h.mesh, h.shell].forEach((m) => { if (m && m.parent) m.parent.remove(m); }); });
+        retireCityObjects(this.hazards.concat(this.marks).flatMap((h) => [h.mesh, h.shell]));
         this.hazards = []; this.marks = [];
       },
 
@@ -201,7 +201,7 @@
             if (!m.volley.hit && Math.hypot(app.px - m.x, app.pz - m.z) < m.r + pr * 0.4 && app.py < 1.6) {
               if (this._hitPlayer(m.x, m.z, this._en() ? '💥 Direct hit!' : '💥 직격!')) m.volley.hit = true;
             }
-            [m.mesh, m.shell].forEach((o) => { if (o.parent) o.parent.remove(o); });
+            retireCityObjects([m.mesh, m.shell]);
             this.marks.splice(i, 1);
           }
         }
@@ -226,7 +226,7 @@
               if (!h.said) { h.said = true; FXPool.addFloatingText(this._en() ? '🕸️ Stuck in the web!' : '🕸️ 거미줄에 걸렸어요!', '#e2e8f0'); }
             }
           }
-          if (h.life <= 0) { if (h.mesh.parent) h.mesh.parent.remove(h.mesh); this.hazards.splice(i, 1); }
+          if (h.life <= 0) { retireCityObjects([h.mesh]); this.hazards.splice(i, 1); }
         }
       },
 

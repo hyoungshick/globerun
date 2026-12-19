@@ -2060,6 +2060,38 @@
       return true;
     }
 
+    // How far from a road a ride can be. Horizon scenery is kept beyond it, and the collision audit
+    // (tools/qa/collision_audit.py) checks every solid within it.
+    const ROAD_REACH_MARGIN = 80;
+    // Horizon scenery (ridges, glacier peaks, skyline silhouettes) is placed by its centre, but its
+    // foot can be hundreds of metres wide. Any piece whose foot comes within the margin of a road is
+    // moved straight outward until it clears, so no mountain stands where a ride can drive into it.
+    function clearHorizonFromRoads(margin) {
+      const edges = world.edges || [];
+      if (!edges.length) return;
+      const box = new THREE.Box3();
+      const nearest = (x, z) => {
+        let best = Infinity;
+        for (let i = 0; i < edges.length; i++) {
+          const e = edges[i], L2 = e.dx * e.dx + e.dz * e.dz || 1e-9;
+          const t = Math.max(0, Math.min(1, ((x - e.ax) * e.dx + (z - e.az) * e.dz) / L2));
+          best = Math.min(best, Math.hypot(x - (e.ax + e.dx * t), z - (e.az + e.dz * t)));
+        }
+        return best;
+      };
+      cityWorldGroup.children.forEach((ch) => {
+        if (!ch.userData || !ch.userData.horizon) return;
+        for (let k = 0; k < 4; k++) {
+          box.setFromObject(ch);
+          const foot = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+          const need = foot + margin - nearest((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2);
+          if (need <= 0.5) break;
+          const d = Math.hypot(ch.position.x, ch.position.z) || 1;
+          ch.position.x += ch.position.x / d * need; ch.position.z += ch.position.z / d * need;
+        }
+      });
+    }
+
     // The parts of a landmark a car can hit, as boxes: every triangle of the model between a car's
     // knees and its roof (0.6 m to 3 m) is drawn onto a 1.5 m grid in the model's own frame. Gaps
     // narrower than a car are closed, enclosed courtyards filled, specks up to 3 m across (a lamp
@@ -2316,23 +2348,40 @@
     // geometries, materials and canvas textures behind (about 1,500 geometries a stage), which
     // ends in an out-of-memory crash on phones after a long session. Shared textures (Tex) stay;
     // anything that is drawn again later is simply uploaded again.
-    function disposeCityObjects(group) {
-      const shared = new Set();
+    function disposeCityObjects(group, borrowed = []) {
+      const shared = new Set(borrowed);
       try { Object.keys(Tex).forEach((k) => { if (Tex[k] && Tex[k].isTexture) shared.add(Tex[k]); }); } catch (err) {}
-      const geos = new Set(), mats = new Set(), texs = new Set();
-      group.traverse((o) => {
-        if (o.geometry) geos.add(o.geometry);
+      const geos = new Set(), mats = new Set(), texs = new Set(), instances = new Set();
+      const roots = Array.isArray(group) ? group : [group];
+      roots.forEach((root) => root.traverse((o) => {
+        // Sprite uses one internal quad shared by every Sprite in three.js.
+        if (o.geometry && !o.isSprite && !shared.has(o.geometry)) geos.add(o.geometry);
+        if (o.isInstancedMesh) instances.add(o);
         const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
         ms.forEach((m) => {
+          if (shared.has(m)) return;
           mats.add(m);
           for (const k in m) { const v = m[k]; if (v && v.isTexture && !shared.has(v)) texs.add(v); }
           if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k] && m.uniforms[k].value; if (v && v.isTexture && !shared.has(v)) texs.add(v); }
         });
-      });
+      }));
+      // InstancedMesh has additional per-instance GPU attributes.
+      instances.forEach((o) => { try { o.dispose(); } catch (err) {} });
       geos.forEach((g) => { try { g.dispose(); } catch (err) {} });
       mats.forEach((m) => { try { m.dispose(); } catch (err) {} });
       texs.forEach((t) => { try { t.dispose(); } catch (err) {} });
       return { geos: geos.size, mats: mats.size, texs: texs.size };
+    }
+
+    // Permanent removal of transient city effects: dispose before detaching, or the
+    // city rebuild can no longer find their GPU resources. Borrowed geometry, materials
+    // and textures belong to the caller's cache, not to an individual effect. Already
+    // detached roots were retired (or swept by buildCityOpenWorld) and need no second disposal.
+    function retireCityObjects(objects, borrowed = []) {
+      const roots = [...new Set(objects.filter((o) => o && o.parent))];
+      if (!roots.length) return;
+      disposeCityObjects(roots, borrowed);
+      roots.forEach((o) => { if (o.parent) o.parent.remove(o); });
     }
 
     // Map data arrives as many separate pieces: ways that cross without sharing a node, short
@@ -2975,8 +3024,14 @@
           // the Antarctic range: glacier peaks like the far ring, larger and nearer
           const gp = new THREE.Mesh(glacierPeakGeo(m % 4), mtFinalMat || (mtFinalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
           gp.scale.set(mr * 1.05, mh * 1.05, mr * 1.05); gp.rotation.y = m * 2.1;
-          gp.position.set(Math.cos(ang) * dist, -2, Math.sin(ang) * dist); gp.userData.horizon = true;
-          if (dist >= roadReach + 120) cityWorldGroup.add(gp);
+          // The foot of a peak is wider than its nominal radius: place it by its real base so the
+          // mountain never stands inside the race area (a ride could drive into its foot), moving
+          // a peak outward rather than dropping it.
+          gp.geometry.computeBoundingBox();
+          const gb = gp.geometry.boundingBox, foot = Math.max(-gb.min.x, gb.max.x, -gb.min.z, gb.max.z) * mr * 1.05;
+          const d = Math.max(dist, roadReach + 60 + foot);
+          gp.position.set(Math.cos(ang) * d, -2, Math.sin(ang) * d); gp.userData.horizon = true;
+          cityWorldGroup.add(gp);
           continue;
         }
         const cone = isAlps
@@ -2995,6 +3050,7 @@
       }
 
       try { bakeWaterShores(); } catch (e) { console.warn('[water shores] skipped', e); }
+      clearHorizonFromRoads(ROAD_REACH_MARGIN);
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       StaticBatcher.pending = staticCityParts;
       // Other tabs can earn stars, perks or buy parts while assets are loading.

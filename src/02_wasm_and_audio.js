@@ -1777,6 +1777,28 @@
         slap.start(t); slap.stop(t + 0.06);
       },
 
+      // The driving sound (engine bed, wind, tyres, road) plays only in frames that drive it. Called
+      // first in every game-loop frame: a frame after one that did not drive it silences it, so a
+      // scene that never calls updateFrame (a podium, a menu, a cinematic) is quiet without having
+      // to switch the engine off itself. Loops kept going by other code (the flight's thrust) stay.
+      beginFrame() {
+        if (typeof SfxBank !== 'undefined') SfxBank.beginFrame();
+        if (!this._driven && this.ready && this.ctx) this._silenceDriveSynth(this.ctx.currentTime);
+        this._driven = false;
+      },
+      _silenceDriveSynth(now) {
+        this.breezeGain.gain.setTargetAtTime(0, now, 0.08);
+        this.windGain.gain.setTargetAtTime(0, now, 0.08);
+        this.cityAmbGain.gain.setTargetAtTime(0, now, 0.1);
+        this.waveGain.gain.setTargetAtTime(0, now, 0.1);
+        this.rainGain.gain.setTargetAtTime(0, now, 0.1);
+        this.engGain.gain.setTargetAtTime(0, now, 0.08);
+        this.screechGain.gain.setTargetAtTime(0, now, 0.06);
+        this.tireGain.gain.setTargetAtTime(0, now, 0.08);
+        if (this.roadRollGain) this.roadRollGain.gain.setTargetAtTime(0, now, 0.06);
+        if (this.gravelGain) this.gravelGain.gain.setTargetAtTime(0, now, 0.06);
+      },
+
       updateFrame(mountId, kmh, isGas, steerSigned, isDrifting, activeDriving, nearWaterFactor, slipRatio, surfKind, grounded) {
         if (!this.ready || !this.ctx) return;
         const now = this.ctx.currentTime;
@@ -1786,19 +1808,11 @@
 
         if (!activeDriving || this.muted || !this.sfxOn) {
           SfxBank.silenceLoops();
-          this.breezeGain.gain.setTargetAtTime(0, now, 0.08);
-          this.windGain.gain.setTargetAtTime(0, now, 0.08);
-          this.cityAmbGain.gain.setTargetAtTime(0, now, 0.1);
-          this.waveGain.gain.setTargetAtTime(0, now, 0.1);
-          this.rainGain.gain.setTargetAtTime(0, now, 0.1);
-          this.engGain.gain.setTargetAtTime(0, now, 0.08);
-          this.screechGain.gain.setTargetAtTime(0, now, 0.06);
-          this.tireGain.gain.setTargetAtTime(0, now, 0.08);
-          if (this.roadRollGain) this.roadRollGain.gain.setTargetAtTime(0, now, 0.06);
-          if (this.gravelGain) this.gravelGain.gain.setTargetAtTime(0, now, 0.06);
+          this._silenceDriveSynth(now);
           this.updateTensionTempo(50, false);
           return;
         }
+        this._driven = true;
 
         this._updateRecordedLoops(mountId, kmh, isGas, isDrifting, slip, surfKind, isGrounded);
 
