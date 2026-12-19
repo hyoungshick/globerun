@@ -2373,7 +2373,8 @@
         // Sprite uses one internal quad shared by every Sprite in three.js.
         if (o.geometry && !o.isSprite && !shared.has(o.geometry)) geos.add(o.geometry);
         if (o.isInstancedMesh) instances.add(o);
-        const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        const ms = (Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []))
+          .concat([o.customDepthMaterial, o.customDistanceMaterial].filter(Boolean));
         ms.forEach((m) => {
           if (shared.has(m)) return;
           mats.add(m);
@@ -2412,10 +2413,16 @@
     // city rebuild can no longer find their GPU resources. Borrowed geometry, materials
     // and textures belong to the caller's cache, not to an individual effect. Already
     // detached roots were retired (or swept by buildCityOpenWorld) and need no second disposal.
-    function retireCityObjects(objects, borrowed = []) {
+    function retireCityObjects(objects, borrowed = [], owner = null) {
       const roots = [...new Set(objects.filter((o) => o && o.parent))];
       if (!roots.length) return;
-      disposeCityObjects(roots, borrowed);
+      // Nested props can still have a parent after the city graph was swept.
+      // With an owner supplied, only release resources still in its live graph.
+      const live = owner ? roots.filter((o) => {
+        while (o && o !== owner) o = o.parent;
+        return o === owner;
+      }) : roots;
+      if (live.length) disposeCityObjects(live, borrowed);
       roots.forEach((o) => { if (o.parent) o.parent.remove(o); });
     }
 
