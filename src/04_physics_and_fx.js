@@ -1875,22 +1875,16 @@
             if (dSq < (pRad + 1.55) * (pRad + 1.55)) {
               if (MountSkills.dodging()) {
                 // Rolled through it.
-                pr.active = false;
-                if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
-                world.bossProjectiles.splice(pi, 1);
+                retireBossProjectile(pi);
                 FXPool.spawnBurst(pr.x, 1.0, pr.z, 0xfde047, 14);
                 MountSkills.onDodged('shot');
               } else if (app.py > 0.68 || app.superDashTimer > 0 || app.hyperWarpTimer > 0) {
-                pr.active = false;
-                if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
-                world.bossProjectiles.splice(pi, 1);
+                retireBossProjectile(pi);
                 FXPool.spawnBurst(pr.x, 1.0, pr.z, 0x38bdf8, 20);
                 MountSkills.gain(15);
                 FXPool.addFloatingText(app.lang === 'en' ? '✨ DODGED!' : '✨ 피했다!', '#67e8f9');
               } else {
-                pr.active = false;
-                if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
-                world.bossProjectiles.splice(pi, 1);
+                retireBossProjectile(pi);
                 FXPool.spawnBurst(pr.x, 1.0, pr.z, 0xff2a55, 26);
                 FXPool.spawnShockwave(pr.x, 0.2, pr.z, 0xf97316, 6.5);
                 SoundStudio.playHeavyMetalCrash(0.95, false);
