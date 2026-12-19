@@ -3368,6 +3368,7 @@ for (const end of ['normal','abort']) test('grand prix podium props are retired 
     var prevCreate=document.createElement;
     document.createElement=name=>name==='canvas'?{getContext:()=>({fillText:silent,fillRect:silent})}:prevCreate(name);
     playerRoot=new THREE.Group();
+    Celebration.start=silent;   // screen confetti is a DOM canvas, not a podium prop
     GrandPrix._prep(); GrandPrix.pProg=0; GrandPrix.ceremonyDone=false;
     var finished=0;
     GrandPrix.ceremony(()=>finished++);
@@ -3402,6 +3403,98 @@ test('duel mine cleanup after a city sweep cannot dispose a crystal twice',()=>{
     FinalDuel._popMine(0,false);
   `);
   assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+// The duel's per-attempt props follow the same GPU ownership rule as hazards:
+// retirement frees owned buffers once, while surviving slabs and page/model
+// caches remain usable. A city teardown can precede FinalDuel.cleanup().
+function duelResources() {
+  const d = attackResources();
+  d.run(`
+    scene=new THREE.Scene(); scene.add(cityWorldGroup);
+    attackBoss.mesh.userData.chassis=new THREE.Group();
+    attackBoss.mesh.add(attackBoss.mesh.userData.chassis); cityWorldGroup.add(attackBoss.mesh);
+    FinalDuel.b=attackBoss; FinalDuel._dims=()=>({hw:8,hd:6,h:12,k:1});
+    FinalDuel._atmosphere=FinalDuel._shardBurst=FinalDuel._shardTick=FinalDuel._tint=BossLife.animate=silent;
+    FXPool.spawnShockwave=FeelFX.vibrate=SoundStudio.playHeavyMetalCrash=detachBossArmorPanelsForHp=silent;
+    FinalDuel.R=180; FinalDuel.cx=FinalDuel.cz=0;
+    playerRoot=new THREE.Group(); camera=new THREE.PerspectiveCamera();
+    MonsterFace.tex.glow=new THREE.Texture(); ExhaustFX._tex=function(p){return this.tex[p]||(this.tex[p]=new THREE.Texture())};
+  `);
+  return d;
+}
+for (const end of ['all hits','break','swap','cleanup','city sweep']) {
+  test('duel armour GPU lifetime: '+end,()=>{
+    const d=duelResources();
+    d.run(`
+      FinalDuel._buildArmour(attackBoss);
+      watchAttack(FinalDuel.armour.map(p=>p.m));
+      FinalDuel._dropArmour(3,1,2);
+    `);
+    assert.equal(d.run('FinalDuel.armour.filter(p=>!p.gone).length'),6);
+    assert.ok(d.run('[...watched.values()].every(n=>n===0)'), 'live slabs still borrow the same geometry and material');
+    d.run(`
+      if ('${end}'==='all hits') FinalDuel._dropArmour(6,1,2);
+      if ('${end}'==='break'){FinalDuel.so={t:1,t0:performance.now(),ux:1,uz:0,side:1};FinalDuel._updateBreak(.05);}
+      if ('${end}'==='swap') FinalDuel._swapToCar(attackBoss);
+      if ('${end}'==='city sweep'){disposeCityObjects(cityWorldGroup);cityWorldGroup.remove(...cityWorldGroup.children);}
+    `);
+    if (end !== 'cleanup') assert.deepEqual([...d.run('unreleasedAttack()')],[], 'resources retire at the transition, not at a later cleanup');
+    d.run('FinalDuel.cleanup(); FinalDuel.cleanup()');
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+  });
+}
+for (const swept of [false,true]) {
+  test('duel arena and nested crown retire once, city sweep='+swept,()=>{
+    const d=duelResources();
+    d.run(`
+      FinalDuel._ensureArena(); FinalDuel._buildCrown(attackBoss);
+      watchAttack([FinalDuel.arena,FinalDuel.crown]);
+      var instanceDisposals=0,instanceCount=0;
+      FinalDuel.arena.traverse(o=>{if(o.isInstancedMesh){instanceCount++;o.addEventListener('dispose',()=>instanceDisposals++);}});
+      if(${swept}){disposeCityObjects(cityWorldGroup);cityWorldGroup.remove(...cityWorldGroup.children);}
+      FinalDuel.cleanup(); FinalDuel.cleanup();
+    `);
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+    assert.equal(d.run('instanceDisposals'),d.run('instanceCount'));
+    assert.equal(d.run('attackBoss.mesh.userData.chassis.children.length'),0);
+  });
+}
+for(const model of ['titan_core','player_car','fallback']) {
+  test('duel core car releases owned model buffers but not cache: '+model,()=>{
+    const d=duelResources();
+    d.run(`
+      var template=new THREE.Group(), modelTex=new THREE.Texture();
+      template.add(new THREE.Mesh(new THREE.BoxGeometry(2,1,4), new THREE.MeshStandardMaterial({map:modelTex})));
+      if('${model}'!=='fallback')MonsterModelVault.templates['${model}']=template;
+      FinalDuel._swapToCar(attackBoss);
+      watchAttack([FinalDuel.car],[modelTex,MonsterFace.tex.glow,ExhaustFX.geo,...Object.values(ExhaustFX.mats),...Object.values(ExhaustFX.tex)]);
+      FinalDuel.cleanup(true); FinalDuel.cleanup();
+    `);
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+    assert.equal(d.run('attackBoss.mesh.parent===cityWorldGroup && attackBoss.mesh.visible'),true);
+  });
+}
+test('duel arena is retained for a same-scene setup, then disposed on exit',()=>{
+  const d=duelResources();
+  d.run(`FinalDuel._ensureArena();watchAttack([FinalDuel.arena]);var originalArena=FinalDuel.arena;FinalDuel.cleanup(true);FinalDuel._ensureArena();`);
+  assert.equal(d.run('FinalDuel.arena===originalArena && [...watched.values()].every(n=>n===0)'),true);
+  d.run('FinalDuel.cleanup()');
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+test('duel leg rig shadow material is released with the city graph',()=>{
+  const d=duelResources();
+  d.run(`
+    var sculpt=new THREE.Mesh(new THREE.BoxGeometry(4,8,2,24,24,24),new THREE.MeshStandardMaterial());
+    attackBoss.mesh.userData.chassis.add(sculpt);
+    FinalDuel._legRig(attackBoss);
+    var shadowDisposals=0;
+    sculpt.customDepthMaterial.addEventListener('dispose',()=>shadowDisposals++);
+    disposeCityObjects(cityWorldGroup);cityWorldGroup.remove(...cityWorldGroup.children);
+    FinalDuel.cleanup();
+  `);
+  assert.equal(d.run('shadowDisposals'),1);
 });
 
 test('escape landing mark disposes both resources on completed leap',()=>{
@@ -3941,4 +4034,57 @@ for (const mirror of [false,true]) test('stage GPU ownership: replacing rampage 
   assert.equal(d.run('oldSets.every(s=>!InstanceMirror.sets.includes(s))'),true);
   assert.equal(d.run('disposedInstances'),d.run('mirrors.length'));
   assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+// Reaching a bonus stage's goal ends it with confetti, the result's words and the fanfare, then
+// the result card; a run below the goal goes straight to the card. The show ends with the run.
+for (const reached of [true, false]) test('bonus goal '+(reached?'reached celebrates before the result':'missed goes straight to the result'),()=>{
+  const d=setup();
+  const out=d.run(`
+    const shown=[], music=[];
+    var started=null;
+    Celebration.start=(o)=>{ started=o; };
+    SoundStudio.playPodiumTheme=(w)=>music.push(w);
+    showResultPoster=(...a)=>shown.push(a[1]);
+    AutoAdvance.start=silent; Story.playOnce=(k,fn)=>fn();
+    app.mode='driving'; app.activeCity=SpecialStages.BONUSES[0].city; app.runTour=currentTourId();
+    RunEnd.settle=()=>true; RunEnd.is=()=>false;
+    BonusRunner.active=RingRush; BonusRunner.phase='run'; RingRush.cleanup=silent;
+    RingRush.total=40; RingRush.goal=12; RingRush.got=${reached?14:5};
+    BonusRunner.finish(true);
+    const before=shown.length;
+    if (started && started.then) started.then();
+    ({before, after: shown.length, stamp: shown[0], title: started && started.title, music})
+  `);
+  if (reached) {
+    assert.equal(out.before,0,'the result card waits for the celebration');
+    assert.equal(out.after,1);
+    assert.equal(out.title,out.stamp,'the banner shows the result words');
+    assert.deepEqual([...out.music],[true]);
+  } else {
+    assert.equal(out.before,1); assert.equal(out.title,null); assert.deepEqual([...out.music],[]);
+  }
+});
+test('the confetti show runs in game frames and ends at its run boundary', ()=>{
+  const d=setup();
+  const out=d.run(`
+    const ctx2d={setTransform:silent,clearRect:silent,save:silent,restore:silent,translate:silent,rotate:silent,scale:silent,fillRect:silent,beginPath:silent,arc:silent,fill:silent};
+    const prev=document.createElement;
+    document.createElement=(n)=>{ const e=prev(n); if(n==='canvas') e.getContext=()=>ctx2d; return e; };
+    var thenAt=-1, t=0;
+    Celebration.start({title:'GOAL CLEAR!', big:true, then:()=>{ thenAt=t; }});
+    for (let i=0;i<20;i++) { t+=0.05; Celebration.update(0.05); }
+    const mid={on:!!Celebration.show, parts:Celebration.show.parts.length, canvas:document.getElementById('celebrateCanvas').classList.contains('on'),
+      banner:document.getElementById('celebrateBanner').className};
+    for (let i=0;i<20;i++) { t+=0.05; Celebration.update(0.05); }
+    TourScope.newRun();
+    const afterRun={on:!!Celebration.show, canvas:document.getElementById('celebrateCanvas').classList.contains('on'), banner:document.getElementById('celebrateBanner').className};
+    Celebration.start({});
+    for (let i=0;i<200;i++) Celebration.update(0.05);
+    ({mid, afterRun, ended:!Celebration.show, thenAt})
+  `);
+  assert.ok(out.thenAt>=1.7 && out.thenAt<1.85, 'the result card comes on the show clock, after the banner: '+out.thenAt);
+  assert.ok(out.mid.on && out.mid.parts>100 && out.mid.canvas && out.mid.banner==='on');
+  assert.deepEqual({...out.afterRun},{on:false,canvas:false,banner:''});
+  assert.equal(out.ended,true,'a show ends on its own');
 });

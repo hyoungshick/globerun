@@ -212,7 +212,8 @@
       ['WaterAlert', () => WaterAlert.reset()],
       ['WaterSplashFX', () => WaterSplashFX.clear()],
       ['RearMirror', () => RearMirror.hide()],
-      ['CityEvents', () => CityEvents.reset()]
+      ['CityEvents', () => CityEvents.reset()],
+      ['Celebration', () => Celebration.stop()]
     ];
     RUN_RELEASES.forEach(([name, release]) => TourScope.onRunReset((all) => {
       // A module missing from this build (or from a test harness) is skipped; any other error is reported.
@@ -3247,6 +3248,7 @@
       const nowSec = nowMs * 0.001;
       AutoAdvance.update(rawDt);
       CloudSave.update(rawDt);
+      Celebration.update(rawDt);
       // A restart can still be in driving mode while the old world is being replaced.
       if (app.cityLoading && app.mode !== 'globe') return;
       if (app.mode !== 'driving') HeroActing.idleAll(allRiderRoots);

@@ -2005,7 +2005,7 @@ test('run, tour and page timers end exactly at their own boundaries', async () =
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
   const RUN = ['DrivingInput', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'ChaseCallouts',
-    'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents', 'Story', 'EndingTour', 'JourneyRecap', 'Ending'];
+    'WaterAlert', 'WaterSplashFX', 'RearMirror', 'CityEvents', 'Story', 'EndingTour', 'JourneyRecap', 'Ending', 'Celebration'];
   const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine']; // Story's seen map is tour-scoped too.
   const SELF = {
     TourScope: 'the lifecycle mechanism itself',

@@ -404,7 +404,14 @@
           ch.add(m);
           return { m, a, gone: false, order: i };
         });
-        this._armourMat = mat;
+      },
+      _retireArmour(pieces = this.armour || []) {
+        const leaving = pieces.filter((p) => !p.gone);
+        leaving.forEach((p) => { p.gone = true; });
+        // The nine slabs share one geometry/material. Release them only when
+        // the last live slab retires, including break, skip and cancellation.
+        const live = (this.armour || []).find((p) => !p.gone);
+        retireCityObjects(leaving.map((p) => p.m), live ? [live.m.geometry, live.m.material] : [], cityWorldGroup);
       },
       // Knocks off the n slabs nearest the side that was hit.
       _dropArmour(n, wx, wz) {
@@ -414,14 +421,14 @@
         const ha = Math.atan2(dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw), dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw));
         const left = this.armour.filter((p) => !p.gone).sort((p, q) => Math.abs(Math.atan2(Math.sin(p.a - ha), Math.cos(p.a - ha))) - Math.abs(Math.atan2(Math.sin(q.a - ha), Math.cos(q.a - ha))));
         const v = new THREE.Vector3();
-        left.slice(0, n).forEach((p) => {
-          p.gone = true;
+        const leaving = left.slice(0, n);
+        leaving.forEach((p) => {
           p.m.getWorldPosition(v);
-          if (p.m.parent) p.m.parent.remove(p.m);
           const ox = v.x - b.x, oz = v.z - b.z, on = Math.hypot(ox, oz) || 1;
           this._shardBurst(v.x, v.y, v.z, 12, 20, 1.5, ox / on, oz / on);
           FXPool.spawnShockwave(v.x, Math.max(0.4, v.y * 0.4), v.z, 0xbae6fd, 9);
         });
+        this._retireArmour(leaving);
       },
 
       _saveLook(b) {
@@ -737,7 +744,7 @@
             HQVoice.say('duel_allbroken', { prio: 2, cd: 0, maxDelay: 800 });
           } else if (step === 1) {
             // The armour bursts.
-            (this.armour || []).forEach((p) => { if (!p.gone && p.m.parent) p.m.parent.remove(p.m); p.gone = true; });
+            this._retireArmour();
             for (let i = 0; i < 6; i++) this._shardBurst(b.x + (Math.random() - 0.5) * d.hw, H * (0.2 + Math.random() * 0.7), b.z + (Math.random() - 0.5) * d.hw, 22, 34, 2.2, 0, 0);
             if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, true);
             FXPool.spawnShockwave(b.x, 0.4, b.z, 0xe0f2fe, 34); FXPool.spawnShockwave(b.x, H * 0.5, b.z, 0xffffff, 24);
@@ -1462,6 +1469,12 @@
         // exhaust: violet flames that follow its speed
         const fl = [];
         [-0.45, 0.45].forEach((x) => { const f = ExhaustFX.make(0.24, 2.0, 'violet', () => Math.min(1, (this.cv || 0) / 40)); f.position.set(x * 2 / S * 1.2, 0.5 / S * 1.4, box.min.z / S + 0.05); ch.add(f); fl.push(f); });
+        // Vault copies own their geometry/material, not their texture maps.
+        // The glow and exhaust also borrow page caches.
+        this._carBorrowed = [glow.material.map, ExhaustFX.geo, ...Object.values(ExhaustFX.mats), ...Object.values(ExhaustFX.tex)];
+        if (sc) meshes.forEach((m) => {
+          for (const k in m.material) if (m.material[k] && m.material[k].isTexture) this._carBorrowed.push(m.material[k]);
+        });
         root.userData = { chassis: ch, deformMeshes: meshes, wheels: [], legs: [], spinRotors: [], flapWings: [], detachablePanels: [], primaryHex: 0x1e3a8a, accentHex: 0xa78bfa, sculpted: false, coreGlow: glow };
         root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
         this._carDim = { hw: (box.max.x - box.min.x) / 2, hd: (box.max.z - box.min.z) / 2, h: box.max.y, k: 1 };
@@ -1472,7 +1485,7 @@
         if (!this.car) this.car = this._buildCar();
         this.titanMesh = b.mesh;
         this.titanMesh.visible = false;
-        (this.armour || []).forEach((p) => { if (p.m.parent) p.m.parent.remove(p.m); p.gone = true; });
+        this._retireArmour();
         this.car.position.set(b.x, 0.04, b.z); this.car.rotation.set(0, b.yaw, 0);
         cityWorldGroup.add(this.car);
         b.mesh = this.car;
@@ -1661,18 +1674,22 @@
       cleanup(keepMood) {
         const b = this.b;
         (this.mines || []).slice().forEach(() => this._popMine(0, false));
-        if (this.car) { if (this.car.parent) this.car.parent.remove(this.car); if (b && b.mesh === this.car && this.titanMesh) b.mesh = this.titanMesh; this.car = null; }
+        if (this.car) {
+          retireCityObjects([this.car], this._carBorrowed || [], cityWorldGroup);
+          if (b && b.mesh === this.car && this.titanMesh) b.mesh = this.titanMesh;
+          this.car = null; this._carBorrowed = null;
+        }
         if (this.titanMesh) { this.titanMesh.visible = true; this.titanMesh = null; }
         if (b) {
           const v = this.pool;
           delete b.hp; b.hp = (b._hpRaw != null ? v : 0);
           this._restoreLook();
-          (this.armour || []).forEach((p) => { if (p.m.parent) p.m.parent.remove(p.m); });
-          if (this.crown && this.crown.parent) this.crown.parent.remove(this.crown);
           if (this.heart && this.heart.parent) this.heart.parent.remove(this.heart);
           if (b.mesh && b._duelScale0) { b.mesh.scale.setScalar(b._duelScale0); b.mesh.rotation.x = 0; }
           if (b._duelR0) b.hitR = b._duelR0;
         }
+        this._retireArmour();
+        retireCityObjects([this.crown], [], cityWorldGroup);
         this.armour = null; this.crown = null; this._dim0 = null; this.pull = null;
         this._clearHazards();
         if (this.sh) { this.sh.parts.forEach((p) => { p.life = 0; }); this.sh.im.visible = false; if (this.sh.im.parent) this.sh.im.parent.remove(this.sh.im); }
@@ -1681,7 +1698,7 @@
         const hud = document.getElementById('duelForm'); if (hud) hud.classList.add('hidden');
         this._hudKey = '';
         if (!keepMood) {
-          if (this.arena && this.arena.parent) this.arena.parent.remove(this.arena);
+          retireCityObjects([this.arena], [], cityWorldGroup);
           this.arena = null;
           this._atmosphere(false);
           if (this.so) { window.removeEventListener('pointerdown', this._skip); window.removeEventListener('keydown', this._skip); this.so = null; }
