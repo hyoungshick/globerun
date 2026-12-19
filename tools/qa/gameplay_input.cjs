@@ -3509,6 +3509,110 @@ test('escape landing mark disposes both resources on completed leap',()=>{
   assert.deepEqual([...d.run('unreleasedAttack()')],[]);
 });
 
+// The retirement invariant from the transient-attack fix applies to ordinary
+// boss projectiles and armor as well. Real r128 resources must be released at
+// every permanent removal path; meshes borrowed from the boss must stay owned
+// by the boss until the city is retired.
+for (const end of ['timeout','inactive']) test('ordinary boss projectile releases resources on '+end,()=>{
+  const d=attackResources();
+  d.run(`
+    world.bossProjectiles=[];world.flyingArmorParts=[];world.shatterFireballs=[];
+    spawnBossWeaponProjectile(attackBoss);watchAttack([world.bossProjectiles[0].mesh]);
+    if('${end}'==='inactive')world.bossProjectiles[0].active=false;
+    updateBossProjectilesAndFlyingArmor('${end}'==='timeout'?5:.01);
+  `);
+  assert.equal(d.run('world.bossProjectiles.length'),0);
+  assert.equal(d.run('cityWorldGroup.children.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+for (const hit of ['dodge skill','jump','super dash','hyper warp','damage']) test('ordinary projectile retirement on collision: '+hit,()=>{
+  const d=collisionFrame('projectile',false,1000,`
+    world.bossProjectiles=[];cityWorldGroup=new THREE.Group();
+    spawnBossWeaponProjectile({x:0,z:4.2,y:0,yaw:0,spec:{}});
+    var shot=world.bossProjectiles[0], counts=new Map();
+    shot.mesh.traverse(o=>[o.geometry,o.material].filter(Boolean).forEach(r=>{counts.set(r,0);r.addEventListener('dispose',()=>counts.set(r,counts.get(r)+1));}));
+    if('${hit}'==='dodge skill'){MountSkills.dodging=()=>true;MountSkills.onDodged=silent;}
+    if('${hit}'==='jump')app.py=1;
+    if('${hit}'==='super dash')app.superDashTimer=1;
+    if('${hit}'==='hyper warp')app.hyperWarpTimer=1;
+  `);
+  assert.equal(d.run('world.bossProjectiles.length'),0);
+  assert.equal(d.run('shot.mesh.parent'),null);
+  assert.equal(d.run('[...counts.values()].every(n=>n===1)'),true);
+});
+test('boss shatter releases the fireball and fresh shards but leaves borrowed chassis resources alive',()=>{
+  const d=attackResources();
+  d.run(`
+    world.bossProjectiles=[];world.flyingArmorParts=[];world.shatterFireballs=[];
+    var bodyGeo=new THREE.BoxGeometry(2,2,2), bodyMat=new THREE.MeshStandardMaterial();
+    var body=new THREE.Mesh(bodyGeo,bodyMat);attackBoss.mesh.add(body);cityWorldGroup.add(attackBoss.mesh);attackBoss.y=0;
+    shatterBossIntoPieces(attackBoss);
+    watchAttack(world.flyingArmorParts.map(h=>h.mesh).concat(world.shatterFireballs.map(h=>h.mesh)),[bodyGeo,bodyMat]);
+    updateBossProjectilesAndFlyingArmor(9);
+  `);
+  assert.equal(d.run('world.flyingArmorParts.length+world.shatterFireballs.length'),0);
+  assert.equal(d.run('cityWorldGroup.children.length'),1);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+for (const kind of ['solid','virtual shared','virtual fallback']) test('detached boss armor releases only the fragment-owned resources: '+kind,()=>{
+  const d=attackResources();
+  d.run(`
+    world.bossProjectiles=[];world.flyingArmorParts=[];world.shatterFireballs=[];
+    var ch=new THREE.Group(), original=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial());
+    ch.add(original);attackBoss.mesh.add(ch);cityWorldGroup.add(attackBoss.mesh);
+    attackBoss.mesh.userData.chassis=ch;attackBoss.hp=10;attackBoss.maxHp=100;
+    attackBoss.mesh.userData.detachablePanels=[ '${kind}'==='solid'?{mesh:original,hpThresh:1}:{virtual:true,local:new THREE.Vector3(),mat:'${kind}'==='virtual shared'?original.material:null,hpThresh:1} ];
+    detachBossArmorPanelsForHp(attackBoss,true);
+    watchAttack(world.flyingArmorParts.map(h=>h.mesh),[original.material,original.geometry]);
+    updateBossProjectilesAndFlyingArmor(7);
+  `);
+  assert.equal(d.run('world.flyingArmorParts.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+test('broken wheel borrows the source meshes and does not dispose them on retirement',()=>{
+  const d=attackResources();
+  d.run(`
+    world.bossProjectiles=[];world.flyingArmorParts=[];world.shatterFireballs=[];
+    var wheel=new THREE.Group(), tyre=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial());
+    wheel.add(tyre);attackBoss.mesh.add(wheel);cityWorldGroup.add(attackBoss.mesh);
+    attackBoss.life.wheelRigs=[{wheel,side:1}];SparkFX.burst=BossLife._say=silent;
+    BossLife._breakPart(attackBoss);
+    watchAttack(world.flyingArmorParts.map(h=>h.mesh),[tyre.geometry,tyre.material]);
+    updateBossProjectilesAndFlyingArmor(7);
+  `);
+  assert.equal(d.run('world.flyingArmorParts.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+test('staggered fresh shatter shards retain their shared material until the last borrower expires',()=>{
+  const d=attackResources();
+  d.run(`
+    world.bossProjectiles=[];world.flyingArmorParts=[];world.shatterFireballs=[];
+    attackBoss.y=0;cityWorldGroup.add(attackBoss.mesh);
+    shatterBossIntoPieces(attackBoss);
+    var first=world.flyingArmorParts[0], sibling=world.flyingArmorParts[1];
+    var g=first.mesh.geometry, m=first.mesh.material, geoCount=0, matCount=0;
+    g.addEventListener('dispose',()=>geoCount++);m.addEventListener('dispose',()=>matCount++);
+    first.life=.1;FXPool.spawnDamageSmoke=silent;
+    updateBossProjectilesAndFlyingArmor(.2);
+  `);
+  assert.equal(d.run('sibling.mesh.parent===cityWorldGroup && sibling.mesh.material===m'),true);
+  assert.equal(d.run('geoCount'),1);
+  assert.equal(d.run('matCount'),0);
+  d.run('updateBossProjectilesAndFlyingArmor(9)');
+  assert.equal(d.run('geoCount'),1);
+  assert.equal(d.run('matCount'),1);
+});
+test('a city sweep before projectile timeout does not retire its resources twice',()=>{
+  const d=attackResources();
+  d.run(`
+    world.bossProjectiles=[];world.flyingArmorParts=[];world.shatterFireballs=[];
+    spawnBossWeaponProjectile(attackBoss);watchAttack([world.bossProjectiles[0].mesh]);
+    disposeCityObjects(cityWorldGroup);cityWorldGroup.remove(...cityWorldGroup.children);
+    updateBossProjectilesAndFlyingArmor(5);
+  `);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
 // GPU resource lifetime: the fitted kit owns its transient geometry/materials,
 // and a garage preview borrows them. Replacing a kit or closing its last preview
 // must release the resources exactly once, but never the base mount or the
@@ -3737,4 +3841,101 @@ test('facade cache: partial color failure releases the other textures and permit
     await d.run('load2');
     assert.equal(d.run('CityKit.facades[aStyle].color===next[0].tex'),true);
   } finally { d.restore(); }
+});
+
+// A preview borrows the live scene object and, for GP, the game's renderer.
+// A failed/empty portrait must leave the race exactly as it was before it.
+// Exercise real r128 scene reparenting, with deterministic WebGL fault injection.
+function previewFault(failure, target) {
+  const d = setup();
+  d.run(`
+    var failAt = '${failure}', mainTarget = ${target ? 'new THREE.WebGLCubeRenderTarget(64)' : 'null'};
+    var face = ${target ? 3 : 0}, mip = ${target ? 2 : 0}, rt = mainTarget;
+    var clearColor = new THREE.Color(0x123456), alpha = .7;
+    function fail(k){if(failAt===k) throw new Error(k);}
+    renderer = {
+      getRenderTarget:()=>rt, getActiveCubeFace:()=>face, getActiveMipmapLevel:()=>mip,
+      getClearColor(c){return c.copy(clearColor)}, getClearAlpha:()=>alpha,
+      setRenderTarget(t,f=0,m=0){rt=t;face=f;mip=m},
+      setClearColor(c,a){clearColor.set(c);alpha=a},
+      clear(){fail('clear')},render(){fail('render')},readRenderTargetPixels(){fail('read')},
+      setSize(){},domElement:{}
+    };
+    var parent = new THREE.Group(), before = new THREE.Group(), car = new THREE.Group(), after = new THREE.Group();
+    parent.add(before,car,after); parent.position.set(20,3,40); parent.updateMatrixWorld(true);
+    car.position.set(3,4,5); car.rotation.set(.2,.8,.1); car.scale.set(1,2,1); car.visible=false;
+    if(failAt!=='empty')car.add(new THREE.Mesh(new THREE.BoxGeometry(1,1,2),new THREE.MeshBasicMaterial()));
+    car.updateMatrixWorld(true);
+    var state={pos:car.position.clone(),rot:car.quaternion.clone(),scale:car.scale.clone(),world:car.matrixWorld.clone()};
+    var cv={getContext:()=>({createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}},clearRect(){},putImageData(){}}),toDataURL(){fail('encode');return 'data:image/png;base64,test'}};
+    var oldCreate=document.createElement;document.createElement=(name)=>name==='canvas'?cv:oldCreate(name);
+    function sameCar(){return car.parent===parent && parent.children[1]===car && car.position.equals(state.pos) &&
+      car.quaternion.equals(state.rot) && car.scale.equals(state.scale) && car.matrixWorld.equals(state.world) && car.visible===false;}
+    function sameRender(){return rt===mainTarget && face===${target ? 3 : 0} && mip===${target ? 2 : 0} && clearColor.getHex()===0x123456 && alpha===.7;}
+  `);
+  return d;
+}
+for (const target of [false,true]) for (const failure of ['none','empty','clear','render','read','encode']) {
+  test('GP portrait restores live racer and renderer: '+failure+' '+(target?'offscreen':'screen'),()=>{
+    const d=previewFault(failure,target);
+    assert.equal(d.run('GrandPrix._portrait(car)'),failure==='none'?'data:image/png;base64,test':null);
+    assert.equal(d.run('sameCar()'),true,'preview must return the racer to its original scene, pose and visibility');
+    assert.equal(d.run('sameRender()'),true,'preview must restore the original framebuffer/subresource and clear state');
+    assert.equal(d.run('GrandPrix._pt.sc.children.includes(car)'),false);
+  });
+}
+for (const failure of ['none','clear']) {
+  test('framebuffer probe restores the caller render target subresource: '+failure,()=>{
+    const d=previewFault(failure,true);
+    d.run(`renderer.getContext=()=>({FRAMEBUFFER:1,FRAMEBUFFER_COMPLETE:2,NO_ERROR:0,checkFramebufferStatus:()=>2,getError:()=>0});RenderFX.renderer=renderer;`);
+    assert.equal(d.run('RenderFX._fboOk(new THREE.WebGLRenderTarget(8,8))'),failure==='none');
+    assert.equal(d.run('sameRender()'),true);
+  });
+}
+for (const failure of ['none','render']) test('passport preview draw restores borrowed scene object and override: '+failure,()=>{
+  const d=previewFault(failure,false);
+  d.run(`Passport._r=renderer;Passport._scene=new THREE.Scene();Passport._cam=new THREE.PerspectiveCamera();
+    Passport._shadow=new THREE.MeshBasicMaterial();var override=new THREE.MeshBasicMaterial();Passport._scene.overrideMaterial=override;`);
+  assert.equal(d.run('Passport._draw(car,160,120,true)'),failure==='none');
+  assert.equal(d.run('sameCar() && sameRender()'),true);
+  assert.equal(d.run('Passport._scene.overrideMaterial===override && !Passport._scene.children.includes(car)'),true);
+});
+
+function passportPreviewFixture(failure) {
+  const d=previewFault(failure,false);
+  d.run(`
+    Passport._r=renderer;Passport._scene=new THREE.Scene();Passport._cam=new THREE.PerspectiveCamera();
+    Passport._shadow=new THREE.MeshBasicMaterial();Passport._renderer=()=>renderer;
+    renderer.domElement.toDataURL=()=> 'data:image/png;base64,test';
+    var templateParent=new THREE.Group(), template = new THREE.Group();
+    templateParent.add(template);template.add(new THREE.Mesh(new THREE.BoxGeometry(1,2,3),new THREE.MeshBasicMaterial()));
+    MonsterModelVault.templates.testPreview=template;MonsterModelVault.ensure=()=>Promise.resolve();
+    Passport._theme=()=> 'testPreview';Passport._ok=()=>true;Passport.cities=()=>[{id:'test'}];
+    document.body.contains=()=>true;
+    var slot={style:{},classList:{add(){}}}, body={querySelector:()=>slot};
+    var frames=[], nextId=0;
+    requestAnimationFrame=fn=>{frames.push(fn);return ++nextId};
+    cancelAnimationFrame=()=>{frames=[]};
+    var cv={clientWidth:160,clientHeight:120,getContext:()=>({clearRect(){},drawImage(){}}),addEventListener(){}};
+  `);
+  return d;
+}
+test('passport thumbnail read can retry after failed render without stealing a cached template',async()=>{
+  const d=passportPreviewFixture('render');
+  await d.run('Passport._fillThumbs(body)');
+  assert.equal(d.run('template.parent===templateParent && !Passport._thumbs.test'),true);
+  d.run("failAt='none'");
+  await d.run('Passport._fillThumbs(body)');
+  assert.equal(d.run('template.parent===templateParent && !!Passport._thumbs.test'),true);
+});
+test('passport detail borrows a cached template only while drawing, including cancellation',async()=>{
+  const d=passportPreviewFixture('none');
+  await d.run("Passport._spin(cv,{id:'test'},true)");
+  assert.equal(d.run('template.parent===templateParent'),true);
+  d.run('frames.shift()(1100)');
+  assert.equal(d.run('template.parent===templateParent'),true);
+  d.run("failAt='render';frames.shift()(1200)");
+  assert.equal(d.run('template.parent===templateParent'),true);
+  d.run('Passport._stopSpin()');
+  assert.equal(d.run('frames.length===0 && template.parent===templateParent'),true);
 });

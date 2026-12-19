@@ -10442,22 +10442,16 @@
             if (dSq < (pRad + 1.55) * (pRad + 1.55)) {
               if (MountSkills.dodging()) {
                 // Rolled through it.
-                pr.active = false;
-                if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
-                world.bossProjectiles.splice(pi, 1);
+                retireBossProjectile(pi);
                 FXPool.spawnBurst(pr.x, 1.0, pr.z, 0xfde047, 14);
                 MountSkills.onDodged('shot');
               } else if (app.py > 0.68 || app.superDashTimer > 0 || app.hyperWarpTimer > 0) {
-                pr.active = false;
-                if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
-                world.bossProjectiles.splice(pi, 1);
+                retireBossProjectile(pi);
                 FXPool.spawnBurst(pr.x, 1.0, pr.z, 0x38bdf8, 20);
                 MountSkills.gain(15);
                 FXPool.addFloatingText(app.lang === 'en' ? '✨ DODGED!' : '✨ 피했다!', '#67e8f9');
               } else {
-                pr.active = false;
-                if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
-                world.bossProjectiles.splice(pi, 1);
+                retireBossProjectile(pi);
                 FXPool.spawnBurst(pr.x, 1.0, pr.z, 0xff2a55, 26);
                 FXPool.spawnShockwave(pr.x, 0.2, pr.z, 0xf97316, 6.5);
                 SoundStudio.playHeavyMetalCrash(0.95, false);
@@ -11825,7 +11819,7 @@
         const impFwdX = Math.sin(app.heading || 0) * 11.5;
         const impFwdZ = Math.cos(app.heading || 0) * 11.5;
         world.flyingArmorParts.push({
-          mesh: piece,
+          mesh: piece, borrowed: cityResourceRefs([piece]),
           vx: dirX * outSpd + impFwdX + (Math.random() - 0.5) * 8,
           vy: 11.5 + Math.random() * 17.5,
           vz: dirZ * outSpd + impFwdZ + (Math.random() - 0.5) * 8,
@@ -11850,7 +11844,7 @@
         const a = Math.random() * Math.PI * 2;
         const sp = 20 + Math.random() * 26;
         world.flyingArmorParts.push({
-          mesh: shMesh,
+          mesh: shMesh, borrowed: [],
           vx: Math.cos(a) * sp,
           vy: 12 + Math.random() * 18,
           vz: Math.sin(a) * sp,
@@ -11907,7 +11901,7 @@
           const ang = awayA + (Math.random() - 0.5) * 2.2;
           const spdOut = 10 + Math.random() * 14;
           world.flyingArmorParts.push({
-            mesh: flyMesh,
+            mesh: flyMesh, borrowed: [].concat((ap.virtual ? ap.mat : ap.mesh.material) || []),
             vx: Math.cos(ang) * spdOut,
             vy: 9.5 + Math.random() * 8.5,
             vz: Math.sin(ang) * spdOut,
@@ -11965,13 +11959,24 @@
       SoundStudio.playBossWeaponFireSFX();
     }
 
+    // All projectile terminal paths go through the same retirement (collision,
+    // expiration and inactive cleanup), not separate remove/splice pairs.
+    function retireBossProjectile(index) {
+      const pr = world.bossProjectiles[index];
+      if (!pr) return;
+      pr.active = false;
+      retireCityObjects([pr.mesh]);
+      world.bossProjectiles.splice(index, 1);
+    }
+
     function updateBossProjectilesAndFlyingArmor(dt) {
       if (Array.isArray(world.flyingArmorParts)) {
+        const expired = [];
         for (let i = world.flyingArmorParts.length - 1; i >= 0; i--) {
           const fp = world.flyingArmorParts[i];
           fp.life -= dt;
           if (fp.life <= 0) {
-            if (fp.mesh.parent) fp.mesh.parent.remove(fp.mesh);
+            expired.push(fp);
             world.flyingArmorParts.splice(i, 1);
             continue;
           }
@@ -11993,6 +11998,12 @@
             FXPool.spawnBurst(fp.mesh.position.x, 0.3, fp.mesh.position.z, 0xfde047, 7);
           }
         }
+        // A batch of shards may share a new material. Keep it while any shard
+        // still uses it; source-body resources are borrowed until city teardown.
+        if (expired.length) retireCityObjects(expired.map(fp => fp.mesh), [
+          ...expired.flatMap(fp => fp.borrowed || []),
+          ...cityResourceRefs(world.flyingArmorParts.map(fp => fp.mesh))
+        ]);
       }
       if (Array.isArray(world.shatterFireballs)) {
         for (let f = world.shatterFireballs.length - 1; f >= 0; f--) {
@@ -12000,7 +12011,7 @@
           fb.age += dt;
           const p = fb.age / fb.maxAge;
           if (p >= 1.0) {
-            if (fb.mesh.parent) fb.mesh.parent.remove(fb.mesh);
+            retireCityObjects([fb.mesh]);
             world.shatterFireballs.splice(f, 1);
             continue;
           }
@@ -12015,8 +12026,7 @@
           const pr = world.bossProjectiles[i];
           pr.life -= dt;
           if (!pr.active || pr.life <= 0) {
-            if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
-            world.bossProjectiles.splice(i, 1);
+            retireBossProjectile(i);
             continue;
           }
           pr.x += pr.vx * dt;
@@ -13386,6 +13396,25 @@
       return { geos: geos.size, mats: mats.size, texs: texs.size };
     }
 
+    // Resources borrowed by clones/other still-live instances. They are
+    // not the retiring object's to dispose (including shared material maps).
+    function cityResourceRefs(roots) {
+      const refs = new Set();
+      roots.filter(Boolean).forEach(root => root.traverse(o => {
+        if (o.geometry) refs.add(o.geometry);
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.filter(Boolean).forEach(m => {
+          refs.add(m);
+          for (const k in m) if (m[k] && m[k].isTexture) refs.add(m[k]);
+          if (m.uniforms) for (const k in m.uniforms) {
+            const v = m.uniforms[k] && m.uniforms[k].value;
+            if (v && v.isTexture) refs.add(v);
+          }
+        });
+      }));
+      return [...refs];
+    }
+
     // Permanent removal of transient city effects: dispose before detaching, or the
     // city rebuild can no longer find their GPU resources. Borrowed geometry, materials
     // and textures belong to the caller's cache, not to an individual effect. Already
@@ -14489,19 +14518,52 @@
         try { this.pmrem = new THREE.PMREMGenerator(renderer); this.pmrem.compileEquirectangularShader(); } catch (e) { this.pmrem = null; }
       },
 
+      // Offscreen work borrows renderer state, even if the driver rejects a
+      // framebuffer, render or readback. Restore the complete target binding
+      // (including cube face/mip), not just the target object.
+      withTarget(r, target, draw) {
+        const prev = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+        const color = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
+        try {
+          r.setRenderTarget(target);
+          return draw();
+        } finally {
+          try { r.setRenderTarget(prev, face, mip); }
+          finally { r.setClearColor(color, alpha); }
+        }
+      },
+
+      // A preview may temporarily render an object that still belongs to the
+      // live game or to a model cache. Never transfer its ownership or pose.
+      withSceneObject(obj, target, draw) {
+        const parent = obj.parent, index = parent ? parent.children.indexOf(obj) : -1;
+        const pos = obj.position.clone(), rot = obj.rotation.clone(), scale = obj.scale.clone(), visible = obj.visible;
+        try {
+          target.add(obj);
+          return draw();
+        } finally {
+          if (obj.parent !== parent) {
+            if (parent) parent.add(obj);
+            else if (obj.parent) obj.parent.remove(obj);
+          }
+          if (parent && index >= 0) {
+            const i = parent.children.indexOf(obj);
+            if (i !== index && i >= 0) { parent.children.splice(i, 1); parent.children.splice(index, 0, obj); }
+          }
+          obj.position.copy(pos); obj.rotation.copy(rot); obj.scale.copy(scale); obj.visible = visible;
+          obj.updateMatrixWorld(true);
+        }
+      },
+
       _fboOk(rt) {
         const r = this.renderer, gl = r.getContext();
-        const prev = r.getRenderTarget();
         try {
-          r.setRenderTarget(rt);
-          r.clear();
-          const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-          r.setRenderTarget(prev);
-          return st === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR;
-        } catch (e) {
-          r.setRenderTarget(prev);
-          return false;
-        }
+          return this.withTarget(r, rt, () => {
+            r.clear();
+            const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+            return st === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR;
+          });
+        } catch (e) { return false; }
       },
 
       _disposeComposer() {
@@ -16018,7 +16080,7 @@
           fly.scale.setScalar(1.92);
           fly.position.copy(partWorld);
           cityWorldGroup.add(fly);
-          world.flyingArmorParts.push({ mesh: fly, vx: Math.cos(b.yaw) * side * 14, vy: 11, vz: -Math.sin(b.yaw) * side * 14, rx: 9, ry: 3, rz: 12, life: 6 });
+          world.flyingArmorParts.push({ mesh: fly, borrowed: cityResourceRefs([fly]), vx: Math.cos(b.yaw) * side * 14, vy: 11, vz: -Math.sin(b.yaw) * side * 14, rx: 9, ry: 3, rz: 12, life: 6 });
           rig.lost = true;
         } else if (ud.legs && ud.legs.length) {
           const lg = ud.legs[ud.legs.length - 1];
@@ -24053,30 +24115,29 @@
             const cv = document.createElement('canvas'); cv.width = cv.height = S;
             this._pt = { sc, rt, cam: new THREE.PerspectiveCamera(26, 1, 0.05, 500), buf: new Uint8Array(S * S * 4), cv };
           }
-          const P = this._pt, parent = obj.parent, pos = obj.position.clone(), rot = obj.rotation.clone(), vis = obj.visible;
-          P.sc.add(obj); obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.visible = true;
-          const bb = this._visBox(obj);
-          if (bb.isEmpty()) throw new Error('empty');
-          const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
-          // head-and-shoulders from the front three-quarter (models face +Z)
-          const tgt = new THREE.Vector3(c.x, bb.min.y + sz.y * 0.52, c.z + sz.z * 0.12);
-          const r = Math.max(sz.x * 0.9, sz.y) * 0.4;
-          const dist = r / Math.tan(13 * Math.PI / 180) + sz.z * 0.3;
-          P.cam.position.copy(tgt).add(new THREE.Vector3(0.42, 0.22, 0.88).normalize().multiplyScalar(dist));
-          P.cam.lookAt(tgt);
-          const prevRT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
-          renderer.setRenderTarget(P.rt); renderer.setClearColor(0x000000, 0); renderer.clear();
-          renderer.render(P.sc, P.cam);
-          renderer.readRenderTargetPixels(P.rt, 0, 0, S, S, P.buf);
-          renderer.setRenderTarget(prevRT); renderer.setClearColor(prevC, prevA);
-          P.sc.remove(obj); if (parent) parent.add(obj);
-          obj.position.copy(pos); obj.rotation.copy(rot); obj.visible = vis;
+          const P = this._pt;
+          RenderFX.withSceneObject(obj, P.sc, () => {
+            obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.visible = true;
+            const bb = this._visBox(obj);
+            if (bb.isEmpty()) throw new Error('empty');
+            const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+            // head-and-shoulders from the front three-quarter (models face +Z)
+            const tgt = new THREE.Vector3(c.x, bb.min.y + sz.y * 0.52, c.z + sz.z * 0.12);
+            const r = Math.max(sz.x * 0.9, sz.y) * 0.4;
+            const dist = r / Math.tan(13 * Math.PI / 180) + sz.z * 0.3;
+            P.cam.position.copy(tgt).add(new THREE.Vector3(0.42, 0.22, 0.88).normalize().multiplyScalar(dist));
+            P.cam.lookAt(tgt);
+            RenderFX.withTarget(renderer, P.rt, () => {
+              renderer.setClearColor(0x000000, 0); renderer.clear();
+              renderer.render(P.sc, P.cam);
+              renderer.readRenderTargetPixels(P.rt, 0, 0, S, S, P.buf);
+            });
+          });
           const x = P.cv.getContext('2d'), img = x.createImageData(S, S);
           for (let y = 0; y < S; y++) img.data.set(P.buf.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);   // GL rows run bottom-up
           x.clearRect(0, 0, S, S); x.putImageData(img, 0, 0);
           return P.cv.toDataURL('image/png');
         } catch (e) {
-          if (this._pt && obj.parent === this._pt.sc) { this._pt.sc.remove(obj); }
           return null;
         }
       },
@@ -28400,15 +28461,21 @@
       },
       _draw(obj, w, h, dark) {
         const r = this._r;
-        if (!r) return;
-        r.setSize(w, h, false);
-        this._cam.aspect = w / h; this._cam.updateProjectionMatrix();
-        this._scene.add(obj);
-        this._scene.overrideMaterial = dark ? this._shadow : null;
-        r.setClearColor(0x000000, 0);
-        r.render(this._scene, this._cam);
-        this._scene.overrideMaterial = null;
-        this._scene.remove(obj);
+        if (!r) return false;
+        const previous = this._scene.overrideMaterial;
+        try {
+          r.setSize(w, h, false);
+          this._cam.aspect = w / h; this._cam.updateProjectionMatrix();
+          return RenderFX.withSceneObject(obj, this._scene, () => {
+            this._scene.overrideMaterial = dark ? this._shadow : null;
+            return RenderFX.withTarget(r, null, () => {
+              r.setClearColor(0x000000, 0);
+              r.render(this._scene, this._cam);
+              return true;
+            });
+          });
+        } catch (e) { return false; }
+        finally { this._scene.overrideMaterial = previous; }
       },
       // Thumbnails are drawn once per session, conquered monsters in colour, the rest as silhouettes.
       async _fillThumbs(body) {
@@ -28425,11 +28492,15 @@
             try { await task.until(MonsterModelVault.ensure(theme, 8000)); } catch (e) { if (TourScope.ended(e)) return; throw e; }
             const t = MonsterModelVault.templates[theme];
             if (!t) continue;
-            const holder = new THREE.Group(); holder.add(t);
-            this._frame(holder, -0.6);
-            this._draw(holder, 160, 120, !ok);
-            holder.remove(t);
-            try { this._thumbs[key] = this._r.domElement.toDataURL('image/png'); } catch (e) { continue; }
+            const holder = new THREE.Group();
+            try {
+              const drawn = RenderFX.withSceneObject(t, holder, () => {
+                this._frame(holder, -0.6);
+                return this._draw(holder, 160, 120, !ok);
+              });
+              if (!drawn) continue;
+              this._thumbs[key] = this._r.domElement.toDataURL('image/png');
+            } catch (e) { continue; }
           }
           if (!document.body.contains(slot)) return;   // the passport was closed or redrawn
           slot.style.backgroundImage = `url(${this._thumbs[key]})`;
@@ -28449,7 +28520,7 @@
         try { await task.until(MonsterModelVault.ensure(theme, 8000)); } catch (e) { if (TourScope.ended(e)) return; throw e; }
         const t = MonsterModelVault.templates[theme];
         if (!t) return;
-        const holder = new THREE.Group(); holder.add(t);
+        const holder = new THREE.Group();
         const ctx = cv.getContext('2d');
         let yaw = -0.6, drag = null, vel = 0.25;
         const down = (e) => { drag = e.clientX; vel = 0; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); };
@@ -28458,15 +28529,19 @@
         cv.addEventListener('pointerdown', Gate.onInput(down)); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
         let last = performance.now();
         const loop = (now) => {
-          if (!document.body.contains(cv) || !this._r) { holder.remove(t); return; }
+          if (!document.body.contains(cv) || !this._r) return;
           const dt = Math.min(0.05, (now - last) / 1000); last = now;
           if (drag == null) { vel += (0.25 - vel) * Math.min(1, dt * 2); yaw += vel * dt; }
           const w = Math.max(80, cv.clientWidth | 0), h = Math.max(80, cv.clientHeight | 0);
           if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-          this._frame(holder, yaw);
-          this._draw(holder, w, h, !ok);
-          ctx.clearRect(0, 0, w, h);
-          ctx.drawImage(this._r.domElement, 0, 0, w, h);
+          const drawn = RenderFX.withSceneObject(t, holder, () => {
+            this._frame(holder, yaw);
+            return this._draw(holder, w, h, !ok);
+          });
+          if (drawn) {
+            ctx.clearRect(0, 0, w, h);
+            ctx.drawImage(this._r.domElement, 0, 0, w, h);
+          }
           this._raf = requestAnimationFrame(loop);
         };
         this._raf = requestAnimationFrame(loop);

@@ -763,30 +763,29 @@
             const cv = document.createElement('canvas'); cv.width = cv.height = S;
             this._pt = { sc, rt, cam: new THREE.PerspectiveCamera(26, 1, 0.05, 500), buf: new Uint8Array(S * S * 4), cv };
           }
-          const P = this._pt, parent = obj.parent, pos = obj.position.clone(), rot = obj.rotation.clone(), vis = obj.visible;
-          P.sc.add(obj); obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.visible = true;
-          const bb = this._visBox(obj);
-          if (bb.isEmpty()) throw new Error('empty');
-          const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
-          // head-and-shoulders from the front three-quarter (models face +Z)
-          const tgt = new THREE.Vector3(c.x, bb.min.y + sz.y * 0.52, c.z + sz.z * 0.12);
-          const r = Math.max(sz.x * 0.9, sz.y) * 0.4;
-          const dist = r / Math.tan(13 * Math.PI / 180) + sz.z * 0.3;
-          P.cam.position.copy(tgt).add(new THREE.Vector3(0.42, 0.22, 0.88).normalize().multiplyScalar(dist));
-          P.cam.lookAt(tgt);
-          const prevRT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
-          renderer.setRenderTarget(P.rt); renderer.setClearColor(0x000000, 0); renderer.clear();
-          renderer.render(P.sc, P.cam);
-          renderer.readRenderTargetPixels(P.rt, 0, 0, S, S, P.buf);
-          renderer.setRenderTarget(prevRT); renderer.setClearColor(prevC, prevA);
-          P.sc.remove(obj); if (parent) parent.add(obj);
-          obj.position.copy(pos); obj.rotation.copy(rot); obj.visible = vis;
+          const P = this._pt;
+          RenderFX.withSceneObject(obj, P.sc, () => {
+            obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.visible = true;
+            const bb = this._visBox(obj);
+            if (bb.isEmpty()) throw new Error('empty');
+            const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+            // head-and-shoulders from the front three-quarter (models face +Z)
+            const tgt = new THREE.Vector3(c.x, bb.min.y + sz.y * 0.52, c.z + sz.z * 0.12);
+            const r = Math.max(sz.x * 0.9, sz.y) * 0.4;
+            const dist = r / Math.tan(13 * Math.PI / 180) + sz.z * 0.3;
+            P.cam.position.copy(tgt).add(new THREE.Vector3(0.42, 0.22, 0.88).normalize().multiplyScalar(dist));
+            P.cam.lookAt(tgt);
+            RenderFX.withTarget(renderer, P.rt, () => {
+              renderer.setClearColor(0x000000, 0); renderer.clear();
+              renderer.render(P.sc, P.cam);
+              renderer.readRenderTargetPixels(P.rt, 0, 0, S, S, P.buf);
+            });
+          });
           const x = P.cv.getContext('2d'), img = x.createImageData(S, S);
           for (let y = 0; y < S; y++) img.data.set(P.buf.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);   // GL rows run bottom-up
           x.clearRect(0, 0, S, S); x.putImageData(img, 0, 0);
           return P.cv.toDataURL('image/png');
         } catch (e) {
-          if (this._pt && obj.parent === this._pt.sc) { this._pt.sc.remove(obj); }
           return null;
         }
       },
