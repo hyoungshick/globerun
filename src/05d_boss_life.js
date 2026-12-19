@@ -353,7 +353,7 @@
           fly.scale.setScalar(1.92);
           fly.position.copy(partWorld);
           cityWorldGroup.add(fly);
-          world.flyingArmorParts.push({ mesh: fly, vx: Math.cos(b.yaw) * side * 14, vy: 11, vz: -Math.sin(b.yaw) * side * 14, rx: 9, ry: 3, rz: 12, life: 6 });
+          world.flyingArmorParts.push({ mesh: fly, borrowed: cityResourceRefs([fly]), vx: Math.cos(b.yaw) * side * 14, vy: 11, vz: -Math.sin(b.yaw) * side * 14, rx: 9, ry: 3, rz: 12, life: 6 });
           rig.lost = true;
         } else if (ud.legs && ud.legs.length) {
           const lg = ud.legs[ud.legs.length - 1];

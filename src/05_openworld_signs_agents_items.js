@@ -812,7 +812,7 @@
         const impFwdX = Math.sin(app.heading || 0) * 11.5;
         const impFwdZ = Math.cos(app.heading || 0) * 11.5;
         world.flyingArmorParts.push({
-          mesh: piece,
+          mesh: piece, borrowed: cityResourceRefs([piece]),
           vx: dirX * outSpd + impFwdX + (Math.random() - 0.5) * 8,
           vy: 11.5 + Math.random() * 17.5,
           vz: dirZ * outSpd + impFwdZ + (Math.random() - 0.5) * 8,
@@ -837,7 +837,7 @@
         const a = Math.random() * Math.PI * 2;
         const sp = 20 + Math.random() * 26;
         world.flyingArmorParts.push({
-          mesh: shMesh,
+          mesh: shMesh, borrowed: [],
           vx: Math.cos(a) * sp,
           vy: 12 + Math.random() * 18,
           vz: Math.sin(a) * sp,
@@ -894,7 +894,7 @@
           const ang = awayA + (Math.random() - 0.5) * 2.2;
           const spdOut = 10 + Math.random() * 14;
           world.flyingArmorParts.push({
-            mesh: flyMesh,
+            mesh: flyMesh, borrowed: [].concat((ap.virtual ? ap.mat : ap.mesh.material) || []),
             vx: Math.cos(ang) * spdOut,
             vy: 9.5 + Math.random() * 8.5,
             vz: Math.sin(ang) * spdOut,
@@ -952,13 +952,24 @@
       SoundStudio.playBossWeaponFireSFX();
     }
 
+    // All projectile terminal paths go through the same retirement (collision,
+    // expiration and inactive cleanup), not separate remove/splice pairs.
+    function retireBossProjectile(index) {
+      const pr = world.bossProjectiles[index];
+      if (!pr) return;
+      pr.active = false;
+      retireCityObjects([pr.mesh]);
+      world.bossProjectiles.splice(index, 1);
+    }
+
     function updateBossProjectilesAndFlyingArmor(dt) {
       if (Array.isArray(world.flyingArmorParts)) {
+        const expired = [];
         for (let i = world.flyingArmorParts.length - 1; i >= 0; i--) {
           const fp = world.flyingArmorParts[i];
           fp.life -= dt;
           if (fp.life <= 0) {
-            if (fp.mesh.parent) fp.mesh.parent.remove(fp.mesh);
+            expired.push(fp);
             world.flyingArmorParts.splice(i, 1);
             continue;
           }
@@ -980,6 +991,12 @@
             FXPool.spawnBurst(fp.mesh.position.x, 0.3, fp.mesh.position.z, 0xfde047, 7);
           }
         }
+        // A batch of shards may share a new material. Keep it while any shard
+        // still uses it; source-body resources are borrowed until city teardown.
+        if (expired.length) retireCityObjects(expired.map(fp => fp.mesh), [
+          ...expired.flatMap(fp => fp.borrowed || []),
+          ...cityResourceRefs(world.flyingArmorParts.map(fp => fp.mesh))
+        ]);
       }
       if (Array.isArray(world.shatterFireballs)) {
         for (let f = world.shatterFireballs.length - 1; f >= 0; f--) {
@@ -987,7 +1004,7 @@
           fb.age += dt;
           const p = fb.age / fb.maxAge;
           if (p >= 1.0) {
-            if (fb.mesh.parent) fb.mesh.parent.remove(fb.mesh);
+            retireCityObjects([fb.mesh]);
             world.shatterFireballs.splice(f, 1);
             continue;
           }
@@ -1002,8 +1019,7 @@
           const pr = world.bossProjectiles[i];
           pr.life -= dt;
           if (!pr.active || pr.life <= 0) {
-            if (pr.mesh && pr.mesh.parent) pr.mesh.parent.remove(pr.mesh);
-            world.bossProjectiles.splice(i, 1);
+            retireBossProjectile(i);
             continue;
           }
           pr.x += pr.vx * dt;
@@ -2371,6 +2387,25 @@
       mats.forEach((m) => { try { m.dispose(); } catch (err) {} });
       texs.forEach((t) => { try { t.dispose(); } catch (err) {} });
       return { geos: geos.size, mats: mats.size, texs: texs.size };
+    }
+
+    // Resources borrowed by clones/other still-live instances. They are
+    // not the retiring object's to dispose (including shared material maps).
+    function cityResourceRefs(roots) {
+      const refs = new Set();
+      roots.filter(Boolean).forEach(root => root.traverse(o => {
+        if (o.geometry) refs.add(o.geometry);
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.filter(Boolean).forEach(m => {
+          refs.add(m);
+          for (const k in m) if (m[k] && m[k].isTexture) refs.add(m[k]);
+          if (m.uniforms) for (const k in m.uniforms) {
+            const v = m.uniforms[k] && m.uniforms[k].value;
+            if (v && v.isTexture) refs.add(v);
+          }
+        });
+      }));
+      return [...refs];
     }
 
     // Permanent removal of transient city effects: dispose before detaching, or the
