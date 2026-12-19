@@ -16963,6 +16963,7 @@
       reset() {
         RamCombo.reset();
         this.cdLeft = 0; this.ramTimer = 0; this.counterT = 0; this.bulldozeTimer = 0; this.dodgeT = 0; this.dodgeDir = 0; this.dodgeAngle = 0;
+        this._dodgePerfect = false; this.perfectT = 0; this.runUp = 0; this._ramRefund = false;
         this._setGhost(false); this.ghostTimer = 0;
         this.syncButton();
       },
@@ -17189,19 +17190,24 @@
       },
 
       _setGhost(on) {
+        if (!on) {
+          if (this._ghostMats) {
+            this._ghostMats.forEach((r) => { r.m.transparent = r.t; r.m.opacity = r.op; });
+            this._ghostMats = null;
+          }
+          return;
+        }
+        if (this._ghostMats) return;
         const root = (typeof mountMeshes !== 'undefined') ? mountMeshes[app.mountId] : null;
         if (!root) return;
-        if (on) {
-          this._ghostMats = [];
-          root.traverse((o) => {
-            if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
-            this._ghostMats.push({ m: o.material, t: o.material.transparent, op: o.material.opacity });
-            o.material.transparent = true; o.material.opacity = 0.42;
-          });
-        } else if (this._ghostMats) {
-          this._ghostMats.forEach((r) => { r.m.transparent = r.t; r.m.opacity = r.op; });
-          this._ghostMats = null;
-        }
+        const seen = new Set();
+        this._ghostMats = [];
+        root.traverse((o) => {
+          if (!o.isMesh || !o.material || Array.isArray(o.material) || seen.has(o.material)) return;
+          seen.add(o.material);
+          this._ghostMats.push({ m: o.material, t: o.material.transparent, op: o.material.opacity });
+          o.material.transparent = true; o.material.opacity = 0.42;
+        });
       },
 
       syncButton() {
@@ -28992,6 +28998,7 @@
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
       ['RamCombo', () => RamCombo.reset()],
+      ['MountSkills', () => MountSkills.reset && MountSkills.reset()],
       ['ChaseCallouts', () => ChaseCallouts.reset()],
       ['WaterAlert', () => WaterAlert.reset()],
       ['WaterSplashFX', () => WaterSplashFX.clear()],

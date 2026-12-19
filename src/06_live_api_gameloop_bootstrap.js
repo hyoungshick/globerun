@@ -209,6 +209,7 @@
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
       ['RamCombo', () => RamCombo.reset()],
+      ['MountSkills', () => MountSkills.reset && MountSkills.reset()],
       ['ChaseCallouts', () => ChaseCallouts.reset()],
       ['WaterAlert', () => WaterAlert.reset()],
       ['WaterSplashFX', () => WaterSplashFX.clear()],
