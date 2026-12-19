@@ -671,6 +671,7 @@
         if (this.endingAudioEl) wire(this.endingAudioEl, this.musicBus, readVol(this.endingAudioEl));
         Object.keys(this.voicePlayers).forEach((k) => {
           const a = this.voicePlayers[k];
+          if (!a || a.__mixRouted) return;   // buffer voices are wired to the voice bus already
           wire(a, this.voiceBus, readVol(a));
         });
       },
@@ -743,12 +744,53 @@
         if (typeof GEMINI_AUDIO_ASSETS !== 'undefined') {
           Object.keys(GEMINI_AUDIO_ASSETS).forEach((k) => {
             if (k.startsWith('vo_') || k.startsWith('mc_') || k.startsWith('fe_')) {
-              const a = new Audio(GEMINI_AUDIO_ASSETS[k]);
-              a.preload = 'auto';
-              this.voicePlayers[k] = a;
+              this.voicePlayers[k] = this._makeBufferVoice(GEMINI_AUDIO_ASSETS[k]);
             }
           });
         }
+      },
+
+      // A short commentary clip played from a decoded buffer into the voice bus. It keeps the small
+      // part of the <audio> interface the voice code uses (play, pause, paused, currentTime,
+      // duration, volume). The clips used to be 26 <audio> elements: on Android each one is a media
+      // player of its own, and waking an idle one on play() stalled the frame in the middle of a
+      // chase, which is when praise and commentary lines fire.
+      _makeBufferVoice(dataUri) {
+        const ctx = this.ctx;
+        const gain = ctx.createGain();
+        gain.connect(this.voiceBus);
+        let logical = 1;
+        const v = {
+          paused: true, currentTime: 0, buffer: null, src: null, __mixRouted: true, __mixGain: gain,
+          get duration() { return this.buffer ? this.buffer.duration : NaN; },
+          get volume() { return logical; },
+          set volume(x) { logical = Math.max(0, Math.min(1, Number(x) || 0)); gain.gain.setTargetAtTime(logical, ctx.currentTime, 0.02); },
+          play() {
+            this.pause();
+            if (!this.buffer) return Promise.resolve();   // still decoding (only right after the first tap)
+            const s = ctx.createBufferSource();
+            s.buffer = this.buffer;
+            s.connect(gain);
+            s.onended = () => { if (this.src === s) { this.src = null; this.paused = true; } };
+            s.start();
+            this.src = s; this.paused = false;
+            return Promise.resolve();
+          },
+          pause() {
+            const s = this.src;
+            this.src = null; this.paused = true;
+            if (s) { try { s.stop(); } catch (e) {} }
+          }
+        };
+        try {
+          const b64 = dataUri.slice(dataUri.indexOf(',') + 1), bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          // Safari < 14.1 only supports the callback form of decodeAudioData.
+          const p = ctx.decodeAudioData(bytes.buffer, TourScope.bind((buf) => { v.buffer = buf; }, 'page'), () => {});
+          if (p && p.catch) p.catch(() => {});
+        } catch (e) {}
+        return v;
       },
 
       switchBgmMode(mode) {

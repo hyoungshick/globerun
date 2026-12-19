@@ -618,7 +618,7 @@
         this.surfKind = 'asphalt'; this.odomMeters = 0; this.lastJointIdx = 0;
         this.suspDisp = 0; this.suspVertVel = 0; this.wasOnRoad = true; this.wasDriftingPrev = false;
         this.impVx = 0; this.impVz = 0; this.yawSpinVel = 0; this.grind = null;
-        this.wallX = null; this.wallZ = null;
+        this.wallX = null; this.wallZ = null; this.wallPush = null;
         this.grounded = true;
         this.airJumpsLeft = 0;
         this.barrelRollAngle = 0; this.barrelRollActive = false;
@@ -1919,6 +1919,8 @@
           }
         }
         const gx = Math.floor(app.px / cell), gz = Math.floor(app.pz / cell);
+        // The wall this frame pushed into (outward normal), for WallUnstick; null when none.
+        this.wallPush = null;
         for (let ox = -1; ox <= 1; ox++) {
           for (let oz = -1; oz <= 1; oz++) {
             const list = this.buildingGrid[`${gx + ox},${gz + oz}`];
@@ -1935,6 +1937,7 @@
                 const vzCur = fz * app.speed + this.impVz;
                 const vn = vxCur * nx + vzCur * nz;
                 if (vn < 0) {
+                  this.wallPush = { nx, nz };
                   // A wall is a wall: the push into it is stopped with a little bounce (restitution),
                   // and the slide along it loses speed to friction in proportion to how hard it hit
                   // (Coulomb). A head-on hit stops the ride; a graze keeps most of its speed. The ride
