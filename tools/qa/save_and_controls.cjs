@@ -2005,7 +2005,7 @@ test('run, tour and page timers end exactly at their own boundaries', async () =
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
   const RUN = ['DrivingInput', 'WallUnstick', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'MountSkills', 'ChaseCallouts',
-    'WaterAlert', 'WaterSplashFX', 'WaterRescue', 'RearMirror', 'CityEvents', 'Story', 'EndingTour', 'JourneyRecap', 'Ending', 'Celebration'];
+    'WaterAlert', 'WaterSplashFX', 'WaterRescue', 'RearMirror', 'CityEvents', 'FinalDuel', 'Story', 'EndingTour', 'JourneyRecap', 'Ending', 'Celebration'];
   const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine']; // Story's seen map is tour-scoped too.
   const SELF = {
     TourScope: 'the lifecycle mechanism itself',
@@ -2025,7 +2025,6 @@ test('every stateful module has a declared lifecycle', () => {
     TrainingRun: 'run controller; aborted by returnToEarthGlobe and loadAndDiveIntoCity',
     AutoAdvance: 'starts the flight itself; cancelled by returnToEarthGlobe and loadAndDiveIntoCity',
     MountPick: 'cancelled by returnToEarthGlobe',
-    FinalDuel: 'cleaned up by returnToEarthGlobe',
     RingRush: 'cleaned up by BonusRunner.finish / abort',
     BonusEscape: 'cleaned up by BonusRunner.finish / abort',
     PaceBook: 'stopped with each run by the game loop',
@@ -2707,4 +2706,74 @@ test('MountSkills restores bike materials across stacked Ghost Weave and run bou
   assert.equal(MS.perfectT, 0);
   assert.equal(matA.transparent, false, 'reset restores bike material even after mount switch');
   assert.equal(matA.opacity, 1, 'reset restores bike opacity even after mount switch');
+});
+
+test('FinalDuel retires cached shard, heart and beam meshes at run boundaries and never reuses disposed ones', () => {
+  const openworld = src('05_openworld_signs_agents_items');
+  const retireCode = section(openworld, 'function disposeCityObjects(', 'function knitRoadNetwork(');
+  const fdSrc = src('05q_final_duel');
+  const fdCode = fdSrc;
+  const releasesCode = section(boot, 'const RUN_RELEASES = [', '];');
+  assert.ok(releasesCode.includes("'FinalDuel'"), 'FinalDuel must be registered in RUN_RELEASES');
+
+  class FakeGeo { constructor() { this.isBufferGeometry = true; this.disposed = 0; } scale() { return this; } rotateX() { return this; } dispose() { this.disposed++; } }
+  class FakeMat { constructor() { this.disposed = 0; this.opacity = 1; } dispose() { this.disposed++; } }
+  class FakeObj {
+    constructor() { this.children = []; this.parent = null; this.visible = true; this.userData = {}; this.position = { set(x, y, z) { this.x = x; this.y = y; this.z = z; } }; this.rotation = { x: 0, y: 0, z: 0 }; this.scale = { setScalar() {} }; this.matrix = {}; }
+    add(...cs) { cs.forEach((c) => { if (c.parent) c.parent.remove(c); c.parent = this; this.children.push(c); }); }
+    remove(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); if (c.parent === this) c.parent = null; }
+    traverse(fn) { fn(this); this.children.forEach((c) => c.traverse(fn)); }
+    updateMatrix() {}
+  }
+  class FakeMesh extends FakeObj { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+  class FakeInstancedMesh extends FakeMesh { constructor(g, m, n) { super(g, m); this.count = n; } setMatrixAt() {} setColorAt() {} }
+  const cityWorldGroup = new FakeObj();
+  const ctx = {
+    THREE: {
+      Group: FakeObj, Object3D: FakeObj, Mesh: FakeMesh, InstancedMesh: FakeInstancedMesh,
+      OctahedronGeometry: FakeGeo, SphereGeometry: FakeGeo, TorusGeometry: FakeGeo, CylinderGeometry: FakeGeo, PlaneGeometry: FakeGeo,
+      MeshStandardMaterial: FakeMat, MeshBasicMaterial: FakeMat,
+      Color: class { setHex() {} }, AdditiveBlending: 2, DoubleSide: 2
+    },
+    cityWorldGroup,
+    app: { mode: 'driving', px: 0, pz: 0, heading: 0, lang: 'en' },
+    document: { getElementById: () => null },
+    window: { removeEventListener() {} },
+    Set, Array, Math, Object, performance: { now: () => 1000 }
+  };
+  const FD = vm.runInNewContext(retireCode + '\n' + fdCode + '\nFinalDuel;', ctx);
+  FD._dims = () => ({ hd: 4, hw: 4, h: 10, k: 1 });
+  FD._atmosphere = () => {};
+
+  // 1. Allocate shard InstancedMesh, heart Group and beam Group in cityWorldGroup.
+  FD._shardInit();
+  FD._heartMake({ x: 0, z: 0, yaw: 0 }, 10);
+  FD._beamShow(true, false);
+  FD._beamShow(false, true); // hide beam mid-duel
+  const sh1 = FD.sh, heart1 = FD.heart, beam1 = FD.beam;
+  assert.ok(sh1 && sh1.im.parent === cityWorldGroup, 'shard mesh attached');
+  assert.ok(heart1 && heart1.parent === cityWorldGroup, 'heart group attached');
+  assert.ok(beam1 && beam1.parent === cityWorldGroup && beam1.visible === false, 'beam stays in cityWorldGroup hidden until cleanup');
+
+  // 2. Run-boundary cleanup retires all three (disposed once + detached) and clears caches.
+  FD.cleanup();
+  assert.equal(FD.sh, null, 'sh cleared on cleanup');
+  assert.equal(FD.heart, null, 'heart cleared on cleanup');
+  assert.equal(FD.beam, null, 'beam cleared on cleanup');
+  assert.equal(sh1.im.parent, null);
+  assert.equal(sh1.im.geometry.disposed, 1, 'shard geometry disposed once');
+  assert.equal(sh1.im.material.disposed, 1, 'shard material disposed once');
+  assert.equal(heart1.parent, null);
+  assert.equal(heart1.children[0].geometry.disposed, 1, 'heart geometry disposed once');
+  assert.equal(beam1.parent, null);
+  assert.equal(beam1.children[0].geometry.disposed, 1, 'beam geometry disposed once');
+
+  // 3. Re-initializing after cleanup creates fresh live meshes (never reuses disposed ones).
+  FD._shardInit();
+  FD._heartMake({ x: 0, z: 0, yaw: 0 }, 10);
+  FD._beamShow(true, false);
+  assert.notEqual(FD.sh, sh1);
+  assert.equal(FD.sh.im.geometry.disposed, 0);
+  assert.notEqual(FD.heart, heart1);
+  assert.notEqual(FD.beam, beam1);
 });
