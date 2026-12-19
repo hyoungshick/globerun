@@ -120,8 +120,19 @@ No ads.
 
 1. Play Console 개발자 계정 (개인 계정은 신규 앱 공개 전 비공개 테스트 12명 이상, 14일 연속 필요)
 2. 업로드 키 생성 후 GitHub Secrets 4개 등록 (`ANDROID_UPLOAD_KEYSTORE_B64` 등, `.github/workflows/android-release.yml` 상단 설명)
-3. Actions에서 "Android AAB (Play release)" 실행, versionCode 입력 → AAB 아티팩트 다운로드
+3. Actions에서 "Android AAB (Play release)" 실행, versionCode 입력 → AAB 아티팩트 다운로드 (첫 업로드만 손으로)
 4. Play Console에서 앱 만들기, Play 앱 서명 사용, 비공개 테스트 트랙에 AAB 업로드
 5. 스토어 등록정보(이 문서), 그래픽, 앱 콘텐츠 설문 작성
 6. 테스터 12명 14일 테스트 후 프로덕션 출시 신청
 7. targetSdk 36으로 이미 최신 요구 사항 충족
+
+## 7. 테스트 트랙 자동 업로드
+
+`.github/workflows/android-release.yml`은 main에 앱 변경이 머지될 때마다 서명된 AAB를 빌드해 Play 테스트 트랙에 올립니다. versionCode는 Play에 올라간 것 중 가장 큰 값 + 1이고, 출시 노트에는 지난 출시 뒤 머지된 PR 제목이 들어갑니다.
+
+1. Google Cloud 프로젝트에서 "Google Play Android Developer API"를 켜고 서비스 계정을 만든 뒤 JSON 키를 받습니다.
+2. Play Console > 사용자 및 권한에서 서비스 계정 이메일을 초대하고, GlobeRun 앱에 "테스트 트랙에 앱 출시" 권한을 줍니다.
+3. GitHub 저장소 Settings > Secrets and variables > Actions에 `PLAY_SERVICE_ACCOUNT_JSON` 시크릿으로 JSON 키 내용을 넣습니다.
+4. 기본 트랙은 내부 테스트(`internal`, 검토 없음)입니다. 비공개 테스트로 바꾸려면 저장소 변수 `PLAY_TRACK`을 `alpha`로 정합니다. 앱이 아직 한 번도 검토를 통과하지 않아 업로드가 거부되면 `PLAY_RELEASE_STATUS`를 `draft`로 정합니다.
+
+시크릿이 없으면 main 머지 때 아무것도 빌드하지 않고 경고만 남깁니다.

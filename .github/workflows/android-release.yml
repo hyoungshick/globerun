@@ -1,61 +1,143 @@
 name: Android AAB (Play release)
 
-# Builds the signed Android App Bundle for Google Play. Run it by hand from the Actions tab.
-# Needs four repository secrets (Settings > Secrets and variables > Actions):
+# Builds the signed Android App Bundle and uploads it to a Google Play testing track.
+# Runs on every push to main that changes the app, and by hand from the Actions tab.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
 #   ANDROID_UPLOAD_KEYSTORE_B64      base64 of the upload keystore (.jks)
 #   ANDROID_UPLOAD_STORE_PASSWORD    keystore password
 #   ANDROID_UPLOAD_KEY_ALIAS         key alias
 #   ANDROID_UPLOAD_KEY_PASSWORD      key password
-# The bundle is kept as a private workflow artifact (not a public release).
+#   PLAY_SERVICE_ACCOUNT_JSON        JSON key of a Google Cloud service account (Google Play Android Developer
+#                                    API enabled) that is invited in Play Console > Users and permissions with
+#                                    "Release apps to testing tracks" for GlobeRun. Without it the bundle is only
+#                                    kept as a private workflow artifact, and a push to main builds nothing.
+# Optional repository variables:
+#   PLAY_TRACK            testing track to release to: internal (default, no review) or alpha (Play's default
+#                         closed testing track, the one that counts toward the 12-tester, 14-day rule)
+#   PLAY_RELEASE_STATUS   completed (default), or draft while the app has never passed review
+#
+# The versionCode is the next free one in Play (never below 201) unless one is given by hand.
+# The release notes list the pull requests merged since the track's last release.
 on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'vendor/**', 'assets/**', 'icons/**', 'android/**', 'scripts/**', 'capacitor.config.json', 'package.json', 'package-lock.json', '.github/workflows/android-release.yml', 'tools/android/play_publish.py']
   workflow_dispatch:
     inputs:
       version_code:
-        description: 'versionCode (must be higher than the last one uploaded to Play)'
-        required: true
+        description: 'versionCode (leave empty to use the next free one in Play; required without PLAY_SERVICE_ACCOUNT_JSON)'
+        required: false
 
 permissions:
   contents: read
 
+# A newer push replaces a release that is still building.
+concurrency:
+  group: play-release
+  cancel-in-progress: true
+
 jobs:
   aab:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
+      - name: Check secrets
+        id: cfg
+        env:
+          HAS_KS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 != '' }}
+          HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+          INPUT_VC: ${{ inputs.version_code }}
+        run: |
+          if [ "$HAS_KS" != true ]; then
+            echo "::error::ANDROID_UPLOAD_KEYSTORE_B64 is not set. See the comment at the top of this workflow."; exit 1
+          fi
+          if [ -n "$INPUT_VC" ] && ! [[ "$INPUT_VC" =~ ^[0-9]+$ ]]; then
+            echo "::error::version_code must be a number."; exit 1
+          fi
+          if [ "$HAS_PLAY" = true ]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "::warning::PLAY_SERVICE_ACCOUNT_JSON is not set, so nothing was uploaded to Google Play. See the comment at the top of this workflow."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "$INPUT_VC" ]; then
+            echo "::error::Without PLAY_SERVICE_ACCOUNT_JSON, enter a version_code by hand."; exit 1
+          fi
       - uses: actions/checkout@v4
+        if: steps.cfg.outputs.skip != 'true'
+        with:
+          fetch-depth: 200
+      - uses: actions/setup-python@v5
+        if: steps.cfg.outputs.upload == 'true'
+        with:
+          python-version: '3.12'
+      - name: Play API client
+        if: steps.cfg.outputs.upload == 'true'
+        run: python -m pip install --quiet google-auth==2.38.0 requests==2.32.3
+      - name: Pick versionCode
+        id: ver
+        if: steps.cfg.outputs.skip != 'true'
+        env:
+          INPUT_VC: ${{ inputs.version_code }}
+          UPLOAD: ${{ steps.cfg.outputs.upload }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_TRACK: ${{ vars.PLAY_TRACK }}
+        run: |
+          prev=-
+          if [ "$UPLOAD" = true ]; then
+            read -r next prev < <(python tools/android/play_publish.py next-version)
+          fi
+          vc="${INPUT_VC:-$next}"
+          if ! [[ "$vc" =~ ^[0-9]+$ ]]; then echo "::error::Could not pick a versionCode."; exit 1; fi
+          echo "versionCode $vc (track's last release: $prev)"
+          echo "code=$vc" >> "$GITHUB_OUTPUT"
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.skip != 'true'
         with:
           node-version: '24'
           cache: npm
       - uses: actions/setup-java@v4
+        if: steps.cfg.outputs.skip != 'true'
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Check secrets
-        env:
-          KS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
-        run: |
-          if [ -z "$KS" ]; then echo "::error::ANDROID_UPLOAD_KEYSTORE_B64 is not set. See the comment at the top of this workflow."; exit 1; fi
+        if: steps.cfg.outputs.skip != 'true'
       - name: Web bundle
+        if: steps.cfg.outputs.skip != 'true'
         run: |
           npm ci
           npm run build:www
           npx cap sync android
       - name: Build signed AAB
+        if: steps.cfg.outputs.skip != 'true'
         working-directory: android
         env:
           KS_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
           GLOBERUN_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           GLOBERUN_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           GLOBERUN_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
         run: |
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           export GLOBERUN_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
           chmod +x gradlew
-          ./gradlew bundleRelease -PversionCode=${{ inputs.version_code }} --no-daemon
+          ./gradlew bundleRelease -PversionCode="$VERSION_CODE" --no-daemon
           rm -f "$RUNNER_TEMP/upload.jks"
       - uses: actions/upload-artifact@v4
+        if: steps.cfg.outputs.skip != 'true'
         with:
-          name: GlobeRun-aab-${{ inputs.version_code }}
+          name: GlobeRun-aab-${{ steps.ver.outputs.code }}
           path: android/app/build/outputs/bundle/release/app-release.aab
+      - name: Upload to Google Play
+        if: steps.cfg.outputs.upload == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_TRACK: ${{ vars.PLAY_TRACK }}
+          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS }}
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
+          PREV: ${{ steps.ver.outputs.prev }}
+        run: |
+          python tools/android/play_publish.py upload android/app/build/outputs/bundle/release/app-release.aab \
+            "$VERSION_CODE" "$GITHUB_SHA" "$PREV"
