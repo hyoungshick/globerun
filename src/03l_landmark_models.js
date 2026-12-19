@@ -95,39 +95,16 @@
       key(attr, city) { return city && attr ? city.id + '__' + this.slug(attr.nameEn || attr.name) : ''; },
       keysFor(city) { return ((city && city.attractions) || []).map((a) => this.key(a, city)).filter((k) => this.available.has(k)); },
       ensure(key, timeoutMs) {
-        if (!this.available.has(key) || this.templates[key] || !THREE.GLTFLoader) return Promise.resolve();
-        if (!this.pending[key]) {
-          this.pending[key] = new Promise((resolve) => {
-            if (!this._loader) this._loader = new THREE.GLTFLoader();
-            try {
-              this._loader.load('./assets/landmarks/' + key + '.glb', (gltf) => {
-                try {
-                  const sc = gltf && gltf.scene;
-                  if (sc) {
-                    sc.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) o.material.envMapIntensity = 0.85; } });
-                    this.templates[key] = sc;
-                  }
-                } catch (err) {}
-                resolve();
-              }, undefined, () => { delete this.pending[key]; resolve(); });
-            } catch (err) { resolve(); }
-          });
-        }
-        return Promise.race([this.pending[key], new Promise((r) => setTimeout(r, timeoutMs || 6000))]);
+        if (!this.available.has(key)) return Promise.resolve();
+        return CityAssetCache.ensureModel(this, key, './assets/landmarks/' + key + '.glb', (scene) => {
+          scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) o.material.envMapIntensity = 0.85; } });
+          return scene;
+        }, timeoutMs);
       },
       // Loads this city's models and releases the others (keeps memory flat on phones).
       ensureCity(city, timeoutMs) {
-        const keys = this.keysFor(city), keep = new Set(keys);
-        Object.keys(this.templates).forEach((k) => {
-          if (keep.has(k)) return;
-          this.templates[k].traverse((o) => {
-            if (!o.isMesh) return;
-            if (o.geometry) o.geometry.dispose();
-            const mats = Array.isArray(o.material) ? o.material : [o.material];
-            mats.forEach((m) => { if (!m) return; ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'metalnessMap'].forEach((t) => { if (m[t]) m[t].dispose(); }); m.dispose(); });
-          });
-          delete this.templates[k]; delete this.pending[k];
-        });
+        const keys = this.keysFor(city);
+        CityAssetCache.keepOnly(this, keys, disposeCityObjects);
         return Promise.all(keys.map((k) => this.ensure(k, timeoutMs)));
       },
       // Returns { group, anim } like CityAttractionFactory.buildAttraction, or null without a model.
@@ -218,27 +195,14 @@
       templates: {}, pending: {}, _loader: null,
       keysFor(city) { return ((city && this.CITY[city.id]) || []).map((v) => city.id + '__' + v); },
       ensure(key, timeoutMs) {
-        if (this.templates[key] || !THREE.GLTFLoader) return Promise.resolve();
-        if (!this.pending[key]) {
-          this.pending[key] = new Promise((resolve) => {
-            if (!this._loader) this._loader = new THREE.GLTFLoader();
-            try {
-              this._loader.load('./assets/vehicles/' + key + '.glb', (gltf) => {
-                if (gltf && gltf.scene) { gltf.scene.traverse((o) => { if (o.isMesh) o.castShadow = true; }); this.templates[key] = gltf.scene; }
-                resolve();
-              }, undefined, () => { delete this.pending[key]; resolve(); });
-            } catch (err) { resolve(); }
-          });
-        }
-        return Promise.race([this.pending[key], new Promise((r) => setTimeout(r, timeoutMs || 6000))]);
+        return CityAssetCache.ensureModel(this, key, './assets/vehicles/' + key + '.glb', (scene) => {
+          scene.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+          return scene;
+        }, timeoutMs);
       },
       ensureCity(city, timeoutMs) {
-        const keys = this.keysFor(city), keep = new Set(keys);
-        Object.keys(this.templates).forEach((k) => {
-          if (keep.has(k)) return;
-          this.templates[k].traverse((o) => { if (o.isMesh) { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } } });
-          delete this.templates[k]; delete this.pending[k];
-        });
+        const keys = this.keysFor(city);
+        CityAssetCache.keepOnly(this, keys, disposeCityObjects);
         return Promise.all(keys.map((k) => this.ensure(k, timeoutMs)));
       },
       // About one car in four of the themed slots is a city vehicle, when its model is loaded.
