@@ -1198,8 +1198,8 @@
       // One skill per step, one try each. Gas is only taught when it is not automatic.
       // Left and right are separate steps so the two sides are never confused. Ramming is taught in
       // the first real chase (FirstRun hint), so there is no monster drill here.
-      ALL_STEPS: ['gas', 'left', 'right', 'jump', 'dash', 'dodge'],
-      STEPS: ['left', 'right', 'jump', 'dash', 'dodge'],
+      ALL_STEPS: ['gas', 'left', 'right', 'jump', 'dash', 'dodgeL', 'dodgeR'],
+      STEPS: ['left', 'right', 'jump', 'dash', 'dodgeL', 'dodgeR'],
       name() { return this.STEPS[this.step]; },
 
       done() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
@@ -1267,14 +1267,15 @@
           right: { b: touch ? '▶' : '→', m: en ? 'Hold RIGHT: turn right' : '오른쪽 버튼을 꾹: 오른쪽으로' },
           jump: { b: touch ? '🔴' : 'SPACE', m: en ? 'Tap once: jump the bar' : '한 번 톡: 장애물 점프' },
           dash: { b: touch ? '🔴🔴' : 'SPACE ×2', m: en ? 'Tap twice fast: dash into the crates' : '빠르게 두 번 톡: 대시로 상자 부수기' },
-          dodge: { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'Tap one arrow twice fast: roll aside' : '한쪽 화살표를 빠르게 두 번: 옆으로 구르기' }
+          dodgeL: { b: touch ? '◀◀' : '←←', m: en ? 'Tap LEFT twice fast: roll left' : '왼쪽 버튼을 빠르게 두 번: 왼쪽으로 구르기' },
+          dodgeR: { b: touch ? '▶▶' : '→→', m: en ? 'Tap RIGHT twice fast: roll right' : '오른쪽 버튼을 빠르게 두 번: 오른쪽으로 구르기' }
         };
         return T[this.name()];
       },
 
       // Each drill is repeated: the first with the instruction, the rest on your own.
       TWO_ROUNDS: {},
-      REPS: { jump: 2, dash: 2, dodge: 2 },
+      REPS: { jump: 2, dash: 2 },
       reps() { return this.REPS[this.name()] || 1; },
 
       _render() {
@@ -1291,9 +1292,10 @@
           el.querySelector('[data-tp-msg]').textContent = (this.round > 0 ? (en ? 'Again! ' : '한 번 더! ') : '') + tx.m + rr;
         }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('') + `<span class="tp-count">${this.step + 1}/${this.STEPS.length}</span>`;
-        const hi = ({ left: ['mLeftBtn'], right: ['mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], dodge: ['mLeftBtn', 'mRightBtn'] }[this.name()] || []);
+        const hi = ({ left: ['mLeftBtn'], right: ['mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], dodgeL: ['mLeftBtn'], dodgeR: ['mRightBtn'] }[this.name()] || []);
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
-        this.sideArrow(this.name() === 'left' ? 'left' : this.name() === 'right' ? 'right' : null);
+        const n = this.name();
+        this.sideArrow(n === 'left' || n === 'dodgeL' ? 'left' : n === 'right' || n === 'dodgeR' ? 'right' : null);
       },
 
       // A big arrow on the side of the screen that matches the button to press.
@@ -1351,7 +1353,7 @@
         this.drill = this._newDrill();   // a previous drill's dash grace, hints or steering never count here
         this._clearProps();
         const name = this.name();
-        const key = { gas: 'tut_gas', left: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
+        const key = { gas: 'tut_gas', left: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodgeL: 'tut_dodge' }[name];
         if (i > 0 && key && !this.round) TourScope.later(() => {
           if (!this.active || this.step !== i) return;
           if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
@@ -1365,7 +1367,7 @@
         } else if (name === 'dash') {
           app.boostGauge = Math.max(app.boostGauge, 80);
           this._placeCrates();
-        } else if (name === 'dodge') {
+        } else if (name === 'dodgeL' || name === 'dodgeR') {
           app.boostGauge = Math.max(app.boostGauge, 50);
         } else if (name === 'monster') {
           this._startMonster();
@@ -1509,11 +1511,12 @@
         if (el) { restartAnim(el, 'tp-ok'); }
       },
 
-      notify(evt) {
+      // side: 'left' or 'right' for a roll; each roll drill wants its own side.
+      notify(evt, side) {
         if (!this.active || this.okT > 0) return;
         const n = this.name();
         if (n === 'jump' && evt === 'jump') this._ok();
-        else if (n === 'dodge' && evt === 'dodge') this._ok();
+        else if (evt === 'dodge' && n === (side === 'left' ? 'dodgeL' : 'dodgeR')) this._ok();
       },
 
       update(rawDt) {
@@ -1540,7 +1543,7 @@
         } else if (n === 'right') {
           if (right && !left) this.drill.seenR += rawDt;
           if (this.drill.seenR > 0.3) this._ok();
-        } else if (n === 'dodge') {
+        } else if (n === 'dodgeL' || n === 'dodgeR') {
           if (app.boostGauge < 20) app.boostGauge = 50;  // keep retrying cheap
         } else if (n === 'dash') {
           if (app.boostGauge < 40 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 80;

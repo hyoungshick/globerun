@@ -48,14 +48,19 @@ with sync_playwright() as p:
             pg.keyboard.press('Space'); pg.wait_for_timeout(120); pg.keyboard.press('Space'); pg.wait_for_timeout(1200)
         else:
             pg.wait_for_timeout(300)
-    ok = wait_for(pg, at('dodge'), 15000); log.append(('dash crates', ok))
+    ok = wait_for(pg, at('dodgeL'), 15000); log.append(('dash crates', ok))
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/4_dodge.png')
-    for _ in range(20):
-        if not pg.evaluate(at('dodge')): break
+    # Rolls are taught one side at a time; the wrong side does not count.
+    for drill, key, other in (('dodgeL', 'ArrowLeft', 'ArrowRight'), ('dodgeR', 'ArrowRight', 'ArrowLeft')):
         wait_for(pg, 'TrainingRun.okT <= 0', 6000)
-        pg.keyboard.press('ArrowLeft'); pg.wait_for_timeout(90); pg.keyboard.press('ArrowLeft')
-        pg.wait_for_timeout(30)
-        pg.wait_for_timeout(1300)
+        pg.keyboard.press(other); pg.wait_for_timeout(90); pg.keyboard.press(other); pg.wait_for_timeout(1300)
+        log.append((drill + ' ignores the other side', pg.evaluate(at(drill))))
+        for _ in range(20):
+            if not pg.evaluate(at(drill)): break
+            wait_for(pg, 'TrainingRun.okT <= 0', 6000)
+            pg.keyboard.press(key); pg.wait_for_timeout(90); pg.keyboard.press(key)
+            pg.wait_for_timeout(1330)
+        log.append((drill, pg.evaluate(f"!({at(drill)}) || !TrainingRun.active")))
     ok = wait_for(pg, "!document.getElementById('trainingDone').classList.contains('hidden')", 20000); log.append(('dodge/done', ok))
     pg.screenshot(path=f'{out}/8_done.png')
     log.append(('state', pg.evaluate('({step: TrainingRun.step, active: TrainingRun.active, okT: TrainingRun.okT, g: app.boostGauge, mode: app.mode, phase: app.phase})')))

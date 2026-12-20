@@ -1059,6 +1059,37 @@ test('the dash lesson and the controls card tell the ring rule', () => {
   assert.ok(d.run("ControlsHelp.rows().some(r => /파란색|blue/.test(r.text))"));
 });
 
+test('the roll is taught one side at a time, and the other side does not count', () => {
+  const d = coachRide();
+  d.run("CoachTutorial.begin(); CoachTutorial._enter(CoachTutorial.STEPS.indexOf('dodgeL'))");
+  assert.equal(d.run("CoachTutorial.matches('dodge', 'right')"), false);
+  assert.equal(d.run("CoachTutorial.matches('dodge', 'left')"), true);
+  assert.equal(d.run("document.getElementById('tpSideArrow').className"), 'on left');
+  assert.equal(d.get('mLeftBtn').classList.contains('coach-pulse'), true);
+  assert.equal(d.get('mRightBtn').classList.contains('coach-pulse'), false);
+  d.run("CoachTutorial._ok(); ride(1.5)");
+  assert.equal(d.run('CoachTutorial.name()'), 'dodgeR');
+  assert.equal(d.run("CoachTutorial.matches('dodge', 'left')"), false);
+  assert.equal(d.run("CoachTutorial.matches('dodge', 'right')"), true);
+  assert.equal(d.run("document.getElementById('tpSideArrow').className"), 'on right');
+});
+
+test('the training ground drills the left roll and then the right roll', () => {
+  const d = setup();
+  d.run(`HQVoice.say = silent; TrainingRun._render = silent; TrainingRun._ok = function () { this.okT = 1.5; app.okCount = (app.okCount || 0) + 1; };
+    TrainingRun.active = true; TrainingRun.okT = 0; TrainingRun.STEPS = TrainingRun.ALL_STEPS.filter(k => k !== 'gas');
+    TrainingRun.step = TrainingRun.STEPS.indexOf('dodgeL'); app.okCount = 0`);
+  d.run("TrainingRun.notify('dodge', 'right')");
+  assert.equal(d.app.okCount, 0, 'the right roll does not pass the left drill');
+  d.run("TrainingRun.notify('dodge', 'left')");
+  assert.equal(d.app.okCount, 1);
+  d.run("TrainingRun.okT = 0; TrainingRun.step = TrainingRun.STEPS.indexOf('dodgeR'); TrainingRun.notify('dodge', 'left')");
+  assert.equal(d.app.okCount, 1, 'the left roll does not pass the right drill');
+  d.run("TrainingRun.notify('dodge', 'right')");
+  assert.equal(d.app.okCount, 2);
+  assert.equal(d.run("TrainingRun.STEPS.slice(-2).join(',')"), 'dodgeL,dodgeR');
+});
+
 test('the controls card opens inside the pause menu, and Back returns to the menu first', () => {
   const d = setup();
   d.run("app.mode = 'driving'; app.paused = false");
