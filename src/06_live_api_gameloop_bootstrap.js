@@ -3868,8 +3868,10 @@
       if (world.watercraft.length > 0) {
         world.watercraft.forEach((wc) => {
           wc.mesh.position.x += wc.speed * wc.dir * dt;
-          if (wc.mesh.position.x > 620) wc.mesh.position.x = -620;
-          if (wc.mesh.position.x < -620) wc.mesh.position.x = 620;
+          if (wc.mesh.position.x > wc.maxX) { wc.mesh.position.x = wc.maxX; wc.dir = -1; }
+          if (wc.mesh.position.x < wc.minX) { wc.mesh.position.x = wc.minX; wc.dir = 1; }
+          const heading = wc.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+          wc.mesh.rotation.y += (heading - wc.mesh.rotation.y) * Math.min(1, dt * 1.5);
           wc.mesh.position.y = -0.02 + Math.sin(nowSec * 2.1 + wc.phase) * 0.14;
         });
       }

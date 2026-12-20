@@ -1937,17 +1937,37 @@
       });
     }
 
+    // How far out (metres, on the water side) the shore of the city's water band lies. The band is
+    // scenery, not mapped water, so it must cover no real street: it starts past the streets near the
+    // centre, then moves outward past every road it would cover until it lies over open ground or
+    // under a mapped bridge. Roads beyond it (a far bank that was mapped) stay dry. 42 m of beach separates it from a road.
+    function waterShoreDepth(rawNodes, rawEdges, signZ, halfDepth) {
+      const BEACH = 42, HALF_W = 1300;
+      const spans = [];
+      rawEdges.forEach((e) => {
+        const a = rawNodes[e.a], b = rawNodes[e.b];
+        if (e.isBridge) return;   // a mapped bridge may span the water (the Golden Gate does)
+        if (!a || !b || (Math.abs(a.x) > HALF_W && Math.abs(b.x) > HALF_W)) return;
+        const za = a.z * signZ, zb = b.z * signZ;
+        spans.push([Math.min(za, zb), Math.max(za, zb)]);
+      });
+      let near = 290;
+      rawNodes.forEach((n) => { const z = n.z * signZ; if (z > near && z < 490 && Math.abs(n.x) <= HALF_W) near = z; });
+      let shore = near + BEACH;
+      for (let moved = true; moved;) {
+        moved = false;
+        for (const [lo, hi] of spans) {
+          if (hi > shore - BEACH && lo < shore + halfDepth * 2 + 22) { shore = hi + BEACH; moved = true; }
+        }
+      }
+      return shore;
+    }
+
     function buildRealisticWaterfrontAndBridge(city, rawNodes, rawEdges, parentGroup) {
       const isOcean = (city.waterKind === 'ocean');
       const signZ = (city.waterSide === 'south') ? 1 : -1;
-      // Compute furthest city street Z on the water side so water NEVER floods city streets!
-      let maxRoadExtent = 290;
-      rawNodes.forEach((nd) => {
-        const projZ = nd.z * signZ;
-        if (projZ > maxRoadExtent && projZ < 490) maxRoadExtent = projZ;
-      });
-      const shoreEdgeZ = signZ * (maxRoadExtent + 42); // Wide 42m dry beachfront clearance beyond roads!
       const waterHalfDepth = 110;
+      const shoreEdgeZ = signZ * waterShoreDepth(rawNodes, rawEdges, signZ, waterHalfDepth);
       const wz = shoreEdgeZ + signZ * waterHalfDepth;
 
       const waterMat = createRealisticWaterShaderMaterial(isOcean);
@@ -2022,6 +2042,9 @@
         parentGroup.add(pier);
       });
 
+      // Boats sail to and fro on their own side of the bridge; the deck sits at the waterline, so a
+      // boat that crossed it would seem to drive over the road.
+      const bridgeX = 18, BRIDGE_CLEAR = 34;
       for (let b = 0; b < 7; b++) {
         const isFerry = (b % 3 === 0);
         const boat = KenneyKayKitFactory.makeWatercraft(isFerry, b);
@@ -2031,10 +2054,11 @@
         boat.position.set(bx, -0.02, bz);
         boat.rotation.y = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
         parentGroup.add(boat);
-        world.watercraft.push({ mesh: boat, baseZ: bz, dir, speed: isFerry ? 6.5 : 4.4, phase: b * 1.15, isFerry });
+        const west = bx < bridgeX;
+        world.watercraft.push({ mesh: boat, baseZ: bz, dir, speed: isFerry ? 6.5 : 4.4, phase: b * 1.15, isFerry,
+          minX: west ? -620 : bridgeX + BRIDGE_CLEAR, maxX: west ? bridgeX - BRIDGE_CLEAR : 620 });
       }
 
-      const bridgeX = 18;
       const nearShoreZ = shoreEdgeZ - signZ * 16;
       const farShoreZ = wz + signZ * (waterHalfDepth + 22);
       const bridgeSpan = Math.abs(farShoreZ - nearShoreZ);

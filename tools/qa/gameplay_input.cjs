@@ -4392,3 +4392,54 @@ test('Escape and hardware Back leave the mount-pick screen and return cleanly to
     assert.equal(out.hidden, true, 'mountPick overlay is hidden');
   }
 });
+
+test('story subtitles name a speaking character but give narration no name tag', () => {
+  const d = setup();
+  const out = d.run(`(() => {
+    HQVoice.manifest = {};
+    const scene = Object.keys(STORY_SCENES).find(k => STORY_SCENES[k].some(p => p.sp === 'narrator') && STORY_SCENES[k].some(p => p.sp === 'echo'));
+    const list = STORY_SCENES[scene], el = document.createElement('div'), byId = document.getElementById;
+    document.getElementById = id => id === 'storyPlayer' ? el : byId(id);
+    const who = el.querySelector('.sp-who');
+    Story.play(scene, () => {});
+    const look = sp => { Story.idx = list.findIndex(p => p.sp === sp); Story._show(); return { text: who.textContent, hidden: !!who.hidden }; };
+    app.lang = 'ko'; const koNarr = look('narrator'), koEcho = look('echo');
+    app.lang = 'en'; const enNarr = look('narrator'), enEcho = look('echo');
+    TourScope.newRun();
+    return { koNarr, koEcho, enNarr, enEcho };
+  })()`);
+  assert.deepEqual({...out.koNarr}, { text: '', hidden: true });
+  assert.deepEqual({...out.enNarr}, { text: '', hidden: true });
+  assert.deepEqual({...out.koEcho}, { text: '에코', hidden: false });
+  assert.deepEqual({...out.enEcho}, { text: 'ECHO', hidden: false });
+});
+
+test('a city water band covers no street: it moves past roads that reach far out, and leaves a mapped far bank dry', () => {
+  const d = setup();
+  const out = d.run(`(() => {
+    const road = (pts) => { const nodes = pts.map(([x, z], id) => ({ id, x, z })), edges = [];
+      for (let i = 1; i < nodes.length; i++) edges.push({ a: i - 1, b: i }); return { nodes, edges }; };
+    const join = (...rs) => { const nodes = [], edges = [];
+      rs.forEach(r => { const o = nodes.length; r.nodes.forEach(n => nodes.push({ ...n, id: n.id + o })); r.edges.forEach(e => edges.push({ a: e.a + o, b: e.b + o })); });
+      return { nodes, edges }; };
+    const clear = (w, sign, shore) => w.edges.every(e => {
+      const za = w.nodes[e.a].z * sign, zb = w.nodes[e.b].z * sign;
+      return Math.max(za, zb) <= shore - 42 || Math.min(za, zb) >= shore + 220 + 22; });
+    const seoul = join(road([[0, -300], [0, 0], [40, 480], [50, 690], [47, 880]]), road([[-200, 580], [220, 584]]));
+    const sf = join(road([[0, 300], [0, 0], [10, -400]]), road([[-80, -1000], [90, -980]]));
+    const far = join(road([[0, 0], [0, 300]]), road([[2000, 700], [2100, 700]]));
+    const gg = join(road([[0, 0], [0, -400]]), road([[0, -400], [0, -1100]]));
+    gg.edges[gg.edges.length - 1].isBridge = true;
+    const s1 = waterShoreDepth(seoul.nodes, seoul.edges, 1, 110);
+    const s2 = waterShoreDepth(sf.nodes, sf.edges, -1, 110);
+    const s3 = waterShoreDepth(far.nodes, far.edges, 1, 110);
+    const s4 = waterShoreDepth(gg.nodes, gg.edges, -1, 110);
+    return { s1, c1: clear(seoul, 1, s1), s2, c2: clear(sf, -1, s2), s3, s4 };
+  })()`);
+  assert.equal(out.c1, true, 'no Seoul street lies under the water');
+  assert.ok(out.s1 >= 880 + 42, 'the band sits past the furthest street on the water side');
+  assert.equal(out.c2, true);
+  assert.equal(out.s2, 442, 'a mapped far bank beyond the band does not push the band out');
+  assert.equal(out.s3, 342, 'a road far off to the side, past the band, is not counted');
+  assert.equal(out.s4, 442, 'a mapped bridge may cross the water');
+});

@@ -620,6 +620,7 @@ Tapping a level focuses it, and tapping it again picks it. Arrow keys and Enter 
 - **Grass.** Mowed-lawn bands, soft mottling and fine blades.
 - **Asphalt.** A deep warm grey with fine aggregate and very little sky reflection, so kerbs, lines and karts stand out.
 - **Grade.** Saturation 1.18.
+- **Water band.** Each city has a scenic river or sea strip on its `waterSide`. It is scenery, not mapped water, so `waterShoreDepth` puts its shore past every real street it would cover (42 m of beach between); only a mapped bridge may cross it (the Golden Gate). Before this, the strip started at 490 m whatever the map held, and in 13 of 15 cities it drowned real streets (Seoul's City Hall and Sejong-daero). Boats keep to one side of the generated bridge and turn round before it, since its deck lies at the waterline.
 
 ## City kit (`03m_city_kit.js`, assets/citykit/, Astra task E)
 
