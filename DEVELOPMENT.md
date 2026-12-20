@@ -800,3 +800,29 @@ Every in-play text now takes one of five sizes from `:root`, set in `vmin` so th
 Multiples of a token are allowed where a number must read from afar (the race place, the red last-20-seconds
 clock). Menus, modals, the story player and result screens keep their own sizes. A new in-play text takes a
 token; the test "text over the running game takes its size from the in-play scale" lists the overlays.
+
+## Titan escape (rebuilt 2026-12, `BonusEscape` in `05i_special_stages.js`)
+
+The old escape kept the Titan behind the camera (a rear-view mirror showed it) and threw ice spikes and a
+frost roar. Players could not see what chased them. The rebuild:
+
+- **Camera.** For the stage the chase camera rises and drops back (`BonusEscape.CAM`: 14.5 m back, 8.8 m up,
+  0.46 rad more pitch, 55° field of view), so the car sits in the upper half of the screen and the Titan is
+  in view below it. During a leap it tilts up the road (`leapTilt`) to follow the jump and show the circle.
+  The rear mirror is gone. The escape Titan is smaller than in the final (`scaleMult` 0.5, about 6 m), so
+  the camera looks over it; its target markers are hidden. No traffic.
+- **The chase.** It holds a gap (13 m, closing to 9 m) measured against your speed away from it, so a clean
+  turn is safe; far behind it bounds back (`vFar`); if you stall right in front of it (below `lunge` of your
+  top speed) it goes for you.
+- **The charge.** A roar (0.75 s), then a straight rush along the line it locked onto where you will be,
+  faster than your cruise. Swerve out of the line or dash.
+- **The leap.** It crouches on both legs as it runs, jumps (13 m high, 1.4 s) and lands where you were
+  going. A red circle with a faint column follows you and locks 0.8 s before landing; out from under it
+  you are clear. Then it stands in the road and you drive round it.
+- **A hit** costs a share of the ride's own hearts (four hits; three on the bike, which dodges far better)
+  and throws you forward; the Titan stumbles. Hearts gone, you are caught.
+- **Difficulty.** Tuned with `tools/qa/bonus_sim.py RUNS escape car,bike,hippo,dino casual`, which drives
+  the road grid, swerves from circles and charges and dashes like a casual player. Target: half the
+  attempts caught on a normal tour. Last calibration: car 11 of 20 escaped, hippo 5 of 10, dino 5 of 10,
+  bike 6 of 10. `P.ride` sets how often each ride is attacked. Humans differ from the bot, so expect to
+  retune from real play.

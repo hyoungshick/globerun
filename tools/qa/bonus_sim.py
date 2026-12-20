@@ -76,6 +76,21 @@ async ([which, skill, seed]) => {
       const along = dx * fx + dz * fz, lat = dx * fz - dz * fx;
       if (along > 2 && along < 16 + Math.abs(app.speed) * 0.4 && Math.abs(lat) < 3.0) { avoid = lat > 0 ? 1 : -1; break; }
     }
+    // Escape: a driver who sees the red circle steers out from under it, drives round the Titan
+    // when it stands ahead, and dashes when it roars into a charge (as often as the profile allows).
+    if (which === 'escape' && BonusEscape.b) {
+      const L = BonusEscape.leap, B = BonusEscape.b;
+      const dodge = (x, z, r) => { const dx = x - app.px, dz = z - app.pz, along = dx * fx + dz * fz, lat = dx * fz - dz * fx; return (along > -4 && along < 70 && Math.abs(lat) < r) ? (lat > 0 ? -1 : 1) : 0; };
+      if (L && rnd() < prof.avoid + 0.25) avoid = dodge(L.x1, L.z1, BonusEscape.P.leap.r + 2.5) || avoid;
+      else if (!L) avoid = dodge(B.x, B.z, 6) || avoid;
+      const C = BonusEscape.charge;
+      if (C && app.boostGauge >= 30 && app.boostTimer <= 0 && rnd() < prof.boost * 0.08) PhysicsArena.activateDashSurge();
+      else if (C && C.t > BonusEscape.P.charge.warn * 0.5 && rnd() < prof.avoid) {
+        // swerve out of its line: steer to the side of the road away from the Titan's heading
+        const lat = (app.px - B.x) * Math.cos(B.yaw) - (app.pz - B.z) * Math.sin(B.yaw);
+        if (Math.abs(lat) < 6) avoid = lat >= 0 ? -1 : 1;
+      }
+    }
     let diff = Math.atan2(tx - app.px, tz - app.pz) - app.heading;
     while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
     react -= 1 / 60;
@@ -88,7 +103,7 @@ async ([which, skill, seed]) => {
   }
   const res = { won: !!app.lastRunWon, time: +(frames / 60).toFixed(1), hearts: app.hearts, maxHearts: app.maxHearts, mode: app.mode };
   if (which === 'rings') Object.assign(res, { got: RingRush.got, goal: RingRush.goal, total: RingRush.total });
-  else Object.assign(res, { hits: BonusRunner.hits, minGap: Math.round(minGap), avgGap: Math.round(gapSum / Math.max(1, gapN)), near40: +(near40 / Math.max(1, gapN)).toFixed(2), gapLog: gapLog.join(' ') });
+  else Object.assign(res, { hitsBy: BonusEscape.hitsBy, hits: BonusRunner.hits, minGap: Math.round(minGap), avgGap: Math.round(gapSum / Math.max(1, gapN)), near40: +(near40 / Math.max(1, gapN)).toFixed(2), gapLog: gapLog.join(' ') });
   res.perks = SpecialStages.perks();
   return res;
 }

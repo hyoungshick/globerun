@@ -3508,16 +3508,19 @@ for(const kind of ['barrage','throw','tailwall','web']) for(const end of ['expir
 }
 
 for(const end of ['expire','cleanup']) {
-  test('escape spike, roar and ice GPU resources: '+end,()=>{
+  // The escape's attack meshes are the leap's landing circle, shadow and beam (the spikes and frost
+  // roar were removed with the 2026-12 rebuild); each is released at landing and at cleanup.
+  test('escape leap circle, shadow and beam GPU resources: '+end,()=>{
     const d=attackResources();
     d.run(`
-      BonusEscape.b=attackBoss; BonusEscape.spikeCd=BonusEscape.roarCd=100;
-      BonusEscape._castSpikes(false); BonusEscape._castRoar();
-      BonusEscape._updateAttacks(2,100,4);
-      watchAttack(BonusEscape.spikes.flatMap(h=>[h.ring,h.ice]).concat(BonusEscape.roars.map(h=>h.mesh)));
-      if('${end}'==='expire') BonusEscape._updateAttacks(4,100,4);
+      BonusEscape.b=attackBoss; attackBoss.life=null; app.heading=0; app.px=0; app.pz=0; app.speed=20;
+      BonusEscape._landingSpot=()=>({x:0,z:60}); BonusEscape._hit=silent;
+      BonusEscape._startLeap();
+      watchAttack([BonusEscape.leap.mark,BonusEscape.leap.shadow,BonusEscape.leap.beam]);
+      if('${end}'==='expire'){BonusEscape._updateLeap(1);BonusEscape._updateLeap(2);}
       else BonusEscape.cleanup();
     `);
+    assert.equal(d.run('BonusEscape.leap'),null);
     assert.equal(d.run('cityWorldGroup.children.length'),0);
     assert.deepEqual([...d.run('unreleasedAttack()')],[]);
   });
@@ -4547,4 +4550,81 @@ test('text over the running game takes its size from the in-play scale, sized by
       assert.ok(fs && /var\(--play-/.test(fs), sel + ' uses the in-play scale, not ' + fs);
     }
   }
+});
+
+// ---- Titan escape (2026-12 rebuild): the leap lands on you unless you get out from under it,
+// a hit costs a share of the ride's own hearts without ending the run, the camera rises behind
+// the car to show the Titan, and a charge rushes along one locked line.
+function escapeFixture(mount) {
+  const d = attackResources();
+  d.run(`
+    Object.assign(app, { mountId: '${mount || 'car'}', phase: 'bonus', px: 0, pz: 0, py: 0, heading: 0, speed: 20, invulnTimer: 0, superDashTimer: 0, hyperWarpTimer: 0, timeLeft: 30, stageMaxSec: 34 });
+    app.maxHearts = MOUNTS[app.mountId].maxHearts; app.hearts = app.maxHearts;
+    FXPool.spawnShockwave = FXPool.addFloatingText = ComicHit.show = silent;
+    PhysicsArena.camTrauma = 0;
+    BonusEscape.b = attackBoss; attackBoss.life = null; attackBoss.x = 0; attackBoss.z = -12;
+    BonusEscape.hitsBy = {}; BonusEscape.hitCd = 0; BonusEscape.press = 1; BonusEscape._first = {};
+    BonusRunner.hits = 0;
+  `);
+  return d;
+}
+const leapTo = (d, sidestep) => d.run(`(() => {
+  BonusEscape._startLeap();
+  const L = BonusEscape.leap;
+  for (let i = 0; i < 400 && BonusEscape.leap; i++) {
+    // drive on at 20 a second; sidestep (if asked) once the circle has locked
+    app.pz += 20 * 0.01;
+    if (${sidestep} && BonusEscape.leap && BonusEscape.leap.locked) app.px = Math.min(app.px + 0.4, 14);
+    BonusEscape._updateLeap(0.01);
+  }
+  return { hits: BonusRunner.hits, hearts: app.hearts, by: JSON.stringify(BonusEscape.hitsBy), landed: !BonusEscape.leap, land: [attackBoss.x, attackBoss.z].map(Math.round) };
+})()`);
+
+test('the escape leap lands where you were going: under the circle it hits, out from under it you are clear', () => {
+  const stay = leapTo(escapeFixture(), false);
+  assert.equal(stay.landed, true);
+  assert.equal(stay.hits, 1, 'holding your line, the Titan comes down on you');
+  assert.equal(stay.by, '{"leap":1}');
+  const dodge = leapTo(escapeFixture(), true);
+  assert.equal(dodge.hits, 0, 'steering out after the circle locks gets you clear');
+});
+
+test('an escape hit costs a share of the ride\'s own hearts and does not end the run', () => {
+  for (const [mount, hearts, n] of [['car', 4, 4], ['hippo', 5, 4], ['bike', 3, 3]]) {
+    const d = escapeFixture(mount);
+    const out = d.run(`(() => { BonusEscape._hit(1, 'body'); return { hearts: app.hearts, mode: app.mode, hits: BonusRunner.hits }; })()`);
+    assert.equal(out.hearts, hearts - hearts / n, mount + ': one hit of ' + n);
+    assert.equal(out.mode, 'driving', mount + ': a hit is not the end');
+    assert.equal(out.hits, 1);
+  }
+});
+
+test('the escape camera rises behind the car for the stage and looks up the road during a leap', () => {
+  const d = escapeFixture();
+  const out = d.run(`(() => {
+    const off = BonusEscape.camView();
+    BonusRunner.active = BonusEscape;
+    const on = BonusEscape.camView(), tilt0 = BonusEscape.camTilt();
+    BonusEscape._startLeap(); const tilt1 = BonusEscape.camTilt();
+    BonusEscape.cleanup(); const after = BonusEscape.camView();
+    BonusRunner.active = null;
+    return { off, on, tilt0, tilt1, after };
+  })()`);
+  assert.deepEqual({ ...out }, { off: 0, on: 1, tilt0: 0, tilt1: 1, after: 0 });
+  assert.ok(/escView \* BonusEscape\.CAM\.back/.test(script) && /escView \* BonusEscape\.CAM\.up/.test(script), 'the chase camera reads the escape view');
+});
+
+test('an escape charge rushes along the line it locked, so stepping aside works', () => {
+  const d = escapeFixture();
+  const out = d.run(`(() => {
+    BonusEscape._startCharge();
+    const P = BonusEscape.P.charge;
+    BonusEscape._updateCharge(P.warn + 0.01);
+    const yaw = BonusEscape.charge.yaw;
+    app.px = 12;   // you swerve: it does not follow
+    return { locked: yaw != null, yaw, still: BonusEscape.charge.yaw === yaw };
+  })()`);
+  assert.equal(out.locked, true);
+  assert.equal(out.still, true);
+  assert.ok(/if \(charging && this\.charge && this\.charge\.yaw != null\) \{ b\.yaw = this\.charge\.yaw/.test(script), 'the chase step holds the charge line');
 });

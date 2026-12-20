@@ -217,7 +217,6 @@
       ['WaterAlert', () => WaterAlert.reset()],
       ['WaterSplashFX', () => WaterSplashFX.clear()],
       ['WaterRescue', () => WaterRescue.reset()],
-      ['RearMirror', () => RearMirror.hide()],
       ['CityEvents', () => CityEvents.reset()],
       ['FinalDuel', () => FinalDuel.cleanup && FinalDuel.cleanup()],
       ['Celebration', () => Celebration.stop()]
@@ -1626,7 +1625,6 @@
         if (!(typeof RunEnd === 'undefined' || RunEnd.settle('loss'))) return;
         // Caught by the Titan: the same slow-motion wreck as any other stage, then the retry poster.
         const en = app.lang === 'en';
-        if (typeof RearMirror !== 'undefined') RearMirror.hide();
         BonusRunner._hud(false);
         TimeUpFX.start(() => { if (BonusRunner.active) BonusRunner.finish(false); }, 'ko',
           en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나요!');
@@ -2833,7 +2831,8 @@
         // Pop-in with overshoot, settle, then drift up and fade.
         const pop = p < 0.12 ? (0.35 + (p / 0.12) * 0.95) : (p < 0.22 ? 1.3 - ((p - 0.12) / 0.1) * 0.3 : 1.0);
         ctx.globalAlpha = Math.min(1, ft.life * 2.4);
-        ctx.translate(cw.width * 0.5 + ft.offX * 0.5, cw.height * 0.30 - p * 30);
+        // In a bonus stage its counter pill sits under the clock, so the line goes a little lower.
+        ctx.translate(cw.width * 0.5 + ft.offX * 0.5, cw.height * (document.body.classList.contains('phase-bonus') ? 0.37 : 0.30) - p * 30);
         ctx.scale(pop, pop);
         ctx.rotate((ft.offX || 0) * 0.0012);
         // Drawn once into its own small canvas, then stamped: outlined text (emoji above all) is
@@ -2949,13 +2948,13 @@
       }
 
       // Titan escape: the chaser as a big pulsing marker (pinned to the rim when far) and the
-      // ice-spike warning circles on the ground.
+      // red circle where a leap will land.
       if (typeof BonusEscape !== 'undefined' && BonusRunner.active === BonusEscape && BonusEscape.b) {
-        BonusEscape.spikes.forEach((k) => {
-          if (k.ice) return;
+        const lp = BonusEscape.leap;
+        if (lp && lp.mark) {
           ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc((k.x - app.px) * scale, (k.z - app.pz) * scale, k.r * scale + 2, 0, Math.PI * 2); ctx.stroke();
-        });
+          ctx.beginPath(); ctx.arc((lp.x1 - app.px) * scale, (lp.z1 - app.pz) * scale, BonusEscape.P.leap.r * scale + 2, 0, Math.PI * 2); ctx.stroke();
+        }
         const tb = BonusEscape.b;
         let tx = (tb.x - app.px) * scale, tz = (tb.z - app.pz) * scale;
         let td = Math.hypot(tx, tz);
@@ -3251,7 +3250,6 @@
       InstanceMirror.update(camera);
       PerfHUD.beginRender();
       RenderFX.render(dt);
-      if (RearMirror.on) RearMirror.render();
       PerfHUD.endRender();
       if (moved) {
         camera.position.copy(_camSave.p); camera.quaternion.copy(_camSave.q);
@@ -4645,7 +4643,8 @@
         camera.lookAt(camera.position.x + Math.sin(app.heading) * 32, camera.position.y - 0.25, camera.position.z + Math.cos(app.heading) * 32);
       } else {
         const boostFovAdd = (isHyperWarp || app.superDashTimer > 0) ? 28 : (app.boostTimer > 0 ? 9 : 0);
-        const targetFov = Math.min(114, 63 + speedNorm * 24 + boostFovAdd + PhysicsArena.camFovKick);
+        const escFov = (typeof BonusEscape !== 'undefined' && BonusEscape.camView && BonusEscape.camView()) ? BonusEscape.CAM.fov + boostFovAdd * 0.3 + PhysicsArena.camFovKick : 0;
+        const targetFov = escFov || Math.min(114, 63 + speedNorm * 24 + boostFovAdd + PhysicsArena.camFovKick);
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10.0);
         camera.updateProjectionMatrix();
         // The chase camera sits higher and looks down the road, so the car is in the lower third
@@ -4653,7 +4652,12 @@
         // Final duel: the Titan stands 20 m tall, so near it the camera drops back and tips up.
         app._duelLift = (app._duelLift || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camLift() : 0) - (app._duelLift || 0)) * Math.min(1, dt * 3);
         const duelLift = app._duelLift;
-        const dist = mount.camDist + 0.15 - speedNorm * 0.62 + (isSuperDash ? 0.55 : 0) + duelLift * 3.6;
+        // Titan escape: the camera rises behind the car so the Titan chasing you is in view below
+        // it; the car sits higher on the screen and the road ahead above it.
+        app._escView = (app._escView || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camView) ? BonusEscape.camView() : 0) - (app._escView || 0)) * Math.min(1, dt * 2.5);
+        const escView = app._escView;
+        app._escTilt = (app._escTilt || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camTilt) ? BonusEscape.camTilt() : 0) - (app._escTilt || 0)) * Math.min(1, dt * 3);
+        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + escView * BonusEscape.CAM.back;
         // Car: the camera's yaw trails the car's heading, so a turn shows the car rotating on
         // screen first and the world follows smoothly, instead of the whole view snapping.
         let cy = app.heading;
@@ -4667,7 +4671,7 @@
         const swingZ = -Math.sin(cy) * PhysicsArena.camSwingX;
         const tx = app.px - Math.sin(cy) * dist + swingX;
         const tz = app.pz - Math.cos(cy) * dist + swingZ;
-        const camH = mount.camHeight + 1.15;
+        const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up;
         const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
         camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 14) + shakeX;
         camera.position.z += (tz - camera.position.z) * Math.min(1, dt * 14);
@@ -4677,7 +4681,7 @@
         const LOOK_AHEAD = 15;
         let lead = app.heading - cy; lead = Math.atan2(Math.sin(lead), Math.cos(lead));
         const ly = cy + lead * 0.75 + Math.max(-0.16, Math.min(0.16, (app.yawVel || 0) * 0.09));
-        const pitch = 0.2 - speedNorm * 0.025 - duelLift * 0.31;   // about 11.5 degrees down on the road
+        const pitch = 0.2 - speedNorm * 0.025 - duelLift * 0.31 + escView * (BonusEscape.CAM.pitch - app._escTilt * BonusEscape.CAM.leapTilt);   // about 11.5 degrees down on the road
         camera.lookAt(app.px + Math.sin(ly) * LOOK_AHEAD - swingX * 0.4, effectiveVisualY + camH - Math.tan(pitch) * (dist + LOOK_AHEAD), app.pz + Math.cos(ly) * LOOK_AHEAD - swingZ * 0.4);
       }
 
