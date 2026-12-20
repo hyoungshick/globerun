@@ -22671,11 +22671,20 @@
     // practise first. Practice goes on into the tour when it is done (TrainingRun.fromStart);
     // starting right away leaves the lesson to the first free ride (CoachTutorial).
     // =========================================================================
+    // The player's own "start over" (pause menu) brings the offer and the free-ride lesson back,
+    // even for someone who trained before (again()).
     const PracticeOffer = {
       KEY: 'globerun_practice_offer_v1',
       due() {
-        if (window.__qaSkipFlow || TrainingRun.done() || countClearedWorldRegions() > 0) return false;
-        try { return localStorage.getItem(this.KEY) !== '1'; } catch (e) { return false; }
+        if (window.__qaSkipFlow || countClearedWorldRegions() > 0) return false;
+        let v = null;
+        try { v = localStorage.getItem(this.KEY); } catch (e) { return false; }
+        if (v === 'again') return true;
+        return v !== '1' && !TrainingRun.done();
+      },
+      // Start over from the pause menu: guide the new tour like a first one.
+      again() {
+        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); } catch (e) {}
       },
       ask() {
         const en = app.lang === 'en';
@@ -34057,13 +34066,15 @@
             const en = app.lang === 'en';
             askConfirm({
               title: en ? 'Start over?' : '처음부터 다시 할까요?',
-              body: en ? 'Your conquered cities, stars, parts and story progress will be erased. Trophies and best times stay.'
-                       : '정복한 도시와 별, 부품, 스토리 진행이 모두 지워져요. 업적과 최고 기록은 남아요.',
+              body: en ? 'Your conquered cities, stars, parts and story progress will be erased. Trophies and best times stay. The controls guide will be shown again.'
+                       : '정복한 도시와 별, 부품, 스토리 진행이 모두 지워져요. 업적과 최고 기록은 남고, 조작 안내는 처음처럼 다시 나와요.',
               yes: en ? 'START OVER' : '처음부터 다시', no: en ? 'CANCEL' : '취소',
             }, () => {
               // The prompt only applies to the tour open when the player requested a reset.
               if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
               resetProgressForNewGame();
+              // Starting over by hand: the practice offer and the first free ride's lesson come back.
+              if (typeof PracticeOffer !== 'undefined') PracticeOffer.again();
               TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
               TourScope.later(() => location.reload(), 1200, 'page');
             });

@@ -5014,13 +5014,15 @@
             const en = app.lang === 'en';
             askConfirm({
               title: en ? 'Start over?' : '처음부터 다시 할까요?',
-              body: en ? 'Your conquered cities, stars, parts and story progress will be erased. Trophies and best times stay.'
-                       : '정복한 도시와 별, 부품, 스토리 진행이 모두 지워져요. 업적과 최고 기록은 남아요.',
+              body: en ? 'Your conquered cities, stars, parts and story progress will be erased. Trophies and best times stay. The controls guide will be shown again.'
+                       : '정복한 도시와 별, 부품, 스토리 진행이 모두 지워져요. 업적과 최고 기록은 남고, 조작 안내는 처음처럼 다시 나와요.',
               yes: en ? 'START OVER' : '처음부터 다시', no: en ? 'CANCEL' : '취소',
             }, () => {
               // The prompt only applies to the tour open when the player requested a reset.
               if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
               resetProgressForNewGame();
+              // Starting over by hand: the practice offer and the first free ride's lesson come back.
+              if (typeof PracticeOffer !== 'undefined') PracticeOffer.again();
               TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
               TourScope.later(() => location.reload(), 1200, 'page');
             });

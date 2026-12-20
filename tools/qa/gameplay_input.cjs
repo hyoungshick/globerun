@@ -989,6 +989,25 @@ test('the lesson comes only once', () => {
   assert.equal(d.app.warned, 1);
 });
 
+test('starting over from the pause menu brings back the practice offer and the lesson, even after training', async () => {
+  const d = newPlayerLobby("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); localStorage.setItem('globerun_practice_offer_v1','1')");
+  assert.equal(d.run('PracticeOffer.due()'), false);
+  d.run('PracticeOffer.again()');
+  assert.equal(d.run('PracticeOffer.due()'), true);
+  assert.equal(d.run('CoachTutorial.shouldRun()'), true);
+  await d.run('TrainingRun.launchFromLobby()');
+  assert.ok(!d.get('modeModal').classList.contains('hidden'));
+  d.window.fire('keydown', {code:'ArrowDown', key:'ArrowDown'});
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});
+  assert.equal(d.run('PracticeOffer.due()'), false, 'asked once per start-over');
+  assert.equal(d.run('FreezeCine.active'), true);
+});
+
+test('the pause menu start-over re-arms the guide', () => {
+  const s = section("ng.addEventListener('click'", "{ const qb = document.getElementById('optQuitBtn')");
+  assert.match(s, /resetProgressForNewGame\(\);\s*\/\/[^\n]*\n\s*if \(typeof PracticeOffer !== 'undefined'\) PracticeOffer\.again\(\);/);
+});
+
 test('the controls card opens inside the pause menu, and Back returns to the menu first', () => {
   const d = setup();
   d.run("app.mode = 'driving'; app.paused = false");

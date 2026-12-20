@@ -143,11 +143,20 @@
     // practise first. Practice goes on into the tour when it is done (TrainingRun.fromStart);
     // starting right away leaves the lesson to the first free ride (CoachTutorial).
     // =========================================================================
+    // The player's own "start over" (pause menu) brings the offer and the free-ride lesson back,
+    // even for someone who trained before (again()).
     const PracticeOffer = {
       KEY: 'globerun_practice_offer_v1',
       due() {
-        if (window.__qaSkipFlow || TrainingRun.done() || countClearedWorldRegions() > 0) return false;
-        try { return localStorage.getItem(this.KEY) !== '1'; } catch (e) { return false; }
+        if (window.__qaSkipFlow || countClearedWorldRegions() > 0) return false;
+        let v = null;
+        try { v = localStorage.getItem(this.KEY); } catch (e) { return false; }
+        if (v === 'again') return true;
+        return v !== '1' && !TrainingRun.done();
+      },
+      // Start over from the pause menu: guide the new tour like a first one.
+      again() {
+        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); } catch (e) {}
       },
       ask() {
         const en = app.lang === 'en';
