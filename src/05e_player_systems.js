@@ -642,17 +642,19 @@
     };
 
     // -------------------------------------------------------------------------
-    // First-run coach: the first city's free ride (no monster, no damage, clock held) is the lesson.
-    // Each step waits for the player to do the move, with a gentle time-out so no one is stuck, and
-    // the free ride does not end until the lesson does (StageFlow asks holdsCruise). The dash and the
-    // roll are shown in slow motion. Once finished or skipped it never comes back; the controls card
-    // in the pause menu (ControlsHelp) and the lobby training are there for a refresher.
+    // First-run coach: the first city's free ride (no monster, no damage, clock held) is longer and
+    // suggests the moves one at a time in a light bubble: steer, jump, dash, roll. Each suggestion
+    // moves on when the move is done, or by itself after a few seconds, so the ride keeps flowing;
+    // the monster does not come before the last one (StageFlow asks holdsCruise). What to do with the
+    // monster is told when it appears (ChaseBrief). Once finished or skipped the lesson does not come
+    // back unless the player starts over (PracticeOffer.again); the controls card in the pause menu
+    // (ControlsHelp) and the lobby training are there for a refresher.
     // -------------------------------------------------------------------------
     const CoachTutorial = {
       KEY: 'globerun_coach_v1',
-      STEPS: ['steer', 'jump', 'dash', 'dodge', 'ram'],
-      // How long a step waits before moving on by itself (s). The last one is a closing line.
-      WAIT: { steer: 14, jump: 15, dash: 16, dodge: 16, ram: 5 },
+      STEPS: ['steer', 'jump', 'dash', 'dodge', 'ready'],
+      // How long a suggestion stays before moving on by itself (s). The last one is a closing line.
+      WAIT: { steer: 8, jump: 9, dash: 10, dodge: 10, ready: 3.5 },
       active: false, step: -1, t: 0, scale: 1,
       // State of the current step only; a fresh object for every step (see _enter).
       lesson: null,
@@ -670,10 +672,8 @@
         const teach = !!(c && !c.isTutorial && !c.isBonus && !c.isFinal && !app.cityDrive) && this.shouldRun();
         this.active = teach;
         this.step = -1; this.t = 0; this.scale = 1; this.lesson = null;
-        if (teach) {
-          HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 });
-          this._enter(0);
-        } else this._render();
+        if (teach) this._enter(0);
+        else this._render();
       },
 
       finish() {
@@ -722,7 +722,7 @@
         // The dash and the roll spend the gauge; give enough for a few tries.
         if (n === 'dash') app.boostGauge = Math.max(app.boostGauge || 0, 60);
         if (n === 'dodge') app.boostGauge = Math.max(app.boostGauge || 0, 45);
-        const voice = { dash: 'hint_dash', dodge: 'tut_dodge', ram: 'hint_ram' }[n];
+        const voice = { dash: 'hint_dash', dodge: 'tut_dodge' }[n];
         if (voice && i > 0) TourScope.later(() => { if (this.active && this.name() === n) HQVoice.say(voice, { prio: 1, cd: 0, maxDelay: 2500 }); }, 700, 'run');
         this._render();
       },
@@ -732,7 +732,7 @@
         const L = this.lesson;
         L.ok = true; L.praised = true; L.okT = 0; this.scale = 1;
         SoundStudio.playUiConfirmSweep();
-        if (this.name() !== 'ram') {
+        if (this.name() !== 'ready') {
           HQVoice.say('tut_nice', { prio: 1, cd: 0, maxDelay: 1500 });
           FXPool.addFloatingText(app.lang === 'en' ? '👍 NICE!' : '👍 잘했어요!', '#86efac');
         }
@@ -760,9 +760,9 @@
           case 'dodge': return { badge: touch ? '◀◀ / ▶▶' : '←← / →→', msg: touch
             ? (en ? 'Tap ◀ or ▶ twice, fast, to ROLL aside. It dodges monster attacks.' : '◀ 나 ▶ 버튼 한쪽을 빠르게 두 번 톡톡! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.')
             : (en ? 'Tap ← or → twice, fast, to ROLL aside. It dodges monster attacks.' : '← 나 → 키 한쪽을 빠르게 두 번! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.') };
-          case 'ram': return { badge: '💥', msg: en
-            ? 'All set! When the monster shows up, crash right into it. The faster you hit, the more it hurts.'
-            : '준비 끝! 몬스터가 나타나면 그대로 들이받아요. 빠르게 부딪힐수록 더 세게 때려요.' };
+          case 'ready': return { badge: '👍', msg: en
+            ? 'Nice! Keep riding for a bit. A monster is about to show up.'
+            : '좋아요! 조금 더 달려 보세요. 곧 몬스터가 나타나요.' };
           default: return null;
         }
       },
@@ -788,11 +788,11 @@
         } else if (n === 'dodge') {
           this.scale = this.t > 1.0 ? 0.5 : 1;
           if (app.boostGauge < 10) app.boostGauge = 45;
-        } else if (n === 'ram') {
+        } else if (n === 'ready') {
           this.scale = 1;
         }
         if (this.lesson === L && !L.ok && this.t > this.WAIT[n]) {
-          if (n === 'ram') this._enter(this.step + 1);
+          if (n === 'ready') this._enter(this.step + 1);
           else { L.ok = true; L.okT = 0; this.scale = 1; }   // move on quietly; no praise for a time-out
         }
         this._render();
@@ -808,11 +808,10 @@
           el.classList.toggle('hidden', !on);
           if (on) {
             const tx = this.text();
-            const praised = !!(L && L.praised && n !== 'ram');
+            const praised = !!(L && L.praised && n !== 'ready');
             el.classList.toggle('coach-done', praised);
             el.querySelector('[data-coach-badge]').textContent = praised ? '✔' : tx.badge;
             el.querySelector('[data-coach-msg]').textContent = tx.msg;
-            el.querySelector('[data-coach-step]').textContent = `${this.step + 1} / ${this.STEPS.length}`;
             const sk = el.querySelector('#coachSkipBtn');
             if (sk) sk.textContent = app.lang === 'en' ? 'SKIP' : '건너뛰기';
           }

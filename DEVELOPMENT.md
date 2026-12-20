@@ -33,7 +33,7 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 | `05b_render_fx_and_feel.js` | 774줄 | - | `RenderFX`, `SparkFX`, `FeelFX`, `GRADE_SHADER`, `createProceduralSkyMaterial` | HDR 후처리 파이프라인(MSAA, 선택적 블룸, 그레이딩 패스), 환경맵 IBL, 절차적 하늘, 적응형 품질 단계, GPU 스파크, 타격감 이벤트 처리(카메라 롤 셰이크, 반동, FOV 펀치, 보스 피격 섬광, 월드 데미지 숫자, 햅틱) |
 | `05c_traffic_and_difficulty.js` | 369줄 | - | `StageDifficulty`, `TrafficDirector`, `CityTraffic`, `CITY_TRAFFIC_MIX` | 클리어 수에 따른 난이도 곡선(차량 수, 보스 HP·속도·무기 주기, 양보 확률), 다차선 교통과 양보·회피, 시야 밖 재배치, 도시별 교통 수단(스쿠터, 블랙캡, 낙타, 소 등) |
 | `05d_boss_life.js` | 501줄 | - | `BossLife`, `BOSS_PERSONA`, `getBossPersona` | 보스 서스펜션·조향·보행 애니메이션, 눈과 눈썹, 도시별 시그니처 기술(도약, 지그재그, 등껍질, 옆치기, 순간이동, 돌풍), 부품 파손과 엔진 정지 |
-| `05e_player_systems.js` | 328줄 | - | `MountSkills`, `MOUNT_SKILLS`, `PlayerCondition`, `CoachTutorial` | 탈것별 액티브 스킬(게이지 가득일 때 대시), 하트 손실에 따른 고장 단계(연기, 조향 쏠림, 출력 끊김), 첫 도시 자유 주행의 조작 레슨(`CoachTutorial`: 방향, 점프, 대시, 구르기를 하나씩, 끝날 때까지 몬스터 대기) |
+| `05e_player_systems.js` | 328줄 | - | `MountSkills`, `MOUNT_SKILLS`, `PlayerCondition`, `CoachTutorial` | 탈것별 액티브 스킬(게이지 가득일 때 대시), 하트 손실에 따른 고장 단계(연기, 조향 쏠림, 출력 끊김), 첫 도시 자유 주행의 조작 안내(`CoachTutorial`: 24초로 늘린 자유 주행에서 방향, 점프, 대시, 구르기를 하나씩 권함) |
 | `05g_flow_voice_tension.js` | - | - | `HQVoice`, `TensionFX`, `StageFlow`, `ChaseCallouts`, `ResultBrief`, `AutoAdvance`, `TitleIntro`, `TrainingRun` | 타이틀 인트로, 도시 도착 자유 주행 → WARNING → 행패 컷신 → 3-2-1 카운트다운, 본부 무전 음성, 심장박동 긴장 연출, 결과 브리핑, 훈련장(통영 거북선 몬스터 표적) |
 | `05h_cloud_save.js` | - | - | `CloudSave` | Firebase 구글 로그인과 Firestore 동기화(설정은 `firebase-config.js`, 가이드는 `docs/FIREBASE_SETUP.md`) |
 | `05f_live_atmosphere_and_transit.js` | 333줄 | - | `LiveAtmosphere`, `StageTransit` | 도시 현지 시각·날씨 반영(창문 조명, 가로등 빛웅덩이, 전조등, 뇌우 번개, LIVE 알약), 클리어 후 지구본 비행기 이동과 다음 도시 백그라운드 로딩 |
@@ -57,10 +57,10 @@ flowchart TD
     Title["TitleIntro (HERSOFT 로고 -> GLOBE RUN 타이틀 -> 탭)"] --> Globe
     Globe["globe (3D 지구본 로비 · 도시/탈것 선택)"] -->|"START 클릭: TrainingRun.launchFromLobby() (처음이면 난이도 → 연습 제안 PracticeOffer → 오프닝)"| Diving["diving (우주 -> 대기권 줌인 전환)"]
     Diving -->|"StageFlow.startCity(): 훈련장이면 TrainingRun"| Training["driving + phase=training (훈련장 5단계)"]
-    Diving -->|"StageFlow.startCity()"| Cruise["driving + phase=cruise (10초 자유 주행, 보스 숨김, 피해 없음; 첫 도시는 조작 레슨이 끝날 때까지)"]
+    Diving -->|"StageFlow.startCity()"| Cruise["driving + phase=cruise (10초 자유 주행, 보스 숨김, 피해 없음; 처음이면 24초와 조작 안내)"]
     Cruise -->|"13초 또는 SKIP"| Warn["driving + phase=warning (WARNING 연출, 사이렌, 감속)"]
     Warn -->|"2.6초"| Intro["bossIntro (2막 컷신: 빌런 난동 -> 내 탈것 부르릉)"]
-    Intro -->|"4.35초 경과 또는 클릭/Space"| Count["driving + phase=countdown (3-2-1-GO, 시계/보스 정지)"]
+    Intro -->|"4.35초 경과 또는 클릭/Space"| Count["driving + phase=countdown (3-2-1-GO, 시계/보스 정지; 첫 추격이면 임무 카드 ChaseBrief가 출발을 누를 때까지 대기)"]
     Count -->|"GO"| Driving["driving + phase=chase (실시간 60초 추격전 · 물리/충돌/AI)"]
     Driving -->|"깊은 물 진입 (하마 제외)"| Respawn["respawning (0.48초 도로 위 안전 복귀)"]
     Respawn --> Driving

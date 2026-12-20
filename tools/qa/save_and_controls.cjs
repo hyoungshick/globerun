@@ -2004,7 +2004,7 @@ test('run, tour and page timers end exactly at their own boundaries', async () =
 // (resetProgressForNewGame), or by itself, with the reason. A new module fails here until it is
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
-  const RUN = ['DrivingInput', 'WallUnstick', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'CoachTutorial', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'MountSkills', 'ChaseCallouts',
+  const RUN = ['DrivingInput', 'WallUnstick', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'CoachTutorial', 'ChaseBrief', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'MountSkills', 'ChaseCallouts',
     'WaterAlert', 'WaterSplashFX', 'WaterRescue', 'RearMirror', 'CityEvents', 'FinalDuel', 'Story', 'EndingTour', 'JourneyRecap', 'Ending', 'Celebration'];
   const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine']; // Story's seen map is tour-scoped too.
   const SELF = {

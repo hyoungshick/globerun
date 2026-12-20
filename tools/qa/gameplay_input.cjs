@@ -1008,6 +1008,69 @@ test('the pause menu start-over re-arms the guide', () => {
   assert.match(s, /resetProgressForNewGame\(\);\s*\/\/[^\n]*\n\s*if \(typeof PracticeOffer !== 'undefined'\) PracticeOffer\.again\(\);/);
 });
 
+// The first chase: the countdown waits on the mission card, which is armed by the first START
+// (or a start-over) and shown once.
+function briefCountdown(store) {
+  const d = setup(store);
+  d.run(`
+    HQVoice.say = HQVoice.prefetch = silent; StageFlow.countBeat = silent; StageFlow.startChase = () => { app.started = (app.started || 0) + 1; StageFlow.phase = app.phase = 'chase'; };
+    app.activeCity = GLOBE_CITIES[0]; app.cityDrive = false; app.mode = 'driving'; app.paused = false; app.started = 0;
+    function count(sec) { for (let i = 0; i < sec * 20; i++) StageFlow.update(0.05); }
+  `);
+  return d;
+}
+
+test('answering the practice offer arms the mission card, and the countdown waits on it', () => {
+  const d = briefCountdown();
+  assert.equal(d.run('ChaseBrief.due()'), false, 'not armed for a player who never saw the offer');
+  d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); count(5)');
+  assert.ok(!d.get('chaseBrief').classList.contains('hidden'));
+  assert.equal(d.app.started, 0, 'no countdown while the card is up');
+  assert.equal(d.run('StageFlow.holdsClock()'), true);
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});
+  assert.ok(d.get('chaseBrief').classList.contains('hidden'));
+  d.run('count(3)');
+  assert.equal(d.app.started, 1);
+  assert.equal(d.run('ChaseBrief.due()'), false, 'shown once');
+});
+
+test('a run boundary takes the mission card away without counting it as read', () => {
+  const d = briefCountdown();
+  d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); TourScope.newRun(); StageFlow.abort()');
+  assert.ok(d.get('chaseBrief').classList.contains('hidden'));
+  assert.equal(d.run('ChaseBrief.open'), false);
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});
+  assert.equal(d.app.started, 0, 'a stale card cannot start a countdown');
+  assert.equal(d.run('ChaseBrief.due()'), true, 'the next first chase shows it');
+  assert.equal(d.run('StageFlow.briefHold'), false);
+});
+
+for (const [label, city] of [['bonus stages', 'BONUS_CITY'], ['the final', 'FINAL_CITY'], ['the training ground', 'TUTORIAL_CITY']])
+  test('no mission card in ' + label, () => {
+    const d = briefCountdown();
+    d.run(`ChaseBrief.arm(); app.activeCity = ${city}; StageFlow.beginCountdown(); count(3)`);
+    assert.ok(d.get('chaseBrief').classList.contains('hidden'));
+    assert.equal(d.app.started, 1);
+  });
+
+test('the first free ride with the lesson is longer, and the monster comes a few seconds after it', () => {
+  const d = coachRide();
+  d.run('StageFlow.beginCruise = silent; StageFlow.beginIntro()');
+  assert.equal(d.run('CoachTutorial.active'), true);
+  assert.equal(d.run('StageFlow.cruiseDur'), 24);
+  d.run('CoachTutorial.skip(); StageFlow.t = 0; ride(20)');
+  assert.equal(d.app.warned, 0, 'still the free ride');
+  d.run('ride(5)');
+  assert.equal(d.app.warned, 1);
+});
+
+test('starting over also re-arms the mission card and the chase tips', () => {
+  const d = setup(new Map([['globerun_chase_brief_v1', '1'], ['globerun_hints', '{"ram":1}']]));
+  d.run('app.activeCity = GLOBE_CITIES[0]; PracticeOffer.again()');
+  assert.equal(d.run('ChaseBrief.due()'), true);
+  assert.equal(d.run("localStorage.getItem('globerun_hints')"), null);
+});
+
 test('the controls card opens inside the pause menu, and Back returns to the menu first', () => {
   const d = setup();
   d.run("app.mode = 'driving'; app.paused = false");

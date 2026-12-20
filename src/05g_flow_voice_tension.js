@@ -253,13 +253,14 @@
 
     // ------------------------------------------------------------------------
     const StageFlow = {
-      phase: 'chase', t: 0, boss: null, cruiseDur: 13, countStep: -1, active: false, perfectWindow: 0,
+      phase: 'chase', t: 0, boss: null, cruiseDur: 13, countStep: -1, active: false, perfectWindow: 0, briefHold: false,
       voiceT: {},
 
       // Entry point after the dive animation. QA / sim and the tutorial skip the free drive.
       startCity() {
         if (staleRun()) { abandonStaleRun(); return; }
         this.active = false;
+        this.briefHold = false;
         // City drive (a freed city picked with DRIVE in the lobby): free driving with no monster.
         if (app.cityDriveNext && app.activeCity && app.cityDriveNext === app.activeCity.id) {
           app.cityDriveNext = null;
@@ -310,8 +311,11 @@
         this.beginCruise();
         // The final battle has no free ride: straight to the standoff with the Titan.
         if (app.activeCity && app.activeCity.isFinal) this.beginFinal(false);
-        // The very first free ride teaches the controls and lasts until the lesson is done.
-        else CoachTutorial.begin();
+        // The very first free ride is longer and suggests the controls while riding.
+        else {
+          CoachTutorial.begin();
+          if (CoachTutorial.active) this.cruiseDur = 24;
+        }
       },
 
       // Final battle entry: no cruise, no WARNING, no rampage cut. The duel's own standoff is the
@@ -502,7 +506,12 @@
         this.phase = app.phase = 'countdown';
         this.t = 0; this.countStep = -1;
         app.timeLeft = app.stageMaxSec;
-        this.showCountdown();
+        // The first chase: the countdown waits on the mission card until the player is ready.
+        this.briefHold = false;
+        if (typeof ChaseBrief !== 'undefined' && ChaseBrief.due()) {
+          this.briefHold = true;
+          ChaseBrief.show(() => { this.briefHold = false; this.t = 0; this.showCountdown(); });
+        } else this.showCountdown();
         HQVoice.prefetch(['go']);
       },
 
@@ -574,8 +583,8 @@
           const bar = document.getElementById('cruiseProgress');
           const done = coach ? CoachTutorial.progress() : this.t / this.cruiseDur;
           if (bar) bar.style.width = `${Math.min(100, done * 100).toFixed(1)}%`;
-          // The lesson holds the free ride; afterwards the monster comes a moment later.
-          if (coach) this.t = Math.min(this.t, this.cruiseDur - 1.5);
+          // The lesson holds the free ride; afterwards the monster comes a few seconds later.
+          if (coach) this.t = Math.min(this.t, this.cruiseDur - 3);
           else if (this.t >= this.cruiseDur) this.beginWarning();
         } else if (this.phase === 'warning') {
           this.t += rawDt;
@@ -602,10 +611,11 @@
           if (this.t >= 2.2) this.startRampage();
         } else if (this.phase === 'countdown') {
           if (app.mode !== 'driving') return;
-          this.t += rawDt;
           // Rolling start: keep moving, but hold back until GO.
           const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
           if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, rawDt * 3);
+          if (this.briefHold) return;   // the mission card is up
+          this.t += rawDt;
           const step = Math.floor(this.t / 0.72);
           if (step !== this.countStep) {
             this.countStep = step;
@@ -626,6 +636,7 @@
         // Leaving a stage mid-flow (exit / retry): restore the monster reference.
         if (!world.boss && this.boss) world.boss = this.boss;
         this.active = false;
+        this.briefHold = false;
         this.phase = app.phase = 'chase';
         document.body.classList.remove('phase-cruise');
         ['cruiseBanner', 'warningOverlay', 'countdownOverlay'].forEach((id) => {

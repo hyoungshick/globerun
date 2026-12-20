@@ -79,6 +79,7 @@
         if (!this._seen('dash') && b && d < 45 && app.boostGauge >= 35) return show('dash', en ? 'DASH!' : '대시!', touch ? (en ? '🔴 tap twice and hold' : '🔴 두 번 누르고 꾹') : (en ? 'SPACE twice and hold' : 'SPACE 두 번 누르고 꾹'), '#38bdf8');
         const threat = (world.bossProjectiles || []).some((q) => q.active && Math.hypot(q.x - app.px, q.z - app.pz) < 20) || MonsterKit.hazards.some((h) => h.kind !== 'oil' && Math.hypot(h.x - app.px, h.z - app.pz) < 18);
         if (!this._seen('dodge') && threat) return show('dodge', en ? 'ROLL!' : '굴러서 피하기!', touch ? (en ? '◀◀ or ▶▶ tap twice' : '◀◀ 또는 ▶▶ 두 번 톡') : (en ? '←← or →→' : '←← 또는 →→'), '#a78bfa');
+        if (!this._seen('far') && b && d > 110 && app.elapsedSec > 8) return show('far', en ? 'CATCH UP!' : '따라잡아요!', en ? 'It is getting away. Dash to close in' : '몬스터가 멀어지고 있어요. 대시로 쭉 따라붙어요', '#fb923c');
         if (!this._seen('skill') && app.boostGauge >= 99.5) return show('skill', en ? 'GAUGE MAX!' : '게이지 MAX!', en ? 'Dash now to fire your mount skill' : '지금 대시하면 탈것 기술 발동', '#fde047');
       },
 
@@ -154,9 +155,11 @@
         if (v === 'again') return true;
         return v !== '1' && !TrainingRun.done();
       },
-      // Start over from the pause menu: guide the new tour like a first one.
+      // Start over from the pause menu: guide the new tour like a first one (offer, free-ride lesson,
+      // mission card and the chase tips).
       again() {
-        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); } catch (e) {}
+        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); localStorage.removeItem('globerun_hints'); } catch (e) {}
+        ChaseBrief.arm();
       },
       ask() {
         const en = app.lang === 'en';
@@ -175,6 +178,7 @@
           ]
         }, (id) => {
           try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+          ChaseBrief.arm();   // either way, the first chase starts with the mission card
           if (id === 'practice') { TrainingRun.fromStart = true; TrainingRun.start(); }
           else TrainingRun.launchFromLobby();
         });
@@ -229,5 +233,64 @@
         view.querySelector('[data-ch-tip]').textContent = en ? 'Want to practise? Tap 🎯 Skill Training on the globe screen.' : '연습하고 싶으면 지구본 화면의 🎯 기술 트레이닝을 눌러 보세요.';
         view.querySelector('[data-ch-back]').textContent = en ? '◀ BACK' : '◀ 돌아가기';
         view.scrollTop = 0; panel.scrollTop = 0;
+      }
+    };
+
+    // =========================================================================
+    // First chase: when the monster has made its entrance, a card says what to do (chase it, ram it
+    // down before time runs out) and how to do it well. The countdown waits on it (StageFlow
+    // briefHold). Armed by the first-START practice offer or a start-over, shown once.
+    // =========================================================================
+    const ChaseBrief = {
+      KEY: 'globerun_chase_brief_v1',
+      open: false, _go: null, _keys: null,
+      arm() { try { localStorage.setItem(this.KEY, 'due'); } catch (e) {} },
+      due() {
+        const c = app.activeCity;
+        if (!c || c.isTutorial || c.isBonus || c.isFinal || app.cityDrive) return false;
+        try { return localStorage.getItem(this.KEY) === 'due'; } catch (e) { return false; }
+      },
+      tips() {
+        const en = app.lang === 'en', touch = CoachTutorial.isTouch();
+        return [
+          ['🚀', en ? 'Dash into it: a dash hit hurts far more.' : '대시로 부딪히면 훨씬 세게 들어가요.'],
+          ['🧱', en ? 'Push it into a wall after a hit for extra damage.' : '들이받은 몬스터를 건물 벽 쪽으로 밀어붙이면 크게 다쳐요.'],
+          ['⚠️', touch ? (en ? 'Warning sign? Tap ◀◀ or ▶▶ to roll out of its attack.' : '경고 표시가 뜨면 ◀◀ 나 ▶▶ 로 굴러서 공격을 피해요.')
+            : (en ? 'Warning sign? Tap ←← or →→ to roll out of its attack.' : '경고 표시가 뜨면 ←← 나 →→ 로 굴러서 공격을 피해요.')],
+          ['🌉', en ? 'On a bridge, shove it sideways to knock it off in one go.' : '다리 위에서는 옆으로 세게 밀면 한 번에 떨어뜨릴 수 있어요.']
+        ];
+      },
+      show(onGo) {
+        const el = document.getElementById('chaseBrief');
+        if (!el) { onGo && onGo(); return; }
+        const en = app.lang === 'en';
+        const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+        el.querySelector('[data-cb-title]').textContent = en ? '🎯 Mission: take the monster down!' : '🎯 임무: 몬스터를 격파하라!';
+        el.querySelector('[data-cb-lead]').textContent = en
+          ? 'Chase it in your ride and crash straight into it. Empty its health bar before the clock runs out.'
+          : '탈것으로 몬스터를 쫓아가 그대로 들이받아요. 시간 안에 몬스터 체력을 모두 깎으면 이겨요.';
+        el.querySelector('[data-cb-tips]').innerHTML = this.tips().map(([i, t]) => `<div class="cb-tip"><b>${i}</b><span>${esc(t)}</span></div>`).join('');
+        el.querySelector('[data-cb-go]').textContent = en ? 'GO! ▶' : '출발! ▶';
+        this.open = true; this._go = onGo;
+        el.classList.remove('hidden');
+        if (this._keys) window.removeEventListener('keydown', this._keys);
+        this._keys = Gate.onInput((e) => { if (!app.paused && (e.key === 'Enter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); this.go(); } });
+        window.addEventListener('keydown', this._keys);
+      },
+      // The player is ready: the card is done for good and the countdown runs.
+      go() {
+        if (!this.open) return;
+        try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+        const f = this._go;
+        this.reset();
+        SoundStudio.playUiConfirmSweep();
+        if (f) f();
+      },
+      // Run boundary: the card goes away without counting as read.
+      reset() {
+        this.open = false; this._go = null;
+        if (this._keys) window.removeEventListener('keydown', this._keys);
+        this._keys = null;
+        const el = document.getElementById('chaseBrief'); if (el) el.classList.add('hidden');
       }
     };

@@ -309,6 +309,23 @@
     body.touch-ui.short-h #coachOverlay [data-coach-msg] { font-size: 15px; }
     /* The first free ride waits for the lesson: no skipping ahead to the monster meanwhile. */
     body.coach-on #cruiseSkipBtn { display: none; }
+    /* First chase: what to do with the monster, before the countdown (ChaseBrief). */
+    #chaseBrief { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(5,9,26,0.35), rgba(2,4,14,0.72)); pointer-events: auto; }
+    #chaseBrief.hidden { display: none; }
+    #chaseBrief .cb-card { width: min(640px, 92vw); max-height: 92vh; overflow-y: auto; padding: 18px 22px 18px; border-radius: 22px; animation: lobbyReveal 0.35s ease-out both; }
+    #chaseBrief .cb-title { font-family: 'GR Title', 'Pretendard Variable', sans-serif; font-size: 24px; color: #fde047; text-align: center; }
+    #chaseBrief .cb-lead { margin-top: 6px; font-size: 16px; font-weight: 800; line-height: 1.45; color: #fef3c7; text-align: center; word-break: keep-all; }
+    #chaseBrief .cb-tips { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #chaseBrief .cb-tip { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; background: rgba(0,0,0,0.26); color: #fef3c7; font-size: 14.5px; font-weight: 700; line-height: 1.35; word-break: keep-all; }
+    #chaseBrief .cb-tip b { font-size: 24px; line-height: 1; flex-shrink: 0; }
+    #chaseBrief .cb-go { display: block; width: 100%; margin-top: 14px; padding: 11px 0; border-radius: 14px; font-size: 18px; font-weight: 900; }
+    body.short-h #chaseBrief .cb-card { padding: 12px 16px; }
+    body.short-h #chaseBrief .cb-title { font-size: 20px; }
+    body.short-h #chaseBrief .cb-lead { font-size: 14px; margin-top: 2px; }
+    body.short-h #chaseBrief .cb-tips { margin-top: 8px; gap: 6px; }
+    body.short-h #chaseBrief .cb-tip { padding: 6px 10px; font-size: 13px; }
+    body.short-h #chaseBrief .cb-go { margin-top: 9px; padding: 8px 0; font-size: 16px; }
+    @media (max-width: 520px) { #chaseBrief .cb-tips { grid-template-columns: 1fr; } }
     /* The lesson card sits where the training arrow would; drop the arrow below it. */
     body.coach-on #tpSideArrow { top: 56%; }
     body.touch-ui.short-h #openingSkillCue { display: none !important; }
@@ -1788,13 +1805,18 @@
     <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">←→+SPACE</span></div>
 
     <!-- First-run coach -->
+    <div id="chaseBrief" class="hidden">
+      <div class="cb-card wood-panel">
+        <div class="cb-title" data-cb-title></div>
+        <div class="cb-lead" data-cb-lead></div>
+        <div class="cb-tips" data-cb-tips></div>
+        <button id="chaseBriefGo" type="button" class="luxury-start-btn cb-go" data-cb-go></button>
+      </div>
+    </div>
     <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-3 flex items-center gap-3 shadow-2xl pointer-events-auto">
       <span data-coach-badge class="red-ribbon px-3 py-1.5 rounded-xl font-arcade text-base whitespace-nowrap">SPACE</span>
       <span data-coach-msg class="font-ko-title text-base sm:text-lg leading-snug text-amber-950"></span>
-      <span class="flex flex-col items-center gap-1 shrink-0">
-        <span data-coach-step class="text-xs font-black text-amber-800 whitespace-nowrap"></span>
-        <button id="coachSkipBtn" type="button" class="text-[11px] font-black text-amber-900 underline whitespace-nowrap px-1 py-0.5">SKIP</button>
-      </span>
+      <button id="coachSkipBtn" type="button" class="shrink-0 text-[11px] font-black text-amber-900 underline whitespace-nowrap px-1 py-0.5">SKIP</button>
     </div>
 
     <!-- BOTTOM-LEFT: WOOD & GOLD RIM RADAR -->
@@ -17327,17 +17349,19 @@
     };
 
     // -------------------------------------------------------------------------
-    // First-run coach: the first city's free ride (no monster, no damage, clock held) is the lesson.
-    // Each step waits for the player to do the move, with a gentle time-out so no one is stuck, and
-    // the free ride does not end until the lesson does (StageFlow asks holdsCruise). The dash and the
-    // roll are shown in slow motion. Once finished or skipped it never comes back; the controls card
-    // in the pause menu (ControlsHelp) and the lobby training are there for a refresher.
+    // First-run coach: the first city's free ride (no monster, no damage, clock held) is longer and
+    // suggests the moves one at a time in a light bubble: steer, jump, dash, roll. Each suggestion
+    // moves on when the move is done, or by itself after a few seconds, so the ride keeps flowing;
+    // the monster does not come before the last one (StageFlow asks holdsCruise). What to do with the
+    // monster is told when it appears (ChaseBrief). Once finished or skipped the lesson does not come
+    // back unless the player starts over (PracticeOffer.again); the controls card in the pause menu
+    // (ControlsHelp) and the lobby training are there for a refresher.
     // -------------------------------------------------------------------------
     const CoachTutorial = {
       KEY: 'globerun_coach_v1',
-      STEPS: ['steer', 'jump', 'dash', 'dodge', 'ram'],
-      // How long a step waits before moving on by itself (s). The last one is a closing line.
-      WAIT: { steer: 14, jump: 15, dash: 16, dodge: 16, ram: 5 },
+      STEPS: ['steer', 'jump', 'dash', 'dodge', 'ready'],
+      // How long a suggestion stays before moving on by itself (s). The last one is a closing line.
+      WAIT: { steer: 8, jump: 9, dash: 10, dodge: 10, ready: 3.5 },
       active: false, step: -1, t: 0, scale: 1,
       // State of the current step only; a fresh object for every step (see _enter).
       lesson: null,
@@ -17355,10 +17379,8 @@
         const teach = !!(c && !c.isTutorial && !c.isBonus && !c.isFinal && !app.cityDrive) && this.shouldRun();
         this.active = teach;
         this.step = -1; this.t = 0; this.scale = 1; this.lesson = null;
-        if (teach) {
-          HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 });
-          this._enter(0);
-        } else this._render();
+        if (teach) this._enter(0);
+        else this._render();
       },
 
       finish() {
@@ -17407,7 +17429,7 @@
         // The dash and the roll spend the gauge; give enough for a few tries.
         if (n === 'dash') app.boostGauge = Math.max(app.boostGauge || 0, 60);
         if (n === 'dodge') app.boostGauge = Math.max(app.boostGauge || 0, 45);
-        const voice = { dash: 'hint_dash', dodge: 'tut_dodge', ram: 'hint_ram' }[n];
+        const voice = { dash: 'hint_dash', dodge: 'tut_dodge' }[n];
         if (voice && i > 0) TourScope.later(() => { if (this.active && this.name() === n) HQVoice.say(voice, { prio: 1, cd: 0, maxDelay: 2500 }); }, 700, 'run');
         this._render();
       },
@@ -17417,7 +17439,7 @@
         const L = this.lesson;
         L.ok = true; L.praised = true; L.okT = 0; this.scale = 1;
         SoundStudio.playUiConfirmSweep();
-        if (this.name() !== 'ram') {
+        if (this.name() !== 'ready') {
           HQVoice.say('tut_nice', { prio: 1, cd: 0, maxDelay: 1500 });
           FXPool.addFloatingText(app.lang === 'en' ? '👍 NICE!' : '👍 잘했어요!', '#86efac');
         }
@@ -17445,9 +17467,9 @@
           case 'dodge': return { badge: touch ? '◀◀ / ▶▶' : '←← / →→', msg: touch
             ? (en ? 'Tap ◀ or ▶ twice, fast, to ROLL aside. It dodges monster attacks.' : '◀ 나 ▶ 버튼 한쪽을 빠르게 두 번 톡톡! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.')
             : (en ? 'Tap ← or → twice, fast, to ROLL aside. It dodges monster attacks.' : '← 나 → 키 한쪽을 빠르게 두 번! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.') };
-          case 'ram': return { badge: '💥', msg: en
-            ? 'All set! When the monster shows up, crash right into it. The faster you hit, the more it hurts.'
-            : '준비 끝! 몬스터가 나타나면 그대로 들이받아요. 빠르게 부딪힐수록 더 세게 때려요.' };
+          case 'ready': return { badge: '👍', msg: en
+            ? 'Nice! Keep riding for a bit. A monster is about to show up.'
+            : '좋아요! 조금 더 달려 보세요. 곧 몬스터가 나타나요.' };
           default: return null;
         }
       },
@@ -17473,11 +17495,11 @@
         } else if (n === 'dodge') {
           this.scale = this.t > 1.0 ? 0.5 : 1;
           if (app.boostGauge < 10) app.boostGauge = 45;
-        } else if (n === 'ram') {
+        } else if (n === 'ready') {
           this.scale = 1;
         }
         if (this.lesson === L && !L.ok && this.t > this.WAIT[n]) {
-          if (n === 'ram') this._enter(this.step + 1);
+          if (n === 'ready') this._enter(this.step + 1);
           else { L.ok = true; L.okT = 0; this.scale = 1; }   // move on quietly; no praise for a time-out
         }
         this._render();
@@ -17493,11 +17515,10 @@
           el.classList.toggle('hidden', !on);
           if (on) {
             const tx = this.text();
-            const praised = !!(L && L.praised && n !== 'ram');
+            const praised = !!(L && L.praised && n !== 'ready');
             el.classList.toggle('coach-done', praised);
             el.querySelector('[data-coach-badge]').textContent = praised ? '✔' : tx.badge;
             el.querySelector('[data-coach-msg]').textContent = tx.msg;
-            el.querySelector('[data-coach-step]').textContent = `${this.step + 1} / ${this.STEPS.length}`;
             const sk = el.querySelector('#coachSkipBtn');
             if (sk) sk.textContent = app.lang === 'en' ? 'SKIP' : '건너뛰기';
           }
@@ -18206,13 +18227,14 @@
 
     // ------------------------------------------------------------------------
     const StageFlow = {
-      phase: 'chase', t: 0, boss: null, cruiseDur: 13, countStep: -1, active: false, perfectWindow: 0,
+      phase: 'chase', t: 0, boss: null, cruiseDur: 13, countStep: -1, active: false, perfectWindow: 0, briefHold: false,
       voiceT: {},
 
       // Entry point after the dive animation. QA / sim and the tutorial skip the free drive.
       startCity() {
         if (staleRun()) { abandonStaleRun(); return; }
         this.active = false;
+        this.briefHold = false;
         // City drive (a freed city picked with DRIVE in the lobby): free driving with no monster.
         if (app.cityDriveNext && app.activeCity && app.cityDriveNext === app.activeCity.id) {
           app.cityDriveNext = null;
@@ -18263,8 +18285,11 @@
         this.beginCruise();
         // The final battle has no free ride: straight to the standoff with the Titan.
         if (app.activeCity && app.activeCity.isFinal) this.beginFinal(false);
-        // The very first free ride teaches the controls and lasts until the lesson is done.
-        else CoachTutorial.begin();
+        // The very first free ride is longer and suggests the controls while riding.
+        else {
+          CoachTutorial.begin();
+          if (CoachTutorial.active) this.cruiseDur = 24;
+        }
       },
 
       // Final battle entry: no cruise, no WARNING, no rampage cut. The duel's own standoff is the
@@ -18455,7 +18480,12 @@
         this.phase = app.phase = 'countdown';
         this.t = 0; this.countStep = -1;
         app.timeLeft = app.stageMaxSec;
-        this.showCountdown();
+        // The first chase: the countdown waits on the mission card until the player is ready.
+        this.briefHold = false;
+        if (typeof ChaseBrief !== 'undefined' && ChaseBrief.due()) {
+          this.briefHold = true;
+          ChaseBrief.show(() => { this.briefHold = false; this.t = 0; this.showCountdown(); });
+        } else this.showCountdown();
         HQVoice.prefetch(['go']);
       },
 
@@ -18527,8 +18557,8 @@
           const bar = document.getElementById('cruiseProgress');
           const done = coach ? CoachTutorial.progress() : this.t / this.cruiseDur;
           if (bar) bar.style.width = `${Math.min(100, done * 100).toFixed(1)}%`;
-          // The lesson holds the free ride; afterwards the monster comes a moment later.
-          if (coach) this.t = Math.min(this.t, this.cruiseDur - 1.5);
+          // The lesson holds the free ride; afterwards the monster comes a few seconds later.
+          if (coach) this.t = Math.min(this.t, this.cruiseDur - 3);
           else if (this.t >= this.cruiseDur) this.beginWarning();
         } else if (this.phase === 'warning') {
           this.t += rawDt;
@@ -18555,10 +18585,11 @@
           if (this.t >= 2.2) this.startRampage();
         } else if (this.phase === 'countdown') {
           if (app.mode !== 'driving') return;
-          this.t += rawDt;
           // Rolling start: keep moving, but hold back until GO.
           const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
           if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, rawDt * 3);
+          if (this.briefHold) return;   // the mission card is up
+          this.t += rawDt;
           const step = Math.floor(this.t / 0.72);
           if (step !== this.countStep) {
             this.countStep = step;
@@ -18579,6 +18610,7 @@
         // Leaving a stage mid-flow (exit / retry): restore the monster reference.
         if (!world.boss && this.boss) world.boss = this.boss;
         this.active = false;
+        this.briefHold = false;
         this.phase = app.phase = 'chase';
         document.body.classList.remove('phase-cruise');
         ['cruiseBanner', 'warningOverlay', 'countdownOverlay'].forEach((id) => {
@@ -22607,6 +22639,7 @@
         if (!this._seen('dash') && b && d < 45 && app.boostGauge >= 35) return show('dash', en ? 'DASH!' : '대시!', touch ? (en ? '🔴 tap twice and hold' : '🔴 두 번 누르고 꾹') : (en ? 'SPACE twice and hold' : 'SPACE 두 번 누르고 꾹'), '#38bdf8');
         const threat = (world.bossProjectiles || []).some((q) => q.active && Math.hypot(q.x - app.px, q.z - app.pz) < 20) || MonsterKit.hazards.some((h) => h.kind !== 'oil' && Math.hypot(h.x - app.px, h.z - app.pz) < 18);
         if (!this._seen('dodge') && threat) return show('dodge', en ? 'ROLL!' : '굴러서 피하기!', touch ? (en ? '◀◀ or ▶▶ tap twice' : '◀◀ 또는 ▶▶ 두 번 톡') : (en ? '←← or →→' : '←← 또는 →→'), '#a78bfa');
+        if (!this._seen('far') && b && d > 110 && app.elapsedSec > 8) return show('far', en ? 'CATCH UP!' : '따라잡아요!', en ? 'It is getting away. Dash to close in' : '몬스터가 멀어지고 있어요. 대시로 쭉 따라붙어요', '#fb923c');
         if (!this._seen('skill') && app.boostGauge >= 99.5) return show('skill', en ? 'GAUGE MAX!' : '게이지 MAX!', en ? 'Dash now to fire your mount skill' : '지금 대시하면 탈것 기술 발동', '#fde047');
       },
 
@@ -22682,9 +22715,11 @@
         if (v === 'again') return true;
         return v !== '1' && !TrainingRun.done();
       },
-      // Start over from the pause menu: guide the new tour like a first one.
+      // Start over from the pause menu: guide the new tour like a first one (offer, free-ride lesson,
+      // mission card and the chase tips).
       again() {
-        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); } catch (e) {}
+        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); localStorage.removeItem('globerun_hints'); } catch (e) {}
+        ChaseBrief.arm();
       },
       ask() {
         const en = app.lang === 'en';
@@ -22703,6 +22738,7 @@
           ]
         }, (id) => {
           try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+          ChaseBrief.arm();   // either way, the first chase starts with the mission card
           if (id === 'practice') { TrainingRun.fromStart = true; TrainingRun.start(); }
           else TrainingRun.launchFromLobby();
         });
@@ -22757,6 +22793,65 @@
         view.querySelector('[data-ch-tip]').textContent = en ? 'Want to practise? Tap 🎯 Skill Training on the globe screen.' : '연습하고 싶으면 지구본 화면의 🎯 기술 트레이닝을 눌러 보세요.';
         view.querySelector('[data-ch-back]').textContent = en ? '◀ BACK' : '◀ 돌아가기';
         view.scrollTop = 0; panel.scrollTop = 0;
+      }
+    };
+
+    // =========================================================================
+    // First chase: when the monster has made its entrance, a card says what to do (chase it, ram it
+    // down before time runs out) and how to do it well. The countdown waits on it (StageFlow
+    // briefHold). Armed by the first-START practice offer or a start-over, shown once.
+    // =========================================================================
+    const ChaseBrief = {
+      KEY: 'globerun_chase_brief_v1',
+      open: false, _go: null, _keys: null,
+      arm() { try { localStorage.setItem(this.KEY, 'due'); } catch (e) {} },
+      due() {
+        const c = app.activeCity;
+        if (!c || c.isTutorial || c.isBonus || c.isFinal || app.cityDrive) return false;
+        try { return localStorage.getItem(this.KEY) === 'due'; } catch (e) { return false; }
+      },
+      tips() {
+        const en = app.lang === 'en', touch = CoachTutorial.isTouch();
+        return [
+          ['🚀', en ? 'Dash into it: a dash hit hurts far more.' : '대시로 부딪히면 훨씬 세게 들어가요.'],
+          ['🧱', en ? 'Push it into a wall after a hit for extra damage.' : '들이받은 몬스터를 건물 벽 쪽으로 밀어붙이면 크게 다쳐요.'],
+          ['⚠️', touch ? (en ? 'Warning sign? Tap ◀◀ or ▶▶ to roll out of its attack.' : '경고 표시가 뜨면 ◀◀ 나 ▶▶ 로 굴러서 공격을 피해요.')
+            : (en ? 'Warning sign? Tap ←← or →→ to roll out of its attack.' : '경고 표시가 뜨면 ←← 나 →→ 로 굴러서 공격을 피해요.')],
+          ['🌉', en ? 'On a bridge, shove it sideways to knock it off in one go.' : '다리 위에서는 옆으로 세게 밀면 한 번에 떨어뜨릴 수 있어요.']
+        ];
+      },
+      show(onGo) {
+        const el = document.getElementById('chaseBrief');
+        if (!el) { onGo && onGo(); return; }
+        const en = app.lang === 'en';
+        const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+        el.querySelector('[data-cb-title]').textContent = en ? '🎯 Mission: take the monster down!' : '🎯 임무: 몬스터를 격파하라!';
+        el.querySelector('[data-cb-lead]').textContent = en
+          ? 'Chase it in your ride and crash straight into it. Empty its health bar before the clock runs out.'
+          : '탈것으로 몬스터를 쫓아가 그대로 들이받아요. 시간 안에 몬스터 체력을 모두 깎으면 이겨요.';
+        el.querySelector('[data-cb-tips]').innerHTML = this.tips().map(([i, t]) => `<div class="cb-tip"><b>${i}</b><span>${esc(t)}</span></div>`).join('');
+        el.querySelector('[data-cb-go]').textContent = en ? 'GO! ▶' : '출발! ▶';
+        this.open = true; this._go = onGo;
+        el.classList.remove('hidden');
+        if (this._keys) window.removeEventListener('keydown', this._keys);
+        this._keys = Gate.onInput((e) => { if (!app.paused && (e.key === 'Enter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); this.go(); } });
+        window.addEventListener('keydown', this._keys);
+      },
+      // The player is ready: the card is done for good and the countdown runs.
+      go() {
+        if (!this.open) return;
+        try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+        const f = this._go;
+        this.reset();
+        SoundStudio.playUiConfirmSweep();
+        if (f) f();
+      },
+      // Run boundary: the card goes away without counting as read.
+      reset() {
+        this.open = false; this._go = null;
+        if (this._keys) window.removeEventListener('keydown', this._keys);
+        this._keys = null;
+        const el = document.getElementById('chaseBrief'); if (el) el.classList.add('hidden');
       }
     };
     // =========================================================================
@@ -29258,6 +29353,7 @@
       ['SfxBank', () => SfxBank.cancel()],
       ['FirstRun', () => FirstRun.reset()],
       ['CoachTutorial', () => CoachTutorial.reset()],
+      ['ChaseBrief', () => ChaseBrief.reset()],
       ['ItemRoulette', () => ItemRoulette.reset()],
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
@@ -34119,6 +34215,7 @@
       document.getElementById('optResumeBtn').addEventListener('click', Gate.onInput(closeOptionsModal));
       document.getElementById('optControlsBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); ControlsHelp.show(true); }));
       document.getElementById('controlsBackBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); ControlsHelp.show(false); }));
+      document.getElementById('chaseBriefGo').addEventListener('click', Gate.onInput(() => ChaseBrief.go()));
       const introSkip = document.getElementById('introSkipBtn');
       if (introSkip) introSkip.addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } }));
       document.getElementById('optRestartBtn').addEventListener('click', Gate.onInput(async () => {

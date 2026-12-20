@@ -206,6 +206,7 @@
       ['SfxBank', () => SfxBank.cancel()],
       ['FirstRun', () => FirstRun.reset()],
       ['CoachTutorial', () => CoachTutorial.reset()],
+      ['ChaseBrief', () => ChaseBrief.reset()],
       ['ItemRoulette', () => ItemRoulette.reset()],
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
@@ -5067,6 +5068,7 @@
       document.getElementById('optResumeBtn').addEventListener('click', Gate.onInput(closeOptionsModal));
       document.getElementById('optControlsBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); ControlsHelp.show(true); }));
       document.getElementById('controlsBackBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); ControlsHelp.show(false); }));
+      document.getElementById('chaseBriefGo').addEventListener('click', Gate.onInput(() => ChaseBrief.go()));
       const introSkip = document.getElementById('introSkipBtn');
       if (introSkip) introSkip.addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } }));
       document.getElementById('optRestartBtn').addEventListener('click', Gate.onInput(async () => {

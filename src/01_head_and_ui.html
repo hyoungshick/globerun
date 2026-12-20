@@ -309,6 +309,23 @@
     body.touch-ui.short-h #coachOverlay [data-coach-msg] { font-size: 15px; }
     /* The first free ride waits for the lesson: no skipping ahead to the monster meanwhile. */
     body.coach-on #cruiseSkipBtn { display: none; }
+    /* First chase: what to do with the monster, before the countdown (ChaseBrief). */
+    #chaseBrief { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(5,9,26,0.35), rgba(2,4,14,0.72)); pointer-events: auto; }
+    #chaseBrief.hidden { display: none; }
+    #chaseBrief .cb-card { width: min(640px, 92vw); max-height: 92vh; overflow-y: auto; padding: 18px 22px 18px; border-radius: 22px; animation: lobbyReveal 0.35s ease-out both; }
+    #chaseBrief .cb-title { font-family: 'GR Title', 'Pretendard Variable', sans-serif; font-size: 24px; color: #fde047; text-align: center; }
+    #chaseBrief .cb-lead { margin-top: 6px; font-size: 16px; font-weight: 800; line-height: 1.45; color: #fef3c7; text-align: center; word-break: keep-all; }
+    #chaseBrief .cb-tips { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #chaseBrief .cb-tip { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; background: rgba(0,0,0,0.26); color: #fef3c7; font-size: 14.5px; font-weight: 700; line-height: 1.35; word-break: keep-all; }
+    #chaseBrief .cb-tip b { font-size: 24px; line-height: 1; flex-shrink: 0; }
+    #chaseBrief .cb-go { display: block; width: 100%; margin-top: 14px; padding: 11px 0; border-radius: 14px; font-size: 18px; font-weight: 900; }
+    body.short-h #chaseBrief .cb-card { padding: 12px 16px; }
+    body.short-h #chaseBrief .cb-title { font-size: 20px; }
+    body.short-h #chaseBrief .cb-lead { font-size: 14px; margin-top: 2px; }
+    body.short-h #chaseBrief .cb-tips { margin-top: 8px; gap: 6px; }
+    body.short-h #chaseBrief .cb-tip { padding: 6px 10px; font-size: 13px; }
+    body.short-h #chaseBrief .cb-go { margin-top: 9px; padding: 8px 0; font-size: 16px; }
+    @media (max-width: 520px) { #chaseBrief .cb-tips { grid-template-columns: 1fr; } }
     /* The lesson card sits where the training arrow would; drop the arrow below it. */
     body.coach-on #tpSideArrow { top: 56%; }
     body.touch-ui.short-h #openingSkillCue { display: none !important; }
@@ -1768,13 +1785,18 @@
     <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">←→+SPACE</span></div>
 
     <!-- First-run coach -->
+    <div id="chaseBrief" class="hidden">
+      <div class="cb-card wood-panel">
+        <div class="cb-title" data-cb-title></div>
+        <div class="cb-lead" data-cb-lead></div>
+        <div class="cb-tips" data-cb-tips></div>
+        <button id="chaseBriefGo" type="button" class="luxury-start-btn cb-go" data-cb-go></button>
+      </div>
+    </div>
     <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-3 flex items-center gap-3 shadow-2xl pointer-events-auto">
       <span data-coach-badge class="red-ribbon px-3 py-1.5 rounded-xl font-arcade text-base whitespace-nowrap">SPACE</span>
       <span data-coach-msg class="font-ko-title text-base sm:text-lg leading-snug text-amber-950"></span>
-      <span class="flex flex-col items-center gap-1 shrink-0">
-        <span data-coach-step class="text-xs font-black text-amber-800 whitespace-nowrap"></span>
-        <button id="coachSkipBtn" type="button" class="text-[11px] font-black text-amber-900 underline whitespace-nowrap px-1 py-0.5">SKIP</button>
-      </span>
+      <button id="coachSkipBtn" type="button" class="shrink-0 text-[11px] font-black text-amber-900 underline whitespace-nowrap px-1 py-0.5">SKIP</button>
     </div>
 
     <!-- BOTTOM-LEFT: WOOD & GOLD RIM RADAR -->
