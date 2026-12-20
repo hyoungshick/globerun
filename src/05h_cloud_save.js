@@ -352,13 +352,15 @@
       graphics() { return !(typeof GfxTrouble !== 'undefined' && GfxTrouble.lost); },
       foreground() { return !(typeof document !== 'undefined' && document.hidden) && this.nativeActive; },
       unpaused() { return !app.paused; },
+      // The first-chase card owns confirmation input, not driving input.
+      playInput() { return !(typeof ChaseBrief !== 'undefined' && ChaseBrief.open); },
       // The scene on screen still belongs to the current tour. An old one is sent back (or
       // left to unwind its load) by abandonStaleRun, which reports whether it was old.
       currentScene() { return typeof abandonStaleRun !== 'function' || !abandonStaleRun(); },
       // ---- entries ----
       frame() { return this.owner() && this.graphics() && this.foreground() && this.currentScene(); },
       interact() { return this.frame(); },   // same scene/foreground ownership; menus may be paused
-      press() { return this.interact() && this.unpaused(); },
+      press() { return this.interact() && this.unpaused() && this.playInput(); },
       // All gameplay and menu click/press listeners use the same admission as
       // the main key handler, including while paused. Only the TabLock takeover
       // and GfxTrouble recovery controls bypass this gate. Keep the wrapped

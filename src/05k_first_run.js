@@ -272,14 +272,17 @@
         el.querySelector('[data-cb-tips]').innerHTML = this.tips().map(([i, t]) => `<div class="cb-tip"><b>${i}</b><span>${esc(t)}</span></div>`).join('');
         el.querySelector('[data-cb-go]').textContent = en ? 'GO! ▶' : '출발! ▶';
         this.open = true; this._go = onGo;
+        DrivingInput.reset();
         el.classList.remove('hidden');
         if (this._keys) window.removeEventListener('keydown', this._keys);
-        this._keys = Gate.onInput((e) => { if (!app.paused && (e.key === 'Enter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); this.go(); } });
+        this._keys = Gate.onInput((e) => { if (Gate.unpaused() && (e.key === 'Enter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); this.go(); } });
         window.addEventListener('keydown', this._keys);
       },
       // The player is ready: the card is done for good and the countdown runs.
       go() {
-        if (!this.open) return;
+        if (!this.open || !Gate.unpaused()) return;
+        // A press that synchronously opened the card may have finished after show().
+        DrivingInput.reset();
         try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
         const f = this._go;
         this.reset();
