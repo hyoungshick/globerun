@@ -187,6 +187,101 @@ test('a newer cloud ending replaces the previous local difficulty', async () => 
   assert.equal(b.mode.state.cleared.easy, 1);
 });
 
+// GameMode owns the persisted difficulty schema. Invalid identifiers must
+// never select an inherited object property, poison tuning or count a clear.
+for (const [label, bad] of [
+  ['prototype constructor','constructor'], ['prototype object','__proto__'],
+  ['inherited method','toString'], ['array',['hard']], ['unknown','retired'], ['null',null]
+]) {
+  test('difficulty schema: invalid '+label+' cannot select a mode or block the clear mark', () => {
+    const local = new Map([['globerun_mode_v1',JSON.stringify({
+      id:bad,picked:true,tourMin:bad,lastClear:bad,cleared:{easy:2,hard:1}
+    })]]);
+    const d = device({},local);
+    assert.equal(d.mode.state.id,'normal');
+    assert.equal(d.mode.state.picked,false);
+    assert.equal(d.mode.state.tourMin,null);
+    assert.equal(d.mode.lastClear,null);
+    assert.equal(d.mode.seconds(70),70);
+    assert.equal(d.mode.hearts(3),3);
+    assert.equal(d.mode.onTourCleared(),'normal');
+    assert.equal(d.mode.state.cleared.normal,1);
+    d.mode.set(bad);
+    assert.equal(d.mode.state.id,'normal');
+  });
+}
+
+for (const [label,bad] of [
+  ['text','broken'], ['negative',-2], ['fraction',1.5], ['boolean',true],
+  ['object',{}], ['array',[9]], ['null',null], ['unsafe integer',Number.MAX_SAFE_INTEGER+1]
+]) {
+  test('difficulty schema: '+label+' clear count retains other marks on boot and merge', () => {
+    const local=new Map([['globerun_mode_v1',JSON.stringify({
+      id:'hard',picked:true,tourMin:'hard',cleared:{easy:bad,normal:'2',hard:3,retired:10}
+    })]]);
+    const d=device({},local);
+    assert.deepEqual({...d.mode.state.cleared},{easy:0,normal:2,hard:3});
+    const before=JSON.stringify(d.mode.state);
+    local.set('globerun_mode_v1',JSON.stringify({cleared:{normal:bad,easy:1}}));
+    const next=d.mode.snapshot({id:'constructor',picked:true,tourMin:'__proto__',lastClear:'toString',cleared:{normal:4,hard:bad}});
+    assert.deepEqual({...next.cleared},{easy:1,normal:4,hard:3});
+    assert.equal(next.id,'hard'); assert.equal(next.tourMin,'hard');
+    assert.equal(next.lastClear,null);
+    assert.equal(JSON.stringify(d.mode.state),before,'snapshot must not mutate the live race');
+    d.mode.merge(next);
+    assert.equal(d.mode.onTourCleared(),'hard');
+    assert.equal(d.mode.state.cleared.hard,4);
+    assert.equal(d.mode.onTourCleared(),'hard');
+    assert.equal(d.mode.state.cleared.hard,4,'resuming the ending is not a second clear');
+  });
+}
+
+for (const delta of [-1,0,1]) {
+  test('difficulty schema: offline and retry respect remote tour delta '+delta, async () => {
+    const local = new Map([['globerun_newgame_at','100'],['globerun_mode_v1','{"id":"hard","picked":true,"tourMin":"hard","cleared":{"normal":2,"hard":1}}']]);
+    const store={offline:true,data:{newGameAt:100+delta,revision:1,mode:{
+      id:'constructor',picked:true,tourMin:'__proto__',lastClear:'toString',cleared:{easy:3,normal:'garbage',hard:-2}
+    }}};
+    const d=device(store,local);
+    await d.login();
+    assert.equal(d.cloud.synced(),false);
+    store.offline=false;
+    assert.equal(await d.cloud.flush(),true);
+    assert.deepEqual(store.data.mode.cleared,{easy:3,normal:2,hard:1});
+    assert.equal(store.data.mode.tourMin,delta>0?null:'hard');
+    assert.equal(store.data.mode.picked,delta<=0);
+    assert.equal(store.data.mode.lastClear,null);
+    const fresh=device(store,local); await fresh.login();
+    assert.equal(fresh.mode.lastClear,null);
+    assert.deepEqual({...fresh.mode.state.cleared},{easy:3,normal:2,hard:1});
+    assert.ok(Number.isFinite(fresh.mode.seconds(70)));
+  });
+}
+for (const kind of ['new game','new tour+']) {
+  test('difficulty schema: '+kind+' recovers valid lifetime counts from two tabs', () => {
+    const local=new Map(), a=device({},local), b=device({},local);
+    a.mode.set('easy'); a.mode.onTourCleared();
+    b.mode.set('hard');
+    local.set('globerun_mode_v1','{"id":"easy","picked":true,"tourMin":"easy","lastClear":"easy","cleared":{"easy":1,"normal":"bad","hard":2}}');
+    if (kind==='new game') b.run('resetProgressForNewGame()'); else b.startNewTourPlus();
+    const fresh=device({},local);
+    assert.deepEqual({...fresh.mode.state.cleared},{easy:1,normal:0,hard:2});
+    assert.equal(fresh.mode.lastClear,null);
+    assert.equal(fresh.mode.state.tourMin,null);
+    assert.equal(fresh.mode.state.picked,false);
+    fresh.mode.set('normal'); assert.equal(fresh.mode.onTourCleared(),'normal');
+    assert.equal(fresh.mode.state.cleared.normal,1);
+  });
+}
+
+test('difficulty schema: incrementing the largest valid clear count must stay finite across a reload', () => {
+  const local=new Map([['globerun_mode_v1',JSON.stringify({id:'hard',picked:true,cleared:{hard:Number.MAX_SAFE_INTEGER}})]]);
+  const d=device({},local);
+  assert.equal(d.mode.onTourCleared(),'hard');
+  assert.equal(device({},local).mode.state.cleared.hard,Number.MAX_SAFE_INTEGER);
+  assert.equal(d.mode.onTourCleared(),'hard');
+});
+
 test('final assist rejects reverse, retreat and side slip in its first eight seconds', () => {
   const d = device({}), f = d.duel;
   const b = { x: 0, z: 6, yaw: 0, hitR: 3, hp: 20 };

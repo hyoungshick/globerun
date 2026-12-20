@@ -36,33 +36,54 @@
       state: { id: 'normal', picked: false, tourMin: null, cleared: { easy: 0, normal: 0, hard: 0 } },
       _onPick: null,
       // difficulty the last tour was cleared on (saved)
-      get lastClear() { return (this.state && this.MODES[this.state.lastClear]) ? this.state.lastClear : null; },
-      set lastClear(k) { this.state.lastClear = k; },
+      validId(id) { return this.ORDER.includes(id); },
+      get lastClear() { return this.validId(this.state?.lastClear) ? this.state.lastClear : null; },
+      set lastClear(k) { this.state.lastClear = this.validId(k) ? k : null; },
 
+      // A mode is a member of ORDER, not just a property of MODES (which
+      // also has inherited properties). Clear counts must be safe integers.
+      // Normalize each source before merging so one bad field cannot erase a
+      // valid lifetime mark or poison every difficulty-scaled value.
+      _normalized(o) {
+        const s = { id: 'normal', picked: false, tourMin: null, lastClear: null, cleared: { easy: 0, normal: 0, hard: 0 } };
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return s;
+        if (this.validId(o.id)) {
+          s.id = o.id;
+          s.picked = o.picked === true || o.picked === 1;
+        }
+        if (this.validId(o.tourMin)) s.tourMin = o.tourMin;
+        if (this.validId(o.lastClear)) s.lastClear = o.lastClear;
+        for (const k of this.ORDER) {
+          const raw = o.cleared?.[k];
+          const n = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+          if (Number.isSafeInteger(n) && n >= 0) s.cleared[k] = n;
+        }
+        return s;
+      },
       load() {
         let had = false;
         try {
           const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-          if (v) { had = true; Object.assign(this.state, v); this.state.cleared = Object.assign({ easy: 0, normal: 0, hard: 0 }, v.cleared || {}); }
+          if (v && typeof v === 'object' && !Array.isArray(v)) { had = true; this.state = this._normalized(v); }
           // Players already in a tour from before this feature stay on NORMAL without being asked.
           if (!had && localStorage.getItem('globerun_cleared_v7') && Object.keys(JSON.parse(localStorage.getItem('globerun_cleared_v7')) || {}).length) this.state.picked = true;
         } catch (e) {}
-        if (!this.MODES[this.state.id]) this.state.id = 'normal';
       },
       // City progress can come from another tab. Keep its difficulty record too,
       // without changing a live race when Firestore retries an upload.
       snapshot(remote) {
-        const s = { ...this.state, cleared: { ...this.state.cleared } };
+        const s = this._normalized(this.state);
         let local;
         try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
-        for (const o of [local, remote]) {
-          if (!o) continue;
-          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k] || 0, o.cleared?.[k] || 0);
+        for (const source of [local, remote]) {
+          if (!source) continue;
+          const o = this._normalized(source);
+          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k], o.cleared[k]);
           // Only the lifetime clear counts span different tours.
-          if (o === local && CloudSave.newGameAt !== CloudSave._localNewGame()) continue;
-          if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; }
-          if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
-          if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
+          if (source === local && CloudSave.newGameAt !== CloudSave._localNewGame()) continue;
+          if (!s.picked && o.picked) { s.id = o.id; s.picked = true; }
+          if (!s.lastClear && o.lastClear) s.lastClear = o.lastClear;
+          if (o.tourMin !== null && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
         }
         return s;
       },
@@ -79,10 +100,10 @@
         this.syncUI();
       },
 
-      cur() { return this.MODES[this.state.id] || this.MODES.normal; },
+      cur() { return this.validId(this.state.id) ? this.MODES[this.state.id] : this.MODES.normal; },
       rank(id) { return this.ORDER.indexOf(id); },
       set(id) {
-        if (!this.MODES[id]) return;
+        if (!this.validId(id)) return;
         this.state.id = id; this.state.picked = true;
         this.save(); this.syncUI();
       },
@@ -118,7 +139,7 @@
         this.noteWin();
         if (this.lastClear) return this.lastClear;
         const k = this.state.tourMin || this.state.id;
-        this.state.cleared[k] = (this.state.cleared[k] || 0) + 1;
+        this.state.cleared[k] = Math.min(Number.MAX_SAFE_INTEGER, (this.state.cleared[k] || 0) + 1);
         this.state.lastClear = k;   // kept, so a resumed or replayed ending names it too
         this.save();
         return k;
@@ -140,7 +161,7 @@
       },
 
       // ---- UI ---------------------------------------------------------------------------------
-      label(id) { const m = this.MODES[id || this.state.id]; return `${m.icon} ${app.lang === 'en' ? m.en : m.ko}`; },
+      label(id) { const m = this.validId(id) ? this.MODES[id] : this.cur(); return `${m.icon} ${app.lang === 'en' ? m.en : m.ko}`; },
       syncUI() {
         const ob = document.getElementById('optModeBtn');
         if (ob) ob.textContent = this.label();
