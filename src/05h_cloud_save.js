@@ -9,6 +9,30 @@
     // Setup steps: docs/FIREBASE_SETUP.md
     // =========================================================================
 
+    // Optional local metadata is a keyed object, never a scalar or array.
+    // On an unreadable/wrong-shaped value keep the last valid cache. A missing key
+    // is an intentional empty map; each owner supplies its entry schema.
+    function readLocalMetadataMap(key, previous, validEntry) {
+      let map = previous || {};
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw == null) map = {};
+        else {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) map = parsed;
+        }
+      } catch (e) {}
+      // A corrupt individual replacement may be recovered from the last
+      // valid value, but absent keys stay absent (e.g. evicted PB entries).
+      const entries = [];
+      for (const [k, v] of Object.entries(map)) {
+        if (validEntry(k, v)) entries.push([k, v]);
+        else if (previous && Object.prototype.hasOwnProperty.call(previous, k) &&
+                 validEntry(k, previous[k])) entries.push([k, previous[k]]);
+      }
+      return Object.fromEntries(entries);
+    }
+
     // -------------------------------------------------------------------------
     // One playing tab per device. The tab opened last owns the save. An older
     // tab does not keep running the game in the background: it reloads itself
