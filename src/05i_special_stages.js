@@ -42,29 +42,37 @@
       // Bonus stages are flown to once, after this many regular cities are cleared.
       // Three bonus stages spread over the tour: Ring Rush, Monster Grand Prix, Titan escape.
       BONUSES: [{ city: RING_CITY, after: 3 }, { city: GP_CITY, after: 7 }, { city: BONUS_CITY, after: 11 }],
+      // SpecialStages is the owner of the tour's completed stages and
+      // permanent rewards. Only real stage IDs, explicit completion flags
+      // and the issued perk values may participate in the union/max merge.
+      _merged(...sources) {
+        const out = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
+        const won = v => v === true || v === 1;
+        for (const sp of sources) {
+          if (!sp || typeof sp !== 'object' || Array.isArray(sp)) continue;
+          for (const { city } of this.BONUSES) if (won(sp.done?.[city.id])) out.done[city.id] = true;
+          if (won(sp.finalBeaten)) out.finalBeaten = true;
+          if (sp.endingSeen === true) out.endingSeen = true;
+          else if (sp.endingSeen === false && out.endingSeen === undefined) out.endingSeen = false;
+          // Legacy numeric strings are recoverable; unrelated or malformed
+          // values cannot turn a reward into NaN, a concatenation, or extra power.
+          const pk = sp.perks;
+          if (pk?.hearts === 1 || pk?.hearts === '1') out.perks.hearts = 1;
+          if (pk?.power === 0.2 || pk?.power === '0.2') out.perks.power = 0.2;
+        }
+        return out;
+      },
       load() {
-        try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v) this.state = Object.assign({ done: {}, finalBeaten: false }, v); } catch (e) {}
-        this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
+        try { this.state = this._merged(JSON.parse(localStorage.getItem(this.KEY) || 'null')); } catch (e) {}
       },
       // All of these rewards last for the tour. Include wins from another tab
       // without mutating live state when Firestore retries a transaction.
       snapshot(remote) {
-        const out = { ...this.state, done: { ...this.state.done }, perks: { ...this.perks() } };
         let local;
         if (CloudSave.newGameAt === CloudSave._localNewGame()) {
           try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
         }
-        for (const sp of [local, remote]) {
-          if (!sp) continue;
-          for (const [id, done] of Object.entries(sp.done || {})) if (done) out.done[id] = true;
-          if (sp.finalBeaten) out.finalBeaten = true;
-          if (sp.endingSeen === true) out.endingSeen = true;
-          else if (sp.endingSeen === false && out.endingSeen === undefined) out.endingSeen = false;
-          const pk = sp.perks || {};
-          out.perks.hearts = Math.max(out.perks.hearts || 0, pk.hearts || 0);
-          out.perks.power = Math.max(out.perks.power || 0, pk.power || 0);
-        }
-        return out;
+        return this._merged(this.state, local, remote);
       },
       save() {
         this.state = this.snapshot();

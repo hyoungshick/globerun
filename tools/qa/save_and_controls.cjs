@@ -1097,6 +1097,95 @@ test('adopting a new cloud tour does not import the previous tour’s bonus perk
   assert.deepEqual({...fresh.special.perks()}, {hearts:0, power:0.2});
 });
 
+// SpecialStages owns the once-per-tour progress and earned perk schema.
+for (const [label,done] of [['null',null],['array',[true]],['string','bad'],['number',9]]) {
+  test('special schema: '+label+' completion map cannot block the mandatory escape', () => {
+    const local=new Map([['globerun_special_v1',JSON.stringify({done,perks:{hearts:1}})]]);
+    const d=device({},local);
+    for (let i=0;i<11;i++) d.win('city-'+i,2);
+    assert.equal(d.run('SpecialStages.mandatory().id'),'escape-city');
+    assert.deepEqual({...d.special.state.done},{});
+    assert.deepEqual({...d.special.perks()},{hearts:1,power:0});
+    d.run('SpecialStages.state.done[BONUS_CITY.id]=true; SpecialStages.grant("power",0.2)');
+    const fresh=device({},local);
+    assert.equal(fresh.special.state.done['escape-city'],true);
+    assert.deepEqual({...fresh.special.perks()},{hearts:1,power:0.2});
+  });
+}
+for (const [label,bad] of [
+  ['string','false'],['object',{}],['array',[1]],['negative',-1],['over-limit',9],['fraction',1.5],['boolean',true],['null',null]
+]) {
+  test('special schema: malformed '+label+' perk cannot erase earned rewards or change gameplay', () => {
+    const local = new Map([['globerun_special_v1',JSON.stringify({
+      done:{'bonus-rings':true},perks:{hearts:'1',power:bad},finalBeaten:false
+    })]]);
+    const d=device({},local);
+    assert.deepEqual({...d.special.perks()},{hearts:1,power:0});
+    const before=JSON.stringify(d.special.state);
+    local.set('globerun_special_v1',JSON.stringify({done:{'bonus-grandprix':true,'escape-city':'false'},perks:{hearts:bad,power:0.2},finalBeaten:'false',endingSeen:'false'}));
+    const next=d.special.snapshot({done:{'bonus-rings':false,'retired':true},perks:{hearts:bad,power:bad},finalBeaten:'false'});
+    assert.deepEqual({...next.perks},{hearts:1,power:0.2});
+    assert.deepEqual({...next.done},{'bonus-rings':true,'bonus-grandprix':true});
+    assert.equal(next.finalBeaten,false);
+    assert.equal(next.endingSeen,undefined);
+    assert.equal(JSON.stringify(d.special.state),before);
+    d.cloud._merge({special:next});
+    assert.deepEqual({...d.special.perks()},{hearts:1,power:0.2});
+    assert.equal(d.special.state.done['escape-city'],undefined);
+  });
+}
+for (const delta of [-1,0,1]) {
+  test('special schema: retry and reload preserve valid bonus state at remote tour delta '+delta, async () => {
+    const local=new Map([['globerun_newgame_at','100'],['globerun_special_v1','{"done":{"bonus-rings":true},"perks":{"hearts":1},"finalBeaten":false}']]);
+    const store={offline:true,data:{newGameAt:100+delta,revision:1,special:{
+      done:{'bonus-grandprix':true,'escape-city':'false'},finalBeaten:'false',endingSeen:'false',perks:{hearts:'bad',power:'0.2'}
+    }}};
+    const d=device(store,local); await d.login();
+    assert.equal(d.cloud.synced(),false);
+    store.offline=false; assert.equal(await d.cloud.flush(),true);
+    const expected=delta<0?{hearts:1,power:0}:delta===0?{hearts:1,power:0.2}:{hearts:0,power:0.2};
+    assert.deepEqual(store.data.special.perks,expected);
+    assert.equal(store.data.special.finalBeaten,false);
+    assert.equal(store.data.special.endingSeen,undefined);
+    assert.equal(store.data.special.done['escape-city'],undefined);
+    assert.equal(store.data.special.done['bonus-grandprix'],delta>=0?true:undefined);
+    assert.equal(store.data.special.done['bonus-rings'],delta<=0?true:undefined);
+    const fresh=device(store,local); await fresh.login();
+    assert.deepEqual({...fresh.special.perks()},expected);
+  });
+}
+for (const kind of ['new game','new tour+']) {
+  test('special schema: '+kind+' does not import old tab perks, even when a stored flag is malformed', () => {
+    const local=new Map(), a=device({},local), b=device({},local);
+    a.run('SpecialStages.state.done[RING_CITY.id]=true; SpecialStages.grant("hearts",1)');
+    local.set('globerun_special_v1','{"done":{"escape-city":"false"},"finalBeaten":"false","endingSeen":"false","perks":{"hearts":1,"power":"bad"}}');
+    if(kind==='new game') b.run('resetProgressForNewGame()'); else b.startNewTourPlus();
+    a.run('SpecialStages.save()');
+    const fresh=device({},local);
+    assert.deepEqual({...fresh.special.perks()},{hearts:0,power:0});
+    assert.deepEqual({...fresh.special.state.done},{});
+    assert.equal(fresh.special.state.finalBeaten,false);
+    assert.equal(fresh.special.state.endingSeen,undefined);
+  });
+}
+
+// All destinations use the same normalized progress, including final entry.
+for (const [cities,done,expected] of [
+  [3,{'bonus-rings':'false'},'bonus-rings'],
+  [7,{'bonus-rings':true,'bonus-grandprix':'false'},'bonus-grandprix'],
+  [11,{'bonus-rings':true,'bonus-grandprix':true,'escape-city':'false'},'escape-city'],
+  [15,{'bonus-rings':true,'bonus-grandprix':true,'escape-city':true},'final-city']
+]) {
+  test('special schema: invalid completion flag cannot skip destination at '+cities+' cities', () => {
+    const local=new Map([['globerun_special_v1',JSON.stringify({done,finalBeaten:'false'})]]);
+    const d=device({},local);
+    for(let i=0;i<cities;i++) d.win('city-'+i,2);
+    assert.equal(d.special.pickNext().id,expected);
+    assert.equal(d.special.state.finalBeaten,false);
+    assert.equal(d.special.mandatory()?.id,cities===11?'escape-city':undefined);
+  });
+}
+
 test('best times survive interleaved writes from two tabs', () => {
   const local = new Map(), a = device({}, local), b = device({}, local);
   a.app.records = { seoul: 30, paris: 20 };
