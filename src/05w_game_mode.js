@@ -45,7 +45,7 @@
           const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
           if (v) { had = true; Object.assign(this.state, v); this.state.cleared = Object.assign({ easy: 0, normal: 0, hard: 0 }, v.cleared || {}); }
           // Players already in a tour from before this feature stay on NORMAL without being asked.
-          if (!had && localStorage.getItem('globerun_cleared_v7') && Object.keys(JSON.parse(localStorage.getItem('globerun_cleared_v7')) || {}).length) this.state.picked = true;
+          if (!had && CloudSave.progressEntries('globerun_cleared_v7').some(([, won]) => won === true)) this.state.picked = true;
         } catch (e) {}
         if (!this.MODES[this.state.id]) this.state.id = 'normal';
       },

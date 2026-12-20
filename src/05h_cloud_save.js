@@ -472,6 +472,15 @@
       // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
       _localNewGame() { try { return parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0; } catch (e) { return 0; } },
 
+      // Read each city-keyed local map independently. Arrays and primitives
+      // are not progress maps and must never supply city IDs to a merge.
+      progressEntries(key) {
+        try {
+          const map = JSON.parse(localStorage.getItem(key) || '{}');
+          return map && typeof map === 'object' && !Array.isArray(map) ? Object.entries(map) : [];
+        } catch (e) { return []; }
+      },
+
       // A second tab can start a new tour while this one is driving or awaiting Firestore.
       staleTab() {
         const stale = this.newGameAt != null && this._localNewGame() > this.newGameAt;
