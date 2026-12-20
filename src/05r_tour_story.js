@@ -34,8 +34,19 @@
         if (!this._sameTour()) return false;
         // Re-read on every operation: another tab can append or consume a line
         // before its storage event reaches us.
-        try { this.queue = JSON.parse(localStorage.getItem(this.KEY) || '[]'); } catch (e) {}
-        if (!Array.isArray(this.queue)) this.queue = [];
+        let raw;
+        try { raw = localStorage.getItem(this.KEY); } catch (e) {}
+        // Keep the in-memory queue if storage cannot be read, but never reuse
+        // an old snapshot after a successful read of malformed saved JSON.
+        if (raw !== undefined) {
+          try { this.queue = JSON.parse(raw || '[]'); } catch (e) { this.queue = []; }
+        }
+        // A bad entry at the head must not block the valid lines behind it.
+        // Canonicalize numeric-string IDs from older/corrupt saves and preserve FIFO.
+        const ids = Array.isArray(this.queue) ? this.queue : [];
+        this.queue = [...new Set(ids
+          .map(n => typeof n === 'string' && /^\d+$/.test(n) ? Number(n) : n)
+          .filter(n => Number.isInteger(n) && Object.prototype.hasOwnProperty.call(this.LINES, n)))];
         return true;
       },
       _save() {
