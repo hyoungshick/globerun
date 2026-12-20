@@ -4628,3 +4628,89 @@ test('an escape charge rushes along the line it locked, so stepping aside works'
   assert.equal(out.still, true);
   assert.ok(/if \(charging && this\.charge && this\.charge\.yaw != null\) \{ b\.yaw = this\.charge\.yaw/.test(script), 'the chase step holds the charge line');
 });
+
+// Rule 6 / PhysicsArena.halted: the slow-motion K.O. owns the scene once
+// damage settles the last heart. Controllers and their remaining hazards
+// cannot move the player, start a new attack or write active-play HUD then.
+for (const attack of ['leap','body','charge']) for (const lethal of [true,false]) {
+  test('terminal Titan escape attack boundary: '+attack+' lethal='+lethal,()=>{
+    const d=escapeFixture();
+    d.run(`
+      app.activeCity=BONUS_CITY; app.runTour=currentTourId();
+      BonusRunner.active=BonusEscape; BonusRunner.phase='run';
+      app.hearts=${lethal?0.25:4}; app.damageTaken=0; RunEnd.begin();
+      FirstRun.tryLastStand=()=>false;
+      var hudWrites=0, pressureAfterKO=0;
+      BonusRunner.setHud=()=>{if(RunEnd.over())hudWrites++;};
+      var pressure=BonusEscape._pressure;
+      BonusEscape._pressure=function(...args){if(RunEnd.over())pressureAfterKO++;return pressure.apply(this,args)};
+      BonusEscape.leapCd=BonusEscape.chargeCd=100;
+      BonusEscape.spd=0; BonusEscape.stun=0;
+      attackBoss.x=0; attackBoss.z=-1; attackBoss.yaw=0;
+      if('${attack}'==='leap'){
+        BonusEscape._startLeap();
+        Object.assign(BonusEscape.leap,{phase:'air',t:1.39,dur:1.4,x0:0,z0:-12,x1:0,z1:-1,locked:true});
+      }else if('${attack}'==='charge')BonusEscape.charge={t:1,yaw:0};
+      BonusEscape.update(.02,true);
+    `);
+    assert.equal(d.run('BonusRunner.hits'),1);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.app.mode,lethal?'timeUp':'driving');
+    assert.equal(d.run('hudWrites'),0,'KO must keep the active HUD retired');
+    assert.equal(d.run('pressureAfterKO'),0,'KO stops the chase before pressure updates');
+    if (lethal && attack==='leap') assert.equal(d.app.pz,0,'landing hit may not push the wreck a second time');
+  });
+}
+for (const attack of ['zone','ring','mine']) for (const lethal of [true,false]) {
+  test('terminal final duel hazard boundary: '+attack+' lethal='+lethal,()=>{
+    const d=duelResources();
+    d.run(`
+      Object.assign(app,{activeCity:FINAL_CITY,runTour:currentTourId(),phase:'chase',mode:'driving',px:0,pz:0,py:0,hearts:${lethal?.25:4},maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,damageTaken:0,speed:20});
+      RunEnd.begin(); FirstRun.tryLastStand=()=>false; FinalDuel.form=2; FinalDuel.zones=[]; FinalDuel.rings=[]; FinalDuel.mines=[];
+      FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
+      FinalDuel._tip=ComicHit.show=FinalDuel._shard=silent;
+      let pending, before, after;
+      if('${attack}'==='zone'){
+        FinalDuel._zone(40,40,5,1,false);pending=FinalDuel.zones[0];before=pending.t;
+        FinalDuel._zone(0,0,5,.01,false);
+        FinalDuel._updateZones(.05);after=pending.t;
+      }else if('${attack}'==='ring'){
+        FinalDuel._ringWave({x:40,z:40,spec:{}},1);pending=FinalDuel.rings[0];before=pending.delay;
+        FinalDuel._ringWave({x:0,z:0,spec:{}},0);FinalDuel.rings[1].r=0;
+        FinalDuel._updateRings(.05);after=pending.delay;
+      }else{
+        FinalDuel._mine(40,40);pending=FinalDuel.mines[0];before=pending.t;
+        FinalDuel._mine(0,0);FinalDuel.mines[1].t=1;
+        FinalDuel._updateMines(.05);after=pending.t;
+      }
+    `);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.app.mode,lethal?'timeUp':'driving');
+    assert.equal(d.run('after===before'),lethal,'the remaining hazard must freeze only after a terminal hit');
+  });
+}
+for (const attack of ['lunge','beam','dash','zone-to-ring','mine-to-ring']) for (const lethal of [true,false]) {
+  test('terminal final duel controller boundary: '+attack+' lethal='+lethal,()=>{
+    const d=duelResources();
+    d.run(`
+      Object.assign(app,{activeCity:FINAL_CITY,runTour:currentTourId(),phase:'chase',mode:'driving',px:0,pz:1,py:0,hearts:${lethal?.25:4},maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,damageTaken:0,speed:20});
+      RunEnd.begin(); FirstRun.tryLastStand=()=>false;
+      Object.assign(FinalDuel,{form:2,st:1,state:'cast',vx:0,vz:0,cv:0,cvx:0,cvz:0,lungeHit:false,lungeYaw:0,dashYaw:0,beamYaw:0,beamDir:1,beamHit:false,zones:[],rings:[],mines:[],_carDim:{hd:6,hw:8}});
+      FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
+      FinalDuel._tip=ComicHit.show=FinalDuel._shard=FinalDuel._hideMarkers=FinalDuel._hud=FinalDuel._legTick=silent;
+      FinalDuel._contactR=()=>4;
+      attackBoss.life=null; attackBoss.x=attackBoss.z=attackBoss.yaw=0;
+      FinalDuel._ringWave({x:40,z:40,spec:{}},1);
+      var later=FinalDuel.rings[0], beforeDelay=later.delay;
+      if('${attack}'==='lunge')FinalDuel.state='lunge';
+      if('${attack}'==='beam'){FinalDuel.state='beam';app.pz=20;FinalDuel._beamShow(true);FinalDuel._beamShow(false);}
+      if('${attack}'==='dash'||'${attack}'==='mine-to-ring'){FinalDuel.car=attackBoss.mesh;FinalDuel.state='${attack}'==='dash'?'dash':'recover';}
+      if('${attack}'==='zone-to-ring')FinalDuel._zone(app.px,app.pz,5,.01,false);
+      if('${attack}'==='mine-to-ring'){FinalDuel._mine(app.px,app.pz);FinalDuel.mines[0].t=1;}
+      FinalDuel.update(attackBoss,.02);
+    `);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.app.mode,lethal?'timeUp':'driving');
+    assert.equal(d.run('later.delay===beforeDelay'),lethal,'the controller cannot advance another hazard after loss');
+  });
+}

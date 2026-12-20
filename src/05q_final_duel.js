@@ -967,6 +967,7 @@
         if (this._safe()) return false;
         PhysicsArena.losePlayerHearts(hearts, x, z, 0.5, true);
         this.hurtLog = this.hurtLog || {}; this.hurtLog[cause || '?'] = (this.hurtLog[cause || '?'] || 0) + 1;
+        if (PhysicsArena.halted()) return true;
         if (cause) {
           const C = this.CAUSE[cause];
           if (C) { FXPool.addFloatingText(app.lang === 'en' ? C[1] : C[0], '#f87171'); this._tip(C[2], C[3], 1.6, 'hit'); }
@@ -1150,6 +1151,7 @@
               FXPool.spawnShockwave(k.x, 0.2, k.z, k.fall ? 0x818cf8 : 0x7dd3fc, k.r * 1.3);
               if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_' + (i % 3), { gain: 0.35, rate: 1.1 });
               if (!MountSkills.ghosting() && Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5 && this._hurt(0.5, k.x, k.z, 12, 'spikes')) {
+                if (PhysicsArena.halted()) return;
                 app.speed *= 0.5; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.7);
               }
               if (Math.hypot(app.px - k.x, app.pz - k.z) < 40) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.3);
@@ -1198,6 +1200,7 @@
             else if (!this._safe()) {
               MonsterKit.slowT = Math.max(MonsterKit.slowT, 1.5);
               if (this.form === 2) PhysicsArena.losePlayerHearts(0.25, r.x, r.z, 0.3, true);
+              if (PhysicsArena.halted()) return;
               this._say('🥶 충격파에 얼었다!', '🥶 FROZEN by the shockwave!', '#93c5fd'); this._tip(this.CAUSE.ring[2], this.CAUSE.ring[3], 1.6, 'hit');
             }
           }
@@ -1284,6 +1287,7 @@
             if (!this.lungeHit && d < hr + 2.4) {
               this.lungeHit = true;
               this._hurt(0.75, b.x, b.z, 30, 'charge');
+              if (PhysicsArena.halted()) return;
             }
             if (this.st <= 0) {
               this.chain--;
@@ -1331,6 +1335,7 @@
             let off = toYaw - this.beamYaw; while (off > Math.PI) off -= Math.PI * 2; while (off < -Math.PI) off += Math.PI * 2;
             if (!this.beamHit && d > hr * 0.5 && d < u.L && Math.abs(off) < Math.atan2(3.4, d) && app.py < 3) {
               if (this._hurt(0.75, b.x, b.z, 26, 'beam')) this.beamHit = true;
+              if (PhysicsArena.halted()) return;
             }
             if (Math.random() < 0.8) { const r = 12 + Math.random() * 70; this._shard(b.x + Math.sin(this.beamYaw) * r, 0.5, b.z + Math.cos(this.beamYaw) * r, (Math.random() - 0.5) * 10, 6 + Math.random() * 8, (Math.random() - 0.5) * 10, 0.5 + Math.random() * 0.5, 0xc4b5fd, 0.8); }
             PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.18);
@@ -1345,7 +1350,7 @@
             if (this.st <= 0) this._toStalk(F);
           }
         }
-        this._updateZones(dt); this._updateRings(dt);
+        if (!this._advanceHazards(dt, 'zones', 'rings')) return;
         (this._iceU || []).forEach((u) => { u.uTime.value = performance.now() * 0.001; });
         this._shardTick(dt);
         if (this.crown && this.crown.userData.halo) this.crown.userData.halo.rotation.y += dt * (this.enraged ? 2.6 : 1.2);
@@ -1521,10 +1526,24 @@
           if (m.t > 11) { this._popMine(i, true); continue; }
           // The bike's Ghost Weave slips through mines and ground spikes, as it does through traffic.
           if (armed && !MountSkills.ghosting() && app.py < 1.5 && Math.hypot(app.px - m.x, app.pz - m.z) < 2.2 + pR) {
-            if (this._hurt(0.4, m.x, m.z, 10, 'mine')) { app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9); }
+            if (this._hurt(0.4, m.x, m.z, 10, 'mine')) {
+              if (PhysicsArena.halted()) { this._popMine(i, false); return; }
+              app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9);
+            }
             this._popMine(i, true);
           }
         }
+      },
+
+      // Preserve each form's attack order, but never advance the next hazard family
+      // once the shared physics/outcome guard has halted play.
+      _advanceHazards(dt, ...families) {
+        const step = { mines: this._updateMines, rings: this._updateRings, zones: this._updateZones };
+        for (const family of families) {
+          if (PhysicsArena.halted()) return false;
+          step[family].call(this, dt);
+        }
+        return !PhysicsArena.halted();
       },
 
       // The core car: runs from you across the ice, drops blinking mines behind it, and every few
@@ -1587,7 +1606,10 @@
             }
           } else if (this.state === 'dash') {
             wantYaw = this.dashYaw; turnRate = 0.4; wantSpd = cruise * (this.enraged ? 1.55 : 1.45);
-            if (!this.lungeHit && d < b.hitR + (MOUNTS[app.mountId].radius || 1.25) + 0.6) { this.lungeHit = true; this._hurt(0.75, b.x, b.z, 28, 'ram'); }
+            if (!this.lungeHit && d < b.hitR + (MOUNTS[app.mountId].radius || 1.25) + 0.6) {
+              this.lungeHit = true; this._hurt(0.75, b.x, b.z, 28, 'ram');
+              if (PhysicsArena.halted()) return;
+            }
             if (this.st <= 0) {
               this.turnCd = (this.enraged ? 3.0 : 3.9) + Math.random() * 1.3;
               if (!this.lungeHit) {
@@ -1625,7 +1647,7 @@
         // ice spray when it slides
         const slip = Math.abs(this.cvx * Math.cos(b.yaw) - this.cvz * Math.sin(b.yaw));
         if (slip > 4 && Math.random() < 0.7) this._shard(b.x - Math.sin(b.yaw) * 3, 0.3, b.z - Math.cos(b.yaw) * 3, -this.cvx * 0.2 + (Math.random() - 0.5) * 6, 3 + Math.random() * 3, -this.cvz * 0.2 + (Math.random() - 0.5) * 6, 0.45, 0xe0f2fe, 0.8);
-        this._updateMines(dt); this._updateRings(dt); this._updateZones(dt);
+        if (!this._advanceHazards(dt, 'mines', 'rings', 'zones')) return;
         (this._iceU || []).forEach((u) => { u.uTime.value = performance.now() * 0.001; });
         this._shardTick(dt);
         this._fence();
