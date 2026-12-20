@@ -1947,7 +1947,11 @@
       rawEdges.forEach((e) => {
         const a = rawNodes[e.a], b = rawNodes[e.b];
         if (e.isBridge) return;   // a mapped bridge may span the water (the Golden Gate does)
-        if (!a || !b || (Math.abs(a.x) > HALF_W && Math.abs(b.x) > HALF_W)) return;
+        if (!a || !b) return;
+        // A street can cross the band with both endpoints outside it, and
+        // its asphalt/kerb can reach inside even when its centreline does not.
+        const reach = HALF_W + (e.halfW || 7.8) + 2;
+        if (Math.min(a.x, b.x) > reach || Math.max(a.x, b.x) < -reach) return;
         const za = a.z * signZ, zb = b.z * signZ;
         spans.push([Math.min(za, zb), Math.max(za, zb)]);
       });

@@ -4443,3 +4443,21 @@ test('a city water band covers no street: it moves past roads that reach far out
   assert.equal(out.s3, 342, 'a road far off to the side, past the band, is not counted');
   assert.equal(out.s4, 442, 'a mapped bridge may cross the water');
 });
+
+for (const [sign, side] of [[1, 'south'], [-1, 'north']]) {
+  for (const [label, points, width, bridge, expected] of [
+    ['a street crossing both edges', [[-1500, 440], [1500, 440]], 8.8, false, 482],
+    ['a street crossing both edges in reverse', [[1500, 440], [-1500, 440]], 8.8, false, 482],
+    ['a wide street overlapping the side', [[1305, 440], [1305, 470]], 14.5, false, 512],
+    ['a wide street clear of the side', [[1320, 440], [1320, 470]], 14.5, false, 332],
+    ['a bridge crossing both edges', [[-1500, 440], [1500, 440]], 8.8, true, 332],
+    ['a distant far bank', [[-1500, 780], [1500, 780]], 8.8, false, 332]
+  ]) {
+    test('water band respects road footprint: ' + side + ' ' + label, () => {
+      const d = setup();
+      const nodes = points.map(([x,z], id) => ({id,x,z:z*sign}));
+      const edges = [{a:0,b:1,halfW:width,isBridge:bridge}];
+      assert.equal(d.run('waterShoreDepth(' + JSON.stringify(nodes) + ',' + JSON.stringify(edges) + ',' + sign + ',110)'), expected);
+    });
+  }
+}
