@@ -383,7 +383,8 @@
           const en = app.lang === 'en';
           // From lap 2 crashed debris lies on the straights; the final lap gets more of it.
           this._spawnPiles(lap === GP_LAPS ? 3 : 3, lap);
-          FirstRun.callout(lap === GP_LAPS ? (en ? 'FINAL LAP!' : '마지막 바퀴!') : `LAP ${lap}/${GP_LAPS}`, en ? '⚠ Debris on the track!' : '⚠ 코스에 잔해가 떨어졌다!', lap === GP_LAPS ? '#f97316' : '#facc15');
+          // Only the lap: the piles drop in front of the player with a thud, which says enough.
+          FirstRun.callout(lap === GP_LAPS ? (en ? 'FINAL LAP!' : '마지막 바퀴!') : `LAP ${lap}/${GP_LAPS}`, '', lap === GP_LAPS ? '#f97316' : '#facc15');
           SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
         }
         if (this.pProg >= GP_LAPS * this.L) {

@@ -4528,3 +4528,23 @@ test('the item roulette spins briefly, names the item for a second, and explains
   assert.equal(out.secondDesc, '', 'later wins only name the item');
   assert.equal(out.hiddenAfterSecond, true, 'a later win is shown for about a second');
 });
+
+test('text over the running game takes its size from the in-play scale, sized by the short side of the screen', () => {
+  const css = html.split('<script>')[0];
+  const tokens = ['hero', 'title', 'word', 'line', 'small'].map(k => (css.match(new RegExp('--play-' + k + ':\\s*([^;]+);')) || [])[1]);
+  tokens.forEach((t, i) => assert.ok(t && /^clamp\([^,]+,\s*[\d.]+vmin,/.test(t), 'token ' + i + ' is clamped and sized in vmin: ' + t));
+  const inPlay = ['#tensionBigDigits', '.countdown-digit', '#timeUpOverlay .tu-word', '#timeUpOverlay .tu-sub', '#warningOverlay .warn-word',
+    '#warningOverlay .warn-sub', '#tpSideArrow b', '#tpSideArrow span', '#gpTurn .t-arr', '#gpTurn .t-lab', '#celebrateBanner',
+    '#phaseBanner .pb-main', '#phaseBanner .pb-top', '#comboPrompt .cp-num', '#comboPrompt .cp-count', '.comic-hit', '.comic-big',
+    '.comic-crit', '#ringCombo', '#bonusHud .bh-big', '#waterAlert', '#gpStand .gps-num', '#firstRunCallout .frc-title',
+    '#firstRunCallout .frc-sub', '#topGiantRedNum', '#itemRoulette .ir-name', '#itemRoulette .ir-desc'];
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&');
+  for (const sel of inPlay) {
+    const rules = [...css.matchAll(new RegExp('(?:^|\\n)\\s*' + esc(sel) + '\\s*\\{([^}]*)\\}', 'g'))].map(m => m[1]).filter(b => /font-size|font:/.test(b));
+    assert.ok(rules.length >= 1, sel + ' has a font size');
+    for (const body of rules) {
+      const fs = (body.match(/font-size:\s*([^;]+)/) || [])[1];
+      assert.ok(fs && /var\(--play-/.test(fs), sel + ' uses the in-play scale, not ' + fs);
+    }
+  }
+});

@@ -782,3 +782,21 @@ floating lines, a comic word, a damage number and the combo hint on top of the m
   the middle are gone; the time bonus names its seconds in the roulette.
 - **Warp and super dash.** The tint, streaks and rings start outside a clear circle around the middle, so
   on a phone they fill the left and right edges and the corners.
+
+## In-play type scale (`--play-*`, `01_head_and_ui.html`)
+
+Text over the running game used sizes in `vw`, so a phone held sideways (about 844 by 390) got words sized
+for its width: a 186 px countdown digit, a 253 px last-seconds number, a 110 px WARNING, a 96 px race place.
+Every in-play text now takes one of five sizes from `:root`, set in `vmin` so the short side decides:
+
+| Token | Phone (390 px tall) | Use |
+|---|---|---|
+| `--play-hero` | 78 px | one word that owns the moment: countdown, WARNING, TIME UP, last seconds |
+| `--play-title` | 35 px | callout and banner titles: lap, phase, celebration, ring combo, critical hit |
+| `--play-word` | 27 px | a short word at a spot: hit words, combo count, bonus counter |
+| `--play-line` | 16 px | a sentence under a title, alerts, item names, subtitles |
+| `--play-small` | 13 px | a label beside a number, item descriptions |
+
+Multiples of a token are allowed where a number must read from afar (the race place, the red last-20-seconds
+clock). Menus, modals, the story player and result screens keep their own sizes. A new in-play text takes a
+token; the test "text over the running game takes its size from the in-play scale" lists the overlays.

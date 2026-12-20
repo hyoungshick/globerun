@@ -753,7 +753,7 @@
             FeelFX.rollTrauma = 1; FeelFX.vibrate([0, 120, 40, 160]);
             SoundStudio.playHeavyMetalCrash(1.8, false);
             if (typeof SfxBank !== 'undefined') { SfxBank.play('break_0', { gain: 1, rate: 0.6 }); SfxBank.play('lowboom_1', { gain: 0.8, rate: 0.5 }); }
-            if (cap) { cap.className = 'dc-title'; cap.innerHTML = `<b style="font-size:46px;letter-spacing:0.12em;color:#e0f2fe">${en ? 'ARMOUR SHATTERED' : '빙하 갑옷 파괴'}</b>`; }
+            if (cap) { cap.className = 'dc-title'; cap.innerHTML = `<b style="font-size:calc(var(--play-title) * 1.3);letter-spacing:0.12em;color:#e0f2fe">${en ? 'ARMOUR SHATTERED' : '빙하 갑옷 파괴'}</b>`; }
           } else if (step === 2) {
             // It is not over: the ice streams back in.
             this.pull = { x: b.x, y: H * 0.45, z: b.z };
