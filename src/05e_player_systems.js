@@ -522,7 +522,10 @@
           if (this.dodgeT <= 0) this.dodgeAngle = 0;
         }
         if (typeof FirstRun !== 'undefined') FirstRun.hints();
-        if (typeof CityEvents !== 'undefined') CityEvents.update(dt);
+        if (typeof CityEvents !== 'undefined') {
+          CityEvents.update(dt);
+          if (PhysicsArena.halted()) return;
+        }
         // Run-up: metres driven fast in a near-straight line (feeds the impact damage).
         {
           let dhd = app.heading - (this._lastH == null ? app.heading : this._lastH);

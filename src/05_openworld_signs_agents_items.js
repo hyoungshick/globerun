@@ -1091,6 +1091,7 @@
 
       if (app.mode !== 'driving') return;
       MonsterKit.update(dt);
+      if (PhysicsArena.halted()) return;
       // The final battle is a one-on-one duel with its own fight logic.
       if (b.spec && b.spec.isFinal && !b.practice) { FinalDuel.update(b, dt); return; }
 

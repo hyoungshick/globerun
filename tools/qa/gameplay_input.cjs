@@ -4628,3 +4628,90 @@ test('an escape charge rushes along the line it locked, so stepping aside works'
   assert.equal(out.still, true);
   assert.ok(/if \(charging && this\.charge && this\.charge\.yaw != null\) \{ b\.yaw = this\.charge\.yaw/.test(script), 'the chase step holds the charge line');
 });
+
+// Same RunEnd/PhysicsArena.halted invariant applies to ordinary-city attacks.
+function cityAttackBoundary(lethal){
+  const d=attackResources();
+  d.run(`
+    Object.assign(app,{activeCity:GLOBE_CITIES.find(c=>c.id==='seoul-gwanghwamun'),runTour:currentTourId(),phase:'chase',mode:'driving',px:0,pz:0,py:0,hearts:${lethal?.25:4},maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,damageTaken:0,speed:20,timeLeft:30,stageMaxSec:60});
+    RunEnd.begin(); FirstRun.tryLastStand=()=>false; FirstRun.hints=silent;
+    PhysicsArena.addImpactFeedback=silent; MountSkills._apexCue=MountSkills.syncButton=silent;
+    attackBoss.x=attackBoss.z=0; attackBoss.spec=app.activeCity.boss;
+    world.boss=attackBoss; MonsterKit.hazards=[]; MonsterSignature.marks=[]; MonsterSignature.hazards=[];
+  `);
+  return d;
+}
+for(const attack of ['barrage','throw','tailwall'])for(const lethal of [true,false]){
+  test('terminal city signature boundary: '+attack+' lethal='+lethal,()=>{
+    const d=cityAttackBoundary(lethal);
+    d.run(`
+      MonsterSignature.exec(attackBoss,'${attack}',null);
+      let pending, before, after;
+      if('${attack}'==='tailwall'){
+        MonsterSignature.exec(attackBoss,'tailwall',null);
+        pending=MonsterSignature.hazards[0];pending.x=100;pending.z=100;before=pending.life;
+        const k=MonsterSignature.hazards.at(-1);k.x=0;k.z=0;
+      }else{
+        pending=MonsterSignature.marks[0];pending.x=100;pending.z=100;before=pending.t;
+        const k=MonsterSignature.marks.at(-1);k.x=0;k.z=0;k.t=k.delay;
+      }
+      MonsterKit.fireSpecial(attackBoss,'bubble');
+      let bubble=MonsterKit.hazards[0], bubbleBefore=bubble.life;
+      MonsterKit.update(.05);
+      after='${attack}'==='tailwall'?pending.life:pending.t;
+    `);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.run('after===before'),lethal,'remaining signature attack stops after KO');
+    assert.equal(d.run('bubble.life===bubbleBefore'),lethal,'normal special cannot advance after signature KO');
+  });
+}
+for(const lethal of [true,false])test('terminal city volley stops the remaining circles and physics: '+lethal,()=>{
+  const d=cityAttackBoundary(lethal);
+  d.run(`
+    const def=CityEvents.DEFS[app.activeCity.id];
+    CityEvents._start(def);
+    function mkCircle(x,z,t){const ring=new THREE.Mesh(new THREE.RingGeometry(2,3,12),new THREE.MeshBasicMaterial());cityWorldGroup.add(ring);return {x,z,t,ring,r:3,col:0xffffff};}
+    const pending=mkCircle(100,100,1), before=pending.t;
+    CityEvents.state.circles=[pending,mkCircle(0,0,.01)];CityEvents.state.next=100;
+    let conditionUpdates=0, physicsContinuation=0;
+    PlayerCondition.update=()=>conditionUpdates++;
+    presentFrame=silent;
+    function citySkillsBoundary(){
+      const dt=.05, rawDt=dt;
+      ${section('const mount = MOUNTS[app.mountId];\n      MountSkills.update(dt);','const heldDown = app.keys.down')}
+      physicsContinuation++;
+    }
+    citySkillsBoundary();
+  `);
+  assert.equal(d.run('RunEnd.is("loss")'),lethal);
+  assert.equal(d.run('pending.t===before'),lethal);
+  assert.equal(d.run('conditionUpdates'),lethal?0:1);
+  assert.equal(d.run('physicsContinuation'),lethal?0:1);
+});
+for(const lethal of [true,false])test('terminal signature damage cannot continue ordinary boss navigation: '+lethal,()=>{
+  const d=cityAttackBoundary(lethal);
+  d.run(`
+    MonsterSignature.exec(attackBoss,'barrage',null);
+    const hit=MonsterSignature.marks.at(-1);hit.x=hit.z=0;hit.t=hit.delay;
+    let roadReads=0;attackBoss.edgeIdx=0;
+    world.edges=[];Object.defineProperty(world.edges,'0',{get(){roadReads++;return undefined;}});
+    world.bossProjectiles=[];world.flyingArmor=[];
+    updateRunawayBossAI(.05,1);
+  `);
+  assert.equal(d.run('RunEnd.is("loss")'),lethal);
+  assert.equal(d.run('roadReads'),lethal?0:1);
+});
+for(const lethal of [true,false])test('terminal assault charge cannot steer back onto the road: '+lethal,()=>{
+  const d=cityAttackBoundary(lethal);
+  d.run(`
+    MonsterKit.type=()=>MONSTER_TYPES.assault;
+    attackBoss.x=0;attackBoss.z=-2;attackBoss.stunTimer=0;
+    attackBoss.life.charge={phase:'run',ux:0,uz:1,done:0,len:50,hit:false,line:null};
+    let roadReads=0; BossNav.nearestMain=()=>{roadReads++;return null;};
+    FXPool.spawnSkidMark=silent;
+    MonsterKit.updateCharge(attackBoss,.02,2);
+  `);
+  assert.equal(d.run('RunEnd.is("loss")'),lethal);
+  assert.equal(d.run('roadReads'),lethal?0:1);
+  assert.equal(d.run('attackBoss.life.charge'),null);
+});

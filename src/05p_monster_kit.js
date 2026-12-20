@@ -236,6 +236,7 @@
       update(dt) {
         if (app.mode !== 'driving') return;
         if (typeof MonsterSignature !== 'undefined') MonsterSignature.update(dt);
+        if (PhysicsArena.halted()) return;
         const pr = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
         const air = app.py > 0.7 || app.superDashTimer > 0 || app.hyperWarpTimer > 0;
         const roll = MountSkills.dodging();
@@ -440,6 +441,7 @@
         const L = b.life, C = L.charge;
         if (C) retireCityObjects([C.line]);
         L.charge = null;
+        if (PhysicsArena.halted()) return;
         if (missed) {
           b.stunTimer = Math.max(b.stunTimer || 0, 2.0);
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0xfde047, 9);

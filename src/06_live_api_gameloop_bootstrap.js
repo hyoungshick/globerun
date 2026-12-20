@@ -3978,6 +3978,7 @@
 
       const mount = MOUNTS[app.mountId];
       MountSkills.update(dt);
+      if (PhysicsArena.halted()) { presentFrame(rawDt); return; }
       PlayerCondition.update(dt);
       const heldDown = app.keys.down || app.touch.down;
       // Auto-gas (default on touch devices): hold nothing, just steer. Sputtering engines cut power.

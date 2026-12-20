@@ -42,7 +42,10 @@
         if (st.t > this.DUR) { this._clear(); return; }
         const ease = def.ease || 0.8, lin = Math.max(0, Math.min(1, st.t / ease, (this.DUR - st.t) / ease));
         const fade = def.ease ? lin * lin * (3 - 2 * lin) : lin;   // an eased event comes and goes smoothly
-        if (def.kind === 'volley') this._volley(dt, def);
+        if (def.kind === 'volley') {
+          this._volley(dt, def);
+          if (PhysicsArena.halted()) return;
+        }
         else if (def.kind === 'crosswind') {
           const gust = (0.7 + 0.3 * Math.sin(st.t * 2.3)) * fade;
           const h = app.heading, px = Math.cos(h) * def.dir, pz = -Math.sin(h) * def.dir;
@@ -109,11 +112,12 @@
               if (MountSkills.dodging()) MountSkills.onDodged('volley');
               else if (app.py < 0.7 && app.superDashTimer <= 0 && app.invulnTimer <= 0) {
                 PhysicsArena.losePlayerHearts(0.5, k.x, k.z, 0.5, true);
-                app.speed *= 0.6;
+                if (!PhysicsArena.halted()) app.speed *= 0.6;
               }
             }
             retireCityObjects([k.ring]);
             st.circles.splice(i, 1);
+            if (PhysicsArena.halted()) return;
           }
         }
       },
