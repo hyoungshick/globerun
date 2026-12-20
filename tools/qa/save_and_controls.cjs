@@ -2777,3 +2777,77 @@ test('FinalDuel retires cached shard, heart and beam meshes at run boundaries an
   assert.notEqual(FD.heart, heart1);
   assert.notEqual(FD.beam, beam1);
 });
+
+// Parts owns the persisted level schema. A corrupt entry must not poison the
+// price ledger or erase valid upgrades, regardless of which device supplied it.
+for (const [label, invalid] of [
+  ['non-numeric', 'bad'], ['out-of-range', 9], ['fractional', 1.5],
+  ['negative', -1], ['boolean', true], ['object', {}], ['array', [3]], ['null', null]
+]) {
+  test('garage schema: boot ignores '+label+' levels but retains valid siblings', () => {
+    const local = new Map([['globerun_parts_v1', JSON.stringify({
+      engine: invalid, body: 2, ram: 1, retired: 3,
+      core: {car: invalid, bike: 2, retired: 2}
+    })]]);
+    const d = device({}, local);
+    assert.deepEqual(JSON.parse(d.run('JSON.stringify(Parts.state)')), {
+      engine:0, body:2, ram:1, core:{car:0,bike:2,hippo:0,dino:0}
+    });
+    d.win('seoul', 20);
+    assert.equal(d.run('Parts.spent()'), 13);
+    assert.equal(d.run('Parts.balance()'), 7);
+  });
+  test('garage schema: same-tour snapshot ignores '+label+' remote and tab levels', () => {
+    const local = new Map(), d = device({}, local);
+    d.run('Parts.state.engine=2; Parts.state.core.car=1; Parts.state.core.bike=1');
+    local.set('globerun_parts_v1', JSON.stringify({engine:invalid, ram:1, core:{car:invalid,bike:2}}));
+    const remote = {engine:invalid,body:1,core:{car:invalid,hippo:1}};
+    const next = JSON.parse(d.run('JSON.stringify(Parts.snapshot('+JSON.stringify(remote)+'))'));
+    assert.deepEqual(next, {engine:2,body:1,ram:1,core:{car:1,bike:2,hippo:1,dino:0}});
+    assert.equal(d.run('Parts.state.body'), 0, 'snapshot does not alter a live mount');
+    d.run('Parts.merge('+JSON.stringify(remote)+')');
+    assert.deepEqual(JSON.parse(local.get('globerun_parts_v1')), next);
+    assert.equal(d.run('Parts.spent()'),19);
+  });
+}
+
+test('garage schema: legacy numeric levels are normalized, not concatenated on purchase', () => {
+  const local = new Map([['globerun_parts_v1', '{"engine":"2","core":{"bike":"1"}}']]);
+  const d = device({}, local);
+  assert.equal(d.run('Parts.lv("engine")'), 2);
+  assert.equal(d.run('Parts.core("bike")'), 1);
+  assert.equal(d.run('Parts.spent()'), 7);
+  d.win('seoul',20); d.run('Trophies.checkState=()=>{}; savePbRecords()');
+  assert.ok(d.run("Parts.buy('slot','engine',2)"));
+  assert.equal(d.run('Parts.lv("engine")'), 3);
+  assert.equal(d.run('Parts.spent()'), 11);
+});
+
+for (const delta of [-1,0,1]) {
+  test('garage schema: malformed cloud levels cannot mix tours (remote delta '+delta+')', async () => {
+    const local = new Map([['globerun_newgame_at','100'],['globerun_parts_v1','{"engine":2,"core":{"car":1}}']]);
+    const store = {data:{newGameAt:100+delta,revision:1,parts:{engine:9,body:1,core:{car:"bad",bike:1}}}};
+    const d = device(store,local);
+    await d.login();
+    assert.ok(d.cloud.synced());
+    const expected = delta < 0 ? {engine:2,body:0,ram:0,core:{car:1,bike:0,hippo:0,dino:0}} :
+      {engine:delta===0?2:0,body:1,ram:0,core:{car:delta===0?1:0,bike:1,hippo:0,dino:0}};
+    assert.deepEqual(store.data.parts,expected);
+    assert.deepEqual(JSON.parse(d.run('JSON.stringify(Parts.state)')),expected);
+    const fresh=device(store,local); await fresh.login();
+    assert.deepEqual(JSON.parse(fresh.run('JSON.stringify(Parts.state)')),expected);
+    assert.ok(Number.isFinite(fresh.run('Parts.spent()')));
+  });
+}
+
+test('garage schema: New Tour+ carries only valid paid parts and stars', () => {
+  const local = new Map(), d = device({},local);
+  d.win('seoul',20); d.run('Parts.state.engine=2; Parts.state.core.car=1; Parts.save(); savePbRecords()');
+  local.set('globerun_parts_v1','{"engine":"bad","body":1,"core":{"car":5,"bike":1}}');
+  d.startNewTourPlus();
+  assert.deepEqual(JSON.parse(d.run('JSON.stringify(Parts.state)')), {
+    engine:2,body:1,ram:0,core:{car:1,bike:1,hippo:0,dino:0}
+  });
+  assert.equal(d.run('Parts.earned()'),20);
+  assert.equal(d.run('Parts.balance()'),9);
+});
