@@ -4122,3 +4122,38 @@ test('globe levers show held, conquered and selected cities, and follow progress
   assert.equal(out.b[6].knob, GREY); assert.equal(out.b[6].thrown, true);
   assert.ok(out.c.every((p, i) => p.knob === (i === 3 ? YELLOW : RED) && !p.thrown && !p.stars), 'a new tour stands every lever up again');
 });
+
+test('Escape and hardware Back leave the mount-pick screen and return cleanly to the globe', () => {
+  for (const keyboard of [false, true]) {
+    const d = setup();
+    const out = d.run(`
+      app.mode = 'mountPick';
+      app.phase = 'pick';
+      app.runTour = currentTourId();
+      MountPick.active = true;
+      MountPick.onDone = () => {};
+      const mp = document.getElementById('mountPick');
+      if (mp) mp.classList.remove('hidden');
+      let returned = 0;
+      returnToEarthGlobe = () => {
+        returned++;
+        MountPick.cancel();
+        TourScope.newRun();
+        app.mode = 'globe';
+      };
+      const consumed = handleGameBack(${keyboard});
+      ({
+        consumed,
+        returned,
+        mode: app.mode,
+        active: MountPick.active,
+        hidden: !!(mp && mp.classList.contains('hidden')),
+      })
+    `);
+    assert.equal(out.consumed, true, 'Back/Escape is consumed on mountPick (keyboard=' + keyboard + ')');
+    assert.equal(out.returned, 1, 'Back/Escape returns to the globe from mountPick (keyboard=' + keyboard + ')');
+    assert.equal(out.mode, 'globe');
+    assert.equal(out.active, false, 'MountPick.cancel() releases active state on return to globe');
+    assert.equal(out.hidden, true, 'mountPick overlay is hidden');
+  }
+});

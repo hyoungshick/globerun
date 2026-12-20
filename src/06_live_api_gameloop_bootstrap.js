@@ -1020,6 +1020,7 @@
       else if (typeof Story !== 'undefined' && Story.active) return true;
       else if (typeof FreezeCine !== 'undefined' && FreezeCine.active) return true;
       else if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
+      else if (app.mode === 'mountPick') returnToEarthGlobe();
       else if (app.mode === 'globe') return false;
       else if (app.mode === 'driving') openOptionsModal();
       else if (keyboard && (app.mode === 'highlightReplay' || app.mode === 'finalTakedownCam')) finishHighlightReplayToPoster();
