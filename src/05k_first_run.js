@@ -137,3 +137,88 @@
         el.onclick = Gate.onInput(() => el.classList.remove('show'));
       }
     };
+
+    // =========================================================================
+    // First START: a brand-new player (never trained, nothing won) is asked once whether to
+    // practise first. Practice goes on into the tour when it is done (TrainingRun.fromStart);
+    // starting right away leaves the lesson to the first free ride (CoachTutorial).
+    // =========================================================================
+    const PracticeOffer = {
+      KEY: 'globerun_practice_offer_v1',
+      due() {
+        if (window.__qaSkipFlow || TrainingRun.done() || countClearedWorldRegions() > 0) return false;
+        try { return localStorage.getItem(this.KEY) !== '1'; } catch (e) { return false; }
+      },
+      ask() {
+        const en = app.lang === 'en';
+        GameMode.choose({
+          title: en ? 'First time here?' : '처음 오셨나요?',
+          note: en ? 'Practice is on the globe screen (🎯) any time.' : '연습은 지구본 화면의 🎯 버튼으로 언제든 할 수 있어요.',
+          focus: 'practice',
+          go: en ? 'OK' : '확인',
+          options: [
+            { id: 'practice', icon: '🎯', color: '#4ade80', label: en ? 'Practice first' : '먼저 연습하기',
+              sub: en ? 'Try steering, jumping, dashing and rolling one at a time on an empty road. When you are done, the first city starts right away.'
+                : '빈 연습 도로에서 방향 바꾸기, 점프, 대시, 구르기를 하나씩 따라 해 봐요. 다 하면 바로 첫 도시로 출발해요.' },
+            { id: 'go', icon: '▶', color: '#38bdf8', label: en ? 'Start right away' : '바로 출발하기',
+              sub: en ? 'Learn as you go. Before the first monster appears, the controls are shown one at a time.'
+                : '달리면서 배워요. 첫 몬스터가 나타나기 전에 조작을 하나씩 알려 드려요.' }
+          ]
+        }, (id) => {
+          try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+          if (id === 'practice') { TrainingRun.fromStart = true; TrainingRun.start(); }
+          else TrainingRun.launchFromLobby();
+        });
+      }
+    };
+
+    // =========================================================================
+    // Controls card in the pause menu: every move on one page, for the device in hand.
+    // It is a view inside the options panel, so closing the menu closes it too.
+    // =========================================================================
+    const ControlsHelp = {
+      open: false,
+      rows() {
+        const en = app.lang === 'en', touch = CoachTutorial.isTouch();
+        const r = (keys, ko, enTxt) => ({ keys, text: en ? enTxt : ko });
+        const list = [];
+        if (touch) {
+          if (app.autoGas) list.push(r(['◀', '▶'], '방향 바꾸기 (가속은 자동)', 'Steer (you speed up by yourself)'));
+          else list.push(r(['▲'], '누르고 있으면 가속', 'Hold to speed up'), r(['◀', '▶'], '방향 바꾸기', 'Steer'));
+          list.push(
+            r(['🔴'], '한 번 톡: 점프', 'Tap once: jump'),
+            r(['🔴', '🔴'], '빠르게 두 번 톡톡: 대시 (꾹 누르면 더 길게)', 'Tap twice fast: dash (hold for longer)'),
+            r(['◀◀', '▶▶'], '한쪽을 빠르게 두 번: 옆으로 구르기 (몬스터 공격 피하기)', 'One side twice fast: roll aside (dodges attacks)'));
+        } else {
+          list.push(
+            r(['↑', 'W'], '누르고 있으면 가속', 'Hold to speed up'),
+            r(['↓', 'S'], '브레이크', 'Brake'),
+            r(['←', '→'], '방향 바꾸기 (A, D도 돼요)', 'Steer (A and D work too)'),
+            r(['SPACE'], '한 번: 점프', 'Once: jump'),
+            r(['SPACE', 'SPACE'], '빠르게 두 번: 대시 (꾹 누르면 더 길게)', 'Twice fast: dash (hold for longer)'),
+            r(['←←', '→→'], '한쪽을 빠르게 두 번: 옆으로 구르기 (몬스터 공격 피하기)', 'One side twice fast: roll aside (dodges attacks)'));
+        }
+        list.push(
+          r(['💥'], '몬스터에 그대로 부딪히기: 공격 (빠를수록 세게)', 'Crash into the monster: attack (faster hits harder)'),
+          r(['⚡'], '게이지가 가득 찼을 때 대시: 탈것 기술', 'Dash on a full gauge: your ride\u2019s skill'));
+        if (touch) list.push(r(['||'], '오른쪽 위 버튼: 일시정지', 'Top-right button: pause'));
+        else list.push(r(['V'], '카메라 바꾸기', 'Change camera'), r(['Esc'], '일시정지', 'Pause'));
+        return list;
+      },
+      show(on) {
+        this.open = !!on;
+        const panel = document.getElementById('optionsPanel'), view = document.getElementById('controlsView');
+        if (!panel || !view) return;
+        panel.classList.toggle('show-controls', this.open);
+        const ribbon = document.getElementById('optTitleRibbon');
+        const en = app.lang === 'en';
+        if (ribbon) ribbon.textContent = this.open ? (en ? 'CONTROLS' : '조작법') : 'OPTIONS';
+        if (!this.open) return;
+        const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+        view.querySelector('[data-ch-rows]').innerHTML = this.rows().map((row) =>
+          `<div class="ch-row"><span class="ch-keys">${row.keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span><span class="ch-text">${esc(row.text)}</span></div>`).join('');
+        view.querySelector('[data-ch-tip]').textContent = en ? 'Want to practise? Tap 🎯 Skill Training on the globe screen.' : '연습하고 싶으면 지구본 화면의 🎯 기술 트레이닝을 눌러 보세요.';
+        view.querySelector('[data-ch-back]').textContent = en ? '◀ BACK' : '◀ 돌아가기';
+        view.scrollTop = 0; panel.scrollTop = 0;
+      }
+    };

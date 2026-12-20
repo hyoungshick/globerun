@@ -754,6 +754,8 @@ for (const previous of ['easy', 'hard']) {
 function openingLobby() {
   const d = setup();
   d.run(`
+    // A player who already answered the first-START practice offer (it has its own tests).
+    localStorage.setItem('globerun_practice_offer_v1', '1');
     app.mode = 'globe';
     app.activeCity = GLOBE_CITIES[0];
     app.starts = 0;
@@ -872,6 +874,138 @@ test('same-tour sync lets the opening freeze finish exactly once', async () => {
   await d.run("GameMode.set('normal'); TrainingRun.launchFromLobby()");
   d.run('CloudSave._merge({newGameAt:currentTourId()}); FreezeCine.finish(); FreezeCine.finish()');
   assert.equal(d.app.starts, 1);
+});
+
+// First START of a brand-new player: practise first or start right away, asked once.
+function newPlayerLobby(extra = '') {
+  const d = openingLobby();
+  d.run(`localStorage.removeItem('globerun_practice_offer_v1'); GameMode.set('normal'); ${extra}`);
+  return d;
+}
+
+test('a brand-new player is asked once, and starting right away goes on to the opening', async () => {
+  const d = newPlayerLobby();
+  await d.run('TrainingRun.launchFromLobby()');
+  assert.ok(!d.get('modeModal').classList.contains('hidden'), 'the practice offer is shown');
+  assert.equal(d.run('FreezeCine.active'), false);
+  d.window.fire('keydown', {code:'ArrowDown', key:'ArrowDown'});
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});
+  assert.ok(d.get('modeModal').classList.contains('hidden'));
+  assert.equal(d.run('FreezeCine.active'), true);
+  d.run('FreezeCine.finish()');
+  assert.equal(d.app.starts, 1);
+  assert.equal(d.run("localStorage.getItem('globerun_practice_offer_v1')"), '1');
+  assert.equal(d.run('PracticeOffer.due()'), false, 'never asked again');
+});
+
+test('choosing practice at the first START opens the training that leads on into the tour', async () => {
+  const d = newPlayerLobby();
+  await d.run('TrainingRun.launchFromLobby()');
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});          // practice is focused first
+  assert.equal(d.app.starts, 1);
+  assert.equal(d.run('app.activeCity.isTutorial'), true);
+  assert.equal(d.run('TrainingRun.fromStart'), true);
+  assert.equal(d.run('TrainingRun.prevCity === GLOBE_CITIES[0]'), true);
+  d.run('TrainingRun.abort()');
+  assert.equal(d.run('TrainingRun.fromStart'), false, 'the lobby training never inherits it');
+});
+
+test('Back on the practice offer starts nothing and asks again next time', async () => {
+  const d = newPlayerLobby();
+  await d.run('TrainingRun.launchFromLobby()');
+  d.back();
+  assert.ok(d.get('modeModal').classList.contains('hidden'));
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});
+  assert.equal(d.app.starts, 0);
+  assert.equal(d.run('PracticeOffer.due()'), true);
+});
+
+for (const [label, extra] of [['trained', "localStorage.setItem('globerun_training_v1','1')"], ['has won a city', "app.clearedRegions[GLOBE_CITIES[0].id] = 1"]]) {
+  test('a player who ' + label + ' is not offered practice', async () => {
+    const d = newPlayerLobby(extra);
+    await d.run('TrainingRun.launchFromLobby()');
+    assert.ok(d.get('modeModal').classList.contains('hidden'));
+    assert.equal(d.run('FreezeCine.active'), true);
+  });
+}
+
+// The first free ride is the controls lesson: the monster waits until the lesson is over.
+function coachRide(store) {
+  const d = setup(store);
+  d.run(`
+    HQVoice.say = silent; StageFlow.beginWarning = () => { app.warned = (app.warned || 0) + 1; StageFlow.phase = app.phase = 'qa-after-warning'; };
+    app.activeCity = GLOBE_CITIES[0]; app.cityDrive = false; app.mode = 'driving'; app.paused = false;
+    app.warned = 0; StageFlow.phase = app.phase = 'cruise'; StageFlow.t = 0; StageFlow.cruiseDur = 10; StageFlow.voiceT = {arrive: 1};
+    function ride(sec) { for (let i = 0; i < sec * 20; i++) { CoachTutorial.update(0.05); StageFlow.update(0.05); } }
+  `);
+  return d;
+}
+
+test('the first free ride holds the monster until the controls lesson is over', () => {
+  const d = coachRide();
+  d.run('CoachTutorial.begin()');
+  assert.equal(d.run('CoachTutorial.active'), true);
+  assert.ok(!d.get('coachOverlay').classList.contains('hidden'));
+  d.run('ride(30)');
+  assert.equal(d.app.warned, 0, 'no monster while the lesson runs');
+  assert.ok(d.run('CoachTutorial.step') > 0, 'a step that is not done moves on by itself');
+  d.run('ride(90)');
+  assert.equal(d.run('CoachTutorial.active'), false);
+  assert.equal(d.app.warned, 1);
+  assert.equal(d.run("localStorage.getItem('globerun_coach_v1')"), '1');
+  assert.ok(d.get('coachOverlay').classList.contains('hidden'));
+});
+
+test('steering both ways passes the first step, and SKIP ends the lesson for good', () => {
+  const d = coachRide();
+  d.run("CoachTutorial.begin(); DrivingInput.keyDown('ArrowLeft'); ride(0.5); DrivingInput.keyUp('ArrowLeft'); DrivingInput.keyDown('ArrowRight'); ride(1); DrivingInput.keyUp('ArrowRight'); ride(1.5)");
+  assert.equal(d.run('CoachTutorial.name()'), 'jump');
+  d.run('CoachTutorial.skip(); ride(8)');
+  assert.equal(d.run('CoachTutorial.active'), false);
+  assert.equal(d.app.warned, 1);
+  assert.equal(d.run("localStorage.getItem('globerun_coach_v1')"), '1');
+});
+
+test('a run boundary stops the lesson without marking it learned', () => {
+  const d = coachRide();
+  d.run('CoachTutorial.begin(); ride(2); TourScope.newRun()');
+  assert.equal(d.run('CoachTutorial.active'), false);
+  assert.equal(d.run("localStorage.getItem('globerun_coach_v1')"), null);
+  assert.ok(d.get('coachOverlay').classList.contains('hidden'));
+});
+
+for (const [label, city] of [['the training ground', 'TUTORIAL_CITY'], ['the final', 'FINAL_CITY']]) {
+  test('no lesson in ' + label, () => {
+    const d = coachRide();
+    d.run(`app.activeCity = ${city}; CoachTutorial.begin()`);
+    assert.equal(d.run('CoachTutorial.active'), false);
+  });
+}
+
+test('the lesson comes only once', () => {
+  const d = coachRide(new Map([['globerun_coach_v1', '1']]));
+  d.run('CoachTutorial.begin(); ride(11)');
+  assert.equal(d.run('CoachTutorial.active'), false);
+  assert.equal(d.app.warned, 1);
+});
+
+test('the controls card opens inside the pause menu, and Back returns to the menu first', () => {
+  const d = setup();
+  d.run("app.mode = 'driving'; app.paused = false");
+  d.back();
+  assert.ok(!d.get('optionsModal').classList.contains('hidden'));
+  d.run('ControlsHelp.show(true)');   // the 🎮 button
+  assert.ok(d.get('optionsPanel').classList.contains('show-controls'));
+  assert.ok(d.run('ControlsHelp.rows().length') >= 7);
+  d.back();
+  assert.ok(!d.get('optionsPanel').classList.contains('show-controls'));
+  assert.ok(!d.get('optionsModal').classList.contains('hidden'));
+  d.run('ControlsHelp.show(true)');
+  d.back(); d.back();
+  assert.ok(d.get('optionsModal').classList.contains('hidden'));
+  assert.equal(d.app.paused, false);
+  d.back();
+  assert.ok(!d.get('optionsPanel').classList.contains('show-controls'), 'the menu always opens on its options');
 });
 
 for (const [code, key] of [['Enter', 'Enter'], ['Space', ' ']]) {

@@ -253,6 +253,21 @@
     body.short-h #optionsPanel > .space-y-2\.5 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
     body.short-h #optionsPanel > .space-y-2\.5 > * { margin-top: 0 !important; padding-top: 4px; padding-bottom: 4px; }
     body.short-h #optionsPanel > .space-y-2\.5:last-child { grid-template-columns: 1fr 1fr 1fr; margin-bottom: 0; }
+    /* Controls card: a view inside the options panel (ControlsHelp). */
+    #controlsView { display: none; }
+    #optionsPanel.show-controls { width: min(760px, 94vw); }
+    #optionsPanel.show-controls #controlsView { display: block; }
+    #optionsPanel.show-controls > .space-y-2\.5 { display: none !important; }
+    #controlsView .ch-row { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 12px; background: rgba(0,0,0,0.24); margin-bottom: 6px; }
+    #controlsView .ch-keys { display: flex; gap: 4px; justify-content: center; min-width: 126px; flex-shrink: 0; }
+    @media (min-width: 700px) { #controlsView .ch-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #controlsView .ch-row { margin-bottom: 0; } }
+    #controlsView kbd { min-width: 32px; padding: 3px 8px; border-radius: 8px; background: #fef3c7; color: #451a03; font: 900 15px/1.25 'Pretendard Variable', sans-serif; text-align: center; box-shadow: 0 2px 0 #92400e; white-space: nowrap; }
+    #controlsView .ch-text { color: #fef3c7; font-size: 15px; font-weight: 700; line-height: 1.35; word-break: keep-all; }
+    #controlsView .ch-tip { font-size: 12.5px; font-weight: 700; color: rgba(254,243,199,0.78); text-align: center; margin: 8px 0 10px; word-break: keep-all; }
+    body.short-h #controlsView .ch-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    body.short-h #controlsView .ch-row { margin-bottom: 0; padding: 5px 8px; }
+    body.short-h #controlsView .ch-keys { min-width: 84px; }
+    body.short-h #controlsView .ch-text { font-size: 13px; }
     body.short-h #optionsPanel button.w-full { padding-top: 6px; padding-bottom: 6px; font-size: 14px; }
     /* Same minimal HUD on PC and phones: the red action button (also clickable) carries the boost ring and skill badge. */
     body:not(.touch-ui) #mActionPad { bottom: 26px !important; right: 30px !important; }
@@ -286,7 +301,16 @@
     body.touch-ui.short-h #hudTachoCard { left: 50% !important; right: auto !important; bottom: 6px !important; transform: translateX(-50%) scale(0.72); transform-origin: bottom center; min-width: 0 !important; }
     body.touch-ui.short-h #hudBossCard { transform: scale(0.74); transform-origin: top left; }
     body.touch-ui.short-h .hud-topright { transform: scale(0.74); transform-origin: top right; }
-    body.touch-ui.short-h #coachOverlay { top: 34%; transform: translateX(-50%) scale(0.85); }
+    #coachOverlay { width: max-content; max-width: min(92vw, 640px); word-break: keep-all; }
+    #coachOverlay.coach-done [data-coach-badge] { background: #16a34a; border-color: #bbf7d0; color: #fff; }
+    #coachOverlay.coach-done { animation: coachDonePop 0.35s ease-out; }
+    @keyframes coachDonePop { 0% { transform: translateX(-50%) scale(1); } 40% { transform: translateX(-50%) scale(1.06); } 100% { transform: translateX(-50%) scale(1); } }
+    body.touch-ui.short-h #coachOverlay { top: 30%; max-width: min(78vw, 600px); }
+    body.touch-ui.short-h #coachOverlay [data-coach-msg] { font-size: 15px; }
+    /* The first free ride waits for the lesson: no skipping ahead to the monster meanwhile. */
+    body.coach-on #cruiseSkipBtn { display: none; }
+    /* The lesson card sits where the training arrow would; drop the arrow below it. */
+    body.coach-on #tpSideArrow { top: 56%; }
     body.touch-ui.short-h #openingSkillCue { display: none !important; }
     .mount-choice {
       background: linear-gradient(180deg, #f8fbff 0%, #dfe9ff 100%);
@@ -466,6 +490,7 @@
     #modeModal .gm-pips { display: inline-flex; gap: 3px; }
     #modeModal .gm-pips i { width: 6px; height: 14px; border-radius: 2px; background: rgba(255,255,255,0.16); }
     #modeModal .gm-card.on .gm-pips i.on, #modeModal .gm-pips i.on { background: var(--gm); }
+    #modeModal .gm-icon { font-size: 22px; line-height: 1; width: 26px; text-align: center; }
     #modeModal .gm-done { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--ui-accent); }
     #modeModal .gm-side { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 16px; border-radius: 16px; background: rgba(0,0,0,0.22); border: 1px solid var(--ui-line); }
     #modeModal .gm-dname { font-family: 'GR Title', 'Pretendard Variable', sans-serif; font-size: 26px; color: var(--gm); letter-spacing: -0.01em; }
@@ -1763,11 +1788,13 @@
     <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">←→+SPACE</span></div>
 
     <!-- First-run coach -->
-    <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl max-w-[92vw] pointer-events-auto">
-      <span data-coach-badge class="red-ribbon px-2.5 py-1 rounded-xl font-arcade text-sm whitespace-nowrap">SPACE</span>
-      <span data-coach-msg class="font-ko-title text-sm sm:text-base text-amber-950"></span>
-      <span data-coach-step class="text-[10px] font-black text-amber-800 whitespace-nowrap"></span>
-      <button id="coachSkipBtn" type="button" class="text-[10px] font-black text-amber-900 underline whitespace-nowrap">SKIP</button>
+    <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-3 flex items-center gap-3 shadow-2xl pointer-events-auto">
+      <span data-coach-badge class="red-ribbon px-3 py-1.5 rounded-xl font-arcade text-base whitespace-nowrap">SPACE</span>
+      <span data-coach-msg class="font-ko-title text-base sm:text-lg leading-snug text-amber-950"></span>
+      <span class="flex flex-col items-center gap-1 shrink-0">
+        <span data-coach-step class="text-xs font-black text-amber-800 whitespace-nowrap"></span>
+        <button id="coachSkipBtn" type="button" class="text-[11px] font-black text-amber-900 underline whitespace-nowrap px-1 py-0.5">SKIP</button>
+      </span>
     </div>
 
     <!-- BOTTOM-LEFT: WOOD & GOLD RIM RADAR -->
@@ -1860,6 +1887,12 @@
         <span id="optTitleRibbon" class="font-arcade text-xl tracking-wider">OPTIONS</span>
       </div>
 
+      <div id="controlsView">
+        <div data-ch-rows class="ch-rows"></div>
+        <div data-ch-tip class="ch-tip"></div>
+        <button id="controlsBackBtn" type="button" class="luxury-start-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider" data-ch-back>◀ 돌아가기</button>
+      </div>
+
       <div class="space-y-2.5 mb-4">
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100" data-en="🎵 BGM" data-ko="🎵 배경음악">🎵 배경음악</span>
@@ -1897,6 +1930,7 @@
 
       <div class="space-y-2.5">
         <button id="optResumeBtn" type="button" class="luxury-start-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">RESUME</button>
+        <button id="optControlsBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider" data-en="🎮 CONTROLS" data-ko="🎮 조작법">🎮 조작법</button>
         <button id="optRestartBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">RESTART</button>
         <button id="optExitBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">EXIT</button>
         <button id="optQuitBtn" type="button" class="hidden gold-btn w-full py-2 rounded-2xl font-arcade text-sm">🚪 게임 종료</button>
@@ -16657,8 +16691,8 @@
     //     MountSkills     : one active skill per mount, fired by pressing the action button
     //                       again at the top of a jump (perfect timing = stronger, shorter cooldown).
     //                       Double-tapping a direction is a side dash (dodge / side ram).
-    //     CoachTutorial   : first stage only, slow-motion prompts for steer,
-    //                       jump, dash, skill and ramming, then never again.
+    //     CoachTutorial   : the first city's free ride teaches steer, jump, dash and roll one at a
+    //                       time (each step waits for the move), then never again.
     // =========================================================================
 
     // MountGait: the legs of the animal mounts (hippo, dino). Driving and every scene that moves
@@ -17089,8 +17123,9 @@
       // Press times come from the input events themselves, so frame rate never widens the window.
       _lastSide: null, _lastSideAt: -1e9, perfectT: 0, dodgeT: 0, dodgeDir: 0, dodgeAngle: 0, _dodgePerfect: false,
       noteSteerPress(side) {
+        if (typeof CoachTutorial !== 'undefined' && CoachTutorial.noteSteer) CoachTutorial.noteSteer(side);
         const now = performance.now();
-        const win = (typeof TrainingRun !== 'undefined' && TrainingRun.active) ? 450 : 260;  // roomier while learning
+        const win = this._learning() ? 450 : 260;  // roomier while learning
         if (this._lastSide === side && now - this._lastSideAt <= win) {
           this._lastSideAt = -1e9;
           this.dodge(side === 'left' ? 1 : -1);
@@ -17099,6 +17134,8 @@
         this._lastSide = side; this._lastSideAt = now;
       },
 
+      // The training ground or the first free ride's lesson: a roomier double tap, and a roll from standstill.
+      _learning() { return (typeof TrainingRun !== 'undefined' && TrainingRun.active) || (typeof CoachTutorial !== 'undefined' && CoachTutorial.active); },
       dodging() { return this.dodgeT > 0; },
       // Car: a full barrel roll; animals: a sideways lean while they hop.
       dodgeRoll() {
@@ -17110,7 +17147,7 @@
       dodge(dir) {
         if (app.mode !== 'driving' || app.paused || app.phase === 'countdown' || app.phase === 'warning') return;
         if (this.dodgeT > 0) return;
-        const learning = typeof TrainingRun !== 'undefined' && TrainingRun.active;
+        const learning = this._learning();
         if ((app.boostGauge || 0) < 10 || (Math.abs(app.speed) < 4 && !learning)) { SoundStudio.playBoostEmptyClick(); return; }
         app.boostGauge = Math.max(0, app.boostGauge - 10);
         this.dodgeT = 0.4; this.dodgeDir = dir; this.dodgeAngle = 0; this._dodgePerfect = false;
@@ -17290,11 +17327,20 @@
     };
 
     // -------------------------------------------------------------------------
-    // First-run coach: prompts with slow motion, each step completes on action.
+    // First-run coach: the first city's free ride (no monster, no damage, clock held) is the lesson.
+    // Each step waits for the player to do the move, with a gentle time-out so no one is stuck, and
+    // the free ride does not end until the lesson does (StageFlow asks holdsCruise). The dash and the
+    // roll are shown in slow motion. Once finished or skipped it never comes back; the controls card
+    // in the pause menu (ControlsHelp) and the lobby training are there for a refresher.
     // -------------------------------------------------------------------------
     const CoachTutorial = {
       KEY: 'globerun_coach_v1',
+      STEPS: ['steer', 'jump', 'dash', 'dodge', 'ram'],
+      // How long a step waits before moving on by itself (s). The last one is a closing line.
+      WAIT: { steer: 14, jump: 15, dash: 16, dodge: 16, ram: 5 },
       active: false, step: -1, t: 0, scale: 1,
+      // State of the current step only; a fresh object for every step (see _enter).
+      lesson: null,
 
       isTouch() { return (navigator.maxTouchPoints > 0 && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent); },
 
@@ -17303,90 +17349,166 @@
         try { return localStorage.getItem(this.KEY) !== '1'; } catch (e) { return false; }
       },
 
+      // Called when a city's free ride starts. Only a regular monster city teaches.
       begin() {
-        this.active = this.shouldRun();
-        this.step = this.active ? 0 : -1;
-        this.t = 0; this.scale = 1;
-        this._render();
+        const c = app.activeCity;
+        const teach = !!(c && !c.isTutorial && !c.isBonus && !c.isFinal && !app.cityDrive) && this.shouldRun();
+        this.active = teach;
+        this.step = -1; this.t = 0; this.scale = 1; this.lesson = null;
+        if (teach) {
+          HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 });
+          this._enter(0);
+        } else this._render();
       },
 
       finish() {
-        this.active = false; this.step = -1; this.scale = 1;
+        this.active = false; this.step = -1; this.scale = 1; this.lesson = null;
         try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
         this._render();
       },
 
-      skip() { this.finish(); },
+      skip() { SoundStudio.playUiTick(); this.finish(); },
+
+      // Run boundary (retry, flight, globe): the lesson stops without being marked as learned,
+      // so the next free ride teaches it from the start.
+      reset() {
+        this.active = false; this.step = -1; this.scale = 1; this.lesson = null;
+        this._render();
+      },
+
+      // The free ride waits for the lesson.
+      holdsCruise() { return this.active; },
+      progress() { return this.active ? Math.max(0, this.step) / this.STEPS.length : 1; },
 
       timeScale() { return this.active ? this.scale : 1; },
 
+      name() { return this.STEPS[this.step]; },
+
       notify(evt) {
         TrainingRun.notify(evt);
-        if (!this.active) return;
-        if (this.step === 1 && evt === 'jump') this._next();
-        else if (this.step === 2 && evt === 'dash') this._next();
-        else if (this.step === 3 && evt === 'dodge') this._next();
+        if (!this.active || !this.lesson || this.lesson.ok) return;
+        if (evt === this.name()) this._ok();
       },
 
-      _next() {
-        this.step++; this.t = 0; this.scale = 1;
+      // A steer press, however short (a quick tap can start and end between two frames).
+      noteSteer(side) {
+        if (!this.active || this.name() !== 'steer') return;
+        const L = this.lesson || (this.lesson = this._newLesson());
+        if (side === 'left') L.seenL = true; else L.seenR = true;
+      },
+
+      _newLesson() { return { ok: false, praised: false, okT: 0, seenL: false, seenR: false }; },
+
+      _enter(i) {
+        this.step = i; this.t = 0; this.scale = 1;
+        this.lesson = this._newLesson();
+        if (i >= this.STEPS.length) { this.finish(); return; }
+        const n = this.name();
+        // The dash and the roll spend the gauge; give enough for a few tries.
+        if (n === 'dash') app.boostGauge = Math.max(app.boostGauge || 0, 60);
+        if (n === 'dodge') app.boostGauge = Math.max(app.boostGauge || 0, 45);
+        const voice = { dash: 'hint_dash', dodge: 'tut_dodge', ram: 'hint_ram' }[n];
+        if (voice && i > 0) TourScope.later(() => { if (this.active && this.name() === n) HQVoice.say(voice, { prio: 1, cd: 0, maxDelay: 2500 }); }, 700, 'run');
+        this._render();
+      },
+
+      // The move was done: praise, a short beat, then the next step.
+      _ok() {
+        const L = this.lesson;
+        L.ok = true; L.praised = true; L.okT = 0; this.scale = 1;
         SoundStudio.playUiConfirmSweep();
-        if (this.step === 2) app.boostGauge = Math.max(app.boostGauge, 45);
-        if (this.step === 3) app.boostGauge = Math.max(app.boostGauge, 40);
-        if (this.step > 4) { this.finish(); return; }
+        if (this.name() !== 'ram') {
+          HQVoice.say('tut_nice', { prio: 1, cd: 0, maxDelay: 1500 });
+          FXPool.addFloatingText(app.lang === 'en' ? '👍 NICE!' : '👍 잘했어요!', '#86efac');
+        }
         this._render();
       },
 
       text() {
-        const touch = this.isTouch();
-        const en = app.lang === 'en';
-        const sk = MountSkills.def();
-        switch (this.step) {
-          case 0: return { badge: touch ? '◀ ▶' : '← →', msg: touch ? (en ? 'Steer with ◀ ▶. You accelerate automatically.' : '◀ ▶ 버튼으로 방향만 조절해요. 가속은 자동이에요.') : (en ? 'Hold ↑ to accelerate, ← → to steer.' : '↑ 를 누르고 있으면 가속, ← → 로 방향을 바꿔요.') };
-          case 1: return { badge: touch ? '🔴' : 'SPACE', msg: touch ? (en ? 'Tap the red button to JUMP!' : '빨간 버튼을 톡! 점프해요!') : (en ? 'Tap SPACE to JUMP!' : 'SPACE 를 톡! 점프해요!') };
-          case 2: return { badge: touch ? '🔴🔴 ⏸' : 'SPACE ×2', msg: touch ? (en ? 'Double-tap 🔴 and hold to DASH when the ring around it has filled.' : '버튼 테두리가 차오르면 🔴을 두 번 누르고 유지해서 대시!') : (en ? 'Double-tap & hold SPACE to DASH (needs gauge 30).' : 'SPACE 를 두 번 누르고 유지하면 대시! (게이지 30 이상)') };
-          case 3: return { badge: touch ? '◀▶ + 🔴' : '←→ + SPACE', msg: touch ? (en ? `Skill ${sk.icon} ${sk.en}: hold ◀▶ together and tap 🔴!` : `기술 ${sk.icon} ${sk.ko}: ◀▶를 함께 누른 채 🔴!`) : (en ? `Skill ${sk.icon} ${sk.en}: hold ← → together and tap SPACE!` : `기술 ${sk.icon} ${sk.ko}: ← → 를 함께 누른 채 SPACE!`) };
-          case 4: return { badge: '💥', msg: en ? 'Ram the monster! Faster hits hurt more. Watch its warning moves.' : '몬스터를 들이받아요! 빠를수록 강하고, 경고(⚠️) 기술은 피해요.' };
+        const touch = this.isTouch(), en = app.lang === 'en';
+        const gas = !app.autoGas;
+        switch (this.name()) {
+          case 'steer': {
+            if (touch) return { badge: gas ? '▲ ◀ ▶' : '◀ ▶', msg: gas
+              ? (en ? 'Hold ▲ to go. Press ◀ and ▶ once each to steer.' : '▲ 버튼을 누르고 있으면 달려요. ◀ ▶ 버튼을 한 번씩 눌러 방향을 바꿔 보세요.')
+              : (en ? 'Your ride goes by itself. Press ◀ and ▶ once each to steer.' : '가속은 자동이에요. ◀ ▶ 버튼을 한 번씩 눌러 방향을 바꿔 보세요.') };
+            return { badge: gas ? '↑ ← →' : '← →', msg: gas
+              ? (en ? 'Hold ↑ to go. Press ← and → once each to steer.' : '↑ 키를 누르고 있으면 달려요. ← → 키를 한 번씩 눌러 방향을 바꿔 보세요.')
+              : (en ? 'Your ride goes by itself. Press ← and → once each to steer.' : '가속은 자동이에요. ← → 키를 한 번씩 눌러 방향을 바꿔 보세요.') };
+          }
+          case 'jump': return { badge: touch ? '🔴' : 'SPACE', msg: touch
+            ? (en ? 'Tap the big red button once to JUMP.' : '오른쪽 아래 빨간 버튼을 한 번 톡! 점프해요.')
+            : (en ? 'Tap SPACE once to JUMP.' : 'SPACE 키를 한 번 톡! 점프해요.') };
+          case 'dash': return { badge: touch ? '🔴🔴' : 'SPACE ×2', msg: touch
+            ? (en ? 'Tap the red button twice, fast, to DASH. Keep holding for a longer dash.' : '빨간 버튼을 빠르게 두 번 톡톡! 대시로 쭉 나가요. 꾹 누르고 있으면 더 길게 달려요.')
+            : (en ? 'Tap SPACE twice, fast, to DASH. Keep holding for a longer dash.' : 'SPACE 키를 빠르게 두 번 톡톡! 대시로 쭉 나가요. 꾹 누르고 있으면 더 길게 달려요.') };
+          case 'dodge': return { badge: touch ? '◀◀ / ▶▶' : '←← / →→', msg: touch
+            ? (en ? 'Tap ◀ or ▶ twice, fast, to ROLL aside. It dodges monster attacks.' : '◀ 나 ▶ 버튼 한쪽을 빠르게 두 번 톡톡! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.')
+            : (en ? 'Tap ← or → twice, fast, to ROLL aside. It dodges monster attacks.' : '← 나 → 키 한쪽을 빠르게 두 번! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.') };
+          case 'ram': return { badge: '💥', msg: en
+            ? 'All set! When the monster shows up, crash right into it. The faster you hit, the more it hurts.'
+            : '준비 끝! 몬스터가 나타나면 그대로 들이받아요. 빠르게 부딪힐수록 더 세게 때려요.' };
           default: return null;
         }
       },
 
       update(rawDt) {
-        if (!this.active || app.mode !== 'driving') { if (this.active && app.mode !== 'driving') this.scale = 1; return; }
+        if (!this.active) return;
+        if (app.mode !== 'driving' || app.paused) { this.scale = 1; return; }
+        const n = this.name();
+        const L = this.lesson || (this.lesson = this._newLesson());
         this.t += rawDt;
-        const g = OpeningActionGuide;
-        if (this.step === 0) {
-          if (this.t > 3.6 || (this.t > 1.5 && (app.keys.left || app.keys.right || app.touch.left || app.touch.right))) this._next();
-        } else if (this.step === 1) {
-          const pad = g.jumpPad;
-          const d = pad ? Math.hypot(pad.x - app.px, pad.z - app.pz) : 0;
-          this.scale = (pad && d < 26) ? 0.4 : 1;
-          if (!pad || this.t > 12 || (pad && d < 26 && !PhysicsArena.grounded && app.py > 0.6)) this._next();
-        } else if (this.step === 2) {
+        if (L.ok) {
+          L.okT += rawDt;
+          if (L.okT > 1.1) this._enter(this.step + 1);
+          return;
+        }
+        if (n === 'steer') {
+          if (app.keys.left || app.touch.left) L.seenL = true;
+          if (app.keys.right || app.touch.right) L.seenR = true;
+          if (L.seenL && L.seenR && this.t > 1.2) this._ok();
+        } else if (n === 'dash') {
           this.scale = this.t > 1.0 ? 0.45 : 1;
-          if (app.boostTimer > 0 || app.superDashTimer > 0) this._next();
-          else if (this.t > 14) this._next();
-        } else if (this.step === 3) {
+          if (app.boostGauge < 30 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 60;  // missed: try again
+        } else if (n === 'dodge') {
           this.scale = this.t > 1.0 ? 0.5 : 1;
-          if (this.t > 12) this._next();
-        } else if (this.step === 4) {
+          if (app.boostGauge < 10) app.boostGauge = 45;
+        } else if (n === 'ram') {
           this.scale = 1;
-          if (this.t > 5.5) this._next();
+        }
+        if (this.lesson === L && !L.ok && this.t > this.WAIT[n]) {
+          if (n === 'ram') this._enter(this.step + 1);
+          else { L.ok = true; L.okT = 0; this.scale = 1; }   // move on quietly; no praise for a time-out
         }
         this._render();
       },
 
       _render() {
         const el = document.getElementById('coachOverlay');
-        if (!el) return;
-        const tx = this.active ? this.text() : null;
-        el.classList.toggle('hidden', !tx);
-        if (!tx) return;
-        el.querySelector('[data-coach-badge]').textContent = tx.badge;
-        el.querySelector('[data-coach-msg]').textContent = tx.msg;
-        el.querySelector('[data-coach-step]').textContent = `${Math.min(5, this.step + 1)} / 5`;
-        const hi = { 1: ['mJumpBtn'], 2: ['mJumpBtn'], 3: ['mLeftBtn', 'mRightBtn', 'mJumpBtn'] }[this.step] || [];
+        const on = this.active && this.step >= 0 && this.step < this.STEPS.length;
+        document.body.classList.toggle('coach-on', on);
+        const n = on ? this.name() : null;
+        const L = this.lesson;
+        if (el) {
+          el.classList.toggle('hidden', !on);
+          if (on) {
+            const tx = this.text();
+            const praised = !!(L && L.praised && n !== 'ram');
+            el.classList.toggle('coach-done', praised);
+            el.querySelector('[data-coach-badge]').textContent = praised ? '✔' : tx.badge;
+            el.querySelector('[data-coach-msg]').textContent = tx.msg;
+            el.querySelector('[data-coach-step]').textContent = `${this.step + 1} / ${this.STEPS.length}`;
+            const sk = el.querySelector('#coachSkipBtn');
+            if (sk) sk.textContent = app.lang === 'en' ? 'SKIP' : '건너뛰기';
+          }
+        }
+        const waiting = on && L && !L.ok;
+        const hi = !waiting ? [] : ({ steer: ['mLeftBtn', 'mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], dodge: ['mLeftBtn', 'mRightBtn'] }[n] || []);
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
+        // Steering: the big side arrow points at the side still to try.
+        let side = null;
+        if (waiting && n === 'steer') side = !L.seenL ? 'left' : (!L.seenR ? 'right' : null);
+        TrainingRun.sideArrow(side);
       }
     };
     // =========================================================================
@@ -18141,6 +18263,8 @@
         this.beginCruise();
         // The final battle has no free ride: straight to the standoff with the Titan.
         if (app.activeCity && app.activeCity.isFinal) this.beginFinal(false);
+        // The very first free ride teaches the controls and lasts until the lesson is done.
+        else CoachTutorial.begin();
       },
 
       // Final battle entry: no cruise, no WARNING, no rampage cut. The duel's own standoff is the
@@ -18200,7 +18324,7 @@
       },
 
       skipCruise() {
-        if (app.cityDrive) return;
+        if (app.cityDrive || CoachTutorial.holdsCruise()) return;
         if (this.phase === 'cruise' && this.t > 0.4) this.beginWarning();
       },
 
@@ -18398,10 +18522,14 @@
           this.t += rawDt;
           if (this.t > 1.0 && !this.voiceT.arrive) { this.voiceT.arrive = 1; HQVoice.say('arrive_' + app.activeCity.id, { prio: 1, cd: 0, maxDelay: 2500 }); }
           if (app.cityDrive) { if (this.t > 2.5) this._driveSpots(); return; }
-          if (this.t > 7.0 && !this.voiceT.cruise) { this.voiceT.cruise = 1; HQVoice.say('cruise', { prio: 0, cd: 0 }); }
+          const coach = CoachTutorial.holdsCruise();
+          if (this.t > 7.0 && !this.voiceT.cruise && !coach) { this.voiceT.cruise = 1; HQVoice.say('cruise', { prio: 0, cd: 0 }); }
           const bar = document.getElementById('cruiseProgress');
-          if (bar) bar.style.width = `${Math.min(100, this.t / this.cruiseDur * 100).toFixed(1)}%`;
-          if (this.t >= this.cruiseDur) this.beginWarning();
+          const done = coach ? CoachTutorial.progress() : this.t / this.cruiseDur;
+          if (bar) bar.style.width = `${Math.min(100, done * 100).toFixed(1)}%`;
+          // The lesson holds the free ride; afterwards the monster comes a moment later.
+          if (coach) this.t = Math.min(this.t, this.cruiseDur - 1.5);
+          else if (this.t >= this.cruiseDur) this.beginWarning();
         } else if (this.phase === 'warning') {
           this.t += rawDt;
           // The player keeps driving; the monster idles ahead until the cutscene cuts in.
@@ -19005,6 +19133,9 @@
     const TrainingRun = {
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, elapsed: 0, okT: 0, props: [], prevCity: null, dummyHp0: 0,
+      // Set by PracticeOffer: this practice was taken at the first START, so it goes on into the tour.
+      // Cleared by abort, so the lobby's training button never inherits it.
+      fromStart: false,
       // State that belongs to one drill lives in this object, which is created fresh for every
       // drill (_newDrill). Nothing from a previous drill or training can carry over by mistake.
       drill: null,
@@ -19034,6 +19165,8 @@
         // (FirstRun hints); the training ground is optional practice from the lobby.
         // A new tour starts by choosing the difficulty.
         if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
+        // A brand-new player is offered a short practice first; it goes on to the tour afterwards.
+        if (typeof PracticeOffer !== 'undefined' && PracticeOffer.due()) { PracticeOffer.ask(); return; }
         // the opening story, then the world freezes over on the globe, then the first dive
         if (!Story.seen('opening')) { Story.playOnce('opening', () => FreezeCine.play(() => launchDiveIntoCity())); return; }
         await launchDiveIntoCity();
@@ -19105,11 +19238,11 @@
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('') + `<span class="tp-count">${this.step + 1}/${this.STEPS.length}</span>`;
         const hi = ({ left: ['mLeftBtn'], right: ['mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], dodge: ['mLeftBtn', 'mRightBtn'] }[this.name()] || []);
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
-        this._sideArrow(this.name() === 'left' ? 'left' : this.name() === 'right' ? 'right' : null);
+        this.sideArrow(this.name() === 'left' ? 'left' : this.name() === 'right' ? 'right' : null);
       },
 
       // A big arrow on the side of the screen that matches the button to press.
-      _sideArrow(side) {
+      sideArrow(side) {
         let a = document.getElementById('tpSideArrow');
         if (!a) { a = document.createElement('div'); a.id = 'tpSideArrow'; document.body.appendChild(a); }
         a.className = side ? 'on ' + side : '';
@@ -19387,7 +19520,7 @@
 
       finish() {
         this.active = false;
-        this._sideArrow(null);
+        this.sideArrow(null);
         try { localStorage.setItem(this.KEY, '1'); localStorage.setItem(CoachTutorial.KEY, '1'); } catch (e) {}
         this._clearProps();
         HQVoice.say('tut_done', { prio: 2, cd: 0, maxDelay: 3000 });
@@ -19403,8 +19536,8 @@
         d.querySelector('[data-td-msg]').textContent = en
           ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : ` · best ${f(best)}`}`
           : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : ` · 최고 ${f(best)}`}`;
-        d.querySelector('[data-td-go]').textContent = en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶';
-        d.querySelector('[data-td-lobby]').textContent = en ? 'Train again' : '다시 트레이닝';
+        d.querySelector('[data-td-go]').textContent = this.fromStart ? (en ? "LET'S GO! ▶" : '첫 도시로 출발! ▶') : (en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶');
+        d.querySelector('[data-td-lobby]').textContent = en ? 'Practice again' : '한 번 더 연습';
         d.classList.remove('hidden');
         app.paused = true;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
@@ -19412,13 +19545,30 @@
 
       abort() {
         this.active = false;
+        this.fromStart = false;
         this._clearProps();
         document.body.classList.remove('phase-training', 'tut-monster');
-        this._sideArrow(null);
+        this.sideArrow(null);
         if (StageFlow.boss) StageFlow.boss.practice = false;
         ['trainingPanel', 'trainingDone'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
         if (app.activeCity && app.activeCity.isTutorial) app.activeCity = this.prevCity || GLOBE_CITIES[0];
+      },
+
+      // The done card's main button: on into the tour after a first-START practice, else to the globe.
+      goOn() {
+        if (this.fromStart) this.goTour(); else this.goPickCity();
+      },
+
+      // A first-START practice is over: back to the city that was chosen and on with the START,
+      // which now plays the opening story and dives into it.
+      goTour() {
+        app.paused = false;
+        const target = this.prevCity || GLOBE_CITIES[0];
+        this.abort();
+        app.activeCity = target;
+        returnToEarthGlobe();
+        TourScope.later(() => { if (app.mode === 'globe') this.launchFromLobby(); }, 450, 'run');
       },
 
       // After training the player picks the first city on the globe (later stages fly automatically).
@@ -19439,8 +19589,10 @@
       async retrain() {
         if (app.cityLoading) return;
         app.paused = false;
+        const fromStart = this.fromStart;   // practising again keeps the way on into the tour
         document.getElementById('trainingDone').classList.add('hidden');
         this.abort();
+        this.fromStart = fromStart;
         await this.start();
       },
 
@@ -19451,12 +19603,13 @@
             localStorage.setItem(this.KEY, '1');
             changed = true;
           }
-          localStorage.setItem(CoachTutorial.KEY, '1');
+          // Skipping the first-START practice still leaves the lesson in the first free ride.
+          if (!this.fromStart) localStorage.setItem(CoachTutorial.KEY, '1');
         } catch (e) {}
         // The first skip changes the training flag in the cloud payload, even mid-write.
         if (changed && typeof CloudSave !== 'undefined') CloudSave.markDirty();
         this.active = false;
-        this.goPickCity();
+        this.goOn();
       }
     };
 
@@ -22512,6 +22665,91 @@
         el.onclick = Gate.onInput(() => el.classList.remove('show'));
       }
     };
+
+    // =========================================================================
+    // First START: a brand-new player (never trained, nothing won) is asked once whether to
+    // practise first. Practice goes on into the tour when it is done (TrainingRun.fromStart);
+    // starting right away leaves the lesson to the first free ride (CoachTutorial).
+    // =========================================================================
+    const PracticeOffer = {
+      KEY: 'globerun_practice_offer_v1',
+      due() {
+        if (window.__qaSkipFlow || TrainingRun.done() || countClearedWorldRegions() > 0) return false;
+        try { return localStorage.getItem(this.KEY) !== '1'; } catch (e) { return false; }
+      },
+      ask() {
+        const en = app.lang === 'en';
+        GameMode.choose({
+          title: en ? 'First time here?' : '처음 오셨나요?',
+          note: en ? 'Practice is on the globe screen (🎯) any time.' : '연습은 지구본 화면의 🎯 버튼으로 언제든 할 수 있어요.',
+          focus: 'practice',
+          go: en ? 'OK' : '확인',
+          options: [
+            { id: 'practice', icon: '🎯', color: '#4ade80', label: en ? 'Practice first' : '먼저 연습하기',
+              sub: en ? 'Try steering, jumping, dashing and rolling one at a time on an empty road. When you are done, the first city starts right away.'
+                : '빈 연습 도로에서 방향 바꾸기, 점프, 대시, 구르기를 하나씩 따라 해 봐요. 다 하면 바로 첫 도시로 출발해요.' },
+            { id: 'go', icon: '▶', color: '#38bdf8', label: en ? 'Start right away' : '바로 출발하기',
+              sub: en ? 'Learn as you go. Before the first monster appears, the controls are shown one at a time.'
+                : '달리면서 배워요. 첫 몬스터가 나타나기 전에 조작을 하나씩 알려 드려요.' }
+          ]
+        }, (id) => {
+          try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+          if (id === 'practice') { TrainingRun.fromStart = true; TrainingRun.start(); }
+          else TrainingRun.launchFromLobby();
+        });
+      }
+    };
+
+    // =========================================================================
+    // Controls card in the pause menu: every move on one page, for the device in hand.
+    // It is a view inside the options panel, so closing the menu closes it too.
+    // =========================================================================
+    const ControlsHelp = {
+      open: false,
+      rows() {
+        const en = app.lang === 'en', touch = CoachTutorial.isTouch();
+        const r = (keys, ko, enTxt) => ({ keys, text: en ? enTxt : ko });
+        const list = [];
+        if (touch) {
+          if (app.autoGas) list.push(r(['◀', '▶'], '방향 바꾸기 (가속은 자동)', 'Steer (you speed up by yourself)'));
+          else list.push(r(['▲'], '누르고 있으면 가속', 'Hold to speed up'), r(['◀', '▶'], '방향 바꾸기', 'Steer'));
+          list.push(
+            r(['🔴'], '한 번 톡: 점프', 'Tap once: jump'),
+            r(['🔴', '🔴'], '빠르게 두 번 톡톡: 대시 (꾹 누르면 더 길게)', 'Tap twice fast: dash (hold for longer)'),
+            r(['◀◀', '▶▶'], '한쪽을 빠르게 두 번: 옆으로 구르기 (몬스터 공격 피하기)', 'One side twice fast: roll aside (dodges attacks)'));
+        } else {
+          list.push(
+            r(['↑', 'W'], '누르고 있으면 가속', 'Hold to speed up'),
+            r(['↓', 'S'], '브레이크', 'Brake'),
+            r(['←', '→'], '방향 바꾸기 (A, D도 돼요)', 'Steer (A and D work too)'),
+            r(['SPACE'], '한 번: 점프', 'Once: jump'),
+            r(['SPACE', 'SPACE'], '빠르게 두 번: 대시 (꾹 누르면 더 길게)', 'Twice fast: dash (hold for longer)'),
+            r(['←←', '→→'], '한쪽을 빠르게 두 번: 옆으로 구르기 (몬스터 공격 피하기)', 'One side twice fast: roll aside (dodges attacks)'));
+        }
+        list.push(
+          r(['💥'], '몬스터에 그대로 부딪히기: 공격 (빠를수록 세게)', 'Crash into the monster: attack (faster hits harder)'),
+          r(['⚡'], '게이지가 가득 찼을 때 대시: 탈것 기술', 'Dash on a full gauge: your ride\u2019s skill'));
+        if (touch) list.push(r(['||'], '오른쪽 위 버튼: 일시정지', 'Top-right button: pause'));
+        else list.push(r(['V'], '카메라 바꾸기', 'Change camera'), r(['Esc'], '일시정지', 'Pause'));
+        return list;
+      },
+      show(on) {
+        this.open = !!on;
+        const panel = document.getElementById('optionsPanel'), view = document.getElementById('controlsView');
+        if (!panel || !view) return;
+        panel.classList.toggle('show-controls', this.open);
+        const ribbon = document.getElementById('optTitleRibbon');
+        const en = app.lang === 'en';
+        if (ribbon) ribbon.textContent = this.open ? (en ? 'CONTROLS' : '조작법') : 'OPTIONS';
+        if (!this.open) return;
+        const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+        view.querySelector('[data-ch-rows]').innerHTML = this.rows().map((row) =>
+          `<div class="ch-row"><span class="ch-keys">${row.keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span><span class="ch-text">${esc(row.text)}</span></div>`).join('');
+        view.querySelector('[data-ch-tip]').textContent = en ? 'Want to practise? Tap 🎯 Skill Training on the globe screen.' : '연습하고 싶으면 지구본 화면의 🎯 기술 트레이닝을 눌러 보세요.';
+        view.querySelector('[data-ch-back]').textContent = en ? '◀ BACK' : '◀ 돌아가기';
+        view.scrollTop = 0; panel.scrollTop = 0;
+      }
+    };
     // =========================================================================
     // 8L. STAR SHOP AND UPGRADE PARTS
     //     Stars earned in cities and special stages buy parts:
@@ -23221,38 +23459,53 @@
         this._gmKeys = null;
         this._onPick = null;
       },
-      // Start of a tour: ask once, then go on. Laid out like a console difficulty screen: the
-      // three levels as a list on the left, the focused one described on the right, and one
-      // button to start. Tapping a level focuses it; tapping it again (or START, or Enter) picks it.
+      // Start of a tour: ask once, then go on.
       ask(onPick) {
-        const m = document.getElementById('modeModal');
-        if (!m) { this.state.picked = true; onPick && onPick(); return; }
-        this._onPick = onPick;
         const en = app.lang === 'en';
-        let focus = this.state.id;
-        m.querySelector('[data-gm-title]').textContent = en ? 'Difficulty' : '난이도';
-        m.querySelector('[data-gm-note]').textContent = en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.';
-        m.querySelector('[data-gm-row]').innerHTML = this.ORDER.map((k, i) => {
-          const d = this.MODES[k], n = this.state.cleared[k] || 0;
-          return `<button type="button" class="gm-card" data-mode="${k}" style="--gm:${d.color}">
-            <span class="gm-pips">${[0, 1, 2].map((j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</span>
-            <b>${en ? d.en : d.ko}</b><span class="gm-done">${n ? (en ? 'CLEARED' : '클리어') : ''}</span></button>`;
+        this.choose({
+          title: en ? 'Difficulty' : '난이도',
+          note: en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.',
+          focus: this.state.id,
+          go: en ? 'START' : '시작',
+          options: this.ORDER.map((k, i) => {
+            const d = this.MODES[k], n = this.state.cleared[k] || 0;
+            return { id: k, color: d.color, pips: i + 1, label: en ? d.en : d.ko, sub: en ? d.subEn : d.subKo, done: n ? (en ? 'CLEARED' : '클리어') : '' };
+          })
+        }, (k) => { this.set(k); if (onPick) onPick(); });
+      },
+      // A console-style choice screen (the difficulty, the first-start practice offer): the options
+      // as a list on the left, the focused one described on the right, and one button to go.
+      // Tapping an option focuses it; tapping it again (or the button, or Enter) picks it.
+      // spec: { title, note, go, focus, options: [{ id, label, sub, color, pips?, icon?, done? }] }
+      choose(spec, onPick) {
+        const m = document.getElementById('modeModal');
+        const opts = spec.options;
+        if (!m) { onPick && onPick(spec.focus || opts[0].id); return; }
+        this._onPick = onPick;
+        let focus = opts.some((o) => o.id === spec.focus) ? spec.focus : opts[0].id;
+        const at = (id) => opts.findIndex((o) => o.id === id);
+        m.querySelector('[data-gm-title]').textContent = spec.title;
+        m.querySelector('[data-gm-note]').textContent = spec.note || '';
+        m.querySelector('[data-gm-row]').innerHTML = opts.map((o) => {
+          const mark = o.icon ? `<span class="gm-icon">${o.icon}</span>`
+            : `<span class="gm-pips">${[0, 1, 2].map((j) => `<i class="${j < (o.pips || 0) ? 'on' : ''}"></i>`).join('')}</span>`;
+          return `<button type="button" class="gm-card" data-mode="${o.id}" style="--gm:${o.color}">
+            ${mark}<b>${o.label}</b><span class="gm-done">${o.done || ''}</span></button>`;
         }).join('');
         const detail = m.querySelector('[data-gm-detail]'), go = m.querySelector('[data-gm-go]');
-        const show = (k) => {
-          focus = k;
-          const d = this.MODES[k];
-          m.querySelectorAll('.gm-card').forEach((b) => b.classList.toggle('on', b.dataset.mode === k));
-          detail.style.setProperty('--gm', d.color);
-          detail.innerHTML = `<div class="gm-dname">${en ? d.en : d.ko}</div><div class="gm-ddesc">${en ? d.subEn : d.subKo}</div>`;
-          go.textContent = en ? 'START' : '시작';
+        const show = (id) => {
+          focus = id;
+          const o = opts[at(id)];
+          m.querySelectorAll('.gm-card').forEach((b) => b.classList.toggle('on', b.dataset.mode === id));
+          detail.style.setProperty('--gm', o.color);
+          detail.innerHTML = `<div class="gm-dname">${o.label}</div><div class="gm-ddesc">${o.sub}</div>`;
+          go.textContent = spec.go;
         };
         const pick = Gate.onInput(() => {
           SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
-          this.set(focus);
-          const f = this._onPick;
+          const f = this._onPick, id = focus;
           this.dismissPicker();
-          if (f) f();
+          if (f) f(id);
         });
         m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', Gate.onInput(() => {
           if (focus === b.dataset.mode && b.classList.contains('on')) { pick(); return; }
@@ -23261,9 +23514,9 @@
         go.onclick = Gate.onInput(pick);
         if (this._gmKeys) window.removeEventListener('keydown', this._gmKeys);
         this._gmKeys = Gate.onInput((e) => {
-          const i = this.rank(focus);
-          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(this.ORDER[Math.max(0, i - 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
-          else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(this.ORDER[Math.min(2, i + 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
+          const i = at(focus);
+          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(opts[Math.max(0, i - 1)].id); SoundStudio.playUiTick(); e.preventDefault(); }
+          else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(opts[Math.min(opts.length - 1, i + 1)].id); SoundStudio.playUiTick(); e.preventDefault(); }
           else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) pick(); }
         });
         window.addEventListener('keydown', this._gmKeys);
@@ -28995,6 +29248,7 @@
       ['SoundStudio', (all) => SoundStudio.stopRunVoice(all)],
       ['SfxBank', () => SfxBank.cancel()],
       ['FirstRun', () => FirstRun.reset()],
+      ['CoachTutorial', () => CoachTutorial.reset()],
       ['ItemRoulette', () => ItemRoulette.reset()],
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
@@ -29763,6 +30017,7 @@
       // Difficulty can be changed on the globe, not in the middle of a stage.
       { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
+      if (typeof ControlsHelp !== 'undefined') ControlsHelp.show(false);
       document.getElementById('optionsModal').classList.remove('hidden');
     }
 
@@ -29801,7 +30056,7 @@
       };
       if (dismissConfirm() || app.cityLoading) return true;
       if (app.mode === 'endingCredits') closeGrandEndingCreditsModal();
-      else if (visible('optionsModal')) closeOptionsModal();
+      else if (visible('optionsModal')) { if (typeof ControlsHelp !== 'undefined' && ControlsHelp.open) ControlsHelp.show(false); else closeOptionsModal(); }
       else if (visible('modeModal')) GameMode.dismissPicker();
       else if (visible('shopModal')) StarShop.close();
       else if (visible('passportModal')) Passport.close();
@@ -31072,7 +31327,6 @@
       if (app.mode !== 'bossIntro') return;
       MountSkills.reset(); ItemRoulette.reset(); WaterAlert.reset();
       PlayerCondition.reset();
-      if (!StageFlow.active) CoachTutorial.begin();
       [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = true; });
       document.getElementById('bossIntroOverlay').classList.add('hidden');
       document.getElementById('drivingHud').classList.remove('hidden');
@@ -33852,6 +34106,8 @@
       document.getElementById('lobbyOptionsBtn').addEventListener('click', Gate.onInput(openOptionsModal));
       document.getElementById('hudPauseBtn').addEventListener('click', Gate.onInput(openOptionsModal));
       document.getElementById('optResumeBtn').addEventListener('click', Gate.onInput(closeOptionsModal));
+      document.getElementById('optControlsBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); ControlsHelp.show(true); }));
+      document.getElementById('controlsBackBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); ControlsHelp.show(false); }));
       const introSkip = document.getElementById('introSkipBtn');
       if (introSkip) introSkip.addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } }));
       document.getElementById('optRestartBtn').addEventListener('click', Gate.onInput(async () => {
@@ -33906,7 +34162,7 @@
       document.getElementById('lobbyTrainingBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); }));
       document.getElementById('lobbyDriveBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); startCityDrive(); }));
       document.getElementById('trainingSkipBtn').addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); TrainingRun.skip(); }));
-      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goPickCity()));
+      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goOn()));
       document.getElementById('trainingLobbyBtn').addEventListener('click', Gate.onInput(() => TrainingRun.retrain()));
       document.getElementById('skipReplayBtn').addEventListener('click', Gate.onInput(finishHighlightReplayToPoster));
 

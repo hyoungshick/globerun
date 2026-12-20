@@ -160,38 +160,53 @@
         this._gmKeys = null;
         this._onPick = null;
       },
-      // Start of a tour: ask once, then go on. Laid out like a console difficulty screen: the
-      // three levels as a list on the left, the focused one described on the right, and one
-      // button to start. Tapping a level focuses it; tapping it again (or START, or Enter) picks it.
+      // Start of a tour: ask once, then go on.
       ask(onPick) {
-        const m = document.getElementById('modeModal');
-        if (!m) { this.state.picked = true; onPick && onPick(); return; }
-        this._onPick = onPick;
         const en = app.lang === 'en';
-        let focus = this.state.id;
-        m.querySelector('[data-gm-title]').textContent = en ? 'Difficulty' : '난이도';
-        m.querySelector('[data-gm-note]').textContent = en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.';
-        m.querySelector('[data-gm-row]').innerHTML = this.ORDER.map((k, i) => {
-          const d = this.MODES[k], n = this.state.cleared[k] || 0;
-          return `<button type="button" class="gm-card" data-mode="${k}" style="--gm:${d.color}">
-            <span class="gm-pips">${[0, 1, 2].map((j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</span>
-            <b>${en ? d.en : d.ko}</b><span class="gm-done">${n ? (en ? 'CLEARED' : '클리어') : ''}</span></button>`;
+        this.choose({
+          title: en ? 'Difficulty' : '난이도',
+          note: en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.',
+          focus: this.state.id,
+          go: en ? 'START' : '시작',
+          options: this.ORDER.map((k, i) => {
+            const d = this.MODES[k], n = this.state.cleared[k] || 0;
+            return { id: k, color: d.color, pips: i + 1, label: en ? d.en : d.ko, sub: en ? d.subEn : d.subKo, done: n ? (en ? 'CLEARED' : '클리어') : '' };
+          })
+        }, (k) => { this.set(k); if (onPick) onPick(); });
+      },
+      // A console-style choice screen (the difficulty, the first-start practice offer): the options
+      // as a list on the left, the focused one described on the right, and one button to go.
+      // Tapping an option focuses it; tapping it again (or the button, or Enter) picks it.
+      // spec: { title, note, go, focus, options: [{ id, label, sub, color, pips?, icon?, done? }] }
+      choose(spec, onPick) {
+        const m = document.getElementById('modeModal');
+        const opts = spec.options;
+        if (!m) { onPick && onPick(spec.focus || opts[0].id); return; }
+        this._onPick = onPick;
+        let focus = opts.some((o) => o.id === spec.focus) ? spec.focus : opts[0].id;
+        const at = (id) => opts.findIndex((o) => o.id === id);
+        m.querySelector('[data-gm-title]').textContent = spec.title;
+        m.querySelector('[data-gm-note]').textContent = spec.note || '';
+        m.querySelector('[data-gm-row]').innerHTML = opts.map((o) => {
+          const mark = o.icon ? `<span class="gm-icon">${o.icon}</span>`
+            : `<span class="gm-pips">${[0, 1, 2].map((j) => `<i class="${j < (o.pips || 0) ? 'on' : ''}"></i>`).join('')}</span>`;
+          return `<button type="button" class="gm-card" data-mode="${o.id}" style="--gm:${o.color}">
+            ${mark}<b>${o.label}</b><span class="gm-done">${o.done || ''}</span></button>`;
         }).join('');
         const detail = m.querySelector('[data-gm-detail]'), go = m.querySelector('[data-gm-go]');
-        const show = (k) => {
-          focus = k;
-          const d = this.MODES[k];
-          m.querySelectorAll('.gm-card').forEach((b) => b.classList.toggle('on', b.dataset.mode === k));
-          detail.style.setProperty('--gm', d.color);
-          detail.innerHTML = `<div class="gm-dname">${en ? d.en : d.ko}</div><div class="gm-ddesc">${en ? d.subEn : d.subKo}</div>`;
-          go.textContent = en ? 'START' : '시작';
+        const show = (id) => {
+          focus = id;
+          const o = opts[at(id)];
+          m.querySelectorAll('.gm-card').forEach((b) => b.classList.toggle('on', b.dataset.mode === id));
+          detail.style.setProperty('--gm', o.color);
+          detail.innerHTML = `<div class="gm-dname">${o.label}</div><div class="gm-ddesc">${o.sub}</div>`;
+          go.textContent = spec.go;
         };
         const pick = Gate.onInput(() => {
           SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
-          this.set(focus);
-          const f = this._onPick;
+          const f = this._onPick, id = focus;
           this.dismissPicker();
-          if (f) f();
+          if (f) f(id);
         });
         m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', Gate.onInput(() => {
           if (focus === b.dataset.mode && b.classList.contains('on')) { pick(); return; }
@@ -200,9 +215,9 @@
         go.onclick = Gate.onInput(pick);
         if (this._gmKeys) window.removeEventListener('keydown', this._gmKeys);
         this._gmKeys = Gate.onInput((e) => {
-          const i = this.rank(focus);
-          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(this.ORDER[Math.max(0, i - 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
-          else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(this.ORDER[Math.min(2, i + 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
+          const i = at(focus);
+          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(opts[Math.max(0, i - 1)].id); SoundStudio.playUiTick(); e.preventDefault(); }
+          else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(opts[Math.min(opts.length - 1, i + 1)].id); SoundStudio.playUiTick(); e.preventDefault(); }
           else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) pick(); }
         });
         window.addEventListener('keydown', this._gmKeys);

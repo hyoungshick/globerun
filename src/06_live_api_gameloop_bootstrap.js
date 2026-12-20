@@ -205,6 +205,7 @@
       ['SoundStudio', (all) => SoundStudio.stopRunVoice(all)],
       ['SfxBank', () => SfxBank.cancel()],
       ['FirstRun', () => FirstRun.reset()],
+      ['CoachTutorial', () => CoachTutorial.reset()],
       ['ItemRoulette', () => ItemRoulette.reset()],
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
@@ -973,6 +974,7 @@
       // Difficulty can be changed on the globe, not in the middle of a stage.
       { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
+      if (typeof ControlsHelp !== 'undefined') ControlsHelp.show(false);
       document.getElementById('optionsModal').classList.remove('hidden');
     }
 
@@ -1011,7 +1013,7 @@
       };
       if (dismissConfirm() || app.cityLoading) return true;
       if (app.mode === 'endingCredits') closeGrandEndingCreditsModal();
-      else if (visible('optionsModal')) closeOptionsModal();
+      else if (visible('optionsModal')) { if (typeof ControlsHelp !== 'undefined' && ControlsHelp.open) ControlsHelp.show(false); else closeOptionsModal(); }
       else if (visible('modeModal')) GameMode.dismissPicker();
       else if (visible('shopModal')) StarShop.close();
       else if (visible('passportModal')) Passport.close();
@@ -2282,7 +2284,6 @@
       if (app.mode !== 'bossIntro') return;
       MountSkills.reset(); ItemRoulette.reset(); WaterAlert.reset();
       PlayerCondition.reset();
-      if (!StageFlow.active) CoachTutorial.begin();
       [OpeningActionGuide.jumpPad, OpeningActionGuide.boostPad].forEach((pd) => { if (pd && pd.sign) pd.sign.visible = true; });
       document.getElementById('bossIntroOverlay').classList.add('hidden');
       document.getElementById('drivingHud').classList.remove('hidden');
@@ -5062,6 +5063,8 @@
       document.getElementById('lobbyOptionsBtn').addEventListener('click', Gate.onInput(openOptionsModal));
       document.getElementById('hudPauseBtn').addEventListener('click', Gate.onInput(openOptionsModal));
       document.getElementById('optResumeBtn').addEventListener('click', Gate.onInput(closeOptionsModal));
+      document.getElementById('optControlsBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); ControlsHelp.show(true); }));
+      document.getElementById('controlsBackBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); ControlsHelp.show(false); }));
       const introSkip = document.getElementById('introSkipBtn');
       if (introSkip) introSkip.addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } }));
       document.getElementById('optRestartBtn').addEventListener('click', Gate.onInput(async () => {
@@ -5116,7 +5119,7 @@
       document.getElementById('lobbyTrainingBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); }));
       document.getElementById('lobbyDriveBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); startCityDrive(); }));
       document.getElementById('trainingSkipBtn').addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); TrainingRun.skip(); }));
-      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goPickCity()));
+      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goOn()));
       document.getElementById('trainingLobbyBtn').addEventListener('click', Gate.onInput(() => TrainingRun.retrain()));
       document.getElementById('skipReplayBtn').addEventListener('click', Gate.onInput(finishHighlightReplayToPoster));
 

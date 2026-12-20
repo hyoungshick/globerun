@@ -310,6 +310,8 @@
         this.beginCruise();
         // The final battle has no free ride: straight to the standoff with the Titan.
         if (app.activeCity && app.activeCity.isFinal) this.beginFinal(false);
+        // The very first free ride teaches the controls and lasts until the lesson is done.
+        else CoachTutorial.begin();
       },
 
       // Final battle entry: no cruise, no WARNING, no rampage cut. The duel's own standoff is the
@@ -369,7 +371,7 @@
       },
 
       skipCruise() {
-        if (app.cityDrive) return;
+        if (app.cityDrive || CoachTutorial.holdsCruise()) return;
         if (this.phase === 'cruise' && this.t > 0.4) this.beginWarning();
       },
 
@@ -567,10 +569,14 @@
           this.t += rawDt;
           if (this.t > 1.0 && !this.voiceT.arrive) { this.voiceT.arrive = 1; HQVoice.say('arrive_' + app.activeCity.id, { prio: 1, cd: 0, maxDelay: 2500 }); }
           if (app.cityDrive) { if (this.t > 2.5) this._driveSpots(); return; }
-          if (this.t > 7.0 && !this.voiceT.cruise) { this.voiceT.cruise = 1; HQVoice.say('cruise', { prio: 0, cd: 0 }); }
+          const coach = CoachTutorial.holdsCruise();
+          if (this.t > 7.0 && !this.voiceT.cruise && !coach) { this.voiceT.cruise = 1; HQVoice.say('cruise', { prio: 0, cd: 0 }); }
           const bar = document.getElementById('cruiseProgress');
-          if (bar) bar.style.width = `${Math.min(100, this.t / this.cruiseDur * 100).toFixed(1)}%`;
-          if (this.t >= this.cruiseDur) this.beginWarning();
+          const done = coach ? CoachTutorial.progress() : this.t / this.cruiseDur;
+          if (bar) bar.style.width = `${Math.min(100, done * 100).toFixed(1)}%`;
+          // The lesson holds the free ride; afterwards the monster comes a moment later.
+          if (coach) this.t = Math.min(this.t, this.cruiseDur - 1.5);
+          else if (this.t >= this.cruiseDur) this.beginWarning();
         } else if (this.phase === 'warning') {
           this.t += rawDt;
           // The player keeps driving; the monster idles ahead until the cutscene cuts in.
@@ -1174,6 +1180,9 @@
     const TrainingRun = {
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, elapsed: 0, okT: 0, props: [], prevCity: null, dummyHp0: 0,
+      // Set by PracticeOffer: this practice was taken at the first START, so it goes on into the tour.
+      // Cleared by abort, so the lobby's training button never inherits it.
+      fromStart: false,
       // State that belongs to one drill lives in this object, which is created fresh for every
       // drill (_newDrill). Nothing from a previous drill or training can carry over by mistake.
       drill: null,
@@ -1203,6 +1212,8 @@
         // (FirstRun hints); the training ground is optional practice from the lobby.
         // A new tour starts by choosing the difficulty.
         if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
+        // A brand-new player is offered a short practice first; it goes on to the tour afterwards.
+        if (typeof PracticeOffer !== 'undefined' && PracticeOffer.due()) { PracticeOffer.ask(); return; }
         // the opening story, then the world freezes over on the globe, then the first dive
         if (!Story.seen('opening')) { Story.playOnce('opening', () => FreezeCine.play(() => launchDiveIntoCity())); return; }
         await launchDiveIntoCity();
@@ -1274,11 +1285,11 @@
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('') + `<span class="tp-count">${this.step + 1}/${this.STEPS.length}</span>`;
         const hi = ({ left: ['mLeftBtn'], right: ['mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], dodge: ['mLeftBtn', 'mRightBtn'] }[this.name()] || []);
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
-        this._sideArrow(this.name() === 'left' ? 'left' : this.name() === 'right' ? 'right' : null);
+        this.sideArrow(this.name() === 'left' ? 'left' : this.name() === 'right' ? 'right' : null);
       },
 
       // A big arrow on the side of the screen that matches the button to press.
-      _sideArrow(side) {
+      sideArrow(side) {
         let a = document.getElementById('tpSideArrow');
         if (!a) { a = document.createElement('div'); a.id = 'tpSideArrow'; document.body.appendChild(a); }
         a.className = side ? 'on ' + side : '';
@@ -1556,7 +1567,7 @@
 
       finish() {
         this.active = false;
-        this._sideArrow(null);
+        this.sideArrow(null);
         try { localStorage.setItem(this.KEY, '1'); localStorage.setItem(CoachTutorial.KEY, '1'); } catch (e) {}
         this._clearProps();
         HQVoice.say('tut_done', { prio: 2, cd: 0, maxDelay: 3000 });
@@ -1572,8 +1583,8 @@
         d.querySelector('[data-td-msg]').textContent = en
           ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : ` · best ${f(best)}`}`
           : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : ` · 최고 ${f(best)}`}`;
-        d.querySelector('[data-td-go]').textContent = en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶';
-        d.querySelector('[data-td-lobby]').textContent = en ? 'Train again' : '다시 트레이닝';
+        d.querySelector('[data-td-go]').textContent = this.fromStart ? (en ? "LET'S GO! ▶" : '첫 도시로 출발! ▶') : (en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶');
+        d.querySelector('[data-td-lobby]').textContent = en ? 'Practice again' : '한 번 더 연습';
         d.classList.remove('hidden');
         app.paused = true;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
@@ -1581,13 +1592,30 @@
 
       abort() {
         this.active = false;
+        this.fromStart = false;
         this._clearProps();
         document.body.classList.remove('phase-training', 'tut-monster');
-        this._sideArrow(null);
+        this.sideArrow(null);
         if (StageFlow.boss) StageFlow.boss.practice = false;
         ['trainingPanel', 'trainingDone'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
         if (app.activeCity && app.activeCity.isTutorial) app.activeCity = this.prevCity || GLOBE_CITIES[0];
+      },
+
+      // The done card's main button: on into the tour after a first-START practice, else to the globe.
+      goOn() {
+        if (this.fromStart) this.goTour(); else this.goPickCity();
+      },
+
+      // A first-START practice is over: back to the city that was chosen and on with the START,
+      // which now plays the opening story and dives into it.
+      goTour() {
+        app.paused = false;
+        const target = this.prevCity || GLOBE_CITIES[0];
+        this.abort();
+        app.activeCity = target;
+        returnToEarthGlobe();
+        TourScope.later(() => { if (app.mode === 'globe') this.launchFromLobby(); }, 450, 'run');
       },
 
       // After training the player picks the first city on the globe (later stages fly automatically).
@@ -1608,8 +1636,10 @@
       async retrain() {
         if (app.cityLoading) return;
         app.paused = false;
+        const fromStart = this.fromStart;   // practising again keeps the way on into the tour
         document.getElementById('trainingDone').classList.add('hidden');
         this.abort();
+        this.fromStart = fromStart;
         await this.start();
       },
 
@@ -1620,12 +1650,13 @@
             localStorage.setItem(this.KEY, '1');
             changed = true;
           }
-          localStorage.setItem(CoachTutorial.KEY, '1');
+          // Skipping the first-START practice still leaves the lesson in the first free ride.
+          if (!this.fromStart) localStorage.setItem(CoachTutorial.KEY, '1');
         } catch (e) {}
         // The first skip changes the training flag in the cloud payload, even mid-write.
         if (changed && typeof CloudSave !== 'undefined') CloudSave.markDirty();
         this.active = false;
-        this.goPickCity();
+        this.goOn();
       }
     };
 

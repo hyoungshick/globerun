@@ -253,6 +253,21 @@
     body.short-h #optionsPanel > .space-y-2\.5 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
     body.short-h #optionsPanel > .space-y-2\.5 > * { margin-top: 0 !important; padding-top: 4px; padding-bottom: 4px; }
     body.short-h #optionsPanel > .space-y-2\.5:last-child { grid-template-columns: 1fr 1fr 1fr; margin-bottom: 0; }
+    /* Controls card: a view inside the options panel (ControlsHelp). */
+    #controlsView { display: none; }
+    #optionsPanel.show-controls { width: min(760px, 94vw); }
+    #optionsPanel.show-controls #controlsView { display: block; }
+    #optionsPanel.show-controls > .space-y-2\.5 { display: none !important; }
+    #controlsView .ch-row { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 12px; background: rgba(0,0,0,0.24); margin-bottom: 6px; }
+    #controlsView .ch-keys { display: flex; gap: 4px; justify-content: center; min-width: 126px; flex-shrink: 0; }
+    @media (min-width: 700px) { #controlsView .ch-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #controlsView .ch-row { margin-bottom: 0; } }
+    #controlsView kbd { min-width: 32px; padding: 3px 8px; border-radius: 8px; background: #fef3c7; color: #451a03; font: 900 15px/1.25 'Pretendard Variable', sans-serif; text-align: center; box-shadow: 0 2px 0 #92400e; white-space: nowrap; }
+    #controlsView .ch-text { color: #fef3c7; font-size: 15px; font-weight: 700; line-height: 1.35; word-break: keep-all; }
+    #controlsView .ch-tip { font-size: 12.5px; font-weight: 700; color: rgba(254,243,199,0.78); text-align: center; margin: 8px 0 10px; word-break: keep-all; }
+    body.short-h #controlsView .ch-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    body.short-h #controlsView .ch-row { margin-bottom: 0; padding: 5px 8px; }
+    body.short-h #controlsView .ch-keys { min-width: 84px; }
+    body.short-h #controlsView .ch-text { font-size: 13px; }
     body.short-h #optionsPanel button.w-full { padding-top: 6px; padding-bottom: 6px; font-size: 14px; }
     /* Same minimal HUD on PC and phones: the red action button (also clickable) carries the boost ring and skill badge. */
     body:not(.touch-ui) #mActionPad { bottom: 26px !important; right: 30px !important; }
@@ -286,7 +301,16 @@
     body.touch-ui.short-h #hudTachoCard { left: 50% !important; right: auto !important; bottom: 6px !important; transform: translateX(-50%) scale(0.72); transform-origin: bottom center; min-width: 0 !important; }
     body.touch-ui.short-h #hudBossCard { transform: scale(0.74); transform-origin: top left; }
     body.touch-ui.short-h .hud-topright { transform: scale(0.74); transform-origin: top right; }
-    body.touch-ui.short-h #coachOverlay { top: 34%; transform: translateX(-50%) scale(0.85); }
+    #coachOverlay { width: max-content; max-width: min(92vw, 640px); word-break: keep-all; }
+    #coachOverlay.coach-done [data-coach-badge] { background: #16a34a; border-color: #bbf7d0; color: #fff; }
+    #coachOverlay.coach-done { animation: coachDonePop 0.35s ease-out; }
+    @keyframes coachDonePop { 0% { transform: translateX(-50%) scale(1); } 40% { transform: translateX(-50%) scale(1.06); } 100% { transform: translateX(-50%) scale(1); } }
+    body.touch-ui.short-h #coachOverlay { top: 30%; max-width: min(78vw, 600px); }
+    body.touch-ui.short-h #coachOverlay [data-coach-msg] { font-size: 15px; }
+    /* The first free ride waits for the lesson: no skipping ahead to the monster meanwhile. */
+    body.coach-on #cruiseSkipBtn { display: none; }
+    /* The lesson card sits where the training arrow would; drop the arrow below it. */
+    body.coach-on #tpSideArrow { top: 56%; }
     body.touch-ui.short-h #openingSkillCue { display: none !important; }
     .mount-choice {
       background: linear-gradient(180deg, #f8fbff 0%, #dfe9ff 100%);
@@ -466,6 +490,7 @@
     #modeModal .gm-pips { display: inline-flex; gap: 3px; }
     #modeModal .gm-pips i { width: 6px; height: 14px; border-radius: 2px; background: rgba(255,255,255,0.16); }
     #modeModal .gm-card.on .gm-pips i.on, #modeModal .gm-pips i.on { background: var(--gm); }
+    #modeModal .gm-icon { font-size: 22px; line-height: 1; width: 26px; text-align: center; }
     #modeModal .gm-done { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--ui-accent); }
     #modeModal .gm-side { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 16px; border-radius: 16px; background: rgba(0,0,0,0.22); border: 1px solid var(--ui-line); }
     #modeModal .gm-dname { font-family: 'GR Title', 'Pretendard Variable', sans-serif; font-size: 26px; color: var(--gm); letter-spacing: -0.01em; }
@@ -1743,11 +1768,13 @@
     <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">←→+SPACE</span></div>
 
     <!-- First-run coach -->
-    <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl max-w-[92vw] pointer-events-auto">
-      <span data-coach-badge class="red-ribbon px-2.5 py-1 rounded-xl font-arcade text-sm whitespace-nowrap">SPACE</span>
-      <span data-coach-msg class="font-ko-title text-sm sm:text-base text-amber-950"></span>
-      <span data-coach-step class="text-[10px] font-black text-amber-800 whitespace-nowrap"></span>
-      <button id="coachSkipBtn" type="button" class="text-[10px] font-black text-amber-900 underline whitespace-nowrap">SKIP</button>
+    <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-3 flex items-center gap-3 shadow-2xl pointer-events-auto">
+      <span data-coach-badge class="red-ribbon px-3 py-1.5 rounded-xl font-arcade text-base whitespace-nowrap">SPACE</span>
+      <span data-coach-msg class="font-ko-title text-base sm:text-lg leading-snug text-amber-950"></span>
+      <span class="flex flex-col items-center gap-1 shrink-0">
+        <span data-coach-step class="text-xs font-black text-amber-800 whitespace-nowrap"></span>
+        <button id="coachSkipBtn" type="button" class="text-[11px] font-black text-amber-900 underline whitespace-nowrap px-1 py-0.5">SKIP</button>
+      </span>
     </div>
 
     <!-- BOTTOM-LEFT: WOOD & GOLD RIM RADAR -->
@@ -1840,6 +1867,12 @@
         <span id="optTitleRibbon" class="font-arcade text-xl tracking-wider">OPTIONS</span>
       </div>
 
+      <div id="controlsView">
+        <div data-ch-rows class="ch-rows"></div>
+        <div data-ch-tip class="ch-tip"></div>
+        <button id="controlsBackBtn" type="button" class="luxury-start-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider" data-ch-back>◀ 돌아가기</button>
+      </div>
+
       <div class="space-y-2.5 mb-4">
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100" data-en="🎵 BGM" data-ko="🎵 배경음악">🎵 배경음악</span>
@@ -1877,6 +1910,7 @@
 
       <div class="space-y-2.5">
         <button id="optResumeBtn" type="button" class="luxury-start-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">RESUME</button>
+        <button id="optControlsBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider" data-en="🎮 CONTROLS" data-ko="🎮 조작법">🎮 조작법</button>
         <button id="optRestartBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">RESTART</button>
         <button id="optExitBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">EXIT</button>
         <button id="optQuitBtn" type="button" class="hidden gold-btn w-full py-2 rounded-2xl font-arcade text-sm">🚪 게임 종료</button>
