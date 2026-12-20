@@ -87,6 +87,8 @@
         if (f) f();
       },
 
+      // A short spin (under half a second), then the result for one second. The line that says what
+      // the item does shows the first time each item is won (and again after a start over).
       spin(kind, apply) {
         this._finishPending();
         if (this._hideT) { TourScope.cancel(this._hideT); this._hideT = null; }
@@ -98,7 +100,7 @@
         el.style.removeProperty('--ir-color');
         const cards = Array.from(el.querySelectorAll('.ir-card'));
         cards.forEach((c) => c.classList.remove('on', 'win'));
-        const delays = [55, 55, 60, 65, 75, 85, 100, 120, 145, 180, 225];
+        const delays = [40, 45, 50, 60, 75, 100, 130];
         const target = this.ORDER.indexOf(kind);
         let idx = ((target - (delays.length - 1)) % 4 + 4) % 4;
         let n = 0;
@@ -115,14 +117,17 @@
       _land(kind, card) {
         this._timer = null;
         const el = this._el(), info = this.INFO[kind], en = app.lang === 'en';
+        const extra = kind === 'time' && typeof DIFF_TIME_BONUS !== 'undefined' ? `+${DIFF_TIME_BONUS.toFixed(1)}${en ? 's' : '초'}` : '';
+        const firstTime = !FirstRun._seen('item_' + kind);
+        if (firstTime) FirstRun._mark('item_' + kind);
         card.classList.add('win');
         el.classList.add('ir-done');
         el.style.setProperty('--ir-color', info.color);
-        el.querySelector('.ir-name').textContent = `${info.icon} ${en ? info.en : info.ko}`;
-        el.querySelector('.ir-desc').textContent = en ? info.dEn : info.dKo;
+        el.querySelector('.ir-name').textContent = `${info.icon} ${en ? info.en : info.ko}${extra ? ' ' + extra : ''}`;
+        el.querySelector('.ir-desc').textContent = firstTime ? (en ? info.dEn : info.dKo) : '';
         if (typeof SfxBank !== 'undefined') SfxBank.play('ui_confirm', { gain: 0.45 });
         this._finishPending();
-        this._hideT = TourScope.later(() => { el.classList.add('hidden'); this._hideT = null; }, 1700, 'run');
+        this._hideT = TourScope.later(() => { el.classList.add('hidden'); this._hideT = null; }, firstTime ? 2200 : 1000, 'run');
       },
 
       reset() {
@@ -134,37 +139,42 @@
       }
     };
 
-    // Comic-book impact words on monster hits (POW / BAM / KAPOW), projected at the hit point.
+    // The one label at the hit point: a comic word (POW / BAM / KAPOW) with the damage under it,
+    // projected where the hit landed. A new hit replaces the last label, so rapid rams never stack
+    // words and numbers on top of the monster. A label may be a word, a number, or both.
     const ComicHit = {
       WORDS: { hit: ['HIT!', 'HIT!', 'POW!', 'BAM!', 'WHAM!'], big: ['BIG HIT!!', 'SMASH!!', 'KAPOW!!'], crit: ['CRITICAL HIT!!'] },
       _n: 0,
-      show(x, y, z, kind) {
+      // opt.text: the word (null for a number alone; omitted picks one for the kind). opt.dmg: damage dealt.
+      show(x, y, z, kind, opt) {
         if (typeof camera === 'undefined' || !camera) return;
         const v = new THREE.Vector3(x, y, z).project(camera);
         if (v.z > 1) return;
         const sx = (v.x * 0.5 + 0.5) * window.innerWidth, sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
         const list = this.WORDS[kind] || this.WORDS.hit;
+        const text = opt && 'text' in opt ? opt.text : list[(this._n++ + Math.floor(Math.random() * list.length)) % list.length];
+        const dmg = opt && opt.dmg;
+        if (!text && !dmg) return;
         const el = document.createElement('div');
-        el.className = 'comic-hit comic-' + kind;
-        el.textContent = list[(this._n++ + Math.floor(Math.random() * list.length)) % list.length];
+        el.className = 'comic-hit comic-' + (text ? kind : 'num');
+        if (text) el.textContent = text;
+        if (dmg) { const n = document.createElement('span'); n.className = 'comic-dmg'; n.textContent = '-' + dmg + (kind === 'big' || kind === 'crit' ? '!!' : ''); el.appendChild(n); }
         el.style.left = Math.max(70, Math.min(window.innerWidth - 70, sx)) + 'px';
         el.style.top = Math.max(60, Math.min(window.innerHeight - 90, sy)) + 'px';
-        el.style.setProperty('--rot', ((Math.random() - 0.5) * 24).toFixed(1) + 'deg');
+        el.style.setProperty('--rot', ((Math.random() - 0.5) * (text ? 24 : 10)).toFixed(1) + 'deg');
+        TourScope.releaseRunEffect('comicHit');
         document.body.appendChild(el);
-        TourScope.runEffect(el, () => el.remove(), kind === 'crit' ? 1300 : 800);
+        TourScope.runEffect('comicHit', () => el.remove(), kind === 'crit' ? 1300 : 800);
+        if (!text) return;
         // Outline shock ring at the impact point (no fill, so nothing gets covered).
         const ring = document.createElement('div');
         ring.className = 'comic-ring';
         ring.style.left = el.style.left; ring.style.top = el.style.top;
+        TourScope.releaseRunEffect('comicRing');
         document.body.appendChild(ring);
-        TourScope.runEffect(ring, () => ring.remove(), 480);
+        TourScope.runEffect('comicRing', () => ring.remove(), 480);
       },
-      word(x, y, z, text, kind) {
-        const n = this._n; this.show(x, y, z, kind || 'combo');
-        const els = document.querySelectorAll('.comic-hit');
-        const last = els[els.length - 1];
-        if (last && this._n === n + 1) last.textContent = text;
-      }
+      word(x, y, z, text, kind, dmg) { this.show(x, y, z, kind || 'combo', { text, dmg }); }
     };
 
     // Ram combo: every clean ram within 3.5 s of the previous one extends the chain, and each
@@ -196,7 +206,8 @@
         let el = document.getElementById('comboPrompt');
         if (!el) { el = document.createElement('div'); el.id = 'comboPrompt'; el.className = 'hidden'; document.body.appendChild(el); }
         // Only during the chase: never left over on the takedown, replay or result screens.
-        if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '')) { el.classList.add('hidden'); return; }
+        // It steps aside while a callout holds the middle of the screen (CenterStage), so the two never overlap.
+        if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '') || CenterStage.hold > 0) { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
         // Big number that pops on every new hit, coloured by how long the chain is.
         const tier = this.count >= 6 ? '#e879f9' : (this.count >= 4 ? '#f43f5e' : (this.count >= 3 ? '#fb923c' : '#fde047'));

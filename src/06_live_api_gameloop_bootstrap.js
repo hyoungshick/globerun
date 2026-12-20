@@ -199,6 +199,7 @@
       // sends the old ending back to the globe as a whole.
       ['Ending', (all) => { if (!all) Ending.release(); }],
       ['Story', () => Story.cancel()],
+      ['CenterStage', () => CenterStage.reset()],
       ['EndingTour', () => EndingTour.cancel()],
       ['JourneyRecap', () => JourneyRecap.cancel()],
       ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
@@ -2526,19 +2527,23 @@
         ctx.save();
         const cx = cw.width * 0.5, cy = cw.height * 0.46;
         const maxR = Math.hypot(cx, cy) * 1.15;
-        const warpGrad = ctx.createRadialGradient(cx, cy, maxR * 0.14, cx, cy, maxR);
-        warpGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
-        warpGrad.addColorStop(0.52, 'rgba(56, 189, 248, 0.22)');
-        warpGrad.addColorStop(0.82, 'rgba(168, 85, 247, 0.42)');
-        warpGrad.addColorStop(1.0, 'rgba(15, 23, 42, 0.72)');
+        // The middle stays clear: the road ahead and the monster are what the player steers by.
+        // Streaks, tint and rings start outside CLEAR (a share of the shorter half-side), so on a
+        // phone in landscape they fill the left and right edges and the corners.
+        const clearR = Math.min(cx, cy) * 1.05;
+        const warpGrad = ctx.createRadialGradient(cx, cy, clearR, cx, cy, maxR);
+        warpGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.0)');
+        warpGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.16)');
+        warpGrad.addColorStop(0.8, 'rgba(168, 85, 247, 0.34)');
+        warpGrad.addColorStop(1.0, 'rgba(15, 23, 42, 0.62)');
         ctx.fillStyle = warpGrad;
         ctx.fillRect(0, 0, cw.width, cw.height);
 
         const nowT = performance.now() * 0.0065;
-        for (let i = 0; i < 92; i++) {
+        for (let i = 0; i < 64; i++) {
           const ang = (i * 137.508) * (Math.PI / 180);
           const prog = ((nowT + i * 0.073) % 1.0);
-          const rStart = 28 + prog * prog * maxR * 0.72;
+          const rStart = clearR + prog * prog * (maxR - clearR) * 0.8;
           const rEnd = rStart + 45 + prog * 235;
           ctx.lineWidth = 1.6 + prog * 3.8;
           ctx.strokeStyle = i % 3 === 0 ? 'rgba(253, 224, 71, 0.90)' : (i % 3 === 1 ? 'rgba(103, 232, 249, 0.92)' : 'rgba(244, 114, 182, 0.88)');
@@ -2552,7 +2557,7 @@
           ctx.strokeStyle = `rgba(125, 211, 252, ${(1 - rp) * 0.55})`;
           ctx.lineWidth = 3.5 * (1 - rp) + 1;
           ctx.beginPath();
-          ctx.arc(cx, cy, 40 + rp * maxR * 0.85, 0, Math.PI * 2);
+          ctx.arc(cx, cy, clearR + rp * (maxR - clearR), 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.restore();
@@ -2572,7 +2577,7 @@
             ? (i % 2 === 0 ? 'rgba(253, 224, 71, 0.58)' : 'rgba(56, 189, 248, 0.52)')
             : `rgba(224, 242, 254, ${(0.08 + intensity * 0.16).toFixed(2)})`;
           const ang = ((i * 137.5 + t * 11) % 360) * (Math.PI / 180);
-          const r0 = Math.min(cx, cy) * ((isSuper ? 0.46 : 0.78) + ((i * 19) % 28) / 100);
+          const r0 = Math.min(cx, cy) * ((isSuper ? 1.05 : 0.78) + ((i * 19) % 28) / 100);
           const r1 = r0 + 68 + intensity * 145;
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
@@ -2820,73 +2825,31 @@
         }
       }
 
-      if (FXPool.floatingTexts.length > 0 && app.mode === 'driving') {
+      // One line in the middle at a time (CenterStage decides which and when).
+      const ft = app.mode === 'driving' ? CenterStage.current() : null;
+      if (ft) {
         ctx.save();
-        ctx.textAlign = 'center';
-        const nFt = FXPool.floatingTexts.length;
-        FXPool.floatingTexts.forEach((ft, idx) => {
-          const p = 1 - ft.life / ft.maxLife;
-          // Pop-in with overshoot, settle, then drift up and fade. Newest line sits lowest.
-          const pop = p < 0.12 ? (0.35 + (p / 0.12) * 0.95) : (p < 0.22 ? 1.3 - ((p - 0.12) / 0.1) * 0.3 : 1.0);
-          ctx.globalAlpha = Math.min(1, ft.life * 2.4);
-          const x = cw.width * 0.5 + ft.offX * 0.5;
-          const y = cw.height * 0.30 - p * 30 - (nFt - 1 - idx) * 30;
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.scale(pop, pop);
-          ctx.rotate((ft.offX || 0) * 0.0012);
-          // Drawn once into its own small canvas, then stamped: outlined text (emoji above all) is
-          // slow to draw, and redrawing every line every frame showed up as a hitch on rams.
-          if (!ft._img) {
-            const c2 = document.createElement('canvas'), g2 = c2.getContext('2d'), font = '900 19px "Russo One", "Black Han Sans", sans-serif';
-            g2.font = font; const w = Math.ceil(g2.measureText(ft.text).width) + 14;
-            c2.width = w; c2.height = 34;
-            g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'alphabetic'; g2.lineJoin = 'round';
-            g2.strokeStyle = 'rgba(20, 8, 2, 0.92)'; g2.lineWidth = 5; g2.strokeText(ft.text, w / 2, 25);
-            g2.fillStyle = ft.color; g2.fillText(ft.text, w / 2, 25);
-            ft._img = c2;
-          }
-          ctx.drawImage(ft._img, -ft._img.width / 2, -25);
-          ctx.restore();
-        });
+        const p = 1 - ft.life / ft.maxLife;
+        // Pop-in with overshoot, settle, then drift up and fade.
+        const pop = p < 0.12 ? (0.35 + (p / 0.12) * 0.95) : (p < 0.22 ? 1.3 - ((p - 0.12) / 0.1) * 0.3 : 1.0);
+        ctx.globalAlpha = Math.min(1, ft.life * 2.4);
+        ctx.translate(cw.width * 0.5 + ft.offX * 0.5, cw.height * 0.30 - p * 30);
+        ctx.scale(pop, pop);
+        ctx.rotate((ft.offX || 0) * 0.0012);
+        // Drawn once into its own small canvas, then stamped: outlined text (emoji above all) is
+        // slow to draw, and redrawing it every frame showed up as a hitch on rams.
+        if (!ft._img) {
+          const c2 = document.createElement('canvas'), g2 = c2.getContext('2d'), font = '900 19px "Russo One", "Black Han Sans", sans-serif';
+          g2.font = font; const w = Math.ceil(g2.measureText(ft.text).width) + 14;
+          c2.width = w; c2.height = 34;
+          g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'alphabetic'; g2.lineJoin = 'round';
+          g2.strokeStyle = 'rgba(20, 8, 2, 0.92)'; g2.lineWidth = 5; g2.strokeText(ft.text, w / 2, 25);
+          g2.fillStyle = ft.color; g2.fillText(ft.text, w / 2, 25);
+          ft._img = c2;
+        }
+        ctx.drawImage(ft._img, -ft._img.width / 2, -25);
         ctx.restore();
       }
-      if (app.mode === 'driving') drawWorldDamageNumbers(ctx, cw);
-    }
-
-    function drawWorldDamageNumbers(ctx, c) {
-      if (!FeelFX.numbers.length) return;
-      const v = drawWorldDamageNumbers._v || (drawWorldDamageNumbers._v = new THREE.Vector3());
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.lineJoin = 'round';
-      FeelFX.numbers.forEach((n) => {
-        const p = 1 - n.life / n.max;
-        v.set(n.x, n.y + p * 2.2, n.z).project(camera);
-        if (v.z > 1 || v.z < -1) return;
-        const sx = (v.x * 0.5 + 0.5) * c.width + n.jx * p * 40;
-        const sy = (-v.y * 0.5 + 0.5) * c.height;
-        const pop = p < 0.1 ? 0.4 + (p / 0.1) * 1.1 : (p < 0.2 ? 1.5 - ((p - 0.1) / 0.1) * 0.5 : 1.0);
-        ctx.globalAlpha = Math.min(1, n.life * 3.0);
-        // Drawn once at its largest (the pop's peak), then stamped and scaled: re-drawing outlined
-        // text at a new size every frame was a hitch on every hit.
-        if (!n._img) {
-          const big = Math.round(n.size * 1.5), c2 = document.createElement('canvas'), g2 = c2.getContext('2d');
-          const font = `900 ${big}px "Russo One", "Black Han Sans", sans-serif`;
-          g2.font = font; const lw = Math.max(4, big * 0.2), w = Math.ceil(g2.measureText(n.text).width + lw * 2 + 4);
-          c2.width = w; c2.height = Math.ceil(big * 1.3 + lw * 2);
-          const by = Math.round(big + lw);
-          g2.font = font; g2.textAlign = 'center'; g2.lineJoin = 'round'; g2.lineWidth = lw;
-          g2.strokeStyle = 'rgba(25, 6, 0, 0.95)'; g2.strokeText(n.text, w / 2, by);
-          const gr = g2.createLinearGradient(0, by - big * 0.8, 0, by + big * 0.1);
-          gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, n.color); gr.addColorStop(1, n.color2);
-          g2.fillStyle = gr; g2.fillText(n.text, w / 2, by);
-          n._img = c2; n._by = by; n._big = big;
-        }
-        const k = pop / 1.5;
-        ctx.drawImage(n._img, sx - n._img.width / 2 * k, sy - n._by * k, n._img.width * k, n._img.height * k);
-      });
-      ctx.restore();
     }
 
     let _miniClock = 0;

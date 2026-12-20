@@ -613,7 +613,6 @@
       chroma: 0, flash: 0, flashColor: new THREE.Color(1, 1, 1), damage: 0, zoomKick: 0,
       rollTrauma: 0, kickBack: 0, letterbox: 0, desat: 0, time: 0,
       bossFlashT: 0, bossFlashMats: null, speedBlur: 0, lowHpPhase: 0,
-      numbers: [],
 
       vibrate(pattern) {
         try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
@@ -649,15 +648,6 @@
         if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
         this.vibrate(isSuper ? [0, 70, 30, 60] : [0, 45, 20, 30]);
-      },
-
-      damageNumber(x, y, z, value, isSuper, isChip) {
-        if (this.numbers.length > 7) this.numbers.shift();
-        this.numbers.push({
-          x, y, z, text: (isSuper ? '-' + value + '!!' : '-' + value), life: 0.95, max: 0.95,
-          size: isChip ? 18 : (isSuper ? 34 : 26), jx: (Math.random() - 0.5) * 2,
-          color: isSuper ? '#f0abfc' : (isChip ? '#fde68a' : '#fde047'), color2: isSuper ? '#a21caf' : (isChip ? '#b45309' : '#ea580c')
-        });
       },
 
       // Side-swiping a facade: a fan of sparks trailing along the wall + grinding ticks.
@@ -746,7 +736,6 @@
         this.chroma = this.flash = this.damage = this.zoomKick = this.rollTrauma = this.kickBack = this.desat = 0;
         if (this.bossFlashMats) this.bossFlashMats.forEach((r) => { r.m.emissive.copy(r.e); r.m.emissiveIntensity = r.ei; });
         this.bossFlashMats = null; this.bossFlashRoot = null; this.bossFlashT = 0;
-        this.numbers.length = 0;
         SparkFX.clear();
       },
 
@@ -788,7 +777,6 @@
         this.chroma *= Math.exp(-dt * 5.5);
         this.flash *= Math.exp(-dt * 13);
         this.damage *= Math.exp(-dt * 2.6);
-        for (let i = this.numbers.length - 1; i >= 0; i--) { this.numbers[i].life -= dt; if (this.numbers[i].life <= 0) this.numbers.splice(i, 1); }
       },
 
       // Transient camera offsets for this frame only (caller restores the camera after render).

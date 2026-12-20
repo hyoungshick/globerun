@@ -873,14 +873,15 @@
     .skill-indicator.apex-window { outline: 4px solid rgba(253,224,71,0.8); outline-offset: 2px; }
     .skill-indicator.apex-perfect { outline: 5px solid #fff; outline-offset: 3px; box-shadow: 0 0 24px 8px rgba(253,224,71,0.9); }
 
-    #itemRoulette { position: fixed; top: 21%; left: 50%; transform: translateX(-50%); z-index: 31; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    /* Item roulette: small, under the hearts at the top right, out of the view of the road ahead. */
+    #itemRoulette { position: fixed; top: max(58px, calc(env(safe-area-inset-top) + 50px)); right: max(10px, env(safe-area-inset-right)); z-index: 31; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; max-width: 46vw; }
     #itemRoulette.hidden { display: none; }
-    #itemRoulette .ir-row { display: flex; gap: 8px; padding: 8px 10px; border-radius: 18px; background: rgba(15,23,42,0.72); border: 1.5px solid rgba(253,224,71,0.6); box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
-    #itemRoulette .ir-card { width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 30px; background: rgba(255,255,255,0.08); opacity: 0.45; transform: scale(0.9); transition: transform 0.06s, opacity 0.06s; }
-    #itemRoulette .ir-card.on { opacity: 1; transform: scale(1.08); background: rgba(253,224,71,0.35); box-shadow: 0 0 0 3px #fde047; }
-    #itemRoulette .ir-card.win { animation: irWin 0.5s ease-out; background: var(--ir-color, #fde047); box-shadow: 0 0 0 4px #fff, 0 0 22px 6px var(--ir-color, #fde047); }
-    #itemRoulette .ir-name { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(20px, 3.6vw, 30px); color: #fff; text-shadow: 0 3px 0 #0f172a, 0 0 12px var(--ir-color, #fde047); }
-    #itemRoulette .ir-desc { font-weight: 900; font-size: clamp(12px, 2vw, 15px); color: #f1f5f9; background: rgba(15,23,42,0.75); border-radius: 10px; padding: 2px 10px; }
+    #itemRoulette .ir-row { display: flex; gap: 4px; padding: 4px 6px; border-radius: 12px; background: rgba(15,23,42,0.72); border: 1.5px solid rgba(253,224,71,0.6); box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+    #itemRoulette .ir-card { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: rgba(255,255,255,0.08); opacity: 0.45; transform: scale(0.9); transition: transform 0.05s, opacity 0.05s; }
+    #itemRoulette .ir-card.on { opacity: 1; transform: scale(1.08); background: rgba(253,224,71,0.35); box-shadow: 0 0 0 2px #fde047; }
+    #itemRoulette .ir-card.win { animation: irWin 0.4s ease-out; background: var(--ir-color, #fde047); box-shadow: 0 0 0 2px #fff, 0 0 12px 3px var(--ir-color, #fde047); }
+    #itemRoulette .ir-name { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(14px, 2.4vw, 19px); color: #fff; text-align: right; text-shadow: 0 2px 0 #0f172a, 0 0 10px var(--ir-color, #fde047); white-space: nowrap; }
+    #itemRoulette .ir-desc { font-weight: 900; font-size: clamp(11px, 1.7vw, 13px); color: #f1f5f9; text-align: right; background: rgba(15,23,42,0.75); border-radius: 8px; padding: 2px 8px; word-break: keep-all; }
     #itemRoulette .ir-desc:empty { display: none; }
     @keyframes irWin { 0% { transform: scale(1.5); } 60% { transform: scale(0.95); } 100% { transform: scale(1.12); } }
 
@@ -890,6 +891,10 @@
     .comic-big { font-size: clamp(24px, 4.6vw, 42px); color: #fb923c; }
     .comic-crit { font-size: clamp(30px, 6vw, 56px); color: #fef08a; text-shadow: 4px 4px 0 #dc2626, 7px 7px 0 rgba(30,27,75,0.85); animation: comicPop 1.3s cubic-bezier(.2,1.6,.4,1) forwards; }
     .comic-combo { font-size: clamp(18px, 3.4vw, 30px); color: #67e8f9; text-shadow: 3px 3px 0 #1d4ed8, 5px 5px 0 rgba(30,27,75,0.85); }
+    /* The damage rides under the word in the same label; a label with no word is the number alone. */
+    .comic-hit .comic-dmg { display: block; text-align: center; font-family: 'Russo One', 'Black Han Sans', sans-serif; font-size: 0.62em; color: #fde047; -webkit-text-stroke: 1.5px #190600; text-shadow: 2px 2px 0 #ea580c; letter-spacing: 0; }
+    .comic-num { font-size: clamp(22px, 4vw, 36px); text-shadow: none; -webkit-text-stroke: 0; }
+    .comic-num .comic-dmg { font-size: 1em; }
     .comic-ring { position: fixed; z-index: 31; pointer-events: none; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 9999px; border: 1.5px solid rgba(253,224,71,0.9); animation: comicRing 0.4s ease-out forwards; }
     @keyframes comicRing { from { transform: scale(0.3); opacity: 1; } to { transform: scale(2.6); opacity: 0; border-width: 1px; } }
     #comboPrompt { position: fixed; left: 21%; top: 42%; transform: translateX(-50%) rotate(-6deg); z-index: 30; pointer-events: none; text-align: center; font-family: 'GR Title', 'Arial Black', sans-serif; color: #fff; }
@@ -9542,12 +9547,11 @@
           RamCombo.addHit();
           const hx = b.x + ux * (b.hitR || 4.35) * 0.8, hz = b.z + uz * (b.hitR || 4.35) * 0.8;
           SparkFX.burst(hx, 1.0, hz, 0xffd27a, 28, 18, { up: 0.5, hot: 4.5 });
-          FeelFX.damageNumber(hx, 2.6, hz, dmg, false, true);
           FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.18);
           this.camTrauma = Math.min(1, this.camTrauma + 0.14);
           if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.42, rate: 1.15 + g.ticks * 0.05, rateVar: 0.06 });
           try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
-          if (g.ticks % 2 === 0) ComicHit.word(hx, 2.4, hz, g.ticks >= 5 ? 'DRRRAK!!' : 'DRRK!', g.ticks >= 5 ? 'big' : 'combo');
+          ComicHit.word(hx, 2.4, hz, g.ticks % 2 === 0 ? (g.ticks >= 5 ? 'DRRRAK!!' : 'DRRK!') : null, g.ticks >= 5 ? 'big' : 'combo', dmg);
           ImpactFeel.tick(b, hx, hz, ux, uz, g.ticks);
           if (b.hp <= 0 && typeof onBossBustedVictory === 'function') { this.grind = null; onBossBustedVictory(); return; }
           if (g.ticks >= 5) this._endGrind(b);
@@ -10141,10 +10145,9 @@
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
-              FeelFX.damageNumber(hitWorldX, 3.2, hitWorldZ, finalDmg, isSuperDashHit, false);
               // The word over the monster uses the same count as the combo counter on screen (rams, not grind ticks).
-              if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 3 ? 'big' : 'combo');
-              else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
+              if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 3 ? 'big' : 'combo', finalDmg);
+              else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'), { dmg: finalDmg });
               ImpactFeel.ram(b, hitWorldX, hitWorldZ, ux, uz, RamCombo.count, isSuperDashHit, finalDmg);
               if (isCrit) {
                 FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);
@@ -10213,7 +10216,7 @@
               if (lastRam) FinalDuel._lastRam = false;
               const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, 0.55, bossDmgRatio);
-              FeelFX.damageNumber(hitWorldX, 2.8, hitWorldZ, chipDmg, false, true);
+              ComicHit.show(hitWorldX, 2.8, hitWorldZ, 'hit', { text: null, dmg: chipDmg });
               FeelFX.impact(hitWorldX, 1.2, hitWorldZ, 0.5, '#fde68a');
               FXPool.spawnMetalDebris(hitWorldX, 1.1, hitWorldZ, b.spec.primaryHex, 0xf8fafc, 8);
 
@@ -10516,7 +10519,8 @@
               else if ((roll -= wBoost) < wTime) rolledKind = 'time';
               else rolledKind = 'heart';
 
-              // The box spins like a roulette first (about 1 s), then the result applies.
+              // The box spins like a roulette first (under half a second), then the result applies.
+              // The roulette names the result; there is no second line in the middle of the screen.
               const applyItem = () => {
                 if (app.mode !== 'driving') return;
                 const px = app.px, pz = app.pz, mount = MOUNTS[app.mountId];
@@ -10533,17 +10537,14 @@
                   FXPool.spawnShockwave(px, 0.25, pz, 0x38bdf8, 14.0);
                   SoundStudio.playMaleCommentary('hyper_warp', true);
                   SoundStudio.playFemalePraise('warp');
-                  FXPool.addFloatingText('🎁 ? ➔ 🌟 HYPER WARP!!', '#e879f9');
                 } else if (rolledKind === 'boost') {
                   app.boostGauge = Math.min(100, app.boostGauge + 26);
                   app.boostRechargeDelay = 0;  // gauge only: the player decides when to dash
                   SoundStudio.playFemalePraise('boost');
-                  FXPool.addFloatingText(app.boostGauge >= 99.5 ? (app.lang === 'en' ? '🎁 GAUGE MAX!' : '🎁 게이지 MAX!') : (app.lang === 'en' ? '🎁 GAUGE UP' : '🎁 게이지 충전'), '#38bdf8');
                 } else if (rolledKind === 'time') {
                   app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
                   HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
                   FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
-                  FXPool.addFloatingText(`🎁 ? ➔ ⏳ +${DIFF_TIME_BONUS.toFixed(1)}s TIME!`, '#fde047');
                 } else {
                   app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
                   app.damageSlowTimer = 0;
@@ -10551,7 +10552,6 @@
                   syncMascotExpressionAndHeartDamage(true, performance.now() * 0.001);
                   SoundStudio.playFemalePraise('recovery');
                   FXPool.spawnShockwave(px, 0.2, pz, 0xf43f5e, 8.0);
-                  FXPool.addFloatingText('🎁 ? ➔ ❤️ +1 HEART!', '#fb7185');
                 }
               };
               ItemRoulette.spin(rolledKind, applyItem);
@@ -10708,6 +10708,40 @@
     // =========================================================================
     // 7D. POOLED 3D METAL DEBRIS, DAMAGE SMOKE, 3D AERO SPEED STREAKS & FX!
     // =========================================================================
+    // The middle of the screen shows one message at a time. Two kinds of text go there: the big
+    // callout (a title and a line, FirstRun.callout) and the short floating line
+    // (FXPool.addFloatingText, from about ninety places). A callout holds the middle for its whole
+    // animation; lines wait behind it and then show one after another, never stacked. A line that
+    // waited longer than WAIT_MAX is dropped, since it described a moment that has passed, and a
+    // line already showing or waiting is not queued twice. The combo prompt steps aside while a
+    // callout holds. Words at the hit point (ComicHit) and the item roulette (under the hearts)
+    // live elsewhere and are not part of this.
+    const CenterStage = {
+      LINE_S: 0.92, WAIT_MAX: 1.4, QUEUE_MAX: 3,
+      CALLOUT_S: 3.4,   // the length of #firstRunCallout's animation
+      lines: [], hold: 0,
+      line(text, color) {
+        if (!text || this.lines.some((l) => l.text === text)) return;
+        if (this.lines.length >= this.QUEUE_MAX) this.lines.splice(1, 1);   // the oldest waiting line gives way
+        this.lines.push({ text, color: color || '#fde047', life: this.LINE_S, maxLife: this.LINE_S, waited: 0, offX: (Math.random() - 0.5) * 44 });
+      },
+      callout() { this.hold = this.CALLOUT_S; this.lines.length = 0; },
+      // The line on screen now, or null while a callout holds the middle.
+      current() { return this.hold > 0 ? null : (this.lines[0] || null); },
+      update(dt) {
+        if (this.hold > 0) this.hold = Math.max(0, this.hold - dt);
+        const showing = this.current();
+        if (showing) { showing.life -= dt; if (showing.life <= 0) this.lines.shift(); }
+        for (let i = this.lines.length - 1; i >= 0; i--) {
+          const l = this.lines[i];
+          if (l === this.current() && l.life < l.maxLife) continue;
+          l.waited += dt;
+          if (l.waited > this.WAIT_MAX) this.lines.splice(i, 1);
+        }
+      },
+      reset() { this.lines.length = 0; this.hold = 0; }
+    };
+
     const FXPool = {
       group: null,
       sparks: [],
@@ -10719,7 +10753,6 @@
       skidMarks: [],
       skidCursor: 0,
       windRibbons: [],
-      floatingTexts: [],
       impactBursts2D: [],
 
       init(sceneRef) {
@@ -11006,10 +11039,7 @@
         this.impactBursts2D.push({ wx, wy, wz, color: colorStr || '#fde047', life: 0.38, maxLife: 0.38, maxR: 70 + mag * 70, mag });
       },
 
-      addFloatingText(text, color) {
-        if (this.floatingTexts.length > 4) this.floatingTexts.shift();
-        this.floatingTexts.push({ text, color: color || '#fde047', life: 0.92, maxLife: 0.92, offX: (Math.random() - 0.5) * 44 });
-      },
+      addFloatingText(text, color) { CenterStage.line(text, color); },
 
       update(dt, kmh) {
         for (let i = 0; i < this.sparks.length; i++) {
@@ -11123,10 +11153,7 @@
           else if (sk.life < 1.2) sk.mesh.material.opacity = sk.life * 0.35;
         }
 
-        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
-          this.floatingTexts[i].life -= dt;
-          if (this.floatingTexts[i].life <= 0) this.floatingTexts.splice(i, 1);
-        }
+        CenterStage.update(dt);
         for (let i = this.impactBursts2D.length - 1; i >= 0; i--) {
           this.impactBursts2D[i].life -= dt;
           if (this.impactBursts2D[i].life <= 0) this.impactBursts2D.splice(i, 1);
@@ -15101,7 +15128,6 @@
       chroma: 0, flash: 0, flashColor: new THREE.Color(1, 1, 1), damage: 0, zoomKick: 0,
       rollTrauma: 0, kickBack: 0, letterbox: 0, desat: 0, time: 0,
       bossFlashT: 0, bossFlashMats: null, speedBlur: 0, lowHpPhase: 0,
-      numbers: [],
 
       vibrate(pattern) {
         try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
@@ -15137,15 +15163,6 @@
         if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
         this.vibrate(isSuper ? [0, 70, 30, 60] : [0, 45, 20, 30]);
-      },
-
-      damageNumber(x, y, z, value, isSuper, isChip) {
-        if (this.numbers.length > 7) this.numbers.shift();
-        this.numbers.push({
-          x, y, z, text: (isSuper ? '-' + value + '!!' : '-' + value), life: 0.95, max: 0.95,
-          size: isChip ? 18 : (isSuper ? 34 : 26), jx: (Math.random() - 0.5) * 2,
-          color: isSuper ? '#f0abfc' : (isChip ? '#fde68a' : '#fde047'), color2: isSuper ? '#a21caf' : (isChip ? '#b45309' : '#ea580c')
-        });
       },
 
       // Side-swiping a facade: a fan of sparks trailing along the wall + grinding ticks.
@@ -15234,7 +15251,6 @@
         this.chroma = this.flash = this.damage = this.zoomKick = this.rollTrauma = this.kickBack = this.desat = 0;
         if (this.bossFlashMats) this.bossFlashMats.forEach((r) => { r.m.emissive.copy(r.e); r.m.emissiveIntensity = r.ei; });
         this.bossFlashMats = null; this.bossFlashRoot = null; this.bossFlashT = 0;
-        this.numbers.length = 0;
         SparkFX.clear();
       },
 
@@ -15276,7 +15292,6 @@
         this.chroma *= Math.exp(-dt * 5.5);
         this.flash *= Math.exp(-dt * 13);
         this.damage *= Math.exp(-dt * 2.6);
-        for (let i = this.numbers.length - 1; i >= 0; i--) { this.numbers[i].life -= dt; if (this.numbers[i].life <= 0) this.numbers.splice(i, 1); }
       },
 
       // Transient camera offsets for this frame only (caller restores the camera after render).
@@ -16818,6 +16833,8 @@
         if (f) f();
       },
 
+      // A short spin (under half a second), then the result for one second. The line that says what
+      // the item does shows the first time each item is won (and again after a start over).
       spin(kind, apply) {
         this._finishPending();
         if (this._hideT) { TourScope.cancel(this._hideT); this._hideT = null; }
@@ -16829,7 +16846,7 @@
         el.style.removeProperty('--ir-color');
         const cards = Array.from(el.querySelectorAll('.ir-card'));
         cards.forEach((c) => c.classList.remove('on', 'win'));
-        const delays = [55, 55, 60, 65, 75, 85, 100, 120, 145, 180, 225];
+        const delays = [40, 45, 50, 60, 75, 100, 130];
         const target = this.ORDER.indexOf(kind);
         let idx = ((target - (delays.length - 1)) % 4 + 4) % 4;
         let n = 0;
@@ -16846,14 +16863,17 @@
       _land(kind, card) {
         this._timer = null;
         const el = this._el(), info = this.INFO[kind], en = app.lang === 'en';
+        const extra = kind === 'time' && typeof DIFF_TIME_BONUS !== 'undefined' ? `+${DIFF_TIME_BONUS.toFixed(1)}${en ? 's' : '초'}` : '';
+        const firstTime = !FirstRun._seen('item_' + kind);
+        if (firstTime) FirstRun._mark('item_' + kind);
         card.classList.add('win');
         el.classList.add('ir-done');
         el.style.setProperty('--ir-color', info.color);
-        el.querySelector('.ir-name').textContent = `${info.icon} ${en ? info.en : info.ko}`;
-        el.querySelector('.ir-desc').textContent = en ? info.dEn : info.dKo;
+        el.querySelector('.ir-name').textContent = `${info.icon} ${en ? info.en : info.ko}${extra ? ' ' + extra : ''}`;
+        el.querySelector('.ir-desc').textContent = firstTime ? (en ? info.dEn : info.dKo) : '';
         if (typeof SfxBank !== 'undefined') SfxBank.play('ui_confirm', { gain: 0.45 });
         this._finishPending();
-        this._hideT = TourScope.later(() => { el.classList.add('hidden'); this._hideT = null; }, 1700, 'run');
+        this._hideT = TourScope.later(() => { el.classList.add('hidden'); this._hideT = null; }, firstTime ? 2200 : 1000, 'run');
       },
 
       reset() {
@@ -16865,37 +16885,42 @@
       }
     };
 
-    // Comic-book impact words on monster hits (POW / BAM / KAPOW), projected at the hit point.
+    // The one label at the hit point: a comic word (POW / BAM / KAPOW) with the damage under it,
+    // projected where the hit landed. A new hit replaces the last label, so rapid rams never stack
+    // words and numbers on top of the monster. A label may be a word, a number, or both.
     const ComicHit = {
       WORDS: { hit: ['HIT!', 'HIT!', 'POW!', 'BAM!', 'WHAM!'], big: ['BIG HIT!!', 'SMASH!!', 'KAPOW!!'], crit: ['CRITICAL HIT!!'] },
       _n: 0,
-      show(x, y, z, kind) {
+      // opt.text: the word (null for a number alone; omitted picks one for the kind). opt.dmg: damage dealt.
+      show(x, y, z, kind, opt) {
         if (typeof camera === 'undefined' || !camera) return;
         const v = new THREE.Vector3(x, y, z).project(camera);
         if (v.z > 1) return;
         const sx = (v.x * 0.5 + 0.5) * window.innerWidth, sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
         const list = this.WORDS[kind] || this.WORDS.hit;
+        const text = opt && 'text' in opt ? opt.text : list[(this._n++ + Math.floor(Math.random() * list.length)) % list.length];
+        const dmg = opt && opt.dmg;
+        if (!text && !dmg) return;
         const el = document.createElement('div');
-        el.className = 'comic-hit comic-' + kind;
-        el.textContent = list[(this._n++ + Math.floor(Math.random() * list.length)) % list.length];
+        el.className = 'comic-hit comic-' + (text ? kind : 'num');
+        if (text) el.textContent = text;
+        if (dmg) { const n = document.createElement('span'); n.className = 'comic-dmg'; n.textContent = '-' + dmg + (kind === 'big' || kind === 'crit' ? '!!' : ''); el.appendChild(n); }
         el.style.left = Math.max(70, Math.min(window.innerWidth - 70, sx)) + 'px';
         el.style.top = Math.max(60, Math.min(window.innerHeight - 90, sy)) + 'px';
-        el.style.setProperty('--rot', ((Math.random() - 0.5) * 24).toFixed(1) + 'deg');
+        el.style.setProperty('--rot', ((Math.random() - 0.5) * (text ? 24 : 10)).toFixed(1) + 'deg');
+        TourScope.releaseRunEffect('comicHit');
         document.body.appendChild(el);
-        TourScope.runEffect(el, () => el.remove(), kind === 'crit' ? 1300 : 800);
+        TourScope.runEffect('comicHit', () => el.remove(), kind === 'crit' ? 1300 : 800);
+        if (!text) return;
         // Outline shock ring at the impact point (no fill, so nothing gets covered).
         const ring = document.createElement('div');
         ring.className = 'comic-ring';
         ring.style.left = el.style.left; ring.style.top = el.style.top;
+        TourScope.releaseRunEffect('comicRing');
         document.body.appendChild(ring);
-        TourScope.runEffect(ring, () => ring.remove(), 480);
+        TourScope.runEffect('comicRing', () => ring.remove(), 480);
       },
-      word(x, y, z, text, kind) {
-        const n = this._n; this.show(x, y, z, kind || 'combo');
-        const els = document.querySelectorAll('.comic-hit');
-        const last = els[els.length - 1];
-        if (last && this._n === n + 1) last.textContent = text;
-      }
+      word(x, y, z, text, kind, dmg) { this.show(x, y, z, kind || 'combo', { text, dmg }); }
     };
 
     // Ram combo: every clean ram within 3.5 s of the previous one extends the chain, and each
@@ -16927,7 +16952,8 @@
         let el = document.getElementById('comboPrompt');
         if (!el) { el = document.createElement('div'); el.id = 'comboPrompt'; el.className = 'hidden'; document.body.appendChild(el); }
         // Only during the chase: never left over on the takedown, replay or result screens.
-        if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '')) { el.classList.add('hidden'); return; }
+        // It steps aside while a callout holds the middle of the screen (CenterStage), so the two never overlap.
+        if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '') || CenterStage.hold > 0) { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
         // Big number that pops on every new hit, coloured by how long the chain is.
         const tier = this.count >= 6 ? '#e879f9' : (this.count >= 4 ? '#f43f5e' : (this.count >= 3 ? '#fb923c' : '#fde047'));
@@ -22693,6 +22719,7 @@
         el.querySelector('.frc-title').textContent = title;
         el.querySelector('.frc-sub').textContent = sub || '';
         el.style.setProperty('--frc', color || '#facc15');
+        CenterStage.callout();   // the callout holds the middle; floating lines wait or give way
         restartAnim(el, 'show');
       },
 
@@ -29341,6 +29368,7 @@
       // sends the old ending back to the globe as a whole.
       ['Ending', (all) => { if (!all) Ending.release(); }],
       ['Story', () => Story.cancel()],
+      ['CenterStage', () => CenterStage.reset()],
       ['EndingTour', () => EndingTour.cancel()],
       ['JourneyRecap', () => JourneyRecap.cancel()],
       ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
@@ -31668,19 +31696,23 @@
         ctx.save();
         const cx = cw.width * 0.5, cy = cw.height * 0.46;
         const maxR = Math.hypot(cx, cy) * 1.15;
-        const warpGrad = ctx.createRadialGradient(cx, cy, maxR * 0.14, cx, cy, maxR);
-        warpGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
-        warpGrad.addColorStop(0.52, 'rgba(56, 189, 248, 0.22)');
-        warpGrad.addColorStop(0.82, 'rgba(168, 85, 247, 0.42)');
-        warpGrad.addColorStop(1.0, 'rgba(15, 23, 42, 0.72)');
+        // The middle stays clear: the road ahead and the monster are what the player steers by.
+        // Streaks, tint and rings start outside CLEAR (a share of the shorter half-side), so on a
+        // phone in landscape they fill the left and right edges and the corners.
+        const clearR = Math.min(cx, cy) * 1.05;
+        const warpGrad = ctx.createRadialGradient(cx, cy, clearR, cx, cy, maxR);
+        warpGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.0)');
+        warpGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.16)');
+        warpGrad.addColorStop(0.8, 'rgba(168, 85, 247, 0.34)');
+        warpGrad.addColorStop(1.0, 'rgba(15, 23, 42, 0.62)');
         ctx.fillStyle = warpGrad;
         ctx.fillRect(0, 0, cw.width, cw.height);
 
         const nowT = performance.now() * 0.0065;
-        for (let i = 0; i < 92; i++) {
+        for (let i = 0; i < 64; i++) {
           const ang = (i * 137.508) * (Math.PI / 180);
           const prog = ((nowT + i * 0.073) % 1.0);
-          const rStart = 28 + prog * prog * maxR * 0.72;
+          const rStart = clearR + prog * prog * (maxR - clearR) * 0.8;
           const rEnd = rStart + 45 + prog * 235;
           ctx.lineWidth = 1.6 + prog * 3.8;
           ctx.strokeStyle = i % 3 === 0 ? 'rgba(253, 224, 71, 0.90)' : (i % 3 === 1 ? 'rgba(103, 232, 249, 0.92)' : 'rgba(244, 114, 182, 0.88)');
@@ -31694,7 +31726,7 @@
           ctx.strokeStyle = `rgba(125, 211, 252, ${(1 - rp) * 0.55})`;
           ctx.lineWidth = 3.5 * (1 - rp) + 1;
           ctx.beginPath();
-          ctx.arc(cx, cy, 40 + rp * maxR * 0.85, 0, Math.PI * 2);
+          ctx.arc(cx, cy, clearR + rp * (maxR - clearR), 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.restore();
@@ -31714,7 +31746,7 @@
             ? (i % 2 === 0 ? 'rgba(253, 224, 71, 0.58)' : 'rgba(56, 189, 248, 0.52)')
             : `rgba(224, 242, 254, ${(0.08 + intensity * 0.16).toFixed(2)})`;
           const ang = ((i * 137.5 + t * 11) % 360) * (Math.PI / 180);
-          const r0 = Math.min(cx, cy) * ((isSuper ? 0.46 : 0.78) + ((i * 19) % 28) / 100);
+          const r0 = Math.min(cx, cy) * ((isSuper ? 1.05 : 0.78) + ((i * 19) % 28) / 100);
           const r1 = r0 + 68 + intensity * 145;
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
@@ -31962,73 +31994,31 @@
         }
       }
 
-      if (FXPool.floatingTexts.length > 0 && app.mode === 'driving') {
+      // One line in the middle at a time (CenterStage decides which and when).
+      const ft = app.mode === 'driving' ? CenterStage.current() : null;
+      if (ft) {
         ctx.save();
-        ctx.textAlign = 'center';
-        const nFt = FXPool.floatingTexts.length;
-        FXPool.floatingTexts.forEach((ft, idx) => {
-          const p = 1 - ft.life / ft.maxLife;
-          // Pop-in with overshoot, settle, then drift up and fade. Newest line sits lowest.
-          const pop = p < 0.12 ? (0.35 + (p / 0.12) * 0.95) : (p < 0.22 ? 1.3 - ((p - 0.12) / 0.1) * 0.3 : 1.0);
-          ctx.globalAlpha = Math.min(1, ft.life * 2.4);
-          const x = cw.width * 0.5 + ft.offX * 0.5;
-          const y = cw.height * 0.30 - p * 30 - (nFt - 1 - idx) * 30;
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.scale(pop, pop);
-          ctx.rotate((ft.offX || 0) * 0.0012);
-          // Drawn once into its own small canvas, then stamped: outlined text (emoji above all) is
-          // slow to draw, and redrawing every line every frame showed up as a hitch on rams.
-          if (!ft._img) {
-            const c2 = document.createElement('canvas'), g2 = c2.getContext('2d'), font = '900 19px "Russo One", "Black Han Sans", sans-serif';
-            g2.font = font; const w = Math.ceil(g2.measureText(ft.text).width) + 14;
-            c2.width = w; c2.height = 34;
-            g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'alphabetic'; g2.lineJoin = 'round';
-            g2.strokeStyle = 'rgba(20, 8, 2, 0.92)'; g2.lineWidth = 5; g2.strokeText(ft.text, w / 2, 25);
-            g2.fillStyle = ft.color; g2.fillText(ft.text, w / 2, 25);
-            ft._img = c2;
-          }
-          ctx.drawImage(ft._img, -ft._img.width / 2, -25);
-          ctx.restore();
-        });
+        const p = 1 - ft.life / ft.maxLife;
+        // Pop-in with overshoot, settle, then drift up and fade.
+        const pop = p < 0.12 ? (0.35 + (p / 0.12) * 0.95) : (p < 0.22 ? 1.3 - ((p - 0.12) / 0.1) * 0.3 : 1.0);
+        ctx.globalAlpha = Math.min(1, ft.life * 2.4);
+        ctx.translate(cw.width * 0.5 + ft.offX * 0.5, cw.height * 0.30 - p * 30);
+        ctx.scale(pop, pop);
+        ctx.rotate((ft.offX || 0) * 0.0012);
+        // Drawn once into its own small canvas, then stamped: outlined text (emoji above all) is
+        // slow to draw, and redrawing it every frame showed up as a hitch on rams.
+        if (!ft._img) {
+          const c2 = document.createElement('canvas'), g2 = c2.getContext('2d'), font = '900 19px "Russo One", "Black Han Sans", sans-serif';
+          g2.font = font; const w = Math.ceil(g2.measureText(ft.text).width) + 14;
+          c2.width = w; c2.height = 34;
+          g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'alphabetic'; g2.lineJoin = 'round';
+          g2.strokeStyle = 'rgba(20, 8, 2, 0.92)'; g2.lineWidth = 5; g2.strokeText(ft.text, w / 2, 25);
+          g2.fillStyle = ft.color; g2.fillText(ft.text, w / 2, 25);
+          ft._img = c2;
+        }
+        ctx.drawImage(ft._img, -ft._img.width / 2, -25);
         ctx.restore();
       }
-      if (app.mode === 'driving') drawWorldDamageNumbers(ctx, cw);
-    }
-
-    function drawWorldDamageNumbers(ctx, c) {
-      if (!FeelFX.numbers.length) return;
-      const v = drawWorldDamageNumbers._v || (drawWorldDamageNumbers._v = new THREE.Vector3());
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.lineJoin = 'round';
-      FeelFX.numbers.forEach((n) => {
-        const p = 1 - n.life / n.max;
-        v.set(n.x, n.y + p * 2.2, n.z).project(camera);
-        if (v.z > 1 || v.z < -1) return;
-        const sx = (v.x * 0.5 + 0.5) * c.width + n.jx * p * 40;
-        const sy = (-v.y * 0.5 + 0.5) * c.height;
-        const pop = p < 0.1 ? 0.4 + (p / 0.1) * 1.1 : (p < 0.2 ? 1.5 - ((p - 0.1) / 0.1) * 0.5 : 1.0);
-        ctx.globalAlpha = Math.min(1, n.life * 3.0);
-        // Drawn once at its largest (the pop's peak), then stamped and scaled: re-drawing outlined
-        // text at a new size every frame was a hitch on every hit.
-        if (!n._img) {
-          const big = Math.round(n.size * 1.5), c2 = document.createElement('canvas'), g2 = c2.getContext('2d');
-          const font = `900 ${big}px "Russo One", "Black Han Sans", sans-serif`;
-          g2.font = font; const lw = Math.max(4, big * 0.2), w = Math.ceil(g2.measureText(n.text).width + lw * 2 + 4);
-          c2.width = w; c2.height = Math.ceil(big * 1.3 + lw * 2);
-          const by = Math.round(big + lw);
-          g2.font = font; g2.textAlign = 'center'; g2.lineJoin = 'round'; g2.lineWidth = lw;
-          g2.strokeStyle = 'rgba(25, 6, 0, 0.95)'; g2.strokeText(n.text, w / 2, by);
-          const gr = g2.createLinearGradient(0, by - big * 0.8, 0, by + big * 0.1);
-          gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, n.color); gr.addColorStop(1, n.color2);
-          g2.fillStyle = gr; g2.fillText(n.text, w / 2, by);
-          n._img = c2; n._by = by; n._big = big;
-        }
-        const k = pop / 1.5;
-        ctx.drawImage(n._img, sx - n._img.width / 2 * k, sy - n._by * k, n._img.width * k, n._img.height * k);
-      });
-      ctx.restore();
     }
 
     let _miniClock = 0;

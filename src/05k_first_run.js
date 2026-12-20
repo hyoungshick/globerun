@@ -115,6 +115,7 @@
         el.querySelector('.frc-title').textContent = title;
         el.querySelector('.frc-sub').textContent = sub || '';
         el.style.setProperty('--frc', color || '#facc15');
+        CenterStage.callout();   // the callout holds the middle; floating lines wait or give way
         restartAnim(el, 'show');
       },
 

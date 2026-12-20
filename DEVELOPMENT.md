@@ -762,3 +762,23 @@ One function styles every city lever on the globe. A city still held by its mons
 
 - **Backing out of a wall (`WallUnstick`, 06).** Touch has no reverse control, and auto-gas (the touch default) kept a ride that hit a building head-on pressed into it, too slow to turn, for good. `PhysicsArena.stepPhysics` records the wall a frame pushed into (`wallPush`, outward normal). When the ride has sat against a wall under throttle, slower than 3 m/s, for 0.45 s of play, it reverses (the keyboard's reverse, -20 km/h) with the wheel turned so the nose swings toward the open side, for 0.4 to 1.3 s until the nose no longer points into the wall, then drives on (about a 100 degree turn). It only changes the game loop's throttle and steering for those frames; held input stays the player's, and pressing reverse yourself cancels it. Released at every run boundary (`RUN_RELEASES`). Check: `tools/qa/wall_unstick.py` (all four mounts; on the old build they stayed against the wall).
 - **Voice clips from buffers (`SoundStudio._makeBufferVoice`, 02).** The 26 short praise and commentary clips (`vo_`, `mc_`, `fe_`) were one `<audio>` element each. On Android each one is a media player of its own, and waking an idle one on `play()` stalled the frame; these lines fire in the middle of a chase (keep pushing, boss evade, critical). They are now decoded once at the first tap and played as buffer sources into the voice bus, keeping the small `<audio>`-like interface (`play`, `pause`, `paused`, `currentTime`, `duration`, `volume`) the voice code and `stopRunVoice` use. Check: `tools/qa/voice_buffers.py`.
+
+## A clear view of the road (`CenterStage`, `ComicHit`, `ItemRoulette`)
+
+Players said item pickups covered the screen. On a phone in landscape the roulette sat over the road ahead
+for almost three seconds, hyper warp streaks filled the middle, and a ram could stack a callout, two
+floating lines, a comic word, a damage number and the combo hint on top of the monster.
+
+- **The middle has one owner.** `CenterStage` (`04_physics_and_fx.js`) decides what shows in the middle of
+  the screen: the big callout (`FirstRun.callout`) or one floating line (`FXPool.addFloatingText`, from about
+  ninety places). A callout holds the middle for its animation; lines show one at a time, wait behind it,
+  and are dropped after 1.4 s of waiting. The same line is not queued twice, and at most three wait. The
+  combo prompt steps aside while a callout holds. Released at the run boundary (`RUN_RELEASES`).
+- **One label at the hit point.** `ComicHit` shows the word with the damage under it in one label; a new
+  hit replaces the label on screen. The separate canvas damage numbers are gone.
+- **Item roulette.** Small, under the hearts at the top right. It spins for under half a second and names
+  the item for a second; the line saying what the item does shows the first time each item is won (kept
+  with the first-run hints, so a start over brings it back). The item lines that repeated the roulette in
+  the middle are gone; the time bonus names its seconds in the roulette.
+- **Warp and super dash.** The tint, streaks and rings start outside a clear circle around the middle, so
+  on a phone they fill the left and right edges and the corners.

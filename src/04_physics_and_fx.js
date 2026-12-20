@@ -850,12 +850,11 @@
           RamCombo.addHit();
           const hx = b.x + ux * (b.hitR || 4.35) * 0.8, hz = b.z + uz * (b.hitR || 4.35) * 0.8;
           SparkFX.burst(hx, 1.0, hz, 0xffd27a, 28, 18, { up: 0.5, hot: 4.5 });
-          FeelFX.damageNumber(hx, 2.6, hz, dmg, false, true);
           FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.18);
           this.camTrauma = Math.min(1, this.camTrauma + 0.14);
           if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.42, rate: 1.15 + g.ticks * 0.05, rateVar: 0.06 });
           try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
-          if (g.ticks % 2 === 0) ComicHit.word(hx, 2.4, hz, g.ticks >= 5 ? 'DRRRAK!!' : 'DRRK!', g.ticks >= 5 ? 'big' : 'combo');
+          ComicHit.word(hx, 2.4, hz, g.ticks % 2 === 0 ? (g.ticks >= 5 ? 'DRRRAK!!' : 'DRRK!') : null, g.ticks >= 5 ? 'big' : 'combo', dmg);
           ImpactFeel.tick(b, hx, hz, ux, uz, g.ticks);
           if (b.hp <= 0 && typeof onBossBustedVictory === 'function') { this.grind = null; onBossBustedVictory(); return; }
           if (g.ticks >= 5) this._endGrind(b);
@@ -1449,10 +1448,9 @@
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
-              FeelFX.damageNumber(hitWorldX, 3.2, hitWorldZ, finalDmg, isSuperDashHit, false);
               // The word over the monster uses the same count as the combo counter on screen (rams, not grind ticks).
-              if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 3 ? 'big' : 'combo');
-              else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'));
+              if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 3 ? 'big' : 'combo', finalDmg);
+              else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'), { dmg: finalDmg });
               ImpactFeel.ram(b, hitWorldX, hitWorldZ, ux, uz, RamCombo.count, isSuperDashHit, finalDmg);
               if (isCrit) {
                 FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);
@@ -1521,7 +1519,7 @@
               if (lastRam) FinalDuel._lastRam = false;
               const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, 0.55, bossDmgRatio);
-              FeelFX.damageNumber(hitWorldX, 2.8, hitWorldZ, chipDmg, false, true);
+              ComicHit.show(hitWorldX, 2.8, hitWorldZ, 'hit', { text: null, dmg: chipDmg });
               FeelFX.impact(hitWorldX, 1.2, hitWorldZ, 0.5, '#fde68a');
               FXPool.spawnMetalDebris(hitWorldX, 1.1, hitWorldZ, b.spec.primaryHex, 0xf8fafc, 8);
 
@@ -1824,7 +1822,8 @@
               else if ((roll -= wBoost) < wTime) rolledKind = 'time';
               else rolledKind = 'heart';
 
-              // The box spins like a roulette first (about 1 s), then the result applies.
+              // The box spins like a roulette first (under half a second), then the result applies.
+              // The roulette names the result; there is no second line in the middle of the screen.
               const applyItem = () => {
                 if (app.mode !== 'driving') return;
                 const px = app.px, pz = app.pz, mount = MOUNTS[app.mountId];
@@ -1841,17 +1840,14 @@
                   FXPool.spawnShockwave(px, 0.25, pz, 0x38bdf8, 14.0);
                   SoundStudio.playMaleCommentary('hyper_warp', true);
                   SoundStudio.playFemalePraise('warp');
-                  FXPool.addFloatingText('🎁 ? ➔ 🌟 HYPER WARP!!', '#e879f9');
                 } else if (rolledKind === 'boost') {
                   app.boostGauge = Math.min(100, app.boostGauge + 26);
                   app.boostRechargeDelay = 0;  // gauge only: the player decides when to dash
                   SoundStudio.playFemalePraise('boost');
-                  FXPool.addFloatingText(app.boostGauge >= 99.5 ? (app.lang === 'en' ? '🎁 GAUGE MAX!' : '🎁 게이지 MAX!') : (app.lang === 'en' ? '🎁 GAUGE UP' : '🎁 게이지 충전'), '#38bdf8');
                 } else if (rolledKind === 'time') {
                   app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
                   HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
                   FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
-                  FXPool.addFloatingText(`🎁 ? ➔ ⏳ +${DIFF_TIME_BONUS.toFixed(1)}s TIME!`, '#fde047');
                 } else {
                   app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
                   app.damageSlowTimer = 0;
@@ -1859,7 +1855,6 @@
                   syncMascotExpressionAndHeartDamage(true, performance.now() * 0.001);
                   SoundStudio.playFemalePraise('recovery');
                   FXPool.spawnShockwave(px, 0.2, pz, 0xf43f5e, 8.0);
-                  FXPool.addFloatingText('🎁 ? ➔ ❤️ +1 HEART!', '#fb7185');
                 }
               };
               ItemRoulette.spin(rolledKind, applyItem);
@@ -2016,6 +2011,40 @@
     // =========================================================================
     // 7D. POOLED 3D METAL DEBRIS, DAMAGE SMOKE, 3D AERO SPEED STREAKS & FX!
     // =========================================================================
+    // The middle of the screen shows one message at a time. Two kinds of text go there: the big
+    // callout (a title and a line, FirstRun.callout) and the short floating line
+    // (FXPool.addFloatingText, from about ninety places). A callout holds the middle for its whole
+    // animation; lines wait behind it and then show one after another, never stacked. A line that
+    // waited longer than WAIT_MAX is dropped, since it described a moment that has passed, and a
+    // line already showing or waiting is not queued twice. The combo prompt steps aside while a
+    // callout holds. Words at the hit point (ComicHit) and the item roulette (under the hearts)
+    // live elsewhere and are not part of this.
+    const CenterStage = {
+      LINE_S: 0.92, WAIT_MAX: 1.4, QUEUE_MAX: 3,
+      CALLOUT_S: 3.4,   // the length of #firstRunCallout's animation
+      lines: [], hold: 0,
+      line(text, color) {
+        if (!text || this.lines.some((l) => l.text === text)) return;
+        if (this.lines.length >= this.QUEUE_MAX) this.lines.splice(1, 1);   // the oldest waiting line gives way
+        this.lines.push({ text, color: color || '#fde047', life: this.LINE_S, maxLife: this.LINE_S, waited: 0, offX: (Math.random() - 0.5) * 44 });
+      },
+      callout() { this.hold = this.CALLOUT_S; this.lines.length = 0; },
+      // The line on screen now, or null while a callout holds the middle.
+      current() { return this.hold > 0 ? null : (this.lines[0] || null); },
+      update(dt) {
+        if (this.hold > 0) this.hold = Math.max(0, this.hold - dt);
+        const showing = this.current();
+        if (showing) { showing.life -= dt; if (showing.life <= 0) this.lines.shift(); }
+        for (let i = this.lines.length - 1; i >= 0; i--) {
+          const l = this.lines[i];
+          if (l === this.current() && l.life < l.maxLife) continue;
+          l.waited += dt;
+          if (l.waited > this.WAIT_MAX) this.lines.splice(i, 1);
+        }
+      },
+      reset() { this.lines.length = 0; this.hold = 0; }
+    };
+
     const FXPool = {
       group: null,
       sparks: [],
@@ -2027,7 +2056,6 @@
       skidMarks: [],
       skidCursor: 0,
       windRibbons: [],
-      floatingTexts: [],
       impactBursts2D: [],
 
       init(sceneRef) {
@@ -2314,10 +2342,7 @@
         this.impactBursts2D.push({ wx, wy, wz, color: colorStr || '#fde047', life: 0.38, maxLife: 0.38, maxR: 70 + mag * 70, mag });
       },
 
-      addFloatingText(text, color) {
-        if (this.floatingTexts.length > 4) this.floatingTexts.shift();
-        this.floatingTexts.push({ text, color: color || '#fde047', life: 0.92, maxLife: 0.92, offX: (Math.random() - 0.5) * 44 });
-      },
+      addFloatingText(text, color) { CenterStage.line(text, color); },
 
       update(dt, kmh) {
         for (let i = 0; i < this.sparks.length; i++) {
@@ -2431,10 +2456,7 @@
           else if (sk.life < 1.2) sk.mesh.material.opacity = sk.life * 0.35;
         }
 
-        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
-          this.floatingTexts[i].life -= dt;
-          if (this.floatingTexts[i].life <= 0) this.floatingTexts.splice(i, 1);
-        }
+        CenterStage.update(dt);
         for (let i = this.impactBursts2D.length - 1; i >= 0; i--) {
           this.impactBursts2D[i].life -= dt;
           if (this.impactBursts2D[i].life <= 0) this.impactBursts2D.splice(i, 1);

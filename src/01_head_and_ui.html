@@ -873,14 +873,15 @@
     .skill-indicator.apex-window { outline: 4px solid rgba(253,224,71,0.8); outline-offset: 2px; }
     .skill-indicator.apex-perfect { outline: 5px solid #fff; outline-offset: 3px; box-shadow: 0 0 24px 8px rgba(253,224,71,0.9); }
 
-    #itemRoulette { position: fixed; top: 21%; left: 50%; transform: translateX(-50%); z-index: 31; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    /* Item roulette: small, under the hearts at the top right, out of the view of the road ahead. */
+    #itemRoulette { position: fixed; top: max(58px, calc(env(safe-area-inset-top) + 50px)); right: max(10px, env(safe-area-inset-right)); z-index: 31; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; max-width: 46vw; }
     #itemRoulette.hidden { display: none; }
-    #itemRoulette .ir-row { display: flex; gap: 8px; padding: 8px 10px; border-radius: 18px; background: rgba(15,23,42,0.72); border: 1.5px solid rgba(253,224,71,0.6); box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
-    #itemRoulette .ir-card { width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 30px; background: rgba(255,255,255,0.08); opacity: 0.45; transform: scale(0.9); transition: transform 0.06s, opacity 0.06s; }
-    #itemRoulette .ir-card.on { opacity: 1; transform: scale(1.08); background: rgba(253,224,71,0.35); box-shadow: 0 0 0 3px #fde047; }
-    #itemRoulette .ir-card.win { animation: irWin 0.5s ease-out; background: var(--ir-color, #fde047); box-shadow: 0 0 0 4px #fff, 0 0 22px 6px var(--ir-color, #fde047); }
-    #itemRoulette .ir-name { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(20px, 3.6vw, 30px); color: #fff; text-shadow: 0 3px 0 #0f172a, 0 0 12px var(--ir-color, #fde047); }
-    #itemRoulette .ir-desc { font-weight: 900; font-size: clamp(12px, 2vw, 15px); color: #f1f5f9; background: rgba(15,23,42,0.75); border-radius: 10px; padding: 2px 10px; }
+    #itemRoulette .ir-row { display: flex; gap: 4px; padding: 4px 6px; border-radius: 12px; background: rgba(15,23,42,0.72); border: 1.5px solid rgba(253,224,71,0.6); box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+    #itemRoulette .ir-card { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: rgba(255,255,255,0.08); opacity: 0.45; transform: scale(0.9); transition: transform 0.05s, opacity 0.05s; }
+    #itemRoulette .ir-card.on { opacity: 1; transform: scale(1.08); background: rgba(253,224,71,0.35); box-shadow: 0 0 0 2px #fde047; }
+    #itemRoulette .ir-card.win { animation: irWin 0.4s ease-out; background: var(--ir-color, #fde047); box-shadow: 0 0 0 2px #fff, 0 0 12px 3px var(--ir-color, #fde047); }
+    #itemRoulette .ir-name { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(14px, 2.4vw, 19px); color: #fff; text-align: right; text-shadow: 0 2px 0 #0f172a, 0 0 10px var(--ir-color, #fde047); white-space: nowrap; }
+    #itemRoulette .ir-desc { font-weight: 900; font-size: clamp(11px, 1.7vw, 13px); color: #f1f5f9; text-align: right; background: rgba(15,23,42,0.75); border-radius: 8px; padding: 2px 8px; word-break: keep-all; }
     #itemRoulette .ir-desc:empty { display: none; }
     @keyframes irWin { 0% { transform: scale(1.5); } 60% { transform: scale(0.95); } 100% { transform: scale(1.12); } }
 
@@ -890,6 +891,10 @@
     .comic-big { font-size: clamp(24px, 4.6vw, 42px); color: #fb923c; }
     .comic-crit { font-size: clamp(30px, 6vw, 56px); color: #fef08a; text-shadow: 4px 4px 0 #dc2626, 7px 7px 0 rgba(30,27,75,0.85); animation: comicPop 1.3s cubic-bezier(.2,1.6,.4,1) forwards; }
     .comic-combo { font-size: clamp(18px, 3.4vw, 30px); color: #67e8f9; text-shadow: 3px 3px 0 #1d4ed8, 5px 5px 0 rgba(30,27,75,0.85); }
+    /* The damage rides under the word in the same label; a label with no word is the number alone. */
+    .comic-hit .comic-dmg { display: block; text-align: center; font-family: 'Russo One', 'Black Han Sans', sans-serif; font-size: 0.62em; color: #fde047; -webkit-text-stroke: 1.5px #190600; text-shadow: 2px 2px 0 #ea580c; letter-spacing: 0; }
+    .comic-num { font-size: clamp(22px, 4vw, 36px); text-shadow: none; -webkit-text-stroke: 0; }
+    .comic-num .comic-dmg { font-size: 1em; }
     .comic-ring { position: fixed; z-index: 31; pointer-events: none; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 9999px; border: 1.5px solid rgba(253,224,71,0.9); animation: comicRing 0.4s ease-out forwards; }
     @keyframes comicRing { from { transform: scale(0.3); opacity: 1; } to { transform: scale(2.6); opacity: 0; border-width: 1px; } }
     #comboPrompt { position: fixed; left: 21%; top: 42%; transform: translateX(-50%) rotate(-6deg); z-index: 30; pointer-events: none; text-align: center; font-family: 'GR Title', 'Arial Black', sans-serif; color: #fff; }

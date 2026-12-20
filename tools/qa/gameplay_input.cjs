@@ -4443,3 +4443,88 @@ test('a city water band covers no street: it moves past roads that reach far out
   assert.equal(out.s3, 342, 'a road far off to the side, past the band, is not counted');
   assert.equal(out.s4, 442, 'a mapped bridge may cross the water');
 });
+
+test('the middle of the screen shows one line at a time, a callout holds it, and stale lines give way', () => {
+  const d = setup();
+  const out = d.run(`(() => {
+    const seen = [];
+    const step = (s) => { for (let t = 0; t < s; t += 0.05) { CenterStage.update(0.05); const c = CenterStage.current(); seen.push(c ? c.text : null); } };
+    CenterStage.reset();
+    CenterStage.line('A'); CenterStage.line('B'); CenterStage.line('A');
+    const queued = CenterStage.lines.length;
+    step(0.5); const first = CenterStage.current().text;
+    step(0.6); const second = CenterStage.current() && CenterStage.current().text;
+    step(1.2); const empty = CenterStage.current();
+    CenterStage.line('C');
+    FirstRun.callout('T', 'sub');
+    const duringCallout = CenterStage.current();
+    CenterStage.line('D');
+    step(2.0); const stillHeld = CenterStage.current();
+    step(1.6); const afterCallout = CenterStage.current();
+    CenterStage.line('E'); CenterStage.line('F'); CenterStage.line('G'); CenterStage.line('H');
+    const capped = CenterStage.lines.map(l => l.text).join('');
+    TourScope.newRun();
+    return { queued, first, second, empty, duringCallout, stillHeld, afterCallout, capped, afterRun: CenterStage.lines.length, hold: CenterStage.hold, maxShown: Math.max(...seen.map(x => x ? 1 : 0)) };
+  })()`);
+  assert.equal(out.queued, 2, 'the same line is not queued twice');
+  assert.equal(out.first, 'A');
+  assert.equal(out.second, 'B', 'the next line shows after the first, not beside it');
+  assert.equal(out.empty, null);
+  assert.equal(out.duringCallout, null, 'a callout clears the middle and holds it');
+  assert.equal(out.stillHeld, null);
+  assert.equal(out.afterCallout, null, 'a line that waited behind a callout for too long is dropped');
+  assert.equal(out.capped, 'EGH', 'at most three lines wait; the oldest waiting one gives way');
+  assert.equal(out.afterRun, 0); assert.equal(out.hold, 0, 'a run boundary clears the middle');
+});
+
+test('the middle has one owner: no other code keeps a list of floating lines', () => {
+  assert.equal(/floatingTexts/.test(script), false);
+  assert.ok(/addFloatingText\(text, color\) \{ CenterStage\.line\(text, color\); \}/.test(script), 'every floating line goes through CenterStage');
+  assert.ok(/CenterStage\.current\(\)/.test(section('// One line in the middle at a time', 'ctx.drawImage(ft._img')));
+});
+
+test('a hit shows one label at the monster: the word with the damage under it, replacing the last label', () => {
+  const d = transientHudFixture();
+  const out = d.run(`(() => {
+    const mk = document.createElement;
+    document.createElement = () => { const e = mk(), kids = []; e.appendChild = c => kids.push(c); e.querySelector = sel => kids.find(k => '.' + k.className === sel) || null; return e; };
+    ComicHit.show(0, 0, 0, 'big', { dmg: 141 });
+    ComicHit.word(0, 0, 0, null, 'combo', 7);
+    const labels = comicNodes.filter(n => n.className.startsWith('comic-hit'));
+    return { firstGone: !!labels[0].removed, secondKept: !labels[1].removed, secondClass: labels[1].className, count: labels.length,
+      firstText: labels[0].textContent, firstDmg: labels[0].querySelector('.comic-dmg').textContent, secondDmg: labels[1].querySelector('.comic-dmg').textContent };
+  })()`);
+  assert.equal(out.count, 2);
+  assert.equal(out.firstGone, true, 'the new hit replaces the label still on screen');
+  assert.equal(out.secondKept, true);
+  assert.equal(out.secondClass, 'comic-hit comic-num', 'a grind tick without a word shows the number alone');
+  assert.equal(out.firstDmg, '-141!!', 'the damage rides in the same label as the word');
+  assert.equal(out.secondDmg, '-7');
+});
+
+test('the item roulette spins briefly, names the item for a second, and explains it only the first time', () => {
+  const d = rouletteFixture();
+  const out = d.run(`(() => {
+    FirstRun._hintSeen = {};
+    const box = ItemRoulette._el(), desc = box.querySelector('.ir-desc'), name = box.querySelector('.ir-name');
+    spin('time');
+    advanceResourceClock(600);
+    const landed = won.length === 1, firstDesc = desc.textContent, firstName = name.textContent;
+    advanceResourceClock(1700);
+    const shownLong = !box.classList.contains('hidden');
+    advanceResourceClock(600);
+    const hiddenAfterFirst = box.classList.contains('hidden');
+    spin('time');
+    advanceResourceClock(600);
+    const secondDesc = desc.textContent;
+    advanceResourceClock(1100);
+    const hiddenAfterSecond = box.classList.contains('hidden');
+    return { landed, firstDesc, firstName, shownLong, hiddenAfterFirst, secondDesc, hiddenAfterSecond };
+  })()`);
+  assert.equal(out.landed, true, 'the item applies within 0.6 s');
+  assert.ok(out.firstDesc.length > 0, 'the first time, the line says what the item does');
+  assert.ok(/\+/.test(out.firstName), 'the time bonus names the seconds added');
+  assert.equal(out.shownLong, true); assert.equal(out.hiddenAfterFirst, true);
+  assert.equal(out.secondDesc, '', 'later wins only name the item');
+  assert.equal(out.hiddenAfterSecond, true, 'a later win is shown for about a second');
+});
