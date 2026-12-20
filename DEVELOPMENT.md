@@ -55,7 +55,7 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 ```mermaid
 flowchart TD
     Title["TitleIntro (HERSOFT 로고 -> GLOBE RUN 타이틀 -> 탭)"] --> Globe
-    Globe["globe (3D 지구본 로비 · 도시/탈것 선택)"] -->|"START 클릭: TrainingRun.launchFromLobby() (처음이면 난이도 → 연습 제안 PracticeOffer → 오프닝)"| Diving["diving (우주 -> 대기권 줌인 전환)"]
+    Globe["globe (3D 지구본 로비 · 도시/탈것 선택)"] -->|"START 클릭: TrainingRun.launchFromLobby() (처음이면 난이도 → 오프닝, 첫 여행 안내 FirstGuide)"| Diving["diving (우주 -> 대기권 줌인 전환)"]
     Diving -->|"StageFlow.startCity(): 훈련장이면 TrainingRun"| Training["driving + phase=training (훈련장 5단계)"]
     Diving -->|"StageFlow.startCity()"| Cruise["driving + phase=cruise (10초 자유 주행, 보스 숨김, 피해 없음; 처음이면 24초와 조작 안내)"]
     Cruise -->|"13초 또는 SKIP"| Warn["driving + phase=warning (WARNING 연출, 사이렌, 감속)"]

@@ -1090,6 +1090,7 @@
           this.holdDashActive = false;
           SoundStudio.playBoostEmptyClick();
           FXPool.addFloatingText(app.lang === 'en' ? '⚡ GAUGE TOO LOW' : '⚡ 게이지가 부족해요', '#fca5a5');
+          if (typeof FirstRun !== 'undefined' && FirstRun.dashTooLow) FirstRun.dashTooLow();
           return;
         }
 

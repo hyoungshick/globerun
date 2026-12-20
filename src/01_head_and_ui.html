@@ -507,7 +507,6 @@
     #modeModal .gm-pips { display: inline-flex; gap: 3px; }
     #modeModal .gm-pips i { width: 6px; height: 14px; border-radius: 2px; background: rgba(255,255,255,0.16); }
     #modeModal .gm-card.on .gm-pips i.on, #modeModal .gm-pips i.on { background: var(--gm); }
-    #modeModal .gm-icon { font-size: 22px; line-height: 1; width: 26px; text-align: center; }
     #modeModal .gm-done { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--ui-accent); }
     #modeModal .gm-side { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 16px; border-radius: 16px; background: rgba(0,0,0,0.22); border: 1px solid var(--ui-line); }
     #modeModal .gm-dname { font-family: 'GR Title', 'Pretendard Variable', sans-serif; font-size: 26px; color: var(--gm); letter-spacing: -0.01em; }
@@ -675,9 +674,9 @@
     body.short-h #shopModal .shop-mounts button { width: 40px; height: 34px; font-size: 18px; }
     /* First run: "한 번 더!" call and the first-conquest celebration. */
     #firstRunCallout { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 80; text-align: center; pointer-events: none; opacity: 0; }
-    #firstRunCallout.show { animation: frcPop 2.2s ease-out forwards; }
+    #firstRunCallout.show { animation: frcPop 3.4s ease-out forwards; }   /* long enough to read the line under the title */
     #firstRunCallout .frc-title { font-family: 'GR Title', 'Russo One', sans-serif; font-size: clamp(40px, 8vw, 78px); color: var(--frc); -webkit-text-stroke: 3px #0b1235; text-shadow: 0 6px 0 #0b1235, 0 0 26px rgba(0,0,0,0.5); }
-    #firstRunCallout .frc-sub { margin-top: 4px; font-family: 'GR Title', sans-serif; font-size: clamp(15px, 2.4vw, 22px); color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
+    #firstRunCallout .frc-sub { max-width: min(86vw, 720px); margin-left: auto; margin-right: auto; word-break: keep-all; margin-top: 4px; font-family: 'GR Title', sans-serif; font-size: clamp(15px, 2.4vw, 22px); color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
     @keyframes frcPop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(0.92); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1); } }
     #firstConquest { position: fixed; inset: 0; z-index: 85; display: none; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 45%, rgba(250,204,21,0.28), rgba(0,0,0,0.55) 70%); }
     #firstConquest.show { display: flex; animation: fcFade 3.6s ease forwards; }

@@ -507,7 +507,6 @@
     #modeModal .gm-pips { display: inline-flex; gap: 3px; }
     #modeModal .gm-pips i { width: 6px; height: 14px; border-radius: 2px; background: rgba(255,255,255,0.16); }
     #modeModal .gm-card.on .gm-pips i.on, #modeModal .gm-pips i.on { background: var(--gm); }
-    #modeModal .gm-icon { font-size: 22px; line-height: 1; width: 26px; text-align: center; }
     #modeModal .gm-done { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--ui-accent); }
     #modeModal .gm-side { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 16px; border-radius: 16px; background: rgba(0,0,0,0.22); border: 1px solid var(--ui-line); }
     #modeModal .gm-dname { font-family: 'GR Title', 'Pretendard Variable', sans-serif; font-size: 26px; color: var(--gm); letter-spacing: -0.01em; }
@@ -675,9 +674,9 @@
     body.short-h #shopModal .shop-mounts button { width: 40px; height: 34px; font-size: 18px; }
     /* First run: "한 번 더!" call and the first-conquest celebration. */
     #firstRunCallout { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 80; text-align: center; pointer-events: none; opacity: 0; }
-    #firstRunCallout.show { animation: frcPop 2.2s ease-out forwards; }
+    #firstRunCallout.show { animation: frcPop 3.4s ease-out forwards; }   /* long enough to read the line under the title */
     #firstRunCallout .frc-title { font-family: 'GR Title', 'Russo One', sans-serif; font-size: clamp(40px, 8vw, 78px); color: var(--frc); -webkit-text-stroke: 3px #0b1235; text-shadow: 0 6px 0 #0b1235, 0 0 26px rgba(0,0,0,0.5); }
-    #firstRunCallout .frc-sub { margin-top: 4px; font-family: 'GR Title', sans-serif; font-size: clamp(15px, 2.4vw, 22px); color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
+    #firstRunCallout .frc-sub { max-width: min(86vw, 720px); margin-left: auto; margin-right: auto; word-break: keep-all; margin-top: 4px; font-family: 'GR Title', sans-serif; font-size: clamp(15px, 2.4vw, 22px); color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
     @keyframes frcPop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(0.92); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1); } }
     #firstConquest { position: fixed; inset: 0; z-index: 85; display: none; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 45%, rgba(250,204,21,0.28), rgba(0,0,0,0.55) 70%); }
     #firstConquest.show { display: flex; animation: fcFade 3.6s ease forwards; }
@@ -9783,6 +9782,7 @@
           this.holdDashActive = false;
           SoundStudio.playBoostEmptyClick();
           FXPool.addFloatingText(app.lang === 'en' ? '⚡ GAUGE TOO LOW' : '⚡ 게이지가 부족해요', '#fca5a5');
+          if (typeof FirstRun !== 'undefined' && FirstRun.dashTooLow) FirstRun.dashTooLow();
           return;
         }
 
@@ -17354,7 +17354,7 @@
     // moves on when the move is done, or by itself after a few seconds, so the ride keeps flowing;
     // the monster does not come before the last one (StageFlow asks holdsCruise). What to do with the
     // monster is told when it appears (ChaseBrief). Once finished or skipped the lesson does not come
-    // back unless the player starts over (PracticeOffer.again); the controls card in the pause menu
+    // back unless the player starts over (FirstGuide.again); the controls card in the pause menu
     // (ControlsHelp) and the lobby training are there for a refresher.
     // -------------------------------------------------------------------------
     const CoachTutorial = {
@@ -17461,9 +17461,11 @@
           case 'jump': return { badge: touch ? '🔴' : 'SPACE', msg: touch
             ? (en ? 'Tap the big red button once to JUMP.' : '오른쪽 아래 빨간 버튼을 한 번 톡! 점프해요.')
             : (en ? 'Tap SPACE once to JUMP.' : 'SPACE 키를 한 번 톡! 점프해요.') };
+          // The dash needs gauge: the ring around the red button is blue when it is ready, orange when
+          // not yet (the ring itself is the rule; no numbers).
           case 'dash': return { badge: touch ? '🔴🔴' : 'SPACE ×2', msg: touch
-            ? (en ? 'Tap the red button twice, fast, to DASH. Keep holding for a longer dash.' : '빨간 버튼을 빠르게 두 번 톡톡! 대시로 쭉 나가요. 꾹 누르고 있으면 더 길게 달려요.')
-            : (en ? 'Tap SPACE twice, fast, to DASH. Keep holding for a longer dash.' : 'SPACE 키를 빠르게 두 번 톡톡! 대시로 쭉 나가요. 꾹 누르고 있으면 더 길게 달려요.') };
+            ? (en ? 'When the ring around the red button is BLUE, tap it twice fast to DASH. Orange means: keep driving, it fills up.' : '빨간 버튼 둘레가 파란색이면 대시할 수 있어요. 빠르게 두 번 톡톡! 주황색이면 달리는 동안 다시 차요.')
+            : (en ? 'When the ring around the red button is BLUE, tap SPACE twice fast to DASH. Orange means: keep driving, it fills up.' : '빨간 버튼 둘레가 파란색이면 대시할 수 있어요. SPACE 키를 빠르게 두 번! 주황색이면 달리는 동안 다시 차요.') };
           case 'dodge': return { badge: touch ? '◀◀ / ▶▶' : '←← / →→', msg: touch
             ? (en ? 'Tap ◀ or ▶ twice, fast, to ROLL aside. It dodges monster attacks.' : '◀ 나 ▶ 버튼 한쪽을 빠르게 두 번 톡톡! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.')
             : (en ? 'Tap ← or → twice, fast, to ROLL aside. It dodges monster attacks.' : '← 나 → 키 한쪽을 빠르게 두 번! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.') };
@@ -19165,9 +19167,6 @@
     const TrainingRun = {
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, elapsed: 0, okT: 0, props: [], prevCity: null, dummyHp0: 0,
-      // Set by PracticeOffer: this practice was taken at the first START, so it goes on into the tour.
-      // Cleared by abort, so the lobby's training button never inherits it.
-      fromStart: false,
       // State that belongs to one drill lives in this object, which is created fresh for every
       // drill (_newDrill). Nothing from a previous drill or training can carry over by mistake.
       drill: null,
@@ -19197,8 +19196,8 @@
         // (FirstRun hints); the training ground is optional practice from the lobby.
         // A new tour starts by choosing the difficulty.
         if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
-        // A brand-new player is offered a short practice first; it goes on to the tour afterwards.
-        if (typeof PracticeOffer !== 'undefined' && PracticeOffer.due()) { PracticeOffer.ask(); return; }
+        // A brand-new player's first tour is guided while playing (FirstGuide).
+        if (typeof FirstGuide !== 'undefined' && FirstGuide.due()) FirstGuide.begin();
         // the opening story, then the world freezes over on the globe, then the first dive
         if (!Story.seen('opening')) { Story.playOnce('opening', () => FreezeCine.play(() => launchDiveIntoCity())); return; }
         await launchDiveIntoCity();
@@ -19568,7 +19567,7 @@
         d.querySelector('[data-td-msg]').textContent = en
           ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : ` · best ${f(best)}`}`
           : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : ` · 최고 ${f(best)}`}`;
-        d.querySelector('[data-td-go]').textContent = this.fromStart ? (en ? "LET'S GO! ▶" : '첫 도시로 출발! ▶') : (en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶');
+        d.querySelector('[data-td-go]').textContent = en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶';
         d.querySelector('[data-td-lobby]').textContent = en ? 'Practice again' : '한 번 더 연습';
         d.classList.remove('hidden');
         app.paused = true;
@@ -19577,7 +19576,6 @@
 
       abort() {
         this.active = false;
-        this.fromStart = false;
         this._clearProps();
         document.body.classList.remove('phase-training', 'tut-monster');
         this.sideArrow(null);
@@ -19585,22 +19583,6 @@
         ['trainingPanel', 'trainingDone'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
         if (app.activeCity && app.activeCity.isTutorial) app.activeCity = this.prevCity || GLOBE_CITIES[0];
-      },
-
-      // The done card's main button: on into the tour after a first-START practice, else to the globe.
-      goOn() {
-        if (this.fromStart) this.goTour(); else this.goPickCity();
-      },
-
-      // A first-START practice is over: back to the city that was chosen and on with the START,
-      // which now plays the opening story and dives into it.
-      goTour() {
-        app.paused = false;
-        const target = this.prevCity || GLOBE_CITIES[0];
-        this.abort();
-        app.activeCity = target;
-        returnToEarthGlobe();
-        TourScope.later(() => { if (app.mode === 'globe') this.launchFromLobby(); }, 450, 'run');
       },
 
       // After training the player picks the first city on the globe (later stages fly automatically).
@@ -19621,10 +19603,8 @@
       async retrain() {
         if (app.cityLoading) return;
         app.paused = false;
-        const fromStart = this.fromStart;   // practising again keeps the way on into the tour
         document.getElementById('trainingDone').classList.add('hidden');
         this.abort();
-        this.fromStart = fromStart;
         await this.start();
       },
 
@@ -19635,13 +19615,12 @@
             localStorage.setItem(this.KEY, '1');
             changed = true;
           }
-          // Skipping the first-START practice still leaves the lesson in the first free ride.
-          if (!this.fromStart) localStorage.setItem(CoachTutorial.KEY, '1');
+          localStorage.setItem(CoachTutorial.KEY, '1');
         } catch (e) {}
         // The first skip changes the training flag in the cloud payload, even mid-write.
         if (changed && typeof CloudSave !== 'undefined') CloudSave.markDirty();
         this.active = false;
-        this.goOn();
+        this.goPickCity();
       }
     };
 
@@ -22643,6 +22622,14 @@
         if (!this._seen('skill') && app.boostGauge >= 99.5) return show('skill', en ? 'GAUGE MAX!' : '게이지 MAX!', en ? 'Dash now to fire your mount skill' : '지금 대시하면 탈것 기술 발동', '#fde047');
       },
 
+      // A dash pressed without enough gauge: the first time, say what the ring means.
+      dashTooLow() {
+        if (this._seen('lowgauge') || app.mode !== 'driving') return;
+        const en = app.lang === 'en';
+        this._mark('lowgauge');
+        this.callout(en ? 'NOT YET!' : '아직이에요!', en ? 'Dash when the ring around the red button turns blue. It fills as you drive.' : '빨간 버튼 둘레가 파란색이 되면 대시할 수 있어요. 달리면 저절로 차요.', '#fb923c');
+      },
+
       // Called when the hearts hit zero. Returns true if the run was saved.
       tryLastStand() {
         if (!this.standOk() || this._lastStandUsed || app.phase !== 'chase' || app.mode !== 'driving') return false;
@@ -22700,14 +22687,13 @@
     };
 
     // =========================================================================
-    // First START: a brand-new player (never trained, nothing won) is asked once whether to
-    // practise first. Practice goes on into the tour when it is done (TrainingRun.fromStart);
-    // starting right away leaves the lesson to the first free ride (CoachTutorial).
+    // First START of a brand-new player (never trained, nothing won), or the first START after the
+    // player started over from the pause menu: the tour is guided. Nothing is asked; the first free
+    // ride suggests the moves (CoachTutorial) and the first chase opens with the mission card
+    // (ChaseBrief). The lobby's 🎯 training stays there for anyone who wants to practise.
     // =========================================================================
-    // The player's own "start over" (pause menu) brings the offer and the free-ride lesson back,
-    // even for someone who trained before (again()).
-    const PracticeOffer = {
-      KEY: 'globerun_practice_offer_v1',
+    const FirstGuide = {
+      KEY: 'globerun_first_guide_v1',
       due() {
         if (window.__qaSkipFlow || countClearedWorldRegions() > 0) return false;
         let v = null;
@@ -22715,33 +22701,15 @@
         if (v === 'again') return true;
         return v !== '1' && !TrainingRun.done();
       },
-      // Start over from the pause menu: guide the new tour like a first one (offer, free-ride lesson,
+      // Called by START: arms the first chase's mission card, once.
+      begin() {
+        try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+        ChaseBrief.arm();
+      },
+      // Start over from the pause menu: guide the new tour like a first one (free-ride lesson,
       // mission card and the chase tips).
       again() {
         try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); localStorage.removeItem('globerun_hints'); } catch (e) {}
-        ChaseBrief.arm();
-      },
-      ask() {
-        const en = app.lang === 'en';
-        GameMode.choose({
-          title: en ? 'First time here?' : '처음 오셨나요?',
-          note: en ? 'Practice is on the globe screen (🎯) any time.' : '연습은 지구본 화면의 🎯 버튼으로 언제든 할 수 있어요.',
-          focus: 'practice',
-          go: en ? 'OK' : '확인',
-          options: [
-            { id: 'practice', icon: '🎯', color: '#4ade80', label: en ? 'Practice first' : '먼저 연습하기',
-              sub: en ? 'Try steering, jumping, dashing and rolling one at a time on an empty road. When you are done, the first city starts right away.'
-                : '빈 연습 도로에서 방향 바꾸기, 점프, 대시, 구르기를 하나씩 따라 해 봐요. 다 하면 바로 첫 도시로 출발해요.' },
-            { id: 'go', icon: '▶', color: '#38bdf8', label: en ? 'Start right away' : '바로 출발하기',
-              sub: en ? 'Learn as you go. Before the first monster appears, the controls are shown one at a time.'
-                : '달리면서 배워요. 첫 몬스터가 나타나기 전에 조작을 하나씩 알려 드려요.' }
-          ]
-        }, (id) => {
-          try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
-          ChaseBrief.arm();   // either way, the first chase starts with the mission card
-          if (id === 'practice') { TrainingRun.fromStart = true; TrainingRun.start(); }
-          else TrainingRun.launchFromLobby();
-        });
       }
     };
 
@@ -22760,7 +22728,7 @@
           else list.push(r(['▲'], '누르고 있으면 가속', 'Hold to speed up'), r(['◀', '▶'], '방향 바꾸기', 'Steer'));
           list.push(
             r(['🔴'], '한 번 톡: 점프', 'Tap once: jump'),
-            r(['🔴', '🔴'], '빠르게 두 번 톡톡: 대시 (꾹 누르면 더 길게)', 'Tap twice fast: dash (hold for longer)'),
+            r(['🔴', '🔴'], '빠르게 두 번 톡톡: 대시 (버튼 둘레가 파란색일 때, 꾹 누르면 더 길게)', 'Tap twice fast: dash (when the ring is blue; hold for longer)'),
             r(['◀◀', '▶▶'], '한쪽을 빠르게 두 번: 옆으로 구르기 (몬스터 공격 피하기)', 'One side twice fast: roll aside (dodges attacks)'));
         } else {
           list.push(
@@ -22768,12 +22736,13 @@
             r(['↓', 'S'], '브레이크', 'Brake'),
             r(['←', '→'], '방향 바꾸기 (A, D도 돼요)', 'Steer (A and D work too)'),
             r(['SPACE'], '한 번: 점프', 'Once: jump'),
-            r(['SPACE', 'SPACE'], '빠르게 두 번: 대시 (꾹 누르면 더 길게)', 'Twice fast: dash (hold for longer)'),
+            r(['SPACE', 'SPACE'], '빠르게 두 번: 대시 (빨간 버튼 둘레가 파란색일 때, 꾹 누르면 더 길게)', 'Twice fast: dash (when the red button\u2019s ring is blue; hold for longer)'),
             r(['←←', '→→'], '한쪽을 빠르게 두 번: 옆으로 구르기 (몬스터 공격 피하기)', 'One side twice fast: roll aside (dodges attacks)'));
         }
         list.push(
           r(['💥'], '몬스터에 그대로 부딪히기: 공격 (빠를수록 세게)', 'Crash into the monster: attack (faster hits harder)'),
-          r(['⚡'], '게이지가 가득 찼을 때 대시: 탈것 기술', 'Dash on a full gauge: your ride\u2019s skill'));
+          r(['⚡'], '버튼 둘레가 노랗게 반짝일 때 대시: 탈것 기술', 'Dash when the ring flashes yellow: your ride\u2019s skill'),
+          r(['⛽'], '버튼 둘레 게이지는 달리는 동안 저절로 차요', 'The ring fills up by itself as you drive'));
         if (touch) list.push(r(['||'], '오른쪽 위 버튼: 일시정지', 'Top-right button: pause'));
         else list.push(r(['V'], '카메라 바꾸기', 'Change camera'), r(['Esc'], '일시정지', 'Pause'));
         return list;
@@ -22799,7 +22768,7 @@
     // =========================================================================
     // First chase: when the monster has made its entrance, a card says what to do (chase it, ram it
     // down before time runs out) and how to do it well. The countdown waits on it (StageFlow
-    // briefHold). Armed by the first-START practice offer or a start-over, shown once.
+    // briefHold). Armed at the first START (FirstGuide), shown once.
     // =========================================================================
     const ChaseBrief = {
       KEY: 'globerun_chase_brief_v1',
@@ -22813,7 +22782,7 @@
       tips() {
         const en = app.lang === 'en', touch = CoachTutorial.isTouch();
         return [
-          ['🚀', en ? 'Dash into it: a dash hit hurts far more.' : '대시로 부딪히면 훨씬 세게 들어가요.'],
+          ['🚀', en ? 'Dash into it for a far bigger hit. You can dash when the ring around the red button is blue.' : '대시로 부딪히면 훨씬 세게 들어가요. 빨간 버튼 둘레가 파란색일 때 대시할 수 있어요.'],
           ['🧱', en ? 'Push it into a wall after a hit for extra damage.' : '들이받은 몬스터를 건물 벽 쪽으로 밀어붙이면 크게 다쳐요.'],
           ['⚠️', touch ? (en ? 'Warning sign? Tap ◀◀ or ▶▶ to roll out of its attack.' : '경고 표시가 뜨면 ◀◀ 나 ▶▶ 로 굴러서 공격을 피해요.')
             : (en ? 'Warning sign? Tap ←← or →→ to roll out of its attack.' : '경고 표시가 뜨면 ←← 나 →→ 로 굴러서 공격을 피해요.')],
@@ -23563,53 +23532,38 @@
         this._gmKeys = null;
         this._onPick = null;
       },
-      // Start of a tour: ask once, then go on.
+      // Start of a tour: ask once, then go on. Laid out like a console difficulty screen: the
+      // three levels as a list on the left, the focused one described on the right, and one
+      // button to start. Tapping a level focuses it; tapping it again (or START, or Enter) picks it.
       ask(onPick) {
-        const en = app.lang === 'en';
-        this.choose({
-          title: en ? 'Difficulty' : '난이도',
-          note: en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.',
-          focus: this.state.id,
-          go: en ? 'START' : '시작',
-          options: this.ORDER.map((k, i) => {
-            const d = this.MODES[k], n = this.state.cleared[k] || 0;
-            return { id: k, color: d.color, pips: i + 1, label: en ? d.en : d.ko, sub: en ? d.subEn : d.subKo, done: n ? (en ? 'CLEARED' : '클리어') : '' };
-          })
-        }, (k) => { this.set(k); if (onPick) onPick(); });
-      },
-      // A console-style choice screen (the difficulty, the first-start practice offer): the options
-      // as a list on the left, the focused one described on the right, and one button to go.
-      // Tapping an option focuses it; tapping it again (or the button, or Enter) picks it.
-      // spec: { title, note, go, focus, options: [{ id, label, sub, color, pips?, icon?, done? }] }
-      choose(spec, onPick) {
         const m = document.getElementById('modeModal');
-        const opts = spec.options;
-        if (!m) { onPick && onPick(spec.focus || opts[0].id); return; }
+        if (!m) { this.state.picked = true; onPick && onPick(); return; }
         this._onPick = onPick;
-        let focus = opts.some((o) => o.id === spec.focus) ? spec.focus : opts[0].id;
-        const at = (id) => opts.findIndex((o) => o.id === id);
-        m.querySelector('[data-gm-title]').textContent = spec.title;
-        m.querySelector('[data-gm-note]').textContent = spec.note || '';
-        m.querySelector('[data-gm-row]').innerHTML = opts.map((o) => {
-          const mark = o.icon ? `<span class="gm-icon">${o.icon}</span>`
-            : `<span class="gm-pips">${[0, 1, 2].map((j) => `<i class="${j < (o.pips || 0) ? 'on' : ''}"></i>`).join('')}</span>`;
-          return `<button type="button" class="gm-card" data-mode="${o.id}" style="--gm:${o.color}">
-            ${mark}<b>${o.label}</b><span class="gm-done">${o.done || ''}</span></button>`;
+        const en = app.lang === 'en';
+        let focus = this.state.id;
+        m.querySelector('[data-gm-title]').textContent = en ? 'Difficulty' : '난이도';
+        m.querySelector('[data-gm-note]').textContent = en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.';
+        m.querySelector('[data-gm-row]').innerHTML = this.ORDER.map((k, i) => {
+          const d = this.MODES[k], n = this.state.cleared[k] || 0;
+          return `<button type="button" class="gm-card" data-mode="${k}" style="--gm:${d.color}">
+            <span class="gm-pips">${[0, 1, 2].map((j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</span>
+            <b>${en ? d.en : d.ko}</b><span class="gm-done">${n ? (en ? 'CLEARED' : '클리어') : ''}</span></button>`;
         }).join('');
         const detail = m.querySelector('[data-gm-detail]'), go = m.querySelector('[data-gm-go]');
-        const show = (id) => {
-          focus = id;
-          const o = opts[at(id)];
-          m.querySelectorAll('.gm-card').forEach((b) => b.classList.toggle('on', b.dataset.mode === id));
-          detail.style.setProperty('--gm', o.color);
-          detail.innerHTML = `<div class="gm-dname">${o.label}</div><div class="gm-ddesc">${o.sub}</div>`;
-          go.textContent = spec.go;
+        const show = (k) => {
+          focus = k;
+          const d = this.MODES[k];
+          m.querySelectorAll('.gm-card').forEach((b) => b.classList.toggle('on', b.dataset.mode === k));
+          detail.style.setProperty('--gm', d.color);
+          detail.innerHTML = `<div class="gm-dname">${en ? d.en : d.ko}</div><div class="gm-ddesc">${en ? d.subEn : d.subKo}</div>`;
+          go.textContent = en ? 'START' : '시작';
         };
         const pick = Gate.onInput(() => {
           SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
-          const f = this._onPick, id = focus;
+          this.set(focus);
+          const f = this._onPick;
           this.dismissPicker();
-          if (f) f(id);
+          if (f) f();
         });
         m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', Gate.onInput(() => {
           if (focus === b.dataset.mode && b.classList.contains('on')) { pick(); return; }
@@ -23618,9 +23572,9 @@
         go.onclick = Gate.onInput(pick);
         if (this._gmKeys) window.removeEventListener('keydown', this._gmKeys);
         this._gmKeys = Gate.onInput((e) => {
-          const i = at(focus);
-          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(opts[Math.max(0, i - 1)].id); SoundStudio.playUiTick(); e.preventDefault(); }
-          else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(opts[Math.min(opts.length - 1, i + 1)].id); SoundStudio.playUiTick(); e.preventDefault(); }
+          const i = this.rank(focus);
+          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(this.ORDER[Math.max(0, i - 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
+          else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(this.ORDER[Math.min(2, i + 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
           else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) pick(); }
         });
         window.addEventListener('keydown', this._gmKeys);
@@ -34169,8 +34123,8 @@
               // The prompt only applies to the tour open when the player requested a reset.
               if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
               resetProgressForNewGame();
-              // Starting over by hand: the practice offer and the first free ride's lesson come back.
-              if (typeof PracticeOffer !== 'undefined') PracticeOffer.again();
+              // Starting over by hand: the first tour is guided again (free-ride lesson, mission card).
+              if (typeof FirstGuide !== 'undefined') FirstGuide.again();
               TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
               TourScope.later(() => location.reload(), 1200, 'page');
             });
@@ -34270,7 +34224,7 @@
       document.getElementById('lobbyTrainingBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); }));
       document.getElementById('lobbyDriveBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); startCityDrive(); }));
       document.getElementById('trainingSkipBtn').addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); TrainingRun.skip(); }));
-      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goOn()));
+      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goPickCity()));
       document.getElementById('trainingLobbyBtn').addEventListener('click', Gate.onInput(() => TrainingRun.retrain()));
       document.getElementById('skipReplayBtn').addEventListener('click', Gate.onInput(finishHighlightReplayToPoster));
 

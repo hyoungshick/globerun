@@ -5022,8 +5022,8 @@
               // The prompt only applies to the tour open when the player requested a reset.
               if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
               resetProgressForNewGame();
-              // Starting over by hand: the practice offer and the first free ride's lesson come back.
-              if (typeof PracticeOffer !== 'undefined') PracticeOffer.again();
+              // Starting over by hand: the first tour is guided again (free-ride lesson, mission card).
+              if (typeof FirstGuide !== 'undefined') FirstGuide.again();
               TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
               TourScope.later(() => location.reload(), 1200, 'page');
             });
@@ -5123,7 +5123,7 @@
       document.getElementById('lobbyTrainingBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); }));
       document.getElementById('lobbyDriveBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); startCityDrive(); }));
       document.getElementById('trainingSkipBtn').addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); TrainingRun.skip(); }));
-      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goOn()));
+      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goPickCity()));
       document.getElementById('trainingLobbyBtn').addEventListener('click', Gate.onInput(() => TrainingRun.retrain()));
       document.getElementById('skipReplayBtn').addEventListener('click', Gate.onInput(finishHighlightReplayToPoster));
 

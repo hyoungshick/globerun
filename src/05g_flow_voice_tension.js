@@ -1191,9 +1191,6 @@
     const TrainingRun = {
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, elapsed: 0, okT: 0, props: [], prevCity: null, dummyHp0: 0,
-      // Set by PracticeOffer: this practice was taken at the first START, so it goes on into the tour.
-      // Cleared by abort, so the lobby's training button never inherits it.
-      fromStart: false,
       // State that belongs to one drill lives in this object, which is created fresh for every
       // drill (_newDrill). Nothing from a previous drill or training can carry over by mistake.
       drill: null,
@@ -1223,8 +1220,8 @@
         // (FirstRun hints); the training ground is optional practice from the lobby.
         // A new tour starts by choosing the difficulty.
         if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
-        // A brand-new player is offered a short practice first; it goes on to the tour afterwards.
-        if (typeof PracticeOffer !== 'undefined' && PracticeOffer.due()) { PracticeOffer.ask(); return; }
+        // A brand-new player's first tour is guided while playing (FirstGuide).
+        if (typeof FirstGuide !== 'undefined' && FirstGuide.due()) FirstGuide.begin();
         // the opening story, then the world freezes over on the globe, then the first dive
         if (!Story.seen('opening')) { Story.playOnce('opening', () => FreezeCine.play(() => launchDiveIntoCity())); return; }
         await launchDiveIntoCity();
@@ -1594,7 +1591,7 @@
         d.querySelector('[data-td-msg]').textContent = en
           ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : ` · best ${f(best)}`}`
           : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : ` · 최고 ${f(best)}`}`;
-        d.querySelector('[data-td-go]').textContent = this.fromStart ? (en ? "LET'S GO! ▶" : '첫 도시로 출발! ▶') : (en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶');
+        d.querySelector('[data-td-go]').textContent = en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶';
         d.querySelector('[data-td-lobby]').textContent = en ? 'Practice again' : '한 번 더 연습';
         d.classList.remove('hidden');
         app.paused = true;
@@ -1603,7 +1600,6 @@
 
       abort() {
         this.active = false;
-        this.fromStart = false;
         this._clearProps();
         document.body.classList.remove('phase-training', 'tut-monster');
         this.sideArrow(null);
@@ -1611,22 +1607,6 @@
         ['trainingPanel', 'trainingDone'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
         if (app.activeCity && app.activeCity.isTutorial) app.activeCity = this.prevCity || GLOBE_CITIES[0];
-      },
-
-      // The done card's main button: on into the tour after a first-START practice, else to the globe.
-      goOn() {
-        if (this.fromStart) this.goTour(); else this.goPickCity();
-      },
-
-      // A first-START practice is over: back to the city that was chosen and on with the START,
-      // which now plays the opening story and dives into it.
-      goTour() {
-        app.paused = false;
-        const target = this.prevCity || GLOBE_CITIES[0];
-        this.abort();
-        app.activeCity = target;
-        returnToEarthGlobe();
-        TourScope.later(() => { if (app.mode === 'globe') this.launchFromLobby(); }, 450, 'run');
       },
 
       // After training the player picks the first city on the globe (later stages fly automatically).
@@ -1647,10 +1627,8 @@
       async retrain() {
         if (app.cityLoading) return;
         app.paused = false;
-        const fromStart = this.fromStart;   // practising again keeps the way on into the tour
         document.getElementById('trainingDone').classList.add('hidden');
         this.abort();
-        this.fromStart = fromStart;
         await this.start();
       },
 
@@ -1661,13 +1639,12 @@
             localStorage.setItem(this.KEY, '1');
             changed = true;
           }
-          // Skipping the first-START practice still leaves the lesson in the first free ride.
-          if (!this.fromStart) localStorage.setItem(CoachTutorial.KEY, '1');
+          localStorage.setItem(CoachTutorial.KEY, '1');
         } catch (e) {}
         // The first skip changes the training flag in the cloud payload, even mid-write.
         if (changed && typeof CloudSave !== 'undefined') CloudSave.markDirty();
         this.active = false;
-        this.goOn();
+        this.goPickCity();
       }
     };
 

@@ -754,8 +754,6 @@ for (const previous of ['easy', 'hard']) {
 function openingLobby() {
   const d = setup();
   d.run(`
-    // A player who already answered the first-START practice offer (it has its own tests).
-    localStorage.setItem('globerun_practice_offer_v1', '1');
     app.mode = 'globe';
     app.activeCity = GLOBE_CITIES[0];
     app.starts = 0;
@@ -876,56 +874,31 @@ test('same-tour sync lets the opening freeze finish exactly once', async () => {
   assert.equal(d.app.starts, 1);
 });
 
-// First START of a brand-new player: practise first or start right away, asked once.
+// First START of a brand-new player: no question; the first tour is guided while playing.
 function newPlayerLobby(extra = '') {
   const d = openingLobby();
-  d.run(`localStorage.removeItem('globerun_practice_offer_v1'); GameMode.set('normal'); ${extra}`);
+  d.run(`GameMode.set('normal'); ${extra}`);
   return d;
 }
 
-test('a brand-new player is asked once, and starting right away goes on to the opening', async () => {
+test('a brand-new player goes straight to the opening, and the first chase is armed with the mission card', async () => {
   const d = newPlayerLobby();
+  assert.equal(d.run('FirstGuide.due()'), true);
   await d.run('TrainingRun.launchFromLobby()');
-  assert.ok(!d.get('modeModal').classList.contains('hidden'), 'the practice offer is shown');
-  assert.equal(d.run('FreezeCine.active'), false);
-  d.window.fire('keydown', {code:'ArrowDown', key:'ArrowDown'});
-  d.window.fire('keydown', {code:'Enter', key:'Enter'});
-  assert.ok(d.get('modeModal').classList.contains('hidden'));
+  assert.ok(d.get('modeModal').classList.contains('hidden'), 'nothing is asked');
   assert.equal(d.run('FreezeCine.active'), true);
   d.run('FreezeCine.finish()');
   assert.equal(d.app.starts, 1);
-  assert.equal(d.run("localStorage.getItem('globerun_practice_offer_v1')"), '1');
-  assert.equal(d.run('PracticeOffer.due()'), false, 'never asked again');
-});
-
-test('choosing practice at the first START opens the training that leads on into the tour', async () => {
-  const d = newPlayerLobby();
-  await d.run('TrainingRun.launchFromLobby()');
-  d.window.fire('keydown', {code:'Enter', key:'Enter'});          // practice is focused first
-  assert.equal(d.app.starts, 1);
-  assert.equal(d.run('app.activeCity.isTutorial'), true);
-  assert.equal(d.run('TrainingRun.fromStart'), true);
-  assert.equal(d.run('TrainingRun.prevCity === GLOBE_CITIES[0]'), true);
-  d.run('TrainingRun.abort()');
-  assert.equal(d.run('TrainingRun.fromStart'), false, 'the lobby training never inherits it');
-});
-
-test('Back on the practice offer starts nothing and asks again next time', async () => {
-  const d = newPlayerLobby();
-  await d.run('TrainingRun.launchFromLobby()');
-  d.back();
-  assert.ok(d.get('modeModal').classList.contains('hidden'));
-  d.window.fire('keydown', {code:'Enter', key:'Enter'});
-  assert.equal(d.app.starts, 0);
-  assert.equal(d.run('PracticeOffer.due()'), true);
+  assert.equal(d.run("localStorage.getItem('globerun_chase_brief_v1')"), 'due');
+  assert.equal(d.run('FirstGuide.due()'), false, 'once');
 });
 
 for (const [label, extra] of [['trained', "localStorage.setItem('globerun_training_v1','1')"], ['has won a city', "app.clearedRegions[GLOBE_CITIES[0].id] = 1"]]) {
-  test('a player who ' + label + ' is not offered practice', async () => {
+  test('a player who ' + label + ' gets no first-tour guide', async () => {
     const d = newPlayerLobby(extra);
     await d.run('TrainingRun.launchFromLobby()');
-    assert.ok(d.get('modeModal').classList.contains('hidden'));
     assert.equal(d.run('FreezeCine.active'), true);
+    assert.equal(d.run("localStorage.getItem('globerun_chase_brief_v1')"), null);
   });
 }
 
@@ -989,23 +962,21 @@ test('the lesson comes only once', () => {
   assert.equal(d.app.warned, 1);
 });
 
-test('starting over from the pause menu brings back the practice offer and the lesson, even after training', async () => {
-  const d = newPlayerLobby("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); localStorage.setItem('globerun_practice_offer_v1','1')");
-  assert.equal(d.run('PracticeOffer.due()'), false);
-  d.run('PracticeOffer.again()');
-  assert.equal(d.run('PracticeOffer.due()'), true);
+test('starting over from the pause menu guides the next tour again, even after training', async () => {
+  const d = newPlayerLobby("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); localStorage.setItem('globerun_first_guide_v1','1')");
+  assert.equal(d.run('FirstGuide.due()'), false);
+  d.run('FirstGuide.again()');
+  assert.equal(d.run('FirstGuide.due()'), true);
   assert.equal(d.run('CoachTutorial.shouldRun()'), true);
   await d.run('TrainingRun.launchFromLobby()');
-  assert.ok(!d.get('modeModal').classList.contains('hidden'));
-  d.window.fire('keydown', {code:'ArrowDown', key:'ArrowDown'});
-  d.window.fire('keydown', {code:'Enter', key:'Enter'});
-  assert.equal(d.run('PracticeOffer.due()'), false, 'asked once per start-over');
-  assert.equal(d.run('FreezeCine.active'), true);
+  assert.ok(d.get('modeModal').classList.contains('hidden'));
+  assert.equal(d.run("localStorage.getItem('globerun_chase_brief_v1')"), 'due');
+  assert.equal(d.run('FirstGuide.due()'), false, 'once per start-over');
 });
 
 test('the pause menu start-over re-arms the guide', () => {
   const s = section("ng.addEventListener('click'", "{ const qb = document.getElementById('optQuitBtn')");
-  assert.match(s, /resetProgressForNewGame\(\);\s*\/\/[^\n]*\n\s*if \(typeof PracticeOffer !== 'undefined'\) PracticeOffer\.again\(\);/);
+  assert.match(s, /resetProgressForNewGame\(\);\s*\/\/[^\n]*\n\s*if \(typeof FirstGuide !== 'undefined'\) FirstGuide\.again\(\);/);
 });
 
 // The first chase: the countdown waits on the mission card, which is armed by the first START
@@ -1020,9 +991,9 @@ function briefCountdown(store) {
   return d;
 }
 
-test('answering the practice offer arms the mission card, and the countdown waits on it', () => {
+test('the first START arms the mission card, and the countdown waits on it', () => {
   const d = briefCountdown();
-  assert.equal(d.run('ChaseBrief.due()'), false, 'not armed for a player who never saw the offer');
+  assert.equal(d.run('ChaseBrief.due()'), false, 'not armed until a first START');
   d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); count(5)');
   assert.ok(!d.get('chaseBrief').classList.contains('hidden'));
   assert.equal(d.app.started, 0, 'no countdown while the card is up');
@@ -1066,9 +1037,26 @@ test('the first free ride with the lesson is longer, and the monster comes a few
 
 test('starting over also re-arms the mission card and the chase tips', () => {
   const d = setup(new Map([['globerun_chase_brief_v1', '1'], ['globerun_hints', '{"ram":1}']]));
-  d.run('app.activeCity = GLOBE_CITIES[0]; PracticeOffer.again()');
+  d.run("app.activeCity = GLOBE_CITIES[0]; FirstGuide.again(); FirstGuide.begin()");
   assert.equal(d.run('ChaseBrief.due()'), true);
   assert.equal(d.run("localStorage.getItem('globerun_hints')"), null);
+});
+
+test('the first dash without enough gauge says what the ring around the button means, once', () => {
+  const d = setup();
+  d.run("app.mode = 'driving'; app.paused = false; app.superDashTimer = 0; app.boostGauge = 12; PhysicsArena.activateDashSurge()");
+  assert.equal(d.run("FirstRun._seen('lowgauge')"), true);
+  const sub = d.run("document.getElementById('firstRunCallout').querySelector('.frc-sub').textContent");
+  assert.match(sub, /파란색|blue/);
+  d.run("document.getElementById('firstRunCallout').querySelector('.frc-sub').textContent = ''; PhysicsArena.activateDashSurge()");
+  assert.equal(d.run("document.getElementById('firstRunCallout').querySelector('.frc-sub').textContent"), '', 'only the first time');
+});
+
+test('the dash lesson and the controls card tell the ring rule', () => {
+  const d = setup();
+  d.run("CoachTutorial.active = true; CoachTutorial.step = CoachTutorial.STEPS.indexOf('dash')");
+  assert.match(d.run('CoachTutorial.text().msg'), /파란색|BLUE/);
+  assert.ok(d.run("ControlsHelp.rows().some(r => /파란색|blue/.test(r.text))"));
 });
 
 test('the controls card opens inside the pause menu, and Back returns to the menu first', () => {

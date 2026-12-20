@@ -647,7 +647,7 @@
     // moves on when the move is done, or by itself after a few seconds, so the ride keeps flowing;
     // the monster does not come before the last one (StageFlow asks holdsCruise). What to do with the
     // monster is told when it appears (ChaseBrief). Once finished or skipped the lesson does not come
-    // back unless the player starts over (PracticeOffer.again); the controls card in the pause menu
+    // back unless the player starts over (FirstGuide.again); the controls card in the pause menu
     // (ControlsHelp) and the lobby training are there for a refresher.
     // -------------------------------------------------------------------------
     const CoachTutorial = {
@@ -754,9 +754,11 @@
           case 'jump': return { badge: touch ? '🔴' : 'SPACE', msg: touch
             ? (en ? 'Tap the big red button once to JUMP.' : '오른쪽 아래 빨간 버튼을 한 번 톡! 점프해요.')
             : (en ? 'Tap SPACE once to JUMP.' : 'SPACE 키를 한 번 톡! 점프해요.') };
+          // The dash needs gauge: the ring around the red button is blue when it is ready, orange when
+          // not yet (the ring itself is the rule; no numbers).
           case 'dash': return { badge: touch ? '🔴🔴' : 'SPACE ×2', msg: touch
-            ? (en ? 'Tap the red button twice, fast, to DASH. Keep holding for a longer dash.' : '빨간 버튼을 빠르게 두 번 톡톡! 대시로 쭉 나가요. 꾹 누르고 있으면 더 길게 달려요.')
-            : (en ? 'Tap SPACE twice, fast, to DASH. Keep holding for a longer dash.' : 'SPACE 키를 빠르게 두 번 톡톡! 대시로 쭉 나가요. 꾹 누르고 있으면 더 길게 달려요.') };
+            ? (en ? 'When the ring around the red button is BLUE, tap it twice fast to DASH. Orange means: keep driving, it fills up.' : '빨간 버튼 둘레가 파란색이면 대시할 수 있어요. 빠르게 두 번 톡톡! 주황색이면 달리는 동안 다시 차요.')
+            : (en ? 'When the ring around the red button is BLUE, tap SPACE twice fast to DASH. Orange means: keep driving, it fills up.' : '빨간 버튼 둘레가 파란색이면 대시할 수 있어요. SPACE 키를 빠르게 두 번! 주황색이면 달리는 동안 다시 차요.') };
           case 'dodge': return { badge: touch ? '◀◀ / ▶▶' : '←← / →→', msg: touch
             ? (en ? 'Tap ◀ or ▶ twice, fast, to ROLL aside. It dodges monster attacks.' : '◀ 나 ▶ 버튼 한쪽을 빠르게 두 번 톡톡! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.')
             : (en ? 'Tap ← or → twice, fast, to ROLL aside. It dodges monster attacks.' : '← 나 → 키 한쪽을 빠르게 두 번! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.') };
