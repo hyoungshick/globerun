@@ -2777,3 +2777,67 @@ test('FinalDuel retires cached shard, heart and beam meshes at run boundaries an
   assert.notEqual(FD.heart, heart1);
   assert.notEqual(FD.beam, beam1);
 });
+
+// An incomplete or malformed recap must never abort settlement or poison
+// the other device's valid statistics. Journey.snapshot owns all three sources.
+for (const source of ['disk', 'memory', 'cloud']) {
+  for (const [name, damaged] of [
+    ['non-array order', {order: {'0':'city-2'}, mounts:{car:2}, rams:3}],
+    ['invalid mixed entries', {order:['city-2',null,17,{},'city-2'], mounts:{car:2,bike:'bad'}, ride:{car:5,bike:-1}, losses:{'city-2':1,'city-3':'bad'}, rides:{'city-2':'bike','city-3':{}}, clutch:{id:'city-2',left:'bad'}, rams:3, sec:'bad'}],
+    ['non-map counters', {order:['city-2'], mounts:'bad', ride:[7], losses:42, rides:[], clutch:3, rams:3, sec:-1}],
+  ]) test('journey schema recovery: ' + source + ' / ' + name, () => {
+    const local = new Map(), d = device({}, local);
+    // A valid saved record from the current tour is merged with the damaged one.
+    d.run('app.timeLeft=8; Journey.won(GLOBE_CITIES[1], false); Journey.lost("city-1")');
+    if (source === 'disk') {
+      local.set('globerun_journey_v1', JSON.stringify(damaged));
+    } else if (source === 'memory') {
+      d.run('Journey.s=' + JSON.stringify(damaged));
+    } else {
+      d.cloud._merge({journey:damaged});
+    }
+    d.run('Journey.tick(1); Journey.ram(); app.timeLeft=2; Journey.won(GLOBE_CITIES[0], false); Journey.lost("city-0"); Journey.flushPending()');
+    const fresh = device({}, local), s = fresh.run('Journey.load()');
+    assert.ok(s.order.includes('city-0'));
+    assert.equal(s.order.includes('city-2'), name !== 'non-array order');
+    assert.ok(s.order.every(id => typeof id === 'string'));
+    assert.equal(new Set(s.order).size,s.order.length);
+    assert.ok(s.mounts.car >= 2);
+    assert.equal(s.rams,4);
+    assert.ok(Number.isFinite(s.sec) && s.sec >= 1);
+    assert.equal(s.clutch.id,'city-0');
+    assert.equal(s.clutch.left,2);
+    assert.equal(s.losses['city-0'],1);
+    assert.equal(s.losses['city-1'],1);
+    for (const k of ['mounts','ride','losses']) {
+      assert.ok(Object.values(s[k]).every(v => Number.isFinite(v) && v >= 0));
+      assert.ok(!Object.hasOwn(s[k],'0'));
+    }
+    assert.ok(Object.values(s.rides).every(v => typeof v === 'string'));
+  });
+}
+
+for (const [label, remoteTour] of [['older', 100], ['equal', 200], ['newer', 300]]) {
+  test('journey schema recovery: ' + label + ' cloud tour with offline and reload', async () => {
+    const store = {}, local = new Map(), a = device(store, local);
+    a.run('resetProgressForNewGame(200); app.timeLeft=8; Journey.won(GLOBE_CITIES[1],false)');
+    await a.login();
+    store.offline = true;
+    driveJourney(a, 2);
+    assert.equal(await a.cloud.flush(),false);
+    store.offline = false;
+    // Another device uploads a partial legacy document alongside intact statistics.
+    store.data = {...store.data, revision:store.data.revision+1, newGameAt:remoteTour,
+      journey:{order:'city-3', mounts:{bike:4}, ride:{bike:6}, losses:{'city-3':2}, clutch:{id:'city-3',left:'bad'}, rams:5, sec:6}};
+    a.cloud.markDirty();
+    assert.ok(await a.cloud.flush());
+    const s = device({}, local).run('Journey.load()');
+    assert.equal(s.order.includes('city-1'), label !== 'newer');
+    assert.equal(s.mounts.bike, label === 'older' ? undefined : 4);
+    assert.equal(s.rams,label === 'older' ? 2 : 5);
+    assert.equal(s.clutch?.left,label === 'newer' ? undefined : 8);
+    assert.equal(store.data.journey.rams,s.rams);
+    assert.ok(await a.cloud.flush());
+    assert.equal(device({},local).run('Journey.load().rams'),s.rams);
+  });
+}
