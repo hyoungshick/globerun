@@ -24559,9 +24559,10 @@
         banner.position.set(0, 10.6, -0.55); banner.rotation.y = Math.PI; gantry.add(banner);  // faces the cars coming to the line
         const banner2 = banner.clone(); banner2.position.z = 0.55; banner2.rotation.y = 0; gantry.add(banner2);
         this.lights = [];
-        for (let i = 0; i < 5; i++) {
-          const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), new THREE.MeshBasicMaterial({ color: 0x1f2937 }));
-          m.position.set((i - 2) * 1.4, 8.6, -0.6); gantry.add(m); this.lights.push(m);
+        // One lamp per count beat (3, 2, 1).
+        for (let i = 0; i < 3; i++) {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), new THREE.MeshBasicMaterial({ color: 0x1f2937 }));
+          m.position.set((i - 1) * 1.8, 8.6, -0.6); gantry.add(m); this.lights.push(m);
         }
         g.add(gantry);
         // Grandstands along the start straight with a colourful crowd.
@@ -24678,9 +24679,9 @@
           this.finishDelay = Math.max(0, this.finishDelay - dt);
           if (!this.finishDelay) { BonusRunner.finish(true); return; }
         }
-        // Start lights follow the countdown: one more red each beat, all green on GO.
+        // Start lights follow the countdown: one more red lamp on each of 3, 2, 1, all green on GO.
         if (!running) {
-          const lit = BonusRunner.phase === 'count' ? Math.min(5, (BonusRunner.countStep + 1) * 2 - 1) : 0;
+          const lit = BonusRunner.phase === 'count' ? Math.min(this.lights.length, BonusRunner.countStep + 1) : 0;
           this.lights.forEach((l, i) => l.material.color.setHex(i < lit ? 0xef4444 : 0x1f2937));
         }
         const now = performance.now() * 0.001;

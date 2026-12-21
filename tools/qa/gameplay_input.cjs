@@ -5669,3 +5669,15 @@ test('core progress retains valid legacy keys and zero scores across boot/reload
   assert.deepEqual({...fresh.app.records},{seoul__car:30.25,seoul__bike__hard:19.5});
   assert.deepEqual({...fresh.app.cityStars},{seoul:3,rings:0,'carry-tour':42,'gift-first':2});
 });
+
+test('grand prix start lights: one lamp per count beat, all green on GO', () => {
+  const gp = fs.readFileSync(path.resolve(__dirname, '../../src/05o_grand_prix.js'), 'utf8');
+  const build = gp.slice(gp.indexOf('this.lights = [];'), gp.indexOf('g.add(gantry);'));
+  const n = Number((build.match(/for \(let i = 0; i < (\d+); i\+\+\)/) || [])[1]);
+  assert.equal(n, 3, 'three lamps for 3, 2, 1');
+  const expr = (gp.match(/const lit = (BonusRunner\.phase === 'count' \? [^;]+);/) || [])[1];
+  assert.ok(expr, 'lit expression');
+  const f = new Function('BonusRunner', 'return ' + expr.replace(/this\.lights\.length/g, String(n)));
+  assert.deepEqual([-1, 0, 1, 2].map((s) => f({ phase: 'count', countStep: s })), [0, 1, 2, 3], 'beat 3 lights one, beat 1 lights all three');
+  assert.equal(f({ phase: 'intro', countStep: 2 }), 0);
+});
