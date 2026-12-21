@@ -1,6 +1,6 @@
 """What a run leaves behind: GPU objects and playing sounds after repeated runs.
 
-Plays the same loop three times (a regular city won twice with a retry, then the ring race, the
+Plays the same loop three times (a regular city lost twice with a retry, then the ring race, the
 Grand Prix, the Titan escape and the final duel, each ended and left for the globe) and reads, on
 the globe after each stage: the geometries and textures the renderer holds, the scene's object
 count and the number of sound sources still playing. The first loop fills caches; from the second
@@ -21,8 +21,6 @@ INIT = ("localStorage.setItem('globerun_story_v1', JSON.stringify({opening:1,rin
         " n.start = (...x)=>{ if(!on){on=true; window.__aud.live++;} return st(...x); }; n.addEventListener('ended', ()=>{ if(on){on=false; window.__aud.live--;} }); return n; }; } })();")
 SNAP = """(()=>{ const m = renderer.info.memory; let objs = 0; RenderFX.liveScene().traverse(()=>objs++);
   return {geo: m.geometries, tex: m.textures, objs, sound: (window.__aud || {}).live, mode: app.mode}; })()"""
-RAM = """()=>{ const bb = world.boss; if (!bb) return; bb.hp = Math.min(bb.hp, 5); PhysicsArena.bossHitCooldown = 0;
-  app.px = bb.x - Math.sin(bb.yaw) * 5.5; app.pz = bb.z - Math.cos(bb.yaw) * 5.5; app.heading = bb.yaw; app.speed = 55; app.keys.up = true; }"""
 rows, errors = [], []
 
 def wf(pg, e, ms):
@@ -33,7 +31,7 @@ def to_poster(pg):
         if pg.evaluate("app.mode === 'stageClear'"): return
         pg.evaluate("const b = document.getElementById('skipReplayBtn'); if (b && b.offsetParent) b.click()")
         pg.wait_for_timeout(1500)
-    raise RuntimeError('no result screen')
+    raise RuntimeError('no result screen: ' + pg.evaluate("app.mode + '/' + app.phase + ' hearts ' + app.hearts + ' outcome ' + RunEnd.outcome"))
 
 def to_globe(pg):
     pg.wait_for_timeout(600)
@@ -52,10 +50,16 @@ def city(pg):
         wf(pg, "app.mode === 'bossIntro' || app.phase === 'chase'", 60000)
         pg.evaluate("app.mode === 'bossIntro' && finishBossIntroAndStartChase()")
         wf(pg, "app.phase === 'chase'", 60000); pg.wait_for_timeout(2000)
-        for _ in range(10):
-            pg.evaluate(RAM)
-            try: wf(pg, "app.mode !== 'driving'", 5000); break
-            except Exception: pass
+        # end it by losing every heart (the first-run last stand gives one back once, after a countdown)
+        # and a second chance on an early city may restart the chase with its intro
+        for _ in range(30):
+            if pg.evaluate("app.mode === 'timeUp' || app.mode === 'stageClear'"): break
+            pg.evaluate("""(() => {
+              if (app.mode === 'bossIntro') { finishBossIntroAndStartChase(); return; }
+              const b = document.getElementById('cruiseSkipBtn'); if (app.phase === 'cruise' && b) b.click();
+              if (app.mode === 'driving' && app.phase === 'chase') { app.invulnTimer = 0; PhysicsArena.losePlayerHearts(9, app.px, app.pz, 0); }
+            })()""")
+            pg.wait_for_timeout(2500)
         to_poster(pg)
         if attempt == 0: pg.evaluate("document.getElementById('retryStageBtn').click()")
     to_globe(pg)

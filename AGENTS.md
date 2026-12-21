@@ -31,7 +31,8 @@ mechanism. Do not add an exception to the test.
    - The core suites are `review_fixes3.py`, `state_flow.py`, `sweep_fixes.py`, `campaign.py`, `race_drive.py`
      and `full_sweep.py phone /tmp/fs`.
    - Add `touch_browser.py` for touch changes, `touch_targets.py` for any change to buttons, HUD or screen
-     layout, and `bonus_sim.py 3 rings` for ring or escape changes.
+     layout, `bonus_sim.py 3 rings` for ring or escape changes, and `leak_cycles.py` for anything that makes
+     meshes, textures or sounds for a run (it plays every stage kind three times and checks nothing piles up).
 5. A bug fix comes with a test that fails on `main` and passes with the fix.
 6. Fix the bug. Do not change game design, balance or visuals beyond what the fix needs.
 
@@ -188,6 +189,16 @@ Every way a run can end (monster down, hearts gone, clock out, a bonus stage's o
 `RunEnd.settle(kind)` first and stops if it returns `false` (another outcome already stands). It returns
 `'superseded'` when a same-frame win replaces a loss; carry on with the win and cancel the loss effect that
 had started. New end conditions do the same; never switch to an end mode without settling first.
+
+Settling leaves driving at once (a K.O. or time-up slow motion, the takedown camera, a podium or the result), so
+nothing of the run may act after it. Gameplay that can still be on its way when the run ends (a loop over
+hazards, projectiles or attackers, a monster signature, a city event) asks `PhysicsArena.halted()` after every
+step that can end the run, such as a heart loss, and stops; `halted()` is true once the run is settled, paused or
+no longer driving. Do not test the boss's state or the mode yourself for this.
+
+Enforced by "terminal city volley stops the remaining circles and physics", "terminal Titan escape attack boundary",
+"terminal final duel hazard boundary", "terminal city signature boundary" and "a win stands: a later clock or K.O.
+in the same run is ignored".
 
 ## 7. The ending is one session (`Ending`)
 
