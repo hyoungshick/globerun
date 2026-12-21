@@ -59,7 +59,7 @@ features, and performance (unless it crashes).
 ## How to work (AGENTS.md section 0)
 1. Make a fresh branch from origin/main.
 2. Reproduce the bug before you fix it. Write a test that fails on main: a node test in
-   `tools/qa/save_and_controls.cjs` or `tools/qa/gameplay_input.cjs` (both run with `npm test`). Where you
+   the file in `tools/qa/unit/` for the mechanism it checks (all run with `npm test`; see AGENTS.md rule 13). Where you
    can, also add a Playwright check under `tools/qa/`. Show both failing on main.
 3. Fix the cause with the mechanism AGENTS.md names. No local workaround beside it. Keep the diff small:
    one bug per PR.

@@ -1,0 +1,1450 @@
+// node --test tools/qa/unit/save.devices.cjs
+// save tests (save fixture)
+// Paths in this file are relative to tools/qa (QA), as when it lived there.
+const QA = require('node:path').join(__dirname, '..');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { vm, fs, path, src, boot, section, device, authFixture, ringPass, transitionDevice, syncedLobby, startSelectedCity, progressLobby, saveConquests, backDevice, pendingReset, pendingTourPlus, endingDevice, pendingLoss, skipTraining, finishGrandPrix, stageButton, garageTabs, driveJourney, nextBuildDevice, beginBuild, clickBlockers, wallPhysics, square, duelMoves, tourPlusOfferDevice, saveStoreDevice } = require('../lib/save_fixture.cjs');
+
+
+test('concurrent saves retain both cities, best times and highest stars', async () => {
+  const store = {}, a = device(store), b = device(store);
+  await Promise.all([a.login(), b.login()]);
+  a.win('seoul', 3); b.win('tokyo', 2); b.app.cityStars.seoul = 1;
+  a.app.records.seoul = 50; b.app.records.seoul = 55;
+  assert.deepEqual(await Promise.all([a.cloud.flush(), b.cloud.flush()]), [true, true]);
+  const fresh = device(store); await fresh.login();
+  assert.deepEqual({...fresh.app.cityStars}, {seoul: 3, tokyo: 2});
+  assert.equal(fresh.app.records.seoul, 50);
+  assert.equal(Object.keys(fresh.app.clearedRegions).length, 2);
+});
+
+test('a stale device cannot revive a finished tour or double carried stars', async () => {
+  const store = {}, a = device(store), b = device(store);
+  a.win('seoul', 3); await a.login(); await b.login();
+  a.startNewTourPlus(); await a.cloud.flush();
+  b.win('tokyo', 2); await b.cloud.flush();
+  assert.ok(store.data.newGameAt > 0);
+  assert.deepEqual(store.data.cleared, {});
+  assert.deepEqual(store.data.stars, {'carry-tour': 3});
+});
+
+test('timeout bounds the wait, then a late edit is saved after the delayed commit', async () => {
+  const store = {}, a = device(store); await a.login();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  store.beforeCommit = () => gate;
+  a.win('seoul', 2);
+  const timeout = a.cloud.flush(25);
+  await new Promise(resolve => setImmediate(resolve));
+  a.win('tokyo', 3);
+  assert.equal(await timeout, false); assert.equal(a.cloud.synced(), false);
+  release(); assert.equal(await a.cloud.flush(), true);
+  assert.deepEqual(store.data.stars, {seoul: 2, tokyo: 3});
+});
+
+for (const reset of ['new game', 'new tour+', 'cloud']) {
+  test(reset + ' keeps another tab’s lifetime difficulty marks but resets the current tour', () => {
+    const local = new Map(), a = device({}, local), b = device({}, local);
+    a.mode.set('easy'); a.mode.onTourCleared();
+    if (reset === 'cloud') b.cloud._merge({newGameAt:123});
+    else if (reset === 'new tour+') b.startNewTourPlus();
+    else b.run('resetProgressForNewGame()');
+    const fresh = device({}, local);
+    assert.equal(fresh.mode.state.cleared.easy, 1);
+    assert.equal(fresh.mode.lastClear, null);
+    assert.equal(fresh.mode.state.tourMin, null);
+    assert.equal(fresh.mode.state.picked, false);
+    fresh.mode.set('hard');
+    assert.equal(fresh.mode.onTourCleared(), 'hard');
+  });
+}
+
+test('two tabs finishing the same tour do not double its difficulty count', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  a.mode.set('hard'); b.mode.set('hard');
+  a.mode.onTourCleared(); b.mode.onTourCleared();
+  assert.equal(device({}, local).mode.state.cleared.hard, 1);
+});
+
+// Legacy difficulty migration must recognize the identical city wins as the
+// shared core progress merge, not arbitrary keys in damaged storage.
+for (const [label, raw, expected] of [
+  ['missing',null,false], ['array','["seoul"]',false], ['text','"seoul"',false],
+  ['number','42',false], ['false','{"seoul":false}',false],
+  ['numeric truthy','{"seoul":1}',false], ['string truthy','{"seoul":"true"}',false],
+  ['prototype keys','{"__proto__":true,"constructor":true}',false],
+  ['true','{"seoul":true}',true], ['mixed','{"seoul":false,"tokyo":true}',true]
+]) {
+  test('legacy difficulty migration agrees with core progress: '+label,()=>{
+    const local=new Map();
+    if(raw!==null) local.set('globerun_cleared_v7',raw);
+    const d=device({},local);
+    assert.equal(d.run('Object.keys((()=>{const cleared={};mergeProgressMaps({},cleared,{},readStoredProgress());return cleared})()).length>0'),expected);
+    assert.equal(d.mode.state.picked,expected);
+    assert.equal(d.mode.state.id,'normal');
+  });
+}
+test('explicit difficulty selection overrides legacy city progress',()=>{
+  const d=device({},new Map([['globerun_cleared_v7','{"seoul":true}'],
+    ['globerun_mode_v1','{"id":"hard","picked":true}']]));
+  assert.equal(d.mode.state.id,'hard');
+  assert.equal(d.mode.state.picked,true);
+});
+
+// GameMode owns the persisted difficulty schema. Invalid identifiers must
+// never select an inherited object property, poison tuning or count a clear.
+for (const [label, bad] of [
+  ['prototype constructor','constructor'], ['prototype object','__proto__'],
+  ['inherited method','toString'], ['array',['hard']], ['unknown','retired'], ['null',null]
+]) {
+  test('difficulty schema: invalid '+label+' cannot select a mode or block the clear mark', () => {
+    const local = new Map([['globerun_mode_v1',JSON.stringify({
+      id:bad,picked:true,tourMin:bad,lastClear:bad,cleared:{easy:2,hard:1}
+    })]]);
+    const d = device({},local);
+    assert.equal(d.mode.state.id,'normal');
+    assert.equal(d.mode.state.picked,false);
+    assert.equal(d.mode.state.tourMin,null);
+    assert.equal(d.mode.lastClear,null);
+    assert.equal(d.mode.seconds(70),70);
+    assert.equal(d.mode.hearts(3),3);
+    assert.equal(d.mode.onTourCleared(),'normal');
+    assert.equal(d.mode.state.cleared.normal,1);
+    d.mode.set(bad);
+    assert.equal(d.mode.state.id,'normal');
+  });
+}
+
+for (const [label,bad] of [
+  ['text','broken'], ['negative',-2], ['fraction',1.5], ['boolean',true],
+  ['object',{}], ['array',[9]], ['null',null], ['unsafe integer',Number.MAX_SAFE_INTEGER+1]
+]) {
+  test('difficulty schema: '+label+' clear count retains other marks on boot and merge', () => {
+    const local=new Map([['globerun_mode_v1',JSON.stringify({
+      id:'hard',picked:true,tourMin:'hard',cleared:{easy:bad,normal:'2',hard:3,retired:10}
+    })]]);
+    const d=device({},local);
+    assert.deepEqual({...d.mode.state.cleared},{easy:0,normal:2,hard:3});
+    const before=JSON.stringify(d.mode.state);
+    local.set('globerun_mode_v1',JSON.stringify({cleared:{normal:bad,easy:1}}));
+    const next=d.mode.snapshot({id:'constructor',picked:true,tourMin:'__proto__',lastClear:'toString',cleared:{normal:4,hard:bad}});
+    assert.deepEqual({...next.cleared},{easy:1,normal:4,hard:3});
+    assert.equal(next.id,'hard'); assert.equal(next.tourMin,'hard');
+    assert.equal(next.lastClear,null);
+    assert.equal(JSON.stringify(d.mode.state),before,'snapshot must not mutate the live race');
+    d.mode.merge(next);
+    assert.equal(d.mode.onTourCleared(),'hard');
+    assert.equal(d.mode.state.cleared.hard,4);
+    assert.equal(d.mode.onTourCleared(),'hard');
+    assert.equal(d.mode.state.cleared.hard,4,'resuming the ending is not a second clear');
+  });
+}
+
+for (const delta of [-1,0,1]) {
+  test('difficulty schema: offline and retry respect remote tour delta '+delta, async () => {
+    const local = new Map([['globerun_newgame_at','100'],['globerun_mode_v1','{"id":"hard","picked":true,"tourMin":"hard","cleared":{"normal":2,"hard":1}}']]);
+    const store={offline:true,data:{newGameAt:100+delta,revision:1,mode:{
+      id:'constructor',picked:true,tourMin:'__proto__',lastClear:'toString',cleared:{easy:3,normal:'garbage',hard:-2}
+    }}};
+    const d=device(store,local);
+    await d.login();
+    assert.equal(d.cloud.synced(),false);
+    store.offline=false;
+    assert.equal(await d.cloud.flush(),true);
+    assert.deepEqual(store.data.mode.cleared,{easy:3,normal:2,hard:1});
+    assert.equal(store.data.mode.tourMin,delta>0?null:'hard');
+    assert.equal(store.data.mode.picked,delta<=0);
+    assert.equal(store.data.mode.lastClear,null);
+    const fresh=device(store,local); await fresh.login();
+    assert.equal(fresh.mode.lastClear,null);
+    assert.deepEqual({...fresh.mode.state.cleared},{easy:3,normal:2,hard:1});
+    assert.ok(Number.isFinite(fresh.mode.seconds(70)));
+  });
+}
+for (const kind of ['new game','new tour+']) {
+  test('difficulty schema: '+kind+' recovers valid lifetime counts from two tabs', () => {
+    const local=new Map(), a=device({},local), b=device({},local);
+    a.mode.set('easy'); a.mode.onTourCleared();
+    b.mode.set('hard');
+    local.set('globerun_mode_v1','{"id":"easy","picked":true,"tourMin":"easy","lastClear":"easy","cleared":{"easy":1,"normal":"bad","hard":2}}');
+    if (kind==='new game') b.run('resetProgressForNewGame()'); else b.startNewTourPlus();
+    const fresh=device({},local);
+    assert.deepEqual({...fresh.mode.state.cleared},{easy:1,normal:0,hard:2});
+    assert.equal(fresh.mode.lastClear,null);
+    assert.equal(fresh.mode.state.tourMin,null);
+    assert.equal(fresh.mode.state.picked,false);
+    fresh.mode.set('normal'); assert.equal(fresh.mode.onTourCleared(),'normal');
+    assert.equal(fresh.mode.state.cleared.normal,1);
+  });
+}
+
+test('difficulty schema: incrementing the largest valid clear count must stay finite across a reload', () => {
+  const local=new Map([['globerun_mode_v1',JSON.stringify({id:'hard',picked:true,cleared:{hard:Number.MAX_SAFE_INTEGER}})]]);
+  const d=device({},local);
+  assert.equal(d.mode.onTourCleared(),'hard');
+  assert.equal(device({},local).mode.state.cleared.hard,Number.MAX_SAFE_INTEGER);
+  assert.equal(d.mode.onTourCleared(),'hard');
+});
+
+test('a run started in an old tour is dropped when another device starts a new tour', async () => {
+  const store = {}, a = device(store), b = device(store);
+  for (let i = 0; i < 15; i++) a.win('city-' + i, 2);
+  await a.login(); await b.login();
+  b.app.mode = 'driving'; b.run('app.runTour = currentTourId()');
+  assert.equal(b.run('staleRun()'), false);
+  a.startNewTourPlus(); await a.cloud.flush();
+  b.app.cityStars.x = 1; b.cloud.markDirty(); await b.cloud.flush();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(b.run('staleRun()'), true);
+  assert.equal(b.app.leftRun, 1); assert.equal(b.app.mode, 'globe');
+  assert.equal(Object.keys(b.app.clearedRegions).length, 0);
+  assert.equal(b.special.state.finalBeaten, false);
+});
+
+test('a cloud tour reset cannot launch the previous tour’s final from the globe', async () => {
+  const d = syncedLobby();
+  for (let i = 0; i < 15; i++) d.win('city-' + i, 1);
+  d.run('SpecialStages.state.done[BONUS_CITY.id] = true; app.activeCity = pendingSpecialCity()');
+  assert.equal(d.app.activeCity.id, 'final-city');
+  d.cloud._merge({newGameAt: 123, cleared: {'city-0': true}, story: {opening: 1},
+    mode: {picked: true, id: 'normal'}});
+  assert.equal(await startSelectedCity(d), 'city-1');
+});
+
+test('DRIVE follows cloud unlocks and resets without reselecting a regular city', () => {
+  const d = syncedLobby();
+  d.run('syncDriveBtn()');
+  assert.equal(d.app.driveHidden, true);
+  d.cloud._merge({cleared: {'city-0': true}});
+  assert.equal(d.app.driveHidden, false);
+  d.cloud._merge({newGameAt: 123});
+  assert.equal(d.app.driveHidden, true);
+});
+
+test('a completed final stays available for replay after syncing the same tour', async () => {
+  const d = syncedLobby();
+  for (let i = 0; i < 15; i++) d.win('city-' + i, 1);
+  d.run('SpecialStages.state.finalBeaten = true; app.activeCity = FINAL_CITY');
+  d.cloud._merge({special: {finalBeaten: true}});
+  assert.equal(await startSelectedCity(d), 'final-city');
+});
+
+for (const [n, done, expected] of [
+  [3, [], 'RING_CITY'],
+  [3, ['RING_CITY'], 'regular'],
+  [7, ['RING_CITY'], 'GP_CITY'],
+  [7, ['RING_CITY','GP_CITY'], 'regular'],
+  [11, ['RING_CITY','GP_CITY'], 'BONUS_CITY'],
+  [15, ['RING_CITY','GP_CITY','BONUS_CITY'], 'FINAL_CITY'],
+]) {
+  test('result destination refreshes same-tour storage at ' + n + ' clears with ' + done.join(', '), () => {
+    const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+    saveConquests(a, n, done);
+    const next = b.run('nextStopAfterWin()');
+    if (expected === 'regular') assert.ok(next.id.startsWith('city-') && Number(next.id.slice(5)) >= n);
+    else assert.equal(next.id, b.run(expected + '.id'));
+  });
+}
+
+for (const [n, completed, expected] of [[3,'RING_CITY','city-3'],[7,'GP_CITY','city-7']]) {
+  test('an already completed bonus is not flown to again after another tab wins at ' + n, () => {
+    const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+    saveConquests(b, n, n === 7 ? ['RING_CITY'] : []);
+    b.run('app.mode="stageClear"; app.lastRunWon=true; app.lockedNextCityId="' + expected + '"; AutoAdvance.target=' + completed);
+    a.run('SpecialStages.state.done[' + completed + '.id]=true; SpecialStages.save()');
+    b.run('AutoAdvance.go()');
+    assert.equal(b.app.launched, expected);
+  });
+}
+
+test('the new city drive is permitted after another tab frees the selected city', async () => {
+  const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+  saveConquests(a, 1, []);
+  const load = b.run('startCityDrive()');
+  assert.equal(b.app.builds, 1);
+  b.app.ready(); await load;
+  assert.equal(b.app.cityDriveNext, 'city-0');
+});
+
+for (const via of ['local','cloud']) {
+  test('an automatic flight queued before a ' + via + ' reset leaves the old stage result', () => {
+    const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+    b.run('app.mode="stageClear"; app.lastRunWon=true; AutoAdvance.target=GLOBE_CITIES[1]');
+    if (via === 'local') a.run('resetProgressForNewGame()');
+    else b.cloud._merge({newGameAt:123});
+    b.run('AutoAdvance.go()');
+    assert.ok(!b.app.launched);
+    assert.equal(b.app.mode, 'globe');
+    assert.equal(b.run('AutoAdvance.target'), null);
+  });
+}
+
+test('a normal same-tour automatic flight preserves its still-valid locked destination', () => {
+  const d = progressLobby(new Map());
+  d.run('app.mode="stageClear"; app.lastRunWon=true; app.lockedNextCityId="city-1"; AutoAdvance.target=GLOBE_CITIES[1]; AutoAdvance.go()');
+  assert.equal(d.app.launched, 'city-1');
+});
+
+test('a second tab cannot start another unsavable run after a different tab resets the tour', async () => {
+  const local = new Map(), a = progressLobby(local), b = progressLobby(local);
+  a.run('resetProgressForNewGame()');
+  const load = b.run('TrainingRun.launchFromLobby()');
+  if (b.app.ready) b.app.ready();
+  await load;
+  assert.equal(b.app.builds, 0);
+  assert.equal(b.app.mode, 'globe');
+});
+
+test('a new tour during a city build cancels the dive and its story', async () => {
+  const d = transitionDevice(), load = d.run('launchDiveIntoCity()');
+  d.cloud._merge({newGameAt:123});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  d.app.ready(); await load;
+  assert.equal(d.app.mode, 'globe'); assert.equal(d.app.lines, 0);
+  assert.equal(d.app.cityLoading, false); assert.equal(d.app.leftRun, 1);
+});
+
+test('a delayed cloud notification leaves a freshly launched run alone', async () => {
+  const d = transitionDevice();
+  d.cloud._merge({newGameAt:123});
+  const load = d.run('launchDiveIntoCity()');
+  d.app.ready(); await load;
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(d.app.mode, 'diving');
+});
+
+for (const retry of [false, true]) {
+  test('a new tour cancels a flight even with retry queued = ' + retry, async () => {
+    const d = transitionDevice(); d.run('fly()');
+    if (retry) d.run("StageTransit.requestAbort('retry')");
+    d.cloud.newGameAt = 123; d.run('abandonStaleRun()');
+    d.app.ready(); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(d.app.builds, 1); assert.equal(d.app.mode, 'globe');
+    assert.equal(d.run('StageTransit.active'), false);
+  });
+}
+
+test('an old tab cannot grant bonus rewards after a local tour reset', () => {
+  const local = new Map(), a = device({}, local), b = transitionDevice(local);
+  a.run('resetProgressForNewGame()');
+  b.run("app.mode = 'driving'; BonusRunner.active = {result(){throw Error('rewarded an old tab')}}; BonusRunner._hud = () => {}; BonusRunner.finish(true)");
+  assert.equal(b.app.mode, 'globe');
+  assert.deepEqual({...b.app.cityStars}, {});
+});
+
+test('a city load resolving after another tab starts a new tour returns to the globe', async () => {
+  const local = new Map(), a = device({}, local), b = transitionDevice(local);
+  const load = b.run('launchDiveIntoCity()');
+  a.run('resetProgressForNewGame()');
+  b.app.ready(); await load;
+  assert.equal(b.app.builds, 1);
+  assert.equal(b.app.mode, 'globe');
+  assert.equal(b.app.leftRun, 1);
+});
+
+test('an outdated bonus finish cannot grant stars before cloud cleanup', () => {
+  const d = transitionDevice();
+  d.cloud.newGameAt = 123;
+  d.run("app.mode = 'driving'; BonusRunner.active = {result(){throw Error('rewarded stale run')}}; BonusRunner._hud = () => {}; BonusRunner.finish(true)");
+  assert.equal(d.app.mode, 'globe'); assert.deepEqual({...d.app.cityStars}, {});
+});
+
+test('an open reset prompt cannot erase a newer tour received from the cloud', () => {
+  const d = pendingReset();
+  d.run("CloudSave._merge({newGameAt: 200, stars: {tokyo: 3}, cleared: {tokyo: true}}); accept()");
+  assert.equal(d.cloud.newGameAt, 200);
+  assert.equal(d.app.cityStars.tokyo, 3);
+  assert.equal(d.app.clearedRegions.tokyo, true);
+  assert.equal(d.run('timers.includes(1200)'), false);
+});
+
+test('a current reset prompt still starts one new tour and keeps best times', () => {
+  const d = pendingReset();
+  d.run('app.records.seoul = 30; app.cityStars.seoul = 2; accept(); accept()');
+  assert.ok(d.cloud.newGameAt > 0);
+  assert.equal(d.app.cityStars.seoul, undefined);
+  assert.equal(d.app.records.seoul, 30);
+  assert.equal(d.run('timers.filter(ms => ms === 1200).length'), 1);
+});
+
+test('a stale tab cannot read a different tour’s scenes into its upload', () => {
+  const local = new Map(), old = device({}, local), fresh = device({}, local);
+  fresh.run("resetProgressForNewGame(); Story._mark('opening')");
+  assert.equal(old.cloud._payload().story.opening, undefined);
+});
+
+test('a same-tour flight retry waits for the destination and reloads the origin once', async () => {
+  const d = transitionDevice(); d.run('fly()');
+  const retry = d.run("StageTransit.requestAbort('retry')");
+  assert.equal(d.app.builds, 1);
+  d.app.ready(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(d.app.builds, 2); assert.equal(d.app.activeCity.id, 'city-0');
+  d.app.ready(); await retry;
+  assert.equal(d.app.mode, 'diving'); assert.equal(d.run('StageFlow.quickRetry'), true);
+});
+
+test('skipping training then signing out syncs the skip to another device', async () => {
+  const store = {}, a = device(store);
+  await a.login();
+  assert.equal(store.data.training, false);
+  skipTraining(a);
+  await a.cloud.signOut();
+  assert.ok(a.signedOut);
+  const local = new Map();
+  await device(store, local).login();
+  assert.equal(local.get('globerun_training_v1'), '1');
+  assert.equal(local.get('globerun_coach_v1'), '1');
+});
+
+test('skipping already synced training does not require a network connection to sign out', async () => {
+  const store = {}, a = device(store, new Map([['globerun_training_v1', '1']]));
+  await a.login();
+  store.offline = true;
+  skipTraining(a);
+  await a.cloud.signOut();
+  assert.ok(a.signedOut);
+});
+
+test('a newer local tour keeps training from an older cloud tour without restoring cities', async () => {
+  const store = {}, a = device(store), b = device(store);
+  a.run("localStorage.setItem('globerun_training_v1', '1')");
+  a.win('seoul', 3);
+  await a.login();
+  b.run('resetProgressForNewGame()');
+  await b.login();
+  assert.equal(store.data.training, true);
+  assert.equal(b.run("localStorage.getItem('globerun_coach_v1')"), '1');
+  assert.deepEqual({...store.data.cleared}, {});
+});
+
+test('saving in an older tab cannot overwrite the new tour city cache', () => {
+  const d = device({});
+  d.win('seoul', 3);
+  d.run(`
+    localStorage.setItem('globerun_newgame_at', '1000');
+    localStorage.setItem('globerun_cleared_v7', '{"tokyo":true}');
+    localStorage.setItem('globerun_stars_v1', '{"tokyo":2}');
+    localStorage.setItem('globerun_locked_next_v8', 'rome');
+    app.lockedNextCityId = 'paris';
+    savePbRecords();
+  `);
+  assert.equal(d.run("localStorage.getItem('globerun_cleared_v7')"), '{"tokyo":true}');
+  assert.equal(d.run("localStorage.getItem('globerun_stars_v1')"), '{"tokyo":2}');
+  assert.equal(d.run("localStorage.getItem('globerun_locked_next_v8')"), 'rome');
+});
+
+// Two tabs share localStorage but retain separate in-memory tours.
+for (const [name, save] of [
+  ['Parts', 'Parts.state.engine = 2; Parts.save()'],
+  ['GameMode', 'GameMode.state.tourMin = "hard"; GameMode.save()'],
+  ['Journey', 'Journey.lost("seoul")'],
+  ['SpecialStages', 'SpecialStages.grant("hearts", 1)'],
+  ['Story', 'Story._mark("ending")']
+]) {
+  test('old tab cannot overwrite ' + name + ' after a new tour', () => {
+    const local = new Map(), old = device({}, local), fresh = device({}, local);
+    fresh.run('resetProgressForNewGame()');
+    const key = fresh.run(name + '.KEY');
+    fresh.run('Parts.save(); GameMode.save(); Journey.save(); SpecialStages.save(); Story._mark("opening")');
+    const saved = local.get(key);
+    assert.ok(saved);
+    old.run(save);
+    assert.equal(local.get(key), saved);
+  });
+}
+
+// SpecialStages owns the once-per-tour progress and earned perk schema.
+for (const [label,done] of [['null',null],['array',[true]],['string','bad'],['number',9]]) {
+  test('special schema: '+label+' completion map cannot block the mandatory escape', () => {
+    const local=new Map([['globerun_special_v1',JSON.stringify({done,perks:{hearts:1}})]]);
+    const d=device({},local);
+    for (let i=0;i<11;i++) d.win('city-'+i,2);
+    assert.equal(d.run('SpecialStages.mandatory().id'),'escape-city');
+    assert.deepEqual({...d.special.state.done},{});
+    assert.deepEqual({...d.special.perks()},{hearts:1,power:0});
+    d.run('SpecialStages.state.done[BONUS_CITY.id]=true; SpecialStages.grant("power",0.2)');
+    const fresh=device({},local);
+    assert.equal(fresh.special.state.done['escape-city'],true);
+    assert.deepEqual({...fresh.special.perks()},{hearts:1,power:0.2});
+  });
+}
+for (const delta of [-1,0,1]) {
+  test('special schema: retry and reload preserve valid bonus state at remote tour delta '+delta, async () => {
+    const local=new Map([['globerun_newgame_at','100'],['globerun_special_v1','{"done":{"bonus-rings":true},"perks":{"hearts":1},"finalBeaten":false}']]);
+    const store={offline:true,data:{newGameAt:100+delta,revision:1,special:{
+      done:{'bonus-grandprix':true,'escape-city':'false'},finalBeaten:'false',endingSeen:'false',perks:{hearts:'bad',power:'0.2'}
+    }}};
+    const d=device(store,local); await d.login();
+    assert.equal(d.cloud.synced(),false);
+    store.offline=false; assert.equal(await d.cloud.flush(),true);
+    const expected=delta<0?{hearts:1,power:0}:delta===0?{hearts:1,power:0.2}:{hearts:0,power:0.2};
+    assert.deepEqual(store.data.special.perks,expected);
+    assert.equal(store.data.special.finalBeaten,false);
+    assert.equal(store.data.special.endingSeen,undefined);
+    assert.equal(store.data.special.done['escape-city'],undefined);
+    assert.equal(store.data.special.done['bonus-grandprix'],delta>=0?true:undefined);
+    assert.equal(store.data.special.done['bonus-rings'],delta<=0?true:undefined);
+    const fresh=device(store,local); await fresh.login();
+    assert.deepEqual({...fresh.special.perks()},expected);
+  });
+}
+for (const kind of ['new game','new tour+']) {
+  test('special schema: '+kind+' does not import old tab perks, even when a stored flag is malformed', () => {
+    const local=new Map(), a=device({},local), b=device({},local);
+    a.run('SpecialStages.state.done[RING_CITY.id]=true; SpecialStages.grant("hearts",1)');
+    local.set('globerun_special_v1','{"done":{"escape-city":"false"},"finalBeaten":"false","endingSeen":"false","perks":{"hearts":1,"power":"bad"}}');
+    if(kind==='new game') b.run('resetProgressForNewGame()'); else b.startNewTourPlus();
+    a.run('SpecialStages.save()');
+    const fresh=device({},local);
+    assert.deepEqual({...fresh.special.perks()},{hearts:0,power:0});
+    assert.deepEqual({...fresh.special.state.done},{});
+    assert.equal(fresh.special.state.finalBeaten,false);
+    assert.equal(fresh.special.state.endingSeen,undefined);
+  });
+}
+
+// All destinations use the same normalized progress, including final entry.
+for (const [cities,done,expected] of [
+  [3,{'bonus-rings':'false'},'bonus-rings'],
+  [7,{'bonus-rings':true,'bonus-grandprix':'false'},'bonus-grandprix'],
+  [11,{'bonus-rings':true,'bonus-grandprix':true,'escape-city':'false'},'escape-city'],
+  [15,{'bonus-rings':true,'bonus-grandprix':true,'escape-city':true},'final-city']
+]) {
+  test('special schema: invalid completion flag cannot skip destination at '+cities+' cities', () => {
+    const local=new Map([['globerun_special_v1',JSON.stringify({done,finalBeaten:'false'})]]);
+    const d=device({},local);
+    for(let i=0;i<cities;i++) d.win('city-'+i,2);
+    assert.equal(d.special.pickNext().id,expected);
+    assert.equal(d.special.state.finalBeaten,false);
+    assert.equal(d.special.mandatory()?.id,cities===11?'escape-city':undefined);
+  });
+}
+
+test('best times survive interleaved writes from two tabs', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  a.app.records = { seoul: 30, paris: 20 };
+  b.app.records = { seoul: 40, tokyo: 35 };
+  a.run('savePbRecords()'); b.run('savePbRecords()');
+  assert.deepEqual(JSON.parse(local.get('globerun_boss_records_v7')), { seoul: 30, paris: 20, tokyo: 35 });
+});
+
+test('adopting a cloud tour still persists its new state for the next tab', async () => {
+  const store = {}, local = new Map(), a = device(store), b = device(store, local);
+  // a real stage id: the tour log only keeps stages the game has
+  a.run('resetProgressForNewGame(); SpecialStages.grant("hearts", 1); Story._mark("opening"); Journey.lost(GLOBE_CITIES[0].id)');
+  await a.login();
+  await b.login();
+  assert.equal(b.cloud.synced(), true);
+  assert.equal(b.cloud.newGameAt, a.cloud.newGameAt);
+  assert.equal(b.run('JSON.parse(localStorage.getItem(SpecialStages.KEY)).perks.hearts'), 1);
+  assert.equal(b.run('JSON.parse(localStorage.getItem(Story.KEY)).opening'), 1);
+  assert.equal(b.run('JSON.parse(localStorage.getItem(Journey.KEY)).losses[GLOBE_CITIES[0].id]'), 1);
+  const reopened = device(store, local);
+  assert.equal(reopened.cloud.newGameAt, a.cloud.newGameAt);
+  assert.equal(reopened.run('Story.seen("opening")'), true);
+});
+
+test('an old tab cannot upload a previous tour before the new tab signs in', async () => {
+  const store = {}, local = new Map(), old = device(store, local), fresh = device(store, local);
+  await old.login();
+  fresh.run('resetProgressForNewGame()');
+  old.win('seoul', 3);
+  assert.equal(await old.cloud.flush(), false);
+  assert.equal(old.cloud.lastErr, 'stale_tab');
+  assert.deepEqual(store.data.stars, {});
+  fresh.win('tokyo', 2);
+  await fresh.login();
+  assert.deepEqual(store.data.stars, {tokyo: 2});
+});
+
+for (const sync of [false, true]) {
+  test('same-tour tab keeps other city wins and higher stars on ' + (sync ? 'cloud merge' : 'local save'), () => {
+    const local = new Map(), a = device({}, local), b = device({}, local);
+    a.win('seoul', 3);
+    a.win('paris', 2);
+    a.run('savePbRecords()');
+    b.win('seoul', 1);
+    b.win('tokyo', 3);
+    b.run(sync ? 'CloudSave._merge({newGameAt:0})' : 'savePbRecords()');
+    assert.deepEqual(JSON.parse(local.get('globerun_cleared_v7')), {seoul:true, paris:true, tokyo:true});
+    assert.deepEqual(JSON.parse(local.get('globerun_stars_v1')), {seoul:3, paris:2, tokyo:3});
+    assert.equal(b.cloud._payload().stars.seoul, 3);
+    assert.equal(b.cloud._payload().cleared.paris, true);
+    b.startNewTourPlus();
+    assert.deepEqual(JSON.parse(local.get('globerun_cleared_v7')), {});
+    assert.deepEqual(JSON.parse(local.get('globerun_stars_v1')), {'carry-tour':8});
+  });
+}
+
+test('a failed clear counter write cannot restore old cities during a tour reset', () => {
+  const local = new Map(), d = device({}, local);
+  d.win('seoul', 3);
+  d.run(`
+    savePbRecords();
+    const writeItem = localStorage.setItem;
+    localStorage.setItem = (key, value) => {
+      if (key === 'globerun_clears') throw Error('quota');
+      writeItem(key, value);
+    };
+    resetProgressForNewGame();
+  `);
+  assert.deepEqual(JSON.parse(local.get('globerun_cleared_v7')), {});
+  assert.deepEqual(JSON.parse(local.get('globerun_stars_v1')), {});
+});
+
+test('a cloud merge keeps parts bought on two devices and counts another tab’s stars', async () => {
+  const local = new Map(), store = {}, remote = device(store);
+  remote.win('seoul', 2);
+  remote.run('Parts.state.body = 1; Parts.save()');
+  await remote.login();
+  const a = device(store, local), b = device(store, local);
+  b.win('seoul', 2);
+  b.run('Parts.state.engine = 1; Parts.save()');
+  a.win('tokyo', 2);
+  a.run('savePbRecords()');
+  await b.login();
+  assert.ok(b.cloud.synced());
+  assert.equal(b.run('Parts.earned()'), 4);
+  assert.equal(b.run('Parts.spent()'), 4);
+  assert.equal(store.data.parts.body, 1);
+  assert.equal(store.data.parts.engine, 1);
+});
+
+test('parts bought twice with the same stars are kept, never refunded', async () => {
+  const store = {}, local = new Map(), remote = device(store), a = device(store, local), b = device(store, local);
+  remote.win('seoul', 2);
+  remote.run('Parts.state.body = 1; Parts.save()');
+  await remote.login();
+  a.win('seoul', 2);
+  a.run('savePbRecords()');
+  b.win('seoul', 2);
+  b.run('Parts.state.engine = 1; Parts.save()');
+  await b.login();
+  assert.ok(b.cloud.synced());
+  assert.equal(b.run('Parts.earned()'), 2);
+  assert.equal(b.run('Parts.spent()'), 4);
+  assert.equal(b.run('Parts.balance()'), 0);
+  assert.equal(store.data.parts.body, 1);
+  assert.equal(store.data.parts.engine, 1);
+});
+
+test('an upload snapshot keeps lifetime records but cannot import stars from a different tour', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  a.run('resetProgressForNewGame()');
+  a.win('paris', 3);
+  a.app.records.paris = 31;
+  a.run('savePbRecords()');
+  const payload = b.cloud._payload();
+  assert.equal(payload.records.paris, 31);
+  assert.equal(payload.cleared.paris, undefined);
+  assert.equal(payload.stars.paris, undefined);
+});
+
+test('a second garage purchase keeps the first tab’s upgrades and their cost after reload', () => {
+  const {local, a, b} = garageTabs();
+  assert.ok(a.run("Parts.buy('slot', 'engine')"));
+  assert.ok(a.run("Parts.buy('core', 'bike')"));
+  assert.ok(b.run("Parts.buy('slot', 'ram')"));
+  const fresh = device({}, local);
+  assert.equal(fresh.run('Parts.spent()'), 6);
+  assert.equal(fresh.run('Parts.state.engine'), 1);
+  assert.equal(fresh.run('Parts.state.core.bike'), 1);
+  assert.equal(fresh.run('Parts.state.ram'), 1);
+});
+
+// A purchase must use the latest same-tour stars and levels, not the
+// snapshots held by two independently opened garage screens.
+for (const [kind, id] of [
+  ['slot', 'engine'], ['slot', 'body'], ['slot', 'ram'],
+  ['core', 'car'], ['core', 'bike'], ['core', 'hippo'], ['core', 'dino']
+]) {
+  test('a stale garage quote for ' + id + ' cannot report a duplicate purchase or buy a pricier tier', () => {
+    const {local, a, b} = garageTabs();
+    const buy = (tab, level) => tab.run(`Parts.buy('${kind}', '${id}', ${level})`);
+    assert.ok(buy(a, 0));
+    assert.equal(buy(b, 0), false);
+    assert.equal(b.run('Parts.spent()'), 2);
+    assert.equal(b.run('Parts.balance()'), 4);
+    assert.ok(buy(b, 1));
+    const fresh = device({}, local);
+    fresh.run('refreshStoredTourProgress()');
+    assert.equal(fresh.run(kind === 'slot' ? `Parts.lv('${id}')` : `Parts.core('${id}')`), 2);
+    assert.equal(fresh.run('Parts.balance()'), kind === 'slot' ? 1 : 0);
+  });
+}
+
+test('a second same-browser garage cannot spend stars already spent on other parts', () => {
+  const {local, a, b} = garageTabs();
+  for (const id of ['engine', 'body', 'ram']) assert.ok(a.run(`Parts.buy('slot', '${id}')`));
+  assert.equal(b.run("Parts.buy('core', 'bike')"), false);
+  const fresh = device({}, local);
+  assert.equal(fresh.run('Parts.spent()'), 6);
+  assert.equal(fresh.run('Parts.core("bike")'), 0);
+});
+
+test('a purchase can use new stars saved by another tab without a reload', () => {
+  const local = new Map(), a = device({}, local), b = device({}, local);
+  b.run('Trophies.checkState = () => {}');
+  a.win('seoul', 3); a.run('savePbRecords()');
+  assert.ok(b.run("Parts.buy('slot', 'body')"));
+  assert.equal(b.run('Parts.balance()'), 1);
+});
+
+test('a garage from a replaced tour cannot buy or mutate its mount', () => {
+  const {local, a, b} = garageTabs();
+  a.run('resetProgressForNewGame()');
+  assert.equal(b.run("Parts.buy('slot', 'ram')"), false);
+  assert.equal(b.run('Parts.lv("ram")'), 0);
+  assert.equal(device({}, local).run('Parts.lv("ram")'), 0);
+});
+
+for (const mode of ['globe', 'stageClear', 'driving', 'flightTransit']) {
+  test('launch from ' + mode + ' fits the same-tour upgrades before starting the next city', async () => {
+    const {local, a} = garageTabs(), b = transitionDevice(local);
+    b.app.mode = mode;
+    b.run('Parts.applyMount = () => { app.fitted = Parts.lv("engine"); }');
+    assert.ok(a.run("Parts.buy('slot', 'engine')"));
+    // Transaction snapshots may observe the purchase, but not change a live race.
+    assert.equal(b.cloud._payload().parts.engine, 1);
+    assert.equal(b.run('Parts.lv("engine")'), 0);
+    const load = b.run('launchDiveIntoCity()');
+    assert.equal(b.app.fitted, 1);
+    assert.equal(b.run('Parts.lv("engine")'), 1);
+    b.app.ready(); await load;
+  });
+}
+
+test('cloud garage merge keeps the highest shared and core levels from both tabs and the server', async () => {
+  const store = {}, remote = device(store);
+  remote.run('Parts.state.body = 1; Parts.state.core.car = 1; Parts.save()');
+  await remote.login();
+  const {local, a, b} = garageTabs(store);
+  assert.ok(a.run("Parts.buy('core', 'car')"));
+  assert.ok(a.run("Parts.buy('core', 'car')"));
+  await b.login();
+  assert.equal(store.data.parts.core.car, 2);
+  assert.equal(store.data.parts.body, 1);
+  assert.equal(device({}, local).run('Parts.state.core.car'), 2);
+});
+
+test('NEW TOUR+ carries the other tab’s purchases and the stars that paid for them', () => {
+  const {local, a, b} = garageTabs();
+  a.win('paris', 3);
+  a.run('savePbRecords()');
+  assert.ok(a.run("Parts.buy('slot', 'body')"));
+  b.startNewTourPlus();
+  const fresh = device({}, local);
+  assert.equal(fresh.run('Parts.state.body'), 1);
+  assert.deepEqual({...b.app.cityStars}, {'carry-tour':9});
+  assert.equal(b.run('Parts.balance()'), 7);
+});
+
+test('a plain new game drops the old garage and isolates the new one from an old tab', () => {
+  const {a, b} = garageTabs();
+  assert.ok(a.run("Parts.buy('slot', 'engine')"));
+  b.run('resetProgressForNewGame()');
+  assert.equal(b.cloud._payload().parts.engine, 0);
+  b.win('london', 2);
+  assert.ok(b.run("Parts.buy('core', 'bike')"));
+  assert.equal(a.cloud._payload().parts.core.bike, 0);
+});
+
+test('NEW TOUR+ counts each city’s best stars once across tabs', () => {
+  const {a, b} = garageTabs();
+  b.win('seoul', 1);
+  a.win('london', 2);
+  a.run('savePbRecords()');
+  b.startNewTourPlus();
+  assert.deepEqual({...b.app.cityStars}, {'carry-tour':8});
+});
+
+test('story flags still load if a scene is checked before the tab pins its tour ID', () => {
+  const local = new Map(), a = device({}, local);
+  a.run("Story._mark('rings')");
+  const b = device({}, local);
+  b.run('Story.seenMap = null; CloudSave.newGameAt = undefined');
+  assert.equal(b.run("Story.seen('rings')"), true);
+});
+
+for (const loggedIn of [false,true]) {
+  test('journey upload includes another tab’s latest wins and losses, signed in = ' + loggedIn, async () => {
+    const local = new Map(), store = {}, a = device(store, local), b = device(store, local);
+    a.run('Journey.won(GLOBE_CITIES[1], false)');
+    b.run('Journey.load()');
+    if (loggedIn) await b.login();
+    a.run('Journey.won(GLOBE_CITIES[3], false); Journey.lost("city-3")');
+    if (!loggedIn) await b.login();
+    else { b.cloud.markDirty(); assert.ok(await b.cloud.flush()); }
+    assert.deepEqual(store.data.journey.order, ['city-1','city-3']);
+    assert.equal(store.data.journey.mounts.car, 2);
+    assert.equal(store.data.journey.losses['city-3'], 1);
+  });
+}
+
+for (const signedIn of [false, true]) {
+  for (const quiet of [false, true]) {
+    test('explicit flush keeps journey activity after reload (' + (signedIn ? 'synced' : 'guest') + ', ' + (quiet ? 'quiet stored' : 'buffered') + ')', async () => {
+      const local = new Map(), store = {}, a = device(store, local);
+      if (signedIn) await a.login();
+      driveJourney(a, 2);
+      if (quiet) a.run('Journey.save(true)');
+      assert.ok(await a.cloud.flush());
+      const s = device({}, local).run('Journey.load()');
+      assert.equal(s.rams, 2); assert.equal(s.sec, 2); assert.equal(s.ride.car, 2);
+      if (signedIn) {
+        assert.equal(store.data.journey.rams, 2);
+        assert.equal(store.data.journey.sec, 2);
+        assert.equal(store.data.journey.ride.car, 2);
+      }
+      assert.ok(await a.cloud.flush()); // repeated flush must not add a second copy
+      assert.equal(device({}, local).run('Journey.load().rams'), 2);
+      if (signedIn) assert.equal(store.data.journey.rams, 2);
+    });
+  }
+}
+
+test('offline explicit journey flush keeps local data and uploads on reconnect', async () => {
+  const store = {}, local = new Map(), a = device(store, local);
+  await a.login(); driveJourney(a, 2);
+  store.offline = true;
+  assert.equal(await a.cloud.flush(), false);
+  assert.equal(device({}, local).run('Journey.load().rams'), 2);
+  store.offline = false;
+  assert.ok(await a.cloud.flush());
+  assert.equal(store.data.journey.rams, 2);
+});
+
+test('a newer cloud tour cannot inherit a late ram or road tick from the abandoned run', () => {
+  const local = new Map(), a = device({}, local);
+  driveJourney(a, 2);
+  a.cloud._merge({newGameAt:123, journey:{rams:4, sec:4, ride:{bike:4}}});
+  assert.ok(a.run('staleRun()'));
+  // The asynchronous abandon callback has not run yet; the previous physics
+  // frame may still deliver a ram or tick before it does.
+  a.run('Journey.ram(); Journey.tick(1); Journey.save(true)');
+  const s = device({}, local).run('Journey.load()');
+  assert.equal(s.rams, 4); assert.equal(s.sec, 4);
+  assert.deepEqual({...s.ride}, {bike:4});
+});
+
+test('a synced tab explicitly flushes a quiet journey save made in another tab', async () => {
+  const store = {}, local = new Map(), a = device(store, local), b = device({}, local);
+  await a.login();
+  driveJourney(b, 2); b.run('Journey.save(true)');
+  assert.ok(a.cloud.synced());
+  assert.ok(await a.cloud.flush());
+  assert.equal(store.data.journey.rams, 2);
+  assert.equal(store.data.journey.sec, 2);
+  const rev = store.data.revision;
+  assert.ok(await a.cloud.flush());
+  assert.equal(store.data.revision, rev, 'unchanged explicit flush needs no extra cloud write');
+});
+for (const via of ['flight','start','retry']) {
+  for (const timing of ['before','during']) {
+    test(`${via} spawn observes same-tour purchases and earned perks ${timing} asset loading`, async () => {
+      const {local,a}=garageTabs(), b=nextBuildDevice(local);
+      b.app.mode=via==='start'?'globe':'stageClear';
+      const earn=()=>{
+        assert.ok(a.run("Parts.buy('slot','engine')"));
+        assert.ok(a.run("Parts.buy('slot','body')"));
+        a.run("SpecialStages.grant('hearts',1)");
+        a.win('paris',2);a.run('savePbRecords()');
+      };
+      if(timing==='before') earn();
+      const {p}=await beginBuild(b,via);
+      assert.equal(b.app.builds,1);
+      if(timing==='during') earn();
+      b.app.ready();await p;
+      assert.equal(b.app.spawned,1);
+      assert.equal(b.app.spawnParts,4);
+      assert.equal(b.app.spawnPerk,1);
+      assert.equal(b.app.spawnConquests,3);
+      assert.equal(b.app.fitted,1);
+    });
+  }
+}
+for(const via of ['flight','start','retry']) {
+  for(const reset of ['tab','cloud']) {
+    test(`${via} asset completion after ${reset} reset does not populate the old race`, async()=>{
+      const {local,a}=garageTabs(),b=nextBuildDevice(local);
+      b.app.mode=via==='start'?'globe':'stageClear';
+      const {p}=await beginBuild(b,via);
+      if(reset==='tab')a.run('resetProgressForNewGame()');
+      else b.cloud._merge({newGameAt:123});
+      b.app.ready();await p;
+      assert.ok(!b.app.spawned);
+    });
+  }
+}
+test('automatic flight with no intervening purchase still builds once',async()=>{
+  const d=nextBuildDevice(new Map());
+  const {p}=await beginBuild(d,'flight');
+  d.app.ready();await p;
+  assert.equal(d.app.spawned,1);assert.equal(d.app.spawnParts,0);
+});
+
+// ---------------------------------------------------------------------------
+// TourScope: late work belongs to the tour and run it was started in.
+test('TourScope drops run timers on a new run and everything on a new tour', async () => {
+  const d = device({});
+  d.run(`
+    app.fired = [];
+    TourScope.later(() => app.fired.push('run-old'), 5, 'run');
+    TourScope.later(() => app.fired.push('tour-kept'), 5);
+    TourScope.newRun();
+    TourScope.later(() => app.fired.push('run-new'), 5, 'run');
+  `);
+  await new Promise(r => setTimeout(r, 30));
+  assert.deepEqual([...d.app.fired].sort(), ['run-new', 'tour-kept']);
+  d.run(`
+    app.fired = [];
+    TourScope.later(() => app.fired.push('tour-old'), 5);
+    resetProgressForNewGame();
+    TourScope.later(() => app.fired.push('tour-new'), 5);
+  `);
+  await new Promise(r => setTimeout(r, 30));
+  assert.deepEqual([...d.app.fired], ['tour-new']);
+});
+
+test('TourScope.bind ignores a promise callback from an older tour, also one adopted from the cloud', async () => {
+  const d = device({});
+  d.run(`
+    app.got = [];
+    var oldCb = TourScope.bind(v => app.got.push(v));
+    var runCb = TourScope.bind(v => app.got.push('run:' + v), 'run');
+    TourScope.newRun();
+  `);
+  d.run(`runCb(1); oldCb(1)`);
+  d.run(`resetProgressForNewGame(currentTourId() + 1000); oldCb(2)`);
+  assert.deepEqual([...d.app.got], [1]);
+});
+
+test('one-tour state registered with TourScope.onReset is cleared by every new tour', () => {
+  const d = device({});
+  d.run(`app.streak = {seoul: 3}; TourScope.onReset(() => { app.streak = {}; })`);
+  d.run('resetProgressForNewGame()');
+  assert.deepEqual({...d.app.streak}, {});
+  d.run(`app.streak = {tokyo: 2}; resetProgressForNewGame(currentTourId() + 5)`);
+  assert.deepEqual({...d.app.streak}, {});
+});
+
+test('TourScope.cancel stops a timer and forgets it', async () => {
+  const d = device({});
+  d.run(`app.n = 0; var h = TourScope.later(() => app.n++, 5); TourScope.cancel(h)`);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(d.app.n, 0);
+  assert.equal(d.run('TourScope._timers.size'), 0);
+});
+
+// An async flow that goes on after an await must go through a TourScope task, which ends the flow
+// once its run, tour or page scope (or its own condition) is gone. A raw await with work after it
+// needs a hand-written "if (!valid()) return;" after every step, and the step without one is the
+// next stale-scene bug. The raw awaits that exist today are counted: storage and cloud I/O with
+// their own session checks (05h, WinClips), boot-time loaders, network reads inside loaders, and
+// awaits that end their function (await launchDiveIntoCity(); return). Counts may go down, never up.
+test('async game flows await through TourScope tasks', () => {
+  const limits = {
+    '02_wasm_and_audio': 1, '03_textures_globe_mascots': 2, '05_openworld_signs_agents_items': 2,
+    '05f_live_atmosphere_and_transit': 2, '05g_flow_voice_tension': 5, '05h_cloud_save': 12,
+    '05zc_campaign': 6, '06_live_api_gameloop_bootstrap': 8
+  };
+  const dir = path.resolve(QA, '../../src');
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    const file = name.slice(0, -3), code = src(file);
+    const raw = (code.match(/\bawait (?!task\.(until|wait)\()(?=[\w(\[])/g) || []).length, limit = limits[file] || 0;
+    assert.ok(raw <= limit, `${file}: ${raw} raw awaits (limit ${limit}). In a game flow, make a task, const task = TourScope.task('run' | 'tour' | 'page', () => stillWanted), and await task.until(promise) / task.wait(ms).`);
+  }
+});
+
+// A flow's task ends it at its own boundary: nothing after the await runs once the run is left.
+test('a TourScope task ends its flow at the run boundary, and only there', async () => {
+  const d = device({});
+  d.run(`
+    app.steps = []; app.still = true;
+    app.gate = new Promise((r) => { app.open = r; });
+    app.flow = async (tag, scope, still) => {
+      const task = TourScope.task(scope, still);
+      try { await task.until(Promise.resolve()); app.steps.push(tag + ':1'); await task.until(app.gate); app.steps.push(tag + ':2'); }
+      catch (e) { app.steps.push(tag + (TourScope.ended(e) ? ':ended' : ':error')); }
+    };
+    app.flows = Promise.all([app.flow('run', 'run'), app.flow('tour', 'tour'), app.flow('cond', 'tour', () => app.still)]);
+  `);
+  await new Promise(r => setImmediate(r));
+  d.run('TourScope.newRun(); app.still = false; app.open()');
+  await d.app.flows;
+  assert.deepEqual([...d.app.steps].sort(), ['cond:1', 'cond:ended', 'run:1', 'run:ended', 'tour:1', 'tour:2']);
+  assert.throws(() => d.run("TourScope.task('forever')"), /scope must be run, tour or page/);
+});
+
+// Lifetimes behave as declared.
+test('run, tour and page timers end exactly at their own boundaries', async () => {
+  const d = device({});
+  d.run(`app.fired = [];
+    for (const scope of ['run', 'tour', 'page']) TourScope.later(() => app.fired.push('A-' + scope), 5, scope);
+    TourScope.newRun();
+    for (const scope of ['run', 'tour', 'page']) TourScope.later(() => app.fired.push('B-' + scope), 5, scope);
+    resetProgressForNewGame();`);
+  await new Promise(r => setTimeout(r, 30));
+  // The new run ended A-run; the new tour ended A-tour, B-run and B-tour. Page timers stay.
+  assert.deepEqual([...d.app.fired].sort(), ['A-page', 'B-page']);
+  d.run(`app.ticks = 0; app.iv = TourScope.every(() => { app.ticks++; }, 2, 'run');`);
+  await new Promise(r => setTimeout(r, 15));
+  d.run('TourScope.newRun(); app.after = app.ticks;');
+  await new Promise(r => setTimeout(r, 15));
+  assert.ok(d.app.ticks > 0 && d.app.ticks === d.app.after, 'an interval stops at its boundary');
+  d.run(`app.fired = []; TourScope.later(() => app.fired.push('C-tour'), 5, 'tour'); TourScope.newRun();`);
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual([...d.app.fired], ['C-tour'], 'a tour timer outlives a run boundary');
+  assert.throws(() => d.run("TourScope.later(() => {}, 1, 'forever')"), /scope must be run, tour or page/);
+});
+
+// Tab ownership is asked, not cached: code outside TabLock must call TabLock.check() (or canWrite),
+// which reads the current owner, instead of the TabLock.inactive flag, which lags behind a takeover
+// until the storage event arrives.
+test('code outside TabLock asks TabLock.check() instead of reading a cached flag', () => {
+  const dir = path.resolve(QA, '../../src');
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+    let code = src(name.slice(0, -3));
+    const a = code.indexOf('const TabLock = {');
+    if (a >= 0) code = code.slice(0, a) + code.slice(code.indexOf('\n    };', a));
+    assert.ok(!/TabLock\.inactive/.test(code), `${name}: read TabLock.check() (current owner) instead of TabLock.inactive`);
+  }
+});
+for (const retry of [false,true]) {
+  test('cloud new tour unlocks flight before old network reply, retry='+retry,async()=>{
+    const d=transitionDevice();
+    d.run('fly()');
+    const oldResolve=d.app.ready;
+    if(retry) d.run("StageTransit.requestAbort('retry')");
+    d.cloud._merge({newGameAt:123});
+    await new Promise(r=>setImmediate(r));
+    assert.equal(d.run('StageTransit.active'),false);
+    assert.equal(d.app.mode,'globe');
+    const next=d.run('launchDiveIntoCity()');
+    const newResolve=d.app.ready;
+    assert.notEqual(newResolve,oldResolve);
+    oldResolve(); await new Promise(r=>setImmediate(r));
+    assert.equal(d.app.cityLoading,true);
+    assert.equal(d.app.lines,0);
+    assert.equal(d.run('StageTransit.built'),false);
+    newResolve(); await next;
+    assert.equal(d.app.mode,'diving');
+    assert.equal(d.app.runTour,123);
+    assert.equal(d.app.builds,2);
+  });
+}
+
+test('a confirmed NEW TOUR+ from the options keeps parts and stars and reloads the page', () => {
+  const d = pendingTourPlus();
+  d.run('app.cityStars.seoul=3; savePbRecords(); accept()');
+  assert.ok(d.cloud.newGameAt>0);
+  assert.equal(d.app.cityStars['carry-tour'],3);
+  assert.equal(d.run('timers.filter(ms=>ms===1200).length'),1);
+});
+
+// An incomplete or malformed recap must never abort settlement or poison
+// the other device's valid statistics. Journey.snapshot owns all three sources.
+for (const source of ['disk', 'memory', 'cloud']) {
+  for (const [name, damaged] of [
+    ['non-array order', {order: {'0':'city-2'}, mounts:{car:2}, rams:3}],
+    ['invalid mixed entries', {order:['city-2',null,17,{},'city-2'], mounts:{car:2,bike:'bad'}, ride:{car:5,bike:-1}, losses:{'city-2':1,'city-3':'bad'}, rides:{'city-2':'bike','city-3':{}}, clutch:{id:'city-2',left:'bad'}, rams:3, sec:'bad'}],
+    ['non-map counters', {order:['city-2'], mounts:'bad', ride:[7], losses:42, rides:[], clutch:3, rams:3, sec:-1}],
+  ]) test('journey schema recovery: ' + source + ' / ' + name, () => {
+    const local = new Map(), d = device({}, local);
+    // A valid saved record from the current tour is merged with the damaged one.
+    d.run('app.timeLeft=8; Journey.won(GLOBE_CITIES[1], false); Journey.lost("city-1")');
+    if (source === 'disk') {
+      local.set('globerun_journey_v1', JSON.stringify(damaged));
+    } else if (source === 'memory') {
+      d.run('Journey.s=' + JSON.stringify(damaged));
+    } else {
+      d.cloud._merge({journey:damaged});
+    }
+    d.run('Journey.tick(1); Journey.ram(); app.timeLeft=2; Journey.won(GLOBE_CITIES[0], false); Journey.lost("city-0"); Journey.flushPending()');
+    const fresh = device({}, local), s = fresh.run('Journey.load()');
+    assert.ok(s.order.includes('city-0'));
+    assert.equal(s.order.includes('city-2'), name !== 'non-array order');
+    assert.ok(s.order.every(id => typeof id === 'string'));
+    assert.equal(new Set(s.order).size,s.order.length);
+    assert.ok(s.mounts.car >= 2);
+    assert.equal(s.rams,4);
+    assert.ok(Number.isFinite(s.sec) && s.sec >= 1);
+    assert.equal(s.clutch.id,'city-0');
+    assert.equal(s.clutch.left,2);
+    assert.equal(s.losses['city-0'],1);
+    assert.equal(s.losses['city-1'],1);
+    for (const k of ['mounts','ride','losses']) {
+      assert.ok(Object.values(s[k]).every(v => Number.isFinite(v) && v >= 0));
+      assert.ok(!Object.hasOwn(s[k],'0'));
+    }
+    assert.ok(Object.values(s.rides).every(v => typeof v === 'string'));
+  });
+}
+
+for (const [label, remoteTour] of [['older', 100], ['equal', 200], ['newer', 300]]) {
+  test('journey schema recovery: ' + label + ' cloud tour with offline and reload', async () => {
+    const store = {}, local = new Map(), a = device(store, local);
+    a.run('resetProgressForNewGame(200); app.timeLeft=8; Journey.won(GLOBE_CITIES[1],false)');
+    await a.login();
+    store.offline = true;
+    driveJourney(a, 2);
+    assert.equal(await a.cloud.flush(),false);
+    store.offline = false;
+    // Another device uploads a partial legacy document alongside intact statistics.
+    store.data = {...store.data, revision:store.data.revision+1, newGameAt:remoteTour,
+      journey:{order:'city-3', mounts:{bike:4}, ride:{bike:6}, losses:{'city-3':2}, clutch:{id:'city-3',left:'bad'}, rams:5, sec:6}};
+    a.cloud.markDirty();
+    assert.ok(await a.cloud.flush());
+    const s = device({}, local).run('Journey.load()');
+    assert.equal(s.order.includes('city-1'), label !== 'newer');
+    assert.equal(s.mounts.bike, label === 'older' ? undefined : 4);
+    assert.equal(s.rams,label === 'older' ? 2 : 5);
+    assert.equal(s.clutch?.left,label === 'newer' ? undefined : 8);
+    assert.equal(store.data.journey.rams,s.rams);
+    assert.ok(await a.cloud.flush());
+    assert.equal(device({},local).run('Journey.load().rams'),s.rams);
+  });
+}
+
+// Parts owns the persisted level schema. A corrupt entry must not poison the
+// price ledger or erase valid upgrades, regardless of which device supplied it.
+for (const [label, invalid] of [
+  ['non-numeric', 'bad'], ['out-of-range', 9], ['fractional', 1.5],
+  ['negative', -1], ['boolean', true], ['object', {}], ['array', [3]], ['null', null]
+]) {
+  test('garage schema: boot ignores '+label+' levels but retains valid siblings', () => {
+    const local = new Map([['globerun_parts_v1', JSON.stringify({
+      engine: invalid, body: 2, ram: 1, retired: 3,
+      core: {car: invalid, bike: 2, retired: 2}
+    })]]);
+    const d = device({}, local);
+    assert.deepEqual(JSON.parse(d.run('JSON.stringify(Parts.state)')), {
+      engine:0, body:2, ram:1, core:{car:0,bike:2,hippo:0,dino:0}
+    });
+    d.win('seoul', 20);
+    assert.equal(d.run('Parts.spent()'), 13);
+    assert.equal(d.run('Parts.balance()'), 7);
+  });
+  test('garage schema: same-tour snapshot ignores '+label+' remote and tab levels', () => {
+    const local = new Map(), d = device({}, local);
+    d.run('Parts.state.engine=2; Parts.state.core.car=1; Parts.state.core.bike=1');
+    local.set('globerun_parts_v1', JSON.stringify({engine:invalid, ram:1, core:{car:invalid,bike:2}}));
+    const remote = {engine:invalid,body:1,core:{car:invalid,hippo:1}};
+    const next = JSON.parse(d.run('JSON.stringify(Parts.snapshot('+JSON.stringify(remote)+'))'));
+    assert.deepEqual(next, {engine:2,body:1,ram:1,core:{car:1,bike:2,hippo:1,dino:0}});
+    assert.equal(d.run('Parts.state.body'), 0, 'snapshot does not alter a live mount');
+    d.run('Parts.merge('+JSON.stringify(remote)+')');
+    assert.deepEqual(JSON.parse(local.get('globerun_parts_v1')), next);
+    assert.equal(d.run('Parts.spent()'),19);
+  });
+}
+
+test('garage schema: legacy numeric levels are normalized, not concatenated on purchase', () => {
+  const local = new Map([['globerun_parts_v1', '{"engine":"2","core":{"bike":"1"}}']]);
+  const d = device({}, local);
+  assert.equal(d.run('Parts.lv("engine")'), 2);
+  assert.equal(d.run('Parts.core("bike")'), 1);
+  assert.equal(d.run('Parts.spent()'), 7);
+  d.win('seoul',20); d.run('Trophies.checkState=()=>{}; savePbRecords()');
+  assert.ok(d.run("Parts.buy('slot','engine',2)"));
+  assert.equal(d.run('Parts.lv("engine")'), 3);
+  assert.equal(d.run('Parts.spent()'), 11);
+});
+
+test('garage schema: New Tour+ carries only valid paid parts and stars', () => {
+  const local = new Map(), d = device({},local);
+  d.win('seoul',20); d.run('Parts.state.engine=2; Parts.state.core.car=1; Parts.save(); savePbRecords()');
+  local.set('globerun_parts_v1','{"engine":"bad","body":1,"core":{"car":5,"bike":1}}');
+  d.startNewTourPlus();
+  assert.deepEqual(JSON.parse(d.run('JSON.stringify(Parts.state)')), {
+    engine:2,body:1,ram:0,core:{car:1,bike:1,hippo:0,dino:0}
+  });
+  assert.equal(d.run('Parts.earned()'),20);
+  assert.equal(d.run('Parts.balance()'),9);
+});
+
+// Tour identity crosses a string-valued localStorage boundary and the
+// Firestore document. Only a valid, canonical ID can label scoped progress.
+for (const id of [90,100,200,'90','100','200',undefined]) {
+  test('tour identity round trip on login, same-tour second tab and reload: '+JSON.stringify(id), async()=>{
+    const expected=Math.max(100,Number(id)||0);
+    const store={data:{revision:3,newGameAt:id,cleared:{remote:true},stars:{remote:3},records:{best:24}}};
+    const local=new Map([['globerun_newgame_at','100']]);
+    const a=device(store,local);
+    a.win('local',2);a.app.records.best=30;a.run('savePbRecords()');
+    await a.login();
+    assert.equal(a.cloud.synced(),true);
+    assert.equal(a.cloud.newGameAt,expected,'pinned tour must be numeric on every device');
+    assert.equal(a.app.records.best,24,'lifetime best survives every tour comparison');
+    assert.equal(!!a.app.clearedRegions.local,expected===100);
+    assert.equal(!!a.app.clearedRegions.remote,Number(id)>=100);
+    const b=device(store,local);
+    assert.equal(b.cloud.newGameAt,expected);
+    b.win('second',1);b.run('savePbRecords()');
+    a.win('third',2);
+    assert.equal(await a.cloud.flush(),true);
+    assert.equal(store.data.newGameAt,expected);
+    assert.equal(store.data.stars.second,1,'the same-tour second tab is included in the next upload');
+    const reopened=device(store,local);await reopened.login();
+    assert.equal(reopened.cloud.newGameAt,expected);
+    assert.equal(reopened.app.cityStars.third,2);
+    assert.equal(reopened.app.cityStars.second,1);
+    assert.equal(reopened.app.records.best,24);
+  });
+}
+
+for (const bad of [true,[],[200], 'invalid','1e3',1.5,Infinity,Number.MAX_SAFE_INTEGER+1]) {
+  test('unidentifiable cloud tour never overwrites either save: '+String(bad)+' / '+typeof bad, async()=>{
+    const remote={revision:2,newGameAt:bad,cleared:{remote:true},stars:{remote:3},records:{best:24}};
+    const store={data:structuredClone(remote),offline:true};
+    const local=new Map([['globerun_newgame_at','100']]);
+    const a=device(store,local);
+    a.win('local',2);a.app.records.best=30;a.run('savePbRecords()');
+    await a.login();assert.equal(a.cloud.synced(),false);
+    store.offline=false;
+    assert.equal(await a.cloud.flush(),false,'an ambiguous tour cannot be admitted on reconnect');
+    assert.deepEqual(store.data,remote,'do not overwrite unknown remote progress');
+    assert.equal(a.cloud.newGameAt,100);
+    assert.deepEqual({...a.app.cityStars},{local:2});
+    assert.equal(JSON.parse(local.get('globerun_stars_v1')).local,2);
+    assert.equal(a.app.records.best,30,'reject before applying even a partial snapshot');
+    // A repaired remote ID can resume normal sync without losing either record.
+    store.data={...remote,newGameAt:100,revision:3};
+    assert.equal(await a.cloud.flush(),true);
+    assert.deepEqual(store.data.stars,{local:2,remote:3});
+    assert.equal(store.data.records.best,24);
+    assert.equal(device(store,local).cloud.newGameAt,100);
+  });
+}
+// A revision is monotonically increasing only for the lifetime of a document.
+// A deleted/restored player document can reach the same revision again while
+// another device is offline. Its actual snapshot must still participate in merging.
+for (const [label,remoteId] of [['older',99],['equal',100],['newer',101]]) {
+  for (const offline of [false,true]) {
+    test('recreated cloud document with reused revision: '+label+' / offline='+offline, async () => {
+      const store={}, a=device(store,new Map([['globerun_newgame_at','100']]));
+      await a.login(); a.win('local',2); a.app.records.localBest=32; assert.equal(await a.cloud.flush(),true);
+      const originalRevision=store.data.revision;
+      // Recreate the document from a second device and let the normal write
+      // path advance to the revision the first device last acknowledged.
+      delete store.data;
+      const b=device(store,new Map([['globerun_newgame_at',String(remoteId)]]));
+      await b.login(); b.win('remote',3); b.app.records.remoteBest=25;
+      assert.equal(await b.cloud.flush(),true); assert.equal(store.data.revision,originalRevision);
+      a.win('late',1);
+      if(offline) {store.offline=true; assert.equal(await a.cloud.flush(),false); store.offline=false;}
+      assert.equal(await a.cloud.flush(),true);
+      assert.equal(store.data.newGameAt,Math.max(100,remoteId));
+      assert.deepEqual(store.data.stars,remoteId===101?{remote:3}:remoteId===100?{local:2,late:1,remote:3}:{local:2,late:1});
+      assert.deepEqual(store.data.records,{localBest:32,remoteBest:25});
+      const reopen=device(store); await reopen.login();
+      assert.deepEqual({...reopen.app.cityStars},store.data.stars);
+      assert.deepEqual({...reopen.app.records},store.data.records);
+    });
+  }
+}
+
+test('known cloud snapshot is still safe after a local New Tour+ and reordered Firestore fields',async()=>{
+  const store={}, a=device(store,new Map([['globerun_newgame_at','100']]));
+  await a.login(); a.win('city-0',3); assert.equal(await a.cloud.flush(),true);
+  const original=store.data.revision;
+  let merges=0; const merge=a.cloud._merge.bind(a.cloud); a.cloud._merge=d=>{merges++;return merge(d);};
+  // Firestore read-back may reorder map keys and returns updatedAt as a timestamp.
+  store.data=Object.fromEntries(Object.entries(store.data).reverse()); store.data.updatedAt={seconds:123,nanoseconds:456};
+  a.startNewTourPlus(); assert.equal(await a.cloud.flush(),true);
+  assert.equal(merges,0); assert.equal(store.data.revision,original+1);
+  assert.ok(store.data.newGameAt>100); assert.deepEqual(store.data.stars,{'carry-tour':3});
+});
+
+test('a known cloud revision still needs a valid owning tour ID',async()=>{
+  const local=new Map([['globerun_newgame_at','100']]),store={};
+  const a=device(store,local);await a.login();assert.equal(a.cloud.synced(),true);
+  const remote={...store.data,newGameAt:'invalid',cleared:{remote:true},stars:{remote:3}};
+  store.data=structuredClone(remote); // malformed document, revision unchanged
+  a.win('local',2);
+  assert.equal(await a.cloud.flush(),false);
+  assert.deepEqual(store.data,remote);
+  assert.equal(a.cloud.newGameAt,100);
+});
+
+for(const [raw,expected] of [['0',0],['123',123],['123junk',0],['1e3',0],['-1',0],['9007199254740992',0]]) {
+  test('local tour identity parser is shared before and after pinning: '+raw,()=>{
+    const local=new Map([['globerun_newgame_at',raw]]),d=device({},local);
+    assert.equal(d.cloud.newGameAt,expected);
+    d.cloud.newGameAt=undefined;
+    assert.equal(d.run('currentTourId()'),expected);
+  });
+}
+
+for (const tour of ['older','equal','newer']) {
+  for (const recovery of ['online','offline then retry']) {
+    test('core progress validates each incoming field during '+tour+' tour / '+recovery, async () => {
+      const store={}, local=new Map([['globerun_newgame_at','100']]), a=device(store,local);
+      a.win('seoul',3); a.app.records.seoul__car=30;
+      a.run('savePbRecords()');
+      store.data={revision:1,newGameAt:{older:99,equal:100,newer:101}[tour],
+        cleared:{tokyo:true,paris:'false',rome:[]},
+        stars:{tokyo:2,seoul:'not a number',paris:999,rome:1.5},
+        records:{tokyo__car:20,seoul__car:true,paris__car:[1],rome__car:'2'}};
+      store.offline=recovery!=='online';
+      await a.login();
+      if (store.offline) {
+        assert.equal(a.cloud.synced(),false); assert.equal(a.app.cityStars.seoul,3);
+        store.offline=false; assert.equal(await a.cloud.flush(),true);
+      }
+      const expectedCleared=tour==='older'?{seoul:true}:tour==='equal'?{seoul:true,tokyo:true}:{tokyo:true};
+      const expectedStars=tour==='older'?{seoul:3}:tour==='equal'?{seoul:3,tokyo:2}:{tokyo:2};
+      assert.deepEqual(store.data.cleared,expectedCleared);
+      assert.deepEqual(store.data.stars,expectedStars);
+      assert.deepEqual(store.data.records,{seoul__car:30,tokyo__car:20});
+      const fresh=device(store); await fresh.login();
+      assert.deepEqual({...fresh.app.records},{seoul__car:30,tokyo__car:20});
+      assert.deepEqual({...fresh.app.cityStars},expectedStars);
+      assert.equal(fresh.run('Parts.earned()'),Object.values(expectedStars).reduce((a,b)=>a+b,0));
+    });
+  }
+}
+
+for(const shape of ['array','scalar','valid']) {
+  test('core progress refresh and cloud payload share map validation: '+shape,async()=>{
+    const local=new Map([['globerun_newgame_at','100']]), store={}, a=device(store,local), b=device(store,local);
+    a.win('seoul',3); a.app.records.seoul__car=30; a.run('savePbRecords()');
+    const other=shape==='array' ? ['[1]','[true]','[3]'] : shape==='scalar' ? ['"7"','true','"3"'] : ['{"tokyo__car":20}','{"tokyo":true}','{"tokyo":2}'];
+    ['globerun_boss_records_v7','globerun_cleared_v7','globerun_stars_v1'].forEach((key,i)=>local.set(key,other[i]));
+    // B's acquisition of local progress and A's outgoing payload must agree,
+    // even if the stored fields changed since they were opened.
+    b.run('refreshStoredTourProgress()');
+    const valid=shape==='valid';
+    assert.deepEqual({...b.app.records},valid?{tokyo__car:20}:{});
+    assert.deepEqual({...b.app.clearedRegions},valid?{tokyo:true}:{});
+    assert.deepEqual({...b.app.cityStars},valid?{tokyo:2}:{});
+    await a.login();
+    assert.deepEqual(store.data.records,valid?{seoul__car:30,tokyo__car:20}:{seoul__car:30});
+    assert.deepEqual(store.data.cleared,valid?{seoul:true,tokyo:true}:{seoul:true});
+    assert.deepEqual(store.data.stars,valid?{seoul:3,tokyo:2}:{seoul:3});
+  });
+}
+
+for(const incoming of ['older','equal','newer unfinished','newer finished']) {
+  test('NEW TOUR+ eligibility refreshes in open options on '+incoming,()=>{
+    const d=tourPlusOfferDevice(incoming!=='equal');
+    const finished=incoming!=='newer unfinished';
+    const id={older:99,equal:100,'newer unfinished':101,'newer finished':101}[incoming];
+    d.cloud._merge({newGameAt:id,special:{finalBeaten:finished,endingSeen:finished}});
+    assert.equal(d.run("nodes.optTourPlusBtn.classList.contains('hidden')"),!finished);
+  });
+}
+
+test('NEW TOUR+ stale button cannot reset a newer unfinished tour',()=>{
+  const d=tourPlusOfferDevice(true);
+  d.cloud._merge({newGameAt:101,cleared:{tokyo:true},stars:{tokyo:3}});
+  // A queued click from the previously visible offer must not act on the new tour.
+  d.run("nodes.optTourPlusBtn.click(); if(nodes.confirmCard) nodes.confirmCard.querySelector('[data-c-yes]').click()");
+  assert.equal(d.cloud.newGameAt,101);
+  assert.equal(d.app.clearedRegions.tokyo,true);
+  assert.equal(d.app.cityStars.tokyo,3);
+  assert.equal(d.run("localStorage.getItem('globerun_tourplus')"),undefined);
+  assert.equal(d.run('timers.includes(1200)'),false);
+});
+
+test('NEW TOUR+ confirmation on a finished current tour carries stars exactly once',()=>{
+  const d=tourPlusOfferDevice(true);
+  d.win('tokyo',3);
+  d.run("nodes.optTourPlusBtn.click(); const yes=nodes.confirmCard.querySelector('[data-c-yes]').click; yes(); yes()");
+  assert.ok(d.cloud.newGameAt>100);
+  assert.deepEqual({...d.app.clearedRegions},{});
+  assert.deepEqual({...d.app.cityStars},{'carry-tour':3});
+  assert.equal(d.run("localStorage.getItem('globerun_tourplus')"),'1');
+  assert.equal(d.run('timers.filter(ms=>ms===1200).length'),1);
+});
+
+test('NEW TOUR+ open confirmation cannot reset a newer completed tour',()=>{
+  const d=tourPlusOfferDevice(true);
+  d.run("nodes.optTourPlusBtn.click(); const yes=nodes.confirmCard.querySelector('[data-c-yes]').click");
+  d.cloud._merge({newGameAt:101,cleared:{tokyo:true},special:{finalBeaten:true,endingSeen:true}});
+  d.run('yes()');
+  assert.equal(d.cloud.newGameAt,101);
+  assert.equal(d.app.clearedRegions.tokyo,true);
+  assert.equal(d.run('timers.includes(1200)'),false);
+});
+
+test('a save made before versioning is stamped as version 1 and kept as the backup', () => {
+  const d = saveStoreDevice([['globerun_cleared_v7', '{"a":1}'], ['globerun_lang_v6', 'en'], ['globerun_tab_owner', '{"id":"x"}']]);
+  assert.equal(d.SaveStore.stored, 1);
+  assert.equal(d.m.get('globerun_save_v'), String(d.SaveStore.VERSION));
+  const b = JSON.parse(d.m.get('globerun_save_backup'));
+  assert.deepEqual(Object.keys(b.data), ['globerun_cleared_v7', 'globerun_lang_v6'], 'game data only: not the tab claim, the stamp or the backup');
+  assert.equal(b.data.globerun_cleared_v7, '{"a":1}');
+});
+
+test('a value cut off mid-write is put back from the same tour\'s backup, and only then', () => {
+  const backup = (tour) => JSON.stringify({ v: 1, at: 1, data: Object.assign({ globerun_cleared_v7: '{"a":1}', globerun_parts_v1: '{"p":2}' }, tour ? { globerun_newgame_at: tour } : {}) });
+  let d = saveStoreDevice([['globerun_save_v', '1'], ['globerun_newgame_at', '5'], ['globerun_cleared_v7', '{"a":1,"b'], ['globerun_save_backup', backup('5')]]);
+  assert.equal(d.m.get('globerun_cleared_v7'), '{"a":1}', 'restored');
+  assert.ok(!d.m.has('globerun_parts_v1'), 'a value that is missing (New Game removed it) is not filled in');
+  assert.deepEqual([...d.SaveStore.repaired], ['globerun_cleared_v7']);
+  d = saveStoreDevice([['globerun_save_v', '1'], ['globerun_newgame_at', '9'], ['globerun_cleared_v7', '[1,2'], ['globerun_save_backup', backup('5')]]);
+  assert.ok(!d.m.has('globerun_cleared_v7'), 'a backup from another tour is not used: the broken value is dropped');
+  d = saveStoreDevice([['globerun_save_v', '1'], ['globerun_cleared_v7', '{bad'], ['globerun_lang_v6', 'en']]);
+  assert.ok(!d.m.has('globerun_cleared_v7') && d.m.get('globerun_lang_v6') === 'en', 'no backup: only the broken value goes');
+});
+
+// SaveStore's same-tour backup is the only recovery owner on boot.
+for (const [name, key, current, previous, tour, expected, repair] of [
+  ['empty progress map', 'globerun_cleared_v7', '', '{"seoul":true}', '5', '{"seoul":true}', true],
+  ['whitespace-only records', 'globerun_boss_records_v7', '   ', '{"seoul":12}', '5', '{"seoul":12}', true],
+  ['invalid prefix in star map', 'globerun_stars_v1', 'broken', '{"seoul":3}', '5', '{"seoul":3}', true],
+  ['invalid prefix in story queue', 'globerun_tourstory_v1', 'tr', '[{"city":"seoul"}]', '5', '[{"city":"seoul"}]', true],
+  ['other tour cannot resurrect a map', 'globerun_cleared_v7', '', '{"seoul":true}', '6', undefined, true],
+  ['intentionally removed map', 'globerun_cleared_v7', null, '{"seoul":true}', '5', undefined, false],
+  ['valid newer local map', 'globerun_cleared_v7', '{"tokyo":true}', '{"seoul":true}', '5', '{"tokyo":true}', false],
+  ['plain language setting', 'globerun_lang_v6', 'en', 'ko', '5', 'en', false],
+  ['plain number setting', 'globerun_tourplus', '3', '2', '5', '3', false],
+  // The save schema declares cleared_v7 as JSON, so an empty value is damage even when the backup is
+  // unusable too: it goes, as a broken value with no backup does (it reads as no cities either way).
+  ['declared JSON key with an unusable backup', 'globerun_cleared_v7', '', '{bad', '5', undefined, true],
+]) {
+  test('SaveStore structured backup recovery: ' + name, () => {
+    const entries = [['globerun_save_v','1'], ['globerun_newgame_at',tour],
+      ['globerun_save_backup', JSON.stringify({ v:1, data:{ globerun_newgame_at:'5', [key]:previous } })]];
+    if (current !== null) entries.push([key,current]);
+    const d = saveStoreDevice(entries);
+    assert.equal(d.m.get(key), expected);
+    assert.equal(JSON.parse(d.m.get('globerun_save_backup')).data[key], expected, 'next backup must preserve the repaired value too');
+    assert.equal(d.SaveStore.repaired.includes(key), repair);
+  });
+}
+
+test('a save from a newer version of the game is never changed, and nothing is saved over it', () => {
+  const d = saveStoreDevice([['globerun_save_v', '99'], ['globerun_cleared_v7', '{"a":1']]);
+  assert.equal(d.SaveStore.readOnly, true);
+  assert.equal(d.m.get('globerun_save_v'), '99');
+  assert.equal(d.m.get('globerun_cleared_v7'), '{"a":1', 'not repaired either');
+  assert.ok(!d.m.has('globerun_save_backup'));
+  assert.equal(d.TabLock.canWrite(), false);
+  d.ls.setItem('globerun_cleared_v7', '{}');
+  assert.equal(d.m.get('globerun_cleared_v7'), '{"a":1', 'game-data writes are refused');
+  assert.equal(d.SaveStore.cloudDoc({ v: 100, cleared: {} }), null, 'nor is a newer cloud copy merged');
+  assert.equal(d.SaveStore.newerCloud({ v: 100 }), true);
+});
+
+test('an older save is upgraded one step at a time, in order, then stamped', () => {
+  const steps = [];
+  const d = saveStoreDevice([['globerun_save_v', '1'], ['globerun_x_v1', '{"n":1}']],
+    "SaveStore.VERSION = 3; SaveStore.MIGRATIONS = { 2: (s) => { steps.push(2); s.set('globerun_x_v1', '{\"n\":2}'); }, 3: (s) => { steps.push(3); s.set('globerun_y', s.get('globerun_x_v1')); } }; const steps = []; SaveStore._steps = steps;");
+  assert.deepEqual([...d.SaveStore._steps], [2, 3]);
+  assert.equal(d.m.get('globerun_save_v'), '3');
+  assert.equal(d.m.get('globerun_y'), '{"n":2}');
+  d.SaveStore.CLOUD_MIGRATIONS = { 3: (doc) => Object.assign({}, doc, { up: true }) };
+  assert.equal(d.SaveStore.cloudDoc({ v: 2 }).up, true, 'an older cloud copy is upgraded before it is merged');
+  assert.equal(d.SaveStore.cloudDoc({ v: 3 }).up, undefined);
+});
+
+test('the cloud copy carries the save version; a newer one is not merged and not written over', () => {
+  const cs = src('05h_cloud_save');
+  assert.match(section(cs, '      _payload() {', 'updatedAt:'), /v: SaveStore\.VERSION,/);
+  assert.match(section(cs, '      _merge(d) {', 'if (!d) return;'), /d = SaveStore\.cloudDoc\(d\);/);
+  assert.match(section(cs, '      async _commit(session) {', 'tx.set(ref'), /if \(SaveStore\.newerCloud\(remote\)\) throw new Error\('newer_save'\);/);
+  assert.match(cs, /else \{ SaveStore\.open\(\); TabLock\.captureBootSnapshot\(\); \}/, 'settled before any module reads, and before the boot snapshot');
+});

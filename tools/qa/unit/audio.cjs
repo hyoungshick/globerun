@@ -1,0 +1,659 @@
+// node --test tools/qa/unit/audio.cjs
+// audio tests (game fixture)
+// Paths in this file are relative to tools/qa (QA), as when it lived there.
+const QA = require('node:path').join(__dirname, '..');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { fs, path, vm, root, html, script, game, section, element, setup, collisionFrame, voiceFixture, voiceSettled, voiceBoundary, clipFixture, clipsSettled, clipCity, radioFixture, pendingRadio, pacePatterns, paceRun, resultGarage, openingLobby, newPlayerLobby, coachRide, briefCountdown, bindLocalTourStorage, garageLobby, grandPrixIntro, endingFlowFixture, cityRequestFixture, requestSettled, stageClockFixture, terminalFrame, entryFixture, lockedTabs, ownershipCloud, ownershipClips, runClock, transientHudFixture, hudCases, rouletteFixture, legacyVoiceFixture, trainingFixture, wallFrame, attackResources, duelResources, partsResourceHarness, vaultFixture, facadeFixture, previewFault, passportPreviewFixture, escapeFixture, leapTo, radioCueFixture, cityAttackBoundary, phaseAudioFixture, endingMicrotasks, pendingClipEnding } = require('../lib/game_fixture.cjs');
+
+for(const mode of ['stop pending','newer priority first','newer priority pending','muted','sfx disabled']) {
+  test('HQ decoded voice is not allowed to play when '+mode, async()=>{
+    const d=voiceFixture();
+    assert.equal(d.run('say("one")'),true);
+    let expected=[];
+    if(mode==='stop pending') d.run('HQVoice.stop()');
+    else if(mode==='muted') d.run('SoundStudio.muted=true');
+    else if(mode==='sfx disabled') d.run('SoundStudio.sfxOn=false');
+    else {d.run('say("two")');expected=['new'];}
+    if(mode==='newer priority first') {d.run('resolveVoice(1,"new")');await voiceSettled();}
+    d.run('resolveVoice(0,"old")');await voiceSettled();
+    if(mode==='newer priority pending') {d.run('resolveVoice(1,"new")');await voiceSettled();}
+    assert.deepEqual(Array.from(d.run('played')),expected);
+    if(expected.length) assert.equal(d.run('HQVoice.src.buffer.id'),'new');
+  });
+}
+test('stopping the HQ reservation immediately permits normal radio but not while another voice is busy',async()=>{
+  const d=voiceFixture();
+  d.run('say("one"); HQVoice.stop()');
+  assert.equal(d.run('SoundStudio.voiceBusyUntilMs'),0);
+  assert.equal(d.run('say("two",1)'),true);
+  d.run('resolveVoice(1,"next")');await voiceSettled();
+  assert.deepEqual(Array.from(d.run('played')),['next']);
+  d.run('SoundStudio.voiceBusyUntilMs=9999; HQVoice.stop()');
+  assert.equal(d.run('SoundStudio.voiceBusyUntilMs'),9999);
+  assert.equal(d.run('say("three",1)'),false);
+});
+test('HQ accepts a fresh normal line after the previous one expires',async()=>{
+  const d=voiceFixture();
+  d.run('say("one",1); resolveVoice(0,"first")');await voiceSettled();
+  d.run('now=3000; say("two",1); resolveVoice(1,"second")');await voiceSettled();
+  assert.deepEqual(Array.from(d.run('played')),['first','second']);
+});
+for(const controller of ['story','grandprix']) {
+  for(const transition of ['reopen same scene','next line','cancel then decode','mute then decode','sfx disabled then decode','ordinary playback']) {
+    test(controller+' voice is bound to the active line: '+transition,async()=>{
+      const d=voiceFixture();
+      if(controller==='story') d.run('Story.play("opening",silent)');
+      else d.run('GrandPrix.racers=[{s:1}]; GrandPrix.flyby(silent); GrandPrix._flyVoice(STORY_SCENES.grandprix[0].id)');
+      if(transition==='reopen same scene') {
+        if(controller==='story') d.run('Story.cancel(); Story.play("opening",silent)');
+        else d.run('GrandPrix._endFlyby(); GrandPrix.flyby(silent); GrandPrix._flyVoice(STORY_SCENES.grandprix[0].id)');
+      } else if(transition==='next line') {
+        if(controller==='story') d.run('Story.next()');
+        else d.run('GrandPrix._flyVoice(STORY_SCENES.grandprix[1].id)');
+      } else if(transition==='cancel then decode') {
+        d.run(controller==='story'?'Story.cancel()':'GrandPrix._endFlyby()');
+      } else if(transition==='mute then decode') d.run('SoundStudio.muted=true');
+      else if(transition==='sfx disabled then decode') d.run('SoundStudio.sfxOn=false');
+      const hasNew=transition==='reopen same scene'||transition==='next line';
+      if(hasNew){d.run('resolveVoice(1,"new")');await voiceSettled();}
+      d.run('resolveVoice(0,"old")');await voiceSettled();
+      assert.deepEqual(Array.from(d.run('played')),hasNew?['new']:transition==='ordinary playback'?['old']:[]);
+      if(hasNew) assert.equal(d.run(controller==='story'?'Story._src.buffer.id':'GrandPrix._flySrc.buffer.id'),'new');
+    });
+  }
+}
+for(const [boundary,action] of [
+  ['retry/dive','loadAndDiveIntoCity()'],
+  ['auto flight','StageTransit.begin(GLOBE_CITIES[0],GLOBE_CITIES[1]); StageTransit.buildPromise'],
+  ['local new game','resetProgressForNewGame(123)'],
+  ['new tour plus','startNewTourPlus()'],
+  ['newer cloud tour','CloudSave._merge({newGameAt:123})']
+]) {
+  for(const state of ['pending','playing']) test('scoped HQ audio leaves no old '+state+' clip on '+boundary,async()=>{
+    const d=voiceFixture();voiceBoundary(d);
+    d.run('say("one")');
+    if(state==='playing'){d.run('resolveVoice(0,"old")');await voiceSettled();}
+    await d.run(action);
+    if(state==='pending'){d.run('resolveVoice(0,"old")');await voiceSettled();}
+    assert.deepEqual(Array.from(d.run('played')),state==='playing'?['old']:[]);
+    if(state==='playing')assert.deepEqual(Array.from(d.run('stopped')),['old']);
+    assert.equal(d.run('HQVoice.src'),null);
+    assert.equal(d.run('HQVoice.busyUntil'),0);
+    assert.equal(d.run('SoundStudio.voiceBusyUntilMs'),0);
+    assert.equal(d.run('say("two",1)'),true);
+    d.run('resolveVoice(1,"new")');await voiceSettled();
+    assert.equal(d.run('HQVoice.src.buffer.id'),'new');
+  });
+}
+test('the narrative radio line belongs to the tour and can cross a flight boundary',async()=>{
+  const d=voiceFixture();voiceBoundary(d);
+  d.run('makeVoice("tour_1"); TourStory.onShard(1); TourStory.radio=silent; TourStory._play(1)');
+  await d.run('StageTransit.begin(GLOBE_CITIES[0],GLOBE_CITIES[1]); StageTransit.buildPromise');
+  d.run('resolveVoice(0,"story")');await voiceSettled();
+  assert.deepEqual(Array.from(d.run('played')),['story']);
+  d.run('resetProgressForNewGame(123)');
+  assert.deepEqual(Array.from(d.run('stopped')),['story']);
+});
+for(const controller of ['grandprix','story']) {
+  test(controller+' decode does not survive adoption of a new cloud tour',async()=>{
+    const d=voiceFixture();
+    if(controller==='grandprix')d.run('GrandPrix.racers=[{s:1}]; GrandPrix.flyby(silent); GrandPrix._flyVoice(STORY_SCENES.grandprix[0].id)');
+    else d.run('Story.play("opening",silent)');
+    d.run('CloudSave._merge({newGameAt:123})');
+    // Cloud cleanup of gpIntro is intentionally deferred to the game loop.
+    d.run('resolveVoice(0,"obsolete")');await voiceSettled();
+    assert.deepEqual(Array.from(d.run('played')),[]);
+  });
+}
+test('playing Grand Prix voice is stopped at the cloud tour reset before flyby cleanup',async()=>{
+  const d=voiceFixture();
+  d.run('GrandPrix.racers=[{s:1}]; GrandPrix.flyby(silent); GrandPrix._flyVoice(STORY_SCENES.grandprix[0].id); resolveVoice(0,"gp")');
+  await voiceSettled();
+  d.run('CloudSave._merge({newGameAt:123})');
+  assert.deepEqual(Array.from(d.run('stopped')),['gp']);
+  assert.equal(d.run('GrandPrix._flySrc'),null);
+});
+
+for (const source of ['onGlobe', 'onFlight', 'playNext', 'onShard']) {
+  test('old tab cannot consume or add radio lines after another tab resets: ' + source, () => {
+    const store = new Map(), a = radioFixture(setup(store)), b = radioFixture(setup(store));
+    a.run('TourStory.onShard(5)');
+    b.run('TourStory._next()');
+    if (source !== 'onShard') b.run('TourStory.' + source + '()');
+    a.run('resetProgressForNewGame(123); TourStory.onShard(1)');
+    if (source === 'onShard') b.run('TourStory.onShard(6)');
+    b.run('flushRadio()');
+    assert.equal(b.app.lines.length, 0);
+    const reopened = radioFixture(setup(store));
+    reopened.run('TourStory._next()');
+    assert.deepEqual(pendingRadio(reopened), [1]);
+  });
+}
+
+test('overlapping globe and flight triggers consume only one waiting radio line', () => {
+  const d = radioFixture(setup());
+  d.run('TourStory.onShard(1); TourStory.onShard(2); TourStory.onGlobe(); TourStory.onFlight(); flushRadio()');
+  assert.equal(d.app.lines.length, 1);
+  assert.deepEqual(pendingRadio(d), [2]);
+  d.run('TourStory.playNext(); flushRadio()');
+  assert.equal(d.app.lines.length, 2);
+  assert.deepEqual(pendingRadio(d), []);
+});
+
+test('radio line waits for a story scene to finish, including on the globe', () => {
+  const d = radioFixture(setup());
+  d.run('TourStory.onShard(1); TourStory.onGlobe(); Story.active = true; flushRadio()');
+  assert.equal(d.app.lines.length, 0);
+  assert.deepEqual(pendingRadio(d), [1]);
+  d.run('Story.active = false; TourStory.onGlobe(); flushRadio()');
+  assert.equal(d.app.lines.length, 1);
+});
+
+// A persisted narrative queue must contain only distinct line IDs belonging to
+// the current tour. A malformed entry must not starve or replay valid lines.
+for (const [label, saved] of [
+  ['null head', [null, 1, 2]],
+  ['zero/false/empty heads', [0, false, '', 1, 2]],
+  ['unknown IDs and objects', [99, {}, 1, 2]],
+  ['inherited property names', ['constructor', '__proto__', 1, 2]],
+  ['numeric-string ID and duplicates', ['1', 1, 2, 2]],
+  ['valid uncorrupted FIFO', [1, 2]]
+]) {
+  test('radio queue preserves valid lines across tabs and reload: ' + label, () => {
+    const store = new Map([['globerun_tourstory_v1', JSON.stringify(saved)]]);
+    const a = radioFixture(setup(store)), b = radioFixture(setup(store));
+    const first = a.run('TourStory.LINES[1][1]'), second = a.run('TourStory.LINES[2][1]');
+    a.run('TourStory.onGlobe(); flushRadio()');
+    b.run('TourStory.onFlight(); flushRadio()');
+    assert.deepEqual([...a.app.lines], [first]);
+    assert.deepEqual([...b.app.lines], [second]);
+    const reopened = radioFixture(setup(store));
+    reopened.run('TourStory.playNext(); flushRadio()');
+    assert.deepEqual([...reopened.app.lines], []);
+    assert.equal(reopened.run('TourStory._next()'), 0);
+  });
+}
+
+test('malformed persisted radio JSON after a successful read does not replay stale cached lines', () => {
+  const store = new Map(), a = radioFixture(setup(store)), b = radioFixture(setup(store));
+  a.run('TourStory.onShard(1); TourStory._next()');
+  b.run('TourStory.onGlobe(); flushRadio()');
+  assert.equal(b.app.lines.length, 1);
+  store.set('globerun_tourstory_v1', '[broken');
+  a.run('TourStory.onGlobe(); flushRadio()');
+  assert.equal(a.app.lines.length, 0);
+  a.run('TourStory.onShard(2); TourStory.onGlobe(); flushRadio()');
+  assert.deepEqual([...a.app.lines], [a.run('TourStory.LINES[2][1]')]);
+});
+
+test('a temporarily unreadable radio queue keeps its valid in-memory lines', () => {
+  const d = radioFixture(setup());
+  d.run(`
+    TourStory.onShard(1);
+    const originalGet = localStorage.getItem;
+    localStorage.getItem = k => {
+      if (k === TourStory.KEY) throw new Error('storage unavailable');
+      return originalGet(k);
+    };
+    TourStory.onGlobe(); flushRadio();
+    localStorage.getItem = originalGet;
+  `);
+  assert.deepEqual([...d.app.lines], [d.run('TourStory.LINES[1][1]')]);
+  assert.equal(d.run('TourStory._next()'), 0);
+});
+
+
+test('return-to-globe timer from previous tour does not schedule a new-tour radio delivery', () => {
+  const d = radioFixture(setup());
+  d.run(`
+    FinalDuel.cleanup = CityEvents.reset = StageFlow.abort = TrainingRun.abort = TimeUpFX.cancel =
+      ItemRoulette.reset = MountPick.cancel = BonusRunner.abort = WaterSplashFX.clear =
+      WaterAlert.reset = AutoAdvance.cancel = HQVoice.stop = renderCityChips =
+      syncRandomTourLockUI = refreshLobbyBestLabel = silent;
+    globeGroup = {}; cityWorldGroup = {}; playerRoot = {}; skyMesh = {}; scene = {};
+    app.activeCity = GLOBE_CITIES[0];
+    TourStory.onShard(5);
+    returnToEarthGlobe();
+    resetProgressForNewGame(123); TourStory.onShard(1);
+    flushRadio(); flushRadio();
+  `);
+  assert.equal(d.app.lines.length, 0);
+  d.run('TourStory._next()');
+  assert.deepEqual(pendingRadio(d), [1]);
+});
+
+// These local metadata caches are optional. A valid JSON value of the wrong
+// type must not throw in the active chase or silently lose the next write.
+for (const [label, raw] of [
+  ['null','null'], ['number','17'], ['boolean','true'], ['string','"old"'], ['array','[]'], ['invalid JSON','{'],
+]) {
+  test('local metadata recovery: hint map from ' + label, () => {
+    const store = new Map([['globerun_hints',raw]]), d = setup(store);
+    d.run('app.mode="driving"; app.phase="chase"; app.superDashTimer=0; app.boostGauge=12; HQVoice.say=silent; world.boss={x:app.px,z:app.pz}; FirstRun.hints(); PhysicsArena.activateDashSurge()');
+    const hints = JSON.parse(store.get('globerun_hints'));
+    assert.equal(hints.ram,1);
+    assert.equal(hints.lowgauge,1);
+    assert.ok(!Array.isArray(hints));
+    const reopened=setup(store);
+    assert.ok(reopened.run("FirstRun._seen('ram') && FirstRun._seen('lowgauge')"));
+    reopened.run("FirstRun.callout=()=>{app.hintCalls=(app.hintCalls||0)+1}; app.mode='driving'; FirstRun.dashTooLow()");
+    assert.equal(reopened.app.hintCalls||0,0);
+  });
+  test('local metadata recovery: pace book from ' + label, () => {
+    const store = new Map([['globerun_pace_v1',raw]]), d = setup(store);
+    const key=paceRun(d,0,'car','normal');
+    d.run('PaceBook.onWin(true)');
+    const saved=JSON.parse(store.get('globerun_pace_v1'));
+    assert.deepEqual(saved[key].hp,[1000,800,600,0]);
+    assert.ok(!Array.isArray(saved));
+    const reopened=setup(store);
+    paceRun(reopened,0,'car','normal');
+    assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')),[1000,800,600,0]);
+  });
+}
+test('local metadata recovery: malformed individual pace curves do not poison the HUD or valid siblings', () => {
+  const store=new Map(), d=setup(store);
+  const bad=paceRun(d,0,'car','normal'), good=paceRun(d,1,'bike','hard');
+  const raw = {[bad]:{hp:[1000,'bad',0],at:2},[good]:{hp:[1000,800,0],at:3}, broken:null};
+  store.set('globerun_pace_v1',JSON.stringify(raw));
+  paceRun(d,0,'car','normal');
+  assert.equal(d.run('PaceBook.ref'),null);
+  d.run('PaceBook.onWin(true)');
+  const saved=JSON.parse(store.get('globerun_pace_v1'));
+  assert.deepEqual(saved[good],raw[good]);
+  assert.deepEqual(saved[bad].hp,[1000,800,600,0]);
+  assert.equal(saved.broken,undefined);
+});
+test('local metadata recovery: pruning a full pace book skips malformed entries', () => {
+  const store=new Map(), d=setup(store);
+  const key=paceRun(d,0,'car','normal');
+  const raw=Object.fromEntries(Array.from({length:141},(_,i)=>['legacy-'+i,{hp:[1000,500,0],at:i}]));
+  raw.bad=null;
+  store.set('globerun_pace_v1',JSON.stringify(raw));
+  d.run('PaceBook.onWin(true)');
+  const saved=JSON.parse(store.get('globerun_pace_v1'));
+  assert.equal(Object.keys(saved).length,140);
+  assert.deepEqual(saved[key].hp,[1000,800,600,0]);
+  assert.equal(saved.bad,undefined);
+});
+
+test('the training ground drills the left roll and then the right roll', () => {
+  const d = setup();
+  d.run(`HQVoice.say = silent; TrainingRun._render = silent; TrainingRun._ok = function () { this.okT = 1.5; app.okCount = (app.okCount || 0) + 1; };
+    TrainingRun.active = true; TrainingRun.okT = 0; TrainingRun.STEPS = TrainingRun.ALL_STEPS.filter(k => k !== 'gas');
+    TrainingRun.step = TrainingRun.STEPS.indexOf('dodgeL'); app.okCount = 0`);
+  d.run("TrainingRun.notify('dodge', 'right')");
+  assert.equal(d.app.okCount, 0, 'the right roll does not pass the left drill');
+  d.run("TrainingRun.notify('dodge', 'left')");
+  assert.equal(d.app.okCount, 1);
+  d.run("TrainingRun.okT = 0; TrainingRun.step = TrainingRun.STEPS.indexOf('dodgeR'); TrainingRun.notify('dodge', 'left')");
+  assert.equal(d.app.okCount, 1, 'the left roll does not pass the right drill');
+  d.run("TrainingRun.notify('dodge', 'right')");
+  assert.equal(d.app.okCount, 2);
+  assert.equal(d.run("TrainingRun.STEPS.slice(-2).join(',')"), 'dodgeL,dodgeR');
+});
+test('training completion does not continue the driving frame behind its paused panel', () => {
+  const d=terminalFrame();
+  d.run(`
+    CoachTutorial.update=LiveAtmosphere.update=StageFlow.update=BonusRunner.update=FinalBossDirector.update=ChaseCallouts.update=silent;
+    TrainingRun._clearProps=TrainingRun._sideArrow=HQVoice.say=silent;
+    TrainingRun.update=()=>TrainingRun.finish();
+    controllerBoundary();
+  `);
+  assert.ok(d.app.paused); assert.ok(!d.app.controllerReached);
+  assert.ok(!d.get('trainingDone').classList.contains('hidden'));
+});
+
+for(const handover of [false,true]) {
+  test('clip pruning only writes while its owner is current: '+handover,async()=>{
+    const {a,local}=ownershipClips();
+    a.app.cursorTour=a.run('currentTourId()');
+    const task=a.run('clipSave()');await voiceSettled();
+    a.app.clipRequest();await voiceSettled();
+    assert.equal(a.app.clipWrites,1);
+    assert.equal(a.app.clipTransactions,2);
+    if(handover){const b=setup(local);b.run('TabLock.start()');}
+    a.app.clipRequest();await task;
+    assert.equal(a.app.clipDeletes,handover?0:1);
+  });
+}
+for(const [boundary,action] of [
+  ['retry/dive','loadAndDiveIntoCity()'],
+  ['auto flight','StageTransit.begin(GLOBE_CITIES[0],GLOBE_CITIES[1]); StageTransit.buildPromise'],
+  ['local new game','resetProgressForNewGame(123)'],
+  ['new tour plus','startNewTourPlus()'],
+  ['newer cloud tour','abandonStaleRun=silent; CloudSave._merge({newGameAt:123})']
+]) for(const key of ['male','female','intro']) test('legacy '+key+' voice releases ownership on '+boundary,async()=>{
+  const d=legacyVoiceFixture();
+  assert.equal(d.run(`legacy("${key}",${key!=='intro'})`),true);
+  assert.equal(d.run(`SoundStudio.voicePlayers.${key}.paused`),false);
+  await d.run(action);
+  assert.equal(d.run(`SoundStudio.voicePlayers.${key}.paused`),true);
+  assert.equal(d.run('SoundStudio.voiceBusyUntilMs'),0);
+  if(key!=='intro')assert.equal(d.get('liveCommentaryBar').classList.contains('hidden'),true);
+  assert.equal(d.run('SoundStudio.audioEl.volume'),0.2);
+  assert.equal(d.run('say("two",1)'),true);
+});
+test('an interrupted legacy line cannot unduck a newer legacy line early',()=>{
+  const d=legacyVoiceFixture();
+  d.run('legacy("male"); advanceResourceClock(1000); legacy("female"); advanceResourceClock(2200)');
+  assert.equal(d.run('SoundStudio.audioEl.volume'),0.085);
+  d.run('advanceResourceClock(1000)');
+  assert.equal(d.run('SoundStudio.audioEl.volume'),0.2);
+});
+for(const scope of ['run','tour']) test('HQ '+scope+' caption has the same lifetime as its audio, including muted playback',()=>{
+  for(const muted of [false,true]) {
+    const d=legacyVoiceFixture();
+    d.run(`SoundStudio.muted=${muted}; HQVoice.say("one",{prio:2,scope:"${scope}",cd:0})`);
+    assert.equal(d.get('liveCommentaryBar').classList.contains('hidden'),false);
+    d.run('TourScope.newRun()');
+    assert.equal(d.get('liveCommentaryBar').classList.contains('hidden'),scope==='run');
+    d.run('TourScope.newTour()');
+    assert.equal(d.get('liveCommentaryBar').classList.contains('hidden'),true);
+  }
+});
+test('legacy commentary cannot restore combat music during the final duel blizzard',()=>{
+  for(const lineBeforeBlizzard of [false,true]) {
+    const d=legacyVoiceFixture();
+    d.run(`
+      Object.assign(SoundStudio,{${section('      _ensureBgmPlaying() {','      _showCommentarySubtitle(')}});
+      SoundStudio.audioEl.paused=false;
+      RenderFX.liveScene=()=>scene; FinalDuel._wind=silent;
+    `);
+    if(lineBeforeBlizzard)d.run('legacy("male")');
+    d.run('FinalDuel._atmosphere(true)');
+    if(!lineBeforeBlizzard)d.run('legacy("female")');
+    assert.equal(d.run('SoundStudio.audioEl.volume'),0);
+    d.run('advanceResourceClock(3500)');
+    assert.equal(d.run('SoundStudio.audioEl.volume'),0);
+    d.run('FinalDuel._atmosphere(false)');
+    assert.equal(d.run('SoundStudio.audioEl.volume'),0.2);
+  }
+});
+for (const boundary of ['newRun','newTour','takeover','same scope']) {
+  for (const state of ['pending','playing']) {
+    test('story voice '+state+' on '+boundary,async()=>{
+      const d=voiceFixture(); runClock(d);
+      if(boundary==='takeover') d.run('TabLock.start()');
+      d.run('Story.play("rings",silent)');
+      if(state==='playing'){d.run('resolveVoice(0,"old")');await voiceSettled();}
+      if(boundary==='takeover') {
+        // Simulate a newer claim without delivering the storage event first.
+        d.run('TabLock._raw.set(TabLock.KEY,JSON.stringify({id:"new-owner"}))');
+      } else if(boundary!=='same scope') d.run('TourScope.'+boundary+'()');
+      if(state==='pending'){d.run('resolveVoice(0,"old")');await voiceSettled();}
+      if(boundary==='takeover' && state==='playing') {
+        d.run('advanceResourceClock(2300)');
+        assert.equal(d.run('TabLock.inactive'),true);
+        assert.equal(d.run('Story.idx'),0);
+      }
+      if(state==='pending') assert.deepEqual(Array.from(d.run('played')),boundary==='same scope'?['old']:[]);
+      else if(boundary!=='same scope' && boundary!=='takeover') assert.deepEqual(Array.from(d.run('stopped')),['old']);
+    });
+  }
+}
+
+test('music dips are held together: a short hit dip never lets the music up under a voice line', () => {
+  const code = fs.readFileSync(path.resolve(QA, '../../src/02_wasm_and_audio.js'), 'utf8');
+  const a = code.indexOf('      duckMusic(depth, holdSec) {'), b = code.indexOf('      _makeNoiseBuffers() {');
+  // a gain param that records its schedule and can be read back at any time
+  const param = { ev: [], cancelAndHoldAtTime(t) { this.ev = this.ev.filter((e) => e.t < t); }, setTargetAtTime(v, t) { this.ev.push({ v, t }); },
+    at(t) { let v = 1; for (const e of this.ev) if (e.t <= t + 1e-9) v = e.v; return v; } };
+  const S = vm.runInNewContext(`({ ctx: { currentTime: 0 }, musicDuck: { gain: null }, ${code.slice(a, b)} })`, {});
+  S.musicDuck.gain = param;
+  S.duckMusic(0.55, 3);            // a voice line, 3 s
+  S.ctx.currentTime = 1; S.duckMusic(0.3, 0.2);   // a hit 1 s in, 0.2 s
+  assert.ok(Math.abs(param.at(1.1) - 0.45) < 1e-9, 'the hit does not lift the voice dip');
+  assert.ok(Math.abs(param.at(2) - 0.45) < 1e-9, 'still under the voice after the hit dip ends');
+  assert.equal(param.at(3.1), 1, 'full volume after the voice line');
+  S.ctx.currentTime = 4; S.duckMusic(0.2, 1); S.ctx.currentTime = 4.2; S.duckMusic(0.7, 0.3);
+  assert.ok(Math.abs(param.at(4.3) - 0.3) < 1e-9, 'a deeper short dip goes deeper');
+  assert.ok(Math.abs(param.at(4.6) - 0.8) < 1e-9, 'then back to the longer, lighter dip');
+  S._releaseDucks();
+  assert.equal(param.at(5), 1, 'a run boundary ends every dip');
+});
+
+test('the same sound started many times at once is capped; spread over time it is not', () => {
+  const code = fs.readFileSync(path.resolve(QA, '../../src/02b_sfx_bank.js'), 'utf8');
+  const a = code.indexOf('      STACK: 3,'), b = code.indexOf('      play(name, opts) {');
+  const B = vm.runInNewContext(`({ ${code.slice(a, b)} })`, {});
+  const burst = [0, 0.001, 0.002, 0.003, 0.004].map((t) => B._stackOk('hit', t));
+  assert.deepEqual(burst, [true, true, true, false, false]);
+  assert.equal(B._stackOk('other', 0.004), true, 'per sound');
+  const seq = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((t) => B._stackOk('hit', t));
+  assert.ok(seq.every(Boolean), 'a sequence plays in full');
+  assert.match(code, /if \(!this\._stackOk\(name, t\)\) return null;/);
+});
+
+test('the podium silences the race and plays its own music, then the city track comes back', () => {
+  const played = [];
+  const media = (name) => ({ name, paused: true, ended: false, volume: 0, src: '', listeners: {},
+    play() { this.paused = false; played.push(this.name + ':' + this.src); return Promise.resolve(); },
+    pause() { this.paused = true; }, addEventListener(t, f) { this.listeners[t] = f; } });
+  const ctx = vm.createContext({ Audio: function () { return media('podium'); }, TourScope: {cancel(){}}, document: {getElementById: () => null} });
+  vm.runInContext(`globalThis.S = { bgmMode:'combat', muted:false, bgmOn:true, silenceBgm:false, voicePlayers:{}, _musicFile:(n)=>n,
+    _releaseLegacyDuck(){}, _releaseDucks(){}, ${section('switchBgmMode(mode) {', '_showCommentarySubtitle(')}
+    ${section('stopRunVoice(all = false) {', '_releaseLegacyDuck() {')} };`, ctx);
+  const S = ctx.S; S.audioEl = media('city'); S.endingAudioEl = media('ending'); S.audioEl.paused = false;
+  S.playPodiumTheme(true);
+  assert.equal(S.audioEl.paused, true, 'the race track pauses');
+  assert.equal(S._podiumEl.paused, false);
+  assert.match(S._podiumEl.src, /podium_win\.mp3$/);
+  S._podiumEl.ended = true; S._podiumEl.paused = true; S._podiumEl.listeners.ended();
+  assert.equal(S.bgmMode, 'combat'); assert.equal(S.audioEl.paused, false, 'the city track resumes');
+  S.playPodiumTheme(false);
+  assert.match(S._podiumEl.src, /podium\.mp3$/);
+  S.stopRunVoice(false);   // a run boundary (retry, next flight) ends it
+  assert.equal(S.bgmMode, 'combat'); assert.equal(S._podiumEl.paused, true);
+  // The ceremony starts the music, and the podium frame turns the engine and road loops off.
+  assert.match(section('ceremony(done) {', 'updateCeremony(dt) {'), /SoundStudio\.playPodiumTheme\(place === 1\)/);
+  const calls = [];
+  const fctx = vm.createContext({ app: {mode:'gpPodium', mountId:'car'}, rawDt: 0.05,
+    SoundStudio: {updateFrame: (...a) => calls.push(a)}, GrandPrix: {updateCeremony(){}}, FXPool: {update(){}},
+    renderSpeedStreaksAndPopups(){}, presentFrame(){} });
+  vm.runInContext(`(function () { ${section("if (app.mode === 'gpPodium') {", "if (app.mode === 'bridgeFallCam') {")} })()`, fctx);
+  assert.equal(calls.length, 1); assert.equal(calls[0][5], false, 'driving audio is off under the ceremony');
+});
+
+// Reaching a bonus stage's goal ends it with confetti, the result's words and the fanfare, then
+// the result card; a run below the goal goes straight to the card. The show ends with the run.
+for (const reached of [true, false]) test('bonus goal '+(reached?'reached celebrates before the result':'missed goes straight to the result'),()=>{
+  const d=setup();
+  const out=d.run(`
+    const shown=[], music=[];
+    var started=null;
+    Celebration.start=(o)=>{ started=o; };
+    SoundStudio.playPodiumTheme=(w)=>music.push(w);
+    showResultPoster=(...a)=>shown.push(a[1]);
+    AutoAdvance.start=silent; Story.playOnce=(k,fn)=>fn();
+    app.mode='driving'; app.activeCity=SpecialStages.BONUSES[0].city; app.runTour=currentTourId();
+    RunEnd.settle=()=>true; RunEnd.is=()=>false;
+    BonusRunner.active=RingRush; BonusRunner.phase='run'; RingRush.cleanup=silent;
+    RingRush.total=40; RingRush.goal=12; RingRush.got=${reached?14:5};
+    BonusRunner.finish(true);
+    const before=shown.length;
+    if (started && started.then) started.then();
+    ({before, after: shown.length, stamp: shown[0], title: started && started.title, music})
+  `);
+  if (reached) {
+    assert.equal(out.before,0,'the result card waits for the celebration');
+    assert.equal(out.after,1);
+    assert.equal(out.title,out.stamp,'the banner shows the result words');
+    assert.deepEqual([...out.music],[true]);
+  } else {
+    assert.equal(out.before,1); assert.equal(out.title,null); assert.deepEqual([...out.music],[]);
+  }
+});
+
+test('story subtitles name a speaking character but give narration no name tag', () => {
+  const d = setup();
+  const out = d.run(`(() => {
+    HQVoice.manifest = {};
+    const scene = Object.keys(STORY_SCENES).find(k => STORY_SCENES[k].some(p => p.sp === 'narrator') && STORY_SCENES[k].some(p => p.sp === 'echo'));
+    const list = STORY_SCENES[scene], el = document.createElement('div'), byId = document.getElementById;
+    document.getElementById = id => id === 'storyPlayer' ? el : byId(id);
+    const who = el.querySelector('.sp-who');
+    Story.play(scene, () => {});
+    const look = sp => { Story.idx = list.findIndex(p => p.sp === sp); Story._show(); return { text: who.textContent, hidden: !!who.hidden }; };
+    app.lang = 'ko'; const koNarr = look('narrator'), koEcho = look('echo');
+    app.lang = 'en'; const enNarr = look('narrator'), enEcho = look('echo');
+    TourScope.newRun();
+    return { koNarr, koEcho, enNarr, enEcho };
+  })()`);
+  assert.deepEqual({...out.koNarr}, { text: '', hidden: true });
+  assert.deepEqual({...out.enNarr}, { text: '', hidden: true });
+  assert.deepEqual({...out.koEcho}, { text: '에코', hidden: false });
+  assert.deepEqual({...out.enEcho}, { text: 'ECHO', hidden: false });
+});
+for(const boundary of ['newRun','newTour','cloud','takeover','stop','priority']) {
+  for(const progress of ['during speech','after speech']) {
+    test('HQ radio cue ownership: '+boundary+' / '+progress,async()=>{
+      const d=radioCueFixture();
+      d.run('say("one"); resolveVoice(0,"old")'); await voiceSettled();
+      d.run('var oldCues=cues(); var oldSpeech=HQVoice.src');
+      assert.equal(d.run('oldCues.length'),4);
+      // The two starting cues have already ended. The tail remains scheduled.
+      d.run('oldCues.slice(0,2).forEach(n=>{if(n.onended)n.onended()})');
+      if(progress==='after speech') d.run('oldSpeech.onended()');
+      if(boundary==='newRun'||boundary==='newTour') d.run('TourScope.'+boundary+'()');
+      else if(boundary==='cloud') d.run('CloudSave._merge({newGameAt:123})');
+      else if(boundary==='takeover') d.run('TabLock.deactivate()');
+      else if(boundary==='stop') d.run('HQVoice.stop()');
+      else {d.run('say("two");resolveVoice(1,"new")'); await voiceSettled();}
+      assert.equal(d.run('cancelled(oldCues.slice(2))'),2,'both scheduled tail sounds must be cancelled');
+      assert.equal(d.run('cancelled(oldCues.slice(0,2))'),0,'already ended cues are not stopped twice');
+      if(boundary==='priority') {
+        assert.equal(d.run('cancelled(cues().slice(4))'),0,'do not cancel the new line');
+      }
+    });
+  }
+}
+test('tour radio cues cross a run boundary, but not a tour boundary',async()=>{
+  const d=radioCueFixture();
+  d.run('HQVoice.say("one",{prio:2,scope:"tour",cd:0,noSub:true}); resolveVoice(0,"radio")');
+  await voiceSettled();
+  d.run('var radio=cues();TourScope.newRun()');
+  assert.equal(d.run('cancelled(radio)'),0);
+  d.run('TourScope.newTour()');
+  assert.equal(d.run('cancelled(radio)'),4);
+});
+
+for (const controller of ['FreezeCine','ThawCine']) for (const end of ['finish','cancel']) {
+  test('cinematic scheduled sounds stop with '+controller+' '+end+' without stopping other work',()=>{
+    const d=phaseAudioFixture();
+    d.run(`
+      var cine=${controller}; cine.active=true; cine.done=()=>continuation++;
+      cine._sound();
+      var pending=phaseSources.filter(futureSample);
+      var other=SfxBank.play('test',{delay:9});
+      SfxBank.ctx.currentTime=10.1;
+      cine.${end}();
+      cine.${end}();
+    `);
+    assert.ok(d.run('pending.length>0'));
+    assert.equal(d.run('pending.every(s=>s.stops.length===1 && s.stops[0]<=SfxBank.ctx.currentTime)'),true);
+    assert.equal(d.run('other.stops.length'),0,'unrelated scheduled audio keeps its lifetime');
+    assert.equal(d.run('continuation'),end==='finish'?1:0);
+    d.run('TourScope.newRun()');
+    assert.equal(d.run('other.stops.length'),1);
+    assert.equal(d.run('pending.every(s=>s.stops.length===1)'),true,'the later run boundary cannot release the same source twice');
+  });
+}
+for(const [label,action] of [
+  ['interrupted attack','FinalDuel._cancelAttack()'],
+  ['hazards cleared','FinalDuel._clearHazards()'],
+  ['cleanup','FinalDuel.cleanup()'],
+  ['retry/new run','TourScope.newRun()'],
+  ['new tour','TourScope.newTour()'],
+  ['replacement warning','FinalDuel._chargeUp(FinalDuel.BEAM.warn)']
+]) test('beam warning belongs to the active attack: '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`
+    FinalDuel._chargeUp(FinalDuel.BEAM.warn);
+    var warning=phaseSources.filter(s=>s.kind==='osc');
+    var other=SfxBank.play('test',{delay:9});
+    SfxBank.ctx.currentTime=10.2;
+    ${action};
+  `);
+  assert.equal(d.run('warning.length'),2);
+  assert.equal(d.run('warning.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true,
+    'the canceled warning must not whine after its attack has gone');
+  const global=label==='retry/new run'||label==='new tour';
+  assert.equal(d.run('other.stops.length'),global?1:0);
+  if(label==='replacement warning') {
+    assert.equal(d.run('phaseSources.filter(s=>s.kind==="osc"&&!warning.includes(s)).length'),2);
+    assert.equal(d.run('phaseSources.filter(s=>s.kind==="osc"&&!warning.includes(s)).every(s=>s.stops.length===1)'),true);
+  }
+  d.run('FinalDuel._cancelAttack(); TourScope.newRun()');
+  assert.equal(d.run('warning.every(s=>s.stops.length===2)'),true);
+});
+
+test('a naturally ended beam warning is not stopped again by run cleanup',()=>{
+  const d=phaseAudioFixture();
+  d.run(`FinalDuel._chargeUp(FinalDuel.BEAM.warn); var warning=phaseSources.slice();
+    warning.forEach(s=>s.onended?.()); SfxBank.ctx.currentTime=12; TourScope.newRun();`);
+  assert.equal(d.run('warning.every(s=>s.stops.length===1)'),true);
+});
+
+// Run-owned warnings must not survive the warning/chase phase. SfxBank's
+// existing owner-aware scheduler is the central release mechanism, including
+// synthesized audio (which is independent of TourScope's JS timers).
+for (const [label, action] of [
+  ['early rampage','StageFlow.startRampage()'],
+  ['aborted flow','StageFlow.abort()'],
+  ['new run','TourScope.newRun()'],
+  ['new tour','TourScope.newTour()'],
+  ['replacement','StageFlow._siren()']
+]) test('city siren follows its warning phase: '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`
+    StageFlow.boss=null; StageFlow.placed=true;
+    enterBossIntroCutscene=silent;
+    StageFlow._siren();
+    var siren=phaseSources[0], other=SfxBank.play('test',{delay:9});
+    SfxBank.ctx.currentTime=10.2;
+    ${action};
+  `);
+  assert.equal(d.run('siren.stops.length'),2);
+  assert.equal(d.run('siren.stops[1]<=SfxBank.ctx.currentTime'),true);
+  const global=label==='new run'||label==='new tour';
+  assert.equal(d.run('other.stops.length'),global?1:0);
+  if(label==='replacement') assert.equal(d.run('phaseSources.at(-1).stops.length'),1);
+  d.run('StageFlow.abort(); TourScope.newRun()');
+  assert.equal(d.run('siren.stops.length'),2);
+});
+
+for(const [label, change] of [
+  ['pause','app.paused=true'],
+  ['result','app.mode="stageClear"'],
+  ['retry','app.mode="diving"'],
+  ['globe','app.mode="globe"'],
+  ['city drive','app.cityDrive=true; app.phase="cruise"'],
+  ['countdown','app.phase="countdown"']
+]) test('chase heartbeat does not play or schedule new beats during '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`
+    app.mode='driving'; app.phase='chase'; app.paused=false; app.timeLeft=2;
+    TensionFX.level=1; TensionFX.beatClock=.99;
+    TensionFX.update(.016);
+    var beat=phaseSources.slice();
+    SfxBank.ctx.currentTime=10.05;
+    var other=SfxBank.play('test',{delay:9});
+    TensionFX.beatClock=.99;
+    ${change};
+    TensionFX.update(.016);
+  `);
+  assert.equal(d.run('beat.length'),2,'active chase still generates both pulses');
+  assert.equal(d.run('beat.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true);
+  assert.equal(d.run('phaseSources.length'),3,'no new heartbeat during visual decay');
+  assert.equal(d.run('other.stops.length'),0);
+});
+
+for(const [label,action] of [['reset','TensionFX.reset()'],['run','TourScope.newRun()'],['tour','TourScope.newTour()']])
+test('chase heartbeat releases its scheduled pulses on '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`TensionFX._heartbeat(.9); var beat=phaseSources.slice(); SfxBank.ctx.currentTime=10.05; ${action}`);
+  assert.equal(d.run('beat.length'),2);
+  assert.equal(d.run('beat.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true);
+});

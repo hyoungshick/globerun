@@ -1,0 +1,199 @@
+// node --test tools/qa/unit/world_camera.cjs
+// world camera tests (game fixture)
+// Paths in this file are relative to tools/qa (QA), as when it lived there.
+const QA = require('node:path').join(__dirname, '..');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { fs, path, vm, root, html, script, game, section, element, setup, collisionFrame, voiceFixture, voiceSettled, voiceBoundary, clipFixture, clipsSettled, clipCity, radioFixture, pendingRadio, pacePatterns, paceRun, resultGarage, openingLobby, newPlayerLobby, coachRide, briefCountdown, bindLocalTourStorage, garageLobby, grandPrixIntro, endingFlowFixture, cityRequestFixture, requestSettled, stageClockFixture, terminalFrame, entryFixture, lockedTabs, ownershipCloud, ownershipClips, runClock, transientHudFixture, hudCases, rouletteFixture, legacyVoiceFixture, trainingFixture, wallFrame, attackResources, duelResources, partsResourceHarness, vaultFixture, facadeFixture, previewFault, passportPreviewFixture, escapeFixture, leapTo, radioCueFixture, cityAttackBoundary, phaseAudioFixture, endingMicrotasks, pendingClipEnding } = require('../lib/game_fixture.cjs');
+
+test('first-run last stand is a rescue, not a terminal collision',()=>{
+  const d=collisionFrame('hurdle',true,1000,
+    'FirstRun.standOk=()=>true; FirstRun._lastStandUsed=false; FirstRun.callout=silent; FirstRun.tryLastStand=()=>{app.hearts=1;app.invulnTimer=2.5;return true;};');
+  assert.equal(d.app.mode,'driving'); assert.equal(d.app.hearts,1);
+  assert.equal(d.app.boxSpins,1); assert.ok(d.app.collisionTail);
+});
+for (const lethal of [true,false]) {
+  test('hippo landing runs collision physics only if the boss survives: '+lethal, () => {
+    const d=terminalFrame();
+    d.run(`
+      app.mountId='hippo'; app.py=.05; PhysicsArena.grounded=false;
+      PhysicsArena.vy=-10; PhysicsArena.hippoSlamArmed=true;
+      world.boss.hp=${lethal?10:100};
+      PhysicsArena.stepPhysics=()=>{app.physicsSteps=(app.physicsSteps||0)+1;};
+      landingBoundary();
+    `);
+    assert.equal(d.app.mode,lethal?'finalTakedownCam':'driving');
+    assert.equal(d.app.physicsSteps||0,lethal?0:1);
+    assert.equal(d.run('Journey.load().mounts.hippo||0'),lethal?1:0);
+  });
+}
+for (const lethal of [true,false]) {
+  test('grind collision path only continues if the boss survives: '+lethal, () => {
+    const d=terminalFrame();
+    d.run(`
+      app.autoGas=true; world.boss.hp=${lethal?1:100};
+      PhysicsArena.grind={t:1,ticks:0,next:0};
+      SparkFX.burst=FeelFX.damageNumber=ImpactFeel.tick=SfxBank.play=silent;
+      function grindBoundary() {
+        const dt=.05,pRad=MOUNTS.car.radius;
+        ${section('this.updateGrind(dt, pRad);','if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0')}
+        app.grindContinued=true;
+      }
+      grindBoundary.call(PhysicsArena);
+    `);
+    assert.equal(d.app.mode,lethal?'finalTakedownCam':'driving');
+    assert.equal(!!d.app.grindContinued,!lethal);
+  });
+}
+
+test('a landmark blocks with the walls it shows and keeps its openings open', () => {
+  const THREE = require(path.join(root, 'vendor/three.min.js'));
+  const ctx = vm.createContext({THREE});
+  vm.runInContext(section('function landmarkWallBoxes(', 'function buildCityLandmarkAttractions('), ctx);
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial();
+  const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); };
+  box(3, 10, 6, -6, 5, 0); box(3, 10, 6, 6, 5, 0);   // two pillars with a 9 m opening between them
+  box(15, 2, 6, 0, 9, 0);                            // the lintel, high above a car
+  box(0.3, 4, 0.3, 0, 2, 12);                        // a lone pole
+  g.position.set(100, 0, 50); g.rotation.y = 0.5; g.updateMatrixWorld(true);
+  const boxes = ctx.landmarkWallBoxes(g);
+  assert.ok(boxes && boxes.length);
+  assert.equal(g.rotation.y, 0.5);
+  const hit = (lx, lz) => {
+    const cs = Math.cos(0.5), sn = Math.sin(0.5), x = 100 + lx * cs + lz * sn, z = 50 - lx * sn + lz * cs;
+    return boxes.some((b) => {
+      const dx = x - b.cx, dz = z - b.cz, tx = dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw), tz = dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw);
+      return Math.abs(tx) <= b.lw && Math.abs(tz) <= b.ld;
+    });
+  };
+  assert.ok(hit(-6, 0) && hit(6, 0) && hit(-6, 2.5) && hit(6, -2.5), 'both pillars are solid');
+  assert.ok(!hit(0, 0) && !hit(-2.5, 0) && !hit(2.5, 1), 'the opening between them stays open');
+  assert.ok(!hit(0, 12), 'a lone pole is not a wall');
+});
+
+test('the chase camera stops in front of a building between it and the car', () => {
+  const boot = fs.readFileSync(path.resolve(QA, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const code = boot.slice(boot.indexOf('    const CameraClear = {'), boot.indexOf('    // The top speed the mount runs at right now'));
+  // a wall across x = 5..6 (the car at x 0, the camera wanting x 10)
+  const C = vm.runInNewContext(code + '; CameraClear', { PhysicsArena: { wallAt: (x) => x >= 5 && x <= 6 } });
+  const r = C.reach(0, 1, 0, 10, 3, 0);
+  assert.ok(r < 0.5 && r >= C.MIN, 'stops before the wall: ' + r);
+  assert.ok(!C.inside(10 * r, 2, 0), 'and the spot it picks is outside');
+  assert.equal(C.reach(0, 1, 0, -10, 3, 0), 1, 'a clear line keeps the full distance');
+  const chase = boot.slice(boot.indexOf('const clear = CameraClear.reach('), boot.indexOf('// Look at a point well down the road'));
+  assert.match(chase, /clear < \(app\._camReach \?\? 1\) \? clear :/, 'pulls in at once');
+  assert.match(chase, /if \(CameraClear\.inside\(camera\.position\.x, camera\.position\.y, camera\.position\.z\)\) camera\.position\.set\(tx, ty, tz\)/);
+});
+
+// AGENTS rule 11: clearance must take precedence over the preferred framing distance.
+for (const [name, wall, distance, limit] of [
+  ['wall close behind car', [3.15, 3.7], 10, 0.07],
+  ['wall close behind escape camera', [3.15, 3.7], 24, 0.03],
+  ['thin wall between far camera samples', [3.75, 0.2], 30, 0.1],
+  ['ordinary mid-distance wall', [5.5, 1], 10, 0.49],
+]) {
+  test('camera clearance matrix: ' + name, () => {
+    const d = setup();
+    d.run(`PhysicsArena.buildings = []; PhysicsArena.buildingGrid = {};
+      PhysicsArena.registerBuildingBox(${wall[0]}, 0, ${wall[1]}, 10, 20, {exact: true});`);
+    const r = d.run(`CameraClear.reach(0, 1, 0, ${distance}, 3, 0)`);
+    assert.ok(r >= 0 && r < limit, 'camera stays on the car side: ' + r);
+    assert.equal(d.run(`CameraClear.inside(${distance * r}, 3, 0)`), false, 'camera lies outside the wall');
+    assert.equal(d.run(`CameraClear.reach(0, 1, 0, -${distance}, 3, 0)`), 1, 'clear sibling direction stays unchanged');
+  });
+}
+
+test('post-follow shake is clipped by camera clearance, and its recorded offset matches the actual move', () => {
+  const boot = fs.readFileSync(path.resolve(QA, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const code = boot.slice(boot.indexOf('    const CameraClear = {'), boot.indexOf('    // The top speed the mount runs at right now'));
+  const shake = boot.slice(boot.indexOf('      // the shake goes on last'), boot.indexOf("      setTextIfChanged('hudSpeedNum'", boot.indexOf('      // the shake goes on last')));
+  for (const [mode, wall, x, y] of [[0, true, 0.95, 0.4], [0, false, 0.95, 0.4], [1, false, 0.95, 0.4]]) {
+    const ctx = vm.createContext({ PhysicsArena: { wallAt: (x, z, r) => wall && x + r >= 1.3 },
+      camera: { position: { x: 0, y: 2, z: 0 } }, app: { camMode: mode, heading: 0 }, shakeX: x, shakeY: y, nowSec: 1 });
+    vm.runInContext(code + shake, ctx);
+    assert.equal(ctx.camera.position.x, ctx.app._camShake.x);
+    assert.ok(Math.abs(ctx.camera.position.y - 2 - ctx.app._camShake.y) < 1e-12);
+    if (wall) assert.ok(ctx.camera.position.x < 0.7, 'shake cannot re-enter the wall');
+    else assert.equal(ctx.camera.position.x, x, 'clear shake is unchanged');
+  }
+});
+
+test('camera shake is smooth, laid on after the follow, and scaled down by the comfort option', () => {
+  const boot = fs.readFileSync(path.resolve(QA, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const shake = boot.slice(boot.indexOf('const traumaPow = PhysicsArena.camTrauma'), boot.indexOf("if (app.camMode === 1) {"));
+  assert.doesNotMatch(shake, /Math\.random/, 'no fresh random jump every frame');
+  assert.match(shake, /\* Comfort\.shake\(\)/);
+  const follow = boot.slice(boot.indexOf('camera.position.x += (tx - camera.position.x)'), boot.indexOf("setTextIfChanged('hudSpeedNum'"));
+  assert.doesNotMatch(follow.split('\n').slice(0, 3).join('\n'), /shakeX|shakeY/, 'the follow does not chase its own shake');
+  assert.match(follow, /app\._camShake = \{/);
+  const d = setup();
+  d.run(`
+    var cam = { rz: 0, rotateZ(a) { this.rz += a; }, rotateX() {}, rotateY() {}, translateZ() {}, fov: 60, updateProjectionMatrix() {} };
+    FeelFX.rollTrauma = 1; FeelFX.time = 0.37; Comfort.reduced = false; FeelFX.applyCamera(cam, 'driving'); var full = Math.abs(cam.rz);
+    cam.rz = 0; Comfort.reduced = true; FeelFX.applyCamera(cam, 'driving'); var less = Math.abs(cam.rz);
+    var u = { uTime:{}, uChroma:{}, uZoomBlur:{}, uFlash:{}, uFlashColor:{value:{copy(){}}}, uDamage:{}, uLetterbox:{}, uDesat:{} };
+    FeelFX.flash = 0.5; try { FeelFX.writeUniforms(u, 0.016); } catch (e) {} var flashLess = u.uFlash.value;
+  `);
+  assert.ok(d.run('full') > 0 && d.run('less') <= d.run('full') * 0.26, 'reduced shake');
+  assert.ok(d.run('flashLess') <= 0.11, 'reduced flash');
+});
+
+test('a city water band covers no street: it moves past roads that reach far out, and leaves a mapped far bank dry', () => {
+  const d = setup();
+  const out = d.run(`(() => {
+    const road = (pts) => { const nodes = pts.map(([x, z], id) => ({ id, x, z })), edges = [];
+      for (let i = 1; i < nodes.length; i++) edges.push({ a: i - 1, b: i }); return { nodes, edges }; };
+    const join = (...rs) => { const nodes = [], edges = [];
+      rs.forEach(r => { const o = nodes.length; r.nodes.forEach(n => nodes.push({ ...n, id: n.id + o })); r.edges.forEach(e => edges.push({ a: e.a + o, b: e.b + o })); });
+      return { nodes, edges }; };
+    const clear = (w, sign, shore) => w.edges.every(e => {
+      const za = w.nodes[e.a].z * sign, zb = w.nodes[e.b].z * sign;
+      return Math.max(za, zb) <= shore - 42 || Math.min(za, zb) >= shore + 220 + 22; });
+    const seoul = join(road([[0, -300], [0, 0], [40, 480], [50, 690], [47, 880]]), road([[-200, 580], [220, 584]]));
+    const sf = join(road([[0, 300], [0, 0], [10, -400]]), road([[-80, -1000], [90, -980]]));
+    const far = join(road([[0, 0], [0, 300]]), road([[2000, 700], [2100, 700]]));
+    const gg = join(road([[0, 0], [0, -400]]), road([[0, -400], [0, -1100]]));
+    gg.edges[gg.edges.length - 1].isBridge = true;
+    const s1 = waterShoreDepth(seoul.nodes, seoul.edges, 1, 110);
+    const s2 = waterShoreDepth(sf.nodes, sf.edges, -1, 110);
+    const s3 = waterShoreDepth(far.nodes, far.edges, 1, 110);
+    const s4 = waterShoreDepth(gg.nodes, gg.edges, -1, 110);
+    return { s1, c1: clear(seoul, 1, s1), s2, c2: clear(sf, -1, s2), s3, s4 };
+  })()`);
+  assert.equal(out.c1, true, 'no Seoul street lies under the water');
+  assert.ok(out.s1 >= 880 + 42, 'the band sits past the furthest street on the water side');
+  assert.equal(out.c2, true);
+  assert.equal(out.s2, 442, 'a mapped far bank beyond the band does not push the band out');
+  assert.equal(out.s3, 342, 'a road far off to the side, past the band, is not counted');
+  assert.equal(out.s4, 442, 'a mapped bridge may cross the water');
+});
+
+
+for (const [sign, side] of [[1, 'south'], [-1, 'north']]) {
+  for (const [label, points, width, bridge, expected] of [
+    ['a street crossing both edges', [[-1500, 440], [1500, 440]], 8.8, false, 482],
+    ['a street crossing both edges in reverse', [[1500, 440], [-1500, 440]], 8.8, false, 482],
+    ['a wide street overlapping the side', [[1305, 440], [1305, 470]], 14.5, false, 512],
+    ['a wide street clear of the side', [[1320, 440], [1320, 470]], 14.5, false, 332],
+    ['a bridge crossing both edges', [[-1500, 440], [1500, 440]], 8.8, true, 332],
+    ['a distant far bank', [[-1500, 780], [1500, 780]], 8.8, false, 332]
+  ]) {
+    test('water band respects road footprint: ' + side + ' ' + label, () => {
+      const d = setup();
+      const nodes = points.map(([x,z], id) => ({id,x,z:z*sign}));
+      const edges = [{a:0,b:1,halfW:width,isBridge:bridge}];
+      assert.equal(d.run('waterShoreDepth(' + JSON.stringify(nodes) + ',' + JSON.stringify(edges) + ',' + sign + ',110)'), expected);
+    });
+  }
+}
+
+test('mobile fit: the page reaches into camera cutouts only with their insets, and nothing blurs the live game', () => {
+  const root = path.resolve(QA, '../../src');
+  const html = fs.readFileSync(path.join(root, '01_head_and_ui.html'), 'utf8');
+  const meta = (html.match(/<meta name="viewport" content="([^"]+)"/) || [])[1] || '';
+  assert.match(meta, /viewport-fit=cover/, 'without viewport-fit=cover every env(safe-area-inset-*) reads 0 on a notched phone');
+  const js = fs.readdirSync(root).filter((f) => f.endsWith('.js') && f !== '01b_gemini_audio_assets.js').map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+  assert.doesNotMatch(html + js, /backdrop-blur|backdrop-filter\s*:\s*blur/, 'a backdrop blur over the WebGL canvas is redone every frame');
+  for (const sel of ['.hud-topright', '#bossIntroOverlay > div', '#mountPick .mp-mid', '#radioLine', '#shopModal .shop-panel'])
+    assert.ok(html.split('\n').some((l) => l.includes(sel) && /safe-area-inset/.test(l)), sel + ' keeps clear of the cutout');
+});

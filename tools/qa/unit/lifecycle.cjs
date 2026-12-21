@@ -1,0 +1,330 @@
+// node --test tools/qa/unit/lifecycle.cjs
+// lifecycle tests (game fixture)
+// Paths in this file are relative to tools/qa (QA), as when it lived there.
+const QA = require('node:path').join(__dirname, '..');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { fs, path, vm, root, html, script, game, section, element, setup, collisionFrame, voiceFixture, voiceSettled, voiceBoundary, clipFixture, clipsSettled, clipCity, radioFixture, pendingRadio, pacePatterns, paceRun, resultGarage, openingLobby, newPlayerLobby, coachRide, briefCountdown, bindLocalTourStorage, garageLobby, grandPrixIntro, endingFlowFixture, cityRequestFixture, requestSettled, stageClockFixture, terminalFrame, entryFixture, lockedTabs, ownershipCloud, ownershipClips, runClock, transientHudFixture, hudCases, rouletteFixture, legacyVoiceFixture, trainingFixture, wallFrame, attackResources, duelResources, partsResourceHarness, vaultFixture, facadeFixture, previewFault, passportPreviewFixture, escapeFixture, leapTo, radioCueFixture, cityAttackBoundary, phaseAudioFixture, endingMicrotasks, pendingClipEnding } = require('../lib/game_fixture.cjs');
+
+
+test('an old recording error releases only its own tracks and cannot clear the next recorder', () => {
+  const d=clipFixture(), a=d.run('recStart(0)'); d.run('WinClips.stop()');
+  const b=d.run('recStart(1)'); a.onerror();
+  assert.equal(d.run('WinClips.rec'),b);
+  assert.equal(d.app.captureStreams[0].stopped,true);
+  assert.equal(d.app.captureStreams[1].stopped,false);
+});
+
+test('a run boundary stops the lesson without marking it learned', () => {
+  const d = coachRide();
+  d.run('CoachTutorial.begin(); ride(2); TourScope.newRun()');
+  assert.equal(d.run('CoachTutorial.active'), false);
+  assert.equal(d.run("localStorage.getItem('globerun_coach_v1')"), null);
+  assert.ok(d.get('coachOverlay').classList.contains('hidden'));
+});
+
+test('a run boundary takes the mission card away without counting it as read', () => {
+  const d = briefCountdown();
+  d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); TourScope.newRun(); StageFlow.abort()');
+  assert.ok(d.get('chaseBrief').classList.contains('hidden'));
+  assert.equal(d.run('ChaseBrief.open'), false);
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});
+  assert.equal(d.app.started, 0, 'a stale card cannot start a countdown');
+  assert.equal(d.run('ChaseBrief.due()'), true, 'the next first chase shows it');
+  assert.equal(d.run('StageFlow.briefHold'), false);
+});
+for(const kind of ['map','weather']) {
+  for(const failure of ['headers timeout','body timeout','offline','bad JSON','HTTP error','success']) {
+    test(kind+' request releases its deadline and handles '+failure,async()=>{
+      const d=cityRequestFixture();
+      const p=d.run(kind==='map'?'fetchRealOsmOpenWorld(0,0,"map-test")':'chooseWeather(GLOBE_CITIES[0])');
+      if(failure==='headers timeout') {d.run('expire()');}
+      else if(failure==='offline') {d.run('requests[0].fail()');}
+      else {
+        d.run('requests[0].headers('+String(failure!=='HTTP error')+')');
+        await requestSettled();
+        if(failure==='body timeout') {
+          d.run('expire()');
+          assert.equal(d.run('requests[0].signal.aborted'),true,'deadline must survive headers');
+        } else if(failure==='bad JSON') d.run('requests[0].badBody()');
+        else if(failure==='success') d.run('requests[0].body('+ (kind==='map'?'{elements:[{id:1}]}':'weatherBody(15,61,3600)') +')');
+      }
+      const result=await p;
+      assert.equal(d.run('deadlines.size'),0);
+      if(kind==='map') assert.equal(result?.[0]?.id||null,failure==='success'?1:null);
+      else if(failure==='success') {
+        assert.equal(d.app.weatherCode,61);assert.equal(d.app.liveTempC,15);
+      } else assert.equal(d.get('liveWeatherDetailText').textContent,'🌤️19°');
+    });
+  }
+}
+test('the winning AI frame is included in the persisted stage record',()=>{
+  const d=terminalFrame();
+  d.run('updateRunawayBossAI=()=>onBossBustedVictory(); aiBoundary()');
+  assert.equal(d.run('app.records[currentStageKey()]'),21.05);
+});
+test('run effect owner expires/replaces/releases each resource once, even if a cancelled callback is delivered',()=>{
+  const d=setup(); runClock(d);
+  d.run(`
+    let released=[];
+    const resource={};
+    TourScope.runEffect(resource,()=>released.push('old'),500);
+    const queued=[...timers.values()][0].fn;
+    TourScope.runEffect(resource,()=>released.push('replacement'),1000);
+    queued(); // a queued callback from the old lease cannot dismiss the new one
+  `);
+  assert.deepEqual(Array.from(d.run('released')),[]);
+  d.run('TourScope.releaseRunEffect(resource); TourScope.newRun(); advanceResourceClock(2000)');
+  assert.deepEqual(Array.from(d.run('released')),['replacement']);
+  assert.equal(d.run('TourScope._runEffects.size'),0);
+  d.run("TourScope.runEffect(resource,()=>released.push('normal'),500); advanceResourceClock(500); TourScope.newTour()");
+  assert.deepEqual(Array.from(d.run('released')),['replacement','normal']);
+  assert.equal(d.run('TourScope._runEffects.size'),0);
+});
+test('same-run consecutive roulette boxes each land once and reset cancels the result hide',()=>{
+  const d=rouletteFixture();
+  d.run('spin("boost"); advanceResourceClock(60); spin("time"); advanceResourceClock(1200)');
+  assert.deepEqual(Array.from(d.run('won')),['boost','time']);
+  d.run('ItemRoulette.reset()');
+  assert.equal(d.run('ItemRoulette._hideT'),null);
+  assert.equal(d.run('box.classList.contains("hidden")'),true);
+});
+
+// Intentional action releases can spend a dash. A release must still clear
+// ownership even if the frame/press gate closed before its notification.
+for (const source of ['keyboard','touch','mixed']) {
+  for (const blocker of ['none','hidden','native','graphics','takeover']) {
+    test('action release respects admission: '+source+' / '+blocker, () => {
+      const local=new Map(), d=setup(local);
+      d.run(`
+        TabLock.start(); app.mode='driving'; app.runTour=currentTourId();
+        app.paused=false; app.spawnedDashes=0;
+        PhysicsArena.handleSpaceDown=silent;
+        PhysicsArena.activateDashSurge=()=>{app.spawnedDashes++;};
+      `);
+      if(source!=='touch') d.window.fire('keydown',{code:'Space'});
+      if(source!=='keyboard') d.jump('down',7);
+      d.run('PhysicsArena.secondPressArmed=true');
+      // No focus/storage/context-loss notification has been delivered yet.
+      if(blocker==='hidden') d.run('document.hidden=true');
+      if(blocker==='native') d.run('Gate.nativeActive=false');
+      if(blocker==='graphics') d.run('GfxTrouble.lost=true');
+      if(blocker==='takeover') { const b=setup(local); b.run('TabLock.start()'); }
+      if(source!=='touch') d.window.fire('keyup',{code:'Space'});
+      if(source!=='keyboard') d.jump('up',7);
+      assert.equal(d.app.spawnedDashes,blocker==='none'?1:0);
+      assert.equal(!!d.app.keys.space,false);
+      assert.equal(!!d.app.touch.action,false);
+      assert.equal(d.run('PhysicsArena.secondPressArmed'),false);
+      assert.equal(d.run('DrivingInput.jump.size'),0);
+    });
+  }
+}
+
+for (const collects of ['none','some','all']) test('ring rush releases shared and picked-up ring resources: '+collects,()=>{
+  const d=attackResources();
+  d.run(`
+    OpeningActionGuide.pads=[]; BonusRunner.setHud=silent;
+    RingRush._goldMatcap=function(){return this._mc||(this._mc=new THREE.Texture())};
+    RingRush._glintTex=function(){return this._gt||(this._gt=new THREE.Texture())};
+    RingRush._chime=RingRush._whoosh=silent; FeelFX.flashColor=new THREE.Color();
+    world.edges=[{len:90,name:'Road',dx:90,dz:0,ax:0,az:0,nx:0,nz:1,halfW:8}];
+    RingRush.setup();
+    watchAttack(RingRush.rings.map(r=>r.mesh),[RingRush._mc,RingRush._gt]);
+    var n='${collects}'==='none'?0:'${collects}'==='some'?1:RingRush.rings.length;
+    for(let i=0;i<n;i++){const r=RingRush.rings[i];r.got=true;RingRush.got++;RingRush.combo=1;RingRush._pickupFx(r);}
+    watchAttack(RingRush.rings.map(r=>r.mesh),[RingRush._mc,RingRush._gt]);
+    RingRush.cleanup();
+  `);
+  assert.equal(d.run('cityWorldGroup.children.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+
+// The retirement invariant from the transient-attack fix applies to ordinary
+// boss projectiles and armor as well. Real r128 resources must be released at
+// every permanent removal path; meshes borrowed from the boss must stay owned
+// by the boss until the city is retired.
+for (const end of ['timeout','inactive']) test('ordinary boss projectile releases resources on '+end,()=>{
+  const d=attackResources();
+  d.run(`
+    world.bossProjectiles=[];world.flyingArmorParts=[];world.shatterFireballs=[];
+    spawnBossWeaponProjectile(attackBoss);watchAttack([world.bossProjectiles[0].mesh]);
+    if('${end}'==='inactive')world.bossProjectiles[0].active=false;
+    updateBossProjectilesAndFlyingArmor('${end}'==='timeout'?5:.01);
+  `);
+  assert.equal(d.run('world.bossProjectiles.length'),0);
+  assert.equal(d.run('cityWorldGroup.children.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+test('boss shatter releases the fireball and fresh shards but leaves borrowed chassis resources alive',()=>{
+  const d=attackResources();
+  d.run(`
+    world.bossProjectiles=[];world.flyingArmorParts=[];world.shatterFireballs=[];
+    var bodyGeo=new THREE.BoxGeometry(2,2,2), bodyMat=new THREE.MeshStandardMaterial();
+    var body=new THREE.Mesh(bodyGeo,bodyMat);attackBoss.mesh.add(body);cityWorldGroup.add(attackBoss.mesh);attackBoss.y=0;
+    shatterBossIntoPieces(attackBoss);
+    watchAttack(world.flyingArmorParts.map(h=>h.mesh).concat(world.shatterFireballs.map(h=>h.mesh)),[bodyGeo,bodyMat]);
+    updateBossProjectilesAndFlyingArmor(9);
+  `);
+  assert.equal(d.run('world.flyingArmorParts.length+world.shatterFireballs.length'),0);
+  assert.equal(d.run('cityWorldGroup.children.length'),1);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+for (const kind of ['solid','virtual shared','virtual fallback']) test('detached boss armor releases only the fragment-owned resources: '+kind,()=>{
+  const d=attackResources();
+  d.run(`
+    world.bossProjectiles=[];world.flyingArmorParts=[];world.shatterFireballs=[];
+    var ch=new THREE.Group(), original=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial());
+    ch.add(original);attackBoss.mesh.add(ch);cityWorldGroup.add(attackBoss.mesh);
+    attackBoss.mesh.userData.chassis=ch;attackBoss.hp=10;attackBoss.maxHp=100;
+    attackBoss.mesh.userData.detachablePanels=[ '${kind}'==='solid'?{mesh:original,hpThresh:1}:{virtual:true,local:new THREE.Vector3(),mat:'${kind}'==='virtual shared'?original.material:null,hpThresh:1} ];
+    detachBossArmorPanelsForHp(attackBoss,true);
+    watchAttack(world.flyingArmorParts.map(h=>h.mesh),[original.material,original.geometry]);
+    updateBossProjectilesAndFlyingArmor(7);
+  `);
+  assert.equal(d.run('world.flyingArmorParts.length'),0);
+  assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+});
+test('facade cache: a cancelled style cannot overwrite a newer style after a revisit', async () => {
+  const d=facadeFixture();
+  try {
+    d.run('var a=CityKit.ensureCity(aCity); var b=CityKit.ensureCity(bCity); var c=CityKit.ensureCity(aCity); var reqs=styleRequests(aStyle);');
+    assert.equal(d.run('reqs.length'),6);
+    d.run('textureRequests.filter(r=>!reqs.includes(r)).forEach(r=>texResult(r)); reqs.slice(3).forEach(r=>texResult(r)); reqs.slice(0,3).forEach(r=>texResult(r));');
+    await d.run('Promise.all([a,b,c])');
+    assert.equal(d.run('CityKit.facades[aStyle].color===reqs[3].tex'),true);
+    assert.equal(d.run('reqs.slice(0,3).every(r=>r.disposed===1)'),true);
+    assert.equal(d.run('reqs.slice(3).every(r=>r.disposed===0)'),true);
+  } finally { d.restore(); }
+});
+test('facade cache: partial color failure releases the other textures and permits retry', async () => {
+  const d=facadeFixture();
+  try {
+    d.run('var load1=CityKit.ensureCity(aCity); var first=styleRequests(aStyle); textureRequests.forEach(r=>texResult(r,first.includes(r)));');
+    await d.run('load1');
+    assert.equal(d.run('!!CityKit.facades[aStyle]'),false);
+    assert.equal(d.run('first.filter(r=>r.tex).every(r=>r.disposed===1)'),true);
+    d.run('var load2=CityKit.ensureCity(aCity); var next=styleRequests(aStyle).slice(3); next.forEach(r=>texResult(r));');
+    await d.run('load2');
+    assert.equal(d.run('CityKit.facades[aStyle].color===next[0].tex'),true);
+  } finally { d.restore(); }
+});
+test('passport thumbnail read can retry after failed render without stealing a cached template',async()=>{
+  const d=passportPreviewFixture('render');
+  await d.run('Passport._fillThumbs(body)');
+  assert.equal(d.run('template.parent===templateParent && !Passport._thumbs.test'),true);
+  d.run("failAt='none'");
+  await d.run('Passport._fillThumbs(body)');
+  assert.equal(d.run('template.parent===templateParent && !!Passport._thumbs.test'),true);
+});
+test('passport detail borrows a cached template only while drawing, including cancellation',async()=>{
+  const d=passportPreviewFixture('none');
+  await d.run("Passport._spin(cv,{id:'test'},true)");
+  assert.equal(d.run('template.parent===templateParent'),true);
+  d.run('frames.shift()(1100)');
+  assert.equal(d.run('template.parent===templateParent'),true);
+  d.run("failAt='render';frames.shift()(1200)");
+  assert.equal(d.run('template.parent===templateParent'),true);
+  d.run('Passport._stopSpin()');
+  assert.equal(d.run('frames.length===0 && template.parent===templateParent'),true);
+});
+test('the confetti show runs in game frames and ends at its run boundary', ()=>{
+  const d=setup();
+  const out=d.run(`
+    const ctx2d={setTransform:silent,clearRect:silent,save:silent,restore:silent,translate:silent,rotate:silent,scale:silent,fillRect:silent,beginPath:silent,arc:silent,fill:silent};
+    const prev=document.createElement;
+    document.createElement=(n)=>{ const e=prev(n); if(n==='canvas') e.getContext=()=>ctx2d; return e; };
+    var thenAt=-1, t=0;
+    Celebration.start({title:'GOAL CLEAR!', big:true, then:()=>{ thenAt=t; }});
+    for (let i=0;i<20;i++) { t+=0.05; Celebration.update(0.05); }
+    const mid={on:!!Celebration.show, parts:Celebration.show.parts.length, canvas:document.getElementById('celebrateCanvas').classList.contains('on'),
+      banner:document.getElementById('celebrateBanner').className};
+    for (let i=0;i<20;i++) { t+=0.05; Celebration.update(0.05); }
+    TourScope.newRun();
+    const afterRun={on:!!Celebration.show, canvas:document.getElementById('celebrateCanvas').classList.contains('on'), banner:document.getElementById('celebrateBanner').className};
+    Celebration.start({});
+    for (let i=0;i<200;i++) Celebration.update(0.05);
+    ({mid, afterRun, ended:!Celebration.show, thenAt})
+  `);
+  assert.ok(out.thenAt>=1.7 && out.thenAt<1.85, 'the result card comes on the show clock, after the banner: '+out.thenAt);
+  assert.ok(out.mid.on && out.mid.parts>100 && out.mid.canvas && out.mid.banner==='on');
+  assert.deepEqual({...out.afterRun},{on:false,canvas:false,banner:''});
+  assert.equal(out.ended,true,'a show ends on its own');
+});
+for (const attack of ['zone','ring','mine']) for (const lethal of [true,false]) {
+  test('terminal final duel hazard boundary: '+attack+' lethal='+lethal,()=>{
+    const d=duelResources();
+    d.run(`
+      Object.assign(app,{activeCity:FINAL_CITY,runTour:currentTourId(),phase:'chase',mode:'driving',px:0,pz:0,py:0,hearts:${lethal?.25:4},maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,damageTaken:0,speed:20});
+      RunEnd.begin(); FirstRun.tryLastStand=()=>false; FinalDuel.form=2; FinalDuel.zones=[]; FinalDuel.rings=[]; FinalDuel.mines=[];
+      FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
+      FinalDuel._tip=ComicHit.show=FinalDuel._shard=silent;
+      let pending, before, after;
+      if('${attack}'==='zone'){
+        FinalDuel._zone(40,40,5,1,false);pending=FinalDuel.zones[0];before=pending.t;
+        FinalDuel._zone(0,0,5,.01,false);
+        FinalDuel._updateZones(.05);after=pending.t;
+      }else if('${attack}'==='ring'){
+        FinalDuel._ringWave({x:40,z:40,spec:{}},1);pending=FinalDuel.rings[0];before=pending.delay;
+        FinalDuel._ringWave({x:0,z:0,spec:{}},0);FinalDuel.rings[1].r=0;
+        FinalDuel._updateRings(.05);after=pending.delay;
+      }else{
+        FinalDuel._mine(40,40);pending=FinalDuel.mines[0];before=pending.t;
+        FinalDuel._mine(0,0);FinalDuel.mines[1].t=1;
+        FinalDuel._updateMines(.05);after=pending.t;
+      }
+    `);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.app.mode,lethal?'timeUp':'driving');
+    assert.equal(d.run('after===before'),lethal,'the remaining hazard must freeze only after a terminal hit');
+  });
+}
+for (const attack of ['lunge','beam','dash','zone-to-ring','mine-to-ring']) for (const lethal of [true,false]) {
+  test('terminal final duel controller boundary: '+attack+' lethal='+lethal,()=>{
+    const d=duelResources();
+    d.run(`
+      Object.assign(app,{activeCity:FINAL_CITY,runTour:currentTourId(),phase:'chase',mode:'driving',px:0,pz:1,py:0,hearts:${lethal?.25:4},maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,damageTaken:0,speed:20});
+      RunEnd.begin(); FirstRun.tryLastStand=()=>false;
+      Object.assign(FinalDuel,{form:2,st:1,state:'cast',vx:0,vz:0,cv:0,cvx:0,cvz:0,lungeHit:false,lungeYaw:0,dashYaw:0,beamYaw:0,beamDir:1,beamHit:false,zones:[],rings:[],mines:[],_carDim:{hd:6,hw:8}});
+      FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
+      FinalDuel._tip=ComicHit.show=FinalDuel._shard=FinalDuel._hideMarkers=FinalDuel._hud=FinalDuel._legTick=silent;
+      FinalDuel._contactR=()=>4;
+      attackBoss.life=null; attackBoss.x=attackBoss.z=attackBoss.yaw=0;
+      FinalDuel._ringWave({x:40,z:40,spec:{}},1);
+      var later=FinalDuel.rings[0], beforeDelay=later.delay;
+      if('${attack}'==='lunge')FinalDuel.state='lunge';
+      if('${attack}'==='beam'){FinalDuel.state='beam';app.pz=20;FinalDuel._beamShow(true);FinalDuel._beamShow(false);}
+      if('${attack}'==='dash'||'${attack}'==='mine-to-ring'){FinalDuel.car=attackBoss.mesh;FinalDuel.state='${attack}'==='dash'?'dash':'recover';}
+      if('${attack}'==='zone-to-ring')FinalDuel._zone(app.px,app.pz,5,.01,false);
+      if('${attack}'==='mine-to-ring'){FinalDuel._mine(app.px,app.pz);FinalDuel.mines[0].t=1;}
+      FinalDuel.update(attackBoss,.02);
+    `);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.app.mode,lethal?'timeUp':'driving');
+    assert.equal(d.run('later.delay===beforeDelay'),lethal,'the controller cannot advance another hazard after loss');
+  });
+}
+for(const attack of ['barrage','throw','tailwall'])for(const lethal of [true,false]){
+  test('terminal city signature boundary: '+attack+' lethal='+lethal,()=>{
+    const d=cityAttackBoundary(lethal);
+    d.run(`
+      MonsterSignature.exec(attackBoss,'${attack}',null);
+      let pending, before, after;
+      if('${attack}'==='tailwall'){
+        MonsterSignature.exec(attackBoss,'tailwall',null);
+        pending=MonsterSignature.hazards[0];pending.x=100;pending.z=100;before=pending.life;
+        const k=MonsterSignature.hazards.at(-1);k.x=0;k.z=0;
+      }else{
+        pending=MonsterSignature.marks[0];pending.x=100;pending.z=100;before=pending.t;
+        const k=MonsterSignature.marks.at(-1);k.x=0;k.z=0;k.t=k.delay;
+      }
+      MonsterKit.fireSpecial(attackBoss,'bubble');
+      let bubble=MonsterKit.hazards[0], bubbleBefore=bubble.life;
+      MonsterKit.update(.05);
+      after='${attack}'==='tailwall'?pending.life:pending.t;
+    `);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.run('after===before'),lethal,'remaining signature attack stops after KO');
+    assert.equal(d.run('bubble.life===bubbleBefore'),lethal,'normal special cannot advance after signature KO');
+  });
+}

@@ -1,10 +1,11 @@
-// node --test tools/qa/menu_input.cjs
+// node --test tools/qa/unit/menu_input.cjs
+const QA = require('node:path').join(__dirname, '..');   // paths below are relative to tools/qa
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const boot = fs.readFileSync(path.join(__dirname, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+const boot = fs.readFileSync(path.join(QA, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
 
 function game(mode = 'driving') {
   const events = {}, elements = new Map();
@@ -37,7 +38,7 @@ function game(mode = 'driving') {
     assert.ok(a >= 0 && b > a);
     vm.runInContext(boot.slice(a, b), ctx);
   }
-  const gateSource = fs.readFileSync(path.join(__dirname, '../../src/05h_cloud_save.js'), 'utf8');
+  const gateSource = fs.readFileSync(path.join(QA, '../../src/05h_cloud_save.js'), 'utf8');
   const ga = gateSource.indexOf('const Gate = {'), gb = gateSource.indexOf('\n    };', ga);
   assert.ok(ga >= 0 && gb > ga);
   vm.runInContext(gateSource.slice(ga, gb + '\n    };'.length), ctx);
@@ -86,4 +87,3 @@ test('first Android back within two seconds of startup does not quit', () => {
 });
 
 // Exercise the same controls against the built app as well as the isolated handlers.
-require('./gameplay_input.cjs');

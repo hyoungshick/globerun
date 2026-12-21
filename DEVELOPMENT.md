@@ -707,9 +707,9 @@ What changed:
 
 ## Save and driving regressions
 
-Run `node --test tools/qa/save_and_controls.cjs` for the in-memory two-device tests, delayed saves, ending difficulty, final ram direction, keyboard and graphics interruption checks. These tests require no Firebase account. For the rendered game, run `tools/qa/review_fixes2.py` and `tools/qa/state_flow.py` against a local build.
+Run `npm test` (the two-device tests are the `tools/qa/unit/*.devices.cjs` files) for the in-memory two-device tests, delayed saves, ending difficulty, final ram direction, keyboard and graphics interruption checks. These tests require no Firebase account. For the rendered game, run `tools/qa/review_fixes2.py` and `tools/qa/state_flow.py` against a local build.
 
-## Third review, December 2026 (`tools/qa/review_fixes3.py`, tour checks in `save_and_controls.cjs`)
+## Third review, December 2026 (`tools/qa/review_fixes3.py`, tour checks in `tools/qa/unit/*.devices.cjs`)
 
 - **NEW GAME** opens a yes/no card (`askConfirm`) that says what is erased (cities, stars, parts, story) and what stays (trophies, best times). Nothing is armed on the settings button, so closing and reopening the settings cannot leave a one-tap reset; cancel and a tap outside do nothing.
 - **The final counts at the takedown.** `onBossBustedVictory` saves `finalBeaten`, `endingSeen: false` and the cleared difficulty, marks the cloud save dirty and flushes, and sets `app.finalJustWon`. The replay then plays the ending only for that flag. Quit during the 5.65 s takedown and the game reopens with the ending offered (`EndingResume`), not the battle.

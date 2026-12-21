@@ -1,10 +1,11 @@
-// node --test tools/qa/touch_input.cjs
+// node --test tools/qa/unit/touch_input.cjs
+const QA = require('node:path').join(__dirname, '..');   // paths below are relative to tools/qa
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const read = name => fs.readFileSync(path.join(__dirname, '../..', name), 'utf8');
+const read = name => fs.readFileSync(path.join(QA, '../..', name), 'utf8');
 const boot = read('src/06_live_api_gameloop_bootstrap.js');
 const html = read('index.html');
 function section(start, end, src = boot) {

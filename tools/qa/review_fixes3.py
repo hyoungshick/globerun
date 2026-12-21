@@ -4,7 +4,7 @@ NEW GAME asks on a card (cancel, tap outside, reopening the settings never leave
 yes erases the tour). The final counts the moment it falls: reload during the takedown and the
 ending is offered, not the battle. START twice while a city loads loads it once, and START is
 disabled meanwhile. With all 15 cities but no Titan escape, the escape comes before the final.
-The save and tour logic across devices is checked in save_and_controls.cjs (node --test).
+The save and tour logic across devices is checked in tools/qa/unit/*.devices.cjs (npm test).
 
 Usage: python3 tools/qa/review_fixes3.py   (server on 8080, or GLOBERUN_URL)
 """

@@ -87,7 +87,7 @@ top of the new one.
 
 Every callback also passes `Gate.callback`, so nothing fires in a tab that lost the save.
 
-Enforced by these tests in `tools/qa/save_and_controls.cjs`:
+Enforced by these tests in `tools/qa/unit/lifecycle.devices.cjs`:
 - "every delayed callback declares its lifetime"
 - "run, tour and page timers end exactly at their own boundaries"
 - "async game flows await through TourScope tasks"
@@ -147,7 +147,7 @@ a tab with lost graphics, or a scene from an old tour.
   is cleared.
 - Do not check `document.hidden`, `document.visibilityState`, `TabLock.check()` or `GfxTrouble.lost`
   yourself. A new condition (for example a new overlay that freezes play) is added once, inside `Gate`, and
-  the matrix test in `tools/qa/gameplay_input.cjs` is extended with it.
+  the matrix test in `tools/qa/unit/input.cjs` is extended with it.
 
 Enforced by: "admission conditions are checked only in Gate", "every press listener, on any element, is
 admitted by Gate", and "tick admits frames through Gate.frame before any game work".
@@ -206,7 +206,7 @@ over a newer tour; one phase of the ending checking the tour while another does 
   with a `'run'`-scoped reload, so a newer tour or a run boundary cancels it. New tours start from the
   options, outside the ending.
 
-Enforced by: "the ending has one owner", and a behavior matrix in `tools/qa/save_and_controls.cjs` that
+Enforced by: "the ending has one owner", and a behavior matrix in `tools/qa/unit/ending.devices.cjs` that
 interrupts every phase (tour, recap, credits, thank-you card) with a newer tour and with a run boundary.
 
 ## 8. What you see is what you hit (buildings and walls)
@@ -273,7 +273,7 @@ the camera inside a building, and a save that a crash or an older copy of the ga
 
 Enforced by: "smoothing moves the same share per second at any frame rate", "no per-frame smoothing is written as
 Math.min(1, dt * rate) any more", "a freeze is set only through PhysicsArena.freeze", "the chase camera stops in
-front of a building between it and the car", and the SaveStore tests in `tools/qa/save_and_controls.cjs`.
+front of a building between it and the car", and the SaveStore tests in `tools/qa/unit/save.devices.cjs`.
 
 ## 12. Saved data has one schema and one join per key (`SaveStore`)
 
@@ -299,6 +299,11 @@ stable, and a damaged copy never costs a valid sibling" and "union saves: the sa
 saved value, declare it, bind its join, and add two valid fixtures to the law test.
 
 ## 13. Tests are the specification
+
+- The node tests live in `tools/qa/unit/`, one file per mechanism: `lifecycle`, `input`, `run_clock_end`,
+  `ending`, `save`, `world_camera`, `feel`, `gpu`, `audio`, `stages`. Files ending in `.devices.cjs` use the
+  two-device save fixture (`tools/qa/lib/save_fixture.cjs`, isolated game instances sharing a fake cloud); the
+  others load the built game (`tools/qa/lib/game_fixture.cjs`). Add a test to the file of the mechanism it checks.
 
 - A guard test that fails is telling you which mechanism to use. Use it. Adding an exception needs a comment
   that says why, and the owner's review.
