@@ -2777,3 +2777,118 @@ test('FinalDuel retires cached shard, heart and beam meshes at run boundaries an
   assert.notEqual(FD.heart, heart1);
   assert.notEqual(FD.beam, beam1);
 });
+
+// The Titan's moves before it changes: a harness that runs FinalDuel's helpers on fake meshes.
+function duelMoves() {
+  const openworld = src('05_openworld_signs_agents_items');
+  const retireCode = section(openworld, 'function disposeCityObjects(', 'function knitRoadNetwork(');
+  class FakeGeo { constructor() { this.isBufferGeometry = true; this.disposed = 0; } scale() { return this; } rotateX() { return this; } dispose() { this.disposed++; } }
+  class FakeMat { constructor() { this.disposed = 0; this.opacity = 1; this.color = { setHex() {} }; } dispose() { this.disposed++; } }
+  class FakeObj {
+    constructor() { this.children = []; this.parent = null; this.visible = true; this.userData = {}; this.position = { set(x, y, z) { this.x = x; this.y = y; this.z = z; } }; this.rotation = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }; this.scale = { setScalar(v) { this.v = v; } }; }
+    add(...cs) { cs.forEach((c) => { if (c.parent) c.parent.remove(c); c.parent = this; this.children.push(c); }); }
+    remove(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); if (c.parent === this) c.parent = null; }
+    traverse(fn) { fn(this); this.children.forEach((c) => c.traverse(fn)); }
+  }
+  class FakeMesh extends FakeObj { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+  const hurts = [];
+  const ctx = {
+    THREE: { Group: FakeObj, Object3D: FakeObj, Mesh: FakeMesh, RingGeometry: FakeGeo, CircleGeometry: FakeGeo, MeshBasicMaterial: FakeMat, DoubleSide: 2 },
+    cityWorldGroup: new FakeObj(),
+    app: { mode: 'driving', px: 0, pz: 40, py: 0, heading: 0, speed: 0, lang: 'en', mountId: 'car' },
+    MOUNTS: { car: { radius: 1.2 } },
+    FXPool: { spawnShockwave() {} }, FeelFX: { rollTrauma: 0 }, PhysicsArena: { camTrauma: 0 },
+    SfxBank: { play() {} }, HQVoice: { say() {} }, SoundStudio: { ready: false },
+    document: { getElementById: () => null }, window: { removeEventListener() {} },
+    Set, Array, Math, Object, performance: { now: () => 1000 }
+  };
+  const FD = vm.runInNewContext(retireCode + '\n' + src('05q_final_duel') + '\nFinalDuel;', ctx);
+  FD.cx = 0; FD.cz = 0; FD.R = 200; FD.form = 1; FD.car = null; FD.state = 'stalk';
+  FD._tip = () => {}; FD._shardBurst = () => {}; FD._atmosphere = () => {};
+  FD._hurt = (h, x, z, k, cause) => { hurts.push(cause); return true; };
+  const b = { x: 0, z: 0, yaw: 0, life: { squashV: 0 } };
+  // One frame of the leap as update() runs it: the state timer counts down, then the leap moves.
+  const frame = (dt) => { FD.st -= dt; FD._updateLeap(b, dt, 0); };
+  return { FD, b, app: ctx.app, hurts, frame, group: ctx.cityWorldGroup };
+}
+
+test('the Titan leaps onto where the racer is going and hurts only under its circle', () => {
+  // standing still: the circle settles on the racer and the landing hits
+  let h = duelMoves();
+  h.FD._startLeap(h.b);
+  assert.equal(h.FD.state, 'leapAim');
+  let top = 0;
+  for (let i = 0; i < 200 && h.FD.leap; i++) { h.frame(1 / 60); top = Math.max(top, h.FD.leap ? h.FD.leap.y : 0); }
+  assert.ok(top > 15, 'a big jump, not a hop: ' + top);
+  assert.deepEqual(h.hurts, ['leap']);
+  assert.ok(Math.hypot(h.b.x - 0, h.b.z - 40) < 1, 'it came down where the racer stood');
+  assert.equal(h.FD.leapMark.visible, false);
+  assert.equal(h.FD.state, 'recover');
+  assert.equal(h.FD.openBonus, true, 'a missed or landed leap leaves it open');
+
+  // driving out of the circle once it has locked: no hit
+  h = duelMoves();
+  h.FD._startLeap(h.b);
+  for (let i = 0; i < 200 && h.FD.leap; i++) {
+    if (h.FD.leap.locked) h.app.px += 0.6;   // about 36 m/s sideways
+    h.frame(1 / 60);
+  }
+  assert.deepEqual(h.hurts, [], 'out of the circle is out of reach');
+
+  // driving straight on: the circle leads the racer, so speed alone is no escape
+  h = duelMoves();
+  h.app.speed = 20; h.app.heading = 0;
+  h.FD._startLeap(h.b);
+  for (let i = 0; i < 200 && h.FD.leap; i++) { if (!h.FD.leap.locked) h.app.pz += 20 / 60; h.frame(1 / 60); }
+  assert.ok(Math.hypot(h.b.x - h.app.px, h.b.z - h.app.pz) < 12, 'it landed on the racer\'s path');
+});
+
+test('the Titan hops between attacks, both feet off the ground, and lands near the racer', () => {
+  const h = duelMoves();
+  h.FD._startHop(h.b, 40, 6);
+  assert.ok(h.FD.hop, 'the walker hops');
+  let top = 0, n = 0;
+  while (h.FD.hop && n++ < 200) top = Math.max(top, h.FD._updateHop(h.b, 1 / 60, false));
+  assert.ok(top > 3, 'it leaves the ground: ' + top);
+  const d = Math.hypot(h.b.x - h.app.px, h.b.z - h.app.pz);
+  assert.ok(d > 20 && d < 45, 'it lands round the racer: ' + d);
+  // the car form does not hop, and an attack or a stun ends a hop in the air
+  h.FD.car = {}; h.FD.hop = null; h.FD._startHop(h.b, 40, 6);
+  assert.equal(h.FD.hop, null);
+  h.FD.car = null; h.FD._startHop(h.b, 40, 6); h.FD.state = 'beamAim';
+  assert.equal(h.FD._updateHop(h.b, 1 / 60, false), 0);
+  assert.equal(h.FD.hop, null);
+});
+
+test('the Titan beam warns with a red fan over the arc, then sweeps it to the racer\'s left', () => {
+  const h = duelMoves();
+  const B = h.FD.BEAM;
+  assert.ok(B.warn >= 1.2, 'time to see and hear the warning');
+  assert.equal(B.dir, -1, 'facing the Titan, the racer sees the beam turn to their left');
+  assert.ok(B.sweep > 1.2 && B.sweep < 1.8, 'a fixed arc of about 80 degrees');
+  // the fan covers exactly [start, start + dir * sweep]
+  h.FD._fanPose(h.b, 1, B.dir * B.sweep, 1, 0);
+  assert.ok(h.FD.beamFan.visible && h.FD.beamFan.parent === h.group);
+  assert.ok(Math.abs(h.FD.beamFan.rotation.y - (1 - B.sweep)) < 1e-9);
+  h.FD._fanPose(null);
+  assert.equal(h.FD.beamFan.visible, false);
+  // fired from the update loop: starts on the racer's right, turns left at a fixed rate
+  const upd = src('05q_final_duel');
+  const fire = section(upd, "} else if (this.state === 'beamAim') {", "} else if (this.state === 'beam') {");
+  assert.match(fire, /this\.beamYaw -= this\.beamDir \* this\.BEAM\.lead/);
+  assert.match(fire, /_fanPose\(b, this\.beamYaw - this\.BEAM\.dir \* this\.BEAM\.lead, this\.BEAM\.dir \* this\.BEAM\.sweep/);
+  assert.match(upd, /this\.beamYaw \+= this\.beamDir \* \(this\.BEAM\.sweep \/ this\.beamDur\) \* dt/);
+  assert.match(section(upd, "kind === 'beam') {", '} else if'), /this\._chargeUp\(this\.BEAM\.warn\)/);
+});
+
+test('the Titan leap circle, its shadow and the beam fan are released with the duel', () => {
+  const h = duelMoves();
+  h.FD._startLeap(h.b); h.FD._fanPose(h.b, 0, -1.5, 1, 0);
+  const objs = [h.FD.leapMark, h.FD.leapShadow, h.FD.beamFan];
+  h.FD._cancelAttack && h.FD._cancelAttack();
+  assert.equal(h.FD.leap, null);
+  assert.ok(objs.every((o) => !o.visible), 'an interrupted attack hides them');
+  h.FD.cleanup();
+  assert.ok(objs.every((o) => o.parent === null && o.geometry.disposed === 1 && o.material.disposed === 1));
+  assert.equal(h.FD.leapMark, null); assert.equal(h.FD.beamFan, null);
+});
