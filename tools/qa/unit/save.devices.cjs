@@ -1510,3 +1510,34 @@ for (const [label, storedTour] of [['older', 99], ['equal', 100], ['newer', 101]
     assert.equal(local.get('globerun_boss_records_v7'), '{"seoul__car":10}', 'lifetime records still save');
   });
 }
+
+// Rule 12: Story's join is the typed boundary for every scene flag. Only
+// canonical completed flags (1/true) may suppress the first viewing.
+for (const [source, remoteTour] of [['local', 100], ['cloud', 99], ['cloud', 100], ['cloud', 101]]) {
+  for (const [label, invalid] of [['string false', 'false'], ['string true', 'true'], ['number 2', 2], ['negative', -1], ['object', {}], ['array', []]]) {
+    test('story flags reject malformed completion: ' + source + '/' + remoteTour + '/' + label, () => {
+      const local = new Map([['globerun_newgame_at', '100']]);
+      const names = ['opening','rings','grandprix','escape','escape_after','final','ending'];
+      for (let i=0; i<names.length; i++) {
+        const valid = names[(i+1)%names.length], target = names[i];
+        local.delete('globerun_story_v1');
+        const story = {[target]:invalid,[valid]:i%2 ? true : 1};
+        if (source === 'local') local.set('globerun_story_v1', JSON.stringify(story));
+        const d = device({}, local);
+        if (source === 'cloud') {
+          // Distinct devices with old/current/new save IDs.
+          d.cloud._merge({newGameAt: remoteTour, story});
+        }
+        assert.equal(d.run('Story.seen('+JSON.stringify(target)+')'), false, target+' must not be falsely completed');
+        assert.equal(d.run('Story.seen('+JSON.stringify(valid)+')'), remoteTour >= 100, valid+' sibling ownership');
+        const storyPayload = d.cloud._payload().story;
+        assert.deepEqual({...storyPayload}, remoteTour >= 100 ? {[valid]:1} : {});
+        const fresh = device({},local);
+        assert.equal(fresh.run('Story.seen('+JSON.stringify(target)+')'), false, 'reload remains unwatched');
+        // Reset the ID for the next case after a newer cloud adoption.
+        local.set('globerun_newgame_at','100');
+      }
+    });
+  }
+}
+
