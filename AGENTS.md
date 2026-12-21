@@ -250,7 +250,28 @@ counted after New Game.
 - Tour state is reset only by `resetProgressForNewGame`, never piece by piece elsewhere.
 - Owner rule: parts bought in the star garage are never refunded or taken back, by any reset or merge.
 
-## 11. Tests are the specification
+## 11. Feel, camera, shadows and the save format
+
+**Bug it prevents:** a camera or a steer that feels stiffer on a slow phone, shakes that buzz or outlast the hit,
+the camera inside a building, and a save that a crash or an older copy of the game leaves broken.
+
+- Easing toward a target each frame uses `followK(rate, dt)` or `stepToward(cur, target, rate, dt)`, never
+  `dt * rate` clamped to 1; it moves the same share per second at any frame rate.
+- A hit's camera kick, freeze and vibration come from one tier in `FeelFX.feedback(tier)`. A freeze goes
+  through `PhysicsArena.freeze`, which caps it. Shake and flashes are scaled by `Comfort.shake` and `Comfort.flash`
+  (the reduce-motion option).
+- The chase camera is kept out of solids by `CameraClear.reach`; a new camera mode that follows the car uses it too.
+- Shadows: `ShadowCasters.trim` drops casters too small or too flat to show in the shadow map. A part inside
+  another part's outline (a wheel lug inside the tire) sets `userData.noShadow`.
+- Saved data: to change the format of anything stored, raise `SaveStore.VERSION` and add the upgrade step to
+  `SaveStore.MIGRATIONS` (and `SaveStore.CLOUD_MIGRATIONS` for the cloud copy). Do not read an old format inside a
+  module. A save from a newer version is never written over.
+
+Enforced by: "smoothing moves the same share per second at any frame rate", "no per-frame smoothing is written as
+Math.min(1, dt * rate) any more", "a freeze is set only through PhysicsArena.freeze", "the chase camera stops in
+front of a building between it and the car", and the SaveStore tests in `tools/qa/save_and_controls.cjs`.
+
+## 12. Tests are the specification
 
 - A guard test that fails is telling you which mechanism to use. Use it. Adding an exception needs a comment
   that says why, and the owner's review.
