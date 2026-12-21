@@ -4715,3 +4715,61 @@ test('an escape charge rushes along the line it locked, so stepping aside works'
   assert.equal(out.still, true);
   assert.ok(/if \(charging && this\.charge && this\.charge\.yaw != null\) \{ b\.yaw = this\.charge\.yaw/.test(script), 'the chase step holds the charge line');
 });
+
+// Core progress maps are persisted independently. The same typed merge rules
+// must apply to the boot snapshot and later local/cloud reconciliation.
+for (const [label, brokenKey, raw] of [
+  ['bad PB JSON', 'globerun_boss_records_v7', '{'],
+  ['bad clears JSON', 'globerun_cleared_v7', '{'],
+  ['bad stars JSON', 'globerun_stars_v1', '{'],
+  ['scalar PB map', 'globerun_boss_records_v7', '"old"'],
+  ['array clears map', 'globerun_cleared_v7', '[true]'],
+  ['array stars map', 'globerun_stars_v1', '[3]'],
+]) {
+  test('core progress boot recovers independent fields: '+label, () => {
+    const local = new Map([
+      ['globerun_boss_records_v7', '{"seoul__car":30}'],
+      ['globerun_cleared_v7', '{"seoul":true}'],
+      ['globerun_stars_v1', '{"seoul":3}'],
+      ['globerun_locked_next_v8','tokyo'], ['globerun_lang_v6','en']
+    ]);
+    local.set(brokenKey, raw);
+    const d = setup(local);
+    assert.deepEqual({...d.app.records}, brokenKey.includes('records') ? {} : {seoul__car:30});
+    assert.deepEqual({...d.app.clearedRegions}, brokenKey.includes('cleared') ? {} : {seoul:true});
+    assert.deepEqual({...d.app.cityStars}, brokenKey.includes('stars') ? {} : {seoul:3});
+    assert.equal(d.app.lockedNextCityId,'tokyo');
+    assert.equal(d.app.lang,'en');
+    // A subsequent real save must persist a new win, even after a damaged map.
+    d.run("app.records.tokyo__car=25; app.clearedRegions.tokyo=true; app.cityStars.tokyo=2; savePbRecords()");
+    const again = setup(local);
+    assert.equal(again.app.records.tokyo__car,25);
+    assert.equal(again.app.clearedRegions.tokyo,true);
+    assert.equal(again.app.cityStars.tokyo,2);
+  });
+}
+
+test('core progress boot does not admit invalid entries, and retains healthy siblings', () => {
+  const local = new Map([
+    ['globerun_boss_records_v7','{"seoul__car":30,"tokyo__car":true,"bad__car":[2],"paris__car":-20,"constructor":1}'],
+    ['globerun_cleared_v7','{"seoul":true,"tokyo":"false","paris":false,"__proto__":true}'],
+    ['globerun_stars_v1','{"seoul":3,"tokyo":"2","paris":999,"rome":1.5,"bad":-2,"carry-tour":42,"gift-first":2,"constructor":2}']
+  ]);
+  const d = setup(local);
+  assert.deepEqual({...d.app.records},{seoul__car:30});
+  assert.deepEqual({...d.app.clearedRegions},{seoul:true});
+  assert.deepEqual({...d.app.cityStars},{seoul:3,'carry-tour':42,'gift-first':2});
+  assert.equal(d.run('Parts.earned()'),47);
+});
+
+test('core progress retains valid legacy keys and zero scores across boot/reload', () => {
+  const local = new Map([
+    ['globerun_boss_records_v7','{"seoul__car":30.25,"seoul__bike__hard":19.5}'],
+    ['globerun_cleared_v7','{"seoul":true}'],
+    ['globerun_stars_v1','{"seoul":3,"rings":0,"carry-tour":42,"gift-first":2}']
+  ]);
+  const d=setup(local); d.run('savePbRecords()');
+  const fresh=setup(local);
+  assert.deepEqual({...fresh.app.records},{seoul__car:30.25,seoul__bike__hard:19.5});
+  assert.deepEqual({...fresh.app.cityStars},{seoul:3,rings:0,'carry-tour':42,'gift-first':2});
+});
