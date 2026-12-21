@@ -918,6 +918,7 @@
         // hearts (four; three on the bike); hearts won elsewhere (Ring Rush, parts, an easy tour) are extra.
         const n = this.P.hitsToCatch[app.mountId] || 4;
         PhysicsArena.losePlayerHearts(k * ((MOUNTS[app.mountId] && MOUNTS[app.mountId].maxHearts) || 4) / n, b.x, b.z, 0.4, true);
+        if (PhysicsArena.halted()) return;
         app.speed = Math.max(app.speed, ref * 0.85);
         FXPool.spawnShockwave(app.px, 0.3, app.pz, 0xf97316, 9);
         ComicHit.show(app.px, 2.4, app.pz, 'big', { text: app.lang === 'en' ? 'SMASH!!' : '쾅!!' });
@@ -931,6 +932,7 @@
         if (!running) { this._pose(); return; }
         this.clock += dt;
         MonsterKit.update && MonsterKit.update(dt);
+        if (PhysicsArena.halted()) return;
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS, cruise = ref * CRUISE_SPEED_MULT;
         const elapsed = app.stageMaxSec - app.timeLeft, prog = Math.min(1, elapsed / Math.max(1, app.stageMaxSec));
         const mode = (typeof GameMode !== 'undefined' && GameMode.cur) ? GameMode.cur().titan : 1;
@@ -938,7 +940,10 @@
         if (this.hitCd > 0) this.hitCd -= dt;
 
         if (this.landT > 0) this.landT = Math.max(0, this.landT - dt);
-        if (this._updateLeap(dt)) {
+        const airborne = this._updateLeap(dt);
+        // Landing may settle the last heart. The K.O. now owns the scene.
+        if (PhysicsArena.halted()) return;
+        if (airborne) {
           b.mesh.position.x = b.x; b.mesh.position.z = b.z; b.mesh.rotation.y = b.yaw;
           this._pose();
           this._pressure(dt, d, 0);
@@ -985,7 +990,7 @@
         const bodyR = (MOUNTS[app.mountId].radius || 1.2) + Math.max(2.0, (typeof FinalDuel !== 'undefined' && FinalDuel._contactR ? FinalDuel._contactR(b, app.px, app.pz) : 3) - 0.4);
         if (d < bodyR && d > 0.01) { const ux = (app.px - b.x) / d, uz = (app.pz - b.z) / d; app.px = b.x + ux * bodyR; app.pz = b.z + uz * bodyR; }
         if (d < bodyR + 0.6 && this.hitCd <= 0) this._hit(1, charging ? 'charge' : (ahead > 0 ? 'ahead' : (pv < ref * P.lunge ? 'lunge' : 'body')));
-        BonusRunner.setHud(this._hudHtml(d), d < 18);
+        if (!PhysicsArena.halted()) BonusRunner.setHud(this._hudHtml(d), d < 18);
       },
 
       // How close it is, felt: footsteps (sound, shake, a buzz) that quicken and grow louder,
