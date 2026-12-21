@@ -688,6 +688,34 @@ for (const retry of [false, true]) {
   });
 }
 
+// Manual exits must retire the flight's run just like a cloud-tour reset.
+for (const target of ['globe', 'retry']) {
+  for (const late of ['resolve', 'reject']) {
+    test('flight '+target+' releases pending destination before late '+late, async () => {
+      const d=transitionDevice(); d.run('fly()');
+      const oldResolve=d.app.ready, oldReject=d.app.fail;
+      const oldBuild=d.run('StageTransit.buildPromise');
+      const abort=d.run("StageTransit.requestAbort('"+target+"')");
+      await new Promise(r=>setImmediate(r));
+      assert.equal(d.run('StageTransit.active'),false,'flight must not wait for network');
+      assert.equal(d.app.builds,target==='retry'?2:1);
+      const next=target==='globe'?d.run('launchDiveIntoCity()'):abort;
+      const newResolve=d.app.ready;
+      assert.notEqual(newResolve,oldResolve);
+      if(late==='resolve') oldResolve(); else oldReject(Error('old network failed'));
+      await oldBuild;
+      await new Promise(r=>setImmediate(r));
+      assert.equal(d.app.cityLoading,true,'old completion must not unlock new build');
+      assert.equal(d.run('StageTransit.built'),false);
+      assert.equal(d.app.lines,0);
+      newResolve(); await next; await abort;
+      assert.equal(d.app.mode,'diving');
+      assert.equal(d.app.builds,2);
+      assert.equal(d.app.lines,1);
+    });
+  }
+}
+
 test('an old tab cannot grant bonus rewards after a local tour reset', () => {
   const local = new Map(), a = device({}, local), b = transitionDevice(local);
   a.run('resetProgressForNewGame()');
