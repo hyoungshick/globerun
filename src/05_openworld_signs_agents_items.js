@@ -2084,7 +2084,13 @@
       rawEdges.push({ a: nFar, b: nFarPromL, halfW: 8.4, name: `${cTitle} Deck` });
       rawEdges.push({ a: nFar, b: nFarPromR, halfW: 8.4, name: `${cTitle} Park` });
 
-      const bridgePylons = KenneyKayKitFactory.makeCableStayedBridgePylons(bridgeSpan, 9.6, city.id === 'san-francisco-gg');
+      // The railings stop short of the roads at both ends (the shore road at the near end, the
+      // promenade crossing at the far end), so no railing stands across a road a ride drives on.
+      const RAIL_CLEAR = 1.6;
+      const nearCut = 9.2 + RAIL_CLEAR, farCut = 8.4 + RAIL_CLEAR;
+      const farIsMax = farShoreZ > nearShoreZ;
+      const bridgePylons = KenneyKayKitFactory.makeCableStayedBridgePylons(bridgeSpan, 9.6, city.id === 'san-francisco-gg',
+        { minZ: farIsMax ? nearCut : farCut, maxZ: farIsMax ? farCut : nearCut });
       bridgePylons.position.set(bridgeX, 0.05, (nearShoreZ + farShoreZ) * 0.5);
       parentGroup.add(bridgePylons);
     }
@@ -2581,6 +2587,7 @@
       world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = []; world.bay = null;
       world.watercraft = []; world.animatedAttractions = []; world.boss = null; world.rampageVictims = [];
       world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
+      if (typeof StreetProps !== 'undefined') StreetProps.clear();
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];
       world.cloudGroups = []; world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
       LiveAtmosphere.resetCity();
@@ -2840,9 +2847,16 @@
         const midX = (na.x + nb.x) * 0.5, midZ = (na.z + nb.z) * 0.5;
         const roadY = edgeObj.isBridge ? 0.24 : 0.02;
 
+        // A bridge that ends at a crossing road (a T or a cross) stops where that road's asphalt begins:
+        // its raised deck and surface would otherwise lie across the other road.
+        const crossEnd = (n) => world.nodes[n].adj.length >= 3
+          ? world.nodes[n].adj.reduce((m, ei) => (world.edges[ei] === edgeObj ? m : Math.max(m, world.edges[ei].halfW)), 0) : 0;
+        const bEndA = edgeObj.isBridge ? crossEnd(edgeObj.a) : 0, bEndB = edgeObj.isBridge ? crossEnd(edgeObj.b) : 0;
+        const surfLen = Math.max(1, edgeObj.len - bEndA - bEndB);
+        const surfX = na.x + edgeObj.dx * ((bEndA + surfLen * 0.5) / edgeObj.len), surfZ = na.z + edgeObj.dz * ((bEndA + surfLen * 0.5) / edgeObj.len);
         if (edgeObj.isBridge) {
-          const deck = new THREE.Mesh(new THREE.BoxGeometry((edgeObj.halfW + 1.6) * 2, 0.36, edgeObj.len), bridgeDeckMat);
-          deck.position.set(midX, 0.05, midZ); deck.rotation.y = yaw; deck.receiveShadow = true;
+          const deck = new THREE.Mesh(new THREE.BoxGeometry((edgeObj.halfW + 1.6) * 2, 0.36, surfLen), bridgeDeckMat);
+          deck.position.set(surfX, 0.05, surfZ); deck.rotation.y = yaw; deck.receiveShadow = true;
           cityWorldGroup.add(deck);
         } else {
           const swMesh = new THREE.Mesh(new THREE.PlaneGeometry((edgeObj.halfW + sidewalkWidthPad) * 2, edgeObj.len).rotateX(-Math.PI / 2), sidewalkMat);
@@ -2872,13 +2886,13 @@
           }
         }
 
-        const aspGeo = new THREE.PlaneGeometry(edgeObj.halfW * 2, edgeObj.len).rotateX(-Math.PI / 2);
-        const aUv = aspGeo.attributes.uv, aRep = Math.max(1, edgeObj.len / 14);
+        const aspGeo = new THREE.PlaneGeometry(edgeObj.halfW * 2, surfLen).rotateX(-Math.PI / 2);
+        const aUv = aspGeo.attributes.uv, aRep = Math.max(1, surfLen / 14);
         for (let k = 0; k < aUv.count; k++) aUv.setXY(k, aUv.getX(k) * 2, aUv.getY(k) * aRep);
         const aspMesh = new THREE.Mesh(aspGeo, edgeObj.surface === 'gravel' ? gravelMat : asphaltMat);
         aspMesh.renderOrder = edgeObj.isBridge ? -1 : -7;
         aspMesh.receiveShadow = true;
-        aspMesh.position.set(midX, roadY, midZ);
+        aspMesh.position.set(surfX, roadY, surfZ);
         aspMesh.rotation.y = yaw;
         cityWorldGroup.add(aspMesh);
 
@@ -2983,11 +2997,13 @@
               const sideS = lIdx === 0 ? 1 : -1;
               const lx = na.x + edgeObj.dx * lf + edgeObj.nx * (edgeObj.halfW + 1.55) * sideS;
               const lz = na.z + edgeObj.dz * lf + edgeObj.nz * (edgeObj.halfW + 1.55) * sideS;
+              if (queryEnvironmentAt(lx, lz).onRoad) return;         // a pole stands on the sidewalk, never in another road
               const lamp = CityKit.mesh(kind);
               lamp.position.set(lx, 0, lz);
               // a double lamp reaches both ways (along the road); a single one reaches over the road
               lamp.rotation.y = kind === 'lamp_double' ? CityKit.yawFor(1, 0, edgeObj.dx, edgeObj.dz) : CityKit.yawFor(head.x, head.z, -edgeObj.nx * sideS, -edgeObj.nz * sideS);
               cityWorldGroup.add(lamp);
+              if (typeof StreetProps !== 'undefined') StreetProps.add(lamp, lx, lz);
               LiveAtmosphere.registerLamp(world._kitPoolMat, lx - edgeObj.nx * sideS * 2.2, lz - edgeObj.nz * sideS * 2.2, cityWorldGroup);
             });
           } else if (!edgeObj.isNarrow && edgeObj.len >= 48 && eIdx % 2 === 0) {
@@ -2997,6 +3013,7 @@
               const sideS = lIdx === 0 ? 1 : -1;
               const lx = na.x + edgeObj.dx * lf + edgeObj.nx * (edgeObj.halfW + 1.55) * sideS;
               const lz = na.z + edgeObj.dz * lf + edgeObj.nz * (edgeObj.halfW + 1.55) * sideS;
+              if (queryEnvironmentAt(lx, lz).onRoad) return;
               const lGrp = new THREE.Group();
               const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.2, 6), lampPoleMat); post.position.y = 2.6;
               const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.08), lampPoleMat); arm.position.set(-sideS * 0.45, 5.1, 0);
@@ -3006,6 +3023,7 @@
               lGrp.position.set(lx, 0, lz);
               lGrp.rotation.y = yaw;
               cityWorldGroup.add(lGrp);
+              if (typeof StreetProps !== 'undefined') StreetProps.add(lGrp, lx, lz);
             });
           }
         }
@@ -3050,6 +3068,7 @@
             // the city-kit light faces +Z: turn it to face the traffic coming in along this road
             tl.position.set(tx, 0, tz); tl.rotation.y = tl.isMesh ? Math.atan2(e0.dx * dirOut, e0.dz * dirOut) : Math.atan2(e0.dx, e0.dz);
             cityWorldGroup.add(tl);
+            if (typeof StreetProps !== 'undefined') StreetProps.add(tl, tx, tz);
             trafficLightCount++;
           }
         }
@@ -3127,6 +3146,8 @@
       try { bakeWaterShores(); } catch (e) { console.warn('[water shores] skipped', e); }
       clearHorizonFromRoads(ROAD_REACH_MARGIN);
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
+      // ...except the street poles a ride can knock over: they move, so they are drawn as instances
+      for (let i = staticCityParts.length - 1; i >= 0; i--) if (staticCityParts[i].userData && staticCityParts[i].userData.streetProp) staticCityParts.splice(i, 1);
       StaticBatcher.pending = staticCityParts;
       // Other tabs can earn stars, perks or buy parts while assets are loading.
       // Reconcile before computing the next city's starting stats, not mid-race.
@@ -3156,7 +3177,8 @@
             clouds: InstanceMirror.add(world.cloudGroups, cityWorldGroup, 'clouds'),
             cars: InstanceMirror.add(world.aiCars.map((c) => c.mesh), cityWorldGroup, 'cars'),
             victims: InstanceMirror.add((world.rampageVictims || []).map((v) => v.mesh), cityWorldGroup, 'victims'),
-            lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools')
+            lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools'),
+            poles: InstanceMirror.add(typeof StreetProps !== 'undefined' ? StreetProps.list.map((p) => p.mesh) : [], cityWorldGroup, 'poles')
           };
           console.log('[InstanceMirror]', JSON.stringify(r));
         } catch (e) { console.warn('[InstanceMirror] skipped', e); }

@@ -801,15 +801,20 @@
         return grp;
       },
 
-      makeCableStayedBridgePylons(bridgeLen, halfW, isGoldenGate) {
+      // trim: how far the railings stop short of each end ({ minZ, maxZ } in metres, local z),
+      // so they never stand across the road that meets the bridge there.
+      makeCableStayedBridgePylons(bridgeLen, halfW, isGoldenGate, trim) {
         const grp = new THREE.Group();
         const pylonMat = new THREE.MeshStandardMaterial({ color: isGoldenGate ? 0xea580c : 0xf8fafc, roughness: 0.35, metalness: 0.32 });
         const cableMat = new THREE.MeshBasicMaterial({ color: isGoldenGate ? 0xf97316 : 0xe2e8f0 });
         const railMat = new THREE.MeshStandardMaterial({ color: isGoldenGate ? 0xdc2626 : 0x38bdf8, metalness: 0.5, roughness: 0.3 });
 
+        const cutMin = Math.max(0, (trim && trim.minZ) || 0), cutMax = Math.max(0, (trim && trim.maxZ) || 0);
+        const railLen = Math.max(1, bridgeLen - cutMin - cutMax), railZ = (cutMin - cutMax) * 0.5;
         [-halfW - 0.8, halfW + 0.8].forEach((rx) => {
-          const rBar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.05, bridgeLen), railMat);
-          rBar.position.set(rx, 0.55, 0);
+          const rBar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.05, railLen), railMat);
+          rBar.position.set(rx, 0.55, railZ);
+          rBar.userData.bridgeRail = true;
           grp.add(rBar);
         });
 

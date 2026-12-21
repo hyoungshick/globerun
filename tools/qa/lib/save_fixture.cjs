@@ -436,7 +436,8 @@ function duelMoves() {
     cityWorldGroup: new FakeObj(),
     app: { mode: 'driving', px: 0, pz: 40, py: 0, heading: 0, speed: 0, lang: 'en', mountId: 'car' },
     MOUNTS: { car: { radius: 1.2 } },
-    FXPool: { spawnShockwave() {} }, FeelFX: { rollTrauma: 0 }, PhysicsArena: { camTrauma: 0 },
+    FXPool: { spawnShockwave() {} }, FeelFX: { rollTrauma: 0, tiers: [], feedback(t) { this.tiers.push(t); } }, PhysicsArena: { camTrauma: 0, halted: () => false },
+    TourScope: { later() { return 0; } },
     SfxBank: { play() {} }, HQVoice: { say() {} }, SoundStudio: { ready: false },
     document: { getElementById: () => null }, window: { removeEventListener() {} },
     Set, Array, Math, Object, performance: { now: () => 1000 }
@@ -444,7 +445,7 @@ function duelMoves() {
   const followK = src('02_wasm_and_audio').match(/function followK\([\s\S]*?\n    \}/)[0];
   const FD = vm.runInNewContext(followK + '\n' + retireCode + '\n' + src('05q_final_duel') + '\nFinalDuel;', ctx);
   FD.cx = 0; FD.cz = 0; FD.R = 200; FD.form = 1; FD.car = null; FD.state = 'stalk';
-  FD._tip = () => {}; FD._shardBurst = () => {}; FD._atmosphere = () => {};
+  FD._tip = () => {}; FD._shardBurst = () => {}; FD._shard = () => {}; FD._atmosphere = () => {};
   FD._hurt = (h, x, z, k, cause) => { hurts.push(cause); return true; };
   const b = { x: 0, z: 0, yaw: 0, life: { squashV: 0 } };
   // One frame of the leap as update() runs it: the state timer counts down, then the leap moves.

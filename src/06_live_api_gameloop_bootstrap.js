@@ -221,6 +221,8 @@
       ['ScreenFlash', () => ScreenFlash.clear()],
       ['WaterRescue', () => WaterRescue.reset()],
       ['CityEvents', () => CityEvents.reset()],
+      ['StreetProps', () => StreetProps.reset()],
+      ['PedDodge', () => PedDodge.reset()],
       ['FinalDuel', () => FinalDuel.cleanup && FinalDuel.cleanup()],
       ['Celebration', () => Celebration.stop()]
     ];
@@ -1858,8 +1860,14 @@
       });
       world.startEdgeRef = startEdge;
       if (startEdge) {
-        app.px = startEdge.ax + startEdge.dx * 0.06;
-        app.pz = startEdge.az + startEdge.dz * 0.06;
+        // The first clear spot along the road from its start: never inside or against a solid.
+        const r0 = ((MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25) + 1.5;
+        let t0 = 0.06;
+        for (let t = 0.06; t <= 0.5; t += 0.02) {
+          if (!PhysicsArena.wallAt(startEdge.ax + startEdge.dx * t, startEdge.az + startEdge.dz * t, r0, 0.5)) { t0 = t; break; }
+        }
+        app.px = startEdge.ax + startEdge.dx * t0;
+        app.pz = startEdge.az + startEdge.dz * t0;
         app.heading = Math.atan2(startEdge.dx, startEdge.dz);
       } else {
         app.px = 0; app.pz = 0; app.heading = 0;
@@ -3947,14 +3955,22 @@
       }
 
       world.aiPeds.forEach((ap) => {
-        advanceGraphAgent(ap, dt);
+        if (!ap.dodge) advanceGraphAgent(ap, dt);          // a person diving aside stops walking
         const e = world.edges[ap.edgeIdx];
         if (!e) return;
         const walkOff = (e.halfW + 1.25) * ap.side;
-        ap.mesh.position.set(e.ax + e.dx * ap.t + e.nx * walkOff, e.isBridge ? 0.27 : 0.05, e.az + e.dz * ap.t + e.nz * walkOff);
+        const wx = e.ax + e.dx * ap.t + e.nx * walkOff + (ap.dodgeX || 0), wz = e.az + e.dz * ap.t + e.nz * walkOff + (ap.dodgeZ || 0);
+        ap.mesh.position.set(wx, e.isBridge ? 0.27 : 0.05, wz);
         ap.mesh.rotation.y = Math.atan2(e.dx * ap.dir, e.dz * ap.dir);
-        if (ap.rig && Math.abs(ap.mesh.position.x - app.px) < 140 && Math.abs(ap.mesh.position.z - app.pz) < 140) PedFactory.animate(ap, dt);
+        const near = Math.abs(wx - app.px) < 140 && Math.abs(wz - app.pz) < 140;
+        if (typeof PedDodge !== 'undefined') {
+          if (near) PedDodge.start(ap, wx, wz);
+          if (ap.dodge) { ap.dodge.t += dt; if (PedDodge.pose(ap)) return; }
+          PedDodge.settle(ap, dt);
+        }
+        if (ap.rig && near) PedFactory.animate(ap, dt);
       });
+      if (typeof StreetProps !== 'undefined') StreetProps.update(dt);
 
       if (app.mode === 'stageClear') {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
@@ -4702,7 +4718,14 @@
         app._escView = (app._escView || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camView) ? BonusEscape.camView() : 0) - (app._escView || 0)) * followK(2.5, dt);
         const escView = app._escView;
         app._escTilt = (app._escTilt || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camTilt) ? BonusEscape.camTilt() : 0) - (app._escTilt || 0)) * followK(3, dt);
-        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + escView * BonusEscape.CAM.back;
+        // ...and backs off with the Titan when it falls further behind, so it never passes under the camera.
+        // The Titan's body (2 m up) must be at least (camera height - 2) / steep in front of the camera.
+        const escC = BonusEscape.CAM, escBase = mount.camDist + 0.15 + escC.back, escH0 = mount.camHeight + 1.15 + escC.up;
+        const escWant = (typeof BonusEscape !== 'undefined' && BonusEscape.camBehind)
+          ? Math.min(escC.maxExtra, Math.max(0, (BonusEscape.camBehind() - escBase + (escH0 - 2) / escC.steep + escC.margin) / (1 - escC.rise / escC.steep))) : 0;
+        app._escExtra = stepToward(app._escExtra || 0, escWant, escWant > (app._escExtra || 0) ? 12 : 3.5, dt);   // backs off at once, comes back in more gently
+        const escExtra = app._escExtra * escView;
+        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + escView * BonusEscape.CAM.back + escExtra;
         // Car: the camera's yaw trails the car's heading, so a turn shows the car rotating on
         // screen first and the world follows smoothly, instead of the whole view snapping.
         let cy = app.heading;
@@ -4714,7 +4737,7 @@
         } else app.camYaw = app.heading;
         const swingX = Math.cos(cy) * PhysicsArena.camSwingX;
         const swingZ = -Math.sin(cy) * PhysicsArena.camSwingX;
-        const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up;
+        const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up + escExtra * BonusEscape.CAM.rise;
         const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
         // Keep the camera out of buildings: walk the line from the car back to where the camera
         // wants to be, and if a building stands on it, bring the camera in front of that wall

@@ -549,6 +549,117 @@
     };
 
     // -------------------------------------------------------------------------
+    // Street poles (lamps, traffic lights): they stand on the sidewalk, and a ride that drives into
+    // one knocks it over. It falls away from the hit with a clang and sparks, the ride loses a
+    // little speed and feels a light knock, and that pole is down for the rest of the run. Every
+    // run starts with them all standing (RUN_RELEASES). Built with each city (clear), drawn as
+    // instances (InstanceMirror), never merged into the static scenery.
+    // -------------------------------------------------------------------------
+    const StreetProps = {
+      list: [], grid: new Map(), CELL: 24,
+      KNOCK: { r: 0.3, minSpeed: 3, slow: 0.93, fall: 0.6, slide: 0.8 },
+      _key(x, z) { return Math.floor(x / this.CELL) + ',' + Math.floor(z / this.CELL); },
+      clear() { this.list = []; this.grid = new Map(); },
+      // A pole standing at (x, z); its mesh's own origin is its foot.
+      add(mesh, x, z) {
+        mesh.userData.streetProp = true;
+        const p = { mesh, x, z, yaw: mesh.rotation.y, down: false, t: 0, fx: 0, fz: 0 };
+        this.list.push(p);
+        const k = this._key(x, z);
+        (this.grid.get(k) || this.grid.set(k, []).get(k)).push(p);
+        return p;
+      },
+      reset() {
+        this.list.forEach((p) => {
+          if (!p.down) return;
+          p.down = false; p.t = 0;
+          p.mesh.position.set(p.x, 0, p.z); p.mesh.quaternion.setFromAxisAngle(this._up || (this._up = new THREE.Vector3(0, 1, 0)), p.yaw);
+        });
+      },
+      _pose(p) {
+        const K = this.KNOCK, k = Math.min(1, p.t / K.fall), e = k * k;            // it topples faster as it goes
+        // falls flat, then bounces once on the ground
+        const ang = (Math.PI / 2 - 0.06) * e + (k >= 1 ? 0.05 * Math.exp(-(p.t - K.fall) * 9) * Math.sin((p.t - K.fall) * 30) : 0);
+        const up = this._up || (this._up = new THREE.Vector3(0, 1, 0)), ax = this._ax || (this._ax = new THREE.Vector3());
+        const qy = this._qy || (this._qy = new THREE.Quaternion()), qf = this._qf || (this._qf = new THREE.Quaternion());
+        ax.set(p.fz, 0, -p.fx);                    // up x fall direction: tipping about it leans the top that way
+        qy.setFromAxisAngle(up, p.yaw); qf.setFromAxisAngle(ax, ang);
+        p.mesh.quaternion.multiplyQuaternions(qf, qy);
+        const sl = K.slide * Math.min(1, p.t / K.fall);
+        p.mesh.position.set(p.x + p.fx * sl, 0, p.z + p.fz * sl);
+      },
+      update(dt) {
+        if (!this.list.length) return;
+        this.list.forEach((p) => { if (p.down && p.t < this.KNOCK.fall + 0.5) { p.t += dt; this._pose(p); } });
+        if (PhysicsArena.halted() || app.mode !== 'driving') return;
+        const spd = Math.abs(app.speed || 0);
+        if (spd < this.KNOCK.minSpeed) return;
+        const R = ((MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25) * 0.8 + this.KNOCK.r;
+        const gx = Math.floor(app.px / this.CELL), gz = Math.floor(app.pz / this.CELL);
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+          const cell = this.grid.get((gx + ox) + ',' + (gz + oz));
+          if (!cell) continue;
+          for (const p of cell) if (!p.down && Math.hypot(p.x - app.px, p.z - app.pz) < R) this.knock(p);
+        }
+      },
+      knock(p) {
+        const K = this.KNOCK;
+        // falls the way the ride was going (pushed away from it if it hit side on)
+        let fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        const ox = p.x - app.px, oz = p.z - app.pz, ol = Math.hypot(ox, oz) || 1;
+        fx = fx * 0.7 + ox / ol * 0.3; fz = fz * 0.7 + oz / ol * 0.3;
+        const fl = Math.hypot(fx, fz) || 1;
+        p.down = true; p.t = 0; p.fx = fx / fl; p.fz = fz / fl;
+        app.speed *= K.slow; PhysicsArena.vx *= K.slow; PhysicsArena.vz *= K.slow;
+        FeelFX.feedback('light');
+        FXPool.spawnBurst(p.x, 1.2, p.z, 0xfde68a, 14);
+        SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);
+      }
+    };
+
+    // People on the sidewalk are never run over: one the ride is about to reach leaps aside, lands
+    // on the ground, and gets back up. Purely a sight; it costs the ride nothing.
+    const PedDodge = {
+      T: { see: 9, lane: 2.4, minSpeed: 5, leap: 0.32, lie: 0.75, rise: 0.4, dist: 2.8 },
+      // returns the extra offset (x, z) and lean for this frame; starts a dodge when the ride comes
+      start(ap, x, z) {
+        if (ap.dodge || PhysicsArena.halted() || app.mode !== 'driving') return;
+        const T = this.T, spd = Math.abs(app.speed || 0);
+        if (spd < T.minSpeed) return;
+        const hx = Math.sin(app.heading), hz = Math.cos(app.heading), rx = x - app.px, rz = z - app.pz;
+        const ahead = rx * hx + rz * hz, side = rx * hz - rz * hx;
+        if (ahead < -1 || ahead > T.see + spd * 0.12 || Math.abs(side) > T.lane) return;
+        const s = side >= 0 ? 1 : -1;                 // away from the ride's line
+        ap.dodge = { t: 0, ox: hz * s, oz: -hx * s };
+      },
+      // Moves and poses a dodging person; true while it is dodging (it stops walking meanwhile).
+      pose(ap) {
+        const D = ap.dodge, T = this.T;
+        if (!D) return false;
+        const t = D.t, end = T.leap + T.lie + T.rise;
+        // back on its feet: it walks back to the sidewalk from where it landed (settle)
+        if (t >= end) { ap.dodge = null; ap.mesh.rotation.x = ap.mesh.rotation.z = 0; ap.dodgeX = (ap.dodgeX || 0) + D.ox * T.dist; ap.dodgeZ = (ap.dodgeZ || 0) + D.oz * T.dist; return false; }
+        const k = Math.min(1, t / T.leap);
+        const off = T.dist * (1 - (1 - k) * (1 - k));
+        const lift = t < T.leap ? Math.sin(k * Math.PI) * 0.7 : 0;
+        const lean = t < T.leap ? k * 1.35 : (t < T.leap + T.lie ? 1.35 : 1.35 * (1 - (t - T.leap - T.lie) / T.rise));
+        ap.mesh.position.x += D.ox * off; ap.mesh.position.z += D.oz * off; ap.mesh.position.y += lift;
+        // tip over sideways, away from the road
+        const yaw = Math.atan2(D.ox, D.oz);
+        ap.mesh.rotation.set(0, yaw, 0); ap.mesh.rotateX(lean);
+        if (ap.rig) { ap.rig.armL.rotation.x = ap.rig.armR.rotation.x = -2.4 * Math.min(1, lean); ap.rig.legL.rotation.x = 0.5 * Math.min(1, lean); ap.rig.legR.rotation.x = -0.3 * Math.min(1, lean); }
+        return true;
+      },
+      settle(ap, dt) {
+        if (!ap.dodgeX && !ap.dodgeZ) return;
+        const k = followK(1.1, dt);
+        ap.dodgeX -= ap.dodgeX * k; ap.dodgeZ -= ap.dodgeZ * k;
+        if (Math.abs(ap.dodgeX) + Math.abs(ap.dodgeZ) < 0.02) ap.dodgeX = ap.dodgeZ = 0;
+      },
+      reset() { (world.aiPeds || []).forEach((ap) => { ap.dodge = null; ap.dodgeX = ap.dodgeZ = 0; if (ap.mesh) ap.mesh.rotation.x = ap.mesh.rotation.z = 0; }); }
+    };
+
+    // -------------------------------------------------------------------------
     // Pace director (dynamic difficulty): keeps chases close to the wire.
     // Compares damage progress with clock progress. A player far ahead deals up to
     // 30% less damage, so the fight lasts; a player far behind in the last 18 s

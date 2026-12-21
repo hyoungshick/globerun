@@ -678,6 +678,27 @@ test('the middle of the screen shows one line at a time, a callout holds it, and
   assert.equal(out.afterRun, 0); assert.equal(out.hold, 0, 'a run boundary clears the middle');
 });
 
+test('the escape Titan, left facing the wrong way after you pass it, wheels round and never walks off the other way', () => {
+  const d = escapeFixture();
+  const out = JSON.parse(d.run(`(() => {
+    // It landed in your way and you drove past: it faces back down the road, 12 m behind you,
+    // still striding fast. You drive on at 20 m/s.
+    attackBoss.x = 0; attackBoss.z = -12; attackBoss.yaw = Math.PI; BonusEscape.stun = 0; BonusEscape.spd = 40;
+    BonusEscape.leapCd = BonusEscape.chargeCd = 99; app.timeLeft = 20; app.speed = 20;
+    let back = 0, side = 0, far = 0;
+    for (let i = 0; i < 100; i++) {
+      app.pz += 20 * 0.02;
+      BonusEscape.update(0.02, true);
+      back = Math.max(back, -12 - attackBoss.z); side = Math.max(side, Math.abs(attackBoss.x));
+      far = Math.max(far, Math.hypot(app.px - attackBoss.x, app.pz - attackBoss.z));
+    }
+    return JSON.stringify({ back, side, far });
+  })()`));
+  assert.ok(out.back <= 1, 'it does not stride on down the road away from you (went ' + out.back.toFixed(1) + ' m back)');
+  assert.ok(out.side <= 10, 'it does not swing off in a wide circle (' + out.side.toFixed(1) + ' m aside)');
+  assert.ok(out.far <= 26, 'it stays in the chase (furthest ' + out.far.toFixed(1) + ' m)');
+});
+
 test('the escape leap lands where you were going: under the circle it hits, out from under it you are clear', () => {
   const stay = leapTo(escapeFixture(), false);
   assert.equal(stay.landed, true);

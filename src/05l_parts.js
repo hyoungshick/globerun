@@ -208,14 +208,17 @@
         mount.updateMatrixWorld(true);
         const inv = new THREE.Matrix4().copy(mount.matrixWorld).invert();
         const rider = mount.userData.rider;
-        const all = new THREE.Box3(), tmp = new THREE.Box3();
+        const all = new THREE.Box3(), tmp = new THREE.Box3(), rel = new THREE.Matrix4();
         let best = null, bestVol = 0;
+        const solids = [];
         mount.traverse((o) => {
           if (!o.isMesh || o.userData.isPart || o.material.type === 'MeshBasicMaterial' || o.material.transparent) return;  // skip flames and glows
           for (let v = o; v && v !== mount; v = v.parent) if (!v.visible) return;          // skip hidden fallback bodies
           let p = o; while (p && p !== mount) { if (p === rider) return; p = p.parent; }
+          solids.push(o);
           if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-          tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+          // straight into the mount's space (not through a world box, which a turned ride would inflate)
+          tmp.copy(o.geometry.boundingBox).applyMatrix4(rel.multiplyMatrices(inv, o.matrixWorld));
           all.union(tmp);
           const sz = tmp.getSize(new THREE.Vector3()), vol = sz.x * sz.y * sz.z;
           if (vol > bestVol) { bestVol = vol; best = tmp.clone(); }
@@ -224,9 +227,29 @@
         // The bike has no big body: use its whole frame.
         const torso = (id === 'bike' || !best) ? all.clone() : best;
         if (id === 'bike') { torso.min.y = all.min.y + (all.max.y - all.min.y) * 0.3; torso.max.y = all.min.y + (all.max.y - all.min.y) * 0.75; torso.min.x = -0.34; torso.max.x = 0.34; }
-        const out = { torso, all };
+        const out = { torso, all, solids };
         mount.userData._partsBox = out;
         return out;
+      },
+
+      // Where the ride's own body is, in the mount's space: a ray from far outside along `dir`
+      // (a local direction) through (x, y, z) onto the solid meshes, ignoring the rider and parts.
+      // Returns the local hit point, or null. Parts are seated on what this finds, never on the
+      // bounding box, which floats above a low hood or deck.
+      _surface(mount, B, x, y, z, dir) {
+        if (!B.solids || !B.solids.length) return null;
+        mount.updateMatrixWorld(true);
+        const big = (B.all.max.y - B.all.min.y) + (B.all.max.z - B.all.min.z) + 4;
+        const from = new THREE.Vector3(x, y, z).addScaledVector(dir, -big);
+        const o = mount.localToWorld(from.clone()), d = dir.clone().transformDirection(mount.matrixWorld);
+        const ray = new THREE.Raycaster(o, d, 0, big * 2.5);
+        const hit = ray.intersectObjects(B.solids, false)[0];
+        return hit ? mount.worldToLocal(hit.point.clone()) : null;
+      },
+      // Height of the body's top surface at (x, z); the torso top when nothing is there.
+      _topAt(mount, B, x, z) {
+        const h = this._surface(mount, B, x, 0, z, new THREE.Vector3(0, -1, 0));
+        return h ? h.y : B.torso.max.y;
       },
 
       fitAll() { if (typeof mountMeshes !== 'undefined') Object.keys(mountMeshes).forEach((id) => this.fit(mountMeshes[id], id)); },
@@ -303,7 +326,10 @@
         }
         if (body >= 2) {
           [-1, 1].forEach((side) => {
-            add(new THREE.SphereGeometry(0.2 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.chrome, T.max.x * side * 0.85, T.max.y - 0.02, T.max.z - len * 0.22, 0, 0, side * -0.5);
+            // A dome on each front fender, set into the body where it actually is.
+            const gx = T.max.x * side * 0.85, gz = T.max.z - len * 0.22;
+            const g = add(new THREE.SphereGeometry(0.2 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.chrome, gx, this._topAt(mount, B, gx, gz) - 0.03 * s, gz, 0, 0, side * -0.5);
+            g.userData.seat = true;
           });
         }
         if (body >= 3) {
@@ -314,8 +340,12 @@
         // Ram: chrome ram bar on the torso front -> wedge spikes -> red-hot spike tips.
         const ram = this.lv('ram');
         if (ram >= 1) {
-          const ry = cy - h * 0.12, rz = T.max.z + 0.08 * s;
-          add(new THREE.CylinderGeometry(0.06 * s, 0.06 * s, w * 0.92, 12), M.chrome, cx, ry, rz, 0, 0, Math.PI / 2);
+          // The bar touches the front of the body at its height (the most forward point across it).
+          const ry = cy - h * 0.12;
+          let front = -Infinity;
+          [-0.3, 0, 0.3].forEach((k) => { const f = this._surface(mount, B, cx + k * w, ry, 0, new THREE.Vector3(0, 0, -1)); if (f) front = Math.max(front, f.z); });
+          const rz = (front > -Infinity ? front : T.max.z) + 0.05 * s;
+          add(new THREE.CylinderGeometry(0.06 * s, 0.06 * s, w * 0.92, 12), M.chrome, cx, ry, rz, 0, 0, Math.PI / 2).userData.front = true;
           [-1, 1].forEach((side) => add(new THREE.BoxGeometry(0.08 * s, 0.08 * s, 0.22 * s), M.gun, cx + side * w * 0.3, ry, rz - 0.1 * s));
           if (ram >= 2) {
             [-1, 0, 1].forEach((k) => {
@@ -330,8 +360,9 @@
         if (cl >= 1) {
           const col = PART_CORES[mountId].color;
           const cMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.2, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.92 });
-          const ky = T.max.y + 0.2 * s, kz = T.min.z + len * 0.2;
-          add(new THREE.CylinderGeometry(0.12 * s, 0.16 * s, 0.1 * s, 12), M.gun, cx, ky - 0.17 * s, kz);
+          // The crystal stands on a socket bolted to the rear deck, where the deck actually is.
+          const kz = T.min.z + len * 0.2, deck = this._topAt(mount, B, cx, kz), ky = deck + 0.2 * s;
+          add(new THREE.CylinderGeometry(0.12 * s, 0.16 * s, 0.1 * s, 12), M.gun, cx, deck + 0.03 * s, kz).userData.seat = true;
           add(new THREE.TorusGeometry(0.2 * s, 0.03 * s, 8, 20), M.chrome, cx, ky, kz);
           kit.userData.cores.push(add(new THREE.OctahedronGeometry(0.15 * s, 0), cMat, cx, ky, kz));
           kit.userData.cores.push(add(new THREE.SphereGeometry(0.25 * s, 14, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }), cx, ky, kz));

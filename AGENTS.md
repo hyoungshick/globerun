@@ -31,7 +31,8 @@ mechanism. Do not add an exception to the test.
    - The core suites are `review_fixes3.py`, `state_flow.py`, `sweep_fixes.py`, `campaign.py`, `race_drive.py`
      and `full_sweep.py phone /tmp/fs`.
    - Add `touch_browser.py` for touch changes, `touch_targets.py` for any change to buttons, HUD or screen
-     layout, `bonus_sim.py 3 rings` for ring or escape changes, and `leak_cycles.py` for anything that makes
+     layout, `bonus_sim.py 3 rings` for ring or escape changes (plus `escape_view.py` for the escape: the
+     Titan must stay on screen), and `leak_cycles.py` for anything that makes
      meshes, textures or sounds for a run (it plays every stage kind three times and checks nothing piles up).
 5. A bug fix comes with a test that fails on `main` and passes with the fix.
 6. Fix the bug. Do not change game design, balance or visuals beyond what the fix needs.
@@ -230,6 +231,9 @@ dash speed; gliding along walls at full speed.
   - Landmark models register what they show at a car's height, as boxes (`landmarkWallBoxes`).
   - A new solid piece of scenery registers a collider from its geometry with
     `PhysicsArena.registerBuildingBox(..., { segs })`, not a guessed box.
+- Thin street poles (lamps, traffic lights) are not walls: they are `StreetProps`, which a ride knocks over
+  for a little speed, and which stand again every run. A new pole-like prop is added with `StreetProps.add`.
+  People on the sidewalk are never hit; they dive aside (`PedDodge`).
 - Horizon scenery is placed by its real foot and kept clear of roads (`clearHorizonFromRoads`).
 - The wall step walks a frame's move from the last resolved spot (`PhysicsArena.wallAt`), so a dash cannot
   tunnel. A wall hit goes through `PhysicsArena.wallBounce`: restitution and friction, no added speed,
@@ -238,6 +242,8 @@ dash speed; gliding along walls at full speed.
   samples every visible solid at body height in the race area, and must report no holes.
 
 Enforced by:
+- "a street pole a ride drives into falls over, costs a little speed once, and stands again next run"
+- "bridge railings stand beside the bridge road only, never across a road that meets it"
 - "landmarks collide with what they show and horizon scenery keeps clear of the roads"
 - "a building outline collides inside its walls and leaves an arch passage open"
 - "a wall hit stops a head-on ride, lets a graze keep its speed, and never adds speed"

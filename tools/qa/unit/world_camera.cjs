@@ -187,6 +187,121 @@ for (const [sign, side] of [[1, 'south'], [-1, 'north']]) {
   }
 }
 
+test('bridge railings stand beside the bridge road only, never across a road that meets it', () => {
+  const d = setup();
+  for (const [id, side] of [['san-francisco-gg', 'north'], ['seoul-test', 'south']]) {
+    const out = d.run(`(() => {
+      const sign = ${JSON.stringify(side)} === 'south' ? 1 : -1;
+      const nodes = [{ id: 0, x: 0, z: 0 }, { id: 1, x: 18, z: -300 * sign }], edges = [{ a: 0, b: 1, halfW: 9 }];
+      world.waterShaderMats = []; world.waterMeshes = []; world.waterRects = []; world.watercraft = [];
+      const g = new THREE.Group();
+      buildRealisticWaterfrontAndBridge({ id: ${JSON.stringify(id)}, waterKind: 'ocean', waterSide: ${JSON.stringify(side)} }, nodes, edges, g);
+      g.updateMatrixWorld(true);
+      const rails = [];
+      g.traverse((o) => { if (o.isMesh && o.userData.bridgeRail) rails.push(new THREE.Box3().setFromObject(o)); });
+      const hits = [];
+      edges.forEach((e) => {
+        if (e.isBridge) return;
+        const A = nodes[e.a], B = nodes[e.b], dx = B.x - A.x, dz = B.z - A.z, L2 = dx * dx + dz * dz;
+        rails.forEach((bx, i) => {
+          for (let k = 0; k <= 40; k++) {     // sample the railing's centre line
+            const x = (bx.min.x + bx.max.x) / 2, z = bx.min.z + (bx.max.z - bx.min.z) * k / 40;
+            const t = Math.max(0, Math.min(1, ((x - A.x) * dx + (z - A.z) * dz) / L2));
+            const dist = Math.hypot(x - (A.x + dx * t), z - (A.z + dz * t));
+            if (dist < e.halfW + 0.5) { hits.push(e.name + ' rail ' + i + ' at z ' + z.toFixed(1)); break; }
+          }
+        });
+      });
+      return { rails: rails.length, hits: hits.join(' | ') };
+    })()`);
+    assert.equal(out.rails, 2, id + ': two railings');
+    assert.equal(out.hits, '', id + ': a railing stands on a road');
+  }
+});
+
+test('garage parts sit on the ride where its body is, not on its bounding box', () => {
+  const d = partsResourceHarness();
+  const out = d.run(`(() => {
+    // A body with a low hood in front and a high cabin behind, in one mesh: its bounding box top
+    // is the cabin roof, far above the hood the fender domes belong on.
+    const car = mountMeshes.car; car.clear();
+    const geo = new THREE.BoxGeometry(2, 1, 3), pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) if (pos.getZ(i) > 0 && pos.getY(i) > 0) pos.setY(i, -0.1);
+    geo.computeBoundingBox(); geo.computeVertexNormals();
+    car.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial()));
+    car.position.set(30, 0, -12); car.rotation.y = 0.8; car.updateMatrixWorld(true);   // anywhere in the world
+    car.userData._partsBox = null;
+    Parts.state = { engine: 0, body: 2, ram: 1, core: { car: 1 } };
+    Parts.fit(car, 'car');
+    const kit = car.userData.partsKit, top = (x, z) => -0.1 + (1.5 - z) / 3 * 0.6;   // the body's top at (x, z)
+    const seats = [], fronts = [];
+    kit.traverse((o) => {
+      if (!o.isMesh) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      o.updateMatrix();
+      const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrix);   // the kit sits at the mount's origin
+      const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+      // a seated part is set into the surface by its base: its origin lies on the body
+      if (o.userData.seat) seats.push(+(o.position.y - top(o.position.x, o.position.z)).toFixed(3));
+      if (o.userData.front) fronts.push(+(bb.min.z - 1.5).toFixed(3));
+    });
+    return JSON.stringify({ seats, fronts });
+  })()`);
+  const { seats, fronts } = JSON.parse(out);
+  assert.equal(seats.length, 3, 'two fender domes and the core socket are seated parts');
+  seats.forEach((gap) => assert.ok(Math.abs(gap) <= 0.06, 'a seated part rests on the body (gap ' + gap + ' m)'));
+  assert.equal(fronts.length, 1, 'the ram bar');
+  assert.ok(Math.abs(fronts[0]) <= 0.03, 'the ram bar touches the front of the body (gap ' + fronts[0] + ' m)');
+});
+
+test('a street pole a ride drives into falls over, costs a little speed once, and stands again next run', () => {
+  const d = setup();
+  const out = JSON.parse(d.run(`(() => {
+    app.mode = 'driving'; app.paused = false; RunEnd.begin(); app.mountId = 'car';
+    StreetProps.clear();
+    const pole = new THREE.Group(); pole.position.set(0.6, 0, 6); StreetProps.add(pole, 0.6, 6);
+    app.px = 0; app.pz = 5.2; app.heading = 0; app.speed = 20; PhysicsArena.vx = 0; PhysicsArena.vz = 20;
+    StreetProps.update(1 / 60);
+    const p = StreetProps.list[0], r = { down: p.down, speed: app.speed };
+    for (let i = 0; i < 90; i++) StreetProps.update(1 / 60);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(pole.quaternion);
+    r.upY = up.y; r.upZ = up.z;
+    app.speed = 20; StreetProps.update(1 / 60); r.again = app.speed;      // already down: no second knock
+    TourScope.newRun();
+    const up2 = new THREE.Vector3(0, 1, 0).applyQuaternion(pole.quaternion);
+    r.reset = { down: p.down, upY: up2.y, x: pole.position.x, z: pole.position.z };
+    return JSON.stringify(r);
+  })()`));
+  assert.equal(out.down, true, 'the ride knocks the pole over');
+  assert.ok(out.speed < 20 && out.speed >= 18, 'it costs a little speed, not a stop: ' + out.speed);
+  assert.ok(out.upY < 0.15 && out.upZ > 0.9, 'it lies on the ground, fallen the way the ride was going');
+  assert.equal(out.again, 20, 'a fallen pole is not hit again');
+  assert.deepEqual(out.reset, { down: false, upY: 1, x: 0.6, z: 6 }, 'every run starts with the poles standing');
+});
+
+test('people on the sidewalk leap out of the ride\'s way and are never in its path', () => {
+  const d = setup();
+  const out = JSON.parse(d.run(`(() => {
+    app.mode = 'driving'; app.paused = false; RunEnd.begin();
+    const mesh = new THREE.Group(), ap = { mesh, rig: null };
+    app.px = 0; app.pz = 0; app.heading = 0; app.speed = 25;
+    PedDodge.start(ap, 0.8, 6);                       // in the ride's path, 6 m ahead
+    const started = !!ap.dodge;
+    let side = 0;
+    for (let i = 0; i < 120 && ap.dodge; i++) { mesh.position.set(0.8, 0, 6); ap.dodge.t += 1 / 60; PedDodge.pose(ap); side = Math.max(side, mesh.position.x); }
+    const aside = { mesh: new THREE.Group() }; PedDodge.start(aside, 6, 6);
+    const behind = { mesh: new THREE.Group() }; PedDodge.start(behind, 0.5, -8);
+    app.mode = 'stageClear'; const idle = { mesh: new THREE.Group() }; PedDodge.start(idle, 0.5, 5);
+    return JSON.stringify({ started, side, ended: !ap.dodge, aside: !!aside.dodge, behind: !!behind.dodge, idle: !!idle.dodge });
+  })()`));
+  assert.equal(out.started, true, 'a person ahead in the ride\'s line leaps');
+  assert.ok(out.side >= 3.4, 'away from the ride\'s line, to its own side: ' + out.side);
+  assert.equal(out.ended, true, 'and gets back up');
+  assert.equal(out.aside, false, 'nobody leaps for a ride that will pass them by');
+  assert.equal(out.behind, false, 'nor for one already past');
+  assert.equal(out.idle, false, 'nor when nothing is being driven');
+});
+
 test('mobile fit: the page reaches into camera cutouts only with their insets, and nothing blurs the live game', () => {
   const root = path.resolve(QA, '../../src');
   const html = fs.readFileSync(path.join(root, '01_head_and_ui.html'), 'utf8');

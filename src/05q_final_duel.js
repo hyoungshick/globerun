@@ -936,6 +936,7 @@
         this.cleanup(true);
         this._ramSaid = false;
         this.b = b; this.form = 1; this.state = 'stalk'; this.st = 0; this.enraged = false; this.breaking = false; this._cracks = 0; this._lastClear();
+        this.landT = 0; this.landBend = 0; this.beamPulse = 0;
         b._duelScale0 = b._duelScale0 || b.mesh.scale.x || 1; b._duelR0 = b._duelR0 || b.hitR || 8.7;
         b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {};
         this.zones = []; this.rings = []; this.mines = []; this.vx = 0; this.vz = 0;
@@ -1230,18 +1231,26 @@
           const L = 90, g = new THREE.Group();
           // while it aims: a ball of cold light gathering at its chest (tele)
           const tele = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xc4b5fd, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-          const core = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, L, 8).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf5f3ff, toneMapped: false, fog: false }));
-          const glow = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, L, 10, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-          const floor = new THREE.Mesh(new THREE.PlaneGeometry(6.5, L).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.3, depthWrite: false, fog: false }));
-          floor.position.set(0, -2.2, L / 2); core.position.z = L / 2; glow.position.z = L / 2;
-          g.add(tele, core, glow, floor); g.userData = { tele, core, glow, floor, L };
+          // Fired: a white-hot core, a violet sheath and a wide cold haze around it, rings of force
+          // running out along it, and a scorched violet strip on the ice beneath.
+          const core = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, L, 10).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf5f3ff, toneMapped: false, fog: false }));
+          const glow = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, L, 12, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+          const haze = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 4.8, L, 12, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6d28d9, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+          const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, L).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.38, depthWrite: false, fog: false }));
+          const ringMat = new THREE.MeshBasicMaterial({ color: 0xddd6fe, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+          const ringGeo = new THREE.TorusGeometry(3.2, 0.22, 6, 28), rings = [];
+          for (let i = 0; i < 6; i++) { const r = new THREE.Mesh(ringGeo, ringMat); r.userData.z = i * L / 6; rings.push(r); g.add(r); }
+          const flare = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xf5f3ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+          floor.position.set(0, -2.2, L / 2); core.position.z = L / 2; glow.position.z = L / 2; haze.position.z = L / 2;
+          g.add(tele, core, glow, haze, floor, flare); g.userData = { tele, core, glow, haze, floor, flare, rings, L };
           this.beam = g;
         }
         const g = this.beam, u = g.userData;
         if (off) { g.visible = false; return; }
         if (!g.parent) cityWorldGroup.add(g);
         g.visible = true;
-        u.tele.visible = on; u.core.visible = u.glow.visible = u.floor.visible = !on;
+        u.tele.visible = on; u.core.visible = u.glow.visible = u.haze.visible = u.floor.visible = u.flare.visible = !on;
+        u.rings.forEach((r) => { r.visible = !on; });
       },
       _beamPose(b) {
         const g = this.beam, r0 = this._dims(b).hd * 0.8;
@@ -1335,6 +1344,8 @@
             this._fanPose(b, this.beamYaw - this.BEAM.dir * this.BEAM.lead, this.BEAM.dir * this.BEAM.sweep, 1 - Math.max(0, this.st) / this.BEAM.warn, now);
             { const tl = this.beam.userData.tele, gp = 1 - Math.max(0, this.st) / 1.0;
               tl.scale.setScalar(0.6 + gp * 2.6 + 0.25 * Math.sin(now * 30)); tl.material.opacity = 0.55 + 0.35 * Math.abs(Math.sin(now * 20));
+              // the ground trembles harder the closer it is to firing
+              PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.06 + 0.22 * Math.max(0, gp));
               if (Math.random() < 0.9) { const a = Math.random() * 6.28, rr = 9 + Math.random() * 6, gx = this.beam.position.x, gz = this.beam.position.z, gy = this.beam.position.y;
                 this._shard(gx + Math.cos(a) * rr, gy + (Math.random() - 0.3) * 6, gz + Math.sin(a) * rr, -Math.cos(a) * rr * 2.5, 0, -Math.sin(a) * rr * 2.5, 0.35, 0xc4b5fd, 0.4); } }
             if (this.st <= 0) {
@@ -1343,8 +1354,13 @@
               this.beamDir = this.BEAM.dir;
               this.beamYaw -= this.beamDir * this.BEAM.lead; this.beamHit = false;
               this._beamShow(false); this._fanPose(null);
-              if (typeof SfxBank !== 'undefined') SfxBank.play('laser_1', { gain: 0.9, rate: 0.35 });
-              FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.3);
+              // It fires: a blast at its chest, a flash, and a kick through the whole screen.
+              if (typeof SfxBank !== 'undefined') { SfxBank.play('laser_1', { gain: 1.0, rate: 0.3 }); SfxBank.play('lowboom_1', { gain: 0.9, rate: 0.45 }); }
+              const bp = this.beam.position;
+              FXPool.spawnShockwave(bp.x, 0.4, bp.z, 0xc4b5fd, 22);
+              this._shardBurst(bp.x, bp.y, bp.z, 30, 26, 1.1, Math.sin(this.beamYaw), Math.cos(this.beamYaw));
+              FeelFX.feedback('heavy');
+              if (typeof ScreenFlash !== 'undefined') ScreenFlash.set(0.42, '#c4b5fd');
             }
           } else if (this.state === 'beam') {
             this.beamYaw += this.beamDir * (this.BEAM.sweep / (this.beamDur || this.BEAM.dur)) * dt;
@@ -1352,13 +1368,32 @@
             this._beamPose(b);
             const u = this.beam.userData;
             u.glow.scale.set(1 + 0.25 * Math.sin(now * 40), 1 + 0.25 * Math.cos(now * 33), 1);
+            u.haze.scale.set(1 + 0.15 * Math.sin(now * 23), 1 + 0.15 * Math.cos(now * 29), 1);
+            u.core.scale.set(1 + 0.18 * Math.sin(now * 61), 1 + 0.18 * Math.sin(now * 61), 1);
+            u.flare.scale.setScalar(3.2 + 0.9 * Math.abs(Math.sin(now * 25)));
+            u.rings.forEach((r) => { r.userData.z = (r.userData.z + dt * 140) % u.L; r.position.z = r.userData.z; r.scale.setScalar(0.7 + 0.6 * r.userData.z / u.L); r.material.opacity = 0.7 * (1 - r.userData.z / u.L); });
+            // The ice erupts all along the beam: bursts of frost and shock rings where it passes.
+            this.beamPulse = (this.beamPulse || 0) - dt;
+            if (this.beamPulse <= 0) {
+              this.beamPulse = 0.07;
+              const r = 10 + Math.random() * (u.L - 14), ex = b.x + Math.sin(this.beamYaw) * r, ez = b.z + Math.cos(this.beamYaw) * r;
+              FXPool.spawnShockwave(ex, 0.25, ez, 0xa78bfa, 5 + Math.random() * 4);
+              for (let i = 0; i < 3; i++) this._shard(ex + (Math.random() - 0.5) * 3, 0.5, ez + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 8, 10 + Math.random() * 10, (Math.random() - 0.5) * 8, 0.8 + Math.random() * 0.7, 0xddd6fe, 0.9);
+            }
             let off = toYaw - this.beamYaw; while (off > Math.PI) off -= Math.PI * 2; while (off < -Math.PI) off += Math.PI * 2;
             if (!this.beamHit && d > hr * 0.5 && d < u.L && Math.abs(off) < Math.atan2(3.4, d) && app.py < 3) {
-              if (this._hurt(0.75, b.x, b.z, 26, 'beam')) this.beamHit = true;
+              if (this._hurt(0.75, b.x, b.z, 26, 'beam')) {
+                this.beamHit = true;
+                if (PhysicsArena.halted()) return;
+                // caught in it: the hardest kick there is, and the screen burns violet
+                FeelFX.feedback('finisher');
+                if (typeof ScreenFlash !== 'undefined') ScreenFlash.set(0.55, '#a78bfa');
+                FXPool.spawnShockwave(app.px, 0.4, app.pz, 0xc4b5fd, 12);
+              }
               if (PhysicsArena.halted()) return;
             }
             if (Math.random() < 0.8) { const r = 12 + Math.random() * 70; this._shard(b.x + Math.sin(this.beamYaw) * r, 0.5, b.z + Math.cos(this.beamYaw) * r, (Math.random() - 0.5) * 10, 6 + Math.random() * 8, (Math.random() - 0.5) * 10, 0.5 + Math.random() * 0.5, 0xc4b5fd, 0.8); }
-            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.18);
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.32);
             if (this.st <= 0) {
               // Spent: it has to gather itself.
               this._beamShow(false, true);
@@ -1401,6 +1436,7 @@
         b.curSpd = Math.hypot(this.vx, this.vz);
         b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         this._legTick(b, dt, b.curSpd, this.state === 'aim' || this.state === 'slamUp' || this.state === 'leapAim' || !!(this.hop && this.hop.t < this.hop.crouch));
+        this._crouchPose(b, dt);
         b.mesh.position.y += this.jumpY || 0;
         b.mesh.rotation.x = this.jumpY > 0.5 ? -0.12 : 0;
         this._fence();
@@ -1440,6 +1476,7 @@
         if (k >= 1) {
           this.hop = null; this.vx *= 0.25; this.vz *= 0.25;
           if (b.life) b.life.squashV += 8;
+          this.landT = this.CROUCH.land * 0.7; this.landBend = 0.55;
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0xe0f2fe, 9);
           this._shardBurst(b.x, 0.8, b.z, 10, 10, 0.8, 0, 0);
           const pd = Math.hypot(app.px - b.x, app.pz - b.z);
@@ -1490,8 +1527,10 @@
           this.leapMark.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(now * 14));
           if (this.st <= 0) {
             this.state = 'leapAir'; L.t = 0; L.k = 0; L.x0 = b.x; L.z0 = b.z;
-            this._shardBurst(b.x, 0.8, b.z, 16, 16, 1, 0, 0);
-            FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 12);
+            // pushes off: the ice cracks out from under its feet
+            this._shardBurst(b.x, 0.8, b.z, 28, 22, 1.2, 0, 0);
+            FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 16);
+            FeelFX.feedback('medium');
             if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.7, rate: 0.55 });
           }
           return;
@@ -1509,10 +1548,21 @@
           L.y = 0; this.leap = null;
           this.leapMark.visible = false; this.leapShadow.visible = false;
           if (b.life) b.life.squashV += 12;
-          this._shardBurst(b.x, 1, b.z, 30, 26, 1.3, 0, 0);
-          FXPool.spawnShockwave(b.x, 0.4, b.z, 0xbae6fd, 24);
-          FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.6);
-          if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 1.0, rate: 0.5 });
+          // The landing: knees buckle, the ice bursts up in a ring, two shock rings roll out, and
+          // the whole screen takes it (a hard hit, harder the closer you are).
+          this.landT = this.CROUCH.land; this.landBend = 1;
+          this._shardBurst(b.x, 1, b.z, 60, 34, 1.6, 0, 0);
+          for (let i = 0; i < 18; i++) {
+            const a = i / 18 * Math.PI * 2, rr = this.LEAP.r * (0.75 + Math.random() * 0.35);
+            this._shard(b.x + Math.sin(a) * rr, 0.4, b.z + Math.cos(a) * rr, Math.sin(a) * 9, 14 + Math.random() * 10, Math.cos(a) * 9, 1.4 + Math.random() * 0.9, 0xe0f2fe, 1.1);
+          }
+          FXPool.spawnShockwave(b.x, 0.4, b.z, 0xbae6fd, 30);
+          FXPool.spawnShockwave(b.x, 0.6, b.z, 0xffffff, 16);
+          TourScope.later(() => { if (this.b === b && !PhysicsArena.halted()) FXPool.spawnShockwave(b.x, 0.3, b.z, 0x93c5fd, 44); }, 140, 'run');
+          const pd = Math.hypot(app.px - b.x, app.pz - b.z);
+          FeelFX.feedback(pd < this.LEAP.r * 2.5 ? 'finisher' : (pd < 60 ? 'heavy' : 'medium'));
+          if (typeof ScreenFlash !== 'undefined') ScreenFlash.set(pd < 60 ? 0.38 : 0.2, '#e0f2fe');
+          if (typeof SfxBank !== 'undefined') { SfxBank.play('lowboom_1', { gain: 1.0, rate: 0.42 }); SfxBank.play('lowboom_0', { gain: 0.8, rate: 0.6 }); }
           if (Math.hypot(app.px - b.x, app.pz - b.z) < P.r + (MOUNTS[app.mountId].radius || 1.2)) this._hurt(0.75, b.x, b.z, 32, 'leap');
           // A big jump costs it: a moment with its guard down.
           this.state = 'recover'; this.st = 1.4; this.openBonus = true;
@@ -1617,6 +1667,26 @@
         R.lastS = sn;
       },
       _legRest(b) { const R = b && b._legRig; if (R) { R.amp = 0; R.U.uLeg.value.set(0, 0, 0, 0); } },
+      // Knees on top of the walk: it sinks deep on both legs before a jump, tucks them in the air
+      // and takes the landing on bent knees. c: how deep it squats (0..1), tuck: legs drawn up in
+      // the air (0..1). A squat lowers the body by what the bent legs no longer reach.
+      CROUCH: { hip: -0.85, knee: 1.75, drop: 0.36, tuckHip: -1.15, tuckKnee: 2.0, land: 0.5 },
+      _crouchPose(b, dt) {
+        const R = this._legRig(b), C = this.CROUCH;
+        if (this.landT > 0) this.landT = Math.max(0, this.landT - dt);
+        let c = 0, tuck = 0;
+        const L = this.leap, h = this.hop;
+        if (this.state === 'leapAim') { const k = 1 - Math.max(0, this.st) / this.LEAP.crouch; c = k * k * (3 - 2 * k); }
+        else if (L && this.state === 'leapAir') { const k = L.k || 0; tuck = k < 0.7 ? Math.min(1, k * 5) : Math.max(0, (1 - k) / 0.3); }
+        else if (h && h.t < h.crouch) c = 0.55 * h.t / h.crouch;
+        else if (h) tuck = 0.45 * Math.sin(Math.min(1, (h.t - h.crouch) / h.dur) * Math.PI);
+        if (this.landT > 0) c = Math.max(c, (this.landBend || 1) * this.landT / C.land);
+        if (!R || (!c && !tuck)) return;
+        const u = R.U.uLeg.value, hip = C.hip * c + C.tuckHip * tuck, knee = C.knee * c + C.tuckKnee * tuck;
+        u.set(u.x * (1 - c) + hip, u.y * (1 - c) + hip, u.z * (1 - c) + knee, u.w * (1 - c) + knee);
+        const ws = new THREE.Vector3().setFromMatrixScale(R.mesh.matrixWorld).y;
+        b.mesh.position.y -= R.lift * C.drop * c * ws;
+      },
 
       // ---------------------------------------------------------------- second form: the core car
       _buildCar() {

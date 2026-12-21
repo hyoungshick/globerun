@@ -5570,15 +5570,20 @@
         return grp;
       },
 
-      makeCableStayedBridgePylons(bridgeLen, halfW, isGoldenGate) {
+      // trim: how far the railings stop short of each end ({ minZ, maxZ } in metres, local z),
+      // so they never stand across the road that meets the bridge there.
+      makeCableStayedBridgePylons(bridgeLen, halfW, isGoldenGate, trim) {
         const grp = new THREE.Group();
         const pylonMat = new THREE.MeshStandardMaterial({ color: isGoldenGate ? 0xea580c : 0xf8fafc, roughness: 0.35, metalness: 0.32 });
         const cableMat = new THREE.MeshBasicMaterial({ color: isGoldenGate ? 0xf97316 : 0xe2e8f0 });
         const railMat = new THREE.MeshStandardMaterial({ color: isGoldenGate ? 0xdc2626 : 0x38bdf8, metalness: 0.5, roughness: 0.3 });
 
+        const cutMin = Math.max(0, (trim && trim.minZ) || 0), cutMax = Math.max(0, (trim && trim.maxZ) || 0);
+        const railLen = Math.max(1, bridgeLen - cutMin - cutMax), railZ = (cutMin - cutMax) * 0.5;
         [-halfW - 0.8, halfW + 0.8].forEach((rx) => {
-          const rBar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.05, bridgeLen), railMat);
-          rBar.position.set(rx, 0.55, 0);
+          const rBar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.05, railLen), railMat);
+          rBar.position.set(rx, 0.55, railZ);
+          rBar.userData.bridgeRail = true;
           grp.add(rBar);
         });
 
@@ -13417,7 +13422,13 @@
       rawEdges.push({ a: nFar, b: nFarPromL, halfW: 8.4, name: `${cTitle} Deck` });
       rawEdges.push({ a: nFar, b: nFarPromR, halfW: 8.4, name: `${cTitle} Park` });
 
-      const bridgePylons = KenneyKayKitFactory.makeCableStayedBridgePylons(bridgeSpan, 9.6, city.id === 'san-francisco-gg');
+      // The railings stop short of the roads at both ends (the shore road at the near end, the
+      // promenade crossing at the far end), so no railing stands across a road a ride drives on.
+      const RAIL_CLEAR = 1.6;
+      const nearCut = 9.2 + RAIL_CLEAR, farCut = 8.4 + RAIL_CLEAR;
+      const farIsMax = farShoreZ > nearShoreZ;
+      const bridgePylons = KenneyKayKitFactory.makeCableStayedBridgePylons(bridgeSpan, 9.6, city.id === 'san-francisco-gg',
+        { minZ: farIsMax ? nearCut : farCut, maxZ: farIsMax ? farCut : nearCut });
       bridgePylons.position.set(bridgeX, 0.05, (nearShoreZ + farShoreZ) * 0.5);
       parentGroup.add(bridgePylons);
     }
@@ -13914,6 +13925,7 @@
       world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = []; world.bay = null;
       world.watercraft = []; world.animatedAttractions = []; world.boss = null; world.rampageVictims = [];
       world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
+      if (typeof StreetProps !== 'undefined') StreetProps.clear();
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];
       world.cloudGroups = []; world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
       LiveAtmosphere.resetCity();
@@ -14173,9 +14185,16 @@
         const midX = (na.x + nb.x) * 0.5, midZ = (na.z + nb.z) * 0.5;
         const roadY = edgeObj.isBridge ? 0.24 : 0.02;
 
+        // A bridge that ends at a crossing road (a T or a cross) stops where that road's asphalt begins:
+        // its raised deck and surface would otherwise lie across the other road.
+        const crossEnd = (n) => world.nodes[n].adj.length >= 3
+          ? world.nodes[n].adj.reduce((m, ei) => (world.edges[ei] === edgeObj ? m : Math.max(m, world.edges[ei].halfW)), 0) : 0;
+        const bEndA = edgeObj.isBridge ? crossEnd(edgeObj.a) : 0, bEndB = edgeObj.isBridge ? crossEnd(edgeObj.b) : 0;
+        const surfLen = Math.max(1, edgeObj.len - bEndA - bEndB);
+        const surfX = na.x + edgeObj.dx * ((bEndA + surfLen * 0.5) / edgeObj.len), surfZ = na.z + edgeObj.dz * ((bEndA + surfLen * 0.5) / edgeObj.len);
         if (edgeObj.isBridge) {
-          const deck = new THREE.Mesh(new THREE.BoxGeometry((edgeObj.halfW + 1.6) * 2, 0.36, edgeObj.len), bridgeDeckMat);
-          deck.position.set(midX, 0.05, midZ); deck.rotation.y = yaw; deck.receiveShadow = true;
+          const deck = new THREE.Mesh(new THREE.BoxGeometry((edgeObj.halfW + 1.6) * 2, 0.36, surfLen), bridgeDeckMat);
+          deck.position.set(surfX, 0.05, surfZ); deck.rotation.y = yaw; deck.receiveShadow = true;
           cityWorldGroup.add(deck);
         } else {
           const swMesh = new THREE.Mesh(new THREE.PlaneGeometry((edgeObj.halfW + sidewalkWidthPad) * 2, edgeObj.len).rotateX(-Math.PI / 2), sidewalkMat);
@@ -14205,13 +14224,13 @@
           }
         }
 
-        const aspGeo = new THREE.PlaneGeometry(edgeObj.halfW * 2, edgeObj.len).rotateX(-Math.PI / 2);
-        const aUv = aspGeo.attributes.uv, aRep = Math.max(1, edgeObj.len / 14);
+        const aspGeo = new THREE.PlaneGeometry(edgeObj.halfW * 2, surfLen).rotateX(-Math.PI / 2);
+        const aUv = aspGeo.attributes.uv, aRep = Math.max(1, surfLen / 14);
         for (let k = 0; k < aUv.count; k++) aUv.setXY(k, aUv.getX(k) * 2, aUv.getY(k) * aRep);
         const aspMesh = new THREE.Mesh(aspGeo, edgeObj.surface === 'gravel' ? gravelMat : asphaltMat);
         aspMesh.renderOrder = edgeObj.isBridge ? -1 : -7;
         aspMesh.receiveShadow = true;
-        aspMesh.position.set(midX, roadY, midZ);
+        aspMesh.position.set(surfX, roadY, surfZ);
         aspMesh.rotation.y = yaw;
         cityWorldGroup.add(aspMesh);
 
@@ -14316,11 +14335,13 @@
               const sideS = lIdx === 0 ? 1 : -1;
               const lx = na.x + edgeObj.dx * lf + edgeObj.nx * (edgeObj.halfW + 1.55) * sideS;
               const lz = na.z + edgeObj.dz * lf + edgeObj.nz * (edgeObj.halfW + 1.55) * sideS;
+              if (queryEnvironmentAt(lx, lz).onRoad) return;         // a pole stands on the sidewalk, never in another road
               const lamp = CityKit.mesh(kind);
               lamp.position.set(lx, 0, lz);
               // a double lamp reaches both ways (along the road); a single one reaches over the road
               lamp.rotation.y = kind === 'lamp_double' ? CityKit.yawFor(1, 0, edgeObj.dx, edgeObj.dz) : CityKit.yawFor(head.x, head.z, -edgeObj.nx * sideS, -edgeObj.nz * sideS);
               cityWorldGroup.add(lamp);
+              if (typeof StreetProps !== 'undefined') StreetProps.add(lamp, lx, lz);
               LiveAtmosphere.registerLamp(world._kitPoolMat, lx - edgeObj.nx * sideS * 2.2, lz - edgeObj.nz * sideS * 2.2, cityWorldGroup);
             });
           } else if (!edgeObj.isNarrow && edgeObj.len >= 48 && eIdx % 2 === 0) {
@@ -14330,6 +14351,7 @@
               const sideS = lIdx === 0 ? 1 : -1;
               const lx = na.x + edgeObj.dx * lf + edgeObj.nx * (edgeObj.halfW + 1.55) * sideS;
               const lz = na.z + edgeObj.dz * lf + edgeObj.nz * (edgeObj.halfW + 1.55) * sideS;
+              if (queryEnvironmentAt(lx, lz).onRoad) return;
               const lGrp = new THREE.Group();
               const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.2, 6), lampPoleMat); post.position.y = 2.6;
               const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.08), lampPoleMat); arm.position.set(-sideS * 0.45, 5.1, 0);
@@ -14339,6 +14361,7 @@
               lGrp.position.set(lx, 0, lz);
               lGrp.rotation.y = yaw;
               cityWorldGroup.add(lGrp);
+              if (typeof StreetProps !== 'undefined') StreetProps.add(lGrp, lx, lz);
             });
           }
         }
@@ -14383,6 +14406,7 @@
             // the city-kit light faces +Z: turn it to face the traffic coming in along this road
             tl.position.set(tx, 0, tz); tl.rotation.y = tl.isMesh ? Math.atan2(e0.dx * dirOut, e0.dz * dirOut) : Math.atan2(e0.dx, e0.dz);
             cityWorldGroup.add(tl);
+            if (typeof StreetProps !== 'undefined') StreetProps.add(tl, tx, tz);
             trafficLightCount++;
           }
         }
@@ -14460,6 +14484,8 @@
       try { bakeWaterShores(); } catch (e) { console.warn('[water shores] skipped', e); }
       clearHorizonFromRoads(ROAD_REACH_MARGIN);
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
+      // ...except the street poles a ride can knock over: they move, so they are drawn as instances
+      for (let i = staticCityParts.length - 1; i >= 0; i--) if (staticCityParts[i].userData && staticCityParts[i].userData.streetProp) staticCityParts.splice(i, 1);
       StaticBatcher.pending = staticCityParts;
       // Other tabs can earn stars, perks or buy parts while assets are loading.
       // Reconcile before computing the next city's starting stats, not mid-race.
@@ -14489,7 +14515,8 @@
             clouds: InstanceMirror.add(world.cloudGroups, cityWorldGroup, 'clouds'),
             cars: InstanceMirror.add(world.aiCars.map((c) => c.mesh), cityWorldGroup, 'cars'),
             victims: InstanceMirror.add((world.rampageVictims || []).map((v) => v.mesh), cityWorldGroup, 'victims'),
-            lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools')
+            lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools'),
+            poles: InstanceMirror.add(typeof StreetProps !== 'undefined' ? StreetProps.list.map((p) => p.mesh) : [], cityWorldGroup, 'poles')
           };
           console.log('[InstanceMirror]', JSON.stringify(r));
         } catch (e) { console.warn('[InstanceMirror] skipped', e); }
@@ -16109,6 +16136,117 @@
         r.torso.rotation.y = s * 0.08;
         r.head.rotation.y = Math.sin(ag.phase * 0.21) * 0.25;
       }
+    };
+
+    // -------------------------------------------------------------------------
+    // Street poles (lamps, traffic lights): they stand on the sidewalk, and a ride that drives into
+    // one knocks it over. It falls away from the hit with a clang and sparks, the ride loses a
+    // little speed and feels a light knock, and that pole is down for the rest of the run. Every
+    // run starts with them all standing (RUN_RELEASES). Built with each city (clear), drawn as
+    // instances (InstanceMirror), never merged into the static scenery.
+    // -------------------------------------------------------------------------
+    const StreetProps = {
+      list: [], grid: new Map(), CELL: 24,
+      KNOCK: { r: 0.3, minSpeed: 3, slow: 0.93, fall: 0.6, slide: 0.8 },
+      _key(x, z) { return Math.floor(x / this.CELL) + ',' + Math.floor(z / this.CELL); },
+      clear() { this.list = []; this.grid = new Map(); },
+      // A pole standing at (x, z); its mesh's own origin is its foot.
+      add(mesh, x, z) {
+        mesh.userData.streetProp = true;
+        const p = { mesh, x, z, yaw: mesh.rotation.y, down: false, t: 0, fx: 0, fz: 0 };
+        this.list.push(p);
+        const k = this._key(x, z);
+        (this.grid.get(k) || this.grid.set(k, []).get(k)).push(p);
+        return p;
+      },
+      reset() {
+        this.list.forEach((p) => {
+          if (!p.down) return;
+          p.down = false; p.t = 0;
+          p.mesh.position.set(p.x, 0, p.z); p.mesh.quaternion.setFromAxisAngle(this._up || (this._up = new THREE.Vector3(0, 1, 0)), p.yaw);
+        });
+      },
+      _pose(p) {
+        const K = this.KNOCK, k = Math.min(1, p.t / K.fall), e = k * k;            // it topples faster as it goes
+        // falls flat, then bounces once on the ground
+        const ang = (Math.PI / 2 - 0.06) * e + (k >= 1 ? 0.05 * Math.exp(-(p.t - K.fall) * 9) * Math.sin((p.t - K.fall) * 30) : 0);
+        const up = this._up || (this._up = new THREE.Vector3(0, 1, 0)), ax = this._ax || (this._ax = new THREE.Vector3());
+        const qy = this._qy || (this._qy = new THREE.Quaternion()), qf = this._qf || (this._qf = new THREE.Quaternion());
+        ax.set(p.fz, 0, -p.fx);                    // up x fall direction: tipping about it leans the top that way
+        qy.setFromAxisAngle(up, p.yaw); qf.setFromAxisAngle(ax, ang);
+        p.mesh.quaternion.multiplyQuaternions(qf, qy);
+        const sl = K.slide * Math.min(1, p.t / K.fall);
+        p.mesh.position.set(p.x + p.fx * sl, 0, p.z + p.fz * sl);
+      },
+      update(dt) {
+        if (!this.list.length) return;
+        this.list.forEach((p) => { if (p.down && p.t < this.KNOCK.fall + 0.5) { p.t += dt; this._pose(p); } });
+        if (PhysicsArena.halted() || app.mode !== 'driving') return;
+        const spd = Math.abs(app.speed || 0);
+        if (spd < this.KNOCK.minSpeed) return;
+        const R = ((MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25) * 0.8 + this.KNOCK.r;
+        const gx = Math.floor(app.px / this.CELL), gz = Math.floor(app.pz / this.CELL);
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+          const cell = this.grid.get((gx + ox) + ',' + (gz + oz));
+          if (!cell) continue;
+          for (const p of cell) if (!p.down && Math.hypot(p.x - app.px, p.z - app.pz) < R) this.knock(p);
+        }
+      },
+      knock(p) {
+        const K = this.KNOCK;
+        // falls the way the ride was going (pushed away from it if it hit side on)
+        let fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        const ox = p.x - app.px, oz = p.z - app.pz, ol = Math.hypot(ox, oz) || 1;
+        fx = fx * 0.7 + ox / ol * 0.3; fz = fz * 0.7 + oz / ol * 0.3;
+        const fl = Math.hypot(fx, fz) || 1;
+        p.down = true; p.t = 0; p.fx = fx / fl; p.fz = fz / fl;
+        app.speed *= K.slow; PhysicsArena.vx *= K.slow; PhysicsArena.vz *= K.slow;
+        FeelFX.feedback('light');
+        FXPool.spawnBurst(p.x, 1.2, p.z, 0xfde68a, 14);
+        SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);
+      }
+    };
+
+    // People on the sidewalk are never run over: one the ride is about to reach leaps aside, lands
+    // on the ground, and gets back up. Purely a sight; it costs the ride nothing.
+    const PedDodge = {
+      T: { see: 9, lane: 2.4, minSpeed: 5, leap: 0.32, lie: 0.75, rise: 0.4, dist: 2.8 },
+      // returns the extra offset (x, z) and lean for this frame; starts a dodge when the ride comes
+      start(ap, x, z) {
+        if (ap.dodge || PhysicsArena.halted() || app.mode !== 'driving') return;
+        const T = this.T, spd = Math.abs(app.speed || 0);
+        if (spd < T.minSpeed) return;
+        const hx = Math.sin(app.heading), hz = Math.cos(app.heading), rx = x - app.px, rz = z - app.pz;
+        const ahead = rx * hx + rz * hz, side = rx * hz - rz * hx;
+        if (ahead < -1 || ahead > T.see + spd * 0.12 || Math.abs(side) > T.lane) return;
+        const s = side >= 0 ? 1 : -1;                 // away from the ride's line
+        ap.dodge = { t: 0, ox: hz * s, oz: -hx * s };
+      },
+      // Moves and poses a dodging person; true while it is dodging (it stops walking meanwhile).
+      pose(ap) {
+        const D = ap.dodge, T = this.T;
+        if (!D) return false;
+        const t = D.t, end = T.leap + T.lie + T.rise;
+        // back on its feet: it walks back to the sidewalk from where it landed (settle)
+        if (t >= end) { ap.dodge = null; ap.mesh.rotation.x = ap.mesh.rotation.z = 0; ap.dodgeX = (ap.dodgeX || 0) + D.ox * T.dist; ap.dodgeZ = (ap.dodgeZ || 0) + D.oz * T.dist; return false; }
+        const k = Math.min(1, t / T.leap);
+        const off = T.dist * (1 - (1 - k) * (1 - k));
+        const lift = t < T.leap ? Math.sin(k * Math.PI) * 0.7 : 0;
+        const lean = t < T.leap ? k * 1.35 : (t < T.leap + T.lie ? 1.35 : 1.35 * (1 - (t - T.leap - T.lie) / T.rise));
+        ap.mesh.position.x += D.ox * off; ap.mesh.position.z += D.oz * off; ap.mesh.position.y += lift;
+        // tip over sideways, away from the road
+        const yaw = Math.atan2(D.ox, D.oz);
+        ap.mesh.rotation.set(0, yaw, 0); ap.mesh.rotateX(lean);
+        if (ap.rig) { ap.rig.armL.rotation.x = ap.rig.armR.rotation.x = -2.4 * Math.min(1, lean); ap.rig.legL.rotation.x = 0.5 * Math.min(1, lean); ap.rig.legR.rotation.x = -0.3 * Math.min(1, lean); }
+        return true;
+      },
+      settle(ap, dt) {
+        if (!ap.dodgeX && !ap.dodgeZ) return;
+        const k = followK(1.1, dt);
+        ap.dodgeX -= ap.dodgeX * k; ap.dodgeZ -= ap.dodgeZ * k;
+        if (Math.abs(ap.dodgeX) + Math.abs(ap.dodgeZ) < 0.02) ap.dodgeX = ap.dodgeZ = 0;
+      },
+      reset() { (world.aiPeds || []).forEach((ap) => { ap.dodge = null; ap.dodgeX = ap.dodgeZ = 0; if (ap.mesh) ap.mesh.rotation.x = ap.mesh.rotation.z = 0; }); }
     };
 
     // -------------------------------------------------------------------------
@@ -21589,6 +21727,7 @@
         catchK: 1.6,                          // extra speed per metre it is behind that gap
         vMax: 1.18,                           // its top chase speed, in shares of your top speed (a dash is 1.25)
         vFar: 1.5,                            // its speed when far behind
+        leash: 34,                            // m: further behind than this it is off the picture, and matches your pace
         lunge: 0.4,                           // below this share of your top speed (a wall, a stall) it goes for you
         turn: 2.4,                            // rad/s
         charge: { every: [7.0, 9.0], warn: 0.75, dur: 1.25, speed: 1.25 },   // speed: shares of your top speed (a dash is 1.25)
@@ -21603,7 +21742,11 @@
       },
       // The chase camera during the stage: this much further back, higher and tipped down (radians),
       // so the car sits in the upper half of the screen with the Titan behind it below.
-      CAM: { back: 14.5, up: 8.8, pitch: 0.46, fov: 55, leapTilt: 0.34 },
+      // When the Titan falls further behind (a dash, a hit that throws you forward), the camera backs
+      // off (and rises `rise` m per metre), far enough that the Titan's body stays above the bottom
+      // of the picture: no steeper below the camera than `steep` (the tangent of that angle), with
+      // `margin` m to spare. Up to `maxExtra` m.
+      CAM: { back: 14.5, up: 8.8, pitch: 0.46, fov: 55, leapTilt: 0.34, steep: 1.7, margin: 3, rise: 0.35, maxExtra: 28 },
       press: 1, b: null, spd: 0, stun: 0, hitCd: 0, leap: null, landT: 0, charge: null, hitsBy: {}, leapCd: 0, chargeCd: 0, stepT: 0, clock: 0,
       walls: null, wallCd: 0, _first: null,
       subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
@@ -21632,6 +21775,13 @@
       camView() { return BonusRunner.active === this && this.b && app.mode === 'driving' ? 1 : 0; },
       // 0..1: during a leap the camera looks up the road, to follow the jump and show the red circle.
       camTilt() { return this.leap && this.camView() ? 1 : 0; },
+      // How far behind the car the Titan is, along the car's heading (0 when it is level or ahead).
+      // The camera stays behind it by this much, so it is always in the picture, even after a dash.
+      camBehind() {
+        if (!this.camView()) return 0;
+        const b = this.b;
+        return Math.max(0, -((b.x - app.px) * Math.sin(app.heading) + (b.z - app.pz) * Math.cos(app.heading)));
+      },
 
       // Ice walls along both sides of every road, with rings of blocks closing the corners at
       // junctions. Only you are held in by them (afterPhysics); the Titan strides over.
@@ -21925,6 +22075,9 @@
         const away = Math.max(0, Math.sin(app.heading) * app.speed * ux0 + Math.cos(app.heading) * app.speed * uz0);
         // Far behind (after a hit or your dash) it bounds back into view in long strides.
         let want = ahead > 0 ? cruise * 0.45 : Math.min(ref * (d > 30 ? P.vFar : P.vMax) * mode, away + P.catchK * (d - gap));
+        // Past the edge of the picture (a long dash) it never loses more ground: it keeps your pace
+        // and strides back into view, so the chase is always on screen.
+        if (ahead <= 0 && d > P.leash) want = Math.max(want, away + P.catchK * (d - P.leash));
         if (charging) want = ref * P.charge.speed * mode;
         else if (ahead <= 0 && pv < ref * P.lunge && d < 18 && elapsed > 4) want = ref * 1.1 * mode;   // you slowed right in front of it
         if (elapsed < 0.6) want = 0;                       // the head start
@@ -21934,9 +22087,12 @@
         // Heads straight for you over the walls, turning a little slower than you can.
         const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        // Facing away (it landed in your way and you drove past), it wheels round on the spot first:
+        // a quicker turn, and it only strides as far as it faces you, so it never walks off the
+        // other way in a wide circle and out of the chase.
         if (charging && this.charge && this.charge.yaw != null) { b.yaw = this.charge.yaw; dy = 0; }
-        else b.yaw += Math.max(-P.turn * dt, Math.min(P.turn * dt, dy));
-        const spd = this.spd * (0.7 + 0.3 * Math.cos(Math.min(Math.PI / 2, Math.abs(dy))));
+        else { const tr = P.turn * (Math.abs(dy) > Math.PI / 2 ? 2 : 1); b.yaw += Math.max(-tr * dt, Math.min(tr * dt, dy)); }
+        const spd = this.spd * Math.sqrt(Math.max(0, Math.cos(dy)));
         b.x += Math.sin(b.yaw) * spd * dt; b.z += Math.cos(b.yaw) * spd * dt; b.curSpd = spd;
         b.mesh.position.x = b.x; b.mesh.position.z = b.z; b.mesh.rotation.y = b.yaw;
         if (spd > 10 && Math.random() < 0.1) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 4, 0.2, b.z - Math.cos(b.yaw) * 4, 0xe0f2fe);
@@ -23690,14 +23846,17 @@
         mount.updateMatrixWorld(true);
         const inv = new THREE.Matrix4().copy(mount.matrixWorld).invert();
         const rider = mount.userData.rider;
-        const all = new THREE.Box3(), tmp = new THREE.Box3();
+        const all = new THREE.Box3(), tmp = new THREE.Box3(), rel = new THREE.Matrix4();
         let best = null, bestVol = 0;
+        const solids = [];
         mount.traverse((o) => {
           if (!o.isMesh || o.userData.isPart || o.material.type === 'MeshBasicMaterial' || o.material.transparent) return;  // skip flames and glows
           for (let v = o; v && v !== mount; v = v.parent) if (!v.visible) return;          // skip hidden fallback bodies
           let p = o; while (p && p !== mount) { if (p === rider) return; p = p.parent; }
+          solids.push(o);
           if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-          tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+          // straight into the mount's space (not through a world box, which a turned ride would inflate)
+          tmp.copy(o.geometry.boundingBox).applyMatrix4(rel.multiplyMatrices(inv, o.matrixWorld));
           all.union(tmp);
           const sz = tmp.getSize(new THREE.Vector3()), vol = sz.x * sz.y * sz.z;
           if (vol > bestVol) { bestVol = vol; best = tmp.clone(); }
@@ -23706,9 +23865,29 @@
         // The bike has no big body: use its whole frame.
         const torso = (id === 'bike' || !best) ? all.clone() : best;
         if (id === 'bike') { torso.min.y = all.min.y + (all.max.y - all.min.y) * 0.3; torso.max.y = all.min.y + (all.max.y - all.min.y) * 0.75; torso.min.x = -0.34; torso.max.x = 0.34; }
-        const out = { torso, all };
+        const out = { torso, all, solids };
         mount.userData._partsBox = out;
         return out;
+      },
+
+      // Where the ride's own body is, in the mount's space: a ray from far outside along `dir`
+      // (a local direction) through (x, y, z) onto the solid meshes, ignoring the rider and parts.
+      // Returns the local hit point, or null. Parts are seated on what this finds, never on the
+      // bounding box, which floats above a low hood or deck.
+      _surface(mount, B, x, y, z, dir) {
+        if (!B.solids || !B.solids.length) return null;
+        mount.updateMatrixWorld(true);
+        const big = (B.all.max.y - B.all.min.y) + (B.all.max.z - B.all.min.z) + 4;
+        const from = new THREE.Vector3(x, y, z).addScaledVector(dir, -big);
+        const o = mount.localToWorld(from.clone()), d = dir.clone().transformDirection(mount.matrixWorld);
+        const ray = new THREE.Raycaster(o, d, 0, big * 2.5);
+        const hit = ray.intersectObjects(B.solids, false)[0];
+        return hit ? mount.worldToLocal(hit.point.clone()) : null;
+      },
+      // Height of the body's top surface at (x, z); the torso top when nothing is there.
+      _topAt(mount, B, x, z) {
+        const h = this._surface(mount, B, x, 0, z, new THREE.Vector3(0, -1, 0));
+        return h ? h.y : B.torso.max.y;
       },
 
       fitAll() { if (typeof mountMeshes !== 'undefined') Object.keys(mountMeshes).forEach((id) => this.fit(mountMeshes[id], id)); },
@@ -23785,7 +23964,10 @@
         }
         if (body >= 2) {
           [-1, 1].forEach((side) => {
-            add(new THREE.SphereGeometry(0.2 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.chrome, T.max.x * side * 0.85, T.max.y - 0.02, T.max.z - len * 0.22, 0, 0, side * -0.5);
+            // A dome on each front fender, set into the body where it actually is.
+            const gx = T.max.x * side * 0.85, gz = T.max.z - len * 0.22;
+            const g = add(new THREE.SphereGeometry(0.2 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.chrome, gx, this._topAt(mount, B, gx, gz) - 0.03 * s, gz, 0, 0, side * -0.5);
+            g.userData.seat = true;
           });
         }
         if (body >= 3) {
@@ -23796,8 +23978,12 @@
         // Ram: chrome ram bar on the torso front -> wedge spikes -> red-hot spike tips.
         const ram = this.lv('ram');
         if (ram >= 1) {
-          const ry = cy - h * 0.12, rz = T.max.z + 0.08 * s;
-          add(new THREE.CylinderGeometry(0.06 * s, 0.06 * s, w * 0.92, 12), M.chrome, cx, ry, rz, 0, 0, Math.PI / 2);
+          // The bar touches the front of the body at its height (the most forward point across it).
+          const ry = cy - h * 0.12;
+          let front = -Infinity;
+          [-0.3, 0, 0.3].forEach((k) => { const f = this._surface(mount, B, cx + k * w, ry, 0, new THREE.Vector3(0, 0, -1)); if (f) front = Math.max(front, f.z); });
+          const rz = (front > -Infinity ? front : T.max.z) + 0.05 * s;
+          add(new THREE.CylinderGeometry(0.06 * s, 0.06 * s, w * 0.92, 12), M.chrome, cx, ry, rz, 0, 0, Math.PI / 2).userData.front = true;
           [-1, 1].forEach((side) => add(new THREE.BoxGeometry(0.08 * s, 0.08 * s, 0.22 * s), M.gun, cx + side * w * 0.3, ry, rz - 0.1 * s));
           if (ram >= 2) {
             [-1, 0, 1].forEach((k) => {
@@ -23812,8 +23998,9 @@
         if (cl >= 1) {
           const col = PART_CORES[mountId].color;
           const cMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.2, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.92 });
-          const ky = T.max.y + 0.2 * s, kz = T.min.z + len * 0.2;
-          add(new THREE.CylinderGeometry(0.12 * s, 0.16 * s, 0.1 * s, 12), M.gun, cx, ky - 0.17 * s, kz);
+          // The crystal stands on a socket bolted to the rear deck, where the deck actually is.
+          const kz = T.min.z + len * 0.2, deck = this._topAt(mount, B, cx, kz), ky = deck + 0.2 * s;
+          add(new THREE.CylinderGeometry(0.12 * s, 0.16 * s, 0.1 * s, 12), M.gun, cx, deck + 0.03 * s, kz).userData.seat = true;
           add(new THREE.TorusGeometry(0.2 * s, 0.03 * s, 8, 20), M.chrome, cx, ky, kz);
           kit.userData.cores.push(add(new THREE.OctahedronGeometry(0.15 * s, 0), cMat, cx, ky, kz));
           kit.userData.cores.push(add(new THREE.SphereGeometry(0.25 * s, 14, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }), cx, ky, kz));
@@ -26971,6 +27158,7 @@
         this.cleanup(true);
         this._ramSaid = false;
         this.b = b; this.form = 1; this.state = 'stalk'; this.st = 0; this.enraged = false; this.breaking = false; this._cracks = 0; this._lastClear();
+        this.landT = 0; this.landBend = 0; this.beamPulse = 0;
         b._duelScale0 = b._duelScale0 || b.mesh.scale.x || 1; b._duelR0 = b._duelR0 || b.hitR || 8.7;
         b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {};
         this.zones = []; this.rings = []; this.mines = []; this.vx = 0; this.vz = 0;
@@ -27265,18 +27453,26 @@
           const L = 90, g = new THREE.Group();
           // while it aims: a ball of cold light gathering at its chest (tele)
           const tele = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xc4b5fd, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-          const core = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, L, 8).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf5f3ff, toneMapped: false, fog: false }));
-          const glow = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, L, 10, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-          const floor = new THREE.Mesh(new THREE.PlaneGeometry(6.5, L).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.3, depthWrite: false, fog: false }));
-          floor.position.set(0, -2.2, L / 2); core.position.z = L / 2; glow.position.z = L / 2;
-          g.add(tele, core, glow, floor); g.userData = { tele, core, glow, floor, L };
+          // Fired: a white-hot core, a violet sheath and a wide cold haze around it, rings of force
+          // running out along it, and a scorched violet strip on the ice beneath.
+          const core = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, L, 10).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf5f3ff, toneMapped: false, fog: false }));
+          const glow = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, L, 12, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+          const haze = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 4.8, L, 12, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6d28d9, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+          const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, L).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.38, depthWrite: false, fog: false }));
+          const ringMat = new THREE.MeshBasicMaterial({ color: 0xddd6fe, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+          const ringGeo = new THREE.TorusGeometry(3.2, 0.22, 6, 28), rings = [];
+          for (let i = 0; i < 6; i++) { const r = new THREE.Mesh(ringGeo, ringMat); r.userData.z = i * L / 6; rings.push(r); g.add(r); }
+          const flare = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xf5f3ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+          floor.position.set(0, -2.2, L / 2); core.position.z = L / 2; glow.position.z = L / 2; haze.position.z = L / 2;
+          g.add(tele, core, glow, haze, floor, flare); g.userData = { tele, core, glow, haze, floor, flare, rings, L };
           this.beam = g;
         }
         const g = this.beam, u = g.userData;
         if (off) { g.visible = false; return; }
         if (!g.parent) cityWorldGroup.add(g);
         g.visible = true;
-        u.tele.visible = on; u.core.visible = u.glow.visible = u.floor.visible = !on;
+        u.tele.visible = on; u.core.visible = u.glow.visible = u.haze.visible = u.floor.visible = u.flare.visible = !on;
+        u.rings.forEach((r) => { r.visible = !on; });
       },
       _beamPose(b) {
         const g = this.beam, r0 = this._dims(b).hd * 0.8;
@@ -27370,6 +27566,8 @@
             this._fanPose(b, this.beamYaw - this.BEAM.dir * this.BEAM.lead, this.BEAM.dir * this.BEAM.sweep, 1 - Math.max(0, this.st) / this.BEAM.warn, now);
             { const tl = this.beam.userData.tele, gp = 1 - Math.max(0, this.st) / 1.0;
               tl.scale.setScalar(0.6 + gp * 2.6 + 0.25 * Math.sin(now * 30)); tl.material.opacity = 0.55 + 0.35 * Math.abs(Math.sin(now * 20));
+              // the ground trembles harder the closer it is to firing
+              PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.06 + 0.22 * Math.max(0, gp));
               if (Math.random() < 0.9) { const a = Math.random() * 6.28, rr = 9 + Math.random() * 6, gx = this.beam.position.x, gz = this.beam.position.z, gy = this.beam.position.y;
                 this._shard(gx + Math.cos(a) * rr, gy + (Math.random() - 0.3) * 6, gz + Math.sin(a) * rr, -Math.cos(a) * rr * 2.5, 0, -Math.sin(a) * rr * 2.5, 0.35, 0xc4b5fd, 0.4); } }
             if (this.st <= 0) {
@@ -27378,8 +27576,13 @@
               this.beamDir = this.BEAM.dir;
               this.beamYaw -= this.beamDir * this.BEAM.lead; this.beamHit = false;
               this._beamShow(false); this._fanPose(null);
-              if (typeof SfxBank !== 'undefined') SfxBank.play('laser_1', { gain: 0.9, rate: 0.35 });
-              FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.3);
+              // It fires: a blast at its chest, a flash, and a kick through the whole screen.
+              if (typeof SfxBank !== 'undefined') { SfxBank.play('laser_1', { gain: 1.0, rate: 0.3 }); SfxBank.play('lowboom_1', { gain: 0.9, rate: 0.45 }); }
+              const bp = this.beam.position;
+              FXPool.spawnShockwave(bp.x, 0.4, bp.z, 0xc4b5fd, 22);
+              this._shardBurst(bp.x, bp.y, bp.z, 30, 26, 1.1, Math.sin(this.beamYaw), Math.cos(this.beamYaw));
+              FeelFX.feedback('heavy');
+              if (typeof ScreenFlash !== 'undefined') ScreenFlash.set(0.42, '#c4b5fd');
             }
           } else if (this.state === 'beam') {
             this.beamYaw += this.beamDir * (this.BEAM.sweep / (this.beamDur || this.BEAM.dur)) * dt;
@@ -27387,13 +27590,32 @@
             this._beamPose(b);
             const u = this.beam.userData;
             u.glow.scale.set(1 + 0.25 * Math.sin(now * 40), 1 + 0.25 * Math.cos(now * 33), 1);
+            u.haze.scale.set(1 + 0.15 * Math.sin(now * 23), 1 + 0.15 * Math.cos(now * 29), 1);
+            u.core.scale.set(1 + 0.18 * Math.sin(now * 61), 1 + 0.18 * Math.sin(now * 61), 1);
+            u.flare.scale.setScalar(3.2 + 0.9 * Math.abs(Math.sin(now * 25)));
+            u.rings.forEach((r) => { r.userData.z = (r.userData.z + dt * 140) % u.L; r.position.z = r.userData.z; r.scale.setScalar(0.7 + 0.6 * r.userData.z / u.L); r.material.opacity = 0.7 * (1 - r.userData.z / u.L); });
+            // The ice erupts all along the beam: bursts of frost and shock rings where it passes.
+            this.beamPulse = (this.beamPulse || 0) - dt;
+            if (this.beamPulse <= 0) {
+              this.beamPulse = 0.07;
+              const r = 10 + Math.random() * (u.L - 14), ex = b.x + Math.sin(this.beamYaw) * r, ez = b.z + Math.cos(this.beamYaw) * r;
+              FXPool.spawnShockwave(ex, 0.25, ez, 0xa78bfa, 5 + Math.random() * 4);
+              for (let i = 0; i < 3; i++) this._shard(ex + (Math.random() - 0.5) * 3, 0.5, ez + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 8, 10 + Math.random() * 10, (Math.random() - 0.5) * 8, 0.8 + Math.random() * 0.7, 0xddd6fe, 0.9);
+            }
             let off = toYaw - this.beamYaw; while (off > Math.PI) off -= Math.PI * 2; while (off < -Math.PI) off += Math.PI * 2;
             if (!this.beamHit && d > hr * 0.5 && d < u.L && Math.abs(off) < Math.atan2(3.4, d) && app.py < 3) {
-              if (this._hurt(0.75, b.x, b.z, 26, 'beam')) this.beamHit = true;
+              if (this._hurt(0.75, b.x, b.z, 26, 'beam')) {
+                this.beamHit = true;
+                if (PhysicsArena.halted()) return;
+                // caught in it: the hardest kick there is, and the screen burns violet
+                FeelFX.feedback('finisher');
+                if (typeof ScreenFlash !== 'undefined') ScreenFlash.set(0.55, '#a78bfa');
+                FXPool.spawnShockwave(app.px, 0.4, app.pz, 0xc4b5fd, 12);
+              }
               if (PhysicsArena.halted()) return;
             }
             if (Math.random() < 0.8) { const r = 12 + Math.random() * 70; this._shard(b.x + Math.sin(this.beamYaw) * r, 0.5, b.z + Math.cos(this.beamYaw) * r, (Math.random() - 0.5) * 10, 6 + Math.random() * 8, (Math.random() - 0.5) * 10, 0.5 + Math.random() * 0.5, 0xc4b5fd, 0.8); }
-            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.18);
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.32);
             if (this.st <= 0) {
               // Spent: it has to gather itself.
               this._beamShow(false, true);
@@ -27436,6 +27658,7 @@
         b.curSpd = Math.hypot(this.vx, this.vz);
         b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw;
         this._legTick(b, dt, b.curSpd, this.state === 'aim' || this.state === 'slamUp' || this.state === 'leapAim' || !!(this.hop && this.hop.t < this.hop.crouch));
+        this._crouchPose(b, dt);
         b.mesh.position.y += this.jumpY || 0;
         b.mesh.rotation.x = this.jumpY > 0.5 ? -0.12 : 0;
         this._fence();
@@ -27475,6 +27698,7 @@
         if (k >= 1) {
           this.hop = null; this.vx *= 0.25; this.vz *= 0.25;
           if (b.life) b.life.squashV += 8;
+          this.landT = this.CROUCH.land * 0.7; this.landBend = 0.55;
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0xe0f2fe, 9);
           this._shardBurst(b.x, 0.8, b.z, 10, 10, 0.8, 0, 0);
           const pd = Math.hypot(app.px - b.x, app.pz - b.z);
@@ -27525,8 +27749,10 @@
           this.leapMark.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(now * 14));
           if (this.st <= 0) {
             this.state = 'leapAir'; L.t = 0; L.k = 0; L.x0 = b.x; L.z0 = b.z;
-            this._shardBurst(b.x, 0.8, b.z, 16, 16, 1, 0, 0);
-            FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 12);
+            // pushes off: the ice cracks out from under its feet
+            this._shardBurst(b.x, 0.8, b.z, 28, 22, 1.2, 0, 0);
+            FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 16);
+            FeelFX.feedback('medium');
             if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.7, rate: 0.55 });
           }
           return;
@@ -27544,10 +27770,21 @@
           L.y = 0; this.leap = null;
           this.leapMark.visible = false; this.leapShadow.visible = false;
           if (b.life) b.life.squashV += 12;
-          this._shardBurst(b.x, 1, b.z, 30, 26, 1.3, 0, 0);
-          FXPool.spawnShockwave(b.x, 0.4, b.z, 0xbae6fd, 24);
-          FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.6);
-          if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 1.0, rate: 0.5 });
+          // The landing: knees buckle, the ice bursts up in a ring, two shock rings roll out, and
+          // the whole screen takes it (a hard hit, harder the closer you are).
+          this.landT = this.CROUCH.land; this.landBend = 1;
+          this._shardBurst(b.x, 1, b.z, 60, 34, 1.6, 0, 0);
+          for (let i = 0; i < 18; i++) {
+            const a = i / 18 * Math.PI * 2, rr = this.LEAP.r * (0.75 + Math.random() * 0.35);
+            this._shard(b.x + Math.sin(a) * rr, 0.4, b.z + Math.cos(a) * rr, Math.sin(a) * 9, 14 + Math.random() * 10, Math.cos(a) * 9, 1.4 + Math.random() * 0.9, 0xe0f2fe, 1.1);
+          }
+          FXPool.spawnShockwave(b.x, 0.4, b.z, 0xbae6fd, 30);
+          FXPool.spawnShockwave(b.x, 0.6, b.z, 0xffffff, 16);
+          TourScope.later(() => { if (this.b === b && !PhysicsArena.halted()) FXPool.spawnShockwave(b.x, 0.3, b.z, 0x93c5fd, 44); }, 140, 'run');
+          const pd = Math.hypot(app.px - b.x, app.pz - b.z);
+          FeelFX.feedback(pd < this.LEAP.r * 2.5 ? 'finisher' : (pd < 60 ? 'heavy' : 'medium'));
+          if (typeof ScreenFlash !== 'undefined') ScreenFlash.set(pd < 60 ? 0.38 : 0.2, '#e0f2fe');
+          if (typeof SfxBank !== 'undefined') { SfxBank.play('lowboom_1', { gain: 1.0, rate: 0.42 }); SfxBank.play('lowboom_0', { gain: 0.8, rate: 0.6 }); }
           if (Math.hypot(app.px - b.x, app.pz - b.z) < P.r + (MOUNTS[app.mountId].radius || 1.2)) this._hurt(0.75, b.x, b.z, 32, 'leap');
           // A big jump costs it: a moment with its guard down.
           this.state = 'recover'; this.st = 1.4; this.openBonus = true;
@@ -27652,6 +27889,26 @@
         R.lastS = sn;
       },
       _legRest(b) { const R = b && b._legRig; if (R) { R.amp = 0; R.U.uLeg.value.set(0, 0, 0, 0); } },
+      // Knees on top of the walk: it sinks deep on both legs before a jump, tucks them in the air
+      // and takes the landing on bent knees. c: how deep it squats (0..1), tuck: legs drawn up in
+      // the air (0..1). A squat lowers the body by what the bent legs no longer reach.
+      CROUCH: { hip: -0.85, knee: 1.75, drop: 0.36, tuckHip: -1.15, tuckKnee: 2.0, land: 0.5 },
+      _crouchPose(b, dt) {
+        const R = this._legRig(b), C = this.CROUCH;
+        if (this.landT > 0) this.landT = Math.max(0, this.landT - dt);
+        let c = 0, tuck = 0;
+        const L = this.leap, h = this.hop;
+        if (this.state === 'leapAim') { const k = 1 - Math.max(0, this.st) / this.LEAP.crouch; c = k * k * (3 - 2 * k); }
+        else if (L && this.state === 'leapAir') { const k = L.k || 0; tuck = k < 0.7 ? Math.min(1, k * 5) : Math.max(0, (1 - k) / 0.3); }
+        else if (h && h.t < h.crouch) c = 0.55 * h.t / h.crouch;
+        else if (h) tuck = 0.45 * Math.sin(Math.min(1, (h.t - h.crouch) / h.dur) * Math.PI);
+        if (this.landT > 0) c = Math.max(c, (this.landBend || 1) * this.landT / C.land);
+        if (!R || (!c && !tuck)) return;
+        const u = R.U.uLeg.value, hip = C.hip * c + C.tuckHip * tuck, knee = C.knee * c + C.tuckKnee * tuck;
+        u.set(u.x * (1 - c) + hip, u.y * (1 - c) + hip, u.z * (1 - c) + knee, u.w * (1 - c) + knee);
+        const ws = new THREE.Vector3().setFromMatrixScale(R.mesh.matrixWorld).y;
+        b.mesh.position.y -= R.lift * C.drop * c * ws;
+      },
 
       // ---------------------------------------------------------------- second form: the core car
       _buildCar() {
@@ -30497,6 +30754,8 @@
       ['ScreenFlash', () => ScreenFlash.clear()],
       ['WaterRescue', () => WaterRescue.reset()],
       ['CityEvents', () => CityEvents.reset()],
+      ['StreetProps', () => StreetProps.reset()],
+      ['PedDodge', () => PedDodge.reset()],
       ['FinalDuel', () => FinalDuel.cleanup && FinalDuel.cleanup()],
       ['Celebration', () => Celebration.stop()]
     ];
@@ -32134,8 +32393,14 @@
       });
       world.startEdgeRef = startEdge;
       if (startEdge) {
-        app.px = startEdge.ax + startEdge.dx * 0.06;
-        app.pz = startEdge.az + startEdge.dz * 0.06;
+        // The first clear spot along the road from its start: never inside or against a solid.
+        const r0 = ((MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25) + 1.5;
+        let t0 = 0.06;
+        for (let t = 0.06; t <= 0.5; t += 0.02) {
+          if (!PhysicsArena.wallAt(startEdge.ax + startEdge.dx * t, startEdge.az + startEdge.dz * t, r0, 0.5)) { t0 = t; break; }
+        }
+        app.px = startEdge.ax + startEdge.dx * t0;
+        app.pz = startEdge.az + startEdge.dz * t0;
         app.heading = Math.atan2(startEdge.dx, startEdge.dz);
       } else {
         app.px = 0; app.pz = 0; app.heading = 0;
@@ -34223,14 +34488,22 @@
       }
 
       world.aiPeds.forEach((ap) => {
-        advanceGraphAgent(ap, dt);
+        if (!ap.dodge) advanceGraphAgent(ap, dt);          // a person diving aside stops walking
         const e = world.edges[ap.edgeIdx];
         if (!e) return;
         const walkOff = (e.halfW + 1.25) * ap.side;
-        ap.mesh.position.set(e.ax + e.dx * ap.t + e.nx * walkOff, e.isBridge ? 0.27 : 0.05, e.az + e.dz * ap.t + e.nz * walkOff);
+        const wx = e.ax + e.dx * ap.t + e.nx * walkOff + (ap.dodgeX || 0), wz = e.az + e.dz * ap.t + e.nz * walkOff + (ap.dodgeZ || 0);
+        ap.mesh.position.set(wx, e.isBridge ? 0.27 : 0.05, wz);
         ap.mesh.rotation.y = Math.atan2(e.dx * ap.dir, e.dz * ap.dir);
-        if (ap.rig && Math.abs(ap.mesh.position.x - app.px) < 140 && Math.abs(ap.mesh.position.z - app.pz) < 140) PedFactory.animate(ap, dt);
+        const near = Math.abs(wx - app.px) < 140 && Math.abs(wz - app.pz) < 140;
+        if (typeof PedDodge !== 'undefined') {
+          if (near) PedDodge.start(ap, wx, wz);
+          if (ap.dodge) { ap.dodge.t += dt; if (PedDodge.pose(ap)) return; }
+          PedDodge.settle(ap, dt);
+        }
+        if (ap.rig && near) PedFactory.animate(ap, dt);
       });
+      if (typeof StreetProps !== 'undefined') StreetProps.update(dt);
 
       if (app.mode === 'stageClear') {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
@@ -34978,7 +35251,14 @@
         app._escView = (app._escView || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camView) ? BonusEscape.camView() : 0) - (app._escView || 0)) * followK(2.5, dt);
         const escView = app._escView;
         app._escTilt = (app._escTilt || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camTilt) ? BonusEscape.camTilt() : 0) - (app._escTilt || 0)) * followK(3, dt);
-        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + escView * BonusEscape.CAM.back;
+        // ...and backs off with the Titan when it falls further behind, so it never passes under the camera.
+        // The Titan's body (2 m up) must be at least (camera height - 2) / steep in front of the camera.
+        const escC = BonusEscape.CAM, escBase = mount.camDist + 0.15 + escC.back, escH0 = mount.camHeight + 1.15 + escC.up;
+        const escWant = (typeof BonusEscape !== 'undefined' && BonusEscape.camBehind)
+          ? Math.min(escC.maxExtra, Math.max(0, (BonusEscape.camBehind() - escBase + (escH0 - 2) / escC.steep + escC.margin) / (1 - escC.rise / escC.steep))) : 0;
+        app._escExtra = stepToward(app._escExtra || 0, escWant, escWant > (app._escExtra || 0) ? 12 : 3.5, dt);   // backs off at once, comes back in more gently
+        const escExtra = app._escExtra * escView;
+        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + escView * BonusEscape.CAM.back + escExtra;
         // Car: the camera's yaw trails the car's heading, so a turn shows the car rotating on
         // screen first and the world follows smoothly, instead of the whole view snapping.
         let cy = app.heading;
@@ -34990,7 +35270,7 @@
         } else app.camYaw = app.heading;
         const swingX = Math.cos(cy) * PhysicsArena.camSwingX;
         const swingZ = -Math.sin(cy) * PhysicsArena.camSwingX;
-        const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up;
+        const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up + escExtra * BonusEscape.CAM.rise;
         const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
         // Keep the camera out of buildings: walk the line from the car back to where the camera
         // wants to be, and if a building stands on it, bring the camera in front of that wall

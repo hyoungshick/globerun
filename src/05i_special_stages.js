@@ -625,6 +625,7 @@
         catchK: 1.6,                          // extra speed per metre it is behind that gap
         vMax: 1.18,                           // its top chase speed, in shares of your top speed (a dash is 1.25)
         vFar: 1.5,                            // its speed when far behind
+        leash: 34,                            // m: further behind than this it is off the picture, and matches your pace
         lunge: 0.4,                           // below this share of your top speed (a wall, a stall) it goes for you
         turn: 2.4,                            // rad/s
         charge: { every: [7.0, 9.0], warn: 0.75, dur: 1.25, speed: 1.25 },   // speed: shares of your top speed (a dash is 1.25)
@@ -639,7 +640,11 @@
       },
       // The chase camera during the stage: this much further back, higher and tipped down (radians),
       // so the car sits in the upper half of the screen with the Titan behind it below.
-      CAM: { back: 14.5, up: 8.8, pitch: 0.46, fov: 55, leapTilt: 0.34 },
+      // When the Titan falls further behind (a dash, a hit that throws you forward), the camera backs
+      // off (and rises `rise` m per metre), far enough that the Titan's body stays above the bottom
+      // of the picture: no steeper below the camera than `steep` (the tangent of that angle), with
+      // `margin` m to spare. Up to `maxExtra` m.
+      CAM: { back: 14.5, up: 8.8, pitch: 0.46, fov: 55, leapTilt: 0.34, steep: 1.7, margin: 3, rise: 0.35, maxExtra: 28 },
       press: 1, b: null, spd: 0, stun: 0, hitCd: 0, leap: null, landT: 0, charge: null, hitsBy: {}, leapCd: 0, chargeCd: 0, stepT: 0, clock: 0,
       walls: null, wallCd: 0, _first: null,
       subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
@@ -668,6 +673,13 @@
       camView() { return BonusRunner.active === this && this.b && app.mode === 'driving' ? 1 : 0; },
       // 0..1: during a leap the camera looks up the road, to follow the jump and show the red circle.
       camTilt() { return this.leap && this.camView() ? 1 : 0; },
+      // How far behind the car the Titan is, along the car's heading (0 when it is level or ahead).
+      // The camera stays behind it by this much, so it is always in the picture, even after a dash.
+      camBehind() {
+        if (!this.camView()) return 0;
+        const b = this.b;
+        return Math.max(0, -((b.x - app.px) * Math.sin(app.heading) + (b.z - app.pz) * Math.cos(app.heading)));
+      },
 
       // Ice walls along both sides of every road, with rings of blocks closing the corners at
       // junctions. Only you are held in by them (afterPhysics); the Titan strides over.
@@ -961,6 +973,9 @@
         const away = Math.max(0, Math.sin(app.heading) * app.speed * ux0 + Math.cos(app.heading) * app.speed * uz0);
         // Far behind (after a hit or your dash) it bounds back into view in long strides.
         let want = ahead > 0 ? cruise * 0.45 : Math.min(ref * (d > 30 ? P.vFar : P.vMax) * mode, away + P.catchK * (d - gap));
+        // Past the edge of the picture (a long dash) it never loses more ground: it keeps your pace
+        // and strides back into view, so the chase is always on screen.
+        if (ahead <= 0 && d > P.leash) want = Math.max(want, away + P.catchK * (d - P.leash));
         if (charging) want = ref * P.charge.speed * mode;
         else if (ahead <= 0 && pv < ref * P.lunge && d < 18 && elapsed > 4) want = ref * 1.1 * mode;   // you slowed right in front of it
         if (elapsed < 0.6) want = 0;                       // the head start
@@ -970,9 +985,12 @@
         // Heads straight for you over the walls, turning a little slower than you can.
         const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        // Facing away (it landed in your way and you drove past), it wheels round on the spot first:
+        // a quicker turn, and it only strides as far as it faces you, so it never walks off the
+        // other way in a wide circle and out of the chase.
         if (charging && this.charge && this.charge.yaw != null) { b.yaw = this.charge.yaw; dy = 0; }
-        else b.yaw += Math.max(-P.turn * dt, Math.min(P.turn * dt, dy));
-        const spd = this.spd * (0.7 + 0.3 * Math.cos(Math.min(Math.PI / 2, Math.abs(dy))));
+        else { const tr = P.turn * (Math.abs(dy) > Math.PI / 2 ? 2 : 1); b.yaw += Math.max(-tr * dt, Math.min(tr * dt, dy)); }
+        const spd = this.spd * Math.sqrt(Math.max(0, Math.cos(dy)));
         b.x += Math.sin(b.yaw) * spd * dt; b.z += Math.cos(b.yaw) * spd * dt; b.curSpd = spd;
         b.mesh.position.x = b.x; b.mesh.position.z = b.z; b.mesh.rotation.y = b.yaw;
         if (spd > 10 && Math.random() < 0.1) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 4, 0.2, b.z - Math.cos(b.yaw) * 4, 0xe0f2fe);
