@@ -66,7 +66,13 @@
           const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
           if (v && typeof v === 'object' && !Array.isArray(v)) { had = true; this.state = this._normalized(v); }
           // Players already in a tour from before this feature stay on NORMAL without being asked.
-          if (!had && localStorage.getItem('globerun_cleared_v7') && Object.keys(JSON.parse(localStorage.getItem('globerun_cleared_v7')) || {}).length) this.state.picked = true;
+          if (!had) {
+            const cleared = {};
+            // Use the same validated wins the game recognizes at boot and
+            // during cloud/local merges, not the number of stored keys.
+            mergeProgressMaps({}, cleared, {}, readStoredProgress());
+            if (Object.keys(cleared).length) this.state.picked = true;
+          }
         } catch (e) {}
       },
       // City progress can come from another tab. Keep its difficulty record too,

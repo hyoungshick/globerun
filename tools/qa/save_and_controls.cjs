@@ -282,6 +282,31 @@ test('a newer cloud ending replaces the previous local difficulty', async () => 
   assert.equal(b.mode.state.cleared.easy, 1);
 });
 
+// Legacy difficulty migration must recognize the identical city wins as the
+// shared core progress merge, not arbitrary keys in damaged storage.
+for (const [label, raw, expected] of [
+  ['missing',null,false], ['array','["seoul"]',false], ['text','"seoul"',false],
+  ['number','42',false], ['false','{"seoul":false}',false],
+  ['numeric truthy','{"seoul":1}',false], ['string truthy','{"seoul":"true"}',false],
+  ['prototype keys','{"__proto__":true,"constructor":true}',false],
+  ['true','{"seoul":true}',true], ['mixed','{"seoul":false,"tokyo":true}',true]
+]) {
+  test('legacy difficulty migration agrees with core progress: '+label,()=>{
+    const local=new Map();
+    if(raw!==null) local.set('globerun_cleared_v7',raw);
+    const d=device({},local);
+    assert.equal(d.run('Object.keys((()=>{const cleared={};mergeProgressMaps({},cleared,{},readStoredProgress());return cleared})()).length>0'),expected);
+    assert.equal(d.mode.state.picked,expected);
+    assert.equal(d.mode.state.id,'normal');
+  });
+}
+test('explicit difficulty selection overrides legacy city progress',()=>{
+  const d=device({},new Map([['globerun_cleared_v7','{"seoul":true}'],
+    ['globerun_mode_v1','{"id":"hard","picked":true}']]));
+  assert.equal(d.mode.state.id,'hard');
+  assert.equal(d.mode.state.picked,true);
+});
+
 // GameMode owns the persisted difficulty schema. Invalid identifiers must
 // never select an inherited object property, poison tuning or count a clear.
 for (const [label, bad] of [
