@@ -3556,11 +3556,16 @@ for (const phase of ['map','monster','landmark']) {
     await new Promise(r=>setImmediate(r));
     assert.equal(app.starts,1);
     assert.equal(settled,false);
+    assert.equal(banner.classList.contains('hidden'),false);
     vm.runInContext('TourScope.newRun()',ctx);
     await new Promise(r=>setImmediate(r));
     assert.equal(settled,true);
+    assert.equal(banner.classList.contains('hidden'),true,'old run owns loading banner');
+    // A fresh run may show its own banner before old I/O completes.
+    banner.classList.remove('hidden');
     assert.ok(!app.populated);
     resolveOld(null); await result;
+    assert.equal(banner.classList.contains('hidden'),false,'late old completion must not hide new banner');
     assert.ok(!app.populated);
   });
 }

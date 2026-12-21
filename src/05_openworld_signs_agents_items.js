@@ -2613,7 +2613,9 @@
         cityWorldGroup.add(cg); world.cloudGroups.push(cg);
       }
 
-      document.getElementById('osmLoadingBanner').classList.remove('hidden');
+      const loadingBanner = document.getElementById('osmLoadingBanner');
+      loadingBanner.classList.remove('hidden');
+      TourScope.runEffect(loadingBanner, () => loadingBanner.classList.add('hidden'));
       // Sculpted monster bodies for this stage load alongside the map.
       let monsterThemes = [];
       try {
@@ -2632,7 +2634,8 @@
         await task.until(monsterLoad);
         await task.until(landmarkLoad);
       } catch (e) { if (TourScope.ended(e)) return; throw e; }
-      document.getElementById('osmLoadingBanner').classList.add('hidden');
+      if (!task.valid()) return;
+      TourScope.releaseRunEffect(loadingBanner);
 
       let rawNodes = [], rawEdges = [], extrudedOsmBuildings = 0;
 
