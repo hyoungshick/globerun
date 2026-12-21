@@ -3468,3 +3468,41 @@ test('SoundStudio routes the podium theme through the mixer, pauses it when BGM 
   assert.equal(SS.bgmMode, 'combat', 'ended callback restores combat BGM when admitted by Gate');
   assert.equal(SS.audioEl.paused, false, 'combat BGM resumes when podium ends in an active tab');
 });
+
+test('FinalDuel stops both the noise source and LFO oscillator when wind ends at run boundaries', () => {
+  const fdSrc = src('05q_final_duel');
+  const started = [], stopped = [];
+  const makeNode = (kind) => ({
+    kind,
+    frequency: { value: 0 },
+    Q: { value: 0 },
+    gain: { value: 0, setTargetAtTime() {} },
+    connect(dest) { return dest; },
+    start() { started.push(kind); },
+    stop(t) { stopped.push({ kind, t }); }
+  });
+  const fakeCtx = {
+    currentTime: 10,
+    sampleRate: 1000,
+    destination: { id: 'dest' },
+    createBuffer: () => ({ getChannelData: () => new Float32Array(4000) }),
+    createBufferSource: () => makeNode('src'),
+    createBiquadFilter: () => makeNode('bp'),
+    createOscillator: () => makeNode('lfo'),
+    createGain: () => makeNode('gain')
+  };
+  const ctx = {
+    SoundStudio: { ctx: fakeCtx, sfxGain: { id: 'sfxGain' } },
+    Float32Array, Math, Object, Array, Set, performance: { now: () => 1000 }
+  };
+  const FD = vm.runInNewContext(fdSrc + '\nFinalDuel;', ctx);
+
+  FD._wind(true);
+  assert.ok(FD._windNodes && FD._windNodes.src && FD._windNodes.lfo, 'wind creates both src and lfo');
+  assert.deepEqual(started, ['src', 'lfo']);
+
+  FD._wind(false);
+  assert.equal(FD._windNodes, null, 'wind nodes cleared');
+  assert.ok(stopped.some((s) => s.kind === 'src'), 'wind noise source must be stopped');
+  assert.ok(stopped.some((s) => s.kind === 'lfo'), 'wind LFO oscillator must be stopped to avoid WebAudio leaks');
+});
