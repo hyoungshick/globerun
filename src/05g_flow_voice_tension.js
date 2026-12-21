@@ -13,7 +13,7 @@
 
     const HQVoice = {
       manifest: null, buffers: {}, pending: {}, lastIdx: {}, cool: {}, src: null,
-      busyUntil: 0, _request: 0, _scope: 'run', base: './assets/voice/',
+      busyUntil: 0, _request: 0, _scope: 'run', _cueSources: new Set(), base: './assets/voice/',
 
       init() {
         fetch(this.base + 'manifest.json').then((r) => r.json()).then((m) => {
@@ -48,6 +48,10 @@
       stop() {
         ++this._request; // invalidate audio loads as well as the current source
         if (this.src) { try { this.src.stop(); } catch (e) {} this.src = null; }
+        // Both radio clicks (noise + tone) are scheduled when speech starts.
+        // A closing click may still be waiting even after the speech ended.
+        for (const cue of this._cueSources) { try { cue.stop(); } catch (e) {} }
+        this._cueSources.clear();
         if (SoundStudio.voiceBusyUntilMs === this.busyUntil) SoundStudio.voiceBusyUntilMs = 0;
         this.busyUntil = 0;
       },
@@ -111,6 +115,13 @@
         SoundStudio.voiceBusyUntilMs = this.busyUntil;
       },
 
+      // Keep each scheduled radio cue with the line's existing lifetime.
+      // Natural completion releases the reference; stop() retires all remaining cues.
+      _trackCue(source) {
+        this._cueSources.add(source);
+        source.onended = () => this._cueSources.delete(source);
+      },
+
       // Short radio key-up click with a burst of band-limited static.
       _squelch(t, out, amp) {
         const ctx = SoundStudio.ctx;
@@ -122,13 +133,13 @@
         g.gain.linearRampToValueAtTime(0.09 * amp, t + 0.006);
         g.gain.exponentialRampToValueAtTime(0.0008, t + 0.07);
         n.connect(f).connect(g).connect(out);
-        n.start(t, Math.random()); n.stop(t + 0.08);
+        n.start(t, Math.random()); this._trackCue(n); n.stop(t + 0.08);
         const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 1450;
         const og = ctx.createGain();
         og.gain.setValueAtTime(0.0001, t);
         og.gain.linearRampToValueAtTime(0.018 * amp, t + 0.004);
         og.gain.exponentialRampToValueAtTime(0.0005, t + 0.035);
-        o.connect(og).connect(out); o.start(t); o.stop(t + 0.04);
+        o.connect(og).connect(out); o.start(t); this._trackCue(o); o.stop(t + 0.04);
       }
     };
 

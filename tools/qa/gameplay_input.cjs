@@ -4985,3 +4985,60 @@ test('a replacement center callout owns its full animation and a run reset relea
   d.run("FirstRun.callout('three',''); TourScope.newRun(); CenterStage.line('new run')");
   assert.equal(d.run('CenterStage.current().text'),'new run');
 });
+
+// The radio line includes a short noise burst and a tone at both ends. Web
+// Audio schedules the closing pair in advance, even if the speech is stopped.
+// They have the same scope as speech, including a line whose audio has ended.
+function radioCueFixture() {
+  const d=voiceFixture();
+  d.run(`
+    const envelopes={setValueAtTime:silent,linearRampToValueAtTime:silent,exponentialRampToValueAtTime:silent};
+    const cueNodes=[];
+    SoundStudio.whiteBuf={id:'static'};
+    function audioNode(kind) {
+      return {kind, stops:[], connect(){return this;},
+        start(at){this.at=at; if(this.buffer?.id!=='static'&&kind==='buffer') played.push(this.buffer.id);},
+        stop(at=0){this.stops.push(at);}};
+    }
+    SoundStudio.ctx.createGain=()=>({gain:{...envelopes},connect(){return this;}});
+    SoundStudio.ctx.createBiquadFilter=()=>({frequency:{},Q:{},connect(){return this;}});
+    SoundStudio.ctx.createBufferSource=()=>{const n=audioNode('buffer'); cueNodes.push(n); return n;};
+    SoundStudio.ctx.createOscillator=()=>{const n=audioNode('tone');n.frequency={};cueNodes.push(n);return n;};
+    Object.assign(HQVoice,{ ${section('      _squelch(t, out, amp) {','\n    };')} });
+    const cues=()=>cueNodes.filter(n=>n.kind==='tone'||n.buffer?.id==='static');
+    const cancelled=nodes=>nodes.filter(n=>n.stops.at(-1)===0).length;
+  `);
+  return d;
+}
+for(const boundary of ['newRun','newTour','cloud','takeover','stop','priority']) {
+  for(const progress of ['during speech','after speech']) {
+    test('HQ radio cue ownership: '+boundary+' / '+progress,async()=>{
+      const d=radioCueFixture();
+      d.run('say("one"); resolveVoice(0,"old")'); await voiceSettled();
+      d.run('var oldCues=cues(); var oldSpeech=HQVoice.src');
+      assert.equal(d.run('oldCues.length'),4);
+      // The two starting cues have already ended. The tail remains scheduled.
+      d.run('oldCues.slice(0,2).forEach(n=>{if(n.onended)n.onended()})');
+      if(progress==='after speech') d.run('oldSpeech.onended()');
+      if(boundary==='newRun'||boundary==='newTour') d.run('TourScope.'+boundary+'()');
+      else if(boundary==='cloud') d.run('CloudSave._merge({newGameAt:123})');
+      else if(boundary==='takeover') d.run('TabLock.deactivate()');
+      else if(boundary==='stop') d.run('HQVoice.stop()');
+      else {d.run('say("two");resolveVoice(1,"new")'); await voiceSettled();}
+      assert.equal(d.run('cancelled(oldCues.slice(2))'),2,'both scheduled tail sounds must be cancelled');
+      assert.equal(d.run('cancelled(oldCues.slice(0,2))'),0,'already ended cues are not stopped twice');
+      if(boundary==='priority') {
+        assert.equal(d.run('cancelled(cues().slice(4))'),0,'do not cancel the new line');
+      }
+    });
+  }
+}
+test('tour radio cues cross a run boundary, but not a tour boundary',async()=>{
+  const d=radioCueFixture();
+  d.run('HQVoice.say("one",{prio:2,scope:"tour",cd:0,noSub:true}); resolveVoice(0,"radio")');
+  await voiceSettled();
+  d.run('var radio=cues();TourScope.newRun()');
+  assert.equal(d.run('cancelled(radio)'),0);
+  d.run('TourScope.newTour()');
+  assert.equal(d.run('cancelled(radio)'),4);
+});
