@@ -2213,7 +2213,7 @@ for(const [label,show,id,cls,on,ms] of hudCases) {
 for(const [label,show,id,cls,on,ms] of hudCases) test(label+' cannot hide its successor early after a run boundary',()=>{
   const d=transientHudFixture();d.run(show);
   d.run('advanceResourceClock(200); TourScope.newRun()');
-  if(label==='bonus GO')d.run("BonusRunner.phase='intro';BonusRunner.t=0;BonusRunner.countStep=-1");
+  if(label==='bonus GO')d.run("BonusRunner.active={update:silent,go:silent};BonusRunner.phase='intro';BonusRunner.t=0;BonusRunner.countStep=-1");
   d.run(show);
   d.run('advanceResourceClock('+ (ms-200) +')');
   assert.equal(d.get(id).classList.contains(cls),on);
@@ -4627,4 +4627,88 @@ test('an escape charge rushes along the line it locked, so stepping aside works'
   assert.equal(out.locked, true);
   assert.equal(out.still, true);
   assert.ok(/if \(charging && this\.charge && this\.charge\.yaw != null\) \{ b\.yaw = this\.charge\.yaw/.test(script), 'the chase step holds the charge line');
+});
+
+// Bonus stage resources belong to their attempt, not to the next city build.
+// Exercise actual stage cleanup both on an explicit abort and on the shared
+// lifecycle boundary, before any subsequent city is built.
+for (const end of ['abort','run','tour','swept']) {
+  test('escape walls retire once at '+end+' boundary', () => {
+    const d=escapeFixture();
+    d.run(`
+      world.edges=[{ax:0,az:0,bx:100,bz:0,dx:100,dz:0,lenSq:10000,halfW:8}];
+      BonusRunner.active=BonusEscape; BonusEscape.setup({boss:attackBoss});
+      var walls=BonusEscape.walls, inst=0;
+      walls.addEventListener('dispose',()=>inst++); watchAttack([walls]);
+      if ('${end}'==='swept') {
+        disposeCityObjects(cityWorldGroup); cityWorldGroup.remove(...cityWorldGroup.children);
+        BonusRunner.abort();
+      } else if ('${end}'==='abort') BonusRunner.abort();
+      else if ('${end}'==='run') TourScope.newRun();
+      else TourScope.newTour();
+    `);
+    assert.equal(d.run('BonusRunner.active===null'),true);
+    assert.equal(d.run('walls.parent===null'),true,'the old stage no longer owns visible walls');
+    assert.equal(d.run('inst'),1,'instance buffers disposed exactly once');
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+    d.run('BonusRunner.abort(); TourScope.newRun()');
+    assert.equal(d.run('inst'),1);
+  });
+}
+test('a retry starts with no previous escape wall-impact cooldown', () => {
+  const d=escapeFixture();
+  d.run(`
+    world.edges=[{ax:0,az:0,bx:100,bz:0,dx:100,dz:0,lenSq:10000,halfW:8}];
+    BonusRunner.active=BonusEscape; BonusEscape.setup({boss:attackBoss});
+    app.px=50;app.pz=20;app.speed=20; BonusEscape.afterPhysics(.01);
+  `);
+  assert.equal(d.run('BonusEscape.wallCd'),.5);
+  d.run(`
+    BonusRunner.abort();BonusRunner.active=BonusEscape;BonusEscape.setup({boss:attackBoss});
+    var atStart=BonusEscape.wallCd;
+    app.px=50;app.pz=20;app.speed=20;BonusEscape.afterPhysics(.01);
+  `);
+  assert.equal(d.run('atStart'),0);
+  assert.equal(d.run('app.speed'),13,'the first wall hit of the new attempt is not suppressed');
+});
+
+for (const boundary of ['run','tour']) for(const stage of ['ring','grandprix']) {
+  test('bonus '+stage+' resources leave on a '+boundary+' boundary without a rebuild',()=>{
+    const d=attackResources();
+    d.run(`
+      if ('${stage}'==='ring'){
+        OpeningActionGuide.pads=[]; BonusRunner.setHud=silent;
+        RingRush._goldMatcap=function(){return this._mc||(this._mc=new THREE.Texture())};
+        RingRush._glintTex=function(){return this._gt||(this._gt=new THREE.Texture())};
+        world.edges=[{len:90,name:'Road',dx:90,dz:0,ax:0,az:0,nx:0,nz:1,halfW:8}];
+        RingRush.setup();BonusRunner.active=RingRush;
+        watchAttack(RingRush.rings.map(r=>r.mesh),[RingRush._mc,RingRush._gt]);
+      }else{
+        var prevCreate=document.createElement;
+        document.createElement=name=>name==='canvas'?{getContext:()=>({fillText:silent,fillRect:silent})}:prevCreate(name);
+        GrandPrix._prep();GrandPrix.decor=GrandPrix._buildDecor();cityWorldGroup.add(GrandPrix.decor);
+        watchAttack([GrandPrix.decor]);BonusRunner.active=GrandPrix;
+      }
+      BonusRunner.phase='count';StageFlow.showCountdown(); BonusRunner._hud(true);
+      if('${boundary}'==='run')TourScope.newRun();else TourScope.newTour();
+    `);
+    assert.equal(d.run('BonusRunner.active===null'),true);
+    assert.equal(d.run('cityWorldGroup.children.length'),0);
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+    assert.equal(d.get('countdownOverlay').classList.contains('hidden'),true);
+    assert.equal(d.get('bonusHud').classList.contains('hidden'),true);
+  });
+}
+
+for (const end of ['abort','run','tour','complete']) test('grand prix flyby completion is not credited by '+end,()=>{
+  const d=grandPrixIntro();
+  if(end==='abort')d.run('BonusRunner.abort()');
+  else if(end==='run')d.run('TourScope.newRun()');
+  else if(end==='tour')d.run('TourScope.newTour()');
+  else d.run('GrandPrix._endFlyby()');
+  assert.equal(d.run('GrandPrix._fly===null'),true);
+  assert.equal(d.run("Story.seen('grandprix')"),end==='complete');
+  assert.equal(d.app.banners,end==='complete'?1:0);
+  assert.equal(d.get('gpFly').className,'');
+  assert.equal(d.run("document.body.classList.contains('gp-flyby')"),false);
 });

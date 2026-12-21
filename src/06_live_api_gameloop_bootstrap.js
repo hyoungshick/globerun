@@ -210,6 +210,7 @@
       ['ChaseBrief', () => ChaseBrief.reset()],
       ['ItemRoulette', () => ItemRoulette.reset()],
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
+      ['BonusRunner', () => BonusRunner.abort()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
       ['RamCombo', () => RamCombo.reset()],
       ['MountSkills', () => MountSkills.reset && MountSkills.reset()],
@@ -2199,7 +2200,6 @@
       app.runTour = currentTourId();   // the tour this run belongs to (BUG-20)
       if (app.activeCity && app.activeCity.forceWeather) syncLiveCityWeatherAndTime(app.activeCity, true);
       StageFlow.abort();
-      BonusRunner.abort();
       WaterSplashFX.clear();
       if (!(app.activeCity && app.activeCity.isTutorial)) TrainingRun.abort();
       else { TrainingRun.active = false; document.body.classList.remove('phase-training'); }
@@ -2326,7 +2326,6 @@
       TimeUpFX.cancel();
       ItemRoulette.reset();
       MountPick.cancel();
-      BonusRunner.abort();
       WaterSplashFX.clear();
       WaterAlert.reset();   // a deep-water warning must not stay up over the globe or the next stage
       app.paused = false;

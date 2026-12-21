@@ -555,7 +555,7 @@
           // The player's own takedown of this city, if it was recorded.
           const clip = await task.until(WinClips.get(st.city.id));
           if (clip && await task.until(this._playClip(clip, el, my, t0, valid))) return;
-          try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); BonusRunner.abort(); } catch (e) {}
+          try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); } catch (e) {}
           // A clear day, whatever the weather was when the city was fought for.
           const city = Object.assign({}, st.city, { forceWeather: 'clear' });
           app.activeCity = city;

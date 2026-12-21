@@ -647,7 +647,7 @@
       setup(runner) {
         const b = runner.boss, P = this.P;
         this.b = b; this.stun = 0; this.hitCd = 0; this.spd = 0; this.clock = 0;
-        this.leap = null; this.landT = 0; this.charge = null; this.stepT = 0; this.hitsBy = {};
+        this.leap = null; this.landT = 0; this.charge = null; this.stepT = 0; this.hitsBy = {}; this.wallCd = 0;
         this.press = P.ride[app.mountId] || 1;
         this.leapCd = (P.leap.every[0] - 1.5) / this.press; this.chargeCd = (P.charge.every[0] - 1) / this.press;
         this._first = { leap: true, charge: true };
@@ -1012,7 +1012,8 @@
         };
       },
       cleanup() {
-        if (this.leap) retireCityObjects([this.leap.mark, this.leap.shadow, this.leap.beam].filter(Boolean));
+        // The ice wall instance mesh belongs to this attempt, just like the leap markers.
+        retireCityObjects([this.walls, ...(this.leap ? [this.leap.mark, this.leap.shadow, this.leap.beam] : [])]);
         MonsterKit.reset && MonsterKit.reset();
         if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; this.b.mesh.rotation.x = 0; }
         this.b = null; this.leap = null; this.landT = 0; this.charge = null; this.walls = null; this._nodeCache = null;
