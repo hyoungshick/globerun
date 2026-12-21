@@ -25645,8 +25645,10 @@
         const ctx = SoundStudio.ctx;
         if (!on) {
           if (this._windNodes) {
-            const { src, gain } = this._windNodes;
-            try { gain.gain.setTargetAtTime(0, ctx.currentTime, 0.4); src.stop(ctx.currentTime + 1.5); } catch (e) {}
+            const { src, gain, lfo } = this._windNodes;
+            try { gain.gain.setTargetAtTime(0, ctx.currentTime, 0.4); } catch (e) {}
+            try { src.stop(ctx.currentTime + 1.5); } catch (e) {}
+            try { if (lfo) lfo.stop(ctx.currentTime + 1.5); } catch (e) {}
             this._windNodes = null;
           }
           return;
