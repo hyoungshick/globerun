@@ -852,3 +852,12 @@ Applied after an audit against six game-development skills (save systems, perfor
 - No backdrop blur over the game: the scene keeps drawing behind a modal, so the blur was redone every frame. A darker scrim replaces it (options, result poster, garage, mission banner).
 - `tools/qa/touch_targets.py` checks all of this on the main screens with a cutout emulated on both long edges.
 
+## Save schema (2026-12)
+
+About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged map or queue, progress lost in a merge between tabs or with the cloud, an old tour's value in a new tour. Each was fixed in its own module, so the next module had the same bug. Now:
+
+- `SaveStore.SCHEMA` (`src/05h_cloud_save.js`) declares every key the game stores: scope (tour, life, device), kind (json, text), whether New Game removes it, and whether it merges as a union.
+- Each structured key has one join, bound by its owner (`SaveStore.bind`): ProgressMaps (best times, cities won, stars), SpecialStages, Parts, GameMode, Story, Journey, TourStory, Trophies, PaceBook, FirstRun hints. Reading (`SaveStore.read`, `peek`, `local`) and writing (`SaveStore.write`) go through SaveStore, which applies the tour rule in one place. The boot repair also knows from the schema which keys hold JSON.
+- One table-driven test checks the same laws for every key with two valid fixtures each: a join never throws, its result is stable, a copy with any one field damaged (every field, ten kinds of bad value, prototype-named extras) changes nothing, and union keys give the same result in any order.
+- The laws found four latent bugs, now fixed: the tour log kept entries for stages or rides that do not exist and absurd counts, story marks were kept for scenes that do not exist, any non-empty value counted as an earned trophy, and a far-future time stamp in the pace book would win every later merge.
+

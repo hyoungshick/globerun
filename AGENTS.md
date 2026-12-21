@@ -275,7 +275,30 @@ Enforced by: "smoothing moves the same share per second at any frame rate", "no 
 Math.min(1, dt * rate) any more", "a freeze is set only through PhysicsArena.freeze", "the chase camera stops in
 front of a building between it and the car", and the SaveStore tests in `tools/qa/save_and_controls.cjs`.
 
-## 12. Tests are the specification
+## 12. Saved data has one schema and one join per key (`SaveStore`)
+
+**Bug it prevents:** a damaged or half-written value erasing a valid win, purchase or trophy; another tab or the
+cloud copy losing progress in a merge; an old tour's value read into a new tour. About 40% of the bugs fixed in
+2026 were of this kind, each patched in its own module.
+
+- Every storage key is declared once in `SaveStore.SCHEMA` with its scope (`tour`, `life`, `device`), its kind
+  (`json` or `text`), whether New Game removes it, and whether it merges as a union. A key used anywhere else in
+  `src/` must be declared there.
+- A `json` key is read and written only through SaveStore: `SaveStore.read(key, ...sources)` joins the owner's
+  state and a cloud copy with the stored value of this tab's tour, `SaveStore.write(key, value)` writes it (a tab
+  left on an old tour never writes a tour key), `SaveStore.peek(key)` reads the raw stored value.
+- Its owner gives the join with `SaveStore.bind(key, join)`. A join takes any number of sources, any of them missing
+  or malformed, and returns one valid value. It checks every field on its own (a bad field costs nothing else), only
+  keeps names that exist (stages, rides, scenes, trophies, parts), and joining its result again changes nothing.
+  A `union` key gives the same result in any order and never loses a valid entry from any side.
+- New Game removes the keys marked `newTour: 'remove'` (`SaveStore.newTourKeys`); do not list keys by hand.
+
+Enforced by: "every storage key the game uses is declared once in the save schema", "structured saves are read and
+written only through SaveStore", "every JSON key in the schema has a join", and the join laws "save joins: total,
+stable, and a damaged copy never costs a valid sibling" and "union saves: the same result in any order". To add a
+saved value, declare it, bind its join, and add two valid fixtures to the law test.
+
+## 13. Tests are the specification
 
 - A guard test that fails is telling you which mechanism to use. Use it. Adding an exception needs a comment
   that says why, and the owner's review.
