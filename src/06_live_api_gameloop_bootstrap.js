@@ -274,6 +274,20 @@
     // carried over (so the parts stay paid for), and the stars of the new tour come on top.
     const CARRY_KEY = 'carry-tour';
 
+    // Camera clearance against buildings (the same footprints the car collides with).
+    const CameraClear = {
+      R: 0.6, STEPS: 12, MIN: 0.22,
+      inside(x, y, z) { return PhysicsArena.wallAt(x, z, this.R, y); },
+      // Share of the way from the pivot to the wanted spot that is clear of buildings (1: all of it).
+      reach(px, py, pz, cx, cy, cz) {
+        for (let i = 1; i <= this.STEPS; i++) {
+          const f = i / this.STEPS;
+          if (this.inside(px + (cx - px) * f, py + (cy - py) * f, pz + (cz - pz) * f)) return Math.max(this.MIN, (i - 1) / this.STEPS - 0.03);
+        }
+        return 1;
+      }
+    };
+
     // The top speed the mount runs at right now: warp, super dash, dash, or the cruising speed
     // (clearly below a dash, so a dash feels like a different gear).
     function topKmh(mount) {
@@ -4711,13 +4725,21 @@
         } else app.camYaw = app.heading;
         const swingX = Math.cos(cy) * PhysicsArena.camSwingX;
         const swingZ = -Math.sin(cy) * PhysicsArena.camSwingX;
-        const tx = app.px - Math.sin(cy) * dist + swingX;
-        const tz = app.pz - Math.cos(cy) * dist + swingZ;
         const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up;
         const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
+        // Keep the camera out of buildings: walk the line from the car back to where the camera
+        // wants to be, and if a building stands on it, bring the camera in front of that wall
+        // (at once, so the inside of a building never shows), easing back out once clear.
+        const clear = CameraClear.reach(app.px, effectiveVisualY + 1.2, app.pz, app.px - Math.sin(cy) * dist + swingX, ty, app.pz - Math.cos(cy) * dist + swingZ);
+        app._camReach = clear < (app._camReach ?? 1) ? clear : (app._camReach ?? 1) + (clear - (app._camReach ?? 1)) * followK(3, dt);
+        const reach = app._camReach;
+        const tx = app.px + (-Math.sin(cy) * dist + swingX) * reach;
+        const tz = app.pz + (-Math.cos(cy) * dist + swingZ) * reach;
         camera.position.x += (tx - camera.position.x) * followK(14, dt);
         camera.position.z += (tz - camera.position.z) * followK(14, dt);
         camera.position.y += (ty - camera.position.y) * followK(12, dt);
+        // the follow lags a little behind its target: if that lag left it inside a wall, it jumps
+        if (CameraClear.inside(camera.position.x, camera.position.y, camera.position.z)) camera.position.set(tx, ty, tz);
         // Look at a point well down the road, and a little into the turn: the view leads the
         // corner instead of trailing it.
         const LOOK_AHEAD = 15;

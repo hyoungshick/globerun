@@ -3619,6 +3619,20 @@ test('a landmark blocks with the walls it shows and keeps its openings open', ()
   assert.ok(!hit(0, 12), 'a lone pole is not a wall');
 });
 
+test('the chase camera stops in front of a building between it and the car', () => {
+  const boot = fs.readFileSync(path.resolve(__dirname, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const code = boot.slice(boot.indexOf('    const CameraClear = {'), boot.indexOf('    // The top speed the mount runs at right now'));
+  // a wall across x = 5..6 (the car at x 0, the camera wanting x 10)
+  const C = vm.runInNewContext(code + '; CameraClear', { PhysicsArena: { wallAt: (x) => x >= 5 && x <= 6 } });
+  const r = C.reach(0, 1, 0, 10, 3, 0);
+  assert.ok(r < 0.5 && r >= C.MIN, 'stops before the wall: ' + r);
+  assert.ok(!C.inside(10 * r, 2, 0), 'and the spot it picks is outside');
+  assert.equal(C.reach(0, 1, 0, -10, 3, 0), 1, 'a clear line keeps the full distance');
+  const chase = boot.slice(boot.indexOf('const clear = CameraClear.reach('), boot.indexOf('// Look at a point well down the road'));
+  assert.match(chase, /clear < \(app\._camReach \?\? 1\) \? clear :/, 'pulls in at once');
+  assert.match(chase, /if \(CameraClear\.inside\(camera\.position\.x, camera\.position\.y, camera\.position\.z\)\) camera\.position\.set\(tx, ty, tz\)/);
+});
+
 test('hits are sized by one feedback tier table, in proportion, with short capped freezes', () => {
   const d = setup();
   d.run(`
