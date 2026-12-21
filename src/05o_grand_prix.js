@@ -878,15 +878,16 @@
         if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); }
       },
 
-      _endFlyby() {
+      _endFlyby(cancelled = false) {
         const F = this._fly; if (!F) return;
         this._fly = null;
         window.removeEventListener('pointerdown', this._flySkip); window.removeEventListener('keydown', this._flySkip);
         this._stopFlyVoice();
         const el = document.getElementById('gpFly'); if (el) el.className = '';
         document.body.classList.remove('gp-flyby');
-        // A cloud reset can end the old flyby through cleanup, a skip or its last frame.
-        if (staleRun()) return;
+        // A cancelled introduction did not finish, even when the tour is unchanged.
+        // An old tour likewise cannot mark the new tour or start its countdown.
+        if (cancelled || staleRun()) return;
         if (F.first && typeof Story !== 'undefined') Story._mark('grandprix');
         if (app.mode === 'gpIntro') app.mode = 'driving';
         F.done && F.done();
@@ -986,7 +987,7 @@
 
       cleanup() {
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
-        if (this._fly) { const F = this._fly; F.done = null; this._endFlyby(); }
+        if (this._fly) this._endFlyby(true);
         this._standHide();
         this.active = false; this.finishDelay = 0;
         this._retireRacers();

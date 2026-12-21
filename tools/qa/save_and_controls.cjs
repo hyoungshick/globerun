@@ -24,7 +24,7 @@ function device(store, local = new Map()) {
     Trophies: {load: noop, merge: noop, got: {}}, TourStory: {reset: noop}, WinClips: {clear: noop},
     syncWorldTourProgressUI: noop, renderCityChips: noop, refreshLobbyBestLabel: noop,
     GLOBE_CITIES: Array.from({length: 15}, (_, i) => ({id: 'city-' + i, boss: {}})), BONUS_CITY: {id: 'escape-city'}, FINAL_CITY: {id: 'final-city', isFinal: true}, MOUNTS: {car: {radius: 1.25}},
-    BonusRunner: {active:null}, // no live bonus scene in this isolated save/menu device
+    BonusRunner: {active:null, abort:noop}, // no live bonus scene in this isolated save/menu device
     RenderFX: {liveScene: () => ({})}, PhysicsArena: {vx: 0, vz: 0}, MountSkills: {}, lastFrameMs: 0,
     openOptionsModal() { context.app.paused = true; },
     returnToEarthGlobe() { context.app.mode = 'globe'; context.app.leftRun = (context.app.leftRun || 0) + 1; },
@@ -2207,7 +2207,7 @@ test('run, tour and page timers end exactly at their own boundaries', async () =
 // (resetProgressForNewGame), or by itself, with the reason. A new module fails here until it is
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
-  const RUN = ['DrivingInput', 'WallUnstick', 'CenterStage', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'CoachTutorial', 'ChaseBrief', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'MountSkills', 'ChaseCallouts',
+  const RUN = ['DrivingInput', 'WallUnstick', 'CenterStage', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'CoachTutorial', 'ChaseBrief', 'ItemRoulette', 'GrandPrix', 'BonusRunner', 'TimeUpFX', 'RamCombo', 'MountSkills', 'ChaseCallouts',
     'WaterAlert', 'WaterSplashFX', 'WaterRescue', 'CityEvents', 'FinalDuel', 'Story', 'ThawCine', 'EndingTour', 'JourneyRecap', 'Ending', 'Celebration'];
   const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine']; // Story's seen map is tour-scoped too.
   const SELF = {
@@ -2224,7 +2224,6 @@ test('every stateful module has a declared lifecycle', () => {
     TensionFX: 'reset when every run starts (StageFlow, BonusRunner, TrainingRun)',
     MonsterKit: 'reset when every run starts',
     StageFlow: 'run controller; aborted by returnToEarthGlobe and loadAndDiveIntoCity',
-    BonusRunner: 'run controller; aborted by returnToEarthGlobe and loadAndDiveIntoCity',
     TrainingRun: 'run controller; aborted by returnToEarthGlobe and loadAndDiveIntoCity',
     AutoAdvance: 'starts the flight itself; cancelled by returnToEarthGlobe and loadAndDiveIntoCity',
     MountPick: 'cancelled by returnToEarthGlobe',
