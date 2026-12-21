@@ -26,13 +26,31 @@
       // max-count / closest-win merge policy for independent devices.
       snapshot(remote, includePending = true) {
         const s = this._blank();
+        // A saved/remote recap can be partial or contain fields from an incompatible
+        // schema. Validate each field at the shared merge boundary, not at each win,
+        // ending or cloud caller. Invalid entries must not erase valid siblings.
+        const map = o => o && typeof o === 'object' && !Array.isArray(o);
+        const idOk = id => typeof id === 'string' && id.length > 0 &&
+          !Object.prototype.hasOwnProperty.call(Object.prototype, id);
+        const countOk = n => Number.isFinite(n) && n >= 0;
         const include = o => {
-          if (!o || typeof o !== 'object') return;
-          (o.order || []).forEach((id) => { if (!s.order.includes(id)) s.order.push(id); });
-          ['mounts', 'ride', 'losses'].forEach((k) => { Object.keys(o[k] || {}).forEach((id) => { s[k][id] = Math.max(s[k][id] || 0, o[k][id] || 0); }); });
-          Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
-          if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { ...o.clutch };
-          s.rams = Math.max(s.rams, o.rams || 0); s.sec = Math.max(s.sec, o.sec || 0);
+          if (!map(o)) return;
+          if (Array.isArray(o.order)) o.order.forEach(id => {
+            if (idOk(id) && !s.order.includes(id)) s.order.push(id);
+          });
+          for (const k of ['mounts', 'ride', 'losses']) {
+            if (!map(o[k])) continue;
+            for (const [id, n] of Object.entries(o[k])) {
+              if (idOk(id) && countOk(n)) s[k][id] = Math.max(s[k][id] || 0, n);
+            }
+          }
+          if (map(o.rides)) for (const [id, ride] of Object.entries(o.rides)) {
+            if (idOk(id) && idOk(ride) && !s.rides[id]) s.rides[id] = ride;
+          }
+          if (map(o.clutch) && idOk(o.clutch.id) && countOk(o.clutch.left) &&
+              (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { id: o.clutch.id, left: o.clutch.left };
+          if (countOk(o.rams)) s.rams = Math.max(s.rams, o.rams);
+          if (countOk(o.sec)) s.sec = Math.max(s.sec, o.sec);
         };
         include(this._stored());
         include(this.s);
