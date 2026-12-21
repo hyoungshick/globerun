@@ -5784,3 +5784,22 @@ test('chase heartbeat releases its scheduled pulses on '+label,()=>{
   assert.equal(d.run('beat.length'),2);
   assert.equal(d.run('beat.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true);
 });
+
+test('mobile fit: the page reaches into camera cutouts only with their insets, and nothing blurs the live game', () => {
+  const root = path.resolve(__dirname, '../../src');
+  const html = fs.readFileSync(path.join(root, '01_head_and_ui.html'), 'utf8');
+  const meta = (html.match(/<meta name="viewport" content="([^"]+)"/) || [])[1] || '';
+  assert.match(meta, /viewport-fit=cover/, 'without viewport-fit=cover every env(safe-area-inset-*) reads 0 on a notched phone');
+  const js = fs.readdirSync(root).filter((f) => f.endsWith('.js') && f !== '01b_gemini_audio_assets.js').map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+  assert.doesNotMatch(html + js, /backdrop-blur|backdrop-filter\s*:\s*blur/, 'a backdrop blur over the WebGL canvas is redone every frame');
+  for (const sel of ['.hud-topright', '#bossIntroOverlay > div', '#mountPick .mp-mid', '#radioLine', '#shopModal .shop-panel'])
+    assert.ok(html.split('\n').some((l) => l.includes(sel) && /safe-area-inset/.test(l)), sel + ' keeps clear of the cutout');
+});
+
+test('mobile fit: small controls get a 44 px hit area without changing how they look', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../../src/01_head_and_ui.html'), 'utf8');
+  const block = html.slice(html.indexOf('/* ---- Mobile fit:'), html.indexOf('</style>', html.indexOf('/* ---- Mobile fit:')));
+  assert.match(block, /width: max\(100%, var\(--tap-w, var\(--tap, 44px\)\)\); height: max\(100%, var\(--tap-h, var\(--tap, 44px\)\)\);/);
+  for (const id of ['#hudPauseBtn', '#introSkipBtn', '#skipReplayBtn', '#trainingSkipBtn', '#cruiseSkipBtn', '#mpGo', '#shopCloseBtn', '#modalGlobeBtn', '#posterGarageBtn', '#optionsModal button'])
+    assert.ok(block.includes(id), id + ' has the wider hit area');
+});

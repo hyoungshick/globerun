@@ -845,3 +845,10 @@ Applied after an audit against six game-development skills (save systems, perfor
 - **Shadows:** `ShadowCasters.trim` stops casters too small (under 0.35 m, about 2.5 shadow texels) or too flat on the ground to show. Draws a frame: Seoul 406 to 340, Paris 399 to 316, Rome 455 to 418, no visible change. Static batching and instancing were already in place; shaders used in play were already compiled at the chase start (no new programs during a test run with items, skills and hits).
 - **Save format:** `SaveStore` (in `05h_cloud_save.js`) stamps the save with a version (`globerun_save_v`), upgrades older saves in order, keeps the save the game opened with as a backup (`globerun_save_backup`) and puts back any value that no longer parses (same tour only), and never changes or writes over a save, local or cloud, made by a newer version of the game.
 
+## Mobile fit (2026-12, game-ui skill)
+
+- `viewport-fit=cover`: the Android app draws into the camera cutout (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`), and without it every `env(safe-area-inset-*)` reads 0. The pause corner, the monster-intro and replay bars, the mount-pick arrows, the radio line, the training arrow and the garage panel now keep clear of the cutout too.
+- Touch targets: small controls (pause, SKIP and RESULTS, option toggles, city chips, garage and poster buttons, passport close) answer over at least 38 x 38 px and up to 44, through an invisible pseudo-element; they look the same. Before, the pause button answered over 33 x 33 px and option toggles over 24 px of height.
+- No backdrop blur over the game: the scene keeps drawing behind a modal, so the blur was redone every frame. A darker scrim replaces it (options, result poster, garage, mission banner).
+- `tools/qa/touch_targets.py` checks all of this on the main screens with a cutout emulated on both long edges.
+

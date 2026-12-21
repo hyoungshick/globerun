@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>GlobeRun: Monster Chase Racing</title>
   <link rel="stylesheet" href="./vendor/tailwind.css" />
   <link rel="stylesheet" href="./vendor/fonts.css" />
@@ -639,7 +639,7 @@
     @keyframes ceWindR { from { background-position: 0 0; } to { background-position: 400px 0; } }
     @keyframes ceWindL { from { background-position: 0 0; } to { background-position: -400px 0; } }
     /* Star garage (shop) */
-    #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
+    #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.84); }
     #shopModal.hidden { display: none; }
     #shopModal .shop-panel { width: min(1000px, 96vw); max-height: calc(100vh - 20px); border-radius: 22px; padding: 10px 14px 14px; display: flex; flex-direction: column; overflow: hidden; }
     #shopModal .shop-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
@@ -703,7 +703,7 @@
     body.short-h #rpRight > :first-child { margin-top: 0; }
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: block; }
     /* The monster intro bar sits where the hearts are: hide the hearts until the chase starts. */
-    body:has(#bossIntroOverlay:not(.hidden)) .hud-topright { visibility: hidden; }
+    body:has(#bossIntroOverlay:not(.hidden)) .hud-topright, body:has(#bossIntroOverlay:not(.hidden)) #hudSpeedMini { visibility: hidden; }
     /* Monster intro line: dark, larger and up to two lines so it reads clearly on phones */
     .intro-callout { margin-top: 3px; font-size: 15px; line-height: 1.3; font-weight: 900; color: #5b0b0b; text-shadow: 0 1px 0 rgba(255,250,235,0.7);
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; }
@@ -1305,6 +1305,50 @@
     #shopModal .shop-mounts button { background: rgba(255,255,255,0.07); border: 1px solid var(--ui-line); }
     #shopModal .shop-mounts button.on { background: rgba(255,203,61,0.22); border-color: var(--ui-accent); }
     #journeyRecap { background: radial-gradient(ellipse at 50% 30%, #1c2a5e 0%, #0d1430 60%, #050816 100%); }
+
+    /* ---- Mobile fit: touch targets, camera cutouts, no blur over the game -----------------------
+       Touch targets: a small control keeps its look; an invisible ::after (::before where ::after is
+       already used) widens what a finger can hit to at least --tap (44 CSS px). Where neighbours sit
+       side by side, --tap-w: 0px keeps the width as drawn and only the height grows. Checked by
+       tools/qa/touch_targets.py. */
+    :where(#hudPauseBtn, #introSkipBtn, #skipReplayBtn, #trainingSkipBtn, #cruiseSkipBtn,
+      #lobbyBgmBtn, #lobbyOptionsBtn, #lobbyTrainingBtn, #worldTourProgressBtn, #langBtnKo, #langBtnEn,
+      .city-chip, #cityScrollLeftBtn, #cityScrollRightBtn, #optionsModal button, #mountPick .mp-chip, #mpGo,
+      #shopModal .shop-mounts button, #shopModal .si-buy, #shopCloseBtn, #passportModal .pp-x,
+      #passportModal .pp-tabs button, #posterGarageBtn, #modalGlobeBtn, #conquestCloseBtn) { position: relative; }
+    :where(#hudPauseBtn, #introSkipBtn, #skipReplayBtn, #trainingSkipBtn, #cruiseSkipBtn,
+      #lobbyBgmBtn, #lobbyOptionsBtn, #lobbyTrainingBtn, #worldTourProgressBtn, #langBtnKo, #langBtnEn,
+      .city-chip, #cityScrollLeftBtn, #cityScrollRightBtn, #optionsModal button, #mpGo,
+      #shopModal .shop-mounts button, #shopModal .si-buy, #shopCloseBtn, #passportModal .pp-x,
+      #passportModal .pp-tabs button, #posterGarageBtn, #modalGlobeBtn, #conquestCloseBtn):not(.luxury-start-btn)::after,
+    :where(#optionsModal .luxury-start-btn, #mountPick .mp-chip)::before {
+      content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: max(100%, var(--tap-w, var(--tap, 44px))); height: max(100%, var(--tap-h, var(--tap, 44px)));
+      background: none; border: 0; box-shadow: none; display: block; opacity: 1; animation: none; pointer-events: auto;
+    }
+    /* .gold-btn clipped its old shine (now switched off); the hit area must not be clipped with it. */
+    :is(#hudPauseBtn, #introSkipBtn, #skipReplayBtn, #cityScrollLeftBtn, #cityScrollRightBtn, #optionsModal button,
+      #shopModal .si-buy, #posterGarageBtn, #modalGlobeBtn, #lobbyBgmBtn, #lobbyOptionsBtn, #lobbyTrainingBtn):not(.luxury-start-btn) { overflow: visible; }
+    /* The chip row scrolls, so it clips: give the taller hit area room without moving the layout. */
+    #cityChipsRow { padding-top: 8px; padding-bottom: 10px; margin-top: -8px; margin-bottom: -8px; }
+    #cityScrollLeftBtn, #cityScrollRightBtn { width: 38px; }
+    #langBtnEn { min-width: 40px; }
+    #hudPauseBtn { --tap: 60px; }   /* drawn inside the HUD corner, which is scaled down to 0.72-0.82 */
+    #langBtnKo, #langBtnEn, .city-chip, #cityScrollLeftBtn, #cityScrollRightBtn, #mountPick .mp-chip { --tap-w: 0px; }
+    #optionsModal .rounded-xl.gold-btn { --tap-w: 0px; --tap-h: 40px; }   /* setting rows are about 41 px apart */
+    /* No backdrop blur over the live game canvas: it is redone every frame (the scene keeps drawing
+       behind a modal) and can make text flicker in Chromium. A darker scrim takes its place. */
+    #optionsModal, #stageFinishModal { background-color: rgba(0,0,0,0.8); }
+    /* Camera cutouts: corners and edge bars keep clear of a notch or punch-hole (viewport-fit=cover
+       exposes the insets; without it they read 0). */
+    .hud-topright { top: max(0.75rem, env(safe-area-inset-top)) !important; right: max(0.75rem, env(safe-area-inset-right)) !important; }
+    #bossIntroOverlay > div, #highlightReplayOverlay > div { padding-left: max(1.25rem, env(safe-area-inset-left)); padding-right: max(1.25rem, env(safe-area-inset-right)); }
+    #mountPick .mp-mid { padding-left: max(2vw, env(safe-area-inset-left)); padding-right: max(2vw, env(safe-area-inset-right)); }
+    #radioLine { left: max(12px, env(safe-area-inset-left)); }
+    #tpSideArrow.left { left: max(4vw, calc(env(safe-area-inset-left) + 12px)); } #tpSideArrow.right { right: max(4vw, calc(env(safe-area-inset-right) + 12px)); }
+    #shopModal .shop-panel { width: min(1000px, calc(100vw - 2 * max(2vw, env(safe-area-inset-left), env(safe-area-inset-right)))); }
+    body.touch-ui:not(.short-h) #mSteerPad { left: max(14px, calc(env(safe-area-inset-left) + 6px)); }
+    body.touch-ui.short-h #mSteerPad { left: max(10px, calc(env(safe-area-inset-left) + 6px)); }
 </style>
 </head>
 <body class="text-white antialiased">
@@ -1875,7 +1919,7 @@
 
     <!-- Center-Top Giant Gleaming MISSION COMPLETE Emblem (Revealed AFTER 3rd-person slow-mo Boss destruction!) -->
     <div id="missionCompleteEmblemWrap" class="hidden flex flex-col items-center -mt-8">
-      <div class="mission-complete-banner text-center px-6 py-2 rounded-3xl bg-black/55 backdrop-blur-sm border-2 border-amber-300/80 shadow-2xl">
+      <div class="mission-complete-banner text-center px-6 py-2 rounded-3xl bg-black/70 border-2 border-amber-300/80 shadow-2xl">
         <div class="font-luxury font-black text-2xl sm:text-4xl tracking-widest" style="color:#fde047;text-shadow:0 3px 0 rgba(69,26,3,0.95)">
           MISSION COMPLETE
         </div>
@@ -1894,7 +1938,7 @@
   <!-- ===================================================================== -->
   <!-- WINDOW 4: OPTIONS MODAL                                               -->
   <!-- ===================================================================== -->
-  <div id="optionsModal" class="hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="optionsModal" class="hidden fixed inset-0 z-40 bg-black/65 flex items-center justify-center p-4">
     <div id="optionsPanel" class="wood-panel rounded-3xl w-72 sm:w-80 pt-3 pb-5 px-5 relative">
       <div class="red-ribbon rounded-2xl py-2 px-6 text-center mx-auto -mt-6 mb-4 w-48">
         <span id="optTitleRibbon" class="font-arcade text-xl tracking-wider">OPTIONS</span>
@@ -1981,7 +2025,7 @@
       </div>
     </div>
 
-  <div id="stageFinishModal" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="stageFinishModal" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-4">
     <div id="resultPosterBox" class="wood-panel rounded-3xl max-w-sm w-full pt-4 pb-5 px-5 text-center relative">
       <div id="resStarsRow" class="flex items-end justify-center gap-2 -mt-10 mb-2">
         <span id="resStar1" class="text-4xl drop-shadow-[0_4px_0_#0b1235]">⭐</span>
