@@ -2777,3 +2777,76 @@ test('FinalDuel retires cached shard, heart and beam meshes at run boundaries an
   assert.notEqual(FD.heart, heart1);
   assert.notEqual(FD.beam, beam1);
 });
+
+// Tour identity crosses a string-valued localStorage boundary and the
+// Firestore document. Only a valid, canonical ID can label scoped progress.
+for (const id of [90,100,200,'90','100','200',undefined]) {
+  test('tour identity round trip on login, same-tour second tab and reload: '+JSON.stringify(id), async()=>{
+    const expected=Math.max(100,Number(id)||0);
+    const store={data:{revision:3,newGameAt:id,cleared:{remote:true},stars:{remote:3},records:{best:24}}};
+    const local=new Map([['globerun_newgame_at','100']]);
+    const a=device(store,local);
+    a.win('local',2);a.app.records.best=30;a.run('savePbRecords()');
+    await a.login();
+    assert.equal(a.cloud.synced(),true);
+    assert.equal(a.cloud.newGameAt,expected,'pinned tour must be numeric on every device');
+    assert.equal(a.app.records.best,24,'lifetime best survives every tour comparison');
+    assert.equal(!!a.app.clearedRegions.local,expected===100);
+    assert.equal(!!a.app.clearedRegions.remote,Number(id)>=100);
+    const b=device(store,local);
+    assert.equal(b.cloud.newGameAt,expected);
+    b.win('second',1);b.run('savePbRecords()');
+    a.win('third',2);
+    assert.equal(await a.cloud.flush(),true);
+    assert.equal(store.data.newGameAt,expected);
+    assert.equal(store.data.stars.second,1,'the same-tour second tab is included in the next upload');
+    const reopened=device(store,local);await reopened.login();
+    assert.equal(reopened.cloud.newGameAt,expected);
+    assert.equal(reopened.app.cityStars.third,2);
+    assert.equal(reopened.app.cityStars.second,1);
+    assert.equal(reopened.app.records.best,24);
+  });
+}
+
+for (const bad of [true,[],[200], 'invalid','1e3',1.5,Infinity,Number.MAX_SAFE_INTEGER+1]) {
+  test('unidentifiable cloud tour never overwrites either save: '+String(bad)+' / '+typeof bad, async()=>{
+    const remote={revision:2,newGameAt:bad,cleared:{remote:true},stars:{remote:3},records:{best:24}};
+    const store={data:structuredClone(remote),offline:true};
+    const local=new Map([['globerun_newgame_at','100']]);
+    const a=device(store,local);
+    a.win('local',2);a.app.records.best=30;a.run('savePbRecords()');
+    await a.login();assert.equal(a.cloud.synced(),false);
+    store.offline=false;
+    assert.equal(await a.cloud.flush(),false,'an ambiguous tour cannot be admitted on reconnect');
+    assert.deepEqual(store.data,remote,'do not overwrite unknown remote progress');
+    assert.equal(a.cloud.newGameAt,100);
+    assert.deepEqual({...a.app.cityStars},{local:2});
+    assert.equal(JSON.parse(local.get('globerun_stars_v1')).local,2);
+    assert.equal(a.app.records.best,30,'reject before applying even a partial snapshot');
+    // A repaired remote ID can resume normal sync without losing either record.
+    store.data={...remote,newGameAt:100,revision:3};
+    assert.equal(await a.cloud.flush(),true);
+    assert.deepEqual(store.data.stars,{local:2,remote:3});
+    assert.equal(store.data.records.best,24);
+    assert.equal(device(store,local).cloud.newGameAt,100);
+  });
+}
+test('a known cloud revision still needs a valid owning tour ID',async()=>{
+  const local=new Map([['globerun_newgame_at','100']]),store={};
+  const a=device(store,local);await a.login();assert.equal(a.cloud.synced(),true);
+  const remote={...store.data,newGameAt:'invalid',cleared:{remote:true},stars:{remote:3}};
+  store.data=structuredClone(remote); // malformed document, revision unchanged
+  a.win('local',2);
+  assert.equal(await a.cloud.flush(),false);
+  assert.deepEqual(store.data,remote);
+  assert.equal(a.cloud.newGameAt,100);
+});
+
+for(const [raw,expected] of [['0',0],['123',123],['123junk',0],['1e3',0],['-1',0],['9007199254740992',0]]) {
+  test('local tour identity parser is shared before and after pinning: '+raw,()=>{
+    const local=new Map([['globerun_newgame_at',raw]]),d=device({},local);
+    assert.equal(d.cloud.newGameAt,expected);
+    d.cloud.newGameAt=undefined;
+    assert.equal(d.run('currentTourId()'),expected);
+  });
+}

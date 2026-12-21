@@ -470,7 +470,17 @@
       },
 
       // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
-      _localNewGame() { try { return parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0; } catch (e) { return 0; } },
+      // Tour ownership must compare the same numeric ID on both sides of
+      // storage. Older documents without an ID belong to the initial tour (0).
+      // Reject non-decimal or unsafe IDs rather than coercing them into a tour
+      // and potentially clearing or merging unrelated progress.
+      _tourId(value) {
+        if (value == null) return 0;
+        const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+        if (!Number.isSafeInteger(id) || id < 0 || id >= Number.MAX_SAFE_INTEGER) throw new Error('invalid_tour_id');
+        return id;
+      },
+      _localNewGame() { try { return this._tourId(localStorage.getItem('globerun_newgame_at')); } catch (e) { return 0; } },
 
       // A second tab can start a new tour while this one is driving or awaiting Firestore.
       staleTab() {
@@ -491,7 +501,7 @@
       _merge(d) {
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
-        const cRun = d.newGameAt || 0, lRun = this.newGameAt ?? this._localNewGame();
+        const cRun = this._tourId(d.newGameAt), lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
         if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
         if (cRun < lRun) d = { training: d.training, records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
@@ -590,6 +600,9 @@
             if (session !== this.session) throw new Error('session_changed');
             if (this._localNewGame() > this.newGameAt) throw new Error('stale_tab');
             const remote = snap.exists() ? snap.data() : null;
+            // Even a known revision must have an identifiable owning tour.
+            // Leave both copies intact if the remote ID is invalid.
+            if (remote) this._tourId(remote.newGameAt);
             const revision = remote ? (remote.revision || 0) : 0;
             if (remote && revision !== this.revision) return { remote, revision };
             // tx.set takes a snapshot now. Changes during commit still bump seq.

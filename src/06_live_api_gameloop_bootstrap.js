@@ -155,7 +155,7 @@
     // The tour a save belongs to (its NEW GAME time). A run remembers the tour it started in; if
     // another device starts a new tour meanwhile, that run counts for nothing (BUG-20).
     function currentTourId() {
-      return (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null) ? CloudSave.newGameAt : (parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0);
+      return typeof CloudSave !== 'undefined' ? (CloudSave.newGameAt ?? CloudSave._localNewGame()) : 0;
     }
     function staleRun() {
       return app.runTour != null && (app.runTour !== currentTourId() || CloudSave._localNewGame() > app.runTour);
