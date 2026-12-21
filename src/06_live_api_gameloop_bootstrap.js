@@ -1005,6 +1005,7 @@
       if (app.mode === 'driving') app.paused = true;
       document.getElementById('optBgmToggleBtn').textContent = SoundStudio.bgmOn ? 'ON' : 'OFF';
       document.getElementById('optSfxToggleBtn').textContent = (SoundStudio.sfxOn && !SoundStudio.muted) ? 'ON' : 'OFF';
+      { const cb = document.getElementById('optComfortBtn'); if (cb && typeof Comfort !== 'undefined') cb.textContent = Comfort.isReduced() ? 'ON' : 'OFF'; }
       document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe' || !!app.cityDrive);
       document.getElementById('optExitBtn').classList.toggle('hidden', app.mode === 'globe');
       const ngb = document.getElementById('optNewGameBtn');
@@ -4663,14 +4664,24 @@
       updateDynamicSunAndSky();
 
       const speedNorm = Math.min(1.5, kmh / mount.maxKmh);
-      const traumaPow = PhysicsArena.camTrauma * PhysicsArena.camTrauma;
-      const shakeX = (Math.random() - 0.5) * traumaPow * 1.65 + PhysicsArena.camWhipX * 0.18;
-      const shakeY = (Math.random() - 0.5) * traumaPow * 1.35 + PhysicsArena.camWhipY * 0.15 + (kmh > 70 ? (Math.random() - 0.5) * 0.055 * speedNorm : 0);
+      // Camera shake: smooth summed waves scaled by the decaying trauma (not a fresh random
+      // jump every frame, which buzzes), plus the whip of a hard turn and a faint road rumble at
+      // speed. It is an offset laid on after the follow, so the follow never chases its own shake.
+      const traumaPow = PhysicsArena.camTrauma * PhysicsArena.camTrauma * Comfort.shake();
+      const st = nowSec;
+      const shakeX = traumaPow * 0.95 * (Math.sin(st * 41.3) * 0.6 + Math.sin(st * 67.9 + 1.7) * 0.4) + PhysicsArena.camWhipX * 0.18
+        + (kmh > 70 ? 0.022 * speedNorm * Math.sin(st * 23.1 + 0.6) : 0);
+      const shakeY = traumaPow * 0.8 * (Math.sin(st * 47.7 + 0.9) * 0.6 + Math.sin(st * 73.3) * 0.4) + PhysicsArena.camWhipY * 0.15
+        + (kmh > 70 ? 0.03 * speedNorm * Math.sin(st * 31.9 + 2.2) : 0);
+      // take last frame's shake back out before the follow moves the camera
+      // (only if it was laid on in the frame just before; another camera may have moved it since)
+      if (app._camShake && nowSec - app._camShake.t < 0.25) { camera.position.x -= app._camShake.x; camera.position.z -= app._camShake.z; camera.position.y -= app._camShake.y; }
+      app._camShake = null;
 
       if (app.camMode === 1) {
         camera.fov = Math.min(115, 68 + speedNorm * 20 + (isHyperWarp ? 26 : (isSuperDash ? 14 : 0)) + PhysicsArena.camFovKick);
         camera.updateProjectionMatrix();
-        camera.position.set(app.px + Math.sin(app.heading) * mount.pov.z + shakeX, effectiveVisualY + mount.pov.y + shakeY, app.pz + Math.cos(app.heading) * mount.pov.z);
+        camera.position.set(app.px + Math.sin(app.heading) * mount.pov.z, effectiveVisualY + mount.pov.y, app.pz + Math.cos(app.heading) * mount.pov.z);
         camera.lookAt(camera.position.x + Math.sin(app.heading) * 32, camera.position.y - 0.25, camera.position.z + Math.cos(app.heading) * 32);
       } else {
         const boostFovAdd = (isHyperWarp || app.superDashTimer > 0) ? 28 : (app.boostTimer > 0 ? 9 : 0);
@@ -4704,9 +4715,9 @@
         const tz = app.pz - Math.cos(cy) * dist + swingZ;
         const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up;
         const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
-        camera.position.x += (tx - camera.position.x) * followK(14, dt) + shakeX;
+        camera.position.x += (tx - camera.position.x) * followK(14, dt);
         camera.position.z += (tz - camera.position.z) * followK(14, dt);
-        camera.position.y += (ty - camera.position.y) * followK(12, dt) + shakeY;
+        camera.position.y += (ty - camera.position.y) * followK(12, dt);
         // Look at a point well down the road, and a little into the turn: the view leads the
         // corner instead of trailing it.
         const LOOK_AHEAD = 15;
@@ -4714,6 +4725,12 @@
         const ly = cy + lead * 0.75 + Math.max(-0.16, Math.min(0.16, (app.yawVel || 0) * 0.09));
         const pitch = 0.2 - speedNorm * 0.025 - duelLift * 0.31 + escView * (BonusEscape.CAM.pitch - app._escTilt * BonusEscape.CAM.leapTilt);   // about 11.5 degrees down on the road
         camera.lookAt(app.px + Math.sin(ly) * LOOK_AHEAD - swingX * 0.4, effectiveVisualY + camH - Math.tan(pitch) * (dist + LOOK_AHEAD), app.pz + Math.cos(ly) * LOOK_AHEAD - swingZ * 0.4);
+      }
+      // the shake goes on last, sideways and up in the camera's own frame (the view direction stays)
+      {
+        const rx = Math.cos(app.camYaw ?? app.heading), rz = -Math.sin(app.camYaw ?? app.heading);
+        camera.position.x += rx * shakeX; camera.position.z += rz * shakeX; camera.position.y += shakeY;
+        app._camShake = { x: rx * shakeX, z: rz * shakeX, y: shakeY, t: nowSec };
       }
 
       setTextIfChanged('hudSpeedNum', String(kmh));
@@ -5115,6 +5132,12 @@
         SoundStudio.playUiTick();
         document.getElementById('optSfxToggleBtn').textContent = nextSfx ? 'ON' : 'OFF';
         syncHudActionPills();
+      }));
+      // Reduce shake and flashes (Comfort): for players who feel unwell with a moving camera.
+      document.getElementById('optComfortBtn').addEventListener('click', Gate.onInput(() => {
+        Comfort.set(!Comfort.isReduced());
+        SoundStudio.playUiTick();
+        document.getElementById('optComfortBtn').textContent = Comfort.isReduced() ? 'ON' : 'OFF';
       }));
       const afBtn = document.getElementById('optAutoFlyBtn');
       const syncAutoFly = () => { if (afBtn) afBtn.textContent = app.autoFly === false ? 'OFF' : 'ON'; };

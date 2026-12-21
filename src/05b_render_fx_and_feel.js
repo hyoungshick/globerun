@@ -607,6 +607,31 @@
     };
 
     // ------------------------------------------------------------------------
+    // Comfort: the "reduce shake and flashes" option. Shake, roll, camera kicks and screen
+    // flashes are scaled down where they are applied (camera and post-FX), so every effect in
+    // the game obeys it, whoever raised it. Defaults to the device's reduced-motion setting.
+    // ------------------------------------------------------------------------
+    const Comfort = {
+      KEY: 'globerun_comfort_v1', reduced: null,
+      SHAKE_REDUCED: 0.25, FLASH_REDUCED: 0.2,
+      isReduced() {
+        if (this.reduced === null) {
+          let v = null;
+          try { v = localStorage.getItem(this.KEY); } catch (e) {}
+          if (v === '1' || v === '0') this.reduced = v === '1';
+          else { try { this.reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { this.reduced = false; } }
+        }
+        return this.reduced;
+      },
+      set(on) {
+        this.reduced = !!on;
+        try { localStorage.setItem(this.KEY, on ? '1' : '0'); } catch (e) {}
+      },
+      shake() { return this.isReduced() ? this.SHAKE_REDUCED : 1; },
+      flash() { return this.isReduced() ? this.FLASH_REDUCED : 1; }
+    };
+
+    // ------------------------------------------------------------------------
     // FeelFX: event -> (post-FX pulse, camera roll/kick, boss flash, haptics)
     // ------------------------------------------------------------------------
     const FeelFX = {
@@ -618,8 +643,30 @@
         try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
       },
 
+      // One place that sizes the feedback for a hit, so the game stays in proportion: a scrape
+      // or a light bump is 'light', a solid ram 'medium', a dash hit or a big landing 'heavy', a
+      // monster finished off 'finisher'. Each tier is a bundle: camera shake, roll, a short
+      // freeze (hit-stop, at most HITSTOP_MAX) and a buzz. Visual flashes, sparks and sounds
+      // stay with the event that knows its colour and place.
+      TIERS: {
+        light:    { trauma: 0.18, roll: 0.22, stop: 0,     vib: 15 },
+        medium:   { trauma: 0.38, roll: 0.45, stop: 0.045, vib: [0, 35] },
+        heavy:    { trauma: 0.62, roll: 0.7,  stop: 0.08,  vib: [0, 55, 25, 40] },
+        finisher: { trauma: 0.85, roll: 0.95, stop: 0.13,  vib: [0, 80, 30, 80] }
+      },
+      feedback(tier) {
+        const T = this.TIERS[tier];
+        if (!T) return;
+        PhysicsArena.camTrauma = Math.min(1, Math.max(PhysicsArena.camTrauma || 0, T.trauma));
+        this.rollTrauma = Math.min(1, Math.max(this.rollTrauma, T.roll));
+        if (T.stop > 0) PhysicsArena.freeze(T.stop);
+        this.vibrate(T.vib);
+      },
+      tierFor(mag) { return mag >= 1.1 ? 'heavy' : (mag >= 0.55 ? 'medium' : 'light'); },
+
       impact(x, y, z, mag, colorStr) {
         const m = Math.min(1.8, Math.max(0.2, mag));
+        this.feedback(this.tierFor(m));
         this.chroma = Math.min(1.6, this.chroma + m * 0.55);
         this.rollTrauma = Math.min(1, this.rollTrauma + m * 0.45);
         this.kickBack = Math.min(1.4, this.kickBack + m * 0.5);
@@ -636,6 +683,7 @@
 
       bossHit(b, x, y, z, isSuper, isFinal) {
         const m = isSuper ? 1.6 : 1.15;
+        this.feedback(isFinal ? 'finisher' : (isSuper ? 'heavy' : 'medium'));
         this.chroma = Math.min(1.8, this.chroma + (isSuper ? 1.2 : 0.8));
         this.zoomKick = Math.min(1.5, this.zoomKick + (isSuper ? 1.2 : 0.75));
         this.flash = Math.max(this.flash, isSuper ? 0.14 : 0.07);
@@ -647,7 +695,6 @@
         SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
         if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
-        this.vibrate(isSuper ? [0, 70, 30, 60] : [0, 45, 20, 30]);
       },
 
       // Side-swiping a facade: a fan of sparks trailing along the wall + grinding ticks.
@@ -680,11 +727,11 @@
       },
 
       hurt(amount) {
+        this.feedback((amount || 0.5) >= 1 ? 'heavy' : 'medium');
         this.damage = Math.min(1.2, this.damage + 0.55 + (amount || 0.5) * 0.4);
         this.chroma = Math.min(1.6, this.chroma + 0.7);
         this.rollTrauma = Math.min(1, this.rollTrauma + 0.55);
         this.desat = Math.max(this.desat, 0.45);
-        this.vibrate([0, 90, 40, 40]);
       },
 
       boostStart(isSuper) {
@@ -787,15 +834,16 @@
         const n1 = Math.sin(t * 37.1) * 0.6 + Math.sin(t * 61.7 + 1.3) * 0.4;
         const n2 = Math.sin(t * 43.3 + 2.1) * 0.6 + Math.sin(t * 71.9) * 0.4;
         const n3 = Math.sin(t * 29.7 + 4.2) * 0.7 + Math.sin(t * 53.1 + 0.4) * 0.3;
+        const cs = Comfort.shake();
         if (tr > 0.0005) {
-          cam.rotateZ(n1 * tr * 0.055);
-          cam.rotateX(n2 * tr * 0.022);
-          cam.rotateY(n3 * tr * 0.018);
+          cam.rotateZ(n1 * tr * 0.055 * cs);
+          cam.rotateX(n2 * tr * 0.022 * cs);
+          cam.rotateY(n3 * tr * 0.018 * cs);
         }
-        if (this.kickBack > 0.001) cam.translateZ(this.kickBack * 0.38);
+        if (this.kickBack > 0.001) cam.translateZ(this.kickBack * 0.38 * cs);
         const tk = (typeof TensionFX !== 'undefined') ? TensionFX.fovKick : 0;
         if (this.zoomKick > 0.001 || tk > 0.01) {
-          cam.fov = Math.max(30, cam.fov - this.zoomKick * 3.2 - tk);
+          cam.fov = Math.max(30, cam.fov - (this.zoomKick * 3.2 + tk) * cs);
           cam.updateProjectionMatrix();
         }
         return true;
@@ -805,7 +853,7 @@
         u.uTime.value = this.time;
         u.uChroma.value = 0.12 + this.chroma + this.speedBlur * 0.35;
         u.uZoomBlur.value = Math.min(1.2, this.speedBlur + this.zoomKick * 0.45);
-        u.uFlash.value = this.flash;
+        u.uFlash.value = this.flash * Comfort.flash();
         u.uFlashColor.value.copy(this.flashColor);
         u.uDamage.value = this.damage;
         u.uLetterbox.value = this.letterbox;

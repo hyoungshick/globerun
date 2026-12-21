@@ -485,7 +485,7 @@
         const c = this.combo;
         this._chime(c - 1, 0.22);
         this._whoosh(c);
-        PhysicsArena.hitStopTimer = Math.max(PhysicsArena.hitStopTimer || 0, c % 5 === 0 ? 0.05 : 0.025);
+        PhysicsArena.freeze(c % 5 === 0 ? 0.05 : 0.025);
         FeelFX.zoomKick = Math.min(1.2, (FeelFX.zoomKick || 0) + (c % 5 === 0 ? 0.6 : 0.38));
         FeelFX.flash = Math.max(FeelFX.flash || 0, 0.12); FeelFX.flashColor.setHex(0xfde047);
         if (typeof SfxBank !== 'undefined') SfxBank.play('coin_0', { gain: 0.55, rate: 1 + Math.min(0.6, (c - 1) * 0.05) });
@@ -1081,7 +1081,7 @@
         FXPool.spawnShockwave(b.x, 3.0, b.z, 0xffffff, 18);
         FeelFX.flash = Math.max(FeelFX.flash, 0.5); FeelFX.flashColor.setHex(phase === 2 ? 0x93c5fd : 0xfda4af);
         FeelFX.rollTrauma = 1; PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma, 0.9);
-        PhysicsArena.hitStopTimer = Math.max(PhysicsArena.hitStopTimer, 0.3);
+        PhysicsArena.freeze(0.3);   // capped at HITSTOP_MAX
         SoundStudio.playBossTransformSFX && SoundStudio.playBossTransformSFX();
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.7, rate: 0.6 });
         this._banner(phase);

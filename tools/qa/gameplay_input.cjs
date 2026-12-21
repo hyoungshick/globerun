@@ -3619,6 +3619,64 @@ test('a landmark blocks with the walls it shows and keeps its openings open', ()
   assert.ok(!hit(0, 12), 'a lone pole is not a wall');
 });
 
+test('hits are sized by one feedback tier table, in proportion, with short capped freezes', () => {
+  const d = setup();
+  d.run(`
+    FeelFX.vibrate = silent; var seen = {};
+    for (const t of ['light', 'medium', 'heavy', 'finisher']) {
+      PhysicsArena.camTrauma = 0; PhysicsArena.hitStopTimer = 0; FeelFX.rollTrauma = 0;
+      FeelFX.feedback(t);
+      seen[t] = { trauma: PhysicsArena.camTrauma, roll: FeelFX.rollTrauma, stop: PhysicsArena.hitStopTimer };
+    }
+    PhysicsArena.hitStopTimer = 0; PhysicsArena.freeze(0.3); var capped = PhysicsArena.hitStopTimer;
+    PhysicsArena.freeze(0.05); var kept = PhysicsArena.hitStopTimer;
+  `);
+  const seen = d.run('seen'), order = ['light', 'medium', 'heavy', 'finisher'];
+  for (let i = 1; i < order.length; i++) {
+    assert.ok(seen[order[i]].trauma > seen[order[i - 1]].trauma, 'shake grows with the tier');
+    assert.ok(seen[order[i]].stop >= seen[order[i - 1]].stop, 'and so does the freeze');
+  }
+  assert.equal(seen.light.stop, 0, 'a light bump never freezes play');
+  assert.ok(seen.finisher.stop <= 0.15);
+  assert.equal(d.run('capped'), 0.15, 'a freeze is capped at 0.15 s');
+  assert.equal(d.run('kept'), 0.15, 'a shorter one does not cut a running freeze short');
+  // the game's hit events go through it
+  const fx = fs.readFileSync(path.resolve(__dirname, '../../src/05b_render_fx_and_feel.js'), 'utf8');
+  for (const ev of ['impact(x, y, z, mag, colorStr) {', 'bossHit(b, x, y, z, isSuper, isFinal) {', 'hurt(amount) {'])
+    assert.match(fx.slice(fx.indexOf(ev), fx.indexOf(ev) + 300), /this\.feedback\(/, ev);
+});
+
+test('a freeze is set only through PhysicsArena.freeze', () => {
+  const files = fs.readdirSync(path.resolve(__dirname, '../../src')).filter((f) => f.endsWith('.js') && !f.startsWith('01b'));
+  const writes = [];
+  for (const f of files) {
+    const text = fs.readFileSync(path.resolve(__dirname, '../../src', f), 'utf8');
+    for (const m of text.matchAll(/[^\n]*hitStopTimer\s*(=|\+=)(?!=)[^\n]*/g)) writes.push(f + ': ' + m[0].trim());
+  }
+  // freeze() itself, and the resets at a stage start and a run boundary
+  assert.deepEqual(writes.filter((w) => !/freeze\(sec\)|hitStopTimer = 0;/.test(w)), [], writes.join('\n'));
+});
+
+test('camera shake is smooth, laid on after the follow, and scaled down by the comfort option', () => {
+  const boot = fs.readFileSync(path.resolve(__dirname, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const shake = boot.slice(boot.indexOf('const traumaPow = PhysicsArena.camTrauma'), boot.indexOf("if (app.camMode === 1) {"));
+  assert.doesNotMatch(shake, /Math\.random/, 'no fresh random jump every frame');
+  assert.match(shake, /\* Comfort\.shake\(\)/);
+  const follow = boot.slice(boot.indexOf('camera.position.x += (tx - camera.position.x)'), boot.indexOf("setTextIfChanged('hudSpeedNum'"));
+  assert.doesNotMatch(follow.split('\n').slice(0, 3).join('\n'), /shakeX|shakeY/, 'the follow does not chase its own shake');
+  assert.match(follow, /app\._camShake = \{/);
+  const d = setup();
+  d.run(`
+    var cam = { rz: 0, rotateZ(a) { this.rz += a; }, rotateX() {}, rotateY() {}, translateZ() {}, fov: 60, updateProjectionMatrix() {} };
+    FeelFX.rollTrauma = 1; FeelFX.time = 0.37; Comfort.reduced = false; FeelFX.applyCamera(cam, 'driving'); var full = Math.abs(cam.rz);
+    cam.rz = 0; Comfort.reduced = true; FeelFX.applyCamera(cam, 'driving'); var less = Math.abs(cam.rz);
+    var u = { uTime:{}, uChroma:{}, uZoomBlur:{}, uFlash:{}, uFlashColor:{value:{copy(){}}}, uDamage:{}, uLetterbox:{}, uDesat:{} };
+    FeelFX.flash = 0.5; try { FeelFX.writeUniforms(u, 0.016); } catch (e) {} var flashLess = u.uFlash.value;
+  `);
+  assert.ok(d.run('full') > 0 && d.run('less') <= d.run('full') * 0.26, 'reduced shake');
+  assert.ok(d.run('flashLess') <= 0.11, 'reduced flash');
+});
+
 test('music dips are held together: a short hit dip never lets the music up under a voice line', () => {
   const code = fs.readFileSync(path.resolve(__dirname, '../../src/02_wasm_and_audio.js'), 'utf8');
   const a = code.indexOf('      duckMusic(depth, holdSec) {'), b = code.indexOf('      _makeNoiseBuffers() {');

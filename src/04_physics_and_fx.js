@@ -516,6 +516,10 @@
       hurdles: [],
       puddles: [],
       hitStopTimer: 0,
+      // A hit-stop freezes play for a moment. Longer than HITSTOP_MAX reads as lag, so every
+      // freeze goes through stop(), which caps it and never shortens one already running.
+      HITSTOP_MAX: 0.15,
+      freeze(sec) { this.hitStopTimer = Math.max(this.hitStopTimer || 0, Math.min(this.HITSTOP_MAX, sec || 0)); },
       slowMoTimer: 0,
       camTrauma: 0,
       camWhipX: 0,
