@@ -5681,3 +5681,71 @@ test('grand prix start lights: one lamp per count beat, all green on GO', () => 
   assert.deepEqual([-1, 0, 1, 2].map((s) => f({ phase: 'count', countStep: s })), [0, 1, 2, 3], 'beat 3 lights one, beat 1 lights all three');
   assert.equal(f({ phase: 'intro', countStep: 2 }), 0);
 });
+
+// Run-owned warnings must not survive the warning/chase phase. SfxBank's
+// existing owner-aware scheduler is the central release mechanism, including
+// synthesized audio (which is independent of TourScope's JS timers).
+for (const [label, action] of [
+  ['early rampage','StageFlow.startRampage()'],
+  ['aborted flow','StageFlow.abort()'],
+  ['new run','TourScope.newRun()'],
+  ['new tour','TourScope.newTour()'],
+  ['replacement','StageFlow._siren()']
+]) test('city siren follows its warning phase: '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`
+    StageFlow.boss=null; StageFlow.placed=true;
+    enterBossIntroCutscene=silent;
+    StageFlow._siren();
+    var siren=phaseSources[0], other=SfxBank.play('test',{delay:9});
+    SfxBank.ctx.currentTime=10.2;
+    ${action};
+  `);
+  assert.equal(d.run('siren.stops.length'),2);
+  assert.equal(d.run('siren.stops[1]<=SfxBank.ctx.currentTime'),true);
+  const global=label==='new run'||label==='new tour';
+  assert.equal(d.run('other.stops.length'),global?1:0);
+  if(label==='replacement') assert.equal(d.run('phaseSources.at(-1).stops.length'),1);
+  d.run('StageFlow.abort(); TourScope.newRun()');
+  assert.equal(d.run('siren.stops.length'),2);
+});
+
+test('naturally completed city siren is retired without a second stop',()=>{
+  const d=phaseAudioFixture();
+  d.run('StageFlow._siren(); var siren=phaseSources[0]; siren.onended?.(); StageFlow.abort(); TourScope.newRun()');
+  assert.equal(d.run('siren.stops.length'),1);
+});
+
+for(const [label, change] of [
+  ['pause','app.paused=true'],
+  ['result','app.mode="stageClear"'],
+  ['retry','app.mode="diving"'],
+  ['globe','app.mode="globe"'],
+  ['city drive','app.cityDrive=true; app.phase="cruise"'],
+  ['countdown','app.phase="countdown"']
+]) test('chase heartbeat does not play or schedule new beats during '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`
+    app.mode='driving'; app.phase='chase'; app.paused=false; app.timeLeft=2;
+    TensionFX.level=1; TensionFX.beatClock=.99;
+    TensionFX.update(.016);
+    var beat=phaseSources.slice();
+    SfxBank.ctx.currentTime=10.05;
+    var other=SfxBank.play('test',{delay:9});
+    TensionFX.beatClock=.99;
+    ${change};
+    TensionFX.update(.016);
+  `);
+  assert.equal(d.run('beat.length'),2,'active chase still generates both pulses');
+  assert.equal(d.run('beat.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true);
+  assert.equal(d.run('phaseSources.length'),3,'no new heartbeat during visual decay');
+  assert.equal(d.run('other.stops.length'),0);
+});
+
+for(const [label,action] of [['reset','TensionFX.reset()'],['run','TourScope.newRun()'],['tour','TourScope.newTour()']])
+test('chase heartbeat releases its scheduled pulses on '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`TensionFX._heartbeat(.9); var beat=phaseSources.slice(); SfxBank.ctx.currentTime=10.05; ${action}`);
+  assert.equal(d.run('beat.length'),2);
+  assert.equal(d.run('beat.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true);
+});

@@ -172,14 +172,17 @@
       lastBigSec: -1,
 
       reset() {
+        SfxBank.cancel(this);
         this.level = 0; this.pulse = 0; this.beatClock = 0; this.red = 0; this.desat = 0; this.vig = 0; this.chroma = 0; this.fovKick = 0;
         this.lastBigSec = -1;
         const big = document.getElementById('tensionBigDigits');
         if (big) big.classList.add('hidden');
       },
 
+      chaseActive() { return app.mode === 'driving' && app.phase === 'chase' && !app.paused; },
+
       target() {
-        if (app.mode !== 'driving' || app.phase !== 'chase' || app.paused) return 0;
+        if (!this.chaseActive()) return 0;
         const tl = app.timeLeft;
         let lv = 0;
         if (tl <= 30) lv = Math.max(lv, (30 - tl) / 30 * 0.42);
@@ -194,6 +197,10 @@
       },
 
       update(rawDt) {
+        // The visual tension may fade after the chase, but its audio must not
+        // schedule or finish old beats over a pause, result or another phase.
+        const audible = this.chaseActive();
+        if (!audible) SfxBank.cancel(this);
         const tgt = this.target();
         this.level += (tgt - this.level) * Math.min(1, rawDt * (tgt > this.level ? 2.5 : 1.2));
         if (this.level < 0.02) {
@@ -208,7 +215,7 @@
         if (this.beatClock >= 1) {
           this.beatClock -= 1;
           this.pulse = 1;
-          this._heartbeat(this.level);
+          if (audible) this._heartbeat(this.level);
         }
         this.pulse *= Math.exp(-rawDt * 7.5);
         const lv = this.level, p = this.pulse;
@@ -256,7 +263,7 @@
           g.gain.linearRampToValueAtTime(vol * a, t + dt0 + 0.012);
           g.gain.exponentialRampToValueAtTime(0.0008, t + dt0 + 0.22);
           o.connect(g).connect(ss.sfxGain);
-          o.start(t + dt0); o.stop(t + dt0 + 0.24);
+          o.start(t + dt0); SfxBank.track(o, t + dt0, this, true); o.stop(t + dt0 + 0.24);
         });
         if (lv > 0.55) ss.duckMusic(0.18 * lv, 0.08);
       }
@@ -449,6 +456,7 @@
 
       // Two-tone air-raid style siren, 2 s.
       _siren() {
+        SfxBank.cancel(this);
         const ss = SoundStudio;
         if (!ss.ready || ss.muted || !ss.sfxOn || !ss.ctx) return;
         const ctx = ss.ctx, t = ctx.currentTime;
@@ -463,7 +471,7 @@
         g.gain.setValueAtTime(0.09, t + 1.8);
         g.gain.exponentialRampToValueAtTime(0.0008, t + 2.1);
         o.connect(f).connect(g).connect(ss.sfxGain);
-        o.start(t); o.stop(t + 2.15);
+        o.start(t); SfxBank.track(o, t, this, true); o.stop(t + 2.15);
         ss.duckMusic(0.6, 2.0);
       },
 
@@ -498,6 +506,7 @@
       },
 
       startRampage() {
+        SfxBank.cancel(this);
         const w = document.getElementById('warningOverlay');
         if (w) w.classList.add('hidden');
         const cb = document.getElementById('cruiseBanner');
@@ -644,6 +653,7 @@
       holdsThrottle() { return false; },
 
       abort() {
+        SfxBank.cancel(this);
         this.endDrive();
         this._storyDone = false;
         // Leaving a stage mid-flow (exit / retry): restore the monster reference.
