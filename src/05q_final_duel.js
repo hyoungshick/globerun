@@ -1347,7 +1347,7 @@
               FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.3);
             }
           } else if (this.state === 'beam') {
-            this.beamYaw += this.beamDir * (this.BEAM.sweep / this.beamDur) * dt;
+            this.beamYaw += this.beamDir * (this.BEAM.sweep / (this.beamDur || this.BEAM.dur)) * dt;
             b.yaw = this.beamYaw;
             this._beamPose(b);
             const u = this.beam.userData;

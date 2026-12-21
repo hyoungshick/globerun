@@ -3157,7 +3157,7 @@ test('the Titan beam warns with a red fan over the arc, then sweeps it to the ra
   const fire = section(upd, "} else if (this.state === 'beamAim') {", "} else if (this.state === 'beam') {");
   assert.match(fire, /this\.beamYaw -= this\.beamDir \* this\.BEAM\.lead/);
   assert.match(fire, /_fanPose\(b, this\.beamYaw - this\.BEAM\.dir \* this\.BEAM\.lead, this\.BEAM\.dir \* this\.BEAM\.sweep/);
-  assert.match(upd, /this\.beamYaw \+= this\.beamDir \* \(this\.BEAM\.sweep \/ this\.beamDur\) \* dt/);
+  assert.match(upd, /this\.beamYaw \+= this\.beamDir \* \(this\.BEAM\.sweep \/ \(this\.beamDur \|\| this\.BEAM\.dur\)\) \* dt/);
   assert.match(section(upd, "kind === 'beam') {", '} else if'), /this\._chargeUp\(this\.BEAM\.warn\)/);
 });
 

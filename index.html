@@ -4514,23 +4514,29 @@
         }
         node.connect(o.bus || this.out);
         src.start(t);
-        if (o.delay > 0) {
-          this._scheduled.set(src, t);
-          src.onended = () => this._scheduled.delete(src);
-        }
+        if (o.delay > 0) this.track(src, t, o.owner);
         return src;
       },
 
-      // Web Audio schedules future starts independently of JavaScript timers.
-      // Retire pending starts at the same boundary as TourScope.later work;
-      // sounds already audible may finish normally.
-      cancel() {
-        for (const [src, t] of this._scheduled) {
-          if (t > this.ctx.currentTime) {
+      // Web Audio schedules work independently of JavaScript timers. Ordinary
+      // one-shots may finish once audible; an owned warning can opt into
+      // stopping even while audible. onended retires naturally completed work.
+      track(src, t, owner, stopActive = false) {
+        this._scheduled.set(src, { t, owner, stopActive });
+        src.onended = () => this._scheduled.delete(src);
+      },
+
+      // RUN_RELEASES calls without an owner to retire all run work. A phase
+      // ending within the same run releases only its own future cues/warnings.
+      cancel(owner) {
+        for (const [src, work] of this._scheduled) {
+          if (owner !== undefined && work.owner !== owner) continue;
+          this._scheduled.delete(src);
+          const ctx = src.context || this.ctx;
+          if (work.stopActive || (ctx && work.t > ctx.currentTime)) {
             try { src.stop(); } catch (e) {}
           }
         }
-        this._scheduled.clear();
       },
 
       // Continuous loop with smoothed gain/rate control. Created lazily once the buffer exists.
@@ -10751,25 +10757,48 @@
       CALLOUT_S: 3.4,   // the length of #firstRunCallout's animation
       lines: [], hold: 0,
       line(text, color) {
-        if (!text || this.lines.some((l) => l.text === text)) return;
-        if (this.lines.length >= this.QUEUE_MAX) this.lines.splice(1, 1);   // the oldest waiting line gives way
-        this.lines.push({ text, color: color || '#fde047', life: this.LINE_S, maxLife: this.LINE_S, waited: 0, offX: (Math.random() - 0.5) * 44 });
-      },
-      callout() { this.hold = this.CALLOUT_S; this.lines.length = 0; },
-      // The line on screen now, or null while a callout holds the middle.
-      current() { return this.hold > 0 ? null : (this.lines[0] || null); },
-      update(dt) {
-        if (this.hold > 0) this.hold = Math.max(0, this.hold - dt);
         const showing = this.current();
-        if (showing) { showing.life -= dt; if (showing.life <= 0) this.lines.shift(); }
-        for (let i = this.lines.length - 1; i >= 0; i--) {
-          const l = this.lines[i];
-          if (l === this.current() && l.life < l.maxLife) continue;
-          l.waited += dt;
-          if (l.waited > this.WAIT_MAX) this.lines.splice(i, 1);
+        if (!text || this.lines.some((l) => l.text === text)) return;
+        if (this.lines.length >= this.QUEUE_MAX) TourScope.releaseRunEffect(this.lines[showing ? 1 : 0]);
+        const line = { text, color: color || '#fde047', life: this.LINE_S, maxLife: this.LINE_S,
+          started: false, offX: (Math.random() - 0.5) * 44 };
+        this.lines.push(line);
+        // A waiting line describes a real moment, not mission time. Use the
+        // existing run-effect lifetime so pauses and slow motion cannot age it incorrectly.
+        TourScope.runEffect(line, () => {
+          const i = this.lines.indexOf(line);
+          if (!line.started && i >= 0) this.lines.splice(i, 1);
+        }, this.WAIT_MAX * 1000);
+        this.current();
+      },
+      callout() {
+        this.reset();
+        this.hold = this.CALLOUT_S;
+        // Match the CSS animation using the shared HUD-effect clock.
+        TourScope.runEffect(this, () => { this.hold = 0; }, this.CALLOUT_S * 1000);
+      },
+      current() {
+        if (this.hold > 0) return null;
+        const showing = this.lines[0] || null;
+        if (showing && !showing.started) {
+          showing.started = true;
+          TourScope.releaseRunEffect(showing);
+        }
+        return showing;
+      },
+      update(dt) {
+        const showing = this.current();
+        if (showing) {
+          showing.life -= dt;
+          if (showing.life <= 0) { this.lines.shift(); this.current(); }
         }
       },
-      reset() { this.lines.length = 0; this.hold = 0; }
+      reset() {
+        for (const l of [...this.lines]) TourScope.releaseRunEffect(l);
+        this.lines.length = 0;
+        TourScope.releaseRunEffect(this);
+        this.hold = 0;
+      }
     };
 
     const FXPool = {
@@ -12284,6 +12313,7 @@
 
       if (app.mode !== 'driving') return;
       MonsterKit.update(dt);
+      if (PhysicsArena.halted()) return;
       // The final battle is a one-on-one duel with its own fight logic.
       if (b.spec && b.spec.isFinal && !b.practice) { FinalDuel.update(b, dt); return; }
 
@@ -13140,7 +13170,11 @@
       rawEdges.forEach((e) => {
         const a = rawNodes[e.a], b = rawNodes[e.b];
         if (e.isBridge) return;   // a mapped bridge may span the water (the Golden Gate does)
-        if (!a || !b || (Math.abs(a.x) > HALF_W && Math.abs(b.x) > HALF_W)) return;
+        if (!a || !b) return;
+        // A street can cross the band with both endpoints outside it, and
+        // its asphalt/kerb can reach inside even when its centreline does not.
+        const reach = HALF_W + (e.halfW || 7.8) + 2;
+        if (Math.min(a.x, b.x) > reach || Math.max(a.x, b.x) < -reach) return;
         const za = a.z * signZ, zb = b.z * signZ;
         spans.push([Math.min(za, zb), Math.max(za, zb)]);
       });
@@ -17298,7 +17332,10 @@
           if (this.dodgeT <= 0) this.dodgeAngle = 0;
         }
         if (typeof FirstRun !== 'undefined') FirstRun.hints();
-        if (typeof CityEvents !== 'undefined') CityEvents.update(dt);
+        if (typeof CityEvents !== 'undefined') {
+          CityEvents.update(dt);
+          if (PhysicsArena.halted()) return;
+        }
         // Run-up: metres driven fast in a near-straight line (feeds the impact damage).
         {
           let dhd = app.heading - (this._lastH == null ? app.heading : this._lastH);
@@ -18081,7 +18118,7 @@
 
     const HQVoice = {
       manifest: null, buffers: {}, pending: {}, lastIdx: {}, cool: {}, src: null,
-      busyUntil: 0, _request: 0, _scope: 'run', base: './assets/voice/',
+      busyUntil: 0, _request: 0, _scope: 'run', _cueSources: new Set(), base: './assets/voice/',
 
       init() {
         fetch(this.base + 'manifest.json').then((r) => r.json()).then((m) => {
@@ -18116,6 +18153,10 @@
       stop() {
         ++this._request; // invalidate audio loads as well as the current source
         if (this.src) { try { this.src.stop(); } catch (e) {} this.src = null; }
+        // Both radio clicks (noise + tone) are scheduled when speech starts.
+        // A closing click may still be waiting even after the speech ended.
+        for (const cue of this._cueSources) { try { cue.stop(); } catch (e) {} }
+        this._cueSources.clear();
         if (SoundStudio.voiceBusyUntilMs === this.busyUntil) SoundStudio.voiceBusyUntilMs = 0;
         this.busyUntil = 0;
       },
@@ -18179,6 +18220,13 @@
         SoundStudio.voiceBusyUntilMs = this.busyUntil;
       },
 
+      // Keep each scheduled radio cue with the line's existing lifetime.
+      // Natural completion releases the reference; stop() retires all remaining cues.
+      _trackCue(source) {
+        this._cueSources.add(source);
+        source.onended = () => this._cueSources.delete(source);
+      },
+
       // Short radio key-up click with a burst of band-limited static.
       _squelch(t, out, amp) {
         const ctx = SoundStudio.ctx;
@@ -18190,13 +18238,13 @@
         g.gain.linearRampToValueAtTime(0.09 * amp, t + 0.006);
         g.gain.exponentialRampToValueAtTime(0.0008, t + 0.07);
         n.connect(f).connect(g).connect(out);
-        n.start(t, Math.random()); n.stop(t + 0.08);
+        n.start(t, Math.random()); this._trackCue(n); n.stop(t + 0.08);
         const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 1450;
         const og = ctx.createGain();
         og.gain.setValueAtTime(0.0001, t);
         og.gain.linearRampToValueAtTime(0.018 * amp, t + 0.004);
         og.gain.exponentialRampToValueAtTime(0.0005, t + 0.035);
-        o.connect(og).connect(out); o.start(t); o.stop(t + 0.04);
+        o.connect(og).connect(out); o.start(t); this._trackCue(o); o.stop(t + 0.04);
       }
     };
 
@@ -19757,6 +19805,30 @@
     // Setup steps: docs/FIREBASE_SETUP.md
     // =========================================================================
 
+    // Optional local metadata is a keyed object, never a scalar or array.
+    // On an unreadable/wrong-shaped value keep the last valid cache. A missing key
+    // is an intentional empty map; each owner supplies its entry schema.
+    function readLocalMetadataMap(key, previous, validEntry) {
+      let map = previous || {};
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw == null) map = {};
+        else {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) map = parsed;
+        }
+      } catch (e) {}
+      // A corrupt individual replacement may be recovered from the last
+      // valid value, but absent keys stay absent (e.g. evicted PB entries).
+      const entries = [];
+      for (const [k, v] of Object.entries(map)) {
+        if (validEntry(k, v)) entries.push([k, v]);
+        else if (previous && Object.prototype.hasOwnProperty.call(previous, k) &&
+                 validEntry(k, previous[k])) entries.push([k, previous[k]]);
+      }
+      return Object.fromEntries(entries);
+    }
+
     // -------------------------------------------------------------------------
     // One playing tab per device. The tab opened last owns the save. An older
     // tab does not keep running the game in the background: it reloads itself
@@ -20010,17 +20082,25 @@
         // A boundary must settle pending awaits now, even if the old asset
         // request never returns. Settle the waiter rather than abort the underlying I/O:
         // other consumers may share its promise, and late rejection is handled.
-        const until = (p, release = () => {}) => new Promise((resolve, reject) => {
-          let settled = false;
+        // Optional deadline shares the task lifetime too. Supply a fallback
+        // for optional data; otherwise a timed-out operation fails normally.
+        const until = (p, release = () => {}, deadline = null) => new Promise((resolve, reject) => {
+          let settled = false, timer;
           const finish = (ok, value) => {
             if (settled) return;
             settled = true;
             this._awaits.delete(end);
+            if (timer != null) clearTimeout(timer);
             release();
             if (ok) resolve(value); else reject(value);
           };
           const end = () => finish(false, this.ENDED);
           this._awaits.set(end, scope);
+          if (deadline) timer = setTimeout(() => {
+            if (!valid()) end();
+            else if ('fallback' in deadline) finish(true, deadline.fallback);
+            else finish(false, new Error('slow'));
+          }, deadline.ms);
           // Observe the original promise even when already ended, so a
           // late network rejection cannot become an unhandled rejection.
           (async () => {
@@ -20100,13 +20180,15 @@
       graphics() { return !(typeof GfxTrouble !== 'undefined' && GfxTrouble.lost); },
       foreground() { return !(typeof document !== 'undefined' && document.hidden) && this.nativeActive; },
       unpaused() { return !app.paused; },
+      // The first-chase card owns confirmation input, not driving input.
+      playInput() { return !(typeof ChaseBrief !== 'undefined' && ChaseBrief.open); },
       // The scene on screen still belongs to the current tour. An old one is sent back (or
       // left to unwind its load) by abandonStaleRun, which reports whether it was old.
       currentScene() { return typeof abandonStaleRun !== 'function' || !abandonStaleRun(); },
       // ---- entries ----
       frame() { return this.owner() && this.graphics() && this.foreground() && this.currentScene(); },
       interact() { return this.frame(); },   // same scene/foreground ownership; menus may be paused
-      press() { return this.interact() && this.unpaused(); },
+      press() { return this.interact() && this.unpaused() && this.playInput(); },
       // All gameplay and menu click/press listeners use the same admission as
       // the main key handler, including while paused. Only the TabLock takeover
       // and GfxTrouble recovery controls bypass this gate. Keep the wrapped
@@ -20218,7 +20300,17 @@
       },
 
       // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
-      _localNewGame() { try { return parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0; } catch (e) { return 0; } },
+      // Tour ownership must compare the same numeric ID on both sides of
+      // storage. Older documents without an ID belong to the initial tour (0).
+      // Reject non-decimal or unsafe IDs rather than coercing them into a tour
+      // and potentially clearing or merging unrelated progress.
+      _tourId(value) {
+        if (value == null) return 0;
+        const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+        if (!Number.isSafeInteger(id) || id < 0 || id >= Number.MAX_SAFE_INTEGER) throw new Error('invalid_tour_id');
+        return id;
+      },
+      _localNewGame() { try { return this._tourId(localStorage.getItem('globerun_newgame_at')); } catch (e) { return 0; } },
 
       // A second tab can start a new tour while this one is driving or awaiting Firestore.
       staleTab() {
@@ -20239,7 +20331,7 @@
       _merge(d) {
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
-        const cRun = d.newGameAt || 0, lRun = this.newGameAt ?? this._localNewGame();
+        const cRun = this._tourId(d.newGameAt), lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
         if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
         if (cRun < lRun) d = { training: d.training, records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
@@ -20248,8 +20340,8 @@
           // a run started in the old tour ends here, uncounted
           if (typeof abandonStaleRun === 'function') TourScope.later(() => abandonStaleRun(), 0, 'page');
         }
-        const cl = d.cleared || {};
-        Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
+        if (!app.cityStars) app.cityStars = {};
+        mergeProgressMaps(app.records, app.clearedRegions, app.cityStars, d);
         if (typeof SpecialStages !== 'undefined') {
           SpecialStages.state = SpecialStages.snapshot(d.special);
           this.storeTour(SpecialStages.KEY, SpecialStages.state);
@@ -20258,14 +20350,6 @@
         if (typeof Journey !== 'undefined') Journey.merge(d.journey);
         if (typeof Story !== 'undefined' && d.story) Story.merge(d.story);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
-        const stx = d.stars || {};
-        if (!app.cityStars) app.cityStars = {};
-        Object.keys(stx).forEach((k) => { app.cityStars[k] = Math.max(app.cityStars[k] || 0, stx[k] || 0); });
-        const rec = d.records || {};
-        Object.keys(rec).forEach((k) => {
-          const v = rec[k], mine = app.records[k];
-          if (isFinite(v) && v > 0 && (!isFinite(mine) || mine <= 0 || v < mine)) app.records[k] = v;
-        });
         if (!app.lockedNextCityId && d.lockedNext) app.lockedNextCityId = d.lockedNext;
         try {
           if (d.training) localStorage.setItem('globerun_training_v1', '1');
@@ -20338,6 +20422,9 @@
             if (session !== this.session) throw new Error('session_changed');
             if (this._localNewGame() > this.newGameAt) throw new Error('stale_tab');
             const remote = snap.exists() ? snap.data() : null;
+            // Even a known revision must have an identifiable owning tour.
+            // Leave both copies intact if the remote ID is invalid.
+            if (remote) this._tourId(remote.newGameAt);
             const revision = remote ? (remote.revision || 0) : 0;
             if (remote && revision !== this.revision) return { remote, revision };
             // tx.set takes a snapshot now. Changes during commit still bump seq.
@@ -20501,29 +20588,37 @@
       // Bonus stages are flown to once, after this many regular cities are cleared.
       // Three bonus stages spread over the tour: Ring Rush, Monster Grand Prix, Titan escape.
       BONUSES: [{ city: RING_CITY, after: 3 }, { city: GP_CITY, after: 7 }, { city: BONUS_CITY, after: 11 }],
+      // SpecialStages is the owner of the tour's completed stages and
+      // permanent rewards. Only real stage IDs, explicit completion flags
+      // and the issued perk values may participate in the union/max merge.
+      _merged(...sources) {
+        const out = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
+        const won = v => v === true || v === 1;
+        for (const sp of sources) {
+          if (!sp || typeof sp !== 'object' || Array.isArray(sp)) continue;
+          for (const { city } of this.BONUSES) if (won(sp.done?.[city.id])) out.done[city.id] = true;
+          if (won(sp.finalBeaten)) out.finalBeaten = true;
+          if (sp.endingSeen === true) out.endingSeen = true;
+          else if (sp.endingSeen === false && out.endingSeen === undefined) out.endingSeen = false;
+          // Legacy numeric strings are recoverable; unrelated or malformed
+          // values cannot turn a reward into NaN, a concatenation, or extra power.
+          const pk = sp.perks;
+          if (pk?.hearts === 1 || pk?.hearts === '1') out.perks.hearts = 1;
+          if (pk?.power === 0.2 || pk?.power === '0.2') out.perks.power = 0.2;
+        }
+        return out;
+      },
       load() {
-        try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v) this.state = Object.assign({ done: {}, finalBeaten: false }, v); } catch (e) {}
-        this.state.perks = Object.assign({ hearts: 0, power: 0 }, this.state.perks || {});
+        try { this.state = this._merged(JSON.parse(localStorage.getItem(this.KEY) || 'null')); } catch (e) {}
       },
       // All of these rewards last for the tour. Include wins from another tab
       // without mutating live state when Firestore retries a transaction.
       snapshot(remote) {
-        const out = { ...this.state, done: { ...this.state.done }, perks: { ...this.perks() } };
         let local;
         if (CloudSave.newGameAt === CloudSave._localNewGame()) {
           try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
         }
-        for (const sp of [local, remote]) {
-          if (!sp) continue;
-          for (const [id, done] of Object.entries(sp.done || {})) if (done) out.done[id] = true;
-          if (sp.finalBeaten) out.finalBeaten = true;
-          if (sp.endingSeen === true) out.endingSeen = true;
-          else if (sp.endingSeen === false && out.endingSeen === undefined) out.endingSeen = false;
-          const pk = sp.perks || {};
-          out.perks.hearts = Math.max(out.perks.hearts || 0, pk.hearts || 0);
-          out.perks.power = Math.max(out.perks.power || 0, pk.power || 0);
-        }
-        return out;
+        return this._merged(this.state, local, remote);
       },
       save() {
         this.state = this.snapshot();
@@ -21106,7 +21201,7 @@
       setup(runner) {
         const b = runner.boss, P = this.P;
         this.b = b; this.stun = 0; this.hitCd = 0; this.spd = 0; this.clock = 0;
-        this.leap = null; this.landT = 0; this.charge = null; this.stepT = 0; this.hitsBy = {};
+        this.leap = null; this.landT = 0; this.charge = null; this.stepT = 0; this.hitsBy = {}; this.wallCd = 0;
         this.press = P.ride[app.mountId] || 1;
         this.leapCd = (P.leap.every[0] - 1.5) / this.press; this.chargeCd = (P.charge.every[0] - 1) / this.press;
         this._first = { leap: true, charge: true };
@@ -21369,6 +21464,7 @@
         // hearts (four; three on the bike); hearts won elsewhere (Ring Rush, parts, an easy tour) are extra.
         const n = this.P.hitsToCatch[app.mountId] || 4;
         PhysicsArena.losePlayerHearts(k * ((MOUNTS[app.mountId] && MOUNTS[app.mountId].maxHearts) || 4) / n, b.x, b.z, 0.4, true);
+        if (PhysicsArena.halted()) return;
         app.speed = Math.max(app.speed, ref * 0.85);
         FXPool.spawnShockwave(app.px, 0.3, app.pz, 0xf97316, 9);
         ComicHit.show(app.px, 2.4, app.pz, 'big', { text: app.lang === 'en' ? 'SMASH!!' : '쾅!!' });
@@ -21382,6 +21478,7 @@
         if (!running) { this._pose(); return; }
         this.clock += dt;
         MonsterKit.update && MonsterKit.update(dt);
+        if (PhysicsArena.halted()) return;
         const ref = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS, cruise = ref * CRUISE_SPEED_MULT;
         const elapsed = app.stageMaxSec - app.timeLeft, prog = Math.min(1, elapsed / Math.max(1, app.stageMaxSec));
         const mode = (typeof GameMode !== 'undefined' && GameMode.cur) ? GameMode.cur().titan : 1;
@@ -21389,7 +21486,10 @@
         if (this.hitCd > 0) this.hitCd -= dt;
 
         if (this.landT > 0) this.landT = Math.max(0, this.landT - dt);
-        if (this._updateLeap(dt)) {
+        const airborne = this._updateLeap(dt);
+        // Landing may settle the last heart. The K.O. now owns the scene.
+        if (PhysicsArena.halted()) return;
+        if (airborne) {
           b.mesh.position.x = b.x; b.mesh.position.z = b.z; b.mesh.rotation.y = b.yaw;
           this._pose();
           this._pressure(dt, d, 0);
@@ -21436,7 +21536,7 @@
         const bodyR = (MOUNTS[app.mountId].radius || 1.2) + Math.max(2.0, (typeof FinalDuel !== 'undefined' && FinalDuel._contactR ? FinalDuel._contactR(b, app.px, app.pz) : 3) - 0.4);
         if (d < bodyR && d > 0.01) { const ux = (app.px - b.x) / d, uz = (app.pz - b.z) / d; app.px = b.x + ux * bodyR; app.pz = b.z + uz * bodyR; }
         if (d < bodyR + 0.6 && this.hitCd <= 0) this._hit(1, charging ? 'charge' : (ahead > 0 ? 'ahead' : (pv < ref * P.lunge ? 'lunge' : 'body')));
-        BonusRunner.setHud(this._hudHtml(d), d < 18);
+        if (!PhysicsArena.halted()) BonusRunner.setHud(this._hudHtml(d), d < 18);
       },
 
       // How close it is, felt: footsteps (sound, shake, a buzz) that quicken and grow louder,
@@ -21471,7 +21571,8 @@
         };
       },
       cleanup() {
-        if (this.leap) retireCityObjects([this.leap.mark, this.leap.shadow, this.leap.beam].filter(Boolean));
+        // The ice wall instance mesh belongs to this attempt, just like the leap markers.
+        retireCityObjects([this.walls, ...(this.leap ? [this.leap.mark, this.leap.shadow, this.leap.beam] : [])]);
         MonsterKit.reset && MonsterKit.reset();
         if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; this.b.mesh.rotation.x = 0; }
         this.b = null; this.leap = null; this.landT = 0; this.charge = null; this.walls = null; this._nodeCache = null;
@@ -22696,10 +22797,14 @@
       // Learn by playing: each control is explained once, the first time it is useful in a real chase.
       _hintSeen: null,
       _seen(k) {
-        if (!this._hintSeen) { try { this._hintSeen = JSON.parse(localStorage.getItem('globerun_hints') || '{}'); } catch (e) { this._hintSeen = {}; } }
+        if (!this._hintSeen) this._hintSeen = readLocalMetadataMap('globerun_hints', null, (k, v) => v === 1 || v === true);
         return !!this._hintSeen[k];
       },
-      _mark(k) { this._hintSeen[k] = 1; try { localStorage.setItem('globerun_hints', JSON.stringify(this._hintSeen)); } catch (e) {} },
+      _mark(k) { this._seen(k); this._hintSeen[k] = 1; try { localStorage.setItem('globerun_hints', JSON.stringify(this._hintSeen)); } catch (e) {} },
+      forgetHints() {
+        this._hintSeen = {}; this._hintAt = 0;
+        try { localStorage.removeItem('globerun_hints'); } catch (e) {}
+      },
       hints() {
         const c = app.activeCity;
         if (!c || c.isTutorial || c.isBonus || app.mode !== 'driving' || app.phase !== 'chase') return;
@@ -22803,7 +22908,8 @@
       // Start over from the pause menu: guide the new tour like a first one (free-ride lesson,
       // mission card and the chase tips).
       again() {
-        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); localStorage.removeItem('globerun_hints'); } catch (e) {}
+        FirstRun.forgetHints();
+        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); } catch (e) {}
       }
     };
 
@@ -22895,14 +23001,17 @@
         el.querySelector('[data-cb-tips]').innerHTML = this.tips().map(([i, t]) => `<div class="cb-tip"><b>${i}</b><span>${esc(t)}</span></div>`).join('');
         el.querySelector('[data-cb-go]').textContent = en ? 'GO! ▶' : '출발! ▶';
         this.open = true; this._go = onGo;
+        DrivingInput.reset();
         el.classList.remove('hidden');
         if (this._keys) window.removeEventListener('keydown', this._keys);
-        this._keys = Gate.onInput((e) => { if (!app.paused && (e.key === 'Enter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); this.go(); } });
+        this._keys = Gate.onInput((e) => { if (Gate.unpaused() && (e.key === 'Enter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); this.go(); } });
         window.addEventListener('keydown', this._keys);
       },
       // The player is ready: the card is done for good and the countdown runs.
       go() {
-        if (!this.open) return;
+        if (!this.open || !Gate.unpaused()) return;
+        // A press that synchronously opened the card may have finished after show().
+        DrivingInput.reset();
         try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
         const f = this._go;
         this.reset();
@@ -22975,28 +23084,42 @@
       state: { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } },
       _base: {},
 
+      // The price lists define the only valid levels. Merge valid purchases
+      // field by field: a broken save must not erase a paid level, grant an
+      // impossible one, or make the star ledger non-finite.
+      _mergeLevels(...sources) {
+        const out = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
+        const merge = (target, values, catalog) => {
+          if (!values || typeof values !== 'object' || Array.isArray(values)) return;
+          for (const k of Object.keys(catalog)) {
+            if (!Object.prototype.hasOwnProperty.call(values, k)) continue;
+            const raw = values[k];
+            const level = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+            if (Number.isInteger(level) && level >= 0 && level <= catalog[k].prices.length) {
+              target[k] = Math.max(target[k], level);
+            }
+          }
+        };
+        for (const parts of sources) {
+          merge(out, parts, PART_SLOTS);
+          merge(out.core, parts?.core, PART_CORES);
+        }
+        return out;
+      },
       load() {
         try {
           const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-          if (v) { Object.assign(this.state, v); this.state.core = Object.assign({ car: 0, bike: 0, hippo: 0, dino: 0 }, v.core || {}); }
-          // A save from before a mount was retired: its core levels go (the stars come back by themselves).
-          Object.keys(this.state.core).forEach((k) => { if (!PART_CORES[k]) delete this.state.core[k]; });
+          this.state = this._mergeLevels(this.state, v);
         } catch (e) {}
       },
       // Purchases are permanent within one tour. Read other tabs' upgrades into
       // a copy so a retried cloud transaction cannot change the active mount.
       snapshot(remote) {
-        const out = { ...this.state, core: { ...this.state.core } };
         let local;
         if (CloudSave.newGameAt === CloudSave._localNewGame()) {
           try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
         }
-        for (const parts of [local, remote]) {
-          if (!parts) continue;
-          for (const k of Object.keys(PART_SLOTS)) out[k] = Math.max(out[k] || 0, parts[k] || 0);
-          for (const k of Object.keys(PART_CORES)) out.core[k] = Math.max(out.core[k] || 0, parts.core?.[k] || 0);
-        }
-        return out;
+        return this._mergeLevels(this.state, local, remote);
       },
       save() {
         this.state = this.snapshot();
@@ -23502,33 +23625,54 @@
       state: { id: 'normal', picked: false, tourMin: null, cleared: { easy: 0, normal: 0, hard: 0 } },
       _onPick: null,
       // difficulty the last tour was cleared on (saved)
-      get lastClear() { return (this.state && this.MODES[this.state.lastClear]) ? this.state.lastClear : null; },
-      set lastClear(k) { this.state.lastClear = k; },
+      validId(id) { return this.ORDER.includes(id); },
+      get lastClear() { return this.validId(this.state?.lastClear) ? this.state.lastClear : null; },
+      set lastClear(k) { this.state.lastClear = this.validId(k) ? k : null; },
 
+      // A mode is a member of ORDER, not just a property of MODES (which
+      // also has inherited properties). Clear counts must be safe integers.
+      // Normalize each source before merging so one bad field cannot erase a
+      // valid lifetime mark or poison every difficulty-scaled value.
+      _normalized(o) {
+        const s = { id: 'normal', picked: false, tourMin: null, lastClear: null, cleared: { easy: 0, normal: 0, hard: 0 } };
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return s;
+        if (this.validId(o.id)) {
+          s.id = o.id;
+          s.picked = o.picked === true || o.picked === 1;
+        }
+        if (this.validId(o.tourMin)) s.tourMin = o.tourMin;
+        if (this.validId(o.lastClear)) s.lastClear = o.lastClear;
+        for (const k of this.ORDER) {
+          const raw = o.cleared?.[k];
+          const n = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+          if (Number.isSafeInteger(n) && n >= 0) s.cleared[k] = n;
+        }
+        return s;
+      },
       load() {
         let had = false;
         try {
           const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-          if (v) { had = true; Object.assign(this.state, v); this.state.cleared = Object.assign({ easy: 0, normal: 0, hard: 0 }, v.cleared || {}); }
+          if (v && typeof v === 'object' && !Array.isArray(v)) { had = true; this.state = this._normalized(v); }
           // Players already in a tour from before this feature stay on NORMAL without being asked.
           if (!had && localStorage.getItem('globerun_cleared_v7') && Object.keys(JSON.parse(localStorage.getItem('globerun_cleared_v7')) || {}).length) this.state.picked = true;
         } catch (e) {}
-        if (!this.MODES[this.state.id]) this.state.id = 'normal';
       },
       // City progress can come from another tab. Keep its difficulty record too,
       // without changing a live race when Firestore retries an upload.
       snapshot(remote) {
-        const s = { ...this.state, cleared: { ...this.state.cleared } };
+        const s = this._normalized(this.state);
         let local;
         try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
-        for (const o of [local, remote]) {
-          if (!o) continue;
-          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k] || 0, o.cleared?.[k] || 0);
+        for (const source of [local, remote]) {
+          if (!source) continue;
+          const o = this._normalized(source);
+          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k], o.cleared[k]);
           // Only the lifetime clear counts span different tours.
-          if (o === local && CloudSave.newGameAt !== CloudSave._localNewGame()) continue;
-          if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; }
-          if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
-          if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
+          if (source === local && CloudSave.newGameAt !== CloudSave._localNewGame()) continue;
+          if (!s.picked && o.picked) { s.id = o.id; s.picked = true; }
+          if (!s.lastClear && o.lastClear) s.lastClear = o.lastClear;
+          if (o.tourMin !== null && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
         }
         return s;
       },
@@ -23545,10 +23689,10 @@
         this.syncUI();
       },
 
-      cur() { return this.MODES[this.state.id] || this.MODES.normal; },
+      cur() { return this.validId(this.state.id) ? this.MODES[this.state.id] : this.MODES.normal; },
       rank(id) { return this.ORDER.indexOf(id); },
       set(id) {
-        if (!this.MODES[id]) return;
+        if (!this.validId(id)) return;
         this.state.id = id; this.state.picked = true;
         this.save(); this.syncUI();
       },
@@ -23584,7 +23728,7 @@
         this.noteWin();
         if (this.lastClear) return this.lastClear;
         const k = this.state.tourMin || this.state.id;
-        this.state.cleared[k] = (this.state.cleared[k] || 0) + 1;
+        this.state.cleared[k] = Math.min(Number.MAX_SAFE_INTEGER, (this.state.cleared[k] || 0) + 1);
         this.state.lastClear = k;   // kept, so a resumed or replayed ending names it too
         this.save();
         return k;
@@ -23606,7 +23750,7 @@
       },
 
       // ---- UI ---------------------------------------------------------------------------------
-      label(id) { const m = this.MODES[id || this.state.id]; return `${m.icon} ${app.lang === 'en' ? m.en : m.ko}`; },
+      label(id) { const m = this.validId(id) ? this.MODES[id] : this.cur(); return `${m.icon} ${app.lang === 'en' ? m.en : m.ko}`; },
       syncUI() {
         const ob = document.getElementById('optModeBtn');
         if (ob) ob.textContent = this.label();
@@ -24847,15 +24991,16 @@
         if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); }
       },
 
-      _endFlyby() {
+      _endFlyby(cancelled = false) {
         const F = this._fly; if (!F) return;
         this._fly = null;
         window.removeEventListener('pointerdown', this._flySkip); window.removeEventListener('keydown', this._flySkip);
         this._stopFlyVoice();
         const el = document.getElementById('gpFly'); if (el) el.className = '';
         document.body.classList.remove('gp-flyby');
-        // A cloud reset can end the old flyby through cleanup, a skip or its last frame.
-        if (staleRun()) return;
+        // A cancelled introduction did not finish, even when the tour is unchanged.
+        // An old tour likewise cannot mark the new tour or start its countdown.
+        if (cancelled || staleRun()) return;
         if (F.first && typeof Story !== 'undefined') Story._mark('grandprix');
         if (app.mode === 'gpIntro') app.mode = 'driving';
         F.done && F.done();
@@ -24955,7 +25100,7 @@
 
       cleanup() {
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
-        if (this._fly) { const F = this._fly; F.done = null; this._endFlyby(); }
+        if (this._fly) this._endFlyby(true);
         this._standHide();
         this.active = false; this.finishDelay = 0;
         this._retireRacers();
@@ -25205,6 +25350,7 @@
       update(dt) {
         if (app.mode !== 'driving') return;
         if (typeof MonsterSignature !== 'undefined') MonsterSignature.update(dt);
+        if (PhysicsArena.halted()) return;
         const pr = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
         const air = app.py > 0.7 || app.superDashTimer > 0 || app.hyperWarpTimer > 0;
         const roll = MountSkills.dodging();
@@ -25409,6 +25555,7 @@
         const L = b.life, C = L.charge;
         if (C) retireCityObjects([C.line]);
         L.charge = null;
+        if (PhysicsArena.halted()) return;
         if (missed) {
           b.stunTimer = Math.max(b.stunTimer || 0, 2.0);
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0xfde047, 9);
@@ -26400,6 +26547,7 @@
         if (this._safe()) return false;
         PhysicsArena.losePlayerHearts(hearts, x, z, 0.5, true);
         this.hurtLog = this.hurtLog || {}; this.hurtLog[cause || '?'] = (this.hurtLog[cause || '?'] || 0) + 1;
+        if (PhysicsArena.halted()) return true;
         if (cause) {
           const C = this.CAUSE[cause];
           if (C) { FXPool.addFloatingText(app.lang === 'en' ? C[1] : C[0], '#f87171'); this._tip(C[2], C[3], 1.6, 'hit'); }
@@ -26485,10 +26633,15 @@
         }
       },
 
-      _cancelAttack() {
+      _releaseAttack() {
         this._hideAim(); this._beamShow(false, true); this._fanPose(null);
         this.leap = null; this.hop = null; this.jumpY = 0;
         if (this.leapMark) { this.leapMark.visible = false; this.leapShadow.visible = false; }
+        if (typeof SfxBank !== 'undefined' && SfxBank.cancel) SfxBank.cancel(this);
+      },
+
+      _cancelAttack() {
+        this._releaseAttack();
         if (this.state !== 'recover') { this.state = 'recover'; this.st = 0.8; this.openBonus = false; }
       },
 
@@ -26591,6 +26744,7 @@
               FXPool.spawnShockwave(k.x, 0.2, k.z, k.fall ? 0x818cf8 : 0x7dd3fc, k.r * 1.3);
               if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_' + (i % 3), { gain: 0.35, rate: 1.1 });
               if (!MountSkills.ghosting() && Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5 && this._hurt(0.5, k.x, k.z, 12, 'spikes')) {
+                if (PhysicsArena.halted()) return;
                 app.speed *= 0.5; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.7);
               }
               if (Math.hypot(app.px - k.x, app.pz - k.z) < 40) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.3);
@@ -26639,6 +26793,7 @@
             else if (!this._safe()) {
               MonsterKit.slowT = Math.max(MonsterKit.slowT, 1.5);
               if (this.form === 2) PhysicsArena.losePlayerHearts(0.25, r.x, r.z, 0.3, true);
+              if (PhysicsArena.halted()) return;
               this._say('🥶 충격파에 얼었다!', '🥶 FROZEN by the shockwave!', '#93c5fd'); this._tip(this.CAUSE.ring[2], this.CAUSE.ring[3], 1.6, 'hit');
             }
           }
@@ -26729,6 +26884,7 @@
             if (!this.lungeHit && d < hr + 2.4) {
               this.lungeHit = true;
               this._hurt(0.75, b.x, b.z, 30, 'charge');
+              if (PhysicsArena.halted()) return;
             }
             if (this.st <= 0) {
               this.chain--;
@@ -26769,7 +26925,7 @@
               FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.3);
             }
           } else if (this.state === 'beam') {
-            this.beamYaw += this.beamDir * (this.BEAM.sweep / this.beamDur) * dt;
+            this.beamYaw += this.beamDir * (this.BEAM.sweep / (this.beamDur || this.BEAM.dur)) * dt;
             b.yaw = this.beamYaw;
             this._beamPose(b);
             const u = this.beam.userData;
@@ -26777,6 +26933,7 @@
             let off = toYaw - this.beamYaw; while (off > Math.PI) off -= Math.PI * 2; while (off < -Math.PI) off += Math.PI * 2;
             if (!this.beamHit && d > hr * 0.5 && d < u.L && Math.abs(off) < Math.atan2(3.4, d) && app.py < 3) {
               if (this._hurt(0.75, b.x, b.z, 26, 'beam')) this.beamHit = true;
+              if (PhysicsArena.halted()) return;
             }
             if (Math.random() < 0.8) { const r = 12 + Math.random() * 70; this._shard(b.x + Math.sin(this.beamYaw) * r, 0.5, b.z + Math.cos(this.beamYaw) * r, (Math.random() - 0.5) * 10, 6 + Math.random() * 8, (Math.random() - 0.5) * 10, 0.5 + Math.random() * 0.5, 0xc4b5fd, 0.8); }
             PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.18);
@@ -26793,7 +26950,7 @@
             if (this.st <= 0) this._toStalk(F);
           }
         }
-        this._updateZones(dt); this._updateRings(dt);
+        if (!this._advanceHazards(dt, 'zones', 'rings')) return;
         (this._iceU || []).forEach((u) => { u.uTime.value = performance.now() * 0.001; });
         this._shardTick(dt);
         if (this.crown && this.crown.userData.halo) this.crown.userData.halo.rotation.y += dt * (this.enraged ? 2.6 : 1.2);
@@ -26961,6 +27118,7 @@
       _chargeUp(sec) {
         const ss = SoundStudio;
         if (!ss || !ss.ready || ss.muted || !ss.sfxOn || !ss.ctx) return;
+        SfxBank.cancel(this);
         const ctx = ss.ctx, t = ctx.currentTime;
         const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
         o.type = 'sawtooth'; o2.type = 'square';
@@ -26970,6 +27128,7 @@
         g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + sec * 0.8); g.gain.exponentialRampToValueAtTime(0.0005, t + sec + 0.12);
         o.connect(f); o2.connect(f); f.connect(g).connect(ss.sfxGain);
         o.start(t); o2.start(t); o.stop(t + sec + 0.15); o2.stop(t + sec + 0.15);
+        SfxBank.track(o, t, this, true); SfxBank.track(o2, t, this, true);
       },
 
       // ---------------------------------------------------------------- legs
@@ -27117,10 +27276,24 @@
           if (m.t > 11) { this._popMine(i, true); continue; }
           // The bike's Ghost Weave slips through mines and ground spikes, as it does through traffic.
           if (armed && !MountSkills.ghosting() && app.py < 1.5 && Math.hypot(app.px - m.x, app.pz - m.z) < 2.2 + pR) {
-            if (this._hurt(0.4, m.x, m.z, 10, 'mine')) { app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9); }
+            if (this._hurt(0.4, m.x, m.z, 10, 'mine')) {
+              if (PhysicsArena.halted()) { this._popMine(i, false); return; }
+              app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9);
+            }
             this._popMine(i, true);
           }
         }
+      },
+
+      // Preserve each form's attack order, but never advance the next hazard family
+      // once the shared physics/outcome guard has halted play.
+      _advanceHazards(dt, ...families) {
+        const step = { mines: this._updateMines, rings: this._updateRings, zones: this._updateZones };
+        for (const family of families) {
+          if (PhysicsArena.halted()) return false;
+          step[family].call(this, dt);
+        }
+        return !PhysicsArena.halted();
       },
 
       // The core car: runs from you across the ice, drops blinking mines behind it, and every few
@@ -27183,7 +27356,10 @@
             }
           } else if (this.state === 'dash') {
             wantYaw = this.dashYaw; turnRate = 0.4; wantSpd = cruise * (this.enraged ? 1.55 : 1.45);
-            if (!this.lungeHit && d < b.hitR + (MOUNTS[app.mountId].radius || 1.25) + 0.6) { this.lungeHit = true; this._hurt(0.75, b.x, b.z, 28, 'ram'); }
+            if (!this.lungeHit && d < b.hitR + (MOUNTS[app.mountId].radius || 1.25) + 0.6) {
+              this.lungeHit = true; this._hurt(0.75, b.x, b.z, 28, 'ram');
+              if (PhysicsArena.halted()) return;
+            }
             if (this.st <= 0) {
               this.turnCd = (this.enraged ? 3.0 : 3.9) + Math.random() * 1.3;
               if (!this.lungeHit) {
@@ -27221,7 +27397,7 @@
         // ice spray when it slides
         const slip = Math.abs(this.cvx * Math.cos(b.yaw) - this.cvz * Math.sin(b.yaw));
         if (slip > 4 && Math.random() < 0.7) this._shard(b.x - Math.sin(b.yaw) * 3, 0.3, b.z - Math.cos(b.yaw) * 3, -this.cvx * 0.2 + (Math.random() - 0.5) * 6, 3 + Math.random() * 3, -this.cvz * 0.2 + (Math.random() - 0.5) * 6, 0.45, 0xe0f2fe, 0.8);
-        this._updateMines(dt); this._updateRings(dt); this._updateZones(dt);
+        if (!this._advanceHazards(dt, 'mines', 'rings', 'zones')) return;
         (this._iceU || []).forEach((u) => { u.uTime.value = performance.now() * 0.001; });
         this._shardTick(dt);
         this._fence();
@@ -27265,9 +27441,7 @@
       _clearHazards() {
         this._retireHazards((this.zones || []).flatMap((k) => [k.ring, k.w]).concat((this.rings || []).map((r) => r.mesh)));
         this.zones = []; this.rings = [];
-        this._hideAim(); this._beamShow(false, true); this._fanPose(null);
-        this.leap = null; this.hop = null; this.jumpY = 0;
-        if (this.leapMark) { this.leapMark.visible = false; this.leapShadow.visible = false; }
+        this._releaseAttack();
       },
 
       cleanup(keepMood) {
@@ -27354,7 +27528,7 @@
         PhysicsArena.impVx = (dx / d) * 14; PhysicsArena.impVz = (dz / d) * 14;
         PhysicsArena.addImpactFeedback(app.px, 1.2, app.pz, 0.85, '#f87171', 'vehicle', dx / d, 0.7);
         PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.6, true);
-        if (label) FXPool.addFloatingText(label, '#fca5a5');
+        if (!PhysicsArena.halted() && label) FXPool.addFloatingText(label, '#fca5a5');
         return true;
       },
 
@@ -27510,6 +27684,7 @@
             }
             retireCityObjects([m.mesh, m.shell]);
             this.marks.splice(i, 1);
+            if (PhysicsArena.halted()) return;
           }
         }
         for (let i = this.hazards.length - 1; i >= 0; i--) {
@@ -27523,7 +27698,10 @@
             if (!h.hit && Math.abs(along) < 1.2 && Math.abs(lat) < h.w / 2 && app.py < 0.9) {
               h.hit = true; h.life = Math.min(h.life, 0.05);
               FXPool.spawnBurst(app.px, 1.0, app.pz, 0xdc2626, 26);
-              if (this._hitPlayer(h.x, h.z, this._en() ? '🐉 Hit the tail wall!' : '🐉 꼬리 벽에 걸렸어요!')) app.speed *= 0.5;
+              if (this._hitPlayer(h.x, h.z, this._en() ? '🐉 Hit the tail wall!' : '🐉 꼬리 벽에 걸렸어요!')) {
+                if (PhysicsArena.halted()) return;
+                app.speed *= 0.5;
+              }
             }
           } else if (h.kind === 'web') {
             h.mesh.scale.setScalar(0.1 + 0.9 * h.grow);
@@ -27614,8 +27792,19 @@
         if (!this._sameTour()) return false;
         // Re-read on every operation: another tab can append or consume a line
         // before its storage event reaches us.
-        try { this.queue = JSON.parse(localStorage.getItem(this.KEY) || '[]'); } catch (e) {}
-        if (!Array.isArray(this.queue)) this.queue = [];
+        let raw;
+        try { raw = localStorage.getItem(this.KEY); } catch (e) {}
+        // Keep the in-memory queue if storage cannot be read, but never reuse
+        // an old snapshot after a successful read of malformed saved JSON.
+        if (raw !== undefined) {
+          try { this.queue = JSON.parse(raw || '[]'); } catch (e) { this.queue = []; }
+        }
+        // A bad entry at the head must not block the valid lines behind it.
+        // Canonicalize numeric-string IDs from older/corrupt saves and preserve FIFO.
+        const ids = Array.isArray(this.queue) ? this.queue : [];
+        this.queue = [...new Set(ids
+          .map(n => typeof n === 'string' && /^\d+$/.test(n) ? Number(n) : n)
+          .filter(n => Number.isInteger(n) && Object.prototype.hasOwnProperty.call(this.LINES, n)))];
         return true;
       },
       _save() {
@@ -27730,7 +27919,10 @@
         if (st.t > this.DUR) { this._clear(); return; }
         const ease = def.ease || 0.8, lin = Math.max(0, Math.min(1, st.t / ease, (this.DUR - st.t) / ease));
         const fade = def.ease ? lin * lin * (3 - 2 * lin) : lin;   // an eased event comes and goes smoothly
-        if (def.kind === 'volley') this._volley(dt, def);
+        if (def.kind === 'volley') {
+          this._volley(dt, def);
+          if (PhysicsArena.halted()) return;
+        }
         else if (def.kind === 'crosswind') {
           const gust = (0.7 + 0.3 * Math.sin(st.t * 2.3)) * fade;
           const h = app.heading, px = Math.cos(h) * def.dir, pz = -Math.sin(h) * def.dir;
@@ -27797,11 +27989,12 @@
               if (MountSkills.dodging()) MountSkills.onDodged('volley');
               else if (app.py < 0.7 && app.superDashTimer <= 0 && app.invulnTimer <= 0) {
                 PhysicsArena.losePlayerHearts(0.5, k.x, k.z, 0.5, true);
-                app.speed *= 0.6;
+                if (!PhysicsArena.halted()) app.speed *= 0.6;
               }
             }
             retireCityObjects([k.ring]);
             st.circles.splice(i, 1);
+            if (PhysicsArena.halted()) return;
           }
         }
       },
@@ -28019,13 +28212,31 @@
       // max-count / closest-win merge policy for independent devices.
       snapshot(remote, includePending = true) {
         const s = this._blank();
+        // A saved/remote recap can be partial or contain fields from an incompatible
+        // schema. Validate each field at the shared merge boundary, not at each win,
+        // ending or cloud caller. Invalid entries must not erase valid siblings.
+        const map = o => o && typeof o === 'object' && !Array.isArray(o);
+        const idOk = id => typeof id === 'string' && id.length > 0 &&
+          !Object.prototype.hasOwnProperty.call(Object.prototype, id);
+        const countOk = n => Number.isFinite(n) && n >= 0;
         const include = o => {
-          if (!o || typeof o !== 'object') return;
-          (o.order || []).forEach((id) => { if (!s.order.includes(id)) s.order.push(id); });
-          ['mounts', 'ride', 'losses'].forEach((k) => { Object.keys(o[k] || {}).forEach((id) => { s[k][id] = Math.max(s[k][id] || 0, o[k][id] || 0); }); });
-          Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
-          if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { ...o.clutch };
-          s.rams = Math.max(s.rams, o.rams || 0); s.sec = Math.max(s.sec, o.sec || 0);
+          if (!map(o)) return;
+          if (Array.isArray(o.order)) o.order.forEach(id => {
+            if (idOk(id) && !s.order.includes(id)) s.order.push(id);
+          });
+          for (const k of ['mounts', 'ride', 'losses']) {
+            if (!map(o[k])) continue;
+            for (const [id, n] of Object.entries(o[k])) {
+              if (idOk(id) && countOk(n)) s[k][id] = Math.max(s[k][id] || 0, n);
+            }
+          }
+          if (map(o.rides)) for (const [id, ride] of Object.entries(o.rides)) {
+            if (idOk(id) && idOk(ride) && !s.rides[id]) s.rides[id] = ride;
+          }
+          if (map(o.clutch) && idOk(o.clutch.id) && countOk(o.clutch.left) &&
+              (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { id: o.clutch.id, left: o.clutch.left };
+          if (countOk(o.rams)) s.rams = Math.max(s.rams, o.rams);
+          if (countOk(o.sec)) s.sec = Math.max(s.sec, o.sec);
         };
         include(this._stored());
         include(this.s);
@@ -28370,11 +28581,11 @@
         if (!S || !S.ctx) return;
         try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.55, 5.5); } catch (e) {}
         S.play('lowboom_0', { rate: 0.55, lowpass: 900, gain: 0.55, rateVar: 0 });
-        S.play('glass_heavy_0', { rate: 1.9, highpass: 1800, gain: 0.3, delay: 0.15 });
+        S.play('glass_heavy_0', { rate: 1.9, highpass: 1800, gain: 0.3, owner: this, delay: 0.15 });
         for (let i = 0; i < 14; i++) {
-          S.play('glass_heavy_' + (i % 3), { rate: 2.4 + Math.random(), highpass: 3000, gain: 0.07 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, delay: 0.8 + i * 0.29 + Math.random() * 0.15 });
+          S.play('glass_heavy_' + (i % 3), { rate: 2.4 + Math.random(), highpass: 3000, gain: 0.07 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, owner: this, delay: 0.8 + i * 0.29 + Math.random() * 0.15 });
         }
-        S.play('glass_heavy_2', { rate: 3.8, highpass: 4500, gain: 0.22, delay: 5.0, rateVar: 0 });
+        S.play('glass_heavy_2', { rate: 3.8, highpass: 4500, gain: 0.22, owner: this, delay: 5.0, rateVar: 0 });
         // a cold wind that rises and dies away: band-passed noise sweeping upward
         const ctx = S.ctx, len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -28423,6 +28634,7 @@
         this.active = false; this.t = this.DUR;
         Chapter.cover = 1;
         this._flakes(false);
+        if (typeof SfxBank !== 'undefined' && SfxBank.cancel) SfxBank.cancel(this);
         if (this._wind) { try { this._wind.g.gain.cancelScheduledValues(0); this._wind.g.gain.setTargetAtTime(0, this._wind.src.context.currentTime, 0.15); } catch (e) {} this._wind = null; }
         const skip = document.getElementById('freezeCineSkip'); if (skip) skip.classList.add('hidden');
         const done = this.done; this.done = null;
@@ -28508,9 +28720,9 @@
         const S = typeof SfxBank !== 'undefined' ? SfxBank : null;
         if (!S || !S.ctx) return;
         try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.5, 6.5); } catch (e) {}
-        S.play('glass_heavy_0', { rate: 1.2, gain: 0.45, delay: 0.3 });
+        S.play('glass_heavy_0', { rate: 1.2, gain: 0.45, owner: this, delay: 0.3 });
         for (let i = 0; i < 12; i++) {
-          S.play('glass_heavy_' + (i % 3), { rate: 1.6 + Math.random() * 1.4, highpass: 1500, gain: 0.08 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, delay: 0.6 + i * 0.26 + Math.random() * 0.12 });
+          S.play('glass_heavy_' + (i % 3), { rate: 1.6 + Math.random() * 1.4, highpass: 1500, gain: 0.08 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, owner: this, delay: 0.6 + i * 0.26 + Math.random() * 0.12 });
         }
         const ctx = S.ctx, t0 = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter();
         lp.type = 'lowpass'; lp.frequency.setValueAtTime(500, t0); lp.frequency.exponentialRampToValueAtTime(3800, t0 + 5.0);
@@ -28563,6 +28775,7 @@
       _release() {
         this.active = false; this.t = this.DUR;
         this._motes(false); this._hush();
+        if (typeof SfxBank !== 'undefined' && SfxBank.cancel) SfxBank.cancel(this);
         const el = document.getElementById('thawCine'); if (el) el.classList.add('hidden');
         Chapter.cover = 0; Chapter._snap = true;
       },
@@ -28714,15 +28927,15 @@
         try {
           await task.wait(700);          // let the fade finish before the build blocks a frame
           // The player's own takedown of this city, if it was recorded: shown after the drive.
-          this.clip = await task.until(WinClips.get(st.city.id));
-          try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); BonusRunner.abort(); } catch (e) {}
+          this.clip = await task.until(WinClips.get(st.city.id), undefined, { ms: 3000, fallback: null });
+          try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); } catch (e) {}
           // A clear day, whatever the weather was when the city was fought for.
           const city = Object.assign({}, st.city, { forceWeather: 'clear' });
           app.activeCity = city;
           syncLiveCityWeatherAndTime(city, true);
           const ride = Journey.load().rides[st.city.id] || Journey.favMount();
           if (MOUNTS[ride]) pickMount(ride, false);
-          await task.until(Promise.race([buildCityOpenWorld(city, valid), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 25000))]));
+          await task.until(buildCityOpenWorld(city, valid), undefined, { ms: 25000 });
         } catch (e) { if (TourScope.ended(e)) return; ok = false; }
         if (!task.valid()) return;
         if (!ok) { this._go(); return; }
@@ -28781,7 +28994,9 @@
           const cancel = () => { over = true; clean(); resolve(false); };
           this._cancelClip = cancel;
           const done = () => {
-            if (over) return; over = true;
+            if (over) return;
+            if (!started) { cancel(); return; }
+            over = true;
             TourScope.cancel(cap); TourScope.cancel(fail); TourScope.cancel(reveal);
             if (!valid()) { clean(); return; }
             this.phase = 'out'; el.classList.add('dark'); el.classList.remove('shot');
@@ -28798,9 +29013,12 @@
             resolve(true);
           };
           v.onended = done;
-          v.onerror = () => { if (!started) cancel(); else done(); };
-          v.src = url;
-          const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
+          const failed = () => { if (over) return; if (!started) cancel(); else done(); };
+          v.onerror = failed;
+          try {
+            v.src = url;
+            const pr = v.play(); if (pr && pr.catch) pr.catch(failed);
+          } catch (e) { failed(); }
         });
       },
       // From where the ride stands, the longest run of fairly straight dry road: about 500 m.
@@ -29106,12 +29324,14 @@
       _load() {
         // Another tab can set a PB since this tab last read its pace book.
         // Refresh before both choosing the reference and adding a new curve.
-        try { this.book = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { if (!this.book) this.book = {}; }
+        this.book = readLocalMetadataMap(this.KEY, this.book, (k, e) => e && Array.isArray(e.hp) &&
+          e.hp.length >= 3 && e.hp.every(n => Number.isFinite(n) && n >= 0 && n <= 1000));
       },
       _save() {
         const keys = Object.keys(this.book);
         if (keys.length > this.MAX) {
-          keys.sort((a, b) => (this.book[a].at || 0) - (this.book[b].at || 0));
+          const at = k => Number.isFinite(this.book[k].at) ? this.book[k].at : 0;
+          keys.sort((a, b) => at(a) - at(b));
           keys.slice(0, keys.length - this.MAX).forEach((k) => delete this.book[k]);
         }
         try { localStorage.setItem(this.KEY, JSON.stringify(this.book)); } catch (e) {}
@@ -29645,40 +29865,54 @@
     };
 
     try {
-      const r = localStorage.getItem('globerun_boss_records_v7');
-      if (r) app.records = JSON.parse(r) || {};
-      const cl = localStorage.getItem('globerun_cleared_v7');
-      if (cl) app.clearedRegions = JSON.parse(cl) || {};
-      const stx = localStorage.getItem('globerun_stars_v1');
-      if (stx) app.cityStars = JSON.parse(stx) || {};
       const lk = localStorage.getItem('globerun_locked_next_v8');
       if (lk) app.lockedNextCityId = lk;
       const savedLang = localStorage.getItem('globerun_lang_v6');
       if (savedLang === 'en' || savedLang === 'ko') app.lang = savedLang;
     } catch (e) {}
 
+    mergeProgressMaps(app.records, app.clearedRegions, app.cityStars, readStoredProgress());
+
     // Pin this tab's tour ID. A newer tour in a second tab must not re-label this tab's old progress.
     CloudSave.newGameAt = CloudSave._localNewGame();
+
+    // Core progress has one typed merge boundary for boot, local refresh and cloud.
+    // A damaged optional field cannot discard healthy sibling maps or become a win,
+    // a personal best, or a spendable star through JavaScript coercion.
+    function mergeProgressMaps(records, cleared, stars, incoming) {
+      const entries = map => map && typeof map === 'object' && !Array.isArray(map)
+        ? Object.entries(map).filter(([key]) => key && !Object.prototype.hasOwnProperty.call(Object.prototype, key))
+        : [];
+      for (const [key, time] of entries(incoming.records)) {
+        const mine = records[key];
+        if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) records[key] = time;
+      }
+      for (const [id, won] of entries(incoming.cleared)) {
+        if (won === true) cleared[id] = true;
+      }
+      for (const [id, n] of entries(incoming.stars)) {
+        // A city awards at most three stars; New Tour+ carries the full ledger.
+        if (Number.isSafeInteger(n) && n >= 0 && (id === 'carry-tour' || n <= 3) && (!Object.prototype.hasOwnProperty.call(stars, id) || n > stars[id])) stars[id] = n;
+      }
+    }
+
+    function readStoredProgress() {
+      const read = key => {
+        try { return JSON.parse(localStorage.getItem(key) || '{}'); }
+        catch (e) { return {}; }
+      };
+      return { records: read('globerun_boss_records_v7'), cleared: read('globerun_cleared_v7'), stars: read('globerun_stars_v1') };
+    }
 
     // Local saves merge into the game. Cloud transactions pass copies so retries
     // can include another tab's wins without modifying a race in progress.
     function mergeStoredProgress(records, cleared, stars) {
-      const entries = key => {
-        try { return Object.entries(JSON.parse(localStorage.getItem(key) || '{}') || {}); }
-        catch (e) { return []; }
-      };
+      const incoming = readStoredProgress();
       // Personal bests span tours, but city wins and stars belong to one tour.
-      for (const [key, time] of entries('globerun_boss_records_v7')) {
-        const mine = records[key];
-        if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) records[key] = time;
+      if (CloudSave._localNewGame() !== CloudSave.newGameAt) {
+        incoming.cleared = incoming.stars = null;
       }
-      if (CloudSave._localNewGame() !== CloudSave.newGameAt) return;
-      for (const [id, won] of entries('globerun_cleared_v7')) {
-        if (won === true) cleared[id] = true;
-      }
-      for (const [id, n] of entries('globerun_stars_v1')) {
-        if (Number.isFinite(n) && n > (stars[id] || 0)) stars[id] = n;
-      }
+      mergeProgressMaps(records, cleared, stars, incoming);
     }
 
     // Reconcile saved same-tour progress before decisions that depend on other
@@ -29711,7 +29945,7 @@
     // The tour a save belongs to (its NEW GAME time). A run remembers the tour it started in; if
     // another device starts a new tour meanwhile, that run counts for nothing (BUG-20).
     function currentTourId() {
-      return (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null) ? CloudSave.newGameAt : (parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0);
+      return typeof CloudSave !== 'undefined' ? (CloudSave.newGameAt ?? CloudSave._localNewGame()) : 0;
     }
     function staleRun() {
       return app.runTour != null && (app.runTour !== currentTourId() || CloudSave._localNewGame() > app.runTour);
@@ -29767,6 +30001,7 @@
       ['ChaseBrief', () => ChaseBrief.reset()],
       ['ItemRoulette', () => ItemRoulette.reset()],
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
+      ['BonusRunner', () => BonusRunner.abort()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
       ['RamCombo', () => RamCombo.reset()],
       ['MountSkills', () => MountSkills.reset && MountSkills.reset()],
@@ -29822,6 +30057,20 @@
       if (app.superDashTimer > 0) return mount.superBoostKmh;
       return app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh * CRUISE_SPEED_MULT;
     }
+    // The offer and its confirmation share the current tour's eligibility, not
+    // the visibility left over when options was opened. Cloud merge may replace
+    // or complete that tour while the menu is still on screen.
+    function canStartNewTourPlus() {
+      return app.mode === 'globe' && !CloudSave.staleTab() &&
+        typeof SpecialStages !== 'undefined' && SpecialStages.snapshot().endingSeen === true;
+    }
+    function syncNewTourPlusOption() {
+      const btn = document.getElementById('optTourPlusBtn');
+      if (!btn) return;
+      btn.classList.toggle('hidden', !canStartNewTourPlus());
+      btn.textContent = app.lang === 'en' ? '✨ NEW TOUR+ (KEEP PARTS)' : '✨ 새 일주+ (부품 유지)';
+    }
+
     function startNewTourPlus() {
       const keep = Parts.snapshot();
       mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
@@ -29894,6 +30143,7 @@
         btn.classList.toggle('warp-pill-glow', cnt >= GLOBE_CITIES.length);
       }
       syncRandomTourLockUI();
+      syncNewTourPlusOption();
     }
 
     // Best times are kept per city, mount and difficulty. Normal keeps the old two-part key, so
@@ -30538,8 +30788,7 @@
       if (qb) { qb.classList.toggle('hidden', app.mode !== 'globe' || !isNativeApp()); qb.textContent = app.lang === 'en' ? '🚪 QUIT GAME' : '🚪 게임 종료'; }
       if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
       // NEW TOUR+ once the world tour has been finished (the ending itself offers no choices).
-      const tpb = document.getElementById('optTourPlusBtn');
-      if (tpb) { tpb.classList.toggle('hidden', app.mode !== 'globe' || !(typeof SpecialStages !== 'undefined' && SpecialStages.state.endingSeen)); tpb.textContent = app.lang === 'en' ? '✨ NEW TOUR+ (KEEP PARTS)' : '✨ 새 일주+ (부품 유지)'; }
+      syncNewTourPlusOption();
       // Difficulty can be changed on the globe, not in the middle of a stage.
       { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
@@ -31741,7 +31990,6 @@
       app.runTour = currentTourId();   // the tour this run belongs to (BUG-20)
       if (app.activeCity && app.activeCity.forceWeather) syncLiveCityWeatherAndTime(app.activeCity, true);
       StageFlow.abort();
-      BonusRunner.abort();
       WaterSplashFX.clear();
       if (!(app.activeCity && app.activeCity.isTutorial)) TrainingRun.abort();
       else { TrainingRun.active = false; document.body.classList.remove('phase-training'); }
@@ -31868,7 +32116,6 @@
       TimeUpFX.cancel();
       ItemRoulette.reset();
       MountPick.cancel();
-      BonusRunner.abort();
       WaterSplashFX.clear();
       WaterAlert.reset();   // a deep-water warning must not stay up over the globe or the next stage
       app.paused = false;
@@ -33535,6 +33782,7 @@
 
       const mount = MOUNTS[app.mountId];
       MountSkills.update(dt);
+      if (PhysicsArena.halted()) { presentFrame(rawDt); return; }
       PlayerCondition.update(dt);
       const heldDown = app.keys.down || app.touch.down;
       // Auto-gas (default on touch devices): hold nothing, just steer. Sputtering engines cut power.
@@ -34563,7 +34811,7 @@
         const tp = document.getElementById('optTourPlusBtn');
         if (tp) {
           tp.addEventListener('click', Gate.onInput(() => {
-            if (CloudSave.staleTab()) return;
+            if (!canStartNewTourPlus()) return;
             const requestedTour = currentTourId();
             const en = app.lang === 'en';
             askConfirm({
@@ -34572,7 +34820,7 @@
                        : '도시는 처음부터 다시 시작해요. 부품과 별은 그대로 남고, 업적과 최고 기록도 남아요.',
               yes: en ? 'NEW TOUR+' : '새 일주+', no: en ? 'CANCEL' : '취소',
             }, () => {
-              if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
+              if (requestedTour !== currentTourId() || !canStartNewTourPlus()) return;
               startNewTourPlus();
               TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
               TourScope.later(() => location.reload(), 1200, 'page');
