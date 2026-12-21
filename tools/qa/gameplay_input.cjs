@@ -4295,6 +4295,8 @@ function partsResourceHarness() {
   const modal = element();
   const ctx = vm.createContext({THREE, mountMeshes, MOUNTS, app:{},
     localStorage:{getItem:()=>null}, document:{getElementById:()=>modal},
+    // nothing stored: the save store hands back the module's own state
+    SaveStore:{bind(){}, read:(k,state)=>state, write(){}},
     SoundStudio:{playUiTick(){}}, cancelAnimationFrame(){}});
   vm.runInContext(fs.readFileSync(path.join(root,'src/05l_parts.js'),'utf8'), ctx);
   const run = code => vm.runInContext(code,ctx);
@@ -5859,3 +5861,127 @@ test('a hit flash fades by the frame time of the canvas that draws it, so it can
   assert.doesNotMatch(phys + boot, /screenFlashAlpha|screenFlashHex/, 'no second copy of the flash state');
   assert.match(boot.slice(boot.indexOf('const RUN_RELEASES = ['), boot.indexOf('];', boot.indexOf('const RUN_RELEASES = ['))), /\['ScreenFlash', \(\) => ScreenFlash\.clear\(\)\]/);
 });
+
+// ---- Save sections: one schema, one join per JSON key, the same laws for all ----------------------
+{
+  const srcDir = path.join(root, 'src');
+  const files = fs.readdirSync(srcDir).filter((f) => f.endsWith('.js') && f !== '01b_gemini_audio_assets.js');
+  const source = files.map((f) => fs.readFileSync(path.join(srcDir, f), 'utf8')).join('\n');
+
+  test('every storage key the game uses is declared once in the save schema', () => {
+    const d = setup();
+    const schema = d.run('SaveStore.SCHEMA');
+    const notStorage = new Set(['globerun_', 'globerun_tab_standby', 'globerun_clips_v1']);   // a prefix, sessionStorage, an IndexedDB name
+    const used = new Set([...source.matchAll(/'(globerun_[a-z0-9_]+)'/g)].map((m) => m[1]).filter((k) => !notStorage.has(k)));
+    const missing = [...used].filter((k) => !schema[k]);
+    assert.deepEqual(missing, [], 'declare these in SaveStore.SCHEMA');
+    const unused = Object.keys(schema).filter((k) => !used.has(k));
+    assert.deepEqual(unused, [], 'schema entries nothing uses');
+  });
+
+  test('structured saves are read and written only through SaveStore', () => {
+    const save = fs.readFileSync(path.join(srcDir, '05h_cloud_save.js'), 'utf8');
+    const store = save.slice(save.indexOf('    const SaveStore = {'), save.indexOf('\n    };', save.indexOf('    const SaveStore = {')));
+    const outside = source.replace(store, '');
+    assert.doesNotMatch(outside, /JSON\.parse\(\s*(localStorage|this\._raw|raw)\b[^)]*getItem/, 'parse stored JSON with SaveStore.peek/local/read');
+    assert.doesNotMatch(outside, /localStorage\.setItem\([^;]*JSON\.stringify/, 'write structured values with SaveStore.write');
+    assert.doesNotMatch(outside, /readLocalMetadataMap\(/, 'the old per-module map reader is gone');
+  });
+
+  test('every JSON key in the schema has a join, and New Game removes exactly the keys marked for it', () => {
+    const d = setup();
+    const r = JSON.parse(d.run(`JSON.stringify({ json: Object.keys(SaveStore.SCHEMA).filter((k) => SaveStore.SCHEMA[k].kind === 'json'), bound: Object.keys(SaveStore._joins), drop: SaveStore.newTourKeys() })`));
+    assert.deepEqual(r.bound.sort(), r.json.sort());
+    assert.deepEqual(r.drop.sort(), ['globerun_cleared_v7', 'globerun_garage_hint', 'globerun_locked_next_v8', 'globerun_parts_v1', 'globerun_special_v1', 'globerun_stars_v1', 'globerun_story_v1'].sort());
+  });
+
+  // Two different valid saves per key (a, b), as the game writes them.
+  const FIXTURES = `({
+    globerun_cleared_v7: [{ 'seoul-gwanghwamun': true, 'busan-haeundae': true }, { 'tokyo-shibuya': true }],
+    globerun_stars_v1: [{ 'seoul-gwanghwamun': 3, 'busan-haeundae': 1, 'carry-tour': 12 }, { 'seoul-gwanghwamun': 2, 'tokyo-shibuya': 3 }],
+    globerun_boss_records_v7: [{ 'seoul-gwanghwamun': 52.3, 'busan-haeundae': 40 }, { 'seoul-gwanghwamun': 50 }],
+    globerun_special_v1: [{ done: { [SpecialStages.BONUSES[0].city.id]: true }, finalBeaten: false, perks: { hearts: 1, power: 0 } },
+                          { done: { [SpecialStages.BONUSES[1].city.id]: true }, finalBeaten: true, perks: { hearts: 0, power: 0.2 } }],
+    globerun_parts_v1: [{ engine: 2, body: 1, ram: 0, core: { car: 1, bike: 0, hippo: 0, dino: 0 } }, { engine: 1, body: 3, ram: 1, core: { car: 0, bike: 2, hippo: 0, dino: 0 } }],
+    globerun_story_v1: [{ opening: 1, rings: 1 }, { final: 1 }],
+    globerun_journey_v1: [{ order: ['seoul-gwanghwamun', 'busan-haeundae'], mounts: { car: 2 }, ride: { car: 30 }, losses: { 'busan-haeundae': 1 }, rides: { 'seoul-gwanghwamun': 'car' }, clutch: { id: 'seoul-gwanghwamun', left: 2.5 }, rams: 10, sec: 100 },
+                          { order: ['tokyo-shibuya'], mounts: { bike: 1 }, ride: { bike: 12 }, losses: {}, rides: { 'tokyo-shibuya': 'bike' }, clutch: { id: 'tokyo-shibuya', left: 1.5 }, rams: 4, sec: 40 }],
+    globerun_tourstory_v1: [Object.keys(TourStory.LINES).slice(0, 2).map(Number), Object.keys(TourStory.LINES).slice(2, 3).map(Number)],
+    globerun_mode_v1: [{ id: 'hard', picked: true, tourMin: 'normal', lastClear: 'easy', cleared: { easy: 1, normal: 2, hard: 0 } },
+                       { id: 'easy', picked: true, tourMin: 'easy', lastClear: null, cleared: { easy: 0, normal: 3, hard: 1 } }],
+    globerun_trophies_v1: [{ first: 1700000000000, gp: 1700000001000 }, { first: 1690000000000, tour: 1700000002000 }],
+    globerun_pace_v1: [{ 'seoul-gwanghwamun': { hp: [1000, 800, 0], at: 10 } }, { 'seoul-gwanghwamun': { hp: [1000, 500, 0], at: 20 }, 'tokyo-shibuya': { hp: [1000, 1, 0], at: 5 } }],
+    globerun_hints: [{ dash: 1, item_boost: 1 }, { ram: 1 }]
+  })`;
+  // Values no field of any section accepts.
+  const BAD = [null, -7, 'abc', '', [], {}, { x: 1 }, [null, 'x'], 1e300, -0.5];
+  // (Maps keyed by free-form ids, such as best times, cannot tell a stray key from a real one, so the
+  // garbage here is wrong in type, not in name.)
+  const GARBAGE = [undefined, null, 0, 1, -1, 'x', '', true, false, [], ['a', null, {}], {}, { constructor: 1 }, { __proto__: 1, toString: 'x' },
+    { a: { b: { c: [] } } }, JSON.parse('{"__proto__":{"polluted":1}}'), [[[]]], { done: 'x', perks: 'five', core: [], order: 'abc', cleared: 'x' }];
+  // Every way to corrupt one field of a valid save (an object field, an array entry), plus prototype-named extras.
+  function mutations(v) {
+    const out = [];
+    const walk = (node, setters) => {
+      if (Array.isArray(node)) node.forEach((x, i) => { setters.forEach(() => {}); BAD.forEach((b) => out.push(setAt(v, [...setters, i], b))); if (x && typeof x === 'object') walk(x, [...setters, i]); });
+      else if (node && typeof node === 'object') Object.keys(node).forEach((k) => { BAD.forEach((b) => out.push(setAt(v, [...setters, k], b))); if (node[k] && typeof node[k] === 'object') walk(node[k], [...setters, k]); });
+    };
+    walk(v, []);
+    if (v && typeof v === 'object' && !Array.isArray(v)) for (const k of ['constructor', 'toString', 'hasOwnProperty']) out.push(Object.assign(JSON.parse(JSON.stringify(v)), { [k]: 1 }));
+    return out;
+  }
+  function setAt(v, pathKeys, value) {
+    const c = JSON.parse(JSON.stringify(v));
+    let n = c; for (let i = 0; i < pathKeys.length - 1; i++) n = n[pathKeys[i]];
+    n[pathKeys[pathKeys.length - 1]] = value;
+    return c;
+  }
+  const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+  // Compare as data: arrays keep their order, object keys do not have one.
+  const canon = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((kk) => [kk, v[kk]])) : v));
+
+  test('save joins: total, stable, and a damaged copy never costs a valid sibling', () => {
+    const d = setup();
+    const fx = d.run(FIXTURES);
+    const schema = d.run('SaveStore.SCHEMA');
+    const join = (key, ...s) => clone(d.run('SaveStore.join').call(d.run('SaveStore'), key, ...s.map(clone)));
+    const problems = [];
+    for (const key of Object.keys(schema).filter((k) => schema[k].kind === 'json')) {
+      assert.ok(fx[key], 'fixture for ' + key);
+      const [a, b] = fx[key];
+      for (const g of GARBAGE) {
+        let out;
+        try { out = join(key, g); } catch (e) { problems.push(`${key}: throws on ${JSON.stringify(g)}: ${e.message}`); continue; }
+        if (canon(join(key, out)) !== canon(out)) problems.push(`${key}: unstable on ${JSON.stringify(g)}`);
+      }
+      for (const v of [a, b]) {
+        const base = join(key, v);
+        if (canon(join(key, base)) !== canon(base)) problems.push(`${key}: join of a valid save is not stable`);
+        if (canon(base) === canon(join(key))) problems.push(`${key}: the fixture holds nothing valid`);
+        for (const m of mutations(v)) {
+          let got;
+          try { got = join(key, v, m); } catch (e) { problems.push(`${key}: throws on ${JSON.stringify(m)}`); continue; }
+          if (canon(got) !== canon(base)) problems.push(`${key}: ${JSON.stringify(m).slice(0, 120)} changed a valid save to ${JSON.stringify(got).slice(0, 120)}`);
+          for (const g of GARBAGE) if (canon(join(key, v, g)) !== canon(base)) { problems.push(`${key}: garbage ${JSON.stringify(g)} changed a valid save`); break; }
+        }
+      }
+    }
+    assert.deepEqual(problems.slice(0, 20), []);
+  });
+
+  test('union saves: the same result in any order, and nothing valid from either side is lost', () => {
+    const d = setup();
+    const fx = d.run(FIXTURES);
+    const schema = d.run('SaveStore.SCHEMA');
+    const join = (key, ...s) => clone(d.run('SaveStore.join').call(d.run('SaveStore'), key, ...s.map(clone)));
+    const problems = [];
+    for (const key of Object.keys(schema).filter((k) => schema[k].merge === 'union')) {
+      const [a, b] = fx[key];
+      const ab = join(key, a, b), ba = join(key, b, a);
+      if (canon(ab) !== canon(ba)) problems.push(`${key}: order matters: ${JSON.stringify(ab)} vs ${JSON.stringify(ba)}`);
+      for (const side of [a, b]) if (canon(join(key, ab, side)) !== canon(ab)) problems.push(`${key}: joining a source again changes the union`);
+      for (const m of mutations(a)) if (canon(join(key, m, b, a)) !== canon(ab)) { problems.push(`${key}: a damaged third copy changed the union`); break; }
+    }
+    assert.deepEqual(problems, []);
+  });
+}

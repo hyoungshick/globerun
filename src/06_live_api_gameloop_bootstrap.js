@@ -104,28 +104,14 @@
     // A damaged optional field cannot discard healthy sibling maps or become a win,
     // a personal best, or a spendable star through JavaScript coercion.
     function mergeProgressMaps(records, cleared, stars, incoming) {
-      const entries = map => map && typeof map === 'object' && !Array.isArray(map)
-        ? Object.entries(map).filter(([key]) => key && !Object.prototype.hasOwnProperty.call(Object.prototype, key))
-        : [];
-      for (const [key, time] of entries(incoming.records)) {
-        const mine = records[key];
-        if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) records[key] = time;
-      }
-      for (const [id, won] of entries(incoming.cleared)) {
-        if (won === true) cleared[id] = true;
-      }
-      for (const [id, n] of entries(incoming.stars)) {
-        // A city awards at most three stars; New Tour+ carries the full ledger.
-        if (Number.isSafeInteger(n) && n >= 0 && (id === 'carry-tour' || n <= 3) && (!Object.prototype.hasOwnProperty.call(stars, id) || n > stars[id])) stars[id] = n;
-      }
+      ProgressMaps.records(records, incoming.records);
+      ProgressMaps.cleared(cleared, incoming.cleared);
+      ProgressMaps.stars(stars, incoming.stars);
     }
 
     function readStoredProgress() {
-      const read = key => {
-        try { return JSON.parse(localStorage.getItem(key) || '{}'); }
-        catch (e) { return {}; }
-      };
-      return { records: read('globerun_boss_records_v7'), cleared: read('globerun_cleared_v7'), stars: read('globerun_stars_v1') };
+      const K = ProgressMaps.KEYS;
+      return { records: SaveStore.peek(K.records), cleared: SaveStore.peek(K.cleared), stars: SaveStore.peek(K.stars) };
     }
 
     // Local saves merge into the game. Cloud transactions pass copies so retries
@@ -154,12 +140,12 @@
       try {
         if (!app.cityStars) app.cityStars = {};
         mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
-        localStorage.setItem('globerun_boss_records_v7', JSON.stringify(app.records));
+        SaveStore.write(ProgressMaps.KEYS.records, app.records);
         // A tab still racing the previous tour must not repopulate the new tab's city cache.
         if (CloudSave.staleTab()) return;
-        localStorage.setItem('globerun_cleared_v7', JSON.stringify(app.clearedRegions));
-        localStorage.setItem('globerun_stars_v1', JSON.stringify(app.cityStars || {}));
-        if (app.lockedNextCityId) localStorage.setItem('globerun_locked_next_v8', app.lockedNextCityId);
+        SaveStore.write(ProgressMaps.KEYS.cleared, app.clearedRegions);
+        SaveStore.write(ProgressMaps.KEYS.stars, app.cityStars || {});
+        if (app.lockedNextCityId) SaveStore.write('globerun_locked_next_v8', app.lockedNextCityId);
       } catch (e) {}
     }
 
@@ -249,7 +235,7 @@
       const now = remoteTourId ?? Math.max(Date.now(), Number(currentTourId()) + 1, CloudSave._localNewGame() + 1);
       try {
         localStorage.setItem('globerun_newgame_at', String(now));
-        ['globerun_cleared_v7', 'globerun_stars_v1', 'globerun_locked_next_v8', SpecialStages.KEY, Parts.KEY, Story.KEY, 'globerun_garage_hint'].forEach((k) => localStorage.removeItem(k));
+        SaveStore.newTourKeys().forEach((k) => localStorage.removeItem(k));
         const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
         localStorage.setItem('globerun_clears', String(n));
       } catch (e) {}

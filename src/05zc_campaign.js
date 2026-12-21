@@ -17,44 +17,19 @@
       KEY: 'globerun_journey_v1', s: null, _dirty: 0,
       _pending: { rams: 0, sec: 0, ride: {} },
       _blank() { return { order: [], mounts: {}, ride: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
-      _stored() {
-        // Tour logs are scoped to the pinned tour, unlike lifetime trophies.
-        if (CloudSave.newGameAt != null && CloudSave.newGameAt !== CloudSave._localNewGame()) return null;
-        try { return JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) { return null; }
+      MAX_COUNT: 1e7,   // rams, wins or seconds: far beyond any tour, far below a corrupted value
+      _stageIds() {
+        const ids = new Set((typeof GLOBE_CITIES !== 'undefined' ? GLOBE_CITIES : []).map(c => c.id));
+        for (const c of [typeof TUTORIAL_CITY !== 'undefined' && TUTORIAL_CITY, typeof RING_CITY !== 'undefined' && RING_CITY,
+          typeof GP_CITY !== 'undefined' && GP_CITY, typeof BONUS_CITY !== 'undefined' && BONUS_CITY,
+          typeof FINAL_CITY !== 'undefined' && FINAL_CITY]) if (c && c.id) ids.add(c.id);
+        return ids;
       },
       // Use the persisted order and last-used mounts first. Keep the existing
       // max-count / closest-win merge policy for independent devices.
       snapshot(remote, includePending = true) {
-        const s = this._blank();
-        // A saved/remote recap can be partial or contain fields from an incompatible
-        // schema. Validate each field at the shared merge boundary, not at each win,
-        // ending or cloud caller. Invalid entries must not erase valid siblings.
-        const map = o => o && typeof o === 'object' && !Array.isArray(o);
-        const idOk = id => typeof id === 'string' && id.length > 0 &&
-          !Object.prototype.hasOwnProperty.call(Object.prototype, id);
-        const countOk = n => Number.isFinite(n) && n >= 0;
-        const include = o => {
-          if (!map(o)) return;
-          if (Array.isArray(o.order)) o.order.forEach(id => {
-            if (idOk(id) && !s.order.includes(id)) s.order.push(id);
-          });
-          for (const k of ['mounts', 'ride', 'losses']) {
-            if (!map(o[k])) continue;
-            for (const [id, n] of Object.entries(o[k])) {
-              if (idOk(id) && countOk(n)) s[k][id] = Math.max(s[k][id] || 0, n);
-            }
-          }
-          if (map(o.rides)) for (const [id, ride] of Object.entries(o.rides)) {
-            if (idOk(id) && idOk(ride) && !s.rides[id]) s.rides[id] = ride;
-          }
-          if (map(o.clutch) && idOk(o.clutch.id) && countOk(o.clutch.left) &&
-              (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { id: o.clutch.id, left: o.clutch.left };
-          if (countOk(o.rams)) s.rams = Math.max(s.rams, o.rams);
-          if (countOk(o.sec)) s.sec = Math.max(s.sec, o.sec);
-        };
-        include(this._stored());
-        include(this.s);
-        include(remote);
+        // Tour logs are scoped to the pinned tour, unlike lifetime trophies.
+        const s = SaveStore.join(this.KEY, SaveStore.local(this.KEY), this.s, remote);
         if (includePending) {
           // Add unpersisted local activity after merging all saved totals,
           // so a larger remote snapshot cannot swallow the pending delta.
@@ -64,11 +39,47 @@
         }
         return s;
       },
+      // Join for the tour log: first-seen order, the larger count, a city's first recorded ride and
+      // the closest win. Each field is checked on its own, so a bad one cannot erase a valid sibling.
+      _join(...sources) {
+        const s = this._blank();
+        // A saved/remote recap can be partial or contain fields from an incompatible
+        // schema. Validate each field at the shared merge boundary, not at each win,
+        // ending or cloud caller. Invalid entries must not erase valid siblings.
+        const map = o => o && typeof o === 'object' && !Array.isArray(o);
+        // Only real stages and rides can be named, and counts stay within what a tour can reach.
+        const stages = this._stageIds();
+        const own = (o, id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(o, id);
+        const cityOk = id => typeof id === 'string' && stages.has(id);
+        const mountOk = id => typeof MOUNTS !== 'undefined' && own(MOUNTS, id);
+        const countOk = n => Number.isFinite(n) && n >= 0 && n <= this.MAX_COUNT;
+        const include = o => {
+          if (!map(o)) return;
+          if (Array.isArray(o.order)) o.order.forEach(id => {
+            if (cityOk(id) && !s.order.includes(id)) s.order.push(id);
+          });
+          for (const [k, idOk] of [['mounts', mountOk], ['ride', mountOk], ['losses', cityOk]]) {
+            if (!map(o[k])) continue;
+            for (const [id, n] of Object.entries(o[k])) {
+              if (idOk(id) && countOk(n)) s[k][id] = Math.max(s[k][id] || 0, n);
+            }
+          }
+          if (map(o.rides)) for (const [id, ride] of Object.entries(o.rides)) {
+            if (cityOk(id) && mountOk(ride) && !s.rides[id]) s.rides[id] = ride;
+          }
+          if (map(o.clutch) && cityOk(o.clutch.id) && countOk(o.clutch.left) &&
+              (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { id: o.clutch.id, left: o.clutch.left };
+          if (countOk(o.rams)) s.rams = Math.max(s.rams, o.rams);
+          if (countOk(o.sec)) s.sec = Math.max(s.sec, o.sec);
+        };
+        sources.forEach(include);
+        return s;
+      },
       // The recap and cloud upload read an independent copy. Avoid storage
       // reads on the per-frame clock and ram paths.
       load() { return this.snapshot(); },
       save(quiet, s = this.snapshot()) {
-        this.s = s; CloudSave.storeTour(this.KEY, s); this._dirty = 0;
+        this.s = s; SaveStore.write(this.KEY, s); this._dirty = 0;
         this._pending = { rams: 0, sec: 0, ride: {} };
         if (!quiet) CloudSave.markDirty();
       },
@@ -128,6 +139,7 @@
         return GLOBE_CITIES.find((c) => c.id === best) || (typeof FINAL_CITY !== 'undefined' && FINAL_CITY.id === best ? FINAL_CITY : null) || (typeof BONUS_CITY !== 'undefined' && BONUS_CITY.id === best ? BONUS_CITY : null);
       }
     };
+    SaveStore.bind(Journey.KEY, (...m) => Journey._join(...m));
 
     const Chapter = {
       shell: null, _f: 0, cover: 0, melt: null, _snap: true,

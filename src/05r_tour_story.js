@@ -34,24 +34,28 @@
         if (!this._sameTour()) return false;
         // Re-read on every operation: another tab can append or consume a line
         // before its storage event reaches us.
-        let raw;
-        try { raw = localStorage.getItem(this.KEY); } catch (e) {}
         // Keep the in-memory queue if storage cannot be read, but never reuse
         // an old snapshot after a successful read of malformed saved JSON.
-        if (raw !== undefined) {
-          try { this.queue = JSON.parse(raw || '[]'); } catch (e) { this.queue = []; }
-        }
-        // A bad entry at the head must not block the valid lines behind it.
-        // Canonicalize numeric-string IDs from older/corrupt saves and preserve FIFO.
-        const ids = Array.isArray(this.queue) ? this.queue : [];
-        this.queue = [...new Set(ids
-          .map(n => typeof n === 'string' && /^\d+$/.test(n) ? Number(n) : n)
-          .filter(n => Number.isInteger(n) && Object.prototype.hasOwnProperty.call(this.LINES, n)))];
+        const stored = SaveStore.peek(this.KEY);
+        this.queue = SaveStore.join(this.KEY, stored === undefined ? this.queue : stored);
         return true;
+      },
+      // Join for the radio queue: the stored line IDs in order, once each. A bad entry at the head
+      // must not block the valid lines behind it; numeric-string IDs from older saves are read as numbers.
+      _join(...queues) {
+        const out = [];
+        for (const q of queues) {
+          if (!Array.isArray(q)) continue;
+          for (const raw of q) {
+            const n = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+            if (Number.isInteger(n) && Object.prototype.hasOwnProperty.call(this.LINES, n) && !out.includes(n)) out.push(n);
+          }
+        }
+        return out;
       },
       _save() {
         if (!this._sameTour()) return;
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {}
+        SaveStore.write(this.KEY, this.queue);
       },
       reset() {
         TourScope.cancel(this._pending); this._pending = null;
@@ -117,3 +121,4 @@
         this._hide = TourScope.later(() => el.classList.remove('on'), 4200 + text.length * (titan ? 60 : 40), 'tour');
       }
     };
+    SaveStore.bind(TourStory.KEY, (...q) => TourStory._join(...q));

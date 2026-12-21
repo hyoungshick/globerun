@@ -13,11 +13,27 @@
       KEY: 'globerun_pace_v1', MAX: 140,
       book: null, curve: null, ref: null, nextT: 0, _shown: '',
 
+      // Join for the pace book: one curve per stage, valid curves only; of two, the newer PB.
+      _valid(e) { return !!e && typeof e === 'object' && Array.isArray(e.hp) && e.hp.length >= 3 && e.hp.every(n => Number.isFinite(n) && n >= 0 && n <= 1000); },
+      _join(...books) {
+        const out = {};
+        // a time stamp from this century or none (a corrupted far-future one must not win for good)
+        const stamp = e => (Number.isFinite(e.at) && e.at >= 0 && e.at < 4e12 ? e.at : null);
+        const at = e => stamp(e) ?? 0;
+        for (const b of books) {
+          if (!b || typeof b !== 'object' || Array.isArray(b)) continue;
+          for (const [k, e] of Object.entries(b)) {
+            if (!k || Object.prototype.hasOwnProperty.call(Object.prototype, k) || !this._valid(e)) continue;
+            const cur = out[k];
+            if (!cur || at(e) > at(cur) || (at(e) === at(cur) && JSON.stringify(e.hp) < JSON.stringify(cur.hp))) out[k] = stamp(e) !== null ? { hp: e.hp.slice(), at: e.at } : { hp: e.hp.slice() };
+          }
+        }
+        return out;
+      },
       _load() {
         // Another tab can set a PB since this tab last read its pace book.
         // Refresh before both choosing the reference and adding a new curve.
-        this.book = readLocalMetadataMap(this.KEY, this.book, (k, e) => e && Array.isArray(e.hp) &&
-          e.hp.length >= 3 && e.hp.every(n => Number.isFinite(n) && n >= 0 && n <= 1000));
+        this.book = SaveStore.read(this.KEY, this.book);
       },
       _save() {
         const keys = Object.keys(this.book);
@@ -26,7 +42,7 @@
           keys.sort((a, b) => at(a) - at(b));
           keys.slice(0, keys.length - this.MAX).forEach((k) => delete this.book[k]);
         }
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.book)); } catch (e) {}
+        SaveStore.write(this.KEY, this.book);
       },
       // Called when a chase starts.
       start() {
@@ -77,6 +93,7 @@
       },
       stop() { this.curve = null; this._set(''); }
     };
+    SaveStore.bind(PaceBook.KEY, (...m) => PaceBook._join(...m));
 
     // ---- Trophies ------------------------------------------------------------------------
     // A fixed list, like a console game's. Kept for good (a new tour does not take them away)
@@ -103,18 +120,26 @@
         { id: 'garage', icon: '🔧', ko: '풀 튜닝', en: 'Fully Tuned', dko: '엔진, 장갑, 램을 모두 끝까지 강화해요', den: 'Max out engine, armor and ram' }
       ],
 
-      snapshot() {
-        const got = { ...this.got };
-        try {
-          const local = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {};
-          this.LIST.forEach((t) => { if (local[t.id] && !got[t.id]) got[t.id] = local[t.id]; });
-        } catch (e) {}
-        return got;
+      // Join for earned trophies: a trophy earned anywhere stays earned, with its earliest time.
+      // Only listed trophies count, and only with a time (or the legacy true).
+      _join(...maps) {
+        const out = {};
+        const ok = v => v === true || (Number.isFinite(v) && v > 0);
+        for (const m of maps) {
+          if (!m || typeof m !== 'object' || Array.isArray(m)) continue;
+          for (const t of this.LIST) {
+            if (!Object.prototype.hasOwnProperty.call(m, t.id) || !ok(m[t.id])) continue;
+            const v = m[t.id], cur = out[t.id];
+            if (cur === undefined || (v !== true && (cur === true || v < cur))) out[t.id] = v;
+          }
+        }
+        return out;
       },
+      snapshot() { return SaveStore.read(this.KEY, this.got); },
       load() { this.got = this.snapshot(); },
       _save() {
         this.load();
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.got)); } catch (e) {}
+        SaveStore.write(this.KEY, this.got);
       },
       has(id) { this.load(); return !!this.got[id]; },
       count() { this.load(); return this.LIST.filter((t) => this.got[t.id]).length; },
@@ -123,9 +148,9 @@
         if (this._include(other)) this._save();
       },
       _include(other) {
-        if (!other || typeof other !== 'object') return false;
-        let changed = false;
-        Object.keys(other).forEach((k) => { if (other[k] && !this.got[k] && this.LIST.some((t) => t.id === k)) { this.got[k] = other[k]; changed = true; } });
+        const next = SaveStore.join(this.KEY, this.got, other);
+        const changed = JSON.stringify(next) !== JSON.stringify(SaveStore.join(this.KEY, this.got));
+        this.got = next;
         return changed;
       },
 
@@ -192,6 +217,7 @@
       },
       onCombo(count) { if (count >= 5) this.award('combo5'); }
     };
+    SaveStore.bind(Trophies.KEY, (...m) => Trophies._join(...m));
 
     // ---- Passport ------------------------------------------------------------------------
     const Passport = {

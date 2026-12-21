@@ -19984,30 +19984,6 @@
     // Setup steps: docs/FIREBASE_SETUP.md
     // =========================================================================
 
-    // Optional local metadata is a keyed object, never a scalar or array.
-    // On an unreadable/wrong-shaped value keep the last valid cache. A missing key
-    // is an intentional empty map; each owner supplies its entry schema.
-    function readLocalMetadataMap(key, previous, validEntry) {
-      let map = previous || {};
-      try {
-        const raw = localStorage.getItem(key);
-        if (raw == null) map = {};
-        else {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) map = parsed;
-        }
-      } catch (e) {}
-      // A corrupt individual replacement may be recovered from the last
-      // valid value, but absent keys stay absent (e.g. evicted PB entries).
-      const entries = [];
-      for (const [k, v] of Object.entries(map)) {
-        if (validEntry(k, v)) entries.push([k, v]);
-        else if (previous && Object.prototype.hasOwnProperty.call(previous, k) &&
-                 validEntry(k, previous[k])) entries.push([k, previous[k]]);
-      }
-      return Object.fromEntries(entries);
-    }
-
     // -------------------------------------------------------------------------
     // One playing tab per device. The tab opened last owns the save. An older
     // tab does not keep running the game in the background: it reloads itself
@@ -20409,6 +20385,95 @@
       CLOUD_MIGRATIONS: {},
       readOnly: false, stored: null, repaired: [], _told: false,
 
+      // Every key the game stores, declared once. Nothing else in the game names a storage key that
+      // is not here (a guard test checks it).
+      //   scope  tour: belongs to one tour; read only while this tab's tour is current and written
+      //                only by a tab that is not stale. life: kept across tours. device: settings and
+      //                one-time flags of this device.
+      //   kind   json: a structured value read and written through SaveStore with the owner's join.
+      //          text: a plain string or number the owner reads and writes itself.
+      //   newTour remove: resetProgressForNewGame removes it; otherwise its owner resets it (or it stays).
+      //   merge  union: its join keeps everything valid from every source, in any order (a win, a
+      //          purchase, a trophy is never lost to another tab or device). Other json keys keep
+      //          an order or a first choice (the tour log's city order, the difficulty picked first).
+      SCHEMA: {
+        globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union' },
+        globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union' },
+        globerun_special_v1:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'SpecialStages', merge: 'union' },
+        globerun_parts_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Parts', merge: 'union' },
+        globerun_story_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Story', merge: 'union' },
+        globerun_journey_v1:       { scope: 'tour', kind: 'json', owner: 'Journey' },
+        globerun_tourstory_v1:     { scope: 'tour', kind: 'json', owner: 'TourStory' },
+        // The difficulty of the tour; its lifetime clear counts are carried across tours by GameMode.
+        globerun_mode_v1:          { scope: 'tour', kind: 'json', owner: 'GameMode' },
+        globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove' },
+        globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
+        globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union' },
+        globerun_trophies_v1:      { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union' },
+        globerun_pace_v1:          { scope: 'life', kind: 'json', owner: 'PaceBook', merge: 'union' },
+        globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union' },
+        globerun_newgame_at:       { scope: 'life', kind: 'text' },
+        globerun_clears:           { scope: 'life', kind: 'text' },
+        globerun_tourplus:         { scope: 'life', kind: 'text' },
+        globerun_training_best:    { scope: 'life', kind: 'text' },
+        globerun_training_v1:      { scope: 'life', kind: 'text' },
+        globerun_coach_v1:         { scope: 'life', kind: 'text' },
+        globerun_first_guide_v1:   { scope: 'life', kind: 'text' },
+        globerun_chase_brief_v1:   { scope: 'life', kind: 'text' },
+        globerun_lang_v6:          { scope: 'device', kind: 'text' },
+        globerun_gfx_tier:         { scope: 'device', kind: 'text' },
+        globerun_comfort_v1:       { scope: 'device', kind: 'text' },
+        globerun_autofly:          { scope: 'device', kind: 'text' },
+        globerun_autogas:          { scope: 'device', kind: 'text' },
+        // SaveStore's and TabLock's own records
+        globerun_save_v:           { scope: 'device', kind: 'text' },
+        globerun_save_backup:      { scope: 'device', kind: 'text' },
+        globerun_tab_owner:        { scope: 'device', kind: 'text' }
+      },
+      _joins: {},
+      // The owner of a json key gives its join: it takes any number of sources (its live state, the
+      // stored copy, a cloud copy), any of which may be missing or malformed, and returns one valid
+      // value. It never throws, drops what it cannot use without losing valid siblings, and joining
+      // its own result again changes nothing. Laws checked for every key by save_and_controls.cjs.
+      bind(key, join) {
+        const d = this.SCHEMA[key];
+        if (!d || d.kind !== 'json') throw new Error('SaveStore.bind: ' + key + ' is not a declared json key');
+        this._joins[key] = join;
+        return join;
+      },
+      join(key, ...sources) { return this._joins[key](...sources); },
+      // This tab's tour is still the stored one (before the tour is pinned, it is by definition).
+      _onTour() {
+        if (typeof CloudSave === 'undefined') return true;
+        const local = CloudSave._localNewGame();
+        return (CloudSave.newGameAt ?? local) === local;
+      },
+      // The stored value, parsed, whatever tour it belongs to: null if missing or not JSON, undefined
+      // if storage could not be read at all (an owner may then keep what it has in memory).
+      peek(key) {
+        let raw;
+        try { raw = localStorage.getItem(key); } catch (e) { return undefined; }
+        try { return raw == null ? null : JSON.parse(raw); } catch (e) { return null; }
+      },
+      // The stored value as this tab may use it: a tour key from another tour reads as missing.
+      local(key) {
+        const d = this.SCHEMA[key];
+        if (d && d.scope === 'tour' && !this._onTour()) return null;
+        return this.peek(key);
+      },
+      // Join the stored value with the given sources: the owner's state, a cloud copy.
+      read(key, ...sources) { return this.join(key, ...sources, this.local(key)); },
+      // Write an owner's value. A tab left on an old tour never writes that tour's keys.
+      write(key, value) {
+        const d = this.SCHEMA[key];
+        if (!d) throw new Error('SaveStore.write: undeclared key ' + key);
+        if (d.scope === 'tour' && typeof CloudSave !== 'undefined' && CloudSave.staleTab()) return false;
+        try { localStorage.setItem(key, d.kind === 'json' ? JSON.stringify(value) : String(value)); return true; } catch (e) { return false; }
+      },
+      drop(key) { try { localStorage.removeItem(key); } catch (e) {} },
+      // The keys New Game removes.
+      newTourKeys() { return Object.keys(this.SCHEMA).filter((k) => this.SCHEMA[k].newTour === 'remove'); },
+
       _io() {
         const ls = localStorage;
         return { get: (k) => ls.getItem(k), set: (k, v) => ls.setItem(k, v), remove: (k) => ls.removeItem(k) };
@@ -20422,10 +20487,12 @@
         }
         return out.sort();
       },
-      broken(v, previous) {
+      broken(v, previous, key) {
         if (typeof v !== 'string') return false;
         const t = v.trim();
-        if (t[0] !== '{' && t[0] !== '[') {
+        // A declared json key must hold JSON, whatever is left of it.
+        const declared = key && this.SCHEMA[key] && this.SCHEMA[key].kind === 'json';
+        if (!declared && t[0] !== '{' && t[0] !== '[') {
           // A damaged structured value may have lost even its opening brace.
           // A valid structured backup establishes the expected format, unlike
           // plain string preferences. It does not authorize cross-tour recovery.
@@ -20453,8 +20520,8 @@
           const b = this._backup(), sameTour = !!b && b.data[this.TOUR] === (io.get(this.TOUR) ?? undefined);
           keys.forEach((k) => {
             const previous = b && b.data[k];
-            if (!this.broken(io.get(k), previous)) return;
-            const good = sameTour && typeof previous === 'string' && !this.broken(previous) ? previous : null;
+            if (!this.broken(io.get(k), previous, k)) return;
+            const good = sameTour && typeof previous === 'string' && !this.broken(previous, undefined, k) ? previous : null;
             if (good !== null) io.set(k, good); else io.remove(k);
             this.repaired.push(k);
           });
@@ -20494,6 +20561,34 @@
         } catch (e) {}
       }
     };
+
+    // Core progress (best times, cities won, stars): each map folds valid entries of a source into a target: the fastest time, a win, the most stars.
+    const ProgressMaps = {
+      KEYS: { records: 'globerun_boss_records_v7', cleared: 'globerun_cleared_v7', stars: 'globerun_stars_v1' },
+      _entries(map) {
+        return map && typeof map === 'object' && !Array.isArray(map)
+          ? Object.entries(map).filter(([key]) => key && !Object.prototype.hasOwnProperty.call(Object.prototype, key))
+          : [];
+      },
+      records(target, src) {
+        for (const [key, time] of this._entries(src)) {
+          const mine = target[key];
+          if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) target[key] = time;
+        }
+      },
+      cleared(target, src) {
+        for (const [id, won] of this._entries(src)) if (won === true) target[id] = true;
+      },
+      stars(target, src) {
+        // A city awards at most three stars; New Tour+ carries the full ledger.
+        for (const [id, n] of this._entries(src)) {
+          if (Number.isSafeInteger(n) && n >= 0 && (id === 'carry-tour' || n <= 3) && (!Object.prototype.hasOwnProperty.call(target, id) || n > target[id])) target[id] = n;
+        }
+      }
+    };
+    for (const [field, key] of Object.entries(ProgressMaps.KEYS)) {
+      SaveStore.bind(key, (...maps) => { const out = {}; maps.forEach((m) => ProgressMaps[field](out, m)); return out; });
+    }
 
     // A tab opened as a standby page shuts every write before any module runs.
     if (TabLock.standby()) TabLock.enterStandby();
@@ -20632,10 +20727,7 @@
         return stale;
       },
 
-      storeTour(key, value) {
-        if (this.staleTab()) return;
-        try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
-      },
+      storeTour(key, value) { return SaveStore.write(key, value); },
 
       _merge(d) {
         d = SaveStore.cloudDoc(d);   // a copy from a newer version of the game is left alone
@@ -20934,21 +21026,13 @@
         }
         return out;
       },
-      load() {
-        try { this.state = this._merged(JSON.parse(localStorage.getItem(this.KEY) || 'null')); } catch (e) {}
-      },
+      load() { this.state = SaveStore.read(this.KEY); },
       // All of these rewards last for the tour. Include wins from another tab
       // without mutating live state when Firestore retries a transaction.
-      snapshot(remote) {
-        let local;
-        if (CloudSave.newGameAt === CloudSave._localNewGame()) {
-          try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
-        }
-        return this._merged(this.state, local, remote);
-      },
+      snapshot(remote) { return SaveStore.read(this.KEY, this.state, remote); },
       save() {
         this.state = this.snapshot();
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       isSpecial(c) { return !!(c && (c.isBonus || c.isFinal)); },
@@ -20970,6 +21054,7 @@
         return null;
       }
     };
+    SaveStore.bind(SpecialStages.KEY, (...s) => SpecialStages._merged(...s));
     SpecialStages.load();
 
     // ---------------------------------------------------------------------------------------
@@ -23155,13 +23240,23 @@
       // Learn by playing: each control is explained once, the first time it is useful in a real chase.
       _hintSeen: null,
       _seen(k) {
-        if (!this._hintSeen) this._hintSeen = readLocalMetadataMap('globerun_hints', null, (k, v) => v === 1 || v === true);
+        if (!this._hintSeen) this._hintSeen = SaveStore.read(this.HINTS);
         return !!this._hintSeen[k];
       },
-      _mark(k) { this._seen(k); this._hintSeen[k] = 1; try { localStorage.setItem('globerun_hints', JSON.stringify(this._hintSeen)); } catch (e) {} },
+      _mark(k) { this._seen(k); this._hintSeen[k] = 1; SaveStore.write(this.HINTS, this._hintSeen); },
       forgetHints() {
         this._hintSeen = {}; this._hintAt = 0;
-        try { localStorage.removeItem('globerun_hints'); } catch (e) {}
+        SaveStore.drop(this.HINTS);
+      },
+      // Join for the hints already shown: shown once anywhere, shown for good.
+      HINTS: 'globerun_hints',
+      _joinHints(...maps) {
+        const out = {};
+        for (const m of maps) {
+          if (!m || typeof m !== 'object' || Array.isArray(m)) continue;
+          for (const [k, v] of Object.entries(m)) if (k && !Object.prototype.hasOwnProperty.call(Object.prototype, k) && (v === 1 || v === true)) out[k] = 1;
+        }
+        return out;
       },
       hints() {
         const c = app.activeCity;
@@ -23242,6 +23337,7 @@
         el.onclick = Gate.onInput(() => el.classList.remove('show'));
       }
     };
+    SaveStore.bind(FirstRun.HINTS, (...m) => FirstRun._joinHints(...m));
 
     // =========================================================================
     // First START of a brand-new player (never trained, nothing won), or the first START after the
@@ -23464,29 +23560,18 @@
         }
         return out;
       },
-      load() {
-        try {
-          const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-          this.state = this._mergeLevels(this.state, v);
-        } catch (e) {}
-      },
+      load() { this.state = SaveStore.read(this.KEY, this.state); },
       // Purchases are permanent within one tour. Read other tabs' upgrades into
       // a copy so a retried cloud transaction cannot change the active mount.
-      snapshot(remote) {
-        let local;
-        if (CloudSave.newGameAt === CloudSave._localNewGame()) {
-          try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
-        }
-        return this._mergeLevels(this.state, local, remote);
-      },
+      snapshot(remote) { return SaveStore.read(this.KEY, this.state, remote); },
       save() {
         this.state = this.snapshot();
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       merge(o) {
         this.state = this.snapshot(o);
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
       },
       // Two devices can each spend the same stars on different parts. Merging keeps the higher
       // level of each and never takes a bought part back. The balance stays at zero until the
@@ -23763,6 +23848,7 @@
         });
       }
     };
+    SaveStore.bind(Parts.KEY, (...s) => Parts._mergeLevels(...s));
     Parts.load();
 
     // ---------------------------------------------------------------------------------------
@@ -24007,10 +24093,24 @@
         }
         return s;
       },
+      // Join for the saved difficulty: the first source that picked a difficulty keeps it, the first
+      // last-clear mark stays, the easiest difficulty of the tour wins, clear counts never go down.
+      _join(...sources) {
+        const s = this._normalized(sources[0]);
+        for (const source of sources.slice(1)) {
+          if (!source || typeof source !== 'object' || Array.isArray(source)) continue;
+          const o = this._normalized(source);
+          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k], o.cleared[k]);
+          if (!s.picked && o.picked) { s.id = o.id; s.picked = true; }
+          if (!s.lastClear && o.lastClear) s.lastClear = o.lastClear;
+          if (o.tourMin !== null && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
+        }
+        return s;
+      },
       load() {
         let had = false;
         try {
-          const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
+          const v = SaveStore.peek(this.KEY);
           if (v && typeof v === 'object' && !Array.isArray(v)) { had = true; this.state = this._normalized(v); }
           // Players already in a tour from before this feature stay on NORMAL without being asked.
           if (!had) {
@@ -24025,31 +24125,21 @@
       // City progress can come from another tab. Keep its difficulty record too,
       // without changing a live race when Firestore retries an upload.
       snapshot(remote) {
-        const s = this._normalized(this.state);
-        let local;
-        try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
-        for (const source of [local, remote]) {
-          if (!source) continue;
-          const o = this._normalized(source);
-          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k], o.cleared[k]);
-          // Only the lifetime clear counts span different tours.
-          if (source === local && CloudSave.newGameAt !== CloudSave._localNewGame()) continue;
-          if (!s.picked && o.picked) { s.id = o.id; s.picked = true; }
-          if (!s.lastClear && o.lastClear) s.lastClear = o.lastClear;
-          if (o.tourMin !== null && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
-        }
-        return s;
+        // Only the lifetime clear counts of a copy from another tour carry over.
+        let local = SaveStore.peek(this.KEY);
+        if (local && typeof local === 'object' && CloudSave.newGameAt !== CloudSave._localNewGame()) local = { cleared: local.cleared };
+        return SaveStore.join(this.KEY, this.state, local, remote);
       },
       save() {
         this.state = this.snapshot();
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       // Cloud merge: clear marks never go down; a tour picked on another device carries its choice over.
       merge(o) {
         if (!o) return;
         this.state = this.snapshot(o);
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
         this.syncUI();
       },
 
@@ -24101,7 +24191,7 @@
       newGame() {
         this.state.cleared = this.snapshot().cleared;
         this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null;
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
         this.syncUI();
       },
       // Line for the ending card.
@@ -24184,6 +24274,7 @@
         m.classList.remove('hidden');
       }
     };
+    SaveStore.bind(GameMode.KEY, (...s) => GameMode._join(...s));
     GameMode.load();
 
     // Generated by tools/story/export_js.py from tools/story/story_lines.py. Do not edit by hand.
@@ -24347,18 +24438,18 @@
 
       // A tab can finish a scene before its storage event reaches the other tabs.
       // Combine seen flags at save time, without mutating live state on a cloud retry.
-      snapshot(remote) {
-        const seen = { ...this.seenMap };
-        let local;
-        // The first read can come before the tab pins its tour ID; that tab is current.
-        if ((CloudSave.newGameAt ?? CloudSave._localNewGame()) === CloudSave._localNewGame()) {
-          try { local = JSON.parse(localStorage.getItem(this.KEY) || '{}'); } catch (e) {}
-        }
-        for (const map of [local, remote]) {
-          for (const [scene, watched] of Object.entries(map || {})) if (watched) seen[scene] = 1;
+      // Join for the watched scenes: a scene watched anywhere stays watched. Only real scenes count.
+      _join(...maps) {
+        const seen = {};
+        for (const map of maps) {
+          if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+          for (const [scene, watched] of Object.entries(map)) {
+            if (watched && Object.prototype.hasOwnProperty.call(this.SCENE_LOOK, scene)) seen[scene] = 1;
+          }
         }
         return seen;
       },
+      snapshot(remote) { return SaveStore.read(this.KEY, this.seenMap, remote); },
       _load() { if (!this.seenMap) this.seenMap = this.snapshot(); },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
       // New game: forget the scenes in memory too, or the next cloud save would send them back.
@@ -24373,12 +24464,12 @@
         // Do not launch the old stage or mark the scene seen.
         this.cancel();
         this.seenMap = {};
-        try { localStorage.removeItem(this.KEY); } catch (e) {}
+        SaveStore.drop(this.KEY);
       },
       _mark(scene) { this.merge({ [scene]: 1 }); CloudSave.markDirty(); },
       merge(o) {
         this.seenMap = this.snapshot(o);
-        CloudSave.storeTour(this.KEY, this.seenMap);
+        SaveStore.write(this.KEY, this.seenMap);
       },
 
       // Plays a scene the first time only, then calls next(). Test and QA runs skip it.
@@ -24470,6 +24561,7 @@
         if (cb) cb();
       }
     };
+    SaveStore.bind(Story.KEY, (...m) => Story._join(...m));
 
     // Chapter checks the opening every frame. Refresh the cache on changes only.
     if (window.addEventListener) window.addEventListener('storage', (e) => {
@@ -28157,24 +28249,28 @@
         if (!this._sameTour()) return false;
         // Re-read on every operation: another tab can append or consume a line
         // before its storage event reaches us.
-        let raw;
-        try { raw = localStorage.getItem(this.KEY); } catch (e) {}
         // Keep the in-memory queue if storage cannot be read, but never reuse
         // an old snapshot after a successful read of malformed saved JSON.
-        if (raw !== undefined) {
-          try { this.queue = JSON.parse(raw || '[]'); } catch (e) { this.queue = []; }
-        }
-        // A bad entry at the head must not block the valid lines behind it.
-        // Canonicalize numeric-string IDs from older/corrupt saves and preserve FIFO.
-        const ids = Array.isArray(this.queue) ? this.queue : [];
-        this.queue = [...new Set(ids
-          .map(n => typeof n === 'string' && /^\d+$/.test(n) ? Number(n) : n)
-          .filter(n => Number.isInteger(n) && Object.prototype.hasOwnProperty.call(this.LINES, n)))];
+        const stored = SaveStore.peek(this.KEY);
+        this.queue = SaveStore.join(this.KEY, stored === undefined ? this.queue : stored);
         return true;
+      },
+      // Join for the radio queue: the stored line IDs in order, once each. A bad entry at the head
+      // must not block the valid lines behind it; numeric-string IDs from older saves are read as numbers.
+      _join(...queues) {
+        const out = [];
+        for (const q of queues) {
+          if (!Array.isArray(q)) continue;
+          for (const raw of q) {
+            const n = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+            if (Number.isInteger(n) && Object.prototype.hasOwnProperty.call(this.LINES, n) && !out.includes(n)) out.push(n);
+          }
+        }
+        return out;
       },
       _save() {
         if (!this._sameTour()) return;
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.queue)); } catch (e) {}
+        SaveStore.write(this.KEY, this.queue);
       },
       reset() {
         TourScope.cancel(this._pending); this._pending = null;
@@ -28240,6 +28336,7 @@
         this._hide = TourScope.later(() => el.classList.remove('on'), 4200 + text.length * (titan ? 60 : 40), 'tour');
       }
     };
+    SaveStore.bind(TourStory.KEY, (...q) => TourStory._join(...q));
     // =====================================================================================
     // CITY EVENTS: one signature event per city, once per chase, around the middle of the clock.
     // Each is built from a few physical effects so it changes how you drive, not just the look:
@@ -28568,44 +28665,19 @@
       KEY: 'globerun_journey_v1', s: null, _dirty: 0,
       _pending: { rams: 0, sec: 0, ride: {} },
       _blank() { return { order: [], mounts: {}, ride: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
-      _stored() {
-        // Tour logs are scoped to the pinned tour, unlike lifetime trophies.
-        if (CloudSave.newGameAt != null && CloudSave.newGameAt !== CloudSave._localNewGame()) return null;
-        try { return JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) { return null; }
+      MAX_COUNT: 1e7,   // rams, wins or seconds: far beyond any tour, far below a corrupted value
+      _stageIds() {
+        const ids = new Set((typeof GLOBE_CITIES !== 'undefined' ? GLOBE_CITIES : []).map(c => c.id));
+        for (const c of [typeof TUTORIAL_CITY !== 'undefined' && TUTORIAL_CITY, typeof RING_CITY !== 'undefined' && RING_CITY,
+          typeof GP_CITY !== 'undefined' && GP_CITY, typeof BONUS_CITY !== 'undefined' && BONUS_CITY,
+          typeof FINAL_CITY !== 'undefined' && FINAL_CITY]) if (c && c.id) ids.add(c.id);
+        return ids;
       },
       // Use the persisted order and last-used mounts first. Keep the existing
       // max-count / closest-win merge policy for independent devices.
       snapshot(remote, includePending = true) {
-        const s = this._blank();
-        // A saved/remote recap can be partial or contain fields from an incompatible
-        // schema. Validate each field at the shared merge boundary, not at each win,
-        // ending or cloud caller. Invalid entries must not erase valid siblings.
-        const map = o => o && typeof o === 'object' && !Array.isArray(o);
-        const idOk = id => typeof id === 'string' && id.length > 0 &&
-          !Object.prototype.hasOwnProperty.call(Object.prototype, id);
-        const countOk = n => Number.isFinite(n) && n >= 0;
-        const include = o => {
-          if (!map(o)) return;
-          if (Array.isArray(o.order)) o.order.forEach(id => {
-            if (idOk(id) && !s.order.includes(id)) s.order.push(id);
-          });
-          for (const k of ['mounts', 'ride', 'losses']) {
-            if (!map(o[k])) continue;
-            for (const [id, n] of Object.entries(o[k])) {
-              if (idOk(id) && countOk(n)) s[k][id] = Math.max(s[k][id] || 0, n);
-            }
-          }
-          if (map(o.rides)) for (const [id, ride] of Object.entries(o.rides)) {
-            if (idOk(id) && idOk(ride) && !s.rides[id]) s.rides[id] = ride;
-          }
-          if (map(o.clutch) && idOk(o.clutch.id) && countOk(o.clutch.left) &&
-              (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { id: o.clutch.id, left: o.clutch.left };
-          if (countOk(o.rams)) s.rams = Math.max(s.rams, o.rams);
-          if (countOk(o.sec)) s.sec = Math.max(s.sec, o.sec);
-        };
-        include(this._stored());
-        include(this.s);
-        include(remote);
+        // Tour logs are scoped to the pinned tour, unlike lifetime trophies.
+        const s = SaveStore.join(this.KEY, SaveStore.local(this.KEY), this.s, remote);
         if (includePending) {
           // Add unpersisted local activity after merging all saved totals,
           // so a larger remote snapshot cannot swallow the pending delta.
@@ -28615,11 +28687,47 @@
         }
         return s;
       },
+      // Join for the tour log: first-seen order, the larger count, a city's first recorded ride and
+      // the closest win. Each field is checked on its own, so a bad one cannot erase a valid sibling.
+      _join(...sources) {
+        const s = this._blank();
+        // A saved/remote recap can be partial or contain fields from an incompatible
+        // schema. Validate each field at the shared merge boundary, not at each win,
+        // ending or cloud caller. Invalid entries must not erase valid siblings.
+        const map = o => o && typeof o === 'object' && !Array.isArray(o);
+        // Only real stages and rides can be named, and counts stay within what a tour can reach.
+        const stages = this._stageIds();
+        const own = (o, id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(o, id);
+        const cityOk = id => typeof id === 'string' && stages.has(id);
+        const mountOk = id => typeof MOUNTS !== 'undefined' && own(MOUNTS, id);
+        const countOk = n => Number.isFinite(n) && n >= 0 && n <= this.MAX_COUNT;
+        const include = o => {
+          if (!map(o)) return;
+          if (Array.isArray(o.order)) o.order.forEach(id => {
+            if (cityOk(id) && !s.order.includes(id)) s.order.push(id);
+          });
+          for (const [k, idOk] of [['mounts', mountOk], ['ride', mountOk], ['losses', cityOk]]) {
+            if (!map(o[k])) continue;
+            for (const [id, n] of Object.entries(o[k])) {
+              if (idOk(id) && countOk(n)) s[k][id] = Math.max(s[k][id] || 0, n);
+            }
+          }
+          if (map(o.rides)) for (const [id, ride] of Object.entries(o.rides)) {
+            if (cityOk(id) && mountOk(ride) && !s.rides[id]) s.rides[id] = ride;
+          }
+          if (map(o.clutch) && cityOk(o.clutch.id) && countOk(o.clutch.left) &&
+              (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { id: o.clutch.id, left: o.clutch.left };
+          if (countOk(o.rams)) s.rams = Math.max(s.rams, o.rams);
+          if (countOk(o.sec)) s.sec = Math.max(s.sec, o.sec);
+        };
+        sources.forEach(include);
+        return s;
+      },
       // The recap and cloud upload read an independent copy. Avoid storage
       // reads on the per-frame clock and ram paths.
       load() { return this.snapshot(); },
       save(quiet, s = this.snapshot()) {
-        this.s = s; CloudSave.storeTour(this.KEY, s); this._dirty = 0;
+        this.s = s; SaveStore.write(this.KEY, s); this._dirty = 0;
         this._pending = { rams: 0, sec: 0, ride: {} };
         if (!quiet) CloudSave.markDirty();
       },
@@ -28679,6 +28787,7 @@
         return GLOBE_CITIES.find((c) => c.id === best) || (typeof FINAL_CITY !== 'undefined' && FINAL_CITY.id === best ? FINAL_CITY : null) || (typeof BONUS_CITY !== 'undefined' && BONUS_CITY.id === best ? BONUS_CITY : null);
       }
     };
+    SaveStore.bind(Journey.KEY, (...m) => Journey._join(...m));
 
     const Chapter = {
       shell: null, _f: 0, cover: 0, melt: null, _snap: true,
@@ -29686,11 +29795,27 @@
       KEY: 'globerun_pace_v1', MAX: 140,
       book: null, curve: null, ref: null, nextT: 0, _shown: '',
 
+      // Join for the pace book: one curve per stage, valid curves only; of two, the newer PB.
+      _valid(e) { return !!e && typeof e === 'object' && Array.isArray(e.hp) && e.hp.length >= 3 && e.hp.every(n => Number.isFinite(n) && n >= 0 && n <= 1000); },
+      _join(...books) {
+        const out = {};
+        // a time stamp from this century or none (a corrupted far-future one must not win for good)
+        const stamp = e => (Number.isFinite(e.at) && e.at >= 0 && e.at < 4e12 ? e.at : null);
+        const at = e => stamp(e) ?? 0;
+        for (const b of books) {
+          if (!b || typeof b !== 'object' || Array.isArray(b)) continue;
+          for (const [k, e] of Object.entries(b)) {
+            if (!k || Object.prototype.hasOwnProperty.call(Object.prototype, k) || !this._valid(e)) continue;
+            const cur = out[k];
+            if (!cur || at(e) > at(cur) || (at(e) === at(cur) && JSON.stringify(e.hp) < JSON.stringify(cur.hp))) out[k] = stamp(e) !== null ? { hp: e.hp.slice(), at: e.at } : { hp: e.hp.slice() };
+          }
+        }
+        return out;
+      },
       _load() {
         // Another tab can set a PB since this tab last read its pace book.
         // Refresh before both choosing the reference and adding a new curve.
-        this.book = readLocalMetadataMap(this.KEY, this.book, (k, e) => e && Array.isArray(e.hp) &&
-          e.hp.length >= 3 && e.hp.every(n => Number.isFinite(n) && n >= 0 && n <= 1000));
+        this.book = SaveStore.read(this.KEY, this.book);
       },
       _save() {
         const keys = Object.keys(this.book);
@@ -29699,7 +29824,7 @@
           keys.sort((a, b) => at(a) - at(b));
           keys.slice(0, keys.length - this.MAX).forEach((k) => delete this.book[k]);
         }
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.book)); } catch (e) {}
+        SaveStore.write(this.KEY, this.book);
       },
       // Called when a chase starts.
       start() {
@@ -29750,6 +29875,7 @@
       },
       stop() { this.curve = null; this._set(''); }
     };
+    SaveStore.bind(PaceBook.KEY, (...m) => PaceBook._join(...m));
 
     // ---- Trophies ------------------------------------------------------------------------
     // A fixed list, like a console game's. Kept for good (a new tour does not take them away)
@@ -29776,18 +29902,26 @@
         { id: 'garage', icon: '🔧', ko: '풀 튜닝', en: 'Fully Tuned', dko: '엔진, 장갑, 램을 모두 끝까지 강화해요', den: 'Max out engine, armor and ram' }
       ],
 
-      snapshot() {
-        const got = { ...this.got };
-        try {
-          const local = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {};
-          this.LIST.forEach((t) => { if (local[t.id] && !got[t.id]) got[t.id] = local[t.id]; });
-        } catch (e) {}
-        return got;
+      // Join for earned trophies: a trophy earned anywhere stays earned, with its earliest time.
+      // Only listed trophies count, and only with a time (or the legacy true).
+      _join(...maps) {
+        const out = {};
+        const ok = v => v === true || (Number.isFinite(v) && v > 0);
+        for (const m of maps) {
+          if (!m || typeof m !== 'object' || Array.isArray(m)) continue;
+          for (const t of this.LIST) {
+            if (!Object.prototype.hasOwnProperty.call(m, t.id) || !ok(m[t.id])) continue;
+            const v = m[t.id], cur = out[t.id];
+            if (cur === undefined || (v !== true && (cur === true || v < cur))) out[t.id] = v;
+          }
+        }
+        return out;
       },
+      snapshot() { return SaveStore.read(this.KEY, this.got); },
       load() { this.got = this.snapshot(); },
       _save() {
         this.load();
-        try { localStorage.setItem(this.KEY, JSON.stringify(this.got)); } catch (e) {}
+        SaveStore.write(this.KEY, this.got);
       },
       has(id) { this.load(); return !!this.got[id]; },
       count() { this.load(); return this.LIST.filter((t) => this.got[t.id]).length; },
@@ -29796,9 +29930,9 @@
         if (this._include(other)) this._save();
       },
       _include(other) {
-        if (!other || typeof other !== 'object') return false;
-        let changed = false;
-        Object.keys(other).forEach((k) => { if (other[k] && !this.got[k] && this.LIST.some((t) => t.id === k)) { this.got[k] = other[k]; changed = true; } });
+        const next = SaveStore.join(this.KEY, this.got, other);
+        const changed = JSON.stringify(next) !== JSON.stringify(SaveStore.join(this.KEY, this.got));
+        this.got = next;
         return changed;
       },
 
@@ -29865,6 +29999,7 @@
       },
       onCombo(count) { if (count >= 5) this.award('combo5'); }
     };
+    SaveStore.bind(Trophies.KEY, (...m) => Trophies._join(...m));
 
     // ---- Passport ------------------------------------------------------------------------
     const Passport = {
@@ -30245,28 +30380,14 @@
     // A damaged optional field cannot discard healthy sibling maps or become a win,
     // a personal best, or a spendable star through JavaScript coercion.
     function mergeProgressMaps(records, cleared, stars, incoming) {
-      const entries = map => map && typeof map === 'object' && !Array.isArray(map)
-        ? Object.entries(map).filter(([key]) => key && !Object.prototype.hasOwnProperty.call(Object.prototype, key))
-        : [];
-      for (const [key, time] of entries(incoming.records)) {
-        const mine = records[key];
-        if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) records[key] = time;
-      }
-      for (const [id, won] of entries(incoming.cleared)) {
-        if (won === true) cleared[id] = true;
-      }
-      for (const [id, n] of entries(incoming.stars)) {
-        // A city awards at most three stars; New Tour+ carries the full ledger.
-        if (Number.isSafeInteger(n) && n >= 0 && (id === 'carry-tour' || n <= 3) && (!Object.prototype.hasOwnProperty.call(stars, id) || n > stars[id])) stars[id] = n;
-      }
+      ProgressMaps.records(records, incoming.records);
+      ProgressMaps.cleared(cleared, incoming.cleared);
+      ProgressMaps.stars(stars, incoming.stars);
     }
 
     function readStoredProgress() {
-      const read = key => {
-        try { return JSON.parse(localStorage.getItem(key) || '{}'); }
-        catch (e) { return {}; }
-      };
-      return { records: read('globerun_boss_records_v7'), cleared: read('globerun_cleared_v7'), stars: read('globerun_stars_v1') };
+      const K = ProgressMaps.KEYS;
+      return { records: SaveStore.peek(K.records), cleared: SaveStore.peek(K.cleared), stars: SaveStore.peek(K.stars) };
     }
 
     // Local saves merge into the game. Cloud transactions pass copies so retries
@@ -30295,12 +30416,12 @@
       try {
         if (!app.cityStars) app.cityStars = {};
         mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
-        localStorage.setItem('globerun_boss_records_v7', JSON.stringify(app.records));
+        SaveStore.write(ProgressMaps.KEYS.records, app.records);
         // A tab still racing the previous tour must not repopulate the new tab's city cache.
         if (CloudSave.staleTab()) return;
-        localStorage.setItem('globerun_cleared_v7', JSON.stringify(app.clearedRegions));
-        localStorage.setItem('globerun_stars_v1', JSON.stringify(app.cityStars || {}));
-        if (app.lockedNextCityId) localStorage.setItem('globerun_locked_next_v8', app.lockedNextCityId);
+        SaveStore.write(ProgressMaps.KEYS.cleared, app.clearedRegions);
+        SaveStore.write(ProgressMaps.KEYS.stars, app.cityStars || {});
+        if (app.lockedNextCityId) SaveStore.write('globerun_locked_next_v8', app.lockedNextCityId);
       } catch (e) {}
     }
 
@@ -30390,7 +30511,7 @@
       const now = remoteTourId ?? Math.max(Date.now(), Number(currentTourId()) + 1, CloudSave._localNewGame() + 1);
       try {
         localStorage.setItem('globerun_newgame_at', String(now));
-        ['globerun_cleared_v7', 'globerun_stars_v1', 'globerun_locked_next_v8', SpecialStages.KEY, Parts.KEY, Story.KEY, 'globerun_garage_hint'].forEach((k) => localStorage.removeItem(k));
+        SaveStore.newTourKeys().forEach((k) => localStorage.removeItem(k));
         const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
         localStorage.setItem('globerun_clears', String(n));
       } catch (e) {}

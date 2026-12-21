@@ -60,10 +60,24 @@
         }
         return s;
       },
+      // Join for the saved difficulty: the first source that picked a difficulty keeps it, the first
+      // last-clear mark stays, the easiest difficulty of the tour wins, clear counts never go down.
+      _join(...sources) {
+        const s = this._normalized(sources[0]);
+        for (const source of sources.slice(1)) {
+          if (!source || typeof source !== 'object' || Array.isArray(source)) continue;
+          const o = this._normalized(source);
+          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k], o.cleared[k]);
+          if (!s.picked && o.picked) { s.id = o.id; s.picked = true; }
+          if (!s.lastClear && o.lastClear) s.lastClear = o.lastClear;
+          if (o.tourMin !== null && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
+        }
+        return s;
+      },
       load() {
         let had = false;
         try {
-          const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
+          const v = SaveStore.peek(this.KEY);
           if (v && typeof v === 'object' && !Array.isArray(v)) { had = true; this.state = this._normalized(v); }
           // Players already in a tour from before this feature stay on NORMAL without being asked.
           if (!had) {
@@ -78,31 +92,21 @@
       // City progress can come from another tab. Keep its difficulty record too,
       // without changing a live race when Firestore retries an upload.
       snapshot(remote) {
-        const s = this._normalized(this.state);
-        let local;
-        try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
-        for (const source of [local, remote]) {
-          if (!source) continue;
-          const o = this._normalized(source);
-          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k], o.cleared[k]);
-          // Only the lifetime clear counts span different tours.
-          if (source === local && CloudSave.newGameAt !== CloudSave._localNewGame()) continue;
-          if (!s.picked && o.picked) { s.id = o.id; s.picked = true; }
-          if (!s.lastClear && o.lastClear) s.lastClear = o.lastClear;
-          if (o.tourMin !== null && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
-        }
-        return s;
+        // Only the lifetime clear counts of a copy from another tour carry over.
+        let local = SaveStore.peek(this.KEY);
+        if (local && typeof local === 'object' && CloudSave.newGameAt !== CloudSave._localNewGame()) local = { cleared: local.cleared };
+        return SaveStore.join(this.KEY, this.state, local, remote);
       },
       save() {
         this.state = this.snapshot();
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       // Cloud merge: clear marks never go down; a tour picked on another device carries its choice over.
       merge(o) {
         if (!o) return;
         this.state = this.snapshot(o);
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
         this.syncUI();
       },
 
@@ -154,7 +158,7 @@
       newGame() {
         this.state.cleared = this.snapshot().cleared;
         this.state.lastClear = null; this.state.picked = false; this.state.tourMin = null;
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
         this.syncUI();
       },
       // Line for the ending card.
@@ -237,5 +241,6 @@
         m.classList.remove('hidden');
       }
     };
+    SaveStore.bind(GameMode.KEY, (...s) => GameMode._join(...s));
     GameMode.load();
 

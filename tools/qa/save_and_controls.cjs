@@ -23,7 +23,7 @@ function device(store, local = new Map()) {
     document: { getElementById: () => null },
     Trophies: {load: noop, merge: noop, got: {}}, TourStory: {reset: noop}, WinClips: {clear: noop},
     syncWorldTourProgressUI: noop, renderCityChips: noop, refreshLobbyBestLabel: noop,
-    GLOBE_CITIES: Array.from({length: 15}, (_, i) => ({id: 'city-' + i, boss: {}})), BONUS_CITY: {id: 'escape-city'}, FINAL_CITY: {id: 'final-city', isFinal: true}, MOUNTS: {car: {radius: 1.25}},
+    GLOBE_CITIES: Array.from({length: 15}, (_, i) => ({id: 'city-' + i, boss: {}})), BONUS_CITY: {id: 'escape-city'}, FINAL_CITY: {id: 'final-city', isFinal: true}, MOUNTS: {car: {radius: 1.25}, bike: {radius: 1.0}, hippo: {radius: 1.4}, dino: {radius: 1.5}},   // the game's four rides (the tour log only names real ones)
     BonusRunner: {active:null, abort:noop}, // no live bonus scene in this isolated save/menu device
     RenderFX: {liveScene: () => ({})}, PhysicsArena: {vx: 0, vz: 0}, MountSkills: {}, lastFrameMs: 0,
     openOptionsModal() { context.app.paused = true; },
@@ -1489,14 +1489,15 @@ test('late cloud read cannot reset a newer local tour or discard its unsynced wi
 
 test('adopting a cloud tour still persists its new state for the next tab', async () => {
   const store = {}, local = new Map(), a = device(store), b = device(store, local);
-  a.run('resetProgressForNewGame(); SpecialStages.grant("hearts", 1); Story._mark("opening"); Journey.lost("seoul")');
+  // a real stage id: the tour log only keeps stages the game has
+  a.run('resetProgressForNewGame(); SpecialStages.grant("hearts", 1); Story._mark("opening"); Journey.lost(GLOBE_CITIES[0].id)');
   await a.login();
   await b.login();
   assert.equal(b.cloud.synced(), true);
   assert.equal(b.cloud.newGameAt, a.cloud.newGameAt);
   assert.equal(b.run('JSON.parse(localStorage.getItem(SpecialStages.KEY)).perks.hearts'), 1);
   assert.equal(b.run('JSON.parse(localStorage.getItem(Story.KEY)).opening'), 1);
-  assert.equal(b.run('JSON.parse(localStorage.getItem(Journey.KEY)).losses.seoul'), 1);
+  assert.equal(b.run('JSON.parse(localStorage.getItem(Journey.KEY)).losses[GLOBE_CITIES[0].id]'), 1);
   const reopened = device(store, local);
   assert.equal(reopened.cloud.newGameAt, a.cloud.newGameAt);
   assert.equal(reopened.run('Story.seen("opening")'), true);
@@ -3887,7 +3888,9 @@ for (const [name, key, current, previous, tour, expected, repair] of [
   ['valid newer local map', 'globerun_cleared_v7', '{"tokyo":true}', '{"seoul":true}', '5', '{"tokyo":true}', false],
   ['plain language setting', 'globerun_lang_v6', 'en', 'ko', '5', 'en', false],
   ['plain number setting', 'globerun_tourplus', '3', '2', '5', '3', false],
-  ['invalid backup supplies no type evidence', 'globerun_cleared_v7', '', '{bad', '5', '', false],
+  // The save schema declares cleared_v7 as JSON, so an empty value is damage even when the backup is
+  // unusable too: it goes, as a broken value with no backup does (it reads as no cities either way).
+  ['declared JSON key with an unusable backup', 'globerun_cleared_v7', '', '{bad', '5', undefined, true],
 ]) {
   test('SaveStore structured backup recovery: ' + name, () => {
     const entries = [['globerun_save_v','1'], ['globerun_newgame_at',tour],

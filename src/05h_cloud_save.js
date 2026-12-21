@@ -9,30 +9,6 @@
     // Setup steps: docs/FIREBASE_SETUP.md
     // =========================================================================
 
-    // Optional local metadata is a keyed object, never a scalar or array.
-    // On an unreadable/wrong-shaped value keep the last valid cache. A missing key
-    // is an intentional empty map; each owner supplies its entry schema.
-    function readLocalMetadataMap(key, previous, validEntry) {
-      let map = previous || {};
-      try {
-        const raw = localStorage.getItem(key);
-        if (raw == null) map = {};
-        else {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) map = parsed;
-        }
-      } catch (e) {}
-      // A corrupt individual replacement may be recovered from the last
-      // valid value, but absent keys stay absent (e.g. evicted PB entries).
-      const entries = [];
-      for (const [k, v] of Object.entries(map)) {
-        if (validEntry(k, v)) entries.push([k, v]);
-        else if (previous && Object.prototype.hasOwnProperty.call(previous, k) &&
-                 validEntry(k, previous[k])) entries.push([k, previous[k]]);
-      }
-      return Object.fromEntries(entries);
-    }
-
     // -------------------------------------------------------------------------
     // One playing tab per device. The tab opened last owns the save. An older
     // tab does not keep running the game in the background: it reloads itself
@@ -434,6 +410,95 @@
       CLOUD_MIGRATIONS: {},
       readOnly: false, stored: null, repaired: [], _told: false,
 
+      // Every key the game stores, declared once. Nothing else in the game names a storage key that
+      // is not here (a guard test checks it).
+      //   scope  tour: belongs to one tour; read only while this tab's tour is current and written
+      //                only by a tab that is not stale. life: kept across tours. device: settings and
+      //                one-time flags of this device.
+      //   kind   json: a structured value read and written through SaveStore with the owner's join.
+      //          text: a plain string or number the owner reads and writes itself.
+      //   newTour remove: resetProgressForNewGame removes it; otherwise its owner resets it (or it stays).
+      //   merge  union: its join keeps everything valid from every source, in any order (a win, a
+      //          purchase, a trophy is never lost to another tab or device). Other json keys keep
+      //          an order or a first choice (the tour log's city order, the difficulty picked first).
+      SCHEMA: {
+        globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union' },
+        globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union' },
+        globerun_special_v1:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'SpecialStages', merge: 'union' },
+        globerun_parts_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Parts', merge: 'union' },
+        globerun_story_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Story', merge: 'union' },
+        globerun_journey_v1:       { scope: 'tour', kind: 'json', owner: 'Journey' },
+        globerun_tourstory_v1:     { scope: 'tour', kind: 'json', owner: 'TourStory' },
+        // The difficulty of the tour; its lifetime clear counts are carried across tours by GameMode.
+        globerun_mode_v1:          { scope: 'tour', kind: 'json', owner: 'GameMode' },
+        globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove' },
+        globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
+        globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union' },
+        globerun_trophies_v1:      { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union' },
+        globerun_pace_v1:          { scope: 'life', kind: 'json', owner: 'PaceBook', merge: 'union' },
+        globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union' },
+        globerun_newgame_at:       { scope: 'life', kind: 'text' },
+        globerun_clears:           { scope: 'life', kind: 'text' },
+        globerun_tourplus:         { scope: 'life', kind: 'text' },
+        globerun_training_best:    { scope: 'life', kind: 'text' },
+        globerun_training_v1:      { scope: 'life', kind: 'text' },
+        globerun_coach_v1:         { scope: 'life', kind: 'text' },
+        globerun_first_guide_v1:   { scope: 'life', kind: 'text' },
+        globerun_chase_brief_v1:   { scope: 'life', kind: 'text' },
+        globerun_lang_v6:          { scope: 'device', kind: 'text' },
+        globerun_gfx_tier:         { scope: 'device', kind: 'text' },
+        globerun_comfort_v1:       { scope: 'device', kind: 'text' },
+        globerun_autofly:          { scope: 'device', kind: 'text' },
+        globerun_autogas:          { scope: 'device', kind: 'text' },
+        // SaveStore's and TabLock's own records
+        globerun_save_v:           { scope: 'device', kind: 'text' },
+        globerun_save_backup:      { scope: 'device', kind: 'text' },
+        globerun_tab_owner:        { scope: 'device', kind: 'text' }
+      },
+      _joins: {},
+      // The owner of a json key gives its join: it takes any number of sources (its live state, the
+      // stored copy, a cloud copy), any of which may be missing or malformed, and returns one valid
+      // value. It never throws, drops what it cannot use without losing valid siblings, and joining
+      // its own result again changes nothing. Laws checked for every key by save_and_controls.cjs.
+      bind(key, join) {
+        const d = this.SCHEMA[key];
+        if (!d || d.kind !== 'json') throw new Error('SaveStore.bind: ' + key + ' is not a declared json key');
+        this._joins[key] = join;
+        return join;
+      },
+      join(key, ...sources) { return this._joins[key](...sources); },
+      // This tab's tour is still the stored one (before the tour is pinned, it is by definition).
+      _onTour() {
+        if (typeof CloudSave === 'undefined') return true;
+        const local = CloudSave._localNewGame();
+        return (CloudSave.newGameAt ?? local) === local;
+      },
+      // The stored value, parsed, whatever tour it belongs to: null if missing or not JSON, undefined
+      // if storage could not be read at all (an owner may then keep what it has in memory).
+      peek(key) {
+        let raw;
+        try { raw = localStorage.getItem(key); } catch (e) { return undefined; }
+        try { return raw == null ? null : JSON.parse(raw); } catch (e) { return null; }
+      },
+      // The stored value as this tab may use it: a tour key from another tour reads as missing.
+      local(key) {
+        const d = this.SCHEMA[key];
+        if (d && d.scope === 'tour' && !this._onTour()) return null;
+        return this.peek(key);
+      },
+      // Join the stored value with the given sources: the owner's state, a cloud copy.
+      read(key, ...sources) { return this.join(key, ...sources, this.local(key)); },
+      // Write an owner's value. A tab left on an old tour never writes that tour's keys.
+      write(key, value) {
+        const d = this.SCHEMA[key];
+        if (!d) throw new Error('SaveStore.write: undeclared key ' + key);
+        if (d.scope === 'tour' && typeof CloudSave !== 'undefined' && CloudSave.staleTab()) return false;
+        try { localStorage.setItem(key, d.kind === 'json' ? JSON.stringify(value) : String(value)); return true; } catch (e) { return false; }
+      },
+      drop(key) { try { localStorage.removeItem(key); } catch (e) {} },
+      // The keys New Game removes.
+      newTourKeys() { return Object.keys(this.SCHEMA).filter((k) => this.SCHEMA[k].newTour === 'remove'); },
+
       _io() {
         const ls = localStorage;
         return { get: (k) => ls.getItem(k), set: (k, v) => ls.setItem(k, v), remove: (k) => ls.removeItem(k) };
@@ -447,10 +512,12 @@
         }
         return out.sort();
       },
-      broken(v, previous) {
+      broken(v, previous, key) {
         if (typeof v !== 'string') return false;
         const t = v.trim();
-        if (t[0] !== '{' && t[0] !== '[') {
+        // A declared json key must hold JSON, whatever is left of it.
+        const declared = key && this.SCHEMA[key] && this.SCHEMA[key].kind === 'json';
+        if (!declared && t[0] !== '{' && t[0] !== '[') {
           // A damaged structured value may have lost even its opening brace.
           // A valid structured backup establishes the expected format, unlike
           // plain string preferences. It does not authorize cross-tour recovery.
@@ -478,8 +545,8 @@
           const b = this._backup(), sameTour = !!b && b.data[this.TOUR] === (io.get(this.TOUR) ?? undefined);
           keys.forEach((k) => {
             const previous = b && b.data[k];
-            if (!this.broken(io.get(k), previous)) return;
-            const good = sameTour && typeof previous === 'string' && !this.broken(previous) ? previous : null;
+            if (!this.broken(io.get(k), previous, k)) return;
+            const good = sameTour && typeof previous === 'string' && !this.broken(previous, undefined, k) ? previous : null;
             if (good !== null) io.set(k, good); else io.remove(k);
             this.repaired.push(k);
           });
@@ -519,6 +586,34 @@
         } catch (e) {}
       }
     };
+
+    // Core progress (best times, cities won, stars): each map folds valid entries of a source into a target: the fastest time, a win, the most stars.
+    const ProgressMaps = {
+      KEYS: { records: 'globerun_boss_records_v7', cleared: 'globerun_cleared_v7', stars: 'globerun_stars_v1' },
+      _entries(map) {
+        return map && typeof map === 'object' && !Array.isArray(map)
+          ? Object.entries(map).filter(([key]) => key && !Object.prototype.hasOwnProperty.call(Object.prototype, key))
+          : [];
+      },
+      records(target, src) {
+        for (const [key, time] of this._entries(src)) {
+          const mine = target[key];
+          if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) target[key] = time;
+        }
+      },
+      cleared(target, src) {
+        for (const [id, won] of this._entries(src)) if (won === true) target[id] = true;
+      },
+      stars(target, src) {
+        // A city awards at most three stars; New Tour+ carries the full ledger.
+        for (const [id, n] of this._entries(src)) {
+          if (Number.isSafeInteger(n) && n >= 0 && (id === 'carry-tour' || n <= 3) && (!Object.prototype.hasOwnProperty.call(target, id) || n > target[id])) target[id] = n;
+        }
+      }
+    };
+    for (const [field, key] of Object.entries(ProgressMaps.KEYS)) {
+      SaveStore.bind(key, (...maps) => { const out = {}; maps.forEach((m) => ProgressMaps[field](out, m)); return out; });
+    }
 
     // A tab opened as a standby page shuts every write before any module runs.
     if (TabLock.standby()) TabLock.enterStandby();
@@ -657,10 +752,7 @@
         return stale;
       },
 
-      storeTour(key, value) {
-        if (this.staleTab()) return;
-        try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
-      },
+      storeTour(key, value) { return SaveStore.write(key, value); },
 
       _merge(d) {
         d = SaveStore.cloudDoc(d);   // a copy from a newer version of the game is left alone

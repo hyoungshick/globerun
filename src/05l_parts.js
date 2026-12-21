@@ -78,29 +78,18 @@
         }
         return out;
       },
-      load() {
-        try {
-          const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-          this.state = this._mergeLevels(this.state, v);
-        } catch (e) {}
-      },
+      load() { this.state = SaveStore.read(this.KEY, this.state); },
       // Purchases are permanent within one tour. Read other tabs' upgrades into
       // a copy so a retried cloud transaction cannot change the active mount.
-      snapshot(remote) {
-        let local;
-        if (CloudSave.newGameAt === CloudSave._localNewGame()) {
-          try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
-        }
-        return this._mergeLevels(this.state, local, remote);
-      },
+      snapshot(remote) { return SaveStore.read(this.KEY, this.state, remote); },
       save() {
         this.state = this.snapshot();
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       merge(o) {
         this.state = this.snapshot(o);
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
       },
       // Two devices can each spend the same stars on different parts. Merging keeps the higher
       // level of each and never takes a bought part back. The balance stays at zero until the
@@ -377,6 +366,7 @@
         });
       }
     };
+    SaveStore.bind(Parts.KEY, (...s) => Parts._mergeLevels(...s));
     Parts.load();
 
     // ---------------------------------------------------------------------------------------

@@ -64,13 +64,23 @@
       // Learn by playing: each control is explained once, the first time it is useful in a real chase.
       _hintSeen: null,
       _seen(k) {
-        if (!this._hintSeen) this._hintSeen = readLocalMetadataMap('globerun_hints', null, (k, v) => v === 1 || v === true);
+        if (!this._hintSeen) this._hintSeen = SaveStore.read(this.HINTS);
         return !!this._hintSeen[k];
       },
-      _mark(k) { this._seen(k); this._hintSeen[k] = 1; try { localStorage.setItem('globerun_hints', JSON.stringify(this._hintSeen)); } catch (e) {} },
+      _mark(k) { this._seen(k); this._hintSeen[k] = 1; SaveStore.write(this.HINTS, this._hintSeen); },
       forgetHints() {
         this._hintSeen = {}; this._hintAt = 0;
-        try { localStorage.removeItem('globerun_hints'); } catch (e) {}
+        SaveStore.drop(this.HINTS);
+      },
+      // Join for the hints already shown: shown once anywhere, shown for good.
+      HINTS: 'globerun_hints',
+      _joinHints(...maps) {
+        const out = {};
+        for (const m of maps) {
+          if (!m || typeof m !== 'object' || Array.isArray(m)) continue;
+          for (const [k, v] of Object.entries(m)) if (k && !Object.prototype.hasOwnProperty.call(Object.prototype, k) && (v === 1 || v === true)) out[k] = 1;
+        }
+        return out;
       },
       hints() {
         const c = app.activeCity;
@@ -151,6 +161,7 @@
         el.onclick = Gate.onInput(() => el.classList.remove('show'));
       }
     };
+    SaveStore.bind(FirstRun.HINTS, (...m) => FirstRun._joinHints(...m));
 
     // =========================================================================
     // First START of a brand-new player (never trained, nothing won), or the first START after the

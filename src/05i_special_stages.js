@@ -62,21 +62,13 @@
         }
         return out;
       },
-      load() {
-        try { this.state = this._merged(JSON.parse(localStorage.getItem(this.KEY) || 'null')); } catch (e) {}
-      },
+      load() { this.state = SaveStore.read(this.KEY); },
       // All of these rewards last for the tour. Include wins from another tab
       // without mutating live state when Firestore retries a transaction.
-      snapshot(remote) {
-        let local;
-        if (CloudSave.newGameAt === CloudSave._localNewGame()) {
-          try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
-        }
-        return this._merged(this.state, local, remote);
-      },
+      snapshot(remote) { return SaveStore.read(this.KEY, this.state, remote); },
       save() {
         this.state = this.snapshot();
-        CloudSave.storeTour(this.KEY, this.state);
+        SaveStore.write(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
       },
       isSpecial(c) { return !!(c && (c.isBonus || c.isFinal)); },
@@ -98,6 +90,7 @@
         return null;
       }
     };
+    SaveStore.bind(SpecialStages.KEY, (...s) => SpecialStages._merged(...s));
     SpecialStages.load();
 
     // ---------------------------------------------------------------------------------------

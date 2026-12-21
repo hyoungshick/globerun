@@ -22,18 +22,18 @@
 
       // A tab can finish a scene before its storage event reaches the other tabs.
       // Combine seen flags at save time, without mutating live state on a cloud retry.
-      snapshot(remote) {
-        const seen = { ...this.seenMap };
-        let local;
-        // The first read can come before the tab pins its tour ID; that tab is current.
-        if ((CloudSave.newGameAt ?? CloudSave._localNewGame()) === CloudSave._localNewGame()) {
-          try { local = JSON.parse(localStorage.getItem(this.KEY) || '{}'); } catch (e) {}
-        }
-        for (const map of [local, remote]) {
-          for (const [scene, watched] of Object.entries(map || {})) if (watched) seen[scene] = 1;
+      // Join for the watched scenes: a scene watched anywhere stays watched. Only real scenes count.
+      _join(...maps) {
+        const seen = {};
+        for (const map of maps) {
+          if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+          for (const [scene, watched] of Object.entries(map)) {
+            if (watched && Object.prototype.hasOwnProperty.call(this.SCENE_LOOK, scene)) seen[scene] = 1;
+          }
         }
         return seen;
       },
+      snapshot(remote) { return SaveStore.read(this.KEY, this.seenMap, remote); },
       _load() { if (!this.seenMap) this.seenMap = this.snapshot(); },
       seen(scene) { this._load(); return !!this.seenMap[scene]; },
       // New game: forget the scenes in memory too, or the next cloud save would send them back.
@@ -48,12 +48,12 @@
         // Do not launch the old stage or mark the scene seen.
         this.cancel();
         this.seenMap = {};
-        try { localStorage.removeItem(this.KEY); } catch (e) {}
+        SaveStore.drop(this.KEY);
       },
       _mark(scene) { this.merge({ [scene]: 1 }); CloudSave.markDirty(); },
       merge(o) {
         this.seenMap = this.snapshot(o);
-        CloudSave.storeTour(this.KEY, this.seenMap);
+        SaveStore.write(this.KEY, this.seenMap);
       },
 
       // Plays a scene the first time only, then calls next(). Test and QA runs skip it.
@@ -145,6 +145,7 @@
         if (cb) cb();
       }
     };
+    SaveStore.bind(Story.KEY, (...m) => Story._join(...m));
 
     // Chapter checks the opening every frame. Refresh the cache on changes only.
     if (window.addEventListener) window.addEventListener('storage', (e) => {
