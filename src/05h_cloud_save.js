@@ -556,31 +556,49 @@
         this._ui();
       },
 
+      _authAction: null, _outArmed: null,
+      // Authentication is session-owned, just like its save transactions.
+      // Serialize actions within one session, and never let an old action's
+      // result or cleanup affect a newer session.
+      async _authOnce(fn) {
+        if (this._authAction?.session === this.session) return;
+        const action = { session: this.session };
+        this._authAction = action;
+        const task = TourScope.task('page', () => this.session === action.session && this._authAction === action);
+        try { if (task.valid()) return await task.until(fn(task.valid)); }
+        catch (e) { if (!TourScope.ended(e)) throw e; }
+        finally { if (this._authAction === action) this._authAction = null; }
+      },
+
       async signIn() {
         if (!this.ready) { if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았어요.'); return; }
-        const { authM, auth } = this.fb;
-        const provider = new authM.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
-        try {
-          await authM.signInWithPopup(auth, provider);
-        } catch (e) {
-          const code = (e && e.code) || '';
-          if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/cancelled-popup-request') {
-            try { await authM.signInWithRedirect(auth, provider); } catch (e2) { this._fail(e2); }
-          } else if (code !== 'auth/popup-closed-by-user') this._fail(e);
-        }
+        return this._authOnce(async current => {
+          const { authM, auth } = this.fb;
+          const provider = new authM.GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: 'select_account' });
+          try {
+            await authM.signInWithPopup(auth, provider);
+          } catch (e) {
+            if (!current()) return;
+            const code = (e && e.code) || '';
+            if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+              try { await authM.signInWithRedirect(auth, provider); } catch (e2) { if (current()) this._fail(e2); }
+            } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') this._fail(e);
+          }
+        });
       },
 
       async signOut() {
         if (!this.ready) return;
-        const session = this.session;
-        const saved = await this.flush();
-        if (this.session !== session) return;
-        if (!saved || !this.synced()) {
-          this._toast(app.lang === 'en' ? 'Not signed out. Progress is saved on this device. Reconnect and try again.' : '기기에만 저장되어 로그아웃하지 않았어요. 연결을 확인하고 다시 시도해 주세요.');
-          return;
-        }
-        try { await this.fb.authM.signOut(this.fb.auth); } catch (e) { this._fail(e); }
+        return this._authOnce(async current => {
+          const saved = await this.flush();
+          if (!current()) return;
+          if (!saved || !this.synced()) {
+            this._toast(app.lang === 'en' ? 'Not signed out. Progress is saved on this device. Reconnect and try again.' : '기기에만 저장되어 로그아웃하지 않았어요. 연결을 확인하고 다시 시도해 주세요.');
+            return;
+          }
+          try { await this.fb.authM.signOut(this.fb.auth); } catch (e) { if (current()) this._fail(e); }
+        });
       },
 
       _fail(e) {
@@ -592,6 +610,7 @@
       async _onUser(u) {
         const session = ++this.session;
         this.user = u || null;
+        this._outArmed = null;
         this.revision = null;
         this._lastJourney = null; this._revisionSnapshot = null;
         this.seq = this.savedSeq = 0;
@@ -858,10 +877,11 @@
 
       onButton() {
         SoundStudio.unlock(); SoundStudio.playUiTick();
+        if (this._authAction?.session === this.session) return;
         if (this.user) {
           const en = app.lang === 'en';
           // Second tap within 3 s signs out (no blocking browser dialog).
-          if (this._outArmed && performance.now() - this._outArmed < 3000) { this._outArmed = 0; this.signOut(); return; }
+          if (this._outArmed != null && performance.now() - this._outArmed < 3000) { this._outArmed = null; this.signOut(); return; }
           this._outArmed = performance.now();
           this._toast(en ? 'Tap again to sign out. Progress stays on this device.' : '한 번 더 누르면 로그아웃해요. 이 기기의 기록은 그대로 남아요.');
         } else this.signIn();

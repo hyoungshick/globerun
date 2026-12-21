@@ -72,6 +72,101 @@ function device(store, local = new Map()) {
   return d;
 }
 
+// CloudSave owns account-session work. A pending auth action or confirmation
+// cannot be reused across sessions; a duplicate tap cannot launch a second one.
+function authFixture() {
+  const d = device({});
+  d.run('SoundStudio = {unlock() {}, playUiTick() {}}; performance = {now: () => app.authTime}');
+  const c = d.cloud, calls = {popup: 0, redirect: 0, out: 0}, toast = [];
+  const auth = c.fb.authM;
+  d.app.authTime = 100;
+  c._toast = msg => toast.push(msg);
+  auth.GoogleAuthProvider = class { setCustomParameters() {} };
+  auth.signInWithPopup = async () => { calls.popup++; };
+  auth.signInWithRedirect = async () => { calls.redirect++; };
+  auth.signOut = async () => { calls.out++; };
+  d.tap = time => { d.app.authTime = time; c.onButton(); };
+  return {d, c, calls, toast, auth};
+}
+
+for (const [label, initial, second, change, expected] of [
+  ['same session', 100, 101, [], 1],
+  ['time origin', 0, 1, [], 1],
+  ['expired', 100, 3100, [], 0],
+  ['new account', 100, 101, [{uid:'other'}], 0],
+  ['logout and relogin', 100, 101, [null,{uid:'player'}], 0]
+]) {
+  test('account confirmation belongs to one auth session: '+label, async () => {
+    const {d,c,calls} = authFixture();
+    await d.login(); d.tap(initial);
+    for (const u of change) await c._onUser(u);
+    d.tap(second); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.out, expected);
+    if (!expected) { d.tap(second+1); await new Promise(resolve => setImmediate(resolve)); assert.equal(calls.out,1); }
+  });
+}
+
+test('repeated sign-in clicks share one auth action, and a completed cancellation can be retried', async () => {
+  const {c,auth,calls} = authFixture();
+  let finish;
+  auth.signInWithPopup = () => { calls.popup++; return new Promise(resolve => { finish = resolve; }); };
+  const first = c.signIn(), repeat = c.signIn();
+  assert.equal(calls.popup,1,'do not open a second popup that cancels the first');
+  finish(); await Promise.all([first,repeat]);
+  const retry = c.signIn(); assert.equal(calls.popup,2); finish(); await retry;
+});
+
+for (const [error, change, redirects] of [
+  ['auth/popup-blocked', false, 1],
+  ['auth/operation-not-supported-in-this-environment', false, 1],
+  ['auth/cancelled-popup-request', false, 0],
+  ['auth/popup-closed-by-user', false, 0],
+  ['auth/popup-blocked', true, 0]
+]) {
+  test('sign-in redirect fallback only belongs to a current blocked popup: '+error+' / session changed='+change, async () => {
+    const {c,auth,calls} = authFixture();
+    let reject;
+    auth.signInWithPopup = () => { calls.popup++; return new Promise((_,r) => { reject=r; }); };
+    const first = c.signIn();
+    if(change) await c._onUser({uid:'other'});
+    reject({code:error}); await first;
+    assert.equal(calls.redirect,redirects);
+  });
+}
+
+test('an old sign-in completion cannot release a newer session’s pending sign-in', async () => {
+  const {c,auth,calls} = authFixture(); const finish=[];
+  auth.signInWithPopup = () => { calls.popup++; return new Promise(resolve => finish.push(resolve)); };
+  const old = c.signIn(); await c._onUser(null);
+  const current = c.signIn(); finish[0](); await old;
+  const duplicate = c.signIn();
+  assert.equal(calls.popup,2);
+  finish[1](); await Promise.all([current,duplicate]);
+});
+
+for (const fallback of [false,true]) {
+  test('old auth error is not displayed for the new session: redirect='+fallback, async () => {
+    const {c,auth,toast} = authFixture(); let reject;
+    const wait = () => new Promise((_,r) => { reject=r; });
+    auth.signInWithPopup = fallback ? async () => { throw {code:'auth/popup-blocked'}; } : wait;
+    auth.signInWithRedirect = wait;
+    const previous = c.signIn(); await new Promise(resolve => setImmediate(resolve));
+    await c._onUser({uid:'other'}); const notices = toast.length;
+    reject({code:'auth/network-request-failed'}); await previous;
+    assert.equal(toast.length,notices); assert.equal(c.lastErr,'');
+  });
+}
+
+test('two confirmations during a slow sign-out send one SDK sign-out', async () => {
+  const {d,c,calls} = authFixture(); await d.login();
+  let finish;
+  const slow = new Promise(resolve => { finish=resolve; });
+  c.flush = () => slow;
+  d.tap(100); d.tap(101); d.tap(102); d.tap(103);
+  finish(true); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.out,1);
+});
+
 test('concurrent saves retain both cities, best times and highest stars', async () => {
   const store = {}, a = device(store), b = device(store);
   await Promise.all([a.login(), b.login()]);
