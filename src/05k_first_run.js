@@ -64,10 +64,14 @@
       // Learn by playing: each control is explained once, the first time it is useful in a real chase.
       _hintSeen: null,
       _seen(k) {
-        if (!this._hintSeen) { try { this._hintSeen = JSON.parse(localStorage.getItem('globerun_hints') || '{}'); } catch (e) { this._hintSeen = {}; } }
+        if (!this._hintSeen) this._hintSeen = readLocalMetadataMap('globerun_hints', null, (k, v) => v === 1 || v === true);
         return !!this._hintSeen[k];
       },
-      _mark(k) { this._hintSeen[k] = 1; try { localStorage.setItem('globerun_hints', JSON.stringify(this._hintSeen)); } catch (e) {} },
+      _mark(k) { this._seen(k); this._hintSeen[k] = 1; try { localStorage.setItem('globerun_hints', JSON.stringify(this._hintSeen)); } catch (e) {} },
+      forgetHints() {
+        this._hintSeen = {}; this._hintAt = 0;
+        try { localStorage.removeItem('globerun_hints'); } catch (e) {}
+      },
       hints() {
         const c = app.activeCity;
         if (!c || c.isTutorial || c.isBonus || app.mode !== 'driving' || app.phase !== 'chase') return;
@@ -171,7 +175,8 @@
       // Start over from the pause menu: guide the new tour like a first one (free-ride lesson,
       // mission card and the chase tips).
       again() {
-        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); localStorage.removeItem('globerun_hints'); } catch (e) {}
+        FirstRun.forgetHints();
+        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); } catch (e) {}
       }
     };
 

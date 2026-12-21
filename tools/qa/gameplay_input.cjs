@@ -692,6 +692,97 @@ test('New Game keeps PB curves, including curves added by another tab during the
   assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')), [1000, 400, 100, 0]);
 });
 
+// These local metadata caches are optional. A valid JSON value of the wrong
+// type must not throw in the active chase or silently lose the next write.
+for (const [label, raw] of [
+  ['null','null'], ['number','17'], ['boolean','true'], ['string','"old"'], ['array','[]'], ['invalid JSON','{'],
+]) {
+  test('local metadata recovery: hint map from ' + label, () => {
+    const store = new Map([['globerun_hints',raw]]), d = setup(store);
+    d.run('app.mode="driving"; app.phase="chase"; app.superDashTimer=0; app.boostGauge=12; HQVoice.say=silent; world.boss={x:app.px,z:app.pz}; FirstRun.hints(); PhysicsArena.activateDashSurge()');
+    const hints = JSON.parse(store.get('globerun_hints'));
+    assert.equal(hints.ram,1);
+    assert.equal(hints.lowgauge,1);
+    assert.ok(!Array.isArray(hints));
+    const reopened=setup(store);
+    assert.ok(reopened.run("FirstRun._seen('ram') && FirstRun._seen('lowgauge')"));
+    reopened.run("FirstRun.callout=()=>{app.hintCalls=(app.hintCalls||0)+1}; app.mode='driving'; FirstRun.dashTooLow()");
+    assert.equal(reopened.app.hintCalls||0,0);
+  });
+  test('local metadata recovery: pace book from ' + label, () => {
+    const store = new Map([['globerun_pace_v1',raw]]), d = setup(store);
+    const key=paceRun(d,0,'car','normal');
+    d.run('PaceBook.onWin(true)');
+    const saved=JSON.parse(store.get('globerun_pace_v1'));
+    assert.deepEqual(saved[key].hp,[1000,800,600,0]);
+    assert.ok(!Array.isArray(saved));
+    const reopened=setup(store);
+    paceRun(reopened,0,'car','normal');
+    assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')),[1000,800,600,0]);
+  });
+}
+test('local metadata recovery: malformed individual pace curves do not poison the HUD or valid siblings', () => {
+  const store=new Map(), d=setup(store);
+  const bad=paceRun(d,0,'car','normal'), good=paceRun(d,1,'bike','hard');
+  const raw = {[bad]:{hp:[1000,'bad',0],at:2},[good]:{hp:[1000,800,0],at:3}, broken:null};
+  store.set('globerun_pace_v1',JSON.stringify(raw));
+  paceRun(d,0,'car','normal');
+  assert.equal(d.run('PaceBook.ref'),null);
+  d.run('PaceBook.onWin(true)');
+  const saved=JSON.parse(store.get('globerun_pace_v1'));
+  assert.deepEqual(saved[good],raw[good]);
+  assert.deepEqual(saved[bad].hp,[1000,800,600,0]);
+  assert.equal(saved.broken,undefined);
+});
+test('local metadata recovery: pruning a full pace book skips malformed entries', () => {
+  const store=new Map(), d=setup(store);
+  const key=paceRun(d,0,'car','normal');
+  const raw=Object.fromEntries(Array.from({length:141},(_,i)=>['legacy-'+i,{hp:[1000,500,0],at:i}]));
+  raw.bad=null;
+  store.set('globerun_pace_v1',JSON.stringify(raw));
+  d.run('PaceBook.onWin(true)');
+  const saved=JSON.parse(store.get('globerun_pace_v1'));
+  assert.equal(Object.keys(saved).length,140);
+  assert.deepEqual(saved[key].hp,[1000,800,600,0]);
+  assert.equal(saved.bad,undefined);
+});
+test('local metadata recovery: a corrupt reload preserves a previously loaded valid pace book', () => {
+  const store=new Map(), d=setup(store);
+  const a=paceRun(d,0,'car','normal');
+  d.run('PaceBook.onWin(true)');
+  const b=paceRun(d,1,'bike','hard');
+  store.set('globerun_pace_v1','[]');
+  d.run('PaceBook.onWin(true)');
+  const saved=JSON.parse(store.get('globerun_pace_v1'));
+  assert.deepEqual(saved[a].hp,[1000,800,600,0]);
+  assert.deepEqual(saved[b].hp,[1000,800,600,0]);
+});
+test('local metadata recovery: an invalid hint flag cannot suppress a future hint or discard a valid one', () => {
+  const store=new Map([['globerun_hints','{"ram":1,"lowgauge":"bad"}']]), d=setup(store);
+  d.run('app.mode="driving"; FirstRun.callout=()=>{app.hintCalls=(app.hintCalls||0)+1}; FirstRun.dashTooLow()');
+  assert.equal(d.app.hintCalls,1);
+  assert.deepEqual(JSON.parse(store.get('globerun_hints')),{ram:1,lowgauge:1});
+});
+test('local metadata recovery: starting over forgets cached hint flags without requiring reload', () => {
+  const store=new Map([['globerun_hints','{"ram":1,"lowgauge":1}']]), d=setup(store);
+  assert.ok(d.run("FirstRun._seen('ram')"));
+  d.run('FirstGuide.again()');
+  assert.equal(d.run("FirstRun._seen('ram')"),false);
+  d.run('app.mode="driving"; FirstRun.dashTooLow()');
+  assert.deepEqual(JSON.parse(store.get('globerun_hints')),{lowgauge:1});
+});
+test('local metadata recovery: a bad individual replacement preserves the cached valid pace entry', () => {
+  const store=new Map(), d=setup(store);
+  const a=paceRun(d,0,'car','normal');
+  d.run('PaceBook.onWin(true)');
+  const b=paceRun(d,1,'bike','hard');
+  store.set('globerun_pace_v1',JSON.stringify({[a]:{hp:[1000,null,0],at:4}}));
+  d.run('PaceBook.onWin(true)');
+  const saved=JSON.parse(store.get('globerun_pace_v1'));
+  assert.deepEqual(saved[a].hp,[1000,800,600,0]);
+  assert.deepEqual(saved[b].hp,[1000,800,600,0]);
+});
+
 function resultGarage() {
   const d = setup();
   d.run(`
@@ -4786,3 +4877,4 @@ test('an action which opens the mission card cannot leak into its confirmation',
   assert.equal(d.app.actionReleases||0,0);
   assert.equal(d.run('app.keys.space'),false);
 });
+
