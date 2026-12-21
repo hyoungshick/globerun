@@ -5803,3 +5803,26 @@ test('mobile fit: small controls get a 44 px hit area without changing how they 
   for (const id of ['#hudPauseBtn', '#introSkipBtn', '#skipReplayBtn', '#trainingSkipBtn', '#cruiseSkipBtn', '#mpGo', '#shopCloseBtn', '#modalGlobeBtn', '#posterGarageBtn', '#optionsModal button'])
     assert.ok(block.includes(id), id + ' has the wider hit area');
 });
+
+test('a hit flash fades by the frame time of the canvas that draws it, so it cannot stay on the globe', () => {
+  const phys = fs.readFileSync(path.resolve(__dirname, '../../src/04_physics_and_fx.js'), 'utf8');
+  const code = phys.slice(phys.indexOf('    const ScreenFlash = {'), phys.indexOf('    const PhysicsArena = {'));
+  let reduced = false;
+  const SF = vm.runInNewContext(code + '; ScreenFlash', { Comfort: { flash: () => (reduced ? 0.2 : 1) } });
+  const fills = [];
+  const ctx = { save() {}, restore() {}, fillRect() { fills.push(this.globalAlpha); }, globalAlpha: 1, fillStyle: '' };
+  SF.set(0.18, '#fde047');   // the winning ram's gold flash, set on the last frame of the run
+  for (let i = 0; i < 10; i++) SF.draw(ctx, 844, 390, 1 / 60);   // globe frames: no physics update runs
+  assert.equal(SF.alpha, 0, 'gone within a sixth of a second');
+  assert.ok(fills.length >= 1 && fills.length < 10, 'drawn only while it lasts');
+  SF.set(0.3, '#ef4444'); SF.set(0.1, '#fff');
+  assert.equal(SF.hex, '#ef4444', 'a weaker flash does not replace a stronger one');
+  SF.clear(); assert.equal(SF.alpha, 0);
+  reduced = true; fills.length = 0; SF.set(0.3, '#fff'); SF.draw(ctx, 1, 1, 0);
+  assert.ok(Math.abs(fills[0] - 0.06) < 1e-9, 'the reduce-flash option scales it');
+  const boot = fs.readFileSync(path.resolve(__dirname, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const overlay = boot.slice(boot.indexOf('function renderSpeedStreaksAndPopups('), boot.indexOf('if (FXPool.impactBursts2D.length > 0'));
+  assert.match(overlay, /ScreenFlash\.draw\(ctx, cw\.width, cw\.height, _lensDt\);/);
+  assert.doesNotMatch(phys + boot, /screenFlashAlpha|screenFlashHex/, 'no second copy of the flash state');
+  assert.match(boot.slice(boot.indexOf('const RUN_RELEASES = ['), boot.indexOf('];', boot.indexOf('const RUN_RELEASES = ['))), /\['ScreenFlash', \(\) => ScreenFlash\.clear\(\)\]/);
+});

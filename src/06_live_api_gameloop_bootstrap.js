@@ -232,6 +232,7 @@
       ['ChaseCallouts', () => ChaseCallouts.reset()],
       ['WaterAlert', () => WaterAlert.reset()],
       ['WaterSplashFX', () => WaterSplashFX.clear()],
+      ['ScreenFlash', () => ScreenFlash.clear()],
       ['WaterRescue', () => WaterRescue.reset()],
       ['CityEvents', () => CityEvents.reset()],
       ['FinalDuel', () => FinalDuel.cleanup && FinalDuel.cleanup()],
@@ -2425,7 +2426,8 @@
       ctx.setTransform(odpr, 0, 0, odpr, 0, 0);
       ctx.clearRect(0, 0, cw.width, cw.height);
       const _lensNow = performance.now();
-      RainFX.drawLens(ctx, cw.width, cw.height, Math.min(0.05, (_lensNow - (RainFX._lastLens || _lensNow)) / 1000));
+      const _lensDt = Math.min(0.05, (_lensNow - (RainFX._lastLens || _lensNow)) / 1000);
+      RainFX.drawLens(ctx, cw.width, cw.height, _lensDt);
       RainFX._lastLens = _lensNow;
 
       // Matrix Bullet-Time & Broadcast Cinema Post-FX during Highlight Finale!
@@ -2487,13 +2489,7 @@
         ctx.fillRect(0, cw.height * 0.72, cw.width, cw.height * 0.28);
       }
 
-      if (PhysicsArena.screenFlashAlpha > 0.01) {
-        ctx.save();
-        ctx.globalAlpha = PhysicsArena.screenFlashAlpha;
-        ctx.fillStyle = PhysicsArena.screenFlashHex;
-        ctx.fillRect(0, 0, cw.width, cw.height);
-        ctx.restore();
-      }
+      ScreenFlash.draw(ctx, cw.width, cw.height, _lensDt);
 
       if (FXPool.impactBursts2D.length > 0 && camera) {
         ctx.save();

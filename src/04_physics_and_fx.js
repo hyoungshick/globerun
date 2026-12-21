@@ -507,6 +507,21 @@
       }
     };
 
+    // ScreenFlash: the brief full-screen colour wash on a hit (red when hurt, gold on a monster hit,
+    // pink on a super dash), drawn on the 2D effect canvas. It fades by the frame time of the canvas
+    // that draws it, in every mode, so a flash set on the last frame of a run cannot stay on the
+    // result poster or the globe; a run boundary also clears it. Scaled by the reduce-flash option.
+    const ScreenFlash = {
+      alpha: 0, hex: '#ffffff', FADE: 3.0,
+      set(alpha, hex) { if (alpha >= this.alpha) { this.alpha = alpha; this.hex = hex || '#ffffff'; } },
+      draw(ctx, w, h, dt) {
+        const a = this.alpha * (typeof Comfort !== 'undefined' ? Comfort.flash() : 1);
+        if (a > 0.01) { ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = this.hex; ctx.fillRect(0, 0, w, h); ctx.restore(); }
+        this.alpha = Math.max(0, this.alpha - Math.max(0, dt) * this.FADE);
+      },
+      clear() { this.alpha = 0; }
+    };
+
     const PhysicsArena = {
       cannonWorld: null,
       propMaterial: null,
@@ -527,8 +542,6 @@
       camWhipVelX: 0,
       camWhipVelY: 0,
       camFovKick: 0,
-      screenFlashAlpha: 0,
-      screenFlashHex: '#ffffff',
       vx: 0, vy: 0, vz: 0,
       prevSpeed: 0,
       grounded: true,
@@ -904,8 +917,7 @@
         FXPool.spawnMetalDebris(hitX || app.px, 1.0, hitZ || app.pz, mHex, 0xf8fafc, 6);
         syncMascotExpressionAndHeartDamage(false, performance.now() * 0.001);
 
-        this.screenFlashAlpha = 0.30;
-        this.screenFlashHex = '#ef4444';
+        ScreenFlash.set(0.30, '#ef4444');
         SoundStudio.playDamageHit();
         FeelFX.hurt(loss);
         FXPool.addFloatingText(`💔 -${loss}`, '#fb7185');
@@ -931,8 +943,7 @@
         this.camFovKick = Math.max(this.camFovKick, mag * 11.5);
 
         if (mag >= 0.55) {
-          this.screenFlashAlpha = Math.max(this.screenFlashAlpha, Math.min(0.18, mag * 0.12));
-          this.screenFlashHex = typeof flashColor === 'string' ? flashColor : '#fde047';
+          ScreenFlash.set(Math.min(0.18, mag * 0.12), typeof flashColor === 'string' ? flashColor : '#fde047');
         }
         this.squashVel -= mag * 5.2;
         const hexNum = typeof flashColor === 'number' ? flashColor : 0xfacc15;
@@ -1112,8 +1123,7 @@
           this.suspPitch = -0.20;
           this.camTrauma = Math.max(this.camTrauma, 0.62);
           this.camFovKick = 22.0;
-          this.screenFlashAlpha = 0.30;
-          this.screenFlashHex = '#e879f9';
+          ScreenFlash.set(0.30, '#e879f9');
           app.speed = Math.max(app.speed, m.superBoostKmh * KMH_TO_MPS * 0.96);
 
           SoundStudio.playSuperBoostSonicBoom(app.mountId);
@@ -2007,7 +2017,6 @@
         this.camSwingX += (targetSwing - this.camSwingX) * followK(7.2, dt);
 
         if (this.camTrauma > 0) this.camTrauma = Math.max(0, this.camTrauma - dt * 2.0);
-        if (this.screenFlashAlpha > 0) this.screenFlashAlpha = Math.max(0, this.screenFlashAlpha - dt * 3.0);
         if (this.actionAnimTimer > 0) this.actionAnimTimer = Math.max(0, this.actionAnimTimer - dt);
       }
     };
