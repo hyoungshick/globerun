@@ -5381,3 +5381,107 @@ test('a naturally ended beam warning is not stopped again by run cleanup',()=>{
     warning.forEach(s=>s.onended?.()); SfxBank.ctx.currentTime=12; TourScope.newRun();`);
   assert.equal(d.run('warning.every(s=>s.stops.length===1)'),true);
 });
+
+// Optional recorded takedowns must not keep the ending on a black loading
+// card. Use the same deterministic clock as the run-owned timer tests.
+async function endingMicrotasks() { for(let i=0;i<30;i++) await Promise.resolve(); }
+function pendingClipEnding() {
+  const d=endingFlowFixture(); runClock(d);
+  d.run(`
+    app.builds=0;
+    WinClips.get=()=>new Promise((resolve,reject)=>{app.clipRead=resolve;app.clipReadError=reject;});
+    buildCityOpenWorld=(city,allowed)=>{app.builds++;app.buildAllowed=allowed;return new Promise(()=>{});};
+    FinalDuel.cleanup=CityEvents.reset=StageFlow.abort=BonusRunner.abort=syncLiveCityWeatherAndTime=pickMount=silent;
+    EndingTour.play(resumeEnding);
+    advanceResourceClock(700);
+  `);
+  return d;
+}
+for (const outcome of ['blocked lookup','successful lookup','late rejection','run boundary','tour boundary','skip/restart']) {
+  test('ending clip lookup deadline and scope: '+outcome,async()=>{
+    const d=pendingClipEnding(); await endingMicrotasks();
+    assert.equal(typeof d.app.clipRead,'function');
+    assert.equal(d.app.builds,0);
+    const old=d.app.clipRead;
+    if(outcome==='successful lookup') {
+      old({blob:{size:50000}}); await endingMicrotasks();
+      assert.equal(d.app.builds,1);
+      assert.equal(d.run('EndingTour.clip.blob.size'),50000);
+      d.run('advanceResourceClock(4000)');
+      assert.equal(d.app.builds,1);
+      return;
+    }
+    if(outcome==='run boundary'||outcome==='tour boundary'||outcome==='skip/restart') {
+      if(outcome==='skip/restart')d.run('EndingTour.finish(); EndingTour.play(resumeEnding)');
+      else d.run('TourScope.'+(outcome==='run boundary'?'newRun':'newTour')+'()');
+      old({blob:{size:50000}}); await endingMicrotasks();
+      assert.equal(d.app.builds,0);
+      return;
+    }
+    d.run('advanceResourceClock(2999)'); await endingMicrotasks(); assert.equal(d.app.builds,0);
+    d.run('advanceResourceClock(1)'); await endingMicrotasks();
+    assert.equal(d.app.builds,1,'without a clip, the city drive must still start');
+    assert.equal(d.run('EndingTour.clip'),null);
+    if(outcome==='late rejection')d.app.clipReadError(Error('late indexedDB error'));
+    else old({blob:{size:50000}});
+    await endingMicrotasks();
+    assert.equal(d.app.builds,1);
+    assert.equal(d.run('EndingTour.clip'),null,'late media cannot replace the current shot');
+  });
+}
+
+for(const failure of ['synchronous play error','ended before playing','asynchronous play rejection']) {
+  test('ending clip fallback releases media on '+failure,async()=>{
+    const d=endingFlowFixture(); runClock(d);
+    d.run(`
+      var revoked=0;
+      globalThis.URL={createObjectURL:()=> 'blob:failed',revokeObjectURL:()=>revoked++};
+      EndingTour.active=true; EndingTour.i=0; EndingTour.phase='shot';
+      var el=EndingTour._el(), video=el.querySelector('video');
+      video.pause=silent; video.removeAttribute=()=>{video.src='';}; video.load=silent;
+      video.play=()=>${failure==='synchronous play error'?'(()=>{throw new Error("play unavailable")})()':failure==='asynchronous play rejection'?'Promise.reject(new Error("play refused"))':'Promise.resolve()'};
+      EndingTour.clip={blob:{}};
+      var finished=false, failureError=null;
+      EndingTour._endShot().then(()=>finished=true,e=>{failureError=e;finished=true;});
+      if('${failure}'==='ended before playing')video.onended();
+    `);
+    await endingMicrotasks();
+    assert.equal(d.run('finished && !failureError'),true,'the optional clip must settle the wait');
+    assert.equal(d.run('EndingTour.phase'),'out');
+    assert.equal(d.run('revoked'),1);
+    assert.equal(d.run('video.src'),'');
+    assert.equal(d.run('EndingTour._cancelClip'),null);
+  });
+}
+
+for(const result of ['data','fallback','timeout error','run boundary','tour boundary','condition ended']) {
+  test('TourScope deadline releases its waiter and timer exactly once: '+result,async()=>{
+    const d=setup(); runClock(d);
+    d.run(`
+      var deadlineResult='pending', releaseCount=0, wanted=true;
+      var source=new Promise((resolve,reject)=>{app.readDone=resolve;app.readFail=reject;});
+      var task=TourScope.task('run',()=>wanted);
+      task.until(source,()=>releaseCount++,${result==='timeout error'?'{ms:30}':'{ms:30,fallback:null}'})
+        .then(v=>deadlineResult=v,e=>deadlineResult=TourScope.ended(e)?'ended':e.message);
+    `);
+    if(result==='data')d.app.readDone('data');
+    else if(result==='run boundary')d.run('TourScope.newRun()');
+    else if(result==='tour boundary')d.run('TourScope.newTour()');
+    else {
+      if(result==='condition ended')d.run('wanted=false');
+      d.run('advanceResourceClock(30)');
+    }
+    await endingMicrotasks();
+    const expected={data:'data',fallback:null,'timeout error':'slow','run boundary':'ended','tour boundary':'ended','condition ended':'ended'}[result];
+    assert.equal(d.run('deadlineResult'),expected);
+    assert.equal(d.run('releaseCount'),1);
+    assert.equal(d.run('TourScope._awaits.size'),0);
+    // The backup deadline must be canceled on success or cancellation, and
+    // a stale I/O result/rejection must not reopen its settled waiter.
+    assert.equal(d.run('[...timers.values()].filter(t=>t.at===1030).length'),0);
+    d.app.readFail(Error('late failure')); d.run('advanceResourceClock(100)');
+    await endingMicrotasks();
+    assert.equal(d.run('deadlineResult'),expected);
+    assert.equal(d.run('releaseCount'),1);
+  });
+}
