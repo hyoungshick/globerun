@@ -447,10 +447,17 @@
         }
         return out.sort();
       },
-      broken(v) {
+      broken(v, previous) {
         if (typeof v !== 'string') return false;
         const t = v.trim();
-        if (t[0] !== '{' && t[0] !== '[') return false;
+        if (t[0] !== '{' && t[0] !== '[') {
+          // A damaged structured value may have lost even its opening brace.
+          // A valid structured backup establishes the expected format, unlike
+          // plain string preferences. It does not authorize cross-tour recovery.
+          if (typeof previous !== 'string') return false;
+          const p = previous.trim();
+          if ((p[0] !== '{' && p[0] !== '[') || this.broken(previous)) return false;
+        }
         try { JSON.parse(t); return false; } catch (e) { return true; }
       },
       _backup() {
@@ -470,8 +477,9 @@
           if (!TabLock.canWrite()) return this;   // a page being preloaded only reads
           const b = this._backup(), sameTour = !!b && b.data[this.TOUR] === (io.get(this.TOUR) ?? undefined);
           keys.forEach((k) => {
-            if (!this.broken(io.get(k))) return;
-            const good = sameTour && typeof b.data[k] === 'string' && !this.broken(b.data[k]) ? b.data[k] : null;
+            const previous = b && b.data[k];
+            if (!this.broken(io.get(k), previous)) return;
+            const good = sameTour && typeof previous === 'string' && !this.broken(previous) ? previous : null;
             if (good !== null) io.set(k, good); else io.remove(k);
             this.repaired.push(k);
           });
