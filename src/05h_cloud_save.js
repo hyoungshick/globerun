@@ -262,17 +262,25 @@
         // A boundary must settle pending awaits now, even if the old asset
         // request never returns. Settle the waiter rather than abort the underlying I/O:
         // other consumers may share its promise, and late rejection is handled.
-        const until = (p, release = () => {}) => new Promise((resolve, reject) => {
-          let settled = false;
+        // Optional deadline shares the task lifetime too. Supply a fallback
+        // for optional data; otherwise a timed-out operation fails normally.
+        const until = (p, release = () => {}, deadline = null) => new Promise((resolve, reject) => {
+          let settled = false, timer;
           const finish = (ok, value) => {
             if (settled) return;
             settled = true;
             this._awaits.delete(end);
+            if (timer != null) clearTimeout(timer);
             release();
             if (ok) resolve(value); else reject(value);
           };
           const end = () => finish(false, this.ENDED);
           this._awaits.set(end, scope);
+          if (deadline) timer = setTimeout(() => {
+            if (!valid()) end();
+            else if ('fallback' in deadline) finish(true, deadline.fallback);
+            else finish(false, new Error('slow'));
+          }, deadline.ms);
           // Observe the original promise even when already ended, so a
           // late network rejection cannot become an unhandled rejection.
           (async () => {

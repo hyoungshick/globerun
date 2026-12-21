@@ -721,7 +721,7 @@
         try {
           await task.wait(700);          // let the fade finish before the build blocks a frame
           // The player's own takedown of this city, if it was recorded: shown after the drive.
-          this.clip = await task.until(WinClips.get(st.city.id));
+          this.clip = await task.until(WinClips.get(st.city.id), undefined, { ms: 3000, fallback: null });
           try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); BonusRunner.abort(); } catch (e) {}
           // A clear day, whatever the weather was when the city was fought for.
           const city = Object.assign({}, st.city, { forceWeather: 'clear' });
@@ -729,7 +729,7 @@
           syncLiveCityWeatherAndTime(city, true);
           const ride = Journey.load().rides[st.city.id] || Journey.favMount();
           if (MOUNTS[ride]) pickMount(ride, false);
-          await task.until(Promise.race([buildCityOpenWorld(city, valid), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 25000))]));
+          await task.until(buildCityOpenWorld(city, valid), undefined, { ms: 25000 });
         } catch (e) { if (TourScope.ended(e)) return; ok = false; }
         if (!task.valid()) return;
         if (!ok) { this._go(); return; }
@@ -788,7 +788,9 @@
           const cancel = () => { over = true; clean(); resolve(false); };
           this._cancelClip = cancel;
           const done = () => {
-            if (over) return; over = true;
+            if (over) return;
+            if (!started) { cancel(); return; }
+            over = true;
             TourScope.cancel(cap); TourScope.cancel(fail); TourScope.cancel(reveal);
             if (!valid()) { clean(); return; }
             this.phase = 'out'; el.classList.add('dark'); el.classList.remove('shot');
@@ -805,9 +807,12 @@
             resolve(true);
           };
           v.onended = done;
-          v.onerror = () => { if (!started) cancel(); else done(); };
-          v.src = url;
-          const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
+          const failed = () => { if (over) return; if (!started) cancel(); else done(); };
+          v.onerror = failed;
+          try {
+            v.src = url;
+            const pr = v.play(); if (pr && pr.catch) pr.catch(failed);
+          } catch (e) { failed(); }
         });
       },
       // From where the ride stands, the longest run of fairly straight dry road: about 500 m.
