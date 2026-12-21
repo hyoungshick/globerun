@@ -4715,3 +4715,85 @@ test('an escape charge rushes along the line it locked, so stepping aside works'
   assert.equal(out.still, true);
   assert.ok(/if \(charging && this\.charge && this\.charge\.yaw != null\) \{ b\.yaw = this\.charge\.yaw/.test(script), 'the chase step holds the charge line');
 });
+
+// Phase-owned warning sounds must follow their phase even when the next phase
+// shares a run. Exercise the real SfxBank scheduler and synthesized beam warning.
+function phaseAudioFixture() {
+  const d=setup();
+  d.run(`
+    var phaseSources=[];
+    const phaseParam=()=>({value:0,setValueAtTime:silent,linearRampToValueAtTime:silent,
+      exponentialRampToValueAtTime:silent,cancelScheduledValues:silent,setTargetAtTime:silent});
+    const phaseNode=()=>({gain:phaseParam(),frequency:phaseParam(),detune:phaseParam(),Q:phaseParam(),
+      playbackRate:phaseParam(),pan:phaseParam(),context:SfxBank.ctx,connect(o){return o;}});
+    function phaseSource(kind) {
+      const s=Object.assign(phaseNode(),{kind,stops:[],start(t){this.at=t;},stop(t){this.stops.push(t??SfxBank.ctx.currentTime);}});
+      phaseSources.push(s); return s;
+    }
+    SfxBank.ctx={currentTime:10,sampleRate:8,createBuffer:()=>({getChannelData:()=>new Float32Array(16)}),
+      createBufferSource:()=>phaseSource('sample'),createOscillator:()=>phaseSource('osc'),
+      createGain:phaseNode,createBiquadFilter:phaseNode,createStereoPanner:phaseNode};
+    SfxBank.out=phaseNode(); SfxBank.buffers={test:{},lowboom_0:{},glass_heavy_0:{},glass_heavy_1:{},glass_heavy_2:{}};
+    Object.assign(SoundStudio,{ready:true,muted:false,sfxOn:true,ctx:SfxBank.ctx,sfxGain:phaseNode()});
+    var continuation=0;
+    const futureSample=s=>s.kind==='sample' && s.at>SfxBank.ctx.currentTime;
+  `);
+  return d;
+}
+
+for (const controller of ['FreezeCine','ThawCine']) for (const end of ['finish','cancel']) {
+  test('cinematic scheduled sounds stop with '+controller+' '+end+' without stopping other work',()=>{
+    const d=phaseAudioFixture();
+    d.run(`
+      var cine=${controller}; cine.active=true; cine.done=()=>continuation++;
+      cine._sound();
+      var pending=phaseSources.filter(futureSample);
+      var other=SfxBank.play('test',{delay:9});
+      SfxBank.ctx.currentTime=10.1;
+      cine.${end}();
+      cine.${end}();
+    `);
+    assert.ok(d.run('pending.length>0'));
+    assert.equal(d.run('pending.every(s=>s.stops.length===1 && s.stops[0]<=SfxBank.ctx.currentTime)'),true);
+    assert.equal(d.run('other.stops.length'),0,'unrelated scheduled audio keeps its lifetime');
+    assert.equal(d.run('continuation'),end==='finish'?1:0);
+    d.run('TourScope.newRun()');
+    assert.equal(d.run('other.stops.length'),1);
+    assert.equal(d.run('pending.every(s=>s.stops.length===1)'),true,'the later run boundary cannot release the same source twice');
+  });
+}
+for(const [label,action] of [
+  ['interrupted attack','FinalDuel._cancelAttack()'],
+  ['hazards cleared','FinalDuel._clearHazards()'],
+  ['cleanup','FinalDuel.cleanup()'],
+  ['retry/new run','TourScope.newRun()'],
+  ['new tour','TourScope.newTour()'],
+  ['replacement warning','FinalDuel._chargeUp(FinalDuel.BEAM.warn)']
+]) test('beam warning belongs to the active attack: '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`
+    FinalDuel._chargeUp(FinalDuel.BEAM.warn);
+    var warning=phaseSources.filter(s=>s.kind==='osc');
+    var other=SfxBank.play('test',{delay:9});
+    SfxBank.ctx.currentTime=10.2;
+    ${action};
+  `);
+  assert.equal(d.run('warning.length'),2);
+  assert.equal(d.run('warning.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true,
+    'the canceled warning must not whine after its attack has gone');
+  const global=label==='retry/new run'||label==='new tour';
+  assert.equal(d.run('other.stops.length'),global?1:0);
+  if(label==='replacement warning') {
+    assert.equal(d.run('phaseSources.filter(s=>s.kind==="osc"&&!warning.includes(s)).length'),2);
+    assert.equal(d.run('phaseSources.filter(s=>s.kind==="osc"&&!warning.includes(s)).every(s=>s.stops.length===1)'),true);
+  }
+  d.run('FinalDuel._cancelAttack(); TourScope.newRun()');
+  assert.equal(d.run('warning.every(s=>s.stops.length===2)'),true);
+});
+
+test('a naturally ended beam warning is not stopped again by run cleanup',()=>{
+  const d=phaseAudioFixture();
+  d.run(`FinalDuel._chargeUp(FinalDuel.BEAM.warn); var warning=phaseSources.slice();
+    warning.forEach(s=>s.onended?.()); SfxBank.ctx.currentTime=12; TourScope.newRun();`);
+  assert.equal(d.run('warning.every(s=>s.stops.length===1)'),true);
+});
