@@ -3689,6 +3689,39 @@ test('the chase camera stops in front of a building between it and the car', () 
   assert.match(chase, /if \(CameraClear\.inside\(camera\.position\.x, camera\.position\.y, camera\.position\.z\)\) camera\.position\.set\(tx, ty, tz\)/);
 });
 
+// AGENTS rule 11: clearance must take precedence over the preferred framing distance.
+for (const [name, wall, distance, limit] of [
+  ['wall close behind car', [3.15, 3.7], 10, 0.07],
+  ['wall close behind escape camera', [3.15, 3.7], 24, 0.03],
+  ['thin wall between far camera samples', [3.75, 0.2], 30, 0.1],
+  ['ordinary mid-distance wall', [5.5, 1], 10, 0.49],
+]) {
+  test('camera clearance matrix: ' + name, () => {
+    const d = setup();
+    d.run(`PhysicsArena.buildings = []; PhysicsArena.buildingGrid = {};
+      PhysicsArena.registerBuildingBox(${wall[0]}, 0, ${wall[1]}, 10, 20, {exact: true});`);
+    const r = d.run(`CameraClear.reach(0, 1, 0, ${distance}, 3, 0)`);
+    assert.ok(r >= 0 && r < limit, 'camera stays on the car side: ' + r);
+    assert.equal(d.run(`CameraClear.inside(${distance * r}, 3, 0)`), false, 'camera lies outside the wall');
+    assert.equal(d.run(`CameraClear.reach(0, 1, 0, -${distance}, 3, 0)`), 1, 'clear sibling direction stays unchanged');
+  });
+}
+
+test('post-follow shake is clipped by camera clearance, and its recorded offset matches the actual move', () => {
+  const boot = fs.readFileSync(path.resolve(__dirname, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const code = boot.slice(boot.indexOf('    const CameraClear = {'), boot.indexOf('    // The top speed the mount runs at right now'));
+  const shake = boot.slice(boot.indexOf('      // the shake goes on last'), boot.indexOf("      setTextIfChanged('hudSpeedNum'", boot.indexOf('      // the shake goes on last')));
+  for (const [mode, wall, x, y] of [[0, true, 0.95, 0.4], [0, false, 0.95, 0.4], [1, false, 0.95, 0.4]]) {
+    const ctx = vm.createContext({ PhysicsArena: { wallAt: (x, z, r) => wall && x + r >= 1.3 },
+      camera: { position: { x: 0, y: 2, z: 0 } }, app: { camMode: mode, heading: 0 }, shakeX: x, shakeY: y, nowSec: 1 });
+    vm.runInContext(code + shake, ctx);
+    assert.equal(ctx.camera.position.x, ctx.app._camShake.x);
+    assert.ok(Math.abs(ctx.camera.position.y - 2 - ctx.app._camShake.y) < 1e-12);
+    if (wall) assert.ok(ctx.camera.position.x < 0.7, 'shake cannot re-enter the wall');
+    else assert.equal(ctx.camera.position.x, x, 'clear shake is unchanged');
+  }
+});
+
 test('hits are sized by one feedback tier table, in proportion, with short capped freezes', () => {
   const d = setup();
   d.run(`

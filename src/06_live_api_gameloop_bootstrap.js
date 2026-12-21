@@ -281,9 +281,15 @@
       inside(x, y, z) { return PhysicsArena.wallAt(x, z, this.R, y); },
       // Share of the way from the pivot to the wanted spot that is clear of buildings (1: all of it).
       reach(px, py, pz, cx, cy, cz) {
-        for (let i = 1; i <= this.STEPS; i++) {
-          const f = i / this.STEPS;
-          if (this.inside(px + (cx - px) * f, py + (cy - py) * f, pz + (cz - pz) * f)) return Math.max(this.MIN, (i - 1) / this.STEPS - 0.03);
+        // Longer escape/duel views must not step over a thin wall. The usual
+        // framing minimum is only allowed if it is within the sampled clear span.
+        const steps = Math.max(this.STEPS, Math.ceil(Math.hypot(cx - px, cy - py, cz - pz) / this.R));
+        for (let i = 1; i <= steps; i++) {
+          const f = i / steps;
+          if (this.inside(px + (cx - px) * f, py + (cy - py) * f, pz + (cz - pz) * f)) {
+            const lastClear = (i - 1) / steps;
+            return Math.min(lastClear, Math.max(this.MIN, lastClear - 0.03));
+          }
         }
         return 1;
       }
@@ -4748,8 +4754,14 @@
       // the shake goes on last, sideways and up in the camera's own frame (the view direction stays)
       {
         const rx = Math.cos(app.camYaw ?? app.heading), rz = -Math.sin(app.camYaw ?? app.heading);
-        camera.position.x += rx * shakeX; camera.position.z += rz * shakeX; camera.position.y += shakeY;
-        app._camShake = { x: rx * shakeX, z: rz * shakeX, y: shakeY, t: nowSec };
+        const sx = rx * shakeX, sz = rz * shakeX;
+        const pos = camera.position;
+        // Shake happens after the chase clearance check. Clip its offset too
+        // when it would put the camera back inside the very same wall.
+        const scale = app.camMode !== 1 && (shakeX || shakeY) && CameraClear.inside(pos.x + sx, pos.y + shakeY, pos.z + sz)
+          ? CameraClear.reach(pos.x, pos.y, pos.z, pos.x + sx, pos.y + shakeY, pos.z + sz) : 1;
+        app._camShake = { x: sx * scale, z: sz * scale, y: shakeY * scale, t: nowSec };
+        pos.x += app._camShake.x; pos.z += app._camShake.z; pos.y += app._camShake.y;
       }
 
       setTextIfChanged('hudSpeedNum', String(kmh));
