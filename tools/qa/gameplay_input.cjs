@@ -79,6 +79,36 @@ function setup(store = new Map(), session = new Map()) {
   return {app,physics,run,window,get,jump,back,esc,shell};
 }
 
+// A recovery screen must work when storage is unavailable, including startup
+// before WebGL exists and runtime context loss with driving input held.
+for (const kind of ['start','lost']) {
+  for (const language of ['ko-KR','en-US']) {
+    for (const storage of ['denied','empty','saved-ko']) {
+      test('graphics recovery '+kind+' / '+language+' / '+storage,()=>{
+        const d=setup();
+        d.run(`
+          app.lang='ko'; navigator.language='${language}';
+          const readStorage=localStorage.getItem;
+          localStorage.getItem=k=>k==='globerun_lang_v6'
+            ? ${storage==='denied'?"(()=>{throw new Error('storage unavailable')})()":storage==='saved-ko'?"'ko'":"null"}
+            : readStorage(k);
+          app.mode='driving'; app.keys.up=true;
+          ${kind==='lost'?"GfxTrouble.onLost({preventDefault:silent})":"GfxTrouble.show('start')"};
+        `);
+        const overlay=d.get('gfxTrouble');
+        assert.ok(overlay?.classList.contains('on'));
+        assert.match(overlay.innerHTML,language==='en-US'&&storage!=='saved-ko'?/Try again/:/다시 시도/);
+        if(kind==='lost') {
+          assert.equal(d.run('GfxTrouble.lost'),true);
+          assert.equal(d.app.keys.up,false);
+        } else assert.equal(d.get('titleIntro').classList.contains('hidden'),true);
+        overlay.querySelector('.gt-btn').click();
+        assert.equal(d.window.reloaded,true);
+      });
+    }
+  }
+}
+
 // A collision itself may finish a chase; no subsequent collision, collectible
 // or suspension update from that same physical frame may mutate the result.
 function collisionFrame(kind, lethal, bossHp=1000, extra='') {
