@@ -1211,3 +1211,74 @@ test('garage visit cannot mark another tour as guided after its ID write failed'
   assert.ok(!d.get('shopModal').classList.contains('hidden'), 'new tour can still visit its garage');
   assert.equal(stored.get('globerun_garage_hint'),'0', 'older tour guide flag is unchanged');
 });
+
+// Rule 10/12: a new tour cannot publish its ID over a partially reset local
+// cache, including owner-reset maps and the mixed-scope difficulty record.
+const partialResetSeed = () => new Map([
+  ['globerun_newgame_at','100'],
+  ['globerun_cleared_v7','{"seoul-gwanghwamun":true}'],
+  ['globerun_stars_v1','{"seoul-gwanghwamun":3}'],
+  ['globerun_special_v1','{"done":{"bonus-escape":true},"finalBeaten":true,"endingSeen":true}'],
+  ['globerun_parts_v1','{"engine":2}'],
+  ['globerun_story_v1','{"opening":1}'],
+  ['globerun_journey_v1','{"rams":8}'],
+  ['globerun_tourstory_v1','[5]'],
+  ['globerun_mode_v1','{"id":"hard","picked":true,"cleared":{"hard":2}}'],
+  ['globerun_locked_next_v8','tokyo-minato'],
+  ['globerun_garage_hint','1'],
+  ['globerun_boss_records_v7','{"seoul-gwanghwamun__car":10}'],
+]);
+for (const via of ['new game','new tour+','cloud adoption']) {
+  for (const [op,key] of [
+    ['skip-remove','globerun_stars_v1'], ['skip-set','globerun_mode_v1'], ['skip-set','globerun_newgame_at'],
+    ['remove','globerun_cleared_v7'], ['remove','globerun_stars_v1'],
+    ['remove','globerun_special_v1'], ['remove','globerun_parts_v1'],
+    ['remove','globerun_story_v1'], ['remove','globerun_locked_next_v8'],
+    ['remove','globerun_garage_hint'], ['set','globerun_journey_v1'],
+    ['set','globerun_tourstory_v1'], ['set','globerun_mode_v1'],
+    ['none',''],
+  ]) {
+    test('tour stamp commits a fully reset cache: '+via+'/'+op+'/'+key,()=>{
+      const store=partialResetSeed();
+      const d=radioFixture(garageLobby(store,'driving'));
+      d.run(`
+        app.mode='driving';
+        syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=silent;
+        CloudSave.fb={fsM:{serverTimestamp:()=>0}};
+        Story.seen('opening');Journey.load();TourStory._load();
+      `);
+      const before=new Map(partialResetSeed());
+      d.run(`
+        const savedSet=localStorage.setItem,savedRemove=localStorage.removeItem;
+        localStorage.setItem=function(k,v){if('${op}'==='set'&&k==='${key}')throw Error('write failed');if('${op}'==='skip-set'&&k==='${key}')return;return savedSet.call(this,k,v)};
+        localStorage.removeItem=function(k){if('${op}'==='remove'&&k==='${key}')throw Error('delete failed');if('${op}'==='skip-remove'&&k==='${key}')return;return savedRemove.call(this,k)};
+        ${via==='new tour+'?'startNewTourPlus()':via==='cloud adoption'?"CloudSave._merge({newGameAt:101, cleared:{'tokyo-minato':true},stars:{'tokyo-minato':2}})":"resetProgressForNewGame(101)"};
+      `);
+      assert.ok(d.run('currentTourId()')>100);
+      const payload=JSON.parse(d.run('JSON.stringify(CloudSave._payload())'));
+      assert.equal(payload.cleared['seoul-gwanghwamun'],undefined,'old city never migrates');
+      assert.equal(payload.stars['seoul-gwanghwamun'],undefined,'old city stars never migrate');
+      assert.equal(payload.parts.engine,via==='new tour+'?2:0,'only New Tour+ carries bought parts');
+      assert.equal(payload.special.finalBeaten,false);
+      assert.equal(payload.story.opening,undefined);
+      assert.equal(payload.journey.rams,0);
+      assert.equal(payload.mode.picked,false);
+      assert.equal(payload.mode.cleared.hard,2);
+      assert.equal(payload.records['seoul-gwanghwamun__car'],10);
+      if(via==='new tour+')assert.equal(payload.stars['carry-tour'],3);
+      if(via==='cloud adoption')assert.equal(payload.cleared['tokyo-minato'],true);
+      if(op!=='none'){
+        for(const [k,v] of before)assert.equal(store.get(k),v,k+' original value on failed reset');
+        const fresh=setup(store);
+        assert.equal(fresh.run('currentTourId()'),100);
+        assert.equal(fresh.run('Story.seen("opening")'),true);
+        assert.equal(fresh.run('Journey.snapshot().rams'),8);
+      }else{
+        const fresh=setup(store);
+        assert.equal(fresh.run('currentTourId()'),d.run('currentTourId()'));
+        assert.equal(fresh.run('Story.seen("opening")'),false);
+        assert.equal(fresh.run('Journey.snapshot().rams'),0);
+      }
+    });
+  }
+}
