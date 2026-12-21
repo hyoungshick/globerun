@@ -2777,3 +2777,98 @@ test('FinalDuel retires cached shard, heart and beam meshes at run boundaries an
   assert.notEqual(FD.heart, heart1);
   assert.notEqual(FD.beam, beam1);
 });
+
+test('SoundStudio routes the podium theme through the mixer, pauses it when BGM is turned off, and gates its ended callback', () => {
+  const audioSrc = src('02_wasm_and_audio');
+  const ssCode = audioSrc.slice(audioSrc.indexOf('const SoundStudio = {'));
+  const cloudSrc = src('05h_cloud_save');
+  const scopeCode = section(cloudSrc, 'const TourScope = {', '\n    const Gate');
+
+  class FakeAudio {
+    constructor() {
+      this.src = '';
+      this.preload = '';
+      this.paused = true;
+      this.ended = false;
+      this.currentTime = 0;
+      this._vol = 1;
+      this._listeners = {};
+    }
+    get volume() { return this._vol; }
+    set volume(v) { this._vol = v; }
+    addEventListener(ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); }
+    dispatch(ev) { (this._listeners[ev] || []).forEach((fn) => fn()); }
+    play() { this.paused = false; return Promise.resolve(); }
+    pause() { this.paused = true; }
+    canPlayType() { return ''; }
+  }
+
+  const routed = [];
+  const musicBus = { id: 'musicBus' };
+  const fakeCtx = {
+    currentTime: 0,
+    createMediaElementSource(el) {
+      return { connect(node) { routed.push({ el, node }); return node; } };
+    },
+    createGain() {
+      return {
+        gain: { value: 1, setTargetAtTime(v) { this.value = v; } },
+        connect(dest) { this.dest = dest; return dest; }
+      };
+    }
+  };
+
+  let gateOk = true;
+  const ctx = {
+    Audio: FakeAudio,
+    HTMLMediaElement: { prototype: FakeAudio.prototype },
+    Gate: { callback: () => gateOk },
+    document: { getElementById: () => null },
+    performance: { now: () => 1000 },
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    Object, Array, Math, Number, String, Promise, Map, Set
+  };
+
+  const SS = vm.runInNewContext(scopeCode + '\n' + ssCode + '\nSoundStudio;', ctx);
+  SS.ctx = fakeCtx;
+  SS.musicBus = musicBus;
+  SS.voiceBus = { id: 'voiceBus' };
+  SS.masterGain = fakeCtx.createGain();
+  SS.audioEl = new FakeAudio();
+  SS.endingAudioEl = new FakeAudio();
+  SS.ready = true;
+  SS.bgmOn = true;
+  SS.muted = false;
+
+  // 1. Playing the podium theme routes _podiumEl through the WebAudio musicBus.
+  SS.playPodiumTheme(true);
+  const pod = SS._podiumEl;
+  assert.ok(pod, '_podiumEl created');
+  assert.equal(pod.__mixRouted, true, '_podiumEl must be routed through the WebAudio mixer');
+  assert.equal(pod.__mixGain.dest, musicBus, '_podiumEl must connect to musicBus');
+  assert.equal(pod.paused, false, 'podium theme starts playing');
+
+  // 2. Turning BGM off pauses the podium theme immediately instead of letting it play on.
+  SS.setBgmOn(false);
+  assert.equal(pod.paused, true, 'setBgmOn(false) must pause _podiumEl');
+  SS.setBgmOn(true);
+  assert.equal(pod.paused, false, 'setBgmOn(true) resumes _podiumEl while podium mode is active');
+
+  // 3. Muting also pauses/silences _podiumEl, and unmuting resumes it.
+  SS.setMuted(true);
+  assert.equal(pod.paused, true, 'setMuted(true) pauses _podiumEl');
+  SS.setMuted(false);
+  assert.equal(pod.paused, false, 'setMuted(false) resumes _podiumEl');
+
+  // 4. ended callback respects Gate.callback() so a standby tab cannot restart combat BGM.
+  gateOk = false;
+  pod.ended = true;
+  pod.dispatch('ended');
+  assert.equal(SS.bgmMode, 'podium', 'ended callback must not switch BGM mode in a gated/standby tab');
+  assert.equal(SS.audioEl.paused, true, 'combat BGM must stay paused in a gated/standby tab');
+
+  gateOk = true;
+  pod.dispatch('ended');
+  assert.equal(SS.bgmMode, 'combat', 'ended callback restores combat BGM when admitted by Gate');
+  assert.equal(SS.audioEl.paused, false, 'combat BGM resumes when podium ends in an active tab');
+});
