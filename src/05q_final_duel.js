@@ -1396,9 +1396,10 @@
       },
 
       // ---------------------------------------------------------------- moves before the change
-      // Bounding hops: a short crouch, then a jump of about 5 m to a spot 20-30 m round you, a
-      // thump and frost where it lands. Only the first form (the walker) hops.
-      HOP: { every: [1.2, 2.2], crouch: 0.2, air: 0.62, high: 5 },
+      // Bounding hops: a short crouch, then a jump of about 5 m, at most `reach` m towards a spot
+      // 20-30 m round you, and a thump and frost where it lands. Only the first form (the walker)
+      // hops. (A bound, not a teleport: about 15 m/s across the ice.)
+      HOP: { every: [1.2, 2.2], crouch: 0.2, air: 0.9, high: 5, reach: 14 },
       _startHop(b, d, hr) {
         if (this.form !== 1 || this.car) return;
         const H = this.HOP, bear = Math.atan2(b.x - app.px, b.z - app.pz);
@@ -1407,6 +1408,8 @@
         let x1 = app.px + Math.sin(ang) * want, z1 = app.pz + Math.cos(ang) * want;
         const r = Math.hypot(x1 - this.cx, z1 - this.cz), lim = this.R - 24;
         if (r > lim) { x1 = this.cx + (x1 - this.cx) / r * lim; z1 = this.cz + (z1 - this.cz) / r * lim; }
+        const mv = Math.hypot(x1 - b.x, z1 - b.z);
+        if (mv > H.reach) { x1 = b.x + (x1 - b.x) / mv * H.reach; z1 = b.z + (z1 - b.z) / mv * H.reach; }
         this.hop = { t: 0, crouch: H.crouch, dur: H.air, x0: b.x, z0: b.z, x1, z1, high: H.high * (0.8 + Math.random() * 0.4) };
         this.hopCd = H.every[0] + Math.random() * (H.every[1] - H.every[0]);
         if (b.life) b.life.squashV += 6;

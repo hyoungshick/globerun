@@ -36,15 +36,19 @@ with sync_playwright() as p:
     pg.evaluate("(()=>{const F=FinalDuel;for(let i=0;i<400;i++){F.gap=9;stepT(16.7); if(F.hop && F.jumpY>3) break;}})()")
     pg.evaluate("drawNow()"); pg.screenshot(path=OUT+'/hop.png')
     setup="(()=>{const F=FinalDuel,b=F.b; F.gap=99; F.hop=null; F.jumpY=0; F.state='stalk'; app.speed=0; app.px=b.x+Math.sin(b.yaw)*45; app.pz=b.z+Math.cos(b.yaw)*45; app.heading=Math.atan2(b.x-app.px,b.z-app.pz); F._startAttack('%s',b,45);})()"
-    pg.evaluate(setup%'beam')
+    # the racer parked 45 m in front of the Titan, the camera settled behind it
+    pg.evaluate("(()=>{const F=FinalDuel,b=F.b; F.gap=99; F.hop=null; F.hopCd=99; F.state='stalk'; app.speed=0; app.px=b.x+Math.sin(b.yaw)*45; app.pz=b.z+Math.cos(b.yaw)*45; app.heading=Math.atan2(b.x-app.px,b.z-app.pz); for(let i=0;i<150;i++){F.gap=99;F.hopCd=99;app.hearts=9;app.speed=0;stepT(16.7);} F._startAttack('beam',b,45);})()")
     for _ in range(50): pg.evaluate("app.hearts=9; app.speed=0; stepT(16.7)")
     pg.evaluate("drawNow()"); pg.screenshot(path=OUT+'/beam_warn.png')
     track=json.loads(pg.evaluate("""(()=>{const F=FinalDuel,b=F.b,out=[];for(let i=0;i<400;i++){app.hearts=9; app.speed=0; stepT(16.7);
-      if(F.state==='beam'){const v=new THREE.Vector3(b.x+Math.sin(F.beamYaw)*30,1,b.z+Math.cos(F.beamYaw)*30).project(camera);out.push(+v.x.toFixed(2)); if(out.length===50) {RenderFX.render=window.__R;}}
+      if(F.state==='beam'){
+        // where the beam's point 30 m out sits for the racer looking at the Titan: + is their right
+        const px=b.x+Math.sin(F.beamYaw)*30, pz=b.z+Math.cos(F.beamYaw)*30, fx=b.x-app.px, fz=b.z-app.pz, fl=Math.hypot(fx,fz);
+        out.push(+(((px-app.px)*(-fz/fl)+(pz-app.pz)*(fx/fl))/30).toFixed(2)); if(out.length===50) {RenderFX.render=window.__R;}}
       else if(out.length) break; if(out.length===51) break;} return JSON.stringify(out);})()"""))
     pg.screenshot(path=OUT+'/beam_fire.png'); pg.evaluate("RenderFX.render=()=>{}")
     P('beam screen x', track[:3], '...', track[-3:], len(track))
-    checks['beam_sweeps_right_to_left_on_screen']=len(track)>20 and track[0]>0.3 and all(track[i+1]<=track[i]+1e-6 for i in range(len(track)-1)) and track[-1]<track[0]-0.5
+    checks['beam_sweeps_right_to_left_for_the_racer']=len(track)>20 and track[0]>0.2 and all(track[i+1]<=track[i]+1e-6 for i in range(len(track)-1)) and track[-1]<track[0]-0.5
     for _ in range(200): pg.evaluate("app.hearts=9; stepT(16.7)")
     pg.evaluate(setup%'leap')
     for _ in range(30): pg.evaluate("stepT(16.7)")
