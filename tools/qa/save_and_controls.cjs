@@ -3654,3 +3654,69 @@ test('NEW TOUR+ open confirmation cannot reset a newer completed tour',()=>{
   assert.equal(d.app.clearedRegions.tokyo,true);
   assert.equal(d.run('timers.includes(1200)'),false);
 });
+
+// SaveStore: version stamp, repair from the backup, newer-version guard (src/05h_cloud_save.js).
+function saveStoreDevice(entries, before) {
+  const m = new Map(entries);
+  const ls = { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k),
+    key: i => [...m.keys()][i] ?? null, get length() { return m.size; } };
+  const ctx = vm.createContext({ localStorage: ls, console, performance, setTimeout, clearTimeout, app: { lang: 'en' }, document: { getElementById: () => null } });
+  const code = section(src('05h_cloud_save'), 'const TabLock = {', '    const CloudSave = {');
+  const pre = before ? code.replace('    // A tab opened as a standby page', before + '\n    // A tab opened as a standby page') : code;
+  const out = vm.runInContext(pre + '\n({ SaveStore, TabLock })', ctx);
+  return Object.assign(out, { m, ls });
+}
+
+test('a save made before versioning is stamped as version 1 and kept as the backup', () => {
+  const d = saveStoreDevice([['globerun_cleared_v7', '{"a":1}'], ['globerun_lang_v6', 'en'], ['globerun_tab_owner', '{"id":"x"}']]);
+  assert.equal(d.SaveStore.stored, 1);
+  assert.equal(d.m.get('globerun_save_v'), String(d.SaveStore.VERSION));
+  const b = JSON.parse(d.m.get('globerun_save_backup'));
+  assert.deepEqual(Object.keys(b.data), ['globerun_cleared_v7', 'globerun_lang_v6'], 'game data only: not the tab claim, the stamp or the backup');
+  assert.equal(b.data.globerun_cleared_v7, '{"a":1}');
+});
+
+test('a value cut off mid-write is put back from the same tour\'s backup, and only then', () => {
+  const backup = (tour) => JSON.stringify({ v: 1, at: 1, data: Object.assign({ globerun_cleared_v7: '{"a":1}', globerun_parts_v1: '{"p":2}' }, tour ? { globerun_newgame_at: tour } : {}) });
+  let d = saveStoreDevice([['globerun_save_v', '1'], ['globerun_newgame_at', '5'], ['globerun_cleared_v7', '{"a":1,"b'], ['globerun_save_backup', backup('5')]]);
+  assert.equal(d.m.get('globerun_cleared_v7'), '{"a":1}', 'restored');
+  assert.ok(!d.m.has('globerun_parts_v1'), 'a value that is missing (New Game removed it) is not filled in');
+  assert.deepEqual([...d.SaveStore.repaired], ['globerun_cleared_v7']);
+  d = saveStoreDevice([['globerun_save_v', '1'], ['globerun_newgame_at', '9'], ['globerun_cleared_v7', '[1,2'], ['globerun_save_backup', backup('5')]]);
+  assert.ok(!d.m.has('globerun_cleared_v7'), 'a backup from another tour is not used: the broken value is dropped');
+  d = saveStoreDevice([['globerun_save_v', '1'], ['globerun_cleared_v7', '{bad'], ['globerun_lang_v6', 'en']]);
+  assert.ok(!d.m.has('globerun_cleared_v7') && d.m.get('globerun_lang_v6') === 'en', 'no backup: only the broken value goes');
+});
+
+test('a save from a newer version of the game is never changed, and nothing is saved over it', () => {
+  const d = saveStoreDevice([['globerun_save_v', '99'], ['globerun_cleared_v7', '{"a":1']]);
+  assert.equal(d.SaveStore.readOnly, true);
+  assert.equal(d.m.get('globerun_save_v'), '99');
+  assert.equal(d.m.get('globerun_cleared_v7'), '{"a":1', 'not repaired either');
+  assert.ok(!d.m.has('globerun_save_backup'));
+  assert.equal(d.TabLock.canWrite(), false);
+  d.ls.setItem('globerun_cleared_v7', '{}');
+  assert.equal(d.m.get('globerun_cleared_v7'), '{"a":1', 'game-data writes are refused');
+  assert.equal(d.SaveStore.cloudDoc({ v: 100, cleared: {} }), null, 'nor is a newer cloud copy merged');
+  assert.equal(d.SaveStore.newerCloud({ v: 100 }), true);
+});
+
+test('an older save is upgraded one step at a time, in order, then stamped', () => {
+  const steps = [];
+  const d = saveStoreDevice([['globerun_save_v', '1'], ['globerun_x_v1', '{"n":1}']],
+    "SaveStore.VERSION = 3; SaveStore.MIGRATIONS = { 2: (s) => { steps.push(2); s.set('globerun_x_v1', '{\"n\":2}'); }, 3: (s) => { steps.push(3); s.set('globerun_y', s.get('globerun_x_v1')); } }; const steps = []; SaveStore._steps = steps;");
+  assert.deepEqual([...d.SaveStore._steps], [2, 3]);
+  assert.equal(d.m.get('globerun_save_v'), '3');
+  assert.equal(d.m.get('globerun_y'), '{"n":2}');
+  d.SaveStore.CLOUD_MIGRATIONS = { 3: (doc) => Object.assign({}, doc, { up: true }) };
+  assert.equal(d.SaveStore.cloudDoc({ v: 2 }).up, true, 'an older cloud copy is upgraded before it is merged');
+  assert.equal(d.SaveStore.cloudDoc({ v: 3 }).up, undefined);
+});
+
+test('the cloud copy carries the save version; a newer one is not merged and not written over', () => {
+  const cs = src('05h_cloud_save');
+  assert.match(section(cs, '      _payload() {', 'updatedAt:'), /v: SaveStore\.VERSION,/);
+  assert.match(section(cs, '      _merge(d) {', 'if (!d) return;'), /d = SaveStore\.cloudDoc\(d\);/);
+  assert.match(section(cs, '      async _commit(session) {', 'tx.set(ref'), /if \(SaveStore\.newerCloud\(remote\)\) throw new Error\('newer_save'\);/);
+  assert.match(cs, /else \{ SaveStore\.open\(\); TabLock\.captureBootSnapshot\(\); \}/, 'settled before any module reads, and before the boot snapshot');
+});

@@ -4874,6 +4874,7 @@
 
     async function bootstrap() {
       if (!TabLock.prepareBoot()) return;   // only an activated owner with a current snapshot boots
+      SaveStore.notice();
       await initWasmKernel();
       if (!Gate.owner()) return;   // another tab may have claimed the game during initialization
       PhysicsArena.init();

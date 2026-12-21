@@ -88,7 +88,7 @@
         if (key === this.KEY || typeof key !== 'string' || !key.startsWith('globerun_')) return false;
         return !this.canWrite();
       },
-      canWrite() { return this.check(); },
+      canWrite() { return this.check() && !(typeof SaveStore !== 'undefined' && SaveStore.readOnly); },
 
       // Writes are gated where they happen, so no module can write from a tab
       // that is no longer the owner, however the write was scheduled.
@@ -409,9 +409,112 @@
       write() { return typeof TabLock === 'undefined' || TabLock.canWrite(); }
     };
 
+    // -------------------------------------------------------------------------
+    // SaveStore: the version of the saved game and its safety net, settled once at load,
+    // before any module reads its data.
+    // - Version: the save carries the version of the format it was written in
+    //   (globerun_save_v). Saves made before the stamp are version 1. An older save is
+    //   brought up to date by MIGRATIONS, one step at a time, in order. A save written by
+    //   a newer version of the game (an old cached copy opened after an update) is never
+    //   changed here: the game runs but writes nothing (TabLock.canWrite is false) and says so.
+    // - Backup: the save the game opened with is kept (globerun_save_backup). A value that
+    //   no longer parses (a write cut off by a crash or a full disk) is put back from it,
+    //   but only from the same tour; otherwise it is dropped and the module starts that
+    //   part afresh. A missing value is never filled in: New Game removes values on purpose.
+    // - Cloud: the cloud copy carries the same version. A newer one is not merged; an older
+    //   one is upgraded by CLOUD_MIGRATIONS before it is merged.
+    // To change the format of saved data, raise VERSION and add the step to both tables.
+    // -------------------------------------------------------------------------
+    const SaveStore = {
+      VERSION: 1, KEY: 'globerun_save_v', BACKUP: 'globerun_save_backup', TOUR: 'globerun_newgame_at',
+      MAX_BACKUP: 1500000,
+      // n: (store) => void — upgrades a save from version n - 1 to n. store has get, set and remove.
+      MIGRATIONS: {},
+      // n: (doc) => doc — the same for a cloud copy.
+      CLOUD_MIGRATIONS: {},
+      readOnly: false, stored: null, repaired: [], _told: false,
+
+      _io() {
+        const ls = localStorage;
+        return { get: (k) => ls.getItem(k), set: (k, v) => ls.setItem(k, v), remove: (k) => ls.removeItem(k) };
+      },
+      // Game data: every globerun_ key except the tab claim, the backup and the version stamp.
+      _keys() {
+        const out = [], skip = [TabLock.KEY, this.BACKUP, this.KEY];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('globerun_') && !skip.includes(k)) out.push(k);
+        }
+        return out.sort();
+      },
+      broken(v) {
+        if (typeof v !== 'string') return false;
+        const t = v.trim();
+        if (t[0] !== '{' && t[0] !== '[') return false;
+        try { JSON.parse(t); return false; } catch (e) { return true; }
+      },
+      _backup() {
+        try {
+          const b = JSON.parse(this._io().get(this.BACKUP));
+          return b && typeof b === 'object' && b.data && typeof b.data === 'object' && !(b.v > this.VERSION) ? b : null;
+        } catch (e) { return null; }
+      },
+
+      open() {
+        this.readOnly = false; this.repaired = [];
+        try {
+          const io = this._io(), keys = this._keys();
+          const raw = parseInt(io.get(this.KEY), 10);
+          this.stored = Number.isFinite(raw) && raw > 0 ? raw : (keys.length ? 1 : this.VERSION);
+          if (this.stored > this.VERSION) { this.readOnly = true; return this; }
+          if (!TabLock.canWrite()) return this;   // a page being preloaded only reads
+          const b = this._backup(), sameTour = !!b && b.data[this.TOUR] === (io.get(this.TOUR) ?? undefined);
+          keys.forEach((k) => {
+            if (!this.broken(io.get(k))) return;
+            const good = sameTour && typeof b.data[k] === 'string' && !this.broken(b.data[k]) ? b.data[k] : null;
+            if (good !== null) io.set(k, good); else io.remove(k);
+            this.repaired.push(k);
+          });
+          for (let n = this.stored + 1; n <= this.VERSION; n++) if (this.MIGRATIONS[n]) this.MIGRATIONS[n](io);
+          if (this.stored !== this.VERSION || io.get(this.KEY) !== String(this.VERSION)) io.set(this.KEY, String(this.VERSION));
+          this.backup();
+        } catch (e) {}
+        return this;
+      },
+      // Keep the save as it stands as the backup (skipped if it would crowd the storage).
+      backup() {
+        if (this.readOnly) return false;
+        try {
+          const io = this._io(), data = {};
+          this._keys().forEach((k) => { data[k] = io.get(k); });
+          const text = JSON.stringify({ v: this.VERSION, at: Date.now(), data });
+          if (text.length > this.MAX_BACKUP) return false;
+          io.set(this.BACKUP, text);
+          return true;
+        } catch (e) { return false; }
+      },
+      // A cloud copy ready to merge, or null if it was written by a newer version of the game.
+      newerCloud(d) { return !!d && typeof d === 'object' && Number(d.v) > this.VERSION; },
+      cloudDoc(d) {
+        if (!d || typeof d !== 'object' || this.newerCloud(d)) return null;
+        const v = Number(d.v) > 0 ? Number(d.v) : 1;
+        for (let n = v + 1; n <= this.VERSION; n++) if (this.CLOUD_MIGRATIONS[n]) d = this.CLOUD_MIGRATIONS[n](d) || d;
+        return d;
+      },
+      // Said once, when the lobby first shows.
+      notice() {
+        if (!this.readOnly || this._told) return;
+        this._told = true;
+        try {
+          CloudSave._toast(app.lang === 'en' ? 'This save is from a newer version of the game. Update to keep saving.'
+            : '더 새로운 버전에서 만든 저장이에요. 계속 저장하려면 게임을 업데이트하세요.');
+        } catch (e) {}
+      }
+    };
+
     // A tab opened as a standby page shuts every write before any module runs.
     if (TabLock.standby()) TabLock.enterStandby();
-    else TabLock.captureBootSnapshot();
+    else { SaveStore.open(); TabLock.captureBootSnapshot(); }
 
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
@@ -533,6 +636,7 @@
       },
 
       _merge(d) {
+        d = SaveStore.cloudDoc(d);   // a copy from a newer version of the game is left alone
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
         const cRun = this._tourId(d.newGameAt), lRun = this.newGameAt ?? this._localNewGame();
@@ -582,7 +686,7 @@
         let training = false;
         try { training = localStorage.getItem('globerun_training_v1') === '1'; } catch (e) {}
         return {
-          v: 1,
+          v: SaveStore.VERSION,
           cleared, stars,
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.snapshot() : {},
           parts: (typeof Parts !== 'undefined') ? Parts.snapshot() : {},
@@ -626,6 +730,8 @@
             if (session !== this.session) throw new Error('session_changed');
             if (this._localNewGame() > this.newGameAt) throw new Error('stale_tab');
             const remote = snap.exists() ? snap.data() : null;
+            // Never write over a copy made by a newer version of the game.
+            if (SaveStore.newerCloud(remote)) throw new Error('newer_save');
             // Even a known revision must have an identifiable owning tour.
             // Leave both copies intact if the remote ID is invalid.
             if (remote) this._tourId(remote.newGameAt);
@@ -666,7 +772,9 @@
           } catch (e) {
             if (session !== this.session) return false;
             this.lastErr = String(e && (e.code || e.message) || e);
-            this.pending = true; this.dueT = this.lastErr === 'stale_tab' ? Infinity : performance.now() + 8000; this.state = 'error';
+            const stop = this.lastErr === 'stale_tab' || this.lastErr === 'newer_save';
+            this.pending = true; this.dueT = stop ? Infinity : performance.now() + 8000; this.state = 'error';
+            if (this.lastErr === 'newer_save') this._toast(app.lang === 'en' ? 'Your cloud save is from a newer version of the game. Update to keep syncing.' : '클라우드 저장이 더 새로운 버전에서 만들어졌어요. 계속 동기화하려면 게임을 업데이트하세요.');
             return false;
           } finally {
             if (session === this.session) { this.writing = false; this._ui(); }
