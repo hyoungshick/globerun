@@ -545,6 +545,60 @@ test('radio line waits for a story scene to finish, including on the globe', () 
   assert.equal(d.app.lines.length, 1);
 });
 
+// A persisted narrative queue must contain only distinct line IDs belonging to
+// the current tour. A malformed entry must not starve or replay valid lines.
+for (const [label, saved] of [
+  ['null head', [null, 1, 2]],
+  ['zero/false/empty heads', [0, false, '', 1, 2]],
+  ['unknown IDs and objects', [99, {}, 1, 2]],
+  ['inherited property names', ['constructor', '__proto__', 1, 2]],
+  ['numeric-string ID and duplicates', ['1', 1, 2, 2]],
+  ['valid uncorrupted FIFO', [1, 2]]
+]) {
+  test('radio queue preserves valid lines across tabs and reload: ' + label, () => {
+    const store = new Map([['globerun_tourstory_v1', JSON.stringify(saved)]]);
+    const a = radioFixture(setup(store)), b = radioFixture(setup(store));
+    const first = a.run('TourStory.LINES[1][1]'), second = a.run('TourStory.LINES[2][1]');
+    a.run('TourStory.onGlobe(); flushRadio()');
+    b.run('TourStory.onFlight(); flushRadio()');
+    assert.deepEqual([...a.app.lines], [first]);
+    assert.deepEqual([...b.app.lines], [second]);
+    const reopened = radioFixture(setup(store));
+    reopened.run('TourStory.playNext(); flushRadio()');
+    assert.deepEqual([...reopened.app.lines], []);
+    assert.equal(reopened.run('TourStory._next()'), 0);
+  });
+}
+
+test('malformed persisted radio JSON after a successful read does not replay stale cached lines', () => {
+  const store = new Map(), a = radioFixture(setup(store)), b = radioFixture(setup(store));
+  a.run('TourStory.onShard(1); TourStory._next()');
+  b.run('TourStory.onGlobe(); flushRadio()');
+  assert.equal(b.app.lines.length, 1);
+  store.set('globerun_tourstory_v1', '[broken');
+  a.run('TourStory.onGlobe(); flushRadio()');
+  assert.equal(a.app.lines.length, 0);
+  a.run('TourStory.onShard(2); TourStory.onGlobe(); flushRadio()');
+  assert.deepEqual([...a.app.lines], [a.run('TourStory.LINES[2][1]')]);
+});
+
+test('a temporarily unreadable radio queue keeps its valid in-memory lines', () => {
+  const d = radioFixture(setup());
+  d.run(`
+    TourStory.onShard(1);
+    const originalGet = localStorage.getItem;
+    localStorage.getItem = k => {
+      if (k === TourStory.KEY) throw new Error('storage unavailable');
+      return originalGet(k);
+    };
+    TourStory.onGlobe(); flushRadio();
+    localStorage.getItem = originalGet;
+  `);
+  assert.deepEqual([...d.app.lines], [d.run('TourStory.LINES[1][1]')]);
+  assert.equal(d.run('TourStory._next()'), 0);
+});
+
+
 test('return-to-globe timer from previous tour does not schedule a new-tour radio delivery', () => {
   const d = radioFixture(setup());
   d.run(`
