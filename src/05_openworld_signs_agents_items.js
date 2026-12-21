@@ -3138,6 +3138,7 @@
       spawnLivingCityAgents(cityWorldGroup, city);
       PhysicsArena.spawnRichRoadObstacles(cityWorldGroup, world.startEdgeRef);
       OpeningActionGuide.buildOnStartingRoad(cityWorldGroup, world.startEdgeRef);
+      try { ShadowCasters.trim(cityWorldGroup); } catch (e) {}
       if (!/[?&]nobatch\b/.test(location.search)) {
         try { const r = StaticBatcher.merge(cityWorldGroup, staticCityParts); console.log('[StaticBatcher]', JSON.stringify(r)); }
         catch (e) { console.warn('[StaticBatcher] skipped', e); }

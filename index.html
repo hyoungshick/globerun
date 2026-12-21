@@ -6304,13 +6304,15 @@
         const mesh = new THREE.Mesh(geo, [tireMat, rimMat, rimMat]);
         const lip1 = new THREE.Mesh(new THREE.TorusGeometry(r * 0.74, 0.026, 8, 20), chrome); lip1.rotation.y = Math.PI / 2; lip1.position.x = w * 0.51;
         const lip2 = lip1.clone(); lip2.position.x = -w * 0.51;
+        // Rim lips and tread lugs sit inside the tire's outline, so the tire's shadow already covers theirs.
+        lip1.userData.noShadow = lip2.userData.noShadow = true;
         spin.add(mesh, lip1, lip2);
         // 3D Chrome Spokes + High-Contrast Racing Tire Tread Blocks so wheel rotation is super visible from behind!
         for (let k = 0; k < 6; k++) {
           const ang = (k / 6) * Math.PI * 2;
           const lug = new THREE.Mesh(new THREE.BoxGeometry(w * 1.03, 0.048, 0.085), k % 3 === 0 ? treadMarkMat : chrome);
           lug.position.set(0, Math.cos(ang) * (r * 0.98), Math.sin(ang) * (r * 0.98));
-          lug.rotation.x = -ang;
+          lug.rotation.x = -ang; lug.userData.noShadow = true;
           spin.add(lug);
         }
         steer.add(spin);
@@ -14416,6 +14418,7 @@
       spawnLivingCityAgents(cityWorldGroup, city);
       PhysicsArena.spawnRichRoadObstacles(cityWorldGroup, world.startEdgeRef);
       OpeningActionGuide.buildOnStartingRoad(cityWorldGroup, world.startEdgeRef);
+      try { ShadowCasters.trim(cityWorldGroup); } catch (e) {}
       if (!/[?&]nobatch\b/.test(location.search)) {
         try { const r = StaticBatcher.merge(cityWorldGroup, staticCityParts); console.log('[StaticBatcher]', JSON.stringify(r)); }
         catch (e) { console.warn('[StaticBatcher] skipped', e); }
@@ -22270,6 +22273,38 @@
       }
     };
     window.StaticBatcher = StaticBatcher;
+
+    // ShadowCasters: the sun's shadow map spreads 2048 texels over 280 m, about 0.14 m each. A piece
+    // smaller than a few texels (a bolt, a lamp lens, a trim strip) or lying flat on the ground (a pad,
+    // a decal) throws a shadow nobody can see, yet costs a draw in the shadow pass every frame.
+    // trim() stops those casting; everything else keeps its shadow.
+    const ShadowCasters = {
+      MIN_SIZE: 0.35, FLAT_H: 0.3, FLAT_TOP: 0.6,
+      _box: null,
+      // Size from the geometry and the world scale, so a part inside a moving model is judged by its
+      // own size and not by where it happens to be.
+      unseen(m) {
+        const g = m.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        if (!this._box) { this._box = new THREE.Box3(); this._s = new THREE.Vector3(); }
+        const box = this._box.copy(g.boundingBox).applyMatrix4(m.matrixWorld);
+        if (box.isEmpty()) return false;
+        const sx = box.max.x - box.min.x, sy = box.max.y - box.min.y, sz = box.max.z - box.min.z;
+        if (Math.max(sx, sy, sz) < this.MIN_SIZE) return true;
+        return sy < this.FLAT_H && box.max.y < this.FLAT_TOP && !m.userData.moves;
+      },
+      trim(root) {
+        if (!root) return 0;
+        let n = 0;
+        root.updateMatrixWorld(true);
+        root.traverse((m) => {
+          if (!m.isMesh || !m.castShadow || m.isInstancedMesh || m.isSkinnedMesh || !m.geometry) return;
+          if (this.unseen(m)) { m.castShadow = false; n++; }
+        });
+        return n;
+      }
+    };
+    window.ShadowCasters = ShadowCasters;
     // ---------------------------------------------------------------------------------------
     // InstanceMirror: draws many copies of the same small part (pedestrian limbs, item crates,
     // tram wheels, cloud puffs) in one call each.
@@ -32049,6 +32084,7 @@
       syncMountSkillInfo();
       MountSkills.syncButton();
       Object.keys(mountMeshes).forEach((k) => { mountMeshes[k].visible = (k === mId); });
+      try { ShadowCasters.trim(mountMeshes[mId]); } catch (e) {}
       document.querySelectorAll('.mount-choice').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.mount === mId);
       });
@@ -34834,7 +34870,8 @@
       playerRoot = buildPlayerMountsGroup();
       Parts.hookBoostGauge();
       Parts.applyMount();
-      playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = true; });
+      playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = !ch.userData.noShadow; });
+      try { ShadowCasters.trim(playerRoot); } catch (e) {}
       playerRoot.visible = false;
       scene.add(playerRoot);
 

@@ -3619,6 +3619,27 @@ test('a landmark blocks with the walls it shows and keeps its openings open', ()
   assert.ok(!hit(0, 12), 'a lone pole is not a wall');
 });
 
+test('pieces too small or too flat to show in the shadow map stop casting; the rest keep their shadow', () => {
+  const root = path.resolve(__dirname, '../../src');
+  const sb = fs.readFileSync(path.join(root, '05j_static_batcher.js'), 'utf8');
+  const code = sb.slice(sb.indexOf('    const ShadowCasters = {'), sb.indexOf('    window.ShadowCasters = ShadowCasters;'));
+  const THREE = require(path.resolve(__dirname, '../../vendor/three.min.js'));
+  const SC = vm.runInNewContext(code + '; ShadowCasters', { THREE });
+  const mk = (w, h, d, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.position.y = y; m.castShadow = true; return m; };
+  const g = new THREE.Group();
+  const bolt = mk(0.1, 0.1, 0.2, 1), pad = mk(4, 0.1, 6, 0.05), body = mk(1.6, 0.5, 3.5, 0.6), pole = mk(0.2, 6, 0.2, 3), sign = mk(2, 0.1, 1, 3);
+  const big = new THREE.Group(); big.scale.setScalar(4); const scaledBolt = mk(0.1, 0.1, 0.2, 1); big.add(scaledBolt);
+  g.add(bolt, pad, body, pole, sign, big);
+  assert.equal(SC.trim(g), 2);
+  assert.ok(!bolt.castShadow && !pad.castShadow, 'a bolt and a pad on the ground cast none');
+  assert.ok(body.castShadow && pole.castShadow && sign.castShadow, 'a car body, a pole and a raised sign keep theirs');
+  assert.ok(scaledBolt.castShadow, 'size is judged in the world, after the model scale');
+  const boot = fs.readFileSync(path.join(root, '06_live_api_gameloop_bootstrap.js'), 'utf8');
+  assert.match(boot, /playerRoot\.traverse\(\(ch\) => \{ if \(ch\.isMesh\) ch\.castShadow = !ch\.userData\.noShadow; \}\);\n\s*try \{ ShadowCasters\.trim\(playerRoot\); \}/);
+  assert.match(fs.readFileSync(path.join(root, '05_openworld_signs_agents_items.js'), 'utf8'), /ShadowCasters\.trim\(cityWorldGroup\)[\s\S]{0,200}StaticBatcher\.merge\(/, 'trimmed before the city is batched');
+  assert.match(fs.readFileSync(path.join(root, '03_textures_globe_mascots.js'), 'utf8'), /lug\.userData\.noShadow = true/);
+});
+
 test('the chase camera stops in front of a building between it and the car', () => {
   const boot = fs.readFileSync(path.resolve(__dirname, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
   const code = boot.slice(boot.indexOf('    const CameraClear = {'), boot.indexOf('    // The top speed the mount runs at right now'));

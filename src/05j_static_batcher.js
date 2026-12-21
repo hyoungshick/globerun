@@ -194,3 +194,35 @@
       }
     };
     window.StaticBatcher = StaticBatcher;
+
+    // ShadowCasters: the sun's shadow map spreads 2048 texels over 280 m, about 0.14 m each. A piece
+    // smaller than a few texels (a bolt, a lamp lens, a trim strip) or lying flat on the ground (a pad,
+    // a decal) throws a shadow nobody can see, yet costs a draw in the shadow pass every frame.
+    // trim() stops those casting; everything else keeps its shadow.
+    const ShadowCasters = {
+      MIN_SIZE: 0.35, FLAT_H: 0.3, FLAT_TOP: 0.6,
+      _box: null,
+      // Size from the geometry and the world scale, so a part inside a moving model is judged by its
+      // own size and not by where it happens to be.
+      unseen(m) {
+        const g = m.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        if (!this._box) { this._box = new THREE.Box3(); this._s = new THREE.Vector3(); }
+        const box = this._box.copy(g.boundingBox).applyMatrix4(m.matrixWorld);
+        if (box.isEmpty()) return false;
+        const sx = box.max.x - box.min.x, sy = box.max.y - box.min.y, sz = box.max.z - box.min.z;
+        if (Math.max(sx, sy, sz) < this.MIN_SIZE) return true;
+        return sy < this.FLAT_H && box.max.y < this.FLAT_TOP && !m.userData.moves;
+      },
+      trim(root) {
+        if (!root) return 0;
+        let n = 0;
+        root.updateMatrixWorld(true);
+        root.traverse((m) => {
+          if (!m.isMesh || !m.castShadow || m.isInstancedMesh || m.isSkinnedMesh || !m.geometry) return;
+          if (this.unseen(m)) { m.castShadow = false; n++; }
+        });
+        return n;
+      }
+    };
+    window.ShadowCasters = ShadowCasters;

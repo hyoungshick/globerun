@@ -2169,6 +2169,7 @@
       syncMountSkillInfo();
       MountSkills.syncButton();
       Object.keys(mountMeshes).forEach((k) => { mountMeshes[k].visible = (k === mId); });
+      try { ShadowCasters.trim(mountMeshes[mId]); } catch (e) {}
       document.querySelectorAll('.mount-choice').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.mount === mId);
       });
@@ -4954,7 +4955,8 @@
       playerRoot = buildPlayerMountsGroup();
       Parts.hookBoostGauge();
       Parts.applyMount();
-      playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = true; });
+      playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = !ch.userData.noShadow; });
+      try { ShadowCasters.trim(playerRoot); } catch (e) {}
       playerRoot.visible = false;
       scene.add(playerRoot);
 
