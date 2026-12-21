@@ -589,6 +589,10 @@
     /* tap anywhere to skip the freeze cinematic; it also keeps the globe from being turned meanwhile */
     #freezeCineSkip { position: fixed; inset: 0; z-index: 60; background: transparent; }
     #freezeCineSkip.hidden { display: none; }
+    #thawCine { position: fixed; inset: 0; z-index: 60; background: transparent; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5vh; }
+    #thawCine.hidden { display: none; }
+    #thawCine .tc-cap { font: 800 clamp(15px, 4.2vmin, 24px)/1.35 sans-serif; color: #fde68a; letter-spacing: 0.04em; text-align: center; word-break: keep-all; text-shadow: 0 2px 14px rgba(0,0,0,0.7); opacity: 0; transform: translateY(8px); transition: opacity 1.2s ease, transform 1.2s ease; }
+    #thawCine.cap .tc-cap { opacity: 1; transform: none; }
     /* yes/no card for actions that cannot be undone (new game) */
     #confirmCard { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.6); }
     #confirmCard.hidden { display: none; }

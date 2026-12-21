@@ -944,11 +944,12 @@
       // Encouraging Female English Co-Driver Voice (`멋진 플레이마다 격려하는 여자 목소리`)!
       playFemalePraise(kind) {
         const nowMs = performance.now();
-        const urgent = (kind === 'takedown' || kind === 'bridge_ko' || kind === 'wall_slam' || kind === 'warp');
+        const urgent = (kind === 'takedown' || kind === 'bridge_ko' || kind === 'wall_slam' || kind === 'world_hero' || kind === 'warp');
         if (!urgent && nowMs - this.lastPraiseMs < 1600) return;
         this.lastPraiseMs = nowMs;
         const map = {
           takedown:    ['vo_takedown_fem',  'Amazing takedown! Mission complete!'],
+          world_hero:  ['fe_world_hero',    "All cities saved! You are the world's hero!"],
           bridge_ko:   ['fe_bridge_ko',     'Bridge knockout! You are unstoppable!'],
           wall_slam:   ['fe_wall_slam',     'Wall slam! That was incredible!'],
           warp:        ['fe_warp_go',       'Whoa, lightspeed warp! Go, go, go!'],

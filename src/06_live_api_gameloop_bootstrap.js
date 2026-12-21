@@ -200,6 +200,7 @@
       ['Ending', (all) => { if (!all) Ending.release(); }],
       ['Story', () => Story.cancel()],
       ['CenterStage', () => CenterStage.reset()],
+      ['ThawCine', () => ThawCine.cancel()],
       ['EndingTour', () => EndingTour.cancel()],
       ['JourneyRecap', () => JourneyRecap.cancel()],
       ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
@@ -1033,6 +1034,7 @@
       else if (visible('endingResume')) document.getElementById('endingResume').classList.add('hidden');
       else if (typeof Story !== 'undefined' && Story.active) return true;
       else if (typeof FreezeCine !== 'undefined' && FreezeCine.active) return true;
+      else if (typeof ThawCine !== 'undefined' && ThawCine.active) return true;
       else if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
       else if (app.mode === 'mountPick') returnToEarthGlobe();
       else if (app.mode === 'globe') return false;
@@ -1141,7 +1143,9 @@
         openGrandEndingCreditsModal();
       });
       const tour = step(() => EndingTour.play(step(() => JourneyRecap.play(credits))));
-      if (window.__qaSkipFlow || window.__qaSkipPick) tour(); else Story.play('ending', tour);
+      // The world's ice melts on the globe before the trip is revisited.
+      const thaw = step(() => ThawCine.play(tour));
+      if (window.__qaSkipFlow || window.__qaSkipPick) thaw(); else Story.play('ending', thaw);
     }
 
     function openGrandEndingCreditsModal() {
@@ -1178,6 +1182,7 @@
       }
       SoundStudio.switchBgmMode('ending');
       SoundStudio.playMissionCompleteTrill();
+      SoundStudio.playFemalePraise('world_hero');
     }
 
     // Quit the Android app after saving. In a browser a page cannot close itself, so callers
@@ -3268,6 +3273,21 @@
 
       if (app.mode === 'flightTransit') {
         StageTransit.update(rawDt, nowSec);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
+      }
+
+      // The ending's thaw: the globe alone, its ice melting (ThawCine).
+      if (app.mode === 'endingThaw') {
+        GlobeSpin.update(rawDt);
+        earthSphereMesh.rotation.y = app.globeRotY;
+        earthSphereMesh.rotation.x = app.globeRotX;
+        if (globeGroup.userData.cloudShell) { globeGroup.userData.cloudShell.rotation.x = app.globeRotX; globeGroup.userData.cloudShell.rotation.y = app.globeRotY + nowSec * 0.012; }
+        Chapter.update(nowSec);
+        camera.fov = 45; camera.updateProjectionMatrix();
+        ThawCine.update(rawDt);
+        ThawCine.camera();
         renderSpeedStreaksAndPopups(0, false);
         presentFrame(rawDt);
         return;

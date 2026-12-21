@@ -144,6 +144,7 @@
       'Careful! The villain changes pace and weaves away! Stay locked on!': '조심! 몬스터가 속도를 바꿔 빠져나가요! 놓치지 마요!',
       'Final stretch! Monster armor is critical — one big smash takes it!': '마지막 고비! 몬스터 장갑이 한계예요, 한 방이면 끝!',
       'Amazing takedown! Mission complete!': '멋진 제압! 미션 성공!',
+      "All cities saved! You are the world's hero!": '모든 도시를 구했어요! 당신은 세계의 영웅이에요!',
       'Bridge knockout! You are unstoppable!': '다리 넉아웃! 아무도 못 막아요!',
       'Wall slam! That was incredible!': '벽 강타! 대단해요!',
       'Whoa, lightspeed warp! Go, go, go!': '우와, 광속 워프! 가요, 가요!',

@@ -255,6 +255,21 @@
         sh.material.opacity = Math.max(0, 1 - k / 1.1);
         if (k > 1.15) sh.visible = false;
       },
+      // The ending's thaw (ThawCine) sets the ice frame by frame: every circle widening till they meet.
+      _thaw(nowSec, dt) {
+        const U = this.shell.material.uniforms;
+        this.cover = ThawCine.cover();
+        this._cities().forEach((c, i) => {
+          this.melt[i] = ThawCine.melt(i); this.burst[i] = -1;
+          U.uC.value[i].w = this.melt[i] > 0.001 ? this.melt[i] : -1;
+          U.uB.value[i] = ThawCine.burst(i);
+        });
+        U.uMelt.value = ThawCine.REACH + 1;   // the wet blue rim shows the whole way out
+        U.uCover.value = this.cover; U.uTime.value = nowSec;
+        U.uFx.value = 0; U.uRing.value = -1; U.uSweep.value = ThawCine.sweep();
+        this._shardTick(dt);
+        this.shell.visible = this.cover > 0.001;
+      },
       // Called every frame on the globe.
       update(nowSec) {
         EndingResume.update();
@@ -268,6 +283,8 @@
         const want = (!title && begun && !healed) ? 1 : 0;
         const cs = this._cities(), U = this.shell.material.uniforms;
         if (title) this._sawTitle = true;
+        if (ThawCine.active) { this._thaw(nowSec, dt); return; }
+        U.uMelt.value = this.MELT;
         if (FreezeCine.active) this.cover = FreezeCine.cover();
         else if (title || this._snap) { this.cover = (title || this._sawTitle) ? 0 : want; }
         else {
@@ -415,6 +432,155 @@
         this._flakes(false);
         if (this._wind) { try { this._wind.g.gain.cancelScheduledValues(0); this._wind.g.gain.setTargetAtTime(0, this._wind.src.context.currentTime, 0.15); } catch (e) {} this._wind = null; }
         const skip = document.getElementById('freezeCineSkip'); if (skip) skip.classList.add('hidden');
+        const done = this.done; this.done = null;
+        done && done();
+      }
+    };
+
+    // The ending's thaw: the world on the globe, still iced over, melts completely. The core has
+    // turned warm again, so the Antarctic thaws first, then each city set free widens its circle in
+    // turn (a breaking flash, a wet blue rim running out) until the circles meet, a warm sheen
+    // crosses what is left and the last of the sheet fades. Golden motes rise off the globe.
+    // Tap to skip. Entered through the ending session's step (playFullEnding).
+    const ThawCine = {
+      active: false, t: 0, done: null, DUR: 7.5, motes: null, order: null, _snd: [],
+      START: 0.6, STEP: 0.18, GROW: 2.8, REACH: 2.0,
+      _ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); },
+      // When city i starts to thaw: the final first, then the cities in the order they were won.
+      _start(i) { return this.order[i]; },
+      _orderCities() {
+        const cs = Chapter._cities(), won = Journey.order().map((c) => c.id);
+        const rank = (c) => (c.isFinal ? -1 : (won.indexOf(c.id) >= 0 ? won.indexOf(c.id) : won.length + cs.indexOf(c)));
+        const sorted = cs.slice().sort((a, b) => rank(a) - rank(b));
+        return cs.map((c) => (c.isFinal ? 0.3 : this.START + this.STEP * (sorted.indexOf(c) - 1)));
+      },
+      melt(i) {
+        const p = (this.t - this._start(i)) / this.GROW;
+        const from = Chapter._cities()[i].isFinal ? 0 : Chapter.MELT;
+        return p <= 0 ? from : from + (this.REACH - from) * (1 - Math.pow(1 - Math.min(1, p), 3));
+      },
+      burst(i) { const b = (this.t - this._start(i)) / Chapter.BURST; return b >= 0 && b < 1 ? b : -1; },
+      cover() { return 1 - this._ease((this.t - 4.8) / 1.6); },
+      sweep() { return this.t < 4.4 ? -9 : -1.1 + 2.2 * this._ease((this.t - 4.4) / 1.4); },
+      play(done) {
+        Chapter._build();
+        if (this.active || !Chapter.shell || window.__qaSkipFlow) { done && done(); return; }
+        this.active = true; this.t = 0; this.done = done;
+        this.order = this._orderCities();
+        app.mode = 'endingThaw'; app.paused = false; app.speed = 0;
+        ['globeLobbyUI', 'cityChipsBar', 'drivingHud', 'stageFinishModal', 'highlightReplayOverlay', 'bossIntroOverlay'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
+        document.body.classList.remove('phase-chase', 'phase-cruise', 'phase-bonus');
+        // the globe on its dark sky, as on the lobby
+        globeGroup.visible = true; cityWorldGroup.visible = false; playerRoot.visible = false;
+        skyMesh.visible = false;
+        if (sunOrbMesh) sunOrbMesh.visible = false;
+        if (sunHaloSprite) sunHaloSprite.visible = false;
+        if (weatherPointsMesh) weatherPointsMesh.visible = false;
+        scene.fog = null; scene.background = new THREE.Color(0x061428);
+        let el = document.getElementById('thawCine');
+        if (!el) {
+          el = document.createElement('div'); el.id = 'thawCine';
+          el.innerHTML = '<div class="tc-cap"></div>';
+          document.body.appendChild(el);
+          el.addEventListener('pointerdown', Gate.onInput((e) => { if (e && e.preventDefault) e.preventDefault(); this.finish(); }));
+        }
+        el.querySelector('.tc-cap').textContent = app.lang === 'en' ? 'The ice has melted all over the world' : '세상의 얼음이 모두 녹았어요';
+        el.classList.remove('hidden', 'cap');
+        this._motes(true);
+        this._sound();
+      },
+      // Golden motes rising off the thawing globe.
+      _motes(on) {
+        if (!on) { if (this.motes) this.motes.visible = false; return; }
+        if (!this.motes) {
+          const n = 420, seed = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) {
+            const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2;
+            seed[i * 3] = a; seed[i * 3 + 1] = Math.asin(u); seed[i * 3 + 2] = Math.random();
+          }
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+          const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+          const cx = cv.getContext('2d'), gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+          gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.35, 'rgba(255,214,120,0.75)'); gr.addColorStop(1, 'rgba(255,190,90,0)');
+          cx.fillStyle = gr; cx.fillRect(0, 0, 32, 32);
+          const mat = new THREE.PointsMaterial({ size: 0.5, map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true });
+          this.motes = new THREE.Points(geo, mat); this.motes.userData.seed = seed; this.motes.renderOrder = 3;
+          earthSphereMesh.add(this.motes);
+        }
+        this.motes.visible = true;
+      },
+      // Ice giving way (cracks here and there as each circle breaks) under a warm chord that swells.
+      _sound() {
+        const S = typeof SfxBank !== 'undefined' ? SfxBank : null;
+        if (!S || !S.ctx) return;
+        try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.5, 6.5); } catch (e) {}
+        S.play('glass_heavy_0', { rate: 1.2, gain: 0.45, delay: 0.3 });
+        for (let i = 0; i < 12; i++) {
+          S.play('glass_heavy_' + (i % 3), { rate: 1.6 + Math.random() * 1.4, highpass: 1500, gain: 0.08 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, delay: 0.6 + i * 0.26 + Math.random() * 0.12 });
+        }
+        const ctx = S.ctx, t0 = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.setValueAtTime(500, t0); lp.frequency.exponentialRampToValueAtTime(3800, t0 + 5.0);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.09, t0 + 4.6); g.gain.setValueAtTime(0.09, t0 + 5.6); g.gain.exponentialRampToValueAtTime(0.0005, t0 + 7.4);
+        lp.connect(g).connect(S.out);
+        // D major, spread wide: D3 A3 D4 F#4 A4, each a little detuned for warmth
+        const oscs = [146.83, 220.0, 293.66, 369.99, 440.0].map((f, i) => {
+          const o = ctx.createOscillator(); o.type = i < 2 ? 'triangle' : 'sine';
+          o.frequency.setValueAtTime(f, t0); o.detune.setValueAtTime((i % 2 ? 6 : -6), t0);
+          o.connect(lp); o.start(t0 + i * 0.12); o.stop(t0 + 7.6);
+          return o;
+        });
+        this._snd = { g, oscs };
+      },
+      _hush() {
+        const s = this._snd;
+        if (!s || !s.g) return;
+        try { const now = s.g.context.currentTime; s.g.gain.cancelScheduledValues(now); s.g.gain.setTargetAtTime(0, now, 0.15); s.oscs.forEach((o) => o.stop(now + 0.8)); } catch (e) {}
+        this._snd = [];
+      },
+      update(dt) {
+        if (!this.active) return;
+        this.t += dt;
+        app.targetGlobeRotY += dt * 0.28;
+        if (this.motes) {
+          const P = this.motes.geometry.attributes.position, sd = this.motes.userData.seed, n = P.count;
+          for (let i = 0; i < n; i++) {
+            const k = ((this.t * (0.18 + sd[i * 3 + 2] * 0.22)) + sd[i * 3 + 2]) % 1;   // each rises, fades, starts again
+            const lon = sd[i * 3] + this.t * 0.05, lat = sd[i * 3 + 1], r = 22.3 + k * 6;
+            P.setXYZ(i, r * Math.cos(lat) * Math.cos(lon), r * Math.sin(lat), r * Math.cos(lat) * Math.sin(lon));
+          }
+          P.needsUpdate = true;
+          this.motes.material.opacity = this._ease((this.t - 1.0) / 1.5) * (1 - this._ease((this.t - 6.4) / 1.1)) * 0.85;
+        }
+        if (this.t > 5.0) { const el = document.getElementById('thawCine'); if (el) el.classList.add('cap'); }
+        if (this.t >= this.DUR) this.finish();
+      },
+      // Camera on the globe: the whole globe framed in the middle of the screen (wider than the
+      // lobby, so the top and bottom ice show on a phone), a slow push in while it melts, back out
+      // as the caption comes up.
+      camera() {
+        if (!this.active) return;
+        if (!this._c) this._c = new THREE.Vector3();
+        const c = earthSphereMesh.getWorldPosition(this._c);
+        const push = this._ease(this.t / 3.0) * (1 - this._ease((this.t - 5.0) / 2.0));
+        camera.position.set(c.x, c.y + 1, c.z + 68 - push * 6);
+        camera.lookAt(c.x, c.y - 1.5, c.z);
+      },
+      // Leaves the globe ice as the healed world has it (no ice at all) and the scene to the next phase.
+      _release() {
+        this.active = false; this.t = this.DUR;
+        this._motes(false); this._hush();
+        const el = document.getElementById('thawCine'); if (el) el.classList.add('hidden');
+        Chapter.cover = 0; Chapter._snap = true;
+      },
+      cancel() {
+        if (!this.active) return;
+        this.done = null;
+        this._release();
+      },
+      finish() {
+        if (!this.active) return;
+        this._release();
         const done = this.done; this.done = null;
         done && done();
       }

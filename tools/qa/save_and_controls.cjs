@@ -755,7 +755,8 @@ test('NEW TOUR+ in the options is offered only on the globe once the ending was 
 function endingDevice() {
   const d = backDevice();
   d.run(`
-    const AutoAdvance = {cancel(){}}, EndingTour = {play(fn){ app.finishTour = fn; }},
+    // The thaw goes straight on unless a test holds it (app.holdThaw) to interrupt it there.
+    const AutoAdvance = {cancel(){}}, ThawCine = {play(fn){ app.finishThaw = fn; if (!app.holdThaw) fn(); }}, EndingTour = {play(fn){ app.finishTour = fn; }},
       JourneyRecap = {play(fn){ app.finishRecap = fn; }}, HQVoice = {say(){}};
     const pending = new Map(), location = {reload() { app.reloaded = true; }};
     setTimeout = (fn, ms) => { pending.set(fn, ms); return fn; };
@@ -794,12 +795,14 @@ test('ending recap cannot mark the next tour as already watched', () => {
 // The ending has one owner (Ending). A newer tour, or any run boundary, at any point of the ending
 // ends the whole of it: no old continuation, credits, thank-you card or automatic reload survives,
 // and nothing of the old ending can act on the new tour.
-for (const at of ['tour', 'recap', 'credits', 'thanks']) {
+for (const at of ['thaw', 'tour', 'recap', 'credits', 'thanks']) {
   for (const by of ['newer tour', 'run boundary']) {
     test(`a ${by} during the ending ${at} ends the whole ending`, () => {
       const d = endingDevice();
+      if (at === 'thaw') d.run('app.holdThaw = true');
       d.run("nodes.grandEndingCreditsModal.classList.add('hidden'); playFullEnding()");   // hidden until the credits, as on the page
-      if (at !== 'tour') d.run('app.finishTour()');
+      if (at === 'thaw') assert.equal(d.app.finishTour, undefined, 'the trip is revisited only after the thaw');
+      if (at !== 'tour' && at !== 'thaw') d.run('app.finishTour()');
       if (at === 'credits' || at === 'thanks') d.run('app.finishRecap()');
       if (at === 'thanks') d.run('showEndingThanks()');
       assert.equal(d.run('Ending.current()'), true);
@@ -808,12 +811,13 @@ for (const at of ['tour', 'recap', 'credits', 'thanks']) {
       assert.equal(d.app.mode, 'globe');
       assert.equal(d.run('Ending.active'), false);
       // Old continuations and the card do nothing any more.
-      d.run('const tour = app.finishTour, recap = app.finishRecap; app.finishTour = app.finishRecap = null; tour && tour(); recap && recap(); showEndingThanks()');
+      d.run('const thaw = app.finishThaw, tour = app.finishTour, recap = app.finishRecap; app.finishThaw = app.finishTour = app.finishRecap = null; thaw && thaw(); tour && tour(); recap && recap(); showEndingThanks()');
       assert.equal(d.app.mode, 'globe');
       assert.ok(d.run("nodes.grandEndingCreditsModal.classList.contains('hidden')"));
       assert.equal(d.run('Array.from(pending.values()).includes(9500)'), false);
       assert.equal(d.run('!!nodes.endingThanks'), false);
-      if (at === 'tour' || at === 'recap') assert.ok(!d.special.state.endingSeen);
+      if (at === 'thaw' || at === 'tour' || at === 'recap') assert.ok(!d.special.state.endingSeen);
+      if (at === 'thaw') assert.equal(d.app.finishTour, null, 'a stale thaw does not start the tour');
     });
   }
 }
@@ -826,7 +830,7 @@ test('the ending has one owner', () => {
   assert.doesNotMatch(stale, /'ending(Story|Tour|Recap|Credits)'/, 'abandonStaleRun has no per-phase ending branches');
   const full = section(boot, 'function playFullEnding()', 'function openGrandEndingCreditsModal()');
   assert.match(full, /const step = Ending\.begin\(\);/);
-  for (const phase of ['openGrandEndingCreditsModal()', 'EndingTour.play(', 'JourneyRecap.play(']) {
+  for (const phase of ['openGrandEndingCreditsModal()', 'ThawCine.play(', 'EndingTour.play(', 'JourneyRecap.play(']) {
     const i = full.indexOf(phase);
     assert.ok(i > 0 && /step\(\(\) => [^\n]*$/.test(full.slice(full.lastIndexOf('\n', full.lastIndexOf('step(', i)), i).split('\n').pop() + '') || full.slice(full.lastIndexOf('step(', i) - 40, i).includes('step('), `${phase} is entered through the session's step`);
   }
@@ -2020,7 +2024,7 @@ test('run, tour and page timers end exactly at their own boundaries', async () =
 // classified, so "forgot to reset X on retry / flight / new tour" cannot be written silently.
 test('every stateful module has a declared lifecycle', () => {
   const RUN = ['DrivingInput', 'WallUnstick', 'CenterStage', 'HQVoice', 'SoundStudio', 'SfxBank', 'FirstRun', 'CoachTutorial', 'ChaseBrief', 'ItemRoulette', 'GrandPrix', 'TimeUpFX', 'RamCombo', 'MountSkills', 'ChaseCallouts',
-    'WaterAlert', 'WaterSplashFX', 'WaterRescue', 'CityEvents', 'FinalDuel', 'Story', 'EndingTour', 'JourneyRecap', 'Ending', 'Celebration'];
+    'WaterAlert', 'WaterSplashFX', 'WaterRescue', 'CityEvents', 'FinalDuel', 'Story', 'ThawCine', 'EndingTour', 'JourneyRecap', 'Ending', 'Celebration'];
   const TOUR = ['Journey', 'TourStory', 'WinClips', 'Story', 'FreezeCine']; // Story's seen map is tour-scoped too.
   const SELF = {
     TourScope: 'the lifecycle mechanism itself',
@@ -2561,6 +2565,12 @@ test('the ending calls the player the world\'s hero, not a champion', () => {
   assert.match(credits, /WORLD HERO/);
   assert.doesNotMatch(credits, /CHAMPION/i);
   assert.doesNotMatch(section(boot, 'function openGrandEndingCreditsModal()', 'const Ending = {'), /world_champ/);
+  // the co-driver's re-recorded line opens the credits, with its Korean subtitle
+  assert.match(section(boot, 'function openGrandEndingCreditsModal()', 'const Ending = {'), /SoundStudio\.playFemalePraise\('world_hero'\)/);
+  const audio = src('02_wasm_and_audio');
+  assert.match(audio, /world_hero:\s*\['fe_world_hero',\s*"All cities saved! You are the world's hero!"\]/);
+  assert.match(src('01b_gemini_audio_assets'), /\n      fe_world_hero: "data:audio\/mpeg;base64,[A-Za-z0-9+\/=]{20000,}",/);
+  assert.match(src('05g_flow_voice_tension'), /"All cities saved! You are the world's hero!": '모든 도시를 구했어요! 당신은 세계의 영웅이에요!'/);
 });
 
 // Buildings: the collider is the outline you see, a frame's move is checked along its path, and a hit
