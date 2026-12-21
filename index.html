@@ -20507,9 +20507,9 @@
     //   a newer version of the game (an old cached copy opened after an update) is never
     //   changed here: the game runs but writes nothing (TabLock.canWrite is false) and says so.
     // - Backup: the save the game opened with is kept (globerun_save_backup). A value that
-    //   no longer parses (a write cut off by a crash or a full disk) is put back from it,
-    //   but only from the same tour; otherwise it is dropped and the module starts that
-    //   part afresh. A missing value is never filled in: New Game removes values on purpose.
+    //   no longer parses or holds the declared container is put back from it. Tour data
+    //   is restored only from the same tour; lifetime data may survive a tour change.
+    //   A missing value is never filled in: New Game removes values on purpose.
     // - Cloud: the cloud copy carries the same version. A newer one is not merged; an older
     //   one is upgraded by CLOUD_MIGRATIONS before it is merged.
     // To change the format of saved data, raise VERSION and add the step to both tables.
@@ -20528,8 +20528,9 @@
       //   scope  tour: belongs to one tour; read only while this tab's tour is current and written
       //                only by a tab that is not stale. life: kept across tours. device: settings and
       //                one-time flags of this device.
-      //   kind   json: a structured value read and written through SaveStore with the owner's join.
+      //   kind   json: an object (or shape: 'array') read and written through SaveStore with the owner's join.
       //          text: a plain string or number the owner reads and writes itself.
+      //   carry  fields of a tour value that are lifetime records, not the tour's own state.
       //   newTour remove: resetProgressForNewGame removes it; otherwise its owner resets it (or it stays).
       //   merge  union: its join keeps everything valid from every source, in any order (a win, a
       //          purchase, a trophy is never lost to another tab or device). Other json keys keep
@@ -20541,9 +20542,9 @@
         globerun_parts_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Parts', merge: 'union' },
         globerun_story_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Story', merge: 'union' },
         globerun_journey_v1:       { scope: 'tour', kind: 'json', owner: 'Journey' },
-        globerun_tourstory_v1:     { scope: 'tour', kind: 'json', owner: 'TourStory' },
+        globerun_tourstory_v1:     { scope: 'tour', kind: 'json', shape: 'array', owner: 'TourStory' },
         // The difficulty of the tour; its lifetime clear counts are carried across tours by GameMode.
-        globerun_mode_v1:          { scope: 'tour', kind: 'json', owner: 'GameMode' },
+        globerun_mode_v1:          { scope: 'tour', kind: 'json', carry: ['cleared'], owner: 'GameMode' },
         globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union' },
@@ -20586,29 +20587,40 @@
         const local = CloudSave._localNewGame();
         return (CloudSave.newGameAt ?? local) === local;
       },
-      // The stored value, parsed, whatever tour it belongs to: null if missing or not JSON, undefined
-      // if storage could not be read at all (an owner may then keep what it has in memory).
+      // The stored value (parsed for JSON keys), whatever tour it belongs to:
+      // null if missing or malformed, undefined if storage could not be read.
       peek(key) {
         let raw;
         try { raw = localStorage.getItem(key); } catch (e) { return undefined; }
+        if (this.SCHEMA[key]?.kind === 'text') return raw ?? null;
         try { return raw == null ? null : JSON.parse(raw); } catch (e) { return null; }
       },
-      // The stored value as this tab may use it: a tour key from another tour reads as missing.
+      // A different tour's key is unavailable, not an intentionally emptied
+      // current-tour value. Non-union owners may retain current in-memory state.
       local(key) {
         const d = this.SCHEMA[key];
-        if (d && d.scope === 'tour' && !this._onTour()) return null;
+        if (d && d.scope === 'tour' && !this._onTour()) return undefined;
         return this.peek(key);
       },
       // Join the stored value with the given sources: the owner's state, a cloud copy.
       read(key, ...sources) { return this.join(key, ...sources, this.local(key)); },
-      // Write an owner's value. A tab left on an old tour never writes that tour's keys.
+      // Replacing and deleting have the same ownership boundary. When a
+      // reset's tour-stamp write failed the stored ID can also be older, so
+      // only equality (not merely "not stale") permits a tour mutation.
+      _canMutate(d) {
+        if (!Gate.write()) return false;
+        return d && (d.scope !== 'tour' || (typeof CloudSave === 'undefined' || (!CloudSave.staleTab() && this._onTour())));
+      },
       write(key, value) {
         const d = this.SCHEMA[key];
         if (!d) throw new Error('SaveStore.write: undeclared key ' + key);
-        if (d.scope === 'tour' && typeof CloudSave !== 'undefined' && CloudSave.staleTab()) return false;
+        if (!this._canMutate(d)) return false;
         try { localStorage.setItem(key, d.kind === 'json' ? JSON.stringify(value) : String(value)); return true; } catch (e) { return false; }
       },
-      drop(key) { try { localStorage.removeItem(key); } catch (e) {} },
+      drop(key) {
+        if (!this._canMutate(this.SCHEMA[key])) return false;
+        try { localStorage.removeItem(key); return true; } catch (e) { return false; }
+      },
       // The keys New Game removes.
       newTourKeys() { return Object.keys(this.SCHEMA).filter((k) => this.SCHEMA[k].newTour === 'remove'); },
 
@@ -20629,7 +20641,8 @@
         if (typeof v !== 'string') return false;
         const t = v.trim();
         // A declared json key must hold JSON, whatever is left of it.
-        const declared = key && this.SCHEMA[key] && this.SCHEMA[key].kind === 'json';
+        const schema = key && this.SCHEMA[key];
+        const declared = schema && schema.kind === 'json';
         if (!declared && t[0] !== '{' && t[0] !== '[') {
           // A damaged structured value may have lost even its opening brace.
           // A valid structured backup establishes the expected format, unlike
@@ -20638,7 +20651,29 @@
           const p = previous.trim();
           if ((p[0] !== '{' && p[0] !== '[') || this.broken(previous)) return false;
         }
-        try { JSON.parse(t); return false; } catch (e) { return true; }
+        try {
+          const parsed = JSON.parse(t);
+          if (!declared) return false;
+          return schema.shape === 'array' ? !Array.isArray(parsed)
+            : !parsed || typeof parsed !== 'object' || Array.isArray(parsed);
+        } catch (e) { return true; }
+      },
+      // Only lifetime data may travel across a tour boundary (difficulty clear
+      // counts are the mixed-scope exception). The owner's join validates fields.
+      acrossTours(key, value) {
+        const d = this.SCHEMA[key];
+        if (d && d.scope === 'life') return value;
+        if (!d?.carry || !value || typeof value !== 'object' || Array.isArray(value)) return null;
+        const kept = Object.fromEntries(d.carry.filter(k => Object.prototype.hasOwnProperty.call(value, k)).map(k => [k, value[k]]));
+        return Object.keys(kept).length ? kept : null;
+      },
+      _recover(key, previous, sameTour) {
+        if (typeof previous !== 'string' || this.broken(previous, undefined, key)) return null;
+        if (sameTour || this.SCHEMA[key]?.scope === 'life') return previous;
+        const d = this.SCHEMA[key];
+        if (!d?.carry) return null;
+        const kept = this.acrossTours(key, JSON.parse(previous));
+        return kept === null ? null : JSON.stringify(kept);
       },
       _backup() {
         try {
@@ -20659,7 +20694,7 @@
           keys.forEach((k) => {
             const previous = b && b.data[k];
             if (!this.broken(io.get(k), previous, k)) return;
-            const good = sameTour && typeof previous === 'string' && !this.broken(previous, undefined, k) ? previous : null;
+            const good = this._recover(k, previous, sameTour);
             if (good !== null) io.set(k, good); else io.remove(k);
             this.repaired.push(k);
           });
@@ -20874,7 +20909,7 @@
         const cRun = this._tourId(d.newGameAt), lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
         if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
-        if (cRun < lRun) d = { training: d.training, records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
+        if (cRun < lRun) d = { training: d.training, records: d.records, mode: SaveStore.acrossTours('globerun_mode_v1', d.mode) };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame(cRun);
           // a run started in the old tour ends here, uncounted
@@ -24064,7 +24099,7 @@
       },
       // First time parts are affordable: a NEW badge on the garage button (no floating bubble).
       maybeGuide() {
-        let seen = false; try { seen = localStorage.getItem('globerun_garage_hint') === '1'; } catch (e) {}
+        const seen = SaveStore.local('globerun_garage_hint') === '1';
         const b = document.getElementById('garageBtn');
         if (b) b.classList.toggle('garage-new', !seen && Parts.open() && this.canBuyAny());
       },
@@ -24077,7 +24112,7 @@
           return;
         }
         this.mountId = app.mountId || 'car';
-        try { localStorage.setItem('globerun_garage_hint', '1'); } catch (e) {}
+        SaveStore.write('globerun_garage_hint', '1');
         const gb = document.getElementById('garageBtn'); if (gb) gb.classList.remove('garage-new');
         document.getElementById('shopModal').classList.remove('hidden');
         this.render();
@@ -24314,7 +24349,7 @@
       snapshot(remote) {
         // Only the lifetime clear counts of a copy from another tour carry over.
         let local = SaveStore.peek(this.KEY);
-        if (local && typeof local === 'object' && CloudSave.newGameAt !== CloudSave._localNewGame()) local = { cleared: local.cleared };
+        if (CloudSave.newGameAt !== CloudSave._localNewGame()) local = SaveStore.acrossTours(this.KEY, local);
         return SaveStore.join(this.KEY, this.state, local, remote);
       },
       save() {
@@ -24631,7 +24666,7 @@
         for (const map of maps) {
           if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
           for (const [scene, watched] of Object.entries(map)) {
-            if (watched && Object.prototype.hasOwnProperty.call(this.SCENE_LOOK, scene)) seen[scene] = 1;
+            if ((watched === true || watched === 1) && Object.prototype.hasOwnProperty.call(this.SCENE_LOOK, scene)) seen[scene] = 1;
           }
         }
         return seen;
@@ -28508,7 +28543,7 @@
         // before its storage event reaches us.
         // Keep the in-memory queue if storage cannot be read, but never reuse
         // an old snapshot after a successful read of malformed saved JSON.
-        const stored = SaveStore.peek(this.KEY);
+        const stored = SaveStore.local(this.KEY);
         this.queue = SaveStore.join(this.KEY, stored === undefined ? this.queue : stored);
         return true;
       },

@@ -416,8 +416,8 @@
       //                only by a tab that is not stale. life: kept across tours. device: settings and
       //                one-time flags of this device.
       //   kind   json: an object (or shape: 'array') read and written through SaveStore with the owner's join.
-      //   carry  fields of a tour value that are lifetime records, not the tour's own state.
       //          text: a plain string or number the owner reads and writes itself.
+      //   carry  fields of a tour value that are lifetime records, not the tour's own state.
       //   newTour remove: resetProgressForNewGame removes it; otherwise its owner resets it (or it stays).
       //   merge  union: its join keeps everything valid from every source, in any order (a win, a
       //          purchase, a trophy is never lost to another tab or device). Other json keys keep
