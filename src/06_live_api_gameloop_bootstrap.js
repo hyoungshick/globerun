@@ -4855,7 +4855,10 @@
         if (app.mode === 'driving' && !app.paused) openOptionsModal();
       },
       show(kind) {
-        const en = app.lang === 'en' || (!localStorage.getItem('globerun_lang_v6') && !/^ko/i.test(navigator.language || 'ko'));
+        // The recovery UI must still work if the browser denies storage.
+        let savedLang = null;
+        try { savedLang = localStorage.getItem('globerun_lang_v6'); } catch (e) {}
+        const en = app.lang === 'en' || (!savedLang && !/^ko/i.test(navigator.language || 'ko'));
         let el = document.getElementById('gfxTrouble');
         if (!el) { el = document.createElement('div'); el.id = 'gfxTrouble'; document.body.appendChild(el); }
         const start = kind === 'start';
