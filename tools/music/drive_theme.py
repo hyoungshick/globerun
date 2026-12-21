@@ -8,7 +8,7 @@ times end to end and the middle copy is kept, so the reverb of the last bar runs
 
 Usage (needs fluidsynth, fluid-soundfont-gm, ffmpeg and `pip install mido`):
   python3 tools/music/drive_theme.py        writes assets/music/city_drive.{mp3,ogg}
-To replace it with a Lyria recording later, keep the file name.
+The game now ships a Lyria recording under that name; running this overwrites it with the MIDI stand-in.
 """
 import os, subprocess, tempfile
 import mido
