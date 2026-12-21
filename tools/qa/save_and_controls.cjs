@@ -720,22 +720,37 @@ test('a current reset prompt still starts one new tour and keeps best times', ()
   assert.equal(d.run('timers.filter(ms => ms === 1200).length'), 1);
 });
 
-for (const button of ['#endNewBtn', '#endPlusBtn']) {
-  test('a newer tour in another tab invalidates a pending ' + button + ' confirmation', () => {
-    const d = endingDevice();
-    d.run(`
-      openGrandEndingCreditsModal(); showEndingThanks();
-      const press = nodes.endingThanks.querySelector('${button}').click;
-      press();
-      localStorage.setItem('globerun_newgame_at', '300');
-      localStorage.setItem('globerun_stars_v1', '{"seoul":2}');
-      press();
-    `);
-    assert.equal(d.run("localStorage.getItem('globerun_newgame_at')"), '300');
-    assert.equal(d.run("localStorage.getItem('globerun_stars_v1')"), '{"seoul":2}');
-    assert.equal(d.run("localStorage.getItem('globerun_tourplus')"), undefined);
-  });
+// NEW TOUR+ lives in the options (the ending card has no choices): the same yes card as NEW GAME.
+function pendingTourPlus() {
+  const d = backDevice();
+  d.run(`
+    const timers = [];
+    setTimeout = (fn, ms) => timers.push(ms);
+    nodes.optNewGameBtn = document.createElement(); nodes.optTourPlusBtn = document.createElement();
+    { ${section(boot, "const ng = document.getElementById('optNewGameBtn');", "{ const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener")}
+    nodes.optTourPlusBtn.click();
+    const accept = nodes.confirmCard.querySelector('[data-c-yes]').click;
+  `);
+  return d;
 }
+
+test('a newer tour in another tab invalidates a pending NEW TOUR+ confirmation', () => {
+  const d = pendingTourPlus();
+  d.run(`
+    localStorage.setItem('globerun_newgame_at', '300');
+    localStorage.setItem('globerun_stars_v1', '{"seoul":2}');
+    accept();
+  `);
+  assert.equal(d.run("localStorage.getItem('globerun_newgame_at')"), '300');
+  assert.equal(d.run("localStorage.getItem('globerun_stars_v1')"), '{"seoul":2}');
+  assert.equal(d.run("localStorage.getItem('globerun_tourplus')"), undefined);
+  assert.equal(d.run('timers.includes(1200)'), false);
+});
+
+test('NEW TOUR+ in the options is offered only on the globe once the ending was seen', () => {
+  const open = section(boot, 'function openOptionsModal()', '// Yes/no card');
+  assert.match(open, /tpb\.classList\.toggle\('hidden', app\.mode !== 'globe' \|\| !\(typeof SpecialStages !== 'undefined' && SpecialStages\.state\.endingSeen\)\)/);
+});
 
 function endingDevice() {
   const d = backDevice();
@@ -762,11 +777,11 @@ function endingDevice() {
 test('leaving the ending card removes the overlay and cancels its automatic reload', () => {
   const d = endingDevice();
   d.run('openGrandEndingCreditsModal(); showEndingThanks()');
-  assert.ok(d.run('Array.from(pending.values()).includes(45000)'));
+  assert.ok(d.run('Array.from(pending.values()).includes(9500)'));
   d.run("handlers.keydown({code:'Escape'})");
   assert.equal(d.app.mode, 'globe');
   assert.equal(d.run("!!nodes.endingThanks?.classList.contains('on')"), false);
-  assert.equal(d.run('Array.from(pending.values()).includes(45000)'), false);
+  assert.equal(d.run('Array.from(pending.values()).includes(9500)'), false);
 });
 
 test('ending recap cannot mark the next tour as already watched', () => {
@@ -796,7 +811,7 @@ for (const at of ['tour', 'recap', 'credits', 'thanks']) {
       d.run('const tour = app.finishTour, recap = app.finishRecap; app.finishTour = app.finishRecap = null; tour && tour(); recap && recap(); showEndingThanks()');
       assert.equal(d.app.mode, 'globe');
       assert.ok(d.run("nodes.grandEndingCreditsModal.classList.contains('hidden')"));
-      assert.equal(d.run('Array.from(pending.values()).includes(45000)'), false);
+      assert.equal(d.run('Array.from(pending.values()).includes(9500)'), false);
       assert.equal(d.run('!!nodes.endingThanks'), false);
       if (at === 'tour' || at === 'recap') assert.ok(!d.special.state.endingSeen);
     });
@@ -817,8 +832,8 @@ test('the ending has one owner', () => {
   }
   const credits = section(boot, 'function openGrandEndingCreditsModal()', 'const Ending = {');
   assert.doesNotMatch(credits, /currentTourId\(\)/, 'the credits ask Ending.current(), not the tour id');
-  // Ending timers are the ending's run; only the player's confirmed new tour schedules page work (its flush and reload).
-  assert.equal((credits.match(/, 'page'\)/g) || []).length, 2);
+  // Ending timers are the ending's run: its own return to the title included, the ending schedules no page work.
+  assert.equal((credits.match(/, 'page'\)/g) || []).length, 0);
   assert.match(section(boot, 'const RUN_RELEASES = [', '];'), /\['Ending', /);
 });
 
@@ -2312,19 +2327,12 @@ for (const [name, block] of clickBlockers) {
       if (block && name !== 'ownership lost') assert.equal(d.app.mode, mode);
     });
   }
-  for (const button of ['#endNewBtn', '#endPlusBtn']) {
-    test(button + ' confirmation respects Gate: ' + name, () => {
-      const d = endingDevice();
-      d.run(`
-        app.cityStars.seoul=2;
-        openGrandEndingCreditsModal(); showEndingThanks();
-        const press=nodes.endingThanks.querySelector('${button}').click;
-        press(); ${block}; press();
-      `);
-      assert.equal(d.cloud.newGameAt > 0, !block);
-      if (block) assert.equal(d.app.cityStars.seoul, 2);
-    });
-  }
+  test('NEW TOUR+ confirmation respects Gate: ' + name, () => {
+    const d = pendingTourPlus();
+    d.run('app.cityStars.seoul=2; ' + block + '; accept()');
+    assert.equal(d.cloud.newGameAt > 0, !block);
+    if (block) assert.equal(d.app.cityStars.seoul, 2);
+  });
 }
 
 // The window-level guard above is not sufficient: ordinary buttons and
@@ -2508,7 +2516,7 @@ for (const boundary of ['newRun', 'newTour', 'olderCloud', 'equalCloud', 'newerC
   }
 }
 
-for (const ms of [1200, 3500, 45000]) {
+for (const ms of [1200, 1500, 9500]) {
   test('queued ending thanks callback ' + ms + ' cannot act after a cloud reset', () => {
     const d = endingDevice();
     d.run(`
@@ -2522,29 +2530,38 @@ for (const ms of [1200, 3500, 45000]) {
     `);
     assert.equal(d.app.reloaded,undefined);
     assert.equal(d.run('calls'),0);
-    assert.equal(d.run("card.classList.contains('actions')"),false);
+    assert.equal(d.run('!!nodes.endingThanks'),false);
   });
 }
 
-for (const button of ['#endNewBtn','#endPlusBtn']) {
-  test('confirmed ' + button + ' keeps the intentional page reload after ending release', () => {
-    const d = endingDevice();
-    d.run(`
-      CloudSave._merge({newGameAt:100}); pending.clear();
-      app.cityStars.seoul=3; savePbRecords();
-      openGrandEndingCreditsModal(); showEndingThanks();
-      const press=nodes.endingThanks.querySelector('${button}').click;
-      press(); press();
-    `);
-    assert.ok(d.cloud.newGameAt>100);
-    assert.equal(d.run('!!nodes.endingThanks'),false);
-    assert.equal(d.run("nodes.grandEndingCreditsModal.classList.contains('hidden')"),true);
-    assert.equal(d.app.cityStars['carry-tour'],button==='#endPlusBtn'?3:undefined);
-    assert.equal(d.run('Array.from(pending.values()).filter(ms=>ms===1200).length'),1);
-    d.run('for (const [fn,ms] of [...pending]) if(ms===1200) fn()');
-    assert.equal(d.app.reloaded,true,'intentional reset reload is page-scoped');
-  });
-}
+test('a confirmed NEW TOUR+ from the options keeps parts and stars and reloads the page', () => {
+  const d = pendingTourPlus();
+  d.run('app.cityStars.seoul=3; savePbRecords(); accept()');
+  assert.ok(d.cloud.newGameAt>0);
+  assert.equal(d.app.cityStars['carry-tour'],3);
+  assert.equal(d.run('timers.filter(ms=>ms===1200).length'),1);
+});
+
+test('the ending thank-you card offers no choices and goes back to the title by itself', () => {
+  const d = endingDevice();
+  d.run('openGrandEndingCreditsModal(); showEndingThanks()');
+  assert.doesNotMatch(d.run('nodes.endingThanks.innerHTML'), /<button/);
+  assert.equal(d.run('Array.from(pending.values()).filter(ms=>ms===9500).length'), 1);
+  d.run('for (const [fn,ms] of [...pending]) if(ms===9500) fn()');
+  assert.equal(d.app.reloaded, true, 'the reload opens on the HERSOFT ident and the title');
+  // the credits' button skips to this card; it no longer leaves for the world map
+  const skip = section(boot, "document.getElementById('closeEndingCreditsBtn')", '}));');
+  assert.match(skip, /showEndingThanks\(\)/);
+  assert.doesNotMatch(skip, /closeGrandEndingCreditsModal|returnToEarthGlobe/);
+});
+
+test('the ending calls the player the world\'s hero, not a champion', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../../src/01_head_and_ui.html'), 'utf8');
+  const credits = html.slice(html.indexOf('id="grandEndingCreditsModal"'), html.indexOf('id="creditsRollContainer"'));
+  assert.match(credits, /WORLD HERO/);
+  assert.doesNotMatch(credits, /CHAMPION/i);
+  assert.doesNotMatch(section(boot, 'function openGrandEndingCreditsModal()', 'const Ending = {'), /world_champ/);
+});
 
 // Buildings: the collider is the outline you see, a frame's move is checked along its path, and a hit
 // follows restitution and friction (no gliding). The pieces of PhysicsArena that do this, on their own.
@@ -2776,6 +2793,66 @@ test('FinalDuel retires cached shard, heart and beam meshes at run boundaries an
   assert.equal(FD.sh.im.geometry.disposed, 0);
   assert.notEqual(FD.heart, heart1);
   assert.notEqual(FD.beam, beam1);
+});
+
+// City Drive: an easy pace, its own travel tune and an open-air breeze.
+test('City Drive tops out at a gentle pace, dashes included', () => {
+  const audio = src('02_wasm_and_audio');
+  const mult = Number((audio.match(/const DRIVE_SPEED_MULT = ([\d.]+);/) || [])[1]);
+  assert.ok(mult > 0.4 && mult <= 0.65, 'about 105 km/h for the car: ' + mult);
+  const speed = section(boot, 'let maxKmh = topKmh(mount);', 'const isGravelRoad');
+  assert.match(speed, /if \(app\.cityDrive\) \{ maxKmh \*= DRIVE_SPEED_MULT; app\.speed = Math\.min\(app\.speed, maxKmh \* KMH_TO_MPS\); \}/,
+    'a dash or boost pad that sets the speed outright is held to the drive pace too');
+  // a boost pad sets the speed inside the physics step: held again after it, before the HUD reads it
+  const after = section(boot, 'PhysicsArena.stepPhysics(dt, mount, steer, env);', 'const kmh = Math.max(0, Math.round(');
+  assert.match(after, /if \(app\.cityDrive\) app\.speed = Math\.min\(app\.speed, topKmh\(mount\) \* DRIVE_SPEED_MULT \* KMH_TO_MPS\);/);
+});
+
+test('City Drive plays its own travel tune in every city, and the city track comes back after', () => {
+  const code = src('02_wasm_and_audio');
+  const a = code.indexOf('      setCityBgmProfile(city) {'), b = code.indexOf('\n      },\n', a);
+  const ctx = {
+    app: { cityDrive: true, lang: 'ko' },
+    CITY_BGM_PROFILES: { 'seoul-gwanghwamun': { asset: 'lyria_bgm_asia_neon', ko: '', en: '' }, 'paris-eiffel': { asset: 'lyria_bgm_euro_grand', ko: '', en: '' } },
+    document: { getElementById: () => null }
+  };
+  const SS = vm.runInNewContext(`({ _cityMusic: null, activeBgmAssetKey: null, ready: false, bgmOn: true, muted: false, bgmMode: 'combat',
+    audioEl: { paused: true, sets: 0, set src(v) { this._s = v; this.sets++; }, get src() { return this._s; }, play() { return Promise.resolve(); } },
+    _musicFile(n) { return n; }, _ensureBgmPlaying() {},
+    ${code.slice(a, b + '\n      },'.length)} })`, ctx);
+  const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../assets/music/manifest.json'), 'utf8'));
+  assert.ok(manifest.city_drive && fs.existsSync(path.resolve(__dirname, '../../assets/music', manifest.city_drive.file)));
+  assert.ok(fs.existsSync(path.resolve(__dirname, '../../assets/music', manifest.city_drive.file.replace(/\.mp3$/, '.ogg'))), 'the app plays the Opus copy');
+  SS._cityMusic = manifest;
+  SS.setCityBgmProfile({ id: 'seoul-gwanghwamun' });
+  assert.match(SS.audioEl.src, /city_drive\.mp3$/);
+  SS.setCityBgmProfile({ id: 'paris-eiffel' });
+  assert.equal(SS.audioEl.sets, 1, 'the same tune carries on from city to city');
+  ctx.app.cityDrive = false;
+  SS.setCityBgmProfile({ id: 'seoul-gwanghwamun' });
+  assert.match(SS.audioEl.src, /seoul-gwanghwamun\.mp3$/);
+  // the drive switches the tune when it starts and when it ends
+  const flow = src('05g_flow_voice_tension');
+  assert.match(section(flow, '      beginDrive() {', '      endDrive() {'), /SoundStudio\.setCityBgmProfile\(app\.activeCity\)/);
+  assert.match(section(flow, '      endDrive() {', '      _driveSpots() {'), /app\.cityDrive = false;\s*SoundStudio\.setCityBgmProfile\(app\.activeCity\)/);
+});
+
+test('City Drive has a breeze you hear even at an easy pace', () => {
+  const code = src('02_wasm_and_audio');
+  const frame = section(code, '      updateFrame(mountId, kmh,', 'const wProx');
+  const ctx = { app: { cityDrive: true, superDashTimer: 0, boostTimer: 0 }, SfxBank: { silenceLoops() {} } };
+  const param = () => ({ v: 0, setTargetAtTime(v) { this.v = v; } });
+  const node = () => ({ gain: param(), frequency: param(), Q: param(), pan: param() });
+  const SS = vm.runInNewContext(`({ ready: true, muted: false, sfxOn: true, ctx: { currentTime: 10 },
+    breezeFilter: (${node})(), breezeGain: (${node})(), breezePan: (${node})(), windFilter: (${node})(), windGain: (${node})(),
+    _updateRecordedLoops() {}, ${frame}
+      } })`, Object.assign(ctx, { param }));
+  SS.updateFrame('car', 40, true, 0, false, true, 0.4, 0, 'road', true);
+  const driveGain = SS.breezeGain.gain.v, driveF = SS.breezeFilter.frequency.v;
+  ctx.app.cityDrive = false;
+  SS.updateFrame('car', 40, true, 0, false, true, 0.4, 0, 'road', true);
+  assert.ok(driveGain > SS.breezeGain.gain.v, `a fuller breeze at 40 km/h on the drive: ${driveGain} vs ${SS.breezeGain.gain.v}`);
+  assert.ok(driveF > SS.breezeFilter.frequency.v, 'brighter, not a rumble');
 });
 
 // The Titan's moves before it changes: a harness that runs FinalDuel's helpers on fake meshes.

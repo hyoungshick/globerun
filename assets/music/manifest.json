@@ -108,5 +108,10 @@
     "file": "training-ground.mp3",
     "ko": "튜토리얼 경쾌한 연습 그루브",
     "en": "Friendly Practice Groove"
+  },
+  "city_drive": {
+    "file": "city_drive.mp3",
+    "ko": "시티 드라이브 여행",
+    "en": "City Drive Getaway"
   }
 }

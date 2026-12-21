@@ -1423,13 +1423,62 @@ test('skipping a playing ending clip releases its video and URL before the recap
     const el = EndingTour._el(), video = el.querySelector('video');
     video.play = () => Promise.resolve(); video.pause = silent;
     video.removeAttribute = () => { video.src = ''; }; video.load = silent;
-    EndingTour._playClip({blob:{}}, el, EndingTour.i, 1000);
+    EndingTour._playClip({blob:{}}, el, EndingTour.i);
     video.onplaying();
     flushRadio();
     EndingTour.finish();
   `);
   assert.equal(d.app.revoked, true);
   assert.equal(d.run('video.src'), '');
+});
+
+test('the ending tour runs each city\'s streets first, then its takedown clip under the same title', () => {
+  const d = endingFlowFixture();
+  d.run(`
+    globalThis.URL = {createObjectURL: () => 'blob:clip', revokeObjectURL: silent};
+    EndingTour.play(resumeEnding);
+    var el = EndingTour._el(), video = el.querySelector('video');
+    if (!video) { video = document.createElement('video'); el.insertBefore(video, el.firstChild); }
+    video.play = () => Promise.resolve(); video.pause = silent; video.removeAttribute = () => { video.src = ''; }; video.load = silent;
+    camera = {fov: 0, updateProjectionMatrix: silent, position: {set: silent}, lookAt: silent};
+    // the city is built and the drive is on screen, with a clip of this city waiting
+    EndingTour.active = true; EndingTour.i = 0; EndingTour.phase = 'shot'; EndingTour.path = null; EndingTour.t = 0;
+    EndingTour.clip = {blob:{}};
+    el.classList.remove('dark'); el.classList.add('shot');
+    for (let k = 0; k < 6 && EndingTour.phase === 'shot'; k++) EndingTour.update(EndingTour.SHOT / 4);
+  `);
+  assert.equal(d.run('EndingTour.phase'), 'clipWait', 'the drive plays through first');
+  assert.equal(d.run("el.classList.contains('dark')"), false, 'no black card between the drive and the clip');
+  assert.equal(d.run("el.classList.contains('shot')"), true, 'the city tag stays up: no second title');
+  assert.equal(d.run('EndingTour.update(0.016)'), true, 'the street keeps moving until the video starts');
+  d.run('video.onplaying()');
+  assert.equal(d.run('EndingTour.phase'), 'clip');
+  assert.equal(d.run("video.classList.contains('on')"), true);
+  assert.equal(d.run("el.classList.contains('dark')"), false);
+  d.run('video.onended()');
+  assert.equal(d.run('EndingTour.phase'), 'out', 'after the clip, black for the next city');
+  assert.equal(d.run("el.classList.contains('dark')"), true);
+  // no clip: the drive ends on the black card for the next city
+  d.run(`
+    EndingTour.phase = 'shot'; EndingTour.t = 0; EndingTour.clip = null; el.classList.remove('dark'); el.classList.add('shot');
+    for (let k = 0; k < 6 && EndingTour.phase === 'shot'; k++) EndingTour.update(EndingTour.SHOT / 4);
+  `);
+  assert.equal(d.run('EndingTour.phase'), 'out');
+  assert.equal(d.run("el.classList.contains('dark')"), true);
+  // the clip is never played before the city is built and driven
+  assert.doesNotMatch(d.run('EndingTour._go.toString()'), /_playClip/);
+});
+
+test('the ending drive is a fast run with a different camera in each city', () => {
+  const d = endingFlowFixture();
+  assert.ok(d.run('EndingTour.VMAX') >= 30, 'about 110 km/h or more at the top of the run');
+  d.run(`
+    EndingTour.path = {pts:[{x:0,z:0},{x:0,z:600}], cum:[0,600], len:600}; EndingTour.s = 100;
+    app.px = 0; app.pz = 100; app.heading = 0; app.py = 0;
+    var cams = [0,1,2].map(i => { EndingTour.i = i; const c = EndingTour._camAt(0.5); return [Math.round(c.x), Math.round(c.z - app.pz)]; });
+  `);
+  const cams = d.run('cams');
+  assert.equal(new Set(cams.map(String)).size, 3, 'three different shots: ' + JSON.stringify(cams));
 });
 
 test('cancelled recap button cannot advance a new ending', () => {

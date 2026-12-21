@@ -494,7 +494,9 @@
     };
 
     const EndingTour = {
-      _generation: 0, _cancelClip: null, active: false, phase: 'off', t: 0, stops: [], i: 0, next: null, focus: null, SHOT: 6.5,
+      _generation: 0, _cancelClip: null, active: false, phase: 'off', t: 0, stops: [], i: 0, next: null, focus: null, clip: null, SHOT: 7,
+      // Each city opens once (its name on black), then a run down its streets; the player's own
+      // takedown there, if one was recorded, follows on the same card without a second title.
       // Which cities to go back to, and why. Three or four, in the order they were won.
       picks() {
         const en = app.lang === 'en', order = Journey.order(), s = Journey.load(), out = [];
@@ -552,9 +554,8 @@
         let ok = true;
         try {
           await task.wait(700);          // let the fade finish before the build blocks a frame
-          // The player's own takedown of this city, if it was recorded.
-          const clip = await task.until(WinClips.get(st.city.id));
-          if (clip && await task.until(this._playClip(clip, el, my, t0, valid))) return;
+          // The player's own takedown of this city, if it was recorded: shown after the drive.
+          this.clip = await task.until(WinClips.get(st.city.id));
           try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); BonusRunner.abort(); } catch (e) {}
           // A clear day, whatever the weather was when the city was fought for.
           const city = Object.assign({}, st.city, { forceWeather: 'clear' });
@@ -590,18 +591,19 @@
         StageFlow._showCityWorld();
         this.focus = lm;
         // A joyride down the city's streets: the ride follows the road, the camera runs alongside.
-        this.path = this._route(); this.s = 0; this.v = 10; this.hop = 0; this.hopT = 1.6; this.camP = null; this.t = 0;
+        this.path = this._route(); this.s = 0; this.v = 14; this.hop = 0; this.hopT = 1.6; this.camP = null; this.t = 0;
         const wait = Math.max(0, 1900 - (performance.now() - t0));   // the name stays readable even when the build is quick
         TourScope.later(() => { if (valid()) { this.phase = 'shot'; el.classList.remove('dark'); el.classList.add('shot'); } }, wait, 'run');
       },
-      // Plays a recorded takedown over the tour. Resolves true when it played (and moved on),
-      // false when the video would not start, so the staged shot can take over.
       _validStop(my) {
         const generation = this._generation, ticket = TourScope.ticket('run');
         return () => this.active && generation === this._generation && my === this.i
           && TourScope.valid(ticket) && CloudSave._localNewGame() <= ticket.id;
       },
-      _playClip(clip, el, my, t0, valid = this._validStop(my)) {
+      // Plays a recorded takedown over the end of the drive, under the same city tag: the video
+      // fades in over the moving street. Resolves true when it played (and then moves on), false
+      // when the video would not start, so the drive's own ending takes over.
+      _playClip(clip, el, my, valid = this._validStop(my)) {
         return new Promise((resolve) => {
           let v = el.querySelector('video');
           if (!v) { v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); el.insertBefore(v, el.firstChild); }
@@ -631,15 +633,9 @@
             if (started || over) return;
             if (!valid()) { cancel(); return; }
             started = true; TourScope.cancel(fail);
-            const wait = Math.max(0, 1900 - (performance.now() - t0));
-            v.pause();
-            reveal = TourScope.later(() => {
-              if (over) return;
-              if (!valid()) { cancel(); return; }
-              this.phase = 'clip'; v.classList.add('on'); el.classList.remove('dark'); el.classList.add('shot');
-              v.playbackRate = 0.85; v.play().catch(() => {});
-              cap = TourScope.later(done, 9000, 'run');
-            }, wait, 'run');
+            this.phase = 'clip'; v.classList.add('on');
+            v.playbackRate = 0.85;
+            cap = TourScope.later(done, 8000, 'run');
             resolve(true);
           };
           v.onended = done;
@@ -648,7 +644,7 @@
           const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
         });
       },
-      // From where the ride stands, the longest run of fairly straight dry road: about 300 m.
+      // From where the ride stands, the longest run of fairly straight dry road: about 500 m.
       _route() {
         const ns = world.nodes || [], es = world.edges || [];
         let cur = -1, bd = Infinity;
@@ -656,7 +652,7 @@
         if (cur < 0) return null;
         const pts = [{ x: ns[cur].x, z: ns[cur].z }], seen = new Set([cur]);
         let h = app.heading, len = 0;
-        for (let step = 0; step < 40 && len < 320; step++) {
+        for (let step = 0; step < 60 && len < 520; step++) {
           let best = -1, bs = Infinity;
           ns[cur].adj.forEach((ei) => {
             const e = es[ei]; if (!e) return;
@@ -689,7 +685,7 @@
       // The ride on the move: wheels turning, a happy hop now and then, a puff of exhaust.
       _ride(dt) {
         const P = this.path;
-        this.v = Math.min(24, this.v + dt * 7);
+        this.v = Math.min(this.VMAX, this.v + dt * 9);
         this.s = Math.min(P.len - 1, this.s + this.v * dt);
         const q = this._at(this.s), ahead = this._at(this.s + 7);
         let want = Math.atan2(ahead.x - q.x, ahead.z - q.z), dh = want - app.heading;
@@ -711,37 +707,66 @@
         }
         if (Math.random() < 0.5) FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.8, 0.35 + app.py, app.pz - Math.cos(app.heading) * 1.8, 0xe2e8f0);
       },
+      VMAX: 34,   // about 120 km/h at the top of the run: quick enough to feel the wind
+      // Where the camera goes for each city, in turn, so the run never looks the same twice.
+      //   0: low by the front wheel, swinging round behind as the ride pulls away
+      //   1: alongside at wheel height, tracking the ride down the street
+      //   2: up the road ahead, looking back as the ride comes on, then craning up
+      _camAt(e) {
+        const style = this.i % 3;
+        if (style === 1) {
+          const side = app.heading + Math.PI / 2, ahead = 2.5 - e * 4;
+          return { x: app.px + Math.sin(side) * (6 + e * 2) + Math.sin(app.heading) * ahead, y: 1.3 + e * 0.8, z: app.pz + Math.cos(side) * (6 + e * 2) + Math.cos(app.heading) * ahead,
+            lx: app.px + Math.sin(app.heading) * 2, ly: 1.2, lz: app.pz + Math.cos(app.heading) * 2 };
+        }
+        if (style === 2) {
+          const q = this._at(this.s + 18 - e * 8);
+          return { x: q.x, y: 1.8 + e * 5.5, z: q.z, lx: app.px, ly: 1.2 + app.py * 0.5, lz: app.pz };
+        }
+        const ang = app.heading + Math.PI * (0.3 + 0.7 * e), r = 7.5 + e * 3.5;
+        return { x: app.px + Math.sin(ang) * r, y: 1.6 + e * 2.2, z: app.pz + Math.cos(ang) * r,
+          lx: app.px + Math.sin(app.heading) * 3, ly: 1.3 + app.py * 0.5, lz: app.pz + Math.cos(app.heading) * 3 };
+      },
+      // The drive is over: the recorded takedown if there is one, else straight to the next city.
+      async _endShot() {
+        const valid = this._validStop(this.i), clip = this.clip, el = this._el();
+        this.clip = null;
+        const out = () => {
+          if (!valid()) return;
+          this.phase = 'out';
+          el.classList.add('dark'); el.classList.remove('shot');
+          TourScope.later(() => { if (valid()) this._go(); }, 800, 'run');
+        };
+        if (!clip) { out(); return; }
+        this.phase = 'clipWait';   // the drive goes on until the video starts
+        const task = TourScope.task('run', valid);
+        try { if (!(await task.until(this._playClip(clip, el, this.i, valid)))) out(); } catch (e) { if (!TourScope.ended(e)) throw e; }
+      },
       // Called every frame in the endingTour mode. Returns false while there is nothing to draw.
       update(dt) {
-        if (!this.active || this.phase !== 'shot') return this.phase === 'out';
+        if (!this.active) return false;
+        if (this.phase !== 'shot' && this.phase !== 'clipWait') return this.phase === 'out';
         this.t += dt;
         const p = Math.min(1, this.t / this.SHOT), e = p * p * (3 - 2 * p);
         camera.fov = 54; camera.updateProjectionMatrix();
         if (this.path) {
           this._ride(dt);
-          // The camera starts low beside the front wheel and swings round behind as the ride pulls away.
-          const ang = app.heading + Math.PI * (0.3 + 0.7 * e), r = 7.5 + e * 3.5, h = 1.6 + e * 2.2;
-          const tx = app.px + Math.sin(ang) * r, tz = app.pz + Math.cos(ang) * r;
-          if (!this.camP) this.camP = new THREE.Vector3(tx, h, tz);
-          this.camP.lerp(new THREE.Vector3(tx, h, tz), Math.min(1, dt * 6));
+          const c = this._camAt(e);
+          if (!this.camP) this.camP = new THREE.Vector3(c.x, c.y, c.z);
+          this.camP.lerp(new THREE.Vector3(c.x, c.y, c.z), Math.min(1, dt * 6));
           camera.position.copy(this.camP);
-          camera.lookAt(app.px + Math.sin(app.heading) * 3, 1.3 + app.py * 0.5, app.pz + Math.cos(app.heading) * 3);
+          camera.lookAt(c.lx, c.ly, c.lz);
         } else {
           // no road to run on: a slow swing round the parked ride
           const ang = app.heading + Math.PI - 0.55 + e * 1.1, r = 8 + e * 5;
           camera.position.set(app.px + Math.sin(ang) * r, 2.4 + e * 3, app.pz + Math.cos(ang) * r);
           camera.lookAt(app.px, 1.5, app.pz);
         }
-        if (this.t >= this.SHOT) {
-          this.phase = 'out';
-          this._el().classList.add('dark'); this._el().classList.remove('shot');
-          const valid = this._validStop(this.i);
-          TourScope.later(() => { if (valid()) this._go(); }, 800, 'run');
-        }
+        if (this.phase === 'shot' && this.t >= this.SHOT) this._endShot();
         return true;
       },
       _invalidate() {
-        this._generation++;
+        this._generation++; this.clip = null;
         if (this._cancelClip) this._cancelClip();
         if (this.active && this.phase === 'load') {
           const banner = document.getElementById('osmLoadingBanner'); if (banner) banner.classList.add('hidden');

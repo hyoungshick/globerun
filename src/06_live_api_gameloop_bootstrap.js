@@ -257,6 +257,14 @@
     // NEW TOUR+: the cities start over, but the parts stay fitted and every star earned so far is
     // carried over (so the parts stay paid for), and the stars of the new tour come on top.
     const CARRY_KEY = 'carry-tour';
+
+    // The top speed the mount runs at right now: warp, super dash, dash, or the cruising speed
+    // (clearly below a dash, so a dash feels like a different gear).
+    function topKmh(mount) {
+      if (app.hyperWarpTimer > 0) return mount.warpKmh || 348;
+      if (app.superDashTimer > 0) return mount.superBoostKmh;
+      return app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh * CRUISE_SPEED_MULT;
+    }
     function startNewTourPlus() {
       const keep = Parts.snapshot();
       mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
@@ -972,6 +980,9 @@
       const qb = document.getElementById('optQuitBtn');
       if (qb) { qb.classList.toggle('hidden', app.mode !== 'globe' || !isNativeApp()); qb.textContent = app.lang === 'en' ? '🚪 QUIT GAME' : '🚪 게임 종료'; }
       if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
+      // NEW TOUR+ once the world tour has been finished (the ending itself offers no choices).
+      const tpb = document.getElementById('optTourPlusBtn');
+      if (tpb) { tpb.classList.toggle('hidden', app.mode !== 'globe' || !(typeof SpecialStages !== 'undefined' && SpecialStages.state.endingSeen)); tpb.textContent = app.lang === 'en' ? '✨ NEW TOUR+ (KEEP PARTS)' : '✨ 새 일주+ (부품 유지)'; }
       // Difficulty can be changed on the globe, not in the middle of a stage.
       { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
@@ -1167,7 +1178,6 @@
       }
       SoundStudio.switchBgmMode('ending');
       SoundStudio.playMissionCompleteTrill();
-      SoundStudio.playFemalePraise('world_champ');
     }
 
     // Quit the Android app after saving. In a browser a page cannot close itself, so callers
@@ -1180,6 +1190,10 @@
       if (App && App.exitApp) App.exitApp(); else location.reload();
     }
 
+    // The last card of the ending. It offers no choices: after the thank-you line the game goes back
+    // to its very first screen, the HERSOFT ident and the title (THANKS_RETURN_MS). New tours are in
+    // the options.
+    const THANKS_RETURN_MS = 9500;
     function showEndingThanks() {
       if (app.mode !== 'endingCredits') return;
       if (!Ending.current()) { if (Ending.stale()) Ending.abandon(); return; }
@@ -1189,37 +1203,7 @@
       const el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el);
       el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`
         + (GameMode.endingLine() ? `<em class="ending-mode">${GameMode.endingLine()}</em>` : '')
-        + `<p class="ending-keep">${en ? 'Your cities, stars and parts are kept. Every city is open to play again.' : '정복한 도시와 별, 부품은 그대로 남아요. 모든 도시에 다시 도전할 수 있어요.'}</p>`
-        + `<div class="ending-actions"><button type="button" id="endTitleBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'KEEP PLAYING' : '계속 플레이'}</button>`
-        + `<button type="button" id="endPlusBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm" data-tip-ko="도시는 처음부터, 부품과 별은 그대로" data-tip-en="Cities start over, parts and stars stay">${en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)'}</button>`
-        + `<button type="button" id="endNewBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'NEW WORLD TOUR' : '새로운 세계 일주'}</button>`
-        + (isNativeApp() ? `<button type="button" id="endExitBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'QUIT' : '게임 종료'}</button>` : '') + `</div>`;
-      el.querySelector('#endTitleBtn').addEventListener('click', Gate.onInput(() => location.reload()));
-      // Both new tours start the cities over, so each takes a second tap. The plain one also
-      // clears stars and parts (best times and trophies stay); NEW TOUR+ keeps them.
-      const twoTap = (btn, label, sure, act) => {
-        let armed = 0;
-        btn.addEventListener('click', Gate.onInput(() => {
-          if (!Ending.current()) { if (Ending.stale()) Ending.abandon(); return; }
-          TourScope.cancel(app._endingReload);
-          if (!armed || performance.now() - armed > 5000) {
-            armed = performance.now();
-            btn.textContent = sure;
-            TourScope.later(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; btn.textContent = label; } }, 5000, 'run');
-            return;
-          }
-          armed = 0;
-          // The player ends this ending: the new tour is theirs, not a newer one from elsewhere.
-          Ending.release();
-          try { act(); } catch (e) {}
-          TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
-          TourScope.later(() => location.reload(), 1200, 'page');
-          closeGrandEndingCreditsModal();
-        }));
-      };
-      twoTap(el.querySelector('#endNewBtn'), en ? 'NEW WORLD TOUR' : '새로운 세계 일주', en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터', () => resetProgressForNewGame());
-      twoTap(el.querySelector('#endPlusBtn'), en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)', en ? 'Tap again: cities start over' : '한 번 더 누르면 도시만 처음부터', () => startNewTourPlus());
-      const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', Gate.onInput(() => exitGame()));
+        + `<p class="ending-keep">${en ? 'Your cities, stars and parts are kept. Every city is open to play again.' : '정복한 도시와 별, 부품은 그대로 남아요. 모든 도시에 다시 도전할 수 있어요.'}</p>`;
       app._thanksFrame = requestAnimationFrame(TourScope.bind(() => el.classList.add('on'), 'run'));
       app._thanksVoice = TourScope.later(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200, 'run');
       // Fade the ending music out under the card, then go back to the very first screen.
@@ -1232,18 +1216,15 @@
         }, 120, 'run');
       }
       try { savePbRecords(); } catch (e) {}
-      // Watching the credits never resets anything: the tour's progress stays, and a new tour is
-      // the player's own choice on this card (or in the options).
+      // Watching the credits never resets anything: the tour's progress stays.
       TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500, 'run');
-      app._thanksActions = TourScope.later(() => el.classList.add('actions'), 3500, 'run');
-      app._endingReload = TourScope.later(() => { location.reload(); }, 45000, 'run');
+      app._endingReload = TourScope.later(() => { location.reload(); }, THANKS_RETURN_MS, 'run');
     }
 
     function releaseEndingCredits() {
       TourScope.cancel(app._endingTimer);
       TourScope.cancel(app._endingReload);
       TourScope.cancel(app._thanksVoice);
-      TourScope.cancel(app._thanksActions);
       TourScope.cancel(app._thanksFade);
       cancelAnimationFrame(app._thanksFrame);
       const roll = document.getElementById('creditsRollContainer');
@@ -4136,10 +4117,11 @@
       const isDashing = isSuperDash || app.boostTimer > 0;
       const tDict = I18N[app.lang] || I18N.ko;
 
-      // Normal cruising tops out clearly below a dash so dash and super dash feel like a different gear.
-      let maxKmh = isHyperWarp
-        ? (mount.warpKmh || 348)
-        : (app.superDashTimer > 0 ? mount.superBoostKmh : (app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh * CRUISE_SPEED_MULT));
+      let maxKmh = topKmh(mount);
+      // City Drive: every top speed is scaled down, and a dash or a boost pad that kicks the speed
+      // straight up is held to it too (here and again after the physics step), so the ride stays
+      // an easy cruise.
+      if (app.cityDrive) { maxKmh *= DRIVE_SPEED_MULT; app.speed = Math.min(app.speed, maxKmh * KMH_TO_MPS); }
 
       const isGravelRoad = (!inWaterSurface && env.onRoad && env.roadSurface === 'gravel');
 
@@ -4497,6 +4479,7 @@
       if (GrandPrix.active) GrandPrix.afterPhysics(dt);
       if (BonusRunner.active === BonusEscape) BonusEscape.afterPhysics(dt);
       if (app.mode !== 'driving') return;
+      if (app.cityDrive) app.speed = Math.min(app.speed, topKmh(mount) * DRIVE_SPEED_MULT * KMH_TO_MPS);
 
       const kmh = Math.max(0, Math.round(Math.abs(app.speed) / KMH_TO_MPS));
       const nearWaterFactor = inWaterSurface ? 1.50 : Math.max(0.30, 1.08 - env.distToWater / 170);
@@ -4999,10 +4982,33 @@
           }));
         }
       }
+      {
+        // NEW TOUR+: the cities start over, the parts and stars stay. Same yes card as NEW GAME.
+        const tp = document.getElementById('optTourPlusBtn');
+        if (tp) {
+          tp.addEventListener('click', Gate.onInput(() => {
+            if (CloudSave.staleTab()) return;
+            const requestedTour = currentTourId();
+            const en = app.lang === 'en';
+            askConfirm({
+              title: en ? 'Start a New Tour+?' : '새 일주+를 시작할까요?',
+              body: en ? 'The cities start over. Your parts and stars stay, and trophies and best times are kept.'
+                       : '도시는 처음부터 다시 시작해요. 부품과 별은 그대로 남고, 업적과 최고 기록도 남아요.',
+              yes: en ? 'NEW TOUR+' : '새 일주+', no: en ? 'CANCEL' : '취소',
+            }, () => {
+              if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
+              startNewTourPlus();
+              TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
+              TourScope.later(() => location.reload(), 1200, 'page');
+            });
+          }));
+        }
+      }
       { const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener('click', Gate.onInput(() => exitGame())); }
+      // Skips the roll to the thank-you card; the ending then goes back to the title by itself.
       document.getElementById('closeEndingCreditsBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock();
-        closeGrandEndingCreditsModal();
+        if (app.mode === 'endingCredits') showEndingThanks();
       }));
       const chipsRowEl = document.getElementById('cityChipsRow');
       document.getElementById('cityScrollLeftBtn').addEventListener('click', Gate.onInput(() => {

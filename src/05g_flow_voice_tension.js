@@ -144,7 +144,6 @@
       'Careful! The villain changes pace and weaves away! Stay locked on!': '조심! 몬스터가 속도를 바꿔 빠져나가요! 놓치지 마요!',
       'Final stretch! Monster armor is critical — one big smash takes it!': '마지막 고비! 몬스터 장갑이 한계예요, 한 방이면 끝!',
       'Amazing takedown! Mission complete!': '멋진 제압! 미션 성공!',
-      'All stages cleared! You are the world champion!': '모든 스테이지 클리어! 당신이 세계 챔피언!',
       'Bridge knockout! You are unstoppable!': '다리 넉아웃! 아무도 못 막아요!',
       'Wall slam! That was incredible!': '벽 강타! 대단해요!',
       'Whoa, lightspeed warp! Go, go, go!': '우와, 광속 워프! 가요, 가요!',
@@ -387,6 +386,7 @@
         this.beginCruise();
         this.seenSpots = {};
         document.body.classList.add('city-drive');
+        SoundStudio.setCityBgmProfile(app.activeCity);   // the drive's own travel tune
         const banner = document.getElementById('cruiseBanner');
         if (banner) {
           banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'City drive' : '시티 드라이브';
@@ -397,6 +397,7 @@
       endDrive() {
         if (!app.cityDrive) return;
         app.cityDrive = false;
+        SoundStudio.setCityBgmProfile(app.activeCity);   // back to the city's own track
         TourScope.releaseRunEffect(document.getElementById('cruiseBanner'));
         document.body.classList.remove('city-drive');
         const el = document.getElementById('driveSpot'); if (el) el.className = '';

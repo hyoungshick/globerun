@@ -59,11 +59,11 @@ with sync_playwright() as p:
     pg.wait_for_timeout(4200)
     pg.screenshot(path=f'{OUT}/ending.png')
     checks['ending_keeps_progress'] = pg.evaluate("countClearedWorldRegions()===15 && Parts.lv('engine')===2 && Parts.core('car')===1 && Object.keys(JSON.parse(localStorage.getItem('globerun_cleared_v7'))).length>=15")
-    checks['ending_two_choices'] = pg.evaluate("!!document.getElementById('endTitleBtn') && !!document.getElementById('endNewBtn')")
-    pg.evaluate("document.getElementById('endNewBtn').click()"); pg.wait_for_timeout(300)
-    checks['new_tour_needs_second_tap'] = pg.evaluate("countClearedWorldRegions()===15 && /한 번 더|again/i.test(document.getElementById('endNewBtn').textContent)")
-    pg.evaluate("document.getElementById('endNewBtn').click()"); pg.wait_for_timeout(400)
-    checks['new_tour_resets'] = pg.evaluate("countClearedWorldRegions()===0 && Parts.lv('engine')===0")
+    checks['ending_no_choices'] = pg.evaluate("!document.querySelector('#endingThanks button')")
+    # it goes back to the title by itself, with the tour kept
+    pg.wait_for_function("!document.getElementById('endingThanks')", timeout=20000)
+    pg.wait_for_function("typeof app!=='undefined' && typeof countClearedWorldRegions==='function'", timeout=180000)
+    checks['ending_returns_to_title_keeping_progress'] = pg.evaluate("countClearedWorldRegions()===15")
     b.close()
 
     # --- 2. mid tour: replay, softer second city, tips, merge

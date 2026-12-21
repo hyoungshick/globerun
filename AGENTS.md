@@ -201,8 +201,9 @@ over a newer tour; one phase of the ending checking the tour while another does 
   branch to `abandonStaleRun`: it asks `Ending.stale()`, and `Ending.abandon()` ends the ending's run, which
   releases every phase at once.
 - A new phase is a module released in `RUN_RELEASES` (rule 2), entered through `step`.
-- Only the player's own confirmed new tour schedules page work (its flush and reload); it ends the session
-  first with `Ending.release()`.
+- The ending schedules no page work. Its thank-you card offers no choices and goes back to the title
+  with a `'run'`-scoped reload, so a newer tour or a run boundary cancels it. New tours start from the
+  options, outside the ending.
 
 Enforced by: "the ending has one owner", and a behavior matrix in `tools/qa/save_and_controls.cjs` that
 interrupts every phase (tour, recap, credits, thank-you card) with a newer tour and with a run boundary.
