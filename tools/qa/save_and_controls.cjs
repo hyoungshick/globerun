@@ -3851,6 +3851,30 @@ test('a value cut off mid-write is put back from the same tour\'s backup, and on
   assert.ok(!d.m.has('globerun_cleared_v7') && d.m.get('globerun_lang_v6') === 'en', 'no backup: only the broken value goes');
 });
 
+// SaveStore's same-tour backup is the only recovery owner on boot.
+for (const [name, key, current, previous, tour, expected, repair] of [
+  ['empty progress map', 'globerun_cleared_v7', '', '{"seoul":true}', '5', '{"seoul":true}', true],
+  ['whitespace-only records', 'globerun_boss_records_v7', '   ', '{"seoul":12}', '5', '{"seoul":12}', true],
+  ['invalid prefix in star map', 'globerun_stars_v1', 'broken', '{"seoul":3}', '5', '{"seoul":3}', true],
+  ['invalid prefix in story queue', 'globerun_tourstory_v1', 'tr', '[{"city":"seoul"}]', '5', '[{"city":"seoul"}]', true],
+  ['other tour cannot resurrect a map', 'globerun_cleared_v7', '', '{"seoul":true}', '6', undefined, true],
+  ['intentionally removed map', 'globerun_cleared_v7', null, '{"seoul":true}', '5', undefined, false],
+  ['valid newer local map', 'globerun_cleared_v7', '{"tokyo":true}', '{"seoul":true}', '5', '{"tokyo":true}', false],
+  ['plain language setting', 'globerun_lang_v6', 'en', 'ko', '5', 'en', false],
+  ['plain number setting', 'globerun_tourplus', '3', '2', '5', '3', false],
+  ['invalid backup supplies no type evidence', 'globerun_cleared_v7', '', '{bad', '5', '', false],
+]) {
+  test('SaveStore structured backup recovery: ' + name, () => {
+    const entries = [['globerun_save_v','1'], ['globerun_newgame_at',tour],
+      ['globerun_save_backup', JSON.stringify({ v:1, data:{ globerun_newgame_at:'5', [key]:previous } })]];
+    if (current !== null) entries.push([key,current]);
+    const d = saveStoreDevice(entries);
+    assert.equal(d.m.get(key), expected);
+    assert.equal(JSON.parse(d.m.get('globerun_save_backup')).data[key], expected, 'next backup must preserve the repaired value too');
+    assert.equal(d.SaveStore.repaired.includes(key), repair);
+  });
+}
+
 test('a save from a newer version of the game is never changed, and nothing is saved over it', () => {
   const d = saveStoreDevice([['globerun_save_v', '99'], ['globerun_cleared_v7', '{"a":1']]);
   assert.equal(d.SaveStore.readOnly, true);
