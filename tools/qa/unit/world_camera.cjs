@@ -312,3 +312,78 @@ test('mobile fit: the page reaches into camera cutouts only with their insets, a
   for (const sel of ['.hud-topright', '#bossIntroOverlay > div', '#mountPick .mp-mid', '#radioLine', '#shopModal .shop-panel'])
     assert.ok(html.split('\n').some((l) => l.includes(sel) && /safe-area-inset/.test(l)), sel + ' keeps clear of the cutout');
 });
+
+// Rule 8: pole contacts follow the physical travel path, not just one
+// sampled endpoint; the same StreetProps owner handles each registered pole.
+for (const [name, mount, from, to, pole, hit] of [
+  ['car dash across a grid edge','car',[23,0],[27.5,0],[25,0],true],
+  ['bike dash across negative coordinates','bike',[-26,0],[-21.5,0],[-24,0],true],
+  ['hippo diagonal','hippo',[0,0],[3.3,3.3],[1.65,1.65],true],
+  ['dino diagonal miss','dino',[0,0],[3.3,3.3],[0,4.5],false],
+  ['car near miss','car',[0,0],[0,4.5],[1.6,2.25],false],
+  ['reverse into a pole','car',[0,1.5],[0,1.225],[0,0],true],
+]) {
+  test('street prop contact sweeps actual travel: '+name,()=>{
+    const d=setup();
+    const out=JSON.parse(d.run(`(()=>{
+      app.mode='driving'; app.paused=false; RunEnd.begin(); app.mountId='${mount}';
+      app.heading=${name.startsWith('reverse')?0:'Math.atan2('+ (to[0]-from[0])+','+(to[1]-from[1])+')'};
+      app.speed=${name.startsWith('reverse')?-5.5:90};
+      const speed=app.speed;
+      FeelFX.feedback=FXPool.spawnBurst=silent;
+      StreetProps.clear();
+      const p=StreetProps.add(new THREE.Group(),${pole[0]},${pole[1]});
+      app.px=${to[0]};app.pz=${to[1]};
+      StreetProps.update(.05,${from[0]},${from[1]});
+      const first=app.speed;
+      StreetProps.update(.05,${from[0]},${from[1]});
+      return JSON.stringify({down:p.down,first,again:app.speed,speed,fx:p.fx,fz:p.fz});
+    })()`));
+    assert.equal(out.down,hit);
+    assert.equal(out.first,out.speed*(hit?.93:1));
+    assert.equal(out.again,out.first,'a pole costs speed only once');
+    if(hit) assert.ok(out.fx*(to[0]-from[0])+out.fz*(to[1]-from[1])>0,'falls in travel direction');
+  });
+}
+
+for(const [label,speed,front,back,expectedFront,expectedBack] of [
+  ['forward',25,6,-6,true,false],
+  ['reverse',-5.5,6,-6,false,true],
+  ['stopped',0,6,-6,false,false],
+]) {
+  test('pedestrian dodge follows travel direction: '+label,()=>{
+    const d=setup();
+    const got=JSON.parse(d.run(`(()=>{
+      app.mode='driving';app.paused=false;RunEnd.begin();app.px=app.pz=0;app.heading=0;app.speed=${speed};
+      const a={mesh:new THREE.Group()},b={mesh:new THREE.Group()};
+      PedDodge.start(a,.5,${front});PedDodge.start(b,.5,${back});
+      return JSON.stringify([!!a.dodge,!!b.dodge]);
+    })()`));
+    assert.deepEqual(got,[expectedFront,expectedBack]);
+  });
+}
+
+// The real frame's resolved physics step determines the swept contact.
+// A movement stopped by a wall or terminal result must not knock a pole
+// lying beyond the actual end of the move.
+for (const [label, end, endsRun, hits] of [
+  ['open path',4.5,false,true], ['blocked before the pole',.2,false,false],
+  ['blocked after the pole',3.8,false,true],
+  ['terminal physics',4.5,true,false],
+]) {
+  test('street props follow the resolved frame: '+label,()=>{
+    const d=terminalFrame();
+    const out=d.run(`(()=>{
+      app.mode='driving';app.paused=false;RunEnd.begin();app.mountId='car';
+      app.px=0;app.pz=4.5;app.py=0;app.heading=0;app.speed=90;
+      PhysicsArena.grounded=true;PhysicsArena.vx=0;PhysicsArena.vz=90;
+      PhysicsArena.impVx=PhysicsArena.impVz=PhysicsArena.vy=0;
+      FeelFX.feedback=FXPool.spawnBurst=silent;
+      StreetProps.clear();const p=StreetProps.add(new THREE.Group(),0,2.25);
+      PhysicsArena.stepPhysics=()=>{app.pz=${end};if(${label.startsWith('blocked')})app.speed=0;if(${endsRun})app.mode='stageClear';};
+      landingBoundary();
+      return p.down;
+    })()`);
+    assert.equal(out,hits);
+  });
+}
