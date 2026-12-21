@@ -3023,6 +3023,7 @@ test('each admission condition stops exactly the entries that need it', () => {
     // condition off                       frame interact press callback write
     ['none',        '',                    [true,true,true,true,true]],
     ['paused',      'app.paused = true',   [true,true,false,true,true]],
+    ['mission card', 'ChaseBrief.open = true', [true,true,false,true,true]],
     ['graphics',    'GfxTrouble.lost = true', [false,false,false,true,true]],
     ['hidden',      'document.hidden = true', [false,false,false,true,true]],
     ['app behind',  'Gate.nativeActive = false', [false,false,false,true,true]],
@@ -4714,4 +4715,74 @@ test('an escape charge rushes along the line it locked, so stepping aside works'
   assert.equal(out.locked, true);
   assert.equal(out.still, true);
   assert.ok(/if \(charging && this\.charge && this\.charge\.yaw != null\) \{ b\.yaw = this\.charge\.yaw/.test(script), 'the chase step holds the charge line');
+});
+
+// A modal mission card owns confirmation keys; the gameplay input gate must
+// not let those presses through, and input held before the card must be
+// released rather than carried into the countdown.
+for (const source of ['keyboard', 'touch', 'mixed']) {
+  test('mission card releases held driving input: ' + source, () => {
+    const d = briefCountdown();
+    d.run('app.phase="cruise"; PhysicsArena.handleSpaceDown=silent; PhysicsArena.activateDashSurge=()=>{app.dashes=(app.dashes||0)+1}');
+    if (source !== 'touch') {
+      d.run('DrivingInput.keyDown("ArrowUp"); DrivingInput.keyDown("ArrowLeft"); DrivingInput.keyDown("Space")');
+    }
+    if (source !== 'keyboard') {
+      d.run('DrivingInput.gasDown(11); DrivingInput.steerSet(12,"right",true)');
+      d.jump('down',13);
+    }
+    d.run('PhysicsArena.secondPressArmed=true; ChaseBrief.arm(); StageFlow.beginCountdown()');
+    assert.ok(d.run('ChaseBrief.open'));
+    assert.equal(d.run('DrivingInput.held.size+DrivingInput.gas.size+DrivingInput.pointers.size+DrivingInput.jump.size'),0);
+    assert.equal(d.run('Object.values(app.keys).some(Boolean)||Object.values(app.touch).some(Boolean)'),false);
+    assert.equal(d.run('PhysicsArena.secondPressArmed'),false);
+    d.run('ChaseBrief.go()');
+    d.window.fire('keyup',{code:'Space'});
+    d.jump('up',13);
+    assert.equal(d.app.dashes||0,0);
+    assert.equal(d.run('DrivingInput.keyDown("ArrowUp")'),true,'ordinary countdown input works again');
+  });
+}
+for (const [source, press] of [
+  ['keyboard gas','DrivingInput.keyDown("ArrowUp")'],
+  ['keyboard steer','DrivingInput.keyDown("ArrowLeft")'],
+  ['touch gas','DrivingInput.gasDown(5)'],
+  ['touch steer','DrivingInput.steerSet(6,"right",true)'],
+  ['touch action','DrivingInput.actionDown(7)']
+]) {
+  test('mission card rejects newly pressed ' + source, () => {
+    const d = briefCountdown();
+    d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); PhysicsArena.handleSpaceDown=silent');
+    assert.equal(d.run(press),false);
+    assert.equal(d.run('Object.values(app.keys).some(Boolean)||Object.values(app.touch).some(Boolean)'),false);
+  });
+}
+test('Space accepts the mission card without jumping or arming a dash', () => {
+  const d = briefCountdown();
+  d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); PhysicsArena.handleSpaceDown=()=>{app.actionPresses=(app.actionPresses||0)+1}; PhysicsArena.handleSpaceUp=()=>{app.actionReleases=(app.actionReleases||0)+1}');
+  d.window.fire('keydown',{code:'Space',key:' '});
+  d.window.fire('keyup',{code:'Space',key:' '});
+  assert.equal(d.run('ChaseBrief.open'),false);
+  assert.equal(d.app.actionPresses||0,0);
+  assert.equal(d.app.actionReleases||0,0);
+  d.run('count(3)');
+  assert.equal(d.app.started,1,'one countdown');
+  d.window.fire('keydown',{code:'Space',key:' '});
+  assert.equal(d.app.actionPresses,1,'a fresh Space press works normally');
+});
+test('a queued mission-card confirmation cannot consume the card during pause', () => {
+  const d=briefCountdown();
+  d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); app.paused=true; Gate.onInput(()=>ChaseBrief.go())()');
+  assert.equal(d.run('ChaseBrief.open'),true);
+  assert.equal(d.run('ChaseBrief.due()'),true);
+  d.run('app.paused=false; Gate.onInput(()=>ChaseBrief.go())(); count(3)');
+  assert.equal(d.app.started,1);
+});
+test('an action which opens the mission card cannot leak into its confirmation', () => {
+  const d = briefCountdown();
+  d.run('ChaseBrief.arm(); PhysicsArena.handleSpaceDown=()=>StageFlow.beginCountdown(); PhysicsArena.handleSpaceUp=()=>{app.actionReleases=(app.actionReleases||0)+1}; DrivingInput.keyDown("Space")');
+  assert.equal(d.run('ChaseBrief.open'),true);
+  d.run('ChaseBrief.go(); DrivingInput.keyUp("Space")');
+  assert.equal(d.app.actionReleases||0,0);
+  assert.equal(d.run('app.keys.space'),false);
 });
