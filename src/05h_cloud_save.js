@@ -394,9 +394,9 @@
     //   a newer version of the game (an old cached copy opened after an update) is never
     //   changed here: the game runs but writes nothing (TabLock.canWrite is false) and says so.
     // - Backup: the save the game opened with is kept (globerun_save_backup). A value that
-    //   no longer parses (a write cut off by a crash or a full disk) is put back from it,
-    //   but only from the same tour; otherwise it is dropped and the module starts that
-    //   part afresh. A missing value is never filled in: New Game removes values on purpose.
+    //   no longer parses or holds the declared container is put back from it. Tour data
+    //   is restored only from the same tour; lifetime data may survive a tour change.
+    //   A missing value is never filled in: New Game removes values on purpose.
     // - Cloud: the cloud copy carries the same version. A newer one is not merged; an older
     //   one is upgraded by CLOUD_MIGRATIONS before it is merged.
     // To change the format of saved data, raise VERSION and add the step to both tables.
@@ -415,7 +415,8 @@
       //   scope  tour: belongs to one tour; read only while this tab's tour is current and written
       //                only by a tab that is not stale. life: kept across tours. device: settings and
       //                one-time flags of this device.
-      //   kind   json: a structured value read and written through SaveStore with the owner's join.
+      //   kind   json: an object (or shape: 'array') read and written through SaveStore with the owner's join.
+      //   carry  fields of a tour value that are lifetime records, not the tour's own state.
       //          text: a plain string or number the owner reads and writes itself.
       //   newTour remove: resetProgressForNewGame removes it; otherwise its owner resets it (or it stays).
       //   merge  union: its join keeps everything valid from every source, in any order (a win, a
@@ -428,9 +429,9 @@
         globerun_parts_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Parts', merge: 'union' },
         globerun_story_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Story', merge: 'union' },
         globerun_journey_v1:       { scope: 'tour', kind: 'json', owner: 'Journey' },
-        globerun_tourstory_v1:     { scope: 'tour', kind: 'json', owner: 'TourStory' },
+        globerun_tourstory_v1:     { scope: 'tour', kind: 'json', shape: 'array', owner: 'TourStory' },
         // The difficulty of the tour; its lifetime clear counts are carried across tours by GameMode.
-        globerun_mode_v1:          { scope: 'tour', kind: 'json', owner: 'GameMode' },
+        globerun_mode_v1:          { scope: 'tour', kind: 'json', carry: ['cleared'], owner: 'GameMode' },
         globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union' },
@@ -516,7 +517,8 @@
         if (typeof v !== 'string') return false;
         const t = v.trim();
         // A declared json key must hold JSON, whatever is left of it.
-        const declared = key && this.SCHEMA[key] && this.SCHEMA[key].kind === 'json';
+        const schema = key && this.SCHEMA[key];
+        const declared = schema && schema.kind === 'json';
         if (!declared && t[0] !== '{' && t[0] !== '[') {
           // A damaged structured value may have lost even its opening brace.
           // A valid structured backup establishes the expected format, unlike
@@ -525,7 +527,29 @@
           const p = previous.trim();
           if ((p[0] !== '{' && p[0] !== '[') || this.broken(previous)) return false;
         }
-        try { JSON.parse(t); return false; } catch (e) { return true; }
+        try {
+          const parsed = JSON.parse(t);
+          if (!declared) return false;
+          return schema.shape === 'array' ? !Array.isArray(parsed)
+            : !parsed || typeof parsed !== 'object' || Array.isArray(parsed);
+        } catch (e) { return true; }
+      },
+      // Only lifetime data may travel across a tour boundary (difficulty clear
+      // counts are the mixed-scope exception). The owner's join validates fields.
+      acrossTours(key, value) {
+        const d = this.SCHEMA[key];
+        if (d && d.scope === 'life') return value;
+        if (!d?.carry || !value || typeof value !== 'object' || Array.isArray(value)) return null;
+        const kept = Object.fromEntries(d.carry.filter(k => Object.prototype.hasOwnProperty.call(value, k)).map(k => [k, value[k]]));
+        return Object.keys(kept).length ? kept : null;
+      },
+      _recover(key, previous, sameTour) {
+        if (typeof previous !== 'string' || this.broken(previous, undefined, key)) return null;
+        if (sameTour || this.SCHEMA[key]?.scope === 'life') return previous;
+        const d = this.SCHEMA[key];
+        if (!d?.carry) return null;
+        const kept = this.acrossTours(key, JSON.parse(previous));
+        return kept === null ? null : JSON.stringify(kept);
       },
       _backup() {
         try {
@@ -546,7 +570,7 @@
           keys.forEach((k) => {
             const previous = b && b.data[k];
             if (!this.broken(io.get(k), previous, k)) return;
-            const good = sameTour && typeof previous === 'string' && !this.broken(previous, undefined, k) ? previous : null;
+            const good = this._recover(k, previous, sameTour);
             if (good !== null) io.set(k, good); else io.remove(k);
             this.repaired.push(k);
           });
@@ -761,7 +785,7 @@
         const cRun = this._tourId(d.newGameAt), lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
         if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
-        if (cRun < lRun) d = { training: d.training, records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
+        if (cRun < lRun) d = { training: d.training, records: d.records, mode: SaveStore.acrossTours('globerun_mode_v1', d.mode) };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame(cRun);
           // a run started in the old tour ends here, uncounted
