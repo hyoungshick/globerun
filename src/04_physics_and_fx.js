@@ -2024,25 +2024,48 @@
       CALLOUT_S: 3.4,   // the length of #firstRunCallout's animation
       lines: [], hold: 0,
       line(text, color) {
-        if (!text || this.lines.some((l) => l.text === text)) return;
-        if (this.lines.length >= this.QUEUE_MAX) this.lines.splice(1, 1);   // the oldest waiting line gives way
-        this.lines.push({ text, color: color || '#fde047', life: this.LINE_S, maxLife: this.LINE_S, waited: 0, offX: (Math.random() - 0.5) * 44 });
-      },
-      callout() { this.hold = this.CALLOUT_S; this.lines.length = 0; },
-      // The line on screen now, or null while a callout holds the middle.
-      current() { return this.hold > 0 ? null : (this.lines[0] || null); },
-      update(dt) {
-        if (this.hold > 0) this.hold = Math.max(0, this.hold - dt);
         const showing = this.current();
-        if (showing) { showing.life -= dt; if (showing.life <= 0) this.lines.shift(); }
-        for (let i = this.lines.length - 1; i >= 0; i--) {
-          const l = this.lines[i];
-          if (l === this.current() && l.life < l.maxLife) continue;
-          l.waited += dt;
-          if (l.waited > this.WAIT_MAX) this.lines.splice(i, 1);
+        if (!text || this.lines.some((l) => l.text === text)) return;
+        if (this.lines.length >= this.QUEUE_MAX) TourScope.releaseRunEffect(this.lines[showing ? 1 : 0]);
+        const line = { text, color: color || '#fde047', life: this.LINE_S, maxLife: this.LINE_S,
+          started: false, offX: (Math.random() - 0.5) * 44 };
+        this.lines.push(line);
+        // A waiting line describes a real moment, not mission time. Use the
+        // existing run-effect lifetime so pauses and slow motion cannot age it incorrectly.
+        TourScope.runEffect(line, () => {
+          const i = this.lines.indexOf(line);
+          if (!line.started && i >= 0) this.lines.splice(i, 1);
+        }, this.WAIT_MAX * 1000);
+        this.current();
+      },
+      callout() {
+        this.reset();
+        this.hold = this.CALLOUT_S;
+        // Match the CSS animation using the shared HUD-effect clock.
+        TourScope.runEffect(this, () => { this.hold = 0; }, this.CALLOUT_S * 1000);
+      },
+      current() {
+        if (this.hold > 0) return null;
+        const showing = this.lines[0] || null;
+        if (showing && !showing.started) {
+          showing.started = true;
+          TourScope.releaseRunEffect(showing);
+        }
+        return showing;
+      },
+      update(dt) {
+        const showing = this.current();
+        if (showing) {
+          showing.life -= dt;
+          if (showing.life <= 0) { this.lines.shift(); this.current(); }
         }
       },
-      reset() { this.lines.length = 0; this.hold = 0; }
+      reset() {
+        for (const l of [...this.lines]) TourScope.releaseRunEffect(l);
+        this.lines.length = 0;
+        TourScope.releaseRunEffect(this);
+        this.hold = 0;
+      }
     };
 
     const FXPool = {

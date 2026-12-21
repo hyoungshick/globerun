@@ -4681,10 +4681,10 @@ test('a city water band covers no street: it moves past roads that reach far out
 });
 
 test('the middle of the screen shows one line at a time, a callout holds it, and stale lines give way', () => {
-  const d = setup();
+  const d = setup(); runClock(d);
   const out = d.run(`(() => {
     const seen = [];
-    const step = (s) => { for (let t = 0; t < s; t += 0.05) { CenterStage.update(0.05); const c = CenterStage.current(); seen.push(c ? c.text : null); } };
+    const step = (s) => { for (let t = 0; t < s; t += 0.05) { advanceResourceClock(50); CenterStage.update(0.05); const c = CenterStage.current(); seen.push(c ? c.text : null); } };
     CenterStage.reset();
     CenterStage.line('A'); CenterStage.line('B'); CenterStage.line('A');
     const queued = CenterStage.lines.length;
@@ -4950,3 +4950,38 @@ for (const [sign, side] of [[1, 'south'], [-1, 'north']]) {
     });
   }
 }
+
+for (const held of [false,true]) {
+  test('center queue evicts oldest waiting line whether a callout owns it ('+held+')', () => {
+    const d=setup(); runClock(d);
+    const out=d.run(`(() => {
+      CenterStage.reset();
+      if (${held}) FirstRun.callout('title','subtitle');
+      for (const text of ['A','B','C','D']) CenterStage.line(text);
+      return CenterStage.lines.map(l=>l.text).join('');
+    })()`);
+    assert.equal(out,held?'BCD':'ACD');
+  });
+}
+for (const [label, frameDt] of [['paused',0],['slow motion',.01],['normal',.05]]) {
+  test('center callout releases at the end of its CSS animation ('+label+')', () => {
+    const d=setup(); runClock(d);
+    d.run("FirstRun.callout('title','subtitle'); CenterStage.line('old')");
+    for (let i=0;i<60;i++) d.run('advanceResourceClock(50); CenterStage.update('+frameDt+')');
+    d.run("CenterStage.line('fresh'); advanceResourceClock(390); CenterStage.update("+frameDt+")");
+    assert.equal(d.run('CenterStage.current()'),null,'the callout is still visible');
+    d.run('advanceResourceClock(20); CenterStage.update('+frameDt+')');
+    assert.equal(d.run('CenterStage.hold'),0);
+    assert.equal(d.run('CenterStage.current().text'),'fresh','stale waiting lines never reappear');
+  });
+}
+test('a replacement center callout owns its full animation and a run reset releases it', () => {
+  const d=setup(); runClock(d);
+  d.run("FirstRun.callout('one',''); advanceResourceClock(3000); FirstRun.callout('two',''); advanceResourceClock(500); CenterStage.line('next')");
+  assert.equal(d.run('CenterStage.current()'),null);
+  d.run("advanceResourceClock(2890); CenterStage.line('fresh'); advanceResourceClock(20); CenterStage.update(.02)");
+  assert.equal(d.run('CenterStage.hold'),0);
+  assert.equal(d.run('CenterStage.current().text'),'fresh');
+  d.run("FirstRun.callout('three',''); TourScope.newRun(); CenterStage.line('new run')");
+  assert.equal(d.run('CenterStage.current().text'),'new run');
+});
