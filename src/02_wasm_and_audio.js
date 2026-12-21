@@ -672,6 +672,7 @@
         };
         if (this.audioEl) wire(this.audioEl, this.musicBus, readVol(this.audioEl));
         if (this.endingAudioEl) wire(this.endingAudioEl, this.musicBus, readVol(this.endingAudioEl));
+        if (this._podiumEl) wire(this._podiumEl, this.musicBus, readVol(this._podiumEl));
         Object.keys(this.voicePlayers).forEach((k) => {
           const a = this.voicePlayers[k];
           if (!a || a.__mixRouted) return;   // buffer voices are wired to the voice bus already
@@ -808,8 +809,10 @@
         if (!this._podiumEl) {
           const el = this._podiumEl = new Audio();
           el.preload = 'auto';
-          el.addEventListener('ended', () => { if (this.bgmMode === 'podium') this.switchBgmMode('combat'); });
+          const onEnd = () => { if (this.bgmMode === 'podium') this.switchBgmMode('combat'); };
+          el.addEventListener('ended', (typeof TourScope !== 'undefined' && TourScope.bind) ? TourScope.bind(onEnd, 'page') : onEnd);
         }
+        if (this.ctx && this.musicBus && !this._podiumEl.__mixRouted) this._routeMediaElementsThroughMixer();
         this._podiumEl.src = './assets/music/' + this._musicFile(win ? 'podium_win.mp3' : 'podium.mp3');
         this.switchBgmMode('podium');
       },
@@ -827,6 +830,7 @@
           if (pod) {
             pod.volume = activeOn ? 0.30 : 0;
             if (activeOn && pod.paused && !pod.ended) pod.play().catch(() => {});
+            else if (!activeOn && !pod.paused) pod.pause();
           }
           return;
         }
@@ -2233,6 +2237,7 @@
         if (!on) {
           if (this.audioEl) this.audioEl.pause();
           if (this.endingAudioEl) this.endingAudioEl.pause();
+          if (this._podiumEl) this._podiumEl.pause();
         } else {
           this._ensureBgmPlaying();
         }
