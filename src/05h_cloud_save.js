@@ -544,8 +544,8 @@
           // a run started in the old tour ends here, uncounted
           if (typeof abandonStaleRun === 'function') TourScope.later(() => abandonStaleRun(), 0, 'page');
         }
-        const cl = d.cleared || {};
-        Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
+        if (!app.cityStars) app.cityStars = {};
+        mergeProgressMaps(app.records, app.clearedRegions, app.cityStars, d);
         if (typeof SpecialStages !== 'undefined') {
           SpecialStages.state = SpecialStages.snapshot(d.special);
           this.storeTour(SpecialStages.KEY, SpecialStages.state);
@@ -554,14 +554,6 @@
         if (typeof Journey !== 'undefined') Journey.merge(d.journey);
         if (typeof Story !== 'undefined' && d.story) Story.merge(d.story);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
-        const stx = d.stars || {};
-        if (!app.cityStars) app.cityStars = {};
-        Object.keys(stx).forEach((k) => { app.cityStars[k] = Math.max(app.cityStars[k] || 0, stx[k] || 0); });
-        const rec = d.records || {};
-        Object.keys(rec).forEach((k) => {
-          const v = rec[k], mine = app.records[k];
-          if (isFinite(v) && v > 0 && (!isFinite(mine) || mine <= 0 || v < mine)) app.records[k] = v;
-        });
         if (!app.lockedNextCityId && d.lockedNext) app.lockedNextCityId = d.lockedNext;
         try {
           if (d.training) localStorage.setItem('globerun_training_v1', '1');

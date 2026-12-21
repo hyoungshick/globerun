@@ -89,40 +89,54 @@
     };
 
     try {
-      const r = localStorage.getItem('globerun_boss_records_v7');
-      if (r) app.records = JSON.parse(r) || {};
-      const cl = localStorage.getItem('globerun_cleared_v7');
-      if (cl) app.clearedRegions = JSON.parse(cl) || {};
-      const stx = localStorage.getItem('globerun_stars_v1');
-      if (stx) app.cityStars = JSON.parse(stx) || {};
       const lk = localStorage.getItem('globerun_locked_next_v8');
       if (lk) app.lockedNextCityId = lk;
       const savedLang = localStorage.getItem('globerun_lang_v6');
       if (savedLang === 'en' || savedLang === 'ko') app.lang = savedLang;
     } catch (e) {}
 
+    mergeProgressMaps(app.records, app.clearedRegions, app.cityStars, readStoredProgress());
+
     // Pin this tab's tour ID. A newer tour in a second tab must not re-label this tab's old progress.
     CloudSave.newGameAt = CloudSave._localNewGame();
+
+    // Core progress has one typed merge boundary for boot, local refresh and cloud.
+    // A damaged optional field cannot discard healthy sibling maps or become a win,
+    // a personal best, or a spendable star through JavaScript coercion.
+    function mergeProgressMaps(records, cleared, stars, incoming) {
+      const entries = map => map && typeof map === 'object' && !Array.isArray(map)
+        ? Object.entries(map).filter(([key]) => key && !Object.prototype.hasOwnProperty.call(Object.prototype, key))
+        : [];
+      for (const [key, time] of entries(incoming.records)) {
+        const mine = records[key];
+        if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) records[key] = time;
+      }
+      for (const [id, won] of entries(incoming.cleared)) {
+        if (won === true) cleared[id] = true;
+      }
+      for (const [id, n] of entries(incoming.stars)) {
+        // A city awards at most three stars; New Tour+ carries the full ledger.
+        if (Number.isSafeInteger(n) && n >= 0 && (id === 'carry-tour' || n <= 3) && (!Object.prototype.hasOwnProperty.call(stars, id) || n > stars[id])) stars[id] = n;
+      }
+    }
+
+    function readStoredProgress() {
+      const read = key => {
+        try { return JSON.parse(localStorage.getItem(key) || '{}'); }
+        catch (e) { return {}; }
+      };
+      return { records: read('globerun_boss_records_v7'), cleared: read('globerun_cleared_v7'), stars: read('globerun_stars_v1') };
+    }
 
     // Local saves merge into the game. Cloud transactions pass copies so retries
     // can include another tab's wins without modifying a race in progress.
     function mergeStoredProgress(records, cleared, stars) {
-      const entries = key => {
-        try { return Object.entries(JSON.parse(localStorage.getItem(key) || '{}') || {}); }
-        catch (e) { return []; }
-      };
+      const incoming = readStoredProgress();
       // Personal bests span tours, but city wins and stars belong to one tour.
-      for (const [key, time] of entries('globerun_boss_records_v7')) {
-        const mine = records[key];
-        if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) records[key] = time;
+      if (CloudSave._localNewGame() !== CloudSave.newGameAt) {
+        incoming.cleared = incoming.stars = null;
       }
-      if (CloudSave._localNewGame() !== CloudSave.newGameAt) return;
-      for (const [id, won] of entries('globerun_cleared_v7')) {
-        if (won === true) cleared[id] = true;
-      }
-      for (const [id, n] of entries('globerun_stars_v1')) {
-        if (Number.isFinite(n) && n > (stars[id] || 0)) stars[id] = n;
-      }
+      mergeProgressMaps(records, cleared, stars, incoming);
     }
 
     // Reconcile saved same-tour progress before decisions that depend on other

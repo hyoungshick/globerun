@@ -3506,3 +3506,52 @@ test('FinalDuel stops both the noise source and LFO oscillator when wind ends at
   assert.ok(stopped.some((s) => s.kind === 'src'), 'wind noise source must be stopped');
   assert.ok(stopped.some((s) => s.kind === 'lfo'), 'wind LFO oscillator must be stopped to avoid WebAudio leaks');
 });
+
+for (const tour of ['older','equal','newer']) {
+  for (const recovery of ['online','offline then retry']) {
+    test('core progress validates each incoming field during '+tour+' tour / '+recovery, async () => {
+      const store={}, local=new Map([['globerun_newgame_at','100']]), a=device(store,local);
+      a.win('seoul',3); a.app.records.seoul__car=30;
+      a.run('savePbRecords()');
+      store.data={revision:1,newGameAt:{older:99,equal:100,newer:101}[tour],
+        cleared:{tokyo:true,paris:'false',rome:[]},
+        stars:{tokyo:2,seoul:'not a number',paris:999,rome:1.5},
+        records:{tokyo__car:20,seoul__car:true,paris__car:[1],rome__car:'2'}};
+      store.offline=recovery!=='online';
+      await a.login();
+      if (store.offline) {
+        assert.equal(a.cloud.synced(),false); assert.equal(a.app.cityStars.seoul,3);
+        store.offline=false; assert.equal(await a.cloud.flush(),true);
+      }
+      const expectedCleared=tour==='older'?{seoul:true}:tour==='equal'?{seoul:true,tokyo:true}:{tokyo:true};
+      const expectedStars=tour==='older'?{seoul:3}:tour==='equal'?{seoul:3,tokyo:2}:{tokyo:2};
+      assert.deepEqual(store.data.cleared,expectedCleared);
+      assert.deepEqual(store.data.stars,expectedStars);
+      assert.deepEqual(store.data.records,{seoul__car:30,tokyo__car:20});
+      const fresh=device(store); await fresh.login();
+      assert.deepEqual({...fresh.app.records},{seoul__car:30,tokyo__car:20});
+      assert.deepEqual({...fresh.app.cityStars},expectedStars);
+      assert.equal(fresh.run('Parts.earned()'),Object.values(expectedStars).reduce((a,b)=>a+b,0));
+    });
+  }
+}
+
+for(const shape of ['array','scalar','valid']) {
+  test('core progress refresh and cloud payload share map validation: '+shape,async()=>{
+    const local=new Map([['globerun_newgame_at','100']]), store={}, a=device(store,local), b=device(store,local);
+    a.win('seoul',3); a.app.records.seoul__car=30; a.run('savePbRecords()');
+    const other=shape==='array' ? ['[1]','[true]','[3]'] : shape==='scalar' ? ['"7"','true','"3"'] : ['{"tokyo__car":20}','{"tokyo":true}','{"tokyo":2}'];
+    ['globerun_boss_records_v7','globerun_cleared_v7','globerun_stars_v1'].forEach((key,i)=>local.set(key,other[i]));
+    // B's acquisition of local progress and A's outgoing payload must agree,
+    // even if the stored fields changed since they were opened.
+    b.run('refreshStoredTourProgress()');
+    const valid=shape==='valid';
+    assert.deepEqual({...b.app.records},valid?{tokyo__car:20}:{});
+    assert.deepEqual({...b.app.clearedRegions},valid?{tokyo:true}:{});
+    assert.deepEqual({...b.app.cityStars},valid?{tokyo:2}:{});
+    await a.login();
+    assert.deepEqual(store.data.records,valid?{seoul__car:30,tokyo__car:20}:{seoul__car:30});
+    assert.deepEqual(store.data.cleared,valid?{seoul:true,tokyo:true}:{seoul:true});
+    assert.deepEqual(store.data.stars,valid?{seoul:3,tokyo:2}:{seoul:3});
+  });
+}
