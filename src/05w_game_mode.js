@@ -94,7 +94,7 @@
       snapshot(remote) {
         // Only the lifetime clear counts of a copy from another tour carry over.
         let local = SaveStore.peek(this.KEY);
-        if (local && typeof local === 'object' && CloudSave.newGameAt !== CloudSave._localNewGame()) local = { cleared: local.cleared };
+        if (CloudSave.newGameAt !== CloudSave._localNewGame()) local = SaveStore.acrossTours(this.KEY, local);
         return SaveStore.join(this.KEY, this.state, local, remote);
       },
       save() {

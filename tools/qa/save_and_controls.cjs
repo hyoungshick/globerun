@@ -3903,6 +3903,44 @@ for (const [name, key, current, previous, tour, expected, repair] of [
   });
 }
 
+// Rule 12: the declared container shape and scope control backup recovery,
+// even if the broken value still happens to be syntactically valid JSON.
+for (const [name, key, current, previous, tour, expected, repaired] of [
+  ['cleared array', 'globerun_cleared_v7', '[]', '{"seoul-gwanghwamun":true}', '5', '{"seoul-gwanghwamun":true}', true],
+  ['star scalar', 'globerun_stars_v1', '42', '{"seoul-gwanghwamun":3}', '5', '{"seoul-gwanghwamun":3}', true],
+  ['parts null', 'globerun_parts_v1', 'null', '{"engine":2}', '5', '{"engine":2}', true],
+  ['special boolean', 'globerun_special_v1', 'false', '{"done":{"bonus-escape":true}}', '5', '{"done":{"bonus-escape":true}}', true],
+  ['story string', 'globerun_story_v1', '"opening"', '{"opening":1}', '5', '{"opening":1}', true],
+  ['journey array', 'globerun_journey_v1', '[]', '{"rams":3}', '5', '{"rams":3}', true],
+  ['mode scalar', 'globerun_mode_v1', '0', '{"id":"hard","picked":true}', '5', '{"id":"hard","picked":true}', true],
+  ['radio queue object', 'globerun_tourstory_v1', '{}', '[3,7]', '5', '[3,7]', true],
+  ['lifetime records after new tour', 'globerun_boss_records_v7', '{bad', '{"seoul-gwanghwamun__car":42}', '6', '{"seoul-gwanghwamun__car":42}', true],
+  ['lifetime trophies after new tour', 'globerun_trophies_v1', 'null', '{"first":123}', '6', '{"first":123}', true],
+  ['lifetime pace after new tour', 'globerun_pace_v1', '[]', '{"seoul-gwanghwamun__car":{"hp":[1000,500,0]}}', '6', '{"seoul-gwanghwamun__car":{"hp":[1000,500,0]}}', true],
+  ['lifetime hints after new tour', 'globerun_hints', 'broken', '{"dash":1}', '6', '{"dash":1}', true],
+  ['mode carries only lifetime marks from another tour', 'globerun_mode_v1', 'null', '{"id":"hard","picked":true,"tourMin":"hard","lastClear":"hard","cleared":{"hard":2}}', '6', '{"cleared":{"hard":2}}', true],
+  ['other tour mode without lifetime marks', 'globerun_mode_v1', 'null', '{"id":"hard","picked":true}', '6', undefined, true],
+  ['other tour progress never restored', 'globerun_cleared_v7', 'null', '{"seoul-gwanghwamun":true}', '6', undefined, true],
+  ['wrong-shaped backup is not restored', 'globerun_parts_v1', '{bad', '[]', '5', undefined, true],
+  ['missing lifetime key stays missing', 'globerun_hints', null, '{"dash":1}', '6', undefined, false],
+  ['intentionally emptied radio queue', 'globerun_tourstory_v1', '[]', '[3,7]', '5', '[]', false],
+  ['intentionally emptied map', 'globerun_cleared_v7', '{}', '{"seoul-gwanghwamun":true}', '5', '{}', false],
+  ['device language unchanged', 'globerun_lang_v6', 'en', 'ko', '6', 'en', false],
+]) {
+  test('SaveStore backup schema and scope: ' + name, () => {
+    const entries = [['globerun_save_v','1'], ['globerun_newgame_at',tour],
+      ['globerun_save_backup', JSON.stringify({ v:1, data:{ globerun_newgame_at:'5', [key]:previous } })]];
+    if (current !== null) entries.push([key,current]);
+    const d = saveStoreDevice(entries);
+    assert.equal(d.m.get(key), expected);
+    assert.equal(JSON.parse(d.m.get('globerun_save_backup')).data[key], expected);
+    assert.equal(d.SaveStore.repaired.includes(key), repaired);
+    // Reload after the boot backup is replaced, not just the first recovered read.
+    const again = saveStoreDevice([...d.m]);
+    assert.equal(again.m.get(key), expected);
+  });
+}
+
 test('a save from a newer version of the game is never changed, and nothing is saved over it', () => {
   const d = saveStoreDevice([['globerun_save_v', '99'], ['globerun_cleared_v7', '{"a":1']]);
   assert.equal(d.SaveStore.readOnly, true);
