@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>GlobeRun: Monster Chase Racing</title>
   <link rel="stylesheet" href="./vendor/tailwind.css" />
   <link rel="stylesheet" href="./vendor/fonts.css" />
@@ -309,6 +309,23 @@
     body.touch-ui.short-h #coachOverlay [data-coach-msg] { font-size: 15px; }
     /* The first free ride waits for the lesson: no skipping ahead to the monster meanwhile. */
     body.coach-on #cruiseSkipBtn { display: none; }
+    /* First chase: what to do with the monster, before the countdown (ChaseBrief). */
+    #chaseBrief { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(5,9,26,0.35), rgba(2,4,14,0.72)); pointer-events: auto; }
+    #chaseBrief.hidden { display: none; }
+    #chaseBrief .cb-card { width: min(640px, 92vw); max-height: 92vh; overflow-y: auto; padding: 18px 22px 18px; border-radius: 22px; animation: lobbyReveal 0.35s ease-out both; }
+    #chaseBrief .cb-title { font-family: 'GR Title', 'Pretendard Variable', sans-serif; font-size: 24px; color: #fde047; text-align: center; }
+    #chaseBrief .cb-lead { margin-top: 6px; font-size: 16px; font-weight: 800; line-height: 1.45; color: #fef3c7; text-align: center; word-break: keep-all; }
+    #chaseBrief .cb-tips { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #chaseBrief .cb-tip { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; background: rgba(0,0,0,0.26); color: #fef3c7; font-size: 14.5px; font-weight: 700; line-height: 1.35; word-break: keep-all; }
+    #chaseBrief .cb-tip b { font-size: 24px; line-height: 1; flex-shrink: 0; }
+    #chaseBrief .cb-go { display: block; width: 100%; margin-top: 14px; padding: 11px 0; border-radius: 14px; font-size: 18px; font-weight: 900; }
+    body.short-h #chaseBrief .cb-card { padding: 12px 16px; }
+    body.short-h #chaseBrief .cb-title { font-size: 20px; }
+    body.short-h #chaseBrief .cb-lead { font-size: 14px; margin-top: 2px; }
+    body.short-h #chaseBrief .cb-tips { margin-top: 8px; gap: 6px; }
+    body.short-h #chaseBrief .cb-tip { padding: 6px 10px; font-size: 13px; }
+    body.short-h #chaseBrief .cb-go { margin-top: 9px; padding: 8px 0; font-size: 16px; }
+    @media (max-width: 520px) { #chaseBrief .cb-tips { grid-template-columns: 1fr; } }
     /* The lesson card sits where the training arrow would; drop the arrow below it. */
     body.coach-on #tpSideArrow { top: 56%; }
     body.touch-ui.short-h #openingSkillCue { display: none !important; }
@@ -416,8 +433,8 @@
       font-family: 'GR Title', sans-serif; color: #fff; text-shadow: 0 3px 0 #0f172a, 0 0 18px rgba(56,189,248,.9); }
     #tpSideArrow.on { display: flex; animation: tpArrowPulse 0.9s ease-in-out infinite; }
     #tpSideArrow.left { left: 4vw; } #tpSideArrow.right { right: 4vw; }
-    #tpSideArrow b { font-size: 84px; line-height: 1; color: #fde047; }
-    #tpSideArrow span { font-size: 34px; letter-spacing: .06em; background: rgba(15,23,42,.6); padding: 4px 14px; border-radius: 14px; }
+    #tpSideArrow b { font-size: var(--play-title); line-height: 1; color: #fde047; }
+    #tpSideArrow span { font-size: var(--play-line); letter-spacing: .06em; background: rgba(15,23,42,.6); padding: 4px 14px; border-radius: 14px; }
     #tpSideArrow.left.on { --dx: -10px; } #tpSideArrow.right.on { --dx: 10px; }
     @keyframes tpArrowPulse { 50% { transform: translateX(var(--dx)); opacity: .75; } }
     #trainingPanel { position: fixed; top: calc(max(0.5rem, env(safe-area-inset-top)) + 54px); left: 50%; transform: translateX(-50%); z-index: 27; pointer-events: auto;
@@ -490,7 +507,6 @@
     #modeModal .gm-pips { display: inline-flex; gap: 3px; }
     #modeModal .gm-pips i { width: 6px; height: 14px; border-radius: 2px; background: rgba(255,255,255,0.16); }
     #modeModal .gm-card.on .gm-pips i.on, #modeModal .gm-pips i.on { background: var(--gm); }
-    #modeModal .gm-icon { font-size: 22px; line-height: 1; width: 26px; text-align: center; }
     #modeModal .gm-done { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--ui-accent); }
     #modeModal .gm-side { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 16px; border-radius: 16px; background: rgba(0,0,0,0.22); border: 1px solid var(--ui-line); }
     #modeModal .gm-dname { font-family: 'GR Title', 'Pretendard Variable', sans-serif; font-size: 26px; color: var(--gm); letter-spacing: -0.01em; }
@@ -507,7 +523,6 @@
     #gfxTrouble p { margin: 12px 0 20px; font-size: 14px; line-height: 1.6; color: #cbd5e1; word-break: keep-all; }
     #gfxTrouble .gt-btn { padding: 11px 28px; border-radius: 14px; border: 0; background: #facc15; color: #1e1b4b; font-weight: 900; font-size: 15px; cursor: pointer; }
     #endingThanks .ending-keep { margin: 4px 18px 0; max-width: 30em; text-align: center; font: 700 13px/1.5 sans-serif; color: #94a3b8; word-break: keep-all; }
-    #endingThanks .ending-actions { flex-wrap: wrap; justify-content: center; }
     .city-chip.chip-final { border-color: #7dd3fc; color: #e0f2fe; }
     #endingThanks .ending-mode { display: block; font-style: normal; font-weight: 900; font-size: 14px; color: #fde047; margin-top: 6px; }
     /* City chips: no visible scrollbar; the arrows and swipe scroll the row. */
@@ -534,10 +549,12 @@
     #duelBlizzard.hidden { display: none; }
     @keyframes duelSnow { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: -180px 140px, -240px 200px, -300px 260px, -210px 170px, -900px 0; } }
     #duelCaption { position: fixed; left: 0; right: 0; z-index: 40; pointer-events: none; text-align: center; color: #f8fafc; text-shadow: 0 2px 12px rgba(0,0,0,0.8); }
-    #duelCaption.dc-line { bottom: 14%; padding: 8px 0; background: linear-gradient(90deg, transparent, rgba(15,23,42,0.55) 25%, rgba(15,23,42,0.55) 75%, transparent); font: 400 22px/1.4 'GR Title', sans-serif; letter-spacing: 0.04em; animation: dcFade 1.4s ease both; }
+    /* The last 20 s of the mission clock: big and red, but sized by the scale so it stays a HUD number. */
+    #topGiantRedNum { font-size: calc(var(--play-title) * 1.4); }
+    #duelCaption.dc-line { bottom: 14%; padding: 8px 0; background: linear-gradient(90deg, transparent, rgba(15,23,42,0.55) 25%, rgba(15,23,42,0.55) 75%, transparent); font: 400 var(--play-line)/1.4 'GR Title', sans-serif; letter-spacing: 0.04em; animation: dcFade 1.4s ease both; }
     #duelCaption.dc-title { top: 34%; padding: 18px 0; animation: dcFade 1.2s ease both; background: linear-gradient(90deg, transparent, rgba(15,23,42,0.62) 25%, rgba(15,23,42,0.62) 75%, transparent); }
-    #duelCaption.dc-title b { display: block; font: 400 72px/1 'GR Title', sans-serif; letter-spacing: 0.3em; color: #fecaca; text-shadow: 0 0 18px rgba(239,68,68,0.7), 0 3px 0 #450a0a; }
-    #duelCaption.dc-title small { display: block; margin-top: 10px; font: 900 15px/1.3 sans-serif; color: #fecaca; letter-spacing: 0.08em; }
+    #duelCaption.dc-title b { display: block; font: 400 calc(var(--play-title) * 1.6)/1 'GR Title', sans-serif; letter-spacing: 0.3em; color: #fecaca; text-shadow: 0 0 18px rgba(239,68,68,0.7), 0 3px 0 #450a0a; }
+    #duelCaption.dc-title small { display: block; margin-top: 10px; font: 900 var(--play-small)/1.3 sans-serif; color: #fecaca; letter-spacing: 0.08em; }
     @keyframes dcFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
     /* Mission card after the opening, and Echo / Titan radio lines on the globe. */
     #missionCard { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.78); opacity: 0; transition: opacity 0.4s ease; }
@@ -555,7 +572,8 @@
     #radioLine.on { transform: none; }
     #endingTour { position: fixed; inset: 0; z-index: 61; pointer-events: none; }
     #endingTour video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; display: none; }
-    #endingTour video.on { display: block; }
+    #endingTour video.on { display: block; animation: etClipIn 0.7s ease both; }
+    @keyframes etClipIn { from { opacity: 0; } to { opacity: 1; } }
     #endingTour .et-veil { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.7s; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #f8fafc; text-align: center; padding: 0 16px; }
     #endingTour.dark .et-veil { opacity: 1; }
     #endingTour .et-city { font: 900 clamp(22px, 5vw, 38px)/1.15 sans-serif; letter-spacing: 0.04em; }
@@ -571,6 +589,10 @@
     /* tap anywhere to skip the freeze cinematic; it also keeps the globe from being turned meanwhile */
     #freezeCineSkip { position: fixed; inset: 0; z-index: 60; background: transparent; }
     #freezeCineSkip.hidden { display: none; }
+    #thawCine { position: fixed; inset: 0; z-index: 60; background: transparent; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5vh; }
+    #thawCine.hidden { display: none; }
+    #thawCine .tc-cap { font: 800 clamp(15px, 4.2vmin, 24px)/1.35 sans-serif; color: #fde68a; letter-spacing: 0.04em; text-align: center; word-break: keep-all; text-shadow: 0 2px 14px rgba(0,0,0,0.7); opacity: 0; transform: translateY(8px); transition: opacity 1.2s ease, transform 1.2s ease; }
+    #thawCine.cap .tc-cap { opacity: 1; transform: none; }
     /* yes/no card for actions that cannot be undone (new game) */
     #confirmCard { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.6); }
     #confirmCard.hidden { display: none; }
@@ -617,7 +639,7 @@
     @keyframes ceWindR { from { background-position: 0 0; } to { background-position: 400px 0; } }
     @keyframes ceWindL { from { background-position: 0 0; } to { background-position: -400px 0; } }
     /* Star garage (shop) */
-    #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.72); backdrop-filter: blur(3px); }
+    #shopModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(2,6,23,0.84); }
     #shopModal.hidden { display: none; }
     #shopModal .shop-panel { width: min(1000px, 96vw); max-height: calc(100vh - 20px); border-radius: 22px; padding: 10px 14px 14px; display: flex; flex-direction: column; overflow: hidden; }
     #shopModal .shop-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
@@ -658,9 +680,10 @@
     body.short-h #shopModal .shop-mounts button { width: 40px; height: 34px; font-size: 18px; }
     /* First run: "한 번 더!" call and the first-conquest celebration. */
     #firstRunCallout { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 80; text-align: center; pointer-events: none; opacity: 0; }
-    #firstRunCallout.show { animation: frcPop 2.2s ease-out forwards; }
-    #firstRunCallout .frc-title { font-family: 'GR Title', 'Russo One', sans-serif; font-size: clamp(40px, 8vw, 78px); color: var(--frc); -webkit-text-stroke: 3px #0b1235; text-shadow: 0 6px 0 #0b1235, 0 0 26px rgba(0,0,0,0.5); }
-    #firstRunCallout .frc-sub { margin-top: 4px; font-family: 'GR Title', sans-serif; font-size: clamp(15px, 2.4vw, 22px); color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
+    #firstRunCallout.show { animation: frcPop 3.4s ease-out forwards; }   /* long enough to read the line under the title */
+    #firstRunCallout .frc-title { font-family: 'GR Title', 'Russo One', sans-serif; font-size: var(--play-title); color: var(--frc); -webkit-text-stroke: 2px #0b1235; text-shadow: 0 4px 0 #0b1235, 0 0 18px rgba(0,0,0,0.5); }   /* big enough to catch the eye, small enough to leave the monster in view */
+    #firstRunCallout .frc-sub:empty { display: none; }
+    #firstRunCallout .frc-sub { max-width: min(86vw, 720px); margin-left: auto; margin-right: auto; word-break: keep-all; margin-top: 2px; font-family: 'GR Title', sans-serif; font-size: var(--play-line); color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px #000; }
     @keyframes frcPop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(0.92); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1); } }
     #firstConquest { position: fixed; inset: 0; z-index: 85; display: none; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 45%, rgba(250,204,21,0.28), rgba(0,0,0,0.55) 70%); }
     #firstConquest.show { display: flex; animation: fcFade 3.6s ease forwards; }
@@ -680,7 +703,7 @@
     body.short-h #rpRight > :first-child { margin-top: 0; }
     body.short-h #resultPosterBox.has-debrief #resTimePanel { display: block; }
     /* The monster intro bar sits where the hearts are: hide the hearts until the chase starts. */
-    body:has(#bossIntroOverlay:not(.hidden)) .hud-topright { visibility: hidden; }
+    body:has(#bossIntroOverlay:not(.hidden)) .hud-topright, body:has(#bossIntroOverlay:not(.hidden)) #hudSpeedMini { visibility: hidden; }
     /* Monster intro line: dark, larger and up to two lines so it reads clearly on phones */
     .intro-callout { margin-top: 3px; font-size: 15px; line-height: 1.3; font-weight: 900; color: #5b0b0b; text-shadow: 0 1px 0 rgba(255,250,235,0.7);
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; }
@@ -703,9 +726,9 @@
       background: repeating-linear-gradient(-45deg, #facc15 0 26px, #111827 26px 52px); opacity: 0.92; box-shadow: 0 0 30px rgba(239,68,68,0.7); }
     #warningOverlay .warn-band.top { top: 16%; animation: warnSlide 0.9s linear infinite; }
     #warningOverlay .warn-band.bot { bottom: 16%; animation: warnSlide 0.9s linear infinite reverse; }
-    #warningOverlay .warn-word { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(54px, 13vw, 150px); color: #fff; letter-spacing: 0.12em;
+    #warningOverlay .warn-word { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: var(--play-hero); color: #fff; letter-spacing: 0.12em;
       text-shadow: 0 0 18px #ef4444, 0 0 42px #ef4444, 0 6px 0 #7f1d1d; }
-    #warningOverlay .warn-sub { margin-top: 6px; font-weight: 900; color: #fecaca; font-size: clamp(14px, 2.6vw, 22px); letter-spacing: 0.2em; text-shadow: 0 2px 8px #000; }
+    #warningOverlay .warn-sub { margin-top: 6px; font-weight: 900; color: #fecaca; font-size: var(--play-line); letter-spacing: 0.2em; text-shadow: 0 2px 8px #000; }
     #warningOverlay.warning-run { animation: warnFlash 0.5s steps(1) 0s 5, warnIn 0.25s ease-out; }
     #warningOverlay::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(127,29,29,0) 35%, rgba(185,28,28,0.55) 100%); }
     @keyframes warnSlide { from { background-position: 0 0; } to { background-position: 74px 0; } }
@@ -713,13 +736,13 @@
     @keyframes warnIn { from { transform: scale(1.25); } to { transform: scale(1); } }
     #countdownOverlay { position: fixed; inset: 0; z-index: 44; pointer-events: none; display: flex; align-items: center; justify-content: center; }
     #countdownOverlay.hidden { display: none; }
-    .countdown-digit { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(96px, 22vw, 230px); line-height: 1; color: #fff;
+    .countdown-digit { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: var(--play-hero); line-height: 1; color: #fff;
       -webkit-text-stroke: 4px #0f172a; text-shadow: 0 8px 0 #0f172a, 0 0 40px rgba(56,189,248,0.8); }
     /* Grand Prix corner guide: big chevrons at the top, red and pulsing for sharp corners */
     #gpTurn { display: none; position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 23; pointer-events: none; align-items: center; gap: 12px;
       font-family: 'GR Title', sans-serif; white-space: nowrap; }
     #gpTurn.on { display: flex; }
-    #gpTurn .t-arr { display: flex; font-size: clamp(54px, 9vw, 88px); line-height: 1; }
+    #gpTurn .t-arr { display: flex; font-size: var(--play-title); line-height: 1; }
     #gpTurn .t-arr svg { fill: #fde047; stroke: #713f12; stroke-width: 5; stroke-linejoin: round; filter: drop-shadow(0 0 10px rgba(250,204,21,.8)); }
     /* Grand prix intro: the racers on the grid in turn, a name lower left, story captions at the bottom. */
     body.gp-flyby #drivingHud, body.gp-flyby #gpStand, body.gp-flyby #bonusHud, body.gp-flyby #mSteerPad, body.gp-flyby #mActionPad, body.gp-flyby #gpTurn { visibility: hidden !important; }
@@ -736,7 +759,7 @@
     /* Bonus goal celebration: confetti over everything (taps go through), the result's words in gold. */
     #celebrateCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 45; pointer-events: none; display: none; }
     #celebrateCanvas.on { display: block; }
-    #celebrateBanner { display: none; position: fixed; left: 50%; top: 30%; z-index: 46; pointer-events: none; white-space: nowrap; font-family: 'GR Title', sans-serif; font-size: clamp(36px, 8vw, 78px); letter-spacing: .04em; color: #fde047; text-shadow: 0 5px 0 #92400e, 0 0 26px rgba(250,204,21,.9), 0 0 60px rgba(244,114,182,.55); transform: translate(-50%, -50%); }
+    #celebrateBanner { display: none; position: fixed; left: 50%; top: 30%; z-index: 46; pointer-events: none; white-space: nowrap; font-family: 'GR Title', sans-serif; font-size: var(--play-title); letter-spacing: .04em; color: #fde047; text-shadow: 0 5px 0 #92400e, 0 0 26px rgba(250,204,21,.9), 0 0 60px rgba(244,114,182,.55); transform: translate(-50%, -50%); }
     #celebrateBanner.on { display: block; animation: celebIn .7s cubic-bezier(.2,1.5,.4,1) both, celebGlow 1s ease-in-out .7s infinite alternate; }
     #celebrateBanner.off { display: block; animation: celebOut .35s ease-in both; }
     @keyframes celebIn { 0% { transform: translate(-50%, -50%) scale(.2) rotate(-8deg); opacity: 0; } 60% { transform: translate(-50%, -50%) scale(1.18) rotate(2deg); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1) rotate(0); } }
@@ -751,7 +774,7 @@
     #gpPodium .gpp-list > div { white-space: nowrap; }
     #gpPodium .gpp-list .me { color: #fde047; }
     #gpPodium .gpp-skip { margin-top: 6px; font: 700 12px/1 sans-serif; color: rgba(255,255,255,.7); letter-spacing: .15em; }
-    #gpTurn .t-lab { font-size: clamp(20px, 3.4vw, 30px); color: #fff; background: rgba(15,23,42,.72); padding: 4px 14px; border-radius: 12px; border: 1.5px solid #fde047; }
+    #gpTurn .t-lab { font-size: var(--play-line); color: #fff; background: rgba(15,23,42,.72); padding: 4px 14px; border-radius: 12px; border: 1.5px solid #fde047; }
     #gpTurn.sharp .t-arr svg { fill: #f87171; stroke: #7f1d1d; filter: drop-shadow(0 0 12px rgba(239,68,68,.95)); }
     #gpTurn.sharp .t-lab { border-color: #f87171; }
     #gpTurn.near .t-arr { animation: gpTurnPulse .45s ease-in-out infinite; }
@@ -762,7 +785,7 @@
     #ringFlash.go { animation: ringFlash 0.35s ease-out both; }
     @keyframes ringFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
     #ringCombo { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); z-index: 23; pointer-events: none; opacity: 0;
-      font-family: 'GR Title', sans-serif; font-size: clamp(30px, 6vw, 52px); color: #fde047; -webkit-text-stroke: 2px #713f12;
+      font-family: 'GR Title', sans-serif; font-size: var(--play-title); color: #fde047; -webkit-text-stroke: 2px #713f12;
       text-shadow: 0 4px 0 #713f12, 0 0 20px rgba(253,224,71,.9); white-space: nowrap; }
     #ringCombo.go { animation: ringCombo 0.7s cubic-bezier(.2,1.6,.4,1) both; }
     @keyframes ringCombo { 0% { opacity: 0; transform: translateX(-50%) scale(.4); } 25% { opacity: 1; transform: translateX(-50%) scale(1.15); } 70% { opacity: 1; transform: translateX(-50%) translateY(-10px) scale(1); } 100% { opacity: 0; transform: translateX(-50%) translateY(-34px) scale(.95); } }
@@ -777,7 +800,7 @@
     .countdown-pop { animation: cdPop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
     @keyframes cdPop { 0% { transform: scale(2.4); opacity: 0; } 22% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.9); opacity: 1; } }
     #tensionBigDigits { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 24; pointer-events: none;
-      font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(120px, 30vw, 300px); line-height: 1; color: rgba(254,226,226,0.55);
+      font-family: 'GR Title', 'Arial Black', sans-serif; font-size: var(--play-hero); line-height: 1; color: rgba(254,226,226,0.55);
       -webkit-text-stroke: 4px rgba(239,68,68,0.9); text-shadow: 0 0 60px rgba(239,68,68,0.65); }
     #tensionBigDigits.hidden { display: none; }
     .tension-slam { animation: tSlam 0.9s ease-out both; }
@@ -824,8 +847,6 @@
     #endingThanks.on { opacity: 1; pointer-events: auto; }
     #endingThanks b { font: 400 54px/1.1 'GR Title', sans-serif; letter-spacing: 0.12em; color: #fde68a; }
     #endingThanks span { font: 700 16px/1.5 sans-serif; color: #cbd5e1; letter-spacing: 0.08em; }
-    #endingThanks .ending-actions { display: flex; gap: 12px; margin-top: 30px; opacity: 0; transition: opacity 1s ease; pointer-events: none; }
-    #endingThanks.actions .ending-actions { opacity: 1; pointer-events: auto; }
     #endingThanks small { margin-top: 26px; font: 700 12px/1 sans-serif; color: #64748b; letter-spacing: 0.2em; }
     @keyframes warpBadgeGlow {
       0%, 100% { box-shadow: 0 0 14px rgba(56, 189, 248, 0.85), 0 0 28px rgba(232, 121, 249, 0.65); }
@@ -857,32 +878,37 @@
     .skill-indicator.apex-window { outline: 4px solid rgba(253,224,71,0.8); outline-offset: 2px; }
     .skill-indicator.apex-perfect { outline: 5px solid #fff; outline-offset: 3px; box-shadow: 0 0 24px 8px rgba(253,224,71,0.9); }
 
-    #itemRoulette { position: fixed; top: 21%; left: 50%; transform: translateX(-50%); z-index: 31; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    /* Item roulette: small, under the hearts at the top right, out of the view of the road ahead. */
+    #itemRoulette { position: fixed; top: max(58px, calc(env(safe-area-inset-top) + 50px)); right: max(10px, env(safe-area-inset-right)); z-index: 31; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; max-width: 46vw; }
     #itemRoulette.hidden { display: none; }
-    #itemRoulette .ir-row { display: flex; gap: 8px; padding: 8px 10px; border-radius: 18px; background: rgba(15,23,42,0.72); border: 1.5px solid rgba(253,224,71,0.6); box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
-    #itemRoulette .ir-card { width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 30px; background: rgba(255,255,255,0.08); opacity: 0.45; transform: scale(0.9); transition: transform 0.06s, opacity 0.06s; }
-    #itemRoulette .ir-card.on { opacity: 1; transform: scale(1.08); background: rgba(253,224,71,0.35); box-shadow: 0 0 0 3px #fde047; }
-    #itemRoulette .ir-card.win { animation: irWin 0.5s ease-out; background: var(--ir-color, #fde047); box-shadow: 0 0 0 4px #fff, 0 0 22px 6px var(--ir-color, #fde047); }
-    #itemRoulette .ir-name { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(20px, 3.6vw, 30px); color: #fff; text-shadow: 0 3px 0 #0f172a, 0 0 12px var(--ir-color, #fde047); }
-    #itemRoulette .ir-desc { font-weight: 900; font-size: clamp(12px, 2vw, 15px); color: #f1f5f9; background: rgba(15,23,42,0.75); border-radius: 10px; padding: 2px 10px; }
+    #itemRoulette .ir-row { display: flex; gap: 4px; padding: 4px 6px; border-radius: 12px; background: rgba(15,23,42,0.72); border: 1.5px solid rgba(253,224,71,0.6); box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+    #itemRoulette .ir-card { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: rgba(255,255,255,0.08); opacity: 0.45; transform: scale(0.9); transition: transform 0.05s, opacity 0.05s; }
+    #itemRoulette .ir-card.on { opacity: 1; transform: scale(1.08); background: rgba(253,224,71,0.35); box-shadow: 0 0 0 2px #fde047; }
+    #itemRoulette .ir-card.win { animation: irWin 0.4s ease-out; background: var(--ir-color, #fde047); box-shadow: 0 0 0 2px #fff, 0 0 12px 3px var(--ir-color, #fde047); }
+    #itemRoulette .ir-name { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: var(--play-line); color: #fff; text-align: right; text-shadow: 0 2px 0 #0f172a, 0 0 10px var(--ir-color, #fde047); white-space: nowrap; }
+    #itemRoulette .ir-desc { font-weight: 900; font-size: var(--play-small); color: #f1f5f9; text-align: right; background: rgba(15,23,42,0.75); border-radius: 8px; padding: 2px 8px; word-break: keep-all; }
     #itemRoulette .ir-desc:empty { display: none; }
     @keyframes irWin { 0% { transform: scale(1.5); } 60% { transform: scale(0.95); } 100% { transform: scale(1.12); } }
 
     /* Comic hit words: lettering only (no backdrop) so the monster and the impact stay visible. */
-    .comic-hit { position: fixed; z-index: 32; pointer-events: none; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); font-family: 'GR Title', 'Bangers', 'Arial Black', sans-serif; font-size: clamp(20px, 3.6vw, 34px); color: #fde047; letter-spacing: 0.02em;
+    .comic-hit { position: fixed; z-index: 32; pointer-events: none; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); font-family: 'GR Title', 'Bangers', 'Arial Black', sans-serif; font-size: var(--play-word); color: #fde047; letter-spacing: 0.02em;
       -webkit-text-stroke: 2px #1e1b4b; paint-order: stroke fill; text-shadow: 3px 3px 0 #ef4444, 5px 5px 0 rgba(30,27,75,0.85); animation: comicPop 0.8s cubic-bezier(.2,1.6,.4,1) forwards; white-space: nowrap; }
-    .comic-big { font-size: clamp(24px, 4.6vw, 42px); color: #fb923c; }
-    .comic-crit { font-size: clamp(30px, 6vw, 56px); color: #fef08a; text-shadow: 4px 4px 0 #dc2626, 7px 7px 0 rgba(30,27,75,0.85); animation: comicPop 1.3s cubic-bezier(.2,1.6,.4,1) forwards; }
-    .comic-combo { font-size: clamp(18px, 3.4vw, 30px); color: #67e8f9; text-shadow: 3px 3px 0 #1d4ed8, 5px 5px 0 rgba(30,27,75,0.85); }
+    .comic-big { font-size: calc(var(--play-word) * 1.2); color: #fb923c; }
+    .comic-crit { font-size: var(--play-title); color: #fef08a; text-shadow: 4px 4px 0 #dc2626, 7px 7px 0 rgba(30,27,75,0.85); animation: comicPop 1.3s cubic-bezier(.2,1.6,.4,1) forwards; }
+    .comic-combo { font-size: var(--play-word); color: #67e8f9; text-shadow: 3px 3px 0 #1d4ed8, 5px 5px 0 rgba(30,27,75,0.85); }
+    /* The damage rides under the word in the same label; a label with no word is the number alone. */
+    .comic-hit .comic-dmg { display: block; text-align: center; font-family: 'Russo One', 'Black Han Sans', sans-serif; font-size: 0.62em; color: #fde047; -webkit-text-stroke: 1.5px #190600; text-shadow: 2px 2px 0 #ea580c; letter-spacing: 0; }
+    .comic-num { font-size: var(--play-word); text-shadow: none; -webkit-text-stroke: 0; }
+    .comic-num .comic-dmg { font-size: 1em; }
     .comic-ring { position: fixed; z-index: 31; pointer-events: none; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 9999px; border: 1.5px solid rgba(253,224,71,0.9); animation: comicRing 0.4s ease-out forwards; }
     @keyframes comicRing { from { transform: scale(0.3); opacity: 1; } to { transform: scale(2.6); opacity: 0; border-width: 1px; } }
     #comboPrompt { position: fixed; left: 21%; top: 42%; transform: translateX(-50%) rotate(-6deg); z-index: 30; pointer-events: none; text-align: center; font-family: 'GR Title', 'Arial Black', sans-serif; color: #fff; }
     #comboPrompt.hidden { display: none; }
-    #comboPrompt .cp-keys { font-size: clamp(30px, 6vw, 48px); letter-spacing: 0.25em; text-shadow: 0 3px 0 #0f172a, 0 0 16px #22d3ee; }
+    #comboPrompt .cp-keys { font-size: var(--play-word); letter-spacing: 0.25em; text-shadow: 0 3px 0 #0f172a, 0 0 16px #22d3ee; }
     #comboPrompt .cp-keys b { color: #fde047; }
-    #comboPrompt .cp-count { font-size: clamp(18px, 3vw, 26px); color: #67e8f9; text-shadow: 0 2px 0 #0f172a; }
-    #comboPrompt .cp-num { display: inline-block; font-size: clamp(34px, 7vw, 58px); line-height: 1; color: var(--cp, #fde047); -webkit-text-stroke: 2px #0f172a; text-shadow: 0 4px 0 #0f172a, 0 0 18px var(--cp, #fde047); }
-    #comboPrompt .cp-lbl { font-size: clamp(14px, 2.6vw, 20px); margin-left: 4px; color: #fff; text-shadow: 0 2px 0 #0f172a; }
+    #comboPrompt .cp-count { font-size: var(--play-line); color: #67e8f9; text-shadow: 0 2px 0 #0f172a; }
+    #comboPrompt .cp-num { display: inline-block; font-size: var(--play-word); line-height: 1; color: var(--cp, #fde047); -webkit-text-stroke: 2px #0f172a; text-shadow: 0 4px 0 #0f172a, 0 0 18px var(--cp, #fde047); }
+    #comboPrompt .cp-lbl { font-size: var(--play-small); margin-left: 4px; color: #fff; text-shadow: 0 2px 0 #0f172a; }
     #comboPrompt.cp-pop .cp-num { animation: cpPop 0.32s cubic-bezier(.2,1.8,.4,1); }
     @keyframes cpPop { 0% { transform: scale(1.9) rotate(-8deg); } 60% { transform: scale(0.92) rotate(2deg); } 100% { transform: scale(1) rotate(0); } }
     #comboPrompt .cp-count b { color: #fde047; }
@@ -893,7 +919,7 @@
     .intro-caption-pop { animation: introCapPop 0.55s cubic-bezier(.2,1.5,.4,1); color: #7f1d1d !important; }
     @keyframes introCapPop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 
-    #waterAlert { position: fixed; top: 30%; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none; font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(16px, 3vw, 24px); color: #fff;
+    #waterAlert { position: fixed; top: 30%; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none; font-family: 'GR Title', 'Arial Black', sans-serif; font-size: var(--play-line); color: #fff;
       background: linear-gradient(90deg, #1d4ed8, #dc2626); border: 1px solid var(--ui-line-strong); border-radius: 16px; padding: 6px 16px; box-shadow: 0 0 24px rgba(220,38,38,0.7); animation: waterBlink 0.46s steps(2) infinite; white-space: nowrap; }
     #waterAlert.hidden { display: none; }
     @keyframes waterBlink { 0% { background: linear-gradient(90deg, #dc2626, #1d4ed8); } 100% { background: linear-gradient(90deg, #1d4ed8, #dc2626); } }
@@ -1047,11 +1073,7 @@
       background: linear-gradient(90deg, rgba(14,165,233,0.85), rgba(16,185,129,0.85)); border: 1px solid var(--ui-line-strong); border-radius: 18px; padding: 4px 14px; color: #fff; font-weight: 900; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
     #bonusHud.hidden { display: none; }
     /* Escape stage: rear-view camera under the HUD, frost creeping in as the Titan closes. */
-    #rearMirror { position: fixed; top: max(108px, calc(env(safe-area-inset-top) + 100px)); left: 50%; transform: translateX(-50%); width: min(36vw, 320px); aspect-ratio: 2.6 / 1; z-index: 25; pointer-events: none;
       border: 1.5px solid #0b1235; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.45), inset 0 0 0 2px rgba(255,255,255,0.35); }
-    #rearMirror.hidden { display: none; }
-    #rearMirror.rm-warn { border-color: #ef4444; box-shadow: 0 0 18px rgba(239,68,68,0.8), inset 0 0 0 2px rgba(255,255,255,0.35); animation: tiBlink 0.5s infinite; }
-    #rearMirror .rm-label { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); background: #0b1235; color: #e0f2fe; font: 800 11px/1 system-ui, sans-serif; padding: 3px 8px; border-radius: 8px; letter-spacing: 0.08em; }
     #escapeFrost { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 0.25s;
       background: radial-gradient(ellipse at center, rgba(186,230,253,0) 55%, rgba(186,230,253,0.35) 78%, rgba(125,211,252,0.7) 100%); }
     #offroadVeil { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
@@ -1067,15 +1089,15 @@
     #bonusHud .bh-title { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: 16px; }
     #bonusHud .bh-val { font-size: 18px; }
     #bonusHud .bh-combo { font-family: 'GR Title', 'Arial Black', sans-serif; color: #fde047; font-size: 18px; }
-    #bonusHud .bh-big { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(30px, 5vw, 44px); line-height: 1; text-shadow: 0 3px 0 rgba(15,23,42,0.6); }
+    #bonusHud .bh-big { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: var(--play-word); line-height: 1; text-shadow: 0 3px 0 rgba(15,23,42,0.6); }
     #bonusHud .bh-big b { color: #fde047; font-weight: inherit; } #bonusHud .bh-big i { font-style: normal; opacity: 0.7; margin: 0 4px; }
     #bonusHud .bh-big.ok b { color: #fb7185; }
     /* Grand prix standings: big place number under the minimap, racer portraits down the right side. */
     #gpStand { position: fixed; inset: 0; pointer-events: none; z-index: 25; }
     #gpStand.hidden { display: none; }
     #gpStand .gps-place { position: absolute; left: max(14px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 50px + 5.4rem + 18px); display: flex; align-items: flex-start; font-family: 'GR Title', 'Arial Black', sans-serif; font-style: italic; color: #fff; -webkit-text-stroke: 3px #0b1235; paint-order: stroke fill; filter: drop-shadow(0 4px 0 rgba(11,18,53,0.55)); transform-origin: 20% 60%; }
-    #gpStand .gps-num { font-size: 6rem; line-height: 0.9; background: linear-gradient(180deg, #ffffff 0%, #dbeafe 55%, #93c5fd 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 0 0.06em; }
-    #gpStand .gps-suf { font-size: 1.9rem; line-height: 1; margin-top: 0.5rem; color: #e0f2fe; }
+    #gpStand .gps-num { font-size: calc(var(--play-title) * 1.5); line-height: 0.9; background: linear-gradient(180deg, #ffffff 0%, #dbeafe 55%, #93c5fd 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 0 0.06em; }
+    #gpStand .gps-suf { font-size: calc(var(--play-word) * 0.8); line-height: 1; margin-top: 0.5rem; color: #e0f2fe; }
     #gpStand .gps-place.p1 .gps-num { background-image: linear-gradient(180deg, #fffbeb 0%, #fde047 45%, #f59e0b 100%); }
     #gpStand .gps-place.p1 .gps-suf { color: #fde047; }
     #gpStand .gps-place.p2 .gps-num { background-image: linear-gradient(180deg, #ffffff 0%, #e2e8f0 50%, #94a3b8 100%); }
@@ -1083,7 +1105,7 @@
     #gpStand .gps-place.p3 .gps-suf { color: #fdba74; }
     #gpStand .gps-place.pop { animation: gpsPop 0.42s cubic-bezier(.2,1.7,.4,1); }
     @keyframes gpsPop { 0% { transform: scale(1); } 30% { transform: scale(1.38) rotate(-4deg); } 100% { transform: scale(1); } }
-    #gpStand .gps-move { font-style: normal; font-size: 1.3rem; margin: 0.35rem 0 0 0.2rem; -webkit-text-stroke: 2px #0b1235; opacity: 0; }
+    #gpStand .gps-move { font-style: normal; font-size: var(--play-line); margin: 0.35rem 0 0 0.2rem; -webkit-text-stroke: 2px #0b1235; opacity: 0; }
     #gpStand .gps-move.up { color: #4ade80; animation: gpsMove 1.1s ease-out; }
     #gpStand .gps-move.down { color: #f87171; animation: gpsMove 1.1s ease-out; }
     @keyframes gpsMove { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; } }
@@ -1099,8 +1121,6 @@
     #gpStand .gps-row.me b { color: #fde047; }
     body.touch-ui.short-h #gpStand .gps-list { --row: 36px; width: 62px; }
     body.touch-ui.short-h #gpStand .gps-place { top: calc(max(8px, env(safe-area-inset-top)) + 50px + 4.4rem + 14px); }
-    body.touch-ui.short-h #gpStand .gps-num { font-size: 4.6rem; }
-    body.touch-ui.short-h #gpStand .gps-suf { font-size: 1.45rem; }
     #bonusHud .bh-big.pop b { display: inline-block; animation: bhPop 0.32s cubic-bezier(.2,1.8,.4,1); }
     @keyframes bhPop { 0% { transform: scale(1); } 35% { transform: scale(1.45); color: #fff; } 100% { transform: scale(1); } }
     #bonusHud .bh-note { font-size: 12px; opacity: 0.95; }
@@ -1121,17 +1141,17 @@
     @keyframes dfRage { from { box-shadow: 0 0 0 rgba(244,63,94,0); } to { box-shadow: 0 0 14px rgba(244,63,94,0.8); } }
     #phaseBanner { position: fixed; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(0.6); z-index: 44; pointer-events: none; text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.35s cubic-bezier(.2,1.6,.4,1); }
     #phaseBanner.pb-show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-    #phaseBanner .pb-top { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(18px, 3vw, 28px); letter-spacing: 0.3em; color: #fff; text-shadow: 0 2px 8px #000; }
-    #phaseBanner .pb-main { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(34px, 7vw, 72px); text-shadow: 0 4px 0 #0f172a, 0 0 28px currentColor; }
+    #phaseBanner .pb-top { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: var(--play-line); letter-spacing: 0.3em; color: #fff; text-shadow: 0 2px 8px #000; }
+    #phaseBanner .pb-main { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: var(--play-title); text-shadow: 0 4px 0 #0f172a, 0 0 28px currentColor; }
     #phaseBanner.pb-2 .pb-main { color: #93c5fd; } #phaseBanner.pb-3 .pb-main { color: #fda4af; }
 
     #timeUpOverlay { position: fixed; inset: 0; z-index: 45; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(15,23,42,0) 30%, rgba(15,23,42,0.6) 100%); opacity: 0; }
     #timeUpOverlay.hidden { display: none; }
     #timeUpOverlay.tu-ko { background: radial-gradient(ellipse at center, rgba(127,29,29,0) 25%, rgba(127,29,29,0.65) 100%); }
-    #timeUpOverlay.tu-ko .tu-word { font-size: clamp(90px, 20vw, 210px); color: #fecaca; text-shadow: 0 8px 0 #450a0a, 0 0 50px rgba(239,68,68,0.95); }
+    #timeUpOverlay.tu-ko .tu-word { font-size: var(--play-hero); color: #fecaca; text-shadow: 0 8px 0 #450a0a, 0 0 50px rgba(239,68,68,0.95); }
     #timeUpOverlay.tu-show { animation: tuFade 0.4s ease-out forwards; }
-    #timeUpOverlay .tu-word { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(64px, 14vw, 150px); color: #f8fafc; letter-spacing: 0.08em; text-shadow: 0 6px 0 #7f1d1d, 0 0 40px rgba(239,68,68,0.8); animation: tuSlam 0.7s cubic-bezier(.2,1.5,.4,1) both; }
-    #timeUpOverlay .tu-sub { margin-top: 8px; font-weight: 900; font-size: clamp(14px, 2.4vw, 20px); color: #fecaca; text-shadow: 0 2px 8px #000; opacity: 0; animation: tuFade 0.6s ease-out 0.9s forwards; }
+    #timeUpOverlay .tu-word { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: var(--play-hero); color: #f8fafc; letter-spacing: 0.08em; text-shadow: 0 6px 0 #7f1d1d, 0 0 40px rgba(239,68,68,0.8); animation: tuSlam 0.7s cubic-bezier(.2,1.5,.4,1) both; }
+    #timeUpOverlay .tu-sub { margin-top: 8px; font-weight: 900; font-size: var(--play-line); color: #fecaca; text-shadow: 0 2px 8px #000; opacity: 0; animation: tuFade 0.6s ease-out 0.9s forwards; }
     @keyframes tuSlam { 0% { transform: scale(2.4); opacity: 0; filter: blur(8px); } 60% { transform: scale(0.94); opacity: 1; filter: blur(0); } 100% { transform: scale(1); } }
     @keyframes tuFade { to { opacity: 1; } }
     #resRetryAsk { margin-top: 10px; font-family: 'GR Title', 'Arial Black', sans-serif; font-size: 20px; color: #fde68a; text-shadow: 0 2px 0 #0b1235; }
@@ -1145,6 +1165,14 @@
        names, so every screen picks them up).
        ======================================================================= */
     :root {
+      /* In-play type scale: every text shown over the running game takes one of these. Sized by the
+         short side of the screen (vmin), so a phone held sideways (about 390 px tall) gives the same
+         share of its height as a desktop. Phone in landscape: hero 78, title 35, word 27, line 16, small 13 px. */
+      --play-hero: clamp(44px, 20vmin, 120px);   /* one word that owns the moment: countdown, WARNING, TIME UP */
+      --play-title: clamp(22px, 9vmin, 48px);    /* a callout or banner title: lap, phase, celebration */
+      --play-word: clamp(18px, 7vmin, 36px);     /* a short word at a spot: hit words, combo count, side arrow */
+      --play-line: clamp(13px, 4.2vmin, 20px);   /* a sentence under a title, an alert or a hint */
+      --play-small: clamp(11px, 3.4vmin, 15px);  /* a label beside a number */
       --ui-panel: linear-gradient(180deg, rgba(30,40,84,0.94) 0%, rgba(15,21,48,0.95) 100%);
       --ui-panel-solid: #141b3d;
       --ui-line: rgba(255,255,255,0.13);
@@ -1277,6 +1305,50 @@
     #shopModal .shop-mounts button { background: rgba(255,255,255,0.07); border: 1px solid var(--ui-line); }
     #shopModal .shop-mounts button.on { background: rgba(255,203,61,0.22); border-color: var(--ui-accent); }
     #journeyRecap { background: radial-gradient(ellipse at 50% 30%, #1c2a5e 0%, #0d1430 60%, #050816 100%); }
+
+    /* ---- Mobile fit: touch targets, camera cutouts, no blur over the game -----------------------
+       Touch targets: a small control keeps its look; an invisible ::after (::before where ::after is
+       already used) widens what a finger can hit to at least --tap (44 CSS px). Where neighbours sit
+       side by side, --tap-w: 0px keeps the width as drawn and only the height grows. Checked by
+       tools/qa/touch_targets.py. */
+    :where(#hudPauseBtn, #introSkipBtn, #skipReplayBtn, #trainingSkipBtn, #cruiseSkipBtn,
+      #lobbyBgmBtn, #lobbyOptionsBtn, #lobbyTrainingBtn, #worldTourProgressBtn, #langBtnKo, #langBtnEn,
+      .city-chip, #cityScrollLeftBtn, #cityScrollRightBtn, #optionsModal button, #mountPick .mp-chip, #mpGo,
+      #shopModal .shop-mounts button, #shopModal .si-buy, #shopCloseBtn, #passportModal .pp-x,
+      #passportModal .pp-tabs button, #posterGarageBtn, #modalGlobeBtn, #conquestCloseBtn) { position: relative; }
+    :where(#hudPauseBtn, #introSkipBtn, #skipReplayBtn, #trainingSkipBtn, #cruiseSkipBtn,
+      #lobbyBgmBtn, #lobbyOptionsBtn, #lobbyTrainingBtn, #worldTourProgressBtn, #langBtnKo, #langBtnEn,
+      .city-chip, #cityScrollLeftBtn, #cityScrollRightBtn, #optionsModal button, #mpGo,
+      #shopModal .shop-mounts button, #shopModal .si-buy, #shopCloseBtn, #passportModal .pp-x,
+      #passportModal .pp-tabs button, #posterGarageBtn, #modalGlobeBtn, #conquestCloseBtn):not(.luxury-start-btn)::after,
+    :where(#optionsModal .luxury-start-btn, #mountPick .mp-chip)::before {
+      content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: max(100%, var(--tap-w, var(--tap, 44px))); height: max(100%, var(--tap-h, var(--tap, 44px)));
+      background: none; border: 0; box-shadow: none; display: block; opacity: 1; animation: none; pointer-events: auto;
+    }
+    /* .gold-btn clipped its old shine (now switched off); the hit area must not be clipped with it. */
+    :is(#hudPauseBtn, #introSkipBtn, #skipReplayBtn, #cityScrollLeftBtn, #cityScrollRightBtn, #optionsModal button,
+      #shopModal .si-buy, #posterGarageBtn, #modalGlobeBtn, #lobbyBgmBtn, #lobbyOptionsBtn, #lobbyTrainingBtn):not(.luxury-start-btn) { overflow: visible; }
+    /* The chip row scrolls, so it clips: give the taller hit area room without moving the layout. */
+    #cityChipsRow { padding-top: 8px; padding-bottom: 10px; margin-top: -8px; margin-bottom: -8px; }
+    #cityScrollLeftBtn, #cityScrollRightBtn { width: 38px; }
+    #langBtnEn { min-width: 40px; }
+    #hudPauseBtn { --tap: 60px; }   /* drawn inside the HUD corner, which is scaled down to 0.72-0.82 */
+    #langBtnKo, #langBtnEn, .city-chip, #cityScrollLeftBtn, #cityScrollRightBtn, #mountPick .mp-chip { --tap-w: 0px; }
+    #optionsModal .rounded-xl.gold-btn { --tap-w: 0px; --tap-h: 40px; }   /* setting rows are about 41 px apart */
+    /* No backdrop blur over the live game canvas: it is redone every frame (the scene keeps drawing
+       behind a modal) and can make text flicker in Chromium. A darker scrim takes its place. */
+    #optionsModal, #stageFinishModal { background-color: rgba(0,0,0,0.8); }
+    /* Camera cutouts: corners and edge bars keep clear of a notch or punch-hole (viewport-fit=cover
+       exposes the insets; without it they read 0). */
+    .hud-topright { top: max(0.75rem, env(safe-area-inset-top)) !important; right: max(0.75rem, env(safe-area-inset-right)) !important; }
+    #bossIntroOverlay > div, #highlightReplayOverlay > div { padding-left: max(1.25rem, env(safe-area-inset-left)); padding-right: max(1.25rem, env(safe-area-inset-right)); }
+    #mountPick .mp-mid { padding-left: max(2vw, env(safe-area-inset-left)); padding-right: max(2vw, env(safe-area-inset-right)); }
+    #radioLine { left: max(12px, env(safe-area-inset-left)); }
+    #tpSideArrow.left { left: max(4vw, calc(env(safe-area-inset-left) + 12px)); } #tpSideArrow.right { right: max(4vw, calc(env(safe-area-inset-right) + 12px)); }
+    #shopModal .shop-panel { width: min(1000px, calc(100vw - 2 * max(2vw, env(safe-area-inset-left), env(safe-area-inset-right)))); }
+    body.touch-ui:not(.short-h) #mSteerPad { left: max(14px, calc(env(safe-area-inset-left) + 6px)); }
+    body.touch-ui.short-h #mSteerPad { left: max(10px, calc(env(safe-area-inset-left) + 6px)); }
 </style>
 </head>
 <body class="text-white antialiased">
@@ -1768,13 +1840,18 @@
     <div id="hudSkillBtn" class="skill-btn skill-indicator hidden fixed bottom-[12.5rem] right-5 w-16 h-16 z-20 rounded-full font-arcade text-xl flex-col items-center justify-center"><span data-skill-icon>🔥</span><span data-skill-cd class="skill-cd-label"></span><span class="absolute -top-2 left-1/2 -translate-x-1/2 bg-black/75 text-amber-200 text-[9px] rounded px-1 whitespace-nowrap">←→+SPACE</span></div>
 
     <!-- First-run coach -->
+    <div id="chaseBrief" class="hidden">
+      <div class="cb-card wood-panel">
+        <div class="cb-title" data-cb-title></div>
+        <div class="cb-lead" data-cb-lead></div>
+        <div class="cb-tips" data-cb-tips></div>
+        <button id="chaseBriefGo" type="button" class="luxury-start-btn cb-go" data-cb-go></button>
+      </div>
+    </div>
     <div id="coachOverlay" class="hidden fixed top-[28%] left-1/2 -translate-x-1/2 z-30 tan-panel rounded-2xl px-4 py-3 flex items-center gap-3 shadow-2xl pointer-events-auto">
       <span data-coach-badge class="red-ribbon px-3 py-1.5 rounded-xl font-arcade text-base whitespace-nowrap">SPACE</span>
       <span data-coach-msg class="font-ko-title text-base sm:text-lg leading-snug text-amber-950"></span>
-      <span class="flex flex-col items-center gap-1 shrink-0">
-        <span data-coach-step class="text-xs font-black text-amber-800 whitespace-nowrap"></span>
-        <button id="coachSkipBtn" type="button" class="text-[11px] font-black text-amber-900 underline whitespace-nowrap px-1 py-0.5">SKIP</button>
-      </span>
+      <button id="coachSkipBtn" type="button" class="shrink-0 text-[11px] font-black text-amber-900 underline whitespace-nowrap px-1 py-0.5">SKIP</button>
     </div>
 
     <!-- BOTTOM-LEFT: WOOD & GOLD RIM RADAR -->
@@ -1842,7 +1919,7 @@
 
     <!-- Center-Top Giant Gleaming MISSION COMPLETE Emblem (Revealed AFTER 3rd-person slow-mo Boss destruction!) -->
     <div id="missionCompleteEmblemWrap" class="hidden flex flex-col items-center -mt-8">
-      <div class="mission-complete-banner text-center px-6 py-2 rounded-3xl bg-black/55 backdrop-blur-sm border-2 border-amber-300/80 shadow-2xl">
+      <div class="mission-complete-banner text-center px-6 py-2 rounded-3xl bg-black/70 border-2 border-amber-300/80 shadow-2xl">
         <div class="font-luxury font-black text-2xl sm:text-4xl tracking-widest" style="color:#fde047;text-shadow:0 3px 0 rgba(69,26,3,0.95)">
           MISSION COMPLETE
         </div>
@@ -1861,7 +1938,7 @@
   <!-- ===================================================================== -->
   <!-- WINDOW 4: OPTIONS MODAL                                               -->
   <!-- ===================================================================== -->
-  <div id="optionsModal" class="hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="optionsModal" class="hidden fixed inset-0 z-40 bg-black/65 flex items-center justify-center p-4">
     <div id="optionsPanel" class="wood-panel rounded-3xl w-72 sm:w-80 pt-3 pb-5 px-5 relative">
       <div class="red-ribbon rounded-2xl py-2 px-6 text-center mx-auto -mt-6 mb-4 w-48">
         <span id="optTitleRibbon" class="font-arcade text-xl tracking-wider">OPTIONS</span>
@@ -1881,6 +1958,10 @@
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100" data-en="🔊 SFX / VOICE" data-ko="🔊 효과음 · 음성">🔊 효과음 · 음성</span>
           <button id="optSfxToggleBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">ON</button>
+        </div>
+        <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
+          <span class="font-arcade text-xs text-amber-100" data-en="🌀 LESS SHAKE & FLASH" data-ko="🌀 흔들림과 번쩍임 줄이기">🌀 흔들림과 번쩍임 줄이기</span>
+          <button id="optComfortBtn" type="button" class="gold-btn rounded-xl px-3.5 py-1 font-arcade text-xs">OFF</button>
         </div>
         <div class="flex items-center justify-between wood-subslot rounded-2xl px-3 py-2">
           <span class="font-arcade text-xs text-amber-100" data-en="🌐 LANG" data-ko="🌐 언어">🌐 언어</span>
@@ -1915,6 +1996,7 @@
         <button id="optExitBtn" type="button" class="gold-btn w-full py-2.5 rounded-2xl font-arcade text-base tracking-wider">EXIT</button>
         <button id="optQuitBtn" type="button" class="hidden gold-btn w-full py-2 rounded-2xl font-arcade text-sm">🚪 게임 종료</button>
         <button id="optNewGameBtn" type="button" class="wood-round-btn w-full py-2 rounded-2xl text-xs font-black text-amber-100">🔄 처음부터 다시</button>
+        <button id="optTourPlusBtn" type="button" class="hidden wood-round-btn w-full py-2 rounded-2xl text-xs font-black text-amber-100">✨ 새 일주+ (부품 유지)</button>
         <div class="text-[10px] leading-snug text-amber-100/60 text-center pt-1">Map © OpenStreetMap contributors (ODbL) · Weather Open-Meteo.com (CC BY 4.0) · 3D &amp; SFX: Kenney, KayKit (CC0) · <a href="./privacy.html" target="_blank" class="underline">Privacy</a></div>
       </div>
     </div>
@@ -1943,7 +2025,7 @@
       </div>
     </div>
 
-  <div id="stageFinishModal" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="stageFinishModal" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-4">
     <div id="resultPosterBox" class="wood-panel rounded-3xl max-w-sm w-full pt-4 pb-5 px-5 text-center relative">
       <div id="resStarsRow" class="flex items-end justify-center gap-2 -mt-10 mb-2">
         <span id="resStar1" class="text-4xl drop-shadow-[0_4px_0_#0b1235]">⭐</span>
@@ -2005,17 +2087,17 @@
   <!-- WINDOW 6: HERSOFT GRAND ENDING CINEMA & ROLLING CREDITS!              -->
   <!-- ===================================================================== -->
   <div id="grandEndingCreditsModal" class="hidden fixed inset-0 z-50 bg-black flex flex-col justify-between overflow-hidden p-4 sm:p-6">
-    <!-- Top Champion Header -->
+    <!-- Top Hero Header -->
     <div class="relative z-10 flex items-center justify-between max-w-4xl w-full mx-auto pt-1">
       <div class="flex items-center gap-2.5">
-        <span class="text-3xl drop-shadow-[0_3px_10px_rgba(250,204,21,0.9)]">👑</span>
+        <span class="text-3xl drop-shadow-[0_3px_10px_rgba(250,204,21,0.9)]">🌟</span>
         <div>
-          <div class="font-luxury font-black text-lg sm:text-2xl text-amber-300 tracking-widest">GLOBERUN · WORLD CHAMPION</div>
-          <div id="endingSubHeader" class="text-xs font-bold text-cyan-200">ALL 15 WORLD REGIONS CONQUERED!</div>
+          <div class="font-luxury font-black text-lg sm:text-2xl text-amber-300 tracking-widest">GLOBERUN · WORLD HERO</div>
+          <div id="endingSubHeader" class="text-xs font-bold text-cyan-200">ALL 15 CITIES SAVED!</div>
         </div>
       </div>
       <button id="closeEndingCreditsBtn" type="button" class="gold-btn rounded-full px-4 py-2 font-arcade text-xs sm:text-sm pointer-events-auto">
-        🌍 WORLD MAP
+        SKIP ▶▶
       </button>
     </div>
 

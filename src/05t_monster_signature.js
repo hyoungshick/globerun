@@ -47,7 +47,7 @@
         PhysicsArena.impVx = (dx / d) * 14; PhysicsArena.impVz = (dz / d) * 14;
         PhysicsArena.addImpactFeedback(app.px, 1.2, app.pz, 0.85, '#f87171', 'vehicle', dx / d, 0.7);
         PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.6, true);
-        if (label) FXPool.addFloatingText(label, '#fca5a5');
+        if (!PhysicsArena.halted() && label) FXPool.addFloatingText(label, '#fca5a5');
         return true;
       },
 
@@ -149,7 +149,7 @@
           D.t += dt;
           const goal = D.mode === 'fly' ? 9 : -3.4;
           const k = D.t < D.dur ? Math.min(1, D.t / 0.45) : 0;
-          L.sigY = (L.sigY || 0) + (goal * k - (L.sigY || 0)) * Math.min(1, dt * 8);
+          L.sigY = (L.sigY || 0) + (goal * k - (L.sigY || 0)) * followK(8, dt);
           if (D.t < D.dur && Math.random() < 0.8) {
             if (D.mode === 'fly') FXPool.spawnDriftPuff(b.x, 0.3, b.z, 0xfde68a);
             else { FXPool.spawnDriftPuff(b.x + (Math.random() - 0.5) * 4, 0.3, b.z + (Math.random() - 0.5) * 4, 0x78716c); FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x292524); }
@@ -175,7 +175,7 @@
       // Called every frame from BossLife (after the move ends too) so the body eases back.
       settle(b, dt) {
         const L = b.life;
-        if (!L.dive && L.sigY) { L.sigY += (0 - L.sigY) * Math.min(1, dt * 6); if (Math.abs(L.sigY) < 0.01) L.sigY = 0; }
+        if (!L.dive && L.sigY) { L.sigY += (0 - L.sigY) * followK(6, dt); if (Math.abs(L.sigY) < 0.01) L.sigY = 0; }
       },
 
       // ---- world update (marks and hazards) -------------------------------------------------------
@@ -203,6 +203,7 @@
             }
             retireCityObjects([m.mesh, m.shell]);
             this.marks.splice(i, 1);
+            if (PhysicsArena.halted()) return;
           }
         }
         for (let i = this.hazards.length - 1; i >= 0; i--) {
@@ -216,7 +217,10 @@
             if (!h.hit && Math.abs(along) < 1.2 && Math.abs(lat) < h.w / 2 && app.py < 0.9) {
               h.hit = true; h.life = Math.min(h.life, 0.05);
               FXPool.spawnBurst(app.px, 1.0, app.pz, 0xdc2626, 26);
-              if (this._hitPlayer(h.x, h.z, this._en() ? '🐉 Hit the tail wall!' : '🐉 꼬리 벽에 걸렸어요!')) app.speed *= 0.5;
+              if (this._hitPlayer(h.x, h.z, this._en() ? '🐉 Hit the tail wall!' : '🐉 꼬리 벽에 걸렸어요!')) {
+                if (PhysicsArena.halted()) return;
+                app.speed *= 0.5;
+              }
             }
           } else if (h.kind === 'web') {
             h.mesh.scale.setScalar(0.1 + 0.9 * h.grow);

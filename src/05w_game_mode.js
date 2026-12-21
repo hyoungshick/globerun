@@ -36,33 +36,60 @@
       state: { id: 'normal', picked: false, tourMin: null, cleared: { easy: 0, normal: 0, hard: 0 } },
       _onPick: null,
       // difficulty the last tour was cleared on (saved)
-      get lastClear() { return (this.state && this.MODES[this.state.lastClear]) ? this.state.lastClear : null; },
-      set lastClear(k) { this.state.lastClear = k; },
+      validId(id) { return this.ORDER.includes(id); },
+      get lastClear() { return this.validId(this.state?.lastClear) ? this.state.lastClear : null; },
+      set lastClear(k) { this.state.lastClear = this.validId(k) ? k : null; },
 
+      // A mode is a member of ORDER, not just a property of MODES (which
+      // also has inherited properties). Clear counts must be safe integers.
+      // Normalize each source before merging so one bad field cannot erase a
+      // valid lifetime mark or poison every difficulty-scaled value.
+      _normalized(o) {
+        const s = { id: 'normal', picked: false, tourMin: null, lastClear: null, cleared: { easy: 0, normal: 0, hard: 0 } };
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return s;
+        if (this.validId(o.id)) {
+          s.id = o.id;
+          s.picked = o.picked === true || o.picked === 1;
+        }
+        if (this.validId(o.tourMin)) s.tourMin = o.tourMin;
+        if (this.validId(o.lastClear)) s.lastClear = o.lastClear;
+        for (const k of this.ORDER) {
+          const raw = o.cleared?.[k];
+          const n = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+          if (Number.isSafeInteger(n) && n >= 0) s.cleared[k] = n;
+        }
+        return s;
+      },
       load() {
         let had = false;
         try {
           const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-          if (v) { had = true; Object.assign(this.state, v); this.state.cleared = Object.assign({ easy: 0, normal: 0, hard: 0 }, v.cleared || {}); }
+          if (v && typeof v === 'object' && !Array.isArray(v)) { had = true; this.state = this._normalized(v); }
           // Players already in a tour from before this feature stay on NORMAL without being asked.
-          if (!had && CloudSave.progressEntries('globerun_cleared_v7').some(([, won]) => won === true)) this.state.picked = true;
+          if (!had) {
+            const cleared = {};
+            // Use the same validated wins the game recognizes at boot and
+            // during cloud/local merges, not the number of stored keys.
+            mergeProgressMaps({}, cleared, {}, readStoredProgress());
+            if (Object.keys(cleared).length) this.state.picked = true;
+          }
         } catch (e) {}
-        if (!this.MODES[this.state.id]) this.state.id = 'normal';
       },
       // City progress can come from another tab. Keep its difficulty record too,
       // without changing a live race when Firestore retries an upload.
       snapshot(remote) {
-        const s = { ...this.state, cleared: { ...this.state.cleared } };
+        const s = this._normalized(this.state);
         let local;
         try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
-        for (const o of [local, remote]) {
-          if (!o) continue;
-          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k] || 0, o.cleared?.[k] || 0);
+        for (const source of [local, remote]) {
+          if (!source) continue;
+          const o = this._normalized(source);
+          for (const k of this.ORDER) s.cleared[k] = Math.max(s.cleared[k], o.cleared[k]);
           // Only the lifetime clear counts span different tours.
-          if (o === local && CloudSave.newGameAt !== CloudSave._localNewGame()) continue;
-          if (!s.picked && o.picked && this.MODES[o.id]) { s.id = o.id; s.picked = true; }
-          if (!s.lastClear && this.MODES[o.lastClear]) s.lastClear = o.lastClear;
-          if (this.MODES[o.tourMin] && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
+          if (source === local && CloudSave.newGameAt !== CloudSave._localNewGame()) continue;
+          if (!s.picked && o.picked) { s.id = o.id; s.picked = true; }
+          if (!s.lastClear && o.lastClear) s.lastClear = o.lastClear;
+          if (o.tourMin !== null && (s.tourMin === null || this.rank(o.tourMin) < this.rank(s.tourMin))) s.tourMin = o.tourMin;
         }
         return s;
       },
@@ -79,10 +106,10 @@
         this.syncUI();
       },
 
-      cur() { return this.MODES[this.state.id] || this.MODES.normal; },
+      cur() { return this.validId(this.state.id) ? this.MODES[this.state.id] : this.MODES.normal; },
       rank(id) { return this.ORDER.indexOf(id); },
       set(id) {
-        if (!this.MODES[id]) return;
+        if (!this.validId(id)) return;
         this.state.id = id; this.state.picked = true;
         this.save(); this.syncUI();
       },
@@ -118,7 +145,7 @@
         this.noteWin();
         if (this.lastClear) return this.lastClear;
         const k = this.state.tourMin || this.state.id;
-        this.state.cleared[k] = (this.state.cleared[k] || 0) + 1;
+        this.state.cleared[k] = Math.min(Number.MAX_SAFE_INTEGER, (this.state.cleared[k] || 0) + 1);
         this.state.lastClear = k;   // kept, so a resumed or replayed ending names it too
         this.save();
         return k;
@@ -140,7 +167,7 @@
       },
 
       // ---- UI ---------------------------------------------------------------------------------
-      label(id) { const m = this.MODES[id || this.state.id]; return `${m.icon} ${app.lang === 'en' ? m.en : m.ko}`; },
+      label(id) { const m = this.validId(id) ? this.MODES[id] : this.cur(); return `${m.icon} ${app.lang === 'en' ? m.en : m.ko}`; },
       syncUI() {
         const ob = document.getElementById('optModeBtn');
         if (ob) ob.textContent = this.label();
@@ -160,53 +187,38 @@
         this._gmKeys = null;
         this._onPick = null;
       },
-      // Start of a tour: ask once, then go on.
+      // Start of a tour: ask once, then go on. Laid out like a console difficulty screen: the
+      // three levels as a list on the left, the focused one described on the right, and one
+      // button to start. Tapping a level focuses it; tapping it again (or START, or Enter) picks it.
       ask(onPick) {
-        const en = app.lang === 'en';
-        this.choose({
-          title: en ? 'Difficulty' : '난이도',
-          note: en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.',
-          focus: this.state.id,
-          go: en ? 'START' : '시작',
-          options: this.ORDER.map((k, i) => {
-            const d = this.MODES[k], n = this.state.cleared[k] || 0;
-            return { id: k, color: d.color, pips: i + 1, label: en ? d.en : d.ko, sub: en ? d.subEn : d.subKo, done: n ? (en ? 'CLEARED' : '클리어') : '' };
-          })
-        }, (k) => { this.set(k); if (onPick) onPick(); });
-      },
-      // A console-style choice screen (the difficulty, the first-start practice offer): the options
-      // as a list on the left, the focused one described on the right, and one button to go.
-      // Tapping an option focuses it; tapping it again (or the button, or Enter) picks it.
-      // spec: { title, note, go, focus, options: [{ id, label, sub, color, pips?, icon?, done? }] }
-      choose(spec, onPick) {
         const m = document.getElementById('modeModal');
-        const opts = spec.options;
-        if (!m) { onPick && onPick(spec.focus || opts[0].id); return; }
+        if (!m) { this.state.picked = true; onPick && onPick(); return; }
         this._onPick = onPick;
-        let focus = opts.some((o) => o.id === spec.focus) ? spec.focus : opts[0].id;
-        const at = (id) => opts.findIndex((o) => o.id === id);
-        m.querySelector('[data-gm-title]').textContent = spec.title;
-        m.querySelector('[data-gm-note]').textContent = spec.note || '';
-        m.querySelector('[data-gm-row]').innerHTML = opts.map((o) => {
-          const mark = o.icon ? `<span class="gm-icon">${o.icon}</span>`
-            : `<span class="gm-pips">${[0, 1, 2].map((j) => `<i class="${j < (o.pips || 0) ? 'on' : ''}"></i>`).join('')}</span>`;
-          return `<button type="button" class="gm-card" data-mode="${o.id}" style="--gm:${o.color}">
-            ${mark}<b>${o.label}</b><span class="gm-done">${o.done || ''}</span></button>`;
+        const en = app.lang === 'en';
+        let focus = this.state.id;
+        m.querySelector('[data-gm-title]').textContent = en ? 'Difficulty' : '난이도';
+        m.querySelector('[data-gm-note]').textContent = en ? 'You can change it later in Options.' : '옵션에서 언제든 바꿀 수 있어요.';
+        m.querySelector('[data-gm-row]').innerHTML = this.ORDER.map((k, i) => {
+          const d = this.MODES[k], n = this.state.cleared[k] || 0;
+          return `<button type="button" class="gm-card" data-mode="${k}" style="--gm:${d.color}">
+            <span class="gm-pips">${[0, 1, 2].map((j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</span>
+            <b>${en ? d.en : d.ko}</b><span class="gm-done">${n ? (en ? 'CLEARED' : '클리어') : ''}</span></button>`;
         }).join('');
         const detail = m.querySelector('[data-gm-detail]'), go = m.querySelector('[data-gm-go]');
-        const show = (id) => {
-          focus = id;
-          const o = opts[at(id)];
-          m.querySelectorAll('.gm-card').forEach((b) => b.classList.toggle('on', b.dataset.mode === id));
-          detail.style.setProperty('--gm', o.color);
-          detail.innerHTML = `<div class="gm-dname">${o.label}</div><div class="gm-ddesc">${o.sub}</div>`;
-          go.textContent = spec.go;
+        const show = (k) => {
+          focus = k;
+          const d = this.MODES[k];
+          m.querySelectorAll('.gm-card').forEach((b) => b.classList.toggle('on', b.dataset.mode === k));
+          detail.style.setProperty('--gm', d.color);
+          detail.innerHTML = `<div class="gm-dname">${en ? d.en : d.ko}</div><div class="gm-ddesc">${en ? d.subEn : d.subKo}</div>`;
+          go.textContent = en ? 'START' : '시작';
         };
         const pick = Gate.onInput(() => {
           SoundStudio.unlock(); SoundStudio.playUiConfirmSweep();
-          const f = this._onPick, id = focus;
+          this.set(focus);
+          const f = this._onPick;
           this.dismissPicker();
-          if (f) f(id);
+          if (f) f();
         });
         m.querySelectorAll('.gm-card').forEach((b) => b.addEventListener('click', Gate.onInput(() => {
           if (focus === b.dataset.mode && b.classList.contains('on')) { pick(); return; }
@@ -215,9 +227,9 @@
         go.onclick = Gate.onInput(pick);
         if (this._gmKeys) window.removeEventListener('keydown', this._gmKeys);
         this._gmKeys = Gate.onInput((e) => {
-          const i = at(focus);
-          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(opts[Math.max(0, i - 1)].id); SoundStudio.playUiTick(); e.preventDefault(); }
-          else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(opts[Math.min(opts.length - 1, i + 1)].id); SoundStudio.playUiTick(); e.preventDefault(); }
+          const i = this.rank(focus);
+          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { show(this.ORDER[Math.max(0, i - 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
+          else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { show(this.ORDER[Math.min(2, i + 1)]); SoundStudio.playUiTick(); e.preventDefault(); }
           else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) pick(); }
         });
         window.addEventListener('keydown', this._gmKeys);

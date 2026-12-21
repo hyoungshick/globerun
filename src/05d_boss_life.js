@@ -277,7 +277,7 @@
         if (L.shield) {
           const want = (L.move === 'shell' && L.moveT > 0) ? 0.22 : 0;
           const m = L.shield.material;
-          m.opacity += (want - m.opacity) * Math.min(1, dt * 8);
+          m.opacity += (want - m.opacity) * followK(8, dt);
           L.shield.visible = m.opacity > 0.01;
           L.shield.rotation.y += dt * 1.2;
         }
@@ -387,10 +387,10 @@
         while (dyaw > Math.PI) dyaw -= Math.PI * 2;
         while (dyaw < -Math.PI) dyaw += Math.PI * 2;
         L.prevYaw = b.yaw;
-        L.yawRate += ((dyaw / dt) - L.yawRate) * Math.min(1, dt * 6);
+        L.yawRate += ((dyaw / dt) - L.yawRate) * followK(6, dt);
         const accRaw = (fwd - L.prevFwd) / dt;
         L.prevFwd = fwd;
-        L.acc += (Math.max(-40, Math.min(40, accRaw)) - L.acc) * Math.min(1, dt * 5);
+        L.acc += (Math.max(-40, Math.min(40, accRaw)) - L.acc) * followK(5, dt);
         const spdN = Math.min(1.4, Math.abs(fwd) / 25);
 
         // Springs (critically damped-ish)
@@ -464,7 +464,7 @@
           const toPx = app.px - b.x, toPz = app.pz - b.z;
           const lx = toPx * cy - toPz * sy, lz = toPx * sy + toPz * cy;
           const look = Math.max(-0.55, Math.min(0.55, Math.atan2(lx, Math.max(1, Math.abs(lz))) * (lz < 0 ? -0.5 : 1)));
-          ud.hoodPivot.rotation.y += (look - ud.hoodPivot.rotation.y) * Math.min(1, dt * 4);
+          ud.hoodPivot.rotation.y += (look - ud.hoodPivot.rotation.y) * followK(4, dt);
           ud.hoodPivot.rotation.x = L.anger > 0.3 ? -0.18 * Math.abs(Math.sin(L.t * 14)) : Math.sin(L.t * 1.7) * 0.04;
         }
 

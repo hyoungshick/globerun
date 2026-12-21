@@ -58,11 +58,28 @@
         return prefix + '_' + idx;
       },
 
+      // The same sound started many times at once (a burst of shards, a ram combo) sums into one
+      // loud, phasey hit. At most STACK copies of a sound may start within STACK_WINDOW seconds of
+      // each other; the rest are dropped. Sequences spread over time are untouched.
+      STACK: 3, STACK_WINDOW: 0.05,
+      _stackOk(name, t) {
+        const starts = (this._starts || (this._starts = {}))[name] || (this._starts[name] = []);
+        let n = 0;
+        for (let i = starts.length - 1; i >= 0; i--) {
+          if (Math.abs(starts[i] - t) < this.STACK_WINDOW) n++;
+          else if (starts[i] < t - 1) starts.splice(i, 1);
+        }
+        if (n >= this.STACK) return false;
+        starts.push(t);
+        return true;
+      },
+
       play(name, opts) {
         const buf = this.buffers[name];
         if (!buf || !this.ctx) return null;
         const o = opts || {};
         const t = this.ctx.currentTime + (o.delay || 0);
+        if (!this._stackOk(name, t)) return null;
         const src = this.ctx.createBufferSource();
         src.buffer = buf;
         const rv = o.rateVar === undefined ? 0.06 : o.rateVar;
@@ -88,23 +105,29 @@
         }
         node.connect(o.bus || this.out);
         src.start(t);
-        if (o.delay > 0) {
-          this._scheduled.set(src, t);
-          src.onended = () => this._scheduled.delete(src);
-        }
+        if (o.delay > 0) this.track(src, t, o.owner);
         return src;
       },
 
-      // Web Audio schedules future starts independently of JavaScript timers.
-      // Retire pending starts at the same boundary as TourScope.later work;
-      // sounds already audible may finish normally.
-      cancel() {
-        for (const [src, t] of this._scheduled) {
-          if (t > this.ctx.currentTime) {
+      // Web Audio schedules work independently of JavaScript timers. Ordinary
+      // one-shots may finish once audible; an owned warning can opt into
+      // stopping even while audible. onended retires naturally completed work.
+      track(src, t, owner, stopActive = false) {
+        this._scheduled.set(src, { t, owner, stopActive });
+        src.onended = () => this._scheduled.delete(src);
+      },
+
+      // RUN_RELEASES calls without an owner to retire all run work. A phase
+      // ending within the same run releases only its own future cues/warnings.
+      cancel(owner) {
+        for (const [src, work] of this._scheduled) {
+          if (owner !== undefined && work.owner !== owner) continue;
+          this._scheduled.delete(src);
+          const ctx = src.context || this.ctx;
+          if (work.stopActive || (ctx && work.t > ctx.currentTime)) {
             try { src.stop(); } catch (e) {}
           }
         }
-        this._scheduled.clear();
       },
 
       // Continuous loop with smoothed gain/rate control. Created lazily once the buffer exists.

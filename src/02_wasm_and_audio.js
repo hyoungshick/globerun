@@ -12,6 +12,20 @@
       stepSpeed: (cur, target, accel, dt) => cur + (target - cur) * Math.min(1.0, accel * dt)
     };
 
+    // Smoothing that does not depend on the frame rate. Written as
+    //   x += (target - x) * followK(rate, dt)
+    // it moves the same share of the way per second at 20, 30, 60 or 120 frames a second. At
+    // 60 fps it equals the old "dt times rate" step, so every rate tuned at 60 fps keeps its
+    // feel there; slower phones no longer get stiffer cameras and steering. A rate of 60 or
+    // more snaps straight to the target.
+    function followK(rate, dt) {
+      if (!(dt > 0) || !(rate > 0)) return 0;
+      const k = rate / 60;
+      return k >= 1 ? 1 : 1 - Math.pow(1 - k, dt * 60);
+    }
+    // One speed step towards a target (car acceleration and braking), frame-rate independent.
+    const stepToward = (cur, target, rate, dt) => cur + (target - cur) * followK(rate, dt);
+
     async function initWasmKernel() {
       try {
         const bin = atob(WASM_KERNEL_B64);
@@ -29,13 +43,15 @@
     // and explodes to lightspeed during Cosmic Hyper-Warp (`isHyperWarp`)!
     // Normal top speed as a share of a mount's maxKmh (dash and super dash keep their own top speeds).
     const CRUISE_SPEED_MULT = 0.9;
+    // City Drive is a sightseeing ride: every top speed (dashes too) is this share of the race's.
+    const DRIVE_SPEED_MULT = 0.6;
 
     function stepVehicleSpeedSmooth(curSpeed, targetSpeed, baseAccel, isBraking, isDashing, isSuperDash, dt, rollingRes, throttleHoldSec, surfAccelMult, isHyperWarp) {
       const sMult = surfAccelMult || 1.0;
-      if (isHyperWarp) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 4.40, dt);
-      if (isBraking) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 1.55 * sMult, dt);
-      if (isSuperDash) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 3.10 * Math.max(0.82, sMult), dt);
-      if (isDashing) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 2.25 * Math.max(0.80, sMult), dt);
+      if (isHyperWarp) return stepToward(curSpeed, targetSpeed, baseAccel * 4.40, dt);
+      if (isBraking) return stepToward(curSpeed, targetSpeed, baseAccel * 1.55 * sMult, dt);
+      if (isSuperDash) return stepToward(curSpeed, targetSpeed, baseAccel * 3.10 * Math.max(0.82, sMult), dt);
+      if (isDashing) return stepToward(curSpeed, targetSpeed, baseAccel * 2.25 * Math.max(0.80, sMult), dt);
       if (Math.abs(targetSpeed) < 0.05 && Math.abs(curSpeed) > 0.05) {
         const crr = rollingRes || 0.015;
         const dragDecel = (crr * 9.81 * 3.4 + 0.0048 * curSpeed * curSpeed) * dt;
@@ -48,7 +64,7 @@
       const gearCurve = 0.32 + 0.68 * Math.sin(speedRatio * Math.PI * 0.5);
       const effAccel = baseAccel * spool * gearCurve * sMult * 0.92;
       const maxLinearDelta = (4.8 + spool * 23.0 * (0.34 + 0.66 * speedRatio)) * (baseAccel / 4.0) * sMult * dt;
-      const desired = wasmMath.stepSpeed(curSpeed, targetSpeed, effAccel, dt);
+      const desired = stepToward(curSpeed, targetSpeed, effAccel, dt);
       const diff = desired - curSpeed;
       if (diff > maxLinearDelta) return curSpeed + maxLinearDelta;
       return desired;
@@ -432,11 +448,12 @@
     // Titan escape (after the 11th city, must be cleared to go on): the Cryo Titan itself chases YOU.
     // Story: the hero meets the final boss early and can only run (see tools/story/story_lines.py).
     const BONUS_CITY = {
-        id: 'bonus-escape', isBonus: true, noOsm: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 34,
+        id: 'bonus-escape', isBonus: true, noOsm: true, noTraffic: true, plainGround: true, circuit: 'bonus', noFlora: true, forceWeather: 'snow', forceTime: 'sunset', stageSec: 34,
         flag: '❄️', name: '타이탄 탈출', nameEn: 'Escape the Titan', lat: 36.46, lon: -116.87, utcOffsetH: -8,
         heroKind: 'countryside', regionType: 'countryside', waterSide: 'north', waterKind: 'river', floraKind: 'palm_tree',
         groundHex: 0xd9c7a8, taxiHex: 0x38bdf8, busHex: 0x6366f1,
-        boss: Object.assign({}, FINAL_CITY.boss, { isFinal: false, emoji: '🧊', name: '크라이오 타이탄', nameEn: 'Cryo Titan' }),
+        // Smaller than in the final (about 6 m tall, not 25 m): the camera looks over it at the car.
+        boss: Object.assign({}, FINAL_CITY.boss, { isFinal: false, emoji: '🧊', name: '크라이오 타이탄', nameEn: 'Cryo Titan', scaleMult: 0.5 }),
         attractions: [
           { kind: 'hansando_lighthouse', icon: '🏜️', name: '사막 관측소', nameEn: 'Desert Station', x: 150, z: -90 }
         ]
@@ -669,6 +686,7 @@
         };
         if (this.audioEl) wire(this.audioEl, this.musicBus, readVol(this.audioEl));
         if (this.endingAudioEl) wire(this.endingAudioEl, this.musicBus, readVol(this.endingAudioEl));
+        if (this._podiumEl) wire(this._podiumEl, this.musicBus, readVol(this._podiumEl));
         Object.keys(this.voicePlayers).forEach((k) => {
           const a = this.voicePlayers[k];
           if (!a || a.__mixRouted) return;   // buffer voices are wired to the voice bus already
@@ -676,15 +694,31 @@
         });
       },
 
-      // Short sidechain-style dip of the music under big hits so transients read clearly.
+      // Dips the music: under a voice line for the line's length, under a big hit for a moment.
+      // Every dip is held until its own end, and the music sits at the deepest dip still held, so
+      // a short hit dip during a long voice dip never lets the music back up under the voice.
       duckMusic(depth, holdSec) {
         if (!this.ctx || !this.musicDuck) return;
         const t = this.ctx.currentTime;
+        const level = Math.max(0.2, 1 - (depth || 0.4));
+        this._ducks = (this._ducks || []).filter((d) => d.until > t);
+        this._ducks.push({ until: t + (holdSec || 0.18), level });
+        this._scheduleDucks(t);
+      },
+      // Lays the dips out on the gain: the deepest one now, then at each dip's end the deepest
+      // of those left, and full volume after the last.
+      _scheduleDucks(t) {
         const g = this.musicDuck.gain;
-        const target = Math.max(0.2, 1 - (depth || 0.4));
         if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else g.cancelScheduledValues(t);
-        g.setTargetAtTime(target, t, 0.012);
-        g.setTargetAtTime(1.0, t + (holdSec || 0.18), 0.22);
+        const ducks = (this._ducks || []).filter((d) => d.until > t).sort((a, b) => a.until - b.until);
+        const deepest = (from) => ducks.slice(from).reduce((m, d) => Math.min(m, d.level), 1);
+        g.setTargetAtTime(deepest(0), t, 0.012);
+        ducks.forEach((d, i) => g.setTargetAtTime(deepest(i + 1), d.until, 0.22));
+      },
+      // At a run boundary the voices stop, so their dips end too.
+      _releaseDucks() {
+        this._ducks = [];
+        if (this.ctx && this.musicDuck) this._scheduleDucks(this.ctx.currentTime);
       },
 
       _makeNoiseBuffers() {
@@ -805,8 +839,10 @@
         if (!this._podiumEl) {
           const el = this._podiumEl = new Audio();
           el.preload = 'auto';
-          el.addEventListener('ended', () => { if (this.bgmMode === 'podium') this.switchBgmMode('combat'); });
+          const onEnd = () => { if (this.bgmMode === 'podium') this.switchBgmMode('combat'); };
+          el.addEventListener('ended', (typeof TourScope !== 'undefined' && TourScope.bind) ? TourScope.bind(onEnd, 'page') : onEnd);
         }
+        if (this.ctx && this.musicBus && !this._podiumEl.__mixRouted) this._routeMediaElementsThroughMixer();
         this._podiumEl.src = './assets/music/' + this._musicFile(win ? 'podium_win.mp3' : 'podium.mp3');
         this.switchBgmMode('podium');
       },
@@ -824,6 +860,7 @@
           if (pod) {
             pod.volume = activeOn ? 0.30 : 0;
             if (activeOn && pod.paused && !pod.ended) pod.play().catch(() => {});
+            else if (!activeOn && !pod.paused) pod.pause();
           }
           return;
         }
@@ -870,6 +907,7 @@
         if (this.voiceBusyUntilMs === this._legacyVoiceBusyUntil) this.voiceBusyUntilMs = 0;
         this._legacyVoiceBusyUntil = 0;
         this._releaseLegacyDuck();
+        this._releaseDucks();
         if (all || this._subtitleScope !== 'tour') {
           TourScope.cancel(this._subHideTmr);
           this._subHideTmr = null;
@@ -941,12 +979,12 @@
       // Encouraging Female English Co-Driver Voice (`멋진 플레이마다 격려하는 여자 목소리`)!
       playFemalePraise(kind) {
         const nowMs = performance.now();
-        const urgent = (kind === 'takedown' || kind === 'bridge_ko' || kind === 'wall_slam' || kind === 'world_champ' || kind === 'warp');
+        const urgent = (kind === 'takedown' || kind === 'bridge_ko' || kind === 'wall_slam' || kind === 'world_hero' || kind === 'warp');
         if (!urgent && nowMs - this.lastPraiseMs < 1600) return;
         this.lastPraiseMs = nowMs;
         const map = {
           takedown:    ['vo_takedown_fem',  'Amazing takedown! Mission complete!'],
-          world_champ: ['fe_world_champ',   'All stages cleared! You are the world champion!'],
+          world_hero:  ['fe_world_hero',    "All cities saved! You are the world's hero!"],
           bridge_ko:   ['fe_bridge_ko',     'Bridge knockout! You are unstoppable!'],
           wall_slam:   ['fe_wall_slam',     'Wall slam! That was incredible!'],
           warp:        ['fe_warp_go',       'Whoa, lightspeed warp! Go, go, go!'],
@@ -1665,11 +1703,13 @@
 
         // Per-city soundtrack (assets/music/manifest.json) wins over the shared regional loops.
         // Lookup order: this city's own track, then its region ("asia", "europe", ...), then "default".
+        // City Drive has its own travel tune in every city.
         const m = this._cityMusic || null;
         const region = (prof.asset || '').replace('lyria_bgm_', '').replace('lyria_', '');
-        const cityTrack = m && (m[cid] || (prof.asset !== 'lyria_combat_bgm' && (m[region] || m['default'])));
+        const drive = typeof app !== 'undefined' && !!app.cityDrive && m && m.city_drive;
+        const cityTrack = drive ? m.city_drive : (m && (m[cid] || (prof.asset !== 'lyria_combat_bgm' && (m[region] || m['default']))));
         if (cityTrack && this.audioEl) {
-          const key = 'city:' + cid;
+          const key = drive ? 'drive' : 'city:' + cid;
           if (this.activeBgmAssetKey !== key) {
             this.activeBgmAssetKey = key;
             const wasPlaying = !this.audioEl.paused;
@@ -1882,15 +1922,27 @@
         // Airy, rolling wind instead of a flat hiss: lower band, slow swells layered with a faster flutter.
         const swell = 1 + 0.32 * Math.sin(now * 0.9) * Math.sin(now * 0.37 + 1.3);
         const gustWave = 1 + Math.sin(now * 3.8) * 0.12;
-        this.breezeFilter.frequency.setTargetAtTime((900 + breezeNorm * 1500) * gustWave, now, 0.08);
-        this.breezeGain.gain.setTargetAtTime(Math.min(0.12, breezeNorm * 0.06) * swell, now, 0.12);
+        // City Drive: an open-air breeze you feel even at an easy pace, bright rather than rumbling,
+        // in long slow gusts that drift from side to side.
+        const drive = typeof app !== 'undefined' && !!app.cityDrive;
+        const gust = drive ? (0.8 + 0.4 * (0.5 + 0.5 * Math.sin(now * 0.52)) * (0.7 + 0.3 * Math.sin(now * 0.21 + 0.8))) : 1;
+        if (drive) {
+          this.breezeFilter.Q.setTargetAtTime(0.42, now, 0.3);
+          this.breezeFilter.frequency.setTargetAtTime((2400 + Math.min(kmh, 140) * 10) * (0.9 + 0.15 * gust), now, 0.25);
+          this.breezeGain.gain.setTargetAtTime((0.07 + Math.min(0.04, kmh / 2500)) * gust, now, 0.25);
+        } else {
+          this.breezeFilter.Q.setTargetAtTime(0.60, now, 0.3);
+          this.breezeFilter.frequency.setTargetAtTime((900 + breezeNorm * 1500) * gustWave, now, 0.08);
+          this.breezeGain.gain.setTargetAtTime(Math.min(0.12, breezeNorm * 0.06) * swell, now, 0.12);
+        }
         if (this.breezePan) {
-          this.breezePan.pan.setTargetAtTime(Math.max(-0.90, Math.min(0.90, -steerSigned * 0.68)), now, 0.06);
+          const sway = drive ? 0.45 * Math.sin(now * 0.29) : 0;
+          this.breezePan.pan.setTargetAtTime(Math.max(-0.90, Math.min(0.90, sway - steerSigned * 0.68)), now, drive ? 0.3 : 0.06);
         }
 
         const wRatio = Math.min(2.1, Math.max(0.08, Math.pow(kmh / 68, 1.15) + airBoost));
         this.windFilter.frequency.setTargetAtTime((240 + wRatio * 820) * (0.9 + 0.1 * swell), now, 0.08);
-        this.windGain.gain.setTargetAtTime(Math.min(0.13, wRatio * 0.08) * swell, now, 0.12);
+        this.windGain.gain.setTargetAtTime(Math.min(0.13, wRatio * 0.08) * swell * (drive ? 0.55 : 1), now, 0.12);
 
         // (Periodic gust whooshes, aero shimmers and leaf rustles were constant bursts of filtered
         // white noise that read as static; they are gone.)
@@ -2216,6 +2268,7 @@
         if (!on) {
           if (this.audioEl) this.audioEl.pause();
           if (this.endingAudioEl) this.endingAudioEl.pause();
+          if (this._podiumEl) this._podiumEl.pause();
         } else {
           this._ensureBgmPlaying();
         }

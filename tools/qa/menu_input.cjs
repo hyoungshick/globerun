@@ -28,7 +28,8 @@ function game(mode = 'driving') {
     window: { addEventListener: listen, Capacitor: { isNativePlatform: () => true, Plugins: { App: { addListener: listen } } } },
     document: { addEventListener: listen, getElementById: element, body: element('body'), activeElement: null },
     SoundStudio: { unlock: noop, playUiTick: noop }, GfxTrouble: {}, PhysicsArena: {}, MountSkills: {},
-    GameMode: { syncUI: noop }, syncHudActionPills: noop, CloudSave: { _toast: noop },
+    GameMode: { syncUI: noop }, syncHudActionPills: noop, CloudSave: { _toast: noop, staleTab: () => false },
+    SpecialStages: { snapshot: () => ({endingSeen: false}) },
     exitGame: () => { app.quit = true; }, isNativeApp: () => true
   });
   function run(start, end) {
@@ -40,6 +41,7 @@ function game(mode = 'driving') {
   const ga = gateSource.indexOf('const Gate = {'), gb = gateSource.indexOf('\n    };', ga);
   assert.ok(ga >= 0 && gb > ga);
   vm.runInContext(gateSource.slice(ga, gb + '\n    };'.length), ctx);
+  run('function canStartNewTourPlus()', 'function startNewTourPlus()');
   run('const DrivingInput =', 'function showResultPoster');
   run("window.addEventListener('blur'", 'function bindTouch');
   run('(function initNativeShell()', 'TitleIntro.begin();');

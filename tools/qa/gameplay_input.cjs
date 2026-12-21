@@ -79,6 +79,36 @@ function setup(store = new Map(), session = new Map()) {
   return {app,physics,run,window,get,jump,back,esc,shell};
 }
 
+// A recovery screen must work when storage is unavailable, including startup
+// before WebGL exists and runtime context loss with driving input held.
+for (const kind of ['start','lost']) {
+  for (const language of ['ko-KR','en-US']) {
+    for (const storage of ['denied','empty','saved-ko']) {
+      test('graphics recovery '+kind+' / '+language+' / '+storage,()=>{
+        const d=setup();
+        d.run(`
+          app.lang='ko'; navigator.language='${language}';
+          const readStorage=localStorage.getItem;
+          localStorage.getItem=k=>k==='globerun_lang_v6'
+            ? ${storage==='denied'?"(()=>{throw new Error('storage unavailable')})()":storage==='saved-ko'?"'ko'":"null"}
+            : readStorage(k);
+          app.mode='driving'; app.keys.up=true;
+          ${kind==='lost'?"GfxTrouble.onLost({preventDefault:silent})":"GfxTrouble.show('start')"};
+        `);
+        const overlay=d.get('gfxTrouble');
+        assert.ok(overlay?.classList.contains('on'));
+        assert.match(overlay.innerHTML,language==='en-US'&&storage!=='saved-ko'?/Try again/:/다시 시도/);
+        if(kind==='lost') {
+          assert.equal(d.run('GfxTrouble.lost'),true);
+          assert.equal(d.app.keys.up,false);
+        } else assert.equal(d.get('titleIntro').classList.contains('hidden'),true);
+        overlay.querySelector('.gt-btn').click();
+        assert.equal(d.window.reloaded,true);
+      });
+    }
+  }
+}
+
 // A collision itself may finish a chase; no subsequent collision, collectible
 // or suspension update from that same physical frame may mutate the result.
 function collisionFrame(kind, lethal, bossHp=1000, extra='') {
@@ -545,6 +575,60 @@ test('radio line waits for a story scene to finish, including on the globe', () 
   assert.equal(d.app.lines.length, 1);
 });
 
+// A persisted narrative queue must contain only distinct line IDs belonging to
+// the current tour. A malformed entry must not starve or replay valid lines.
+for (const [label, saved] of [
+  ['null head', [null, 1, 2]],
+  ['zero/false/empty heads', [0, false, '', 1, 2]],
+  ['unknown IDs and objects', [99, {}, 1, 2]],
+  ['inherited property names', ['constructor', '__proto__', 1, 2]],
+  ['numeric-string ID and duplicates', ['1', 1, 2, 2]],
+  ['valid uncorrupted FIFO', [1, 2]]
+]) {
+  test('radio queue preserves valid lines across tabs and reload: ' + label, () => {
+    const store = new Map([['globerun_tourstory_v1', JSON.stringify(saved)]]);
+    const a = radioFixture(setup(store)), b = radioFixture(setup(store));
+    const first = a.run('TourStory.LINES[1][1]'), second = a.run('TourStory.LINES[2][1]');
+    a.run('TourStory.onGlobe(); flushRadio()');
+    b.run('TourStory.onFlight(); flushRadio()');
+    assert.deepEqual([...a.app.lines], [first]);
+    assert.deepEqual([...b.app.lines], [second]);
+    const reopened = radioFixture(setup(store));
+    reopened.run('TourStory.playNext(); flushRadio()');
+    assert.deepEqual([...reopened.app.lines], []);
+    assert.equal(reopened.run('TourStory._next()'), 0);
+  });
+}
+
+test('malformed persisted radio JSON after a successful read does not replay stale cached lines', () => {
+  const store = new Map(), a = radioFixture(setup(store)), b = radioFixture(setup(store));
+  a.run('TourStory.onShard(1); TourStory._next()');
+  b.run('TourStory.onGlobe(); flushRadio()');
+  assert.equal(b.app.lines.length, 1);
+  store.set('globerun_tourstory_v1', '[broken');
+  a.run('TourStory.onGlobe(); flushRadio()');
+  assert.equal(a.app.lines.length, 0);
+  a.run('TourStory.onShard(2); TourStory.onGlobe(); flushRadio()');
+  assert.deepEqual([...a.app.lines], [a.run('TourStory.LINES[2][1]')]);
+});
+
+test('a temporarily unreadable radio queue keeps its valid in-memory lines', () => {
+  const d = radioFixture(setup());
+  d.run(`
+    TourStory.onShard(1);
+    const originalGet = localStorage.getItem;
+    localStorage.getItem = k => {
+      if (k === TourStory.KEY) throw new Error('storage unavailable');
+      return originalGet(k);
+    };
+    TourStory.onGlobe(); flushRadio();
+    localStorage.getItem = originalGet;
+  `);
+  assert.deepEqual([...d.app.lines], [d.run('TourStory.LINES[1][1]')]);
+  assert.equal(d.run('TourStory._next()'), 0);
+});
+
+
 test('return-to-globe timer from previous tour does not schedule a new-tour radio delivery', () => {
   const d = radioFixture(setup());
   d.run(`
@@ -692,6 +776,97 @@ test('New Game keeps PB curves, including curves added by another tab during the
   assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')), [1000, 400, 100, 0]);
 });
 
+// These local metadata caches are optional. A valid JSON value of the wrong
+// type must not throw in the active chase or silently lose the next write.
+for (const [label, raw] of [
+  ['null','null'], ['number','17'], ['boolean','true'], ['string','"old"'], ['array','[]'], ['invalid JSON','{'],
+]) {
+  test('local metadata recovery: hint map from ' + label, () => {
+    const store = new Map([['globerun_hints',raw]]), d = setup(store);
+    d.run('app.mode="driving"; app.phase="chase"; app.superDashTimer=0; app.boostGauge=12; HQVoice.say=silent; world.boss={x:app.px,z:app.pz}; FirstRun.hints(); PhysicsArena.activateDashSurge()');
+    const hints = JSON.parse(store.get('globerun_hints'));
+    assert.equal(hints.ram,1);
+    assert.equal(hints.lowgauge,1);
+    assert.ok(!Array.isArray(hints));
+    const reopened=setup(store);
+    assert.ok(reopened.run("FirstRun._seen('ram') && FirstRun._seen('lowgauge')"));
+    reopened.run("FirstRun.callout=()=>{app.hintCalls=(app.hintCalls||0)+1}; app.mode='driving'; FirstRun.dashTooLow()");
+    assert.equal(reopened.app.hintCalls||0,0);
+  });
+  test('local metadata recovery: pace book from ' + label, () => {
+    const store = new Map([['globerun_pace_v1',raw]]), d = setup(store);
+    const key=paceRun(d,0,'car','normal');
+    d.run('PaceBook.onWin(true)');
+    const saved=JSON.parse(store.get('globerun_pace_v1'));
+    assert.deepEqual(saved[key].hp,[1000,800,600,0]);
+    assert.ok(!Array.isArray(saved));
+    const reopened=setup(store);
+    paceRun(reopened,0,'car','normal');
+    assert.deepEqual(JSON.parse(reopened.run('JSON.stringify(PaceBook.ref)')),[1000,800,600,0]);
+  });
+}
+test('local metadata recovery: malformed individual pace curves do not poison the HUD or valid siblings', () => {
+  const store=new Map(), d=setup(store);
+  const bad=paceRun(d,0,'car','normal'), good=paceRun(d,1,'bike','hard');
+  const raw = {[bad]:{hp:[1000,'bad',0],at:2},[good]:{hp:[1000,800,0],at:3}, broken:null};
+  store.set('globerun_pace_v1',JSON.stringify(raw));
+  paceRun(d,0,'car','normal');
+  assert.equal(d.run('PaceBook.ref'),null);
+  d.run('PaceBook.onWin(true)');
+  const saved=JSON.parse(store.get('globerun_pace_v1'));
+  assert.deepEqual(saved[good],raw[good]);
+  assert.deepEqual(saved[bad].hp,[1000,800,600,0]);
+  assert.equal(saved.broken,undefined);
+});
+test('local metadata recovery: pruning a full pace book skips malformed entries', () => {
+  const store=new Map(), d=setup(store);
+  const key=paceRun(d,0,'car','normal');
+  const raw=Object.fromEntries(Array.from({length:141},(_,i)=>['legacy-'+i,{hp:[1000,500,0],at:i}]));
+  raw.bad=null;
+  store.set('globerun_pace_v1',JSON.stringify(raw));
+  d.run('PaceBook.onWin(true)');
+  const saved=JSON.parse(store.get('globerun_pace_v1'));
+  assert.equal(Object.keys(saved).length,140);
+  assert.deepEqual(saved[key].hp,[1000,800,600,0]);
+  assert.equal(saved.bad,undefined);
+});
+test('local metadata recovery: a corrupt reload preserves a previously loaded valid pace book', () => {
+  const store=new Map(), d=setup(store);
+  const a=paceRun(d,0,'car','normal');
+  d.run('PaceBook.onWin(true)');
+  const b=paceRun(d,1,'bike','hard');
+  store.set('globerun_pace_v1','[]');
+  d.run('PaceBook.onWin(true)');
+  const saved=JSON.parse(store.get('globerun_pace_v1'));
+  assert.deepEqual(saved[a].hp,[1000,800,600,0]);
+  assert.deepEqual(saved[b].hp,[1000,800,600,0]);
+});
+test('local metadata recovery: an invalid hint flag cannot suppress a future hint or discard a valid one', () => {
+  const store=new Map([['globerun_hints','{"ram":1,"lowgauge":"bad"}']]), d=setup(store);
+  d.run('app.mode="driving"; FirstRun.callout=()=>{app.hintCalls=(app.hintCalls||0)+1}; FirstRun.dashTooLow()');
+  assert.equal(d.app.hintCalls,1);
+  assert.deepEqual(JSON.parse(store.get('globerun_hints')),{ram:1,lowgauge:1});
+});
+test('local metadata recovery: starting over forgets cached hint flags without requiring reload', () => {
+  const store=new Map([['globerun_hints','{"ram":1,"lowgauge":1}']]), d=setup(store);
+  assert.ok(d.run("FirstRun._seen('ram')"));
+  d.run('FirstGuide.again()');
+  assert.equal(d.run("FirstRun._seen('ram')"),false);
+  d.run('app.mode="driving"; FirstRun.dashTooLow()');
+  assert.deepEqual(JSON.parse(store.get('globerun_hints')),{lowgauge:1});
+});
+test('local metadata recovery: a bad individual replacement preserves the cached valid pace entry', () => {
+  const store=new Map(), d=setup(store);
+  const a=paceRun(d,0,'car','normal');
+  d.run('PaceBook.onWin(true)');
+  const b=paceRun(d,1,'bike','hard');
+  store.set('globerun_pace_v1',JSON.stringify({[a]:{hp:[1000,null,0],at:4}}));
+  d.run('PaceBook.onWin(true)');
+  const saved=JSON.parse(store.get('globerun_pace_v1'));
+  assert.deepEqual(saved[a].hp,[1000,800,600,0]);
+  assert.deepEqual(saved[b].hp,[1000,800,600,0]);
+});
+
 function resultGarage() {
   const d = setup();
   d.run(`
@@ -754,8 +929,6 @@ for (const previous of ['easy', 'hard']) {
 function openingLobby() {
   const d = setup();
   d.run(`
-    // A player who already answered the first-START practice offer (it has its own tests).
-    localStorage.setItem('globerun_practice_offer_v1', '1');
     app.mode = 'globe';
     app.activeCity = GLOBE_CITIES[0];
     app.starts = 0;
@@ -876,56 +1049,31 @@ test('same-tour sync lets the opening freeze finish exactly once', async () => {
   assert.equal(d.app.starts, 1);
 });
 
-// First START of a brand-new player: practise first or start right away, asked once.
+// First START of a brand-new player: no question; the first tour is guided while playing.
 function newPlayerLobby(extra = '') {
   const d = openingLobby();
-  d.run(`localStorage.removeItem('globerun_practice_offer_v1'); GameMode.set('normal'); ${extra}`);
+  d.run(`GameMode.set('normal'); ${extra}`);
   return d;
 }
 
-test('a brand-new player is asked once, and starting right away goes on to the opening', async () => {
+test('a brand-new player goes straight to the opening, and the first chase is armed with the mission card', async () => {
   const d = newPlayerLobby();
+  assert.equal(d.run('FirstGuide.due()'), true);
   await d.run('TrainingRun.launchFromLobby()');
-  assert.ok(!d.get('modeModal').classList.contains('hidden'), 'the practice offer is shown');
-  assert.equal(d.run('FreezeCine.active'), false);
-  d.window.fire('keydown', {code:'ArrowDown', key:'ArrowDown'});
-  d.window.fire('keydown', {code:'Enter', key:'Enter'});
-  assert.ok(d.get('modeModal').classList.contains('hidden'));
+  assert.ok(d.get('modeModal').classList.contains('hidden'), 'nothing is asked');
   assert.equal(d.run('FreezeCine.active'), true);
   d.run('FreezeCine.finish()');
   assert.equal(d.app.starts, 1);
-  assert.equal(d.run("localStorage.getItem('globerun_practice_offer_v1')"), '1');
-  assert.equal(d.run('PracticeOffer.due()'), false, 'never asked again');
-});
-
-test('choosing practice at the first START opens the training that leads on into the tour', async () => {
-  const d = newPlayerLobby();
-  await d.run('TrainingRun.launchFromLobby()');
-  d.window.fire('keydown', {code:'Enter', key:'Enter'});          // practice is focused first
-  assert.equal(d.app.starts, 1);
-  assert.equal(d.run('app.activeCity.isTutorial'), true);
-  assert.equal(d.run('TrainingRun.fromStart'), true);
-  assert.equal(d.run('TrainingRun.prevCity === GLOBE_CITIES[0]'), true);
-  d.run('TrainingRun.abort()');
-  assert.equal(d.run('TrainingRun.fromStart'), false, 'the lobby training never inherits it');
-});
-
-test('Back on the practice offer starts nothing and asks again next time', async () => {
-  const d = newPlayerLobby();
-  await d.run('TrainingRun.launchFromLobby()');
-  d.back();
-  assert.ok(d.get('modeModal').classList.contains('hidden'));
-  d.window.fire('keydown', {code:'Enter', key:'Enter'});
-  assert.equal(d.app.starts, 0);
-  assert.equal(d.run('PracticeOffer.due()'), true);
+  assert.equal(d.run("localStorage.getItem('globerun_chase_brief_v1')"), 'due');
+  assert.equal(d.run('FirstGuide.due()'), false, 'once');
 });
 
 for (const [label, extra] of [['trained', "localStorage.setItem('globerun_training_v1','1')"], ['has won a city', "app.clearedRegions[GLOBE_CITIES[0].id] = 1"]]) {
-  test('a player who ' + label + ' is not offered practice', async () => {
+  test('a player who ' + label + ' gets no first-tour guide', async () => {
     const d = newPlayerLobby(extra);
     await d.run('TrainingRun.launchFromLobby()');
-    assert.ok(d.get('modeModal').classList.contains('hidden'));
     assert.equal(d.run('FreezeCine.active'), true);
+    assert.equal(d.run("localStorage.getItem('globerun_chase_brief_v1')"), null);
   });
 }
 
@@ -989,23 +1137,132 @@ test('the lesson comes only once', () => {
   assert.equal(d.app.warned, 1);
 });
 
-test('starting over from the pause menu brings back the practice offer and the lesson, even after training', async () => {
-  const d = newPlayerLobby("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); localStorage.setItem('globerun_practice_offer_v1','1')");
-  assert.equal(d.run('PracticeOffer.due()'), false);
-  d.run('PracticeOffer.again()');
-  assert.equal(d.run('PracticeOffer.due()'), true);
+test('starting over from the pause menu guides the next tour again, even after training', async () => {
+  const d = newPlayerLobby("localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1'); localStorage.setItem('globerun_first_guide_v1','1')");
+  assert.equal(d.run('FirstGuide.due()'), false);
+  d.run('FirstGuide.again()');
+  assert.equal(d.run('FirstGuide.due()'), true);
   assert.equal(d.run('CoachTutorial.shouldRun()'), true);
   await d.run('TrainingRun.launchFromLobby()');
-  assert.ok(!d.get('modeModal').classList.contains('hidden'));
-  d.window.fire('keydown', {code:'ArrowDown', key:'ArrowDown'});
-  d.window.fire('keydown', {code:'Enter', key:'Enter'});
-  assert.equal(d.run('PracticeOffer.due()'), false, 'asked once per start-over');
-  assert.equal(d.run('FreezeCine.active'), true);
+  assert.ok(d.get('modeModal').classList.contains('hidden'));
+  assert.equal(d.run("localStorage.getItem('globerun_chase_brief_v1')"), 'due');
+  assert.equal(d.run('FirstGuide.due()'), false, 'once per start-over');
 });
 
 test('the pause menu start-over re-arms the guide', () => {
   const s = section("ng.addEventListener('click'", "{ const qb = document.getElementById('optQuitBtn')");
-  assert.match(s, /resetProgressForNewGame\(\);\s*\/\/[^\n]*\n\s*if \(typeof PracticeOffer !== 'undefined'\) PracticeOffer\.again\(\);/);
+  assert.match(s, /resetProgressForNewGame\(\);\s*\/\/[^\n]*\n\s*if \(typeof FirstGuide !== 'undefined'\) FirstGuide\.again\(\);/);
+});
+
+// The first chase: the countdown waits on the mission card, which is armed by the first START
+// (or a start-over) and shown once.
+function briefCountdown(store) {
+  const d = setup(store);
+  d.run(`
+    HQVoice.say = HQVoice.prefetch = silent; StageFlow.countBeat = silent; StageFlow.startChase = () => { app.started = (app.started || 0) + 1; StageFlow.phase = app.phase = 'chase'; };
+    app.activeCity = GLOBE_CITIES[0]; app.cityDrive = false; app.mode = 'driving'; app.paused = false; app.started = 0;
+    function count(sec) { for (let i = 0; i < sec * 20; i++) StageFlow.update(0.05); }
+  `);
+  return d;
+}
+
+test('the first START arms the mission card, and the countdown waits on it', () => {
+  const d = briefCountdown();
+  assert.equal(d.run('ChaseBrief.due()'), false, 'not armed until a first START');
+  d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); count(5)');
+  assert.ok(!d.get('chaseBrief').classList.contains('hidden'));
+  assert.equal(d.app.started, 0, 'no countdown while the card is up');
+  assert.equal(d.run('StageFlow.holdsClock()'), true);
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});
+  assert.ok(d.get('chaseBrief').classList.contains('hidden'));
+  d.run('count(3)');
+  assert.equal(d.app.started, 1);
+  assert.equal(d.run('ChaseBrief.due()'), false, 'shown once');
+});
+
+test('a run boundary takes the mission card away without counting it as read', () => {
+  const d = briefCountdown();
+  d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); TourScope.newRun(); StageFlow.abort()');
+  assert.ok(d.get('chaseBrief').classList.contains('hidden'));
+  assert.equal(d.run('ChaseBrief.open'), false);
+  d.window.fire('keydown', {code:'Enter', key:'Enter'});
+  assert.equal(d.app.started, 0, 'a stale card cannot start a countdown');
+  assert.equal(d.run('ChaseBrief.due()'), true, 'the next first chase shows it');
+  assert.equal(d.run('StageFlow.briefHold'), false);
+});
+
+for (const [label, city] of [['bonus stages', 'BONUS_CITY'], ['the final', 'FINAL_CITY'], ['the training ground', 'TUTORIAL_CITY']])
+  test('no mission card in ' + label, () => {
+    const d = briefCountdown();
+    d.run(`ChaseBrief.arm(); app.activeCity = ${city}; StageFlow.beginCountdown(); count(3)`);
+    assert.ok(d.get('chaseBrief').classList.contains('hidden'));
+    assert.equal(d.app.started, 1);
+  });
+
+test('the first free ride with the lesson is longer, and the monster comes a few seconds after it', () => {
+  const d = coachRide();
+  d.run('StageFlow.beginCruise = silent; StageFlow.beginIntro()');
+  assert.equal(d.run('CoachTutorial.active'), true);
+  assert.equal(d.run('StageFlow.cruiseDur'), 24);
+  d.run('CoachTutorial.skip(); StageFlow.t = 0; ride(20)');
+  assert.equal(d.app.warned, 0, 'still the free ride');
+  d.run('ride(5)');
+  assert.equal(d.app.warned, 1);
+});
+
+test('starting over also re-arms the mission card and the chase tips', () => {
+  const d = setup(new Map([['globerun_chase_brief_v1', '1'], ['globerun_hints', '{"ram":1}']]));
+  d.run("app.activeCity = GLOBE_CITIES[0]; FirstGuide.again(); FirstGuide.begin()");
+  assert.equal(d.run('ChaseBrief.due()'), true);
+  assert.equal(d.run("localStorage.getItem('globerun_hints')"), null);
+});
+
+test('the first dash without enough gauge says what the ring around the button means, once', () => {
+  const d = setup();
+  d.run("app.mode = 'driving'; app.paused = false; app.superDashTimer = 0; app.boostGauge = 12; PhysicsArena.activateDashSurge()");
+  assert.equal(d.run("FirstRun._seen('lowgauge')"), true);
+  const sub = d.run("document.getElementById('firstRunCallout').querySelector('.frc-sub').textContent");
+  assert.match(sub, /파란색|blue/);
+  d.run("document.getElementById('firstRunCallout').querySelector('.frc-sub').textContent = ''; PhysicsArena.activateDashSurge()");
+  assert.equal(d.run("document.getElementById('firstRunCallout').querySelector('.frc-sub').textContent"), '', 'only the first time');
+});
+
+test('the dash lesson and the controls card tell the ring rule', () => {
+  const d = setup();
+  d.run("CoachTutorial.active = true; CoachTutorial.step = CoachTutorial.STEPS.indexOf('dash')");
+  assert.match(d.run('CoachTutorial.text().msg'), /파란색|BLUE/);
+  assert.ok(d.run("ControlsHelp.rows().some(r => /파란색|blue/.test(r.text))"));
+});
+
+test('the roll is taught one side at a time, and the other side does not count', () => {
+  const d = coachRide();
+  d.run("CoachTutorial.begin(); CoachTutorial._enter(CoachTutorial.STEPS.indexOf('dodgeL'))");
+  assert.equal(d.run("CoachTutorial.matches('dodge', 'right')"), false);
+  assert.equal(d.run("CoachTutorial.matches('dodge', 'left')"), true);
+  assert.equal(d.run("document.getElementById('tpSideArrow').className"), 'on left');
+  assert.equal(d.get('mLeftBtn').classList.contains('coach-pulse'), true);
+  assert.equal(d.get('mRightBtn').classList.contains('coach-pulse'), false);
+  d.run("CoachTutorial._ok(); ride(1.5)");
+  assert.equal(d.run('CoachTutorial.name()'), 'dodgeR');
+  assert.equal(d.run("CoachTutorial.matches('dodge', 'left')"), false);
+  assert.equal(d.run("CoachTutorial.matches('dodge', 'right')"), true);
+  assert.equal(d.run("document.getElementById('tpSideArrow').className"), 'on right');
+});
+
+test('the training ground drills the left roll and then the right roll', () => {
+  const d = setup();
+  d.run(`HQVoice.say = silent; TrainingRun._render = silent; TrainingRun._ok = function () { this.okT = 1.5; app.okCount = (app.okCount || 0) + 1; };
+    TrainingRun.active = true; TrainingRun.okT = 0; TrainingRun.STEPS = TrainingRun.ALL_STEPS.filter(k => k !== 'gas');
+    TrainingRun.step = TrainingRun.STEPS.indexOf('dodgeL'); app.okCount = 0`);
+  d.run("TrainingRun.notify('dodge', 'right')");
+  assert.equal(d.app.okCount, 0, 'the right roll does not pass the left drill');
+  d.run("TrainingRun.notify('dodge', 'left')");
+  assert.equal(d.app.okCount, 1);
+  d.run("TrainingRun.okT = 0; TrainingRun.step = TrainingRun.STEPS.indexOf('dodgeR'); TrainingRun.notify('dodge', 'left')");
+  assert.equal(d.app.okCount, 1, 'the left roll does not pass the right drill');
+  d.run("TrainingRun.notify('dodge', 'right')");
+  assert.equal(d.app.okCount, 2);
+  assert.equal(d.run("TrainingRun.STEPS.slice(-2).join(',')"), 'dodgeL,dodgeR');
 });
 
 test('the controls card opens inside the pause menu, and Back returns to the menu first', () => {
@@ -1341,13 +1598,100 @@ test('skipping a playing ending clip releases its video and URL before the recap
     const el = EndingTour._el(), video = el.querySelector('video');
     video.play = () => Promise.resolve(); video.pause = silent;
     video.removeAttribute = () => { video.src = ''; }; video.load = silent;
-    EndingTour._playClip({blob:{}}, el, EndingTour.i, 1000);
+    EndingTour._playClip({blob:{}}, el, EndingTour.i);
     video.onplaying();
     flushRadio();
     EndingTour.finish();
   `);
   assert.equal(d.app.revoked, true);
   assert.equal(d.run('video.src'), '');
+});
+
+test('the ending tour runs each city\'s streets first, then its takedown clip under the same title', () => {
+  const d = endingFlowFixture();
+  d.run(`
+    globalThis.URL = {createObjectURL: () => 'blob:clip', revokeObjectURL: silent};
+    EndingTour.play(resumeEnding);
+    var el = EndingTour._el(), video = el.querySelector('video');
+    if (!video) { video = document.createElement('video'); el.insertBefore(video, el.firstChild); }
+    video.play = () => Promise.resolve(); video.pause = silent; video.removeAttribute = () => { video.src = ''; }; video.load = silent;
+    camera = {fov: 0, updateProjectionMatrix: silent, position: {set: silent}, lookAt: silent};
+    // the city is built and the drive is on screen, with a clip of this city waiting
+    EndingTour.active = true; EndingTour.i = 0; EndingTour.phase = 'shot'; EndingTour.path = null; EndingTour.t = 0;
+    EndingTour.clip = {blob:{}};
+    el.classList.remove('dark'); el.classList.add('shot');
+    for (let k = 0; k < 6 && EndingTour.phase === 'shot'; k++) EndingTour.update(EndingTour.SHOT / 4);
+  `);
+  assert.equal(d.run('EndingTour.phase'), 'clipWait', 'the drive plays through first');
+  assert.equal(d.run("el.classList.contains('dark')"), false, 'no black card between the drive and the clip');
+  assert.equal(d.run("el.classList.contains('shot')"), true, 'the city tag stays up: no second title');
+  assert.equal(d.run('EndingTour.update(0.016)'), true, 'the street keeps moving until the video starts');
+  d.run('video.onplaying()');
+  assert.equal(d.run('EndingTour.phase'), 'clip');
+  assert.equal(d.run("video.classList.contains('on')"), true);
+  assert.equal(d.run("el.classList.contains('dark')"), false);
+  d.run('video.onended()');
+  assert.equal(d.run('EndingTour.phase'), 'out', 'after the clip, black for the next city');
+  assert.equal(d.run("el.classList.contains('dark')"), true);
+  // no clip: the drive ends on the black card for the next city
+  d.run(`
+    EndingTour.phase = 'shot'; EndingTour.t = 0; EndingTour.clip = null; el.classList.remove('dark'); el.classList.add('shot');
+    for (let k = 0; k < 6 && EndingTour.phase === 'shot'; k++) EndingTour.update(EndingTour.SHOT / 4);
+  `);
+  assert.equal(d.run('EndingTour.phase'), 'out');
+  assert.equal(d.run("el.classList.contains('dark')"), true);
+  // the clip is never played before the city is built and driven
+  assert.doesNotMatch(d.run('EndingTour._go.toString()'), /_playClip/);
+});
+
+test('the ending drive is a fast run with a different camera in each city', () => {
+  const d = endingFlowFixture();
+  assert.ok(d.run('EndingTour.VMAX') >= 30, 'about 110 km/h or more at the top of the run');
+  d.run(`
+    EndingTour.path = {pts:[{x:0,z:0},{x:0,z:600}], cum:[0,600], len:600}; EndingTour.s = 100;
+    app.px = 0; app.pz = 100; app.heading = 0; app.py = 0;
+    var cams = [0,1,2].map(i => { EndingTour.i = i; const c = EndingTour._camAt(0.5); return [Math.round(c.x), Math.round(c.z - app.pz)]; });
+  `);
+  const cams = d.run('cams');
+  assert.equal(new Set(cams.map(String)).size, 3, 'three different shots: ' + JSON.stringify(cams));
+});
+
+test('the ending thaw melts all of the globe ice: the Antarctic first, then each city in the order won', () => {
+  const d = endingFlowFixture();
+  d.run(`
+    const U = {uCover:{value:0},uTime:{value:0},uMelt:{value:0},uC:{value:Chapter._cities().map(()=>({w:-1}))},uFx:{value:0},uRing:{value:-1},uSweep:{value:-9},uB:{value:new Array(20).fill(-1)}};
+    Chapter._build = silent; Chapter.shell = {material:{uniforms:U}, visible:false}; Chapter.melt = Chapter._cities().map(()=>0); Chapter.burst = Chapter._cities().map(()=>-1);
+    ThawCine._motes = ThawCine._sound = silent;
+    globeGroup = globeGroup || {visible:false}; skyMesh = skyMesh || {visible:true}; playerRoot = playerRoot || {visible:true}; cityWorldGroup = cityWorldGroup || {visible:true}; scene = scene || {};
+    const cs = Chapter._cities(), fin = cs.findIndex(c=>c.isFinal);
+    Journey.order = () => [GLOBE_CITIES[3], GLOBE_CITIES[0]];
+    window.__qaSkipFlow = false;
+    ThawCine.play(resumeEnding);
+    var seen = [];
+    for (let i = 0; i < 1000 && ThawCine.active; i++) {
+      ThawCine.update(0.02); Chapter._thaw(i * 0.02, 0.02);
+      if (i % 25 === 0) seen.push({t: ThawCine.t, cover: U.uCover.value, fin: U.uC.value[fin].w, c3: U.uC.value[3].w, c0: U.uC.value[0].w, c1: U.uC.value[1].w});
+    }
+  `);
+  assert.equal(d.app.mode, 'endingThaw');
+  const seen = d.run('seen');
+  const at = (t) => seen.find((x) => x.t >= t);
+  assert.ok(at(0.5).fin > 0, 'the Antarctic thaws first');
+  assert.ok(at(1.0).c3 > at(1.0).c0, 'the first city won opens before the second');
+  assert.ok(at(1.0).c0 >= at(1.0).c1, 'cities not yet won in this journey come last');
+  const last = seen[seen.length - 1];
+  assert.ok(last.c1 > 1.9 && last.fin > 1.9, 'every circle runs out until they meet');
+  assert.ok(at(4.0).cover > 0.99 && last.cover < 0.05, 'the sheet itself fades only at the end');
+  assert.equal(d.run('ThawCine.active'), false);
+  assert.equal(d.app.continues, 1, 'then the ending goes on, once');
+  assert.equal(d.run('Chapter.cover'), 0, 'and the healed globe has no ice');
+  // a tap skips it; a cancel (run boundary) releases it without going on
+  d.run('ThawCine.play(resumeEnding); document.getElementById("thawCine").dispatchEvent?.(new Event("pointerdown"))');
+  d.run('ThawCine.active && ThawCine.finish()');
+  assert.equal(d.app.continues, 2);
+  d.run('ThawCine.play(resumeEnding); TourScope.newRun()');
+  assert.equal(d.run('ThawCine.active'), false);
+  assert.equal(d.app.continues, 2);
 });
 
 test('cancelled recap button cannot advance a new ending', () => {
@@ -2131,7 +2475,7 @@ for(const [label,show,id,cls,on,ms] of hudCases) {
 for(const [label,show,id,cls,on,ms] of hudCases) test(label+' cannot hide its successor early after a run boundary',()=>{
   const d=transientHudFixture();d.run(show);
   d.run('advanceResourceClock(200); TourScope.newRun()');
-  if(label==='bonus GO')d.run("BonusRunner.phase='intro';BonusRunner.t=0;BonusRunner.countStep=-1");
+  if(label==='bonus GO')d.run("BonusRunner.active={update:silent,go:silent};BonusRunner.phase='intro';BonusRunner.t=0;BonusRunner.countStep=-1");
   d.run(show);
   d.run('advanceResourceClock('+ (ms-200) +')');
   assert.equal(d.get(id).classList.contains(cls),on);
@@ -2854,6 +3198,7 @@ test('each admission condition stops exactly the entries that need it', () => {
     // condition off                       frame interact press callback write
     ['none',        '',                    [true,true,true,true,true]],
     ['paused',      'app.paused = true',   [true,true,false,true,true]],
+    ['mission card', 'ChaseBrief.open = true', [true,true,false,true,true]],
     ['graphics',    'GfxTrouble.lost = true', [false,false,false,true,true]],
     ['hidden',      'document.hidden = true', [false,false,false,true,true]],
     ['app behind',  'Gate.nativeActive = false', [false,false,false,true,true]],
@@ -3241,11 +3586,16 @@ for (const phase of ['map','monster','landmark']) {
     await new Promise(r=>setImmediate(r));
     assert.equal(app.starts,1);
     assert.equal(settled,false);
+    assert.equal(banner.classList.contains('hidden'),false);
     vm.runInContext('TourScope.newRun()',ctx);
     await new Promise(r=>setImmediate(r));
     assert.equal(settled,true);
+    assert.equal(banner.classList.contains('hidden'),true,'old run owns loading banner');
+    // A fresh run may show its own banner before old I/O completes.
+    banner.classList.remove('hidden');
     assert.ok(!app.populated);
     resolveOld(null); await result;
+    assert.equal(banner.classList.contains('hidden'),false,'late old completion must not hide new banner');
     assert.ok(!app.populated);
   });
 }
@@ -3304,6 +3654,131 @@ test('a landmark blocks with the walls it shows and keeps its openings open', ()
   assert.ok(!hit(0, 12), 'a lone pole is not a wall');
 });
 
+test('pieces too small or too flat to show in the shadow map stop casting; the rest keep their shadow', () => {
+  const root = path.resolve(__dirname, '../../src');
+  const sb = fs.readFileSync(path.join(root, '05j_static_batcher.js'), 'utf8');
+  const code = sb.slice(sb.indexOf('    const ShadowCasters = {'), sb.indexOf('    window.ShadowCasters = ShadowCasters;'));
+  const THREE = require(path.resolve(__dirname, '../../vendor/three.min.js'));
+  const SC = vm.runInNewContext(code + '; ShadowCasters', { THREE });
+  const mk = (w, h, d, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.position.y = y; m.castShadow = true; return m; };
+  const g = new THREE.Group();
+  const bolt = mk(0.1, 0.1, 0.2, 1), pad = mk(4, 0.1, 6, 0.05), body = mk(1.6, 0.5, 3.5, 0.6), pole = mk(0.2, 6, 0.2, 3), sign = mk(2, 0.1, 1, 3);
+  const big = new THREE.Group(); big.scale.setScalar(4); const scaledBolt = mk(0.1, 0.1, 0.2, 1); big.add(scaledBolt);
+  g.add(bolt, pad, body, pole, sign, big);
+  assert.equal(SC.trim(g), 2);
+  assert.ok(!bolt.castShadow && !pad.castShadow, 'a bolt and a pad on the ground cast none');
+  assert.ok(body.castShadow && pole.castShadow && sign.castShadow, 'a car body, a pole and a raised sign keep theirs');
+  assert.ok(scaledBolt.castShadow, 'size is judged in the world, after the model scale');
+  const boot = fs.readFileSync(path.join(root, '06_live_api_gameloop_bootstrap.js'), 'utf8');
+  assert.match(boot, /playerRoot\.traverse\(\(ch\) => \{ if \(ch\.isMesh\) ch\.castShadow = !ch\.userData\.noShadow; \}\);\n\s*try \{ ShadowCasters\.trim\(playerRoot\); \}/);
+  assert.match(fs.readFileSync(path.join(root, '05_openworld_signs_agents_items.js'), 'utf8'), /ShadowCasters\.trim\(cityWorldGroup\)[\s\S]{0,200}StaticBatcher\.merge\(/, 'trimmed before the city is batched');
+  assert.match(fs.readFileSync(path.join(root, '03_textures_globe_mascots.js'), 'utf8'), /lug\.userData\.noShadow = true/);
+});
+
+test('the chase camera stops in front of a building between it and the car', () => {
+  const boot = fs.readFileSync(path.resolve(__dirname, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const code = boot.slice(boot.indexOf('    const CameraClear = {'), boot.indexOf('    // The top speed the mount runs at right now'));
+  // a wall across x = 5..6 (the car at x 0, the camera wanting x 10)
+  const C = vm.runInNewContext(code + '; CameraClear', { PhysicsArena: { wallAt: (x) => x >= 5 && x <= 6 } });
+  const r = C.reach(0, 1, 0, 10, 3, 0);
+  assert.ok(r < 0.5 && r >= C.MIN, 'stops before the wall: ' + r);
+  assert.ok(!C.inside(10 * r, 2, 0), 'and the spot it picks is outside');
+  assert.equal(C.reach(0, 1, 0, -10, 3, 0), 1, 'a clear line keeps the full distance');
+  const chase = boot.slice(boot.indexOf('const clear = CameraClear.reach('), boot.indexOf('// Look at a point well down the road'));
+  assert.match(chase, /clear < \(app\._camReach \?\? 1\) \? clear :/, 'pulls in at once');
+  assert.match(chase, /if \(CameraClear\.inside\(camera\.position\.x, camera\.position\.y, camera\.position\.z\)\) camera\.position\.set\(tx, ty, tz\)/);
+});
+
+test('hits are sized by one feedback tier table, in proportion, with short capped freezes', () => {
+  const d = setup();
+  d.run(`
+    FeelFX.vibrate = silent; var seen = {};
+    for (const t of ['light', 'medium', 'heavy', 'finisher']) {
+      PhysicsArena.camTrauma = 0; PhysicsArena.hitStopTimer = 0; FeelFX.rollTrauma = 0;
+      FeelFX.feedback(t);
+      seen[t] = { trauma: PhysicsArena.camTrauma, roll: FeelFX.rollTrauma, stop: PhysicsArena.hitStopTimer };
+    }
+    PhysicsArena.hitStopTimer = 0; PhysicsArena.freeze(0.3); var capped = PhysicsArena.hitStopTimer;
+    PhysicsArena.freeze(0.05); var kept = PhysicsArena.hitStopTimer;
+  `);
+  const seen = d.run('seen'), order = ['light', 'medium', 'heavy', 'finisher'];
+  for (let i = 1; i < order.length; i++) {
+    assert.ok(seen[order[i]].trauma > seen[order[i - 1]].trauma, 'shake grows with the tier');
+    assert.ok(seen[order[i]].stop >= seen[order[i - 1]].stop, 'and so does the freeze');
+  }
+  assert.equal(seen.light.stop, 0, 'a light bump never freezes play');
+  assert.ok(seen.finisher.stop <= 0.15);
+  assert.equal(d.run('capped'), 0.15, 'a freeze is capped at 0.15 s');
+  assert.equal(d.run('kept'), 0.15, 'a shorter one does not cut a running freeze short');
+  // the game's hit events go through it
+  const fx = fs.readFileSync(path.resolve(__dirname, '../../src/05b_render_fx_and_feel.js'), 'utf8');
+  for (const ev of ['impact(x, y, z, mag, colorStr) {', 'bossHit(b, x, y, z, isSuper, isFinal) {', 'hurt(amount) {'])
+    assert.match(fx.slice(fx.indexOf(ev), fx.indexOf(ev) + 300), /this\.feedback\(/, ev);
+});
+
+test('a freeze is set only through PhysicsArena.freeze', () => {
+  const files = fs.readdirSync(path.resolve(__dirname, '../../src')).filter((f) => f.endsWith('.js') && !f.startsWith('01b'));
+  const writes = [];
+  for (const f of files) {
+    const text = fs.readFileSync(path.resolve(__dirname, '../../src', f), 'utf8');
+    for (const m of text.matchAll(/[^\n]*hitStopTimer\s*(=|\+=)(?!=)[^\n]*/g)) writes.push(f + ': ' + m[0].trim());
+  }
+  // freeze() itself, and the resets at a stage start and a run boundary
+  assert.deepEqual(writes.filter((w) => !/freeze\(sec\)|hitStopTimer = 0;/.test(w)), [], writes.join('\n'));
+});
+
+test('camera shake is smooth, laid on after the follow, and scaled down by the comfort option', () => {
+  const boot = fs.readFileSync(path.resolve(__dirname, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const shake = boot.slice(boot.indexOf('const traumaPow = PhysicsArena.camTrauma'), boot.indexOf("if (app.camMode === 1) {"));
+  assert.doesNotMatch(shake, /Math\.random/, 'no fresh random jump every frame');
+  assert.match(shake, /\* Comfort\.shake\(\)/);
+  const follow = boot.slice(boot.indexOf('camera.position.x += (tx - camera.position.x)'), boot.indexOf("setTextIfChanged('hudSpeedNum'"));
+  assert.doesNotMatch(follow.split('\n').slice(0, 3).join('\n'), /shakeX|shakeY/, 'the follow does not chase its own shake');
+  assert.match(follow, /app\._camShake = \{/);
+  const d = setup();
+  d.run(`
+    var cam = { rz: 0, rotateZ(a) { this.rz += a; }, rotateX() {}, rotateY() {}, translateZ() {}, fov: 60, updateProjectionMatrix() {} };
+    FeelFX.rollTrauma = 1; FeelFX.time = 0.37; Comfort.reduced = false; FeelFX.applyCamera(cam, 'driving'); var full = Math.abs(cam.rz);
+    cam.rz = 0; Comfort.reduced = true; FeelFX.applyCamera(cam, 'driving'); var less = Math.abs(cam.rz);
+    var u = { uTime:{}, uChroma:{}, uZoomBlur:{}, uFlash:{}, uFlashColor:{value:{copy(){}}}, uDamage:{}, uLetterbox:{}, uDesat:{} };
+    FeelFX.flash = 0.5; try { FeelFX.writeUniforms(u, 0.016); } catch (e) {} var flashLess = u.uFlash.value;
+  `);
+  assert.ok(d.run('full') > 0 && d.run('less') <= d.run('full') * 0.26, 'reduced shake');
+  assert.ok(d.run('flashLess') <= 0.11, 'reduced flash');
+});
+
+test('music dips are held together: a short hit dip never lets the music up under a voice line', () => {
+  const code = fs.readFileSync(path.resolve(__dirname, '../../src/02_wasm_and_audio.js'), 'utf8');
+  const a = code.indexOf('      duckMusic(depth, holdSec) {'), b = code.indexOf('      _makeNoiseBuffers() {');
+  // a gain param that records its schedule and can be read back at any time
+  const param = { ev: [], cancelAndHoldAtTime(t) { this.ev = this.ev.filter((e) => e.t < t); }, setTargetAtTime(v, t) { this.ev.push({ v, t }); },
+    at(t) { let v = 1; for (const e of this.ev) if (e.t <= t + 1e-9) v = e.v; return v; } };
+  const S = vm.runInNewContext(`({ ctx: { currentTime: 0 }, musicDuck: { gain: null }, ${code.slice(a, b)} })`, {});
+  S.musicDuck.gain = param;
+  S.duckMusic(0.55, 3);            // a voice line, 3 s
+  S.ctx.currentTime = 1; S.duckMusic(0.3, 0.2);   // a hit 1 s in, 0.2 s
+  assert.ok(Math.abs(param.at(1.1) - 0.45) < 1e-9, 'the hit does not lift the voice dip');
+  assert.ok(Math.abs(param.at(2) - 0.45) < 1e-9, 'still under the voice after the hit dip ends');
+  assert.equal(param.at(3.1), 1, 'full volume after the voice line');
+  S.ctx.currentTime = 4; S.duckMusic(0.2, 1); S.ctx.currentTime = 4.2; S.duckMusic(0.7, 0.3);
+  assert.ok(Math.abs(param.at(4.3) - 0.3) < 1e-9, 'a deeper short dip goes deeper');
+  assert.ok(Math.abs(param.at(4.6) - 0.8) < 1e-9, 'then back to the longer, lighter dip');
+  S._releaseDucks();
+  assert.equal(param.at(5), 1, 'a run boundary ends every dip');
+});
+
+test('the same sound started many times at once is capped; spread over time it is not', () => {
+  const code = fs.readFileSync(path.resolve(__dirname, '../../src/02b_sfx_bank.js'), 'utf8');
+  const a = code.indexOf('      STACK: 3,'), b = code.indexOf('      play(name, opts) {');
+  const B = vm.runInNewContext(`({ ${code.slice(a, b)} })`, {});
+  const burst = [0, 0.001, 0.002, 0.003, 0.004].map((t) => B._stackOk('hit', t));
+  assert.deepEqual(burst, [true, true, true, false, false]);
+  assert.equal(B._stackOk('other', 0.004), true, 'per sound');
+  const seq = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((t) => B._stackOk('hit', t));
+  assert.ok(seq.every(Boolean), 'a sequence plays in full');
+  assert.match(code, /if \(!this\._stackOk\(name, t\)\) return null;/);
+});
+
 test('the podium silences the race and plays its own music, then the city track comes back', () => {
   const played = [];
   const media = (name) => ({ name, paused: true, ended: false, volume: 0, src: '', listeners: {},
@@ -3311,7 +3786,7 @@ test('the podium silences the race and plays its own music, then the city track 
     pause() { this.paused = true; }, addEventListener(t, f) { this.listeners[t] = f; } });
   const ctx = vm.createContext({ Audio: function () { return media('podium'); }, TourScope: {cancel(){}}, document: {getElementById: () => null} });
   vm.runInContext(`globalThis.S = { bgmMode:'combat', muted:false, bgmOn:true, silenceBgm:false, voicePlayers:{}, _musicFile:(n)=>n,
-    _releaseLegacyDuck(){}, ${section('switchBgmMode(mode) {', '_showCommentarySubtitle(')}
+    _releaseLegacyDuck(){}, _releaseDucks(){}, ${section('switchBgmMode(mode) {', '_showCommentarySubtitle(')}
     ${section('stopRunVoice(all = false) {', '_releaseLegacyDuck() {')} };`, ctx);
   const S = ctx.S; S.audioEl = media('city'); S.endingAudioEl = media('ending'); S.audioEl.paused = false;
   S.playPodiumTheme(true);
@@ -3344,6 +3819,7 @@ test('an animal mount strides through the takedown instead of gliding on still l
     camera:{fov:52, position:node().position, lookAt(){}, updateProjectionMatrix(){}}, document:{getElementById:()=>null},
     SoundStudio:{updateFrame(){}}, FXPool:{update(){}, spawnDriftPuff(){}}, updateBossProjectilesAndFlyingArmor(){},
     renderSpeedStreaksAndPopups(){}, presentFrame(){}, finishHighlightReplayToPoster(){}, Math });
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/02_wasm_and_audio.js'), 'utf8').match(/function followK\([\s\S]*?\n    \}/)[0], ctx);
   vm.runInContext(`${section('const MountGait = {', '// Item box roulette')}
     function frame(rawDt) { ${section("if (app.mode === 'finalTakedownCam') {", "if (app.mode === 'highlightReplay') {")} }`, ctx);
   const seen = new Set();
@@ -3426,16 +3902,19 @@ for(const kind of ['barrage','throw','tailwall','web']) for(const end of ['expir
 }
 
 for(const end of ['expire','cleanup']) {
-  test('escape spike, roar and ice GPU resources: '+end,()=>{
+  // The escape's attack meshes are the leap's landing circle, shadow and beam (the spikes and frost
+  // roar were removed with the 2026-12 rebuild); each is released at landing and at cleanup.
+  test('escape leap circle, shadow and beam GPU resources: '+end,()=>{
     const d=attackResources();
     d.run(`
-      BonusEscape.b=attackBoss; BonusEscape.spikeCd=BonusEscape.roarCd=100;
-      BonusEscape._castSpikes(false); BonusEscape._castRoar();
-      BonusEscape._updateAttacks(2,100,4);
-      watchAttack(BonusEscape.spikes.flatMap(h=>[h.ring,h.ice]).concat(BonusEscape.roars.map(h=>h.mesh)));
-      if('${end}'==='expire') BonusEscape._updateAttacks(4,100,4);
+      BonusEscape.b=attackBoss; attackBoss.life=null; app.heading=0; app.px=0; app.pz=0; app.speed=20;
+      BonusEscape._landingSpot=()=>({x:0,z:60}); BonusEscape._hit=silent;
+      BonusEscape._startLeap();
+      watchAttack([BonusEscape.leap.mark,BonusEscape.leap.shadow,BonusEscape.leap.beam]);
+      if('${end}'==='expire'){BonusEscape._updateLeap(1);BonusEscape._updateLeap(2);}
       else BonusEscape.cleanup();
     `);
+    assert.equal(d.run('BonusEscape.leap'),null);
     assert.equal(d.run('cityWorldGroup.children.length'),0);
     assert.deepEqual([...d.run('unreleasedAttack()')],[]);
   });
@@ -4309,4 +4788,1018 @@ test('Escape and hardware Back leave the mount-pick screen and return cleanly to
     assert.equal(out.active, false, 'MountPick.cancel() releases active state on return to globe');
     assert.equal(out.hidden, true, 'mountPick overlay is hidden');
   }
+});
+
+test('story subtitles name a speaking character but give narration no name tag', () => {
+  const d = setup();
+  const out = d.run(`(() => {
+    HQVoice.manifest = {};
+    const scene = Object.keys(STORY_SCENES).find(k => STORY_SCENES[k].some(p => p.sp === 'narrator') && STORY_SCENES[k].some(p => p.sp === 'echo'));
+    const list = STORY_SCENES[scene], el = document.createElement('div'), byId = document.getElementById;
+    document.getElementById = id => id === 'storyPlayer' ? el : byId(id);
+    const who = el.querySelector('.sp-who');
+    Story.play(scene, () => {});
+    const look = sp => { Story.idx = list.findIndex(p => p.sp === sp); Story._show(); return { text: who.textContent, hidden: !!who.hidden }; };
+    app.lang = 'ko'; const koNarr = look('narrator'), koEcho = look('echo');
+    app.lang = 'en'; const enNarr = look('narrator'), enEcho = look('echo');
+    TourScope.newRun();
+    return { koNarr, koEcho, enNarr, enEcho };
+  })()`);
+  assert.deepEqual({...out.koNarr}, { text: '', hidden: true });
+  assert.deepEqual({...out.enNarr}, { text: '', hidden: true });
+  assert.deepEqual({...out.koEcho}, { text: '에코', hidden: false });
+  assert.deepEqual({...out.enEcho}, { text: 'ECHO', hidden: false });
+});
+
+test('a city water band covers no street: it moves past roads that reach far out, and leaves a mapped far bank dry', () => {
+  const d = setup();
+  const out = d.run(`(() => {
+    const road = (pts) => { const nodes = pts.map(([x, z], id) => ({ id, x, z })), edges = [];
+      for (let i = 1; i < nodes.length; i++) edges.push({ a: i - 1, b: i }); return { nodes, edges }; };
+    const join = (...rs) => { const nodes = [], edges = [];
+      rs.forEach(r => { const o = nodes.length; r.nodes.forEach(n => nodes.push({ ...n, id: n.id + o })); r.edges.forEach(e => edges.push({ a: e.a + o, b: e.b + o })); });
+      return { nodes, edges }; };
+    const clear = (w, sign, shore) => w.edges.every(e => {
+      const za = w.nodes[e.a].z * sign, zb = w.nodes[e.b].z * sign;
+      return Math.max(za, zb) <= shore - 42 || Math.min(za, zb) >= shore + 220 + 22; });
+    const seoul = join(road([[0, -300], [0, 0], [40, 480], [50, 690], [47, 880]]), road([[-200, 580], [220, 584]]));
+    const sf = join(road([[0, 300], [0, 0], [10, -400]]), road([[-80, -1000], [90, -980]]));
+    const far = join(road([[0, 0], [0, 300]]), road([[2000, 700], [2100, 700]]));
+    const gg = join(road([[0, 0], [0, -400]]), road([[0, -400], [0, -1100]]));
+    gg.edges[gg.edges.length - 1].isBridge = true;
+    const s1 = waterShoreDepth(seoul.nodes, seoul.edges, 1, 110);
+    const s2 = waterShoreDepth(sf.nodes, sf.edges, -1, 110);
+    const s3 = waterShoreDepth(far.nodes, far.edges, 1, 110);
+    const s4 = waterShoreDepth(gg.nodes, gg.edges, -1, 110);
+    return { s1, c1: clear(seoul, 1, s1), s2, c2: clear(sf, -1, s2), s3, s4 };
+  })()`);
+  assert.equal(out.c1, true, 'no Seoul street lies under the water');
+  assert.ok(out.s1 >= 880 + 42, 'the band sits past the furthest street on the water side');
+  assert.equal(out.c2, true);
+  assert.equal(out.s2, 442, 'a mapped far bank beyond the band does not push the band out');
+  assert.equal(out.s3, 342, 'a road far off to the side, past the band, is not counted');
+  assert.equal(out.s4, 442, 'a mapped bridge may cross the water');
+});
+
+test('the middle of the screen shows one line at a time, a callout holds it, and stale lines give way', () => {
+  const d = setup(); runClock(d);
+  const out = d.run(`(() => {
+    const seen = [];
+    const step = (s) => { for (let t = 0; t < s; t += 0.05) { advanceResourceClock(50); CenterStage.update(0.05); const c = CenterStage.current(); seen.push(c ? c.text : null); } };
+    CenterStage.reset();
+    CenterStage.line('A'); CenterStage.line('B'); CenterStage.line('A');
+    const queued = CenterStage.lines.length;
+    step(0.5); const first = CenterStage.current().text;
+    step(0.6); const second = CenterStage.current() && CenterStage.current().text;
+    step(1.2); const empty = CenterStage.current();
+    CenterStage.line('C');
+    FirstRun.callout('T', 'sub');
+    const duringCallout = CenterStage.current();
+    CenterStage.line('D');
+    step(2.0); const stillHeld = CenterStage.current();
+    step(1.6); const afterCallout = CenterStage.current();
+    CenterStage.line('E'); CenterStage.line('F'); CenterStage.line('G'); CenterStage.line('H');
+    const capped = CenterStage.lines.map(l => l.text).join('');
+    TourScope.newRun();
+    return { queued, first, second, empty, duringCallout, stillHeld, afterCallout, capped, afterRun: CenterStage.lines.length, hold: CenterStage.hold, maxShown: Math.max(...seen.map(x => x ? 1 : 0)) };
+  })()`);
+  assert.equal(out.queued, 2, 'the same line is not queued twice');
+  assert.equal(out.first, 'A');
+  assert.equal(out.second, 'B', 'the next line shows after the first, not beside it');
+  assert.equal(out.empty, null);
+  assert.equal(out.duringCallout, null, 'a callout clears the middle and holds it');
+  assert.equal(out.stillHeld, null);
+  assert.equal(out.afterCallout, null, 'a line that waited behind a callout for too long is dropped');
+  assert.equal(out.capped, 'EGH', 'at most three lines wait; the oldest waiting one gives way');
+  assert.equal(out.afterRun, 0); assert.equal(out.hold, 0, 'a run boundary clears the middle');
+});
+
+test('the middle has one owner: no other code keeps a list of floating lines', () => {
+  assert.equal(/floatingTexts/.test(script), false);
+  assert.ok(/addFloatingText\(text, color\) \{ CenterStage\.line\(text, color\); \}/.test(script), 'every floating line goes through CenterStage');
+  assert.ok(/CenterStage\.current\(\)/.test(section('// One line in the middle at a time', 'ctx.drawImage(ft._img')));
+});
+
+test('a hit shows one label at the monster: the word with the damage under it, replacing the last label', () => {
+  const d = transientHudFixture();
+  const out = d.run(`(() => {
+    const mk = document.createElement;
+    document.createElement = () => { const e = mk(), kids = []; e.appendChild = c => kids.push(c); e.querySelector = sel => kids.find(k => '.' + k.className === sel) || null; return e; };
+    ComicHit.show(0, 0, 0, 'big', { dmg: 141 });
+    ComicHit.word(0, 0, 0, null, 'combo', 7);
+    const labels = comicNodes.filter(n => n.className.startsWith('comic-hit'));
+    return { firstGone: !!labels[0].removed, secondKept: !labels[1].removed, secondClass: labels[1].className, count: labels.length,
+      firstText: labels[0].textContent, firstDmg: labels[0].querySelector('.comic-dmg').textContent, secondDmg: labels[1].querySelector('.comic-dmg').textContent };
+  })()`);
+  assert.equal(out.count, 2);
+  assert.equal(out.firstGone, true, 'the new hit replaces the label still on screen');
+  assert.equal(out.secondKept, true);
+  assert.equal(out.secondClass, 'comic-hit comic-num', 'a grind tick without a word shows the number alone');
+  assert.equal(out.firstDmg, '-141!!', 'the damage rides in the same label as the word');
+  assert.equal(out.secondDmg, '-7');
+});
+
+test('the item roulette spins briefly, names the item for a second, and explains it only the first time', () => {
+  const d = rouletteFixture();
+  const out = d.run(`(() => {
+    FirstRun._hintSeen = {};
+    const box = ItemRoulette._el(), desc = box.querySelector('.ir-desc'), name = box.querySelector('.ir-name');
+    spin('time');
+    advanceResourceClock(600);
+    const landed = won.length === 1, firstDesc = desc.textContent, firstName = name.textContent;
+    advanceResourceClock(1700);
+    const shownLong = !box.classList.contains('hidden');
+    advanceResourceClock(600);
+    const hiddenAfterFirst = box.classList.contains('hidden');
+    spin('time');
+    advanceResourceClock(600);
+    const secondDesc = desc.textContent;
+    advanceResourceClock(1100);
+    const hiddenAfterSecond = box.classList.contains('hidden');
+    return { landed, firstDesc, firstName, shownLong, hiddenAfterFirst, secondDesc, hiddenAfterSecond };
+  })()`);
+  assert.equal(out.landed, true, 'the item applies within 0.6 s');
+  assert.ok(out.firstDesc.length > 0, 'the first time, the line says what the item does');
+  assert.ok(/\+/.test(out.firstName), 'the time bonus names the seconds added');
+  assert.equal(out.shownLong, true); assert.equal(out.hiddenAfterFirst, true);
+  assert.equal(out.secondDesc, '', 'later wins only name the item');
+  assert.equal(out.hiddenAfterSecond, true, 'a later win is shown for about a second');
+});
+
+test('text over the running game takes its size from the in-play scale, sized by the short side of the screen', () => {
+  const css = html.split('<script>')[0];
+  const tokens = ['hero', 'title', 'word', 'line', 'small'].map(k => (css.match(new RegExp('--play-' + k + ':\\s*([^;]+);')) || [])[1]);
+  tokens.forEach((t, i) => assert.ok(t && /^clamp\([^,]+,\s*[\d.]+vmin,/.test(t), 'token ' + i + ' is clamped and sized in vmin: ' + t));
+  const inPlay = ['#tensionBigDigits', '.countdown-digit', '#timeUpOverlay .tu-word', '#timeUpOverlay .tu-sub', '#warningOverlay .warn-word',
+    '#warningOverlay .warn-sub', '#tpSideArrow b', '#tpSideArrow span', '#gpTurn .t-arr', '#gpTurn .t-lab', '#celebrateBanner',
+    '#phaseBanner .pb-main', '#phaseBanner .pb-top', '#comboPrompt .cp-num', '#comboPrompt .cp-count', '.comic-hit', '.comic-big',
+    '.comic-crit', '#ringCombo', '#bonusHud .bh-big', '#waterAlert', '#gpStand .gps-num', '#firstRunCallout .frc-title',
+    '#firstRunCallout .frc-sub', '#topGiantRedNum', '#itemRoulette .ir-name', '#itemRoulette .ir-desc'];
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&');
+  for (const sel of inPlay) {
+    const rules = [...css.matchAll(new RegExp('(?:^|\\n)\\s*' + esc(sel) + '\\s*\\{([^}]*)\\}', 'g'))].map(m => m[1]).filter(b => /font-size|font:/.test(b));
+    assert.ok(rules.length >= 1, sel + ' has a font size');
+    for (const body of rules) {
+      const fs = (body.match(/font-size:\s*([^;]+)/) || [])[1];
+      assert.ok(fs && /var\(--play-/.test(fs), sel + ' uses the in-play scale, not ' + fs);
+    }
+  }
+});
+
+// ---- Titan escape (2026-12 rebuild): the leap lands on you unless you get out from under it,
+// a hit costs a share of the ride's own hearts without ending the run, the camera rises behind
+// the car to show the Titan, and a charge rushes along one locked line.
+function escapeFixture(mount) {
+  const d = attackResources();
+  d.run(`
+    Object.assign(app, { mountId: '${mount || 'car'}', phase: 'bonus', px: 0, pz: 0, py: 0, heading: 0, speed: 20, invulnTimer: 0, superDashTimer: 0, hyperWarpTimer: 0, timeLeft: 30, stageMaxSec: 34 });
+    app.maxHearts = MOUNTS[app.mountId].maxHearts; app.hearts = app.maxHearts;
+    FXPool.spawnShockwave = FXPool.addFloatingText = ComicHit.show = silent;
+    PhysicsArena.camTrauma = 0;
+    BonusEscape.b = attackBoss; attackBoss.life = null; attackBoss.x = 0; attackBoss.z = -12;
+    BonusEscape.hitsBy = {}; BonusEscape.hitCd = 0; BonusEscape.press = 1; BonusEscape._first = {};
+    BonusRunner.hits = 0;
+  `);
+  return d;
+}
+const leapTo = (d, sidestep) => d.run(`(() => {
+  BonusEscape._startLeap();
+  const L = BonusEscape.leap;
+  for (let i = 0; i < 400 && BonusEscape.leap; i++) {
+    // drive on at 20 a second; sidestep (if asked) once the circle has locked
+    app.pz += 20 * 0.01;
+    if (${sidestep} && BonusEscape.leap && BonusEscape.leap.locked) app.px = Math.min(app.px + 0.4, 14);
+    BonusEscape._updateLeap(0.01);
+  }
+  return { hits: BonusRunner.hits, hearts: app.hearts, by: JSON.stringify(BonusEscape.hitsBy), landed: !BonusEscape.leap, land: [attackBoss.x, attackBoss.z].map(Math.round) };
+})()`);
+
+test('the escape leap lands where you were going: under the circle it hits, out from under it you are clear', () => {
+  const stay = leapTo(escapeFixture(), false);
+  assert.equal(stay.landed, true);
+  assert.equal(stay.hits, 1, 'holding your line, the Titan comes down on you');
+  assert.equal(stay.by, '{"leap":1}');
+  const dodge = leapTo(escapeFixture(), true);
+  assert.equal(dodge.hits, 0, 'steering out after the circle locks gets you clear');
+});
+
+test('an escape hit costs a share of the ride\'s own hearts and does not end the run', () => {
+  for (const [mount, hearts, n] of [['car', 4, 4], ['hippo', 5, 4], ['bike', 3, 3]]) {
+    const d = escapeFixture(mount);
+    const out = d.run(`(() => { BonusEscape._hit(1, 'body'); return { hearts: app.hearts, mode: app.mode, hits: BonusRunner.hits }; })()`);
+    assert.equal(out.hearts, hearts - hearts / n, mount + ': one hit of ' + n);
+    assert.equal(out.mode, 'driving', mount + ': a hit is not the end');
+    assert.equal(out.hits, 1);
+  }
+});
+
+test('the escape camera rises behind the car for the stage and looks up the road during a leap', () => {
+  const d = escapeFixture();
+  const out = d.run(`(() => {
+    const off = BonusEscape.camView();
+    BonusRunner.active = BonusEscape;
+    const on = BonusEscape.camView(), tilt0 = BonusEscape.camTilt();
+    BonusEscape._startLeap(); const tilt1 = BonusEscape.camTilt();
+    BonusEscape.cleanup(); const after = BonusEscape.camView();
+    BonusRunner.active = null;
+    return { off, on, tilt0, tilt1, after };
+  })()`);
+  assert.deepEqual({ ...out }, { off: 0, on: 1, tilt0: 0, tilt1: 1, after: 0 });
+  assert.ok(/escView \* BonusEscape\.CAM\.back/.test(script) && /escView \* BonusEscape\.CAM\.up/.test(script), 'the chase camera reads the escape view');
+});
+
+test('an escape charge rushes along the line it locked, so stepping aside works', () => {
+  const d = escapeFixture();
+  const out = d.run(`(() => {
+    BonusEscape._startCharge();
+    const P = BonusEscape.P.charge;
+    BonusEscape._updateCharge(P.warn + 0.01);
+    const yaw = BonusEscape.charge.yaw;
+    app.px = 12;   // you swerve: it does not follow
+    return { locked: yaw != null, yaw, still: BonusEscape.charge.yaw === yaw };
+  })()`);
+  assert.equal(out.locked, true);
+  assert.equal(out.still, true);
+  assert.ok(/if \(charging && this\.charge && this\.charge\.yaw != null\) \{ b\.yaw = this\.charge\.yaw/.test(script), 'the chase step holds the charge line');
+});
+
+// A modal mission card owns confirmation keys; the gameplay input gate must
+// not let those presses through, and input held before the card must be
+// released rather than carried into the countdown.
+for (const source of ['keyboard', 'touch', 'mixed']) {
+  test('mission card releases held driving input: ' + source, () => {
+    const d = briefCountdown();
+    d.run('app.phase="cruise"; PhysicsArena.handleSpaceDown=silent; PhysicsArena.activateDashSurge=()=>{app.dashes=(app.dashes||0)+1}');
+    if (source !== 'touch') {
+      d.run('DrivingInput.keyDown("ArrowUp"); DrivingInput.keyDown("ArrowLeft"); DrivingInput.keyDown("Space")');
+    }
+    if (source !== 'keyboard') {
+      d.run('DrivingInput.gasDown(11); DrivingInput.steerSet(12,"right",true)');
+      d.jump('down',13);
+    }
+    d.run('PhysicsArena.secondPressArmed=true; ChaseBrief.arm(); StageFlow.beginCountdown()');
+    assert.ok(d.run('ChaseBrief.open'));
+    assert.equal(d.run('DrivingInput.held.size+DrivingInput.gas.size+DrivingInput.pointers.size+DrivingInput.jump.size'),0);
+    assert.equal(d.run('Object.values(app.keys).some(Boolean)||Object.values(app.touch).some(Boolean)'),false);
+    assert.equal(d.run('PhysicsArena.secondPressArmed'),false);
+    d.run('ChaseBrief.go()');
+    d.window.fire('keyup',{code:'Space'});
+    d.jump('up',13);
+    assert.equal(d.app.dashes||0,0);
+    assert.equal(d.run('DrivingInput.keyDown("ArrowUp")'),true,'ordinary countdown input works again');
+  });
+}
+for (const [source, press] of [
+  ['keyboard gas','DrivingInput.keyDown("ArrowUp")'],
+  ['keyboard steer','DrivingInput.keyDown("ArrowLeft")'],
+  ['touch gas','DrivingInput.gasDown(5)'],
+  ['touch steer','DrivingInput.steerSet(6,"right",true)'],
+  ['touch action','DrivingInput.actionDown(7)']
+]) {
+  test('mission card rejects newly pressed ' + source, () => {
+    const d = briefCountdown();
+    d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); PhysicsArena.handleSpaceDown=silent');
+    assert.equal(d.run(press),false);
+    assert.equal(d.run('Object.values(app.keys).some(Boolean)||Object.values(app.touch).some(Boolean)'),false);
+  });
+}
+test('Space accepts the mission card without jumping or arming a dash', () => {
+  const d = briefCountdown();
+  d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); PhysicsArena.handleSpaceDown=()=>{app.actionPresses=(app.actionPresses||0)+1}; PhysicsArena.handleSpaceUp=()=>{app.actionReleases=(app.actionReleases||0)+1}');
+  d.window.fire('keydown',{code:'Space',key:' '});
+  d.window.fire('keyup',{code:'Space',key:' '});
+  assert.equal(d.run('ChaseBrief.open'),false);
+  assert.equal(d.app.actionPresses||0,0);
+  assert.equal(d.app.actionReleases||0,0);
+  d.run('count(3)');
+  assert.equal(d.app.started,1,'one countdown');
+  d.window.fire('keydown',{code:'Space',key:' '});
+  assert.equal(d.app.actionPresses,1,'a fresh Space press works normally');
+});
+test('a queued mission-card confirmation cannot consume the card during pause', () => {
+  const d=briefCountdown();
+  d.run('ChaseBrief.arm(); StageFlow.beginCountdown(); app.paused=true; Gate.onInput(()=>ChaseBrief.go())()');
+  assert.equal(d.run('ChaseBrief.open'),true);
+  assert.equal(d.run('ChaseBrief.due()'),true);
+  d.run('app.paused=false; Gate.onInput(()=>ChaseBrief.go())(); count(3)');
+  assert.equal(d.app.started,1);
+});
+test('an action which opens the mission card cannot leak into its confirmation', () => {
+  const d = briefCountdown();
+  d.run('ChaseBrief.arm(); PhysicsArena.handleSpaceDown=()=>StageFlow.beginCountdown(); PhysicsArena.handleSpaceUp=()=>{app.actionReleases=(app.actionReleases||0)+1}; DrivingInput.keyDown("Space")');
+  assert.equal(d.run('ChaseBrief.open'),true);
+  d.run('ChaseBrief.go(); DrivingInput.keyUp("Space")');
+  assert.equal(d.app.actionReleases||0,0);
+  assert.equal(d.run('app.keys.space'),false);
+});
+
+
+for (const [sign, side] of [[1, 'south'], [-1, 'north']]) {
+  for (const [label, points, width, bridge, expected] of [
+    ['a street crossing both edges', [[-1500, 440], [1500, 440]], 8.8, false, 482],
+    ['a street crossing both edges in reverse', [[1500, 440], [-1500, 440]], 8.8, false, 482],
+    ['a wide street overlapping the side', [[1305, 440], [1305, 470]], 14.5, false, 512],
+    ['a wide street clear of the side', [[1320, 440], [1320, 470]], 14.5, false, 332],
+    ['a bridge crossing both edges', [[-1500, 440], [1500, 440]], 8.8, true, 332],
+    ['a distant far bank', [[-1500, 780], [1500, 780]], 8.8, false, 332]
+  ]) {
+    test('water band respects road footprint: ' + side + ' ' + label, () => {
+      const d = setup();
+      const nodes = points.map(([x,z], id) => ({id,x,z:z*sign}));
+      const edges = [{a:0,b:1,halfW:width,isBridge:bridge}];
+      assert.equal(d.run('waterShoreDepth(' + JSON.stringify(nodes) + ',' + JSON.stringify(edges) + ',' + sign + ',110)'), expected);
+    });
+  }
+}
+
+for (const held of [false,true]) {
+  test('center queue evicts oldest waiting line whether a callout owns it ('+held+')', () => {
+    const d=setup(); runClock(d);
+    const out=d.run(`(() => {
+      CenterStage.reset();
+      if (${held}) FirstRun.callout('title','subtitle');
+      for (const text of ['A','B','C','D']) CenterStage.line(text);
+      return CenterStage.lines.map(l=>l.text).join('');
+    })()`);
+    assert.equal(out,held?'BCD':'ACD');
+  });
+}
+for (const [label, frameDt] of [['paused',0],['slow motion',.01],['normal',.05]]) {
+  test('center callout releases at the end of its CSS animation ('+label+')', () => {
+    const d=setup(); runClock(d);
+    d.run("FirstRun.callout('title','subtitle'); CenterStage.line('old')");
+    for (let i=0;i<60;i++) d.run('advanceResourceClock(50); CenterStage.update('+frameDt+')');
+    d.run("CenterStage.line('fresh'); advanceResourceClock(390); CenterStage.update("+frameDt+")");
+    assert.equal(d.run('CenterStage.current()'),null,'the callout is still visible');
+    d.run('advanceResourceClock(20); CenterStage.update('+frameDt+')');
+    assert.equal(d.run('CenterStage.hold'),0);
+    assert.equal(d.run('CenterStage.current().text'),'fresh','stale waiting lines never reappear');
+  });
+}
+test('a replacement center callout owns its full animation and a run reset releases it', () => {
+  const d=setup(); runClock(d);
+  d.run("FirstRun.callout('one',''); advanceResourceClock(3000); FirstRun.callout('two',''); advanceResourceClock(500); CenterStage.line('next')");
+  assert.equal(d.run('CenterStage.current()'),null);
+  d.run("advanceResourceClock(2890); CenterStage.line('fresh'); advanceResourceClock(20); CenterStage.update(.02)");
+  assert.equal(d.run('CenterStage.hold'),0);
+  assert.equal(d.run('CenterStage.current().text'),'fresh');
+  d.run("FirstRun.callout('three',''); TourScope.newRun(); CenterStage.line('new run')");
+  assert.equal(d.run('CenterStage.current().text'),'new run');
+});
+
+// The radio line includes a short noise burst and a tone at both ends. Web
+// Audio schedules the closing pair in advance, even if the speech is stopped.
+// They have the same scope as speech, including a line whose audio has ended.
+function radioCueFixture() {
+  const d=voiceFixture();
+  d.run(`
+    const envelopes={setValueAtTime:silent,linearRampToValueAtTime:silent,exponentialRampToValueAtTime:silent};
+    const cueNodes=[];
+    SoundStudio.whiteBuf={id:'static'};
+    function audioNode(kind) {
+      return {kind, stops:[], connect(){return this;},
+        start(at){this.at=at; if(this.buffer?.id!=='static'&&kind==='buffer') played.push(this.buffer.id);},
+        stop(at=0){this.stops.push(at);}};
+    }
+    SoundStudio.ctx.createGain=()=>({gain:{...envelopes},connect(){return this;}});
+    SoundStudio.ctx.createBiquadFilter=()=>({frequency:{},Q:{},connect(){return this;}});
+    SoundStudio.ctx.createBufferSource=()=>{const n=audioNode('buffer'); cueNodes.push(n); return n;};
+    SoundStudio.ctx.createOscillator=()=>{const n=audioNode('tone');n.frequency={};cueNodes.push(n);return n;};
+    Object.assign(HQVoice,{ ${section('      _squelch(t, out, amp) {','\n    };')} });
+    const cues=()=>cueNodes.filter(n=>n.kind==='tone'||n.buffer?.id==='static');
+    const cancelled=nodes=>nodes.filter(n=>n.stops.at(-1)===0).length;
+  `);
+  return d;
+}
+for(const boundary of ['newRun','newTour','cloud','takeover','stop','priority']) {
+  for(const progress of ['during speech','after speech']) {
+    test('HQ radio cue ownership: '+boundary+' / '+progress,async()=>{
+      const d=radioCueFixture();
+      d.run('say("one"); resolveVoice(0,"old")'); await voiceSettled();
+      d.run('var oldCues=cues(); var oldSpeech=HQVoice.src');
+      assert.equal(d.run('oldCues.length'),4);
+      // The two starting cues have already ended. The tail remains scheduled.
+      d.run('oldCues.slice(0,2).forEach(n=>{if(n.onended)n.onended()})');
+      if(progress==='after speech') d.run('oldSpeech.onended()');
+      if(boundary==='newRun'||boundary==='newTour') d.run('TourScope.'+boundary+'()');
+      else if(boundary==='cloud') d.run('CloudSave._merge({newGameAt:123})');
+      else if(boundary==='takeover') d.run('TabLock.deactivate()');
+      else if(boundary==='stop') d.run('HQVoice.stop()');
+      else {d.run('say("two");resolveVoice(1,"new")'); await voiceSettled();}
+      assert.equal(d.run('cancelled(oldCues.slice(2))'),2,'both scheduled tail sounds must be cancelled');
+      assert.equal(d.run('cancelled(oldCues.slice(0,2))'),0,'already ended cues are not stopped twice');
+      if(boundary==='priority') {
+        assert.equal(d.run('cancelled(cues().slice(4))'),0,'do not cancel the new line');
+      }
+    });
+  }
+}
+test('tour radio cues cross a run boundary, but not a tour boundary',async()=>{
+  const d=radioCueFixture();
+  d.run('HQVoice.say("one",{prio:2,scope:"tour",cd:0,noSub:true}); resolveVoice(0,"radio")');
+  await voiceSettled();
+  d.run('var radio=cues();TourScope.newRun()');
+  assert.equal(d.run('cancelled(radio)'),0);
+  d.run('TourScope.newTour()');
+  assert.equal(d.run('cancelled(radio)'),4);
+});
+
+// Rule 6 / PhysicsArena.halted: the slow-motion K.O. owns the scene once
+// damage settles the last heart. Controllers and their remaining hazards
+// cannot move the player, start a new attack or write active-play HUD then.
+for (const attack of ['leap','body','charge']) for (const lethal of [true,false]) {
+  test('terminal Titan escape attack boundary: '+attack+' lethal='+lethal,()=>{
+    const d=escapeFixture();
+    d.run(`
+      app.activeCity=BONUS_CITY; app.runTour=currentTourId();
+      BonusRunner.active=BonusEscape; BonusRunner.phase='run';
+      app.hearts=${lethal?0.25:4}; app.damageTaken=0; RunEnd.begin();
+      FirstRun.tryLastStand=()=>false;
+      var hudWrites=0, pressureAfterKO=0;
+      BonusRunner.setHud=()=>{if(RunEnd.over())hudWrites++;};
+      var pressure=BonusEscape._pressure;
+      BonusEscape._pressure=function(...args){if(RunEnd.over())pressureAfterKO++;return pressure.apply(this,args)};
+      BonusEscape.leapCd=BonusEscape.chargeCd=100;
+      BonusEscape.spd=0; BonusEscape.stun=0;
+      attackBoss.x=0; attackBoss.z=-1; attackBoss.yaw=0;
+      if('${attack}'==='leap'){
+        BonusEscape._startLeap();
+        Object.assign(BonusEscape.leap,{phase:'air',t:1.39,dur:1.4,x0:0,z0:-12,x1:0,z1:-1,locked:true});
+      }else if('${attack}'==='charge')BonusEscape.charge={t:1,yaw:0};
+      BonusEscape.update(.02,true);
+    `);
+    assert.equal(d.run('BonusRunner.hits'),1);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.app.mode,lethal?'timeUp':'driving');
+    assert.equal(d.run('hudWrites'),0,'KO must keep the active HUD retired');
+    assert.equal(d.run('pressureAfterKO'),0,'KO stops the chase before pressure updates');
+    if (lethal && attack==='leap') assert.equal(d.app.pz,0,'landing hit may not push the wreck a second time');
+  });
+}
+for (const attack of ['zone','ring','mine']) for (const lethal of [true,false]) {
+  test('terminal final duel hazard boundary: '+attack+' lethal='+lethal,()=>{
+    const d=duelResources();
+    d.run(`
+      Object.assign(app,{activeCity:FINAL_CITY,runTour:currentTourId(),phase:'chase',mode:'driving',px:0,pz:0,py:0,hearts:${lethal?.25:4},maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,damageTaken:0,speed:20});
+      RunEnd.begin(); FirstRun.tryLastStand=()=>false; FinalDuel.form=2; FinalDuel.zones=[]; FinalDuel.rings=[]; FinalDuel.mines=[];
+      FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
+      FinalDuel._tip=ComicHit.show=FinalDuel._shard=silent;
+      let pending, before, after;
+      if('${attack}'==='zone'){
+        FinalDuel._zone(40,40,5,1,false);pending=FinalDuel.zones[0];before=pending.t;
+        FinalDuel._zone(0,0,5,.01,false);
+        FinalDuel._updateZones(.05);after=pending.t;
+      }else if('${attack}'==='ring'){
+        FinalDuel._ringWave({x:40,z:40,spec:{}},1);pending=FinalDuel.rings[0];before=pending.delay;
+        FinalDuel._ringWave({x:0,z:0,spec:{}},0);FinalDuel.rings[1].r=0;
+        FinalDuel._updateRings(.05);after=pending.delay;
+      }else{
+        FinalDuel._mine(40,40);pending=FinalDuel.mines[0];before=pending.t;
+        FinalDuel._mine(0,0);FinalDuel.mines[1].t=1;
+        FinalDuel._updateMines(.05);after=pending.t;
+      }
+    `);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.app.mode,lethal?'timeUp':'driving');
+    assert.equal(d.run('after===before'),lethal,'the remaining hazard must freeze only after a terminal hit');
+  });
+}
+for (const attack of ['lunge','beam','dash','zone-to-ring','mine-to-ring']) for (const lethal of [true,false]) {
+  test('terminal final duel controller boundary: '+attack+' lethal='+lethal,()=>{
+    const d=duelResources();
+    d.run(`
+      Object.assign(app,{activeCity:FINAL_CITY,runTour:currentTourId(),phase:'chase',mode:'driving',px:0,pz:1,py:0,hearts:${lethal?.25:4},maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,damageTaken:0,speed:20});
+      RunEnd.begin(); FirstRun.tryLastStand=()=>false;
+      Object.assign(FinalDuel,{form:2,st:1,state:'cast',vx:0,vz:0,cv:0,cvx:0,cvz:0,lungeHit:false,lungeYaw:0,dashYaw:0,beamYaw:0,beamDir:1,beamHit:false,zones:[],rings:[],mines:[],_carDim:{hd:6,hw:8}});
+      FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
+      FinalDuel._tip=ComicHit.show=FinalDuel._shard=FinalDuel._hideMarkers=FinalDuel._hud=FinalDuel._legTick=silent;
+      FinalDuel._contactR=()=>4;
+      attackBoss.life=null; attackBoss.x=attackBoss.z=attackBoss.yaw=0;
+      FinalDuel._ringWave({x:40,z:40,spec:{}},1);
+      var later=FinalDuel.rings[0], beforeDelay=later.delay;
+      if('${attack}'==='lunge')FinalDuel.state='lunge';
+      if('${attack}'==='beam'){FinalDuel.state='beam';app.pz=20;FinalDuel._beamShow(true);FinalDuel._beamShow(false);}
+      if('${attack}'==='dash'||'${attack}'==='mine-to-ring'){FinalDuel.car=attackBoss.mesh;FinalDuel.state='${attack}'==='dash'?'dash':'recover';}
+      if('${attack}'==='zone-to-ring')FinalDuel._zone(app.px,app.pz,5,.01,false);
+      if('${attack}'==='mine-to-ring'){FinalDuel._mine(app.px,app.pz);FinalDuel.mines[0].t=1;}
+      FinalDuel.update(attackBoss,.02);
+    `);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.app.mode,lethal?'timeUp':'driving');
+    assert.equal(d.run('later.delay===beforeDelay'),lethal,'the controller cannot advance another hazard after loss');
+  });
+}
+
+// Same RunEnd/PhysicsArena.halted invariant applies to ordinary-city attacks.
+function cityAttackBoundary(lethal){
+  const d=attackResources();
+  d.run(`
+    Object.assign(app,{activeCity:GLOBE_CITIES.find(c=>c.id==='seoul-gwanghwamun'),runTour:currentTourId(),phase:'chase',mode:'driving',px:0,pz:0,py:0,hearts:${lethal?.25:4},maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,damageTaken:0,speed:20,timeLeft:30,stageMaxSec:60});
+    RunEnd.begin(); FirstRun.tryLastStand=()=>false; FirstRun.hints=silent;
+    PhysicsArena.addImpactFeedback=silent; MountSkills._apexCue=MountSkills.syncButton=silent;
+    attackBoss.x=attackBoss.z=0; attackBoss.spec=app.activeCity.boss;
+    world.boss=attackBoss; MonsterKit.hazards=[]; MonsterSignature.marks=[]; MonsterSignature.hazards=[];
+  `);
+  return d;
+}
+for(const attack of ['barrage','throw','tailwall'])for(const lethal of [true,false]){
+  test('terminal city signature boundary: '+attack+' lethal='+lethal,()=>{
+    const d=cityAttackBoundary(lethal);
+    d.run(`
+      MonsterSignature.exec(attackBoss,'${attack}',null);
+      let pending, before, after;
+      if('${attack}'==='tailwall'){
+        MonsterSignature.exec(attackBoss,'tailwall',null);
+        pending=MonsterSignature.hazards[0];pending.x=100;pending.z=100;before=pending.life;
+        const k=MonsterSignature.hazards.at(-1);k.x=0;k.z=0;
+      }else{
+        pending=MonsterSignature.marks[0];pending.x=100;pending.z=100;before=pending.t;
+        const k=MonsterSignature.marks.at(-1);k.x=0;k.z=0;k.t=k.delay;
+      }
+      MonsterKit.fireSpecial(attackBoss,'bubble');
+      let bubble=MonsterKit.hazards[0], bubbleBefore=bubble.life;
+      MonsterKit.update(.05);
+      after='${attack}'==='tailwall'?pending.life:pending.t;
+    `);
+    assert.equal(d.run('RunEnd.is("loss")'),lethal);
+    assert.equal(d.run('after===before'),lethal,'remaining signature attack stops after KO');
+    assert.equal(d.run('bubble.life===bubbleBefore'),lethal,'normal special cannot advance after signature KO');
+  });
+}
+for(const lethal of [true,false])test('terminal city volley stops the remaining circles and physics: '+lethal,()=>{
+  const d=cityAttackBoundary(lethal);
+  d.run(`
+    const def=CityEvents.DEFS[app.activeCity.id];
+    CityEvents._start(def);
+    function mkCircle(x,z,t){const ring=new THREE.Mesh(new THREE.RingGeometry(2,3,12),new THREE.MeshBasicMaterial());cityWorldGroup.add(ring);return {x,z,t,ring,r:3,col:0xffffff};}
+    const pending=mkCircle(100,100,1), before=pending.t;
+    CityEvents.state.circles=[pending,mkCircle(0,0,.01)];CityEvents.state.next=100;
+    let conditionUpdates=0, physicsContinuation=0;
+    PlayerCondition.update=()=>conditionUpdates++;
+    presentFrame=silent;
+    function citySkillsBoundary(){
+      const dt=.05, rawDt=dt;
+      ${section('const mount = MOUNTS[app.mountId];\n      MountSkills.update(dt);','const heldDown = app.keys.down')}
+      physicsContinuation++;
+    }
+    citySkillsBoundary();
+  `);
+  assert.equal(d.run('RunEnd.is("loss")'),lethal);
+  assert.equal(d.run('pending.t===before'),lethal);
+  assert.equal(d.run('conditionUpdates'),lethal?0:1);
+  assert.equal(d.run('physicsContinuation'),lethal?0:1);
+});
+for(const lethal of [true,false])test('terminal signature damage cannot continue ordinary boss navigation: '+lethal,()=>{
+  const d=cityAttackBoundary(lethal);
+  d.run(`
+    MonsterSignature.exec(attackBoss,'barrage',null);
+    const hit=MonsterSignature.marks.at(-1);hit.x=hit.z=0;hit.t=hit.delay;
+    let roadReads=0;attackBoss.edgeIdx=0;
+    world.edges=[];Object.defineProperty(world.edges,'0',{get(){roadReads++;return undefined;}});
+    world.bossProjectiles=[];world.flyingArmor=[];
+    updateRunawayBossAI(.05,1);
+  `);
+  assert.equal(d.run('RunEnd.is("loss")'),lethal);
+  assert.equal(d.run('roadReads'),lethal?0:1);
+});
+for(const lethal of [true,false])test('terminal assault charge cannot steer back onto the road: '+lethal,()=>{
+  const d=cityAttackBoundary(lethal);
+  d.run(`
+    MonsterKit.type=()=>MONSTER_TYPES.assault;
+    attackBoss.x=0;attackBoss.z=-2;attackBoss.stunTimer=0;
+    attackBoss.life.charge={phase:'run',ux:0,uz:1,done:0,len:50,hit:false,line:null};
+    let roadReads=0; BossNav.nearestMain=()=>{roadReads++;return null;};
+    FXPool.spawnSkidMark=silent;
+    MonsterKit.updateCharge(attackBoss,.02,2);
+  `);
+  assert.equal(d.run('RunEnd.is("loss")'),lethal);
+  assert.equal(d.run('roadReads'),lethal?0:1);
+  assert.equal(d.run('attackBoss.life.charge'),null);
+});
+
+// Bonus stage resources belong to their attempt, not to the next city build.
+// Exercise actual stage cleanup both on an explicit abort and on the shared
+// lifecycle boundary, before any subsequent city is built.
+for (const end of ['abort','run','tour','swept']) {
+  test('escape walls retire once at '+end+' boundary', () => {
+    const d=escapeFixture();
+    d.run(`
+      world.edges=[{ax:0,az:0,bx:100,bz:0,dx:100,dz:0,lenSq:10000,halfW:8}];
+      BonusRunner.active=BonusEscape; BonusEscape.setup({boss:attackBoss});
+      var walls=BonusEscape.walls, inst=0;
+      walls.addEventListener('dispose',()=>inst++); watchAttack([walls]);
+      if ('${end}'==='swept') {
+        disposeCityObjects(cityWorldGroup); cityWorldGroup.remove(...cityWorldGroup.children);
+        BonusRunner.abort();
+      } else if ('${end}'==='abort') BonusRunner.abort();
+      else if ('${end}'==='run') TourScope.newRun();
+      else TourScope.newTour();
+    `);
+    assert.equal(d.run('BonusRunner.active===null'),true);
+    assert.equal(d.run('walls.parent===null'),true,'the old stage no longer owns visible walls');
+    assert.equal(d.run('inst'),1,'instance buffers disposed exactly once');
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+    d.run('BonusRunner.abort(); TourScope.newRun()');
+    assert.equal(d.run('inst'),1);
+  });
+}
+test('a retry starts with no previous escape wall-impact cooldown', () => {
+  const d=escapeFixture();
+  d.run(`
+    world.edges=[{ax:0,az:0,bx:100,bz:0,dx:100,dz:0,lenSq:10000,halfW:8}];
+    BonusRunner.active=BonusEscape; BonusEscape.setup({boss:attackBoss});
+    app.px=50;app.pz=20;app.speed=20; BonusEscape.afterPhysics(.01);
+  `);
+  assert.equal(d.run('BonusEscape.wallCd'),.5);
+  d.run(`
+    BonusRunner.abort();BonusRunner.active=BonusEscape;BonusEscape.setup({boss:attackBoss});
+    var atStart=BonusEscape.wallCd;
+    app.px=50;app.pz=20;app.speed=20;BonusEscape.afterPhysics(.01);
+  `);
+  assert.equal(d.run('atStart'),0);
+  assert.equal(d.run('app.speed'),13,'the first wall hit of the new attempt is not suppressed');
+});
+
+for (const boundary of ['run','tour']) for(const stage of ['ring','grandprix']) {
+  test('bonus '+stage+' resources leave on a '+boundary+' boundary without a rebuild',()=>{
+    const d=attackResources();
+    d.run(`
+      if ('${stage}'==='ring'){
+        OpeningActionGuide.pads=[]; BonusRunner.setHud=silent;
+        RingRush._goldMatcap=function(){return this._mc||(this._mc=new THREE.Texture())};
+        RingRush._glintTex=function(){return this._gt||(this._gt=new THREE.Texture())};
+        world.edges=[{len:90,name:'Road',dx:90,dz:0,ax:0,az:0,nx:0,nz:1,halfW:8}];
+        RingRush.setup();BonusRunner.active=RingRush;
+        watchAttack(RingRush.rings.map(r=>r.mesh),[RingRush._mc,RingRush._gt]);
+      }else{
+        var prevCreate=document.createElement;
+        document.createElement=name=>name==='canvas'?{getContext:()=>({fillText:silent,fillRect:silent})}:prevCreate(name);
+        GrandPrix._prep();GrandPrix.decor=GrandPrix._buildDecor();cityWorldGroup.add(GrandPrix.decor);
+        watchAttack([GrandPrix.decor]);BonusRunner.active=GrandPrix;
+      }
+      BonusRunner.phase='count';StageFlow.showCountdown(); BonusRunner._hud(true);
+      if('${boundary}'==='run')TourScope.newRun();else TourScope.newTour();
+    `);
+    assert.equal(d.run('BonusRunner.active===null'),true);
+    assert.equal(d.run('cityWorldGroup.children.length'),0);
+    assert.deepEqual([...d.run('unreleasedAttack()')],[]);
+    assert.equal(d.get('countdownOverlay').classList.contains('hidden'),true);
+    assert.equal(d.get('bonusHud').classList.contains('hidden'),true);
+  });
+}
+
+for (const end of ['abort','run','tour','complete']) test('grand prix flyby completion is not credited by '+end,()=>{
+  const d=grandPrixIntro();
+  if(end==='abort')d.run('BonusRunner.abort()');
+  else if(end==='run')d.run('TourScope.newRun()');
+  else if(end==='tour')d.run('TourScope.newTour()');
+  else d.run('GrandPrix._endFlyby()');
+  assert.equal(d.run('GrandPrix._fly===null'),true);
+  assert.equal(d.run("Story.seen('grandprix')"),end==='complete');
+  assert.equal(d.app.banners,end==='complete'?1:0);
+  assert.equal(d.get('gpFly').className,'');
+  assert.equal(d.run("document.body.classList.contains('gp-flyby')"),false);
+});
+
+// Phase-owned warning sounds must follow their phase even when the next phase
+// shares a run. Exercise the real SfxBank scheduler and synthesized beam warning.
+function phaseAudioFixture() {
+  const d=setup();
+  d.run(`
+    var phaseSources=[];
+    const phaseParam=()=>({value:0,setValueAtTime:silent,linearRampToValueAtTime:silent,
+      exponentialRampToValueAtTime:silent,cancelScheduledValues:silent,setTargetAtTime:silent});
+    const phaseNode=()=>({gain:phaseParam(),frequency:phaseParam(),detune:phaseParam(),Q:phaseParam(),
+      playbackRate:phaseParam(),pan:phaseParam(),context:SfxBank.ctx,connect(o){return o;}});
+    function phaseSource(kind) {
+      const s=Object.assign(phaseNode(),{kind,stops:[],start(t){this.at=t;},stop(t){this.stops.push(t??SfxBank.ctx.currentTime);}});
+      phaseSources.push(s); return s;
+    }
+    SfxBank.ctx={currentTime:10,sampleRate:8,createBuffer:()=>({getChannelData:()=>new Float32Array(16)}),
+      createBufferSource:()=>phaseSource('sample'),createOscillator:()=>phaseSource('osc'),
+      createGain:phaseNode,createBiquadFilter:phaseNode,createStereoPanner:phaseNode};
+    SfxBank.out=phaseNode(); SfxBank.buffers={test:{},lowboom_0:{},glass_heavy_0:{},glass_heavy_1:{},glass_heavy_2:{}};
+    Object.assign(SoundStudio,{ready:true,muted:false,sfxOn:true,ctx:SfxBank.ctx,sfxGain:phaseNode()});
+    var continuation=0;
+    const futureSample=s=>s.kind==='sample' && s.at>SfxBank.ctx.currentTime;
+  `);
+  return d;
+}
+
+for (const controller of ['FreezeCine','ThawCine']) for (const end of ['finish','cancel']) {
+  test('cinematic scheduled sounds stop with '+controller+' '+end+' without stopping other work',()=>{
+    const d=phaseAudioFixture();
+    d.run(`
+      var cine=${controller}; cine.active=true; cine.done=()=>continuation++;
+      cine._sound();
+      var pending=phaseSources.filter(futureSample);
+      var other=SfxBank.play('test',{delay:9});
+      SfxBank.ctx.currentTime=10.1;
+      cine.${end}();
+      cine.${end}();
+    `);
+    assert.ok(d.run('pending.length>0'));
+    assert.equal(d.run('pending.every(s=>s.stops.length===1 && s.stops[0]<=SfxBank.ctx.currentTime)'),true);
+    assert.equal(d.run('other.stops.length'),0,'unrelated scheduled audio keeps its lifetime');
+    assert.equal(d.run('continuation'),end==='finish'?1:0);
+    d.run('TourScope.newRun()');
+    assert.equal(d.run('other.stops.length'),1);
+    assert.equal(d.run('pending.every(s=>s.stops.length===1)'),true,'the later run boundary cannot release the same source twice');
+  });
+}
+for(const [label,action] of [
+  ['interrupted attack','FinalDuel._cancelAttack()'],
+  ['hazards cleared','FinalDuel._clearHazards()'],
+  ['cleanup','FinalDuel.cleanup()'],
+  ['retry/new run','TourScope.newRun()'],
+  ['new tour','TourScope.newTour()'],
+  ['replacement warning','FinalDuel._chargeUp(FinalDuel.BEAM.warn)']
+]) test('beam warning belongs to the active attack: '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`
+    FinalDuel._chargeUp(FinalDuel.BEAM.warn);
+    var warning=phaseSources.filter(s=>s.kind==='osc');
+    var other=SfxBank.play('test',{delay:9});
+    SfxBank.ctx.currentTime=10.2;
+    ${action};
+  `);
+  assert.equal(d.run('warning.length'),2);
+  assert.equal(d.run('warning.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true,
+    'the canceled warning must not whine after its attack has gone');
+  const global=label==='retry/new run'||label==='new tour';
+  assert.equal(d.run('other.stops.length'),global?1:0);
+  if(label==='replacement warning') {
+    assert.equal(d.run('phaseSources.filter(s=>s.kind==="osc"&&!warning.includes(s)).length'),2);
+    assert.equal(d.run('phaseSources.filter(s=>s.kind==="osc"&&!warning.includes(s)).every(s=>s.stops.length===1)'),true);
+  }
+  d.run('FinalDuel._cancelAttack(); TourScope.newRun()');
+  assert.equal(d.run('warning.every(s=>s.stops.length===2)'),true);
+});
+
+test('a naturally ended beam warning is not stopped again by run cleanup',()=>{
+  const d=phaseAudioFixture();
+  d.run(`FinalDuel._chargeUp(FinalDuel.BEAM.warn); var warning=phaseSources.slice();
+    warning.forEach(s=>s.onended?.()); SfxBank.ctx.currentTime=12; TourScope.newRun();`);
+  assert.equal(d.run('warning.every(s=>s.stops.length===1)'),true);
+});
+
+// Optional recorded takedowns must not keep the ending on a black loading
+// card. Use the same deterministic clock as the run-owned timer tests.
+async function endingMicrotasks() { for(let i=0;i<30;i++) await Promise.resolve(); }
+function pendingClipEnding() {
+  const d=endingFlowFixture(); runClock(d);
+  d.run(`
+    app.builds=0;
+    WinClips.get=()=>new Promise((resolve,reject)=>{app.clipRead=resolve;app.clipReadError=reject;});
+    buildCityOpenWorld=(city,allowed)=>{app.builds++;app.buildAllowed=allowed;return new Promise(()=>{});};
+    FinalDuel.cleanup=CityEvents.reset=StageFlow.abort=BonusRunner.abort=syncLiveCityWeatherAndTime=pickMount=silent;
+    EndingTour.play(resumeEnding);
+    advanceResourceClock(700);
+  `);
+  return d;
+}
+for (const outcome of ['blocked lookup','successful lookup','late rejection','run boundary','tour boundary','skip/restart']) {
+  test('ending clip lookup deadline and scope: '+outcome,async()=>{
+    const d=pendingClipEnding(); await endingMicrotasks();
+    assert.equal(typeof d.app.clipRead,'function');
+    assert.equal(d.app.builds,0);
+    const old=d.app.clipRead;
+    if(outcome==='successful lookup') {
+      old({blob:{size:50000}}); await endingMicrotasks();
+      assert.equal(d.app.builds,1);
+      assert.equal(d.run('EndingTour.clip.blob.size'),50000);
+      d.run('advanceResourceClock(4000)');
+      assert.equal(d.app.builds,1);
+      return;
+    }
+    if(outcome==='run boundary'||outcome==='tour boundary'||outcome==='skip/restart') {
+      if(outcome==='skip/restart')d.run('EndingTour.finish(); EndingTour.play(resumeEnding)');
+      else d.run('TourScope.'+(outcome==='run boundary'?'newRun':'newTour')+'()');
+      old({blob:{size:50000}}); await endingMicrotasks();
+      assert.equal(d.app.builds,0);
+      return;
+    }
+    d.run('advanceResourceClock(2999)'); await endingMicrotasks(); assert.equal(d.app.builds,0);
+    d.run('advanceResourceClock(1)'); await endingMicrotasks();
+    assert.equal(d.app.builds,1,'without a clip, the city drive must still start');
+    assert.equal(d.run('EndingTour.clip'),null);
+    if(outcome==='late rejection')d.app.clipReadError(Error('late indexedDB error'));
+    else old({blob:{size:50000}});
+    await endingMicrotasks();
+    assert.equal(d.app.builds,1);
+    assert.equal(d.run('EndingTour.clip'),null,'late media cannot replace the current shot');
+  });
+}
+
+for(const failure of ['synchronous play error','ended before playing','asynchronous play rejection']) {
+  test('ending clip fallback releases media on '+failure,async()=>{
+    const d=endingFlowFixture(); runClock(d);
+    d.run(`
+      var revoked=0;
+      globalThis.URL={createObjectURL:()=> 'blob:failed',revokeObjectURL:()=>revoked++};
+      EndingTour.active=true; EndingTour.i=0; EndingTour.phase='shot';
+      var el=EndingTour._el(), video=el.querySelector('video');
+      video.pause=silent; video.removeAttribute=()=>{video.src='';}; video.load=silent;
+      video.play=()=>${failure==='synchronous play error'?'(()=>{throw new Error("play unavailable")})()':failure==='asynchronous play rejection'?'Promise.reject(new Error("play refused"))':'Promise.resolve()'};
+      EndingTour.clip={blob:{}};
+      var finished=false, failureError=null;
+      EndingTour._endShot().then(()=>finished=true,e=>{failureError=e;finished=true;});
+      if('${failure}'==='ended before playing')video.onended();
+    `);
+    await endingMicrotasks();
+    assert.equal(d.run('finished && !failureError'),true,'the optional clip must settle the wait');
+    assert.equal(d.run('EndingTour.phase'),'out');
+    assert.equal(d.run('revoked'),1);
+    assert.equal(d.run('video.src'),'');
+    assert.equal(d.run('EndingTour._cancelClip'),null);
+  });
+}
+
+for(const result of ['data','fallback','timeout error','run boundary','tour boundary','condition ended']) {
+  test('TourScope deadline releases its waiter and timer exactly once: '+result,async()=>{
+    const d=setup(); runClock(d);
+    d.run(`
+      var deadlineResult='pending', releaseCount=0, wanted=true;
+      var source=new Promise((resolve,reject)=>{app.readDone=resolve;app.readFail=reject;});
+      var task=TourScope.task('run',()=>wanted);
+      task.until(source,()=>releaseCount++,${result==='timeout error'?'{ms:30}':'{ms:30,fallback:null}'})
+        .then(v=>deadlineResult=v,e=>deadlineResult=TourScope.ended(e)?'ended':e.message);
+    `);
+    if(result==='data')d.app.readDone('data');
+    else if(result==='run boundary')d.run('TourScope.newRun()');
+    else if(result==='tour boundary')d.run('TourScope.newTour()');
+    else {
+      if(result==='condition ended')d.run('wanted=false');
+      d.run('advanceResourceClock(30)');
+    }
+    await endingMicrotasks();
+    const expected={data:'data',fallback:null,'timeout error':'slow','run boundary':'ended','tour boundary':'ended','condition ended':'ended'}[result];
+    assert.equal(d.run('deadlineResult'),expected);
+    assert.equal(d.run('releaseCount'),1);
+    assert.equal(d.run('TourScope._awaits.size'),0);
+    // The backup deadline must be canceled on success or cancellation, and
+    // a stale I/O result/rejection must not reopen its settled waiter.
+    assert.equal(d.run('[...timers.values()].filter(t=>t.at===1030).length'),0);
+    d.app.readFail(Error('late failure')); d.run('advanceResourceClock(100)');
+    await endingMicrotasks();
+    assert.equal(d.run('deadlineResult'),expected);
+    assert.equal(d.run('releaseCount'),1);
+  });
+}
+
+// Core progress maps are persisted independently. The same typed merge rules
+// must apply to the boot snapshot and later local/cloud reconciliation.
+for (const [label, brokenKey, raw] of [
+  ['bad PB JSON', 'globerun_boss_records_v7', '{'],
+  ['bad clears JSON', 'globerun_cleared_v7', '{'],
+  ['bad stars JSON', 'globerun_stars_v1', '{'],
+  ['scalar PB map', 'globerun_boss_records_v7', '"old"'],
+  ['array clears map', 'globerun_cleared_v7', '[true]'],
+  ['array stars map', 'globerun_stars_v1', '[3]'],
+]) {
+  test('core progress boot recovers independent fields: '+label, () => {
+    const local = new Map([
+      ['globerun_boss_records_v7', '{"seoul__car":30}'],
+      ['globerun_cleared_v7', '{"seoul":true}'],
+      ['globerun_stars_v1', '{"seoul":3}'],
+      ['globerun_locked_next_v8','tokyo'], ['globerun_lang_v6','en']
+    ]);
+    local.set(brokenKey, raw);
+    const d = setup(local);
+    assert.deepEqual({...d.app.records}, brokenKey.includes('records') ? {} : {seoul__car:30});
+    assert.deepEqual({...d.app.clearedRegions}, brokenKey.includes('cleared') ? {} : {seoul:true});
+    assert.deepEqual({...d.app.cityStars}, brokenKey.includes('stars') ? {} : {seoul:3});
+    assert.equal(d.app.lockedNextCityId,'tokyo');
+    assert.equal(d.app.lang,'en');
+    // A subsequent real save must persist a new win, even after a damaged map.
+    d.run("app.records.tokyo__car=25; app.clearedRegions.tokyo=true; app.cityStars.tokyo=2; savePbRecords()");
+    const again = setup(local);
+    assert.equal(again.app.records.tokyo__car,25);
+    assert.equal(again.app.clearedRegions.tokyo,true);
+    assert.equal(again.app.cityStars.tokyo,2);
+  });
+}
+
+test('core progress boot does not admit invalid entries, and retains healthy siblings', () => {
+  const local = new Map([
+    ['globerun_boss_records_v7','{"seoul__car":30,"tokyo__car":true,"bad__car":[2],"paris__car":-20,"constructor":1}'],
+    ['globerun_cleared_v7','{"seoul":true,"tokyo":"false","paris":false,"__proto__":true}'],
+    ['globerun_stars_v1','{"seoul":3,"tokyo":"2","paris":999,"rome":1.5,"bad":-2,"carry-tour":42,"gift-first":2,"constructor":2}']
+  ]);
+  const d = setup(local);
+  assert.deepEqual({...d.app.records},{seoul__car:30});
+  assert.deepEqual({...d.app.clearedRegions},{seoul:true});
+  assert.deepEqual({...d.app.cityStars},{seoul:3,'carry-tour':42,'gift-first':2});
+  assert.equal(d.run('Parts.earned()'),47);
+});
+
+test('core progress retains valid legacy keys and zero scores across boot/reload', () => {
+  const local = new Map([
+    ['globerun_boss_records_v7','{"seoul__car":30.25,"seoul__bike__hard":19.5}'],
+    ['globerun_cleared_v7','{"seoul":true}'],
+    ['globerun_stars_v1','{"seoul":3,"rings":0,"carry-tour":42,"gift-first":2}']
+  ]);
+  const d=setup(local); d.run('savePbRecords()');
+  const fresh=setup(local);
+  assert.deepEqual({...fresh.app.records},{seoul__car:30.25,seoul__bike__hard:19.5});
+  assert.deepEqual({...fresh.app.cityStars},{seoul:3,rings:0,'carry-tour':42,'gift-first':2});
+});
+
+test('grand prix start lights: one lamp per count beat, all green on GO', () => {
+  const gp = fs.readFileSync(path.resolve(__dirname, '../../src/05o_grand_prix.js'), 'utf8');
+  const build = gp.slice(gp.indexOf('this.lights = [];'), gp.indexOf('g.add(gantry);'));
+  const n = Number((build.match(/for \(let i = 0; i < (\d+); i\+\+\)/) || [])[1]);
+  assert.equal(n, 3, 'three lamps for 3, 2, 1');
+  const expr = (gp.match(/const lit = (BonusRunner\.phase === 'count' \? [^;]+);/) || [])[1];
+  assert.ok(expr, 'lit expression');
+  const f = new Function('BonusRunner', 'return ' + expr.replace(/this\.lights\.length/g, String(n)));
+  assert.deepEqual([-1, 0, 1, 2].map((s) => f({ phase: 'count', countStep: s })), [0, 1, 2, 3], 'beat 3 lights one, beat 1 lights all three');
+  assert.equal(f({ phase: 'intro', countStep: 2 }), 0);
+});
+
+// Run-owned warnings must not survive the warning/chase phase. SfxBank's
+// existing owner-aware scheduler is the central release mechanism, including
+// synthesized audio (which is independent of TourScope's JS timers).
+for (const [label, action] of [
+  ['early rampage','StageFlow.startRampage()'],
+  ['aborted flow','StageFlow.abort()'],
+  ['new run','TourScope.newRun()'],
+  ['new tour','TourScope.newTour()'],
+  ['replacement','StageFlow._siren()']
+]) test('city siren follows its warning phase: '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`
+    StageFlow.boss=null; StageFlow.placed=true;
+    enterBossIntroCutscene=silent;
+    StageFlow._siren();
+    var siren=phaseSources[0], other=SfxBank.play('test',{delay:9});
+    SfxBank.ctx.currentTime=10.2;
+    ${action};
+  `);
+  assert.equal(d.run('siren.stops.length'),2);
+  assert.equal(d.run('siren.stops[1]<=SfxBank.ctx.currentTime'),true);
+  const global=label==='new run'||label==='new tour';
+  assert.equal(d.run('other.stops.length'),global?1:0);
+  if(label==='replacement') assert.equal(d.run('phaseSources.at(-1).stops.length'),1);
+  d.run('StageFlow.abort(); TourScope.newRun()');
+  assert.equal(d.run('siren.stops.length'),2);
+});
+
+test('naturally completed city siren is retired without a second stop',()=>{
+  const d=phaseAudioFixture();
+  d.run('StageFlow._siren(); var siren=phaseSources[0]; siren.onended?.(); StageFlow.abort(); TourScope.newRun()');
+  assert.equal(d.run('siren.stops.length'),1);
+});
+
+for(const [label, change] of [
+  ['pause','app.paused=true'],
+  ['result','app.mode="stageClear"'],
+  ['retry','app.mode="diving"'],
+  ['globe','app.mode="globe"'],
+  ['city drive','app.cityDrive=true; app.phase="cruise"'],
+  ['countdown','app.phase="countdown"']
+]) test('chase heartbeat does not play or schedule new beats during '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`
+    app.mode='driving'; app.phase='chase'; app.paused=false; app.timeLeft=2;
+    TensionFX.level=1; TensionFX.beatClock=.99;
+    TensionFX.update(.016);
+    var beat=phaseSources.slice();
+    SfxBank.ctx.currentTime=10.05;
+    var other=SfxBank.play('test',{delay:9});
+    TensionFX.beatClock=.99;
+    ${change};
+    TensionFX.update(.016);
+  `);
+  assert.equal(d.run('beat.length'),2,'active chase still generates both pulses');
+  assert.equal(d.run('beat.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true);
+  assert.equal(d.run('phaseSources.length'),3,'no new heartbeat during visual decay');
+  assert.equal(d.run('other.stops.length'),0);
+});
+
+for(const [label,action] of [['reset','TensionFX.reset()'],['run','TourScope.newRun()'],['tour','TourScope.newTour()']])
+test('chase heartbeat releases its scheduled pulses on '+label,()=>{
+  const d=phaseAudioFixture();
+  d.run(`TensionFX._heartbeat(.9); var beat=phaseSources.slice(); SfxBank.ctx.currentTime=10.05; ${action}`);
+  assert.equal(d.run('beat.length'),2);
+  assert.equal(d.run('beat.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true);
+});
+
+test('mobile fit: the page reaches into camera cutouts only with their insets, and nothing blurs the live game', () => {
+  const root = path.resolve(__dirname, '../../src');
+  const html = fs.readFileSync(path.join(root, '01_head_and_ui.html'), 'utf8');
+  const meta = (html.match(/<meta name="viewport" content="([^"]+)"/) || [])[1] || '';
+  assert.match(meta, /viewport-fit=cover/, 'without viewport-fit=cover every env(safe-area-inset-*) reads 0 on a notched phone');
+  const js = fs.readdirSync(root).filter((f) => f.endsWith('.js') && f !== '01b_gemini_audio_assets.js').map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+  assert.doesNotMatch(html + js, /backdrop-blur|backdrop-filter\s*:\s*blur/, 'a backdrop blur over the WebGL canvas is redone every frame');
+  for (const sel of ['.hud-topright', '#bossIntroOverlay > div', '#mountPick .mp-mid', '#radioLine', '#shopModal .shop-panel'])
+    assert.ok(html.split('\n').some((l) => l.includes(sel) && /safe-area-inset/.test(l)), sel + ' keeps clear of the cutout');
+});
+
+test('mobile fit: small controls get a 44 px hit area without changing how they look', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../../src/01_head_and_ui.html'), 'utf8');
+  const block = html.slice(html.indexOf('/* ---- Mobile fit:'), html.indexOf('</style>', html.indexOf('/* ---- Mobile fit:')));
+  assert.match(block, /width: max\(100%, var\(--tap-w, var\(--tap, 44px\)\)\); height: max\(100%, var\(--tap-h, var\(--tap, 44px\)\)\);/);
+  for (const id of ['#hudPauseBtn', '#introSkipBtn', '#skipReplayBtn', '#trainingSkipBtn', '#cruiseSkipBtn', '#mpGo', '#shopCloseBtn', '#modalGlobeBtn', '#posterGarageBtn', '#optionsModal button'])
+    assert.ok(block.includes(id), id + ' has the wider hit area');
 });

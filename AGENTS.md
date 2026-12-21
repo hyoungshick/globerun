@@ -30,7 +30,8 @@ mechanism. Do not add an exception to the test.
    - Start the server with `python3 -m http.server 8080 --bind 127.0.0.1`.
    - The core suites are `review_fixes3.py`, `state_flow.py`, `sweep_fixes.py`, `campaign.py`, `race_drive.py`
      and `full_sweep.py phone /tmp/fs`.
-   - Add `touch_browser.py` for touch changes and `bonus_sim.py 3 rings` for ring or escape changes.
+   - Add `touch_browser.py` for touch changes, `touch_targets.py` for any change to buttons, HUD or screen
+     layout, and `bonus_sim.py 3 rings` for ring or escape changes.
 5. A bug fix comes with a test that fails on `main` and passes with the fix.
 6. Fix the bug. Do not change game design, balance or visuals beyond what the fix needs.
 
@@ -201,8 +202,9 @@ over a newer tour; one phase of the ending checking the tour while another does 
   branch to `abandonStaleRun`: it asks `Ending.stale()`, and `Ending.abandon()` ends the ending's run, which
   releases every phase at once.
 - A new phase is a module released in `RUN_RELEASES` (rule 2), entered through `step`.
-- Only the player's own confirmed new tour schedules page work (its flush and reload); it ends the session
-  first with `Ending.release()`.
+- The ending schedules no page work. Its thank-you card offers no choices and goes back to the title
+  with a `'run'`-scoped reload, so a newer tour or a run boundary cancels it. New tours start from the
+  options, outside the ending.
 
 Enforced by: "the ending has one owner", and a behavior matrix in `tools/qa/save_and_controls.cjs` that
 interrupts every phase (tour, recap, credits, thank-you card) with a newer tour and with a run boundary.
@@ -249,7 +251,31 @@ counted after New Game.
 - Tour state is reset only by `resetProgressForNewGame`, never piece by piece elsewhere.
 - Owner rule: parts bought in the star garage are never refunded or taken back, by any reset or merge.
 
-## 11. Tests are the specification
+## 11. Feel, camera, shadows and the save format
+
+**Bug it prevents:** a camera or a steer that feels stiffer on a slow phone, shakes that buzz or outlast the hit,
+the camera inside a building, and a save that a crash or an older copy of the game leaves broken.
+
+- Easing toward a target each frame uses `followK(rate, dt)` or `stepToward(cur, target, rate, dt)`, never
+  `dt * rate` clamped to 1; it moves the same share per second at any frame rate.
+- A hit's camera kick, freeze and vibration come from one tier in `FeelFX.feedback(tier)`. A freeze goes
+  through `PhysicsArena.freeze`, which caps it. Shake and flashes are scaled by `Comfort.shake` and `Comfort.flash`
+  (the reduce-motion option).
+- The chase camera is kept out of solids by `CameraClear.reach`; a new camera mode that follows the car uses it too.
+- Touch and screen fit: a small control gets its hit area from the Mobile fit block in `src/01_head_and_ui.html`
+  (an invisible pseudo-element up to 44 px), not by growing its drawing. Anything placed at a screen edge
+  uses `max(<gap>, env(safe-area-inset-*))`. No backdrop blur over the game canvas.
+- Shadows: `ShadowCasters.trim` drops casters too small or too flat to show in the shadow map. A part inside
+  another part's outline (a wheel lug inside the tire) sets `userData.noShadow`.
+- Saved data: to change the format of anything stored, raise `SaveStore.VERSION` and add the upgrade step to
+  `SaveStore.MIGRATIONS` (and `SaveStore.CLOUD_MIGRATIONS` for the cloud copy). Do not read an old format inside a
+  module. A save from a newer version is never written over.
+
+Enforced by: "smoothing moves the same share per second at any frame rate", "no per-frame smoothing is written as
+Math.min(1, dt * rate) any more", "a freeze is set only through PhysicsArena.freeze", "the chase camera stops in
+front of a building between it and the car", and the SaveStore tests in `tools/qa/save_and_controls.cjs`.
+
+## 12. Tests are the specification
 
 - A guard test that fails is telling you which mechanism to use. Use it. Adding an exception needs a comment
   that says why, and the owner's review.

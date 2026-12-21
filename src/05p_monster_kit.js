@@ -236,6 +236,7 @@
       update(dt) {
         if (app.mode !== 'driving') return;
         if (typeof MonsterSignature !== 'undefined') MonsterSignature.update(dt);
+        if (PhysicsArena.halted()) return;
         const pr = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
         const air = app.py > 0.7 || app.superDashTimer > 0 || app.hyperWarpTimer > 0;
         const roll = MountSkills.dodging();
@@ -325,7 +326,7 @@
         if (this.slowT > 0) {
           this.slowT -= dt;
           const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.55;
-          if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, dt * 4);
+          if (app.speed > cap) app.speed += (cap - app.speed) * followK(4, dt);
           if (Math.random() < 0.3) FXPool.spawnDriftPuff(app.px, 1.2, app.pz, 0xd8b4fe);
         }
         if (this.spinT > 0) {
@@ -404,7 +405,7 @@
         if (C.phase === 'aim') {
           C.t -= dt;
           let dy = yawTo - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-          b.yaw += dy * Math.min(1, dt * 7);
+          b.yaw += dy * followK(7, dt);
           b.curSpd = Math.max(0, (b.curSpd || 0) - 40 * dt);
           const mid = C.len / 2;
           C.line.position.set(b.x + C.ux * mid, 0.09, b.z + C.uz * mid);
@@ -440,6 +441,7 @@
         const L = b.life, C = L.charge;
         if (C) retireCityObjects([C.line]);
         L.charge = null;
+        if (PhysicsArena.halted()) return;
         if (missed) {
           b.stunTimer = Math.max(b.stunTimer || 0, 2.0);
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0xfde047, 9);

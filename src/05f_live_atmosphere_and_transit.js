@@ -325,7 +325,7 @@
         const flightBuild = (async () => {
           try {
             await task.until(buildCityOpenWorld(toCity, () => task.valid() && !this.abortTo));
-            this.built = !this.abortTo;
+            if (task.valid()) this.built = !this.abortTo;
           } catch (err) {
             if (this.buildPromise !== flightBuild) return;
             if (TourScope.ended(err)) {
@@ -336,7 +336,7 @@
             }
             this.loadFailed = true;
             console.warn('Flight destination failed', err);
-            // requestAbort waits on this build, so do not return its promise here.
+            // Do not return requestAbort's promise: it waits for this flow to retire.
             this.requestAbort('globe');
           }
         })();
@@ -364,7 +364,13 @@
         if (!this.active || this.abortTo) return;
         this.abortTo = target;
         SoundStudio.playUiTick();
-        try { await this.buildPromise; } catch (e) {}
+        // End the outgoing run now. Its scoped city-load waiters settle even if
+        // the underlying network request never replies. The next scene starts
+        // its own run after this flight has unwound.
+        TourScope.newRun();
+        const build = this.buildPromise;
+        try { await build; } catch (e) {}
+        if (!this.active || this.buildPromise !== build) return;
         this._end();
         if (this.loadFailed || staleRun()) { recoverCityLoad(); return; }
         if (target === 'retry') {
@@ -414,8 +420,8 @@
         let dY = tY - app.globeRotY;
         while (dY > Math.PI) dY -= Math.PI * 2;
         while (dY < -Math.PI) dY += Math.PI * 2;
-        app.globeRotY += dY * Math.min(1, rawDt * 5);
-        app.globeRotX += (tX - app.globeRotX) * Math.min(1, rawDt * 5);
+        app.globeRotY += dY * followK(5, rawDt);
+        app.globeRotX += (tX - app.globeRotX) * followK(5, rawDt);
         app.targetGlobeRotY = app.globeRotY; app.targetGlobeRotX = app.globeRotX;
         earthSphereMesh.rotation.y = app.globeRotY;
         earthSphereMesh.rotation.x = app.globeRotX;

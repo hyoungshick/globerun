@@ -31,7 +31,7 @@
             out.roll = Math.sin(ph) * (water ? 0.07 : 0.05) * move;
             ud.legs.forEach((lg, idx) => { lg.rotation.x = Math.sin(ph + (idx % 2) * Math.PI) * (water ? 0.65 : 0.44) * move; });
           } else {
-            const k = Math.min(1, dt * 8);
+            const k = followK(8, dt);
             ud.legs.forEach((lg) => { lg.rotation.x -= lg.rotation.x * k; });
             if (!water) out.bob = (Math.sin(ud.breath * 2.1) * 0.5 + 0.5) * 0.025;
           }
@@ -45,7 +45,7 @@
               lg.hip.rotation.x = sw; lg.knee.rotation.x = Math.max(0, -sw * 0.78);
             });
           } else {
-            const k = Math.min(1, dt * 8);
+            const k = followK(8, dt);
             ud.legs.forEach((lg) => { lg.hip.rotation.x -= lg.hip.rotation.x * k; lg.knee.rotation.x -= lg.knee.rotation.x * k; });
             if (!water) out.bob = (Math.sin(ud.breath * 1.7) * 0.5 + 0.5) * 0.03;
           }
@@ -87,6 +87,8 @@
         if (f) f();
       },
 
+      // A short spin (under half a second), then the result for one second. The line that says what
+      // the item does shows the first time each item is won (and again after a start over).
       spin(kind, apply) {
         this._finishPending();
         if (this._hideT) { TourScope.cancel(this._hideT); this._hideT = null; }
@@ -98,7 +100,7 @@
         el.style.removeProperty('--ir-color');
         const cards = Array.from(el.querySelectorAll('.ir-card'));
         cards.forEach((c) => c.classList.remove('on', 'win'));
-        const delays = [55, 55, 60, 65, 75, 85, 100, 120, 145, 180, 225];
+        const delays = [40, 45, 50, 60, 75, 100, 130];
         const target = this.ORDER.indexOf(kind);
         let idx = ((target - (delays.length - 1)) % 4 + 4) % 4;
         let n = 0;
@@ -115,14 +117,17 @@
       _land(kind, card) {
         this._timer = null;
         const el = this._el(), info = this.INFO[kind], en = app.lang === 'en';
+        const extra = kind === 'time' && typeof DIFF_TIME_BONUS !== 'undefined' ? `+${DIFF_TIME_BONUS.toFixed(1)}${en ? 's' : '초'}` : '';
+        const firstTime = !FirstRun._seen('item_' + kind);
+        if (firstTime) FirstRun._mark('item_' + kind);
         card.classList.add('win');
         el.classList.add('ir-done');
         el.style.setProperty('--ir-color', info.color);
-        el.querySelector('.ir-name').textContent = `${info.icon} ${en ? info.en : info.ko}`;
-        el.querySelector('.ir-desc').textContent = en ? info.dEn : info.dKo;
+        el.querySelector('.ir-name').textContent = `${info.icon} ${en ? info.en : info.ko}${extra ? ' ' + extra : ''}`;
+        el.querySelector('.ir-desc').textContent = firstTime ? (en ? info.dEn : info.dKo) : '';
         if (typeof SfxBank !== 'undefined') SfxBank.play('ui_confirm', { gain: 0.45 });
         this._finishPending();
-        this._hideT = TourScope.later(() => { el.classList.add('hidden'); this._hideT = null; }, 1700, 'run');
+        this._hideT = TourScope.later(() => { el.classList.add('hidden'); this._hideT = null; }, firstTime ? 2200 : 1000, 'run');
       },
 
       reset() {
@@ -134,37 +139,42 @@
       }
     };
 
-    // Comic-book impact words on monster hits (POW / BAM / KAPOW), projected at the hit point.
+    // The one label at the hit point: a comic word (POW / BAM / KAPOW) with the damage under it,
+    // projected where the hit landed. A new hit replaces the last label, so rapid rams never stack
+    // words and numbers on top of the monster. A label may be a word, a number, or both.
     const ComicHit = {
       WORDS: { hit: ['HIT!', 'HIT!', 'POW!', 'BAM!', 'WHAM!'], big: ['BIG HIT!!', 'SMASH!!', 'KAPOW!!'], crit: ['CRITICAL HIT!!'] },
       _n: 0,
-      show(x, y, z, kind) {
+      // opt.text: the word (null for a number alone; omitted picks one for the kind). opt.dmg: damage dealt.
+      show(x, y, z, kind, opt) {
         if (typeof camera === 'undefined' || !camera) return;
         const v = new THREE.Vector3(x, y, z).project(camera);
         if (v.z > 1) return;
         const sx = (v.x * 0.5 + 0.5) * window.innerWidth, sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
         const list = this.WORDS[kind] || this.WORDS.hit;
+        const text = opt && 'text' in opt ? opt.text : list[(this._n++ + Math.floor(Math.random() * list.length)) % list.length];
+        const dmg = opt && opt.dmg;
+        if (!text && !dmg) return;
         const el = document.createElement('div');
-        el.className = 'comic-hit comic-' + kind;
-        el.textContent = list[(this._n++ + Math.floor(Math.random() * list.length)) % list.length];
+        el.className = 'comic-hit comic-' + (text ? kind : 'num');
+        if (text) el.textContent = text;
+        if (dmg) { const n = document.createElement('span'); n.className = 'comic-dmg'; n.textContent = '-' + dmg + (kind === 'big' || kind === 'crit' ? '!!' : ''); el.appendChild(n); }
         el.style.left = Math.max(70, Math.min(window.innerWidth - 70, sx)) + 'px';
         el.style.top = Math.max(60, Math.min(window.innerHeight - 90, sy)) + 'px';
-        el.style.setProperty('--rot', ((Math.random() - 0.5) * 24).toFixed(1) + 'deg');
+        el.style.setProperty('--rot', ((Math.random() - 0.5) * (text ? 24 : 10)).toFixed(1) + 'deg');
+        TourScope.releaseRunEffect('comicHit');
         document.body.appendChild(el);
-        TourScope.runEffect(el, () => el.remove(), kind === 'crit' ? 1300 : 800);
+        TourScope.runEffect('comicHit', () => el.remove(), kind === 'crit' ? 1300 : 800);
+        if (!text) return;
         // Outline shock ring at the impact point (no fill, so nothing gets covered).
         const ring = document.createElement('div');
         ring.className = 'comic-ring';
         ring.style.left = el.style.left; ring.style.top = el.style.top;
+        TourScope.releaseRunEffect('comicRing');
         document.body.appendChild(ring);
-        TourScope.runEffect(ring, () => ring.remove(), 480);
+        TourScope.runEffect('comicRing', () => ring.remove(), 480);
       },
-      word(x, y, z, text, kind) {
-        const n = this._n; this.show(x, y, z, kind || 'combo');
-        const els = document.querySelectorAll('.comic-hit');
-        const last = els[els.length - 1];
-        if (last && this._n === n + 1) last.textContent = text;
-      }
+      word(x, y, z, text, kind, dmg) { this.show(x, y, z, kind || 'combo', { text, dmg }); }
     };
 
     // Ram combo: every clean ram within 3.5 s of the previous one extends the chain, and each
@@ -196,7 +206,8 @@
         let el = document.getElementById('comboPrompt');
         if (!el) { el = document.createElement('div'); el.id = 'comboPrompt'; el.className = 'hidden'; document.body.appendChild(el); }
         // Only during the chase: never left over on the takedown, replay or result screens.
-        if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '')) { el.classList.add('hidden'); return; }
+        // It steps aside while a callout holds the middle of the screen (CenterStage), so the two never overlap.
+        if (this.left <= 0 || this.hits < 1 || app.mode !== 'driving' || !/^(chase|trainchase|bonus)$/.test(app.phase || '') || CenterStage.hold > 0) { el.classList.add('hidden'); return; }
         const en = app.lang === 'en';
         // Big number that pops on every new hit, coloured by how long the chain is.
         const tier = this.count >= 6 ? '#e879f9' : (this.count >= 4 ? '#f43f5e' : (this.count >= 3 ? '#fb923c' : '#fde047'));
@@ -471,7 +482,7 @@
         if (PhysicsArena.grounded && app.mountId !== 'car') { PhysicsArena.vy = Math.max(PhysicsArena.vy, 4.5); PhysicsArena.grounded = false; }
         for (let i = 0; i < 4; i++) FXPool.spawnDriftPuff(app.px - lx * dir * i * 0.8, 0.5, app.pz - lz * dir * i * 0.8, 0xbae6fd);
         SoundStudio.playSlipstreamWhoosh();
-        CoachTutorial.notify('dodge');
+        CoachTutorial.notify('dodge', dir > 0 ? 'left' : 'right');
       },
 
       // A monster attack passed through the roll.
@@ -511,7 +522,10 @@
           if (this.dodgeT <= 0) this.dodgeAngle = 0;
         }
         if (typeof FirstRun !== 'undefined') FirstRun.hints();
-        if (typeof CityEvents !== 'undefined') CityEvents.update(dt);
+        if (typeof CityEvents !== 'undefined') {
+          CityEvents.update(dt);
+          if (PhysicsArena.halted()) return;
+        }
         // Run-up: metres driven fast in a near-straight line (feeds the impact damage).
         {
           let dhd = app.heading - (this._lastH == null ? app.heading : this._lastH);
@@ -642,17 +656,20 @@
     };
 
     // -------------------------------------------------------------------------
-    // First-run coach: the first city's free ride (no monster, no damage, clock held) is the lesson.
-    // Each step waits for the player to do the move, with a gentle time-out so no one is stuck, and
-    // the free ride does not end until the lesson does (StageFlow asks holdsCruise). The dash and the
-    // roll are shown in slow motion. Once finished or skipped it never comes back; the controls card
-    // in the pause menu (ControlsHelp) and the lobby training are there for a refresher.
+    // First-run coach: the first city's free ride (no monster, no damage, clock held) is longer and
+    // suggests the moves one at a time in a light bubble: steer, jump, dash, roll left, roll right. Each suggestion
+    // moves on when the move is done, or by itself after a few seconds, so the ride keeps flowing;
+    // the monster does not come before the last one (StageFlow asks holdsCruise). What to do with the
+    // monster is told when it appears (ChaseBrief). Once finished or skipped the lesson does not come
+    // back unless the player starts over (FirstGuide.again); the controls card in the pause menu
+    // (ControlsHelp) and the lobby training are there for a refresher.
     // -------------------------------------------------------------------------
     const CoachTutorial = {
       KEY: 'globerun_coach_v1',
-      STEPS: ['steer', 'jump', 'dash', 'dodge', 'ram'],
-      // How long a step waits before moving on by itself (s). The last one is a closing line.
-      WAIT: { steer: 14, jump: 15, dash: 16, dodge: 16, ram: 5 },
+      // The roll is taught one side at a time, as steering is in the training ground.
+      STEPS: ['steer', 'jump', 'dash', 'dodgeL', 'dodgeR', 'ready'],
+      // How long a suggestion stays before moving on by itself (s). The last one is a closing line.
+      WAIT: { steer: 8, jump: 9, dash: 10, dodgeL: 9, dodgeR: 9, ready: 3.5 },
       active: false, step: -1, t: 0, scale: 1,
       // State of the current step only; a fresh object for every step (see _enter).
       lesson: null,
@@ -670,10 +687,8 @@
         const teach = !!(c && !c.isTutorial && !c.isBonus && !c.isFinal && !app.cityDrive) && this.shouldRun();
         this.active = teach;
         this.step = -1; this.t = 0; this.scale = 1; this.lesson = null;
-        if (teach) {
-          HQVoice.say('tut_welcome', { prio: 2, cd: 0, maxDelay: 3000 });
-          this._enter(0);
-        } else this._render();
+        if (teach) this._enter(0);
+        else this._render();
       },
 
       finish() {
@@ -699,10 +714,16 @@
 
       name() { return this.STEPS[this.step]; },
 
-      notify(evt) {
-        TrainingRun.notify(evt);
+      // side: 'left' or 'right' for a roll.
+      notify(evt, side) {
+        TrainingRun.notify(evt, side);
         if (!this.active || !this.lesson || this.lesson.ok) return;
-        if (evt === this.name()) this._ok();
+        if (this.matches(evt, side)) this._ok();
+      },
+      // Does this move complete the current step? A roll counts only on the step's own side.
+      matches(evt, side) {
+        const n = this.name();
+        return evt === n || (evt === 'dodge' && n === (side === 'left' ? 'dodgeL' : 'dodgeR'));
       },
 
       // A steer press, however short (a quick tap can start and end between two frames).
@@ -721,8 +742,8 @@
         const n = this.name();
         // The dash and the roll spend the gauge; give enough for a few tries.
         if (n === 'dash') app.boostGauge = Math.max(app.boostGauge || 0, 60);
-        if (n === 'dodge') app.boostGauge = Math.max(app.boostGauge || 0, 45);
-        const voice = { dash: 'hint_dash', dodge: 'tut_dodge', ram: 'hint_ram' }[n];
+        if (n === 'dodgeL' || n === 'dodgeR') app.boostGauge = Math.max(app.boostGauge || 0, 45);
+        const voice = { dash: 'hint_dash', dodgeL: 'tut_dodge' }[n];
         if (voice && i > 0) TourScope.later(() => { if (this.active && this.name() === n) HQVoice.say(voice, { prio: 1, cd: 0, maxDelay: 2500 }); }, 700, 'run');
         this._render();
       },
@@ -732,7 +753,7 @@
         const L = this.lesson;
         L.ok = true; L.praised = true; L.okT = 0; this.scale = 1;
         SoundStudio.playUiConfirmSweep();
-        if (this.name() !== 'ram') {
+        if (this.name() !== 'ready') {
           HQVoice.say('tut_nice', { prio: 1, cd: 0, maxDelay: 1500 });
           FXPool.addFloatingText(app.lang === 'en' ? '👍 NICE!' : '👍 잘했어요!', '#86efac');
         }
@@ -754,15 +775,20 @@
           case 'jump': return { badge: touch ? '🔴' : 'SPACE', msg: touch
             ? (en ? 'Tap the big red button once to JUMP.' : '오른쪽 아래 빨간 버튼을 한 번 톡! 점프해요.')
             : (en ? 'Tap SPACE once to JUMP.' : 'SPACE 키를 한 번 톡! 점프해요.') };
+          // The dash needs gauge: the ring around the red button is blue when it is ready, orange when
+          // not yet (the ring itself is the rule; no numbers).
           case 'dash': return { badge: touch ? '🔴🔴' : 'SPACE ×2', msg: touch
-            ? (en ? 'Tap the red button twice, fast, to DASH. Keep holding for a longer dash.' : '빨간 버튼을 빠르게 두 번 톡톡! 대시로 쭉 나가요. 꾹 누르고 있으면 더 길게 달려요.')
-            : (en ? 'Tap SPACE twice, fast, to DASH. Keep holding for a longer dash.' : 'SPACE 키를 빠르게 두 번 톡톡! 대시로 쭉 나가요. 꾹 누르고 있으면 더 길게 달려요.') };
-          case 'dodge': return { badge: touch ? '◀◀ / ▶▶' : '←← / →→', msg: touch
-            ? (en ? 'Tap ◀ or ▶ twice, fast, to ROLL aside. It dodges monster attacks.' : '◀ 나 ▶ 버튼 한쪽을 빠르게 두 번 톡톡! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.')
-            : (en ? 'Tap ← or → twice, fast, to ROLL aside. It dodges monster attacks.' : '← 나 → 키 한쪽을 빠르게 두 번! 옆으로 굴러요. 몬스터 공격을 피할 때 써요.') };
-          case 'ram': return { badge: '💥', msg: en
-            ? 'All set! When the monster shows up, crash right into it. The faster you hit, the more it hurts.'
-            : '준비 끝! 몬스터가 나타나면 그대로 들이받아요. 빠르게 부딪힐수록 더 세게 때려요.' };
+            ? (en ? 'When the ring around the red button is BLUE, tap it twice fast to DASH. Orange means: keep driving, it fills up.' : '빨간 버튼 둘레가 파란색이면 대시할 수 있어요. 빠르게 두 번 톡톡! 주황색이면 달리는 동안 다시 차요.')
+            : (en ? 'When the ring around the red button is BLUE, tap SPACE twice fast to DASH. Orange means: keep driving, it fills up.' : '빨간 버튼 둘레가 파란색이면 대시할 수 있어요. SPACE 키를 빠르게 두 번! 주황색이면 달리는 동안 다시 차요.') };
+          case 'dodgeL': return { badge: touch ? '◀◀' : '←←', msg: touch
+            ? (en ? 'Tap ◀ twice, fast, to ROLL left. Rolls dodge monster attacks.' : '◀ 버튼을 빠르게 두 번 톡톡! 왼쪽으로 굴러요. 몬스터 공격을 피할 때 써요.')
+            : (en ? 'Tap ← twice, fast, to ROLL left. Rolls dodge monster attacks.' : '← 키를 빠르게 두 번! 왼쪽으로 굴러요. 몬스터 공격을 피할 때 써요.') };
+          case 'dodgeR': return { badge: touch ? '▶▶' : '→→', msg: touch
+            ? (en ? 'Now tap ▶ twice, fast, to ROLL right.' : '이번엔 ▶ 버튼을 빠르게 두 번 톡톡! 오른쪽으로 굴러요.')
+            : (en ? 'Now tap → twice, fast, to ROLL right.' : '이번엔 → 키를 빠르게 두 번! 오른쪽으로 굴러요.') };
+          case 'ready': return { badge: '👍', msg: en
+            ? 'Nice! Keep riding for a bit. A monster is about to show up.'
+            : '좋아요! 조금 더 달려 보세요. 곧 몬스터가 나타나요.' };
           default: return null;
         }
       },
@@ -785,14 +811,14 @@
         } else if (n === 'dash') {
           this.scale = this.t > 1.0 ? 0.45 : 1;
           if (app.boostGauge < 30 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 60;  // missed: try again
-        } else if (n === 'dodge') {
+        } else if (n === 'dodgeL' || n === 'dodgeR') {
           this.scale = this.t > 1.0 ? 0.5 : 1;
           if (app.boostGauge < 10) app.boostGauge = 45;
-        } else if (n === 'ram') {
+        } else if (n === 'ready') {
           this.scale = 1;
         }
         if (this.lesson === L && !L.ok && this.t > this.WAIT[n]) {
-          if (n === 'ram') this._enter(this.step + 1);
+          if (n === 'ready') this._enter(this.step + 1);
           else { L.ok = true; L.okT = 0; this.scale = 1; }   // move on quietly; no praise for a time-out
         }
         this._render();
@@ -808,21 +834,22 @@
           el.classList.toggle('hidden', !on);
           if (on) {
             const tx = this.text();
-            const praised = !!(L && L.praised && n !== 'ram');
+            const praised = !!(L && L.praised && n !== 'ready');
             el.classList.toggle('coach-done', praised);
             el.querySelector('[data-coach-badge]').textContent = praised ? '✔' : tx.badge;
             el.querySelector('[data-coach-msg]').textContent = tx.msg;
-            el.querySelector('[data-coach-step]').textContent = `${this.step + 1} / ${this.STEPS.length}`;
             const sk = el.querySelector('#coachSkipBtn');
             if (sk) sk.textContent = app.lang === 'en' ? 'SKIP' : '건너뛰기';
           }
         }
         const waiting = on && L && !L.ok;
-        const hi = !waiting ? [] : ({ steer: ['mLeftBtn', 'mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], dodge: ['mLeftBtn', 'mRightBtn'] }[n] || []);
+        const hi = !waiting ? [] : ({ steer: ['mLeftBtn', 'mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], dodgeL: ['mLeftBtn'], dodgeR: ['mRightBtn'] }[n] || []);
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
         // Steering: the big side arrow points at the side still to try.
         let side = null;
         if (waiting && n === 'steer') side = !L.seenL ? 'left' : (!L.seenR ? 'right' : null);
+        else if (waiting && n === 'dodgeL') side = 'left';
+        else if (waiting && n === 'dodgeR') side = 'right';
         TrainingRun.sideArrow(side);
       }
     };

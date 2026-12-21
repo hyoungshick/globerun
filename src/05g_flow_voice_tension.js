@@ -13,7 +13,7 @@
 
     const HQVoice = {
       manifest: null, buffers: {}, pending: {}, lastIdx: {}, cool: {}, src: null,
-      busyUntil: 0, _request: 0, _scope: 'run', base: './assets/voice/',
+      busyUntil: 0, _request: 0, _scope: 'run', _cueSources: new Set(), base: './assets/voice/',
 
       init() {
         fetch(this.base + 'manifest.json').then((r) => r.json()).then((m) => {
@@ -48,6 +48,10 @@
       stop() {
         ++this._request; // invalidate audio loads as well as the current source
         if (this.src) { try { this.src.stop(); } catch (e) {} this.src = null; }
+        // Both radio clicks (noise + tone) are scheduled when speech starts.
+        // A closing click may still be waiting even after the speech ended.
+        for (const cue of this._cueSources) { try { cue.stop(); } catch (e) {} }
+        this._cueSources.clear();
         if (SoundStudio.voiceBusyUntilMs === this.busyUntil) SoundStudio.voiceBusyUntilMs = 0;
         this.busyUntil = 0;
       },
@@ -111,6 +115,13 @@
         SoundStudio.voiceBusyUntilMs = this.busyUntil;
       },
 
+      // Keep each scheduled radio cue with the line's existing lifetime.
+      // Natural completion releases the reference; stop() retires all remaining cues.
+      _trackCue(source) {
+        this._cueSources.add(source);
+        source.onended = () => this._cueSources.delete(source);
+      },
+
       // Short radio key-up click with a burst of band-limited static.
       _squelch(t, out, amp) {
         const ctx = SoundStudio.ctx;
@@ -122,13 +133,13 @@
         g.gain.linearRampToValueAtTime(0.09 * amp, t + 0.006);
         g.gain.exponentialRampToValueAtTime(0.0008, t + 0.07);
         n.connect(f).connect(g).connect(out);
-        n.start(t, Math.random()); n.stop(t + 0.08);
+        n.start(t, Math.random()); this._trackCue(n); n.stop(t + 0.08);
         const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 1450;
         const og = ctx.createGain();
         og.gain.setValueAtTime(0.0001, t);
         og.gain.linearRampToValueAtTime(0.018 * amp, t + 0.004);
         og.gain.exponentialRampToValueAtTime(0.0005, t + 0.035);
-        o.connect(og).connect(out); o.start(t); o.stop(t + 0.04);
+        o.connect(og).connect(out); o.start(t); this._trackCue(o); o.stop(t + 0.04);
       }
     };
 
@@ -144,7 +155,7 @@
       'Careful! The villain changes pace and weaves away! Stay locked on!': '조심! 몬스터가 속도를 바꿔 빠져나가요! 놓치지 마요!',
       'Final stretch! Monster armor is critical — one big smash takes it!': '마지막 고비! 몬스터 장갑이 한계예요, 한 방이면 끝!',
       'Amazing takedown! Mission complete!': '멋진 제압! 미션 성공!',
-      'All stages cleared! You are the world champion!': '모든 스테이지 클리어! 당신이 세계 챔피언!',
+      "All cities saved! You are the world's hero!": '모든 도시를 구했어요! 당신은 세계의 영웅이에요!',
       'Bridge knockout! You are unstoppable!': '다리 넉아웃! 아무도 못 막아요!',
       'Wall slam! That was incredible!': '벽 강타! 대단해요!',
       'Whoa, lightspeed warp! Go, go, go!': '우와, 광속 워프! 가요, 가요!',
@@ -161,14 +172,17 @@
       lastBigSec: -1,
 
       reset() {
+        SfxBank.cancel(this);
         this.level = 0; this.pulse = 0; this.beatClock = 0; this.red = 0; this.desat = 0; this.vig = 0; this.chroma = 0; this.fovKick = 0;
         this.lastBigSec = -1;
         const big = document.getElementById('tensionBigDigits');
         if (big) big.classList.add('hidden');
       },
 
+      chaseActive() { return app.mode === 'driving' && app.phase === 'chase' && !app.paused; },
+
       target() {
-        if (app.mode !== 'driving' || app.phase !== 'chase' || app.paused) return 0;
+        if (!this.chaseActive()) return 0;
         const tl = app.timeLeft;
         let lv = 0;
         if (tl <= 30) lv = Math.max(lv, (30 - tl) / 30 * 0.42);
@@ -183,6 +197,10 @@
       },
 
       update(rawDt) {
+        // The visual tension may fade after the chase, but its audio must not
+        // schedule or finish old beats over a pause, result or another phase.
+        const audible = this.chaseActive();
+        if (!audible) SfxBank.cancel(this);
         const tgt = this.target();
         this.level += (tgt - this.level) * Math.min(1, rawDt * (tgt > this.level ? 2.5 : 1.2));
         if (this.level < 0.02) {
@@ -197,7 +215,7 @@
         if (this.beatClock >= 1) {
           this.beatClock -= 1;
           this.pulse = 1;
-          this._heartbeat(this.level);
+          if (audible) this._heartbeat(this.level);
         }
         this.pulse *= Math.exp(-rawDt * 7.5);
         const lv = this.level, p = this.pulse;
@@ -245,7 +263,7 @@
           g.gain.linearRampToValueAtTime(vol * a, t + dt0 + 0.012);
           g.gain.exponentialRampToValueAtTime(0.0008, t + dt0 + 0.22);
           o.connect(g).connect(ss.sfxGain);
-          o.start(t + dt0); o.stop(t + dt0 + 0.24);
+          o.start(t + dt0); SfxBank.track(o, t + dt0, this, true); o.stop(t + dt0 + 0.24);
         });
         if (lv > 0.55) ss.duckMusic(0.18 * lv, 0.08);
       }
@@ -253,13 +271,14 @@
 
     // ------------------------------------------------------------------------
     const StageFlow = {
-      phase: 'chase', t: 0, boss: null, cruiseDur: 13, countStep: -1, active: false, perfectWindow: 0,
+      phase: 'chase', t: 0, boss: null, cruiseDur: 13, countStep: -1, active: false, perfectWindow: 0, briefHold: false,
       voiceT: {},
 
       // Entry point after the dive animation. QA / sim and the tutorial skip the free drive.
       startCity() {
         if (staleRun()) { abandonStaleRun(); return; }
         this.active = false;
+        this.briefHold = false;
         // City drive (a freed city picked with DRIVE in the lobby): free driving with no monster.
         if (app.cityDriveNext && app.activeCity && app.cityDriveNext === app.activeCity.id) {
           app.cityDriveNext = null;
@@ -310,8 +329,11 @@
         this.beginCruise();
         // The final battle has no free ride: straight to the standoff with the Titan.
         if (app.activeCity && app.activeCity.isFinal) this.beginFinal(false);
-        // The very first free ride teaches the controls and lasts until the lesson is done.
-        else CoachTutorial.begin();
+        // The very first free ride is longer and suggests the controls while riding.
+        else {
+          CoachTutorial.begin();
+          if (CoachTutorial.active) this.cruiseDur = 24;
+        }
       },
 
       // Final battle entry: no cruise, no WARNING, no rampage cut. The duel's own standoff is the
@@ -383,6 +405,7 @@
         this.beginCruise();
         this.seenSpots = {};
         document.body.classList.add('city-drive');
+        SoundStudio.setCityBgmProfile(app.activeCity);   // the drive's own travel tune
         const banner = document.getElementById('cruiseBanner');
         if (banner) {
           banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'City drive' : '시티 드라이브';
@@ -393,6 +416,7 @@
       endDrive() {
         if (!app.cityDrive) return;
         app.cityDrive = false;
+        SoundStudio.setCityBgmProfile(app.activeCity);   // back to the city's own track
         TourScope.releaseRunEffect(document.getElementById('cruiseBanner'));
         document.body.classList.remove('city-drive');
         const el = document.getElementById('driveSpot'); if (el) el.className = '';
@@ -432,6 +456,7 @@
 
       // Two-tone air-raid style siren, 2 s.
       _siren() {
+        SfxBank.cancel(this);
         const ss = SoundStudio;
         if (!ss.ready || ss.muted || !ss.sfxOn || !ss.ctx) return;
         const ctx = ss.ctx, t = ctx.currentTime;
@@ -446,7 +471,7 @@
         g.gain.setValueAtTime(0.09, t + 1.8);
         g.gain.exponentialRampToValueAtTime(0.0008, t + 2.1);
         o.connect(f).connect(g).connect(ss.sfxGain);
-        o.start(t); o.stop(t + 2.15);
+        o.start(t); SfxBank.track(o, t, this, true); o.stop(t + 2.15);
         ss.duckMusic(0.6, 2.0);
       },
 
@@ -481,6 +506,7 @@
       },
 
       startRampage() {
+        SfxBank.cancel(this);
         const w = document.getElementById('warningOverlay');
         if (w) w.classList.add('hidden');
         const cb = document.getElementById('cruiseBanner');
@@ -502,7 +528,12 @@
         this.phase = app.phase = 'countdown';
         this.t = 0; this.countStep = -1;
         app.timeLeft = app.stageMaxSec;
-        this.showCountdown();
+        // The first chase: the countdown waits on the mission card until the player is ready.
+        this.briefHold = false;
+        if (typeof ChaseBrief !== 'undefined' && ChaseBrief.due()) {
+          this.briefHold = true;
+          ChaseBrief.show(() => { this.briefHold = false; this.t = 0; this.showCountdown(); });
+        } else this.showCountdown();
         HQVoice.prefetch(['go']);
       },
 
@@ -574,8 +605,8 @@
           const bar = document.getElementById('cruiseProgress');
           const done = coach ? CoachTutorial.progress() : this.t / this.cruiseDur;
           if (bar) bar.style.width = `${Math.min(100, done * 100).toFixed(1)}%`;
-          // The lesson holds the free ride; afterwards the monster comes a moment later.
-          if (coach) this.t = Math.min(this.t, this.cruiseDur - 1.5);
+          // The lesson holds the free ride; afterwards the monster comes a few seconds later.
+          if (coach) this.t = Math.min(this.t, this.cruiseDur - 3);
           else if (this.t >= this.cruiseDur) this.beginWarning();
         } else if (this.phase === 'warning') {
           this.t += rawDt;
@@ -602,10 +633,11 @@
           if (this.t >= 2.2) this.startRampage();
         } else if (this.phase === 'countdown') {
           if (app.mode !== 'driving') return;
-          this.t += rawDt;
           // Rolling start: keep moving, but hold back until GO.
           const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
-          if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, rawDt * 3);
+          if (app.speed > cap) app.speed += (cap - app.speed) * followK(3, rawDt);
+          if (this.briefHold) return;   // the mission card is up
+          this.t += rawDt;
           const step = Math.floor(this.t / 0.72);
           if (step !== this.countStep) {
             this.countStep = step;
@@ -621,11 +653,13 @@
       holdsThrottle() { return false; },
 
       abort() {
+        SfxBank.cancel(this);
         this.endDrive();
         this._storyDone = false;
         // Leaving a stage mid-flow (exit / retry): restore the monster reference.
         if (!world.boss && this.boss) world.boss = this.boss;
         this.active = false;
+        this.briefHold = false;
         this.phase = app.phase = 'chase';
         document.body.classList.remove('phase-cruise');
         ['cruiseBanner', 'warningOverlay', 'countdownOverlay'].forEach((id) => {
@@ -1180,9 +1214,6 @@
     const TrainingRun = {
       KEY: 'globerun_training_v1',
       active: false, step: 0, t: 0, elapsed: 0, okT: 0, props: [], prevCity: null, dummyHp0: 0,
-      // Set by PracticeOffer: this practice was taken at the first START, so it goes on into the tour.
-      // Cleared by abort, so the lobby's training button never inherits it.
-      fromStart: false,
       // State that belongs to one drill lives in this object, which is created fresh for every
       // drill (_newDrill). Nothing from a previous drill or training can carry over by mistake.
       drill: null,
@@ -1190,8 +1221,8 @@
       // One skill per step, one try each. Gas is only taught when it is not automatic.
       // Left and right are separate steps so the two sides are never confused. Ramming is taught in
       // the first real chase (FirstRun hint), so there is no monster drill here.
-      ALL_STEPS: ['gas', 'left', 'right', 'jump', 'dash', 'dodge'],
-      STEPS: ['left', 'right', 'jump', 'dash', 'dodge'],
+      ALL_STEPS: ['gas', 'left', 'right', 'jump', 'dash', 'dodgeL', 'dodgeR'],
+      STEPS: ['left', 'right', 'jump', 'dash', 'dodgeL', 'dodgeR'],
       name() { return this.STEPS[this.step]; },
 
       done() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
@@ -1212,8 +1243,8 @@
         // (FirstRun hints); the training ground is optional practice from the lobby.
         // A new tour starts by choosing the difficulty.
         if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
-        // A brand-new player is offered a short practice first; it goes on to the tour afterwards.
-        if (typeof PracticeOffer !== 'undefined' && PracticeOffer.due()) { PracticeOffer.ask(); return; }
+        // A brand-new player's first tour is guided while playing (FirstGuide).
+        if (typeof FirstGuide !== 'undefined' && FirstGuide.due()) FirstGuide.begin();
         // the opening story, then the world freezes over on the globe, then the first dive
         if (!Story.seen('opening')) { Story.playOnce('opening', () => FreezeCine.play(() => launchDiveIntoCity())); return; }
         await launchDiveIntoCity();
@@ -1259,14 +1290,15 @@
           right: { b: touch ? '▶' : '→', m: en ? 'Hold RIGHT: turn right' : '오른쪽 버튼을 꾹: 오른쪽으로' },
           jump: { b: touch ? '🔴' : 'SPACE', m: en ? 'Tap once: jump the bar' : '한 번 톡: 장애물 점프' },
           dash: { b: touch ? '🔴🔴' : 'SPACE ×2', m: en ? 'Tap twice fast: dash into the crates' : '빠르게 두 번 톡: 대시로 상자 부수기' },
-          dodge: { b: touch ? '◀◀ / ▶▶' : '←← / →→', m: en ? 'Tap one arrow twice fast: roll aside' : '한쪽 화살표를 빠르게 두 번: 옆으로 구르기' }
+          dodgeL: { b: touch ? '◀◀' : '←←', m: en ? 'Tap LEFT twice fast: roll left' : '왼쪽 버튼을 빠르게 두 번: 왼쪽으로 구르기' },
+          dodgeR: { b: touch ? '▶▶' : '→→', m: en ? 'Tap RIGHT twice fast: roll right' : '오른쪽 버튼을 빠르게 두 번: 오른쪽으로 구르기' }
         };
         return T[this.name()];
       },
 
       // Each drill is repeated: the first with the instruction, the rest on your own.
       TWO_ROUNDS: {},
-      REPS: { jump: 2, dash: 2, dodge: 2 },
+      REPS: { jump: 2, dash: 2 },
       reps() { return this.REPS[this.name()] || 1; },
 
       _render() {
@@ -1283,9 +1315,10 @@
           el.querySelector('[data-tp-msg]').textContent = (this.round > 0 ? (en ? 'Again! ' : '한 번 더! ') : '') + tx.m + rr;
         }
         el.querySelector('[data-tp-dots]').innerHTML = this.STEPS.map((_, i) => `<span class="tp-dot ${i < this.step ? 'done' : (i === this.step ? 'now' : '')}"></span>`).join('') + `<span class="tp-count">${this.step + 1}/${this.STEPS.length}</span>`;
-        const hi = ({ left: ['mLeftBtn'], right: ['mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], dodge: ['mLeftBtn', 'mRightBtn'] }[this.name()] || []);
+        const hi = ({ left: ['mLeftBtn'], right: ['mRightBtn'], jump: ['mJumpBtn'], dash: ['mJumpBtn'], dodgeL: ['mLeftBtn'], dodgeR: ['mRightBtn'] }[this.name()] || []);
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('coach-pulse', hi.indexOf(id) >= 0); });
-        this.sideArrow(this.name() === 'left' ? 'left' : this.name() === 'right' ? 'right' : null);
+        const n = this.name();
+        this.sideArrow(n === 'left' || n === 'dodgeL' ? 'left' : n === 'right' || n === 'dodgeR' ? 'right' : null);
       },
 
       // A big arrow on the side of the screen that matches the button to press.
@@ -1343,7 +1376,7 @@
         this.drill = this._newDrill();   // a previous drill's dash grace, hints or steering never count here
         this._clearProps();
         const name = this.name();
-        const key = { gas: 'tut_gas', left: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodge: 'tut_dodge' }[name];
+        const key = { gas: 'tut_gas', left: 'tut_steer', jump: 'tut_jump', dash: 'tut_dash2', dodgeL: 'tut_dodge' }[name];
         if (i > 0 && key && !this.round) TourScope.later(() => {
           if (!this.active || this.step !== i) return;
           if (!HQVoice.say(key, { prio: 1, cd: 0, maxDelay: 2500 }) && key === 'tut_dash2') HQVoice.say('tut_dash', { prio: 1, cd: 0, maxDelay: 2500 });
@@ -1357,7 +1390,7 @@
         } else if (name === 'dash') {
           app.boostGauge = Math.max(app.boostGauge, 80);
           this._placeCrates();
-        } else if (name === 'dodge') {
+        } else if (name === 'dodgeL' || name === 'dodgeR') {
           app.boostGauge = Math.max(app.boostGauge, 50);
         } else if (name === 'monster') {
           this._startMonster();
@@ -1501,11 +1534,12 @@
         if (el) { restartAnim(el, 'tp-ok'); }
       },
 
-      notify(evt) {
+      // side: 'left' or 'right' for a roll; each roll drill wants its own side.
+      notify(evt, side) {
         if (!this.active || this.okT > 0) return;
         const n = this.name();
         if (n === 'jump' && evt === 'jump') this._ok();
-        else if (n === 'dodge' && evt === 'dodge') this._ok();
+        else if (evt === 'dodge' && n === (side === 'left' ? 'dodgeL' : 'dodgeR')) this._ok();
       },
 
       update(rawDt) {
@@ -1532,7 +1566,7 @@
         } else if (n === 'right') {
           if (right && !left) this.drill.seenR += rawDt;
           if (this.drill.seenR > 0.3) this._ok();
-        } else if (n === 'dodge') {
+        } else if (n === 'dodgeL' || n === 'dodgeR') {
           if (app.boostGauge < 20) app.boostGauge = 50;  // keep retrying cheap
         } else if (n === 'dash') {
           if (app.boostGauge < 40 && app.boostTimer <= 0 && app.superDashTimer <= 0) app.boostGauge = 80;
@@ -1583,7 +1617,7 @@
         d.querySelector('[data-td-msg]').textContent = en
           ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : ` · best ${f(best)}`}`
           : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : ` · 최고 ${f(best)}`}`;
-        d.querySelector('[data-td-go]').textContent = this.fromStart ? (en ? "LET'S GO! ▶" : '첫 도시로 출발! ▶') : (en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶');
+        d.querySelector('[data-td-go]').textContent = en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶';
         d.querySelector('[data-td-lobby]').textContent = en ? 'Practice again' : '한 번 더 연습';
         d.classList.remove('hidden');
         app.paused = true;
@@ -1592,7 +1626,6 @@
 
       abort() {
         this.active = false;
-        this.fromStart = false;
         this._clearProps();
         document.body.classList.remove('phase-training', 'tut-monster');
         this.sideArrow(null);
@@ -1600,22 +1633,6 @@
         ['trainingPanel', 'trainingDone'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
         ['mJumpBtn', 'mLeftBtn', 'mRightBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.remove('coach-pulse'); });
         if (app.activeCity && app.activeCity.isTutorial) app.activeCity = this.prevCity || GLOBE_CITIES[0];
-      },
-
-      // The done card's main button: on into the tour after a first-START practice, else to the globe.
-      goOn() {
-        if (this.fromStart) this.goTour(); else this.goPickCity();
-      },
-
-      // A first-START practice is over: back to the city that was chosen and on with the START,
-      // which now plays the opening story and dives into it.
-      goTour() {
-        app.paused = false;
-        const target = this.prevCity || GLOBE_CITIES[0];
-        this.abort();
-        app.activeCity = target;
-        returnToEarthGlobe();
-        TourScope.later(() => { if (app.mode === 'globe') this.launchFromLobby(); }, 450, 'run');
       },
 
       // After training the player picks the first city on the globe (later stages fly automatically).
@@ -1636,10 +1653,8 @@
       async retrain() {
         if (app.cityLoading) return;
         app.paused = false;
-        const fromStart = this.fromStart;   // practising again keeps the way on into the tour
         document.getElementById('trainingDone').classList.add('hidden');
         this.abort();
-        this.fromStart = fromStart;
         await this.start();
       },
 
@@ -1650,13 +1665,12 @@
             localStorage.setItem(this.KEY, '1');
             changed = true;
           }
-          // Skipping the first-START practice still leaves the lesson in the first free ride.
-          if (!this.fromStart) localStorage.setItem(CoachTutorial.KEY, '1');
+          localStorage.setItem(CoachTutorial.KEY, '1');
         } catch (e) {}
         // The first skip changes the training flag in the cloud payload, even mid-write.
         if (changed && typeof CloudSave !== 'undefined') CloudSave.markDirty();
         this.active = false;
-        this.goOn();
+        this.goPickCity();
       }
     };
 

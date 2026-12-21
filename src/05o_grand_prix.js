@@ -199,9 +199,10 @@
         banner.position.set(0, 10.6, -0.55); banner.rotation.y = Math.PI; gantry.add(banner);  // faces the cars coming to the line
         const banner2 = banner.clone(); banner2.position.z = 0.55; banner2.rotation.y = 0; gantry.add(banner2);
         this.lights = [];
-        for (let i = 0; i < 5; i++) {
-          const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), new THREE.MeshBasicMaterial({ color: 0x1f2937 }));
-          m.position.set((i - 2) * 1.4, 8.6, -0.6); gantry.add(m); this.lights.push(m);
+        // One lamp per count beat (3, 2, 1).
+        for (let i = 0; i < 3; i++) {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), new THREE.MeshBasicMaterial({ color: 0x1f2937 }));
+          m.position.set((i - 1) * 1.8, 8.6, -0.6); gantry.add(m); this.lights.push(m);
         }
         g.add(gantry);
         // Grandstands along the start straight with a colourful crowd.
@@ -318,9 +319,9 @@
           this.finishDelay = Math.max(0, this.finishDelay - dt);
           if (!this.finishDelay) { BonusRunner.finish(true); return; }
         }
-        // Start lights follow the countdown: one more red each beat, all green on GO.
+        // Start lights follow the countdown: one more red lamp on each of 3, 2, 1, all green on GO.
         if (!running) {
-          const lit = BonusRunner.phase === 'count' ? Math.min(5, (BonusRunner.countStep + 1) * 2 - 1) : 0;
+          const lit = BonusRunner.phase === 'count' ? Math.min(this.lights.length, BonusRunner.countStep + 1) : 0;
           this.lights.forEach((l, i) => l.material.color.setHex(i < lit ? 0xef4444 : 0x1f2937));
         }
         const now = performance.now() * 0.001;
@@ -383,7 +384,8 @@
           const en = app.lang === 'en';
           // From lap 2 crashed debris lies on the straights; the final lap gets more of it.
           this._spawnPiles(lap === GP_LAPS ? 3 : 3, lap);
-          FirstRun.callout(lap === GP_LAPS ? (en ? 'FINAL LAP!' : '마지막 바퀴!') : `LAP ${lap}/${GP_LAPS}`, en ? '⚠ Debris on the track!' : '⚠ 코스에 잔해가 떨어졌다!', lap === GP_LAPS ? '#f97316' : '#facc15');
+          // Only the lap: the piles drop in front of the player with a thud, which says enough.
+          FirstRun.callout(lap === GP_LAPS ? (en ? 'FINAL LAP!' : '마지막 바퀴!') : `LAP ${lap}/${GP_LAPS}`, '', lap === GP_LAPS ? '#f97316' : '#facc15');
           SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep();
         }
         if (this.pProg >= GP_LAPS * this.L) {
@@ -509,7 +511,7 @@
         const p = this._at(r.s, r.lat);
         r.idx = p.i;
         let dy = p.yaw - r.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-        r.yaw += dy * Math.min(1, dt * 8);
+        r.yaw += dy * followK(8, dt);
         r.x = p.x; r.z = p.z;
         r.mesh.position.set(p.x, 0.04, p.z); r.mesh.rotation.y = r.yaw + (r.spinYaw || 0);
         if (r.life) { try { BossLife.animate(r, dt, now); } catch (e) { r.life = null; } }
@@ -877,15 +879,16 @@
         if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); }
       },
 
-      _endFlyby() {
+      _endFlyby(cancelled = false) {
         const F = this._fly; if (!F) return;
         this._fly = null;
         window.removeEventListener('pointerdown', this._flySkip); window.removeEventListener('keydown', this._flySkip);
         this._stopFlyVoice();
         const el = document.getElementById('gpFly'); if (el) el.className = '';
         document.body.classList.remove('gp-flyby');
-        // A cloud reset can end the old flyby through cleanup, a skip or its last frame.
-        if (staleRun()) return;
+        // A cancelled introduction did not finish, even when the tour is unchanged.
+        // An old tour likewise cannot mark the new tour or start its countdown.
+        if (cancelled || staleRun()) return;
         if (F.first && typeof Story !== 'undefined') Story._mark('grandprix');
         if (app.mode === 'gpIntro') app.mode = 'driving';
         F.done && F.done();
@@ -985,7 +988,7 @@
 
       cleanup() {
         { const t = document.getElementById('gpTurn'); if (t) { t.className = ''; t.dataset.k = ''; } }
-        if (this._fly) { const F = this._fly; F.done = null; this._endFlyby(); }
+        if (this._fly) this._endFlyby(true);
         this._standHide();
         this.active = false; this.finishDelay = 0;
         this._retireRacers();

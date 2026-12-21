@@ -9,6 +9,30 @@
     // Setup steps: docs/FIREBASE_SETUP.md
     // =========================================================================
 
+    // Optional local metadata is a keyed object, never a scalar or array.
+    // On an unreadable/wrong-shaped value keep the last valid cache. A missing key
+    // is an intentional empty map; each owner supplies its entry schema.
+    function readLocalMetadataMap(key, previous, validEntry) {
+      let map = previous || {};
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw == null) map = {};
+        else {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) map = parsed;
+        }
+      } catch (e) {}
+      // A corrupt individual replacement may be recovered from the last
+      // valid value, but absent keys stay absent (e.g. evicted PB entries).
+      const entries = [];
+      for (const [k, v] of Object.entries(map)) {
+        if (validEntry(k, v)) entries.push([k, v]);
+        else if (previous && Object.prototype.hasOwnProperty.call(previous, k) &&
+                 validEntry(k, previous[k])) entries.push([k, previous[k]]);
+      }
+      return Object.fromEntries(entries);
+    }
+
     // -------------------------------------------------------------------------
     // One playing tab per device. The tab opened last owns the save. An older
     // tab does not keep running the game in the background: it reloads itself
@@ -64,7 +88,7 @@
         if (key === this.KEY || typeof key !== 'string' || !key.startsWith('globerun_')) return false;
         return !this.canWrite();
       },
-      canWrite() { return this.check(); },
+      canWrite() { return this.check() && !(typeof SaveStore !== 'undefined' && SaveStore.readOnly); },
 
       // Writes are gated where they happen, so no module can write from a tab
       // that is no longer the owner, however the write was scheduled.
@@ -262,17 +286,25 @@
         // A boundary must settle pending awaits now, even if the old asset
         // request never returns. Settle the waiter rather than abort the underlying I/O:
         // other consumers may share its promise, and late rejection is handled.
-        const until = (p, release = () => {}) => new Promise((resolve, reject) => {
-          let settled = false;
+        // Optional deadline shares the task lifetime too. Supply a fallback
+        // for optional data; otherwise a timed-out operation fails normally.
+        const until = (p, release = () => {}, deadline = null) => new Promise((resolve, reject) => {
+          let settled = false, timer;
           const finish = (ok, value) => {
             if (settled) return;
             settled = true;
             this._awaits.delete(end);
+            if (timer != null) clearTimeout(timer);
             release();
             if (ok) resolve(value); else reject(value);
           };
           const end = () => finish(false, this.ENDED);
           this._awaits.set(end, scope);
+          if (deadline) timer = setTimeout(() => {
+            if (!valid()) end();
+            else if ('fallback' in deadline) finish(true, deadline.fallback);
+            else finish(false, new Error('slow'));
+          }, deadline.ms);
           // Observe the original promise even when already ended, so a
           // late network rejection cannot become an unhandled rejection.
           (async () => {
@@ -352,13 +384,15 @@
       graphics() { return !(typeof GfxTrouble !== 'undefined' && GfxTrouble.lost); },
       foreground() { return !(typeof document !== 'undefined' && document.hidden) && this.nativeActive; },
       unpaused() { return !app.paused; },
+      // The first-chase card owns confirmation input, not driving input.
+      playInput() { return !(typeof ChaseBrief !== 'undefined' && ChaseBrief.open); },
       // The scene on screen still belongs to the current tour. An old one is sent back (or
       // left to unwind its load) by abandonStaleRun, which reports whether it was old.
       currentScene() { return typeof abandonStaleRun !== 'function' || !abandonStaleRun(); },
       // ---- entries ----
       frame() { return this.owner() && this.graphics() && this.foreground() && this.currentScene(); },
       interact() { return this.frame(); },   // same scene/foreground ownership; menus may be paused
-      press() { return this.interact() && this.unpaused(); },
+      press() { return this.interact() && this.unpaused() && this.playInput(); },
       // All gameplay and menu click/press listeners use the same admission as
       // the main key handler, including while paused. Only the TabLock takeover
       // and GfxTrouble recovery controls bypass this gate. Keep the wrapped
@@ -375,15 +409,118 @@
       write() { return typeof TabLock === 'undefined' || TabLock.canWrite(); }
     };
 
+    // -------------------------------------------------------------------------
+    // SaveStore: the version of the saved game and its safety net, settled once at load,
+    // before any module reads its data.
+    // - Version: the save carries the version of the format it was written in
+    //   (globerun_save_v). Saves made before the stamp are version 1. An older save is
+    //   brought up to date by MIGRATIONS, one step at a time, in order. A save written by
+    //   a newer version of the game (an old cached copy opened after an update) is never
+    //   changed here: the game runs but writes nothing (TabLock.canWrite is false) and says so.
+    // - Backup: the save the game opened with is kept (globerun_save_backup). A value that
+    //   no longer parses (a write cut off by a crash or a full disk) is put back from it,
+    //   but only from the same tour; otherwise it is dropped and the module starts that
+    //   part afresh. A missing value is never filled in: New Game removes values on purpose.
+    // - Cloud: the cloud copy carries the same version. A newer one is not merged; an older
+    //   one is upgraded by CLOUD_MIGRATIONS before it is merged.
+    // To change the format of saved data, raise VERSION and add the step to both tables.
+    // -------------------------------------------------------------------------
+    const SaveStore = {
+      VERSION: 1, KEY: 'globerun_save_v', BACKUP: 'globerun_save_backup', TOUR: 'globerun_newgame_at',
+      MAX_BACKUP: 1500000,
+      // n: (store) => void — upgrades a save from version n - 1 to n. store has get, set and remove.
+      MIGRATIONS: {},
+      // n: (doc) => doc — the same for a cloud copy.
+      CLOUD_MIGRATIONS: {},
+      readOnly: false, stored: null, repaired: [], _told: false,
+
+      _io() {
+        const ls = localStorage;
+        return { get: (k) => ls.getItem(k), set: (k, v) => ls.setItem(k, v), remove: (k) => ls.removeItem(k) };
+      },
+      // Game data: every globerun_ key except the tab claim, the backup and the version stamp.
+      _keys() {
+        const out = [], skip = [TabLock.KEY, this.BACKUP, this.KEY];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('globerun_') && !skip.includes(k)) out.push(k);
+        }
+        return out.sort();
+      },
+      broken(v) {
+        if (typeof v !== 'string') return false;
+        const t = v.trim();
+        if (t[0] !== '{' && t[0] !== '[') return false;
+        try { JSON.parse(t); return false; } catch (e) { return true; }
+      },
+      _backup() {
+        try {
+          const b = JSON.parse(this._io().get(this.BACKUP));
+          return b && typeof b === 'object' && b.data && typeof b.data === 'object' && !(b.v > this.VERSION) ? b : null;
+        } catch (e) { return null; }
+      },
+
+      open() {
+        this.readOnly = false; this.repaired = [];
+        try {
+          const io = this._io(), keys = this._keys();
+          const raw = parseInt(io.get(this.KEY), 10);
+          this.stored = Number.isFinite(raw) && raw > 0 ? raw : (keys.length ? 1 : this.VERSION);
+          if (this.stored > this.VERSION) { this.readOnly = true; return this; }
+          if (!TabLock.canWrite()) return this;   // a page being preloaded only reads
+          const b = this._backup(), sameTour = !!b && b.data[this.TOUR] === (io.get(this.TOUR) ?? undefined);
+          keys.forEach((k) => {
+            if (!this.broken(io.get(k))) return;
+            const good = sameTour && typeof b.data[k] === 'string' && !this.broken(b.data[k]) ? b.data[k] : null;
+            if (good !== null) io.set(k, good); else io.remove(k);
+            this.repaired.push(k);
+          });
+          for (let n = this.stored + 1; n <= this.VERSION; n++) if (this.MIGRATIONS[n]) this.MIGRATIONS[n](io);
+          if (this.stored !== this.VERSION || io.get(this.KEY) !== String(this.VERSION)) io.set(this.KEY, String(this.VERSION));
+          this.backup();
+        } catch (e) {}
+        return this;
+      },
+      // Keep the save as it stands as the backup (skipped if it would crowd the storage).
+      backup() {
+        if (this.readOnly) return false;
+        try {
+          const io = this._io(), data = {};
+          this._keys().forEach((k) => { data[k] = io.get(k); });
+          const text = JSON.stringify({ v: this.VERSION, at: Date.now(), data });
+          if (text.length > this.MAX_BACKUP) return false;
+          io.set(this.BACKUP, text);
+          return true;
+        } catch (e) { return false; }
+      },
+      // A cloud copy ready to merge, or null if it was written by a newer version of the game.
+      newerCloud(d) { return !!d && typeof d === 'object' && Number(d.v) > this.VERSION; },
+      cloudDoc(d) {
+        if (!d || typeof d !== 'object' || this.newerCloud(d)) return null;
+        const v = Number(d.v) > 0 ? Number(d.v) : 1;
+        for (let n = v + 1; n <= this.VERSION; n++) if (this.CLOUD_MIGRATIONS[n]) d = this.CLOUD_MIGRATIONS[n](d) || d;
+        return d;
+      },
+      // Said once, when the lobby first shows.
+      notice() {
+        if (!this.readOnly || this._told) return;
+        this._told = true;
+        try {
+          CloudSave._toast(app.lang === 'en' ? 'This save is from a newer version of the game. Update to keep saving.'
+            : '더 새로운 버전에서 만든 저장이에요. 계속 저장하려면 게임을 업데이트하세요.');
+        } catch (e) {}
+      }
+    };
+
     // A tab opened as a standby page shuts every write before any module runs.
     if (TabLock.standby()) TabLock.enterStandby();
-    else TabLock.captureBootSnapshot();
+    else { SaveStore.open(); TabLock.captureBootSnapshot(); }
 
     const CloudSave = {
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
       fb: null, user: null, ready: false, state: 'off', seq: 0, savedSeq: 0, pending: false, dueT: 0, writing: false, lastErr: '',
 
-      session: 0, revision: null, _lastJourney: null,
+      session: 0, revision: null, _revisionSnapshot: null, _lastJourney: null,
 
       configured() {
         const c = window.GLOBERUN_FIREBASE;
@@ -419,31 +556,49 @@
         this._ui();
       },
 
+      _authAction: null, _outArmed: null,
+      // Authentication is session-owned, just like its save transactions.
+      // Serialize actions within one session, and never let an old action's
+      // result or cleanup affect a newer session.
+      async _authOnce(fn) {
+        if (this._authAction?.session === this.session) return;
+        const action = { session: this.session };
+        this._authAction = action;
+        const task = TourScope.task('page', () => this.session === action.session && this._authAction === action);
+        try { if (task.valid()) return await task.until(fn(task.valid)); }
+        catch (e) { if (!TourScope.ended(e)) throw e; }
+        finally { if (this._authAction === action) this._authAction = null; }
+      },
+
       async signIn() {
         if (!this.ready) { if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았어요.'); return; }
-        const { authM, auth } = this.fb;
-        const provider = new authM.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
-        try {
-          await authM.signInWithPopup(auth, provider);
-        } catch (e) {
-          const code = (e && e.code) || '';
-          if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/cancelled-popup-request') {
-            try { await authM.signInWithRedirect(auth, provider); } catch (e2) { this._fail(e2); }
-          } else if (code !== 'auth/popup-closed-by-user') this._fail(e);
-        }
+        return this._authOnce(async current => {
+          const { authM, auth } = this.fb;
+          const provider = new authM.GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: 'select_account' });
+          try {
+            await authM.signInWithPopup(auth, provider);
+          } catch (e) {
+            if (!current()) return;
+            const code = (e && e.code) || '';
+            if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+              try { await authM.signInWithRedirect(auth, provider); } catch (e2) { if (current()) this._fail(e2); }
+            } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') this._fail(e);
+          }
+        });
       },
 
       async signOut() {
         if (!this.ready) return;
-        const session = this.session;
-        const saved = await this.flush();
-        if (this.session !== session) return;
-        if (!saved || !this.synced()) {
-          this._toast(app.lang === 'en' ? 'Not signed out. Progress is saved on this device. Reconnect and try again.' : '기기에만 저장되어 로그아웃하지 않았어요. 연결을 확인하고 다시 시도해 주세요.');
-          return;
-        }
-        try { await this.fb.authM.signOut(this.fb.auth); } catch (e) { this._fail(e); }
+        return this._authOnce(async current => {
+          const saved = await this.flush();
+          if (!current()) return;
+          if (!saved || !this.synced()) {
+            this._toast(app.lang === 'en' ? 'Not signed out. Progress is saved on this device. Reconnect and try again.' : '기기에만 저장되어 로그아웃하지 않았어요. 연결을 확인하고 다시 시도해 주세요.');
+            return;
+          }
+          try { await this.fb.authM.signOut(this.fb.auth); } catch (e) { if (current()) this._fail(e); }
+        });
       },
 
       _fail(e) {
@@ -455,8 +610,9 @@
       async _onUser(u) {
         const session = ++this.session;
         this.user = u || null;
+        this._outArmed = null;
         this.revision = null;
-        this._lastJourney = null;
+        this._lastJourney = null; this._revisionSnapshot = null;
         this.seq = this.savedSeq = 0;
         this.writing = false; this._inflight = null;
         this.pending = !!u; this.dueT = 0; this.lastErr = '';
@@ -470,16 +626,17 @@
       },
 
       // Local and cloud progress meet in the middle: nothing a player earned on either device is lost.
-      _localNewGame() { try { return parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0; } catch (e) { return 0; } },
-
-      // Read each city-keyed local map independently. Arrays and primitives
-      // are not progress maps and must never supply city IDs to a merge.
-      progressEntries(key) {
-        try {
-          const map = JSON.parse(localStorage.getItem(key) || '{}');
-          return map && typeof map === 'object' && !Array.isArray(map) ? Object.entries(map) : [];
-        } catch (e) { return []; }
+      // Tour ownership must compare the same numeric ID on both sides of
+      // storage. Older documents without an ID belong to the initial tour (0).
+      // Reject non-decimal or unsafe IDs rather than coercing them into a tour
+      // and potentially clearing or merging unrelated progress.
+      _tourId(value) {
+        if (value == null) return 0;
+        const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+        if (!Number.isSafeInteger(id) || id < 0 || id >= Number.MAX_SAFE_INTEGER) throw new Error('invalid_tour_id');
+        return id;
       },
+      _localNewGame() { try { return this._tourId(localStorage.getItem('globerun_newgame_at')); } catch (e) { return 0; } },
 
       // A second tab can start a new tour while this one is driving or awaiting Firestore.
       staleTab() {
@@ -498,9 +655,10 @@
       },
 
       _merge(d) {
+        d = SaveStore.cloudDoc(d);   // a copy from a newer version of the game is left alone
         if (!d) return;
         // A newer "new game" on either side wins: older tour progress is not merged back in.
-        const cRun = d.newGameAt || 0, lRun = this.newGameAt ?? this._localNewGame();
+        const cRun = this._tourId(d.newGameAt), lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
         if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
         if (cRun < lRun) d = { training: d.training, records: d.records, mode: d.mode && { cleared: d.mode.cleared } };
@@ -509,8 +667,8 @@
           // a run started in the old tour ends here, uncounted
           if (typeof abandonStaleRun === 'function') TourScope.later(() => abandonStaleRun(), 0, 'page');
         }
-        const cl = d.cleared || {};
-        Object.keys(cl).forEach((k) => { if (cl[k]) app.clearedRegions[k] = true; });
+        if (!app.cityStars) app.cityStars = {};
+        mergeProgressMaps(app.records, app.clearedRegions, app.cityStars, d);
         if (typeof SpecialStages !== 'undefined') {
           SpecialStages.state = SpecialStages.snapshot(d.special);
           this.storeTour(SpecialStages.KEY, SpecialStages.state);
@@ -519,14 +677,6 @@
         if (typeof Journey !== 'undefined') Journey.merge(d.journey);
         if (typeof Story !== 'undefined' && d.story) Story.merge(d.story);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
-        const stx = d.stars || {};
-        if (!app.cityStars) app.cityStars = {};
-        Object.keys(stx).forEach((k) => { app.cityStars[k] = Math.max(app.cityStars[k] || 0, stx[k] || 0); });
-        const rec = d.records || {};
-        Object.keys(rec).forEach((k) => {
-          const v = rec[k], mine = app.records[k];
-          if (isFinite(v) && v > 0 && (!isFinite(mine) || mine <= 0 || v < mine)) app.records[k] = v;
-        });
         if (!app.lockedNextCityId && d.lockedNext) app.lockedNextCityId = d.lockedNext;
         try {
           if (d.training) localStorage.setItem('globerun_training_v1', '1');
@@ -555,7 +705,7 @@
         let training = false;
         try { training = localStorage.getItem('globerun_training_v1') === '1'; } catch (e) {}
         return {
-          v: 1,
+          v: SaveStore.VERSION,
           cleared, stars,
           special: (typeof SpecialStages !== 'undefined') ? SpecialStages.snapshot() : {},
           parts: (typeof Parts !== 'undefined') ? Parts.snapshot() : {},
@@ -579,9 +729,19 @@
       // as saved. One write at a time; a failed write is tried again after a pause.
       synced() { return !this.writing && !this.pending && this.savedSeq >= this.seq; },
 
+      // A revision can be reused if a player document is recreated or
+      // restored, or a legacy writer leaves its revision untouched. Compare
+      // actual snapshot content as well. Map order and Firestore's resolved
+      // server timestamp do not change the identity of the saved progress.
+      _snapshotKey(data) {
+        const { updatedAt, ...snapshot } = data;
+        return JSON.stringify(snapshot, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+          ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value);
+      },
+
       // Never modify the live game in a transaction callback: Firestore may replay it.
-      // Return an unfamiliar revision without writing, merge it once locally, then
-      // recheck the revision before committing. Legacy documents start at revision 0.
+      // Return an unfamiliar snapshot without writing, merge it once locally, then
+      // recheck it before committing. Legacy documents start at revision 0.
       async _commit(session) {
         if (!TabLock.canWrite()) throw new Error('inactive_tab');
         if (this.staleTab()) throw new Error('stale_tab');
@@ -599,18 +759,24 @@
             if (session !== this.session) throw new Error('session_changed');
             if (this._localNewGame() > this.newGameAt) throw new Error('stale_tab');
             const remote = snap.exists() ? snap.data() : null;
+            // Never write over a copy made by a newer version of the game.
+            if (SaveStore.newerCloud(remote)) throw new Error('newer_save');
+            // Even a known revision must have an identifiable owning tour.
+            // Leave both copies intact if the remote ID is invalid.
+            if (remote) this._tourId(remote.newGameAt);
             const revision = remote ? (remote.revision || 0) : 0;
-            if (remote && revision !== this.revision) return { remote, revision };
+            const snapshotKey = remote ? this._snapshotKey(remote) : null;
+            if (remote && (revision !== this.revision || snapshotKey !== this._revisionSnapshot)) return { remote, revision, snapshotKey };
             // tx.set takes a snapshot now. Changes during commit still bump seq.
-            const payload = this._payload();
-            tx.set(ref, { ...payload, revision: revision + 1 });
-            return { seq: this.seq, revision: revision + 1, journey: JSON.stringify(payload.journey) };
+            const payload = { ...this._payload(), revision: revision + 1 };
+            tx.set(ref, payload);
+            return { seq: this.seq, revision: payload.revision, snapshotKey: this._snapshotKey(payload), journey: JSON.stringify(payload.journey) };
           });
           if (!TabLock.canWrite()) throw new Error('inactive_tab');
           if (session !== this.session) throw new Error('session_changed');
           if (this.staleTab()) throw new Error('stale_tab');
           if (result.remote) this._merge(result.remote);
-          this.revision = result.revision;
+          this.revision = result.revision; this._revisionSnapshot = result.snapshotKey;
           if (!result.remote) {
             this._lastJourney = result.journey;
             return result.seq;
@@ -636,7 +802,9 @@
           } catch (e) {
             if (session !== this.session) return false;
             this.lastErr = String(e && (e.code || e.message) || e);
-            this.pending = true; this.dueT = this.lastErr === 'stale_tab' ? Infinity : performance.now() + 8000; this.state = 'error';
+            const stop = this.lastErr === 'stale_tab' || this.lastErr === 'newer_save';
+            this.pending = true; this.dueT = stop ? Infinity : performance.now() + 8000; this.state = 'error';
+            if (this.lastErr === 'newer_save') this._toast(app.lang === 'en' ? 'Your cloud save is from a newer version of the game. Update to keep syncing.' : '클라우드 저장이 더 새로운 버전에서 만들어졌어요. 계속 동기화하려면 게임을 업데이트하세요.');
             return false;
           } finally {
             if (session === this.session) { this.writing = false; this._ui(); }
@@ -709,10 +877,11 @@
 
       onButton() {
         SoundStudio.unlock(); SoundStudio.playUiTick();
+        if (this._authAction?.session === this.session) return;
         if (this.user) {
           const en = app.lang === 'en';
           // Second tap within 3 s signs out (no blocking browser dialog).
-          if (this._outArmed && performance.now() - this._outArmed < 3000) { this._outArmed = 0; this.signOut(); return; }
+          if (this._outArmed != null && performance.now() - this._outArmed < 3000) { this._outArmed = null; this.signOut(); return; }
           this._outArmed = performance.now();
           this._toast(en ? 'Tap again to sign out. Progress stays on this device.' : '한 번 더 누르면 로그아웃해요. 이 기기의 기록은 그대로 남아요.');
         } else this.signIn();

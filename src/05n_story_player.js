@@ -17,7 +17,8 @@
         final: { bg: 'linear-gradient(160deg,#0f172a,#1e3a8a 50%,#f0abfc)', icon: '🇦🇶' },
         ending: { bg: 'linear-gradient(160deg,#7c2d12,#f59e0b 55%,#fef3c7)', icon: '🎆' }
       },
-      SPEAKER: { narrator: { ko: '내레이션', en: 'NARRATOR', c: '#fde68a' }, echo: { ko: '에코', en: 'ECHO', c: '#67e8f9' }, titan: { ko: '크라이오 타이탄', en: 'CRYO TITAN', c: '#c4b5fd' } },
+      // The narrator has no name tag: an unnamed line reads as narration. Characters are named.
+      SPEAKER: { narrator: { ko: '', en: '', c: '#fde68a' }, echo: { ko: '에코', en: 'ECHO', c: '#67e8f9' }, titan: { ko: '크라이오 타이탄', en: 'CRYO TITAN', c: '#c4b5fd' } },
 
       // A tab can finish a scene before its storage event reaches the other tabs.
       // Combine seen flags at save time, without mutating live state on a cloud retry.
@@ -93,7 +94,8 @@
         art.classList.remove('pan'); void art.offsetWidth; art.classList.add('pan');
         art.style.setProperty('--pan-x', (this.idx % 2 ? -1 : 1) * 2 + '%');
         const sp = this.SPEAKER[p.sp] || this.SPEAKER.narrator;
-        const who = el.querySelector('.sp-who'); who.textContent = en ? sp.en : sp.ko; who.style.color = sp.c;
+        const who = el.querySelector('.sp-who'), name = en ? sp.en : sp.ko;
+        who.textContent = name; who.hidden = !name; who.style.color = sp.c;
         el.querySelector('.sp-line').textContent = en ? p.en : p.ko;
         el.querySelector('.sp-dots').innerHTML = list.map((_, i) => `<i class="${i === this.idx ? 'on' : ''}"></i>`).join('');
         el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');

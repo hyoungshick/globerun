@@ -33,7 +33,7 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 | `05b_render_fx_and_feel.js` | 774줄 | - | `RenderFX`, `SparkFX`, `FeelFX`, `GRADE_SHADER`, `createProceduralSkyMaterial` | HDR 후처리 파이프라인(MSAA, 선택적 블룸, 그레이딩 패스), 환경맵 IBL, 절차적 하늘, 적응형 품질 단계, GPU 스파크, 타격감 이벤트 처리(카메라 롤 셰이크, 반동, FOV 펀치, 보스 피격 섬광, 월드 데미지 숫자, 햅틱) |
 | `05c_traffic_and_difficulty.js` | 369줄 | - | `StageDifficulty`, `TrafficDirector`, `CityTraffic`, `CITY_TRAFFIC_MIX` | 클리어 수에 따른 난이도 곡선(차량 수, 보스 HP·속도·무기 주기, 양보 확률), 다차선 교통과 양보·회피, 시야 밖 재배치, 도시별 교통 수단(스쿠터, 블랙캡, 낙타, 소 등) |
 | `05d_boss_life.js` | 501줄 | - | `BossLife`, `BOSS_PERSONA`, `getBossPersona` | 보스 서스펜션·조향·보행 애니메이션, 눈과 눈썹, 도시별 시그니처 기술(도약, 지그재그, 등껍질, 옆치기, 순간이동, 돌풍), 부품 파손과 엔진 정지 |
-| `05e_player_systems.js` | 328줄 | - | `MountSkills`, `MOUNT_SKILLS`, `PlayerCondition`, `CoachTutorial` | 탈것별 액티브 스킬(게이지 가득일 때 대시), 하트 손실에 따른 고장 단계(연기, 조향 쏠림, 출력 끊김), 첫 도시 자유 주행의 조작 레슨(`CoachTutorial`: 방향, 점프, 대시, 구르기를 하나씩, 끝날 때까지 몬스터 대기) |
+| `05e_player_systems.js` | 328줄 | - | `MountSkills`, `MOUNT_SKILLS`, `PlayerCondition`, `CoachTutorial` | 탈것별 액티브 스킬(게이지 가득일 때 대시), 하트 손실에 따른 고장 단계(연기, 조향 쏠림, 출력 끊김), 첫 도시 자유 주행의 조작 안내(`CoachTutorial`: 24초로 늘린 자유 주행에서 방향, 점프, 대시, 구르기를 하나씩 권함) |
 | `05g_flow_voice_tension.js` | - | - | `HQVoice`, `TensionFX`, `StageFlow`, `ChaseCallouts`, `ResultBrief`, `AutoAdvance`, `TitleIntro`, `TrainingRun` | 타이틀 인트로, 도시 도착 자유 주행 → WARNING → 행패 컷신 → 3-2-1 카운트다운, 본부 무전 음성, 심장박동 긴장 연출, 결과 브리핑, 훈련장(통영 거북선 몬스터 표적) |
 | `05h_cloud_save.js` | - | - | `CloudSave` | Firebase 구글 로그인과 Firestore 동기화(설정은 `firebase-config.js`, 가이드는 `docs/FIREBASE_SETUP.md`) |
 | `05f_live_atmosphere_and_transit.js` | 333줄 | - | `LiveAtmosphere`, `StageTransit` | 도시 현지 시각·날씨 반영(창문 조명, 가로등 빛웅덩이, 전조등, 뇌우 번개, LIVE 알약), 클리어 후 지구본 비행기 이동과 다음 도시 백그라운드 로딩 |
@@ -55,12 +55,12 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 ```mermaid
 flowchart TD
     Title["TitleIntro (HERSOFT 로고 -> GLOBE RUN 타이틀 -> 탭)"] --> Globe
-    Globe["globe (3D 지구본 로비 · 도시/탈것 선택)"] -->|"START 클릭: TrainingRun.launchFromLobby() (처음이면 난이도 → 연습 제안 PracticeOffer → 오프닝)"| Diving["diving (우주 -> 대기권 줌인 전환)"]
+    Globe["globe (3D 지구본 로비 · 도시/탈것 선택)"] -->|"START 클릭: TrainingRun.launchFromLobby() (처음이면 난이도 → 오프닝, 첫 여행 안내 FirstGuide)"| Diving["diving (우주 -> 대기권 줌인 전환)"]
     Diving -->|"StageFlow.startCity(): 훈련장이면 TrainingRun"| Training["driving + phase=training (훈련장 5단계)"]
-    Diving -->|"StageFlow.startCity()"| Cruise["driving + phase=cruise (10초 자유 주행, 보스 숨김, 피해 없음; 첫 도시는 조작 레슨이 끝날 때까지)"]
+    Diving -->|"StageFlow.startCity()"| Cruise["driving + phase=cruise (10초 자유 주행, 보스 숨김, 피해 없음; 처음이면 24초와 조작 안내)"]
     Cruise -->|"13초 또는 SKIP"| Warn["driving + phase=warning (WARNING 연출, 사이렌, 감속)"]
     Warn -->|"2.6초"| Intro["bossIntro (2막 컷신: 빌런 난동 -> 내 탈것 부르릉)"]
-    Intro -->|"4.35초 경과 또는 클릭/Space"| Count["driving + phase=countdown (3-2-1-GO, 시계/보스 정지)"]
+    Intro -->|"4.35초 경과 또는 클릭/Space"| Count["driving + phase=countdown (3-2-1-GO, 시계/보스 정지; 첫 추격이면 임무 카드 ChaseBrief가 출발을 누를 때까지 대기)"]
     Count -->|"GO"| Driving["driving + phase=chase (실시간 60초 추격전 · 물리/충돌/AI)"]
     Driving -->|"깊은 물 진입 (하마 제외)"| Respawn["respawning (0.48초 도로 위 안전 복귀)"]
     Respawn --> Driving
@@ -281,7 +281,7 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Stage flow: mount pick, then WARNING (2.2 s) and the rampage cutscene right away, then the countdown. The free-ride cruise is no longer used. Retry goes straight to the rampage.
 - Retry bug: `StageFlow.placed` was left true from the previous run, so after a retry the rebuilt monster was never placed or shown. `beginCruise` now resets it.
 - Monster motion (05): speed is acceleration-limited (7.5 m/s², 11 when surging, braking 15 m/s²); lane changes go through a lateral speed and acceleration limit (sideways speed at most 30% of forward speed, 6.5 m/s² or 10.5 m/s² when dodging); at junctions the lane offset is re-projected onto the new road so the body does not jump; heading follows the path with a yaw-rate limit.
-- Trophy button opens the conquered-city list (`openConquestModal`). Cleared cities stay open for replays (gold knob under the stars); stars and best times only go up. After the ending the progress is kept: KEEP PLAYING or a confirmed NEW WORLD TOUR.
+- Trophy button opens the conquered-city list (`openConquestModal`). Cleared cities stay open for replays (gold knob under the stars); stars and best times only go up. After the ending the progress is kept: the thank-you card offers no choices and, after about 9.5 s, reloads to the HERSOFT ident and the title. NEW GAME and NEW TOUR+ are in the options (NEW TOUR+ once the ending was seen), each behind a yes card.
 - "Training" is now "Tutorial" in the UI. The English voice lines still say "training ground".
 - `sim.py` accepts `SIM_CITY=<city-id>` to test one city.
 
@@ -475,7 +475,7 @@ Until the first city is conquered:
 - `PaceBook` samples the monster's HP once a second; a new best keeps its curve (localStorage `globerun_pace_v1`, local only, 140 newest), and replays show the HP gap to it under the timer. A ghost car was left out on purpose: the monster roams differently every run, so the route of the best run says little.
 - `Trophies`: 16 fixed trophies, kept through new tours and merged as a union in the cloud save. Progress from before trophies existed is awarded quietly at start-up (`catchUp`).
 - `Passport`: the trophy button opens it. Cities and monsters (thumbnails and a turnable 3D view drawn by a small renderer that closes with the passport; unconquered monsters are silhouettes), the city event, the best ride, records per difficulty, and the trophy list.
-- NEW TOUR+ on the ending card: cities start over, parts stay, and the stars earned so far are carried under `cityStars['carry-tour']`.
+- NEW TOUR+ in the options (shown on the globe once the ending was seen): cities start over, parts stay, and the stars earned so far are carried under `cityStars['carry-tour']`.
 - Options: "next city automatically" (`globerun_autofly`). The start road is chosen to face the city's signature landmark.
 
 
@@ -529,8 +529,8 @@ Measured with `sim.py` on the casual bot, Normal, step 6, parts level 1, two cha
 - **Final battle advice.** `ResultBrief.tip` has its own lines for the final (the shown attacks, the opening after a missed charge, ice, saving the dash).
 - **Chapters.** `Chapter.update` runs on the globe: after the opening story frost covers it, each city set free thaws a circle round it, and the rest melts once the final is won (see Globe frost).
 - **Journey.** `Journey` (`globerun_journey_v1`, this device only) logs the order of conquests, wins per ride, losses per city, rams and time on the road; it resets with a new tour. `JourneyRecap.play` shows it between the ending scene and the credits: flags in the order they were won, the city it began in, and up to seven lines. Saves from before the log use the globe's order and leave out what was not counted.
-- **Ending tour.** `EndingTour.play` runs after the ending scene and before the recap card, in its own loop mode (`endingTour`). `picks()` chooses three or four cities of this tour: where it began, the one lost most (2 or more losses), the closest win (`Journey.s.clutch`, whatever the margin), the last, and the middle of the trip when there are too few. For each it fades to black with the city's name and the reason, builds the city on a clear day (`forceWeather: 'clear'` on a copy of the city), hides the monster and the item boxes and puts the ride that won the city (`Journey.s.rides`) on a road about 70 m from the main landmark (`world.landmarkSpots[0]`). For 6.5 s the ride drives down the streets: `_route()` follows the straightest dry road for about 300 m, and `_ride()` runs it with turning wheels, a hop every two or three seconds and exhaust puffs. The camera starts low beside the front wheel and swings round behind. With no road to run on, the camera swings round the parked ride. A city that fails to build in 25 s is skipped; SKIP ends the tour. Where there is no clip of the win (see below) the shot is staged.
-- **Win clips.** `WinClips` records the slow-motion takedown of a city win from the canvas with `MediaRecorder` (`captureStream(30)`, 2.2 Mbit/s, from the start of the takedown camera to the result card, 6 s at most) and stores it in IndexedDB (`globerun_clips_v1`, keyed by city). Recording starts only after the win is settled. After each save only the clips of the cities `EndingTour.picks()` would visit are kept (four at most), a city's closer win replaces its clip, and a new tour clears them. In the tour a stop with a clip plays it instead of building the city; if the video does not start within 3 s, or there is no recorder on the device, the staged shot is used. `window.__noClips = true` turns recording off.
+- **Ending tour.** `EndingTour.play` runs after the ending scene and before the recap card, in its own loop mode (`endingTour`). `picks()` chooses three or four cities of this tour: where it began, the one lost most (2 or more losses), the closest win (`Journey.s.clutch`, whatever the margin), the last, and the middle of the trip when there are too few. For each it fades to black with the city's name and the reason, builds the city on a clear day (`forceWeather: 'clear'` on a copy of the city), hides the monster and the item boxes and puts the ride that won the city (`Journey.s.rides`) on a road about 70 m from the main landmark (`world.landmarkSpots[0]`). For 7 s the ride drives down the streets: `_route()` follows the straightest dry road for about 500 m, and `_ride()` runs it up to `VMAX` (34 m/s, about 120 km/h) with turning wheels, a hop every two or three seconds and exhaust puffs. `_camAt()` frames each city differently in turn: low by the front wheel swinging round behind, alongside at wheel height, or up the road ahead looking back and craning up. With no road to run on, the camera swings round the parked ride. A city that fails to build in 25 s is skipped; SKIP ends the tour. Each city has one title (its name on black, then the tag in the corner): when a clip of the win exists (see below) it fades in over the end of the drive under the same tag (`_endShot`), then the next city's black card follows.
+- **Win clips.** `WinClips` records the slow-motion takedown of a city win from the canvas with `MediaRecorder` (`captureStream(30)`, 2.2 Mbit/s, from the start of the takedown camera to the result card, 6 s at most) and stores it in IndexedDB (`globerun_clips_v1`, keyed by city). Recording starts only after the win is settled. After each save only the clips of the cities `EndingTour.picks()` would visit are kept (four at most), a city's closer win replaces its clip, and a new tour clears them. In the tour a stop with a clip plays it after the city's drive (8 s at most); if the video does not start within 3 s, or there is no recorder on the device, the tour goes on to the next city. `window.__noClips = true` turns recording off.
 - QA: `tools/qa/campaign.py` (39 checks).
 
 ## Monster road navigation (`BossNav`, `tools/qa/boss_nav.py`)
@@ -620,6 +620,7 @@ Tapping a level focuses it, and tapping it again picks it. Arrow keys and Enter 
 - **Grass.** Mowed-lawn bands, soft mottling and fine blades.
 - **Asphalt.** A deep warm grey with fine aggregate and very little sky reflection, so kerbs, lines and karts stand out.
 - **Grade.** Saturation 1.18.
+- **Water band.** Each city has a scenic river or sea strip on its `waterSide`. It is scenery, not mapped water, so `waterShoreDepth` puts its shore past every real street it would cover (42 m of beach between); only a mapped bridge may cross it (the Golden Gate). Before this, the strip started at 490 m whatever the map held, and in 13 of 15 cities it drowned real streets (Seoul's City Hall and Sejong-daero). Boats keep to one side of the generated bridge and turn round before it, since its deck lies at the waterline.
 
 ## City kit (`03m_city_kit.js`, assets/citykit/, Astra task E)
 
@@ -761,3 +762,93 @@ One function styles every city lever on the globe. A city still held by its mons
 
 - **Backing out of a wall (`WallUnstick`, 06).** Touch has no reverse control, and auto-gas (the touch default) kept a ride that hit a building head-on pressed into it, too slow to turn, for good. `PhysicsArena.stepPhysics` records the wall a frame pushed into (`wallPush`, outward normal). When the ride has sat against a wall under throttle, slower than 3 m/s, for 0.45 s of play, it reverses (the keyboard's reverse, -20 km/h) with the wheel turned so the nose swings toward the open side, for 0.4 to 1.3 s until the nose no longer points into the wall, then drives on (about a 100 degree turn). It only changes the game loop's throttle and steering for those frames; held input stays the player's, and pressing reverse yourself cancels it. Released at every run boundary (`RUN_RELEASES`). Check: `tools/qa/wall_unstick.py` (all four mounts; on the old build they stayed against the wall).
 - **Voice clips from buffers (`SoundStudio._makeBufferVoice`, 02).** The 26 short praise and commentary clips (`vo_`, `mc_`, `fe_`) were one `<audio>` element each. On Android each one is a media player of its own, and waking an idle one on `play()` stalled the frame; these lines fire in the middle of a chase (keep pushing, boss evade, critical). They are now decoded once at the first tap and played as buffer sources into the voice bus, keeping the small `<audio>`-like interface (`play`, `pause`, `paused`, `currentTime`, `duration`, `volume`) the voice code and `stopRunVoice` use. Check: `tools/qa/voice_buffers.py`.
+
+## A clear view of the road (`CenterStage`, `ComicHit`, `ItemRoulette`)
+
+Players said item pickups covered the screen. On a phone in landscape the roulette sat over the road ahead
+for almost three seconds, hyper warp streaks filled the middle, and a ram could stack a callout, two
+floating lines, a comic word, a damage number and the combo hint on top of the monster.
+
+- **The middle has one owner.** `CenterStage` (`04_physics_and_fx.js`) decides what shows in the middle of
+  the screen: the big callout (`FirstRun.callout`) or one floating line (`FXPool.addFloatingText`, from about
+  ninety places). A callout holds the middle for its animation; lines show one at a time, wait behind it,
+  and are dropped after 1.4 s of waiting. The same line is not queued twice, and at most three wait. The
+  combo prompt steps aside while a callout holds. Released at the run boundary (`RUN_RELEASES`).
+- **One label at the hit point.** `ComicHit` shows the word with the damage under it in one label; a new
+  hit replaces the label on screen. The separate canvas damage numbers are gone.
+- **Item roulette.** Small, under the hearts at the top right. It spins for under half a second and names
+  the item for a second; the line saying what the item does shows the first time each item is won (kept
+  with the first-run hints, so a start over brings it back). The item lines that repeated the roulette in
+  the middle are gone; the time bonus names its seconds in the roulette.
+- **Warp and super dash.** The tint, streaks and rings start outside a clear circle around the middle, so
+  on a phone they fill the left and right edges and the corners.
+
+## In-play type scale (`--play-*`, `01_head_and_ui.html`)
+
+Text over the running game used sizes in `vw`, so a phone held sideways (about 844 by 390) got words sized
+for its width: a 186 px countdown digit, a 253 px last-seconds number, a 110 px WARNING, a 96 px race place.
+Every in-play text now takes one of five sizes from `:root`, set in `vmin` so the short side decides:
+
+| Token | Phone (390 px tall) | Use |
+|---|---|---|
+| `--play-hero` | 78 px | one word that owns the moment: countdown, WARNING, TIME UP, last seconds |
+| `--play-title` | 35 px | callout and banner titles: lap, phase, celebration, ring combo, critical hit |
+| `--play-word` | 27 px | a short word at a spot: hit words, combo count, bonus counter |
+| `--play-line` | 16 px | a sentence under a title, alerts, item names, subtitles |
+| `--play-small` | 13 px | a label beside a number, item descriptions |
+
+Multiples of a token are allowed where a number must read from afar (the race place, the red last-20-seconds
+clock). Menus, modals, the story player and result screens keep their own sizes. A new in-play text takes a
+token; the test "text over the running game takes its size from the in-play scale" lists the overlays.
+
+## Titan escape (rebuilt 2026-12, `BonusEscape` in `05i_special_stages.js`)
+
+The old escape kept the Titan behind the camera (a rear-view mirror showed it) and threw ice spikes and a
+frost roar. Players could not see what chased them. The rebuild:
+
+- **Camera.** For the stage the chase camera rises and drops back (`BonusEscape.CAM`: 14.5 m back, 8.8 m up,
+  0.46 rad more pitch, 55° field of view), so the car sits in the upper half of the screen and the Titan is
+  in view below it. During a leap it tilts up the road (`leapTilt`) to follow the jump and show the circle.
+  The rear mirror is gone. The escape Titan is smaller than in the final (`scaleMult` 0.5, about 6 m), so
+  the camera looks over it; its target markers are hidden. No traffic.
+- **The chase.** It holds a gap (13 m, closing to 9 m) measured against your speed away from it, so a clean
+  turn is safe; far behind it bounds back (`vFar`); if you stall right in front of it (below `lunge` of your
+  top speed) it goes for you.
+- **The charge.** A roar (0.75 s), then a straight rush along the line it locked onto where you will be,
+  faster than your cruise. Swerve out of the line or dash.
+- **The leap.** It crouches on both legs as it runs, jumps (13 m high, 1.4 s) and lands where you were
+  going. A red circle with a faint column follows you and locks 0.8 s before landing; out from under it
+  you are clear. Then it stands in the road and you drive round it.
+- **A hit** costs a share of the ride's own hearts (four hits; three on the bike, which dodges far better)
+  and throws you forward; the Titan stumbles. Hearts gone, you are caught.
+- **Difficulty.** Tuned with `tools/qa/bonus_sim.py RUNS escape car,bike,hippo,dino casual`, which drives
+  the road grid, swerves from circles and charges and dashes like a casual player. Target: half the
+  attempts caught on a normal tour. Last calibration: car 11 of 20 escaped, hippo 5 of 10, dino 5 of 10,
+  bike 6 of 10. `P.ride` sets how often each ride is attacked. Humans differ from the bot, so expect to
+  retune from real play.
+
+### Final duel moves, ending and City Drive (2026-12)
+
+- **The Titan before its change** (`05q_final_duel.js`) is a walker that does not stand still. Between attacks it bounds to a spot 20 to 30 m round the racer about every 1.2 to 2.2 s (`HOP`, `_startHop` and `_updateHop`: a short crouch, a jump of about 5 m, a thump and frost on landing). Its **leap** (`LEAP`, `_startLeap`, `_updateLeap`) crouches with a red circle that follows where the racer will be, locks 0.55 s before it lands, jumps about 20 m and comes down with a shockwave; only the racer inside the circle is hurt (cause `leap`), and it is open to a hit afterwards. The **frost beam** (`BEAM`) is in both halves of the fight. It warns for 1.4 s: light at its chest, a rising whine (`_chargeUp`) and a red fan on the ice over the whole arc (`_fanPose`). It then fires a little to the racer's right and turns to their left through about 86 degrees in 1.8 s. `tools/qa/duel_moves.py` plays these through the real loop on a phone-sized page and checks the beam's screen direction.
+- **Ending thaw.** `ThawCine` (`05zc_campaign.js`, mode `endingThaw`) runs between the ending scene and the tour: the globe alone on its dark sky, still iced over. The Antarctic thaws first, then each city's circle widens in the order the cities were won (`Journey.order()`), with a breaking flash and a wet blue rim, until the circles meet (`REACH` 2 rad); a sheen crosses what is left and the sheet fades by 6.4 s, golden motes rising off the globe and a warm chord swelling under the cracks. The caption says the ice has melted all over the world. It lasts 7.5 s, a tap skips it, and it is entered through the ending session's `step` and released in `RUN_RELEASES`. While it plays it sets the ice uniforms itself (`Chapter._thaw`); afterwards the globe is the healed one, with no ice.
+- **Ending.** The credits header reads WORLD HERO, and the co-driver's line "All cities saved! You are the world's hero!" (`fe_world_hero`, Kore voice, re-recorded with Gemini) opens the credits in place of the old "world champion" one. The credits button skips to the thank-you card, which has no buttons and reloads to the title after `THANKS_RETURN_MS` (9.5 s).
+- **City Drive** tops out at `DRIVE_SPEED_MULT` (0.6) of every race speed, dashes included (about 105 km/h for the car). It plays its own tune in every city, `assets/music/city_drive` (a Lyria recording, about 100 s, trimmed so its fade-out runs over its fade-in and the loop has no gap; `tools/music/drive_theme.py` renders the earlier MIDI stand-in and overwrites the file, so run it only to go back to that), and the breeze layer is fuller, brighter and slower to swell, drifting from side to side, while the low wind rumble is halved.
+
+## Game feel, camera, performance and the save format (2026-12)
+
+Applied after an audit against six game-development skills (save systems, performance, audio, game feel, camera, physics tuning).
+
+- **Sound:** music dips are held together (`duckMusic` keeps the deepest dip until its own end), so a short hit dip no longer lets the music swell under a voice line. A sound started more than three times within 50 ms is not stacked (`SfxBank.STACK`).
+- **Frame rate:** every per-frame ease uses `followK(rate, dt)`, which matches the 60 fps tuning and moves the same share per second at 30 fps. Before, cameras and steering were stiffer on slow phones.
+- **Hits:** `FeelFX.feedback(tier)` sizes a hit from one table (light, medium, heavy, finisher: trauma, roll, freeze, vibration). Freezes are capped at 0.15 s (`PhysicsArena.freeze`). Camera shake is summed sines laid on after the follow (no buzz, no drift into the follow). Options has 흔들림과 번쩍임 줄이기 (`Comfort`, on by default when the device asks for reduced motion).
+- **Camera:** `CameraClear` shortens the chase distance at once when a building is between the car and the camera, and eases back out. On a 30 s Seoul drive the camera was inside a building in 58 of 1739 frames; now none.
+- **Shadows:** `ShadowCasters.trim` stops casters too small (under 0.35 m, about 2.5 shadow texels) or too flat on the ground to show. Draws a frame: Seoul 406 to 340, Paris 399 to 316, Rome 455 to 418, no visible change. Static batching and instancing were already in place; shaders used in play were already compiled at the chase start (no new programs during a test run with items, skills and hits).
+- **Save format:** `SaveStore` (in `05h_cloud_save.js`) stamps the save with a version (`globerun_save_v`), upgrades older saves in order, keeps the save the game opened with as a backup (`globerun_save_backup`) and puts back any value that no longer parses (same tour only), and never changes or writes over a save, local or cloud, made by a newer version of the game.
+
+## Mobile fit (2026-12, game-ui skill)
+
+- `viewport-fit=cover`: the Android app draws into the camera cutout (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`), and without it every `env(safe-area-inset-*)` reads 0. The pause corner, the monster-intro and replay bars, the mount-pick arrows, the radio line, the training arrow and the garage panel now keep clear of the cutout too.
+- Touch targets: small controls (pause, SKIP and RESULTS, option toggles, city chips, garage and poster buttons, passport close) answer over at least 38 x 38 px and up to 44, through an invisible pseudo-element; they look the same. Before, the pause button answered over 33 x 33 px and option toggles over 24 px of height.
+- No backdrop blur over the game: the scene keeps drawing behind a modal, so the blur was redone every frame. A darker scrim replaces it (options, result poster, garage, mission banner).
+- `tools/qa/touch_targets.py` checks all of this on the main screens with a cutout emulated on both long edges.
+

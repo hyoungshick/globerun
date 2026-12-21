@@ -162,11 +162,14 @@ with sync_playwright() as p:
     before = pg.evaluate("[Parts.earned(), Parts.spent(), Parts.balance()]")
     pg.evaluate("SpecialStages.state.finalBeaten=true; openGrandEndingCreditsModal(); app.mode='endingCredits'; showEndingThanks();")
     pg.wait_for_timeout(4200)
-    checks['ending_has_plus'] = pg.evaluate("!!document.getElementById('endPlusBtn')")
+    checks['ending_has_no_choices'] = pg.evaluate("!document.querySelector('#endingThanks button')")
     pg.screenshot(path=f'{OUT}/ending.png')
-    pg.evaluate("document.getElementById('endPlusBtn').click()"); pg.wait_for_timeout(300)
-    checks['plus_needs_second_tap'] = pg.evaluate("countClearedWorldRegions()===15")
-    pg.evaluate("document.getElementById('endPlusBtn').click()"); pg.wait_for_timeout(400)
+    # NEW TOUR+ is in the options once the ending was seen
+    pg.evaluate("releaseEndingCredits(); app.mode='globe'; SpecialStages.state.endingSeen=true; openOptionsModal();")
+    checks['options_has_plus'] = pg.evaluate("!document.getElementById('optTourPlusBtn').classList.contains('hidden')")
+    pg.evaluate("document.getElementById('optTourPlusBtn').click()"); pg.wait_for_timeout(300)
+    checks['plus_needs_a_yes'] = pg.evaluate("countClearedWorldRegions()===15 && !document.getElementById('confirmCard').classList.contains('hidden')")
+    pg.evaluate("document.querySelector('#confirmCard [data-c-yes]').click()"); pg.wait_for_timeout(400)
     after = pg.evaluate("[countClearedWorldRegions(), Parts.lv('engine'), Parts.core('car'), Parts.earned(), Parts.spent(), Parts.balance(), SpecialStages.state.finalBeaten]")
     checks['plus_keeps_parts_and_stars'] = after[0] == 0 and after[1] == 3 and after[2] == 2 and after[3] == before[0] and after[5] == before[2] and after[6] is False
     checks['trophies_survive_new_tour'] = pg.evaluate("Trophies.has('tour') && Trophies.has('allstars')")

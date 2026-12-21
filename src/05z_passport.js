@@ -16,12 +16,14 @@
       _load() {
         // Another tab can set a PB since this tab last read its pace book.
         // Refresh before both choosing the reference and adding a new curve.
-        try { this.book = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { if (!this.book) this.book = {}; }
+        this.book = readLocalMetadataMap(this.KEY, this.book, (k, e) => e && Array.isArray(e.hp) &&
+          e.hp.length >= 3 && e.hp.every(n => Number.isFinite(n) && n >= 0 && n <= 1000));
       },
       _save() {
         const keys = Object.keys(this.book);
         if (keys.length > this.MAX) {
-          keys.sort((a, b) => (this.book[a].at || 0) - (this.book[b].at || 0));
+          const at = k => Number.isFinite(this.book[k].at) ? this.book[k].at : 0;
+          keys.sort((a, b) => at(a) - at(b));
           keys.slice(0, keys.length - this.MAX).forEach((k) => delete this.book[k]);
         }
         try { localStorage.setItem(this.KEY, JSON.stringify(this.book)); } catch (e) {}
@@ -447,7 +449,7 @@
         const loop = (now) => {
           if (!document.body.contains(cv) || !this._r) return;
           const dt = Math.min(0.05, (now - last) / 1000); last = now;
-          if (drag == null) { vel += (0.25 - vel) * Math.min(1, dt * 2); yaw += vel * dt; }
+          if (drag == null) { vel += (0.25 - vel) * followK(2, dt); yaw += vel * dt; }
           const w = Math.max(80, cv.clientWidth | 0), h = Math.max(80, cv.clientHeight | 0);
           if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
           const drawn = RenderFX.withSceneObject(t, holder, () => {

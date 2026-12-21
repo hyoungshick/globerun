@@ -26,13 +26,31 @@
       // max-count / closest-win merge policy for independent devices.
       snapshot(remote, includePending = true) {
         const s = this._blank();
+        // A saved/remote recap can be partial or contain fields from an incompatible
+        // schema. Validate each field at the shared merge boundary, not at each win,
+        // ending or cloud caller. Invalid entries must not erase valid siblings.
+        const map = o => o && typeof o === 'object' && !Array.isArray(o);
+        const idOk = id => typeof id === 'string' && id.length > 0 &&
+          !Object.prototype.hasOwnProperty.call(Object.prototype, id);
+        const countOk = n => Number.isFinite(n) && n >= 0;
         const include = o => {
-          if (!o || typeof o !== 'object') return;
-          (o.order || []).forEach((id) => { if (!s.order.includes(id)) s.order.push(id); });
-          ['mounts', 'ride', 'losses'].forEach((k) => { Object.keys(o[k] || {}).forEach((id) => { s[k][id] = Math.max(s[k][id] || 0, o[k][id] || 0); }); });
-          Object.keys(o.rides || {}).forEach((id) => { if (!s.rides[id]) s.rides[id] = o.rides[id]; });
-          if (o.clutch && (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { ...o.clutch };
-          s.rams = Math.max(s.rams, o.rams || 0); s.sec = Math.max(s.sec, o.sec || 0);
+          if (!map(o)) return;
+          if (Array.isArray(o.order)) o.order.forEach(id => {
+            if (idOk(id) && !s.order.includes(id)) s.order.push(id);
+          });
+          for (const k of ['mounts', 'ride', 'losses']) {
+            if (!map(o[k])) continue;
+            for (const [id, n] of Object.entries(o[k])) {
+              if (idOk(id) && countOk(n)) s[k][id] = Math.max(s[k][id] || 0, n);
+            }
+          }
+          if (map(o.rides)) for (const [id, ride] of Object.entries(o.rides)) {
+            if (idOk(id) && idOk(ride) && !s.rides[id]) s.rides[id] = ride;
+          }
+          if (map(o.clutch) && idOk(o.clutch.id) && countOk(o.clutch.left) &&
+              (!s.clutch || o.clutch.left < s.clutch.left)) s.clutch = { id: o.clutch.id, left: o.clutch.left };
+          if (countOk(o.rams)) s.rams = Math.max(s.rams, o.rams);
+          if (countOk(o.sec)) s.sec = Math.max(s.sec, o.sec);
         };
         include(this._stored());
         include(this.s);
@@ -255,6 +273,21 @@
         sh.material.opacity = Math.max(0, 1 - k / 1.1);
         if (k > 1.15) sh.visible = false;
       },
+      // The ending's thaw (ThawCine) sets the ice frame by frame: every circle widening till they meet.
+      _thaw(nowSec, dt) {
+        const U = this.shell.material.uniforms;
+        this.cover = ThawCine.cover();
+        this._cities().forEach((c, i) => {
+          this.melt[i] = ThawCine.melt(i); this.burst[i] = -1;
+          U.uC.value[i].w = this.melt[i] > 0.001 ? this.melt[i] : -1;
+          U.uB.value[i] = ThawCine.burst(i);
+        });
+        U.uMelt.value = ThawCine.REACH + 1;   // the wet blue rim shows the whole way out
+        U.uCover.value = this.cover; U.uTime.value = nowSec;
+        U.uFx.value = 0; U.uRing.value = -1; U.uSweep.value = ThawCine.sweep();
+        this._shardTick(dt);
+        this.shell.visible = this.cover > 0.001;
+      },
       // Called every frame on the globe.
       update(nowSec) {
         EndingResume.update();
@@ -268,6 +301,8 @@
         const want = (!title && begun && !healed) ? 1 : 0;
         const cs = this._cities(), U = this.shell.material.uniforms;
         if (title) this._sawTitle = true;
+        if (ThawCine.active) { this._thaw(nowSec, dt); return; }
+        U.uMelt.value = this.MELT;
         if (FreezeCine.active) this.cover = FreezeCine.cover();
         else if (title || this._snap) { this.cover = (title || this._sawTitle) ? 0 : want; }
         else {
@@ -360,11 +395,11 @@
         if (!S || !S.ctx) return;
         try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.55, 5.5); } catch (e) {}
         S.play('lowboom_0', { rate: 0.55, lowpass: 900, gain: 0.55, rateVar: 0 });
-        S.play('glass_heavy_0', { rate: 1.9, highpass: 1800, gain: 0.3, delay: 0.15 });
+        S.play('glass_heavy_0', { rate: 1.9, highpass: 1800, gain: 0.3, owner: this, delay: 0.15 });
         for (let i = 0; i < 14; i++) {
-          S.play('glass_heavy_' + (i % 3), { rate: 2.4 + Math.random(), highpass: 3000, gain: 0.07 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, delay: 0.8 + i * 0.29 + Math.random() * 0.15 });
+          S.play('glass_heavy_' + (i % 3), { rate: 2.4 + Math.random(), highpass: 3000, gain: 0.07 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, owner: this, delay: 0.8 + i * 0.29 + Math.random() * 0.15 });
         }
-        S.play('glass_heavy_2', { rate: 3.8, highpass: 4500, gain: 0.22, delay: 5.0, rateVar: 0 });
+        S.play('glass_heavy_2', { rate: 3.8, highpass: 4500, gain: 0.22, owner: this, delay: 5.0, rateVar: 0 });
         // a cold wind that rises and dies away: band-passed noise sweeping upward
         const ctx = S.ctx, len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -413,8 +448,159 @@
         this.active = false; this.t = this.DUR;
         Chapter.cover = 1;
         this._flakes(false);
+        if (typeof SfxBank !== 'undefined' && SfxBank.cancel) SfxBank.cancel(this);
         if (this._wind) { try { this._wind.g.gain.cancelScheduledValues(0); this._wind.g.gain.setTargetAtTime(0, this._wind.src.context.currentTime, 0.15); } catch (e) {} this._wind = null; }
         const skip = document.getElementById('freezeCineSkip'); if (skip) skip.classList.add('hidden');
+        const done = this.done; this.done = null;
+        done && done();
+      }
+    };
+
+    // The ending's thaw: the world on the globe, still iced over, melts completely. The core has
+    // turned warm again, so the Antarctic thaws first, then each city set free widens its circle in
+    // turn (a breaking flash, a wet blue rim running out) until the circles meet, a warm sheen
+    // crosses what is left and the last of the sheet fades. Golden motes rise off the globe.
+    // Tap to skip. Entered through the ending session's step (playFullEnding).
+    const ThawCine = {
+      active: false, t: 0, done: null, DUR: 7.5, motes: null, order: null, _snd: [],
+      START: 0.6, STEP: 0.18, GROW: 2.8, REACH: 2.0,
+      _ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); },
+      // When city i starts to thaw: the final first, then the cities in the order they were won.
+      _start(i) { return this.order[i]; },
+      _orderCities() {
+        const cs = Chapter._cities(), won = Journey.order().map((c) => c.id);
+        const rank = (c) => (c.isFinal ? -1 : (won.indexOf(c.id) >= 0 ? won.indexOf(c.id) : won.length + cs.indexOf(c)));
+        const sorted = cs.slice().sort((a, b) => rank(a) - rank(b));
+        return cs.map((c) => (c.isFinal ? 0.3 : this.START + this.STEP * (sorted.indexOf(c) - 1)));
+      },
+      melt(i) {
+        const p = (this.t - this._start(i)) / this.GROW;
+        const from = Chapter._cities()[i].isFinal ? 0 : Chapter.MELT;
+        return p <= 0 ? from : from + (this.REACH - from) * (1 - Math.pow(1 - Math.min(1, p), 3));
+      },
+      burst(i) { const b = (this.t - this._start(i)) / Chapter.BURST; return b >= 0 && b < 1 ? b : -1; },
+      cover() { return 1 - this._ease((this.t - 4.8) / 1.6); },
+      sweep() { return this.t < 4.4 ? -9 : -1.1 + 2.2 * this._ease((this.t - 4.4) / 1.4); },
+      play(done) {
+        Chapter._build();
+        if (this.active || !Chapter.shell || window.__qaSkipFlow) { done && done(); return; }
+        this.active = true; this.t = 0; this.done = done;
+        this.order = this._orderCities();
+        app.mode = 'endingThaw'; app.paused = false; app.speed = 0;
+        ['globeLobbyUI', 'cityChipsBar', 'drivingHud', 'stageFinishModal', 'highlightReplayOverlay', 'bossIntroOverlay'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
+        document.body.classList.remove('phase-chase', 'phase-cruise', 'phase-bonus');
+        // the globe on its dark sky, as on the lobby
+        globeGroup.visible = true; cityWorldGroup.visible = false; playerRoot.visible = false;
+        skyMesh.visible = false;
+        if (sunOrbMesh) sunOrbMesh.visible = false;
+        if (sunHaloSprite) sunHaloSprite.visible = false;
+        if (weatherPointsMesh) weatherPointsMesh.visible = false;
+        scene.fog = null; scene.background = new THREE.Color(0x061428);
+        let el = document.getElementById('thawCine');
+        if (!el) {
+          el = document.createElement('div'); el.id = 'thawCine';
+          el.innerHTML = '<div class="tc-cap"></div>';
+          document.body.appendChild(el);
+          el.addEventListener('pointerdown', Gate.onInput((e) => { if (e && e.preventDefault) e.preventDefault(); this.finish(); }));
+        }
+        el.querySelector('.tc-cap').textContent = app.lang === 'en' ? 'The ice has melted all over the world' : '세상의 얼음이 모두 녹았어요';
+        el.classList.remove('hidden', 'cap');
+        this._motes(true);
+        this._sound();
+      },
+      // Golden motes rising off the thawing globe.
+      _motes(on) {
+        if (!on) { if (this.motes) this.motes.visible = false; return; }
+        if (!this.motes) {
+          const n = 420, seed = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) {
+            const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2;
+            seed[i * 3] = a; seed[i * 3 + 1] = Math.asin(u); seed[i * 3 + 2] = Math.random();
+          }
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+          const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+          const cx = cv.getContext('2d'), gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+          gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.35, 'rgba(255,214,120,0.75)'); gr.addColorStop(1, 'rgba(255,190,90,0)');
+          cx.fillStyle = gr; cx.fillRect(0, 0, 32, 32);
+          const mat = new THREE.PointsMaterial({ size: 0.5, map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true });
+          this.motes = new THREE.Points(geo, mat); this.motes.userData.seed = seed; this.motes.renderOrder = 3;
+          earthSphereMesh.add(this.motes);
+        }
+        this.motes.visible = true;
+      },
+      // Ice giving way (cracks here and there as each circle breaks) under a warm chord that swells.
+      _sound() {
+        const S = typeof SfxBank !== 'undefined' ? SfxBank : null;
+        if (!S || !S.ctx) return;
+        try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.5, 6.5); } catch (e) {}
+        S.play('glass_heavy_0', { rate: 1.2, gain: 0.45, owner: this, delay: 0.3 });
+        for (let i = 0; i < 12; i++) {
+          S.play('glass_heavy_' + (i % 3), { rate: 1.6 + Math.random() * 1.4, highpass: 1500, gain: 0.08 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, owner: this, delay: 0.6 + i * 0.26 + Math.random() * 0.12 });
+        }
+        const ctx = S.ctx, t0 = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.setValueAtTime(500, t0); lp.frequency.exponentialRampToValueAtTime(3800, t0 + 5.0);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.09, t0 + 4.6); g.gain.setValueAtTime(0.09, t0 + 5.6); g.gain.exponentialRampToValueAtTime(0.0005, t0 + 7.4);
+        lp.connect(g).connect(S.out);
+        // D major, spread wide: D3 A3 D4 F#4 A4, each a little detuned for warmth
+        const oscs = [146.83, 220.0, 293.66, 369.99, 440.0].map((f, i) => {
+          const o = ctx.createOscillator(); o.type = i < 2 ? 'triangle' : 'sine';
+          o.frequency.setValueAtTime(f, t0); o.detune.setValueAtTime((i % 2 ? 6 : -6), t0);
+          o.connect(lp); o.start(t0 + i * 0.12); o.stop(t0 + 7.6);
+          return o;
+        });
+        this._snd = { g, oscs };
+      },
+      _hush() {
+        const s = this._snd;
+        if (!s || !s.g) return;
+        try { const now = s.g.context.currentTime; s.g.gain.cancelScheduledValues(now); s.g.gain.setTargetAtTime(0, now, 0.15); s.oscs.forEach((o) => o.stop(now + 0.8)); } catch (e) {}
+        this._snd = [];
+      },
+      update(dt) {
+        if (!this.active) return;
+        this.t += dt;
+        app.targetGlobeRotY += dt * 0.28;
+        if (this.motes) {
+          const P = this.motes.geometry.attributes.position, sd = this.motes.userData.seed, n = P.count;
+          for (let i = 0; i < n; i++) {
+            const k = ((this.t * (0.18 + sd[i * 3 + 2] * 0.22)) + sd[i * 3 + 2]) % 1;   // each rises, fades, starts again
+            const lon = sd[i * 3] + this.t * 0.05, lat = sd[i * 3 + 1], r = 22.3 + k * 6;
+            P.setXYZ(i, r * Math.cos(lat) * Math.cos(lon), r * Math.sin(lat), r * Math.cos(lat) * Math.sin(lon));
+          }
+          P.needsUpdate = true;
+          this.motes.material.opacity = this._ease((this.t - 1.0) / 1.5) * (1 - this._ease((this.t - 6.4) / 1.1)) * 0.85;
+        }
+        if (this.t > 5.0) { const el = document.getElementById('thawCine'); if (el) el.classList.add('cap'); }
+        if (this.t >= this.DUR) this.finish();
+      },
+      // Camera on the globe: the whole globe framed in the middle of the screen (wider than the
+      // lobby, so the top and bottom ice show on a phone), a slow push in while it melts, back out
+      // as the caption comes up.
+      camera() {
+        if (!this.active) return;
+        if (!this._c) this._c = new THREE.Vector3();
+        const c = earthSphereMesh.getWorldPosition(this._c);
+        const push = this._ease(this.t / 3.0) * (1 - this._ease((this.t - 5.0) / 2.0));
+        camera.position.set(c.x, c.y + 1, c.z + 68 - push * 6);
+        camera.lookAt(c.x, c.y - 1.5, c.z);
+      },
+      // Leaves the globe ice as the healed world has it (no ice at all) and the scene to the next phase.
+      _release() {
+        this.active = false; this.t = this.DUR;
+        this._motes(false); this._hush();
+        if (typeof SfxBank !== 'undefined' && SfxBank.cancel) SfxBank.cancel(this);
+        const el = document.getElementById('thawCine'); if (el) el.classList.add('hidden');
+        Chapter.cover = 0; Chapter._snap = true;
+      },
+      cancel() {
+        if (!this.active) return;
+        this.done = null;
+        this._release();
+      },
+      finish() {
+        if (!this.active) return;
+        this._release();
         const done = this.done; this.done = null;
         done && done();
       }
@@ -494,7 +680,9 @@
     };
 
     const EndingTour = {
-      _generation: 0, _cancelClip: null, active: false, phase: 'off', t: 0, stops: [], i: 0, next: null, focus: null, SHOT: 6.5,
+      _generation: 0, _cancelClip: null, active: false, phase: 'off', t: 0, stops: [], i: 0, next: null, focus: null, clip: null, SHOT: 7,
+      // Each city opens once (its name on black), then a run down its streets; the player's own
+      // takedown there, if one was recorded, follows on the same card without a second title.
       // Which cities to go back to, and why. Three or four, in the order they were won.
       picks() {
         const en = app.lang === 'en', order = Journey.order(), s = Journey.load(), out = [];
@@ -552,17 +740,16 @@
         let ok = true;
         try {
           await task.wait(700);          // let the fade finish before the build blocks a frame
-          // The player's own takedown of this city, if it was recorded.
-          const clip = await task.until(WinClips.get(st.city.id));
-          if (clip && await task.until(this._playClip(clip, el, my, t0, valid))) return;
-          try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); BonusRunner.abort(); } catch (e) {}
+          // The player's own takedown of this city, if it was recorded: shown after the drive.
+          this.clip = await task.until(WinClips.get(st.city.id), undefined, { ms: 3000, fallback: null });
+          try { FinalDuel.cleanup(); CityEvents.reset(); StageFlow.abort(); } catch (e) {}
           // A clear day, whatever the weather was when the city was fought for.
           const city = Object.assign({}, st.city, { forceWeather: 'clear' });
           app.activeCity = city;
           syncLiveCityWeatherAndTime(city, true);
           const ride = Journey.load().rides[st.city.id] || Journey.favMount();
           if (MOUNTS[ride]) pickMount(ride, false);
-          await task.until(Promise.race([buildCityOpenWorld(city, valid), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 25000))]));
+          await task.until(buildCityOpenWorld(city, valid), undefined, { ms: 25000 });
         } catch (e) { if (TourScope.ended(e)) return; ok = false; }
         if (!task.valid()) return;
         if (!ok) { this._go(); return; }
@@ -590,18 +777,19 @@
         StageFlow._showCityWorld();
         this.focus = lm;
         // A joyride down the city's streets: the ride follows the road, the camera runs alongside.
-        this.path = this._route(); this.s = 0; this.v = 10; this.hop = 0; this.hopT = 1.6; this.camP = null; this.t = 0;
+        this.path = this._route(); this.s = 0; this.v = 14; this.hop = 0; this.hopT = 1.6; this.camP = null; this.t = 0;
         const wait = Math.max(0, 1900 - (performance.now() - t0));   // the name stays readable even when the build is quick
         TourScope.later(() => { if (valid()) { this.phase = 'shot'; el.classList.remove('dark'); el.classList.add('shot'); } }, wait, 'run');
       },
-      // Plays a recorded takedown over the tour. Resolves true when it played (and moved on),
-      // false when the video would not start, so the staged shot can take over.
       _validStop(my) {
         const generation = this._generation, ticket = TourScope.ticket('run');
         return () => this.active && generation === this._generation && my === this.i
           && TourScope.valid(ticket) && CloudSave._localNewGame() <= ticket.id;
       },
-      _playClip(clip, el, my, t0, valid = this._validStop(my)) {
+      // Plays a recorded takedown over the end of the drive, under the same city tag: the video
+      // fades in over the moving street. Resolves true when it played (and then moves on), false
+      // when the video would not start, so the drive's own ending takes over.
+      _playClip(clip, el, my, valid = this._validStop(my)) {
         return new Promise((resolve) => {
           let v = el.querySelector('video');
           if (!v) { v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); el.insertBefore(v, el.firstChild); }
@@ -620,7 +808,9 @@
           const cancel = () => { over = true; clean(); resolve(false); };
           this._cancelClip = cancel;
           const done = () => {
-            if (over) return; over = true;
+            if (over) return;
+            if (!started) { cancel(); return; }
+            over = true;
             TourScope.cancel(cap); TourScope.cancel(fail); TourScope.cancel(reveal);
             if (!valid()) { clean(); return; }
             this.phase = 'out'; el.classList.add('dark'); el.classList.remove('shot');
@@ -631,24 +821,21 @@
             if (started || over) return;
             if (!valid()) { cancel(); return; }
             started = true; TourScope.cancel(fail);
-            const wait = Math.max(0, 1900 - (performance.now() - t0));
-            v.pause();
-            reveal = TourScope.later(() => {
-              if (over) return;
-              if (!valid()) { cancel(); return; }
-              this.phase = 'clip'; v.classList.add('on'); el.classList.remove('dark'); el.classList.add('shot');
-              v.playbackRate = 0.85; v.play().catch(() => {});
-              cap = TourScope.later(done, 9000, 'run');
-            }, wait, 'run');
+            this.phase = 'clip'; v.classList.add('on');
+            v.playbackRate = 0.85;
+            cap = TourScope.later(done, 8000, 'run');
             resolve(true);
           };
           v.onended = done;
-          v.onerror = () => { if (!started) cancel(); else done(); };
-          v.src = url;
-          const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
+          const failed = () => { if (over) return; if (!started) cancel(); else done(); };
+          v.onerror = failed;
+          try {
+            v.src = url;
+            const pr = v.play(); if (pr && pr.catch) pr.catch(failed);
+          } catch (e) { failed(); }
         });
       },
-      // From where the ride stands, the longest run of fairly straight dry road: about 300 m.
+      // From where the ride stands, the longest run of fairly straight dry road: about 500 m.
       _route() {
         const ns = world.nodes || [], es = world.edges || [];
         let cur = -1, bd = Infinity;
@@ -656,7 +843,7 @@
         if (cur < 0) return null;
         const pts = [{ x: ns[cur].x, z: ns[cur].z }], seen = new Set([cur]);
         let h = app.heading, len = 0;
-        for (let step = 0; step < 40 && len < 320; step++) {
+        for (let step = 0; step < 60 && len < 520; step++) {
           let best = -1, bs = Infinity;
           ns[cur].adj.forEach((ei) => {
             const e = es[ei]; if (!e) return;
@@ -689,12 +876,12 @@
       // The ride on the move: wheels turning, a happy hop now and then, a puff of exhaust.
       _ride(dt) {
         const P = this.path;
-        this.v = Math.min(24, this.v + dt * 7);
+        this.v = Math.min(this.VMAX, this.v + dt * 9);
         this.s = Math.min(P.len - 1, this.s + this.v * dt);
         const q = this._at(this.s), ahead = this._at(this.s + 7);
         let want = Math.atan2(ahead.x - q.x, ahead.z - q.z), dh = want - app.heading;
         while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
-        app.heading += dh * Math.min(1, dt * 4);
+        app.heading += dh * followK(4, dt);
         app.px = q.x; app.pz = q.z; app.speed = this.v;
         this.hopT -= dt;
         if (this.hopT <= 0) { this.hop = 0.001; this.hopT = 1.9 + Math.random() * 1.2; FXPool.spawnDriftPuff(app.px, 0.4, app.pz, 0xffffff); }
@@ -711,37 +898,66 @@
         }
         if (Math.random() < 0.5) FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.8, 0.35 + app.py, app.pz - Math.cos(app.heading) * 1.8, 0xe2e8f0);
       },
+      VMAX: 34,   // about 120 km/h at the top of the run: quick enough to feel the wind
+      // Where the camera goes for each city, in turn, so the run never looks the same twice.
+      //   0: low by the front wheel, swinging round behind as the ride pulls away
+      //   1: alongside at wheel height, tracking the ride down the street
+      //   2: up the road ahead, looking back as the ride comes on, then craning up
+      _camAt(e) {
+        const style = this.i % 3;
+        if (style === 1) {
+          const side = app.heading + Math.PI / 2, ahead = 2.5 - e * 4;
+          return { x: app.px + Math.sin(side) * (6 + e * 2) + Math.sin(app.heading) * ahead, y: 1.3 + e * 0.8, z: app.pz + Math.cos(side) * (6 + e * 2) + Math.cos(app.heading) * ahead,
+            lx: app.px + Math.sin(app.heading) * 2, ly: 1.2, lz: app.pz + Math.cos(app.heading) * 2 };
+        }
+        if (style === 2) {
+          const q = this._at(this.s + 18 - e * 8);
+          return { x: q.x, y: 1.8 + e * 5.5, z: q.z, lx: app.px, ly: 1.2 + app.py * 0.5, lz: app.pz };
+        }
+        const ang = app.heading + Math.PI * (0.3 + 0.7 * e), r = 7.5 + e * 3.5;
+        return { x: app.px + Math.sin(ang) * r, y: 1.6 + e * 2.2, z: app.pz + Math.cos(ang) * r,
+          lx: app.px + Math.sin(app.heading) * 3, ly: 1.3 + app.py * 0.5, lz: app.pz + Math.cos(app.heading) * 3 };
+      },
+      // The drive is over: the recorded takedown if there is one, else straight to the next city.
+      async _endShot() {
+        const valid = this._validStop(this.i), clip = this.clip, el = this._el();
+        this.clip = null;
+        const out = () => {
+          if (!valid()) return;
+          this.phase = 'out';
+          el.classList.add('dark'); el.classList.remove('shot');
+          TourScope.later(() => { if (valid()) this._go(); }, 800, 'run');
+        };
+        if (!clip) { out(); return; }
+        this.phase = 'clipWait';   // the drive goes on until the video starts
+        const task = TourScope.task('run', valid);
+        try { if (!(await task.until(this._playClip(clip, el, this.i, valid)))) out(); } catch (e) { if (!TourScope.ended(e)) throw e; }
+      },
       // Called every frame in the endingTour mode. Returns false while there is nothing to draw.
       update(dt) {
-        if (!this.active || this.phase !== 'shot') return this.phase === 'out';
+        if (!this.active) return false;
+        if (this.phase !== 'shot' && this.phase !== 'clipWait') return this.phase === 'out';
         this.t += dt;
         const p = Math.min(1, this.t / this.SHOT), e = p * p * (3 - 2 * p);
         camera.fov = 54; camera.updateProjectionMatrix();
         if (this.path) {
           this._ride(dt);
-          // The camera starts low beside the front wheel and swings round behind as the ride pulls away.
-          const ang = app.heading + Math.PI * (0.3 + 0.7 * e), r = 7.5 + e * 3.5, h = 1.6 + e * 2.2;
-          const tx = app.px + Math.sin(ang) * r, tz = app.pz + Math.cos(ang) * r;
-          if (!this.camP) this.camP = new THREE.Vector3(tx, h, tz);
-          this.camP.lerp(new THREE.Vector3(tx, h, tz), Math.min(1, dt * 6));
+          const c = this._camAt(e);
+          if (!this.camP) this.camP = new THREE.Vector3(c.x, c.y, c.z);
+          this.camP.lerp(new THREE.Vector3(c.x, c.y, c.z), followK(6, dt));
           camera.position.copy(this.camP);
-          camera.lookAt(app.px + Math.sin(app.heading) * 3, 1.3 + app.py * 0.5, app.pz + Math.cos(app.heading) * 3);
+          camera.lookAt(c.lx, c.ly, c.lz);
         } else {
           // no road to run on: a slow swing round the parked ride
           const ang = app.heading + Math.PI - 0.55 + e * 1.1, r = 8 + e * 5;
           camera.position.set(app.px + Math.sin(ang) * r, 2.4 + e * 3, app.pz + Math.cos(ang) * r);
           camera.lookAt(app.px, 1.5, app.pz);
         }
-        if (this.t >= this.SHOT) {
-          this.phase = 'out';
-          this._el().classList.add('dark'); this._el().classList.remove('shot');
-          const valid = this._validStop(this.i);
-          TourScope.later(() => { if (valid()) this._go(); }, 800, 'run');
-        }
+        if (this.phase === 'shot' && this.t >= this.SHOT) this._endShot();
         return true;
       },
       _invalidate() {
-        this._generation++;
+        this._generation++; this.clip = null;
         if (this._cancelClip) this._cancelClip();
         if (this.active && this.phase === 'load') {
           const banner = document.getElementById('osmLoadingBanner'); if (banner) banner.classList.add('hidden');

@@ -89,40 +89,54 @@
     };
 
     try {
-      const r = localStorage.getItem('globerun_boss_records_v7');
-      if (r) app.records = JSON.parse(r) || {};
-      const cl = localStorage.getItem('globerun_cleared_v7');
-      if (cl) app.clearedRegions = JSON.parse(cl) || {};
-      const stx = localStorage.getItem('globerun_stars_v1');
-      if (stx) app.cityStars = JSON.parse(stx) || {};
       const lk = localStorage.getItem('globerun_locked_next_v8');
       if (lk) app.lockedNextCityId = lk;
       const savedLang = localStorage.getItem('globerun_lang_v6');
       if (savedLang === 'en' || savedLang === 'ko') app.lang = savedLang;
     } catch (e) {}
 
+    mergeProgressMaps(app.records, app.clearedRegions, app.cityStars, readStoredProgress());
+
     // Pin this tab's tour ID. A newer tour in a second tab must not re-label this tab's old progress.
     CloudSave.newGameAt = CloudSave._localNewGame();
+
+    // Core progress has one typed merge boundary for boot, local refresh and cloud.
+    // A damaged optional field cannot discard healthy sibling maps or become a win,
+    // a personal best, or a spendable star through JavaScript coercion.
+    function mergeProgressMaps(records, cleared, stars, incoming) {
+      const entries = map => map && typeof map === 'object' && !Array.isArray(map)
+        ? Object.entries(map).filter(([key]) => key && !Object.prototype.hasOwnProperty.call(Object.prototype, key))
+        : [];
+      for (const [key, time] of entries(incoming.records)) {
+        const mine = records[key];
+        if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) records[key] = time;
+      }
+      for (const [id, won] of entries(incoming.cleared)) {
+        if (won === true) cleared[id] = true;
+      }
+      for (const [id, n] of entries(incoming.stars)) {
+        // A city awards at most three stars; New Tour+ carries the full ledger.
+        if (Number.isSafeInteger(n) && n >= 0 && (id === 'carry-tour' || n <= 3) && (!Object.prototype.hasOwnProperty.call(stars, id) || n > stars[id])) stars[id] = n;
+      }
+    }
+
+    function readStoredProgress() {
+      const read = key => {
+        try { return JSON.parse(localStorage.getItem(key) || '{}'); }
+        catch (e) { return {}; }
+      };
+      return { records: read('globerun_boss_records_v7'), cleared: read('globerun_cleared_v7'), stars: read('globerun_stars_v1') };
+    }
 
     // Local saves merge into the game. Cloud transactions pass copies so retries
     // can include another tab's wins without modifying a race in progress.
     function mergeStoredProgress(records, cleared, stars) {
-      const entries = key => {
-        try { return Object.entries(JSON.parse(localStorage.getItem(key) || '{}') || {}); }
-        catch (e) { return []; }
-      };
+      const incoming = readStoredProgress();
       // Personal bests span tours, but city wins and stars belong to one tour.
-      for (const [key, time] of entries('globerun_boss_records_v7')) {
-        const mine = records[key];
-        if (Number.isFinite(time) && time > 0 && (!(mine > 0) || time < mine)) records[key] = time;
+      if (CloudSave._localNewGame() !== CloudSave.newGameAt) {
+        incoming.cleared = incoming.stars = null;
       }
-      if (CloudSave._localNewGame() !== CloudSave.newGameAt) return;
-      for (const [id, won] of entries('globerun_cleared_v7')) {
-        if (won === true) cleared[id] = true;
-      }
-      for (const [id, n] of entries('globerun_stars_v1')) {
-        if (Number.isFinite(n) && n > (stars[id] || 0)) stars[id] = n;
-      }
+      mergeProgressMaps(records, cleared, stars, incoming);
     }
 
     // Reconcile saved same-tour progress before decisions that depend on other
@@ -155,7 +169,7 @@
     // The tour a save belongs to (its NEW GAME time). A run remembers the tour it started in; if
     // another device starts a new tour meanwhile, that run counts for nothing (BUG-20).
     function currentTourId() {
-      return (typeof CloudSave !== 'undefined' && CloudSave.newGameAt != null) ? CloudSave.newGameAt : (parseInt(localStorage.getItem('globerun_newgame_at') || '0', 10) || 0);
+      return typeof CloudSave !== 'undefined' ? (CloudSave.newGameAt ?? CloudSave._localNewGame()) : 0;
     }
     function staleRun() {
       return app.runTour != null && (app.runTour !== currentTourId() || CloudSave._localNewGame() > app.runTour);
@@ -199,6 +213,8 @@
       // sends the old ending back to the globe as a whole.
       ['Ending', (all) => { if (!all) Ending.release(); }],
       ['Story', () => Story.cancel()],
+      ['CenterStage', () => CenterStage.reset()],
+      ['ThawCine', () => ThawCine.cancel()],
       ['EndingTour', () => EndingTour.cancel()],
       ['JourneyRecap', () => JourneyRecap.cancel()],
       ['HQVoice', (all) => { if (all || HQVoice._scope !== 'tour') HQVoice.stop(); }],
@@ -206,8 +222,10 @@
       ['SfxBank', () => SfxBank.cancel()],
       ['FirstRun', () => FirstRun.reset()],
       ['CoachTutorial', () => CoachTutorial.reset()],
+      ['ChaseBrief', () => ChaseBrief.reset()],
       ['ItemRoulette', () => ItemRoulette.reset()],
       ['GrandPrix', () => GrandPrix._stopFlyVoice()],
+      ['BonusRunner', () => BonusRunner.abort()],
       ['TimeUpFX', () => TimeUpFX.cancel()],
       ['RamCombo', () => RamCombo.reset()],
       ['MountSkills', () => MountSkills.reset && MountSkills.reset()],
@@ -215,7 +233,6 @@
       ['WaterAlert', () => WaterAlert.reset()],
       ['WaterSplashFX', () => WaterSplashFX.clear()],
       ['WaterRescue', () => WaterRescue.reset()],
-      ['RearMirror', () => RearMirror.hide()],
       ['CityEvents', () => CityEvents.reset()],
       ['FinalDuel', () => FinalDuel.cleanup && FinalDuel.cleanup()],
       ['Celebration', () => Celebration.stop()]
@@ -256,6 +273,42 @@
     // NEW TOUR+: the cities start over, but the parts stay fitted and every star earned so far is
     // carried over (so the parts stay paid for), and the stars of the new tour come on top.
     const CARRY_KEY = 'carry-tour';
+
+    // Camera clearance against buildings (the same footprints the car collides with).
+    const CameraClear = {
+      R: 0.6, STEPS: 12, MIN: 0.22,
+      inside(x, y, z) { return PhysicsArena.wallAt(x, z, this.R, y); },
+      // Share of the way from the pivot to the wanted spot that is clear of buildings (1: all of it).
+      reach(px, py, pz, cx, cy, cz) {
+        for (let i = 1; i <= this.STEPS; i++) {
+          const f = i / this.STEPS;
+          if (this.inside(px + (cx - px) * f, py + (cy - py) * f, pz + (cz - pz) * f)) return Math.max(this.MIN, (i - 1) / this.STEPS - 0.03);
+        }
+        return 1;
+      }
+    };
+
+    // The top speed the mount runs at right now: warp, super dash, dash, or the cruising speed
+    // (clearly below a dash, so a dash feels like a different gear).
+    function topKmh(mount) {
+      if (app.hyperWarpTimer > 0) return mount.warpKmh || 348;
+      if (app.superDashTimer > 0) return mount.superBoostKmh;
+      return app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh * CRUISE_SPEED_MULT;
+    }
+    // The offer and its confirmation share the current tour's eligibility, not
+    // the visibility left over when options was opened. Cloud merge may replace
+    // or complete that tour while the menu is still on screen.
+    function canStartNewTourPlus() {
+      return app.mode === 'globe' && !CloudSave.staleTab() &&
+        typeof SpecialStages !== 'undefined' && SpecialStages.snapshot().endingSeen === true;
+    }
+    function syncNewTourPlusOption() {
+      const btn = document.getElementById('optTourPlusBtn');
+      if (!btn) return;
+      btn.classList.toggle('hidden', !canStartNewTourPlus());
+      btn.textContent = app.lang === 'en' ? '✨ NEW TOUR+ (KEEP PARTS)' : '✨ 새 일주+ (부품 유지)';
+    }
+
     function startNewTourPlus() {
       const keep = Parts.snapshot();
       mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
@@ -328,6 +381,7 @@
         btn.classList.toggle('warp-pill-glow', cnt >= GLOBE_CITIES.length);
       }
       syncRandomTourLockUI();
+      syncNewTourPlusOption();
     }
 
     // Best times are kept per city, mount and difficulty. Normal keeps the old two-part key, so
@@ -965,12 +1019,15 @@
       if (app.mode === 'driving') app.paused = true;
       document.getElementById('optBgmToggleBtn').textContent = SoundStudio.bgmOn ? 'ON' : 'OFF';
       document.getElementById('optSfxToggleBtn').textContent = (SoundStudio.sfxOn && !SoundStudio.muted) ? 'ON' : 'OFF';
+      { const cb = document.getElementById('optComfortBtn'); if (cb && typeof Comfort !== 'undefined') cb.textContent = Comfort.isReduced() ? 'ON' : 'OFF'; }
       document.getElementById('optRestartBtn').classList.toggle('hidden', app.mode === 'globe' || !!app.cityDrive);
       document.getElementById('optExitBtn').classList.toggle('hidden', app.mode === 'globe');
       const ngb = document.getElementById('optNewGameBtn');
       const qb = document.getElementById('optQuitBtn');
       if (qb) { qb.classList.toggle('hidden', app.mode !== 'globe' || !isNativeApp()); qb.textContent = app.lang === 'en' ? '🚪 QUIT GAME' : '🚪 게임 종료'; }
       if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
+      // NEW TOUR+ once the world tour has been finished (the ending itself offers no choices).
+      syncNewTourPlusOption();
       // Difficulty can be changed on the globe, not in the middle of a stage.
       { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
@@ -1021,6 +1078,7 @@
       else if (visible('endingResume')) document.getElementById('endingResume').classList.add('hidden');
       else if (typeof Story !== 'undefined' && Story.active) return true;
       else if (typeof FreezeCine !== 'undefined' && FreezeCine.active) return true;
+      else if (typeof ThawCine !== 'undefined' && ThawCine.active) return true;
       else if (app.mode === 'flightTransit') StageTransit.requestAbort('globe');
       else if (app.mode === 'mountPick') returnToEarthGlobe();
       else if (app.mode === 'globe') return false;
@@ -1129,7 +1187,9 @@
         openGrandEndingCreditsModal();
       });
       const tour = step(() => EndingTour.play(step(() => JourneyRecap.play(credits))));
-      if (window.__qaSkipFlow || window.__qaSkipPick) tour(); else Story.play('ending', tour);
+      // The world's ice melts on the globe before the trip is revisited.
+      const thaw = step(() => ThawCine.play(tour));
+      if (window.__qaSkipFlow || window.__qaSkipPick) thaw(); else Story.play('ending', thaw);
     }
 
     function openGrandEndingCreditsModal() {
@@ -1166,7 +1226,7 @@
       }
       SoundStudio.switchBgmMode('ending');
       SoundStudio.playMissionCompleteTrill();
-      SoundStudio.playFemalePraise('world_champ');
+      SoundStudio.playFemalePraise('world_hero');
     }
 
     // Quit the Android app after saving. In a browser a page cannot close itself, so callers
@@ -1179,6 +1239,10 @@
       if (App && App.exitApp) App.exitApp(); else location.reload();
     }
 
+    // The last card of the ending. It offers no choices: after the thank-you line the game goes back
+    // to its very first screen, the HERSOFT ident and the title (THANKS_RETURN_MS). New tours are in
+    // the options.
+    const THANKS_RETURN_MS = 9500;
     function showEndingThanks() {
       if (app.mode !== 'endingCredits') return;
       if (!Ending.current()) { if (Ending.stale()) Ending.abandon(); return; }
@@ -1188,37 +1252,7 @@
       const el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el);
       el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`
         + (GameMode.endingLine() ? `<em class="ending-mode">${GameMode.endingLine()}</em>` : '')
-        + `<p class="ending-keep">${en ? 'Your cities, stars and parts are kept. Every city is open to play again.' : '정복한 도시와 별, 부품은 그대로 남아요. 모든 도시에 다시 도전할 수 있어요.'}</p>`
-        + `<div class="ending-actions"><button type="button" id="endTitleBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'KEEP PLAYING' : '계속 플레이'}</button>`
-        + `<button type="button" id="endPlusBtn" class="gold-btn rounded-2xl px-5 py-2 font-arcade text-sm" data-tip-ko="도시는 처음부터, 부품과 별은 그대로" data-tip-en="Cities start over, parts and stars stay">${en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)'}</button>`
-        + `<button type="button" id="endNewBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'NEW WORLD TOUR' : '새로운 세계 일주'}</button>`
-        + (isNativeApp() ? `<button type="button" id="endExitBtn" class="wood-round-btn rounded-2xl px-5 py-2 font-arcade text-sm text-amber-100">${en ? 'QUIT' : '게임 종료'}</button>` : '') + `</div>`;
-      el.querySelector('#endTitleBtn').addEventListener('click', Gate.onInput(() => location.reload()));
-      // Both new tours start the cities over, so each takes a second tap. The plain one also
-      // clears stars and parts (best times and trophies stay); NEW TOUR+ keeps them.
-      const twoTap = (btn, label, sure, act) => {
-        let armed = 0;
-        btn.addEventListener('click', Gate.onInput(() => {
-          if (!Ending.current()) { if (Ending.stale()) Ending.abandon(); return; }
-          TourScope.cancel(app._endingReload);
-          if (!armed || performance.now() - armed > 5000) {
-            armed = performance.now();
-            btn.textContent = sure;
-            TourScope.later(() => { if (armed && performance.now() - armed >= 4900) { armed = 0; btn.textContent = label; } }, 5000, 'run');
-            return;
-          }
-          armed = 0;
-          // The player ends this ending: the new tour is theirs, not a newer one from elsewhere.
-          Ending.release();
-          try { act(); } catch (e) {}
-          TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
-          TourScope.later(() => location.reload(), 1200, 'page');
-          closeGrandEndingCreditsModal();
-        }));
-      };
-      twoTap(el.querySelector('#endNewBtn'), en ? 'NEW WORLD TOUR' : '새로운 세계 일주', en ? 'Tap again: progress resets' : '한 번 더 누르면 처음부터', () => resetProgressForNewGame());
-      twoTap(el.querySelector('#endPlusBtn'), en ? 'NEW TOUR+ (KEEP PARTS)' : '새 일주+ (부품 유지)', en ? 'Tap again: cities start over' : '한 번 더 누르면 도시만 처음부터', () => startNewTourPlus());
-      const xb = el.querySelector('#endExitBtn'); if (xb) xb.addEventListener('click', Gate.onInput(() => exitGame()));
+        + `<p class="ending-keep">${en ? 'Your cities, stars and parts are kept. Every city is open to play again.' : '정복한 도시와 별, 부품은 그대로 남아요. 모든 도시에 다시 도전할 수 있어요.'}</p>`;
       app._thanksFrame = requestAnimationFrame(TourScope.bind(() => el.classList.add('on'), 'run'));
       app._thanksVoice = TourScope.later(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200, 'run');
       // Fade the ending music out under the card, then go back to the very first screen.
@@ -1231,18 +1265,15 @@
         }, 120, 'run');
       }
       try { savePbRecords(); } catch (e) {}
-      // Watching the credits never resets anything: the tour's progress stays, and a new tour is
-      // the player's own choice on this card (or in the options).
+      // Watching the credits never resets anything: the tour's progress stays.
       TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500, 'run');
-      app._thanksActions = TourScope.later(() => el.classList.add('actions'), 3500, 'run');
-      app._endingReload = TourScope.later(() => { location.reload(); }, 45000, 'run');
+      app._endingReload = TourScope.later(() => { location.reload(); }, THANKS_RETURN_MS, 'run');
     }
 
     function releaseEndingCredits() {
       TourScope.cancel(app._endingTimer);
       TourScope.cancel(app._endingReload);
       TourScope.cancel(app._thanksVoice);
-      TourScope.cancel(app._thanksActions);
       TourScope.cancel(app._thanksFade);
       cancelAnimationFrame(app._thanksFrame);
       const roll = document.getElementById('creditsRollContainer');
@@ -1353,7 +1384,7 @@
         FXPool.update(rawDt * slow, 0);
         // Camera on the bank side of the bridge, looking at the drop.
         const lookY = Math.max(-1.5, y + 1.5);
-        camera.position.y += (4.5 - camera.position.y) * Math.min(1, rawDt * 1.5);
+        camera.position.y += (4.5 - camera.position.y) * followK(1.5, rawDt);
         camera.lookAt(b.x, lookY, b.z);
         if (t > 3.6) {
           b.mesh.visible = false; b.bridgeFalling = false; b.defeated = true;
@@ -1624,7 +1655,6 @@
         if (!(typeof RunEnd === 'undefined' || RunEnd.settle('loss'))) return;
         // Caught by the Titan: the same slow-motion wreck as any other stage, then the retry poster.
         const en = app.lang === 'en';
-        if (typeof RearMirror !== 'undefined') RearMirror.hide();
         BonusRunner._hud(false);
         TimeUpFX.start(() => { if (BonusRunner.active) BonusRunner.finish(false); }, 'ko',
           en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나요!');
@@ -2139,6 +2169,7 @@
       syncMountSkillInfo();
       MountSkills.syncButton();
       Object.keys(mountMeshes).forEach((k) => { mountMeshes[k].visible = (k === mId); });
+      try { ShadowCasters.trim(mountMeshes[mId]); } catch (e) {}
       document.querySelectorAll('.mount-choice').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.mount === mId);
       });
@@ -2199,7 +2230,6 @@
       app.runTour = currentTourId();   // the tour this run belongs to (BUG-20)
       if (app.activeCity && app.activeCity.forceWeather) syncLiveCityWeatherAndTime(app.activeCity, true);
       StageFlow.abort();
-      BonusRunner.abort();
       WaterSplashFX.clear();
       if (!(app.activeCity && app.activeCity.isTutorial)) TrainingRun.abort();
       else { TrainingRun.active = false; document.body.classList.remove('phase-training'); }
@@ -2326,7 +2356,6 @@
       TimeUpFX.cancel();
       ItemRoulette.reset();
       MountPick.cancel();
-      BonusRunner.abort();
       WaterSplashFX.clear();
       WaterAlert.reset();   // a deep-water warning must not stay up over the globe or the next stage
       app.paused = false;
@@ -2525,19 +2554,23 @@
         ctx.save();
         const cx = cw.width * 0.5, cy = cw.height * 0.46;
         const maxR = Math.hypot(cx, cy) * 1.15;
-        const warpGrad = ctx.createRadialGradient(cx, cy, maxR * 0.14, cx, cy, maxR);
-        warpGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
-        warpGrad.addColorStop(0.52, 'rgba(56, 189, 248, 0.22)');
-        warpGrad.addColorStop(0.82, 'rgba(168, 85, 247, 0.42)');
-        warpGrad.addColorStop(1.0, 'rgba(15, 23, 42, 0.72)');
+        // The middle stays clear: the road ahead and the monster are what the player steers by.
+        // Streaks, tint and rings start outside CLEAR (a share of the shorter half-side), so on a
+        // phone in landscape they fill the left and right edges and the corners.
+        const clearR = Math.min(cx, cy) * 1.05;
+        const warpGrad = ctx.createRadialGradient(cx, cy, clearR, cx, cy, maxR);
+        warpGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.0)');
+        warpGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.16)');
+        warpGrad.addColorStop(0.8, 'rgba(168, 85, 247, 0.34)');
+        warpGrad.addColorStop(1.0, 'rgba(15, 23, 42, 0.62)');
         ctx.fillStyle = warpGrad;
         ctx.fillRect(0, 0, cw.width, cw.height);
 
         const nowT = performance.now() * 0.0065;
-        for (let i = 0; i < 92; i++) {
+        for (let i = 0; i < 64; i++) {
           const ang = (i * 137.508) * (Math.PI / 180);
           const prog = ((nowT + i * 0.073) % 1.0);
-          const rStart = 28 + prog * prog * maxR * 0.72;
+          const rStart = clearR + prog * prog * (maxR - clearR) * 0.8;
           const rEnd = rStart + 45 + prog * 235;
           ctx.lineWidth = 1.6 + prog * 3.8;
           ctx.strokeStyle = i % 3 === 0 ? 'rgba(253, 224, 71, 0.90)' : (i % 3 === 1 ? 'rgba(103, 232, 249, 0.92)' : 'rgba(244, 114, 182, 0.88)');
@@ -2551,7 +2584,7 @@
           ctx.strokeStyle = `rgba(125, 211, 252, ${(1 - rp) * 0.55})`;
           ctx.lineWidth = 3.5 * (1 - rp) + 1;
           ctx.beginPath();
-          ctx.arc(cx, cy, 40 + rp * maxR * 0.85, 0, Math.PI * 2);
+          ctx.arc(cx, cy, clearR + rp * (maxR - clearR), 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.restore();
@@ -2571,7 +2604,7 @@
             ? (i % 2 === 0 ? 'rgba(253, 224, 71, 0.58)' : 'rgba(56, 189, 248, 0.52)')
             : `rgba(224, 242, 254, ${(0.08 + intensity * 0.16).toFixed(2)})`;
           const ang = ((i * 137.5 + t * 11) % 360) * (Math.PI / 180);
-          const r0 = Math.min(cx, cy) * ((isSuper ? 0.46 : 0.78) + ((i * 19) % 28) / 100);
+          const r0 = Math.min(cx, cy) * ((isSuper ? 1.05 : 0.78) + ((i * 19) % 28) / 100);
           const r1 = r0 + 68 + intensity * 145;
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
@@ -2819,73 +2852,32 @@
         }
       }
 
-      if (FXPool.floatingTexts.length > 0 && app.mode === 'driving') {
+      // One line in the middle at a time (CenterStage decides which and when).
+      const ft = app.mode === 'driving' ? CenterStage.current() : null;
+      if (ft) {
         ctx.save();
-        ctx.textAlign = 'center';
-        const nFt = FXPool.floatingTexts.length;
-        FXPool.floatingTexts.forEach((ft, idx) => {
-          const p = 1 - ft.life / ft.maxLife;
-          // Pop-in with overshoot, settle, then drift up and fade. Newest line sits lowest.
-          const pop = p < 0.12 ? (0.35 + (p / 0.12) * 0.95) : (p < 0.22 ? 1.3 - ((p - 0.12) / 0.1) * 0.3 : 1.0);
-          ctx.globalAlpha = Math.min(1, ft.life * 2.4);
-          const x = cw.width * 0.5 + ft.offX * 0.5;
-          const y = cw.height * 0.30 - p * 30 - (nFt - 1 - idx) * 30;
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.scale(pop, pop);
-          ctx.rotate((ft.offX || 0) * 0.0012);
-          // Drawn once into its own small canvas, then stamped: outlined text (emoji above all) is
-          // slow to draw, and redrawing every line every frame showed up as a hitch on rams.
-          if (!ft._img) {
-            const c2 = document.createElement('canvas'), g2 = c2.getContext('2d'), font = '900 19px "Russo One", "Black Han Sans", sans-serif';
-            g2.font = font; const w = Math.ceil(g2.measureText(ft.text).width) + 14;
-            c2.width = w; c2.height = 34;
-            g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'alphabetic'; g2.lineJoin = 'round';
-            g2.strokeStyle = 'rgba(20, 8, 2, 0.92)'; g2.lineWidth = 5; g2.strokeText(ft.text, w / 2, 25);
-            g2.fillStyle = ft.color; g2.fillText(ft.text, w / 2, 25);
-            ft._img = c2;
-          }
-          ctx.drawImage(ft._img, -ft._img.width / 2, -25);
-          ctx.restore();
-        });
+        const p = 1 - ft.life / ft.maxLife;
+        // Pop-in with overshoot, settle, then drift up and fade.
+        const pop = p < 0.12 ? (0.35 + (p / 0.12) * 0.95) : (p < 0.22 ? 1.3 - ((p - 0.12) / 0.1) * 0.3 : 1.0);
+        ctx.globalAlpha = Math.min(1, ft.life * 2.4);
+        // In a bonus stage its counter pill sits under the clock, so the line goes a little lower.
+        ctx.translate(cw.width * 0.5 + ft.offX * 0.5, cw.height * (document.body.classList.contains('phase-bonus') ? 0.37 : 0.30) - p * 30);
+        ctx.scale(pop, pop);
+        ctx.rotate((ft.offX || 0) * 0.0012);
+        // Drawn once into its own small canvas, then stamped: outlined text (emoji above all) is
+        // slow to draw, and redrawing it every frame showed up as a hitch on rams.
+        if (!ft._img) {
+          const c2 = document.createElement('canvas'), g2 = c2.getContext('2d'), font = '900 19px "Russo One", "Black Han Sans", sans-serif';
+          g2.font = font; const w = Math.ceil(g2.measureText(ft.text).width) + 14;
+          c2.width = w; c2.height = 34;
+          g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'alphabetic'; g2.lineJoin = 'round';
+          g2.strokeStyle = 'rgba(20, 8, 2, 0.92)'; g2.lineWidth = 5; g2.strokeText(ft.text, w / 2, 25);
+          g2.fillStyle = ft.color; g2.fillText(ft.text, w / 2, 25);
+          ft._img = c2;
+        }
+        ctx.drawImage(ft._img, -ft._img.width / 2, -25);
         ctx.restore();
       }
-      if (app.mode === 'driving') drawWorldDamageNumbers(ctx, cw);
-    }
-
-    function drawWorldDamageNumbers(ctx, c) {
-      if (!FeelFX.numbers.length) return;
-      const v = drawWorldDamageNumbers._v || (drawWorldDamageNumbers._v = new THREE.Vector3());
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.lineJoin = 'round';
-      FeelFX.numbers.forEach((n) => {
-        const p = 1 - n.life / n.max;
-        v.set(n.x, n.y + p * 2.2, n.z).project(camera);
-        if (v.z > 1 || v.z < -1) return;
-        const sx = (v.x * 0.5 + 0.5) * c.width + n.jx * p * 40;
-        const sy = (-v.y * 0.5 + 0.5) * c.height;
-        const pop = p < 0.1 ? 0.4 + (p / 0.1) * 1.1 : (p < 0.2 ? 1.5 - ((p - 0.1) / 0.1) * 0.5 : 1.0);
-        ctx.globalAlpha = Math.min(1, n.life * 3.0);
-        // Drawn once at its largest (the pop's peak), then stamped and scaled: re-drawing outlined
-        // text at a new size every frame was a hitch on every hit.
-        if (!n._img) {
-          const big = Math.round(n.size * 1.5), c2 = document.createElement('canvas'), g2 = c2.getContext('2d');
-          const font = `900 ${big}px "Russo One", "Black Han Sans", sans-serif`;
-          g2.font = font; const lw = Math.max(4, big * 0.2), w = Math.ceil(g2.measureText(n.text).width + lw * 2 + 4);
-          c2.width = w; c2.height = Math.ceil(big * 1.3 + lw * 2);
-          const by = Math.round(big + lw);
-          g2.font = font; g2.textAlign = 'center'; g2.lineJoin = 'round'; g2.lineWidth = lw;
-          g2.strokeStyle = 'rgba(25, 6, 0, 0.95)'; g2.strokeText(n.text, w / 2, by);
-          const gr = g2.createLinearGradient(0, by - big * 0.8, 0, by + big * 0.1);
-          gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, n.color); gr.addColorStop(1, n.color2);
-          g2.fillStyle = gr; g2.fillText(n.text, w / 2, by);
-          n._img = c2; n._by = by; n._big = big;
-        }
-        const k = pop / 1.5;
-        ctx.drawImage(n._img, sx - n._img.width / 2 * k, sy - n._by * k, n._img.width * k, n._img.height * k);
-      });
-      ctx.restore();
     }
 
     let _miniClock = 0;
@@ -2985,13 +2977,13 @@
       }
 
       // Titan escape: the chaser as a big pulsing marker (pinned to the rim when far) and the
-      // ice-spike warning circles on the ground.
+      // red circle where a leap will land.
       if (typeof BonusEscape !== 'undefined' && BonusRunner.active === BonusEscape && BonusEscape.b) {
-        BonusEscape.spikes.forEach((k) => {
-          if (k.ice) return;
+        const lp = BonusEscape.leap;
+        if (lp && lp.mark) {
           ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc((k.x - app.px) * scale, (k.z - app.pz) * scale, k.r * scale + 2, 0, Math.PI * 2); ctx.stroke();
-        });
+          ctx.beginPath(); ctx.arc((lp.x1 - app.px) * scale, (lp.z1 - app.pz) * scale, BonusEscape.P.leap.r * scale + 2, 0, Math.PI * 2); ctx.stroke();
+        }
         const tb = BonusEscape.b;
         let tx = (tb.x - app.px) * scale, tz = (tb.z - app.pz) * scale;
         let td = Math.hypot(tx, tz);
@@ -3151,7 +3143,7 @@
         app.targetGlobeRotY += ry;
         app.targetGlobeRotX = Math.max(-1.0, Math.min(1.0, app.targetGlobeRotX + rx));
         const dt = Math.max(1, t - this._t) / 1000; this._t = t;
-        const a = Math.min(1, dt * 18);   // smoothed finger speed, in radians per second
+        const a = followK(18, dt);   // smoothed finger speed, in radians per second
         this.vy += (ry / dt - this.vy) * a; this.vx += (rx / dt - this.vx) * a;
       },
       release() {
@@ -3162,7 +3154,7 @@
       },
       update(dt) {
         if (app.draggingGlobe) {
-          const a = Math.min(1, dt * 30);   // close to 1:1 while the finger is down
+          const a = followK(30, dt);   // close to 1:1 while the finger is down
           app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * a;
           app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * a;
           return;
@@ -3176,7 +3168,7 @@
           this.idle += dt;
           if (this.idle > 2.5) app.targetGlobeRotY += dt * 0.08 * Math.min(1, (this.idle - 2.5) / 1.5);
         }
-        const a = Math.min(1, dt * 10);
+        const a = followK(10, dt);
         app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * a;
         app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * a;
       },
@@ -3287,7 +3279,6 @@
       InstanceMirror.update(camera);
       PerfHUD.beginRender();
       RenderFX.render(dt);
-      if (RearMirror.on) RearMirror.render();
       PerfHUD.endRender();
       if (moved) {
         camera.position.copy(_camSave.p); camera.quaternion.copy(_camSave.q);
@@ -3325,6 +3316,21 @@
 
       if (app.mode === 'flightTransit') {
         StageTransit.update(rawDt, nowSec);
+        renderSpeedStreaksAndPopups(0, false);
+        presentFrame(rawDt);
+        return;
+      }
+
+      // The ending's thaw: the globe alone, its ice melting (ThawCine).
+      if (app.mode === 'endingThaw') {
+        GlobeSpin.update(rawDt);
+        earthSphereMesh.rotation.y = app.globeRotY;
+        earthSphereMesh.rotation.x = app.globeRotX;
+        if (globeGroup.userData.cloudShell) { globeGroup.userData.cloudShell.rotation.x = app.globeRotX; globeGroup.userData.cloudShell.rotation.y = app.globeRotY + nowSec * 0.012; }
+        Chapter.update(nowSec);
+        camera.fov = 45; camera.updateProjectionMatrix();
+        ThawCine.update(rawDt);
+        ThawCine.camera();
         renderSpeedStreaksAndPopups(0, false);
         presentFrame(rawDt);
         return;
@@ -3501,7 +3507,7 @@
           if (!app._introDir || app.bossIntroElapsed < 0.05) app._introDir = { x: Math.sin(b.yaw), z: Math.cos(b.yaw), px: b.x, pz: b.z };
           const mvx = b.x - app._introDir.px, mvz = b.z - app._introDir.pz, mvl = Math.hypot(mvx, mvz);
           if (mvl > 0.02) {
-            const k = Math.min(1, rawDt * 3.0);
+            const k = followK(3.0, rawDt);
             app._introDir.x += (mvx / mvl - app._introDir.x) * k; app._introDir.z += (mvz / mvl - app._introDir.z) * k;
             const nl = Math.hypot(app._introDir.x, app._introDir.z) || 1; app._introDir.x /= nl; app._introDir.z /= nl;
           }
@@ -3867,8 +3873,10 @@
       if (world.watercraft.length > 0) {
         world.watercraft.forEach((wc) => {
           wc.mesh.position.x += wc.speed * wc.dir * dt;
-          if (wc.mesh.position.x > 620) wc.mesh.position.x = -620;
-          if (wc.mesh.position.x < -620) wc.mesh.position.x = 620;
+          if (wc.mesh.position.x > wc.maxX) { wc.mesh.position.x = wc.maxX; wc.dir = -1; }
+          if (wc.mesh.position.x < wc.minX) { wc.mesh.position.x = wc.minX; wc.dir = 1; }
+          const heading = wc.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+          wc.mesh.rotation.y += (heading - wc.mesh.rotation.y) * followK(1.5, dt);
           wc.mesh.position.y = -0.02 + Math.sin(nowSec * 2.1 + wc.phase) * 0.14;
         });
       }
@@ -4014,6 +4022,7 @@
 
       const mount = MOUNTS[app.mountId];
       MountSkills.update(dt);
+      if (PhysicsArena.halted()) { presentFrame(rawDt); return; }
       PlayerCondition.update(dt);
       const heldDown = app.keys.down || app.touch.down;
       // Auto-gas (default on touch devices): hold nothing, just steer. Sputtering engines cut power.
@@ -4172,10 +4181,11 @@
       const isDashing = isSuperDash || app.boostTimer > 0;
       const tDict = I18N[app.lang] || I18N.ko;
 
-      // Normal cruising tops out clearly below a dash so dash and super dash feel like a different gear.
-      let maxKmh = isHyperWarp
-        ? (mount.warpKmh || 348)
-        : (app.superDashTimer > 0 ? mount.superBoostKmh : (app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh * CRUISE_SPEED_MULT));
+      let maxKmh = topKmh(mount);
+      // City Drive: every top speed is scaled down, and a dash or a boost pad that kicks the speed
+      // straight up is held to it too (here and again after the physics step), so the ride stays
+      // an easy cruise.
+      if (app.cityDrive) { maxKmh *= DRIVE_SPEED_MULT; app.speed = Math.min(app.speed, maxKmh * KMH_TO_MPS); }
 
       const isGravelRoad = (!inWaterSurface && env.onRoad && env.roadSurface === 'gravel');
 
@@ -4320,7 +4330,7 @@
       }
 
       const curSpdRatio = Math.abs(app.speed) / Math.max(10, mount.maxKmh * KMH_TO_MPS);
-      app.telemetry.avgSpeedRatio += (curSpdRatio - app.telemetry.avgSpeedRatio) * Math.min(1, dt * 0.6);
+      app.telemetry.avgSpeedRatio += (curSpdRatio - app.telemetry.avgSpeedRatio) * followK(0.6, dt);
 
       const isHandbrakeTurn = down && Math.abs(steer) > 0.15 && app.speed > 9.0 && PhysicsArena.grounded;
       const cornerDrift = cornerK > 0.6 && !isSuperDash && app.speed > mount.maxKmh * KMH_TO_MPS * 0.5 && PhysicsArena.grounded;
@@ -4340,7 +4350,7 @@
         const targetYaw = Math.abs(app.speed) > 0.3 ? steer * mount.turnRate * turnMult * speedCurve * lowSpeedFade * (app.speed >= 0 ? 1 : -1) : 0;
         const yv = app.yawVel || 0;
         const k = (Math.abs(targetYaw) < Math.abs(yv) || Math.sign(targetYaw) !== Math.sign(yv)) ? 18 : 13;
-        app.yawVel = yv + (targetYaw - yv) * Math.min(1, dt * k);
+        app.yawVel = yv + (targetYaw - yv) * followK(k, dt);
         app.heading += app.yawVel * dt;
       } else if (Math.abs(app.speed) > 0.3) {
         app.yawVel = 0;
@@ -4425,7 +4435,7 @@
             const userFighting = (steer !== 0 && Math.sign(steer) !== Math.sign(yawErr));
             const evadeDamp = bossEvadingNow ? 0.38 : 0.78;
             const conePull = (userFighting ? 0.25 : evadeDamp) * (isHyperWarp ? 3.1 : (isDashing ? 2.0 : 1.55)) * (1.0 - distB / homeRange);
-            app.heading += yawErr * Math.min(1, conePull * dt);
+            app.heading += yawErr * followK(conePull, dt);
           }
           const magnetR = isDashing ? 6.4 + Math.abs(app.speed) * 0.05 : 6.4;
           if (!bossEvadingNow && distB < magnetR && Math.abs(yawErr) < 0.48) {
@@ -4443,7 +4453,7 @@
             const roadYaw = Math.atan2(wx, wz);
             const rErr = Math.atan2(Math.sin(roadYaw - app.heading), Math.cos(roadYaw - app.heading));
             if (Math.abs(rErr) < 0.55) {
-              app.heading += rErr * Math.min(1, 1.25 * dt);
+              app.heading += rErr * followK(1.25, dt);
             }
           }
         }
@@ -4499,7 +4509,7 @@
       const targetVisualSlip = PhysicsArena.grounded
         ? Math.max(-0.42, Math.min(0.42, -Math.atan2(PhysicsArena.vLat, Math.max(4.0, Math.abs(app.speed))) * 0.85 + (app.isDrifting ? steer * 0.16 : 0)))
         : 0;
-      PhysicsArena.driftSlip += (targetVisualSlip - PhysicsArena.driftSlip) * Math.min(1, dt * 11.0);
+      PhysicsArena.driftSlip += (targetVisualSlip - PhysicsArena.driftSlip) * followK(11.0, dt);
 
       if (app.isDrifting && PhysicsArena.grounded) {
         FXPool.spawnDriftPuff(app.px - fwdX * 1.2, app.py + 0.2, app.pz - fwdZ * 1.2, isHandbrakeTurn ? 0xf8fafc : 0x38bdf8);
@@ -4533,6 +4543,7 @@
       if (GrandPrix.active) GrandPrix.afterPhysics(dt);
       if (BonusRunner.active === BonusEscape) BonusEscape.afterPhysics(dt);
       if (app.mode !== 'driving') return;
+      if (app.cityDrive) app.speed = Math.min(app.speed, topKmh(mount) * DRIVE_SPEED_MULT * KMH_TO_MPS);
 
       const kmh = Math.max(0, Math.round(Math.abs(app.speed) / KMH_TO_MPS));
       const nearWaterFactor = inWaterSurface ? 1.50 : Math.max(0.30, 1.08 - env.distToWater / 170);
@@ -4571,8 +4582,8 @@
         wavePitch = Math.max(-0.2, Math.min(0.2, Math.atan2(hB - hF, hullL * 2))) * ride - 0.03 * chop * wk + (app.mountId === 'hippo' ? -0.06 : 0);
         waveRoll = Math.max(-0.22, Math.min(0.22, Math.atan2(hR - hLft, hullW * 2))) * ride;
       }
-      const wEase = Math.min(1, dt * 6);
-      app._waveY = (app._waveY || 0) + (waveY - (app._waveY || 0)) * Math.min(1, dt * 16);   // heave follows closely; the tilt lags
+      const wEase = followK(6, dt);
+      app._waveY = (app._waveY || 0) + (waveY - (app._waveY || 0)) * followK(16, dt);   // heave follows closely; the tilt lags
       app._wavePitch = (app._wavePitch || 0) + (wavePitch - (app._wavePitch || 0)) * wEase;
       app._waveRoll = (app._waveRoll || 0) + (waveRoll - (app._waveRoll || 0)) * wEase;
       const swimBob = app._waveY;
@@ -4622,8 +4633,8 @@
         bobY += g.bob;
         const targetT1 = Math.sin(dn.userData.phase * 0.4) * 0.015 * moveFactor - steer * 0.032;
         const targetT2 = Math.cos(dn.userData.phase * 0.4) * 0.020 * moveFactor - steer * 0.032;
-        dn.userData.tailYaw1 += (targetT1 - dn.userData.tailYaw1) * Math.min(1, dt * 5.0);
-        dn.userData.tailYaw2 += (targetT2 - dn.userData.tailYaw2) * Math.min(1, dt * 4.5);
+        dn.userData.tailYaw1 += (targetT1 - dn.userData.tailYaw1) * followK(5.0, dt);
+        dn.userData.tailYaw2 += (targetT2 - dn.userData.tailYaw2) * followK(4.5, dt);
         dn.userData.tail1.rotation.y = dn.userData.tailYaw1;
         dn.userData.tail2.rotation.y = dn.userData.tailYaw2;
         if (dn.userData.dJawPivot) dn.userData.dJawPivot.rotation.x = (PhysicsArena.actionAnimTimer > 0 || isSuperDash) ? 0.52 : 0.04;
@@ -4668,51 +4679,81 @@
       updateDynamicSunAndSky();
 
       const speedNorm = Math.min(1.5, kmh / mount.maxKmh);
-      const traumaPow = PhysicsArena.camTrauma * PhysicsArena.camTrauma;
-      const shakeX = (Math.random() - 0.5) * traumaPow * 1.65 + PhysicsArena.camWhipX * 0.18;
-      const shakeY = (Math.random() - 0.5) * traumaPow * 1.35 + PhysicsArena.camWhipY * 0.15 + (kmh > 70 ? (Math.random() - 0.5) * 0.055 * speedNorm : 0);
+      // Camera shake: smooth summed waves scaled by the decaying trauma (not a fresh random
+      // jump every frame, which buzzes), plus the whip of a hard turn and a faint road rumble at
+      // speed. It is an offset laid on after the follow, so the follow never chases its own shake.
+      const traumaPow = PhysicsArena.camTrauma * PhysicsArena.camTrauma * Comfort.shake();
+      const st = nowSec;
+      const shakeX = traumaPow * 0.95 * (Math.sin(st * 41.3) * 0.6 + Math.sin(st * 67.9 + 1.7) * 0.4) + PhysicsArena.camWhipX * 0.18
+        + (kmh > 70 ? 0.022 * speedNorm * Math.sin(st * 23.1 + 0.6) : 0);
+      const shakeY = traumaPow * 0.8 * (Math.sin(st * 47.7 + 0.9) * 0.6 + Math.sin(st * 73.3) * 0.4) + PhysicsArena.camWhipY * 0.15
+        + (kmh > 70 ? 0.03 * speedNorm * Math.sin(st * 31.9 + 2.2) : 0);
+      // take last frame's shake back out before the follow moves the camera
+      // (only if it was laid on in the frame just before; another camera may have moved it since)
+      if (app._camShake && nowSec - app._camShake.t < 0.25) { camera.position.x -= app._camShake.x; camera.position.z -= app._camShake.z; camera.position.y -= app._camShake.y; }
+      app._camShake = null;
 
       if (app.camMode === 1) {
         camera.fov = Math.min(115, 68 + speedNorm * 20 + (isHyperWarp ? 26 : (isSuperDash ? 14 : 0)) + PhysicsArena.camFovKick);
         camera.updateProjectionMatrix();
-        camera.position.set(app.px + Math.sin(app.heading) * mount.pov.z + shakeX, effectiveVisualY + mount.pov.y + shakeY, app.pz + Math.cos(app.heading) * mount.pov.z);
+        camera.position.set(app.px + Math.sin(app.heading) * mount.pov.z, effectiveVisualY + mount.pov.y, app.pz + Math.cos(app.heading) * mount.pov.z);
         camera.lookAt(camera.position.x + Math.sin(app.heading) * 32, camera.position.y - 0.25, camera.position.z + Math.cos(app.heading) * 32);
       } else {
         const boostFovAdd = (isHyperWarp || app.superDashTimer > 0) ? 28 : (app.boostTimer > 0 ? 9 : 0);
-        const targetFov = Math.min(114, 63 + speedNorm * 24 + boostFovAdd + PhysicsArena.camFovKick);
-        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10.0);
+        const escFov = (typeof BonusEscape !== 'undefined' && BonusEscape.camView && BonusEscape.camView()) ? BonusEscape.CAM.fov + boostFovAdd * 0.3 + PhysicsArena.camFovKick : 0;
+        const targetFov = escFov || Math.min(114, 63 + speedNorm * 24 + boostFovAdd + PhysicsArena.camFovKick);
+        camera.fov += (targetFov - camera.fov) * followK(10.0, dt);
         camera.updateProjectionMatrix();
         // The chase camera sits higher and looks down the road, so the car is in the lower third
         // of the screen and the road ahead fills the middle instead of hiding behind the mount.
         // Final duel: the Titan stands 20 m tall, so near it the camera drops back and tips up.
-        app._duelLift = (app._duelLift || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camLift() : 0) - (app._duelLift || 0)) * Math.min(1, dt * 3);
+        app._duelLift = (app._duelLift || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camLift() : 0) - (app._duelLift || 0)) * followK(3, dt);
         const duelLift = app._duelLift;
-        const dist = mount.camDist + 0.15 - speedNorm * 0.62 + (isSuperDash ? 0.55 : 0) + duelLift * 3.6;
+        // Titan escape: the camera rises behind the car so the Titan chasing you is in view below
+        // it; the car sits higher on the screen and the road ahead above it.
+        app._escView = (app._escView || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camView) ? BonusEscape.camView() : 0) - (app._escView || 0)) * followK(2.5, dt);
+        const escView = app._escView;
+        app._escTilt = (app._escTilt || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camTilt) ? BonusEscape.camTilt() : 0) - (app._escTilt || 0)) * followK(3, dt);
+        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + escView * BonusEscape.CAM.back;
         // Car: the camera's yaw trails the car's heading, so a turn shows the car rotating on
         // screen first and the world follows smoothly, instead of the whole view snapping.
         let cy = app.heading;
         if (app.mountId === 'car') {
           let e = Math.atan2(Math.sin(app.heading - (app.camYaw ?? app.heading)), Math.cos(app.heading - (app.camYaw ?? app.heading)));
           const rate = Math.abs(e) > 0.7 ? 12 : 5.5;
-          app.camYaw = (app.camYaw ?? app.heading) + e * Math.min(1, dt * rate);
+          app.camYaw = (app.camYaw ?? app.heading) + e * followK(rate, dt);
           cy = app.camYaw;
         } else app.camYaw = app.heading;
         const swingX = Math.cos(cy) * PhysicsArena.camSwingX;
         const swingZ = -Math.sin(cy) * PhysicsArena.camSwingX;
-        const tx = app.px - Math.sin(cy) * dist + swingX;
-        const tz = app.pz - Math.cos(cy) * dist + swingZ;
-        const camH = mount.camHeight + 1.15;
+        const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up;
         const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
-        camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 14) + shakeX;
-        camera.position.z += (tz - camera.position.z) * Math.min(1, dt * 14);
-        camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 12) + shakeY;
+        // Keep the camera out of buildings: walk the line from the car back to where the camera
+        // wants to be, and if a building stands on it, bring the camera in front of that wall
+        // (at once, so the inside of a building never shows), easing back out once clear.
+        const clear = CameraClear.reach(app.px, effectiveVisualY + 1.2, app.pz, app.px - Math.sin(cy) * dist + swingX, ty, app.pz - Math.cos(cy) * dist + swingZ);
+        app._camReach = clear < (app._camReach ?? 1) ? clear : (app._camReach ?? 1) + (clear - (app._camReach ?? 1)) * followK(3, dt);
+        const reach = app._camReach;
+        const tx = app.px + (-Math.sin(cy) * dist + swingX) * reach;
+        const tz = app.pz + (-Math.cos(cy) * dist + swingZ) * reach;
+        camera.position.x += (tx - camera.position.x) * followK(14, dt);
+        camera.position.z += (tz - camera.position.z) * followK(14, dt);
+        camera.position.y += (ty - camera.position.y) * followK(12, dt);
+        // the follow lags a little behind its target: if that lag left it inside a wall, it jumps
+        if (CameraClear.inside(camera.position.x, camera.position.y, camera.position.z)) camera.position.set(tx, ty, tz);
         // Look at a point well down the road, and a little into the turn: the view leads the
         // corner instead of trailing it.
         const LOOK_AHEAD = 15;
         let lead = app.heading - cy; lead = Math.atan2(Math.sin(lead), Math.cos(lead));
         const ly = cy + lead * 0.75 + Math.max(-0.16, Math.min(0.16, (app.yawVel || 0) * 0.09));
-        const pitch = 0.2 - speedNorm * 0.025 - duelLift * 0.31;   // about 11.5 degrees down on the road
+        const pitch = 0.2 - speedNorm * 0.025 - duelLift * 0.31 + escView * (BonusEscape.CAM.pitch - app._escTilt * BonusEscape.CAM.leapTilt);   // about 11.5 degrees down on the road
         camera.lookAt(app.px + Math.sin(ly) * LOOK_AHEAD - swingX * 0.4, effectiveVisualY + camH - Math.tan(pitch) * (dist + LOOK_AHEAD), app.pz + Math.cos(ly) * LOOK_AHEAD - swingZ * 0.4);
+      }
+      // the shake goes on last, sideways and up in the camera's own frame (the view direction stays)
+      {
+        const rx = Math.cos(app.camYaw ?? app.heading), rz = -Math.sin(app.camYaw ?? app.heading);
+        camera.position.x += rx * shakeX; camera.position.z += rz * shakeX; camera.position.y += shakeY;
+        app._camShake = { x: rx * shakeX, z: rz * shakeX, y: shakeY, t: nowSec };
       }
 
       setTextIfChanged('hudSpeedNum', String(kmh));
@@ -4814,7 +4855,10 @@
         if (app.mode === 'driving' && !app.paused) openOptionsModal();
       },
       show(kind) {
-        const en = app.lang === 'en' || (!localStorage.getItem('globerun_lang_v6') && !/^ko/i.test(navigator.language || 'ko'));
+        // The recovery UI must still work if the browser denies storage.
+        let savedLang = null;
+        try { savedLang = localStorage.getItem('globerun_lang_v6'); } catch (e) {}
+        const en = app.lang === 'en' || (!savedLang && !/^ko/i.test(navigator.language || 'ko'));
         let el = document.getElementById('gfxTrouble');
         if (!el) { el = document.createElement('div'); el.id = 'gfxTrouble'; document.body.appendChild(el); }
         const start = kind === 'start';
@@ -4833,6 +4877,7 @@
 
     async function bootstrap() {
       if (!TabLock.prepareBoot()) return;   // only an activated owner with a current snapshot boots
+      SaveStore.notice();
       await initWasmKernel();
       if (!Gate.owner()) return;   // another tab may have claimed the game during initialization
       PhysicsArena.init();
@@ -4914,7 +4959,8 @@
       playerRoot = buildPlayerMountsGroup();
       Parts.hookBoostGauge();
       Parts.applyMount();
-      playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = true; });
+      playerRoot.traverse((ch) => { if (ch.isMesh) ch.castShadow = !ch.userData.noShadow; });
+      try { ShadowCasters.trim(playerRoot); } catch (e) {}
       playerRoot.visible = false;
       scene.add(playerRoot);
 
@@ -5021,8 +5067,30 @@
               // The prompt only applies to the tour open when the player requested a reset.
               if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
               resetProgressForNewGame();
-              // Starting over by hand: the practice offer and the first free ride's lesson come back.
-              if (typeof PracticeOffer !== 'undefined') PracticeOffer.again();
+              // Starting over by hand: the first tour is guided again (free-ride lesson, mission card).
+              if (typeof FirstGuide !== 'undefined') FirstGuide.again();
+              TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
+              TourScope.later(() => location.reload(), 1200, 'page');
+            });
+          }));
+        }
+      }
+      {
+        // NEW TOUR+: the cities start over, the parts and stars stay. Same yes card as NEW GAME.
+        const tp = document.getElementById('optTourPlusBtn');
+        if (tp) {
+          tp.addEventListener('click', Gate.onInput(() => {
+            if (!canStartNewTourPlus()) return;
+            const requestedTour = currentTourId();
+            const en = app.lang === 'en';
+            askConfirm({
+              title: en ? 'Start a New Tour+?' : '새 일주+를 시작할까요?',
+              body: en ? 'The cities start over. Your parts and stars stay, and trophies and best times are kept.'
+                       : '도시는 처음부터 다시 시작해요. 부품과 별은 그대로 남고, 업적과 최고 기록도 남아요.',
+              yes: en ? 'NEW TOUR+' : '새 일주+', no: en ? 'CANCEL' : '취소',
+            }, () => {
+              if (requestedTour !== currentTourId() || !canStartNewTourPlus()) return;
+              startNewTourPlus();
               TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
               TourScope.later(() => location.reload(), 1200, 'page');
             });
@@ -5030,9 +5098,10 @@
         }
       }
       { const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener('click', Gate.onInput(() => exitGame())); }
+      // Skips the roll to the thank-you card; the ending then goes back to the title by itself.
       document.getElementById('closeEndingCreditsBtn').addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock();
-        closeGrandEndingCreditsModal();
+        if (app.mode === 'endingCredits') showEndingThanks();
       }));
       const chipsRowEl = document.getElementById('cityChipsRow');
       document.getElementById('cityScrollLeftBtn').addEventListener('click', Gate.onInput(() => {
@@ -5067,6 +5136,7 @@
       document.getElementById('optResumeBtn').addEventListener('click', Gate.onInput(closeOptionsModal));
       document.getElementById('optControlsBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); ControlsHelp.show(true); }));
       document.getElementById('controlsBackBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.playUiTick(); ControlsHelp.show(false); }));
+      document.getElementById('chaseBriefGo').addEventListener('click', Gate.onInput(() => ChaseBrief.go()));
       const introSkip = document.getElementById('introSkipBtn');
       if (introSkip) introSkip.addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); if (app.mode === 'bossIntro') { SoundStudio.playUiTick(); finishBossIntroAndStartChase(); } }));
       document.getElementById('optRestartBtn').addEventListener('click', Gate.onInput(async () => {
@@ -5090,6 +5160,12 @@
         SoundStudio.playUiTick();
         document.getElementById('optSfxToggleBtn').textContent = nextSfx ? 'ON' : 'OFF';
         syncHudActionPills();
+      }));
+      // Reduce shake and flashes (Comfort): for players who feel unwell with a moving camera.
+      document.getElementById('optComfortBtn').addEventListener('click', Gate.onInput(() => {
+        Comfort.set(!Comfort.isReduced());
+        SoundStudio.playUiTick();
+        document.getElementById('optComfortBtn').textContent = Comfort.isReduced() ? 'ON' : 'OFF';
       }));
       const afBtn = document.getElementById('optAutoFlyBtn');
       const syncAutoFly = () => { if (afBtn) afBtn.textContent = app.autoFly === false ? 'OFF' : 'ON'; };
@@ -5121,7 +5197,7 @@
       document.getElementById('lobbyTrainingBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); TrainingRun.start(); }));
       document.getElementById('lobbyDriveBtn').addEventListener('click', Gate.onInput(() => { SoundStudio.unlock(); SoundStudio.playUiTick(); startCityDrive(); }));
       document.getElementById('trainingSkipBtn').addEventListener('click', Gate.onInput((e) => { e.stopPropagation(); TrainingRun.skip(); }));
-      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goOn()));
+      document.getElementById('trainingGoBtn').addEventListener('click', Gate.onInput(() => TrainingRun.goPickCity()));
       document.getElementById('trainingLobbyBtn').addEventListener('click', Gate.onInput(() => TrainingRun.retrain()));
       document.getElementById('skipReplayBtn').addEventListener('click', Gate.onInput(finishHighlightReplayToPoster));
 

@@ -1579,13 +1579,15 @@
         const mesh = new THREE.Mesh(geo, [tireMat, rimMat, rimMat]);
         const lip1 = new THREE.Mesh(new THREE.TorusGeometry(r * 0.74, 0.026, 8, 20), chrome); lip1.rotation.y = Math.PI / 2; lip1.position.x = w * 0.51;
         const lip2 = lip1.clone(); lip2.position.x = -w * 0.51;
+        // Rim lips and tread lugs sit inside the tire's outline, so the tire's shadow already covers theirs.
+        lip1.userData.noShadow = lip2.userData.noShadow = true;
         spin.add(mesh, lip1, lip2);
         // 3D Chrome Spokes + High-Contrast Racing Tire Tread Blocks so wheel rotation is super visible from behind!
         for (let k = 0; k < 6; k++) {
           const ang = (k / 6) * Math.PI * 2;
           const lug = new THREE.Mesh(new THREE.BoxGeometry(w * 1.03, 0.048, 0.085), k % 3 === 0 ? treadMarkMat : chrome);
           lug.position.set(0, Math.cos(ang) * (r * 0.98), Math.sin(ang) * (r * 0.98));
-          lug.rotation.x = -ang;
+          lug.rotation.x = -ang; lug.userData.noShadow = true;
           spin.add(lug);
         }
         steer.add(spin);
