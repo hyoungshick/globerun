@@ -36,7 +36,7 @@
         // before its storage event reaches us.
         // Keep the in-memory queue if storage cannot be read, but never reuse
         // an old snapshot after a successful read of malformed saved JSON.
-        const stored = SaveStore.peek(this.KEY);
+        const stored = SaveStore.local(this.KEY);
         this.queue = SaveStore.join(this.KEY, stored === undefined ? this.queue : stored);
         return true;
       },

@@ -3935,3 +3935,25 @@ test('the cloud copy carries the save version; a newer one is not merged and not
   assert.match(section(cs, '      async _commit(session) {', 'tx.set(ref'), /if \(SaveStore\.newerCloud\(remote\)\) throw new Error\('newer_save'\);/);
   assert.match(cs, /else \{ SaveStore\.open\(\); TabLock\.captureBootSnapshot\(\); \}/, 'settled before any module reads, and before the boot snapshot');
 });
+
+// Rule 12: read, replace and remove a tour value only for the stored tour.
+// A lower local ID can happen when a reset/adoption's ID write fails.
+for (const [label, storedTour] of [['older', 99], ['equal', 100], ['newer', 101]]) {
+  test('SaveStore tour mutation ownership: ' + label, () => {
+    const local = new Map([['globerun_newgame_at','100']]);
+    const d = device({}, local);
+    local.set('globerun_newgame_at', String(storedTour));
+    const keys = Array.from(d.run("Object.keys(SaveStore.SCHEMA).filter(k=>SaveStore.SCHEMA[k].scope==='tour')"));
+    for (const key of keys) {
+      local.set(key, 'original');
+      const written = d.run('SaveStore.write(' + JSON.stringify(key) + ', "replacement")');
+      assert.equal(written, storedTour === 100, key + ' write admission');
+      if (storedTour !== 100) assert.equal(local.get(key), 'original', key + ' foreign value untouched');
+      local.set(key, 'original');
+      d.run('SaveStore.drop(' + JSON.stringify(key) + ')');
+      assert.equal(local.has(key), storedTour !== 100, key + ' drop admission');
+    }
+    assert.equal(d.run('SaveStore.write(ProgressMaps.KEYS.records, {"seoul__car": 10})'), true);
+    assert.equal(local.get('globerun_boss_records_v7'), '{"seoul__car":10}', 'lifetime records still save');
+  });
+}

@@ -5985,3 +5985,61 @@ test('a hit flash fades by the frame time of the canvas that draws it, so it can
     assert.deepEqual(problems, []);
   });
 }
+
+// A failed local tour-ID write does not make the old tour's cache belong to the new run.
+test('a reset with a failed tour stamp preserves the previous tour and isolates its radio queue', () => {
+  const stored = new Map([
+    ['globerun_newgame_at','100'],
+    ['globerun_cleared_v7','{"seoul-gwanghwamun":true}'],
+    ['globerun_stars_v1','{"seoul-gwanghwamun":3}'],
+    ['globerun_special_v1','{"done":{"bonus-escape":true}}'],
+    ['globerun_parts_v1','{"engine":2}'],
+    ['globerun_story_v1','{"opening":1}'],
+    ['globerun_journey_v1','{"rams":8}'],
+    ['globerun_tourstory_v1','[5]'],
+    ['globerun_mode_v1','{"id":"hard","picked":true,"cleared":{"hard":2}}'],
+  ]);
+  const d = radioFixture(setup(stored));
+  const keys = [...stored.keys()].filter(k=>k!=='globerun_save_backup');
+  const before = new Map(keys.map(k=>[k,stored.get(k)]));
+  d.run(`
+    const originalSet = localStorage.setItem;
+    localStorage.setItem = function(k,v) {
+      if (k === 'globerun_newgame_at') throw new Error('tour stamp failed');
+      return originalSet.call(this,k,v);
+    };
+    resetProgressForNewGame(101);
+    TourStory.onShard(1);
+  `);
+  assert.equal(d.run('currentTourId()'),101);
+  assert.equal(d.run('TourStory._next()'),1, 'never read the old tour radio queue');
+  assert.deepEqual(pendingRadio(d),[1]);
+  d.run("Story._mark('rings'); SpecialStages.save(); Parts.save(); Journey.ram(); Journey.flushPending()");
+  for (const [key,value] of before) assert.equal(stored.get(key),value,key+' is still owned by the older tour');
+  assert.equal(d.run('Story.seen("opening")'),false);
+  assert.equal(d.run('Story.seen("rings")'),true);
+  assert.equal(d.run('GameMode.state.cleared.hard'),2);
+  assert.equal(d.run('GameMode.state.picked'),false);
+  const fresh = setup(stored);
+  assert.equal(fresh.run('currentTourId()'),100);
+  assert.equal(fresh.run('Story.seen("opening")'),true);
+  assert.equal(fresh.run('Journey.snapshot().rams'),8);
+});
+
+test('garage visit cannot mark another tour as guided after its ID write failed', () => {
+  const stored = new Map([['globerun_newgame_at','100'], ['globerun_garage_hint','0']]);
+  const d = garageLobby(stored);
+  d.run(`
+    const originalSet = localStorage.setItem;
+    localStorage.setItem = function(k,v) {
+      if (k === 'globerun_newgame_at') throw new Error('tour stamp failed');
+      return originalSet.call(this,k,v);
+    };
+    resetProgressForNewGame(101);
+    app.cityStars = {seoul:3};
+    StarShop.maybeGuide();
+    StarShop.open();
+  `);
+  assert.ok(!d.get('shopModal').classList.contains('hidden'), 'new tour can still visit its garage');
+  assert.equal(stored.get('globerun_garage_hint'),'0', 'older tour guide flag is unchanged');
+});
