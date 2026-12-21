@@ -626,7 +626,7 @@
           if (app.mode !== 'driving') return;
           // Rolling start: keep moving, but hold back until GO.
           const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
-          if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, rawDt * 3);
+          if (app.speed > cap) app.speed += (cap - app.speed) * followK(3, rawDt);
           if (this.briefHold) return;   // the mission card is up
           this.t += rawDt;
           const step = Math.floor(this.t / 0.72);

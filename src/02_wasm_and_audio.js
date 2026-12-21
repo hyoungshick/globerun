@@ -12,6 +12,20 @@
       stepSpeed: (cur, target, accel, dt) => cur + (target - cur) * Math.min(1.0, accel * dt)
     };
 
+    // Smoothing that does not depend on the frame rate. Written as
+    //   x += (target - x) * followK(rate, dt)
+    // it moves the same share of the way per second at 20, 30, 60 or 120 frames a second. At
+    // 60 fps it equals the old "dt times rate" step, so every rate tuned at 60 fps keeps its
+    // feel there; slower phones no longer get stiffer cameras and steering. A rate of 60 or
+    // more snaps straight to the target.
+    function followK(rate, dt) {
+      if (!(dt > 0) || !(rate > 0)) return 0;
+      const k = rate / 60;
+      return k >= 1 ? 1 : 1 - Math.pow(1 - k, dt * 60);
+    }
+    // One speed step towards a target (car acceleration and braking), frame-rate independent.
+    const stepToward = (cur, target, rate, dt) => cur + (target - cur) * followK(rate, dt);
+
     async function initWasmKernel() {
       try {
         const bin = atob(WASM_KERNEL_B64);
@@ -34,10 +48,10 @@
 
     function stepVehicleSpeedSmooth(curSpeed, targetSpeed, baseAccel, isBraking, isDashing, isSuperDash, dt, rollingRes, throttleHoldSec, surfAccelMult, isHyperWarp) {
       const sMult = surfAccelMult || 1.0;
-      if (isHyperWarp) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 4.40, dt);
-      if (isBraking) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 1.55 * sMult, dt);
-      if (isSuperDash) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 3.10 * Math.max(0.82, sMult), dt);
-      if (isDashing) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 2.25 * Math.max(0.80, sMult), dt);
+      if (isHyperWarp) return stepToward(curSpeed, targetSpeed, baseAccel * 4.40, dt);
+      if (isBraking) return stepToward(curSpeed, targetSpeed, baseAccel * 1.55 * sMult, dt);
+      if (isSuperDash) return stepToward(curSpeed, targetSpeed, baseAccel * 3.10 * Math.max(0.82, sMult), dt);
+      if (isDashing) return stepToward(curSpeed, targetSpeed, baseAccel * 2.25 * Math.max(0.80, sMult), dt);
       if (Math.abs(targetSpeed) < 0.05 && Math.abs(curSpeed) > 0.05) {
         const crr = rollingRes || 0.015;
         const dragDecel = (crr * 9.81 * 3.4 + 0.0048 * curSpeed * curSpeed) * dt;
@@ -50,7 +64,7 @@
       const gearCurve = 0.32 + 0.68 * Math.sin(speedRatio * Math.PI * 0.5);
       const effAccel = baseAccel * spool * gearCurve * sMult * 0.92;
       const maxLinearDelta = (4.8 + spool * 23.0 * (0.34 + 0.66 * speedRatio)) * (baseAccel / 4.0) * sMult * dt;
-      const desired = wasmMath.stepSpeed(curSpeed, targetSpeed, effAccel, dt);
+      const desired = stepToward(curSpeed, targetSpeed, effAccel, dt);
       const diff = desired - curSpeed;
       if (diff > maxLinearDelta) return curSpeed + maxLinearDelta;
       return desired;

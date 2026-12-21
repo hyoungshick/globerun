@@ -2193,6 +2193,20 @@
       stepSpeed: (cur, target, accel, dt) => cur + (target - cur) * Math.min(1.0, accel * dt)
     };
 
+    // Smoothing that does not depend on the frame rate. Written as
+    //   x += (target - x) * followK(rate, dt)
+    // it moves the same share of the way per second at 20, 30, 60 or 120 frames a second. At
+    // 60 fps it equals the old "dt times rate" step, so every rate tuned at 60 fps keeps its
+    // feel there; slower phones no longer get stiffer cameras and steering. A rate of 60 or
+    // more snaps straight to the target.
+    function followK(rate, dt) {
+      if (!(dt > 0) || !(rate > 0)) return 0;
+      const k = rate / 60;
+      return k >= 1 ? 1 : 1 - Math.pow(1 - k, dt * 60);
+    }
+    // One speed step towards a target (car acceleration and braking), frame-rate independent.
+    const stepToward = (cur, target, rate, dt) => cur + (target - cur) * followK(rate, dt);
+
     async function initWasmKernel() {
       try {
         const bin = atob(WASM_KERNEL_B64);
@@ -2215,10 +2229,10 @@
 
     function stepVehicleSpeedSmooth(curSpeed, targetSpeed, baseAccel, isBraking, isDashing, isSuperDash, dt, rollingRes, throttleHoldSec, surfAccelMult, isHyperWarp) {
       const sMult = surfAccelMult || 1.0;
-      if (isHyperWarp) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 4.40, dt);
-      if (isBraking) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 1.55 * sMult, dt);
-      if (isSuperDash) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 3.10 * Math.max(0.82, sMult), dt);
-      if (isDashing) return wasmMath.stepSpeed(curSpeed, targetSpeed, baseAccel * 2.25 * Math.max(0.80, sMult), dt);
+      if (isHyperWarp) return stepToward(curSpeed, targetSpeed, baseAccel * 4.40, dt);
+      if (isBraking) return stepToward(curSpeed, targetSpeed, baseAccel * 1.55 * sMult, dt);
+      if (isSuperDash) return stepToward(curSpeed, targetSpeed, baseAccel * 3.10 * Math.max(0.82, sMult), dt);
+      if (isDashing) return stepToward(curSpeed, targetSpeed, baseAccel * 2.25 * Math.max(0.80, sMult), dt);
       if (Math.abs(targetSpeed) < 0.05 && Math.abs(curSpeed) > 0.05) {
         const crr = rollingRes || 0.015;
         const dragDecel = (crr * 9.81 * 3.4 + 0.0048 * curSpeed * curSpeed) * dt;
@@ -2231,7 +2245,7 @@
       const gearCurve = 0.32 + 0.68 * Math.sin(speedRatio * Math.PI * 0.5);
       const effAccel = baseAccel * spool * gearCurve * sMult * 0.92;
       const maxLinearDelta = (4.8 + spool * 23.0 * (0.34 + 0.66 * speedRatio)) * (baseAccel / 4.0) * sMult * dt;
-      const desired = wasmMath.stepSpeed(curSpeed, targetSpeed, effAccel, dt);
+      const desired = stepToward(curSpeed, targetSpeed, effAccel, dt);
       const diff = desired - curSpeed;
       if (diff > maxLinearDelta) return curSpeed + maxLinearDelta;
       return desired;
@@ -9601,7 +9615,7 @@
         if (d > contact + 7 || g.t <= 0) { this._endGrind(b); return; }
         // Stay pressed against the monster.
         this.bossHitCooldown = Math.max(this.bossHitCooldown, 0.4);  // the latch replaces normal contact checks
-        const ux = dx / d, uz = dz / d, nd = d + (contact - d) * Math.min(1, dt * 9);
+        const ux = dx / d, uz = dz / d, nd = d + (contact - d) * followK(9, dt);
         app.px = b.x + ux * nd; app.pz = b.z + uz * nd;
         const bs = b.curSpd || 8;
         app.speed = Math.min(Math.max(app.speed, bs + 1), bs + 3);
@@ -10767,7 +10781,7 @@
         this.camFovKick *= Math.pow(0.015, dt);
 
         const targetSwing = -(steerInput || 0) * Math.min(1.0, Math.abs(app.speed) / 22) * 0.92;
-        this.camSwingX += (targetSwing - this.camSwingX) * Math.min(1, dt * 7.2);
+        this.camSwingX += (targetSwing - this.camSwingX) * followK(7.2, dt);
 
         if (this.camTrauma > 0) this.camTrauma = Math.max(0, this.camTrauma - dt * 2.0);
         if (this.screenFlashAlpha > 0) this.screenFlashAlpha = Math.max(0, this.screenFlashAlpha - dt * 3.0);
@@ -12571,7 +12585,7 @@
         FXPool.addFloatingText(tDict.bossTransform || '🤖 MECH TRANSFORM!', '#f0abfc');
       }
       const targetTL = (wantsTransform || b.isTransformed) ? 1.0 : 0.0;
-      b.transformLerp = (b.transformLerp || 0) + (targetTL - (b.transformLerp || 0)) * Math.min(1, dt * 4.2);
+      b.transformLerp = (b.transformLerp || 0) + (targetTL - (b.transformLerp || 0)) * followK(4.2, dt);
       if (ud.transformLeft && ud.transformRight && ud.transformTop) {
         const tl = b.transformLerp;
         ud.transformLeft.rotation.z = 0.58 * tl;
@@ -15378,9 +15392,9 @@
         } else if (mode === 'diving') {
           targetBlur = 0.9;
         }
-        this.speedBlur += (targetBlur - this.speedBlur) * Math.min(1, dt * 6);
+        this.speedBlur += (targetBlur - this.speedBlur) * followK(6, dt);
         const wantLetterbox = (mode === 'bossIntro') ? 1 : 0;
-        this.letterbox += (wantLetterbox - this.letterbox) * Math.min(1, dt * 5);
+        this.letterbox += (wantLetterbox - this.letterbox) * followK(5, dt);
         const slowMo = (typeof app !== 'undefined') && (app.reflexSlowTimer > 0) && mode === 'driving';
         this.desat += ((slowMo ? 0.28 : 0) - this.desat) * Math.min(1, dt * (slowMo ? 8 : 3));
 
@@ -15531,7 +15545,7 @@
           ac.laneChangeCd = 4 + Math.random() * 8;
         }
         const rate = ac.yieldTimer > 0 ? 3.4 : 1.4;
-        ac.latCur += (Math.max(0.6, Math.min(e.halfW * 0.93, target)) - ac.latCur) * Math.min(1, dt * rate);
+        ac.latCur += (Math.max(0.6, Math.min(e.halfW * 0.93, target)) - ac.latCur) * followK(rate, dt);
         return ac.latCur * ac.dir;
       },
 
@@ -16278,7 +16292,7 @@
         if (L.shield) {
           const want = (L.move === 'shell' && L.moveT > 0) ? 0.22 : 0;
           const m = L.shield.material;
-          m.opacity += (want - m.opacity) * Math.min(1, dt * 8);
+          m.opacity += (want - m.opacity) * followK(8, dt);
           L.shield.visible = m.opacity > 0.01;
           L.shield.rotation.y += dt * 1.2;
         }
@@ -16388,10 +16402,10 @@
         while (dyaw > Math.PI) dyaw -= Math.PI * 2;
         while (dyaw < -Math.PI) dyaw += Math.PI * 2;
         L.prevYaw = b.yaw;
-        L.yawRate += ((dyaw / dt) - L.yawRate) * Math.min(1, dt * 6);
+        L.yawRate += ((dyaw / dt) - L.yawRate) * followK(6, dt);
         const accRaw = (fwd - L.prevFwd) / dt;
         L.prevFwd = fwd;
-        L.acc += (Math.max(-40, Math.min(40, accRaw)) - L.acc) * Math.min(1, dt * 5);
+        L.acc += (Math.max(-40, Math.min(40, accRaw)) - L.acc) * followK(5, dt);
         const spdN = Math.min(1.4, Math.abs(fwd) / 25);
 
         // Springs (critically damped-ish)
@@ -16465,7 +16479,7 @@
           const toPx = app.px - b.x, toPz = app.pz - b.z;
           const lx = toPx * cy - toPz * sy, lz = toPx * sy + toPz * cy;
           const look = Math.max(-0.55, Math.min(0.55, Math.atan2(lx, Math.max(1, Math.abs(lz))) * (lz < 0 ? -0.5 : 1)));
-          ud.hoodPivot.rotation.y += (look - ud.hoodPivot.rotation.y) * Math.min(1, dt * 4);
+          ud.hoodPivot.rotation.y += (look - ud.hoodPivot.rotation.y) * followK(4, dt);
           ud.hoodPivot.rotation.x = L.anger > 0.3 ? -0.18 * Math.abs(Math.sin(L.t * 14)) : Math.sin(L.t * 1.7) * 0.04;
         }
 
@@ -16737,11 +16751,11 @@
         F.blinkT -= dt;
         if (F.blinkT <= 0) { F.blink = 0.13; F.blinkT = (mood === 'scared' ? 0.9 : 2.4) + Math.random() * 2.8; }
         if (F.blink > 0) { F.blink -= dt; if (mood !== 'hurt' && mood !== 'dizzy') cov = 1.05; }
-        const k = Math.min(1, dt * 14), R = F.er;
+        const k = followK(14, dt), R = F.er;
         F.eyes.forEach((e, i) => {
-          e.cov += (cov - e.cov) * (cov > e.cov ? Math.min(1, dt * 28) : k);
+          e.cov += (cov - e.cov) * (cov > e.cov ? followK(28, dt) : k);
           e.ang += (ang - e.ang) * k;
-          e.bOn += (bOn - e.bOn) * Math.min(1, dt * 10);
+          e.bOn += (bOn - e.bOn) * followK(10, dt);
           // the smug look raises one brow
           const rot = mood === 'smug' && i === 1 ? -0.35 : bRot, yOff = mood === 'smug' && i === 1 ? 0.35 : bY;
           e.bRot += (rot - e.bRot) * k; e.bY += (yOff - e.bY) * k;
@@ -16875,7 +16889,7 @@
             out.roll = Math.sin(ph) * (water ? 0.07 : 0.05) * move;
             ud.legs.forEach((lg, idx) => { lg.rotation.x = Math.sin(ph + (idx % 2) * Math.PI) * (water ? 0.65 : 0.44) * move; });
           } else {
-            const k = Math.min(1, dt * 8);
+            const k = followK(8, dt);
             ud.legs.forEach((lg) => { lg.rotation.x -= lg.rotation.x * k; });
             if (!water) out.bob = (Math.sin(ud.breath * 2.1) * 0.5 + 0.5) * 0.025;
           }
@@ -16889,7 +16903,7 @@
               lg.hip.rotation.x = sw; lg.knee.rotation.x = Math.max(0, -sw * 0.78);
             });
           } else {
-            const k = Math.min(1, dt * 8);
+            const k = followK(8, dt);
             ud.legs.forEach((lg) => { lg.hip.rotation.x -= lg.hip.rotation.x * k; lg.knee.rotation.x -= lg.knee.rotation.x * k; });
             if (!water) out.bob = (Math.sin(ud.breath * 1.7) * 0.5 + 0.5) * 0.03;
           }
@@ -18113,8 +18127,8 @@
         let dY = tY - app.globeRotY;
         while (dY > Math.PI) dY -= Math.PI * 2;
         while (dY < -Math.PI) dY += Math.PI * 2;
-        app.globeRotY += dY * Math.min(1, rawDt * 5);
-        app.globeRotX += (tX - app.globeRotX) * Math.min(1, rawDt * 5);
+        app.globeRotY += dY * followK(5, rawDt);
+        app.globeRotX += (tX - app.globeRotX) * followK(5, rawDt);
         app.targetGlobeRotY = app.globeRotY; app.targetGlobeRotX = app.globeRotX;
         earthSphereMesh.rotation.y = app.globeRotY;
         earthSphereMesh.rotation.x = app.globeRotX;
@@ -18765,7 +18779,7 @@
           if (app.mode !== 'driving') return;
           // Rolling start: keep moving, but hold back until GO.
           const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
-          if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, rawDt * 3);
+          if (app.speed > cap) app.speed += (cap - app.speed) * followK(3, rawDt);
           if (this.briefHold) return;   // the mission card is up
           this.t += rawDt;
           const step = Math.floor(this.t / 0.72);
@@ -21111,9 +21125,9 @@
               const u = Math.min(1, (k - 0.07) / 0.24);
               r.mesh.scale.setScalar(1.3 * (1 - u) * (1 - u));
               r.mesh.rotation.y += dt * 22;
-              r.mesh.position.x += (app.px - r.mesh.position.x) * Math.min(1, dt * 14);
-              r.mesh.position.y += ((app.py || 0) + 1.2 - r.mesh.position.y) * Math.min(1, dt * 14);
-              r.mesh.position.z += (app.pz - r.mesh.position.z) * Math.min(1, dt * 14);
+              r.mesh.position.x += (app.px - r.mesh.position.x) * followK(14, dt);
+              r.mesh.position.y += ((app.py || 0) + 1.2 - r.mesh.position.y) * followK(14, dt);
+              r.mesh.position.z += (app.pz - r.mesh.position.z) * followK(14, dt);
               if (u >= 1) r.mesh.visible = false;
             }
             if (r.glint) r.glint.material.opacity = Math.max(0, 1 - k * 4);
@@ -21410,7 +21424,7 @@
       // The circle follows where you will be until it locks (P.leap.lock before landing); from then
       // on it stays put, and you get out from under it by steering aside or braking.
       _aim(dt, tLeft) {
-        const L = this.leap, t = this._landingSpot(tLeft), k = Math.min(1, dt * 7);
+        const L = this.leap, t = this._landingSpot(tLeft), k = followK(7, dt);
         L.x1 += (t.x - L.x1) * k; L.z1 += (t.z - L.z1) * k;
         if (L.mark) L.mark.position.set(L.x1, 0.16, L.z1);
         if (L.shadow) L.shadow.position.set(L.x1, 0.14, L.z1);
@@ -24657,7 +24671,7 @@
         const p = this._at(r.s, r.lat);
         r.idx = p.i;
         let dy = p.yaw - r.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-        r.yaw += dy * Math.min(1, dt * 8);
+        r.yaw += dy * followK(8, dt);
         r.x = p.x; r.z = p.z;
         r.mesh.position.set(p.x, 0.04, p.z); r.mesh.rotation.y = r.yaw + (r.spinYaw || 0);
         if (r.life) { try { BossLife.animate(r, dt, now); } catch (e) { r.life = null; } }
@@ -25474,7 +25488,7 @@
         if (this.slowT > 0) {
           this.slowT -= dt;
           const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.55;
-          if (app.speed > cap) app.speed += (cap - app.speed) * Math.min(1, dt * 4);
+          if (app.speed > cap) app.speed += (cap - app.speed) * followK(4, dt);
           if (Math.random() < 0.3) FXPool.spawnDriftPuff(app.px, 1.2, app.pz, 0xd8b4fe);
         }
         if (this.spinT > 0) {
@@ -25553,7 +25567,7 @@
         if (C.phase === 'aim') {
           C.t -= dt;
           let dy = yawTo - b.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-          b.yaw += dy * Math.min(1, dt * 7);
+          b.yaw += dy * followK(7, dt);
           b.curSpd = Math.max(0, (b.curSpd || 0) - 40 * dt);
           const mid = C.len / 2;
           C.line.position.set(b.x + C.ux * mid, 0.09, b.z + C.uz * mid);
@@ -25974,7 +25988,7 @@
           if (pull) {
             // Drawn back into the body (the re-forming Titan).
             const dx = pull.x - p.x, dy = pull.y - p.y, dz = pull.z - p.z, dd = Math.hypot(dx, dy, dz) || 1;
-            p.vx += (dx / dd * 70 - p.vx) * Math.min(1, dt * 3); p.vy += (dy / dd * 70 - p.vy) * Math.min(1, dt * 3); p.vz += (dz / dd * 70 - p.vz) * Math.min(1, dt * 3);
+            p.vx += (dx / dd * 70 - p.vx) * followK(3, dt); p.vy += (dy / dd * 70 - p.vy) * followK(3, dt); p.vz += (dz / dd * 70 - p.vz) * followK(3, dt);
             if (dd < 3) p.life = 0;
           } else {
             p.vy -= 28 * dt;
@@ -26995,7 +27009,7 @@
           if (this.enraged && Math.random() < 0.25) this._shard(b.x + (Math.random() - 0.5) * hr * 2, 0.4, b.z + (Math.random() - 0.5) * hr * 2, 0, 9 + Math.random() * 8, 0, 0.5, 0xc4b5fd, 0.9);
         }
         // It slides too: its feet do not bite the ice at once, least of all after a charge.
-        const kk = Math.min(1, dt * grip);
+        const kk = followK(grip, dt);
         this.vx += (tvx - this.vx) * kk; this.vz += (tvz - this.vz) * kk;
         b.knockVx = (b.knockVx || 0) * Math.exp(-3 * dt); b.knockVz = (b.knockVz || 0) * Math.exp(-3 * dt);
         b.x += (this.vx + b.knockVx * 0.3) * dt; b.z += (this.vz + b.knockVz * 0.3) * dt;
@@ -27098,7 +27112,7 @@
         if (this.state === 'leapAim') {
           // sinks on both legs, frost blowing off it
           if (b.life) b.life.squashV += dt * 26 * Math.sin(now * 16);
-          this._leapAimAt(Math.min(1, dt * 6));
+          this._leapAimAt(followK(6, dt));
           this.leapMark.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(now * 14));
           if (this.st <= 0) {
             this.state = 'leapAir'; L.t = 0; L.k = 0; L.x0 = b.x; L.z0 = b.z;
@@ -27109,7 +27123,7 @@
           return;
         }
         L.t += dt; L.k = Math.min(1, L.t / P.air);
-        if (P.air * (1 - L.k) > P.lock) this._leapAimAt(Math.min(1, dt * 6));
+        if (P.air * (1 - L.k) > P.lock) this._leapAimAt(followK(6, dt));
         else if (!L.locked) { L.locked = true; this.leapMark.material.color.setHex(0xff2d2d); }
         b.x = L.x0 + (L.x1 - L.x0) * L.k; b.z = L.z0 + (L.z1 - L.z0) * L.k;
         this.vx = this.vz = 0;
@@ -27208,7 +27222,7 @@
         if (!R) return;
         const run = Math.min(1, spd / 24);
         const want = stomp ? 0.32 : (spd > 1.5 ? 0.14 + 0.34 * run : 0);
-        R.amp += (want - R.amp) * Math.min(1, dt * 5);
+        R.amp += (want - R.amp) * followK(5, dt);
         R.ph += dt * (stomp ? 9 : 2.4 + spd * 0.2);
         const sn = Math.sin(R.ph), cs = Math.cos(R.ph), A = R.amp;
         // forward is +Z: a negative hip angle swings the foot forward; the swinging leg bends its knee
@@ -27410,7 +27424,7 @@
         b.yaw += yawStep;
         this.cv += Math.max(-40 * dt, Math.min(22 * dt, wantSpd - this.cv));
         const tvx = Math.sin(b.yaw) * this.cv, tvz = Math.cos(b.yaw) * this.cv, grip = this.state === 'dash' ? 6 : 2.2;
-        this.cvx += (tvx - this.cvx) * Math.min(1, dt * grip); this.cvz += (tvz - this.cvz) * Math.min(1, dt * grip);
+        this.cvx += (tvx - this.cvx) * followK(grip, dt); this.cvz += (tvz - this.cvz) * followK(grip, dt);
         b.knockVx = (b.knockVx || 0) * Math.exp(-3 * dt); b.knockVz = (b.knockVz || 0) * Math.exp(-3 * dt);
         b.x += (this.cvx + b.knockVx * 0.3) * dt; b.z += (this.cvz + b.knockVz * 0.3) * dt;
         const bd = Math.hypot(b.x - this.cx, b.z - this.cz), lim = this.R - 7;
@@ -27422,8 +27436,8 @@
         b.curSpd = Math.hypot(this.cvx, this.cvz);
         // body: lean into turns, squat under acceleration, bob on the ice
         const ch = b.mesh.userData.chassis;
-        ch.rotation.z += ((-yawStep / Math.max(dt, 1e-3)) * 0.06 - ch.rotation.z) * Math.min(1, dt * 6);
-        ch.rotation.x += (((wantSpd - this.cv) > 5 ? -0.05 : 0.02) - ch.rotation.x) * Math.min(1, dt * 5);
+        ch.rotation.z += ((-yawStep / Math.max(dt, 1e-3)) * 0.06 - ch.rotation.z) * followK(6, dt);
+        ch.rotation.x += (((wantSpd - this.cv) > 5 ? -0.05 : 0.02) - ch.rotation.x) * followK(5, dt);
         b.mesh.position.set(b.x, 0.04 + Math.abs(Math.sin(now * 13)) * 0.04 * Math.min(1, b.curSpd / 20), b.z);
         b.mesh.rotation.set(0, b.yaw, 0);
         const g = b.mesh.userData.coreGlow;
@@ -27664,7 +27678,7 @@
           D.t += dt;
           const goal = D.mode === 'fly' ? 9 : -3.4;
           const k = D.t < D.dur ? Math.min(1, D.t / 0.45) : 0;
-          L.sigY = (L.sigY || 0) + (goal * k - (L.sigY || 0)) * Math.min(1, dt * 8);
+          L.sigY = (L.sigY || 0) + (goal * k - (L.sigY || 0)) * followK(8, dt);
           if (D.t < D.dur && Math.random() < 0.8) {
             if (D.mode === 'fly') FXPool.spawnDriftPuff(b.x, 0.3, b.z, 0xfde68a);
             else { FXPool.spawnDriftPuff(b.x + (Math.random() - 0.5) * 4, 0.3, b.z + (Math.random() - 0.5) * 4, 0x78716c); FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x292524); }
@@ -27690,7 +27704,7 @@
       // Called every frame from BossLife (after the move ends too) so the body eases back.
       settle(b, dt) {
         const L = b.life;
-        if (!L.dive && L.sigY) { L.sigY += (0 - L.sigY) * Math.min(1, dt * 6); if (Math.abs(L.sigY) < 0.01) L.sigY = 0; }
+        if (!L.dive && L.sigY) { L.sigY += (0 - L.sigY) * followK(6, dt); if (Math.abs(L.sigY) < 0.01) L.sigY = 0; }
       },
 
       // ---- world update (marks and hazards) -------------------------------------------------------
@@ -29101,7 +29115,7 @@
         const q = this._at(this.s), ahead = this._at(this.s + 7);
         let want = Math.atan2(ahead.x - q.x, ahead.z - q.z), dh = want - app.heading;
         while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
-        app.heading += dh * Math.min(1, dt * 4);
+        app.heading += dh * followK(4, dt);
         app.px = q.x; app.pz = q.z; app.speed = this.v;
         this.hopT -= dt;
         if (this.hopT <= 0) { this.hop = 0.001; this.hopT = 1.9 + Math.random() * 1.2; FXPool.spawnDriftPuff(app.px, 0.4, app.pz, 0xffffff); }
@@ -29164,7 +29178,7 @@
           this._ride(dt);
           const c = this._camAt(e);
           if (!this.camP) this.camP = new THREE.Vector3(c.x, c.y, c.z);
-          this.camP.lerp(new THREE.Vector3(c.x, c.y, c.z), Math.min(1, dt * 6));
+          this.camP.lerp(new THREE.Vector3(c.x, c.y, c.z), followK(6, dt));
           camera.position.copy(this.camP);
           camera.lookAt(c.lx, c.ly, c.lz);
         } else {
@@ -29791,7 +29805,7 @@
         const loop = (now) => {
           if (!document.body.contains(cv) || !this._r) return;
           const dt = Math.min(0.05, (now - last) / 1000); last = now;
-          if (drag == null) { vel += (0.25 - vel) * Math.min(1, dt * 2); yaw += vel * dt; }
+          if (drag == null) { vel += (0.25 - vel) * followK(2, dt); yaw += vel * dt; }
           const w = Math.max(80, cv.clientWidth | 0), h = Math.max(80, cv.clientHeight | 0);
           if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
           const drawn = RenderFX.withSceneObject(t, holder, () => {
@@ -31179,7 +31193,7 @@
         FXPool.update(rawDt * slow, 0);
         // Camera on the bank side of the bridge, looking at the drop.
         const lookY = Math.max(-1.5, y + 1.5);
-        camera.position.y += (4.5 - camera.position.y) * Math.min(1, rawDt * 1.5);
+        camera.position.y += (4.5 - camera.position.y) * followK(1.5, rawDt);
         camera.lookAt(b.x, lookY, b.z);
         if (t > 3.6) {
           b.mesh.visible = false; b.bridgeFalling = false; b.defeated = true;
@@ -32937,7 +32951,7 @@
         app.targetGlobeRotY += ry;
         app.targetGlobeRotX = Math.max(-1.0, Math.min(1.0, app.targetGlobeRotX + rx));
         const dt = Math.max(1, t - this._t) / 1000; this._t = t;
-        const a = Math.min(1, dt * 18);   // smoothed finger speed, in radians per second
+        const a = followK(18, dt);   // smoothed finger speed, in radians per second
         this.vy += (ry / dt - this.vy) * a; this.vx += (rx / dt - this.vx) * a;
       },
       release() {
@@ -32948,7 +32962,7 @@
       },
       update(dt) {
         if (app.draggingGlobe) {
-          const a = Math.min(1, dt * 30);   // close to 1:1 while the finger is down
+          const a = followK(30, dt);   // close to 1:1 while the finger is down
           app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * a;
           app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * a;
           return;
@@ -32962,7 +32976,7 @@
           this.idle += dt;
           if (this.idle > 2.5) app.targetGlobeRotY += dt * 0.08 * Math.min(1, (this.idle - 2.5) / 1.5);
         }
-        const a = Math.min(1, dt * 10);
+        const a = followK(10, dt);
         app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * a;
         app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * a;
       },
@@ -33301,7 +33315,7 @@
           if (!app._introDir || app.bossIntroElapsed < 0.05) app._introDir = { x: Math.sin(b.yaw), z: Math.cos(b.yaw), px: b.x, pz: b.z };
           const mvx = b.x - app._introDir.px, mvz = b.z - app._introDir.pz, mvl = Math.hypot(mvx, mvz);
           if (mvl > 0.02) {
-            const k = Math.min(1, rawDt * 3.0);
+            const k = followK(3.0, rawDt);
             app._introDir.x += (mvx / mvl - app._introDir.x) * k; app._introDir.z += (mvz / mvl - app._introDir.z) * k;
             const nl = Math.hypot(app._introDir.x, app._introDir.z) || 1; app._introDir.x /= nl; app._introDir.z /= nl;
           }
@@ -33670,7 +33684,7 @@
           if (wc.mesh.position.x > wc.maxX) { wc.mesh.position.x = wc.maxX; wc.dir = -1; }
           if (wc.mesh.position.x < wc.minX) { wc.mesh.position.x = wc.minX; wc.dir = 1; }
           const heading = wc.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-          wc.mesh.rotation.y += (heading - wc.mesh.rotation.y) * Math.min(1, dt * 1.5);
+          wc.mesh.rotation.y += (heading - wc.mesh.rotation.y) * followK(1.5, dt);
           wc.mesh.position.y = -0.02 + Math.sin(nowSec * 2.1 + wc.phase) * 0.14;
         });
       }
@@ -34124,7 +34138,7 @@
       }
 
       const curSpdRatio = Math.abs(app.speed) / Math.max(10, mount.maxKmh * KMH_TO_MPS);
-      app.telemetry.avgSpeedRatio += (curSpdRatio - app.telemetry.avgSpeedRatio) * Math.min(1, dt * 0.6);
+      app.telemetry.avgSpeedRatio += (curSpdRatio - app.telemetry.avgSpeedRatio) * followK(0.6, dt);
 
       const isHandbrakeTurn = down && Math.abs(steer) > 0.15 && app.speed > 9.0 && PhysicsArena.grounded;
       const cornerDrift = cornerK > 0.6 && !isSuperDash && app.speed > mount.maxKmh * KMH_TO_MPS * 0.5 && PhysicsArena.grounded;
@@ -34144,7 +34158,7 @@
         const targetYaw = Math.abs(app.speed) > 0.3 ? steer * mount.turnRate * turnMult * speedCurve * lowSpeedFade * (app.speed >= 0 ? 1 : -1) : 0;
         const yv = app.yawVel || 0;
         const k = (Math.abs(targetYaw) < Math.abs(yv) || Math.sign(targetYaw) !== Math.sign(yv)) ? 18 : 13;
-        app.yawVel = yv + (targetYaw - yv) * Math.min(1, dt * k);
+        app.yawVel = yv + (targetYaw - yv) * followK(k, dt);
         app.heading += app.yawVel * dt;
       } else if (Math.abs(app.speed) > 0.3) {
         app.yawVel = 0;
@@ -34229,7 +34243,7 @@
             const userFighting = (steer !== 0 && Math.sign(steer) !== Math.sign(yawErr));
             const evadeDamp = bossEvadingNow ? 0.38 : 0.78;
             const conePull = (userFighting ? 0.25 : evadeDamp) * (isHyperWarp ? 3.1 : (isDashing ? 2.0 : 1.55)) * (1.0 - distB / homeRange);
-            app.heading += yawErr * Math.min(1, conePull * dt);
+            app.heading += yawErr * followK(conePull, dt);
           }
           const magnetR = isDashing ? 6.4 + Math.abs(app.speed) * 0.05 : 6.4;
           if (!bossEvadingNow && distB < magnetR && Math.abs(yawErr) < 0.48) {
@@ -34247,7 +34261,7 @@
             const roadYaw = Math.atan2(wx, wz);
             const rErr = Math.atan2(Math.sin(roadYaw - app.heading), Math.cos(roadYaw - app.heading));
             if (Math.abs(rErr) < 0.55) {
-              app.heading += rErr * Math.min(1, 1.25 * dt);
+              app.heading += rErr * followK(1.25, dt);
             }
           }
         }
@@ -34303,7 +34317,7 @@
       const targetVisualSlip = PhysicsArena.grounded
         ? Math.max(-0.42, Math.min(0.42, -Math.atan2(PhysicsArena.vLat, Math.max(4.0, Math.abs(app.speed))) * 0.85 + (app.isDrifting ? steer * 0.16 : 0)))
         : 0;
-      PhysicsArena.driftSlip += (targetVisualSlip - PhysicsArena.driftSlip) * Math.min(1, dt * 11.0);
+      PhysicsArena.driftSlip += (targetVisualSlip - PhysicsArena.driftSlip) * followK(11.0, dt);
 
       if (app.isDrifting && PhysicsArena.grounded) {
         FXPool.spawnDriftPuff(app.px - fwdX * 1.2, app.py + 0.2, app.pz - fwdZ * 1.2, isHandbrakeTurn ? 0xf8fafc : 0x38bdf8);
@@ -34376,8 +34390,8 @@
         wavePitch = Math.max(-0.2, Math.min(0.2, Math.atan2(hB - hF, hullL * 2))) * ride - 0.03 * chop * wk + (app.mountId === 'hippo' ? -0.06 : 0);
         waveRoll = Math.max(-0.22, Math.min(0.22, Math.atan2(hR - hLft, hullW * 2))) * ride;
       }
-      const wEase = Math.min(1, dt * 6);
-      app._waveY = (app._waveY || 0) + (waveY - (app._waveY || 0)) * Math.min(1, dt * 16);   // heave follows closely; the tilt lags
+      const wEase = followK(6, dt);
+      app._waveY = (app._waveY || 0) + (waveY - (app._waveY || 0)) * followK(16, dt);   // heave follows closely; the tilt lags
       app._wavePitch = (app._wavePitch || 0) + (wavePitch - (app._wavePitch || 0)) * wEase;
       app._waveRoll = (app._waveRoll || 0) + (waveRoll - (app._waveRoll || 0)) * wEase;
       const swimBob = app._waveY;
@@ -34427,8 +34441,8 @@
         bobY += g.bob;
         const targetT1 = Math.sin(dn.userData.phase * 0.4) * 0.015 * moveFactor - steer * 0.032;
         const targetT2 = Math.cos(dn.userData.phase * 0.4) * 0.020 * moveFactor - steer * 0.032;
-        dn.userData.tailYaw1 += (targetT1 - dn.userData.tailYaw1) * Math.min(1, dt * 5.0);
-        dn.userData.tailYaw2 += (targetT2 - dn.userData.tailYaw2) * Math.min(1, dt * 4.5);
+        dn.userData.tailYaw1 += (targetT1 - dn.userData.tailYaw1) * followK(5.0, dt);
+        dn.userData.tailYaw2 += (targetT2 - dn.userData.tailYaw2) * followK(4.5, dt);
         dn.userData.tail1.rotation.y = dn.userData.tailYaw1;
         dn.userData.tail2.rotation.y = dn.userData.tailYaw2;
         if (dn.userData.dJawPivot) dn.userData.dJawPivot.rotation.x = (PhysicsArena.actionAnimTimer > 0 || isSuperDash) ? 0.52 : 0.04;
@@ -34486,18 +34500,18 @@
         const boostFovAdd = (isHyperWarp || app.superDashTimer > 0) ? 28 : (app.boostTimer > 0 ? 9 : 0);
         const escFov = (typeof BonusEscape !== 'undefined' && BonusEscape.camView && BonusEscape.camView()) ? BonusEscape.CAM.fov + boostFovAdd * 0.3 + PhysicsArena.camFovKick : 0;
         const targetFov = escFov || Math.min(114, 63 + speedNorm * 24 + boostFovAdd + PhysicsArena.camFovKick);
-        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10.0);
+        camera.fov += (targetFov - camera.fov) * followK(10.0, dt);
         camera.updateProjectionMatrix();
         // The chase camera sits higher and looks down the road, so the car is in the lower third
         // of the screen and the road ahead fills the middle instead of hiding behind the mount.
         // Final duel: the Titan stands 20 m tall, so near it the camera drops back and tips up.
-        app._duelLift = (app._duelLift || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camLift() : 0) - (app._duelLift || 0)) * Math.min(1, dt * 3);
+        app._duelLift = (app._duelLift || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camLift() : 0) - (app._duelLift || 0)) * followK(3, dt);
         const duelLift = app._duelLift;
         // Titan escape: the camera rises behind the car so the Titan chasing you is in view below
         // it; the car sits higher on the screen and the road ahead above it.
-        app._escView = (app._escView || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camView) ? BonusEscape.camView() : 0) - (app._escView || 0)) * Math.min(1, dt * 2.5);
+        app._escView = (app._escView || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camView) ? BonusEscape.camView() : 0) - (app._escView || 0)) * followK(2.5, dt);
         const escView = app._escView;
-        app._escTilt = (app._escTilt || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camTilt) ? BonusEscape.camTilt() : 0) - (app._escTilt || 0)) * Math.min(1, dt * 3);
+        app._escTilt = (app._escTilt || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camTilt) ? BonusEscape.camTilt() : 0) - (app._escTilt || 0)) * followK(3, dt);
         const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + escView * BonusEscape.CAM.back;
         // Car: the camera's yaw trails the car's heading, so a turn shows the car rotating on
         // screen first and the world follows smoothly, instead of the whole view snapping.
@@ -34505,7 +34519,7 @@
         if (app.mountId === 'car') {
           let e = Math.atan2(Math.sin(app.heading - (app.camYaw ?? app.heading)), Math.cos(app.heading - (app.camYaw ?? app.heading)));
           const rate = Math.abs(e) > 0.7 ? 12 : 5.5;
-          app.camYaw = (app.camYaw ?? app.heading) + e * Math.min(1, dt * rate);
+          app.camYaw = (app.camYaw ?? app.heading) + e * followK(rate, dt);
           cy = app.camYaw;
         } else app.camYaw = app.heading;
         const swingX = Math.cos(cy) * PhysicsArena.camSwingX;
@@ -34514,9 +34528,9 @@
         const tz = app.pz - Math.cos(cy) * dist + swingZ;
         const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up;
         const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
-        camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 14) + shakeX;
-        camera.position.z += (tz - camera.position.z) * Math.min(1, dt * 14);
-        camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 12) + shakeY;
+        camera.position.x += (tx - camera.position.x) * followK(14, dt) + shakeX;
+        camera.position.z += (tz - camera.position.z) * followK(14, dt);
+        camera.position.y += (ty - camera.position.y) * followK(12, dt) + shakeY;
         // Look at a point well down the road, and a little into the turn: the view leads the
         // corner instead of trailing it.
         const LOOK_AHEAD = 15;

@@ -1369,7 +1369,7 @@
         FXPool.update(rawDt * slow, 0);
         // Camera on the bank side of the bridge, looking at the drop.
         const lookY = Math.max(-1.5, y + 1.5);
-        camera.position.y += (4.5 - camera.position.y) * Math.min(1, rawDt * 1.5);
+        camera.position.y += (4.5 - camera.position.y) * followK(1.5, rawDt);
         camera.lookAt(b.x, lookY, b.z);
         if (t > 3.6) {
           b.mesh.visible = false; b.bridgeFalling = false; b.defeated = true;
@@ -3127,7 +3127,7 @@
         app.targetGlobeRotY += ry;
         app.targetGlobeRotX = Math.max(-1.0, Math.min(1.0, app.targetGlobeRotX + rx));
         const dt = Math.max(1, t - this._t) / 1000; this._t = t;
-        const a = Math.min(1, dt * 18);   // smoothed finger speed, in radians per second
+        const a = followK(18, dt);   // smoothed finger speed, in radians per second
         this.vy += (ry / dt - this.vy) * a; this.vx += (rx / dt - this.vx) * a;
       },
       release() {
@@ -3138,7 +3138,7 @@
       },
       update(dt) {
         if (app.draggingGlobe) {
-          const a = Math.min(1, dt * 30);   // close to 1:1 while the finger is down
+          const a = followK(30, dt);   // close to 1:1 while the finger is down
           app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * a;
           app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * a;
           return;
@@ -3152,7 +3152,7 @@
           this.idle += dt;
           if (this.idle > 2.5) app.targetGlobeRotY += dt * 0.08 * Math.min(1, (this.idle - 2.5) / 1.5);
         }
-        const a = Math.min(1, dt * 10);
+        const a = followK(10, dt);
         app.globeRotY += (app.targetGlobeRotY - app.globeRotY) * a;
         app.globeRotX += (app.targetGlobeRotX - app.globeRotX) * a;
       },
@@ -3491,7 +3491,7 @@
           if (!app._introDir || app.bossIntroElapsed < 0.05) app._introDir = { x: Math.sin(b.yaw), z: Math.cos(b.yaw), px: b.x, pz: b.z };
           const mvx = b.x - app._introDir.px, mvz = b.z - app._introDir.pz, mvl = Math.hypot(mvx, mvz);
           if (mvl > 0.02) {
-            const k = Math.min(1, rawDt * 3.0);
+            const k = followK(3.0, rawDt);
             app._introDir.x += (mvx / mvl - app._introDir.x) * k; app._introDir.z += (mvz / mvl - app._introDir.z) * k;
             const nl = Math.hypot(app._introDir.x, app._introDir.z) || 1; app._introDir.x /= nl; app._introDir.z /= nl;
           }
@@ -3860,7 +3860,7 @@
           if (wc.mesh.position.x > wc.maxX) { wc.mesh.position.x = wc.maxX; wc.dir = -1; }
           if (wc.mesh.position.x < wc.minX) { wc.mesh.position.x = wc.minX; wc.dir = 1; }
           const heading = wc.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-          wc.mesh.rotation.y += (heading - wc.mesh.rotation.y) * Math.min(1, dt * 1.5);
+          wc.mesh.rotation.y += (heading - wc.mesh.rotation.y) * followK(1.5, dt);
           wc.mesh.position.y = -0.02 + Math.sin(nowSec * 2.1 + wc.phase) * 0.14;
         });
       }
@@ -4314,7 +4314,7 @@
       }
 
       const curSpdRatio = Math.abs(app.speed) / Math.max(10, mount.maxKmh * KMH_TO_MPS);
-      app.telemetry.avgSpeedRatio += (curSpdRatio - app.telemetry.avgSpeedRatio) * Math.min(1, dt * 0.6);
+      app.telemetry.avgSpeedRatio += (curSpdRatio - app.telemetry.avgSpeedRatio) * followK(0.6, dt);
 
       const isHandbrakeTurn = down && Math.abs(steer) > 0.15 && app.speed > 9.0 && PhysicsArena.grounded;
       const cornerDrift = cornerK > 0.6 && !isSuperDash && app.speed > mount.maxKmh * KMH_TO_MPS * 0.5 && PhysicsArena.grounded;
@@ -4334,7 +4334,7 @@
         const targetYaw = Math.abs(app.speed) > 0.3 ? steer * mount.turnRate * turnMult * speedCurve * lowSpeedFade * (app.speed >= 0 ? 1 : -1) : 0;
         const yv = app.yawVel || 0;
         const k = (Math.abs(targetYaw) < Math.abs(yv) || Math.sign(targetYaw) !== Math.sign(yv)) ? 18 : 13;
-        app.yawVel = yv + (targetYaw - yv) * Math.min(1, dt * k);
+        app.yawVel = yv + (targetYaw - yv) * followK(k, dt);
         app.heading += app.yawVel * dt;
       } else if (Math.abs(app.speed) > 0.3) {
         app.yawVel = 0;
@@ -4419,7 +4419,7 @@
             const userFighting = (steer !== 0 && Math.sign(steer) !== Math.sign(yawErr));
             const evadeDamp = bossEvadingNow ? 0.38 : 0.78;
             const conePull = (userFighting ? 0.25 : evadeDamp) * (isHyperWarp ? 3.1 : (isDashing ? 2.0 : 1.55)) * (1.0 - distB / homeRange);
-            app.heading += yawErr * Math.min(1, conePull * dt);
+            app.heading += yawErr * followK(conePull, dt);
           }
           const magnetR = isDashing ? 6.4 + Math.abs(app.speed) * 0.05 : 6.4;
           if (!bossEvadingNow && distB < magnetR && Math.abs(yawErr) < 0.48) {
@@ -4437,7 +4437,7 @@
             const roadYaw = Math.atan2(wx, wz);
             const rErr = Math.atan2(Math.sin(roadYaw - app.heading), Math.cos(roadYaw - app.heading));
             if (Math.abs(rErr) < 0.55) {
-              app.heading += rErr * Math.min(1, 1.25 * dt);
+              app.heading += rErr * followK(1.25, dt);
             }
           }
         }
@@ -4493,7 +4493,7 @@
       const targetVisualSlip = PhysicsArena.grounded
         ? Math.max(-0.42, Math.min(0.42, -Math.atan2(PhysicsArena.vLat, Math.max(4.0, Math.abs(app.speed))) * 0.85 + (app.isDrifting ? steer * 0.16 : 0)))
         : 0;
-      PhysicsArena.driftSlip += (targetVisualSlip - PhysicsArena.driftSlip) * Math.min(1, dt * 11.0);
+      PhysicsArena.driftSlip += (targetVisualSlip - PhysicsArena.driftSlip) * followK(11.0, dt);
 
       if (app.isDrifting && PhysicsArena.grounded) {
         FXPool.spawnDriftPuff(app.px - fwdX * 1.2, app.py + 0.2, app.pz - fwdZ * 1.2, isHandbrakeTurn ? 0xf8fafc : 0x38bdf8);
@@ -4566,8 +4566,8 @@
         wavePitch = Math.max(-0.2, Math.min(0.2, Math.atan2(hB - hF, hullL * 2))) * ride - 0.03 * chop * wk + (app.mountId === 'hippo' ? -0.06 : 0);
         waveRoll = Math.max(-0.22, Math.min(0.22, Math.atan2(hR - hLft, hullW * 2))) * ride;
       }
-      const wEase = Math.min(1, dt * 6);
-      app._waveY = (app._waveY || 0) + (waveY - (app._waveY || 0)) * Math.min(1, dt * 16);   // heave follows closely; the tilt lags
+      const wEase = followK(6, dt);
+      app._waveY = (app._waveY || 0) + (waveY - (app._waveY || 0)) * followK(16, dt);   // heave follows closely; the tilt lags
       app._wavePitch = (app._wavePitch || 0) + (wavePitch - (app._wavePitch || 0)) * wEase;
       app._waveRoll = (app._waveRoll || 0) + (waveRoll - (app._waveRoll || 0)) * wEase;
       const swimBob = app._waveY;
@@ -4617,8 +4617,8 @@
         bobY += g.bob;
         const targetT1 = Math.sin(dn.userData.phase * 0.4) * 0.015 * moveFactor - steer * 0.032;
         const targetT2 = Math.cos(dn.userData.phase * 0.4) * 0.020 * moveFactor - steer * 0.032;
-        dn.userData.tailYaw1 += (targetT1 - dn.userData.tailYaw1) * Math.min(1, dt * 5.0);
-        dn.userData.tailYaw2 += (targetT2 - dn.userData.tailYaw2) * Math.min(1, dt * 4.5);
+        dn.userData.tailYaw1 += (targetT1 - dn.userData.tailYaw1) * followK(5.0, dt);
+        dn.userData.tailYaw2 += (targetT2 - dn.userData.tailYaw2) * followK(4.5, dt);
         dn.userData.tail1.rotation.y = dn.userData.tailYaw1;
         dn.userData.tail2.rotation.y = dn.userData.tailYaw2;
         if (dn.userData.dJawPivot) dn.userData.dJawPivot.rotation.x = (PhysicsArena.actionAnimTimer > 0 || isSuperDash) ? 0.52 : 0.04;
@@ -4676,18 +4676,18 @@
         const boostFovAdd = (isHyperWarp || app.superDashTimer > 0) ? 28 : (app.boostTimer > 0 ? 9 : 0);
         const escFov = (typeof BonusEscape !== 'undefined' && BonusEscape.camView && BonusEscape.camView()) ? BonusEscape.CAM.fov + boostFovAdd * 0.3 + PhysicsArena.camFovKick : 0;
         const targetFov = escFov || Math.min(114, 63 + speedNorm * 24 + boostFovAdd + PhysicsArena.camFovKick);
-        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10.0);
+        camera.fov += (targetFov - camera.fov) * followK(10.0, dt);
         camera.updateProjectionMatrix();
         // The chase camera sits higher and looks down the road, so the car is in the lower third
         // of the screen and the road ahead fills the middle instead of hiding behind the mount.
         // Final duel: the Titan stands 20 m tall, so near it the camera drops back and tips up.
-        app._duelLift = (app._duelLift || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camLift() : 0) - (app._duelLift || 0)) * Math.min(1, dt * 3);
+        app._duelLift = (app._duelLift || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camLift() : 0) - (app._duelLift || 0)) * followK(3, dt);
         const duelLift = app._duelLift;
         // Titan escape: the camera rises behind the car so the Titan chasing you is in view below
         // it; the car sits higher on the screen and the road ahead above it.
-        app._escView = (app._escView || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camView) ? BonusEscape.camView() : 0) - (app._escView || 0)) * Math.min(1, dt * 2.5);
+        app._escView = (app._escView || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camView) ? BonusEscape.camView() : 0) - (app._escView || 0)) * followK(2.5, dt);
         const escView = app._escView;
-        app._escTilt = (app._escTilt || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camTilt) ? BonusEscape.camTilt() : 0) - (app._escTilt || 0)) * Math.min(1, dt * 3);
+        app._escTilt = (app._escTilt || 0) + (((typeof BonusEscape !== 'undefined' && BonusEscape.camTilt) ? BonusEscape.camTilt() : 0) - (app._escTilt || 0)) * followK(3, dt);
         const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + escView * BonusEscape.CAM.back;
         // Car: the camera's yaw trails the car's heading, so a turn shows the car rotating on
         // screen first and the world follows smoothly, instead of the whole view snapping.
@@ -4695,7 +4695,7 @@
         if (app.mountId === 'car') {
           let e = Math.atan2(Math.sin(app.heading - (app.camYaw ?? app.heading)), Math.cos(app.heading - (app.camYaw ?? app.heading)));
           const rate = Math.abs(e) > 0.7 ? 12 : 5.5;
-          app.camYaw = (app.camYaw ?? app.heading) + e * Math.min(1, dt * rate);
+          app.camYaw = (app.camYaw ?? app.heading) + e * followK(rate, dt);
           cy = app.camYaw;
         } else app.camYaw = app.heading;
         const swingX = Math.cos(cy) * PhysicsArena.camSwingX;
@@ -4704,9 +4704,9 @@
         const tz = app.pz - Math.cos(cy) * dist + swingZ;
         const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up;
         const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
-        camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 14) + shakeX;
-        camera.position.z += (tz - camera.position.z) * Math.min(1, dt * 14);
-        camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 12) + shakeY;
+        camera.position.x += (tx - camera.position.x) * followK(14, dt) + shakeX;
+        camera.position.z += (tz - camera.position.z) * followK(14, dt);
+        camera.position.y += (ty - camera.position.y) * followK(12, dt) + shakeY;
         // Look at a point well down the road, and a little into the turn: the view leads the
         // corner instead of trailing it.
         const LOOK_AHEAD = 15;

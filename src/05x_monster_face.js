@@ -205,11 +205,11 @@
         F.blinkT -= dt;
         if (F.blinkT <= 0) { F.blink = 0.13; F.blinkT = (mood === 'scared' ? 0.9 : 2.4) + Math.random() * 2.8; }
         if (F.blink > 0) { F.blink -= dt; if (mood !== 'hurt' && mood !== 'dizzy') cov = 1.05; }
-        const k = Math.min(1, dt * 14), R = F.er;
+        const k = followK(14, dt), R = F.er;
         F.eyes.forEach((e, i) => {
-          e.cov += (cov - e.cov) * (cov > e.cov ? Math.min(1, dt * 28) : k);
+          e.cov += (cov - e.cov) * (cov > e.cov ? followK(28, dt) : k);
           e.ang += (ang - e.ang) * k;
-          e.bOn += (bOn - e.bOn) * Math.min(1, dt * 10);
+          e.bOn += (bOn - e.bOn) * followK(10, dt);
           // the smug look raises one brow
           const rot = mood === 'smug' && i === 1 ? -0.35 : bRot, yOff = mood === 'smug' && i === 1 ? 0.35 : bY;
           e.bRot += (rot - e.bRot) * k; e.bY += (yOff - e.bY) * k;

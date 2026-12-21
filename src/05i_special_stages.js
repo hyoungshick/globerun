@@ -531,9 +531,9 @@
               const u = Math.min(1, (k - 0.07) / 0.24);
               r.mesh.scale.setScalar(1.3 * (1 - u) * (1 - u));
               r.mesh.rotation.y += dt * 22;
-              r.mesh.position.x += (app.px - r.mesh.position.x) * Math.min(1, dt * 14);
-              r.mesh.position.y += ((app.py || 0) + 1.2 - r.mesh.position.y) * Math.min(1, dt * 14);
-              r.mesh.position.z += (app.pz - r.mesh.position.z) * Math.min(1, dt * 14);
+              r.mesh.position.x += (app.px - r.mesh.position.x) * followK(14, dt);
+              r.mesh.position.y += ((app.py || 0) + 1.2 - r.mesh.position.y) * followK(14, dt);
+              r.mesh.position.z += (app.pz - r.mesh.position.z) * followK(14, dt);
               if (u >= 1) r.mesh.visible = false;
             }
             if (r.glint) r.glint.material.opacity = Math.max(0, 1 - k * 4);
@@ -830,7 +830,7 @@
       // The circle follows where you will be until it locks (P.leap.lock before landing); from then
       // on it stays put, and you get out from under it by steering aside or braking.
       _aim(dt, tLeft) {
-        const L = this.leap, t = this._landingSpot(tLeft), k = Math.min(1, dt * 7);
+        const L = this.leap, t = this._landingSpot(tLeft), k = followK(7, dt);
         L.x1 += (t.x - L.x1) * k; L.z1 += (t.z - L.z1) * k;
         if (L.mark) L.mark.position.set(L.x1, 0.16, L.z1);
         if (L.shadow) L.shadow.position.set(L.x1, 0.14, L.z1);

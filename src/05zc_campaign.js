@@ -881,7 +881,7 @@
         const q = this._at(this.s), ahead = this._at(this.s + 7);
         let want = Math.atan2(ahead.x - q.x, ahead.z - q.z), dh = want - app.heading;
         while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
-        app.heading += dh * Math.min(1, dt * 4);
+        app.heading += dh * followK(4, dt);
         app.px = q.x; app.pz = q.z; app.speed = this.v;
         this.hopT -= dt;
         if (this.hopT <= 0) { this.hop = 0.001; this.hopT = 1.9 + Math.random() * 1.2; FXPool.spawnDriftPuff(app.px, 0.4, app.pz, 0xffffff); }
@@ -944,7 +944,7 @@
           this._ride(dt);
           const c = this._camAt(e);
           if (!this.camP) this.camP = new THREE.Vector3(c.x, c.y, c.z);
-          this.camP.lerp(new THREE.Vector3(c.x, c.y, c.z), Math.min(1, dt * 6));
+          this.camP.lerp(new THREE.Vector3(c.x, c.y, c.z), followK(6, dt));
           camera.position.copy(this.camP);
           camera.lookAt(c.lx, c.ly, c.lz);
         } else {

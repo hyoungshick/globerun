@@ -362,7 +362,7 @@
           if (pull) {
             // Drawn back into the body (the re-forming Titan).
             const dx = pull.x - p.x, dy = pull.y - p.y, dz = pull.z - p.z, dd = Math.hypot(dx, dy, dz) || 1;
-            p.vx += (dx / dd * 70 - p.vx) * Math.min(1, dt * 3); p.vy += (dy / dd * 70 - p.vy) * Math.min(1, dt * 3); p.vz += (dz / dd * 70 - p.vz) * Math.min(1, dt * 3);
+            p.vx += (dx / dd * 70 - p.vx) * followK(3, dt); p.vy += (dy / dd * 70 - p.vy) * followK(3, dt); p.vz += (dz / dd * 70 - p.vz) * followK(3, dt);
             if (dd < 3) p.life = 0;
           } else {
             p.vy -= 28 * dt;
@@ -1383,7 +1383,7 @@
           if (this.enraged && Math.random() < 0.25) this._shard(b.x + (Math.random() - 0.5) * hr * 2, 0.4, b.z + (Math.random() - 0.5) * hr * 2, 0, 9 + Math.random() * 8, 0, 0.5, 0xc4b5fd, 0.9);
         }
         // It slides too: its feet do not bite the ice at once, least of all after a charge.
-        const kk = Math.min(1, dt * grip);
+        const kk = followK(grip, dt);
         this.vx += (tvx - this.vx) * kk; this.vz += (tvz - this.vz) * kk;
         b.knockVx = (b.knockVx || 0) * Math.exp(-3 * dt); b.knockVz = (b.knockVz || 0) * Math.exp(-3 * dt);
         b.x += (this.vx + b.knockVx * 0.3) * dt; b.z += (this.vz + b.knockVz * 0.3) * dt;
@@ -1486,7 +1486,7 @@
         if (this.state === 'leapAim') {
           // sinks on both legs, frost blowing off it
           if (b.life) b.life.squashV += dt * 26 * Math.sin(now * 16);
-          this._leapAimAt(Math.min(1, dt * 6));
+          this._leapAimAt(followK(6, dt));
           this.leapMark.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(now * 14));
           if (this.st <= 0) {
             this.state = 'leapAir'; L.t = 0; L.k = 0; L.x0 = b.x; L.z0 = b.z;
@@ -1497,7 +1497,7 @@
           return;
         }
         L.t += dt; L.k = Math.min(1, L.t / P.air);
-        if (P.air * (1 - L.k) > P.lock) this._leapAimAt(Math.min(1, dt * 6));
+        if (P.air * (1 - L.k) > P.lock) this._leapAimAt(followK(6, dt));
         else if (!L.locked) { L.locked = true; this.leapMark.material.color.setHex(0xff2d2d); }
         b.x = L.x0 + (L.x1 - L.x0) * L.k; b.z = L.z0 + (L.z1 - L.z0) * L.k;
         this.vx = this.vz = 0;
@@ -1596,7 +1596,7 @@
         if (!R) return;
         const run = Math.min(1, spd / 24);
         const want = stomp ? 0.32 : (spd > 1.5 ? 0.14 + 0.34 * run : 0);
-        R.amp += (want - R.amp) * Math.min(1, dt * 5);
+        R.amp += (want - R.amp) * followK(5, dt);
         R.ph += dt * (stomp ? 9 : 2.4 + spd * 0.2);
         const sn = Math.sin(R.ph), cs = Math.cos(R.ph), A = R.amp;
         // forward is +Z: a negative hip angle swings the foot forward; the swinging leg bends its knee
@@ -1798,7 +1798,7 @@
         b.yaw += yawStep;
         this.cv += Math.max(-40 * dt, Math.min(22 * dt, wantSpd - this.cv));
         const tvx = Math.sin(b.yaw) * this.cv, tvz = Math.cos(b.yaw) * this.cv, grip = this.state === 'dash' ? 6 : 2.2;
-        this.cvx += (tvx - this.cvx) * Math.min(1, dt * grip); this.cvz += (tvz - this.cvz) * Math.min(1, dt * grip);
+        this.cvx += (tvx - this.cvx) * followK(grip, dt); this.cvz += (tvz - this.cvz) * followK(grip, dt);
         b.knockVx = (b.knockVx || 0) * Math.exp(-3 * dt); b.knockVz = (b.knockVz || 0) * Math.exp(-3 * dt);
         b.x += (this.cvx + b.knockVx * 0.3) * dt; b.z += (this.cvz + b.knockVz * 0.3) * dt;
         const bd = Math.hypot(b.x - this.cx, b.z - this.cz), lim = this.R - 7;
@@ -1810,8 +1810,8 @@
         b.curSpd = Math.hypot(this.cvx, this.cvz);
         // body: lean into turns, squat under acceleration, bob on the ice
         const ch = b.mesh.userData.chassis;
-        ch.rotation.z += ((-yawStep / Math.max(dt, 1e-3)) * 0.06 - ch.rotation.z) * Math.min(1, dt * 6);
-        ch.rotation.x += (((wantSpd - this.cv) > 5 ? -0.05 : 0.02) - ch.rotation.x) * Math.min(1, dt * 5);
+        ch.rotation.z += ((-yawStep / Math.max(dt, 1e-3)) * 0.06 - ch.rotation.z) * followK(6, dt);
+        ch.rotation.x += (((wantSpd - this.cv) > 5 ? -0.05 : 0.02) - ch.rotation.x) * followK(5, dt);
         b.mesh.position.set(b.x, 0.04 + Math.abs(Math.sin(now * 13)) * 0.04 * Math.min(1, b.curSpd / 20), b.z);
         b.mesh.rotation.set(0, b.yaw, 0);
         const g = b.mesh.userData.coreGlow;

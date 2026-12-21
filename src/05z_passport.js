@@ -449,7 +449,7 @@
         const loop = (now) => {
           if (!document.body.contains(cv) || !this._r) return;
           const dt = Math.min(0.05, (now - last) / 1000); last = now;
-          if (drag == null) { vel += (0.25 - vel) * Math.min(1, dt * 2); yaw += vel * dt; }
+          if (drag == null) { vel += (0.25 - vel) * followK(2, dt); yaw += vel * dt; }
           const w = Math.max(80, cv.clientWidth | 0), h = Math.max(80, cv.clientHeight | 0);
           if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
           const drawn = RenderFX.withSceneObject(t, holder, () => {

@@ -834,7 +834,7 @@
         if (d > contact + 7 || g.t <= 0) { this._endGrind(b); return; }
         // Stay pressed against the monster.
         this.bossHitCooldown = Math.max(this.bossHitCooldown, 0.4);  // the latch replaces normal contact checks
-        const ux = dx / d, uz = dz / d, nd = d + (contact - d) * Math.min(1, dt * 9);
+        const ux = dx / d, uz = dz / d, nd = d + (contact - d) * followK(9, dt);
         app.px = b.x + ux * nd; app.pz = b.z + uz * nd;
         const bs = b.curSpd || 8;
         app.speed = Math.min(Math.max(app.speed, bs + 1), bs + 3);
@@ -2000,7 +2000,7 @@
         this.camFovKick *= Math.pow(0.015, dt);
 
         const targetSwing = -(steerInput || 0) * Math.min(1.0, Math.abs(app.speed) / 22) * 0.92;
-        this.camSwingX += (targetSwing - this.camSwingX) * Math.min(1, dt * 7.2);
+        this.camSwingX += (targetSwing - this.camSwingX) * followK(7.2, dt);
 
         if (this.camTrauma > 0) this.camTrauma = Math.max(0, this.camTrauma - dt * 2.0);
         if (this.screenFlashAlpha > 0) this.screenFlashAlpha = Math.max(0, this.screenFlashAlpha - dt * 3.0);

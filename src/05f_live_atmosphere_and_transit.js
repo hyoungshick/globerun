@@ -414,8 +414,8 @@
         let dY = tY - app.globeRotY;
         while (dY > Math.PI) dY -= Math.PI * 2;
         while (dY < -Math.PI) dY += Math.PI * 2;
-        app.globeRotY += dY * Math.min(1, rawDt * 5);
-        app.globeRotX += (tX - app.globeRotX) * Math.min(1, rawDt * 5);
+        app.globeRotY += dY * followK(5, rawDt);
+        app.globeRotX += (tX - app.globeRotX) * followK(5, rawDt);
         app.targetGlobeRotY = app.globeRotY; app.targetGlobeRotX = app.globeRotX;
         earthSphereMesh.rotation.y = app.globeRotY;
         earthSphereMesh.rotation.x = app.globeRotX;

@@ -1315,7 +1315,7 @@
         FXPool.addFloatingText(tDict.bossTransform || '🤖 MECH TRANSFORM!', '#f0abfc');
       }
       const targetTL = (wantsTransform || b.isTransformed) ? 1.0 : 0.0;
-      b.transformLerp = (b.transformLerp || 0) + (targetTL - (b.transformLerp || 0)) * Math.min(1, dt * 4.2);
+      b.transformLerp = (b.transformLerp || 0) + (targetTL - (b.transformLerp || 0)) * followK(4.2, dt);
       if (ud.transformLeft && ud.transformRight && ud.transformTop) {
         const tl = b.transformLerp;
         ud.transformLeft.rotation.z = 0.58 * tl;

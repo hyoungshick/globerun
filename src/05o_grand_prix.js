@@ -510,7 +510,7 @@
         const p = this._at(r.s, r.lat);
         r.idx = p.i;
         let dy = p.yaw - r.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-        r.yaw += dy * Math.min(1, dt * 8);
+        r.yaw += dy * followK(8, dt);
         r.x = p.x; r.z = p.z;
         r.mesh.position.set(p.x, 0.04, p.z); r.mesh.rotation.y = r.yaw + (r.spinYaw || 0);
         if (r.life) { try { BossLife.animate(r, dt, now); } catch (e) { r.life = null; } }

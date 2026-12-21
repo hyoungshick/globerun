@@ -31,7 +31,7 @@
             out.roll = Math.sin(ph) * (water ? 0.07 : 0.05) * move;
             ud.legs.forEach((lg, idx) => { lg.rotation.x = Math.sin(ph + (idx % 2) * Math.PI) * (water ? 0.65 : 0.44) * move; });
           } else {
-            const k = Math.min(1, dt * 8);
+            const k = followK(8, dt);
             ud.legs.forEach((lg) => { lg.rotation.x -= lg.rotation.x * k; });
             if (!water) out.bob = (Math.sin(ud.breath * 2.1) * 0.5 + 0.5) * 0.025;
           }
@@ -45,7 +45,7 @@
               lg.hip.rotation.x = sw; lg.knee.rotation.x = Math.max(0, -sw * 0.78);
             });
           } else {
-            const k = Math.min(1, dt * 8);
+            const k = followK(8, dt);
             ud.legs.forEach((lg) => { lg.hip.rotation.x -= lg.hip.rotation.x * k; lg.knee.rotation.x -= lg.knee.rotation.x * k; });
             if (!water) out.bob = (Math.sin(ud.breath * 1.7) * 0.5 + 0.5) * 0.03;
           }

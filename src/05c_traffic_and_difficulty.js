@@ -97,7 +97,7 @@
           ac.laneChangeCd = 4 + Math.random() * 8;
         }
         const rate = ac.yieldTimer > 0 ? 3.4 : 1.4;
-        ac.latCur += (Math.max(0.6, Math.min(e.halfW * 0.93, target)) - ac.latCur) * Math.min(1, dt * rate);
+        ac.latCur += (Math.max(0.6, Math.min(e.halfW * 0.93, target)) - ac.latCur) * followK(rate, dt);
         return ac.latCur * ac.dir;
       },
 

@@ -765,9 +765,9 @@
         } else if (mode === 'diving') {
           targetBlur = 0.9;
         }
-        this.speedBlur += (targetBlur - this.speedBlur) * Math.min(1, dt * 6);
+        this.speedBlur += (targetBlur - this.speedBlur) * followK(6, dt);
         const wantLetterbox = (mode === 'bossIntro') ? 1 : 0;
-        this.letterbox += (wantLetterbox - this.letterbox) * Math.min(1, dt * 5);
+        this.letterbox += (wantLetterbox - this.letterbox) * followK(5, dt);
         const slowMo = (typeof app !== 'undefined') && (app.reflexSlowTimer > 0) && mode === 'driving';
         this.desat += ((slowMo ? 0.28 : 0) - this.desat) * Math.min(1, dt * (slowMo ? 8 : 3));
 

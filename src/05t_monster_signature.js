@@ -149,7 +149,7 @@
           D.t += dt;
           const goal = D.mode === 'fly' ? 9 : -3.4;
           const k = D.t < D.dur ? Math.min(1, D.t / 0.45) : 0;
-          L.sigY = (L.sigY || 0) + (goal * k - (L.sigY || 0)) * Math.min(1, dt * 8);
+          L.sigY = (L.sigY || 0) + (goal * k - (L.sigY || 0)) * followK(8, dt);
           if (D.t < D.dur && Math.random() < 0.8) {
             if (D.mode === 'fly') FXPool.spawnDriftPuff(b.x, 0.3, b.z, 0xfde68a);
             else { FXPool.spawnDriftPuff(b.x + (Math.random() - 0.5) * 4, 0.3, b.z + (Math.random() - 0.5) * 4, 0x78716c); FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x292524); }
@@ -175,7 +175,7 @@
       // Called every frame from BossLife (after the move ends too) so the body eases back.
       settle(b, dt) {
         const L = b.life;
-        if (!L.dive && L.sigY) { L.sigY += (0 - L.sigY) * Math.min(1, dt * 6); if (Math.abs(L.sigY) < 0.01) L.sigY = 0; }
+        if (!L.dive && L.sigY) { L.sigY += (0 - L.sigY) * followK(6, dt); if (Math.abs(L.sigY) < 0.01) L.sigY = 0; }
       },
 
       // ---- world update (marks and hazards) -------------------------------------------------------
