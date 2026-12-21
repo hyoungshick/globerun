@@ -680,15 +680,31 @@
         });
       },
 
-      // Short sidechain-style dip of the music under big hits so transients read clearly.
+      // Dips the music: under a voice line for the line's length, under a big hit for a moment.
+      // Every dip is held until its own end, and the music sits at the deepest dip still held, so
+      // a short hit dip during a long voice dip never lets the music back up under the voice.
       duckMusic(depth, holdSec) {
         if (!this.ctx || !this.musicDuck) return;
         const t = this.ctx.currentTime;
+        const level = Math.max(0.2, 1 - (depth || 0.4));
+        this._ducks = (this._ducks || []).filter((d) => d.until > t);
+        this._ducks.push({ until: t + (holdSec || 0.18), level });
+        this._scheduleDucks(t);
+      },
+      // Lays the dips out on the gain: the deepest one now, then at each dip's end the deepest
+      // of those left, and full volume after the last.
+      _scheduleDucks(t) {
         const g = this.musicDuck.gain;
-        const target = Math.max(0.2, 1 - (depth || 0.4));
         if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else g.cancelScheduledValues(t);
-        g.setTargetAtTime(target, t, 0.012);
-        g.setTargetAtTime(1.0, t + (holdSec || 0.18), 0.22);
+        const ducks = (this._ducks || []).filter((d) => d.until > t).sort((a, b) => a.until - b.until);
+        const deepest = (from) => ducks.slice(from).reduce((m, d) => Math.min(m, d.level), 1);
+        g.setTargetAtTime(deepest(0), t, 0.012);
+        ducks.forEach((d, i) => g.setTargetAtTime(deepest(i + 1), d.until, 0.22));
+      },
+      // At a run boundary the voices stop, so their dips end too.
+      _releaseDucks() {
+        this._ducks = [];
+        if (this.ctx && this.musicDuck) this._scheduleDucks(this.ctx.currentTime);
       },
 
       _makeNoiseBuffers() {
@@ -877,6 +893,7 @@
         if (this.voiceBusyUntilMs === this._legacyVoiceBusyUntil) this.voiceBusyUntilMs = 0;
         this._legacyVoiceBusyUntil = 0;
         this._releaseLegacyDuck();
+        this._releaseDucks();
         if (all || this._subtitleScope !== 'tour') {
           TourScope.cancel(this._subHideTmr);
           this._subHideTmr = null;

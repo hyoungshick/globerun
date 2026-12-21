@@ -3619,6 +3619,38 @@ test('a landmark blocks with the walls it shows and keeps its openings open', ()
   assert.ok(!hit(0, 12), 'a lone pole is not a wall');
 });
 
+test('music dips are held together: a short hit dip never lets the music up under a voice line', () => {
+  const code = fs.readFileSync(path.resolve(__dirname, '../../src/02_wasm_and_audio.js'), 'utf8');
+  const a = code.indexOf('      duckMusic(depth, holdSec) {'), b = code.indexOf('      _makeNoiseBuffers() {');
+  // a gain param that records its schedule and can be read back at any time
+  const param = { ev: [], cancelAndHoldAtTime(t) { this.ev = this.ev.filter((e) => e.t < t); }, setTargetAtTime(v, t) { this.ev.push({ v, t }); },
+    at(t) { let v = 1; for (const e of this.ev) if (e.t <= t + 1e-9) v = e.v; return v; } };
+  const S = vm.runInNewContext(`({ ctx: { currentTime: 0 }, musicDuck: { gain: null }, ${code.slice(a, b)} })`, {});
+  S.musicDuck.gain = param;
+  S.duckMusic(0.55, 3);            // a voice line, 3 s
+  S.ctx.currentTime = 1; S.duckMusic(0.3, 0.2);   // a hit 1 s in, 0.2 s
+  assert.ok(Math.abs(param.at(1.1) - 0.45) < 1e-9, 'the hit does not lift the voice dip');
+  assert.ok(Math.abs(param.at(2) - 0.45) < 1e-9, 'still under the voice after the hit dip ends');
+  assert.equal(param.at(3.1), 1, 'full volume after the voice line');
+  S.ctx.currentTime = 4; S.duckMusic(0.2, 1); S.ctx.currentTime = 4.2; S.duckMusic(0.7, 0.3);
+  assert.ok(Math.abs(param.at(4.3) - 0.3) < 1e-9, 'a deeper short dip goes deeper');
+  assert.ok(Math.abs(param.at(4.6) - 0.8) < 1e-9, 'then back to the longer, lighter dip');
+  S._releaseDucks();
+  assert.equal(param.at(5), 1, 'a run boundary ends every dip');
+});
+
+test('the same sound started many times at once is capped; spread over time it is not', () => {
+  const code = fs.readFileSync(path.resolve(__dirname, '../../src/02b_sfx_bank.js'), 'utf8');
+  const a = code.indexOf('      STACK: 3,'), b = code.indexOf('      play(name, opts) {');
+  const B = vm.runInNewContext(`({ ${code.slice(a, b)} })`, {});
+  const burst = [0, 0.001, 0.002, 0.003, 0.004].map((t) => B._stackOk('hit', t));
+  assert.deepEqual(burst, [true, true, true, false, false]);
+  assert.equal(B._stackOk('other', 0.004), true, 'per sound');
+  const seq = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((t) => B._stackOk('hit', t));
+  assert.ok(seq.every(Boolean), 'a sequence plays in full');
+  assert.match(code, /if \(!this\._stackOk\(name, t\)\) return null;/);
+});
+
 test('the podium silences the race and plays its own music, then the city track comes back', () => {
   const played = [];
   const media = (name) => ({ name, paused: true, ended: false, volume: 0, src: '', listeners: {},
@@ -3626,7 +3658,7 @@ test('the podium silences the race and plays its own music, then the city track 
     pause() { this.paused = true; }, addEventListener(t, f) { this.listeners[t] = f; } });
   const ctx = vm.createContext({ Audio: function () { return media('podium'); }, TourScope: {cancel(){}}, document: {getElementById: () => null} });
   vm.runInContext(`globalThis.S = { bgmMode:'combat', muted:false, bgmOn:true, silenceBgm:false, voicePlayers:{}, _musicFile:(n)=>n,
-    _releaseLegacyDuck(){}, ${section('switchBgmMode(mode) {', '_showCommentarySubtitle(')}
+    _releaseLegacyDuck(){}, _releaseDucks(){}, ${section('switchBgmMode(mode) {', '_showCommentarySubtitle(')}
     ${section('stopRunVoice(all = false) {', '_releaseLegacyDuck() {')} };`, ctx);
   const S = ctx.S; S.audioEl = media('city'); S.endingAudioEl = media('ending'); S.audioEl.paused = false;
   S.playPodiumTheme(true);

@@ -58,11 +58,28 @@
         return prefix + '_' + idx;
       },
 
+      // The same sound started many times at once (a burst of shards, a ram combo) sums into one
+      // loud, phasey hit. At most STACK copies of a sound may start within STACK_WINDOW seconds of
+      // each other; the rest are dropped. Sequences spread over time are untouched.
+      STACK: 3, STACK_WINDOW: 0.05,
+      _stackOk(name, t) {
+        const starts = (this._starts || (this._starts = {}))[name] || (this._starts[name] = []);
+        let n = 0;
+        for (let i = starts.length - 1; i >= 0; i--) {
+          if (Math.abs(starts[i] - t) < this.STACK_WINDOW) n++;
+          else if (starts[i] < t - 1) starts.splice(i, 1);
+        }
+        if (n >= this.STACK) return false;
+        starts.push(t);
+        return true;
+      },
+
       play(name, opts) {
         const buf = this.buffers[name];
         if (!buf || !this.ctx) return null;
         const o = opts || {};
         const t = this.ctx.currentTime + (o.delay || 0);
+        if (!this._stackOk(name, t)) return null;
         const src = this.ctx.createBufferSource();
         src.buffer = buf;
         const rv = o.rateVar === undefined ? 0.06 : o.rateVar;
