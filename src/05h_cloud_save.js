@@ -520,7 +520,7 @@
       SDK: 'https://www.gstatic.com/firebasejs/10.12.2/',
       fb: null, user: null, ready: false, state: 'off', seq: 0, savedSeq: 0, pending: false, dueT: 0, writing: false, lastErr: '',
 
-      session: 0, revision: null, _lastJourney: null,
+      session: 0, revision: null, _revisionSnapshot: null, _lastJourney: null,
 
       configured() {
         const c = window.GLOBERUN_FIREBASE;
@@ -593,7 +593,7 @@
         const session = ++this.session;
         this.user = u || null;
         this.revision = null;
-        this._lastJourney = null;
+        this._lastJourney = null; this._revisionSnapshot = null;
         this.seq = this.savedSeq = 0;
         this.writing = false; this._inflight = null;
         this.pending = !!u; this.dueT = 0; this.lastErr = '';
@@ -710,9 +710,19 @@
       // as saved. One write at a time; a failed write is tried again after a pause.
       synced() { return !this.writing && !this.pending && this.savedSeq >= this.seq; },
 
+      // A revision can be reused if a player document is recreated or
+      // restored, or a legacy writer leaves its revision untouched. Compare
+      // actual snapshot content as well. Map order and Firestore's resolved
+      // server timestamp do not change the identity of the saved progress.
+      _snapshotKey(data) {
+        const { updatedAt, ...snapshot } = data;
+        return JSON.stringify(snapshot, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+          ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value);
+      },
+
       // Never modify the live game in a transaction callback: Firestore may replay it.
-      // Return an unfamiliar revision without writing, merge it once locally, then
-      // recheck the revision before committing. Legacy documents start at revision 0.
+      // Return an unfamiliar snapshot without writing, merge it once locally, then
+      // recheck it before committing. Legacy documents start at revision 0.
       async _commit(session) {
         if (!TabLock.canWrite()) throw new Error('inactive_tab');
         if (this.staleTab()) throw new Error('stale_tab');
@@ -736,17 +746,18 @@
             // Leave both copies intact if the remote ID is invalid.
             if (remote) this._tourId(remote.newGameAt);
             const revision = remote ? (remote.revision || 0) : 0;
-            if (remote && revision !== this.revision) return { remote, revision };
+            const snapshotKey = remote ? this._snapshotKey(remote) : null;
+            if (remote && (revision !== this.revision || snapshotKey !== this._revisionSnapshot)) return { remote, revision, snapshotKey };
             // tx.set takes a snapshot now. Changes during commit still bump seq.
-            const payload = this._payload();
-            tx.set(ref, { ...payload, revision: revision + 1 });
-            return { seq: this.seq, revision: revision + 1, journey: JSON.stringify(payload.journey) };
+            const payload = { ...this._payload(), revision: revision + 1 };
+            tx.set(ref, payload);
+            return { seq: this.seq, revision: payload.revision, snapshotKey: this._snapshotKey(payload), journey: JSON.stringify(payload.journey) };
           });
           if (!TabLock.canWrite()) throw new Error('inactive_tab');
           if (session !== this.session) throw new Error('session_changed');
           if (this.staleTab()) throw new Error('stale_tab');
           if (result.remote) this._merge(result.remote);
-          this.revision = result.revision;
+          this.revision = result.revision; this._revisionSnapshot = result.snapshotKey;
           if (!result.remote) {
             this._lastJourney = result.journey;
             return result.seq;
