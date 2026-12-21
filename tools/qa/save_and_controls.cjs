@@ -3364,6 +3364,46 @@ for (const bad of [true,[],[200], 'invalid','1e3',1.5,Infinity,Number.MAX_SAFE_I
     assert.equal(device(store,local).cloud.newGameAt,100);
   });
 }
+// A revision is monotonically increasing only for the lifetime of a document.
+// A deleted/restored player document can reach the same revision again while
+// another device is offline. Its actual snapshot must still participate in merging.
+for (const [label,remoteId] of [['older',99],['equal',100],['newer',101]]) {
+  for (const offline of [false,true]) {
+    test('recreated cloud document with reused revision: '+label+' / offline='+offline, async () => {
+      const store={}, a=device(store,new Map([['globerun_newgame_at','100']]));
+      await a.login(); a.win('local',2); a.app.records.localBest=32; assert.equal(await a.cloud.flush(),true);
+      const originalRevision=store.data.revision;
+      // Recreate the document from a second device and let the normal write
+      // path advance to the revision the first device last acknowledged.
+      delete store.data;
+      const b=device(store,new Map([['globerun_newgame_at',String(remoteId)]]));
+      await b.login(); b.win('remote',3); b.app.records.remoteBest=25;
+      assert.equal(await b.cloud.flush(),true); assert.equal(store.data.revision,originalRevision);
+      a.win('late',1);
+      if(offline) {store.offline=true; assert.equal(await a.cloud.flush(),false); store.offline=false;}
+      assert.equal(await a.cloud.flush(),true);
+      assert.equal(store.data.newGameAt,Math.max(100,remoteId));
+      assert.deepEqual(store.data.stars,remoteId===101?{remote:3}:remoteId===100?{local:2,late:1,remote:3}:{local:2,late:1});
+      assert.deepEqual(store.data.records,{localBest:32,remoteBest:25});
+      const reopen=device(store); await reopen.login();
+      assert.deepEqual({...reopen.app.cityStars},store.data.stars);
+      assert.deepEqual({...reopen.app.records},store.data.records);
+    });
+  }
+}
+
+test('known cloud snapshot is still safe after a local New Tour+ and reordered Firestore fields',async()=>{
+  const store={}, a=device(store,new Map([['globerun_newgame_at','100']]));
+  await a.login(); a.win('city-0',3); assert.equal(await a.cloud.flush(),true);
+  const original=store.data.revision;
+  let merges=0; const merge=a.cloud._merge.bind(a.cloud); a.cloud._merge=d=>{merges++;return merge(d);};
+  // Firestore read-back may reorder map keys and returns updatedAt as a timestamp.
+  store.data=Object.fromEntries(Object.entries(store.data).reverse()); store.data.updatedAt={seconds:123,nanoseconds:456};
+  a.startNewTourPlus(); assert.equal(await a.cloud.flush(),true);
+  assert.equal(merges,0); assert.equal(store.data.revision,original+1);
+  assert.ok(store.data.newGameAt>100); assert.deepEqual(store.data.stars,{'carry-tour':3});
+});
+
 test('a known cloud revision still needs a valid owning tour ID',async()=>{
   const local=new Map([['globerun_newgame_at','100']]),store={};
   const a=device(store,local);await a.login();assert.equal(a.cloud.synced(),true);
