@@ -1055,10 +1055,15 @@
         }
       },
 
-      _cancelAttack() {
+      _releaseAttack() {
         this._hideAim(); this._beamShow(false, true); this._fanPose(null);
         this.leap = null; this.hop = null; this.jumpY = 0;
         if (this.leapMark) { this.leapMark.visible = false; this.leapShadow.visible = false; }
+        if (typeof SfxBank !== 'undefined' && SfxBank.cancel) SfxBank.cancel(this);
+      },
+
+      _cancelAttack() {
+        this._releaseAttack();
         if (this.state !== 'recover') { this.state = 'recover'; this.st = 0.8; this.openBonus = false; }
       },
 
@@ -1535,6 +1540,7 @@
       _chargeUp(sec) {
         const ss = SoundStudio;
         if (!ss || !ss.ready || ss.muted || !ss.sfxOn || !ss.ctx) return;
+        SfxBank.cancel(this);
         const ctx = ss.ctx, t = ctx.currentTime;
         const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
         o.type = 'sawtooth'; o2.type = 'square';
@@ -1544,6 +1550,7 @@
         g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + sec * 0.8); g.gain.exponentialRampToValueAtTime(0.0005, t + sec + 0.12);
         o.connect(f); o2.connect(f); f.connect(g).connect(ss.sfxGain);
         o.start(t); o2.start(t); o.stop(t + sec + 0.15); o2.stop(t + sec + 0.15);
+        SfxBank.track(o, t, this, true); SfxBank.track(o2, t, this, true);
       },
 
       // ---------------------------------------------------------------- legs
@@ -1856,9 +1863,7 @@
       _clearHazards() {
         this._retireHazards((this.zones || []).flatMap((k) => [k.ring, k.w]).concat((this.rings || []).map((r) => r.mesh)));
         this.zones = []; this.rings = [];
-        this._hideAim(); this._beamShow(false, true); this._fanPose(null);
-        this.leap = null; this.hop = null; this.jumpY = 0;
-        if (this.leapMark) { this.leapMark.visible = false; this.leapShadow.visible = false; }
+        this._releaseAttack();
       },
 
       cleanup(keepMood) {

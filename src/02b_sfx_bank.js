@@ -88,23 +88,29 @@
         }
         node.connect(o.bus || this.out);
         src.start(t);
-        if (o.delay > 0) {
-          this._scheduled.set(src, t);
-          src.onended = () => this._scheduled.delete(src);
-        }
+        if (o.delay > 0) this.track(src, t, o.owner);
         return src;
       },
 
-      // Web Audio schedules future starts independently of JavaScript timers.
-      // Retire pending starts at the same boundary as TourScope.later work;
-      // sounds already audible may finish normally.
-      cancel() {
-        for (const [src, t] of this._scheduled) {
-          if (t > this.ctx.currentTime) {
+      // Web Audio schedules work independently of JavaScript timers. Ordinary
+      // one-shots may finish once audible; an owned warning can opt into
+      // stopping even while audible. onended retires naturally completed work.
+      track(src, t, owner, stopActive = false) {
+        this._scheduled.set(src, { t, owner, stopActive });
+        src.onended = () => this._scheduled.delete(src);
+      },
+
+      // RUN_RELEASES calls without an owner to retire all run work. A phase
+      // ending within the same run releases only its own future cues/warnings.
+      cancel(owner) {
+        for (const [src, work] of this._scheduled) {
+          if (owner !== undefined && work.owner !== owner) continue;
+          this._scheduled.delete(src);
+          const ctx = src.context || this.ctx;
+          if (work.stopActive || (ctx && work.t > ctx.currentTime)) {
             try { src.stop(); } catch (e) {}
           }
         }
-        this._scheduled.clear();
       },
 
       // Continuous loop with smoothed gain/rate control. Created lazily once the buffer exists.

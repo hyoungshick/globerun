@@ -395,11 +395,11 @@
         if (!S || !S.ctx) return;
         try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.55, 5.5); } catch (e) {}
         S.play('lowboom_0', { rate: 0.55, lowpass: 900, gain: 0.55, rateVar: 0 });
-        S.play('glass_heavy_0', { rate: 1.9, highpass: 1800, gain: 0.3, delay: 0.15 });
+        S.play('glass_heavy_0', { rate: 1.9, highpass: 1800, gain: 0.3, owner: this, delay: 0.15 });
         for (let i = 0; i < 14; i++) {
-          S.play('glass_heavy_' + (i % 3), { rate: 2.4 + Math.random(), highpass: 3000, gain: 0.07 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, delay: 0.8 + i * 0.29 + Math.random() * 0.15 });
+          S.play('glass_heavy_' + (i % 3), { rate: 2.4 + Math.random(), highpass: 3000, gain: 0.07 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, owner: this, delay: 0.8 + i * 0.29 + Math.random() * 0.15 });
         }
-        S.play('glass_heavy_2', { rate: 3.8, highpass: 4500, gain: 0.22, delay: 5.0, rateVar: 0 });
+        S.play('glass_heavy_2', { rate: 3.8, highpass: 4500, gain: 0.22, owner: this, delay: 5.0, rateVar: 0 });
         // a cold wind that rises and dies away: band-passed noise sweeping upward
         const ctx = S.ctx, len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -448,6 +448,7 @@
         this.active = false; this.t = this.DUR;
         Chapter.cover = 1;
         this._flakes(false);
+        if (typeof SfxBank !== 'undefined' && SfxBank.cancel) SfxBank.cancel(this);
         if (this._wind) { try { this._wind.g.gain.cancelScheduledValues(0); this._wind.g.gain.setTargetAtTime(0, this._wind.src.context.currentTime, 0.15); } catch (e) {} this._wind = null; }
         const skip = document.getElementById('freezeCineSkip'); if (skip) skip.classList.add('hidden');
         const done = this.done; this.done = null;
@@ -533,9 +534,9 @@
         const S = typeof SfxBank !== 'undefined' ? SfxBank : null;
         if (!S || !S.ctx) return;
         try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.5, 6.5); } catch (e) {}
-        S.play('glass_heavy_0', { rate: 1.2, gain: 0.45, delay: 0.3 });
+        S.play('glass_heavy_0', { rate: 1.2, gain: 0.45, owner: this, delay: 0.3 });
         for (let i = 0; i < 12; i++) {
-          S.play('glass_heavy_' + (i % 3), { rate: 1.6 + Math.random() * 1.4, highpass: 1500, gain: 0.08 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, delay: 0.6 + i * 0.26 + Math.random() * 0.12 });
+          S.play('glass_heavy_' + (i % 3), { rate: 1.6 + Math.random() * 1.4, highpass: 1500, gain: 0.08 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, owner: this, delay: 0.6 + i * 0.26 + Math.random() * 0.12 });
         }
         const ctx = S.ctx, t0 = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter();
         lp.type = 'lowpass'; lp.frequency.setValueAtTime(500, t0); lp.frequency.exponentialRampToValueAtTime(3800, t0 + 5.0);
@@ -588,6 +589,7 @@
       _release() {
         this.active = false; this.t = this.DUR;
         this._motes(false); this._hush();
+        if (typeof SfxBank !== 'undefined' && SfxBank.cancel) SfxBank.cancel(this);
         const el = document.getElementById('thawCine'); if (el) el.classList.add('hidden');
         Chapter.cover = 0; Chapter._snap = true;
       },
