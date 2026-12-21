@@ -28,7 +28,7 @@
         for (const map of maps) {
           if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
           for (const [scene, watched] of Object.entries(map)) {
-            if (watched && Object.prototype.hasOwnProperty.call(this.SCENE_LOOK, scene)) seen[scene] = 1;
+            if ((watched === true || watched === 1) && Object.prototype.hasOwnProperty.call(this.SCENE_LOOK, scene)) seen[scene] = 1;
           }
         }
         return seen;
