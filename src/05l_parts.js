@@ -56,28 +56,42 @@
       state: { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } },
       _base: {},
 
+      // The price lists define the only valid levels. Merge valid purchases
+      // field by field: a broken save must not erase a paid level, grant an
+      // impossible one, or make the star ledger non-finite.
+      _mergeLevels(...sources) {
+        const out = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
+        const merge = (target, values, catalog) => {
+          if (!values || typeof values !== 'object' || Array.isArray(values)) return;
+          for (const k of Object.keys(catalog)) {
+            if (!Object.prototype.hasOwnProperty.call(values, k)) continue;
+            const raw = values[k];
+            const level = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+            if (Number.isInteger(level) && level >= 0 && level <= catalog[k].prices.length) {
+              target[k] = Math.max(target[k], level);
+            }
+          }
+        };
+        for (const parts of sources) {
+          merge(out, parts, PART_SLOTS);
+          merge(out.core, parts?.core, PART_CORES);
+        }
+        return out;
+      },
       load() {
         try {
           const v = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-          if (v) { Object.assign(this.state, v); this.state.core = Object.assign({ car: 0, bike: 0, hippo: 0, dino: 0 }, v.core || {}); }
-          // A save from before a mount was retired: its core levels go (the stars come back by themselves).
-          Object.keys(this.state.core).forEach((k) => { if (!PART_CORES[k]) delete this.state.core[k]; });
+          this.state = this._mergeLevels(this.state, v);
         } catch (e) {}
       },
       // Purchases are permanent within one tour. Read other tabs' upgrades into
       // a copy so a retried cloud transaction cannot change the active mount.
       snapshot(remote) {
-        const out = { ...this.state, core: { ...this.state.core } };
         let local;
         if (CloudSave.newGameAt === CloudSave._localNewGame()) {
           try { local = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch (e) {}
         }
-        for (const parts of [local, remote]) {
-          if (!parts) continue;
-          for (const k of Object.keys(PART_SLOTS)) out[k] = Math.max(out[k] || 0, parts[k] || 0);
-          for (const k of Object.keys(PART_CORES)) out.core[k] = Math.max(out.core[k] || 0, parts.core?.[k] || 0);
-        }
-        return out;
+        return this._mergeLevels(this.state, local, remote);
       },
       save() {
         this.state = this.snapshot();
