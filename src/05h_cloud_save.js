@@ -474,29 +474,40 @@
         const local = CloudSave._localNewGame();
         return (CloudSave.newGameAt ?? local) === local;
       },
-      // The stored value, parsed, whatever tour it belongs to: null if missing or not JSON, undefined
-      // if storage could not be read at all (an owner may then keep what it has in memory).
+      // The stored value (parsed for JSON keys), whatever tour it belongs to:
+      // null if missing or malformed, undefined if storage could not be read.
       peek(key) {
         let raw;
         try { raw = localStorage.getItem(key); } catch (e) { return undefined; }
+        if (this.SCHEMA[key]?.kind === 'text') return raw ?? null;
         try { return raw == null ? null : JSON.parse(raw); } catch (e) { return null; }
       },
-      // The stored value as this tab may use it: a tour key from another tour reads as missing.
+      // A different tour's key is unavailable, not an intentionally emptied
+      // current-tour value. Non-union owners may retain current in-memory state.
       local(key) {
         const d = this.SCHEMA[key];
-        if (d && d.scope === 'tour' && !this._onTour()) return null;
+        if (d && d.scope === 'tour' && !this._onTour()) return undefined;
         return this.peek(key);
       },
       // Join the stored value with the given sources: the owner's state, a cloud copy.
       read(key, ...sources) { return this.join(key, ...sources, this.local(key)); },
-      // Write an owner's value. A tab left on an old tour never writes that tour's keys.
+      // Replacing and deleting have the same ownership boundary. When a
+      // reset's tour-stamp write failed the stored ID can also be older, so
+      // only equality (not merely "not stale") permits a tour mutation.
+      _canMutate(d) {
+        if (!Gate.write()) return false;
+        return d && (d.scope !== 'tour' || (typeof CloudSave === 'undefined' || (!CloudSave.staleTab() && this._onTour())));
+      },
       write(key, value) {
         const d = this.SCHEMA[key];
         if (!d) throw new Error('SaveStore.write: undeclared key ' + key);
-        if (d.scope === 'tour' && typeof CloudSave !== 'undefined' && CloudSave.staleTab()) return false;
+        if (!this._canMutate(d)) return false;
         try { localStorage.setItem(key, d.kind === 'json' ? JSON.stringify(value) : String(value)); return true; } catch (e) { return false; }
       },
-      drop(key) { try { localStorage.removeItem(key); } catch (e) {} },
+      drop(key) {
+        if (!this._canMutate(this.SCHEMA[key])) return false;
+        try { localStorage.removeItem(key); return true; } catch (e) { return false; }
+      },
       // The keys New Game removes.
       newTourKeys() { return Object.keys(this.SCHEMA).filter((k) => this.SCHEMA[k].newTour === 'remove'); },
 

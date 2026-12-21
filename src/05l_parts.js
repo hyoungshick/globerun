@@ -426,7 +426,7 @@
       },
       // First time parts are affordable: a NEW badge on the garage button (no floating bubble).
       maybeGuide() {
-        let seen = false; try { seen = localStorage.getItem('globerun_garage_hint') === '1'; } catch (e) {}
+        const seen = SaveStore.local('globerun_garage_hint') === '1';
         const b = document.getElementById('garageBtn');
         if (b) b.classList.toggle('garage-new', !seen && Parts.open() && this.canBuyAny());
       },
@@ -439,7 +439,7 @@
           return;
         }
         this.mountId = app.mountId || 'car';
-        try { localStorage.setItem('globerun_garage_hint', '1'); } catch (e) {}
+        SaveStore.write('globerun_garage_hint', '1');
         const gb = document.getElementById('garageBtn'); if (gb) gb.classList.remove('garage-new');
         document.getElementById('shopModal').classList.remove('hidden');
         this.render();
