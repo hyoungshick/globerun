@@ -823,6 +823,7 @@ function pendingTourPlus() {
     setTimeout = (fn, ms) => timers.push(ms);
     nodes.optNewGameBtn = document.createElement(); nodes.optTourPlusBtn = document.createElement();
     { ${section(boot, "const ng = document.getElementById('optNewGameBtn');", "{ const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener")}
+    SpecialStages.state.endingSeen = true;
     nodes.optTourPlusBtn.click();
     const accept = nodes.confirmCard.querySelector('[data-c-yes]').click;
   `);
@@ -843,8 +844,17 @@ test('a newer tour in another tab invalidates a pending NEW TOUR+ confirmation',
 });
 
 test('NEW TOUR+ in the options is offered only on the globe once the ending was seen', () => {
+  const owner = section(boot, 'function canStartNewTourPlus()', 'function startNewTourPlus()');
   const open = section(boot, 'function openOptionsModal()', '// Yes/no card');
-  assert.match(open, /tpb\.classList\.toggle\('hidden', app\.mode !== 'globe' \|\| !\(typeof SpecialStages !== 'undefined' && SpecialStages\.state\.endingSeen\)\)/);
+  const sync = section(boot, 'function syncWorldTourProgressUI()', '// Best times are kept');
+  const action = section(boot, "const tp = document.getElementById('optTourPlusBtn');", "{ const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener");
+  assert.match(owner, /app\.mode === 'globe' && !CloudSave\.staleTab\(\)/);
+  assert.match(owner, /SpecialStages\.snapshot\(\)\.endingSeen === true/);
+  assert.match(owner, /classList\.toggle\('hidden', !canStartNewTourPlus\(\)\)/);
+  assert.match(open, /syncNewTourPlusOption\(\)/);
+  assert.match(sync, /syncNewTourPlusOption\(\)/);
+  assert.match(action, /if \(!canStartNewTourPlus\(\)\) return/);
+  assert.match(action, /if \(requestedTour !== currentTourId\(\) \|\| !canStartNewTourPlus\(\)\) return/);
 });
 
 function endingDevice() {
@@ -3555,3 +3565,64 @@ for(const shape of ['array','scalar','valid']) {
     assert.deepEqual(store.data.stars,valid?{seoul:3,tokyo:2}:{seoul:3});
   });
 }
+
+function tourPlusOfferDevice(finished) {
+  const d=backDevice();
+  d.run(`
+    const timers=[]; setTimeout=(fn,ms)=>timers.push(ms);
+    for(const id of ['optNewGameBtn','optTourPlusBtn','optBgmToggleBtn','optSfxToggleBtn','optRestartBtn','optExitBtn']) {
+      nodes[id]=document.createElement();
+      nodes[id].classList.toggle=function(k,on){if(on)this.add(k);else this.remove(k);};
+    }
+    function syncRandomTourLockUI(){}
+    ${section(boot, 'function syncWorldTourProgressUI()', '// Best times are kept')}
+    ${section(boot, 'function openOptionsModal()', '// Yes/no card')}
+    { ${section(boot, "const ng = document.getElementById('optNewGameBtn');", "{ const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener")}
+    CloudSave._merge({newGameAt:100, special:{finalBeaten:${finished},endingSeen:${finished}}});
+    openOptionsModal();
+  `);
+  return d;
+}
+
+for(const incoming of ['older','equal','newer unfinished','newer finished']) {
+  test('NEW TOUR+ eligibility refreshes in open options on '+incoming,()=>{
+    const d=tourPlusOfferDevice(incoming!=='equal');
+    const finished=incoming!=='newer unfinished';
+    const id={older:99,equal:100,'newer unfinished':101,'newer finished':101}[incoming];
+    d.cloud._merge({newGameAt:id,special:{finalBeaten:finished,endingSeen:finished}});
+    assert.equal(d.run("nodes.optTourPlusBtn.classList.contains('hidden')"),!finished);
+  });
+}
+
+test('NEW TOUR+ stale button cannot reset a newer unfinished tour',()=>{
+  const d=tourPlusOfferDevice(true);
+  d.cloud._merge({newGameAt:101,cleared:{tokyo:true},stars:{tokyo:3}});
+  // A queued click from the previously visible offer must not act on the new tour.
+  d.run("nodes.optTourPlusBtn.click(); if(nodes.confirmCard) nodes.confirmCard.querySelector('[data-c-yes]').click()");
+  assert.equal(d.cloud.newGameAt,101);
+  assert.equal(d.app.clearedRegions.tokyo,true);
+  assert.equal(d.app.cityStars.tokyo,3);
+  assert.equal(d.run("localStorage.getItem('globerun_tourplus')"),undefined);
+  assert.equal(d.run('timers.includes(1200)'),false);
+});
+
+test('NEW TOUR+ confirmation on a finished current tour carries stars exactly once',()=>{
+  const d=tourPlusOfferDevice(true);
+  d.win('tokyo',3);
+  d.run("nodes.optTourPlusBtn.click(); const yes=nodes.confirmCard.querySelector('[data-c-yes]').click; yes(); yes()");
+  assert.ok(d.cloud.newGameAt>100);
+  assert.deepEqual({...d.app.clearedRegions},{});
+  assert.deepEqual({...d.app.cityStars},{'carry-tour':3});
+  assert.equal(d.run("localStorage.getItem('globerun_tourplus')"),'1');
+  assert.equal(d.run('timers.filter(ms=>ms===1200).length'),1);
+});
+
+test('NEW TOUR+ open confirmation cannot reset a newer completed tour',()=>{
+  const d=tourPlusOfferDevice(true);
+  d.run("nodes.optTourPlusBtn.click(); const yes=nodes.confirmCard.querySelector('[data-c-yes]').click");
+  d.cloud._merge({newGameAt:101,cleared:{tokyo:true},special:{finalBeaten:true,endingSeen:true}});
+  d.run('yes()');
+  assert.equal(d.cloud.newGameAt,101);
+  assert.equal(d.app.clearedRegions.tokyo,true);
+  assert.equal(d.run('timers.includes(1200)'),false);
+});

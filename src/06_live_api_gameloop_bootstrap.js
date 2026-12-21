@@ -281,6 +281,20 @@
       if (app.superDashTimer > 0) return mount.superBoostKmh;
       return app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh * CRUISE_SPEED_MULT;
     }
+    // The offer and its confirmation share the current tour's eligibility, not
+    // the visibility left over when options was opened. Cloud merge may replace
+    // or complete that tour while the menu is still on screen.
+    function canStartNewTourPlus() {
+      return app.mode === 'globe' && !CloudSave.staleTab() &&
+        typeof SpecialStages !== 'undefined' && SpecialStages.snapshot().endingSeen === true;
+    }
+    function syncNewTourPlusOption() {
+      const btn = document.getElementById('optTourPlusBtn');
+      if (!btn) return;
+      btn.classList.toggle('hidden', !canStartNewTourPlus());
+      btn.textContent = app.lang === 'en' ? '✨ NEW TOUR+ (KEEP PARTS)' : '✨ 새 일주+ (부품 유지)';
+    }
+
     function startNewTourPlus() {
       const keep = Parts.snapshot();
       mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
@@ -353,6 +367,7 @@
         btn.classList.toggle('warp-pill-glow', cnt >= GLOBE_CITIES.length);
       }
       syncRandomTourLockUI();
+      syncNewTourPlusOption();
     }
 
     // Best times are kept per city, mount and difficulty. Normal keeps the old two-part key, so
@@ -997,8 +1012,7 @@
       if (qb) { qb.classList.toggle('hidden', app.mode !== 'globe' || !isNativeApp()); qb.textContent = app.lang === 'en' ? '🚪 QUIT GAME' : '🚪 게임 종료'; }
       if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
       // NEW TOUR+ once the world tour has been finished (the ending itself offers no choices).
-      const tpb = document.getElementById('optTourPlusBtn');
-      if (tpb) { tpb.classList.toggle('hidden', app.mode !== 'globe' || !(typeof SpecialStages !== 'undefined' && SpecialStages.state.endingSeen)); tpb.textContent = app.lang === 'en' ? '✨ NEW TOUR+ (KEEP PARTS)' : '✨ 새 일주+ (부품 유지)'; }
+      syncNewTourPlusOption();
       // Difficulty can be changed on the globe, not in the middle of a stage.
       { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
@@ -5021,7 +5035,7 @@
         const tp = document.getElementById('optTourPlusBtn');
         if (tp) {
           tp.addEventListener('click', Gate.onInput(() => {
-            if (CloudSave.staleTab()) return;
+            if (!canStartNewTourPlus()) return;
             const requestedTour = currentTourId();
             const en = app.lang === 'en';
             askConfirm({
@@ -5030,7 +5044,7 @@
                        : '도시는 처음부터 다시 시작해요. 부품과 별은 그대로 남고, 업적과 최고 기록도 남아요.',
               yes: en ? 'NEW TOUR+' : '새 일주+', no: en ? 'CANCEL' : '취소',
             }, () => {
-              if (requestedTour !== currentTourId() || CloudSave.staleTab()) return;
+              if (requestedTour !== currentTourId() || !canStartNewTourPlus()) return;
               startNewTourPlus();
               TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
               TourScope.later(() => location.reload(), 1200, 'page');
