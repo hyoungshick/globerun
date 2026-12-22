@@ -50,7 +50,7 @@ for k, v in man.items():
         for j, e in enumerate(v):
             if isinstance(e, dict) and e.get('ko'):
                 # narration and the Titan speak in their own register; only the words are checked there
-                narr = k.startswith('story_') or k in ('title', 'duel_start', 'duel_phase2', 'duel_phase3', 'tour_5', 'tour_9', 'tour_14')
+                narr = k.startswith('story_') or k in ('title', 'duel_phase2', 'duel_phase3', 'tour_5', 'tour_9', 'tour_14')
                 before = len(found)
                 check(f'voice {k}[{j}]', e['ko'])
                 if narr:

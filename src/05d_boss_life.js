@@ -149,7 +149,10 @@
         const lx = (dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw)) / n, lz = (dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / n;
         return (a * c) / Math.sqrt(c * c * lx * lx + a * a * lz * lz);
       },
-      isAirborne(b) { return !!(b.life && (b.life.lift > 1.8 || b.life.sigUntouchable)); },
+      isAirborne(b) {
+        if (typeof FinalDuel !== 'undefined' && FinalDuel.b === b && FinalDuel.outOfReach()) return true;
+        return !!(b.life && (b.life.lift > 1.8 || b.life.sigUntouchable));
+      },
 
       onHit(b, ux, uz, dmg) {
         const L = b.life;

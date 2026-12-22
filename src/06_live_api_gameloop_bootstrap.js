@@ -4727,7 +4727,9 @@
       } else {
         const boostFovAdd = (isHyperWarp || app.superDashTimer > 0) ? 28 : (app.boostTimer > 0 ? 9 : 0);
         const escFov = (typeof BonusEscape !== 'undefined' && BonusEscape.camView && BonusEscape.camView()) ? BonusEscape.CAM.fov + boostFovAdd * 0.3 + PhysicsArena.camFovKick : 0;
-        const targetFov = escFov || Math.min(114, 63 + speedNorm * 24 + boostFovAdd + PhysicsArena.camFovKick);
+        app._duelPounce = (app._duelPounce || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camPounce() : 0) - (app._duelPounce || 0)) * followK(7, dt);
+        const pounce = app._duelPounce;
+        const targetFov = escFov || Math.min(114, 63 + speedNorm * 24 + boostFovAdd + pounce * FinalDuel.CAM.fov + PhysicsArena.camFovKick);
         camera.fov += (targetFov - camera.fov) * followK(10.0, dt);
         camera.updateProjectionMatrix();
         // The chase camera sits higher and looks down the road, so the car is in the lower third
@@ -4747,7 +4749,7 @@
           ? Math.min(escC.maxExtra, Math.max(0, (BonusEscape.camBehind() - escBase + (escH0 - 2) / escC.steep + escC.margin) / (1 - escC.rise / escC.steep))) : 0;
         app._escExtra = stepToward(app._escExtra || 0, escWant, escWant > (app._escExtra || 0) ? 12 : 3.5, dt);   // backs off at once, comes back in more gently
         const escExtra = app._escExtra * escView;
-        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + escView * BonusEscape.CAM.back + escExtra;
+        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + pounce * FinalDuel.CAM.back + escView * BonusEscape.CAM.back + escExtra;
         // Car: the camera's yaw trails the car's heading, so a turn shows the car rotating on
         // screen first and the world follows smoothly, instead of the whole view snapping.
         let cy = app.heading;
@@ -4779,7 +4781,7 @@
         const LOOK_AHEAD = 15;
         let lead = app.heading - cy; lead = Math.atan2(Math.sin(lead), Math.cos(lead));
         const ly = cy + lead * 0.75 + Math.max(-0.16, Math.min(0.16, (app.yawVel || 0) * 0.09));
-        const pitch = 0.2 - speedNorm * 0.025 - duelLift * 0.31 + escView * (BonusEscape.CAM.pitch - app._escTilt * BonusEscape.CAM.leapTilt);   // about 11.5 degrees down on the road
+        const pitch = 0.2 - speedNorm * 0.025 - duelLift * 0.31 - pounce * FinalDuel.CAM.up + escView * (BonusEscape.CAM.pitch - app._escTilt * BonusEscape.CAM.leapTilt);   // about 11.5 degrees down on the road
         camera.lookAt(app.px + Math.sin(ly) * LOOK_AHEAD - swingX * 0.4, effectiveVisualY + camH - Math.tan(pitch) * (dist + LOOK_AHEAD), app.pz + Math.cos(ly) * LOOK_AHEAD - swingZ * 0.4);
       }
       // the shake goes on last, sideways and up in the camera's own frame (the view direction stays)

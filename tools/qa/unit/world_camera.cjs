@@ -413,7 +413,7 @@ for(const [label, speed, heading] of [['reverse',-5.5,0.71],['stopped',0,0.71],[
   test('final duel leap predicts actual travel: '+label,()=>{
     const d=duelResources();init(d);
     d.run('FinalDuel._startLeap(attackBoss)');
-    near(along(d.run('FinalDuel.leapMark.position')),speed*(.85+1.05));
+    near(along(d.run('FinalDuel.leapMark.position')),speed*d.run('FinalDuel.LEAP.crouch+FinalDuel.LEAP.air'));
   });
   test('final duel path casts lead actual travel: '+label,()=>{
     const d=duelResources();init(d);
