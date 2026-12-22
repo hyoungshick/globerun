@@ -318,7 +318,7 @@ saved value, declare it, bind its join, and add two valid fixtures to the law te
 ## 13. Tests are the specification
 
 - The node tests live in `tools/qa/unit/`, one file per mechanism: `lifecycle`, `input`, `run_clock_end`,
-  `ending`, `save`, `world_camera`, `feel`, `gpu`, `audio`, `stages`. Files ending in `.devices.cjs` use the
+  `ending`, `save`, `world_camera`, `feel`, `gpu`, `audio`, `stages`, `offline` (the service worker). Files ending in `.devices.cjs` use the
   two-device save fixture (`tools/qa/lib/save_fixture.cjs`, isolated game instances sharing a fake cloud); the
   others load the built game (`tools/qa/lib/game_fixture.cjs`). Add a test to the file of the mechanism it checks.
 
