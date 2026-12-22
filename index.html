@@ -1125,6 +1125,7 @@
     @keyframes bhPop { 0% { transform: scale(1); } 35% { transform: scale(1.45); color: #fff; } 100% { transform: scale(1); } }
     #bonusHud .bh-note { font-size: 12px; opacity: 0.95; }
     #mountPick .mp-perk { color: #fda4af !important; }
+    #mountPick .mp-weak { display: block; color: #fdba74; font-weight: 700; font-size: 12px; line-height: 1.3; }
     #warningOverlay.bonus-look::before { background: radial-gradient(ellipse at center, rgba(14,165,233,0) 35%, rgba(14,165,233,0.45) 100%); }
     #warningOverlay.bonus-look .warn-word { color: #fde047; }
     #duelTip { position: fixed; left: 50%; top: 27%; transform: translateX(-50%) scale(0.9); z-index: 22; pointer-events: none; opacity: 0; transition: opacity 0.15s, transform 0.15s; padding: 6px 16px; border-radius: 14px; font: 900 clamp(16px, 3.4vw, 24px)/1.25 'GR Title', sans-serif; color: #fff; text-align: center; white-space: nowrap; background: rgba(127,29,29,0.82); border: 1.5px solid #fca5a5; text-shadow: 0 2px 0 #000; }
@@ -2694,6 +2695,9 @@
     // ramMult evens out the rides: in bot chases at step 6 the hippo (most hearts, no hit slowdown,
     // no off-road slowdown) won 80% and the car 40%, so the car's rams count 10% more and the
     // hippo's 15% less. See DEVELOPMENT.md, "Ride balance".
+    // Each ride pays for what it does best with one weakness of its own (MOUNT_SKILLS.weakKo says it to
+    // the player): the car crawls on grass; the light bike goes down after a few hits (maxHearts); the hippo
+    // is slow off the mark and turns wide (accel, turnRate); the dino is soon out of breath (gaugeMult).
     const MOUNTS = {
       car: {
         id: 'car', name: '스포츠 오픈카', emoji: '🏎️',
@@ -2706,7 +2710,7 @@
       },
       bike: {
         id: 'bike', name: '로드 자전거', emoji: '🚲',
-        maxHearts: 3, massFactor: 1.00, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
+        maxHearts: 2, massFactor: 1.00, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
         maxKmh: 152, boostKmh: 196, superBoostKmh: 312, warpKmh: 336, isSmallMount: true,
         accel: 4.10, brake: 14.0, turnRate: 3.55,
         jumpVel: 12.6, jumpForwardBoost: 3.6,
@@ -2717,14 +2721,14 @@
         id: 'hippo', name: '수륙양용 하마', emoji: '🦛',
         maxHearts: 5, massFactor: 1.45, ramMult: 0.85, gripFactor: 1.04, maxAirJumps: 0, radius: 1.46,
         maxKmh: 156, boostKmh: 200, superBoostKmh: 316, warpKmh: 340, shallowSwimKmh: 220, isSmallMount: false,
-        accel: 3.85, brake: 12.0, turnRate: 2.82,
+        accel: 3.10, brake: 12.0, turnRate: 2.55,
         jumpVel: 11.8, jumpForwardBoost: 2.8,
         offroadMult: 1.02, shallowWaterMult: 1.55, waterSinkY: -1.12, dashTurnMult: 1.22,
         camHeight: 2.7, camDist: 5.4, lookY: 1.70, pov: { y: 2.42, z: 0.40 }
       },
       dino: {
         id: 'dino', name: '벨로시 공룡', emoji: '🦖',
-        maxHearts: 4, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
+        maxHearts: 4, massFactor: 1.32, gaugeMult: 0.55, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
         maxKmh: 164, boostKmh: 210, superBoostKmh: 328, warpKmh: 348, isSmallMount: false,
         accel: 3.98, brake: 12.5, turnRate: 2.90,
         jumpVel: 14.8, jumpForwardBoost: 7.2,
@@ -14886,6 +14890,10 @@
       hdr: false,
       envRT: null, pmrem: null, envKey: '',
       frameTimes: [], adaptClock: 0, lastAdaptMs: 0,
+      // A tier lost to a slow spell comes back: after this many smooth seconds of driving, one step up at
+      // the next screen without driving. A step up that does not hold doubles the wait.
+      RAISE_AFTER: 25, RAISE_TRIAL: 60,
+      smoothSec: 0, raiseWait: 1, trialSec: 0,
       basePixelRatio: 1,
       toneFixClock: 0,
 
@@ -15138,18 +15146,37 @@
         this.envKey = '';
       },
 
+      // The best tier the automatic setting uses on this device: the one it starts with.
+      _autoTop() { return this.isMobile ? 'medium' : 'high'; },
+
       _adapt(rawDtMs) {
         if (this.userTier !== 'auto') return;
+        const now = performance.now(), driving = typeof app !== 'undefined' && app.mode === 'driving' && !app.paused;
+        // Changing the tier rebuilds the buffers, so a step up waits for a screen without driving.
+        if (!driving && this.tier !== this._autoTop() && this.smoothSec >= this.RAISE_AFTER * this.raiseWait) {
+          this.smoothSec = 0; this.trialSec = this.RAISE_TRIAL; this.frameTimes.length = 0;
+          this.lastAdaptMs = now;
+          this.applyTier(this.tier === 'low' ? 'medium' : 'high');
+          return;
+        }
+        if (driving) {
+          this.trialSec = Math.max(0, this.trialSec - rawDtMs / 1000);
+          this._winSec = (this._winSec || 0) + rawDtMs / 1000;
+        }
         this.frameTimes.push(rawDtMs);
         if (this.frameTimes.length < 90) return;
         const sorted = this.frameTimes.slice().sort((a, b) => a - b);
         const p75 = sorted[Math.floor(sorted.length * 0.75)];
         this.frameTimes.length = 0;
-        const now = performance.now();
+        const drove = this._winSec || 0; this._winSec = 0;
+        // Smooth means about 55 fps or more: a 60 Hz screen never shows more headroom than that.
+        if (p75 > 24) this.smoothSec = 0;
+        else if (p75 < 18) this.smoothSec += drove;
         if (now - this.lastAdaptMs < 4000) return;
         if (!Gate.foreground()) return;
         if (p75 > 24 && this.tier !== 'low') {
           this.lastAdaptMs = now;
+          if (this.trialSec > 0) { this.raiseWait = Math.min(16, this.raiseWait * 2); this.trialSec = 0; }
           this.applyTier(this.tier === 'high' ? 'medium' : 'low');
         } else if (p75 < 13 && this.tier !== 'high' && !this.isMobile) {
           this.lastAdaptMs = now;
@@ -17420,24 +17447,28 @@
         icon: '🔥', cd: 12, ko: '니트로 견인', en: 'Nitro Tow',
         descKo: '앞쪽 몬스터를 붙잡아 끌어당겨요. 그때 들이받으면 더 아파요', descEn: 'Hooks the monster ahead and holds it back. Ram it while it is hooked',
         passiveKo: '가장 빠르고, 드리프트로 게이지가 잘 차요', passiveEn: 'The fastest ride; drifting fills the gauge',
+        weakKo: '풀밭에 들어가면 크게 느려져요', weakEn: 'Slows right down on the grass',
         statKo: '속도 ★★★★★  체력 ★★★  회피 ★★★', statEn: 'Speed ★★★★★  Armor ★★★  Agility ★★★'
       },
       bike: {
         icon: '👻', cd: 13, ko: '고스트 위브', en: 'Ghost Weave',
         descKo: '잠시 차량과 지뢰를 그대로 통과해요', descEn: 'Phase straight through traffic and mines for a moment',
         passiveKo: '공중 2단 점프, 좁은 골목 지름길 통과', passiveEn: 'Air double-jump, fits through alley shortcuts',
-        statKo: '속도 ★★★  체력 ★★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★★  Agility ★★★★★'
+        weakKo: '하트가 적어서 몇 번만 맞아도 쓰러져요', weakEn: 'Few hearts: a few hits and it is down',
+        statKo: '속도 ★★★  체력 ★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★  Agility ★★★★★'
       },
       hippo: {
         icon: '🛡️', cd: 15, ko: '불도저 돌진', en: 'Bulldozer',
         descKo: '무엇에도 멈추지 않고 돌진해 몬스터를 벽으로 밀어붙여요', descEn: 'An unstoppable charge that shoves the monster into walls',
         passiveKo: '가장 튼튼하고, 물에서 가장 빨라요', passiveEn: 'The toughest ride, and the fastest in water',
+        weakKo: '무거워서 출발이 느리고 크게 돌아요', weakEn: 'So heavy that it starts slowly and turns wide',
         statKo: '속도 ★★  체력 ★★★★★  회피 ★★', statEn: 'Speed ★★  Armor ★★★★★  Agility ★★'
       },
       dino: {
         icon: '🦖', cd: 16, ko: '공룡 포효', en: 'Dino Roar',
         descKo: '포효로 앞 차량을 날려 버리고 근처 몬스터를 기절시켜요', descEn: 'A roar that blasts traffic aside and stuns a nearby monster',
         passiveKo: '가장 높이 뛰고, 풀밭에서도 느려지지 않아요', passiveEn: 'Jumps highest and keeps its pace on the grass',
+        weakKo: '금방 숨이 차서 게이지가 천천히 차요', weakEn: 'Soon out of breath: its gauge fills slowly',
         statKo: '속도 ★★★  체력 ★★★★  회피 ★★★', statEn: 'Speed ★★★  Armor ★★★★  Agility ★★★'
       }
     };
@@ -17492,12 +17523,14 @@
           FXPool.addFloatingText(app.lang === 'en' ? '🔥 NITRO REFUND!' : '🔥 니트로 재충전!', '#fb923c');
         }
       },
+      // How fast this ride's gauge fills by itself and from the chase (pickups and pads give their full share).
+      gaugeMult() { return (MOUNTS[app.mountId] && MOUNTS[app.mountId].gaugeMult) || 1; },
       // ---- One gauge for everything: chase actions fill it, dodges and dashes spend it ----
       gain(n, x, z) {
         if (app.mode !== 'driving' || n <= 0) return;
         if (app.superDashTimer > 0) return;  // the super dash drains it
         const before = app.boostGauge || 0;
-        app.boostGauge = Math.min(100, before + n);
+        app.boostGauge = Math.min(100, before + n * this.gaugeMult());
         const el = document.getElementById('mJumpBtn');
         // A pulse for a real gain; the slow trickle near the monster pulses at most twice a second.
         const now = performance.now();
@@ -18937,6 +18970,69 @@
         this.placed = true;
       },
 
+      // The chase starts with the monster down the road, not behind the car. The player keeps driving
+      // through WARNING, so by the end of the rampage cut the car had usually passed the monster,
+      // and the rolling countdown carried it further away. The cut hides the move.
+      START_GAP: 45,          // metres left between the two at GO
+      _monsterDownTheRoad() {
+        const b = this.boss, c = app.activeCity;
+        if (!b || !b.mesh || world.boss !== b || !c || c.isFinal || c.isBonus || c.isTutorial) return;
+        const roll = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38 * 0.72 * 3;   // the rolling 3-2-1
+        const at = this._roadAhead(roll + this.START_GAP);
+        if (!at) return;
+        const e = world.edges[at.k];
+        b.edgeIdx = at.k; b.t = at.t; b.dir = at.dir;
+        b.laneOffset = b.targetLaneOffset = b.latV = 0;
+        b.knockDispX = b.knockDispZ = b.knockVx = b.knockVz = b.corrX = b.corrZ = 0;
+        b.x = e.ax + e.dx * at.t; b.z = e.az + e.dz * at.t; b.y = e.isBridge ? 0.26 : 0.04;
+        b.yaw = Math.atan2(e.dx * at.dir, e.dz * at.dir);
+        b.mesh.position.set(b.x, b.y, b.z); b.mesh.rotation.y = b.yaw;
+        BossNav.goalT = 0;   // plan the escape from here
+      },
+      // The spot `dist` metres on for a driver who follows the road the car is on, taking the
+      // straightest way at each junction. Falls back to the best road spot in front of the car when
+      // that road ends or bends away too soon.
+      _roadAhead(dist) {
+        const near = BossNav.nearestMain(app.px, app.pz);
+        if (!near) return null;
+        const hx = Math.sin(app.heading), hz = Math.cos(app.heading);
+        const inFront = (x, z) => { const vx = x - app.px, vz = z - app.pz, d = Math.hypot(vx, vz); return { d, c: (vx * hx + vz * hz) / Math.max(1, d) }; };
+        let k = near.k, t = near.t, left = dist, e = world.edges[k];
+        let dir = e.dx * hx + e.dz * hz >= 0 ? 1 : -1;
+        const seen = new Set([k]);
+        for (let step = 0; step < 40; step++) {
+          const room = (dir > 0 ? 1 - t : t) * e.len;
+          if (left <= room - 2) { t += dir * left / e.len; left = 0; break; }
+          left -= room;
+          const n = dir > 0 ? e.b : e.a, ux = e.dx / e.len * dir, uz = e.dz / e.len * dir;
+          let best = -1, bc = 0.2;   // a turn sharper than about 80 degrees is not "ahead"
+          world.nodes[n].adj.forEach((i) => {
+            const o = world.edges[i];
+            if (seen.has(i) || !BossNav.inMain(o)) return;
+            const s = o.a === n ? 1 : -1, c = (o.dx * ux + o.dz * uz) / o.len * s;
+            if (c > bc) { bc = c; best = i; }
+          });
+          if (best < 0) break;
+          k = best; e = world.edges[k]; seen.add(k); dir = e.a === n ? 1 : -1; t = dir > 0 ? 0 : 1;
+          left = Math.max(left, 2);
+        }
+        if (left === 0) {
+          const f = inFront(e.ax + e.dx * t, e.az + e.dz * t);
+          if (f.c > 0.35 && f.d > dist * 0.6) return { k, t, dir };
+        }
+        let best = null, bs = Infinity;
+        world.edges.forEach((o, i) => {
+          if (!BossNav.inMain(o)) return;
+          for (let q = 0.1; q < 0.95; q += 0.2) {
+            const f = inFront(o.ax + o.dx * q, o.az + o.dz * q);
+            if (f.d < dist * 0.5) continue;
+            const s = Math.abs(f.d - dist) + (1 - f.c) * 120;
+            if (s < bs) { bs = s; best = { k: i, t: q, dir: o.dx * hx + o.dz * hz >= 0 ? 1 : -1 }; }
+          }
+        });
+        return best;
+      },
+
       startRampage() {
         SfxBank.cancel(this);
         const w = document.getElementById('warningOverlay');
@@ -18960,11 +19056,12 @@
         this.phase = app.phase = 'countdown';
         this.t = 0; this.countStep = -1;
         app.timeLeft = app.stageMaxSec;
+        this._monsterDownTheRoad();
         // The first chase: the countdown waits on the mission card until the player is ready.
         this.briefHold = false;
         if (typeof ChaseBrief !== 'undefined' && ChaseBrief.due()) {
           this.briefHold = true;
-          ChaseBrief.show(() => { this.briefHold = false; this.t = 0; this.showCountdown(); });
+          ChaseBrief.show(() => { this.briefHold = false; this.t = 0; this._monsterDownTheRoad(); this.showCountdown(); });   // the car rolled on under the card
         } else this.showCountdown();
         HQVoice.prefetch(['go']);
       },
@@ -19566,7 +19663,7 @@
         root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
-        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '') + this._partsLine(id, en);
+        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small><span class="mp-weak">⚠️ ${en ? sk.weakEn : sk.weakKo}</span>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '') + this._partsLine(id, en);
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
       },
 
@@ -29751,7 +29848,7 @@
     };
 
     const EndingTour = {
-      _generation: 0, _cancelClip: null, active: false, phase: 'off', t: 0, stops: [], i: 0, next: null, focus: null, clip: null, SHOT: 7,
+      _generation: 0, _cancelClip: null, _cue: null, active: false, phase: 'off', t: 0, stops: [], i: 0, next: null, focus: null, clip: null, SHOT: 7,
       // Each city opens once (its name on black), then a run down its streets; the player's own
       // takedown there, if one was recorded, follows on the same card without a second title.
       // Which cities to go back to, and why. Three or four, in the order they were won.
@@ -29849,6 +29946,7 @@
         this.focus = lm;
         // A joyride down the city's streets: the ride follows the road, the camera runs alongside.
         this.path = this._route(); this.s = 0; this.v = 14; this.hop = 0; this.hopT = 1.6; this.camP = null; this.t = 0;
+        this._cueClip(el);
         const wait = Math.max(0, 1900 - (performance.now() - t0));   // the name stays readable even when the build is quick
         TourScope.later(() => { if (valid()) { this.phase = 'shot'; el.classList.remove('dark'); el.classList.add('shot'); } }, wait, 'run');
       },
@@ -29857,16 +29955,40 @@
         return () => this.active && generation === this._generation && my === this.i
           && TourScope.valid(ticket) && CloudSave._localNewGame() <= ticket.id;
       },
+      // The clip is opened and decoded while the drive is on screen, so it is ready when the drive ends.
+      // Opened only then, a slow phone needed longer than the start limit and the player's own takedown
+      // was dropped without a word.
+      _cueClip(el) {
+        this._dropCue();
+        if (!this.clip) return;
+        try {
+          const v = this._video(el), url = URL.createObjectURL(this.clip.blob);
+          this._cue = { clip: this.clip, url, v };
+          v.preload = 'auto'; v.src = url; v.load();
+        } catch (e) { this._dropCue(); }
+      },
+      _dropCue() {
+        const q = this._cue; this._cue = null;
+        if (!q) return;
+        try { q.v.removeAttribute('src'); q.v.load(); } catch (e) {}
+        URL.revokeObjectURL(q.url);
+      },
+      _video(el) {
+        let v = el.querySelector('video');
+        if (!v) { v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); el.insertBefore(v, el.firstChild); }
+        return v;
+      },
+      CLIP_START_MS: 6000,   // the street keeps moving while a slow phone starts the video
       // Plays a recorded takedown over the end of the drive, under the same city tag: the video
       // fades in over the moving street. Resolves true when it played (and then moves on), false
       // when the video would not start, so the drive's own ending takes over.
       _playClip(clip, el, my, valid = this._validStop(my)) {
         return new Promise((resolve) => {
-          let v = el.querySelector('video');
-          if (!v) { v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); el.insertBefore(v, el.firstChild); }
+          const v = this._video(el), cue = this._cue && this._cue.clip === clip ? this._cue : null;
+          if (cue) this._cue = null; else this._dropCue();   // from here this playback owns the URL
           let url, started = false, over = false, cleaned = false;
           let fail, reveal, cap, advance;
-          try { url = URL.createObjectURL(clip.blob); } catch (e) { resolve(false); return; }
+          try { url = cue ? cue.url : URL.createObjectURL(clip.blob); } catch (e) { resolve(false); return; }
           const clean = () => {
             if (cleaned) return;
             cleaned = true;
@@ -29887,7 +30009,7 @@
             this.phase = 'out'; el.classList.add('dark'); el.classList.remove('shot');
             advance = TourScope.later(() => { clean(); if (valid()) this._go(); }, 800, 'run');
           };
-          fail = TourScope.later(() => { if (!started) cancel(); }, 3000, 'run');
+          fail = TourScope.later(() => { if (!started) cancel(); }, this.CLIP_START_MS, 'run');
           v.onplaying = () => {
             if (started || over) return;
             if (!valid()) { cancel(); return; }
@@ -29901,7 +30023,7 @@
           const failed = () => { if (over) return; if (!started) cancel(); else done(); };
           v.onerror = failed;
           try {
-            v.src = url;
+            if (!cue) v.src = url;
             const pr = v.play(); if (pr && pr.catch) pr.catch(failed);
           } catch (e) { failed(); }
         });
@@ -30028,7 +30150,7 @@
         return true;
       },
       _invalidate() {
-        this._generation++; this.clip = null;
+        this._generation++; this.clip = null; this._dropCue();
         if (this._cancelClip) this._cancelClip();
         if (this.active && this.phase === 'load') {
           const banner = document.getElementById('osmLoadingBanner'); if (banner) banner.classList.add('hidden');
@@ -32637,7 +32759,13 @@
     // A conquered city stays open: it can be picked again to raise its stars and its best time.
     // "Done" only decides where the lobby looks by itself (the next city still to conquer).
     function isCityDone(c) { return !!(c && app.clearedRegions[c.id]) && countClearedWorldRegions() < GLOBE_CITIES.length; }
-    function firstOpenCity() { return GLOBE_CITIES.find((c) => !isCityDone(c)) || GLOBE_CITIES[0]; }
+    // Where the lobby looks by itself: the city drawn for the last win (the one the result card and the
+    // automatic flight announced), else the first city still to conquer.
+    function firstOpenCity() {
+      const drawn = GLOBE_CITIES.find((c) => c.id === app.lockedNextCityId);
+      if (drawn && !app.clearedRegions[drawn.id]) return drawn;
+      return GLOBE_CITIES.find((c) => !isCityDone(c)) || GLOBE_CITIES[0];
+    }
     // The stage that START will launch no matter which city is picked: the Antarctic final once
     // every city is cleared, or the mandatory Titan escape. The lobby must show that stage, not
     // a city the player cannot actually go to (it used to say Gwanghwamun and then fly to Antarctica).
@@ -32834,7 +32962,7 @@
       const en = app.lang === 'en';
       box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'MAX DASH' : '게이지 MAX 대시'}: ${en ? d.en : d.ko}`;
       box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
-      box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
+      box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo} · ⚠️ ${en ? d.weakEn : d.weakKo}`;
       box.querySelector('[data-msi-stat]').textContent = en ? d.statEn : d.statKo;
       // Fitted parts for this mount, plus a shortcut into the garage.
       let pr = box.querySelector('[data-msi-parts]');
@@ -33032,6 +33160,7 @@
 
     function returnToEarthGlobe() {
       if (typeof TourScope !== 'undefined') TourScope.newRun();
+      const fromWin = app.mode === 'stageClear' && app.lastRunWon;   // leaving a won run's result card
       Journey.flushPending();
       FinalDuel.cleanup();
       CityEvents.reset();
@@ -33083,6 +33212,8 @@
       } else if (isRandomTourLocked()) {
         const lockedC = ensureLockedRandomRegion();
         focusGlobeOnCity(lockedC, false, true);
+      } else if (fromWin && !staleRun()) {
+        focusGlobeOnCity(nextStopAfterWin(), false, true);   // what the card said comes next, bonus stages too
       } else if (isCityDone(app.activeCity) || SpecialStages.isSpecial(app.activeCity)) {
         focusGlobeOnCity(firstOpenCity(), false, true);
       }
@@ -33095,6 +33226,28 @@
     // 10. HIGH-SPEED WARP LINES + CINEMA REPLAY POST-FX + 2D CRASH STARBURSTS!
     // =========================================================================
     const _projVec = new THREE.Vector3();
+
+    // The monster's gauge over its head: the red chunk of a hit holds for 0.55 s, then drains to the
+    // yellow; the bar flashes white for 0.18 s. Stepped by time, so it looks the same at any frame rate.
+    function stepBossGauge(hpFrac, dt) {
+      if (app.bossCanvasGhost === undefined) app.bossCanvasGhost = hpFrac;
+      const seen = app._bossGhostSeen === undefined ? hpFrac : app._bossGhostSeen;
+      app._bossGhostHold = Math.max(0, (app._bossGhostHold || 0) - dt);
+      app._bossHitFlash = Math.max(0, (app._bossHitFlash || 0) - dt);
+      if (hpFrac < seen - 0.0005) { app._bossGhostHold = 0.55; app._bossHitFlash = 0.18; }
+      app._bossGhostSeen = hpFrac;
+      if (app._bossGhostHold <= 0) app.bossCanvasGhost += (hpFrac - app.bossCanvasGhost) * followK(4.2, dt);
+      if (hpFrac > app.bossCanvasGhost) app.bossCanvasGhost = hpFrac;
+    }
+
+    // Where the off-screen monster badge sits: on the left or right edge at mid-height, clear of the car,
+    // the road, the minimap above and the steering buttons below. Its pointer still turns all the way
+    // round. Straight behind it keeps the side it was on, so it does not jump from edge to edge.
+    function radarSpot(relYaw, w, h) {
+      const s = Math.sin(relYaw);   // > 0: the monster is to the left
+      if (!app._radarSide || Math.abs(s) > 0.2) app._radarSide = s > 0 ? -1 : 1;
+      return [w * 0.5 + app._radarSide * (w * 0.5 - 88), h * 0.5];
+    }
 
     function renderSpeedStreaksAndPopups(kmh, inWaterNow) {
       const c = document.getElementById('speedFXCanvas');
@@ -33166,7 +33319,7 @@
         ctx.restore();
       }
 
-      WaterSplashFX.drawLens(ctx, cw.width, cw.height, 1 / 60);
+      WaterSplashFX.drawLens(ctx, cw.width, cw.height, _lensDt);
       if (inWaterNow && app.mode === 'driving') {
         const wg = ctx.createLinearGradient(0, cw.height * 0.72, 0, cw.height);
         wg.addColorStop(0, 'rgba(6, 182, 212, 0)');
@@ -33353,13 +33506,7 @@
           // PROMINENT DIEGETIC MONSTER HP GAUGE FLOATING RIGHT ABOVE THE MONSTER!
           const tagY = Math.max(duelBoss ? 100 : 54, rawSy - rSize - 34);
           const hpFrac = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
-          // Red damage chunk holds for a moment, then drains down to the yellow.
-          if (app.bossCanvasGhost === undefined) app.bossCanvasGhost = hpFrac;
-          if (hpFrac < (app._bossGhostSeen === undefined ? hpFrac : app._bossGhostSeen) - 0.0005) app._bossGhostHold = 0.55;
-          app._bossGhostSeen = hpFrac;
-          app._bossGhostHold = Math.max(0, (app._bossGhostHold || 0) - 0.016);
-          if (app._bossGhostHold <= 0) app.bossCanvasGhost += (hpFrac - app.bossCanvasGhost) * 0.07;
-          if (hpFrac > app.bossCanvasGhost) app.bossCanvasGhost = hpFrac;
+          stepBossGauge(hpFrac, _lensDt);
 
           // Fighting-game style bar over the monster: slanted frame, yellow = HP left, red = damage just
           // taken (drains after a beat), a white flash on each hit. No panel, name or numbers.
@@ -33370,9 +33517,6 @@
             ctx.moveTo(x + sk - inset, by0 - inset); ctx.lineTo(x + w + sk + inset, by0 - inset);
             ctx.lineTo(x + w - sk + inset, by0 + barH + inset); ctx.lineTo(x - sk - inset, by0 + barH + inset); ctx.closePath();
           };
-          if (app._bossHpPrev === undefined || hpFrac > app._bossHpPrev) app._bossHpPrev = hpFrac;
-          if (hpFrac < app._bossHpPrev - 0.0005) { app._bossHitFlash = 0.18; app._bossHpPrev = hpFrac; }
-          app._bossHitFlash = Math.max(0, (app._bossHitFlash || 0) - 0.016);
           ctx.save();
           para(bx0, barW, 2.5); ctx.fillStyle = 'rgba(10,10,20,0.82)'; ctx.fill();
           para(bx0, barW, 0); ctx.clip();
@@ -33390,13 +33534,8 @@
           const targetYaw = Math.atan2(b.x - app.px, b.z - app.pz);
           const relYaw = Math.atan2(Math.sin(targetYaw - app.heading), Math.cos(targetYaw - app.heading));
           // relYaw > 0 means Boss is to the LEFT (since heading is clockwise/Three.js sin/cos convention: check relDeg in compass)
-          const screenDirX = -Math.sin(relYaw);
-          const screenDirY = -Math.cos(relYaw);
-          const ang2D = Math.atan2(screenDirY, screenDirX);
-          const padX = cw.width * 0.5 - 88;
-          const padY = cw.height * 0.5 - 92;
-          const ex = cw.width * 0.5 + Math.cos(ang2D) * padX;
-          const ey = Math.max(96, Math.min(cw.height - 96, cw.height * 0.5 + Math.sin(ang2D) * padY));
+          const ang2D = Math.atan2(-Math.cos(relYaw), -Math.sin(relYaw));
+          const [ex, ey] = radarSpot(relYaw, cw.width, cw.height);
 
           ctx.translate(ex, ey);
           // Pulsing Crimson-Gold Radar Badge
@@ -34798,7 +34937,7 @@
         Math.abs(app.speed) > 3.0
       ) {
         // Slow trickle only: chasing the monster is what really fills the gauge.
-        app.boostGauge = Math.min(100, app.boostGauge + (app.isDrifting ? 3.4 : 1.2) * dt);
+        app.boostGauge = Math.min(100, app.boostGauge + (app.isDrifting ? 3.4 : 1.2) * MountSkills.gaugeMult() * dt);
       }
 
       if (app.hyperWarpTimer > 0) {
