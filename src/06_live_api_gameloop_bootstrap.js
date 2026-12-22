@@ -3970,7 +3970,7 @@
         }
         if (ap.rig && near) PedFactory.animate(ap, dt);
       });
-      if (typeof StreetProps !== 'undefined') StreetProps.update(dt);
+      if (typeof StreetProps !== 'undefined' && app.mode !== 'driving') StreetProps.update(dt);
 
       if (app.mode === 'stageClear') {
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
@@ -4526,6 +4526,11 @@
       app.pz += (PhysicsArena.vz + PhysicsArena.impVz) * dt;
 
       const floorY = env.onBridge ? 0.24 : 0.0;
+      // Recover the start of this physical move before a landing or collision
+      // changes velocity. The pole sweep ends at the resolved position below.
+      const stepX = app.px - (PhysicsArena.vx + PhysicsArena.impVx) * dt;
+      const stepZ = app.pz - (PhysicsArena.vz + PhysicsArena.impVz) * dt;
+      const stepSpeed = app.speed;
       if (!PhysicsArena.grounded || app.py > floorY + 0.02 || PhysicsArena.vy > 0) {
         PhysicsArena.vy -= 26.5 * dt;
         app.py += PhysicsArena.vy * dt;
@@ -4544,6 +4549,7 @@
       if (PhysicsArena.halted()) return;
       PhysicsArena.stepPhysics(dt, mount, steer, env);
       if (PhysicsArena.halted()) return;
+      if (typeof StreetProps !== 'undefined') StreetProps.update(dt, stepX, stepZ, stepSpeed);
       if (GrandPrix.active) GrandPrix.afterPhysics(dt);
       if (BonusRunner.active === BonusEscape) BonusEscape.afterPhysics(dt);
       if (app.mode !== 'driving') return;

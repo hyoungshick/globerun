@@ -588,25 +588,35 @@
         const sl = K.slide * Math.min(1, p.t / K.fall);
         p.mesh.position.set(p.x + p.fx * sl, 0, p.z + p.fz * sl);
       },
-      update(dt) {
+      update(dt, fromX = app.px, fromZ = app.pz, approachSpeed = app.speed) {
         if (!this.list.length) return;
         this.list.forEach((p) => { if (p.down && p.t < this.KNOCK.fall + 0.5) { p.t += dt; this._pose(p); } });
         if (PhysicsArena.halted() || app.mode !== 'driving') return;
-        const spd = Math.abs(app.speed || 0);
+        const spd = Math.abs(approachSpeed || 0);
         if (spd < this.KNOCK.minSpeed) return;
         const R = ((MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25) * 0.8 + this.KNOCK.r;
-        const gx = Math.floor(app.px / this.CELL), gz = Math.floor(app.pz / this.CELL);
-        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
-          const cell = this.grid.get((gx + ox) + ',' + (gz + oz));
+        // At dash speed the ride can cross an entire pole between two frames.
+        // Sweep its resolved travel segment, including cells on either side of it.
+        const dx = app.px - fromX, dz = app.pz - fromZ, dd = dx * dx + dz * dz;
+        const gx0 = Math.floor((Math.min(fromX, app.px) - R) / this.CELL), gx1 = Math.floor((Math.max(fromX, app.px) + R) / this.CELL);
+        const gz0 = Math.floor((Math.min(fromZ, app.pz) - R) / this.CELL), gz1 = Math.floor((Math.max(fromZ, app.pz) + R) / this.CELL);
+        for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+          const cell = this.grid.get(gx + ',' + gz);
           if (!cell) continue;
-          for (const p of cell) if (!p.down && Math.hypot(p.x - app.px, p.z - app.pz) < R) this.knock(p);
+          for (const p of cell) {
+            if (p.down) continue;
+            const t = dd > 0 ? Math.max(0, Math.min(1, ((p.x - fromX) * dx + (p.z - fromZ) * dz) / dd)) : 0;
+            const x = fromX + dx * t, z = fromZ + dz * t;
+            if (Math.hypot(p.x - x, p.z - z) < R) this.knock(p, dx, dz, x, z);
+          }
         }
       },
-      knock(p) {
+      knock(p, dx, dz, x, z) {
         const K = this.KNOCK;
-        // falls the way the ride was going (pushed away from it if it hit side on)
-        let fx = Math.sin(app.heading), fz = Math.cos(app.heading);
-        const ox = p.x - app.px, oz = p.z - app.pz, ol = Math.hypot(ox, oz) || 1;
+        // Fall in the travel direction, not the nose direction when reversing.
+        const len = Math.hypot(dx, dz), sign = app.speed < 0 ? -1 : 1;
+        let fx = len ? dx / len : Math.sin(app.heading) * sign, fz = len ? dz / len : Math.cos(app.heading) * sign;
+        const ox = p.x - x, oz = p.z - z, ol = Math.hypot(ox, oz) || 1;
         fx = fx * 0.7 + ox / ol * 0.3; fz = fz * 0.7 + oz / ol * 0.3;
         const fl = Math.hypot(fx, fz) || 1;
         p.down = true; p.t = 0; p.fx = fx / fl; p.fz = fz / fl;
@@ -626,7 +636,8 @@
         if (ap.dodge || PhysicsArena.halted() || app.mode !== 'driving') return;
         const T = this.T, spd = Math.abs(app.speed || 0);
         if (spd < T.minSpeed) return;
-        const hx = Math.sin(app.heading), hz = Math.cos(app.heading), rx = x - app.px, rz = z - app.pz;
+        const sign = app.speed < 0 ? -1 : 1;
+        const hx = Math.sin(app.heading) * sign, hz = Math.cos(app.heading) * sign, rx = x - app.px, rz = z - app.pz;
         const ahead = rx * hx + rz * hz, side = rx * hz - rz * hx;
         if (ahead < -1 || ahead > T.see + spd * 0.12 || Math.abs(side) > T.lane) return;
         const s = side >= 0 ? 1 : -1;                 // away from the ride's line
