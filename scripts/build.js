@@ -90,27 +90,22 @@ if (fs.existsSync(twBin)) {
   execFileSync(twBin, ['-c', 'tailwind.config.js', '-i', 'styles/tailwind.in.css', '-o', 'vendor/tailwind.css', '--minify'], { cwd: root, stdio: 'ignore' });
 }
 
-// Precache list for the service worker: every runtime file so the game also works offline.
+// Files the service worker keeps on the device, each with the hash of its contents. A new deploy then
+// downloads only the files whose hash changed (it used to throw the whole cache away: 600 files, 24 MB).
 const listFiles = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((d) =>
   d.isDirectory() ? listFiles(path.join(dir, d.name)) : [path.join(dir, d.name).split(path.sep).join('/')]);
-const runtimeFiles = ['vendor', 'assets'].filter((d) => fs.existsSync(path.join(root, d))).flatMap(listFiles).filter((f) => !/\.md$/.test(f) && !/^assets\/(osm|music)\//.test(f)).map((f) => './' + f);
-// Monster bodies load per stage and are cached when first fetched, so the first visit does not
-// download all of them; the player's car is needed everywhere and is precached.
-const precache = ['./', './index.html', './manifest.json', './firebase-config.js', './icons/icon-192.png', './icons/icon-512.png']
-  .concat(runtimeFiles.filter((f) => !/^\.\/assets\/(landmarks|vehicles)\//.test(f))
-    .filter((f) => !/^\.\/assets\/monsters\//.test(f) || /(player_car|hero|mount_[a-z]+)\.glb$/.test(f)));
+const fileHash = (f) => require('crypto').createHash('sha1').update(fs.readFileSync(path.join(root, f))).digest('hex').slice(0, 10);
+const runtimeFiles = ['vendor', 'assets'].filter((d) => fs.existsSync(path.join(root, d))).flatMap(listFiles).filter((f) => !/\.md$/.test(f)).sort();
+// CORE is fetched ahead so the game works offline. The rest (music, maps, landmarks, traffic and monster
+// bodies) loads per stage and is kept when first fetched, so the first visit does not download all of it;
+// the player's car and hero are needed everywhere and belong to CORE.
+const isCore = (f) => !/^assets\/(osm|music|landmarks|vehicles)\//.test(f)
+  && (!/^assets\/monsters\//.test(f) || /(player_car|hero|mount_[a-z]+)\.glb$/.test(f));
+const hashes = (files) => JSON.stringify(Object.fromEntries(files.map((f) => [f, fileHash(f)])), null, 1);
 const swPath = path.join(root, 'sw.js');
-const swSrc = fs.readFileSync(swPath, 'utf8');
-// The cache name covers the page and every precached file, so a replaced asset with the same
-// name (a re-recorded voice clip, a redrawn picture) also reaches players who already have the game cached.
-const tagHash = require('crypto').createHash('sha1').update(html);
-runtimeFiles.forEach((f) => {
-  try { tagHash.update(f).update(fs.readFileSync(path.join(root, f.slice(2)))); } catch (e) {}
-});
-const buildTag = tagHash.digest('hex').slice(0, 10);
-const swOut = swSrc
-  .replace(/const CACHE_NAME = '[^']*';/, `const CACHE_NAME = 'globerun-hersoft-${buildTag}';`)
-  .replace(/const CORE_ASSETS = \[[\s\S]*?\];/, 'const CORE_ASSETS = ' + JSON.stringify(precache, null, 2) + ';');
+const swOut = fs.readFileSync(swPath, 'utf8')
+  .replace(/const CORE = \{[^}]*\};/, () => 'const CORE = ' + hashes(['icons/icon-192.png', 'icons/icon-512.png'].concat(runtimeFiles.filter(isCore))) + ';')
+  .replace(/const LATER = \{[^}]*\};/, () => 'const LATER = ' + hashes(runtimeFiles.filter((f) => !isCore(f))) + ';');
 fs.writeFileSync(swPath, swOut, 'utf8');
 
 const outIndex = path.join(root, 'index.html');
