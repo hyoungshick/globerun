@@ -94,8 +94,8 @@
         st.next -= dt;
         if (st.next <= 0 && st.t < this.DUR - 1.5) {
           st.next = 0.75;
-          const v = Math.max(10, Math.abs(app.speed)), h = app.heading, t = 0.9 + Math.random() * 0.7, side = (Math.random() - 0.5) * 10;
-          const x = app.px + Math.sin(h) * v * t + Math.cos(h) * side, z = app.pz + Math.cos(h) * v * t - Math.sin(h) * side;
+          const v = Math.max(10, Math.abs(app.speed)), t = 0.9 + Math.random() * 0.7, side = (Math.random() - 0.5) * 10;
+          const { x, z } = PhysicsArena.travelLead(v * t, side);
           const col = def.rainbow ? [0xf43f5e, 0xfacc15, 0x22d3ee, 0xa855f7][(Math.random() * 4) | 0] : def.color;
           const ring = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.6, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
           ring.position.set(x, 0.12, z); cityWorldGroup.add(ring);

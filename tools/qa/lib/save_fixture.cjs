@@ -443,7 +443,8 @@ function duelMoves() {
     Set, Array, Math, Object, performance: { now: () => 1000 }
   };
   const followK = src('02_wasm_and_audio').match(/function followK\([\s\S]*?\n    \}/)[0];
-  const FD = vm.runInNewContext(followK + '\n' + retireCode + '\n' + src('05q_final_duel') + '\nFinalDuel;', ctx);
+  const travel = section(src('04_physics_and_fx'), '      travelSign() {', '      grounded:');
+  const FD = vm.runInNewContext(followK + '\n' + retireCode + '\nObject.assign(PhysicsArena, {\n' + travel + '\n});\n' + src('05q_final_duel') + '\nFinalDuel;', ctx);
   FD.cx = 0; FD.cz = 0; FD.R = 200; FD.form = 1; FD.car = null; FD.state = 'stalk';
   FD._tip = () => {}; FD._shardBurst = () => {}; FD._shard = () => {}; FD._atmosphere = () => {};
   FD._hurt = (h, x, z, k, cause) => { hurts.push(cause); return true; };

@@ -387,3 +387,75 @@ for (const [label, end, endsRun, hits] of [
     assert.equal(out,hits);
   });
 }
+
+// Proposed motion-projection invariant: a hazard that leads the player must
+// lead their *travel* rather than their nose. Like the street contact guards
+// above, this covers the real reverse speed, forward travel and stopped
+// controls; preserve each move's existing lead distance, timing and spread.
+for(const [label, speed, heading] of [['reverse',-5.5,0.71],['stopped',0,0.71],['forward',20,0.71]]) {
+  const sign=speed<0?-1:1, abs=Math.abs(speed), near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`expected ${b}, got ${a}`);
+  const along=p=>p.x*Math.sin(heading)+p.z*Math.cos(heading);
+  const init=d=>d.run(`Object.assign(app,{px:0,pz:0,heading:${heading},speed:${speed}}); Math.random=()=>.5;`);
+  test('escape leap initial and tracking circle leads actual travel: '+label,()=>{
+    const d=escapeFixture();init(d);
+    d.run('BonusEscape._startLeap()');
+    const lead=sign*Math.max(10,abs);
+    near(along(d.run('BonusEscape.leap.mark.position')),lead*(.8+1.4));
+    d.run('BonusEscape._aim(10,1)');
+    near(along(d.run('BonusEscape.leap.mark.position')),lead);
+  });
+  test('escape charge locks to actual travel: '+label,()=>{
+    const d=escapeFixture();init(d);
+    d.run('BonusEscape.b.x=-20; BonusEscape.b.z=-10; BonusEscape.charge={t:0}; BonusEscape._updateCharge(BonusEscape.P.charge.warn)');
+    const yaw=Math.atan2(20+Math.sin(heading)*speed*.45,10+Math.cos(heading)*speed*.45);
+    near(d.run('BonusEscape.charge.yaw'),yaw);
+  });
+  test('final duel leap predicts actual travel: '+label,()=>{
+    const d=duelResources();init(d);
+    d.run('FinalDuel._startLeap(attackBoss)');
+    near(along(d.run('FinalDuel.leapMark.position')),speed*(.85+1.05));
+  });
+  test('final duel path casts lead actual travel: '+label,()=>{
+    const d=duelResources();init(d);
+    d.run('FinalDuel.zones=[]; FinalDuel._tex=()=>new THREE.Texture(); FinalDuel._castPath(3)');
+    const zones=d.run('FinalDuel.zones');
+    for(let i=0;i<3;i++)near(along(zones[i]),sign*Math.max(10,abs)*(.85+i*.5));
+  });
+  test('final duel rain casts lead actual travel without moving surrounding zones: '+label,()=>{
+    const d=duelResources();init(d);
+    d.run('FinalDuel.zones=[]; FinalDuel._tex=()=>new THREE.Texture(); FinalDuel._castRain(8)');
+    const zones=d.run('FinalDuel.zones');
+    near(zones[0].x,0);near(zones[0].z,0);
+    for(let i=1;i<5;i++)near(Math.hypot(zones[i].x,zones[i].z),16);
+    for(let i=5;i<8;i++)near(along(zones[i]),sign*Math.max(8,abs)*(.7+(i-4)*.45));
+  });
+  for(const city of ['seoul-gwanghwamun','shanghai-bund','rome-colosseum','sydney-harbour']) {
+    test('city volley leads actual travel: '+city+'/'+label,()=>{
+      const d=attackResources();init(d);
+      d.run(`app.activeCity=GLOBE_CITIES.find(c=>c.id==='${city}'); const def=CityEvents.DEFS[app.activeCity.id]; CityEvents._start(def); CityEvents._volley(.7,def)`);
+      near(along(d.run('CityEvents.state.circles[0]')),sign*Math.max(10,abs)*1.25);
+    });
+  }
+  for(const kind of ['barrage','throw']){
+    test('city signature '+kind+' leads actual travel: '+label,()=>{
+      const d=attackResources();init(d);
+      d.run(`MonsterSignature.exec(attackBoss,'${kind}',null)`);
+      const marks=d.run('MonsterSignature.marks');
+      for(let i=0;i<marks.length;i++)near(along(marks[i]),sign*(Math.max(6,Math.min(26,abs*1.1))+(i%3)*5+2));
+    });
+  }
+}
+
+test('travel projection changes only the longitudinal sign when reverse is selected',()=>{
+  const d=setup();
+  d.run('Object.assign(app,{px:14,pz:-8,heading:Math.PI/2,speed:12})');
+  const forward=d.run('PhysicsArena.travelLead(9,4)');
+  d.run('app.speed=-5.5');
+  const back=d.run('PhysicsArena.travelLead(9,4)');
+  d.run('app.speed=0');
+  const stopped=d.run('PhysicsArena.travelLead(9,4)');
+  const round=p=>[Math.round(p.x),Math.round(p.z)];
+  assert.deepEqual(round(forward),[23,-12]);
+  assert.deepEqual(round(back),[5,-12]);
+  assert.deepEqual(round(stopped),round(forward));
+});

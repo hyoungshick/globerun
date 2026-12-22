@@ -56,12 +56,11 @@
         const L = b.life, st = this.style(b) || {}, p2 = !!L.phase2, en = this._en();
         if (mv === 'barrage' || mv === 'throw') {
           const n = Math.round((st.n || 4) * (p2 ? 1.5 : 1));
-          const fx = Math.sin(app.heading), fz = Math.cos(app.heading), rx = Math.cos(app.heading), rz = -Math.sin(app.heading);
           const lead = Math.max(6, Math.min(26, Math.abs(app.speed || 0) * 1.1));
           const volley = { hit: false };   // one volley costs at most one hit
           for (let i = 0; i < n; i++) {
             const a = lead + (i % 3) * 5 + Math.random() * 4, lat = (Math.random() * 2 - 1) * 6;
-            const x = app.px + fx * a + rx * lat, z = app.pz + fz * a + rz * lat;
+            const { x, z } = PhysicsArena.travelLead(a, lat);
             const r = st.r || 3.2;
             const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.82, r, 32).rotateX(-Math.PI / 2),
               new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide, fog: false }));

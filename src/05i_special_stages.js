@@ -780,7 +780,7 @@
       // Where you will be in `t` seconds if you hold your speed and heading: the leap lands on you.
       _landingSpot(t) {
         const v = Math.max(10, Math.abs(app.speed));
-        return { x: app.px + Math.sin(app.heading) * v * t, z: app.pz + Math.cos(app.heading) * v * t };
+        return PhysicsArena.travelLead(v * t);
       },
       _startLeap() {
         const P = this.P.leap, b = this.b;
@@ -894,8 +894,9 @@
         if (C.yaw == null) {
           // It locks onto where you will be and rushes straight there: step aside (a lane, a turn)
           // or dash ahead.
-          const b = this.b, lead = 0.45, v = Math.max(0, app.speed);
-          C.yaw = Math.atan2(app.px + Math.sin(app.heading) * v * lead - b.x, app.pz + Math.cos(app.heading) * v * lead - b.z);
+          const b = this.b, lead = 0.45, v = Math.abs(app.speed);
+          const aim = PhysicsArena.travelLead(v * lead);
+          C.yaw = Math.atan2(aim.x - b.x, aim.z - b.z);
         }
         if (C.t > P.warn + P.dur) { this.charge = null; this.chargeCd = (P.every[0] + Math.random() * (P.every[1] - P.every[0])) / (this.press || 1); return 0; }
         if (Math.random() < 0.5) FXPool.spawnDriftPuff(this.b.x - Math.sin(this.b.yaw) * 4, 0.3, this.b.z - Math.cos(this.b.yaw) * 4, 0xe0f2fe);
