@@ -1395,3 +1395,61 @@ for (const via of ['new game','new tour+','cloud adoption']) {
     assert.equal(fresh.run('GameMode.snapshot().picked'),false);
   });
 }
+
+// Rules 3/10: a failed claim is not ownership. In particular quota errors
+// can reject the claim but allow overwrites of existing game keys.
+for (const fault of ['throw', 'ignore']) {
+  test('failed TabLock claim cannot boot or save over the active owner: '+fault, async () => {
+    const local = new Map(), a = setup(local);
+    a.run("TabLock.start(); localStorage.setItem('globerun_stars_v1','{\"seoul\":3}')");
+    const b = setup(local);
+    b.run(`
+      TabLock._raw.set = () => { if ('${fault}' === 'throw') throw Error('quota'); };
+      initWasmKernel = async () => { app.booted = true; throw Error('stop after WASM entry'); };
+    `);
+    await b.run('bootstrap().catch(()=>{})');
+    assert.equal(b.app.booted, undefined, 'unclaimed page did not boot');
+    assert.equal(b.run('Gate.frame()'), false);
+    assert.equal(b.run('Gate.interact()'), false);
+    assert.equal(b.run('Gate.callback()'), false);
+    assert.equal(b.run('Gate.write()'), false);
+    b.run("localStorage.setItem('globerun_stars_v1','{}'); localStorage.removeItem('globerun_stars_v1')");
+    assert.equal(local.get('globerun_stars_v1'), '{"seoul":3}');
+    b.run("CloudSave.user={uid:'p'}; CloudSave.ready=true; CloudSave.pending=true; CloudSave._commit=async()=>{app.committed=true;return 1}");
+    assert.equal(await b.run('CloudSave._write()'), false);
+    assert.equal(b.app.committed, undefined);
+    assert.equal(a.run('TabLock.owns()'), true);
+    const fresh = setup(local); fresh.run('TabLock.start()');
+    assert.equal(fresh.run('Gate.write()'), true, 'a later successful takeover recovers ownership');
+    assert.equal(a.run('Gate.write()'), false, 'the original owner yields only to the successful takeover');
+  });
+}
+test('a failed claim without another owner cannot write and yields to a later owner', () => {
+  const local = new Map(), a = setup(local);
+  a.run("TabLock._raw.set=()=>{throw Error('quota')}; TabLock.start()");
+  assert.equal(a.run('Gate.write()'), false);
+  a.run("localStorage.setItem('globerun_stars_v1','{}')");
+  assert.equal(local.has('globerun_stars_v1'), false);
+  const b = setup(local); b.run('TabLock.start()');
+  assert.equal(a.run('Gate.frame()'), false);
+  assert.equal(b.run('Gate.write()'), true);
+});
+test('unavailable storage allows unsaved play with a warning, then checks a recovered claim', async () => {
+  const local = new Map(), a = setup(local);
+  a.run(`
+    const actualRead = TabLock._raw.get;
+    TabLock._raw.get = () => { throw Error('storage inaccessible'); };
+    TabLock._raw.set = () => { throw Error('storage inaccessible'); };
+    CloudSave._toast = msg => { app.claimNotice = msg; };
+    initWasmKernel = async () => { app.booted = true; throw Error('stop after WASM entry'); };
+  `);
+  await a.run('bootstrap().catch(()=>{})');
+  assert.equal(a.app.booted, true, 'storage failure without a readable claim does not block play');
+  assert.ok(a.app.claimNotice, 'unsaved play is disclosed');
+  assert.equal(a.run('Gate.write()'), false);
+  assert.equal(a.run('Gate.frame()'), true);
+  const b = setup(local); b.run('TabLock.start()');
+  a.run('TabLock._raw.get = actualRead');
+  assert.equal(a.run('Gate.callback()'), false, 'a recovered competing claim is checked even without a storage event');
+  assert.equal(b.run('Gate.write()'), true);
+});
