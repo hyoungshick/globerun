@@ -156,6 +156,10 @@
       hdr: false,
       envRT: null, pmrem: null, envKey: '',
       frameTimes: [], adaptClock: 0, lastAdaptMs: 0,
+      // A tier lost to a slow spell comes back: after this many smooth seconds of driving, one step up at
+      // the next screen without driving. A step up that does not hold doubles the wait.
+      RAISE_AFTER: 25, RAISE_TRIAL: 60,
+      smoothSec: 0, raiseWait: 1, trialSec: 0,
       basePixelRatio: 1,
       toneFixClock: 0,
 
@@ -408,18 +412,37 @@
         this.envKey = '';
       },
 
+      // The best tier the automatic setting uses on this device: the one it starts with.
+      _autoTop() { return this.isMobile ? 'medium' : 'high'; },
+
       _adapt(rawDtMs) {
         if (this.userTier !== 'auto') return;
+        const now = performance.now(), driving = typeof app !== 'undefined' && app.mode === 'driving' && !app.paused;
+        // Changing the tier rebuilds the buffers, so a step up waits for a screen without driving.
+        if (!driving && this.tier !== this._autoTop() && this.smoothSec >= this.RAISE_AFTER * this.raiseWait) {
+          this.smoothSec = 0; this.trialSec = this.RAISE_TRIAL; this.frameTimes.length = 0;
+          this.lastAdaptMs = now;
+          this.applyTier(this.tier === 'low' ? 'medium' : 'high');
+          return;
+        }
+        if (driving) {
+          this.trialSec = Math.max(0, this.trialSec - rawDtMs / 1000);
+          this._winSec = (this._winSec || 0) + rawDtMs / 1000;
+        }
         this.frameTimes.push(rawDtMs);
         if (this.frameTimes.length < 90) return;
         const sorted = this.frameTimes.slice().sort((a, b) => a - b);
         const p75 = sorted[Math.floor(sorted.length * 0.75)];
         this.frameTimes.length = 0;
-        const now = performance.now();
+        const drove = this._winSec || 0; this._winSec = 0;
+        // Smooth means about 55 fps or more: a 60 Hz screen never shows more headroom than that.
+        if (p75 > 24) this.smoothSec = 0;
+        else if (p75 < 18) this.smoothSec += drove;
         if (now - this.lastAdaptMs < 4000) return;
         if (!Gate.foreground()) return;
         if (p75 > 24 && this.tier !== 'low') {
           this.lastAdaptMs = now;
+          if (this.trialSec > 0) { this.raiseWait = Math.min(16, this.raiseWait * 2); this.trialSec = 0; }
           this.applyTier(this.tier === 'high' ? 'medium' : 'low');
         } else if (p75 < 13 && this.tier !== 'high' && !this.isMobile) {
           this.lastAdaptMs = now;

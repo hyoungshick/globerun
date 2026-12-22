@@ -581,3 +581,39 @@ for(const failure of ['synchronous play error','ended before playing','asynchron
     assert.equal(d.run('EndingTour._cancelClip'),null);
   });
 }
+
+test('a takedown clip is opened while the drive plays and starts from there', async () => {
+  const d=endingFlowFixture();
+  d.run(`
+    var urls=[], revoked=[], waits=[];
+    globalThis.URL={createObjectURL:()=>{urls.push('blob:'+urls.length);return urls[urls.length-1];}, revokeObjectURL:u=>revoked.push(u)};
+    EndingTour.play(resumeEnding);
+    var el=EndingTour._el(), video=el.querySelector('video'); video.loads=0; video.plays=0;
+    video.load=()=>{video.loads++;}; video.play=()=>{video.plays++;return Promise.resolve();}; video.pause=silent; video.removeAttribute=()=>{video.src='';};
+    camera={fov:0,updateProjectionMatrix:silent,position:{set:silent},lookAt:silent};
+    EndingTour.active=true; EndingTour.i=0; EndingTour.path=null; EndingTour.t=0; EndingTour.clip={blob:{}};
+    EndingTour._cueClip(el); EndingTour.phase='shot';
+  `);
+  assert.equal(d.run('video.src'),'blob:0'); assert.equal(d.run('video.loads'),1); assert.equal(d.run('video.plays'),0);
+  assert.match(d.run('EndingTour._go.toString()'),/_cueClip/,'opened as the drive starts');
+  d.run('for(let k=0;k<6&&EndingTour.phase==="shot";k++)EndingTour.update(EndingTour.SHOT/4)');
+  assert.equal(d.run('video.plays'),1);
+  assert.equal(d.run('urls.length'),1,'the same opened video, not a second copy');
+  assert.ok(d.run('EndingTour.CLIP_START_MS')>=5000,'a slow phone gets time to start it');
+  d.run('video.onplaying()');
+  assert.equal(d.run('EndingTour.phase'),'clip');
+  d.run('EndingTour.finish()');
+  assert.deepEqual([...d.run('revoked')],['blob:0']);
+});
+
+test('skipping during the drive releases the clip that was opened early', () => {
+  const d=endingFlowFixture();
+  d.run(`
+    var revoked=[]; globalThis.URL={createObjectURL:()=>'blob:cue', revokeObjectURL:u=>revoked.push(u)};
+    EndingTour.play(resumeEnding);
+    var el=EndingTour._el(), video=el.querySelector('video'); video.load=silent; video.removeAttribute=()=>{video.src='';};
+    EndingTour.clip={blob:{}}; EndingTour._cueClip(el); EndingTour.phase='shot'; EndingTour.finish();
+  `);
+  assert.deepEqual([...d.run('revoked')],['blob:cue']);
+  assert.equal(d.run('video.src'),'');
+});

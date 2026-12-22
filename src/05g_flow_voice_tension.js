@@ -505,6 +505,69 @@
         this.placed = true;
       },
 
+      // The chase starts with the monster down the road, not behind the car. The player keeps driving
+      // through WARNING, so by the end of the rampage cut the car had usually passed the monster,
+      // and the rolling countdown carried it further away. The cut hides the move.
+      START_GAP: 45,          // metres left between the two at GO
+      _monsterDownTheRoad() {
+        const b = this.boss, c = app.activeCity;
+        if (!b || !b.mesh || world.boss !== b || !c || c.isFinal || c.isBonus || c.isTutorial) return;
+        const roll = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38 * 0.72 * 3;   // the rolling 3-2-1
+        const at = this._roadAhead(roll + this.START_GAP);
+        if (!at) return;
+        const e = world.edges[at.k];
+        b.edgeIdx = at.k; b.t = at.t; b.dir = at.dir;
+        b.laneOffset = b.targetLaneOffset = b.latV = 0;
+        b.knockDispX = b.knockDispZ = b.knockVx = b.knockVz = b.corrX = b.corrZ = 0;
+        b.x = e.ax + e.dx * at.t; b.z = e.az + e.dz * at.t; b.y = e.isBridge ? 0.26 : 0.04;
+        b.yaw = Math.atan2(e.dx * at.dir, e.dz * at.dir);
+        b.mesh.position.set(b.x, b.y, b.z); b.mesh.rotation.y = b.yaw;
+        BossNav.goalT = 0;   // plan the escape from here
+      },
+      // The spot `dist` metres on for a driver who follows the road the car is on, taking the
+      // straightest way at each junction. Falls back to the best road spot in front of the car when
+      // that road ends or bends away too soon.
+      _roadAhead(dist) {
+        const near = BossNav.nearestMain(app.px, app.pz);
+        if (!near) return null;
+        const hx = Math.sin(app.heading), hz = Math.cos(app.heading);
+        const inFront = (x, z) => { const vx = x - app.px, vz = z - app.pz, d = Math.hypot(vx, vz); return { d, c: (vx * hx + vz * hz) / Math.max(1, d) }; };
+        let k = near.k, t = near.t, left = dist, e = world.edges[k];
+        let dir = e.dx * hx + e.dz * hz >= 0 ? 1 : -1;
+        const seen = new Set([k]);
+        for (let step = 0; step < 40; step++) {
+          const room = (dir > 0 ? 1 - t : t) * e.len;
+          if (left <= room - 2) { t += dir * left / e.len; left = 0; break; }
+          left -= room;
+          const n = dir > 0 ? e.b : e.a, ux = e.dx / e.len * dir, uz = e.dz / e.len * dir;
+          let best = -1, bc = 0.2;   // a turn sharper than about 80 degrees is not "ahead"
+          world.nodes[n].adj.forEach((i) => {
+            const o = world.edges[i];
+            if (seen.has(i) || !BossNav.inMain(o)) return;
+            const s = o.a === n ? 1 : -1, c = (o.dx * ux + o.dz * uz) / o.len * s;
+            if (c > bc) { bc = c; best = i; }
+          });
+          if (best < 0) break;
+          k = best; e = world.edges[k]; seen.add(k); dir = e.a === n ? 1 : -1; t = dir > 0 ? 0 : 1;
+          left = Math.max(left, 2);
+        }
+        if (left === 0) {
+          const f = inFront(e.ax + e.dx * t, e.az + e.dz * t);
+          if (f.c > 0.35 && f.d > dist * 0.6) return { k, t, dir };
+        }
+        let best = null, bs = Infinity;
+        world.edges.forEach((o, i) => {
+          if (!BossNav.inMain(o)) return;
+          for (let q = 0.1; q < 0.95; q += 0.2) {
+            const f = inFront(o.ax + o.dx * q, o.az + o.dz * q);
+            if (f.d < dist * 0.5) continue;
+            const s = Math.abs(f.d - dist) + (1 - f.c) * 120;
+            if (s < bs) { bs = s; best = { k: i, t: q, dir: o.dx * hx + o.dz * hz >= 0 ? 1 : -1 }; }
+          }
+        });
+        return best;
+      },
+
       startRampage() {
         SfxBank.cancel(this);
         const w = document.getElementById('warningOverlay');
@@ -528,11 +591,12 @@
         this.phase = app.phase = 'countdown';
         this.t = 0; this.countStep = -1;
         app.timeLeft = app.stageMaxSec;
+        this._monsterDownTheRoad();
         // The first chase: the countdown waits on the mission card until the player is ready.
         this.briefHold = false;
         if (typeof ChaseBrief !== 'undefined' && ChaseBrief.due()) {
           this.briefHold = true;
-          ChaseBrief.show(() => { this.briefHold = false; this.t = 0; this.showCountdown(); });
+          ChaseBrief.show(() => { this.briefHold = false; this.t = 0; this._monsterDownTheRoad(); this.showCountdown(); });   // the car rolled on under the card
         } else this.showCountdown();
         HQVoice.prefetch(['go']);
       },
