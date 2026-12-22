@@ -1122,10 +1122,11 @@
       },
       // Along where the racer will be.
       _castPath(count) {
-        const v = Math.max(10, Math.abs(app.speed)), h = app.heading;
+        const v = Math.max(10, Math.abs(app.speed));
         for (let i = 0; i < count; i++) {
           const t = 0.85 + i * 0.5, side = (Math.random() - 0.5) * 7;
-          this._zone(app.px + Math.sin(h) * v * t + Math.cos(h) * side, app.pz + Math.cos(h) * v * t - Math.sin(h) * side, 4.4, 1.0 + i * 0.2, false);
+          const aim = PhysicsArena.travelLead(v * t, side);
+          this._zone(aim.x, aim.z, 4.4, 1.0 + i * 0.2, false);
         }
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 0.7 });
       },
@@ -1136,7 +1137,7 @@
           let x, z;
           if (i === 0) { x = app.px; z = app.pz; }
           else if (i < 5) { const a = h + (i / 4) * Math.PI * 2 + 0.6, r = 13 + Math.random() * 6; x = app.px + Math.sin(a) * r; z = app.pz + Math.cos(a) * r; }
-          else { const t = 0.7 + (i - 4) * 0.45, side = (Math.random() - 0.5) * 16; x = app.px + Math.sin(h) * v * t + Math.cos(h) * side; z = app.pz + Math.cos(h) * v * t - Math.sin(h) * side; }
+          else { const t = 0.7 + (i - 4) * 0.45, side = (Math.random() - 0.5) * 16; ({ x, z } = PhysicsArena.travelLead(v * t, side)); }
           this._zone(x, z, 5.2, 1.15 + i * 0.16, true);
         }
       },
@@ -1510,8 +1511,8 @@
       _leapAimAt(k) {
         const L = this.leap, P = this.LEAP;
         const tLeft = (this.state === 'leapAim' ? Math.max(0, this.st) : 0) + P.air * (1 - (L.k || 0));
-        const v = Math.max(0, app.speed);
-        let tx = app.px + Math.sin(app.heading) * v * tLeft, tz = app.pz + Math.cos(app.heading) * v * tLeft;
+        const v = Math.abs(app.speed);
+        let { x: tx, z: tz } = PhysicsArena.travelLead(v * tLeft);
         const r = Math.hypot(tx - this.cx, tz - this.cz), lim = this.R - 14;
         if (r > lim) { tx = this.cx + (tx - this.cx) / r * lim; tz = this.cz + (tz - this.cz) / r * lim; }
         L.x1 += (tx - L.x1) * k; L.z1 += (tz - L.z1) * k;
