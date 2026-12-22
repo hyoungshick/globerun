@@ -85,3 +85,30 @@ test('a hit flash fades by the frame time of the canvas that draws it, so it can
   assert.doesNotMatch(phys + boot, /screenFlashAlpha|screenFlashHex/, 'no second copy of the flash state');
   assert.match(boot.slice(boot.indexOf('const RUN_RELEASES = ['), boot.indexOf('];', boot.indexOf('const RUN_RELEASES = ['))), /\['ScreenFlash', \(\) => ScreenFlash\.clear\(\)\]/);
 });
+
+test('the monster gauge drains by time, not by frames', () => {
+  const at = fps => {
+    const d=setup(), out=[];
+    d.run('stepBossGauge(1,1/60); stepBossGauge(0.6,1/60)');
+    for (const sec of [0.3,0.5,0.8]) { d.run(`for(let i=0;i<${Math.round(sec*fps)};i++) stepBossGauge(0.6,1/${fps})`); out.push(d.app.bossCanvasGhost); }
+    return out;
+  };
+  const a=at(60);
+  assert.equal(a[0],1,'the red chunk holds first');
+  assert.ok(a[1]<0.95 && a[2]<a[1] && a[2]>0.6);
+  for (const fps of [30,120]) at(fps).forEach((v,i)=>assert.ok(Math.abs(v-a[i])<0.03,`${fps} fps: ${v} against ${a[i]}`));
+  assert.doesNotMatch(section('function renderSpeedStreaksAndPopups','function renderOpenWorldMinimap'),/- 0\.016\)|, 1 \/ 60\)/,'no fixed frame time in the overlay');
+});
+
+test('the off-screen monster badge keeps clear of the car and the road', () => {
+  const d=setup();
+  for (const [w,h] of [[844,390],[1280,720],[740,360]]) for (let a=-180;a<=180;a+=5) {
+    const [x,y]=d.run(`radarSpot(${a}*Math.PI/180,${w},${h})`);
+    assert.ok(Math.abs(x-w/2)>w*0.3,`${w}x${h} at ${a}: x ${x}`);
+    assert.ok(y>h*0.4&&y<h*0.6);
+  }
+  assert.ok(d.run('radarSpot(1.5,800,400)')[0]<400,'to the left');
+  assert.ok(d.run('radarSpot(-1.5,800,400)')[0]>400,'to the right');
+  const side=d.run('radarSpot(3.1,800,400)[0]');
+  assert.equal(d.run('radarSpot(-3.1,800,400)[0]'),side,'straight behind it does not jump from edge to edge');
+});

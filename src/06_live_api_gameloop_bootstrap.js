@@ -1950,7 +1950,13 @@
     // A conquered city stays open: it can be picked again to raise its stars and its best time.
     // "Done" only decides where the lobby looks by itself (the next city still to conquer).
     function isCityDone(c) { return !!(c && app.clearedRegions[c.id]) && countClearedWorldRegions() < GLOBE_CITIES.length; }
-    function firstOpenCity() { return GLOBE_CITIES.find((c) => !isCityDone(c)) || GLOBE_CITIES[0]; }
+    // Where the lobby looks by itself: the city drawn for the last win (the one the result card and the
+    // automatic flight announced), else the first city still to conquer.
+    function firstOpenCity() {
+      const drawn = GLOBE_CITIES.find((c) => c.id === app.lockedNextCityId);
+      if (drawn && !app.clearedRegions[drawn.id]) return drawn;
+      return GLOBE_CITIES.find((c) => !isCityDone(c)) || GLOBE_CITIES[0];
+    }
     // The stage that START will launch no matter which city is picked: the Antarctic final once
     // every city is cleared, or the mandatory Titan escape. The lobby must show that stage, not
     // a city the player cannot actually go to (it used to say Gwanghwamun and then fly to Antarctica).
@@ -2345,6 +2351,7 @@
 
     function returnToEarthGlobe() {
       if (typeof TourScope !== 'undefined') TourScope.newRun();
+      const fromWin = app.mode === 'stageClear' && app.lastRunWon;   // leaving a won run's result card
       Journey.flushPending();
       FinalDuel.cleanup();
       CityEvents.reset();
@@ -2396,6 +2403,8 @@
       } else if (isRandomTourLocked()) {
         const lockedC = ensureLockedRandomRegion();
         focusGlobeOnCity(lockedC, false, true);
+      } else if (fromWin && !staleRun()) {
+        focusGlobeOnCity(nextStopAfterWin(), false, true);   // what the card said comes next, bonus stages too
       } else if (isCityDone(app.activeCity) || SpecialStages.isSpecial(app.activeCity)) {
         focusGlobeOnCity(firstOpenCity(), false, true);
       }
@@ -2408,6 +2417,28 @@
     // 10. HIGH-SPEED WARP LINES + CINEMA REPLAY POST-FX + 2D CRASH STARBURSTS!
     // =========================================================================
     const _projVec = new THREE.Vector3();
+
+    // The monster's gauge over its head: the red chunk of a hit holds for 0.55 s, then drains to the
+    // yellow; the bar flashes white for 0.18 s. Stepped by time, so it looks the same at any frame rate.
+    function stepBossGauge(hpFrac, dt) {
+      if (app.bossCanvasGhost === undefined) app.bossCanvasGhost = hpFrac;
+      const seen = app._bossGhostSeen === undefined ? hpFrac : app._bossGhostSeen;
+      app._bossGhostHold = Math.max(0, (app._bossGhostHold || 0) - dt);
+      app._bossHitFlash = Math.max(0, (app._bossHitFlash || 0) - dt);
+      if (hpFrac < seen - 0.0005) { app._bossGhostHold = 0.55; app._bossHitFlash = 0.18; }
+      app._bossGhostSeen = hpFrac;
+      if (app._bossGhostHold <= 0) app.bossCanvasGhost += (hpFrac - app.bossCanvasGhost) * followK(4.2, dt);
+      if (hpFrac > app.bossCanvasGhost) app.bossCanvasGhost = hpFrac;
+    }
+
+    // Where the off-screen monster badge sits: on the left or right edge at mid-height, clear of the car,
+    // the road, the minimap above and the steering buttons below. Its pointer still turns all the way
+    // round. Straight behind it keeps the side it was on, so it does not jump from edge to edge.
+    function radarSpot(relYaw, w, h) {
+      const s = Math.sin(relYaw);   // > 0: the monster is to the left
+      if (!app._radarSide || Math.abs(s) > 0.2) app._radarSide = s > 0 ? -1 : 1;
+      return [w * 0.5 + app._radarSide * (w * 0.5 - 88), h * 0.5];
+    }
 
     function renderSpeedStreaksAndPopups(kmh, inWaterNow) {
       const c = document.getElementById('speedFXCanvas');
@@ -2479,7 +2510,7 @@
         ctx.restore();
       }
 
-      WaterSplashFX.drawLens(ctx, cw.width, cw.height, 1 / 60);
+      WaterSplashFX.drawLens(ctx, cw.width, cw.height, _lensDt);
       if (inWaterNow && app.mode === 'driving') {
         const wg = ctx.createLinearGradient(0, cw.height * 0.72, 0, cw.height);
         wg.addColorStop(0, 'rgba(6, 182, 212, 0)');
@@ -2666,13 +2697,7 @@
           // PROMINENT DIEGETIC MONSTER HP GAUGE FLOATING RIGHT ABOVE THE MONSTER!
           const tagY = Math.max(duelBoss ? 100 : 54, rawSy - rSize - 34);
           const hpFrac = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
-          // Red damage chunk holds for a moment, then drains down to the yellow.
-          if (app.bossCanvasGhost === undefined) app.bossCanvasGhost = hpFrac;
-          if (hpFrac < (app._bossGhostSeen === undefined ? hpFrac : app._bossGhostSeen) - 0.0005) app._bossGhostHold = 0.55;
-          app._bossGhostSeen = hpFrac;
-          app._bossGhostHold = Math.max(0, (app._bossGhostHold || 0) - 0.016);
-          if (app._bossGhostHold <= 0) app.bossCanvasGhost += (hpFrac - app.bossCanvasGhost) * 0.07;
-          if (hpFrac > app.bossCanvasGhost) app.bossCanvasGhost = hpFrac;
+          stepBossGauge(hpFrac, _lensDt);
 
           // Fighting-game style bar over the monster: slanted frame, yellow = HP left, red = damage just
           // taken (drains after a beat), a white flash on each hit. No panel, name or numbers.
@@ -2683,9 +2708,6 @@
             ctx.moveTo(x + sk - inset, by0 - inset); ctx.lineTo(x + w + sk + inset, by0 - inset);
             ctx.lineTo(x + w - sk + inset, by0 + barH + inset); ctx.lineTo(x - sk - inset, by0 + barH + inset); ctx.closePath();
           };
-          if (app._bossHpPrev === undefined || hpFrac > app._bossHpPrev) app._bossHpPrev = hpFrac;
-          if (hpFrac < app._bossHpPrev - 0.0005) { app._bossHitFlash = 0.18; app._bossHpPrev = hpFrac; }
-          app._bossHitFlash = Math.max(0, (app._bossHitFlash || 0) - 0.016);
           ctx.save();
           para(bx0, barW, 2.5); ctx.fillStyle = 'rgba(10,10,20,0.82)'; ctx.fill();
           para(bx0, barW, 0); ctx.clip();
@@ -2703,13 +2725,8 @@
           const targetYaw = Math.atan2(b.x - app.px, b.z - app.pz);
           const relYaw = Math.atan2(Math.sin(targetYaw - app.heading), Math.cos(targetYaw - app.heading));
           // relYaw > 0 means Boss is to the LEFT (since heading is clockwise/Three.js sin/cos convention: check relDeg in compass)
-          const screenDirX = -Math.sin(relYaw);
-          const screenDirY = -Math.cos(relYaw);
-          const ang2D = Math.atan2(screenDirY, screenDirX);
-          const padX = cw.width * 0.5 - 88;
-          const padY = cw.height * 0.5 - 92;
-          const ex = cw.width * 0.5 + Math.cos(ang2D) * padX;
-          const ey = Math.max(96, Math.min(cw.height - 96, cw.height * 0.5 + Math.sin(ang2D) * padY));
+          const ang2D = Math.atan2(-Math.cos(relYaw), -Math.sin(relYaw));
+          const [ex, ey] = radarSpot(relYaw, cw.width, cw.height);
 
           ctx.translate(ex, ey);
           // Pulsing Crimson-Gold Radar Badge

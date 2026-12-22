@@ -123,3 +123,67 @@ test('a hit shows one label at the monster: the word with the damage under it, r
   assert.equal(out.firstDmg, '-141!!', 'the damage rides in the same label as the word');
   assert.equal(out.secondDmg, '-7');
 });
+
+// The player drives on through WARNING and used to pass the monster, so the chase began with it
+// behind the car. Whatever happened before the cut, the countdown opens with it down the road.
+const cityBlocks = `
+  world.nodes=[]; world.edges=[];
+  const road=(a,b)=>{const p=world.nodes[a],q=world.nodes[b],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz);
+    world.edges.push({a,b,ax:p.x,az:p.z,dx,dz,len,lenSq:len*len,nx:dz/len,nz:-dx/len,halfW:8}); p.adj.push(world.edges.length-1); q.adj.push(world.edges.length-1);};
+  for(let j=0;j<7;j++)for(let i=0;i<7;i++)world.nodes.push({x:i*70-210,z:j*70-210,adj:[]});
+  for(let j=0;j<7;j++)for(let i=0;i<7;i++){if(i<6)road(j*7+i,j*7+i+1);if(j<6)road(j*7+i,j*7+i+7);}
+  BossNav.comp=null; app.activeCity=GLOBE_CITIES[0]; StageFlow.boss=world.boss=attackBoss;
+  var facing=()=>{const vx=world.boss.x-app.px,vz=world.boss.z-app.pz,d=Math.hypot(vx,vz);return {d,ahead:(vx*Math.sin(app.heading)+vz*Math.cos(app.heading))/d};};
+`;
+for (const [label, px, pz, heading, mount] of [['driving north',2,-150,0.1,'car'],['driving south',-3,150,Math.PI-0.1,'hippo'],['driving east',-150,3,Math.PI/2+0.1,'bike'],['at a corner',208,60,0,'dino']]) {
+  test('the countdown opens with the monster down the road: '+label, () => {
+    const d=attackResources();
+    d.run(cityBlocks);
+    d.run(`Object.assign(app,{px:${px},pz:${pz},heading:${heading},mountId:'${mount}'}); attackBoss.x=${px}-Math.sin(${heading})*60; attackBoss.z=${pz}-Math.cos(${heading})*60;`);
+    assert.ok(d.run('facing().ahead')<0,'the car had passed it');
+    d.run('StageFlow.beginCountdown()');
+    const f=d.run('facing()');
+    assert.ok(f.ahead>0.35 && f.d>50 && f.d<170, JSON.stringify(f));
+    assert.equal(d.run('attackBoss.mesh.position.x===attackBoss.x && attackBoss.mesh.position.z===attackBoss.z'),true);
+    // it stands on its road and drives away from the car
+    assert.ok(d.run('(()=>{const e=world.edges[attackBoss.edgeIdx];return Math.hypot(attackBoss.x-e.ax-e.dx*attackBoss.t,attackBoss.z-e.az-e.dz*attackBoss.t)})()')<1e-6);
+    assert.ok(d.run('Math.sin(attackBoss.yaw)*(attackBoss.x-app.px)+Math.cos(attackBoss.yaw)*(attackBoss.z-app.pz)')>-1e-6);
+  });
+}
+
+test('the mission card gives way to a countdown that still opens with the monster ahead', () => {
+  const d=attackResources();
+  d.run(cityBlocks);
+  d.run(`Object.assign(app,{px:0,pz:-200,heading:0}); ChaseBrief.arm(); StageFlow.beginCountdown(); app.pz=150; app.heading=Math.PI;`);
+  assert.equal(d.run('StageFlow.briefHold'),true);
+  d.run('ChaseBrief.go()');
+  assert.equal(d.run('StageFlow.briefHold'),false);
+  assert.ok(d.run('facing().ahead')>0.35);
+});
+
+test('the final duel and bonus stages keep their own monster positions', () => {
+  const d=attackResources();
+  d.run(cityBlocks);
+  for (const c of ['FINAL_CITY','BONUS_CITY']) {
+    d.run(`app.activeCity=${c}; attackBoss.x=11; attackBoss.z=12; StageFlow._monsterDownTheRoad()`);
+    assert.deepEqual([d.run('attackBoss.x'),d.run('attackBoss.z')],[11,12]);
+  }
+});
+
+test('the globe opens on the stop the result card announced', () => {
+  const lobby = extra => {
+    const d=setup();
+    d.run(`globeGroup=cityWorldGroup=playerRoot=skyMesh=new THREE.Group(); scene=new THREE.Scene();
+      app.picked=null; focusGlobeOnCity=c=>{app.picked=c.id;}; FinalDuel.cleanup=CityEvents.reset=silent;
+      syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=syncDriveBtn=silent;
+      SpecialStages.state.done={}; app.runTour=currentTourId(); ${extra}; savePbRecords(); app.want=nextStopAfterWin().id; returnToEarthGlobe();`);
+    return [d.app.picked,d.app.want];
+  };
+  const won=n=>`GLOBE_CITIES.slice(0,${n}).forEach(c=>{app.clearedRegions[c.id]=true;}); app.activeCity=GLOBE_CITIES[0]; app.mode='stageClear'; app.lastRunWon=true; app.lockedNextCityId=GLOBE_CITIES[9].id`;
+  let [picked,want]=lobby(won(1));
+  assert.equal(want,picked);
+  assert.equal(picked,setup().run('GLOBE_CITIES[9].id'),'the drawn city, not the first one on the list');
+  [picked,want]=lobby(won(3));   // a bonus stage is due
+  assert.equal(picked,want);
+  assert.match(picked,/bonus/);
+});

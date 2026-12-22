@@ -515,3 +515,32 @@ test('naturally completed city siren is retired without a second stop',()=>{
   d.run('StageFlow._siren(); var siren=phaseSources[0]; siren.onended?.(); StageFlow.abort(); TourScope.newRun()');
   assert.equal(d.run('siren.stops.length'),1);
 });
+
+for (const [mobile, top, low] of [[true,'medium','low'],[false,'high','low']]) {
+  test('automatic graphics come back after a slow spell: '+(mobile?'phone':'computer'), () => {
+    const d=setup();
+    d.run(`performance=globalThis.performance={now:()=>app.clock}; app.clock=1e6; Gate.foreground=()=>true;
+      RenderFX.isMobile=${mobile}; RenderFX.userTier='auto'; RenderFX.applyTier=t=>{RenderFX.tier=t;}; RenderFX.tier='${top}'; app.paused=false;
+      var feed=(mode,ms,sec)=>{app.mode=mode;for(let t=0;t<sec*1000;t+=ms){app.clock+=ms;RenderFX._adapt(ms);}};`);
+    const tier=()=>d.run('RenderFX.tier');
+    d.run("feed('driving',40,25)");
+    assert.equal(tier(),low);
+    d.run("feed('driving',16.7,60)");
+    assert.equal(tier(),low,'never in the middle of a drive');
+    d.run("feed('globe',16.7,1)");
+    assert.equal(tier(),'medium');
+    if (!mobile) { d.run("feed('driving',16.7,40); feed('globe',16.7,1)"); assert.equal(tier(),'high'); }
+    d.run("feed('driving',16.7,120); feed('globe',16.7,5)");
+    assert.equal(tier(),top,'never above the tier the device starts with');
+  });
+}
+test('a graphics step up that does not hold waits longer before the next try', () => {
+  const d=setup();
+  d.run(`performance=globalThis.performance={now:()=>app.clock}; app.clock=1e6; Gate.foreground=()=>true;
+    RenderFX.isMobile=true; RenderFX.userTier='auto'; RenderFX.applyTier=t=>{RenderFX.tier=t;if(t==='medium')app.ups=(app.ups||0)+1;}; RenderFX.tier='low'; app.paused=false;
+    // this phone is smooth on low and slow on medium
+    var play=min=>{for(let r=0;r<min;r++){app.mode='driving';for(let t=0;t<55000;){const ms=RenderFX.tier==='low'?16.7:33;t+=ms;app.clock+=ms;RenderFX._adapt(ms);}app.mode='globe';for(let i=0;i<300;i++){app.clock+=16.7;RenderFX._adapt(16.7);}}};
+    play(30);`);
+  assert.ok(d.app.ups>=2&&d.app.ups<=6,'tries '+d.app.ups+' in 30 rounds');
+  assert.equal(d.run("RenderFX.userTier='low'; RenderFX.tier='low'; app.ups=0; play(5); app.ups"),0,'a tier picked by hand stays');
+});

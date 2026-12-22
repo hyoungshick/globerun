@@ -692,7 +692,7 @@
     };
 
     const EndingTour = {
-      _generation: 0, _cancelClip: null, active: false, phase: 'off', t: 0, stops: [], i: 0, next: null, focus: null, clip: null, SHOT: 7,
+      _generation: 0, _cancelClip: null, _cue: null, active: false, phase: 'off', t: 0, stops: [], i: 0, next: null, focus: null, clip: null, SHOT: 7,
       // Each city opens once (its name on black), then a run down its streets; the player's own
       // takedown there, if one was recorded, follows on the same card without a second title.
       // Which cities to go back to, and why. Three or four, in the order they were won.
@@ -790,6 +790,7 @@
         this.focus = lm;
         // A joyride down the city's streets: the ride follows the road, the camera runs alongside.
         this.path = this._route(); this.s = 0; this.v = 14; this.hop = 0; this.hopT = 1.6; this.camP = null; this.t = 0;
+        this._cueClip(el);
         const wait = Math.max(0, 1900 - (performance.now() - t0));   // the name stays readable even when the build is quick
         TourScope.later(() => { if (valid()) { this.phase = 'shot'; el.classList.remove('dark'); el.classList.add('shot'); } }, wait, 'run');
       },
@@ -798,16 +799,40 @@
         return () => this.active && generation === this._generation && my === this.i
           && TourScope.valid(ticket) && CloudSave._localNewGame() <= ticket.id;
       },
+      // The clip is opened and decoded while the drive is on screen, so it is ready when the drive ends.
+      // Opened only then, a slow phone needed longer than the start limit and the player's own takedown
+      // was dropped without a word.
+      _cueClip(el) {
+        this._dropCue();
+        if (!this.clip) return;
+        try {
+          const v = this._video(el), url = URL.createObjectURL(this.clip.blob);
+          this._cue = { clip: this.clip, url, v };
+          v.preload = 'auto'; v.src = url; v.load();
+        } catch (e) { this._dropCue(); }
+      },
+      _dropCue() {
+        const q = this._cue; this._cue = null;
+        if (!q) return;
+        try { q.v.removeAttribute('src'); q.v.load(); } catch (e) {}
+        URL.revokeObjectURL(q.url);
+      },
+      _video(el) {
+        let v = el.querySelector('video');
+        if (!v) { v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); el.insertBefore(v, el.firstChild); }
+        return v;
+      },
+      CLIP_START_MS: 6000,   // the street keeps moving while a slow phone starts the video
       // Plays a recorded takedown over the end of the drive, under the same city tag: the video
       // fades in over the moving street. Resolves true when it played (and then moves on), false
       // when the video would not start, so the drive's own ending takes over.
       _playClip(clip, el, my, valid = this._validStop(my)) {
         return new Promise((resolve) => {
-          let v = el.querySelector('video');
-          if (!v) { v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); el.insertBefore(v, el.firstChild); }
+          const v = this._video(el), cue = this._cue && this._cue.clip === clip ? this._cue : null;
+          if (cue) this._cue = null; else this._dropCue();   // from here this playback owns the URL
           let url, started = false, over = false, cleaned = false;
           let fail, reveal, cap, advance;
-          try { url = URL.createObjectURL(clip.blob); } catch (e) { resolve(false); return; }
+          try { url = cue ? cue.url : URL.createObjectURL(clip.blob); } catch (e) { resolve(false); return; }
           const clean = () => {
             if (cleaned) return;
             cleaned = true;
@@ -828,7 +853,7 @@
             this.phase = 'out'; el.classList.add('dark'); el.classList.remove('shot');
             advance = TourScope.later(() => { clean(); if (valid()) this._go(); }, 800, 'run');
           };
-          fail = TourScope.later(() => { if (!started) cancel(); }, 3000, 'run');
+          fail = TourScope.later(() => { if (!started) cancel(); }, this.CLIP_START_MS, 'run');
           v.onplaying = () => {
             if (started || over) return;
             if (!valid()) { cancel(); return; }
@@ -842,7 +867,7 @@
           const failed = () => { if (over) return; if (!started) cancel(); else done(); };
           v.onerror = failed;
           try {
-            v.src = url;
+            if (!cue) v.src = url;
             const pr = v.play(); if (pr && pr.catch) pr.catch(failed);
           } catch (e) { failed(); }
         });
@@ -969,7 +994,7 @@
         return true;
       },
       _invalidate() {
-        this._generation++; this.clip = null;
+        this._generation++; this.clip = null; this._dropCue();
         if (this._cancelClip) this._cancelClip();
         if (this.active && this.phase === 'load') {
           const banner = document.getElementById('osmLoadingBanner'); if (banner) banner.classList.add('hidden');
