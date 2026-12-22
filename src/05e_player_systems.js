@@ -296,8 +296,8 @@
         icon: '👻', cd: 13, ko: '고스트 위브', en: 'Ghost Weave',
         descKo: '잠시 차량과 지뢰를 그대로 통과해요', descEn: 'Phase straight through traffic and mines for a moment',
         passiveKo: '공중 2단 점프, 좁은 골목 지름길 통과', passiveEn: 'Air double-jump, fits through alley shortcuts',
-        weakKo: '가벼워서 들이받는 힘이 약해요', weakEn: 'So light that its rams hit softly',
-        statKo: '속도 ★★★  체력 ★★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★★  Agility ★★★★★'
+        weakKo: '하트가 적어서 몇 번만 맞아도 쓰러져요', weakEn: 'Few hearts: a few hits and it is down',
+        statKo: '속도 ★★★  체력 ★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★  Agility ★★★★★'
       },
       hippo: {
         icon: '🛡️', cd: 15, ko: '불도저 돌진', en: 'Bulldozer',

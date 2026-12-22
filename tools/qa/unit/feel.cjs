@@ -13,7 +13,7 @@ test('each ride has one weakness of its own, and the pick screen says so', () =>
   assert.ok(gain('dino')<gain('car'),'the dino is soon out of breath');
   assert.deepEqual([gain('car'),gain('bike'),gain('hippo')],[20,20,20]);
   const M=d.run('MOUNTS');
-  for (const id of ['car','dino']) assert.ok(M.bike.ramMult<(M[id].ramMult||1),'the light bike rams softly');
+  for (const id of ['car','hippo','dino']) assert.ok(M.bike.maxHearts<=M[id].maxHearts-2,'the bike goes down after a few hits');
   for (const id of ['car','bike','dino']) assert.ok(M.hippo.accel<M[id].accel*0.9 && M.hippo.turnRate<M[id].turnRate*0.95,'the hippo is slow off the mark and turns wide');
   assert.ok(M.car.offroadMult<Math.min(M.bike.offroadMult,M.hippo.offroadMult,M.dino.offroadMult),'the car suffers most on the grass');
   const weak=d.run('Object.values(MOUNT_SKILLS).map(s=>[s.weakKo,s.weakEn])');

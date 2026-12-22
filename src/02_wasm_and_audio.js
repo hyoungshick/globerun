@@ -466,7 +466,7 @@
     // no off-road slowdown) won 80% and the car 40%, so the car's rams count 10% more and the
     // hippo's 15% less. See DEVELOPMENT.md, "Ride balance".
     // Each ride pays for what it does best with one weakness of its own (MOUNT_SKILLS.weakKo says it to
-    // the player): the car crawls on grass; the light bike rams softly (ramMult); the hippo
+    // the player): the car crawls on grass; the light bike goes down after a few hits (maxHearts); the hippo
     // is slow off the mark and turns wide (accel, turnRate); the dino is soon out of breath (gaugeMult).
     const MOUNTS = {
       car: {
@@ -480,7 +480,7 @@
       },
       bike: {
         id: 'bike', name: '로드 자전거', emoji: '🚲',
-        maxHearts: 3, massFactor: 1.00, ramMult: 0.86, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
+        maxHearts: 2, massFactor: 1.00, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
         maxKmh: 152, boostKmh: 196, superBoostKmh: 312, warpKmh: 336, isSmallMount: true,
         accel: 4.10, brake: 14.0, turnRate: 3.55,
         jumpVel: 12.6, jumpForwardBoost: 3.6,
