@@ -845,6 +845,12 @@ Applied after an audit against six game-development skills (save systems, perfor
 - **Shadows:** `ShadowCasters.trim` stops casters too small (under 0.35 m, about 2.5 shadow texels) or too flat on the ground to show. Draws a frame: Seoul 406 to 340, Paris 399 to 316, Rome 455 to 418, no visible change. Static batching and instancing were already in place; shaders used in play were already compiled at the chase start (no new programs during a test run with items, skills and hits).
 - **Save format:** `SaveStore` (in `05h_cloud_save.js`) stamps the save with a version (`globerun_save_v`), upgrades older saves in order, keeps the save the game opened with as a backup (`globerun_save_backup`) and puts back any value that no longer parses (same tour only), and never changes or writes over a save, local or cloud, made by a newer version of the game.
 
+## Offline copy: only changed files are downloaded (`sw.js`, 2026-12-23)
+
+`scripts/build.js` writes two lists into `sw.js`: `CORE` (fetched ahead, so the web version works offline) and `LATER` (music, maps, landmarks, traffic and monster bodies, kept when first loaded), each file with the first ten hex digits of its SHA-1. Files are cached under path and hash in one cache, `globerun-files-1`, that lives across versions. A new deploy fetches only files whose hash is not there yet, an update that was cut off goes on where it stopped, and the old version of a file goes once the new one has arrived. The page, `firebase-config.js` and the manifests stay network first. What arrives is stored under the hash of what it really is, so a proxy that still serves the old file cannot pass it off as the new one.
+
+Before, one cache per build was thrown away on every deploy: a simulated deploy that changed three voice clips fetched 604 files (23.7 MB); now it fetches those three and the list. A page-only change leaves `sw.js` as it was. Tests: `tools/qa/unit/offline.cjs`. The Android app does not use the service worker.
+
 ## Mobile fit (2026-12, game-ui skill)
 
 - `viewport-fit=cover`: the Android app draws into the camera cutout (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`), and without it every `env(safe-area-inset-*)` reads 0. The pause corner, the monster-intro and replay bars, the mount-pick arrows, the radio line, the training arrow and the garage panel now keep clear of the cutout too.
