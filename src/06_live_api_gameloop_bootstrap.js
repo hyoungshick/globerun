@@ -235,12 +235,12 @@
       // A local reset must advance even when the clock moved backwards. When
       // adopting a cloud reset use its exact ID without publishing a transient one.
       const now = remoteTourId ?? Math.max(Date.now(), Number(currentTourId()) + 1, CloudSave._localNewGame() + 1);
-      try {
-        localStorage.setItem('globerun_newgame_at', String(now));
-        SaveStore.newTourKeys().forEach((k) => localStorage.removeItem(k));
-        const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
-        localStorage.setItem('globerun_clears', String(n));
-      } catch (e) {}
+      if (SaveStore.beginTour(now)) {
+        try {
+          const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
+          localStorage.setItem('globerun_clears', String(n));
+        } catch (e) {}
+      }
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
       Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };

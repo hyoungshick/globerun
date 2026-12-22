@@ -511,6 +511,57 @@
       // The keys New Game removes.
       newTourKeys() { return Object.keys(this.SCHEMA).filter((k) => this.SCHEMA[k].newTour === 'remove'); },
 
+      // Commit the new ID only after every tour-scoped cache entry has been
+      // reset. A failed storage operation must not label old progress as new.
+      // Keep the original local tour recoverable on a failed reset; the live
+      // new tour can still run with _onTour() isolating that older cache.
+      beginTour(id) {
+        if (!Gate.write()) return false;
+        const changed = [];
+        let io;
+        try {
+          io = this._io();
+          const previousStamp = io.get(this.TOUR);
+          const remove = new Set(this.newTourKeys());
+          const entries = Object.entries(this.SCHEMA)
+            .filter(([, d]) => d.scope === 'tour')
+            .map(([key, d]) => [key, d, io.get(key)]);
+          const replace = (key, old, next) => {
+            if ((old ?? null) === next) return;
+            if (next === null) io.remove(key); else io.set(key, next);
+            changed.push([key, old]);
+            // TabLock can refuse a write without throwing.
+            if ((io.get(key) ?? null) !== next) throw new Error('tour reset write failed');
+          };
+          for (const [key, d, old] of entries) {
+            let next = null;
+            if (!remove.has(key)) {
+              if (d.carry) {
+                let value = null;
+                try { value = JSON.parse(old); } catch (e) {}
+                next = JSON.stringify(this.acrossTours(key, value) || {});
+              } else next = d.shape === 'array' ? '[]' : '{}';
+            }
+            replace(key, old, next);
+          }
+          replace(this.TOUR, previousStamp, String(id));
+          return true;
+        } catch (e) {
+          // Web Storage changes are individually atomic, not a multi-key
+          // transaction. Roll back completed writes using the same ownership
+          // gate, never touching a tab that has since taken the save.
+          for (const [key, old] of changed.reverse()) {
+            try {
+              if (old == null) io.remove(key); else io.set(key, old);
+              // Never restore old tour values under a stamp we could not
+              // restore (for example, if storage failed after committing it).
+              if (key === this.TOUR && (io.get(key) ?? null) !== (old ?? null)) break;
+            } catch (e) { if (key === this.TOUR) break; }
+          }
+          return false;
+        }
+      },
+
       _io() {
         const ls = localStorage;
         return { get: (k) => ls.getItem(k), set: (k, v) => ls.setItem(k, v), remove: (k) => ls.removeItem(k) };
