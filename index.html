@@ -9380,6 +9380,15 @@
       camFovKick: 0,
       vx: 0, vy: 0, vz: 0,
       prevSpeed: 0,
+      // The heading points along the nose, not the direction of travel when
+      // reversing. Attacks that lead the ride use this projection, while
+      // preserving their own lead distance, side spread and stationary aim.
+      travelSign() { return app.speed < 0 ? -1 : 1; },
+      travelLead(distance, side = 0) {
+        const h = app.heading, along = distance * this.travelSign();
+        return { x: app.px + Math.sin(h) * along + Math.cos(h) * side,
+          z: app.pz + Math.cos(h) * along - Math.sin(h) * side };
+      },
       grounded: true,
       airJumpsLeft: 0,
       barrelRollAngle: 0,
@@ -16204,7 +16213,7 @@
       knock(p, dx, dz, x, z) {
         const K = this.KNOCK;
         // Fall in the travel direction, not the nose direction when reversing.
-        const len = Math.hypot(dx, dz), sign = app.speed < 0 ? -1 : 1;
+        const len = Math.hypot(dx, dz), sign = PhysicsArena.travelSign();
         let fx = len ? dx / len : Math.sin(app.heading) * sign, fz = len ? dz / len : Math.cos(app.heading) * sign;
         const ox = p.x - x, oz = p.z - z, ol = Math.hypot(ox, oz) || 1;
         fx = fx * 0.7 + ox / ol * 0.3; fz = fz * 0.7 + oz / ol * 0.3;
@@ -16226,7 +16235,7 @@
         if (ap.dodge || PhysicsArena.halted() || app.mode !== 'driving') return;
         const T = this.T, spd = Math.abs(app.speed || 0);
         if (spd < T.minSpeed) return;
-        const sign = app.speed < 0 ? -1 : 1;
+        const sign = PhysicsArena.travelSign();
         const hx = Math.sin(app.heading) * sign, hz = Math.cos(app.heading) * sign, rx = x - app.px, rz = z - app.pz;
         const ahead = rx * hx + rz * hz, side = rx * hz - rz * hx;
         if (ahead < -1 || ahead > T.see + spd * 0.12 || Math.abs(side) > T.lane) return;
@@ -20527,12 +20536,12 @@
     // -------------------------------------------------------------------------
     const SaveStore = {
       VERSION: 1, KEY: 'globerun_save_v', BACKUP: 'globerun_save_backup', TOUR: 'globerun_newgame_at',
-      MAX_BACKUP: 1500000,
+      RESET: 'globerun_tour_reset_v1', MAX_BACKUP: 1500000,
       // n: (store) => void — upgrades a save from version n - 1 to n. store has get, set and remove.
       MIGRATIONS: {},
       // n: (doc) => doc — the same for a cloud copy.
       CLOUD_MIGRATIONS: {},
-      readOnly: false, stored: null, repaired: [], _told: false,
+      readOnly: false, stored: null, repaired: [], _told: false, _resetPending: false,
 
       // Every key the game stores, declared once. Nothing else in the game names a storage key that
       // is not here (a guard test checks it).
@@ -20578,6 +20587,7 @@
         // SaveStore's and TabLock's own records
         globerun_save_v:           { scope: 'device', kind: 'text' },
         globerun_save_backup:      { scope: 'device', kind: 'text' },
+        globerun_tour_reset_v1:    { scope: 'device', kind: 'text' },
         globerun_tab_owner:        { scope: 'device', kind: 'text' }
       },
       _joins: {},
@@ -20635,53 +20645,75 @@
       // The keys New Game removes.
       newTourKeys() { return Object.keys(this.SCHEMA).filter((k) => this.SCHEMA[k].newTour === 'remove'); },
 
-      // Commit the new ID only after every tour-scoped cache entry has been
-      // reset. A failed storage operation must not label old progress as new.
-      // Keep the original local tour recoverable on a failed reset; the live
-      // new tour can still run with _onTour() isolating that older cache.
-      beginTour(id) {
+      // A tour change is a multi-key operation. Its small write-ahead record
+      // holds the *previous* cache until the new ID is the commit point.
+      // Recovery and the exception path share the same rollback mechanism.
+      _tourEntries() { return Object.entries(this.SCHEMA).filter(([, d]) => d.scope === 'tour'); },
+      _replace(io, key, next) {
+        if ((io.get(key) ?? null) === next) return;
+        if (next === null) io.remove(key); else io.set(key, next);
+        if ((io.get(key) ?? null) !== next) throw new Error('tour reset write failed');
+      },
+      _recoverTourReset(io) {
+        try {
+          const raw = io.get(this.RESET);
+          if (raw == null) return true;
+          let journal;
+          try { journal = JSON.parse(raw); } catch (e) {}
+          const keys = this._tourEntries().map(([k]) => k);
+          const stamp = v => v === null || (typeof v === 'string' && /^\d+$/.test(v) && Number.isSafeInteger(Number(v)));
+          const valid = journal?.v === 1 && (journal.from === null || typeof journal.from === 'string')
+            && stamp(journal.to) && journal.to !== null && journal.to !== journal.from
+            && (!stamp(journal.from) || Number(journal.to) > Number(journal.from))
+            && journal.old && Object.keys(journal.old).length === keys.length
+            && keys.every(k => Object.prototype.hasOwnProperty.call(journal.old, k)
+              && (journal.old[k] === null || typeof journal.old[k] === 'string'));
+          // Only the uncommitted original tour may restore the saved values.
+          // A committed (or subsequently replaced) tour never imports them.
+          if (valid && (io.get(this.TOUR) ?? null) === journal.from) {
+            for (const k of keys) this._replace(io, k, journal.old[k]);
+          }
+          this._replace(io, this.RESET, null);
+          return true;
+        } catch (e) { return false; }
+      },
+      beginTour(id, initial = {}) {
         if (!Gate.write()) return false;
-        const changed = [];
         let io;
         try {
           io = this._io();
-          const previousStamp = io.get(this.TOUR);
-          const remove = new Set(this.newTourKeys());
-          const entries = Object.entries(this.SCHEMA)
-            .filter(([, d]) => d.scope === 'tour')
-            .map(([key, d]) => [key, d, io.get(key)]);
-          const replace = (key, old, next) => {
-            if ((old ?? null) === next) return;
-            if (next === null) io.remove(key); else io.set(key, next);
-            changed.push([key, old]);
-            // TabLock can refuse a write without throwing.
-            if ((io.get(key) ?? null) !== next) throw new Error('tour reset write failed');
-          };
-          for (const [key, d, old] of entries) {
+          if (!this._recoverTourReset(io)) { this._resetPending = this.readOnly = true; return false; }
+          const from = io.get(this.TOUR) ?? null, to = String(id);
+          if (!Number.isSafeInteger(Number(to)) || Number(to) <= 0 || from === to) return false;
+          const remove = new Set(this.newTourKeys()), entries = this._tourEntries();
+          const old = Object.fromEntries(entries.map(([key]) => [key, io.get(key) ?? null]));
+          const journal = JSON.stringify({ v: 1, from, to, old });
+          // If there is no room for the rollback record, do not delete progress.
+          if (journal.length > this.MAX_BACKUP) return false;
+          this._replace(io, this.RESET, journal);
+          for (const [key, d] of entries) {
             let next = null;
             if (!remove.has(key)) {
               if (d.carry) {
                 let value = null;
-                try { value = JSON.parse(old); } catch (e) {}
-                next = JSON.stringify(this.acrossTours(key, value) || {});
+                try { value = JSON.parse(old[key]); } catch (e) {}
+                const kept = this.join(key, this.acrossTours(key, value), this.acrossTours(key, initial[key]));
+                next = JSON.stringify(this.acrossTours(key, kept) || {});
               } else next = d.shape === 'array' ? '[]' : '{}';
             }
-            replace(key, old, next);
+            this._replace(io, key, next);
+            // New Tour+ intentionally starts with its paid parts and stars.
+            // Persist them before the stamp, not after the old ledger is gone.
+            if (!d.carry && Object.prototype.hasOwnProperty.call(initial, key))
+              this._replace(io, key, JSON.stringify(this.join(key, initial[key])));
           }
-          replace(this.TOUR, previousStamp, String(id));
+          this._replace(io, this.TOUR, to);
+          // A cleanup failure cannot uncommit a fully written new tour.
+          try { this._replace(io, this.RESET, null); } catch (e) {}
           return true;
         } catch (e) {
-          // Web Storage changes are individually atomic, not a multi-key
-          // transaction. Roll back completed writes using the same ownership
-          // gate, never touching a tab that has since taken the save.
-          for (const [key, old] of changed.reverse()) {
-            try {
-              if (old == null) io.remove(key); else io.set(key, old);
-              // Never restore old tour values under a stamp we could not
-              // restore (for example, if storage failed after committing it).
-              if (key === this.TOUR && (io.get(key) ?? null) !== (old ?? null)) break;
-            } catch (e) { if (key === this.TOUR) break; }
-          }
+          // If storage remains unavailable, leave the rollback record for boot.
+          if (io && !this._recoverTourReset(io)) this._resetPending = this.readOnly = true;
           return false;
         }
       },
@@ -20692,7 +20724,7 @@
       },
       // Game data: every globerun_ key except the tab claim, the backup and the version stamp.
       _keys() {
-        const out = [], skip = [TabLock.KEY, this.BACKUP, this.KEY];
+        const out = [], skip = [TabLock.KEY, this.BACKUP, this.RESET, this.KEY];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
           if (k && k.startsWith('globerun_') && !skip.includes(k)) out.push(k);
@@ -20745,13 +20777,19 @@
       },
 
       open() {
-        this.readOnly = false; this.repaired = [];
+        this.readOnly = false; this._resetPending = false; this.repaired = [];
         try {
-          const io = this._io(), keys = this._keys();
+          const io = this._io();
           const raw = parseInt(io.get(this.KEY), 10);
-          this.stored = Number.isFinite(raw) && raw > 0 ? raw : (keys.length ? 1 : this.VERSION);
+          this.stored = Number.isFinite(raw) && raw > 0 ? raw : (this._keys().length ? 1 : this.VERSION);
           if (this.stored > this.VERSION) { this.readOnly = true; return this; }
           if (!TabLock.canWrite()) return this;   // a page being preloaded only reads
+          // Claim before recovering an interrupted transaction: any older
+          // live tab must stop writing before we restore its previous cache.
+          if (io.get(this.RESET) != null && typeof window !== 'undefined' && window.addEventListener) TabLock.start();
+          if (!TabLock.canWrite()) return this;
+          if (!this._recoverTourReset(io)) { this._resetPending = this.readOnly = true; return this; }
+          const keys = this._keys();
           const b = this._backup(), sameTour = !!b && b.data[this.TOUR] === (io.get(this.TOUR) ?? undefined);
           keys.forEach((k) => {
             const previous = b && b.data[k];
@@ -20791,8 +20829,10 @@
         if (!this.readOnly || this._told) return;
         this._told = true;
         try {
-          CloudSave._toast(app.lang === 'en' ? 'This save is from a newer version of the game. Update to keep saving.'
-            : '더 새로운 버전에서 만든 저장이에요. 계속 저장하려면 게임을 업데이트하세요.');
+          CloudSave._toast(this._resetPending
+            ? (app.lang === 'en' ? 'Save recovery could not finish. Reload when storage is available.' : '저장 복구를 완료하지 못했어요. 저장 공간을 확인하고 다시 실행하세요.')
+            : (app.lang === 'en' ? 'This save is from a newer version of the game. Update to keep saving.'
+              : '더 새로운 버전에서 만든 저장이에요. 계속 저장하려면 게임을 업데이트하세요.'));
         } catch (e) {}
       }
     };
@@ -21979,7 +22019,7 @@
       // Where you will be in `t` seconds if you hold your speed and heading: the leap lands on you.
       _landingSpot(t) {
         const v = Math.max(10, Math.abs(app.speed));
-        return { x: app.px + Math.sin(app.heading) * v * t, z: app.pz + Math.cos(app.heading) * v * t };
+        return PhysicsArena.travelLead(v * t);
       },
       _startLeap() {
         const P = this.P.leap, b = this.b;
@@ -22093,8 +22133,9 @@
         if (C.yaw == null) {
           // It locks onto where you will be and rushes straight there: step aside (a lane, a turn)
           // or dash ahead.
-          const b = this.b, lead = 0.45, v = Math.max(0, app.speed);
-          C.yaw = Math.atan2(app.px + Math.sin(app.heading) * v * lead - b.x, app.pz + Math.cos(app.heading) * v * lead - b.z);
+          const b = this.b, lead = 0.45, v = Math.abs(app.speed);
+          const aim = PhysicsArena.travelLead(v * lead);
+          C.yaw = Math.atan2(aim.x - b.x, aim.z - b.z);
         }
         if (C.t > P.warn + P.dur) { this.charge = null; this.chargeCd = (P.every[0] + Math.random() * (P.every[1] - P.every[0])) / (this.press || 1); return 0; }
         if (Math.random() < 0.5) FXPool.spawnDriftPuff(this.b.x - Math.sin(this.b.yaw) * 4, 0.3, this.b.z - Math.cos(this.b.yaw) * 4, 0xe0f2fe);
@@ -27441,10 +27482,11 @@
       },
       // Along where the racer will be.
       _castPath(count) {
-        const v = Math.max(10, Math.abs(app.speed)), h = app.heading;
+        const v = Math.max(10, Math.abs(app.speed));
         for (let i = 0; i < count; i++) {
           const t = 0.85 + i * 0.5, side = (Math.random() - 0.5) * 7;
-          this._zone(app.px + Math.sin(h) * v * t + Math.cos(h) * side, app.pz + Math.cos(h) * v * t - Math.sin(h) * side, 4.4, 1.0 + i * 0.2, false);
+          const aim = PhysicsArena.travelLead(v * t, side);
+          this._zone(aim.x, aim.z, 4.4, 1.0 + i * 0.2, false);
         }
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.3, rate: 0.7 });
       },
@@ -27455,7 +27497,7 @@
           let x, z;
           if (i === 0) { x = app.px; z = app.pz; }
           else if (i < 5) { const a = h + (i / 4) * Math.PI * 2 + 0.6, r = 13 + Math.random() * 6; x = app.px + Math.sin(a) * r; z = app.pz + Math.cos(a) * r; }
-          else { const t = 0.7 + (i - 4) * 0.45, side = (Math.random() - 0.5) * 16; x = app.px + Math.sin(h) * v * t + Math.cos(h) * side; z = app.pz + Math.cos(h) * v * t - Math.sin(h) * side; }
+          else { const t = 0.7 + (i - 4) * 0.45, side = (Math.random() - 0.5) * 16; ({ x, z } = PhysicsArena.travelLead(v * t, side)); }
           this._zone(x, z, 5.2, 1.15 + i * 0.16, true);
         }
       },
@@ -27829,8 +27871,8 @@
       _leapAimAt(k) {
         const L = this.leap, P = this.LEAP;
         const tLeft = (this.state === 'leapAim' ? Math.max(0, this.st) : 0) + P.air * (1 - (L.k || 0));
-        const v = Math.max(0, app.speed);
-        let tx = app.px + Math.sin(app.heading) * v * tLeft, tz = app.pz + Math.cos(app.heading) * v * tLeft;
+        const v = Math.abs(app.speed);
+        let { x: tx, z: tz } = PhysicsArena.travelLead(v * tLeft);
         const r = Math.hypot(tx - this.cx, tz - this.cz), lim = this.R - 14;
         if (r > lim) { tx = this.cx + (tx - this.cx) / r * lim; tz = this.cz + (tz - this.cz) / r * lim; }
         L.x1 += (tx - L.x1) * k; L.z1 += (tz - L.z1) * k;
@@ -28348,12 +28390,11 @@
         const L = b.life, st = this.style(b) || {}, p2 = !!L.phase2, en = this._en();
         if (mv === 'barrage' || mv === 'throw') {
           const n = Math.round((st.n || 4) * (p2 ? 1.5 : 1));
-          const fx = Math.sin(app.heading), fz = Math.cos(app.heading), rx = Math.cos(app.heading), rz = -Math.sin(app.heading);
           const lead = Math.max(6, Math.min(26, Math.abs(app.speed || 0) * 1.1));
           const volley = { hit: false };   // one volley costs at most one hit
           for (let i = 0; i < n; i++) {
             const a = lead + (i % 3) * 5 + Math.random() * 4, lat = (Math.random() * 2 - 1) * 6;
-            const x = app.px + fx * a + rx * lat, z = app.pz + fz * a + rz * lat;
+            const { x, z } = PhysicsArena.travelLead(a, lat);
             const r = st.r || 3.2;
             const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.82, r, 32).rotateX(-Math.PI / 2),
               new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide, fog: false }));
@@ -28787,8 +28828,8 @@
         st.next -= dt;
         if (st.next <= 0 && st.t < this.DUR - 1.5) {
           st.next = 0.75;
-          const v = Math.max(10, Math.abs(app.speed)), h = app.heading, t = 0.9 + Math.random() * 0.7, side = (Math.random() - 0.5) * 10;
-          const x = app.px + Math.sin(h) * v * t + Math.cos(h) * side, z = app.pz + Math.cos(h) * v * t - Math.sin(h) * side;
+          const v = Math.max(10, Math.abs(app.speed)), t = 0.9 + Math.random() * 0.7, side = (Math.random() - 0.5) * 10;
+          const { x, z } = PhysicsArena.travelLead(v * t, side);
           const col = def.rainbow ? [0xf43f5e, 0xfacc15, 0x22d3ee, 0xa855f7][(Math.random() * 4) | 0] : def.color;
           const ring = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.6, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
           ring.position.set(x, 0.12, z); cityWorldGroup.add(ring);
@@ -30861,19 +30902,19 @@
       try { release(all); } catch (e) { if (!(e instanceof ReferenceError && String(e.message).includes(name))) console.warn('[RunLifecycle] ' + name, e); }
     }));
 
-    function resetProgressForNewGame(remoteTourId) {
+    function resetProgressForNewGame(remoteTourId, initial = {}) {
       // A local reset must advance even when the clock moved backwards. When
       // adopting a cloud reset use its exact ID without publishing a transient one.
       const now = remoteTourId ?? Math.max(Date.now(), Number(currentTourId()) + 1, CloudSave._localNewGame() + 1);
-      if (SaveStore.beginTour(now)) {
+      if (SaveStore.beginTour(now, { ...initial, [GameMode.KEY]: GameMode.snapshot() })) {
         try {
           const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
           localStorage.setItem('globerun_clears', String(n));
         } catch (e) {}
       }
-      app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
+      app.clearedRegions = {}; app.cityStars = initial[ProgressMaps.KEYS.stars] || {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
-      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
+      Parts.state = initial[Parts.KEY] || { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       CloudSave.newGameAt = now;
       // START can still be waiting for a choice or the opening cinematic before a run exists.
       GameMode.dismissPicker();
@@ -30938,9 +30979,8 @@
       const keep = Parts.snapshot();
       mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
       const carry = Parts.earned();
-      resetProgressForNewGame();
-      Parts.state = keep; Parts.save(); Parts.applyMount();
-      app.cityStars = {}; app.cityStars[CARRY_KEY] = carry;
+      resetProgressForNewGame(undefined, { [Parts.KEY]: keep, [ProgressMaps.KEYS.stars]: { [CARRY_KEY]: carry } });
+      Parts.save(); Parts.applyMount();
       try { localStorage.setItem('globerun_tourplus', String((parseInt(localStorage.getItem('globerun_tourplus') || '0', 10) || 0) + 1)); } catch (e) {}
       savePbRecords();
     }
