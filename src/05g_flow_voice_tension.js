@@ -1198,7 +1198,7 @@
         root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
-        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '') + this._partsLine(id, en);
+        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small><span class="mp-weak">⚠️ ${en ? sk.weakEn : sk.weakKo}</span>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '') + this._partsLine(id, en);
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
       },
 

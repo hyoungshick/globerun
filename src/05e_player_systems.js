@@ -289,24 +289,28 @@
         icon: '🔥', cd: 12, ko: '니트로 견인', en: 'Nitro Tow',
         descKo: '앞쪽 몬스터를 붙잡아 끌어당겨요. 그때 들이받으면 더 아파요', descEn: 'Hooks the monster ahead and holds it back. Ram it while it is hooked',
         passiveKo: '가장 빠르고, 드리프트로 게이지가 잘 차요', passiveEn: 'The fastest ride; drifting fills the gauge',
+        weakKo: '풀밭에 들어가면 크게 느려져요', weakEn: 'Slows right down on the grass',
         statKo: '속도 ★★★★★  체력 ★★★  회피 ★★★', statEn: 'Speed ★★★★★  Armor ★★★  Agility ★★★'
       },
       bike: {
         icon: '👻', cd: 13, ko: '고스트 위브', en: 'Ghost Weave',
         descKo: '잠시 차량과 지뢰를 그대로 통과해요', descEn: 'Phase straight through traffic and mines for a moment',
         passiveKo: '공중 2단 점프, 좁은 골목 지름길 통과', passiveEn: 'Air double-jump, fits through alley shortcuts',
-        statKo: '속도 ★★★  체력 ★★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★★  Agility ★★★★★'
+        weakKo: '하트가 적어서 몇 번만 맞아도 쓰러져요', weakEn: 'Few hearts: a few hits and it is down',
+        statKo: '속도 ★★★  체력 ★  회피 ★★★★★', statEn: 'Speed ★★★  Armor ★  Agility ★★★★★'
       },
       hippo: {
         icon: '🛡️', cd: 15, ko: '불도저 돌진', en: 'Bulldozer',
         descKo: '무엇에도 멈추지 않고 돌진해 몬스터를 벽으로 밀어붙여요', descEn: 'An unstoppable charge that shoves the monster into walls',
         passiveKo: '가장 튼튼하고, 물에서 가장 빨라요', passiveEn: 'The toughest ride, and the fastest in water',
+        weakKo: '무거워서 출발이 느리고 크게 돌아요', weakEn: 'So heavy that it starts slowly and turns wide',
         statKo: '속도 ★★  체력 ★★★★★  회피 ★★', statEn: 'Speed ★★  Armor ★★★★★  Agility ★★'
       },
       dino: {
         icon: '🦖', cd: 16, ko: '공룡 포효', en: 'Dino Roar',
         descKo: '포효로 앞 차량을 날려 버리고 근처 몬스터를 기절시켜요', descEn: 'A roar that blasts traffic aside and stuns a nearby monster',
         passiveKo: '가장 높이 뛰고, 풀밭에서도 느려지지 않아요', passiveEn: 'Jumps highest and keeps its pace on the grass',
+        weakKo: '금방 숨이 차서 게이지가 천천히 차요', weakEn: 'Soon out of breath: its gauge fills slowly',
         statKo: '속도 ★★★  체력 ★★★★  회피 ★★★', statEn: 'Speed ★★★  Armor ★★★★  Agility ★★★'
       }
     };
@@ -361,12 +365,14 @@
           FXPool.addFloatingText(app.lang === 'en' ? '🔥 NITRO REFUND!' : '🔥 니트로 재충전!', '#fb923c');
         }
       },
+      // How fast this ride's gauge fills by itself and from the chase (pickups and pads give their full share).
+      gaugeMult() { return (MOUNTS[app.mountId] && MOUNTS[app.mountId].gaugeMult) || 1; },
       // ---- One gauge for everything: chase actions fill it, dodges and dashes spend it ----
       gain(n, x, z) {
         if (app.mode !== 'driving' || n <= 0) return;
         if (app.superDashTimer > 0) return;  // the super dash drains it
         const before = app.boostGauge || 0;
-        app.boostGauge = Math.min(100, before + n);
+        app.boostGauge = Math.min(100, before + n * this.gaugeMult());
         const el = document.getElementById('mJumpBtn');
         // A pulse for a real gain; the slow trickle near the monster pulses at most twice a second.
         const now = performance.now();

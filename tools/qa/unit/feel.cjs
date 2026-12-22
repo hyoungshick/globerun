@@ -6,6 +6,21 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { fs, path, vm, root, html, script, game, section, element, setup, collisionFrame, voiceFixture, voiceSettled, voiceBoundary, clipFixture, clipsSettled, clipCity, radioFixture, pendingRadio, pacePatterns, paceRun, resultGarage, openingLobby, newPlayerLobby, coachRide, briefCountdown, bindLocalTourStorage, garageLobby, grandPrixIntro, endingFlowFixture, cityRequestFixture, requestSettled, stageClockFixture, terminalFrame, entryFixture, lockedTabs, ownershipCloud, ownershipClips, runClock, transientHudFixture, hudCases, rouletteFixture, legacyVoiceFixture, trainingFixture, wallFrame, attackResources, duelResources, partsResourceHarness, vaultFixture, facadeFixture, previewFault, passportPreviewFixture, escapeFixture, leapTo, radioCueFixture, cityAttackBoundary, phaseAudioFixture, endingMicrotasks, pendingClipEnding } = require('../lib/game_fixture.cjs');
 
+test('each ride has one weakness of its own, and the pick screen says so', () => {
+  const d=setup();
+  d.run("app.phase='chase'; app.mode='driving'; app.superDashTimer=0");
+  const gain=id=>d.run(`Object.assign(app,{mountId:'${id}',boostGauge:0}); MountSkills.gain(20); app.boostGauge`);
+  assert.ok(gain('dino')<gain('car'),'the dino is soon out of breath');
+  assert.deepEqual([gain('car'),gain('bike'),gain('hippo')],[20,20,20]);
+  const M=d.run('MOUNTS');
+  for (const id of ['car','hippo','dino']) assert.ok(M.bike.maxHearts<=M[id].maxHearts-2,'the bike goes down after a few hits');
+  for (const id of ['car','bike','dino']) assert.ok(M.hippo.accel<M[id].accel*0.9 && M.hippo.turnRate<M[id].turnRate*0.95,'the hippo is slow off the mark and turns wide');
+  assert.ok(M.car.offroadMult<Math.min(M.bike.offroadMult,M.hippo.offroadMult,M.dino.offroadMult),'the car suffers most on the grass');
+  const weak=d.run('Object.values(MOUNT_SKILLS).map(s=>[s.weakKo,s.weakEn])');
+  assert.equal(new Set(weak.map(String)).size,4);
+  assert.match(d.run('MountPick._sync.toString()'),/weakKo/);
+});
+
 test('opening freeze skip cannot launch a city while backgrounded',()=>{
   const d=setup();
   d.run(`Chapter._build=silent;Chapter.shell={};Chapter.cover=0;FreezeCine._flakes=FreezeCine._sound=silent;app.continues=0;FreezeCine.play(()=>app.continues++);document.hidden=true`);

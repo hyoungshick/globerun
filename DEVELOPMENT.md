@@ -520,6 +520,18 @@ Measured with `sim.py` on the casual bot, Normal, step 6, parts level 1, two cha
 - One chase is noisy (a rerun of Shanghai went from 1/8 to 5/6), so judge a ride on 30 chases or more and a single city on far more than 8.
 - Other checks from the same pass (run before the `ramMult` change), 5 chases a cell: casual Normal without parts 18/20, 9/20, 5/20 at steps 0, 6, 12; with parts (level 1 at step 6, level 2 at step 12) 13/20 and 10/20; novice on Easy 9/10 at step 0 and 3/10 at step 6; expert on Hard at step 12 with full parts 4/10. The bot does not jump over attacks, so people do better than these numbers.
 
+### One weakness each (2026-12-23)
+The other three rides beat the car, the ride everyone starts with, so each now pays for its strength with one weakness that fits it. The pick screen and the lobby card name it (`MOUNT_SKILLS.weakKo`, `weakEn`).
+
+| Ride | Weakness | Value | Step 6 before | Step 6 after | Step 12 after |
+| --- | --- | --- | --- | --- | --- |
+| Car | crawls on grass (as before) | `offroadMult` 0.72 | 26/45 | unchanged | 22/45 |
+| Bike | few hearts | `maxHearts` 3 to 2 | 29/45 | 20/45 | 27/45 |
+| Hippo | heavy: slow off the mark, turns wide | `accel` 3.85 to 3.10, `turnRate` 2.82 to 2.55 | 32/45 | 25/45 | 24/45 |
+| Dino | soon out of breath: its gauge fills slowly | `gaugeMult` 0.55 | 36/45 | 24/45 | 30/45 |
+
+Casual bot, Normal, three chases in each of the 15 cities, parts level 1 at step 6 and 2 at step 12. Both steps after: car 53%, bike 52%, hippo 54%, dino 60%. The bike at step 0 without parts: 41/45. The final duel is a separate matter: the bike wins 1 of 20 there with two hearts and with three (car 4 of 10). `gaugeMult` applies to the slow trickle and to what the chase earns (`MountSkills.gain`), not to pickups. Tried for the bike and dropped: reeling longer from hits (31/45, no change), softer rams at 0.86 (29/45, no change), and two hearts with softer rams (20/45 and 23/45, more than needed).
+
 ## Campaign: story radio, chapters, journey recap (`05zc_campaign.js`, `05r_tour_story.js`)
 - **Story radio.** `TourStory` keeps the lines that have not been shown in a saved queue (`globerun_tourstory_v1`). A line plays on the globe or, when the game flies straight on, over the flight (`StageTransit.begin` calls `TourStory.onFlight()`, drops the stock flight line and holds the flight for at least 5.2 s). It used to play on the globe only, with one slot, so automatic flights lost the Titan's lines at 5, 9 and 14.
 - **Saved when it ends.** A bonus stage is marked done in `BonusRunner.finish` (was on entry); a story scene is marked seen in `Story.end` (was at the start); the bonus result card follows the auto-flight option.

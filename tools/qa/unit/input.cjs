@@ -709,12 +709,15 @@ test('the escape leap lands where you were going: under the circle it hits, out 
 });
 
 test('an escape hit costs a share of the ride\'s own hearts and does not end the run', () => {
-  for (const [mount, hearts, n] of [['car', 4, 4], ['hippo', 5, 4], ['bike', 3, 3]]) {
+  for (const [mount, hearts, n] of [['car', 4, 4], ['hippo', 5, 4], ['bike', 2, 3]]) {
     const d = escapeFixture(mount);
     const out = d.run(`(() => { BonusEscape._hit(1, 'body'); return { hearts: app.hearts, mode: app.mode, hits: BonusRunner.hits }; })()`);
-    assert.equal(out.hearts, hearts - hearts / n, mount + ': one hit of ' + n);
+    assert.equal(out.hearts, hearts - Math.round(hearts / n * 4) / 4, mount + ': one hit of ' + n + ', in quarter hearts');
     assert.equal(out.mode, 'driving', mount + ': a hit is not the end');
     assert.equal(out.hits, 1);
+    // the ride stands until its last hit
+    const left = d.run(`(() => { onHeartsZeroFinishRun = () => {}; const seen = [app.hearts]; for (let i = 1; i < ${n}; i++) { app.mode = 'driving'; app.invulnTimer = 0; BonusEscape._hit(1, 'body'); seen.push(app.hearts); } return seen; })()`);
+    assert.ok(left.slice(0, -1).every((h) => h > 0) && left[n - 1] === 0, mount + ': ' + [...left]);
   }
 });
 
