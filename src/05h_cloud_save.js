@@ -22,7 +22,7 @@
     // -------------------------------------------------------------------------
     const TabLock = {
       KEY: 'globerun_tab_owner', STANDBY_FLAG: 'globerun_tab_standby',
-      id: null, inactive: false, _raw: null, _claim: null, _bootSnapshot: null, _awaitActivation: false,
+      id: null, inactive: false, _claimFailed: false, _raw: null, _claim: null, _bootSnapshot: null, _awaitActivation: false,
 
       // Read and consume the one-shot standby request left by deactivate().
       standby() {
@@ -55,7 +55,13 @@
       // Asked on every frame, timer callback, input press and write, so it compares the stored
       // claim as a string instead of parsing it.
       owns() {
-        if (!this.id) return true;
+        if (!this.id) {
+          if (!this._claimFailed) return true; // before the first claim
+          // With unavailable storage we can still play without saving, but
+          // a readable claim (including one made later) belongs to another tab.
+          try { return !(this._raw ? this._raw.get(this.KEY) : localStorage.getItem(this.KEY)); }
+          catch (e) { return true; }
+        }
         try { return (this._raw ? this._raw.get(this.KEY) : localStorage.getItem(this.KEY)) === this._claim; } catch (e) { return false; }
       },
 
@@ -64,7 +70,7 @@
         if (key === this.KEY || typeof key !== 'string' || !key.startsWith('globerun_')) return false;
         return !this.canWrite();
       },
-      canWrite() { return this.check() && !(typeof SaveStore !== 'undefined' && SaveStore.readOnly); },
+      canWrite() { return this.check() && !this._claimFailed && !(typeof SaveStore !== 'undefined' && SaveStore.readOnly); },
 
       // Writes are gated where they happen, so no module can write from a tab
       // that is no longer the owner, however the write was scheduled.
@@ -80,7 +86,7 @@
       },
 
       start() {
-        if (this.id) return;
+        if (this.id || this._claimFailed) return;
         // A page the browser preloads in the background (typing the address, hovering a link)
         // must not take the save from the tab being played; it claims it once it is shown.
         if (typeof document !== 'undefined' && document.prerendering) {
@@ -92,7 +98,14 @@
           this.id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
           this._claim = JSON.stringify({ id: this.id, at: Date.now() });
           this._raw.set(this.KEY, this._claim);
-        } catch (e) { this.id = null; return; }   // no storage: nothing to share, nothing to lock
+          if (this._raw.get(this.KEY) !== this._claim) throw new Error('tab claim not stored');
+          this._claimFailed = false;
+        } catch (e) {
+          // A quota/security failure can leave the other tab's claim intact
+          // while writes to existing keys still work. Never treat a failed
+          // claim as the pre-boot, unrestricted state.
+          this.id = null; this._claimFailed = true;
+        }
         window.addEventListener('storage', (e) => { if (!e || e.key === this.KEY || e.key == null) this.check(); });
         // A tab back from the background or the back/forward cache checks at once.
         document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') this.check(); });
@@ -140,6 +153,9 @@
           return false;
         }
         this._bootSnapshot = null;
+        if (this._claimFailed && typeof CloudSave !== 'undefined') CloudSave._toast(app.lang === 'en'
+          ? 'Cannot claim the save. Play without saving, or reload when storage is available.'
+          : '저장 권한을 얻지 못했어요. 저장 없이 플레이하거나 저장 공간을 확인하고 다시 실행하세요.');
         return true;
       },
       // The storage event is asynchronous. Check actual ownership before any
