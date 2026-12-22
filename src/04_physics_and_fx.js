@@ -544,6 +544,15 @@
       camFovKick: 0,
       vx: 0, vy: 0, vz: 0,
       prevSpeed: 0,
+      // The heading points along the nose, not the direction of travel when
+      // reversing. Attacks that lead the ride use this projection, while
+      // preserving their own lead distance, side spread and stationary aim.
+      travelSign() { return app.speed < 0 ? -1 : 1; },
+      travelLead(distance, side = 0) {
+        const h = app.heading, along = distance * this.travelSign();
+        return { x: app.px + Math.sin(h) * along + Math.cos(h) * side,
+          z: app.pz + Math.cos(h) * along - Math.sin(h) * side };
+      },
       grounded: true,
       airJumpsLeft: 0,
       barrelRollAngle: 0,
