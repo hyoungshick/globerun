@@ -4,7 +4,7 @@
 const QA = require('node:path').join(__dirname, '..');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { vm, fs, path, src, boot, section, device, authFixture, ringPass, transitionDevice, syncedLobby, startSelectedCity, progressLobby, saveConquests, backDevice, pendingReset, pendingTourPlus, endingDevice, pendingLoss, skipTraining, finishGrandPrix, stageButton, garageTabs, driveJourney, nextBuildDevice, beginBuild, clickBlockers, wallPhysics, square, duelMoves, tourPlusOfferDevice, saveStoreDevice } = require('../lib/save_fixture.cjs');
+const { vm, fs, path, src, boot, section, device, authFixture, ringPass, transitionDevice, syncedLobby, startSelectedCity, progressLobby, saveConquests, backDevice, pendingReset, endingDevice, pendingLoss, skipTraining, finishGrandPrix, stageButton, garageTabs, driveJourney, nextBuildDevice, beginBuild, clickBlockers, wallPhysics, square, duelMoves, saveStoreDevice } = require('../lib/save_fixture.cjs');
 
 
 test('an old sign-in completion cannot release a newer session’s pending sign-in', async () => {
@@ -54,7 +54,7 @@ for (const existing of [false, true]) {
 test('a newer cloud ending replaces the previous local difficulty', async () => {
   const store = {}, a = device(store), b = device(store);
   b.mode.set('easy'); b.mode.onTourCleared();
-  a.startNewTourPlus(); a.mode.set('hard'); a.mode.onTourCleared();
+  a.finishTour(); a.mode.set('hard'); a.mode.onTourCleared();
   a.special.state.finalBeaten = true; await a.login(); await b.login();
   assert.equal(b.mode.lastClear, 'hard');
   assert.equal(store.data.mode.lastClear, 'hard');
@@ -131,33 +131,6 @@ test('a pending reset in an old tab cannot erase a newer local tour', () => {
   assert.equal(d.run("localStorage.getItem('globerun_newgame_at')"), '300');
   assert.equal(d.run("localStorage.getItem('globerun_stars_v1')"), '{"seoul":2}');
   assert.equal(d.run('timers.includes(1200)'), false);
-});
-
-test('a newer tour in another tab invalidates a pending NEW TOUR+ confirmation', () => {
-  const d = pendingTourPlus();
-  d.run(`
-    localStorage.setItem('globerun_newgame_at', '300');
-    localStorage.setItem('globerun_stars_v1', '{"seoul":2}');
-    accept();
-  `);
-  assert.equal(d.run("localStorage.getItem('globerun_newgame_at')"), '300');
-  assert.equal(d.run("localStorage.getItem('globerun_stars_v1')"), '{"seoul":2}');
-  assert.equal(d.run("localStorage.getItem('globerun_tourplus')"), undefined);
-  assert.equal(d.run('timers.includes(1200)'), false);
-});
-
-test('NEW TOUR+ in the options is offered only on the globe once the ending was seen', () => {
-  const owner = section(boot, 'function canStartNewTourPlus()', 'function startNewTourPlus()');
-  const open = section(boot, 'function openOptionsModal()', '// Yes/no card');
-  const sync = section(boot, 'function syncWorldTourProgressUI()', '// Best times are kept');
-  const action = section(boot, "const tp = document.getElementById('optTourPlusBtn');", "{ const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener");
-  assert.match(owner, /app\.mode === 'globe' && !CloudSave\.staleTab\(\)/);
-  assert.match(owner, /SpecialStages\.snapshot\(\)\.endingSeen === true/);
-  assert.match(owner, /classList\.toggle\('hidden', !canStartNewTourPlus\(\)\)/);
-  assert.match(open, /syncNewTourPlusOption\(\)/);
-  assert.match(sync, /syncNewTourPlusOption\(\)/);
-  assert.match(action, /if \(!canStartNewTourPlus\(\)\) return/);
-  assert.match(action, /if \(requestedTour !== currentTourId\(\) \|\| !canStartNewTourPlus\(\)\) return/);
 });
 
 test('leaving the ending card removes the overlay and cancels its automatic reload', () => {
@@ -256,6 +229,27 @@ test('same-tour credits record the ending and Android Back leaves no reload time
   d.run('(nodes.creditsRollContainer.onanimationend || nodes.creditsRollContainer.animationend)(); handlers.backButton()');
   assert.equal(d.app.mode, 'globe');
   assert.equal(d.run('Array.from(pending.values()).includes(45000)'), false);
+});
+
+test('the ending watched again in a later tour changes nothing in that tour', () => {
+  const d = endingDevice();
+  d.run('SpecialStages.state = {done: {}, finalBeaten: false, perks: {hearts: 0, power: 0}}; playFullEnding(); app.finishTour()');
+  assert.equal(d.app.finishRecap, undefined, 'no recap: there is no finished trip to read back');
+  assert.equal(d.app.mode, 'endingCredits');
+  assert.equal(d.special.state.endingSeen, undefined);
+  d.run('showEndingThanks()');
+  assert.doesNotMatch(d.run('nodes.endingThanks.innerHTML'), /ending-keep/, 'the card announces no new tour');
+});
+
+test('two devices that finished the same tour go on in the same new one', async () => {
+  const store = {}, a = device(store, new Map([['globerun_newgame_at', '100']])), b = device(store, new Map([['globerun_newgame_at', '100']]));
+  for (const d of [a, b]) for (let i = 0; i < 15; i++) d.win('city-' + i, 3);
+  await a.login();
+  a.finishTour(); a.win('city-1', 2); assert.equal(await a.cloud.flush(), true);
+  b.finishTour(); b.win('city-2', 1); await b.login();
+  assert.equal(store.data.newGameAt, 101);
+  assert.deepEqual(store.data.cleared, {'city-1': true, 'city-2': true});
+  assert.deepEqual(store.data.stars, {'city-1': 2, 'city-2': 1});
 });
 
 test('a skip during a pending city save is not lost when that write completes', async () => {

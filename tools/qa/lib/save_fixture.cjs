@@ -23,7 +23,7 @@ function device(store, local = new Map()) {
       keys: {}, touch: {}, heading: 0, px: 0, pz: 0, stageStartMs: 0 },
     localStorage: { getItem: k => local.get(k), setItem: (k, v) => local.set(k, v), removeItem: k => local.delete(k) },
     document: { getElementById: () => null },
-    Trophies: {load: noop, merge: noop, got: {}}, TourStory: {reset: noop}, WinClips: {clear: noop},
+    Trophies: {load: noop, merge: noop, catchUp: noop, got: {}}, firstOpenCity: () => null, focusGlobeOnCity: noop, Ending: {active: false, stale: () => false}, TourStory: {reset: noop}, WinClips: {clear: noop},
     syncWorldTourProgressUI: noop, renderCityChips: noop, refreshLobbyBestLabel: noop,
     GLOBE_CITIES: Array.from({length: 15}, (_, i) => ({id: 'city-' + i, boss: {}})), BONUS_CITY: {id: 'escape-city'}, FINAL_CITY: {id: 'final-city', isFinal: true}, MOUNTS: {car: {radius: 1.25}, bike: {radius: 1.0}, hippo: {radius: 1.4}, dino: {radius: 1.5}},   // the game's four rides (the tour log only names real ones)
     BonusRunner: {active:null, abort:noop}, // no live bonus scene in this isolated save/menu device
@@ -40,8 +40,11 @@ function device(store, local = new Map()) {
     section(boot, 'CloudSave.newGameAt = CloudSave._localNewGame()', 'function stageStepFor'),
     section(boot, 'const DrivingInput =', 'function openOptionsModal'),
     section(boot, 'const GfxTrouble =', 'async function bootstrap'),
+    section(src('05zc_campaign'), 'const AfterEnding =', 'const JourneyRecap ='),
+    // The tour was won and its ending watched: back on the globe the next one starts.
+    'function finishTour() { Object.assign(SpecialStages.state, {finalBeaten: true, endingSeen: true}); app.mode = "globe"; AfterEnding.update(); }',
     'Parts.applyMount = GameMode.syncUI = CloudSave._ui = CloudSave._toast = GfxTrouble.show = GfxTrouble.hide = () => {};',
-    '({cloud:CloudSave, app, mode:GameMode, special:SpecialStages, input:DrivingInput, gfx:GfxTrouble, duel:FinalDuel, physics:PhysicsArena, startNewTourPlus})'
+    '({cloud:CloudSave, app, mode:GameMode, special:SpecialStages, input:DrivingInput, gfx:GfxTrouble, duel:FinalDuel, physics:PhysicsArena, finishTour})'
   ].join('\n');
   const d = vm.runInContext(code, context);
   d.run = code => vm.runInContext(code, context);
@@ -221,21 +224,6 @@ function pendingReset() {
     nodes.optNewGameBtn = document.createElement();
     { ${section(boot, "const ng = document.getElementById('optNewGameBtn');", "{ const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener")}
     nodes.optNewGameBtn.click();
-    const accept = nodes.confirmCard.querySelector('[data-c-yes]').click;
-  `);
-  return d;
-}
-
-// NEW TOUR+ lives in the options (the ending card has no choices): the same yes card as NEW GAME.
-function pendingTourPlus() {
-  const d = backDevice();
-  d.run(`
-    const timers = [];
-    setTimeout = (fn, ms) => timers.push(ms);
-    nodes.optNewGameBtn = document.createElement(); nodes.optTourPlusBtn = document.createElement();
-    { ${section(boot, "const ng = document.getElementById('optNewGameBtn');", "{ const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener")}
-    SpecialStages.state.endingSeen = true;
-    nodes.optTourPlusBtn.click();
     const accept = nodes.confirmCard.querySelector('[data-c-yes]').click;
   `);
   return d;
@@ -454,24 +442,6 @@ function duelMoves() {
   return { FD, b, app: ctx.app, hurts, frame, group: ctx.cityWorldGroup };
 }
 
-function tourPlusOfferDevice(finished) {
-  const d=backDevice();
-  d.run(`
-    const timers=[]; setTimeout=(fn,ms)=>timers.push(ms);
-    for(const id of ['optNewGameBtn','optTourPlusBtn','optBgmToggleBtn','optSfxToggleBtn','optRestartBtn','optExitBtn']) {
-      nodes[id]=document.createElement();
-      nodes[id].classList.toggle=function(k,on){if(on)this.add(k);else this.remove(k);};
-    }
-    function syncRandomTourLockUI(){}
-    ${section(boot, 'function syncWorldTourProgressUI()', '// Best times are kept')}
-    ${section(boot, 'function openOptionsModal()', '// Yes/no card')}
-    { ${section(boot, "const ng = document.getElementById('optNewGameBtn');", "{ const qb = document.getElementById('optQuitBtn'); if (qb) qb.addEventListener")}
-    CloudSave._merge({newGameAt:100, special:{finalBeaten:${finished},endingSeen:${finished}}});
-    openOptionsModal();
-  `);
-  return d;
-}
-
 // SaveStore: version stamp, repair from the backup, newer-version guard (src/05h_cloud_save.js).
 function saveStoreDevice(entries, before) {
   const m = new Map(entries);
@@ -485,4 +455,4 @@ function saveStoreDevice(entries, before) {
 }
 
 
-module.exports = { vm, fs, path, src, boot, section, device, authFixture, ringPass, transitionDevice, syncedLobby, startSelectedCity, progressLobby, saveConquests, backDevice, pendingReset, pendingTourPlus, endingDevice, pendingLoss, skipTraining, finishGrandPrix, stageButton, garageTabs, driveJourney, nextBuildDevice, beginBuild, clickBlockers, wallPhysics, square, duelMoves, tourPlusOfferDevice, saveStoreDevice };
+module.exports = { vm, fs, path, src, boot, section, device, authFixture, ringPass, transitionDevice, syncedLobby, startSelectedCity, progressLobby, saveConquests, backDevice, pendingReset, endingDevice, pendingLoss, skipTraining, finishGrandPrix, stageButton, garageTabs, driveJourney, nextBuildDevice, beginBuild, clickBlockers, wallPhysics, square, duelMoves, saveStoreDevice };

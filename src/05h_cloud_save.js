@@ -212,7 +212,7 @@
     // modules registered for state that lives for one tour only (onReset).
     // ALL delayed work goes through TourScope and declares how long it may live:
     //   'run'   ends with the run (dive, retry, flight on, back to the globe)
-    //   'tour'  ends with the tour (New Game, New Tour+, a newer tour from the cloud)
+    //   'tour'  ends with the tour (New Game, the new tour after the ending, a newer tour from the cloud)
     //   'page'  lives as long as the page (title screen, toasts, reload timers)
     // later() replaces setTimeout, every() replaces setInterval, bind() wraps a
     // promise callback, cancel() clears any of them. Every callback also passes
@@ -348,7 +348,7 @@
       },
       // A run is started or left (dive, retry, flight on, back to the globe).
       newRun() { this.run++; this._cancel(false); this._releaseRun(false); },
-      // A new tour replaces this one (New Game, New Tour+, or a newer tour adopted from the cloud).
+      // A new tour replaces this one (New Game, the one after the ending, or a newer tour adopted from the cloud).
       newTour() {
         this.tour++; this.run++; this._cancel(true); this._releaseRun(true);
         this._resets.forEach((fn) => { try { fn(); } catch (e) { console.warn('[TourScope] reset failed', e); } });
@@ -456,7 +456,6 @@
         globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union' },
         globerun_newgame_at:       { scope: 'life', kind: 'text' },
         globerun_clears:           { scope: 'life', kind: 'text' },
-        globerun_tourplus:         { scope: 'life', kind: 'text' },
         globerun_training_best:    { scope: 'life', kind: 'text' },
         globerun_training_v1:      { scope: 'life', kind: 'text' },
         globerun_coach_v1:         { scope: 'life', kind: 'text' },
@@ -585,10 +584,6 @@
               } else next = d.shape === 'array' ? '[]' : '{}';
             }
             this._replace(io, key, next);
-            // New Tour+ intentionally starts with its paid parts and stars.
-            // Persist them before the stamp, not after the old ledger is gone.
-            if (!d.carry && Object.prototype.hasOwnProperty.call(initial, key))
-              this._replace(io, key, JSON.stringify(this.join(key, initial[key])));
           }
           this._replace(io, this.TOUR, to);
           // A cleanup failure cannot uncommit a fully written new tour.
@@ -738,7 +733,7 @@
         for (const [id, won] of this._entries(src)) if (won === true) target[id] = true;
       },
       stars(target, src) {
-        // A city awards at most three stars; New Tour+ carries the full ledger.
+        // A city awards at most three stars; the old New Tour+ carried the full ledger.
         for (const [id, n] of this._entries(src)) {
           if (Number.isSafeInteger(n) && n >= 0 && (id === 'carry-tour' || n <= 3) && (!Object.prototype.hasOwnProperty.call(target, id) || n > target[id])) target[id] = n;
         }

@@ -42,7 +42,6 @@ function game(mode = 'driving') {
   const ga = gateSource.indexOf('const Gate = {'), gb = gateSource.indexOf('\n    };', ga);
   assert.ok(ga >= 0 && gb > ga);
   vm.runInContext(gateSource.slice(ga, gb + '\n    };'.length), ctx);
-  run('function canStartNewTourPlus()', 'function startNewTourPlus()');
   run('const DrivingInput =', 'function showResultPoster');
   run("window.addEventListener('blur'", 'function bindTouch');
   run('(function initNativeShell()', 'TitleIntro.begin();');

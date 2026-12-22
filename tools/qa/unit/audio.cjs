@@ -67,7 +67,7 @@ for(const [boundary,action] of [
   ['retry/dive','loadAndDiveIntoCity()'],
   ['auto flight','StageTransit.begin(GLOBE_CITIES[0],GLOBE_CITIES[1]); StageTransit.buildPromise'],
   ['local new game','resetProgressForNewGame(123)'],
-  ['new tour plus','startNewTourPlus()'],
+  ['new tour after the ending','AfterEnding.begin()'],
   ['newer cloud tour','CloudSave._merge({newGameAt:123})']
 ]) {
   for(const state of ['pending','playing']) test('scoped HQ audio leaves no old '+state+' clip on '+boundary,async()=>{
@@ -322,7 +322,7 @@ for(const [boundary,action] of [
   ['retry/dive','loadAndDiveIntoCity()'],
   ['auto flight','StageTransit.begin(GLOBE_CITIES[0],GLOBE_CITIES[1]); StageTransit.buildPromise'],
   ['local new game','resetProgressForNewGame(123)'],
-  ['new tour plus','startNewTourPlus()'],
+  ['new tour after the ending','AfterEnding.begin()'],
   ['newer cloud tour','abandonStaleRun=silent; CloudSave._merge({newGameAt:123})']
 ]) for(const key of ['male','female','intro']) test('legacy '+key+' voice releases ownership on '+boundary,async()=>{
   const d=legacyVoiceFixture();

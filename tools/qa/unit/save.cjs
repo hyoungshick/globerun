@@ -1228,7 +1228,54 @@ const partialResetSeed = () => new Map([
   ['globerun_garage_hint','1'],
   ['globerun_boss_records_v7','{"seoul-gwanghwamun__car":10}'],
 ]);
-for (const via of ['new game','new tour+','cloud adoption']) {
+// The owner's rule (2026-12): a tour whose ending was seen is over. The globe starts the next one, and only
+// the records of what was achieved go with the player.
+const finishedLobby = (store) => { const d = garageLobby(store); d.run('syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=silent'); return d; };
+test('after the ending the globe starts a new tour: records and trophies stay, everything else starts over',()=>{
+  const store=partialResetSeed(), d=finishedLobby(store);
+  d.run('AfterEnding.update()');
+  for(const g of [d,setup(store)]){
+    assert.equal(g.run('currentTourId()'),101);
+    assert.equal(g.run('countClearedWorldRegions()'),0);
+    assert.deepEqual({...g.app.cityStars},{});
+    assert.equal(g.run('Parts.snapshot().engine'),0);
+    assert.equal(g.run('Parts.balance()'),0);
+    assert.equal(g.run('SpecialStages.snapshot().finalBeaten'),false);
+    assert.equal(g.run('GameMode.snapshot().picked'),false,'START asks the difficulty again');
+    assert.equal(g.run('Story.seen("opening")'),false,'and plays the opening');
+    assert.equal(g.app.records['seoul-gwanghwamun__car'],10,'best times stay');
+    assert.equal(g.run('GameMode.snapshot().cleared.hard'),2,'the difficulties cleared stay');
+    assert.equal(g.run("Trophies.has('tour') && Trophies.has('first')"),true,'what the tour earned is awarded before it goes');
+    assert.equal(g.run('GameMode.everCleared()'),true,'the ending can still be watched again');
+  }
+  assert.equal(store.get('globerun_clears'),'1');
+  d.run('AfterEnding.update(); AfterEnding.update()');
+  assert.equal(d.run('currentTourId()'),101,'once');
+});
+for(const [name,change] of [
+  ['an ending cut short','SpecialStages.state.endingSeen=false; SpecialStages.save=silent; '],
+  ['a final not won yet','SpecialStages.state.finalBeaten=false; '],
+  ['the ending still on the screen','Ending.active=true; '],
+  ['a run in a city','app.mode="driving"; '],
+  ['a tab that lost the save','Gate.write=()=>false; '],
+]) test('no new tour starts with '+name,()=>{
+  const store=partialResetSeed(), d=finishedLobby(store);
+  d.run(change+'AfterEnding.update()');
+  assert.equal(d.run('currentTourId()'),100);
+  assert.equal(d.run('Parts.snapshot().engine'),2);
+  assert.equal(d.app.cityStars['seoul-gwanghwamun'],3);
+});
+test('a finished tour that arrives from the cloud is followed by a new one on the globe',()=>{
+  const d=finishedLobby(new Map([['globerun_newgame_at','100']]));
+  d.run("CloudSave._merge({newGameAt:100,cleared:{'tokyo-minato':true},stars:{'tokyo-minato':2},special:{finalBeaten:true,endingSeen:true}}); AfterEnding.update()");
+  assert.equal(d.run('currentTourId()'),101);
+  assert.equal(d.run('countClearedWorldRegions()'),0);
+});
+test('the globe asks AfterEnding every frame, and New Tour+ is gone',()=>{
+  assert.ok(script.includes('EndingResume.update();\n        AfterEnding.update();'));
+  assert.doesNotMatch(html,/optTourPlusBtn|TourPlus/);
+});
+for (const via of ['new game','after the ending','cloud adoption']) {
   for (const [op,key] of [
     ['skip-remove','globerun_stars_v1'], ['skip-set','globerun_mode_v1'], ['skip-set','globerun_newgame_at'],
     ['remove','globerun_cleared_v7'], ['remove','globerun_stars_v1'],
@@ -1252,20 +1299,20 @@ for (const via of ['new game','new tour+','cloud adoption']) {
         const savedSet=localStorage.setItem,savedRemove=localStorage.removeItem;
         localStorage.setItem=function(k,v){if('${op}'==='set'&&k==='${key}')throw Error('write failed');if('${op}'==='skip-set'&&k==='${key}')return;return savedSet.call(this,k,v)};
         localStorage.removeItem=function(k){if('${op}'==='remove'&&k==='${key}')throw Error('delete failed');if('${op}'==='skip-remove'&&k==='${key}')return;return savedRemove.call(this,k)};
-        ${via==='new tour+'?'startNewTourPlus()':via==='cloud adoption'?"CloudSave._merge({newGameAt:101, cleared:{'tokyo-minato':true},stars:{'tokyo-minato':2}})":"resetProgressForNewGame(101)"};
+        ${via==='after the ending'?'AfterEnding.begin()':via==='cloud adoption'?"CloudSave._merge({newGameAt:101, cleared:{'tokyo-minato':true},stars:{'tokyo-minato':2}})":"resetProgressForNewGame(101)"};
       `);
       assert.ok(d.run('currentTourId()')>100);
       const payload=JSON.parse(d.run('JSON.stringify(CloudSave._payload())'));
       assert.equal(payload.cleared['seoul-gwanghwamun'],undefined,'old city never migrates');
       assert.equal(payload.stars['seoul-gwanghwamun'],undefined,'old city stars never migrate');
-      assert.equal(payload.parts.engine,via==='new tour+'?2:0,'only New Tour+ carries bought parts');
+      assert.equal(payload.parts.engine,0,'a new tour starts with no parts');
       assert.equal(payload.special.finalBeaten,false);
       assert.equal(payload.story.opening,undefined);
       assert.equal(payload.journey.rams,0);
       assert.equal(payload.mode.picked,false);
       assert.equal(payload.mode.cleared.hard,2);
       assert.equal(payload.records['seoul-gwanghwamun__car'],10);
-      if(via==='new tour+')assert.equal(payload.stars['carry-tour'],3);
+      assert.equal(payload.stars['carry-tour'],undefined);
       if(via==='cloud adoption')assert.equal(payload.cleared['tokyo-minato'],true);
       if(op!=='none'){
         for(const [k,v] of before)assert.equal(store.get(k),v,k+' original value on failed reset');
@@ -1283,10 +1330,9 @@ for (const via of ['new game','new tour+','cloud adoption']) {
   }
 }
 
-// Rules 10/12: the tour stamp commits a complete local reset, including the
-// New Tour+ starting ledger; an interrupted precommit reset restores the
+// Rules 10/12: the tour stamp commits a complete local reset; an interrupted precommit reset restores the
 // previous tour on the next boot, not a partially deleted campaign.
-for (const via of ['new game','new tour+','cloud adoption']) {
+for (const via of ['new game','after the ending','cloud adoption']) {
   for (const boundary of ['globerun_cleared_v7','globerun_parts_v1','globerun_story_v1','globerun_locked_next_v8','globerun_garage_hint']) {
     test('interrupted tour reset reloads the complete old tour: '+via+'/'+boundary,()=>{
       const store=partialResetSeed(), d=radioFixture(garageLobby(store,'driving'));
@@ -1297,7 +1343,7 @@ for (const via of ['new game','new tour+','cloud adoption']) {
         syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=silent;
       `);
       d.app.captureCrash=()=>snapshots.push(new Map(store));
-      d.run(via==='new game'?'resetProgressForNewGame(101)':via==='new tour+'?'startNewTourPlus()':"CloudSave._merge({newGameAt:101,cleared:{'tokyo-minato':true}})");
+      d.run(via==='new game'?'resetProgressForNewGame(101)':via==='after the ending'?'AfterEnding.begin()':"CloudSave._merge({newGameAt:101,cleared:{'tokyo-minato':true}})");
       assert.ok(snapshots.length,'the real cache mutation was reached');
       const interrupted=snapshots[0];
       assert.equal(interrupted.get('globerun_newgame_at'),'100');
@@ -1315,49 +1361,6 @@ for (const via of ['new game','new tour+','cloud adoption']) {
     });
   }
 }
-for (const [fault,key] of [
-  ['none',''], ['throw','globerun_parts_v1'], ['skip','globerun_parts_v1'],
-  ['throw','globerun_stars_v1'], ['skip','globerun_stars_v1']
-]) {
-  test('New Tour+ starts with its paid parts and star ledger at the commit boundary: '+fault+'/'+key,()=>{
-    const store=partialResetSeed(), d=radioFixture(garageLobby(store,'driving'));
-    const atCommit=[];
-    d.app.captureCommit=()=>atCommit.push(new Map(store));
-    d.run(`
-      const setBeforeFault=localStorage.setItem;
-      localStorage.setItem=function(k,v){
-        if(k==='${key}'&&'${fault}'==='throw')throw Error('carry write failed');
-        if(k==='${key}'&&'${fault}'==='skip')return;
-        const result=setBeforeFault.call(this,k,v);
-        if(k==='globerun_newgame_at'&&v!=='100')app.captureCommit();
-        return result;
-      };
-      startNewTourPlus();
-    `);
-    // Even the live session must retain its carry while storage is unavailable.
-    assert.equal(d.run('Parts.snapshot().engine'),2);
-    assert.equal(d.app.cityStars['carry-tour'],3);
-    if(fault==='none'){
-      assert.equal(atCommit.length,1);
-      const fresh=setup(atCommit[0]);
-      assert.equal(fresh.run('currentTourId()'),d.run('currentTourId()'));
-      assert.equal(fresh.run('Parts.snapshot().engine'),2);
-      assert.equal(fresh.app.cityStars['carry-tour'],3);
-      assert.equal(fresh.app.clearedRegions['seoul-gwanghwamun'],undefined);
-      assert.equal(fresh.app.cityStars['seoul-gwanghwamun'],undefined);
-    }else{
-      assert.equal(atCommit.length,0,'cannot commit a new tour over an incomplete carry');
-      // The failure may also prevent rollback while the page is running.
-      // A fresh process with storage available must recover the old tour.
-      const fresh=setup(store);
-      assert.equal(fresh.run('currentTourId()'),100);
-      assert.equal(fresh.run('Parts.snapshot().engine'),2);
-      assert.equal(fresh.app.cityStars['seoul-gwanghwamun'],3);
-      assert.equal(fresh.app.clearedRegions['seoul-gwanghwamun'],true);
-    }
-  });
-}
-
 for (const oldStamp of [null, 'legacy-bad-stamp']) {
   test('interrupted tour reset also recovers a legacy tour: '+oldStamp,()=>{
     const store=partialResetSeed();
@@ -1376,7 +1379,7 @@ for (const oldStamp of [null, 'legacy-bad-stamp']) {
     assert.equal(fresh.app.clearedRegions['seoul-gwanghwamun'],true);
   });
 }
-for (const via of ['new game','new tour+','cloud adoption']) {
+for (const via of ['new game','after the ending','cloud adoption']) {
   test('reset commit retains lifetime difficulty marks not yet written: '+via,()=>{
     const store=partialResetSeed(), d=radioFixture(garageLobby(store,'driving')), snapshots=[];
     d.app.captureCommit=()=>snapshots.push(new Map(store));
@@ -1388,7 +1391,7 @@ for (const via of ['new game','new tour+','cloud adoption']) {
       syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=silent;
     `);
     assert.equal(d.run('GameMode.snapshot().cleared.hard'),3);
-    d.run(via==='new game'?'resetProgressForNewGame(101)':via==='new tour+'?'startNewTourPlus()':"CloudSave._merge({newGameAt:101})");
+    d.run(via==='new game'?'resetProgressForNewGame(101)':via==='after the ending'?'AfterEnding.begin()':"CloudSave._merge({newGameAt:101})");
     assert.equal(snapshots.length,1);
     const fresh=setup(snapshots[0]);
     assert.equal(fresh.run('GameMode.snapshot().cleared.hard'),3);
