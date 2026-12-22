@@ -403,12 +403,12 @@
     // -------------------------------------------------------------------------
     const SaveStore = {
       VERSION: 1, KEY: 'globerun_save_v', BACKUP: 'globerun_save_backup', TOUR: 'globerun_newgame_at',
-      MAX_BACKUP: 1500000,
+      RESET: 'globerun_tour_reset_v1', MAX_BACKUP: 1500000,
       // n: (store) => void — upgrades a save from version n - 1 to n. store has get, set and remove.
       MIGRATIONS: {},
       // n: (doc) => doc — the same for a cloud copy.
       CLOUD_MIGRATIONS: {},
-      readOnly: false, stored: null, repaired: [], _told: false,
+      readOnly: false, stored: null, repaired: [], _told: false, _resetPending: false,
 
       // Every key the game stores, declared once. Nothing else in the game names a storage key that
       // is not here (a guard test checks it).
@@ -454,6 +454,7 @@
         // SaveStore's and TabLock's own records
         globerun_save_v:           { scope: 'device', kind: 'text' },
         globerun_save_backup:      { scope: 'device', kind: 'text' },
+        globerun_tour_reset_v1:    { scope: 'device', kind: 'text' },
         globerun_tab_owner:        { scope: 'device', kind: 'text' }
       },
       _joins: {},
@@ -511,53 +512,75 @@
       // The keys New Game removes.
       newTourKeys() { return Object.keys(this.SCHEMA).filter((k) => this.SCHEMA[k].newTour === 'remove'); },
 
-      // Commit the new ID only after every tour-scoped cache entry has been
-      // reset. A failed storage operation must not label old progress as new.
-      // Keep the original local tour recoverable on a failed reset; the live
-      // new tour can still run with _onTour() isolating that older cache.
-      beginTour(id) {
+      // A tour change is a multi-key operation. Its small write-ahead record
+      // holds the *previous* cache until the new ID is the commit point.
+      // Recovery and the exception path share the same rollback mechanism.
+      _tourEntries() { return Object.entries(this.SCHEMA).filter(([, d]) => d.scope === 'tour'); },
+      _replace(io, key, next) {
+        if ((io.get(key) ?? null) === next) return;
+        if (next === null) io.remove(key); else io.set(key, next);
+        if ((io.get(key) ?? null) !== next) throw new Error('tour reset write failed');
+      },
+      _recoverTourReset(io) {
+        try {
+          const raw = io.get(this.RESET);
+          if (raw == null) return true;
+          let journal;
+          try { journal = JSON.parse(raw); } catch (e) {}
+          const keys = this._tourEntries().map(([k]) => k);
+          const stamp = v => v === null || (typeof v === 'string' && /^\d+$/.test(v) && Number.isSafeInteger(Number(v)));
+          const valid = journal?.v === 1 && (journal.from === null || typeof journal.from === 'string')
+            && stamp(journal.to) && journal.to !== null && journal.to !== journal.from
+            && (!stamp(journal.from) || Number(journal.to) > Number(journal.from))
+            && journal.old && Object.keys(journal.old).length === keys.length
+            && keys.every(k => Object.prototype.hasOwnProperty.call(journal.old, k)
+              && (journal.old[k] === null || typeof journal.old[k] === 'string'));
+          // Only the uncommitted original tour may restore the saved values.
+          // A committed (or subsequently replaced) tour never imports them.
+          if (valid && (io.get(this.TOUR) ?? null) === journal.from) {
+            for (const k of keys) this._replace(io, k, journal.old[k]);
+          }
+          this._replace(io, this.RESET, null);
+          return true;
+        } catch (e) { return false; }
+      },
+      beginTour(id, initial = {}) {
         if (!Gate.write()) return false;
-        const changed = [];
         let io;
         try {
           io = this._io();
-          const previousStamp = io.get(this.TOUR);
-          const remove = new Set(this.newTourKeys());
-          const entries = Object.entries(this.SCHEMA)
-            .filter(([, d]) => d.scope === 'tour')
-            .map(([key, d]) => [key, d, io.get(key)]);
-          const replace = (key, old, next) => {
-            if ((old ?? null) === next) return;
-            if (next === null) io.remove(key); else io.set(key, next);
-            changed.push([key, old]);
-            // TabLock can refuse a write without throwing.
-            if ((io.get(key) ?? null) !== next) throw new Error('tour reset write failed');
-          };
-          for (const [key, d, old] of entries) {
+          if (!this._recoverTourReset(io)) { this._resetPending = this.readOnly = true; return false; }
+          const from = io.get(this.TOUR) ?? null, to = String(id);
+          if (!Number.isSafeInteger(Number(to)) || Number(to) <= 0 || from === to) return false;
+          const remove = new Set(this.newTourKeys()), entries = this._tourEntries();
+          const old = Object.fromEntries(entries.map(([key]) => [key, io.get(key) ?? null]));
+          const journal = JSON.stringify({ v: 1, from, to, old });
+          // If there is no room for the rollback record, do not delete progress.
+          if (journal.length > this.MAX_BACKUP) return false;
+          this._replace(io, this.RESET, journal);
+          for (const [key, d] of entries) {
             let next = null;
             if (!remove.has(key)) {
               if (d.carry) {
                 let value = null;
-                try { value = JSON.parse(old); } catch (e) {}
-                next = JSON.stringify(this.acrossTours(key, value) || {});
+                try { value = JSON.parse(old[key]); } catch (e) {}
+                const kept = this.join(key, this.acrossTours(key, value), this.acrossTours(key, initial[key]));
+                next = JSON.stringify(this.acrossTours(key, kept) || {});
               } else next = d.shape === 'array' ? '[]' : '{}';
             }
-            replace(key, old, next);
+            this._replace(io, key, next);
+            // New Tour+ intentionally starts with its paid parts and stars.
+            // Persist them before the stamp, not after the old ledger is gone.
+            if (!d.carry && Object.prototype.hasOwnProperty.call(initial, key))
+              this._replace(io, key, JSON.stringify(this.join(key, initial[key])));
           }
-          replace(this.TOUR, previousStamp, String(id));
+          this._replace(io, this.TOUR, to);
+          // A cleanup failure cannot uncommit a fully written new tour.
+          try { this._replace(io, this.RESET, null); } catch (e) {}
           return true;
         } catch (e) {
-          // Web Storage changes are individually atomic, not a multi-key
-          // transaction. Roll back completed writes using the same ownership
-          // gate, never touching a tab that has since taken the save.
-          for (const [key, old] of changed.reverse()) {
-            try {
-              if (old == null) io.remove(key); else io.set(key, old);
-              // Never restore old tour values under a stamp we could not
-              // restore (for example, if storage failed after committing it).
-              if (key === this.TOUR && (io.get(key) ?? null) !== (old ?? null)) break;
-            } catch (e) { if (key === this.TOUR) break; }
-          }
+          // If storage remains unavailable, leave the rollback record for boot.
+          if (io && !this._recoverTourReset(io)) this._resetPending = this.readOnly = true;
           return false;
         }
       },
@@ -568,7 +591,7 @@
       },
       // Game data: every globerun_ key except the tab claim, the backup and the version stamp.
       _keys() {
-        const out = [], skip = [TabLock.KEY, this.BACKUP, this.KEY];
+        const out = [], skip = [TabLock.KEY, this.BACKUP, this.RESET, this.KEY];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
           if (k && k.startsWith('globerun_') && !skip.includes(k)) out.push(k);
@@ -621,13 +644,19 @@
       },
 
       open() {
-        this.readOnly = false; this.repaired = [];
+        this.readOnly = false; this._resetPending = false; this.repaired = [];
         try {
-          const io = this._io(), keys = this._keys();
+          const io = this._io();
           const raw = parseInt(io.get(this.KEY), 10);
-          this.stored = Number.isFinite(raw) && raw > 0 ? raw : (keys.length ? 1 : this.VERSION);
+          this.stored = Number.isFinite(raw) && raw > 0 ? raw : (this._keys().length ? 1 : this.VERSION);
           if (this.stored > this.VERSION) { this.readOnly = true; return this; }
           if (!TabLock.canWrite()) return this;   // a page being preloaded only reads
+          // Claim before recovering an interrupted transaction: any older
+          // live tab must stop writing before we restore its previous cache.
+          if (io.get(this.RESET) != null && typeof window !== 'undefined' && window.addEventListener) TabLock.start();
+          if (!TabLock.canWrite()) return this;
+          if (!this._recoverTourReset(io)) { this._resetPending = this.readOnly = true; return this; }
+          const keys = this._keys();
           const b = this._backup(), sameTour = !!b && b.data[this.TOUR] === (io.get(this.TOUR) ?? undefined);
           keys.forEach((k) => {
             const previous = b && b.data[k];
@@ -667,8 +696,10 @@
         if (!this.readOnly || this._told) return;
         this._told = true;
         try {
-          CloudSave._toast(app.lang === 'en' ? 'This save is from a newer version of the game. Update to keep saving.'
-            : '더 새로운 버전에서 만든 저장이에요. 계속 저장하려면 게임을 업데이트하세요.');
+          CloudSave._toast(this._resetPending
+            ? (app.lang === 'en' ? 'Save recovery could not finish. Reload when storage is available.' : '저장 복구를 완료하지 못했어요. 저장 공간을 확인하고 다시 실행하세요.')
+            : (app.lang === 'en' ? 'This save is from a newer version of the game. Update to keep saving.'
+              : '더 새로운 버전에서 만든 저장이에요. 계속 저장하려면 게임을 업데이트하세요.'));
         } catch (e) {}
       }
     };

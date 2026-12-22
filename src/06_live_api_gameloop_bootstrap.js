@@ -231,19 +231,19 @@
       try { release(all); } catch (e) { if (!(e instanceof ReferenceError && String(e.message).includes(name))) console.warn('[RunLifecycle] ' + name, e); }
     }));
 
-    function resetProgressForNewGame(remoteTourId) {
+    function resetProgressForNewGame(remoteTourId, initial = {}) {
       // A local reset must advance even when the clock moved backwards. When
       // adopting a cloud reset use its exact ID without publishing a transient one.
       const now = remoteTourId ?? Math.max(Date.now(), Number(currentTourId()) + 1, CloudSave._localNewGame() + 1);
-      if (SaveStore.beginTour(now)) {
+      if (SaveStore.beginTour(now, { ...initial, [GameMode.KEY]: GameMode.snapshot() })) {
         try {
           const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
           localStorage.setItem('globerun_clears', String(n));
         } catch (e) {}
       }
-      app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
+      app.clearedRegions = {}; app.cityStars = initial[ProgressMaps.KEYS.stars] || {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
-      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
+      Parts.state = initial[Parts.KEY] || { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       CloudSave.newGameAt = now;
       // START can still be waiting for a choice or the opening cinematic before a run exists.
       GameMode.dismissPicker();
@@ -308,9 +308,8 @@
       const keep = Parts.snapshot();
       mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
       const carry = Parts.earned();
-      resetProgressForNewGame();
-      Parts.state = keep; Parts.save(); Parts.applyMount();
-      app.cityStars = {}; app.cityStars[CARRY_KEY] = carry;
+      resetProgressForNewGame(undefined, { [Parts.KEY]: keep, [ProgressMaps.KEYS.stars]: { [CARRY_KEY]: carry } });
+      Parts.save(); Parts.applyMount();
       try { localStorage.setItem('globerun_tourplus', String((parseInt(localStorage.getItem('globerun_tourplus') || '0', 10) || 0) + 1)); } catch (e) {}
       savePbRecords();
     }

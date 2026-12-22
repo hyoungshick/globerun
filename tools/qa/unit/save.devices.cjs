@@ -1541,3 +1541,46 @@ for (const [source, remoteTour] of [['local', 100], ['cloud', 99], ['cloud', 100
   }
 }
 
+
+// SaveStore's recovery record must not authorize changes to a half-restored
+// cache, nor restore an older tour after the stamp has already committed.
+function interruptedTourEntries(from, to, current) {
+  const old = Object.fromEntries(Object.entries(saveStoreDevice([]).SaveStore.SCHEMA)
+    .filter(([, d]) => d.scope === 'tour').map(([k]) => [k, null]));
+  old.globerun_cleared_v7 = '{"seoul":true}';
+  old.globerun_stars_v1 = '{"seoul":3}';
+  return [
+    ['globerun_save_v', '1'],
+    ['globerun_newgame_at', current],
+    ['globerun_stars_v1', '{"tokyo":2}'],
+    ['globerun_tour_reset_v1', JSON.stringify({v:1,from,to,old})]
+  ];
+}
+test('a recovery write failure prevents all other save writes until a fresh boot succeeds',()=>{
+  const entries=interruptedTourEntries('100','101','100');
+  const d=saveStoreDevice(entries, `
+    const priorSet=localStorage.setItem;
+    localStorage.setItem=function(k,v){if(k==='globerun_cleared_v7')throw Error('storage unavailable');return priorSet.call(this,k,v)};
+  `);
+  assert.equal(d.SaveStore.readOnly,true);
+  assert.equal(d.TabLock.canWrite(),false);
+  assert.ok(d.m.has('globerun_tour_reset_v1'));
+  d.ls.setItem('globerun_stars_v1','{}');
+  assert.equal(d.m.get('globerun_stars_v1'),'{"tokyo":2}');
+  const fresh=saveStoreDevice(d.m);
+  assert.equal(fresh.SaveStore.readOnly,false);
+  assert.equal(fresh.m.get('globerun_cleared_v7'),'{"seoul":true}');
+  assert.equal(fresh.m.get('globerun_stars_v1'),'{"seoul":3}');
+  assert.ok(!fresh.m.has('globerun_tour_reset_v1'));
+});
+for(const current of ['101','102']){
+  test('committed or newer tour never restores an old reset journal: '+current,()=>{
+    const d=saveStoreDevice(interruptedTourEntries('100','101',current));
+    assert.equal(d.m.get('globerun_newgame_at'),current);
+    assert.equal(d.m.get('globerun_stars_v1'),'{"tokyo":2}');
+    assert.ok(!d.m.has('globerun_cleared_v7'));
+    assert.ok(!d.m.has('globerun_tour_reset_v1'));
+    const again=saveStoreDevice(d.m);
+    assert.equal(again.m.get('globerun_stars_v1'),'{"tokyo":2}');
+  });
+}
