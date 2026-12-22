@@ -614,7 +614,7 @@
       knock(p, dx, dz, x, z) {
         const K = this.KNOCK;
         // Fall in the travel direction, not the nose direction when reversing.
-        const len = Math.hypot(dx, dz), sign = app.speed < 0 ? -1 : 1;
+        const len = Math.hypot(dx, dz), sign = PhysicsArena.travelSign();
         let fx = len ? dx / len : Math.sin(app.heading) * sign, fz = len ? dz / len : Math.cos(app.heading) * sign;
         const ox = p.x - x, oz = p.z - z, ol = Math.hypot(ox, oz) || 1;
         fx = fx * 0.7 + ox / ol * 0.3; fz = fz * 0.7 + oz / ol * 0.3;
@@ -636,7 +636,7 @@
         if (ap.dodge || PhysicsArena.halted() || app.mode !== 'driving') return;
         const T = this.T, spd = Math.abs(app.speed || 0);
         if (spd < T.minSpeed) return;
-        const sign = app.speed < 0 ? -1 : 1;
+        const sign = PhysicsArena.travelSign();
         const hx = Math.sin(app.heading) * sign, hz = Math.cos(app.heading) * sign, rx = x - app.px, rz = z - app.pz;
         const ahead = rx * hx + rz * hz, side = rx * hz - rz * hx;
         if (ahead < -1 || ahead > T.see + spd * 0.12 || Math.abs(side) > T.lane) return;
