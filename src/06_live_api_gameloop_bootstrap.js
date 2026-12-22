@@ -2147,7 +2147,7 @@
       const en = app.lang === 'en';
       box.querySelector('[data-msi-skill]').textContent = `${d.icon} ${en ? 'MAX DASH' : '게이지 MAX 대시'}: ${en ? d.en : d.ko}`;
       box.querySelector('[data-msi-desc]').textContent = en ? d.descEn : d.descKo;
-      box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo}`;
+      box.querySelector('[data-msi-passive]').textContent = `★ ${en ? d.passiveEn : d.passiveKo} · ⚠️ ${en ? d.weakEn : d.weakKo}`;
       box.querySelector('[data-msi-stat]').textContent = en ? d.statEn : d.statKo;
       // Fitted parts for this mount, plus a shortcut into the garage.
       let pr = box.querySelector('[data-msi-parts]');
@@ -4111,7 +4111,7 @@
         Math.abs(app.speed) > 3.0
       ) {
         // Slow trickle only: chasing the monster is what really fills the gauge.
-        app.boostGauge = Math.min(100, app.boostGauge + (app.isDrifting ? 3.4 : 1.2) * dt);
+        app.boostGauge = Math.min(100, app.boostGauge + (app.isDrifting ? 3.4 : 1.2) * MountSkills.gaugeMult() * dt);
       }
 
       if (app.hyperWarpTimer > 0) {

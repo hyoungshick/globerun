@@ -465,6 +465,9 @@
     // ramMult evens out the rides: in bot chases at step 6 the hippo (most hearts, no hit slowdown,
     // no off-road slowdown) won 80% and the car 40%, so the car's rams count 10% more and the
     // hippo's 15% less. See DEVELOPMENT.md, "Ride balance".
+    // Each ride pays for what it does best with one weakness of its own (MOUNT_SKILLS.weakKo says it to
+    // the player): the car crawls on grass; the light bike rams softly (ramMult); the hippo
+    // is slow off the mark and turns wide (accel, turnRate); the dino is soon out of breath (gaugeMult).
     const MOUNTS = {
       car: {
         id: 'car', name: '스포츠 오픈카', emoji: '🏎️',
@@ -477,7 +480,7 @@
       },
       bike: {
         id: 'bike', name: '로드 자전거', emoji: '🚲',
-        maxHearts: 3, massFactor: 1.00, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
+        maxHearts: 3, massFactor: 1.00, ramMult: 0.86, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
         maxKmh: 152, boostKmh: 196, superBoostKmh: 312, warpKmh: 336, isSmallMount: true,
         accel: 4.10, brake: 14.0, turnRate: 3.55,
         jumpVel: 12.6, jumpForwardBoost: 3.6,
@@ -488,14 +491,14 @@
         id: 'hippo', name: '수륙양용 하마', emoji: '🦛',
         maxHearts: 5, massFactor: 1.45, ramMult: 0.85, gripFactor: 1.04, maxAirJumps: 0, radius: 1.46,
         maxKmh: 156, boostKmh: 200, superBoostKmh: 316, warpKmh: 340, shallowSwimKmh: 220, isSmallMount: false,
-        accel: 3.85, brake: 12.0, turnRate: 2.82,
+        accel: 3.10, brake: 12.0, turnRate: 2.55,
         jumpVel: 11.8, jumpForwardBoost: 2.8,
         offroadMult: 1.02, shallowWaterMult: 1.55, waterSinkY: -1.12, dashTurnMult: 1.22,
         camHeight: 2.7, camDist: 5.4, lookY: 1.70, pov: { y: 2.42, z: 0.40 }
       },
       dino: {
         id: 'dino', name: '벨로시 공룡', emoji: '🦖',
-        maxHearts: 4, massFactor: 1.32, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
+        maxHearts: 4, massFactor: 1.32, gaugeMult: 0.55, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
         maxKmh: 164, boostKmh: 210, superBoostKmh: 328, warpKmh: 348, isSmallMount: false,
         accel: 3.98, brake: 12.5, turnRate: 2.90,
         jumpVel: 14.8, jumpForwardBoost: 7.2,
