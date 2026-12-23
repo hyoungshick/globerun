@@ -13,7 +13,6 @@
       animatedAttractions: [],
       boss: null,
       rampageVictims: [],
-      cloudGroups: [],
       placeSprites: [],
       destinations: [],
       gpsPathPoints: [],
@@ -2589,7 +2588,7 @@
       world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
       if (typeof StreetProps !== 'undefined') StreetProps.clear();
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];
-      world.cloudGroups = []; world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
+      world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
       LiveAtmosphere.resetCity();
       world.placeSprites = []; world.gpsPathPoints = [];
       if (typeof FloraLOD !== 'undefined') FloraLOD.reset();
@@ -2607,18 +2606,7 @@
       world.baseGround = baseGround;
       buildDistantHorizonPanorama(city, cityWorldGroup);
 
-      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.86 });
-      for (let c = 0; c < 24; c++) {
-        const cg = new THREE.Group();
-        for (let p = 0; p < 3 + (c % 3); p++) {
-          const sp = new THREE.Mesh(new THREE.SphereGeometry(16 + (p % 2) * 8, 12, 10), cloudMat);
-          sp.scale.set(1.5, 0.62, 1.1); sp.position.set((p - 1.2) * 18, (p % 2) * 4, (p % 3 - 1) * 8);
-          cg.add(sp);
-        }
-        const ang = (c / 24) * Math.PI * 2, rad = 220 + (c % 4) * 165;
-        cg.position.set(Math.cos(ang) * rad, 148 + (c % 3) * 22, Math.sin(ang) * rad);
-        cityWorldGroup.add(cg); world.cloudGroups.push(cg);
-      }
+      CloudField.build(cityWorldGroup);
 
       const loadingBanner = document.getElementById('osmLoadingBanner');
       loadingBanner.classList.remove('hidden');
@@ -3178,7 +3166,6 @@
             peds: InstanceMirror.add(world.aiPeds.map((p) => p.mesh), cityWorldGroup, 'peds'),
             items: InstanceMirror.add(world.items.map((it) => it.mesh), cityWorldGroup, 'items'),
             trams: InstanceMirror.add(world.trams.map((t) => t.mesh), cityWorldGroup, 'trams'),
-            clouds: InstanceMirror.add(world.cloudGroups, cityWorldGroup, 'clouds'),
             cars: InstanceMirror.add(world.aiCars.map((c) => c.mesh), cityWorldGroup, 'cars'),
             victims: InstanceMirror.add((world.rampageVictims || []).map((v) => v.mesh), cityWorldGroup, 'victims'),
             lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools'),
@@ -3187,6 +3174,7 @@
           console.log('[InstanceMirror]', JSON.stringify(r));
         } catch (e) { console.warn('[InstanceMirror] skipped', e); }
       }
+      GrassField.build(cityWorldGroup, city);
       LiveAtmosphere.prepareCity();
     }
 

@@ -582,9 +582,19 @@
           this.ambMasterGain.gain.value = this.sfxOn ? 1.38 : 0;
 
           this.musicBus = this.ctx.createGain();
-          this.musicBus.gain.value = 1.0;
+          // The tracks are mastered at -16 LUFS and their players sit at 0.20: this brings the music up
+          // beside the engine and under the voices.
+          this.musicBus.gain.value = 1.9;
           this.musicDuck = this.ctx.createGain();
           this.musicDuck.gain.value = 1.0;
+          this.musicTone = this.ctx.createBiquadFilter();   // see _toneFrame
+          this.musicTone.type = 'lowpass'; this.musicTone.frequency.value = this.TONE.open; this.musicTone.Q.value = 0.5;
+          // What runs on and on while driving (engine, tyres, road, the monster's engine). It has no reverb,
+          // and it dips with the music under a hit or a voice, so the hit is what is heard.
+          this.driveBus = this.ctx.createGain();
+          this.driveBus.gain.value = 1.0;
+          this.driveMute = this.ctx.createGain();
+          this.driveMute.gain.value = this.sfxOn ? 1 : 0;
           this.voiceBus = this.ctx.createGain();
           this.voiceBus.gain.value = this.sfxOn ? 1.0 : 0;
 
@@ -599,12 +609,13 @@
           this.sfxGain.connect(this.reverbSend);
           this.reverbSend.connect(this.reverbNode).connect(reverbReturn).connect(comp);
           this.ambMasterGain.connect(comp);
-          this.musicBus.connect(this.musicDuck).connect(clip);
+          this.musicBus.connect(this.musicDuck).connect(this.musicTone).connect(clip);
+          this.driveBus.connect(this.driveMute).connect(comp);
           this.voiceBus.connect(clip);
           comp.connect(clip);
           clip.connect(limiter).connect(this.masterGain).connect(this.ctx.destination);
 
-          SfxBank.init(this.ctx, this.sfxGain);
+          SfxBank.init(this.ctx, this.sfxGain, this.driveBus);
 
           this._initContinuousChannels();
           this._initGeminiLyriaBgmAndVoices();
@@ -711,12 +722,32 @@
       // Lays the dips out on the gain: the deepest one now, then at each dip's end the deepest
       // of those left, and full volume after the last.
       _scheduleDucks(t) {
-        const g = this.musicDuck.gain;
-        if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else g.cancelScheduledValues(t);
         const ducks = (this._ducks || []).filter((d) => d.until > t).sort((a, b) => a.until - b.until);
         const deepest = (from) => ducks.slice(from).reduce((m, d) => Math.min(m, d.level), 1);
-        g.setTargetAtTime(deepest(0), t, 0.012);
-        ducks.forEach((d, i) => g.setTargetAtTime(deepest(i + 1), d.until, 0.22));
+        [this.musicDuck, this.driveBus].forEach((bus) => {
+          if (!bus) return;
+          const g = bus.gain;
+          if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else g.cancelScheduledValues(t);
+          g.setTargetAtTime(deepest(0), t, 0.012);
+          ducks.forEach((d, i) => g.setTargetAtTime(deepest(i + 1), d.until, 0.22));
+        });
+      },
+      // The music's tone follows the game: muffled as if behind a door while paused, held back through the
+      // warning and the countdown, dull in slow motion, and wide open the moment the chase starts.
+      TONE: { open: 20000, pause: 520, hold: 1500, slow: 800 },
+      _toneNow() {
+        const T = this.TONE;
+        if (typeof app === 'undefined' || app.mode !== 'driving') return T.open;
+        if (app.paused) return T.pause;
+        if (app.phase === 'warning' || app.phase === 'countdown') return T.hold;
+        return app.reflexSlowTimer > 0 ? T.slow : T.open;
+      },
+      _toneFrame() {
+        const want = this._toneNow();
+        if (!this.musicTone || want === this._tone) return;
+        const opening = want > (this._tone || 0);
+        this._tone = want;
+        this.musicTone.frequency.setTargetAtTime(want, this.ctx.currentTime, opening ? 0.09 : 0.16);
       },
       // At a run boundary the voices stop, so their dips end too.
       _releaseDucks() {
@@ -1831,32 +1862,32 @@
         this.engOsc2.connect(g2).connect(shaper);
         this.engOsc3.connect(g3).connect(shaper);
         this.engOsc4.connect(g4).connect(shaper);
-        shaper.connect(this.engFormant).connect(this.engFilter).connect(this.engGain).connect(this.sfxGain);
+        shaper.connect(this.engFormant).connect(this.engFilter).connect(this.engGain).connect(this.driveBus);
         this.engOsc1.start(); this.engOsc2.start(); this.engOsc3.start(); this.engOsc4.start();
 
         const sSrc = ctx.createBufferSource(); sSrc.buffer = this.noiseBuf; sSrc.loop = true;
         this.screechFilter = ctx.createBiquadFilter(); this.screechFilter.type = 'bandpass'; this.screechFilter.frequency.value = 1680; this.screechFilter.Q.value = 9.0;
         this.screechGain = ctx.createGain(); this.screechGain.gain.value = 0;
-        sSrc.connect(this.screechFilter).connect(this.screechGain).connect(this.sfxGain);
+        sSrc.connect(this.screechFilter).connect(this.screechGain).connect(this.driveBus);
         sSrc.start();
 
         const tSrc = ctx.createBufferSource(); tSrc.buffer = this.noiseBuf; tSrc.loop = true;
         this.tireFilter = ctx.createBiquadFilter(); this.tireFilter.type = 'bandpass'; this.tireFilter.frequency.value = 980; this.tireFilter.Q.value = 2.2;
         this.tireGain = ctx.createGain(); this.tireGain.gain.value = 0;
-        tSrc.connect(this.tireFilter).connect(this.tireGain).connect(this.sfxGain);
+        tSrc.connect(this.tireFilter).connect(this.tireGain).connect(this.driveBus);
         tSrc.start();
 
         // Continuous Ground-Contact Asphalt Rolling & Off-Road Gravel Friction Channels!
         const rSrc = ctx.createBufferSource(); rSrc.buffer = this.noiseBuf; rSrc.loop = true; rSrc.playbackRate.value = 0.62;
         this.roadRollFilter = ctx.createBiquadFilter(); this.roadRollFilter.type = 'bandpass'; this.roadRollFilter.frequency.value = 240; this.roadRollFilter.Q.value = 1.45;
         this.roadRollGain = ctx.createGain(); this.roadRollGain.gain.value = 0;
-        rSrc.connect(this.roadRollFilter).connect(this.roadRollGain).connect(this.sfxGain);
+        rSrc.connect(this.roadRollFilter).connect(this.roadRollGain).connect(this.driveBus);
         rSrc.start();
 
         const gSrc = ctx.createBufferSource(); gSrc.buffer = this.whiteBuf; gSrc.loop = true; gSrc.playbackRate.value = 0.85;
         this.gravelFilter = ctx.createBiquadFilter(); this.gravelFilter.type = 'bandpass'; this.gravelFilter.frequency.value = 1480; this.gravelFilter.Q.value = 1.8;
         this.gravelGain = ctx.createGain(); this.gravelGain.gain.value = 0;
-        gSrc.connect(this.gravelFilter).connect(this.gravelGain).connect(this.sfxGain);
+        gSrc.connect(this.gravelFilter).connect(this.gravelGain).connect(this.driveBus);
         gSrc.start();
       },
 
@@ -1887,6 +1918,7 @@
       // to switch the engine off itself. Loops kept going by other code (the flight's thrust) stay.
       beginFrame() {
         if (typeof SfxBank !== 'undefined') SfxBank.beginFrame();
+        if (this.ready && this.ctx) this._toneFrame();
         if (!this._driven && this.ready && this.ctx) this._silenceDriveSynth(this.ctx.currentTime);
         this._driven = false;
       },
@@ -1950,7 +1982,7 @@
         // (Periodic gust whooshes, aero shimmers and leaf rustles were constant bursts of filtered
         // white noise that read as static; they are gone.)
 
-        const wProx = Math.max(0.32, nearWaterFactor || 0.40);
+        const wProx = Math.max(0, nearWaterFactor || 0);   // no surf in a city without a shore
         const isRaining = WEATHER_MODES[app.weatherIdx].id === 'rain';
         this.cityAmbGain.gain.setTargetAtTime(0.05, now, 0.15);
         this.waveFilter.frequency.setTargetAtTime(680 + Math.sin(now * 0.85) * 310, now, 0.2);
@@ -1978,7 +2010,7 @@
           if (this.engOsc4) this.engOsc4.frequency.setTargetAtTime(f0 * 2.01, now, 0.035);
           if (this.engFormant) this.engFormant.frequency.setTargetAtTime(195 + rpmNorm * 310, now, 0.04);
           this.engFilter.frequency.setTargetAtTime(isGas ? 760 + rpmNorm * 1950 : 310 + rpmNorm * 420, now, 0.045);
-          this.engGain.gain.setTargetAtTime(isGas ? 0.25 : (kmh > 5 ? 0.11 : 0.06), now, 0.045);
+          this.engGain.gain.setTargetAtTime(isGas ? 0.05 : (kmh > 5 ? 0.024 : 0.014), now, 0.045);   // a bed under the recorded engine, never over the music
 
           const squeal = (isGrounded && kmh > 24 && (slip > 0.24 || isDrifting))
             ? Math.min(0.19, 0.03 + slip * 0.13 + (kmh / 190) * 0.05)
@@ -2026,7 +2058,7 @@
             const rollNorm = Math.min(1.4, kmh / 115);
             const wheelWeight = mountId === 'car' ? 1.0 : (mountId === 'bike' ? 0.62 : 0.45);
             this.roadRollFilter.frequency.setTargetAtTime(215 + rollNorm * 340, now, 0.06);
-            this.roadRollGain.gain.setTargetAtTime(rollNorm * 0.135 * wheelWeight, now, 0.05);
+            this.roadRollGain.gain.setTargetAtTime(rollNorm * 0.2 * wheelWeight, now, 0.05);
             const gritVol = surfKind === 'wet' ? (rollNorm * 0.05) : (slip > 0.45 ? slip * 0.03 : 0);
             this.gravelFilter.frequency.setTargetAtTime(surfKind === 'wet' ? 2450 : 1380, now, 0.05);
             this.gravelGain.gain.setTargetAtTime(gritVol, now, 0.05);
@@ -2036,7 +2068,7 @@
         if (mountId === 'bike' && isGrounded && kmh > 3) {
           const bNorm = Math.min(1.3, kmh / 58);
           this.tireFilter.frequency.setTargetAtTime(680 + bNorm * 840, now, 0.07);
-          this.tireGain.gain.setTargetAtTime(bNorm * 0.12, now, 0.07);
+          this.tireGain.gain.setTargetAtTime(bNorm * 0.22, now, 0.07);
         } else {
           this.tireGain.gain.setTargetAtTime(0, now, 0.06);
         }
@@ -2263,6 +2295,7 @@
         if (this.ctx) {
           this.sfxGain.gain.setTargetAtTime(on ? 0.98 : 0, this.ctx.currentTime, 0.04);
           this.ambMasterGain.gain.setTargetAtTime(on ? 1.38 : 0, this.ctx.currentTime, 0.04);
+          this.driveMute.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.04);
         }
       },
 

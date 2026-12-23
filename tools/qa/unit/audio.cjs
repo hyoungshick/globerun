@@ -657,3 +657,52 @@ test('chase heartbeat releases its scheduled pulses on '+label,()=>{
   assert.equal(d.run('beat.length'),2);
   assert.equal(d.run('beat.every(s=>s.stops.length===2 && s.stops[1]<=SfxBank.ctx.currentTime)'),true);
 });
+
+// The mix (2026-12): the car's engine used to run 20 dB over the music, and nothing had a place in space.
+function mixFixture() {
+  const d = setup();
+  d.run(`
+    const P = () => ({ value: 0, setTargetAtTime(v) { this.value = v; }, setValueAtTime(v) { this.value = v; }, cancelScheduledValues() {} });
+    const N = () => ({ gain: P(), frequency: P(), Q: P(), pan: P(), playbackRate: P(), connect(n) { return n; }, start() {}, stop() {} });
+    const ctx = { currentTime: 1, createBufferSource: N, createBiquadFilter: N, createGain: N, createStereoPanner: N, createOscillator: N };
+    Object.assign(SfxBank, { ctx, out: N(), loopOut: N(), loops: {}, buffers: { engine_loop: { duration: 8 }, lowboom_0: { duration: 1 } } });
+    Object.assign(app, { mode: 'driving', phase: 'chase', paused: false, px: 0, pz: 0, heading: 0, reflexSlowTimer: 0 });
+  `);
+  return d;
+}
+test('a sound in the world comes from its own side and fades with distance', () => {
+  const d = mixFixture();
+  const r = d.run(`(() => { const at = (x, z, h) => { app.heading = h; return SfxBank.hear(x, z); };
+    return { right: at(-20, 0, 0).pan, left: at(20, 0, 0).pan, ahead: at(0, 30, 0).pan, turned: at(0, 20, Math.PI / 2).pan, near: at(0, 8, 0).gain, mid: at(0, 60, 0).gain, far: at(0, 300, 0).gain }; })()`);
+  // facing +z with y up, the right hand is -x
+  assert.ok(r.right > 0.5 && r.left < -0.5 && Math.abs(r.ahead) < 1e-9);
+  assert.ok(r.turned > 0.5, 'facing +x, the right hand is +z');
+  assert.ok(r.near === 1 && r.mid < 0.6 && r.mid > 0.2 && r.far < 0.03);
+  assert.equal(d.run("SfxBank.play('lowboom_0', { at: { x: 0, z: 900 } })"), null, 'too far to hear');
+});
+test('the monster has its own engine loop, only while it is being chased', () => {
+  const d = mixFixture();
+  d.run("const b = { x: -30, z: 0, curSpd: 25, spec: { locomotion: 'wheels' } }; FinalDuel.b = null; BossLife.voice(b);");
+  assert.deepEqual(d.run("[SfxBank.loops.monster.gain.gain.value > 0.1, SfxBank.loops.monster.pan.pan.value > 0.5, 'engine_loop' in SfxBank.loops]").join(), 'true,true,false');
+  // nothing keeps it going in a frame of another phase: it fades out by itself
+  d.run("app.phase = 'countdown'; SfxBank.beginFrame(); BossLife.voice(b); SfxBank.beginFrame()");
+  assert.equal(d.run('SfxBank.loops.monster.gain.gain.value'), 0);
+});
+test('the music is muffled in a pause, held back before the start, and opens with the chase', () => {
+  const d = mixFixture();
+  d.run(`Object.assign(SoundStudio, { ${section('      TONE: { open', '      // At a run boundary the voices stop')} }, { ctx, musicTone: N(), _tone: null })`);
+  const tone = (js) => { d.run(js + '; SoundStudio._toneFrame()'); return d.run('SoundStudio.musicTone.frequency.value'); };
+  assert.ok(tone("app.phase = 'countdown'") < 3000);
+  assert.equal(tone("app.phase = 'chase'"), 20000);
+  assert.ok(tone('app.paused = true') < 1000);
+  assert.equal(tone('app.paused = false'), 20000);
+  assert.ok(tone('app.reflexSlowTimer = 1') < 2000);
+  assert.equal(tone("app.mode = 'globe'"), 20000, 'never left muffled outside a run');
+});
+test('the engine sits under the music and a city without a shore has no surf', () => {
+  const code = fs.readFileSync(path.join(root, 'src/02_wasm_and_audio.js'), 'utf8');
+  const eng = Number(code.match(/engGain\.gain\.setTargetAtTime\(isGas \? ([0-9.]+)/)[1]), bus = Number(code.match(/this\.musicBus\.gain\.value = ([0-9.]+)/)[1]);
+  assert.ok(eng <= 0.06 && bus >= 1.7, 'measured in Paris: engine -26 dB and music -27 dB RMS (it was -12 and -32)');
+  assert.match(code, /const wProx = Math\.max\(0, nearWaterFactor \|\| 0\);/);
+  assert.match(fs.readFileSync(path.join(root, 'src/06_live_api_gameloop_bootstrap.js'), 'utf8'), /Math\.max\(0, 1\.08 - env\.distToWater \/ 170\)/);
+});

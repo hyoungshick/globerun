@@ -773,6 +773,22 @@ A ride used to pass through trees, shelters, sign gantries, bridge towers and ra
 - The swept step meets a prop with the ride's own width, so a dash cannot jump over a trunk. Trees keep 1.4 m clear of every road.
 - `tools/qa/collision_audit.py` checks this too (`every_street_thing_reacts`): no open post, railing or furniture beside a road in any stage.
 
+## Look and mix pass (2026-12-24)
+
+What an inspection of the running game found, and what was done. Pictures were taken by hour, weather and city; the sound was recorded from the mixer's own buses and measured.
+
+- **Light by the hour (`DayLight`, `05f_live_atmosphere_and_transit.js`).** The live clock used to give one of three looks, with noon light from 6:15 to 17:45. Five looks (night, last light, sunset, golden hour, noon) are now blended by the height of the sun. The hour is read in quarters, because every change bakes the environment map again. The fixed looks in `TIME_MODES` serve the special stages.
+- **Haze.** Fog density 0.0009 (0.0014 in rain; it was 0.00016), in the horizon's own colour, so far blocks sit back. A city event or the duel still owns its own fog.
+- **Clouds (`CloudField`).** One instanced mesh of soft puffs, lit from above in the hour's colours, instead of 24 groups of flat grey balls.
+- **Grass (`GrassField`).** Tufts on open ground in a 100 m square that wraps with the ride: 900 on the high tier, 440 on medium, none on low. Without something standing on the verge there was little to read speed from. Not on roads, sidewalks, sand by the water, walls, or in stages with plain ground.
+- **Soft particles.** `FXPool._pool(..., soft)` fades a round particle toward its outline; smoke and sparks were discs with a hard edge.
+- **The mix.** Measured in Paris with the car, gas held (RMS): engine -12 dB, music -32 dB, a ram -10 dB, so the engine covered the music and a ram hardly rose above it. Now engine -26, music -27, a ram -13. The engine's synth is a bed under the recorded engine, and `musicBus` is up 5.6 dB.
+- **`driveBus`.** Everything that runs on while driving (engine, tyres, road, thrust, the monster's engine) has its own bus, without reverb, and dips with the music under a hit or a voice.
+- **Sound in space (`SfxBank.hear`, `at: { x, z }`).** A sound in the world is panned to its side and fades with distance. The monster has an engine loop of its own (`BossLife.voice`), so you hear which way it went.
+- **The music follows the game (`SoundStudio._toneFrame`).** One low-pass filter: muffled in a pause, held back through the warning and the countdown, wide open when the chase starts, dull in slow motion.
+- **No surf inland.** The wave noise had a floor of 0.32 in every city; it now depends only on how near the water is.
+- Cost: the same number of draw calls, about 20,000 more triangles on medium.
+
 ## Bonus goal celebration (`Celebration`, `05i_special_stages.js`)
 
 When a bonus stage ends with its goal reached (a star or more), the stage ends with a show before the result card. Party poppers fire confetti up from both bottom corners (twice; three times for three stars), and paper falls from the top for 2.4 s (3.2 s). The result's own words ("목표 달성!", "탈출 성공!") pop in as a gold banner, a pop sounds (`SoundStudio.playConfettiPop`), and the podium fanfare plays (`playPodiumTheme(true)`). The driving HUD is hidden. The result card comes up 1.75 s in, on the show's own clock (`opt.then`), under the still-falling confetti, which fades by 6.5 s. Below the goal, the card comes straight away with the old trill. The grand prix fires the same confetti on its podium for places 1 to 3. The show is one object per start, drawn on one 2D canvas (`#celebrateCanvas`, taps pass through) and stepped by the game loop. It ends with the run (`RUN_RELEASES`).

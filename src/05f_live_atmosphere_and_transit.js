@@ -75,6 +75,161 @@
     };
 
 
+    // -------------------------------------------------------------------------
+    // Light by the hour. The live time of day used to be one of three fixed looks (noon light from 6:15 to
+    // 17:45), so a city played at 17:00 looked like noon. DayLight blends five looks by the height of the
+    // sun: night, the last blue light, sunset, the golden hour and noon. The hour is taken in quarter
+    // hours, so the environment map is not baked again every frame.
+    // -------------------------------------------------------------------------
+    const DayLight = {
+      // p is the sun's height, sin((hour - 6) / 12 * pi); night and dusk are weights (0 to 1).
+      KEYS: [
+        { p: -0.30, night: 1, dusk: 0, sunCol: 0xbae6fd, sunInt: 0.82, elev: 36, hSky: 0x7dd3fc, hGnd: 0x1e293b, hInt: 0.68, fog: 0x0f2544, zen: 0x050c22, hor: 0x173257, cloud: 0x4a5d86, shade: 0x141d33 },
+        { p: -0.14, night: 0.62, dusk: 0.7, sunCol: 0xff9a86, sunInt: 1.12, elev: 16, hSky: 0xa9b4ee, hGnd: 0x33425a, hInt: 0.78, fog: 0xb99ac0, zen: 0x26336f, hor: 0xe58f86, cloud: 0xe7a7b4, shade: 0x5b4a7d },
+        { p: 0.02, night: 0.36, dusk: 1, sunCol: 0xffb070, sunInt: 1.46, elev: 19, hSky: 0xbcd6fb, hGnd: 0x3b5a4c, hInt: 0.86, fog: 0xffd9b8, zen: 0x3b57ae, hor: 0xffb98a, cloud: 0xffdcc2, shade: 0x9a6a86 },
+        { p: 0.26, night: 0, dusk: 0.35, sunCol: 0xffe0ae, sunInt: 1.56, elev: 25, hSky: 0xd9ebff, hGnd: 0x3a6a47, hInt: 0.93, fog: 0xf6ead6, zen: 0x2a66cc, hor: 0xf3e2cc, cloud: 0xfff3df, shade: 0xb9b3c6 },
+        { p: 0.55, night: 0, dusk: 0, sunCol: 0xfffef4, sunInt: 1.56, elev: 42, hSky: 0xe0f2fe, hGnd: 0x2f6f44, hInt: 0.96, fog: 0xe0f2fe, zen: 0x1d64d8, hor: 0xcde5fb, cloud: 0xffffff, shade: 0xa9bfd8 }
+      ],
+      hour() { return Math.floor(computeLocalClockFromOffset(app.liveUtcOffsetSec || 0).decimalHour * 4) / 4; },
+      // The look at an hour: the two nearest keys blended.
+      at(hour) {
+        if (this._h === hour) return this._look;
+        const p = Math.sin(((hour - 6) / 12) * Math.PI), K = this.KEYS;
+        let i = 0;
+        while (i < K.length - 2 && p > K[i + 1].p) i++;
+        const a = K[i], b = K[i + 1], t = Math.max(0, Math.min(1, (p - a.p) / (b.p - a.p))), out = {};
+        Object.keys(a).forEach((k) => {
+          const isColor = !['p', 'night', 'dusk', 'sunInt', 'elev', 'hInt'].includes(k);
+          out[k] = isColor ? new THREE.Color(a[k]).lerp(new THREE.Color(b[k]), t).getHex() : a[k] + (b[k] - a[k]) * t;
+        });
+        if (p > 0.55) out.elev = 42 + (p - 0.55) / 0.45 * 12;
+        // The sun crosses the sky with the hour; at night the light is the moon's.
+        out.azim = p < -0.2 ? -45 : (hour / 24) * 360;
+        if (p < -0.2) out.elev = 36;
+        this._h = hour;
+        return (this._look = out);
+      }
+    };
+
+    // Soft round puffs lit from above: the clouds. All of them are one instanced mesh that drifts slowly.
+    // The edge of each puff fades where it curves away from the eye, so a cloud has no hard outline.
+    const CloudField = {
+      mesh: null, mat: null,
+      build(parent) {
+        if (!this.mat) {
+          this.mat = new THREE.ShaderMaterial({
+            transparent: true, depthWrite: false, fog: false,
+            uniforms: { uLit: { value: new THREE.Color(0xffffff) }, uShade: { value: new THREE.Color(0xa9bfd8) }, uAlpha: { value: 0.9 } },
+            vertexShader: `varying float vFace, vUp;
+              void main() {
+                vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+                vec3 n = normalize(mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));
+                vUp = n.y * 0.5 + 0.5;
+                vFace = abs(dot(normalize(mat3(modelViewMatrix) * n), normalize(-mv.xyz)));
+                gl_Position = projectionMatrix * mv;
+              }`,
+            fragmentShader: `uniform vec3 uLit, uShade; uniform float uAlpha; varying float vFace, vUp;
+              void main() { gl_FragColor = vec4(mix(uShade, uLit, smoothstep(0.12, 0.72, vUp)), smoothstep(0.08, 0.85, vFace) * uAlpha); }`
+          });
+        }
+        const puffs = [];
+        for (let c = 0; c < 15; c++) {
+          const ang = c * 2.399963, rad = 330 + (c % 5) * 170, big = 1.05 + (c * 7 % 5) * 0.2;
+          const cx = Math.cos(ang) * rad, cz = Math.sin(ang) * rad, y = 150 + (c * 3 % 4) * 26;
+          // a flat base of wide puffs, a crown of smaller ones; laid across the line from the middle of the map
+          const tx = -Math.sin(ang), tz = Math.cos(ang);
+          [[-46, 0, 20], [-22, 3, 27], [4, 5, 31], [30, 2, 25], [52, -1, 17], [-12, 17, 21], [14, 20, 23]].forEach(([a, h, r], k) => {
+            const j = ((c * 13 + k * 29) % 17) / 17 - 0.5;
+            puffs.push([cx + tx * (a + j * 10) * big, y + h * big, cz + tz * (a + j * 10) * big, r * big * (1 + j * 0.25), ang]);
+          });
+        }
+        const im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 11, 7), this.mat, puffs.length), d = new THREE.Object3D();
+        puffs.forEach(([x, y, z, r, ang], i) => {
+          d.position.set(x, y, z); d.rotation.set(0, -ang, 0); d.scale.set(r, r * 0.66, r * 1.15); d.updateMatrix(); im.setMatrixAt(i, d.matrix);
+        });
+        im.frustumCulled = false; im.renderOrder = -9; im.name = 'clouds';
+        parent.add(im);
+        this.mesh = im;
+      },
+      tint(lit, shade, overcast) {
+        if (!this.mat) return;
+        const u = this.mat.uniforms;
+        u.uLit.value.setHex(lit); u.uShade.value.setHex(shade); u.uAlpha.value = overcast ? 0.45 : 0.9;
+      },
+      update(dt) { if (this.mesh) this.mesh.rotation.y += dt * 0.0022; }
+    };
+
+    // Tufts of grass round the ride, off the road. The verge is one flat plane; without something standing
+    // on it there is nothing to read speed from. One instanced mesh covers a square round the ride and
+    // wraps with it: only the cells that come into range look for their place, a few each frame.
+    const GrassField = {
+      STEP: 3.4, N: 30, COUNT: { high: 900, medium: 440, low: 0 },
+      mesh: null, slots: null, queue: [],
+      build(parent, city) {
+        this.mesh = null; this.queue = []; this.slots = null;
+        const n = this.COUNT[RenderFX.tier] || 0;
+        if (!n || city.plainGround || city.isFinal) return;
+        const base = new THREE.Color(city.groundHex || 0x2f6f44), dry = base.r > base.g;   // sand: thin dry tufts
+        const P = [], C = [], tip = new THREE.Color(dry ? 0xcdb07a : 0x7fc45a), root = new THREE.Color(dry ? 0xa5854f : 0x43934d);
+        for (let k = 0; k < (dry ? 4 : 6); k++) {
+          const a = k * 2.399963, r = 0.1 + (k % 3) * 0.11, w = 0.085, h = (dry ? 0.3 : 0.36) + (k * 5 % 4) * 0.06, x = Math.cos(a) * r, z = Math.sin(a) * r;
+          P.push(x - Math.sin(a) * w, 0, z + Math.cos(a) * w, x + Math.sin(a) * w, 0, z - Math.cos(a) * w, x * 1.7, h, z * 1.7);
+          [root, root, tip].forEach((c) => C.push(c.r, c.g, c.b));
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => (i % 3 === 1 ? 1 : 0)), 3));   // lit like the ground it grows from
+        const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+        mat.onBeforeCompile = (sh) => {
+          sh.uniforms.uTime = this.time;
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat sway = sin(uTime * 1.9 + instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23) * position.y; transformed.x += sway * 0.22; transformed.z += sway * 0.12;');
+          // both faces of a blade take the light from above
+          sh.fragmentShader = sh.fragmentShader.replace(/gl_FrontFacing/g, 'true');
+        };
+        const im = new THREE.InstancedMesh(g, mat, n);
+        im.frustumCulled = false; im.receiveShadow = true; im.name = 'grass';
+        const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+        for (let i = 0; i < n; i++) im.setMatrixAt(i, zero);
+        parent.add(im);
+        this.mesh = im;
+        // Each slot stands for one cell of an N x N square of cells, whichever copy of it is nearest.
+        this.slots = Array.from({ length: n }, (_, i) => ({ u: (i * 7919) % (this.N * this.N), cx: NaN, cz: NaN }));
+      },
+      time: { value: 0 },
+      // A tuft stands on dry ground past the sidewalk, clear of walls.
+      free(x, z) {
+        const e = queryEnvironmentAt(x, z);
+        return e.roadMargin > 2.6 && e.waterDepth <= 0 && e.distToWater > 6 && !PhysicsArena.wallAt(x, z, 0.4, 0);
+      },
+      update(dt) {
+        const im = this.mesh;
+        if (!im || !im.parent || !im.parent.visible) return;
+        im.visible = RenderFX.tier !== 'low';   // a slow phone that drops a tier drops the grass too
+        if (!im.visible) return;
+        this.time.value += dt;
+        const S = this.STEP, N = this.N, px = Math.floor(app.px / S), pz = Math.floor(app.pz / S), half = N / 2;
+        const near = (c, p) => c + Math.round((p - c) / N) * N;   // the copy of cell c nearest to p
+        this.slots.forEach((s, i) => {
+          const cx = near(s.u % N, px), cz = near(Math.floor(s.u / N), pz);
+          if (cx === s.cx && cz === s.cz) return;
+          s.cx = cx; s.cz = cz;
+          if (!s.wait) { s.wait = true; this.queue.push(i); }
+        });
+        if (!this.queue.length) return;
+        const d = this._d || (this._d = new THREE.Object3D());
+        for (let k = 0; k < 60 && this.queue.length; k++) {
+          const i = this.queue.shift(), s = this.slots[i];
+          s.wait = false;
+          const h = Math.abs(Math.sin(s.cx * 127.1 + s.cz * 311.7) * 43758.5453) % 1, x = (s.cx + h) * S, z = (s.cz + (h * 7.3) % 1) * S;
+          const ok = this.free(x, z), sc = ok ? 0.8 + ((h * 13.7) % 1) * 0.8 : 0;
+          d.position.set(x, -0.1, z); d.rotation.set(0, h * 6.28, 0); d.scale.set(sc, sc, sc); d.updateMatrix();
+          im.setMatrixAt(i, d.matrix);
+        }
+        im.instanceMatrix.needsUpdate = true;
+      }
+    };
+
     const LiveAtmosphere = {
       night: 0, facadeMats: [], nightMasks: null, lampMats: [], lampPools: [], trafficMats: null,
       headlight: null, headBeam: null, lightningCd: 6, storm: false, cloudy: 0,
@@ -180,9 +335,7 @@
         if (tm.id === 'night') n = 1;
         else if (tm.id === 'sunset') n = 0.45;
         else if (tm.id === 'live_api') {
-          const clk = computeLocalClockFromOffset(app.liveUtcOffsetSec || 0);
-          const dayPhase = Math.sin(((clk.decimalHour - 6) / 12) * Math.PI);
-          n = dayPhase > 0.06 ? 0 : (dayPhase > -0.18 ? 0.5 : 1);
+          n = DayLight.at(DayLight.hour()).night;
         }
         const wx = WEATHER_MODES[app.weatherIdx] ? WEATHER_MODES[app.weatherIdx].id : 'clear';
         if (wx === 'rain' && n < 0.3) n = 0.3;
@@ -213,6 +366,8 @@
 
       update(dt) {
         RainFX.update(dt);
+        CloudField.update(dt);
+        GrassField.update(dt);
         if (app.mode !== 'driving' && app.mode !== 'bossIntro') return;
         const wx = WEATHER_MODES[app.weatherIdx] ? WEATHER_MODES[app.weatherIdx].id : 'clear';
         if (this.storm && wx === 'rain') {

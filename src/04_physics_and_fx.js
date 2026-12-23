@@ -2161,13 +2161,13 @@
         // The busy particle pools are each one instanced draw (see _pool): a ram used to light up
         // around a hundred separate meshes for a moment, a spike of draw calls on phones.
         this._pools = [];
-        const sp = this._pool(new THREE.SphereGeometry(0.20, 6, 6), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 140, 0xfacc15);
+        const sp = this._pool(new THREE.SphereGeometry(0.24, 9, 7), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 140, 0xfacc15, 0, 0.95);
         for (let i = 0; i < 140; i++) this.sparks.push({ mesh: sp[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5, gravity: 18 });
 
         const db = this._pool(new THREE.BoxGeometry(0.46, 0.08, 0.32), new THREE.MeshStandardMaterial({ metalness: 0.65, roughness: 0.25 }), 42, 0xfacc15);
         for (let i = 0; i < 42; i++) this.debris.push({ mesh: db[i], vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0, maxLife: 1.2 });
 
-        const sk = this._pool(new THREE.SphereGeometry(0.42, 8, 8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 48, 0x64748b);
+        const sk = this._pool(new THREE.SphereGeometry(0.52, 12, 9), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 48, 0x64748b, 0, 1);
         for (let i = 0; i < 48; i++) this.smokePuffs.push({ mesh: sk[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
 
         const st = this._pool(new THREE.BoxGeometry(0.055, 0.055, 5.8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 36, 0xf0f9ff);
@@ -2208,18 +2208,22 @@
       // the fields the pool code uses (position, rotation, scale, visible, material.color and
       // material.opacity); _sync packs the visible ones into the instances once a frame, with the
       // colour per instance and the opacity in an instanced attribute.
-      _pool(geo, mat, n, hex, order) {
+      // soft (0 to 1) fades a round particle toward its outline, so smoke is a puff and not a disc.
+      _pool(geo, mat, n, hex, order, soft = 0) {
         const alpha = !!mat.transparent;
         mat.color.setHex(0xffffff);
         if (alpha) {
           geo.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(new Float32Array(n), 1));
           mat.onBeforeCompile = (sh) => {
             sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAlpha; varying float vAlpha;')
-              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlpha = aAlpha;');
+              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlpha = aAlpha;')
+              .replace('#include <project_vertex>', '#include <project_vertex>' + (soft ? `
+                float face = abs(dot(normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal), normalize(-mvPosition.xyz)));
+                vAlpha *= mix(1.0, smoothstep(0.0, 0.95, face), ${soft.toFixed(2)});` : ''));
             sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAlpha;')
               .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vAlpha;');
           };
-          mat.customProgramCacheKey = () => 'fxPoolAlpha';
+          mat.customProgramCacheKey = () => 'fxPoolAlpha' + soft;
         }
         const im = new THREE.InstancedMesh(geo, mat, n);
         const items = [], white = new THREE.Color(0xffffff);

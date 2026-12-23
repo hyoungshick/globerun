@@ -554,3 +554,36 @@ test('the dive ends right above the stage\'s city, from wherever the globe was l
     assert.ok(s.d < 12 && s.n < 60, s.id + ' close above it');
   }
 });
+
+test('daylight changes smoothly through the day and noon, golden hour, dusk and night differ', () => {
+  const d = setup();
+  const L = JSON.parse(d.run('JSON.stringify(Array.from({ length: 96 }, (_, i) => Object.assign({ h: i / 4 }, DayLight.at(i / 4))))'));
+  for (let i = 1; i < L.length; i++) {
+    assert.ok(Math.abs(L[i].night - L[i - 1].night) <= 0.35 && Math.abs(L[i].sunInt - L[i - 1].sunInt) <= 0.25, 'no jump at ' + L[i].h);
+    assert.ok(L[i].elev >= 14 && L[i].elev <= 60 && L[i].night >= 0 && L[i].night <= 1);
+  }
+  const at = (h) => L[h * 4], warm = (c) => (c >> 16) - (c & 255);
+  assert.equal(at(13).night, 0); assert.equal(at(1).night, 1); assert.equal(at(13).sunCol, 0xfffef4);
+  assert.ok(warm(at(17).sunCol) > warm(at(13).sunCol) + 30, 'the golden hour is warmer than noon');
+  assert.ok(at(18.25).dusk > 0.7 && at(18.25).night > 0.3);
+  // quarter hours: the environment map is baked again at most four times an hour
+  assert.equal(d.run('(DayLight.hour() * 4) % 1'), 0);
+});
+
+test('grass stands only on dry open ground, follows the ride, and a low tier has none', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => {
+    PhysicsArena.resetCityPhysics(); PhysicsArena.registerBuildingBox(40, 0, 20, 20, 10);
+    queryEnvironmentAt = (x, z) => ({ roadMargin: Math.abs(x) - 6, waterDepth: z > 60 ? 1 : 0, distToWater: z > 60 ? 0 : 60 - z });
+    const parent = new THREE.Group(), city = { groundHex: 0x3f624d };
+    RenderFX.tier = 'low'; GrassField.build(parent, city); const low = !GrassField.mesh;
+    RenderFX.tier = 'medium'; GrassField.build(parent, city);
+    const m = new THREE.Matrix4(), look = () => { const out = []; for (let i = 0; i < GrassField.mesh.count; i++) { GrassField.mesh.getMatrixAt(i, m); if (m.elements[0] || m.elements[2]) out.push([m.elements[12], m.elements[14]]); } return out; };
+    app.px = 0; app.pz = 0; for (let i = 0; i < 20; i++) GrassField.update(0.016);
+    const a = look(); app.px = 0; app.pz = -400; for (let i = 0; i < 20; i++) GrassField.update(0.016);
+    return JSON.stringify({ low, a, b: look() });
+  })()`));
+  assert.ok(r.low && r.a.length > 80 && r.b.length > 80);
+  for (const [x, z] of r.a) assert.ok(Math.abs(x) > 8.6 && z < 54.1 && !(Math.abs(x - 40) < 10 && Math.abs(z) < 10), 'at ' + x + ',' + z);
+  for (const [, z] of r.b) assert.ok(Math.abs(z + 400) < 60, 'round the ride');
+});
