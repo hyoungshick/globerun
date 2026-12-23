@@ -1,7 +1,7 @@
     // =====================================================================================
     // FINAL DUEL: one-on-one with the Cryo Titan in a blizzard.
     //  - Standoff first: the two face each other across the ice, cut like a western duel.
-    //  - No music, only the wind.
+    //  - Only the wind until its second form (no line says so).
     //  - The Titan is huge. A ram anywhere on its body counts.
     //  - Form 1 wears glacier armour: slabs of it come off as it is hit, and when the form's
     //    health is gone the whole body shatters, falls, and rises again as the dark second form.
@@ -13,9 +13,18 @@
     const FinalDuel = {
       b: null, form: 1, R: 112, cx: 0, cz: 0, pool: 0,
       FORMS: [
-        { hp: 450, move: 0.6, turn: 1.0, gap: [1.5, 2.2] },
+        { hp: 450, move: 0.6, turn: 1.0, gap: [0.9, 1.4] },
         { hp: 315, move: 0.72, turn: 1.25, gap: [1.0, 1.5] }   // the core car
       ],
+      // Hearts an attack takes. A blow of the Titan is meant to be felt: about three of them end a run.
+      HIT: { leap: 2, charge: 1.25, beam: 1.25, ram: 1.25, spikes: 1, mine: 0.5, ring: 0.25 },
+      // The other half of the bargain: a ram while its guard is down (after a missed blow) counts double.
+      OPENING: 2,
+      // Never more than half the ride's hearts at once, and a little less after each loss in a row.
+      _bite(hearts) {
+        const late = MonsterKit.damageMult();   // the late stages' own factor comes on top in losePlayerHearts
+        return Math.min(hearts * late, Math.max(1, app.maxHearts * 0.5)) / late * (1 - 0.1 * this._ease());
+      },
       // The last fight is meant to be the hardest in the game. After each loss in a row it eases a
       // little (up to three times): less HP and longer breaths between attacks.
       _ease() { const c = app.activeCity, n = (typeof RetryCushion !== 'undefined' && c) ? (RetryCushion.streak[c.id] || 0) : 0; return Math.min(3, n) * GameMode.cur().cushion; },
@@ -80,7 +89,7 @@
           const cap = document.getElementById('duelCaption');
           if (cap) {
             if (shot === 2) { cap.className = 'dc-line'; cap.textContent = en ? '"So you came. Then freeze."' : '"왔구나. 그렇다면 얼어붙어라."'; HQVoice.say('story_fn2', { prio: 2, cd: 0, maxDelay: 1500, noSub: true }); }
-            else if (shot === 4) { HQVoice.say('duel_start', { prio: 2, cd: 0, maxDelay: 1500, noSub: true }); cap.className = 'dc-title'; cap.innerHTML = `<b>${en ? 'DUEL' : '결투'}</b><small>${en ? 'Ram it. Break its armour.' : '들이받아 얼음 갑옷을 부숴라'}</small>`; }
+            else if (shot === 4) { SoundStudio.playBossTransformSFX && SoundStudio.playBossTransformSFX(); cap.className = 'dc-title'; cap.innerHTML = `<b>${en ? 'DUEL' : '결투'}</b><small>${en ? 'Ram it. Break its armour.' : '들이받아 얼음 갑옷을 부숴라'}</small>`; }
             else { cap.className = ''; cap.textContent = ''; }
           }
         }
@@ -312,6 +321,16 @@
         return Math.max(0, Math.min(1, (100 - d) / 60)) * Math.max(0, Math.min(1, (ahead - 0.15) / 0.5));
       },
 
+      // Over your head it cannot be rammed, and being run down by its charge is not a ram of yours
+      // either (it used to cost the Titan health each time); a full dash into the charge still is.
+      outOfReach() {
+        return this.state === 'leapAir' || this.jumpY > 2.5 || (this.state === 'lunge' && app.superDashTimer <= 0);
+      },
+
+      // While it is in the air over you the camera drops back and looks up, so the dive is seen coming.
+      camPounce() { return this.b && this.state === 'leapAir' && app.mode === 'driving' ? 1 : 0; },
+      CAM: { back: 8, up: 0.24, fov: 8 },
+
       // Nothing is armoured: a ram anywhere on the body counts.
       armored() { return false; },
 
@@ -404,7 +423,7 @@
           m.rotateX(Math.PI / 2);
           m.scale.set(hw * sz * 0.95, 1, hw * sz * 0.95);
           ch.add(m);
-          return { m, a, gone: false, order: i };
+          return { m, a, gone: false, order: i, hy, h, side: Math.abs(px) > hw * 0.7 && hy < 0.7, p0: m.position.clone(), q0: m.quaternion.clone(), axis: new THREE.Vector3(1, 0, 0) };
         });
       },
       _retireArmour(pieces = this.armour || []) {
@@ -523,7 +542,7 @@
         const hx = app.px - ux * 2.2, hz = app.pz - uz * 2.2;
         const open = this.state === 'recover' && this.openBonus;
         if (open) {
-          dmg *= 1.5;
+          dmg *= this.OPENING;
           FXPool.addFloatingText(app.lang === 'en' ? '💥 OPENING HIT!' : '💥 빈틈 공격!', '#fde047');
           HQVoice.say('duel_bonus', { prio: 1, cd: 9000, maxDelay: 800 });
         }
@@ -941,7 +960,7 @@
         b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {};
         this.zones = []; this.rings = []; this.mines = []; this.vx = 0; this.vz = 0;
         if (typeof MonsterModelVault !== 'undefined') MonsterModelVault.ensure('titan_core', 30000);
-        this.gap = 2.4; this.lastAtk = ''; this.chain = 0;
+        this.gap = 1.2; this.lastAtk = ''; this.chain = 0; this.sincePounce = 2; this.pounces = 0; this.pose = { curl: 0, arm: 0, pitch: 0 };
         this._dim0 = null;
         this._ensureArena();
         this._atmosphere(true);
@@ -968,7 +987,7 @@
       _hurt(hearts, x, z, knock, cause) {
         if (MountSkills.dodging()) { MountSkills.onDodged('duel'); return false; }
         if (this._safe()) return false;
-        PhysicsArena.losePlayerHearts(hearts, x, z, 0.5, true);
+        PhysicsArena.losePlayerHearts(this._bite(hearts), x, z, 0.5, true);
         this.hurtLog = this.hurtLog || {}; this.hurtLog[cause || '?'] = (this.hurtLog[cause || '?'] || 0) + 1;
         if (PhysicsArena.halted()) return true;
         if (cause) {
@@ -991,7 +1010,7 @@
         spikes: ['💥 얼음 가시에 맞았다!', '💥 Hit by ice spikes!', '금이 간 얼음과 떨어지는 고드름 그림자를 피해요', 'Avoid cracking ice and icicle shadows'],
         ring: ['🥶 충격파에 얼었다!', '🥶 Caught by the shockwave!', '퍼지는 고리는 점프나 구르기로 넘어요', 'Jump or roll over the ring'],
         beam: ['💥 냉기 광선에 맞았다!', '💥 Hit by the frost beam!', '빨갛게 칠해진 곳 밖으로, 광선이 도는 반대쪽으로 달려요', 'Leave the red fan: drive against the sweep'],
-        leap: ['💥 타이탄이 덮쳤다!', '💥 The Titan landed on you!', '빨간 원이 멈추면 원 밖으로 빠져요', 'When the red circle stops, get out of it'],
+        leap: ['💥 타이탄이 덮쳤다!', '💥 The Titan landed on you!', '덮치기 직전에 옆으로 굴러요 (◀◀ 또는 ▶▶)', 'Roll aside just before it lands (◀◀ or ▶▶)'],
         mine: ['💥 얼음 지뢰를 밟았다!', '💥 You hit an ice mine!', '깜빡이는 지뢰는 피해서 달려요', 'Steer round the blinking mines'],
         ram: ['💥 정면으로 들이받혔다!', '💥 Rammed head-on!', '돌아서 바퀴를 헛돌리면 곧 돌진해요', 'When it spins its wheels, it is about to charge']
       },
@@ -1009,7 +1028,9 @@
       // Picks the next attack: never the same one twice running, the second form has more.
       _pickAttack(d, hr) {
         const f2 = this.pool < this._hp(0) * 0.7;
-        const opts = [['charge', 3], ['spikes', 2], ['slam', d < hr + 48 ? 2.2 : 0.6], ['leap', 1.8], ['beam', (d < hr + 70 ? 1.4 : 0.5) * (f2 ? 1.8 : 1)]];
+        // The pounce is its signature: it opens the fight and never stays away for more than two attacks.
+        if (this.sincePounce >= 2) return 'leap';
+        const opts = [['charge', 3], ['spikes', 1.6], ['slam', d < hr + 48 ? 1.8 : 0.5], ['leap', 3], ['beam', (d < hr + 70 ? 1.4 : 0.5) * (f2 ? 1.8 : 1)]];
         if (f2) opts.push(['rain', 2.6]);
         const pool = opts.filter((o) => o[0] !== this.lastAtk);
         let r = Math.random() * pool.reduce((s, o) => s + o[1], 0);
@@ -1019,6 +1040,7 @@
 
       _startAttack(kind, b, d) {
         this.lastAtk = kind;
+        this.sincePounce = kind === 'leap' ? 0 : (this.sincePounce || 0) + 1;
         const f2 = this.pool < this._hp(0) * 0.7;   // the second half of the Titan fight is fiercer
         if (b.life) b.life.anger = 1;
         if (kind === 'charge') {
@@ -1036,6 +1058,7 @@
           this._tip('⤴ 고리가 오면 점프 또는 구르기!', '⤴ Jump or roll over the ring!', 2.0);
           HQVoice.say('esc_roar', { prio: 1, cd: 14000, maxDelay: 1200 });
         } else if (kind === 'leap') {
+          this.pounces = f2 ? (this.enraged || this.pool < this._hp(0) * 0.35 ? 3 : 2) : 1;
           this._startLeap(b);
         } else if (kind === 'beam') {
           // Warning first (BEAM.warn s): light gathers at its chest with a rising whine, and the
@@ -1167,7 +1190,7 @@
               this._shardBurst(k.x, 1.2, k.z, k.fall ? 9 : 6, 15, 0.8, 0, 0, this.form === 2);
               FXPool.spawnShockwave(k.x, 0.2, k.z, k.fall ? 0x818cf8 : 0x7dd3fc, k.r * 1.3);
               if (typeof SfxBank !== 'undefined') SfxBank.play('glass_heavy_' + (i % 3), { gain: 0.35, rate: 1.1 });
-              if (!MountSkills.ghosting() && Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5 && this._hurt(0.5, k.x, k.z, 12, 'spikes')) {
+              if (!MountSkills.ghosting() && Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5 && this._hurt(this.HIT.spikes, k.x, k.z, 12, 'spikes')) {
                 if (PhysicsArena.halted()) return;
                 app.speed *= 0.5; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.7);
               }
@@ -1216,7 +1239,7 @@
             if (MountSkills.dodging()) MountSkills.onDodged('roar');
             else if (!this._safe()) {
               MonsterKit.slowT = Math.max(MonsterKit.slowT, 1.5);
-              if (this.form === 2) PhysicsArena.losePlayerHearts(0.25, r.x, r.z, 0.3, true);
+              PhysicsArena.losePlayerHearts(this._bite(this.HIT.ring), r.x, r.z, 0.3, true);
               if (PhysicsArena.halted()) return;
               this._say('🥶 충격파에 얼었다!', '🥶 FROZEN by the shockwave!', '#93c5fd'); this._tip(this.CAUSE.ring[2], this.CAUSE.ring[3], 1.6, 'hit');
             }
@@ -1295,7 +1318,7 @@
             // Between attacks it does not just pace: every second or two it bounds to a new spot
             // round you, both feet off the ice.
             this.hopCd = (this.hopCd || 0) - dt;
-            if (!this.hop && this.hopCd <= 0 && this.gap > 0.9) this._startHop(b, d, hr);
+            if (!this.hop && this.hopCd <= 0 && this.gap > 0.4) this._startHop(b, d, hr);
             if (this.gap <= 0 && !this.hop) {
               const kind = this._pickAttack(d, hr);
               if (kind !== 'charge' || (d < hr + 70 && Math.abs(dy) < 0.6)) this._startAttack(kind, b, d);
@@ -1315,7 +1338,7 @@
             if (Math.random() < 0.7) this._shard(b.x + (Math.random() - 0.5) * hr, 0.5, b.z + (Math.random() - 0.5) * hr, -tvx * 0.2 + (Math.random() - 0.5) * 8, 5 + Math.random() * 6, -tvz * 0.2 + (Math.random() - 0.5) * 8, 0.5 + Math.random() * 0.6, 0xe0f2fe, 0.9);
             if (!this.lungeHit && d < hr + 2.4) {
               this.lungeHit = true;
-              this._hurt(0.75, b.x, b.z, 30, 'charge');
+              this._hurt(this.HIT.charge, b.x, b.z, 30, 'charge');
               if (PhysicsArena.halted()) return;
             }
             if (this.st <= 0) {
@@ -1383,7 +1406,7 @@
             }
             let off = toYaw - this.beamYaw; while (off > Math.PI) off -= Math.PI * 2; while (off < -Math.PI) off += Math.PI * 2;
             if (!this.beamHit && d > hr * 0.5 && d < u.L && Math.abs(off) < Math.atan2(3.4, d) && app.py < 3) {
-              if (this._hurt(0.75, b.x, b.z, 26, 'beam')) {
+              if (this._hurt(this.HIT.beam, b.x, b.z, 26, 'beam')) {
                 this.beamHit = true;
                 if (PhysicsArena.halted()) return;
                 // caught in it: the hardest kick there is, and the screen burns violet
@@ -1439,7 +1462,7 @@
         this._legTick(b, dt, b.curSpd, this.state === 'aim' || this.state === 'slamUp' || this.state === 'leapAim' || !!(this.hop && this.hop.t < this.hop.crouch));
         this._crouchPose(b, dt);
         b.mesh.position.y += this.jumpY || 0;
-        b.mesh.rotation.x = this.jumpY > 0.5 ? -0.12 : 0;
+        this._bodyPose(b, dt);
         this._fence();
         if (d < 40) PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.12 * (1 - d / 40) * (b.curSpd > 5 ? 1 : 0.4));
       },
@@ -1448,7 +1471,7 @@
       // Bounding hops: a short crouch, then a jump of about 5 m, at most `reach` m towards a spot
       // 20-30 m round you, and a thump and frost where it lands. Only the first form (the walker)
       // hops. (A bound, not a teleport: about 15 m/s across the ice.)
-      HOP: { every: [1.2, 2.2], crouch: 0.2, air: 0.9, high: 5, reach: 14 },
+      HOP: { every: [1.0, 1.8], crouch: 0.18, air: 0.72, high: 5, reach: 14 },
       _startHop(b, d, hr) {
         if (this.form !== 1 || this.car) return;
         const H = this.HOP, bear = Math.atan2(b.x - app.px, b.z - app.pz);
@@ -1488,10 +1511,18 @@
         return Math.sin(k * Math.PI) * h.high;
       },
 
-      // The big leap: it crouches with a red circle under you that follows, then locks; jumps
-      // about 20 m up and comes down on it. Out of the circle you are clear, and it is open after.
-      LEAP: { crouch: 0.85, air: 1.05, lock: 0.55, high: 20, r: 12 },
-      _startLeap(b) {
+      // The pounce: it coils right down, arms swept back, with a red circle under you that follows;
+      // then it bursts off the ice, hangs over you for a beat with its arms up, and dives on the
+      // circle. Out of the circle, in the air or in a roll you are clear. `again` is the short coil
+      // between the pounces of one attack.
+      LEAP: { crouch: 0.8, again: 0.42, air: 0.86, lock: 0.45, high: 9, r: 12 },
+      // Height and way along the ground at k of the flight (both 0 to 1): up in the first third, a
+      // short hang short of the target (in full view), then a dive onto it, faster and faster.
+      _pounceAt(k) {
+        const up = Math.min(1, k / 0.34), down = Math.max(0, (k - 0.58) / 0.42);
+        return { y: (1 - (1 - up) * (1 - up)) * (1 - down * down), way: k < 0.58 ? 0.6 * Math.sin(k / 0.58 * Math.PI / 2) : 0.6 + 0.4 * down };
+      },
+      _startLeap(b, again) {
         const P = this.LEAP;
         if (!this.leapMark) {
           this.leapMark = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
@@ -1499,12 +1530,12 @@
         }
         [this.leapMark, this.leapShadow].forEach((m) => { if (!m.parent) cityWorldGroup.add(m); m.visible = true; });
         this.leapMark.scale.setScalar(P.r); this.leapShadow.scale.setScalar(0.1);
-        this.state = 'leapAim'; this.st = P.crouch;
-        this.leap = { t: 0, x0: b.x, z0: b.z, x1: app.px, z1: app.pz, y: 0, locked: false };
+        this.state = 'leapAim'; this.st = again ? P.again : P.crouch;
+        this.leapMark.material.color.setHex(0xef4444);
+        this.leap = { t: 0, coil: this.st, x0: b.x, z0: b.z, x1: app.px, z1: app.pz, y: 0, locked: false };
         this._leapAimAt(1);
         if (b.life) b.life.squashV += 9;
-        this._tip('⤴ 뛰어올라 덮쳐요! 빨간 원 밖으로!', '⤴ It leaps on you! Get out of the red circle!', 1.8);
-        HQVoice.say('esc_roar', { prio: 1, cd: 14000, maxDelay: 1200 });
+        this._tip(again ? '⤴ 또 덮쳐요! 굴러요!' : '⤴ 웅크렸다가 덮쳐요! 빨간 원 밖으로!', again ? '⤴ Again! Roll!' : '⤴ It is about to pounce! Out of the red circle!', again ? 0.9 : 1.6);
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.7, rate: 0.5 });
       },
       // The circle follows where you will be when it lands, until it locks.
@@ -1524,25 +1555,29 @@
         if (this.state === 'leapAim') {
           // sinks on both legs, frost blowing off it
           if (b.life) b.life.squashV += dt * 26 * Math.sin(now * 16);
+          if (Math.random() < 0.8) { const a = Math.random() * 6.28, rr = 9 + Math.random() * 9; this._shard(b.x + Math.cos(a) * rr, 0.4, b.z + Math.sin(a) * rr, -Math.cos(a) * rr * 1.6, 3 + Math.random() * 5, -Math.sin(a) * rr * 1.6, 0.6, 0xe0f2fe, 0.5); }   // the frost is drawn in under it
+          PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.22 * (1 - Math.max(0, this.st) / L.coil));
           this._leapAimAt(followK(6, dt));
           this.leapMark.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(now * 14));
           if (this.st <= 0) {
             this.state = 'leapAir'; L.t = 0; L.k = 0; L.x0 = b.x; L.z0 = b.z;
             // pushes off: the ice cracks out from under its feet
-            this._shardBurst(b.x, 0.8, b.z, 28, 22, 1.2, 0, 0);
-            FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 16);
-            FeelFX.feedback('medium');
-            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.7, rate: 0.55 });
+            this._shardBurst(b.x, 0.8, b.z, 40, 28, 1.4, 0, 0);
+            FXPool.spawnShockwave(b.x, 0.3, b.z, 0xffffff, 24); FXPool.spawnShockwave(b.x, 0.5, b.z, 0xbae6fd, 14);
+            FeelFX.feedback('heavy');
+            if (b.life) b.life.squashV -= 10;   // springs out long
+            if (typeof SfxBank !== 'undefined') { SfxBank.play('lowboom_1', { gain: 0.9, rate: 0.75 }); SfxBank.play('break_0', { gain: 0.6, rate: 1.1 }); }
           }
           return;
         }
         L.t += dt; L.k = Math.min(1, L.t / P.air);
         if (P.air * (1 - L.k) > P.lock) this._leapAimAt(followK(6, dt));
         else if (!L.locked) { L.locked = true; this.leapMark.material.color.setHex(0xff2d2d); }
-        b.x = L.x0 + (L.x1 - L.x0) * L.k; b.z = L.z0 + (L.z1 - L.z0) * L.k;
+        const at = this._pounceAt(L.k);
+        b.x = L.x0 + (L.x1 - L.x0) * at.way; b.z = L.z0 + (L.z1 - L.z0) * at.way;
         this.vx = this.vz = 0;
         b.yaw = Math.atan2(L.x1 - L.x0, L.z1 - L.z0) || b.yaw;
-        L.y = Math.sin(L.k * Math.PI) * P.high;
+        L.y = at.y * P.high;
         this.leapMark.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(now * 18));
         this.leapShadow.material.opacity = 0.15 + 0.45 * L.k; this.leapShadow.scale.setScalar(P.r * (0.3 + 0.7 * L.k));
         if (L.k >= 1) {
@@ -1564,9 +1599,16 @@
           FeelFX.feedback(pd < this.LEAP.r * 2.5 ? 'finisher' : (pd < 60 ? 'heavy' : 'medium'));
           if (typeof ScreenFlash !== 'undefined') ScreenFlash.set(pd < 60 ? 0.38 : 0.2, '#e0f2fe');
           if (typeof SfxBank !== 'undefined') { SfxBank.play('lowboom_1', { gain: 1.0, rate: 0.42 }); SfxBank.play('lowboom_0', { gain: 0.8, rate: 0.6 }); }
-          if (Math.hypot(app.px - b.x, app.pz - b.z) < P.r + (MOUNTS[app.mountId].radius || 1.2)) this._hurt(0.75, b.x, b.z, 32, 'leap');
-          // A big jump costs it: a moment with its guard down.
-          this.state = 'recover'; this.st = 1.4; this.openBonus = true;
+          // Down on the racer: no ram is counted for the body that just fell on them.
+          PhysicsArena.bossHitCooldown = Math.max(PhysicsArena.bossHitCooldown || 0, 0.5);
+          const hit = pd < P.r + (MOUNTS[app.mountId].radius || 1.2) && this._hurt(this.HIT.leap, b.x, b.z, 36, 'leap');
+          if (PhysicsArena.halted()) return;
+          // The second half of the fight does not stop at one: it coils and springs again at once.
+          this.pounces = hit ? 0 : (this.pounces || 1) - 1;
+          if (this.pounces > 0) { this._startLeap(b, true); return; }
+          this._ringWave(b, 0);
+          // Spent: a moment with its guard down.
+          this.state = 'recover'; this.st = hit ? 0.9 : 2.1; this.openBonus = true;
         }
       },
 
@@ -1618,9 +1660,10 @@
         const U = {
           uLeg: { value: new THREE.Vector4() },
           uLegP: { value: new THREE.Vector4(bb.min.y + H * 0.29, bb.min.y + H * 0.15, (bb.min.z + bb.max.z) / 2, H) },
-          uLegX: { value: (bb.min.x + bb.max.x) / 2 }
+          uLegX: { value: (bb.min.x + bb.max.x) / 2 },
+          uBody: { value: new THREE.Vector2() }   // x: the trunk curls forward, y: the arms swing (minus is forward and up)
         };
-        const head = `uniform vec4 uLeg; uniform vec4 uLegP; uniform float uLegX;
+        const head = `uniform vec4 uLeg; uniform vec4 uLegP; uniform float uLegX; uniform vec2 uBody;
           vec2 legRot(vec2 p, vec2 c, float a) { p -= c; float cs = cos(a), sn = sin(a); return vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) + c; }
           vec2 legAng(vec3 p) {
             float side = smoothstep(uLegX - 0.03 * uLegP.w, uLegX + 0.03 * uLegP.w, p.x);
@@ -1628,12 +1671,19 @@
             float kneeW = smoothstep(uLegP.y + 0.03 * uLegP.w, uLegP.y - 0.03 * uLegP.w, p.y);
             return vec2(mix(uLeg.x, uLeg.y, side) * hipW, mix(uLeg.z, uLeg.w, side) * kneeW);
           }
+          // The trunk bends more the higher up; the arms (outside the trunk, hand to shoulder) turn round the shoulder.
+          vec2 bodyAng(vec3 p) {
+            float h = (p.y - uLegP.x) / uLegP.w + 0.29;
+            float gap = 0.186 - 0.066 * clamp((h - 0.5) / 0.12, 0.0, 1.0);   // the open air between arm and trunk in the sculpt
+            float arm = smoothstep(gap - 0.008, gap + 0.008, abs(p.x - uLegX) / uLegP.w) * smoothstep(0.295, 0.315, h) * (1.0 - smoothstep(0.62, 0.78, h));
+            return vec2(uBody.x * smoothstep(0.27, 0.62, h), uBody.y * arm);
+          }
 `;
         const patch = (sh) => {
           Object.assign(sh.uniforms, U);
           sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + head);
-          if (sh.vertexShader.indexOf('#include <beginnormal_vertex>') >= 0) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ vec2 la = legAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), la.x + la.y); }');
-          sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec2 la = legAng(position); transformed.yz = legRot(transformed.yz, uLegP.yz, la.y); transformed.yz = legRot(transformed.yz, uLegP.xz, la.x); }');
+          if (sh.vertexShader.indexOf('#include <beginnormal_vertex>') >= 0) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ vec2 la = legAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), la.x + la.y); vec2 ba = bodyAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), ba.x + ba.y); }');
+          sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec2 la = legAng(position); transformed.yz = legRot(transformed.yz, uLegP.yz, la.y); transformed.yz = legRot(transformed.yz, uLegP.xz, la.x); vec2 ba = bodyAng(position); transformed.yz = legRot(transformed.yz, vec2(uLegP.x + 0.41 * uLegP.w, uLegP.z), ba.y); transformed.yz = legRot(transformed.yz, uLegP.xz, ba.x); }');
         };
         const m = best.material;
         m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'titanLegs'; m.needsUpdate = true;
@@ -1667,18 +1717,52 @@
         }
         R.lastS = sn;
       },
-      _legRest(b) { const R = b && b._legRig; if (R) { R.amp = 0; R.U.uLeg.value.set(0, 0, 0, 0); } },
+      _legRest(b) { const R = b && b._legRig; if (R) { R.amp = 0; R.U.uLeg.value.set(0, 0, 0, 0); R.U.uBody.value.set(0, 0); } this.pose = { curl: 0, arm: 0, pitch: 0 }; },
       // Knees on top of the walk: it sinks deep on both legs before a jump, tucks them in the air
       // and takes the landing on bent knees. c: how deep it squats (0..1), tuck: legs drawn up in
       // the air (0..1). A squat lowers the body by what the bent legs no longer reach.
+      // What the whole body does: trunk curl, arm swing, and the pitch of the body in the air.
+      POSE: {
+        coil: [0.95, 1.0, 0], launch: [-0.25, -2.2, -0.22], hang: [0.1, -2.4, 0.1], dive: [0.5, -1.5, 0.5], land: [0.8, -0.9, 0],
+        aim: [0.7, 0.9, 0], lunge: [0.55, -1.4, 0.12], raise: [-0.2, -2.3, 0], beam: [-0.15, 0.7, 0], hop: [0.25, -0.8, 0], rest: [0, 0, 0]
+      },
+      _poseNow() {
+        const s = this.state, L = this.leap;
+        if (s === 'leapAim') return ['coil', 9];
+        if (s === 'leapAir' && L) return L.k < 0.3 ? ['launch', 22] : (L.k < 0.6 ? ['hang', 14] : ['dive', 20]);
+        if (this.landT > 0 && (this.landBend || 0) >= 1) return ['land', 24];
+        if (s === 'aim') return ['aim', 8];
+        if (s === 'lunge') return ['lunge', 14];
+        if (s === 'slamUp') return ['raise', 10];
+        if (s === 'beamAim' || s === 'beam') return ['beam', 5];
+        if (this.hop) return this.hop.t < this.hop.crouch ? ['coil', 10] : ['hop', 12];
+        return ['rest', 5];
+      },
+      _bodyPose(b, dt) {
+        const p = this.pose || (this.pose = { curl: 0, arm: 0, pitch: 0 });
+        const [name, rate] = this._poseNow(), t = this.POSE[name], k = followK(rate, dt);
+        p.curl += (t[0] - p.curl) * k; p.arm += (t[1] - p.arm) * k; p.pitch += (t[2] - p.pitch) * k;
+        b.mesh.rotation.x = p.pitch;
+        const R = this._legRig(b);
+        if (R) R.U.uBody.value.set(p.curl, p.arm);
+        // The ice slabs are pieces of their own: they ride on the bent body.
+        (this.armour || []).forEach((a) => {
+          if (a.gone || !a.p0 || !R) return;
+          const c = p.curl * Math.max(0, Math.min(1, (a.hy - 0.27) / 0.35)), r = a.side ? p.arm : 0;
+          const turn = (y, z, cy, q) => [cy + (y - cy) * Math.cos(q) - z * Math.sin(q), (y - cy) * Math.sin(q) + z * Math.cos(q)];
+          let [y, z] = turn(a.p0.y, a.p0.z, a.h * 0.7, r); [y, z] = turn(y, z, a.h * 0.29, c);
+          a.m.position.set(a.p0.x, y, z);
+          a.m.quaternion.setFromAxisAngle(a.axis, c + r).multiply(a.q0);
+        });
+      },
       CROUCH: { hip: -0.85, knee: 1.75, drop: 0.36, tuckHip: -1.15, tuckKnee: 2.0, land: 0.5 },
       _crouchPose(b, dt) {
         const R = this._legRig(b), C = this.CROUCH;
         if (this.landT > 0) this.landT = Math.max(0, this.landT - dt);
         let c = 0, tuck = 0;
         const L = this.leap, h = this.hop;
-        if (this.state === 'leapAim') { const k = 1 - Math.max(0, this.st) / this.LEAP.crouch; c = k * k * (3 - 2 * k); }
-        else if (L && this.state === 'leapAir') { const k = L.k || 0; tuck = k < 0.7 ? Math.min(1, k * 5) : Math.max(0, (1 - k) / 0.3); }
+        if (this.state === 'leapAim') { const k = Math.min(1, 1.6 * (1 - Math.max(0, this.st) / (L ? L.coil : this.LEAP.crouch))); c = k * k * (3 - 2 * k); }
+        else if (L && this.state === 'leapAir') { const k = L.k || 0; tuck = k < 0.22 ? 0 : (k < 0.62 ? Math.min(1, (k - 0.22) * 6) : Math.max(0, 1 - (k - 0.62) / 0.2)); }   // legs long as it springs, tucked in the hang, down for the landing
         else if (h && h.t < h.crouch) c = 0.55 * h.t / h.crouch;
         else if (h) tuck = 0.45 * Math.sin(Math.min(1, (h.t - h.crouch) / h.dur) * Math.PI);
         if (this.landT > 0) c = Math.max(c, (this.landBend || 1) * this.landT / C.land);
@@ -1769,7 +1853,7 @@
           if (m.t > 11) { this._popMine(i, true); continue; }
           // The bike's Ghost Weave slips through mines and ground spikes, as it does through traffic.
           if (armed && !MountSkills.ghosting() && app.py < 1.5 && Math.hypot(app.px - m.x, app.pz - m.z) < 2.2 + pR) {
-            if (this._hurt(0.4, m.x, m.z, 10, 'mine')) {
+            if (this._hurt(this.HIT.mine, m.x, m.z, 10, 'mine')) {
               if (PhysicsArena.halted()) { this._popMine(i, false); return; }
               app.speed *= 0.45; MonsterKit.slowT = Math.max(MonsterKit.slowT, 0.9);
             }
@@ -1850,11 +1934,11 @@
           } else if (this.state === 'dash') {
             wantYaw = this.dashYaw; turnRate = 0.4; wantSpd = cruise * (this.enraged ? 1.55 : 1.45);
             if (!this.lungeHit && d < b.hitR + (MOUNTS[app.mountId].radius || 1.25) + 0.6) {
-              this.lungeHit = true; this._hurt(0.75, b.x, b.z, 28, 'ram');
+              this.lungeHit = true; this._hurt(this.HIT.ram, b.x, b.z, 28, 'ram');
               if (PhysicsArena.halted()) return;
             }
             if (this.st <= 0) {
-              this.turnCd = (this.enraged ? 3.0 : 3.9) + Math.random() * 1.3;
+              this.turnCd = (this.enraged ? 2.3 : 3.0) + Math.random() * 1.1;
               if (!this.lungeHit) {
                 this.state = 'recover'; this.st = 1.7; this.openBonus = true;
                 this._say('💫 빗나갔어요! 빈틈이에요, 지금!', '💫 MISSED! It is open, strike now!', '#fde047');

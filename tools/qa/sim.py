@@ -102,6 +102,9 @@ async ([cityIdx, step, mount, skill, seed]) => {
         const vx = m.x - app.px, vz = m.z - app.pz, along = vx * Math.sin(app.heading) + vz * Math.cos(app.heading), lat = vx * Math.cos(app.heading) - vz * Math.sin(app.heading);
         if (along > 0 && along < 16 && Math.abs(lat) < 4.5) { const s2 = lat >= 0 ? -1 : 1; tx = app.px + Math.sin(app.heading) * 10 + Math.cos(app.heading) * 6 * s2; tz = app.pz + Math.cos(app.heading) * 10 - Math.sin(app.heading) * 6 * s2; }
       });
+      // The pounce: roll just before it lands, if this pounce was read in time (decided once for each).
+      if (F.leap && F.state === 'leapAir' && F.leap.seen === undefined) F.leap.seen = rnd() < 0.8;
+      if (F.leap && F.leap.seen && F.state === 'leapAir' && (1 - F.leap.k) * F.LEAP.air < 0.3 && Math.hypot(app.px - F.leap.x1, app.pz - F.leap.z1) < F.LEAP.r + 1) roll = true;
       if (F.state === 'beam') { let off = Math.atan2(dxp, dzp) - F.beamYaw; off = Math.atan2(Math.sin(off), Math.cos(off)); if (Math.abs(off) < 0.22 && off * F.beamDir > -0.05) roll = true; }
       if (roll && !MountSkills.dodging() && app.boostGauge >= 10 && rnd() < 0.5) { MountSkills.dodge(rnd() < 0.5 ? 1 : -1); stats.dodges = (stats.dodges || 0) + 1; }
     }

@@ -188,6 +188,42 @@ test('the globe opens on the stop the result card announced', () => {
   assert.match(picked,/bonus/);
 });
 
+test('a blow of the Titan takes a big bite, but never the whole ride at once', () => {
+  const d=duelResources();
+  d.run(`FeelFX.hurt=ScreenFlash.set=FXPool.spawnMetalDebris=syncMascotExpressionAndHeartDamage=renderTopRightHearts=ComicHit.show=FinalDuel._tip=silent; onHeartsZeroFinishRun=silent;
+    app.activeCity=FINAL_CITY; app.phase='chase'; app.mode='driving'; app.currentStageStep=14; app.py=0; RetryCushion.streak={};
+    FinalDuel._safe=()=>false; MountSkills.dodging=()=>false; Parts.state={engine:0,body:0,ram:0,core:{}};`);
+  const bite=(cause,hearts)=>d.run(`Object.assign(app,{hearts:${hearts},maxHearts:${hearts},invulnTimer:0}); FinalDuel._hurt(FinalDuel.HIT.${cause},0,0,0,null); ${hearts}-app.hearts`);
+  assert.ok(bite('leap',4)>=2, 'the pounce: '+bite('leap',4));
+  assert.ok(bite('charge',5)>=1.5 && bite('beam',5)>=1.5);
+  assert.ok(bite('spikes',5)>=1);
+  for (const hearts of [2,3,4,5,7]) for (const c of ['leap','charge','beam','ram']) assert.ok(bite(c,hearts)<=hearts*0.5+0.13 && bite(c,hearts)<hearts, c+' on '+hearts+' hearts: '+bite(c,hearts));
+  const full=bite('leap',7); d.run('RetryCushion.streak={[FINAL_CITY.id]:3}');
+  assert.ok(bite('leap',7)<full, 'it eases after losses in a row');
+});
+
+test('the pounce opens the duel and comes back at least every third attack', () => {
+  const d=duelResources();
+  const seen=d.run(`(()=>{const F=FinalDuel,out=[];F.pool=F._hp(0);F.lastAtk='';F.sincePounce=2;F._startLeap=F._startLunge=F._castPath=F._castRain=F._beamShow=F._chargeUp=F._tip=silent;HQVoice.say=silent;
+    for(let i=0;i<60;i++){const k=F._pickAttack(40,8);F._startAttack(k,attackBoss,40);out.push(k);} return out;})()`);
+  assert.equal(seen[0],'leap');
+  for (let i=0;i+3<=seen.length;i++) assert.ok(seen.slice(i,i+3).includes('leap'), seen.slice(i,i+3).join());
+});
+
+test('the Titan cannot be rammed in the air or while its charge runs you down', () => {
+  const d=duelResources();
+  const out=(state,y=0,dash=0)=>d.run(`FinalDuel.state='${state}'; FinalDuel.jumpY=${y}; app.superDashTimer=${dash}; BossLife.isAirborne(attackBoss)`);
+  assert.equal(out('leapAir',1),true); assert.equal(out('stalk',4),true); assert.equal(out('lunge'),true);
+  assert.equal(out('lunge',0,1),false,'a full dash into the charge still counts');
+  assert.equal(out('stalk'),false); assert.equal(out('recover'),false);
+});
+
+test('no line in the final standoff talks about the missing music', () => {
+  const lines=JSON.parse(fs.readFileSync(path.join(root,'assets/voice/manifest.json'),'utf8'));
+  assert.doesNotMatch(JSON.stringify(lines),/no music|음악도/i);
+  assert.doesNotMatch(game.source||script,/duel_start/);
+});
+
 // DEVELOPMENT.md: the Titan escape is mandatory from city 11 onward.
 // SpecialStages owns the choice; the result's announced destination, the
 // continue/auto flight and the globe must not disagree even if rings or

@@ -82,13 +82,14 @@ test('the Titan leaps onto where the racer is going and hurts only under its cir
   assert.equal(h.FD.state, 'leapAim');
   let top = 0;
   for (let i = 0; i < 200 && h.FD.leap; i++) { h.frame(1 / 60); top = Math.max(top, h.FD.leap ? h.FD.leap.y : 0); }
-  assert.ok(top > 15, 'a big jump, not a hop: ' + top);
+  assert.ok(top >= h.FD.HOP.high * 1.5, 'a big jump, not a hop: ' + top);
   assert.deepEqual(h.hurts, ['leap']);
   assert.ok(Math.hypot(h.b.x - 0, h.b.z - 40) < 1, 'it came down where the racer stood');
   assert.equal(h.FD.leapMark.visible, false);
   assert.equal(h.FD.state, 'recover');
   assert.equal(h.FD.openBonus, true, 'a missed or landed leap leaves it open');
   assert.ok(h.FD.landT > 0, 'it lands on bent knees');
+  assert.equal(h.FD.rolled, 1, 'and its landing sends one ring over the ice');
 
   // driving out of the circle once it has locked: no hit
   h = duelMoves();
@@ -105,6 +106,31 @@ test('the Titan leaps onto where the racer is going and hurts only under its cir
   h.FD._startLeap(h.b);
   for (let i = 0; i < 200 && h.FD.leap; i++) { if (!h.FD.leap.locked) h.app.pz += 20 / 60; h.frame(1 / 60); }
   assert.ok(Math.hypot(h.b.x - h.app.px, h.b.z - h.app.pz) < 12, 'it landed on the racer\'s path');
+});
+
+test('the Titan springs up fast, hangs short of the racer, and dives faster than it rose', () => {
+  const F = duelMoves().FD, at = (k) => F._pounceAt(k);
+  assert.deepEqual([at(0).y, at(0).way, at(1).way], [0, 0, 1]);
+  assert.ok(Math.abs(at(1).y) < 1e-9);
+  assert.ok(at(0.15).y > 0.6, 'off the ice in a burst');
+  assert.ok(at(0.4).y > 0.95 && at(0.58).y > 0.95, 'it hangs for a beat');
+  assert.ok(at(0.58).way < 0.65, 'still in front of the racer while it hangs');
+  assert.ok(at(1).way - at(0.8).way > at(0.78).way - at(0.58).way - 1e-9 && at(0.8).y - at(1).y > 0.5, 'the dive speeds up');
+  let last = 0;
+  for (let k = 0; k <= 1.0001; k += 0.05) { assert.ok(at(Math.min(1, k)).way >= last - 1e-9, 'never backwards'); last = at(Math.min(1, k)).way; }
+});
+
+test('in the second half a pounce that misses is followed at once by another, a hit ends it', () => {
+  const run = (hits, n) => {
+    const h = duelMoves(); let coils = 0;
+    const start = h.FD._startLeap; h.FD._startLeap = function (...a) { coils++; return start.apply(this, a); };
+    h.FD._hurt = () => hits; h.FD.pounces = n; h.FD._startLeap(h.b);
+    for (let i = 0; i < 600 && h.FD.state !== 'recover'; i++) h.frame(1 / 60);
+    return [coils, h.FD.state, h.FD.openBonus];
+  };
+  assert.deepEqual(run(false, 3), [3, 'recover', true]);
+  assert.deepEqual(run(true, 3), [1, 'recover', true]);
+  assert.deepEqual(run(false, 1), [1, 'recover', true]);
 });
 
 test('the Titan hops between attacks, both feet off the ground, and lands near the racer', () => {
