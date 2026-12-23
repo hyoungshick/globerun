@@ -51,8 +51,8 @@ features, and performance (unless it crashes).
   the one after the ending) starts the garage over. The star
   balance can stay at zero.
 - Some roads end at a landmark because its walls are solid.
-- Bridge parapets have no collider. Traffic, boats and the monster have their own collisions. Props under
-  3 m (poles, signs) do not block.
+- Tree crowns are not solid (trunks are). Traffic, boats and the monster have their own collisions. Lamps,
+  benches, bins and bushes are knocked over, they do not block.
 - The bonus-stage goal celebration (confetti, gold banner, fanfare, then the result card about 1.75 s
   later) and the grand prix podium music are intended.
 - Console errors about api.open-meteo.com or ERR_TUNNEL_CONNECTION_FAILED come from the sandbox network.

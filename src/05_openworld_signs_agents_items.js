@@ -304,7 +304,7 @@
 
       [-span * 0.5, span * 0.5].forEach((px) => {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, clearH + 1.2, 10), steelMat);
-        post.position.set(px, (clearH + 1.2) * 0.5, 0); post.castShadow = true;
+        post.position.set(px, (clearH + 1.2) * 0.5, 0); post.castShadow = true; post.userData.solidProp = true;
         grp.add(post);
       });
       const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 0.5, 0.36, 0.36), steelMat);
@@ -3084,7 +3084,8 @@
       if (city.noFlora) rawTreeCandidates.length = 0;
       const treeCoords = rawTreeCandidates.filter((pt) => {
         const env = queryEnvironmentAt(pt.x, pt.z);
-        return !env.onRoad && env.waterDepth <= 0.02;
+        // A trunk is solid, so it keeps a ride's width clear of every road, not only the one it lines.
+        return !env.onRoad && env.waterDepth <= 0.02 && ![[1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].some(([ox, oz]) => queryEnvironmentAt(pt.x + ox, pt.z + oz).onRoad);
       }).slice(0, 680);
       CityAttractionFactory.buildCityStreetFlora(city.floraKind || 'manicured_avenue', treeCoords, cityWorldGroup);
       (world._kitPropSpots || []).forEach((sp) => {
@@ -3097,6 +3098,8 @@
         m.position.set(sp.x, 0, sp.z); m.rotation.y = Math.atan2(sp.tx, sp.tz);   // front (+Z) to the road
         if (sp.kind === 'bollard' || sp.kind === 'hydrant' || sp.kind === 'bin') m.castShadow = false;
         cityWorldGroup.add(m);
+        if (sp.kind === 'bus_shelter' || sp.kind === 'planter_box') m.userData.solidProp = true;
+        else { const f = SolidScenery.footprint(m.geometry); StreetProps.add(m, sp.x, sp.z, sp.kind, f ? (f.lw + f.ld) / 2 : 0.3); }
       });
       world._kitPropSpots = [];
 
@@ -3144,6 +3147,7 @@
       }
 
       try { bakeWaterShores(); } catch (e) { console.warn('[water shores] skipped', e); }
+      SolidScenery.scan(cityWorldGroup);
       clearHorizonFromRoads(ROAD_REACH_MARGIN);
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       // ...except the street poles a ride can knock over: they move, so they are drawn as instances
@@ -3178,7 +3182,7 @@
             cars: InstanceMirror.add(world.aiCars.map((c) => c.mesh), cityWorldGroup, 'cars'),
             victims: InstanceMirror.add((world.rampageVictims || []).map((v) => v.mesh), cityWorldGroup, 'victims'),
             lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools'),
-            poles: InstanceMirror.add(typeof StreetProps !== 'undefined' ? StreetProps.list.map((p) => p.mesh) : [], cityWorldGroup, 'poles')
+            poles: InstanceMirror.add(typeof StreetProps !== 'undefined' ? StreetProps.list.map((p) => p.mesh).filter(Boolean) : [], cityWorldGroup, 'poles')
           };
           console.log('[InstanceMirror]', JSON.stringify(r));
         } catch (e) { console.warn('[InstanceMirror] skipped', e); }

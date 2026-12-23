@@ -440,7 +440,7 @@
           FeelFX.resetForStage();
           document.getElementById('globeLobbyUI').classList.add('hidden');
           app.mode = 'diving';
-          app.diveProgress = 0; app.diveStarted = false;
+          app.dive = null; app.diveStarted = false;
         }
       }
     };

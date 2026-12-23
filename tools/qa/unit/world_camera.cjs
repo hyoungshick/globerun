@@ -459,3 +459,98 @@ test('travel projection changes only the longitudinal sign when reverse is selec
   assert.deepEqual(round(back),[5,-12]);
   assert.deepEqual(round(stopped),round(forward));
 });
+
+// Trees, shelters, planters, gantry posts and bridge railings are solid (AGENTS.md rule 8).
+test('a tree trunk stops a ride at any speed, turns a graze aside, and is cleared by a jump', () => {
+  const trunk = { cx: 12, cz: 0, r: 0.3, h: 4 };
+  for (const to of [11.2, 13, 13.6, 17]) {
+    const app = wallFrame(8, to, 100, 0, 0, trunk);
+    assert.ok(app.px <= 12 - 0.3 - 1.25 + 1e-6, 'dash to ' + to + ' stopped at ' + app.px);
+    assert.ok(Math.abs(app.speed) < 25, 'head-on it stops: ' + app.speed);
+  }
+  const graze = wallFrame(8, 13, 100, 1.4, 1.4, trunk);
+  assert.ok(Math.hypot(graze.px - 12, graze.pz) >= 1.55 && graze.speed < 100 && graze.speed > 20, 'a side clip only slows it: ' + graze.speed);
+  assert.equal(wallFrame(8, 13, 100, 1.7, 1.7, trunk).speed, 100, 'passing beside it is free');
+  assert.equal(wallFrame(8, 13, 100, 0, 0, trunk, 4.2).px, 13, 'over it in the air');
+});
+
+test('a railing holds a ride on the bridge even at dash speed and lets it glide along', () => {
+  const rail = { cx: 12, cz: 0, lw: 0.14, ld: 60, yaw: 0, h: 1.07 };
+  const app = wallFrame(8, 13, 100, 0, 0, rail);
+  assert.ok(app.px <= 12 - 0.14 - 1.25 + 1e-6, 'at ' + app.px);
+  assert.equal(wallFrame(8, 13, 100, 0, 0, rail, 1.3).px, 13, 'a jump clears it');
+});
+
+test('solid scenery is measured from what is drawn at car height, and only the ride asks for it', () => {
+  const d = setup();
+  const r = d.run(`(() => {
+    PhysicsArena.resetCityPhysics();
+    const root = new THREE.Group(), grp = new THREE.Group();
+    // a bridge tower: a box with no corner between its foot and its top, in a turned group
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(1.6, 38, 6), new THREE.MeshBasicMaterial()); tower.position.set(10, 19, 0); tower.userData.solidProp = true;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(20, 1, 1), new THREE.MeshBasicMaterial()); beam.position.set(0, 7, 0); beam.userData.solidProp = true;
+    grp.add(tower, beam); grp.position.set(100, 0, 50); grp.rotation.y = Math.PI / 2; root.add(grp);
+    SolidScenery.scan(root);
+    const at = (x, z) => PhysicsArena.propAt(x, z, 0.5, 0);
+    return { tower: at(100, 40), along: at(102.9, 40), across: at(100, 42), beam: at(100, 50), building: PhysicsArena.wallAt(100, 40, 0.5, 0), n: PhysicsArena.buildings.length };
+  })()`);
+  assert.deepEqual({ ...r }, { tower: true, along: true, across: false, beam: false, building: false, n: 0 });
+});
+
+test('street furniture gives way once, a bush is flattened, and all of it stands again next run', () => {
+  const d = setup();
+  const r = d.run(`(() => {
+    Object.assign(app, { mode: 'driving', paused: false, px: 0, pz: 0, heading: 0, speed: 20, mountId: 'car' });
+    PhysicsArena.halted = () => false; FeelFX.feedback = FXPool.spawnBurst = SoundStudio.playHeavyMetalCrash = silent;
+    StreetProps.clear();
+    const flora = { m: new THREE.Matrix4().makeTranslation(3, 0, 5), wx: 0, wz: 10 };
+    StreetProps.add(new THREE.Group(), 0, 5, 'bench', 0.65); StreetProps.addBush(flora, 0.8);
+    app.pz = 12; StreetProps.update(0.05, 0, 0);
+    const down = StreetProps.list.map((p) => p.down), speed = app.speed;
+    app.pz = 0; for (let i = 0; i < 40; i++) StreetProps.update(0.05, 0, 0);
+    const flat = flora.m.elements[5];
+    StreetProps.reset();
+    return { down, speed, flat, stands: flora.m.elements[5], x: flora.m.elements[12], up: StreetProps.list.every((p) => !p.down) };
+  })()`);
+  assert.deepEqual([...r.down], [true, true]);
+  assert.ok(r.speed < 20 && r.speed > 17, 'a little speed each: ' + r.speed);
+  assert.ok(r.flat < 0.4 && r.stands === 1 && r.x === 3 && r.up);
+});
+
+test('every plant of the greenery reacts: a tree is solid at its trunk, a bush gives way as a whole', () => {
+  const d = setup();
+  const r = d.run(`(() => {
+    PhysicsArena.resetCityPhysics(); StreetProps.clear();
+    const box = (w, h, y) => new THREE.BoxGeometry(w, h, w).translate(0, y, 0);
+    // a bush's own trunk ends below a car's bumper: only its leaves are there to be hit
+    const tree = { geo: box(3, 6, 3), parts: { trunk: box(0.6, 3, 1.5), crown: box(3, 3, 4.5) } }, bush = { geo: box(1.6, 1, 0.5), parts: { trunk: box(0.2, 0.2, 0.1), crown: box(1.6, 0.8, 0.6) } };
+    SolidScenery.addPlant('tree_round_a', tree, { m: new THREE.Matrix4(), wx: 20, wz: 0 }, 1, 0.7, 0);
+    SolidScenery.addPlant('bush_round', bush, { m: new THREE.Matrix4(), wx: 40, wz: 0 }, 1, 0, 0);
+    return { trunk: PhysicsArena.propAt(20, 0, 0.1, 0), crown: PhysicsArena.propAt(21, 0, 0.1, 0), bush: PhysicsArena.propAt(40, 0, 0.1, 0), soft: StreetProps.list.map((p) => p.kind + p.x).join() };
+  })()`);
+  assert.deepEqual({ ...r }, { trunk: true, crown: false, bush: false, soft: 'bush40' });
+});
+
+test('the dive ends right above the stage\'s city, from wherever the globe was left', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => {
+    globeGroup = new THREE.Group(); globeGroup.position.set(-7, 0, 0);
+    earthSphereMesh = new THREE.Mesh(new THREE.SphereGeometry(22, 8, 6), new THREE.MeshBasicMaterial()); globeGroup.add(earthSphereMesh);
+    camera = new THREE.PerspectiveCamera(45, 2, 0.75, 2800);
+    const out = [], cities = GLOBE_CITIES.concat([FINAL_CITY, TUTORIAL_CITY], SpecialStages.BONUSES.map((b) => b.city));
+    for (const c of cities) for (const [ry, rx] of [[0, 0], [2.9, -0.9], [-40, 0.8]]) {
+      app.activeCity = c; app.globeRotY = ry; app.globeRotX = rx; app.dive = null;
+      let near = Infinity, n = 0;
+      while (!GlobeDive.update(1 / 30, 0) && n++ < 300) near = Math.min(near, camera.position.distanceTo(globeGroup.position));
+      camera.updateMatrixWorld(true);
+      const city = earthSphereMesh.localToWorld(latLonToSphereVec3(c.lat, c.lon, 22)), p = city.clone().project(camera);
+      out.push({ id: c.id, near, n, d: camera.position.distanceTo(city), x: p.x, y: p.y });
+    }
+    return JSON.stringify(out);
+  })()`));
+  for (const s of r) {
+    assert.ok(s.near > 28, s.id + ' never dives into the globe: ' + s.near);
+    assert.ok(Math.abs(s.x) < 0.01 && Math.abs(s.y) < 0.01, s.id + ' is in the middle of the picture');
+    assert.ok(s.d < 12 && s.n < 60, s.id + ' close above it');
+  }
+});

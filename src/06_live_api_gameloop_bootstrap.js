@@ -43,7 +43,6 @@
       dragMoved: false,
       lastPtrX: 0,
       lastPtrY: 0,
-      diveProgress: 0,
       bossIntroTimer: 0,
       bossIntroDuration: 4.35,
       bossIntroElapsed: 0,
@@ -2229,7 +2228,7 @@
       document.getElementById('globeLobbyUI').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
       app.mode = 'diving';
-      app.diveProgress = 0; app.diveStarted = false;
+      app.dive = null; app.diveStarted = false;
       TourStory.playNext();   // a story line still waiting (no flight and no globe since the last win)
     }
 
@@ -3161,6 +3160,42 @@
       },
     };
 
+    // The dive into a stage: the globe turns the stage's city to the front (from wherever the player left
+    // it) while the camera comes round the globe and down onto that city. The camera moves on a sphere
+    // round the globe (direction and distance eased apart), so its way in never cuts through it. It always starts from
+    // the lobby's view, where the lobby and the flight between cities both leave the camera.
+    const GlobeDive = {
+      SEC: 1.15, R: 22, LOW: 7,
+      // The dive's own state is one fresh object, app.dive (null when a dive is about to start).
+      begin(city) {
+        const D = Math.PI / 180, ry0 = app.globeRotY;
+        let turn = -(city.lon + 90) * D - ry0;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));   // the short way round
+        const s = app.dive = { t: 0, city: latLonToSphereVec3(city.lat, city.lon, this.R), ry0, turn, rx0: app.globeRotX, rx1: Math.max(-1.2, Math.min(1.2, city.lat * D)) };
+        globeGroup.updateMatrixWorld(true);
+        const c = s.c = globeGroup.getWorldPosition(new THREE.Vector3());
+        s.from = new THREE.Vector3(0, 2, 58).sub(c); s.d0 = s.from.length(); s.from.normalize();
+        return s;
+      },
+      // Moves the globe and the camera; true once the camera has arrived.
+      update(dt, nowSec) {
+        const s = app.dive || this.begin(app.activeCity);
+        s.t = Math.min(1, s.t + dt / this.SEC);
+        const smooth = (x) => x * x * (3 - 2 * x), spin = smooth(Math.min(1, s.t / 0.7)), k = smooth(s.t);
+        app.targetGlobeRotY = app.globeRotY = s.ry0 + s.turn * spin;
+        app.targetGlobeRotX = app.globeRotX = s.rx0 + (s.rx1 - s.rx0) * spin;
+        earthSphereMesh.rotation.set(app.globeRotX, app.globeRotY, 0);
+        if (globeGroup.userData.cloudShell) globeGroup.userData.cloudShell.rotation.set(app.globeRotX, app.globeRotY + nowSec * 0.012, 0);
+        earthSphereMesh.updateMatrixWorld(true);
+        const city = earthSphereMesh.localToWorld(s.city.clone()), out = city.clone().sub(s.c).normalize();
+        out.y -= 0.17; out.normalize();   // from a little below, so the city's lever stands up in the picture instead of covering it
+        const dir = s.from.clone().lerp(out, k).normalize(), dist = s.d0 + (this.R + this.LOW - s.d0) * k * k;
+        camera.position.copy(s.c).addScaledVector(dir, dist);
+        camera.lookAt(new THREE.Vector3(5, 0, 0).lerp(city, smooth(Math.min(1, s.t / 0.6))));
+        return s.t >= 1;
+      }
+    };
+
     // Falling into deep water: a splash and sink, then the car is visibly carried back through the air to
     // the nearest road (a glowing ring marks where it lands), lands with a ring burst and blinks for a moment.
     const WaterRescue = {
@@ -3357,14 +3392,10 @@
       }
 
       if (app.mode === 'diving') {
-        app.diveProgress += rawDt * 1.55;
-        const p = Math.min(1, app.diveProgress);
-        const ease = 1 - Math.pow(1 - p, 3);
-        camera.position.set(0, 2 * (1 - ease), 58 - ease * 33);
-        camera.lookAt(5 * (1 - ease), 0, 0);
+        const arrived = !app.diveStarted && GlobeDive.update(rawDt, nowSec);
         // Once: the city's story scene (or the mount pick) takes over from here. Calling it every
         // frame restarted a story that was still playing (BUG-01).
-        if (p >= 1 && !app.diveStarted) { app.diveStarted = true; StageFlow.startCity(); }
+        if (arrived) { app.diveStarted = true; StageFlow.startCity(); }
         presentFrame(rawDt);
         return;
       }
@@ -3729,7 +3760,7 @@
           // Hero Rider blasts victoriously right through the expanding fireball & raining wreckage,
           // pulling up at a wall rather than running through a building.
           const runX = app.px + fwdX * 22.0 * slowDt, runZ = app.pz + fwdZ * 22.0 * slowDt;
-          if (!PhysicsArena.wallAt(runX, runZ, (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25, 0.5)) { app.px = runX; app.pz = runZ; }
+          if (!PhysicsArena.wallAt(runX, runZ, (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25, 0.5) && !PhysicsArena.propAt(runX, runZ, (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25, 0.5)) { app.px = runX; app.pz = runZ; }
           if (playerRoot) {
             playerRoot.position.set(app.px, baseY + 0.05, app.pz);
             playerRoot.rotation.set(0, yaw, 0);

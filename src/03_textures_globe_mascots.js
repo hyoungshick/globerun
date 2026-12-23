@@ -814,14 +814,14 @@
         [-halfW - 0.8, halfW + 0.8].forEach((rx) => {
           const rBar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.05, railLen), railMat);
           rBar.position.set(rx, 0.55, railZ);
-          rBar.userData.bridgeRail = true;
+          rBar.userData.bridgeRail = true; rBar.userData.solidProp = true;
           grp.add(rBar);
         });
 
         [-bridgeLen * 0.22, bridgeLen * 0.22].forEach((pz) => {
           [-halfW - 1.2, halfW + 1.2].forEach((px) => {
             const tower = new THREE.Mesh(new THREE.BoxGeometry(1.6, 38, 1.8), pylonMat);
-            tower.position.set(px, 19, pz);
+            tower.position.set(px, 19, pz); tower.userData.solidProp = true;
             tower.castShadow = true;
             grp.add(tower);
 
@@ -2619,7 +2619,7 @@
             if (!byKind.has(kind)) byKind.set(kind, []);
             byKind.get(kind).push({ x: tc.x, z: tc.z, s: 0.88 + ((i * 7919) % 100) / 100 * 0.3, yaw: h * Math.PI * 2, squash });
           });
-          const CELL = 400, dm = new THREE.Object3D();
+          const CELL = 400, dm = new THREE.Object3D(), LEAF = { cherry_blossom: 0xf9a8d4 };
           byKind.forEach((list, kind) => {
             const model = CityKit.models[kind], cells = new Map();
             list.forEach((t) => { const k = Math.floor(t.x / CELL) + ',' + Math.floor(t.z / CELL); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); });
@@ -2636,7 +2636,9 @@
               cl.forEach((t, idx) => {
                 dm.position.set(t.x - cx, 0, t.z - cz); dm.rotation.set(0, t.yaw, 0); dm.scale.set(t.s, t.s * t.squash, t.s);
                 dm.updateMatrix(); im.setMatrixAt(idx, dm.matrix);
-                lod.push({ m: dm.matrix.clone(), wx: t.x, wz: t.z });
+                const flora = { m: dm.matrix.clone(), wx: t.x, wz: t.z };
+                lod.push(flora);
+                SolidScenery.addPlant(kind, model, flora, t.s, t.yaw, LEAF[floraKind] || 0x4ade80);
               });
               im.instanceMatrix.needsUpdate = true;
               im.position.set(cx, 0, cz);

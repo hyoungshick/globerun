@@ -526,6 +526,7 @@
       cannonWorld: null,
       propMaterial: null,
       buildingGrid: {},
+      solidPropGrid: {},
       buildings: [],
       props: [],
       hurdles: [],
@@ -632,6 +633,7 @@
 
       resetCityPhysics() {
         this.buildingGrid = {};
+        this.solidPropGrid = {};
         this.buildings = [];
         if (this.cannonWorld) {
           this.props.forEach((p) => { if (p.body) this.cannonWorld.removeBody(p.body); });
@@ -698,6 +700,31 @@
         }
       },
 
+      // Solid street scenery: tree trunks, bus shelters, planters, sign gantries, bridge towers and
+      // railings. The ride hits them like walls, but they are kept apart from the buildings: only the
+      // ride asks for them. The chase camera, the steering help, the monster's wall slam and the shore
+      // line go by buildings alone. rec: a round post { cx, cz, r, h } or a turned box { cx, cz, lw, ld, yaw, h }.
+      PROP_CELL: 40,
+      registerSolidProp(rec) {
+        if (rec.r) rec.hw = rec.hd = rec.r;
+        else {
+          rec.cs = Math.cos(rec.yaw); rec.sn = Math.sin(rec.yaw);
+          rec.hw = Math.abs(rec.lw * rec.cs) + Math.abs(rec.ld * rec.sn); rec.hd = Math.abs(rec.lw * rec.sn) + Math.abs(rec.ld * rec.cs);
+        }
+        const C = this.PROP_CELL, pad = 3;
+        for (let gx = Math.floor((rec.cx - rec.hw - pad) / C); gx <= Math.floor((rec.cx + rec.hw + pad) / C); gx++) {
+          for (let gz = Math.floor((rec.cz - rec.hd - pad) / C); gz <= Math.floor((rec.cz + rec.hd + pad) / C); gz++) {
+            const k = gx + ',' + gz;
+            (this.solidPropGrid[k] || (this.solidPropGrid[k] = [])).push(rec);
+          }
+        }
+        return rec;
+      },
+      solidPropsAt(x, z) { return this.solidPropGrid[Math.floor(x / this.PROP_CELL) + ',' + Math.floor(z / this.PROP_CELL)] || this._none; },
+      _none: [],
+      // Whether a circle of radius r at (x, z), at height y, touches a solid prop.
+      propAt(x, z, r, y) { return this.solidPropsAt(x, z).some((b) => y < b.h && !!this.bldOverlap(b, x, z, r)); },
+
       WALL_E: 0.18,    // wall restitution: how much of the push into a wall comes back as a bounce
       WALL_MU: 0.45,   // wall friction: speed lost along the wall per unit of the hit
       // The velocity after hitting a wall with outward normal (nx, nz): the push into the wall comes
@@ -726,10 +753,52 @@
         return false;
       },
 
+      // The ride met a solid (overlap ov): push it out, stop it as a wall does, and say so. True when the hit ended the run.
+      _hitWall(ov, pRad) {
+        const nx = ov.nx, nz = ov.nz;
+        app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        const vxCur = fx * app.speed + this.impVx;
+        const vzCur = fz * app.speed + this.impVz;
+        const vn = vxCur * nx + vzCur * nz;
+        if (vn < 0) {
+          this.wallPush = { nx, nz };
+          // A wall is a wall: the push into it is stopped with a little bounce (restitution),
+          // and the slide along it loses speed to friction in proportion to how hard it hit
+          // (Coulomb). A head-on hit stops the ride; a graze keeps most of its speed. The ride
+          // keeps its heading (no snap along the wall); an off-centre hit only turns it a little.
+          const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
+          const [outX, outZ] = this.wallBounce(vxCur, vzCur, nx, nz);
+          app.speed = outX * fx + outZ * fz;
+          this.impVx = outX - fx * app.speed; this.impVz = outZ - fz * app.speed;
+          FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
+          // Yaw from the hit: the side of the nose that met the wall is pushed back.
+          const side = fx * nz - fz * nx;
+          this.yawSpinVel += Math.max(-1.6, Math.min(1.6, side * -vn * 0.06));
+          // Scrapes & angled wall brushes deal ZERO damage! Only brutal head-on slams (>90 km/h perpendicular) chip 0.25 heart!
+          if (this.collisionCooldown <= 0 && Math.abs(vn) > 9.5) {
+            this.collisionCooldown = 1.65;
+            SoundStudio.playCurbSuspensionThump(0.65);
+            FXPool.spawnBurst(app.px - nx * pRad, 0.9, app.pz - nz * pRad, 0xfde047, 8);
+            if (Math.abs(vn) > 25.0) {
+              this.addImpactFeedback(app.px - nx * pRad, 1.0, app.pz - nz * pRad, 0.45, '#fde047', 'prop', nx, 0.3);
+              this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
+              if (this.halted()) return true;
+            }
+          }
+        }
+        return false;
+      },
+
       // How far a circle of radius r at (x, z) overlaps building b: { nx, nz, pen } pointing out of
       // the building, or null when they do not touch.
       bldOverlap(b, x, z, r) {
         if (Math.abs(x - b.cx) > b.hw + r || Math.abs(z - b.cz) > b.hd + r) return null;
+        if (b.r) {
+          const dx = x - b.cx, dz = z - b.cz, dd = Math.hypot(dx, dz);
+          if (dd >= r + b.r) return null;
+          return dd < 1e-4 ? { nx: 1, nz: 0, pen: r + b.r } : { nx: dx / dd, nz: dz / dd, pen: r + b.r - dd };
+        }
         if (b.segs) {
           // Inside by crossing parity (a ray to +x), out along the nearest wall segment.
           const S = b.segs;
@@ -1934,6 +2003,12 @@
                 app.px = this.wallX + mx * (s - 1) / n; app.pz = this.wallZ + mz * (s - 1) / n;
                 break;
               }
+              // A thin solid (a trunk, a railing) is met with the ride's own width: it stops where it
+              // touches, and the push-out below does the rest. Gliding along one keeps a radius away.
+              if (this.propAt(this.wallX + mx * s / n, this.wallZ + mz * s / n, pRad * 0.9, app.py)) {
+                app.px = this.wallX + mx * s / n; app.pz = this.wallZ + mz * s / n;
+                break;
+              }
             }
           }
         }
@@ -1948,42 +2023,18 @@
               const b = this.buildings[list[k]];
               if (app.py >= b.h) continue;
               const ov = this.bldOverlap(b, app.px, app.pz, pRad);
-              if (ov) {
-                const nx = ov.nx, nz = ov.nz;
-                app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
-                const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
-                const vxCur = fx * app.speed + this.impVx;
-                const vzCur = fz * app.speed + this.impVz;
-                const vn = vxCur * nx + vzCur * nz;
-                if (vn < 0) {
-                  this.wallPush = { nx, nz };
-                  // A wall is a wall: the push into it is stopped with a little bounce (restitution),
-                  // and the slide along it loses speed to friction in proportion to how hard it hit
-                  // (Coulomb). A head-on hit stops the ride; a graze keeps most of its speed. The ride
-                  // keeps its heading (no snap along the wall); an off-centre hit only turns it a little.
-                  const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
-                  const [outX, outZ] = this.wallBounce(vxCur, vzCur, nx, nz);
-                  app.speed = outX * fx + outZ * fz;
-                  this.impVx = outX - fx * app.speed; this.impVz = outZ - fz * app.speed;
-                  FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
-                  // Yaw from the hit: the side of the nose that met the wall is pushed back.
-                  const side = fx * nz - fz * nx;
-                  this.yawSpinVel += Math.max(-1.6, Math.min(1.6, side * -vn * 0.06));
-                  // Scrapes & angled wall brushes deal ZERO damage! Only brutal head-on slams (>90 km/h perpendicular) chip 0.25 heart!
-                  if (this.collisionCooldown <= 0 && Math.abs(vn) > 9.5) {
-                    this.collisionCooldown = 1.65;
-                    SoundStudio.playCurbSuspensionThump(0.65);
-                    FXPool.spawnBurst(app.px - nx * pRad, 0.9, app.pz - nz * pRad, 0xfde047, 8);
-                    if (Math.abs(vn) > 25.0) {
-                      this.addImpactFeedback(app.px - nx * pRad, 1.0, app.pz - nz * pRad, 0.45, '#fde047', 'prop', nx, 0.3);
-                      this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
-                      if (this.halted()) return;
-                    }
-                  }
-                }
-              }
+              if (ov && this._hitWall(ov, pRad)) return;
             }
           }
+        }
+        // Trees, shelters, bridge railings and other solid street scenery (registerSolidProp).
+        for (const b of this.solidPropsAt(app.px, app.pz)) {
+          if (app.py >= b.h) continue;
+          const ov = this.bldOverlap(b, app.px, app.pz, pRad);
+          if (!ov) continue;
+          const v = Math.abs(app.speed);
+          if (this._hitWall(ov, pRad)) return;
+          if (this.wallPush && b.flora) StreetProps.shake(b, v);
         }
         this.wallX = app.px; this.wallZ = app.pz;
 

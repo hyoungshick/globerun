@@ -401,7 +401,7 @@ const clickBlockers = [
 function wallPhysics() {
   const code = fs.readFileSync(path.resolve(QA, '../../src/04_physics_and_fx.js'), 'utf8');
   const body = section(code, '      // A building collider.', '      spawnSinglePropAt(');
-  return vm.runInNewContext('({ buildings: [], buildingGrid: {},\n' + body + '})', {});
+  return vm.runInNewContext('({ buildings: [], buildingGrid: {}, solidPropGrid: {},\n' + body + '})', {});
 }
 const square = (x0, z0, x1, z1) => [x0, z0, x1, z0, x1, z0, x1, z1, x1, z1, x0, z1, x0, z1, x0, z0];
 

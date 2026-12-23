@@ -4,7 +4,7 @@ the ground is sampled on a grid at body height (1 m). A sample is inside the mes
 -x both cross it an odd number of times. An inside sample that no building collider keeps the smallest
 ride (radius 0.92 m) away from is a place a ride can drive through a wall. Only the race area counts
 (within 80 m of a road, ROAD_REACH_MARGIN); water jets and flames are not solid. Reports, per city, the meshes
-with such holes.
+with such holes. A second check goes over the thin and low things beside the roads (posts, railings, furniture).
 Usage: collision_audit.py [city-id ...]   (GLOBERUN_URL overrides the page; default: every city)"""
 import json, os, sys
 from playwright.sync_api import sync_playwright
@@ -91,7 +91,29 @@ AUDIT = r"""() => {
       size: [+sx.toFixed(1), +(box.max.y - box.min.y).toFixed(1), +sz.toFixed(1)], samples });
   }
   holes.sort((a, b) => b.area - a.area);
-  return JSON.stringify({ scanned, colliders: PhysicsArena.buildings.length, holes });
+  // Thin and low things beside the roads (posts, towers, railings, furniture): each one is solid
+  // (registerSolidProp, a building) or gives way (StreetProps, which are not in this list).
+  const thin = new Map();
+  const beside = (x, z) => world.edges.some((e) => { const L2 = e.dx * e.dx + e.dz * e.dz || 1e-9, t = Math.max(0, Math.min(1, ((x - e.ax) * e.dx + (z - e.az) * e.dz) / L2));
+    return Math.hypot(x - e.ax - e.dx * t, z - e.az - e.dz * t) < e.halfW + 8; });
+  let props = 0;
+  for (const m of meshes) {
+    const e = m.matrixWorld.elements, mt = Array.isArray(m.material) ? m.material[0] : m.material;
+    if (mt.transparent && mt.opacity < 0.9) continue;
+    const f = SolidScenery.footprint(m.geometry, e[13], e[5] || 1);
+    if (!f || f.top < 0.7 || Math.min(f.lw, f.ld) > 1 || Math.max(f.lw, f.ld) < 0.07) continue;   // walls are above; wires are not solid
+    for (const k of f.lw > 3 || f.ld > 3 ? [-0.8, 0, 0.8] : [0]) {
+      const lx = f.cx + (f.lw > f.ld ? f.lw * k : 0), lz = f.cz + (f.lw > f.ld ? 0 : f.ld * k);
+      const x = e[12] + e[0] * lx + e[8] * lz, z = e[14] + e[2] * lx + e[10] * lz;
+      if (!beside(x, z) || (world.narrowGates || []).some((g) => Math.hypot(g.x - x, g.z - z) < 4)) continue;   // a gate has its own bump
+      props++;
+      if (PhysicsArena.wallAt(x, z, 0.9, 0.1) || PhysicsArena.propAt(x, z, 0.9, 0.1)) continue;
+      const key = label(m) + ' ' + [f.lw * 2, f.top, f.ld * 2].map((v) => v.toFixed(1)).join('x');
+      if (!thin.has(key)) thin.set(key, { n: 0, at: [+x.toFixed(1), +z.toFixed(1)] });
+      thin.get(key).n++;
+    }
+  }
+  return JSON.stringify({ props, solidProps: new Set(Object.values(PhysicsArena.solidPropGrid).flat()).size, givesWay: StreetProps.list.length, open: [...thin].map(([what, v]) => ({ what, ...v })), scanned, colliders: PhysicsArena.buildings.length, holes });
 }""".replace('MIN_HOLE', str(MIN_HOLE)).replace('RIDE_R', '0.9')
 
 result, errors = {}, []
@@ -111,6 +133,7 @@ with sync_playwright() as p:
         r = json.loads(pg.evaluate(AUDIT))
         result[cid] = r
         print(cid, 'scanned', r['scanned'], 'colliders', r['colliders'], 'holes', len(r['holes']), file=sys.stderr)
+        print('   props', r['props'], 'solid', r['solidProps'], 'give way', r['givesWay'], 'open', r['open'][:8], file=sys.stderr)
         for h in r['holes'][:8]:
             print('   ', h, file=sys.stderr)
         pg.evaluate("if (MountPick.active) MountPick.cancel && MountPick.cancel(); returnToEarthGlobe()")
@@ -118,5 +141,6 @@ with sync_playwright() as p:
     b.close()
 
 holes = {c: len(r['holes']) for c, r in result.items()}
-print(json.dumps({'checks': {'every_visible_solid_collides': all(n == 0 for n in holes.values())}, 'holes': holes,
+print(json.dumps({'checks': {'every_visible_solid_collides': all(n == 0 for n in holes.values()),
+                             'every_street_thing_reacts': all(not r['open'] for r in result.values())}, 'holes': holes,
                   'detail': result, 'errors': errors}))
