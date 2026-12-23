@@ -544,3 +544,59 @@ test('a graphics step up that does not hold waits longer before the next try', (
   assert.ok(d.app.ups>=2&&d.app.ups<=6,'tries '+d.app.ups+' in 30 rounds');
   assert.equal(d.run("RenderFX.userTier='low'; RenderFX.tier='low'; app.ups=0; play(5); app.ups"),0,'a tier picked by hand stays');
 });
+
+// A flight's trail is geometry owned by StageTransit, not by the map request.
+// The plane can arrive long before a slow map finishes, but the completed
+// path must stop growing. Its old geometry must not survive retry/exit.
+function flightTrailFixture() {
+  const d=setup();
+  d.run(`
+    app.activeCity=GLOBE_CITIES[0]; app.runTour=currentTourId();
+    earthSphereMesh=new THREE.Group(); globeGroup=new THREE.Group(); cityWorldGroup=new THREE.Group();
+    playerRoot=new THREE.Group(); skyMesh=new THREE.Group(); scene={}; camera=new THREE.PerspectiveCamera();
+    TourStory.onFlight=()=>false; StageTransit._card=silent; RenderFX.clearEnvironment=silent;
+    Chapter.update=silent; SfxBank.loop=()=>({set:silent});
+    focusGlobeOnCity=c=>{app.activeCity=c};
+    buildCityOpenWorld=()=>new Promise((resolve,reject)=>{app.flightReady=resolve;app.flightFail=reject});
+    function flyTrail(a,b){StageTransit.begin(GLOBE_CITIES[a],GLOBE_CITIES[b]);}
+    function flyFrames(n,dt){for(let i=0;i<n;i++)StageTransit.update(dt,i*dt);}
+    var flightDisposals=0;
+    function watchTrail(){StageTransit.trail.geometry.addEventListener('dispose',()=>flightDisposals++);}
+  `);
+  return d;
+}
+for(const fps of [30,60,120]) {
+  test('a map still loading after arrival does not keep extending the flight trail at '+fps+' fps',()=>{
+    const d=flightTrailFixture();
+    d.run(`flyTrail(0,1); flyFrames(Math.ceil(StageTransit.dur*${fps})+1,1/${fps}); var arrived=StageTransit.trail.geometry;
+      var points=StageTransit.trailPts.length; watchTrail();`);
+    d.run(`flyFrames(60*${fps},1/${fps})`);
+    assert.equal(d.run('StageTransit.active && !StageTransit.built'),true);
+    assert.equal(d.run('StageTransit.trailPts.length===points'),true,'waiting is not flight motion');
+    assert.equal(d.run('StageTransit.trail.geometry===arrived'),true,'no per-frame allocation after arrival');
+    assert.equal(d.run('flightDisposals'),0);
+  });
+}
+for(const exit of ['normal','globe','retry','new tour','failed load']) {
+  test('flight trail is retired before the next flight: '+exit,async()=>{
+    const d=flightTrailFixture();
+    d.run('flyTrail(0,1); flyFrames(12,.05); returnToEarthGlobe=silent; recoverCityLoad=silent; launchDiveIntoCity=async()=>{}');
+    if(exit==='normal') {
+      d.run('flyFrames(150,.05); watchTrail(); app.flightReady()');
+      await d.run('StageTransit.buildPromise');
+      d.run('flyFrames(1,.05)');
+    } else if(exit==='failed load') {
+      d.run("watchTrail(); app.flightFail(Error('map offline'))");
+      await d.run('StageTransit.buildPromise');
+      await new Promise(resolve=>setImmediate(resolve));
+    } else {
+      d.run(`watchTrail(); if ('${exit}'==='new tour') CloudSave.newGameAt=currentTourId()+1;`);
+      await d.run(`StageTransit.requestAbort('${exit==='retry'?'retry':'globe'}')`);
+    }
+    assert.equal(d.run('StageTransit.active'),false);
+    assert.equal(d.run('StageTransit.trailPts.length'),0,'no path remains from the old run');
+    assert.ok(d.run('flightDisposals')>0,'old geometry disposed');
+    d.run('app.runTour=currentTourId(); flyTrail(2,3); flyFrames(1,.05)');
+    assert.ok(d.run('StageTransit.trail.geometry.getAttribute("position").count')<=2,'no prior route displayed for the first frames');
+  });
+}

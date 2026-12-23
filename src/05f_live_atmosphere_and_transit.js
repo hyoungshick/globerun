@@ -387,12 +387,23 @@
         this._card(false);
         if (this.plane && this.plane.parent) this.plane.parent.remove(this.plane);
         if (this.trail && this.trail.parent) this.trail.parent.remove(this.trail);
+        // The reusable plane and trail material belong to the globe; the
+        // sampled path and its geometry belong only to this flight.
+        this.trailPts = [];
+        if (this.trail && this.trail.geometry) {
+          this.trail.geometry.dispose();
+          this.trail.geometry = new THREE.BufferGeometry().setFromPoints([]);
+        }
         SfxBank.loop('thrust_loop').set(0, 1, 0, 0.1);
       },
 
       update(rawDt, nowSec) {
         if (!this.active) return;
-        this.t += rawDt;
+        // Arrival and map readiness are independent. Keep the view and
+        // completion check alive while waiting, but sample the path only
+        // while the plane is travelling (including its arrival frame).
+        const moving = this.t < this.dur && rawDt > 0;
+        this.t = Math.min(this.dur, this.t + rawDt);
         const u = Math.min(1, this.t / this.dur);
         const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
         // Great-circle position with an altitude arc
@@ -407,11 +418,13 @@
         this.plane.position.copy(pos);
         this.plane.up.copy(dir);
         this.plane.lookAt(ahead.lengthSq() > 0 && ahead.distanceTo(pos) > 1e-4 ? ahead : pos.clone().add(new THREE.Vector3(0, 0, 1)));
-        this.trailPts.push(pos.clone());
-        if (this.trailPts.length > 2) {
-          this.trail.geometry.dispose();
-          this.trail.geometry = new THREE.BufferGeometry().setFromPoints(this.trailPts);
-          this.trail.computeLineDistances();
+        if (moving) {
+          this.trailPts.push(pos.clone());
+          if (this.trailPts.length > 2) {
+            this.trail.geometry.dispose();
+            this.trail.geometry = new THREE.BufferGeometry().setFromPoints(this.trailPts);
+            this.trail.computeLineDistances();
+          }
         }
         // Rotate the globe so the plane stays in view
         const ll = sphereVec3ToLatLon(dir.clone().multiplyScalar(22), 22);
