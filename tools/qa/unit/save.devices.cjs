@@ -1687,3 +1687,45 @@ for (const [key, recovered, currentTour] of [
     assert.equal(fresh.m.get(key),recovered);
   });
 }
+
+// A second tab may skip the threshold of an optional bonus while this tab
+// still shows an older result card. The same destination owner must be
+// re-evaluated on continue, even when the old target was rings or GP.
+for(const n of [11,15]){
+  for(const [done,oldTarget] of [[[],'RING_CITY'],[['RING_CITY'],'GP_CITY'],[['GP_CITY'],'RING_CITY']]){
+    test('mandatory escape after same-tour local progress jump: '+n+' / '+oldTarget+' / '+done.join('+'),async()=>{
+      const local=new Map([['globerun_newgame_at','100']]);
+      const a=progressLobby(local), b=progressLobby(local);
+      saveConquests(b,10,done);
+      b.run(`app.mode='stageClear';app.lastRunWon=true;AutoAdvance.target=${oldTarget}`);
+      assert.equal(b.run('nextStopAfterWin().id'),b.run(oldTarget+'.id'));
+      saveConquests(a,n,done);
+      const announced=b.run('nextStopAfterWin().id');
+      b.run('AutoAdvance.go()');
+      b.run('app.mode="globe"');
+      const start=await startSelectedCity(b);
+      assert.deepEqual([announced,b.app.launched,start],['escape-city','escape-city','escape-city']);
+    });
+  }
+}
+
+// Two actual independent save fixtures join non-overlapping cities in an
+// initially offline session. Test re-upload + fresh reload of that tour.
+for(const n of [11,15]){
+  for(const done of [[],['bonus-rings'],['bonus-grandprix'],['bonus-rings','bonus-grandprix']]){
+    test('mandatory escape after offline cloud union and reload: '+n+' / '+done.join('+'),async()=>{
+      const store={}, a=device(store), b=device(store);
+      for(let i=0;i<6;i++) a.win('city-'+i,2);
+      for(let i=6;i<n;i++) b.win('city-'+i,2);
+      for(const id of done)a.special.state.done[id]=true;
+      await a.login();
+      store.offline=true; await b.login();
+      assert.equal(b.cloud.synced(),false);
+      store.offline=false; assert.equal(await b.cloud.flush(),true);
+      assert.equal(Object.keys(b.app.clearedRegions).length,n);
+      const c=device(store); await c.login();
+      assert.equal(Object.keys(c.app.clearedRegions).length,n);
+      assert.deepEqual([b.special.pickNext().id,c.special.pickNext().id],['escape-city','escape-city']);
+    });
+  }
+}
