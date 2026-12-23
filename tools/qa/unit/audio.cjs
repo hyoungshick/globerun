@@ -706,3 +706,32 @@ test('the engine sits under the music and a city without a shore has no surf', (
   assert.match(code, /const wProx = Math\.max\(0, nearWaterFactor \|\| 0\);/);
   assert.match(fs.readFileSync(path.join(root, 'src/06_live_api_gameloop_bootstrap.js'), 'utf8'), /Math\.max\(0, 1\.08 - env\.distToWater \/ 170\)/);
 });
+
+test('the music gains weight for the climax only', () => {
+  const d = mixFixture();
+  d.run(`Object.assign(SoundStudio, { ${section('      TONE: { open', '      // At a run boundary the voices stop')} }, { ctx, musicTone: N(), musicLow: N(), musicAir: N(), _climax: false, _tone: null }); var risers = 0; SfxBank.play = (n) => { if (n === 'life_riser') risers++; };
+    app.cityDrive = null; app.timeLeft = 40; world.boss = { hp: 100, maxHp: 100 };`);
+  const low = (js) => { d.run(js + '; SoundStudio._toneFrame()'); return d.run('SoundStudio.musicLow.gain.value'); };
+  assert.equal(low(''), 0);
+  assert.ok(low('app.timeLeft = 14') > 0); low(''); assert.equal(d.run('risers'), 1, 'one riser, not one a frame');
+  assert.equal(low('app.paused = true'), 0); assert.equal(low('app.paused = false; app.timeLeft = 40'), 0);
+  assert.ok(low('world.boss.hp = 25') > 0); assert.equal(low("app.mode = 'finalTakedownCam'"), 0);
+});
+
+test('every city sound is finite, loud enough to hear, and a loop meets itself', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const ctx = { sampleRate: 22050, createBuffer: (c, n, sr) => { const a = new Float32Array(n); return { length: n, getChannelData: () => a }; } };
+    return JSON.stringify(Object.keys(LifeSound.DEFS).map((name) => { const a = LifeSound._render(ctx, name).getChannelData(0), pad = Math.round(SFX_LOOP_PAD_SEC * 22050); let pk = 0, ok = true; for (const v of a) { if (!isFinite(v)) ok = false; pk = Math.max(pk, Math.abs(v)); }
+      return { name, ok, pk, seam: /_loop$/.test(name) ? Math.abs(a[pad] - a[a.length - pad]) : 0 }; })); })()`));
+  assert.ok(r.length >= 14);
+  for (const s of r) { assert.ok(s.ok && s.pk > 0.08 && s.pk <= 1, JSON.stringify(s)); assert.ok(s.seam < 0.01, s.name + ' seam ' + s.seam); }
+});
+
+test("a chase's own loops end with the run, the ride's stay", () => {
+  const d = mixFixture();
+  d.run(`SfxBank.buffers.life_heli_loop = { duration: 2.2 }; var ended = 0; const mk = ctx.createBufferSource; ctx.createBufferSource = () => { const n = mk(); n.stop = () => { ended++; }; return n; };
+    SfxBank.loop('engine_loop').set(0.3, 1); SfxBank.loop('engine_loop', 'monster').set(0.3, 1); SfxBank.loop('life_heli_loop').set(0.2, 1);
+    SfxBank.cancel('someone'); var kept = Object.keys(SfxBank.loops).length; SfxBank.cancel();`);
+  assert.equal(d.run('kept'), 3, 'a phase of the run ending stops no loop');
+  assert.equal(d.run('Object.keys(SfxBank.loops).join()'), 'engine_loop'); assert.equal(d.run('ended'), 2);
+});

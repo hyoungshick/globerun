@@ -37,6 +37,7 @@ GlobeRun은 별도의 백엔드 서버나 유료 API 키 없이 정적 파일 �
 | `05g_flow_voice_tension.js` | - | - | `HQVoice`, `TensionFX`, `StageFlow`, `ChaseCallouts`, `ResultBrief`, `AutoAdvance`, `TitleIntro`, `TrainingRun` | 타이틀 인트로, 도시 도착 자유 주행 → WARNING → 행패 컷신 → 3-2-1 카운트다운, 본부 무전 음성, 심장박동 긴장 연출, 결과 브리핑, 훈련장(통영 거북선 몬스터 표적) |
 | `05h_cloud_save.js` | - | - | `CloudSave` | Firebase 구글 로그인과 Firestore 동기화(설정은 `firebase-config.js`, 가이드는 `docs/FIREBASE_SETUP.md`) |
 | `05f_live_atmosphere_and_transit.js` | 333줄 | - | `LiveAtmosphere`, `StageTransit` | 도시 현지 시각·날씨 반영(창문 조명, 가로등 빛웅덩이, 전조등, 뇌우 번개, LIVE 알약), 클리어 후 지구본 비행기 이동과 다음 도시 백그라운드 로딩 |
+| `05zd_horizon.js`, `05ze_city_life.js`, `05zf_city_props.js` | - | - | `HorizonView`, `SkyShow`, `CityLife`, `LifeSound`, `CityProps` | 도시별 원경, 밤하늘 연출, 새와 비행체, 노점과 가로등 장식 (Living cities 절 참고) |
 | `06_live_api_gameloop_bootstrap.js` | 3,030줄 / 143KB | 9,296 | `app`, `syncLiveCityWeatherAndTime`, `onBossBustedVictory`, `renderSpeedStreaksAndPopups`, `tick`, `bootstrap` | 전역 런타임 상태(`app`), Open-Meteo 실시간 현지 시각·날씨 동기화, 랜덤 월드 투어 잠금, 4막 매트릭스 불릿타임 피날레 카메라, 2D HUD 오버레이 렌더링, 60FPS 메인 루프 및 입력 바인딩 |
 
 루트 디렉터리의 배포·모바일 구성 파일은 다음과 같습니다.
@@ -788,6 +789,20 @@ What an inspection of the running game found, and what was done. Pictures were t
 - **The music follows the game (`SoundStudio._toneFrame`).** One low-pass filter: muffled in a pause, held back through the warning and the countdown, wide open when the chase starts, dull in slow motion.
 - **No surf inland.** The wave noise had a floor of 0.32 in every city; it now depends only on how near the water is.
 - Cost: the same number of draw calls, about 20,000 more triangles on medium.
+
+## Living cities (2026-12-24)
+
+The sky was clouds and stars, the horizon was boxes and cones, and every city had the same two-bar birds. Now each stage has a backdrop, a cast and street things of its own. Data tables name what each city has; to change a city, edit its row.
+
+- **Skyline (`HorizonView`, `05zd_horizon.js`).** One ring 1.5 km out, drawn once per city into a 4096 x 384 canvas from shapes named in `CITIES` (`['bridge', 158, 260, 0.6]`: kind, degrees round the ring, height in metres, nearness; 0 is the land side, 180 the water). The canvas holds data, not colours: red is nearness, green a window's light, blue snow or white by day. The shader colours it with the live sky, so it follows the hour, and windows light up after dark. A fog event hides it. An outline that goes all the way round is made of whole waves, so it meets itself. The old cone hills are only used where there is no skyline.
+- **Night sky (`SkyShow`).** Fireworks (one `Points`, a spark's flight worked out on the GPU), searchlights, a drone show that flies figures, and the aurora over Antarctica. `SkyShow.celebrate(sec)` fires in any city at any hour; a win calls it. None on the low tier.
+- **The cast (`CityLife`, `05ze_city_life.js`).** Birds by species (wing beat in the vertex shader), helicopters over the monster with a spotlight at night, balloons, blimp, jet team with smoke, shield kites, dragon kite, paragliders, sky lanterns, petals, dolphins and whales. `CITIES` lists who appears where. Each part is a function of time and the camera; none of it touches the race. `CityLife.view` runs in `presentFrame`, so it goes on in cinematics.
+- **Two things to play with (`CityLife.update`, chase only).** A flock rests on the road ahead; driving through it gives 5 gauge, about every 12 s. Once a chase (after 9 s, when the monster is over 70 m away or 40% of the clock is gone) a helicopter drops a supply crate on the road ahead: 35 gauge. Both live in `CityLife.play`, one object per run, cleared in `RUN_RELEASES`.
+- **Stalls and lamp dressing (`CityProps`, `05zf_city_props.js`).** Fruit and spice stands, food carts, vending machines, phone boxes, kiosks, surfboards, cafe tables: `StreetProps` of kind `stall`, so a ride goes through them for 5% of its speed and the goods fly. At most 60 a city, 48 m apart. Lamps carry banners, lanterns or flower baskets as children of the post, so they fall with it.
+- **Sand.** Cairo and Dubai stand on sand (`HorizonView.sand`), not on lawn.
+- **Sounds (`LifeSound`).** Sixteen calls and engines synthesized into `SfxBank` (one a frame after the audio unlocks), no files to download. A `*_loop` is rendered one lap ahead, so its ends meet.
+- **Climax (`SoundStudio._climaxFrame`).** In the last 15 s, or with the monster at 30% or less, the music gets a low and a high shelf and a riser leads in. The speed of the music is not touched (that crackled), and no drums are laid over it: measured with librosa, most tracks drift 50 ms or more from a fixed beat grid.
+- Cost: 7 to 13 draw calls and 7,000 to 20,000 triangles on the high tier. `tools/qa/city_life.py [out_dir] [city-id,...]` checks every city and takes pictures.
 
 ## Bonus goal celebration (`Celebration`, `05i_special_stages.js`)
 

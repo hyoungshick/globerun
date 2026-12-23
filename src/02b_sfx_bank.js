@@ -134,6 +134,7 @@
       // RUN_RELEASES calls without an owner to retire all run work. A phase
       // ending within the same run releases only its own future cues/warnings.
       cancel(owner) {
+        if (owner === undefined) this.CHASE_LOOPS.forEach((k) => this._dropLoop(k));
         for (const [src, work] of this._scheduled) {
           if (owner !== undefined && work.owner !== owner) continue;
           this._scheduled.delete(src);
@@ -184,6 +185,17 @@
         };
         this.loops[key] = ch;
         return ch;
+      },
+
+      // Loops only a chase has. Silent is not stopped: a source at zero gain still runs, so at the run
+      // boundary these end, and the next chase starts them again.
+      CHASE_LOOPS: ['monster', 'life_heli_loop'],
+      _dropLoop(key) {
+        const ch = this.loops[key];
+        if (!ch) return;
+        delete this.loops[key];
+        ch.stop();
+        if (ch.src) { try { ch.src.stop(this.ctx.currentTime + 0.3); } catch (e) {} }
       },
 
       silenceLoops() {

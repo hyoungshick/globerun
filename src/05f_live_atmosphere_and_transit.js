@@ -368,6 +368,7 @@
         RainFX.update(dt);
         CloudField.update(dt);
         GrassField.update(dt);
+        CityLife.update(dt);
         if (app.mode !== 'driving' && app.mode !== 'bossIntro') return;
         const wx = WEATHER_MODES[app.weatherIdx] ? WEATHER_MODES[app.weatherIdx].id : 'clear';
         if (this.storm && wx === 'rain') {

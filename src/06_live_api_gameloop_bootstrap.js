@@ -220,6 +220,8 @@
       ['ScreenFlash', () => ScreenFlash.clear()],
       ['WaterRescue', () => WaterRescue.reset()],
       ['CityEvents', () => CityEvents.reset()],
+      ['CityLife', () => CityLife.reset()],
+      ['SkyShow', () => SkyShow.reset()],
       ['StreetProps', () => StreetProps.reset()],
       ['PedDodge', () => PedDodge.reset()],
       ['FinalDuel', () => FinalDuel.cleanup && FinalDuel.cleanup()],
@@ -1453,6 +1455,7 @@
       if (decided === 'superseded' && TimeUpFX.active) TimeUpFX.cancel();
       const d = I18N[app.lang] || I18N.ko;
       SoundStudio.updateTensionTempo(60, false);
+      SkyShow.celebrate(9);   // the city celebrates
       PhysicsArena.hitStopTimer = 0;
 
       // Stage intact Monster + charging Rider 20.5m back so Act 1 shows PRE-IMPACT CHARGE before Bullet-Time Impact & Shatter!
@@ -3286,6 +3289,8 @@
       TensionFX.update(rawDt || 0.016);
       const dt = rawDt || 0.016;
       const slow = (PhysicsArena.hitStopTimer > 0) ? 0.12 : ((app.reflexSlowTimer > 0) ? 0.36 : 1);
+      CityLife.view(dt * slow);
+      if (cityWorldGroup.visible && !app.paused) { HorizonView.update(dt); SkyShow.update(dt); }
       SparkFX.update(dt * slow, renderer.domElement.width, renderer.domElement.height, renderer.getPixelRatio());
       FeelFX.update(dt, app.paused ? 'paused' : app.mode);
       if (!_camSave.p) { _camSave.p = new THREE.Vector3(); _camSave.q = new THREE.Quaternion(); }

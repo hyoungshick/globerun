@@ -609,7 +609,11 @@
           this.sfxGain.connect(this.reverbSend);
           this.reverbSend.connect(this.reverbNode).connect(reverbReturn).connect(comp);
           this.ambMasterGain.connect(comp);
-          this.musicBus.connect(this.musicDuck).connect(this.musicTone).connect(clip);
+          // The last stretch of a chase plays with more weight and air (see _toneFrame). The speed of the
+          // music is never touched: changing it makes the player crackle.
+          this.musicLow = this.ctx.createBiquadFilter(); this.musicLow.type = 'lowshelf'; this.musicLow.frequency.value = 130; this.musicLow.gain.value = 0;
+          this.musicAir = this.ctx.createBiquadFilter(); this.musicAir.type = 'highshelf'; this.musicAir.frequency.value = 4200; this.musicAir.gain.value = 0;
+          this.musicBus.connect(this.musicDuck).connect(this.musicTone).connect(this.musicLow).connect(this.musicAir).connect(clip);
           this.driveBus.connect(this.driveMute).connect(comp);
           this.voiceBus.connect(clip);
           comp.connect(clip);
@@ -742,7 +746,24 @@
         if (app.phase === 'warning' || app.phase === 'countdown') return T.hold;
         return app.reflexSlowTimer > 0 ? T.slow : T.open;
       },
+      // The climax: the last 15 seconds, or the monster nearly down.
+      CLIMAX: { sec: 15, hp: 0.3, low: 4.5, air: 3 },
+      _climaxNow() {
+        if (typeof app === 'undefined' || app.mode !== 'driving' || app.phase !== 'chase' || app.paused || app.cityDrive) return false;
+        const b = world.boss;
+        return app.timeLeft <= this.CLIMAX.sec || !!(b && !b.defeated && !b.practice && b.maxHp > 0 && b.hp / b.maxHp <= this.CLIMAX.hp);
+      },
+      _climaxFrame() {
+        const on = this._climaxNow();
+        if (!this.musicLow || on === !!this._climax) return;
+        this._climax = on;
+        const t = this.ctx.currentTime;
+        this.musicLow.gain.setTargetAtTime(on ? this.CLIMAX.low : 0, t, on ? 0.7 : 0.25);
+        this.musicAir.gain.setTargetAtTime(on ? this.CLIMAX.air : 0, t, on ? 0.7 : 0.25);
+        if (on) SfxBank.play('life_riser', { gain: 0.34, rateVar: 0 });
+      },
       _toneFrame() {
+        this._climaxFrame();
         const want = this._toneNow();
         if (!this.musicTone || want === this._tone) return;
         const opening = want > (this._tone || 0);

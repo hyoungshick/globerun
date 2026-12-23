@@ -560,7 +560,7 @@
       list: [], grid: new Map(), CELL: 24,
       KNOCK: { r: 0.3, minSpeed: 3, slow: 0.93, fall: 0.6, slide: 0.8 },
       // What each kind does when it is hit (anything not given is as for a pole).
-      KINDS: { bench: { slow: 0.95, slide: 1.6 }, bin: { slow: 0.97, slide: 3 }, bollard: { slow: 0.96, slide: 1.4 }, hydrant: { slow: 0.95, slide: 1.2 }, bush: { slow: 0.97 } },
+      KINDS: { stall: { slow: 0.95, slide: 2.4 }, bench: { slow: 0.95, slide: 1.6 }, bin: { slow: 0.97, slide: 3 }, bollard: { slow: 0.96, slide: 1.4 }, hydrant: { slow: 0.95, slide: 1.2 }, bush: { slow: 0.97 } },
       shaking: [],
       _key(x, z) { return Math.floor(x / this.CELL) + ',' + Math.floor(z / this.CELL); },
       clear() { this.list = []; this.grid = new Map(); this.shaking = []; },
@@ -656,6 +656,10 @@
         app.speed *= slow; PhysicsArena.vx *= slow; PhysicsArena.vz *= slow;
         if (p.kind === 'bush') { FXPool.spawnBurst(p.x, 0.7, p.z, 0x4ade80, 10); return; }   // soft: leaves fly, nothing clangs
         FeelFX.feedback('light');
+        if (p.goods) {   // a stall: everything on it goes flying
+          p.goods.forEach((h, i) => FXPool.spawnBurst(p.x + (i - 1) * 0.5, 1.2, p.z, h, 11));
+          SfxBank.play('break_0', { gain: 0.5, rateVar: 0.12 });
+        }
         FXPool.spawnBurst(p.x, p.kind ? 0.6 : 1.2, p.z, p.kind === 'hydrant' ? 0x7dd3fc : 0xfde68a, p.kind === 'hydrant' ? 26 : 14);
         SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);
       }
