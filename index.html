@@ -20654,7 +20654,7 @@
       MIGRATIONS: {},
       // n: (doc) => doc — the same for a cloud copy.
       CLOUD_MIGRATIONS: {},
-      readOnly: false, stored: null, repaired: [], _told: false, _resetPending: false,
+      readOnly: false, stored: null, repaired: [], _told: false, _recoveryPending: false,
 
       // Every key the game stores, declared once. Nothing else in the game names a storage key that
       // is not here (a guard test checks it).
@@ -20765,7 +20765,7 @@
       _replace(io, key, next) {
         if ((io.get(key) ?? null) === next) return;
         if (next === null) io.remove(key); else io.set(key, next);
-        if ((io.get(key) ?? null) !== next) throw new Error('tour reset write failed');
+        if ((io.get(key) ?? null) !== next) throw new Error('save write failed');
       },
       _recoverTourReset(io) {
         try {
@@ -20795,7 +20795,7 @@
         let io;
         try {
           io = this._io();
-          if (!this._recoverTourReset(io)) { this._resetPending = this.readOnly = true; return false; }
+          if (!this._recoverTourReset(io)) { this._recoveryPending = this.readOnly = true; return false; }
           const from = io.get(this.TOUR) ?? null, to = String(id);
           if (!Number.isSafeInteger(Number(to)) || Number(to) <= 0 || from === to) return false;
           const remove = new Set(this.newTourKeys()), entries = this._tourEntries();
@@ -20826,7 +20826,7 @@
           return true;
         } catch (e) {
           // If storage remains unavailable, leave the rollback record for boot.
-          if (io && !this._recoverTourReset(io)) this._resetPending = this.readOnly = true;
+          if (io && !this._recoverTourReset(io)) this._recoveryPending = this.readOnly = true;
           return false;
         }
       },
@@ -20883,14 +20883,17 @@
         return kept === null ? null : JSON.stringify(kept);
       },
       _backup() {
+        // A failed storage read must abort recovery, not be confused with a
+        // missing or malformed backup which cannot supply a repair.
+        const raw = this._io().get(this.BACKUP);
         try {
-          const b = JSON.parse(this._io().get(this.BACKUP));
+          const b = JSON.parse(raw);
           return b && typeof b === 'object' && b.data && typeof b.data === 'object' && !(b.v > this.VERSION) ? b : null;
         } catch (e) { return null; }
       },
 
       open() {
-        this.readOnly = false; this._resetPending = false; this.repaired = [];
+        this.readOnly = false; this._recoveryPending = false; this.repaired = [];
         try {
           const io = this._io();
           const raw = parseInt(io.get(this.KEY), 10);
@@ -20901,20 +20904,25 @@
           // live tab must stop writing before we restore its previous cache.
           if (io.get(this.RESET) != null && typeof window !== 'undefined' && window.addEventListener) TabLock.start();
           if (!TabLock.canWrite()) return this;
-          if (!this._recoverTourReset(io)) { this._resetPending = this.readOnly = true; return this; }
+          if (!this._recoverTourReset(io)) { this._recoveryPending = this.readOnly = true; return this; }
           const keys = this._keys();
           const b = this._backup(), sameTour = !!b && b.data[this.TOUR] === (io.get(this.TOUR) ?? undefined);
           keys.forEach((k) => {
             const previous = b && b.data[k];
             if (!this.broken(io.get(k), previous, k)) return;
             const good = this._recover(k, previous, sameTour);
-            if (good !== null) io.set(k, good); else io.remove(k);
+            this._replace(io, k, good);
             this.repaired.push(k);
           });
           for (let n = this.stored + 1; n <= this.VERSION; n++) if (this.MIGRATIONS[n]) this.MIGRATIONS[n](io);
-          if (this.stored !== this.VERSION || io.get(this.KEY) !== String(this.VERSION)) io.set(this.KEY, String(this.VERSION));
+          this._replace(io, this.KEY, String(this.VERSION));
           this.backup();
-        } catch (e) {}
+        } catch (e) {
+          // An incomplete repair or version stamp is not a settled save.
+          // Preserve the existing backup and refuse both local and cloud
+          // writes until a fresh boot can finish recovery.
+          this._recoveryPending = this.readOnly = true;
+        }
         return this;
       },
       // Keep the save as it stands as the backup (skipped if it would crowd the storage).
@@ -20942,7 +20950,7 @@
         if (!this.readOnly || this._told) return;
         this._told = true;
         try {
-          CloudSave._toast(this._resetPending
+          CloudSave._toast(this._recoveryPending
             ? (app.lang === 'en' ? 'Save recovery could not finish. Reload when storage is available.' : '저장 복구를 완료하지 못했어요. 저장 공간을 확인하고 다시 실행하세요.')
             : (app.lang === 'en' ? 'This save is from a newer version of the game. Update to keep saving.'
               : '더 새로운 버전에서 만든 저장이에요. 계속 저장하려면 게임을 업데이트하세요.'));
