@@ -5586,14 +5586,14 @@
         [-halfW - 0.8, halfW + 0.8].forEach((rx) => {
           const rBar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.05, railLen), railMat);
           rBar.position.set(rx, 0.55, railZ);
-          rBar.userData.bridgeRail = true;
+          rBar.userData.bridgeRail = true; rBar.userData.solidProp = true;
           grp.add(rBar);
         });
 
         [-bridgeLen * 0.22, bridgeLen * 0.22].forEach((pz) => {
           [-halfW - 1.2, halfW + 1.2].forEach((px) => {
             const tower = new THREE.Mesh(new THREE.BoxGeometry(1.6, 38, 1.8), pylonMat);
-            tower.position.set(px, 19, pz);
+            tower.position.set(px, 19, pz); tower.userData.solidProp = true;
             tower.castShadow = true;
             grp.add(tower);
 
@@ -7391,7 +7391,7 @@
             if (!byKind.has(kind)) byKind.set(kind, []);
             byKind.get(kind).push({ x: tc.x, z: tc.z, s: 0.88 + ((i * 7919) % 100) / 100 * 0.3, yaw: h * Math.PI * 2, squash });
           });
-          const CELL = 400, dm = new THREE.Object3D();
+          const CELL = 400, dm = new THREE.Object3D(), LEAF = { cherry_blossom: 0xf9a8d4 };
           byKind.forEach((list, kind) => {
             const model = CityKit.models[kind], cells = new Map();
             list.forEach((t) => { const k = Math.floor(t.x / CELL) + ',' + Math.floor(t.z / CELL); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); });
@@ -7408,7 +7408,9 @@
               cl.forEach((t, idx) => {
                 dm.position.set(t.x - cx, 0, t.z - cz); dm.rotation.set(0, t.yaw, 0); dm.scale.set(t.s, t.s * t.squash, t.s);
                 dm.updateMatrix(); im.setMatrixAt(idx, dm.matrix);
-                lod.push({ m: dm.matrix.clone(), wx: t.x, wz: t.z });
+                const flora = { m: dm.matrix.clone(), wx: t.x, wz: t.z };
+                lod.push(flora);
+                SolidScenery.addPlant(kind, model, flora, t.s, t.yaw, LEAF[floraKind] || 0x4ade80);
               });
               im.instanceMatrix.needsUpdate = true;
               im.position.set(cx, 0, cz);
@@ -8818,6 +8820,14 @@
       },
       // detail, proxy: the two instanced meshes of one chunk (same position); list: its trees
       // with their local matrices and world positions.
+      // Redraws one tree squashed to `sy` of its height and leaning by `lean` (no arguments: as planted).
+      pose(t, sy = 1, lean = 0) {
+        const m0 = t.m0 || (t.m0 = t.m.clone());
+        t.m.copy(m0);
+        if (sy !== 1) t.m.scale(new THREE.Vector3(1, sy, 1));
+        if (lean) t.m.multiply(new THREE.Matrix4().makeRotationX(lean));
+        this._last = null;
+      },
       add(detail, proxy, list) { this.chunks.push({ detail, proxy, list }); this._last = null; },
       update(cam) {
         if (!this.chunks.length || !cam) return;
@@ -9365,6 +9375,7 @@
       cannonWorld: null,
       propMaterial: null,
       buildingGrid: {},
+      solidPropGrid: {},
       buildings: [],
       props: [],
       hurdles: [],
@@ -9471,6 +9482,7 @@
 
       resetCityPhysics() {
         this.buildingGrid = {};
+        this.solidPropGrid = {};
         this.buildings = [];
         if (this.cannonWorld) {
           this.props.forEach((p) => { if (p.body) this.cannonWorld.removeBody(p.body); });
@@ -9537,6 +9549,31 @@
         }
       },
 
+      // Solid street scenery: tree trunks, bus shelters, planters, sign gantries, bridge towers and
+      // railings. The ride hits them like walls, but they are kept apart from the buildings: only the
+      // ride asks for them. The chase camera, the steering help, the monster's wall slam and the shore
+      // line go by buildings alone. rec: a round post { cx, cz, r, h } or a turned box { cx, cz, lw, ld, yaw, h }.
+      PROP_CELL: 40,
+      registerSolidProp(rec) {
+        if (rec.r) rec.hw = rec.hd = rec.r;
+        else {
+          rec.cs = Math.cos(rec.yaw); rec.sn = Math.sin(rec.yaw);
+          rec.hw = Math.abs(rec.lw * rec.cs) + Math.abs(rec.ld * rec.sn); rec.hd = Math.abs(rec.lw * rec.sn) + Math.abs(rec.ld * rec.cs);
+        }
+        const C = this.PROP_CELL, pad = 3;
+        for (let gx = Math.floor((rec.cx - rec.hw - pad) / C); gx <= Math.floor((rec.cx + rec.hw + pad) / C); gx++) {
+          for (let gz = Math.floor((rec.cz - rec.hd - pad) / C); gz <= Math.floor((rec.cz + rec.hd + pad) / C); gz++) {
+            const k = gx + ',' + gz;
+            (this.solidPropGrid[k] || (this.solidPropGrid[k] = [])).push(rec);
+          }
+        }
+        return rec;
+      },
+      solidPropsAt(x, z) { return this.solidPropGrid[Math.floor(x / this.PROP_CELL) + ',' + Math.floor(z / this.PROP_CELL)] || this._none; },
+      _none: [],
+      // Whether a circle of radius r at (x, z), at height y, touches a solid prop.
+      propAt(x, z, r, y) { return this.solidPropsAt(x, z).some((b) => y < b.h && !!this.bldOverlap(b, x, z, r)); },
+
       WALL_E: 0.18,    // wall restitution: how much of the push into a wall comes back as a bounce
       WALL_MU: 0.45,   // wall friction: speed lost along the wall per unit of the hit
       // The velocity after hitting a wall with outward normal (nx, nz): the push into the wall comes
@@ -9565,10 +9602,52 @@
         return false;
       },
 
+      // The ride met a solid (overlap ov): push it out, stop it as a wall does, and say so. True when the hit ended the run.
+      _hitWall(ov, pRad) {
+        const nx = ov.nx, nz = ov.nz;
+        app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        const vxCur = fx * app.speed + this.impVx;
+        const vzCur = fz * app.speed + this.impVz;
+        const vn = vxCur * nx + vzCur * nz;
+        if (vn < 0) {
+          this.wallPush = { nx, nz };
+          // A wall is a wall: the push into it is stopped with a little bounce (restitution),
+          // and the slide along it loses speed to friction in proportion to how hard it hit
+          // (Coulomb). A head-on hit stops the ride; a graze keeps most of its speed. The ride
+          // keeps its heading (no snap along the wall); an off-centre hit only turns it a little.
+          const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
+          const [outX, outZ] = this.wallBounce(vxCur, vzCur, nx, nz);
+          app.speed = outX * fx + outZ * fz;
+          this.impVx = outX - fx * app.speed; this.impVz = outZ - fz * app.speed;
+          FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
+          // Yaw from the hit: the side of the nose that met the wall is pushed back.
+          const side = fx * nz - fz * nx;
+          this.yawSpinVel += Math.max(-1.6, Math.min(1.6, side * -vn * 0.06));
+          // Scrapes & angled wall brushes deal ZERO damage! Only brutal head-on slams (>90 km/h perpendicular) chip 0.25 heart!
+          if (this.collisionCooldown <= 0 && Math.abs(vn) > 9.5) {
+            this.collisionCooldown = 1.65;
+            SoundStudio.playCurbSuspensionThump(0.65);
+            FXPool.spawnBurst(app.px - nx * pRad, 0.9, app.pz - nz * pRad, 0xfde047, 8);
+            if (Math.abs(vn) > 25.0) {
+              this.addImpactFeedback(app.px - nx * pRad, 1.0, app.pz - nz * pRad, 0.45, '#fde047', 'prop', nx, 0.3);
+              this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
+              if (this.halted()) return true;
+            }
+          }
+        }
+        return false;
+      },
+
       // How far a circle of radius r at (x, z) overlaps building b: { nx, nz, pen } pointing out of
       // the building, or null when they do not touch.
       bldOverlap(b, x, z, r) {
         if (Math.abs(x - b.cx) > b.hw + r || Math.abs(z - b.cz) > b.hd + r) return null;
+        if (b.r) {
+          const dx = x - b.cx, dz = z - b.cz, dd = Math.hypot(dx, dz);
+          if (dd >= r + b.r) return null;
+          return dd < 1e-4 ? { nx: 1, nz: 0, pen: r + b.r } : { nx: dx / dd, nz: dz / dd, pen: r + b.r - dd };
+        }
         if (b.segs) {
           // Inside by crossing parity (a ray to +x), out along the nearest wall segment.
           const S = b.segs;
@@ -10773,6 +10852,12 @@
                 app.px = this.wallX + mx * (s - 1) / n; app.pz = this.wallZ + mz * (s - 1) / n;
                 break;
               }
+              // A thin solid (a trunk, a railing) is met with the ride's own width: it stops where it
+              // touches, and the push-out below does the rest. Gliding along one keeps a radius away.
+              if (this.propAt(this.wallX + mx * s / n, this.wallZ + mz * s / n, pRad * 0.9, app.py)) {
+                app.px = this.wallX + mx * s / n; app.pz = this.wallZ + mz * s / n;
+                break;
+              }
             }
           }
         }
@@ -10787,42 +10872,18 @@
               const b = this.buildings[list[k]];
               if (app.py >= b.h) continue;
               const ov = this.bldOverlap(b, app.px, app.pz, pRad);
-              if (ov) {
-                const nx = ov.nx, nz = ov.nz;
-                app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
-                const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
-                const vxCur = fx * app.speed + this.impVx;
-                const vzCur = fz * app.speed + this.impVz;
-                const vn = vxCur * nx + vzCur * nz;
-                if (vn < 0) {
-                  this.wallPush = { nx, nz };
-                  // A wall is a wall: the push into it is stopped with a little bounce (restitution),
-                  // and the slide along it loses speed to friction in proportion to how hard it hit
-                  // (Coulomb). A head-on hit stops the ride; a graze keeps most of its speed. The ride
-                  // keeps its heading (no snap along the wall); an off-centre hit only turns it a little.
-                  const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
-                  const [outX, outZ] = this.wallBounce(vxCur, vzCur, nx, nz);
-                  app.speed = outX * fx + outZ * fz;
-                  this.impVx = outX - fx * app.speed; this.impVz = outZ - fz * app.speed;
-                  FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
-                  // Yaw from the hit: the side of the nose that met the wall is pushed back.
-                  const side = fx * nz - fz * nx;
-                  this.yawSpinVel += Math.max(-1.6, Math.min(1.6, side * -vn * 0.06));
-                  // Scrapes & angled wall brushes deal ZERO damage! Only brutal head-on slams (>90 km/h perpendicular) chip 0.25 heart!
-                  if (this.collisionCooldown <= 0 && Math.abs(vn) > 9.5) {
-                    this.collisionCooldown = 1.65;
-                    SoundStudio.playCurbSuspensionThump(0.65);
-                    FXPool.spawnBurst(app.px - nx * pRad, 0.9, app.pz - nz * pRad, 0xfde047, 8);
-                    if (Math.abs(vn) > 25.0) {
-                      this.addImpactFeedback(app.px - nx * pRad, 1.0, app.pz - nz * pRad, 0.45, '#fde047', 'prop', nx, 0.3);
-                      this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
-                      if (this.halted()) return;
-                    }
-                  }
-                }
-              }
+              if (ov && this._hitWall(ov, pRad)) return;
             }
           }
+        }
+        // Trees, shelters, bridge railings and other solid street scenery (registerSolidProp).
+        for (const b of this.solidPropsAt(app.px, app.pz)) {
+          if (app.py >= b.h) continue;
+          const ov = this.bldOverlap(b, app.px, app.pz, pRad);
+          if (!ov) continue;
+          const v = Math.abs(app.speed);
+          if (this._hitWall(ov, pRad)) return;
+          if (this.wallPush && b.flora) StreetProps.shake(b, v);
         }
         this.wallX = app.px; this.wallZ = app.pz;
 
@@ -11654,7 +11715,7 @@
 
       [-span * 0.5, span * 0.5].forEach((px) => {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, clearH + 1.2, 10), steelMat);
-        post.position.set(px, (clearH + 1.2) * 0.5, 0); post.castShadow = true;
+        post.position.set(px, (clearH + 1.2) * 0.5, 0); post.castShadow = true; post.userData.solidProp = true;
         grp.add(post);
       });
       const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 0.5, 0.36, 0.36), steelMat);
@@ -14434,7 +14495,8 @@
       if (city.noFlora) rawTreeCandidates.length = 0;
       const treeCoords = rawTreeCandidates.filter((pt) => {
         const env = queryEnvironmentAt(pt.x, pt.z);
-        return !env.onRoad && env.waterDepth <= 0.02;
+        // A trunk is solid, so it keeps a ride's width clear of every road, not only the one it lines.
+        return !env.onRoad && env.waterDepth <= 0.02 && ![[1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].some(([ox, oz]) => queryEnvironmentAt(pt.x + ox, pt.z + oz).onRoad);
       }).slice(0, 680);
       CityAttractionFactory.buildCityStreetFlora(city.floraKind || 'manicured_avenue', treeCoords, cityWorldGroup);
       (world._kitPropSpots || []).forEach((sp) => {
@@ -14447,6 +14509,8 @@
         m.position.set(sp.x, 0, sp.z); m.rotation.y = Math.atan2(sp.tx, sp.tz);   // front (+Z) to the road
         if (sp.kind === 'bollard' || sp.kind === 'hydrant' || sp.kind === 'bin') m.castShadow = false;
         cityWorldGroup.add(m);
+        if (sp.kind === 'bus_shelter' || sp.kind === 'planter_box') m.userData.solidProp = true;
+        else { const f = SolidScenery.footprint(m.geometry); StreetProps.add(m, sp.x, sp.z, sp.kind, f ? (f.lw + f.ld) / 2 : 0.3); }
       });
       world._kitPropSpots = [];
 
@@ -14494,6 +14558,7 @@
       }
 
       try { bakeWaterShores(); } catch (e) { console.warn('[water shores] skipped', e); }
+      SolidScenery.scan(cityWorldGroup);
       clearHorizonFromRoads(ROAD_REACH_MARGIN);
       const staticCityParts = cityWorldGroup.children.slice();  // everything built so far is scenery
       // ...except the street poles a ride can knock over: they move, so they are drawn as instances
@@ -14528,7 +14593,7 @@
             cars: InstanceMirror.add(world.aiCars.map((c) => c.mesh), cityWorldGroup, 'cars'),
             victims: InstanceMirror.add((world.rampageVictims || []).map((v) => v.mesh), cityWorldGroup, 'victims'),
             lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools'),
-            poles: InstanceMirror.add(typeof StreetProps !== 'undefined' ? StreetProps.list.map((p) => p.mesh) : [], cityWorldGroup, 'poles')
+            poles: InstanceMirror.add(typeof StreetProps !== 'undefined' ? StreetProps.list.map((p) => p.mesh).filter(Boolean) : [], cityWorldGroup, 'poles')
           };
           console.log('[InstanceMirror]', JSON.stringify(r));
         } catch (e) { console.warn('[InstanceMirror] skipped', e); }
@@ -16174,23 +16239,32 @@
     };
 
     // -------------------------------------------------------------------------
-    // Street poles (lamps, traffic lights): they stand on the sidewalk, and a ride that drives into
-    // one knocks it over. It falls away from the hit with a clang and sparks, the ride loses a
+    // Street things that give way (lamps, traffic lights, benches, bins, bollards, hydrants): they
+    // stand on the sidewalk, and a ride that drives into one knocks it over. It falls away from the hit with a clang and sparks, the ride loses a
     // little speed and feels a light knock, and that pole is down for the rest of the run. Every
     // run starts with them all standing (RUN_RELEASES). Built with each city (clear), drawn as
-    // instances (InstanceMirror), never merged into the static scenery.
+    // instances (InstanceMirror), never merged into the static scenery. A bush gives way too: it is
+    // flattened. Trees, shelters and railings do not: they are solid (SolidScenery below).
     // -------------------------------------------------------------------------
     const StreetProps = {
       list: [], grid: new Map(), CELL: 24,
       KNOCK: { r: 0.3, minSpeed: 3, slow: 0.93, fall: 0.6, slide: 0.8 },
+      // What each kind does when it is hit (anything not given is as for a pole).
+      KINDS: { bench: { slow: 0.95, slide: 1.6 }, bin: { slow: 0.97, slide: 3 }, bollard: { slow: 0.96, slide: 1.4 }, hydrant: { slow: 0.95, slide: 1.2 }, bush: { slow: 0.97 } },
+      shaking: [],
       _key(x, z) { return Math.floor(x / this.CELL) + ',' + Math.floor(z / this.CELL); },
-      clear() { this.list = []; this.grid = new Map(); },
+      clear() { this.list = []; this.grid = new Map(); this.shaking = []; },
       // A pole standing at (x, z); its mesh's own origin is its foot.
-      add(mesh, x, z) {
+      // kind is one of KINDS (none: a pole); r is its own half width.
+      add(mesh, x, z, kind, r) {
         mesh.userData.streetProp = true;
-        const p = { mesh, x, z, yaw: mesh.rotation.y, down: false, t: 0, fx: 0, fz: 0 };
+        return this._put({ mesh, x, z, yaw: mesh.rotation.y, kind, r: r || this.KNOCK.r, down: false, t: 0, fx: 0, fz: 0 });
+      },
+      // A bush of the instanced greenery: `flora` is its entry there (FloraLOD), pressed flat when hit.
+      addBush(flora, r) { return this._put({ flora, x: flora.wx, z: flora.wz, kind: 'bush', r, down: false, t: 0 }); },
+      _put(p) {
         this.list.push(p);
-        const k = this._key(x, z);
+        const k = this._key(p.x, p.z);
         (this.grid.get(k) || this.grid.set(k, []).get(k)).push(p);
         return p;
       },
@@ -16198,10 +16272,32 @@
         this.list.forEach((p) => {
           if (!p.down) return;
           p.down = false; p.t = 0;
+          if (p.flora) { FloraLOD.pose(p.flora); return; }
           p.mesh.position.set(p.x, 0, p.z); p.mesh.quaternion.setFromAxisAngle(this._up || (this._up = new THREE.Vector3(0, 1, 0)), p.yaw);
+        });
+        this.shaking.forEach((s) => FloraLOD.pose(s.flora));
+        this.shaking = [];
+      },
+      // A tree the ride ran into (its solid prop) trembles and drops leaves.
+      shake(rec, speed) {
+        if (speed < 4 || this.shaking.some((s) => s.flora === rec.flora && s.t < 0.25)) return;
+        this.shaking = this.shaking.filter((s) => s.flora !== rec.flora);
+        const amp = Math.min(0.09, 0.02 + speed * 0.0022);
+        this.shaking.push({ flora: rec.flora, t: 0, amp });
+        FXPool.spawnBurst(rec.cx, Math.min(3.4, rec.h * 0.8), rec.cz, rec.leaf, Math.round(6 + Math.min(16, speed * 0.4)));
+        if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('crunch', 5), { gain: Math.min(0.6, 0.2 + speed * 0.012), rate: 0.7, lowpass: 2600, rateVar: 0.1 });
+      },
+      _shakeTick(dt) {
+        if (!this.shaking.length) return;
+        this.shaking = this.shaking.filter((s) => {
+          s.t += dt;
+          if (s.t >= 0.8) { FloraLOD.pose(s.flora); return false; }
+          FloraLOD.pose(s.flora, 1, s.amp * Math.exp(-s.t * 5) * Math.sin(s.t * 34));
+          return true;
         });
       },
       _pose(p) {
+        if (p.flora) { FloraLOD.pose(p.flora, 1 - 0.68 * Math.min(1, p.t / 0.12)); return; }
         const K = this.KNOCK, k = Math.min(1, p.t / K.fall), e = k * k;            // it topples faster as it goes
         // falls flat, then bounces once on the ground
         const ang = (Math.PI / 2 - 0.06) * e + (k >= 1 ? 0.05 * Math.exp(-(p.t - K.fall) * 9) * Math.sin((p.t - K.fall) * 30) : 0);
@@ -16210,16 +16306,17 @@
         ax.set(p.fz, 0, -p.fx);                    // up x fall direction: tipping about it leans the top that way
         qy.setFromAxisAngle(up, p.yaw); qf.setFromAxisAngle(ax, ang);
         p.mesh.quaternion.multiplyQuaternions(qf, qy);
-        const sl = K.slide * Math.min(1, p.t / K.fall);
+        const sl = ((this.KINDS[p.kind] || K).slide || K.slide) * Math.min(1, p.t / K.fall);
         p.mesh.position.set(p.x + p.fx * sl, 0, p.z + p.fz * sl);
       },
       update(dt, fromX = app.px, fromZ = app.pz, approachSpeed = app.speed) {
+        this._shakeTick(dt);
         if (!this.list.length) return;
         this.list.forEach((p) => { if (p.down && p.t < this.KNOCK.fall + 0.5) { p.t += dt; this._pose(p); } });
         if (PhysicsArena.halted() || app.mode !== 'driving') return;
         const spd = Math.abs(approachSpeed || 0);
         if (spd < this.KNOCK.minSpeed) return;
-        const R = ((MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25) * 0.8 + this.KNOCK.r;
+        const ride = ((MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25) * 0.8, R = ride + this.maxR;
         // At dash speed the ride can cross an entire pole between two frames.
         // Sweep its resolved travel segment, including cells on either side of it.
         const dx = app.px - fromX, dz = app.pz - fromZ, dd = dx * dx + dz * dz;
@@ -16232,12 +16329,13 @@
             if (p.down) continue;
             const t = dd > 0 ? Math.max(0, Math.min(1, ((p.x - fromX) * dx + (p.z - fromZ) * dz) / dd)) : 0;
             const x = fromX + dx * t, z = fromZ + dz * t;
-            if (Math.hypot(p.x - x, p.z - z) < R) this.knock(p, dx, dz, x, z);
+            if (Math.hypot(p.x - x, p.z - z) < ride + p.r) this.knock(p, dx, dz, x, z);
           }
         }
       },
+      maxR: 1,   // the widest thing on the list
       knock(p, dx, dz, x, z) {
-        const K = this.KNOCK;
+        const K = this.KNOCK, slow = (this.KINDS[p.kind] || K).slow;
         // Fall in the travel direction, not the nose direction when reversing.
         const len = Math.hypot(dx, dz), sign = PhysicsArena.travelSign();
         let fx = len ? dx / len : Math.sin(app.heading) * sign, fz = len ? dz / len : Math.cos(app.heading) * sign;
@@ -16245,10 +16343,68 @@
         fx = fx * 0.7 + ox / ol * 0.3; fz = fz * 0.7 + oz / ol * 0.3;
         const fl = Math.hypot(fx, fz) || 1;
         p.down = true; p.t = 0; p.fx = fx / fl; p.fz = fz / fl;
-        app.speed *= K.slow; PhysicsArena.vx *= K.slow; PhysicsArena.vz *= K.slow;
+        app.speed *= slow; PhysicsArena.vx *= slow; PhysicsArena.vz *= slow;
+        if (p.kind === 'bush') { FXPool.spawnBurst(p.x, 0.7, p.z, 0x4ade80, 10); return; }   // soft: leaves fly, nothing clangs
         FeelFX.feedback('light');
-        FXPool.spawnBurst(p.x, 1.2, p.z, 0xfde68a, 14);
+        FXPool.spawnBurst(p.x, p.kind ? 0.6 : 1.2, p.z, p.kind === 'hydrant' ? 0x7dd3fc : 0xfde68a, p.kind === 'hydrant' ? 26 : 14);
         SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);
+      }
+    };
+
+    // Solid street scenery: what a ride cannot push aside. A mesh marked `userData.solidProp` (a bus
+    // shelter, a planter, a gantry post, a bridge tower or railing) and the trunk of every street tree
+    // stop the ride where they are drawn: their size is measured from their geometry at a car's height.
+    const SolidScenery = {
+      LOW: 0.3, HIGH: 1.6,
+      // The part of a geometry between LOW and HIGH above the ground (y0 and scale put it in the world):
+      // its box in the model's own frame { cx, cz, lw, ld }, and top, or null when nothing is there.
+      footprint(geo, y0 = 0, sy = 1) {
+        const p = geo.attributes.position, ix = geo.index, n = ix ? ix.count : p.count;
+        const lo = (this.LOW - y0) / sy, hi = (this.HIGH - y0) / sy;
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = -Infinity;
+        const put = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
+        for (let i = 0; i < n; i += 3) {
+          const v = [0, 1, 2].map((k) => { const a = ix ? ix.getX(i + k) : i + k; return [p.getX(a), p.getY(a), p.getZ(a)]; });
+          for (let k = 0; k < 3; k++) {
+            const a = v[k], b = v[(k + 1) % 3];
+            top = Math.max(top, a[1]);
+            if (a[1] >= lo && a[1] <= hi) put(a[0], a[2]);
+            // where an edge crosses the band's floor or ceiling (a tall box has no corner inside it)
+            for (const y of [lo, hi]) if ((a[1] < y) !== (b[1] < y)) { const t = (y - a[1]) / (b[1] - a[1]); put(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t); }
+          }
+        }
+        return x1 < x0 ? null : { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, lw: (x1 - x0) / 2, ld: (z1 - z0) / 2, top: y0 + top * sy };
+      },
+      // Registers every marked mesh under root (called once the scenery stands).
+      scan(root) {
+        root.children.forEach((top) => {
+          if (top.isInstancedMesh) return;
+          let any = false;
+          top.traverse((m) => { any = any || !!(m.isMesh && m.userData.solidProp); });
+          if (!any) return;
+          top.updateMatrixWorld(true);
+          top.traverse((m) => {
+            if (!m.isMesh || !m.userData.solidProp) return;
+            const e = m.matrixWorld.elements, f = this.footprint(m.geometry, e[13], e[5]);
+            if (!f) return;
+            const s = Math.hypot(e[0], e[2]), t = Math.hypot(e[8], e[10]);
+            PhysicsArena.registerSolidProp({ cx: e[12] + e[0] * f.cx + e[8] * f.cz, cz: e[14] + e[2] * f.cx + e[10] * f.cz,
+              lw: f.lw * s, ld: f.ld * t, yaw: Math.atan2(e[8], e[10]), h: f.top });
+          });
+        });
+      },
+      _kinds: new Map(),
+      // A plant of the instanced greenery: a bush gives way as a whole, a tree is solid at its trunk.
+      addPlant(name, model, flora, scale, yaw, leaf) {
+        const bush = /^bush/.test(name), geo = (!bush && model.parts.trunk) || model.geo;
+        let f = this._kinds.get(geo);
+        if (f === undefined) this._kinds.set(geo, f = this.footprint(geo));
+        if (!f) return;
+        const r = (f.lw + f.ld) / 2 * scale;
+        if (bush) { StreetProps.addBush(flora, r * 0.8); return; }
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        PhysicsArena.registerSolidProp({ cx: flora.wx + (f.cx * c + f.cz * s) * scale, cz: flora.wz + (f.cz * c - f.cx * s) * scale,
+          r, h: f.top * scale, flora, leaf });
       }
     };
 
@@ -18461,7 +18617,7 @@
           FeelFX.resetForStage();
           document.getElementById('globeLobbyUI').classList.add('hidden');
           app.mode = 'diving';
-          app.diveProgress = 0; app.diveStarted = false;
+          app.dive = null; app.diveStarted = false;
         }
       }
     };
@@ -30980,7 +31136,6 @@
       dragMoved: false,
       lastPtrX: 0,
       lastPtrY: 0,
-      diveProgress: 0,
       bossIntroTimer: 0,
       bossIntroDuration: 4.35,
       bossIntroElapsed: 0,
@@ -33166,7 +33321,7 @@
       document.getElementById('globeLobbyUI').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
       app.mode = 'diving';
-      app.diveProgress = 0; app.diveStarted = false;
+      app.dive = null; app.diveStarted = false;
       TourStory.playNext();   // a story line still waiting (no flight and no globe since the last win)
     }
 
@@ -34098,6 +34253,42 @@
       },
     };
 
+    // The dive into a stage: the globe turns the stage's city to the front (from wherever the player left
+    // it) while the camera comes round the globe and down onto that city. The camera moves on a sphere
+    // round the globe (direction and distance eased apart), so its way in never cuts through it. It always starts from
+    // the lobby's view, where the lobby and the flight between cities both leave the camera.
+    const GlobeDive = {
+      SEC: 1.15, R: 22, LOW: 7,
+      // The dive's own state is one fresh object, app.dive (null when a dive is about to start).
+      begin(city) {
+        const D = Math.PI / 180, ry0 = app.globeRotY;
+        let turn = -(city.lon + 90) * D - ry0;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));   // the short way round
+        const s = app.dive = { t: 0, city: latLonToSphereVec3(city.lat, city.lon, this.R), ry0, turn, rx0: app.globeRotX, rx1: Math.max(-1.2, Math.min(1.2, city.lat * D)) };
+        globeGroup.updateMatrixWorld(true);
+        const c = s.c = globeGroup.getWorldPosition(new THREE.Vector3());
+        s.from = new THREE.Vector3(0, 2, 58).sub(c); s.d0 = s.from.length(); s.from.normalize();
+        return s;
+      },
+      // Moves the globe and the camera; true once the camera has arrived.
+      update(dt, nowSec) {
+        const s = app.dive || this.begin(app.activeCity);
+        s.t = Math.min(1, s.t + dt / this.SEC);
+        const smooth = (x) => x * x * (3 - 2 * x), spin = smooth(Math.min(1, s.t / 0.7)), k = smooth(s.t);
+        app.targetGlobeRotY = app.globeRotY = s.ry0 + s.turn * spin;
+        app.targetGlobeRotX = app.globeRotX = s.rx0 + (s.rx1 - s.rx0) * spin;
+        earthSphereMesh.rotation.set(app.globeRotX, app.globeRotY, 0);
+        if (globeGroup.userData.cloudShell) globeGroup.userData.cloudShell.rotation.set(app.globeRotX, app.globeRotY + nowSec * 0.012, 0);
+        earthSphereMesh.updateMatrixWorld(true);
+        const city = earthSphereMesh.localToWorld(s.city.clone()), out = city.clone().sub(s.c).normalize();
+        out.y -= 0.17; out.normalize();   // from a little below, so the city's lever stands up in the picture instead of covering it
+        const dir = s.from.clone().lerp(out, k).normalize(), dist = s.d0 + (this.R + this.LOW - s.d0) * k * k;
+        camera.position.copy(s.c).addScaledVector(dir, dist);
+        camera.lookAt(new THREE.Vector3(5, 0, 0).lerp(city, smooth(Math.min(1, s.t / 0.6))));
+        return s.t >= 1;
+      }
+    };
+
     // Falling into deep water: a splash and sink, then the car is visibly carried back through the air to
     // the nearest road (a glowing ring marks where it lands), lands with a ring burst and blinks for a moment.
     const WaterRescue = {
@@ -34294,14 +34485,10 @@
       }
 
       if (app.mode === 'diving') {
-        app.diveProgress += rawDt * 1.55;
-        const p = Math.min(1, app.diveProgress);
-        const ease = 1 - Math.pow(1 - p, 3);
-        camera.position.set(0, 2 * (1 - ease), 58 - ease * 33);
-        camera.lookAt(5 * (1 - ease), 0, 0);
+        const arrived = !app.diveStarted && GlobeDive.update(rawDt, nowSec);
         // Once: the city's story scene (or the mount pick) takes over from here. Calling it every
         // frame restarted a story that was still playing (BUG-01).
-        if (p >= 1 && !app.diveStarted) { app.diveStarted = true; StageFlow.startCity(); }
+        if (arrived) { app.diveStarted = true; StageFlow.startCity(); }
         presentFrame(rawDt);
         return;
       }
@@ -34666,7 +34853,7 @@
           // Hero Rider blasts victoriously right through the expanding fireball & raining wreckage,
           // pulling up at a wall rather than running through a building.
           const runX = app.px + fwdX * 22.0 * slowDt, runZ = app.pz + fwdZ * 22.0 * slowDt;
-          if (!PhysicsArena.wallAt(runX, runZ, (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25, 0.5)) { app.px = runX; app.pz = runZ; }
+          if (!PhysicsArena.wallAt(runX, runZ, (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25, 0.5) && !PhysicsArena.propAt(runX, runZ, (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25, 0.5)) { app.px = runX; app.pz = runZ; }
           if (playerRoot) {
             playerRoot.position.set(app.px, baseY + 0.05, app.pz);
             playerRoot.rotation.set(0, yaw, 0);
