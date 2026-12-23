@@ -21444,8 +21444,13 @@
       },
       // Called after a regular win: returns the special city to fly to, or null.
       pickNext() {
+        // A same-tour merge (or a skipped optional bonus) may leave earlier
+        // bonuses outstanding when the escape becomes mandatory. Every route
+        // must honor that gate before choosing an optional stop.
+        const must = this.mandatory();
+        if (must) return must;
         const n = countClearedWorldRegions();
-        if (n >= GLOBE_CITIES.length && !this.state.finalBeaten && !this.mandatory()) return FINAL_CITY;
+        if (n >= GLOBE_CITIES.length && !this.state.finalBeaten) return FINAL_CITY;
         for (const b of this.BONUSES) if (n >= b.after && !this.state.done[b.city.id]) return b.city;
         return null;
       }
