@@ -187,3 +187,30 @@ test('the globe opens on the stop the result card announced', () => {
   assert.equal(picked,want);
   assert.match(picked,/bonus/);
 });
+
+// DEVELOPMENT.md: the Titan escape is mandatory from city 11 onward.
+// SpecialStages owns the choice; the result's announced destination, the
+// continue/auto flight and the globe must not disagree even if rings or
+// GP have not yet been played (e.g. after a same-tour cloud union).
+for (const n of [11,12,13,14,15]) {
+  for (const done of [[],['RING_CITY'],['GP_CITY'],['RING_CITY','GP_CITY']]) {
+    test('mandatory escape agrees with result, flight and globe: '+n+' / '+(done.join('+')||'no optional bonuses'), () => {
+      const d=setup();
+      d.run(`
+        globeGroup=cityWorldGroup=playerRoot=skyMesh=new THREE.Group(); scene=new THREE.Scene();
+        focusGlobeOnCity=c=>{app.picked=c.id;app.activeCity=c;};
+        FinalDuel.cleanup=CityEvents.reset=silent;
+        syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=syncDriveBtn=silent;
+        StageTransit.begin=(_,c)=>{app.flown=c.id;};
+        GLOBE_CITIES.slice(0,${n}).forEach(c=>{app.clearedRegions[c.id]=true;});
+        SpecialStages.state.done={}; [${done.join(',')}].forEach(c=>{SpecialStages.state.done[c.id]=true;});
+        app.runTour=currentTourId(); app.activeCity=GLOBE_CITIES[0];
+        app.mode='stageClear'; app.lastRunWon=true; savePbRecords(); SpecialStages.save();
+        app.announced=nextStopAfterWin().id; AutoAdvance.target=nextStopAfterWin();
+        AutoAdvance.go(); returnToEarthGlobe();
+      `);
+      const escape=d.run('BONUS_CITY.id');
+      assert.deepEqual([d.app.announced,d.app.flown,d.app.picked],[escape,escape,escape]);
+    });
+  }
+}
