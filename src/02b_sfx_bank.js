@@ -1,10 +1,10 @@
     // =========================================================================
-    // 2B. SAMPLE BANK (Kenney CC0/MIT one-shots + seamless loops, assets/sfx/)
+    // 2B. SAMPLE BANK (recorded one-shots + seamless loops, assets/sfx/; sources in its CREDITS.md)
     //     Recorded layers sit on top of the procedural SoundStudio synthesis:
     //     real metal/plate/glass transients give the crunch, synthesis keeps
     //     the sub weight and per-event variety. Missing files never break play.
     // =========================================================================
-    const SFX_LOOP_BODY_SEC = { engine_loop: 7.750, thrust_loop: 4.750, skid_loop: 3.257 };
+    const SFX_LOOP_BODY_SEC = { engine_loop: 7.750, thrust_loop: 4.750, skid_loop: 3.257, rain_loop: 8, amb_night_loop: 9, amb_birds_loop: 12, life_heli_loop: 2 };
     const SFX_LOOP_PAD_SEC = 0.1;
     const SFX_SAMPLE_NAMES = [
       'metal_heavy_0', 'metal_heavy_1', 'metal_heavy_2', 'metal_heavy_3', 'metal_heavy_4',
@@ -16,7 +16,15 @@
       'lowboom_0', 'lowboom_1', 'laser_0', 'laser_1', 'laser_2',
       'forcefield_0', 'car_impact_0', 'break_0', 'coin_0',
       'ui_click', 'ui_select', 'ui_confirm', 'ui_back', 'ui_open',
-      'engine_loop', 'thrust_loop', 'skid_loop'
+      'engine_loop', 'thrust_loop', 'skid_loop',
+      // field recordings: blows, weather, fireworks, crowds
+      'metal_real_0', 'metal_real_1', 'metal_slam', 'glass_real_0', 'glass_real_1', 'wood_0', 'wood_1', 'rubble_0',
+      'blast_0', 'blast_1', 'blast_2', 'cineboom', 'boost_burst', 'splash_big', 'splash_small', 'roar_0', 'roar_1', 'car_horn', 'swell',
+      'fw_burst_0', 'fw_burst_1', 'fw_burst_2', 'fw_burst_3', 'fw_crackle', 'fw_launch', 'fw_finale', 'crowd_cheer', 'applause',
+      'thunder_0', 'thunder_1', 'thunder_2', 'gust', 'rain_loop', 'amb_night_loop', 'amb_birds_loop',
+      // what lives in the cities (CityLife)
+      'life_gull_0', 'life_gull_1', 'life_gull_2', 'life_crow_0', 'life_crow_1', 'life_chirp_0', 'life_chirp_1', 'life_parrot_0', 'life_parrot_1',
+      'life_falcon_0', 'life_flutter', 'life_whale', 'life_horn', 'life_jet', 'life_burner', 'life_bell', 'life_drop', 'life_heli_loop'
     ];
 
     const SfxBank = {
@@ -134,7 +142,7 @@
       // RUN_RELEASES calls without an owner to retire all run work. A phase
       // ending within the same run releases only its own future cues/warnings.
       cancel(owner) {
-        if (owner === undefined) this.CHASE_LOOPS.forEach((k) => this._dropLoop(k));
+        if (owner === undefined) this.RUN_LOOPS.forEach((k) => this._dropLoop(k));
         for (const [src, work] of this._scheduled) {
           if (owner !== undefined && work.owner !== owner) continue;
           this._scheduled.delete(src);
@@ -187,9 +195,9 @@
         return ch;
       },
 
-      // Loops only a chase has. Silent is not stopped: a source at zero gain still runs, so at the run
-      // boundary these end, and the next chase starts them again.
-      CHASE_LOOPS: ['monster', 'life_heli_loop'],
+      // Loops only a run has. Silent is not stopped: a source at zero gain still runs, so at the run
+      // boundary these end, and the next run starts them again.
+      RUN_LOOPS: ['monster', 'life_heli_loop', 'rain_loop', 'amb_night_loop', 'amb_birds_loop'],
       _dropLoop(key) {
         const ch = this.loops[key];
         if (!ch) return;

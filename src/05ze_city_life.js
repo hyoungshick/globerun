@@ -1,6 +1,5 @@
     // =====================================================================================
     // CITY LIFE: what moves over and round a city besides its traffic.
-    //   LifeSound : the calls and engines of all this, synthesized once into the sample bank
     //   CityLife  : birds, helicopters, balloons, a blimp, a jet team, kites, gliders, sky lanterns,
     //               dolphins and whales, each city with its own cast; and two things to play with:
     //               a flock resting on the road ahead that you burst through for gauge, and a helicopter
@@ -9,58 +8,6 @@
     // draw calls. Where a thing is comes from the time and a fixed path, never from the race; only the
     // flock on the road and the crate give anything, and both live in one object per run (`play`).
     // =====================================================================================
-    const LifeSound = {
-      done: false, _i: 0,
-      // name: [seconds, sample(t, noise)]; a *_loop is padded and its body repeats exactly.
-      DEFS: (() => {
-        const T = Math.PI * 2, env = (t, a, d) => (t < 0 ? 0 : Math.min(1, t / a) * Math.exp(-Math.max(0, t - a) / d));
-        // a cry: several harmonics on one gliding pitch
-        const cry = (f, harm) => { let ph = 0; return (t, dt, hz, amp) => { ph += hz * dt * T; let s = 0; for (let h = 1; h <= harm.length; h++) s += Math.sin(ph * h) * harm[h - 1]; return s * amp * f; }; };
-        const calls = (list, harm) => {   // list of [start, length, hz0, hzPeak, hz1]
-          const v = cry(0.4, harm);
-          return (t, n, dt) => { for (const [s, l, a, b, c] of list) if (t >= s && t < s + l) { const u = (t - s) / l, hz = u < 0.35 ? a + (b - a) * Math.sin(u / 0.35 * T / 4) : b + (c - b) * (u - 0.35) / 0.65; return v(t, dt, hz * (1 + 0.012 * Math.sin(t * 190)), Math.pow(Math.sin(Math.PI * u), 0.6)); } return 0; };
-        };
-        return {
-          life_gull_0: [1.5, () => calls([[0, 0.34, 900, 1720, 1180], [0.42, 0.24, 1100, 1640, 1200], [0.72, 0.2, 1100, 1560, 1150], [0.98, 0.18, 1080, 1480, 1100], [1.22, 0.16, 1000, 1380, 1050]], [0.5, 1, 0.7, 0.42, 0.2])],
-          life_gull_1: [0.9, () => calls([[0, 0.55, 780, 1380, 900], [0.62, 0.22, 900, 1250, 940]], [0.6, 1, 0.55, 0.36, 0.16])],
-          life_crow_0: [1.1, () => { const c = calls([[0, 0.28, 520, 640, 480], [0.4, 0.28, 520, 630, 470], [0.78, 0.26, 500, 600, 450]], [0.8, 1, 0.9, 0.7, 0.6, 0.4]); return (t, n, dt) => c(t, n, dt) * (0.55 + 0.45 * Math.sign(Math.sin(t * T * 92))) + 0; }],
-          life_chirp_0: [0.9, () => calls([[0, 0.09, 2600, 3900, 3000], [0.14, 0.08, 2800, 4200, 3200], [0.28, 0.13, 3300, 4000, 2500], [0.55, 0.08, 2700, 4100, 3100], [0.68, 0.12, 3200, 3900, 2600]], [1, 0.25, 0.1])],
-          life_parrot_0: [0.9, () => { const c = calls([[0, 0.3, 1100, 1900, 1300], [0.38, 0.34, 1200, 2050, 1150]], [0.7, 1, 0.8, 0.6, 0.4]); return (t, n, dt) => c(t, n, dt) * (0.6 + 0.4 * Math.sin(t * T * 74)); }],
-          life_falcon_0: [1.3, () => calls([[0, 1.1, 2100, 2900, 1700]], [0.8, 0.6, 0.3])],
-          life_flutter: [0.9, () => { let lp = 0; return (t, n) => { lp += (n - lp) * 0.34; const f = 15 - t * 5; return lp * 1.7 * Math.pow(Math.max(0, Math.sin(t * T * f)), 2) * Math.exp(-t * 3.2) * Math.min(1, t * 60); }; }],
-          life_whale: [3.4, () => { let p = 0; return (t, n, dt) => { const hz = 96 + 62 * Math.sin(t * 1.7) * Math.sin(t * 0.8) + 34 * t; p += hz * dt * T; return (Math.sin(p) + 0.42 * Math.sin(p * 2.01) + 0.2 * Math.sin(p * 3.02)) * 0.34 * Math.sin(Math.PI * t / 3.4); }; }],
-          life_horn: [2.6, () => (t) => [87.3, 110, 130.8].reduce((s, f) => s + Math.sin(T * f * t) + 0.55 * Math.sin(T * f * 2 * t) + 0.32 * Math.sin(T * f * 3 * t), 0) * 0.12 * Math.min(1, t * 9) * Math.min(1, (2.6 - t) * 2.4)],
-          life_jet: [3.2, () => { let a = 0, b = 0; return (t, n) => { const u = t / 3.2, k = 0.05 + 0.5 * Math.exp(-Math.pow((u - 0.42) * 5, 2)); a += (n - a) * k; b += (a - b) * 0.5; return b * 1.9 * Math.exp(-Math.pow((u - 0.45) * 3.1, 2)); }; }],
-          life_boom: [1.9, () => { let lp = 0; return (t, n) => { lp += (n - lp) * (0.02 + 0.16 * Math.exp(-t * 9)); const crackle = t > 0.28 && Math.abs(n) > 0.986 ? n * 0.6 * Math.exp(-(t - 0.28) * 2.2) : 0; return lp * 3.1 * env(t, 0.004, 0.3) + Math.sin(T * (62 - 14 * t) * t) * 0.6 * env(t, 0.003, 0.2) + crackle; }; }],
-          life_burner: [1.7, () => { let lp = 0; return (t, n) => { lp += (n - lp) * 0.16; return lp * 1.3 * Math.min(1, t * 7) * Math.min(1, (1.7 - t) * 3) * (0.86 + 0.14 * Math.sin(t * 61)); }; }],
-          life_bell: [4.2, () => (t) => [[0.5, 0.5, 2.6], [1, 1, 1.9], [1.19, 0.7, 1.5], [1.5, 0.4, 1.1], [2, 0.55, 0.9], [2.67, 0.26, 0.5], [3.01, 0.2, 0.3]].reduce((s, [r, a, d]) => s + Math.sin(T * 311 * r * t) * a * Math.exp(-t / d), 0) * 0.2 * Math.min(1, t * 300)],
-          life_drop: [1.1, () => (t) => [523.3, 659.3, 784, 1046.5].reduce((s, f, i) => s + (t > i * 0.09 ? Math.sin(T * f * (t - i * 0.09)) * Math.exp(-(t - i * 0.09) * 5.5) : 0), 0) * 0.3],
-          life_riser: [2.6, () => { let lp = 0, p = 0; return (t, n, dt) => { const u = t / 2.6; lp += (n - lp) * (0.03 + 0.5 * u * u); p += (110 * Math.pow(2, u * 2)) * dt * T; return (lp * 0.9 + 0.22 * Math.sin(p) + 0.12 * Math.sin(p * 1.5)) * u * u * Math.min(1, (2.6 - t) * 22); }; }],
-          // rotor: 13 blade slaps a second over a turbine; two seconds that repeat exactly
-          life_heli_loop: [2, () => { let lp = 0; return (t, n) => { lp += (n - lp) * 0.13; const b = (t * 13) % 1, slap = Math.exp(-b * 7) * (1 - Math.exp(-b * 90)); return lp * 1.5 * slap + Math.sin(T * 39 * t) * 0.4 * slap + Math.sin(T * 412 * t) * 0.018 + Math.sin(T * 52 * t) * 0.05; }; }]
-        };
-      })(),
-      // One sound a frame, once the audio is unlocked: all of them together would drop a frame.
-      ensure() {
-        if (this.done || typeof SfxBank === 'undefined' || !SfxBank.ctx) return;
-        const names = Object.keys(this.DEFS), name = names[this._i++];
-        if (!name) { this.done = true; return; }
-        try { SfxBank.buffers[name] = this._render(SfxBank.ctx, name); } catch (e) { console.warn('[LifeSound]', name, e); }
-      },
-      _render(ctx, name) {
-        const [sec, make] = this.DEFS[name], sr = ctx.sampleRate, dt = 1 / sr, loop = /_loop$/.test(name), pad = loop ? Math.round(SFX_LOOP_PAD_SEC * sr) : 0;
-        const n = Math.round(sec * sr), body = new Float32Array(n), f = make();
-        let s = 22222;
-        const noise = new Float32Array(n);
-        for (let i = 0; i < n; i++) { s = (s * 16807) % 2147483647; noise[i] = s / 1073741823.5 - 1; }
-        if (loop) for (let i = 0; i < n; i++) f(i * dt, noise[i], dt);   // one lap first, so the filters start where they end
-        for (let i = 0; i < n; i++) body[i] = Math.max(-1, Math.min(1, f(i * dt, noise[i], dt)));
-        const buf = ctx.createBuffer(1, n + pad * 2, sr), d = buf.getChannelData(0);
-        for (let i = 0; i < d.length; i++) d[i] = body[(((i - pad) % n) + n) % n];
-        return buf;
-      }
-    };
-
     // Small shapes merged into one mesh with a colour per vertex. `flap` marks how far out on a wing a
     // vertex is, for the birds' wing beat.
     class LifeShape {
@@ -93,15 +40,15 @@
 
     const CityLife = {
       BIRDS: {
-        gull: { body: 0xffffff, wing: 0xcfd8e3, tip: 0x1f2937, beak: 0xfbbf24, size: 1.5, beat: 5.2, glide: 0.72, call: ['life_gull_0', 'life_gull_1'] },
+        gull: { body: 0xffffff, wing: 0xcfd8e3, tip: 0x1f2937, beak: 0xfbbf24, size: 1.5, beat: 5.2, glide: 0.72, call: ['life_gull_0', 'life_gull_1', 'life_gull_2'] },
         pigeon: { body: 0x8a97a8, wing: 0xaab6c5, tip: 0x4b5563, beak: 0x374151, size: 0.72, beat: 12, glide: 0.1, call: ['life_flutter'] },
         dove: { body: 0xffffff, wing: 0xf4f7fb, tip: 0xdfe7f0, beak: 0xf0abab, size: 0.75, beat: 11, glide: 0.15, call: ['life_flutter'] },
-        magpie: { body: 0x18202e, wing: 0xf8fafc, tip: 0x1e3a5f, beak: 0x111827, size: 0.85, beat: 9, glide: 0.25, call: ['life_chirp_0'] },
-        crow: { body: 0x1b2130, wing: 0x232b3d, tip: 0x0f1420, beak: 0x0b0f19, size: 1.0, beat: 6, glide: 0.35, call: ['life_crow_0'] },
-        starling: { body: 0x2b2f45, wing: 0x3b4260, tip: 0x1b1f30, beak: 0xd9a441, size: 0.55, beat: 14, glide: 0.1, call: ['life_chirp_0'] },
+        magpie: { body: 0x18202e, wing: 0xf8fafc, tip: 0x1e3a5f, beak: 0x111827, size: 0.85, beat: 9, glide: 0.25, call: ['life_chirp_0', 'life_chirp_1'] },
+        crow: { body: 0x1b2130, wing: 0x232b3d, tip: 0x0f1420, beak: 0x0b0f19, size: 1.0, beat: 6, glide: 0.35, call: ['life_crow_0', 'life_crow_1'] },
+        starling: { body: 0x2b2f45, wing: 0x3b4260, tip: 0x1b1f30, beak: 0xd9a441, size: 0.55, beat: 14, glide: 0.1, call: ['life_chirp_0', 'life_chirp_1'] },
         falcon: { body: 0x8b5e34, wing: 0xa9743f, tip: 0x3b2412, beak: 0xfbbf24, size: 1.55, beat: 3.6, glide: 0.86, call: ['life_falcon_0'] },
-        macaw: { body: 0xe11d48, wing: 0xfacc15, tip: 0x2563eb, beak: 0xf8fafc, size: 1.05, beat: 7, glide: 0.2, call: ['life_parrot_0'] },
-        cockatoo: { body: 0xffffff, wing: 0xfffbe6, tip: 0xfde68a, beak: 0x374151, size: 1.0, beat: 7, glide: 0.25, call: ['life_parrot_0'] }
+        macaw: { body: 0xe11d48, wing: 0xfacc15, tip: 0x2563eb, beak: 0xf8fafc, size: 1.05, beat: 7, glide: 0.2, call: ['life_parrot_0', 'life_parrot_1'] },
+        cockatoo: { body: 0xffffff, wing: 0xfffbe6, tip: 0xfde68a, beak: 0x374151, size: 1.0, beat: 7, glide: 0.25, call: ['life_parrot_0', 'life_parrot_1'] }
       },
       // The cast. sky: birds soaring round; pass: birds crossing in formation; road: the flock on the road.
       CITIES: {
@@ -426,7 +373,8 @@
       },
       _splash(x, z, big, down) {
         FXPool.spawnBurst(x, 0.8, z, 0xe0f7ff, big ? 40 : 10); FXPool.spawnShockwave(x, 0.12, z, 0xbae6fd, big ? 15 : 5);
-        if (big) { for (let k = 0; k < 5; k++) FXPool.spawnDriftPuff(x + (k - 2) * 1.6, 1.4, z, 0xe0f2fe); SfxBank.play(down ? 'life_boom' : 'life_whale', { at: { x, z }, gain: down ? 0.5 : 0.75, lowpass: down ? 700 : 0 }); }
+        if (big) { for (let k = 0; k < 5; k++) FXPool.spawnDriftPuff(x + (k - 2) * 1.6, 1.4, z, 0xe0f2fe); SfxBank.play('splash_big', { at: { x, z }, gain: down ? 0.9 : 0.45, rate: down ? 0.72 : 0.9 }); if (!down) SfxBank.play('life_whale', { at: { x, z }, gain: 0.9 }); }
+        else SfxBank.play('splash_small', { at: { x, z }, gain: 0.3, rateVar: 0.15 });
       },
 
       _heliGeo([a, b]) {
@@ -635,7 +583,6 @@
 
       // Every drawn frame, in any scene that shows the city.
       view(dt) {
-        LifeSound.ensure();
         if (!this.root || !this.root.parent || !this.root.parent.visible || app.paused) return;
         this.t += dt; this.time.value = this.t; this.glow.value = LiveAtmosphere.night;
         this.parts.forEach((p) => p(this.t, dt));

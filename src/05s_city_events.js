@@ -67,7 +67,12 @@
         const en = app.lang === 'en';
         if (typeof FirstRun !== 'undefined') FirstRun.callout(en ? def.en : def.ko, en ? def.subEn : def.subKo, '#fde047');
         HQVoice.say('ev_' + app.activeCity.id, { prio: 2, cd: 0, maxDelay: 2500, noSub: true });
-        if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.4, rate: 0.9 });
+        if (typeof SfxBank !== 'undefined') {
+          SfxBank.play('lowboom_1', { gain: 0.4, rate: 0.9 });
+          if (def.kind === 'crosswind') SfxBank.play('gust', { gain: 0.8, rateVar: 0.05 });
+          else if (def.kind === 'rain') SfxBank.play('thunder_1', { gain: 0.7 });
+          else if (def.kind === 'confetti') { SfxBank.play('crowd_cheer', { gain: 0.6 }); SfxBank.play('fw_finale', { gain: 0.4, delay: 1.2 }); }
+        }
         if (def.kind === 'fog' || def.kind === 'rain') {
           const sc = RenderFX.liveScene();
           this.state.oldFog = sc.fog;
@@ -108,6 +113,7 @@
           if (k.t <= 0) {
             FXPool.spawnBurst(k.x, 1.2, k.z, k.col, 18);
             FXPool.spawnShockwave(k.x, 0.2, k.z, k.col, 5);
+            if (typeof SfxBank !== 'undefined') SfxBank.play(def.rainbow ? SfxBank.pick('fw_burst', 4) : 'blast_2', { at: k, gain: def.rainbow ? 0.6 : 0.42, rate: def.rainbow ? 1.1 : 1.35, rateVar: 0.1 });
             if (Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.6) {
               if (MountSkills.dodging()) MountSkills.onDodged('volley');
               else if (app.py < 0.7 && app.superDashTimer <= 0 && app.invulnTimer <= 0) {

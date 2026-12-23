@@ -709,7 +709,7 @@ test('the engine sits under the music and a city without a shore has no surf', (
 
 test('the music gains weight for the climax only', () => {
   const d = mixFixture();
-  d.run(`Object.assign(SoundStudio, { ${section('      TONE: { open', '      // At a run boundary the voices stop')} }, { ctx, musicTone: N(), musicLow: N(), musicAir: N(), _climax: false, _tone: null }); var risers = 0; SfxBank.play = (n) => { if (n === 'life_riser') risers++; };
+  d.run(`Object.assign(SoundStudio, { ${section('      TONE: { open', '      // At a run boundary the voices stop')} }, { ctx, musicTone: N(), musicLow: N(), musicAir: N(), _climax: false, _tone: null }); var risers = 0; SfxBank.play = (n) => { if (n === 'swell') risers++; };
     app.cityDrive = null; app.timeLeft = 40; world.boss = { hp: 100, maxHp: 100 };`);
   const low = (js) => { d.run(js + '; SoundStudio._toneFrame()'); return d.run('SoundStudio.musicLow.gain.value'); };
   assert.equal(low(''), 0);
@@ -718,13 +718,16 @@ test('the music gains weight for the climax only', () => {
   assert.ok(low('world.boss.hp = 25') > 0); assert.equal(low("app.mode = 'finalTakedownCam'"), 0);
 });
 
-test('every city sound is finite, loud enough to hear, and a loop meets itself', () => {
-  const d = setup();
-  const r = JSON.parse(d.run(`(() => { const ctx = { sampleRate: 22050, createBuffer: (c, n, sr) => { const a = new Float32Array(n); return { length: n, getChannelData: () => a }; } };
-    return JSON.stringify(Object.keys(LifeSound.DEFS).map((name) => { const a = LifeSound._render(ctx, name).getChannelData(0), pad = Math.round(SFX_LOOP_PAD_SEC * 22050); let pk = 0, ok = true; for (const v of a) { if (!isFinite(v)) ok = false; pk = Math.max(pk, Math.abs(v)); }
-      return { name, ok, pk, seam: /_loop$/.test(name) ? Math.abs(a[pad] - a[a.length - pad]) : 0 }; })); })()`));
-  assert.ok(r.length >= 14);
-  for (const s of r) { assert.ok(s.ok && s.pk > 0.08 && s.pk <= 1, JSON.stringify(s)); assert.ok(s.seam < 0.01, s.name + ' seam ' + s.seam); }
+test('every sound the game asks for is a file with a named source, and none is share-alike or GPL', () => {
+  const dir = path.join(root, 'assets/sfx'), files = fs.readdirSync(dir).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4));
+  const all = fs.readdirSync(path.join(root, 'src')).filter((f) => f.endsWith('.js') && !f.startsWith('01b')).map((f) => fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n');
+  const names = [...all.match(/SFX_SAMPLE_NAMES = \[([\s\S]*?)\];/)[1].matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1]);
+  assert.deepEqual([...names].sort(), [...files].sort(), 'the list and the folder agree');
+  for (const m of all.matchAll(/SfxBank\.pick\('([a-z_]+)', (\d)\)/g)) for (let i = 0; i < +m[2]; i++) assert.ok(names.includes(m[1] + '_' + i), m[1] + '_' + i);
+  for (const m of all.matchAll(/'(life_[a-z_0-9]+|fw_[a-z_0-9]+|amb_[a-z_]+|thunder_\d|blast_\d)'/g)) assert.ok(names.includes(m[1]) || names.includes(m[1] + '_0'), m[1]);
+  const credits = fs.readFileSync(path.join(dir, 'CREDITS.md'), 'utf8'), globs = [...credits.matchAll(/`([a-z_0-9*]+)`/g)].map((m) => new RegExp('^' + m[1].replace(/\*/g, '.*') + '$'));
+  for (const f of files) assert.ok(globs.some((g) => g.test(f)), f + ' has no source in CREDITS.md');
+  for (const line of credits.split('\n').filter((l) => l.startsWith('|'))) assert.ok(!/BY-SA|GPL|BY-NC/i.test(line), line);
 });
 
 test("a chase's own loops end with the run, the ride's stay", () => {

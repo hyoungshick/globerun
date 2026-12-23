@@ -88,7 +88,7 @@
             const kind = list[(i + k) % list.length], m = this._make(kind);
             m.position.set(x, 0, z); m.rotation.y = Math.atan2(-e.nx * side, -e.nz * side);   // its front to the road
             parent.add(m);
-            StreetProps.add(m, x, z, 'stall', 0.95).goods = this.GOODS[kind];
+            const p = StreetProps.add(m, x, z, 'stall', 0.95); p.goods = this.GOODS[kind]; p.glass = kind === 'phone' || kind === 'vending' || kind === 'kiosk';
             n++;
           }
         });

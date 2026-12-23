@@ -760,7 +760,7 @@
         const t = this.ctx.currentTime;
         this.musicLow.gain.setTargetAtTime(on ? this.CLIMAX.low : 0, t, on ? 0.7 : 0.25);
         this.musicAir.gain.setTargetAtTime(on ? this.CLIMAX.air : 0, t, on ? 0.7 : 0.25);
-        if (on) SfxBank.play('life_riser', { gain: 0.34, rateVar: 0 });
+        if (on) SfxBank.play('swell', { gain: 0.42, rateVar: 0 });
       },
       _toneFrame() {
         this._climaxFrame();
@@ -1240,7 +1240,8 @@
       playBossTransformSFX() {
         if (!this.ready || !this.ctx || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
-        SfxBank.play('forcefield_0', { gain: 0.7, rate: 0.7, rateVar: 0 });
+        SfxBank.play('forcefield_0', { gain: 0.5, rate: 0.7, rateVar: 0 });
+        SfxBank.play('roar_0', { gain: 0.8, rate: 0.82, rateVar: 0.05 });
         SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: 0.6, rate: 0.6, delay: 0.08 });
         SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: 0.5, rate: 0.7, delay: 0.26 });
         [220, 330, 460, 680].forEach((freq, idx) => {
@@ -1313,6 +1314,15 @@
         SfxBank.play(SfxBank.pick('plate_heavy', 3), { gain: sGain * 0.55, rate: 0.92, delay: 0.012, lowpass: 7000 });
         if (sev >= 1.3) SfxBank.play(SfxBank.pick('crunch', 5), { gain: Math.min(0.85, (sev - 1.0) * 0.75), rate: 0.95, delay: 0.02 });
         if (sev >= 1.0) SfxBank.play(SfxBank.pick('glass_heavy', 3), { gain: 0.22 + (sev - 1) * 0.25, delay: 0.035, highpass: 1800 });
+        // The real thing on top: struck steel, a slammed door panel, a breaking pane, falling rubble. With
+        // these there is no need for the synthesized groan, shards and clatter below, which sound electronic.
+        const real = SfxBank.has('metal_real_0');
+        if (real) {
+          SfxBank.play(SfxBank.pick('metal_real', 2), { gain: sGain, rate: 1.04 - (sev - 1) * 0.12, rateVar: 0.07 });
+          if (sev >= 0.9) SfxBank.play('metal_slam', { gain: 0.3 + (sev - 0.9) * 0.4, rate: 0.95, delay: 0.008, rateVar: 0.08 });
+          if (sev >= 1.1) SfxBank.play(SfxBank.pick('glass_real', 2), { gain: 0.24 + (sev - 1) * 0.3, delay: 0.03, rateVar: 0.1 });
+          if (sev >= 1.5) SfxBank.play('rubble_0', { gain: 0.32, delay: 0.1, rate: 1.1 });
+        }
         this.duckMusic(Math.min(0.6, 0.25 + sev * 0.18), 0.10 + sev * 0.08);
 
         // 1. Chest-Punching Kinetic Sub-Boom (72Hz -> 16Hz waveshaped shock!)
@@ -1327,6 +1337,8 @@
         sg.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
         sub.connect(subShaper).connect(sg).connect(this.sfxGain);
         sub.start(t); sub.stop(t + 0.38);
+
+        if (real) { if (isOffensiveCrush) this.playFemalePraise('hit'); return; }
 
         // 2. Wrenching Twisted-Steel Chassis Groan + Sheet-Metal Tear (`우지직—쾅!!`)!
         const groan = this.ctx.createOscillator();
@@ -1422,6 +1434,13 @@
         [0.12, 0.26, 0.41, 0.6].forEach((d, k) => SfxBank.play(SfxBank.pick('glass_heavy', 3), { gain: 0.42 - k * 0.07, delay: d, rate: 1.05 + k * 0.06, pan: (k % 2 ? 0.45 : -0.45) }));
         [0.3, 0.52, 0.8].forEach((d, k) => SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.34 - k * 0.07, delay: d, rate: 1.1 + k * 0.1, pan: (k % 2 ? -0.6 : 0.6) }));
         this.duckMusic(0.7, 0.9);
+        if (SfxBank.has('blast_0')) {   // a recorded blast, its long roll, and what comes down after it
+          SfxBank.play(SfxBank.pick('blast', 3), { gain: 1.0, rate: 0.9, delay: 0.03, rateVar: 0.04 });
+          SfxBank.play('cineboom', { gain: 0.6, rate: 1.05, delay: 0.05, rateVar: 0 });
+          SfxBank.play('rubble_0', { gain: 0.7, rate: 0.92, delay: 0.32 });
+          SfxBank.play(SfxBank.pick('blast', 3), { gain: 0.5, rate: 1.2, delay: 0.62, pan: 0.4 });
+          return;
+        }
         // Massive secondary reactor core detonation + cascading 14-piece steel/glass debris rain!
         const sub2 = this.ctx.createOscillator(); sub2.type = 'sawtooth';
         sub2.frequency.setValueAtTime(96, t + 0.06);
@@ -1627,6 +1646,7 @@
         SfxBank.play('forcefield_0', { gain: 0.45, rate: 1.35, rateVar: 0.03, delay: 0.02 });
         this.duckMusic(0.35, 0.3);
 
+        if (SfxBank.play('boost_burst', { gain: 0.7, rate: 1.05, rateVar: 0.05 })) { this.playVoiceOrBoost(mountId); return; }
         const jet = this.ctx.createBufferSource(); jet.buffer = this.whiteBuf;
         const jf = this.ctx.createBiquadFilter(); jf.type = 'bandpass';
         jf.frequency.setValueAtTime(480, t);
@@ -2005,10 +2025,19 @@
 
         const wProx = Math.max(0, nearWaterFactor || 0);   // no surf in a city without a shore
         const isRaining = WEATHER_MODES[app.weatherIdx].id === 'rain';
-        this.cityAmbGain.gain.setTargetAtTime(0.05, now, 0.15);
+        // The air of the place: birds by day, crickets by night, rain when it rains (recorded; the old bed was
+        // plain noise and only plays while the files are missing).
+        const beds = SfxBank.has('amb_birds_loop'), wild = !(app.activeCity && (app.activeCity.isFinal || app.activeCity.bonusKind === 'escape'));
+        if (beds && wild) {
+          const night = LiveAtmosphere.night, dry = isRaining ? 0.25 : 1;
+          if (night < 0.95) SfxBank.loop('amb_birds_loop').set(0.16 * (1 - night) * dry, 1, 9000, 0.4);
+          if (night > 0.05) SfxBank.loop('amb_night_loop').set(0.075 * night * dry, 1, 9000, 0.4);
+        }
+        if (isRaining && SfxBank.has('rain_loop')) SfxBank.loop('rain_loop').set(0.34, 1, 12000, 0.4);
+        this.cityAmbGain.gain.setTargetAtTime(beds ? 0 : 0.05, now, 0.15);
         this.waveFilter.frequency.setTargetAtTime(680 + Math.sin(now * 0.85) * 310, now, 0.2);
         this.waveGain.gain.setTargetAtTime(wProx * (0.19 + Math.sin(now * 0.85) * 0.05), now, 0.2);
-        this.rainGain.gain.setTargetAtTime(isRaining ? 0.09 : 0.0, now, 0.2);
+        this.rainGain.gain.setTargetAtTime(isRaining && !SfxBank.has('rain_loop') ? 0.09 : 0.0, now, 0.2);
 
         if (mountId === 'car') {
           const gears = [0, 42, 84, 128, 178, 320];
@@ -2247,6 +2276,7 @@
 
       playTrafficWhoosh() {
         if (!this.ready || this.muted || !this.sfxOn) return;
+        if (Math.random() < 0.4) SfxBank.play('car_horn', { gain: 0.24, rate: 0.95, rateVar: 0.14, pan: Math.random() < 0.5 ? -0.5 : 0.5 });   // a driver who minds
         const t = this.ctx.currentTime;
         const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
         const flt = this.ctx.createBiquadFilter(); flt.type = 'bandpass';
@@ -2270,9 +2300,12 @@
           src.connect(flt).connect(g).connect(this.sfxGain);
           src.start(st); src.stop(st + dur + 0.02);
         };
+        if (SfxBank.has('splash_big')) SfxBank.play(p > 0.6 ? 'splash_big' : 'splash_small', { gain: 0.28 + p * 0.42, rate: 1.12 - p * 0.12, rateVar: 0.08 });
+        else {
         noise('lowpass', 2600 + p * 1400, 320, 0.7, 0.34 * Math.min(1.2, p + 0.2), 0.45 + p * 0.3);            // crash
         noise('bandpass', 1300, 420, 1.1, 0.2 * p, 0.5);                                                         // body
         noise('highpass', 5200, 3200, 0.5, 0.11 * p, 0.7 + p * 0.5, 0.12);                                       // spray coming down
+        }
         const sub = this.ctx.createOscillator(); sub.type = 'sine';
         sub.frequency.setValueAtTime(110, t); sub.frequency.exponentialRampToValueAtTime(42, t + 0.22);
         const sg = this.ctx.createGain(); sg.gain.setValueAtTime(0.3 * Math.min(1, p), t); sg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);

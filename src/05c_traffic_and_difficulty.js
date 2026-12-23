@@ -595,7 +595,7 @@
         const amp = Math.min(0.09, 0.02 + speed * 0.0022);
         this.shaking.push({ flora: rec.flora, t: 0, amp });
         FXPool.spawnBurst(rec.cx, Math.min(3.4, rec.h * 0.8), rec.cz, rec.leaf, Math.round(6 + Math.min(16, speed * 0.4)));
-        if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('crunch', 5), { gain: Math.min(0.6, 0.2 + speed * 0.012), rate: 0.7, lowpass: 2600, rateVar: 0.1 });
+        if (typeof SfxBank !== 'undefined') { SfxBank.play(SfxBank.pick('wood', 2), { gain: Math.min(0.7, 0.2 + speed * 0.014), rate: 0.72, rateVar: 0.1 }); SfxBank.play('life_flutter', { gain: 0.2, rate: 1.3, delay: 0.05 }); }
       },
       _shakeTick(dt) {
         if (!this.shaking.length) return;
@@ -658,7 +658,9 @@
         FeelFX.feedback('light');
         if (p.goods) {   // a stall: everything on it goes flying
           p.goods.forEach((h, i) => FXPool.spawnBurst(p.x + (i - 1) * 0.5, 1.2, p.z, h, 11));
-          SfxBank.play('break_0', { gain: 0.5, rateVar: 0.12 });
+          SfxBank.play(SfxBank.pick('wood', 2), { gain: 0.8, rateVar: 0.12 });
+          if (p.glass) SfxBank.play(SfxBank.pick('glass_real', 2), { gain: 0.6, delay: 0.03 });
+          else SfxBank.play('break_0', { gain: 0.3, delay: 0.05, rateVar: 0.12 });
         }
         FXPool.spawnBurst(p.x, p.kind ? 0.6 : 1.2, p.z, p.kind === 'hydrant' ? 0x7dd3fc : 0xfde68a, p.kind === 'hydrant' ? 26 : 14);
         SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);

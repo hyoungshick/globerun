@@ -696,7 +696,7 @@
           const q = new THREE.Vector3((Math.random() - 0.5) * 30, 16 + Math.random() * 8, -8 - Math.random() * 6).applyMatrix4(P.g.matrixWorld);
           const col = [0xfde047, 0xf472b6, 0x60a5fa, 0x4ade80][Math.floor(Math.random() * 4)];
           FXPool.spawnBurst(q.x, q.y, q.z, col, 26); FXPool.spawnShockwave && FXPool.spawnShockwave(q.x, q.y, q.z, col, 6);
-          if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.18, rate: 1.6 + Math.random() * 0.4 });
+          if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('fw_burst', 4), { gain: 0.3, rate: 1.05, rateVar: 0.15 });
         }
         if (t > 6.5) this._endCeremony();
       },

@@ -378,7 +378,8 @@
             FeelFX.flash = Math.max(FeelFX.flash, 0.55);
             FeelFX.flashColor.set('#dbeafe');
             const delay = 0.3 + Math.random() * 1.2;
-            SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.5, rate: 0.55, delay, lowpass: 900 });
+            // near: a crack; further off: the roll
+            if (!SfxBank.play(delay < 0.7 ? 'thunder_0' : (Math.random() < 0.5 ? 'thunder_1' : 'thunder_2'), { gain: delay < 0.7 ? 0.85 : 0.65, delay, rateVar: 0.08 })) SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.5, rate: 0.55, delay, lowpass: 900 });
             TourScope.later(() => { FeelFX.flash = Math.max(FeelFX.flash, 0.3); }, 120, 'run');
           }
         }

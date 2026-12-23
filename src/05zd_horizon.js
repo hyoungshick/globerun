@@ -213,7 +213,7 @@
 
       build(city, parent) {
         this.spec = this.CITIES[city.id] || null;
-        this.pts = null; this.beams = []; this.drones = null; this.aurora = null; this.t = 0; this.next = 1.5; this.cursor = 0; this.party = 0; this.booms = [];
+        this.pts = null; this.beams = []; this.drones = null; this.aurora = null; this.t = 0; this.next = 1.5; this.cursor = 0; this.party = 0; this.rise = 0; this.booms = [];
         if (!this.spec || RenderFX.tier === 'low') return;
         this._buildShells(parent);
         if (this.spec.beams) this._buildBeams(parent, this.spec.beams);
@@ -266,7 +266,7 @@
         }
         [A.position, A.color, A.aBorn, A.aSize].forEach((a) => { a.needsUpdate = true; });
         const d = Math.hypot(x - camera.position.x, z - camera.position.z);
-        this.booms.push({ t: this.t + Math.min(1.1, d / 340), gain: Math.max(0.05, 0.2 * (1 - d / 700)), x, z });   // light first, then the bang
+        this.booms.push({ t: this.t + Math.min(1.1, d / 340), gain: Math.max(0.1, 0.46 * (1 - d / 700)), far: Math.max(1400, 9000 - d * 16), x, z });   // light first, then the bang
       },
       // A shell somewhere in the part of the sky the player is looking at.
       _launch() {
@@ -274,7 +274,10 @@
         this.shell(camera.position.x + Math.sin(a) * d, 92 + Math.random() * 78, camera.position.z + Math.cos(a) * d, 46 + Math.random() * 32);
       },
       // The city celebrates (a monster beaten): fireworks at any hour, in every city.
-      celebrate(sec) { this.party = Math.max(this.party, sec); this.next = 0; },
+      celebrate(sec) {
+        this.party = Math.max(this.party, sec); this.next = 0;
+        SfxBank.play('crowd_cheer', { gain: 0.5, delay: 3.2, rateVar: 0.03 }); SfxBank.play('fw_finale', { gain: 0.45, delay: 4.4, rateVar: 0.04 });   // as the wreck comes down
+      },
 
       _buildBeams(parent, cols) {
         const g = new THREE.CylinderGeometry(15, 2.2, 340, 14, 1, true); g.translate(0, 170, 0);
@@ -382,14 +385,21 @@
         });
         this.party = Math.max(0, this.party - dt);
         const rate = this.party > 0 ? 3.2 : (night > 0.3 ? (this.spec.fireworks || 0) * 0.34 : 0);
-        if (rate > 0 && (this.next -= dt) <= 0) { this.next = (0.55 + Math.random() * 0.9) / rate; this._launch(); }
+        if (this.rise && (this.rise -= dt) <= 0) { this.rise = 0; this._launch(); }
+        if (rate > 0 && (this.next -= dt) <= 0) {
+          this.next = (0.55 + Math.random() * 0.9) / rate;
+          if (!this.rise && Math.random() < 0.4) { this.rise = 1.35; SfxBank.play('fw_launch', { gain: 0.16, rateVar: 0.12, pan: Math.random() - 0.5 }); }   // one you hear go up first
+          else this._launch();
+        }
         for (let i = this.booms.length - 1; i >= 0; i--) {
           const b = this.booms[i];
           if (this.t < b.t) continue;
           this.booms.splice(i, 1);
-          SfxBank.play('life_boom', { gain: b.gain, rate: 0.85 + Math.random() * 0.4, pan: SfxBank.hear(b.x, b.z).pan });
+          const pan = SfxBank.hear(b.x, b.z).pan;
+          SfxBank.play(SfxBank.pick('fw_burst', 4), { gain: b.gain, rate: 0.95, rateVar: 0.14, lowpass: b.far, pan });   // the air takes the top off a far one
+          if (Math.random() < 0.35) SfxBank.play('fw_crackle', { gain: b.gain * 0.5, delay: 0.35, pan });
         }
       },
       // Run boundary: the party for the last win is over.
-      reset() { this.party = 0; this.booms = []; }
+      reset() { this.party = 0; this.rise = 0; this.booms = []; }
     };
