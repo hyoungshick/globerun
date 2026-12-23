@@ -649,14 +649,17 @@ function trainingFixture(store=new Map()) {
 // ---------------------------------------------------------------------------------------------
 // Building walls, landmark walls, the podium's sound and the animal mounts' legs.
 // ---------------------------------------------------------------------------------------------
-function wallFrame(fromX, toX, speed, fromZ = 0, toZ = 0) {
-  const app = {px:toX, pz:toZ, py:0, speed, heading:Math.PI/2, mode:'driving'};
+function wallFrame(fromX, toX, speed, fromZ = 0, toZ = 0, prop = null, py = 0) {
+  const app = {px:toX, pz:toZ, py, speed, heading:Math.PI/2, mode:'driving'};
   const ctx = vm.createContext({app, world:{}, FeelFX:{scrape(){}}, SoundStudio:{playCurbSuspensionThump(){}}, FXPool:{spawnBurst(){}}});
   vm.runInContext(`const PhysicsArena = {${section('registerBuildingBox(cx, cz, w, d, h, opt) {', 'spawnSinglePropAt(')}
-    buildings:[], buildingGrid:{}, collisionCooldown:9, vx:${speed}, vz:0, impVx:0, impVz:0, wallX:${fromX}, wallZ:${fromZ},
+    buildings:[], buildingGrid:{}, solidPropGrid:{}, collisionCooldown:9, vx:${speed}, vz:0, impVx:0, impVz:0, wallX:${fromX}, wallZ:${fromZ},
     halted:()=>false, losePlayerHearts(){}, addImpactFeedback(){} };
     // A 4 m deep block across the road, from x = 10 to x = 14.
-    PhysicsArena.registerBuildingBox(12, 0, 4, 40, 20, {poly:[10,-20, 14,-20, 14,20, 10,20]});
+    // Or, with prop, that solid prop alone.
+    const prop = ${JSON.stringify(prop)};
+    if (prop) PhysicsArena.registerSolidProp(prop);
+    else PhysicsArena.registerBuildingBox(12, 0, 4, 40, 20, {poly:[10,-20, 14,-20, 14,20, 10,20]});
     function wallStep() { const dt = 0.05, pRad = 1.25; ${section('// 4. Building Wall Collision', 'const longAccel = (app.speed - this.prevSpeed)')} }
     wallStep.call(PhysicsArena);`, ctx);
   return app;

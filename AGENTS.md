@@ -231,15 +231,19 @@ dash speed; gliding along walls at full speed.
   - Landmark models register what they show at a car's height, as boxes (`landmarkWallBoxes`).
   - A new solid piece of scenery registers a collider from its geometry with
     `PhysicsArena.registerBuildingBox(..., { segs })`, not a guessed box.
-- Thin street poles (lamps, traffic lights) are not walls: they are `StreetProps`, which a ride knocks over
-  for a little speed, and which stand again every run. A new pole-like prop is added with `StreetProps.add`.
+- Light street things (lamps, traffic lights, benches, bins, bollards, hydrants, bushes) are not walls: they are
+  `StreetProps`, which a ride knocks over for a little speed, and which stand again every run. A new one is added
+  with `StreetProps.add`.
+- Heavy ones (tree trunks, shelters, planters, gantry posts, bridge towers and railings) are solid but are not
+  buildings: mark the mesh `userData.solidProp`, and `SolidScenery.scan` measures and registers it
+  (`PhysicsArena.registerSolidProp`). Only the ride asks for them; the camera and the monster do not.
   People on the sidewalk are never hit; they dive aside (`PedDodge`).
 - Horizon scenery is placed by its real foot and kept clear of roads (`clearHorizonFromRoads`).
 - The wall step walks a frame's move from the last resolved spot (`PhysicsArena.wallAt`), so a dash cannot
   tunnel. A wall hit goes through `PhysicsArena.wallBounce`: restitution and friction, no added speed,
   no heading snap along the wall.
 - After a change to scenery or landmarks, run `python3 tools/qa/collision_audit.py`. It loads every city,
-  samples every visible solid at body height in the race area, and must report no holes.
+  samples every visible solid at body height in the race area, and must report no holes and nothing open beside a road.
 
 Enforced by:
 - "a street pole a ride drives into falls over, costs a little speed once, and stands again next run"
@@ -247,6 +251,9 @@ Enforced by:
 - "landmarks collide with what they show and horizon scenery keeps clear of the roads"
 - "a building outline collides inside its walls and leaves an arch passage open"
 - "a wall hit stops a head-on ride, lets a graze keep its speed, and never adds speed"
+- "a tree trunk stops a ride at any speed, turns a graze aside, and is cleared by a jump"
+- "solid scenery is measured from what is drawn at car height, and only the ride asks for it"
+- "every plant of the greenery reacts: a tree is solid at its trunk, a bush gives way as a whole"
 
 ## 9. A looping sound lives only while something keeps it going
 

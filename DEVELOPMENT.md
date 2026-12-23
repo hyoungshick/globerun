@@ -560,7 +560,7 @@ Casual bot, Normal, three chases in each of the 15 cities, parts level 1 at step
 `state_flow.py` plays the joins between systems through the real game loop rather than calling a scene
 directly. These are the rules it guards:
 
-- **Entering a stage.** The `diving` loop branch calls `StageFlow.startCity()` once (`app.diveStarted`).
+- **Entering a stage.** The `diving` loop branch calls `StageFlow.startCity()` once (`app.diveStarted`). The camera work is `GlobeDive`: in 1.15 s the globe turns the stage's city to the front, from wherever the player left it, while the camera comes round the globe and down onto that city's lever. Its state is one fresh object, `app.dive`.
   Calling it every frame restarted a story scene that was still playing.
 - **Final win.** `finishHighlightReplayToPoster` sets `app.mode='endingStory'` before the ending story.
   `endingStory` and `endingRecap` share the `endingCredits` loop branch, so the clock, the loss
@@ -643,7 +643,7 @@ Tapping a level focuses it, and tapping it again picks it. Arrow keys and Enter 
 - **Street props.**
   - Lamps replace the procedural lamps: a single lamp's arm points over the road, a double lamp sits along wide roads, and `CityKit.setNight` makes the heads glow.
   - Traffic lights face the incoming road.
-  - Benches, bins, planters, hydrants, bollards and bus shelters sit on the sidewalk between trees, up to 260 per city. They are kept off roads, water, landmarks and tree spots, and are decorative only (no colliders), like the trees and lamps.
+  - Benches, bins, planters, hydrants, bollards and bus shelters sit on the sidewalk between trees, up to 260 per city. They are kept off roads, water, landmarks and tree spots. Shelters and planters are solid; the rest give way (see "Solid street scenery").
 - **Facades.** OSM buildings take a style per city from `CityKit.STYLE`; buildings over 34 m use glass.
   - UVs are 24 m x 48 m per tile.
   - The night masks join `LiveAtmosphere.nightMasks`.
@@ -762,6 +762,16 @@ A freed city shows a DRIVE button in the lobby beside START. It loads the city a
 - **Audit.** Horizontal rays at 1.0 m and 2.4 m over all 15 cities found 2,499 wall cells (4 m) with no collider before and 1,156 after. Near landmarks the count went from 1,293 to 7. What is left: bridge parapets, boats and vehicles (they have their own collisions), and props under 3 m. Some landmarks stand on roads (Table Mountain, the Rome arch's pillars, the Castle of Good Hope over a footpath); those roads now end at the landmark instead of running through it.
 - **Grand prix podium.** The ceremony frame turns the driving loops off (`SoundStudio.updateFrame(..., false)`), as the other cinematic frames do; the race engine used to keep running under it. `SoundStudio.playPodiumTheme(win)` plays `assets/music/podium_win` (a win) or `podium` (2nd or lower) in place of the race track (`bgmMode` `'podium'`). It rings out into the result card, and the city track resumes where it paused. A run boundary ends it (`stopRunVoice`). Both cues are original short orchestral fanfares rendered with FluidR3 GM (`tools/music/podium_theme.py`). Keep the file names to swap in Lyria recordings later.
 - **Animal gaits (`MountGait`, `05e_player_systems.js`).** The hippo's and dino's legs step from the speed the mount really moves at, in driving and in every scene that moves the mount itself: the takedown charge and run-through (with its slow motion), the highlight replay, the ending ride. They used to stand still while the body glided. At a standstill the legs settle under the body and the animal breathes. The takedown run-through stops at a wall instead of running through a building.
+
+## Solid street scenery (`SolidScenery`, `StreetProps`, 2026-12)
+
+A ride used to pass through trees, shelters, sign gantries, bridge towers and railings. Now everything beside the road reacts:
+
+- **Solid** (`PhysicsArena.registerSolidProp`): the trunk of every street tree (its crown is not), bus shelters, planter boxes, gantry posts, bridge towers and bridge railings. A hit is a wall hit (`_hitWall`: a head-on hit stops the ride and chips a quarter heart above 90 km/h, a graze only slows it). A jump clears whatever it is higher than. A tree trembles and drops leaves. The size comes from the geometry between 0.3 m and 1.6 m (`SolidScenery.footprint`); a mesh is registered by marking it `userData.solidProp`.
+- **Gives way** (`StreetProps`): lamps, traffic lights, benches, bins, bollards and hydrants are knocked over for a little speed; bushes are flattened. All stand again next run.
+- **Kept apart from the buildings.** Only the ride asks for the solid props. The chase camera, the steering help, the monster's wall slam and the shore line go by buildings alone, so a row of trees does not pull the camera in or hand out wall-slam damage.
+- The swept step meets a prop with the ride's own width, so a dash cannot jump over a trunk. Trees keep 1.4 m clear of every road.
+- `tools/qa/collision_audit.py` checks this too (`every_street_thing_reacts`): no open post, railing or furniture beside a road in any stage.
 
 ## Bonus goal celebration (`Celebration`, `05i_special_stages.js`)
 

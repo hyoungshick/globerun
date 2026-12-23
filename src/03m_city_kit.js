@@ -233,6 +233,14 @@
       },
       // detail, proxy: the two instanced meshes of one chunk (same position); list: its trees
       // with their local matrices and world positions.
+      // Redraws one tree squashed to `sy` of its height and leaning by `lean` (no arguments: as planted).
+      pose(t, sy = 1, lean = 0) {
+        const m0 = t.m0 || (t.m0 = t.m.clone());
+        t.m.copy(m0);
+        if (sy !== 1) t.m.scale(new THREE.Vector3(1, sy, 1));
+        if (lean) t.m.multiply(new THREE.Matrix4().makeRotationX(lean));
+        this._last = null;
+      },
       add(detail, proxy, list) { this.chunks.push({ detail, proxy, list }); this._last = null; },
       update(cam) {
         if (!this.chunks.length || !cam) return;

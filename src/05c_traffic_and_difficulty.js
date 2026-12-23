@@ -549,23 +549,32 @@
     };
 
     // -------------------------------------------------------------------------
-    // Street poles (lamps, traffic lights): they stand on the sidewalk, and a ride that drives into
-    // one knocks it over. It falls away from the hit with a clang and sparks, the ride loses a
+    // Street things that give way (lamps, traffic lights, benches, bins, bollards, hydrants): they
+    // stand on the sidewalk, and a ride that drives into one knocks it over. It falls away from the hit with a clang and sparks, the ride loses a
     // little speed and feels a light knock, and that pole is down for the rest of the run. Every
     // run starts with them all standing (RUN_RELEASES). Built with each city (clear), drawn as
-    // instances (InstanceMirror), never merged into the static scenery.
+    // instances (InstanceMirror), never merged into the static scenery. A bush gives way too: it is
+    // flattened. Trees, shelters and railings do not: they are solid (SolidScenery below).
     // -------------------------------------------------------------------------
     const StreetProps = {
       list: [], grid: new Map(), CELL: 24,
       KNOCK: { r: 0.3, minSpeed: 3, slow: 0.93, fall: 0.6, slide: 0.8 },
+      // What each kind does when it is hit (anything not given is as for a pole).
+      KINDS: { bench: { slow: 0.95, slide: 1.6 }, bin: { slow: 0.97, slide: 3 }, bollard: { slow: 0.96, slide: 1.4 }, hydrant: { slow: 0.95, slide: 1.2 }, bush: { slow: 0.97 } },
+      shaking: [],
       _key(x, z) { return Math.floor(x / this.CELL) + ',' + Math.floor(z / this.CELL); },
-      clear() { this.list = []; this.grid = new Map(); },
+      clear() { this.list = []; this.grid = new Map(); this.shaking = []; },
       // A pole standing at (x, z); its mesh's own origin is its foot.
-      add(mesh, x, z) {
+      // kind is one of KINDS (none: a pole); r is its own half width.
+      add(mesh, x, z, kind, r) {
         mesh.userData.streetProp = true;
-        const p = { mesh, x, z, yaw: mesh.rotation.y, down: false, t: 0, fx: 0, fz: 0 };
+        return this._put({ mesh, x, z, yaw: mesh.rotation.y, kind, r: r || this.KNOCK.r, down: false, t: 0, fx: 0, fz: 0 });
+      },
+      // A bush of the instanced greenery: `flora` is its entry there (FloraLOD), pressed flat when hit.
+      addBush(flora, r) { return this._put({ flora, x: flora.wx, z: flora.wz, kind: 'bush', r, down: false, t: 0 }); },
+      _put(p) {
         this.list.push(p);
-        const k = this._key(x, z);
+        const k = this._key(p.x, p.z);
         (this.grid.get(k) || this.grid.set(k, []).get(k)).push(p);
         return p;
       },
@@ -573,10 +582,32 @@
         this.list.forEach((p) => {
           if (!p.down) return;
           p.down = false; p.t = 0;
+          if (p.flora) { FloraLOD.pose(p.flora); return; }
           p.mesh.position.set(p.x, 0, p.z); p.mesh.quaternion.setFromAxisAngle(this._up || (this._up = new THREE.Vector3(0, 1, 0)), p.yaw);
+        });
+        this.shaking.forEach((s) => FloraLOD.pose(s.flora));
+        this.shaking = [];
+      },
+      // A tree the ride ran into (its solid prop) trembles and drops leaves.
+      shake(rec, speed) {
+        if (speed < 4 || this.shaking.some((s) => s.flora === rec.flora && s.t < 0.25)) return;
+        this.shaking = this.shaking.filter((s) => s.flora !== rec.flora);
+        const amp = Math.min(0.09, 0.02 + speed * 0.0022);
+        this.shaking.push({ flora: rec.flora, t: 0, amp });
+        FXPool.spawnBurst(rec.cx, Math.min(3.4, rec.h * 0.8), rec.cz, rec.leaf, Math.round(6 + Math.min(16, speed * 0.4)));
+        if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('crunch', 5), { gain: Math.min(0.6, 0.2 + speed * 0.012), rate: 0.7, lowpass: 2600, rateVar: 0.1 });
+      },
+      _shakeTick(dt) {
+        if (!this.shaking.length) return;
+        this.shaking = this.shaking.filter((s) => {
+          s.t += dt;
+          if (s.t >= 0.8) { FloraLOD.pose(s.flora); return false; }
+          FloraLOD.pose(s.flora, 1, s.amp * Math.exp(-s.t * 5) * Math.sin(s.t * 34));
+          return true;
         });
       },
       _pose(p) {
+        if (p.flora) { FloraLOD.pose(p.flora, 1 - 0.68 * Math.min(1, p.t / 0.12)); return; }
         const K = this.KNOCK, k = Math.min(1, p.t / K.fall), e = k * k;            // it topples faster as it goes
         // falls flat, then bounces once on the ground
         const ang = (Math.PI / 2 - 0.06) * e + (k >= 1 ? 0.05 * Math.exp(-(p.t - K.fall) * 9) * Math.sin((p.t - K.fall) * 30) : 0);
@@ -585,16 +616,17 @@
         ax.set(p.fz, 0, -p.fx);                    // up x fall direction: tipping about it leans the top that way
         qy.setFromAxisAngle(up, p.yaw); qf.setFromAxisAngle(ax, ang);
         p.mesh.quaternion.multiplyQuaternions(qf, qy);
-        const sl = K.slide * Math.min(1, p.t / K.fall);
+        const sl = ((this.KINDS[p.kind] || K).slide || K.slide) * Math.min(1, p.t / K.fall);
         p.mesh.position.set(p.x + p.fx * sl, 0, p.z + p.fz * sl);
       },
       update(dt, fromX = app.px, fromZ = app.pz, approachSpeed = app.speed) {
+        this._shakeTick(dt);
         if (!this.list.length) return;
         this.list.forEach((p) => { if (p.down && p.t < this.KNOCK.fall + 0.5) { p.t += dt; this._pose(p); } });
         if (PhysicsArena.halted() || app.mode !== 'driving') return;
         const spd = Math.abs(approachSpeed || 0);
         if (spd < this.KNOCK.minSpeed) return;
-        const R = ((MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25) * 0.8 + this.KNOCK.r;
+        const ride = ((MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25) * 0.8, R = ride + this.maxR;
         // At dash speed the ride can cross an entire pole between two frames.
         // Sweep its resolved travel segment, including cells on either side of it.
         const dx = app.px - fromX, dz = app.pz - fromZ, dd = dx * dx + dz * dz;
@@ -607,12 +639,13 @@
             if (p.down) continue;
             const t = dd > 0 ? Math.max(0, Math.min(1, ((p.x - fromX) * dx + (p.z - fromZ) * dz) / dd)) : 0;
             const x = fromX + dx * t, z = fromZ + dz * t;
-            if (Math.hypot(p.x - x, p.z - z) < R) this.knock(p, dx, dz, x, z);
+            if (Math.hypot(p.x - x, p.z - z) < ride + p.r) this.knock(p, dx, dz, x, z);
           }
         }
       },
+      maxR: 1,   // the widest thing on the list
       knock(p, dx, dz, x, z) {
-        const K = this.KNOCK;
+        const K = this.KNOCK, slow = (this.KINDS[p.kind] || K).slow;
         // Fall in the travel direction, not the nose direction when reversing.
         const len = Math.hypot(dx, dz), sign = PhysicsArena.travelSign();
         let fx = len ? dx / len : Math.sin(app.heading) * sign, fz = len ? dz / len : Math.cos(app.heading) * sign;
@@ -620,10 +653,68 @@
         fx = fx * 0.7 + ox / ol * 0.3; fz = fz * 0.7 + oz / ol * 0.3;
         const fl = Math.hypot(fx, fz) || 1;
         p.down = true; p.t = 0; p.fx = fx / fl; p.fz = fz / fl;
-        app.speed *= K.slow; PhysicsArena.vx *= K.slow; PhysicsArena.vz *= K.slow;
+        app.speed *= slow; PhysicsArena.vx *= slow; PhysicsArena.vz *= slow;
+        if (p.kind === 'bush') { FXPool.spawnBurst(p.x, 0.7, p.z, 0x4ade80, 10); return; }   // soft: leaves fly, nothing clangs
         FeelFX.feedback('light');
-        FXPool.spawnBurst(p.x, 1.2, p.z, 0xfde68a, 14);
+        FXPool.spawnBurst(p.x, p.kind ? 0.6 : 1.2, p.z, p.kind === 'hydrant' ? 0x7dd3fc : 0xfde68a, p.kind === 'hydrant' ? 26 : 14);
         SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);
+      }
+    };
+
+    // Solid street scenery: what a ride cannot push aside. A mesh marked `userData.solidProp` (a bus
+    // shelter, a planter, a gantry post, a bridge tower or railing) and the trunk of every street tree
+    // stop the ride where they are drawn: their size is measured from their geometry at a car's height.
+    const SolidScenery = {
+      LOW: 0.3, HIGH: 1.6,
+      // The part of a geometry between LOW and HIGH above the ground (y0 and scale put it in the world):
+      // its box in the model's own frame { cx, cz, lw, ld }, and top, or null when nothing is there.
+      footprint(geo, y0 = 0, sy = 1) {
+        const p = geo.attributes.position, ix = geo.index, n = ix ? ix.count : p.count;
+        const lo = (this.LOW - y0) / sy, hi = (this.HIGH - y0) / sy;
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = -Infinity;
+        const put = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
+        for (let i = 0; i < n; i += 3) {
+          const v = [0, 1, 2].map((k) => { const a = ix ? ix.getX(i + k) : i + k; return [p.getX(a), p.getY(a), p.getZ(a)]; });
+          for (let k = 0; k < 3; k++) {
+            const a = v[k], b = v[(k + 1) % 3];
+            top = Math.max(top, a[1]);
+            if (a[1] >= lo && a[1] <= hi) put(a[0], a[2]);
+            // where an edge crosses the band's floor or ceiling (a tall box has no corner inside it)
+            for (const y of [lo, hi]) if ((a[1] < y) !== (b[1] < y)) { const t = (y - a[1]) / (b[1] - a[1]); put(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t); }
+          }
+        }
+        return x1 < x0 ? null : { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, lw: (x1 - x0) / 2, ld: (z1 - z0) / 2, top: y0 + top * sy };
+      },
+      // Registers every marked mesh under root (called once the scenery stands).
+      scan(root) {
+        root.children.forEach((top) => {
+          if (top.isInstancedMesh) return;
+          let any = false;
+          top.traverse((m) => { any = any || !!(m.isMesh && m.userData.solidProp); });
+          if (!any) return;
+          top.updateMatrixWorld(true);
+          top.traverse((m) => {
+            if (!m.isMesh || !m.userData.solidProp) return;
+            const e = m.matrixWorld.elements, f = this.footprint(m.geometry, e[13], e[5]);
+            if (!f) return;
+            const s = Math.hypot(e[0], e[2]), t = Math.hypot(e[8], e[10]);
+            PhysicsArena.registerSolidProp({ cx: e[12] + e[0] * f.cx + e[8] * f.cz, cz: e[14] + e[2] * f.cx + e[10] * f.cz,
+              lw: f.lw * s, ld: f.ld * t, yaw: Math.atan2(e[8], e[10]), h: f.top });
+          });
+        });
+      },
+      _kinds: new Map(),
+      // A plant of the instanced greenery: a bush gives way as a whole, a tree is solid at its trunk.
+      addPlant(name, model, flora, scale, yaw, leaf) {
+        const bush = /^bush/.test(name), geo = (!bush && model.parts.trunk) || model.geo;
+        let f = this._kinds.get(geo);
+        if (f === undefined) this._kinds.set(geo, f = this.footprint(geo));
+        if (!f) return;
+        const r = (f.lw + f.ld) / 2 * scale;
+        if (bush) { StreetProps.addBush(flora, r * 0.8); return; }
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        PhysicsArena.registerSolidProp({ cx: flora.wx + (f.cx * c + f.cz * s) * scale, cz: flora.wz + (f.cz * c - f.cx * s) * scale,
+          r, h: f.top * scale, flora, leaf });
       }
     };
 
