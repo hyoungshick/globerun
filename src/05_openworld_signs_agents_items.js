@@ -13,7 +13,6 @@
       animatedAttractions: [],
       boss: null,
       rampageVictims: [],
-      cloudGroups: [],
       placeSprites: [],
       destinations: [],
       gpsPathPoints: [],
@@ -744,6 +743,7 @@
             parentGroup.add(pk);
             continue;
           }
+          if (typeof HorizonView !== 'undefined' && HorizonView.CITIES[city.id]) continue;   // the painted skyline has this stage's own hills
           const pk = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), hillMat);
           pk.position.set(hx, mh * 0.46 - 4, hz);
           pk.userData.horizon = true;
@@ -755,19 +755,6 @@
             parentGroup.add(cap);
           }
         }
-      }
-
-      // 16 Animated Soaring 3D Sky Birds!
-      const birdMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-      for (let b = 0; b < 16; b++) {
-        const bg = new THREE.Group();
-        const wL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.42), birdMat); wL.position.x = -0.7;
-        const wR = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.42), birdMat); wR.position.x = 0.7;
-        bg.add(wL, wR);
-        const r = 85 + (b % 5) * 42, a = (b / 16) * Math.PI * 2;
-        bg.position.set(Math.cos(a) * r, 36 + (b % 4) * 9, Math.sin(a) * r);
-        parentGroup.add(bg);
-        world.skyBirds.push({ grp: bg, wL, wR, ang: a, rad: r, y: bg.position.y, spd: 0.16 + (b % 3) * 0.05, phase: b });
       }
     }
 
@@ -2589,7 +2576,7 @@
       world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
       if (typeof StreetProps !== 'undefined') StreetProps.clear();
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];
-      world.cloudGroups = []; world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
+      world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
       LiveAtmosphere.resetCity();
       world.placeSprites = []; world.gpsPathPoints = [];
       if (typeof FloraLOD !== 'undefined') FloraLOD.reset();
@@ -2598,27 +2585,18 @@
       mapRotRad = ((city && city.mapRotDeg) || 0) * Math.PI / 180;
       const attractionsList = getEffectiveCityAttractions(city);
 
+      const sand = typeof HorizonView !== 'undefined' ? HorizonView.sand(city) : null;   // Cairo and Dubai
       const baseGround = new THREE.Mesh(
         new THREE.PlaneGeometry(7200, 7200).rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ map: city.plainGround ? null : Tex.ground, color: city.groundHex || 0x2f6f44, roughness: 0.92, depthWrite: true })
+        new THREE.MeshStandardMaterial({ map: sand || (city.plainGround ? null : Tex.ground), color: sand ? 0xffffff : (city.groundHex || 0x2f6f44), roughness: 0.92, depthWrite: true })
       );
       baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
       cityWorldGroup.add(baseGround);
       world.baseGround = baseGround;
       buildDistantHorizonPanorama(city, cityWorldGroup);
+      if (typeof CityProps !== 'undefined') CityProps.begin(city);
 
-      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.86 });
-      for (let c = 0; c < 24; c++) {
-        const cg = new THREE.Group();
-        for (let p = 0; p < 3 + (c % 3); p++) {
-          const sp = new THREE.Mesh(new THREE.SphereGeometry(16 + (p % 2) * 8, 12, 10), cloudMat);
-          sp.scale.set(1.5, 0.62, 1.1); sp.position.set((p - 1.2) * 18, (p % 2) * 4, (p % 3 - 1) * 8);
-          cg.add(sp);
-        }
-        const ang = (c / 24) * Math.PI * 2, rad = 220 + (c % 4) * 165;
-        cg.position.set(Math.cos(ang) * rad, 148 + (c % 3) * 22, Math.sin(ang) * rad);
-        cityWorldGroup.add(cg); world.cloudGroups.push(cg);
-      }
+      CloudField.build(cityWorldGroup);
 
       const loadingBanner = document.getElementById('osmLoadingBanner');
       loadingBanner.classList.remove('hidden');
@@ -3002,6 +2980,7 @@
               lamp.position.set(lx, 0, lz);
               // a double lamp reaches both ways (along the road); a single one reaches over the road
               lamp.rotation.y = kind === 'lamp_double' ? CityKit.yawFor(1, 0, edgeObj.dx, edgeObj.dz) : CityKit.yawFor(head.x, head.z, -edgeObj.nx * sideS, -edgeObj.nz * sideS);
+              if (typeof CityProps !== 'undefined') CityProps.dressLamp(lamp);
               cityWorldGroup.add(lamp);
               if (typeof StreetProps !== 'undefined') StreetProps.add(lamp, lx, lz);
               LiveAtmosphere.registerLamp(world._kitPoolMat, lx - edgeObj.nx * sideS * 2.2, lz - edgeObj.nz * sideS * 2.2, cityWorldGroup);
@@ -3102,6 +3081,7 @@
         else { const f = SolidScenery.footprint(m.geometry); StreetProps.add(m, sp.x, sp.z, sp.kind, f ? (f.lw + f.ld) / 2 : 0.3); }
       });
       world._kitPropSpots = [];
+      if (typeof CityProps !== 'undefined') CityProps.place(cityWorldGroup, treeCoords, attractionsList);
 
       const isAlps = (city.regionType === 'mountain_pass');
       const isTuscany = (city.regionType === 'countryside');
@@ -3178,7 +3158,6 @@
             peds: InstanceMirror.add(world.aiPeds.map((p) => p.mesh), cityWorldGroup, 'peds'),
             items: InstanceMirror.add(world.items.map((it) => it.mesh), cityWorldGroup, 'items'),
             trams: InstanceMirror.add(world.trams.map((t) => t.mesh), cityWorldGroup, 'trams'),
-            clouds: InstanceMirror.add(world.cloudGroups, cityWorldGroup, 'clouds'),
             cars: InstanceMirror.add(world.aiCars.map((c) => c.mesh), cityWorldGroup, 'cars'),
             victims: InstanceMirror.add((world.rampageVictims || []).map((v) => v.mesh), cityWorldGroup, 'victims'),
             lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools'),
@@ -3187,6 +3166,10 @@
           console.log('[InstanceMirror]', JSON.stringify(r));
         } catch (e) { console.warn('[InstanceMirror] skipped', e); }
       }
+      GrassField.build(cityWorldGroup, city);
+      // The backdrop and the cast are not scenery to batch or collide with: they come last.
+      if (typeof HorizonView !== 'undefined') { HorizonView.build(city, cityWorldGroup); SkyShow.build(city, cityWorldGroup); }
+      if (typeof CityLife !== 'undefined') CityLife.build(city, cityWorldGroup);
       LiveAtmosphere.prepareCity();
     }
 

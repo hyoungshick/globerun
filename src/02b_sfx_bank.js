@@ -28,10 +28,11 @@
       loops: {},
       _scheduled: new Map(),
 
-      init(ctx, outNode) {
+      init(ctx, outNode, loopNode) {
         if (this.ctx || !ctx) return;
         this.ctx = ctx;
         this.out = outNode;
+        this.loopOut = loopNode || outNode;
         this.loading = true;
         const base = './assets/sfx/';
         SFX_SAMPLE_NAMES.forEach((name) => {
@@ -74,10 +75,23 @@
         return true;
       },
 
+      // How something at (x, z) sounds from the ride: quieter with distance, and from its own side.
+      hear(x, z) {
+        const dx = x - app.px, dz = z - app.pz, d = Math.hypot(dx, dz), far = Math.max(0, d - 16) / 42;
+        const right = d > 0.01 ? (dz * Math.sin(app.heading) - dx * Math.cos(app.heading)) / d : 0;
+        return { d, gain: 1 / (1 + far * far), pan: right * 0.75 * Math.min(1, d / 10) };
+      },
+
+      // opts.at: { x, z }, where in the world the sound comes from.
       play(name, opts) {
         const buf = this.buffers[name];
         if (!buf || !this.ctx) return null;
-        const o = opts || {};
+        let o = opts || {};
+        if (o.at) {
+          const h = this.hear(o.at.x, o.at.z);
+          if (h.gain < 0.03) return null;
+          o = Object.assign({}, o, { gain: (o.gain === undefined ? 0.7 : o.gain) * h.gain, pan: h.pan });
+        }
         const t = this.ctx.currentTime + (o.delay || 0);
         if (!this._stackOk(name, t)) return null;
         const src = this.ctx.createBufferSource();
@@ -120,6 +134,7 @@
       // RUN_RELEASES calls without an owner to retire all run work. A phase
       // ending within the same run releases only its own future cues/warnings.
       cancel(owner) {
+        if (owner === undefined) this.CHASE_LOOPS.forEach((k) => this._dropLoop(k));
         for (const [src, work] of this._scheduled) {
           if (owner !== undefined && work.owner !== owner) continue;
           this._scheduled.delete(src);
@@ -131,11 +146,12 @@
       },
 
       // Continuous loop with smoothed gain/rate control. Created lazily once the buffer exists.
-      loop(name) {
-        if (this.loops[name]) return this.loops[name];
+      // key tells apart two loops of the same recording (the ride's engine and the monster's).
+      loop(name, key = name) {
+        if (this.loops[key]) return this.loops[key];
         const self = this;
         const ch = {
-          src: null, gain: null, filter: null,
+          src: null, gain: null, filter: null, pan: null,
           ensure() {
             if (this.src || !self.buffers[name] || !self.ctx) return !!this.src;
             const c = self.ctx;
@@ -148,24 +164,38 @@
             this.filter.type = 'lowpass'; this.filter.frequency.value = 18000; this.filter.Q.value = 0.5;
             this.gain = c.createGain();
             this.gain.gain.value = 0;
-            this.src.connect(this.filter).connect(this.gain).connect(self.out);
+            this.src.connect(this.filter).connect(this.gain);
+            if (c.createStereoPanner) { this.pan = c.createStereoPanner(); this.gain.connect(this.pan).connect(self.loopOut); }
+            else this.gain.connect(self.loopOut);
             this.src.start(c.currentTime, SFX_LOOP_PAD_SEC + Math.random() * 1.5);
             return true;
           },
-          set(gain, rate, lowpassHz, smoothSec) {
+          set(gain, rate, lowpassHz, smoothSec, pan) {
             if (!this.ensure()) return;
             const t = self.ctx.currentTime, k = smoothSec || 0.06;
             this.live = gain > 0;
             this.gain.gain.setTargetAtTime(Math.max(0, gain), t, k);
             if (rate) this.src.playbackRate.setTargetAtTime(Math.max(0.25, Math.min(3.5, rate)), t, k);
+            if (pan !== undefined && this.pan) this.pan.pan.setTargetAtTime(pan, t, 0.08);
             if (lowpassHz) this.filter.frequency.setTargetAtTime(lowpassHz, t, k);
           },
           stop() {
             if (this.gain) this.gain.gain.setTargetAtTime(0, self.ctx.currentTime, 0.05);
           }
         };
-        this.loops[name] = ch;
+        this.loops[key] = ch;
         return ch;
+      },
+
+      // Loops only a chase has. Silent is not stopped: a source at zero gain still runs, so at the run
+      // boundary these end, and the next chase starts them again.
+      CHASE_LOOPS: ['monster', 'life_heli_loop'],
+      _dropLoop(key) {
+        const ch = this.loops[key];
+        if (!ch) return;
+        delete this.loops[key];
+        ch.stop();
+        if (ch.src) { try { ch.src.stop(this.ctx.currentTime + 0.3); } catch (e) {} }
       },
 
       silenceLoops() {

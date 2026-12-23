@@ -554,3 +554,102 @@ test('the dive ends right above the stage\'s city, from wherever the globe was l
     assert.ok(s.d < 12 && s.n < 60, s.id + ' close above it');
   }
 });
+
+test('daylight changes smoothly through the day and noon, golden hour, dusk and night differ', () => {
+  const d = setup();
+  const L = JSON.parse(d.run('JSON.stringify(Array.from({ length: 96 }, (_, i) => Object.assign({ h: i / 4 }, DayLight.at(i / 4))))'));
+  for (let i = 1; i < L.length; i++) {
+    assert.ok(Math.abs(L[i].night - L[i - 1].night) <= 0.35 && Math.abs(L[i].sunInt - L[i - 1].sunInt) <= 0.25, 'no jump at ' + L[i].h);
+    assert.ok(L[i].elev >= 14 && L[i].elev <= 60 && L[i].night >= 0 && L[i].night <= 1);
+  }
+  const at = (h) => L[h * 4], warm = (c) => (c >> 16) - (c & 255);
+  assert.equal(at(13).night, 0); assert.equal(at(1).night, 1); assert.equal(at(13).sunCol, 0xfffef4);
+  assert.ok(warm(at(17).sunCol) > warm(at(13).sunCol) + 30, 'the golden hour is warmer than noon');
+  assert.ok(at(18.25).dusk > 0.7 && at(18.25).night > 0.3);
+  // quarter hours: the environment map is baked again at most four times an hour
+  assert.equal(d.run('(DayLight.hour() * 4) % 1'), 0);
+});
+
+test('grass stands only on dry open ground, follows the ride, and a low tier has none', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => {
+    PhysicsArena.resetCityPhysics(); PhysicsArena.registerBuildingBox(40, 0, 20, 20, 10);
+    queryEnvironmentAt = (x, z) => ({ roadMargin: Math.abs(x) - 6, waterDepth: z > 60 ? 1 : 0, distToWater: z > 60 ? 0 : 60 - z });
+    const parent = new THREE.Group(), city = { groundHex: 0x3f624d };
+    RenderFX.tier = 'low'; GrassField.build(parent, city); const low = !GrassField.mesh;
+    RenderFX.tier = 'medium'; GrassField.build(parent, city);
+    const m = new THREE.Matrix4(), look = () => { const out = []; for (let i = 0; i < GrassField.mesh.count; i++) { GrassField.mesh.getMatrixAt(i, m); if (m.elements[0] || m.elements[2]) out.push([m.elements[12], m.elements[14]]); } return out; };
+    app.px = 0; app.pz = 0; for (let i = 0; i < 20; i++) GrassField.update(0.016);
+    const a = look(); app.px = 0; app.pz = -400; for (let i = 0; i < 20; i++) GrassField.update(0.016);
+    return JSON.stringify({ low, a, b: look() });
+  })()`));
+  assert.ok(r.low && r.a.length > 80 && r.b.length > 80);
+  for (const [x, z] of r.a) assert.ok(Math.abs(x) > 8.6 && z < 54.1 && !(Math.abs(x - 40) < 10 && Math.abs(z) < 10), 'at ' + x + ',' + z);
+  for (const [, z] of r.b) assert.ok(Math.abs(z + 400) < 60, 'round the ride');
+});
+
+test('every stage has a skyline of known shapes and a cast of known birds', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => {
+    // a drawing surface that only counts: a stage whose skyline names an unknown shape throws here
+    let n = 0, bad = 0;
+    const g = { beginPath() {}, closePath() {}, fill() { n++; }, moveTo(x, y) { if (!isFinite(x) || !isFinite(y)) bad++; }, lineTo(x, y) { if (!isFinite(x) || !isFinite(y)) bad++; } };
+    const all = GLOBE_CITIES.map((c) => c.id), out = {};
+    all.concat([FINAL_CITY.id, BONUS_CITY.id, RING_CITY.id, GP_CITY.id, TUTORIAL_CITY.id]).forEach((id) => { n = 0; HorizonView._paint(g, HorizonView.CITIES[id]); out[id] = n; });
+    const cast = all.map((id) => { const C = CityLife.CITIES[id]; return !!(C && CityLife.BIRDS[C.sky[0]] && CityLife.BIRDS[C.pass[0]] && CityLife.BIRDS[C.road] && C.heli); });
+    const stalls = all.every((id) => CityProps.CITIES[id].props.every((k) => CityProps.GOODS[k]));
+    return JSON.stringify({ out, bad, cast, stalls });
+  })()`));
+  for (const [id, n] of Object.entries(r.out)) assert.ok(n > 20, id + ' draws ' + n);
+  assert.equal(r.bad, 0); assert.ok(r.cast.every(Boolean)); assert.ok(r.stalls);
+});
+
+test('a skyline outline that goes all the way round meets itself', () => {
+  const d = setup();
+  const gap = d.run(`(() => {
+    let pts = [], worst = 0; const M = HorizonView.R * Math.PI * 2;
+    const g = { beginPath() { pts = []; }, closePath() {}, moveTo(x, y) { pts.push([x, y]); }, lineTo(x, y) { pts.push([x, y]); }, fill() { if (pts[0][0] >= 0 && pts.length > 400) worst = Math.max(worst, Math.abs(pts[1][1] - pts[pts.length - 2][1])); } };
+    HorizonView._paint(g, [['ridge', -180, 180, 200, 0.2], ['dunes', -180, 180, 200, 0.2], ['ice', -180, 180, 200, 0.2]]);
+    return worst;
+  })()`);
+  assert.ok(gap < 8, 'a step of ' + gap + ' m at the seam');
+});
+
+function lifeOnTheRoad(d) {
+  d.run(`
+    app.mode = 'driving'; app.phase = 'chase'; app.paused = false; RunEnd.begin(); app.mountId = 'car'; app.stageMaxSec = 60; app.timeLeft = 60;
+    app.px = 0; app.pz = 0; app.py = 0; app.heading = 0; app.speed = 20; app.superDashTimer = 0; app.boostTimer = 0;
+    queryEnvironmentAt = () => ({ onRoad: true, nearestEdge: null }); isWaterAt = () => false; SfxBank.play = () => null; FeelFX.pickup = () => {}; FXPool.spawnBurst = FXPool.spawnShockwave = FXPool.addFloatingText = () => {};
+    world.gpsPathPoints = [{ x: 0, z: 0 }, { x: 0, z: 900 }]; world.boss = { x: 0, z: 900, hp: 1, maxHp: 1 };
+    CityLife.root = new THREE.Group(); CityLife.helis = [{ x: 0, y: 30, z: 0, yaw: 0, tilt: 0, roll: 0, on: false }]; CityLife._flyHeli = (h, x, y, z) => { h.x = x; h.z = z; };
+    CityLife._roadFlock('gull'); CityLife.play = null;
+    var step = (n) => { for (let i = 0; i < n; i++) CityLife.update(0.05); };
+  `);
+}
+
+test('a flock on the road bursts up before the ride and pays gauge once, and only for a ride through it', () => {
+  const d = setup(); lifeOnTheRoad(d);
+  const r = JSON.parse(d.run(`(() => {
+    step(90); const F = CityLife.play.flock, o = { s: F.s, ahead: F.z };
+    app.boostGauge = 20; app.pz = F.z - 10; app.px = 9; step(3); o.beside = [F.s, app.boostGauge];      // passes beside them: they fly, nothing is paid
+    CityLife.reset(); app.pz = 0; app.px = 0; step(90); const G = CityLife.play.flock;
+    app.pz = G.z - 3; step(2); o.through = [G.s, app.boostGauge]; step(10); o.after = app.boostGauge; return JSON.stringify(o);
+  })()`));
+  assert.equal(r.s, 'sit'); assert.ok(r.ahead >= 80 && r.ahead <= 155);
+  assert.deepEqual(r.beside, ['up', 20]);
+  assert.equal(r.through[0], 'up'); assert.ok(r.through[1] > 20 && r.through[1] <= 26); assert.equal(r.after, r.through[1]);
+});
+
+test('the supply crate comes once a chase, pays once, and a run boundary takes it all away', () => {
+  const d = setup(); lifeOnTheRoad(d);
+  const r = JSON.parse(d.run(`(() => {
+    step(160); const early = CityLife.play.crate.s; step(200); const K = CityLife.play.crate, o = { early, s: K.s, heli: CityLife.helis[0].on };
+    app.boostGauge = 0; app.px = K.x; app.pz = K.z; step(1); o.paid = app.boostGauge; o.done = K.s; app.boostGauge = 0; step(400); o.again = [K.s, app.boostGauge, CityLife.crate.visible];
+    TourScope.newRun(); o.play = CityLife.play; o.flock = CityLife.flockMesh.visible; o.on = CityLife.helis[0].on;
+    app.paused = true; step(5); o.paused = CityLife.play; return JSON.stringify(o);
+  })()`));
+  assert.equal(r.early, 'wait', 'not in the first seconds');
+  assert.equal(r.s, 'fall'); assert.equal(r.done, 'done'); assert.ok(r.paid >= 20 && r.paid <= 35);
+  assert.equal(r.again[0], 'done'); assert.ok(r.again[1] <= 12, 'only flocks may still pay'); assert.equal(r.again[2], false);
+  assert.equal(r.play, null); assert.equal(r.flock, false); assert.equal(r.on, false); assert.equal(r.paused, null, 'nothing starts while paused');
+});

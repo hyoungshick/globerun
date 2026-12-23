@@ -453,7 +453,8 @@
       // Mowed-lawn bands (one light and one dark band per tile), soft mottling and fine blades:
       // reads as a tended verge up close and as gentle stripes across a field.
       gCtx.fillStyle = '#3a8a4f'; gCtx.fillRect(0, 0, 256, 256);
-      gCtx.fillStyle = 'rgba(255,255,255,0.06)'; gCtx.fillRect(0, 0, 128, 256);
+      gCtx.fillStyle = 'rgba(210,255,170,0.15)'; gCtx.fillRect(0, 0, 128, 256);
+      gCtx.fillStyle = 'rgba(0,30,20,0.10)'; gCtx.fillRect(128, 0, 128, 256);
       for (let i = 0; i < 40; i++) {
         gCtx.fillStyle = (i % 2 === 0) ? 'rgba(28,86,48,0.22)' : 'rgba(120,190,110,0.16)';
         const bx = (i * 53) % 256, by = (i * 97) % 256, bs = 30 + (i * 7) % 26;

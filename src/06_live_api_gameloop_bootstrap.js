@@ -7,7 +7,7 @@
     // =========================================================================
     const TIME_MODES = [
       { id: 'noon', icon: '☀️', label: '13:00', sunElev: 50, sunAzim: 36, sunCol: 0xfffef0, sunInt: 1.54, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.94, fogCol: 0xdbeafe, skyTint: 0xffffff },
-      { id: 'sunset', icon: '🌅', label: '18:00', sunElev: 18, sunAzim: 112, sunCol: 0xff9e5e, sunInt: 1.48, hemiSky: 0xfdba74, hemiGnd: 0x3b231a, hemiInt: 0.75, fogCol: 0xfed7aa, skyTint: 0xffb38a },
+      { id: 'sunset', icon: '🌅', label: '18:00', sunElev: 18, sunAzim: 112, sunCol: 0xff9e5e, sunInt: 1.48, hemiSky: 0xeec4bc, hemiGnd: 0x4a3b42, hemiInt: 0.75, fogCol: 0xfed7aa, skyTint: 0xffb38a },
       { id: 'night', icon: '🌃', label: '22:00', sunElev: 34, sunAzim: -45, sunCol: 0x93c5fd, sunInt: 0.65, hemiSky: 0x38bdf8, hemiGnd: 0x0f172a, hemiInt: 0.55, fogCol: 0x0f172a, skyTint: 0x1e293b },
       { id: 'live_api', icon: '📡', label: 'LIVE', sunElev: 54, sunAzim: 42, sunCol: 0xfffef0, sunInt: 1.48, hemiSky: 0xe0f2fe, hemiGnd: 0x2f6f44, hemiInt: 0.90, fogCol: 0xdbeafe, skyTint: 0xffffff }
     ];
@@ -220,6 +220,8 @@
       ['ScreenFlash', () => ScreenFlash.clear()],
       ['WaterRescue', () => WaterRescue.reset()],
       ['CityEvents', () => CityEvents.reset()],
+      ['CityLife', () => CityLife.reset()],
+      ['SkyShow', () => SkyShow.reset()],
       ['StreetProps', () => StreetProps.reset()],
       ['PedDodge', () => PedDodge.reset()],
       ['FinalDuel', () => FinalDuel.cleanup && FinalDuel.cleanup()],
@@ -701,21 +703,12 @@
     }
 
     function updateDynamicSunAndSky() {
-      let elevDeg, azimDeg, sunCol, sunInt, hSky, hGnd, hInt, fogHex, skyHex;
+      let elevDeg, azimDeg, sunCol, sunInt, hSky, hGnd, hInt, fogHex, skyHex, look = null;
       const tm = TIME_MODES[app.timeIdx];
       if (tm.id === 'live_api') {
-        const clk = computeLocalClockFromOffset(app.liveUtcOffsetSec);
-        const dayPhase = Math.sin(((clk.decimalHour - 6) / 12) * Math.PI);
-        if (dayPhase > 0.06) {
-          elevDeg = 24 + dayPhase * 30; azimDeg = (clk.decimalHour / 24) * 360;
-          sunCol = 0xfffef4; sunInt = 1.56; hSky = 0xe0f2fe; hGnd = 0x2f6f44; hInt = 0.96; fogHex = 0xe0f2fe; skyHex = 0xffffff;
-        } else if (dayPhase > -0.18) {
-          elevDeg = 19; azimDeg = (clk.decimalHour / 24) * 360;
-          sunCol = 0xffb76b; sunInt = 1.48; hSky = 0xbae6fd; hGnd = 0x335c48; hInt = 0.86; fogHex = 0xdbeafe; skyHex = 0xfff1e6;
-        } else {
-          elevDeg = 36; azimDeg = -45;
-          sunCol = 0xbae6fd; sunInt = 0.82; hSky = 0x7dd3fc; hGnd = 0x1e293b; hInt = 0.68; fogHex = 0x0f2544; skyHex = 0x2d5a88;
-        }
+        look = DayLight.at(DayLight.hour());
+        elevDeg = look.elev; azimDeg = look.azim;
+        sunCol = look.sunCol; sunInt = look.sunInt; hSky = look.hSky; hGnd = look.hGnd; hInt = look.hInt; fogHex = look.fog; skyHex = 0xffffff;
       } else {
         elevDeg = tm.sunElev; azimDeg = tm.sunAzim;
         sunCol = tm.sunCol; sunInt = tm.sunInt; hSky = tm.hemiSky; hGnd = tm.hemiGnd; hInt = tm.hemiInt; fogHex = tm.fogCol; skyHex = tm.skyTint;
@@ -744,23 +737,25 @@
       if (hemiLight) { hemiLight.color.setHex(hSky); hemiLight.groundColor.setHex(hGnd); hemiLight.intensity = hInt; }
       if (skyMesh && skyMesh.material) {
         if (skyMesh.material.uniforms) {
-          const isNight = (tm.id === 'night') || sunInt < 1.0;
-          const isDusk = !isNight && (tm.id === 'sunset' || (sunCol & 0x00ff00) < 0x00d000);
+          const isNight = look ? look.night > 0.8 : tm.id === 'night';
+          const isDusk = !isNight && (look ? look.dusk > 0.5 : tm.id === 'sunset');
           const wx = WEATHER_MODES[app.weatherIdx].id;
           const overcast = (wx === 'rain' || wx === 'snow');
-          const zen = isNight ? 0x050c22 : (isDusk ? 0x3b4f9e : 0x1d64d8);
-          const hor = isNight ? 0x173257 : (isDusk ? 0xffb27a : 0xcde5fb);
+          const zen = look ? look.zen : (isNight ? 0x050c22 : (isDusk ? 0x3b4f9e : 0x1d64d8));
+          const hor = look ? look.hor : (isNight ? 0x173257 : (isDusk ? 0xffb27a : 0xcde5fb));
           const zenC = new THREE.Color(zen), horC = new THREE.Color(hor);
           if (overcast) { zenC.lerp(new THREE.Color(0x8193a8), 0.65); horC.lerp(new THREE.Color(0xc3ccd6), 0.5); }
           if (!updateDynamicSunAndSky._sd) updateDynamicSunAndSky._sd = new THREE.Vector3();
+          const lit = look ? look.cloud : (isNight ? 0x3a4a6b : (isDusk ? 0xffd2b0 : 0xffffff));
+          const shade = overcast && !isNight ? 0x7d8794 : (look ? look.shade : (isNight ? 0x141d33 : (isDusk ? 0x8a5a7a : 0xa9bfd8)));
+          CloudField.tint(lit, shade, overcast);
           syncProceduralSky(skyMesh, {
             zenith: zenC.getHex(), horizon: horC.getHex(), ground: hGnd,
             sunDir: updateDynamicSunAndSky._sd.set(sx, sy, sz), sunColor: isNight ? 0xdbeafe : sunCol,
-            cloud: isNight ? 0x3a4a6b : (isDusk ? 0xffd2b0 : 0xffffff),
-            cloudShade: isNight ? 0x141d33 : (isDusk ? 0x8a5a7a : (overcast ? 0x7d8794 : 0xa9bfd8)),
-            night: isNight ? 1 : 0, cover: overcast ? 0.28 : (LiveAtmosphere.cloudy ? 0.36 : 0.5)
+            cloud: lit, cloudShade: shade,
+            night: look ? Math.max(0, (look.night - 0.4) / 0.6) : (isNight ? 1 : 0), cover: overcast ? 0.28 : (LiveAtmosphere.cloudy ? 0.36 : 0.5)
           });
-          fogHex = horC.clone().lerp(new THREE.Color(fogHex), 0.5).getHex();
+          fogHex = horC.clone().lerp(new THREE.Color(fogHex), 0.3).getHex();   // distance fades into the horizon's own colour
         } else {
           skyMesh.material.color.setHex(skyHex);
         }
@@ -790,7 +785,7 @@
         // Fog has one owner at a time: the final duel, then a city event or monster effect that put
         // in its own fog (marked .owned) while you drive, then the weather. Once the run is over
         // (the win cut, the replay, the result) an effect's fog no longer holds.
-        const fogDens = duelFog ? duelFog.d : (WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.00055 : 0.00016);
+        const fogDens = duelFog ? duelFog.d : (WEATHER_MODES[app.weatherIdx].id === 'rain' ? 0.0014 : 0.0009);   // enough haze to set the far blocks back
         const fogCol = duelFog ? duelFog.hex : fogHex;
         if (!duelFog && scene.fog && scene.fog.owned && app.mode === 'driving') {
           const ev = typeof CityEvents !== 'undefined' ? CityEvents.state : null;
@@ -1460,6 +1455,7 @@
       if (decided === 'superseded' && TimeUpFX.active) TimeUpFX.cancel();
       const d = I18N[app.lang] || I18N.ko;
       SoundStudio.updateTensionTempo(60, false);
+      SkyShow.celebrate(9);   // the city celebrates
       PhysicsArena.hitStopTimer = 0;
 
       // Stage intact Monster + charging Rider 20.5m back so Act 1 shows PRE-IMPACT CHARGE before Bullet-Time Impact & Shatter!
@@ -3293,6 +3289,8 @@
       TensionFX.update(rawDt || 0.016);
       const dt = rawDt || 0.016;
       const slow = (PhysicsArena.hitStopTimer > 0) ? 0.12 : ((app.reflexSlowTimer > 0) ? 0.36 : 1);
+      CityLife.view(dt * slow);
+      if (cityWorldGroup.visible && !app.paused) { HorizonView.update(dt); SkyShow.update(dt); }
       SparkFX.update(dt * slow, renderer.domElement.width, renderer.domElement.height, renderer.getPixelRatio());
       FeelFX.update(dt, app.paused ? 'paused' : app.mode);
       if (!_camSave.p) { _camSave.p = new THREE.Vector3(); _camSave.q = new THREE.Quaternion(); }
@@ -3906,6 +3904,7 @@
       if (world.boss && !StageFlow.holdsBoss()) {
         const bossMode = app.mode;
         updateRunawayBossAI(dt, nowSec);
+        BossLife.voice(world.boss);
         // A wall slam, duel attack or form change may have already settled the
         // outcome. In particular, expiry of the clock must not overwrite it.
         if (app.mode !== bossMode || app.paused) { presentFrame(rawDt); return; }
@@ -4578,7 +4577,7 @@
       if (app.cityDrive) app.speed = Math.min(app.speed, topKmh(mount) * DRIVE_SPEED_MULT * KMH_TO_MPS);
 
       const kmh = Math.max(0, Math.round(Math.abs(app.speed) / KMH_TO_MPS));
-      const nearWaterFactor = inWaterSurface ? 1.50 : Math.max(0.30, 1.08 - env.distToWater / 170);
+      const nearWaterFactor = inWaterSurface ? 1.50 : Math.max(0, 1.08 - env.distToWater / 170);
       // While the monster is being introduced (WARNING), the player's mount stays silent.
       const mountAudible = app.phase !== 'warning';
       SoundStudio.updateFrame(app.mountId, kmh, up, steer, app.isDrifting && !app._cornerDriftOnly, mountAudible, nearWaterFactor, PhysicsArena.slipRatio, PhysicsArena.surfKind, PhysicsArena.grounded);

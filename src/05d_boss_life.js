@@ -210,9 +210,9 @@
         const L = b.life;
         const mv = L.move;
         if (MonsterSignature.handles(mv)) { MonsterSignature.exec(b, mv, edge); return; }
-        if (mv === 'pounce') { L.moveT = 1.05; L.liftV = 11.5; SfxBank.play('lowboom_0', { gain: 0.35, rate: 1.4 }); }
+        if (mv === 'pounce') { L.moveT = 1.05; L.liftV = 11.5; SfxBank.play('lowboom_0', { at: b, gain: 0.35, rate: 1.4 }); }
         else if (mv === 'zigzag') { L.moveT = 2.4; L.zigT = 0; }
-        else if (mv === 'shell') { L.moveT = 3.2; SfxBank.play('forcefield_0', { gain: 0.4, rate: 0.6 }); }
+        else if (mv === 'shell') { L.moveT = 3.2; SfxBank.play('forcefield_0', { at: b, gain: 0.4, rate: 0.6 }); }
         else if (mv === 'gust') { L.moveT = 1.7; L.gustSide = Math.random() < 0.5 ? -1 : 1; }
         else if (mv === 'blink') {
           // A jet burst, not a teleport: it surges forward under its own power (see speedMult).
@@ -221,7 +221,7 @@
           SparkFX.burst(fromX, 2.2, fromZ, 0xe879f9, 60, 18, { up: 0.6, hot: 4.5 });
           SparkFX.flare(fromX, 2.5, fromZ, 0xe879f9, 14, 3, 0.25);
           FXPool.spawnShockwave(fromX, 0.3, fromZ, 0xe879f9, 8);
-          SfxBank.play('laser_1', { gain: 0.35, rate: 1.4 });
+          SfxBank.play('laser_1', { at: b, gain: 0.35, rate: 1.4 });
           if (Math.hypot(fromX - app.px, fromZ - app.pz) < 40) FeelFX.chroma = Math.min(1.6, FeelFX.chroma + 0.8);
         }
       },
@@ -315,7 +315,7 @@
         if (!L.swipeT && L.swipeCd <= 0 && Math.abs(along) < 6 && Math.abs(lat) > 3 && Math.abs(lat) < 10 && app.mode === 'driving') {
           L.swipeT = 0.95; L.swipeDir = Math.sign(lat); L.anger = 1;
           this._say(app.lang === 'en' ? '⚠️ ' + this.label(b) + '! BACK OFF!' : '⚠️ ' + this.label(b) + '! 옆에서 빠져!', '#fda4af');
-          SfxBank.play('forcefield_0', { gain: 0.3, rate: 1.3 });
+          SfxBank.play('forcefield_0', { at: b, gain: 0.3, rate: 1.3 });
         }
         if (L.swipeT > 0) {
           L.swipeT -= dt;
@@ -520,6 +520,17 @@
         }
       },
 
+      // The monster's engine, every frame of the chase: you hear which side it is on, how far, and when it
+      // speeds up. A monster on legs has a low hum; its steps are its own sound (_footfall). The Titan has
+      // its own sounds in the duel.
+      voice(b) {
+        if (!b || b.defeated || FinalDuel.b || app.phase !== 'chase' || app.paused) return;
+        const h = SfxBank.hear(b.x, b.z);
+        if (h.gain < 0.02) return;
+        const legs = b.spec && b.spec.locomotion === 'walker_legs', rev = Math.min(1.2, Math.abs(b.curSpd || 0) / 40) + (b.escapeSurgeTimer > 0 ? 0.18 : 0);
+        SfxBank.loop('engine_loop', 'monster').set((legs ? 0.2 : 0.34) * h.gain, legs ? 0.34 + rev * 0.12 : 0.44 + rev * 0.42, (legs ? 500 : 900) + h.gain * (legs ? 500 : 2600), 0.08, h.pan);
+      },
+
       _footfall(b, lg, i) {
         const d = Math.hypot(app.px - b.x, app.pz - b.z);
         if (d > 70) return;
@@ -527,7 +538,7 @@
         const fx = this._v.x + Math.cos(b.yaw) * lg.sideSign * 1.4, fz = this._v.z - Math.sin(b.yaw) * lg.sideSign * 1.4;
         FXPool.spawnDriftPuff(fx, 0.25, fz, 0xd6d3d1);
         if (i % 2 === 0) {
-          SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: Math.max(0, 0.22 * (1 - d / 70)), rate: 0.45, lowpass: 900 });
+          SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: Math.max(0, 0.22 * (1 - d / 70)), rate: 0.45, lowpass: 900, pan: SfxBank.hear(b.x, b.z).pan });
           if (d < 22) FeelFX.rollTrauma = Math.min(0.5, FeelFX.rollTrauma + 0.05);
         }
       }
