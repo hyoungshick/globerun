@@ -398,14 +398,8 @@
       });
 
       // 5 Crosswalk Pedestrians fleeing/sent tumbling as the Villain barrels through!
-      const pedCols = [0xf472b6, 0x34d399, 0x60a5fa, 0xfacc15, 0xa78bfa];
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.55 });
       for (let p = 0; p < 5; p++) {
-        const pg = new THREE.Group();
-        const cMat = makeGlossyMat(pedCols[p % pedCols.length]);
-        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.18, 0.62, 10), cMat); torso.position.y = 1.05;
-        const hd = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), skinMat); hd.position.y = 1.56;
-        pg.add(torso, hd);
+        const ped = PedFactory.build(p * 7 + 2, { adult: true }), pg = ped.mesh;
         const aheadM = 9 + p * 5.2;
         const lat = (p % 2 === 0 ? -1 : 1) * (1.8 + (p % 3) * 0.7);
         const px = world.boss.x + ux * aheadM + e.nx * lat;
@@ -413,7 +407,7 @@
         pg.position.set(px, 0.05, pz);
         parentGroup.add(pg);
         world.rampageVictims.push({
-          kind: 'ped', mesh: pg, x: px, y: 0.05, z: pz, sideSign: (p % 2 === 0 ? -1 : 1),
+          kind: 'ped', mesh: pg, rig: ped.rig, phase: ped.phase, size: ped.size, still: true, speed: 0, x: px, y: 0.05, z: pz, sideSign: (p % 2 === 0 ? -1 : 1),
           struck: false, vx: 0, vy: 0, vz: 0, spinX: 0, spinY: 0, spinZ: 0
         });
       }
@@ -606,6 +600,14 @@
           if (!v.struck) {
             const dist = Math.hypot(v.x - b.x, v.z - b.z);
             const trigDist = v.kind === 'car' ? 4.4 : 4.8;
+            if (v.rig) {   // they see it come, turn and run for the sidewalk
+              const flee = dist < 30, yaw = flee ? Math.atan2(e.nx * v.sideSign + Math.sin(b.yaw) * 0.7, e.nz * v.sideSign + Math.cos(b.yaw) * 0.7) : b.yaw + Math.PI;
+              v.still = !flee; v.speed = flee ? 4.6 : 0;
+              v.yaw = v.yaw === undefined ? yaw : v.yaw + Math.atan2(Math.sin(yaw - v.yaw), Math.cos(yaw - v.yaw)) * followK(9, dt);
+              if (flee) { v.x += Math.sin(v.yaw) * v.speed * dt; v.z += Math.cos(v.yaw) * v.speed * dt; }
+              v.mesh.position.set(v.x, v.y, v.z); v.mesh.rotation.y = v.yaw;
+              PedFactory.animate(v, dt, flee ? 1.1 * v.sideSign : null);   // looking back over a shoulder
+            }
             if (dist < trigDist) {
               v.struck = true;
               b._stompT = 0.35;
@@ -626,7 +628,7 @@
                 v.vx = e.nx * latSign * 13.5;
                 v.vy = 8.5;
                 v.vz = e.nz * latSign * 13.5;
-                v.spinZ = -latSign * 9.0;
+                v.dive = 0; v.yaw = Math.atan2(v.vx, v.vz);
               }
             }
           } else {
@@ -640,6 +642,7 @@
               v.spinX *= 0.6; v.spinZ *= 0.6;
             }
             v.mesh.position.set(v.x, v.y, v.z);
+            if (v.rig) { v.dive = Math.min(1, v.dive + dt * 3.4); v.mesh.rotation.set(0, v.yaw, 0); v.mesh.rotateX(v.dive * 1.4); PedFactory.sprawl(v.rig, v.dive); return; }
             v.mesh.rotation.x += v.spinX * dt;
             v.mesh.rotation.y += v.spinY * dt;
             v.mesh.rotation.z += v.spinZ * dt;
@@ -1778,7 +1781,7 @@
         const ped = PedFactory.build(i);
         parentGroup.add(ped.mesh);
         world.aiPeds.push({
-          mesh: ped.mesh, rig: ped.rig, phase: ped.phase, edgeIdx: (i * 3 + 1) % world.edges.length,
+          mesh: ped.mesh, rig: ped.rig, phase: ped.phase, size: ped.size, fine: ped.fine, edgeIdx: (i * 3 + 1) % world.edges.length,
           dir: i % 2 === 0 ? 1 : -1, side: i % 3 === 0 ? -1 : 1,
           t: (i * 0.19) % 1, speed: (i % 5 === 0) ? 3.1 : (1.3 + (i % 4) * 0.12)
         });

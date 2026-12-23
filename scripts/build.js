@@ -45,6 +45,7 @@ const parts = [
   '05zd_horizon.js',
   '05ze_city_life.js',
   '05zf_city_props.js',
+  '05zg_creatures.js',
   '05zc_campaign.js',
   '05z_passport.js',
   '06_live_api_gameloop_bootstrap.js'

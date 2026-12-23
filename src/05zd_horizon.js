@@ -69,11 +69,11 @@
         const wave = (x, s) => 0.5 + 0.27 * Math.sin(x * Q * 6 + s) + 0.15 * Math.sin(x * Q * 17 + s * 2.3) + 0.08 * Math.sin(x * Q * 46 + s * 4.1);
         const stretch = (a, b, near, hAt, hi) => {
           const x0 = at(a), span = (b - a) / 360 * M, pts = [[x0, -20]], full = b - a >= 360;
-          for (let x = 0; x <= span; x += 14) {
+          for (let x = 0; x <= span + (full ? 28 : 0); x += 14) {        // a full ring runs a little over its own start, or a hairline of sky shows at the seam
             const edge = full ? 1 : Math.min(1, x / 500, (span - x) / 500);
             pts.push([x0 + x, Math.max(-20, hAt(x0 + x) * Math.sin(edge * Math.PI / 2))]);
           }
-          pts.push([x0 + span, -20]);
+          pts.push([x0 + span + (full ? 28 : 0), -20]);
           poly(pts, col(near, hi || 0));
           return pts;
         };

@@ -608,11 +608,11 @@ test('a skyline outline that goes all the way round meets itself', () => {
   const d = setup();
   const gap = d.run(`(() => {
     let pts = [], worst = 0; const M = HorizonView.R * Math.PI * 2;
-    const g = { beginPath() { pts = []; }, closePath() {}, moveTo(x, y) { pts.push([x, y]); }, lineTo(x, y) { pts.push([x, y]); }, fill() { if (pts[0][0] >= 0 && pts.length > 400) worst = Math.max(worst, Math.abs(pts[1][1] - pts[pts.length - 2][1])); } };
+    const g = { beginPath() { pts = []; }, closePath() {}, moveTo(x, y) { pts.push([x, y]); }, lineTo(x, y) { pts.push([x, y]); }, fill() { if (pts[0][0] >= 0 && pts[0][0] < M && pts.length > 400) { const k = pts.findIndex((p, i) => i && p[0] >= M), a = pts[k - 1], b = pts[k]; worst = Math.max(worst, k > 0 ? Math.abs(pts[1][1] - (a[1] + (b[1] - a[1]) * (M - a[0]) / (b[0] - a[0]))) : 99); } } };
     HorizonView._paint(g, [['ridge', -180, 180, 200, 0.2], ['dunes', -180, 180, 200, 0.2], ['ice', -180, 180, 200, 0.2]]);
     return worst;
   })()`);
-  assert.ok(gap < 8, 'a step of ' + gap + ' m at the seam');
+  assert.ok(gap < 1, 'a step of ' + gap + ' m at the seam');
 });
 
 function lifeOnTheRoad(d) {
@@ -637,7 +637,7 @@ test('a flock on the road bursts up before the ride and pays gauge once, and onl
   })()`));
   assert.equal(r.s, 'sit'); assert.ok(r.ahead >= 80 && r.ahead <= 155);
   assert.deepEqual(r.beside, ['up', 20]);
-  assert.equal(r.through[0], 'up'); assert.ok(r.through[1] > 20 && r.through[1] <= 26); assert.equal(r.after, r.through[1]);
+  assert.equal(r.through[0], 'up'); assert.ok(r.through[1] > 20 && r.through[1] <= 22); assert.equal(r.after, r.through[1]);
 });
 
 test('the supply crate comes once a chase, pays once, and a run boundary takes it all away', () => {
@@ -649,7 +649,42 @@ test('the supply crate comes once a chase, pays once, and a run boundary takes i
     app.paused = true; step(5); o.paused = CityLife.play; return JSON.stringify(o);
   })()`));
   assert.equal(r.early, 'wait', 'not in the first seconds');
-  assert.equal(r.s, 'fall'); assert.equal(r.done, 'done'); assert.ok(r.paid >= 20 && r.paid <= 35);
+  assert.equal(r.s, 'fall'); assert.equal(r.done, 'done'); assert.ok(r.paid >= 8 && r.paid <= 16);
   assert.equal(r.again[0], 'done'); assert.ok(r.again[1] <= 12, 'only flocks may still pay'); assert.equal(r.again[2], false);
   assert.equal(r.play, null); assert.equal(r.flock, false); assert.equal(r.on, false); assert.equal(r.paused, null, 'nothing starts while paused');
+});
+
+test('the crate comes only to a ride that has lost the monster', () => {
+  const d = setup(); lifeOnTheRoad(d);
+  assert.equal(d.run("world.boss.z = 40; step(600); CityLife.play.crate.s"), 'wait');
+  assert.notEqual(d.run("world.boss.z = 900; step(60); CityLife.play.crate.s"), 'wait');
+});
+
+test('a walking foot does not slide and never goes under the ground', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => {
+    const out = [], G = People.LEG, foot = (q, n) => { const h = q['leg' + n].rotation.x, k = h + q['shin' + n].rotation.x; return [-(G.up * Math.sin(h) + G.lo * Math.sin(k)), q.hips.position.y - G.up * Math.cos(h) - G.lo * Math.cos(k) - G.sole]; };
+    const joint = () => ({ position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } });
+    for (const speed of [1.4, 3.1]) {
+      const rig = {}; ['hips', 'torso', 'head', 'armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'shinL', 'shinR', 'footL', 'footR'].forEach((n) => { rig[n] = joint(); });
+      const a = { rig, speed, phase: 0.02, size: 1 }, run = speed > 2.4 ? 1 : 0, duty = run ? 0.36 : 0.6; let slip = 0, n = 0, under = 0, prev = null, tops = 0;
+      for (let i = 0; i < 400; i++) { People.animate(a, 0.01, 0); const f = foot(rig, 'L'); under = Math.min(under, f[1], foot(rig, 'R')[1]); tops = Math.max(tops, f[1]);
+        if (a.phase > 0.06 && a.phase < duty - 0.06) { if (prev !== null) { slip += Math.abs((f[0] - prev) / 0.01 + speed); n++; } prev = f[0]; } else prev = null; }
+      out.push({ slip: slip / n / speed, under, tops });
+    }
+    return JSON.stringify(out);
+  })()`));
+  for (const q of r) { assert.ok(q.slip < 0.2, 'slides at ' + q.slip); assert.ok(q.under > -0.02, 'under the ground by ' + q.under); assert.ok(q.tops > 0.05, 'the foot is lifted'); }
+});
+
+test('a kangaroo hops: both feet leave the ground together, and it is up longer the faster it goes', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const top = (v) => { const q = Creatures.build('kangaroo', 0); let hi = 0, lo = 9, lands = 0; for (let i = 0; i < 300; i++) { Creatures.animate(q.rig, v, 0.01); hi = Math.max(hi, q.rig.root.position.y); lo = Math.min(lo, q.rig.root.position.y); if (q.rig.landed) lands++; } return { hi, lo, lands, legs: q.rig.legs.length }; }; return JSON.stringify([top(3), top(9)]); })()`));
+  assert.ok(r[1].hi > r[0].hi && r[1].hi > 1.2 && r[0].lo > 0.5); assert.ok(r[1].lands >= 4 && r[1].lands <= 7); assert.equal(r[0].legs, 2);
+});
+
+test('a person far off is drawn without the parts nobody could see', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const p = PedFactory.build(2), on = () => p.fine.map((m) => m.visible).every(Boolean); const out = []; [undefined, 80, 12, 60].forEach((q) => { PedFactory.detail(p, q); out.push(on()); }); return JSON.stringify({ out, n: p.fine.length, shadow: p.fine.some((m) => m.castShadow) }); })()`));
+  assert.deepEqual(r.out, [false, false, true, false]); assert.ok(r.n >= 4); assert.equal(r.shadow, false);
 });

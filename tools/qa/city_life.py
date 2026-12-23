@@ -55,16 +55,16 @@ with sync_playwright() as p:
           const g1=app.boostGauge; for(let i=0;i<8;i++) CityLife.update(0.05); const o={up:F.s==='up',gain:g1-20,again:app.boostGauge-g1,x:F.x,z:F.z}; app.px=k.x; app.pz=k.z; app.speed=k.s; return o; })()""")
         checks['flock_bursts_up_and_pays_once'] = r['up'] and 0 < r['gain'] <= 6 and abs(r['again']) < 0.01
         shot('flock_up', [r['x'] + 10, 2.0, r['z'] - 9, r['x'], 3.2, r['z'] + 3])
-        r = pg.evaluate("""(()=>{ const K=CityLife.play.crate; app.timeLeft=app.stageMaxSec*0.5; for(let i=0;i<600 && K.s!=='fall';i++) CityLife.update(0.05); const o={s:K.s,heli:CityLife.helis[0].on,x:K.x,z:K.z}; for(let i=0;i<22;i++) CityLife.update(0.05); return o; })()""")
+        r = pg.evaluate("""(()=>{ const K=CityLife.play.crate; app.timeLeft=app.stageMaxSec*0.5; if (Math.hypot(world.boss.x-app.px,world.boss.z-app.pz)<80) { world.boss.x=app.px+160; } for(let i=0;i<600 && K.s!=='fall';i++) CityLife.update(0.05); const o={s:K.s,heli:CityLife.helis[0].on,x:K.x,z:K.z}; for(let i=0;i<22;i++) CityLife.update(0.05); return o; })()""")
         checks['supply_comes_by_helicopter'] = r['s'] == 'fall' and r['heli']
         shot('crate', [r['x'] + 16, 5, r['z'] + 14, r['x'], 11, r['z']])
         r = pg.evaluate("""(()=>{ const K=CityLife.play.crate, k={x:app.px,z:app.pz}; for(let i=0;i<60;i++) CityLife.update(0.05); app.px=K.x+1; app.pz=K.z; app.py=0; app.boostGauge=10; app.superDashTimer=0; CityLife.update(0.05); const g=app.boostGauge; CityLife.update(0.05); const o={s:K.s,gain:g-10,again:app.boostGauge-g,vis:CityLife.crate.visible}; app.px=k.x; app.pz=k.z; return o; })()""")
-        checks['supply_pays_once'] = r['s'] == 'done' and r['gain'] >= 20 and abs(r['again']) < 0.01 and not r['vis']
+        checks['supply_pays_once'] = r['s'] == 'done' and r['gain'] >= 8 and abs(r['again']) < 0.01 and not r['vis']
         r = pg.evaluate("""(()=>{ CityLife.update(0.05); TourScope.newRun(); return {play:CityLife.play, f:CityLife.flockMesh.visible, c:CityLife.crate.visible, h:CityLife.helis[0].on}; })()""")
         checks['run_boundary_clears_them'] = r['play'] is None and not r['f'] and not r['c'] and not r['h']
-        r = pg.evaluate("""(async()=>{ if (SoundStudio.init) await SoundStudio.init(); for(let i=0;i<60;i++) LifeSound.ensure(); const o={}; Object.keys(LifeSound.DEFS).forEach(n=>{ const b=SfxBank.buffers[n]; if(!b){o[n]=null;return;} const d=b.getChannelData(0); let pk=0,e=0; for(const v of d){pk=Math.max(pk,Math.abs(v)); e+=v*v;} o[n]=[+pk.toFixed(2),+Math.sqrt(e/d.length).toFixed(3)]; }); return o; })()""")
+        r = pg.evaluate("""(async()=>{ if (SoundStudio.init) await SoundStudio.init(); for(let i=0;i<100 && SFX_SAMPLE_NAMES.some((n)=>!SfxBank.buffers[n]);i++) await new Promise((r)=>setTimeout(r,100)); const o={}; SFX_SAMPLE_NAMES.forEach(n=>{ const b=SfxBank.buffers[n]; if(!b){o[n]=null;return;} const d=b.getChannelData(0); let pk=0,e=0; for(const v of d){pk=Math.max(pk,Math.abs(v)); e+=v*v;} o[n]=[+pk.toFixed(2),+Math.sqrt(e/d.length).toFixed(3)]; }); return o; })()""")
         print('sounds', json.dumps(r), file=sys.stderr)
-        checks['every_sound_renders'] = all(v and v[0] > 0.08 and v[1] > 0.004 for v in r.values())
+        checks['every_recorded_sound_loads'] = all(v and v[0] > 0.08 and v[1] > 0.004 for v in r.values())
     b.close()
 checks['every_city_has_a_skyline_and_a_cast'] = all(c['sky'] and c['parts'] >= 3 for c in cities.values())
 checks['every_city_has_its_stalls'] = all(c['stalls'] >= 3 for c in cities.values())

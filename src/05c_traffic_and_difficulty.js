@@ -15,7 +15,8 @@
 
     const StageDifficulty = {
       // Values were tuned with tools/qa/sim.py (scripted bot runs per stage). Raised in Dec 2026:
-      // players found it too easy, wins came with 15-25 s to spare.
+      // players found it too easy, wins came with 15-25 s to spare. Raised again on 2026-12-24 (the monster's
+      // health by 4%), after the supply crate and the flocks had made chases easier.
       // Onboarding cushion that fades over the first four cities (it used to stop at once after
       // the second, which made the third city the hardest step of the early game).
       early(step) { return [0.84, 0.88, 0.92, 0.96][Math.max(0, step | 0)] || 1; },
@@ -33,7 +34,7 @@
           yieldChance: 0.92 - 0.12 * ease,
           pedCount: Math.round(18 + 18 * ease),
           itemBoxes: Math.round(80 - 20 * ease),
-          bossHpMult: 1.0 + 0.26 * ease,
+          bossHpMult: 1.04 + 0.26 * ease,
           bossMoveCd: 9.5 - 4.5 * ease,
           weaponCdMult: 1.25 - 0.2 * ease,
           bossDodgeMult: 0.92 + 0.16 * ease,
@@ -207,50 +208,14 @@
         return m;
       },
 
-      _rider(hex) {
-        const g = new THREE.Group();
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.7, 8), this._mat(hex));
-        body.position.y = 1.35;
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), this._mat(0xfde68a));
-        head.position.y = 1.86;
-        const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), this._mat(0xf8fafc, { roughness: 0.2 }));
-        helmet.position.y = 1.9;
-        g.add(body, head, helmet);
+      // Someone riding: hands forward, knees bent, a helmet. n picks who; pedals: the legs go round.
+      _rider(hex, n = 0, pedals) {
+        const p = PedFactory.build(n * 5 + 3, { top: hex, helmet: 0xf8fafc }), r = p.rig, g = new THREE.Group();
+        r.hips.position.y = 1.12; r.torso.rotation.x = pedals ? 0.5 : 0.12; r.head.rotation.x = pedals ? -0.38 : -0.06;
+        [r.armL, r.armR].forEach((a, i) => { a.rotation.set(pedals ? -1.25 : -0.95, 0, i ? 0.1 : -0.1); }); r.foreL.rotation.x = r.foreR.rotation.x = pedals ? -0.25 : -0.55;
+        [[r.legL, r.shinL, r.footL], [r.legR, r.shinR, r.footR]].forEach(([l, k, f]) => { l.rotation.x = -1.3; k.rotation.x = 1.35; f.rotation.x = 0; });
+        p.mesh.scale.setScalar(1); g.add(p.mesh); g.userData.rig = r;
         return g;
-      },
-
-      _quadruped(bodyHex, opts) {
-        const o = opts || {};
-        const g = new THREE.Group();
-        const mat = this._mat(bodyHex, { roughness: 0.8 });
-        const L = o.len || 2.2, H = o.h || 1.2;
-        const body = new THREE.Mesh(new THREE.BoxGeometry(o.w || 0.9, o.bodyH || 0.8, L), mat);
-        body.position.y = H + 0.35;
-        const neck = new THREE.Mesh(new THREE.BoxGeometry(0.34, o.neckH || 0.5, 0.4), mat);
-        neck.position.set(0, H + 0.6 + (o.neckH || 0.5) * 0.3, L * 0.5);
-        neck.rotation.x = -0.5;
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.7), mat);
-        head.position.set(0, H + 0.9 + (o.neckH || 0.5) * 0.55, L * 0.5 + 0.38);
-        g.add(body, neck, head);
-        if (o.hump) {
-          const hump = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), mat);
-          hump.scale.set(1, 0.8, 1.2); hump.position.y = H + 0.85; g.add(hump);
-        }
-        if (o.spots) {
-          for (let s = 0; s < 5; s++) {
-            const sp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.3 + (s % 2) * 0.2, 0.4), this._mat(o.spots, { roughness: 0.8 }));
-            sp.position.set((s % 2 ? 0.46 : -0.46), H + 0.38, -L * 0.35 + s * 0.35);
-            g.add(sp);
-          }
-        }
-        const legs = [];
-        [[-0.3, L * 0.38], [0.3, L * 0.38], [-0.3, -L * 0.38], [0.3, -L * 0.38]].forEach(([lx, lz], k) => {
-          const pv = new THREE.Group(); pv.position.set(lx, H, lz);
-          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, H, 0.2), mat);
-          leg.position.y = -H * 0.5; pv.add(leg); g.add(pv);
-          legs.push({ pivot: pv, phase: (k === 0 || k === 3) ? 0 : Math.PI });
-        });
-        return { g, legs };
       },
 
       // Returns { mesh, wheels, legs, hitR, hitH, soft, speed, label }
@@ -278,7 +243,7 @@
             box(0.42, 0.16, 0.7, 0x111827, 0.95, -0.25);
             if (kind === 'scooter') box(0.6, 0.5, 0.55, 0xf8fafc, 1.15, -0.75);     // delivery box
             addWheels([[0, 0.62], [0, -0.62]], 0.3, 0.14);
-            const r = this._rider(kind === 'vespa' ? 0x1e293b : 0x0ea5e9); r.position.z = -0.15; r.position.y = -0.2; g.add(r);
+            const r = this._rider(kind === 'vespa' ? 0x1e293b : 0x0ea5e9, i); r.position.z = -0.2; r.position.y = -0.08; g.add(r);
             hitR = 0.85; hitH = 1.9; speed = 17; label = kind === 'scooter' ? '🛵' : '🛵';
             break;
           }
@@ -286,7 +251,7 @@
             const frame = this._mat([0x22c55e, 0xe11d48, 0x0ea5e9][i % 3], { metalness: 0.5, roughness: 0.3 });
             const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.1), frame); bar.position.y = 0.75; g.add(bar);
             addWheels([[0, 0.55], [0, -0.55]], 0.36, 0.06);
-            const r = this._rider([0xfacc15, 0x7c3aed, 0xf97316][i % 3]); r.position.y = -0.25; g.add(r);
+            const r = this._rider([0xfacc15, 0x7c3aed, 0xf97316][i % 3], i, true); r.position.set(0, 0.02, -0.18); g.add(r); legs = [{ pivot: r, pedals: r.userData.rig }];
             hitR = 0.75; hitH = 1.8; speed = 8.5; label = '🚲';
             break;
           }
@@ -294,8 +259,9 @@
             box(1.2, 0.9, 1.1, 0x991b1b, 1.0, -0.4);
             box(1.3, 0.1, 1.2, 0x111827, 1.75, -0.4);
             addWheels([[-0.7, -0.4], [0.7, -0.4]], 0.6, 0.08);
-            const r = this._rider(0x1e293b); r.position.set(0, -0.25, 1.0); g.add(r);
-            legs = [{ pivot: r, phase: 0, bob: true }];
+            const p = PedFactory.build(i * 3 + 1, { top: 0x1e3a8a, man: true }); p.mesh.position.set(0, 0, 1.05); g.add(p.mesh);   // the runner between the shafts
+            legs = [{ pivot: p.mesh, runner: { rig: p.rig, speed: 6, size: 1 } }];
+            [-0.42, 0.42].forEach((x) => { const sh = box(0.06, 0.06, 1.7, 0x3b2413, 0.92, 0.75); sh.position.x = x; });
             hitR = 1.0; hitH = 2.0; speed = 6.5; label = '🛺';
             break;
           }
@@ -361,7 +327,7 @@
             [[-0.75, 0.4], [0.75, 0.4], [-0.75, -0.6], [0.75, -0.6]].forEach(([x, z]) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), cage); p.position.set(x, 1.4, z); g.add(p); });
             box(1.6, 0.06, 1.2, cage, 1.9, -0.1);
             addWheels([[-0.95, 1.05], [0.95, 1.05], [-0.95, -1.05], [0.95, -1.05]], 0.45, 0.4);
-            const r = this._rider(0xfbbf24); r.position.y = -0.45; g.add(r);
+            const r = this._rider(0xfbbf24, i); r.position.set(0, -0.3, -0.25); g.add(r);
             hitR = 1.45; hitH = 2.0; speed = 18; label = '🏖️';
             break;
           }
@@ -375,19 +341,16 @@
             break;
           }
           case 'horse_cart': {
-            const q = this._quadruped(0x78350f, { len: 1.8, h: 1.05 }); q.g.position.z = 1.6; g.add(q.g);
-            legs = q.legs.map((l) => ({ pivot: l.pivot, phase: l.phase, parent: q.g }));
+            const q = Creatures.build('horse', i); q.g.position.z = 1.75; g.add(q.g); legs = q.legs;
+            [-0.42, 0.42].forEach((x) => { const sh = box(0.07, 0.07, 2.3, 0x5b3417, 0.98, 1.1); sh.position.x = x; });   // the shafts
             box(1.5, 0.6, 2.0, 0x92400e, 1.0, -0.8);
             addWheels([[-0.85, -0.8], [0.85, -0.8]], 0.6, 0.1);
             hitR = 1.5; hitH = 2.2; speed = 7; label = '🐎';
             break;
           }
           case 'cow': case 'camel': case 'kangaroo': {
-            let q;
-            if (kind === 'cow') q = this._quadruped(0xf8fafc, { spots: 0x111827, len: 2.0, h: 0.85 });
-            else if (kind === 'camel') q = this._quadruped(0xd4a373, { len: 2.1, h: 1.4, hump: true, neckH: 1.0 });
-            else q = this._quadruped(0xc2410c, { len: 1.1, h: 0.7, w: 0.6, neckH: 0.7 });
-            g.add(q.g); legs = q.legs.map((l) => ({ pivot: l.pivot, phase: kind === 'kangaroo' ? 0 : l.phase, hop: kind === 'kangaroo' }));
+            const q = Creatures.build(kind, i);
+            g.add(q.g); legs = q.legs;
             hitR = kind === 'kangaroo' ? 0.8 : 1.2; hitH = 2.4; speed = kind === 'kangaroo' ? 9 : 4.2;
             label = kind === 'cow' ? '🐄' : (kind === 'camel' ? '🐪' : '🦘');
             break;
@@ -414,11 +377,15 @@
         if (!ac.legs || !ac.legs.length) return;
         ac.gait = (ac.gait || 0) + dt * (ac.speed || 4) * 1.3;
         ac.legs.forEach((l) => {
-          if (l.bob) { l.pivot.position.y = -0.25 + Math.abs(Math.sin(ac.gait * 1.4)) * 0.12; return; }
-          if (l.hop) { l.pivot.rotation.x = Math.sin(ac.gait) * 0.9; return; }
+          if (l.creature) { Creatures.animate(l.creature, ac.speed || 4, dt); return; }
+          if (l.runner) { People.animate(l.runner, dt); l.runner.rig.armL.rotation.x = l.runner.rig.armR.rotation.x = 0.35; l.runner.rig.foreL.rotation.x = l.runner.rig.foreR.rotation.x = -0.5; return; }   // hands back on the shafts
+          if (l.pedals) {
+            const a = ac.gait * 0.75;
+            [[l.pedals.legL, l.pedals.shinL, 0], [l.pedals.legR, l.pedals.shinR, Math.PI]].forEach(([t, k, o]) => { t.rotation.x = -1.12 + 0.34 * Math.sin(a + o); k.rotation.x = 1.25 - 0.42 * Math.sin(a + o + 0.7); });
+            l.pedals.hips.rotation.z = Math.sin(a) * 0.05; return;
+          }
           l.pivot.rotation.x = Math.sin(ac.gait + l.phase) * 0.55;
         });
-        if (ac.legs[0] && ac.legs[0].hop) ac.mesh.position.y += Math.max(0, Math.sin(ac.gait)) * 1.1;
       }
     };
 
@@ -429,39 +396,31 @@
     // -------------------------------------------------------------------------
     const PedFactory = {
       _g: null, _shadowMat: null, _outlineMat: null,
-      SKIN: [0xffdfc4, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3a21],
+      SKIN: [0xf0be98, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3a21],
       HAIR: [0x1f1300, 0x3b2314, 0x6b4423, 0xd6b370, 0x9ca3af, 0x111827, 0xb45309],
       TOP: [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x06b6d4, 0x3b82f6, 0x8b5cf6, 0xec4899, 0xf8fafc, 0x14b8a6],
       PANTS: [0x1e3a8a, 0x334155, 0x111827, 0x78350f, 0x57534e, 0x0f766e, 0x7f1d1d],
 
       _geo() {
         if (this._g) return this._g;
-        this._g = {
-          torso: new THREE.CylinderGeometry(0.2, 0.17, 0.58, 10),
-          shoulders: new THREE.SphereGeometry(0.205, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-          head: new THREE.SphereGeometry(0.15, 14, 12),
-          hair: new THREE.SphereGeometry(0.158, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-          upperArm: new THREE.CylinderGeometry(0.055, 0.048, 0.48, 8),
-          hand: new THREE.SphereGeometry(0.052, 8, 6),
-          leg: new THREE.CylinderGeometry(0.075, 0.058, 0.7, 8),
-          shoe: new THREE.BoxGeometry(0.12, 0.08, 0.24),
-          bag: new THREE.BoxGeometry(0.26, 0.32, 0.12),
-          cap: new THREE.CylinderGeometry(0.17, 0.17, 0.06, 12),
-          brim: new THREE.BoxGeometry(0.2, 0.02, 0.14),
+        this._g = Object.assign(People.shapes(), {
           shadow: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
-        };
+        });
         const c = document.createElement('canvas'); c.width = c.height = 64;
-        const x = c.getContext('2d');
-        const gr = x.createRadialGradient(32, 32, 2, 32, 32, 31);
-        gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-        x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+        const x = c.getContext && c.getContext('2d');
+        if (x) {
+          const gr = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+          gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+          x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+        }
         this._shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
         this._outlineMat = new THREE.MeshBasicMaterial({ color: 0x0b1020, side: THREE.BackSide });
         return this._g;
       },
 
       _mat(hex, rough) {
-        return new THREE.MeshStandardMaterial({ color: hex, roughness: rough == null ? 0.6 : rough, emissive: hex, emissiveIntensity: 0.1 });
+        const c = new THREE.Color(hex); c.setRGB(Math.pow(c.r, 1.7), Math.pow(c.g, 1.7), Math.pow(c.b, 1.7));   // full colours, not pastels
+        return new THREE.MeshStandardMaterial({ color: c, roughness: rough == null ? 0.6 : rough, emissive: c, emissiveIntensity: 0.16 });
       },
 
       // Soft contact shadow; w/l in metres.
@@ -487,64 +446,80 @@
         return o;
       },
 
-      build(i) {
-        const g = this._geo();
-        const grp = new THREE.Group();
-        const skin = this._mat(this.SKIN[(i * 7 + 3) % this.SKIN.length], 0.55);
-        const top = this._mat(this.TOP[(i * 3) % this.TOP.length], 0.5);
-        const pants = this._mat(this.PANTS[(i * 5 + 1) % this.PANTS.length], 0.75);
-        const hairM = this._mat(this.HAIR[(i * 11 + 2) % this.HAIR.length], 0.8);
-        const shoeM = this._mat(i % 4 === 0 ? 0xf8fafc : 0x1f2937, 0.5);
-        const hips = new THREE.Group(); hips.position.y = 0.8; grp.add(hips);
-        const torso = new THREE.Group(); hips.add(torso);
-        const body = new THREE.Mesh(g.torso, top); body.position.y = 0.3; torso.add(body);
-        const sh = new THREE.Mesh(g.shoulders, top); sh.position.y = 0.58; sh.scale.set(1, 0.45, 0.85); torso.add(sh);
-        const head = new THREE.Mesh(g.head, skin); head.position.y = 0.8; torso.add(head);
-        const hair = new THREE.Mesh(g.hair, hairM); hair.position.y = 0.82; hair.rotation.x = -0.25; torso.add(hair);
-        if (i % 5 === 1) {
-          const cap = new THREE.Mesh(g.cap, this._mat(this.TOP[(i + 4) % this.TOP.length], 0.5)); cap.position.y = 0.9;
-          const brim = new THREE.Mesh(g.brim, cap.material); brim.position.set(0, 0.885, 0.13);
-          torso.add(cap, brim);
+      // Person number i: man or woman, or a child; clothes, hair and what they carry follow from the number.
+      // o: { top, helmet, man, adult }
+      build(i, o = {}) {
+        const g = this._geo(), L = People.LEG, grp = new THREE.Group(), pick = (A, k) => A[((k % A.length) + A.length) % A.length];
+        const man = o.man || i % 2 === 0, child = !o.helmet && !o.man && !o.adult && i % 9 === 4, skirt = !man && !o.helmet && i % 3 === 1, shorts = !skirt && i % 4 === 3;
+        const skin = this._mat(pick(this.SKIN, i * 7 + 3), 0.55), top = this._mat(o.top || pick(this.TOP, i * 3), 0.7), pants = this._mat(skirt ? pick(this.TOP, i * 3 + 5) : pick(this.PANTS, i * 5 + 1), 0.8);
+        const hairM = this._mat(pick(this.HAIR, child ? i % 4 : i * 11 + 2), 0.85), shoeM = this._mat(pick([0xf8fafc, 0x1f2937, 0xdc2626, 0x7c4a21], i), 0.6), soleM = this._mat(0xf1f5f9, 0.8), bare = i % 3 !== 0;
+        const add = (parent, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+        const joint = (parent, x, y, z) => { const q = new THREE.Group(); q.position.set(x, y, z); parent.add(q); return q; };
+        const hips = joint(grp, 0, People.HIP, 0), torso = joint(hips, 0, 0.03, 0), neckY = man ? 0.6 : 0.575, head = joint(torso, 0, neckY, 0.005);
+        const fine = [add(hips, g.pelvis, pants)]; if (skirt) add(hips, g.skirt, pants);
+        add(torso, man ? g.torsoM : g.torsoF, top);
+        add(head, g.head, skin);
+        if (!this._faceMat) this._faceMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
+        fine.push(add(head, g.face, this._faceMat));
+        if (o.helmet) add(head, g.cap, this._mat(o.helmet, 0.25), 0, -0.012, 0).scale.set(1.06, 1.14, 1.06);
+        else {
+          const hat = i % 7 === 2 || i % 7 === 5, short = man ? g.hairShort : pick([g.hairBob, g.hairTail, g.hairBun], i >> 1);
+          add(head, hat ? (man ? g.hatShort : g.hatLong) : short, hairM);
+          if (i % 7 === 2) add(head, g.cap, this._mat(pick(this.TOP, i + 4), 0.7), 0, 0.012, 0);
+          else if (i % 7 === 5) add(head, g.sunhat, this._mat(0xf3e3c3, 0.9), 0, 0.012, 0);
         }
-        if (i % 3 === 2) {
-          const bag = new THREE.Mesh(g.bag, this._mat([0x7c2d12, 0x1e293b, 0x4d7c0f][i % 3], 0.7));
-          bag.position.set(0, 0.36, -0.19); torso.add(bag);
-        }
-        const mkArm = (sx) => {
-          const a = new THREE.Group(); a.position.set(sx * 0.25, 0.55, 0);
-          const up = new THREE.Mesh(g.upperArm, top); up.position.y = -0.23; a.add(up);
-          const hand = new THREE.Mesh(g.hand, skin); hand.position.y = -0.5; a.add(hand);
-          a.rotation.z = sx * 0.08;
-          torso.add(a); return a;
-        };
-        const mkLeg = (sx) => {
-          const l = new THREE.Group(); l.position.set(sx * 0.095, 0, 0);
-          const leg = new THREE.Mesh(g.leg, pants); leg.position.y = -0.36; l.add(leg);
-          const shoe = new THREE.Mesh(g.shoe, shoeM); shoe.position.set(0, -0.74, 0.04); l.add(shoe);
-          hips.add(l); return l;
-        };
-        const armL = mkArm(-1), armR = mkArm(1), legL = mkLeg(-1), legR = mkLeg(1);
-        grp.add(this.shadow(0.85, 0.85));
-        const sc = 0.94 + ((i * 13) % 7) * 0.025;
-        grp.scale.setScalar(sc);
-        grp.traverse((o) => { if (o.isMesh && o.material !== this._shadowMat) o.castShadow = true; });
-        return { mesh: grp, rig: { hips, torso, armL, armR, legL, legR, head }, phase: (i * 1.7) % 6.28 };
+        if (!o.helmet && i % 3 === 2) add(torso, g.pack, this._mat(pick([0x7c2d12, 0x1e293b, 0x4d7c0f, 0xb45309], i), 0.8));
+        const rig = { hips, torso, head };
+        [['L', 1], ['R', -1]].forEach(([n, s]) => {                       // left is +x: the person looks along +z
+          const w = man ? 0.178 : 0.146, arm = joint(torso, s * w, neckY - 0.155, 0), fore = joint(arm, 0, -0.245, 0);
+          add(arm, g.upperArm, top); add(fore, g.foreArm, skin); if (!bare) { add(fore, g.cuff, top); }
+          const leg = joint(hips, s * 0.078, -0.035, 0), shin = joint(leg, 0, -L.up, 0), foot = joint(shin, 0, -L.lo, 0);
+          add(leg, g.thigh, skirt ? skin : pants); add(shin, g.shin, skirt || shorts ? skin : pants); add(foot, g.shoe, shoeM); fine.push(add(foot, g.sole, soleM));
+          rig['arm' + n] = arm; rig['fore' + n] = fore; rig['leg' + n] = leg; rig['shin' + n] = shin; rig['foot' + n] = foot;
+        });
+        if (!man && !child && !o.helmet && i % 5 === 3) add(rig.foreL, g.tote, this._mat(pick(this.TOP, i + 2), 0.8), 0, 0, 0);
+        if (!o.helmet && !child && i % 4 === 1) { rig.phone = add(rig.foreR, g.phone, this._faceMat); rig.phone.visible = false; }
+        if (!o.helmet) grp.add(this.shadow(0.85, 0.85));
+        const size = child ? 0.66 : (man ? 1.0 : 0.95) + ((i * 13) % 7 - 3) * 0.013;
+        if (child) head.scale.setScalar(1.28);
+        grp.scale.setScalar(size);
+        grp.traverse((m) => { if (m.isMesh && m.material !== this._shadowMat) m.castShadow = !fine.includes(m) && m !== rig.phone; });
+        const ped = { mesh: grp, rig, phase: ((i * 0.27) % 1), size, fine, has: { phone: !!rig.phone } };
+        People._stand(rig, i, null);
+        return ped;
       },
 
-      // Walk cycle; speed in m/s. Runners lean forward and swing harder.
-      animate(ag, dt) {
-        const r = ag.rig;
-        if (!r) return;
-        const run = ag.speed > 2.4;
-        ag.phase = (ag.phase || 0) + dt * ag.speed * (run ? 3.0 : 4.4);
-        const s = Math.sin(ag.phase), c = Math.cos(ag.phase);
-        const legAmp = run ? 0.95 : 0.55, armAmp = run ? 1.05 : 0.45;
-        r.legL.rotation.x = s * legAmp; r.legR.rotation.x = -s * legAmp;
-        r.armL.rotation.x = -s * armAmp; r.armR.rotation.x = s * armAmp;
-        r.hips.position.y = 0.8 + Math.abs(c) * (run ? 0.07 : 0.035);
-        r.torso.rotation.x = run ? 0.22 : 0.04;
-        r.torso.rotation.y = s * 0.08;
-        r.head.rotation.y = Math.sin(ag.phase * 0.21) * 0.25;
+      animate(ag, dt, look) { if (ag.rig) People.animate(ag, dt, look); },
+
+      // A face, a sole and the hips under a shirt are a pixel or less from 45 m on: they are drawn only near.
+      detail(ap, d) { const v = d < 45; if (ap.fine && ap.fine[0].visible !== v) ap.fine.forEach((m) => { m.visible = v; }); },
+
+      // Now and then a person stops: to look at the phone, to talk, to wave. When the ride goes by close and
+      // fast, the ones standing cheer. Returns true while this one stands.
+      resting(ap, dt, near) {
+        if (ap.speed > 2.4) return (ap.still = false);
+        ap.rest = (ap.rest === undefined ? -(3 + ((ap.phase || 0) * 97) % 17) : ap.rest) + dt;   // below zero: seconds until the next stop
+        if (ap.rest >= 0 && !ap.still) { ap.still = true; ap.stay = 3 + Math.random() * 5; ap.act = ap.rig && ap.rig.phone ? 'phone' : ['talk', 'wave', null][(Math.random() * 3) | 0]; }
+        if (ap.still && near && Math.abs(app.speed || 0) > 14 && ap.act !== 'cheer') { ap.act = 'cheer'; ap.stay = Math.max(ap.stay, ap.rest + 2.2); }
+        if (ap.still && ap.rest > ap.stay) { ap.still = false; ap.act = null; ap.rest = -(9 + Math.random() * 16); }
+        return ap.still;
+      },
+
+      // Where a walker is drawn: it rounds a corner and turns over a few steps instead of jumping to the next
+      // street and facing it at once. Far off (a new street, a first frame) it goes straight there.
+      glide(ag, x, z, yaw, dt, rate = 5) {
+        if (ag.gx === undefined || Math.hypot(x - ag.gx, z - ag.gz) > 14) { ag.gx = x; ag.gz = z; ag.yaw = yaw; }
+        const k = followK(rate, dt), dx = (x - ag.gx) * k, dz = (z - ag.gz) * k, far = Math.hypot(x - ag.gx, z - ag.gz) > 1.6;
+        ag.gx += dx; ag.gz += dz;
+        const to = far && dt > 0 ? Math.atan2(dx, dz) : yaw, e = Math.atan2(Math.sin(to - ag.yaw), Math.cos(to - ag.yaw));
+        ag.yaw += e * followK(6, dt);
+        return ag;
+      },
+
+      // Flat out in a dive: arms thrown ahead, legs trailing. k from 0 to 1.
+      sprawl(r, k) {
+        r.armL.rotation.set(-2.7 * k, 0, 0.25 * k); r.armR.rotation.set(-2.5 * k, 0, -0.3 * k); r.foreL.rotation.x = -0.35; r.foreR.rotation.x = -0.6;
+        r.legL.rotation.x = 0.35 * k; r.legR.rotation.x = -0.35 * k; r.shinL.rotation.x = 0.5 * k; r.shinR.rotation.x = 0.95 * k; r.torso.rotation.set(-0.15 * k, 0, 0); r.head.rotation.x = -0.45 * k;
       }
     };
 
@@ -755,7 +730,7 @@
         // tip over sideways, away from the road
         const yaw = Math.atan2(D.ox, D.oz);
         ap.mesh.rotation.set(0, yaw, 0); ap.mesh.rotateX(lean);
-        if (ap.rig) { ap.rig.armL.rotation.x = ap.rig.armR.rotation.x = -2.4 * Math.min(1, lean); ap.rig.legL.rotation.x = 0.5 * Math.min(1, lean); ap.rig.legR.rotation.x = -0.3 * Math.min(1, lean); }
+        if (ap.rig) PedFactory.sprawl(ap.rig, Math.min(1, lean));
         return true;
       },
       settle(ap, dt) {

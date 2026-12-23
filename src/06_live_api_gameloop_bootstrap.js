@@ -3957,7 +3957,12 @@
         TrafficDirector.considerYield(ac, e, x, z, trafficDiff);
         ac.mesh.position.set(x, e.isBridge ? 0.26 : 0.04, z);
         ac.mesh.rotation.y = Math.atan2(e.dx * ac.dir, e.dz * ac.dir) + (ac.yieldTimer > 0 ? 0.12 * Math.sign((ac.yieldTarget || 0) - (ac.latCur || 0)) * -ac.dir : 0);
-        if (ac.legs) CityTraffic.animate(ac, dt);
+        if (ac.legs && ac.legs.length) {
+          // living things round a corner; they do not snap to the next street
+          const way = PedFactory.glide(ac, x, z, ac.mesh.rotation.y, dt, 3.5);
+          ac.mesh.position.x = way.gx; ac.mesh.position.z = way.gz; ac.mesh.rotation.y = way.yaw;
+          CityTraffic.animate(ac, dt);
+        }
         if (ac.wheels) ac.wheels.forEach((w) => { w.rotation.x += ac.speed * dt * 2.4; });
       });
 
@@ -3976,20 +3981,25 @@
       }
 
       world.aiPeds.forEach((ap) => {
-        if (!ap.dodge) advanceGraphAgent(ap, dt);          // a person diving aside stops walking
+        const close = ap.gx !== undefined && Math.hypot(ap.gx - app.px, ap.gz - app.pz);
+        PedFactory.detail(ap, close);
+        // a person diving aside stops walking; one who has stopped stands
+        if (!ap.dodge && !PedFactory.resting(ap, dt, close < 16)) advanceGraphAgent(ap, dt);
         const e = world.edges[ap.edgeIdx];
         if (!e) return;
         const walkOff = (e.halfW + 1.25) * ap.side;
-        const wx = e.ax + e.dx * ap.t + e.nx * walkOff + (ap.dodgeX || 0), wz = e.az + e.dz * ap.t + e.nz * walkOff + (ap.dodgeZ || 0);
+        const way = PedFactory.glide(ap, e.ax + e.dx * ap.t + e.nx * walkOff, e.az + e.dz * ap.t + e.nz * walkOff, Math.atan2(e.dx * ap.dir, e.dz * ap.dir), dt);
+        const wx = way.gx + (ap.dodgeX || 0), wz = way.gz + (ap.dodgeZ || 0);
         ap.mesh.position.set(wx, e.isBridge ? 0.27 : 0.05, wz);
-        ap.mesh.rotation.y = Math.atan2(e.dx * ap.dir, e.dz * ap.dir);
+        ap.mesh.rotation.y = way.yaw;
         const near = Math.abs(wx - app.px) < 140 && Math.abs(wz - app.pz) < 140;
         if (typeof PedDodge !== 'undefined') {
           if (near) PedDodge.start(ap, wx, wz);
           if (ap.dodge) { ap.dodge.t += dt; if (PedDodge.pose(ap)) return; }
           PedDodge.settle(ap, dt);
         }
-        if (ap.rig && near) PedFactory.animate(ap, dt);
+        // heads turn to a ride that comes close
+        if (ap.rig && near) { const lx = app.px - wx, lz = app.pz - wz, a = Math.atan2(lx, lz) - way.yaw; PedFactory.animate(ap, dt, Math.hypot(lx, lz) < 18 ? Math.atan2(Math.sin(a), Math.cos(a)) : null); }
       });
       if (typeof StreetProps !== 'undefined' && app.mode !== 'driving') StreetProps.update(dt);
 

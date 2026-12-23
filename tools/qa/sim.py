@@ -7,6 +7,7 @@ clear time, hearts lost, traffic hits and boss hits per stage step and mount.
 
 Usage: python3 tools/qa/sim.py [runs_per_cell] [steps,comma] [mounts,comma] [skill]
   skill: novice | casual | expert  (reaction noise, boost and skill usage)
+SIM_SEED=100 starts the seeds at 101, for a second, independent sample.
 Needs a local server (python3 -m http.server 8080) and Playwright.
 """
 import json, os, sys
@@ -62,6 +63,9 @@ async ([cityIdx, step, mount, skill, seed]) => {
     return origLose(d, x, z, sl);
   };
   let prevHp = world.boss.hp, react = 0, steerCmd = 0, frames = 0;
+  stats.gauge = 0; stats.cityGauge = 0; let gPrev = app.boostGauge || 0;
+  if (typeof CityLife !== 'undefined' && !window.__cityGain) { window.__cityGain = MountSkills.gain; MountSkills.gain = function (n, x, z) { const from = new Error().stack || '', b = app.boostGauge; const r = window.__cityGain.call(this, n, x, z); if (/_flockStep|_crateStep/.test(from)) window.__cityGauge = (window.__cityGauge || 0) + app.boostGauge - b; return r; }; }
+  window.__cityGauge = 0;
   while ((app.mode === 'driving' || app.mode === 'duelStandoff') && frames < 60 * (cityIdx < 0 ? 130 : 90)) {
     // The final duel's break-and-transform cut runs on the wall clock: skip through it.
     if (app.mode === 'duelStandoff') { if (FinalDuel.so) FinalDuel.so.t0 -= 400; stepT(16.7); stats.cuts = (stats.cuts || 0) + 1; continue; }
@@ -138,6 +142,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
       if (d > lim && !B.defeated && app.mode === 'driving') (stats.jumps = stats.jumps || []).push({ t: +(frames / 60).toFixed(1), d: +d.toFixed(1), spd: +(B.curSpd || 0).toFixed(1), e0: j0.e, e1: B.edgeIdx, t0: +j0.t.toFixed(2), t1: +B.t.toFixed(2), offReset: j0.off > 2.9 && (BossNav.offT || 0) < 0.1, ch0: j0.ch, ch1: !!(B.life && B.life.charge), mv0: j0.mv || null, mv1: (B.life && B.life.move) || null, lift: +((B.life && B.life.lift) || 0).toFixed(1), uturn: +(B.uturnTimer || 0).toFixed(2), dir: B.dir, knock: +Math.hypot(B.knockDispX || 0, B.knockDispZ || 0).toFixed(1), stun: +(B.stunTimer || 0).toFixed(1), evade: +(B.evadeTimer || 0).toFixed(2) });
     }
     if (cityIdx < 0 && FinalDuel.b) { if (FinalDuel.form === 2 && stats.form !== 2) { stats.form2At = +(frames / 60).toFixed(1); prevHp = world.boss.hp; } stats.form = FinalDuel.form; }
+    if (app.boostGauge > gPrev) stats.gauge += app.boostGauge - gPrev; gPrev = app.boostGauge;
     if (world.boss && world.boss.hp < prevHp) { stats.bossHits++; if (cityIdx < 0) { const k = stats.form === 2 ? 'dm2' : 'dm1'; (stats[k] = stats[k] || []).push(Math.round(prevHp - world.boss.hp)); } if (stats.form === 2) stats.f2hits = (stats.f2hits || 0) + 1; prevHp = world.boss.hp; }
     if (cityIdx < 0 && FinalDuel.form === 2 && frames % 60 === 0) { const b = world.boss; stats.f2d = (stats.f2d || []); if (stats.f2d.length < 40) stats.f2d.push(Math.round(Math.hypot(app.px - b.x, app.pz - b.z)) + ':' + FinalDuel.state[0]); }
     if (frames % 60 === 0 && b) { stats._bp = stats._bp || []; stats._bp.push([b.x, b.z]); stats._edges = stats._edges || {}; stats._edges[b.edgeIdx] = 1; if (!BossNav.inMain(world.edges[b.edgeIdx])) stats.offMain = (stats.offMain || 0) + 1; } if (window.__btrace && frames % 30 === 0 && b) { const e = world.edges[b.edgeIdx]; (stats.bt = stats.bt || []).push([Math.round(frames/60*10)/10, b.edgeIdx, +b.t.toFixed(2), b.dir, e ? world.nodes[e.a].adj.length + '/' + world.nodes[e.b].adj.length : '-', e ? Math.round(e.len) : 0, Math.round(b.curSpd || 0), Math.round(dist), b.aiState, b.life && b.life.move, (b.stunTimer > 0 ? 'S' : '')].join(' ')); }
@@ -146,6 +151,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
   // Let the finale/result settle
   for (let i = 0; i < 30; i++) stepT(16.7);
   stats.won = !!app.lastRunWon;
+  stats.gauge = Math.round(stats.gauge); stats.cityGauge = Math.round(window.__cityGauge || 0);
   stats.perfect = (app.telemetry && app.telemetry.perfectDodges) || 0;
   stats.time = +(frames / 60).toFixed(1);
   stats.heartsLost = +(stats.heartsStart - app.hearts).toFixed(2);
@@ -198,7 +204,7 @@ with sync_playwright() as p:
                 elif os.environ.get('SIM_CITY'):
                     city = pg.evaluate("(id) => GLOBE_CITIES.findIndex((c) => c.id === id)", os.environ['SIM_CITY'])
                 try:
-                    st = pg.evaluate(RUN, [city, step, mount, skill, r + 1])
+                    st = pg.evaluate(RUN, [city, step, mount, skill, r + 1 + int(os.environ.get('SIM_SEED', '0'))])
                 except Exception as e:
                     st = {'error': str(e)[:200]}
                 st['city'] = city
@@ -220,6 +226,7 @@ with sync_playwright() as p:
                 'clutchWins': sum(1 for c in won if c.get('timeLeft', 99) <= 12 or c.get('heartsLeft', 9) <= 1.5),
                 'dodges': round(sum(c.get('dodges', 0) for c in cell) / len(cell), 1),
                 'perfect': round(sum(c.get('perfect', 0) for c in cell) / len(cell), 1),
+                'gauge': round(sum(c.get('gauge', 0) for c in cell) / len(cell)), 'cityGauge': round(sum(c.get('cityGauge', 0) for c in cell) / len(cell)), 'hpLeft': round(sum(c.get('bossFrac', 0) for c in cell) / len(cell), 2),
                 'nearLosses': sum(1 for c in cell if not c.get('won') and c.get('bossFrac', 1) <= 0.3),
                 'form2': sum(1 for c in cell if c.get('form') == 2), 'form2At': round(sum(c.get('form2At', 0) for c in cell if c.get('form2At')) / max(1, sum(1 for c in cell if c.get('form2At'))), 1)
             }

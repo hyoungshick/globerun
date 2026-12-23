@@ -446,8 +446,10 @@
       },
 
       // ---- what you can play with ----
-      FLOCK: { n: 14, ahead: [85, 150], gauge: 5, again: 8, reach: 15 },
-      CRATE: { from: 9, gauge: 35, reach: 4.6, fall: 3.2, life: 26 },
+      // What they give is a treat, not a second engine: together about 4% of the gauge a chase brings in
+      // (it was 12%, which players felt). The crate is for a ride that has lost the monster.
+      FLOCK: { n: 14, ahead: [85, 150], gauge: 2, again: 10, reach: 15 },
+      CRATE: { from: 14, far: 75, gauge: 16, reach: 4.6, fall: 3.2, life: 26 },
       _fresh() { return { flock: { s: 'wait', t: 0, wait: 3, x: 0, z: 0, B: [] }, crate: { s: 'wait', t: 0, x: 0, z: 0 }, hits: 0 }; },
 
       // A spot on the road d metres ahead: along the way to the monster, and past it straight on down the
@@ -550,8 +552,8 @@
         if (!h || K.s === 'done') return;
         K.t += dt;
         if (K.s === 'wait') {
-          const b = world.boss, far = b && Math.hypot(b.x - app.px, b.z - app.pz) > 70;
-          if (K.t < C.from || !(far || app.timeLeft < app.stageMaxSec * 0.6) || app.timeLeft < 12) return;
+          const b = world.boss, far = b && Math.hypot(b.x - app.px, b.z - app.pz) > C.far;
+          if (K.t < C.from || !far || app.timeLeft < 10) return;
           const at = this._ahead(105 + Math.abs(app.speed) * 1.2);
           if (!at) { K.t = C.from - 1; return; }
           K.x = at.x; K.z = at.z; K.s = 'come'; K.t = 0;
@@ -575,7 +577,7 @@
             FeelFX.pickup(app.px, app.py, app.pz, 0xfde047);
             FXPool.spawnBurst(K.x, 1.4, K.z, 0xfde047, 34); FXPool.spawnShockwave(K.x, 0.25, K.z, 0xfacc15, 11);
             SfxBank.play('life_drop', { gain: 0.6, rateVar: 0 }); SfxBank.play('break_0', { gain: 0.4 });
-            FXPool.addFloatingText(en ? '🎁 Supplies! Gauge way up' : '🎁 보급 획득! 게이지 대폭 상승', '#fde047');
+            FXPool.addFloatingText(en ? '🎁 Supplies! Gauge up' : '🎁 보급 획득! 게이지 상승', '#fde047');
           } else if (K.t > C.life) { K.s = 'done'; this.crate.visible = false; }
           if (K.s === 'done') h.on = false;
         }

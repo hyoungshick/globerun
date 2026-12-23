@@ -19,7 +19,12 @@ INIT = ("localStorage.setItem('globerun_story_v1', JSON.stringify({opening:1,rin
         "(()=>{ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; window.__aud = {live:0}; const P = AC.prototype;"
         " for (const m of ['createOscillator','createBufferSource']) { const orig = P[m]; P[m] = function(...a){ const n = orig.apply(this,a); const st = n.start.bind(n); let on = false;"
         " n.start = (...x)=>{ if(!on){on=true; window.__aud.live++;} return st(...x); }; n.addEventListener('ended', ()=>{ if(on){on=false; window.__aud.live--;} }); return n; }; } })();")
-SNAP = """(()=>{ const m = renderer.info.memory; let objs = 0; RenderFX.liveScene().traverse(()=>objs++);
+# The renderer counts a geometry only once it has been drawn, so the count hung on who happened to walk
+# past the camera. Everything in the scene is drawn once, hidden or not, before it is read.
+SNAP = """(()=>{ const m = renderer.info.memory; let objs = 0; const sc = RenderFX.liveScene(), was = [];
+  sc.traverse((o)=>{ objs++; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+  const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 10); const rt = new THREE.WebGLRenderTarget(8, 8), old = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.setRenderTarget(old); rt.dispose(); was.forEach(([o, v, f])=>{ o.visible = v; o.frustumCulled = f; });
   return {geo: m.geometries, tex: m.textures, objs, sound: (window.__aud || {}).live, mode: app.mode}; })()"""
 rows, errors = [], []
 
