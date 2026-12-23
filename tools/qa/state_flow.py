@@ -159,11 +159,11 @@ with sync_playwright() as p:
       app.clearedRegions['london-westminster'] = true; CloudSave.markDirty();
       const flushed = await fl;
       const afterFlush = { stored: Object.keys(store.cleared).length, flushed };
-      // new tour+: the old tour's stars must not come back from the cloud
+      // the new tour after the ending: the old tour's stars must not come back from the cloud
       GLOBE_CITIES.slice(0, 10).forEach((c) => { app.cityStars[c.id] = 3; app.clearedRegions[c.id] = true; });
       CloudSave.markDirty(); await CloudSave.flush();
       const before = Parts.earned();
-      startNewTourPlus(); await CloudSave.flush();
+      Object.assign(SpecialStages.state, { finalBeaten: true, endingSeen: true }); AfterEnding.begin(); await CloudSave.flush();
       const cloudStars = Object.values(store.stars || {}).reduce((a, v) => a + (v || 0), 0);
       CloudSave._merge(JSON.parse(JSON.stringify(store)));
       const localStars = Object.values(app.cityStars || {}).reduce((a, v) => a + (v || 0), 0);
@@ -174,7 +174,7 @@ with sync_playwright() as p:
     checks['cloud_login_race_synced'] = cloud2['afterLogin']['stored'] == 2 and cloud2['afterLogin']['state'] == 'synced' and all(t[1] == 2 for t in cloud2['afterLogin']['toast'])
     checks['cloud_flush_sends_late_change'] = cloud2['afterFlush']['flushed'] is True and cloud2['afterFlush']['stored'] == 4
     t = cloud2['tour']
-    checks['cloud_tourplus_no_double_stars'] = t['cloudStars'] == t['before'] and t['localStars'] == t['before'] and t['cleared'] == 0
+    checks['cloud_new_tour_no_old_stars'] = t['before'] > 0 and t['cloudStars'] == 0 and t['localStars'] == 0 and t['cleared'] == 0
     m = json.loads(pg.evaluate("""JSON.stringify((() => {
       Journey.reset(); Journey.s.order = []; Journey.merge({ order: ['paris-eiffel', 'seoul-gwanghwamun'], losses: { 'london-westminster': 3 }, ride: { bike: 500 }, rams: 90, sec: 1200, clutch: { id: 'rome-colosseum', left: 1.2 } });
       const j = { first: Journey.order.length !== undefined ? Journey.s.order[0] : null, loss: Journey.s.losses['london-westminster'], fav: Journey.favMount(), clutch: Journey.s.clutch.id };

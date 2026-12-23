@@ -312,7 +312,7 @@
         if (this.tab === 'trophies') { body.innerHTML = this._trophiesHtml(); return; }
         if (this.sel) { this._detail(body, this.sel); return; }
         body.innerHTML = `<div class="pp-grid">${this.cities().map((c) => this._cardHtml(c)).join('')}</div>`
-          + (SpecialStages.state.finalBeaten ? `<button type="button" class="pp-credits" data-pp-credits>${en ? '🎬 Watch the ending again' : '🎬 엔딩 다시 보기'}</button>` : '');
+          + (SpecialStages.state.finalBeaten || GameMode.everCleared() ? `<button type="button" class="pp-credits" data-pp-credits>${en ? '🎬 Watch the ending again' : '🎬 엔딩 다시 보기'}</button>` : '');
         body.querySelectorAll('[data-pp-city]').forEach((b) => b.addEventListener('click', Gate.onInput(() => {
           SoundStudio.playUiTick();
           this.sel = b.dataset.ppCity; this.render();
@@ -333,8 +333,8 @@
         return `<button type="button" class="pp-card ${ok ? 'done' : ''}" data-pp-city="${c.id}">
           <span class="pp-thumb" data-pp-thumb="${c.id}"><i>${ok ? spec.emoji : '?'}</i></span>
           <span class="pp-cname">${c.flag} ${getCityShortName(c)}</span>
-          <span class="pp-mname">${ok ? getBossDisplayName(spec) : (en ? 'Not met yet' : '아직 만나지 못함')}</span>
-          <span class="pp-meta">${ok ? `<em>${starText(Math.max(1, sc))}</em>${top ? ' ' + fmtSec(top.sec) : ''}` : ''}</span>
+          <span class="pp-mname">${ok ? getBossDisplayName(spec) : (top ? (en ? 'Not yet this tour' : '이번 여행에서는 아직') : (en ? 'Not met yet' : '아직 만나지 못함'))}</span>
+          <span class="pp-meta">${ok ? `<em>${starText(Math.max(1, sc))}</em>` : ''}${top ? ' ' + fmtSec(top.sec) : ''}</span>
           ${ok ? `<span class="pp-stamp">${en ? 'FREED' : '정복'}</span>` : ''}
         </button>`;
       },

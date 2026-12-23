@@ -154,6 +154,8 @@
         this.save();
         return k;
       },
+      // Has the world tour been finished before, on any difficulty and in any tour?
+      everCleared() { return this.ORDER.some((k) => (this.snapshot().cleared[k] || 0) > 0); },
       // A new tour asks again; clear marks stay.
       newGame() {
         this.state.cleared = this.snapshot().cleared;

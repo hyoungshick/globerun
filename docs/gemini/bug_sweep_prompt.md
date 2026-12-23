@@ -36,7 +36,7 @@ runs QA, merges it into main and deploys. You never merge.
 1. Progress blocks and soft locks: a screen with no way out, a stage that cannot end, a tour that cannot
    go on.
 2. Crashes, page errors, uncaught exceptions.
-3. Save data loss or corruption: local saves, cloud merge, two tabs, New Game, New Tour+.
+3. Save data loss or corruption: local saves, cloud merge, two tabs, New Game, the new tour after the ending.
 4. Controls: input stuck down or lost, touch, keyboard, Android back button, pause and menus.
 5. Lifecycle: a timer, sound, effect or scene object from the last run, tour or ending still present in
    the next one; paused time counted as time played; two outcomes for one run.
@@ -47,7 +47,8 @@ Out of scope, so do not change: balance, difficulty numbers, game design, visual
 features, and performance (unless it crashes).
 
 ## Not bugs (intended)
-- Parts bought in the star garage are never refunded or taken back, by any reset or cloud merge. The star
+- Parts bought in the star garage are never refunded or taken back by a cloud merge. Only a new tour (New Game, or
+  the one after the ending) starts the garage over. The star
   balance can stay at zero.
 - Some roads end at a landmark because its walls are solid.
 - Bridge parapets have no collider. Traffic, boats and the monster have their own collisions. Props under
@@ -95,7 +96,7 @@ features, and performance (unless it crashes).
 Each run, pick the area least recently covered (read your own `Area:` tags on #108), and test it by
 playing the game in Playwright, not only by reading code:
 1. Saves, cloud merge and two tabs
-2. New Game and New Tour+
+2. New Game and the new tour after the ending
 3. Stage flow: start, result, retry, flight to the next city, back to the globe
 4. Bonus stages: rings, grand prix (with the podium), escape, and the goal celebration
 5. Final duel and the ending

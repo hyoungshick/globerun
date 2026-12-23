@@ -119,7 +119,7 @@ for (const previous of ['easy', 'hard']) {
 // whereas a new page has no old loss streak.
 for (const [label, reset, clears] of [
   ['New Game','resetProgressForNewGame()',true],
-  ['New Tour+','startNewTourPlus()',true],
+  ['new tour after the ending','AfterEnding.begin()',true],
   ['newer cloud tour','CloudSave._merge({newGameAt:200})',true],
   ['equal cloud tour','CloudSave._merge({newGameAt:100})',false],
   ['older cloud tour','CloudSave._merge({newGameAt:99})',false]
@@ -128,7 +128,7 @@ for (const [label, reset, clears] of [
   const d=setup(store);
   d.run(`
     app.activeCity=GLOBE_CITIES[0]; app.mode='driving';
-    GameMode.set('normal'); Parts.applyMount=silent;
+    GameMode.set('normal'); Parts.applyMount=focusGlobeOnCity=silent;
     const normalCity=app.activeCity.id, finalCity=FINAL_CITY.id;
     RetryCushion.lost(normalCity); RetryCushion.lost(normalCity);
     RetryCushion.lost(finalCity); RetryCushion.lost(finalCity); RetryCushion.lost(finalCity);
@@ -391,7 +391,7 @@ for (const boundary of ['same run', 'newRun', 'newTour']) {
 for(const [boundary,action] of [
   ['new dive while loading','buildCityOpenWorld=()=>new Promise(()=>{}); loadAndDiveIntoCity()'],
   ['new game','resetProgressForNewGame(123)'],
-  ['New Tour+','startNewTourPlus()'],
+  ['new tour after the ending','AfterEnding.begin()'],
   ['newer cloud tour','abandonStaleRun=silent; CloudSave._merge({newGameAt:123})']
 ]) for(const phase of ['spinning','landed']) test('roulette '+phase+' is cleared on '+boundary,()=>{
   const d=rouletteFixture();

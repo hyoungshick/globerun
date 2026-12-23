@@ -231,19 +231,19 @@
       try { release(all); } catch (e) { if (!(e instanceof ReferenceError && String(e.message).includes(name))) console.warn('[RunLifecycle] ' + name, e); }
     }));
 
-    function resetProgressForNewGame(remoteTourId, initial = {}) {
+    function resetProgressForNewGame(remoteTourId) {
       // A local reset must advance even when the clock moved backwards. When
       // adopting a cloud reset use its exact ID without publishing a transient one.
       const now = remoteTourId ?? Math.max(Date.now(), Number(currentTourId()) + 1, CloudSave._localNewGame() + 1);
-      if (SaveStore.beginTour(now, { ...initial, [GameMode.KEY]: GameMode.snapshot() })) {
+      if (SaveStore.beginTour(now, { [GameMode.KEY]: GameMode.snapshot() })) {
         try {
           const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
           localStorage.setItem('globerun_clears', String(n));
         } catch (e) {}
       }
-      app.clearedRegions = {}; app.cityStars = initial[ProgressMaps.KEYS.stars] || {}; app.lockedNextCityId = null;
+      app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
-      Parts.state = initial[Parts.KEY] || { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
+      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
       CloudSave.newGameAt = now;
       // START can still be waiting for a choice or the opening cinematic before a run exists.
       GameMode.dismissPicker();
@@ -259,8 +259,8 @@
       savePbRecords();
     }
 
-    // NEW TOUR+: the cities start over, but the parts stay fitted and every star earned so far is
-    // carried over (so the parts stay paid for), and the stars of the new tour come on top.
+    // Stars that paid for parts in a tour started with the old New Tour+ (removed: every tour now starts
+    // from nothing). A save still in such a tour keeps them until it ends.
     const CARRY_KEY = 'carry-tour';
 
     // Camera clearance against buildings (the same footprints the car collides with).
@@ -290,30 +290,6 @@
       if (app.superDashTimer > 0) return mount.superBoostKmh;
       return app.boostTimer > 0 ? mount.boostKmh : mount.maxKmh * CRUISE_SPEED_MULT;
     }
-    // The offer and its confirmation share the current tour's eligibility, not
-    // the visibility left over when options was opened. Cloud merge may replace
-    // or complete that tour while the menu is still on screen.
-    function canStartNewTourPlus() {
-      return app.mode === 'globe' && !CloudSave.staleTab() &&
-        typeof SpecialStages !== 'undefined' && SpecialStages.snapshot().endingSeen === true;
-    }
-    function syncNewTourPlusOption() {
-      const btn = document.getElementById('optTourPlusBtn');
-      if (!btn) return;
-      btn.classList.toggle('hidden', !canStartNewTourPlus());
-      btn.textContent = app.lang === 'en' ? '✨ NEW TOUR+ (KEEP PARTS)' : '✨ 새 일주+ (부품 유지)';
-    }
-
-    function startNewTourPlus() {
-      const keep = Parts.snapshot();
-      mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
-      const carry = Parts.earned();
-      resetProgressForNewGame(undefined, { [Parts.KEY]: keep, [ProgressMaps.KEYS.stars]: { [CARRY_KEY]: carry } });
-      Parts.save(); Parts.applyMount();
-      try { localStorage.setItem('globerun_tourplus', String((parseInt(localStorage.getItem('globerun_tourplus') || '0', 10) || 0) + 1)); } catch (e) {}
-      savePbRecords();
-    }
-
     const FIRST_GIFT_KEY = 'gift-first';
     // The stage number that sets the difficulty. A city that is already conquered is replayed at
     // the level of the last conquest, not of the next new city.
@@ -375,7 +351,6 @@
         btn.classList.toggle('warp-pill-glow', cnt >= GLOBE_CITIES.length);
       }
       syncRandomTourLockUI();
-      syncNewTourPlusOption();
     }
 
     // Best times are kept per city, mount and difficulty. Normal keeps the old two-part key, so
@@ -1020,8 +995,6 @@
       const qb = document.getElementById('optQuitBtn');
       if (qb) { qb.classList.toggle('hidden', app.mode !== 'globe' || !isNativeApp()); qb.textContent = app.lang === 'en' ? '🚪 QUIT GAME' : '🚪 게임 종료'; }
       if (ngb) { ngb.classList.toggle('hidden', app.mode !== 'globe'); ngb.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시'; }
-      // NEW TOUR+ once the world tour has been finished (the ending itself offers no choices).
-      syncNewTourPlusOption();
       // Difficulty can be changed on the globe, not in the middle of a stage.
       { const mr = document.getElementById('optModeRow'); if (mr) mr.classList.toggle('hidden', app.mode !== 'globe'); GameMode.syncUI(); }
       const oc = document.getElementById('optCamBtn'); if (oc) oc.textContent = app.camMode === 0 ? '3D' : '1P';
@@ -1169,18 +1142,20 @@
       fitResultPoster();
     }
 
-    // The whole ending. It counts as seen when the credits start. The ending holds the game still:
-    // no result card, no auto-flight, no clock.
+    // The whole ending. It counts as seen when the credits start, and a seen ending closes the tour: back
+    // on the globe AfterEnding starts a new one. Watched again from the passport in a later tour it changes
+    // nothing. The ending holds the game still: no result card, no auto-flight, no clock.
     function playFullEnding() {
       const step = Ending.begin();
+      const won = SpecialStages.state.finalBeaten;
       app.mode = 'endingStory'; app.paused = false; app.timeLeft = Math.max(app.timeLeft || 0, 1); AutoAdvance.cancel();
       ['globeLobbyUI', 'stageFinishModal', 'drivingHud'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
       const credits = step(() => {
-        SpecialStages.state.endingSeen = true;
-        SpecialStages.save();
+        if (won) { SpecialStages.state.endingSeen = true; SpecialStages.save(); }
         openGrandEndingCreditsModal();
       });
-      const tour = step(() => EndingTour.play(step(() => JourneyRecap.play(credits))));
+      // The numbers read back are the finished tour's; there are none to show in a later one.
+      const tour = step(() => EndingTour.play(won ? step(() => JourneyRecap.play(credits)) : credits));
       // The world's ice melts on the globe before the trip is revisited.
       const thaw = step(() => ThawCine.play(tour));
       if (window.__qaSkipFlow || window.__qaSkipPick) thaw(); else Story.play('ending', thaw);
@@ -1234,8 +1209,8 @@
     }
 
     // The last card of the ending. It offers no choices: after the thank-you line the game goes back
-    // to its very first screen, the HERSOFT ident and the title (THANKS_RETURN_MS). New tours are in
-    // the options.
+    // to its very first screen, the HERSOFT ident and the title (THANKS_RETURN_MS), where a new tour is
+    // waiting (AfterEnding).
     const THANKS_RETURN_MS = 9500;
     function showEndingThanks() {
       if (app.mode !== 'endingCredits') return;
@@ -1246,7 +1221,7 @@
       const el = document.createElement('div'); el.id = 'endingThanks'; document.body.appendChild(el);
       el.innerHTML = `<b>${en ? 'Thank you' : '감사합니다'}</b><span>${en ? 'for playing GlobeRun' : 'GlobeRun을 플레이해 주셔서'}</span><small>HERSOFT</small>`
         + (GameMode.endingLine() ? `<em class="ending-mode">${GameMode.endingLine()}</em>` : '')
-        + `<p class="ending-keep">${en ? 'Your cities, stars and parts are kept. Every city is open to play again.' : '정복한 도시와 별, 부품은 그대로 남아요. 모든 도시에 다시 도전할 수 있어요.'}</p>`;
+        + (SpecialStages.state.endingSeen === true ? `<p class="ending-keep">${en ? 'Your best times and trophies are kept. A new journey starts from the first city.' : '최고 기록과 업적은 그대로 남아요. 이제 첫 도시부터 새 여행이 시작돼요.'}</p>` : '');
       app._thanksFrame = requestAnimationFrame(TourScope.bind(() => el.classList.add('on'), 'run'));
       app._thanksVoice = TourScope.later(() => HQVoice.say('ending_thanks', { prio: 2, cd: 0, maxDelay: 3000, noSub: true }), 1200, 'run');
       // Fade the ending music out under the card, then go back to the very first screen.
@@ -1259,7 +1234,7 @@
         }, 120, 'run');
       }
       try { savePbRecords(); } catch (e) {}
-      // Watching the credits never resets anything: the tour's progress stays.
+      // Nothing is reset here: the new tour starts once the ending is over (AfterEnding).
       TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 1500, 'run');
       app._endingReload = TourScope.later(() => { location.reload(); }, THANKS_RETURN_MS, 'run');
     }
@@ -5110,28 +5085,6 @@
               resetProgressForNewGame();
               // Starting over by hand: the first tour is guided again (free-ride lesson, mission card).
               if (typeof FirstGuide !== 'undefined') FirstGuide.again();
-              TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
-              TourScope.later(() => location.reload(), 1200, 'page');
-            });
-          }));
-        }
-      }
-      {
-        // NEW TOUR+: the cities start over, the parts and stars stay. Same yes card as NEW GAME.
-        const tp = document.getElementById('optTourPlusBtn');
-        if (tp) {
-          tp.addEventListener('click', Gate.onInput(() => {
-            if (!canStartNewTourPlus()) return;
-            const requestedTour = currentTourId();
-            const en = app.lang === 'en';
-            askConfirm({
-              title: en ? 'Start a New Tour+?' : '새 일주+를 시작할까요?',
-              body: en ? 'The cities start over. Your parts and stars stay, and trophies and best times are kept.'
-                       : '도시는 처음부터 다시 시작해요. 부품과 별은 그대로 남고, 업적과 최고 기록도 남아요.',
-              yes: en ? 'NEW TOUR+' : '새 일주+', no: en ? 'CANCEL' : '취소',
-            }, () => {
-              if (requestedTour !== currentTourId() || !canStartNewTourPlus()) return;
-              startNewTourPlus();
               TourScope.later(() => { if (typeof CloudSave !== 'undefined' && CloudSave.flush) CloudSave.flush(); }, 300, 'page');
               TourScope.later(() => location.reload(), 1200, 'page');
             });

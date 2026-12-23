@@ -4,7 +4,7 @@
 const QA = require('node:path').join(__dirname, '..');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { vm, fs, path, src, boot, section, device, authFixture, ringPass, transitionDevice, syncedLobby, startSelectedCity, progressLobby, saveConquests, backDevice, pendingReset, pendingTourPlus, endingDevice, pendingLoss, skipTraining, finishGrandPrix, stageButton, garageTabs, driveJourney, nextBuildDevice, beginBuild, clickBlockers, wallPhysics, square, duelMoves, tourPlusOfferDevice, saveStoreDevice } = require('../lib/save_fixture.cjs');
+const { vm, fs, path, src, boot, section, device, authFixture, ringPass, transitionDevice, syncedLobby, startSelectedCity, progressLobby, saveConquests, backDevice, pendingReset, endingDevice, pendingLoss, skipTraining, finishGrandPrix, stageButton, garageTabs, driveJourney, nextBuildDevice, beginBuild, clickBlockers, wallPhysics, square, duelMoves, saveStoreDevice } = require('../lib/save_fixture.cjs');
 
 
 for (const [label, initial, second, change, expected] of [
@@ -337,12 +337,6 @@ for (const [name, block] of clickBlockers) {
       if (block && name !== 'ownership lost') assert.equal(d.app.mode, mode);
     });
   }
-  test('NEW TOUR+ confirmation respects Gate: ' + name, () => {
-    const d = pendingTourPlus();
-    d.run('app.cityStars.seoul=2; ' + block + '; accept()');
-    assert.equal(d.cloud.newGameAt > 0, !block);
-    if (block) assert.equal(d.app.cityStars.seoul, 2);
-  });
 }
 
 // The window-level guard above is not sufficient: ordinary buttons and

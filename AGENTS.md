@@ -63,7 +63,7 @@ top of the new one.
   | Scope | Ends at | Use for |
   |---|---|---|
   | `'run'` | dive, retry, flight to the next city, back to the globe (`TourScope.newRun`) | anything about the current race: HUD, callouts, cinematics, story lines, ending shots |
-  | `'tour'` | New Game, New Tour+, a newer tour adopted from the cloud (`TourScope.newTour`) | things that may cross a flight but not a new tour: tour story typer, radio lines |
+  | `'tour'` | New Game, the new tour after the ending, a newer tour adopted from the cloud (`TourScope.newTour`) | things that may cross a flight but not a new tour: tour story typer, radio lines |
   | `'page'` | never (the page is reloaded) | title screen, generic toasts, reload and reset timers |
 
   Any other scope throws. When unsure, choose the shorter one.
@@ -215,8 +215,8 @@ over a newer tour; one phase of the ending checking the tour while another does 
   releases every phase at once.
 - A new phase is a module released in `RUN_RELEASES` (rule 2), entered through `step`.
 - The ending schedules no page work. Its thank-you card offers no choices and goes back to the title
-  with a `'run'`-scoped reload, so a newer tour or a run boundary cancels it. New tours start from the
-  options, outside the ending.
+  with a `'run'`-scoped reload, so a newer tour or a run boundary cancels it. The next tour starts on the globe, outside the
+  ending (`AfterEnding`, rule 10).
 
 Enforced by: "the ending has one owner", and a behavior matrix in `tools/qa/unit/ending.devices.cjs` that
 interrupts every phase (tour, recap, credits, thank-you card) with a newer tour and with a run boundary.
@@ -266,7 +266,12 @@ counted after New Game.
 - Wrap every `localStorage` access in `try/catch`.
 - A run remembers its tour (`app.runTour`). Results of a run for which `staleRun()` is true are not counted.
 - Tour state is reset only by `resetProgressForNewGame`, never piece by piece elsewhere.
-- Owner rule: parts bought in the star garage are never refunded or taken back, by any reset or merge.
+- A tour whose ending was seen is over: back on the globe `AfterEnding` starts the next one (rule of the owner,
+  2026-12). Best times, trophies and the difficulties cleared stay; cities, stars, parts, story and the trip log
+  start again. It is the only code that does this, and it takes the next tour number, not the clock, so two devices
+  that finished the same tour go on in the same new one.
+- Owner rule: within a tour, parts bought in the star garage are never refunded or taken back, by any merge. Only a
+  new tour (New Game, or the one after the ending) starts the garage over.
 
 ## 11. Feel, camera, shadows and the save format
 

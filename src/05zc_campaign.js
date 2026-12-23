@@ -303,6 +303,7 @@
       // Called every frame on the globe.
       update(nowSec) {
         EndingResume.update();
+        AfterEnding.update();
         this._build();
         if (!this.shell) return;
         const dt = Math.min(0.1, this._last ? nowSec - this._last : 0); this._last = nowSec;
@@ -636,6 +637,37 @@
         el.classList.remove('hidden');
         el.querySelector('[data-er-go]').addEventListener('click', Gate.onInput(() => { el.classList.add('hidden'); SoundStudio.playUiConfirmSweep && SoundStudio.playUiConfirmSweep(); playFullEnding(); }));
         el.querySelector('[data-er-later]').addEventListener('click', Gate.onInput(() => { el.classList.add('hidden'); SoundStudio.playUiTick && SoundStudio.playUiTick(); }));
+      }
+    };
+
+    // Once the ending has been seen, its tour is over: the globe starts a new one, as on a first run
+    // (difficulty first, then the opening). Best times, trophies and the difficulties cleared stay;
+    // cities, stars, parts, story and the trip log start again (the owner's rule, 2026-12).
+    // Asked every frame on the globe, so it holds whichever way the ending was left (the title after the
+    // thank-you card, back out of the credits, a restart) and for a finished tour that arrives from the cloud.
+    const AfterEnding = {
+      tour: null, tell: false,
+      due() {
+        return SpecialStages.state.finalBeaten && SpecialStages.state.endingSeen === true && !Ending.active
+          && app.mode === 'globe' && !app.cityLoading && this.tour !== currentTourId() && Gate.write() && !CloudSave.staleTab();
+      },
+      update() {
+        if (this.due()) this.begin();
+        if (this.tell && !(typeof TitleIntro !== 'undefined' && TitleIntro.active)) {
+          this.tell = false;
+          CloudSave._toast(app.lang === 'en' ? '🌍 A new journey begins. Your best times and trophies are kept.' : '🌍 새 여행이 시작됐어요. 최고 기록과 업적은 그대로예요.');
+        }
+      },
+      begin() {
+        this.tour = currentTourId();   // once for each finished tour
+        Trophies.catchUp();            // what the finished tour earned is kept before its state goes
+        // The next number, not the clock: two devices that finished the same tour go on in the same new one.
+        resetProgressForNewGame(Number(this.tour) + 1);
+        Parts.applyMount();
+        syncWorldTourProgressUI(); renderCityChips(); refreshLobbyBestLabel();
+        focusGlobeOnCity(firstOpenCity(), false, true);
+        this.tell = true;
+        CloudSave.flush();
       }
     };
 

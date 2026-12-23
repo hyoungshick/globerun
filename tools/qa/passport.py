@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks for the passport update: records per difficulty, pace against the best run, trophies,
 the passport (cities, monster album, trophies), the lobby city tip, the auto-flight option, the
-start facing a landmark and NEW TOUR+.  Usage: passport.py [out_dir]"""
+start facing a landmark and the new tour after the ending.  Usage: passport.py [out_dir]"""
 import json, math, os, sys
 from playwright.sync_api import sync_playwright
 
@@ -150,8 +150,8 @@ with sync_playwright() as p:
     checks['start_faces_landmark'] = all(v is not None and v < 70 for v in angs.values())
     b.close()
 
-    # --- NEW TOUR+
-    FULL = BASE + ("if(!sessionStorage.getItem('seeded')){sessionStorage.setItem('seeded','1');"
+    # --- the ending and the new tour after it
+    FULL = ("if(!sessionStorage.getItem('seeded')){sessionStorage.setItem('seeded','1');" + BASE +
                    "const ids=['seoul-gwanghwamun','busan-haeundae','tokyo-minato','shanghai-bund','paris-eiffel','london-westminster','nyc-manhattan','rome-colosseum','san-francisco-gg','singapore-marina','dubai-downtown','cairo-giza','cape-town','rio-copacabana','sydney-harbour'];"
                    "const cl={},st={};ids.forEach(i=>{cl[i]=true;st[i]=3;});"
                    "localStorage.setItem('globerun_cleared_v7',JSON.stringify(cl));localStorage.setItem('globerun_stars_v1',JSON.stringify(st));"
@@ -164,14 +164,18 @@ with sync_playwright() as p:
     pg.wait_for_timeout(4200)
     checks['ending_has_no_choices'] = pg.evaluate("!document.querySelector('#endingThanks button')")
     pg.screenshot(path=f'{OUT}/ending.png')
-    # NEW TOUR+ is in the options once the ending was seen
-    pg.evaluate("releaseEndingCredits(); app.mode='globe'; SpecialStages.state.endingSeen=true; openOptionsModal();")
-    checks['options_has_plus'] = pg.evaluate("!document.getElementById('optTourPlusBtn').classList.contains('hidden')")
-    pg.evaluate("document.getElementById('optTourPlusBtn').click()"); pg.wait_for_timeout(300)
-    checks['plus_needs_a_yes'] = pg.evaluate("countClearedWorldRegions()===15 && !document.getElementById('confirmCard').classList.contains('hidden')")
-    pg.evaluate("document.querySelector('#confirmCard [data-c-yes]').click()"); pg.wait_for_timeout(400)
-    after = pg.evaluate("[countClearedWorldRegions(), Parts.lv('engine'), Parts.core('car'), Parts.earned(), Parts.spent(), Parts.balance(), SpecialStages.state.finalBeaten]")
-    checks['plus_keeps_parts_and_stars'] = after[0] == 0 and after[1] == 3 and after[2] == 2 and after[3] == before[0] and after[5] == before[2] and after[6] is False
+    # Back on the globe the seen ending starts a new tour: records and trophies stay, the rest starts over
+    pg.evaluate("app.records['seoul-gwanghwamun__car']=41.2; savePbRecords(); releaseEndingCredits(); SpecialStages.state.endingSeen=true; SpecialStages.save();")
+    ready(pg); pg.wait_for_timeout(600)
+    after = pg.evaluate("[countClearedWorldRegions(), Parts.lv('engine'), Parts.core('car'), Parts.earned(), SpecialStages.state.finalBeaten, app.records['seoul-gwanghwamun__car'], GameMode.state.picked]")
+    checks['new_tour_after_ending'] = before[0] > 0 and after == [0, 0, 0, 0, False, 41.2, False]
+    pg.evaluate("window.__qaSkipFlow=false; app.mode='globe'; document.getElementById('launchOpenWorldBtn').click()")
+    pg.wait_for_timeout(700)
+    checks['start_asks_difficulty'] = pg.evaluate("!document.getElementById('modeModal').classList.contains('hidden')")
+    pg.screenshot(path=f'{OUT}/new_tour.png')
+    pg.evaluate("GameMode.dismissPicker(); Passport.open()"); pg.wait_for_timeout(500)
+    checks['passport_keeps_records'] = pg.evaluate("document.querySelector('[data-pp-city=\"seoul-gwanghwamun\"]').textContent.includes('41.2')")
+    pg.screenshot(path=f'{OUT}/new_tour_passport.png')
     checks['trophies_survive_new_tour'] = pg.evaluate("Trophies.has('tour') && Trophies.has('allstars')")
     b.close()
 

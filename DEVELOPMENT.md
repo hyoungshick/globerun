@@ -281,7 +281,7 @@ python3 tools/qa/mobile_flow.py           # 휴대폰 가로(844x390, 터치): �
 - Stage flow: mount pick, then WARNING (2.2 s) and the rampage cutscene right away, then the countdown. The free-ride cruise is no longer used. Retry goes straight to the rampage.
 - Retry bug: `StageFlow.placed` was left true from the previous run, so after a retry the rebuilt monster was never placed or shown. `beginCruise` now resets it.
 - Monster motion (05): speed is acceleration-limited (7.5 m/s², 11 when surging, braking 15 m/s²); lane changes go through a lateral speed and acceleration limit (sideways speed at most 30% of forward speed, 6.5 m/s² or 10.5 m/s² when dodging); at junctions the lane offset is re-projected onto the new road so the body does not jump; heading follows the path with a yaw-rate limit.
-- Trophy button opens the conquered-city list (`openConquestModal`). Cleared cities stay open for replays (gold knob under the stars); stars and best times only go up. After the ending the progress is kept: the thank-you card offers no choices and, after about 9.5 s, reloads to the HERSOFT ident and the title. NEW GAME and NEW TOUR+ are in the options (NEW TOUR+ once the ending was seen), each behind a yes card.
+- Trophy button opens the conquered-city list (`openConquestModal`). Cleared cities stay open for replays (gold knob under the stars); stars and best times only go up. The thank-you card of the ending offers no choices and, after about 9.5 s, reloads to the HERSOFT ident and the title. By then the tour is over: `AfterEnding` (asked every frame on the globe) starts a new one, so START asks the difficulty and plays the opening as on a first run. Best times, trophies and the difficulties cleared stay; cities, stars, parts, story and the trip log start again. An ending cut short (`endingSeen === false`) is offered again first and resets nothing. NEW GAME is in the options behind a yes card.
 - "Training" is now "Tutorial" in the UI. The English voice lines still say "training ground".
 - `sim.py` accepts `SIM_CITY=<city-id>` to test one city.
 
@@ -413,7 +413,7 @@ Until the first city is conquered:
 `StageDifficulty.current()` and the traffic setup pass through `FirstRun.soften()`, which does nothing once any city is cleared.
 
 ### Star garage (src/05l_parts.js)
-- Stars from every city, bonus stage and the final (`app.cityStars`, max 57) buy parts. Spent stars are worked out from the owned levels, so cloud merges keep the higher level of each part. Bought parts are never refunded or taken back (owner decision): if two devices spent the same stars, both parts stay and the balance stays at zero until earned stars catch up.
+- Stars from every city, bonus stage and the final (`app.cityStars`, max 57) buy parts. Spent stars are worked out from the owned levels, so cloud merges keep the higher level of each part. Within a tour bought parts are never refunded or taken back (owner decision): if two devices spent the same stars, both parts stay and the balance stays at zero until earned stars catch up.
 - Shared slots, three levels each (2/3/4 stars): engine (top speed +4%, acceleration +8%, boost charge +15%), body (damage -15%, max hearts +1, +0.5 s invulnerability), ram (monster damage +10%, combo window +30%, +25% from the 3rd combo hit).
 - Mount cores, two levels each (2/4 stars), change the mount's skill: Nitro Ram longer / cooldown refund on a monster hit; Ghost Weave 4.5 s / boost per car phased; Sky Leap 7 s cooldown / landing shockwave; Bulldozer 4 s / wall slam x2; Dino Roar 2.2 s stun / wider roar and +25% damage on a stunned monster.
 - Parts are fitted in 3D on the mount's torso box (largest solid mesh): twin rear boosters with fins and blue flames that grow with speed and boost, carbon side armor with neon seams, chrome shoulder guards, a shield ring, a chrome ram bar with spikes and hot tips, and a pulsing core crystal in the mount's colour with an orbit ring.
@@ -475,7 +475,8 @@ Until the first city is conquered:
 - `PaceBook` samples the monster's HP once a second; a new best keeps its curve (localStorage `globerun_pace_v1`, local only, 140 newest), and replays show the HP gap to it under the timer. A ghost car was left out on purpose: the monster roams differently every run, so the route of the best run says little.
 - `Trophies`: 16 fixed trophies, kept through new tours and merged as a union in the cloud save. Progress from before trophies existed is awarded quietly at start-up (`catchUp`).
 - `Passport`: the trophy button opens it. Cities and monsters (thumbnails and a turnable 3D view drawn by a small renderer that closes with the passport; unconquered monsters are silhouettes), the city event, the best ride, records per difficulty, and the trophy list.
-- NEW TOUR+ in the options (shown on the globe once the ending was seen): cities start over, parts stay, and the stars earned so far are carried under `cityStars['carry-tour']`.
+- NEW TOUR+ (a second tour with the parts and stars kept) was removed in 2026-12: the tour after the ending always starts from nothing. A save still in such a tour keeps its stars under `cityStars['carry-tour']` until that tour ends.
+- The passport keeps "Watch the ending again" once the tour was ever finished (`GameMode.everCleared`), shows the best time of a city that is not conquered yet in this tour, and a replayed ending changes nothing in the tour being played.
 - Options: "next city automatically" (`globerun_autofly`). The start road is chosen to face the city's signature landmark.
 
 
@@ -714,7 +715,7 @@ What changed:
 
 - **Trophy pop-ups** wait while the ending story or joyride (or any story scene) plays and show once it is over, so "Round the World" lands on the journey recap, not on the art.
 - **Stale QA scripts.** `flow.py` and `mobile_flow.py` now pick the difficulty when a new tour asks for it; `mobile_flow.py` opens the training ground from the lobby button (the first START no longer goes there).
-- **Sweep coverage** used for this round: every script in `tools/qa` on phone, tablet and PC; every city played in a row (dive, chase, win, result, back to the globe) with and without the post-processing composer, checking page errors and JS heap and GPU object counts after each city; the final through the whole ending in English with no composer; the cloud payload checked against Firestore's rules (no `undefined`, no nested arrays) for a fresh start, a full tour, NEW TOUR+ and a new game.
+- **Sweep coverage** used for this round: every script in `tools/qa` on phone, tablet and PC; every city played in a row (dive, chase, win, result, back to the globe) with and without the post-processing composer, checking page errors and JS heap and GPU object counts after each city; the final through the whole ending in English with no composer; the cloud payload checked against Firestore's rules (no `undefined`, no nested arrays) for a fresh start, a full tour, NEW TOUR+ (since removed) and a new game.
 
 
 ## Save and driving regressions
