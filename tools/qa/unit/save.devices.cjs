@@ -1584,3 +1584,148 @@ for(const current of ['101','102']){
     assert.equal(again.m.get('globerun_stars_v1'),'{"tokyo":2}');
   });
 }
+
+// Rules 11/12: boot recovery must be verified before admitting normal writes.
+// A partial repair must not make the only good backup replaceable by the
+// malformed/empty state that the game would otherwise read during boot.
+for (const fault of ['throw', 'ignored write']) {
+  for (const [key, previous, currentTour] of [
+    ['globerun_cleared_v7', '{"seoul":true}', '100'],
+    ['globerun_stars_v1', '{"seoul":3}', '100'],
+    ['globerun_boss_records_v7', '{"seoul__car":42}', '101'],
+    ['globerun_mode_v1', '{"cleared":{"hard":2},"id":"hard","picked":true}', '101'],
+    ['globerun_tourstory_v1', '[3,7]', '100']
+  ]) {
+    test('failed boot backup repair is non-destructive: '+fault+' / '+key, () => {
+      const backup = JSON.stringify({v:1,data:{globerun_newgame_at:'100',[key]:previous}});
+      const entries = [['globerun_save_v','1'], ['globerun_newgame_at',currentTour],
+        [key,'{bad'], ['globerun_save_backup',backup]];
+      const d = saveStoreDevice(entries, `
+        const set=localStorage.setItem;
+        localStorage.setItem=function(k,v){
+          if(k===${JSON.stringify(key)}) { if(${fault==='throw'}) throw Error('quota'); return; }
+          return set.call(this,k,v);
+        };
+      `);
+      assert.equal(d.SaveStore.readOnly,true,'incomplete boot recovery must refuse further writes');
+      assert.equal(d.TabLock.canWrite(),false,'local and cloud save admission');
+      assert.equal(d.SaveStore.repaired.includes(key),false,'not repaired unless read back');
+      assert.equal(d.SaveStore.backup(),false,'do not replace the last good backup');
+      d.ls.setItem('globerun_save_backup','{}');
+      d.ls.setItem('globerun_stars_v1','{}');
+      assert.equal(d.m.get('globerun_save_backup'),backup);
+      const fresh=saveStoreDevice(d.m);
+      assert.equal(fresh.SaveStore.readOnly,false);
+      const expected=key==='globerun_mode_v1'?'{"cleared":{"hard":2}}':previous;
+      assert.equal(fresh.m.get(key),expected,'successful reboot recovers the valid record');
+      assert.equal(JSON.parse(fresh.m.get('globerun_save_backup')).data[key],expected);
+    });
+  }
+  test('failed boot removal cannot bless invalid old-tour data: '+fault, () => {
+    const key='globerun_cleared_v7';
+    const backup=JSON.stringify({v:1,data:{globerun_newgame_at:'100',[key]:'{"seoul":true}'}});
+    const d=saveStoreDevice([['globerun_save_v','1'],['globerun_newgame_at','101'],
+      [key,'{bad'],['globerun_save_backup',backup]], `
+      const remove=localStorage.removeItem;
+      localStorage.removeItem=function(k){
+        if(k===${JSON.stringify(key)}) { if(${fault==='throw'}) throw Error('quota'); return; }
+        return remove.call(this,k);
+      };
+    `);
+    assert.equal(d.SaveStore.readOnly,true);
+    assert.equal(d.TabLock.canWrite(),false);
+    assert.equal(d.m.get('globerun_save_backup'),backup);
+    const fresh=saveStoreDevice(d.m);
+    assert.equal(fresh.SaveStore.readOnly,false);
+    assert.ok(!fresh.m.has(key),'no old-tour progress restored');
+  });
+  test('failed boot version stamp cannot admit writes: '+fault, () => {
+    const d=saveStoreDevice([['globerun_cleared_v7','{"seoul":true}']], `
+      const set=localStorage.setItem;
+      localStorage.setItem=function(k,v){
+        if(k===SaveStore.KEY) { if(${fault==='throw'}) throw Error('quota'); return; }
+        return set.call(this,k,v);
+      };
+    `);
+    assert.equal(d.SaveStore.readOnly,true);
+    assert.equal(d.TabLock.canWrite(),false);
+    assert.equal(d.m.get('globerun_cleared_v7'),'{"seoul":true}');
+    const fresh=saveStoreDevice(d.m);
+    assert.equal(fresh.SaveStore.readOnly,false);
+    assert.equal(fresh.m.get('globerun_save_v'),'1');
+  });
+}
+
+// An inaccessible backup is not an absent or malformed backup. Never erase
+// the only recoverable record merely because its read failed during boot.
+for (const [key, recovered, currentTour] of [
+  ['globerun_cleared_v7','{"seoul":true}','100'],
+  ['globerun_parts_v1','{"engine":2}','100'],
+  ['globerun_special_v1','{"done":{"bonus-escape":true}}','100'],
+  ['globerun_story_v1','{"opening":1}','100'],
+  ['globerun_journey_v1','{"rams":8}','100'],
+  ['globerun_trophies_v1','{"first":123}','101'],
+  ['globerun_pace_v1','{"seoul__car":{"hp":[1000,0]}}','101'],
+  ['globerun_hints','{"dash":1}','101']
+]) {
+  test('failed boot backup read preserves recoverable data: '+key, () => {
+    const backup=JSON.stringify({v:1,data:{globerun_newgame_at:'100',[key]:recovered}});
+    const d=saveStoreDevice([['globerun_save_v','1'],['globerun_newgame_at',currentTour],
+      [key,'{bad'],['globerun_save_backup',backup]], `
+      const get=localStorage.getItem;
+      localStorage.getItem=function(k){
+        if(k===SaveStore.BACKUP) throw Error('temporary read failure');
+        return get.call(this,k);
+      };
+    `);
+    assert.equal(d.SaveStore.readOnly,true);
+    assert.equal(d.TabLock.canWrite(),false);
+    assert.equal(d.m.get(key),'{bad','do not erase the candidate for repair');
+    assert.equal(d.m.get('globerun_save_backup'),backup,'do not overwrite unreadable backup');
+    const fresh=saveStoreDevice(d.m);
+    assert.equal(fresh.SaveStore.readOnly,false);
+    assert.equal(fresh.m.get(key),recovered);
+  });
+}
+
+// A second tab may skip the threshold of an optional bonus while this tab
+// still shows an older result card. The same destination owner must be
+// re-evaluated on continue, even when the old target was rings or GP.
+for(const n of [11,15]){
+  for(const [done,oldTarget] of [[[],'RING_CITY'],[['RING_CITY'],'GP_CITY'],[['GP_CITY'],'RING_CITY']]){
+    test('mandatory escape after same-tour local progress jump: '+n+' / '+oldTarget+' / '+done.join('+'),async()=>{
+      const local=new Map([['globerun_newgame_at','100']]);
+      const a=progressLobby(local), b=progressLobby(local);
+      saveConquests(b,10,done);
+      b.run(`app.mode='stageClear';app.lastRunWon=true;AutoAdvance.target=${oldTarget}`);
+      assert.equal(b.run('nextStopAfterWin().id'),b.run(oldTarget+'.id'));
+      saveConquests(a,n,done);
+      const announced=b.run('nextStopAfterWin().id');
+      b.run('AutoAdvance.go()');
+      b.run('app.mode="globe"');
+      const start=await startSelectedCity(b);
+      assert.deepEqual([announced,b.app.launched,start],['escape-city','escape-city','escape-city']);
+    });
+  }
+}
+
+// Two actual independent save fixtures join non-overlapping cities in an
+// initially offline session. Test re-upload + fresh reload of that tour.
+for(const n of [11,15]){
+  for(const done of [[],['bonus-rings'],['bonus-grandprix'],['bonus-rings','bonus-grandprix']]){
+    test('mandatory escape after offline cloud union and reload: '+n+' / '+done.join('+'),async()=>{
+      const store={}, a=device(store), b=device(store);
+      for(let i=0;i<6;i++) a.win('city-'+i,2);
+      for(let i=6;i<n;i++) b.win('city-'+i,2);
+      for(const id of done)a.special.state.done[id]=true;
+      await a.login();
+      store.offline=true; await b.login();
+      assert.equal(b.cloud.synced(),false);
+      store.offline=false; assert.equal(await b.cloud.flush(),true);
+      assert.equal(Object.keys(b.app.clearedRegions).length,n);
+      const c=device(store); await c.login();
+      assert.equal(Object.keys(c.app.clearedRegions).length,n);
+      assert.deepEqual([b.special.pickNext().id,c.special.pickNext().id],['escape-city','escape-city']);
+    });
+  }
+}
