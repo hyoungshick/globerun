@@ -33,7 +33,7 @@
       metal_med_0: -1.2, metal_med_1: 0.0, metal_med_2: 2.8,
       plate_heavy_0: 0.6, plate_heavy_1: -0.2, plate_heavy_2: 0.0,
       punch_heavy_0: 0.2, punch_heavy_1: 0.0, punch_heavy_2: 0.0,
-      impact_light_0: 0.2, impact_light_1: 0.0, impact_light_2: 0.0, impact_light_3: -0.1
+      impact_light_0: 0.0, impact_light_1: 0.0, impact_light_2: 0.0, impact_light_3: 0.0
     };
 
     const SfxBank = {
