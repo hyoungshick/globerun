@@ -263,3 +263,39 @@ test('one hit, one buzz: a weaker vibration right behind a stronger one is dropp
   assert.equal(d.run(`(() => { const got = []; navigator.vibrate = (p) => got.push(JSON.stringify(p)); FeelFX.time = 5; FeelFX._vibAt = 0; FeelFX._vibOn = 0;
     FeelFX.vibrate([0, 80, 30, 34]); FeelFX.vibrate(28); FeelFX.time = 5.05; FeelFX.vibrate([0, 35]); FeelFX.time = 5.4; FeelFX.vibrate(15); return got.join(' '); })()`), '[0,80,30,34] 15');
 });
+
+// Owner, 2026-12-25: the sound and the effects of a collision follow from its physics.
+test('a collision is worked out once from its physics: energy, impulse, and what gives way', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const of = (h) => Impact.of(h), car = { a: 'metal', m1: 1.28 };
+    return JSON.stringify({ wall: of({ ...car, b: 'stone', vn: 20 }), pair: of({ ...car, b: 'metal', m2: 1.28, vn: 20 }), slow: of({ ...car, b: 'stone', vn: 6 }), boost: of({ ...car, b: 'stone', vn: 20, boost: 2 }),
+      soft: of({ a: 'soft', m1: 1.45, b: 'stone', vn: 20 }), graze: of({ ...car, b: 'stone', vn: 3, vt: 30, tx: 0, tz: 5 }), ks: [2, 5, 10, 20, 40, 80].map((vn) => of({ ...car, b: 'stone', vn }).k), yieldE: Impact.E_YIELD, ride: (app.mountId = 'hippo', Impact.ride()), ride2: (app.mountId = 'car', Impact.ride()) }); })()`));
+  assert.ok(Math.abs(r.wall.E - 0.5 * 1.28 * 400) < 1e-6 && Math.abs(r.wall.J - 1.28 * 20) < 1e-6, 'a wall does not move: all of the ride\'s mass is in it');
+  assert.ok(Math.abs(r.pair.E - 0.5 * 0.64 * 400) < 1e-6, 'two equal bodies share it: the reduced mass is half');
+  assert.ok(Math.abs(r.boost.E - 2 * r.wall.E) < 1e-6);
+  r.ks.forEach((k, i) => assert.ok(k >= 0 && k <= 1 && (!i || k >= r.ks[i - 1]), 'k rises with the speed: ' + r.ks)); assert.ok(r.ks[0] < 0.05 && r.ks[5] === 1);
+  assert.ok(r.slow.E < r.yieldE && r.slow.crumple === 0 && r.wall.crumple > 0.3 && r.wall.E > r.yieldE, 'nothing buckles under the yield energy');
+  assert.ok(r.soft.ring === 0 && r.soft.crumple === 0 && r.soft.contact === 'soft' && r.wall.contact === 'metal' && r.wall.ring > r.slow.ring);
+  assert.ok(r.graze.glance > 0.9 && r.graze.scrape > 0.5 && r.wall.scrape === 0 && Math.abs(r.graze.tz - 1) < 1e-9);
+  assert.deepEqual(r.ride, { m: 1.45, mat: 'soft' }); assert.equal(r.ride2.mat, 'metal');
+});
+test('what a collision shows follows from the same numbers: sparks off steel along the surface, dust off stone, scrap where metal gave way', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const sparks = [], smoke = [], scrap = [], rings = []; let snd = 0;
+    SparkFX.burst = (x, y, z, hex, n, sp, o) => sparks.push({ n, sp, o }); SparkFX.flare = () => {}; FXPool.spawnDamageSmoke = () => smoke.push(1); FXPool.spawnShockwave = (x, y, z, c, rad) => rings.push(rad);
+    FXPool.spawnMetalDebris = (x, y, z, a, b, n, dir) => scrap.push({ n, dir }); SoundStudio.playImpact = () => { snd++; };
+    const car = { a: 'metal', m1: 1.28, x: 3, z: 4, nx: 1, nz: 0 }, take = () => { const o = { sparks: sparks.slice(), smoke: smoke.length, scrap: scrap.slice(), rings: rings.slice() }; sparks.length = smoke.length = scrap.length = rings.length = 0; return o; };
+    Impact.hit({ ...car, b: 'stone', vn: 5 }); const bump = take(); Impact.hit({ ...car, b: 'stone', vn: 30 }); const hard = take();
+    Impact.hit({ ...car, b: 'stone', vn: 4, vt: 30, tx: 0, tz: 30 }); const graze = take(); Impact.hit({ a: 'soft', m1: 1.45, b: 'wood', vn: 20, x: 1, z: 1, nx: 1, nz: 0 }); const soft = take();
+    Impact.hit({ ...car, b: 'stone', vn: 30, fx: false }); const quiet = take();
+    FeelFX.time = 50; const k1 = Impact.hit({ ...car, b: 'stone', vn: 9, key: 'wall', gap: 0.25 }); FeelFX.time = 50.1; const k2 = Impact.hit({ ...car, b: 'stone', vn: 9, key: 'wall', gap: 0.25 }); FeelFX.time = 50.4; const k3 = Impact.hit({ ...car, b: 'stone', vn: 9, key: 'wall', gap: 0.25 });
+    FeelFX.time = 1; const k4 = Impact.hit({ ...car, b: 'stone', vn: 9, key: 'wall', gap: 0.25 });
+    return JSON.stringify({ bump, hard, graze, soft, quiet, keyed: [!!k1, !!k2, !!k3, !!k4], snd }); })()`));
+  assert.ok(r.hard.sparks[0].n > r.bump.sparks[0].n * 3 && r.hard.sparks[0].sp > r.bump.sparks[0].sp * 1.8, 'more and faster sparks the harder steel is struck');
+  assert.ok(r.hard.scrap.length === 1 && r.hard.scrap[0].n >= 10 && r.hard.scrap[0].dir.x === 1 && r.bump.scrap.length === 0, 'scrap only where metal buckled, thrown off the wall');
+  assert.ok(r.hard.smoke > r.bump.smoke && r.hard.rings.length === 1 && r.bump.rings.length === 0, 'dust by the weight that landed');
+  assert.ok(r.graze.sparks[0].o.dirZ > r.graze.sparks[0].o.dirX * 1.5, 'a graze throws its sparks along the wall, the way the ride slid');
+  assert.ok(r.soft.sparks.length === 0 && r.soft.scrap.length === 0 && r.soft.smoke > 0, 'a hippo on a tree: dust, no sparks, no scrap');
+  assert.deepEqual([r.quiet.sparks.length, r.quiet.smoke, r.quiet.scrap.length], [0, 0, 0]);
+  assert.deepEqual(r.keyed, [true, false, true, true], 'a keyed collision repeats no faster than its gap, and a clock that starts again does not block it');
+});

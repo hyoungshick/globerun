@@ -1505,7 +1505,8 @@
           }
           FXPool.spawnMetalDebris(b.x, 1.5, b.z, 0xfacc15, 0xf97316, 18);
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0xf97316, 9.5);
-          SoundStudio.playHeavyMetalCrash(1.45, false);
+          // the monster's whole weight into a wall: nothing of the ride is in this one
+          Impact.hit({ vn: 24, m1: MonsterKit.mass(b.spec), a: 'metal', b: 'stone', boost: 1.4 });
           SoundStudio.playMaleCommentary('wall_slam', true);
           SoundStudio.playFemalePraise('wall_slam');
           FXPool.addFloatingText(`🏢 WALL SLAM -${bonus}!!`, '#fb923c');

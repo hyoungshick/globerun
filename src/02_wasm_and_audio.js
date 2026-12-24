@@ -1458,168 +1458,53 @@
         o.start(t); o.stop(t + 0.25);
       },
 
-      playHeavyMetalCrash(severity, isOffensiveCrush) {
-        if (!this.ready || this.muted || !this.sfxOn) return;
+      // A collision is played from its parts, in the amounts its physics gives (Impact.of): the weight below, what the
+      // surfaces do when they meet, a car body taking it, metal buckling, pieces. The parts are recordings, made by
+      // scripts/prepare-crash.py; nothing is synthesized here (filtered noise hissed after every hit, owner 2026-12-25).
+      playImpact(p) {
+        if (!this.ready || this.muted || !this.sfxOn || !p || !(p.k > 0)) return false;
         const t = this.ctx.currentTime;
-        // Boss hits fire this twice in one frame (direct call + addImpactFeedback);
-        // stacking identical synth layers only smears the transient, so merge them.
-        if (this._lastCrashT !== undefined && t - this._lastCrashT < 0.045) {
-          if (isOffensiveCrush) this.playFemalePraise('hit');
-          return;
-        }
+        // One collision is often reported twice in a frame (the hit, then its feedback): the first report stands.
+        if (this._lastCrashT !== undefined && t >= this._lastCrashT && t - this._lastCrashT < 0.045) return false;
+        const h = p.at ? SfxBank.hear(p.at.x, p.at.z) : { d: 0, gain: 1, pan: 0 };
+        if (h.gain < 0.03) return false;
         this._lastCrashT = t;
-        const sev = Math.min(1.8, Math.max(0.55, severity || 1.0));
-
-        // 0. Recorded layers (Kenney CC0): metal body + plate rattle, crunch tail on big hits.
-        const sGain = Math.min(1.0, 0.42 + sev * 0.30);
-        SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: sGain * 0.95, rate: 0.86 - (sev - 1) * 0.10, rateVar: 0.05 });
-        SfxBank.play(SfxBank.pick('plate_heavy', 3), { gain: sGain * 0.55, rate: 0.92, delay: 0.012, lowpass: 7000 });
-        if (sev >= 1.3) SfxBank.play(SfxBank.pick('crunch', 5), { gain: Math.min(0.85, (sev - 1.0) * 0.75), rate: 0.95, delay: 0.02 });
-        if (sev >= 1.0) SfxBank.play(SfxBank.pick('glass_heavy', 3), { gain: 0.22 + (sev - 1) * 0.25, delay: 0.035, highpass: 1800 });
-        this.duckMusic(Math.min(0.6, 0.25 + sev * 0.18), 0.10 + sev * 0.08);
-
-        // 1. Chest-Punching Kinetic Sub-Boom (72Hz -> 16Hz waveshaped shock!)
-        const sub = this.ctx.createOscillator();
-        sub.type = 'sine';
-        sub.frequency.setValueAtTime(72, t);
-        sub.frequency.exponentialRampToValueAtTime(16, t + 0.34);
-        const subShaper = this.ctx.createWaveShaper();
-        subShaper.curve = this._makeWarmDriveCurve(5.2);
-        const sg = this.ctx.createGain();
-        sg.gain.setValueAtTime(0.82 * Math.min(1.35, sev), t);
-        sg.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-        sub.connect(subShaper).connect(sg).connect(this.sfxGain);
-        sub.start(t); sub.stop(t + 0.38);
-
-        // 2. Wrenching Twisted-Steel Chassis Groan + Sheet-Metal Tear (`우지직—쾅!!`)!
-        const groan = this.ctx.createOscillator();
-        groan.type = 'sawtooth';
-        groan.frequency.setValueAtTime(188, t + 0.01);
-        groan.frequency.exponentialRampToValueAtTime(54, t + 0.29);
-        const grF = this.ctx.createBiquadFilter();
-        grF.type = 'bandpass'; grF.frequency.setValueAtTime(640, t); grF.frequency.exponentialRampToValueAtTime(210, t + 0.28); grF.Q.value = 3.2;
-        const grSh = this.ctx.createWaveShaper(); grSh.curve = this._makeWarmDriveCurve(6.8);
-        const grG = this.ctx.createGain();
-        grG.gain.setValueAtTime(0.32 * sev, t + 0.01);
-        grG.gain.exponentialRampToValueAtTime(0.001, t + 0.31);
-        groan.connect(grF).connect(grSh).connect(grG).connect(this.sfxGain);
-        groan.start(t + 0.01); groan.stop(t + 0.33);
-
-        [0.0, 0.022, 0.052, 0.095].forEach((delay, idx) => {
-          const crunch = this.ctx.createBufferSource();
-          crunch.buffer = idx % 2 === 1 ? this.noiseBuf : this.whiteBuf;
-          crunch.playbackRate.value = 0.68 + idx * 0.20;
-          const bp = this.ctx.createBiquadFilter();
-          bp.type = idx === 0 ? 'lowpass' : 'bandpass';
-          bp.frequency.setValueAtTime(idx === 0 ? 620 : (1420 - idx * 240), t + delay);
-          bp.frequency.exponentialRampToValueAtTime(175, t + delay + 0.32);
-          bp.Q.value = 1.8;
-          const shaper = this.ctx.createWaveShaper();
-          shaper.curve = this._makeWarmDriveCurve(8.2);
-          const cg = this.ctx.createGain();
-          cg.gain.setValueAtTime((0.52 - idx * 0.09) * Math.min(1.35, sev), t + delay);
-          cg.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.34);
-          crunch.connect(bp).connect(shaper).connect(cg).connect(this.sfxGain);
-          crunch.start(t + delay); crunch.stop(t + delay + 0.36);
-        });
-
-        // 3. Crystalline Tempered Glass Shatter + Inharmonic Shard Tinkle (`쨍그랑—파사삭!`)!
-        for (let gIdx = 0; gIdx < 9; gIdx++) {
-          const off = 0.012 + gIdx * 0.024;
-          const shardHz = 3600 + ((gIdx * 977) % 4100);
-          const gl = this.ctx.createBufferSource();
-          gl.buffer = this.whiteBuf;
-          const hp = this.ctx.createBiquadFilter();
-          hp.type = 'bandpass'; hp.frequency.value = shardHz; hp.Q.value = 8.5;
-          const gg = this.ctx.createGain();
-          gg.gain.setValueAtTime(0.22 * sev, t + off);
-          gg.gain.exponentialRampToValueAtTime(0.001, t + off + 0.085);
-          gl.connect(hp).connect(gg).connect(this.sfxGain);
-          gl.start(t + off); gl.stop(t + off + 0.095);
-
-          if (gIdx % 2 === 0) {
-            const ping = this.ctx.createOscillator();
-            ping.type = 'triangle';
-            ping.frequency.setValueAtTime(shardHz * 0.82, t + off);
-            const pg = this.ctx.createGain();
-            pg.gain.setValueAtTime(0.065 * sev, t + off);
-            pg.gain.exponentialRampToValueAtTime(0.0008, t + off + 0.09);
-            ping.connect(pg).connect(this.sfxGain);
-            ping.start(t + off); ping.stop(t + off + 0.10);
-          }
+        // Far away it is quieter, duller (air takes the highs first) and late (sound takes its time to arrive).
+        const late = Math.min(0.35, h.d / 343), air = h.d > 25 ? 15000 / (1 + (h.d - 25) / 45) : 1e9, g = p.gain * h.gain;
+        const lay = (name, gain, o) => {
+          if (gain < 0.02) return null;
+          const lp = Math.min(o.lowpass || 1e9, air);
+          return SfxBank.play(name, Object.assign(o, { gain, pan: h.pan, delay: (o.delay || 0) + late, lowpass: lp < 15000 ? lp : 0 }));
+        };
+        if (!lay(p.slam ? SfxBank.pick('imp_slam', 3) : SfxBank.pick('imp_thud', 4), g * p.thud, { rate: p.pitch, rateVar: 0.03 })) {
+          SfxBank.play('car_impact_0', { gain: g, pan: h.pan });   // the parts are not loaded yet
+          return true;
         }
-
-        // 4. Bouncing Scrap-Metal Shrapnel Clatter (`딸그락—챙!`) + Tire Skid Bark
-        [0.14, 0.22, 0.31].forEach((bOff, bIdx) => {
-          const cl = this.ctx.createOscillator();
-          cl.type = 'square';
-          cl.frequency.setValueAtTime(920 + bIdx * 370, t + bOff);
-          cl.frequency.exponentialRampToValueAtTime(510 + bIdx * 190, t + bOff + 0.055);
-          const cf = this.ctx.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = 1850; cf.Q.value = 5.5;
-          const cg = this.ctx.createGain();
-          cg.gain.setValueAtTime(0.08 * sev, t + bOff);
-          cg.gain.exponentialRampToValueAtTime(0.001, t + bOff + 0.065);
-          cl.connect(cf).connect(cg).connect(this.sfxGain);
-          cl.start(t + bOff); cl.stop(t + bOff + 0.07);
-        });
-
-        const sk = this.ctx.createBufferSource(); sk.buffer = this.whiteBuf;
-        const skF = this.ctx.createBiquadFilter(); skF.type = 'bandpass';
-        skF.frequency.setValueAtTime(1560, t); skF.frequency.exponentialRampToValueAtTime(940, t + 0.21); skF.Q.value = 7.5;
-        const skG = this.ctx.createGain(); skG.gain.setValueAtTime(0.22 * sev, t); skG.gain.exponentialRampToValueAtTime(0.001, t + 0.23);
-        sk.connect(skF).connect(skG).connect(this.sfxGain);
-        sk.start(t); sk.stop(t + 0.24);
-
-        if (isOffensiveCrush) {
-          this.playFemalePraise('hit');
-        }
+        if (p.contact === 'wood') lay(SfxBank.pick('imp_wood', 3), g * 0.95, { rate: 0.9 + 0.2 * p.pitch, rateVar: 0.05 });
+        if (p.contact === 'soft') lay(SfxBank.pick('imp_soft', 3), g * 0.95, { rate: 0.85 + 0.2 * p.pitch, rateVar: 0.05 });
+        lay(SfxBank.pick('imp_metal', 6), g * 1.35 * p.ring, { rate: 0.8 + 0.25 * p.pitch, rateVar: 0.05, lowpass: p.bright });
+        // sliding along it: steel dragged over the surface, thin and bright, by how fast it slides
+        if (p.scrape > 0.05) lay(SfxBank.pick('imp_metal', 6), h.gain * 0.4 * p.scrape, { rate: 1.25, rateVar: 0.12, highpass: 900, delay: 0.02 });
+        lay(SfxBank.pick('imp_body', 4), g * p.body, { rate: 0.82 + 0.2 * p.pitch, rateVar: 0.04, lowpass: p.bright * 1.6 });
+        // Buckling comes after the contact and lasts longer the deeper it goes; pieces land later still.
+        if (p.crumple > 0.06) lay(SfxBank.pick('imp_crumple', 5), g * (0.25 + 0.65 * p.crumple), { rate: 1.08 - 0.32 * p.crumple, rateVar: 0.04, delay: 0.015 + 0.03 * p.crumple });
+        if (p.debris > 0.05) lay(SfxBank.pick('imp_debris', 3), g * 0.45 * p.debris, { rateVar: 0.08, delay: 0.09 + 0.06 * p.debris });
+        this.duckMusic(Math.min(0.6, 0.1 + p.k * 0.52), 0.08 + p.k * 0.22);
+        return true;
+      },
+      // A hit whose physics are not worked out where it happens: its severity (0.35 to 1.85) stands for a closing speed.
+      playHeavyMetalCrash(severity, isOffensiveCrush) {
+        const sev = Math.min(1.85, Math.max(0.35, severity || 1.0));
+        Impact.hit({ vn: 5 + 17 * sev, m1: 1.2, m2: 1.6, a: 'metal', b: 'metal', fx: false });
+        if (isOffensiveCrush) this.playFemalePraise('hit');
       },
 
-      // A body panel giving way: the thud of the mass, the panel ringing (lower for a heavy monster), sheet metal
-      // folding, and pieces raining down after it. The four are made once (LifeSound) and never play twice at the
-      // same pitch. at: where in the world, so it comes from its own side.
-      playPanelCrush(k, mass, at) {
-        if (!this.ready || this.muted || !this.sfxOn) return;
-        const m = Math.max(0.6, Math.min(3.2, mass || 1)), low = Math.pow(1.3 / m, 0.32), g = Math.min(1, 0.45 + k * 0.32), v = () => (Math.random() < 0.5 ? 0 : 1);
-        SfxBank.play('hit_thud', { at, gain: 0.95 * g, rate: 0.95 * low, rateVar: 0.05 });
-        SfxBank.play('hit_ring_' + v(), { at, gain: 0.5 * g, rate: low, rateVar: 0.09, delay: 0.004 });
-        SfxBank.play('hit_fold_' + v(), { at, gain: 0.8 * g, rate: 0.75 + 0.3 * low, rateVar: 0.1, delay: 0.018 });
-        if (k > 0.7) SfxBank.play('hit_rain', { at, gain: 0.34 * g, rate: 1, rateVar: 0.12, delay: 0.2 + Math.random() * 0.1 });
-      },
-
+      // The monster goes down: a crash of its own, longer and deeper, with glass and a low end that rolls away.
       playCatastrophicBossShatter() {
         if (!this.ready || this.muted || !this.sfxOn) return;
-        this._lastCrashT = undefined;
-        this.playHeavyMetalCrash(1.85, false);
-        const t = this.ctx.currentTime;
-        SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 1.0, rate: 0.9, rateVar: 0.02 });
-        SfxBank.play(SfxBank.pick('crunch', 5), { gain: 0.9, rate: 0.82, delay: 0.05 });
-        [0.12, 0.26, 0.41, 0.6].forEach((d, k) => SfxBank.play(SfxBank.pick('glass_heavy', 3), { gain: 0.42 - k * 0.07, delay: d, rate: 1.05 + k * 0.06, pan: (k % 2 ? 0.45 : -0.45) }));
-        [0.3, 0.52, 0.8].forEach((d, k) => SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.34 - k * 0.07, delay: d, rate: 1.1 + k * 0.1, pan: (k % 2 ? -0.6 : 0.6) }));
+        this._lastCrashT = this.ctx.currentTime;   // the hit that did it is part of this sound
+        if (!SfxBank.play(SfxBank.pick('crash_ko', 2), { gain: 1.45, rateVar: 0.02 })) SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 1.0 });
         this.duckMusic(0.7, 0.9);
-        // Massive secondary reactor core detonation + cascading 14-piece steel/glass debris rain!
-        const sub2 = this.ctx.createOscillator(); sub2.type = 'sawtooth';
-        sub2.frequency.setValueAtTime(96, t + 0.06);
-        sub2.frequency.exponentialRampToValueAtTime(19, t + 0.72);
-        const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
-        const sh = this.ctx.createWaveShaper(); sh.curve = this._makeWarmDriveCurve(6.5);
-        const g = this.ctx.createGain();
-        g.gain.setValueAtTime(0.68, t + 0.06);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.78);
-        sub2.connect(lp).connect(sh).connect(g).connect(this.sfxGain);
-        sub2.start(t + 0.06); sub2.stop(t + 0.80);
-
-        for (let k = 0; k < 12; k++) {
-          const st = t + 0.08 + k * 0.055;
-          const ns = this.ctx.createBufferSource(); ns.buffer = this.whiteBuf;
-          const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
-          bp.frequency.value = 2200 + ((k * 1190) % 4800); bp.Q.value = 6.2;
-          const ng = this.ctx.createGain();
-          ng.gain.setValueAtTime(0.20 * (1 - k / 16), st);
-          ng.gain.exponentialRampToValueAtTime(0.001, st + 0.11);
-          ns.connect(bp).connect(ng).connect(this.sfxGain);
-          ns.start(st); ns.stop(st + 0.12);
-        }
       },
 
       playExhaustBackfirePop() {
@@ -1873,17 +1758,9 @@
       // Realistic Chassis Scrape + Heavy Thud on Damage (Zero 8-bit square beeps!)
       playDamageHit() {
         if (!this.ready || this.muted || !this.sfxOn) return;
-        const t = this.ctx.currentTime;
         SfxBank.play(SfxBank.pick('punch_heavy', 3), { gain: 0.85, rate: 0.82 });
-        SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.38, rate: 0.9, delay: 0.015 });
+        SfxBank.play(SfxBank.pick('plate_heavy', 3), { gain: 0.5, rate: 0.85, delay: 0.01, lowpass: 5000 });
         this.duckMusic(0.45, 0.22);
-        const scrape = this.ctx.createBufferSource(); scrape.buffer = this.whiteBuf;
-        const sf = this.ctx.createBiquadFilter(); sf.type = 'bandpass';
-        sf.frequency.setValueAtTime(1400, t); sf.frequency.exponentialRampToValueAtTime(420, t + 0.22); sf.Q.value = 2.2;
-        const sh = this.ctx.createWaveShaper(); sh.curve = this._makeWarmDriveCurve(4.0);
-        const sg = this.ctx.createGain(); sg.gain.setValueAtTime(0.30, t); sg.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-        scrape.connect(sf).connect(sh).connect(sg).connect(this.sfxGain);
-        scrape.start(t); scrape.stop(t + 0.26);
       },
 
       playStageVictoryFanfare() {
@@ -2408,19 +2285,8 @@
       },
 
       playCollisionImpact(intensity, kind) {
-        if (kind === 'vehicle' || intensity >= 0.55) {
-          this.playHeavyMetalCrash(intensity, false);
-          return;
-        }
-        if (!this.ready || this.muted || !this.sfxOn) return;
-        const t = this.ctx.currentTime;
-        const mag = Math.min(1.4, Math.max(0.25, intensity));
-        SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.14 + mag * 0.3, rate: 1.0 + (0.5 - mag) * 0.3 });
-        const cr = this.ctx.createBufferSource(); cr.buffer = this.whiteBuf;
-        const cf = this.ctx.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = 950; cf.Q.value = 1.6;
-        const cg = this.ctx.createGain(); cg.gain.setValueAtTime(0.32 * mag, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-        cr.connect(cf).connect(cg).connect(this.sfxGain);
-        cr.start(t); cr.stop(t + 0.20);
+        const mag = Math.min(1.6, Math.max(0.25, intensity || 0.5));
+        Impact.hit({ vn: 4 + 15 * mag, m1: 1.2, m2: kind === 'vehicle' ? 1.3 : 0.45, a: 'metal', b: kind === 'vehicle' ? 'metal' : 'light', fx: false });
       },
 
       playTrafficWhoosh() {

@@ -15,9 +15,8 @@
         const big = Math.min(1, (dmg || 20) / 60);
         // the monster: a hard shudder and a recoil away from the hit
         this.bump(b, x, z, ux, uz, 0.8 + 0.12 * c + big * 0.5 + (isSuper ? 0.5 : 0));
-        // sound: the panel caves in, the punch deepens and a ding climbs with each link
+        // sound: over the crash (SoundStudio.playHeavyMetalCrash) a ding climbs with each link, and long combos get a low boom
         if (typeof SfxBank !== 'undefined') {
-          SfxBank.play('punch_heavy_' + (c % 3), { gain: 0.55 + 0.06 * c, rate: 1.05 - 0.05 * c, rateVar: 0.04 });
           if (c >= 2) SfxBank.play('coin_0', { gain: 0.22 + 0.03 * c, rate: 0.85 + 0.14 * c });
           if (c >= 4) SfxBank.play('lowboom_1', { gain: 0.35 + 0.05 * c, rate: 0.9 });
         }
@@ -32,11 +31,11 @@
         FeelFX.vibrate([0, 70 + c * 10, 30, 34, 26, 22, 24, 14, 22, 9]);
       },
       // Something hard met the monster at (x, z), from the side (ux, uz) points to; k is about 0.4 to 2.
+      // It is seen, not heard: the sound of a hit is SoundStudio.playHeavyMetalCrash, played by whoever hit.
       bump(b, x, z, ux, uz, k) {
         if (!b || !b.mesh) return;
         this.shake = { b, t: 0, dur: 0.34 + 0.2 * k, amp: 0.2 + 0.24 * k, ux: -ux, uz: -uz };
         BodySkin.strike(b.mesh.userData.chassis, x, 1.8, z, -ux, -uz, 0.022 + 0.018 * k, 0.65 + 0.35 * k);
-        if (typeof SoundStudio !== 'undefined' && SoundStudio.playPanelCrush) SoundStudio.playPanelCrush(k, MonsterKit.mass(b.spec), { x, z });
       },
       tick(b, x, z, ux, uz, n) {
         if (!b || !b.mesh) return;
@@ -130,3 +129,82 @@
       },
       update(dt) { const m = typeof mountMeshes !== 'undefined' && mountMeshes[app.mountId]; if (m) BodySkin.update(m, dt); }
     };
+
+    // Impact: what a collision is, worked out once from its physics and used by everything that sounds or shows it.
+    //   h = { x, y, z, nx, nz,   where, and the contact normal (from the other body toward the first)
+    //         vn, vt,            closing speed along the normal and sliding speed along the surface, m/s
+    //         m1, m2,            masses in the game's units (the bike is 1); no m2: a wall, something that does not move
+    //         a, b,              what the two are made of: 'metal', 'soft' (no panels), 'stone', 'wood', 'light'
+    //         boost,             how much more a charged hit carries (super dash, a critical)
+    //         key, gap, fx }     no more than one for this key every gap seconds; fx: false for the sound alone
+    // With the reduced mass mu = m1 m2 / (m1 + m2):
+    //   energy  E = mu vn^2 / 2   how loud it is and whether anything gives way
+    //   impulse J = mu vn         how much weight is in it
+    //   vn                        how hard the contact is: a slow one is a dull thud, a fast one rings and is bright
+    //   E over E_YIELD            sheet metal buckles: the crumple, deeper and longer with the energy left over
+    //   E over E_BREAK            glass and trim come off
+    const Impact = {
+      E_YIELD: 60, E_BREAK: 240, _last: {},
+      ride() { const m = MOUNTS[app.mountId] || {}; return { m: m.massFactor || 1, mat: (app.mountId === 'hippo' || app.mountId === 'dino') ? 'soft' : 'metal' }; },
+      of(h) {
+        const c01 = (v) => Math.max(0, Math.min(1, v));
+        const m1 = Math.max(0.2, h.m1 || 1), wall = !(h.m2 > 0), m2 = wall ? Infinity : h.m2;
+        const mu = wall ? m1 : m1 * m2 / (m1 + m2), M = wall ? m1 * 1.6 : Math.max(m1, m2);
+        const vn = Math.max(0, h.vn || 0), vt = Math.max(0, h.vt || 0);
+        const E = 0.5 * mu * vn * vn * (h.boost || 1), J = mu * vn * Math.sqrt(h.boost || 1);
+        const k = c01((Math.log10(E + 1) - 0.8) / 2.4);
+        const a = h.a || 'metal', b = h.b || 'metal', metal = a === 'metal' || b === 'metal', light = a === 'light' || b === 'light';
+        const hard = (m) => m === 'metal' || m === 'stone' || m === 'light';
+        const contact = (hard(a) && hard(b)) ? 'metal' : (a === 'wood' || b === 'wood') ? 'wood' : 'soft';
+        // how much steel there is to ring, and it only rings if the contact is quick
+        const steel = (a === 'metal' && b === 'metal') ? 1 : (metal && contact === 'metal') ? 0.75 : metal ? 0.3 : 0;
+        const ring = steel * (0.3 + 0.7 * Math.pow(c01((vn - 2.5) / 20), 0.75)) * (light ? 0.6 : 1);
+        const crumple = metal && !light ? Math.pow(c01((E - this.E_YIELD) / 800), 0.55) : 0;
+        const tl = Math.hypot(h.tx || 0, h.tz || 0) || 1;
+        return {
+          E, J, k, mu, M, vn, vt, a, b, contact, ring, crumple,
+          thud: (0.85 + 0.75 * c01(J / 34)) * (light ? 0.35 : 1),
+          pitch: Math.max(0.74, Math.min(1.08, Math.pow(M, -0.22))),
+          bright: 1200 * Math.pow(Math.max(1, vn) / 4, 1.5),
+          body: metal && !light ? 0.5 * c01((k - 0.3) / 0.35) : 0,
+          debris: metal && !light ? Math.pow(c01((E - this.E_BREAK) / 900), 0.6) : 0,
+          slam: J > 21 || E > 300,
+          scrape: metal && vt > 8 ? c01((vt - 8) / 30) * c01(vt / (vn * 3 + 1)) : 0,
+          glance: vt / (vn + vt + 0.001),
+          gain: 0.14 + 0.66 * Math.pow(k, 1.25),
+          mag: 0.25 + 1.45 * k,
+          x: h.x, y: h.y === undefined ? 1.0 : h.y, z: h.z, nx: h.nx || 0, nz: h.nz || 0, tx: (h.tx || 0) / tl, tz: (h.tz || 0) / tl,
+          at: h.x === undefined ? null : { x: h.x, z: h.z }
+        };
+      },
+      hit(h) {
+        if (h.key) {
+          const now = FeelFX.time, dt = now - (this._last[h.key] === undefined ? -1e9 : this._last[h.key]);
+          if (dt >= 0 && dt < (h.gap || 0.2)) return null;
+          this._last[h.key] = now;
+        }
+        const p = this.of(h);
+        SoundStudio.playImpact(p);
+        if (h.fx !== false && p.at) this.fx(p);
+        return p;
+      },
+      // What is seen follows from the same numbers: sparks where steel met something hard, leaving along the surface
+      // the faster the harder it hit; dust where something heavy landed on stone, wood or a body; scrap where metal gave way.
+      fx(p) {
+        if (p.ring > 0.04) {
+          const hot = p.vn > 24, n = Math.round(5 + 70 * p.ring * p.k), sp = 6 + p.vn * 0.5;
+          SparkFX.burst(p.x, p.y, p.z, hot ? 0xfff1c2 : 0xffb347, n, sp, { up: 0.3, dirX: p.nx * 0.7 + p.tx * 1.3 * p.glance, dirZ: p.nz * 0.7 + p.tz * 1.3 * p.glance, spread: 0.75, hot: 3 + 2.6 * p.k });
+          if (p.k > 0.5) SparkFX.flare(p.x, p.y, p.z, 0xfff1c2, 1 + 2.4 * p.k, 1.2, 0.05 + 0.05 * p.k);
+        }
+        if (p.contact !== 'metal' || p.b === 'stone') {
+          const puffs = Math.min(5, Math.round(p.J / 7));
+          for (let i = 0; i < puffs; i++) FXPool.spawnDamageSmoke(p.x - p.nx * 0.4, 0.4 + i * 0.25, p.z - p.nz * 0.4, p.b === 'wood' ? 0x8a7a5c : 0xb8b2a6, p.k < 0.45);
+          if (p.k > 0.3) FXPool.spawnShockwave(p.x, 0.15, p.z, 0xe7e0d2, 1.5 + 5 * Math.sqrt(p.k));
+        }
+        if (p.crumple > 0.12 && p.a === 'metal') {
+          const ud = typeof mountMeshes !== 'undefined' && mountMeshes[app.mountId] && mountMeshes[app.mountId].userData;
+          FXPool.spawnMetalDebris(p.x, p.y, p.z, (ud && ud.primaryHex) || 0x9ca3af, 0xdbeafe, Math.round(2 + 14 * p.crumple), { x: p.nx, z: p.nz });
+        }
+      }
+    };
+

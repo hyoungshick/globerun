@@ -844,3 +844,89 @@ test('the variants of a sound effect are trimmed to one loudness', () => {
     SfxBank.play('crunch_4', { gain: 0.5, rateVar: 0 }); const a = last.gain.value; SfxBank.play('crunch_1', { gain: 0.5, rateVar: 0 }); return [a, last.gain.value]; })()`);
   assert.ok(Math.abs(g[0] - 0.5 * Math.pow(10, 2.8 / 20)) < 1e-9 && Math.abs(g[1] - 0.5 * Math.pow(10, -1.9 / 20)) < 1e-9, String(g));
 });
+
+// Owner, 2026-12-25: a crackle of folding metal laid over every hit was unpleasant to listen to. The look of a hit
+// (dent, shudder, scrap) is silent; its sound is the crash the code that hit plays, as before.
+test('the look of a hit adds no sound of its own: a hit is heard as the one deep crash', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const heard = [], play = SfxBank.play; SfxBank.play = (n) => { heard.push(n); return null; };
+    SoundStudio.ready = true; SoundStudio.muted = false; SoundStudio.sfxOn = true;
+    const mesh = new THREE.Group(); mesh.userData = {}; const b = { mesh, spec: {} };
+    ImpactFeel.bump(b, 5, 7, 1, 0, 2); const shook = !!ImpactFeel.shake;
+    FXPool.debris.length = 0;
+    for (let i = 0; i < 30; i++) { const o = new THREE.Object3D(); o.material = { color: new THREE.Color() }; o.visible = false; FXPool.debris.push({ mesh: o, lump: i % 3 === 2, life: 0, rest: false }); }
+    FXPool.spawnMetalDebris(0, 1.5, 0, 0xff0000, 0xffffff, 30, { x: 1, z: 0 });
+    for (let i = 0; i < 90; i++) FXPool.update(1 / 60, 0);
+    const landed = FXPool.debris.filter((q) => q.rest).length; SfxBank.play = play;
+    return JSON.stringify({ heard, shook, landed }); })()`));
+  assert.ok(r.shook && r.landed > 5, 'the hit is still seen'); assert.deepEqual(r.heard, []);
+});
+
+// Owner, 2026-12-25: crashes built from filtered noise hissed after every hit, and one crash for every collision is
+// not enough: a slow bump thuds, a fast hit rings, metal driven in buckles. The collision is played from recorded
+// parts in the amounts its physics gives.
+function impactFixture() {
+  const d = setup();
+  // the fixture silences SoundStudio: put the real hit sounds back, and let nothing be synthesized
+  d.run(`Object.assign(SoundStudio, { ${section('      playImpact(p) {', '      playStageVictoryFanfare(')} ${section('      playCollisionImpact(', '      playTrafficWhoosh(')} });
+    var played = [], made = 0; SfxBank.play = (n, o) => { played.push([n, Object.assign({}, o)]); return {}; }; SoundStudio.playFemalePraise = SoundStudio.duckMusic = () => {};
+    const synth = () => { made++; throw new Error('synthesized'); };
+    SoundStudio.ctx = { currentTime: 10, createOscillator: synth, createBufferSource: synth, createWaveShaper: synth };
+    SoundStudio.ready = true; SoundStudio.muted = false; SoundStudio.sfxOn = true; SoundStudio._lastCrashT = undefined; app.px = app.pz = 0; app.heading = 0;
+    var hit = (h) => { SoundStudio.ctx.currentTime += 1; played = []; Impact.hit(Object.assign({ fx: false }, h));
+      const L = {}; for (const [n, o] of played) L[n.replace(/^imp_/, '').replace(/_\\d$/, '')] = o; return JSON.parse(JSON.stringify(L)); };
+    var car = { a: 'metal', m1: 1.28 };`);
+  return d;
+}
+test('a collision sounds like what it is: a slow bump thuds, a fast hit rings and is bright, a deep one buckles', () => {
+  const d = impactFixture();
+  const r = JSON.parse(d.run(`JSON.stringify({ bump: hit({ ...car, b: 'stone', vn: 4 }), mid: hit({ ...car, b: 'stone', vn: 14 }), hard: hit({ ...car, b: 'stone', vn: 30 }), made })`));
+  assert.equal(r.made, 0, 'recordings only');
+  assert.ok(r.bump.thud && !r.bump.crumple && !r.bump.body && !r.bump.debris, 'a bump is a thud: ' + Object.keys(r.bump));
+  assert.ok(r.bump.metal.lowpass < 1500 && r.bump.metal.gain < r.bump.thud.gain * 0.5, 'whatever steel is in it is dull and quiet');
+  assert.ok(r.mid.crumple && r.hard.crumple && r.hard.debris && !r.mid.debris, 'metal driven in buckles; harder still, pieces come off');
+  assert.ok(r.hard.crumple.gain > r.mid.crumple.gain * 1.5 && r.hard.crumple.rate < r.mid.crumple.rate - 0.1, 'the deeper, the louder, lower and longer');
+  assert.ok(r.hard.crumple.delay > 0.02 && r.hard.debris.delay > r.hard.crumple.delay, 'buckling follows the contact, pieces follow the buckling');
+  assert.ok((r.hard.metal.lowpass || 2e4) > r.mid.metal.lowpass * 2 && r.mid.metal.lowpass > r.bump.metal.lowpass * 3, 'a quicker contact is brighter');
+  assert.ok(r.hard.slam && !r.hard.thud && r.mid.thud, 'the biggest get the long, low slam instead of the thud');
+});
+test('the weight of a collision is its impulse: a heavier body lands lower and louder, and a hit is louder the harder it is', () => {
+  const d = impactFixture();
+  const r = JSON.parse(d.run(`JSON.stringify({ carHit: hit({ ...car, b: 'metal', m2: 1.05, vn: 18 }), busHit: hit({ ...car, b: 'metal', m2: 4.6, vn: 18 }),
+    loud: [4, 8, 14, 22, 32].map((vn) => { hit({ ...car, b: 'stone', vn }); return played.reduce((s, [, o]) => s + o.gain, 0); }) })`));
+  const low = (h) => h.thud || h.slam;
+  assert.ok(low(r.busHit).rate < low(r.carHit).rate - 0.1, 'four cars\' worth of weight is lower');
+  assert.ok(low(r.busHit).gain > low(r.carHit).gain * 1.3, 'and there is more of it');
+  r.loud.forEach((g, i) => assert.ok(!i || g > r.loud[i - 1] * 1.15, 'louder with the energy: ' + r.loud.map((v) => v.toFixed(2))));
+  assert.ok(r.loud[4] / r.loud[0] > 8, 'from a nudge to a wreck is a wide range');
+});
+test('what the two are made of decides what is heard: no panels, no ring and no buckling; a trunk knocks', () => {
+  const d = impactFixture();
+  const r = JSON.parse(d.run(`JSON.stringify({ hippo: hit({ a: 'soft', m1: 1.45, b: 'stone', vn: 22 }), tree: hit({ ...car, b: 'wood', vn: 22 }), steel: hit({ ...car, b: 'metal', m2: 1.6, vn: 22 }),
+    graze: hit({ ...car, b: 'stone', vn: 3, vt: 30 }), nudge: hit({ ...car, b: 'stone', vn: 3, vt: 0 }) })`));
+  assert.ok(r.hippo.soft && (r.hippo.thud || r.hippo.slam) && !r.hippo.metal && !r.hippo.crumple && !r.hippo.debris && !r.hippo.body, 'a hippo has no panels: ' + Object.keys(r.hippo));
+  assert.ok(r.tree.wood && r.tree.crumple && r.tree.metal.gain < r.steel.metal.gain * 0.5, 'a trunk knocks; the car still buckles, but little rings');
+  assert.ok(!r.steel.wood && !r.steel.soft && r.steel.metal.gain > r.steel.thud.gain * 0.7, 'steel on steel is mostly steel');
+  const scrape = d.run(`(() => { hit({ ...car, b: 'stone', vn: 3, vt: 30 }); return played.filter(([n, o]) => /imp_metal/.test(n) && o.highpass > 500).length; })()`);
+  assert.equal(scrape, 1, 'sliding along a wall drags steel over it');
+  assert.ok(!r.nudge.crumple && Object.keys(r.nudge).length <= 2);
+});
+test('one collision is one sound, far away it is quieter, duller and late, and it is never the same twice running', () => {
+  const d = impactFixture();
+  const r = JSON.parse(d.run(`(() => { const near = hit({ ...car, b: 'metal', m2: 1.6, vn: 26, x: 0, z: 5 }), far = hit({ ...car, b: 'metal', m2: 1.6, vn: 26, x: 0, z: 110 }), gone = hit({ ...car, b: 'metal', m2: 1.6, vn: 26, x: 0, z: 900 });
+    SoundStudio.ctx.currentTime += 1; played = []; Impact.hit({ ...car, b: 'metal', m2: 1.6, vn: 26, fx: false }); const first = played.length; PhysicsArena.addImpactFeedback && SoundStudio.playCollisionImpact(1.2, 'vehicle'); SoundStudio.playHeavyMetalCrash(1.7, false); const second = played.length - first;
+    const run = []; for (let i = 0; i < 12; i++) { hit({ ...car, b: 'metal', m2: 1.6, vn: 26 }); run.push(played.map(([n]) => n).filter((n) => /metal|thud|slam/.test(n)).join('+')); }
+    SoundStudio.ctx.currentTime += 1; played = []; SoundStudio.playHeavyMetalCrash(0.5, false); const soft = played.reduce((s, [, o]) => s + o.gain, 0);
+    SoundStudio.ctx.currentTime += 1; played = []; SoundStudio.playHeavyMetalCrash(1.7, false); const hard = played.reduce((s, [, o]) => s + o.gain, 0);
+    SoundStudio.ctx.currentTime += 1; played = []; SoundStudio.playCatastrophicBossShatter(); SoundStudio.playHeavyMetalCrash(1.7, false); const ko = played.map(([n]) => n);
+    return JSON.stringify({ near, far, gone, first, second, run, soft, hard, ko, made, names: SFX_SAMPLE_NAMES, trims: Object.keys(SFX_VARIANT_TRIM_DB) }); })()`));
+  assert.equal(r.made, 0);
+  assert.ok(r.first >= 3 && r.second === 0, 'the feedback of the same hit adds no second crash');
+  assert.ok(r.far.metal.gain < r.near.metal.gain * 0.5 && r.far.metal.delay > 0.25 && r.near.metal.delay < 0.03 && r.far.metal.lowpass < (r.near.metal.lowpass || 2e4) * 0.7, 'far: ' + JSON.stringify(r.far.metal));
+  assert.deepEqual(r.gone, {}, 'out of earshot');
+  r.run.forEach((n, i) => assert.ok(!i || n !== r.run[i - 1], 'not the same parts again: ' + n));
+  assert.ok(r.hard > r.soft * 2, 'a hit given only a severity still scales');
+  assert.equal(r.ko.length, 1, 'the last hit is one sound of its own'); assert.match(r.ko[0], /^crash_ko_\d$/);
+  for (const [f, k] of [['imp_thud', 4], ['imp_slam', 3], ['imp_metal', 6], ['imp_body', 4], ['imp_crumple', 5], ['imp_debris', 3], ['imp_wood', 3], ['imp_soft', 3], ['crash_ko', 2]])
+    for (let i = 0; i < k; i++) { const n = f + '_' + i; assert.ok(r.names.includes(n) && r.trims.includes(n) && fs.existsSync(path.join(root, 'assets/sfx/' + n + '.mp3')), n); }
+});

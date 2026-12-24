@@ -1,12 +1,21 @@
     // =========================================================================
-    // 2B. SAMPLE BANK (Kenney CC0/MIT one-shots + seamless loops, assets/sfx/)
-    //     Recorded layers sit on top of the procedural SoundStudio synthesis:
-    //     real metal/plate/glass transients give the crunch, synthesis keeps
-    //     the sub weight and per-event variety. Missing files never break play.
+    // 2B. SAMPLE BANK (CC0/MIT one-shots, see assets/sfx/CREDITS.md, + seamless loops, assets/sfx/)
+    //     imp_* are the parts a collision is played from (SoundStudio.playImpact) and crash_ko_*
+    //     the takedown, all mixed from recordings by scripts/prepare-crash.py; the other
+    //     one-shots are layers for smaller events. Missing files never break play.
     // =========================================================================
     const SFX_LOOP_BODY_SEC = { engine_loop: 7.750, thrust_loop: 4.750, skid_loop: 3.257 };
     const SFX_LOOP_PAD_SEC = 0.1;
     const SFX_SAMPLE_NAMES = [
+      'imp_thud_0', 'imp_thud_1', 'imp_thud_2', 'imp_thud_3',
+      'imp_slam_0', 'imp_slam_1', 'imp_slam_2',
+      'imp_metal_0', 'imp_metal_1', 'imp_metal_2', 'imp_metal_3', 'imp_metal_4', 'imp_metal_5',
+      'imp_body_0', 'imp_body_1', 'imp_body_2', 'imp_body_3',
+      'imp_crumple_0', 'imp_crumple_1', 'imp_crumple_2', 'imp_crumple_3', 'imp_crumple_4',
+      'imp_debris_0', 'imp_debris_1', 'imp_debris_2',
+      'imp_wood_0', 'imp_wood_1', 'imp_wood_2',
+      'imp_soft_0', 'imp_soft_1', 'imp_soft_2',
+      'crash_ko_0', 'crash_ko_1',
       'metal_heavy_0', 'metal_heavy_1', 'metal_heavy_2', 'metal_heavy_3', 'metal_heavy_4',
       'metal_med_0', 'metal_med_1', 'metal_med_2',
       'plate_heavy_0', 'plate_heavy_1', 'plate_heavy_2',
@@ -23,6 +32,15 @@
     // differed by up to 4 to 5 dB: the same hit came out loud one time and soft the next. Each variant is
     // trimmed to its family's median loudness (EBU R128 maximum momentary; tools/music/sfx_levels.py).
     const SFX_VARIANT_TRIM_DB = {
+      imp_thud_0: -0.6, imp_thud_1: 0.8, imp_thud_2: 0.6, imp_thud_3: -0.8,
+      imp_slam_0: 0.0, imp_slam_1: 0.0, imp_slam_2: -0.1,
+      imp_metal_0: 0.8, imp_metal_1: 0.1, imp_metal_2: -0.1, imp_metal_3: -0.7, imp_metal_4: -0.4, imp_metal_5: 0.7,
+      imp_body_0: 0.7, imp_body_1: -0.7, imp_body_2: -0.7, imp_body_3: 0.8,
+      imp_crumple_0: 0.0, imp_crumple_1: 0.0, imp_crumple_2: 1.3, imp_crumple_3: 1.3, imp_crumple_4: -0.7,
+      imp_debris_0: 0.0, imp_debris_1: -0.1, imp_debris_2: 0.1,
+      imp_wood_0: 0.3, imp_wood_1: -0.4, imp_wood_2: 0.0,
+      imp_soft_0: 1.5, imp_soft_1: -0.6, imp_soft_2: 0.0,
+      crash_ko_0: -0.1, crash_ko_1: 0.1,
       crunch_0: 0.0, crunch_1: -1.9, crunch_2: -1.1, crunch_3: 0.4, crunch_4: 2.8,
       glass_heavy_0: -0.5, glass_heavy_1: 0.0, glass_heavy_2: 0.4,
       laser_0: 0.6, laser_1: 0.0, laser_2: -0.6,
