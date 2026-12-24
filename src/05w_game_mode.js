@@ -77,7 +77,7 @@
       load() {
         let had = false;
         try {
-          const v = SaveStore.peek(this.KEY);
+          const v = SaveStore.local(this.KEY);
           if (v && typeof v === 'object' && !Array.isArray(v)) { had = true; this.state = this._normalized(v); }
           // Players already in a tour from before this feature stay on NORMAL without being asked.
           if (!had) {
@@ -92,10 +92,9 @@
       // City progress can come from another tab. Keep its difficulty record too,
       // without changing a live race when Firestore retries an upload.
       snapshot(remote) {
-        // Only the lifetime clear counts of a copy from another tour carry over.
-        let local = SaveStore.peek(this.KEY);
-        if (CloudSave.newGameAt !== CloudSave._localNewGame()) local = SaveStore.acrossTours(this.KEY, local);
-        return SaveStore.join(this.KEY, this.state, local, remote);
+        // The schema owns the scope boundary, including the lifetime
+        // clear counts of a foreign or unidentified tour.
+        return SaveStore.join(this.KEY, this.state, SaveStore.local(this.KEY), remote);
       },
       save() {
         this.state = this.snapshot();
