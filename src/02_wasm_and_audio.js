@@ -702,8 +702,8 @@
           const native = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
           return native && native.get ? native.get.call(el) : 1;
         };
-        if (this.audioEl) wire(this.audioEl, this.musicBus, readVol(this.audioEl));
-        if (this.endingAudioEl) wire(this.endingAudioEl, this.musicBus, readVol(this.endingAudioEl));
+        // a music deck plays into the bus itself; its <audio> element (the fallback) is routed like any other
+        [this.audioEl, this.endingAudioEl].forEach((el) => { if (el) wire(el.isDeck ? el._el : el, this.musicBus, el.isDeck ? 1 : readVol(el)); });
         if (this._podiumEl) wire(this._podiumEl, this.musicBus, readVol(this._podiumEl));
         Object.keys(this.voicePlayers).forEach((k) => {
           const a = this.voicePlayers[k];
@@ -810,7 +810,8 @@
       // GEMINI LYRIA 3.5 COMBAT BGM + GEMINI TTS VOICE CLIPS LOADER!
       // =======================================================================
       _initGeminiLyriaBgmAndVoices() {
-        this.audioEl = document.getElementById('bgmAudioPlayer');
+        const bgmEl = document.getElementById('bgmAudioPlayer');
+        this.audioEl = (bgmEl && this._makeMusicDeck(bgmEl)) || bgmEl;
         const initKey = (typeof GEMINI_AUDIO_ASSETS !== 'undefined' && GEMINI_AUDIO_ASSETS[this.activeBgmAssetKey])
           ? this.activeBgmAssetKey
           : 'lyria_combat_bgm';
@@ -823,12 +824,14 @@
           if ('webkitPreservesPitch' in this.audioEl) this.audioEl.webkitPreservesPitch = false;
         }
 
-        this.endingAudioEl = document.getElementById('endingAudioPlayer');
+        const endEl = document.getElementById('endingAudioPlayer');
+        this.endingAudioEl = (endEl && this._makeMusicDeck(endEl)) || endEl;
         if (this.endingAudioEl && typeof GEMINI_AUDIO_ASSETS !== 'undefined' && GEMINI_AUDIO_ASSETS.lyria_ending_bgm) {
           this.endingAudioEl.src = GEMINI_AUDIO_ASSETS.lyria_ending_bgm;
           this.endingAudioEl.loop = true;
           this.endingAudioEl.volume = 0;
         }
+        this._applyEndingTrack();
 
         if (typeof GEMINI_AUDIO_ASSETS !== 'undefined') {
           Object.keys(GEMINI_AUDIO_ASSETS).forEach((k) => {
@@ -880,6 +883,166 @@
           if (p && p.catch) p.catch(() => {});
         } catch (e) {}
         return v;
+      },
+
+      // The music player. It keeps the part of the <audio> interface the music code uses (src, loop,
+      // volume, paused, play, pause, currentTime, canPlayType) but plays a decoded buffer:
+      //  - a loop wraps sample for sample: an <audio loop> stops for a moment at the end of every loop
+      //    (and an MP3 adds its encoder padding as silence), which was heard as a hiccup in every track;
+      //  - a new track fades in over the old one (equal power) instead of cutting it off, and the old one
+      //    keeps playing while the new one downloads;
+      //  - pausing and resuming fade out and in, so a podium, a pause or a mode change never clicks.
+      // A track is fetched and decoded when it is first played, and only the playing track is held (and
+      // the incoming one during a crossfade): a new src while paused lets the old one go. If a file cannot
+      // be fetched or decoded, that track plays through the <audio> element instead (`el`).
+      MUSIC_XF: 1.6, MUSIC_OUT: 0.25, MUSIC_IN: 0.4,
+      _makeMusicDeck(el) {
+        const ctx = this.ctx, self = this;
+        if (!ctx || !ctx.createBufferSource) return null;
+        const out = ctx.createGain();
+        out.connect(this.musicBus);
+        let logical = 1, wantPlay = false, url = '', token = 0, pending = false, pendingTrim = 1;
+        let buf = null, bufTrim = 1, voice = null, offset = 0, elMode = false;
+        const span = (b) => b.loopEnd - b.loopStart;
+        const pos = () => {
+          if (!buf) return 0;
+          const p = voice ? voice.from + (ctx.currentTime - voice.at) : offset;
+          return buf.loopStart + ((((p - buf.loopStart) % span(buf)) + span(buf)) % span(buf));
+        };
+        const fadeOut = (v, sec) => {
+          if (!v) return;
+          const t = ctx.currentTime, g = v.g.gain;
+          if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else { g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); }
+          g.setTargetAtTime(0, t, sec / 4);
+          try { v.s.stop(t + sec + 0.05); } catch (e) {}
+          v.s.onended = () => { try { v.s.disconnect(); v.g.disconnect(); } catch (e) {} };
+        };
+        // starts the held buffer at `from` seconds, fading in over `sec`; an equal-power curve over a
+        // crossfade, a smooth rise otherwise
+        const start = (from, sec, xf) => {
+          const s = ctx.createBufferSource(), g = ctx.createGain();
+          s.buffer = buf.audio; s.loop = true; s.loopStart = buf.loopStart; s.loopEnd = buf.loopEnd;
+          s.connect(g).connect(out);
+          const t = ctx.currentTime;
+          if (xf && g.gain.setValueCurveAtTime) {
+            const c = new Float32Array(32);
+            for (let i = 0; i < 32; i++) c[i] = Math.sin((i / 31) * Math.PI / 2) * bufTrim;
+            g.gain.setValueAtTime(0, t);
+            g.gain.setValueCurveAtTime(c, t, sec);
+          } else {
+            g.gain.setValueAtTime(0, t);
+            g.gain.setTargetAtTime(bufTrim, t, sec / 4);
+          }
+          s.start(t, Math.max(buf.loopStart, Math.min(from, buf.loopEnd - 0.01)));
+          voice = { s, g, at: t, from };
+        };
+        const useElement = (u) => {
+          elMode = true;
+          if (!el) return;
+          el.src = u; el.loop = true; el.volume = logical;
+          if (wantPlay) { const p = el.play(); if (p && p.catch) p.catch(() => {}); }
+        };
+        const leaveElement = () => { if (elMode && el) { try { el.pause(); } catch (e) {} } elMode = false; };
+        // a decoded track; the padding a codec may add at either end (digital silence: the tracks
+        // themselves run to the edge) is left out of the loop
+        const prepare = (audio) => {
+          const d = audio.getChannelData(0), n = d.length, lim = Math.min(n >> 2, Math.round(audio.sampleRate * 0.08));
+          let a = 0, b = n;
+          while (a < lim && Math.abs(d[a]) < 1e-5) a++;
+          while (b > n - lim && Math.abs(d[b - 1]) < 1e-5) b--;
+          return { audio, loopStart: a / audio.sampleRate, loopEnd: b / audio.sampleRate };
+        };
+        const load = (u, trim) => {
+          pending = false;
+          const my = ++token;
+          const fail = TourScope.bind(() => { if (my === token) { buf = null; fadeOut(voice, self.MUSIC_OUT); voice = null; useElement(u); } }, 'page');
+          const decoded = TourScope.bind((audio) => {
+            if (my !== token || !audio) return;
+            const next = prepare(audio), wasVoice = voice;
+            leaveElement();
+            buf = next; bufTrim = trim; offset = buf.loopStart;
+            if (wantPlay) {
+              fadeOut(wasVoice, wasVoice ? self.MUSIC_XF : 0);
+              start(buf.loopStart, wasVoice ? self.MUSIC_XF : self.MUSIC_IN, !!wasVoice);
+            } else { fadeOut(wasVoice, 0.05); voice = null; }
+          }, 'page');
+          const decode = (bytes) => {
+            if (!bytes) return;
+            try {
+              const p = ctx.decodeAudioData(bytes, decoded, fail);
+              if (p && p.catch) p.catch(() => {});
+            } catch (e) { fail(); }
+          };
+          if (/^data:/.test(u)) {
+            try {
+              const bin = atob(u.slice(u.indexOf(',') + 1)), bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              decode(bytes.buffer);
+            } catch (e) { fail(); }
+          } else if (typeof fetch === 'function') {
+            // a newer src (or a lost tab) ends the load: a track asked for and replaced is never decoded
+            const task = TourScope.task('page', () => my === token);
+            (async () => {
+              try {
+                const r = await task.until(fetch(u));
+                if (!r || !r.ok) throw new Error('music ' + u);
+                decode(await task.until(r.arrayBuffer()));
+              } catch (e) { if (!TourScope.ended(e)) fail(); }
+            })();
+          } else useElement(u);
+        };
+        const deck = {
+          isDeck: true, __mixRouted: true, __mixGain: out, _el: el, loop: true, trim: 1,
+          preservesPitch: false, webkitPreservesPitch: false, playbackRate: 1, ended: false,
+          get src() { return url; },
+          set src(u) {
+            u = String(u || '');
+            if (u === url) return;
+            url = u;
+            pendingTrim = Number(this.trim) > 0 ? Number(this.trim) : 1;
+            if (wantPlay) { load(u, pendingTrim); return; }
+            token++; buf = null; offset = 0; pending = true;   // fetched when it is played
+          },
+          get volume() { return logical; },
+          set volume(v) {
+            logical = Math.max(0, Math.min(1, Number(v) || 0));
+            out.gain.setTargetAtTime(logical, ctx.currentTime, 0.06);
+            if (elMode && el) el.volume = logical;
+          },
+          get paused() { return !wantPlay; },
+          get duration() { return buf ? span(buf) : NaN; },
+          get currentTime() { return elMode && el ? el.currentTime : pos(); },
+          set currentTime(v) {
+            if (elMode && el) { try { el.currentTime = v; } catch (e) {} return; }
+            offset = Number(v) || 0;
+            if (voice && buf) { fadeOut(voice, 0.05); start(offset, 0.05, false); }
+          },
+          canPlayType(type) { return el && el.canPlayType ? el.canPlayType(type) : ''; },
+          play() {
+            if (wantPlay) return Promise.resolve();
+            wantPlay = true;
+            if (pending) load(url, pendingTrim);
+            else if (elMode && el) return el.play();
+            else if (buf && !voice) start(offset, self.MUSIC_IN, false);
+            return Promise.resolve();
+          },
+          pause() {
+            if (!wantPlay) return;
+            wantPlay = false;
+            if (elMode && el) { el.pause(); return; }
+            if (voice) { offset = pos(); fadeOut(voice, self.MUSIC_OUT); voice = null; }
+          }
+        };
+        return deck;
+      },
+
+      // The ending theme: the remastered file from the manifest once it is known (the embedded clip is
+      // the offline fallback). Its manifest `gain` keeps the level the ending was mixed at.
+      _applyEndingTrack() {
+        const e = this._cityMusic && this._cityMusic.ending, el = this.endingAudioEl;
+        if (!e || !e.file || !el || !el.isDeck) return;
+        el.trim = Number(e.gain) > 0 ? Number(e.gain) : 1;
+        el.src = './assets/music/' + this._musicFile(e.file);
       },
 
       switchBgmMode(mode) {
@@ -1730,6 +1893,7 @@
             this._cityMusic = m;
             // A city picked before the list arrived is still on the embedded track: switch it now.
             if (this._bgmCity) this.setCityBgmProfile(this._bgmCity);
+            this._applyEndingTrack();
           })
           .catch(() => {});
       },
@@ -1768,6 +1932,7 @@
           if (this.activeBgmAssetKey !== key) {
             this.activeBgmAssetKey = key;
             const wasPlaying = !this.audioEl.paused;
+            this.audioEl.trim = Number(cityTrack.gain) > 0 ? Number(cityTrack.gain) : 1;
             this.audioEl.src = './assets/music/' + this._musicFile(cityTrack.file || (cid + '.mp3'));
             this.audioEl.loop = true;
             try { this.audioEl.playbackRate = 1.0; } catch (e) {}
@@ -1783,6 +1948,7 @@
           if (this.audioEl && this.activeBgmAssetKey !== nextKey) {
             this.activeBgmAssetKey = nextKey;
             const wasPlaying = !this.audioEl.paused;
+            this.audioEl.trim = 1;
             this.audioEl.src = GEMINI_AUDIO_ASSETS[nextKey];
             this.audioEl.loop = true;
             try {

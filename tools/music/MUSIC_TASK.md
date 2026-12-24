@@ -13,7 +13,7 @@ The current chase music is heavy (one track is industrial metal). We want bright
 | `americas_rush.mp3` | New York, Los Angeles, desert escape stage | Sunny pop-rock drive: bright clean guitars, driving drums, synth lead hooks. 136 BPM. |
 | `mideast_oasis.mp3` | Dubai, Cairo and other Middle East cities | Airy electro with oud-like plucks over a bright four-on-the-floor. 124 BPM. |
 
-Keep the Antarctic final on its current intense track (no new file for it).
+Keep the Antarctic final on its current intense track (now remastered as `antarctica-final`, see `remaster.py`).
 
 Do these six first. Per-city tracks (the older table below) are optional and come later.
 

@@ -113,5 +113,16 @@
     "file": "city_drive.mp3",
     "ko": "시티 드라이브 여행",
     "en": "City Drive Getaway"
+  },
+  "antarctica-final": {
+    "file": "antarctica-final.mp3",
+    "ko": "남극 최종 결전 테마",
+    "en": "Antarctic Final Battle"
+  },
+  "ending": {
+    "file": "ending.mp3",
+    "ko": "엔딩 테마",
+    "en": "Ending Theme",
+    "gain": 1.55
   }
 }

@@ -19,6 +19,20 @@
       'engine_loop', 'thrust_loop', 'skid_loop'
     ];
 
+    // The variants of one sound (picked at random, see pick) were peak-normalised, so in loudness they
+    // differed by up to 4 to 5 dB: the same hit came out loud one time and soft the next. Each variant is
+    // trimmed to its family's median loudness (EBU R128 maximum momentary; tools/music/sfx_levels.py).
+    const SFX_VARIANT_TRIM_DB = {
+      crunch_0: 0.0, crunch_1: -1.9, crunch_2: -1.1, crunch_3: 0.4, crunch_4: 2.8,
+      glass_heavy_0: -0.5, glass_heavy_1: 0.0, glass_heavy_2: 0.4,
+      laser_0: 0.6, laser_1: 0.0, laser_2: -0.6,
+      lowboom_0: 0.2, lowboom_1: -0.2,
+      metal_heavy_0: 0.5, metal_heavy_1: 0.0, metal_heavy_2: -0.3, metal_heavy_3: 0.0, metal_heavy_4: 0.1,
+      metal_med_0: -1.2, metal_med_1: 0.0, metal_med_2: 2.8,
+      plate_heavy_0: 0.6, plate_heavy_1: -0.2, plate_heavy_2: 0.0,
+      punch_heavy_0: 0.2, punch_heavy_1: 0.0, punch_heavy_2: 0.0
+    };
+
     const SfxBank = {
       ctx: null,
       out: null,
@@ -110,7 +124,7 @@
           node.connect(hp); node = hp;
         }
         const g = this.ctx.createGain();
-        g.gain.value = o.gain === undefined ? 0.7 : o.gain;
+        g.gain.value = (o.gain === undefined ? 0.7 : o.gain) * Math.pow(10, (SFX_VARIANT_TRIM_DB[name] || 0) / 20);
         node.connect(g); node = g;
         if (o.pan && this.ctx.createStereoPanner) {
           const p = this.ctx.createStereoPanner();

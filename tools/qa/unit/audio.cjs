@@ -735,3 +735,112 @@ test("a chase's own loops end with the run, the ride's stay", () => {
   assert.equal(d.run('kept'), 3, 'a phase of the run ending stops no loop');
   assert.equal(d.run('Object.keys(SfxBank.loops).join()'), 'engine_loop'); assert.equal(d.run('ended'), 2);
 });
+
+// The music plays from a decoded buffer: a loop wraps sample for sample (an <audio loop> hiccups at
+// the end of every loop, and an MP3 adds its padding as silence), a new track fades in over the old
+// one, pausing fades, and a track is only fetched when it is played.
+function deckFixture() {
+  const d = setup();
+  d.run(`
+    var fetched = [], sources = [], failNext = false, el = { src: '', played: 0, paused: true, volume: 1, loop: false,
+      play() { this.played++; this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; }, canPlayType: () => 'probably' };
+    const P = () => ({ value: 0, calls: [], setTargetAtTime(v, t) { this.value = v; this.calls.push(['target', v, t]); },
+      setValueAtTime(v, t) { this.value = v; this.calls.push(['set', v, t]); },
+      setValueCurveAtTime(c, t, dur) { this.value = c[c.length - 1]; this.calls.push(['curve', c[c.length - 1], t, dur]); },
+      cancelScheduledValues() {}, cancelAndHoldAtTime() {} });
+    // 4 s of music at 48 kHz with 1000 samples of codec padding in front and 500 behind
+    const track = (tag) => { const n = 48000 * 4, a = new Float32Array(n).fill(0.2); a.fill(0, 0, 1000); a.fill(0, n - 500);
+      return { tag, sampleRate: 48000, length: n, duration: n / 48000, getChannelData: () => a }; };
+    var mctx = { currentTime: 10,
+      createGain: () => ({ gain: P(), connect(n) { return n; }, disconnect() {} }),
+      createBufferSource: () => { const s = { loop: false, loopStart: 0, loopEnd: 0, buffer: null, started: null, stopped: null,
+        connect(n) { return n; }, disconnect() {}, start(t, o) { this.started = [t, o]; }, stop(t) { this.stopped = t; } }; sources.push(s); return s; },
+      decodeAudioData(bytes, ok, bad) { Promise.resolve().then(() => (failNext ? bad() : ok(track(bytes.tag)))); } };
+    fetch = (u) => { fetched.push(u); return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve({ tag: u }) }); };
+    Object.assign(SoundStudio, { ${section('      MUSIC_XF: 1.6', '      switchBgmMode(mode) {')} });
+    SoundStudio.ctx = mctx; SoundStudio.musicBus = { connect(n) { return n; } };
+    var deck = SoundStudio._makeMusicDeck(el);
+  `);
+  return d;
+}
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+test('the music player loops a decoded track seamlessly, crossfades to the next one, and fades when paused', async () => {
+  const d = deckFixture();
+  d.run(`deck.src = './assets/music/a.ogg'`);
+  assert.equal(d.run('fetched.length'), 0, 'nothing is fetched before the track plays');
+  d.run('deck.play()'); await settle(); await settle();
+  assert.equal(d.run('fetched.join()'), './assets/music/a.ogg');
+  const a = JSON.parse(d.run('JSON.stringify(sources[0])'));
+  assert.equal(a.loop, true, 'the buffer loops itself, sample for sample');
+  assert.ok(Math.abs(a.loopStart - 1000 / 48000) < 1e-9 && Math.abs(a.loopEnd - (48000 * 4 - 500) / 48000) < 1e-9, 'codec padding is left out of the loop');
+  assert.equal(d.run('deck.paused'), false);
+  // a new track while playing: the old one keeps playing until the new one is ready, then they cross
+  d.run(`mctx.currentTime = 12; deck.src = './assets/music/b.ogg'`);
+  assert.equal(d.run('sources[0].stopped'), null, 'no silence while the next track loads');
+  await settle(); await settle();
+  assert.equal(d.run('sources.length'), 2);
+  assert.ok(d.run('sources[0].stopped') >= 12 + d.run('SoundStudio.MUSIC_XF'), 'the old track fades out over the crossfade');
+  assert.equal(d.run('sources[1].started[0]'), 12, 'the new track starts as the old one starts to fade');
+  // pause and resume: a fade out, and the track carries on where it was
+  d.run('mctx.currentTime = 14.5; deck.pause()');
+  assert.equal(d.run('deck.paused'), true);
+  const stop = d.run('sources[1].stopped');
+  assert.ok(stop > 14.5 && stop <= 14.5 + d.run('SoundStudio.MUSIC_OUT') + 0.1, 'paused with a short fade, never a click');
+  const at = d.run('deck.currentTime');
+  assert.ok(Math.abs(at - (1000 / 48000 + 2.5)) < 1e-6, 'it remembers where it was: ' + at);
+  d.run('mctx.currentTime = 20; deck.play()');
+  assert.equal(d.run('sources.length'), 3); assert.ok(Math.abs(d.run('sources[2].started[1]') - at) < 1e-6, 'it resumes there');
+  // a track changed while paused lets the old one go and loads only when played
+  d.run(`deck.pause(); deck.src = './assets/music/c.ogg'`); await settle();
+  assert.equal(d.run('fetched.length'), 2);
+  d.run('deck.play()'); await settle(); await settle();
+  assert.equal(d.run('fetched.length'), 3); assert.equal(d.run('sources.length'), 4);
+});
+
+test('a music file that cannot be decoded plays through the <audio> element instead', async () => {
+  const d = deckFixture();
+  d.run(`failNext = true; deck.volume = 0.2; deck.src = './assets/music/x.mp3'; deck.play()`);
+  await settle(); await settle(); await settle();
+  assert.equal(d.run('el.src'), './assets/music/x.mp3'); assert.equal(d.run('el.played'), 1); assert.equal(d.run('el.volume'), 0.2);
+  d.run('deck.pause()'); assert.equal(d.run('el.paused'), true);
+  // the next track that decodes takes over from the element
+  d.run(`failNext = false; deck.src = './assets/music/y.ogg'; deck.play()`); await settle(); await settle(); await settle();
+  assert.equal(d.run('el.paused'), true); assert.equal(d.run('sources.length'), 1);
+});
+
+test('the Antarctic final and the ending play their remastered tracks, and every track ships in both formats', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.resolve(QA, '../../assets/music/manifest.json'), 'utf8'));
+  for (const [k, v] of Object.entries(manifest)) {
+    assert.ok(fs.existsSync(path.resolve(QA, '../../assets/music', v.file)), k + ' mp3');
+    assert.ok(fs.existsSync(path.resolve(QA, '../../assets/music', v.file.replace(/\.mp3$/, '.ogg'))), k + ' ogg');
+  }
+  assert.ok(manifest['antarctica-final'] && manifest.ending, 'both remasters are registered');
+  const d = setup();
+  d.run(`var sets = [], fake = (name) => ({ isDeck: true, paused: true, trim: 1, _s: '', get src() { return this._s; }, set src(v) { this._s = v; sets.push(name + ':' + this.trim + ':' + v); }, play() { return Promise.resolve(); }, pause() {}, canPlayType: () => '' });
+    Object.assign(SoundStudio, { ${section('      MUSIC_XF: 1.6', '      switchBgmMode(mode) {')} ${section('      _musicFile(name) {', '      nextRadioTrack() {')} });
+    SoundStudio._cityMusic = ${JSON.stringify(manifest)}; SoundStudio._opusOk = true;
+    SoundStudio.audioEl = fake('race'); SoundStudio.endingAudioEl = fake('ending'); SoundStudio.activeBgmAssetKey = null;
+    app.cityDrive = false;
+    SoundStudio.setCityBgmProfile({ id: 'antarctica-final' });
+    SoundStudio._applyEndingTrack();`);
+  const sets = d.run('sets.slice()');
+  assert.ok(sets.includes('race:1:./assets/music/antarctica-final.ogg'), sets.join());
+  assert.ok(sets.includes('ending:' + manifest.ending.gain + ':./assets/music/ending.ogg'), 'the ending keeps the level it was mixed at: ' + sets.join());
+});
+
+test('the variants of a sound effect are trimmed to one loudness', () => {
+  const d = mixFixture();
+  const code = fs.readFileSync(path.resolve(QA, '../../src/02b_sfx_bank.js'), 'utf8');
+  const table = JSON.parse(d.run('JSON.stringify(SFX_VARIANT_TRIM_DB)'));
+  const all = fs.readdirSync(path.resolve(QA, '../../src')).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.resolve(QA, '../../src', f), 'utf8')).join('\n');
+  const fams = [...all.matchAll(/pick\('([a-z_]+)', *(\d+)\)/g)];
+  assert.ok(fams.length > 10 && code.includes('SFX_VARIANT_TRIM_DB'));
+  for (const [, fam, n] of fams) for (let i = 0; i < +n; i++) {
+    const v = table[fam + '_' + i];
+    assert.ok(typeof v === 'number' && Math.abs(v) <= 6, fam + '_' + i + ' has a trim');
+  }
+  const g = d.run(`(() => { let last; const mk = SfxBank.ctx.createGain; SfxBank.ctx.createGain = () => (last = mk()); SfxBank.buffers.crunch_4 = { duration: 2 }; SfxBank.buffers.crunch_1 = { duration: 1.4 };
+    SfxBank.play('crunch_4', { gain: 0.5, rateVar: 0 }); const a = last.gain.value; SfxBank.play('crunch_1', { gain: 0.5, rateVar: 0 }); return [a, last.gain.value]; })()`);
+  assert.ok(Math.abs(g[0] - 0.5 * Math.pow(10, 2.8 / 20)) < 1e-9 && Math.abs(g[1] - 0.5 * Math.pow(10, -1.9 / 20)) < 1e-9, String(g));
+});
