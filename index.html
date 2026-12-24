@@ -3705,7 +3705,7 @@
       },
       // One finished crash recording (tools/music/make_impacts.py): big, mid or light. True when it played.
       playImpact(kind, gain, mass) {
-        const name = SfxBank.pick('impact_' + kind, 4);
+        const name = SfxBank.pick('impact_' + kind, kind === 'big' ? 6 : 4);
         if (!this.hitBus || !SfxBank.has(name)) return false;
         // the heavier the thing that was hit, the lower it sounds
         const rate = Math.max(0.84, Math.min(1.12, Math.pow(1.3 / Math.max(0.5, mass || 1.3), 0.2)));
@@ -3726,8 +3726,8 @@
 
         const kind = sev >= 1.1 ? 'big' : (sev >= 0.72 ? 'mid' : 'light'), k = kind === 'big' ? (sev - 1.1) / 0.7 : (kind === 'mid' ? (sev - 0.72) / 0.38 : (sev - 0.55) / 0.17);
         if (this.playImpact(kind, { big: 0.86, mid: 0.72, light: 0.5 }[kind] + 0.16 * k, mass)) {
-          this._punch({ big: 0.72, mid: 0.55, light: 0.25 }[kind], { big: 0.2, mid: 0.12, light: 0.05 }[kind]);
-          this.duckMusic({ big: 0.72, mid: 0.5, light: 0.2 }[kind], { big: 0.26, mid: 0.16, light: 0.08 }[kind]);
+          this._punch({ big: 0.85, mid: 0.6, light: 0.25 }[kind], { big: 0.34, mid: 0.16, light: 0.05 }[kind]);
+          this.duckMusic({ big: 0.8, mid: 0.5, light: 0.2 }[kind], { big: 0.4, mid: 0.18, light: 0.08 }[kind]);
           if (isOffensiveCrush) this.playFemalePraise('hit');
           return;
         }
@@ -4779,7 +4779,7 @@
       'crunch_0', 'crunch_1', 'crunch_2', 'crunch_3', 'crunch_4',
       'lowboom_0', 'lowboom_1', 'laser_0', 'laser_1', 'laser_2',
       'forcefield_0', 'car_impact_0', 'break_0', 'coin_0',
-      'impact_big_0', 'impact_big_1', 'impact_big_2', 'impact_big_3', 'impact_mid_0', 'impact_mid_1', 'impact_mid_2', 'impact_mid_3',
+      'impact_big_0', 'impact_big_1', 'impact_big_2', 'impact_big_3', 'impact_big_4', 'impact_big_5', 'impact_mid_0', 'impact_mid_1', 'impact_mid_2', 'impact_mid_3',
       'impact_light_0', 'impact_light_1', 'impact_light_2', 'impact_light_3',
       'ui_click', 'ui_select', 'ui_confirm', 'ui_back', 'ui_open',
       'engine_loop', 'thrust_loop', 'skid_loop'
@@ -4797,7 +4797,7 @@
       metal_med_0: -1.2, metal_med_1: 0.0, metal_med_2: 2.8,
       plate_heavy_0: 0.6, plate_heavy_1: -0.2, plate_heavy_2: 0.0,
       punch_heavy_0: 0.2, punch_heavy_1: 0.0, punch_heavy_2: 0.0,
-      impact_light_0: 0.0, impact_light_1: 0.0, impact_light_2: 0.0, impact_light_3: 0.0
+      impact_light_0: -0.3, impact_light_1: 0.6, impact_light_2: -0.0, impact_light_3: 0.1
     };
 
     const SfxBank = {
@@ -16009,7 +16009,7 @@
     const FeelFX = {
       chroma: 0, flash: 0, flashColor: new THREE.Color(1, 1, 1), damage: 0, zoomKick: 0,
       rollTrauma: 0, kickBack: 0, letterbox: 0, desat: 0, time: 0,
-      bossFlashT: 0, bossFlashMats: null, speedBlur: 0, lowHpPhase: 0,
+      bossFlashT: 0, bossFlashMats: null, speedBlur: 0, lowHpPhase: 0, lurch: 0, lurchV: 0,
 
       // One hit asks for a buzz from several places; the phone plays only the last one it was told. So the
       // strongest buzz of a moment stands, and a weaker one right behind it is dropped.
@@ -16029,7 +16029,8 @@
         light:    { trauma: 0.18, roll: 0.22, stop: 0,     vib: 15 },
         medium:   { trauma: 0.46, roll: 0.55, stop: 0.06, vib: [0, 35] },
         heavy:    { trauma: 0.72, roll: 0.8,  stop: 0.1,  vib: [0, 55, 25, 40] },
-        finisher: { trauma: 0.85, roll: 0.95, stop: 0.13,  vib: [0, 80, 30, 80] }
+        crash:    { trauma: 0.95, roll: 1,    stop: 0.14, vib: [0, 95, 25, 60, 20, 40] },   // a dash into a monster
+        finisher: { trauma: 0.95, roll: 1, stop: 0.15, vib: [0, 110, 30, 90] }
       },
       feedback(tier) {
         const T = this.TIERS[tier];
@@ -16060,13 +16061,13 @@
 
       bossHit(b, x, y, z, isSuper, isFinal) {
         const m = isSuper ? 1.6 : 1.15;
-        this.feedback(isFinal ? 'finisher' : (isSuper ? 'heavy' : 'medium'));
+        this.feedback(isFinal ? 'finisher' : (isSuper ? 'crash' : 'heavy'));
         this.chroma = Math.min(1.8, this.chroma + (isSuper ? 1.2 : 0.8));
         this.zoomKick = Math.min(1.5, this.zoomKick + (isSuper ? 1.2 : 0.75));
         this.flash = Math.max(this.flash, isSuper ? 0.14 : 0.07);
         this.flashColor.set(isSuper ? '#f5d0fe' : '#fffbe6');
         this.rollTrauma = Math.min(1, this.rollTrauma + 0.7);
-        this.kickBack = Math.min(1.6, this.kickBack + 1.1);
+        this.lurchV = isSuper ? 21 : 16;   // the ride stops dead and the driver does not
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
         SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 120 : 80, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
         SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
@@ -16160,7 +16161,7 @@
       },
 
       resetForStage() {
-        this.chroma = this.flash = this.damage = this.zoomKick = this.rollTrauma = this.kickBack = this.desat = 0;
+        this.chroma = this.flash = this.damage = this.zoomKick = this.rollTrauma = this.kickBack = this.desat = this.lurch = this.lurchV = 0;
         if (this.bossFlashMats) this.bossFlashMats.forEach((r) => { r.m.emissive.copy(r.e); r.m.emissiveIntensity = r.ei; });
         this.bossFlashMats = null; this.bossFlashRoot = null; this.bossFlashT = 0;
         SparkFX.clear();
@@ -16200,6 +16201,11 @@
 
         this.rollTrauma = Math.max(0, this.rollTrauma - dt * 2.2);
         this.kickBack *= Math.exp(-dt * 11);
+        // thrown forward, nose down, then pulled back past the middle once: a damped spring, in steps of at most 1/120 s
+        if (this.lurch || this.lurchV) {
+          for (let left = dt; left > 1e-5; left -= 1 / 120) { const h = Math.min(left, 1 / 120); this.lurchV += (-this.lurch * 260 - this.lurchV * 13) * h; this.lurch += this.lurchV * h; }
+          if (Math.abs(this.lurch) < 0.002 && Math.abs(this.lurchV) < 0.02) this.lurch = this.lurchV = 0;
+        }
         this.zoomKick *= Math.exp(-dt * 7.5);
         this.chroma *= Math.exp(-dt * 5.5);
         this.flash *= Math.exp(-dt * 13);
@@ -16221,6 +16227,7 @@
           cam.rotateY(n3 * tr * 0.018 * cs);
         }
         if (this.kickBack > 0.001) cam.translateZ(this.kickBack * 0.38 * cs);
+        if (this.lurch) { cam.translateZ(-this.lurch * 1.5 * cs); cam.rotateX(-this.lurch * 0.05 * cs); }
         const tk = (typeof TensionFX !== 'undefined') ? TensionFX.fovKick : 0;
         if (this.zoomKick > 0.001 || tk > 0.01) {
           cam.fov = Math.max(30, cam.fov - (this.zoomKick * 3.2 + tk) * cs);

@@ -15,7 +15,7 @@
       'crunch_0', 'crunch_1', 'crunch_2', 'crunch_3', 'crunch_4',
       'lowboom_0', 'lowboom_1', 'laser_0', 'laser_1', 'laser_2',
       'forcefield_0', 'car_impact_0', 'break_0', 'coin_0',
-      'impact_big_0', 'impact_big_1', 'impact_big_2', 'impact_big_3', 'impact_mid_0', 'impact_mid_1', 'impact_mid_2', 'impact_mid_3',
+      'impact_big_0', 'impact_big_1', 'impact_big_2', 'impact_big_3', 'impact_big_4', 'impact_big_5', 'impact_mid_0', 'impact_mid_1', 'impact_mid_2', 'impact_mid_3',
       'impact_light_0', 'impact_light_1', 'impact_light_2', 'impact_light_3',
       'ui_click', 'ui_select', 'ui_confirm', 'ui_back', 'ui_open',
       'engine_loop', 'thrust_loop', 'skid_loop'
@@ -33,7 +33,7 @@
       metal_med_0: -1.2, metal_med_1: 0.0, metal_med_2: 2.8,
       plate_heavy_0: 0.6, plate_heavy_1: -0.2, plate_heavy_2: 0.0,
       punch_heavy_0: 0.2, punch_heavy_1: 0.0, punch_heavy_2: 0.0,
-      impact_light_0: 0.0, impact_light_1: 0.0, impact_light_2: 0.0, impact_light_3: 0.0
+      impact_light_0: -0.3, impact_light_1: 0.6, impact_light_2: -0.0, impact_light_3: 0.1
     };
 
     const SfxBank = {

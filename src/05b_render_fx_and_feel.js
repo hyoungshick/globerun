@@ -660,7 +660,7 @@
     const FeelFX = {
       chroma: 0, flash: 0, flashColor: new THREE.Color(1, 1, 1), damage: 0, zoomKick: 0,
       rollTrauma: 0, kickBack: 0, letterbox: 0, desat: 0, time: 0,
-      bossFlashT: 0, bossFlashMats: null, speedBlur: 0, lowHpPhase: 0,
+      bossFlashT: 0, bossFlashMats: null, speedBlur: 0, lowHpPhase: 0, lurch: 0, lurchV: 0,
 
       // One hit asks for a buzz from several places; the phone plays only the last one it was told. So the
       // strongest buzz of a moment stands, and a weaker one right behind it is dropped.
@@ -680,7 +680,8 @@
         light:    { trauma: 0.18, roll: 0.22, stop: 0,     vib: 15 },
         medium:   { trauma: 0.46, roll: 0.55, stop: 0.06, vib: [0, 35] },
         heavy:    { trauma: 0.72, roll: 0.8,  stop: 0.1,  vib: [0, 55, 25, 40] },
-        finisher: { trauma: 0.85, roll: 0.95, stop: 0.13,  vib: [0, 80, 30, 80] }
+        crash:    { trauma: 0.95, roll: 1,    stop: 0.14, vib: [0, 95, 25, 60, 20, 40] },   // a dash into a monster
+        finisher: { trauma: 0.95, roll: 1, stop: 0.15, vib: [0, 110, 30, 90] }
       },
       feedback(tier) {
         const T = this.TIERS[tier];
@@ -711,13 +712,13 @@
 
       bossHit(b, x, y, z, isSuper, isFinal) {
         const m = isSuper ? 1.6 : 1.15;
-        this.feedback(isFinal ? 'finisher' : (isSuper ? 'heavy' : 'medium'));
+        this.feedback(isFinal ? 'finisher' : (isSuper ? 'crash' : 'heavy'));
         this.chroma = Math.min(1.8, this.chroma + (isSuper ? 1.2 : 0.8));
         this.zoomKick = Math.min(1.5, this.zoomKick + (isSuper ? 1.2 : 0.75));
         this.flash = Math.max(this.flash, isSuper ? 0.14 : 0.07);
         this.flashColor.set(isSuper ? '#f5d0fe' : '#fffbe6');
         this.rollTrauma = Math.min(1, this.rollTrauma + 0.7);
-        this.kickBack = Math.min(1.6, this.kickBack + 1.1);
+        this.lurchV = isSuper ? 21 : 16;   // the ride stops dead and the driver does not
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
         SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 120 : 80, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
         SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
@@ -811,7 +812,7 @@
       },
 
       resetForStage() {
-        this.chroma = this.flash = this.damage = this.zoomKick = this.rollTrauma = this.kickBack = this.desat = 0;
+        this.chroma = this.flash = this.damage = this.zoomKick = this.rollTrauma = this.kickBack = this.desat = this.lurch = this.lurchV = 0;
         if (this.bossFlashMats) this.bossFlashMats.forEach((r) => { r.m.emissive.copy(r.e); r.m.emissiveIntensity = r.ei; });
         this.bossFlashMats = null; this.bossFlashRoot = null; this.bossFlashT = 0;
         SparkFX.clear();
@@ -851,6 +852,11 @@
 
         this.rollTrauma = Math.max(0, this.rollTrauma - dt * 2.2);
         this.kickBack *= Math.exp(-dt * 11);
+        // thrown forward, nose down, then pulled back past the middle once: a damped spring, in steps of at most 1/120 s
+        if (this.lurch || this.lurchV) {
+          for (let left = dt; left > 1e-5; left -= 1 / 120) { const h = Math.min(left, 1 / 120); this.lurchV += (-this.lurch * 260 - this.lurchV * 13) * h; this.lurch += this.lurchV * h; }
+          if (Math.abs(this.lurch) < 0.002 && Math.abs(this.lurchV) < 0.02) this.lurch = this.lurchV = 0;
+        }
         this.zoomKick *= Math.exp(-dt * 7.5);
         this.chroma *= Math.exp(-dt * 5.5);
         this.flash *= Math.exp(-dt * 13);
@@ -872,6 +878,7 @@
           cam.rotateY(n3 * tr * 0.018 * cs);
         }
         if (this.kickBack > 0.001) cam.translateZ(this.kickBack * 0.38 * cs);
+        if (this.lurch) { cam.translateZ(-this.lurch * 1.5 * cs); cam.rotateX(-this.lurch * 0.05 * cs); }
         const tk = (typeof TensionFX !== 'undefined') ? TensionFX.fovKick : 0;
         if (this.zoomKick > 0.001 || tk > 0.01) {
           cam.fov = Math.max(30, cam.fov - (this.zoomKick * 3.2 + tk) * cs);

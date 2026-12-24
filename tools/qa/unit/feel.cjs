@@ -263,3 +263,13 @@ test('one hit, one buzz: a weaker vibration right behind a stronger one is dropp
   assert.equal(d.run(`(() => { const got = []; navigator.vibrate = (p) => got.push(JSON.stringify(p)); FeelFX.time = 5; FeelFX._vibAt = 0; FeelFX._vibOn = 0;
     FeelFX.vibrate([0, 80, 30, 34]); FeelFX.vibrate(28); FeelFX.time = 5.05; FeelFX.vibrate([0, 35]); FeelFX.time = 5.4; FeelFX.vibrate(15); return got.join(' '); })()`), '[0,80,30,34] 15');
 });
+
+test('ramming a monster throws the view forward, pulls it back, and leaves it where it was', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { SparkFX.burst = SparkFX.flare = FXPool.spawnDamageSmoke = () => {}; const run = (sup) => { FeelFX.resetForStage(); FeelFX.bossHit(null, 0, 2, 0, sup, false); let hi = 0, lo = 0; const stop = PhysicsArena.hitStopTimer; PhysicsArena.hitStopTimer = 0;
+      for (let i = 0; i < 90; i++) { FeelFX.update(1 / 60, 'driving'); hi = Math.max(hi, FeelFX.lurch); lo = Math.min(lo, FeelFX.lurch); } return { hi, lo, end: FeelFX.lurch, stop }; };
+    const ram = run(false), dash = run(true); FeelFX.lurch = 1; FeelFX.resetForStage(); return JSON.stringify({ ram, dash, reset: FeelFX.lurch, max: PhysicsArena.HITSTOP_MAX }); })()`));
+  assert.ok(r.ram.hi > 0.35 && r.ram.hi < 0.8 && r.ram.lo < -0.05, 'forward, then back past the middle: ' + JSON.stringify(r.ram));
+  assert.ok(r.dash.hi > r.ram.hi * 1.2 && r.dash.stop > r.ram.stop && r.dash.stop <= r.max, 'a dash hits harder');
+  assert.ok(r.ram.end === 0 && r.dash.end === 0 && r.reset === 0, 'and nothing of it stays');
+});

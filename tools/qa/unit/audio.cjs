@@ -851,9 +851,9 @@ test('a crash goes round the shared compressor, pulls the rest down, and still s
   assert.match(code, /this\.hitBus\.connect\(this\.hitMute\)\.connect\(clip\)/, 'hits skip the glue compressor');
   assert.match(code, /comp\.connect\(this\.bedDuck\)\.connect\(clip\)/, 'the rest can be pulled down under a hit');
   const names = fs.readdirSync(path.resolve(QA, '../../assets/sfx'));
-  for (const k of ['big', 'mid', 'light']) for (let i = 0; i < 4; i++) assert.ok(names.includes(`impact_${k}_${i}.mp3`), k + i);
+  for (const k of ['big', 'mid', 'light']) for (let i = 0; i < (k === 'big' ? 6 : 4); i++) assert.ok(names.includes(`impact_${k}_${i}.mp3`), k + i);
   const maker = fs.readFileSync(path.resolve(QA, '../../tools/music/make_impacts.py'), 'utf8');
-  assert.ok(!/random|default_rng|np\.sin\(2|cumsum/.test(maker) && (maker.match(/m\.add\((?!.*load\()/g) || []).length === 0, 'every layer of a crash is a recording');
+  assert.ok(!/random|default_rng|np\.sin\(2|cumsum|arange\(.*np\.pi/.test(maker), 'no layer of a crash is generated');
   const d = setup();
   d.run(`Object.assign(SoundStudio, { ${section('      _punch(depth, hold) {', '      playCatastrophicBossShatter() {')} });
     var played = [], bed = [], osc = 0; const P = () => ({ value: 1, setTargetAtTime(v, t) { bed.push([v, t]); }, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} });

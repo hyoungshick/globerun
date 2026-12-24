@@ -1476,7 +1476,7 @@
       },
       // One finished crash recording (tools/music/make_impacts.py): big, mid or light. True when it played.
       playImpact(kind, gain, mass) {
-        const name = SfxBank.pick('impact_' + kind, 4);
+        const name = SfxBank.pick('impact_' + kind, kind === 'big' ? 6 : 4);
         if (!this.hitBus || !SfxBank.has(name)) return false;
         // the heavier the thing that was hit, the lower it sounds
         const rate = Math.max(0.84, Math.min(1.12, Math.pow(1.3 / Math.max(0.5, mass || 1.3), 0.2)));
@@ -1497,8 +1497,8 @@
 
         const kind = sev >= 1.1 ? 'big' : (sev >= 0.72 ? 'mid' : 'light'), k = kind === 'big' ? (sev - 1.1) / 0.7 : (kind === 'mid' ? (sev - 0.72) / 0.38 : (sev - 0.55) / 0.17);
         if (this.playImpact(kind, { big: 0.86, mid: 0.72, light: 0.5 }[kind] + 0.16 * k, mass)) {
-          this._punch({ big: 0.72, mid: 0.55, light: 0.25 }[kind], { big: 0.2, mid: 0.12, light: 0.05 }[kind]);
-          this.duckMusic({ big: 0.72, mid: 0.5, light: 0.2 }[kind], { big: 0.26, mid: 0.16, light: 0.08 }[kind]);
+          this._punch({ big: 0.85, mid: 0.6, light: 0.25 }[kind], { big: 0.34, mid: 0.16, light: 0.05 }[kind]);
+          this.duckMusic({ big: 0.8, mid: 0.5, light: 0.2 }[kind], { big: 0.4, mid: 0.18, light: 0.08 }[kind]);
           if (isOffensiveCrush) this.playFemalePraise('hit');
           return;
         }
