@@ -484,11 +484,35 @@
         return join;
       },
       join(key, ...sources) { return this._joins[key](...sources); },
+      // Both local and cloud copies use this numeric boundary. The existing
+      // legacy-local migration allows malformed stored IDs as tour 0, but an
+      // inaccessible key is not an absent or legacy value.
+      tourId(value) {
+        if (value == null) return 0;
+        const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+        if (!Number.isSafeInteger(id) || id < 0 || id >= Number.MAX_SAFE_INTEGER) throw new Error('invalid_tour_id');
+        return id;
+      },
+      localTourId() {
+        let raw;
+        try { raw = localStorage.getItem(this.TOUR); }
+        catch (e) {
+          // As with an incomplete boot repair, keep the cache and backup intact
+          // until storage is available and a fresh boot can establish ownership.
+          this._recoveryPending = this.readOnly = true;
+          // Boot already shows this notice after the modules exist. If the
+          // stamp became unreadable mid-game, warn instead of silently losing saves.
+          try { if (CloudSave.newGameAt != null) this.notice(); } catch (err) {}
+          throw e;
+        }
+        try { return this.tourId(raw); } catch (e) { return 0; } // legacy local stamp
+      },
       // This tab's tour is still the stored one (before the tour is pinned, it is by definition).
       _onTour() {
-        if (typeof CloudSave === 'undefined') return true;
-        const local = CloudSave._localNewGame();
-        return (CloudSave.newGameAt ?? local) === local;
+        try {
+          const local = this.localTourId();
+          return typeof CloudSave === 'undefined' || (CloudSave.newGameAt ?? local) === local;
+        } catch (e) { return false; }
       },
       // The stored value (parsed for JSON keys), whatever tour it belongs to:
       // null if missing or malformed, undefined if storage could not be read.
@@ -564,6 +588,7 @@
         let io;
         try {
           io = this._io();
+          this.localTourId();
           if (!this._recoverTourReset(io)) { this._recoveryPending = this.readOnly = true; return false; }
           const from = io.get(this.TOUR) ?? null, to = String(id);
           if (!Number.isSafeInteger(Number(to)) || Number(to) <= 0 || from === to) return false;
@@ -665,6 +690,9 @@
           this.stored = Number.isFinite(raw) && raw > 0 ? raw : (this._keys().length ? 1 : this.VERSION);
           if (this.stored > this.VERSION) { this.readOnly = true; return this; }
           if (!TabLock.canWrite()) return this;   // a page being preloaded only reads
+          // Establish the cache's ownership before removing damaged values or
+          // replacing the only good backup; a failed read is not legacy 0.
+          this.localTourId();
           // Claim before recovering an interrupted transaction: any older
           // live tab must stop writing before we restore its previous cache.
           if (io.get(this.RESET) != null && typeof window !== 'undefined' && window.addEventListener) TabLock.start();
@@ -694,6 +722,7 @@
       backup() {
         if (this.readOnly) return false;
         try {
+          this.localTourId();
           const io = this._io(), data = {};
           this._keys().forEach((k) => { data[k] = io.get(k); });
           const text = JSON.stringify({ v: this.VERSION, at: Date.now(), data });
@@ -869,13 +898,10 @@
       // storage. Older documents without an ID belong to the initial tour (0).
       // Reject non-decimal or unsafe IDs rather than coercing them into a tour
       // and potentially clearing or merging unrelated progress.
-      _tourId(value) {
-        if (value == null) return 0;
-        const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
-        if (!Number.isSafeInteger(id) || id < 0 || id >= Number.MAX_SAFE_INTEGER) throw new Error('invalid_tour_id');
-        return id;
-      },
-      _localNewGame() { try { return this._tourId(localStorage.getItem('globerun_newgame_at')); } catch (e) { return 0; } },
+      _tourId(value) { return SaveStore.tourId(value); },
+      // The fallback keeps read-only gameplay usable; localTourId has already
+      // refused writes and must be used directly at transaction admission.
+      _localNewGame() { try { return SaveStore.localTourId(); } catch (e) { return this.newGameAt ?? 0; } },
 
       // A second tab can start a new tour while this one is driving or awaiting Firestore.
       staleTab() {
@@ -993,7 +1019,7 @@
             const snap = await tx.get(ref);
             if (!TabLock.canWrite()) throw new Error('inactive_tab');
             if (session !== this.session) throw new Error('session_changed');
-            if (this._localNewGame() > this.newGameAt) throw new Error('stale_tab');
+            if (SaveStore.localTourId() > this.newGameAt) throw new Error('stale_tab');
             const remote = snap.exists() ? snap.data() : null;
             // Never write over a copy made by a newer version of the game.
             if (SaveStore.newerCloud(remote)) throw new Error('newer_save');
@@ -1005,12 +1031,16 @@
             if (remote && (revision !== this.revision || snapshotKey !== this._revisionSnapshot)) return { remote, revision, snapshotKey };
             // tx.set takes a snapshot now. Changes during commit still bump seq.
             const payload = { ...this._payload(), revision: revision + 1 };
+            // Reading the stored progress while composing the snapshot can
+            // itself discover a failed stamp read. Never publish that snapshot.
+            if (!TabLock.canWrite()) throw new Error('inactive_tab');
             tx.set(ref, payload);
             return { seq: this.seq, revision: payload.revision, snapshotKey: this._snapshotKey(payload), journey: JSON.stringify(payload.journey) };
           });
           if (!TabLock.canWrite()) throw new Error('inactive_tab');
           if (session !== this.session) throw new Error('session_changed');
           if (this.staleTab()) throw new Error('stale_tab');
+          if (!TabLock.canWrite()) throw new Error('inactive_tab');
           if (result.remote) this._merge(result.remote);
           this.revision = result.revision; this._revisionSnapshot = result.snapshotKey;
           if (!result.remote) {

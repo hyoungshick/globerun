@@ -1645,3 +1645,105 @@ for(const n of [11,15]){
     });
   }
 }
+
+// Rule 12: the legacy-local stamp may be absent or malformed, but a
+// failed read cannot identify the cache as tour 0. Keep its recovery data.
+for (const withBackup of [false,true]) {
+  test('unreadable stored tour ID blocks boot: backup='+withBackup, () => {
+    const backup=JSON.stringify({v:1,data:{globerun_newgame_at:'100',globerun_cleared_v7:'{"seoul":true}'}});
+    const entries=[['globerun_save_v','1'],['globerun_cleared_v7','{"seoul":true}']];
+    if(withBackup) entries.push(['globerun_save_backup',backup]);
+    const d=saveStoreDevice(entries,`
+      const get=localStorage.getItem;
+      localStorage.getItem=function(k) {
+        if(k===SaveStore.TOUR) throw Error('temporary read failure');
+        return get.call(this,k);
+      };
+    `);
+    assert.equal(d.SaveStore.readOnly,true);
+    assert.equal(d.TabLock.canWrite(),false);
+    assert.equal(d.m.get('globerun_save_backup'),withBackup?backup:undefined);
+    assert.equal(d.m.get('globerun_cleared_v7'),'{"seoul":true}');
+    d.ls.setItem('globerun_cleared_v7','{}');
+    assert.equal(d.m.get('globerun_cleared_v7'),'{"seoul":true}');
+  });
+}
+for (const stamp of [null,'0','100','00100','legacy-bad-stamp']) {
+  test('readable stored tour ID preserves legacy and numeric ownership: '+JSON.stringify(stamp), async () => {
+    const local=new Map([['globerun_cleared_v7','{"seoul":true}']]);
+    if(stamp!==null) local.set('globerun_newgame_at',stamp);
+    const store={}, d=device(store,local);
+    await d.login();
+    assert.equal(d.cloud.synced(),true);
+    assert.equal(store.data.newGameAt,stamp==='legacy-bad-stamp'?0:Number(stamp));
+    assert.equal(store.data.cleared.seoul,true);
+  });
+}
+for (const pinned of [0,100]) {
+  for (const when of ['before flush','inside transaction','during payload']) {
+    test('unreadable stored tour ID during cloud transaction cannot publish: '+pinned+'/'+when, async () => {
+      const local=new Map([['globerun_newgame_at',String(pinned)]]), store={}, d=device(store,local);
+      await d.login();
+      const prior=structuredClone(store.data);
+      d.win('seoul',3);
+      const failRead=()=>d.run(`
+        const getTour=localStorage.getItem;
+        localStorage.getItem=function(k) {
+          if(k===SaveStore.TOUR) throw Error('temporary read failure');
+          return getTour.call(this,k);
+        };
+      `);
+      if(when==='before flush') failRead();
+      else if(when==='during payload') {
+        const payload=d.cloud._payload.bind(d.cloud);
+        d.cloud._payload=()=>{failRead();return payload()};
+      } else {
+        const original=d.cloud.fb.fsM.runTransaction;
+        d.cloud.fb.fsM.runTransaction=async (...args)=>original(args[0],async tx=>{
+          const get=tx.get;
+          tx.get=async (...a)=>{const result=await get(...a);failRead();return result;};
+          return args[1](tx);
+        });
+      }
+      assert.equal(await d.cloud.flush(),false,'do not commit with unknown local ownership');
+      assert.deepEqual(store.data,prior);
+      assert.equal(d.cloud.synced(),false);
+    });
+  }
+  test('unreadable stored tour ID cannot import or mutate a foreign cache: '+pinned, () => {
+    const key='globerun_stars_v1';
+    const local=new Map([['globerun_newgame_at',String(pinned)],['globerun_cleared_v7','{"seoul":true}']]);
+    const d=device({},local), notices=[];
+    d.cloud._toast=msg=>notices.push(msg);
+    d.run('refreshStoredTourProgress()');
+    assert.equal(d.app.clearedRegions.seoul,true);
+    local.set('globerun_cleared_v7','{"tokyo":true}'); local.set(key,'{"tokyo":3}');
+    d.run(`
+      const getStamp=localStorage.getItem;
+      localStorage.getItem=function(k) {
+        if(k===SaveStore.TOUR) throw Error('temporary read failure');
+        return getStamp.call(this,k);
+      };
+    `);
+    assert.equal(d.run('SaveStore.local(ProgressMaps.KEYS.stars)'),undefined);
+    d.run('refreshStoredTourProgress()');
+    assert.equal(d.app.clearedRegions.seoul,true,'keep in-memory progress');
+    assert.equal(d.app.clearedRegions.tokyo,undefined);
+    assert.equal(d.app.cityStars.tokyo,undefined);
+    assert.equal(d.run('SaveStore.write(ProgressMaps.KEYS.stars,{seoul:2})'),false);
+    assert.equal(d.run('SaveStore.drop(ProgressMaps.KEYS.stars)'),false);
+    assert.equal(local.get(key),'{"tokyo":3}');
+    assert.equal(notices.length,1,'runtime write refusal warns once with the existing recovery notice');
+    // A successful fresh boot after storage becomes accessible still sees the cache.
+    const fresh=device({},local);
+    fresh.run('refreshStoredTourProgress()');
+    assert.equal(fresh.app.cityStars.tokyo,3);
+  });
+}
+test('unreadable stored tour ID cannot replace the legacy backup after boot', () => {
+  const d=saveStoreDevice([['globerun_cleared_v7','{"seoul":true}']]);
+  const backup=d.m.get('globerun_save_backup'), get=d.ls.getItem;
+  d.ls.getItem=k=>{if(k===d.SaveStore.TOUR)throw Error('temporary read failure');return get(k)};
+  assert.equal(d.SaveStore.backup(),false);
+  assert.equal(d.m.get('globerun_save_backup'),backup);
+});
