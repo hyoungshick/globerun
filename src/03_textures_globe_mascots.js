@@ -734,7 +734,19 @@
 
       makeCommercialBuilding(w, d, h, seed) {
         if (KayKitAssetVault.buildingTemplates.length > 0 && seed % 3 === 0) {
-          return KayKitAssetVault.buildingTemplates[seed % KayKitAssetVault.buildingTemplates.length].clone();
+          const model = KayKitAssetVault.buildingTemplates[seed % KayKitAssetVault.buildingTemplates.length].clone();
+          // A template has its own footprint; fit it to the reserved lot without mutating the vault.
+          const bounds = new THREE.Box3().setFromObject(model);
+          const size = bounds.getSize(new THREE.Vector3());
+          if (!bounds.isEmpty() && size.x > 0 && size.z > 0) {
+            const center = bounds.getCenter(new THREE.Vector3());
+            model.position.x -= center.x;
+            model.position.z -= center.z;
+            const fitted = new THREE.Group();
+            fitted.add(model);
+            fitted.scale.setScalar(Math.min(1, w / size.x, d / size.z));
+            return fitted;
+          }
         }
         const grp = new THREE.Group();
         const facTex = h > 36 ? Tex.glassTower : (seed % 2 === 0 ? Tex.aptBlock : Tex.euroStone);

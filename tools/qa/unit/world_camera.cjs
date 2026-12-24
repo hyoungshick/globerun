@@ -709,3 +709,39 @@ test('a partial greenery download with bushes but no matching trees falls back w
   })()`);
   assert.equal(r,true);
 });
+
+// Rule 8: a fallback map reserves lots, but the lot itself is not a wall.
+// Exercise the real map-building loop with every building source, not a mock collider.
+const fallbackLotCases = [
+  ['oversized off-centre kit', 20, 18, false, 0, [[40,24,30,7,0]], true, [[0,0,true],[9,0,true],[12,0,false]]],
+  ['kit with an open passage', 30, 24, false, 0, [[4,18,12,-8,0],[4,18,12,8,0]], false, [[-8,0,true],[8,0,true],[0,0,false],[0,9,false]]],
+  ['procedural commercial', 26, 24, false, 1, [], false, [[0,0,true],[12.8,0,true],[14.5,0,false]]],
+  ['suburban empty yard', 26, 24, true, 1, [], false, [[0,0,true],[6,0,true],[11,-9,false],[0,-9,false]]],
+];
+for (const [name,w,depth,suburban,seed,meshes,fit,probes] of fallbackLotCases) {
+  test('fallback lot geometry: '+name, () => {
+    const d=setup();
+    const r=JSON.parse(d.run(`(() => {
+      PhysicsArena.resetCityPhysics();
+      const template=new THREE.Group(), mat=new THREE.MeshBasicMaterial();
+      for (const [w,h,d,x,z] of ${JSON.stringify(meshes)}) {
+        const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+        m.position.set(x,h/2,z);template.add(m);
+      }
+      KayKitAssetVault.buildingTemplates=template.children.length?[template]:[];
+      const before=new THREE.Box3().setFromObject(template);
+      const cityWorldGroup=new THREE.Group(), rawNodes=[], rawEdges=[];
+      const bp={buildings:[{cx:100,cz:50,w:${w},d:${depth},h:40,suburban:${suburban},seed:${seed}}]};
+      ${section('bp.buildings.forEach((b) => {','\n      }\n\n      // Real road networks')}
+      const bb=new THREE.Box3().setFromObject(cityWorldGroup);
+      const after=new THREE.Box3().setFromObject(template);
+      return JSON.stringify({drawn:cityWorldGroup.children.length, bounds:[bb.min.x-100,bb.max.x-100,bb.min.z-50,bb.max.z-50], unchanged:before.equals(after), hits:${JSON.stringify(probes)}.map(([x,z])=>PhysicsArena.wallAt(100+x,50+z,.1,1))});
+    })()`));
+    assert.equal(r.drawn,1);
+    assert.ok(r.unchanged,'the shared asset template must not be resized');
+    if(fit) {
+      assert.ok(r.bounds[0]>=-w/2-.001 && r.bounds[1]<=w/2+.001 && r.bounds[2]>=-depth/2-.001 && r.bounds[3]<=depth/2+.001,'kit fits inside its reserved lot: '+r.bounds);
+    }
+    assert.deepEqual(r.hits,probes.map(p=>p[2]),'collider agrees with the floor-level model, not the reserved lot');
+  });
+}
