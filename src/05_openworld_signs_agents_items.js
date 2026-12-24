@@ -2279,6 +2279,12 @@
       });
     }
 
+    // Register the same measured, car-height wall geometry for all mesh-built city buildings.
+    function registerMeasuredWalls(walls) {
+      if (!walls) return;
+      walls.forEach((w) => PhysicsArena.registerBuildingBox(w.cx, w.cz, w.ex * 2, w.ez * 2, w.h, { yaw: w.yaw, lw: w.lw, ld: w.ld, exact: true }));
+    }
+
     function buildCityLandmarkAttractions(city, attractionsList, parentGroup, rawNodes, rawEdges) {
       world.animatedAttractions = [];
       world.landmarkSpots = [];
@@ -2376,7 +2382,7 @@
           }
         }
         if (walls) {
-          walls.forEach((w) => PhysicsArena.registerBuildingBox(w.cx, w.cz, w.ex * 2, w.ez * 2, w.h, { yaw: w.yaw, lw: w.lw, ld: w.ld, exact: true }));
+          registerMeasuredWalls(walls);
         } else if (!isDriveThroughArch) {
           PhysicsArena.registerBuildingBox(lx, lz, 13, 13, 45);
         }
@@ -2755,7 +2761,7 @@
             : KenneyKayKitFactory.makeCommercialBuilding(b.w, b.d, b.h, b.seed);
           bObj.position.set(b.cx, 0, b.cz);
           cityWorldGroup.add(bObj);
-          PhysicsArena.registerBuildingBox(b.cx, b.cz, b.w * 0.94, b.d * 0.94, b.suburban ? 10 : b.h);
+          registerMeasuredWalls(landmarkWallBoxes(bObj));
         });
       }
 
