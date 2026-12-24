@@ -10,9 +10,9 @@ The files below, except the crash mixes, are derived from Kenney (www.kenney.nl)
 | `engine_loop`, `skid_loop`, `car_impact_0` | Kenney Starter Kit Racing (github.com/KenneyNL/Starter-Kit-Racing) | MIT, Copyright (c) 2023 Kenney |
 | `break_0`, `coin_0` | Kenney Starter Kit 3D Platformer (github.com/KenneyNL/Starter-Kit-3D-Platformer) | MIT, Copyright (c) Kenney |
 
-## Crash mixes
+## Collision parts
 
-`crash_0..4`, `crash_heavy_0..4` and `crash_ko_0..1` are mixed by `scripts/prepare-crash.py` from the recordings below. The Pixabay originals are not in this repository: the [Pixabay Content License](https://pixabay.com/service/license-summary/) allows commercial use and adaptation without attribution, but not passing the files on as they are.
+`imp_*` (the parts a collision is played from) and `crash_ko_0..1` (the takedown) are mixed by `scripts/prepare-crash.py` from the recordings below. The Pixabay originals are not in this repository: the [Pixabay Content License](https://pixabay.com/service/license-summary/) allows commercial use and adaptation without attribution, but not passing the files on as they are.
 
 | Source | Author | License |
 | --- | --- | --- |
@@ -22,6 +22,8 @@ The files below, except the crash mixes, are derived from Kenney (www.kenney.nl)
 | [Boom Crash](https://pixabay.com/sound-effects/horror-boom-crash-487664/) | DRAGON-STUDIO | Pixabay Content License |
 | [Clank Car Crash Collision](https://pixabay.com/sound-effects/film-special-effects-clank-car-crash-collision-6206/) | qubodup (freesound_community) | Pixabay Content License |
 | [Broken Glass Impact](https://pixabay.com/sound-effects/broken-glass-impact-454859/) | Universfield | Pixabay Content License |
+| Impact sounds: metal, plate, wood, soft, punch, mining | Kenney, Impact Sounds | CC0 1.0 |
+| `car_crash-1/2`, `clang-1..3`, `ground_slam-1/4`, `wood_chop-1/3/5` | OpenGameArt authors, as packaged in the npm package game-sound-effects 0.2.5, which states CC0 for every file | CC0 1.0 |
 | Bass drums, tom and taiko, FluidR3 GM (Ubuntu package fluid-soundfont-gm) | Frank Wen and contributors | MIT, Copyright (c) 2000-2002, 2008 Frank Wen |
 
 CC0 assets need no attribution; Kenney is credited anyway. The MIT-licensed files require the copyright notice above to be kept with them.

@@ -72,18 +72,18 @@ def build(layers, sec, loud=1.5, dark=2200, hi=16000, pch=.35, tau=.22, fade=.2)
         hit = punch(hit, pch); hit = hit + .35 * comp(hit, -28, 5)     # a little parallel compression: density under the attack
     low = np.tanh(low * 2.2) / 2.2 + .25 * band(np.tanh(low * 6) / 6, 120, 420)   # harmonics carry the bass to small speakers
     y = darken(hit + tail, hi, dark, tau) + low
-    y = band(y, 30); y = y / np.abs(y).max()
+    y = band(y, 40, None, 3); y = y / np.abs(y).max()
     y = np.tanh(y * loud) / np.tanh(loud); y = limit(y / np.abs(y).max() * 1.05, .87)
     f = int(fade * SR); y[-f:] *= (np.linspace(1, 0, f) ** 2)[:, None]
     return y
 
 J = [1.0, .94, 1.06, .97, 1.03, .91]
 DRUM = ['kick_orch', 'tom_power', 'kick_power', 'taiko_mid', 'kick_orch2', 'taiko_hi']
-def drum(i, db, at=0, r=1.0, hold=.06, tau=.09): return ('low', env(level(band(rate(load(DRUM[i % 6]), r * J[i % 6]), 34, 170)), hold, tau), db, at)
+def drum(i, db, at=0, r=1.0, hold=.06, tau=.09): return ('low', env(level(band(rate(load(DRUM[i % 6]), r * J[i % 6]), 44, 200)), hold, tau), db, at)
 
 def thud(i):      # a heavy blow with nothing ringing: drum skin, a mass landing, the knock of the body
-    return build([drum(i, 12, r=.92, hold=.07, tau=.12),
-                  ('low', env(level(band(rate(load('px_heavy'), 1.05 * J[i]), 34, 150)), .08, .14), 9, .003),
+    return build([drum([0, 1, 2, 4][i], 10, r=1.3, hold=.07, tau=.12),
+                  ('low', env(level(band(rate(load('px_heavy'), 1.3 * J[i]), 55, 200)), .08, .14), 7, .003),
                   ('hit', env(band(rate(load(f'ki_soft_{i}'), .9 * J[i]), 90, 900), .06, .09), 3, 0),
                   ('hit', env(band(rate(load(f'ki_punch_{(i + 2) % 5}'), .85 * J[i]), 110, 1200), .05, .08), 1, .002),
                   ('hit', env(band(rate(load(f'ki_mining_{i}'), .8 * J[i]), 180, 2200), .03, .07), -1, 0),
@@ -91,10 +91,10 @@ def thud(i):      # a heavy blow with nothing ringing: drum skin, a mass landing
                   ('tail', env(width(band(rate(load('px_heavy', [.05, .18, .1, .25][i]), .8 * J[i]), 140, 1100), 1.6), .08, .16, .02), -10, .02)],
                  .8, 1.6, 1300, hi=5000, pch=.35, tau=.16)
 def slam(i):      # the biggest: a great drum, a blast underneath, the air moving
-    return build([drum(3 + 2 * (i % 2), 11, r=.8 - .04 * i, hold=.10, tau=.2),
-                  ('low', env(level(band(rate(load('taiko_lo'), .9 * J[i]), 32, 140)), .12, .28), 11, .004),
-                  ('low', env(level(band(rate(load('px_boom'), .9 * J[i]), 30, 130)), .2, .42), 11, .008),
-                  ('hit', env(band(rate(load('px_heavy'), .86 * J[i]), 100, 1500), .10, .2), -2, 0),
+    return build([drum(3 + 2 * (i % 2), 8, r=1.05 - .04 * i, hold=.10, tau=.2),
+                  ('low', env(level(band(rate(load('taiko_lo'), 1.1 * J[i]), 45, 170)), .12, .28), 6, .004),
+                  ('low', env(level(band(rate(load('px_boom'), 1.15 * J[i]), 42, 160)), .2, .42), 6, .008),
+                  ('hit', env(band(rate(load('px_heavy'), .86 * J[i]), 100, 2200), .10, .22), 1, 0),
                   ('hit', env(band(rate(load(f'oga_slam_{[1, 4, 1][i]}'), .7 * J[i]), 120, 2400), .05, .12), -3, 0),
                   ('tail', env(width(band(rate(load('px_boom', .1), .75 * J[i]), 90, 700), 1.8), .3, .4, .04), -8, .05)],
                  1.7, 1.7, 900, hi=5000, pch=.35, tau=.24, fade=.35)
@@ -103,26 +103,28 @@ def metal(i):     # steel on steel: crack, plate, ring
                   ('hit', env(band(rate(load(f'ki_metal_heavy_{i % 5}'), [.9, .8, 1.0, .75, .85, .95][i]), 320, 12000), .03, .05), -2, 0),
                   ('hit', env(spread(band(rate(load(f'ki_plate_heavy_{(i * 2) % 5}'), .82 * J[i]), 200, 9000)), .07, .12), -3, .001),
                   ('hit', env(band(rate(load(f'ki_metal_med_{i % 5}'), .7 * J[i]), 350, 9000), .03, .07), -7, .002),
+                  ('hit', env(width(band(rate(load('px_crash', [0, .03, .06, .1, .14, .02][i]), [1.0, 1.1, .92, 1.05, .96, 1.15][i]), 2500, 15000), 1.6), .03, .07), -4, 0),
+                  ('tail', env(width(band(rate(load('px_glass', [0, .05, .1, .02, .07, .12][i]), [.8, .9, .75, .85, .95, .7][i]), 2200, 13000), 1.4), .04, .12, .004), -10, .012),
                   ('tail', env(width(spread(band(rate(load(f'ki_plate_med_{i % 5}'), .7 * J[i]), 260, 7000), 14, .6), 1.5), .08, .22, .004), -1, .01),
                   ('tail', env(width(spread(band(rate(load(f'oga_clang_{1 + i % 3}'), [.8, .9, .72, 1.0, .85, .78][i]), 220, 5200), 17, .7), 1.6), .10, .34, .006), -2, .012)],
-                 1.1, 1.5, 2000, hi=17000, pch=.5, tau=.32)
+                 1.1, 1.5, 4500, hi=18000, pch=.5, tau=.5)
 def body(i):      # a car taking it: short, dense, no tail of its own
     s = [('px_crash2', 0, 1.0), ('oga_crash_1', 0, .92), ('px_crash', 0, .95), ('oga_crash_2', 0, .9)][i]
     return build([('hit', env(spread(band(rate(load(s[0], s[1]), s[2]), 140, 10000)), .06, .10), 0, 0),
                   ('hit', env(band(rate(load(f'ki_plate_heavy_{i}'), .9), 160, 6000), .05, .07), -8, 0),
                   ('tail', env(width(band(rate(load('px_crash', .1 + .12 * i), 1.0), 300, 7000), 2.0), .06, .12, .02), -9, .03)],
-                 .7, 1.6, 2400, pch=.4)
+                 .7, 1.6, 5000, hi=18000, pch=.4, tau=.4)
 def crumple(i):   # panels folding after the contact: it swells in, grinds, and dies low
     a = [('px_crash', .12, .80), ('px_crash', .42, .74), ('oga_crash_1', .07, .76), ('px_heavy', .12, .9), ('px_crash', .26, .68)][i]
     b = [('px_heavy', .2, .8), ('oga_crash_2', .38, .8), ('px_crash', .5, .7), ('oga_crash_1', .3, .7), ('oga_crash_2', .06, .66)][i]
-    return build([('tail', env(width(spread(band(rate(load(a[0], a[1]), a[2]), 170, 5200)), 1.9), .30 + .05 * i, .30, .035), 0, 0),
-                  ('tail', env(width(spread(band(rate(load(b[0], b[1]), b[2]), 220, 4200), 15, .6), 1.7), .22, .34, .06), -5, .05),
+    return build([('tail', env(width(spread(band(rate(load(a[0], a[1]), a[2]), 170, 9000), 11, .3), 1.3), .30 + .05 * i, .30, .035), 0, 0),
+                  ('tail', env(width(spread(band(rate(load(b[0], b[1]), b[2]), 220, 7000), 15, .35), 1.3), .22, .34, .06), -5, .05),
                   ('tail', env(band(rate(load(f'ki_plate_med_{i}'), .55), 200, 3000), .05, .12, .01), -12, .09)],
-                 1.6, 1.3, 1100, hi=7500, tau=.4, fade=.4)
+                 1.6, 1.3, 2600, hi=13000, tau=.55, fade=.4)
 def debris(i):    # glass and trim
-    return build([('tail', env(width(band(rate(load('px_glass'), [1.0, .9, 1.1][i]), 1400, 10500), 1.4), .25, .3, .01), 0, 0),
-                  ('tail', env(width(band(rate(load('px_crash', .9), [1.0, 1.1, .92][i]), 800, 8000), 2.2), .2, .25, .02), -7, .03)],
-                 1.7, 1.2, 2600, hi=14000, tau=.5, fade=.4)
+    return build([('tail', env(width(band(rate(load('px_glass'), [1.0, .9, 1.1][i]), 1400, 10500), 1.2), .25, .3, .01), 0, 0),
+                  ('tail', env(width(band(rate(load('px_crash', .9), [1.0, 1.1, .92][i]), 800, 8000), 1.5), .2, .25, .02), -7, .03)],
+                 1.7, 1.2, 5000, hi=17000, tau=.7, fade=.4)
 def wood(i):      # a trunk does not ring: a knock, a crack, a low end
     return build([drum(1 + i, 6, r=1.1), ('hit', env(band(rate(load(f'ki_wood_{i}'), .9 * J[i]), 60, 2500), .05, .06), 2, 0),
                   ('hit', env(band(rate(load(f'oga_chop_{[1, 3, 5][i]}'), .8 * J[i]), 300, 6000), .03, .05), -1, 0),
@@ -143,7 +145,7 @@ def ko(i):        # the last hit: steel, then everything, then the pieces, with 
                   ('low', env(level(band(rate(load('taiko_lo'), .85), 32, 140)), .12, .3), 9, d + .004),
                   ('tail', env(width(spread(band(rate(load(f'oga_clang_{1 + i}'), .7), 200, 4500), 17, .7), 1.6), .15, .4, .01), -6, d + .02),
                   ('tail', env(width(band(rate(load('px_crash'), .80 * J[i]), 180, 6500), 2.4), .50, .42, .05), -3, d + .04),
-                  ('tail', env(width(band(rate(load('px_glass'), .92 * J[i]), 1500, 9500), 1.4), .30, .30, .01), -14, .16)], 3.0, 1.8, 1400)
+                  ('tail', env(width(band(rate(load('px_glass'), .92 * J[i]), 1500, 9500), 1.4), .30, .30, .01), -14, .16)], 3.0, 1.8, 3200, hi=18000, tau=.5)
 
 FAMILIES = (('imp_thud', thud, 4), ('imp_slam', slam, 3), ('imp_metal', metal, 6), ('imp_body', body, 4), ('imp_crumple', crumple, 5),
             ('imp_debris', debris, 3), ('imp_wood', wood, 3), ('imp_soft', soft, 3), ('crash_ko', ko, 2))

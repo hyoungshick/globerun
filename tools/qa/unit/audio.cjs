@@ -922,7 +922,7 @@ test('one collision is one sound, far away it is quieter, duller and late, and i
     return JSON.stringify({ near, far, gone, first, second, run, soft, hard, ko, made, names: SFX_SAMPLE_NAMES, trims: Object.keys(SFX_VARIANT_TRIM_DB) }); })()`));
   assert.equal(r.made, 0);
   assert.ok(r.first >= 3 && r.second === 0, 'the feedback of the same hit adds no second crash');
-  assert.ok(r.far.metal.gain < r.near.metal.gain * 0.5 && r.far.metal.delay > 0.25 && r.near.metal.delay < 0.03 && r.far.metal.lowpass < r.near.metal.lowpass * 0.7, 'far: ' + JSON.stringify(r.far.metal));
+  assert.ok(r.far.metal.gain < r.near.metal.gain * 0.5 && r.far.metal.delay > 0.25 && r.near.metal.delay < 0.03 && r.far.metal.lowpass < (r.near.metal.lowpass || 2e4) * 0.7, 'far: ' + JSON.stringify(r.far.metal));
   assert.deepEqual(r.gone, {}, 'out of earshot');
   r.run.forEach((n, i) => assert.ok(!i || n !== r.run[i - 1], 'not the same parts again: ' + n));
   assert.ok(r.hard > r.soft * 2, 'a hit given only a severity still scales');

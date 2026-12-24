@@ -290,6 +290,10 @@ the camera inside a building, and a save that a crash or an older copy of the ga
 - A hit's camera kick, freeze and vibration come from one tier in `FeelFX.feedback(tier)`. A freeze goes
   through `PhysicsArena.freeze`, which caps it. Shake and flashes are scaled by `Comfort.shake` and `Comfort.flash`
   (the reduce-motion option).
+- A collision sounds and looks like its physics (owner rule, 2026-12). Where two things meet, call `Impact.hit` with
+  the closing speed, the masses and what the two are made of; it works the collision out once (`Impact.of`) and the
+  sound (`SoundStudio.playImpact`), sparks, dust and scrap all follow from that. Do not pick a crash sample or a
+  fixed strength at the call site, and do not synthesize a hit from noise or oscillators.
 - The chase camera is kept out of solids by `CameraClear.reach`; a new camera mode that follows the car uses it too.
 - Touch and screen fit: a small control gets its hit area from the Mobile fit block in `src/01_head_and_ui.html`
   (an invisible pseudo-element up to 44 px), not by growing its drawing. Anything placed at a screen edge

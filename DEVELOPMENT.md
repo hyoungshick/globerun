@@ -117,7 +117,7 @@ flowchart TD
 - **버스 구성:** 효과음(`sfxGain`)과 환경음(`ambMasterGain`)은 글루 컴프레서를 거치고, 음악(`musicBus` → `musicDuck`)과 음성(`voiceBus`)은 그 뒤에서 합쳐져 소프트 클리퍼와 브릭월 리미터(-2.5 dB)를 지나 `masterGain`으로 나갑니다. 리버브는 1.45초 스테레오 홀 IR(14 ms 프리딜레이, 초기 반사, 시간에 따라 어두워지는 꼬리)입니다.
 - **HTMLAudio 라우팅:** BGM, 엔딩 음악, 음성 클립 26종은 `createMediaElementSource`로 WebAudio에 연결되고, 각 요소의 `.volume` 쓰기는 부드럽게 보간되는 GainNode로 대체됩니다. 기존 코드의 `audioEl.volume = x`는 그대로 동작하며, `element.volume`이 읽기 전용인 iOS에서도 볼륨, 덕킹, 음소거가 정확히 적용됩니다.
 - **덕킹:** `SoundStudio.duckMusic(depth, holdSec)`가 큰 충돌, 피격, 슈퍼 대시, 보스 산산조각 순간에 음악을 잠깐 낮춰 타격음이 묻히지 않게 합니다.
-- **녹음 레이어:** `playHeavyMetalCrash`는 실제 녹음(차량 충돌, 철판, 폭발, 큰북)을 `scripts/prepare-crash.py`로 미리 믹싱한 스테레오 완성 충돌음(`crash_*`, 강타는 두 박자로 치는 `crash_heavy_*`, 각 5종)을 그대로 재생하고 합성음을 섞지 않습니다(예전에는 잡음 층이 충돌마다 1초 넘게 남았습니다). `playCatastrophicBossShatter`(전용 마무리 `crash_ko_*`)와 `playDamageHit`(펀치 + 철판)도 녹음만 씁니다. `playBossWeaponFireSFX`(레이저), `playItemPickup`(박스 파괴 + 코인), UI 클릭과 확인음에는 Kenney 샘플이 합성음 위에 겹쳐집니다. 같은 프레임에 두 번 호출되던 보스 타격 크래시는 45 ms 안의 재호출을 합쳐 트랜지언트가 뭉개지지 않습니다.
+- **녹음 레이어:** 충돌음은 물리로 정해집니다(아래 '충돌의 물리' 참고). `playCatastrophicBossShatter`(전용 마무리 `crash_ko_*`)와 `playDamageHit`(펀치 + 철판)도 녹음만 씁니다. `playBossWeaponFireSFX`(레이저), `playItemPickup`(박스 파괴 + 코인), UI 클릭과 확인음에는 Kenney 샘플이 합성음 위에 겹쳐집니다. 같은 프레임에 두 번 호출되던 보스 타격 크래시는 45 ms 안의 재호출을 합쳐 트랜지언트가 뭉개지지 않습니다.
 - **루프:** `SoundStudio._updateRecordedLoops()`가 매 프레임 엔진 루프(자동차, RPM에 따라 피치와 필터), 부스트 추진 루프, 아스팔트 슬립 시 스키드 루프를 제어합니다. 샘플이 아직 로드되지 않았거나 파일이 없으면 조용히 건너뛰므로 합성음만으로도 게임은 정상 동작합니다.
 
 ### 4.4 외부 지오·기상 API 연동 및 무중단 오프라인 폴백 (`05`, `06`)
@@ -393,6 +393,27 @@ All three sweeps now pass every check with no errors and no overlaps.
 - All 16 cities plus the training stage have their own track. The six shared tracks (default and five regional) are fallbacks. Antarctica keeps the embedded combat BGM.
 - Every file is 44.1 kHz stereo at 192 kbps, 92 to 114 s long, about 52 MB in total. Loop seams are smooth; default.mp3 has a slight jump but is only a fallback now.
 - Fix: the manifest loads in the background, so a city picked before it arrived stayed on the embedded track. The current city's music is now applied again as soon as the manifest arrives.
+
+### 충돌의 물리: 소리와 이펙트 (2026-12-25)
+충돌 하나는 `Impact.of`가 한 번 계산하고, 소리와 화면 효과가 모두 그 값을 씁니다. 호출부는 `Impact.hit({ vn, vt, m1, m2, a, b, ... })`에 법선 방향 접근 속도, 미끄러지는 속도, 두 질량(자전거가 1, 벽은 m2 없음), 두 재질(`metal`, `soft`, `stone`, `wood`, `light`)을 넘깁니다.
+
+| 물리량 | 뜻 | 소리 | 화면 |
+| --- | --- | --- | --- |
+| 에너지 E = μ·vn²/2 (μ는 환산 질량) | 얼마나 센 충돌인가 | 전체 음량, 길이 | 불꽃과 파편의 양, 카메라 흔들림과 히트스톱 단계 |
+| 충격량 J = μ·vn | 무게감 | 저음 '쿵'의 양. 크면 길고 낮은 `imp_slam` | 먼지와 지면 충격파 |
+| 접근 속도 vn | 접촉이 얼마나 단단한가 | 느리면 둔한 '쿵', 빠르면 금속이 밝게 울림 (`imp_metal`의 로우패스) | 불꽃의 속도와 온도 |
+| E − `E_YIELD` | 철판이 버티는 한계를 넘은 에너지 | 찌그러지는 소리 `imp_crumple`. 깊을수록 크고 낮고 길게, 접촉보다 늦게 | 떨어져 나가는 철판 조각 수 |
+| E − `E_BREAK` | 유리와 장식이 깨지는 한계 | 파편 `imp_debris` | |
+| 미끄러지는 속도 vt | 스치는 충돌 | 얇은 금속 긁힘 | 불꽃이 벽을 따라 흐름 |
+| 큰 쪽 질량 | 물체의 크기 | 저음의 높이 (무거울수록 낮게) | |
+| 재질 | 무엇이 부딪혔나 | 철끼리는 울림, 나무는 `imp_wood`, 차체 없는 몸(하마, 공룡)은 `imp_soft`만 | 불꽃은 철에서만 |
+| 거리 | 멀리서 난 충돌 | 작게, 고음이 먼저 줄고, 소리 속도만큼 늦게 | |
+
+- 소리 재료(`imp_*`, `crash_ko_*`)는 `scripts/prepare-crash.py`가 녹음에서 만듭니다. 합성음은 쓰지 않습니다. Pixabay 원본은 라이선스 때문에 저장소에 없습니다.
+- 물리 값을 모르는 호출부는 `playHeavyMetalCrash(세기)`를 그대로 쓰면 세기를 접근 속도로 바꿔 같은 경로로 재생합니다.
+- 깨끗한 들이받기는 두 차가 같은 방향으로 달려 접근 속도가 작아도 16 m/s 이상으로 치고 도움닫기 몫(1.5배)을 더합니다. 슈퍼 대시, 크리티컬, 콤보는 `boost`로 더해집니다.
+- 한 충돌이 한 프레임에 두 번 보고되면(충돌 + 피드백) 첫 번째만 소리가 납니다. 벽처럼 계속 닿는 충돌은 `key`와 `gap`으로 간격을 둡니다.
+- 확인 방법: `tools/qa/unit/audio.cjs`와 `feel.cjs`의 충돌 테스트가 "느리면 쿵, 빠르면 울림, 깊으면 찌그러짐, 무거우면 낮게"를 검사합니다.
 
 ### People, monster motion and hits (2026-12)
 - **People** (`PedFactory`, `PedWalk`, `PedDodge` in 05c): limbs have knees, ankles and elbows. `PedFactory._foot` gives the ankle's path over a stride and `_leg` solves the joints from it, so a standing foot stays on its spot of ground; the stride and cadence come from the real speed. `PedWalk` walks each person toward a spot a step ahead on the sidewalk graph, round the nearest corner at a junction (they used to jump to the next street's sidewalk), with short stops, a look at a ride passing close and a shaken fist after a near miss. The people in the opening scene are the same people and run from the monster (`fleeRampage`). Their shapes are shared: pass `PedFactory.shared()` as borrowed when some of them are retired.

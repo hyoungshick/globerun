@@ -1482,7 +1482,7 @@
         }
         if (p.contact === 'wood') lay(SfxBank.pick('imp_wood', 3), g * 0.95, { rate: 0.9 + 0.2 * p.pitch, rateVar: 0.05 });
         if (p.contact === 'soft') lay(SfxBank.pick('imp_soft', 3), g * 0.95, { rate: 0.85 + 0.2 * p.pitch, rateVar: 0.05 });
-        lay(SfxBank.pick('imp_metal', 6), g * 1.2 * p.ring, { rate: 0.8 + 0.25 * p.pitch, rateVar: 0.05, lowpass: p.bright });
+        lay(SfxBank.pick('imp_metal', 6), g * 1.35 * p.ring, { rate: 0.8 + 0.25 * p.pitch, rateVar: 0.05, lowpass: p.bright });
         // sliding along it: steel dragged over the surface, thin and bright, by how fast it slides
         if (p.scrape > 0.05) lay(SfxBank.pick('imp_metal', 6), h.gain * 0.4 * p.scrape, { rate: 1.25, rateVar: 0.12, highpass: 900, delay: 0.02 });
         lay(SfxBank.pick('imp_body', 4), g * p.body, { rate: 0.82 + 0.2 * p.pitch, rateVar: 0.04, lowpass: p.bright * 1.6 });
