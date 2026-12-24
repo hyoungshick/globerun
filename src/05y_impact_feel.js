@@ -15,9 +15,8 @@
         const big = Math.min(1, (dmg || 20) / 60);
         // the monster: a hard shudder and a recoil away from the hit
         this.bump(b, x, z, ux, uz, 0.8 + 0.12 * c + big * 0.5 + (isSuper ? 0.5 : 0));
-        // sound: on top of the crash (SoundStudio.playHeavyMetalCrash) the punch deepens and a ding climbs with each link
+        // sound: over the crash (SoundStudio.playHeavyMetalCrash) a ding climbs with each link, and long combos get a low boom
         if (typeof SfxBank !== 'undefined') {
-          SfxBank.play('punch_heavy_' + (c % 3), { gain: 0.55 + 0.06 * c, rate: 1.05 - 0.05 * c, rateVar: 0.04 });
           if (c >= 2) SfxBank.play('coin_0', { gain: 0.22 + 0.03 * c, rate: 0.85 + 0.14 * c });
           if (c >= 4) SfxBank.play('lowboom_1', { gain: 0.35 + 0.05 * c, rate: 0.9 });
         }

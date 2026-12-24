@@ -860,7 +860,28 @@ test('the look of a hit adds no sound of its own: a hit is heard as the one deep
     const landed = FXPool.debris.filter((q) => q.rest).length; SfxBank.play = play;
     return JSON.stringify({ heard, shook, landed }); })()`));
   assert.ok(r.shook && r.landed > 5, 'the hit is still seen'); assert.deepEqual(r.heard, []);
-  const src = fs.readFileSync(path.join(root, 'src/02_wasm_and_audio.js'), 'utf8'), at = src.indexOf('      playHeavyMetalCrash('), crash = src.slice(at, src.indexOf('\n      },', at));
-  for (const s of ['metal_heavy', 'plate_heavy', 'crunch', 'glass_heavy']) assert.ok(crash.includes(`SfxBank.pick('${s}'`), 'the crash keeps its ' + s);
-  assert.match(crash, /sub\.frequency\.setValueAtTime\(72, t\)/, 'and its deep boom');
+});
+
+// Owner, 2026-12-25: crashes built from filtered noise and oscillators hissed for a second after every hit.
+test('a crash is one finished recording: nothing synthesized, matched to how hard the hit is, never the same twice running', () => {
+  const d = setup();
+  // the fixture silences SoundStudio: put the real hit sounds back
+  d.run(`Object.assign(SoundStudio, { ${section('      playHeavyMetalCrash(', '      playStageVictoryFanfare(')} ${section('      playCollisionImpact(', '      playTrafficWhoosh(')} })`);
+  const r = JSON.parse(d.run(`(() => { let played = [], made = 0; const play = SfxBank.play, praise = SoundStudio.playFemalePraise, duck = SoundStudio.duckMusic;
+    SfxBank.play = (n, o) => { played.push([n, o.gain]); return {}; }; SoundStudio.playFemalePraise = SoundStudio.duckMusic = () => {};
+    const synth = () => { made++; throw new Error('synthesized'); };
+    SoundStudio.ctx = { currentTime: 10, createOscillator: synth, createBufferSource: synth, createWaveShaper: synth };
+    SoundStudio.ready = true; SoundStudio.muted = false; SoundStudio.sfxOn = true; SoundStudio._lastCrashT = undefined;
+    const hit = (sev) => { SoundStudio.ctx.currentTime += 1; played = []; SoundStudio.playHeavyMetalCrash(sev, false); return played; };
+    const light = hit(0.6), mid = hit(1.2), hard = hit(1.7), run = []; for (let i = 0; i < 12; i++) run.push(hit(1.7)[0][0]);
+    played = []; SoundStudio.playHeavyMetalCrash(1.7, false); const twice = played.length;
+    SoundStudio.ctx.currentTime += 1; SoundStudio.playCatastrophicBossShatter(); SoundStudio.playDamageHit(); SoundStudio.playCollisionImpact(0.4, 'prop');
+    SfxBank.play = play; SoundStudio.playFemalePraise = praise; SoundStudio.duckMusic = duck;
+    return JSON.stringify({ light, mid, hard, run, twice, made, names: SFX_SAMPLE_NAMES, trims: Object.keys(SFX_VARIANT_TRIM_DB) }); })()`));
+  assert.equal(r.made, 0);
+  for (const h of [r.light, r.mid, r.hard]) assert.equal(h.length, 1, 'one hit, one sound');
+  assert.match(r.light[0][0], /^crash_\d$/); assert.match(r.mid[0][0], /^crash_\d$/); assert.match(r.hard[0][0], /^crash_heavy_\d$/);
+  assert.ok(r.light[0][1] < r.mid[0][1] && r.mid[0][1] < r.hard[0][1], 'a harder hit is louder');
+  r.run.forEach((n, i) => assert.ok(!i || n !== r.run[i - 1], 'not the same one again')); assert.equal(r.twice, 0, 'the second report of one hit is merged');
+  for (const f of ['crash', 'crash_heavy']) for (let i = 0; i < 4; i++) { const n = f + '_' + i; assert.ok(r.names.includes(n) && r.trims.includes(n) && fs.existsSync(path.join(root, 'assets/sfx/' + n + '.mp3')), n); }
 });
