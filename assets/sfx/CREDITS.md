@@ -22,6 +22,7 @@ The files below, except the crash mixes, are derived from Kenney (www.kenney.nl)
 | [Boom Crash](https://pixabay.com/sound-effects/horror-boom-crash-487664/) | DRAGON-STUDIO | Pixabay Content License |
 | [Clank Car Crash Collision](https://pixabay.com/sound-effects/film-special-effects-clank-car-crash-collision-6206/) | qubodup (freesound_community) | Pixabay Content License |
 | [Broken Glass Impact](https://pixabay.com/sound-effects/broken-glass-impact-454859/) | Universfield | Pixabay Content License |
+| Crushed Can (Pixabay 89783), Crushing Beer Cans (26055), Wire in Grass 1 (101343), Demolition Lift and Load (32974) | freesound_community | Pixabay Content License |
 | Impact sounds: metal, plate, wood, soft, punch, mining | Kenney, Impact Sounds | CC0 1.0 |
 | `car_crash-1/2`, `clang-1..3`, `ground_slam-1/4`, `wood_chop-1/3/5` | OpenGameArt authors, as packaged in the npm package game-sound-effects 0.2.5, which states CC0 for every file | CC0 1.0 |
 | Bass drums, tom and taiko, FluidR3 GM (Ubuntu package fluid-soundfont-gm) | Frank Wen and contributors | MIT, Copyright (c) 2000-2002, 2008 Frank Wen |

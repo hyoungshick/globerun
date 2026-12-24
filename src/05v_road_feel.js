@@ -57,7 +57,7 @@
           if (!el) { el = document.createElement('div'); el.id = 'offroadVeil'; document.body.appendChild(el); }
           this.veil = el;
           let pl = document.getElementById('offroadPill');
-          if (!pl) { pl = document.createElement('div'); pl.id = 'offroadPill'; pl.innerHTML = '<span class="op-arrow">▲</span>'; document.body.appendChild(pl); }
+          if (!pl) { pl = document.createElement('div'); pl.id = 'offroadPill'; pl.innerHTML = '<span class="op-arrow">▲</span><span class="op-text"></span>'; document.body.appendChild(pl); }
           this.pill = pl;
         }
       },
@@ -279,7 +279,8 @@
         const vo = this.veilOn < 0.02 ? 0 : Math.round(this.veilOn * 20) / 20;
         if (vo !== this._veilShown) { this._veilShown = vo; this.veil.style.opacity = vo; }
 
-        // ---- phone-sized notice with an arrow back to the nearest road
+        // ---- phone-sized notice with an arrow back to the nearest road, and the word for it: an arrow alone in a
+        // green circle did not say what it pointed at (owner, 2026-12-25)
         const showPill = off && wheeled && !isSuperDash && this.offSec > 0.3;
         let deg = 0;
         if (showPill && env.nearestEdge) {
@@ -296,6 +297,7 @@
           if (showPill) {
             this.pill.firstChild.style.transform = 'rotate(' + deg + 'deg)';
             this.pill.firstChild.style.visibility = env.nearestEdge ? 'visible' : 'hidden';
+            this.pill.lastChild.textContent = app.lang === 'en' ? 'ROAD' : '도로';
           }
         }
 

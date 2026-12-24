@@ -1702,8 +1702,8 @@
               RideDamage.take(hitWorldX, hitWorldZ, ux, uz, isSuperDashHit ? 0.8 : Math.min(2, 0.9 + relImpactMps / 34), true);
               // The sound, the sparks and the scrap of a ram come from the same numbers as its damage: the two masses
               // and the closing speed. A clean ram is never a tap, whatever the speeds were (both usually go the same way).
-              const hitP = Impact.hit({ x: hitWorldX, y: 1.4, z: hitWorldZ, nx: ux, nz: uz, vn: Math.max(16, vN), m1: mP, m2: mB, a: Impact.ride().mat, b: 'metal',
-                boost: 1.5 * (isSuperDashHit ? 2 : 1) * (isCrit ? 1.5 : 1) * (1 + 0.12 * Math.max(0, RamCombo.count - 1)) });
+              const hitP = Impact.hit({ x: hitWorldX, y: 1.4, z: hitWorldZ, nx: ux, nz: uz, vn: Math.max(22, vN), m1: mP, m2: mB, a: Impact.ride().mat, b: 'metal',
+                boost: 2 * (isSuperDashHit ? 2 : 1) * (isCrit ? 1.5 : 1) * (1 + 0.12 * Math.max(0, RamCombo.count - 1)) });
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
               // The word over the monster uses the same count as the combo counter on screen (rams, not grind ticks).
               if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 3 ? 'big' : 'combo', finalDmg);

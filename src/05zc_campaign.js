@@ -310,14 +310,15 @@
         const title = typeof TitleIntro !== 'undefined' && TitleIntro.active;
         const healed = !!(SpecialStages.state && SpecialStages.state.finalBeaten);
         const begun = (typeof Story !== 'undefined' && Story.seen('opening')) || countClearedWorldRegions() > 0;
-        // The title shows the world as it was; once the monsters have come it is iced over.
-        const want = (!title && begun && !healed) ? 1 : 0;
+        // Once the monsters have come the world is iced over, and it stays so until it is healed: the title shows
+        // the ice too, and the lobby does not freeze it a second time (owner, 2026-12-25). Only FreezeCine, once,
+        // after the opening story, shows it freezing.
+        const want = (begun && !healed) ? 1 : 0;
         const cs = this._cities(), U = this.shell.material.uniforms;
-        if (title) this._sawTitle = true;
         if (ThawCine.active) { this._thaw(nowSec, dt); return; }
         U.uMelt.value = this.MELT;
         if (FreezeCine.active) this.cover = FreezeCine.cover();
-        else if (title || this._snap) { this.cover = (title || this._sawTitle) ? 0 : want; }
+        else if (title || this._snap) this.cover = want;
         else {
           // freezing over takes a few seconds; the final thaw takes longer
           this.cover = want > this.cover ? Math.min(want, this.cover + dt / 4.5) : Math.max(want, this.cover - dt / 4.5);

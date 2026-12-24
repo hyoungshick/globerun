@@ -188,6 +188,27 @@ test('the ending drive is a fast run with a different camera in each city', () =
   assert.equal(new Set(cams.map(String)).size, 3, 'three different shots: ' + JSON.stringify(cams));
 });
 
+// Owner, 2026-12-25: the globe froze over again every time the game was opened (the title showed it without ice and
+// the lobby then iced it over once more).
+test('a world that has frozen stays frozen: the title shows the ice and the lobby does not freeze it a second time', () => {
+  const d = endingFlowFixture();
+  const r = JSON.parse(d.run(`(() => {
+    const U = {uCover:{value:0},uTime:{value:0},uMelt:{value:0},uC:{value:Chapter._cities().map(()=>({w:-1}))},uFx:{value:0},uRing:{value:-1},uSweep:{value:-9},uB:{value:new Array(20).fill(-1)}};
+    Chapter._build = Chapter._shardTick = Chapter._shatter = EndingResume.update = AfterEnding.update = silent;
+    Chapter.shell = {material:{uniforms:U}, visible:false}; Chapter.melt = Chapter._cities().map(()=>0); Chapter.burst = Chapter._cities().map(()=>-1);
+    ThawCine.active = false; FreezeCine.active = false; app.clearedRegions = {}; app.mode = 'globe';
+    var begun = true, healed = false, t = 100; Story.seen = (k) => k === 'opening' && begun;
+    const open = (n1, n2) => { SpecialStages.state = { finalBeaten: healed }; TitleIntro.active = true; Chapter._snap = true; Chapter.cover = 0; const title = [], lobby = [];
+      for (let i = 0; i < n1; i++) { t += 0.05; Chapter.update(t); title.push(Chapter.cover); } TitleIntro.active = false;
+      for (let i = 0; i < n2; i++) { t += 0.05; Chapter.update(t); lobby.push(Chapter.cover); } return { title, lobby, shown: Chapter.shell.visible }; };
+    const frozen = open(5, 40); begun = false; const fresh = open(5, 40); begun = true; healed = true; const whole = open(5, 40);
+    return JSON.stringify({ frozen, fresh, whole }); })()`));
+  assert.ok(r.frozen.title.every((c) => c === 1), 'the title shows the frozen world: ' + r.frozen.title);
+  assert.ok(r.frozen.lobby.every((c) => c === 1) && r.frozen.shown, 'and the lobby does not ice it over again: ' + r.frozen.lobby.slice(0, 6));
+  assert.ok(r.fresh.title.concat(r.fresh.lobby).every((c) => c === 0) && !r.fresh.shown, 'before the story begins there is no ice (FreezeCine brings it, once)');
+  assert.ok(r.whole.title.concat(r.whole.lobby).every((c) => c === 0), 'a healed world has none');
+});
+
 test('the ending thaw melts all of the globe ice: the Antarctic first, then each city in the order won', () => {
   const d = endingFlowFixture();
   d.run(`

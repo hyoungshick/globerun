@@ -907,9 +907,9 @@ test('what the two are made of decides what is heard: no panels, no ring and no 
   assert.ok(r.hippo.soft && (r.hippo.thud || r.hippo.slam) && !r.hippo.metal && !r.hippo.crumple && !r.hippo.debris && !r.hippo.body, 'a hippo has no panels: ' + Object.keys(r.hippo));
   assert.ok(r.tree.wood && r.tree.crumple && r.tree.metal.gain < r.steel.metal.gain * 0.5, 'a trunk knocks; the car still buckles, but little rings');
   assert.ok(!r.steel.wood && !r.steel.soft && r.steel.metal.gain > r.steel.thud.gain * 0.7, 'steel on steel is mostly steel');
-  const scrape = d.run(`(() => { hit({ ...car, b: 'stone', vn: 3, vt: 30 }); return played.filter(([n, o]) => /imp_metal/.test(n) && o.highpass > 500).length; })()`);
+  const scrape = d.run(`(() => { hit({ ...car, b: 'stone', vn: 3, vt: 30 }); return played.filter(([n]) => /imp_scrape/.test(n)).length; })()`);
   assert.equal(scrape, 1, 'sliding along a wall drags steel over it');
-  assert.ok(!r.nudge.crumple && Object.keys(r.nudge).length <= 2);
+  assert.ok(!r.nudge.crumple && !r.nudge.scrape && Object.keys(r.nudge).length <= 2 && !r.steel.scrape, 'nothing is dragged in a head-on hit');
 });
 test('one collision is one sound, far away it is quieter, duller and late, and it is never the same twice running', () => {
   const d = impactFixture();
@@ -926,7 +926,8 @@ test('one collision is one sound, far away it is quieter, duller and late, and i
   assert.deepEqual(r.gone, {}, 'out of earshot');
   r.run.forEach((n, i) => assert.ok(!i || n !== r.run[i - 1], 'not the same parts again: ' + n));
   assert.ok(r.hard > r.soft * 2, 'a hit given only a severity still scales');
-  assert.equal(r.ko.length, 1, 'the last hit is one sound of its own'); assert.match(r.ko[0], /^crash_ko_\d$/);
-  for (const [f, k] of [['imp_thud', 4], ['imp_slam', 3], ['imp_metal', 6], ['imp_body', 4], ['imp_crumple', 5], ['imp_debris', 3], ['imp_wood', 3], ['imp_soft', 3], ['crash_ko', 2]])
+  assert.equal(r.ko.filter((n) => /^crash_ko_\d$/.test(n)).length, 1, 'the last hit has a crash of its own'); assert.ok(r.ko.some((n) => /imp_slam/.test(n)) && r.ko.some((n) => /imp_crumple/.test(n)) && r.ko.some((n) => /imp_debris/.test(n)), 'over the full weight of the hit: ' + r.ko);
+  assert.equal(r.ko.filter((n) => /imp_metal/.test(n)).length, 1, 'and the hit that did it is not played again on top');
+  for (const [f, k] of [['imp_thud', 4], ['imp_slam', 3], ['imp_metal', 6], ['imp_body', 4], ['imp_crumple', 6], ['imp_scrape', 3], ['imp_debris', 3], ['imp_wood', 3], ['imp_soft', 3], ['crash_ko', 2]])
     for (let i = 0; i < k; i++) { const n = f + '_' + i; assert.ok(r.names.includes(n) && r.trims.includes(n) && fs.existsSync(path.join(root, 'assets/sfx/' + n + '.mp3')), n); }
 });

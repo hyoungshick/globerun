@@ -1483,12 +1483,12 @@
         if (p.contact === 'wood') lay(SfxBank.pick('imp_wood', 3), g * 0.95, { rate: 0.9 + 0.2 * p.pitch, rateVar: 0.05 });
         if (p.contact === 'soft') lay(SfxBank.pick('imp_soft', 3), g * 0.95, { rate: 0.85 + 0.2 * p.pitch, rateVar: 0.05 });
         lay(SfxBank.pick('imp_metal', 6), g * 1.35 * p.ring, { rate: 0.8 + 0.25 * p.pitch, rateVar: 0.05, lowpass: p.bright });
-        // sliding along it: steel dragged over the surface, thin and bright, by how fast it slides
-        if (p.scrape > 0.05) lay(SfxBank.pick('imp_metal', 6), h.gain * 0.4 * p.scrape, { rate: 1.25, rateVar: 0.12, highpass: 900, delay: 0.02 });
+        // sliding along it: steel dragged over the surface, higher the faster it slides
+        if (p.scrape > 0.05) lay(SfxBank.pick('imp_scrape', 3), h.gain * 0.55 * p.scrape, { rate: 0.85 + 0.4 * p.scrape, rateVar: 0.08, delay: 0.02 });
         lay(SfxBank.pick('imp_body', 4), g * p.body, { rate: 0.82 + 0.2 * p.pitch, rateVar: 0.04, lowpass: p.bright * 1.6 });
         // Buckling comes after the contact and lasts longer the deeper it goes; pieces land later still.
-        if (p.crumple > 0.06) lay(SfxBank.pick('imp_crumple', 5), g * (0.25 + 0.65 * p.crumple), { rate: 1.08 - 0.32 * p.crumple, rateVar: 0.04, delay: 0.015 + 0.03 * p.crumple });
-        if (p.debris > 0.05) lay(SfxBank.pick('imp_debris', 3), g * 0.45 * p.debris, { rateVar: 0.08, delay: 0.09 + 0.06 * p.debris });
+        if (p.crumple > 0.06) lay(SfxBank.pick('imp_crumple', 6), g * (0.35 + 0.65 * p.crumple), { rate: 1.08 - 0.32 * p.crumple, rateVar: 0.04, delay: 0.015 + 0.03 * p.crumple });
+        if (p.debris > 0.05) lay(SfxBank.pick('imp_debris', 3), g * 0.6 * p.debris, { rateVar: 0.08, delay: 0.09 + 0.06 * p.debris });
         this.duckMusic(Math.min(0.6, 0.1 + p.k * 0.52), 0.08 + p.k * 0.22);
         return true;
       },
@@ -1499,12 +1499,17 @@
         if (isOffensiveCrush) this.playFemalePraise('hit');
       },
 
-      // The monster goes down: a crash of its own, longer and deeper, with glass and a low end that rolls away.
+      // The monster goes down. The hit itself at full weight, then everything coming apart: a long crash of its own,
+      // a second, deeper blast behind it, metal folding slowly, and pieces still landing a second later.
       playCatastrophicBossShatter() {
         if (!this.ready || this.muted || !this.sfxOn) return;
-        this._lastCrashT = this.ctx.currentTime;   // the hit that did it is part of this sound
-        if (!SfxBank.play(SfxBank.pick('crash_ko', 2), { gain: 1.45, rateVar: 0.02 })) SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 1.0 });
-        this.duckMusic(0.7, 0.9);
+        this._lastCrashT = undefined;
+        this.playImpact(Impact.of({ vn: 45, m1: 1.5, m2: 3, a: 'metal', b: 'metal', boost: 4 }));
+        if (!SfxBank.play(SfxBank.pick('crash_ko', 2), { gain: 1.9, rateVar: 0.02, delay: 0.08 })) SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 1.0 });
+        SfxBank.play(SfxBank.pick('imp_slam', 3), { gain: 1.5, rate: 0.74, rateVar: 0.02, delay: 0.4 });
+        SfxBank.play(SfxBank.pick('imp_crumple', 6), { gain: 1.2, rate: 0.62, rateVar: 0.03, delay: 0.46 });
+        SfxBank.play(SfxBank.pick('imp_debris', 3), { gain: 0.75, rate: 0.9, delay: 0.72 });
+        this.duckMusic(0.7, 1.1);
       },
 
       playExhaustBackfirePop() {
