@@ -110,18 +110,15 @@
 
     function readStoredProgress() {
       const K = ProgressMaps.KEYS;
-      return { records: SaveStore.peek(K.records), cleared: SaveStore.peek(K.cleared), stars: SaveStore.peek(K.stars) };
+      return { records: SaveStore.local(K.records), cleared: SaveStore.local(K.cleared), stars: SaveStore.local(K.stars) };
     }
 
     // Local saves merge into the game. Cloud transactions pass copies so retries
     // can include another tab's wins without modifying a race in progress.
     function mergeStoredProgress(records, cleared, stars) {
-      const incoming = readStoredProgress();
-      // Personal bests span tours, but city wins and stars belong to one tour.
-      if (CloudSave._localNewGame() !== CloudSave.newGameAt) {
-        incoming.cleared = incoming.stars = null;
-      }
-      mergeProgressMaps(records, cleared, stars, incoming);
+      // SaveStore admits lifetime records independently and only admits wins
+      // and stars from this tour's identified cache.
+      mergeProgressMaps(records, cleared, stars, readStoredProgress());
     }
 
     // Reconcile saved same-tour progress before decisions that depend on other
