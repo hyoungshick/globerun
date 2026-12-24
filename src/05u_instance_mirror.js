@@ -20,9 +20,10 @@
 
       // A whole mirrored batch is being replaced. Retire sources and
       // mirrors together because instance meshes borrow source geometry.
-      retire(label, roots) {
+      // borrowed: resources other objects still use (the shapes all people share).
+      retire(label, roots, borrowed = []) {
         const sets = this.sets.filter(s => s.im.userData.mirror === label);
-        retireCityObjects(roots.concat(sets.map(s => s.im)));
+        retireCityObjects(roots.concat(sets.map(s => s.im)), borrowed);
         this.sets = this.sets.filter(s => !sets.includes(s));
       },
 

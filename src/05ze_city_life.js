@@ -20,7 +20,22 @@
           const v = cry(0.4, harm);
           return (t, n, dt) => { for (const [s, l, a, b, c] of list) if (t >= s && t < s + l) { const u = (t - s) / l, hz = u < 0.35 ? a + (b - a) * Math.sin(u / 0.35 * T / 4) : b + (c - b) * (u - 0.35) / 0.65; return v(t, dt, hz * (1 + 0.012 * Math.sin(t * 190)), Math.pow(Math.sin(Math.PI * u), 0.6)); } return 0; };
         };
+        // Impact sounds (SoundStudio.playPanelCrush). ring: a struck steel panel, its plate modes [ratio, level, decay];
+        // fold: sheet metal buckling, a dense crackle that thins out over a low groan; rain: scrap landing.
+        const ring = (f, modes) => () => (t, n) => (modes.reduce((s, [r, a, d]) => s + Math.sin(T * f * r * t * (1 - 0.02 * Math.min(1, t * 6))) * a * Math.exp(-t / d), 0) * 0.27 + n * 0.5 * Math.exp(-t * 260)) * Math.min(1, t * 900);
+        const crackle = (rate, len, tone, seed) => () => { let e = 0, bp = 0, lp = 0, r = seed, ph = 0; return (t, n, dt) => {
+          r = (r * 16807) % 2147483647; const u = t / len;
+          if (u < 1 && r / 2147483647 < rate * Math.pow(1 - u, 1.6) * dt) e = 0.45 + 0.55 * ((r >> 8) % 97) / 97;
+          e *= Math.exp(-dt * 210); lp += (n * e - lp) * 0.42; bp += (lp - bp) * 0.045; ph += (tone * (1 - 0.45 * u) + 14 * Math.sin(t * 47)) * dt * T;
+          return ((lp - bp) * 2.7 + Math.sin(ph + 1.4 * Math.sin(ph * 0.5)) * 0.2 * env(t, 0.02, len * 0.3)) * Math.min(1, (len * 1.25 - t) * 20); }; };
         return {
+          hit_thud: [0.55, () => { let p = 0, lp = 0; return (t, n, dt) => { p += (38 + 92 * Math.exp(-t * 34)) * dt * T; lp += (n - lp) * 0.09; return Math.tanh(Math.sin(p) * 1.7) * 0.82 * env(t, 0.002, 0.11) + lp * 1.5 * Math.exp(-t * 42); }; }],
+          hit_ring_0: [0.9, ring(196, [[1, 0.9, 0.2], [1.58, 0.8, 0.16], [2.24, 0.62, 0.2], [2.92, 0.5, 0.11], [4.16, 0.36, 0.08], [6.7, 0.2, 0.05]])],
+          hit_ring_1: [0.9, ring(233, [[1, 0.7, 0.15], [1.41, 0.9, 0.2], [2.61, 0.6, 0.14], [3.37, 0.45, 0.12], [5.23, 0.32, 0.07], [7.9, 0.16, 0.04]])],
+          hit_fold_0: [0.6, crackle(260, 0.5, 118, 7717)],
+          hit_fold_1: [0.72, crackle(200, 0.6, 96, 40127)],
+          hit_rain: [1.3, () => { const hits = [0.02, 0.09, 0.15, 0.24, 0.31, 0.43, 0.5, 0.66, 0.84, 1.02].map((s, i) => [s, 1900 + ((i * 1357) % 2900), 0.5 * Math.pow(0.86, i)]);
+            return (t, n) => hits.reduce((s, [a, f, g]) => { const d = t - a; return d < 0 || d > 0.2 ? s : s + (Math.sin(T * f * d) * 0.6 + Math.sin(T * f * 1.52 * d) * 0.4 + n * Math.exp(-d * 500)) * g * Math.exp(-d * 34); }, 0) * Math.min(1, (1.3 - t) * 8); }],
           life_gull_0: [1.5, () => calls([[0, 0.34, 900, 1720, 1180], [0.42, 0.24, 1100, 1640, 1200], [0.72, 0.2, 1100, 1560, 1150], [0.98, 0.18, 1080, 1480, 1100], [1.22, 0.16, 1000, 1380, 1050]], [0.5, 1, 0.7, 0.42, 0.2])],
           life_gull_1: [0.9, () => calls([[0, 0.55, 780, 1380, 900], [0.62, 0.22, 900, 1250, 940]], [0.6, 1, 0.55, 0.36, 0.16])],
           life_crow_0: [1.1, () => { const c = calls([[0, 0.28, 520, 640, 480], [0.4, 0.28, 520, 630, 470], [0.78, 0.26, 500, 600, 450]], [0.8, 1, 0.9, 0.7, 0.6, 0.4]); return (t, n, dt) => c(t, n, dt) * (0.55 + 0.45 * Math.sign(Math.sin(t * T * 92))) + 0; }],

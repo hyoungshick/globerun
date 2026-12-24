@@ -13,8 +13,10 @@
     function resetDeformableGroup(grp) {
       if (!grp || !grp.userData) return;
       const ud = grp.userData;
+      if (typeof CrumpleEngine !== 'undefined') CrumpleEngine.repair(grp, 1);      // sculpted bodies
       if (Array.isArray(ud.deformMeshes)) {
         ud.deformMeshes.forEach((m) => {
+          if (m && m.geometry && m.geometry.attributes.aWear) return;
           if (m && m.geometry && m.geometry.userData && m.geometry.userData.origPos) {
             m.geometry.attributes.position.array.set(m.geometry.userData.origPos);
             m.geometry.attributes.position.needsUpdate = true;
@@ -1714,6 +1716,7 @@
         cRider.position.set(0, 0.62, -0.12);
         steerPivot.position.set(0, 0.92, 0.34);
         car.userData.deformMeshes = sc.meshes;
+        BodySkin.fit(car, sc.meshes);
         car.userData.wingMesh = null; car.userData.bumperF = null;
         car.userData.sculpted = true;
         car.userData._partsBox = null;
@@ -1885,6 +1888,7 @@
           hide.forEach((o) => { if (o) o.visible = false; });
           mount.add(sc.mesh);
           mount.userData.deformMeshes = sc.meshes;
+          BodySkin.fit(mount, sc.meshes, key !== 'mount_bike');
           if (after) after(sc);
           // Seat the rider on the sculpt: drop a ray onto the model where the rider sits.
           const rider = mount.userData.rider;

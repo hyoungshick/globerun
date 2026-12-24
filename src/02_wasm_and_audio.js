@@ -1575,6 +1575,18 @@
         }
       },
 
+      // A body panel giving way: the thud of the mass, the panel ringing (lower for a heavy monster), sheet metal
+      // folding, and pieces raining down after it. The four are made once (LifeSound) and never play twice at the
+      // same pitch. at: where in the world, so it comes from its own side.
+      playPanelCrush(k, mass, at) {
+        if (!this.ready || this.muted || !this.sfxOn) return;
+        const m = Math.max(0.6, Math.min(3.2, mass || 1)), low = Math.pow(1.3 / m, 0.32), g = Math.min(1, 0.45 + k * 0.32), v = () => (Math.random() < 0.5 ? 0 : 1);
+        SfxBank.play('hit_thud', { at, gain: 0.95 * g, rate: 0.95 * low, rateVar: 0.05 });
+        SfxBank.play('hit_ring_' + v(), { at, gain: 0.5 * g, rate: low, rateVar: 0.09, delay: 0.004 });
+        SfxBank.play('hit_fold_' + v(), { at, gain: 0.8 * g, rate: 0.75 + 0.3 * low, rateVar: 0.1, delay: 0.018 });
+        if (k > 0.7) SfxBank.play('hit_rain', { at, gain: 0.34 * g, rate: 1, rateVar: 0.12, delay: 0.2 + Math.random() * 0.1 });
+      },
+
       playCatastrophicBossShatter() {
         if (!this.ready || this.muted || !this.sfxOn) return;
         this._lastCrashT = undefined;

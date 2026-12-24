@@ -224,6 +224,7 @@
       ['SkyShow', () => SkyShow.reset()],
       ['StreetProps', () => StreetProps.reset()],
       ['PedDodge', () => PedDodge.reset()],
+      ['RideDamage', () => RideDamage.mend(1)],
       ['FinalDuel', () => FinalDuel.cleanup && FinalDuel.cleanup()],
       ['Celebration', () => Celebration.stop()]
     ];
@@ -1890,7 +1891,7 @@
       app.lastUrgentSec = -1;
       app.telemetry = { avgSpeedRatio: 0.88, cleanHits: 0, crashesTaken: 0, boostsUsed: 0 };
 
-      if (mountMeshes.car) resetDeformableGroup(mountMeshes.car);
+      RideDamage.mend(1); FXPool.sweepDebris();
       syncMascotExpressionAndHeartDamage(false, 0);
       SoundStudio.updateTensionTempo(50, false);
       renderTopRightHearts();
@@ -3282,7 +3283,7 @@
     function presentFrame(rawDt) {
       FloraLOD.update(camera);
       ExhaustFX.tick(Math.min(0.1, rawDt || 0.016));
-      ImpactFeel.update(Math.min(0.1, rawDt || 0.016));
+      ImpactFeel.update(Math.min(0.1, rawDt || 0.016)); RideDamage.update(Math.min(0.1, rawDt || 0.016));
       if (app.mode !== 'driving' && RoadFeel.veilOn > 0) RoadFeel.reset();
       if (app.mode !== 'driving' && FinalDuel.b) FinalDuel._hud();   // the form label only shows while fighting
       Parts.update(rawDt || 0.016);
@@ -3300,6 +3301,7 @@
       PerfHUD.beginRender();
       RenderFX.render(dt);
       PerfHUD.endRender();
+      ImpactFeel.restore();
       if (moved) {
         camera.position.copy(_camSave.p); camera.quaternion.copy(_camSave.q);
         if (camera.fov !== _camSave.fov) { camera.fov = _camSave.fov; camera.updateProjectionMatrix(); }
@@ -3976,19 +3978,13 @@
       }
 
       world.aiPeds.forEach((ap) => {
-        if (!ap.dodge) advanceGraphAgent(ap, dt);          // a person diving aside stops walking
+        const near = ap.x === undefined || (Math.abs(ap.x - app.px) < 140 && Math.abs(ap.z - app.pz) < 140);
+        if (!ap.dodge && !PedWalk.step(ap, dt, near)) return;          // a person diving aside stops walking
         const e = world.edges[ap.edgeIdx];
-        if (!e) return;
-        const walkOff = (e.halfW + 1.25) * ap.side;
-        const wx = e.ax + e.dx * ap.t + e.nx * walkOff + (ap.dodgeX || 0), wz = e.az + e.dz * ap.t + e.nz * walkOff + (ap.dodgeZ || 0);
-        ap.mesh.position.set(wx, e.isBridge ? 0.27 : 0.05, wz);
-        ap.mesh.rotation.y = Math.atan2(e.dx * ap.dir, e.dz * ap.dir);
-        const near = Math.abs(wx - app.px) < 140 && Math.abs(wz - app.pz) < 140;
-        if (typeof PedDodge !== 'undefined') {
-          if (near) PedDodge.start(ap, wx, wz);
-          if (ap.dodge) { ap.dodge.t += dt; if (PedDodge.pose(ap)) return; }
-          PedDodge.settle(ap, dt);
-        }
+        ap.mesh.position.set(ap.x, e && e.isBridge ? 0.27 : 0.05, ap.z);
+        if (near) PedDodge.start(ap, ap.x, ap.z);
+        if (ap.dodge) { ap.dodge.t += dt; if (PedDodge.pose(ap)) return; }
+        ap.mesh.rotation.y = ap.yaw;
         if (ap.rig && near) PedFactory.animate(ap, dt);
       });
       if (typeof StreetProps !== 'undefined' && app.mode !== 'driving') StreetProps.update(dt);

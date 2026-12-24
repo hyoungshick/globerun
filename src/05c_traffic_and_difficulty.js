@@ -425,7 +425,7 @@
     // -------------------------------------------------------------------------
     // Pedestrians: shared geometry, varied outfits, a real walk/run cycle and a
     // contact shadow so they read clearly against the street.
-    // Agents: { mesh, rig: { hips, legL, legR, armL, armR, torso, head }, gait }
+    // Agents: { mesh, rig: hips, pelvis, torso, head, arms with forearms, legs with shins and feet, style }
     // -------------------------------------------------------------------------
     const PedFactory = {
       _g: null, _shadowMat: null, _outlineMat: null,
@@ -437,16 +437,22 @@
       _geo() {
         if (this._g) return this._g;
         this._g = {
-          torso: new THREE.CylinderGeometry(0.2, 0.17, 0.58, 10),
-          shoulders: new THREE.SphereGeometry(0.205, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-          head: new THREE.SphereGeometry(0.15, 14, 12),
-          hair: new THREE.SphereGeometry(0.158, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-          upperArm: new THREE.CylinderGeometry(0.055, 0.048, 0.48, 8),
-          hand: new THREE.SphereGeometry(0.052, 8, 6),
-          leg: new THREE.CylinderGeometry(0.075, 0.058, 0.7, 8),
-          shoe: new THREE.BoxGeometry(0.12, 0.08, 0.24),
+          torso: this._limb([[0, 0.12], [0.02, 0.158], [0.16, 0.162], [0.36, 0.198], [0.5, 0.205], [0.58, 0.16], [0.615, 0.07]], 12, true),
+          pelvis: new THREE.SphereGeometry(0.165, 12, 8).scale(1, 0.72, 0.86),
+          neck: new THREE.CylinderGeometry(0.055, 0.062, 0.12, 8),
+          head: new THREE.SphereGeometry(0.15, 14, 12).scale(0.95, 1.08, 1),
+          hair: new THREE.SphereGeometry(0.16, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(0.95, 1.08, 1),
+          // limbs hang from their joint (the origin) and are rounded at both ends, so a bent knee or
+          // elbow shows no gap
+          upperArm: this._limb([[0.055, 0], [0.035, 0.045], [0, 0.06], [-0.13, 0.054], [-0.25, 0.046], [-0.29, 0.025], [-0.3, 0]], 8),
+          foreArm: this._limb([[0.045, 0], [0.03, 0.035], [0, 0.047], [-0.1, 0.045], [-0.22, 0.034], [-0.235, 0]], 8),
+          hand: new THREE.SphereGeometry(0.05, 8, 6).scale(0.75, 1.15, 0.95),
+          thigh: this._limb([[0.075, 0], [0.05, 0.06], [0, 0.085], [-0.16, 0.079], [-0.36, 0.06], [-0.41, 0.04], [-0.425, 0]], 9),
+          shin: this._limb([[0.055, 0], [0.035, 0.045], [0, 0.061], [-0.12, 0.063], [-0.3, 0.043], [-0.37, 0.047], [-0.385, 0]], 9),
+          shoe: this._shoe(),
+          phone: new THREE.BoxGeometry(0.075, 0.14, 0.012),
           bag: new THREE.BoxGeometry(0.26, 0.32, 0.12),
-          cap: new THREE.CylinderGeometry(0.17, 0.17, 0.06, 12),
+          cap: new THREE.CylinderGeometry(0.165, 0.172, 0.07, 12),
           brim: new THREE.BoxGeometry(0.2, 0.02, 0.14),
           shadow: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
         };
@@ -458,6 +464,27 @@
         this._shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
         this._outlineMat = new THREE.MeshBasicMaterial({ color: 0x0b1020, side: THREE.BackSide });
         return this._g;
+      },
+
+      // The shapes and the shadow every person shares: a group of people that is taken away does not own them.
+      shared() { return this._g ? [...Object.values(this._g), this._shadowMat, this._shadowMat.map, this._outlineMat] : []; },
+
+      // A limb turned on a lathe from [height, radius] pairs.
+      _limb(pts, seg, up) {
+        const v = pts.map(([y, r]) => new THREE.Vector2(r, y));
+        const g = new THREE.LatheGeometry(up ? v : v.reverse(), seg);
+        if (up) g.scale(1, 1, 0.8);     // a chest is wider than it is deep
+        return g;
+      },
+      // A shoe: a rounded toe and a flat sole. The ankle is the origin.
+      _shoe() {
+        const g = new THREE.SphereGeometry(1, 10, 8), p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const z = p.getZ(i), y = p.getY(i);
+          p.setXYZ(i, p.getX(i) * (z > 0 ? 0.062 : 0.052), Math.max(-0.075, y * (z > 0.2 ? 0.05 : 0.075) - 0.025), 0.055 + z * 0.135);
+        }
+        g.computeVertexNormals();
+        return g;
       },
 
       _mat(hex, rough) {
@@ -496,55 +523,206 @@
         const hairM = this._mat(this.HAIR[(i * 11 + 2) % this.HAIR.length], 0.8);
         const shoeM = this._mat(i % 4 === 0 ? 0xf8fafc : 0x1f2937, 0.5);
         const hips = new THREE.Group(); hips.position.y = 0.8; grp.add(hips);
-        const torso = new THREE.Group(); hips.add(torso);
-        const body = new THREE.Mesh(g.torso, top); body.position.y = 0.3; torso.add(body);
-        const sh = new THREE.Mesh(g.shoulders, top); sh.position.y = 0.58; sh.scale.set(1, 0.45, 0.85); torso.add(sh);
-        const head = new THREE.Mesh(g.head, skin); head.position.y = 0.8; torso.add(head);
-        const hair = new THREE.Mesh(g.hair, hairM); hair.position.y = 0.82; hair.rotation.x = -0.25; torso.add(hair);
+        const pelvis = new THREE.Mesh(g.pelvis, pants); pelvis.position.y = 0.03; hips.add(pelvis);
+        const torso = new THREE.Group(); torso.position.y = 0.06; hips.add(torso);
+        torso.add(new THREE.Mesh(g.torso, top));
+        // everything on the head turns with it
+        const head = new THREE.Group(); head.position.y = 0.6; torso.add(head);
+        const neck = new THREE.Mesh(g.neck, skin); neck.position.y = 0.02; head.add(neck);
+        const skull = new THREE.Mesh(g.head, skin); skull.position.set(0, 0.19, 0.012); head.add(skull);
+        const hair = new THREE.Mesh(g.hair, hairM); hair.position.set(0, 0.205, 0.004); hair.rotation.x = -0.28; head.add(hair);
         if (i % 5 === 1) {
-          const cap = new THREE.Mesh(g.cap, this._mat(this.TOP[(i + 4) % this.TOP.length], 0.5)); cap.position.y = 0.9;
-          const brim = new THREE.Mesh(g.brim, cap.material); brim.position.set(0, 0.885, 0.13);
-          torso.add(cap, brim);
+          const cap = new THREE.Mesh(g.cap, this._mat(this.TOP[(i + 4) % this.TOP.length], 0.5)); cap.position.y = 0.295;
+          const brim = new THREE.Mesh(g.brim, cap.material); brim.position.set(0, 0.275, 0.17);
+          head.add(cap, brim);
         }
         if (i % 3 === 2) {
           const bag = new THREE.Mesh(g.bag, this._mat([0x7c2d12, 0x1e293b, 0x4d7c0f][i % 3], 0.7));
-          bag.position.set(0, 0.36, -0.19); torso.add(bag);
+          bag.position.set(0, 0.33, -0.21); torso.add(bag);
         }
         const mkArm = (sx) => {
-          const a = new THREE.Group(); a.position.set(sx * 0.25, 0.55, 0);
-          const up = new THREE.Mesh(g.upperArm, top); up.position.y = -0.23; a.add(up);
-          const hand = new THREE.Mesh(g.hand, skin); hand.position.y = -0.5; a.add(hand);
-          a.rotation.z = sx * 0.08;
-          torso.add(a); return a;
+          const a = new THREE.Group(); a.position.set(sx * 0.222, 0.5, 0);
+          a.add(new THREE.Mesh(g.upperArm, top));
+          const f = new THREE.Group(); f.position.y = -0.25; a.add(f);
+          f.add(new THREE.Mesh(g.foreArm, i % 4 === 1 ? skin : top));
+          const hand = new THREE.Mesh(g.hand, skin); hand.position.y = -0.26; f.add(hand);
+          a.rotation.z = sx * 0.1;
+          torso.add(a); return [a, f];
         };
         const mkLeg = (sx) => {
-          const l = new THREE.Group(); l.position.set(sx * 0.095, 0, 0);
-          const leg = new THREE.Mesh(g.leg, pants); leg.position.y = -0.36; l.add(leg);
-          const shoe = new THREE.Mesh(g.shoe, shoeM); shoe.position.set(0, -0.74, 0.04); l.add(shoe);
-          hips.add(l); return l;
+          const l = new THREE.Group(); l.position.set(sx * 0.088, 0, 0);
+          l.add(new THREE.Mesh(g.thigh, pants));
+          const k = new THREE.Group(); k.position.y = -this.L1; l.add(k);
+          k.add(new THREE.Mesh(g.shin, pants));
+          const f = new THREE.Group(); f.position.y = -this.L2; k.add(f);
+          f.add(new THREE.Mesh(g.shoe, shoeM));
+          hips.add(l); return [l, k, f];
         };
-        const armL = mkArm(-1), armR = mkArm(1), legL = mkLeg(-1), legR = mkLeg(1);
+        const [armL, foreL] = mkArm(-1), [armR, foreR] = mkArm(1), [legL, shinL, footL] = mkLeg(-1), [legR, shinR, footR] = mkLeg(1);
+        // Everyone walks a little differently; some look at a phone on the way.
+        const h1 = ((i * 37) % 19) / 18, h2 = ((i * 53 + 7) % 23) / 22;
+        const style = { arm: 0.75 + h1 * 0.55, step: 0.92 + h2 * 0.16, lean: (h2 - 0.4) * 0.07, sway: 0.7 + h1 * 0.7, out: 0.05 + h2 * 0.1, phone: i % 7 === 3 };
+        if (style.phone) { const ph = new THREE.Mesh(g.phone, this._mat(0x111827, 0.3)); ph.position.set(0, -0.3, 0.04); ph.rotation.x = 0.5; foreR.add(ph); }
         grp.add(this.shadow(0.85, 0.85));
         const sc = 0.94 + ((i * 13) % 7) * 0.025;
         grp.scale.setScalar(sc);
         grp.traverse((o) => { if (o.isMesh && o.material !== this._shadowMat) o.castShadow = true; });
-        return { mesh: grp, rig: { hips, torso, armL, armR, legL, legR, head }, phase: (i * 1.7) % 6.28 };
+        return { mesh: grp, rig: { hips, pelvis, torso, head, armL, armR, foreL, foreR, legL, legR, shinL, shinR, footL, footR, style }, phase: (i * 0.27) % 1 };
       },
 
-      // Walk cycle; speed in m/s. Runners lean forward and swing harder.
+      L1: 0.37, L2: 0.37,      // thigh and shin
+      // Puts the ankle of one leg at (y, z) under the hips (z forward) with the sole pitched by `toe`
+      // (+ toes down): the knee and ankle angles follow from the two bone lengths.
+      _leg(leg, shin, foot, hipY, y, z, toe, w) {
+        const dy = hipY - y, D = Math.min(this.L1 + this.L2 - 0.004, Math.hypot(dy, z)), a = this.L1, c = this.L2;
+        const reach = Math.atan2(z, dy) + Math.acos(Math.max(-1, Math.min(1, (a * a + D * D - c * c) / (2 * a * D))));
+        const bend = Math.PI - Math.acos(Math.max(-1, Math.min(1, (a * a + c * c - D * D) / (2 * a * c))));
+        leg.rotation.x += (-reach - leg.rotation.x) * w; shin.rotation.x += (bend - shin.rotation.x) * w;
+        foot.rotation.x += (toe + reach - bend - foot.rotation.x) * w;
+      },
+      // Where the ankle is at phase u of a stride (0: the heel lands), relative to the hips. In stance the
+      // foot stays on its spot of ground: it moves back under the body exactly as fast as the body goes
+      // forward, the heel comes up first and the toes push off; then the leg swings through, knee bent.
+      _foot(u, st, F, B, run, out) {
+        const e = (x) => x * x * (3 - 2 * x);
+        if (u < st) {
+          const s = u / st, r = e(Math.max(0, (s - 0.55) / 0.45));
+          out.z = F - (F + B) * s + 0.06 * r; out.y = 0.08 + (0.1 + run * 0.05) * r;
+          out.toe = (s < 0.16 ? -(run ? 0.12 : 0.36) * (1 - s / 0.16) : 0) + 0.95 * r;
+        } else {
+          const s = (u - st) / (1 - st), k = e(s);
+          out.z = -B + 0.06 + (F + B - 0.06) * k; out.y = 0.18 + run * 0.05 - (0.1 + run * 0.05) * k + Math.sin(Math.PI * s) * (0.05 + run * 0.17);
+          out.toe = 0.95 + (-(run ? 0.12 : 0.36) - 0.95) * e(Math.min(1, s * 1.25));
+        }
+        return out;
+      },
+
+      // One frame of a person on foot. ag.v is the speed it really moves at (m/s; ag.speed when nothing eases
+      // it): the stride length and the cadence come from it, so feet do not slide. Standing still it
+      // breathes, shifts its weight and looks about; a ride passing close turns its head.
       animate(ag, dt) {
         const r = ag.rig;
         if (!r) return;
-        const run = ag.speed > 2.4;
-        ag.phase = (ag.phase || 0) + dt * ag.speed * (run ? 3.0 : 4.4);
-        const s = Math.sin(ag.phase), c = Math.cos(ag.phase);
-        const legAmp = run ? 0.95 : 0.55, armAmp = run ? 1.05 : 0.45;
-        r.legL.rotation.x = s * legAmp; r.legR.rotation.x = -s * legAmp;
-        r.armL.rotation.x = -s * armAmp; r.armR.rotation.x = s * armAmp;
-        r.hips.position.y = 0.8 + Math.abs(c) * (run ? 0.07 : 0.035);
-        r.torso.rotation.x = run ? 0.22 : 0.04;
-        r.torso.rotation.y = s * 0.08;
-        r.head.rotation.y = Math.sin(ag.phase * 0.21) * 0.25;
+        const S = r.style, v = (ag.v === undefined ? ag.speed : ag.v) / (ag.mesh ? ag.mesh.scale.x : 1), run = Math.max(0, Math.min(1, (v - 1.9) / 1.0));
+        const st = 0.62 - 0.24 * run, span = (0.4 + 0.22 * Math.min(1.6, v)) * S.step, F = span * 0.44, B = span * 0.56;
+        ag.clock = (ag.clock || (ag.phase || 0) * 9) + dt;
+        ag.phase = ((ag.phase || 0) + dt * v * st / span) % 1;
+        const go = Math.max(0, Math.min(1, v / 0.55)), w = followK(18, dt), T = Math.PI * 2, u = ag.phase, t = ag.clock;
+        const L = this._foot(u, st, F * go, B * go, run, this._fl || (this._fl = {})), R = this._foot((u + 0.5) % 1, st, F * go, B * go, run, this._fr || (this._fr = {}));
+        const rest = (f, z) => { f.y = 0.08 + (f.y - 0.08) * go; f.toe *= go; f.z += z * (1 - go); };
+        const shift = Math.sin(t * 0.55);                     // weight from one leg to the other
+        rest(L, 0.03 + shift * 0.02); rest(R, -0.02 - shift * 0.02);
+        // The hips ride over the standing leg: up at mid-stance, down when both feet are on the ground
+        // (a runner floats up between steps instead), never higher than the standing leg reaches.
+        let hipY = 0.812 + go * (run ? -0.03 - 0.045 * Math.cos(u * T * 2 - 0.6) * run : 0) - go * (1 - run) * 0.022 * Math.cos(u * T * 2 - 0.3) - 0.004 + Math.sin(t * 1.7) * 0.003;
+        [[u, L], [(u + 0.5) % 1, R]].forEach(([q, f]) => { if (q < st * 0.8) hipY = Math.min(hipY, f.y + Math.sqrt(Math.max(0.2, 0.737 * 0.737 - f.z * f.z))); });
+        ag.hipY = (ag.hipY === undefined ? hipY : ag.hipY + (hipY - ag.hipY) * followK(26, dt));
+        const over = Math.cos((u - st * 0.5) * T), sway = -0.024 * S.sway * over * go * (1 - run * 0.6) + shift * 0.02 * (1 - go);
+        r.hips.position.y = ag.hipY; r.hips.position.x = sway;
+        const lw = followK(60, dt);
+        this._leg(r.legL, r.shinL, r.footL, ag.hipY, L.y, L.z, L.toe, lw); this._leg(r.legR, r.shinR, r.footR, ag.hipY, R.y, R.z, R.toe, lw);
+        r.legL.rotation.z = r.legR.rotation.z = -sway / 0.74;
+        // the hips turn with the leading leg, the chest against them, the arms swing against the legs
+        const c = Math.cos(u * T), late = Math.cos(u * T - 0.35);
+        r.pelvis.rotation.y = -0.16 * c * go; r.pelvis.rotation.z = 0.07 * over * go;
+        r.torso.rotation.y += (0.13 * late * go * (1 + run * 0.6) - r.torso.rotation.y) * w;
+        r.torso.rotation.z += (-0.035 * over * go * S.sway - shift * 0.03 * (1 - go) - r.torso.rotation.z) * w;
+        r.torso.rotation.x += (0.03 + S.lean + run * 0.2 + Math.sin(u * T * 2) * 0.015 * go - r.torso.rotation.x) * w;
+        const amp = (0.42 + run * 0.35) * S.arm * go, el = 0.22 + run * 1.15;
+        const arm = (a, f, k, side) => {
+          const x = k * amp - 0.05 - run * 0.1;
+          a.rotation.x += (x - a.rotation.x) * w; a.rotation.z += (side * (0.1 + S.out + run * 0.06) - a.rotation.z) * w;
+          f.rotation.x += (-(el + Math.max(0, -k) * 0.32 * go + 0.06 * (1 - go)) - f.rotation.x) * w;
+        };
+        arm(r.armL, r.foreL, late, -1); arm(r.armR, r.foreR, -late, 1);
+        let look = Math.sin(t * 0.43 + (ag.phase0 || 0)) * 0.28 + Math.sin(t * 0.171) * 0.22, nod = -(0.03 + run * 0.2) * 0.7;
+        if (ag.fist > 0) {                                     // shaking a fist after a ride that nearly hit it
+          ag.fist -= dt; r.armR.rotation.x += (-2.5 - r.armR.rotation.x) * w; r.foreR.rotation.x += (-0.9 + Math.sin(t * 17) * 0.5 - r.foreR.rotation.x) * w;
+        } else if (S.phone && !run) { r.armR.rotation.x += (-0.62 - r.armR.rotation.x) * w; r.foreR.rotation.x += (-1.5 - r.foreR.rotation.x) * w; nod = 0.42; look *= 0.25; }
+        if (ag.lookAt !== undefined && ag.lookAt !== null) { look = ag.lookAt; nod = 0; }
+        const hk = followK(5, dt);
+        r.head.rotation.y += (look - r.torso.rotation.y - r.head.rotation.y) * hk; r.head.rotation.x += (nod - r.head.rotation.x) * hk;
+      },
+
+      // Named poses for a dive (PedDodge): [hip height, thigh L, shin L, thigh R, shin R, upper arm, forearm, head]
+      POSES: {
+        crouch: [0.62, -0.95, 1.35, -0.45, 1.1, 0.7, -0.6, -0.2], leap: [0.8, 0.35, 0.25, -0.35, 0.9, -2.75, -0.25, -0.5],
+        prone: [0.8, 0.12, 0.35, -0.25, 0.75, -2.35, -1.1, -0.45], push: [0.62, -1.1, 1.55, -0.5, 1.5, -1.25, -0.25, -0.5], stand: [0.79, 0, 0.05, 0, 0.05, 0, -0.25, 0]
+      },
+      pose(r, from, to, k) {
+        const a = this.POSES[from], b = this.POSES[to], e = k * k * (3 - 2 * k), m = (i) => a[i] + (b[i] - a[i]) * e;
+        r.hips.position.y = m(0); r.hips.position.x = 0;
+        r.legL.rotation.set(m(1), 0, 0); r.legR.rotation.set(m(3), 0, 0);
+        if (r.shinL) { r.shinL.rotation.x = m(2); r.shinR.rotation.x = m(4); r.footL.rotation.x = r.footR.rotation.x = 0.35 * (1 - (to === 'stand' ? e : 0)); }
+        r.armL.rotation.x = m(5); r.armR.rotation.x = m(5) * 0.92;
+        if (r.foreL) { r.foreL.rotation.x = m(6); r.foreR.rotation.x = m(6) * 1.15; }
+        r.torso.rotation.set(0, 0, 0); r.head.rotation.set(m(7), 0, 0);
+      }
+    };
+
+    // Walking along the sidewalks. A person used to be a point on the road graph: at every junction it
+    // jumped to the next street's sidewalk (often across the road) and snapped round to face it. Now the
+    // graph only gives a spot a step or two ahead; the person walks there on its own feet, turning
+    // at a human rate, slowing in a turn, going round the corner it is on (or over to a near one), and now
+    // and then it stops to look about. People far from the ride just move along the graph.
+    const PedWalk = {
+      LEAD: 1.5, TURN: 2.9,
+      _at(ap, e) { const o = (e.halfW + 1.25) * ap.side; return [e.ax + e.dx * ap.t + e.nx * o, e.az + e.dz * ap.t + e.nz * o]; },
+      // the next stretch of sidewalk from a junction: a corner close to where the person stands
+      _next(ap, atNode, x, z) {
+        const nd = world.nodes[atNode];
+        const wide = nd ? nd.adj.filter((ei) => !world.edges[ei].isNarrow) : [], pool = wide.length ? wide : (nd ? nd.adj : []);
+        const opts = [];
+        pool.forEach((ei) => {
+          if (ei === ap.edgeIdx && pool.length > 1) return;
+          const e = world.edges[ei], out = e.a === atNode, a = Math.min(0.4, this._clear(e, atNode) / Math.max(1, e.len));
+          [-1, 1].forEach((side) => {
+            const t = out ? a : 1 - a, o = (e.halfW + 1.25) * side;
+            opts.push({ ei, side, t, dir: out ? 1 : -1, d: Math.hypot(e.ax + e.dx * t + e.nx * o - x, e.az + e.dz * t + e.nz * o - z) });
+          });
+        });
+        if (!opts.length || (pool.length === 1 && pool[0] === ap.edgeIdx)) { ap.dir *= -1; return; }
+        opts.sort((p, q) => p.d - q.d);
+        const o = opts.length > 1 && opts[1].d < 26 && Math.random() < 0.3 ? opts[1] : opts[0];
+        ap.edgeIdx = o.ei; ap.side = o.side; ap.t = o.t; ap.dir = o.dir;
+      },
+      // how far from the junction the corner of the sidewalk is
+      _clear(e, atNode) {
+        let w = 0;
+        world.nodes[atNode].adj.forEach((ei) => { if (world.edges[ei] !== e) w = Math.max(w, world.edges[ei].halfW); });
+        return w ? w + 1.25 : 0;
+      },
+      step(ap, dt, near) {
+        let e = world.edges[ap.edgeIdx];
+        if (!e) return false;
+        if (ap.x === undefined) { [ap.x, ap.z] = this._at(ap, e); ap.yaw = Math.atan2(e.dx * ap.dir, e.dz * ap.dir); ap.v = ap.speed; ap.yawV = 0; ap.restIn = 5 + Math.random() * 16; ap.rest = 0; }
+        // a dive ends where the person landed; it walks back from there
+        if (ap.dodgeX || ap.dodgeZ) { ap.x += ap.dodgeX; ap.z += ap.dodgeZ; ap.dodgeX = ap.dodgeZ = 0; ap.v = 0; ap.yaw = ap.mesh.rotation.y; ap.rest = 1.5; ap.fist = 1.4; }
+        const runner = ap.speed > 2.4;
+        if (ap.rest > 0) ap.rest -= dt;
+        else if (near && !runner && (ap.restIn -= dt) <= 0) { ap.rest = 1.4 + Math.random() * 3; ap.restIn = 9 + Math.random() * 20; }
+        let [cx, cz] = this._at(ap, e), d = Math.hypot(cx - ap.x, cz - ap.z);
+        // the spot ahead moves on as long as it is within a stride or two
+        const adv = near ? (d < this.LEAD ? ap.speed * 1.7 * dt : 0) : ap.speed * dt;
+        if (adv > 0) {
+          ap.t += adv * ap.dir / Math.max(8, e.len);
+          const node = ap.dir > 0 ? e.b : e.a, a = Math.min(0.4, this._clear(e, node) / Math.max(1, e.len));
+          if (ap.dir > 0 ? ap.t > 1 - a : ap.t < a) { this._next(ap, node, ap.x, ap.z); e = world.edges[ap.edgeIdx]; }
+          [cx, cz] = this._at(ap, e); d = Math.hypot(cx - ap.x, cz - ap.z);
+        }
+        if (!near || d > 45) { ap.x = cx; ap.z = cz; ap.yaw = Math.atan2(e.dx * ap.dir, e.dz * ap.dir); ap.v = ap.speed; ap.yawV = 0; return true; }
+        let dy = Math.atan2(cx - ap.x, cz - ap.z) - ap.yaw;
+        dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        const want = ap.rest > 0 || d < 0.25 ? 0 : ap.speed * (1 - 0.65 * Math.min(1, Math.abs(dy) / 1.4));
+        ap.v += (want - ap.v) * followK(want > ap.v ? 3.2 : 5, dt);
+        const rate = ap.rest > 0 ? 0 : Math.max(-this.TURN, Math.min(this.TURN, dy * 3.6));
+        ap.yawV += (rate - ap.yawV) * followK(9, dt); ap.yaw += ap.yawV * dt;
+        ap.x += Math.sin(ap.yaw) * ap.v * dt; ap.z += Math.cos(ap.yaw) * ap.v * dt;
+        // a ride close by turns heads
+        const rx = app.px - ap.x, rz = app.pz - ap.z, rd = Math.hypot(rx, rz);
+        ap.lookAt = null;
+        if (rd < 17 && Math.abs(app.speed || 0) > 6) { const a = Math.atan2(rx, rz) - ap.yaw, q = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(q) < 2.2) ap.lookAt = Math.max(-1.15, Math.min(1.15, q)); }
+        return true;
       }
     };
 
@@ -735,7 +913,7 @@
     // People on the sidewalk are never run over: one the ride is about to reach leaps aside, lands
     // on the ground, and gets back up. Purely a sight; it costs the ride nothing.
     const PedDodge = {
-      T: { see: 9, lane: 2.4, minSpeed: 5, leap: 0.32, lie: 0.75, rise: 0.4, dist: 2.8 },
+      T: { see: 9, lane: 2.4, minSpeed: 5, leap: 0.36, lie: 0.62, rise: 0.72, dist: 2.8 },
       // returns the extra offset (x, z) and lean for this frame; starts a dodge when the ride comes
       start(ap, x, z) {
         if (ap.dodge || PhysicsArena.halted() || app.mode !== 'driving') return;
@@ -753,26 +931,31 @@
         const D = ap.dodge, T = this.T;
         if (!D) return false;
         const t = D.t, end = T.leap + T.lie + T.rise;
-        // back on its feet: it walks back to the sidewalk from where it landed (settle)
+        // back on its feet: it walks back to the sidewalk from where it landed (PedWalk)
         if (t >= end) { ap.dodge = null; ap.mesh.rotation.x = ap.mesh.rotation.z = 0; ap.dodgeX = (ap.dodgeX || 0) + D.ox * T.dist; ap.dodgeZ = (ap.dodgeZ || 0) + D.oz * T.dist; return false; }
-        const k = Math.min(1, t / T.leap);
-        const off = T.dist * (1 - (1 - k) * (1 - k));
-        const lift = t < T.leap ? Math.sin(k * Math.PI) * 0.7 : 0;
-        const lean = t < T.leap ? k * 1.35 : (t < T.leap + T.lie ? 1.35 : 1.35 * (1 - (t - T.leap - T.lie) / T.rise));
+        // A quick crouch into the leap, arms out ahead, chest first to the ground with a short slide and a
+        // bounce, then up again over hands and knees.
+        const k = Math.min(1, t / T.leap), e = (x) => x * x * (3 - 2 * x), LIE = 1.42;
+        const off = T.dist * (k < 1 ? 0.86 * k * (1.25 - 0.25 * k) : 0.86 + 0.14 * (1 - Math.exp(-(t - T.leap) * 6)));
+        const up = Math.max(0, (t - T.leap - T.lie) / T.rise), down = t - T.leap;
+        const lift = k < 1 ? Math.sin(k * Math.PI) * 0.6 + 0.12 * k : 0.12 * (1 - e(Math.min(1, up * 1.6))) + Math.abs(Math.sin(down * 14)) * 0.09 * Math.exp(-down * 9);
+        const lean = k < 1 ? LIE * e(k) : (up > 0 ? LIE * (1 - e(Math.min(1, up * 1.25))) : LIE + 0.05 * Math.sin(down * 14) * Math.exp(-down * 7));
         ap.mesh.position.x += D.ox * off; ap.mesh.position.z += D.oz * off; ap.mesh.position.y += lift;
-        // tip over sideways, away from the road
+        // face the way it dives (away from the road), tipping forward
         const yaw = Math.atan2(D.ox, D.oz);
-        ap.mesh.rotation.set(0, yaw, 0); ap.mesh.rotateX(lean);
-        if (ap.rig) { ap.rig.armL.rotation.x = ap.rig.armR.rotation.x = -2.4 * Math.min(1, lean); ap.rig.legL.rotation.x = 0.5 * Math.min(1, lean); ap.rig.legR.rotation.x = -0.3 * Math.min(1, lean); }
+        if (D.yaw === undefined) D.yaw = ap.mesh.rotation.y;
+        const turn = Math.atan2(Math.sin(yaw - D.yaw), Math.cos(yaw - D.yaw));
+        ap.mesh.rotation.set(0, D.yaw + turn * e(Math.min(1, k * 1.6)), 0); ap.mesh.rotateX(lean);
+        if (ap.rig) {
+          if (k < 0.35) PedFactory.pose(ap.rig, 'stand', 'crouch', k / 0.35);
+          else if (k < 1) PedFactory.pose(ap.rig, 'crouch', 'leap', (k - 0.35) / 0.65);
+          else if (up <= 0) PedFactory.pose(ap.rig, 'leap', 'prone', Math.min(1, down / 0.16));
+          else if (up < 0.5) PedFactory.pose(ap.rig, 'prone', 'push', up / 0.5);
+          else PedFactory.pose(ap.rig, 'push', 'stand', (up - 0.5) / 0.5);
+        }
         return true;
       },
-      settle(ap, dt) {
-        if (!ap.dodgeX && !ap.dodgeZ) return;
-        const k = followK(1.1, dt);
-        ap.dodgeX -= ap.dodgeX * k; ap.dodgeZ -= ap.dodgeZ * k;
-        if (Math.abs(ap.dodgeX) + Math.abs(ap.dodgeZ) < 0.02) ap.dodgeX = ap.dodgeZ = 0;
-      },
-      reset() { (world.aiPeds || []).forEach((ap) => { ap.dodge = null; ap.dodgeX = ap.dodgeZ = 0; if (ap.mesh) ap.mesh.rotation.x = ap.mesh.rotation.z = 0; }); }
+      reset() { (world.aiPeds || []).forEach((ap) => { ap.dodge = null; ap.dodgeX = ap.dodgeZ = 0; ap.fist = ap.rest = 0; if (ap.mesh) ap.mesh.rotation.x = ap.mesh.rotation.z = 0; }); }
     };
 
     // -------------------------------------------------------------------------
