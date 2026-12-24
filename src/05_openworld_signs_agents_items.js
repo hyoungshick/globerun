@@ -2118,16 +2118,27 @@
         }
         return best;
       };
+      // A radial push can follow a long road rather than get away from it. If the
+      // local pushes do not clear it, every road segment lies inside this outer radius.
+      const outer = edges.reduce((r, e) => Math.max(r, Math.hypot(e.ax, e.az),
+        Math.hypot(e.ax + e.dx, e.az + e.dz)), 0);
       cityWorldGroup.children.forEach((ch) => {
         if (!ch.userData || !ch.userData.horizon) return;
+        box.setFromObject(ch);
+        if (box.isEmpty()) return;
+        let x = (box.min.x + box.max.x) / 2, z = (box.min.z + box.max.z) / 2;
+        // The farthest corner, not the longest side, must clear the ride's margin.
+        const foot = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+        const d = Math.hypot(x, z);
+        const ux = d ? x / d : 1, uz = d ? z / d : 0;
+        const push = (n) => { ch.position.x += ux * n; ch.position.z += uz * n; x += ux * n; z += uz * n; };
+        const clear = foot + margin;
         for (let k = 0; k < 4; k++) {
-          box.setFromObject(ch);
-          const foot = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
-          const need = foot + margin - nearest((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2);
-          if (need <= 0.5) break;
-          const d = Math.hypot(ch.position.x, ch.position.z) || 1;
-          ch.position.x += ch.position.x / d * need; ch.position.z += ch.position.z / d * need;
+          const need = clear - nearest(x, z);
+          if (need <= 0) return;
+          push(need + 0.01);
         }
+        if (nearest(x, z) < clear) push(Math.max(0, outer + clear + 0.01 - Math.hypot(x, z)));
       });
     }
 
