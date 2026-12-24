@@ -48,9 +48,12 @@
           pitch: 0, pitchV: 0, roll: 0, rollV: 0, bounce: 0, bounceV: 0, squash: 0, squashV: 0,
           recoilX: 0, recoilZ: 0, gait: 0, lastStance: [], blinkT: 2 + Math.random() * 3, eyeClose: 0,
           anger: 0, moveCd: 5.5, move: null, moveT: 0, tele: 0, lift: 0, liftV: 0,
-          brokeSide: 0, broken: false, stallCd: 6, stallT: 0, sparkClock: 0, shieldT: 0
+          brokeSide: 0, broken: false, stallCd: 6, stallT: 0, sparkClock: 0, shieldT: 0,
+          vlat: 0, latAcc: 0, road: 0, bumpIn: 0.6, lean: 0, leanV: 0, surge: 0, surgeV: 0, bend: 0, bendV: 0, jolt: 0, joltV: 0
         };
         b.life = L;
+        // A sculpted body flexes, ripples when hit and shows torn metal (the Titan has its own shader).
+        if (ch && ch.userData.sculptMeshes && !(b.spec && b.spec.isFinal)) L.skin = BodySkin.fit(ch, ch.userData.sculptMeshes);
         // Front wheels get a steering pivot; every wheel gets its own suspension travel.
         L.wheelRigs = [];
         (ud.wheels || []).forEach((w, i) => {
@@ -161,10 +164,14 @@
         // Recoil away from the player in chassis space.
         const lx = ux * Math.cos(b.yaw) - uz * Math.sin(b.yaw);
         const lz = ux * Math.sin(b.yaw) + uz * Math.cos(b.yaw);
-        L.rollV += -lx * 2.6 * k;
-        L.pitchV += lz * 2.2 * k;
-        L.squashV += 6.5 * k;
-        L.bounceV += 2.2 * k;
+        L.rollV += -lx * 2.3 * k;
+        L.pitchV += lz * 1.9 * k;
+        // Metal gives a little and rings; it does not flatten like a ball. The weight shows in the jolt: the
+        // struck end is knocked round, the upper body is thrown the other way and swings back.
+        L.squashV += (L.skin ? 2.6 : 6.5) * k;
+        L.bounceV += 2.4 * k;
+        L.joltV += (lx * 1.1 - lz * lx * 1.6) * k;
+        L.leanV += lx * 1.5 * k; L.surgeV += lz * 1.3 * k; L.bendV -= lx * 0.9 * k;
         L.anger = 1;
         L.hurtT = 0.6;   // the face winces
       },
@@ -390,23 +397,47 @@
         while (dyaw > Math.PI) dyaw -= Math.PI * 2;
         while (dyaw < -Math.PI) dyaw += Math.PI * 2;
         L.prevYaw = b.yaw;
-        L.yawRate += ((dyaw / dt) - L.yawRate) * followK(6, dt);
+        L.yawRate += ((dyaw / dt) - L.yawRate) * followK(9, dt);
         const accRaw = (fwd - L.prevFwd) / dt;
         L.prevFwd = fwd;
-        L.acc += (Math.max(-40, Math.min(40, accRaw)) - L.acc) * followK(5, dt);
+        L.acc += (Math.max(-40, Math.min(40, accRaw)) - L.acc) * followK(7, dt);
         const spdN = Math.min(1.4, Math.abs(fwd) / 25);
+        // Sideways push on the body: the turn itself, and any change of its sideways slide (a dodge, a knock).
+        const vl = Math.max(-40, Math.min(40, vx * cy - vz * sy)), dvl = Math.max(-45, Math.min(45, (vl - L.vlat) / dt));
+        L.vlat = vl;
+        L.latAcc += (Math.max(-34, Math.min(34, L.yawRate * fwd + dvl)) - L.latAcc) * followK(8, dt);
 
-        // Springs (critically damped-ish)
-        const spring = (x, v, target, k, c) => { const a = k * (target - x) - c * v; v += a * dt; x += v * dt; return [x, v]; };
+        // Springs, in short steps so a slow phone moves the same way as a fast one.
+        const spring = (x, v, target, k, c) => { const n = Math.max(1, Math.ceil(dt * 90)), h = dt / n; for (let i = 0; i < n; i++) { v += (k * (target - x) - c * v) * h; x += v * h; } return [x, v]; };
+        const lim = (x, m) => Math.max(-m, Math.min(m, x));
         const crouch = (L.tele > 0 && L.move === 'pounce') ? 1 : 0;
-        const pitchT = Math.max(-0.14, Math.min(0.14, -L.acc * 0.006)) + crouch * 0.12;
-        const rollT = Math.max(-0.16, Math.min(0.16, L.yawRate * fwd * 0.010)) + L.brokeSide * (L.broken ? 0.07 : 0);
-        [L.pitch, L.pitchV] = spring(L.pitch, L.pitchV, pitchT, 90, 11);
-        [L.roll, L.rollV] = spring(L.roll, L.rollV, rollT, 90, 11);
-        [L.squash, L.squashV] = spring(L.squash, L.squashV, crouch * 0.18 + (L.move === 'shell' && L.moveT > 0 ? 0.1 : 0), 160, 12);
         const walker = ud.legs && ud.legs.length > 0 && (!ud.wheels || ud.wheels.length === 0);
-        const roadBuzz = (ud.wheels && ud.wheels.length) ? Math.sin(L.t * 23.0) * 0.018 * spdN + Math.sin(L.t * 9.1) * 0.03 * spdN : 0;
-        [L.bounce, L.bounceV] = spring(L.bounce, L.bounceV, roadBuzz, 120, 9);
+        // The road under it: a slow heave and small unevenness that follow the distance covered, not the
+        // clock, and now and then a pothole that kicks one corner.
+        L.road += Math.abs(fwd) * dt;
+        const rd = L.road, onWheels = !!(ud.wheels && ud.wheels.length);
+        const heave = onWheels ? (Math.sin(rd * 0.31) * 0.045 + Math.sin(rd * 0.83 + 1.1) * 0.028 + Math.sin(rd * 1.97 + 0.4) * 0.012) * Math.min(1, spdN * 1.4) : 0;
+        if (onWheels && spdN > 0.3 && L.lift <= 0) {
+          L.bumpIn -= dt * spdN;
+          if (L.bumpIn <= 0) { L.bumpIn = 0.45 + Math.random() * 1.1; const j = 0.5 + Math.random() * 0.8, sd = Math.random() < 0.5 ? -1 : 1; L.bounceV += 0.75 * j; L.rollV += sd * 0.34 * j; L.pitchV -= 0.3 * j; L.leanV -= sd * 0.12 * j; }
+        }
+        const pitchT = lim(-L.acc * 0.0085, 0.15) + crouch * 0.12 + Math.sin(rd * 0.47 + 2) * 0.012 * spdN;
+        const rollT = lim(L.latAcc * 0.0085, 0.17) + L.brokeSide * (L.broken ? 0.07 : 0) + Math.sin(rd * 0.37) * 0.014 * spdN;
+        [L.pitch, L.pitchV] = spring(L.pitch, L.pitchV, pitchT, 62, 7.4);
+        [L.roll, L.rollV] = spring(L.roll, L.rollV, rollT, 48, 6.2);
+        [L.squash, L.squashV] = spring(L.squash, L.squashV, crouch * 0.18 + (L.move === 'shell' && L.moveT > 0 ? 0.1 : 0), 160, 12);
+        [L.bounce, L.bounceV] = spring(L.bounce, L.bounceV, heave, 105, 8);
+        [L.jolt, L.joltV] = spring(L.jolt, L.joltV, 0, 70, 7.5);
+        // The upper body trails the wheels: it leans out of a turn, hangs back under power, and swings past the
+        // middle before it settles. The nose leads into a bend and the tail follows.
+        if (L.skin) {
+          [L.lean, L.leanV] = spring(L.lean, L.leanV, lim(-L.latAcc * 0.0036, 0.085), 58, 4.6);
+          [L.surge, L.surgeV] = spring(L.surge, L.surgeV, lim(-L.acc * 0.0032, 0.06), 64, 5);
+          [L.bend, L.bendV] = spring(L.bend, L.bendV, lim(L.yawRate * 0.05, 0.075), 40, 6);
+          L.skin.flex.set(lim(L.lean, 0.14), lim(L.surge, 0.1), lim(L.bend, 0.11), 0);
+          BodySkin.update(ch, dt);
+          if (L.face) BodySkin.offset(L.skin, L.face.eyes[0].g.position.y, L.skin.box.max.z, L.face.face.position);
+        }
 
         // Pounce arc
         if (L.move === 'pounce' && L.moveT > 0) {
@@ -453,6 +484,7 @@
 
         // Apply to chassis (local space under the AI-driven root)
         ch.rotation.x = L.pitch;
+        ch.rotation.y = L.jolt;
         ch.rotation.z = L.roll;
         const breathe = Math.sin(L.t * 2.4) * 0.012;
         const sq = L.squash;

@@ -127,3 +127,139 @@ test('the off-screen monster badge keeps clear of the car and the road', () => {
   const side=d.run('radarSpot(3.1,800,400)[0]');
   assert.equal(d.run('radarSpot(-3.1,800,400)[0]'),side,'straight behind it does not jump from edge to edge');
 });
+
+// ---- people, monsters and hits move and give like things with weight
+
+// One person walking: the leg angles give back where each foot is, and in stance it has to stay on its spot.
+test('a walking person keeps the standing foot on its spot and bends its knees', () => {
+  const d = setup();
+  d.run(`{ const prevCreate=document.createElement; document.createElement=name=>name==='canvas'?{getContext:()=>({fillRect:silent,createRadialGradient:()=>({addColorStop:silent})})}:prevCreate(name); }`);
+  for (const speed of [1.3, 3.1]) {
+    const r = JSON.parse(d.run(`(() => {
+      const p = PedFactory.build(4), ag = { rig: p.rig, phase: 0, speed: ${speed}, v: ${speed} }, dt = 1 / 60, v3 = new THREE.Vector3();
+      let z = 0; const s = p.mesh.scale.x, prev = [null, null], slides = []; let knee = 0, elbow = 0, low = 9;
+      for (let i = 0; i < 300; i++) {
+        z += ${speed} * s * dt; p.mesh.position.set(0, 0, z); PedFactory.animate(ag, dt); p.mesh.updateMatrixWorld(true);
+        const st = ${speed} > 2.4 ? 0.38 : 0.62;
+        [p.rig.footL, p.rig.footR].forEach((f, k) => { const u = (ag.phase + k * 0.5) % 1; f.getWorldPosition(v3); low = Math.min(low, v3.y);
+          if (i > 60 && u > 0.12 * st && u < 0.5 * st && prev[k] !== null) slides.push(Math.abs(v3.z - prev[k]) / (${speed} * s * dt)); prev[k] = (u > 0.1 * st && u < 0.5 * st) ? v3.z : null; });
+        knee = Math.max(knee, p.rig.shinL.rotation.x); elbow = Math.min(elbow, p.rig.foreL.rotation.x);
+      }
+      slides.sort((a, b) => a - b);
+      return JSON.stringify({ slide: slides[Math.floor(slides.length * 0.9)], n: slides.length, knee, elbow, low });
+    })()`));
+    assert.ok(r.n > 20 && r.slide < 0.1, speed + ' m/s: a standing foot slides at ' + r.slide + ' of the walking speed');
+    assert.ok(r.knee > 0.7, 'the knee bends as the leg swings through: ' + r.knee);
+    assert.ok(r.elbow < -0.2, 'the elbow is bent'); assert.ok(r.low > 0, 'no foot goes through the ground');
+  }
+});
+
+test('people walk round a corner without a jump or a snap, and stop now and then', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => {
+    const E = (a, b) => { const A = world.nodes[a], B = world.nodes[b], dx = B.x - A.x, dz = B.z - A.z, len = Math.hypot(dx, dz); return { a, b, ax: A.x, az: A.z, bx: B.x, bz: B.z, dx, dz, len, nx: -dz / len, nz: dx / len, halfW: 6 }; };
+    world.nodes = [{ x: 0, z: 0, adj: [0, 1, 2] }, { x: 0, z: 90, adj: [0] }, { x: 90, z: 0, adj: [1] }, { x: -90, z: 0, adj: [2] }];
+    world.edges = [E(0, 1), E(0, 2), E(0, 3)];
+    app.px = 30; app.pz = 30; app.speed = 0;
+    const out = { step: 0, turn: 0, rests: 0, edges: 0 };
+    for (let k = 0; k < 6; k++) {
+      const ap = { mesh: new THREE.Group(), edgeIdx: 0, dir: -1, side: k % 2 ? 1 : -1, t: 0.5, speed: 1.4 };
+      let px, pz, py, was = 0, rested = false;
+      for (let i = 0; i < 60 * 70; i++) {
+        PedWalk.step(ap, 1 / 60, true);
+        if (px !== undefined) { out.step = Math.max(out.step, Math.hypot(ap.x - px, ap.z - pz) * 60); out.turn = Math.max(out.turn, Math.abs(Math.atan2(Math.sin(ap.yaw - py), Math.cos(ap.yaw - py))) * 60); }
+        px = ap.x; pz = ap.z; py = ap.yaw;
+        if (ap.edgeIdx !== was) { out.edges++; was = ap.edgeIdx; }
+        if (ap.rest > 0 && ap.v < 0.05) rested = true;
+      }
+      if (rested) out.rests++;
+    }
+    return JSON.stringify(out);
+  })()`));
+  assert.ok(r.edges >= 6, 'they do go on to the next street: ' + r.edges);
+  assert.ok(r.step < 1.6, 'never faster than a walk, so no jump at a junction: ' + r.step);
+  assert.ok(r.turn < 3.1, 'they turn at a human rate: ' + r.turn);
+  assert.ok(r.rests >= 4, 'and stop to look about');
+});
+
+const skinFixture = `
+  const g = new THREE.BoxGeometry(2, 1.6, 4, 16, 12, 32); g.userData.origPos = new Float32Array(g.attributes.position.array);
+  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial()); mesh.userData.deformUnit = 1; mesh.position.y = 1;
+  const body = new THREE.Group(); body.add(mesh); body.userData = { deformMeshes: [mesh] };
+  BodySkin.fit(body, [mesh]);
+  const P = g.attributes.position.array, O = g.userData.origPos, W = g.attributes.aWear.array;
+  const moved = () => { let worst = 0, inward = 0, far = 0, worn = 0; for (let i = 0, j = 0; i < W.length; i++, j += 3) { const d = Math.hypot(P[j] - O[j], P[j + 1] - O[j + 1], P[j + 2] - O[j + 2]);
+    worst = Math.max(worst, d); if (O[j] > 0.99) inward = Math.max(inward, O[j] - P[j]); if (O[j] < -0.9 || O[j + 2] < -1.4) far = Math.max(far, d, W[i] - 1); worn = Math.max(worn, W[i] - 1); } return { worst, inward, far, worn }; };`;
+test('a hit dents a sculpted body where it lands and the way it came, up to a limit, and a repair undoes it', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { ${skinFixture}
+    CrumpleEngine.deformVehicle(body, 1.2, 0.6, 1.5, 0.3, { x: -1, z: 0 }); const one = moved();
+    for (let i = 0; i < 30; i++) CrumpleEngine.deformVehicle(body, 1.2, 0.6, 2.4, 0.9, { x: -1, z: 0 }); const many = moved();
+    CrumpleEngine.repair(body, 0.5); const half = moved(); CrumpleEngine.repair(body, 1); const healed = moved();
+    return JSON.stringify({ one, many, half, healed, max: 4 * CrumpleEngine.MAX, count: body.userData.crumpleCount }); })()`));
+  assert.ok(r.one.inward > 0.12, 'the struck side is pushed in: ' + r.one.inward); assert.ok(r.one.worn > 0.4, 'its paint is torn');
+  assert.equal(r.one.far, 0, 'the far side is untouched');
+  assert.ok(r.many.worst <= r.max + 1e-4 && r.many.worst > r.one.worst, 'dents add up to a limit: ' + r.many.worst);
+  assert.ok(r.half.worst < r.many.worst * 0.6); assert.ok(r.healed.worst < 1e-5 && r.healed.worn < 1e-5); assert.equal(r.count, 0);
+});
+
+test("the ride is dented by the hits it takes, mended by a heart, and new at the start of a run", () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { ${skinFixture}
+    for (const k of Object.keys(mountMeshes)) delete mountMeshes[k];
+    mountMeshes.car = body; app.mountId = 'car'; app.px = app.pz = 0; app.py = 0; app.heading = 0; app.hearts = 4; app.maxHearts = 5; app.elapsedSec = 3;
+    FXPool.spawnMetalDebris = () => { flakes++; }; var flakes = 0;
+    RideDamage.take(0, 2.1, 0, -1, 1.2, true); const hit = moved(); RideDamage.take(0, 2.1, 0, -1, 1.2); const same = moved();
+    RideDamage.mend(0.5); const heart = moved(); RideDamage.mend(1); const fresh = moved();
+    return JSON.stringify({ hit, same, heart, fresh, flakes, hearts: app.hearts }); })()`));
+  assert.ok(r.hit.worst > 0.1 && r.flakes === 1, 'the nose caves in and paint flies'); assert.equal(r.same.worst, r.hit.worst, 'one blow reported twice dents once');
+  assert.ok(r.heart.worst < r.hit.worst * 0.6 && r.heart.worst > 0.01); assert.ok(r.fresh.worst < 1e-5); assert.equal(r.hearts, 4, 'hearts are not its business');
+  const src = fs.readFileSync(path.resolve(QA, '../../src/04_physics_and_fx.js'), 'utf8');
+  assert.match(src, /CrumpleEngine\.deformVehicle\(b\.mesh, hitWorldX[^\n]+\n\s+RideDamage\.take\(hitWorldX/, 'ramming the monster dents the ride too');
+});
+
+test('the shake of a hit is on the picture only: every frame takes it off again', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => {
+    const mesh = new THREE.Group(); mesh.userData = {}; mesh.position.set(5, 1, 7); mesh.rotation.set(0, 0.4, 0.02);
+    const b = { mesh, spec: {} }; app.mode = 'driving'; app.paused = false; app.heading = 0.3; playerRoot = new THREE.Group(); playerRoot.position.set(1, 0, 2); playerRoot.rotation.set(0, 0.3, 0);
+    ImpactFeel.bump(b, 5, 7, 1, 0, 1); ImpactFeel.jolt(1, 0, 1);
+    let far = 0, ride = 0, turns = 0, last = 0, clean = true, t = 0;
+    for (let i = 0; i < 70; i++) { ImpactFeel.update(1 / 60); far = Math.max(far, Math.hypot(mesh.position.x - 5, mesh.position.z - 7)); ride = Math.max(ride, playerRoot.position.distanceTo(new THREE.Vector3(1, 0, 2)));
+      const q = Math.sign(mesh.position.z - 7); if (q && q !== last) { turns++; last = q; } if (mesh.position.x !== 5 || playerRoot.position.x !== 1) t = i;
+      ImpactFeel.restore(); if (mesh.position.x !== 5 || mesh.position.z !== 7 || mesh.rotation.z !== 0.02 || playerRoot.position.x !== 1 || playerRoot.rotation.x !== 0) clean = false; }
+    return JSON.stringify({ far, ride, turns, clean, t }); })()`));
+  assert.ok(r.far > 0.2 && r.far < 1.5, 'the monster is knocked: ' + r.far); assert.ok(r.ride > 0.08 && r.ride < 0.5, 'and so is the ride: ' + r.ride);
+  assert.ok(r.turns >= 6, 'it rattles, not just moves: ' + r.turns); assert.ok(r.clean, 'nothing is left on after drawing'); assert.ok(r.t < 60, 'and it dies out within a second');
+});
+
+test('scrap flies off the panel that was hit, comes to rest on the road, and makes way for the next hit', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { FXPool.debris.length = 0;
+    for (let i = 0; i < 30; i++) { const o = new THREE.Object3D(); o.material = { color: new THREE.Color() }; o.visible = false; FXPool.debris.push({ mesh: o, lump: i % 3 === 2, life: 0, rest: false }); }
+    FXPool.spawnMetalDebris(0, 1.5, 0, 0xff0000, 0xffffff, 30, { x: 1, z: 0 }); const fwd = FXPool.debris.filter((q) => q.vx > 0).length;
+    for (let i = 0; i < 90; i++) FXPool.update(1 / 60, 0);
+    const lying = FXPool.debris.filter((q) => q.life > 0 && q.rest), y = Math.max(...lying.map((q) => q.mesh.position.y));
+    FXPool.spawnMetalDebris(0, 1.5, 0, 0xff0000, 0xffffff, 6, { x: 1, z: 0 }); const up = FXPool.debris.filter((q) => q.life > 0 && !q.rest).length;
+    FXPool.sweepDebris(); return JSON.stringify({ fwd, lying: lying.length, y, up, left: FXPool.debris.filter((q) => q.life > 0).length }); })()`));
+  assert.ok(r.fwd >= 24, 'thrown the way the panel faces: ' + r.fwd); assert.ok(r.lying >= 12 && r.y < 0.2, 'most of it lies on the road: ' + r.lying);
+  assert.ok(r.up >= 6, 'a new hit always has pieces to throw'); assert.equal(r.left, 0);
+});
+
+test('the monster turns with weight: its turning speed builds up instead of switching on', () => {
+  const ai = fs.readFileSync(path.resolve(QA, '../../src/05_openworld_signs_agents_items.js'), 'utf8');
+  const a = ai.indexOf('        const maxRate = 2.2'), code = ai.slice(a, ai.indexOf('        b.yaw = b._physYaw', a));
+  assert.ok(a > 0, 'the damped turn is there');
+  for (const fps of [30, 60, 120]) {
+    const b = { _physYaw: 0, curSpd: 24 }, dt = 1 / fps, step = new Function('b', 'dt', 'let dy = Math.PI / 2 - b._physYaw;' + code);
+    let last = 0, rate = 0, jerk = 0, over = 0, t = 0;
+    for (let i = 0; i < fps * 3; i++) { const y = b._physYaw; step(b, dt); const w = (b._physYaw - y) / dt; jerk = Math.max(jerk, Math.abs(w - last) / dt); last = w; rate = Math.max(rate, w); over = Math.max(over, b._physYaw); if (Math.abs(b._physYaw - Math.PI / 2) > 0.05) t = i * dt; }
+    assert.ok(jerk < 26, fps + ' fps: angular acceleration ' + jerk); assert.ok(rate <= 3.41 && over < Math.PI / 2 + 0.12 && t < 1.3, fps + ' fps: a right-angle turn is done in ' + t);
+  }
+});
+
+test('one hit, one buzz: a weaker vibration right behind a stronger one is dropped', () => {
+  const d = setup();
+  assert.equal(d.run(`(() => { const got = []; navigator.vibrate = (p) => got.push(JSON.stringify(p)); FeelFX.time = 5; FeelFX._vibAt = 0; FeelFX._vibOn = 0;
+    FeelFX.vibrate([0, 80, 30, 34]); FeelFX.vibrate(28); FeelFX.time = 5.05; FeelFX.vibrate([0, 35]); FeelFX.time = 5.4; FeelFX.vibrate(15); return got.join(' '); })()`), '[0,80,30,34] 15');
+});

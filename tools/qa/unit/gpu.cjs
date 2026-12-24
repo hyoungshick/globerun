@@ -466,13 +466,16 @@ for(const end of ['step change','abort','finish','smash','replacement']) test('s
 for (const mirror of [false,true]) test('stage GPU ownership: replacing rampage actors with mirror='+mirror,()=>{
   const d=attackResources();
   d.run(`
+    const prevCreate=document.createElement;
+    document.createElement=name=>name==='canvas'?{getContext:()=>({fillRect:silent,createRadialGradient:()=>({addColorStop:silent})})}:prevCreate(name);
     const e={ax:0,az:0,dx:100,dz:0,len:100,nx:0,nz:1};
     world.edges=[e]; world.boss=StageFlow.boss=attackBoss;
     spawnVillainRampageDemoActors(cityWorldGroup,e);
     const old=world.rampageVictims.map(v=>v.mesh);
     if(${mirror}) InstanceMirror.add(old,cityWorldGroup,'victims');
     const oldSets=InstanceMirror.sets.slice(), mirrors=oldSets.map(s=>s.im);
-    watchAttack(old.concat(mirrors));
+    // the people's shapes are shared with everyone walking in the city: they must outlive this scene
+    watchAttack(old.concat(mirrors),PedFactory.shared());
     let disposedInstances=0; mirrors.forEach(m=>m.addEventListener('dispose',()=>disposedInstances++));
     StageFlow._placeMonsterAhead();
   `);

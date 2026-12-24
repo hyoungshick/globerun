@@ -662,7 +662,12 @@
       rollTrauma: 0, kickBack: 0, letterbox: 0, desat: 0, time: 0,
       bossFlashT: 0, bossFlashMats: null, speedBlur: 0, lowHpPhase: 0,
 
+      // One hit asks for a buzz from several places; the phone plays only the last one it was told. So the
+      // strongest buzz of a moment stands, and a weaker one right behind it is dropped.
       vibrate(pattern) {
+        const p = Array.isArray(pattern) ? pattern : [0, pattern], on = p.reduce((a, v, i) => a + (i % 2 ? v : 0), 0);
+        if (this.time >= (this._vibAt || 0) && this.time - (this._vibAt || 0) < 0.12 && on < (this._vibOn || 0)) return;
+        this._vibAt = this.time; this._vibOn = on;
         try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
       },
 
@@ -795,8 +800,9 @@
           this.bossFlashT = Math.max(0, this.bossFlashT - dt);
           const k = this.bossFlashT / (this.bossFlashDur || 0.1);
           this.bossFlashMats.forEach((r) => {
-            r.m.emissive.setRGB(r.e.r + (1 - r.e.r) * k, r.e.g + (1 - r.e.g) * k, r.e.b + (1 - r.e.b) * k * 0.9);
-            r.m.emissiveIntensity = r.ei + k * 1.6;
+            // a glint, not a white-out: the dent and the pieces have to be seen
+            r.m.emissive.setRGB(r.e.r + (1 - r.e.r) * k * 0.42, r.e.g + (1 - r.e.g) * k * 0.4, r.e.b + (1 - r.e.b) * k * 0.34);
+            r.m.emissiveIntensity = r.ei + k * 0.5;
           });
           if (this.bossFlashT === 0) this.bossFlashMats.forEach((r) => { r.m.emissive.copy(r.e); r.m.emissiveIntensity = r.ei; });
         }

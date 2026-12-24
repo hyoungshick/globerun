@@ -362,7 +362,7 @@
 
     // Spawns dedicated Civilian Cars & Pedestrians right ahead of the Villain for the Stage-Start Rampage Cutscene!
     function spawnVillainRampageDemoActors(parentGroup, e) {
-      InstanceMirror.retire('victims', (world.rampageVictims || []).map(v => v.mesh));
+      InstanceMirror.retire('victims', (world.rampageVictims || []).map(v => v.mesh), PedFactory.shared());
       world.rampageVictims = [];
       if (!e || !world.boss) return;
 
@@ -398,14 +398,8 @@
       });
 
       // 5 Crosswalk Pedestrians fleeing/sent tumbling as the Villain barrels through!
-      const pedCols = [0xf472b6, 0x34d399, 0x60a5fa, 0xfacc15, 0xa78bfa];
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.55 });
       for (let p = 0; p < 5; p++) {
-        const pg = new THREE.Group();
-        const cMat = makeGlossyMat(pedCols[p % pedCols.length]);
-        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.18, 0.62, 10), cMat); torso.position.y = 1.05;
-        const hd = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), skinMat); hd.position.y = 1.56;
-        pg.add(torso, hd);
+        const built = PedFactory.build(p * 4 + 1), pg = built.mesh;
         const aheadM = 9 + p * 5.2;
         const lat = (p % 2 === 0 ? -1 : 1) * (1.8 + (p % 3) * 0.7);
         const px = world.boss.x + ux * aheadM + e.nx * lat;
@@ -413,7 +407,8 @@
         pg.position.set(px, 0.05, pz);
         parentGroup.add(pg);
         world.rampageVictims.push({
-          kind: 'ped', mesh: pg, x: px, y: 0.05, z: pz, sideSign: (p % 2 === 0 ? -1 : 1),
+          kind: 'ped', mesh: pg, rig: built.rig, phase: built.phase, speed: 3.6, v: 0, x: px, y: 0.05, z: pz, sideSign: (p % 2 === 0 ? -1 : 1),
+          yaw: yaw + Math.PI + (p - 2) * 0.5,
           struck: false, vx: 0, vy: 0, vz: 0, spinX: 0, spinY: 0, spinZ: 0
         });
       }
@@ -579,6 +574,23 @@
       BossLife.animate(b, dt, nowSec);
     }
 
+    // The people on the crosswalk in the opening: they stare, turn and run for the kerb, and the ones the
+    // monster is about to reach throw themselves aside (PedDodge).
+    function fleeRampage(v, b, e, dt) {
+      const d = Math.hypot(v.x - b.x, v.z - b.z), ox = e.nx * v.sideSign, oz = e.nz * v.sideSign;
+      if (!v.struck && d < 4.8) { v.struck = true; b._stompT = 0.35; v.dodge = { t: 0, ox, oz }; FXPool.spawnShockwave(v.x, 0.2, v.z, 0xfef08a, 3.2); }
+      v.mesh.position.set(v.x, 0.05, v.z);
+      if (v.dodge) { v.dodge.t += dt; if (PedDodge.pose(v)) return; v.x += v.dodgeX; v.z += v.dodgeZ; v.dodgeX = v.dodgeZ = 0; v.yaw = v.mesh.rotation.y; v.mesh.position.set(v.x, 0.05, v.z); }
+      const lat = Math.abs((v.x - e.ax) * e.nx + (v.z - e.az) * e.nz), flee = v.struck || d < 19;
+      const want = flee ? Math.atan2(ox * 1.3 + e.dx / Math.max(1, e.len) * 0.5, oz * 1.3 + e.dz / Math.max(1, e.len) * 0.5) : Math.atan2(b.x - v.x, b.z - v.z);
+      const go = flee && lat < e.halfW + 3 ? v.speed : 0, dy = Math.atan2(Math.sin(want - v.yaw), Math.cos(want - v.yaw));
+      v.v += (go - v.v) * followK(4.5, dt); v.yaw += Math.max(-6 * dt, Math.min(6 * dt, dy * 6 * dt));
+      v.x += Math.sin(v.yaw) * v.v * dt; v.z += Math.cos(v.yaw) * v.v * dt;
+      v.mesh.position.set(v.x, 0.05, v.z); v.mesh.rotation.set(0, v.yaw, 0);
+      const a = Math.atan2(b.x - v.x, b.z - v.z) - v.yaw; v.lookAt = Math.max(-1.1, Math.min(1.1, Math.atan2(Math.sin(a), Math.cos(a))));
+      PedFactory.animate(v, dt);
+    }
+
     function updateVillainRampageDemoInner(b, dt, nowSec) {
       const e = world.edges[b.edgeIdx];
       if (!e) return;
@@ -603,14 +615,14 @@
 
         // Check collisions between Rampaging Villain and Demo Cars / Pedestrians!
         world.rampageVictims.forEach((v) => {
+          if (v.kind === 'ped') { fleeRampage(v, b, e, dt); return; }
           if (!v.struck) {
             const dist = Math.hypot(v.x - b.x, v.z - b.z);
-            const trigDist = v.kind === 'car' ? 4.4 : 4.8;
-            if (dist < trigDist) {
+            if (dist < 4.4) {
               v.struck = true;
               b._stompT = 0.35;
               const latSign = v.sideSign || (Math.random() > 0.5 ? 1 : -1);
-              if (v.kind === 'car') {
+              {
                 CrumpleEngine.deformVehicle(v.mesh, b.x, b.z, 1.35, 0.85);
                 FXPool.spawnMetalDebris(v.x, 1.2, v.z, v.colorHex, 0xfacc15, 14);
                 FXPool.spawnBurst(v.x, 1.3, v.z, 0xfde047, 26);
@@ -620,13 +632,6 @@
                 v.vy = 12.5;
                 v.vz = e.nz * latSign * 15 + Math.cos(b.yaw) * 12;
                 v.spinX = 5.5; v.spinY = 9.5 * latSign; v.spinZ = 6.5;
-              } else {
-                // Pedestrian dives/tumbles dramatically out of harm's way!
-                FXPool.spawnShockwave(v.x, 0.2, v.z, 0xfef08a, 3.2);
-                v.vx = e.nx * latSign * 13.5;
-                v.vy = 8.5;
-                v.vz = e.nz * latSign * 13.5;
-                v.spinZ = -latSign * 9.0;
               }
             }
           } else {
@@ -650,6 +655,7 @@
         b.mesh.userData.wheels.forEach((w) => { w.rotation.x += dt * 16; });
         if (b.life) b.life.anger = 1;
         world.rampageVictims.forEach((v) => {
+          if (v.kind === 'ped') { fleeRampage(v, b, e, dt); return; }
           if (v.struck && v.y > 0.1) {
             v.vy -= 25.0 * dt;
             v.y = Math.max(0.08, v.y + v.vy * dt);
@@ -1430,7 +1436,7 @@
         if (Math.abs(b.laneOffset) > lim) { b.laneOffset = Math.sign(b.laneOffset) * lim; b.latV *= -0.2; }
       }
       const bossLatVel = (b.laneOffset - prevLaneOff) / Math.max(0.008, dt);
-      b.evadeLatVel = ((b.evadeLatVel || 0) * 0.72) + bossLatVel * 0.28;
+      b.evadeLatVel = (b.evadeLatVel || 0) + (bossLatVel - (b.evadeLatVel || 0)) * followK(13, dt);
 
       if (b.wallSlamArmed && b.wallSlamArmed > 0) b.wallSlamArmed -= dt;
       b.knockDispX = (b.knockDispX || 0) + b.knockVx * dt;
@@ -1492,7 +1498,11 @@
           b.hp = Math.max(0, b.hp - bonus);
           b.stunTimer = 0.92;
           detachBossArmorPanelsForHp(b, false);
-          CrumpleEngine.deformVehicle(b.mesh, b.x, b.z, 1.75, 1.0 - b.hp / Math.max(1, b.maxHp));
+          {   // the side that met the wall caves in
+            const kd = Math.hypot(b.knockDispX, b.knockDispZ) || 1, wx = b.knockDispX / kd, wz = b.knockDispZ / kd, wr = BossLife.contactR(b, b.x + wx * 9, b.z + wz * 9) - 0.5;
+            CrumpleEngine.deformVehicle(b.mesh, b.x + wx * wr, b.z + wz * wr, 2.0, 1.0 - b.hp / Math.max(1, b.maxHp), { x: -wx, z: -wz });
+            ImpactFeel.bump(b, b.x + wx * wr, b.z + wz * wr, -wx, -wz, 1.3);
+          }
           FXPool.spawnMetalDebris(b.x, 1.5, b.z, 0xfacc15, 0xf97316, 18);
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0xf97316, 9.5);
           SoundStudio.playHeavyMetalCrash(1.45, false);
@@ -1516,8 +1526,9 @@
       const evadeYawSlip = Math.max(-0.34, Math.min(0.34, (b.evadeLatVel || 0) * 0.024 * b.dir));
       const evadeBodyRoll = Math.max(-0.22, Math.min(0.22, -(b.evadeLatVel || 0) * 0.015 * b.dir));
       if (b.uturnTimer > 0) {
-        const uProg = 1.0 - (b.uturnTimer / 0.62);
-        b.yaw = b.uturnStartYaw + uProg * Math.PI;
+        // a handbrake turn winds up and catches itself; it does not turn like a clock hand
+        const uProg = Math.max(0, Math.min(1, 1.0 - (b.uturnTimer / 0.62)));
+        b.yaw = b.uturnStartYaw + uProg * uProg * (3 - 2 * uProg) * Math.PI; b._yawV = 0;
       } else {
         // Heading follows the actual path (road direction plus sideways slip), turning at a
         // limited yaw rate so junction turns sweep round instead of snapping.
@@ -1527,8 +1538,14 @@
         let dy = want - b._physYaw;
         while (dy > Math.PI) dy -= Math.PI * 2;
         while (dy < -Math.PI) dy += Math.PI * 2;
-        const maxRate = (2.2 + Math.abs(b.curSpd || 0) * 0.05) * dt;
-        b._physYaw += Math.max(-maxRate, Math.min(maxRate, dy));
+        // The body has weight: its turning speed builds up and dies away (a damped spring with a limited
+        // rate and a limited push), instead of starting and stopping at once.
+        const maxRate = 2.2 + Math.abs(b.curSpd || 0) * 0.05, steps = Math.max(1, Math.ceil(dt * 90)), hd = dt / steps;
+        for (let i = 0; i < steps; i++) {
+          const push = Math.max(-22, Math.min(22, dy * 46 - (b._yawV || 0) * 11.5));
+          b._yawV = Math.max(-maxRate, Math.min(maxRate, (b._yawV || 0) + push * hd));
+          b._physYaw += b._yawV * hd; dy -= b._yawV * hd;
+        }
         b.yaw = b._physYaw + evadeYawSlip * 0.4;
       }
       if (b.uturnTimer > 0) b._physYaw = b.yaw;
@@ -1536,11 +1553,13 @@
       // Animate Moving Wheels, 6-Leg / 4-Leg Hydraulic Walking Limbs, Spinning Rotors & Flapping Wings!
       b.walkPhase = (b.walkPhase || 0) + (3.2 + b.curSpd * 0.36) * dt;
       const walkerBob = (ud.legs && ud.legs.length > 0) ? Math.abs(Math.sin(b.walkPhase)) * 0.24 : 0;
-      const damageWobble = (1.0 - hpPct) * Math.sin(nowSec * 15.0) * 0.085;
+      // A battered machine shakes unevenly, more the faster it goes (it used to buzz at one fixed rate).
+      const damageWobble = (1.0 - hpPct) * (0.35 + 0.65 * Math.min(1, b.curSpd / 22)) * (Math.sin(nowSec * 11.3) * 0.5 + Math.sin(nowSec * 17.9 + 1.3) * 0.3 + Math.sin(nowSec * 5.1 + 0.4) * 0.45) * 0.06;
+      b._rootRoll = (b._rootRoll || 0) + ((b.uturnTimer > 0 ? 0.16 : evadeBodyRoll) - (b._rootRoll || 0)) * followK(9, dt);
 
       b.mesh.position.set(b.x, b.y + walkerBob, b.z);
       b.mesh.rotation.y = b.yaw;
-      b.mesh.rotation.z = (b.uturnTimer > 0 ? 0.16 : evadeBodyRoll) + Math.sin(b.spinEffect * 10) * b.spinEffect * 0.14 + damageWobble;
+      b.mesh.rotation.z = b._rootRoll + Math.sin(b.spinEffect * 10) * b.spinEffect * 0.14 + damageWobble;
       b.mesh.rotation.x = 0;
 
       if (ud.wheels) {

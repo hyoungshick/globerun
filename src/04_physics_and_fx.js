@@ -327,6 +327,99 @@
       }
     };
 
+    // BodySkin: what makes a sculpted body more than one rigid block. Its shader does three things:
+    //  - flex: the body leans and bends a little against the motion (the higher or further out, the more), so
+    //    a heavy monster sways into a turn and its tail follows (BossLife drives it with springs);
+    //  - ripple: a hit sends a short wave through the skin from the point of contact;
+    //  - wear: where the body was hit (the aWear attribute, painted by CrumpleEngine) the paint is torn
+    //    to bare, scratched metal, and a fresh hit glows for a moment.
+    // aWear is 1 on a fitted body and 1 + wear where it is damaged. A piece that only borrows the material has
+    // no such attribute (0), so nothing here moves it.
+    const BodySkin = {
+      // body: the group whose axes the flex is measured in (z forward, y up); animal: no torn metal
+      fit(body, meshes, animal) {
+        if (!body || !meshes || !meshes.length) return null;
+        const K = { flex: new THREE.Vector4(), hit: new THREE.Vector4(), dir: new THREE.Vector4(), heat: 0, amp: 0, t: 0, us: [], animal: !!animal };
+        body.updateMatrixWorld(true);
+        const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), box = new THREE.Box3();
+        const rel = meshes.map((m) => { const r = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld); m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(r)); return r; });
+        K.box = box; K.H = Math.max(0.1, box.max.y - box.min.y); K.L = Math.max(0.1, box.max.z - box.min.z) / 2;
+        K.zc = (box.max.z + box.min.z) / 2; K.y0 = box.min.y;
+        meshes.forEach((m, i) => {
+          const U = { uToBody: { value: rel[i] }, uFromBody: { value: new THREE.Matrix4().copy(rel[i]).invert() }, uFlex: { value: K.flex }, uHit: { value: K.hit },
+            uDir: { value: K.dir }, uBox: { value: new THREE.Vector4(K.y0, K.H, K.zc, K.L) }, uHeat: { value: 0 }, uGrime: { value: 0 } };
+          K.us.push(U);
+          m.geometry.setAttribute('aWear', new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count).fill(1), 1));
+          m.material.onBeforeCompile = (sh) => this._patch(sh, U, true, !animal);
+          m.material.customProgramCacheKey = () => 'bodySkin' + (animal ? 'A' : 'M'); m.material.needsUpdate = true;
+          const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+          dm.onBeforeCompile = (sh) => this._patch(sh, U, false, false); dm.customProgramCacheKey = () => 'bodySkinDepth';
+          m.customDepthMaterial = dm;
+        });
+        body.userData.skin = K;
+        return K;
+      },
+      _patch(sh, U, colour, metal) {
+        Object.assign(sh.uniforms, U);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+          attribute float aWear; varying float vWear; varying vec3 vBodyP; varying float vHitD;
+          uniform mat4 uToBody, uFromBody; uniform vec4 uFlex, uHit, uDir, uBox;
+          vec3 bodyFlex(vec3 q) {
+            float h = clamp((q.y - uBox.x) / uBox.y, 0.0, 1.2), z = clamp((q.z - uBox.z) / uBox.w, -1.2, 1.2);
+            vec3 o = vec3(uFlex.x * h * h * uBox.y + uFlex.z * z * z * uBox.w, 0.0, uFlex.y * h * h * uBox.y);
+            float d = distance(q, uHit.xyz);
+            o += uDir.xyz * uHit.w * sin(d * 7.0 / uBox.y - uDir.w) * exp(-d * 1.9 / uBox.y);
+            return o;
+          }`)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+          { vec3 bq = (uToBody * vec4(position, 1.0)).xyz; vWear = max(0.0, aWear - 1.0); vBodyP = bq; vHitD = distance(bq, uHit.xyz) / uBox.y;
+            if (aWear > 0.5) transformed += (uFromBody * vec4(bodyFlex(bq), 0.0)).xyz; }`);
+        if (!colour) return;
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+          varying float vWear; varying vec3 vBodyP; varying float vHitD; uniform float uHeat, uGrime; float gWorn = 0.0;
+          float skH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+          float skN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(mix(skH(i), skH(i + vec3(1,0,0)), f.x), mix(skH(i + vec3(0,1,0)), skH(i + vec3(1,1,0)), f.x), f.y),
+                       mix(mix(skH(i + vec3(0,0,1)), skH(i + vec3(1,0,1)), f.x), mix(skH(i + vec3(0,1,1)), skH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+          .replace('#include <map_fragment>', '#include <map_fragment>\n' + (metal ? `
+          if (vWear > 0.01 || uGrime > 0.01) {
+            float n = skN(vBodyP * 5.0) * 0.6 + skN(vBodyP * 14.0) * 0.4;
+            float streak = skN(vec3(vBodyP.x * 34.0, vBodyP.y * 34.0, vBodyP.z * 9.0)) * 0.7 + skN(vBodyP * 60.0) * 0.3;
+            float m = vWear + (n - 0.5) * 1.05;
+            float w = max(smoothstep(0.40, 0.56, m) * smoothstep(0.04, 0.2, vWear), smoothstep(0.75 - 0.13 * uGrime, 0.79 - 0.12 * uGrime, n) * step(0.01, uGrime) * 0.7);
+            float rim = smoothstep(0.16, 0.4, m) * smoothstep(0.02, 0.15, vWear);
+            vec3 bare = mix(vec3(0.13, 0.125, 0.12), vec3(0.44, 0.43, 0.42), smoothstep(0.48, 0.78, streak));
+            diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.5 * rim), bare, w * 0.88); gWorn = w;
+          }` : ''))
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.42, gWorn);')
+          .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.55, gWorn);')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (metal ? ' totalEmissiveRadiance += vec3(1.7, 0.5, 0.1) * uHeat * smoothstep(0.2, 0.7, vWear) * exp(-vHitD * 9.0);' : ''));
+      },
+      // How far the flex moves a point given in the body's axes (for parts laid over the skin, like the face).
+      offset(K, y, z, out) {
+        const h = Math.max(0, Math.min(1.2, (y - K.y0) / K.H)), t = Math.max(-1.2, Math.min(1.2, (z - K.zc) / K.L));
+        return out.set(K.flex.x * h * h * K.H + K.flex.z * t * t * K.L, 0, K.flex.y * h * h * K.H);
+      },
+      // A hit at a world point, pushing along (ux, uz): the wave starts there. amp is a share of the body height.
+      strike(body, x, y, z, ux, uz, amp, heat) {
+        const K = body && body.userData.skin;
+        if (!K) return;
+        body.updateMatrixWorld(true);
+        const v = this._v || (this._v = new THREE.Vector3()), inv = (this._m || (this._m = new THREE.Matrix4())).copy(body.matrixWorld).invert();
+        v.set(x, y, z).applyMatrix4(inv); K.hit.set(v.x, v.y, v.z, 0);
+        v.set(ux, 0, uz).transformDirection(inv); K.dir.set(v.x, v.y, v.z, 0);
+        K.amp = Math.min(0.06, amp) * K.H; K.t = 0; K.heat = Math.max(K.heat, heat || 0);
+      },
+      update(body, dt) {
+        const K = body && body.userData.skin;
+        if (!K) return;
+        if (K.amp > 0) { K.t += dt; K.hit.w = K.amp * Math.exp(-K.t * 6.5); K.dir.w = K.t * 34; if (K.t > 0.9) { K.amp = 0; K.hit.w = 0; } }
+        if (K.heat > 0) { K.heat = Math.max(0, K.heat - dt * 1.5); K.us.forEach((U) => { U.uHeat.value = K.heat * K.heat; }); }
+      },
+      grime(body, k) { const K = body && body.userData.skin; if (K) K.us.forEach((U) => { U.uGrime.value = k; }); },
+      still(body) { const K = body && body.userData.skin; if (K) { K.flex.set(0, 0, 0, 0); K.hit.w = 0; K.amp = K.heat = 0; K.us.forEach((U) => { U.uHeat.value = U.uGrime.value = 0; }); } }
+    };
+
     const CrumpleEngine = {
       _tmpVec: new THREE.Vector3(),
 
@@ -423,7 +516,64 @@
         });
       },
 
-      deformVehicle(targetGroup, hitWorldX, hitWorldZ, severity, damageRatio) {
+      // A dent in a sculpted body, where it was hit and the way it was hit: the panel nearest the contact is
+      // pushed in along `dir` (world x, z; toward the middle of the body when not given), creased, with a
+      // lip raised round it, its paint torn, and the panels and pillars around it buckle with it. Sizes are shares of the body length, so a dent looks right on
+      // a small car and on a monster. Dents add up, to at most MAX of the body length.
+      MAX: 0.12,
+      _dent(mesh, group, wx, wz, sev, dir) {
+        const g = mesh.geometry, P = g.attributes.position.array, op = g.userData.origPos, n = g.attributes.position.count;
+        if (!P || !op) return 0;
+        if (!g.userData.origNrm && g.attributes.normal) g.userData.origNrm = new Float32Array(g.attributes.normal.array);
+        if (!g.boundingBox) g.computeBoundingBox();
+        const e = mesh.matrixWorld.elements, S = Math.hypot(e[0], e[1], e[2]) || 1, bb = g.boundingBox;
+        const span = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
+        const h = this._tmpVec.set(wx, e[13] + (bb.min.y + (bb.max.y - bb.min.y) * 0.34) * S, wz); mesh.worldToLocal(h);
+        const inv = (this._inv || (this._inv = new THREE.Matrix4())).copy(mesh.matrixWorld).invert(), D = this._dir || (this._dir = new THREE.Vector3());
+        if (dir) D.set(dir.x, 0, dir.z); else D.set(e[12] - wx, 0, e[14] - wz);
+        if (D.lengthSq() < 1e-6) D.set(0, 0, 1);
+        D.transformDirection(inv);
+        // the contact is where the panel is: the vertex nearest the reported point
+        let bi = 0, bd = Infinity;
+        for (let i = 0, j = 0; i < n; i++, j += 3) { const x = P[j] - h.x, y = P[j + 1] - h.y, z = P[j + 2] - h.z, q = x * x + y * y + z * z; if (q < bd) { bd = q; bi = j; } }
+        const hx = P[bi], hy = P[bi + 1], hz = P[bi + 2];
+        const R = span * (0.115 + 0.034 * sev), depth = span * (0.027 + 0.031 * sev), lim = span * this.MAX, wear = g.attributes.aWear, W = wear && wear.array;
+        const RR = (R * 2.3) * (R * 2.3), f1 = 40 / span, f2 = 23 / span, ph = Math.random() * 6.28;
+        const moved = this._moved || (this._moved = []); moved.length = 0;
+        for (let i = 0, j = 0; i < n; i++, j += 3) {
+          const dx = P[j] - hx, dy = P[j + 1] - hy, dz = P[j + 2] - hz, q = dx * dx + dy * dy + dz * dz;
+          if (q > RR) continue;
+          const r = Math.sqrt(q) / R, a = r < 1 ? (1 - r * r) * (1 - r * r) : 0;
+          const lip = r > 0.72 && r < 1.4 ? Math.sin((r - 0.72) / 0.68 * Math.PI) * 0.16 : 0, wide = (1 - q / RR) * (1 - q / RR);
+          const fold = 1 - 2 * Math.abs(Math.sin(P[j] * f1 + P[j + 1] * f2 + ph) * Math.cos(P[j + 2] * f1 * 0.8 - P[j + 1] * f2 * 0.6 + ph));
+          const push = depth * (a * (0.86 + fold * 0.42) - lip + wide * (0.14 + fold * 0.1));
+          let x = P[j] + D.x * push, y = P[j + 1] - depth * (a * 0.12 + wide * (0.05 + fold * 0.09)), z = P[j + 2] + D.z * push;
+          const ox = x - op[j], oy = y - op[j + 1], oz = z - op[j + 2], l = Math.sqrt(ox * ox + oy * oy + oz * oz);
+          if (l > lim) { const k = lim / l; x = op[j] + ox * k; y = op[j + 1] + oy * k; z = op[j + 2] + oz * k; }
+          P[j] = x; P[j + 1] = y; P[j + 2] = z; moved.push(i);
+          // the paint tears only where the panel folded hardest, a smaller patch than the dent
+          if (W && r < 0.8) { const c = 1 - r / 0.8; W[i] = Math.min(1.85, W[i] + c * c * (0.38 + 0.24 * sev)); }
+        }
+        if (moved.length) { this._reshade(g, moved); if (wear) wear.needsUpdate = true; }
+        return moved.length;
+      },
+      // Hammers dents back out: k = 1 is as new. Torn paint heals with them.
+      repair(group, k) {
+        const ud = group && group.userData;
+        if (!ud || !ud.crumpleCount) return;
+        (ud.deformMeshes || []).forEach((m) => {
+          const g = m && m.geometry, op = g && g.userData.origPos, A = g && g.attributes;
+          if (!op || !A.aWear) return;
+          const P = A.position.array, N = A.normal && A.normal.array, on = g.userData.origNrm, W = A.aWear.array;
+          for (let i = 0; i < P.length; i++) { P[i] += (op[i] - P[i]) * k; if (on) N[i] += (on[i] - N[i]) * k; }
+          for (let i = 0; i < W.length; i++) W[i] += (1 - W[i]) * k;
+          [A.position, A.normal].forEach((a) => { if (a) { a.updateRange.offset = 0; a.updateRange.count = -1; a.needsUpdate = true; } }); A.aWear.needsUpdate = true;
+          if (k >= 1 && m.material && m.userData_origRough !== undefined) m.material.roughness = m.userData_origRough;
+        });
+        if (k >= 1) { ud.crumpleCount = 0; BodySkin.still(group); }
+      },
+
+      deformVehicle(targetGroup, hitWorldX, hitWorldZ, severity, damageRatio, dir) {
         if (!targetGroup || !targetGroup.userData) return 0;
         const ud = targetGroup.userData;
         const sev = Math.min(2.4, Math.max(0.35, severity || 0.9));
@@ -436,6 +586,7 @@
         if (Array.isArray(ud.deformMeshes)) {
           ud.deformMeshes.forEach((mesh) => {
             if (!mesh || !mesh.geometry || !mesh.geometry.attributes || !mesh.geometry.attributes.position) return;
+            if (mesh.userData.deformUnit && mesh.geometry.attributes.aWear) { deformedVertices += this._dent(mesh, targetGroup, hitWorldX, hitWorldZ, sev, dir); return; }
             const pos = mesh.geometry.attributes.position;
             const localHit = this._tmpVec.set(hitWorldX, targetGroup.position.y + 0.9, hitWorldZ);
             mesh.worldToLocal(localHit);
@@ -663,7 +814,7 @@
         this.slowMoTimer = 0;
         this.bossHitCooldown = 0;
         this.camSwingX = 0;
-        if (mountMeshes.car) resetDeformableGroup(mountMeshes.car);
+        RideDamage.mend(1);
         ReplayDirector.reset();
       },
 
@@ -780,6 +931,7 @@
             this.collisionCooldown = 1.65;
             SoundStudio.playCurbSuspensionThump(0.65);
             FXPool.spawnBurst(app.px - nx * pRad, 0.9, app.pz - nz * pRad, 0xfde047, 8);
+            if (Math.abs(vn) <= 25.0) RideDamage.take(app.px - nx * pRad, app.pz - nz * pRad, nx, nz, 0.3 + Math.abs(vn) / 45);
             if (Math.abs(vn) > 25.0) {
               this.addImpactFeedback(app.px - nx * pRad, 1.0, app.pz - nz * pRad, 0.45, '#fde047', 'prop', nx, 0.3);
               this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
@@ -988,8 +1140,10 @@
 
         const lostRatio = 1.0 - (app.hearts / Math.max(1, app.maxHearts));
         const activeM = mountMeshes[app.mountId];
-        if (app.mountId === 'car' && mountMeshes.car) {
-          CrumpleEngine.deformVehicle(mountMeshes.car, hitX || app.px, hitZ || app.pz, 0.65 + loss * 0.45, lostRatio);
+        {
+          const hx = hitX === undefined ? app.px : hitX, hz = hitZ === undefined ? app.pz : hitZ, dx = app.px - hx, dz = app.pz - hz, dl = Math.hypot(dx, dz);
+          if (dl > 0.05) RideDamage.take(hx, hz, dx / dl, dz / dl, 0.65 + loss * 0.9);
+          else RideDamage.take(app.px + Math.sin(app.heading), app.pz + Math.cos(app.heading), -Math.sin(app.heading), -Math.cos(app.heading), 0.65 + loss * 0.9);   // no side given: the nose takes it
         }
         const mHex = (activeM && activeM.userData && activeM.userData.primaryHex) || 0xf43f5e;
         FXPool.spawnMetalDebris(hitX || app.px, 1.0, hitZ || app.pz, mHex, 0xf8fafc, 6);
@@ -1029,7 +1183,7 @@
         FXPool.spawnShockwave(worldX, Math.max(0.15, worldY * 0.4), worldZ, hexNum, 2.5 + mag * 3.0);
         FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x0f172a);
         FXPool.addImpactBurst2D(worldX, worldY, worldZ, typeof flashColor === 'string' ? flashColor : '#fde047', mag);
-        try { if (navigator.vibrate && mag > 0.35) navigator.vibrate(Math.round(28 + mag * 36)); } catch (e) {}
+        if (mag > 0.35) FeelFX.vibrate(Math.round(28 + mag * 36));
         FeelFX.impact(worldX, worldY, worldZ, mag, flashColor);
         SoundStudio.playCollisionImpact(mag, sfxKind || 'vehicle');
       },
@@ -1405,7 +1559,9 @@
           const bossAirborne = BossLife.isAirborne(b) && app.py < 1.2;
           if (dist < bossHitR && Math.abs(app.py) < 5.2 && !bossAirborne) {
             const ux = dx / Math.max(0.1, dist), uz = dz / Math.max(0.1, dist);
-            const hitWorldX = b.x + ux * 1.6, hitWorldZ = b.z + uz * 1.6;
+            // the point of contact, on the skin of the monster (a sculpt is far wider than its middle)
+            const skinR = Math.max(1.6, (b.life && b.life.foot ? b.hitR || 1.6 : 1.6) - 0.5);
+            const hitWorldX = b.x + ux * skinR, hitWorldZ = b.z + uz * skinR;
 
             const pVelX = this.vx || (Math.sin(app.heading) * app.speed);
             const pVelZ = this.vz || (Math.cos(app.heading) * app.speed);
@@ -1538,7 +1694,8 @@
 
               const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
-              CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio);
+              CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio, { x: -ux, z: -uz });
+              RideDamage.take(hitWorldX, hitWorldZ, ux, uz, isSuperDashHit ? 0.8 : Math.min(2, 0.9 + relImpactMps / 34), true);
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
               // The word over the monster uses the same count as the combo counter on screen (rams, not grind ticks).
               if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 3 ? 'big' : 'combo', finalDmg);
@@ -1551,7 +1708,7 @@
                 SoundStudio.playHeavyMetalCrash(1.7, true);
                 FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
               }
-              FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32);
+              FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32, { x: ux, z: uz });
               FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 24 : 12);
               FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 12 : 7.0);
               if (isSuperDashHit) {
@@ -1610,10 +1767,12 @@
               b.hp = Math.max(6, b.hp - chipDmg);
               if (lastRam) FinalDuel._lastRam = false;
               const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
-              CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, 0.55, bossDmgRatio);
+              CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, 0.55, bossDmgRatio, { x: -ux, z: -uz });
+              RideDamage.take(hitWorldX, hitWorldZ, ux, uz, 0.6, true);
+              ImpactFeel.bump(b, hitWorldX, hitWorldZ, ux, uz, 0.5);
               ComicHit.show(hitWorldX, 2.8, hitWorldZ, 'hit', { text: null, dmg: chipDmg });
               FeelFX.impact(hitWorldX, 1.2, hitWorldZ, 0.5, '#fde68a');
-              FXPool.spawnMetalDebris(hitWorldX, 1.1, hitWorldZ, b.spec.primaryHex, 0xf8fafc, 8);
+              FXPool.spawnMetalDebris(hitWorldX, 1.1, hitWorldZ, b.spec.primaryHex, 0xf8fafc, 8, { x: ux, z: uz });
 
               app.px = b.x + ux * (bossHitR + 0.65);
               app.pz = b.z + uz * (bossHitR + 0.65);
@@ -1742,7 +1901,7 @@
             const cx = (px + ac.mesh.position.x) * 0.5, cz = (pz + ac.mesh.position.z) * 0.5;
 
             CrumpleEngine.deformVehicle(ac.mesh, cx, cz, 1.05, 0.75);
-            FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 9);
+            FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 9, { x: -nx * 0.5, z: -nz * 0.5 });
 
             if (app.hyperWarpTimer > 0 || app.superDashTimer > 0 || MountSkills.bulldozing() || (isDashingAny && mount.massFactor >= 1.3)) {
               const blastMult = app.hyperWarpTimer > 0 ? 1.55 : 1.0;
@@ -1792,7 +1951,7 @@
                 this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
                 if (this.halted()) return;
               }
-              else FXPool.addFloatingText(app.lang === 'en' ? '💢 BUMP!' : '💢 쿵!', '#fde68a');
+              else { RideDamage.take(cx, cz, -nx, -nz, 0.4); FXPool.addFloatingText(app.lang === 'en' ? '💢 BUMP!' : '💢 쿵!', '#fde68a'); }
             }
           } else if (dSq < (hitR + 2.8) * (hitR + 2.8) && ac.nearMissCooldown <= 0 && Math.abs(app.speed) > 14) {
             ac.nearMissCooldown = 2.85;
@@ -1942,6 +2101,7 @@
                   FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
                 } else {
                   app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
+                  RideDamage.mend(0.5);   // and the worst dents are hammered out
                   app.damageSlowTimer = 0;
                   if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
                   syncMascotExpressionAndHeartDamage(true, performance.now() * 0.001);
@@ -2164,8 +2324,10 @@
         const sp = this._pool(new THREE.SphereGeometry(0.24, 9, 7), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 140, 0xfacc15, 0, 0.95);
         for (let i = 0; i < 140; i++) this.sparks.push({ mesh: sp[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5, gravity: 18 });
 
-        const db = this._pool(new THREE.BoxGeometry(0.46, 0.08, 0.32), new THREE.MeshStandardMaterial({ metalness: 0.65, roughness: 0.25 }), 42, 0xfacc15);
-        for (let i = 0; i < 42; i++) this.debris.push({ mesh: db[i], vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0, maxLife: 1.2 });
+        // Torn body panels (thin, bent, ragged) and broken lumps.
+        const scrap = (seed) => new THREE.MeshStandardMaterial({ metalness: 0.5, roughness: 0.38, flatShading: true, side: seed ? THREE.FrontSide : THREE.DoubleSide });
+        const db = this._pool(this._shardGeo(), scrap(0), 60, 0xfacc15), dl = this._pool(this._lumpGeo(), scrap(1), 30, 0x64748b);
+        for (let i = 0; i < 90; i++) this.debris.push({ mesh: i % 3 === 2 ? dl[(i / 3) | 0] : db[i - ((i / 3) | 0)], lump: i % 3 === 2, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0, maxLife: 1.2, rest: false });
 
         const sk = this._pool(new THREE.SphereGeometry(0.52, 12, 9), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 48, 0x64748b, 0, 1);
         for (let i = 0; i < 48; i++) this.smokePuffs.push({ mesh: sk[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
@@ -2203,6 +2365,23 @@
         const sm = this._pool(new THREE.PlaneGeometry(0.34, 1.65).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 96, 0x111827, -5);
         for (let i = 0; i < 96; i++) this.skidMarks.push({ mesh: sm[i], life: 0 });
       },
+
+      // A ragged piece of sheet metal, bent along a line.
+      _shardGeo() {
+        const rim = [[-0.27, -0.12], [-0.05, -0.2], [0.24, -0.1], [0.17, 0.03], [0.29, 0.15], [-0.02, 0.19], [-0.12, 0.08], [-0.25, 0.14]], pos = [];
+        const y = (x, z) => Math.abs(x + z * 0.4) * 0.34;
+        rim.forEach(([x, z], i) => { const [u, w] = rim[(i + 1) % rim.length]; pos.push(0, 0, 0, u, y(u, w), w, x, y(x, z), z); });
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+        return g;
+      },
+      _lumpGeo() {
+        const g = new THREE.DodecahedronGeometry(0.15, 0), p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) { const k = 0.75 + 0.5 * Math.abs(Math.sin(p.getX(i) * 37 + p.getY(i) * 53 + p.getZ(i) * 71)); p.setXYZ(i, p.getX(i) * k * 1.25, p.getY(i) * k * 0.8, p.getZ(i) * k); }
+        g.computeVertexNormals();
+        return g;
+      },
+      // At a new stage nothing of the last fight lies on the road.
+      sweepDebris() { this.debris.forEach((d) => { d.life = 0; d.mesh.visible = false; }); },
 
       // A pool of n particles drawn as one InstancedMesh. Each particle is a stand-in object with
       // the fields the pool code uses (position, rotation, scale, visible, material.color and
@@ -2259,27 +2438,38 @@
         });
       },
 
-      spawnMetalDebris(x, y, z, primaryHex, accentHex, count) {
+      // Pieces knocked off at (x, y, z). dir (x, z): the way they are thrown (off the panel that was hit); without
+      // it they fly to all sides. They tumble, bounce, clatter, slide to rest and lie on the road for a
+      // while before they are gone. A piece at rest makes way when a new hit needs it.
+      spawnMetalDebris(x, y, z, primaryHex, accentHex, count, dir) {
         let n = 0;
-        for (let i = 0; i < this.debris.length && n < count; i++) {
-          const d = this.debris[i];
-          if (d.life > 0) continue;
-          const ang = Math.random() * Math.PI * 2;
-          const spd = 6.5 + Math.random() * 16.5;
-          d.mesh.position.set(x + (Math.random() - 0.5) * 0.8, y + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.8);
-          d.mesh.material.color.setHex(n % 3 === 0 ? (accentHex || 0xf8fafc) : (primaryHex || 0xfacc15));
-          d.mesh.scale.set(0.6 + Math.random() * 1.1, 0.7 + Math.random() * 0.7, 0.6 + Math.random() * 1.2);
-          d.mesh.visible = true;
-          d.vx = Math.cos(ang) * spd;
-          d.vy = 5.5 + Math.random() * 10.5;
-          d.vz = Math.sin(ang) * spd;
-          d.rx = (Math.random() - 0.5) * 22;
-          d.ry = (Math.random() - 0.5) * 22;
-          d.rz = (Math.random() - 0.5) * 22;
-          d.maxLife = 0.95 + Math.random() * 0.45;
-          d.life = d.maxLife;
+        const throwOne = (d) => {
+          const base = dir ? Math.atan2(dir.x, dir.z) : 0, ang = dir ? base + (Math.random() + Math.random() - 1) * 1.5 : Math.random() * Math.PI * 2;
+          const spd = (4.5 + Math.random() * Math.random() * 20) * (d.lump ? 0.8 : 1);
+          d.mesh.position.set(x + (Math.random() - 0.5) * 0.9, y + (Math.random() - 0.3) * 0.9, z + (Math.random() - 0.5) * 0.9);
+          d.mesh.material.color.setHex(n % 5 === 4 ? 0x3f4650 : (n % 3 === 0 ? (accentHex || 0xf8fafc) : (primaryHex || 0xfacc15)));
+          const k = 0.55 + Math.random() * Math.random() * 1.7;
+          d.size = [k * (0.8 + Math.random() * 0.7), k, k * (0.8 + Math.random() * 0.7)];
+          d.mesh.scale.set(d.size[0], d.size[1], d.size[2]);
+          d.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+          d.mesh.visible = true; d.rest = false; d.hits = 0;
+          d.vx = Math.sin(ang) * spd; d.vz = Math.cos(ang) * spd;
+          d.vy = 3.5 + Math.random() * 9.5;
+          d.rx = (Math.random() - 0.5) * 26; d.ry = (Math.random() - 0.5) * 20; d.rz = (Math.random() - 0.5) * 26;
+          d.life = d.maxLife = 2.1 + Math.random() * 1.5;
           n++;
-        }
+        };
+        for (const d of this.debris) { if (n >= count) return; if (d.life <= 0) throwOne(d); }
+        for (const d of this.debris) { if (n >= count) return; if (d.rest) throwOne(d); }
+      },
+
+      // Scrap landing on the road: a few quiet clinks a hit, each from its own side.
+      _clatter(d, v) {
+        const t = SfxBank.ctx ? SfxBank.ctx.currentTime : 0;
+        if (this._clinkT !== undefined && t - this._clinkT < 0.055 && t >= this._clinkT) return;
+        this._clinkT = t;
+        const p = d.mesh.position;
+        SfxBank.play(d.lump ? SfxBank.pick('plate_heavy', 3) : SfxBank.pick('metal_med', 3), { gain: Math.min(0.2, 0.05 + v * 0.011), rate: (d.lump ? 1.25 : 1.75) + Math.random() * 0.6, highpass: 700, at: { x: p.x, z: p.z } });
       },
 
       spawnDamageSmoke(x, y, z, hexColor, light) {
@@ -2460,6 +2650,8 @@
           if (d.life <= 0) continue;
           d.life -= dt;
           if (d.life <= 0) { d.mesh.visible = false; continue; }
+          if (d.life < 0.35 && d.size) { const k = d.life / 0.35; d.mesh.scale.set(d.size[0] * k, d.size[1] * k, d.size[2] * k); }
+          if (d.rest) continue;
           d.vy -= 26.0 * dt;
           d.mesh.position.x += d.vx * dt;
           d.mesh.position.y += d.vy * dt;
@@ -2467,10 +2659,16 @@
           d.mesh.rotation.x += d.rx * dt;
           d.mesh.rotation.y += d.ry * dt;
           d.mesh.rotation.z += d.rz * dt;
-          if (d.mesh.position.y <= 0.12 && d.vy < 0) {
-            d.mesh.position.y = 0.12;
-            d.vy = -d.vy * 0.45;
-            d.vx *= 0.72; d.vz *= 0.72;
+          const floor = d.lump ? 0.12 : 0.05;
+          if (d.mesh.position.y <= floor && d.vy < 0) {
+            d.mesh.position.y = floor;
+            if (d.vy < -4 && d.hits < 2) this._clatter(d, -d.vy);
+            d.hits = (d.hits || 0) + 1;
+            d.vy = -d.vy * (0.24 + Math.random() * 0.2);
+            d.vx *= 0.62; d.vz *= 0.62;
+            // a bounce throws the spin another way
+            d.rx = -d.rx * 0.5 + (Math.random() - 0.5) * 8; d.rz = -d.rz * 0.5 + (Math.random() - 0.5) * 8; d.ry *= 0.7;
+            if (d.vy < 1.3) { d.rest = true; d.mesh.rotation.x = Math.round(d.mesh.rotation.x / Math.PI) * Math.PI + (Math.random() - 0.5) * 0.3; d.mesh.rotation.z = (Math.random() - 0.5) * 0.3; }
           }
         }
 
