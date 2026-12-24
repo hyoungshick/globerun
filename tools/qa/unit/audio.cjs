@@ -844,3 +844,23 @@ test('the variants of a sound effect are trimmed to one loudness', () => {
     SfxBank.play('crunch_4', { gain: 0.5, rateVar: 0 }); const a = last.gain.value; SfxBank.play('crunch_1', { gain: 0.5, rateVar: 0 }); return [a, last.gain.value]; })()`);
   assert.ok(Math.abs(g[0] - 0.5 * Math.pow(10, 2.8 / 20)) < 1e-9 && Math.abs(g[1] - 0.5 * Math.pow(10, -1.9 / 20)) < 1e-9, String(g));
 });
+
+// Owner, 2026-12-25: a crackle of folding metal laid over every hit was unpleasant to listen to. The look of a hit
+// (dent, shudder, scrap) is silent; its sound is the crash the code that hit plays, as before.
+test('the look of a hit adds no sound of its own: a hit is heard as the one deep crash', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const heard = [], play = SfxBank.play; SfxBank.play = (n) => { heard.push(n); return null; };
+    SoundStudio.ready = true; SoundStudio.muted = false; SoundStudio.sfxOn = true;
+    const mesh = new THREE.Group(); mesh.userData = {}; const b = { mesh, spec: {} };
+    ImpactFeel.bump(b, 5, 7, 1, 0, 2); const shook = !!ImpactFeel.shake;
+    FXPool.debris.length = 0;
+    for (let i = 0; i < 30; i++) { const o = new THREE.Object3D(); o.material = { color: new THREE.Color() }; o.visible = false; FXPool.debris.push({ mesh: o, lump: i % 3 === 2, life: 0, rest: false }); }
+    FXPool.spawnMetalDebris(0, 1.5, 0, 0xff0000, 0xffffff, 30, { x: 1, z: 0 });
+    for (let i = 0; i < 90; i++) FXPool.update(1 / 60, 0);
+    const landed = FXPool.debris.filter((q) => q.rest).length; SfxBank.play = play;
+    return JSON.stringify({ heard, shook, landed }); })()`));
+  assert.ok(r.shook && r.landed > 5, 'the hit is still seen'); assert.deepEqual(r.heard, []);
+  const src = fs.readFileSync(path.join(root, 'src/02_wasm_and_audio.js'), 'utf8'), at = src.indexOf('      playHeavyMetalCrash('), crash = src.slice(at, src.indexOf('\n      },', at));
+  for (const s of ['metal_heavy', 'plate_heavy', 'crunch', 'glass_heavy']) assert.ok(crash.includes(`SfxBank.pick('${s}'`), 'the crash keeps its ' + s);
+  assert.match(crash, /sub\.frequency\.setValueAtTime\(72, t\)/, 'and its deep boom');
+});

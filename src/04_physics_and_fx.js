@@ -2463,15 +2463,6 @@
         for (const d of this.debris) { if (n >= count) return; if (d.rest) throwOne(d); }
       },
 
-      // Scrap landing on the road: a few quiet clinks a hit, each from its own side.
-      _clatter(d, v) {
-        const t = SfxBank.ctx ? SfxBank.ctx.currentTime : 0;
-        if (this._clinkT !== undefined && t - this._clinkT < 0.055 && t >= this._clinkT) return;
-        this._clinkT = t;
-        const p = d.mesh.position;
-        SfxBank.play(d.lump ? SfxBank.pick('plate_heavy', 3) : SfxBank.pick('metal_med', 3), { gain: Math.min(0.2, 0.05 + v * 0.011), rate: (d.lump ? 1.25 : 1.75) + Math.random() * 0.6, highpass: 700, at: { x: p.x, z: p.z } });
-      },
-
       spawnDamageSmoke(x, y, z, hexColor, light) {
         for (let i = 0; i < this.smokePuffs.length; i++) {
           const sm = this.smokePuffs[i];
@@ -2662,7 +2653,6 @@
           const floor = d.lump ? 0.12 : 0.05;
           if (d.mesh.position.y <= floor && d.vy < 0) {
             d.mesh.position.y = floor;
-            if (d.vy < -4 && d.hits < 2) this._clatter(d, -d.vy);
             d.hits = (d.hits || 0) + 1;
             d.vy = -d.vy * (0.24 + Math.random() * 0.2);
             d.vx *= 0.62; d.vz *= 0.62;
