@@ -5770,7 +5770,19 @@
 
       makeCommercialBuilding(w, d, h, seed) {
         if (KayKitAssetVault.buildingTemplates.length > 0 && seed % 3 === 0) {
-          return KayKitAssetVault.buildingTemplates[seed % KayKitAssetVault.buildingTemplates.length].clone();
+          const model = KayKitAssetVault.buildingTemplates[seed % KayKitAssetVault.buildingTemplates.length].clone();
+          // A template has its own footprint; fit it to the reserved lot without mutating the vault.
+          const bounds = new THREE.Box3().setFromObject(model);
+          const size = bounds.getSize(new THREE.Vector3());
+          if (!bounds.isEmpty() && size.x > 0 && size.z > 0) {
+            const center = bounds.getCenter(new THREE.Vector3());
+            model.position.x -= center.x;
+            model.position.z -= center.z;
+            const fitted = new THREE.Group();
+            fitted.add(model);
+            fitted.scale.setScalar(Math.min(1, w / size.x, d / size.z));
+            return fitted;
+          }
         }
         const grp = new THREE.Group();
         const facTex = h > 36 ? Tex.glassTower : (seed % 2 === 0 ? Tex.aptBlock : Tex.euroStone);
@@ -13801,16 +13813,27 @@
         }
         return best;
       };
+      // A radial push can follow a long road rather than get away from it. If the
+      // local pushes do not clear it, every road segment lies inside this outer radius.
+      const outer = edges.reduce((r, e) => Math.max(r, Math.hypot(e.ax, e.az),
+        Math.hypot(e.ax + e.dx, e.az + e.dz)), 0);
       cityWorldGroup.children.forEach((ch) => {
         if (!ch.userData || !ch.userData.horizon) return;
+        box.setFromObject(ch);
+        if (box.isEmpty()) return;
+        let x = (box.min.x + box.max.x) / 2, z = (box.min.z + box.max.z) / 2;
+        // The farthest corner, not the longest side, must clear the ride's margin.
+        const foot = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+        const d = Math.hypot(x, z);
+        const ux = d ? x / d : 1, uz = d ? z / d : 0;
+        const push = (n) => { ch.position.x += ux * n; ch.position.z += uz * n; x += ux * n; z += uz * n; };
+        const clear = foot + margin;
         for (let k = 0; k < 4; k++) {
-          box.setFromObject(ch);
-          const foot = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
-          const need = foot + margin - nearest((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2);
-          if (need <= 0.5) break;
-          const d = Math.hypot(ch.position.x, ch.position.z) || 1;
-          ch.position.x += ch.position.x / d * need; ch.position.z += ch.position.z / d * need;
+          const need = clear - nearest(x, z);
+          if (need <= 0) return;
+          push(need + 0.01);
         }
+        if (nearest(x, z) < clear) push(Math.max(0, outer + clear + 0.01 - Math.hypot(x, z)));
       });
     }
 
@@ -13962,6 +13985,12 @@
       });
     }
 
+    // Register the same measured, car-height wall geometry for all mesh-built city buildings.
+    function registerMeasuredWalls(walls) {
+      if (!walls) return;
+      walls.forEach((w) => PhysicsArena.registerBuildingBox(w.cx, w.cz, w.ex * 2, w.ez * 2, w.h, { yaw: w.yaw, lw: w.lw, ld: w.ld, exact: true }));
+    }
+
     function buildCityLandmarkAttractions(city, attractionsList, parentGroup, rawNodes, rawEdges) {
       world.animatedAttractions = [];
       world.landmarkSpots = [];
@@ -14059,7 +14088,7 @@
           }
         }
         if (walls) {
-          walls.forEach((w) => PhysicsArena.registerBuildingBox(w.cx, w.cz, w.ex * 2, w.ez * 2, w.h, { yaw: w.yaw, lw: w.lw, ld: w.ld, exact: true }));
+          registerMeasuredWalls(walls);
         } else if (!isDriveThroughArch) {
           PhysicsArena.registerBuildingBox(lx, lz, 13, 13, 45);
         }
@@ -14438,7 +14467,7 @@
             : KenneyKayKitFactory.makeCommercialBuilding(b.w, b.d, b.h, b.seed);
           bObj.position.set(b.cx, 0, b.cz);
           cityWorldGroup.add(bObj);
-          PhysicsArena.registerBuildingBox(b.cx, b.cz, b.w * 0.94, b.d * 0.94, b.suburban ? 10 : b.h);
+          registerMeasuredWalls(landmarkWallBoxes(bObj));
         });
       }
 
