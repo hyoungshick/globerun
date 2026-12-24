@@ -2598,17 +2598,19 @@
           [puffy(1.45), crown({ color: 0x3fbf5a }), 3.7, [1.0, 1.05, 1.0]]];
         // City-kit trees (Astra): sculpted trunks and crowns, a few variants per kind, and a bush in
         // place of every fifth street tree. One instanced mesh per variant per map square.
-        if (typeof CityKit !== 'undefined' && CityKit.has('tree_round_a')) {
+        const MIX = {
+          manicured_avenue: [['tree_round_a', 1, 1], ['tree_round_b', 1, 1], ['tree_tall', 0.35, 1]],
+          pine_tree: [['tree_pine_a', 1, 1], ['tree_pine_b', 1, 1]],
+          palm_tree: [['tree_palm_coconut', 1, 1], ['tree_palm_date', 1, 1]],
+          tropical_palm: [['tree_palm_coconut', 1.3, 1], ['tree_palm_date', 0.7, 1], ['tree_round_b', 0.3, 1]],
+          cherry_blossom: [['tree_blossom', 1.6, 1], ['tree_round_a', 0.4, 1]],
+          stone_pine: [['tree_round_b', 1, 0.72], ['tree_tall', 0.3, 1]]
+        };
+        // A partial download may contain only trees for another climate.
+        // Select from this city's available variants, otherwise draw its procedural trees.
+        const mix = typeof CityKit === 'undefined' ? [] : (MIX[floraKind] || MIX.manicured_avenue).filter((m) => CityKit.has(m[0]));
+        if (mix.length) {
           FloraLOD.reset();
-          const MIX = {
-            manicured_avenue: [['tree_round_a', 1, 1], ['tree_round_b', 1, 1], ['tree_tall', 0.35, 1]],
-            pine_tree: [['tree_pine_a', 1, 1], ['tree_pine_b', 1, 1]],
-            palm_tree: [['tree_palm_coconut', 1, 1], ['tree_palm_date', 1, 1]],
-            tropical_palm: [['tree_palm_coconut', 1.3, 1], ['tree_palm_date', 0.7, 1], ['tree_round_b', 0.3, 1]],
-            cherry_blossom: [['tree_blossom', 1.6, 1], ['tree_round_a', 0.4, 1]],
-            stone_pine: [['tree_round_b', 1, 0.72], ['tree_tall', 0.3, 1]]
-          };
-          const mix = (MIX[floraKind] || MIX.manicured_avenue).filter((m) => CityKit.has(m[0]));
           const bushes = ['bush_round', 'bush_flower'].filter((n) => CityKit.has(n));
           const tot = mix.reduce((a, m) => a + m[1], 0);
           const byKind = new Map();
@@ -2669,6 +2671,7 @@
           treeCoords.forEach((tc, idx) => { dmT.position.set(tc.x, y, tc.z); dmT.scale.set(sc[0], sc[1], sc[2]); dmT.updateMatrix(); trunks.setMatrixAt(idx, dmT.matrix); });
           trunks.instanceMatrix.needsUpdate = true; trunks.castShadow = true; trunks.frustumCulled = false;
           parentGroup.add(trunks);
+          SolidScenery.addProceduralTrunks(geo, y, sc, treeCoords);
         }
         treeCoords.forEach((tc) => {
           const k = Math.floor(tc.x / CELL) + ',' + Math.floor(tc.z / CELL);

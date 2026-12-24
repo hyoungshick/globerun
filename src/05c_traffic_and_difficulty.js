@@ -716,9 +716,19 @@
         if (!f) return;
         const r = (f.lw + f.ld) / 2 * scale;
         if (bush) { StreetProps.addBush(flora, r * 0.8); return; }
+        this._trunk(f, flora.wx, flora.wz, scale, scale, yaw, f.top * scale, flora, leaf);
+      },
+      // Both kit and procedural trees use the same measured solid trunk.
+      _trunk(f, x, z, sx, sz, yaw, h, flora, leaf) {
         const c = Math.cos(yaw), s = Math.sin(yaw);
-        PhysicsArena.registerSolidProp({ cx: flora.wx + (f.cx * c + f.cz * s) * scale, cz: flora.wz + (f.cz * c - f.cx * s) * scale,
-          r, h: f.top * scale, flora, leaf });
+        PhysicsArena.registerSolidProp({ cx: x + f.cx * sx * c + f.cz * sz * s, cz: z + f.cz * sz * c - f.cx * sx * s,
+          r: (f.lw * sx + f.ld * sz) / 2, h, flora, leaf });
+      },
+      addProceduralTrunks(geo, y, scale, coords) {
+        // Geometry is per build, so measure once without adding it to the persistent kit cache.
+        const f = this.footprint(geo, y, scale[1]);
+        if (!f) return;
+        coords.forEach(pt => this._trunk(f, pt.x, pt.z, scale[0], scale[2], 0, f.top));
       }
     };
 

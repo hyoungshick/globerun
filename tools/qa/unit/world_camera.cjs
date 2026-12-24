@@ -653,3 +653,59 @@ test('the supply crate comes once a chase, pays once, and a run boundary takes i
   assert.equal(r.again[0], 'done'); assert.ok(r.again[1] <= 12, 'only flocks may still pay'); assert.equal(r.again[2], false);
   assert.equal(r.play, null); assert.equal(r.flock, false); assert.equal(r.on, false); assert.equal(r.paused, null, 'nothing starts while paused');
 });
+
+// Geometry ownership applies to the procedural fallback too. A slow/failed
+// city-kit load must neither abort the city build nor make rendered trees intangible.
+for (const kind of ['manicured_avenue','cherry_blossom','palm_tree','stone_pine','pine_tree','tropical_palm']) {
+  for (const load of ['no models','only tree_round_a']) {
+    // The two kinds whose mix actually includes round_a have a valid kit
+    // branch in the partial-load case; use the same collision assertions.
+    test('street greenery retains solid trunks with '+load+': '+kind, () => {
+      const d=setup();
+      const r=d.run(`(() => {
+        PhysicsArena.resetCityPhysics(); StreetProps.clear();
+        CityKit.models={};
+        if ('${load}'==='only tree_round_a') {
+          const trunk=new THREE.CylinderGeometry(.2,.2,3,8).translate(0,1.5,0);
+          CityKit.models.tree_round_a={geo:trunk,parts:{trunk},mat:new THREE.MeshBasicMaterial()};
+        }
+        const root=new THREE.Group();
+        CityAttractionFactory.buildCityStreetFlora('${kind}', [{x:-30,z:5},{x:30,z:5}],root);
+        const checks=[-30,30].map(x=>({
+          trunk:PhysicsArena.propAt(x,5,.1,.5),
+          beside:PhysicsArena.propAt(x+1.5,5,.1,.5),
+          above:PhysicsArena.propAt(x,5,.1,10),
+          camera:PhysicsArena.wallAt(x,5,.1,.5)
+        }));
+        return JSON.stringify({drawn:root.children.length>0,checks});
+      })()`);
+      assert.deepEqual(JSON.parse(r),{drawn:true,checks:[{trunk:true,beside:false,above:false,camera:false},{trunk:true,beside:false,above:false,camera:false}]});
+    });
+  }
+}
+test('a partial greenery download can use the available local tree variant without round_a', () => {
+  const d=setup();
+  const r=d.run(`(() => {
+    PhysicsArena.resetCityPhysics(); StreetProps.clear();
+    const trunk=new THREE.CylinderGeometry(.2,.2,3,8).translate(0,1.5,0);
+    const mat=new THREE.MeshBasicMaterial();
+    CityKit.models={tree_pine_a:{geo:trunk,parts:{trunk},mat}};
+    const root=new THREE.Group();
+    CityAttractionFactory.buildCityStreetFlora('pine_tree',[{x:40,z:5}],root);
+    return root.children.some(m=>m.material===mat) && PhysicsArena.propAt(40,5,.1,.5);
+  })()`);
+  assert.equal(r,true);
+});
+test('a partial greenery download with bushes but no matching trees falls back without a build failure', () => {
+  const d=setup();
+  const r=d.run(`(() => {
+    PhysicsArena.resetCityPhysics(); StreetProps.clear();
+    const trunk=new THREE.CylinderGeometry(.2,.2,3,8).translate(0,1.5,0);
+    const model={geo:trunk,parts:{trunk},mat:new THREE.MeshBasicMaterial()};
+    CityKit.models={tree_round_a:model,bush_round:model};
+    const root=new THREE.Group(), points=Array.from({length:6},(_,i)=>({x:i*10,z:10}));
+    CityAttractionFactory.buildCityStreetFlora('pine_tree',points,root);
+    return points.every(p=>PhysicsArena.propAt(p.x,p.z,.1,.5));
+  })()`);
+  assert.equal(r,true);
+});
