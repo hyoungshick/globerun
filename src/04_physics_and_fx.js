@@ -518,7 +518,8 @@
 
       // A dent in a sculpted body, where it was hit and the way it was hit: the panel nearest the contact is
       // pushed in along `dir` (world x, z; toward the middle of the body when not given), creased, with a
-      // lip raised round it, its paint torn, and the panels and pillars around it buckle with it. Sizes are shares of the body length, so a dent looks right on
+      // lip raised round it, its paint torn, and the panels, pillars and roof well around it buckle with it: the driver sees a
+      // hit over the top of the ride, where only that shows. Sizes are shares of the body length, so a dent looks right on
       // a small car and on a monster. Dents add up, to at most MAX of the body length.
       MAX: 0.12,
       _dent(mesh, group, wx, wz, sev, dir) {
@@ -528,7 +529,7 @@
         if (!g.boundingBox) g.computeBoundingBox();
         const e = mesh.matrixWorld.elements, S = Math.hypot(e[0], e[1], e[2]) || 1, bb = g.boundingBox;
         const span = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
-        const h = this._tmpVec.set(wx, e[13] + (bb.min.y + (bb.max.y - bb.min.y) * 0.34) * S, wz); mesh.worldToLocal(h);
+        const h = this._tmpVec.set(wx, e[13] + (bb.min.y + (bb.max.y - bb.min.y) * 0.42) * S, wz); mesh.worldToLocal(h);
         const inv = (this._inv || (this._inv = new THREE.Matrix4())).copy(mesh.matrixWorld).invert(), D = this._dir || (this._dir = new THREE.Vector3());
         if (dir) D.set(dir.x, 0, dir.z); else D.set(e[12] - wx, 0, e[14] - wz);
         if (D.lengthSq() < 1e-6) D.set(0, 0, 1);
@@ -538,18 +539,19 @@
         for (let i = 0, j = 0; i < n; i++, j += 3) { const x = P[j] - h.x, y = P[j + 1] - h.y, z = P[j + 2] - h.z, q = x * x + y * y + z * z; if (q < bd) { bd = q; bi = j; } }
         const hx = P[bi], hy = P[bi + 1], hz = P[bi + 2];
         const R = span * (0.115 + 0.034 * sev), depth = span * (0.027 + 0.031 * sev), lim = span * this.MAX, wear = g.attributes.aWear, W = wear && wear.array;
-        const RR = (R * 2.3) * (R * 2.3), f1 = 40 / span, f2 = 23 / span, ph = Math.random() * 6.28;
+        const RR = (R * 3) * (R * 3), f1 = 40 / span, f2 = 23 / span, ph = Math.random() * 6.28;
         const moved = this._moved || (this._moved = []); moved.length = 0;
         for (let i = 0, j = 0; i < n; i++, j += 3) {
           const dx = P[j] - hx, dy = P[j + 1] - hy, dz = P[j + 2] - hz, q = dx * dx + dy * dy + dz * dz;
           if (q > RR) continue;
           const r = Math.sqrt(q) / R, a = r < 1 ? (1 - r * r) * (1 - r * r) : 0;
-          const lip = r > 0.72 && r < 1.4 ? Math.sin((r - 0.72) / 0.68 * Math.PI) * 0.16 : 0, wide = (1 - q / RR) * (1 - q / RR);
+          const lip = r > 0.72 && r < 1.4 ? Math.sin((r - 0.72) / 0.68 * Math.PI) * 0.16 : 0, deep = Math.max(0, 1 - Math.max(0, dx * D.x + dy * D.y + dz * D.z) / (R * 2)), wide = (1 - q / RR) * (1 - q / RR) * deep;   // fades toward the far side
           const fold = 1 - 2 * Math.abs(Math.sin(P[j] * f1 + P[j + 1] * f2 + ph) * Math.cos(P[j + 2] * f1 * 0.8 - P[j + 1] * f2 * 0.6 + ph));
-          const push = depth * (a * (0.86 + fold * 0.42) - lip + wide * (0.14 + fold * 0.1));
-          let x = P[j] + D.x * push, y = P[j + 1] - depth * (a * 0.12 + wide * (0.05 + fold * 0.09)), z = P[j + 2] + D.z * push;
+          const push = depth * (a * (0.86 + fold * 0.42) - lip + wide * (0.2 + fold * 0.2));
+          let x = P[j] + D.x * push, y = P[j + 1] + depth * (wide * fold * 0.3 - a * 0.12), z = P[j + 2] + D.z * push;
           const ox = x - op[j], oy = y - op[j + 1], oz = z - op[j + 2], l = Math.sqrt(ox * ox + oy * oy + oz * oz);
           if (l > lim) { const k = lim / l; x = op[j] + ox * k; y = op[j + 1] + oy * k; z = op[j + 2] + oz * k; }
+          if (push === 0 && !a) continue;
           P[j] = x; P[j + 1] = y; P[j + 2] = z; moved.push(i);
           // the paint tears only where the panel folded hardest, a smaller patch than the dent
           if (W && r < 0.8) { const c = 1 - r / 0.8; W[i] = Math.min(1.85, W[i] + c * c * (0.38 + 0.24 * sev)); }
@@ -1099,7 +1101,7 @@
           SparkFX.burst(hx, 1.0, hz, 0xffd27a, 28, 18, { up: 0.5, hot: 4.5 });
           FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.18);
           this.camTrauma = Math.min(1, this.camTrauma + 0.14);
-          if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.42, rate: 1.15 + g.ticks * 0.05, rateVar: 0.06 });
+          if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('impact_light', 4), { gain: 0.3 + g.ticks * 0.035, rate: 0.86 + g.ticks * 0.06, rateVar: 0.05, bus: SoundStudio.hitBus });
           try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
           ComicHit.word(hx, 2.4, hz, g.ticks % 2 === 0 ? (g.ticks >= 5 ? 'DRRRAK!!' : 'DRRK!') : null, g.ticks >= 5 ? 'big' : 'combo', dmg);
           ImpactFeel.tick(b, hx, hz, ux, uz, g.ticks);
@@ -1696,7 +1698,7 @@
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio, { x: -ux, z: -uz });
               RideDamage.take(hitWorldX, hitWorldZ, ux, uz, isSuperDashHit ? 0.8 : Math.min(2, 0.9 + relImpactMps / 34), true);
-              FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
+              FeelFX.bossHit(b, hitWorldX, 2.1, hitWorldZ, isSuperDashHit, b.hp <= 0);
               // The word over the monster uses the same count as the combo counter on screen (rams, not grind ticks).
               if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 3 ? 'big' : 'combo', finalDmg);
               else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'), { dmg: finalDmg });
@@ -1709,6 +1711,7 @@
                 FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
               }
               FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32, { x: ux, z: uz });
+              FXPool.spawnMetalDebris(hitWorldX, 2.8, hitWorldZ, b.spec.primaryHex, 0x3f4650, isSuperDashHit ? 8 : 5, { x: ux, z: uz }, 1.9);   // whole panels
               FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 24 : 12);
               FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 12 : 7.0);
               if (isSuperDashHit) {
@@ -1748,13 +1751,13 @@
               this.vz = Math.cos(app.heading) * app.speed;
 
               if (b.hp <= 0 && typeof onBossBustedVictory === 'function') {
-                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.75 : 1.45, false);
+                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.75 : 1.45, false, b._lastMass);
                 this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.8 : 1.45, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, 1.15);
                 // A K.O. from the recoil in this same frame gives way to the win (see RunEnd).
                 onBossBustedVictory();
                 return;
               } else {
-                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.70 : 1.35, true);
+                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.70 : 1.35, true, b._lastMass);
                 this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.75 : 1.35, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, isSuperDashHit ? 1.25 : 0.95);
                 if (isSuperDashHit) FXPool.spawnSonicMachCone(hitWorldX, 1.4, hitWorldZ, app.heading, 0xe879f9);
                 const comboTag = '';
@@ -2441,20 +2444,23 @@
       // Pieces knocked off at (x, y, z). dir (x, z): the way they are thrown (off the panel that was hit); without
       // it they fly to all sides. They tumble, bounce, clatter, slide to rest and lie on the road for a
       // while before they are gone. A piece at rest makes way when a new hit needs it.
-      spawnMetalDebris(x, y, z, primaryHex, accentHex, count, dir) {
+      // big: how many times larger than usual the pieces are (whole panels thrown up and over the ride).
+      spawnMetalDebris(x, y, z, primaryHex, accentHex, count, dir, big = 1) {
         let n = 0;
         const throwOne = (d) => {
-          const base = dir ? Math.atan2(dir.x, dir.z) : 0, ang = dir ? base + (Math.random() + Math.random() - 1) * 1.5 : Math.random() * Math.PI * 2;
+          const base = dir ? Math.atan2(dir.x, dir.z) : 0, side = n % 2 ? 1 : -1,
+            // whole panels go past the ride on either side, never straight at the camera
+            ang = dir ? base + (big > 1 ? side * (0.75 + Math.random() * 0.75) : (Math.random() + Math.random() - 1) * 1.5) : Math.random() * Math.PI * 2;
           const spd = (4.5 + Math.random() * Math.random() * 20) * (d.lump ? 0.8 : 1);
           d.mesh.position.set(x + (Math.random() - 0.5) * 0.9, y + (Math.random() - 0.3) * 0.9, z + (Math.random() - 0.5) * 0.9);
           d.mesh.material.color.setHex(n % 5 === 4 ? 0x3f4650 : (n % 3 === 0 ? (accentHex || 0xf8fafc) : (primaryHex || 0xfacc15)));
-          const k = 0.55 + Math.random() * Math.random() * 1.7;
+          const k = (0.6 + Math.random() * Math.random() * 1.7) * big;
           d.size = [k * (0.8 + Math.random() * 0.7), k, k * (0.8 + Math.random() * 0.7)];
           d.mesh.scale.set(d.size[0], d.size[1], d.size[2]);
           d.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
           d.mesh.visible = true; d.rest = false; d.hits = 0;
           d.vx = Math.sin(ang) * spd; d.vz = Math.cos(ang) * spd;
-          d.vy = 3.5 + Math.random() * 9.5;
+          d.vy = (3.5 + Math.random() * 9.5) + (big > 1 ? 4 : 0);
           d.rx = (Math.random() - 0.5) * 26; d.ry = (Math.random() - 0.5) * 20; d.rz = (Math.random() - 0.5) * 26;
           d.life = d.maxLife = 2.1 + Math.random() * 1.5;
           n++;
@@ -2463,13 +2469,14 @@
         for (const d of this.debris) { if (n >= count) return; if (d.rest) throwOne(d); }
       },
 
-      // Scrap landing on the road: a few quiet clinks a hit, each from its own side.
+      // Scrap landing on the road: now and then a quiet knock from its own side. The crash itself already
+      // has the shower of pieces in it; a clink for every piece only made it sound thin.
       _clatter(d, v) {
         const t = SfxBank.ctx ? SfxBank.ctx.currentTime : 0;
-        if (this._clinkT !== undefined && t - this._clinkT < 0.055 && t >= this._clinkT) return;
+        if (this._clinkT !== undefined && t - this._clinkT < 0.2 && t >= this._clinkT) return;
         this._clinkT = t;
         const p = d.mesh.position;
-        SfxBank.play(d.lump ? SfxBank.pick('plate_heavy', 3) : SfxBank.pick('metal_med', 3), { gain: Math.min(0.2, 0.05 + v * 0.011), rate: (d.lump ? 1.25 : 1.75) + Math.random() * 0.6, highpass: 700, at: { x: p.x, z: p.z } });
+        SfxBank.play(d.lump ? SfxBank.pick('plate_heavy', 3) : SfxBank.pick('metal_med', 3), { gain: Math.min(0.1, 0.03 + v * 0.005), rate: (d.lump ? 0.9 : 1.1) + Math.random() * 0.35, at: { x: p.x, z: p.z } });
       },
 
       spawnDamageSmoke(x, y, z, hexColor, light) {

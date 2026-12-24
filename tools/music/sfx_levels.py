@@ -13,7 +13,7 @@ import json, os, re, subprocess, statistics
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SFX = os.path.join(ROOT, 'assets', 'sfx')
 FAMILIES = {'crunch': 5, 'glass_heavy': 3, 'laser': 3, 'lowboom': 2, 'metal_heavy': 5, 'metal_med': 3,
-            'plate_heavy': 3, 'punch_heavy': 3}
+            'plate_heavy': 3, 'punch_heavy': 3, 'impact_light': 4}
 
 
 def max_momentary(path):

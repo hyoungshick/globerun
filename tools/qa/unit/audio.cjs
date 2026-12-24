@@ -825,7 +825,7 @@ test('the Antarctic final and the ending play their remastered tracks, and every
     SoundStudio.setCityBgmProfile({ id: 'antarctica-final' });
     SoundStudio._applyEndingTrack();`);
   const sets = d.run('sets.slice()');
-  assert.ok(sets.includes('race:1:./assets/music/antarctica-final.ogg'), sets.join());
+  assert.ok(sets.includes('race:' + manifest['antarctica-final'].gain + ':./assets/music/antarctica-final.ogg'), sets.join());
   assert.ok(sets.includes('ending:' + manifest.ending.gain + ':./assets/music/ending.ogg'), 'the ending keeps the level it was mixed at: ' + sets.join());
 });
 
@@ -843,4 +843,28 @@ test('the variants of a sound effect are trimmed to one loudness', () => {
   const g = d.run(`(() => { let last; const mk = SfxBank.ctx.createGain; SfxBank.ctx.createGain = () => (last = mk()); SfxBank.buffers.crunch_4 = { duration: 2 }; SfxBank.buffers.crunch_1 = { duration: 1.4 };
     SfxBank.play('crunch_4', { gain: 0.5, rateVar: 0 }); const a = last.gain.value; SfxBank.play('crunch_1', { gain: 0.5, rateVar: 0 }); return [a, last.gain.value]; })()`);
   assert.ok(Math.abs(g[0] - 0.5 * Math.pow(10, 2.8 / 20)) < 1e-9 && Math.abs(g[1] - 0.5 * Math.pow(10, -1.9 / 20)) < 1e-9, String(g));
+});
+
+// A crash is one finished recording on a path of its own, and everything else steps back for it.
+test('a crash goes round the shared compressor, pulls the rest down, and still sounds without its recordings', () => {
+  const code = fs.readFileSync(path.resolve(QA, '../../src/02_wasm_and_audio.js'), 'utf8');
+  assert.match(code, /this\.hitBus\.connect\(this\.hitMute\)\.connect\(clip\)/, 'hits skip the glue compressor');
+  assert.match(code, /comp\.connect\(this\.bedDuck\)\.connect\(clip\)/, 'the rest can be pulled down under a hit');
+  const names = fs.readdirSync(path.resolve(QA, '../../assets/sfx'));
+  for (const k of ['big', 'mid', 'light']) for (let i = 0; i < 4; i++) assert.ok(names.includes(`impact_${k}_${i}.mp3`), k + i);
+  const d = setup();
+  d.run(`Object.assign(SoundStudio, { ${section('      _punch(depth, hold) {', '      playCatastrophicBossShatter() {')} });
+    var played = [], bed = [], osc = 0; const P = () => ({ value: 1, setTargetAtTime(v, t) { bed.push([v, t]); }, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} });
+    const N = () => ({ gain: P(), frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, Q: {}, playbackRate: {}, connect(n) { return n; }, start() { osc++; }, stop() {} });
+    Object.assign(SoundStudio, { ready: true, muted: false, sfxOn: true, _makeWarmDriveCurve: () => null, sfxGain: N(), hitBus: { id: 'hit' }, bedDuck: { gain: P() }, _lastCrashT: undefined,
+      ctx: { currentTime: 1, createOscillator: N, createGain: N, createBufferSource: N, createBiquadFilter: N, createWaveShaper: N } });
+    SfxBank.play = (n, o) => { played.push([n, o.bus && o.bus.id, o.gain, o.rate]); return {}; }; SfxBank.has = (n) => /^impact_/.test(n);`);
+  const crash = (sev, mass) => { d.run(`played.length = bed.length = 0; osc = 0; SoundStudio.ctx.currentTime += 1; SoundStudio.playHeavyMetalCrash(${sev}, false, ${mass})`); return JSON.parse(d.run('JSON.stringify({ played, bed, osc })')); };
+  const big = crash(1.5, 1.3), mid = crash(0.9, 1.3), light = crash(0.55, 1.3), heavy = crash(1.5, 4);
+  assert.match(big.played[0][0], /^impact_big_/); assert.match(mid.played[0][0], /^impact_mid_/); assert.match(light.played[0][0], /^impact_light_/);
+  assert.ok(big.played[0][1] === 'hit' && big.osc === 0 && big.played.length === 1, 'one recording, nothing piled on it');
+  assert.ok(big.bed[0][0] < 0.35 && big.bed[1][0] === 1 && big.bed[1][1] > big.bed[0][1], 'the bed drops and comes back');
+  assert.ok(heavy.played[0][3] < big.played[0][3], 'a heavier monster sounds lower');
+  d.run('SfxBank.has = () => false'); const none = crash(1.5, 1.3);
+  assert.ok(none.osc > 10, 'without the recordings the crash is synthesized as before');
 });

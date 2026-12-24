@@ -1,16 +1,9 @@
-"""Remaster of the game's music: seamless loops, one tonal balance, one loudness, better fidelity.
+"""Rebuilds the two pieces of music that needed it: the Antarctic final and the ending theme.
 
-What it does, for every looping track:
-  - Loop seam. A city track is written to loop, but its last sample does not meet its first, which
-    clicks once a loop. The last 12 ms are crossfaded into the first 12 ms of the track (the loop gets
-    12 ms shorter), so the wrap is continuous.
-  - Tonal balance. Each city track is moved part of the way toward the median long-term spectrum of all
-    of them (1/3-octave bands, smoothed, at most +-2.5 dB, at most +1.5 dB above 9 kHz, never a boost
-    below 40 Hz). The tracks keep their own colour; a dark one and a bright one end up closer together,
-    so moving from city to city no longer sounds like a different radio.
-  - Loudness. -16 LUFS integrated with a lookahead limiter at -1 dBTP, measured after the EQ.
-  - Every filter runs on the loop as a ring (an FFT of the whole loop, or three copies end to end with
-    the middle one kept), so nothing the processing adds breaks the seam.
+The city tracks are the original Lyria files, untouched. They were once passed through this script too
+(moved toward one common tonal balance and encoded again); that took 2 to 3 dB of sparkle from the bright
+ones and a generation of quality from all of them, for no audible gain, so the originals came back. Here
+they only give the target: the median long-term spectrum the two rebuilt pieces are matched to.
 
 The Antarctic final (lyria_combat_bgm) and the ending theme (lyria_ending_bgm) were embedded as 24 kHz
 40 kbps clips: everything above about 6 kHz was gone, the decoded peaks clipped, and each clip faded out
@@ -28,7 +21,7 @@ The source is always the original files at SOURCE_REV, read from git, so running
 same result instead of processing the processed files.
 
 Usage (needs ffmpeg with libopus, libmp3lame and soxr, and numpy):
-  python3 tools/music/remaster.py            rewrites assets/music/*.{mp3,ogg} and manifest.json
+  python3 tools/music/remaster.py            rewrites antarctica-final and ending (.mp3, .ogg) and manifest.json
   python3 tools/music/remaster.py --report   prints the before/after measurements only
   --only=ending,tokyo-minato                 limits either run to some tracks
 """
@@ -49,7 +42,7 @@ CITY_TRACKS = ['default', 'asia_neon', 'euro_grand', 'coastal_festival', 'americ
                'city_drive']
 # Rebuilt from the embedded clips: name -> (asset key, phrase-grid loop in seconds, tail substitute or None)
 EMBEDDED = {
-    'antarctica-final': ('lyria_combat_bgm', 32.0, 16.0, {'ko': '남극 최종 결전 테마', 'en': 'Antarctic Final Battle'}),
+    'antarctica-final': ('lyria_combat_bgm', 32.0, 16.0, {'ko': '남극 최종 결전 테마', 'en': 'Antarctic Final Battle', 'gain': 1.32}),
     # gain: the ending was mixed louder than the race music (it plays alone); the old clip sat at -11.6
     # LUFS, so it keeps nearly that level (+3.8 dB over -16, short of the clipper's knee)
     'ending': ('lyria_ending_bgm', 24.0, None, {'ko': '엔딩 테마', 'en': 'Ending Theme', 'gain': 1.55}),
@@ -232,10 +225,12 @@ def main():
     only = next((a.split('=', 1)[1].split(',') for a in sys.argv if a.startswith('--only=')), None)
     rows = []
     for name, x in src.items():
+        if name not in EMBEDDED:
+            continue               # the city tracks are measured for the target, never rewritten (see above)
         if only and name not in only:
             continue
         before = measure(x)
-        if name in EMBEDDED:
+        if True:
             _, loop_s, tail_from, _ = EMBEDDED[name]
             y = phrase_loop(x, loop_s, tail_from)
             y = ring(y, 'adeclip=window=55:overlap=75:arorder=8:threshold=10:hsize=1000')
@@ -243,12 +238,10 @@ def main():
             # the balance pass: these clips were 6 dB hot from 2.5 to 7 kHz (harsh), so that range may be cut
             # by up to 6 dB; the regenerated top is not lifted further
             c = correction(spectrum(y), target, limit=3.0, top=0.0)
+            c[BANDS < 250] = np.maximum(c[BANDS < 250], 0)      # the weight of the final stays
             sp = (BANDS >= 2000) & (BANDS < 7500)
             c[sp] = np.clip(-relative(spectrum(y), target)[sp], -6, 3)
             y = eq(y, c)
-        else:
-            y = seam(x)
-            y = eq(y, correction(spectrum(y), target))
         y = loudness(y)
         after = measure(y)
         rows.append((name, before, after))

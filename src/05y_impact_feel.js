@@ -15,11 +15,11 @@
         const big = Math.min(1, (dmg || 20) / 60);
         // the monster: a hard shudder and a recoil away from the hit
         this.bump(b, x, z, ux, uz, 0.8 + 0.12 * c + big * 0.5 + (isSuper ? 0.5 : 0));
-        // sound: the panel caves in, the punch deepens and a ding climbs with each link
+        // sound (over the crash itself): the punch deepens and a ding climbs with each link
         if (typeof SfxBank !== 'undefined') {
-          SfxBank.play('punch_heavy_' + (c % 3), { gain: 0.55 + 0.06 * c, rate: 1.05 - 0.05 * c, rateVar: 0.04 });
-          if (c >= 2) SfxBank.play('coin_0', { gain: 0.22 + 0.03 * c, rate: 0.85 + 0.14 * c });
-          if (c >= 4) SfxBank.play('lowboom_1', { gain: 0.35 + 0.05 * c, rate: 0.9 });
+          SfxBank.play('punch_heavy_' + (c % 3), { gain: 0.5 + 0.06 * c, rate: 1.05 - 0.05 * c, rateVar: 0.04, highpass: 130, bus: SoundStudio.hitBus });
+          if (c >= 2) SfxBank.play('coin_0', { gain: 0.22 + 0.03 * c, rate: 0.85 + 0.14 * c, delay: 0.09, bus: SoundStudio.hitBus });
+          if (c >= 4) SfxBank.play('lowboom_1', { gain: 0.3 + 0.05 * c, rate: 0.9, bus: SoundStudio.hitBus });
         }
         // camera and screen
         FeelFX.zoomKick = Math.min(1.8, FeelFX.zoomKick + 0.12 * c);
@@ -34,9 +34,8 @@
       // Something hard met the monster at (x, z), from the side (ux, uz) points to; k is about 0.4 to 2.
       bump(b, x, z, ux, uz, k) {
         if (!b || !b.mesh) return;
-        this.shake = { b, t: 0, dur: 0.34 + 0.2 * k, amp: 0.2 + 0.24 * k, ux: -ux, uz: -uz };
+        this.shake = { b, t: 0, dur: 0.36 + 0.2 * k, amp: 0.26 + 0.34 * k, ux: -ux, uz: -uz };
         BodySkin.strike(b.mesh.userData.chassis, x, 1.8, z, -ux, -uz, 0.022 + 0.018 * k, 0.65 + 0.35 * k);
-        if (typeof SoundStudio !== 'undefined' && SoundStudio.playPanelCrush) SoundStudio.playPanelCrush(k, MonsterKit.mass(b.spec), { x, z });
       },
       tick(b, x, z, ux, uz, n) {
         if (!b || !b.mesh) return;
@@ -65,7 +64,7 @@
         else if (s) {
           // The recoil comes first; the rattle across it slows and fades (metal ringing down).
           const u = s.t / s.dur, k = (1 - u) * (1 - u), f = s.t * (92 - 38 * u);
-          const rec = s.amp * 1.5 * Math.sin(Math.min(1, u * 2.2) * Math.PI) * (1 - u), r = Math.sin(f) * s.amp * k * 0.55, q = Math.sin(f * 0.77 + 1) * k * s.amp;
+          const rec = s.amp * 1.8 * Math.sin(Math.min(1, u * 2.2) * Math.PI) * (1 - u), r = Math.sin(f) * s.amp * k * 0.55, q = Math.sin(f * 0.77 + 1) * k * s.amp;
           this._lay(s.b.mesh, s.ux * rec - s.uz * r, Math.abs(q) * 0.22, s.uz * rec + s.ux * r, q * 0.03, Math.sin(f * 1.13 + 2) * k * s.amp * 0.045, r * 0.03);
         }
         const driving = typeof app !== 'undefined' && app.mode === 'driving' && !app.paused, root = typeof playerRoot !== 'undefined' ? playerRoot : null;

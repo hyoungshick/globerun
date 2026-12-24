@@ -678,8 +678,8 @@
       // stay with the event that knows its colour and place.
       TIERS: {
         light:    { trauma: 0.18, roll: 0.22, stop: 0,     vib: 15 },
-        medium:   { trauma: 0.38, roll: 0.45, stop: 0.045, vib: [0, 35] },
-        heavy:    { trauma: 0.62, roll: 0.7,  stop: 0.08,  vib: [0, 55, 25, 40] },
+        medium:   { trauma: 0.46, roll: 0.55, stop: 0.06, vib: [0, 35] },
+        heavy:    { trauma: 0.72, roll: 0.8,  stop: 0.1,  vib: [0, 55, 25, 40] },
         finisher: { trauma: 0.85, roll: 0.95, stop: 0.13,  vib: [0, 80, 30, 80] }
       },
       feedback(tier) {
@@ -721,7 +721,9 @@
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
         SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 120 : 80, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
         SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
-        if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
+        // over the hood, where the driver can see it: a burst of light, then dust and smoke thrown out of the gap
+        SparkFX.flare(x, y + 1.0, z, isSuper ? 0xf5d0fe : 0xfff1c2, isSuper ? 5 : 3.6, 1.2, isSuper ? 0.12 : 0.09);
+        for (let i = 0; i < (isSuper ? 9 : 6); i++) { const a = i * 1.05 + this.time; FXPool.spawnDamageSmoke(x + Math.cos(a) * 1.7, y + 0.2 + (i % 3) * 0.5, z + Math.sin(a) * 1.7, i % 2 ? 0x78716c : 0xd6d3d1); }
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
       },
 
@@ -800,9 +802,9 @@
           this.bossFlashT = Math.max(0, this.bossFlashT - dt);
           const k = this.bossFlashT / (this.bossFlashDur || 0.1);
           this.bossFlashMats.forEach((r) => {
-            // a glint, not a white-out: the dent and the pieces have to be seen
-            r.m.emissive.setRGB(r.e.r + (1 - r.e.r) * k * 0.42, r.e.g + (1 - r.e.g) * k * 0.4, r.e.b + (1 - r.e.b) * k * 0.34);
-            r.m.emissiveIntensity = r.ei + k * 0.5;
+            // The whole body lights up: from behind the ride this is the clearest sign of a hit there is.
+            r.m.emissive.setRGB(r.e.r + (1 - r.e.r) * k, r.e.g + (1 - r.e.g) * k, r.e.b + (1 - r.e.b) * k * 0.9);
+            r.m.emissiveIntensity = r.ei + k * 1.6;
           });
           if (this.bossFlashT === 0) this.bossFlashMats.forEach((r) => { r.m.emissive.copy(r.e); r.m.emissiveIntensity = r.ei; });
         }

@@ -2834,6 +2834,13 @@
           const reverbReturn = this.ctx.createBiquadFilter();
           reverbReturn.type = 'highpass'; reverbReturn.frequency.value = 180;
 
+          // Hits have a way of their own to the output, past the compressor all other sound shares: there a
+          // crash was pressed down by the very engines it should stand out from. While one lands, everything
+          // else steps back (bedDuck, see _punch).
+          this.hitBus = this.ctx.createGain(); this.hitBus.gain.value = 1;
+          this.hitMute = this.ctx.createGain(); this.hitMute.gain.value = this.sfxOn ? 1 : 0;
+          this.bedDuck = this.ctx.createGain(); this.bedDuck.gain.value = 1;
+          this.hitBus.connect(this.hitMute).connect(clip);
           this.sfxGain.connect(comp);
           this.sfxGain.connect(this.reverbSend);
           this.reverbSend.connect(this.reverbNode).connect(reverbReturn).connect(comp);
@@ -2845,7 +2852,7 @@
           this.musicBus.connect(this.musicDuck).connect(this.musicTone).connect(this.musicLow).connect(this.musicAir).connect(clip);
           this.driveBus.connect(this.driveMute).connect(comp);
           this.voiceBus.connect(clip);
-          comp.connect(clip);
+          comp.connect(this.bedDuck).connect(clip);
           clip.connect(limiter).connect(this.masterGain).connect(this.ctx.destination);
 
           SfxBank.init(this.ctx, this.sfxGain, this.driveBus);
@@ -3687,7 +3694,25 @@
         o.start(t); o.stop(t + 0.25);
       },
 
-      playHeavyMetalCrash(severity, isOffensiveCrush) {
+      // Everything but the hit steps back for a moment (depth 0..1), and comes back smoothly.
+      _punch(depth, hold) {
+        const g = this.bedDuck && this.bedDuck.gain;
+        if (!g) return;
+        const t = this.ctx.currentTime;
+        if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else g.cancelScheduledValues(t);
+        g.setTargetAtTime(1 - depth, t, 0.006);
+        g.setTargetAtTime(1, t + hold, 0.13);
+      },
+      // One finished crash recording (tools/music/make_impacts.py): big, mid or light. True when it played.
+      playImpact(kind, gain, mass) {
+        const name = SfxBank.pick('impact_' + kind, 4);
+        if (!this.hitBus || !SfxBank.has(name)) return false;
+        // the heavier the thing that was hit, the lower it sounds
+        const rate = Math.max(0.84, Math.min(1.12, Math.pow(1.3 / Math.max(0.5, mass || 1.3), 0.2)));
+        return !!SfxBank.play(name, { bus: this.hitBus, gain, rate, rateVar: 0.045 });
+      },
+
+      playHeavyMetalCrash(severity, isOffensiveCrush, mass) {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
         // Boss hits fire this twice in one frame (direct call + addImpactFeedback);
@@ -3699,6 +3724,14 @@
         this._lastCrashT = t;
         const sev = Math.min(1.8, Math.max(0.55, severity || 1.0));
 
+        const kind = sev >= 1.1 ? 'big' : (sev >= 0.72 ? 'mid' : 'light'), k = kind === 'big' ? (sev - 1.1) / 0.7 : (kind === 'mid' ? (sev - 0.72) / 0.38 : (sev - 0.55) / 0.17);
+        if (this.playImpact(kind, { big: 0.86, mid: 0.72, light: 0.5 }[kind] + 0.16 * k, mass)) {
+          this._punch({ big: 0.72, mid: 0.55, light: 0.25 }[kind], { big: 0.2, mid: 0.12, light: 0.05 }[kind]);
+          this.duckMusic({ big: 0.72, mid: 0.5, light: 0.2 }[kind], { big: 0.26, mid: 0.16, light: 0.08 }[kind]);
+          if (isOffensiveCrush) this.playFemalePraise('hit');
+          return;
+        }
+        // The recordings are not there yet (or could not be loaded): put a crash together here.
         // 0. Recorded layers (Kenney CC0): metal body + plate rattle, crunch tail on big hits.
         const sGain = Math.min(1.0, 0.42 + sev * 0.30);
         SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: sGain * 0.95, rate: 0.86 - (sev - 1) * 0.10, rateVar: 0.05 });
@@ -3804,25 +3837,14 @@
         }
       },
 
-      // A body panel giving way: the thud of the mass, the panel ringing (lower for a heavy monster), sheet metal
-      // folding, and pieces raining down after it. The four are made once (LifeSound) and never play twice at the
-      // same pitch. at: where in the world, so it comes from its own side.
-      playPanelCrush(k, mass, at) {
-        if (!this.ready || this.muted || !this.sfxOn) return;
-        const m = Math.max(0.6, Math.min(3.2, mass || 1)), low = Math.pow(1.3 / m, 0.32), g = Math.min(1, 0.45 + k * 0.32), v = () => (Math.random() < 0.5 ? 0 : 1);
-        SfxBank.play('hit_thud', { at, gain: 0.95 * g, rate: 0.95 * low, rateVar: 0.05 });
-        SfxBank.play('hit_ring_' + v(), { at, gain: 0.5 * g, rate: low, rateVar: 0.09, delay: 0.004 });
-        SfxBank.play('hit_fold_' + v(), { at, gain: 0.8 * g, rate: 0.75 + 0.3 * low, rateVar: 0.1, delay: 0.018 });
-        if (k > 0.7) SfxBank.play('hit_rain', { at, gain: 0.34 * g, rate: 1, rateVar: 0.12, delay: 0.2 + Math.random() * 0.1 });
-      },
-
       playCatastrophicBossShatter() {
         if (!this.ready || this.muted || !this.sfxOn) return;
         this._lastCrashT = undefined;
         this.playHeavyMetalCrash(1.85, false);
         const t = this.ctx.currentTime;
-        SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 1.0, rate: 0.9, rateVar: 0.02 });
+        SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.8, rate: 0.9, rateVar: 0.02, bus: this.hitBus });
         SfxBank.play(SfxBank.pick('crunch', 5), { gain: 0.9, rate: 0.82, delay: 0.05 });
+        this.playImpact('big', 0.7, 3);
         [0.12, 0.26, 0.41, 0.6].forEach((d, k) => SfxBank.play(SfxBank.pick('glass_heavy', 3), { gain: 0.42 - k * 0.07, delay: d, rate: 1.05 + k * 0.06, pan: (k % 2 ? 0.45 : -0.45) }));
         [0.3, 0.52, 0.8].forEach((d, k) => SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.34 - k * 0.07, delay: d, rate: 1.1 + k * 0.1, pan: (k % 2 ? -0.6 : 0.6) }));
         this.duckMusic(0.7, 0.9);
@@ -4103,8 +4125,9 @@
       playDamageHit() {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
-        SfxBank.play(SfxBank.pick('punch_heavy', 3), { gain: 0.85, rate: 0.82 });
-        SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.38, rate: 0.9, delay: 0.015 });
+        SfxBank.play(SfxBank.pick('punch_heavy', 3), { gain: 0.85, rate: 0.82, bus: this.hitBus });
+        // a hit with no crash of its own (a weapon) lands as hard as one
+        if (this._lastCrashT === undefined || t - this._lastCrashT > 0.06) { this.playImpact('mid', 0.7); this._punch(0.5, 0.12); }
         this.duckMusic(0.45, 0.22);
         const scrape = this.ctx.createBufferSource(); scrape.buffer = this.whiteBuf;
         const sf = this.ctx.createBiquadFilter(); sf.type = 'bandpass';
@@ -4724,6 +4747,7 @@
           this.sfxGain.gain.setTargetAtTime(on ? 0.98 : 0, this.ctx.currentTime, 0.04);
           this.ambMasterGain.gain.setTargetAtTime(on ? 1.38 : 0, this.ctx.currentTime, 0.04);
           this.driveMute.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.04);
+          if (this.hitMute) this.hitMute.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.04);
         }
       },
 
@@ -4755,6 +4779,8 @@
       'crunch_0', 'crunch_1', 'crunch_2', 'crunch_3', 'crunch_4',
       'lowboom_0', 'lowboom_1', 'laser_0', 'laser_1', 'laser_2',
       'forcefield_0', 'car_impact_0', 'break_0', 'coin_0',
+      'impact_big_0', 'impact_big_1', 'impact_big_2', 'impact_big_3', 'impact_mid_0', 'impact_mid_1', 'impact_mid_2', 'impact_mid_3',
+      'impact_light_0', 'impact_light_1', 'impact_light_2', 'impact_light_3',
       'ui_click', 'ui_select', 'ui_confirm', 'ui_back', 'ui_open',
       'engine_loop', 'thrust_loop', 'skid_loop'
     ];
@@ -4770,7 +4796,8 @@
       metal_heavy_0: 0.5, metal_heavy_1: 0.0, metal_heavy_2: -0.3, metal_heavy_3: 0.0, metal_heavy_4: 0.1,
       metal_med_0: -1.2, metal_med_1: 0.0, metal_med_2: 2.8,
       plate_heavy_0: 0.6, plate_heavy_1: -0.2, plate_heavy_2: 0.0,
-      punch_heavy_0: 0.2, punch_heavy_1: 0.0, punch_heavy_2: 0.0
+      punch_heavy_0: 0.2, punch_heavy_1: 0.0, punch_heavy_2: 0.0,
+      impact_light_0: 0.2, impact_light_1: 0.0, impact_light_2: 0.0, impact_light_3: -0.1
     };
 
     const SfxBank = {
@@ -9663,7 +9690,8 @@
 
       // A dent in a sculpted body, where it was hit and the way it was hit: the panel nearest the contact is
       // pushed in along `dir` (world x, z; toward the middle of the body when not given), creased, with a
-      // lip raised round it, its paint torn, and the panels and pillars around it buckle with it. Sizes are shares of the body length, so a dent looks right on
+      // lip raised round it, its paint torn, and the panels, pillars and roof well around it buckle with it: the driver sees a
+      // hit over the top of the ride, where only that shows. Sizes are shares of the body length, so a dent looks right on
       // a small car and on a monster. Dents add up, to at most MAX of the body length.
       MAX: 0.12,
       _dent(mesh, group, wx, wz, sev, dir) {
@@ -9673,7 +9701,7 @@
         if (!g.boundingBox) g.computeBoundingBox();
         const e = mesh.matrixWorld.elements, S = Math.hypot(e[0], e[1], e[2]) || 1, bb = g.boundingBox;
         const span = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
-        const h = this._tmpVec.set(wx, e[13] + (bb.min.y + (bb.max.y - bb.min.y) * 0.34) * S, wz); mesh.worldToLocal(h);
+        const h = this._tmpVec.set(wx, e[13] + (bb.min.y + (bb.max.y - bb.min.y) * 0.42) * S, wz); mesh.worldToLocal(h);
         const inv = (this._inv || (this._inv = new THREE.Matrix4())).copy(mesh.matrixWorld).invert(), D = this._dir || (this._dir = new THREE.Vector3());
         if (dir) D.set(dir.x, 0, dir.z); else D.set(e[12] - wx, 0, e[14] - wz);
         if (D.lengthSq() < 1e-6) D.set(0, 0, 1);
@@ -9683,18 +9711,19 @@
         for (let i = 0, j = 0; i < n; i++, j += 3) { const x = P[j] - h.x, y = P[j + 1] - h.y, z = P[j + 2] - h.z, q = x * x + y * y + z * z; if (q < bd) { bd = q; bi = j; } }
         const hx = P[bi], hy = P[bi + 1], hz = P[bi + 2];
         const R = span * (0.115 + 0.034 * sev), depth = span * (0.027 + 0.031 * sev), lim = span * this.MAX, wear = g.attributes.aWear, W = wear && wear.array;
-        const RR = (R * 2.3) * (R * 2.3), f1 = 40 / span, f2 = 23 / span, ph = Math.random() * 6.28;
+        const RR = (R * 3) * (R * 3), f1 = 40 / span, f2 = 23 / span, ph = Math.random() * 6.28;
         const moved = this._moved || (this._moved = []); moved.length = 0;
         for (let i = 0, j = 0; i < n; i++, j += 3) {
           const dx = P[j] - hx, dy = P[j + 1] - hy, dz = P[j + 2] - hz, q = dx * dx + dy * dy + dz * dz;
           if (q > RR) continue;
           const r = Math.sqrt(q) / R, a = r < 1 ? (1 - r * r) * (1 - r * r) : 0;
-          const lip = r > 0.72 && r < 1.4 ? Math.sin((r - 0.72) / 0.68 * Math.PI) * 0.16 : 0, wide = (1 - q / RR) * (1 - q / RR);
+          const lip = r > 0.72 && r < 1.4 ? Math.sin((r - 0.72) / 0.68 * Math.PI) * 0.16 : 0, deep = Math.max(0, 1 - Math.max(0, dx * D.x + dy * D.y + dz * D.z) / (R * 2)), wide = (1 - q / RR) * (1 - q / RR) * deep;   // fades toward the far side
           const fold = 1 - 2 * Math.abs(Math.sin(P[j] * f1 + P[j + 1] * f2 + ph) * Math.cos(P[j + 2] * f1 * 0.8 - P[j + 1] * f2 * 0.6 + ph));
-          const push = depth * (a * (0.86 + fold * 0.42) - lip + wide * (0.14 + fold * 0.1));
-          let x = P[j] + D.x * push, y = P[j + 1] - depth * (a * 0.12 + wide * (0.05 + fold * 0.09)), z = P[j + 2] + D.z * push;
+          const push = depth * (a * (0.86 + fold * 0.42) - lip + wide * (0.2 + fold * 0.2));
+          let x = P[j] + D.x * push, y = P[j + 1] + depth * (wide * fold * 0.3 - a * 0.12), z = P[j + 2] + D.z * push;
           const ox = x - op[j], oy = y - op[j + 1], oz = z - op[j + 2], l = Math.sqrt(ox * ox + oy * oy + oz * oz);
           if (l > lim) { const k = lim / l; x = op[j] + ox * k; y = op[j + 1] + oy * k; z = op[j + 2] + oz * k; }
+          if (push === 0 && !a) continue;
           P[j] = x; P[j + 1] = y; P[j + 2] = z; moved.push(i);
           // the paint tears only where the panel folded hardest, a smaller patch than the dent
           if (W && r < 0.8) { const c = 1 - r / 0.8; W[i] = Math.min(1.85, W[i] + c * c * (0.38 + 0.24 * sev)); }
@@ -10244,7 +10273,7 @@
           SparkFX.burst(hx, 1.0, hz, 0xffd27a, 28, 18, { up: 0.5, hot: 4.5 });
           FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + 0.18);
           this.camTrauma = Math.min(1, this.camTrauma + 0.14);
-          if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.42, rate: 1.15 + g.ticks * 0.05, rateVar: 0.06 });
+          if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('impact_light', 4), { gain: 0.3 + g.ticks * 0.035, rate: 0.86 + g.ticks * 0.06, rateVar: 0.05, bus: SoundStudio.hitBus });
           try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
           ComicHit.word(hx, 2.4, hz, g.ticks % 2 === 0 ? (g.ticks >= 5 ? 'DRRRAK!!' : 'DRRK!') : null, g.ticks >= 5 ? 'big' : 'combo', dmg);
           ImpactFeel.tick(b, hx, hz, ux, uz, g.ticks);
@@ -10841,7 +10870,7 @@
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio, { x: -ux, z: -uz });
               RideDamage.take(hitWorldX, hitWorldZ, ux, uz, isSuperDashHit ? 0.8 : Math.min(2, 0.9 + relImpactMps / 34), true);
-              FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
+              FeelFX.bossHit(b, hitWorldX, 2.1, hitWorldZ, isSuperDashHit, b.hp <= 0);
               // The word over the monster uses the same count as the combo counter on screen (rams, not grind ticks).
               if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 3 ? 'big' : 'combo', finalDmg);
               else ComicHit.show(hitWorldX, 2.6, hitWorldZ, isCrit ? 'crit' : (isSuperDashHit || finalDmg >= 40 ? 'big' : 'hit'), { dmg: finalDmg });
@@ -10854,6 +10883,7 @@
                 FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
               }
               FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32, { x: ux, z: uz });
+              FXPool.spawnMetalDebris(hitWorldX, 2.8, hitWorldZ, b.spec.primaryHex, 0x3f4650, isSuperDashHit ? 8 : 5, { x: ux, z: uz }, 1.9);   // whole panels
               FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 24 : 12);
               FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 12 : 7.0);
               if (isSuperDashHit) {
@@ -10893,13 +10923,13 @@
               this.vz = Math.cos(app.heading) * app.speed;
 
               if (b.hp <= 0 && typeof onBossBustedVictory === 'function') {
-                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.75 : 1.45, false);
+                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.75 : 1.45, false, b._lastMass);
                 this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.8 : 1.45, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, 1.15);
                 // A K.O. from the recoil in this same frame gives way to the win (see RunEnd).
                 onBossBustedVictory();
                 return;
               } else {
-                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.70 : 1.35, true);
+                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.70 : 1.35, true, b._lastMass);
                 this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.75 : 1.35, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, isSuperDashHit ? 1.25 : 0.95);
                 if (isSuperDashHit) FXPool.spawnSonicMachCone(hitWorldX, 1.4, hitWorldZ, app.heading, 0xe879f9);
                 const comboTag = '';
@@ -11586,20 +11616,23 @@
       // Pieces knocked off at (x, y, z). dir (x, z): the way they are thrown (off the panel that was hit); without
       // it they fly to all sides. They tumble, bounce, clatter, slide to rest and lie on the road for a
       // while before they are gone. A piece at rest makes way when a new hit needs it.
-      spawnMetalDebris(x, y, z, primaryHex, accentHex, count, dir) {
+      // big: how many times larger than usual the pieces are (whole panels thrown up and over the ride).
+      spawnMetalDebris(x, y, z, primaryHex, accentHex, count, dir, big = 1) {
         let n = 0;
         const throwOne = (d) => {
-          const base = dir ? Math.atan2(dir.x, dir.z) : 0, ang = dir ? base + (Math.random() + Math.random() - 1) * 1.5 : Math.random() * Math.PI * 2;
+          const base = dir ? Math.atan2(dir.x, dir.z) : 0, side = n % 2 ? 1 : -1,
+            // whole panels go past the ride on either side, never straight at the camera
+            ang = dir ? base + (big > 1 ? side * (0.75 + Math.random() * 0.75) : (Math.random() + Math.random() - 1) * 1.5) : Math.random() * Math.PI * 2;
           const spd = (4.5 + Math.random() * Math.random() * 20) * (d.lump ? 0.8 : 1);
           d.mesh.position.set(x + (Math.random() - 0.5) * 0.9, y + (Math.random() - 0.3) * 0.9, z + (Math.random() - 0.5) * 0.9);
           d.mesh.material.color.setHex(n % 5 === 4 ? 0x3f4650 : (n % 3 === 0 ? (accentHex || 0xf8fafc) : (primaryHex || 0xfacc15)));
-          const k = 0.55 + Math.random() * Math.random() * 1.7;
+          const k = (0.6 + Math.random() * Math.random() * 1.7) * big;
           d.size = [k * (0.8 + Math.random() * 0.7), k, k * (0.8 + Math.random() * 0.7)];
           d.mesh.scale.set(d.size[0], d.size[1], d.size[2]);
           d.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
           d.mesh.visible = true; d.rest = false; d.hits = 0;
           d.vx = Math.sin(ang) * spd; d.vz = Math.cos(ang) * spd;
-          d.vy = 3.5 + Math.random() * 9.5;
+          d.vy = (3.5 + Math.random() * 9.5) + (big > 1 ? 4 : 0);
           d.rx = (Math.random() - 0.5) * 26; d.ry = (Math.random() - 0.5) * 20; d.rz = (Math.random() - 0.5) * 26;
           d.life = d.maxLife = 2.1 + Math.random() * 1.5;
           n++;
@@ -11608,13 +11641,14 @@
         for (const d of this.debris) { if (n >= count) return; if (d.rest) throwOne(d); }
       },
 
-      // Scrap landing on the road: a few quiet clinks a hit, each from its own side.
+      // Scrap landing on the road: now and then a quiet knock from its own side. The crash itself already
+      // has the shower of pieces in it; a clink for every piece only made it sound thin.
       _clatter(d, v) {
         const t = SfxBank.ctx ? SfxBank.ctx.currentTime : 0;
-        if (this._clinkT !== undefined && t - this._clinkT < 0.055 && t >= this._clinkT) return;
+        if (this._clinkT !== undefined && t - this._clinkT < 0.2 && t >= this._clinkT) return;
         this._clinkT = t;
         const p = d.mesh.position;
-        SfxBank.play(d.lump ? SfxBank.pick('plate_heavy', 3) : SfxBank.pick('metal_med', 3), { gain: Math.min(0.2, 0.05 + v * 0.011), rate: (d.lump ? 1.25 : 1.75) + Math.random() * 0.6, highpass: 700, at: { x: p.x, z: p.z } });
+        SfxBank.play(d.lump ? SfxBank.pick('plate_heavy', 3) : SfxBank.pick('metal_med', 3), { gain: Math.min(0.1, 0.03 + v * 0.005), rate: (d.lump ? 0.9 : 1.1) + Math.random() * 0.35, at: { x: p.x, z: p.z } });
       },
 
       spawnDamageSmoke(x, y, z, hexColor, light) {
@@ -15993,8 +16027,8 @@
       // stay with the event that knows its colour and place.
       TIERS: {
         light:    { trauma: 0.18, roll: 0.22, stop: 0,     vib: 15 },
-        medium:   { trauma: 0.38, roll: 0.45, stop: 0.045, vib: [0, 35] },
-        heavy:    { trauma: 0.62, roll: 0.7,  stop: 0.08,  vib: [0, 55, 25, 40] },
+        medium:   { trauma: 0.46, roll: 0.55, stop: 0.06, vib: [0, 35] },
+        heavy:    { trauma: 0.72, roll: 0.8,  stop: 0.1,  vib: [0, 55, 25, 40] },
         finisher: { trauma: 0.85, roll: 0.95, stop: 0.13,  vib: [0, 80, 30, 80] }
       },
       feedback(tier) {
@@ -16036,7 +16070,9 @@
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
         SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 120 : 80, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
         SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
-        if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
+        // over the hood, where the driver can see it: a burst of light, then dust and smoke thrown out of the gap
+        SparkFX.flare(x, y + 1.0, z, isSuper ? 0xf5d0fe : 0xfff1c2, isSuper ? 5 : 3.6, 1.2, isSuper ? 0.12 : 0.09);
+        for (let i = 0; i < (isSuper ? 9 : 6); i++) { const a = i * 1.05 + this.time; FXPool.spawnDamageSmoke(x + Math.cos(a) * 1.7, y + 0.2 + (i % 3) * 0.5, z + Math.sin(a) * 1.7, i % 2 ? 0x78716c : 0xd6d3d1); }
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
       },
 
@@ -16115,9 +16151,9 @@
           this.bossFlashT = Math.max(0, this.bossFlashT - dt);
           const k = this.bossFlashT / (this.bossFlashDur || 0.1);
           this.bossFlashMats.forEach((r) => {
-            // a glint, not a white-out: the dent and the pieces have to be seen
-            r.m.emissive.setRGB(r.e.r + (1 - r.e.r) * k * 0.42, r.e.g + (1 - r.e.g) * k * 0.4, r.e.b + (1 - r.e.b) * k * 0.34);
-            r.m.emissiveIntensity = r.ei + k * 0.5;
+            // The whole body lights up: from behind the ride this is the clearest sign of a hit there is.
+            r.m.emissive.setRGB(r.e.r + (1 - r.e.r) * k, r.e.g + (1 - r.e.g) * k, r.e.b + (1 - r.e.b) * k * 0.9);
+            r.m.emissiveIntensity = r.ei + k * 1.6;
           });
           if (this.bossFlashT === 0) this.bossFlashMats.forEach((r) => { r.m.emissive.copy(r.e); r.m.emissiveIntensity = r.ei; });
         }
@@ -17355,11 +17391,11 @@
         const lx = ux * Math.cos(b.yaw) - uz * Math.sin(b.yaw);
         const lz = ux * Math.sin(b.yaw) + uz * Math.cos(b.yaw);
         L.rollV += -lx * 2.3 * k;
-        L.pitchV += lz * 1.9 * k;
+        L.pitchV += lz * 2.7 * k;
         // Metal gives a little and rings; it does not flatten like a ball. The weight shows in the jolt: the
         // struck end is knocked round, the upper body is thrown the other way and swings back.
-        L.squashV += (L.skin ? 2.6 : 6.5) * k;
-        L.bounceV += 2.4 * k;
+        L.squashV += (L.skin ? 4.6 : 6.5) * k;
+        L.bounceV += 3.4 * k;
         L.joltV += (lx * 1.1 - lz * lx * 1.6) * k;
         L.leanV += lx * 1.5 * k; L.surgeV += lz * 1.3 * k; L.bendV -= lx * 0.9 * k;
         L.anger = 1;
@@ -18038,11 +18074,11 @@
         const big = Math.min(1, (dmg || 20) / 60);
         // the monster: a hard shudder and a recoil away from the hit
         this.bump(b, x, z, ux, uz, 0.8 + 0.12 * c + big * 0.5 + (isSuper ? 0.5 : 0));
-        // sound: the panel caves in, the punch deepens and a ding climbs with each link
+        // sound (over the crash itself): the punch deepens and a ding climbs with each link
         if (typeof SfxBank !== 'undefined') {
-          SfxBank.play('punch_heavy_' + (c % 3), { gain: 0.55 + 0.06 * c, rate: 1.05 - 0.05 * c, rateVar: 0.04 });
-          if (c >= 2) SfxBank.play('coin_0', { gain: 0.22 + 0.03 * c, rate: 0.85 + 0.14 * c });
-          if (c >= 4) SfxBank.play('lowboom_1', { gain: 0.35 + 0.05 * c, rate: 0.9 });
+          SfxBank.play('punch_heavy_' + (c % 3), { gain: 0.5 + 0.06 * c, rate: 1.05 - 0.05 * c, rateVar: 0.04, highpass: 130, bus: SoundStudio.hitBus });
+          if (c >= 2) SfxBank.play('coin_0', { gain: 0.22 + 0.03 * c, rate: 0.85 + 0.14 * c, delay: 0.09, bus: SoundStudio.hitBus });
+          if (c >= 4) SfxBank.play('lowboom_1', { gain: 0.3 + 0.05 * c, rate: 0.9, bus: SoundStudio.hitBus });
         }
         // camera and screen
         FeelFX.zoomKick = Math.min(1.8, FeelFX.zoomKick + 0.12 * c);
@@ -18057,9 +18093,8 @@
       // Something hard met the monster at (x, z), from the side (ux, uz) points to; k is about 0.4 to 2.
       bump(b, x, z, ux, uz, k) {
         if (!b || !b.mesh) return;
-        this.shake = { b, t: 0, dur: 0.34 + 0.2 * k, amp: 0.2 + 0.24 * k, ux: -ux, uz: -uz };
+        this.shake = { b, t: 0, dur: 0.36 + 0.2 * k, amp: 0.26 + 0.34 * k, ux: -ux, uz: -uz };
         BodySkin.strike(b.mesh.userData.chassis, x, 1.8, z, -ux, -uz, 0.022 + 0.018 * k, 0.65 + 0.35 * k);
-        if (typeof SoundStudio !== 'undefined' && SoundStudio.playPanelCrush) SoundStudio.playPanelCrush(k, MonsterKit.mass(b.spec), { x, z });
       },
       tick(b, x, z, ux, uz, n) {
         if (!b || !b.mesh) return;
@@ -18088,7 +18123,7 @@
         else if (s) {
           // The recoil comes first; the rattle across it slows and fades (metal ringing down).
           const u = s.t / s.dur, k = (1 - u) * (1 - u), f = s.t * (92 - 38 * u);
-          const rec = s.amp * 1.5 * Math.sin(Math.min(1, u * 2.2) * Math.PI) * (1 - u), r = Math.sin(f) * s.amp * k * 0.55, q = Math.sin(f * 0.77 + 1) * k * s.amp;
+          const rec = s.amp * 1.8 * Math.sin(Math.min(1, u * 2.2) * Math.PI) * (1 - u), r = Math.sin(f) * s.amp * k * 0.55, q = Math.sin(f * 0.77 + 1) * k * s.amp;
           this._lay(s.b.mesh, s.ux * rec - s.uz * r, Math.abs(q) * 0.22, s.uz * rec + s.ux * r, q * 0.03, Math.sin(f * 1.13 + 2) * k * s.amp * 0.045, r * 0.03);
         }
         const driving = typeof app !== 'undefined' && app.mode === 'driving' && !app.paused, root = typeof playerRoot !== 'undefined' ? playerRoot : null;
@@ -30832,22 +30867,7 @@
           const v = cry(0.4, harm);
           return (t, n, dt) => { for (const [s, l, a, b, c] of list) if (t >= s && t < s + l) { const u = (t - s) / l, hz = u < 0.35 ? a + (b - a) * Math.sin(u / 0.35 * T / 4) : b + (c - b) * (u - 0.35) / 0.65; return v(t, dt, hz * (1 + 0.012 * Math.sin(t * 190)), Math.pow(Math.sin(Math.PI * u), 0.6)); } return 0; };
         };
-        // Impact sounds (SoundStudio.playPanelCrush). ring: a struck steel panel, its plate modes [ratio, level, decay];
-        // fold: sheet metal buckling, a dense crackle that thins out over a low groan; rain: scrap landing.
-        const ring = (f, modes) => () => (t, n) => (modes.reduce((s, [r, a, d]) => s + Math.sin(T * f * r * t * (1 - 0.02 * Math.min(1, t * 6))) * a * Math.exp(-t / d), 0) * 0.27 + n * 0.5 * Math.exp(-t * 260)) * Math.min(1, t * 900);
-        const crackle = (rate, len, tone, seed) => () => { let e = 0, bp = 0, lp = 0, r = seed, ph = 0; return (t, n, dt) => {
-          r = (r * 16807) % 2147483647; const u = t / len;
-          if (u < 1 && r / 2147483647 < rate * Math.pow(1 - u, 1.6) * dt) e = 0.45 + 0.55 * ((r >> 8) % 97) / 97;
-          e *= Math.exp(-dt * 210); lp += (n * e - lp) * 0.42; bp += (lp - bp) * 0.045; ph += (tone * (1 - 0.45 * u) + 14 * Math.sin(t * 47)) * dt * T;
-          return ((lp - bp) * 2.7 + Math.sin(ph + 1.4 * Math.sin(ph * 0.5)) * 0.2 * env(t, 0.02, len * 0.3)) * Math.min(1, (len * 1.25 - t) * 20); }; };
         return {
-          hit_thud: [0.55, () => { let p = 0, lp = 0; return (t, n, dt) => { p += (38 + 92 * Math.exp(-t * 34)) * dt * T; lp += (n - lp) * 0.09; return Math.tanh(Math.sin(p) * 1.7) * 0.82 * env(t, 0.002, 0.11) + lp * 1.5 * Math.exp(-t * 42); }; }],
-          hit_ring_0: [0.9, ring(196, [[1, 0.9, 0.2], [1.58, 0.8, 0.16], [2.24, 0.62, 0.2], [2.92, 0.5, 0.11], [4.16, 0.36, 0.08], [6.7, 0.2, 0.05]])],
-          hit_ring_1: [0.9, ring(233, [[1, 0.7, 0.15], [1.41, 0.9, 0.2], [2.61, 0.6, 0.14], [3.37, 0.45, 0.12], [5.23, 0.32, 0.07], [7.9, 0.16, 0.04]])],
-          hit_fold_0: [0.6, crackle(260, 0.5, 118, 7717)],
-          hit_fold_1: [0.72, crackle(200, 0.6, 96, 40127)],
-          hit_rain: [1.3, () => { const hits = [0.02, 0.09, 0.15, 0.24, 0.31, 0.43, 0.5, 0.66, 0.84, 1.02].map((s, i) => [s, 1900 + ((i * 1357) % 2900), 0.5 * Math.pow(0.86, i)]);
-            return (t, n) => hits.reduce((s, [a, f, g]) => { const d = t - a; return d < 0 || d > 0.2 ? s : s + (Math.sin(T * f * d) * 0.6 + Math.sin(T * f * 1.52 * d) * 0.4 + n * Math.exp(-d * 500)) * g * Math.exp(-d * 34); }, 0) * Math.min(1, (1.3 - t) * 8); }],
           life_gull_0: [1.5, () => calls([[0, 0.34, 900, 1720, 1180], [0.42, 0.24, 1100, 1640, 1200], [0.72, 0.2, 1100, 1560, 1150], [0.98, 0.18, 1080, 1480, 1100], [1.22, 0.16, 1000, 1380, 1050]], [0.5, 1, 0.7, 0.42, 0.2])],
           life_gull_1: [0.9, () => calls([[0, 0.55, 780, 1380, 900], [0.62, 0.22, 900, 1250, 940]], [0.6, 1, 0.55, 0.36, 0.16])],
           life_crow_0: [1.1, () => { const c = calls([[0, 0.28, 520, 640, 480], [0.4, 0.28, 520, 630, 470], [0.78, 0.26, 500, 600, 450]], [0.8, 1, 0.9, 0.7, 0.6, 0.4]); return (t, n, dt) => c(t, n, dt) * (0.55 + 0.45 * Math.sign(Math.sin(t * T * 92))) + 0; }],

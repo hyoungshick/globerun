@@ -165,11 +165,11 @@
         const lx = ux * Math.cos(b.yaw) - uz * Math.sin(b.yaw);
         const lz = ux * Math.sin(b.yaw) + uz * Math.cos(b.yaw);
         L.rollV += -lx * 2.3 * k;
-        L.pitchV += lz * 1.9 * k;
+        L.pitchV += lz * 2.7 * k;
         // Metal gives a little and rings; it does not flatten like a ball. The weight shows in the jolt: the
         // struck end is knocked round, the upper body is thrown the other way and swings back.
-        L.squashV += (L.skin ? 2.6 : 6.5) * k;
-        L.bounceV += 2.4 * k;
+        L.squashV += (L.skin ? 4.6 : 6.5) * k;
+        L.bounceV += 3.4 * k;
         L.joltV += (lx * 1.1 - lz * lx * 1.6) * k;
         L.leanV += lx * 1.5 * k; L.surgeV += lz * 1.3 * k; L.bendV -= lx * 0.9 * k;
         L.anger = 1;

@@ -117,7 +117,8 @@
   "antarctica-final": {
     "file": "antarctica-final.mp3",
     "ko": "남극 최종 결전 테마",
-    "en": "Antarctic Final Battle"
+    "en": "Antarctic Final Battle",
+    "gain": 1.32
   },
   "ending": {
     "file": "ending.mp3",

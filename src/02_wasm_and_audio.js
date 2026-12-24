@@ -605,6 +605,13 @@
           const reverbReturn = this.ctx.createBiquadFilter();
           reverbReturn.type = 'highpass'; reverbReturn.frequency.value = 180;
 
+          // Hits have a way of their own to the output, past the compressor all other sound shares: there a
+          // crash was pressed down by the very engines it should stand out from. While one lands, everything
+          // else steps back (bedDuck, see _punch).
+          this.hitBus = this.ctx.createGain(); this.hitBus.gain.value = 1;
+          this.hitMute = this.ctx.createGain(); this.hitMute.gain.value = this.sfxOn ? 1 : 0;
+          this.bedDuck = this.ctx.createGain(); this.bedDuck.gain.value = 1;
+          this.hitBus.connect(this.hitMute).connect(clip);
           this.sfxGain.connect(comp);
           this.sfxGain.connect(this.reverbSend);
           this.reverbSend.connect(this.reverbNode).connect(reverbReturn).connect(comp);
@@ -616,7 +623,7 @@
           this.musicBus.connect(this.musicDuck).connect(this.musicTone).connect(this.musicLow).connect(this.musicAir).connect(clip);
           this.driveBus.connect(this.driveMute).connect(comp);
           this.voiceBus.connect(clip);
-          comp.connect(clip);
+          comp.connect(this.bedDuck).connect(clip);
           clip.connect(limiter).connect(this.masterGain).connect(this.ctx.destination);
 
           SfxBank.init(this.ctx, this.sfxGain, this.driveBus);
@@ -1458,7 +1465,25 @@
         o.start(t); o.stop(t + 0.25);
       },
 
-      playHeavyMetalCrash(severity, isOffensiveCrush) {
+      // Everything but the hit steps back for a moment (depth 0..1), and comes back smoothly.
+      _punch(depth, hold) {
+        const g = this.bedDuck && this.bedDuck.gain;
+        if (!g) return;
+        const t = this.ctx.currentTime;
+        if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else g.cancelScheduledValues(t);
+        g.setTargetAtTime(1 - depth, t, 0.006);
+        g.setTargetAtTime(1, t + hold, 0.13);
+      },
+      // One finished crash recording (tools/music/make_impacts.py): big, mid or light. True when it played.
+      playImpact(kind, gain, mass) {
+        const name = SfxBank.pick('impact_' + kind, 4);
+        if (!this.hitBus || !SfxBank.has(name)) return false;
+        // the heavier the thing that was hit, the lower it sounds
+        const rate = Math.max(0.84, Math.min(1.12, Math.pow(1.3 / Math.max(0.5, mass || 1.3), 0.2)));
+        return !!SfxBank.play(name, { bus: this.hitBus, gain, rate, rateVar: 0.045 });
+      },
+
+      playHeavyMetalCrash(severity, isOffensiveCrush, mass) {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
         // Boss hits fire this twice in one frame (direct call + addImpactFeedback);
@@ -1470,6 +1495,14 @@
         this._lastCrashT = t;
         const sev = Math.min(1.8, Math.max(0.55, severity || 1.0));
 
+        const kind = sev >= 1.1 ? 'big' : (sev >= 0.72 ? 'mid' : 'light'), k = kind === 'big' ? (sev - 1.1) / 0.7 : (kind === 'mid' ? (sev - 0.72) / 0.38 : (sev - 0.55) / 0.17);
+        if (this.playImpact(kind, { big: 0.86, mid: 0.72, light: 0.5 }[kind] + 0.16 * k, mass)) {
+          this._punch({ big: 0.72, mid: 0.55, light: 0.25 }[kind], { big: 0.2, mid: 0.12, light: 0.05 }[kind]);
+          this.duckMusic({ big: 0.72, mid: 0.5, light: 0.2 }[kind], { big: 0.26, mid: 0.16, light: 0.08 }[kind]);
+          if (isOffensiveCrush) this.playFemalePraise('hit');
+          return;
+        }
+        // The recordings are not there yet (or could not be loaded): put a crash together here.
         // 0. Recorded layers (Kenney CC0): metal body + plate rattle, crunch tail on big hits.
         const sGain = Math.min(1.0, 0.42 + sev * 0.30);
         SfxBank.play(SfxBank.pick('metal_heavy', 5), { gain: sGain * 0.95, rate: 0.86 - (sev - 1) * 0.10, rateVar: 0.05 });
@@ -1575,25 +1608,14 @@
         }
       },
 
-      // A body panel giving way: the thud of the mass, the panel ringing (lower for a heavy monster), sheet metal
-      // folding, and pieces raining down after it. The four are made once (LifeSound) and never play twice at the
-      // same pitch. at: where in the world, so it comes from its own side.
-      playPanelCrush(k, mass, at) {
-        if (!this.ready || this.muted || !this.sfxOn) return;
-        const m = Math.max(0.6, Math.min(3.2, mass || 1)), low = Math.pow(1.3 / m, 0.32), g = Math.min(1, 0.45 + k * 0.32), v = () => (Math.random() < 0.5 ? 0 : 1);
-        SfxBank.play('hit_thud', { at, gain: 0.95 * g, rate: 0.95 * low, rateVar: 0.05 });
-        SfxBank.play('hit_ring_' + v(), { at, gain: 0.5 * g, rate: low, rateVar: 0.09, delay: 0.004 });
-        SfxBank.play('hit_fold_' + v(), { at, gain: 0.8 * g, rate: 0.75 + 0.3 * low, rateVar: 0.1, delay: 0.018 });
-        if (k > 0.7) SfxBank.play('hit_rain', { at, gain: 0.34 * g, rate: 1, rateVar: 0.12, delay: 0.2 + Math.random() * 0.1 });
-      },
-
       playCatastrophicBossShatter() {
         if (!this.ready || this.muted || !this.sfxOn) return;
         this._lastCrashT = undefined;
         this.playHeavyMetalCrash(1.85, false);
         const t = this.ctx.currentTime;
-        SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 1.0, rate: 0.9, rateVar: 0.02 });
+        SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.8, rate: 0.9, rateVar: 0.02, bus: this.hitBus });
         SfxBank.play(SfxBank.pick('crunch', 5), { gain: 0.9, rate: 0.82, delay: 0.05 });
+        this.playImpact('big', 0.7, 3);
         [0.12, 0.26, 0.41, 0.6].forEach((d, k) => SfxBank.play(SfxBank.pick('glass_heavy', 3), { gain: 0.42 - k * 0.07, delay: d, rate: 1.05 + k * 0.06, pan: (k % 2 ? 0.45 : -0.45) }));
         [0.3, 0.52, 0.8].forEach((d, k) => SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.34 - k * 0.07, delay: d, rate: 1.1 + k * 0.1, pan: (k % 2 ? -0.6 : 0.6) }));
         this.duckMusic(0.7, 0.9);
@@ -1874,8 +1896,9 @@
       playDamageHit() {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
-        SfxBank.play(SfxBank.pick('punch_heavy', 3), { gain: 0.85, rate: 0.82 });
-        SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.38, rate: 0.9, delay: 0.015 });
+        SfxBank.play(SfxBank.pick('punch_heavy', 3), { gain: 0.85, rate: 0.82, bus: this.hitBus });
+        // a hit with no crash of its own (a weapon) lands as hard as one
+        if (this._lastCrashT === undefined || t - this._lastCrashT > 0.06) { this.playImpact('mid', 0.7); this._punch(0.5, 0.12); }
         this.duckMusic(0.45, 0.22);
         const scrape = this.ctx.createBufferSource(); scrape.buffer = this.whiteBuf;
         const sf = this.ctx.createBiquadFilter(); sf.type = 'bandpass';
@@ -2495,6 +2518,7 @@
           this.sfxGain.gain.setTargetAtTime(on ? 0.98 : 0, this.ctx.currentTime, 0.04);
           this.ambMasterGain.gain.setTargetAtTime(on ? 1.38 : 0, this.ctx.currentTime, 0.04);
           this.driveMute.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.04);
+          if (this.hitMute) this.hitMute.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.04);
         }
       },
 
