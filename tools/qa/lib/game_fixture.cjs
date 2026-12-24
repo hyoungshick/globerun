@@ -651,7 +651,7 @@ function trainingFixture(store=new Map()) {
 // ---------------------------------------------------------------------------------------------
 function wallFrame(fromX, toX, speed, fromZ = 0, toZ = 0, prop = null, py = 0) {
   const app = {px:toX, pz:toZ, py, speed, heading:Math.PI/2, mode:'driving'};
-  const ctx = vm.createContext({app, world:{}, FeelFX:{scrape(){}}, SoundStudio:{playCurbSuspensionThump(){}}, FXPool:{spawnBurst(){}}});
+  const ctx = vm.createContext({app, world:{}, FeelFX:{scrape(){}}, SoundStudio:{playCurbSuspensionThump(){}}, FXPool:{spawnBurst(){}}, Impact:{hit(){}, ride:()=>({m:1.28, mat:'metal'})}});
   vm.runInContext(`const PhysicsArena = {${section('registerBuildingBox(cx, cz, w, d, h, opt) {', 'spawnSinglePropAt(')}
     buildings:[], buildingGrid:{}, solidPropGrid:{}, collisionCooldown:9, vx:${speed}, vz:0, impVx:0, impVz:0, wallX:${fromX}, wallZ:${fromZ},
     halted:()=>false, losePlayerHearts(){}, addImpactFeedback(){} };

@@ -1458,22 +1458,44 @@
         o.start(t); o.stop(t + 0.25);
       },
 
-      // A crash is one finished recording, mixed beforehand from real hits (scripts/prepare-crash.py): contact, body,
-      // weight and debris, with a clean end; a hard one lands in two beats. Nothing is synthesized here: layers of
-      // filtered noise left a second of hiss after every hit (owner, 2026-12-25). Five of each, never the same twice running.
-      playHeavyMetalCrash(severity, isOffensiveCrush) {
-        if (!this.ready || this.muted || !this.sfxOn) return;
+      // A collision is played from its parts, in the amounts its physics gives (Impact.of): the weight below, what the
+      // surfaces do when they meet, a car body taking it, metal buckling, pieces. The parts are recordings, made by
+      // scripts/prepare-crash.py; nothing is synthesized here (filtered noise hissed after every hit, owner 2026-12-25).
+      playImpact(p) {
+        if (!this.ready || this.muted || !this.sfxOn || !p || !(p.k > 0)) return false;
         const t = this.ctx.currentTime;
-        // Boss hits fire this twice in one frame (direct call + addImpactFeedback): one hit, one crash.
-        if (this._lastCrashT !== undefined && t - this._lastCrashT < 0.045) {
-          if (isOffensiveCrush) this.playFemalePraise('hit');
-          return;
-        }
+        // One collision is often reported twice in a frame (the hit, then its feedback): the first report stands.
+        if (this._lastCrashT !== undefined && t >= this._lastCrashT && t - this._lastCrashT < 0.045) return false;
+        const h = p.at ? SfxBank.hear(p.at.x, p.at.z) : { d: 0, gain: 1, pan: 0 };
+        if (h.gain < 0.03) return false;
         this._lastCrashT = t;
-        const sev = Math.min(1.8, Math.max(0.55, severity || 1.0)), heavy = sev >= 1.3;
-        const o = { gain: heavy ? 1.1 + (sev - 1.3) * 0.5 : 0.36 + (sev - 0.55) * 0.55, rate: 1.03 - (sev - 0.55) * 0.05, rateVar: 0.03 };
-        SfxBank.play(heavy ? SfxBank.pick('crash_heavy', 5) : SfxBank.pick('crash', 5), o) || SfxBank.play('car_impact_0', o);
-        this.duckMusic(Math.min(0.6, 0.25 + sev * 0.18), 0.10 + sev * 0.08);
+        // Far away it is quieter, duller (air takes the highs first) and late (sound takes its time to arrive).
+        const late = Math.min(0.35, h.d / 343), air = h.d > 25 ? 15000 / (1 + (h.d - 25) / 45) : 1e9, g = p.gain * h.gain;
+        const lay = (name, gain, o) => {
+          if (gain < 0.02) return null;
+          const lp = Math.min(o.lowpass || 1e9, air);
+          return SfxBank.play(name, Object.assign(o, { gain, pan: h.pan, delay: (o.delay || 0) + late, lowpass: lp < 15000 ? lp : 0 }));
+        };
+        if (!lay(p.slam ? SfxBank.pick('imp_slam', 3) : SfxBank.pick('imp_thud', 4), g * p.thud, { rate: p.pitch, rateVar: 0.03 })) {
+          SfxBank.play('car_impact_0', { gain: g, pan: h.pan });   // the parts are not loaded yet
+          return true;
+        }
+        if (p.contact === 'wood') lay(SfxBank.pick('imp_wood', 3), g * 0.95, { rate: 0.9 + 0.2 * p.pitch, rateVar: 0.05 });
+        if (p.contact === 'soft') lay(SfxBank.pick('imp_soft', 3), g * 0.95, { rate: 0.85 + 0.2 * p.pitch, rateVar: 0.05 });
+        lay(SfxBank.pick('imp_metal', 6), g * 1.2 * p.ring, { rate: 0.8 + 0.25 * p.pitch, rateVar: 0.05, lowpass: p.bright });
+        // sliding along it: steel dragged over the surface, thin and bright, by how fast it slides
+        if (p.scrape > 0.05) lay(SfxBank.pick('imp_metal', 6), h.gain * 0.4 * p.scrape, { rate: 1.25, rateVar: 0.12, highpass: 900, delay: 0.02 });
+        lay(SfxBank.pick('imp_body', 4), g * p.body, { rate: 0.82 + 0.2 * p.pitch, rateVar: 0.04, lowpass: p.bright * 1.6 });
+        // Buckling comes after the contact and lasts longer the deeper it goes; pieces land later still.
+        if (p.crumple > 0.06) lay(SfxBank.pick('imp_crumple', 5), g * (0.25 + 0.65 * p.crumple), { rate: 1.08 - 0.32 * p.crumple, rateVar: 0.04, delay: 0.015 + 0.03 * p.crumple });
+        if (p.debris > 0.05) lay(SfxBank.pick('imp_debris', 3), g * 0.45 * p.debris, { rateVar: 0.08, delay: 0.09 + 0.06 * p.debris });
+        this.duckMusic(Math.min(0.6, 0.1 + p.k * 0.52), 0.08 + p.k * 0.22);
+        return true;
+      },
+      // A hit whose physics are not worked out where it happens: its severity (0.35 to 1.85) stands for a closing speed.
+      playHeavyMetalCrash(severity, isOffensiveCrush) {
+        const sev = Math.min(1.85, Math.max(0.35, severity || 1.0));
+        Impact.hit({ vn: 5 + 17 * sev, m1: 1.2, m2: 1.6, a: 'metal', b: 'metal', fx: false });
         if (isOffensiveCrush) this.playFemalePraise('hit');
       },
 
@@ -2263,14 +2285,8 @@
       },
 
       playCollisionImpact(intensity, kind) {
-        if (kind === 'vehicle' || intensity >= 0.55) {
-          this.playHeavyMetalCrash(intensity, false);
-          return;
-        }
-        if (!this.ready || this.muted || !this.sfxOn) return;
-        const mag = Math.min(1.4, Math.max(0.25, intensity));
-        SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.14 + mag * 0.3, rate: 1.0 + (0.5 - mag) * 0.3 });
-        SfxBank.play(SfxBank.pick('punch_heavy', 3), { gain: 0.2 + mag * 0.35, rate: 1.15 });
+        const mag = Math.min(1.6, Math.max(0.25, intensity || 0.5));
+        Impact.hit({ vn: 4 + 15 * mag, m1: 1.2, m2: kind === 'vehicle' ? 1.3 : 0.45, a: 'metal', b: kind === 'vehicle' ? 'metal' : 'light', fx: false });
       },
 
       playTrafficWhoosh() {

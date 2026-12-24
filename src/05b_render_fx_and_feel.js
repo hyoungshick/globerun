@@ -568,6 +568,7 @@
 
       flare(x, y, z, hex, size, intensity, life) {
         let best = this.flares[0];
+        if (!best) return;
         for (let i = 0; i < this.flares.length; i++) if (this.flares[i].life <= 0) { best = this.flares[i]; break; }
         best.life = best.max = life || 0.16;
         best.size = size || 7; best.intensity = intensity || 3.2;

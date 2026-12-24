@@ -905,7 +905,7 @@
       },
 
       // The ride met a solid (overlap ov): push it out, stop it as a wall does, and say so. True when the hit ended the run.
-      _hitWall(ov, pRad) {
+      _hitWall(ov, pRad, mat) {
         const nx = ov.nx, nz = ov.nz;
         app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
@@ -923,17 +923,21 @@
           app.speed = outX * fx + outZ * fz;
           this.impVx = outX - fx * app.speed; this.impVz = outZ - fz * app.speed;
           FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
+          // What the wall sounds and looks like follows from how the ride met it: a slow nudge thuds, a fast one
+          // rings and buckles the nose, a graze mostly slides.
+          let wallP = null;
+          if (-vn > 2.2) { const R = Impact.ride(); wallP = Impact.hit({ key: 'wall', gap: 0.25, x: app.px - nx * pRad, y: 0.9, z: app.pz - nz * pRad, nx, nz, vn: -vn, vt: Math.hypot(tangX, tangZ), tx: tangX, tz: tangZ, m1: R.m, a: R.mat, b: mat || 'stone' }); }
+          // the jolt in the camera and the hand is by the same measure, from a nudge (nothing) to a full stop
+          if (wallP && wallP.k > 0.3) this.addImpactFeedback(app.px - nx * pRad, 1.0, app.pz - nz * pRad, wallP.mag * 0.75, '#fde047', 'prop', nx, 0.3);
           // Yaw from the hit: the side of the nose that met the wall is pushed back.
           const side = fx * nz - fz * nx;
           this.yawSpinVel += Math.max(-1.6, Math.min(1.6, side * -vn * 0.06));
           // Scrapes & angled wall brushes deal ZERO damage! Only brutal head-on slams (>90 km/h perpendicular) chip 0.25 heart!
           if (this.collisionCooldown <= 0 && Math.abs(vn) > 9.5) {
             this.collisionCooldown = 1.65;
-            SoundStudio.playCurbSuspensionThump(0.65);
             FXPool.spawnBurst(app.px - nx * pRad, 0.9, app.pz - nz * pRad, 0xfde047, 8);
             if (Math.abs(vn) <= 25.0) RideDamage.take(app.px - nx * pRad, app.pz - nz * pRad, nx, nz, 0.3 + Math.abs(vn) / 45);
             if (Math.abs(vn) > 25.0) {
-              this.addImpactFeedback(app.px - nx * pRad, 1.0, app.pz - nz * pRad, 0.45, '#fde047', 'prop', nx, 0.3);
               this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
               if (this.halted()) return true;
             }
@@ -1598,7 +1602,7 @@
               this.impVx = ux * 18; this.impVz = uz * 18;
               app.speed *= 0.5;
               this.vx = Math.sin(app.heading) * app.speed; this.vz = Math.cos(app.heading) * app.speed;
-              SoundStudio.playHeavyMetalCrash(1.0, false);
+              Impact.hit({ x: app.px - ux * 1.5, y: 1.4, z: app.pz - uz * 1.5, nx: ux, nz: uz, vn: Math.max(10, relImpactMps), m1: mount.massFactor || 1, m2: MonsterKit.mass(b.spec), a: Impact.ride().mat, b: 'metal' });
               FXPool.spawnBurst(app.px - ux * 1.5, 1.6, app.pz - uz * 1.5, 0xe0f2fe, 12);
             } else if (isSuperDashHit || (playerAttackPower >= bossCounterPower * (CHALLENGE_PROFILE.counterRatio || 0.58) && playerIntoBoss > 4.8 && relImpactKmh >= minFullKmh)) {
               this.bossHitCooldown = CHALLENGE_PROFILE.cleanHitCooldown || 1.85;
@@ -1696,6 +1700,10 @@
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
               CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio, { x: -ux, z: -uz });
               RideDamage.take(hitWorldX, hitWorldZ, ux, uz, isSuperDashHit ? 0.8 : Math.min(2, 0.9 + relImpactMps / 34), true);
+              // The sound, the sparks and the scrap of a ram come from the same numbers as its damage: the two masses
+              // and the closing speed. A clean ram is never a tap, whatever the speeds were (both usually go the same way).
+              const hitP = Impact.hit({ x: hitWorldX, y: 1.4, z: hitWorldZ, nx: ux, nz: uz, vn: Math.max(16, vN), m1: mP, m2: mB, a: Impact.ride().mat, b: 'metal',
+                boost: (isSuperDashHit ? 2.2 : 1) * (isCrit ? 1.6 : 1) * (1 + 0.12 * Math.max(0, RamCombo.count - 1)) });
               FeelFX.bossHit(b, hitWorldX, 1.4, hitWorldZ, isSuperDashHit, b.hp <= 0);
               // The word over the monster uses the same count as the combo counter on screen (rams, not grind ticks).
               if (RamCombo.count >= 2 && !isCrit) ComicHit.word(hitWorldX, 2.6, hitWorldZ, `${RamCombo.count} HIT COMBO!`, RamCombo.count >= 3 ? 'big' : 'combo', finalDmg);
@@ -1705,10 +1713,14 @@
                 FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);
                 FeelFX.rollTrauma = 1; this.camTrauma = Math.max(this.camTrauma, 0.9);
                 FXPool.spawnShockwave(hitWorldX, 0.4, hitWorldZ, 0xfde047, 18);
-                SoundStudio.playHeavyMetalCrash(1.7, true);
                 FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
               }
-              FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, isSuperDashHit ? 54 : 32, { x: ux, z: uz });
+              {   // scrap is squeezed out along the contact plane, to both sides, and some goes on with the monster: none of it at the camera
+                const nScrap = Math.round(14 + 44 * hitP.crumple), side = Math.round(nScrap * 0.4);
+                FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, side, { x: -uz - ux * 0.3, z: ux - uz * 0.3 });
+                FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, side, { x: uz - ux * 0.3, z: -ux - uz * 0.3 });
+                FXPool.spawnMetalDebris(hitWorldX, 2.1, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, nScrap - side * 2, { x: -ux, z: -uz });
+              }
               FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 24 : 12);
               FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 12 : 7.0);
               if (isSuperDashHit) {
@@ -1748,14 +1760,13 @@
               this.vz = Math.cos(app.heading) * app.speed;
 
               if (b.hp <= 0 && typeof onBossBustedVictory === 'function') {
-                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.75 : 1.45, false);
-                this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.8 : 1.45, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, 1.15);
+                this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, Math.min(1.8, 0.3 + hitP.mag), isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, 1.15);
                 // A K.O. from the recoil in this same frame gives way to the win (see RunEnd).
                 onBossBustedVictory();
                 return;
               } else {
-                SoundStudio.playHeavyMetalCrash(isSuperDashHit ? 1.70 : 1.35, true);
-                this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, isSuperDashHit ? 1.75 : 1.35, isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, isSuperDashHit ? 1.25 : 0.95);
+                SoundStudio.playFemalePraise('hit');
+                this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, Math.min(1.75, 0.25 + hitP.mag), isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, isSuperDashHit ? 1.25 : 0.95);
                 if (isSuperDashHit) FXPool.spawnSonicMachCone(hitWorldX, 1.4, hitWorldZ, app.heading, 0xe879f9);
                 const comboTag = '';
                 FXPool.addFloatingText(isSuperDashHit ? `💥 SUPER 2X!! -${finalDmg}!${comboTag}` : `💥 CRUSH -${finalDmg}!${comboTag}`, isSuperDashHit ? '#f0abfc' : '#fde047');
@@ -1783,7 +1794,7 @@
               this.vx = Math.sin(app.heading) * app.speed;
               this.vz = Math.cos(app.heading) * app.speed;
 
-              SoundStudio.playHeavyMetalCrash(1.15, false);
+              Impact.hit({ x: hitWorldX, y: 1.2, z: hitWorldZ, nx: ux, nz: uz, vn: Math.max(4, relImpactMps), m1: mount.massFactor || 1, m2: MonsterKit.mass(b.spec), a: Impact.ride().mat, b: 'metal' });
               // A slow bump only bounces you off (it used to cost half a heart, the biggest and least
               // fair-feeling heart loss in bot playtests); the hint says what to do instead.
               this.addImpactFeedback(hitWorldX, 1.2, hitWorldZ, 0.8, '#fde68a', 'prop', ux * 1.3, 0.6);
@@ -1888,6 +1899,7 @@
             ac.spinVel = (Math.random() > 0.5 ? 1 : -1) * 7; ac.stunTimer = 1.3;
             app.speed *= (app.superDashTimer > 0 || app.hyperWarpTimer > 0) ? 0.97 : 0.86;
             this.vx = Math.sin(app.heading) * app.speed; this.vz = Math.cos(app.heading) * app.speed;
+            Impact.hit({ x: ac.mesh.position.x, y: 1.0, z: ac.mesh.position.z, nx: -nx, nz: -nz, vn: Math.max(4, Math.abs(app.speed) * 0.5), m1: mount.massFactor || 1, m2: 0.3, a: Impact.ride().mat, b: 'soft' });
             this.addImpactFeedback(ac.mesh.position.x, 1.0, ac.mesh.position.z, 0.32, '#fde68a', 'prop', -nx, 0.2);
             FXPool.addFloatingText(`${ac.label || '💨'} ${app.lang === 'en' ? 'BUMP!' : '쿵!'}`, '#fde68a');
             continue;
@@ -1910,7 +1922,8 @@
               ac.knockVz = (nz * 36 + (Math.random() - 0.5) * 12) * blastMult;
               ac.spinVel = (Math.random() > 0.5 ? 1 : -1) * 16.0;
               ac.stunTimer = 2.8;
-              SoundStudio.playHeavyMetalCrash(1.20, true);
+              Impact.hit({ x: cx, y: 1.2, z: cz, nx: -nx, nz: -nz, vn: Math.max(14, Math.abs(app.speed) * 0.6), m1: mount.massFactor || 1, m2: ac.isBus ? 4.6 : 1.05, a: Impact.ride().mat, b: 'metal', boost: 1.5 });
+              SoundStudio.playFemalePraise('hit');
               this.addImpactFeedback(cx, 1.2, cz, 0.95, app.hyperWarpTimer > 0 ? '#e879f9' : '#fde047', 'vehicle', -nx, 0.6);
               FXPool.addFloatingText(app.hyperWarpTimer > 0 ? '🌌 WARP BLAST!' : '💥 SMASH!', '#fde047');
             } else {
@@ -1945,8 +1958,9 @@
               const pVx = this.vx || Math.sin(app.heading) * app.speed, pVz = this.vz || Math.cos(app.heading) * app.speed;
               const closing = (pVx - cVx) * nx + (pVz - cVz) * nz;
               const hardHit = closing > (ac.isBus ? 15 : 19); // a little more room before a scrape costs a heart
-              SoundStudio.playHeavyMetalCrash(hardHit ? (ac.isBus ? 1.15 : 0.92) : 0.6, false);
-              this.addImpactFeedback(cx, 1.0, cz, hardHit ? (ac.isBus ? 0.95 : 0.78) : 0.45, hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);
+              // a bus is four cars' worth of weight: the same speed lands far lower and heavier
+              const carP = Impact.hit({ x: cx, y: 1.0, z: cz, nx: -nx, nz: -nz, vn: Math.max(5, closing), m1: mount.massFactor || 1, m2: ac.isBus ? 4.6 : 1.05, a: Impact.ride().mat, b: 'metal' });
+              this.addImpactFeedback(cx, 1.0, cz, Math.max(hardHit ? 0.7 : 0.35, carP.mag * 0.85), hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);
               if (hardHit) {
                 this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
                 if (this.halted()) return;
@@ -1992,7 +2006,7 @@
                 app.speed *= 0.45;
                 this.vx = Math.sin(app.heading) * app.speed;
                 this.vz = Math.cos(app.heading) * app.speed;
-                SoundStudio.playHeavyMetalCrash(1.35, false);
+                Impact.hit({ x: px + nx * pRad, y: 1.3, z: pz + nz * pRad, nx: -nx, nz: -nz, vn: Math.max(8, Math.abs(app.speed) * 0.7), m1: mount.massFactor || 1, m2: 8, a: Impact.ride().mat, b: 'metal' });
                 SoundStudio.playTramBell();
                 this.addImpactFeedback(px + nx * pRad, 1.3, pz + nz * pRad, 1.2, '#facc15', 'vehicle', -nx, 0.85);
                 this.losePlayerHearts(0.5, px + nx * pRad, pz + nz * pRad, 1.0);
@@ -2026,7 +2040,7 @@
                 app.speed *= 0.42;
                 this.vx = Math.sin(app.heading) * app.speed;
                 this.vz = Math.cos(app.heading) * app.speed;
-                SoundStudio.playHeavyMetalCrash(0.85, false);
+                Impact.hit({ x: ng.x, y: 1.0, z: ng.z, nx: ux, nz: uz, vn: Math.max(6, Math.abs(app.speed) * 0.8), m1: mount.massFactor || 1, a: Impact.ride().mat, b: 'metal' });
                 this.addImpactFeedback(ng.x, 1.0, ng.z, 0.75, '#38bdf8', 'vehicle', ux, 0.5);
                 FXPool.addFloatingText('🚧 SMALL MOUNT ONLY!', '#fda4af');
               }
@@ -2183,7 +2197,7 @@
               const b = this.buildings[list[k]];
               if (app.py >= b.h) continue;
               const ov = this.bldOverlap(b, app.px, app.pz, pRad);
-              if (ov && this._hitWall(ov, pRad)) return;
+              if (ov && this._hitWall(ov, pRad, 'stone')) return;
             }
           }
         }
@@ -2193,7 +2207,7 @@
           const ov = this.bldOverlap(b, app.px, app.pz, pRad);
           if (!ov) continue;
           const v = Math.abs(app.speed);
-          if (this._hitWall(ov, pRad)) return;
+          if (this._hitWall(ov, pRad, b.flora ? 'wood' : 'metal')) return;
           if (this.wallPush && b.flora) StreetProps.shake(b, v);
         }
         this.wallX = app.px; this.wallZ = app.pz;
