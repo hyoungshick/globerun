@@ -117,7 +117,7 @@ flowchart TD
 - **버스 구성:** 효과음(`sfxGain`)과 환경음(`ambMasterGain`)은 글루 컴프레서를 거치고, 음악(`musicBus` → `musicDuck`)과 음성(`voiceBus`)은 그 뒤에서 합쳐져 소프트 클리퍼와 브릭월 리미터(-2.5 dB)를 지나 `masterGain`으로 나갑니다. 리버브는 1.45초 스테레오 홀 IR(14 ms 프리딜레이, 초기 반사, 시간에 따라 어두워지는 꼬리)입니다.
 - **HTMLAudio 라우팅:** BGM, 엔딩 음악, 음성 클립 26종은 `createMediaElementSource`로 WebAudio에 연결되고, 각 요소의 `.volume` 쓰기는 부드럽게 보간되는 GainNode로 대체됩니다. 기존 코드의 `audioEl.volume = x`는 그대로 동작하며, `element.volume`이 읽기 전용인 iOS에서도 볼륨, 덕킹, 음소거가 정확히 적용됩니다.
 - **덕킹:** `SoundStudio.duckMusic(depth, holdSec)`가 큰 충돌, 피격, 슈퍼 대시, 보스 산산조각 순간에 음악을 잠깐 낮춰 타격음이 묻히지 않게 합니다.
-- **녹음 레이어:** `playHeavyMetalCrash`는 실제 녹음(폭발, 큰북, 철판)을 `scripts/prepare-crash.py`로 미리 믹싱한 완성 충돌음(`crash_*`, 강타는 `crash_heavy_*`, 각 4종)을 그대로 재생하고 합성음을 섞지 않습니다(예전에는 잡음 층이 충돌마다 1초 넘게 남았습니다). `playCatastrophicBossShatter`(충돌음 + 더 깊은 두 번째 폭발 + 금속 파편)와 `playDamageHit`(펀치 + 철판)도 녹음만 씁니다. `playBossWeaponFireSFX`(레이저), `playItemPickup`(박스 파괴 + 코인), UI 클릭과 확인음에는 Kenney 샘플이 합성음 위에 겹쳐집니다. 같은 프레임에 두 번 호출되던 보스 타격 크래시는 45 ms 안의 재호출을 합쳐 트랜지언트가 뭉개지지 않습니다.
+- **녹음 레이어:** `playHeavyMetalCrash`는 실제 녹음(차량 충돌, 철판, 폭발, 큰북)을 `scripts/prepare-crash.py`로 미리 믹싱한 스테레오 완성 충돌음(`crash_*`, 강타는 두 박자로 치는 `crash_heavy_*`, 각 5종)을 그대로 재생하고 합성음을 섞지 않습니다(예전에는 잡음 층이 충돌마다 1초 넘게 남았습니다). `playCatastrophicBossShatter`(전용 마무리 `crash_ko_*`)와 `playDamageHit`(펀치 + 철판)도 녹음만 씁니다. `playBossWeaponFireSFX`(레이저), `playItemPickup`(박스 파괴 + 코인), UI 클릭과 확인음에는 Kenney 샘플이 합성음 위에 겹쳐집니다. 같은 프레임에 두 번 호출되던 보스 타격 크래시는 45 ms 안의 재호출을 합쳐 트랜지언트가 뭉개지지 않습니다.
 - **루프:** `SoundStudio._updateRecordedLoops()`가 매 프레임 엔진 루프(자동차, RPM에 따라 피치와 필터), 부스트 추진 루프, 아스팔트 슬립 시 스키드 루프를 제어합니다. 샘플이 아직 로드되지 않았거나 파일이 없으면 조용히 건너뛰므로 합성음만으로도 게임은 정상 동작합니다.
 
 ### 4.4 외부 지오·기상 API 연동 및 무중단 오프라인 폴백 (`05`, `06`)

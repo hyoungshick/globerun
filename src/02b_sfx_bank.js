@@ -1,13 +1,15 @@
     // =========================================================================
     // 2B. SAMPLE BANK (CC0/MIT one-shots, see assets/sfx/CREDITS.md, + seamless loops, assets/sfx/)
-    //     crash_* and crash_heavy_* are finished crashes, mixed from recordings by
+    //     crash_*, crash_heavy_* and crash_ko_* are finished crashes, in stereo, mixed from recordings by
     //     scripts/prepare-crash.py and played as they are; the other one-shots are
     //     layers for smaller events. Missing files never break play.
     // =========================================================================
     const SFX_LOOP_BODY_SEC = { engine_loop: 7.750, thrust_loop: 4.750, skid_loop: 3.257 };
     const SFX_LOOP_PAD_SEC = 0.1;
     const SFX_SAMPLE_NAMES = [
-      'crash_0', 'crash_1', 'crash_2', 'crash_3', 'crash_heavy_0', 'crash_heavy_1', 'crash_heavy_2', 'crash_heavy_3',
+      'crash_0', 'crash_1', 'crash_2', 'crash_3', 'crash_4',
+      'crash_heavy_0', 'crash_heavy_1', 'crash_heavy_2', 'crash_heavy_3', 'crash_heavy_4',
+      'crash_ko_0', 'crash_ko_1',
       'metal_heavy_0', 'metal_heavy_1', 'metal_heavy_2', 'metal_heavy_3', 'metal_heavy_4',
       'metal_med_0', 'metal_med_1', 'metal_med_2',
       'plate_heavy_0', 'plate_heavy_1', 'plate_heavy_2',
@@ -24,8 +26,9 @@
     // differed by up to 4 to 5 dB: the same hit came out loud one time and soft the next. Each variant is
     // trimmed to its family's median loudness (EBU R128 maximum momentary; tools/music/sfx_levels.py).
     const SFX_VARIANT_TRIM_DB = {
-      crash_0: 0.0, crash_1: -0.1, crash_2: 1.5, crash_3: -0.4,
-      crash_heavy_0: -0.2, crash_heavy_1: 0.2, crash_heavy_2: 1.5, crash_heavy_3: -0.2,
+      crash_0: -1.1, crash_1: 0.7, crash_2: -0.5, crash_3: 0.0, crash_4: 0.1,
+      crash_heavy_0: -1.1, crash_heavy_1: 0.3, crash_heavy_2: -1.3, crash_heavy_3: 0.1, crash_heavy_4: 0.0,
+      crash_ko_0: -0.2, crash_ko_1: 0.2,
       crunch_0: 0.0, crunch_1: -1.9, crunch_2: -1.1, crunch_3: 0.4, crunch_4: 2.8,
       glass_heavy_0: -0.5, glass_heavy_1: 0.0, glass_heavy_2: 0.4,
       laser_0: 0.6, laser_1: 0.0, laser_2: -0.6,

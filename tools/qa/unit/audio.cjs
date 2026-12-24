@@ -875,13 +875,14 @@ test('a crash is one finished recording: nothing synthesized, matched to how har
     const hit = (sev) => { SoundStudio.ctx.currentTime += 1; played = []; SoundStudio.playHeavyMetalCrash(sev, false); return played; };
     const light = hit(0.6), mid = hit(1.2), hard = hit(1.7), run = []; for (let i = 0; i < 12; i++) run.push(hit(1.7)[0][0]);
     played = []; SoundStudio.playHeavyMetalCrash(1.7, false); const twice = played.length;
-    SoundStudio.ctx.currentTime += 1; SoundStudio.playCatastrophicBossShatter(); SoundStudio.playDamageHit(); SoundStudio.playCollisionImpact(0.4, 'prop');
+    SoundStudio.ctx.currentTime += 1; played = []; SoundStudio.playCatastrophicBossShatter(); SoundStudio.playHeavyMetalCrash(1.7, false); const ko = played.slice(); SoundStudio.playDamageHit(); SoundStudio.playCollisionImpact(0.4, 'prop');
     SfxBank.play = play; SoundStudio.playFemalePraise = praise; SoundStudio.duckMusic = duck;
-    return JSON.stringify({ light, mid, hard, run, twice, made, names: SFX_SAMPLE_NAMES, trims: Object.keys(SFX_VARIANT_TRIM_DB) }); })()`));
+    return JSON.stringify({ light, mid, hard, ko, run, twice, made, names: SFX_SAMPLE_NAMES, trims: Object.keys(SFX_VARIANT_TRIM_DB) }); })()`));
   assert.equal(r.made, 0);
   for (const h of [r.light, r.mid, r.hard]) assert.equal(h.length, 1, 'one hit, one sound');
   assert.match(r.light[0][0], /^crash_\d$/); assert.match(r.mid[0][0], /^crash_\d$/); assert.match(r.hard[0][0], /^crash_heavy_\d$/);
+  assert.equal(r.ko.length, 1, 'the last hit is one sound of its own, not two on top of each other'); assert.match(r.ko[0][0], /^crash_ko_\d$/);
   assert.ok(r.light[0][1] < r.mid[0][1] && r.mid[0][1] < r.hard[0][1], 'a harder hit is louder');
   r.run.forEach((n, i) => assert.ok(!i || n !== r.run[i - 1], 'not the same one again')); assert.equal(r.twice, 0, 'the second report of one hit is merged');
-  for (const f of ['crash', 'crash_heavy']) for (let i = 0; i < 4; i++) { const n = f + '_' + i; assert.ok(r.names.includes(n) && r.trims.includes(n) && fs.existsSync(path.join(root, 'assets/sfx/' + n + '.mp3')), n); }
+  for (const [f, k] of [['crash', 5], ['crash_heavy', 5], ['crash_ko', 2]]) for (let i = 0; i < k; i++) { const n = f + '_' + i; assert.ok(r.names.includes(n) && r.trims.includes(n) && fs.existsSync(path.join(root, 'assets/sfx/' + n + '.mp3')), n); }
 });

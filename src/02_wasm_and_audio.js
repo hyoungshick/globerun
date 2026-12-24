@@ -1458,9 +1458,9 @@
         o.start(t); o.stop(t + 0.25);
       },
 
-      // A crash is one finished recording, mixed beforehand from real hits (scripts/prepare-crash.py): steel first,
-      // then the blast and the weight, and a clean end. Nothing is synthesized here: layers of filtered noise
-      // left a second of hiss after every hit (owner, 2026-12-25). Four of each, never the same twice running.
+      // A crash is one finished recording, mixed beforehand from real hits (scripts/prepare-crash.py): contact, body,
+      // weight and debris, with a clean end; a hard one lands in two beats. Nothing is synthesized here: layers of
+      // filtered noise left a second of hiss after every hit (owner, 2026-12-25). Five of each, never the same twice running.
       playHeavyMetalCrash(severity, isOffensiveCrush) {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
@@ -1471,20 +1471,17 @@
         }
         this._lastCrashT = t;
         const sev = Math.min(1.8, Math.max(0.55, severity || 1.0)), heavy = sev >= 1.3;
-        const o = { gain: heavy ? 0.86 + (sev - 1.3) * 0.28 : 0.4 + (sev - 0.55) * 0.55, rate: 1.03 - (sev - 0.55) * 0.05, rateVar: 0.03 };
-        SfxBank.play(heavy ? SfxBank.pick('crash_heavy', 4) : SfxBank.pick('crash', 4), o) || SfxBank.play('car_impact_0', o);
+        const o = { gain: heavy ? 1.1 + (sev - 1.3) * 0.5 : 0.36 + (sev - 0.55) * 0.55, rate: 1.03 - (sev - 0.55) * 0.05, rateVar: 0.03 };
+        SfxBank.play(heavy ? SfxBank.pick('crash_heavy', 5) : SfxBank.pick('crash', 5), o) || SfxBank.play('car_impact_0', o);
         this.duckMusic(Math.min(0.6, 0.25 + sev * 0.18), 0.10 + sev * 0.08);
         if (isOffensiveCrush) this.playFemalePraise('hit');
       },
 
-      // The monster goes down: the crash, a second, deeper blast behind it, and a few pieces landing.
+      // The monster goes down: a crash of its own, longer and deeper, with glass and a low end that rolls away.
       playCatastrophicBossShatter() {
         if (!this.ready || this.muted || !this.sfxOn) return;
-        this._lastCrashT = undefined;
-        this.playHeavyMetalCrash(1.8, false);
-        SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.8, rate: 0.9, rateVar: 0.02 });
-        SfxBank.play(SfxBank.pick('crash_heavy', 4), { gain: 0.8, rate: 0.76, rateVar: 0.02, delay: 0.3 });
-        [0.62, 0.86, 1.15].forEach((d, k) => SfxBank.play(SfxBank.pick('metal_med', 3), { gain: 0.26 - k * 0.06, delay: d, rate: 0.95 + k * 0.1, pan: (k % 2 ? -0.6 : 0.6) }));
+        this._lastCrashT = this.ctx.currentTime;   // the hit that did it is part of this sound
+        if (!SfxBank.play(SfxBank.pick('crash_ko', 2), { gain: 1.45, rateVar: 0.02 })) SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 1.0 });
         this.duckMusic(0.7, 0.9);
       },
 

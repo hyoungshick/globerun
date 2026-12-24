@@ -12,7 +12,7 @@ import json, os, re, subprocess, statistics
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SFX = os.path.join(ROOT, 'assets', 'sfx')
-FAMILIES = {'crash': 4, 'crash_heavy': 4, 'crunch': 5, 'glass_heavy': 3, 'laser': 3, 'lowboom': 2, 'metal_heavy': 5, 'metal_med': 3,
+FAMILIES = {'crash': 5, 'crash_heavy': 5, 'crash_ko': 2, 'crunch': 5, 'glass_heavy': 3, 'laser': 3, 'lowboom': 2, 'metal_heavy': 5, 'metal_med': 3,
             'plate_heavy': 3, 'punch_heavy': 3}
 
 

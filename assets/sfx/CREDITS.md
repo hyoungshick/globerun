@@ -12,17 +12,17 @@ The files below, except the crash mixes, are derived from Kenney (www.kenney.nl)
 
 ## Crash mixes
 
-`crash_0..3` and `crash_heavy_0..3` are mixed by `scripts/prepare-crash.py` from these recordings, taken from the Ubuntu 24.04 packages named (their `copyright` files state each licence):
+`crash_0..4`, `crash_heavy_0..4` and `crash_ko_0..1` are mixed by `scripts/prepare-crash.py` from the recordings below. The Pixabay originals are not in this repository: the [Pixabay Content License](https://pixabay.com/service/license-summary/) allows commercial use and adaptation without attribution, but not passing the files on as they are.
 
-| Source | Author | Package | License |
-| --- | --- | --- | --- |
-| Explosion | ZAQraven | supertuxkart-data, `sfx/explosion.ogg` | CC0 1.0 |
-| Explosion | ReadeOnly (freesound.org 186951) | cdogs-sdl-data, `sounds/explosion/0.ogg` | CC0 1.0 |
-| Explosions | from public domain sounds on freesound.org | endless-sky-data, `final explosion small.wav`, `final explosion medium.wav` | Public domain |
-| Rock break | AlanCat (freesound.org 381645) | endless-sky-data, `asteroid crunch medium.wav` | Public domain |
-| Struck object | hullum (freesound.org 415581) | sonic-pi-samples, `perc_impact2.flac` | CC0 1.0 |
-| Taiko, bass drums, tom | Frank Wen and contributors, FluidR3 GM | fluid-soundfont-gm | MIT, Copyright (c) 2000-2002, 2008 Frank Wen |
-| Steel, punch, car impact | Kenney, the files above | - | CC0 1.0 / MIT |
+| Source | Author | License |
+| --- | --- | --- |
+| [Car Crash Sound Effect](https://pixabay.com/sound-effects/film-special-effects-car-crash-sound-effect-376874/) | DRAGON-STUDIO | Pixabay Content License |
+| [Car Crash Sound](https://pixabay.com/sound-effects/film-special-effects-car-crash-sound-376882/) | DRAGON-STUDIO | Pixabay Content License |
+| [Hard Heavy Impact](https://pixabay.com/sound-effects/film-special-effects-hard-heavy-impact-515256/) | DRAGON-STUDIO | Pixabay Content License |
+| [Boom Crash](https://pixabay.com/sound-effects/horror-boom-crash-487664/) | DRAGON-STUDIO | Pixabay Content License |
+| [Clank Car Crash Collision](https://pixabay.com/sound-effects/film-special-effects-clank-car-crash-collision-6206/) | qubodup (freesound_community) | Pixabay Content License |
+| [Broken Glass Impact](https://pixabay.com/sound-effects/broken-glass-impact-454859/) | Universfield | Pixabay Content License |
+| Bass drums, tom and taiko, FluidR3 GM (Ubuntu package fluid-soundfont-gm) | Frank Wen and contributors | MIT, Copyright (c) 2000-2002, 2008 Frank Wen |
 
 CC0 assets need no attribution; Kenney is credited anyway. The MIT-licensed files require the copyright notice above to be kept with them.
 
