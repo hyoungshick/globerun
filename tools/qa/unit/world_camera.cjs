@@ -745,3 +745,49 @@ for (const [name,w,depth,suburban,seed,meshes,fit,probes] of fallbackLotCases) {
     assert.deepEqual(r.hits,probes.map(p=>p[2]),'collider agrees with the floor-level model, not the reserved lot');
   });
 }
+
+// A small street network in the world, as buildCityOpenWorld makes it.
+const streetsFixture = `
+  const lay = (nodes, edges) => {
+    world.nodes = nodes.map(([x, z], id) => ({ id, x, z, adj: [] })); world.edges = []; world.spatialGrid = {}; world.waterRects = []; world.fordZones = [];
+    edges.forEach(([a, b, halfW, more]) => { const p = world.nodes[a], q = world.nodes[b], dx = q.x - p.x, dz = q.z - p.z, len = Math.hypot(dx, dz), i = world.edges.length;
+      const e = { a, b, ax: p.x, az: p.z, bx: q.x, bz: q.z, dx, dz, len, lenSq: len * len, nx: -dz / len, nz: dx / len, halfW, isBridge: false, isNarrow: false, surface: 'asphalt', ...more };
+      world.edges.push(e); p.adj.push(i); q.adj.push(i); addEdgeToSpatialGrid(i, e); });
+    Tex.roadLanes = Tex.roadLanes || new THREE.Texture(); Tex.zebra = Tex.zebra || new THREE.Texture();
+    const group = new THREE.Group(), M = () => new THREE.MeshBasicMaterial(), mats = { walk: M(), kerb: M(), asphalt: M(), gravel: M() };
+    const stat = RoadPaving.build(group, mats), of = (o) => group.children.find((m) => m.renderOrder === o);
+    const pts = (m) => { const P = m ? m.geometry.attributes.position.array : [], out = []; for (let i = 0; i < P.length; i += 3) out.push([P[i], P[i + 2]]); return out; };
+    return { stat, group, tar: pts(of(-7)), paint: pts(of(-6)), zebra: pts(of(-5)), meshes: group.children.length };
+  };`;
+
+test('a winding street keeps its lines and its kerb through every bend, and is drawn in a handful of calls', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { ${streetsFixture}
+    const N = [[0, 0]], E = []; let a = 0; for (let i = 0; i < 40; i++) { a += Math.sin(i * 0.5) * 0.22; const p = N[i]; N.push([p[0] + Math.cos(a) * 16, p[1] + Math.sin(a) * 16]); E.push([i, i + 1, i < 20 ? 8.8 : 10.4]); }
+    const o = lay(N, E); const bad = o.tar.filter(([x, z]) => queryEnvironmentAt(x, z).roadMargin > 1.4).length;
+    return JSON.stringify({ km: o.stat.km, lined: o.stat.lined, streets: o.stat.streets, meshes: o.meshes, bad, finite: o.tar.concat(o.paint).every(([x, z]) => isFinite(x + z)) }); })()`));
+  assert.equal(r.streets, 1, 'followed as one street'); assert.ok(r.lined > r.km * 0.95, 'lines along ' + r.lined + ' of ' + r.km + ' km');
+  assert.ok(r.meshes <= 8, 'one mesh per material: ' + r.meshes); assert.equal(r.bad, 0, 'what looks like road counts as road'); assert.ok(r.finite);
+});
+
+test('a crossing has rounded corners and one zebra per arm, and streets laid over each other are painted once', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { ${streetsFixture}
+    const o = lay([[0, 0], [90, 0], [-90, 0], [0, 80]], [[0, 1, 9], [0, 2, 9], [0, 3, 8]]);
+    const near = (list, x, z, m) => list.some((p) => Math.hypot(p[0] - x, p[1] - z) < m), out = o.tar.filter(([x, z]) => queryEnvironmentAt(x, z).roadMargin > 1.4).length;
+    // past the bare corner (8, 9), along the diagonal
+    const round = o.tar.some(([x, z]) => x > 8.3 && x < 13 && z > 9.3 && z < 14);
+    const twin = lay([[0, 0], [200, 0], [0, 7], [200, 7]], [[0, 1, 10], [2, 3, 9]]);
+    return JSON.stringify({ out, round, zebras: o.zebra.length, inCrossing: o.paint.filter(([x, z]) => Math.abs(x) < 9 && Math.abs(z) < 9).length, twin: twin.stat.lined, one: 0.2 }); })()`));
+  assert.ok(r.round && r.out === 0, 'the corner is filled, no further than a ride may go'); assert.ok(r.zebras >= 3 * 8, 'zebra and stop line on three arms: ' + r.zebras);
+  assert.equal(r.inCrossing, 0, 'no lines inside the crossing'); assert.ok(r.twin > 0.15 && r.twin < 0.21, 'only the wider of the two is painted: ' + r.twin);
+});
+
+test('grass lies down under the ride and its fresh track, and stands up again', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { queryEnvironmentAt = () => ({ roadMargin: 20, waterDepth: 0, distToWater: 99 }); RenderFX.tier = 'medium'; const parent = new THREE.Group(); GrassField.build(parent, { groundHex: 0x3f624d });
+    world.boss = null; app.py = 0; const V = GrassField.uniforms.uPress.value, on = () => V.slice(2).filter((v) => v.w > 0).length;
+    for (let i = 0; i < 30; i++) { app.px = i * 0.5; app.pz = 0; GrassField.update(1 / 60); } const ride = [V[0].x, V[0].w], track = on();
+    app.py = 3; GrassField.update(1 / 60); const jump = V[0].w; for (let i = 0; i < 200; i++) GrassField.update(1 / 60); return JSON.stringify({ ride, track, jump, later: on(), calls: parent.children.length }); })()`));
+  assert.deepEqual(r.ride, [14.5, 1]); assert.ok(r.track >= 4, 'a track behind the ride: ' + r.track); assert.equal(r.jump, 0, 'not from the air'); assert.equal(r.later, 0); assert.equal(r.calls, 1);
+});

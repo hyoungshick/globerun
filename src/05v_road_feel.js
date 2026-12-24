@@ -388,3 +388,306 @@
         }
       }
     };
+
+    // ---------------------------------------------------------------------------------------
+    // RoadPaving: the surface of the whole street network, laid as continuous strips and drawn with
+    // one call per material. Each map segment used to be its own rectangle with round caps between
+    // them: the lines and kerbs stopped short of every bend (half to two thirds of the road length of
+    // the real cities had no lane lines), narrow roads grew a disc at every map point, and corners
+    // were bare notches.
+    //  - A street is followed through its bends, so sidewalk, kerb, asphalt and lines run on.
+    //  - Where streets meet, each corner between two arms is rounded off (the idea is from citygen,
+    //    MIT, github.com/hxtnv/citygen), and the kerb and the sidewalk go round it.
+    //  - A corner is only rounded as far as a ride still counts as on the road there (1.4 m past the
+    //    asphalt, see queryEnvironmentAt), so what looks like road is road.
+    // Bridges keep their own raised deck; they only count as arms of the crossing they end at.
+    // ---------------------------------------------------------------------------------------
+    const RoadPaving = {
+      WALK: 1.85, SLACK: 1.3,
+
+      _strip() {
+        const P = [], U = [], I = [];
+        const v = (x, y, z, a, b) => { P.push(x, y, z); U.push(a, b); return P.length / 3 - 1; };
+        const tri = (a, b, c) => {   // always facing up
+          const ux = P[b * 3] - P[a * 3], uz = P[b * 3 + 2] - P[a * 3 + 2], wx = P[c * 3] - P[a * 3], wz = P[c * 3 + 2] - P[a * 3 + 2];
+          if (uz * wx - ux * wz >= 0) I.push(a, b, c); else I.push(a, c, b);
+        };
+        return { P, U, I, v, tri, quad(a, b, c, d) { tri(a, b, c); tri(b, d, c); } };
+      },
+      _mesh(s, mat, order, parent) {
+        if (!s.I.length) return null;
+        const g = new THREE.BufferGeometry(), n = s.P.length / 3, N = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) N[i * 3 + 1] = 1;
+        g.setAttribute('position', new THREE.Float32BufferAttribute(s.P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(s.U, 2)); g.setIndex(s.I);
+        const m = new THREE.Mesh(g, mat);
+        m.renderOrder = order; m.receiveShadow = true; m.userData.batchWide = true; m.userData.paving = true;
+        parent.add(m);
+        return m;
+      },
+
+      // Where the arms of a node meet: for each corner between neighbouring arms (counter-clockwise), its
+      // outline at `k` metres past the asphalt edge, and how far along each arm it reaches.
+      corners(n) {
+        const arms = n.adj.map((ei) => {
+          const e = world.edges[ei], out = e.a === n.id ? 1 : -1, ux = e.dx / e.len * out, uz = e.dz / e.len * out;
+          return { ei, e, ux, uz, h: e.halfW, ang: Math.atan2(uz, ux), left: 0, right: 0 };
+        }).sort((p, q) => p.ang - q.ang);
+        const list = arms.map((p, i) => {
+          const q = arms[(i + 1) % arms.length];
+          let th = q.ang - p.ang; if (th <= 1e-6) th += Math.PI * 2;
+          const at = (a, s, side, k) => [n.x + a.ux * s - a.uz * side * (a.h + k), n.z + a.uz * s + a.ux * side * (a.h + k)];
+          if (th > Math.PI * 1.02) {   // the outer side of a bend, or a dead end: round
+            const a0 = p.ang + Math.PI / 2, span = th - Math.PI, seg = Math.max(2, Math.ceil(span / 0.35));
+            return { p, q, round: true, line: (k) => Array.from({ length: seg + 1 }, (_, j) => { const f = j / seg, a = a0 + span * f, r = p.h + (q.h - p.h) * f + k; return [n.x + Math.cos(a) * r, n.z + Math.sin(a) * r]; }), hub: [n.x, n.z] };
+          }
+          const sin = Math.sin(th), cos = Math.cos(th);
+          if (th > Math.PI * 0.94) return { p, q, line: (k) => [at(p, 0, 1, k), at(q, 0, -1, k)], hub: [n.x, n.z] };
+          const sp = (q.h + p.h * cos) / sin, sq = (p.h + q.h * cos) / sin;
+          const r = Math.min(9, this.SLACK / (1 - Math.sin(th / 2)));
+          let t = r / Math.tan(th / 2);
+          t = Math.min(t, p.e.len * 0.9 - sp, q.e.len * 0.9 - sq);
+          p.left = Math.max(0, Math.min(p.e.len, sp + Math.max(0, t))); q.right = Math.max(0, Math.min(q.e.len, sq + Math.max(0, t)));
+          if (t < 0.3) return { p, q, sharp: true };   // two roads running side by side: nothing to round
+          return { p, q, hub: at(p, sp, 1, 0), line: (k) => {
+            const A = at(p, sp + t, 1, k), B = at(q, sq + t, -1, k), kp = (k + k * cos) / sin, C = at(p, sp + kp, 1, k);
+            return Array.from({ length: 7 }, (_, j) => { const f = j / 6, g = 1 - f; return [g * g * A[0] + 2 * g * f * C[0] + f * f * B[0], g * g * A[1] + 2 * g * f * C[1] + f * f * B[1]]; });
+          } };
+        });
+        return { arms, list };
+      },
+
+      // Streets: runs of land segments followed through their bends.
+      streets() {
+        const E = world.edges, N = world.nodes, used = new Set(), out = [];
+        const through = (ni) => {
+          const a = N[ni].adj; if (a.length !== 2) return false;
+          const p = E[a[0]], q = E[a[1]];
+          if (p.isBridge || q.isBridge || p.isNarrow !== q.isNarrow) return false;
+          const s = (p.a === ni ? 1 : -1) * (q.a === ni ? 1 : -1);
+          return (p.dx * q.dx + p.dz * q.dz) / (p.len * q.len) * s < 0.25;   // turns by less than about 75 degrees
+        };
+        const walk = (ei, from) => {
+          const run = [{ e: E[ei], n: from }]; used.add(ei); let ni = E[ei].a === from ? E[ei].b : E[ei].a;
+          while (through(ni)) { const k = N[ni].adj.find((i) => !used.has(i)); if (k === undefined) break; run.push({ e: E[k], n: ni }); used.add(k); ni = E[k].a === ni ? E[k].b : E[k].a; }
+          out.push({ run, end: ni, loop: ni === from && through(ni) });
+        };
+        E.forEach((e, i) => { if (used.has(i) || e.isBridge) return; if (!through(e.a)) walk(i, e.a); else if (!through(e.b)) walk(i, e.b); });
+        E.forEach((e, i) => { if (!used.has(i) && !e.isBridge) walk(i, e.a); });   // closed loops
+        return out;
+      },
+
+      // The centre line of a street: points with the distance along it, the half width there and the
+      // direction to the side (longer on the outside of a bend, so strips keep their width).
+      centre(st) {
+        const pts = [], N = world.nodes;
+        let s = 0;
+        st.run.forEach((r, i) => {
+          const e = r.e, A = N[r.n], B = N[e.a === r.n ? e.b : e.a], ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len;
+          const prev = i ? st.run[i - 1].e.halfW : e.halfW, next = i < st.run.length - 1 ? st.run[i + 1].e.halfW : e.halfW;
+          if (!i) pts.push({ x: A.x, z: A.z, s, h: e.halfW });
+          // a street that gets wider or narrower does so over a few metres, on the narrow side
+          const tp = (o) => Math.min(e.len * 0.45, Math.max(6, (o - e.halfW) * 4));
+          if (prev > e.halfW + 0.05) pts.push({ x: A.x + ux * tp(prev), z: A.z + uz * tp(prev), s: s + tp(prev), h: e.halfW });
+          if (next > e.halfW + 0.05) pts.push({ x: B.x - ux * tp(next), z: B.z - uz * tp(next), s: s + e.len - tp(next), h: e.halfW });
+          s += e.len;
+          pts.push({ x: B.x, z: B.z, s, h: Math.max(e.halfW, next), node: i < st.run.length - 1 });
+        });
+        // A bend is a curve, not a corner: it leaves the map's line by at most SLACK metres, on the inside.
+        for (let i = pts.length - 2; i > 0; i--) {
+          const p = pts[i], a = pts[i - 1], b = pts[i + 1]; if (!p.node) continue;
+          const la = p.s - a.s, lb = b.s - p.s, ax = (p.x - a.x) / la, az = (p.z - a.z) / la, bx = (b.x - p.x) / lb, bz = (b.z - p.z) / lb;
+          const half = Math.sqrt(Math.max(0, (1 - ax * bx - az * bz) / 2)), t = Math.min(la * 0.48, lb * 0.48, half > 1e-3 ? this.SLACK * 2 / half : 0);
+          if (half < 0.03 || t < 0.6) continue;
+          const n = half > 0.2 ? 6 : 3, arc = [];
+          for (let k = 0; k <= n; k++) {
+            const f = k / n, g = 1 - f, w = f < 0.5 ? a.h + (p.h - a.h) * (1 - t / la * (1 - 2 * f)) : p.h + (b.h - p.h) * (t / lb * (2 * f - 1));
+            arc.push({ x: g * g * (p.x - ax * t) + 2 * g * f * p.x + f * f * (p.x + bx * t), z: g * g * (p.z - az * t) + 2 * g * f * p.z + f * f * (p.z + bz * t), s: p.s - t + 2 * t * f, h: w });
+          }
+          pts.splice(i, 1, ...arc);
+        }
+        for (let i = 0; i < pts.length; i++) {
+          let a = pts[i - 1], b = pts[i + 1]; const p = pts[i];
+          if (st.loop && !a) a = pts[pts.length - 2]; if (st.loop && !b) b = pts[1];
+          const d = (o, q) => { const x = q.x - o.x, z = q.z - o.z, l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+          const d0 = a ? d(a, p) : d(p, b), d1 = b ? d(p, b) : d0;
+          let mx = -(d0[1] + d1[1]), mz = d0[0] + d1[0]; const l = Math.hypot(mx, mz) || 1; mx /= l; mz /= l;
+          const k = 1 / Math.max(0.6, -mx * d1[1] + mz * d1[0]);
+          p.nx = mx * k; p.nz = mz * k;
+        }
+        pts.length_ = s;
+        return pts;
+      },
+      // The part of a centre line between two distances.
+      cut(pts, s0, s1) {
+        const at = (s) => {
+          let i = 1; while (i < pts.length - 1 && pts[i].s < s) i++;
+          const a = pts[i - 1], b = pts[i], f = Math.max(0, Math.min(1, (s - a.s) / Math.max(1e-6, b.s - a.s))), m = (k) => a[k] + (b[k] - a[k]) * f;
+          return { x: m('x'), z: m('z'), s, h: m('h'), nx: m('nx'), nz: m('nz') };
+        };
+        return s1 - s0 < 0.05 ? [] : [at(s0)].concat(pts.filter((p) => p.s > s0 + 0.05 && p.s < s1 - 0.05), [at(s1)]);
+      },
+      // A strip along points, between two offsets to the side.
+      lay(b, pts, o0, o1, y, uv) {
+        let a0 = -1, a1 = -1;
+        pts.forEach((p) => {
+          const l = o0(p), r = o1(p), x0 = p.x + p.nx * l, z0 = p.z + p.nz * l, x1 = p.x + p.nx * r, z1 = p.z + p.nz * r;
+          const u0 = uv(p, 0, x0, z0), u1 = uv(p, 1, x1, z1), b0 = b.v(x0, y, z0, u0[0], u0[1]), b1 = b.v(x1, y, z1, u1[0], u1[1]);
+          if (a0 >= 0) b.quad(a0, a1, b0, b1);
+          a0 = b0; a1 = b1;
+        });
+      },
+      _fan(b, hub, line, y, uv) {
+        const c = b.v(hub[0], y, hub[1], ...uv(hub[0], hub[1])); let p = -1;
+        line.forEach(([x, z]) => { const q = b.v(x, y, z, ...uv(x, z)); if (p >= 0) b.tri(c, p, q); p = q; });
+      },
+
+      // Lane lines for two, four and six lanes side by side in one picture, so every street shares a material.
+      LANES: [2, 4, 6],
+      laneFor(h) { return h < 6.8 ? 0 : (h < 13 ? 1 : 2); },
+      _paint() {
+        const c = document.createElement('canvas'); c.width = 2048; c.height = 256;
+        const x = c.getContext('2d'), W = 2048 / 3; x.clearRect(0, 0, 2048, 256);
+        this.LANES.forEach((n, i) => {
+          const x0 = i * W, m = [11, 18, 29][i] / W, px = (w) => Math.max(3, w / m), line = (at, w) => x.fillRect(x0 + at * W - px(w) / 2, 0, px(w), 256);
+          x.fillStyle = '#f8fafc'; line(0.022, 0.2); line(0.978, 0.2);
+          x.fillStyle = '#facc15'; const g = px(0.17) / W; line(0.5 - g, 0.17); line(0.5 + g, 0.17);
+          x.fillStyle = '#f1f5f9';
+          for (let k = 1; k < n; k++) if (k * 2 !== n) x.fillRect(x0 + (0.022 + 0.956 * k / n) * W - px(0.17) / 2, 40, px(0.17), 90);
+        });
+        const t = new THREE.CanvasTexture(c); t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+        const z = document.createElement('canvas'); z.width = 32; z.height = 4;
+        const y = z.getContext('2d'); y.clearRect(0, 0, 32, 4); y.fillStyle = '#f8fafc'; y.fillRect(0, 0, 17, 4);
+        const s = new THREE.CanvasTexture(z); s.wrapS = THREE.RepeatWrapping; s.anisotropy = 4;
+        return { lines: t, zebra: s };
+      },
+
+      build(parent, mats) {
+        const E = world.edges, N = world.nodes, W = this.WALK, S = () => this._strip();
+        const walk = S(), kerb = S(), tar = S(), gravel = S(), paint = S(), zebra = S(), turf = S(), rim = S();
+        const flat = (x, z) => [x / 11, z / 11], none = () => [0, 0], kUv = (v0) => (p, side) => [side, (p.s + v0) / 3.4];
+        const land = (n) => n.adj.some((i) => !E[i].isBridge), ends = new Map();
+        const stat = { km: 0, lined: 0, streets: 0, corners: 0 };
+        // crossings, dead ends, and the ends of streets that change into something else
+        N.forEach((n) => {
+          if (!n.adj.length || !land(n)) return;
+          ends.set(n.id, null);
+        });
+        const streets = this.streets(), inner = new Set();
+        streets.forEach((st) => st.run.forEach((r, i) => { if (i) inner.add(r.n); }));
+        streets.forEach((st) => { if (st.loop) inner.add(st.end); });
+        ends.forEach((_, id) => {
+          if (inner.has(id)) return;
+          const n = N[id], c = this.corners(n); ends.set(id, c);
+          this._fan(tar, [n.x, n.z], Array.from({ length: 13 }, (_, j) => { const r = Math.min(...c.arms.map((a) => a.h)), a = j / 12 * Math.PI * 2; return [n.x + Math.cos(a) * r, n.z + Math.sin(a) * r]; }), 0.02, flat);
+          c.list.forEach((k) => {
+            if (k.sharp) return;
+            stat.corners++;
+            this._fan(tar, k.hub, k.line(0), 0.02, flat);
+            if (k.p.e.isBridge || k.q.e.isBridge) return;   // the deck of a bridge has railings, not a sidewalk
+            this._fan(walk, k.hub, k.line(W), 0.015, none);
+            const a = k.line(-0.18), b = k.line(Math.min(k.p.e.isNarrow || k.q.e.isNarrow ? 0.32 : 0.67, W)); let s = 0, l = -1, r = -1;
+            a.forEach((q, j) => { if (j) s += Math.hypot(b[j][0] - b[j - 1][0], b[j][1] - b[j - 1][1]); const u = kerb.v(q[0], 0.018, q[1], 0, s / 3.4), w = kerb.v(b[j][0], 0.018, b[j][1], 1, s / 3.4); if (l >= 0) kerb.quad(l, r, u, w); l = u; r = w; });
+          });
+        });
+        // Map data often lays two streets over each other (the two sides of an avenue, slip roads). Only one of
+        // them is painted there: the wider street goes first, then the longer, and what comes later keeps off it.
+        const owner = new Map(), done = new Map(), CELL = 24;
+        streets.forEach((st) => { st.len = st.run.reduce((q, r) => q + r.e.len, 0); st.wide = Math.max(...st.run.map((r) => r.e.halfW)); st.run.forEach((r) => owner.set(r.e, st)); });
+        streets.sort((p, q) => q.wide - p.wide || q.len - p.len);
+        const mark = (a, b, st) => {
+          const o = { ax: a.x, az: a.z, dx: b.x - a.x, dz: b.z - a.z, h: Math.max(a.h, b.h), st }, k = Math.floor((a.x + b.x) / 2 / CELL) + ',' + Math.floor((a.z + b.z) / 2 / CELL);
+          if (!done.has(k)) done.set(k, []); done.get(k).push(o);
+        };
+        const inside = (x, z, o, h) => { const l = o.dx * o.dx + o.dz * o.dz || 1, t = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / l)); return Math.hypot(x - o.ax - o.dx * t, z - o.az - o.dz * t) < h; };
+        const side = (p, fn) => [-0.85, 0, 0.85].some((f) => fn(p.x + p.nx * p.h * f, p.z + p.nz * p.h * f));
+        const painted = (p, st) => side(p, (x, z) => {
+          const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+          for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) if ((done.get((cx + i) + ',' + (cz + k)) || []).some((o) => o.st !== st && inside(x, z, o, o.h - 0.8))) return true;
+          return false;
+        });
+        // a street that crosses here (one running alongside does not count)
+        const crossed = (p, st) => side(p, (x, z) => (world.spatialGrid[`${Math.floor(x / GRID_CELL)},${Math.floor(z / GRID_CELL)}`] || []).some((i) => {
+          const e = E[i]; return owner.get(e) !== st && Math.abs((-e.dz * p.nx + e.dx * p.nz) / e.len) < 0.9 * Math.hypot(p.nx, p.nz) && inside(x, z, e, e.halfW - 0.8);
+        }));
+        const zebras = [];
+        streets.forEach((st) => {
+          const pts = this.centre(st), L = pts.length_, first = st.run[0], last = st.run[st.run.length - 1], narrow = first.e.isNarrow;
+          stat.km += L / 1000; stat.streets++;
+          const arm = (id, e) => { const c = st.loop ? null : ends.get(id); return (c && c.arms.find((a) => a.e === e)) || { left: 0, right: 0 }; };
+          const a = arm(first.n, first.e), b = arm(st.end, last.e);   // left and right of an arm are seen from its crossing
+          this.lay(walk, pts, (p) => -(p.h + W), (p) => p.h + W, 0.015, none);
+          this.lay(tar, pts, (p) => -p.h, (p) => p.h, 0.02, (p, i, x, z) => flat(x, z));
+          const kw = narrow ? 0.32 : 0.67;
+          [[1, a.left, b.right], [-1, a.right, b.left]].forEach(([side, t0, t1]) => {
+            this.lay(kerb, this.cut(pts, t0, L - t1), (p) => side * (p.h - 0.18), (p) => side * (p.h + kw), 0.018, kUv(0));
+          });
+          // crossings: a zebra and a stop line on every arm of a real crossing
+          const major = (id) => !st.loop && N[id].adj.length >= 3 && Math.max(...N[id].adj.map((i) => E[i].halfW)) >= 8;
+          const reach = (t) => Math.max(t.left, t.right);
+          let s0 = reach(a) + (N[first.n].adj.length > 1 ? 1.4 : 0), s1 = L - reach(b) - (N[st.end].adj.length > 1 ? 1.4 : 0);
+          if (!narrow && L > 30 && !mats.circuit) {
+            [[first.n, s0, 1], [st.end, s1, -1]].forEach(([id, s, dir], i) => {
+              if (!major(id) || (i ? s - s0 : s1 - s) < 18) return;
+              const band = (from, to, u) => { const q = this.cut(pts, Math.min(from, to), Math.max(from, to)); this.lay(zebra, q, (p) => -(p.h - 0.7), (p) => p.h - 0.7, 0.026, (p, k) => [u ? k * Math.round((p.h - 0.7) * 2 / 1.2) : 0.25, 0.5]); };
+              const m = this.cut(pts, Math.min(s, s + dir * 5), Math.max(s, s + dir * 5)), A = m[0], B = m[m.length - 1];
+              if (A.nx * B.nx + A.nz * B.nz < 0.97 * Math.hypot(A.nx, A.nz) * Math.hypot(B.nx, B.nz) || m.some((p) => Math.hypot(p.nx, p.nz) > 1.02 || painted(p, st) || crossed(p, st))) return;   // only on a straight, clear stretch
+              if (zebras.some((o) => { const g = Math.hypot(o.x - A.x, o.z - A.z); return g < (o.id === id ? (o.h + A.h) * 0.6 : 30); })) return;
+              zebras.push({ x: A.x, z: A.z, h: A.h, id });
+              mark(A, B, st); band(s, s + dir * 3, true); band(s + dir * 4.1, s + dir * 4.6, false);
+              if (i) s1 = s - 5.4; else s0 = s + 5.4;
+            });
+          }
+          // lane lines, broken only by gravel
+          let run = 0; const spans = [];
+          st.run.forEach((r) => {
+            const e = r.e, g = e.surface === 'gravel', from = Math.max(run, s0), to = Math.min(run + e.len, s1);
+            if (g) {
+              const q = this.cut(pts, Math.max(run, reach(a)), Math.min(run + e.len, L - reach(b)));
+              this.lay(gravel, q, (p) => -p.h, (p) => p.h, 0.021, (p, i) => [i * 2, p.s / 14]);
+            } else if (to > from) {
+              const w = this.laneFor(e.halfW), lst = spans[spans.length - 1];
+              if (lst && lst.w === w && Math.abs(lst.to - from) < 0.01 && lst.tram === e.hasTramRail) lst.to = to; else spans.push({ from, to, w, tram: e.hasTramRail });
+            }
+            run += e.len;
+          });
+          const clear = [];
+          spans.forEach((sp) => {
+            const q = this.cut(pts, sp.from, sp.to), n = Math.max(1, Math.round((sp.to - sp.from) / 4)); let open = null, k = 1;
+            for (let i = 0; i <= n; i++) {
+              const at = sp.from + (sp.to - sp.from) * i / n; while (k < q.length - 1 && q[k].s < at) k++;
+              const a = q[k - 1], b = q[k]; if (!b) return;
+              const f = (at - a.s) / Math.max(1e-6, b.s - a.s), c = {}; ['x', 'z', 'h', 'nx', 'nz'].forEach((key) => { c[key] = a[key] + (b[key] - a[key]) * f; });
+              const ok = !painted(c, st);
+              if (ok && !open) clear.push(open = { ...sp, from: at, to: at }); else if (ok) open.to = at; else open = null;
+            }
+          });
+          clear.forEach((sp) => {
+            if (sp.to - sp.from < 9) return;
+            { const n = Math.ceil((sp.to - sp.from) / 8); let o = null; for (let i = 0; i <= n; i++) { const c = this.cut(pts, Math.max(0, sp.from + (sp.to - sp.from) * i / n - 0.1), sp.from + (sp.to - sp.from) * i / n + 0.1)[0]; if (o && c) mark(o, c, st); o = c; } }
+            stat.lined += (sp.to - sp.from) / 1000;
+            const q = this.cut(pts, sp.from, sp.to);
+            this.lay(paint, q, (p) => -(p.h - 0.35), (p) => p.h - 0.35, 0.025, (p, i) => [(sp.w + 0.004 + i * 0.992) / 3, p.s / 12]);
+            // Planted median on the long straights of grand avenues (visual only, drivable) so wide roads read as
+            // boulevards. Not through bends or on a race track, where rides use the middle of the road.
+            let at = 0;
+            if (sp.w === 2 && !sp.tram && !mats.circuit) st.run.forEach(({ e }) => {
+              const from = Math.max(sp.from + 2, at + e.halfW + 3.4), to = Math.min(sp.to - 2, at + e.len - e.halfW - 3.4); at += e.len;
+              if (to - from < 8) return;
+              const m = this.cut(pts, from, to);
+              this.lay(turf, m, () => -0.75, () => 0.75, 0.14, none);
+              this.lay(rim, m, () => -0.89, () => -0.75, 0.12, none); this.lay(rim, m, () => 0.75, () => 0.89, 0.12, none);
+            });
+          });
+        });
+        if (!Tex.roadLanes) { const t = this._paint(); Tex.roadLanes = t.lines; Tex.zebra = t.zebra; }
+        const lines = new THREE.MeshStandardMaterial({ map: Tex.roadLanes, roughness: 0.72, transparent: true, depthWrite: false });
+        const cross = new THREE.MeshBasicMaterial({ map: Tex.zebra, transparent: true, opacity: 0.8, depthWrite: false });
+        this._mesh(walk, mats.walk, -8, parent); this._mesh(kerb, mats.kerb, -7.5, parent); this._mesh(tar, mats.asphalt, -7, parent); this._mesh(gravel, mats.gravel, -6.9, parent);
+        this._mesh(paint, lines, -6, parent); this._mesh(zebra, cross, -5, parent);
+        this._mesh(turf, new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.9 }), 0, parent); this._mesh(rim, new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 }), 0, parent);
+        this.last = stat;
+        return stat;
+      }
+    };
+    window.RoadPaving = RoadPaving;

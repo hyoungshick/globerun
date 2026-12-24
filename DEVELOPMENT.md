@@ -950,3 +950,15 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 - **Lobby stop.** Leaving a won run's result card for the globe selects the stop the card announced (`nextStopAfterWin`, bonus stages too); later the lobby opens on the city drawn for the last win.
 - **Monster badge.** `radarSpot` keeps the off-screen badge on the left or right edge at mid-height. Behind the car it used to sit on the road beside it on a phone.
 - **Monster gauge.** `stepBossGauge` runs on time; the red chunk drained at half speed at 30 fps.
+
+## Roads as one network, grass on the GPU, fewer draw calls (2026-12)
+
+- **`RoadPaving` (05v)** lays the whole street network from `world.nodes` and `world.edges`: streets are followed through their bends, crossings get rounded corners, and there is one mesh per material for the city. Before, each map segment was a rectangle whose lines and kerbs stopped short of both ends; the maps are cut into pieces of about 20 m, so half to two thirds of the road length of the real cities had no lane lines. The idea of rounding each corner between two arms comes from citygen (MIT, github.com/hxtnv/citygen); no code of it is used, because it plans invented towns and these streets are real.
+  - A corner or a bend leaves the map's line by at most `SLACK` (1.3 m): `queryEnvironmentAt` counts 1.4 m past the asphalt as road, so what looks like road is road.
+  - Where the map lays streets over each other, only the wider one is painted (then the longer).
+  - Bridges keep their own deck in `buildCityOpenWorld`. The lane picture (`Tex.roadLanes`) holds two, four and six lanes side by side, picked by width.
+- **`GrassField` (05f)**: 3.5 times the tufts, still one call. Gusts, lying down under a ride or a monster, the ride's track and the fade at the edge are all in the vertex shader; the CPU only finds a place for the cells that come into range. Clumps and bending at a contact are ideas from WeedsJS (github.com/maxliebscher/WeedsJS), which needs three.js r187 and WebGPU materials and cannot run here (r128).
+- **Draw calls**, busiest of 30 views on the medium tier: Seoul 651 to 392, London 624 to 389, Paris 573 to 396. Triangles stayed about the same.
+  - `StaticBatcher` gives a material with little to draw in the whole city one batch (`WHOLE`) or a few large ones (`LARGE`) instead of one per 480 m cell.
+  - Trees: one instanced set per kind plus one of stand-ins; `FloraLOD.update` packs only the trees in view (it was a set per kind per 400 m cell).
+  - `InstanceMirror` also takes parts with several materials (car wheels) and the boats; the arrows to the monster are one `InstancedMesh`.

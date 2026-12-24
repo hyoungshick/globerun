@@ -603,3 +603,22 @@ for(const exit of ['normal','globe','retry','new tour','failed load']) {
     assert.ok(d.run('StageTransit.trail.geometry.getAttribute("position").count')<=2,'no prior route displayed for the first frames');
   });
 }
+
+test('small batches cover the whole map, large ones keep their cells', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const run = (seg) => { const g = new THREE.Group(), m = new THREE.MeshStandardMaterial(), list = []; for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(4, 4, seg, seg), m); b.position.set(i * 500, 0, 0); g.add(b); list.push(b); } const n = StaticBatcher.merge(g, list); return [n.batches, g.children.reduce((s, c) => s + c.geometry.index.count, 0)]; }; return JSON.stringify({ small: run(1), large: run(40) }); })()`));
+  assert.deepEqual(r.small, [1, 12 * 6], 'one call for a few vertices all over the map'); assert.deepEqual(r.large, [12, 12 * 40 * 40 * 6], 'a heavy one can still be skipped when out of view');
+});
+
+test('wheels with several materials are drawn as instances, and only trees in view are', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { InstanceMirror.reset(); const city = new THREE.Group(); new THREE.Scene().add(city); const tyre = new THREE.MeshStandardMaterial(), hub = new THREE.MeshStandardMaterial();
+    const cars = [0, 1, 2].map((i) => { const c = new THREE.Group(); c.position.x = i * 4; for (let k = 0; k < 4; k++) c.add(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8), [tyre, hub, hub])); city.add(c); return c; });
+    const made = InstanceMirror.add(cars, city, 'cars'), im = InstanceMirror.sets[0].im;
+    FloraLOD.reset(); const tree = () => new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), tyre, 40), near = tree(), far = tree(), list = Array.from({ length: 40 }, (_, i) => { const a = i / 40 * Math.PI * 2, R = i % 2 ? 60 : 200; return { m: new THREE.Matrix4().setPosition(Math.cos(a) * R, 0, Math.sin(a) * R), wx: Math.cos(a) * R, wz: Math.sin(a) * R }; });
+    FloraLOD.add(near, far, list); const cam = new THREE.PerspectiveCamera(60, 2, 0.1, 1000); cam.position.set(0, 3, 0); cam.lookAt(10, 3, 0); cam.updateMatrixWorld(true); FloraLOD.update(cam); const ahead = near.count + far.count; const seen = list.filter((t) => t.wx > 0 && Math.abs(t.wz) < t.wx * 0.8).length;
+    cam.lookAt(-10, 3, 0); cam.updateMatrixWorld(true); FloraLOD.update(cam); const m = new THREE.Matrix4(); near.getMatrixAt(0, m); FloraLOD.reset(); InstanceMirror.reset();
+    return JSON.stringify({ made, multi: Array.isArray(im.material), ahead, seen, behindX: m.elements[12] }); })()`));
+  assert.equal(r.made.sets, 1); assert.equal(r.made.mirrored, 12); assert.ok(r.multi, 'one set for all twelve wheels');
+  assert.ok(r.ahead >= r.seen && r.ahead < 36, 'trees behind the camera are left out: ' + r.ahead); assert.ok(r.behindX < 30, 'turning round brings the others in');
+});

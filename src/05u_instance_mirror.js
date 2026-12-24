@@ -7,8 +7,10 @@
     // matrices and visibility are copied into one InstancedMesh per (geometry, material) kind.
     // Parts that differ only in colour share a set and keep their colour per instance; a
     // material whose glow equals its colour (pedestrians) glows per instance too.
-    // Left alone: crumpling shells (userData.deformMeshes), multi-material meshes, skinned or
-    // morphing meshes, and kinds with a single copy.
+    // Copies of a part with several materials (a wheel: tyre and hub) share a set when they use the
+    // same material objects.
+    // Left alone: crumpling shells (userData.deformMeshes), skinned or morphing meshes, and kinds
+    // with a single copy.
     // ---------------------------------------------------------------------------------------
     const InstanceMirror = {
       HIDDEN_LAYER: 31,
@@ -59,9 +61,9 @@
 
       _eligible(m, skip) {
         if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || skip.has(m)) return false;
-        if (Array.isArray(m.material) || !m.material || m.material.isShaderMaterial || m.material.isRawShaderMaterial) return false;
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        if (!mats.length || mats.some((t) => !t || t.isShaderMaterial || t.isRawShaderMaterial || t.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile)) return false;
         if (m.morphTargetInfluences || m.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
-        if (m.material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return false;
         const g = m.geometry;
         return !!(g && g.isBufferGeometry && g.attributes.position && !(g.morphAttributes && Object.keys(g.morphAttributes).length));
       },
@@ -78,7 +80,7 @@
         });
         const buckets = new Map();
         sources.forEach((m) => {
-          const key = this._gkey(m.geometry) + '|' + this._mkey(m.material) + '|' + (m.castShadow ? 1 : 0) + (m.receiveShadow ? 1 : 0) + '|' + m.renderOrder;
+          const key = this._gkey(m.geometry) + '|' + (Array.isArray(m.material) ? m.material.map((t) => t.uuid).join() : this._mkey(m.material)) + '|' + (m.castShadow ? 1 : 0) + (m.receiveShadow ? 1 : 0) + '|' + m.renderOrder;
           let b = buckets.get(key);
           if (!b) { b = []; buckets.set(key, b); }
           b.push(m);
@@ -87,7 +89,7 @@
         buckets.forEach((list) => {
           if (list.length < 2) return;
           const src = list[0], sm = src.material;
-          const shared = list.every((m) => m.material === sm);
+          const shared = Array.isArray(sm) || list.every((m) => m.material === sm);
           const glowFollows = !shared && !!(sm.emissive && sm.color && sm.emissive.equals(sm.color));
           const colours = !shared && list.some((m) => !m.material.color || !m.material.color.equals(sm.color));
           // One material object for all copies: draw with it directly, so anything that changes it at

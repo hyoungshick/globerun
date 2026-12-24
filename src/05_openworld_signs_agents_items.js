@@ -1633,15 +1633,11 @@
       chevShape.closePath();
       const chevGeo = new THREE.ShapeGeometry(chevShape);
       chevGeo.rotateX(-Math.PI / 2);
-      for (let nc = 0; nc < 18; nc++) {
-        const cm = new THREE.Mesh(
-          chevGeo,
-          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })
-        );
-        cm.visible = false;
-        cityWorldGroup.add(cm);
-        world.navChevrons.push(cm);
-      }
+      // The arrows to the monster, drawn in one call. They add light, so an arrow's fade goes into its colour.
+      const chev = world.navChevrons = new THREE.InstancedMesh(chevGeo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false }), 18);
+      for (let nc = 0; nc < 18; nc++) chev.setColorAt(nc, new THREE.Color(0x38bdf8));
+      chev.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chev.frustumCulled = false; chev.count = 0; chev.visible = false; chev.name = 'navChevrons';
+      cityWorldGroup.add(chev);
 
       const stageStep = typeof stageStepFor === 'function' ? stageStepFor(city) : 0;
       app.currentStageStep = stageStep;
@@ -2609,14 +2605,14 @@
       world.nodes = []; world.edges = []; world.spatialGrid = {}; world._roofProps = 0; world._kitFacadeMats = null; world._kitProps = 0;
       world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = []; world.bay = null;
       world.watercraft = []; world.animatedAttractions = []; world.boss = null; world.rampageVictims = [];
-      world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
+      world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = null;
       if (typeof StreetProps !== 'undefined') StreetProps.clear();
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];
       world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
       LiveAtmosphere.resetCity();
       world.placeSprites = []; world.gpsPathPoints = [];
       if (typeof FloraLOD !== 'undefined') FloraLOD.reset();
-      world.startEdgeRef = null; world.asphaltMaterial = null; world._crosswalkMat = null;
+      world.startEdgeRef = null; world.asphaltMaterial = null;
 
       mapRotRad = ((city && city.mapRotDeg) || 0) * Math.PI / 180;
       const attractionsList = getEffectiveCityAttractions(city);
@@ -2848,11 +2844,9 @@
       });
 
       const rawTreeCandidates = [];
-      const sidewalkWidthPad = 1.85;
       // Racing kerbs along every road edge: the red and white band marks where the road ends.
       // Drawn just under the asphalt layer, so crossing roads and junctions cover them cleanly.
       const kerbMat = new THREE.MeshStandardMaterial({ map: Tex.kerb, roughness: 0.6, metalness: 0.02, depthWrite: false });
-      const nodeMaxHW = world.nodes.map((n) => n.adj.reduce((m, ei) => Math.max(m, world.edges[ei].halfW), 0));
       let portalSignCount = 0, trafficLightCount = 0;
 
       world.edges.forEach((edgeObj, eIdx) => {
@@ -2872,43 +2866,20 @@
           const deck = new THREE.Mesh(new THREE.BoxGeometry((edgeObj.halfW + 1.6) * 2, 0.36, surfLen), bridgeDeckMat);
           deck.position.set(surfX, 0.05, surfZ); deck.rotation.y = yaw; deck.receiveShadow = true;
           cityWorldGroup.add(deck);
-        } else {
-          const swMesh = new THREE.Mesh(new THREE.PlaneGeometry((edgeObj.halfW + sidewalkWidthPad) * 2, edgeObj.len).rotateX(-Math.PI / 2), sidewalkMat);
-          swMesh.renderOrder = -8; swMesh.receiveShadow = true; swMesh.position.set(midX, 0.015, midZ); swMesh.rotation.y = yaw;
-          cityWorldGroup.add(swMesh);
         }
 
-        if (!edgeObj.isBridge) {
-          const kA = na.adj.length >= 2 ? nodeMaxHW[edgeObj.a] + sidewalkWidthPad : 0;
-          const kB = nb.adj.length >= 2 ? nodeMaxHW[edgeObj.b] + sidewalkWidthPad : 0;
-          const kLen = edgeObj.len - kA - kB;
-          if (kLen > 5) {
-            const kux = edgeObj.dx / edgeObj.len, kuz = edgeObj.dz / edgeObj.len, kMid = kA + kLen * 0.5;
-            const kW = edgeObj.isNarrow ? 0.5 : 0.85;
-            [-1, 1].forEach((sd) => {
-              const kGeo = new THREE.PlaneGeometry(kW, kLen).rotateX(-Math.PI / 2);
-              const kUv = kGeo.attributes.uv, kRep = Math.max(1, Math.round(kLen / 3.4));
-              for (let k = 0; k < kUv.count; k++) kUv.setY(k, kUv.getY(k) * kRep);
-              const kerb = new THREE.Mesh(kGeo, kerbMat);
-              kerb.userData.batchWide = true;
-              const off = sd * (edgeObj.halfW + kW * 0.5 - 0.18);
-              kerb.renderOrder = -7.5; kerb.receiveShadow = true;
-              kerb.position.set(na.x + kux * kMid + edgeObj.nx * off, 0.018, na.z + kuz * kMid + edgeObj.nz * off);
-              kerb.rotation.y = yaw;
-              cityWorldGroup.add(kerb);
-            });
-          }
+        // Bridges carry their own surface; every other road is laid by RoadPaving, as one network.
+        if (edgeObj.isBridge) {
+          const aspGeo = new THREE.PlaneGeometry(edgeObj.halfW * 2, surfLen).rotateX(-Math.PI / 2);
+          const aUv = aspGeo.attributes.uv, aRep = Math.max(1, surfLen / 14);
+          for (let k = 0; k < aUv.count; k++) aUv.setXY(k, aUv.getX(k) * 2, aUv.getY(k) * aRep);
+          const aspMesh = new THREE.Mesh(aspGeo, asphaltMat);
+          aspMesh.renderOrder = -1;
+          aspMesh.receiveShadow = true;
+          aspMesh.position.set(surfX, roadY, surfZ);
+          aspMesh.rotation.y = yaw;
+          cityWorldGroup.add(aspMesh);
         }
-
-        const aspGeo = new THREE.PlaneGeometry(edgeObj.halfW * 2, surfLen).rotateX(-Math.PI / 2);
-        const aUv = aspGeo.attributes.uv, aRep = Math.max(1, surfLen / 14);
-        for (let k = 0; k < aUv.count; k++) aUv.setXY(k, aUv.getX(k) * 2, aUv.getY(k) * aRep);
-        const aspMesh = new THREE.Mesh(aspGeo, edgeObj.surface === 'gravel' ? gravelMat : asphaltMat);
-        aspMesh.renderOrder = edgeObj.isBridge ? -1 : -7;
-        aspMesh.receiveShadow = true;
-        aspMesh.position.set(surfX, roadY, surfZ);
-        aspMesh.rotation.y = yaw;
-        cityWorldGroup.add(aspMesh);
 
         // Twin Grooved Steel Tram Rails on European / SF Tram Boulevards!
         if (edgeObj.hasTramRail && !edgeObj.isNarrow) {
@@ -2946,32 +2917,17 @@
         const trimA = na.adj.length >= 2 ? (edgeObj.halfW + 3.4) : 1.5;
         const trimB = nb.adj.length >= 2 ? (edgeObj.halfW + 3.4) : 1.5;
         const markLen = edgeObj.len - trimA - trimB;
-        if (markLen > 8) {
+        if (markLen > 8 && edgeObj.isBridge) {
           const ux = edgeObj.dx / edgeObj.len, uz = edgeObj.dz / edgeObj.len;
           const mCenterDist = trimA + markLen * 0.5;
           const lineGeo = new THREE.PlaneGeometry((edgeObj.halfW - 0.35) * 2, markLen).rotateX(-Math.PI / 2);
           const lUv = lineGeo.attributes.uv, lRep = Math.max(1, markLen / 18);
           for (let k = 0; k < lUv.count; k++) lUv.setY(k, lUv.getY(k) * lRep);
           const lineMesh = new THREE.Mesh(lineGeo, laneLineMat);
-          lineMesh.renderOrder = edgeObj.isBridge ? 0 : -6;
+          lineMesh.renderOrder = 0;
           lineMesh.position.set(na.x + ux * mCenterDist, roadY + 0.005, na.z + uz * mCenterDist);
           lineMesh.rotation.y = yaw;
           cityWorldGroup.add(lineMesh);
-          // Planted median on grand avenues (visual only, drivable) so wide roads read as boulevards.
-          if (edgeObj.halfW >= 13 && !edgeObj.isBridge && !edgeObj.hasTramRail) {
-            if (!world._medianMat) world._medianMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.9 });
-            if (!world._medianCurbMat) world._medianCurbMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
-            const med = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, markLen * 0.96), world._medianMat);
-            med.position.set(na.x + ux * mCenterDist, roadY + 0.06, na.z + uz * mCenterDist);
-            med.rotation.y = yaw; med.receiveShadow = true;
-            cityWorldGroup.add(med);
-            [-0.82, 0.82].forEach((off) => {
-              const curb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, markLen * 0.96), world._medianCurbMat);
-              curb.position.set(na.x + ux * mCenterDist + edgeObj.nx * off, roadY + 0.05, na.z + uz * mCenterDist + edgeObj.nz * off);
-              curb.rotation.y = yaw;
-              cityWorldGroup.add(curb);
-            });
-          }
         }
 
         if (!edgeObj.isBridge && edgeObj.len >= 58 && portalSignCount < 14 && eIdx % 5 === 0) {
@@ -3044,36 +3000,11 @@
         }
       });
 
+      RoadPaving.build(cityWorldGroup, { walk: sidewalkMat, kerb: kerbMat, asphalt: asphaltMat, gravel: gravelMat, circuit: Boolean(city.circuit) });
       world.nodes.forEach((nd) => {
         if (nd.adj.length === 0) return;
         let maxHW = 6.0;
         nd.adj.forEach((ei) => { if (world.edges[ei].halfW > maxHW) maxHW = world.edges[ei].halfW; });
-        const swCap = new THREE.Mesh(new THREE.CircleGeometry(maxHW + sidewalkWidthPad, 20).rotateX(-Math.PI / 2), sidewalkMat);
-        swCap.renderOrder = -8; swCap.position.set(nd.x, 0.015, nd.z); cityWorldGroup.add(swCap);
-
-        const aspCap = new THREE.Mesh(new THREE.CircleGeometry(maxHW, 20).rotateX(-Math.PI / 2), asphaltMat);
-        aspCap.renderOrder = -7; aspCap.receiveShadow = true; aspCap.position.set(nd.x, 0.02, nd.z); cityWorldGroup.add(aspCap);
-
-        // Crisp White Zebra Crosswalks at Major Intersections!
-        if (nd.adj.length >= 3) {
-          // One stripe material for the whole city, so the stripes can be drawn as one batch.
-          const cwMat = world._crosswalkMat || (world._crosswalkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.78, depthWrite: false }));
-          nd.adj.slice(0, 4).forEach((aei) => {
-            const ae = world.edges[aei];
-            if (!ae || ae.isNarrow || ae.isBridge || ae.len < 28) return;
-            const dirOut = ae.a === nd.id ? 1 : -1;
-            const ux = (ae.dx / ae.len) * dirOut, uz = (ae.dz / ae.len) * dirOut;
-            const cx = nd.x + ux * (maxHW + 1.6), cz = nd.z + uz * (maxHW + 1.6);
-            const ayaw = Math.atan2(ux, uz);
-            for (let st = -3; st <= 3; st++) {
-              const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 2.6).rotateX(-Math.PI / 2), cwMat);
-              stripe.renderOrder = -5;
-              stripe.position.set(cx + ae.nx * (st * (ae.halfW * 0.24)), 0.026, cz + ae.nz * (st * (ae.halfW * 0.24)));
-              stripe.rotation.y = ayaw;
-              cityWorldGroup.add(stripe);
-            }
-          });
-        }
         if (nd.adj.length >= 3 && trafficLightCount < 26) {
           const e0 = world.edges[nd.adj[0]];
           const tx = nd.x + e0.nx * (maxHW + 1.45), tz = nd.z + e0.nz * (maxHW + 1.45);
@@ -3196,6 +3127,7 @@
             trams: InstanceMirror.add(world.trams.map((t) => t.mesh), cityWorldGroup, 'trams'),
             cars: InstanceMirror.add(world.aiCars.map((c) => c.mesh), cityWorldGroup, 'cars'),
             victims: InstanceMirror.add((world.rampageVictims || []).map((v) => v.mesh), cityWorldGroup, 'victims'),
+            boats: InstanceMirror.add(world.watercraft.map((w) => w.mesh), cityWorldGroup, 'boats'),
             lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools'),
             poles: InstanceMirror.add(typeof StreetProps !== 'undefined' ? StreetProps.list.map((p) => p.mesh).filter(Boolean) : [], cityWorldGroup, 'poles')
           };
@@ -3209,10 +3141,10 @@
       LiveAtmosphere.prepareCity();
     }
 
-    let _navPathTimer = 0;
+    let _navPathTimer = 0, _navArrow = null, _navHue = null;
     function updateRoadChasePathToBoss(dt, nowSec, envInfo) {
       if (!world.boss || world.boss.defeated || !world.edges.length || !world.nodes.length) {
-        if (world.navChevrons) world.navChevrons.forEach((c) => { c.visible = false; });
+        if (world.navChevrons) world.navChevrons.visible = false;
         return;
       }
       _navPathTimer -= dt;
@@ -3275,18 +3207,19 @@
         }
       }
 
-      const pts = world.gpsPathPoints || [];
+      const pts = world.gpsPathPoints || [], chev = world.navChevrons, chevMax = chev ? chev.instanceMatrix.count : 0;
+      const cm = _navArrow || (_navArrow = new THREE.Object3D()), hue = _navHue || (_navHue = new THREE.Color());
       let accum = 0;
       let nextTargetDist = 8.5;
       let chevIdx = 0;
       let setWaypoint = false;
-      for (let i = 0; i < pts.length - 1 && chevIdx < world.navChevrons.length; i++) {
+      for (let i = 0; i < pts.length - 1 && chevIdx < chevMax; i++) {
         const A = pts[i], B = pts[i + 1];
         const segX = B.x - A.x, segZ = B.z - A.z;
         const segLen = Math.hypot(segX, segZ);
         if (segLen < 0.5) continue;
         const yaw = Math.atan2(segX, segZ);
-        while (accum + segLen >= nextTargetDist && chevIdx < world.navChevrons.length) {
+        while (accum + segLen >= nextTargetDist && chevIdx < chevMax) {
           const f = (nextTargetDist - accum) / segLen;
           const cx = A.x + segX * f, cz = A.z + segZ * f;
           if (!setWaypoint && nextTargetDist >= 15.0) {
@@ -3294,15 +3227,13 @@
             app.navNextZ = cz;
             setWaypoint = true;
           }
-          const cm = world.navChevrons[chevIdx++];
-          cm.visible = true;
+          chevIdx++;
           cm.position.set(cx, 0.22, cz);
           cm.rotation.y = yaw;
           const wave = 0.5 + 0.5 * Math.sin(nowSec * 9.0 - chevIdx * 0.55);
-          cm.material.color.setHex(wave > 0.55 ? 0xfde047 : 0x38bdf8);
-          cm.material.opacity = Math.max(0.22, (0.92 - chevIdx * 0.035) * (0.65 + wave * 0.35));
+          hue.setHex(wave > 0.55 ? 0xfde047 : 0x38bdf8).multiplyScalar(Math.max(0.22, (0.92 - chevIdx * 0.035) * (0.65 + wave * 0.35)));
           const sc = 1.05 + wave * 0.22;
-          cm.scale.set(sc, 1, sc);
+          cm.scale.set(sc, 1, sc); cm.updateMatrix(); chev.setMatrixAt(chevIdx - 1, cm.matrix); chev.setColorAt(chevIdx - 1, hue);
           nextTargetDist += 7.5;
         }
         accum += segLen;
@@ -3311,9 +3242,7 @@
         app.navNextX = world.boss.x;
         app.navNextZ = world.boss.z;
       }
-      for (let r = chevIdx; r < world.navChevrons.length; r++) {
-        world.navChevrons[r].visible = false;
-      }
+      if (chev) { chev.count = chevIdx; chev.visible = chevIdx > 0; chev.instanceMatrix.needsUpdate = true; chev.instanceColor.needsUpdate = true; }
     }
 
     // raw = true skips the baked shore field (used while baking it).

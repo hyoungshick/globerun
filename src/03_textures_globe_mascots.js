@@ -2638,42 +2638,22 @@
             if (!byKind.has(kind)) byKind.set(kind, []);
             byKind.get(kind).push({ x: tc.x, z: tc.z, s: 0.88 + ((i * 7919) % 100) / 100 * 0.3, yaw: h * Math.PI * 2, squash });
           });
-          const CELL = 400, dm = new THREE.Object3D(), LEAF = { cherry_blossom: 0xf9a8d4 };
+          const dm = new THREE.Object3D(), LEAF = { cherry_blossom: 0xf9a8d4 };
           byKind.forEach((list, kind) => {
-            const model = CityKit.models[kind], cells = new Map();
-            list.forEach((t) => { const k = Math.floor(t.x / CELL) + ',' + Math.floor(t.z / CELL); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); });
-            cells.forEach((cl) => {
-              let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-              cl.forEach((t) => { minX = Math.min(minX, t.x); maxX = Math.max(maxX, t.x); minZ = Math.min(minZ, t.z); maxZ = Math.max(maxZ, t.z); });
-              const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
-              const sphere = new THREE.Sphere(new THREE.Vector3(0, 4, 0), Math.hypot(maxX - minX, maxZ - minZ) / 2 + 10);
-              const g = new THREE.BufferGeometry();
-              Object.keys(model.geo.attributes).forEach((n) => g.setAttribute(n, model.geo.attributes[n]));
-              g.boundingSphere = sphere.clone();
-              const im = new THREE.InstancedMesh(g, model.mat, cl.length);
-              const lod = [];
-              cl.forEach((t, idx) => {
-                dm.position.set(t.x - cx, 0, t.z - cz); dm.rotation.set(0, t.yaw, 0); dm.scale.set(t.s, t.s * t.squash, t.s);
-                dm.updateMatrix(); im.setMatrixAt(idx, dm.matrix);
-                const flora = { m: dm.matrix.clone(), wx: t.x, wz: t.z };
-                lod.push(flora);
-                SolidScenery.addPlant(kind, model, flora, t.s, t.yaw, LEAF[floraKind] || 0x4ade80);
-              });
-              im.instanceMatrix.needsUpdate = true;
-              im.position.set(cx, 0, cz);
-              im.castShadow = true; im.receiveShadow = true; im.frustumCulled = true;
-              im.userData.floraChunk = true;
-              parentGroup.add(im);
-              // the light stand-in drawn for the trees of this chunk that are far from the camera
-              const pg = FloraLOD.proxyGeo(kind), pgc = new THREE.BufferGeometry();
-              Object.keys(pg.attributes).forEach((n) => pgc.setAttribute(n, pg.attributes[n]));
-              pgc.boundingSphere = sphere.clone();
-              const px = new THREE.InstancedMesh(pgc, FloraLOD._proxyMat, cl.length);
-              px.position.set(cx, 0, cz); px.count = 0; px.visible = false; px.receiveShadow = true; px.frustumCulled = true;
-              px.userData.floraChunk = true;
-              parentGroup.add(px);
-              FloraLOD.add(im, px, lod);
+            // One set for all trees of a kind and one of light stand-ins for the far ones; FloraLOD.update packs
+            // the trees in view into them.
+            const model = CityKit.models[kind], im = new THREE.InstancedMesh(model.geo, model.mat, list.length), px = new THREE.InstancedMesh(FloraLOD.proxyGeo(kind), FloraLOD._proxyMat, list.length);
+            const lod = list.map((t, idx) => {
+              dm.position.set(t.x, 0, t.z); dm.rotation.set(0, t.yaw, 0); dm.scale.set(t.s, t.s * t.squash, t.s);
+              dm.updateMatrix(); im.setMatrixAt(idx, dm.matrix);
+              const flora = { m: dm.matrix.clone(), wx: t.x, wz: t.z };
+              SolidScenery.addPlant(kind, model, flora, t.s, t.yaw, LEAF[floraKind] || 0x4ade80);
+              return flora;
             });
+            im.castShadow = im.receiveShadow = px.receiveShadow = true;
+            [im, px].forEach((o) => { o.frustumCulled = false; o.userData.floraChunk = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parentGroup.add(o); });
+            px.count = 0; px.visible = false;
+            FloraLOD.add(im, px, lod);
           });
           return;
         }

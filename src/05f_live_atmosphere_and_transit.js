@@ -159,74 +159,129 @@
       update(dt) { if (this.mesh) this.mesh.rotation.y += dt * 0.0022; }
     };
 
-    // Tufts of grass round the ride, off the road. The verge is one flat plane; without something standing
-    // on it there is nothing to read speed from. One instanced mesh covers a square round the ride and
-    // wraps with it: only the cells that come into range look for their place, a few each frame.
+    // Grass round the ride, off the road. The verge is one flat plane; without something standing on it
+    // there is nothing to read speed from. One instanced mesh covers a square round the ride and wraps with
+    // it: only the cells that come into range look for their place, a few each frame. Everything that moves
+    // is worked out on the GPU: gusts that run over the field, tufts that lie down under a wheel or a monster
+    // and stand up again behind it, and the edge of the square shrinking to nothing instead of popping.
+    // (Growing in clumps and bending at a contact are ideas from WeedsJS, github.com/maxliebscher/WeedsJS;
+    // the library itself needs a newer three.js than this game has.)
     const GrassField = {
-      STEP: 3.4, N: 30, COUNT: { high: 900, medium: 440, low: 0 },
+      STEP: 1.7, N: 56, COUNT: { high: 3136, medium: 1568, low: 0 }, PRESS: 8,
       mesh: null, slots: null, queue: [],
       build(parent, city) {
         this.mesh = null; this.queue = []; this.slots = null;
         const n = this.COUNT[RenderFX.tier] || 0;
         if (!n || city.plainGround || city.isFinal) return;
         const base = new THREE.Color(city.groundHex || 0x2f6f44), dry = base.r > base.g;   // sand: thin dry tufts
-        const P = [], C = [], tip = new THREE.Color(dry ? 0xcdb07a : 0x7fc45a), root = new THREE.Color(dry ? 0xa5854f : 0x43934d);
-        for (let k = 0; k < (dry ? 4 : 6); k++) {
-          const a = k * 2.399963, r = 0.1 + (k % 3) * 0.11, w = 0.085, h = (dry ? 0.3 : 0.36) + (k * 5 % 4) * 0.06, x = Math.cos(a) * r, z = Math.sin(a) * r;
-          P.push(x - Math.sin(a) * w, 0, z + Math.cos(a) * w, x + Math.sin(a) * w, 0, z - Math.cos(a) * w, x * 1.7, h, z * 1.7);
-          [root, root, tip].forEach((c) => C.push(c.r, c.g, c.b));
+        const P = [], C = [], B = [], tip = new THREE.Color(dry ? 0xe2cb96 : 0xa0d86a).convertSRGBToLinear(), root = new THREE.Color(dry ? 0xc2a56e : 0x43a25c).convertSRGBToLinear(), mid = root.clone().lerp(tip, 0.55);
+        const v = (x, y, z, c, bloom) => { P.push(x, y, z); C.push(c.r, c.g, c.b); B.push(bloom); };
+        const fine = RenderFX.tier === 'high';
+        for (let k = 0; k < (dry ? 5 : 9); k++) {
+          const a = k * 2.399963, r = 0.05 + (k % 4) * 0.075, w = fine ? 0.036 : 0.05, h = (dry ? 0.3 : 0.36) + (k * 5 % 4) * 0.07, x = Math.cos(a) * r, z = Math.sin(a) * r, sx = -Math.sin(a), sz = Math.cos(a);
+          const at = (t, side, c) => v(x * (1 + t * t * 1.1) + sx * w * side * (1 - t * 0.35), h * t, z * (1 + t * t * 1.1) + sz * w * side * (1 - t * 0.35), c, 0);
+          if (fine) { at(0, 1, root); at(0, -1, root); at(0.55, 1, mid); at(0.55, 1, mid); at(0, -1, root); at(0.55, -1, mid); at(0.55, 1, mid); at(0.55, -1, mid); at(1, 0, tip); }
+          else { at(0, 1, root); at(0, -1, root); at(1, 0, tip); }
         }
+        if (!dry) [[0.08, 0.6, 0.02], [-0.16, 0.5, 0.12], [0.02, 0.44, -0.18]].forEach(([x, y, z]) => {   // flowers on a stem, shown on a few tufts
+          const w = 0.07, c = { r: 1, g: 1, b: 1 };
+          v(x * 0.5 - 0.012, 0, z * 0.5, root, 2); v(x * 0.5 + 0.012, 0, z * 0.5, root, 2); v(x, y, z, mid, 2);
+          [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(([p, q], i, l) => { const [p2, q2] = l[(i + 1) % 4]; v(x, y - 0.02, z, c, 1); v(x + p * w, y + 0.05, z + q * w, c, 1); v(x + p2 * w, y + 0.05, z + q2 * w, c, 1); });
+        });
         const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-        g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => (i % 3 === 1 ? 1 : 0)), 3));   // lit like the ground it grows from
+        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aHead', new THREE.Float32BufferAttribute(B, 1));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));   // lit like the ground it grows from
+        const bloom = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); bloom.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aBloom', bloom);   // flower colour; w: how yellow the blades are, below 0 no flower
         const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+        const U = this.uniforms;
         mat.onBeforeCompile = (sh) => {
-          sh.uniforms.uTime = this.time;
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat sway = sin(uTime * 1.9 + instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23) * position.y; transformed.x += sway * 0.22; transformed.z += sway * 0.12;');
+          Object.assign(sh.uniforms, U);
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+            uniform float uTime; uniform vec2 uAt; uniform vec4 uPress[${this.PRESS}];
+            attribute float aHead; attribute vec4 aBloom;`)
+            .replace('#include <color_vertex>', `#include <color_vertex>
+            vColor.rgb = aHead > 0.5 && aHead < 1.5 ? aBloom.rgb : mix(vColor.rgb, vColor.rgb * vec3(1.16, 1.05, 0.78), abs(aBloom.w));`)
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+            vec2 rootAt = instanceMatrix[3].xz; float tall = length(instanceMatrix[1].xyz);
+            if (aHead > 0.5 && aBloom.w <= 0.0) transformed *= 0.0;
+            transformed *= 1.0 - smoothstep(36.0, 46.0, distance(rootAt, uAt));
+            // gusts run over the field, small flutter on top; the tip moves most
+            float up = transformed.y * transformed.y * 2.4 + transformed.y * 0.25;
+            float gust = sin(dot(rootAt, vec2(0.085, 0.055)) - uTime * 1.7) * 0.5 + 0.5; gust *= gust;
+            vec2 lean = vec2(0.86, 0.5) * (gust * 0.55 + 0.06 * sin(uTime * 5.3 + rootAt.x * 1.7 + rootAt.y * 2.3)) * up;
+            // lies down away from whatever stands on it or has just passed
+            float flat_ = 0.0;
+            for (int i = 0; i < ${this.PRESS}; i++) {
+              vec2 d = rootAt - uPress[i].xy; float l = length(d), k = uPress[i].w * (1.0 - smoothstep(uPress[i].z * 0.35, uPress[i].z, l));
+              lean += d / max(l, 0.05) * k * transformed.y * 1.5; flat_ = max(flat_, k);
+            }
+            transformed.y *= 1.0 - 0.82 * flat_;
+            mat3 turn = mat3(instanceMatrix); transformed.xz += (vec2(dot(turn[0].xz, lean), dot(turn[2].xz, lean))) / max(tall, 0.01);`);
           // both faces of a blade take the light from above
           sh.fragmentShader = sh.fragmentShader.replace(/gl_FrontFacing/g, 'true');
         };
+        mat.customProgramCacheKey = () => 'grass2';
         const im = new THREE.InstancedMesh(g, mat, n);
-        im.frustumCulled = false; im.receiveShadow = true; im.name = 'grass';
+        im.frustumCulled = false; im.receiveShadow = true; im.name = 'grass'; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         const zero = new THREE.Matrix4().makeScale(0, 0, 0);
         for (let i = 0; i < n; i++) im.setMatrixAt(i, zero);
         parent.add(im);
-        this.mesh = im;
+        this.mesh = im; this.bloom = bloom; this.dry = dry; this.trail = []; this._at = 0;
+        U.uPress.value.forEach((p) => p.set(0, 0, 1, 0));
         // Each slot stands for one cell of an N x N square of cells, whichever copy of it is nearest.
         this.slots = Array.from({ length: n }, (_, i) => ({ u: (i * 7919) % (this.N * this.N), cx: NaN, cz: NaN }));
       },
-      time: { value: 0 },
+      uniforms: { uTime: { value: 0 }, uAt: { value: new THREE.Vector2() }, uPress: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)) } },
+      FLOWERS: [[1, 0.72, 0.06], [0.95, 0.95, 0.9], [0.9, 0.12, 0.3], [0.36, 0.22, 0.85]],
+      // Slow waves over the map: where grass stands thick and tall, and where it is thin.
+      clump(x, z) { return 0.5 + 0.25 * Math.sin(x * 0.11 + Math.sin(z * 0.07) * 2) + 0.25 * Math.sin(z * 0.13 + Math.sin(x * 0.05) * 2.4); },
       // A tuft stands on dry ground past the sidewalk, clear of walls.
       free(x, z) {
         const e = queryEnvironmentAt(x, z);
         return e.roadMargin > 2.6 && e.waterDepth <= 0 && e.distToWater > 6 && !PhysicsArena.wallAt(x, z, 0.4, 0);
+      },
+      // The ride and the monster press the grass; the ride also leaves a track that stands up again in 2.5 s.
+      press(dt) {
+        const T = this.trail, V = this.uniforms.uPress.value, low = (app.py || 0) < 0.8, last = T[T.length - 1];
+        T.forEach((t) => { t.k -= dt / 2.5; });
+        while (T.length && (T[0].k <= 0 || T.length > this.PRESS - 2)) T.shift();
+        if (low && (!last || Math.hypot(app.px - last.x, app.pz - last.z) > 1.6)) T.push({ x: app.px, z: app.pz, k: 0.9 });
+        V[0].set(app.px, app.pz, 2.2, low ? 1 : 0);
+        const b = world.boss; V[1].set(b ? b.x : 0, b ? b.z : 0, 5.5, b && !b.defeated ? 1 : 0);
+        for (let i = 2; i < this.PRESS; i++) { const t = T[i - 2]; if (t) V[i].set(t.x, t.z, 1.9, Math.max(0, t.k)); else V[i].w = 0; }
       },
       update(dt) {
         const im = this.mesh;
         if (!im || !im.parent || !im.parent.visible) return;
         im.visible = RenderFX.tier !== 'low';   // a slow phone that drops a tier drops the grass too
         if (!im.visible) return;
-        this.time.value += dt;
-        const S = this.STEP, N = this.N, px = Math.floor(app.px / S), pz = Math.floor(app.pz / S), half = N / 2;
+        this.uniforms.uTime.value += dt; this.uniforms.uAt.value.set(app.px, app.pz); this.press(dt);
+        const S = this.STEP, N = this.N, px = Math.floor(app.px / S), pz = Math.floor(app.pz / S);
         const near = (c, p) => c + Math.round((p - c) / N) * N;   // the copy of cell c nearest to p
-        this.slots.forEach((s, i) => {
-          const cx = near(s.u % N, px), cz = near(Math.floor(s.u / N), pz);
-          if (cx === s.cx && cz === s.cz) return;
-          s.cx = cx; s.cz = cz;
-          if (!s.wait) { s.wait = true; this.queue.push(i); }
-        });
-        if (!this.queue.length) return;
-        const d = this._d || (this._d = new THREE.Object3D());
-        for (let k = 0; k < 60 && this.queue.length; k++) {
-          const i = this.queue.shift(), s = this.slots[i];
-          s.wait = false;
-          const h = Math.abs(Math.sin(s.cx * 127.1 + s.cz * 311.7) * 43758.5453) % 1, x = (s.cx + h) * S, z = (s.cz + (h * 7.3) % 1) * S;
-          const ok = this.free(x, z), sc = ok ? 0.8 + ((h * 13.7) % 1) * 0.8 : 0;
-          d.position.set(x, -0.1, z); d.rotation.set(0, h * 6.28, 0); d.scale.set(sc, sc, sc); d.updateMatrix();
-          im.setMatrixAt(i, d.matrix);
+        if (px !== this._cx || pz !== this._cz || this._new !== im) {
+          this._cx = px; this._cz = pz; this._new = im;
+          this.slots.forEach((s, i) => {
+            const cx = near(s.u % N, px), cz = near(Math.floor(s.u / N), pz);
+            if (cx === s.cx && cz === s.cz) return;
+            s.cx = cx; s.cz = cz;
+            if (!s.wait) { s.wait = true; this.queue.push(i); }
+          });
         }
-        im.instanceMatrix.needsUpdate = true;
+        if (this._at >= this.queue.length) { if (this.queue.length) { this.queue.length = 0; this._at = 0; } return; }
+        const d = this._d || (this._d = new THREE.Object3D()), F = this.FLOWERS;
+        // after a jump to another place the whole square is new: larger helpings until it is caught up
+        const most = this.queue.length - this._at > 600 ? 160 : 60;
+        for (let k = 0; k < most && this._at < this.queue.length; k++) {
+          const i = this.queue[this._at++], s = this.slots[i];
+          s.wait = false;
+          const h = Math.abs(Math.sin(s.cx * 127.1 + s.cz * 311.7) * 43758.5453) % 1, h2 = (h * 13.7) % 1, x = (s.cx + h) * S, z = (s.cz + (h * 7.3) % 1) * S, thick = this.clump(x, z);
+          const sc = h2 < 0.25 + thick * 0.95 && this.free(x, z) ? 0.65 + thick * 0.75 + h2 * 0.35 : 0;
+          d.position.set(x, -0.1, z); d.rotation.set(0, h * 6.28, 0); d.scale.set(sc, sc * (0.8 + thick * 0.45), sc); d.updateMatrix();
+          im.setMatrixAt(i, d.matrix);
+          const f = F[Math.floor(Math.abs(Math.sin(Math.floor(x / 9) * 12.9 + Math.floor(z / 9) * 78.2)) * 43.7) % F.length], shows = !this.dry && thick > 0.55 && (h * 31) % 1 < 0.22;
+          this.bloom.setXYZW(i, f[0], f[1], f[2], (0.05 + 0.75 * ((h * 5.1) % 1) * (1 - thick)) * (shows ? 1 : -1));
+        }
+        im.instanceMatrix.needsUpdate = true; this.bloom.needsUpdate = true;
       }
     };
 

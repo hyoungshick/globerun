@@ -7713,42 +7713,22 @@
             if (!byKind.has(kind)) byKind.set(kind, []);
             byKind.get(kind).push({ x: tc.x, z: tc.z, s: 0.88 + ((i * 7919) % 100) / 100 * 0.3, yaw: h * Math.PI * 2, squash });
           });
-          const CELL = 400, dm = new THREE.Object3D(), LEAF = { cherry_blossom: 0xf9a8d4 };
+          const dm = new THREE.Object3D(), LEAF = { cherry_blossom: 0xf9a8d4 };
           byKind.forEach((list, kind) => {
-            const model = CityKit.models[kind], cells = new Map();
-            list.forEach((t) => { const k = Math.floor(t.x / CELL) + ',' + Math.floor(t.z / CELL); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); });
-            cells.forEach((cl) => {
-              let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-              cl.forEach((t) => { minX = Math.min(minX, t.x); maxX = Math.max(maxX, t.x); minZ = Math.min(minZ, t.z); maxZ = Math.max(maxZ, t.z); });
-              const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
-              const sphere = new THREE.Sphere(new THREE.Vector3(0, 4, 0), Math.hypot(maxX - minX, maxZ - minZ) / 2 + 10);
-              const g = new THREE.BufferGeometry();
-              Object.keys(model.geo.attributes).forEach((n) => g.setAttribute(n, model.geo.attributes[n]));
-              g.boundingSphere = sphere.clone();
-              const im = new THREE.InstancedMesh(g, model.mat, cl.length);
-              const lod = [];
-              cl.forEach((t, idx) => {
-                dm.position.set(t.x - cx, 0, t.z - cz); dm.rotation.set(0, t.yaw, 0); dm.scale.set(t.s, t.s * t.squash, t.s);
-                dm.updateMatrix(); im.setMatrixAt(idx, dm.matrix);
-                const flora = { m: dm.matrix.clone(), wx: t.x, wz: t.z };
-                lod.push(flora);
-                SolidScenery.addPlant(kind, model, flora, t.s, t.yaw, LEAF[floraKind] || 0x4ade80);
-              });
-              im.instanceMatrix.needsUpdate = true;
-              im.position.set(cx, 0, cz);
-              im.castShadow = true; im.receiveShadow = true; im.frustumCulled = true;
-              im.userData.floraChunk = true;
-              parentGroup.add(im);
-              // the light stand-in drawn for the trees of this chunk that are far from the camera
-              const pg = FloraLOD.proxyGeo(kind), pgc = new THREE.BufferGeometry();
-              Object.keys(pg.attributes).forEach((n) => pgc.setAttribute(n, pg.attributes[n]));
-              pgc.boundingSphere = sphere.clone();
-              const px = new THREE.InstancedMesh(pgc, FloraLOD._proxyMat, cl.length);
-              px.position.set(cx, 0, cz); px.count = 0; px.visible = false; px.receiveShadow = true; px.frustumCulled = true;
-              px.userData.floraChunk = true;
-              parentGroup.add(px);
-              FloraLOD.add(im, px, lod);
+            // One set for all trees of a kind and one of light stand-ins for the far ones; FloraLOD.update packs
+            // the trees in view into them.
+            const model = CityKit.models[kind], im = new THREE.InstancedMesh(model.geo, model.mat, list.length), px = new THREE.InstancedMesh(FloraLOD.proxyGeo(kind), FloraLOD._proxyMat, list.length);
+            const lod = list.map((t, idx) => {
+              dm.position.set(t.x, 0, t.z); dm.rotation.set(0, t.yaw, 0); dm.scale.set(t.s, t.s * t.squash, t.s);
+              dm.updateMatrix(); im.setMatrixAt(idx, dm.matrix);
+              const flora = { m: dm.matrix.clone(), wx: t.x, wz: t.z };
+              SolidScenery.addPlant(kind, model, flora, t.s, t.yaw, LEAF[floraKind] || 0x4ade80);
+              return flora;
             });
+            im.castShadow = im.receiveShadow = px.receiveShadow = true;
+            [im, px].forEach((o) => { o.frustumCulled = false; o.userData.floraChunk = true; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parentGroup.add(o); });
+            px.count = 0; px.visible = false;
+            FloraLOD.add(im, px, lod);
           });
           return;
         }
@@ -9154,15 +9134,21 @@
       add(detail, proxy, list) { this.chunks.push({ detail, proxy, list }); this._last = null; },
       update(cam) {
         if (!this.chunks.length || !cam) return;
-        const x = cam.position.x, z = cam.position.z, now = performance.now();
-        if (this._last && Math.hypot(x - this._last.x, z - this._last.z) < 6 && now - this._t < 1500) return;
-        this._last = { x, z }; this._t = now;
-        const R2 = this.NEAR * this.NEAR;
+        const x = cam.position.x, z = cam.position.z, e = cam.matrixWorld.elements;
+        const last = this._last;
+        // again once the view has moved a few metres or turned a few degrees; the margin below covers less than that
+        if (last && Math.hypot(x - last.x, z - last.z) < 5 && last.fx * e[8] + last.fy * e[9] + last.fz * e[10] > 0.9986 && last.fov === cam.fov) return;
+        this._last = { x, z, fx: e[8], fy: e[9], fz: e[10], fov: cam.fov };
+        const R2 = this.NEAR * this.NEAR, fr = this._fr || (this._fr = new THREE.Frustum()), pm = this._pm || (this._pm = new THREE.Matrix4()), sp = this._sp || (this._sp = new THREE.Sphere());
+        fr.setFromProjectionMatrix(pm.copy(cam.matrixWorld).invert().premultiply(cam.projectionMatrix));
         this.chunks.forEach((c) => {
           let k = 0, j = 0;
           for (let i = 0; i < c.list.length; i++) {
-            const t = c.list[i], dx = t.wx - x, dz = t.wz - z;
-            if (dx * dx + dz * dz < R2) c.detail.setMatrixAt(k++, t.m); else c.proxy.setMatrixAt(j++, t.m);
+            const t = c.list[i], dx = t.wx - x, dz = t.wz - z, d2 = dx * dx + dz * dz;
+            // out of view: skipped, with room for the crown, for its shadow, and for the turn until the next look
+            sp.center.set(t.wx, 4, t.wz); sp.radius = (d2 < R2 ? 26 : 10) + Math.sqrt(d2) * 0.06;
+            if (!fr.intersectsSphere(sp)) continue;
+            if (d2 < R2) c.detail.setMatrixAt(k++, t.m); else c.proxy.setMatrixAt(j++, t.m);
           }
           if (k !== c.detail.count || k) { c.detail.count = k; c.detail.instanceMatrix.needsUpdate = true; }
           if (j !== c.proxy.count || j) { c.proxy.count = j; c.proxy.instanceMatrix.needsUpdate = true; }
@@ -13576,15 +13562,11 @@
       chevShape.closePath();
       const chevGeo = new THREE.ShapeGeometry(chevShape);
       chevGeo.rotateX(-Math.PI / 2);
-      for (let nc = 0; nc < 18; nc++) {
-        const cm = new THREE.Mesh(
-          chevGeo,
-          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })
-        );
-        cm.visible = false;
-        cityWorldGroup.add(cm);
-        world.navChevrons.push(cm);
-      }
+      // The arrows to the monster, drawn in one call. They add light, so an arrow's fade goes into its colour.
+      const chev = world.navChevrons = new THREE.InstancedMesh(chevGeo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false }), 18);
+      for (let nc = 0; nc < 18; nc++) chev.setColorAt(nc, new THREE.Color(0x38bdf8));
+      chev.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chev.frustumCulled = false; chev.count = 0; chev.visible = false; chev.name = 'navChevrons';
+      cityWorldGroup.add(chev);
 
       const stageStep = typeof stageStepFor === 'function' ? stageStepFor(city) : 0;
       app.currentStageStep = stageStep;
@@ -14552,14 +14534,14 @@
       world.nodes = []; world.edges = []; world.spatialGrid = {}; world._roofProps = 0; world._kitFacadeMats = null; world._kitProps = 0;
       world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = []; world.bay = null;
       world.watercraft = []; world.animatedAttractions = []; world.boss = null; world.rampageVictims = [];
-      world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
+      world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = null;
       if (typeof StreetProps !== 'undefined') StreetProps.clear();
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];
       world.destinations = [{ id: 'stage-1', name: city.name, x: 0, z: 0, nodeIdx: 0 }];
       LiveAtmosphere.resetCity();
       world.placeSprites = []; world.gpsPathPoints = [];
       if (typeof FloraLOD !== 'undefined') FloraLOD.reset();
-      world.startEdgeRef = null; world.asphaltMaterial = null; world._crosswalkMat = null;
+      world.startEdgeRef = null; world.asphaltMaterial = null;
 
       mapRotRad = ((city && city.mapRotDeg) || 0) * Math.PI / 180;
       const attractionsList = getEffectiveCityAttractions(city);
@@ -14791,11 +14773,9 @@
       });
 
       const rawTreeCandidates = [];
-      const sidewalkWidthPad = 1.85;
       // Racing kerbs along every road edge: the red and white band marks where the road ends.
       // Drawn just under the asphalt layer, so crossing roads and junctions cover them cleanly.
       const kerbMat = new THREE.MeshStandardMaterial({ map: Tex.kerb, roughness: 0.6, metalness: 0.02, depthWrite: false });
-      const nodeMaxHW = world.nodes.map((n) => n.adj.reduce((m, ei) => Math.max(m, world.edges[ei].halfW), 0));
       let portalSignCount = 0, trafficLightCount = 0;
 
       world.edges.forEach((edgeObj, eIdx) => {
@@ -14815,43 +14795,20 @@
           const deck = new THREE.Mesh(new THREE.BoxGeometry((edgeObj.halfW + 1.6) * 2, 0.36, surfLen), bridgeDeckMat);
           deck.position.set(surfX, 0.05, surfZ); deck.rotation.y = yaw; deck.receiveShadow = true;
           cityWorldGroup.add(deck);
-        } else {
-          const swMesh = new THREE.Mesh(new THREE.PlaneGeometry((edgeObj.halfW + sidewalkWidthPad) * 2, edgeObj.len).rotateX(-Math.PI / 2), sidewalkMat);
-          swMesh.renderOrder = -8; swMesh.receiveShadow = true; swMesh.position.set(midX, 0.015, midZ); swMesh.rotation.y = yaw;
-          cityWorldGroup.add(swMesh);
         }
 
-        if (!edgeObj.isBridge) {
-          const kA = na.adj.length >= 2 ? nodeMaxHW[edgeObj.a] + sidewalkWidthPad : 0;
-          const kB = nb.adj.length >= 2 ? nodeMaxHW[edgeObj.b] + sidewalkWidthPad : 0;
-          const kLen = edgeObj.len - kA - kB;
-          if (kLen > 5) {
-            const kux = edgeObj.dx / edgeObj.len, kuz = edgeObj.dz / edgeObj.len, kMid = kA + kLen * 0.5;
-            const kW = edgeObj.isNarrow ? 0.5 : 0.85;
-            [-1, 1].forEach((sd) => {
-              const kGeo = new THREE.PlaneGeometry(kW, kLen).rotateX(-Math.PI / 2);
-              const kUv = kGeo.attributes.uv, kRep = Math.max(1, Math.round(kLen / 3.4));
-              for (let k = 0; k < kUv.count; k++) kUv.setY(k, kUv.getY(k) * kRep);
-              const kerb = new THREE.Mesh(kGeo, kerbMat);
-              kerb.userData.batchWide = true;
-              const off = sd * (edgeObj.halfW + kW * 0.5 - 0.18);
-              kerb.renderOrder = -7.5; kerb.receiveShadow = true;
-              kerb.position.set(na.x + kux * kMid + edgeObj.nx * off, 0.018, na.z + kuz * kMid + edgeObj.nz * off);
-              kerb.rotation.y = yaw;
-              cityWorldGroup.add(kerb);
-            });
-          }
+        // Bridges carry their own surface; every other road is laid by RoadPaving, as one network.
+        if (edgeObj.isBridge) {
+          const aspGeo = new THREE.PlaneGeometry(edgeObj.halfW * 2, surfLen).rotateX(-Math.PI / 2);
+          const aUv = aspGeo.attributes.uv, aRep = Math.max(1, surfLen / 14);
+          for (let k = 0; k < aUv.count; k++) aUv.setXY(k, aUv.getX(k) * 2, aUv.getY(k) * aRep);
+          const aspMesh = new THREE.Mesh(aspGeo, asphaltMat);
+          aspMesh.renderOrder = -1;
+          aspMesh.receiveShadow = true;
+          aspMesh.position.set(surfX, roadY, surfZ);
+          aspMesh.rotation.y = yaw;
+          cityWorldGroup.add(aspMesh);
         }
-
-        const aspGeo = new THREE.PlaneGeometry(edgeObj.halfW * 2, surfLen).rotateX(-Math.PI / 2);
-        const aUv = aspGeo.attributes.uv, aRep = Math.max(1, surfLen / 14);
-        for (let k = 0; k < aUv.count; k++) aUv.setXY(k, aUv.getX(k) * 2, aUv.getY(k) * aRep);
-        const aspMesh = new THREE.Mesh(aspGeo, edgeObj.surface === 'gravel' ? gravelMat : asphaltMat);
-        aspMesh.renderOrder = edgeObj.isBridge ? -1 : -7;
-        aspMesh.receiveShadow = true;
-        aspMesh.position.set(surfX, roadY, surfZ);
-        aspMesh.rotation.y = yaw;
-        cityWorldGroup.add(aspMesh);
 
         // Twin Grooved Steel Tram Rails on European / SF Tram Boulevards!
         if (edgeObj.hasTramRail && !edgeObj.isNarrow) {
@@ -14889,32 +14846,17 @@
         const trimA = na.adj.length >= 2 ? (edgeObj.halfW + 3.4) : 1.5;
         const trimB = nb.adj.length >= 2 ? (edgeObj.halfW + 3.4) : 1.5;
         const markLen = edgeObj.len - trimA - trimB;
-        if (markLen > 8) {
+        if (markLen > 8 && edgeObj.isBridge) {
           const ux = edgeObj.dx / edgeObj.len, uz = edgeObj.dz / edgeObj.len;
           const mCenterDist = trimA + markLen * 0.5;
           const lineGeo = new THREE.PlaneGeometry((edgeObj.halfW - 0.35) * 2, markLen).rotateX(-Math.PI / 2);
           const lUv = lineGeo.attributes.uv, lRep = Math.max(1, markLen / 18);
           for (let k = 0; k < lUv.count; k++) lUv.setY(k, lUv.getY(k) * lRep);
           const lineMesh = new THREE.Mesh(lineGeo, laneLineMat);
-          lineMesh.renderOrder = edgeObj.isBridge ? 0 : -6;
+          lineMesh.renderOrder = 0;
           lineMesh.position.set(na.x + ux * mCenterDist, roadY + 0.005, na.z + uz * mCenterDist);
           lineMesh.rotation.y = yaw;
           cityWorldGroup.add(lineMesh);
-          // Planted median on grand avenues (visual only, drivable) so wide roads read as boulevards.
-          if (edgeObj.halfW >= 13 && !edgeObj.isBridge && !edgeObj.hasTramRail) {
-            if (!world._medianMat) world._medianMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.9 });
-            if (!world._medianCurbMat) world._medianCurbMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
-            const med = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, markLen * 0.96), world._medianMat);
-            med.position.set(na.x + ux * mCenterDist, roadY + 0.06, na.z + uz * mCenterDist);
-            med.rotation.y = yaw; med.receiveShadow = true;
-            cityWorldGroup.add(med);
-            [-0.82, 0.82].forEach((off) => {
-              const curb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, markLen * 0.96), world._medianCurbMat);
-              curb.position.set(na.x + ux * mCenterDist + edgeObj.nx * off, roadY + 0.05, na.z + uz * mCenterDist + edgeObj.nz * off);
-              curb.rotation.y = yaw;
-              cityWorldGroup.add(curb);
-            });
-          }
         }
 
         if (!edgeObj.isBridge && edgeObj.len >= 58 && portalSignCount < 14 && eIdx % 5 === 0) {
@@ -14987,36 +14929,11 @@
         }
       });
 
+      RoadPaving.build(cityWorldGroup, { walk: sidewalkMat, kerb: kerbMat, asphalt: asphaltMat, gravel: gravelMat, circuit: Boolean(city.circuit) });
       world.nodes.forEach((nd) => {
         if (nd.adj.length === 0) return;
         let maxHW = 6.0;
         nd.adj.forEach((ei) => { if (world.edges[ei].halfW > maxHW) maxHW = world.edges[ei].halfW; });
-        const swCap = new THREE.Mesh(new THREE.CircleGeometry(maxHW + sidewalkWidthPad, 20).rotateX(-Math.PI / 2), sidewalkMat);
-        swCap.renderOrder = -8; swCap.position.set(nd.x, 0.015, nd.z); cityWorldGroup.add(swCap);
-
-        const aspCap = new THREE.Mesh(new THREE.CircleGeometry(maxHW, 20).rotateX(-Math.PI / 2), asphaltMat);
-        aspCap.renderOrder = -7; aspCap.receiveShadow = true; aspCap.position.set(nd.x, 0.02, nd.z); cityWorldGroup.add(aspCap);
-
-        // Crisp White Zebra Crosswalks at Major Intersections!
-        if (nd.adj.length >= 3) {
-          // One stripe material for the whole city, so the stripes can be drawn as one batch.
-          const cwMat = world._crosswalkMat || (world._crosswalkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.78, depthWrite: false }));
-          nd.adj.slice(0, 4).forEach((aei) => {
-            const ae = world.edges[aei];
-            if (!ae || ae.isNarrow || ae.isBridge || ae.len < 28) return;
-            const dirOut = ae.a === nd.id ? 1 : -1;
-            const ux = (ae.dx / ae.len) * dirOut, uz = (ae.dz / ae.len) * dirOut;
-            const cx = nd.x + ux * (maxHW + 1.6), cz = nd.z + uz * (maxHW + 1.6);
-            const ayaw = Math.atan2(ux, uz);
-            for (let st = -3; st <= 3; st++) {
-              const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 2.6).rotateX(-Math.PI / 2), cwMat);
-              stripe.renderOrder = -5;
-              stripe.position.set(cx + ae.nx * (st * (ae.halfW * 0.24)), 0.026, cz + ae.nz * (st * (ae.halfW * 0.24)));
-              stripe.rotation.y = ayaw;
-              cityWorldGroup.add(stripe);
-            }
-          });
-        }
         if (nd.adj.length >= 3 && trafficLightCount < 26) {
           const e0 = world.edges[nd.adj[0]];
           const tx = nd.x + e0.nx * (maxHW + 1.45), tz = nd.z + e0.nz * (maxHW + 1.45);
@@ -15139,6 +15056,7 @@
             trams: InstanceMirror.add(world.trams.map((t) => t.mesh), cityWorldGroup, 'trams'),
             cars: InstanceMirror.add(world.aiCars.map((c) => c.mesh), cityWorldGroup, 'cars'),
             victims: InstanceMirror.add((world.rampageVictims || []).map((v) => v.mesh), cityWorldGroup, 'victims'),
+            boats: InstanceMirror.add(world.watercraft.map((w) => w.mesh), cityWorldGroup, 'boats'),
             lampPools: InstanceMirror.add(LiveAtmosphere.lampPools || [], cityWorldGroup, 'lampPools'),
             poles: InstanceMirror.add(typeof StreetProps !== 'undefined' ? StreetProps.list.map((p) => p.mesh).filter(Boolean) : [], cityWorldGroup, 'poles')
           };
@@ -15152,10 +15070,10 @@
       LiveAtmosphere.prepareCity();
     }
 
-    let _navPathTimer = 0;
+    let _navPathTimer = 0, _navArrow = null, _navHue = null;
     function updateRoadChasePathToBoss(dt, nowSec, envInfo) {
       if (!world.boss || world.boss.defeated || !world.edges.length || !world.nodes.length) {
-        if (world.navChevrons) world.navChevrons.forEach((c) => { c.visible = false; });
+        if (world.navChevrons) world.navChevrons.visible = false;
         return;
       }
       _navPathTimer -= dt;
@@ -15218,18 +15136,19 @@
         }
       }
 
-      const pts = world.gpsPathPoints || [];
+      const pts = world.gpsPathPoints || [], chev = world.navChevrons, chevMax = chev ? chev.instanceMatrix.count : 0;
+      const cm = _navArrow || (_navArrow = new THREE.Object3D()), hue = _navHue || (_navHue = new THREE.Color());
       let accum = 0;
       let nextTargetDist = 8.5;
       let chevIdx = 0;
       let setWaypoint = false;
-      for (let i = 0; i < pts.length - 1 && chevIdx < world.navChevrons.length; i++) {
+      for (let i = 0; i < pts.length - 1 && chevIdx < chevMax; i++) {
         const A = pts[i], B = pts[i + 1];
         const segX = B.x - A.x, segZ = B.z - A.z;
         const segLen = Math.hypot(segX, segZ);
         if (segLen < 0.5) continue;
         const yaw = Math.atan2(segX, segZ);
-        while (accum + segLen >= nextTargetDist && chevIdx < world.navChevrons.length) {
+        while (accum + segLen >= nextTargetDist && chevIdx < chevMax) {
           const f = (nextTargetDist - accum) / segLen;
           const cx = A.x + segX * f, cz = A.z + segZ * f;
           if (!setWaypoint && nextTargetDist >= 15.0) {
@@ -15237,15 +15156,13 @@
             app.navNextZ = cz;
             setWaypoint = true;
           }
-          const cm = world.navChevrons[chevIdx++];
-          cm.visible = true;
+          chevIdx++;
           cm.position.set(cx, 0.22, cz);
           cm.rotation.y = yaw;
           const wave = 0.5 + 0.5 * Math.sin(nowSec * 9.0 - chevIdx * 0.55);
-          cm.material.color.setHex(wave > 0.55 ? 0xfde047 : 0x38bdf8);
-          cm.material.opacity = Math.max(0.22, (0.92 - chevIdx * 0.035) * (0.65 + wave * 0.35));
+          hue.setHex(wave > 0.55 ? 0xfde047 : 0x38bdf8).multiplyScalar(Math.max(0.22, (0.92 - chevIdx * 0.035) * (0.65 + wave * 0.35)));
           const sc = 1.05 + wave * 0.22;
-          cm.scale.set(sc, 1, sc);
+          cm.scale.set(sc, 1, sc); cm.updateMatrix(); chev.setMatrixAt(chevIdx - 1, cm.matrix); chev.setColorAt(chevIdx - 1, hue);
           nextTargetDist += 7.5;
         }
         accum += segLen;
@@ -15254,9 +15171,7 @@
         app.navNextX = world.boss.x;
         app.navNextZ = world.boss.z;
       }
-      for (let r = chevIdx; r < world.navChevrons.length; r++) {
-        world.navChevrons[r].visible = false;
-      }
+      if (chev) { chev.count = chevIdx; chev.visible = chevIdx > 0; chev.instanceMatrix.needsUpdate = true; chev.instanceColor.needsUpdate = true; }
     }
 
     // raw = true skips the baked shore field (used while baking it).
@@ -19217,74 +19132,129 @@
       update(dt) { if (this.mesh) this.mesh.rotation.y += dt * 0.0022; }
     };
 
-    // Tufts of grass round the ride, off the road. The verge is one flat plane; without something standing
-    // on it there is nothing to read speed from. One instanced mesh covers a square round the ride and
-    // wraps with it: only the cells that come into range look for their place, a few each frame.
+    // Grass round the ride, off the road. The verge is one flat plane; without something standing on it
+    // there is nothing to read speed from. One instanced mesh covers a square round the ride and wraps with
+    // it: only the cells that come into range look for their place, a few each frame. Everything that moves
+    // is worked out on the GPU: gusts that run over the field, tufts that lie down under a wheel or a monster
+    // and stand up again behind it, and the edge of the square shrinking to nothing instead of popping.
+    // (Growing in clumps and bending at a contact are ideas from WeedsJS, github.com/maxliebscher/WeedsJS;
+    // the library itself needs a newer three.js than this game has.)
     const GrassField = {
-      STEP: 3.4, N: 30, COUNT: { high: 900, medium: 440, low: 0 },
+      STEP: 1.7, N: 56, COUNT: { high: 3136, medium: 1568, low: 0 }, PRESS: 8,
       mesh: null, slots: null, queue: [],
       build(parent, city) {
         this.mesh = null; this.queue = []; this.slots = null;
         const n = this.COUNT[RenderFX.tier] || 0;
         if (!n || city.plainGround || city.isFinal) return;
         const base = new THREE.Color(city.groundHex || 0x2f6f44), dry = base.r > base.g;   // sand: thin dry tufts
-        const P = [], C = [], tip = new THREE.Color(dry ? 0xcdb07a : 0x7fc45a), root = new THREE.Color(dry ? 0xa5854f : 0x43934d);
-        for (let k = 0; k < (dry ? 4 : 6); k++) {
-          const a = k * 2.399963, r = 0.1 + (k % 3) * 0.11, w = 0.085, h = (dry ? 0.3 : 0.36) + (k * 5 % 4) * 0.06, x = Math.cos(a) * r, z = Math.sin(a) * r;
-          P.push(x - Math.sin(a) * w, 0, z + Math.cos(a) * w, x + Math.sin(a) * w, 0, z - Math.cos(a) * w, x * 1.7, h, z * 1.7);
-          [root, root, tip].forEach((c) => C.push(c.r, c.g, c.b));
+        const P = [], C = [], B = [], tip = new THREE.Color(dry ? 0xe2cb96 : 0xa0d86a).convertSRGBToLinear(), root = new THREE.Color(dry ? 0xc2a56e : 0x43a25c).convertSRGBToLinear(), mid = root.clone().lerp(tip, 0.55);
+        const v = (x, y, z, c, bloom) => { P.push(x, y, z); C.push(c.r, c.g, c.b); B.push(bloom); };
+        const fine = RenderFX.tier === 'high';
+        for (let k = 0; k < (dry ? 5 : 9); k++) {
+          const a = k * 2.399963, r = 0.05 + (k % 4) * 0.075, w = fine ? 0.036 : 0.05, h = (dry ? 0.3 : 0.36) + (k * 5 % 4) * 0.07, x = Math.cos(a) * r, z = Math.sin(a) * r, sx = -Math.sin(a), sz = Math.cos(a);
+          const at = (t, side, c) => v(x * (1 + t * t * 1.1) + sx * w * side * (1 - t * 0.35), h * t, z * (1 + t * t * 1.1) + sz * w * side * (1 - t * 0.35), c, 0);
+          if (fine) { at(0, 1, root); at(0, -1, root); at(0.55, 1, mid); at(0.55, 1, mid); at(0, -1, root); at(0.55, -1, mid); at(0.55, 1, mid); at(0.55, -1, mid); at(1, 0, tip); }
+          else { at(0, 1, root); at(0, -1, root); at(1, 0, tip); }
         }
+        if (!dry) [[0.08, 0.6, 0.02], [-0.16, 0.5, 0.12], [0.02, 0.44, -0.18]].forEach(([x, y, z]) => {   // flowers on a stem, shown on a few tufts
+          const w = 0.07, c = { r: 1, g: 1, b: 1 };
+          v(x * 0.5 - 0.012, 0, z * 0.5, root, 2); v(x * 0.5 + 0.012, 0, z * 0.5, root, 2); v(x, y, z, mid, 2);
+          [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(([p, q], i, l) => { const [p2, q2] = l[(i + 1) % 4]; v(x, y - 0.02, z, c, 1); v(x + p * w, y + 0.05, z + q * w, c, 1); v(x + p2 * w, y + 0.05, z + q2 * w, c, 1); });
+        });
         const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-        g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => (i % 3 === 1 ? 1 : 0)), 3));   // lit like the ground it grows from
+        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aHead', new THREE.Float32BufferAttribute(B, 1));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));   // lit like the ground it grows from
+        const bloom = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); bloom.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aBloom', bloom);   // flower colour; w: how yellow the blades are, below 0 no flower
         const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+        const U = this.uniforms;
         mat.onBeforeCompile = (sh) => {
-          sh.uniforms.uTime = this.time;
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat sway = sin(uTime * 1.9 + instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23) * position.y; transformed.x += sway * 0.22; transformed.z += sway * 0.12;');
+          Object.assign(sh.uniforms, U);
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+            uniform float uTime; uniform vec2 uAt; uniform vec4 uPress[${this.PRESS}];
+            attribute float aHead; attribute vec4 aBloom;`)
+            .replace('#include <color_vertex>', `#include <color_vertex>
+            vColor.rgb = aHead > 0.5 && aHead < 1.5 ? aBloom.rgb : mix(vColor.rgb, vColor.rgb * vec3(1.16, 1.05, 0.78), abs(aBloom.w));`)
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+            vec2 rootAt = instanceMatrix[3].xz; float tall = length(instanceMatrix[1].xyz);
+            if (aHead > 0.5 && aBloom.w <= 0.0) transformed *= 0.0;
+            transformed *= 1.0 - smoothstep(36.0, 46.0, distance(rootAt, uAt));
+            // gusts run over the field, small flutter on top; the tip moves most
+            float up = transformed.y * transformed.y * 2.4 + transformed.y * 0.25;
+            float gust = sin(dot(rootAt, vec2(0.085, 0.055)) - uTime * 1.7) * 0.5 + 0.5; gust *= gust;
+            vec2 lean = vec2(0.86, 0.5) * (gust * 0.55 + 0.06 * sin(uTime * 5.3 + rootAt.x * 1.7 + rootAt.y * 2.3)) * up;
+            // lies down away from whatever stands on it or has just passed
+            float flat_ = 0.0;
+            for (int i = 0; i < ${this.PRESS}; i++) {
+              vec2 d = rootAt - uPress[i].xy; float l = length(d), k = uPress[i].w * (1.0 - smoothstep(uPress[i].z * 0.35, uPress[i].z, l));
+              lean += d / max(l, 0.05) * k * transformed.y * 1.5; flat_ = max(flat_, k);
+            }
+            transformed.y *= 1.0 - 0.82 * flat_;
+            mat3 turn = mat3(instanceMatrix); transformed.xz += (vec2(dot(turn[0].xz, lean), dot(turn[2].xz, lean))) / max(tall, 0.01);`);
           // both faces of a blade take the light from above
           sh.fragmentShader = sh.fragmentShader.replace(/gl_FrontFacing/g, 'true');
         };
+        mat.customProgramCacheKey = () => 'grass2';
         const im = new THREE.InstancedMesh(g, mat, n);
-        im.frustumCulled = false; im.receiveShadow = true; im.name = 'grass';
+        im.frustumCulled = false; im.receiveShadow = true; im.name = 'grass'; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         const zero = new THREE.Matrix4().makeScale(0, 0, 0);
         for (let i = 0; i < n; i++) im.setMatrixAt(i, zero);
         parent.add(im);
-        this.mesh = im;
+        this.mesh = im; this.bloom = bloom; this.dry = dry; this.trail = []; this._at = 0;
+        U.uPress.value.forEach((p) => p.set(0, 0, 1, 0));
         // Each slot stands for one cell of an N x N square of cells, whichever copy of it is nearest.
         this.slots = Array.from({ length: n }, (_, i) => ({ u: (i * 7919) % (this.N * this.N), cx: NaN, cz: NaN }));
       },
-      time: { value: 0 },
+      uniforms: { uTime: { value: 0 }, uAt: { value: new THREE.Vector2() }, uPress: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)) } },
+      FLOWERS: [[1, 0.72, 0.06], [0.95, 0.95, 0.9], [0.9, 0.12, 0.3], [0.36, 0.22, 0.85]],
+      // Slow waves over the map: where grass stands thick and tall, and where it is thin.
+      clump(x, z) { return 0.5 + 0.25 * Math.sin(x * 0.11 + Math.sin(z * 0.07) * 2) + 0.25 * Math.sin(z * 0.13 + Math.sin(x * 0.05) * 2.4); },
       // A tuft stands on dry ground past the sidewalk, clear of walls.
       free(x, z) {
         const e = queryEnvironmentAt(x, z);
         return e.roadMargin > 2.6 && e.waterDepth <= 0 && e.distToWater > 6 && !PhysicsArena.wallAt(x, z, 0.4, 0);
+      },
+      // The ride and the monster press the grass; the ride also leaves a track that stands up again in 2.5 s.
+      press(dt) {
+        const T = this.trail, V = this.uniforms.uPress.value, low = (app.py || 0) < 0.8, last = T[T.length - 1];
+        T.forEach((t) => { t.k -= dt / 2.5; });
+        while (T.length && (T[0].k <= 0 || T.length > this.PRESS - 2)) T.shift();
+        if (low && (!last || Math.hypot(app.px - last.x, app.pz - last.z) > 1.6)) T.push({ x: app.px, z: app.pz, k: 0.9 });
+        V[0].set(app.px, app.pz, 2.2, low ? 1 : 0);
+        const b = world.boss; V[1].set(b ? b.x : 0, b ? b.z : 0, 5.5, b && !b.defeated ? 1 : 0);
+        for (let i = 2; i < this.PRESS; i++) { const t = T[i - 2]; if (t) V[i].set(t.x, t.z, 1.9, Math.max(0, t.k)); else V[i].w = 0; }
       },
       update(dt) {
         const im = this.mesh;
         if (!im || !im.parent || !im.parent.visible) return;
         im.visible = RenderFX.tier !== 'low';   // a slow phone that drops a tier drops the grass too
         if (!im.visible) return;
-        this.time.value += dt;
-        const S = this.STEP, N = this.N, px = Math.floor(app.px / S), pz = Math.floor(app.pz / S), half = N / 2;
+        this.uniforms.uTime.value += dt; this.uniforms.uAt.value.set(app.px, app.pz); this.press(dt);
+        const S = this.STEP, N = this.N, px = Math.floor(app.px / S), pz = Math.floor(app.pz / S);
         const near = (c, p) => c + Math.round((p - c) / N) * N;   // the copy of cell c nearest to p
-        this.slots.forEach((s, i) => {
-          const cx = near(s.u % N, px), cz = near(Math.floor(s.u / N), pz);
-          if (cx === s.cx && cz === s.cz) return;
-          s.cx = cx; s.cz = cz;
-          if (!s.wait) { s.wait = true; this.queue.push(i); }
-        });
-        if (!this.queue.length) return;
-        const d = this._d || (this._d = new THREE.Object3D());
-        for (let k = 0; k < 60 && this.queue.length; k++) {
-          const i = this.queue.shift(), s = this.slots[i];
-          s.wait = false;
-          const h = Math.abs(Math.sin(s.cx * 127.1 + s.cz * 311.7) * 43758.5453) % 1, x = (s.cx + h) * S, z = (s.cz + (h * 7.3) % 1) * S;
-          const ok = this.free(x, z), sc = ok ? 0.8 + ((h * 13.7) % 1) * 0.8 : 0;
-          d.position.set(x, -0.1, z); d.rotation.set(0, h * 6.28, 0); d.scale.set(sc, sc, sc); d.updateMatrix();
-          im.setMatrixAt(i, d.matrix);
+        if (px !== this._cx || pz !== this._cz || this._new !== im) {
+          this._cx = px; this._cz = pz; this._new = im;
+          this.slots.forEach((s, i) => {
+            const cx = near(s.u % N, px), cz = near(Math.floor(s.u / N), pz);
+            if (cx === s.cx && cz === s.cz) return;
+            s.cx = cx; s.cz = cz;
+            if (!s.wait) { s.wait = true; this.queue.push(i); }
+          });
         }
-        im.instanceMatrix.needsUpdate = true;
+        if (this._at >= this.queue.length) { if (this.queue.length) { this.queue.length = 0; this._at = 0; } return; }
+        const d = this._d || (this._d = new THREE.Object3D()), F = this.FLOWERS;
+        // after a jump to another place the whole square is new: larger helpings until it is caught up
+        const most = this.queue.length - this._at > 600 ? 160 : 60;
+        for (let k = 0; k < most && this._at < this.queue.length; k++) {
+          const i = this.queue[this._at++], s = this.slots[i];
+          s.wait = false;
+          const h = Math.abs(Math.sin(s.cx * 127.1 + s.cz * 311.7) * 43758.5453) % 1, h2 = (h * 13.7) % 1, x = (s.cx + h) * S, z = (s.cz + (h * 7.3) % 1) * S, thick = this.clump(x, z);
+          const sc = h2 < 0.25 + thick * 0.95 && this.free(x, z) ? 0.65 + thick * 0.75 + h2 * 0.35 : 0;
+          d.position.set(x, -0.1, z); d.rotation.set(0, h * 6.28, 0); d.scale.set(sc, sc * (0.8 + thick * 0.45), sc); d.updateMatrix();
+          im.setMatrixAt(i, d.matrix);
+          const f = F[Math.floor(Math.abs(Math.sin(Math.floor(x / 9) * 12.9 + Math.floor(z / 9) * 78.2)) * 43.7) % F.length], shows = !this.dry && thick > 0.55 && (h * 31) % 1 < 0.22;
+          this.bloom.setXYZW(i, f[0], f[1], f[2], (0.05 + 0.75 * ((h * 5.1) % 1) * (1 - thick)) * (shows ? 1 : -1));
+        }
+        im.instanceMatrix.needsUpdate = true; this.bloom.needsUpdate = true;
       }
     };
 
@@ -24015,6 +23985,9 @@
     // static city (boss, traffic, items, pads, rings).
     const StaticBatcher = {
       CELL: 480,
+      // A material with little to draw in the whole city gets one batch, or a few large ones: a cell of its
+      // own for forty vertices costs a draw call and saves nothing. (Shadow casters are drawn twice.)
+      WHOLE: 9000, LARGE: 36000,
       last: null,
 
       _refs() {
@@ -24101,7 +24074,7 @@
         const canon = new Map();
         const inv = new THREE.Matrix4();
         const buckets = new Map();
-        const geomUse = new Map();
+        const geomUse = new Map(), load = new Map(), parts = [];
         let merged = 0;
         group.updateMatrixWorld(true);
         inv.copy(group.matrixWorld).invert();
@@ -24116,18 +24089,24 @@
           // Thin city-wide layers (kerb strips) are cheap to draw but would add a batch per cell:
           // they ask for one batch for the whole map instead.
           const wide = m.userData && m.userData.batchWide;
-          const cx = wide ? 0 : Math.floor(ctr.x / this.CELL), cz = wide ? 0 : Math.floor(ctr.z / this.CELL);
           this._parts(m).forEach((p) => {
             const mk = this._matKey(p.mat, refs);
             if (!canon.has(mk)) canon.set(mk, p.mat);
             const mt = canon.get(mk);
-            const key = `${cx},${cz}|${mt.uuid}|${m.renderOrder}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}${m.frustumCulled ? 1 : 0}`;
-            let b = buckets.get(key);
-            if (!b) { b = { mat: mt, mesh: m, items: [], verts: 0 }; buckets.set(key, b); }
-            b.items.push({ m, rel, start: p.start, count: p.count });
+            const kind = `${mt.uuid}|${m.renderOrder}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}${m.frustumCulled ? 1 : 0}`;
+            load.set(kind, (load.get(kind) || 0) + p.count * (m.castShadow ? 2 : 1));
+            parts.push({ kind, wide, x: ctr.x, z: ctr.z, mt, m, rel, start: p.start, count: p.count });
           });
           geomUse.set(g, (geomUse.get(g) || 0) + 1);
           merged++;
+        });
+
+        parts.forEach((p) => {
+          const n = load.get(p.kind), cell = p.wide || n <= this.WHOLE ? 0 : (n <= this.LARGE ? this.CELL * 2 : this.CELL);
+          const key = (cell ? `${Math.floor(p.x / cell)},${Math.floor(p.z / cell)}` : 'all') + '|' + p.kind;
+          let b = buckets.get(key);
+          if (!b) { b = { mat: p.mt, mesh: p.m, items: [] }; buckets.set(key, b); }
+          b.items.push({ m: p.m, rel: p.rel, start: p.start, count: p.count });
         });
 
         const removed = new Set();
@@ -24241,8 +24220,10 @@
     // matrices and visibility are copied into one InstancedMesh per (geometry, material) kind.
     // Parts that differ only in colour share a set and keep their colour per instance; a
     // material whose glow equals its colour (pedestrians) glows per instance too.
-    // Left alone: crumpling shells (userData.deformMeshes), multi-material meshes, skinned or
-    // morphing meshes, and kinds with a single copy.
+    // Copies of a part with several materials (a wheel: tyre and hub) share a set when they use the
+    // same material objects.
+    // Left alone: crumpling shells (userData.deformMeshes), skinned or morphing meshes, and kinds
+    // with a single copy.
     // ---------------------------------------------------------------------------------------
     const InstanceMirror = {
       HIDDEN_LAYER: 31,
@@ -24293,9 +24274,9 @@
 
       _eligible(m, skip) {
         if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || skip.has(m)) return false;
-        if (Array.isArray(m.material) || !m.material || m.material.isShaderMaterial || m.material.isRawShaderMaterial) return false;
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        if (!mats.length || mats.some((t) => !t || t.isShaderMaterial || t.isRawShaderMaterial || t.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile)) return false;
         if (m.morphTargetInfluences || m.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
-        if (m.material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return false;
         const g = m.geometry;
         return !!(g && g.isBufferGeometry && g.attributes.position && !(g.morphAttributes && Object.keys(g.morphAttributes).length));
       },
@@ -24312,7 +24293,7 @@
         });
         const buckets = new Map();
         sources.forEach((m) => {
-          const key = this._gkey(m.geometry) + '|' + this._mkey(m.material) + '|' + (m.castShadow ? 1 : 0) + (m.receiveShadow ? 1 : 0) + '|' + m.renderOrder;
+          const key = this._gkey(m.geometry) + '|' + (Array.isArray(m.material) ? m.material.map((t) => t.uuid).join() : this._mkey(m.material)) + '|' + (m.castShadow ? 1 : 0) + (m.receiveShadow ? 1 : 0) + '|' + m.renderOrder;
           let b = buckets.get(key);
           if (!b) { b = []; buckets.set(key, b); }
           b.push(m);
@@ -24321,7 +24302,7 @@
         buckets.forEach((list) => {
           if (list.length < 2) return;
           const src = list[0], sm = src.material;
-          const shared = list.every((m) => m.material === sm);
+          const shared = Array.isArray(sm) || list.every((m) => m.material === sm);
           const glowFollows = !shared && !!(sm.emissive && sm.color && sm.emissive.equals(sm.color));
           const colours = !shared && list.some((m) => !m.material.color || !m.material.color.equals(sm.color));
           // One material object for all copies: draw with it directly, so anything that changes it at
@@ -24798,6 +24779,309 @@
         }
       }
     };
+
+    // ---------------------------------------------------------------------------------------
+    // RoadPaving: the surface of the whole street network, laid as continuous strips and drawn with
+    // one call per material. Each map segment used to be its own rectangle with round caps between
+    // them: the lines and kerbs stopped short of every bend (half to two thirds of the road length of
+    // the real cities had no lane lines), narrow roads grew a disc at every map point, and corners
+    // were bare notches.
+    //  - A street is followed through its bends, so sidewalk, kerb, asphalt and lines run on.
+    //  - Where streets meet, each corner between two arms is rounded off (the idea is from citygen,
+    //    MIT, github.com/hxtnv/citygen), and the kerb and the sidewalk go round it.
+    //  - A corner is only rounded as far as a ride still counts as on the road there (1.4 m past the
+    //    asphalt, see queryEnvironmentAt), so what looks like road is road.
+    // Bridges keep their own raised deck; they only count as arms of the crossing they end at.
+    // ---------------------------------------------------------------------------------------
+    const RoadPaving = {
+      WALK: 1.85, SLACK: 1.3,
+
+      _strip() {
+        const P = [], U = [], I = [];
+        const v = (x, y, z, a, b) => { P.push(x, y, z); U.push(a, b); return P.length / 3 - 1; };
+        const tri = (a, b, c) => {   // always facing up
+          const ux = P[b * 3] - P[a * 3], uz = P[b * 3 + 2] - P[a * 3 + 2], wx = P[c * 3] - P[a * 3], wz = P[c * 3 + 2] - P[a * 3 + 2];
+          if (uz * wx - ux * wz >= 0) I.push(a, b, c); else I.push(a, c, b);
+        };
+        return { P, U, I, v, tri, quad(a, b, c, d) { tri(a, b, c); tri(b, d, c); } };
+      },
+      _mesh(s, mat, order, parent) {
+        if (!s.I.length) return null;
+        const g = new THREE.BufferGeometry(), n = s.P.length / 3, N = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) N[i * 3 + 1] = 1;
+        g.setAttribute('position', new THREE.Float32BufferAttribute(s.P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(s.U, 2)); g.setIndex(s.I);
+        const m = new THREE.Mesh(g, mat);
+        m.renderOrder = order; m.receiveShadow = true; m.userData.batchWide = true; m.userData.paving = true;
+        parent.add(m);
+        return m;
+      },
+
+      // Where the arms of a node meet: for each corner between neighbouring arms (counter-clockwise), its
+      // outline at `k` metres past the asphalt edge, and how far along each arm it reaches.
+      corners(n) {
+        const arms = n.adj.map((ei) => {
+          const e = world.edges[ei], out = e.a === n.id ? 1 : -1, ux = e.dx / e.len * out, uz = e.dz / e.len * out;
+          return { ei, e, ux, uz, h: e.halfW, ang: Math.atan2(uz, ux), left: 0, right: 0 };
+        }).sort((p, q) => p.ang - q.ang);
+        const list = arms.map((p, i) => {
+          const q = arms[(i + 1) % arms.length];
+          let th = q.ang - p.ang; if (th <= 1e-6) th += Math.PI * 2;
+          const at = (a, s, side, k) => [n.x + a.ux * s - a.uz * side * (a.h + k), n.z + a.uz * s + a.ux * side * (a.h + k)];
+          if (th > Math.PI * 1.02) {   // the outer side of a bend, or a dead end: round
+            const a0 = p.ang + Math.PI / 2, span = th - Math.PI, seg = Math.max(2, Math.ceil(span / 0.35));
+            return { p, q, round: true, line: (k) => Array.from({ length: seg + 1 }, (_, j) => { const f = j / seg, a = a0 + span * f, r = p.h + (q.h - p.h) * f + k; return [n.x + Math.cos(a) * r, n.z + Math.sin(a) * r]; }), hub: [n.x, n.z] };
+          }
+          const sin = Math.sin(th), cos = Math.cos(th);
+          if (th > Math.PI * 0.94) return { p, q, line: (k) => [at(p, 0, 1, k), at(q, 0, -1, k)], hub: [n.x, n.z] };
+          const sp = (q.h + p.h * cos) / sin, sq = (p.h + q.h * cos) / sin;
+          const r = Math.min(9, this.SLACK / (1 - Math.sin(th / 2)));
+          let t = r / Math.tan(th / 2);
+          t = Math.min(t, p.e.len * 0.9 - sp, q.e.len * 0.9 - sq);
+          p.left = Math.max(0, Math.min(p.e.len, sp + Math.max(0, t))); q.right = Math.max(0, Math.min(q.e.len, sq + Math.max(0, t)));
+          if (t < 0.3) return { p, q, sharp: true };   // two roads running side by side: nothing to round
+          return { p, q, hub: at(p, sp, 1, 0), line: (k) => {
+            const A = at(p, sp + t, 1, k), B = at(q, sq + t, -1, k), kp = (k + k * cos) / sin, C = at(p, sp + kp, 1, k);
+            return Array.from({ length: 7 }, (_, j) => { const f = j / 6, g = 1 - f; return [g * g * A[0] + 2 * g * f * C[0] + f * f * B[0], g * g * A[1] + 2 * g * f * C[1] + f * f * B[1]]; });
+          } };
+        });
+        return { arms, list };
+      },
+
+      // Streets: runs of land segments followed through their bends.
+      streets() {
+        const E = world.edges, N = world.nodes, used = new Set(), out = [];
+        const through = (ni) => {
+          const a = N[ni].adj; if (a.length !== 2) return false;
+          const p = E[a[0]], q = E[a[1]];
+          if (p.isBridge || q.isBridge || p.isNarrow !== q.isNarrow) return false;
+          const s = (p.a === ni ? 1 : -1) * (q.a === ni ? 1 : -1);
+          return (p.dx * q.dx + p.dz * q.dz) / (p.len * q.len) * s < 0.25;   // turns by less than about 75 degrees
+        };
+        const walk = (ei, from) => {
+          const run = [{ e: E[ei], n: from }]; used.add(ei); let ni = E[ei].a === from ? E[ei].b : E[ei].a;
+          while (through(ni)) { const k = N[ni].adj.find((i) => !used.has(i)); if (k === undefined) break; run.push({ e: E[k], n: ni }); used.add(k); ni = E[k].a === ni ? E[k].b : E[k].a; }
+          out.push({ run, end: ni, loop: ni === from && through(ni) });
+        };
+        E.forEach((e, i) => { if (used.has(i) || e.isBridge) return; if (!through(e.a)) walk(i, e.a); else if (!through(e.b)) walk(i, e.b); });
+        E.forEach((e, i) => { if (!used.has(i) && !e.isBridge) walk(i, e.a); });   // closed loops
+        return out;
+      },
+
+      // The centre line of a street: points with the distance along it, the half width there and the
+      // direction to the side (longer on the outside of a bend, so strips keep their width).
+      centre(st) {
+        const pts = [], N = world.nodes;
+        let s = 0;
+        st.run.forEach((r, i) => {
+          const e = r.e, A = N[r.n], B = N[e.a === r.n ? e.b : e.a], ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len;
+          const prev = i ? st.run[i - 1].e.halfW : e.halfW, next = i < st.run.length - 1 ? st.run[i + 1].e.halfW : e.halfW;
+          if (!i) pts.push({ x: A.x, z: A.z, s, h: e.halfW });
+          // a street that gets wider or narrower does so over a few metres, on the narrow side
+          const tp = (o) => Math.min(e.len * 0.45, Math.max(6, (o - e.halfW) * 4));
+          if (prev > e.halfW + 0.05) pts.push({ x: A.x + ux * tp(prev), z: A.z + uz * tp(prev), s: s + tp(prev), h: e.halfW });
+          if (next > e.halfW + 0.05) pts.push({ x: B.x - ux * tp(next), z: B.z - uz * tp(next), s: s + e.len - tp(next), h: e.halfW });
+          s += e.len;
+          pts.push({ x: B.x, z: B.z, s, h: Math.max(e.halfW, next), node: i < st.run.length - 1 });
+        });
+        // A bend is a curve, not a corner: it leaves the map's line by at most SLACK metres, on the inside.
+        for (let i = pts.length - 2; i > 0; i--) {
+          const p = pts[i], a = pts[i - 1], b = pts[i + 1]; if (!p.node) continue;
+          const la = p.s - a.s, lb = b.s - p.s, ax = (p.x - a.x) / la, az = (p.z - a.z) / la, bx = (b.x - p.x) / lb, bz = (b.z - p.z) / lb;
+          const half = Math.sqrt(Math.max(0, (1 - ax * bx - az * bz) / 2)), t = Math.min(la * 0.48, lb * 0.48, half > 1e-3 ? this.SLACK * 2 / half : 0);
+          if (half < 0.03 || t < 0.6) continue;
+          const n = half > 0.2 ? 6 : 3, arc = [];
+          for (let k = 0; k <= n; k++) {
+            const f = k / n, g = 1 - f, w = f < 0.5 ? a.h + (p.h - a.h) * (1 - t / la * (1 - 2 * f)) : p.h + (b.h - p.h) * (t / lb * (2 * f - 1));
+            arc.push({ x: g * g * (p.x - ax * t) + 2 * g * f * p.x + f * f * (p.x + bx * t), z: g * g * (p.z - az * t) + 2 * g * f * p.z + f * f * (p.z + bz * t), s: p.s - t + 2 * t * f, h: w });
+          }
+          pts.splice(i, 1, ...arc);
+        }
+        for (let i = 0; i < pts.length; i++) {
+          let a = pts[i - 1], b = pts[i + 1]; const p = pts[i];
+          if (st.loop && !a) a = pts[pts.length - 2]; if (st.loop && !b) b = pts[1];
+          const d = (o, q) => { const x = q.x - o.x, z = q.z - o.z, l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+          const d0 = a ? d(a, p) : d(p, b), d1 = b ? d(p, b) : d0;
+          let mx = -(d0[1] + d1[1]), mz = d0[0] + d1[0]; const l = Math.hypot(mx, mz) || 1; mx /= l; mz /= l;
+          const k = 1 / Math.max(0.6, -mx * d1[1] + mz * d1[0]);
+          p.nx = mx * k; p.nz = mz * k;
+        }
+        pts.length_ = s;
+        return pts;
+      },
+      // The part of a centre line between two distances.
+      cut(pts, s0, s1) {
+        const at = (s) => {
+          let i = 1; while (i < pts.length - 1 && pts[i].s < s) i++;
+          const a = pts[i - 1], b = pts[i], f = Math.max(0, Math.min(1, (s - a.s) / Math.max(1e-6, b.s - a.s))), m = (k) => a[k] + (b[k] - a[k]) * f;
+          return { x: m('x'), z: m('z'), s, h: m('h'), nx: m('nx'), nz: m('nz') };
+        };
+        return s1 - s0 < 0.05 ? [] : [at(s0)].concat(pts.filter((p) => p.s > s0 + 0.05 && p.s < s1 - 0.05), [at(s1)]);
+      },
+      // A strip along points, between two offsets to the side.
+      lay(b, pts, o0, o1, y, uv) {
+        let a0 = -1, a1 = -1;
+        pts.forEach((p) => {
+          const l = o0(p), r = o1(p), x0 = p.x + p.nx * l, z0 = p.z + p.nz * l, x1 = p.x + p.nx * r, z1 = p.z + p.nz * r;
+          const u0 = uv(p, 0, x0, z0), u1 = uv(p, 1, x1, z1), b0 = b.v(x0, y, z0, u0[0], u0[1]), b1 = b.v(x1, y, z1, u1[0], u1[1]);
+          if (a0 >= 0) b.quad(a0, a1, b0, b1);
+          a0 = b0; a1 = b1;
+        });
+      },
+      _fan(b, hub, line, y, uv) {
+        const c = b.v(hub[0], y, hub[1], ...uv(hub[0], hub[1])); let p = -1;
+        line.forEach(([x, z]) => { const q = b.v(x, y, z, ...uv(x, z)); if (p >= 0) b.tri(c, p, q); p = q; });
+      },
+
+      // Lane lines for two, four and six lanes side by side in one picture, so every street shares a material.
+      LANES: [2, 4, 6],
+      laneFor(h) { return h < 6.8 ? 0 : (h < 13 ? 1 : 2); },
+      _paint() {
+        const c = document.createElement('canvas'); c.width = 2048; c.height = 256;
+        const x = c.getContext('2d'), W = 2048 / 3; x.clearRect(0, 0, 2048, 256);
+        this.LANES.forEach((n, i) => {
+          const x0 = i * W, m = [11, 18, 29][i] / W, px = (w) => Math.max(3, w / m), line = (at, w) => x.fillRect(x0 + at * W - px(w) / 2, 0, px(w), 256);
+          x.fillStyle = '#f8fafc'; line(0.022, 0.2); line(0.978, 0.2);
+          x.fillStyle = '#facc15'; const g = px(0.17) / W; line(0.5 - g, 0.17); line(0.5 + g, 0.17);
+          x.fillStyle = '#f1f5f9';
+          for (let k = 1; k < n; k++) if (k * 2 !== n) x.fillRect(x0 + (0.022 + 0.956 * k / n) * W - px(0.17) / 2, 40, px(0.17), 90);
+        });
+        const t = new THREE.CanvasTexture(c); t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+        const z = document.createElement('canvas'); z.width = 32; z.height = 4;
+        const y = z.getContext('2d'); y.clearRect(0, 0, 32, 4); y.fillStyle = '#f8fafc'; y.fillRect(0, 0, 17, 4);
+        const s = new THREE.CanvasTexture(z); s.wrapS = THREE.RepeatWrapping; s.anisotropy = 4;
+        return { lines: t, zebra: s };
+      },
+
+      build(parent, mats) {
+        const E = world.edges, N = world.nodes, W = this.WALK, S = () => this._strip();
+        const walk = S(), kerb = S(), tar = S(), gravel = S(), paint = S(), zebra = S(), turf = S(), rim = S();
+        const flat = (x, z) => [x / 11, z / 11], none = () => [0, 0], kUv = (v0) => (p, side) => [side, (p.s + v0) / 3.4];
+        const land = (n) => n.adj.some((i) => !E[i].isBridge), ends = new Map();
+        const stat = { km: 0, lined: 0, streets: 0, corners: 0 };
+        // crossings, dead ends, and the ends of streets that change into something else
+        N.forEach((n) => {
+          if (!n.adj.length || !land(n)) return;
+          ends.set(n.id, null);
+        });
+        const streets = this.streets(), inner = new Set();
+        streets.forEach((st) => st.run.forEach((r, i) => { if (i) inner.add(r.n); }));
+        streets.forEach((st) => { if (st.loop) inner.add(st.end); });
+        ends.forEach((_, id) => {
+          if (inner.has(id)) return;
+          const n = N[id], c = this.corners(n); ends.set(id, c);
+          this._fan(tar, [n.x, n.z], Array.from({ length: 13 }, (_, j) => { const r = Math.min(...c.arms.map((a) => a.h)), a = j / 12 * Math.PI * 2; return [n.x + Math.cos(a) * r, n.z + Math.sin(a) * r]; }), 0.02, flat);
+          c.list.forEach((k) => {
+            if (k.sharp) return;
+            stat.corners++;
+            this._fan(tar, k.hub, k.line(0), 0.02, flat);
+            if (k.p.e.isBridge || k.q.e.isBridge) return;   // the deck of a bridge has railings, not a sidewalk
+            this._fan(walk, k.hub, k.line(W), 0.015, none);
+            const a = k.line(-0.18), b = k.line(Math.min(k.p.e.isNarrow || k.q.e.isNarrow ? 0.32 : 0.67, W)); let s = 0, l = -1, r = -1;
+            a.forEach((q, j) => { if (j) s += Math.hypot(b[j][0] - b[j - 1][0], b[j][1] - b[j - 1][1]); const u = kerb.v(q[0], 0.018, q[1], 0, s / 3.4), w = kerb.v(b[j][0], 0.018, b[j][1], 1, s / 3.4); if (l >= 0) kerb.quad(l, r, u, w); l = u; r = w; });
+          });
+        });
+        // Map data often lays two streets over each other (the two sides of an avenue, slip roads). Only one of
+        // them is painted there: the wider street goes first, then the longer, and what comes later keeps off it.
+        const owner = new Map(), done = new Map(), CELL = 24;
+        streets.forEach((st) => { st.len = st.run.reduce((q, r) => q + r.e.len, 0); st.wide = Math.max(...st.run.map((r) => r.e.halfW)); st.run.forEach((r) => owner.set(r.e, st)); });
+        streets.sort((p, q) => q.wide - p.wide || q.len - p.len);
+        const mark = (a, b, st) => {
+          const o = { ax: a.x, az: a.z, dx: b.x - a.x, dz: b.z - a.z, h: Math.max(a.h, b.h), st }, k = Math.floor((a.x + b.x) / 2 / CELL) + ',' + Math.floor((a.z + b.z) / 2 / CELL);
+          if (!done.has(k)) done.set(k, []); done.get(k).push(o);
+        };
+        const inside = (x, z, o, h) => { const l = o.dx * o.dx + o.dz * o.dz || 1, t = Math.max(0, Math.min(1, ((x - o.ax) * o.dx + (z - o.az) * o.dz) / l)); return Math.hypot(x - o.ax - o.dx * t, z - o.az - o.dz * t) < h; };
+        const side = (p, fn) => [-0.85, 0, 0.85].some((f) => fn(p.x + p.nx * p.h * f, p.z + p.nz * p.h * f));
+        const painted = (p, st) => side(p, (x, z) => {
+          const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+          for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) if ((done.get((cx + i) + ',' + (cz + k)) || []).some((o) => o.st !== st && inside(x, z, o, o.h - 0.8))) return true;
+          return false;
+        });
+        // a street that crosses here (one running alongside does not count)
+        const crossed = (p, st) => side(p, (x, z) => (world.spatialGrid[`${Math.floor(x / GRID_CELL)},${Math.floor(z / GRID_CELL)}`] || []).some((i) => {
+          const e = E[i]; return owner.get(e) !== st && Math.abs((-e.dz * p.nx + e.dx * p.nz) / e.len) < 0.9 * Math.hypot(p.nx, p.nz) && inside(x, z, e, e.halfW - 0.8);
+        }));
+        const zebras = [];
+        streets.forEach((st) => {
+          const pts = this.centre(st), L = pts.length_, first = st.run[0], last = st.run[st.run.length - 1], narrow = first.e.isNarrow;
+          stat.km += L / 1000; stat.streets++;
+          const arm = (id, e) => { const c = st.loop ? null : ends.get(id); return (c && c.arms.find((a) => a.e === e)) || { left: 0, right: 0 }; };
+          const a = arm(first.n, first.e), b = arm(st.end, last.e);   // left and right of an arm are seen from its crossing
+          this.lay(walk, pts, (p) => -(p.h + W), (p) => p.h + W, 0.015, none);
+          this.lay(tar, pts, (p) => -p.h, (p) => p.h, 0.02, (p, i, x, z) => flat(x, z));
+          const kw = narrow ? 0.32 : 0.67;
+          [[1, a.left, b.right], [-1, a.right, b.left]].forEach(([side, t0, t1]) => {
+            this.lay(kerb, this.cut(pts, t0, L - t1), (p) => side * (p.h - 0.18), (p) => side * (p.h + kw), 0.018, kUv(0));
+          });
+          // crossings: a zebra and a stop line on every arm of a real crossing
+          const major = (id) => !st.loop && N[id].adj.length >= 3 && Math.max(...N[id].adj.map((i) => E[i].halfW)) >= 8;
+          const reach = (t) => Math.max(t.left, t.right);
+          let s0 = reach(a) + (N[first.n].adj.length > 1 ? 1.4 : 0), s1 = L - reach(b) - (N[st.end].adj.length > 1 ? 1.4 : 0);
+          if (!narrow && L > 30 && !mats.circuit) {
+            [[first.n, s0, 1], [st.end, s1, -1]].forEach(([id, s, dir], i) => {
+              if (!major(id) || (i ? s - s0 : s1 - s) < 18) return;
+              const band = (from, to, u) => { const q = this.cut(pts, Math.min(from, to), Math.max(from, to)); this.lay(zebra, q, (p) => -(p.h - 0.7), (p) => p.h - 0.7, 0.026, (p, k) => [u ? k * Math.round((p.h - 0.7) * 2 / 1.2) : 0.25, 0.5]); };
+              const m = this.cut(pts, Math.min(s, s + dir * 5), Math.max(s, s + dir * 5)), A = m[0], B = m[m.length - 1];
+              if (A.nx * B.nx + A.nz * B.nz < 0.97 * Math.hypot(A.nx, A.nz) * Math.hypot(B.nx, B.nz) || m.some((p) => Math.hypot(p.nx, p.nz) > 1.02 || painted(p, st) || crossed(p, st))) return;   // only on a straight, clear stretch
+              if (zebras.some((o) => { const g = Math.hypot(o.x - A.x, o.z - A.z); return g < (o.id === id ? (o.h + A.h) * 0.6 : 30); })) return;
+              zebras.push({ x: A.x, z: A.z, h: A.h, id });
+              mark(A, B, st); band(s, s + dir * 3, true); band(s + dir * 4.1, s + dir * 4.6, false);
+              if (i) s1 = s - 5.4; else s0 = s + 5.4;
+            });
+          }
+          // lane lines, broken only by gravel
+          let run = 0; const spans = [];
+          st.run.forEach((r) => {
+            const e = r.e, g = e.surface === 'gravel', from = Math.max(run, s0), to = Math.min(run + e.len, s1);
+            if (g) {
+              const q = this.cut(pts, Math.max(run, reach(a)), Math.min(run + e.len, L - reach(b)));
+              this.lay(gravel, q, (p) => -p.h, (p) => p.h, 0.021, (p, i) => [i * 2, p.s / 14]);
+            } else if (to > from) {
+              const w = this.laneFor(e.halfW), lst = spans[spans.length - 1];
+              if (lst && lst.w === w && Math.abs(lst.to - from) < 0.01 && lst.tram === e.hasTramRail) lst.to = to; else spans.push({ from, to, w, tram: e.hasTramRail });
+            }
+            run += e.len;
+          });
+          const clear = [];
+          spans.forEach((sp) => {
+            const q = this.cut(pts, sp.from, sp.to), n = Math.max(1, Math.round((sp.to - sp.from) / 4)); let open = null, k = 1;
+            for (let i = 0; i <= n; i++) {
+              const at = sp.from + (sp.to - sp.from) * i / n; while (k < q.length - 1 && q[k].s < at) k++;
+              const a = q[k - 1], b = q[k]; if (!b) return;
+              const f = (at - a.s) / Math.max(1e-6, b.s - a.s), c = {}; ['x', 'z', 'h', 'nx', 'nz'].forEach((key) => { c[key] = a[key] + (b[key] - a[key]) * f; });
+              const ok = !painted(c, st);
+              if (ok && !open) clear.push(open = { ...sp, from: at, to: at }); else if (ok) open.to = at; else open = null;
+            }
+          });
+          clear.forEach((sp) => {
+            if (sp.to - sp.from < 9) return;
+            { const n = Math.ceil((sp.to - sp.from) / 8); let o = null; for (let i = 0; i <= n; i++) { const c = this.cut(pts, Math.max(0, sp.from + (sp.to - sp.from) * i / n - 0.1), sp.from + (sp.to - sp.from) * i / n + 0.1)[0]; if (o && c) mark(o, c, st); o = c; } }
+            stat.lined += (sp.to - sp.from) / 1000;
+            const q = this.cut(pts, sp.from, sp.to);
+            this.lay(paint, q, (p) => -(p.h - 0.35), (p) => p.h - 0.35, 0.025, (p, i) => [(sp.w + 0.004 + i * 0.992) / 3, p.s / 12]);
+            // Planted median on the long straights of grand avenues (visual only, drivable) so wide roads read as
+            // boulevards. Not through bends or on a race track, where rides use the middle of the road.
+            let at = 0;
+            if (sp.w === 2 && !sp.tram && !mats.circuit) st.run.forEach(({ e }) => {
+              const from = Math.max(sp.from + 2, at + e.halfW + 3.4), to = Math.min(sp.to - 2, at + e.len - e.halfW - 3.4); at += e.len;
+              if (to - from < 8) return;
+              const m = this.cut(pts, from, to);
+              this.lay(turf, m, () => -0.75, () => 0.75, 0.14, none);
+              this.lay(rim, m, () => -0.89, () => -0.75, 0.12, none); this.lay(rim, m, () => 0.75, () => 0.89, 0.12, none);
+            });
+          });
+        });
+        if (!Tex.roadLanes) { const t = this._paint(); Tex.roadLanes = t.lines; Tex.zebra = t.zebra; }
+        const lines = new THREE.MeshStandardMaterial({ map: Tex.roadLanes, roughness: 0.72, transparent: true, depthWrite: false });
+        const cross = new THREE.MeshBasicMaterial({ map: Tex.zebra, transparent: true, opacity: 0.8, depthWrite: false });
+        this._mesh(walk, mats.walk, -8, parent); this._mesh(kerb, mats.kerb, -7.5, parent); this._mesh(tar, mats.asphalt, -7, parent); this._mesh(gravel, mats.gravel, -6.9, parent);
+        this._mesh(paint, lines, -6, parent); this._mesh(zebra, cross, -5, parent);
+        this._mesh(turf, new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.9 }), 0, parent); this._mesh(rim, new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 }), 0, parent);
+        this.last = stat;
+        return stat;
+      }
+    };
+    window.RoadPaving = RoadPaving;
     // =========================================================================
     // 8K. FIRST RUN
     //     The first city decides whether a new player keeps going, so until the

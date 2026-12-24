@@ -244,15 +244,21 @@
       add(detail, proxy, list) { this.chunks.push({ detail, proxy, list }); this._last = null; },
       update(cam) {
         if (!this.chunks.length || !cam) return;
-        const x = cam.position.x, z = cam.position.z, now = performance.now();
-        if (this._last && Math.hypot(x - this._last.x, z - this._last.z) < 6 && now - this._t < 1500) return;
-        this._last = { x, z }; this._t = now;
-        const R2 = this.NEAR * this.NEAR;
+        const x = cam.position.x, z = cam.position.z, e = cam.matrixWorld.elements;
+        const last = this._last;
+        // again once the view has moved a few metres or turned a few degrees; the margin below covers less than that
+        if (last && Math.hypot(x - last.x, z - last.z) < 5 && last.fx * e[8] + last.fy * e[9] + last.fz * e[10] > 0.9986 && last.fov === cam.fov) return;
+        this._last = { x, z, fx: e[8], fy: e[9], fz: e[10], fov: cam.fov };
+        const R2 = this.NEAR * this.NEAR, fr = this._fr || (this._fr = new THREE.Frustum()), pm = this._pm || (this._pm = new THREE.Matrix4()), sp = this._sp || (this._sp = new THREE.Sphere());
+        fr.setFromProjectionMatrix(pm.copy(cam.matrixWorld).invert().premultiply(cam.projectionMatrix));
         this.chunks.forEach((c) => {
           let k = 0, j = 0;
           for (let i = 0; i < c.list.length; i++) {
-            const t = c.list[i], dx = t.wx - x, dz = t.wz - z;
-            if (dx * dx + dz * dz < R2) c.detail.setMatrixAt(k++, t.m); else c.proxy.setMatrixAt(j++, t.m);
+            const t = c.list[i], dx = t.wx - x, dz = t.wz - z, d2 = dx * dx + dz * dz;
+            // out of view: skipped, with room for the crown, for its shadow, and for the turn until the next look
+            sp.center.set(t.wx, 4, t.wz); sp.radius = (d2 < R2 ? 26 : 10) + Math.sqrt(d2) * 0.06;
+            if (!fr.intersectsSphere(sp)) continue;
+            if (d2 < R2) c.detail.setMatrixAt(k++, t.m); else c.proxy.setMatrixAt(j++, t.m);
           }
           if (k !== c.detail.count || k) { c.detail.count = k; c.detail.instanceMatrix.needsUpdate = true; }
           if (j !== c.proxy.count || j) { c.proxy.count = j; c.proxy.instanceMatrix.needsUpdate = true; }

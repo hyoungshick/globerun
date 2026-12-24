@@ -9,6 +9,9 @@
     // static city (boss, traffic, items, pads, rings).
     const StaticBatcher = {
       CELL: 480,
+      // A material with little to draw in the whole city gets one batch, or a few large ones: a cell of its
+      // own for forty vertices costs a draw call and saves nothing. (Shadow casters are drawn twice.)
+      WHOLE: 9000, LARGE: 36000,
       last: null,
 
       _refs() {
@@ -95,7 +98,7 @@
         const canon = new Map();
         const inv = new THREE.Matrix4();
         const buckets = new Map();
-        const geomUse = new Map();
+        const geomUse = new Map(), load = new Map(), parts = [];
         let merged = 0;
         group.updateMatrixWorld(true);
         inv.copy(group.matrixWorld).invert();
@@ -110,18 +113,24 @@
           // Thin city-wide layers (kerb strips) are cheap to draw but would add a batch per cell:
           // they ask for one batch for the whole map instead.
           const wide = m.userData && m.userData.batchWide;
-          const cx = wide ? 0 : Math.floor(ctr.x / this.CELL), cz = wide ? 0 : Math.floor(ctr.z / this.CELL);
           this._parts(m).forEach((p) => {
             const mk = this._matKey(p.mat, refs);
             if (!canon.has(mk)) canon.set(mk, p.mat);
             const mt = canon.get(mk);
-            const key = `${cx},${cz}|${mt.uuid}|${m.renderOrder}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}${m.frustumCulled ? 1 : 0}`;
-            let b = buckets.get(key);
-            if (!b) { b = { mat: mt, mesh: m, items: [], verts: 0 }; buckets.set(key, b); }
-            b.items.push({ m, rel, start: p.start, count: p.count });
+            const kind = `${mt.uuid}|${m.renderOrder}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}${m.frustumCulled ? 1 : 0}`;
+            load.set(kind, (load.get(kind) || 0) + p.count * (m.castShadow ? 2 : 1));
+            parts.push({ kind, wide, x: ctr.x, z: ctr.z, mt, m, rel, start: p.start, count: p.count });
           });
           geomUse.set(g, (geomUse.get(g) || 0) + 1);
           merged++;
+        });
+
+        parts.forEach((p) => {
+          const n = load.get(p.kind), cell = p.wide || n <= this.WHOLE ? 0 : (n <= this.LARGE ? this.CELL * 2 : this.CELL);
+          const key = (cell ? `${Math.floor(p.x / cell)},${Math.floor(p.z / cell)}` : 'all') + '|' + p.kind;
+          let b = buckets.get(key);
+          if (!b) { b = { mat: p.mt, mesh: p.m, items: [] }; buckets.set(key, b); }
+          b.items.push({ m: p.m, rel: p.rel, start: p.start, count: p.count });
         });
 
         const removed = new Set();
