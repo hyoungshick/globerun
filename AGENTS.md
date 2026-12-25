@@ -315,6 +315,10 @@ the camera inside a building, and a save that a crash or an older copy of the ga
   `FXPool.spawnGroundKick`; the one hoop left is the pickup in Ring Rush (`FXPool.spawnRingPop`).
 - When the final boss hits, the ride shows which attack it was: every cause has a row in `FinalDuel.CAUSE` (its name) and one in
   `FinalDuel.BLOW` (what it does to the ride). A freeze or a flash means the racer was hit; the boss's own moves use `FinalDuel._rumble`.
+- The final boss's blows are sharp and heavy, and hitting the boss is not made harder (owner, 2026-12). Weight where the boss or its ice comes
+  down is `FinalDuel._slam` (it heaves a racer beside it, never hurts); a charge that misses passes with `FinalDuel._windPast`. Do not
+  shorten a warning to sharpen an attack, and add no dodge out of the racer's ram: the Titan's one step aside (`FinalDuel.EVADE`), which it
+  answers with a charge, is the only one, and the core car has none.
 - A blow to the racer writes no number and no damage notice (owner, 2026-12): the hearts, the ride's own damage and its smoke show it.
   Only a named blow of the final boss is written out (`FinalDuel.CAUSE`).
 - Damage is shown in steps (owner, 2026-12): how deep a dent may go follows the health lost (`CrumpleEngine.give`), and smoke,

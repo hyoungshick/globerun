@@ -424,9 +424,9 @@ function duelMoves() {
     cityWorldGroup: new FakeObj(),
     app: { mode: 'driving', px: 0, pz: 40, py: 0, heading: 0, speed: 0, lang: 'en', mountId: 'car' },
     MOUNTS: { car: { radius: 1.2 } },
-    FXPool: { spawnGroundKick() {} }, FeelFX: { rollTrauma: 0, tiers: [], feedback(t) { this.tiers.push(t); } }, PhysicsArena: { camTrauma: 0, halted: () => false },
+    FXPool: { spawnGroundKick() {} }, FeelFX: { rollTrauma: 0, tiers: [], feedback(t) { this.tiers.push(t); }, vibrate() {} }, PhysicsArena: { camTrauma: 0, impVx: 0, impVz: 0, suspPitchVel: 0, suspRollVel: 0, halted: () => false },
     TourScope: { later() { return 0; } },
-    SfxBank: { play() {} }, HQVoice: { say() {} }, SoundStudio: { ready: false },
+    SfxBank: { play() {} }, HQVoice: { say() {} }, SoundStudio: { ready: false, playRushBy() {} }, Impact: { hits: [], hit(h) { this.hits.push(h); return {}; } },
     document: { getElementById: () => null }, window: { removeEventListener() {} },
     Set, Array, Math, Object, performance: { now: () => 1000 }
   };
@@ -439,7 +439,7 @@ function duelMoves() {
   const b = { x: 0, z: 0, yaw: 0, life: { squashV: 0 } };
   // One frame of the leap as update() runs it: the state timer counts down, then the leap moves.
   const frame = (dt) => { FD.st -= dt; FD._updateLeap(b, dt, 0); };
-  return { FD, b, app: ctx.app, arena: ctx.PhysicsArena, hurts, frame, group: ctx.cityWorldGroup };
+  return { FD, b, app: ctx.app, arena: ctx.PhysicsArena, impact: ctx.Impact, hurts, frame, group: ctx.cityWorldGroup };
 }
 
 // SaveStore: version stamp, repair from the backup, newer-version guard (src/05h_cloud_save.js).
