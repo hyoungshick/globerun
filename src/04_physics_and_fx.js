@@ -2486,7 +2486,7 @@
         for (let i = 0; i < 46; i++) {
           const a = rnd() * 6.283, d = Math.sqrt(rnd()) * S * 0.27, r = S * (0.07 + rnd() * 0.13), x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, l = Math.round(178 + 77 * (1 - y / S) + rnd() * 20);
           const q = g.createRadialGradient(x, y - r * 0.2, 0, x, y, r), k = Math.min(255, l);
-          q.addColorStop(0, `rgba(${k},${k},${k},0.34)`); q.addColorStop(0.55, `rgba(${k},${k},${k},0.16)`); q.addColorStop(1, `rgba(${k},${k},${k},0)`);
+          q.addColorStop(0, `rgba(${k},${k},${k},0.5)`); q.addColorStop(0.55, `rgba(${k},${k},${k},0.26)`); q.addColorStop(1, `rgba(${k},${k},${k},0)`);
           g.fillStyle = q; g.fillRect(0, 0, S, S);
         }
         return new THREE.CanvasTexture(c);
@@ -2523,7 +2523,7 @@
               .replace('#include <project_vertex>', billow ? `
                 vec4 mvPosition = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
                 vec2 bx = instanceMatrix[0].xy; mvPosition.xy += vec2(bx.x * position.x - bx.y * position.y, bx.y * position.x + bx.x * position.y);
-                vAlpha *= smoothstep(3.0, 10.0, -mvPosition.z);   // thin right in front of the camera: it never blinds the driver
+                vAlpha *= smoothstep(2.0, 6.5, -mvPosition.z);   // thin right in front of the camera: it never blinds the driver
                 gl_Position = projectionMatrix * mvPosition;` : '#include <project_vertex>' + (soft ? `
                 float face = abs(dot(normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal), normalize(-mvPosition.xyz)));
                 vAlpha *= mix(1.0, smoothstep(0.0, 0.95, face), ${(+soft).toFixed(2)});` : ''));

@@ -722,7 +722,7 @@
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
         SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 120 : 80, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
         SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
-        SparkFX.flare(x, y + 1.0, z, isSuper ? 0xf5d0fe : 0xfff1c2, isSuper ? 9 : 6, 1.8, isSuper ? 0.16 : 0.1);
+        SparkFX.flare(x, y + 1.0, z, isSuper ? 0xf5d0fe : 0xfff1c2, isSuper ? 6.5 : 4, 1.6, isSuper ? 0.13 : 0.08);
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
       },
 

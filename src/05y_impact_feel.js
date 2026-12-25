@@ -163,8 +163,8 @@
         const K = ch.userData.skin && ch.userData.skin.box;
         if (step >= 2 && K && W.n % 2) v3.set((K.min.x + K.max.x) / 2 + w.p.x * 0.3, K.min.y + (K.max.y - K.min.y) * 0.78, K.min.z + (K.max.z - K.min.z) * 0.1); else v3.copy(w.p);
         ch.localToWorld(v3);
-        const drift = 0.5 * v, vx = Math.sin(b.yaw) * drift, vz = Math.cos(b.yaw) * drift, y = Math.max(1.1, v3.y + 0.3);
-        const L = [[0xd3d8df, 0.34, 0.6, 0.9], [0x868e98, 0.5, 0.95, 1.2], [0x454b54, 0.66, 1.3, 1.4], [0x1c2025, 0.78, 1.55, 1.6]][step];
+        const drift = 0.62 * v, vx = Math.sin(b.yaw) * drift, vz = Math.cos(b.yaw) * drift, y = Math.max(1.1, v3.y + 0.3);
+        const L = [[0xe2e6ec, 0.55, 0.75, 1.0], [0x9aa1ab, 0.75, 1.15, 1.3], [0x4a5059, 0.9, 1.45, 1.5], [0x1c2025, 0.82, 1.6, 1.6]][step];
         FXPool.spawnDamageSmoke(v3.x, y, v3.z, L[0], false, { alpha: L[1], size: L[2], life: L[3], vx, vz, vy: 4.4, spread: 0.4 });
         if (step === 3) {
           FXPool.spawnDamageSmoke(v3.x, y - 0.1, v3.z, W.n % 2 ? 0xff8a2a : 0xffc04d, false, { alpha: 0.85, size: 0.42, life: 0.26, vx: vx * 2.2, vz: vz * 2.2, vy: 2.8, spread: 0.35 });
