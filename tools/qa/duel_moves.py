@@ -27,14 +27,22 @@ with sync_playwright() as p:
     pg.evaluate("""window.requestAnimationFrame=()=>0; window.__R=RenderFX.render.bind(RenderFX); RenderFX.render=()=>{}; window.__simNow=performance.now()+1000;
       window.stepT=(ms)=>{window.__simNow+=ms; tick(window.__simNow);}; window.drawNow=()=>{RenderFX.render=window.__R; stepT(16.7); RenderFX.render=()=>{};};""")
     for _ in range(60): pg.evaluate("stepT(16.7)")
-    hop=json.loads(pg.evaluate("""(()=>{const F=FinalDuel;let n=0,maxY=0,was=false;const pick=F._pickAttack;F._pickAttack=()=> 'charge';
-      for(let i=0;i<60*12;i++){F.gap=9; app.hearts=9; stepT(16.7); if(F.hop&&!was)n++; was=!!F.hop; maxY=Math.max(maxY,F.jumpY||0);}
-      F._pickAttack=pick; return JSON.stringify({n,maxY:+maxY.toFixed(2),state:F.state});})()"""))
-    P('hops in 12s', hop)
-    checks['titan_hops_often']=hop['n']>=4 and hop['maxY']>3
-    # mid-hop picture
-    pg.evaluate("(()=>{const F=FinalDuel;for(let i=0;i<400;i++){F.gap=9;stepT(16.7); if(F.hop && F.jumpY>3) break;}})()")
-    pg.evaluate("drawNow()"); pg.screenshot(path=OUT+'/hop.png')
+    # The two meet along the line between them (no circling): parked 100 m off, the Titan comes in and stands;
+    # rammed, it gives ground; charged at, it steps aside and answers with a charge.
+    mv=json.loads(pg.evaluate("""(()=>{const F=FinalDuel,b=F.b,P=PhysicsArena; const gap=()=>Math.hypot(app.px-b.x,app.pz-b.z)-b.hitR;
+      const still=(n)=>{for(let i=0;i<n;i++){F.gap=9; app.hearts=9; app.speed=0; P.vx=P.vz=0; stepT(16.7);}};
+      const put=(d)=>{b.x=F.cx-40; b.z=F.cz; F.vx=F.vz=0; F.hop=null; F.state='stalk'; F.recoil=false; F.holdT=0; F.counter=false; app.px=b.x+d; app.pz=b.z; app.heading=-Math.PI/2; b.yaw=Math.PI/2; b.stunTimer=0;};
+      put(100); let maxY=0, side=0; const z0=app.pz; for(let i=0;i<360;i++){F.gap=9; app.hearts=9; app.speed=0; P.vx=P.vz=0; stepT(16.7); maxY=Math.max(maxY,F.jumpY||0); side=Math.max(side,Math.abs(b.z-z0));}
+      const stands=gap(); still(60); const held=Math.abs(gap()-stands);
+      put(16); still(5); const g0=gap(); F._onDamage(8); still(90); const back=gap()-g0;
+      put(48); still(5); F.rams=1; F.evadeCd=0; let aside=false, charged=false;
+      for(let i=0;i<150;i++){if(!aside) F.gap=Math.max(F.gap,2); app.hearts=9; app.invulnTimer=9; if(!aside){app.speed=30; P.vx=-30; P.vz=0;} stepT(16.7); if(F.hop&&F.hop.aside) aside=true; if(aside&&(F.state==='aim'||F.state==='lunge')) charged=true;}
+      return JSON.stringify({stands:+stands.toFixed(1),held:+held.toFixed(1),maxY:+maxY.toFixed(1),side:+side.toFixed(1),back:+back.toFixed(1),aside,charged});})()"""))
+    P('moves', mv)
+    checks['titan_comes_straight_in_and_stands']=mv['maxY']>3 and 18<mv['stands']<60 and mv['held']<3 and mv['side']<6
+    checks['a_rammed_titan_gives_ground']=mv['back']>10
+    checks['it_steps_out_of_a_charge_and_charges_back']=mv['aside'] and mv['charged']
+    pg.evaluate("(()=>{const F=FinalDuel,b=F.b; F.hop=null; F.state='stalk'; F.counter=false; b.x=F.cx; b.z=F.cz; app.invulnTimer=0;})()")
     setup="(()=>{const F=FinalDuel,b=F.b; F.gap=99; F.hop=null; F.jumpY=0; F.state='stalk'; app.speed=0; app.px=b.x+Math.sin(b.yaw)*45; app.pz=b.z+Math.cos(b.yaw)*45; app.heading=Math.atan2(b.x-app.px,b.z-app.pz); F._startAttack('%s',b,45);})()"
     # the racer parked 45 m in front of the Titan, the camera settled behind it
     pg.evaluate("(()=>{const F=FinalDuel,b=F.b; F.gap=99; F.hop=null; F.hopCd=99; F.state='stalk'; app.speed=0; app.px=b.x+Math.sin(b.yaw)*45; app.pz=b.z+Math.cos(b.yaw)*45; app.heading=Math.atan2(b.x-app.px,b.z-app.pz); for(let i=0;i<150;i++){F.gap=99;F.hopCd=99;app.hearts=9;app.speed=0;stepT(16.7);} F._startAttack('beam',b,45);})()")

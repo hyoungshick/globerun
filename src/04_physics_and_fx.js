@@ -1260,7 +1260,8 @@
         if (hitX !== undefined) ScreenFlash.from(hitX, hitZ, 0.55 + loss * 0.3);
         SoundStudio.playDamageHit();
         FeelFX.hurt(loss);
-        FXPool.addFloatingText(what || `💔 -${loss}`, '#fb7185');
+        // The hearts in the corner show the cost; only a named blow (the final boss's) is written out.
+        if (what) FXPool.addFloatingText(what, '#fb7185');
 
         const rack = document.getElementById('topRightHeartsRack');
         if (rack) {

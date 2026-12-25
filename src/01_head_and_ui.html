@@ -593,6 +593,10 @@
     #thawCine.hidden { display: none; }
     #thawCine .tc-cap { font: 800 clamp(15px, 4.2vmin, 24px)/1.35 sans-serif; color: #fde68a; letter-spacing: 0.04em; text-align: center; word-break: keep-all; text-shadow: 0 2px 14px rgba(0,0,0,0.7); opacity: 0; transform: translateY(8px); transition: opacity 1.2s ease, transform 1.2s ease; }
     #thawCine.cap .tc-cap { opacity: 1; transform: none; }
+    #thawCine .tc-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(255,250,225,0.95), rgba(255,226,150,0.55) 45%, rgba(255,210,120,0) 78%); }
+    #thawCine.flash .tc-flash { animation: tcFlash 1.5s ease-out both; }
+    @keyframes tcFlash { 0% { opacity: 0; } 9% { opacity: 0.9; } 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { #thawCine.flash .tc-flash { animation: none; } }
     /* yes/no card for actions that cannot be undone (new game) */
     #confirmCard { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.6); }
     #confirmCard.hidden { display: none; }
@@ -716,6 +720,8 @@
     /* ---- Stage flow: free ride, warning, countdown, tension ---- */
     body.phase-cruise #hudBossCard, body.phase-cruise #topCountdownWrap > #topTimeNormalPill,
     body.phase-cruise #topRedUrgentStage { visibility: hidden; }
+    /* The final duel's last blow cannot be lost: its clock is held and put away. */
+    #topCountdownWrap.duel-held { visibility: hidden; }
     #cruiseBanner { position: fixed; top: max(0.75rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 26; pointer-events: auto; }
     #cruiseBanner .cruise-card { background: linear-gradient(180deg, rgba(8,47,73,0.86), rgba(2,6,23,0.82)); border: 1.5px solid rgba(125,211,252,0.55);
       border-radius: 18px; padding: 8px 14px 9px; min-width: 240px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); text-align: center; }

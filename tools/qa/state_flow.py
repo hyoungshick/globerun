@@ -75,7 +75,7 @@ with sync_playwright() as p:
     checks['ending_no_autoflight'] = not bad['auto'] and not bad['flight']
     checks['ending_story_holds'] = pg.evaluate("app.mode === 'endingStory' && Story.active && Story.scene === 'ending'")
     pg.evaluate("Story.end()")
-    pg.wait_for_function("app.mode === 'endingRecap'", timeout=30000)
+    pg.wait_for_function("app.mode === 'endingRecap'", timeout=90000)
     t0 = pg.evaluate("app.timeLeft")
     pg.wait_for_timeout(3000)
     checks['recap_clock_stopped'] = pg.evaluate("app.timeLeft") == t0 and pg.evaluate("app.timeLeft > 0 && app.lastRunWon")

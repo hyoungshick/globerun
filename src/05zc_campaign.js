@@ -153,7 +153,8 @@
         const mat = new THREE.ShaderMaterial({
           transparent: true, depthWrite: false,
           uniforms: { uCover: { value: 0 }, uTime: { value: 0 }, uMelt: { value: this.MELT }, uC: { value: cs },
-            uFx: { value: 0 }, uRing: { value: -1 }, uSweep: { value: -9 }, uB: { value: new Array(20).fill(-1) } },
+            uFx: { value: 0 }, uRing: { value: -1 }, uSweep: { value: -9 }, uB: { value: new Array(20).fill(-1) },
+            uThaw: { value: -1 }, uThawC: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: 0 } },
           vertexShader: 'varying vec3 vP; varying vec3 vW; varying vec3 vN; void main(){ vP = normalize(position); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
           fragmentShader: [
             'uniform float uCover; uniform float uTime; uniform float uMelt; uniform vec4 uC[20]; varying vec3 vP;',
@@ -161,6 +162,9 @@
             'uniform float uFx; uniform float uRing; uniform float uSweep; varying vec3 vW; varying vec3 vN;',
             // a city just set free: its ice shatters (flash, breaking ring, cracks shooting out), 0..1, -1 off
             'uniform float uB[20];',
+            // the ending's thaw: everything within uThaw radians of uThawC has melted (-1 off), the ice breaking
+            // along a ragged front and its cracks lit gold ahead of it; uGlow lights the cracks everywhere
+            'uniform float uThaw; uniform vec3 uThawC; uniform float uGlow;',
             // A thin sheet of ice that spreads over the world from the cities the monsters hold, and
             // thaws back round each city as it is set free (a wet rim where it is melting).
             'vec3 h3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6))); return fract(sin(p)*43758.5453); }',
@@ -203,33 +207,46 @@
             '  float df = seed + (n - 0.5) * 0.5;',
             '  float cov = 1.0 - smoothstep(front - 0.1, front, df);',
             '  float edge = exp(-pow((df - front + 0.05) / 0.05, 2.0)) * step(uCover, 0.98);',
-            '  float ice = cov * (1.0 - hole);',
+            '  float tw = 0.0, tEdge = 0.0, tBand = 0.0;',
+            '  if (uThaw >= 0.0) {',
+            '    float ta = acos(clamp(dot(vP, uThawC), -1.0, 1.0)) + (n - 0.5) * 0.55 + (fbm(vP * 11.0 + 2.0) - 0.5) * 0.16;',
+            '    tw = 1.0 - smoothstep(uThaw - 0.04, uThaw, ta);',
+            '    tEdge = exp(-pow((ta - uThaw) / 0.03, 2.0));',
+            '    tBand = step(uThaw, ta) * (1.0 - smoothstep(uThaw, uThaw + 0.75, ta));',
+            '  }',
+            '  float ice = cov * (1.0 - hole) * (1.0 - tw);',
+            '  tEdge *= cov * (1.0 - hole);',
             // frost veins grow just ahead of the sheet, like crystals reaching out
             '  float ahead = (1.0 - cov) * smoothstep(front + 0.17, front - 0.02, df) * step(uCover, 0.98);',
             '  float fres = pow(1.0 - max(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0), 3.0);',
             '  burst *= max(cov, 0.35); band *= cov;',
-            '  if (ice + edge + wet + ahead + ring + burst + band <= 0.003) discard;',
+            '  if (ice + edge + wet + ahead + ring + burst + band + tEdge <= 0.003) discard;',
             '  float grain = fbm(vP * 16.0 + 3.0);',
             '  vec3 g = floor(vP * 160.0); float spark = step(0.992, h3(g).x) * (0.5 + 0.5 * sin(uTime * 2.5 + h3(g).y * 40.0));',
             '  float patchy = smoothstep(0.42, 0.62, fbm(vP * 2.6 + 9.0));',   // cracks only here and there
-            '  float crack = 0.0, hair = 0.0, vein = 0.0;',
-            '  if (ice * patchy + ahead + band > 0.01) {',   // the cell pattern is only worked out where it can show
+            // gold in every crack just ahead of the front; further off only in the long cracks the sheet already shows
+            '  float lit = clamp(tBand + uGlow * patchy, 0.0, 1.0) * ice;',
+            '  float crack = 0.0, hair = 0.0, vein = 0.0, gold = 0.0;',
+            '  if (ice * patchy + ahead + band + lit > 0.01) {',   // the cell pattern is only worked out where it can show
             '    vec3 q = vP * (1.0 + (fbm(vP * 5.0 + 11.0) - 0.5) * 0.12);',
             '    vec2 w1 = wor(q * 9.0); vec2 w2 = wor(q * 24.0 + 4.0);',
             '    float c1 = 1.0 - smoothstep(0.0, 0.032, w1.y - w1.x), c2 = 1.0 - smoothstep(0.0, 0.05, w2.y - w2.x);',
-            '    crack = c1 * patchy; hair = c2 * patchy;',   // the long cracks of thin ice, and fine hairlines between them
+            '    crack = c1 * patchy; hair = c2 * patchy;',
+            '    gold = lit * max(c1, c2 * 0.75) * (0.75 + 0.25 * sin(uTime * 9.0 + n * 40.0));',   // the long cracks of thin ice, and fine hairlines between them
             '    vein = ahead * max(1.0 - smoothstep(0.0, 0.045, w1.y - w1.x), (1.0 - smoothstep(0.0, 0.06, w2.y - w2.x)) * 0.7);',
             '    burst += band * max(1.0 - smoothstep(0.0, 0.05, w1.y - w1.x), (1.0 - smoothstep(0.0, 0.07, w2.y - w2.x)) * 0.8) * 1.6;',
             '  }',
             // a band of light crossing the face of the globe from left to right (world space, so it shows from the camera)
             '  float sheen = exp(-pow((dot(normalize(vN), normalize(vec3(1.0, 0.35, 0.0))) - uSweep) / 0.1, 2.0)) * ice;',
             '  float a = ice * (0.24 + 0.24 * grain + spark * 0.8 + crack * 0.2 + hair * 0.06 + fres * 0.22) + edge * (0.6 + 0.4 * uFx) * cov + wet * 0.4 * cov + rim * 0.18 * cov',
-            '          + vein * (0.35 + 0.45 * uFx) + ring * 0.8 * uFx + sheen * 0.45 + burst * 0.85;',
+            '          + vein * (0.35 + 0.45 * uFx) + ring * 0.8 * uFx + sheen * 0.45 + burst * 0.85 + gold * 0.95 + tEdge * 0.95;',
             '  vec3 col = mix(vec3(0.74, 0.90, 1.0), vec3(1.0), clamp(0.3 + grain * 0.6 + spark + edge + crack * 0.5 + sheen, 0.0, 1.0));',
             '  col = mix(col, vec3(0.62, 0.88, 1.0), clamp(vein + ring, 0.0, 1.0) * 0.6);',
             '  col = mix(col, vec3(1.0), clamp(burst, 0.0, 1.0) * 0.7);',
             '  col = mix(col, vec3(0.45, 0.74, 0.96), clamp(wet * cov * 0.8, 0.0, 1.0));',   // melting: wet and blue
-            '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.8 + 0.12 * max(uFx, clamp(burst, 0.0, 1.0))));',
+            '  col = mix(col, vec3(1.0, 0.84, 0.42), clamp(gold, 0.0, 1.0));',
+            '  col = mix(col, vec3(1.0, 0.97, 0.82), clamp(tEdge, 0.0, 1.0));',
+            '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.8 + 0.12 * max(uFx, clamp(burst, 0.0, 1.0)) + 0.2 * clamp(gold + tEdge, 0.0, 1.0)));',
             '}'].join('\n')
         });
         this.shell = new THREE.Mesh(new THREE.SphereGeometry(22.14, 64, 44), mat);
@@ -285,18 +302,20 @@
         sh.material.opacity = Math.max(0, 1 - k / 1.1);
         if (k > 1.15) sh.visible = false;
       },
-      // The ending's thaw (ThawCine) sets the ice frame by frame: every circle widening till they meet.
+      // The ending's thaw (ThawCine) sets the ice frame by frame: one front running over the globe from the Antarctic.
       _thaw(nowSec, dt) {
         const U = this.shell.material.uniforms;
         this.cover = ThawCine.cover();
         this._cities().forEach((c, i) => {
-          this.melt[i] = ThawCine.melt(i); this.burst[i] = -1;
-          U.uC.value[i].w = this.melt[i] > 0.001 ? this.melt[i] : -1;
-          U.uB.value[i] = ThawCine.burst(i);
+          const free = !c.isFinal && !!app.clearedRegions[c.id];
+          this.melt[i] = free ? this.MELT : 0; this.burst[i] = -1;
+          U.uC.value[i].w = free ? this.MELT : -1; U.uB.value[i] = -1;
         });
-        U.uMelt.value = ThawCine.REACH + 1;   // the wet blue rim shows the whole way out
+        U.uMelt.value = this.MELT;
         U.uCover.value = this.cover; U.uTime.value = nowSec;
-        U.uFx.value = 0; U.uRing.value = -1; U.uSweep.value = ThawCine.sweep();
+        U.uFx.value = 0; U.uRing.value = -1; U.uSweep.value = -9;
+        U.uThaw.value = ThawCine.front(); U.uGlow.value = ThawCine.glow();
+        if (U.uThawC.value.copy) U.uThawC.value.copy(ThawCine.origin());
         this._shardTick(dt);
         this.shell.visible = this.cover > 0.001;
       },
@@ -315,7 +334,7 @@
         const want = (begun && !healed) ? 1 : 0;
         const cs = this._cities(), U = this.shell.material.uniforms;
         if (ThawCine.active) { this._thaw(nowSec, dt); return; }
-        U.uMelt.value = this.MELT;
+        U.uMelt.value = this.MELT; U.uThaw.value = -1; U.uGlow.value = 0;
         if (FreezeCine.active) this.cover = FreezeCine.cover();
         else {
           // Ice that is there without the cinematic was there before (a save opened, progress from the cloud):
@@ -475,31 +494,32 @@
     // turn (a breaking flash, a wet blue rim running out) until the circles meet, a warm sheen
     // crosses what is left and the last of the sheet fades. Golden motes rise off the globe.
     // Tap to skip. Entered through the ending session's step (playFullEnding).
+    // The ending's thaw. The Titan fell in the Antarctic, and the warmth comes back from there: the ice round it
+    // cracks with light, then breaks away along one front that runs over the whole globe to the far side, the
+    // shards flying off it, while the camera rides up with it from under the pole. With the last of it gone the
+    // world stands in its own colours again, bright, golden motes rising off it.
+    //   0 to SPARK s      under the Antarctic: the cracks light up gold round the pole
+    //   SPARK to GONE s   the front runs over the globe (front(), radians from the Antarctic)
+    //   GONE s            the last ice goes in a flash
+    //   then              the healed globe, the camera drawing back to the lobby's frame; the caption at CAP s
     const ThawCine = {
-      active: false, t: 0, done: null, DUR: 7.5, motes: null, order: null, _snd: [],
-      START: 0.6, STEP: 0.18, GROW: 2.8, REACH: 2.0,
+      active: false, t: 0, done: null, DUR: 10.5, motes: null, frags: null, corona: null, _snd: [],
+      SPARK: 1.5, GONE: 6.3, CAP: 7.6, SKIP: 1.5, FAR: 3.75,   // FAR: past the far side of the globe, ragged edge and all
       _ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); },
-      // When city i starts to thaw: the final first, then the cities in the order they were won.
-      _start(i) { return this.order[i]; },
-      _orderCities() {
-        const cs = Chapter._cities(), won = Journey.order().map((c) => c.id);
-        const rank = (c) => (c.isFinal ? -1 : (won.indexOf(c.id) >= 0 ? won.indexOf(c.id) : won.length + cs.indexOf(c)));
-        const sorted = cs.slice().sort((a, b) => rank(a) - rank(b));
-        return cs.map((c) => (c.isFinal ? 0.3 : this.START + this.STEP * (sorted.indexOf(c) - 1)));
+      // How far the thaw has run from the Antarctic (radians on the globe): slowly at first, then sweeping.
+      front(t = this.t) { const k = Math.max(0, Math.min(1, (t - this.SPARK) / (this.GONE - this.SPARK))); return 0.1 * this._ease(t / this.SPARK) + (this.FAR - 0.1) * k * k * (3 - 2 * k) * (0.35 + 0.65 * k); },
+      // The cracks light up over the whole sheet as it starts to give.
+      glow() { return 0.3 * this._ease((this.t - 0.3) / 1.6); },
+      cover() { return this.t < this.GONE ? 1 : 0; },
+      origin() {
+        if (!this._o) this._o = latLonToSphereVec3(FINAL_CITY.lat, FINAL_CITY.lon, 1).normalize();
+        return this._o;
       },
-      melt(i) {
-        const p = (this.t - this._start(i)) / this.GROW;
-        const from = Chapter._cities()[i].isFinal ? 0 : Chapter.MELT;
-        return p <= 0 ? from : from + (this.REACH - from) * (1 - Math.pow(1 - Math.min(1, p), 3));
-      },
-      burst(i) { const b = (this.t - this._start(i)) / Chapter.BURST; return b >= 0 && b < 1 ? b : -1; },
-      cover() { return 1 - this._ease((this.t - 4.8) / 1.6); },
-      sweep() { return this.t < 4.4 ? -9 : -1.1 + 2.2 * this._ease((this.t - 4.4) / 1.4); },
       play(done) {
         Chapter._build();
         if (this.active || !Chapter.shell || window.__qaSkipFlow) { done && done(); return; }
-        this.active = true; this.t = 0; this.done = done;
-        this.order = this._orderCities();
+        this.active = true; this.t = 0; this.done = done; this._flashed = false;
+        this._lit = (typeof dirLight !== 'undefined' && dirLight && hemiLight) ? { p: dirLight.position.clone(), tp: dirLight.target.position.clone(), c: dirLight.color.getHex(), i: dirLight.intensity, hc: hemiLight.color.getHex(), hg: hemiLight.groundColor.getHex(), hi: hemiLight.intensity } : null;
         app.mode = 'endingThaw'; app.paused = false; app.speed = 0;
         ['globeLobbyUI', 'cityChipsBar', 'drivingHud', 'stageFinishModal', 'highlightReplayOverlay', 'bossIntroOverlay'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
         document.body.classList.remove('phase-chase', 'phase-cruise', 'phase-bonus');
@@ -513,54 +533,113 @@
         let el = document.getElementById('thawCine');
         if (!el) {
           el = document.createElement('div'); el.id = 'thawCine';
-          el.innerHTML = '<div class="tc-cap"></div>';
+          el.innerHTML = '<div class="tc-flash"></div><div class="tc-cap"></div>';
           document.body.appendChild(el);
-          el.addEventListener('pointerdown', Gate.onInput((e) => { if (e && e.preventDefault) e.preventDefault(); this.finish(); }));
+          // a tap skips it, but not the tap that was still closing the story before it
+          el.addEventListener('pointerdown', Gate.onInput((e) => { if (e && e.preventDefault) e.preventDefault(); if (this.t > this.SKIP) this.finish(); }));
         }
         el.querySelector('.tc-cap').textContent = app.lang === 'en' ? 'The ice has melted all over the world' : '세상의 얼음이 모두 녹았어요';
-        el.classList.remove('hidden', 'cap');
+        el.classList.remove('hidden', 'cap', 'flash');
         this._motes(true);
+        this._fragments(true);
         this._sound();
       },
-      // Golden motes rising off the thawing globe.
+      _dot() {
+        if (this._tex) return this._tex;
+        const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+        const cx = cv.getContext('2d'), gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        cx.fillStyle = gr; cx.fillRect(0, 0, 32, 32);
+        return (this._tex = new THREE.CanvasTexture(cv));
+      },
+      // Golden motes rising off the thawed globe.
       _motes(on) {
         if (!on) { if (this.motes) this.motes.visible = false; return; }
         if (!this.motes) {
-          const n = 420, seed = new Float32Array(n * 3);
+          const n = 520, seed = new Float32Array(n * 3);
           for (let i = 0; i < n; i++) {
             const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2;
             seed[i * 3] = a; seed[i * 3 + 1] = Math.asin(u); seed[i * 3 + 2] = Math.random();
           }
           const geo = new THREE.BufferGeometry();
           geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-          const cv = document.createElement('canvas'); cv.width = cv.height = 32;
-          const cx = cv.getContext('2d'), gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
-          gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.35, 'rgba(255,214,120,0.75)'); gr.addColorStop(1, 'rgba(255,190,90,0)');
-          cx.fillStyle = gr; cx.fillRect(0, 0, 32, 32);
-          const mat = new THREE.PointsMaterial({ size: 0.5, map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true });
+          const mat = new THREE.PointsMaterial({ size: 0.5, color: 0xffd98a, map: this._dot(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true });
           this.motes = new THREE.Points(geo, mat); this.motes.userData.seed = seed; this.motes.renderOrder = 3;
           earthSphereMesh.add(this.motes);
         }
-        this.motes.visible = true;
+        this.motes.visible = true; this.motes.material.opacity = 0;
       },
-      // Ice giving way (cracks here and there as each circle breaks) under a warm chord that swells.
+      // The ice that breaks off along the front: each shard leaves the globe where the front is at its moment,
+      // flies out and on the way the thaw is going, and fades.
+      _fragments(on) {
+        if (!on) { if (this.frags) this.frags.visible = false; if (this.corona) this.corona.visible = false; return; }
+        if (!this.frags) {
+          const n = 1800, geo = new THREE.BufferGeometry(), sd = new Float32Array(n * 6);
+          for (let i = 0; i < n; i++) {
+            sd[i * 6] = this.SPARK * 0.4 + Math.pow(Math.random(), 0.8) * (this.GONE - this.SPARK * 0.4);   // when it breaks off
+            sd[i * 6 + 1] = Math.random() * Math.PI * 2;                                                   // where along the front
+            sd[i * 6 + 2] = 3 + Math.random() * 9; sd[i * 6 + 3] = 0.5 + Math.random() * 3.5;              // out, and onward
+            sd[i * 6 + 4] = 0.9 + Math.random() * 1.1; sd[i * 6 + 5] = (Math.random() - 0.5) * 0.3;        // life; off the line
+          }
+          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+          geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+          this.frags = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.25, map: this._dot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+          this.frags.userData.seed = sd; this.frags.renderOrder = 3; this.frags.frustumCulled = false;
+          earthSphereMesh.add(this.frags);
+          // the light behind the world when the last ice goes
+          const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+          const cx = cv.getContext('2d'), gr = cx.createRadialGradient(64, 64, 0, 64, 64, 64);
+          // (the globe's own edge is at 0.62 of the sprite: the light starts under it and thins out from there)
+          gr.addColorStop(0, 'rgba(255,240,190,0.9)'); gr.addColorStop(0.6, 'rgba(255,240,190,0.9)'); gr.addColorStop(0.72, 'rgba(255,226,150,0.4)'); gr.addColorStop(0.86, 'rgba(255,210,120,0.12)'); gr.addColorStop(1, 'rgba(255,200,110,0)');
+          cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128);
+          this.corona = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: false }));
+          this.corona.renderOrder = 1;
+          earthSphereMesh.add(this.corona);
+        }
+        this.frags.visible = true; this.corona.visible = true; this.corona.material.opacity = 0;
+      },
+      _fragTick() {
+        const f = this.frags;
+        if (!f || !f.visible) return;
+        const P = f.geometry.attributes.position, C = f.geometry.attributes.color, sd = f.userData.seed, n = P.count, a = this.origin();
+        if (!this._e1) { this._e1 = new THREE.Vector3().crossVectors(a, new THREE.Vector3(0.3, 0.1, 1)).normalize(); this._e2 = new THREE.Vector3().crossVectors(a, this._e1); }
+        const e1 = this._e1, e2 = this._e2;
+        for (let i = 0; i < n; i++) {
+          const age = this.t - sd[i * 6], life = sd[i * 6 + 4];
+          if (age < 0 || age > life) { C.setXYZ(i, 0, 0, 0); continue; }
+          const u = age / life, th = this.front(sd[i * 6]) + sd[i * 6 + 5] + sd[i * 6 + 3] * age / 22, ph = sd[i * 6 + 1];
+          const r = 22.3 + sd[i * 6 + 2] * age * (1 - 0.4 * u), st = Math.sin(th), ct = Math.cos(th), cp = Math.cos(ph), sp = Math.sin(ph);
+          P.setXYZ(i, (a.x * ct + (e1.x * cp + e2.x * sp) * st) * r, (a.y * ct + (e1.y * cp + e2.y * sp) * st) * r, (a.z * ct + (e1.z * cp + e2.z * sp) * st) * r);
+          const k = (1 - u) * (1 - u) * (0.75 + 0.25 * Math.sin(age * 23 + i));   // glinting as it turns
+          C.setXYZ(i, k, k * (0.92 + 0.08 * u), k * (1 - 0.35 * u));
+        }
+        P.needsUpdate = true; C.needsUpdate = true;
+      },
+      // Ice giving way under a warm chord that swells till the last of it goes, with a deep crack to start it and
+      // the whole sheet breaking at the end.
       _sound() {
         const S = typeof SfxBank !== 'undefined' ? SfxBank : null;
         if (!S || !S.ctx) return;
-        try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.5, 6.5); } catch (e) {}
-        S.play('glass_heavy_0', { rate: 1.2, gain: 0.45, owner: this, delay: 0.3 });
-        for (let i = 0; i < 12; i++) {
-          S.play('glass_heavy_' + (i % 3), { rate: 1.6 + Math.random() * 1.4, highpass: 1500, gain: 0.08 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, owner: this, delay: 0.6 + i * 0.26 + Math.random() * 0.12 });
+        try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.5, this.DUR - 1); } catch (e) {}
+        S.play('lowboom_1', { rate: 0.6, gain: 0.5, owner: this, delay: 0.25 });
+        S.play('glass_heavy_0', { rate: 1.1, gain: 0.5, owner: this, delay: 0.35 });
+        for (let i = 0; i < 20; i++) {
+          const at = this.SPARK + (this.GONE - this.SPARK) * (i + Math.random() * 0.6) / 20;
+          S.play('glass_heavy_' + (i % 3), { rate: 1.5 + Math.random() * 1.5, highpass: 1400, gain: 0.07 + 0.1 * (i / 20) + Math.random() * 0.06, pan: Math.random() * 1.6 - 0.8, owner: this, delay: at });
         }
-        const ctx = S.ctx, t0 = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass'; lp.frequency.setValueAtTime(500, t0); lp.frequency.exponentialRampToValueAtTime(3800, t0 + 5.0);
-        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.09, t0 + 4.6); g.gain.setValueAtTime(0.09, t0 + 5.6); g.gain.exponentialRampToValueAtTime(0.0005, t0 + 7.4);
+        S.play('break_0', { rate: 0.8, gain: 0.7, owner: this, delay: this.GONE - 0.05 });
+        S.play('glass_heavy_2', { rate: 0.9, gain: 0.55, owner: this, delay: this.GONE });
+        S.play('lowboom_1', { rate: 0.5, gain: 0.6, owner: this, delay: this.GONE });
+        const ctx = S.ctx, t0 = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter(), G = this.GONE, D = this.DUR;
+        lp.type = 'lowpass'; lp.frequency.setValueAtTime(420, t0); lp.frequency.exponentialRampToValueAtTime(4200, t0 + G + 0.4);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.05, t0 + G - 0.6); g.gain.exponentialRampToValueAtTime(0.11, t0 + G + 0.3);
+        g.gain.setValueAtTime(0.11, t0 + G + 1.6); g.gain.exponentialRampToValueAtTime(0.0005, t0 + D - 0.1);
         lp.connect(g).connect(S.out);
-        // D major, spread wide: D3 A3 D4 F#4 A4, each a little detuned for warmth
-        const oscs = [146.83, 220.0, 293.66, 369.99, 440.0].map((f, i) => {
+        // D major, spread wide: D3 A3 D4 F#4 A4 D5, each a little detuned for warmth; the top comes in with the light
+        const oscs = [146.83, 220.0, 293.66, 369.99, 440.0, 587.33].map((f, i) => {
           const o = ctx.createOscillator(); o.type = i < 2 ? 'triangle' : 'sine';
           o.frequency.setValueAtTime(f, t0); o.detune.setValueAtTime((i % 2 ? 6 : -6), t0);
-          o.connect(lp); o.start(t0 + i * 0.12); o.stop(t0 + 7.6);
+          o.connect(lp); o.start(t0 + (i === 5 ? G : i * 0.3)); o.stop(t0 + D + 0.1);
           return o;
         });
         this._snd = { g, oscs };
@@ -574,35 +653,70 @@
       update(dt) {
         if (!this.active) return;
         this.t += dt;
-        app.targetGlobeRotY += dt * 0.28;
+        const t = this.t, sweep = this._ease((t - this.SPARK) / 1.2) * (1 - this._ease((t - this.GONE) / 1.5));
+        app.targetGlobeRotY += dt * (0.22 + 0.5 * sweep);
+        this._fragTick();
         if (this.motes) {
           const P = this.motes.geometry.attributes.position, sd = this.motes.userData.seed, n = P.count;
           for (let i = 0; i < n; i++) {
-            const k = ((this.t * (0.18 + sd[i * 3 + 2] * 0.22)) + sd[i * 3 + 2]) % 1;   // each rises, fades, starts again
-            const lon = sd[i * 3] + this.t * 0.05, lat = sd[i * 3 + 1], r = 22.3 + k * 6;
+            const k = ((t * (0.18 + sd[i * 3 + 2] * 0.22)) + sd[i * 3 + 2]) % 1;   // each rises, fades, starts again
+            const lon = sd[i * 3] + t * 0.05, lat = sd[i * 3 + 1], r = 22.3 + k * 6;
             P.setXYZ(i, r * Math.cos(lat) * Math.cos(lon), r * Math.sin(lat), r * Math.cos(lat) * Math.sin(lon));
           }
           P.needsUpdate = true;
-          this.motes.material.opacity = this._ease((this.t - 1.0) / 1.5) * (1 - this._ease((this.t - 6.4) / 1.1)) * 0.85;
+          this.motes.material.opacity = this._ease((t - this.GONE + 0.3) / 1.2) * (1 - this._ease((t - this.DUR + 1.2) / 1.1)) * 0.9;
         }
-        if (this.t > 5.0) { const el = document.getElementById('thawCine'); if (el) el.classList.add('cap'); }
-        if (this.t >= this.DUR) this.finish();
+        if (this.corona) {
+          // light round the edge of the world: up as the last ice goes, then resting
+          const up = this._ease((t - this.GONE + 0.5) / 0.6), rest = this._ease((t - this.GONE - 0.1) / 1.6);
+          this.corona.scale.setScalar(44 / 0.62);
+          this.corona.material.opacity = up * (1 - 0.55 * rest) * (1 - this._ease((t - this.DUR + 1.0) / 0.9));
+        }
+        if (!this._flashed && t >= this.GONE) {
+          this._flashed = true;
+          const el = document.getElementById('thawCine'); if (el) el.classList.add('flash');
+          if (navigator.vibrate && (typeof Comfort === 'undefined' || Comfort.shake() > 0)) { try { navigator.vibrate([30, 50, 80]); } catch (e) {} }
+        }
+        if (t > this.CAP) { const el = document.getElementById('thawCine'); if (el) el.classList.add('cap'); }
+        if (t >= this.DUR) this.finish();
       },
-      // Camera on the globe: the whole globe framed in the middle of the screen (wider than the
-      // lobby, so the top and bottom ice show on a phone), a slow push in while it melts, back out
-      // as the caption comes up.
+      // The camera starts under the Antarctic, close, and rides up round the globe with the front; once the ice is
+      // gone it draws back to the lobby's frame (the whole globe in the middle of the screen).
       camera() {
         if (!this.active) return;
-        if (!this._c) this._c = new THREE.Vector3();
-        const c = earthSphereMesh.getWorldPosition(this._c);
-        const push = this._ease(this.t / 3.0) * (1 - this._ease((this.t - 5.0) / 2.0));
-        camera.position.set(c.x, c.y + 1, c.z + 68 - push * 6);
-        camera.lookAt(c.x, c.y - 1.5, c.z);
+        if (!this._c) { this._c = new THREE.Vector3(); this._a = new THREE.Vector3(); this._g = new THREE.Vector3(); this._v = new THREE.Vector3(); this._p = new THREE.Vector3(); this._l = new THREE.Vector3(); }
+        const c = earthSphereMesh.getWorldPosition(this._c), t = this.t;
+        const a = this._a.copy(this.origin()).applyQuaternion(earthSphereMesh.quaternion).normalize();
+        const v0 = this._v.set(0, 1 / 68, 1).normalize();                    // where the lobby's camera stands
+        const g = this._g.copy(v0).addScaledVector(a, -v0.dot(a)).normalize();
+        const end = Math.acos(Math.max(-1, Math.min(1, v0.dot(a))));         // the angle from the Antarctic to that place
+        const psi = Math.min(end, 0.5 + (end - 0.5) * this._ease((this.front() - 0.15) / 2.0));
+        const back = this._ease((t - this.GONE + 0.4) / 2.6);
+        const dist = 47 + 9 * this._ease((t - this.SPARK) / 3.5) + 8 * back - 2.5 * this._ease(t / this.SPARK);
+        const p = this._p.copy(c).addScaledVector(a, Math.cos(psi) * dist).addScaledVector(g, Math.sin(psi) * dist);
+        const k = 1 - this._ease((psi - 0.5) / Math.max(0.01, end - 0.5));   // it looks at the Antarctic first, then at the whole globe
+        const l = this._l.copy(c).addScaledVector(a, 13 * k);
+        l.y -= 1.5 * back;
+        camera.position.copy(p); camera.lookAt(l);
+        if (this._lit) {
+          // lit from beside the camera, brighter once the ice is off
+          const day = this._ease((t - this.GONE + 0.6) / 1.2);
+          dirLight.position.copy(p).addScaledVector(g, 20).addScaledVector(a, -14); dirLight.position.y += 18;
+          dirLight.target.position.copy(c); dirLight.target.updateMatrixWorld();
+          dirLight.intensity = this._lit.i * (0.92 + 0.16 * day);
+          hemiLight.groundColor.setHex(0x3d5f86);   // from under the pole the lobby's dark ground light left the globe black
+        }
       },
       // Leaves the globe ice as the healed world has it (no ice at all) and the scene to the next phase.
       _release() {
         this.active = false; this.t = this.DUR;
-        this._motes(false); this._hush();
+        const L = this._lit; this._lit = null;
+        if (L) {
+          dirLight.position.copy(L.p); dirLight.target.position.copy(L.tp); dirLight.target.updateMatrixWorld();
+          dirLight.color.setHex(L.c); dirLight.intensity = L.i;
+          hemiLight.color.setHex(L.hc); hemiLight.groundColor.setHex(L.hg); hemiLight.intensity = L.hi;
+        }
+        this._motes(false); this._fragments(false); this._hush();
         if (typeof SfxBank !== 'undefined' && SfxBank.cancel) SfxBank.cancel(this);
         const el = document.getElementById('thawCine'); if (el) el.classList.add('hidden');
         Chapter.cover = 0; Chapter._snap = true;

@@ -133,21 +133,61 @@ test('in the second half a pounce that misses is followed at once by another, a 
   assert.deepEqual(run(false, 1), [1, 'recover', true]);
 });
 
-test('the Titan hops between attacks, both feet off the ground, and lands near the racer', () => {
-  const h = duelMoves();
-  h.FD._startHop(h.b, 40, 6);
-  assert.ok(h.FD.hop, 'the walker hops');
-  let top = 0, n = 0;
-  while (h.FD.hop && n++ < 200) top = Math.max(top, h.FD._updateHop(h.b, 1 / 60, false));
-  assert.ok(top > 3, 'it leaves the ground: ' + top);
-  const d = Math.hypot(h.b.x - h.app.px, h.b.z - h.app.pz);
-  assert.ok(d > 20 && d < 45, 'it lands round the racer: ' + d);
+test('the Titan bounds in on a racer who keeps away, gives ground to a ram, and steps out of a charge it sees coming', () => {
+  const h = duelMoves(); h.FD._dims = () => ({ hw: 6, hd: 5, h: 20 });
+  const put = (bx, bz, pz) => { h.b.x = bx; h.b.z = bz; h.app.px = 0; h.app.pz = pz; h.FD.hop = null; h.FD.state = 'stalk'; };
+  const gap = () => Math.hypot(h.b.x - h.app.px, h.b.z - h.app.pz);
+  const fly = () => { let top = 0, n = 0; while (h.FD.hop && n++ < 200) top = Math.max(top, h.FD._updateHop(h.b, 1 / 60, false)); return top; };
+  // 90 m off: a high bound toward the racer that stops well short of them
+  put(0, 0, 90); h.FD._startHop(h.b, 90, 6, 'in');
+  assert.ok(fly() > 3, 'it leaves the ground');
+  assert.ok(gap() < 80 && gap() > 45, 'nearer, never onto the racer: ' + gap());
+  // rammed from 14 m: a low, quick bound straight back, and it stands there a moment
+  put(0, 0, 14); h.FD.recoil = true; h.FD._startHop(h.b, 14, 6, 'back');
+  const low = fly();
+  assert.ok(low > 0.5 && low <= 2.5, 'low enough to be rammed still: ' + low);
+  assert.ok(Math.abs(h.b.x) < 1e-6 && gap() > 14 + 20, 'along the line of the blow: ' + gap());
+  assert.equal(h.FD.recoil, false); assert.ok(h.FD.holdT > 0.5);
+  // with its back to the wall it goes out to the side instead of into the wall
+  h.FD.R = 40; put(0, -15.5, 0); h.FD._startHop(h.b, 15.5, 6, 'back'); fly();
+  assert.ok(Math.abs(h.b.x) > 5 && Math.hypot(h.b.x, h.b.z) <= 16 + 1e-6, 'aside, inside the rink: ' + [h.b.x, h.b.z]);
+  h.FD.R = 200;
+  // a sidestep goes across the racer's line, and it answers with a charge of its own
+  put(0, 0, 30); h.FD.counter = false; h.FD.gap = 2; h.FD._startHop(h.b, 30, 6, 'aside'); fly();
+  assert.ok(Math.abs(h.b.x) > 12 && Math.abs(h.b.z) < 1e-6, 'across the line: ' + [h.b.x, h.b.z]);
+  assert.equal(h.FD.counter, true); assert.ok(h.FD.gap <= 0.3 && h.FD.evadeCd >= h.FD.EVADE.every[0]);
+  // what it sees coming: a racer driving straight at it at speed, about a second away, once it has been rammed
+  const seen = (vx, vz, speed, more) => { put(0, 0, 40); h.FD.evadeCd = 0; h.FD.rams = 1; h.app.superDashTimer = 0; Object.assign(h.arena, { vx, vz }); h.app.speed = speed; if (more) more(); return h.FD._chargedAt(h.b, 40, 6); };
+  assert.equal(seen(0, -30, 30), true);
+  assert.equal(seen(0, -8, 8), false, 'too slow to be a charge');
+  assert.equal(seen(30, 0, 30), false, 'driving past, not at it');
+  assert.equal(seen(0, -30, 30, () => { h.FD.rams = 0; }), false, 'the first ram is never dodged');
+  assert.equal(seen(0, -30, 30, () => { h.app.superDashTimer = 0.5; }), false, 'a dash is too quick for it');
+  assert.equal(seen(0, -30, 30, () => { h.FD.evadeCd = 3; }), false, 'not twice in a row');
   // the car form does not hop, and an attack or a stun ends a hop in the air
-  h.FD.car = {}; h.FD.hop = null; h.FD._startHop(h.b, 40, 6);
+  h.FD.car = {}; h.FD.hop = null; h.FD._startHop(h.b, 40, 6, 'in');
   assert.equal(h.FD.hop, null);
-  h.FD.car = null; h.FD._startHop(h.b, 40, 6); h.FD.state = 'beamAim';
+  h.FD.car = null; put(0, 0, 90); h.FD._startHop(h.b, 90, 6, 'in'); h.FD.state = 'beamAim';
   assert.equal(h.FD._updateHop(h.b, 1 / 60, false), 0);
   assert.equal(h.FD.hop, null);
+});
+
+test('the core car jousts: it runs out in a straight line, never into the wall, and a pass carries it well beyond the racer', () => {
+  const h = duelMoves(); h.FD.R = 112;
+  const out = (bx, bz, px, pz) => { h.b.x = bx; h.b.z = bz; h.app.px = px; h.app.pz = pz; return h.FD._runOut(h.b); };
+  // straight away from the racer, far enough to turn and come back
+  let w = out(0, 10, 0, 0);
+  assert.ok(Math.abs(w.x) < 1e-6 && w.z > 60, JSON.stringify(w));
+  // inside the rink
+  w = out(60, 60, 40, 40);
+  assert.ok(Math.hypot(w.x, w.z) <= 112 - 16 + 1e-6);
+  // cornered against the wall: across the middle, not along the wall
+  w = out(0, 92, 0, 70);
+  assert.ok(w.z < 0, 'across the rink: ' + JSON.stringify(w));
+  const J = h.FD.JOUST;
+  assert.ok(J.past >= 45 && J.open >= 2.5 && J.from <= 100, 'a miss ends far enough off to be run at, and stays open long enough to get there');
+  const car = section(src('05q_final_duel'), "          } else if (this.state === 'dash') {", '        // drive: turn, speed, and a slide on the ice');
+  assert.match(car, /> this\.JOUST\.past/);
 });
 
 test('the Titan beam warns with a red fan over the arc, then sweeps it to the racer\'s left', () => {
@@ -169,4 +209,52 @@ test('the Titan beam warns with a red fan over the arc, then sweeps it to the ra
   assert.match(fire, /_fanPose\(b, this\.beamYaw - this\.BEAM\.dir \* this\.BEAM\.lead, this\.BEAM\.dir \* this\.BEAM\.sweep/);
   assert.match(upd, /this\.beamYaw \+= this\.beamDir \* \(this\.BEAM\.sweep \/ \(this\.beamDur \|\| this\.BEAM\.dur\)\) \* dt/);
   assert.match(section(upd, "kind === 'beam') {", '} else if'), /this\._chargeUp\(this\.BEAM\.warn\)/);
+});
+
+test('the boss blows are sharp: the charge sets and goes at once, the pounce hangs and then drops', () => {
+  const h = duelMoves(), L = h.FD.LUNGE, P = h.FD.LEAP;
+  // the charge: no more turning for the last beat, then fastest off the mark and never slower than the racer's pace
+  assert.ok(L.set >= 0.15 && L.set <= 0.3, 'a beat to step out of its line once it is set');
+  assert.ok(L.burst >= 1.8 && L.end >= 1 && L.burst > L.end);
+  const ground = (L.burst + L.end) / 2 * L.sec;
+  assert.ok(ground > 1.2 && ground < 1.4 && L.sec < 1, 'the ground of the old charge (1.32) in less time: ' + ground);
+  const upd = src('05q_final_duel');
+  const aim = section(upd, "} else if (this.state === 'aim') {", "} else if (this.state === 'lunge') {");
+  assert.match(aim, /if \(this\.st > this\.LUNGE\.set\) turn\(/);
+  assert.match(aim, /this\.vx = Math\.sin\(b\.yaw\) \* ref \* this\.LUNGE\.burst/, 'at full speed from the first frame');
+  // the pounce: it hangs longer and comes down in the last third, faster and faster, never before the circle has locked
+  const at = (k) => h.FD._pounceAt(k);
+  assert.ok(P.dive >= 0.62 && P.air * (1 - P.dive) < P.lock, 'the dive starts after the circle is locked');
+  assert.ok(at(P.dive).y > 0.95 && at(P.dive).way <= 0.6 + 1e-9, 'still up, short of the target');
+  const a = at(P.dive + (1 - P.dive) * 0.5), e = at(1);
+  assert.ok(a.y > 0.8 && e.y === 0 && Math.abs(e.way - 1) < 1e-9, 'half way through the dive it has barely dropped: ' + a.y);
+  let prev = at(0); for (let k = 0.02; k <= 1.0001; k += 0.02) { const q = at(k); assert.ok(q.way >= prev.way - 1e-9, 'never back along its way'); prev = q; }
+});
+
+test('the boss blows are heavy: where one lands the ice takes a collision and a racer just outside is heaved, unhurt', () => {
+  const h = duelMoves();
+  const slam = (px, py) => { Object.assign(h.arena, { impVx: 0, impVz: 0, camTrauma: 0 }); h.app.px = px; h.app.pz = 0; h.app.py = py || 0; h.app.speed = 30; h.impact.hits.length = 0; h.hurts.length = 0; h.FD._slam(0, 0, 12, 1); return { vx: h.arena.impVx, shake: h.arena.camTrauma, hits: h.impact.hits.length, speed: h.app.speed }; };
+  const near = slam(16), far = slam(60), air = slam(16, 2), under = slam(6);
+  assert.equal(near.hits, 1, 'one collision, sounded by Impact');
+  assert.ok(near.vx > 3 && near.speed < 30, 'heaved away from it: ' + JSON.stringify(near));
+  assert.ok(near.shake > far.shake && far.shake > 0, 'the ground shakes less with distance');
+  assert.equal(far.vx, 0); assert.equal(air.vx, 0, 'not in the air');
+  assert.equal(under.vx, 0, 'under it is the blow itself, not the heave');
+  assert.equal(h.hurts.length, 0, 'the weight alone never costs a heart');
+  // a charge that misses goes by with a gust and a shove to the side, once
+  h.FD.windDone = false; Object.assign(h.arena, { impVx: 0, impVz: 0 }); h.b.x = 0; h.b.z = 0; h.app.px = 9; h.app.pz = 1; h.app.py = 0;
+  h.FD._windPast(h.b, 15, 0); const first = h.arena.impVx; h.FD._windPast(h.b, 15, 0);
+  assert.ok(first > 1 && h.arena.impVx === first, 'pushed away from its side, once: ' + first);
+  h.FD.windDone = false; h.arena.impVx = 0; h.app.px = 30; h.FD._windPast(h.b, 15, 0);
+  assert.equal(h.arena.impVx, 0, 'nothing far from its line');
+  const upd = src('05q_final_duel');
+  assert.doesNotMatch(section(upd, '      _slam(x, z, r, w) {', '      // The boss\'s own weight shakes the ground'), /PhysicsArena\.freeze|ScreenFlash\.|FeelFX\.feedback\(|FeelFX\.flash/, 'no freeze and no flash: those mean the racer was hit');
+});
+
+test('hitting the final boss is not made harder: the core car has no dodge out of a ram', () => {
+  const upd = src('05q_final_duel');
+  assert.doesNotMatch(upd, /'swerve'|_tailed\(/, 'no jink aside from a racer on its tail');
+  const h = duelMoves();
+  assert.ok(h.FD.JOUST.burst > 1 && h.FD.JOUST.burst <= 1.4, 'the core car leaves at once, a little over its pace');
+  assert.match(section(upd, "} else if (this.state === 'spin') {", "} else if (this.state === 'dash') {"), /this\.cv = cruise \* this\.JOUST\.burst;[^\n]*\n\s*this\.cvx = Math\.sin\(b\.yaw\) \* this\.cv/, 'at speed from the first frame');
 });
