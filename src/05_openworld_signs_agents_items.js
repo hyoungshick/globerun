@@ -553,7 +553,6 @@
         knockVz: 0,
         stunTimer: 0,
         spinEffect: 0,
-        smokeClock: 0,
         transformLerp: 0,
         isTransformed: false,
         walkPhase: 0,
@@ -1109,16 +1108,7 @@
       const mountTopMps = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
 
       const hpPct = b.hp / Math.max(1, b.maxHp);
-      if (hpPct < 0.78) {
-        b.smokeClock -= dt;
-        if (b.smokeClock <= 0) {
-          b.smokeClock = hpPct < 0.40 ? 0.055 : 0.12;
-          FXPool.spawnDamageSmoke(b.x, b.y + 1.35, b.z, hpPct < 0.40 ? 0x1e293b : 0xe2e8f0);
-          if (hpPct < 0.38 && Math.random() < 0.55) {
-            FXPool.spawnBurst(b.x, b.y + 1.2, b.z, 0xf97316, 2);
-          }
-        }
-      }
+      MonsterWounds.update(b, dt);
 
       if (!b.practice) BossLife.updateAI(b, dt, edge, distToPlayer);
       // Busan: twice a chase the shark runs round the bay (only the hippo can cut across).

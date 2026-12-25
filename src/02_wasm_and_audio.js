@@ -2313,6 +2313,18 @@
         Impact.hit({ vn: 4 + 15 * mag, m1: 1.2, m2: kind === 'vehicle' ? 1.3 : 0.45, a: 'metal', b: kind === 'vehicle' ? 'metal' : 'light', fx: false });
       },
 
+      // A lamp post or a pole going by: a short, low gust from its side (pan -1 left, 1 right).
+      playRushBy(k, pan) {
+        if (!this.ready || this.muted || !this.sfxOn || !(k > 0.05)) return;
+        const c = this.ctx, t = c.currentTime, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+        src.buffer = this.noiseBuf; src.playbackRate.value = 0.8 + Math.random() * 0.3;
+        f.type = 'bandpass'; f.Q.value = 0.9; f.frequency.setValueAtTime(620 + 500 * k, t); f.frequency.exponentialRampToValueAtTime(180, t + 0.16);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.2 * k, t + 0.035); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        const p = c.createStereoPanner ? c.createStereoPanner() : null;
+        src.connect(f).connect(g); if (p) { p.pan.value = 0.8 * pan; g.connect(p).connect(this.driveBus); } else g.connect(this.driveBus);
+        src.start(t, Math.random()); src.stop(t + 0.2);
+      },
+
       playTrafficWhoosh() {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;

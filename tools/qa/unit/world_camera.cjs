@@ -764,3 +764,17 @@ test('traffic and trams are as long as they look, and a hit cooldown never opens
   const src = section('        // PURE KINETIC VEHICULAR COMBAT CLASH', '        // 3C. Narrow Shortcut');
   assert.equal((src.match(/this\.holdOut\(/g) || []).length, 3, 'the monster, a vehicle and a tram each hold the ride out during their cooldown');
 });
+
+test('a bus or a tram turns a ride aside, round its nearer corner, and never pins it', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const A = PhysicsArena, bus = { _box: { hw: 1.8, hl: 5 }, mesh: { position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 } } }; FeelFX.scrape = () => {};
+    const go = (x, heading) => { app.px = x; app.pz = -6; app.heading = heading; app.speed = 38; A.impVx = A.impVz = 0; const into = A.glanceOff(bus, 0, -1); return { into, side: A.impVx, spin: A.yawSpinVel, speed: app.speed }; };
+    const right = go(0.8, 0), left = go(-0.8, 0), graze = go(0, 1.4);
+    app.px = 0.3; app.pz = -6; app.heading = 0; app.speed = 20; A.vx = A.impVx = A.impVz = 0; A.vz = 20;
+    for (let i = 0; i < 40; i++) A.holdOut(0, -1, 0, 1 / 60, bus);
+    const slid = app.px; const mx = app.px; app.speed = 20; for (let i = 0; i < 40; i++) A.holdOut(0, -1, 0, 1 / 60);
+    return JSON.stringify({ right, left, graze, slid, monster: app.px - mx }); })()`));
+  assert.ok(r.right.side > 5 && r.left.side < -5 && r.right.spin * r.left.spin < 0, 'toward the nearer corner: ' + JSON.stringify(r));
+  assert.ok(r.right.speed > 38 * 0.5 && r.graze.speed > 38 * 0.97, 'square on it keeps over half its speed, along the flank nearly all');
+  assert.ok(r.slid > 2.5, 'held against it, it slides on past'); assert.equal(r.monster, 0, 'a monster is there to be rammed: no slipping round it');
+});

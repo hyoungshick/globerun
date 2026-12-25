@@ -3918,7 +3918,7 @@
           ac.mesh.position.y = Math.max(0.04, ac.mesh.position.y + ac.knockVy * dt);
           ac.mesh.position.z += ac.knockVz * dt;
           ac.mesh.rotation.y += ac.spinVel * dt;
-          ac.mesh.rotation.z = Math.sin(ac.stunTimer * 12) * 0.28;
+          ac.mesh.rotation.z = Math.sin(ac.stunTimer * 12) * (ac.isBus ? 0.09 * Math.min(1, ac.stunTimer) : 0.28);
           if (ac.mesh.position.y <= 0.05 && ac.knockVy < 0) { ac.knockVy = -ac.knockVy * 0.35; ac.knockVx *= 0.72; ac.knockVz *= 0.72; }
           if (ac.stunTimer <= 0) ac.mesh.rotation.z = 0;
           return;
@@ -3970,6 +3970,7 @@
           const tz = e.az + e.dz * tr.t + e.nz * railOff;
           tr.mesh.position.set(tx, e.isBridge ? 0.28 : 0.06, tz);
           tr.mesh.rotation.y = Math.atan2(e.dx * tr.dir, e.dz * tr.dir);
+          if (tr.rock > 0) { tr.rock = Math.max(0, tr.rock - dt / 1.4); tr.mesh.rotation.z = Math.sin((1 - tr.rock) * 17) * 0.055 * tr.rock * tr.rock * tr.rockSide; }
           if (tr.wheels) tr.wheels.forEach((w) => { w.rotation.x += tr.speed * dt * 2.2; });
         });
       }
@@ -4727,7 +4728,8 @@
         const escFov = (typeof BonusEscape !== 'undefined' && BonusEscape.camView && BonusEscape.camView()) ? BonusEscape.CAM.fov + boostFovAdd * 0.3 + PhysicsArena.camFovKick : 0;
         app._duelPounce = (app._duelPounce || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camPounce() : 0) - (app._duelPounce || 0)) * followK(7, dt);
         const pounce = app._duelPounce;
-        const targetFov = escFov || Math.min(114, 63 + speedNorm * 24 + boostFovAdd + pounce * FinalDuel.CAM.fov + PhysicsArena.camFovKick);
+        // Narrow at a crawl, wide open flat out: the wider the range, the more the speed is felt.
+        const targetFov = escFov || Math.min(116, 60 + 30 * Math.pow(speedNorm, 1.25) + boostFovAdd + pounce * FinalDuel.CAM.fov + PhysicsArena.camFovKick);
         camera.fov += (targetFov - camera.fov) * followK(10.0, dt);
         camera.updateProjectionMatrix();
         // The chase camera sits higher and looks down the road, so the car is in the lower third
@@ -4747,7 +4749,11 @@
           ? Math.min(escC.maxExtra, Math.max(0, (BonusEscape.camBehind() - escBase + (escH0 - 2) / escC.steep + escC.margin) / (1 - escC.rise / escC.steep))) : 0;
         app._escExtra = stepToward(app._escExtra || 0, escWant, escWant > (app._escExtra || 0) ? 12 : 3.5, dt);   // backs off at once, comes back in more gently
         const escExtra = app._escExtra * escView;
-        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + pounce * FinalDuel.CAM.back + escView * BonusEscape.CAM.back + escExtra;
+        // Under power the car runs away from the camera for a moment; under the brakes it comes back at it.
+        const pull = Math.max(-0.7, Math.min(1.5, (app.speed - (app._camV ?? app.speed)) * 0.11));
+        app._camV = (app._camV ?? app.speed) + (app.speed - (app._camV ?? app.speed)) * followK(1.8, dt);
+        app._camPull = (app._camPull || 0) + (pull - (app._camPull || 0)) * followK(5, dt);
+        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + (app._camPull || 0) * (1 - escView) + duelLift * 3.6 + pounce * FinalDuel.CAM.back + escView * BonusEscape.CAM.back + escExtra;
         // Car: the camera's yaw trails the car's heading, so a turn shows the car rotating on
         // screen first and the world follows smoothly, instead of the whole view snapping.
         let cy = app.heading;
@@ -4760,7 +4766,7 @@
         const swingX = Math.cos(cy) * PhysicsArena.camSwingX;
         const swingZ = -Math.sin(cy) * PhysicsArena.camSwingX;
         const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up + escExtra * BonusEscape.CAM.rise;
-        const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
+        const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.5 * (1 - escView));   // closer to the road, the faster
         // Keep the camera out of buildings: walk the line from the car back to where the camera
         // wants to be, and if a building stands on it, bring the camera in front of that wall
         // (at once, so the inside of a building never shows), easing back out once clear.

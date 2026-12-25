@@ -981,3 +981,12 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 - **The end of a push.** A grind that runs at least three ticks ends with a heave: the monster is thrown down the road, the ride springs back 13.5 m/s, one heavy crash. No hit-stop.
 - **The hunt** (`TensionFX.hunt`, 0..1): behind the monster, at speed and closing. It opens the view, brings the music's low end and air forward, raises the monster's engine, and gives up to 3% speed in its wake. The monster eases off with distance gradually (58 to 112 m) instead of in two steps.
 - **Solid bodies.** Vehicles collide as boxes of their drawn size (a tram is 13 m), and nothing opens during a hit cooldown (`vehicleTouch`, `holdOut`).
+
+## Speed, damage steps and heavy traffic pass (2026-12-25)
+
+- **Damage comes on slowly.** Nearly every ram used to land at the strongest dent (2.4), however healthy the monster was. Now the depth and the limit of a dent scale with the health lost (`CrumpleEngine.give`, 0.2 to 1), the limit is 9.5% of the body length (was 12%), and the first piece of armour falls at 62% health (was 78%).
+- **`MonsterWounds`** (`05y_impact_feel.js`) remembers up to four places that were hit and shows the state there: scratches, a wisp of smoke at 18% lost, grey smoke and a hanging panel at 38%, dark smoke and a second panel at 62%, fire and a limp at 80%.
+- **Smoke** is a billboard with a cloud picture (`FXPool._smokeTex`) instead of a see-through ball, for every puff in the game; it thins out right in front of the camera.
+- **Buses and trams.** Measured head-on at 137 km/h (time to get past): bus never within 6 s, now 1.3 s; tram 2.0 to 4.5 s, now about 1.05 s. The ride is turned round the nearer corner, the bus is shoved, the tram sways. A dash now smashes cars aside with every ride (buses only with the heavy ones or MAX dash).
+- **Speed.** The view runs from 60 to 90 degrees with speed (was 63 to 87, linear), the camera drops nearer the road, falls behind under power and catches up under the brakes; edge blur starts at 62% of top speed; lamps and poles go by with a rush of air on their side.
+- **A ram** lifts the monster off its springs and tips it away from the blow for a moment (drawing only). No hit-stop.
