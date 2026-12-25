@@ -504,12 +504,7 @@
         ['globeLobbyUI', 'cityChipsBar', 'drivingHud', 'stageFinishModal', 'highlightReplayOverlay', 'bossIntroOverlay'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
         document.body.classList.remove('phase-chase', 'phase-cruise', 'phase-bonus');
         // the globe on its dark sky, as on the lobby
-        globeGroup.visible = true; cityWorldGroup.visible = false; playerRoot.visible = false;
-        skyMesh.visible = false;
-        if (sunOrbMesh) sunOrbMesh.visible = false;
-        if (sunHaloSprite) sunHaloSprite.visible = false;
-        if (weatherPointsMesh) weatherPointsMesh.visible = false;
-        scene.fog = null; scene.background = new THREE.Color(0x061428);
+        showGlobeScene();
         let el = document.getElementById('thawCine');
         if (!el) {
           el = document.createElement('div'); el.id = 'thawCine';

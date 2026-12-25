@@ -48,6 +48,14 @@ test('training cannot replace a city while START loads its map', async () => {
   assert.equal(d.run('nodes.lobbyTrainingBtn.disabled'), false);
 });
 
+test('a retry from a city flies its dive over the globe scene', async () => {
+  const d = transitionDevice(); d.app.mode = 'stageClear';
+  const load = d.run('launchDiveIntoCity()');
+  assert.equal(d.app.globeScenes || 0, 0, 'the result card stays over the city while the map loads');
+  d.app.ready(); await load;
+  assert.deepEqual([d.app.mode, d.app.globeScenes], ['diving', 1]);
+});
+
 test('failed map build returns to the lobby and another START works', async () => {
   const d = transitionDevice(); d.app.mode = 'stageClear';
   const load = d.run('launchDiveIntoCity()');

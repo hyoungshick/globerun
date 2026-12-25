@@ -459,17 +459,7 @@
         document.getElementById('stageFinishModal').classList.add('hidden');
         const mc = document.getElementById('missionCompleteEmblemWrap');
         if (mc) mc.classList.add('hidden');
-        globeGroup.visible = true;
-        cityWorldGroup.visible = false;
-        playerRoot.visible = false;
-        if (playerWaterWakeGroup) playerWaterWakeGroup.visible = false;
-        skyMesh.visible = false;
-        if (sunOrbMesh) sunOrbMesh.visible = false;
-        if (sunHaloSprite) sunHaloSprite.visible = false;
-        if (weatherPointsMesh) weatherPointsMesh.visible = false;
-        scene.fog = null;
-        scene.background = new THREE.Color(0x061428);
-        RenderFX.clearEnvironment();
+        showGlobeScene();
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         this._card(true);
         app.mode = 'flightTransit';

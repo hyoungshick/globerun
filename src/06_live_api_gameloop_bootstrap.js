@@ -2221,6 +2221,8 @@
 
       document.getElementById('globeLobbyUI').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
+      // A retry or a restart comes here from a city: the dive is flown over the globe, as from the lobby.
+      showGlobeScene();
       app.mode = 'diving';
       app.dive = null; app.diveStarted = false;
       TourStory.playNext();   // a story line still waiting (no flight and no globe since the last win)
@@ -2317,6 +2319,24 @@
       FXPool.addFloatingText('🔥 START!!', '#fde047');
     }
 
+    // The globe on its dark sky, with the city and everything in it out of sight. Every camera that works
+    // in the globe's space (the lobby, the dive, a flight) shows this scene: a dive drawn over a city
+    // that was still showing (a retry) looked up through its roads from below.
+    function showGlobeScene() {
+      globeGroup.visible = true;
+      cityWorldGroup.visible = false;
+      playerRoot.visible = false;
+      if (typeof playerWaterWakeGroup !== 'undefined' && playerWaterWakeGroup) playerWaterWakeGroup.visible = false;
+      skyMesh.visible = false;
+      if (typeof sunOrbMesh !== 'undefined' && sunOrbMesh) sunOrbMesh.visible = false;
+      if (typeof sunHaloSprite !== 'undefined' && sunHaloSprite) sunHaloSprite.visible = false;
+      if (typeof weatherPointsMesh !== 'undefined' && weatherPointsMesh) weatherPointsMesh.visible = false;
+      scene.fog = null;
+      scene.background = new THREE.Color(0x061428);
+      RenderFX.clearEnvironment();
+      const hud = document.getElementById('drivingHud'); if (hud) hud.classList.add('hidden');
+    }
+
     function returnToEarthGlobe() {
       if (typeof TourScope !== 'undefined') TourScope.newRun();
       const fromWin = app.mode === 'stageClear' && app.lastRunWon;   // leaving a won run's result card
@@ -2347,16 +2367,7 @@
       SoundStudio.updateTensionTempo(50, false);
       SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
 
-      globeGroup.visible = true;
-      cityWorldGroup.visible = false;
-      playerRoot.visible = false;
-      if (playerWaterWakeGroup) playerWaterWakeGroup.visible = false;
-      skyMesh.visible = false;
-      if (sunOrbMesh) sunOrbMesh.visible = false;
-      if (sunHaloSprite) sunHaloSprite.visible = false;
-      if (weatherPointsMesh) weatherPointsMesh.visible = false;
-      scene.fog = null;
-      scene.background = new THREE.Color(0x061428);
+      showGlobeScene();
 
       document.getElementById('optionsModal').classList.add('hidden');
       document.getElementById('bossIntroOverlay').classList.add('hidden');
@@ -3392,7 +3403,12 @@
         const arrived = !app.diveStarted && GlobeDive.update(rawDt, nowSec);
         // Once: the city's story scene (or the mount pick) takes over from here. Calling it every
         // frame restarted a story that was still playing (BUG-01).
-        if (arrived) { app.diveStarted = true; StageFlow.startCity(); }
+        if (arrived) {
+          app.diveStarted = true; StageFlow.startCity();
+          // The city is showing now, and the camera is still where the dive ended, in the globe's space:
+          // that frame is not drawn. A stage that goes straight to driving cuts to its chase camera.
+          if (app.mode !== 'diving') { app._camCut = app.mode === 'driving'; return; }
+        }
         presentFrame(rawDt);
         return;
       }
@@ -4769,6 +4785,7 @@
         const reach = app._camReach;
         const tx = app.px + (-Math.sin(cy) * dist + swingX) * reach;
         const tz = app.pz + (-Math.cos(cy) * dist + swingZ) * reach;
+        if (app._camCut) { app._camCut = false; camera.position.set(tx, ty, tz); }   // the first frame after the dive
         camera.position.x += (tx - camera.position.x) * followK(14, dt);
         camera.position.z += (tz - camera.position.z) * followK(14, dt);
         camera.position.y += (ty - camera.position.y) * followK(12, dt);

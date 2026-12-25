@@ -10163,7 +10163,7 @@
       losePlayerHearts(heartDelta, hitX, hitZ, slowSec, fromMonster) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
         if (app.superDashTimer <= 0) app.boostGauge = Math.max(0, (app.boostGauge || 0) - 10);  // a hit knocks the gauge back
-        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
+        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'hunt' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
         const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * GameMode.cur().dmg * (fromMonster ? MonsterKit.damageMult() : 1) * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15 + Parts.extraInvuln();
@@ -10578,7 +10578,7 @@
         // =====================================================================
         // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
         // =====================================================================
-        if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0 && !MonsterKit.charging(world.boss)) {
+        if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0 && !MonsterKit.charging(world.boss) && !StageFlow.monsterWaits()) {
           const b = world.boss;
           let dx = px - b.x, dz = pz - b.z;
           let dist = Math.hypot(dx, dz);
@@ -12407,7 +12407,7 @@
         const long = act1 > 3.5;
         b._stompT = Math.max(0, (b._stompT || 0) - dt);
         const rampageSpd = long ? (b._stompT > 0 ? 2.5 : 10.5) : 17.5;
-        b.t = Math.min(long ? 0.9 : 0.58, b.t + (rampageSpd * dt) / Math.max(15, e.len));
+        b.t = Math.max(b.t, Math.min(long ? 0.9 : 0.58, b.rampageMaxT === undefined ? 1 : b.rampageMaxT, b.t + (rampageSpd * dt) / Math.max(15, e.len)));
         const swerve = Math.sin(nowSec * 5.2) * 1.45; // Aggressive menacing swerve toward victims!
         b.x = e.ax + e.dx * b.t + e.nx * swerve;
         b.z = e.az + e.dz * b.t + e.nz * swerve;
@@ -19451,17 +19451,7 @@
         document.getElementById('stageFinishModal').classList.add('hidden');
         const mc = document.getElementById('missionCompleteEmblemWrap');
         if (mc) mc.classList.add('hidden');
-        globeGroup.visible = true;
-        cityWorldGroup.visible = false;
-        playerRoot.visible = false;
-        if (playerWaterWakeGroup) playerWaterWakeGroup.visible = false;
-        skyMesh.visible = false;
-        if (sunOrbMesh) sunOrbMesh.visible = false;
-        if (sunHaloSprite) sunHaloSprite.visible = false;
-        if (weatherPointsMesh) weatherPointsMesh.visible = false;
-        scene.fog = null;
-        scene.background = new THREE.Color(0x061428);
-        RenderFX.clearEnvironment();
+        showGlobeScene();
         SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
         this._card(true);
         app.mode = 'flightTransit';
@@ -19909,7 +19899,7 @@
         // Retry: no second free ride, straight to the rampage and the countdown.
         if (this.quickRetry) {
           this.quickRetry = false;
-          this.beginCruise();
+          this.beginCruise(true);
           if (app.activeCity && app.activeCity.isFinal) this.beginFinal(true);
           else this.startRampage();
           return;
@@ -19925,12 +19915,13 @@
           enterBossIntroCutscene();
           return;
         }
-        // The monster is introduced right away: mount pick, WARNING, rampage cutscene, countdown.
+        // Mount pick, a free ride with the monster already somewhere in the city, WARNING, its rampage
+        // where it stands, the countdown, then the drive to it.
         if (window.__qaSkipPick) { this.beginIntro(); return; }
         MountPick.open(() => this.beginIntro());
       },
 
-      // 10 s of free driving, then WARNING and the monster's entrance.
+      // 10 s of free driving, then WARNING and the monster's rampage where it stands.
       beginIntro() {
         this.cruiseDur = 10;
         this.beginCruise();
@@ -19968,7 +19959,7 @@
         applyTimeAndWeatherVisuals();
       },
 
-      beginCruise() {
+      beginCruise(retry) {
         this.active = true;
         this.phase = app.phase = 'cruise';
         this.t = 0; this.voiceT = {};
@@ -19978,6 +19969,9 @@
         if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
         (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
         this._showCityWorld();
+        // It is in the city from the first moment of the stage (not in a city drive; the final, the
+        // bonus stages and the training ground place their own).
+        if (this._roams()) this._placeMonster(retry ? this.RETRY_SCALE : 1);
         MountSkills.reset();
         PlayerCondition.reset();
         TensionFX.reset();
@@ -19992,7 +19986,7 @@
         if (banner) {
           const c = app.activeCity;
           banner.querySelector('[data-cruise-city]').textContent = `${c.flag} ${getCityDisplayName(c)}`;
-          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'Free ride until the monster shows up' : '몬스터가 나타날 때까지 자유 주행';
+          banner.querySelector('[data-cruise-sub]').textContent = app.lang === 'en' ? 'Free ride: a monster is somewhere in the city' : '자유 주행 · 도시 어딘가에 몬스터가 있다';
           banner.classList.remove('hidden');
         }
         SoundStudio.updateTensionTempo(60, false);
@@ -20048,8 +20042,7 @@
       beginWarning() {
         this.phase = app.phase = 'warning';
         this.t = 0;
-        this.placed = false;
-        this._placeMonsterAhead();
+        if (!this.placed) this._placeMonster(1);
         const banner = document.getElementById('cruiseBanner');
         if (banner) banner.classList.add('hidden');
         const w = document.getElementById('warningOverlay');
@@ -20082,26 +20075,94 @@
         ss.duckMusic(0.6, 2.0);
       },
 
-      // Put the monster on a street about 85 m ahead (it shows up in view while the player is
-      // still driving), with its rampage victims lined up.
-      _placeMonsterAhead() {
+      // Owner rule (2026-12): the monster is somewhere in the city, not put in front of the car, and it
+      // never jumps from one place to another. It is placed once, when the stage opens, at a spot on a
+      // main road picked at random, a drive of PLACE_NEAR to PLACE_FAR metres away, with its rampage victims
+      // lined up ahead of it. From there only its own movement takes it anywhere: the rampage run in
+      // the cut, then the chase.
+      PLACE_NEAR: 150, PLACE_FAR: 320,   // metres for the ride to drive (a straight line can cross a river or a block)
+      PLACE_CLEAR: 110,       // and never nearer than this in a straight line, at either end of its rampage run
+      RAMPAGE_RUN: 60,        // metres of road it runs down in the cut
+      RETRY_SCALE: 0.6,       // a retry opens with it nearer: the drive to it is shorter
+      WAKE: 45,               // driving this close to it during the free ride brings WARNING at once
+      HUNT_GAP: 90,           // it runs when the player is this close: the chase and its clock start here
+      HUNT_MAX: 16,           // ... or after this many seconds, wherever the player is
+      STOMP_SEC: 1.3,         // while it waits it jumps on the spot this often
+      _roams() { const c = app.activeCity; return !!(c && !c.isFinal && !c.isBonus && !c.isTutorial && !app.cityDrive); },
+      _monsterDist() { const b = this.boss; return b ? Math.hypot(b.x - app.px, b.z - app.pz) : Infinity; },
+      // How far the ride has to go to reach a spot (edge e, share t along it): over any open ground, roads
+      // and squares and grass alike, round buildings and water. The road graph alone cannot say (streets
+      // 200 m apart are often joined only far away, and the ride is not bound to roads), so the ground is
+      // flooded once from the ride on a DRIVE_GRID-metre grid out to `reach` metres. Infinity where the
+      // ride cannot get to within that.
+      DRIVE_GRID: 12,
+      _driveTo(reach) {
+        const G = this.DRIVE_GRID, n = Math.ceil(reach / G), W = 2 * n + 1, ox = app.px - n * G, oz = app.pz - n * G;
+        const open = new Int8Array(W * W), dist = new Float64Array(W * W).fill(Infinity);
+        const free = (q) => {
+          if (!open[q]) { const x = ox + (q % W) * G, z = oz + ((q / W) | 0) * G; open[q] = (PhysicsArena.wallAt(x, z, 2.2, 0) || isWaterAt(x, z)) ? -1 : 1; }
+          return open[q] > 0;
+        };
+        const h = [[0, n * W + n]]; dist[n * W + n] = 0; open[n * W + n] = 1;
+        const push = (x) => { h.push(x); let i = h.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } };
+        const pop = () => { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; };
+        while (h.length) {
+          const [d, q] = pop(); if (d > dist[q]) continue;
+          const i = q % W, j = (q / W) | 0;
+          for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+            if (!di && !dj) continue;
+            const a = i + di, c = j + dj; if (a < 0 || c < 0 || a >= W || c >= W) continue;
+            const o = c * W + a, nd = d + (di && dj ? G * Math.SQRT2 : G);
+            if (nd < dist[o] && nd <= reach && free(o)) { dist[o] = nd; push([nd, o]); }
+          }
+        }
+        return (e, t) => {
+          // a spot at the foot of a wall can fall in a closed cell: the nearest open ground beside it counts
+          const i = Math.round((e.ax + e.dx * t - ox) / G), j = Math.round((e.az + e.dz * t - oz) / G);
+          let best = Infinity;
+          for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+            const a = i + di, c = j + dj; if (a < 0 || c < 0 || a >= W || c >= W) continue;
+            best = Math.min(best, dist[c * W + a] + (di || dj ? G : 0));
+          }
+          return best;
+        };
+      },
+      // The spot it stands on: {k: road, t: share along it}. Its run in the cut goes RAMPAGE_RUN metres
+      // on (never past 0.9 of the road), so both ends of the run are kept clear of the car. A small or
+      // broken road graph still gets the best spot it has.
+      _monsterSpot(scale) {
+        const near = this.PLACE_NEAR * scale, far = this.PLACE_FAR * scale, clear = this.PLACE_CLEAR * scale;
+        if (!BossNav.comp) BossNav.build();
+        const line = (e, t) => Math.hypot(e.ax + e.dx * t - app.px, e.az + e.dz * t - app.pz), drive = this._driveTo(far + 2 * this.DRIVE_GRID);
+        const end = (e, t) => Math.max(t, Math.min(0.9, t + this.RAMPAGE_RUN / e.len));
+        const spots = (ok) => {
+          const c = [];
+          world.edges.forEach((e, k) => {
+            if (e.isBridge || !(e.len >= 40)) return;
+            // a short road has the one starting spot; a long one has a spot every 30 m with room for the run
+            const last = 0.9 - 50 / e.len;
+            if (last < 0.22) { if (ok(e, 0.22)) c.push({ k, t: 0.22 }); return; }
+            for (let t = 0.08; t <= last; t += 30 / e.len) if (ok(e, t)) c.push({ k, t });
+          });
+          return c;
+        };
+        let c = spots((e, t) => { if (!BossNav.inMain(e) || line(e, t) < clear || line(e, end(e, t)) < clear) return false; const d = drive(e, t); return d >= near && d <= far; });
+        if (!c.length) c = spots((e, t) => line(e, t) >= clear && line(e, t) <= far * 1.5);
+        if (c.length) return c[(Math.random() * c.length) | 0];
+        let best = null, bs = Infinity;
+        world.edges.forEach((e, k) => { const s = Math.abs(line(e, 0.22) - near) + (e.isBridge || !(e.len >= 40) ? 1e6 : 0); if (s < bs) { bs = s; best = { k, t: 0.22 }; } });
+        return best;
+      },
+      _placeMonster(scale) {
         const b = this.boss;
         if (!b) return;
-        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
-        let best = null, bestScore = Infinity;
-        world.edges.forEach((e, i) => {
-          if (e.isBridge || e.len < 40) return;
-          const mx = e.ax + e.dx * 0.3, mz = e.az + e.dz * 0.3;
-          const vx = mx - app.px, vz = mz - app.pz;
-          const d = Math.hypot(vx, vz);
-          const ahead = (vx * fx + vz * fz) / Math.max(1, d);
-          const score = Math.abs(d - 85) + (ahead < 0.2 ? 400 : 0) - ahead * 30;
-          if (score < bestScore) { bestScore = score; best = i; }
-        });
-        if (best != null) {
-          const e = world.edges[best];
-          b.edgeIdx = best; b.t = 0.22; b.dir = 1;
-          b.x = e.ax + e.dx * 0.22; b.z = e.az + e.dz * 0.22;
+        const at = this._monsterSpot(scale || 1);
+        if (at) {
+          const e = world.edges[at.k];
+          b.edgeIdx = at.k; b.t = at.t; b.dir = 1;
+          b.laneOffset = b.targetLaneOffset = b.latV = 0;
+          b.knockDispX = b.knockDispZ = b.knockVx = b.knockVz = b.corrX = b.corrZ = 0;
+          b.x = e.ax + e.dx * at.t; b.z = e.az + e.dz * at.t; b.y = 0.04;
           b.yaw = Math.atan2(e.dx, e.dz);
           if (b.mesh) { b.mesh.position.set(b.x, 0.04, b.z); b.mesh.rotation.y = b.yaw; }
           const prevBoss = world.boss; world.boss = b;
@@ -20112,68 +20173,52 @@
         this.placed = true;
       },
 
-      // The chase starts with the monster down the road, not behind the car. The player keeps driving
-      // through WARNING, so by the end of the rampage cut the car had usually passed the monster,
-      // and the rolling countdown carried it further away. The cut hides the move.
-      START_GAP: 45,          // metres left between the two at GO
-      _monsterDownTheRoad() {
-        const b = this.boss, c = app.activeCity;
-        if (!b || !b.mesh || world.boss !== b || !c || c.isFinal || c.isBonus || c.isTutorial) return;
-        const roll = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38 * 0.72 * 3;   // the rolling 3-2-1
-        const at = this._roadAhead(roll + this.START_GAP);
-        if (!at) return;
-        const e = world.edges[at.k];
-        b.edgeIdx = at.k; b.t = at.t; b.dir = at.dir;
-        b.laneOffset = b.targetLaneOffset = b.latV = 0;
-        b.knockDispX = b.knockDispZ = b.knockVx = b.knockVz = b.corrX = b.corrZ = 0;
-        b.x = e.ax + e.dx * at.t; b.z = e.az + e.dz * at.t; b.y = e.isBridge ? 0.26 : 0.04;
-        b.yaw = Math.atan2(e.dx * at.dir, e.dz * at.dir);
-        b.mesh.position.set(b.x, b.y, b.z); b.mesh.rotation.y = b.yaw;
-        BossNav.goalT = 0;   // plan the escape from here
+      // The rampage run goes down the monster's road. With the player's ride standing on that road ahead
+      // of it, the run stops in front of the ride instead of going through it.
+      _rampageRoom() {
+        const b = this.boss, e = b && world.edges[b.edgeIdx];
+        if (!e) return;
+        b.rampageMaxT = Math.max(b.t, Math.min(0.9, b.t + this.RAMPAGE_RUN / e.len));
+        const along = ((app.px - e.ax) * e.dx + (app.pz - e.az) * e.dz) / e.len, side = Math.abs((app.px - e.ax) * e.nx + (app.pz - e.az) * e.nz);
+        if (side < (e.halfW || 6) + 6 && along > b.t * e.len) b.rampageMaxT = Math.max(b.t, Math.min(b.rampageMaxT, (along - 14) / e.len));
       },
-      // The spot `dist` metres on for a driver who follows the road the car is on, taking the
-      // straightest way at each junction. Falls back to the best road spot in front of the car when
-      // that road ends or bends away too soon.
-      _roadAhead(dist) {
-        const near = BossNav.nearestMain(app.px, app.pz);
-        if (!near) return null;
-        const hx = Math.sin(app.heading), hz = Math.cos(app.heading);
-        const inFront = (x, z) => { const vx = x - app.px, vz = z - app.pz, d = Math.hypot(vx, vz); return { d, c: (vx * hx + vz * hz) / Math.max(1, d) }; };
-        let k = near.k, t = near.t, left = dist, e = world.edges[k];
-        let dir = e.dx * hx + e.dz * hz >= 0 ? 1 : -1;
-        const seen = new Set([k]);
-        for (let step = 0; step < 40; step++) {
-          const room = (dir > 0 ? 1 - t : t) * e.len;
-          if (left <= room - 2) { t += dir * left / e.len; left = 0; break; }
-          left -= room;
-          const n = dir > 0 ? e.b : e.a, ux = e.dx / e.len * dir, uz = e.dz / e.len * dir;
-          let best = -1, bc = 0.2;   // a turn sharper than about 80 degrees is not "ahead"
-          world.nodes[n].adj.forEach((i) => {
-            const o = world.edges[i];
-            if (seen.has(i) || !BossNav.inMain(o)) return;
-            const s = o.a === n ? 1 : -1, c = (o.dx * ux + o.dz * uz) / o.len * s;
-            if (c > bc) { bc = c; best = i; }
-          });
-          if (best < 0) break;
-          k = best; e = world.edges[k]; seen.add(k); dir = e.a === n ? 1 : -1; t = dir > 0 ? 0 : 1;
-          left = Math.max(left, 2);
+
+      // The monster before the chase. It breathes and looks about where it stands (free ride, WARNING,
+      // countdown); while it waits for the player (hunt) it rampages on the spot: it jumps, and the ground
+      // shakes where it lands, heard from as far as a hit of that weight carries. It does not travel.
+      _monsterIdle(rawDt, rampage) {
+        const b = this.boss;
+        if (!b || !b.mesh || !b.mesh.visible) return;
+        const now = performance.now() * 0.001;
+        if (rampage) {
+          const u = (this.t % this.STOMP_SEC) / 0.42, air = u < 1;
+          if (this._air && !air) Impact.hit({ x: b.x, y: 0.3, z: b.z, vn: 7, m1: MonsterKit.mass(b.spec), a: 'metal', b: 'stone' });
+          this._air = air;
+          b.yaw = this._huntYaw + Math.sin(this.t * 1.9) * 0.5;
+          b.mesh.position.set(b.x, (b.y || 0.04) + (air ? Math.sin(u * Math.PI) * 0.9 : 0), b.z);
+          b.mesh.rotation.y = b.yaw;
+          (b.mesh.userData.wheels || []).forEach((w) => { w.rotation.x += rawDt * 16; });
+          if (b.life) b.life.anger = 1;
         }
-        if (left === 0) {
-          const f = inFront(e.ax + e.dx * t, e.az + e.dz * t);
-          if (f.c > 0.35 && f.d > dist * 0.6) return { k, t, dir };
-        }
-        let best = null, bs = Infinity;
-        world.edges.forEach((o, i) => {
-          if (!BossNav.inMain(o)) return;
-          for (let q = 0.1; q < 0.95; q += 0.2) {
-            const f = inFront(o.ax + o.dx * q, o.az + o.dz * q);
-            if (f.d < dist * 0.5) continue;
-            const s = Math.abs(f.d - dist) + (1 - f.c) * 120;
-            if (s < bs) { bs = s; best = { k: i, t: q, dir: o.dx * hx + o.dz * hz >= 0 ? 1 : -1 }; }
-          }
-        });
-        return best;
+        if (typeof BossLife !== 'undefined') BossLife.animate(b, rawDt, now);
       },
+      // It is a body before the chase too: drive into it and you bounce off. True on contact.
+      _bumpMonster() {
+        const b = this.boss;
+        if (!b || !b.mesh || !b.mesh.visible || app.mode !== 'driving') return false;
+        const pR = MOUNTS[app.mountId].radius || 1.25;
+        const r = (typeof BossLife !== 'undefined' ? BossLife.contactR(b, app.px, app.pz) : b.hitR) + pR;
+        const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz);
+        if (!(d < r && d > 0.01)) return false;
+        const ux = dx / d, uz = dz / d;
+        app.px = b.x + ux * (r + 0.4); app.pz = b.z + uz * (r + 0.4);
+        PhysicsArena.impVx += ux * 14; PhysicsArena.impVz += uz * 14;
+        app.speed *= 0.3; PhysicsArena.vx = Math.sin(app.heading) * app.speed; PhysicsArena.vz = Math.cos(app.heading) * app.speed;
+        PhysicsArena.addImpactFeedback(b.x + ux * (r - pR), 1.3, b.z + uz * (r - pR), 1.0, '#fde047', 'vehicle', ux, 0.9);
+        if (BossLife.onHit) BossLife.onHit(b, -ux, -uz, 20);
+        return true;
+      },
+      _woke() { FXPool.addFloatingText(app.lang === 'en' ? '💢 You woke it up!' : '💢 몬스터를 건드렸다!', '#fca5a5'); },
 
       startRampage() {
         SfxBank.cancel(this);
@@ -20182,8 +20227,9 @@
         const cb = document.getElementById('cruiseBanner');
         if (cb) cb.classList.add('hidden');
         document.body.classList.remove('phase-cruise');
-        if (!this.placed) this._placeMonsterAhead();
+        if (!this.placed) this._placeMonster(1);
         world.boss = this.boss;
+        this._rampageRoom();
         // Keep the player's momentum: after the cutscene the chase resumes at this speed.
         this.savedSpeed = app.speed;
         app.speed = 0; PhysicsArena.vx = 0; PhysicsArena.vz = 0; PhysicsArena.vLat = 0;
@@ -20198,22 +20244,19 @@
         this.phase = app.phase = 'countdown';
         this.t = 0; this.countStep = -1;
         app.timeLeft = app.stageMaxSec;
-        this._monsterDownTheRoad();
         // The first chase: the countdown waits on the mission card until the player is ready.
         this.briefHold = false;
         if (typeof ChaseBrief !== 'undefined' && ChaseBrief.due()) {
           this.briefHold = true;
-          ChaseBrief.show(() => { this.briefHold = false; this.t = 0; this._monsterDownTheRoad(); this.showCountdown(); });   // the car rolled on under the card
+          ChaseBrief.show(() => { this.briefHold = false; this.t = 0; this.showCountdown(); });
         } else this.showCountdown();
         HQVoice.prefetch(['go']);
       },
 
+      // GO. With the monster close by the chase starts here. Otherwise the player drives to it first
+      // (hunt): the clock and the monster wait until the player is HUNT_GAP away, so the time the drive
+      // takes, which depends on where it happened to be placed, is not time played.
       startChase() {
-        this.phase = app.phase = 'chase';
-        this.active = false;
-        RunClock.start();
-        app.lastUrgentSec = -1;
-        PaceBook.start();
         this.finishCountdown();
         // Rolling start: on the gas and at the countdown speed cap at GO = launch boost.
         const up = app.keys.up || app.touch.up || app.autoGas;
@@ -20223,8 +20266,42 @@
           app.speed = Math.max(app.speed, 18);
           FXPool.addFloatingText(app.lang === 'en' ? '🚀 PERFECT START!' : '🚀 퍼펙트 스타트!', '#fde047');
         }
-        TourScope.later(() => { if (app.mode === 'driving' && app.phase === 'chase') SoundStudio.playMaleCommentary('launch', true); }, 1300, 'run');
+        TourScope.later(() => { if (app.mode === 'driving' && (app.phase === 'chase' || app.phase === 'hunt')) SoundStudio.playMaleCommentary('launch', true); }, 1300, 'run');
+        const b = this.boss;
+        if (this.active && this._roams() && b && b.mesh && world.boss === b && this._monsterDist() > this.HUNT_GAP) {
+          this.phase = app.phase = 'hunt';
+          this.t = 0; this._air = false; this._huntYaw = b.yaw;
+          return;
+        }
+        this.engage();
+      },
+
+      // The chase itself: the clock starts, and the monster is on its own from here.
+      engage() {
+        const hunted = this.phase === 'hunt', b = this.boss;
+        this.phase = app.phase = 'chase';
+        this.active = false;
+        RunClock.start();
+        app.lastUrgentSec = -1;
+        PaceBook.start();
         ChaseCallouts.reset();
+        if (this._roams() && b && b.mesh && world.boss === b) {
+          // It runs from where it stands, away from the player, turning with its own weight.
+          const e = world.edges[b.edgeIdx];
+          if (e) {
+            b.dir = (e.dx * (b.x - app.px) + e.dz * (b.z - app.pz)) >= 0 ? 1 : -1;
+            // it starts from the very spot the rampage left it on, off the middle of the road or not
+            const lim = (e.halfW || 6) * 0.84;
+            b.laneOffset = Math.max(-lim, Math.min(lim, (b.x - e.ax - e.dx * b.t) * e.nx + (b.z - e.az - e.dz * b.t) * e.nz));
+            b.targetLaneOffset = b.laneOffset; b.latV = 0;
+          }
+          b._physYaw = b.yaw; b._yawV = 0; b.curSpd = 0;
+          BossNav.goalT = 0;   // plan the escape from here
+          if (hunted) {
+            SoundStudio.playBossNitroSurge();
+            FXPool.addFloatingText(app.lang === 'en' ? '💨 It runs!' : '💨 몬스터가 달아난다!', '#fca5a5');
+          }
+        }
       },
 
       // The chase and all bonus stages use the same countdown overlay and
@@ -20272,6 +20349,11 @@
           if (this.t > 1.0 && !this.voiceT.arrive) { this.voiceT.arrive = 1; HQVoice.say('arrive_' + app.activeCity.id, { prio: 1, cd: 0, maxDelay: 2500 }); }
           if (app.cityDrive) { if (this.t > 2.5) this._driveSpots(); return; }
           const coach = CoachTutorial.holdsCruise();
+          // The monster is already out there. Touch it and the fight starts at once; come close and the
+          // alarm goes off early. The lesson holds both: it only bounces the car back.
+          this._monsterIdle(rawDt, false);
+          if (this._bumpMonster()) { if (!coach) { this._woke(); this.startRampage(); return; } }
+          else if (!coach && this.placed && this._monsterDist() < this.WAKE) { this.beginWarning(); return; }
           if (this.t > 7.0 && !this.voiceT.cruise && !coach) { this.voiceT.cruise = 1; HQVoice.say('cruise', { prio: 0, cd: 0 }); }
           const bar = document.getElementById('cruiseProgress');
           const done = coach ? CoachTutorial.progress() : this.t / this.cruiseDur;
@@ -20281,32 +20363,17 @@
           else if (this.t >= this.cruiseDur) this.beginWarning();
         } else if (this.phase === 'warning') {
           this.t += rawDt;
-          // The player keeps driving; the monster idles ahead until the cutscene cuts in.
-          if (this.boss && this.boss.mesh && typeof BossLife !== 'undefined') BossLife.animate(this.boss, rawDt, performance.now() * 0.001);
-          // It is already a body: drive into it and you bounce off, and that starts the fight at once.
-          const b = this.boss;
-          if (b && b.mesh && b.mesh.visible && app.mode === 'driving') {
-            const pR = MOUNTS[app.mountId].radius || 1.25;
-            const r = (typeof BossLife !== 'undefined' ? BossLife.contactR(b, app.px, app.pz) : b.hitR) + pR;
-            const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz);
-            if (d < r && d > 0.01) {
-              const ux = dx / d, uz = dz / d;
-              app.px = b.x + ux * (r + 0.4); app.pz = b.z + uz * (r + 0.4);
-              PhysicsArena.impVx += ux * 14; PhysicsArena.impVz += uz * 14;
-              app.speed *= 0.3; PhysicsArena.vx = Math.sin(app.heading) * app.speed; PhysicsArena.vz = Math.cos(app.heading) * app.speed;
-              PhysicsArena.addImpactFeedback(b.x + ux * (r - pR), 1.3, b.z + uz * (r - pR), 1.0, '#fde047', 'vehicle', ux, 0.9);
-              if (BossLife.onHit) BossLife.onHit(b, -ux, -uz, 20);
-              FXPool.addFloatingText(app.lang === 'en' ? '💢 You woke it up!' : '💢 몬스터를 건드렸다!', '#fca5a5');
-              this.startRampage();
-              return;
-            }
-          }
+          // The player keeps driving; the monster stays where it is until the cutscene cuts in.
+          this._monsterIdle(rawDt, false);
+          if (this._bumpMonster()) { this._woke(); this.startRampage(); return; }
           if (this.t >= 2.2) this.startRampage();
         } else if (this.phase === 'countdown') {
           if (app.mode !== 'driving') return;
           // Rolling start: keep moving, but hold back until GO.
           const cap = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;
           if (app.speed > cap) app.speed += (cap - app.speed) * followK(3, rawDt);
+          this._monsterIdle(rawDt, false);
+          this._bumpMonster();          // it waits for GO: the car cannot push through it
           if (this.briefHold) return;   // the mission card is up
           this.t += rawDt;
           const step = Math.floor(this.t / 0.72);
@@ -20315,12 +20382,20 @@
             if (step <= 3) this.countBeat(step);
             if (step === 3) this.startChase();
           }
+        } else if (this.phase === 'hunt') {
+          if (app.mode !== 'driving') return;
+          this.t += rawDt;
+          this._monsterIdle(rawDt, true);
+          // It has seen the player (or waited long enough): it lands, and runs.
+          if (!this._air && (this._monsterDist() < this.HUNT_GAP || this.t >= this.HUNT_MAX)) this.engage();
         }
       },
 
       // True while the timer and the monster are on hold.
-      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'intro' || app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'bonusintro' || app.phase === 'pick'; },
-      holdsBoss() { return app.phase === 'countdown' || app.phase === 'training'; },
+      holdsClock() { return app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'countdown' || app.phase === 'hunt' || app.phase === 'intro' || app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'bonusintro' || app.phase === 'pick'; },
+      holdsBoss() { return app.phase === 'countdown' || app.phase === 'hunt' || app.phase === 'training'; },
+      // True while the monster stands waiting for the chase: it cannot be rammed yet.
+      monsterWaits() { return app.phase === 'countdown' || app.phase === 'hunt'; },
       holdsThrottle() { return false; },
 
       abort() {
@@ -20350,6 +20425,7 @@
         }
         if (app.mode === 'bossIntro') finishBossIntroAndStartChase();
         if (this.phase === 'countdown') this.startChase();
+        if (this.phase === 'hunt') this.engage();
         app.phase = 'chase';
       }
     };
@@ -32093,12 +32169,7 @@
         ['globeLobbyUI', 'cityChipsBar', 'drivingHud', 'stageFinishModal', 'highlightReplayOverlay', 'bossIntroOverlay'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
         document.body.classList.remove('phase-chase', 'phase-cruise', 'phase-bonus');
         // the globe on its dark sky, as on the lobby
-        globeGroup.visible = true; cityWorldGroup.visible = false; playerRoot.visible = false;
-        skyMesh.visible = false;
-        if (sunOrbMesh) sunOrbMesh.visible = false;
-        if (sunHaloSprite) sunHaloSprite.visible = false;
-        if (weatherPointsMesh) weatherPointsMesh.visible = false;
-        scene.fog = null; scene.background = new THREE.Color(0x061428);
+        showGlobeScene();
         let el = document.getElementById('thawCine');
         if (!el) {
           el = document.createElement('div'); el.id = 'thawCine';
@@ -35496,6 +35567,8 @@
 
       document.getElementById('globeLobbyUI').classList.add('hidden');
       document.getElementById('stageFinishModal').classList.add('hidden');
+      // A retry or a restart comes here from a city: the dive is flown over the globe, as from the lobby.
+      showGlobeScene();
       app.mode = 'diving';
       app.dive = null; app.diveStarted = false;
       TourStory.playNext();   // a story line still waiting (no flight and no globe since the last win)
@@ -35592,6 +35665,24 @@
       FXPool.addFloatingText('🔥 START!!', '#fde047');
     }
 
+    // The globe on its dark sky, with the city and everything in it out of sight. Every camera that works
+    // in the globe's space (the lobby, the dive, a flight) shows this scene: a dive drawn over a city
+    // that was still showing (a retry) looked up through its roads from below.
+    function showGlobeScene() {
+      globeGroup.visible = true;
+      cityWorldGroup.visible = false;
+      playerRoot.visible = false;
+      if (typeof playerWaterWakeGroup !== 'undefined' && playerWaterWakeGroup) playerWaterWakeGroup.visible = false;
+      skyMesh.visible = false;
+      if (typeof sunOrbMesh !== 'undefined' && sunOrbMesh) sunOrbMesh.visible = false;
+      if (typeof sunHaloSprite !== 'undefined' && sunHaloSprite) sunHaloSprite.visible = false;
+      if (typeof weatherPointsMesh !== 'undefined' && weatherPointsMesh) weatherPointsMesh.visible = false;
+      scene.fog = null;
+      scene.background = new THREE.Color(0x061428);
+      RenderFX.clearEnvironment();
+      const hud = document.getElementById('drivingHud'); if (hud) hud.classList.add('hidden');
+    }
+
     function returnToEarthGlobe() {
       if (typeof TourScope !== 'undefined') TourScope.newRun();
       const fromWin = app.mode === 'stageClear' && app.lastRunWon;   // leaving a won run's result card
@@ -35622,16 +35713,7 @@
       SoundStudio.updateTensionTempo(50, false);
       SoundStudio.updateFrame(app.mountId, 0, false, 0, false, false, 0);
 
-      globeGroup.visible = true;
-      cityWorldGroup.visible = false;
-      playerRoot.visible = false;
-      if (playerWaterWakeGroup) playerWaterWakeGroup.visible = false;
-      skyMesh.visible = false;
-      if (sunOrbMesh) sunOrbMesh.visible = false;
-      if (sunHaloSprite) sunHaloSprite.visible = false;
-      if (weatherPointsMesh) weatherPointsMesh.visible = false;
-      scene.fog = null;
-      scene.background = new THREE.Color(0x061428);
+      showGlobeScene();
 
       document.getElementById('optionsModal').classList.add('hidden');
       document.getElementById('bossIntroOverlay').classList.add('hidden');
@@ -36667,7 +36749,12 @@
         const arrived = !app.diveStarted && GlobeDive.update(rawDt, nowSec);
         // Once: the city's story scene (or the mount pick) takes over from here. Calling it every
         // frame restarted a story that was still playing (BUG-01).
-        if (arrived) { app.diveStarted = true; StageFlow.startCity(); }
+        if (arrived) {
+          app.diveStarted = true; StageFlow.startCity();
+          // The city is showing now, and the camera is still where the dive ended, in the globe's space:
+          // that frame is not drawn. A stage that goes straight to driving cuts to its chase camera.
+          if (app.mode !== 'diving') { app._camCut = app.mode === 'driving'; return; }
+        }
         presentFrame(rawDt);
         return;
       }
@@ -38044,6 +38131,7 @@
         const reach = app._camReach;
         const tx = app.px + (-Math.sin(cy) * dist + swingX) * reach;
         const tz = app.pz + (-Math.cos(cy) * dist + swingZ) * reach;
+        if (app._camCut) { app._camCut = false; camera.position.set(tx, ty, tz); }   // the first frame after the dive
         camera.position.x += (tx - camera.position.x) * followK(14, dt);
         camera.position.z += (tz - camera.position.z) * followK(14, dt);
         camera.position.y += (ty - camera.position.y) * followK(12, dt);

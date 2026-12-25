@@ -30,6 +30,7 @@ function device(store, local = new Map()) {
     RenderFX: {liveScene: () => ({})}, PhysicsArena: {vx: 0, vz: 0}, MountSkills: {}, lastFrameMs: 0,
     openOptionsModal() { context.app.paused = true; },
     returnToEarthGlobe() { context.app.mode = 'globe'; context.app.leftRun = (context.app.leftRun || 0) + 1; },
+    showGlobeScene() { context.app.globeScenes = (context.app.globeScenes || 0) + 1; },
     countClearedWorldRegions: () => Object.keys(context.app.clearedRegions).length
   });
   context.Trophies.snapshot = () => ({...context.Trophies.got});

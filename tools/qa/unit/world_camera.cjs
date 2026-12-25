@@ -85,6 +85,35 @@ test('the chase camera stops in front of a building between it and the car', () 
   assert.match(chase, /if \(CameraClear\.inside\(camera\.position\.x, camera\.position\.y, camera\.position\.z\)\) camera\.position\.set\(tx, ty, tz\)/);
 });
 
+// The dive's camera works in the globe's space. Flown over a city that was still showing (a retry, a
+// restart from the pause menu) it sank below that city's ground and looked up through the roads.
+test('every camera in the globe\'s space shows the globe scene, and the dive hands over without a frame from the wrong camera', () => {
+  const d = setup();
+  d.run(`scene=new THREE.Scene(); scene.fog={}; RenderFX.clearEnvironment=()=>{app.envCleared=1};
+    globeGroup=new THREE.Group(); cityWorldGroup=new THREE.Group(); playerRoot=new THREE.Group(); skyMesh=new THREE.Group();
+    for (const o of [cityWorldGroup,playerRoot,skyMesh]) o.visible=true; globeGroup.visible=false;
+    document.getElementById('drivingHud').classList.remove('hidden'); showGlobeScene()`);
+  assert.deepEqual([d.run('globeGroup.visible'), d.run('cityWorldGroup.visible'), d.run('playerRoot.visible'), d.run('skyMesh.visible'), d.run('scene.fog'), d.app.envCleared], [true, false, false, false, null, 1]);
+  assert.ok(d.get('drivingHud').classList.contains('hidden'));
+  const boot = fs.readFileSync(path.resolve(QA, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const dive = boot.slice(boot.indexOf('    async function loadAndDiveIntoCity() {'), boot.indexOf("TourStory.playNext();   // a story line still waiting"));
+  assert.match(dive, /showGlobeScene\(\);\s+app\.mode = 'diving';/, 'the dive starts on the globe scene, wherever it was started from');
+  for (const src of ['05f_live_atmosphere_and_transit', '05zc_campaign', '06_live_api_gameloop_bootstrap']) {
+    const code = fs.readFileSync(path.resolve(QA, `../../src/${src}.js`), 'utf8').replace(/function showGlobeScene\(\) \{[\s\S]*?\n    \}/, '');
+    assert.doesNotMatch(code, /globeGroup\.visible = true/, src + ' switches to the globe through showGlobeScene');
+  }
+  // the frame on which the dive arrives
+  const frame = mode => d.run(`(()=>{ app.mode='diving'; app.diveStarted=false; app._camCut=false; let shown=0;
+    const GlobeDive={update:()=>true}, StageFlow={startCity(){app.mode='${mode}'}}, presentFrame=()=>{shown++}, rawDt=.016, nowSec=1;
+    (()=>{ ${section("      if (app.mode === 'diving') {", '      if (world.waterShaderMats.length > 0) {')} })();
+    return [shown, app._camCut, app.diveStarted]; })()`);
+  assert.deepEqual([...frame('bossIntro')], [0, false, true], 'the city is not drawn from where the dive ended');
+  assert.deepEqual([...frame('driving')], [0, true, true], 'straight to driving: the chase camera cuts, it does not rise through the ground');
+  assert.deepEqual([...frame('diving')], [1, false, true], 'a story over the globe is still drawn');
+  const chase = boot.slice(boot.indexOf('const clear = CameraClear.reach('), boot.indexOf('// Look at a point well down the road'));
+  assert.match(chase, /if \(app\._camCut\) \{ app\._camCut = false; camera\.position\.set\(tx, ty, tz\); \}\s+\/\/[^\n]*\n\s+camera\.position\.x \+=/);
+});
+
 // AGENTS rule 11: clearance must take precedence over the preferred framing distance.
 for (const [name, wall, distance, limit] of [
   ['wall close behind car', [3.15, 3.7], 10, 0.07],
