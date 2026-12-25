@@ -203,9 +203,7 @@
       start(stage) {
         this.active = stage; this.phase = 'intro'; this.t = 0; this.countStep = -1; this.hits = 0;
         StageFlow.active = false;
-        this.boss = world.boss; world.boss = null;
-        if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
-        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        this.boss = StageFlow.holdBoss();
         StageFlow._showCityWorld();
         MountSkills.reset(); PlayerCondition.reset(); TensionFX.reset(); ItemRoulette.reset(); WaterAlert.reset();
         app.mode = 'driving'; app.paused = false;

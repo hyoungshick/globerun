@@ -1271,8 +1271,8 @@
       const cornerBrakeMult = (b.t > 0.86 || b.t < 0.14) ? 0.76 : 1.0;
       let targetBossSpd = bossRefMps * patRatio * cornerBrakeMult * bossTrafficSlow * adaptiveMult;
 
-      if (distToPlayer > 105) targetBossSpd *= 0.48;
-      else if (distToPlayer > 70) targetBossSpd *= 0.68;
+      // Far ahead it eases off so you can find it again: gradually, never a sudden brake at some distance.
+      if (distToPlayer > 58) targetBossSpd *= 1 - 0.52 * THREE.MathUtils.smoothstep(distToPlayer, 58, 112);
       else if (playerBehindDot < -0.30 && distToPlayer > 14) {
         targetBossSpd *= 1.18;
       }
@@ -2610,6 +2610,7 @@
       world.nodes = []; world.edges = []; world.spatialGrid = {}; world._roofProps = 0; world._kitFacadeMats = null; world._kitProps = 0;
       world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = []; world.bay = null;
       world.watercraft = []; world.animatedAttractions = []; world.boss = null; world.rampageVictims = [];
+      if (typeof StageFlow !== 'undefined') StageFlow.boss = null;   // the last city's monster is not held over into this one
       world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
       if (typeof StreetProps !== 'undefined') StreetProps.clear();
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];

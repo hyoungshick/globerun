@@ -4230,7 +4230,7 @@
       } else if (isGravelRoad && !isSuperDash) {
         maxKmh *= (mount.gravelMult || 0.90);
       }
-      if (!isSuperDash) maxKmh *= PlayerCondition.speedMult();
+      if (!isSuperDash) maxKmh *= PlayerCondition.speedMult() * TensionFX.draftMult();
 
       if (app._penaltyShown !== penaltyText) {
         app._penaltyShown = penaltyText;

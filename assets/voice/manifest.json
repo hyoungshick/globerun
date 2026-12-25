@@ -1029,5 +1029,40 @@
    "ko": "얼음 지뢰를 떨어뜨려요! 깜빡이는 건 피해서 달려요!",
    "dur": 2.76
   }
+ ],
+ "story_ed2": [
+  {
+   "en": "Freed from the Core, the monsters became the guardians of their cities again.",
+   "ko": "코어에서 풀려난 몬스터들은 다시 자기 도시를 지키는 수호자가 되었다.",
+   "dur": 4.75
+  }
+ ],
+ "duel_charge": [
+  {
+   "en": "It's crouching to charge! Get out of its way!",
+   "ko": "웅크렸어요, 돌진해요! 옆으로 비켜요!",
+   "dur": 1.87
+  }
+ ],
+ "duel_rain": [
+  {
+   "en": "Icicles falling! Watch for their shadows!",
+   "ko": "고드름이 떨어져요! 그림자를 피해요!",
+   "dur": 1.8
+  }
+ ],
+ "duel_turn": [
+  {
+   "en": "It's spinning its wheels! Get out of its way!",
+   "ko": "바퀴를 헛돌려요! 옆으로 비켜요!",
+   "dur": 1.9
+  }
+ ],
+ "duel_last": [
+  {
+   "en": "Now, racer! Every shard you gathered is with you. Ram it!",
+   "ko": "지금이에요, 레이서! 모은 조각이 전부 함께해요. 들이받아요!",
+   "dur": 5.18
+  }
  ]
 }

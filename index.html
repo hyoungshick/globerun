@@ -2813,7 +2813,7 @@
           this.musicBus = this.ctx.createGain();
           // The tracks are mastered at -16 LUFS and their players sit at 0.20: this brings the music up
           // beside the engine and under the voices.
-          this.musicBus.gain.value = 1.9;
+          this.musicBus.gain.value = 2.4;
           this.musicDuck = this.ctx.createGain();
           this.musicDuck.gain.value = 1.0;
           this.musicTone = this.ctx.createBiquadFilter();   // see _toneFrame
@@ -2997,13 +2997,15 @@
         return app.timeLeft <= this.CLIMAX.sec || !!(b && !b.defeated && !b.practice && b.maxHp > 0 && b.hp / b.maxHp <= this.CLIMAX.hp);
       },
       _climaxFrame() {
-        const on = this._climaxNow();
-        if (!this.musicLow || on === !!this._climax) return;
-        this._climax = on;
-        const t = this.ctx.currentTime;
-        this.musicLow.gain.setTargetAtTime(on ? this.CLIMAX.low : 0, t, on ? 0.7 : 0.25);
-        this.musicAir.gain.setTargetAtTime(on ? this.CLIMAX.air : 0, t, on ? 0.7 : 0.25);
-        if (on) SfxBank.play('life_riser', { gain: 0.34, rateVar: 0 });
+        // Before the climax it already leans in as you close on the monster, in steps of a quarter.
+        const on = this._climaxNow(), hunt = on ? 1 : Math.round((typeof TensionFX !== 'undefined' ? TensionFX.hunt || 0 : 0) * 4) / 4 * 0.65;
+        if (!this.musicLow || (on === !!this._climax && hunt === (this._lean || 0))) return;
+        const began = on && !this._climax;
+        this._climax = on; this._lean = hunt;
+        const t = this.ctx.currentTime, up = began ? 0.7 : 0.4;
+        this.musicLow.gain.setTargetAtTime(this.CLIMAX.low * hunt, t, hunt ? up : 0.25);
+        this.musicAir.gain.setTargetAtTime(this.CLIMAX.air * hunt, t, hunt ? up : 0.25);
+        if (began) SfxBank.play('life_riser', { gain: 0.34, rateVar: 0 });
       },
       _toneFrame() {
         this._climaxFrame();
@@ -3728,13 +3730,19 @@
         }
         if (p.contact === 'wood') lay(SfxBank.pick('imp_wood', 3), g * 0.95, { rate: 0.9 + 0.2 * p.pitch, rateVar: 0.05 });
         if (p.contact === 'soft') lay(SfxBank.pick('imp_soft', 3), g * 0.95, { rate: 0.85 + 0.2 * p.pitch, rateVar: 0.05 });
-        lay(SfxBank.pick('imp_metal', 6), g * 1.35 * p.ring, { rate: 0.8 + 0.25 * p.pitch, rateVar: 0.05, lowpass: p.bright });
+        // The mass behind it: a blow in the chest and the ground giving under it. This is what makes a ram a ram;
+        // the steel below is only its edge. More steel than weight sounds like an empty can.
+        if (p.weight > 0.05) {
+          lay(SfxBank.pick('lowboom', 2), g * 0.95 * p.weight, { rate: 1.15 * p.pitch, rateVar: 0.04 });
+          lay(SfxBank.pick('punch_heavy', 3), g * 1.0 * p.weight, { rate: 1.05 * p.pitch, rateVar: 0.05 });
+        }
+        lay(SfxBank.pick('imp_metal', 6), g * 0.72 * p.ring, { rate: 0.7 + 0.2 * p.pitch, rateVar: 0.05, lowpass: p.bright });
         // sliding along it: steel dragged over the surface, thin and bright, by how fast it slides
         if (p.scrape > 0.05) lay(SfxBank.pick('imp_metal', 6), h.gain * 0.4 * p.scrape, { rate: 1.25, rateVar: 0.12, highpass: 900, delay: 0.02 });
-        lay(SfxBank.pick('imp_body', 4), g * p.body, { rate: 0.82 + 0.2 * p.pitch, rateVar: 0.04, lowpass: p.bright * 1.6 });
+        lay(SfxBank.pick('imp_body', 4), g * p.body, { rate: 0.76 + 0.2 * p.pitch, rateVar: 0.04, lowpass: p.bright * 1.6 });
         // Buckling comes after the contact and lasts longer the deeper it goes; pieces land later still.
-        if (p.crumple > 0.06) lay(SfxBank.pick('imp_crumple', 5), g * (0.25 + 0.65 * p.crumple), { rate: 1.08 - 0.32 * p.crumple, rateVar: 0.04, delay: 0.015 + 0.03 * p.crumple });
-        if (p.debris > 0.05) lay(SfxBank.pick('imp_debris', 3), g * 0.45 * p.debris, { rateVar: 0.08, delay: 0.09 + 0.06 * p.debris });
+        if (p.crumple > 0.06) lay(SfxBank.pick('imp_crumple', 5), g * (0.2 + 0.55 * p.crumple), { rate: 0.96 - 0.28 * p.crumple, rateVar: 0.04, lowpass: 7000, delay: 0.015 + 0.03 * p.crumple });
+        if (p.debris > 0.05) lay(SfxBank.pick('imp_debris', 3), g * 0.3 * p.debris, { rateVar: 0.08, delay: 0.09 + 0.06 * p.debris });
         this.duckMusic(Math.min(0.6, 0.1 + p.k * 0.52), 0.08 + p.k * 0.22);
         return true;
       },
@@ -3758,18 +3766,10 @@
         const nowMs = performance.now();
         if (nowMs - this.lastBackfireMs < 420) return;
         this.lastBackfireMs = nowMs;
-        const t = this.ctx.currentTime;
-        [0.0, 0.058, 0.125].forEach((off, idx) => {
+        // Lifting off at speed: two or three bangs down the pipe, each a little lower and softer.
+        [0.0, 0.07, 0.15].forEach((delay, idx) => {
           if (idx === 2 && Math.random() < 0.4) return;
-          const pop = this.ctx.createBufferSource(); pop.buffer = this.whiteBuf;
-          const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
-          bp.frequency.setValueAtTime(340 - idx * 45, t + off); bp.Q.value = 2.0;
-          const sh = this.ctx.createWaveShaper(); sh.curve = this._makeWarmDriveCurve(6.0);
-          const g = this.ctx.createGain();
-          g.gain.setValueAtTime(0.24 - idx * 0.05, t + off);
-          g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.055);
-          pop.connect(bp).connect(sh).connect(g).connect(this.sfxGain);
-          pop.start(t + off); pop.stop(t + off + 0.062);
+          SfxBank.play('crunch_0', { gain: 0.34 - idx * 0.08, rate: 1.7 - idx * 0.16, rateVar: 0.08, lowpass: 2600, delay });
         });
       },
 
@@ -4312,17 +4312,13 @@
         this.rainGain.gain.setTargetAtTime(isRaining ? 0.09 : 0.0, now, 0.2);
 
         if (mountId === 'car') {
-          const gears = [0, 42, 84, 128, 178, 320];
-          let g = 0;
-          while (g < 4 && kmh > gears[g + 1]) g++;
+          const { g, rpm: rpmNorm } = this._gear(kmh);
           if (g > this.lastGear && kmh > 28) this.playTurboShift();
           this.lastGear = g;
           if (this.wasGasPrev && !isGas && kmh > 85) {
             this.playExhaustBackfirePop();
           }
           this.wasGasPrev = Boolean(isGas);
-          const gFloor = gears[g] * 0.66;
-          const rpmNorm = Math.min(1.32, Math.max(0.20, (kmh - gFloor) / (gears[g + 1] - gFloor)));
           const dashPitch = (typeof app !== 'undefined' && app.superDashTimer > 0) ? 44 : ((typeof app !== 'undefined' && app.boostTimer > 0) ? 24 : 0);
           const f0 = 58 + rpmNorm * 205 + (isGas ? 24 : 0) + dashPitch;
           const redlineJit = rpmNorm > 1.05 ? Math.sin(now * 58) * 4.5 : 0;
@@ -4332,7 +4328,7 @@
           if (this.engOsc4) this.engOsc4.frequency.setTargetAtTime(f0 * 2.01, now, 0.035);
           if (this.engFormant) this.engFormant.frequency.setTargetAtTime(195 + rpmNorm * 310, now, 0.04);
           this.engFilter.frequency.setTargetAtTime(isGas ? 760 + rpmNorm * 1950 : 310 + rpmNorm * 420, now, 0.045);
-          this.engGain.gain.setTargetAtTime(isGas ? 0.05 : (kmh > 5 ? 0.024 : 0.014), now, 0.045);   // a bed under the recorded engine, never over the music
+          this.engGain.gain.setTargetAtTime(isGas ? 0.085 : (kmh > 5 ? 0.036 : 0.02), now, 0.045);   // a growl under the recorded engine
 
           const squeal = (isGrounded && kmh > 24 && (slip > 0.24 || isDrifting))
             ? Math.min(0.19, 0.03 + slip * 0.13 + (kmh / 190) * 0.05)
@@ -4390,25 +4386,36 @@
         if (mountId === 'bike' && isGrounded && kmh > 3) {
           const bNorm = Math.min(1.3, kmh / 58);
           this.tireFilter.frequency.setTargetAtTime(680 + bNorm * 840, now, 0.07);
-          this.tireGain.gain.setTargetAtTime(bNorm * 0.22, now, 0.07);
+          this.tireGain.gain.setTargetAtTime(bNorm * 0.32, now, 0.07);
         } else {
           this.tireGain.gain.setTargetAtTime(0, now, 0.06);
         }
       },
 
-      // Recorded engine bed (car), rocket thrust while boosting, tyre skid on tarmac.
+      // The car's gear at a speed and how far up the revs it is in that gear (about 0.2 to 1.3).
+      GEARS: [0, 42, 84, 128, 178, 250],
+      _gear(kmh) {
+        const G = this.GEARS;
+        let g = 0;
+        while (g < 4 && kmh > G[g + 1]) g++;
+        const floor = G[g] * 0.66;
+        return { g, rpm: Math.min(1.32, Math.max(0.20, (kmh - floor) / (G[g + 1] - floor))) };
+      },
+
+      // Recorded engine (car), rocket thrust while boosting, tyre skid on tarmac.
       _updateRecordedLoops(mountId, kmh, isGas, isDrifting, slip, surfKind, grounded) {
         const boosting = (typeof app !== 'undefined') && (app.boostTimer > 0 || app.superDashTimer > 0 || app.hyperWarpTimer > 0);
         const superOn = (typeof app !== 'undefined') && (app.superDashTimer > 0 || app.hyperWarpTimer > 0);
         const eng = SfxBank.loop('engine_loop');
         if (mountId === 'car') {
-          const rpm = Math.min(1.25, 0.25 + kmh / 190);
-          eng.set(isGas ? 0.20 : 0.10, 0.62 + rpm * 0.78 + (boosting ? 0.12 : 0), isGas ? 5200 : 1600, 0.05);
+          // It pulls up through each gear and drops back at the shift, and opens up under throttle.
+          const { g, rpm } = this._gear(kmh);
+          eng.set(isGas ? 0.4 + 0.12 * Math.min(1, rpm) : 0.2, 0.6 + rpm * 0.52 + g * 0.09 + (boosting ? 0.14 : 0), isGas ? 3600 + 2400 * rpm : 1500, 0.05);
         } else {
           eng.set(0, 1, 0, 0.1);
         }
         const thr = SfxBank.loop('thrust_loop');
-        thr.set(boosting ? (superOn ? 0.62 : 0.42) : 0, superOn ? 1.22 : 1.0, superOn ? 12000 : 7500, boosting ? 0.03 : 0.18);
+        thr.set(boosting ? (superOn ? 0.74 : 0.52) : 0, superOn ? 1.22 : 1.0, superOn ? 12000 : 7500, boosting ? 0.03 : 0.18);
         const wheeled = (mountId === 'car' || mountId === 'bike');
         const tarmac = (surfKind === 'asphalt' || !surfKind);
         const skidAmt = (wheeled && grounded && tarmac && kmh > 30) ? Math.max(isDrifting ? 0.55 : 0, Math.min(1, (slip - 0.35) * 1.6)) : 0;
@@ -10038,6 +10045,51 @@
         return { nx, nz, pen };
       },
 
+      // ---- Moving bodies (traffic, trams, the monster). Two separate questions:
+      //   may this contact count as a hit?   its cooldown says so (one crash, one blow);
+      //   is there something solid there?    always. A cooldown never opens a body to drive through.
+      // A vehicle is a box as wide and as long as what is drawn (a tram is 13 m, not a disc in its middle).
+      vehicleBox(v) {
+        if (v._box) return v._box;
+        const m = v.mesh, inv = new THREE.Matrix4(), M = new THREE.Matrix4(), one = new THREE.Box3(), all = new THREE.Box3();
+        m.updateMatrixWorld(true); inv.copy(m.matrixWorld).invert();
+        m.traverse((o) => {
+          if (!o.isMesh || !o.geometry) return;
+          const mt = Array.isArray(o.material) ? o.material[0] : o.material;
+          if (mt && ((mt.transparent && mt.opacity < 0.9) || mt.blending === THREE.AdditiveBlending)) return;   // headlight beams, shadows, glass
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          all.union(one.copy(o.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv, o.matrixWorld)));
+        });
+        const hw = all.isEmpty() ? 1.1 : Math.max(-all.min.x, all.max.x), hl = all.isEmpty() ? 2.2 : Math.max(-all.min.z, all.max.z);
+        return (v._box = { hw: Math.max(0.6, Math.min(2.2, hw)) * 0.94, hl: Math.max(0.8, Math.min(8, hl)) * 0.96 });
+      },
+      // The ride's circle against a vehicle: { nx, nz (from the vehicle to the ride), pen } or null.
+      vehicleTouch(v, x, z, r) {
+        const B = this.vehicleBox(v), p = v.mesh.position, yaw = v.mesh.rotation.y;
+        if (Math.hypot(x - p.x, z - p.z) > r + B.hl + B.hw) return null;
+        const o = this._vb || (this._vb = {});
+        o.cx = p.x; o.cz = p.z; o.hw = o.hd = B.hl + B.hw; o.lw = B.hw; o.ld = B.hl; o.yaw = yaw || 1e-6; o.cs = Math.cos(yaw); o.sn = Math.sin(yaw);
+        const t = this.bldOverlap(o, x, z, r);
+        if (!t || t.pen < r) return t;
+        // Already deep inside (a long frame at speed): it went in where it came from, not out of the nearest side.
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        for (let k = 0.5; k <= 5; k += 0.5) {
+          const u = this.bldOverlap(o, x - fx * k, z - fz * k, r);
+          if (!u) break;
+          if (u.pen < r) { u.pen += Math.max(0, -(fx * u.nx + fz * u.nz)) * k; return u; }
+        }
+        return t;
+      },
+      // Keeps the ride out of a body it is already dealing with: no blow, no damage, just no way through.
+      // (nx, nz) points from the body to the ride.
+      holdOut(nx, nz, pen, dt) {
+        app.px += nx * pen; app.pz += nz * pen;
+        const into = -(Math.sin(app.heading) * nx + Math.cos(app.heading) * nz);
+        if (into > 0 && app.speed > 0) app.speed *= 1 - 0.8 * into * followK(9, dt);
+        const vn = this.vx * nx + this.vz * nz; if (vn < 0) { this.vx -= nx * vn; this.vz -= nz * vn; }
+        const kn = this.impVx * nx + this.impVz * nz; if (kn < 0) { this.impVx -= nx * kn; this.impVz -= nz * kn; }
+      },
+
       spawnSinglePropAt(parentGroup, px, pz, kindIdx) {
         const coneOrange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.42 });
         const coneWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
@@ -10159,13 +10211,27 @@
       },
       _endGrind(b) {
         if (!this.grind) return;
+        const ticks = this.grind.ticks;
         this.grind = null;
         // Breaking away is not a new crash: no glancing-hit penalty right after the latch.
         this.bossHitCooldown = Math.max(this.bossHitCooldown, 1.0);
         if (b && !b.defeated) {
           b.escapeSurgeTimer = Math.max(b.escapeSurgeTimer || 0, (CHALLENGE_PROFILE.escapeSurgeSec || 1.45) * 0.8);
           const dx = app.px - b.x, dz = app.pz - b.z, d = Math.max(0.1, Math.hypot(dx, dz));
-          this.impVx = dx / d * 8; this.impVz = dz / d * 8;
+          const ux = dx / d, uz = dz / d, blow = ticks >= 3;
+          this.impVx = ux * (blow ? 13.5 : 8); this.impVz = uz * (blow ? 13.5 : 8);
+          if (blow) {
+            // Pushed all the way through: the last heave throws the monster off down the road and you spring back.
+            const R = b.hitR || 4.35, hx = b.x + ux * R * 0.8, hz = b.z + uz * R * 0.8, ride = Impact.ride(), heavy = Math.max(1, MonsterKit.mass(b.spec));
+            const kick = Math.min(40, 16 + 22 / Math.sqrt(heavy));
+            b.knockVx = -ux * kick; b.knockVz = -uz * kick; b.stunTimer = Math.max(b.stunTimer || 0, 0.3); b.spinEffect = 1.25;
+            app.speed *= 0.72; this.suspPitchVel = -3.8; this.squash = 0.28;
+            const p = Impact.hit({ x: hx, y: 1.4, z: hz, nx: ux, nz: uz, vn: 26, m1: ride.m, m2: heavy, a: ride.mat, b: 'metal', boost: 1.6 });
+            FeelFX.bossHit(b, hx, 1.4, hz, false, false);
+            this.addImpactFeedback(hx, 1.35, hz, Math.min(1.5, 0.2 + p.mag), '#fde047', 'prop', ux, 1);
+            ImpactFeel.bump(b, hx, hz, ux, uz, 1.5);
+            FXPool.spawnShockwave(hx, 0.35, hz, 0xf97316, 11);
+          }
         }
       },
 
@@ -10587,6 +10653,10 @@
         // =====================================================================
         // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
         // =====================================================================
+        if (world.boss && !world.boss.defeated && this.bossHitCooldown > 0 && !this.grind && !MonsterKit.charging(world.boss)) {
+          const b = world.boss, dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz), R = pRad + (b.hitR || 4.35);
+          if (d < R && d > 0.05 && Math.abs(app.py) < 5.2 && !(BossLife.isAirborne(b) && app.py < 1.2) && !MountSkills.ghosting()) this.holdOut(dx / d, dz / d, R - d, dt);
+        }
         if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0 && !MonsterKit.charging(world.boss)) {
           const b = world.boss;
           let dx = px - b.x, dz = pz - b.z;
@@ -10794,7 +10864,7 @@
               this.impVz = uz * (grinding ? 4.5 : 13.5);
               if (grinding) {
                 this.grind = { t: 1.2, ticks: 0, next: 0.18 };
-                b.knockVx *= 0.35; b.knockVz *= 0.35;
+                b.knockVx *= 0.6; b.knockVz *= 0.6;
               }
               this.suspPitchVel = -3.8;
               this.squash = 0.28;
@@ -10951,12 +11021,13 @@
             continue;
           }
 
-          if (!ac.soft && dSq < hitR * hitR && ac.hitCooldown <= 0 && app.py < (ac.hitH || (ac.isBus ? 2.8 : 1.95))) {
+          const touch = !ac.soft && app.py < (ac.hitH || (ac.isBus ? 2.8 : 1.95)) && ac.mesh.position.y < 1.2 ? this.vehicleTouch(ac, app.px, app.pz, pRad) : null;
+          if (touch && ac.hitCooldown > 0) { this.holdOut(touch.nx, touch.nz, touch.pen, dt); continue; }
+          if (touch) {
             ac.hitCooldown = 0.55;
             ac.nearMissCooldown = 2.0;
-            const dist = Math.max(0.25, Math.sqrt(dSq));
-            const nx = dx / dist, nz = dz / dist;
-            const cx = (px + ac.mesh.position.x) * 0.5, cz = (pz + ac.mesh.position.z) * 0.5;
+            const nx = -touch.nx, nz = -touch.nz;   // from the ride into the vehicle
+            const cx = app.px + nx * (pRad - touch.pen * 0.5), cz = app.pz + nz * (pRad - touch.pen * 0.5);
 
             CrumpleEngine.deformVehicle(ac.mesh, cx, cz, 1.05, 0.75);
             FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 9, { x: -nx * 0.5, z: -nz * 0.5 });
@@ -10982,7 +11053,7 @@
               const playerDv = Math.min(22.0, impulseJ / mPlayer);
               const trafficDv = Math.min(28.0, impulseJ / mTraffic);
 
-              const pen = hitR - dist + 0.22;
+              const pen = touch.pen + 0.22;
               app.px -= nx * pen * 0.70;
               app.pz -= nz * pen * 0.70;
               this.impVx = -nx * playerDv;
@@ -11037,16 +11108,17 @@
               tr.bellCooldown = 4.8;
               SoundStudio.playTramBell();
             }
-            const tramHitR = pRad + 3.1;
-            if (d < tramHitR && tr.hitCooldown <= 0 && app.py < 3.1) {
+            const touch = app.py < 3.1 ? this.vehicleTouch(tr, app.px, app.pz, pRad) : null;
+            if (touch && tr.hitCooldown > 0) { if (!(app.hyperWarpTimer > 0)) this.holdOut(touch.nx, touch.nz, touch.pen, dt); continue; }
+            if (touch) {
               tr.hitCooldown = 0.75;
-              const nx = dx / Math.max(0.2, d), nz = dz / Math.max(0.2, d);
+              const nx = -touch.nx, nz = -touch.nz;
               if (app.hyperWarpTimer > 0) {
                 FXPool.spawnBurst(tr.mesh.position.x, 1.6, tr.mesh.position.z, 0xe879f9, 24);
                 SoundStudio.playTramBell();
               } else {
-                app.px -= nx * (tramHitR - d + 0.35);
-                app.pz -= nz * (tramHitR - d + 0.35);
+                app.px -= nx * (touch.pen + 0.35);
+                app.pz -= nz * (touch.pen + 0.35);
                 this.impVx = -nx * 16.5;
                 this.impVz = -nz * 16.5;
                 app.speed *= 0.45;
@@ -13085,8 +13157,8 @@
       const cornerBrakeMult = (b.t > 0.86 || b.t < 0.14) ? 0.76 : 1.0;
       let targetBossSpd = bossRefMps * patRatio * cornerBrakeMult * bossTrafficSlow * adaptiveMult;
 
-      if (distToPlayer > 105) targetBossSpd *= 0.48;
-      else if (distToPlayer > 70) targetBossSpd *= 0.68;
+      // Far ahead it eases off so you can find it again: gradually, never a sudden brake at some distance.
+      if (distToPlayer > 58) targetBossSpd *= 1 - 0.52 * THREE.MathUtils.smoothstep(distToPlayer, 58, 112);
       else if (playerBehindDot < -0.30 && distToPlayer > 14) {
         targetBossSpd *= 1.18;
       }
@@ -14424,6 +14496,7 @@
       world.nodes = []; world.edges = []; world.spatialGrid = {}; world._roofProps = 0; world._kitFacadeMats = null; world._kitProps = 0;
       world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = []; world.bay = null;
       world.watercraft = []; world.animatedAttractions = []; world.boss = null; world.rampageVictims = [];
+      if (typeof StageFlow !== 'undefined') StageFlow.boss = null;   // the last city's monster is not held over into this one
       world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
       if (typeof StreetProps !== 'undefined') StreetProps.clear();
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];
@@ -15936,14 +16009,14 @@
         this.feedback(isFinal ? 'finisher' : (isSuper ? 'heavy' : 'medium'));
         this.chroma = Math.min(1.8, this.chroma + (isSuper ? 1.2 : 0.8));
         this.zoomKick = Math.min(1.5, this.zoomKick + (isSuper ? 1.2 : 0.75));
-        this.flash = Math.max(this.flash, isSuper ? 0.14 : 0.07);
+        this.flash = Math.max(this.flash, isSuper ? 0.22 : 0.13);
         this.flashColor.set(isSuper ? '#f5d0fe' : '#fffbe6');
         this.rollTrauma = Math.min(1, this.rollTrauma + 0.7);
         this.kickBack = Math.min(1.6, this.kickBack + 1.1);
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
         SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 120 : 80, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
         SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
-        if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
+        SparkFX.flare(x, y + 1.0, z, isSuper ? 0xf5d0fe : 0xfff1c2, isSuper ? 9 : 6, 1.8, isSuper ? 0.16 : 0.1);
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
       },
 
@@ -16092,8 +16165,8 @@
           cam.rotateY(n3 * tr * 0.018 * cs);
         }
         if (this.kickBack > 0.001) cam.translateZ(this.kickBack * 0.38 * cs);
-        const tk = (typeof TensionFX !== 'undefined') ? TensionFX.fovKick : 0;
-        if (this.zoomKick > 0.001 || tk > 0.01) {
+        const tk = (typeof TensionFX !== 'undefined') ? TensionFX.fovKick - TensionFX.hunt * 4.5 : 0;   // closing in on the monster opens the view: everything rushes by
+        if (this.zoomKick > 0.001 || Math.abs(tk) > 0.01) {
           cam.fov = Math.max(30, cam.fov - (this.zoomKick * 3.2 + tk) * cs);
           cam.updateProjectionMatrix();
         }
@@ -17657,7 +17730,7 @@
         const h = SfxBank.hear(b.x, b.z);
         if (h.gain < 0.02) return;
         const legs = b.spec && b.spec.locomotion === 'walker_legs', rev = Math.min(1.2, Math.abs(b.curSpd || 0) / 40) + (b.escapeSurgeTimer > 0 ? 0.18 : 0);
-        SfxBank.loop('engine_loop', 'monster').set((legs ? 0.2 : 0.34) * h.gain, legs ? 0.34 + rev * 0.12 : 0.44 + rev * 0.42, (legs ? 500 : 900) + h.gain * (legs ? 500 : 2600), 0.08, h.pan);
+        SfxBank.loop('engine_loop', 'monster').set((legs ? 0.26 : 0.44) * h.gain * (1 + 0.45 * TensionFX.hunt), legs ? 0.34 + rev * 0.12 : 0.44 + rev * 0.42, (legs ? 500 : 900) + h.gain * (legs ? 500 : 2600), 0.08, h.pan);
       },
 
       _footfall(b, lg, i) {
@@ -18094,11 +18167,12 @@
         return {
           E, J, k, mu, M, vn, vt, a, b, contact, ring, crumple,
           thud: (0.85 + 0.75 * c01(J / 34)) * (light ? 0.35 : 1),
+          weight: light ? 0 : c01((J - 6) / 14),   // the blow itself, from a firm knock up
           pitch: Math.max(0.74, Math.min(1.08, Math.pow(M, -0.22))),
-          bright: 1200 * Math.pow(Math.max(1, vn) / 4, 1.5),
+          bright: 500 * Math.pow(Math.max(1, vn) / 4, 1.5),
           body: metal && !light ? 0.5 * c01((k - 0.3) / 0.35) : 0,
           debris: metal && !light ? Math.pow(c01((E - this.E_BREAK) / 900), 0.6) : 0,
-          slam: J > 21 || E > 300,
+          slam: J > 18 || E > 200,
           scrape: metal && vt > 8 ? c01((vt - 8) / 30) * c01(vt / (vn * 3 + 1)) : 0,
           glance: vt / (vn + vt + 0.001),
           gain: 0.14 + 0.66 * Math.pow(k, 1.25),
@@ -19786,9 +19860,22 @@
     const TensionFX = {
       level: 0, pulse: 0, beatClock: 0, bpm: 0, red: 0, desat: 0, vig: 0, chroma: 0, fovKick: 0,
       lastBigSec: -1,
+      // 0..1: how hot the hunt is, all through the chase and not only in its last seconds: you are behind the
+      // monster, at speed, and closing. In its wake you also run a little faster (draft), so a chase tightens.
+      hunt: 0, HUNT: { far: 48, near: 14, draft: 0.03 },
+      _hunting() {
+        const b = world.boss;
+        if (!this.chaseActive() || !b || b.defeated || b.practice || !b.mesh) return 0;
+        const dx = b.x - app.px, dz = b.z - app.pz, d = Math.max(0.1, Math.hypot(dx, dz)), H = this.HUNT;
+        const ahead = (dx * Math.sin(app.heading) + dz * Math.cos(app.heading)) / d;   // 1: straight ahead of you
+        const fast = Math.min(1, Math.max(0, (Math.abs(app.speed) - 12) / 14));
+        return Math.max(0, Math.min(1, (H.far - d) / (H.far - H.near))) * Math.max(0, Math.min(1, (ahead - 0.5) / 0.35)) * fast;
+      },
+      draftMult() { return 1 + this.HUNT.draft * this.hunt; },
 
       reset() {
         SfxBank.cancel(this);
+        this.hunt = 0;
         this.level = 0; this.pulse = 0; this.beatClock = 0; this.red = 0; this.desat = 0; this.vig = 0; this.chroma = 0; this.fovKick = 0;
         this.lastBigSec = -1;
         const big = document.getElementById('tensionBigDigits');
@@ -19817,6 +19904,9 @@
         // schedule or finish old beats over a pause, result or another phase.
         const audible = this.chaseActive();
         if (!audible) SfxBank.cancel(this);
+        const hot = this._hunting();
+        this.hunt += (hot - this.hunt) * followK(hot > this.hunt ? 2.2 : 1.4, rawDt);
+        if (hot <= 0 && this.hunt < 0.01) this.hunt = 0;
         const tgt = this.target();
         this.level += (tgt - this.level) * Math.min(1, rawDt * (tgt > this.level ? 2.5 : 1.2));
         if (this.level < 0.02) {
@@ -19977,15 +20067,23 @@
         applyTimeAndWeatherVisuals();
       },
 
+      // Takes the city's monster off the street until its entrance and returns it. Several screens do
+      // this one after another (the ride pick, then the free ride, a bonus stage or the training), so
+      // a monster already held stays held: whoever asks last still gets it. The city build clears it.
+      holdBoss() {
+        if (world.boss) this.boss = world.boss;
+        world.boss = null;
+        if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
+        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        return this.boss;
+      },
+
       beginCruise() {
         this.active = true;
         this.phase = app.phase = 'cruise';
         this.t = 0; this.voiceT = {};
         this.placed = false;  // a retry must place the (rebuilt) monster again
-        this.boss = world.boss || this.boss;
-        world.boss = null;
-        if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
-        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        this.holdBoss();
         this._showCityWorld();
         MountSkills.reset();
         PlayerCondition.reset();
@@ -20754,10 +20852,7 @@
         this.active = true;
         this.idx = Math.max(0, this.ids.indexOf(app.mountId));
         this.orbit = app.heading + Math.PI * 0.85;
-        if (world.boss) StageFlow.boss = world.boss;
-        world.boss = null;
-        if (StageFlow.boss && StageFlow.boss.mesh) StageFlow.boss.mesh.visible = false;
-        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        StageFlow.holdBoss();
         StageFlow._showCityWorld();
         app.mode = 'mountPick'; app.phase = 'pick'; app.speed = 0;
         document.getElementById('drivingHud').classList.add('hidden');
@@ -20943,10 +21038,7 @@
         this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.drill = this._newDrill();
         this.elapsed = 0;
         app.phase = 'training';
-        StageFlow.boss = world.boss;
-        world.boss = null;
-        if (StageFlow.boss && StageFlow.boss.mesh) StageFlow.boss.mesh.visible = false;
-        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        StageFlow.holdBoss();
         StageFlow._showCityWorld();
         MountSkills.reset(); PlayerCondition.reset(); TensionFX.reset();
         CoachTutorial.active = false;
@@ -22739,9 +22831,7 @@
       start(stage) {
         this.active = stage; this.phase = 'intro'; this.t = 0; this.countStep = -1; this.hits = 0;
         StageFlow.active = false;
-        this.boss = world.boss; world.boss = null;
-        if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
-        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        this.boss = StageFlow.holdBoss();
         StageFlow._showCityWorld();
         MountSkills.reset(); PlayerCondition.reset(); TensionFX.reset(); ItemRoulette.reset(); WaterAlert.reset();
         app.mode = 'driving'; app.paused = false;
@@ -31906,17 +31996,18 @@
         const title = typeof TitleIntro !== 'undefined' && TitleIntro.active;
         const healed = !!(SpecialStages.state && SpecialStages.state.finalBeaten);
         const begun = (typeof Story !== 'undefined' && Story.seen('opening')) || countClearedWorldRegions() > 0;
-        // The title shows the world as it was; once the monsters have come it is iced over.
-        const want = (!title && begun && !healed) ? 1 : 0;
+        // The ice is part of the save. The world freezes over on screen once, in FreezeCine after the opening
+        // story; whoever comes back to a journey under way finds it iced already, from the title on.
+        const want = (begun && !healed) ? 1 : 0;
         const cs = this._cities(), U = this.shell.material.uniforms;
-        if (title) this._sawTitle = true;
         if (ThawCine.active) { this._thaw(nowSec, dt); return; }
         U.uMelt.value = this.MELT;
         if (FreezeCine.active) this.cover = FreezeCine.cover();
-        else if (title || this._snap) { this.cover = (title || this._sawTitle) ? 0 : want; }
         else {
-          // freezing over takes a few seconds; the final thaw takes longer
-          this.cover = want > this.cover ? Math.min(want, this.cover + dt / 4.5) : Math.max(want, this.cover - dt / 4.5);
+          // Ice that is there without the cinematic was there before (a save opened, progress from the cloud):
+          // it is simply shown, with the cities already free thawed. Only a thaw takes its time.
+          if (want > this.cover) this._snap = true;
+          this.cover = this._snap ? want : Math.max(want, this.cover - dt / 4.5);
         }
         // A city set free shatters its ice the first time the frozen globe is on screen after it: just
         // after take-off on the flight that leaves it, or on the globe. The final's thaw stays slow.
@@ -37511,7 +37602,7 @@
       } else if (isGravelRoad && !isSuperDash) {
         maxKmh *= (mount.gravelMult || 0.90);
       }
-      if (!isSuperDash) maxKmh *= PlayerCondition.speedMult();
+      if (!isSuperDash) maxKmh *= PlayerCondition.speedMult() * TensionFX.draftMult();
 
       if (app._penaltyShown !== penaltyText) {
         app._penaltyShown = penaltyText;

@@ -250,3 +250,27 @@ for (const n of [11,12,13,14,15]) {
     });
   }
 }
+
+// Owner's report, 2026-12-25: the Titan escape ran with no Titan and "14 m" standing still. The ride
+// pick held the city's monster back, and the stage then looked for it where it no longer was.
+for (const picked of [true, false]) test('a bonus stage gets the city monster ' + (picked ? 'after the ride pick' : 'without the ride pick (a retry)'), () => {
+  const d = setup();
+  d.run(`
+    var titan = { spec: {}, mesh: { visible: true, userData: {}, position: { set() {} }, rotation: { set() {} } } }, got = 'none';
+    StageFlow._showCityWorld = StageFlow._siren = StageFlow.showCountdown = () => {};
+    BonusRunner._banner = BonusRunner._hud = () => {}; TourScope.later = () => 0;
+    MountPick._buildRow = MountPick._sync = () => {}; MountPick.ring = { position: { set() {} } }; cityWorldGroup = { add() {} };
+    BonusEscape.setup = (runner) => { got = runner.boss; }; BonusEscape.flyby = null;
+    app.activeCity = BONUS_CITY; world.boss = titan; world.rampageVictims = []; StageFlow.boss = { spec: {}, mesh: null };
+    refreshStoredTourProgress = () => true; Parts.refreshLocal = () => true;
+    ${picked ? 'MountPick.open(() => BonusRunner.start(BonusEscape)); MountPick.active = false; MountPick.onDone();' : 'BonusRunner.start(BonusEscape);'}
+  `);
+  assert.ok(d.run('got === titan'), 'the stage has its Titan');
+  assert.equal(d.run('world.boss'), null, 'and nothing else drives it');
+});
+
+test('one place holds the city monster back, and a new city starts with none held', () => {
+  const src = section('const StageFlow = {', 'const TrainingRun = {') + section('const BonusRunner = {', 'const RingRush = {');
+  assert.equal((src.match(/boss = world\.boss/g) || []).length, 1, 'only StageFlow.holdBoss takes it');
+  assert.match(section('async function buildCityOpenWorld', 'world.trams = []'), /StageFlow\.boss = null/);
+});

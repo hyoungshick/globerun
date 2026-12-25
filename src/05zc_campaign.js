@@ -310,17 +310,18 @@
         const title = typeof TitleIntro !== 'undefined' && TitleIntro.active;
         const healed = !!(SpecialStages.state && SpecialStages.state.finalBeaten);
         const begun = (typeof Story !== 'undefined' && Story.seen('opening')) || countClearedWorldRegions() > 0;
-        // The title shows the world as it was; once the monsters have come it is iced over.
-        const want = (!title && begun && !healed) ? 1 : 0;
+        // The ice is part of the save. The world freezes over on screen once, in FreezeCine after the opening
+        // story; whoever comes back to a journey under way finds it iced already, from the title on.
+        const want = (begun && !healed) ? 1 : 0;
         const cs = this._cities(), U = this.shell.material.uniforms;
-        if (title) this._sawTitle = true;
         if (ThawCine.active) { this._thaw(nowSec, dt); return; }
         U.uMelt.value = this.MELT;
         if (FreezeCine.active) this.cover = FreezeCine.cover();
-        else if (title || this._snap) { this.cover = (title || this._sawTitle) ? 0 : want; }
         else {
-          // freezing over takes a few seconds; the final thaw takes longer
-          this.cover = want > this.cover ? Math.min(want, this.cover + dt / 4.5) : Math.max(want, this.cover - dt / 4.5);
+          // Ice that is there without the cinematic was there before (a save opened, progress from the cloud):
+          // it is simply shown, with the cities already free thawed. Only a thaw takes its time.
+          if (want > this.cover) this._snap = true;
+          this.cover = this._snap ? want : Math.max(want, this.cover - dt / 4.5);
         }
         // A city set free shatters its ice the first time the frozen globe is on screen after it: just
         // after take-off on the flight that leaves it, or on the globe. The final's thaw stays slow.

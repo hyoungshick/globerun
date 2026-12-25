@@ -992,6 +992,51 @@
         return { nx, nz, pen };
       },
 
+      // ---- Moving bodies (traffic, trams, the monster). Two separate questions:
+      //   may this contact count as a hit?   its cooldown says so (one crash, one blow);
+      //   is there something solid there?    always. A cooldown never opens a body to drive through.
+      // A vehicle is a box as wide and as long as what is drawn (a tram is 13 m, not a disc in its middle).
+      vehicleBox(v) {
+        if (v._box) return v._box;
+        const m = v.mesh, inv = new THREE.Matrix4(), M = new THREE.Matrix4(), one = new THREE.Box3(), all = new THREE.Box3();
+        m.updateMatrixWorld(true); inv.copy(m.matrixWorld).invert();
+        m.traverse((o) => {
+          if (!o.isMesh || !o.geometry) return;
+          const mt = Array.isArray(o.material) ? o.material[0] : o.material;
+          if (mt && ((mt.transparent && mt.opacity < 0.9) || mt.blending === THREE.AdditiveBlending)) return;   // headlight beams, shadows, glass
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          all.union(one.copy(o.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv, o.matrixWorld)));
+        });
+        const hw = all.isEmpty() ? 1.1 : Math.max(-all.min.x, all.max.x), hl = all.isEmpty() ? 2.2 : Math.max(-all.min.z, all.max.z);
+        return (v._box = { hw: Math.max(0.6, Math.min(2.2, hw)) * 0.94, hl: Math.max(0.8, Math.min(8, hl)) * 0.96 });
+      },
+      // The ride's circle against a vehicle: { nx, nz (from the vehicle to the ride), pen } or null.
+      vehicleTouch(v, x, z, r) {
+        const B = this.vehicleBox(v), p = v.mesh.position, yaw = v.mesh.rotation.y;
+        if (Math.hypot(x - p.x, z - p.z) > r + B.hl + B.hw) return null;
+        const o = this._vb || (this._vb = {});
+        o.cx = p.x; o.cz = p.z; o.hw = o.hd = B.hl + B.hw; o.lw = B.hw; o.ld = B.hl; o.yaw = yaw || 1e-6; o.cs = Math.cos(yaw); o.sn = Math.sin(yaw);
+        const t = this.bldOverlap(o, x, z, r);
+        if (!t || t.pen < r) return t;
+        // Already deep inside (a long frame at speed): it went in where it came from, not out of the nearest side.
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        for (let k = 0.5; k <= 5; k += 0.5) {
+          const u = this.bldOverlap(o, x - fx * k, z - fz * k, r);
+          if (!u) break;
+          if (u.pen < r) { u.pen += Math.max(0, -(fx * u.nx + fz * u.nz)) * k; return u; }
+        }
+        return t;
+      },
+      // Keeps the ride out of a body it is already dealing with: no blow, no damage, just no way through.
+      // (nx, nz) points from the body to the ride.
+      holdOut(nx, nz, pen, dt) {
+        app.px += nx * pen; app.pz += nz * pen;
+        const into = -(Math.sin(app.heading) * nx + Math.cos(app.heading) * nz);
+        if (into > 0 && app.speed > 0) app.speed *= 1 - 0.8 * into * followK(9, dt);
+        const vn = this.vx * nx + this.vz * nz; if (vn < 0) { this.vx -= nx * vn; this.vz -= nz * vn; }
+        const kn = this.impVx * nx + this.impVz * nz; if (kn < 0) { this.impVx -= nx * kn; this.impVz -= nz * kn; }
+      },
+
       spawnSinglePropAt(parentGroup, px, pz, kindIdx) {
         const coneOrange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.42 });
         const coneWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
@@ -1113,13 +1158,27 @@
       },
       _endGrind(b) {
         if (!this.grind) return;
+        const ticks = this.grind.ticks;
         this.grind = null;
         // Breaking away is not a new crash: no glancing-hit penalty right after the latch.
         this.bossHitCooldown = Math.max(this.bossHitCooldown, 1.0);
         if (b && !b.defeated) {
           b.escapeSurgeTimer = Math.max(b.escapeSurgeTimer || 0, (CHALLENGE_PROFILE.escapeSurgeSec || 1.45) * 0.8);
           const dx = app.px - b.x, dz = app.pz - b.z, d = Math.max(0.1, Math.hypot(dx, dz));
-          this.impVx = dx / d * 8; this.impVz = dz / d * 8;
+          const ux = dx / d, uz = dz / d, blow = ticks >= 3;
+          this.impVx = ux * (blow ? 13.5 : 8); this.impVz = uz * (blow ? 13.5 : 8);
+          if (blow) {
+            // Pushed all the way through: the last heave throws the monster off down the road and you spring back.
+            const R = b.hitR || 4.35, hx = b.x + ux * R * 0.8, hz = b.z + uz * R * 0.8, ride = Impact.ride(), heavy = Math.max(1, MonsterKit.mass(b.spec));
+            const kick = Math.min(40, 16 + 22 / Math.sqrt(heavy));
+            b.knockVx = -ux * kick; b.knockVz = -uz * kick; b.stunTimer = Math.max(b.stunTimer || 0, 0.3); b.spinEffect = 1.25;
+            app.speed *= 0.72; this.suspPitchVel = -3.8; this.squash = 0.28;
+            const p = Impact.hit({ x: hx, y: 1.4, z: hz, nx: ux, nz: uz, vn: 26, m1: ride.m, m2: heavy, a: ride.mat, b: 'metal', boost: 1.6 });
+            FeelFX.bossHit(b, hx, 1.4, hz, false, false);
+            this.addImpactFeedback(hx, 1.35, hz, Math.min(1.5, 0.2 + p.mag), '#fde047', 'prop', ux, 1);
+            ImpactFeel.bump(b, hx, hz, ux, uz, 1.5);
+            FXPool.spawnShockwave(hx, 0.35, hz, 0xf97316, 11);
+          }
         }
       },
 
@@ -1541,6 +1600,10 @@
         // =====================================================================
         // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
         // =====================================================================
+        if (world.boss && !world.boss.defeated && this.bossHitCooldown > 0 && !this.grind && !MonsterKit.charging(world.boss)) {
+          const b = world.boss, dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz), R = pRad + (b.hitR || 4.35);
+          if (d < R && d > 0.05 && Math.abs(app.py) < 5.2 && !(BossLife.isAirborne(b) && app.py < 1.2) && !MountSkills.ghosting()) this.holdOut(dx / d, dz / d, R - d, dt);
+        }
         if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0 && !MonsterKit.charging(world.boss)) {
           const b = world.boss;
           let dx = px - b.x, dz = pz - b.z;
@@ -1748,7 +1811,7 @@
               this.impVz = uz * (grinding ? 4.5 : 13.5);
               if (grinding) {
                 this.grind = { t: 1.2, ticks: 0, next: 0.18 };
-                b.knockVx *= 0.35; b.knockVz *= 0.35;
+                b.knockVx *= 0.6; b.knockVz *= 0.6;
               }
               this.suspPitchVel = -3.8;
               this.squash = 0.28;
@@ -1905,12 +1968,13 @@
             continue;
           }
 
-          if (!ac.soft && dSq < hitR * hitR && ac.hitCooldown <= 0 && app.py < (ac.hitH || (ac.isBus ? 2.8 : 1.95))) {
+          const touch = !ac.soft && app.py < (ac.hitH || (ac.isBus ? 2.8 : 1.95)) && ac.mesh.position.y < 1.2 ? this.vehicleTouch(ac, app.px, app.pz, pRad) : null;
+          if (touch && ac.hitCooldown > 0) { this.holdOut(touch.nx, touch.nz, touch.pen, dt); continue; }
+          if (touch) {
             ac.hitCooldown = 0.55;
             ac.nearMissCooldown = 2.0;
-            const dist = Math.max(0.25, Math.sqrt(dSq));
-            const nx = dx / dist, nz = dz / dist;
-            const cx = (px + ac.mesh.position.x) * 0.5, cz = (pz + ac.mesh.position.z) * 0.5;
+            const nx = -touch.nx, nz = -touch.nz;   // from the ride into the vehicle
+            const cx = app.px + nx * (pRad - touch.pen * 0.5), cz = app.pz + nz * (pRad - touch.pen * 0.5);
 
             CrumpleEngine.deformVehicle(ac.mesh, cx, cz, 1.05, 0.75);
             FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 9, { x: -nx * 0.5, z: -nz * 0.5 });
@@ -1936,7 +2000,7 @@
               const playerDv = Math.min(22.0, impulseJ / mPlayer);
               const trafficDv = Math.min(28.0, impulseJ / mTraffic);
 
-              const pen = hitR - dist + 0.22;
+              const pen = touch.pen + 0.22;
               app.px -= nx * pen * 0.70;
               app.pz -= nz * pen * 0.70;
               this.impVx = -nx * playerDv;
@@ -1991,16 +2055,17 @@
               tr.bellCooldown = 4.8;
               SoundStudio.playTramBell();
             }
-            const tramHitR = pRad + 3.1;
-            if (d < tramHitR && tr.hitCooldown <= 0 && app.py < 3.1) {
+            const touch = app.py < 3.1 ? this.vehicleTouch(tr, app.px, app.pz, pRad) : null;
+            if (touch && tr.hitCooldown > 0) { if (!(app.hyperWarpTimer > 0)) this.holdOut(touch.nx, touch.nz, touch.pen, dt); continue; }
+            if (touch) {
               tr.hitCooldown = 0.75;
-              const nx = dx / Math.max(0.2, d), nz = dz / Math.max(0.2, d);
+              const nx = -touch.nx, nz = -touch.nz;
               if (app.hyperWarpTimer > 0) {
                 FXPool.spawnBurst(tr.mesh.position.x, 1.6, tr.mesh.position.z, 0xe879f9, 24);
                 SoundStudio.playTramBell();
               } else {
-                app.px -= nx * (tramHitR - d + 0.35);
-                app.pz -= nz * (tramHitR - d + 0.35);
+                app.px -= nx * (touch.pen + 0.35);
+                app.pz -= nz * (touch.pen + 0.35);
                 this.impVx = -nx * 16.5;
                 this.impVz = -nz * 16.5;
                 app.speed *= 0.45;
