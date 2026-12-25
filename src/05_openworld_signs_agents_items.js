@@ -844,10 +844,10 @@
 
       // 3) Expanding 3D Golden-Crimson Fireball Sphere + Hide Intact Boss Body!
       const fbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-      const fbMesh = new THREE.Mesh(new THREE.SphereGeometry(2.2, 18, 14), fbMat);
+      const fbMesh = new THREE.Mesh(new THREE.SphereGeometry(2.2, 32, 22), fbMat);
       fbMesh.position.copy(centerW);
       cityWorldGroup.add(fbMesh);
-      world.shatterFireballs.push({ mesh: fbMesh, mat: fbMat, age: 0, maxAge: 1.15 });
+      world.shatterFireballs.push({ mesh: fbMesh, mat: fbMat, age: 0, maxAge: 0.5 });
 
       b.mesh.visible = false;
       FXPool.spawnBurst(centerW.x, centerW.y, centerW.z, 0xfef08a, 85);
@@ -1001,10 +1001,11 @@
             world.shatterFireballs.splice(f, 1);
             continue;
           }
-          const sc = 1.0 + p * 5.8;
+          // A flash the racer rides out of, not a dome that swallows the ride for the rest of the shot.
+          const sc = 1.0 + (1 - (1 - p) * (1 - p)) * 2.4;
           fb.mesh.scale.setScalar(sc);
           fb.mat.color.setHex(p < 0.35 ? 0xffffff : (p < 0.7 ? 0xfbbf24 : 0xef4444));
-          fb.mat.opacity = (1.0 - p) * 0.90;
+          fb.mat.opacity = (1.0 - p) * (1.0 - p) * 0.90;
         }
       }
       if (Array.isArray(world.bossProjectiles)) {

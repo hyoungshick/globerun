@@ -13,8 +13,8 @@
     const FinalDuel = {
       b: null, form: 1, R: 112, cx: 0, cz: 0, pool: 0,
       FORMS: [
-        { hp: 390, move: 0.6, turn: 1.0, gap: [1.5, 2.2] },
-        { hp: 260, move: 0.72, turn: 1.25, gap: [1.4, 2.0] }   // the core car
+        { hp: 520, move: 0.6, turn: 1.0, gap: [1.2, 1.8] },
+        { hp: 400, move: 0.72, turn: 1.25, gap: [1.4, 2.0] }   // the core car
       ],
       // Hearts an attack takes. A blow of the Titan is meant to be felt: about three of them end a run.
       HIT: { leap: 1.5, charge: 1.15, beam: 1.15, ram: 1.15, spikes: 0.75, mine: 0.5 },
@@ -35,6 +35,13 @@
 
       // ---------------------------------------------------------------- standoff
       // quick: a retry skips the cut and goes straight to the count.
+      // The rink is there from the first frame of the stage: the ride is picked standing on the ice, not on
+      // the road that lies under it.
+      stage() {
+        this._ensureArena();
+        if (!this.fog) this._atmosphere(true);
+        app.px = this.cx - 32; app.pz = this.cz; app.heading = Math.PI / 2; app.speed = 0;
+      },
       beginStandoff(done, quick) {
         const b = world.boss;
         if (!b || !b.mesh) return false;
@@ -544,6 +551,9 @@
         const dx = app.px - b.x, dz = app.pz - b.z, dn = Math.hypot(dx, dz) || 1, ux = dx / dn, uz = dz / dn;
         const hx = app.px - ux * 2.2, hz = app.pz - uz * 2.2;
         const open = this.state === 'recover' && this.openBonus;
+        this.rams = (this.rams || 0) + 1; this.evadeCd = Math.max(this.evadeCd || 0, 2.5); this.recoil = !this.car;
+        // Met head on: a dash into its charge breaks the charge and leaves it reeling, guard down.
+        if (!this.last && (this.car ? this.state === 'dash' : this.state === 'lunge')) { dmg *= this.CLASH; this._clash(b, ux, uz); }
         if (open) {
           dmg *= this.OPENING;
           FXPool.addFloatingText(app.lang === 'en' ? '💥 OPENING HIT!' : '💥 빈틈 공격!', '#fde047');
@@ -602,6 +612,17 @@
         }
       },
 
+      CLASH: 1.5,
+      _clash(b, ux, uz) {
+        this._hideAim(); this.chain = 0; this.lungeHit = true;
+        this.state = 'recover'; this.st = 2.2; this.openBonus = true;
+        if (this.car) { this.cv = 0; this.cvx = -ux * 14; this.cvz = -uz * 14; this.turnCd = 3; this.wp = null; }
+        else { this.vx = -ux * 14; this.vz = -uz * 14; }
+        this._shardBurst(b.x + ux * (b.hitR || 4), 2.6, b.z + uz * (b.hitR || 4), 30, 26, 1.3, ux, uz, this.form === 2);
+        this._rumble(0.7);
+        HQVoice.say('duel_open', { prio: 2, cd: 6000 });
+      },
+
       // ---------------------------------------------------------------- the last blow
       // The core car is nearly spent. The storm stops, the music falls away, the fifteen shards
       // gathered on the tour light up round the player, Echo says the word, and the car stalls and
@@ -612,7 +633,7 @@
         this._cancelAttack(); this._clearHazards();
         (this.mines || []).slice().forEach(() => this._popMine(0, false));
         app.invulnTimer = Math.max(app.invulnTimer || 0, 30);
-        app.timeLeft = Math.max(app.timeLeft, 25);
+        this._clock(false);   // the clock is held (holdsClock) and put away
         // the storm stops
         const fx = document.getElementById('duelBlizzard'); if (fx) fx.classList.add('hidden');
         this._wind(false);
@@ -630,6 +651,9 @@
         this._tip('지금이에요! 모은 조각이 전부 함께해요. 들이받아요!', 'Now! Every shard you gathered is with you. Ram it!', 4, 'hit');
         HQVoice.say('duel_last', { prio: 3, cd: 0, maxDelay: 400 });
       },
+      // The last blow cannot be lost: the clock stands still for it (and is not shown).
+      holdsClock() { return !!this.last; },
+      _clock(show) { const el = document.getElementById('topCountdownWrap'); if (el) el.classList.toggle('duel-held', !show); },
       // Both the cinematic assist and a physical contact require a forward approach.
       // A boss moving into a parked or reversing player must not trigger the ending.
       // Driving forward is always required (never parked or reversing). After 8 s of the car
@@ -649,7 +673,6 @@
         if (L.hit) { if (app.mode === 'driving' && b.hp <= 0 && typeof onBossBustedVictory === 'function') onBossBustedVictory(); return; }
         L.t += dt;
         app.invulnTimer = Math.max(app.invulnTimer || 0, 2);
-        app.timeLeft = Math.max(app.timeLeft, 10);
         // the fog thins: the sky clears over the ice
         // (the sky update applies FinalDuel.fog every frame, so the duel's own fog value is what thins)
         if (this.fog) this.fog.d = Math.max(0.0012, this.fog.d - dt * 0.0008);
@@ -704,7 +727,7 @@
         if (L) L.shards.forEach((m) => { if (m.parent) m.parent.remove(m); m.material.dispose(); });
         if (L && L.shards[0]) L.shards[0].geometry.dispose();
         if (L) L.shards = [];
-        if (!keepFlag) this.last = null;
+        if (!keepFlag) { this.last = null; this._clock(true); }
       },
 
       _enrage() {
@@ -963,7 +986,7 @@
         b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {};
         this.zones = []; this.mines = []; this.vx = 0; this.vz = 0;
         if (typeof MonsterModelVault !== 'undefined') MonsterModelVault.ensure('titan_core', 30000);
-        this.gap = 1.2; this.lastAtk = ''; this.chain = 0; this.sincePounce = 2; this.pounces = 0; this.pose = { curl: 0, arm: 0, pitch: 0 };
+        this.rams = 0; this.recoil = false; this.holdT = 0; this.counter = false; this.evadeCd = 0; this.hopCd = 0; this.gap = 1.2; this.lastAtk = ''; this.chain = 0; this.sincePounce = 2; this.pounces = 0; this.pose = { curl: 0, arm: 0, pitch: 0 };
         this._dim0 = null;
         this._ensureArena();
         this._atmosphere(true);
@@ -1346,20 +1369,25 @@
           const turn = (rate) => { b.yaw += Math.max(-rate * dt, Math.min(rate * dt, dy)); };
           if (this.state === 'stalk') {
             turn(F.turn * rage);
-            // Holds 14-34 m off, circling; closes in when the racer runs.
-            const fwd = d > hr + 34 ? 1 : (d < hr + 14 ? -0.6 : 0);
-            const side = Math.sin(now * 0.35) > 0 ? 1 : -1;
-            const spd = ref * F.move * rage;
-            tvx = Math.sin(b.yaw) * fwd * spd + Math.cos(b.yaw) * side * spd * 0.45;
-            tvz = Math.cos(b.yaw) * fwd * spd - Math.sin(b.yaw) * side * spd * 0.45;
+            // No circling at arm's length (owner, 2026-12): far off it strides straight in, and bounds when you
+            // run; close, it plants its feet and faces you, to be rammed, or steps out of a charge it sees coming.
+            // A ram drives it back: it gives ground with a bound along the line of the blow, and you come again
+            // with a run-up rather than nudging it on the spot.
+            const spd = ref * F.move * rage, fwd = d > hr + 44 && !(this.holdT > 0) ? 1 : 0;
+            this.holdT = Math.max(0, (this.holdT || 0) - dt);
+            tvx = Math.sin(b.yaw) * fwd * spd; tvz = Math.cos(b.yaw) * fwd * spd;
             this.gap -= dt;
-            // Between attacks it does not just pace: every second or two it bounds to a new spot
-            // round you, both feet off the ice.
-            this.hopCd = (this.hopCd || 0) - dt;
-            if (!this.hop && this.hopCd <= 0 && this.gap > 0.4) this._startHop(b, d, hr);
+            this.hopCd = (this.hopCd || 0) - dt; this.evadeCd = (this.evadeCd || 0) - dt;
+            if (!this.hop) {
+              if (this.recoil) this._startHop(b, d, hr, 'back');
+              else if (this._chargedAt(b, d, hr)) this._startHop(b, d, hr, 'aside');
+              else if (this.hopCd <= 0 && d > hr + 62 && this.gap > 0.4) this._startHop(b, d, hr, 'in');
+            }
             if (this.gap <= 0 && !this.hop) {
-              const kind = this._pickAttack(d, hr);
-              if (kind !== 'charge' || (d < hr + 70 && Math.abs(dy) < 0.6)) this._startAttack(kind, b, d);
+              // after a sidestep it answers at once with a charge of its own
+              const kind = this.counter ? 'charge' : this._pickAttack(d, hr);
+              if (this.counter || kind !== 'charge' || (d < hr + 70 && Math.abs(dy) < 0.6)) this._startAttack(kind, b, d);
+              this.counter = false;
             }
           } else if (this.state === 'cast') {
             turn(F.turn * 0.6);
@@ -1490,22 +1518,44 @@
       },
 
       // ---------------------------------------------------------------- moves before the change
-      // Bounding hops: a short crouch, then a jump of about 5 m, at most `reach` m towards a spot
-      // 20-30 m round you, and a thump and frost where it lands. Only the first form (the walker)
-      // hops. (A bound, not a teleport: about 15 m/s across the ice.)
-      HOP: { every: [1.0, 1.8], crouch: 0.18, air: 0.72, high: 5, reach: 14 },
-      _startHop(b, d, hr) {
+      // Two bounds, both off the ice and back with a thump (about 15 m/s; never a teleport). Only the walker.
+      //   closing in: when the racer keeps away, a jump of about 5 m high, `reach` m towards them;
+      //   a sidestep: low and quick, out of the line of a racer charging at it (EVADE).
+      HOP: { every: [1.2, 2.0], crouch: 0.18, air: 0.72, high: 5, reach: 16 },
+      // every: seconds between sidesteps; a dash is too quick for it, and the first ram is never dodged.
+      EVADE: { every: [6.5, 8.5], crouch: 0.12, air: 0.46, high: 2.2, speed: 14, from: 0.45, to: 1.3 },
+      // The racer is coming straight at it, fast, and will be there in about a second.
+      _chargedAt(b, d, hr) {
+        const E = this.EVADE;
+        if (this.form !== 1 || this.car || this.evadeCd > 0 || !(this.rams > 0) || app.superDashTimer > 0 || app.hyperWarpTimer > 0) return false;
+        const closing = (PhysicsArena.vx * (b.x - app.px) + PhysicsArena.vz * (b.z - app.pz)) / d, eta = (d - hr) / Math.max(1, closing);
+        return closing > E.speed && closing > Math.abs(app.speed) * 0.85 && eta > E.from && eta < E.to;
+      },
+      _startHop(b, d, hr, way) {
         if (this.form !== 1 || this.car) return;
-        const H = this.HOP, bear = Math.atan2(b.x - app.px, b.z - app.pz);
-        const side = Math.random() < 0.5 ? 1 : -1, ang = bear + side * (0.45 + Math.random() * 0.5);
-        const want = hr + 22 + Math.random() * 10;
-        let x1 = app.px + Math.sin(ang) * want, z1 = app.pz + Math.cos(ang) * want;
-        const r = Math.hypot(x1 - this.cx, z1 - this.cz), lim = this.R - 24;
-        if (r > lim) { x1 = this.cx + (x1 - this.cx) / r * lim; z1 = this.cz + (z1 - this.cz) / r * lim; }
-        const mv = Math.hypot(x1 - b.x, z1 - b.z);
-        if (mv > H.reach) { x1 = b.x + (x1 - b.x) / mv * H.reach; z1 = b.z + (z1 - b.z) / mv * H.reach; }
-        this.hop = { t: 0, crouch: H.crouch, dur: H.air, x0: b.x, z0: b.z, x1, z1, high: H.high * (0.8 + Math.random() * 0.4) };
-        this.hopCd = H.every[0] + Math.random() * (H.every[1] - H.every[0]);
+        const H = this.HOP, E = this.EVADE, ux = (b.x - app.px) / d, uz = (b.z - app.pz) / d, quick = way !== 'in';
+        const lim = this.R - 24, fit = (x, z) => { const r = Math.hypot(x - this.cx, z - this.cz); return r > lim ? [this.cx + (x - this.cx) / r * lim, this.cz + (z - this.cz) / r * lim] : [x, z]; };
+        // across the racer's line, to the side with more of the rink
+        const aside = () => {
+          const room = (this.cx - b.x) * uz - (this.cz - b.z) * ux, side = Math.abs(room) < 12 ? (Math.random() < 0.5 ? 1 : -1) : Math.sign(room), far = this._dims(b).hw + 10;
+          return fit(b.x + uz * side * far, b.z - ux * side * far);
+        };
+        let to;
+        if (way === 'back') {
+          // away from the racer, to about 42 m off; with its back to the wall, out to the side instead
+          this.recoil = false; this.holdT = 1.1;
+          const step = Math.max(10, Math.min(30, hr + 42 - d));
+          to = fit(b.x + ux * step, b.z + uz * step);
+          if (Math.hypot(to[0] - b.x, to[1] - b.z) < 9) to = aside();
+        } else if (way === 'aside') {
+          to = aside();
+          this.evadeCd = (E.every[0] + Math.random() * (E.every[1] - E.every[0])) * (this.enraged ? 0.7 : 1);
+        } else {
+          const step = Math.min(H.reach, d - hr - 40);
+          to = fit(b.x - ux * step, b.z - uz * step);
+          this.hopCd = H.every[0] + Math.random() * (H.every[1] - H.every[0]);
+        }
+        this.hop = { t: 0, crouch: quick ? E.crouch : H.crouch, dur: quick ? E.air : H.air, x0: b.x, z0: b.z, x1: to[0], z1: to[1], high: quick ? E.high : H.high * (0.8 + Math.random() * 0.4), aside: way === 'aside' };
         if (b.life) b.life.squashV += 6;
       },
       // Moves the body along the hop and returns its height; lands with a thump.
@@ -1521,6 +1571,7 @@
         b.yaw += Math.max(-4 * dt, Math.min(4 * dt, Math.atan2(Math.sin(Math.atan2(app.px - b.x, app.pz - b.z) - b.yaw), Math.cos(Math.atan2(app.px - b.x, app.pz - b.z) - b.yaw))));
         if (k >= 1) {
           this.hop = null; this.vx *= 0.25; this.vz *= 0.25;
+          if (h.aside) { this.counter = true; this.gap = Math.min(this.gap, 0.3); }
           if (b.life) b.life.squashV += 8;
           this.landT = this.CROUCH.land * 0.7; this.landBend = 0.55;
           FXPool.spawnGroundKick(b.x, 0.3, b.z, 9);
@@ -1908,20 +1959,16 @@
           this.st -= dt;
           if (this.state === 'flee' || this.state === 'recover') {
             if (this.state === 'recover' && this.st <= 0) { this.state = 'flee'; this.openBonus = false; }
-            // a waypoint on the far side of the arena from you
-            if (!this.wp || Math.hypot(this.wp.x - b.x, this.wp.z - b.z) < 14 || (this.wpT = (this.wpT || 0) - dt) <= 0) {
-              let best = null, bd = -Infinity;
-              for (let k = 0; k < 7; k++) {
-                const a = Math.random() * Math.PI * 2, r = this.R * (0.35 + Math.random() * 0.4);
-                const x = this.cx + Math.cos(a) * r, z = this.cz + Math.sin(a) * r;
-                // keeps a teasing distance: out of easy reach, never across the whole arena
-                const score = -Math.abs(Math.hypot(x - app.px, z - app.pz) - 50) - 0.3 * Math.hypot(x - b.x, z - b.z);
-                if (score > bd) { bd = score; best = { x, z }; }
-              }
-              this.wp = best; this.wpT = 3.5;
-            }
-            wantYaw = Math.atan2(this.wp.x - b.x, this.wp.z - b.z);
-            wantSpd = this.state === 'recover' ? cruise * 0.3 : cruise * (this.enraged ? 0.82 : 0.75);
+            // A joust, not a chase round the rink (owner, 2026-12). After a pass it does not flee: it rolls on
+            // straight, turns and comes at you again. Only with the racer on top of it does it make room first,
+            // in a straight line (_runOut).
+            const close = d < 34;
+            if (!close) this.wp = null;
+            else if (!this.wp || Math.hypot(this.wp.x - b.x, this.wp.z - b.z) < 12) this.wp = this._runOut(b);
+            this.runT = this.state === 'flee' ? (this.runT || 0) + dt : 0;
+            const far = d > this.JOUST.from;   // too far off to charge from: it comes nearer first
+            wantYaw = this.wp ? Math.atan2(this.wp.x - b.x, this.wp.z - b.z) : (far ? Math.atan2(dxp, dzp) : b.yaw);
+            wantSpd = this.state === 'recover' ? cruise * 0.3 : cruise * (close ? (this.enraged ? 0.82 : 0.75) : (far ? 0.8 : 0.4));
             // mines behind it
             this.mineCd -= dt;
             if (this.mineCd <= 0 && this.state === 'flee') {
@@ -1930,14 +1977,24 @@
               HQVoice.say('duel_mine', { prio: 1, cd: 15000, maxDelay: 1000 });
             }
             this.turnCd -= dt;
-            if (this.turnCd <= 0 && this.state === 'flee' && d > 14 && d < 95) {
+            this.evadeCd = (this.evadeCd || 0) - dt;
+            if (this.state === 'flee' && this._tailed(b, d)) {
+              // a racer bearing down on it: it jinks aside once
+              const right = (app.px - b.x) * Math.cos(b.yaw) - (app.pz - b.z) * Math.sin(b.yaw) > 0;
+              this.state = 'swerve'; this.st = 0.5; this.swerveYaw = b.yaw + (right ? -1 : 1);
+              this.evadeCd = (5 + Math.random() * 2) * (this.enraged ? 0.7 : 1);
+            } else if (this.state === 'flee' && d > 14 && !far && ((!close && this.runT > (this.lungeHit ? 1.6 : 0.5)) || this.turnCd <= 0)) {
+              this.wp = null;
               this.state = 'spin'; this.st = 0.85; this.lungeHit = false;
               if (!this.aimLine) this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
               this.aimLine.visible = false;
-              this._tip('⬅ 돌아서 돌진해요! 옆으로 비켜요 ➡', '⬅ It turns to charge! Steer aside ➡', 1.4);
+              this._tip('돌아서 돌진해요! 비키거나 대시로 맞받아쳐요', 'It turns to charge! Steer aside, or meet it with a dash', 1.6);
               HQVoice.say('duel_turn', { prio: 1, cd: 9000 });
               if (typeof SfxBank !== 'undefined') SfxBank.play('laser_0', { gain: 0.4, rate: 0.6 });
             }
+          } else if (this.state === 'swerve') {
+            wantYaw = this.swerveYaw; turnRate = 6; wantSpd = cruise * 1.2;
+            if (this.st <= 0) { this.state = 'flee'; this.wp = null; }
           } else if (this.state === 'spin') {
             // brakes into a skid and turns to face you
             wantYaw = Math.atan2(dxp, dzp); turnRate = 5.5; wantSpd = 0;
@@ -1945,7 +2002,7 @@
             // spins its wheels before it goes: smoke off the back
             if (typeof RoadFeel !== 'undefined' && RoadFeel.puff && Math.random() < 0.8) { const bk = this._carDim.hd; RoadFeel.puff(b.x - Math.sin(b.yaw) * bk, 0.6, b.z - Math.cos(b.yaw) * bk, -Math.sin(b.yaw) * 5 + (Math.random() - 0.5) * 3, 1.5, -Math.cos(b.yaw) * 5 + (Math.random() - 0.5) * 3, 0xe9d5ff, 1.2, 4.5, 0.55, 0.8); }
             if (this.st <= 0) {
-              this.state = 'dash'; this.st = 1.15; this.dashYaw = b.yaw; this.aimLine.visible = false;
+              this.state = 'dash'; this.st = this.JOUST.sec; this.dashYaw = b.yaw; this.aimLine.visible = false;
               if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.6, rate: 0.9 });
             }
           } else if (this.state === 'dash') {
@@ -1954,10 +2011,12 @@
               this.lungeHit = true; this._hurt(this.HIT.ram, b.x, b.z, 'ram', this._driven(this.dashYaw, b));
               if (PhysicsArena.halted()) return;
             }
-            if (this.st <= 0) {
+            // It runs on well past you before it stops, so that you turn and meet it again down the rink
+            // (a pass that ended beside you left the two of you circling each other).
+            if (this.st <= 0 || -(dxp * Math.sin(this.dashYaw) + dzp * Math.cos(this.dashYaw)) > this.JOUST.past) {
               this.turnCd = (this.enraged ? 2.3 : 3.0) + Math.random() * 1.1;
               if (!this.lungeHit) {
-                this.state = 'recover'; this.st = 1.7; this.openBonus = true;
+                this.state = 'recover'; this.st = this.JOUST.open * (this.enraged ? 0.8 : 1); this.openBonus = true;
                 this._say('💫 빗나갔어요! 빈틈이에요, 지금!', '💫 MISSED! It is open, strike now!', '#fde047');
                 HQVoice.say('duel_open', { prio: 2, cd: 6000 });
               } else this.state = 'flee';
@@ -1997,6 +2056,26 @@
         this._fence();
       },
 
+      // The core car's charge: from at most `from` m off, for at most `sec` s or until it is `past` m beyond you;
+      // a miss leaves it open for `open` s, far enough off to be run at in a straight line.
+      JOUST: { from: 90, sec: 2.6, past: 55, open: 3.2 },
+      // Where the core car runs to: straight away from the racer, about 78 m off; with the wall close that
+      // way, across the middle of the rink instead (past the racer: a chance to meet it).
+      _runOut(b) {
+        const d = Math.hypot(b.x - app.px, b.z - app.pz) || 1, lim = this.R - 16;
+        let x = app.px + (b.x - app.px) / d * 78, z = app.pz + (b.z - app.pz) / d * 78;
+        const r = Math.hypot(x - this.cx, z - this.cz);
+        if (r > lim) { x = this.cx + (x - this.cx) / r * lim; z = this.cz + (z - this.cz) / r * lim; }
+        if (Math.hypot(x - b.x, z - b.z) < 28) { x = this.cx - (b.x - this.cx) * 0.75; z = this.cz - (b.z - this.cz) * 0.75; }
+        return { x, z };
+      },
+      // The racer is closing on the fleeing car and about to reach it (not in a dash, which is too quick).
+      _tailed(b, d) {
+        if (this.evadeCd > 0 || !(this.rams > 0) || app.superDashTimer > 0 || app.hyperWarpTimer > 0) return false;
+        const closing = ((PhysicsArena.vx - this.cvx) * (b.x - app.px) + (PhysicsArena.vz - this.cvz) * (b.z - app.pz)) / d;
+        return closing > 9 && d > b.hitR + 5 && d < b.hitR + 17;
+      },
+
       _toStalk(F) {
         this.state = 'stalk'; this.openBonus = false;
         this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease()) * GameMode.cur().finalGap;
@@ -2009,7 +2088,7 @@
         }
         this.aimLine.scale.x = this._dims(b).hw * 1.5;
         this.aimLine.visible = false;
-        this._tip('⬅ 돌진해 와요! 옆으로 비켜요 ➡', '⬅ It is charging! Steer aside ➡', 1.4);
+        this._tip('돌진해 와요! 비키거나 대시로 맞받아쳐요', 'It is charging! Steer aside, or meet it with a dash', 1.6);
         HQVoice.say('duel_charge', { prio: 1, cd: 10000 });
         if (b.life) b.life.squashV += 7;
       },

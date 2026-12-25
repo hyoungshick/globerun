@@ -308,10 +308,15 @@ the camera inside a building, and a save that a crash or an older copy of the ga
   fixed strength at the call site, and do not synthesize a hit from noise or oscillators.
 - In a hit the weight (`imp_thud`, `imp_slam`, the blow under it) is always louder than the ring (`imp_metal`): more steel
   than weight sounds like an empty can (owner, 2026-12).
+- The final boss and the racer meet along the line between them (owner, 2026-12): it comes in, stands, gives ground to a ram, steps
+  aside or charges through. Do not give it a move that keeps it at a distance round the racer (strafing, a spot to one side, a
+  flight that follows the racer's position): that is what made the two circle each other.
 - No ring spreading over the ground or the screen marks a blow, a landing or an attack (owner, 2026-12). What a blow throws up is
   `FXPool.spawnGroundKick`; the one hoop left is the pickup in Ring Rush (`FXPool.spawnRingPop`).
 - When the final boss hits, the ride shows which attack it was: every cause has a row in `FinalDuel.CAUSE` (its name) and one in
   `FinalDuel.BLOW` (what it does to the ride). A freeze or a flash means the racer was hit; the boss's own moves use `FinalDuel._rumble`.
+- A blow to the racer writes no number and no damage notice (owner, 2026-12): the hearts, the ride's own damage and its smoke show it.
+  Only a named blow of the final boss is written out (`FinalDuel.CAUSE`).
 - Damage is shown in steps (owner, 2026-12): how deep a dent may go follows the health lost (`CrumpleEngine.give`), and smoke,
   torn panels, fire and the sag come from the places that were hit (`MonsterWounds`). Do not add damage smoke elsewhere on a monster.
 - The chase camera is kept out of solids by `CameraClear.reach`; a new camera mode that follows the car uses it too.

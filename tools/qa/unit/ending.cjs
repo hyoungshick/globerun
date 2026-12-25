@@ -188,38 +188,40 @@ test('the ending drive is a fast run with a different camera in each city', () =
   assert.equal(new Set(cams.map(String)).size, 3, 'three different shots: ' + JSON.stringify(cams));
 });
 
-test('the ending thaw melts all of the globe ice: the Antarctic first, then each city in the order won', () => {
+test('the ending thaw runs over the whole globe from the Antarctic, and only then is the sheet gone', () => {
   const d = endingFlowFixture();
   d.run(`
-    const U = {uCover:{value:0},uTime:{value:0},uMelt:{value:0},uC:{value:Chapter._cities().map(()=>({w:-1}))},uFx:{value:0},uRing:{value:-1},uSweep:{value:-9},uB:{value:new Array(20).fill(-1)}};
+    const U = {uCover:{value:0},uTime:{value:0},uMelt:{value:0},uC:{value:Chapter._cities().map(()=>({w:-1}))},uFx:{value:0},uRing:{value:-1},uSweep:{value:-9},uB:{value:new Array(20).fill(-1)},uThaw:{value:-1},uThawC:{value:{}},uGlow:{value:0}};
     Chapter._build = silent; Chapter.shell = {material:{uniforms:U}, visible:false}; Chapter.melt = Chapter._cities().map(()=>0); Chapter.burst = Chapter._cities().map(()=>-1);
-    ThawCine._motes = ThawCine._sound = silent;
+    ThawCine._motes = ThawCine._fragments = ThawCine._fragTick = ThawCine._sound = silent;
     globeGroup = globeGroup || {visible:false}; skyMesh = skyMesh || {visible:true}; playerRoot = playerRoot || {visible:true}; cityWorldGroup = cityWorldGroup || {visible:true}; scene = scene || {};
     const cs = Chapter._cities(), fin = cs.findIndex(c=>c.isFinal);
-    Journey.order = () => [GLOBE_CITIES[3], GLOBE_CITIES[0]];
+    app.clearedRegions = {}; app.clearedRegions[GLOBE_CITIES[3].id] = true;
     window.__qaSkipFlow = false;
     ThawCine.play(resumeEnding);
     var seen = [];
     for (let i = 0; i < 1000 && ThawCine.active; i++) {
       ThawCine.update(0.02); Chapter._thaw(i * 0.02, 0.02);
-      if (i % 25 === 0) seen.push({t: ThawCine.t, cover: U.uCover.value, fin: U.uC.value[fin].w, c3: U.uC.value[3].w, c0: U.uC.value[0].w, c1: U.uC.value[1].w});
+      if (i % 5 === 0) seen.push({t: ThawCine.t, cover: U.uCover.value, front: U.uThaw.value, glow: U.uGlow.value, fin: U.uC.value[fin].w, c3: U.uC.value[3].w, c0: U.uC.value[0].w});
     }
   `);
   assert.equal(d.app.mode, 'endingThaw');
-  const seen = d.run('seen');
+  const seen = d.run('seen'), T = d.run('({SPARK: ThawCine.SPARK, GONE: ThawCine.GONE, DUR: ThawCine.DUR, SKIP: ThawCine.SKIP})');
   const at = (t) => seen.find((x) => x.t >= t);
-  assert.ok(at(0.5).fin > 0, 'the Antarctic thaws first');
-  assert.ok(at(1.0).c3 > at(1.0).c0, 'the first city won opens before the second');
-  assert.ok(at(1.0).c0 >= at(1.0).c1, 'cities not yet won in this journey come last');
-  const last = seen[seen.length - 1];
-  assert.ok(last.c1 > 1.9 && last.fin > 1.9, 'every circle runs out until they meet');
-  assert.ok(at(4.0).cover > 0.99 && last.cover < 0.05, 'the sheet itself fades only at the end');
+  assert.ok(seen.every((x, i) => i === 0 || x.front >= seen[i - 1].front), 'the front only ever runs on');
+  assert.ok(at(T.SPARK).front < 0.2 && at(T.SPARK).glow > 0.1, 'first the cracks light up round the Antarctic');
+  assert.ok(at(T.GONE - 0.1).front > Math.PI + 0.4, 'by the time the sheet goes the front is past the far side, ragged edge and all');
+  assert.ok(at(T.GONE - 0.1).cover === 1 && seen[seen.length - 1].cover === 0, 'the sheet is there until the front has passed everything');
+  assert.ok(seen.every((x) => x.fin === -1 && x.c0 === -1 && x.c3 > 0), 'the circles round the cities stay as the journey left them');
+  assert.ok(Math.abs(seen[seen.length - 1].t - T.DUR) < 0.2 && T.DUR >= 9, 'it takes its time');
   assert.equal(d.run('ThawCine.active'), false);
   assert.equal(d.app.continues, 1, 'then the ending goes on, once');
   assert.equal(d.run('Chapter.cover'), 0, 'and the healed globe has no ice');
-  // a tap skips it; a cancel (run boundary) releases it without going on
-  d.run('ThawCine.play(resumeEnding); document.getElementById("thawCine").dispatchEvent?.(new Event("pointerdown"))');
-  d.run('ThawCine.active && ThawCine.finish()');
+  // a tap skips it (not the tap that was still closing the story); a cancel (run boundary) releases it without going on
+  const cine = fs.readFileSync(path.join(root, 'src', '05zc_campaign.js'), 'utf8');
+  assert.match(cine, /if \(this\.t > this\.SKIP\) this\.finish\(\);/);
+  assert.ok(T.SKIP >= 1 && T.SKIP <= 2.5);
+  d.run('ThawCine.play(resumeEnding); ThawCine.finish()');
   assert.equal(d.app.continues, 2);
   d.run('ThawCine.play(resumeEnding); TourScope.newRun()');
   assert.equal(d.run('ThawCine.active'), false);

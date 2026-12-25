@@ -439,7 +439,7 @@ function duelMoves() {
   const b = { x: 0, z: 0, yaw: 0, life: { squashV: 0 } };
   // One frame of the leap as update() runs it: the state timer counts down, then the leap moves.
   const frame = (dt) => { FD.st -= dt; FD._updateLeap(b, dt, 0); };
-  return { FD, b, app: ctx.app, hurts, frame, group: ctx.cityWorldGroup };
+  return { FD, b, app: ctx.app, arena: ctx.PhysicsArena, hurts, frame, group: ctx.cityWorldGroup };
 }
 
 // SaveStore: version stamp, repair from the backup, newer-version guard (src/05h_cloud_save.js).

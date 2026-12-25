@@ -328,3 +328,57 @@ test('every mark on the ice is drawn over the sheet ice: circle, shadows, cracks
     return JSON.stringify({ice,marks:[F.leapMark,F.leapShadow,F.zones[0].ring,F.zones[1].ring,F.mines[0].ring,F.scar,F.beamFan,F.beam.userData.floor].map(m=>m.material.polygonOffset?m.material.polygonOffsetFactor:0)});})()`));
   assert.equal(r.marks.length,8); for (const f of r.marks) assert.ok(f<r.ice, 'a mark at '+f+' lies under the ice at '+r.ice);
 });
+
+test('a dash into the charge breaks it: the blow counts for more and leaves the boss reeling with its guard down', () => {
+  for (const car of [false, true]) {
+    const d=duelResources();
+    const r=JSON.parse(d.run(`(()=>{const F=FinalDuel; F.form=${car?2:1}; F.car=${car}?attackBoss.mesh:null; F.state='${car?'dash':'lunge'}'; F.pool=F._hp(${car?1:0}); attackBoss.maxHp=F.pool; F.last=null; F.breaking=false; F.enraged=true;
+      SfxBank.play=HQVoice.say=FXPool.addFloatingText=F._hideAim=F._rumble=F._enrage=silent; Object.assign(app,{px:0,pz:20}); attackBoss.x=attackBoss.z=0;
+      const full=F.pool; F._onDamage(20);
+      return JSON.stringify({lost:full-F.pool,state:F.state,open:F.openBonus,st:F.st,away:${car}?F.cvz:F.vz,recoil:F.recoil});})()`));
+    assert.equal(r.lost, 20 * 1.5, 'the clash itself counts for more, once');
+    assert.equal(r.state, 'recover'); assert.equal(r.open, true); assert.ok(r.st >= 2);
+    assert.ok(r.away < 0, 'thrown back from the racer');
+  }
+});
+
+test('the last blow holds the clock and puts it away; nothing pushes the countdown back up', () => {
+  const d=setup();
+  d.run("app.mode='driving'; app.phase='chase'; app.paused=false; app.stageMaxSec=60; CoachTutorial.timeScale=()=>1; RunClock.start(); RunClock.advance(1)");
+  assert.equal(d.app.timeLeft, 59);
+  d.run('FinalDuel.last={}; RunClock.advance(1)');
+  assert.equal(d.app.timeLeft, 59, 'held');
+  d.run('FinalDuel.last=null; RunClock.advance(1)');
+  assert.equal(d.app.timeLeft, 58);
+  const duel=fs.readFileSync(path.join(root,'src','05q_final_duel.js'),'utf8');
+  assert.doesNotMatch(duel, /app\.timeLeft\s*=/, 'the duel never writes the countdown');
+  assert.match(html, /#topCountdownWrap\.duel-held \{ visibility: hidden; \}/);
+  assert.match(duel, /_lastStart\(\) \{[\s\S]{0,400}this\._clock\(false\)/);
+});
+
+test('the rink is laid when the final city is first shown, so the ride is never picked on the road under it', () => {
+  const flow=fs.readFileSync(path.join(root,'src','05g_flow_voice_tension.js'),'utf8');
+  assert.match(flow, /_showCityWorld\(\) \{\n[^\n]*isFinal\) FinalDuel\.stage\(\);[^\n]*\n\s*globeGroup\.visible = false;/);
+  const d=duelResources();
+  const r=JSON.parse(d.run(`(()=>{const F=FinalDuel; let laid=0, mood=0; F._ensureArena=()=>laid++; F._atmosphere=()=>{mood++; F.fog={};}; F.fog=null; F.stage(); F.stage();
+    return JSON.stringify({laid,mood,px:app.px,pz:app.pz});})()`));
+  assert.deepEqual(r, {laid:2, mood:1, px:-32, pz:0});
+});
+
+test('the takedown replay draws no rings, and its blast is a flash the racer rides out of', () => {
+  const loop=fs.readFileSync(path.join(root,'src','06_live_api_gameloop_bootstrap.js'),'utf8');
+  assert.doesNotMatch(loop, /matrixRings/);
+  const world=fs.readFileSync(path.join(root,'src','05_openworld_signs_agents_items.js'),'utf8');
+  const m=world.match(/shatterFireballs\.push\(\{ mesh: fbMesh, mat: fbMat, age: 0, maxAge: ([\d.]+) \}\)/);
+  assert.ok(m && +m[1] <= 0.6, 'over within the first part of the last act');
+  const grow=world.match(/const sc = 1\.0 \+ \(1 - \(1 - p\) \* \(1 - p\)\) \* ([\d.]+);/);
+  assert.ok(grow && 2.2 * (1 + +grow[1]) < 9, 'never a dome over the ride');
+});
+
+test('a blow to the racer writes no number and no damage notice: only a named blow of the final boss is written', () => {
+  const phys=fs.readFileSync(path.join(root,'src','04_physics_and_fx.js'),'utf8');
+  const lose=section(phys,'      losePlayerHearts(','      // ');
+  assert.doesNotMatch(phys, /`💔 -\$\{loss\}`/);
+  const cond=fs.readFileSync(path.join(root,'src','05e_player_systems.js'),'utf8');
+  assert.doesNotMatch(cond, /CHASSIS DAMAGED|차체 손상|LIMPING/);
+});

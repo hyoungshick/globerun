@@ -1429,7 +1429,7 @@
       // No suspended interval belongs to the first resumed frame, even if a
       // WebView delivered no RAF at all while it was in the background.
       syncFrameTime() { lastFrameMs = Math.max(lastFrameMs, performance.now()); },
-      running() { return (typeof Gate === 'undefined' || Gate.foreground()) && app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
+      running() { return (typeof Gate === 'undefined' || Gate.foreground()) && app.mode === 'driving' && !app.paused && !StageFlow.holdsClock() && !FinalDuel.holdsClock(); },
       // A run's clock starts full and at zero played.
       start() { app.timeLeft = app.stageMaxSec; app.elapsedSec = 0; },
       advance(rawDt) {
@@ -1512,7 +1512,6 @@
           playerRoot.rotation.set(0, impactYaw, 0);
         }
       }
-      app.matrixRings = [];
       SoundStudio.playVoiceOrBoost(app.mountId);
       app.lastRunWon = true;
 
@@ -2439,28 +2438,6 @@
         ctx.fillStyle = vg;
         ctx.fillRect(0, 0, cw.width, cw.height);
 
-        // Concentric Matrix Bullet-Time Air-Distortion Shockwave Ripples around 3D Collision Point!
-        if (app.mode === 'finalTakedownCam' && Array.isArray(app.matrixRings) && app.matrixRings.length > 0 && camera) {
-          _projVec.set(app.takedownImpactX || app.px, (app.takedownBaseY || 0) + 1.85, app.takedownImpactZ || app.pz).project(camera);
-          if (_projVec.z < 1.0) {
-            const mx = (_projVec.x * 0.5 + 0.5) * cw.width;
-            const my = (-_projVec.y * 0.5 + 0.5) * cw.height;
-            app.matrixRings.forEach((mr) => {
-              if (!mr || !(mr.age >= 0) || !(mr.maxAge > 0)) return;
-              const rp = Math.max(0, Math.min(1, mr.age / mr.maxAge));
-              const radMajor = Math.max(1.5, 24 + rp * Math.max(0, mr.maxR || 240));
-              const radMinor = Math.max(1.5, radMajor * 0.68);
-              ctx.save();
-              ctx.strokeStyle = mr.cyan ? `rgba(103, 232, 249, ${Math.max(0, (1 - rp) * 0.78).toFixed(3)})` : `rgba(110, 231, 183, ${Math.max(0, (1 - rp) * 0.72).toFixed(3)})`;
-              ctx.lineWidth = Math.max(1.0, (1 - rp) * 5.5 + 1.2);
-              ctx.beginPath();
-              ctx.ellipse(mx, my, radMajor, radMinor, mr.tilt || 0, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.restore();
-            });
-          }
-        }
-
         // Subtle Broadcast Scanlines
         ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
         for (let y = 0; y < cw.height; y += 5) {
@@ -2864,7 +2841,9 @@
       ctx.arc(half, half, half - 1, 0, Math.PI * 2);
       ctx.clip();
 
-      ctx.fillStyle = '#182b20';
+      // The final duel is fought on a rink: the map shows the ice, not the roads under it.
+      const rink = app.activeCity && app.activeCity.isFinal && typeof FinalDuel !== 'undefined' && FinalDuel.arena ? FinalDuel : null;
+      ctx.fillStyle = rink ? '#46566e' : '#182b20';
       ctx.fillRect(0, 0, w, h);
 
       // The escape grid is shown wider so the Titan and the next junctions fit on the map. The Grand
@@ -2887,7 +2866,11 @@
       }
 
       ctx.lineCap = 'round';
-      world.edges.forEach((e) => {
+      if (rink) {
+        ctx.fillStyle = '#dbeafe'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc((rink.cx - app.px) * scale, (rink.cz - app.pz) * scale, rink.R * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      else world.edges.forEach((e) => {
         if (Math.abs(e.ax - app.px) > 450 && Math.abs(e.bx - app.px) > 450) return;
         ctx.strokeStyle = e.isBridge ? '#38bdf8' : (e.isNarrow ? '#34d399' : (e.surface === 'gravel' ? '#d97706' : '#a8a29e'));
         ctx.lineWidth = Math.max(1.8, e.halfW * 0.36);
@@ -3596,14 +3579,6 @@
         const timeScale = el < 1.35 ? 0.34 : (el < 2.85 ? 0.042 : 0.28);
         const slowDt = rawDt * timeScale;
 
-        // Advance Matrix air-ripple shockwave rings in real-time so they shimmer during Bullet-Time!
-        if (Array.isArray(app.matrixRings)) {
-          for (let ri = app.matrixRings.length - 1; ri >= 0; ri--) {
-            app.matrixRings[ri].age += rawDt;
-            if (app.matrixRings[ri].age >= app.matrixRings[ri].maxAge) app.matrixRings.splice(ri, 1);
-          }
-        }
-
         SoundStudio.updateFrame(app.mountId, el < 1.35 ? 210 : (el < 2.85 ? 28 : 135), el < 1.35, 0, false, true, 0.2);
         updateBossProjectilesAndFlyingArmor(slowDt);
         FXPool.update(slowDt, el < 1.35 ? 215 : 140);
@@ -3675,11 +3650,6 @@
             FXPool.spawnBurst(impX - fwdX * 1.2, baseY + 1.8, impZ - fwdZ * 1.2, 0x67e8f9, 52);
             FXPool.spawnBurst(impX, baseY + 2.2, impZ, 0xfef08a, 48);
             FXPool.spawnGroundKick(impX, baseY + 0.35, impZ, 16.0);
-            app.matrixRings.push(
-              { age: 0, maxAge: 1.45, maxR: 260, cyan: true, tilt: 0.12 },
-              { age: -0.22, maxAge: 1.35, maxR: 340, cyan: false, tilt: -0.10 },
-              { age: -0.45, maxAge: 1.25, maxR: 410, cyan: true, tilt: 0.05 }
-            );
           }
 
           const p2 = Math.min(1.0, (el - 1.35) / 1.50);
@@ -3719,7 +3689,6 @@
               if (typeof shatterBossIntoPieces === 'function') shatterBossIntoPieces(b);
             }
             SoundStudio.playCatastrophicBossShatter();
-            app.matrixRings.push({ age: 0, maxAge: 0.95, maxR: 480, cyan: true, tilt: 0 });
           }
 
           if (el >= 3.45 && !app.takedownStage3Done) {
@@ -3751,12 +3720,15 @@
           const postAng = endStartAng + p3 * 0.58;
           const postDist = 14.5 + p3 * 4.2;
           const shake = el < 3.55 ? (Math.random() - 0.5) * 0.42 : 0;
-          camX = impX + Math.sin(postAng) * postDist + shake;
-          camZ = impZ + Math.cos(postAng) * postDist;
-          camY = baseY + 3.2 + p3 * 2.8 + shake * 0.5;
-          lookX = impX * 0.62 + app.px * 0.38;
-          lookZ = impZ * 0.62 + app.pz * 0.38;
-          lookY = baseY + 2.05;
+          // The shot goes with the racer as it rides out of the blast, and ends on it (under the banner).
+          const heroK = Math.min(1, p3 * 1.5), heroS = heroK * heroK * (3 - 2 * heroK);
+          const cx0 = impX + (app.px - impX) * heroS * 0.85, cz0 = impZ + (app.pz - impZ) * heroS * 0.85;
+          camX = cx0 + Math.sin(postAng) * (postDist - heroS * 6.5) + shake;
+          camZ = cz0 + Math.cos(postAng) * (postDist - heroS * 6.5);
+          camY = baseY + 3.2 + p3 * 1.6 + shake * 0.5;
+          lookX = impX + (app.px - impX) * (0.38 + 0.62 * heroS);
+          lookZ = impZ + (app.pz - impZ) * (0.38 + 0.62 * heroS);
+          lookY = baseY + 2.05 + heroS * 1.9;
         }
 
         // A hippo or dino gallops into the hit and runs on through the wreckage (in slow motion).

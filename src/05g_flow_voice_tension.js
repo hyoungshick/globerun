@@ -368,6 +368,7 @@
       },
 
       _showCityWorld() {
+        if (app.activeCity && app.activeCity.isFinal) FinalDuel.stage();   // the rink, from the first frame
         globeGroup.visible = false;
         cityWorldGroup.visible = true;
         playerRoot.visible = true;
@@ -1161,9 +1162,9 @@
         this.onDone = onDone;
         this.active = true;
         this.idx = Math.max(0, this.ids.indexOf(app.mountId));
-        this.orbit = app.heading + Math.PI * 0.85;
         StageFlow.holdBoss();
         StageFlow._showCityWorld();
+        this.orbit = app.heading + Math.PI * 0.85;
         app.mode = 'mountPick'; app.phase = 'pick'; app.speed = 0;
         document.getElementById('drivingHud').classList.add('hidden');
         if (!this.ring) {

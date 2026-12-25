@@ -602,12 +602,6 @@
         const lost = 1 - app.hearts / Math.max(1, app.maxHearts);
         this.tier = lost >= 0.74 ? 3 : (lost >= 0.49 ? 2 : (lost >= 0.24 ? 1 : 0));
         if (this.tier !== this._lastTier) {
-          if (this.tier > this._lastTier && this.tier >= 2) {
-            const animal = this.isAnimal();
-            FXPool.addFloatingText(this.tier === 3
-              ? (app.lang === 'en' ? (animal ? '🥵 EXHAUSTED! FIND A ❤️' : '🔥 ENGINE FAILING! FIND A ❤️') : (animal ? '🥵 탈진 직전! ❤️ 아이템을 찾아!' : '🔥 엔진 고장 직전! ❤️ 아이템을 찾아!'))
-              : (app.lang === 'en' ? (animal ? '🩹 LIMPING' : '⚠️ CHASSIS DAMAGED') : (animal ? '🩹 다리 부상' : '⚠️ 차체 손상')), '#fb923c');
-          }
           this._lastTier = this.tier;
           this._badge();
         }

@@ -593,6 +593,10 @@
     #thawCine.hidden { display: none; }
     #thawCine .tc-cap { font: 800 clamp(15px, 4.2vmin, 24px)/1.35 sans-serif; color: #fde68a; letter-spacing: 0.04em; text-align: center; word-break: keep-all; text-shadow: 0 2px 14px rgba(0,0,0,0.7); opacity: 0; transform: translateY(8px); transition: opacity 1.2s ease, transform 1.2s ease; }
     #thawCine.cap .tc-cap { opacity: 1; transform: none; }
+    #thawCine .tc-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(255,250,225,0.95), rgba(255,226,150,0.55) 45%, rgba(255,210,120,0) 78%); }
+    #thawCine.flash .tc-flash { animation: tcFlash 1.5s ease-out both; }
+    @keyframes tcFlash { 0% { opacity: 0; } 9% { opacity: 0.9; } 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { #thawCine.flash .tc-flash { animation: none; } }
     /* yes/no card for actions that cannot be undone (new game) */
     #confirmCard { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.6); }
     #confirmCard.hidden { display: none; }
@@ -716,6 +720,8 @@
     /* ---- Stage flow: free ride, warning, countdown, tension ---- */
     body.phase-cruise #hudBossCard, body.phase-cruise #topCountdownWrap > #topTimeNormalPill,
     body.phase-cruise #topRedUrgentStage { visibility: hidden; }
+    /* The final duel's last blow cannot be lost: its clock is held and put away. */
+    #topCountdownWrap.duel-held { visibility: hidden; }
     #cruiseBanner { position: fixed; top: max(0.75rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 26; pointer-events: auto; }
     #cruiseBanner .cruise-card { background: linear-gradient(180deg, rgba(8,47,73,0.86), rgba(2,6,23,0.82)); border: 1.5px solid rgba(125,211,252,0.55);
       border-radius: 18px; padding: 8px 14px 9px; min-width: 240px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); text-align: center; }
@@ -10323,7 +10329,8 @@
         if (hitX !== undefined) ScreenFlash.from(hitX, hitZ, 0.55 + loss * 0.3);
         SoundStudio.playDamageHit();
         FeelFX.hurt(loss);
-        FXPool.addFloatingText(what || `💔 -${loss}`, '#fb7185');
+        // The hearts in the corner show the cost; only a named blow (the final boss's) is written out.
+        if (what) FXPool.addFloatingText(what, '#fb7185');
 
         const rack = document.getElementById('topRightHeartsRack');
         if (rack) {
@@ -12798,10 +12805,10 @@
 
       // 3) Expanding 3D Golden-Crimson Fireball Sphere + Hide Intact Boss Body!
       const fbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-      const fbMesh = new THREE.Mesh(new THREE.SphereGeometry(2.2, 18, 14), fbMat);
+      const fbMesh = new THREE.Mesh(new THREE.SphereGeometry(2.2, 32, 22), fbMat);
       fbMesh.position.copy(centerW);
       cityWorldGroup.add(fbMesh);
-      world.shatterFireballs.push({ mesh: fbMesh, mat: fbMat, age: 0, maxAge: 1.15 });
+      world.shatterFireballs.push({ mesh: fbMesh, mat: fbMat, age: 0, maxAge: 0.5 });
 
       b.mesh.visible = false;
       FXPool.spawnBurst(centerW.x, centerW.y, centerW.z, 0xfef08a, 85);
@@ -12955,10 +12962,11 @@
             world.shatterFireballs.splice(f, 1);
             continue;
           }
-          const sc = 1.0 + p * 5.8;
+          // A flash the racer rides out of, not a dome that swallows the ride for the rest of the shot.
+          const sc = 1.0 + (1 - (1 - p) * (1 - p)) * 2.4;
           fb.mesh.scale.setScalar(sc);
           fb.mat.color.setHex(p < 0.35 ? 0xffffff : (p < 0.7 ? 0xfbbf24 : 0xef4444));
-          fb.mat.opacity = (1.0 - p) * 0.90;
+          fb.mat.opacity = (1.0 - p) * (1.0 - p) * 0.90;
         }
       }
       if (Array.isArray(world.bossProjectiles)) {
@@ -18981,12 +18989,6 @@
         const lost = 1 - app.hearts / Math.max(1, app.maxHearts);
         this.tier = lost >= 0.74 ? 3 : (lost >= 0.49 ? 2 : (lost >= 0.24 ? 1 : 0));
         if (this.tier !== this._lastTier) {
-          if (this.tier > this._lastTier && this.tier >= 2) {
-            const animal = this.isAnimal();
-            FXPool.addFloatingText(this.tier === 3
-              ? (app.lang === 'en' ? (animal ? '🥵 EXHAUSTED! FIND A ❤️' : '🔥 ENGINE FAILING! FIND A ❤️') : (animal ? '🥵 탈진 직전! ❤️ 아이템을 찾아!' : '🔥 엔진 고장 직전! ❤️ 아이템을 찾아!'))
-              : (app.lang === 'en' ? (animal ? '🩹 LIMPING' : '⚠️ CHASSIS DAMAGED') : (animal ? '🩹 다리 부상' : '⚠️ 차체 손상')), '#fb923c');
-          }
           this._lastTier = this.tier;
           this._badge();
         }
@@ -20215,6 +20217,7 @@
       },
 
       _showCityWorld() {
+        if (app.activeCity && app.activeCity.isFinal) FinalDuel.stage();   // the rink, from the first frame
         globeGroup.visible = false;
         cityWorldGroup.visible = true;
         playerRoot.visible = true;
@@ -21008,9 +21011,9 @@
         this.onDone = onDone;
         this.active = true;
         this.idx = Math.max(0, this.ids.indexOf(app.mountId));
-        this.orbit = app.heading + Math.PI * 0.85;
         StageFlow.holdBoss();
         StageFlow._showCityWorld();
+        this.orbit = app.heading + Math.PI * 0.85;
         app.mode = 'mountPick'; app.phase = 'pick'; app.speed = 0;
         document.getElementById('drivingHud').classList.add('hidden');
         if (!this.ring) {
@@ -27929,8 +27932,8 @@
     const FinalDuel = {
       b: null, form: 1, R: 112, cx: 0, cz: 0, pool: 0,
       FORMS: [
-        { hp: 390, move: 0.6, turn: 1.0, gap: [1.5, 2.2] },
-        { hp: 260, move: 0.72, turn: 1.25, gap: [1.4, 2.0] }   // the core car
+        { hp: 520, move: 0.6, turn: 1.0, gap: [1.2, 1.8] },
+        { hp: 400, move: 0.72, turn: 1.25, gap: [1.4, 2.0] }   // the core car
       ],
       // Hearts an attack takes. A blow of the Titan is meant to be felt: about three of them end a run.
       HIT: { leap: 1.5, charge: 1.15, beam: 1.15, ram: 1.15, spikes: 0.75, mine: 0.5 },
@@ -27951,6 +27954,13 @@
 
       // ---------------------------------------------------------------- standoff
       // quick: a retry skips the cut and goes straight to the count.
+      // The rink is there from the first frame of the stage: the ride is picked standing on the ice, not on
+      // the road that lies under it.
+      stage() {
+        this._ensureArena();
+        if (!this.fog) this._atmosphere(true);
+        app.px = this.cx - 32; app.pz = this.cz; app.heading = Math.PI / 2; app.speed = 0;
+      },
       beginStandoff(done, quick) {
         const b = world.boss;
         if (!b || !b.mesh) return false;
@@ -28460,6 +28470,9 @@
         const dx = app.px - b.x, dz = app.pz - b.z, dn = Math.hypot(dx, dz) || 1, ux = dx / dn, uz = dz / dn;
         const hx = app.px - ux * 2.2, hz = app.pz - uz * 2.2;
         const open = this.state === 'recover' && this.openBonus;
+        this.rams = (this.rams || 0) + 1; this.evadeCd = Math.max(this.evadeCd || 0, 2.5); this.recoil = !this.car;
+        // Met head on: a dash into its charge breaks the charge and leaves it reeling, guard down.
+        if (!this.last && (this.car ? this.state === 'dash' : this.state === 'lunge')) { dmg *= this.CLASH; this._clash(b, ux, uz); }
         if (open) {
           dmg *= this.OPENING;
           FXPool.addFloatingText(app.lang === 'en' ? '💥 OPENING HIT!' : '💥 빈틈 공격!', '#fde047');
@@ -28518,6 +28531,17 @@
         }
       },
 
+      CLASH: 1.5,
+      _clash(b, ux, uz) {
+        this._hideAim(); this.chain = 0; this.lungeHit = true;
+        this.state = 'recover'; this.st = 2.2; this.openBonus = true;
+        if (this.car) { this.cv = 0; this.cvx = -ux * 14; this.cvz = -uz * 14; this.turnCd = 3; this.wp = null; }
+        else { this.vx = -ux * 14; this.vz = -uz * 14; }
+        this._shardBurst(b.x + ux * (b.hitR || 4), 2.6, b.z + uz * (b.hitR || 4), 30, 26, 1.3, ux, uz, this.form === 2);
+        this._rumble(0.7);
+        HQVoice.say('duel_open', { prio: 2, cd: 6000 });
+      },
+
       // ---------------------------------------------------------------- the last blow
       // The core car is nearly spent. The storm stops, the music falls away, the fifteen shards
       // gathered on the tour light up round the player, Echo says the word, and the car stalls and
@@ -28528,7 +28552,7 @@
         this._cancelAttack(); this._clearHazards();
         (this.mines || []).slice().forEach(() => this._popMine(0, false));
         app.invulnTimer = Math.max(app.invulnTimer || 0, 30);
-        app.timeLeft = Math.max(app.timeLeft, 25);
+        this._clock(false);   // the clock is held (holdsClock) and put away
         // the storm stops
         const fx = document.getElementById('duelBlizzard'); if (fx) fx.classList.add('hidden');
         this._wind(false);
@@ -28546,6 +28570,9 @@
         this._tip('지금이에요! 모은 조각이 전부 함께해요. 들이받아요!', 'Now! Every shard you gathered is with you. Ram it!', 4, 'hit');
         HQVoice.say('duel_last', { prio: 3, cd: 0, maxDelay: 400 });
       },
+      // The last blow cannot be lost: the clock stands still for it (and is not shown).
+      holdsClock() { return !!this.last; },
+      _clock(show) { const el = document.getElementById('topCountdownWrap'); if (el) el.classList.toggle('duel-held', !show); },
       // Both the cinematic assist and a physical contact require a forward approach.
       // A boss moving into a parked or reversing player must not trigger the ending.
       // Driving forward is always required (never parked or reversing). After 8 s of the car
@@ -28565,7 +28592,6 @@
         if (L.hit) { if (app.mode === 'driving' && b.hp <= 0 && typeof onBossBustedVictory === 'function') onBossBustedVictory(); return; }
         L.t += dt;
         app.invulnTimer = Math.max(app.invulnTimer || 0, 2);
-        app.timeLeft = Math.max(app.timeLeft, 10);
         // the fog thins: the sky clears over the ice
         // (the sky update applies FinalDuel.fog every frame, so the duel's own fog value is what thins)
         if (this.fog) this.fog.d = Math.max(0.0012, this.fog.d - dt * 0.0008);
@@ -28620,7 +28646,7 @@
         if (L) L.shards.forEach((m) => { if (m.parent) m.parent.remove(m); m.material.dispose(); });
         if (L && L.shards[0]) L.shards[0].geometry.dispose();
         if (L) L.shards = [];
-        if (!keepFlag) this.last = null;
+        if (!keepFlag) { this.last = null; this._clock(true); }
       },
 
       _enrage() {
@@ -28879,7 +28905,7 @@
         b.finalPhase = 1; b.phaseSpeedMult = 1; b.phaseWeaponMult = 1; b.breaks = {};
         this.zones = []; this.mines = []; this.vx = 0; this.vz = 0;
         if (typeof MonsterModelVault !== 'undefined') MonsterModelVault.ensure('titan_core', 30000);
-        this.gap = 1.2; this.lastAtk = ''; this.chain = 0; this.sincePounce = 2; this.pounces = 0; this.pose = { curl: 0, arm: 0, pitch: 0 };
+        this.rams = 0; this.recoil = false; this.holdT = 0; this.counter = false; this.evadeCd = 0; this.hopCd = 0; this.gap = 1.2; this.lastAtk = ''; this.chain = 0; this.sincePounce = 2; this.pounces = 0; this.pose = { curl: 0, arm: 0, pitch: 0 };
         this._dim0 = null;
         this._ensureArena();
         this._atmosphere(true);
@@ -29262,20 +29288,25 @@
           const turn = (rate) => { b.yaw += Math.max(-rate * dt, Math.min(rate * dt, dy)); };
           if (this.state === 'stalk') {
             turn(F.turn * rage);
-            // Holds 14-34 m off, circling; closes in when the racer runs.
-            const fwd = d > hr + 34 ? 1 : (d < hr + 14 ? -0.6 : 0);
-            const side = Math.sin(now * 0.35) > 0 ? 1 : -1;
-            const spd = ref * F.move * rage;
-            tvx = Math.sin(b.yaw) * fwd * spd + Math.cos(b.yaw) * side * spd * 0.45;
-            tvz = Math.cos(b.yaw) * fwd * spd - Math.sin(b.yaw) * side * spd * 0.45;
+            // No circling at arm's length (owner, 2026-12): far off it strides straight in, and bounds when you
+            // run; close, it plants its feet and faces you, to be rammed, or steps out of a charge it sees coming.
+            // A ram drives it back: it gives ground with a bound along the line of the blow, and you come again
+            // with a run-up rather than nudging it on the spot.
+            const spd = ref * F.move * rage, fwd = d > hr + 44 && !(this.holdT > 0) ? 1 : 0;
+            this.holdT = Math.max(0, (this.holdT || 0) - dt);
+            tvx = Math.sin(b.yaw) * fwd * spd; tvz = Math.cos(b.yaw) * fwd * spd;
             this.gap -= dt;
-            // Between attacks it does not just pace: every second or two it bounds to a new spot
-            // round you, both feet off the ice.
-            this.hopCd = (this.hopCd || 0) - dt;
-            if (!this.hop && this.hopCd <= 0 && this.gap > 0.4) this._startHop(b, d, hr);
+            this.hopCd = (this.hopCd || 0) - dt; this.evadeCd = (this.evadeCd || 0) - dt;
+            if (!this.hop) {
+              if (this.recoil) this._startHop(b, d, hr, 'back');
+              else if (this._chargedAt(b, d, hr)) this._startHop(b, d, hr, 'aside');
+              else if (this.hopCd <= 0 && d > hr + 62 && this.gap > 0.4) this._startHop(b, d, hr, 'in');
+            }
             if (this.gap <= 0 && !this.hop) {
-              const kind = this._pickAttack(d, hr);
-              if (kind !== 'charge' || (d < hr + 70 && Math.abs(dy) < 0.6)) this._startAttack(kind, b, d);
+              // after a sidestep it answers at once with a charge of its own
+              const kind = this.counter ? 'charge' : this._pickAttack(d, hr);
+              if (this.counter || kind !== 'charge' || (d < hr + 70 && Math.abs(dy) < 0.6)) this._startAttack(kind, b, d);
+              this.counter = false;
             }
           } else if (this.state === 'cast') {
             turn(F.turn * 0.6);
@@ -29406,22 +29437,44 @@
       },
 
       // ---------------------------------------------------------------- moves before the change
-      // Bounding hops: a short crouch, then a jump of about 5 m, at most `reach` m towards a spot
-      // 20-30 m round you, and a thump and frost where it lands. Only the first form (the walker)
-      // hops. (A bound, not a teleport: about 15 m/s across the ice.)
-      HOP: { every: [1.0, 1.8], crouch: 0.18, air: 0.72, high: 5, reach: 14 },
-      _startHop(b, d, hr) {
+      // Two bounds, both off the ice and back with a thump (about 15 m/s; never a teleport). Only the walker.
+      //   closing in: when the racer keeps away, a jump of about 5 m high, `reach` m towards them;
+      //   a sidestep: low and quick, out of the line of a racer charging at it (EVADE).
+      HOP: { every: [1.2, 2.0], crouch: 0.18, air: 0.72, high: 5, reach: 16 },
+      // every: seconds between sidesteps; a dash is too quick for it, and the first ram is never dodged.
+      EVADE: { every: [6.5, 8.5], crouch: 0.12, air: 0.46, high: 2.2, speed: 14, from: 0.45, to: 1.3 },
+      // The racer is coming straight at it, fast, and will be there in about a second.
+      _chargedAt(b, d, hr) {
+        const E = this.EVADE;
+        if (this.form !== 1 || this.car || this.evadeCd > 0 || !(this.rams > 0) || app.superDashTimer > 0 || app.hyperWarpTimer > 0) return false;
+        const closing = (PhysicsArena.vx * (b.x - app.px) + PhysicsArena.vz * (b.z - app.pz)) / d, eta = (d - hr) / Math.max(1, closing);
+        return closing > E.speed && closing > Math.abs(app.speed) * 0.85 && eta > E.from && eta < E.to;
+      },
+      _startHop(b, d, hr, way) {
         if (this.form !== 1 || this.car) return;
-        const H = this.HOP, bear = Math.atan2(b.x - app.px, b.z - app.pz);
-        const side = Math.random() < 0.5 ? 1 : -1, ang = bear + side * (0.45 + Math.random() * 0.5);
-        const want = hr + 22 + Math.random() * 10;
-        let x1 = app.px + Math.sin(ang) * want, z1 = app.pz + Math.cos(ang) * want;
-        const r = Math.hypot(x1 - this.cx, z1 - this.cz), lim = this.R - 24;
-        if (r > lim) { x1 = this.cx + (x1 - this.cx) / r * lim; z1 = this.cz + (z1 - this.cz) / r * lim; }
-        const mv = Math.hypot(x1 - b.x, z1 - b.z);
-        if (mv > H.reach) { x1 = b.x + (x1 - b.x) / mv * H.reach; z1 = b.z + (z1 - b.z) / mv * H.reach; }
-        this.hop = { t: 0, crouch: H.crouch, dur: H.air, x0: b.x, z0: b.z, x1, z1, high: H.high * (0.8 + Math.random() * 0.4) };
-        this.hopCd = H.every[0] + Math.random() * (H.every[1] - H.every[0]);
+        const H = this.HOP, E = this.EVADE, ux = (b.x - app.px) / d, uz = (b.z - app.pz) / d, quick = way !== 'in';
+        const lim = this.R - 24, fit = (x, z) => { const r = Math.hypot(x - this.cx, z - this.cz); return r > lim ? [this.cx + (x - this.cx) / r * lim, this.cz + (z - this.cz) / r * lim] : [x, z]; };
+        // across the racer's line, to the side with more of the rink
+        const aside = () => {
+          const room = (this.cx - b.x) * uz - (this.cz - b.z) * ux, side = Math.abs(room) < 12 ? (Math.random() < 0.5 ? 1 : -1) : Math.sign(room), far = this._dims(b).hw + 10;
+          return fit(b.x + uz * side * far, b.z - ux * side * far);
+        };
+        let to;
+        if (way === 'back') {
+          // away from the racer, to about 42 m off; with its back to the wall, out to the side instead
+          this.recoil = false; this.holdT = 1.1;
+          const step = Math.max(10, Math.min(30, hr + 42 - d));
+          to = fit(b.x + ux * step, b.z + uz * step);
+          if (Math.hypot(to[0] - b.x, to[1] - b.z) < 9) to = aside();
+        } else if (way === 'aside') {
+          to = aside();
+          this.evadeCd = (E.every[0] + Math.random() * (E.every[1] - E.every[0])) * (this.enraged ? 0.7 : 1);
+        } else {
+          const step = Math.min(H.reach, d - hr - 40);
+          to = fit(b.x - ux * step, b.z - uz * step);
+          this.hopCd = H.every[0] + Math.random() * (H.every[1] - H.every[0]);
+        }
+        this.hop = { t: 0, crouch: quick ? E.crouch : H.crouch, dur: quick ? E.air : H.air, x0: b.x, z0: b.z, x1: to[0], z1: to[1], high: quick ? E.high : H.high * (0.8 + Math.random() * 0.4), aside: way === 'aside' };
         if (b.life) b.life.squashV += 6;
       },
       // Moves the body along the hop and returns its height; lands with a thump.
@@ -29437,6 +29490,7 @@
         b.yaw += Math.max(-4 * dt, Math.min(4 * dt, Math.atan2(Math.sin(Math.atan2(app.px - b.x, app.pz - b.z) - b.yaw), Math.cos(Math.atan2(app.px - b.x, app.pz - b.z) - b.yaw))));
         if (k >= 1) {
           this.hop = null; this.vx *= 0.25; this.vz *= 0.25;
+          if (h.aside) { this.counter = true; this.gap = Math.min(this.gap, 0.3); }
           if (b.life) b.life.squashV += 8;
           this.landT = this.CROUCH.land * 0.7; this.landBend = 0.55;
           FXPool.spawnGroundKick(b.x, 0.3, b.z, 9);
@@ -29824,20 +29878,16 @@
           this.st -= dt;
           if (this.state === 'flee' || this.state === 'recover') {
             if (this.state === 'recover' && this.st <= 0) { this.state = 'flee'; this.openBonus = false; }
-            // a waypoint on the far side of the arena from you
-            if (!this.wp || Math.hypot(this.wp.x - b.x, this.wp.z - b.z) < 14 || (this.wpT = (this.wpT || 0) - dt) <= 0) {
-              let best = null, bd = -Infinity;
-              for (let k = 0; k < 7; k++) {
-                const a = Math.random() * Math.PI * 2, r = this.R * (0.35 + Math.random() * 0.4);
-                const x = this.cx + Math.cos(a) * r, z = this.cz + Math.sin(a) * r;
-                // keeps a teasing distance: out of easy reach, never across the whole arena
-                const score = -Math.abs(Math.hypot(x - app.px, z - app.pz) - 50) - 0.3 * Math.hypot(x - b.x, z - b.z);
-                if (score > bd) { bd = score; best = { x, z }; }
-              }
-              this.wp = best; this.wpT = 3.5;
-            }
-            wantYaw = Math.atan2(this.wp.x - b.x, this.wp.z - b.z);
-            wantSpd = this.state === 'recover' ? cruise * 0.3 : cruise * (this.enraged ? 0.82 : 0.75);
+            // A joust, not a chase round the rink (owner, 2026-12). After a pass it does not flee: it rolls on
+            // straight, turns and comes at you again. Only with the racer on top of it does it make room first,
+            // in a straight line (_runOut).
+            const close = d < 34;
+            if (!close) this.wp = null;
+            else if (!this.wp || Math.hypot(this.wp.x - b.x, this.wp.z - b.z) < 12) this.wp = this._runOut(b);
+            this.runT = this.state === 'flee' ? (this.runT || 0) + dt : 0;
+            const far = d > this.JOUST.from;   // too far off to charge from: it comes nearer first
+            wantYaw = this.wp ? Math.atan2(this.wp.x - b.x, this.wp.z - b.z) : (far ? Math.atan2(dxp, dzp) : b.yaw);
+            wantSpd = this.state === 'recover' ? cruise * 0.3 : cruise * (close ? (this.enraged ? 0.82 : 0.75) : (far ? 0.8 : 0.4));
             // mines behind it
             this.mineCd -= dt;
             if (this.mineCd <= 0 && this.state === 'flee') {
@@ -29846,14 +29896,24 @@
               HQVoice.say('duel_mine', { prio: 1, cd: 15000, maxDelay: 1000 });
             }
             this.turnCd -= dt;
-            if (this.turnCd <= 0 && this.state === 'flee' && d > 14 && d < 95) {
+            this.evadeCd = (this.evadeCd || 0) - dt;
+            if (this.state === 'flee' && this._tailed(b, d)) {
+              // a racer bearing down on it: it jinks aside once
+              const right = (app.px - b.x) * Math.cos(b.yaw) - (app.pz - b.z) * Math.sin(b.yaw) > 0;
+              this.state = 'swerve'; this.st = 0.5; this.swerveYaw = b.yaw + (right ? -1 : 1);
+              this.evadeCd = (5 + Math.random() * 2) * (this.enraged ? 0.7 : 1);
+            } else if (this.state === 'flee' && d > 14 && !far && ((!close && this.runT > (this.lungeHit ? 1.6 : 0.5)) || this.turnCd <= 0)) {
+              this.wp = null;
               this.state = 'spin'; this.st = 0.85; this.lungeHit = false;
               if (!this.aimLine) this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
               this.aimLine.visible = false;
-              this._tip('⬅ 돌아서 돌진해요! 옆으로 비켜요 ➡', '⬅ It turns to charge! Steer aside ➡', 1.4);
+              this._tip('돌아서 돌진해요! 비키거나 대시로 맞받아쳐요', 'It turns to charge! Steer aside, or meet it with a dash', 1.6);
               HQVoice.say('duel_turn', { prio: 1, cd: 9000 });
               if (typeof SfxBank !== 'undefined') SfxBank.play('laser_0', { gain: 0.4, rate: 0.6 });
             }
+          } else if (this.state === 'swerve') {
+            wantYaw = this.swerveYaw; turnRate = 6; wantSpd = cruise * 1.2;
+            if (this.st <= 0) { this.state = 'flee'; this.wp = null; }
           } else if (this.state === 'spin') {
             // brakes into a skid and turns to face you
             wantYaw = Math.atan2(dxp, dzp); turnRate = 5.5; wantSpd = 0;
@@ -29861,7 +29921,7 @@
             // spins its wheels before it goes: smoke off the back
             if (typeof RoadFeel !== 'undefined' && RoadFeel.puff && Math.random() < 0.8) { const bk = this._carDim.hd; RoadFeel.puff(b.x - Math.sin(b.yaw) * bk, 0.6, b.z - Math.cos(b.yaw) * bk, -Math.sin(b.yaw) * 5 + (Math.random() - 0.5) * 3, 1.5, -Math.cos(b.yaw) * 5 + (Math.random() - 0.5) * 3, 0xe9d5ff, 1.2, 4.5, 0.55, 0.8); }
             if (this.st <= 0) {
-              this.state = 'dash'; this.st = 1.15; this.dashYaw = b.yaw; this.aimLine.visible = false;
+              this.state = 'dash'; this.st = this.JOUST.sec; this.dashYaw = b.yaw; this.aimLine.visible = false;
               if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.6, rate: 0.9 });
             }
           } else if (this.state === 'dash') {
@@ -29870,10 +29930,12 @@
               this.lungeHit = true; this._hurt(this.HIT.ram, b.x, b.z, 'ram', this._driven(this.dashYaw, b));
               if (PhysicsArena.halted()) return;
             }
-            if (this.st <= 0) {
+            // It runs on well past you before it stops, so that you turn and meet it again down the rink
+            // (a pass that ended beside you left the two of you circling each other).
+            if (this.st <= 0 || -(dxp * Math.sin(this.dashYaw) + dzp * Math.cos(this.dashYaw)) > this.JOUST.past) {
               this.turnCd = (this.enraged ? 2.3 : 3.0) + Math.random() * 1.1;
               if (!this.lungeHit) {
-                this.state = 'recover'; this.st = 1.7; this.openBonus = true;
+                this.state = 'recover'; this.st = this.JOUST.open * (this.enraged ? 0.8 : 1); this.openBonus = true;
                 this._say('💫 빗나갔어요! 빈틈이에요, 지금!', '💫 MISSED! It is open, strike now!', '#fde047');
                 HQVoice.say('duel_open', { prio: 2, cd: 6000 });
               } else this.state = 'flee';
@@ -29913,6 +29975,26 @@
         this._fence();
       },
 
+      // The core car's charge: from at most `from` m off, for at most `sec` s or until it is `past` m beyond you;
+      // a miss leaves it open for `open` s, far enough off to be run at in a straight line.
+      JOUST: { from: 90, sec: 2.6, past: 55, open: 3.2 },
+      // Where the core car runs to: straight away from the racer, about 78 m off; with the wall close that
+      // way, across the middle of the rink instead (past the racer: a chance to meet it).
+      _runOut(b) {
+        const d = Math.hypot(b.x - app.px, b.z - app.pz) || 1, lim = this.R - 16;
+        let x = app.px + (b.x - app.px) / d * 78, z = app.pz + (b.z - app.pz) / d * 78;
+        const r = Math.hypot(x - this.cx, z - this.cz);
+        if (r > lim) { x = this.cx + (x - this.cx) / r * lim; z = this.cz + (z - this.cz) / r * lim; }
+        if (Math.hypot(x - b.x, z - b.z) < 28) { x = this.cx - (b.x - this.cx) * 0.75; z = this.cz - (b.z - this.cz) * 0.75; }
+        return { x, z };
+      },
+      // The racer is closing on the fleeing car and about to reach it (not in a dash, which is too quick).
+      _tailed(b, d) {
+        if (this.evadeCd > 0 || !(this.rams > 0) || app.superDashTimer > 0 || app.hyperWarpTimer > 0) return false;
+        const closing = ((PhysicsArena.vx - this.cvx) * (b.x - app.px) + (PhysicsArena.vz - this.cvz) * (b.z - app.pz)) / d;
+        return closing > 9 && d > b.hitR + 5 && d < b.hitR + 17;
+      },
+
       _toStalk(F) {
         this.state = 'stalk'; this.openBonus = false;
         this.gap = (F.gap[0] + Math.random() * (F.gap[1] - F.gap[0])) * (this.enraged ? 0.7 : 1) * (1 + 0.1 * this._ease()) * GameMode.cur().finalGap;
@@ -29925,7 +30007,7 @@
         }
         this.aimLine.scale.x = this._dims(b).hw * 1.5;
         this.aimLine.visible = false;
-        this._tip('⬅ 돌진해 와요! 옆으로 비켜요 ➡', '⬅ It is charging! Steer aside ➡', 1.4);
+        this._tip('돌진해 와요! 비키거나 대시로 맞받아쳐요', 'It is charging! Steer aside, or meet it with a dash', 1.6);
         HQVoice.say('duel_charge', { prio: 1, cd: 10000 });
         if (b.life) b.life.squashV += 7;
       },
@@ -32018,7 +32100,8 @@
         const mat = new THREE.ShaderMaterial({
           transparent: true, depthWrite: false,
           uniforms: { uCover: { value: 0 }, uTime: { value: 0 }, uMelt: { value: this.MELT }, uC: { value: cs },
-            uFx: { value: 0 }, uRing: { value: -1 }, uSweep: { value: -9 }, uB: { value: new Array(20).fill(-1) } },
+            uFx: { value: 0 }, uRing: { value: -1 }, uSweep: { value: -9 }, uB: { value: new Array(20).fill(-1) },
+            uThaw: { value: -1 }, uThawC: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: 0 } },
           vertexShader: 'varying vec3 vP; varying vec3 vW; varying vec3 vN; void main(){ vP = normalize(position); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
           fragmentShader: [
             'uniform float uCover; uniform float uTime; uniform float uMelt; uniform vec4 uC[20]; varying vec3 vP;',
@@ -32026,6 +32109,9 @@
             'uniform float uFx; uniform float uRing; uniform float uSweep; varying vec3 vW; varying vec3 vN;',
             // a city just set free: its ice shatters (flash, breaking ring, cracks shooting out), 0..1, -1 off
             'uniform float uB[20];',
+            // the ending's thaw: everything within uThaw radians of uThawC has melted (-1 off), the ice breaking
+            // along a ragged front and its cracks lit gold ahead of it; uGlow lights the cracks everywhere
+            'uniform float uThaw; uniform vec3 uThawC; uniform float uGlow;',
             // A thin sheet of ice that spreads over the world from the cities the monsters hold, and
             // thaws back round each city as it is set free (a wet rim where it is melting).
             'vec3 h3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6))); return fract(sin(p)*43758.5453); }',
@@ -32068,33 +32154,44 @@
             '  float df = seed + (n - 0.5) * 0.5;',
             '  float cov = 1.0 - smoothstep(front - 0.1, front, df);',
             '  float edge = exp(-pow((df - front + 0.05) / 0.05, 2.0)) * step(uCover, 0.98);',
-            '  float ice = cov * (1.0 - hole);',
+            '  float tw = 0.0, tEdge = 0.0, tBand = 0.0;',
+            '  if (uThaw >= 0.0) {',
+            '    float ta = acos(clamp(dot(vP, uThawC), -1.0, 1.0)) + (n - 0.5) * 0.55 + (fbm(vP * 11.0 + 2.0) - 0.5) * 0.16;',
+            '    tw = 1.0 - smoothstep(uThaw - 0.04, uThaw, ta);',
+            '    tEdge = exp(-pow((ta - uThaw) / 0.03, 2.0));',
+            '    tBand = step(uThaw, ta) * (1.0 - smoothstep(uThaw, uThaw + 0.75, ta));',
+            '  }',
+            '  float ice = cov * (1.0 - hole) * (1.0 - tw);',
+            '  tEdge *= cov * (1.0 - hole); float lit = clamp(tBand + uGlow, 0.0, 1.0) * ice;',
             // frost veins grow just ahead of the sheet, like crystals reaching out
             '  float ahead = (1.0 - cov) * smoothstep(front + 0.17, front - 0.02, df) * step(uCover, 0.98);',
             '  float fres = pow(1.0 - max(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0), 3.0);',
             '  burst *= max(cov, 0.35); band *= cov;',
-            '  if (ice + edge + wet + ahead + ring + burst + band <= 0.003) discard;',
+            '  if (ice + edge + wet + ahead + ring + burst + band + tEdge <= 0.003) discard;',
             '  float grain = fbm(vP * 16.0 + 3.0);',
             '  vec3 g = floor(vP * 160.0); float spark = step(0.992, h3(g).x) * (0.5 + 0.5 * sin(uTime * 2.5 + h3(g).y * 40.0));',
             '  float patchy = smoothstep(0.42, 0.62, fbm(vP * 2.6 + 9.0));',   // cracks only here and there
-            '  float crack = 0.0, hair = 0.0, vein = 0.0;',
-            '  if (ice * patchy + ahead + band > 0.01) {',   // the cell pattern is only worked out where it can show
+            '  float crack = 0.0, hair = 0.0, vein = 0.0, gold = 0.0;',
+            '  if (ice * patchy + ahead + band + lit > 0.01) {',   // the cell pattern is only worked out where it can show
             '    vec3 q = vP * (1.0 + (fbm(vP * 5.0 + 11.0) - 0.5) * 0.12);',
             '    vec2 w1 = wor(q * 9.0); vec2 w2 = wor(q * 24.0 + 4.0);',
             '    float c1 = 1.0 - smoothstep(0.0, 0.032, w1.y - w1.x), c2 = 1.0 - smoothstep(0.0, 0.05, w2.y - w2.x);',
-            '    crack = c1 * patchy; hair = c2 * patchy;',   // the long cracks of thin ice, and fine hairlines between them
+            '    crack = c1 * patchy; hair = c2 * patchy;',
+            '    gold = lit * max(c1, c2 * 0.75) * (0.75 + 0.25 * sin(uTime * 9.0 + n * 40.0));',   // the long cracks of thin ice, and fine hairlines between them
             '    vein = ahead * max(1.0 - smoothstep(0.0, 0.045, w1.y - w1.x), (1.0 - smoothstep(0.0, 0.06, w2.y - w2.x)) * 0.7);',
             '    burst += band * max(1.0 - smoothstep(0.0, 0.05, w1.y - w1.x), (1.0 - smoothstep(0.0, 0.07, w2.y - w2.x)) * 0.8) * 1.6;',
             '  }',
             // a band of light crossing the face of the globe from left to right (world space, so it shows from the camera)
             '  float sheen = exp(-pow((dot(normalize(vN), normalize(vec3(1.0, 0.35, 0.0))) - uSweep) / 0.1, 2.0)) * ice;',
             '  float a = ice * (0.24 + 0.24 * grain + spark * 0.8 + crack * 0.2 + hair * 0.06 + fres * 0.22) + edge * (0.6 + 0.4 * uFx) * cov + wet * 0.4 * cov + rim * 0.18 * cov',
-            '          + vein * (0.35 + 0.45 * uFx) + ring * 0.8 * uFx + sheen * 0.45 + burst * 0.85;',
+            '          + vein * (0.35 + 0.45 * uFx) + ring * 0.8 * uFx + sheen * 0.45 + burst * 0.85 + gold * 0.95 + tEdge * 0.95;',
             '  vec3 col = mix(vec3(0.74, 0.90, 1.0), vec3(1.0), clamp(0.3 + grain * 0.6 + spark + edge + crack * 0.5 + sheen, 0.0, 1.0));',
             '  col = mix(col, vec3(0.62, 0.88, 1.0), clamp(vein + ring, 0.0, 1.0) * 0.6);',
             '  col = mix(col, vec3(1.0), clamp(burst, 0.0, 1.0) * 0.7);',
             '  col = mix(col, vec3(0.45, 0.74, 0.96), clamp(wet * cov * 0.8, 0.0, 1.0));',   // melting: wet and blue
-            '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.8 + 0.12 * max(uFx, clamp(burst, 0.0, 1.0))));',
+            '  col = mix(col, vec3(1.0, 0.84, 0.42), clamp(gold, 0.0, 1.0));',
+            '  col = mix(col, vec3(1.0, 0.97, 0.82), clamp(tEdge, 0.0, 1.0));',
+            '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.8 + 0.12 * max(uFx, clamp(burst, 0.0, 1.0)) + 0.2 * clamp(gold + tEdge, 0.0, 1.0)));',
             '}'].join('\n')
         });
         this.shell = new THREE.Mesh(new THREE.SphereGeometry(22.14, 64, 44), mat);
@@ -32150,18 +32247,20 @@
         sh.material.opacity = Math.max(0, 1 - k / 1.1);
         if (k > 1.15) sh.visible = false;
       },
-      // The ending's thaw (ThawCine) sets the ice frame by frame: every circle widening till they meet.
+      // The ending's thaw (ThawCine) sets the ice frame by frame: one front running over the globe from the Antarctic.
       _thaw(nowSec, dt) {
         const U = this.shell.material.uniforms;
         this.cover = ThawCine.cover();
         this._cities().forEach((c, i) => {
-          this.melt[i] = ThawCine.melt(i); this.burst[i] = -1;
-          U.uC.value[i].w = this.melt[i] > 0.001 ? this.melt[i] : -1;
-          U.uB.value[i] = ThawCine.burst(i);
+          const free = !c.isFinal && !!app.clearedRegions[c.id];
+          this.melt[i] = free ? this.MELT : 0; this.burst[i] = -1;
+          U.uC.value[i].w = free ? this.MELT : -1; U.uB.value[i] = -1;
         });
-        U.uMelt.value = ThawCine.REACH + 1;   // the wet blue rim shows the whole way out
+        U.uMelt.value = this.MELT;
         U.uCover.value = this.cover; U.uTime.value = nowSec;
-        U.uFx.value = 0; U.uRing.value = -1; U.uSweep.value = ThawCine.sweep();
+        U.uFx.value = 0; U.uRing.value = -1; U.uSweep.value = -9;
+        U.uThaw.value = ThawCine.front(); U.uGlow.value = ThawCine.glow();
+        if (U.uThawC.value.copy) U.uThawC.value.copy(ThawCine.origin());
         this._shardTick(dt);
         this.shell.visible = this.cover > 0.001;
       },
@@ -32180,7 +32279,7 @@
         const want = (begun && !healed) ? 1 : 0;
         const cs = this._cities(), U = this.shell.material.uniforms;
         if (ThawCine.active) { this._thaw(nowSec, dt); return; }
-        U.uMelt.value = this.MELT;
+        U.uMelt.value = this.MELT; U.uThaw.value = -1; U.uGlow.value = 0;
         if (FreezeCine.active) this.cover = FreezeCine.cover();
         else {
           // Ice that is there without the cinematic was there before (a save opened, progress from the cloud):
@@ -32340,31 +32439,32 @@
     // turn (a breaking flash, a wet blue rim running out) until the circles meet, a warm sheen
     // crosses what is left and the last of the sheet fades. Golden motes rise off the globe.
     // Tap to skip. Entered through the ending session's step (playFullEnding).
+    // The ending's thaw. The Titan fell in the Antarctic, and the warmth comes back from there: the ice round it
+    // cracks with light, then breaks away along one front that runs over the whole globe to the far side, the
+    // shards flying off it, while the camera rides up with it from under the pole. With the last of it gone the
+    // world stands in its own colours again, bright, golden motes rising off it.
+    //   0 to SPARK s      under the Antarctic: the cracks light up gold round the pole
+    //   SPARK to GONE s   the front runs over the globe (front(), radians from the Antarctic)
+    //   GONE s            the last ice goes in a flash
+    //   then              the healed globe, the camera drawing back to the lobby's frame; the caption at CAP s
     const ThawCine = {
-      active: false, t: 0, done: null, DUR: 7.5, motes: null, order: null, _snd: [],
-      START: 0.6, STEP: 0.18, GROW: 2.8, REACH: 2.0,
+      active: false, t: 0, done: null, DUR: 10.5, motes: null, frags: null, corona: null, _snd: [],
+      SPARK: 1.5, GONE: 6.3, CAP: 7.6, SKIP: 1.5, FAR: 3.75,   // FAR: past the far side of the globe, ragged edge and all
       _ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); },
-      // When city i starts to thaw: the final first, then the cities in the order they were won.
-      _start(i) { return this.order[i]; },
-      _orderCities() {
-        const cs = Chapter._cities(), won = Journey.order().map((c) => c.id);
-        const rank = (c) => (c.isFinal ? -1 : (won.indexOf(c.id) >= 0 ? won.indexOf(c.id) : won.length + cs.indexOf(c)));
-        const sorted = cs.slice().sort((a, b) => rank(a) - rank(b));
-        return cs.map((c) => (c.isFinal ? 0.3 : this.START + this.STEP * (sorted.indexOf(c) - 1)));
+      // How far the thaw has run from the Antarctic (radians on the globe): slowly at first, then sweeping.
+      front(t = this.t) { const k = Math.max(0, Math.min(1, (t - this.SPARK) / (this.GONE - this.SPARK))); return 0.1 * this._ease(t / this.SPARK) + (this.FAR - 0.1) * k * k * (3 - 2 * k) * (0.35 + 0.65 * k); },
+      // The cracks light up over the whole sheet as it starts to give.
+      glow() { return 0.3 * this._ease((this.t - 0.3) / 1.6); },
+      cover() { return this.t < this.GONE ? 1 : 0; },
+      origin() {
+        if (!this._o) this._o = latLonToSphereVec3(FINAL_CITY.lat, FINAL_CITY.lon, 1).normalize();
+        return this._o;
       },
-      melt(i) {
-        const p = (this.t - this._start(i)) / this.GROW;
-        const from = Chapter._cities()[i].isFinal ? 0 : Chapter.MELT;
-        return p <= 0 ? from : from + (this.REACH - from) * (1 - Math.pow(1 - Math.min(1, p), 3));
-      },
-      burst(i) { const b = (this.t - this._start(i)) / Chapter.BURST; return b >= 0 && b < 1 ? b : -1; },
-      cover() { return 1 - this._ease((this.t - 4.8) / 1.6); },
-      sweep() { return this.t < 4.4 ? -9 : -1.1 + 2.2 * this._ease((this.t - 4.4) / 1.4); },
       play(done) {
         Chapter._build();
         if (this.active || !Chapter.shell || window.__qaSkipFlow) { done && done(); return; }
-        this.active = true; this.t = 0; this.done = done;
-        this.order = this._orderCities();
+        this.active = true; this.t = 0; this.done = done; this._flashed = false;
+        this._lit = (typeof dirLight !== 'undefined' && dirLight && hemiLight) ? { p: dirLight.position.clone(), tp: dirLight.target.position.clone(), c: dirLight.color.getHex(), i: dirLight.intensity, hc: hemiLight.color.getHex(), hg: hemiLight.groundColor.getHex(), hi: hemiLight.intensity } : null;
         app.mode = 'endingThaw'; app.paused = false; app.speed = 0;
         ['globeLobbyUI', 'cityChipsBar', 'drivingHud', 'stageFinishModal', 'highlightReplayOverlay', 'bossIntroOverlay'].forEach((id) => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
         document.body.classList.remove('phase-chase', 'phase-cruise', 'phase-bonus');
@@ -32378,54 +32478,113 @@
         let el = document.getElementById('thawCine');
         if (!el) {
           el = document.createElement('div'); el.id = 'thawCine';
-          el.innerHTML = '<div class="tc-cap"></div>';
+          el.innerHTML = '<div class="tc-flash"></div><div class="tc-cap"></div>';
           document.body.appendChild(el);
-          el.addEventListener('pointerdown', Gate.onInput((e) => { if (e && e.preventDefault) e.preventDefault(); this.finish(); }));
+          // a tap skips it, but not the tap that was still closing the story before it
+          el.addEventListener('pointerdown', Gate.onInput((e) => { if (e && e.preventDefault) e.preventDefault(); if (this.t > this.SKIP) this.finish(); }));
         }
         el.querySelector('.tc-cap').textContent = app.lang === 'en' ? 'The ice has melted all over the world' : '세상의 얼음이 모두 녹았어요';
-        el.classList.remove('hidden', 'cap');
+        el.classList.remove('hidden', 'cap', 'flash');
         this._motes(true);
+        this._fragments(true);
         this._sound();
       },
-      // Golden motes rising off the thawing globe.
+      _dot() {
+        if (this._tex) return this._tex;
+        const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+        const cx = cv.getContext('2d'), gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        cx.fillStyle = gr; cx.fillRect(0, 0, 32, 32);
+        return (this._tex = new THREE.CanvasTexture(cv));
+      },
+      // Golden motes rising off the thawed globe.
       _motes(on) {
         if (!on) { if (this.motes) this.motes.visible = false; return; }
         if (!this.motes) {
-          const n = 420, seed = new Float32Array(n * 3);
+          const n = 520, seed = new Float32Array(n * 3);
           for (let i = 0; i < n; i++) {
             const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2;
             seed[i * 3] = a; seed[i * 3 + 1] = Math.asin(u); seed[i * 3 + 2] = Math.random();
           }
           const geo = new THREE.BufferGeometry();
           geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-          const cv = document.createElement('canvas'); cv.width = cv.height = 32;
-          const cx = cv.getContext('2d'), gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
-          gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.35, 'rgba(255,214,120,0.75)'); gr.addColorStop(1, 'rgba(255,190,90,0)');
-          cx.fillStyle = gr; cx.fillRect(0, 0, 32, 32);
-          const mat = new THREE.PointsMaterial({ size: 0.5, map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true });
+          const mat = new THREE.PointsMaterial({ size: 0.5, color: 0xffd98a, map: this._dot(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true });
           this.motes = new THREE.Points(geo, mat); this.motes.userData.seed = seed; this.motes.renderOrder = 3;
           earthSphereMesh.add(this.motes);
         }
-        this.motes.visible = true;
+        this.motes.visible = true; this.motes.material.opacity = 0;
       },
-      // Ice giving way (cracks here and there as each circle breaks) under a warm chord that swells.
+      // The ice that breaks off along the front: each shard leaves the globe where the front is at its moment,
+      // flies out and on the way the thaw is going, and fades.
+      _fragments(on) {
+        if (!on) { if (this.frags) this.frags.visible = false; if (this.corona) this.corona.visible = false; return; }
+        if (!this.frags) {
+          const n = 1800, geo = new THREE.BufferGeometry(), sd = new Float32Array(n * 6);
+          for (let i = 0; i < n; i++) {
+            sd[i * 6] = this.SPARK * 0.4 + Math.pow(Math.random(), 0.8) * (this.GONE - this.SPARK * 0.4);   // when it breaks off
+            sd[i * 6 + 1] = Math.random() * Math.PI * 2;                                                   // where along the front
+            sd[i * 6 + 2] = 3 + Math.random() * 9; sd[i * 6 + 3] = 0.5 + Math.random() * 3.5;              // out, and onward
+            sd[i * 6 + 4] = 0.9 + Math.random() * 1.1; sd[i * 6 + 5] = (Math.random() - 0.5) * 0.3;        // life; off the line
+          }
+          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+          geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+          this.frags = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.25, map: this._dot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+          this.frags.userData.seed = sd; this.frags.renderOrder = 3; this.frags.frustumCulled = false;
+          earthSphereMesh.add(this.frags);
+          // the light behind the world when the last ice goes
+          const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+          const cx = cv.getContext('2d'), gr = cx.createRadialGradient(64, 64, 0, 64, 64, 64);
+          // (the globe's own edge is at 0.62 of the sprite: the light starts under it and thins out from there)
+          gr.addColorStop(0, 'rgba(255,240,190,0.9)'); gr.addColorStop(0.6, 'rgba(255,240,190,0.9)'); gr.addColorStop(0.72, 'rgba(255,226,150,0.4)'); gr.addColorStop(0.86, 'rgba(255,210,120,0.12)'); gr.addColorStop(1, 'rgba(255,200,110,0)');
+          cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128);
+          this.corona = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: false }));
+          this.corona.renderOrder = 1;
+          earthSphereMesh.add(this.corona);
+        }
+        this.frags.visible = true; this.corona.visible = true; this.corona.material.opacity = 0;
+      },
+      _fragTick() {
+        const f = this.frags;
+        if (!f || !f.visible) return;
+        const P = f.geometry.attributes.position, C = f.geometry.attributes.color, sd = f.userData.seed, n = P.count, a = this.origin();
+        if (!this._e1) { this._e1 = new THREE.Vector3().crossVectors(a, new THREE.Vector3(0.3, 0.1, 1)).normalize(); this._e2 = new THREE.Vector3().crossVectors(a, this._e1); }
+        const e1 = this._e1, e2 = this._e2;
+        for (let i = 0; i < n; i++) {
+          const age = this.t - sd[i * 6], life = sd[i * 6 + 4];
+          if (age < 0 || age > life) { C.setXYZ(i, 0, 0, 0); continue; }
+          const u = age / life, th = this.front(sd[i * 6]) + sd[i * 6 + 5] + sd[i * 6 + 3] * age / 22, ph = sd[i * 6 + 1];
+          const r = 22.3 + sd[i * 6 + 2] * age * (1 - 0.4 * u), st = Math.sin(th), ct = Math.cos(th), cp = Math.cos(ph), sp = Math.sin(ph);
+          P.setXYZ(i, (a.x * ct + (e1.x * cp + e2.x * sp) * st) * r, (a.y * ct + (e1.y * cp + e2.y * sp) * st) * r, (a.z * ct + (e1.z * cp + e2.z * sp) * st) * r);
+          const k = (1 - u) * (1 - u) * (0.75 + 0.25 * Math.sin(age * 23 + i));   // glinting as it turns
+          C.setXYZ(i, k, k * (0.92 + 0.08 * u), k * (1 - 0.35 * u));
+        }
+        P.needsUpdate = true; C.needsUpdate = true;
+      },
+      // Ice giving way under a warm chord that swells till the last of it goes, with a deep crack to start it and
+      // the whole sheet breaking at the end.
       _sound() {
         const S = typeof SfxBank !== 'undefined' ? SfxBank : null;
         if (!S || !S.ctx) return;
-        try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.5, 6.5); } catch (e) {}
-        S.play('glass_heavy_0', { rate: 1.2, gain: 0.45, owner: this, delay: 0.3 });
-        for (let i = 0; i < 12; i++) {
-          S.play('glass_heavy_' + (i % 3), { rate: 1.6 + Math.random() * 1.4, highpass: 1500, gain: 0.08 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, owner: this, delay: 0.6 + i * 0.26 + Math.random() * 0.12 });
+        try { SoundStudio.duckMusic && SoundStudio.duckMusic(0.5, this.DUR - 1); } catch (e) {}
+        S.play('lowboom_1', { rate: 0.6, gain: 0.5, owner: this, delay: 0.25 });
+        S.play('glass_heavy_0', { rate: 1.1, gain: 0.5, owner: this, delay: 0.35 });
+        for (let i = 0; i < 20; i++) {
+          const at = this.SPARK + (this.GONE - this.SPARK) * (i + Math.random() * 0.6) / 20;
+          S.play('glass_heavy_' + (i % 3), { rate: 1.5 + Math.random() * 1.5, highpass: 1400, gain: 0.07 + 0.1 * (i / 20) + Math.random() * 0.06, pan: Math.random() * 1.6 - 0.8, owner: this, delay: at });
         }
-        const ctx = S.ctx, t0 = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass'; lp.frequency.setValueAtTime(500, t0); lp.frequency.exponentialRampToValueAtTime(3800, t0 + 5.0);
-        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.09, t0 + 4.6); g.gain.setValueAtTime(0.09, t0 + 5.6); g.gain.exponentialRampToValueAtTime(0.0005, t0 + 7.4);
+        S.play('break_0', { rate: 0.8, gain: 0.7, owner: this, delay: this.GONE - 0.05 });
+        S.play('glass_heavy_2', { rate: 0.9, gain: 0.55, owner: this, delay: this.GONE });
+        S.play('lowboom_1', { rate: 0.5, gain: 0.6, owner: this, delay: this.GONE });
+        const ctx = S.ctx, t0 = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter(), G = this.GONE, D = this.DUR;
+        lp.type = 'lowpass'; lp.frequency.setValueAtTime(420, t0); lp.frequency.exponentialRampToValueAtTime(4200, t0 + G + 0.4);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.05, t0 + G - 0.6); g.gain.exponentialRampToValueAtTime(0.11, t0 + G + 0.3);
+        g.gain.setValueAtTime(0.11, t0 + G + 1.6); g.gain.exponentialRampToValueAtTime(0.0005, t0 + D - 0.1);
         lp.connect(g).connect(S.out);
-        // D major, spread wide: D3 A3 D4 F#4 A4, each a little detuned for warmth
-        const oscs = [146.83, 220.0, 293.66, 369.99, 440.0].map((f, i) => {
+        // D major, spread wide: D3 A3 D4 F#4 A4 D5, each a little detuned for warmth; the top comes in with the light
+        const oscs = [146.83, 220.0, 293.66, 369.99, 440.0, 587.33].map((f, i) => {
           const o = ctx.createOscillator(); o.type = i < 2 ? 'triangle' : 'sine';
           o.frequency.setValueAtTime(f, t0); o.detune.setValueAtTime((i % 2 ? 6 : -6), t0);
-          o.connect(lp); o.start(t0 + i * 0.12); o.stop(t0 + 7.6);
+          o.connect(lp); o.start(t0 + (i === 5 ? G : i * 0.3)); o.stop(t0 + D + 0.1);
           return o;
         });
         this._snd = { g, oscs };
@@ -32439,35 +32598,70 @@
       update(dt) {
         if (!this.active) return;
         this.t += dt;
-        app.targetGlobeRotY += dt * 0.28;
+        const t = this.t, sweep = this._ease((t - this.SPARK) / 1.2) * (1 - this._ease((t - this.GONE) / 1.5));
+        app.targetGlobeRotY += dt * (0.22 + 0.5 * sweep);
+        this._fragTick();
         if (this.motes) {
           const P = this.motes.geometry.attributes.position, sd = this.motes.userData.seed, n = P.count;
           for (let i = 0; i < n; i++) {
-            const k = ((this.t * (0.18 + sd[i * 3 + 2] * 0.22)) + sd[i * 3 + 2]) % 1;   // each rises, fades, starts again
-            const lon = sd[i * 3] + this.t * 0.05, lat = sd[i * 3 + 1], r = 22.3 + k * 6;
+            const k = ((t * (0.18 + sd[i * 3 + 2] * 0.22)) + sd[i * 3 + 2]) % 1;   // each rises, fades, starts again
+            const lon = sd[i * 3] + t * 0.05, lat = sd[i * 3 + 1], r = 22.3 + k * 6;
             P.setXYZ(i, r * Math.cos(lat) * Math.cos(lon), r * Math.sin(lat), r * Math.cos(lat) * Math.sin(lon));
           }
           P.needsUpdate = true;
-          this.motes.material.opacity = this._ease((this.t - 1.0) / 1.5) * (1 - this._ease((this.t - 6.4) / 1.1)) * 0.85;
+          this.motes.material.opacity = this._ease((t - this.GONE + 0.3) / 1.2) * (1 - this._ease((t - this.DUR + 1.2) / 1.1)) * 0.9;
         }
-        if (this.t > 5.0) { const el = document.getElementById('thawCine'); if (el) el.classList.add('cap'); }
-        if (this.t >= this.DUR) this.finish();
+        if (this.corona) {
+          // light round the edge of the world: up as the last ice goes, then resting
+          const up = this._ease((t - this.GONE + 0.5) / 0.6), rest = this._ease((t - this.GONE - 0.1) / 1.6);
+          this.corona.scale.setScalar(44 / 0.62);
+          this.corona.material.opacity = up * (1 - 0.55 * rest) * (1 - this._ease((t - this.DUR + 1.0) / 0.9));
+        }
+        if (!this._flashed && t >= this.GONE) {
+          this._flashed = true;
+          const el = document.getElementById('thawCine'); if (el) el.classList.add('flash');
+          if (navigator.vibrate && (typeof Comfort === 'undefined' || Comfort.shake() > 0)) { try { navigator.vibrate([30, 50, 80]); } catch (e) {} }
+        }
+        if (t > this.CAP) { const el = document.getElementById('thawCine'); if (el) el.classList.add('cap'); }
+        if (t >= this.DUR) this.finish();
       },
-      // Camera on the globe: the whole globe framed in the middle of the screen (wider than the
-      // lobby, so the top and bottom ice show on a phone), a slow push in while it melts, back out
-      // as the caption comes up.
+      // The camera starts under the Antarctic, close, and rides up round the globe with the front; once the ice is
+      // gone it draws back to the lobby's frame (the whole globe in the middle of the screen).
       camera() {
         if (!this.active) return;
-        if (!this._c) this._c = new THREE.Vector3();
-        const c = earthSphereMesh.getWorldPosition(this._c);
-        const push = this._ease(this.t / 3.0) * (1 - this._ease((this.t - 5.0) / 2.0));
-        camera.position.set(c.x, c.y + 1, c.z + 68 - push * 6);
-        camera.lookAt(c.x, c.y - 1.5, c.z);
+        if (!this._c) { this._c = new THREE.Vector3(); this._a = new THREE.Vector3(); this._g = new THREE.Vector3(); this._v = new THREE.Vector3(); this._p = new THREE.Vector3(); this._l = new THREE.Vector3(); }
+        const c = earthSphereMesh.getWorldPosition(this._c), t = this.t;
+        const a = this._a.copy(this.origin()).applyQuaternion(earthSphereMesh.quaternion).normalize();
+        const v0 = this._v.set(0, 1 / 68, 1).normalize();                    // where the lobby's camera stands
+        const g = this._g.copy(v0).addScaledVector(a, -v0.dot(a)).normalize();
+        const end = Math.acos(Math.max(-1, Math.min(1, v0.dot(a))));         // the angle from the Antarctic to that place
+        const psi = Math.min(end, 0.5 + (end - 0.5) * this._ease((this.front() - 0.15) / 2.0));
+        const back = this._ease((t - this.GONE + 0.4) / 2.6);
+        const dist = 47 + 9 * this._ease((t - this.SPARK) / 3.5) + 8 * back - 2.5 * this._ease(t / this.SPARK);
+        const p = this._p.copy(c).addScaledVector(a, Math.cos(psi) * dist).addScaledVector(g, Math.sin(psi) * dist);
+        const k = 1 - this._ease((psi - 0.5) / Math.max(0.01, end - 0.5));   // it looks at the Antarctic first, then at the whole globe
+        const l = this._l.copy(c).addScaledVector(a, 13 * k);
+        l.y -= 1.5 * back;
+        camera.position.copy(p); camera.lookAt(l);
+        if (this._lit) {
+          // lit from beside the camera, brighter once the ice is off
+          const day = this._ease((t - this.GONE + 0.6) / 1.2);
+          dirLight.position.copy(p).addScaledVector(g, 20).addScaledVector(a, -14); dirLight.position.y += 18;
+          dirLight.target.position.copy(c); dirLight.target.updateMatrixWorld();
+          dirLight.intensity = this._lit.i * (0.92 + 0.16 * day);
+          hemiLight.groundColor.setHex(0x3d5f86);   // from under the pole the lobby's dark ground light left the globe black
+        }
       },
       // Leaves the globe ice as the healed world has it (no ice at all) and the scene to the next phase.
       _release() {
         this.active = false; this.t = this.DUR;
-        this._motes(false); this._hush();
+        const L = this._lit; this._lit = null;
+        if (L) {
+          dirLight.position.copy(L.p); dirLight.target.position.copy(L.tp); dirLight.target.updateMatrixWorld();
+          dirLight.color.setHex(L.c); dirLight.intensity = L.i;
+          hemiLight.color.setHex(L.hc); hemiLight.groundColor.setHex(L.hg); hemiLight.intensity = L.hi;
+        }
+        this._motes(false); this._fragments(false); this._hush();
         if (typeof SfxBank !== 'undefined' && SfxBank.cancel) SfxBank.cancel(this);
         const el = document.getElementById('thawCine'); if (el) el.classList.add('hidden');
         Chapter.cover = 0; Chapter._snap = true;
@@ -34980,7 +35174,7 @@
       // No suspended interval belongs to the first resumed frame, even if a
       // WebView delivered no RAF at all while it was in the background.
       syncFrameTime() { lastFrameMs = Math.max(lastFrameMs, performance.now()); },
-      running() { return (typeof Gate === 'undefined' || Gate.foreground()) && app.mode === 'driving' && !app.paused && !StageFlow.holdsClock(); },
+      running() { return (typeof Gate === 'undefined' || Gate.foreground()) && app.mode === 'driving' && !app.paused && !StageFlow.holdsClock() && !FinalDuel.holdsClock(); },
       // A run's clock starts full and at zero played.
       start() { app.timeLeft = app.stageMaxSec; app.elapsedSec = 0; },
       advance(rawDt) {
@@ -35063,7 +35257,6 @@
           playerRoot.rotation.set(0, impactYaw, 0);
         }
       }
-      app.matrixRings = [];
       SoundStudio.playVoiceOrBoost(app.mountId);
       app.lastRunWon = true;
 
@@ -35990,28 +36183,6 @@
         ctx.fillStyle = vg;
         ctx.fillRect(0, 0, cw.width, cw.height);
 
-        // Concentric Matrix Bullet-Time Air-Distortion Shockwave Ripples around 3D Collision Point!
-        if (app.mode === 'finalTakedownCam' && Array.isArray(app.matrixRings) && app.matrixRings.length > 0 && camera) {
-          _projVec.set(app.takedownImpactX || app.px, (app.takedownBaseY || 0) + 1.85, app.takedownImpactZ || app.pz).project(camera);
-          if (_projVec.z < 1.0) {
-            const mx = (_projVec.x * 0.5 + 0.5) * cw.width;
-            const my = (-_projVec.y * 0.5 + 0.5) * cw.height;
-            app.matrixRings.forEach((mr) => {
-              if (!mr || !(mr.age >= 0) || !(mr.maxAge > 0)) return;
-              const rp = Math.max(0, Math.min(1, mr.age / mr.maxAge));
-              const radMajor = Math.max(1.5, 24 + rp * Math.max(0, mr.maxR || 240));
-              const radMinor = Math.max(1.5, radMajor * 0.68);
-              ctx.save();
-              ctx.strokeStyle = mr.cyan ? `rgba(103, 232, 249, ${Math.max(0, (1 - rp) * 0.78).toFixed(3)})` : `rgba(110, 231, 183, ${Math.max(0, (1 - rp) * 0.72).toFixed(3)})`;
-              ctx.lineWidth = Math.max(1.0, (1 - rp) * 5.5 + 1.2);
-              ctx.beginPath();
-              ctx.ellipse(mx, my, radMajor, radMinor, mr.tilt || 0, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.restore();
-            });
-          }
-        }
-
         // Subtle Broadcast Scanlines
         ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
         for (let y = 0; y < cw.height; y += 5) {
@@ -36415,7 +36586,9 @@
       ctx.arc(half, half, half - 1, 0, Math.PI * 2);
       ctx.clip();
 
-      ctx.fillStyle = '#182b20';
+      // The final duel is fought on a rink: the map shows the ice, not the roads under it.
+      const rink = app.activeCity && app.activeCity.isFinal && typeof FinalDuel !== 'undefined' && FinalDuel.arena ? FinalDuel : null;
+      ctx.fillStyle = rink ? '#46566e' : '#182b20';
       ctx.fillRect(0, 0, w, h);
 
       // The escape grid is shown wider so the Titan and the next junctions fit on the map. The Grand
@@ -36438,7 +36611,11 @@
       }
 
       ctx.lineCap = 'round';
-      world.edges.forEach((e) => {
+      if (rink) {
+        ctx.fillStyle = '#dbeafe'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc((rink.cx - app.px) * scale, (rink.cz - app.pz) * scale, rink.R * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      else world.edges.forEach((e) => {
         if (Math.abs(e.ax - app.px) > 450 && Math.abs(e.bx - app.px) > 450) return;
         ctx.strokeStyle = e.isBridge ? '#38bdf8' : (e.isNarrow ? '#34d399' : (e.surface === 'gravel' ? '#d97706' : '#a8a29e'));
         ctx.lineWidth = Math.max(1.8, e.halfW * 0.36);
@@ -37147,14 +37324,6 @@
         const timeScale = el < 1.35 ? 0.34 : (el < 2.85 ? 0.042 : 0.28);
         const slowDt = rawDt * timeScale;
 
-        // Advance Matrix air-ripple shockwave rings in real-time so they shimmer during Bullet-Time!
-        if (Array.isArray(app.matrixRings)) {
-          for (let ri = app.matrixRings.length - 1; ri >= 0; ri--) {
-            app.matrixRings[ri].age += rawDt;
-            if (app.matrixRings[ri].age >= app.matrixRings[ri].maxAge) app.matrixRings.splice(ri, 1);
-          }
-        }
-
         SoundStudio.updateFrame(app.mountId, el < 1.35 ? 210 : (el < 2.85 ? 28 : 135), el < 1.35, 0, false, true, 0.2);
         updateBossProjectilesAndFlyingArmor(slowDt);
         FXPool.update(slowDt, el < 1.35 ? 215 : 140);
@@ -37226,11 +37395,6 @@
             FXPool.spawnBurst(impX - fwdX * 1.2, baseY + 1.8, impZ - fwdZ * 1.2, 0x67e8f9, 52);
             FXPool.spawnBurst(impX, baseY + 2.2, impZ, 0xfef08a, 48);
             FXPool.spawnGroundKick(impX, baseY + 0.35, impZ, 16.0);
-            app.matrixRings.push(
-              { age: 0, maxAge: 1.45, maxR: 260, cyan: true, tilt: 0.12 },
-              { age: -0.22, maxAge: 1.35, maxR: 340, cyan: false, tilt: -0.10 },
-              { age: -0.45, maxAge: 1.25, maxR: 410, cyan: true, tilt: 0.05 }
-            );
           }
 
           const p2 = Math.min(1.0, (el - 1.35) / 1.50);
@@ -37270,7 +37434,6 @@
               if (typeof shatterBossIntoPieces === 'function') shatterBossIntoPieces(b);
             }
             SoundStudio.playCatastrophicBossShatter();
-            app.matrixRings.push({ age: 0, maxAge: 0.95, maxR: 480, cyan: true, tilt: 0 });
           }
 
           if (el >= 3.45 && !app.takedownStage3Done) {
@@ -37302,12 +37465,15 @@
           const postAng = endStartAng + p3 * 0.58;
           const postDist = 14.5 + p3 * 4.2;
           const shake = el < 3.55 ? (Math.random() - 0.5) * 0.42 : 0;
-          camX = impX + Math.sin(postAng) * postDist + shake;
-          camZ = impZ + Math.cos(postAng) * postDist;
-          camY = baseY + 3.2 + p3 * 2.8 + shake * 0.5;
-          lookX = impX * 0.62 + app.px * 0.38;
-          lookZ = impZ * 0.62 + app.pz * 0.38;
-          lookY = baseY + 2.05;
+          // The shot goes with the racer as it rides out of the blast, and ends on it (under the banner).
+          const heroK = Math.min(1, p3 * 1.5), heroS = heroK * heroK * (3 - 2 * heroK);
+          const cx0 = impX + (app.px - impX) * heroS * 0.85, cz0 = impZ + (app.pz - impZ) * heroS * 0.85;
+          camX = cx0 + Math.sin(postAng) * (postDist - heroS * 6.5) + shake;
+          camZ = cz0 + Math.cos(postAng) * (postDist - heroS * 6.5);
+          camY = baseY + 3.2 + p3 * 1.6 + shake * 0.5;
+          lookX = impX + (app.px - impX) * (0.38 + 0.62 * heroS);
+          lookZ = impZ + (app.pz - impZ) * (0.38 + 0.62 * heroS);
+          lookY = baseY + 2.05 + heroS * 1.9;
         }
 
         // A hippo or dino gallops into the hit and runs on through the wreckage (in slow motion).

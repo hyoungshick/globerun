@@ -303,7 +303,7 @@ test('what a collision shows follows from the same numbers: sparks off steel alo
 test('a journey under way shows its ice from the first frame of the title; it spreads on screen only in the freeze cinematic', () => {
   const globe = (seen, cleared, title) => {
     const d = setup();
-    d.run(`var U = { uCover: {value: 0}, uTime: {value: 0}, uMelt: {value: 0}, uC: {value: []}, uFx: {value: 0}, uRing: {value: -1}, uSweep: {value: -9}, uB: {value: []} };
+    d.run(`var U = { uCover: {value: 0}, uTime: {value: 0}, uMelt: {value: 0}, uC: {value: []}, uFx: {value: 0}, uRing: {value: -1}, uSweep: {value: -9}, uB: {value: []}, uThaw: {value: -1}, uThawC: {value: {}}, uGlow: {value: 0} };
       for (let i = 0; i < 20; i++) { U.uC.value.push({w: -1}); U.uB.value.push(-1); }
       EndingResume.update = AfterEnding.update = silent; var shatters = 0;
       Object.assign(Chapter, { _build: silent, _shardTick: silent, _shatter() { shatters++; }, shell: { visible: false, material: { uniforms: U } }, _snap: true, cover: 0, _last: 0,
