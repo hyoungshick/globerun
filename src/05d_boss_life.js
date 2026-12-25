@@ -152,6 +152,7 @@
         const lx = (dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw)) / n, lz = (dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / n;
         return (a * c) / Math.sqrt(c * c * lx * lx + a * a * lz * lz);
       },
+      isUnder(b) { return !!(b.life && b.life.sigUntouchable && b.life.dive && b.life.dive.mode !== 'fly'); },
       isAirborne(b) {
         if (typeof FinalDuel !== 'undefined' && FinalDuel.b === b && FinalDuel.outOfReach()) return true;
         return !!(b.life && (b.life.lift > 1.8 || b.life.sigUntouchable));
@@ -242,6 +243,9 @@
         if (!L.broken && hpPct <= 0.5) this._breakPart(b);
         if (!L.phase2 && hpPct <= 0.5 && !b.practice && app.phase === 'chase') MonsterSignature.enterPhase2(b);
         MonsterSignature.settle(b, dt);
+        // A daze (a breach, a roar, a perfect dodge, a stall) wears off at any health. It used to count down
+        // only in the last quarter, so above that one daze left the monster crawling until it was nearly down.
+        if (L.stallT > 0 && hpPct > 0.25) L.stallT -= dt;
         // Breakdown 2: engine stalls in the last quarter.
         if (hpPct <= 0.25) {
           if (L.stallT > 0) {
@@ -281,7 +285,8 @@
           if (L.moveT <= 0) { if (MonsterSignature.handles(L.move)) MonsterSignature.endMove(b); L.move = null; }
         } else if (L.stallT <= 0 && distToPlayer < 48) {
           L.moveCd -= dt;
-          if (L.moveCd <= 0) this._startMove(b, distToPlayer);
+          // no street dive on a bridge: there is no ground under the deck
+          if (L.moveCd <= 0 && !(edge && edge.isBridge && L.persona.move === 'dive')) this._startMove(b, distToPlayer);
         }
         if (L.persona.move === 'sideswipe') this._sideswipe(b, dt, edge);
         if (L.shield) {
@@ -411,6 +416,7 @@
         const spring = (x, v, target, k, c) => { const n = Math.max(1, Math.ceil(dt * 90)), h = dt / n; for (let i = 0; i < n; i++) { v += (k * (target - x) - c * v) * h; x += v * h; } return [x, v]; };
         const lim = (x, m) => Math.max(-m, Math.min(m, x));
         const crouch = (L.tele > 0 && L.move === 'pounce') ? 1 : 0;
+        const dip = (L.tele > 0 && L.move === 'dive' && MonsterSignature.style(b) && MonsterSignature.style(b).mode === 'sink') ? 1 : 0;   // the shark lowers its nose before it dives
         const walker = ud.legs && ud.legs.length > 0 && (!ud.wheels || ud.wheels.length === 0);
         // The road under it: a slow heave and small unevenness that follow the distance covered, not the
         // clock, and now and then a pothole that kicks one corner.
@@ -421,7 +427,7 @@
           L.bumpIn -= dt * spdN;
           if (L.bumpIn <= 0) { L.bumpIn = 0.45 + Math.random() * 1.1; const j = 0.5 + Math.random() * 0.8, sd = Math.random() < 0.5 ? -1 : 1; L.bounceV += 0.75 * j; L.rollV += sd * 0.34 * j; L.pitchV -= 0.3 * j; L.leanV -= sd * 0.12 * j; }
         }
-        const pitchT = lim(-L.acc * 0.0085, 0.15) + crouch * 0.12 + Math.sin(rd * 0.47 + 2) * 0.012 * spdN;
+        const pitchT = lim(-L.acc * 0.0085, 0.15) + crouch * 0.12 + dip * 0.2 + Math.sin(rd * 0.47 + 2) * 0.012 * spdN;
         const rollT = lim(L.latAcc * 0.0085, 0.17) + L.brokeSide * (L.broken ? 0.07 : 0) + Math.sin(rd * 0.37) * 0.014 * spdN;
         [L.pitch, L.pitchV] = spring(L.pitch, L.pitchV, pitchT, 62, 7.4);
         [L.roll, L.rollV] = spring(L.roll, L.rollV, rollT, 48, 6.2);
@@ -483,7 +489,7 @@
         });
 
         // Apply to chassis (local space under the AI-driven root)
-        ch.rotation.x = L.pitch;
+        ch.rotation.x = L.pitch + (L.sigPitch || 0);
         ch.rotation.y = L.jolt;
         ch.rotation.z = L.roll;
         const breathe = Math.sin(L.t * 2.4) * 0.012;
@@ -491,7 +497,7 @@
         // Base size follows the spec (size tiers, the Titan), as the hit radius already does.
         const S0 = 1.92 * ((b.spec && b.spec.scaleMult) || 1);
         ch.scale.set(S0 * (1 + sq * 0.5), S0 * (1 - sq + breathe), S0 * (1 + sq * 0.5));
-        ch.position.y = L.bounce + stepBob + L.lift / 1.0 - sq * 0.6 + (L.sigY || 0);
+        ch.position.y = (L.sigStill ? 0 : L.bounce + stepBob) + L.lift / 1.0 - sq * 0.6 + (L.sigY || 0);
 
         // Head tracks the player; jaws/heads chomp when angry
         const hasHead = b.spec && (b.spec.kind === 'tiger_chariot' || b.spec.kind === 'turtle_mech');
@@ -545,7 +551,8 @@
         SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.6, rate: 1.1 });
         const d = Math.hypot(app.px - b.x, app.pz - b.z);
         if (d < 30) FeelFX.rollTrauma = Math.min(1, FeelFX.rollTrauma + (1 - d / 30) * 0.8);
-        if (d < 8.5 && app.mode === 'driving' && app.py < 1.2 && app.superDashTimer <= 0 && app.hyperWarpTimer <= 0) {
+        const soft = L.softLand; L.softLand = false;
+        if (!soft && d < 8.5 && app.mode === 'driving' && app.py < 1.2 && app.superDashTimer <= 0 && app.hyperWarpTimer <= 0) {
           const ux = (app.px - b.x) / Math.max(0.1, d), uz = (app.pz - b.z) / Math.max(0.1, d);
           PhysicsArena.impVx = ux * 14; PhysicsArena.impVz = uz * 14;
           PhysicsArena.losePlayerHearts(0.5, app.px, app.pz, 0.5, true);

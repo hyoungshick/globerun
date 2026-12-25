@@ -130,6 +130,100 @@
         if (oncoming && along < 34) this.honk(lat);
       },
 
+      // One vehicle, one frame. Owner rule (2026-12): nothing vanishes and reappears at a collision. A
+      // vehicle that was knocked off its road is where the knock left it:
+      //   - in flight it moves under its own speed and gravity, and comes off a building instead of
+      //     going into it;
+      //   - after a short shove (an animal, a scooter, a car the monster brushed) it makes its own way
+      //     back to its lane at a pace it could drive;
+      //   - after a real crash it is a wreck. It stays where it came to rest, and goes back into traffic
+      //     only when it is far behind the ride.
+      // Before this, the moment the flight ended the car was put back on the spot of the road where it
+      // had been hit, at full speed, in the path of the ride that had just hit it.
+      WRECK_M: 9,             // knocked further than this from its lane: a wreck
+      BACK_MPS: 7,            // the pace of the way back to the lane
+      WRECK_AWAY: 160,        // a wreck goes back into traffic from this far away, behind the ride (any side from 300 m)
+      drive(ac, dt, diff) {
+        if (ac.baseSpeed) ac.speed = ac.baseSpeed * (ac.speedMul || 1);
+        const m = ac.mesh.position;
+        if (ac.stunTimer > 0) {
+          const floor = (world.edges[ac.edgeIdx] || {}).isBridge ? 0.26 : 0.04;
+          ac.stunTimer -= dt; ac.knockVy -= 26 * dt;
+          const nx = m.x + ac.knockVx * dt, nz = m.z + ac.knockVz * dt;
+          if (PhysicsArena.wallAt(nx, nz, 1.2, m.y)) { ac.knockVx *= -0.3; ac.knockVz *= -0.3; ac.spinVel *= 0.5; }
+          else { m.x = nx; m.z = nz; }
+          m.y = Math.max(floor, m.y + ac.knockVy * dt);
+          ac.mesh.rotation.y += ac.spinVel * dt;
+          ac.mesh.rotation.z = Math.sin(ac.stunTimer * 12) * 0.28 * Math.min(1, Math.max(0, ac.stunTimer) / 0.35);   // it settles, it does not snap level
+          if (m.y <= floor + 0.01 && ac.knockVy < 0) { ac.knockVy = -ac.knockVy * 0.35; ac.knockVx *= 0.72; ac.knockVz *= 0.72; }
+          if (ac.stunTimer <= 0) { ac.mesh.rotation.z = 0; m.y = floor; this._landed(ac); }
+          return;
+        }
+        if (ac.wreck) {
+          ac.speed = 0;
+          const dx = m.x - app.px, dz = m.z - app.pz, d = Math.hypot(dx, dz);
+          const behind = dx * Math.sin(app.heading) + dz * Math.cos(app.heading) < 0;
+          if (app.mode !== 'driving' || d < this.WRECK_AWAY || (!behind && d < 300) || world.edges.length <= 4) return;
+          if (!this._recycle(ac)) return;
+          ac.wreck = false; ac.offX = ac.offZ = 0;
+        } else advanceGraphAgent(ac, dt);
+        let e = world.edges[ac.edgeIdx];
+        if (!e) return;
+        let laneOff = this.laneOffset(ac, e, dt);
+        let x = e.ax + e.dx * ac.t + e.nx * laneOff, z = e.az + e.dz * ac.t + e.nz * laneOff;
+        // Keep traffic dense & lively around player's active neighborhood!
+        const distFromP = Math.hypot(x - app.px, z - app.pz);
+        if (app.mode === 'driving' && distFromP > 330 && world.edges.length > 4) {
+          if (this._recycle(ac)) {
+            ac.offX = ac.offZ = 0;
+            e = world.edges[ac.edgeIdx]; laneOff = this.laneOffset(ac, e, 0);
+            x = e.ax + e.dx * ac.t + e.nx * laneOff; z = e.az + e.dz * ac.t + e.nz * laneOff;
+          }
+        } else if (app.mode === 'driving' && distFromP < 5.6 && app.speed > 21.0 && Math.random() < 0.03) {
+          SoundStudio.playMaleCommentary('traffic');
+        }
+        this.considerYield(ac, e, x, z, diff);
+        let yaw = Math.atan2(e.dx * ac.dir, e.dz * ac.dir) + (ac.yieldTimer > 0 ? 0.12 * Math.sign((ac.yieldTarget || 0) - (ac.latCur || 0)) * -ac.dir : 0);
+        if (ac.offX || ac.offZ) {
+          // on its way back to the lane: what is left of the way shrinks at BACK_MPS, and it faces where it goes
+          const left = Math.hypot(ac.offX, ac.offZ), k = Math.max(0, left - this.BACK_MPS * dt) / (left || 1);
+          ac.offX *= k; ac.offZ *= k;
+          x += ac.offX; z += ac.offZ;
+          if (k > 0 && Math.hypot(x - m.x, z - m.z) > 0.01) yaw = Math.atan2(x - m.x, z - m.z);
+        }
+        m.set(x, e.isBridge ? 0.26 : 0.04, z);
+        ac.mesh.rotation.y = yaw;
+        if (ac.legs) CityTraffic.animate(ac, dt);
+        if (ac.wheels) ac.wheels.forEach((w) => { w.rotation.x += ac.speed * dt * 2.4; });
+      },
+      // The flight is over: how far from its lane did it come down?
+      _landed(ac) {
+        const e = world.edges[ac.edgeIdx];
+        if (!e) return;
+        const lane = (ac.latCur || 0) * ac.dir, m = ac.mesh.position;
+        ac.offX = m.x - (e.ax + e.dx * ac.t + e.nx * lane); ac.offZ = m.z - (e.az + e.dz * ac.t + e.nz * lane);
+        ac.wreck = !ac.soft && Math.hypot(ac.offX, ac.offZ) > this.WRECK_M;
+      },
+      // A new place on a road near the ride where the player is not looking. False when none came up this frame.
+      _recycle(ac) {
+        for (let tryK = 0; tryK < 4; tryK++) {
+          const candIdx = Math.floor(Math.random() * world.edges.length);
+          const ce = world.edges[candIdx];
+          if (!ce || ce.isNarrow || ce.halfW < 4.5) continue;
+          const ct = 0.18 + Math.random() * 0.64;
+          const cx = ce.ax + ce.dx * ct, cz = ce.az + ce.dz * ct;
+          const cd = Math.hypot(cx - app.px, cz - app.pz);
+          if (cd > 68 && cd < 195 && this.respawnOk(cx, cz)) {
+            ac.edgeIdx = candIdx;
+            ac.t = ct;
+            ac.dir = Math.random() > 0.5 ? 1 : -1;
+            ac.latCur = undefined; ac.yieldTimer = 0; ac.speedMul = 1; ac.yieldRolled = false;
+            return true;
+          }
+        }
+        return false;
+      },
+
       // Only respawn recycled cars where the player is not looking (no pop-in ahead).
       respawnOk(cx, cz) {
         const dx = cx - app.px, dz = cz - app.pz;

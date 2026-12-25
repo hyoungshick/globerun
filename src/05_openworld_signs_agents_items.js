@@ -1037,11 +1037,15 @@
         ud.bossArrow.rotation.y += dt * 4.4;
         ud.bossArrow.position.y = 10.6 + Math.sin(nowSec * 6.5) * 0.95;
       }
+      // Under the road (the shark's dive) there is no body on the ground to ring: its fin and its wake show where it is.
+      const under = BossLife.isUnder(b);
       if (ud.bossGroundRing && !b.defeated) {
         ud.bossGroundRing.scale.setScalar(1.0 + Math.sin(nowSec * 8.5) * 0.16);
+        if (under) { ud.bossGroundRing.visible = false; b._ringUnder = true; }
+        else if (b._ringUnder) { ud.bossGroundRing.visible = true; b._ringUnder = false; }
       }
       // (not under the final boss: the duel shows its own attacks)
-      if (app.mode === 'driving' && !b.defeated && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) {
+      if (app.mode === 'driving' && !b.defeated && !under && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) {
         b.trailClock = (b.trailClock || 0) - dt;
         if (b.trailClock <= 0) {
           b.trailClock = 0.22;
@@ -1316,7 +1320,7 @@
         ud.transformRight.rotation.z = -0.58 * tl;
         ud.transformRight.position.y = 1.55 + 0.45 * tl;
         const scT = Math.max(0.01, tl);
-        ud.transformTop.scale.setScalar(scT);
+        ud.transformTop.scale.setScalar(BossLife.isUnder(b) ? 0.01 : scT);   // the glowing core goes under with the body
         if (ud.sculpted) {
           // Folded slab wings look pasted on over a sculpt: only the glowing core rises out of it.
           ud.transformLeft.visible = ud.transformRight.visible = false;
@@ -1326,7 +1330,7 @@
       }
 
       // CITY BOSS WEAPON FIRING (`무기 발사`: Fires dodgeable/jumpable energy orbs & mines!)
-      if (!b.practice && b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
+      if (!b.practice && b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5 && !BossLife.isUnder(b)) {
         b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
         // Wind-up tell so a dodge can be timed: a bright ring and a rising chirp 0.4 s before the shot.
         if (b.weaponCooldown <= 0.4 && !b._tell) {

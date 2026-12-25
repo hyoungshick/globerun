@@ -1560,7 +1560,8 @@
           this._sweepB = b; this._sweepPx = px; this._sweepPz = pz; this._sweepBx = b.x; this._sweepBz = b.z;
 
           // A pouncing / gliding monster is out of reach unless the player jumps too.
-          const bossAirborne = BossLife.isAirborne(b) && app.py < 1.2;
+          // out of reach: high in the sky for a ride on the ground, or under the road for any ride
+          const bossAirborne = BossLife.isAirborne(b) && (app.py < 1.2 || BossLife.isUnder(b));
           if (dist < bossHitR && Math.abs(app.py) < 5.2 && !bossAirborne) {
             const ux = dx / Math.max(0.1, dist), uz = dz / Math.max(0.1, dist);
             // the point of contact, on the skin of the monster (a sculpt is far wider than its middle)
@@ -1878,6 +1879,10 @@
           const dx = ac.mesh.position.x - px, dz = ac.mesh.position.z - pz;
           const hitR = pRad + (ac.hitR || (ac.isBus ? 2.35 : 1.68));
           const dSq = dx * dx + dz * dz;
+          // Knocked a moment ago: while it is in the air it passes over the ride, and while it still tumbles
+          // on the ground it can be bumped again but it is not a second crash.
+          const tumbling = ac.stunTimer > 0;
+          if (tumbling && ac.mesh.position.y > (app.py || 0) + 1.5) continue;
 
           if (MountSkills.ghosting() && dSq < hitR * hitR) {
             // Bike core II: every car phased through charges boost (once per car per weave).
@@ -1957,7 +1962,7 @@
               const cVx = Math.sin(cYaw) * (ac.speed || 0), cVz = Math.cos(cYaw) * (ac.speed || 0);
               const pVx = this.vx || Math.sin(app.heading) * app.speed, pVz = this.vz || Math.cos(app.heading) * app.speed;
               const closing = (pVx - cVx) * nx + (pVz - cVz) * nz;
-              const hardHit = closing > (ac.isBus ? 15 : 19); // a little more room before a scrape costs a heart
+              const hardHit = !tumbling && closing > (ac.isBus ? 15 : 19); // a little more room before a scrape costs a heart
               // a bus is four cars' worth of weight: the same speed lands far lower and heavier
               const carP = Impact.hit({ x: cx, y: 1.0, z: cz, nx: -nx, nz: -nz, vn: Math.max(5, closing), m1: mount.massFactor || 1, m2: ac.isBus ? 4.6 : 1.05, a: Impact.ride().mat, b: 'metal' });
               this.addImpactFeedback(cx, 1.0, cz, Math.max(hardHit ? 0.7 : 0.35, carP.mag * 0.85), hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);

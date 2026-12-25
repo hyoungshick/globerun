@@ -381,6 +381,84 @@ test('the rampage run stops in front of a ride that stands on its road', () => {
   assert.ok(run(60)>95, 'with the road clear it runs on: '+run(60));
 });
 
+// The Busan shark's street dive (owner, 2026-12: it was not clear whether the body under the road was a move
+// or a bug). It goes in nose first, only its fin shows while it is under, the fin goes down and the ground
+// swells before it comes up, and it breaches nose up. Nothing about it happens in one frame.
+const sharkDive = (extra = '') => {
+  const d = attackResources();
+  d.run(`world.nodes=[{x:0,z:0,adj:[0]},{x:0,z:2000,adj:[0]}]; world.edges=[{a:0,b:1,ax:0,az:0,dx:0,dz:2000,len:2000,nx:1,nz:0,halfW:9}];
+    Object.assign(app,{px:0,pz:40,py:0,hearts:3,mode:'driving'}); app.activeCity=GLOBE_CITIES[0];
+    Object.assign(attackBoss,{x:0,z:100,yaw:0,edgeIdx:0,spec:{cityTheme:'busan_shark'},life:{lift:0,liftV:0,stallT:0}});
+    var seen={hits:[],puffs:[],rings:0,marks:0,loop:0,chunks:0,hurt:0}, log=[];
+    Impact.hit=(h)=>seen.hits.push(h); FXPool.spawnDriftPuff=(x,y,z)=>seen.puffs.push(x-attackBoss.x); FXPool.spawnShockwave=()=>seen.rings++;
+    FXPool.spawnSkidMark=()=>seen.marks++; FXPool.spawnMetalDebris=(x,y,z,a,b,n)=>{seen.chunks+=n}; FXPool.addFloatingText=silent;
+    SfxBank.loop=()=>({set:(g)=>{if(g>0)seen.loop++}}); MonsterSignature._hitPlayer=()=>seen.hurt++;
+    var frames=(sec)=>{for(let i=0;i<Math.round(sec*60);i++){attackBoss.z+=.5;MonsterSignature.tick(attackBoss,1/60);const L=attackBoss.life;log.push({t:L.dive?L.dive.t:-1,y:L.sigY||0,p:L.sigPitch||0,u:!!L.sigUntouchable});}};
+    ${extra} MonsterSignature.exec(attackBoss,'dive',null);`);
+  return d;
+};
+test('the shark dives nose first, shows only its fin under the road, and can be rammed until it is under', () => {
+  const d = sharkDive('app.pz=85;'), S = d.run('MonsterSignature.SINK'), L = () => d.run('attackBoss.life');
+  assert.deepEqual([L().sigUntouchable, d.run('BossLife.isUnder(attackBoss)')], [false, false], 'still on the road when the move starts');
+  d.run('frames(.3)');
+  assert.ok(L().sigPitch > 0.35, 'nose down as it goes in: ' + L().sigPitch);
+  assert.ok(L().sigY < -1 && L().sigY > S.fin, 'on its way down');
+  assert.equal(L().sigUntouchable, false, 'half in: still a body');
+  assert.equal(d.run('seen.hits.length'), 1, 'one hit of the road where it goes in');
+  assert.deepEqual([d.run('seen.hits[0].b'), d.run('seen.hits[0].a')], ['stone', 'soft']);
+  d.run('frames(.9)');
+  assert.deepEqual([L().sigUntouchable, d.run('BossLife.isUnder(attackBoss)'), L().sigStill], [true, true, 1]);
+  assert.ok(Math.abs(L().sigY - S.fin) < 0.05 && Math.abs(L().sigPitch) < 0.03, 'level, with the fin out: ' + L().sigY);
+  const puffs = [...d.run('seen.puffs')];
+  assert.ok(puffs.some(x => x > 1) && puffs.some(x => x < -1) && puffs.every(x => Math.abs(x) > 1), 'a wake thrown out to both sides of the fin');
+  assert.ok(d.run('seen.marks') > 5 && d.run('seen.loop') > 30, 'a crack behind it and a rumble while it is under');
+  assert.equal(d.run('seen.rings'), 0, 'no warning rings yet');
+});
+test('the fin goes under and the ground swells before the shark breaches nose up; the breach is one hit', () => {
+  const d = sharkDive('app.pz=96;'), S = d.run('MonsterSignature.SINK'), L = () => d.run('attackBoss.life');
+  d.run('frames(2.4-.2)');
+  assert.ok(L().sigY < S.fin - 1, 'the fin is gone: ' + L().sigY);
+  assert.ok(L().sigPitch < -0.2, 'nose up, under the road');
+  assert.ok(d.run('seen.rings') >= 2 && L().sigUntouchable);
+  assert.equal(d.run('seen.hurt'), 0);
+  d.run('app.pz=attackBoss.z+2; frames(.25)');
+  assert.deepEqual([L().sigUntouchable, L().softLand, L().liftV, L().stallT, d.run('seen.hurt'), d.run('seen.hits.length')], [false, true, 10, 1.8, 1, 2]);
+  assert.ok(d.run('seen.hits[1].vn') > d.run('seen.hits[0].vn'), 'it comes out harder than it went in');
+  assert.ok(d.run('seen.chunks') <= 16, 'a little rubble, not a cloud of it: ' + d.run('seen.chunks'));
+  d.run('frames(.35); MonsterSignature.endMove(attackBoss); for(let i=0;i<90;i++){MonsterSignature.settle(attackBoss,1/60);log.push({y:attackBoss.life.sigY,p:attackBoss.life.sigPitch,t:-1})}');
+  assert.deepEqual([L().sigY, L().sigPitch, L().sigStill], [0, 0, 0]);
+  const log = [...d.run('log')];
+  const dy = Math.max(...log.slice(1).map((r, i) => Math.abs(r.y - log[i].y))), dp = Math.max(...log.slice(1).map((r, i) => Math.abs(r.p - log[i].p)));
+  assert.ok(dy < 0.75 && dp < 0.12, 'no frame moves the body more than a body moves: ' + dy + ' m, ' + dp + ' rad');
+});
+test('no street dive under a bridge: the shark comes up before the deck, and does not start one on it', () => {
+  const d = sharkDive();
+  d.run('frames(1); world.edges[0].isBridge=true; frames(.02)');
+  assert.ok(d.run('attackBoss.life.dive.t') >= 2.4 - d.run('MonsterSignature.SINK.gather'));
+  d.run('frames(.6)');
+  assert.equal(d.run('attackBoss.life.dive.done'), true);
+  const src = fs.readFileSync(path.resolve(QA, '../../src/05d_boss_life.js'), 'utf8');
+  assert.match(src, /if \(L\.moveCd <= 0 && !\(edge && edge\.isBridge && L\.persona\.move === 'dive'\)\) this\._startMove/);
+});
+test('under the road nothing reaches the shark, not even a jumping ride; the falcon in the sky is out of reach from the ground only', () => {
+  const ram = extra => collisionFrame('ram', false, 1000, `BossLife.isAirborne=b=>!!(b.life&&b.life.sigUntouchable); ${extra}`).run('world.boss.hp');
+  assert.ok(ram('') < 1000);
+  assert.equal(ram("world.boss.life={sigUntouchable:true,dive:{mode:'sink'}}; app.py=2;"), 1000, 'a jump does not reach under the road');
+  assert.equal(ram("world.boss.life={sigUntouchable:true,dive:{mode:'sink'}};"), 1000);
+  assert.equal(ram("world.boss.life={sigUntouchable:true,dive:{mode:'fly'}};"), 1000);
+  assert.ok(ram("world.boss.life={sigUntouchable:true,dive:{mode:'fly'}}; app.py=2;") < 1000, 'the falcon rule is unchanged');
+});
+test('a daze wears off at any health: one breach, roar or perfect dodge does not leave the monster crawling', () => {
+  const d = attackResources();
+  d.run(`Object.assign(attackBoss,{hp:900,maxHp:1000,x:0,z:0,spec:{}}); BossLife._breakPart=MonsterSignature.settle=MonsterSignature.enterPhase2=silent;
+    attackBoss.life={persona:{move:'none'},stallT:1.8,stallCd:6,moveCd:99,tele:0,moveT:0}; for(let i=0;i<60;i++) BossLife.updateAI(attackBoss,.05,null,200);`);
+  assert.ok(d.run('attackBoss.life.stallT') <= 0, String(d.run('attackBoss.life.stallT')));
+  assert.equal(d.run('BossLife.speedMult(attackBoss,.05)') > 0.5, true);
+  // in the last quarter the engine stall still runs its own course, once per frame
+  d.run('attackBoss.hp=200; attackBoss.life.stallT=1.2; FXPool.spawnDamageSmoke=SparkFX.burst=silent; for(let i=0;i<12;i++) BossLife.updateAI(attackBoss,.05,null,200);');
+  assert.ok(Math.abs(d.run('attackBoss.life.stallT') - 0.6) < 1e-9);
+});
+
 test('the globe opens on the stop the result card announced', () => {
   const lobby = extra => {
     const d=setup();

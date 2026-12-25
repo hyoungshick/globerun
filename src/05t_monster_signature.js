@@ -86,7 +86,8 @@
           L.moveT = 2.2;
         } else if (mv === 'dive') {
           L.dive = { t: 0, dur: p2 ? 3.0 : 2.4, mode: st.mode || 'sink' };
-          L.sigUntouchable = true;
+          // the falcon is out of reach as it leaves the ground; the shark only once it is under the road (tick)
+          L.sigUntouchable = L.dive.mode === 'fly';
           L.moveT = L.dive.dur + 0.4;
           FXPool.addFloatingText(L.dive.mode === 'fly' ? (en ? '🦅 IT TOOK OFF! Wait for the dive' : '🦅 하늘로! 내려올 때를 노려요')
             : (en ? '🦈 IT DIVED! Wait for it to breach' : '🦈 잠수! 솟구칠 때를 노려요'), '#7dd3fc');
@@ -141,24 +142,31 @@
       },
 
       // ---- per boss frame (BossLife.updateAI, while the move runs) --------------------------------
+      // The shark's street dive, as it is shown (owner, 2026-12: a dive must read as a dive, not as a body
+      // that sank by mistake):
+      //   plunge   SINK.plunge s   nose down into the road, asphalt and dust thrown up where it goes in
+      //   under    ...             only the dorsal fin shows, cutting along the road with a wake of dust on
+      //                            both sides, cracks behind it and a rumble under the ride
+      //   gather   SINK.gather s   the fin goes under, the ground over it swells in red rings: it is coming up
+      //   breach   at dur          nose up out of the road in a burst of rubble, over the top, down on its belly
+      // Until the plunge is done and from the breach on it can be rammed; in between nothing reaches it.
+      SINK: { plunge: 0.55, gather: 0.55, fin: -3.8, deep: -5.4, nose: 0.62, up: -0.6, wake: 0.07 },
       tick(b, dt) {
         const L = b.life;
+        if (L.dive && L.dive.mode !== 'fly') { this._sink(b, dt); return; }
         if (L.dive) {
           const D = L.dive;
           D.t += dt;
-          const goal = D.mode === 'fly' ? 9 : -3.4;
+          const goal = 9;
           const k = D.t < D.dur ? Math.min(1, D.t / 0.45) : 0;
           L.sigY = (L.sigY || 0) + (goal * k - (L.sigY || 0)) * followK(8, dt);
-          if (D.t < D.dur && Math.random() < 0.8) {
-            if (D.mode === 'fly') FXPool.spawnDriftPuff(b.x, 0.3, b.z, 0xfde68a);
-            else { FXPool.spawnDriftPuff(b.x + (Math.random() - 0.5) * 4, 0.3, b.z + (Math.random() - 0.5) * 4, 0x78716c); FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x292524); }
-          }
+          if (D.t < D.dur && Math.random() < 0.8) FXPool.spawnDriftPuff(b.x, 0.3, b.z, 0xfde68a);
           if (D.t >= D.dur && !D.done) {
             D.done = true;
             L.sigUntouchable = false;
-            L.liftV = D.mode === 'fly' ? 0 : 10; L.lift = Math.max(L.lift, 0.3);   // the shark breaches
-            FXPool.spawnShockwave(b.x, 0.3, b.z, D.mode === 'fly' ? 0xfde047 : 0x38bdf8, 11);
-            FXPool.spawnBurst(b.x, 1.5, b.z, D.mode === 'fly' ? 0xfde047 : 0x7dd3fc, 40);
+            L.liftV = 0; L.lift = Math.max(L.lift, 0.3);
+            FXPool.spawnShockwave(b.x, 0.3, b.z, 0xfde047, 11);
+            FXPool.spawnBurst(b.x, 1.5, b.z, 0xfde047, 40);
             SfxBank.play('lowboom_0', { gain: 0.5, rate: 0.9 });
             FeelFX.rollTrauma = Math.min(0.6, FeelFX.rollTrauma + 0.3);
             if (Math.hypot(app.px - b.x, app.pz - b.z) < 8 && app.py < 1.4) this._hitPlayer(b.x, b.z, null);
@@ -167,14 +175,76 @@
           }
         }
       },
+      _sink(b, dt) {
+        const L = b.life, D = L.dive, S = this.SINK, m = MonsterKit.mass(b.spec);
+        const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), near = Math.hypot(app.px - b.x, app.pz - b.z);
+        // a bridge has no ground to swim in: it comes up before the deck
+        const e = world.edges[b.edgeIdx];
+        if (e && e.isBridge && D.t < D.dur - S.gather) D.t = D.dur - S.gather;
+        const was = D.t;
+        D.t += dt;
+        const gather = D.t >= D.dur - S.gather;
+        if (!D.done) {
+          // depth and nose: in nose first, level with the fin out, all the way under and nose up before the breach
+          const depth = gather ? S.deep : S.fin * Math.min(1, D.t / S.plunge);
+          const nose = D.t < S.plunge ? S.nose * Math.sin(Math.PI * Math.min(1, D.t / S.plunge)) : (gather ? S.up * Math.min(1, (D.t - (D.dur - S.gather)) / S.gather) : 0);
+          L.sigY = (L.sigY || 0) + (depth - (L.sigY || 0)) * followK(D.t < S.plunge ? 14 : 7, dt);
+          L.sigPitch = (L.sigPitch || 0) + (nose - (L.sigPitch || 0)) * followK(12, dt);
+          L.sigStill = 1;   // a body under the road does not ride its bumps
+          if (!D.in) {
+            // where it goes in
+            D.in = true;
+            Impact.hit({ x: b.x + fx * 3, y: 0.3, z: b.z + fz * 3, nx: -fx, nz: -fz, vn: 15, m1: m, a: 'soft', b: 'stone' });
+            FXPool.spawnMetalDebris(b.x + fx * 3, 0.4, b.z + fz * 3, 0x3f3f46, 0x57534e, 6, { x: -fx * 0.6, z: -fz * 0.6 });
+            if (near < 60) FeelFX.rollTrauma = Math.min(0.6, FeelFX.rollTrauma + 0.25 * (1 - near / 60));
+          }
+          if (was < S.plunge && D.t >= S.plunge) L.sigUntouchable = true;
+          if (D.t >= S.plunge && !gather) {
+            // the fin's wake: dust thrown out to both sides, a crack left behind
+            D.wake = (D.wake || 0) - dt;
+            if (D.wake <= 0) {
+              D.wake = S.wake;
+              for (const sd of [-1, 1]) FXPool.spawnDriftPuff(b.x + fz * sd * (1.1 + Math.random() * 0.9) - fx * 0.8, 0.25, b.z - fx * sd * (1.1 + Math.random() * 0.9) - fz * 0.8, 0x8d8478);
+              FXPool.spawnSkidMark(b.x, b.z, b.yaw, 0x1c1917);
+            }
+          }
+          if (gather) {
+            // the ground swells where it will come up
+            D.swell = (D.swell || 0) - dt;
+            if (D.swell <= 0) { D.swell = 0.14; FXPool.spawnShockwave(b.x + fx * 2, 0.16, b.z + fz * 2, 0xef4444, 3.5 + 6 * (D.t - (D.dur - S.gather)) / S.gather); }
+          }
+          // the rumble of it under the road, louder the nearer it is
+          if (D.t >= S.plunge * 0.5) SfxBank.loop('thrust_loop', 'dive').set(0.5 * Math.max(0, 1 - near / 70), gather ? 0.5 : 0.36, 420, 0.08);
+        }
+        if (D.t >= D.dur && !D.done) {
+          D.done = true;
+          L.sigUntouchable = false; L.sigStill = 0;
+          L.liftV = 10; L.lift = Math.max(L.lift, 0.3);   // out of the road, nose first
+          L.softLand = true;                              // the breach is the hit; coming down is not a second one
+          Impact.hit({ x: b.x + fx * 2, y: 0.4, z: b.z + fz * 2, nx: fx, nz: fz, vn: 22, m1: m, a: 'soft', b: 'stone', boost: 1.5 });
+          FXPool.spawnMetalDebris(b.x + fx * 2, 0.6, b.z + fz * 2, 0x3f3f46, 0x57534e, 8, { x: fx * 0.5, z: fz * 0.5 });
+          FXPool.spawnBurst(b.x + fx * 2, 1.2, b.z + fz * 2, 0xa8a29e, 16);
+          FeelFX.rollTrauma = Math.min(0.6, FeelFX.rollTrauma + 0.3);
+          if (near < 8 && app.py < 1.4) this._hitPlayer(b.x, b.z, null);
+          L.stallT = Math.max(L.stallT || 0, 1.8);
+          FXPool.addFloatingText(this._en() ? '💫 It is dazed, ram it now!' : '💫 몬스터가 어질어질! 지금 들이받아!', '#fde047');
+        }
+        if (D.done) {
+          // up nose first, over the top, down on its belly
+          const nose = L.lift > 0.05 ? (L.liftV > 0 ? S.up : 0.3) : 0;
+          L.sigY = (L.sigY || 0) + (0 - (L.sigY || 0)) * followK(8, dt);
+          L.sigPitch = (L.sigPitch || 0) + (nose - (L.sigPitch || 0)) * followK(9, dt);
+        }
+      },
       endMove(b) {
         const L = b.life;
-        if (L.dive) { L.dive = null; L.sigUntouchable = false; }
+        if (L.dive) { L.dive = null; L.sigUntouchable = false; L.sigStill = 0; }
       },
       // Called every frame from BossLife (after the move ends too) so the body eases back.
       settle(b, dt) {
         const L = b.life;
         if (!L.dive && L.sigY) { L.sigY += (0 - L.sigY) * followK(6, dt); if (Math.abs(L.sigY) < 0.01) L.sigY = 0; }
+        if (!L.dive && L.sigPitch) { L.sigPitch += (0 - L.sigPitch) * followK(6, dt); if (Math.abs(L.sigPitch) < 0.005) L.sigPitch = 0; }
       },
 
       // ---- world update (marks and hazards) -------------------------------------------------------

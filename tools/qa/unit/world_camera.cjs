@@ -85,6 +85,86 @@ test('the chase camera stops in front of a building between it and the car', () 
   assert.match(chase, /if \(CameraClear\.inside\(camera\.position\.x, camera\.position\.y, camera\.position\.z\)\) camera\.position\.set\(tx, ty, tz\)/);
 });
 
+// Owner rule (2026-12): nothing vanishes and reappears at a collision. A knocked vehicle used to be put
+// back on the spot of the road where it was hit the moment its flight ended.
+const trafficRoad = (extra = '') => {
+  const d = setup();
+  d.run(`world.nodes=[{x:0,z:0,adj:[0]},{x:0,z:1000,adj:[0]}];
+    world.edges=[{a:0,b:1,ax:0,az:0,dx:0,dz:1000,len:1000,lenSq:1e6,nx:1,nz:0,halfW:9}];
+    for(let i=1;i<6;i++){world.nodes.push({x:40,z:i*150,adj:[i]},{x:240,z:i*150,adj:[i]});world.edges.push({a:2*i,b:2*i+1,ax:40,az:i*150,dx:200,dz:0,len:200,lenSq:4e4,nx:0,nz:-1,halfW:9});}
+    PhysicsArena.buildings=[]; PhysicsArena.buildingGrid={}; SoundStudio.playMaleCommentary=silent;
+    Object.assign(app,{mode:'driving',paused:false,px:0,pz:480,py:0,heading:0,speed:30});
+    var car={mesh:new THREE.Group(),edgeIdx:0,t:.5,dir:1,baseSpeed:12,speed:12,stunTimer:0,seed:1};
+    var steps=[], frames=(sec)=>{for(let i=0;i<sec*60;i++){const x=car.mesh.position.x,z=car.mesh.position.z,y=car.mesh.position.y;TrafficDirector.drive(car,1/60,{yieldChance:0});steps.push(Math.hypot(car.mesh.position.x-x,car.mesh.position.z-z,car.mesh.position.y-y));}};
+    var knock=(vx,vz,sec)=>Object.assign(car,{knockVx:vx,knockVy:8,knockVz:vz,spinVel:9,stunTimer:sec});
+    frames(.2); steps.length=0; ${extra}`);
+  return d;
+};
+const farthestStep = d => Math.max(...d.run('steps'));
+
+test('a crashed car stays where it comes to rest: it is a wreck, not a car put back on the road', () => {
+  const d = trafficRoad('knock(26,6,1.85); frames(1.9);');
+  const at = () => [d.run('car.mesh.position.x'), d.run('car.mesh.position.z')], rest = at();
+  assert.ok(rest[0] > 15, 'knocked well off its lane: ' + rest);
+  assert.equal(d.run('car.wreck'), true);
+  d.run('frames(6)');
+  assert.deepEqual(at(), rest, 'still there six seconds later');
+  assert.deepEqual([d.run('car.speed'), d.run('car.mesh.rotation.z'), d.run('car.mesh.position.y')], [0, 0, 0.04]);
+  assert.ok(farthestStep(d) < 0.6, 'and it never moved further in a frame than its flight carried it: ' + farthestStep(d));
+});
+
+test('a wreck goes back into traffic only when it is far behind the ride', () => {
+  const d = trafficRoad('knock(26,6,1.85); frames(1.9);');
+  const rest = [d.run('car.mesh.position.x'), d.run('car.mesh.position.z')];
+  // far ahead of the ride, in view: it stays
+  d.run('app.pz=car.mesh.position.z-250; frames(1)');
+  assert.deepEqual([d.run('car.mesh.position.x'), d.run('car.mesh.position.z'), d.run('car.wreck')], [...rest, true]);
+  // not while a cut or a result card is up
+  d.run('app.pz=car.mesh.position.z+200; app.mode="stageClear"; frames(1)');
+  assert.equal(d.run('car.wreck'), true);
+  d.run('app.mode="driving"; frames(2)');
+  assert.equal(d.run('car.wreck'), false);
+  const p = d.run('({x:car.mesh.position.x,z:car.mesh.position.z,e:car.edgeIdx})');
+  assert.ok(Math.hypot(p.x - d.app.px, p.z - d.app.pz) > 60, 'back on a road away from the ride');
+});
+
+test('a shoved animal makes its own way back to its lane, and never jumps there', () => {
+  const d = trafficRoad('car.soft=true; knock(5,0,1.3); frames(1.32);');
+  assert.equal(d.run('!!car.wreck'), false);
+  const off = d.run('Math.hypot(car.offX,car.offZ)');
+  assert.ok(off > 3 && off < 9, 'a few metres off its lane: ' + off);
+  d.run('frames(.5)');
+  assert.ok(d.run('Math.hypot(car.offX,car.offZ)') > 0 && d.run('Math.hypot(car.offX,car.offZ)') < off);
+  assert.ok(d.run('Math.sin(car.mesh.rotation.y)') < -0.2, 'it faces the way it goes, back toward the lane');
+  d.run('frames(2)');
+  assert.deepEqual([d.run('car.offX'), d.run('car.offZ')], [0, 0]);
+  assert.ok(Math.abs(d.run('car.mesh.rotation.y')) < 1e-9, 'then along the road again');
+  assert.ok(farthestStep(d) < (12 + 7) / 60 + 0.05, 'no frame moved it further than driving does: ' + farthestStep(d));
+});
+
+test('a car the monster brushed aside drives back to its lane as well', () => {
+  const d = trafficRoad('knock(5,0,1.4); frames(1.42);');
+  assert.equal(d.run('car.wreck'), false);
+  d.run('frames(3)');
+  assert.deepEqual([d.run('car.offX'), d.run('car.offZ')], [0, 0]);
+  assert.ok(farthestStep(d) < (12 + 7) / 60 + 0.05, String(farthestStep(d)));
+});
+
+test('a knocked car comes off a building instead of going into it, and lands on the bridge deck it was hit on', () => {
+  const d = trafficRoad('PhysicsArena.wallAt=(x)=>x>14; knock(26,0,1.85); frames(1.9);');
+  assert.ok(d.run('car.mesh.position.x') <= 14, 'outside the wall: ' + d.run('car.mesh.position.x'));
+  const b = trafficRoad('world.edges[0].isBridge=true; knock(3,0,1.4); frames(1.42);');
+  assert.equal(b.run('car.mesh.position.y'), 0.26);
+});
+
+test('a car still flying or tumbling from a hit is not crashed into a second time', () => {
+  const hearts = extra => collisionFrame('traffic', false, 1000, extra).app.hearts;
+  assert.ok(hearts('') < 3, 'a first hit at speed costs a heart');
+  assert.equal(hearts('world.aiCars[0].stunTimer=1.2; world.aiCars[0].mesh.position.y=0.04;'), 3, 'tumbling on the ground: bumped, no heart');
+  const over = collisionFrame('traffic', false, 1000, 'world.aiCars[0].stunTimer=1.2; world.aiCars[0].mesh.position.y=2.4;');
+  assert.deepEqual([over.app.hearts, over.run('world.aiCars[0].hitCooldown')], [3, 0], 'in the air: it passes over the ride');
+});
+
 // The dive's camera works in the globe's space. Flown over a city that was still showing (a retry, a
 // restart from the pause menu) it sank below that city's ground and looked up through the roads.
 test('every camera in the globe\'s space shows the globe scene, and the dive hands over without a frame from the wrong camera', () => {

@@ -3926,55 +3926,7 @@
       }
 
       const trafficDiff = StageDifficulty.current();
-      world.aiCars.forEach((ac) => {
-        if (ac.baseSpeed) ac.speed = ac.baseSpeed * (ac.speedMul || 1);
-        if (ac.stunTimer > 0) {
-          ac.stunTimer -= dt; ac.knockVy -= 26 * dt;
-          ac.mesh.position.x += ac.knockVx * dt;
-          ac.mesh.position.y = Math.max(0.04, ac.mesh.position.y + ac.knockVy * dt);
-          ac.mesh.position.z += ac.knockVz * dt;
-          ac.mesh.rotation.y += ac.spinVel * dt;
-          ac.mesh.rotation.z = Math.sin(ac.stunTimer * 12) * 0.28;
-          if (ac.mesh.position.y <= 0.05 && ac.knockVy < 0) { ac.knockVy = -ac.knockVy * 0.35; ac.knockVx *= 0.72; ac.knockVz *= 0.72; }
-          if (ac.stunTimer <= 0) ac.mesh.rotation.z = 0;
-          return;
-        }
-        advanceGraphAgent(ac, dt);
-        let e = world.edges[ac.edgeIdx];
-        if (!e) return;
-        let laneOff = TrafficDirector.laneOffset(ac, e, dt);
-        let x = e.ax + e.dx * ac.t + e.nx * laneOff, z = e.az + e.dz * ac.t + e.nz * laneOff;
-        // Keep traffic dense & lively around player's active neighborhood!
-        const distFromP = Math.hypot(x - app.px, z - app.pz);
-        if (app.mode === 'driving' && distFromP > 330 && world.edges.length > 4) {
-          for (let tryK = 0; tryK < 4; tryK++) {
-            const candIdx = Math.floor(Math.random() * world.edges.length);
-            const ce = world.edges[candIdx];
-            if (!ce || ce.isNarrow || ce.halfW < 4.5) continue;
-            const ct = 0.18 + Math.random() * 0.64;
-            const cx = ce.ax + ce.dx * ct, cz = ce.az + ce.dz * ct;
-            const cd = Math.hypot(cx - app.px, cz - app.pz);
-            if (cd > 68 && cd < 195 && TrafficDirector.respawnOk(cx, cz)) {
-              ac.edgeIdx = candIdx;
-              ac.t = ct;
-              ac.dir = Math.random() > 0.5 ? 1 : -1;
-              e = ce;
-              ac.latCur = undefined; ac.yieldTimer = 0; ac.speedMul = 1; ac.yieldRolled = false;
-              laneOff = TrafficDirector.laneOffset(ac, e, 0);
-              x = e.ax + e.dx * ac.t + e.nx * laneOff;
-              z = e.az + e.dz * ac.t + e.nz * laneOff;
-              break;
-            }
-          }
-        } else if (app.mode === 'driving' && distFromP < 5.6 && app.speed > 21.0 && Math.random() < 0.03) {
-          SoundStudio.playMaleCommentary('traffic');
-        }
-        TrafficDirector.considerYield(ac, e, x, z, trafficDiff);
-        ac.mesh.position.set(x, e.isBridge ? 0.26 : 0.04, z);
-        ac.mesh.rotation.y = Math.atan2(e.dx * ac.dir, e.dz * ac.dir) + (ac.yieldTimer > 0 ? 0.12 * Math.sign((ac.yieldTarget || 0) - (ac.latCur || 0)) * -ac.dir : 0);
-        if (ac.legs) CityTraffic.animate(ac, dt);
-        if (ac.wheels) ac.wheels.forEach((w) => { w.rotation.x += ac.speed * dt * 2.4; });
-      });
+      world.aiCars.forEach((ac) => TrafficDirector.drive(ac, dt, trafficDiff));
 
       if (Array.isArray(world.trams) && world.trams.length > 0) {
         world.trams.forEach((tr) => {
