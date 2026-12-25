@@ -10,7 +10,7 @@ Usage: python3 tools/qa/leak_cycles.py [OUTDIR]   (server on 8080, or GLOBERUN_U
 """
 import os, sys, json
 from playwright.sync_api import sync_playwright
-from reach_monster import reach
+from reach_monster import reach, REACH
 
 URL = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/leak_cycles'
@@ -55,6 +55,7 @@ def city(pg):
         # and a second chance on an early city may restart the chase with its intro
         for _ in range(30):
             if pg.evaluate("app.mode === 'timeUp' || app.mode === 'stageClear'"): break
+            pg.evaluate(REACH)   # a second chance starts over: drive up to the waiting monster again
             pg.evaluate("""(() => {
               if (app.mode === 'bossIntro') { finishBossIntroAndStartChase(); return; }
               const b = document.getElementById('cruiseSkipBtn'); if (app.phase === 'cruise' && b) b.click();
