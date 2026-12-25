@@ -16,12 +16,14 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/leak_cycles'
 os.makedirs(OUT, exist_ok=True)
 INIT = ("localStorage.setItem('globerun_story_v1', JSON.stringify({opening:1,rings:1,grandprix:1,escape:1,escape_after:1,final:1,ending:1})); localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1');"
         "localStorage.setItem('globerun_mode_v1', JSON.stringify({id:'normal',picked:true,tourMin:null,cleared:{easy:0,normal:0,hard:0}})); window.__qaSkipPick = true;"
-        "(()=>{ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; window.__aud = {live:0}; const P = AC.prototype;"
+        "(()=>{ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; window.__aud = {live:0, set:new Set()}; const P = AC.prototype;"
         " for (const m of ['createOscillator','createBufferSource']) { const orig = P[m]; P[m] = function(...a){ const n = orig.apply(this,a); const st = n.start.bind(n); let on = false;"
-        " n.start = (...x)=>{ if(!on){on=true; window.__aud.live++;} return st(...x); }; n.addEventListener('ended', ()=>{ if(on){on=false; window.__aud.live--;} }); return n; }; } })();")
+        " const where=(new Error()).stack.split('\\n').slice(2,7).map(l=>l.trim().replace(/http:[^ )]*index.html[^:]*/,'')).join(' < ');"
+        " n.start = (...x)=>{ if(!on){on=true; window.__aud.live++; n.__where=where; window.__aud.set.add(n);} return st(...x); }; n.addEventListener('ended', ()=>{ if(on){on=false; window.__aud.live--; window.__aud.set.delete(n);} }); return n; }; } })();")
 SNAP = """(()=>{ const m = renderer.info.memory; let objs = 0; RenderFX.liveScene().traverse(()=>objs++);
   return {geo: m.geometries, tex: m.textures, objs, sound: (window.__aud || {}).live, mode: app.mode}; })()"""
 rows, errors = [], []
+seen = None
 
 def wf(pg, e, ms):
     pg.wait_for_function(e, timeout=ms)
@@ -40,6 +42,13 @@ def to_globe(pg):
 def snap(pg, label):
     pg.wait_for_timeout(4500)   # what stays, not the tail of the last hit (up to 3 s)
     s = pg.evaluate(SNAP); s['at'] = label; rows.append(s); print(label, s, flush=True)
+    # a source that is still playing and was not at the last look: where it was started (the lines of the built page)
+    global seen
+    live = pg.evaluate("[...window.__aud.set].map(n => (n.loop ? 'loop ' : '') + n.__where)")
+    if seen is not None and not label.startswith('0:'):
+        for w in live:
+            if w not in seen: print('   still playing, started', w[:600], flush=True)
+    seen = live
 
 def city(pg):
     pg.evaluate("focusGlobeOnCity(GLOBE_CITIES[1], false, false)"); pg.wait_for_timeout(300)
