@@ -132,7 +132,7 @@
             PhysicsArena.grounded = false;
             PhysicsArena.airJumpsLeft = MOUNTS[app.mountId].maxAirJumps || 0;
             SoundStudio.playJumpSpring();
-            FXPool.spawnShockwave(p.x, 0.2, p.z, 0x38bdf8, 6.5);
+            FXPool.spawnGroundKick(p.x, 0.2, p.z, 6.5);
             FXPool.addFloatingText(app.lang === 'en' ? '🛹 RAMP!' : '🛹 점프대!', '#67e8f9');
             app.boostGauge = Math.min(100, (app.boostGauge || 0) + 6);
           } else {
@@ -140,7 +140,6 @@
             app.boostTimer = Math.max(app.boostTimer || 0, 0.9);
             app.speed = Math.max(app.speed, MOUNTS[app.mountId].boostKmh * KMH_TO_MPS * 0.95);
             app.boostGauge = Math.min(100, (app.boostGauge || 0) + 8);
-            FXPool.spawnSonicMachCone(app.px, 1.1, app.pz, app.heading, 0xfacc15);
             SoundStudio.playTurboShift && SoundStudio.playTurboShift();
             if (p === this.boostPad) { this.boostDone = true; if (p.sign) p.sign.visible = false; }
           }
@@ -318,7 +317,7 @@
           if (this.fxBurstClock <= 0) {
             this.fxBurstClock = 0.14;
             FXPool.spawnBurst(fr.bx, fr.by + 1.0, fr.bz, Math.random() > 0.5 ? 0xfde047 : 0x38bdf8, 12);
-            FXPool.spawnShockwave(fr.bx, 0.25, fr.bz, 0xfacc15, 7.5);
+            FXPool.spawnGroundKick(fr.bx, 0.25, fr.bz, 7.5);
           }
         }
 
@@ -668,13 +667,29 @@
     // result poster or the globe; a run boundary also clears it. Scaled by the reduce-flash option.
     const ScreenFlash = {
       alpha: 0, hex: '#ffffff', FADE: 3.0,
+      side: 0, sideA: 0,   // where the last blow to the ride came from (0 ahead, + to the right), and how strongly it shows
+      from(x, z, k) {
+        const dx = x - app.px, dz = z - app.pz;
+        if (!(Math.hypot(dx, dz) > 2)) { this.sideA = 0; return; }   // from right above or below: no side
+        this.side = Math.atan2(dx, dz) - (app.camYaw ?? app.heading); this.sideA = Math.min(1, k);
+      },
       set(alpha, hex) { if (alpha >= this.alpha) { this.alpha = alpha; this.hex = hex || '#ffffff'; } },
       draw(ctx, w, h, dt) {
         const a = this.alpha * (typeof Comfort !== 'undefined' ? Comfort.flash() : 1);
         if (a > 0.01) { ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = this.hex; ctx.fillRect(0, 0, w, h); ctx.restore(); }
         this.alpha = Math.max(0, this.alpha - Math.max(0, dt) * this.FADE);
+        // The edge of the screen on that side burns red.
+        const e = this.sideA * (typeof Comfort !== 'undefined' ? 0.4 + 0.6 * Comfort.flash() : 1);
+        if (e > 0.02) {
+          const ux = -Math.sin(this.side), uy = -Math.cos(this.side), R = Math.min(w, h) * 0.5;
+          const k = 1 / Math.max(Math.abs(ux) / (w / 2), Math.abs(uy) / (h / 2)), x = w / 2 + ux * k, y = h / 2 + uy * k;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+          g.addColorStop(0, `rgba(239,30,40,${0.85 * e})`); g.addColorStop(0.45, `rgba(220,20,40,${0.35 * e})`); g.addColorStop(1, 'rgba(220,20,40,0)');
+          ctx.save(); ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2); ctx.restore();
+        }
+        this.sideA = Math.max(0, this.sideA - Math.max(0, dt) * 1.5);
       },
-      clear() { this.alpha = 0; }
+      clear() { this.alpha = 0; this.sideA = 0; }
     };
 
     const PhysicsArena = {
@@ -1205,12 +1220,12 @@
             FeelFX.bossHit(b, hx, 1.4, hz, false, false);
             this.addImpactFeedback(hx, 1.35, hz, Math.min(1.5, 0.2 + p.mag), '#fde047', 'prop', ux, 1);
             ImpactFeel.bump(b, hx, hz, ux, uz, 1.5);
-            FXPool.spawnShockwave(hx, 0.35, hz, 0xf97316, 11);
+            FXPool.spawnGroundKick(hx, 0.35, hz, 11);
           }
         }
       },
 
-      losePlayerHearts(heartDelta, hitX, hitZ, slowSec, fromMonster) {
+      losePlayerHearts(heartDelta, hitX, hitZ, slowSec, fromMonster, what) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
         if (app.superDashTimer <= 0) app.boostGauge = Math.max(0, (app.boostGauge || 0) - 10);  // a hit knocks the gauge back
         if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
@@ -1240,10 +1255,12 @@
         FXPool.spawnMetalDebris(hitX || app.px, 1.0, hitZ || app.pz, mHex, 0xf8fafc, 6);
         syncMascotExpressionAndHeartDamage(false, performance.now() * 0.001);
 
-        ScreenFlash.set(0.30, '#ef4444');
+        // Red at the edge the blow came from; the middle stays clear, to show what it does to the ride.
+        ScreenFlash.set(0.12, '#ef4444');
+        if (hitX !== undefined) ScreenFlash.from(hitX, hitZ, 0.55 + loss * 0.3);
         SoundStudio.playDamageHit();
         FeelFX.hurt(loss);
-        FXPool.addFloatingText(`💔 -${loss}`, '#fb7185');
+        FXPool.addFloatingText(what || `💔 -${loss}`, '#fb7185');
 
         const rack = document.getElementById('topRightHeartsRack');
         if (rack) {
@@ -1271,7 +1288,7 @@
         this.squashVel -= mag * 5.2;
         const hexNum = typeof flashColor === 'number' ? flashColor : 0xfacc15;
         FXPool.spawnBurst(worldX, worldY, worldZ, hexNum, Math.floor(6 + mag * 8));
-        FXPool.spawnShockwave(worldX, Math.max(0.15, worldY * 0.4), worldZ, hexNum, 2.5 + mag * 3.0);
+        FXPool.spawnGroundKick(worldX, Math.max(0.15, worldY * 0.4), worldZ, 2.5 + mag * 3.0);
         FXPool.spawnSkidMark(app.px, app.pz, app.heading, 0x0f172a);
         FXPool.addImpactBurst2D(worldX, worldY, worldZ, typeof flashColor === 'string' ? flashColor : '#fde047', mag);
         if (mag > 0.35) FeelFX.vibrate(Math.round(28 + mag * 36));
@@ -1301,7 +1318,7 @@
           if (app.superDashTimer <= 0 && app.boostTimer <= 0) app.boostGauge = Math.min(100, app.boostGauge + 5);
           SoundStudio.playDoubleJumpFlip();
           SoundStudio.playFemalePraise('jump');
-          FXPool.spawnShockwave(app.px, Math.max(0.3, app.py), app.pz, 0x34d399, 4.2);
+          FXPool.spawnGroundKick(app.px, Math.max(0.3, app.py), app.pz, 4.2);
           FXPool.addFloatingText('🚲 2X JUMP!', '#34d399');
         }
 
@@ -1331,14 +1348,14 @@
             this.barrelRollActive = true;
             this.barrelRollAngle = 0;
             SoundStudio.playDoubleJumpFlip();
-            FXPool.spawnShockwave(app.px, 0.15, app.pz, 0xf43f5e, 4.4);
+            FXPool.spawnGroundKick(app.px, 0.15, app.pz, 4.4);
           } else if (app.mountId === 'hippo') {
             this.hippoSlamArmed = true;
             SoundStudio.playJumpSpring();
-            FXPool.spawnShockwave(app.px, 0.15, app.pz, 0xa855f7, 4.6);
+            FXPool.spawnGroundKick(app.px, 0.15, app.pz, 4.6);
           } else {
             SoundStudio.playJumpSpring();
-            FXPool.spawnShockwave(app.px, 0.15, app.pz, 0x38bdf8, 4.0);
+            FXPool.spawnGroundKick(app.px, 0.15, app.pz, 4.0);
           }
         }
       },
@@ -1370,7 +1387,7 @@
           this.hippoSlamArmed = false;
           this.camTrauma = Math.max(this.camTrauma, 0.62);
           SoundStudio.playHippoBellySlam();
-          FXPool.spawnShockwave(app.px, 0.2, app.pz, 0xa855f7, 10.5);
+          FXPool.spawnGroundKick(app.px, 0.2, app.pz, 10.5);
           FXPool.spawnBurst(app.px, 0.8, app.pz, 0x22d3ee, 28);
           FXPool.addImpactBurst2D(app.px, 0.5, app.pz, '#c084fc', 1.1);
           world.aiCars.forEach((ac) => {
@@ -1404,7 +1421,6 @@
       triggerDinoUltrasonicRoar() {
         SoundStudio.playDinoRoarWave();
         const fwdX = Math.sin(app.heading), fwdZ = Math.cos(app.heading);
-        FXPool.spawnSonicMachCone(app.px + fwdX * 3.2, app.py + 2.2, app.pz + fwdZ * 3.2, app.heading, 0x84cc16);
         world.aiCars.forEach((ac) => {
           const dx = ac.mesh.position.x - app.px, dz = ac.mesh.position.z - app.pz;
           const dist = Math.hypot(dx, dz);
@@ -1453,8 +1469,7 @@
           FeelFX.boostStart(true);
           SoundStudio.playMaleCommentary('hyper_warp', false);
           SoundStudio.playFemalePraise('warp');
-          FXPool.spawnSonicMachCone(app.px, app.py + 1.25, app.pz, app.heading, 0xe879f9);
-          FXPool.spawnShockwave(app.px, Math.max(0.2, app.py), app.pz, 0xfacc15, 13.5);
+          FXPool.spawnGroundKick(app.px, Math.max(0.2, app.py), app.pz, 13.5);
           FXPool.addImpactBurst2D(app.px, app.py + 1.0, app.pz, '#e879f9', 1.35);
           // A full gauge turns the dash into the mount's own skill.
           MountSkills.activate(false);
@@ -1470,7 +1485,7 @@
           SoundStudio.playVoiceOrBoost(app.mountId);
           FeelFX.boostStart(false);
           if (app.mountId === 'dino') this.triggerDinoUltrasonicRoar();
-          FXPool.spawnShockwave(app.px, Math.max(0.2, app.py), app.pz, 0x38bdf8, 5.8);
+          FXPool.spawnGroundKick(app.px, Math.max(0.2, app.py), app.pz, 5.8);
           FXPool.addFloatingText((app.lang === 'en' ? '💨 DASH!' : '💨 대시!'), '#38bdf8');
         }
       },
@@ -1733,7 +1748,7 @@
               if (bridgeSide && !(b.hp <= b.maxHp * 0.4 || isHyperWarpNow)) {
                 finalDmg += Math.round(b.maxHp * 0.25);
                 FXPool.addFloatingText(app.lang === 'en' ? '🌉 RAILING SLAM! Once more to throw it off!' : '🌉 난간 충돌! 한 번 더 밀면 추락!', '#38bdf8');
-                FXPool.spawnShockwave(b.x, 0.4, b.z, 0x38bdf8, 9);
+                FXPool.spawnGroundKick(b.x, 0.4, b.z, 9);
               }
               if (bridgeSide && (b.hp <= b.maxHp * 0.4 || isHyperWarpNow)) {
                 b.hp = 0;
@@ -1804,7 +1819,7 @@
               if (isCrit) {
                 FeelFX.flash = Math.max(FeelFX.flash, 0.45); FeelFX.flashColor.setHex(0xfde047);
                 FeelFX.rollTrauma = 1; this.camTrauma = Math.max(this.camTrauma, 0.9);
-                FXPool.spawnShockwave(hitWorldX, 0.4, hitWorldZ, 0xfde047, 18);
+                FXPool.spawnGroundKick(hitWorldX, 0.4, hitWorldZ, 18);
                 FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
               }
               {   // scrap is squeezed out along the contact plane, to both sides, and some goes on with the monster: none of it at the camera
@@ -1814,9 +1829,9 @@
                 FXPool.spawnMetalDebris(hitWorldX, 2.1, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, nScrap - side * 2, { x: -ux, z: -uz });
               }
               FXPool.spawnBurst(hitWorldX, 2.1, hitWorldZ, 0xfef08a, isSuperDashHit ? 24 : 12);
-              FXPool.spawnShockwave(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 0xe879f9 : 0xf97316, isSuperDashHit ? 12 : 7.0);
+              FXPool.spawnGroundKick(hitWorldX, 0.35, hitWorldZ, isSuperDashHit ? 12 : 7.0);
               if (isSuperDashHit) {
-                FXPool.spawnShockwave(hitWorldX, 0.6, hitWorldZ, 0xfde047, 14.0);
+                FXPool.spawnGroundKick(hitWorldX, 0.6, hitWorldZ, 14.0);
               }
 
               const isBrutalHeadOn = (bossIntoPlayer > 15.0 && !isSuperDashHit);
@@ -1859,7 +1874,6 @@
               } else {
                 SoundStudio.playFemalePraise('hit');
                 this.addImpactFeedback(hitWorldX, 1.35, hitWorldZ, Math.min(1.75, 0.25 + hitP.mag), isSuperDashHit ? '#e879f9' : '#fde047', 'prop', ux, isSuperDashHit ? 1.25 : 0.95);
-                if (isSuperDashHit) FXPool.spawnSonicMachCone(hitWorldX, 1.4, hitWorldZ, app.heading, 0xe879f9);
                 const comboTag = '';
                 FXPool.addFloatingText(isSuperDashHit ? `💥 SUPER 2X!! -${finalDmg}!${comboTag}` : `💥 CRUSH -${finalDmg}!${comboTag}`, isSuperDashHit ? '#f0abfc' : '#fde047');
               }
@@ -2198,8 +2212,7 @@
                   app.damageSlowTimer = 0;
                   app.invulnTimer = Math.max(app.invulnTimer, 4.6);
                   app.speed = Math.max(app.speed, (mount.warpKmh || 350) * KMH_TO_MPS * 0.88);
-                  FXPool.spawnSonicMachCone(px, 1.3, pz, app.heading, 0xe879f9);
-                  FXPool.spawnShockwave(px, 0.25, pz, 0x38bdf8, 14.0);
+                  FXPool.spawnGroundKick(px, 0.25, pz, 14.0);
                   SoundStudio.playMaleCommentary('hyper_warp', true);
                   SoundStudio.playFemalePraise('warp');
                 } else if (rolledKind === 'boost') {
@@ -2209,7 +2222,7 @@
                 } else if (rolledKind === 'time') {
                   app.timeLeft = Math.min(app.stageMaxSec, app.timeLeft + DIFF_TIME_BONUS);
                   HQVoice.say('time_bonus', { prio: 1, cd: 4000 });
-                  FXPool.spawnShockwave(px, 0.2, pz, 0xfacc15, 9.0);
+                  FXPool.spawnGroundKick(px, 0.2, pz, 9.0);
                 } else {
                   app.hearts = Math.min(app.maxHearts, app.hearts + 1.0);
                   RideDamage.mend(0.5);   // and the worst dents are hammered out
@@ -2217,7 +2230,7 @@
                   if (typeof renderTopRightHearts === 'function') renderTopRightHearts();
                   syncMascotExpressionAndHeartDamage(true, performance.now() * 0.001);
                   SoundStudio.playFemalePraise('recovery');
-                  FXPool.spawnShockwave(px, 0.2, pz, 0xf43f5e, 8.0);
+                  FXPool.spawnGroundKick(px, 0.2, pz, 8.0);
                 }
               };
               ItemRoulette.spin(rolledKind, applyItem);
@@ -2245,7 +2258,7 @@
               } else {
                 retireBossProjectile(pi);
                 FXPool.spawnBurst(pr.x, 1.0, pr.z, 0xff2a55, 26);
-                FXPool.spawnShockwave(pr.x, 0.2, pr.z, 0xf97316, 6.5);
+                FXPool.spawnGroundKick(pr.x, 0.2, pr.z, 6.5);
                 SoundStudio.playHeavyMetalCrash(0.95, false);
                 this.addImpactFeedback(pr.x, 1.0, pr.z, 0.72, '#fb7185', 'prop', 0, 0.45);
                 this.losePlayerHearts(0.5, pr.x, pr.z, 0.35, true);
@@ -2419,7 +2432,6 @@
       smokePuffs: [],
       speedStreaks3D: [],
       rings: [],
-      machCones: [],
       skidMarks: [],
       skidCursor: 0,
       windRibbons: [],
@@ -2456,13 +2468,6 @@
 
         const rg = this._pool(new THREE.RingGeometry(0.65, 1.0, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false }), 14, 0x38bdf8);
         for (let i = 0; i < 14; i++) this.rings.push({ mesh: rg[i], life: 0, maxLife: 0.45, maxRadius: 5 });
-
-        const mGeo = new THREE.TorusGeometry(1.0, 0.14, 10, 28);
-        for (let i = 0; i < 8; i++) {
-          const m = new THREE.Mesh(mGeo, new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfde047 : 0x38bdf8, transparent: true, opacity: 0 }));
-          m.visible = false; this.group.add(m);
-          this.machCones.push({ mesh: m, life: 0, maxLife: 0.48 });
-        }
 
         [-1, 1].forEach((side) => {
           const rMesh = new THREE.Mesh(
@@ -2621,24 +2626,6 @@
         }
       },
 
-      spawnSonicMachCone(x, y, z, heading, customHex) {
-        [0, 1].forEach((offsetIdx) => {
-          for (let i = 0; i < this.machCones.length; i++) {
-            const mc = this.machCones[i];
-            if (mc.life > 0) continue;
-            mc.mesh.position.set(x - Math.sin(heading) * offsetIdx * 1.4, y, z - Math.cos(heading) * offsetIdx * 1.4);
-            mc.mesh.rotation.set(0, heading, 0);
-            mc.mesh.material.color.setHex(customHex || (offsetIdx === 0 ? 0xfde047 : 0x38bdf8));
-            mc.mesh.scale.setScalar(0.8);
-            mc.mesh.material.opacity = 0.95;
-            mc.mesh.visible = true;
-            mc.maxLife = 0.46 + offsetIdx * 0.12;
-            mc.life = mc.maxLife;
-            break;
-          }
-        });
-      },
-
       spawnWaterSpray(x, y, z, heading, speedMps) {
         const cH = Math.cos(heading), sH = Math.sin(heading);
         [-1.05, 1.05].forEach((side) => {
@@ -2687,7 +2674,22 @@
         }
       },
 
-      spawnShockwave(x, y, z, hexColor, maxRadius) {
+      // What a landing or a blow throws up off the ground: low billows of dust (white over ice), thrown out unevenly.
+      // Never a ring running outwards (owner, 2026-12): it reads as an attack to be jumped.
+      spawnGroundKick(x, y, z, size) {
+        if (y > 2.4) return;
+        const R = size || 5, n = Math.min(7, 2 + Math.floor(R / 5));
+        const ice = typeof FinalDuel !== 'undefined' && !!FinalDuel.b;
+        const hex = ice ? 0xf1f7ff : 0xcfc6b6;
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * 6.283, out = R * (0.35 + Math.random() * 0.75);
+          this.spawnDamageSmoke(x + Math.cos(a) * R * 0.12, 0.35, z + Math.sin(a) * R * 0.12, hex, false,
+            { size: Math.min(1.7, 0.5 + R * 0.05), alpha: 0.42, life: 0.7, vx: Math.cos(a) * out, vy: 1.6 + Math.random() * 1.4, vz: Math.sin(a) * out, spread: 0.3 });
+        }
+      },
+
+      // The hoop of a collected ring in Ring Rush.
+      spawnRingPop(x, y, z, hexColor, maxRadius) {
         for (let i = 0; i < this.rings.length; i++) {
           const r = this.rings[i];
           if (r.life > 0) continue;
@@ -2854,16 +2856,6 @@
           r.mesh.scale.setScalar(0.5 + p * r.maxRadius);
           r.mesh.material.opacity = (1 - p) * 0.85;
         }
-        for (let i = 0; i < this.machCones.length; i++) {
-          const mc = this.machCones[i];
-          if (mc.life <= 0) continue;
-          mc.life -= dt;
-          if (mc.life <= 0) { mc.mesh.visible = false; continue; }
-          const p = 1 - mc.life / mc.maxLife;
-          mc.mesh.scale.setScalar(0.9 + p * 6.4);
-          mc.mesh.material.opacity = (1 - p) * 0.92;
-        }
-
         const isSuper = app.superDashTimer > 0 || app.mode === 'highlightReplay';
         const showRibbon = (app.mode === 'driving' || app.mode === 'highlightReplay') && (kmh > 36 || app.boostTimer > 0 || isSuper);
         this.windRibbons.forEach((wr) => {

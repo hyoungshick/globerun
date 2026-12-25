@@ -227,7 +227,7 @@
           const fromX = b.x - Math.sin(b.yaw) * 3, fromZ = b.z - Math.cos(b.yaw) * 3;
           SparkFX.burst(fromX, 2.2, fromZ, 0xe879f9, 60, 18, { up: 0.6, hot: 4.5 });
           SparkFX.flare(fromX, 2.5, fromZ, 0xe879f9, 14, 3, 0.25);
-          FXPool.spawnShockwave(fromX, 0.3, fromZ, 0xe879f9, 8);
+          FXPool.spawnGroundKick(fromX, 0.3, fromZ, 8);
           SfxBank.play('laser_1', { at: b, gain: 0.35, rate: 1.4 });
           if (Math.hypot(fromX - app.px, fromZ - app.pz) < 40) FeelFX.chroma = Math.min(1.6, FeelFX.chroma + 0.8);
         }
@@ -540,7 +540,7 @@
         const L = b.life;
         L.lift = 0; L.liftV = 0;
         L.squashV += 5; L.bounceV -= 2;
-        FXPool.spawnShockwave(b.x, 0.25, b.z, 0xfacc15, 13);
+        FXPool.spawnGroundKick(b.x, 0.25, b.z, 13);
         FXPool.spawnBurst(b.x, 0.6, b.z, 0xd6d3d1, 26);
         SfxBank.play(SfxBank.pick('lowboom', 2), { gain: 0.6, rate: 1.1 });
         const d = Math.hypot(app.px - b.x, app.pz - b.z);

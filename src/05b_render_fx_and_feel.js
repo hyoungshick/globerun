@@ -775,7 +775,7 @@
 
       hurt(amount) {
         this.feedback((amount || 0.5) >= 1 ? 'heavy' : 'medium');
-        this.damage = Math.min(1.2, this.damage + 0.55 + (amount || 0.5) * 0.4);
+        this.damage = Math.min(1.2, this.damage + 0.26 + (amount || 0.5) * 0.14);
         this.chroma = Math.min(1.6, this.chroma + 0.7);
         this.rollTrauma = Math.min(1, this.rollTrauma + 0.55);
         this.desat = Math.max(this.desat, 0.45);

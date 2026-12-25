@@ -165,14 +165,6 @@
         TourScope.releaseRunEffect('comicHit');
         document.body.appendChild(el);
         TourScope.runEffect('comicHit', () => el.remove(), kind === 'crit' ? 1300 : 800);
-        if (!text) return;
-        // Outline shock ring at the impact point (no fill, so nothing gets covered).
-        const ring = document.createElement('div');
-        ring.className = 'comic-ring';
-        ring.style.left = el.style.left; ring.style.top = el.style.top;
-        TourScope.releaseRunEffect('comicRing');
-        document.body.appendChild(ring);
-        TourScope.runEffect('comicRing', () => ring.remove(), 480);
       },
       word(x, y, z, text, kind, dmg) { this.show(x, y, z, kind || 'combo', { text, dmg }); }
     };
@@ -499,7 +491,7 @@
         app.reflexSlowTimer = Math.max(app.reflexSlowTimer || 0, 0.25);
         FeelFX.flash = Math.max(FeelFX.flash, 0.22); FeelFX.flashColor.setHex(0xfde047);
         if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 2.2 });
-        FXPool.spawnShockwave(app.px, Math.max(0.3, app.py), app.pz, 0xfde047, 5);
+        FXPool.spawnGroundKick(app.px, Math.max(0.3, app.py), app.pz, 5);
         this.gain(25);
         const b = world.boss;
         if (b && !b.defeated) { b.stunTimer = Math.max(b.stunTimer || 0, 1.0); if (b.life) b.life.stallT = Math.max(b.life.stallT || 0, 1.0); }

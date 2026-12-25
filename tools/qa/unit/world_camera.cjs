@@ -619,7 +619,7 @@ function lifeOnTheRoad(d) {
   d.run(`
     app.mode = 'driving'; app.phase = 'chase'; app.paused = false; RunEnd.begin(); app.mountId = 'car'; app.stageMaxSec = 60; app.timeLeft = 60;
     app.px = 0; app.pz = 0; app.py = 0; app.heading = 0; app.speed = 20; app.superDashTimer = 0; app.boostTimer = 0;
-    queryEnvironmentAt = () => ({ onRoad: true, nearestEdge: null }); isWaterAt = () => false; SfxBank.play = () => null; FeelFX.pickup = () => {}; FXPool.spawnBurst = FXPool.spawnShockwave = FXPool.addFloatingText = () => {};
+    queryEnvironmentAt = () => ({ onRoad: true, nearestEdge: null }); isWaterAt = () => false; SfxBank.play = () => null; FeelFX.pickup = () => {}; FXPool.spawnBurst = FXPool.spawnGroundKick = FXPool.addFloatingText = () => {};
     world.gpsPathPoints = [{ x: 0, z: 0 }, { x: 0, z: 900 }]; world.boss = { x: 0, z: 900, hp: 1, maxHp: 1 };
     CityLife.root = new THREE.Group(); CityLife.helis = [{ x: 0, y: 30, z: 0, yaw: 0, tilt: 0, roll: 0, on: false }]; CityLife._flyHeli = (h, x, y, z) => { h.x = x; h.z = z; };
     CityLife._roadFlock('gull'); CityLife.play = null;

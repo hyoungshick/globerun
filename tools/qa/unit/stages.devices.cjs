@@ -89,7 +89,7 @@ test('the Titan leaps onto where the racer is going and hurts only under its cir
   assert.equal(h.FD.state, 'recover');
   assert.equal(h.FD.openBonus, true, 'a missed or landed leap leaves it open');
   assert.ok(h.FD.landT > 0, 'it lands on bent knees');
-  assert.equal(h.FD.rolled, 1, 'and its landing sends one ring over the ice');
+  assert.deepEqual(h.FD.scars.map((s) => s.r), [h.FD.LEAP.r], 'and the ice stays broken over exactly the ground it hurt');
 
   // driving out of the circle once it has locked: no hit
   h = duelMoves();

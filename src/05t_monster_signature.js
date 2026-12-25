@@ -124,7 +124,7 @@
         g.scale.set(1, 0.05, 1);
         cityWorldGroup.add(g);
         this.hazards.push({ kind: 'wall', mesh: g, x, z, fx, fz, w, life: 7, grow: 0, hit: false });
-        FXPool.spawnShockwave(x, 0.3, z, 0xfacc15, 6);
+        FXPool.spawnGroundKick(x, 0.3, z, 6);
       },
 
       _webAt(x, z) {
@@ -157,7 +157,7 @@
             D.done = true;
             L.sigUntouchable = false;
             L.liftV = D.mode === 'fly' ? 0 : 10; L.lift = Math.max(L.lift, 0.3);   // the shark breaches
-            FXPool.spawnShockwave(b.x, 0.3, b.z, D.mode === 'fly' ? 0xfde047 : 0x38bdf8, 11);
+            FXPool.spawnGroundKick(b.x, 0.3, b.z, 11);
             FXPool.spawnBurst(b.x, 1.5, b.z, D.mode === 'fly' ? 0xfde047 : 0x7dd3fc, 40);
             SfxBank.play('lowboom_0', { gain: 0.5, rate: 0.9 });
             FeelFX.rollTrauma = Math.min(0.6, FeelFX.rollTrauma + 0.3);
@@ -193,7 +193,7 @@
             m.shell.rotation.x += dt * 9; m.shell.rotation.z += dt * 6;
           }
           if (m.t >= m.delay) {
-            FXPool.spawnShockwave(m.x, 0.3, m.z, m.hex, m.r * 1.6);
+            FXPool.spawnGroundKick(m.x, 0.3, m.z, m.r * 1.6);
             FXPool.spawnBurst(m.x, 0.8, m.z, m.hex, m.kind === 'throw' ? 30 : 22);
             if (m.kind === 'throw') FXPool.spawnMetalDebris(m.x, 1, m.z, 0xfacc15, 0x38bdf8, 10);
             SfxBank.play('lowboom_1', { gain: 0.3, rate: 1.1 + Math.random() * 0.3 });
@@ -242,7 +242,7 @@
         FirstRun.callout(en ? 'IT IS FURIOUS!' : '몬스터가 화났다!', en ? 'Faster and fiercer' : '더 빠르고 사나워져요', '#ef4444');
         FeelFX.flash = Math.max(FeelFX.flash, 0.35); FeelFX.flashColor.setHex(0xef4444);
         FeelFX.rollTrauma = Math.min(0.7, FeelFX.rollTrauma + 0.4);
-        FXPool.spawnShockwave(b.x, 0.4, b.z, 0xef4444, 16);
+        FXPool.spawnGroundKick(b.x, 0.4, b.z, 16);
         FXPool.spawnBurst(b.x, 3, b.z, 0xef4444, 50);
         SfxBank.play('lowboom_0', { gain: 0.6, rate: 0.6 });
         if (typeof HQVoice !== 'undefined' && HQVoice.say) HQVoice.say('desperate', { prio: 2, cd: 0, maxDelay: 1500 });

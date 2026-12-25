@@ -955,7 +955,7 @@
         app.px = q.x; app.pz = q.z; app.speed = this.v;
         this.hopT -= dt;
         if (this.hopT <= 0) { this.hop = 0.001; this.hopT = 1.9 + Math.random() * 1.2; FXPool.spawnDriftPuff(app.px, 0.4, app.pz, 0xffffff); }
-        if (this.hop > 0) { this.hop += dt / 0.55; if (this.hop >= 1) { this.hop = 0; FXPool.spawnShockwave(app.px, 0.15, app.pz, 0xfde68a, 3.5); } }
+        if (this.hop > 0) { this.hop += dt / 0.55; if (this.hop >= 1) { this.hop = 0; FXPool.spawnGroundKick(app.px, 0.15, app.pz, 3.5); } }
         app.py = this.hop > 0 ? Math.sin(this.hop * Math.PI) * 1.1 : 0;
         playerRoot.position.set(app.px, app.py, app.pz);
         playerRoot.rotation.set(this.hop > 0 ? -0.18 * Math.sin(this.hop * Math.PI * 2) : 0, app.heading, -dh * 0.3);

@@ -577,7 +577,7 @@
     // monster is about to reach throw themselves aside (PedDodge).
     function fleeRampage(v, b, e, dt) {
       const d = Math.hypot(v.x - b.x, v.z - b.z), ox = e.nx * v.sideSign, oz = e.nz * v.sideSign;
-      if (!v.struck && d < 4.8) { v.struck = true; b._stompT = 0.35; v.dodge = { t: 0, ox, oz }; FXPool.spawnShockwave(v.x, 0.2, v.z, 0xfef08a, 3.2); }
+      if (!v.struck && d < 4.8) { v.struck = true; b._stompT = 0.35; v.dodge = { t: 0, ox, oz }; FXPool.spawnGroundKick(v.x, 0.2, v.z, 3.2); }
       v.mesh.position.set(v.x, 0.05, v.z);
       if (v.dodge) { v.dodge.t += dt; if (PedDodge.pose(v)) return; v.x += v.dodgeX; v.z += v.dodgeZ; v.dodgeX = v.dodgeZ = 0; v.yaw = v.mesh.rotation.y; v.mesh.position.set(v.x, 0.05, v.z); }
       const lat = Math.abs((v.x - e.ax) * e.nx + (v.z - e.az) * e.nz), flee = v.struck || d < 19;
@@ -625,7 +625,7 @@
                 CrumpleEngine.deformVehicle(v.mesh, b.x, b.z, 1.35, 0.85);
                 FXPool.spawnMetalDebris(v.x, 1.2, v.z, v.colorHex, 0xfacc15, 14);
                 FXPool.spawnBurst(v.x, 1.3, v.z, 0xfde047, 26);
-                FXPool.spawnShockwave(v.x, 0.25, v.z, 0xef4444, 7.0);
+                FXPool.spawnGroundKick(v.x, 0.25, v.z, 7.0);
                 SoundStudio.playHeavyMetalCrash(1.1, false);
                 v.vx = e.nx * latSign * 15 + Math.sin(b.yaw) * 12;
                 v.vy = 12.5;
@@ -852,8 +852,8 @@
       b.mesh.visible = false;
       FXPool.spawnBurst(centerW.x, centerW.y, centerW.z, 0xfef08a, 85);
       FXPool.spawnBurst(centerW.x, centerW.y + 0.8, centerW.z, 0xff2a55, 65);
-      FXPool.spawnShockwave(centerW.x, 0.4, centerW.z, 0xfacc15, 24.0);
-      FXPool.spawnShockwave(centerW.x, 1.6, centerW.z, 0xe879f9, 18.0);
+      FXPool.spawnGroundKick(centerW.x, 0.4, centerW.z, 24.0);
+      FXPool.spawnGroundKick(centerW.x, 1.6, centerW.z, 18.0);
     }
 
     function detachBossArmorPanelsForHp(b, forceAll) {
@@ -873,7 +873,7 @@
             flyMesh = new THREE.Mesh(g, ap.mat || new THREE.MeshStandardMaterial({ color: b.mesh.userData.primaryHex || 0x888888 }));
             flyMesh.scale.setScalar(1.15);
             FXPool.spawnMetalDebris(wPos.x, wPos.y, wPos.z, b.mesh.userData.primaryHex, b.mesh.userData.accentHex, 14);
-            FXPool.spawnShockwave(wPos.x, Math.max(0.3, wPos.y - 1), wPos.z, 0xfde047, 6);
+            FXPool.spawnGroundKick(wPos.x, Math.max(0.3, wPos.y - 1), wPos.z, 6);
           } else {
             ap.mesh.getWorldPosition(wPos);
             ap.mesh.visible = false;
@@ -1036,15 +1036,12 @@
         ud.bossArrow.rotation.y += dt * 4.4;
         ud.bossArrow.position.y = 10.6 + Math.sin(nowSec * 6.5) * 0.95;
       }
-      if (ud.bossGroundRing && !b.defeated) {
-        ud.bossGroundRing.scale.setScalar(1.0 + Math.sin(nowSec * 8.5) * 0.16);
-      }
       // (not under the final boss: the duel shows its own attacks)
       if (app.mode === 'driving' && !b.defeated && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) {
         b.trailClock = (b.trailClock || 0) - dt;
         if (b.trailClock <= 0) {
           b.trailClock = 0.22;
-          FXPool.spawnShockwave(b.x, 0.14, b.z, 0xff2a55, 4.8);
+          FXPool.spawnGroundKick(b.x, 0.14, b.z, 4.8);
         }
       }
 
@@ -1060,7 +1057,7 @@
           b.y = minDefeatY;
           b.flyVy = -b.flyVy * 0.36; // Heavy metallic ground bounce!
           FXPool.spawnBurst(b.x, 1.2, b.z, 0xf97316, 32);
-          FXPool.spawnShockwave(b.x, 0.25, b.z, 0xfacc15, 11.0);
+          FXPool.spawnGroundKick(b.x, 0.25, b.z, 11.0);
         } else {
           b.y = Math.max(minDefeatY, b.y + b.flyVy * dt);
         }
@@ -1147,7 +1144,7 @@
           b.dashTimer = 0.85;
           b.targetLaneOffset = (playerLatSide >= 0 ? -1 : 1) * (edge.halfW * 0.65);
           SoundStudio.playTireScreechUTurn();
-          FXPool.spawnShockwave(b.x, 0.2, b.z, 0xf43f5e, 6.5);
+          FXPool.spawnGroundKick(b.x, 0.2, b.z, 6.5);
           FXPool.addFloatingText(tDict.bossUturn, '#fda4af');
         } else {
           b.uturnCooldown = 3.0;
@@ -1212,7 +1209,6 @@
         b.dashTimer = 1.45;
         b.dashCooldown = diffCfg.dashInterval / adaptiveMult;
         SoundStudio.playBossNitroSurge();
-        FXPool.spawnSonicMachCone(b.x, 1.2, b.z, b.yaw, 0x38bdf8);
       }
 
       // Realistic 5-Pattern Boss Driving Cycle: CRUISE -> WEAVE -> NITRO_DASH -> TAUNT (Overheat Catch-up Window)!
@@ -1294,7 +1290,7 @@
       if (wantsTransform && !b.isTransformed && hpPct <= 0.58) {
         b.isTransformed = true;
         SoundStudio.playBossTransformSFX();
-        FXPool.spawnShockwave(b.x, 1.8, b.z, 0xe879f9, 12.5);
+        FXPool.spawnGroundKick(b.x, 1.8, b.z, 12.5);
         FXPool.addFloatingText(tDict.bossTransform || '🤖 MECH TRANSFORM!', '#f0abfc');
       }
       const targetTL = (wantsTransform || b.isTransformed) ? 1.0 : 0.0;
@@ -1321,7 +1317,7 @@
         // Wind-up tell so a dodge can be timed: a bright ring and a rising chirp 0.4 s before the shot.
         if (b.weaponCooldown <= 0.4 && !b._tell) {
           b._tell = true;
-          FXPool.spawnShockwave(b.x, 2.2, b.z, 0xfde047, 4.5);
+          FXPool.spawnGroundKick(b.x, 2.2, b.z, 4.5);
           FXPool.spawnBurst(b.x, 3.0, b.z, 0xfde047, 10);
           if (typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.22, rate: 2.6 });
         }
@@ -1494,7 +1490,7 @@
             ImpactFeel.bump(b, b.x + wx * wr, b.z + wz * wr, -wx, -wz, 1.3);
           }
           FXPool.spawnMetalDebris(b.x, 1.5, b.z, 0xfacc15, 0xf97316, 18);
-          FXPool.spawnShockwave(b.x, 0.3, b.z, 0xf97316, 9.5);
+          FXPool.spawnGroundKick(b.x, 0.3, b.z, 9.5);
           // the monster's whole weight into a wall: nothing of the ride is in this one
           Impact.hit({ vn: 24, m1: MonsterKit.mass(b.spec), a: 'metal', b: 'stone', boost: 1.4 });
           SoundStudio.playMaleCommentary('wall_slam', true);

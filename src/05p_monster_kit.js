@@ -187,6 +187,8 @@
         return g;
       },
 
+      SONIC: { v: 32, w: 2.6 },   // speed (m/s) and half-width (m) of the blade of sound
+
       // ---- special attacks -------------------------------------------------------------------
       // Called instead of every other normal shot for monsters with a special attack.
       // kind forces the attack (the Grand Prix uses banana or oil for every rival).
@@ -204,11 +206,13 @@
           this.hazards.push({ kind: 'bubble', mesh: m, x: sx, z: sz, vx: dx / d * 17, vz: dz / d * 17, life: 3.5 });
           FXPool.addFloatingText(en ? '🫧 BUBBLE! Jump over it' : '🫧 물방울! 점프로 피해요', '#7dd3fc');
         } else if (p.special === 'sonic') {
-          const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.18, 8, 48), new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.85, depthWrite: false }));
-          m.rotation.x = Math.PI / 2; m.position.set(b.x, 1.0, b.z); cityWorldGroup.add(m);
-          this.hazards.push({ kind: 'sonic', mesh: m, x: b.x, z: b.z, r: 2, life: 1.6, hit: false });
+          // A crescent blade of sound, flying at the racer: lying flat, its bow leading.
+          const m = new THREE.Mesh(new THREE.TorusGeometry(this.SONIC.w, 0.26, 6, 24, 2.2).rotateZ(Math.PI / 2 - 1.1).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.9, depthWrite: false }));
+          const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz) || 1, v = this.SONIC.v;
+          m.rotation.y = Math.atan2(dx, dz); m.position.set(b.x, 1.0, b.z); cityWorldGroup.add(m);
+          this.hazards.push({ kind: 'sonic', mesh: m, x: b.x, z: b.z, vx: dx / d * v, vz: dz / d * v, life: 1.6, hit: false });
           SfxBank.play('laser_1', { gain: 0.3, rate: 0.55 });
-          FXPool.addFloatingText(en ? '🔊 SONIC WAVE! Jump it' : '🔊 음파! 점프로 넘어요', '#d8b4fe');
+          FXPool.addFloatingText(en ? '🔊 SONIC BLADE! Steer aside or jump' : '🔊 음파 칼날! 비키거나 점프해요', '#d8b4fe');
         } else if (p.special === 'banana') {
           // Three peels are lobbed out of the back in a visible arc and land with a red warning
           // circle under each, so the player sees what was thrown and where it lies.
@@ -261,11 +265,11 @@
               h.life = 0;
             }
           } else if (h.kind === 'sonic') {
-            h.r += dt * 26; h.mesh.scale.set(h.r, h.r, 1); h.mesh.position.set(h.x, 1.0, h.z);
-            h.mesh.material.opacity = Math.max(0, h.life / 1.6) * 0.85;
-            const d = Math.hypot(app.px - h.x, app.pz - h.z);
-            if (!h.hit && Math.abs(d - h.r) < 2.2 && roll) { h.hit = true; MountSkills.onDodged('sonic'); }
-            else if (!h.hit && Math.abs(d - h.r) < 2.2 && !air) {
+            h.x += h.vx * dt; h.z += h.vz * dt; h.mesh.position.set(h.x, 1.0, h.z);
+            h.mesh.material.opacity = Math.min(1, Math.max(0, h.life) * 3) * 0.9;
+            const near = Math.hypot(app.px - h.x, app.pz - h.z) < pr + this.SONIC.w;
+            if (!h.hit && near && roll) { h.hit = true; MountSkills.onDodged('sonic'); }
+            else if (!h.hit && near && !air) {
               h.hit = true; this.slowT = 2.0;
               FeelFX.chroma = Math.min(1.6, (FeelFX.chroma || 0) + 1.0);
               FXPool.addFloatingText(en ? '🔊 SLOWED!' : '🔊 감속!', '#d8b4fe');
@@ -444,7 +448,7 @@
         if (PhysicsArena.halted()) return;
         if (missed) {
           b.stunTimer = Math.max(b.stunTimer || 0, 2.0);
-          FXPool.spawnShockwave(b.x, 0.3, b.z, 0xfde047, 9);
+          FXPool.spawnGroundKick(b.x, 0.3, b.z, 9);
           FXPool.addFloatingText(app.lang === 'en' ? '💫 MISSED! Stunned, ram it!' : '💫 빗나감! 기절, 지금 들이받아!', '#fde047');
         }
         // Back onto the nearest road of the main network, facing the way it was going. (It used
