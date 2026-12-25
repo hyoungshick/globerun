@@ -38,7 +38,7 @@ def to_globe(pg):
     pg.evaluate("document.getElementById('modalGlobeBtn').click()"); wf(pg, "app.mode === 'globe'", 60000)
 
 def snap(pg, label):
-    pg.wait_for_timeout(1500)
+    pg.wait_for_timeout(4500)   # what stays, not the tail of the last hit (up to 3 s)
     s = pg.evaluate(SNAP); s['at'] = label; rows.append(s); print(label, s, flush=True)
 
 def city(pg):
