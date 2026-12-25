@@ -170,9 +170,22 @@
     const TensionFX = {
       level: 0, pulse: 0, beatClock: 0, bpm: 0, red: 0, desat: 0, vig: 0, chroma: 0, fovKick: 0,
       lastBigSec: -1,
+      // 0..1: how hot the hunt is, all through the chase and not only in its last seconds: you are behind the
+      // monster, at speed, and closing. In its wake you also run a little faster (draft), so a chase tightens.
+      hunt: 0, HUNT: { far: 48, near: 14, draft: 0.05 },
+      _hunting() {
+        const b = world.boss;
+        if (!this.chaseActive() || !b || b.defeated || b.practice || !b.mesh) return 0;
+        const dx = b.x - app.px, dz = b.z - app.pz, d = Math.max(0.1, Math.hypot(dx, dz)), H = this.HUNT;
+        const ahead = (dx * Math.sin(app.heading) + dz * Math.cos(app.heading)) / d;   // 1: straight ahead of you
+        const fast = Math.min(1, Math.max(0, (Math.abs(app.speed) - 12) / 14));
+        return Math.max(0, Math.min(1, (H.far - d) / (H.far - H.near))) * Math.max(0, Math.min(1, (ahead - 0.5) / 0.35)) * fast;
+      },
+      draftMult() { return 1 + this.HUNT.draft * this.hunt; },
 
       reset() {
         SfxBank.cancel(this);
+        this.hunt = 0;
         this.level = 0; this.pulse = 0; this.beatClock = 0; this.red = 0; this.desat = 0; this.vig = 0; this.chroma = 0; this.fovKick = 0;
         this.lastBigSec = -1;
         const big = document.getElementById('tensionBigDigits');
@@ -201,6 +214,9 @@
         // schedule or finish old beats over a pause, result or another phase.
         const audible = this.chaseActive();
         if (!audible) SfxBank.cancel(this);
+        const hot = this._hunting();
+        this.hunt += (hot - this.hunt) * followK(hot > this.hunt ? 2.2 : 1.4, rawDt);
+        if (hot <= 0 && this.hunt < 0.01) this.hunt = 0;
         const tgt = this.target();
         this.level += (tgt - this.level) * Math.min(1, rawDt * (tgt > this.level ? 2.5 : 1.2));
         if (this.level < 0.02) {
@@ -361,15 +377,23 @@
         applyTimeAndWeatherVisuals();
       },
 
+      // Takes the city's monster off the street until its entrance and returns it. Several screens do
+      // this one after another (the ride pick, then the free ride, a bonus stage or the training), so
+      // a monster already held stays held: whoever asks last still gets it. The city build clears it.
+      holdBoss() {
+        if (world.boss) this.boss = world.boss;
+        world.boss = null;
+        if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
+        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        return this.boss;
+      },
+
       beginCruise() {
         this.active = true;
         this.phase = app.phase = 'cruise';
         this.t = 0; this.voiceT = {};
         this.placed = false;  // a retry must place the (rebuilt) monster again
-        this.boss = world.boss || this.boss;
-        world.boss = null;
-        if (this.boss && this.boss.mesh) this.boss.mesh.visible = false;
-        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        this.holdBoss();
         this._showCityWorld();
         MountSkills.reset();
         PlayerCondition.reset();
@@ -1138,10 +1162,7 @@
         this.active = true;
         this.idx = Math.max(0, this.ids.indexOf(app.mountId));
         this.orbit = app.heading + Math.PI * 0.85;
-        if (world.boss) StageFlow.boss = world.boss;
-        world.boss = null;
-        if (StageFlow.boss && StageFlow.boss.mesh) StageFlow.boss.mesh.visible = false;
-        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        StageFlow.holdBoss();
         StageFlow._showCityWorld();
         app.mode = 'mountPick'; app.phase = 'pick'; app.speed = 0;
         document.getElementById('drivingHud').classList.add('hidden');
@@ -1327,10 +1348,7 @@
         this.active = true; this.step = 0; this.round = 0; this.t = 0; this.okT = 0; this.drill = this._newDrill();
         this.elapsed = 0;
         app.phase = 'training';
-        StageFlow.boss = world.boss;
-        world.boss = null;
-        if (StageFlow.boss && StageFlow.boss.mesh) StageFlow.boss.mesh.visible = false;
-        (world.rampageVictims || []).forEach((v) => { if (v.mesh) v.mesh.visible = false; });
+        StageFlow.holdBoss();
         StageFlow._showCityWorld();
         MountSkills.reset(); PlayerCondition.reset(); TensionFX.reset();
         CoachTutorial.active = false;

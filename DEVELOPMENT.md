@@ -694,8 +694,8 @@ Tapping a level focuses it, and tapping it again picks it. Arrow keys and Enter 
 
 The globe tells the story of the tour in ice:
 
-- **Title.** The title shows the world as it was, with no ice.
-- **Freeze.** Once the opening story has run (the monsters have come), a thin sheet of frost spreads over the globe from every city a monster still holds, over about four and a half seconds. A returning player sees the same spread after the title.
+- **Title.** Before the opening story the title shows the world as it was, with no ice. A journey under way shows its ice from the first frame of the title, with the freed cities thawed: `FreezeCine` is the only time the ice spreads on screen (owner, 2026-12-25).
+- **Freeze.** Once the opening story has run (the monsters have come), a thin sheet of frost spreads over the globe from every city a monster still holds, in `FreezeCine`. Progress that arrives later (from the cloud) is shown as it stands, with no spread and no shattering.
 - **Thaw.** Each city set free thaws a circle round it (`MELT`, in radians on the globe). Its ice shatters rather than melts: a flash at the city, the cracks lighting up in a ring that runs outward (`uB`, burst progress 0 to 1 per city, `BURST` 1.5 s), the circle opening behind it, glass shards thrown off the globe (`_shatter`, `THREE.Points`) and a glass break with a low boom. It plays on the flight out of that city, a little after take-off (`StageTransit.update` calls `Chapter.update`), and only for the city being left; a city freed with the globe off screen shatters the next time the globe shows. Antarctica keeps the plain melt and counts as a city until the final is won. `tools/qa/thaw_ring.py` checks the burst on the flight, that only the city left bursts, and the full radius at the end.
 - **End.** When the final is won, the last of the ice melts away.
 
@@ -972,3 +972,12 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 - **Lobby stop.** Leaving a won run's result card for the globe selects the stop the card announced (`nextStopAfterWin`, bonus stages too); later the lobby opens on the city drawn for the last win.
 - **Monster badge.** `radarSpot` keeps the off-screen badge on the left or right edge at mid-height. Behind the car it used to sit on the road beside it on a phone.
 - **Monster gauge.** `stepBossGauge` runs on time; the red chunk drained at half speed at 30 fps.
+
+## Weight, chase and solid bodies pass (2026-12-25)
+
+- **The Titan was missing.** `MountPick.open` moved the monster from `world.boss` to `StageFlow.boss`, and `BonusRunner.start` looked only in `world.boss`, so the escape ran with no Titan whenever the ride pick came first (a retry skips the pick and worked). `StageFlow.holdBoss()` is now the only place that takes the monster off the street, and the city build clears it. `escape_view.py` goes in through the ride pick.
+- **Rams sound like weight.** Measured at the output (dB in 30-110 / 110-350 / 350-1200 / 1200-3500 / 3500+ Hz): the crash of early December -21/-24/-23/-30/-35, the one before this pass -22/-21/-21/-25/-30 (5 dB too much on top: an empty can). Now the blow (`Impact.of(...).weight`: `lowboom`, `punch_heavy`) sits under every firm hit, the steel is halved and duller, and a normal ram uses `imp_slam`.
+- **Engine.** It was cut by 14 dB on 12-24. Now about 5 dB up, still under a ram; it revs through the gears (`SoundStudio._gear`), opens up under throttle, and bangs in the pipe on lift-off from recordings. Music +2 dB to keep up.
+- **The end of a push.** A grind that runs at least three ticks ends with a heave: the monster is thrown down the road, the ride springs back 13.5 m/s, one heavy crash. No hit-stop.
+- **The hunt** (`TensionFX.hunt`, 0..1): behind the monster, at speed and closing. It opens the view, brings the music's low end and air forward, raises the monster's engine, and gives up to 5% speed in its wake. The monster eases off with distance gradually (58 to 112 m) instead of in two steps.
+- **Solid bodies.** Vehicles collide as boxes of their drawn size (a tram is 13 m), and nothing opens during a hit cooldown (`vehicleTouch`, `holdOut`).

@@ -299,3 +299,59 @@ test('what a collision shows follows from the same numbers: sparks off steel alo
   assert.deepEqual([r.quiet.sparks.length, r.quiet.smoke, r.quiet.scrap.length], [0, 0, 0]);
   assert.deepEqual(r.keyed, [true, false, true, true], 'a keyed collision repeats no faster than its gap, and a clock that starts again does not block it');
 });
+
+test('a journey under way shows its ice from the first frame of the title; it spreads on screen only in the freeze cinematic', () => {
+  const globe = (seen, cleared, title) => {
+    const d = setup();
+    d.run(`var U = { uCover: {value: 0}, uTime: {value: 0}, uMelt: {value: 0}, uC: {value: []}, uFx: {value: 0}, uRing: {value: -1}, uSweep: {value: -9}, uB: {value: []} };
+      for (let i = 0; i < 20; i++) { U.uC.value.push({w: -1}); U.uB.value.push(-1); }
+      EndingResume.update = AfterEnding.update = silent; var shatters = 0;
+      Object.assign(Chapter, { _build: silent, _shardTick: silent, _shatter() { shatters++; }, shell: { visible: false, material: { uniforms: U } }, _snap: true, cover: 0, _last: 0,
+        melt: new Array(Chapter._cities().length).fill(0), burst: new Array(Chapter._cities().length).fill(-1) });
+      app.mode = 'globe'; SpecialStages.state = { finalBeaten: false };
+      Story.seenMap = ${JSON.stringify(seen)}; app.clearedRegions = {}; ${cleared} ; TitleIntro.active = ${title};
+      Chapter.update(1);`);
+    return d;
+  };
+  const one = 'app.clearedRegions[GLOBE_CITIES[0].id] = true;';
+  let d = globe({ opening: 1 }, one, true);
+  assert.equal(d.run('Chapter.cover'), 1, 'iced on the title');
+  assert.equal(d.run('Chapter.melt[0]'), d.run('Chapter.MELT'), 'the freed city is already thawed');
+  d.run('TitleIntro.active = false; Chapter.update(1.05); Chapter.update(1.1)');
+  assert.equal(d.run('Chapter.cover'), 1, 'and it does not freeze again in the lobby');
+  assert.equal(d.run('shatters'), 0);
+  // a new player: no ice until the story, then the cinematic owns the spread
+  d = globe({}, '', true);
+  assert.equal(d.run('Chapter.cover'), 0);
+  d.run('TitleIntro.active = false; Chapter.update(1.05); Story.seenMap = { opening: 1 }; FreezeCine.active = true; FreezeCine.t = 1.5; Chapter.update(1.1)');
+  assert.ok(d.run('Chapter.cover') > 0 && d.run('Chapter.cover') < 0.7, 'spreading');
+  // progress that arrives from the cloud is shown as it stands, with no city shattering again
+  d = globe({}, '', false);
+  d.run(`Story.seenMap = { opening: 1 }; ${one} Chapter.update(1.1); Chapter.update(1.15)`);
+  assert.deepEqual([d.run('Chapter.cover'), d.run('Chapter.melt[0]') === d.run('Chapter.MELT'), d.run('shatters')], [1, true, 0]);
+  // a city won here still shatters its ice
+  d.run('app.clearedRegions[GLOBE_CITIES[1].id] = true; Chapter.update(1.2)');
+  assert.equal(d.run('shatters'), 1);
+});
+
+test('a push that runs its length throws the monster off; one broken off early does not', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { let sounds = 0; Impact.hit = () => { sounds++; return { mag: 1, crumple: 0 }; };
+    FeelFX.bossHit = ImpactFeel.bump = PhysicsArena.addImpactFeedback = FXPool.spawnShockwave = () => {};
+    const go = (ticks) => { sounds = 0; const b = { x: 0, z: 10, hitR: 4, spec: app.activeCity.boss, knockVx: 0, knockVz: 0 };
+      app.px = 0; app.pz = 5; app.speed = 30; PhysicsArena.impVx = PhysicsArena.impVz = 0; PhysicsArena.grind = { t: 0, ticks, next: 0 }; PhysicsArena._endGrind(b);
+      return { knock: b.knockVz, back: PhysicsArena.impVz, sounds, over: PhysicsArena.grind }; };
+    return JSON.stringify({ full: go(5), early: go(1) }); })()`));
+  assert.ok(r.full.knock > 15 && r.full.back < -12 && r.full.sounds === 1, 'the monster flies on, the ride springs back, with one heavy crash: ' + JSON.stringify(r.full));
+  assert.ok(r.early.knock === 0 && r.early.sounds === 0); assert.equal(r.full.over, null);
+});
+
+test('the hunt heats up behind the monster at speed, tightens the chase, and ends with the run', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { app.mode = 'driving'; app.phase = 'chase'; app.paused = false; app.px = app.pz = 0; app.heading = 0; app.speed = 40; app.timeLeft = 50; app.hearts = 3;
+    const at = (x, z) => { world.boss = { x, z, mesh: {}, hp: 90, maxHp: 100 }; return TensionFX._hunting(); };
+    const o = { near: at(0, 16), mid: at(0, 32), far: at(0, 60), behind: at(0, -16) }; app.speed = 5; o.slow = at(0, 16); app.speed = 40;
+    at(0, 16); for (let i = 0; i < 120; i++) TensionFX.update(1 / 60); o.lvl = TensionFX.hunt; o.draft = TensionFX.draftMult(); TensionFX.reset(); o.after = TensionFX.draftMult(); return JSON.stringify(o); })()`));
+  assert.ok(r.near > 0.9 && r.mid > 0.3 && r.mid < r.near && r.far === 0 && r.behind === 0 && r.slow === 0, JSON.stringify(r));
+  assert.ok(r.lvl > 0.85 && r.draft > 1.03 && r.draft <= 1.05, 'the wake is a few per cent, no more'); assert.equal(r.after, 1);
+});

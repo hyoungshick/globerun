@@ -584,7 +584,7 @@
           this.musicBus = this.ctx.createGain();
           // The tracks are mastered at -16 LUFS and their players sit at 0.20: this brings the music up
           // beside the engine and under the voices.
-          this.musicBus.gain.value = 1.9;
+          this.musicBus.gain.value = 2.4;
           this.musicDuck = this.ctx.createGain();
           this.musicDuck.gain.value = 1.0;
           this.musicTone = this.ctx.createBiquadFilter();   // see _toneFrame
@@ -768,13 +768,15 @@
         return app.timeLeft <= this.CLIMAX.sec || !!(b && !b.defeated && !b.practice && b.maxHp > 0 && b.hp / b.maxHp <= this.CLIMAX.hp);
       },
       _climaxFrame() {
-        const on = this._climaxNow();
-        if (!this.musicLow || on === !!this._climax) return;
-        this._climax = on;
-        const t = this.ctx.currentTime;
-        this.musicLow.gain.setTargetAtTime(on ? this.CLIMAX.low : 0, t, on ? 0.7 : 0.25);
-        this.musicAir.gain.setTargetAtTime(on ? this.CLIMAX.air : 0, t, on ? 0.7 : 0.25);
-        if (on) SfxBank.play('life_riser', { gain: 0.34, rateVar: 0 });
+        // Before the climax it already leans in as you close on the monster, in steps of a quarter.
+        const on = this._climaxNow(), hunt = on ? 1 : Math.round((typeof TensionFX !== 'undefined' ? TensionFX.hunt || 0 : 0) * 4) / 4 * 0.65;
+        if (!this.musicLow || (on === !!this._climax && hunt === (this._lean || 0))) return;
+        const began = on && !this._climax;
+        this._climax = on; this._lean = hunt;
+        const t = this.ctx.currentTime, up = began ? 0.7 : 0.4;
+        this.musicLow.gain.setTargetAtTime(this.CLIMAX.low * hunt, t, hunt ? up : 0.25);
+        this.musicAir.gain.setTargetAtTime(this.CLIMAX.air * hunt, t, hunt ? up : 0.25);
+        if (began) SfxBank.play('life_riser', { gain: 0.34, rateVar: 0 });
       },
       _toneFrame() {
         this._climaxFrame();
@@ -1499,13 +1501,19 @@
         }
         if (p.contact === 'wood') lay(SfxBank.pick('imp_wood', 3), g * 0.95, { rate: 0.9 + 0.2 * p.pitch, rateVar: 0.05 });
         if (p.contact === 'soft') lay(SfxBank.pick('imp_soft', 3), g * 0.95, { rate: 0.85 + 0.2 * p.pitch, rateVar: 0.05 });
-        lay(SfxBank.pick('imp_metal', 6), g * 1.35 * p.ring, { rate: 0.8 + 0.25 * p.pitch, rateVar: 0.05, lowpass: p.bright });
+        // The mass behind it: a blow in the chest and the ground giving under it. This is what makes a ram a ram;
+        // the steel below is only its edge. More steel than weight sounds like an empty can.
+        if (p.weight > 0.05) {
+          lay(SfxBank.pick('lowboom', 2), g * 0.95 * p.weight, { rate: 1.15 * p.pitch, rateVar: 0.04 });
+          lay(SfxBank.pick('punch_heavy', 3), g * 1.0 * p.weight, { rate: 1.05 * p.pitch, rateVar: 0.05 });
+        }
+        lay(SfxBank.pick('imp_metal', 6), g * 0.72 * p.ring, { rate: 0.7 + 0.2 * p.pitch, rateVar: 0.05, lowpass: p.bright });
         // sliding along it: steel dragged over the surface, thin and bright, by how fast it slides
         if (p.scrape > 0.05) lay(SfxBank.pick('imp_metal', 6), h.gain * 0.4 * p.scrape, { rate: 1.25, rateVar: 0.12, highpass: 900, delay: 0.02 });
-        lay(SfxBank.pick('imp_body', 4), g * p.body, { rate: 0.82 + 0.2 * p.pitch, rateVar: 0.04, lowpass: p.bright * 1.6 });
+        lay(SfxBank.pick('imp_body', 4), g * p.body, { rate: 0.76 + 0.2 * p.pitch, rateVar: 0.04, lowpass: p.bright * 1.6 });
         // Buckling comes after the contact and lasts longer the deeper it goes; pieces land later still.
-        if (p.crumple > 0.06) lay(SfxBank.pick('imp_crumple', 5), g * (0.25 + 0.65 * p.crumple), { rate: 1.08 - 0.32 * p.crumple, rateVar: 0.04, delay: 0.015 + 0.03 * p.crumple });
-        if (p.debris > 0.05) lay(SfxBank.pick('imp_debris', 3), g * 0.45 * p.debris, { rateVar: 0.08, delay: 0.09 + 0.06 * p.debris });
+        if (p.crumple > 0.06) lay(SfxBank.pick('imp_crumple', 5), g * (0.2 + 0.55 * p.crumple), { rate: 0.96 - 0.28 * p.crumple, rateVar: 0.04, lowpass: 7000, delay: 0.015 + 0.03 * p.crumple });
+        if (p.debris > 0.05) lay(SfxBank.pick('imp_debris', 3), g * 0.3 * p.debris, { rateVar: 0.08, delay: 0.09 + 0.06 * p.debris });
         this.duckMusic(Math.min(0.6, 0.1 + p.k * 0.52), 0.08 + p.k * 0.22);
         return true;
       },
@@ -1529,18 +1537,10 @@
         const nowMs = performance.now();
         if (nowMs - this.lastBackfireMs < 420) return;
         this.lastBackfireMs = nowMs;
-        const t = this.ctx.currentTime;
-        [0.0, 0.058, 0.125].forEach((off, idx) => {
+        // Lifting off at speed: two or three bangs down the pipe, each a little lower and softer.
+        [0.0, 0.07, 0.15].forEach((delay, idx) => {
           if (idx === 2 && Math.random() < 0.4) return;
-          const pop = this.ctx.createBufferSource(); pop.buffer = this.whiteBuf;
-          const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
-          bp.frequency.setValueAtTime(340 - idx * 45, t + off); bp.Q.value = 2.0;
-          const sh = this.ctx.createWaveShaper(); sh.curve = this._makeWarmDriveCurve(6.0);
-          const g = this.ctx.createGain();
-          g.gain.setValueAtTime(0.24 - idx * 0.05, t + off);
-          g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.055);
-          pop.connect(bp).connect(sh).connect(g).connect(this.sfxGain);
-          pop.start(t + off); pop.stop(t + off + 0.062);
+          SfxBank.play('crunch_0', { gain: 0.34 - idx * 0.08, rate: 1.7 - idx * 0.16, rateVar: 0.08, lowpass: 2600, delay });
         });
       },
 
@@ -2083,17 +2083,13 @@
         this.rainGain.gain.setTargetAtTime(isRaining ? 0.09 : 0.0, now, 0.2);
 
         if (mountId === 'car') {
-          const gears = [0, 42, 84, 128, 178, 320];
-          let g = 0;
-          while (g < 4 && kmh > gears[g + 1]) g++;
+          const { g, rpm: rpmNorm } = this._gear(kmh);
           if (g > this.lastGear && kmh > 28) this.playTurboShift();
           this.lastGear = g;
           if (this.wasGasPrev && !isGas && kmh > 85) {
             this.playExhaustBackfirePop();
           }
           this.wasGasPrev = Boolean(isGas);
-          const gFloor = gears[g] * 0.66;
-          const rpmNorm = Math.min(1.32, Math.max(0.20, (kmh - gFloor) / (gears[g + 1] - gFloor)));
           const dashPitch = (typeof app !== 'undefined' && app.superDashTimer > 0) ? 44 : ((typeof app !== 'undefined' && app.boostTimer > 0) ? 24 : 0);
           const f0 = 58 + rpmNorm * 205 + (isGas ? 24 : 0) + dashPitch;
           const redlineJit = rpmNorm > 1.05 ? Math.sin(now * 58) * 4.5 : 0;
@@ -2103,7 +2099,7 @@
           if (this.engOsc4) this.engOsc4.frequency.setTargetAtTime(f0 * 2.01, now, 0.035);
           if (this.engFormant) this.engFormant.frequency.setTargetAtTime(195 + rpmNorm * 310, now, 0.04);
           this.engFilter.frequency.setTargetAtTime(isGas ? 760 + rpmNorm * 1950 : 310 + rpmNorm * 420, now, 0.045);
-          this.engGain.gain.setTargetAtTime(isGas ? 0.05 : (kmh > 5 ? 0.024 : 0.014), now, 0.045);   // a bed under the recorded engine, never over the music
+          this.engGain.gain.setTargetAtTime(isGas ? 0.085 : (kmh > 5 ? 0.036 : 0.02), now, 0.045);   // a growl under the recorded engine
 
           const squeal = (isGrounded && kmh > 24 && (slip > 0.24 || isDrifting))
             ? Math.min(0.19, 0.03 + slip * 0.13 + (kmh / 190) * 0.05)
@@ -2161,25 +2157,36 @@
         if (mountId === 'bike' && isGrounded && kmh > 3) {
           const bNorm = Math.min(1.3, kmh / 58);
           this.tireFilter.frequency.setTargetAtTime(680 + bNorm * 840, now, 0.07);
-          this.tireGain.gain.setTargetAtTime(bNorm * 0.22, now, 0.07);
+          this.tireGain.gain.setTargetAtTime(bNorm * 0.32, now, 0.07);
         } else {
           this.tireGain.gain.setTargetAtTime(0, now, 0.06);
         }
       },
 
-      // Recorded engine bed (car), rocket thrust while boosting, tyre skid on tarmac.
+      // The car's gear at a speed and how far up the revs it is in that gear (about 0.2 to 1.3).
+      GEARS: [0, 42, 84, 128, 178, 250],
+      _gear(kmh) {
+        const G = this.GEARS;
+        let g = 0;
+        while (g < 4 && kmh > G[g + 1]) g++;
+        const floor = G[g] * 0.66;
+        return { g, rpm: Math.min(1.32, Math.max(0.20, (kmh - floor) / (G[g + 1] - floor))) };
+      },
+
+      // Recorded engine (car), rocket thrust while boosting, tyre skid on tarmac.
       _updateRecordedLoops(mountId, kmh, isGas, isDrifting, slip, surfKind, grounded) {
         const boosting = (typeof app !== 'undefined') && (app.boostTimer > 0 || app.superDashTimer > 0 || app.hyperWarpTimer > 0);
         const superOn = (typeof app !== 'undefined') && (app.superDashTimer > 0 || app.hyperWarpTimer > 0);
         const eng = SfxBank.loop('engine_loop');
         if (mountId === 'car') {
-          const rpm = Math.min(1.25, 0.25 + kmh / 190);
-          eng.set(isGas ? 0.20 : 0.10, 0.62 + rpm * 0.78 + (boosting ? 0.12 : 0), isGas ? 5200 : 1600, 0.05);
+          // It pulls up through each gear and drops back at the shift, and opens up under throttle.
+          const { g, rpm } = this._gear(kmh);
+          eng.set(isGas ? 0.4 + 0.12 * Math.min(1, rpm) : 0.2, 0.6 + rpm * 0.52 + g * 0.09 + (boosting ? 0.14 : 0), isGas ? 3600 + 2400 * rpm : 1500, 0.05);
         } else {
           eng.set(0, 1, 0, 0.1);
         }
         const thr = SfxBank.loop('thrust_loop');
-        thr.set(boosting ? (superOn ? 0.62 : 0.42) : 0, superOn ? 1.22 : 1.0, superOn ? 12000 : 7500, boosting ? 0.03 : 0.18);
+        thr.set(boosting ? (superOn ? 0.74 : 0.52) : 0, superOn ? 1.22 : 1.0, superOn ? 12000 : 7500, boosting ? 0.03 : 0.18);
         const wheeled = (mountId === 'car' || mountId === 'bike');
         const tarmac = (surfKind === 'asphalt' || !surfKind);
         const skidAmt = (wheeled && grounded && tarmac && kmh > 30) ? Math.max(isDrifting ? 0.55 : 0, Math.min(1, (slip - 0.35) * 1.6)) : 0;

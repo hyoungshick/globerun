@@ -702,7 +702,8 @@ test('the music is muffled in a pause, held back before the start, and opens wit
 test('the engine sits under the music and a city without a shore has no surf', () => {
   const code = fs.readFileSync(path.join(root, 'src/02_wasm_and_audio.js'), 'utf8');
   const eng = Number(code.match(/engGain\.gain\.setTargetAtTime\(isGas \? ([0-9.]+)/)[1]), bus = Number(code.match(/this\.musicBus\.gain\.value = ([0-9.]+)/)[1]);
-  assert.ok(eng <= 0.06 && bus >= 1.7, 'measured in Paris: engine -26 dB and music -27 dB RMS (it was -12 and -32)');
+  // Owner, 2026-12-25: at -26 dB the engine was too weak. The recorded engine carries it now; the synth stays a bed.
+  assert.ok(eng <= 0.1 && bus >= 2.2, 'the synth stays a bed and the music keeps up with the louder engine');
   assert.match(code, /const wProx = Math\.max\(0, nearWaterFactor \|\| 0\);/);
   assert.match(fs.readFileSync(path.join(root, 'src/06_live_api_gameloop_bootstrap.js'), 'utf8'), /Math\.max\(0, 1\.08 - env\.distToWater \/ 170\)/);
 });
@@ -906,7 +907,9 @@ test('what the two are made of decides what is heard: no panels, no ring and no 
     graze: hit({ ...car, b: 'stone', vn: 3, vt: 30 }), nudge: hit({ ...car, b: 'stone', vn: 3, vt: 0 }) })`));
   assert.ok(r.hippo.soft && (r.hippo.thud || r.hippo.slam) && !r.hippo.metal && !r.hippo.crumple && !r.hippo.debris && !r.hippo.body, 'a hippo has no panels: ' + Object.keys(r.hippo));
   assert.ok(r.tree.wood && r.tree.crumple && r.tree.metal.gain < r.steel.metal.gain * 0.5, 'a trunk knocks; the car still buckles, but little rings');
-  assert.ok(!r.steel.wood && !r.steel.soft && r.steel.metal.gain > r.steel.thud.gain * 0.7, 'steel on steel is mostly steel');
+  assert.ok(!r.steel.wood && !r.steel.soft && r.steel.metal.gain > r.steel.thud.gain * 0.4, 'steel on steel rings');
+  // Owner, 2026-12-25: with more steel than weight a ram sounded like an empty can. The blow is always the louder part.
+  assert.ok(r.steel.metal.gain < r.steel.thud.gain * 0.75 && r.steel.lowboom && r.steel.punch_heavy, 'the weight is louder than the ring, with a blow under it');
   const scrape = d.run(`(() => { hit({ ...car, b: 'stone', vn: 3, vt: 30 }); return played.filter(([n, o]) => /imp_metal/.test(n) && o.highpass > 500).length; })()`);
   assert.equal(scrape, 1, 'sliding along a wall drags steel over it');
   assert.ok(!r.nudge.crumple && Object.keys(r.nudge).length <= 2);

@@ -164,11 +164,12 @@
         return {
           E, J, k, mu, M, vn, vt, a, b, contact, ring, crumple,
           thud: (0.85 + 0.75 * c01(J / 34)) * (light ? 0.35 : 1),
+          weight: light ? 0 : c01((J - 6) / 14),   // the blow itself, from a firm knock up
           pitch: Math.max(0.74, Math.min(1.08, Math.pow(M, -0.22))),
-          bright: 1200 * Math.pow(Math.max(1, vn) / 4, 1.5),
+          bright: 500 * Math.pow(Math.max(1, vn) / 4, 1.5),
           body: metal && !light ? 0.5 * c01((k - 0.3) / 0.35) : 0,
           debris: metal && !light ? Math.pow(c01((E - this.E_BREAK) / 900), 0.6) : 0,
-          slam: J > 21 || E > 300,
+          slam: J > 18 || E > 200,
           scrape: metal && vt > 8 ? c01((vt - 8) / 30) * c01(vt / (vn * 3 + 1)) : 0,
           glance: vt / (vn + vt + 0.001),
           gain: 0.14 + 0.66 * Math.pow(k, 1.25),

@@ -118,6 +118,10 @@ be released in exactly one of these places:
 Keep state that belongs to one attempt (a drill, a stage, a cinematic) in one fresh object made at its start,
 as `TrainingRun.drill` does. Do not reset fields one by one; the field you forget is the next bug.
 
+The city's monster is held off the street in one place, `StageFlow.holdBoss()`, which returns it; the ride pick, the free
+ride, the bonus stages and the training all use it. Do not read `world.boss` and set it to null yourself: the next screen
+would not find it (the Titan escape once ran with no Titan that way).
+
 Do not add code at a call site that also clears X when returning to the globe. Add X to the table.
 
 Enforced by: "every stateful module has a declared lifecycle", and "a training drill starts with no state
@@ -238,6 +242,9 @@ dash speed; gliding along walls at full speed.
   buildings: mark the mesh `userData.solidProp`, and `SolidScenery.scan` measures and registers it
   (`PhysicsArena.registerSolidProp`). Only the ride asks for them; the camera and the monster do not.
   People on the sidewalk are never hit; they dive aside (`PedDodge`).
+- Moving bodies (traffic, trams, the monster) are solid at all times. A vehicle is a box as long and wide as its model
+  (`PhysicsArena.vehicleTouch`), not a disc in its middle. A hit cooldown stops a second blow, never the contact:
+  while it runs, `PhysicsArena.holdOut` keeps the ride out. Do not skip the contact because a cooldown is running.
 - Horizon scenery is placed by its real foot and kept clear of roads (`clearHorizonFromRoads`).
 - The wall step walks a frame's move from the last resolved spot (`PhysicsArena.wallAt`), so a dash cannot
   tunnel. A wall hit goes through `PhysicsArena.wallBounce`: restitution and friction, no added speed,
@@ -253,6 +260,7 @@ Enforced by:
 - "a wall hit stops a head-on ride, lets a graze keep its speed, and never adds speed"
 - "a tree trunk stops a ride at any speed, turns a graze aside, and is cleared by a jump"
 - "solid scenery is measured from what is drawn at car height, and only the ride asks for it"
+- "traffic and trams are as long as they look, and a hit cooldown never opens a body"
 - "every plant of the greenery reacts: a tree is solid at its trunk, a bush gives way as a whole"
 
 ## 9. A looping sound lives only while something keeps it going
@@ -296,6 +304,8 @@ the camera inside a building, and a save that a crash or an older copy of the ga
   the closing speed, the masses and what the two are made of; it works the collision out once (`Impact.of`) and the
   sound (`SoundStudio.playImpact`), sparks, dust and scrap all follow from that. Do not pick a crash sample or a
   fixed strength at the call site, and do not synthesize a hit from noise or oscillators.
+- In a hit the weight (`imp_thud`, `imp_slam`, the blow under it) is always louder than the ring (`imp_metal`): more steel
+  than weight sounds like an empty can (owner, 2026-12).
 - The chase camera is kept out of solids by `CameraClear.reach`; a new camera mode that follows the car uses it too.
 - Touch and screen fit: a small control gets its hit area from the Mobile fit block in `src/01_head_and_ui.html`
   (an invisible pseudo-element up to 44 px), not by growing its drawing. Anything placed at a screen edge
