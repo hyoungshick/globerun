@@ -626,10 +626,24 @@
           this._routeMediaElementsThroughMixer();
           this.ready = true;
         }
-        if (this.ctx.state === 'suspended') {
-          this.ctx.resume().catch(() => {});
-        }
+        this._resume();
         this._ensureBgmPlaying();
+      },
+
+      // Nothing sounds while the player is away (another tab, the phone locked, the app in the background).
+      // The game loop stops there, so without this the last engine note and the music would play on. Every way
+      // of leaving and coming back calls setAway; nothing else suspends or resumes the sound of a live page.
+      _away: false,
+      setAway(away) {
+        this._away = !!away;
+        if (!this.ctx) return;
+        if (this._away) this.ctx.suspend().catch(() => {});
+        else this._resume();
+      },
+      // iOS reports 'interrupted' after a call or an alarm, not 'suspended'.
+      _resume() {
+        if (this._away || !this.ctx || this.ctx.state === 'running' || this.ctx.state === 'closed') return;
+        this.ctx.resume().catch(() => {});
       },
 
       _makeStudioImpulseReverb() {
@@ -832,6 +846,9 @@
           this.endingAudioEl.volume = 0;
         }
         this._applyEndingTrack();
+        // The city is picked, and the track list has usually arrived, before the first touch makes this
+        // player: give it the city's own track now, or the first city plays the embedded stand-in.
+        if (this._bgmCity) this.setCityBgmProfile(this._bgmCity);
 
         if (typeof GEMINI_AUDIO_ASSETS !== 'undefined') {
           Object.keys(GEMINI_AUDIO_ASSETS).forEach((k) => {

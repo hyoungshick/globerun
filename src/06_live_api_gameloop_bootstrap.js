@@ -5258,6 +5258,7 @@
       document.addEventListener('visibilitychange', () => {
         RunClock.syncFrameTime();
         if (document.hidden) DrivingInput.reset();
+        SoundStudio.setAway(document.hidden);
       });
       window.addEventListener('pagehide', () => DrivingInput.reset());
       window.addEventListener('keydown', (e) => {
@@ -5382,8 +5383,8 @@
             CloudSave.flush();
             DrivingInput.reset();
             if (app.mode === 'driving' && !app.paused) openOptionsModal();
-            if (SoundStudio.ctx) SoundStudio.ctx.suspend().catch(() => {});
-          } else if (SoundStudio.ctx && !SoundStudio.muted) SoundStudio.ctx.resume().catch(() => {});
+          }
+          SoundStudio.setAway(!st.isActive);
         });
       })();
 

@@ -631,7 +631,7 @@ const CORE = {
  "vendor/postprocessing/RenderPass.js": "846d5c59e6",
  "vendor/postprocessing/ShaderPass.js": "c6b08d36b3",
  "vendor/postprocessing/UnrealBloomPass.js": "23cc7af21b",
- "vendor/tailwind.css": "d93ada53f5",
+ "vendor/tailwind.css": "274d064d35",
  "vendor/three.min.js": "7a7802bf4f"
 };
 const LATER = {
