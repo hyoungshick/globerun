@@ -34,7 +34,7 @@
       // It is seen, not heard: the sound of a hit is SoundStudio.playHeavyMetalCrash, played by whoever hit.
       bump(b, x, z, ux, uz, k) {
         if (!b || !b.mesh) return;
-        this.shake = { b, t: 0, dur: 0.34 + 0.2 * k, amp: 0.2 + 0.24 * k, ux: -ux, uz: -uz };
+        this.shake = { b, t: 0, dur: 0.4 + 0.22 * k, amp: 0.2 + 0.24 * k, hop: 0.16 * k, ux: -ux, uz: -uz };
         BodySkin.strike(b.mesh.userData.chassis, x, 1.8, z, -ux, -uz, 0.022 + 0.018 * k, 0.65 + 0.35 * k);
       },
       tick(b, x, z, ux, uz, n) {
@@ -59,12 +59,16 @@
       // Called once per frame after everything has moved, before drawing.
       update(dt) {
         this.restore();
+        MonsterWounds.lay(typeof world !== 'undefined' ? world.boss : null, dt);
         const s = this.shake;
         if (s && (!s.b.mesh || (s.t += dt) >= s.dur)) this.shake = null;
         else if (s) {
           // The recoil comes first; the rattle across it slows and fades (metal ringing down).
           const u = s.t / s.dur, k = (1 - u) * (1 - u), f = s.t * (92 - 38 * u);
           const rec = s.amp * 1.5 * Math.sin(Math.min(1, u * 2.2) * Math.PI) * (1 - u), r = Math.sin(f) * s.amp * k * 0.55, q = Math.sin(f * 0.77 + 1) * k * s.amp;
+          // a heavy blow lifts it off its springs and tips it away from the hit, then it drops back on them
+          const up = (s.hop || 0) * Math.sin(Math.min(1, u * 1.7) * Math.PI), tip = (s.hop || 0) * 0.42 * Math.sin(Math.min(1, u * 1.5) * Math.PI) * (1 - u), yw = s.b.yaw || 0;
+          this._lay(s.b.mesh, 0, up, 0, tip * (s.ux * Math.sin(yw) + s.uz * Math.cos(yw)), -tip * (s.ux * Math.cos(yw) - s.uz * Math.sin(yw)), 0);
           this._lay(s.b.mesh, s.ux * rec - s.uz * r, Math.abs(q) * 0.22, s.uz * rec + s.ux * r, q * 0.03, Math.sin(f * 1.13 + 2) * k * s.amp * 0.045, r * 0.03);
         }
         const driving = typeof app !== 'undefined' && app.mode === 'driving' && !app.paused, root = typeof playerRoot !== 'undefined' ? playerRoot : null;
@@ -88,8 +92,96 @@
       },
       // Takes the shake back off, after drawing.
       restore() {
-        for (const [o, x, y, z, a, b, c] of this._on) { o.position.set(x, y, z); o.rotation.set(a, b, c); }
+        for (let i = this._on.length - 1; i >= 0; i--) { const [o, x, y, z, a, b, c] = this._on[i]; o.position.set(x, y, z); o.rotation.set(a, b, c); }   // last laid, first off
         this._on.length = 0;
+      }
+    };
+
+    // MonsterWounds: how a monster looks beaten, step by step, where it was hit. It keeps where on the skin each hard
+    // hit landed (in the body's own axes), and everything comes from those places:
+    //   lost   under 18%  dents and scratches only
+    //          18%        a thin wisp from the worst place, now and then
+    //          38%        grey smoke that trails behind it; a torn panel hangs there and swings; soot spreads
+    //          62%        dark smoke, a second panel, sparks where they drag, and it sags toward its bad side
+    //          80%        black smoke with fire in it, and it limps
+    // The state is one object on the monster (b.wounds), so it goes with the monster. The Titan is ice: none of this.
+    const MonsterWounds = {
+      STEPS: { wisp: 0.18, smoke: 0.38, dark: 0.62, fire: 0.8 },
+      lost(b) { return b && b.maxHp > 0 ? 1 - Math.max(0, b.hp) / b.maxHp : 0; },
+      _ok(b) { return !!(b && b.mesh && b.mesh.userData && b.mesh.userData.chassis && !b.practice && !(b.spec && b.spec.isFinal)); },
+      // A hard hit at a world point; share: the part of its health it cost.
+      mark(b, at, share) {
+        if (!this._ok(b)) return;
+        const W = b.wounds || (b.wounds = { list: [], bits: [], clock: 0, time: 0, sag: 0, step: 0 }), ch = b.mesh.userData.chassis;
+        ch.updateMatrixWorld(true);
+        const p = new THREE.Vector3(at.x, at.y, at.z); ch.worldToLocal(p);
+        const near = W.list.find((w) => w.p.distanceToSquared(p) < 0.8);
+        if (near) { near.k += share; near.p.lerp(p, 0.3); }
+        else { W.list.push({ p, k: share, skin: at.skin || null }); if (W.list.length > 4) { W.list.sort((a, c) => c.k - a.k); W.list.length = 4; } }
+        W.list.sort((a, c) => c.k - a.k);
+        const lost = this.lost(b);
+        BodySkin.grime(ch, Math.max(0, Math.min(0.9, (lost - 0.3) * 1.2)));
+        if (lost >= this.STEPS.smoke && W.bits.length < 1) this._hang(b, W, W.list[0]);
+        if (lost >= this.STEPS.dark && W.bits.length < 2) this._hang(b, W, W.list[1] || W.list[0]);
+      },
+      // A torn panel, still held by one edge.
+      _hang(b, W, w) {
+        const ud = b.mesh.userData, ch = ud.chassis, out = w.p.x >= 0 ? 1 : -1;
+        const g = new THREE.PlaneGeometry(0.62, 0.5, 4, 3), P = g.attributes.position;
+        for (let i = 0; i < P.count; i++) {   // hangs down from its hinge, bent, with a ragged lower edge
+          const x = P.getX(i), y = P.getY(i) - 0.25, e = (y < -0.45 ? 0.12 * Math.sin(x * 23 + 1) : 0);
+          P.setXYZ(i, x * (1 + y * 0.35), y + e, 0.16 * y * y * 4 * 0.35 + 0.05 * Math.sin(x * 9));
+        }
+        g.computeVertexNormals();
+        // it wears the skin it was torn from: a small patch of the body's own picture round the place that was hit
+        const map = w.skin && w.skin.map, U = g.attributes.uv;
+        if (map) for (let i = 0; i < U.count; i++) U.setXY(i, w.skin.u + (U.getX(i) - 0.5) * 0.05, w.skin.v + (U.getY(i) - 0.5) * 0.05);
+        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: map || null, color: map ? 0xcfcfcf : ud.primaryHex || 0x64748b, metalness: 0.45, roughness: 0.55, side: THREE.DoubleSide })); m.castShadow = true;
+        const piv = new THREE.Group(); piv.position.copy(w.p); piv.position.x += out * 0.05; piv.rotation.y = Math.abs(w.p.x) > 0.5 ? out * Math.PI / 2 : (w.p.z < 0 ? Math.PI : 0);
+        piv.add(m); ch.add(piv);
+        W.bits.push({ piv, m, a: 0.5, v: 0, w });
+        FXPool.spawnMetalDebris(b.x, 1.6, b.z, ud.primaryHex, ud.accentHex, 6);
+      },
+      update(b, dt) {
+        const W = this._ok(b) ? b.wounds : null, S = this.STEPS;
+        if (!W || !W.list.length) return;
+        const lost = this.lost(b), ch = b.mesh.userData.chassis, v = Math.abs(b.curSpd || 0), v3 = this._v || (this._v = new THREE.Vector3());
+        W.time = (W.time + dt) % 1000;
+        // the panels swing back with the speed and flap
+        for (const q of W.bits) {
+          const want = 0.12 + Math.min(1.15, v * 0.03) + Math.sin(W.time * 21 + q.w.p.z * 5) * Math.min(0.16, v * 0.005);
+          q.v += ((want - q.a) * 90 - q.v * 7) * dt; q.a += q.v * dt; q.m.rotation.x = -q.a;
+        }
+        if (lost < S.wisp) return;
+        W.clock -= dt;
+        if (W.clock > 0) return;
+        const far = Math.hypot(b.x - app.px, b.z - app.pz) > 90, step = lost < S.smoke ? 0 : lost < S.dark ? 1 : lost < S.fire ? 2 : 3;
+        W.clock = [0.2, 0.1, 0.065, 0.05][step] * (far ? 2.5 : 1);
+        W.n = (W.n || 0) + 1;
+        const w = W.list[step >= 2 && W.n % 3 === 0 && W.list[1] ? 1 : 0];
+        // badly hurt, it smokes from its engine at the back of the roof as well
+        const K = ch.userData.skin && ch.userData.skin.box;
+        if (step >= 2 && K && W.n % 2) v3.set((K.min.x + K.max.x) / 2 + w.p.x * 0.3, K.min.y + (K.max.y - K.min.y) * 0.78, K.min.z + (K.max.z - K.min.z) * 0.1); else v3.copy(w.p);
+        ch.localToWorld(v3);
+        const drift = 0.5 * v, vx = Math.sin(b.yaw) * drift, vz = Math.cos(b.yaw) * drift, y = Math.max(1.1, v3.y + 0.3);
+        const L = [[0xd3d8df, 0.34, 0.6, 0.9], [0x868e98, 0.5, 0.95, 1.2], [0x454b54, 0.66, 1.3, 1.4], [0x1c2025, 0.78, 1.55, 1.6]][step];
+        FXPool.spawnDamageSmoke(v3.x, y, v3.z, L[0], false, { alpha: L[1], size: L[2], life: L[3], vx, vz, vy: 4.4, spread: 0.4 });
+        if (step === 3) {
+          FXPool.spawnDamageSmoke(v3.x, y - 0.1, v3.z, W.n % 2 ? 0xff8a2a : 0xffc04d, false, { alpha: 0.85, size: 0.42, life: 0.26, vx: vx * 2.2, vz: vz * 2.2, vy: 2.8, spread: 0.35 });
+          if (W.n % 7 === 0) SparkFX.burst(v3.x, y, v3.z, 0xffb347, 5, 5, { up: 0.9, hot: 3.2 });
+        } else if (step === 2 && W.n % 11 === 0 && v > 8) SparkFX.burst(v3.x, Math.max(0.3, y - 0.8), v3.z, 0xffc46b, 7, 7, { up: 0.3, dirX: -Math.sin(b.yaw), dirZ: -Math.cos(b.yaw), spread: 0.6, hot: 3.4 });
+      },
+      // For the drawing only (ImpactFeel lays it on and takes it off): it sags toward its bad side, and late it limps.
+      lay(b, dt) {
+        const W = this._ok(b) ? b.wounds : null;
+        if (!W || b.defeated || !W.list.length || typeof app === 'undefined' || app.mode !== 'driving') return;
+        const lost = this.lost(b), k = Math.max(0, Math.min(1, (lost - 0.5) / 0.4)), side = W.list.reduce((s, w) => s + w.p.x * w.k, 0) >= 0 ? 1 : -1;
+        W.sag += (k * side - W.sag) * followK(2, dt);
+        if (Math.abs(W.sag) < 0.01) return;
+        const v = Math.abs(b.curSpd || 0);
+        W.step = (W.step + dt * (3 + v * 0.22)) % 6.2832;
+        const limp = lost > this.STEPS.fire ? Math.pow(Math.max(0, Math.sin(W.step)), 3) * Math.min(1, v / 10) : 0;
+        ImpactFeel._lay(b.mesh, 0, -0.05 * k + limp * 0.09, 0, 0.022 * k - limp * 0.02, -W.sag * 0.055 - limp * 0.025 * side, 0);
       }
     };
 

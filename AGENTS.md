@@ -245,6 +245,8 @@ dash speed; gliding along walls at full speed.
 - Moving bodies (traffic, trams, the monster) are solid at all times. A vehicle is a box as long and wide as its model
   (`PhysicsArena.vehicleTouch`), not a disc in its middle. A hit cooldown stops a second blow, never the contact:
   while it runs, `PhysicsArena.holdOut` keeps the ride out. Do not skip the contact because a cooldown is running.
+- A vehicle never pins the ride: `PhysicsArena.glanceOff` (the blow) and `holdOut` with the vehicle given turn it aside and
+  round the nearer corner. The monster gets no such slip; it is there to be rammed.
 - Horizon scenery is placed by its real foot and kept clear of roads (`clearHorizonFromRoads`).
 - The wall step walks a frame's move from the last resolved spot (`PhysicsArena.wallAt`), so a dash cannot
   tunnel. A wall hit goes through `PhysicsArena.wallBounce`: restitution and friction, no added speed,
@@ -306,6 +308,8 @@ the camera inside a building, and a save that a crash or an older copy of the ga
   fixed strength at the call site, and do not synthesize a hit from noise or oscillators.
 - In a hit the weight (`imp_thud`, `imp_slam`, the blow under it) is always louder than the ring (`imp_metal`): more steel
   than weight sounds like an empty can (owner, 2026-12).
+- Damage is shown in steps (owner, 2026-12): how deep a dent may go follows the health lost (`CrumpleEngine.give`), and smoke,
+  torn panels, fire and the sag come from the places that were hit (`MonsterWounds`). Do not add damage smoke elsewhere on a monster.
 - The chase camera is kept out of solids by `CameraClear.reach`; a new camera mode that follows the car uses it too.
 - Touch and screen fit: a small control gets its hit area from the Mobile fit block in `src/01_head_and_ui.html`
   (an invisible pseudo-element up to 44 px), not by growing its drawing. Anything placed at a screen edge

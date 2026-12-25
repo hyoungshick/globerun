@@ -4542,6 +4542,18 @@
         Impact.hit({ vn: 4 + 15 * mag, m1: 1.2, m2: kind === 'vehicle' ? 1.3 : 0.45, a: 'metal', b: kind === 'vehicle' ? 'metal' : 'light', fx: false });
       },
 
+      // A lamp post or a pole going by: a short, low gust from its side (pan -1 left, 1 right).
+      playRushBy(k, pan) {
+        if (!this.ready || this.muted || !this.sfxOn || !(k > 0.05)) return;
+        const c = this.ctx, t = c.currentTime, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+        src.buffer = this.noiseBuf; src.playbackRate.value = 0.8 + Math.random() * 0.3;
+        f.type = 'bandpass'; f.Q.value = 0.9; f.frequency.setValueAtTime(620 + 500 * k, t); f.frequency.exponentialRampToValueAtTime(180, t + 0.16);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.2 * k, t + 0.035); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        const p = c.createStereoPanner ? c.createStereoPanner() : null;
+        src.connect(f).connect(g); if (p) { p.pan.value = 0.8 * pan; g.connect(p).connect(this.driveBus); } else g.connect(this.driveBus);
+        src.start(t, Math.random()); src.stop(t + 0.2);
+      },
+
       playTrafficWhoosh() {
         if (!this.ready || this.muted || !this.sfxOn) return;
         const t = this.ctx.currentTime;
@@ -8048,13 +8060,13 @@
           // Sculpted shells shed chunks of their own skin at the same HP steps as the armour panels.
           const hw = (sculpt.width || 2.6) / 2, mid = Math.max(0.9, (sculpt.top || 2.4) * 0.5), mat = sculpt.meshes[0] && sculpt.meshes[0].material;
           [
-            { x: -hw, y: mid, z: 0.3, hpThresh: 0.78 }, { x: hw, y: mid, z: 0.3, hpThresh: 0.54 },
-            { x: 0, y: mid * 1.2, z: zFront - 0.3, hpThresh: 0.30 }, { x: 0, y: mid * 1.3, z: zRear + 0.4, hpThresh: 0.10 }
+            { x: -hw, y: mid, z: 0.3, hpThresh: 0.62 }, { x: hw, y: mid, z: 0.3, hpThresh: 0.42 },
+            { x: 0, y: mid * 1.2, z: zFront - 0.3, hpThresh: 0.26 }, { x: 0, y: mid * 1.3, z: zRear + 0.4, hpThresh: 0.10 }
           ].forEach((ap) => detachablePanels.push({ virtual: true, local: new THREE.Vector3(ap.x, ap.y, ap.z), mat, hpThresh: ap.hpThresh, detached: false }));
         }
         if (!sculpt) [
-          { x: -1.36, y: 1.05, z: 0.4, w: 0.22, h: 0.72, d: 2.1, hpThresh: 0.78 },
-          { x: 1.36,  y: 1.05, z: 0.4, w: 0.22, h: 0.72, d: 2.1, hpThresh: 0.54 },
+          { x: -1.36, y: 1.05, z: 0.4, w: 0.22, h: 0.72, d: 2.1, hpThresh: 0.62 },
+          { x: 1.36,  y: 1.05, z: 0.4, w: 0.22, h: 0.72, d: 2.1, hpThresh: 0.42 },
           { x: 0.0,   y: 1.35, z: zFront - 0.35, w: 1.95, h: 0.32, d: 0.85, hpThresh: 0.30 },
           { x: 0.0,   y: 1.65, z: zRear + 0.45,  w: 2.15, h: 0.28, d: 0.95, hpThresh: 0.10 }
         ].forEach((ap) => {
@@ -9572,9 +9584,11 @@
       // A dent in a sculpted body, where it was hit and the way it was hit: the panel nearest the contact is
       // pushed in along `dir` (world x, z; toward the middle of the body when not given), creased, with a
       // lip raised round it, its paint torn, and the panels and pillars around it buckle with it. Sizes are shares of the body length, so a dent looks right on
-      // a small car and on a monster. Dents add up, to at most MAX of the body length.
-      MAX: 0.12,
-      _dent(mesh, group, wx, wz, sev, dir) {
+      // a small car and on a monster. How deep one may go follows how damaged the body already is (`dmg`, 0 to 1): sound
+      // steel only takes a shallow knock and a scratch, a beaten one gives way. Dents add up, to at most MAX of the body length.
+      MAX: 0.095,
+      give(dmg) { return 0.2 + 0.8 * Math.max(0, Math.min(1, dmg)); },
+      _dent(mesh, group, wx, wz, sev, dir, dmg) {
         const g = mesh.geometry, P = g.attributes.position.array, op = g.userData.origPos, n = g.attributes.position.count;
         if (!P || !op) return 0;
         if (!g.userData.origNrm && g.attributes.normal) g.userData.origNrm = new Float32Array(g.attributes.normal.array);
@@ -9590,7 +9604,7 @@
         let bi = 0, bd = Infinity;
         for (let i = 0, j = 0; i < n; i++, j += 3) { const x = P[j] - h.x, y = P[j + 1] - h.y, z = P[j + 2] - h.z, q = x * x + y * y + z * z; if (q < bd) { bd = q; bi = j; } }
         const hx = P[bi], hy = P[bi + 1], hz = P[bi + 2];
-        const R = span * (0.115 + 0.034 * sev), depth = span * (0.027 + 0.031 * sev), lim = span * this.MAX, wear = g.attributes.aWear, W = wear && wear.array;
+        const give = this.give(dmg === undefined ? 1 : dmg), R = span * (0.1 + 0.03 * sev), depth = span * (0.034 + 0.034 * sev) * give, lim = span * this.MAX * give, wear = g.attributes.aWear, W = wear && wear.array;
         const RR = (R * 2.3) * (R * 2.3), f1 = 40 / span, f2 = 23 / span, ph = Math.random() * 6.28;
         const moved = this._moved || (this._moved = []); moved.length = 0;
         for (let i = 0, j = 0; i < n; i++, j += 3) {
@@ -9605,9 +9619,10 @@
           if (l > lim) { const k = lim / l; x = op[j] + ox * k; y = op[j + 1] + oy * k; z = op[j + 2] + oz * k; }
           P[j] = x; P[j + 1] = y; P[j + 2] = z; moved.push(i);
           // the paint tears only where the panel folded hardest, a smaller patch than the dent
-          if (W && r < 0.8) { const c = 1 - r / 0.8; W[i] = Math.min(1.85, W[i] + c * c * (0.38 + 0.24 * sev)); }
+          if (W && r < 0.8) { const c = 1 - r / 0.8; W[i] = Math.min(1.85, W[i] + c * c * (0.38 + 0.24 * sev) * (0.4 + 0.6 * give)); }
         }
         if (moved.length) { this._reshade(g, moved); if (wear) wear.needsUpdate = true; }
+        if (bd * S * S < this._atD) { this._atD = bd * S * S; (this.at || (this.at = new THREE.Vector3())).set(hx, hy, hz).applyMatrix4(mesh.matrixWorld); const uv = g.attributes.uv; this.at.skin = uv && mesh.material ? { map: mesh.material.map, u: uv.getX(bi / 3), v: uv.getY(bi / 3) } : null; }   // where on the skin it was struck: the nearest of its parts
         return moved.length;
       },
       // Hammers dents back out: k = 1 is as new. Torn paint heals with them.
@@ -9630,16 +9645,17 @@
         if (!targetGroup || !targetGroup.userData) return 0;
         const ud = targetGroup.userData;
         const sev = Math.min(2.4, Math.max(0.35, severity || 0.9));
-        const dmg = Math.min(1.0, Math.max(0.0, damageRatio || 0.25));
+        const dmg = Math.min(1.0, Math.max(0.0, damageRatio === undefined ? 0.25 : damageRatio)), give = this.give(dmg);
         ud.crumpleCount = (ud.crumpleCount || 0) + 1;
 
         targetGroup.updateMatrixWorld(true);
+        this.at = null; this._atD = Infinity;
         let deformedVertices = 0;
 
         if (Array.isArray(ud.deformMeshes)) {
           ud.deformMeshes.forEach((mesh) => {
             if (!mesh || !mesh.geometry || !mesh.geometry.attributes || !mesh.geometry.attributes.position) return;
-            if (mesh.userData.deformUnit && mesh.geometry.attributes.aWear) { deformedVertices += this._dent(mesh, targetGroup, hitWorldX, hitWorldZ, sev, dir); return; }
+            if (mesh.userData.deformUnit && mesh.geometry.attributes.aWear) { deformedVertices += this._dent(mesh, targetGroup, hitWorldX, hitWorldZ, sev, dir, dmg); return; }
             const pos = mesh.geometry.attributes.position;
             const localHit = this._tmpVec.set(hitWorldX, targetGroup.position.y + 0.9, hitWorldZ);
             mesh.worldToLocal(localHit);
@@ -9664,8 +9680,8 @@
               const dSq = dx * dx + dy * dy * 0.65 + dz * dz;
               if (dSq < rSq) {
                 const falloff = 1.0 - Math.sqrt(dSq) / radius;
-                const dent = falloff * falloff * 0.68 * sev;
-                const crease = Math.sin(vx * 7.3 * unit + vz * 9.1 * unit + cc * 1.7) * 0.13 * sev * falloff / unit;
+                const dent = falloff * falloff * 0.68 * sev * give;
+                const crease = Math.sin(vx * 7.3 * unit + vz * 9.1 * unit + cc * 1.7) * 0.13 * sev * give * falloff / unit;
                 const kd = unit > 1 ? 0.22 : 1;   // shells are thin: dent them less so they never fold through
                 let nx = vx * (1.0 - dent * 0.55 * kd) + crease;
                 let ny = vy + Math.abs(dent) * 0.28 / unit * kd + crease * 0.6;
@@ -9690,11 +9706,11 @@
         }
 
         if (ud.hoodPivot) {
-          ud.hoodPivot.rotation.x = -Math.min(0.58, 0.14 + dmg * 0.46);
+          ud.hoodPivot.rotation.x = -Math.min(0.58, dmg * dmg * 0.6);
           ud.hoodPivot.rotation.z = ((ud.crumpleCount % 2 === 0 ? 1 : -1) * Math.min(0.24, dmg * 0.22));
         }
         if (ud.wingMesh) {
-          ud.wingMesh.rotation.z = ((ud.crumpleCount % 2 === 0 ? -1 : 1) * Math.min(0.36, 0.08 + dmg * 0.30));
+          ud.wingMesh.rotation.z = ((ud.crumpleCount % 2 === 0 ? -1 : 1) * Math.min(0.36, dmg * 0.36));
           ud.wingMesh.rotation.x = -dmg * 0.18;
           if (dmg > 0.78 && ud.crumpleCount >= 3) ud.wingMesh.visible = false;
         }
@@ -10081,13 +10097,37 @@
         return t;
       },
       // Keeps the ride out of a body it is already dealing with: no blow, no damage, just no way through.
-      // (nx, nz) points from the body to the ride.
-      holdOut(nx, nz, pen, dt) {
+      // (nx, nz) points from the body to the ride. Given a vehicle (v), the ride also slips round it: pressed
+      // against a bus it slides toward the nearer corner and on past, scraping, and is never pinned there.
+      holdOut(nx, nz, pen, dt, v) {
         app.px += nx * pen; app.pz += nz * pen;
         const into = -(Math.sin(app.heading) * nx + Math.cos(app.heading) * nz);
-        if (into > 0 && app.speed > 0) app.speed *= 1 - 0.8 * into * followK(9, dt);
+        if (into > 0 && app.speed > 0) app.speed *= 1 - (v ? 0.4 : 0.8) * into * followK(9, dt);
+        if (v && app.speed > 1.5) {
+          const w = this.wayRound(v, nx, nz), slip = (2 + 7 * Math.max(0, into)) * dt, along = Math.abs(Math.sin(app.heading) * w.x + Math.cos(app.heading) * w.z) * app.speed;
+          app.px += w.x * slip; app.pz += w.z * slip;
+          if (along > 6) FeelFX.scrape(app.px - nx * 1.1, app.pz - nz * 1.1, w.x * along, w.z * along, into * app.speed);
+        }
         const vn = this.vx * nx + this.vz * nz; if (vn < 0) { this.vx -= nx * vn; this.vz -= nz * vn; }
         const kn = this.impVx * nx + this.impVz * nz; if (kn < 0) { this.impVx -= nx * kn; this.impVz -= nz * kn; }
+      },
+
+      // Along the side of a vehicle, the way round it: the way the ride is already going, or, square on, toward the nearer corner.
+      wayRound(v, nx, nz) {
+        let x = -nz, z = nx;
+        const go = Math.sin(app.heading) * x + Math.cos(app.heading) * z, off = (app.px - v.mesh.position.x) * x + (app.pz - v.mesh.position.z) * z;
+        if ((Math.abs(go) > 0.2 ? go : off) < 0) { x = -x; z = -z; }
+        return { x, z };
+      },
+      // A blow against something far heavier (a bus, a tram): it turns the ride aside instead of throwing it straight back.
+      // Square on it costs a good part of the speed; along the flank next to none. Returns how square it was (0 to 1).
+      glanceOff(v, nx, nz) {
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading), into = Math.max(0, Math.min(1, -(fx * nx + fz * nz))), w = this.wayRound(v, nx, nz);
+        this.impVx = nx * (3 + 5 * into) + w.x * (3 + 8 * into); this.impVz = nz * (3 + 5 * into) + w.z * (3 + 8 * into);
+        this.yawSpinVel = (fz * w.x - fx * w.z >= 0 ? 1 : -1) * (0.3 + 1.1 * into);   // the nose comes round toward the way out
+        app.speed *= 1 - 0.42 * into * into;
+        this.vx = fx * app.speed; this.vz = fz * app.speed;
+        return into;
       },
 
       spawnSinglePropAt(parentGroup, px, pz, kindIdx) {
@@ -10814,7 +10854,8 @@
 
               const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
-              CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio, { x: -ux, z: -uz });
+              CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, Math.min(1.9, 0.6 + finalDmg / 70) * (isSuperDashHit ? 1.25 : 1.0), bossDmgRatio, { x: -ux, z: -uz });
+              MonsterWounds.mark(b, CrumpleEngine.at || { x: hitWorldX, y: 1.4, z: hitWorldZ }, finalDmg / Math.max(1, b.maxHp));
               RideDamage.take(hitWorldX, hitWorldZ, ux, uz, isSuperDashHit ? 0.8 : Math.min(2, 0.9 + relImpactMps / 34), true);
               // The sound, the sparks and the scrap of a ram come from the same numbers as its damage: the two masses
               // and the closing speed. A clean ram is never a tap, whatever the speeds were (both usually go the same way).
@@ -11022,7 +11063,7 @@
           }
 
           const touch = !ac.soft && app.py < (ac.hitH || (ac.isBus ? 2.8 : 1.95)) && ac.mesh.position.y < 1.2 ? this.vehicleTouch(ac, app.px, app.pz, pRad) : null;
-          if (touch && ac.hitCooldown > 0) { this.holdOut(touch.nx, touch.nz, touch.pen, dt); continue; }
+          if (touch && ac.hitCooldown > 0) { this.holdOut(touch.nx, touch.nz, touch.pen, dt, ac); continue; }
           if (touch) {
             ac.hitCooldown = 0.55;
             ac.nearMissCooldown = 2.0;
@@ -11032,7 +11073,7 @@
             CrumpleEngine.deformVehicle(ac.mesh, cx, cz, 1.05, 0.75);
             FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 9, { x: -nx * 0.5, z: -nz * 0.5 });
 
-            if (app.hyperWarpTimer > 0 || app.superDashTimer > 0 || MountSkills.bulldozing() || (isDashingAny && mount.massFactor >= 1.3)) {
+            if (app.hyperWarpTimer > 0 || app.superDashTimer > 0 || MountSkills.bulldozing() || (isDashingAny && (!ac.isBus || mount.massFactor >= 1.3))) {
               const blastMult = app.hyperWarpTimer > 0 ? 1.55 : 1.0;
               ac.knockVx = (nx * 36 + (Math.random() - 0.5) * 12) * blastMult;
               ac.knockVy = 16.5 * blastMult;
@@ -11056,18 +11097,24 @@
               const pen = touch.pen + 0.22;
               app.px -= nx * pen * 0.70;
               app.pz -= nz * pen * 0.70;
-              this.impVx = -nx * playerDv;
-              this.impVz = -nz * playerDv;
-              this.yawSpinVel = ((nx * Math.cos(app.heading) - nz * Math.sin(app.heading)) >= 0 ? -1 : 1) * Math.min(4.2, playerDv * 0.22);
-              app.speed *= 0.74;
-              this.vx = Math.sin(app.heading) * app.speed;
-              this.vz = Math.cos(app.heading) * app.speed;
-
-              ac.knockVx = nx * trafficDv * 1.45;
-              ac.knockVy = ac.isBus ? 4.2 : 7.8;
-              ac.knockVz = nz * trafficDv * 1.45;
-              ac.spinVel = (ac.isBus ? 4.5 : 10.0) * (Math.random() > 0.5 ? 1 : -1);
-              ac.stunTimer = 1.85;
+              let square = 1;
+              if (ac.isBus) {
+                // A bus is shoved along and lurches; you are turned aside, round its corner.
+                square = this.glanceOff(ac, -nx, -nz);
+                const shove = trafficDv * 1.45 + 5 * square;
+                ac.knockVx = nx * shove; ac.knockVy = 1.6; ac.knockVz = nz * shove;
+                ac.spinVel = 0.7 * square * (Math.random() > 0.5 ? 1 : -1); ac.stunTimer = 1.1;
+              } else {
+                // A car is thrown out of the way and you plough on.
+                const back = Math.min(11, playerDv * 0.6);
+                this.impVx = -nx * back; this.impVz = -nz * back;
+                this.yawSpinVel = ((nx * Math.cos(app.heading) - nz * Math.sin(app.heading)) >= 0 ? -1 : 1) * Math.min(2.4, playerDv * 0.13);
+                app.speed *= 0.8;
+                this.vx = Math.sin(app.heading) * app.speed;
+                this.vz = Math.cos(app.heading) * app.speed;
+                ac.knockVx = nx * trafficDv * 1.45; ac.knockVy = 7.8; ac.knockVz = nz * trafficDv * 1.45;
+                ac.spinVel = 10.0 * (Math.random() > 0.5 ? 1 : -1); ac.stunTimer = 1.85;
+              }
 
               // Glancing / same-direction contact only bumps; head-on and hard rear-end hits cost hearts.
               const cYaw = ac.mesh.rotation.y;
@@ -11079,7 +11126,7 @@
               const carP = Impact.hit({ x: cx, y: 1.0, z: cz, nx: -nx, nz: -nz, vn: Math.max(5, closing), m1: mount.massFactor || 1, m2: ac.isBus ? 4.6 : 1.05, a: Impact.ride().mat, b: 'metal' });
               this.addImpactFeedback(cx, 1.0, cz, Math.max(hardHit ? 0.7 : 0.35, carP.mag * 0.85), hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);
               if (hardHit) {
-                this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
+                this.losePlayerHearts(ac.isBus && square > 0.6 ? 1.0 : 0.5, cx, cz, 0.65);
                 if (this.halted()) return;
               }
               else { RideDamage.take(cx, cz, -nx, -nz, 0.4); FXPool.addFloatingText(app.lang === 'en' ? '💢 BUMP!' : '💢 쿵!', '#fde68a'); }
@@ -11109,7 +11156,7 @@
               SoundStudio.playTramBell();
             }
             const touch = app.py < 3.1 ? this.vehicleTouch(tr, app.px, app.pz, pRad) : null;
-            if (touch && tr.hitCooldown > 0) { if (!(app.hyperWarpTimer > 0)) this.holdOut(touch.nx, touch.nz, touch.pen, dt); continue; }
+            if (touch && tr.hitCooldown > 0) { if (!(app.hyperWarpTimer > 0)) this.holdOut(touch.nx, touch.nz, touch.pen, dt, tr); continue; }
             if (touch) {
               tr.hitCooldown = 0.75;
               const nx = -touch.nx, nz = -touch.nz;
@@ -11119,15 +11166,12 @@
               } else {
                 app.px -= nx * (touch.pen + 0.35);
                 app.pz -= nz * (touch.pen + 0.35);
-                this.impVx = -nx * 16.5;
-                this.impVz = -nz * 16.5;
-                app.speed *= 0.45;
-                this.vx = Math.sin(app.heading) * app.speed;
-                this.vz = Math.cos(app.heading) * app.speed;
-                Impact.hit({ x: px + nx * pRad, y: 1.3, z: pz + nz * pRad, nx: -nx, nz: -nz, vn: Math.max(8, Math.abs(app.speed) * 0.7), m1: mount.massFactor || 1, m2: 8, a: Impact.ride().mat, b: 'metal' });
+                const came = Math.abs(app.speed), square = this.glanceOff(tr, -nx, -nz);
+                tr.rock = 1; tr.rockSide = Math.sin(tr.mesh.rotation.y) * nz - Math.cos(tr.mesh.rotation.y) * nx >= 0 ? 1 : -1;   // it sways on its rails
+                Impact.hit({ x: px + nx * pRad, y: 1.3, z: pz + nz * pRad, nx: -nx, nz: -nz, vn: Math.max(6, came * square), m1: mount.massFactor || 1, m2: 8, a: Impact.ride().mat, b: 'metal' });
                 SoundStudio.playTramBell();
-                this.addImpactFeedback(px + nx * pRad, 1.3, pz + nz * pRad, 1.2, '#facc15', 'vehicle', -nx, 0.85);
-                this.losePlayerHearts(0.5, px + nx * pRad, pz + nz * pRad, 1.0);
+                this.addImpactFeedback(px + nx * pRad, 1.3, pz + nz * pRad, 0.45 + 0.8 * square, '#facc15', 'vehicle', -nx, 0.85);
+                if (square > 0.35) this.losePlayerHearts(0.5, px + nx * pRad, pz + nz * pRad, 1.0);   // along its flank it is only a scrape
                 if (this.halted()) return;
               }
             }
@@ -11461,8 +11505,8 @@
         const db = this._pool(this._shardGeo(), scrap(0), 60, 0xfacc15), dl = this._pool(this._lumpGeo(), scrap(1), 30, 0x64748b);
         for (let i = 0; i < 90; i++) this.debris.push({ mesh: i % 3 === 2 ? dl[(i / 3) | 0] : db[i - ((i / 3) | 0)], lump: i % 3 === 2, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0, maxLife: 1.2, rest: false });
 
-        const sk = this._pool(new THREE.SphereGeometry(0.52, 12, 9), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 48, 0x64748b, 0, 1);
-        for (let i = 0; i < 48; i++) this.smokePuffs.push({ mesh: sk[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
+        const sk = this._pool(new THREE.PlaneGeometry(1.75, 1.75), new THREE.MeshBasicMaterial({ map: this._smokeTex(), transparent: true, depthWrite: false }), 90, 0x64748b, 0, 'billow');
+        for (let i = 0; i < 90; i++) this.smokePuffs.push({ mesh: sk[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
 
         const st = this._pool(new THREE.BoxGeometry(0.055, 0.055, 5.8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 36, 0xf0f9ff);
         for (let i = 0; i < 36; i++) {
@@ -11499,6 +11543,19 @@
       },
 
       // A ragged piece of sheet metal, bent along a line.
+      // A billow of smoke: lumps of different sizes and densities, soft all round, lit a little from above.
+      _smokeTex() {
+        const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+        const g = c.getContext('2d');
+        let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < 46; i++) {
+          const a = rnd() * 6.283, d = Math.sqrt(rnd()) * S * 0.27, r = S * (0.07 + rnd() * 0.13), x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, l = Math.round(178 + 77 * (1 - y / S) + rnd() * 20);
+          const q = g.createRadialGradient(x, y - r * 0.2, 0, x, y, r), k = Math.min(255, l);
+          q.addColorStop(0, `rgba(${k},${k},${k},0.34)`); q.addColorStop(0.55, `rgba(${k},${k},${k},0.16)`); q.addColorStop(1, `rgba(${k},${k},${k},0)`);
+          g.fillStyle = q; g.fillRect(0, 0, S, S);
+        }
+        return new THREE.CanvasTexture(c);
+      },
       _shardGeo() {
         const rim = [[-0.27, -0.12], [-0.05, -0.2], [0.24, -0.1], [0.17, 0.03], [0.29, 0.15], [-0.02, 0.19], [-0.12, 0.08], [-0.25, 0.14]], pos = [];
         const y = (x, z) => Math.abs(x + z * 0.4) * 0.34;
@@ -11521,16 +11578,20 @@
       // colour per instance and the opacity in an instanced attribute.
       // soft (0 to 1) fades a round particle toward its outline, so smoke is a puff and not a disc.
       _pool(geo, mat, n, hex, order, soft = 0) {
-        const alpha = !!mat.transparent;
+        const alpha = !!mat.transparent, billow = soft === 'billow';   // billow: a flat picture that always faces the camera, turned by its own angle
         mat.color.setHex(0xffffff);
         if (alpha) {
           geo.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(new Float32Array(n), 1));
           mat.onBeforeCompile = (sh) => {
             sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAlpha; varying float vAlpha;')
               .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlpha = aAlpha;')
-              .replace('#include <project_vertex>', '#include <project_vertex>' + (soft ? `
+              .replace('#include <project_vertex>', billow ? `
+                vec4 mvPosition = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+                vec2 bx = instanceMatrix[0].xy; mvPosition.xy += vec2(bx.x * position.x - bx.y * position.y, bx.y * position.x + bx.x * position.y);
+                vAlpha *= smoothstep(3.0, 10.0, -mvPosition.z);   // thin right in front of the camera: it never blinds the driver
+                gl_Position = projectionMatrix * mvPosition;` : '#include <project_vertex>' + (soft ? `
                 float face = abs(dot(normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal), normalize(-mvPosition.xyz)));
-                vAlpha *= mix(1.0, smoothstep(0.0, 0.95, face), ${soft.toFixed(2)});` : ''));
+                vAlpha *= mix(1.0, smoothstep(0.0, 0.95, face), ${(+soft).toFixed(2)});` : ''));
             sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAlpha;')
               .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vAlpha;');
           };
@@ -11595,7 +11656,8 @@
         for (const d of this.debris) { if (n >= count) return; if (d.rest) throwOne(d); }
       },
 
-      spawnDamageSmoke(x, y, z, hexColor, light) {
+      // o (optional): { size, alpha, life, vx, vy, vz, spread } for smoke with a body of its own (MonsterWounds).
+      spawnDamageSmoke(x, y, z, hexColor, light, o) {
         for (let i = 0; i < this.smokePuffs.length; i++) {
           const sm = this.smokePuffs[i];
           if (sm.life > 0) continue;
@@ -11610,6 +11672,15 @@
           sm.vy = 2.6 + Math.random() * 2.4;
           sm.vz = (Math.random() - 0.5) * 2.2;
           sm.maxLife = 0.75 + Math.random() * 0.25;
+          sm.size = 0; sm.alpha = 0;
+          if (o) {
+            const w = o.spread === undefined ? 0.5 : o.spread;
+            sm.size = o.size || 1; sm.alpha = o.alpha || 0.5; sm.maxLife = (o.life || 0.9) * (0.8 + Math.random() * 0.4);
+            sm.mesh.position.set(x + (Math.random() - 0.5) * w, y, z + (Math.random() - 0.5) * w);
+            sm.vx = (o.vx || 0) + (Math.random() - 0.5) * 1.2; sm.vy = (o.vy || 2.2) * (0.8 + Math.random() * 0.4); sm.vz = (o.vz || 0) + (Math.random() - 0.5) * 1.2;
+            sm.mesh.scale.setScalar(0.3 * sm.size); sm.mesh.material.opacity = 0;
+          }
+          sm.mesh.rotation.set(0, 0, Math.random() * 6.283); sm.turn = (Math.random() - 0.5) * 1.6;
           sm.life = sm.maxLife;
           break;
         }
@@ -11803,6 +11874,13 @@
           sm.mesh.position.x += sm.vx * dt;
           sm.mesh.position.y += sm.vy * dt;
           sm.mesh.position.z += sm.vz * dt;
+          sm.mesh.rotation.z += (sm.turn || 0) * dt;
+          if (sm.size) {   // wells up, slows, thins out
+            const drag = Math.exp(-1.6 * dt); sm.vx *= drag; sm.vz *= drag; sm.vy *= Math.exp(-0.7 * dt);
+            sm.mesh.scale.setScalar(sm.size * (0.3 + 1.9 * Math.sqrt(p)));
+            sm.mesh.material.opacity = sm.alpha * Math.min(1, p * 9) * (1 - p) * (1 - p * 0.4);
+            continue;
+          }
           sm.mesh.scale.setScalar(sm.light ? (0.22 + p * 0.8) : (0.55 + p * 2.15));
           sm.mesh.material.opacity = (1.0 - p) * (sm.light ? 0.22 : 0.62);
         }
@@ -12439,7 +12517,6 @@
         knockVz: 0,
         stunTimer: 0,
         spinEffect: 0,
-        smokeClock: 0,
         transformLerp: 0,
         isTransformed: false,
         walkPhase: 0,
@@ -12995,16 +13072,7 @@
       const mountTopMps = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
 
       const hpPct = b.hp / Math.max(1, b.maxHp);
-      if (hpPct < 0.78) {
-        b.smokeClock -= dt;
-        if (b.smokeClock <= 0) {
-          b.smokeClock = hpPct < 0.40 ? 0.055 : 0.12;
-          FXPool.spawnDamageSmoke(b.x, b.y + 1.35, b.z, hpPct < 0.40 ? 0x1e293b : 0xe2e8f0);
-          if (hpPct < 0.38 && Math.random() < 0.55) {
-            FXPool.spawnBurst(b.x, b.y + 1.2, b.z, 0xf97316, 2);
-          }
-        }
-      }
+      MonsterWounds.update(b, dt);
 
       if (!b.practice) BossLife.updateAI(b, dt, edge, distToPlayer);
       // Busan: twice a chase the shark runs round the bay (only the hippo can cut across).
@@ -16036,6 +16104,24 @@
         }
       },
 
+      // What stands beside the road goes by with a rush of air, on its own side: the closer and the faster, the louder.
+      _rushBy(dt) {
+        const v = Math.abs(app.speed), P = StreetProps;
+        this._rushT = Math.max(0, (this._rushT || 0) - dt);
+        if (app.paused || v < 24 || this._rushT > 0 || !P.grid.size) return;
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading), kx = Math.floor(app.px / P.CELL), kz = Math.floor(app.pz / P.CELL);
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+          for (const p of P.grid.get((kx + i) + ',' + (kz + j)) || []) {
+            if (p.down || p.kind) continue;   // the tall ones: lamps, poles
+            const dx = p.x - app.px, dz = p.z - app.pz, along = dx * fx + dz * fz, side = dx * fz - dz * fx;
+            if (along > 0 || along < -v * dt * 1.5 || Math.abs(side) > 9) continue;
+            this._rushT = 0.09;
+            SoundStudio.playRushBy(Math.min(1, (v - 18) / 34) * (1 - Math.abs(side) / 13), -Math.sign(side));
+            return;
+          }
+        }
+      },
+
       // Exhaust sparks/embers while boosting; called every driving frame.
       _emitBoostTrail(dt) {
         if (typeof app === 'undefined' || app.mode !== 'driving') return;
@@ -16124,8 +16210,9 @@
           const mt = MOUNTS[app.mountId];
           const sn = mt ? Math.abs(app.speed) * 3.6 / mt.maxKmh : 0;
           // Keep the edges readable while dodging: strong tunnel blur only when invincible.
-          targetBlur = Math.min(0.12, Math.max(0, (sn - 0.8) * 0.6));
-          if (app.boostTimer > 0) targetBlur = Math.max(targetBlur, 0.16);
+          targetBlur = Math.min(0.24, Math.max(0, (sn - 0.62) * 0.7));
+          if (app.boostTimer > 0) targetBlur = Math.max(targetBlur, 0.38);
+          this._rushBy(dt);
           if (app.superDashTimer > 0 || app.hyperWarpTimer > 0) targetBlur = Math.max(targetBlur, 0.85);
           // Low-health heartbeat edge pulse
           if (app.hearts > 0 && app.hearts <= 1.0) {
@@ -18037,7 +18124,7 @@
       // It is seen, not heard: the sound of a hit is SoundStudio.playHeavyMetalCrash, played by whoever hit.
       bump(b, x, z, ux, uz, k) {
         if (!b || !b.mesh) return;
-        this.shake = { b, t: 0, dur: 0.34 + 0.2 * k, amp: 0.2 + 0.24 * k, ux: -ux, uz: -uz };
+        this.shake = { b, t: 0, dur: 0.4 + 0.22 * k, amp: 0.2 + 0.24 * k, hop: 0.16 * k, ux: -ux, uz: -uz };
         BodySkin.strike(b.mesh.userData.chassis, x, 1.8, z, -ux, -uz, 0.022 + 0.018 * k, 0.65 + 0.35 * k);
       },
       tick(b, x, z, ux, uz, n) {
@@ -18062,12 +18149,16 @@
       // Called once per frame after everything has moved, before drawing.
       update(dt) {
         this.restore();
+        MonsterWounds.lay(typeof world !== 'undefined' ? world.boss : null, dt);
         const s = this.shake;
         if (s && (!s.b.mesh || (s.t += dt) >= s.dur)) this.shake = null;
         else if (s) {
           // The recoil comes first; the rattle across it slows and fades (metal ringing down).
           const u = s.t / s.dur, k = (1 - u) * (1 - u), f = s.t * (92 - 38 * u);
           const rec = s.amp * 1.5 * Math.sin(Math.min(1, u * 2.2) * Math.PI) * (1 - u), r = Math.sin(f) * s.amp * k * 0.55, q = Math.sin(f * 0.77 + 1) * k * s.amp;
+          // a heavy blow lifts it off its springs and tips it away from the hit, then it drops back on them
+          const up = (s.hop || 0) * Math.sin(Math.min(1, u * 1.7) * Math.PI), tip = (s.hop || 0) * 0.42 * Math.sin(Math.min(1, u * 1.5) * Math.PI) * (1 - u), yw = s.b.yaw || 0;
+          this._lay(s.b.mesh, 0, up, 0, tip * (s.ux * Math.sin(yw) + s.uz * Math.cos(yw)), -tip * (s.ux * Math.cos(yw) - s.uz * Math.sin(yw)), 0);
           this._lay(s.b.mesh, s.ux * rec - s.uz * r, Math.abs(q) * 0.22, s.uz * rec + s.ux * r, q * 0.03, Math.sin(f * 1.13 + 2) * k * s.amp * 0.045, r * 0.03);
         }
         const driving = typeof app !== 'undefined' && app.mode === 'driving' && !app.paused, root = typeof playerRoot !== 'undefined' ? playerRoot : null;
@@ -18091,8 +18182,96 @@
       },
       // Takes the shake back off, after drawing.
       restore() {
-        for (const [o, x, y, z, a, b, c] of this._on) { o.position.set(x, y, z); o.rotation.set(a, b, c); }
+        for (let i = this._on.length - 1; i >= 0; i--) { const [o, x, y, z, a, b, c] = this._on[i]; o.position.set(x, y, z); o.rotation.set(a, b, c); }   // last laid, first off
         this._on.length = 0;
+      }
+    };
+
+    // MonsterWounds: how a monster looks beaten, step by step, where it was hit. It keeps where on the skin each hard
+    // hit landed (in the body's own axes), and everything comes from those places:
+    //   lost   under 18%  dents and scratches only
+    //          18%        a thin wisp from the worst place, now and then
+    //          38%        grey smoke that trails behind it; a torn panel hangs there and swings; soot spreads
+    //          62%        dark smoke, a second panel, sparks where they drag, and it sags toward its bad side
+    //          80%        black smoke with fire in it, and it limps
+    // The state is one object on the monster (b.wounds), so it goes with the monster. The Titan is ice: none of this.
+    const MonsterWounds = {
+      STEPS: { wisp: 0.18, smoke: 0.38, dark: 0.62, fire: 0.8 },
+      lost(b) { return b && b.maxHp > 0 ? 1 - Math.max(0, b.hp) / b.maxHp : 0; },
+      _ok(b) { return !!(b && b.mesh && b.mesh.userData && b.mesh.userData.chassis && !b.practice && !(b.spec && b.spec.isFinal)); },
+      // A hard hit at a world point; share: the part of its health it cost.
+      mark(b, at, share) {
+        if (!this._ok(b)) return;
+        const W = b.wounds || (b.wounds = { list: [], bits: [], clock: 0, time: 0, sag: 0, step: 0 }), ch = b.mesh.userData.chassis;
+        ch.updateMatrixWorld(true);
+        const p = new THREE.Vector3(at.x, at.y, at.z); ch.worldToLocal(p);
+        const near = W.list.find((w) => w.p.distanceToSquared(p) < 0.8);
+        if (near) { near.k += share; near.p.lerp(p, 0.3); }
+        else { W.list.push({ p, k: share, skin: at.skin || null }); if (W.list.length > 4) { W.list.sort((a, c) => c.k - a.k); W.list.length = 4; } }
+        W.list.sort((a, c) => c.k - a.k);
+        const lost = this.lost(b);
+        BodySkin.grime(ch, Math.max(0, Math.min(0.9, (lost - 0.3) * 1.2)));
+        if (lost >= this.STEPS.smoke && W.bits.length < 1) this._hang(b, W, W.list[0]);
+        if (lost >= this.STEPS.dark && W.bits.length < 2) this._hang(b, W, W.list[1] || W.list[0]);
+      },
+      // A torn panel, still held by one edge.
+      _hang(b, W, w) {
+        const ud = b.mesh.userData, ch = ud.chassis, out = w.p.x >= 0 ? 1 : -1;
+        const g = new THREE.PlaneGeometry(0.62, 0.5, 4, 3), P = g.attributes.position;
+        for (let i = 0; i < P.count; i++) {   // hangs down from its hinge, bent, with a ragged lower edge
+          const x = P.getX(i), y = P.getY(i) - 0.25, e = (y < -0.45 ? 0.12 * Math.sin(x * 23 + 1) : 0);
+          P.setXYZ(i, x * (1 + y * 0.35), y + e, 0.16 * y * y * 4 * 0.35 + 0.05 * Math.sin(x * 9));
+        }
+        g.computeVertexNormals();
+        // it wears the skin it was torn from: a small patch of the body's own picture round the place that was hit
+        const map = w.skin && w.skin.map, U = g.attributes.uv;
+        if (map) for (let i = 0; i < U.count; i++) U.setXY(i, w.skin.u + (U.getX(i) - 0.5) * 0.05, w.skin.v + (U.getY(i) - 0.5) * 0.05);
+        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: map || null, color: map ? 0xcfcfcf : ud.primaryHex || 0x64748b, metalness: 0.45, roughness: 0.55, side: THREE.DoubleSide })); m.castShadow = true;
+        const piv = new THREE.Group(); piv.position.copy(w.p); piv.position.x += out * 0.05; piv.rotation.y = Math.abs(w.p.x) > 0.5 ? out * Math.PI / 2 : (w.p.z < 0 ? Math.PI : 0);
+        piv.add(m); ch.add(piv);
+        W.bits.push({ piv, m, a: 0.5, v: 0, w });
+        FXPool.spawnMetalDebris(b.x, 1.6, b.z, ud.primaryHex, ud.accentHex, 6);
+      },
+      update(b, dt) {
+        const W = this._ok(b) ? b.wounds : null, S = this.STEPS;
+        if (!W || !W.list.length) return;
+        const lost = this.lost(b), ch = b.mesh.userData.chassis, v = Math.abs(b.curSpd || 0), v3 = this._v || (this._v = new THREE.Vector3());
+        W.time = (W.time + dt) % 1000;
+        // the panels swing back with the speed and flap
+        for (const q of W.bits) {
+          const want = 0.12 + Math.min(1.15, v * 0.03) + Math.sin(W.time * 21 + q.w.p.z * 5) * Math.min(0.16, v * 0.005);
+          q.v += ((want - q.a) * 90 - q.v * 7) * dt; q.a += q.v * dt; q.m.rotation.x = -q.a;
+        }
+        if (lost < S.wisp) return;
+        W.clock -= dt;
+        if (W.clock > 0) return;
+        const far = Math.hypot(b.x - app.px, b.z - app.pz) > 90, step = lost < S.smoke ? 0 : lost < S.dark ? 1 : lost < S.fire ? 2 : 3;
+        W.clock = [0.2, 0.1, 0.065, 0.05][step] * (far ? 2.5 : 1);
+        W.n = (W.n || 0) + 1;
+        const w = W.list[step >= 2 && W.n % 3 === 0 && W.list[1] ? 1 : 0];
+        // badly hurt, it smokes from its engine at the back of the roof as well
+        const K = ch.userData.skin && ch.userData.skin.box;
+        if (step >= 2 && K && W.n % 2) v3.set((K.min.x + K.max.x) / 2 + w.p.x * 0.3, K.min.y + (K.max.y - K.min.y) * 0.78, K.min.z + (K.max.z - K.min.z) * 0.1); else v3.copy(w.p);
+        ch.localToWorld(v3);
+        const drift = 0.5 * v, vx = Math.sin(b.yaw) * drift, vz = Math.cos(b.yaw) * drift, y = Math.max(1.1, v3.y + 0.3);
+        const L = [[0xd3d8df, 0.34, 0.6, 0.9], [0x868e98, 0.5, 0.95, 1.2], [0x454b54, 0.66, 1.3, 1.4], [0x1c2025, 0.78, 1.55, 1.6]][step];
+        FXPool.spawnDamageSmoke(v3.x, y, v3.z, L[0], false, { alpha: L[1], size: L[2], life: L[3], vx, vz, vy: 4.4, spread: 0.4 });
+        if (step === 3) {
+          FXPool.spawnDamageSmoke(v3.x, y - 0.1, v3.z, W.n % 2 ? 0xff8a2a : 0xffc04d, false, { alpha: 0.85, size: 0.42, life: 0.26, vx: vx * 2.2, vz: vz * 2.2, vy: 2.8, spread: 0.35 });
+          if (W.n % 7 === 0) SparkFX.burst(v3.x, y, v3.z, 0xffb347, 5, 5, { up: 0.9, hot: 3.2 });
+        } else if (step === 2 && W.n % 11 === 0 && v > 8) SparkFX.burst(v3.x, Math.max(0.3, y - 0.8), v3.z, 0xffc46b, 7, 7, { up: 0.3, dirX: -Math.sin(b.yaw), dirZ: -Math.cos(b.yaw), spread: 0.6, hot: 3.4 });
+      },
+      // For the drawing only (ImpactFeel lays it on and takes it off): it sags toward its bad side, and late it limps.
+      lay(b, dt) {
+        const W = this._ok(b) ? b.wounds : null;
+        if (!W || b.defeated || !W.list.length || typeof app === 'undefined' || app.mode !== 'driving') return;
+        const lost = this.lost(b), k = Math.max(0, Math.min(1, (lost - 0.5) / 0.4)), side = W.list.reduce((s, w) => s + w.p.x * w.k, 0) >= 0 ? 1 : -1;
+        W.sag += (k * side - W.sag) * followK(2, dt);
+        if (Math.abs(W.sag) < 0.01) return;
+        const v = Math.abs(b.curSpd || 0);
+        W.step = (W.step + dt * (3 + v * 0.22)) % 6.2832;
+        const limp = lost > this.STEPS.fire ? Math.pow(Math.max(0, Math.sin(W.step)), 3) * Math.min(1, v / 10) : 0;
+        ImpactFeel._lay(b.mesh, 0, -0.05 * k + limp * 0.09, 0, 0.022 * k - limp * 0.02, -W.sag * 0.055 - limp * 0.025 * side, 0);
       }
     };
 
@@ -37290,7 +37469,7 @@
           ac.mesh.position.y = Math.max(0.04, ac.mesh.position.y + ac.knockVy * dt);
           ac.mesh.position.z += ac.knockVz * dt;
           ac.mesh.rotation.y += ac.spinVel * dt;
-          ac.mesh.rotation.z = Math.sin(ac.stunTimer * 12) * 0.28;
+          ac.mesh.rotation.z = Math.sin(ac.stunTimer * 12) * (ac.isBus ? 0.09 * Math.min(1, ac.stunTimer) : 0.28);
           if (ac.mesh.position.y <= 0.05 && ac.knockVy < 0) { ac.knockVy = -ac.knockVy * 0.35; ac.knockVx *= 0.72; ac.knockVz *= 0.72; }
           if (ac.stunTimer <= 0) ac.mesh.rotation.z = 0;
           return;
@@ -37342,6 +37521,7 @@
           const tz = e.az + e.dz * tr.t + e.nz * railOff;
           tr.mesh.position.set(tx, e.isBridge ? 0.28 : 0.06, tz);
           tr.mesh.rotation.y = Math.atan2(e.dx * tr.dir, e.dz * tr.dir);
+          if (tr.rock > 0) { tr.rock = Math.max(0, tr.rock - dt / 1.4); tr.mesh.rotation.z = Math.sin((1 - tr.rock) * 17) * 0.055 * tr.rock * tr.rock * tr.rockSide; }
           if (tr.wheels) tr.wheels.forEach((w) => { w.rotation.x += tr.speed * dt * 2.2; });
         });
       }
@@ -38099,7 +38279,8 @@
         const escFov = (typeof BonusEscape !== 'undefined' && BonusEscape.camView && BonusEscape.camView()) ? BonusEscape.CAM.fov + boostFovAdd * 0.3 + PhysicsArena.camFovKick : 0;
         app._duelPounce = (app._duelPounce || 0) + (((typeof FinalDuel !== 'undefined' && FinalDuel.b) ? FinalDuel.camPounce() : 0) - (app._duelPounce || 0)) * followK(7, dt);
         const pounce = app._duelPounce;
-        const targetFov = escFov || Math.min(114, 63 + speedNorm * 24 + boostFovAdd + pounce * FinalDuel.CAM.fov + PhysicsArena.camFovKick);
+        // Narrow at a crawl, wide open flat out: the wider the range, the more the speed is felt.
+        const targetFov = escFov || Math.min(116, 60 + 30 * Math.pow(speedNorm, 1.25) + boostFovAdd + pounce * FinalDuel.CAM.fov + PhysicsArena.camFovKick);
         camera.fov += (targetFov - camera.fov) * followK(10.0, dt);
         camera.updateProjectionMatrix();
         // The chase camera sits higher and looks down the road, so the car is in the lower third
@@ -38119,7 +38300,11 @@
           ? Math.min(escC.maxExtra, Math.max(0, (BonusEscape.camBehind() - escBase + (escH0 - 2) / escC.steep + escC.margin) / (1 - escC.rise / escC.steep))) : 0;
         app._escExtra = stepToward(app._escExtra || 0, escWant, escWant > (app._escExtra || 0) ? 12 : 3.5, dt);   // backs off at once, comes back in more gently
         const escExtra = app._escExtra * escView;
-        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + duelLift * 3.6 + pounce * FinalDuel.CAM.back + escView * BonusEscape.CAM.back + escExtra;
+        // Under power the car runs away from the camera for a moment; under the brakes it comes back at it.
+        const pull = Math.max(-0.7, Math.min(1.5, (app.speed - (app._camV ?? app.speed)) * 0.11));
+        app._camV = (app._camV ?? app.speed) + (app.speed - (app._camV ?? app.speed)) * followK(1.8, dt);
+        app._camPull = (app._camPull || 0) + (pull - (app._camPull || 0)) * followK(5, dt);
+        const dist = mount.camDist + 0.15 - speedNorm * 0.62 * (1 - escView) + (isSuperDash ? 0.55 : 0) + (app._camPull || 0) * (1 - escView) + duelLift * 3.6 + pounce * FinalDuel.CAM.back + escView * BonusEscape.CAM.back + escExtra;
         // Car: the camera's yaw trails the car's heading, so a turn shows the car rotating on
         // screen first and the world follows smoothly, instead of the whole view snapping.
         let cy = app.heading;
@@ -38132,7 +38317,7 @@
         const swingX = Math.cos(cy) * PhysicsArena.camSwingX;
         const swingZ = -Math.sin(cy) * PhysicsArena.camSwingX;
         const camH = mount.camHeight + 1.15 + escView * BonusEscape.CAM.up + escExtra * BonusEscape.CAM.rise;
-        const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.22);
+        const ty = Math.max(1.25, effectiveVisualY + camH - speedNorm * 0.5 * (1 - escView));   // closer to the road, the faster
         // Keep the camera out of buildings: walk the line from the car back to where the camera
         // wants to be, and if a building stands on it, bring the camera in front of that wall
         // (at once, so the inside of a building never shows), easing back out once clear.

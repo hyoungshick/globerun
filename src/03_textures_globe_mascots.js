@@ -3092,13 +3092,13 @@
           // Sculpted shells shed chunks of their own skin at the same HP steps as the armour panels.
           const hw = (sculpt.width || 2.6) / 2, mid = Math.max(0.9, (sculpt.top || 2.4) * 0.5), mat = sculpt.meshes[0] && sculpt.meshes[0].material;
           [
-            { x: -hw, y: mid, z: 0.3, hpThresh: 0.78 }, { x: hw, y: mid, z: 0.3, hpThresh: 0.54 },
-            { x: 0, y: mid * 1.2, z: zFront - 0.3, hpThresh: 0.30 }, { x: 0, y: mid * 1.3, z: zRear + 0.4, hpThresh: 0.10 }
+            { x: -hw, y: mid, z: 0.3, hpThresh: 0.62 }, { x: hw, y: mid, z: 0.3, hpThresh: 0.42 },
+            { x: 0, y: mid * 1.2, z: zFront - 0.3, hpThresh: 0.26 }, { x: 0, y: mid * 1.3, z: zRear + 0.4, hpThresh: 0.10 }
           ].forEach((ap) => detachablePanels.push({ virtual: true, local: new THREE.Vector3(ap.x, ap.y, ap.z), mat, hpThresh: ap.hpThresh, detached: false }));
         }
         if (!sculpt) [
-          { x: -1.36, y: 1.05, z: 0.4, w: 0.22, h: 0.72, d: 2.1, hpThresh: 0.78 },
-          { x: 1.36,  y: 1.05, z: 0.4, w: 0.22, h: 0.72, d: 2.1, hpThresh: 0.54 },
+          { x: -1.36, y: 1.05, z: 0.4, w: 0.22, h: 0.72, d: 2.1, hpThresh: 0.62 },
+          { x: 1.36,  y: 1.05, z: 0.4, w: 0.22, h: 0.72, d: 2.1, hpThresh: 0.42 },
           { x: 0.0,   y: 1.35, z: zFront - 0.35, w: 1.95, h: 0.32, d: 0.85, hpThresh: 0.30 },
           { x: 0.0,   y: 1.65, z: zRear + 0.45,  w: 2.15, h: 0.28, d: 0.95, hpThresh: 0.10 }
         ].forEach((ap) => {

@@ -355,3 +355,28 @@ test('the hunt heats up behind the monster at speed, tightens the chase, and end
   assert.ok(r.near > 0.9 && r.mid > 0.3 && r.mid < r.near && r.far === 0 && r.behind === 0 && r.slow === 0, JSON.stringify(r));
   assert.ok(r.lvl > 0.85 && r.draft > 1.02 && r.draft <= 1.03, 'the wake is a few per cent, no more'); assert.equal(r.after, 1);
 });
+
+// Owner, 2026-12-25: a monster caved in like a can on the first ram. A dent goes only as deep as the damage so far allows.
+test('sound steel takes a shallow knock, a beaten body gives way', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`JSON.stringify([0, 0.1, 0.5, 1, 2].map((v) => CrumpleEngine.give(v)))`));
+  assert.ok(r[0] <= 0.25 && r[1] < 0.35 && r[2] > r[1] && r[3] === 1 && r[4] === 1, r.join(' '));
+  assert.ok(d.run('CrumpleEngine.MAX') <= 0.1);
+});
+
+test('a monster shows its damage in steps, at the places it was hit, and the Titan shows none of it', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const puffs = []; FXPool.spawnDamageSmoke = (x, y, z, c, l, o) => puffs.push({ x, z, c, o }); FXPool.spawnMetalDebris = SparkFX.burst = () => {};
+    app.mode = 'driving'; app.px = app.pz = 0;
+    const make = (isFinal) => { const mesh = new THREE.Group(), chassis = new THREE.Group(); mesh.add(chassis); mesh.userData = { chassis, deformMeshes: [] }; return { mesh, x: 0, z: 0, yaw: 0, hp: 100, maxHp: 100, curSpd: 20, spec: { isFinal } }; };
+    const run = (b, hp) => { b.hp = hp; MonsterWounds.mark(b, { x: 1.5, y: 1.4, z: -2 }, 0.1); puffs.length = 0; for (let i = 0; i < 60; i++) MonsterWounds.update(b, 1 / 60); return { n: puffs.length, bits: b.wounds ? b.wounds.bits.length : 0, places: b.wounds ? b.wounds.list.length : 0, at: puffs[0] || null }; };
+    const b = make(false), out = { fresh: run(b, 90), wisp: run(b, 75), smoke: run(b, 55), dark: run(b, 30), fire: run(b, 12), titan: run(make(true), 12) };
+    const z0 = b.mesh.position.y; for (let i = 0; i < 90; i++) MonsterWounds.lay(b, 1 / 60); const laid = ImpactFeel._on.length; ImpactFeel.restore(); out.laid = laid; out.back = b.mesh.position.y === z0 && b.mesh.rotation.z === 0;
+    return JSON.stringify(out); })()`));
+  assert.ok(r.fresh.n === 0 && r.fresh.bits === 0, 'the first tenth: dents and scratches only');
+  assert.ok(r.wisp.n > 0 && r.wisp.n < r.smoke.n && r.smoke.n < r.dark.n && r.dark.n <= r.fire.n, 'more smoke step by step: ' + [r.wisp.n, r.smoke.n, r.dark.n, r.fire.n]);
+  assert.ok(Math.abs(r.wisp.at.x - 1.5) < 0.01 && Math.abs(r.wisp.at.z + 2) < 0.01, 'it comes from where it was hit');
+  assert.deepEqual([r.wisp.bits, r.smoke.bits, r.fire.bits], [0, 1, 2]); assert.equal(r.fire.places, 1, 'the same place hit again is one wound');
+  assert.ok(r.titan.n === 0 && r.titan.bits === 0);
+  assert.ok(r.laid > 0 && r.back, 'the sag is only laid on for the drawing');
+});

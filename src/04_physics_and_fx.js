@@ -519,9 +519,11 @@
       // A dent in a sculpted body, where it was hit and the way it was hit: the panel nearest the contact is
       // pushed in along `dir` (world x, z; toward the middle of the body when not given), creased, with a
       // lip raised round it, its paint torn, and the panels and pillars around it buckle with it. Sizes are shares of the body length, so a dent looks right on
-      // a small car and on a monster. Dents add up, to at most MAX of the body length.
-      MAX: 0.12,
-      _dent(mesh, group, wx, wz, sev, dir) {
+      // a small car and on a monster. How deep one may go follows how damaged the body already is (`dmg`, 0 to 1): sound
+      // steel only takes a shallow knock and a scratch, a beaten one gives way. Dents add up, to at most MAX of the body length.
+      MAX: 0.095,
+      give(dmg) { return 0.2 + 0.8 * Math.max(0, Math.min(1, dmg)); },
+      _dent(mesh, group, wx, wz, sev, dir, dmg) {
         const g = mesh.geometry, P = g.attributes.position.array, op = g.userData.origPos, n = g.attributes.position.count;
         if (!P || !op) return 0;
         if (!g.userData.origNrm && g.attributes.normal) g.userData.origNrm = new Float32Array(g.attributes.normal.array);
@@ -537,7 +539,7 @@
         let bi = 0, bd = Infinity;
         for (let i = 0, j = 0; i < n; i++, j += 3) { const x = P[j] - h.x, y = P[j + 1] - h.y, z = P[j + 2] - h.z, q = x * x + y * y + z * z; if (q < bd) { bd = q; bi = j; } }
         const hx = P[bi], hy = P[bi + 1], hz = P[bi + 2];
-        const R = span * (0.115 + 0.034 * sev), depth = span * (0.027 + 0.031 * sev), lim = span * this.MAX, wear = g.attributes.aWear, W = wear && wear.array;
+        const give = this.give(dmg === undefined ? 1 : dmg), R = span * (0.1 + 0.03 * sev), depth = span * (0.034 + 0.034 * sev) * give, lim = span * this.MAX * give, wear = g.attributes.aWear, W = wear && wear.array;
         const RR = (R * 2.3) * (R * 2.3), f1 = 40 / span, f2 = 23 / span, ph = Math.random() * 6.28;
         const moved = this._moved || (this._moved = []); moved.length = 0;
         for (let i = 0, j = 0; i < n; i++, j += 3) {
@@ -552,9 +554,10 @@
           if (l > lim) { const k = lim / l; x = op[j] + ox * k; y = op[j + 1] + oy * k; z = op[j + 2] + oz * k; }
           P[j] = x; P[j + 1] = y; P[j + 2] = z; moved.push(i);
           // the paint tears only where the panel folded hardest, a smaller patch than the dent
-          if (W && r < 0.8) { const c = 1 - r / 0.8; W[i] = Math.min(1.85, W[i] + c * c * (0.38 + 0.24 * sev)); }
+          if (W && r < 0.8) { const c = 1 - r / 0.8; W[i] = Math.min(1.85, W[i] + c * c * (0.38 + 0.24 * sev) * (0.4 + 0.6 * give)); }
         }
         if (moved.length) { this._reshade(g, moved); if (wear) wear.needsUpdate = true; }
+        if (bd * S * S < this._atD) { this._atD = bd * S * S; (this.at || (this.at = new THREE.Vector3())).set(hx, hy, hz).applyMatrix4(mesh.matrixWorld); const uv = g.attributes.uv; this.at.skin = uv && mesh.material ? { map: mesh.material.map, u: uv.getX(bi / 3), v: uv.getY(bi / 3) } : null; }   // where on the skin it was struck: the nearest of its parts
         return moved.length;
       },
       // Hammers dents back out: k = 1 is as new. Torn paint heals with them.
@@ -577,16 +580,17 @@
         if (!targetGroup || !targetGroup.userData) return 0;
         const ud = targetGroup.userData;
         const sev = Math.min(2.4, Math.max(0.35, severity || 0.9));
-        const dmg = Math.min(1.0, Math.max(0.0, damageRatio || 0.25));
+        const dmg = Math.min(1.0, Math.max(0.0, damageRatio === undefined ? 0.25 : damageRatio)), give = this.give(dmg);
         ud.crumpleCount = (ud.crumpleCount || 0) + 1;
 
         targetGroup.updateMatrixWorld(true);
+        this.at = null; this._atD = Infinity;
         let deformedVertices = 0;
 
         if (Array.isArray(ud.deformMeshes)) {
           ud.deformMeshes.forEach((mesh) => {
             if (!mesh || !mesh.geometry || !mesh.geometry.attributes || !mesh.geometry.attributes.position) return;
-            if (mesh.userData.deformUnit && mesh.geometry.attributes.aWear) { deformedVertices += this._dent(mesh, targetGroup, hitWorldX, hitWorldZ, sev, dir); return; }
+            if (mesh.userData.deformUnit && mesh.geometry.attributes.aWear) { deformedVertices += this._dent(mesh, targetGroup, hitWorldX, hitWorldZ, sev, dir, dmg); return; }
             const pos = mesh.geometry.attributes.position;
             const localHit = this._tmpVec.set(hitWorldX, targetGroup.position.y + 0.9, hitWorldZ);
             mesh.worldToLocal(localHit);
@@ -611,8 +615,8 @@
               const dSq = dx * dx + dy * dy * 0.65 + dz * dz;
               if (dSq < rSq) {
                 const falloff = 1.0 - Math.sqrt(dSq) / radius;
-                const dent = falloff * falloff * 0.68 * sev;
-                const crease = Math.sin(vx * 7.3 * unit + vz * 9.1 * unit + cc * 1.7) * 0.13 * sev * falloff / unit;
+                const dent = falloff * falloff * 0.68 * sev * give;
+                const crease = Math.sin(vx * 7.3 * unit + vz * 9.1 * unit + cc * 1.7) * 0.13 * sev * give * falloff / unit;
                 const kd = unit > 1 ? 0.22 : 1;   // shells are thin: dent them less so they never fold through
                 let nx = vx * (1.0 - dent * 0.55 * kd) + crease;
                 let ny = vy + Math.abs(dent) * 0.28 / unit * kd + crease * 0.6;
@@ -637,11 +641,11 @@
         }
 
         if (ud.hoodPivot) {
-          ud.hoodPivot.rotation.x = -Math.min(0.58, 0.14 + dmg * 0.46);
+          ud.hoodPivot.rotation.x = -Math.min(0.58, dmg * dmg * 0.6);
           ud.hoodPivot.rotation.z = ((ud.crumpleCount % 2 === 0 ? 1 : -1) * Math.min(0.24, dmg * 0.22));
         }
         if (ud.wingMesh) {
-          ud.wingMesh.rotation.z = ((ud.crumpleCount % 2 === 0 ? -1 : 1) * Math.min(0.36, 0.08 + dmg * 0.30));
+          ud.wingMesh.rotation.z = ((ud.crumpleCount % 2 === 0 ? -1 : 1) * Math.min(0.36, dmg * 0.36));
           ud.wingMesh.rotation.x = -dmg * 0.18;
           if (dmg > 0.78 && ud.crumpleCount >= 3) ud.wingMesh.visible = false;
         }
@@ -1028,13 +1032,37 @@
         return t;
       },
       // Keeps the ride out of a body it is already dealing with: no blow, no damage, just no way through.
-      // (nx, nz) points from the body to the ride.
-      holdOut(nx, nz, pen, dt) {
+      // (nx, nz) points from the body to the ride. Given a vehicle (v), the ride also slips round it: pressed
+      // against a bus it slides toward the nearer corner and on past, scraping, and is never pinned there.
+      holdOut(nx, nz, pen, dt, v) {
         app.px += nx * pen; app.pz += nz * pen;
         const into = -(Math.sin(app.heading) * nx + Math.cos(app.heading) * nz);
-        if (into > 0 && app.speed > 0) app.speed *= 1 - 0.8 * into * followK(9, dt);
+        if (into > 0 && app.speed > 0) app.speed *= 1 - (v ? 0.4 : 0.8) * into * followK(9, dt);
+        if (v && app.speed > 1.5) {
+          const w = this.wayRound(v, nx, nz), slip = (2 + 7 * Math.max(0, into)) * dt, along = Math.abs(Math.sin(app.heading) * w.x + Math.cos(app.heading) * w.z) * app.speed;
+          app.px += w.x * slip; app.pz += w.z * slip;
+          if (along > 6) FeelFX.scrape(app.px - nx * 1.1, app.pz - nz * 1.1, w.x * along, w.z * along, into * app.speed);
+        }
         const vn = this.vx * nx + this.vz * nz; if (vn < 0) { this.vx -= nx * vn; this.vz -= nz * vn; }
         const kn = this.impVx * nx + this.impVz * nz; if (kn < 0) { this.impVx -= nx * kn; this.impVz -= nz * kn; }
+      },
+
+      // Along the side of a vehicle, the way round it: the way the ride is already going, or, square on, toward the nearer corner.
+      wayRound(v, nx, nz) {
+        let x = -nz, z = nx;
+        const go = Math.sin(app.heading) * x + Math.cos(app.heading) * z, off = (app.px - v.mesh.position.x) * x + (app.pz - v.mesh.position.z) * z;
+        if ((Math.abs(go) > 0.2 ? go : off) < 0) { x = -x; z = -z; }
+        return { x, z };
+      },
+      // A blow against something far heavier (a bus, a tram): it turns the ride aside instead of throwing it straight back.
+      // Square on it costs a good part of the speed; along the flank next to none. Returns how square it was (0 to 1).
+      glanceOff(v, nx, nz) {
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading), into = Math.max(0, Math.min(1, -(fx * nx + fz * nz))), w = this.wayRound(v, nx, nz);
+        this.impVx = nx * (3 + 5 * into) + w.x * (3 + 8 * into); this.impVz = nz * (3 + 5 * into) + w.z * (3 + 8 * into);
+        this.yawSpinVel = (fz * w.x - fx * w.z >= 0 ? 1 : -1) * (0.3 + 1.1 * into);   // the nose comes round toward the way out
+        app.speed *= 1 - 0.42 * into * into;
+        this.vx = fx * app.speed; this.vz = fz * app.speed;
+        return into;
       },
 
       spawnSinglePropAt(parentGroup, px, pz, kindIdx) {
@@ -1761,7 +1789,8 @@
 
               const bossDmgRatio = 1.0 - (b.hp / Math.max(1, b.maxHp));
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, false);
-              CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, (1.25 + finalDmg / 32) * (isSuperDashHit ? 1.70 : 1.0), bossDmgRatio, { x: -ux, z: -uz });
+              CrumpleEngine.deformVehicle(b.mesh, hitWorldX, hitWorldZ, Math.min(1.9, 0.6 + finalDmg / 70) * (isSuperDashHit ? 1.25 : 1.0), bossDmgRatio, { x: -ux, z: -uz });
+              MonsterWounds.mark(b, CrumpleEngine.at || { x: hitWorldX, y: 1.4, z: hitWorldZ }, finalDmg / Math.max(1, b.maxHp));
               RideDamage.take(hitWorldX, hitWorldZ, ux, uz, isSuperDashHit ? 0.8 : Math.min(2, 0.9 + relImpactMps / 34), true);
               // The sound, the sparks and the scrap of a ram come from the same numbers as its damage: the two masses
               // and the closing speed. A clean ram is never a tap, whatever the speeds were (both usually go the same way).
@@ -1969,7 +1998,7 @@
           }
 
           const touch = !ac.soft && app.py < (ac.hitH || (ac.isBus ? 2.8 : 1.95)) && ac.mesh.position.y < 1.2 ? this.vehicleTouch(ac, app.px, app.pz, pRad) : null;
-          if (touch && ac.hitCooldown > 0) { this.holdOut(touch.nx, touch.nz, touch.pen, dt); continue; }
+          if (touch && ac.hitCooldown > 0) { this.holdOut(touch.nx, touch.nz, touch.pen, dt, ac); continue; }
           if (touch) {
             ac.hitCooldown = 0.55;
             ac.nearMissCooldown = 2.0;
@@ -1979,7 +2008,7 @@
             CrumpleEngine.deformVehicle(ac.mesh, cx, cz, 1.05, 0.75);
             FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 9, { x: -nx * 0.5, z: -nz * 0.5 });
 
-            if (app.hyperWarpTimer > 0 || app.superDashTimer > 0 || MountSkills.bulldozing() || (isDashingAny && mount.massFactor >= 1.3)) {
+            if (app.hyperWarpTimer > 0 || app.superDashTimer > 0 || MountSkills.bulldozing() || (isDashingAny && (!ac.isBus || mount.massFactor >= 1.3))) {
               const blastMult = app.hyperWarpTimer > 0 ? 1.55 : 1.0;
               ac.knockVx = (nx * 36 + (Math.random() - 0.5) * 12) * blastMult;
               ac.knockVy = 16.5 * blastMult;
@@ -2003,18 +2032,24 @@
               const pen = touch.pen + 0.22;
               app.px -= nx * pen * 0.70;
               app.pz -= nz * pen * 0.70;
-              this.impVx = -nx * playerDv;
-              this.impVz = -nz * playerDv;
-              this.yawSpinVel = ((nx * Math.cos(app.heading) - nz * Math.sin(app.heading)) >= 0 ? -1 : 1) * Math.min(4.2, playerDv * 0.22);
-              app.speed *= 0.74;
-              this.vx = Math.sin(app.heading) * app.speed;
-              this.vz = Math.cos(app.heading) * app.speed;
-
-              ac.knockVx = nx * trafficDv * 1.45;
-              ac.knockVy = ac.isBus ? 4.2 : 7.8;
-              ac.knockVz = nz * trafficDv * 1.45;
-              ac.spinVel = (ac.isBus ? 4.5 : 10.0) * (Math.random() > 0.5 ? 1 : -1);
-              ac.stunTimer = 1.85;
+              let square = 1;
+              if (ac.isBus) {
+                // A bus is shoved along and lurches; you are turned aside, round its corner.
+                square = this.glanceOff(ac, -nx, -nz);
+                const shove = trafficDv * 1.45 + 5 * square;
+                ac.knockVx = nx * shove; ac.knockVy = 1.6; ac.knockVz = nz * shove;
+                ac.spinVel = 0.7 * square * (Math.random() > 0.5 ? 1 : -1); ac.stunTimer = 1.1;
+              } else {
+                // A car is thrown out of the way and you plough on.
+                const back = Math.min(11, playerDv * 0.6);
+                this.impVx = -nx * back; this.impVz = -nz * back;
+                this.yawSpinVel = ((nx * Math.cos(app.heading) - nz * Math.sin(app.heading)) >= 0 ? -1 : 1) * Math.min(2.4, playerDv * 0.13);
+                app.speed *= 0.8;
+                this.vx = Math.sin(app.heading) * app.speed;
+                this.vz = Math.cos(app.heading) * app.speed;
+                ac.knockVx = nx * trafficDv * 1.45; ac.knockVy = 7.8; ac.knockVz = nz * trafficDv * 1.45;
+                ac.spinVel = 10.0 * (Math.random() > 0.5 ? 1 : -1); ac.stunTimer = 1.85;
+              }
 
               // Glancing / same-direction contact only bumps; head-on and hard rear-end hits cost hearts.
               const cYaw = ac.mesh.rotation.y;
@@ -2026,7 +2061,7 @@
               const carP = Impact.hit({ x: cx, y: 1.0, z: cz, nx: -nx, nz: -nz, vn: Math.max(5, closing), m1: mount.massFactor || 1, m2: ac.isBus ? 4.6 : 1.05, a: Impact.ride().mat, b: 'metal' });
               this.addImpactFeedback(cx, 1.0, cz, Math.max(hardHit ? 0.7 : 0.35, carP.mag * 0.85), hardHit ? '#ff6b6b' : '#fde68a', 'vehicle', -nx, 0.55);
               if (hardHit) {
-                this.losePlayerHearts(ac.isBus ? 1.0 : 0.5, cx, cz, 0.65);
+                this.losePlayerHearts(ac.isBus && square > 0.6 ? 1.0 : 0.5, cx, cz, 0.65);
                 if (this.halted()) return;
               }
               else { RideDamage.take(cx, cz, -nx, -nz, 0.4); FXPool.addFloatingText(app.lang === 'en' ? '💢 BUMP!' : '💢 쿵!', '#fde68a'); }
@@ -2056,7 +2091,7 @@
               SoundStudio.playTramBell();
             }
             const touch = app.py < 3.1 ? this.vehicleTouch(tr, app.px, app.pz, pRad) : null;
-            if (touch && tr.hitCooldown > 0) { if (!(app.hyperWarpTimer > 0)) this.holdOut(touch.nx, touch.nz, touch.pen, dt); continue; }
+            if (touch && tr.hitCooldown > 0) { if (!(app.hyperWarpTimer > 0)) this.holdOut(touch.nx, touch.nz, touch.pen, dt, tr); continue; }
             if (touch) {
               tr.hitCooldown = 0.75;
               const nx = -touch.nx, nz = -touch.nz;
@@ -2066,15 +2101,12 @@
               } else {
                 app.px -= nx * (touch.pen + 0.35);
                 app.pz -= nz * (touch.pen + 0.35);
-                this.impVx = -nx * 16.5;
-                this.impVz = -nz * 16.5;
-                app.speed *= 0.45;
-                this.vx = Math.sin(app.heading) * app.speed;
-                this.vz = Math.cos(app.heading) * app.speed;
-                Impact.hit({ x: px + nx * pRad, y: 1.3, z: pz + nz * pRad, nx: -nx, nz: -nz, vn: Math.max(8, Math.abs(app.speed) * 0.7), m1: mount.massFactor || 1, m2: 8, a: Impact.ride().mat, b: 'metal' });
+                const came = Math.abs(app.speed), square = this.glanceOff(tr, -nx, -nz);
+                tr.rock = 1; tr.rockSide = Math.sin(tr.mesh.rotation.y) * nz - Math.cos(tr.mesh.rotation.y) * nx >= 0 ? 1 : -1;   // it sways on its rails
+                Impact.hit({ x: px + nx * pRad, y: 1.3, z: pz + nz * pRad, nx: -nx, nz: -nz, vn: Math.max(6, came * square), m1: mount.massFactor || 1, m2: 8, a: Impact.ride().mat, b: 'metal' });
                 SoundStudio.playTramBell();
-                this.addImpactFeedback(px + nx * pRad, 1.3, pz + nz * pRad, 1.2, '#facc15', 'vehicle', -nx, 0.85);
-                this.losePlayerHearts(0.5, px + nx * pRad, pz + nz * pRad, 1.0);
+                this.addImpactFeedback(px + nx * pRad, 1.3, pz + nz * pRad, 0.45 + 0.8 * square, '#facc15', 'vehicle', -nx, 0.85);
+                if (square > 0.35) this.losePlayerHearts(0.5, px + nx * pRad, pz + nz * pRad, 1.0);   // along its flank it is only a scrape
                 if (this.halted()) return;
               }
             }
@@ -2408,8 +2440,8 @@
         const db = this._pool(this._shardGeo(), scrap(0), 60, 0xfacc15), dl = this._pool(this._lumpGeo(), scrap(1), 30, 0x64748b);
         for (let i = 0; i < 90; i++) this.debris.push({ mesh: i % 3 === 2 ? dl[(i / 3) | 0] : db[i - ((i / 3) | 0)], lump: i % 3 === 2, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0, maxLife: 1.2, rest: false });
 
-        const sk = this._pool(new THREE.SphereGeometry(0.52, 12, 9), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 48, 0x64748b, 0, 1);
-        for (let i = 0; i < 48; i++) this.smokePuffs.push({ mesh: sk[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
+        const sk = this._pool(new THREE.PlaneGeometry(1.75, 1.75), new THREE.MeshBasicMaterial({ map: this._smokeTex(), transparent: true, depthWrite: false }), 90, 0x64748b, 0, 'billow');
+        for (let i = 0; i < 90; i++) this.smokePuffs.push({ mesh: sk[i], vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.9 });
 
         const st = this._pool(new THREE.BoxGeometry(0.055, 0.055, 5.8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 36, 0xf0f9ff);
         for (let i = 0; i < 36; i++) {
@@ -2446,6 +2478,19 @@
       },
 
       // A ragged piece of sheet metal, bent along a line.
+      // A billow of smoke: lumps of different sizes and densities, soft all round, lit a little from above.
+      _smokeTex() {
+        const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+        const g = c.getContext('2d');
+        let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < 46; i++) {
+          const a = rnd() * 6.283, d = Math.sqrt(rnd()) * S * 0.27, r = S * (0.07 + rnd() * 0.13), x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, l = Math.round(178 + 77 * (1 - y / S) + rnd() * 20);
+          const q = g.createRadialGradient(x, y - r * 0.2, 0, x, y, r), k = Math.min(255, l);
+          q.addColorStop(0, `rgba(${k},${k},${k},0.34)`); q.addColorStop(0.55, `rgba(${k},${k},${k},0.16)`); q.addColorStop(1, `rgba(${k},${k},${k},0)`);
+          g.fillStyle = q; g.fillRect(0, 0, S, S);
+        }
+        return new THREE.CanvasTexture(c);
+      },
       _shardGeo() {
         const rim = [[-0.27, -0.12], [-0.05, -0.2], [0.24, -0.1], [0.17, 0.03], [0.29, 0.15], [-0.02, 0.19], [-0.12, 0.08], [-0.25, 0.14]], pos = [];
         const y = (x, z) => Math.abs(x + z * 0.4) * 0.34;
@@ -2468,16 +2513,20 @@
       // colour per instance and the opacity in an instanced attribute.
       // soft (0 to 1) fades a round particle toward its outline, so smoke is a puff and not a disc.
       _pool(geo, mat, n, hex, order, soft = 0) {
-        const alpha = !!mat.transparent;
+        const alpha = !!mat.transparent, billow = soft === 'billow';   // billow: a flat picture that always faces the camera, turned by its own angle
         mat.color.setHex(0xffffff);
         if (alpha) {
           geo.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(new Float32Array(n), 1));
           mat.onBeforeCompile = (sh) => {
             sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAlpha; varying float vAlpha;')
               .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlpha = aAlpha;')
-              .replace('#include <project_vertex>', '#include <project_vertex>' + (soft ? `
+              .replace('#include <project_vertex>', billow ? `
+                vec4 mvPosition = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+                vec2 bx = instanceMatrix[0].xy; mvPosition.xy += vec2(bx.x * position.x - bx.y * position.y, bx.y * position.x + bx.x * position.y);
+                vAlpha *= smoothstep(3.0, 10.0, -mvPosition.z);   // thin right in front of the camera: it never blinds the driver
+                gl_Position = projectionMatrix * mvPosition;` : '#include <project_vertex>' + (soft ? `
                 float face = abs(dot(normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal), normalize(-mvPosition.xyz)));
-                vAlpha *= mix(1.0, smoothstep(0.0, 0.95, face), ${soft.toFixed(2)});` : ''));
+                vAlpha *= mix(1.0, smoothstep(0.0, 0.95, face), ${(+soft).toFixed(2)});` : ''));
             sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAlpha;')
               .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vAlpha;');
           };
@@ -2542,7 +2591,8 @@
         for (const d of this.debris) { if (n >= count) return; if (d.rest) throwOne(d); }
       },
 
-      spawnDamageSmoke(x, y, z, hexColor, light) {
+      // o (optional): { size, alpha, life, vx, vy, vz, spread } for smoke with a body of its own (MonsterWounds).
+      spawnDamageSmoke(x, y, z, hexColor, light, o) {
         for (let i = 0; i < this.smokePuffs.length; i++) {
           const sm = this.smokePuffs[i];
           if (sm.life > 0) continue;
@@ -2557,6 +2607,15 @@
           sm.vy = 2.6 + Math.random() * 2.4;
           sm.vz = (Math.random() - 0.5) * 2.2;
           sm.maxLife = 0.75 + Math.random() * 0.25;
+          sm.size = 0; sm.alpha = 0;
+          if (o) {
+            const w = o.spread === undefined ? 0.5 : o.spread;
+            sm.size = o.size || 1; sm.alpha = o.alpha || 0.5; sm.maxLife = (o.life || 0.9) * (0.8 + Math.random() * 0.4);
+            sm.mesh.position.set(x + (Math.random() - 0.5) * w, y, z + (Math.random() - 0.5) * w);
+            sm.vx = (o.vx || 0) + (Math.random() - 0.5) * 1.2; sm.vy = (o.vy || 2.2) * (0.8 + Math.random() * 0.4); sm.vz = (o.vz || 0) + (Math.random() - 0.5) * 1.2;
+            sm.mesh.scale.setScalar(0.3 * sm.size); sm.mesh.material.opacity = 0;
+          }
+          sm.mesh.rotation.set(0, 0, Math.random() * 6.283); sm.turn = (Math.random() - 0.5) * 1.6;
           sm.life = sm.maxLife;
           break;
         }
@@ -2750,6 +2809,13 @@
           sm.mesh.position.x += sm.vx * dt;
           sm.mesh.position.y += sm.vy * dt;
           sm.mesh.position.z += sm.vz * dt;
+          sm.mesh.rotation.z += (sm.turn || 0) * dt;
+          if (sm.size) {   // wells up, slows, thins out
+            const drag = Math.exp(-1.6 * dt); sm.vx *= drag; sm.vz *= drag; sm.vy *= Math.exp(-0.7 * dt);
+            sm.mesh.scale.setScalar(sm.size * (0.3 + 1.9 * Math.sqrt(p)));
+            sm.mesh.material.opacity = sm.alpha * Math.min(1, p * 9) * (1 - p) * (1 - p * 0.4);
+            continue;
+          }
           sm.mesh.scale.setScalar(sm.light ? (0.22 + p * 0.8) : (0.55 + p * 2.15));
           sm.mesh.material.opacity = (1.0 - p) * (sm.light ? 0.22 : 0.62);
         }
