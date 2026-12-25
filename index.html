@@ -19862,7 +19862,7 @@
       lastBigSec: -1,
       // 0..1: how hot the hunt is, all through the chase and not only in its last seconds: you are behind the
       // monster, at speed, and closing. In its wake you also run a little faster (draft), so a chase tightens.
-      hunt: 0, HUNT: { far: 48, near: 14, draft: 0.05 },
+      hunt: 0, HUNT: { far: 48, near: 14, draft: 0.03 },
       _hunting() {
         const b = world.boss;
         if (!this.chaseActive() || !b || b.defeated || b.practice || !b.mesh) return 0;

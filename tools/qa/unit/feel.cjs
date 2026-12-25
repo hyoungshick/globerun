@@ -353,5 +353,5 @@ test('the hunt heats up behind the monster at speed, tightens the chase, and end
     const o = { near: at(0, 16), mid: at(0, 32), far: at(0, 60), behind: at(0, -16) }; app.speed = 5; o.slow = at(0, 16); app.speed = 40;
     at(0, 16); for (let i = 0; i < 120; i++) TensionFX.update(1 / 60); o.lvl = TensionFX.hunt; o.draft = TensionFX.draftMult(); TensionFX.reset(); o.after = TensionFX.draftMult(); return JSON.stringify(o); })()`));
   assert.ok(r.near > 0.9 && r.mid > 0.3 && r.mid < r.near && r.far === 0 && r.behind === 0 && r.slow === 0, JSON.stringify(r));
-  assert.ok(r.lvl > 0.85 && r.draft > 1.03 && r.draft <= 1.05, 'the wake is a few per cent, no more'); assert.equal(r.after, 1);
+  assert.ok(r.lvl > 0.85 && r.draft > 1.02 && r.draft <= 1.03, 'the wake is a few per cent, no more'); assert.equal(r.after, 1);
 });
