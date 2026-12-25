@@ -1,6 +1,7 @@
 """Phone landscape QA (844x390, touch): title, lobby, training panel, free ride, countdown, result debrief."""
 import os
 from playwright.sync_api import sync_playwright
+from reach_monster import reach
 BASE = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
 out = '/tmp/mob'; os.makedirs(out, exist_ok=True)
 def wait_for(pg, cond, ms=60000):
@@ -45,7 +46,7 @@ with sync_playwright() as p:
     wait_for(pg, "app.mode==='bossIntro'"); pg.evaluate('finishBossIntroAndStartChase()')
     wait_for(pg, "app.phase==='countdown'", 10000); pg.wait_for_timeout(400)
     pg.screenshot(path=f'{out}/6_count.png')
-    wait_for(pg, "app.phase==='chase'", 30000)
+    reach(pg)
     pg.evaluate('app.timeLeft = 4.5'); pg.wait_for_timeout(1200)
     pg.screenshot(path=f'{out}/7_tension.png')
     pg.evaluate("world.boss.hp = world.boss.maxHp*0.08; app.timeLeft = 0.05"); wait_for(pg, "app.mode==='stageClear'", 20000); pg.wait_for_timeout(1200)

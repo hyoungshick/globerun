@@ -20464,6 +20464,10 @@
             b.targetLaneOffset = b.laneOffset; b.latV = 0;
           }
           b._physYaw = b.yaw; b._yawV = 0; b.curSpd = 0;
+          // Facing the wrong way for that, it spins round on the spot as it does in a chase (its handbrake
+          // turn), instead of creeping off backwards while its body comes round.
+          const away = Math.atan2(e ? e.dx * b.dir : 0, e ? e.dz * b.dir : 1);
+          if (e && Math.cos(away - b.yaw) < 0) { b.aiState = 'UTURN'; b.uturnTimer = 0.62; b.uturnStartYaw = b.yaw; b.uturnCooldown = Math.max(b.uturnCooldown || 0, 3); }
           BossNav.goalT = 0;   // plan the escape from here
           if (hunted) {
             SoundStudio.playBossNitroSurge();

@@ -9,6 +9,7 @@ Usage: python3 tools/qa/wall_unstick.py [city_id]   (server on 8080, or GLOBERUN
 """
 import sys, os, json
 from playwright.sync_api import sync_playwright
+from reach_monster import reach
 url = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
 city = sys.argv[1] if len(sys.argv) > 1 else 'seoul-gwanghwamun'
 INIT = r"""
@@ -55,7 +56,7 @@ with sync_playwright() as p:
         wait_for(pg, "app.mode==='mountPick'", 240000); pg.wait_for_timeout(600)
         pg.click('#mpGo'); wait_for(pg, "app.phase==='cruise'", 30000); pg.wait_for_timeout(500)
         pg.click('#cruiseSkipBtn'); wait_for(pg, "app.mode==='bossIntro'", 30000)
-        pg.evaluate('finishBossIntroAndStartChase()'); wait_for(pg, "app.phase==='chase'", 30000)
+        pg.evaluate('finishBossIntroAndStartChase()'); reach(pg)
         pg.wait_for_timeout(1200)
         pg.evaluate("() => { app.timeLeft = 999; app.autoGas = true; renderer.setPixelRatio(0.35); }")
         start = pg.evaluate(PLACE)

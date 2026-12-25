@@ -5,6 +5,7 @@ Usage: python3 tools/qa/hit_perf.py [city_id] [out.json]   (server on 8080, or G
 """
 import sys, os, json
 from playwright.sync_api import sync_playwright
+from reach_monster import reach
 url=os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html'); city=sys.argv[1] if len(sys.argv) > 1 else 'paris-eiffel'; out=sys.argv[2] if len(sys.argv) > 2 else '/tmp/hit_perf.json'
 INIT = r"""
 localStorage.setItem('globerun_story_v1', JSON.stringify({opening:1,rings:1,grandprix:1,escape:1,escape_after:1,final:1,ending:1}));
@@ -36,7 +37,7 @@ with sync_playwright() as p:
     wait_for(pg, "app.mode==='mountPick'", 240000); pg.wait_for_timeout(800)
     pg.click('#mpGo'); wait_for(pg, "app.phase==='cruise'", 30000); pg.wait_for_timeout(700)
     pg.click('#cruiseSkipBtn'); wait_for(pg, "app.mode==='bossIntro'", 30000)
-    pg.evaluate('finishBossIntroAndStartChase()'); wait_for(pg, "app.phase==='chase'", 30000)
+    pg.evaluate('finishBossIntroAndStartChase()'); reach(pg)
     pg.wait_for_timeout(2000)
     # no drawing: JS cost only, many frames
     pg.evaluate("""()=>{ app.timeLeft=999; if (window.__MODE==='norender') { renderer.render=()=>{}; if (RenderFX.composer) RenderFX.composer.render=()=>{}; } else { renderer.setPixelRatio(0.35); renderer.info.autoReset=false; } }""")

@@ -7,6 +7,7 @@ errors and console errors. Prints a JSON report at the end.
 """
 import json, os, sys
 from playwright.sync_api import sync_playwright
+from reach_monster import reach
 
 BASE = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
 kind = sys.argv[1] if len(sys.argv) > 1 else 'phone'
@@ -85,7 +86,7 @@ def to_chase(pg):
     tap(pg, '#cruiseSkipBtn')
     wait_for(pg, "app.mode==='bossIntro'", 30000)
     pg.evaluate('finishBossIntroAndStartChase()')
-    return wait_for(pg, "app.phase==='chase'", 30000)
+    return reach(pg)   # after GO the ride drives up to the monster; the chase starts there
 
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'])
@@ -118,7 +119,9 @@ with sync_playwright() as p:
     pg.evaluate('finishBossIntroAndStartChase()')
     report['checks']['countdown'] = wait_for(pg, "app.phase==='countdown'", 10000)
     pg.wait_for_timeout(500); shot(pg, '07_countdown')
-    report['checks']['chase'] = wait_for(pg, "app.phase==='chase'", 30000)
+    report['checks']['hunt_after_go'] = wait_for(pg, "app.phase==='hunt' || app.phase==='chase'", 30000)
+    report['checks']['clock_waits_for_the_chase'] = pg.evaluate("app.phase!=='hunt' || (app.elapsedSec===0 && StageFlow.holdsClock())")
+    report['checks']['chase'] = reach(pg)
     pg.wait_for_timeout(2500); shot(pg, '08_chase')
     report['checks']['boss_visible'] = pg.evaluate("!!(world.boss && world.boss.mesh && world.boss.mesh.visible)")
 
@@ -131,7 +134,8 @@ with sync_playwright() as p:
     tap(pg, '#optResumeBtn'); pg.wait_for_timeout(800)
     report['checks']['resumed'] = pg.evaluate("!app.paused && document.getElementById('optionsModal').classList.contains('hidden')")
 
-    # Ram combo then win by ramming
+    # Ram combo then win by ramming (once the monster has turned and is rolling: it starts the chase from a standstill)
+    wait_for(pg, "world.boss && !(world.boss.uturnTimer > 0) && world.boss.curSpd > 6", 60000)
     pg.evaluate("""()=>{ const bb=world.boss; bb.hp=Math.min(bb.hp, 14); PhysicsArena.bossHitCooldown=0; app.px=bb.x-Math.sin(bb.yaw)*5.5; app.pz=bb.z-Math.cos(bb.yaw)*5.5; app.heading=bb.yaw; app.speed=55; app.keys.up=true; }""")
     report['checks']['win_by_ram'] = wait_for(pg, "app.mode!=='driving'", 15000)
     pg.wait_for_timeout(900); shot(pg, '10_takedown')
@@ -159,7 +163,7 @@ with sync_playwright() as p:
     report['checks']['retry_boss_visible'] = pg.evaluate("!!(world.boss && world.boss.mesh && world.boss.mesh.visible)")
     shot(pg, '16_retry_rampage')
     pg.evaluate('finishBossIntroAndStartChase()')
-    report['checks']['retry_chase'] = wait_for(pg, "app.phase==='chase'", 30000)
+    report['checks']['retry_chase'] = reach(pg)
 
     # Hearts to zero
     pg.wait_for_timeout(800)

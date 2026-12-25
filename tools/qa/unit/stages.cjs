@@ -315,6 +315,8 @@ test('the monster runs when the player comes close: the chase and its clock star
   assert.ok(Math.abs(d.run('attackBoss.laneOffset')-1.2)<1e-9 && d.run('attackBoss.latV')===0,'and its first step is taken from that very spot');
   assert.ok(d.run('(()=>{const b=attackBoss,e=world.edges[b.edgeIdx];return (e.dx*(b.x-app.px)+e.dz*(b.z-app.pz))*b.dir})()')>0,'it runs away from the player, not through the ride');
   assert.equal(d.run('attackBoss._physYaw===attackBoss.yaw && attackBoss._yawV===0 && attackBoss.curSpd===0'),true,'it turns and gets going with its own weight');
+  // the ride came from ahead of it, so it has to turn right round: a spin on the spot, not a crawl backwards
+  assert.deepEqual([d.run('attackBoss.aiState'),d.run('attackBoss.uturnTimer'),d.run('attackBoss.uturnStartYaw===attackBoss.yaw')],['UTURN',0.62,true]);
 });
 
 test('it lands before it runs, and it does not wait for ever', () => {
@@ -339,6 +341,11 @@ test('GO beside the monster starts the chase at once, and it runs away from the 
   assert.equal(d.app.phase,'chase');
   assert.deepEqual(at(d),before);
   assert.equal(d.run('attackBoss.dir'),-1);
+  assert.equal(d.run('attackBoss.uturnTimer'),0.62);
+  // facing away already: no spin
+  const f=hunt(0,0,0,`(()=>{const b=attackBoss,e=world.edges[b.edgeIdx];app.px=b.x-e.dx/e.len*40;app.pz=b.z-e.dz/e.len*40;})();`);
+  f.run('StageFlow.beginCountdown(); StageFlow.startChase()');
+  assert.deepEqual([f.app.phase,f.run('attackBoss.dir'),f.run('attackBoss.uturnTimer||0')],['chase',1,0]);
 });
 
 test('the final duel, bonus stages, the training ground and the city drive keep their own monster and start at once', () => {

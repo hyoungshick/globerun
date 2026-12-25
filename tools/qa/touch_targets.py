@@ -12,6 +12,7 @@ Usage: python3 tools/qa/touch_targets.py [OUTDIR]   (server on 8080, or GLOBERUN
 """
 import os, sys, json
 from playwright.sync_api import sync_playwright
+from reach_monster import reach
 
 URL = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/touch_targets'
@@ -86,7 +87,7 @@ with sync_playwright() as p:
     wf(pg, "app.phase==='cruise'", 60000); pg.wait_for_timeout(1500); look(pg, 'cruise')
     pg.evaluate("document.getElementById('cruiseSkipBtn').click()")
     if wf(pg, "app.mode==='bossIntro'", 60000): pg.wait_for_timeout(1500); look(pg, 'intro')
-    pg.evaluate("finishBossIntroAndStartChase()"); wf(pg, "app.phase==='chase'", 60000); pg.wait_for_timeout(1500); look(pg, 'chase')
+    pg.evaluate("finishBossIntroAndStartChase()"); reach(pg); pg.wait_for_timeout(1500); look(pg, 'chase')
     pg.evaluate("openOptionsModal()"); pg.wait_for_timeout(500); look(pg, 'pause')
     pg.evaluate("document.getElementById('optResumeBtn').click()"); pg.wait_for_timeout(500)
     pg.evaluate("app.timeLeft = 0.05"); wf(pg, "app.mode==='stageClear'", 40000); pg.wait_for_timeout(1500); look(pg, 'poster')

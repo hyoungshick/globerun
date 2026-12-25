@@ -10,6 +10,7 @@ Usage: python3 tools/qa/leak_cycles.py [OUTDIR]   (server on 8080, or GLOBERUN_U
 """
 import os, sys, json
 from playwright.sync_api import sync_playwright
+from reach_monster import reach
 
 URL = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/leak_cycles'
@@ -49,7 +50,7 @@ def city(pg):
         pg.evaluate("const b = document.getElementById('cruiseSkipBtn'); if (b) b.click()")
         wf(pg, "app.mode === 'bossIntro' || app.phase === 'chase'", 60000)
         pg.evaluate("app.mode === 'bossIntro' && finishBossIntroAndStartChase()")
-        wf(pg, "app.phase === 'chase'", 60000); pg.wait_for_timeout(2000)
+        reach(pg); pg.wait_for_timeout(2000)
         # end it by losing every heart (the first-run last stand gives one back once, after a countdown)
         # and a second chance on an early city may restart the chase with its intro
         for _ in range(30):

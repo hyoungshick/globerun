@@ -2,6 +2,7 @@
 Usage: python3 flow.py OUTDIR [city_id] [win|time|wreck]"""
 import os, sys, json
 from playwright.sync_api import sync_playwright
+from reach_monster import reach
 BASE = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/flow'
 city = sys.argv[2] if len(sys.argv) > 2 else ''
@@ -45,7 +46,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300); pg.screenshot(path=f'{out}/04_count.png')
     log.append(('countdown', ok, pg.evaluate("app.timeLeft")))
     pg.keyboard.down('ArrowUp')
-    ok = wait_for(pg, "app.phase === 'chase'", 20000)
+    ok = reach(pg)   # after GO the ride drives up to the monster; the chase starts there
     log.append(('chase', ok, pg.evaluate("({t: app.timeLeft, max: app.stageMaxSec})")))
     pg.wait_for_timeout(2500)
     pg.screenshot(path=f'{out}/05_chase.png')
