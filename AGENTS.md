@@ -262,6 +262,8 @@ Enforced by:
 - Engine, thrust and skid loops (`SfxBank.loop`) and the driving synth are set every frame by the code that
   wants them. `SoundStudio.beginFrame()`, first in every frame, silences whatever no one set in the last
   frame. Do not add a mode that switches the engine off; just do not drive it.
+- Only `SoundStudio.setAway` suspends or resumes the sound of a live page (hidden tab, app in the background).
+- A sample is named in full (`'coin_0'`, not `'coin'`): an unknown name plays nothing and says nothing.
 
 ## 10. One tab owns the save; a run belongs to its tour
 

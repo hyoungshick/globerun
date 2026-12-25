@@ -48,7 +48,7 @@ test('focus loss clears held keys even without a keyup event', () => {
   const d = device({});
   const handler = section(boot, "window.addEventListener('blur'", 'function bindTouch');
   d.run(section(boot, 'const RunClock =', 'function onBossBustedVictory()'));
-  d.run("const handlers = {}, SoundStudio = {unlock() {}}; window.addEventListener = document.addEventListener = (name, fn) => handlers[name] = fn;");
+  d.run("const handlers = {}, SoundStudio = {unlock() {}, setAway() {}}; window.addEventListener = document.addEventListener = (name, fn) => handlers[name] = fn;");
   d.run(handler);
   d.run("handlers.keydown({code:'KeyW'}); handlers.blur()");
   assert.equal(d.app.keys.up, false);

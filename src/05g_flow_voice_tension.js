@@ -433,7 +433,7 @@
           if (!el) { el = document.createElement('div'); el.id = 'driveSpot'; document.body.appendChild(el); }
           el.textContent = '📍 ' + ((app.lang === 'en' ? s.name : (s.nameKo || s.name)) || '');
           restartAnim(el, 'on');
-          if (typeof SfxBank !== 'undefined') SfxBank.play('coin', { gain: 0.16, rate: 0.8 });
+          if (typeof SfxBank !== 'undefined') SfxBank.play('coin_0', { gain: 0.16, rate: 0.8 });
           break;
         }
       },

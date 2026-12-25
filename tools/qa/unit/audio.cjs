@@ -930,3 +930,46 @@ test('one collision is one sound, far away it is quieter, duller and late, and i
   for (const [f, k] of [['imp_thud', 4], ['imp_slam', 3], ['imp_metal', 6], ['imp_body', 4], ['imp_crumple', 5], ['imp_debris', 3], ['imp_wood', 3], ['imp_soft', 3], ['crash_ko', 2]])
     for (let i = 0; i < k; i++) { const n = f + '_' + i; assert.ok(r.names.includes(n) && r.trims.includes(n) && fs.existsSync(path.join(root, 'assets/sfx/' + n + '.mp3')), n); }
 });
+
+test('every sample a sound effect names exists', () => {
+  const dir = path.resolve(QA, '../../src');
+  const all = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !f.startsWith('01b')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  const files = new Set(fs.readdirSync(path.resolve(QA, '../../assets/sfx')).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4)));
+  const rendered = new Set([...all.matchAll(/^ +(life_[a-z0-9_]+): \[/gm)].map((m) => m[1]));   // LifeSound makes these itself
+  const calls = [...all.matchAll(/SfxBank\.(?:play|loop|has)\(([^,)]*)/g)].map((m) => m[1]);
+  // a quoted name on its own, or both sides of a ?: ; not the start of a built name ('glass_heavy_' + i)
+  const names = calls.filter((c) => !c.includes('.pick(')).flatMap((c) => [...c.matchAll(/'([a-z0-9_]+)'(?!\s*\+)/g)].map((m) => m[1])).filter((n) => n !== 'fly');
+  assert.ok(names.length > 40 && rendered.size > 10, names.length + ' ' + rendered.size);
+  assert.deepEqual([...new Set(names.filter((n) => !files.has(n) && !rendered.has(n)))], [], 'a name with no sample plays nothing');
+});
+
+test('the first touch starts the picked city on its own track, not the embedded stand-in', () => {
+  const d = setup();
+  d.run(`var played = [], deck = () => ({ isDeck: true, paused: true, trim: 1, src: '', volume: 1, play() { this.paused = false; played.push(this.src); return Promise.resolve(); }, pause() { this.paused = true; }, canPlayType: () => 'probably' });
+    Object.keys(GEMINI_AUDIO_ASSETS).forEach((k) => delete GEMINI_AUDIO_ASSETS[k]);
+    Object.assign(GEMINI_AUDIO_ASSETS, { lyria_bgm_asia_neon: 'data:embedded', lyria_combat_bgm: 'data:embedded2' });
+    Object.assign(SoundStudio, { ${section('      _initGeminiLyriaBgmAndVoices() {', '      // A short commentary clip played')} ${section('      _applyEndingTrack() {', '      switchBgmMode(mode) {')}
+      ${section('      _ensureBgmPlaying() {', '      _showCommentarySubtitle(')} ${section('      _musicFile(name) {', '      nextRadioTrack() {')} _makeMusicDeck: deck });
+    Object.assign(SoundStudio, { audioEl: null, endingAudioEl: null, _podiumEl: null, voicePlayers: {}, activeBgmAssetKey: 'lyria_bgm_asia_neon', bgmMode: 'combat', bgmOn: true, muted: false, silenceBgm: false, ready: false, _opusOk: null });
+    app.cityDrive = false;
+    SoundStudio._cityMusic = { 'paris-eiffel': { file: 'paris-eiffel.mp3' } };
+    SoundStudio.setCityBgmProfile({ id: 'paris-eiffel' });      // on the globe, before any touch: no player yet
+    SoundStudio._initGeminiLyriaBgmAndVoices();                 // the first touch
+    SoundStudio._ensureBgmPlaying();`);
+  assert.deepEqual(Array.from(d.run('played')), ['./assets/music/paris-eiffel.ogg']);
+});
+
+test('leaving the page stops all sound, and nothing but coming back starts it again', () => {
+  const d = setup();
+  d.run(`Object.assign(SoundStudio, { ${section('      _away: false,', '      _makeStudioImpulseReverb() {')} });
+    var log = []; SoundStudio.ctx = { state: 'running', suspend() { this.state = 'suspended'; log.push('off'); return Promise.resolve(); }, resume() { this.state = 'running'; log.push('on'); return Promise.resolve(); } };
+    SoundStudio.setAway(true); SoundStudio._resume();`);
+  assert.deepEqual(Array.from(d.run('log')), ['off'], 'a late voice or timer does not wake the sound');
+  d.run('SoundStudio.setAway(false)');
+  assert.deepEqual(Array.from(d.run('log')), ['off', 'on']);
+  d.run(`SoundStudio.ctx.state = 'interrupted'; SoundStudio._resume()`);
+  assert.equal(d.run('SoundStudio.ctx.state'), 'running', 'an iOS interruption is recovered');
+  const boot = fs.readFileSync(path.resolve(QA, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  assert.match(boot, /visibilitychange'[\s\S]{0,200}SoundStudio\.setAway\(document\.hidden\)/);
+  assert.match(boot, /appStateChange'[\s\S]{0,500}SoundStudio\.setAway\(!st\.isActive\)/);
+});
