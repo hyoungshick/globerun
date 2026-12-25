@@ -12990,9 +12990,6 @@
         ud.bossArrow.rotation.y += dt * 4.4;
         ud.bossArrow.position.y = 10.6 + Math.sin(nowSec * 6.5) * 0.95;
       }
-      if (ud.bossGroundRing && !b.defeated) {
-        ud.bossGroundRing.scale.setScalar(1.0 + Math.sin(nowSec * 8.5) * 0.16);
-      }
       // (not under the final boss: the duel shows its own attacks)
       if (app.mode === 'driving' && !b.defeated && !(typeof FinalDuel !== 'undefined' && FinalDuel.b === b)) {
         b.trailClock = (b.trailClock || 0) - dt;
