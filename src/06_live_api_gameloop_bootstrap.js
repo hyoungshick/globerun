@@ -4663,6 +4663,8 @@
       const effectiveVisualY = app.py + (PhysicsArena.grounded ? (app.waterSubmergeOffset + PhysicsArena.suspDisp) : 0) + bobY + 0.04;
       playerRoot.position.set(app.px, effectiveVisualY, app.pz);
       playerRoot.rotation.set(pitch, app.heading + PhysicsArena.driftSlip + extraYaw, roll);
+      // stepped on by the Titan: flat for a moment, wider as it is lower, and back up with a spring
+      { const flat = (typeof FinalDuel !== 'undefined' && FinalDuel.flatT > 0) ? FinalDuel.flat(dt) : 1; playerRoot.scale.set(1 + (1 - flat) * 0.3, flat, 1 + (1 - flat) * 0.3); }
       if (activeMountObj && activeMountObj.userData.rider) {
         updateRiderLimbs(activeMountObj.userData.rider, isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
       }

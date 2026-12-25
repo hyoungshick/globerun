@@ -89,7 +89,9 @@ test('the Titan leaps onto where the racer is going and hurts only under its cir
   assert.equal(h.FD.state, 'recover');
   assert.equal(h.FD.openBonus, true, 'a missed or landed leap leaves it open');
   assert.ok(h.FD.landT > 0, 'it lands on bent knees');
-  assert.equal(h.FD.rolled, 1, 'and its landing sends one ring over the ice');
+  assert.deepEqual([h.FD.cracks.length, h.FD.flats], [1, 1], 'the ice is left cracked where it came down, and the ride under it is flattened');
+  assert.ok(Math.hypot(h.FD.cracks[0][0] - h.b.x, h.FD.cracks[0][1] - h.b.z) < 1e-9);
+  assert.equal(h.FD.rings, undefined, 'no ring runs out from the landing any more');
 
   // driving out of the circle once it has locked: no hit
   h = duelMoves();
@@ -106,6 +108,39 @@ test('the Titan leaps onto where the racer is going and hurts only under its cir
   h.FD._startLeap(h.b);
   for (let i = 0; i < 200 && h.FD.leap; i++) { if (!h.FD.leap.locked) h.app.pz += 20 / 60; h.frame(1 / 60); }
   assert.ok(Math.hypot(h.b.x - h.app.px, h.b.z - h.app.pz) < 12, 'it landed on the racer\'s path');
+});
+
+// Owner, 2026-12: the frost rings are gone; it comes at you and brings a foot down.
+test('the Titan comes at the racer and stomps: the foot comes down on the circle, and only a ride under it is hurt and flattened', () => {
+  const run = (h, each) => { let seen = []; for (let i = 0; i < 300 && (h.FD.state === 'stompUp' || h.FD.state === 'stompDown'); i++) { if (each) each(h); seen.push(h.FD.state); h.stompFrame(1 / 60); } return seen; };
+  // standing still 40 m off: it strides up, the foot comes up and goes down on the racer
+  let h = duelMoves(); h.FD.stomps = 1;
+  h.FD._startStomp(h.b);
+  assert.equal(h.FD.state, 'stompUp');
+  assert.equal(h.FD.leapMark.visible, true);
+  const d0 = Math.hypot(h.b.x - h.app.px, h.b.z - h.app.pz), reach = h.FD._contactR(h.b, h.app.px, h.app.pz) + h.FD.STOMP.reach;
+  assert.ok(Math.hypot(h.FD.stomp.x - h.b.x, h.FD.stomp.z - h.b.z) <= reach + 1e-6, 'the foot reaches only so far');
+  let seen = run(h);
+  assert.ok(seen.includes('stompUp') && seen.includes('stompDown') && seen.indexOf('stompDown') > 40, 'the foot is up for a good while, then comes down at once');
+  assert.ok(seen.filter(s => s === 'stompDown').length <= 10, 'the drive down is a few frames');
+  assert.ok(Math.hypot(h.b.x - h.app.px, h.b.z - h.app.pz) < d0 - 5, 'it came at the racer');
+  assert.deepEqual([h.hurts, h.FD.flats, h.FD.cracks.length], [[], 0, 1], 'the racer stood beyond the reach of the leg: the ice breaks, the ride does not');
+  assert.deepEqual([h.FD.state, h.FD.openBonus, h.FD.leapMark.visible, h.FD.stomp, h.FD.landT > 0], ['recover', true, false, null, true]);
+  // close enough to reach: the circle settles on the racer and the foot lands there
+  h = duelMoves(); h.app.pz = 14; h.FD.stomps = 1; h.FD._startStomp(h.b); run(h);
+  assert.deepEqual([h.hurts, h.FD.flats], [['stomp'], 1]);
+  assert.ok(Math.hypot(h.FD.cracks[0][0] - h.app.px, h.FD.cracks[0][1] - h.app.pz) < 1, 'the crack is where the racer was');
+  assert.ok(Math.hypot(h.b.x - h.FD.cracks[0][0], h.b.z - h.FD.cracks[0][1]) < 9, 'and the body stands over that foot');
+  // out of the circle once it has locked: no hit
+  h = duelMoves(); h.app.pz = 14; h.FD.stomps = 1; h.FD._startStomp(h.b);
+  run(h, (h) => { if (h.FD.stomp && h.FD.stomp.locked) h.app.px += 0.6; });
+  assert.deepEqual([h.hurts, h.FD.flats, h.FD.cracks.length], [[], 0, 1]);
+  // later in the fight: a miss is followed by the other foot; a hit ends it
+  const twice = (hits) => { const h = duelMoves(); h.app.pz = 14; const sides = []; const st = h.FD._startStomp; h.FD._startStomp = function (...a) { st.apply(this, a); sides.push(this.stomp.side); };
+    h.FD._hurt = () => hits; h.FD.stomps = 2; h.FD._startStomp(h.b); for (let i = 0; i < 600 && h.FD.state !== 'recover'; i++) h.stompFrame(1 / 60); return sides; };
+  const miss = twice(false);
+  assert.ok(miss.length === 2 && miss[0] === -miss[1], 'one foot, then the other: ' + miss);
+  assert.equal(twice(true).length, 1);
 });
 
 test('the Titan springs up fast, hangs short of the racer, and dives faster than it rose', () => {

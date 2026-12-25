@@ -435,12 +435,15 @@ function duelMoves() {
   const travel = section(src('04_physics_and_fx'), '      travelSign() {', '      grounded:');
   const FD = vm.runInNewContext(followK + '\n' + retireCode + '\nObject.assign(PhysicsArena, {\n' + travel + '\n});\n' + src('05q_final_duel') + '\nFinalDuel;', ctx);
   FD.cx = 0; FD.cz = 0; FD.R = 200; FD.form = 1; FD.car = null; FD.state = 'stalk';
-  FD._tip = () => {}; FD._shardBurst = () => {}; FD._shard = () => {}; FD._atmosphere = () => {}; FD.rolled = 0; FD._ringWave = () => { FD.rolled++; };
+  FD._tip = () => {}; FD._shardBurst = () => {}; FD._shard = () => {}; FD._atmosphere = () => {}; FD.cracks = []; FD._crack = (x, z, r) => { FD.cracks.push([x, z, r]); }; FD.flats = 0; FD._flatten = () => { FD.flats++; };
+  FD._dims = () => ({ hw: 8, hd: 6, h: 12, k: 1 });
   FD._hurt = (h, x, z, k, cause) => { hurts.push(cause); return true; };
   const b = { x: 0, z: 0, yaw: 0, life: { squashV: 0 } };
   // One frame of the leap as update() runs it: the state timer counts down, then the leap moves.
   const frame = (dt) => { FD.st -= dt; FD._updateLeap(b, dt, 0); };
-  return { FD, b, app: ctx.app, hurts, frame, group: ctx.cityWorldGroup };
+  // One frame of the stomp: the timer, the stomp, and the stride it asks for.
+  const stompFrame = (dt) => { FD.st -= dt; const go = FD._updateStomp(b, dt, 0, 20); if (go) { b.x += go.x * dt; b.z += go.z * dt; } };
+  return { FD, b, app: ctx.app, hurts, frame, stompFrame, group: ctx.cityWorldGroup };
 }
 
 // SaveStore: version stamp, repair from the backup, newer-version guard (src/05h_cloud_save.js).

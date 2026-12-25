@@ -228,7 +228,7 @@
 
       // Loops only a chase has. Silent is not stopped: a source at zero gain still runs, so at the run
       // boundary these end, and the next chase starts them again.
-      CHASE_LOOPS: ['monster', 'life_heli_loop'],
+      CHASE_LOOPS: ['monster', 'life_heli_loop', 'beam', 'dive'],
       _dropLoop(key) {
         const ch = this.loops[key];
         if (!ch) return;

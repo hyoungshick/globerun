@@ -499,6 +499,100 @@ test('the pounce opens the duel and comes back at least every third attack', () 
   for (let i=0;i+3<=seen.length;i++) assert.ok(seen.slice(i,i+3).includes('leap'), seen.slice(i,i+3).join());
 });
 
+// Owner, 2026-12: no ring attack; attacks that come at you (a stomp, a pounce, a charge); a pounce that is
+// seen to come down feet first on the racer; a beam that is seen and heard to fire and sweep.
+test('the Titan has no ring attack: it stomps instead, and a stomp bites harder than the ring did', () => {
+  const d=duelResources();
+  const seen=d.run(`(()=>{const F=FinalDuel,out={};F.pool=F._hp(0)*.5;F._startLeap=F._startLunge=F._startStomp=F._castPath=F._castRain=F._beamShow=F._chargeUp=F._tip=silent;HQVoice.say=silent;
+    for(let i=0;i<400;i++){F.sincePounce=0;F.lastAtk='';const k=F._pickAttack(30,8);out[k]=(out[k]||0)+1;} return JSON.stringify(out);})()`);
+  const kinds=Object.keys(JSON.parse(seen)).sort();
+  assert.deepEqual(kinds,['beam','charge','leap','rain','spikes','stomp']);
+  assert.deepEqual([d.run('FinalDuel.HIT.ring'),d.run('FinalDuel.CAUSE.ring'),d.run('typeof FinalDuel._ringWave'),d.run('typeof FinalDuel._updateRings')],[undefined,undefined,'undefined','undefined']);
+  assert.ok(d.run('FinalDuel.HIT.stomp')>=1.25 && d.run('FinalDuel.HIT.stomp')<d.run('FinalDuel.HIT.leap'));
+  assert.match(d.run('FinalDuel.CAUSE.stomp[2]'),/발/);
+  const src=fs.readFileSync(path.resolve(QA,'../../src/05q_final_duel.js'),'utf8');
+  assert.doesNotMatch(src,/_ringWave|slamUp|'rings'/);
+});
+
+test('a pounce is shown in more frames and comes down feet first; a stomp raises one leg and drives it down', () => {
+  const d=duelResources();
+  d.run('FinalDuel.state="leapAir"; FinalDuel.landT=0;');
+  const pose=k=>d.run(`(()=>{FinalDuel.leap={k:${k},side:1};return FinalDuel._poseNow()[0]})()`);
+  assert.deepEqual([0.1,0.4,0.6,0.7,0.9].map(pose),['launch','hang','rear','rear','drive']);
+  const P=d.run('FinalDuel.POSE');
+  assert.ok(P.rear[2]<-0.2 && P.rear[1]<P.hang[1], 'it rears back over the racer, arms thrown up: '+P.rear);
+  assert.ok(P.drive[2]<=0 && P.dive===undefined, 'and comes down feet first, not head first');
+  // the legs: one foot cocked high while it rears, then both driven down, the leading one straight
+  const legs=(k,side)=>d.run(`(()=>{const U={uLeg:{value:new THREE.Vector4()},uBody:{value:new THREE.Vector2()}};
+    FinalDuel._legRig=()=>({U,lift:3,mesh:{matrixWorld:new THREE.Matrix4()}}); FinalDuel.stomp=null; FinalDuel.hop=null; FinalDuel.landT=0;
+    FinalDuel.state='leapAir'; FinalDuel.leap={k:${k},side:${side}}; attackBoss.mesh.position.y=0; FinalDuel._crouchPose(attackBoss,1/60);
+    return [U.uLeg.value.x,U.uLeg.value.y,U.uLeg.value.z,U.uLeg.value.w]})()`);
+  const cocked=[...legs(0.78,1)], down=[...legs(1,1)], other=[...legs(0.78,-1)];
+  assert.ok(cocked[0]<-1.4 && cocked[2]>1.5, 'the leading foot is drawn up high: '+cocked);
+  assert.ok(Math.abs(cocked[0]-cocked[1])>0.3, 'the two legs are not doing the same thing');
+  assert.ok(Math.abs(other[1]-cocked[0])<1e-9 && Math.abs(other[0]-cocked[1])<1e-9, 'the next pounce leads with the other foot');
+  assert.ok(down[2]<0.15 && down[0]>-0.7 && down[0]<-0.3, 'the leading leg is straight down under it as it lands: '+down);
+  const st=(up,downK)=>d.run(`(()=>{const U={uLeg:{value:new THREE.Vector4()},uBody:{value:new THREE.Vector2()}};
+    FinalDuel._legRig=()=>({U,lift:3,mesh:{matrixWorld:new THREE.Matrix4()}}); FinalDuel.leap=null; FinalDuel.landT=0;
+    FinalDuel.state=${downK}>0?'stompDown':'stompUp'; FinalDuel.st=FinalDuel.STOMP.down*(1-${downK}); FinalDuel.stomp={side:1,up:${up}}; FinalDuel._crouchPose(attackBoss,1/60);
+    return [U.uLeg.value.x,U.uLeg.value.y,U.uLeg.value.z,U.uLeg.value.w,FinalDuel._poseNow()[0]]})()`);
+  const raised=[...st(1,0)], driven=[...st(1,1)];
+  assert.ok(raised[0]<-1.4 && raised[2]>1.6 && Math.abs(raised[1])<0.3 && raised[4]==='stompUp', 'one leg high, the other holding the weight: '+raised);
+  assert.ok(driven[2]<0.1 && driven[0]>-0.7 && driven[4]==='stompDown', 'then straight down: '+driven);
+  // the body pitches about its own side axis, whichever way it faces
+  d.run(`FinalDuel.cleanup=silent; FinalDuel._lastClear=silent; try{FinalDuel._setup(attackBoss)}catch(e){app.setupErr=String(e)}`);
+  assert.equal(d.run('attackBoss.mesh.rotation.order'),'YXZ', String(d.app.setupErr||''));
+});
+
+test('the chase camera looks up while a foot or the whole Titan comes down, and a stepped-on ride is flat and springs back', () => {
+  const d=duelResources();
+  const cam=(state,landT)=>d.run(`(()=>{app.mode='driving';FinalDuel.b=attackBoss;FinalDuel.state='${state}';FinalDuel.landT=${landT};return FinalDuel.camPounce()})()`);
+  assert.deepEqual([cam('stalk',0),cam('leapAir',0)],[0,1]);
+  assert.ok(cam('stompUp',0)>0.5 && cam('stompDown',0)>0.5 && cam('recover',0.5)>0.9 && cam('recover',0.1)>0 && cam('recover',0.1)<0.5);
+  assert.ok(d.run('FinalDuel.CAM.up')>=0.28 && d.run('FinalDuel.CAM.back')>=10, 'up at the Titan, from far enough back to keep the ride and its red circle in view');
+  const ys=[...d.run(`(()=>{MonsterKit.slowT=0;app.speed=40;PhysicsArena.vx=40;PhysicsArena.vz=0;FinalDuel._flatten();const out=[app.speed,MonsterKit.slowT];
+    for(let i=0;i<70;i++)out.push(FinalDuel.flat(1/60));return out})()`)];
+  assert.deepEqual([ys[0],ys[1]>0.5],[10,true],'pinned for a moment: most of its speed is gone');
+  const f=ys.slice(2);
+  assert.ok(f[0]<0.35 && f[10]<0.35, 'flat at once, and held: '+f[0]);
+  assert.ok(Math.max(...f)>1.02 && Math.max(...f)<1.35, 'it springs back up past its own height: '+Math.max(...f));
+  assert.equal(f[f.length-1],1,'and ends at exactly its own height');
+  assert.equal(d.run('FinalDuel.flat(1/60)'),1);
+  const boot=fs.readFileSync(path.resolve(QA,'../../src/06_live_api_gameloop_bootstrap.js'),'utf8');
+  assert.match(boot,/FinalDuel\.flatT > 0\) \? FinalDuel\.flat\(dt\) : 1; playerRoot\.scale\.set\(1 \+ \(1 - flat\) \* 0\.3, flat, 1 \+ \(1 - flat\) \* 0\.3\)/);
+});
+
+test('the beam is fired, not switched on: it runs out and back, pulses with a buzz that rises as it sweeps, and leaves the ice burnt', () => {
+  const d=duelResources();
+  const r=JSON.parse(d.run(`(()=>{
+    Object.assign(app,{activeCity:FINAL_CITY,runTour:currentTourId(),phase:'chase',mode:'driving',px:60,pz:-30,py:5,hearts:4,maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,speed:0});
+    RunEnd.begin();
+    Object.assign(FinalDuel,{form:2,vx:0,vz:0,zones:[],mines:[],beamYaw:0,beamDir:-1,beamHit:false});
+    FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
+    FinalDuel._tip=FinalDuel._say=ComicHit.show=FinalDuel._shard=FinalDuel._hideMarkers=FinalDuel._hud=FinalDuel._legTick=FinalDuel._crouchPose=FinalDuel._bodyPose=FinalDuel._fence=HQVoice.say=silent;
+    FinalDuel._contactR=()=>4; FinalDuel.b=attackBoss; attackBoss.life=null; attackBoss.x=attackBoss.z=attackBoss.yaw=0;
+    const played=[], loops=[], lens=[], marks=[]; let sparks=0;
+    SfxBank.play=(n,o)=>played.push([n,o&&o.rate,o&&o.pan]); SfxBank.loop=(n,k)=>({set:(g,rate)=>loops.push([n,k,rate])}); SfxBank.hear=(x,z)=>({pan:Math.max(-1,Math.min(1,x/60)),gain:1});
+    FXPool.skidMarks=[1]; FXPool.spawnSkidMark=(x,z,yaw,hex)=>marks.push(hex); SparkFX.burst=()=>{sparks++};
+    FinalDuel._beamShow(true); FinalDuel._beamShow(false);
+    FinalDuel.state='beam'; FinalDuel.st=FinalDuel.beamDur=FinalDuel.BEAM.dur; FinalDuel.beam.scale.z=0.02; FinalDuel.beamBuzz=0.1;
+    let n=0; while(FinalDuel.state==='beam'&&n++<200){FinalDuel.update(attackBoss,1/60);lens.push(FinalDuel.beam.scale.z);}
+    return JSON.stringify({played,loops:loops.length,loopKey:loops[0],lens,marks,sparks,n,state:FinalDuel.state,vis:FinalDuel.beam.visible,pose:FinalDuel.POSE.beamFire});})()`));
+  const buzz=r.played.filter(p=>p[0]==='laser_0');
+  assert.ok(buzz.length>=18 && buzz.length<=24, 'a pulse about every 85 ms for as long as it fires: '+buzz.length);
+  assert.ok(buzz[buzz.length-1][1]>buzz[1][1]+0.3, 'higher as the sweep goes on: '+buzz[1][1]+' to '+buzz[buzz.length-1][1]);
+  assert.ok(new Set(buzz.map(p=>p[2])).size>3, 'heard from where the beam is, which moves');
+  assert.equal(r.played[r.played.length-1][0],'laser_2','a last falling note as it dies');
+  assert.ok(r.loops>=100 && r.loopKey[0]==='thrust_loop' && r.loopKey[1]==='beam', 'a roar held under it every frame');
+  assert.ok(r.lens[0]<0.2 && r.lens[4]<0.6, 'it runs out from the chest: '+r.lens.slice(0,6));
+  assert.equal(Math.max(...r.lens),1);
+  assert.ok(r.lens[r.lens.length-2]<0.2, 'and runs back in at the end: '+r.lens.slice(-4));
+  assert.ok(r.marks.length>=40 && r.marks.every(h=>h===0x2e1065) && r.sparks>=15, 'burnt lines behind the sweep and sparks at its front: '+r.marks.length+', '+r.sparks);
+  assert.deepEqual([r.state,r.vis],['recover',false]);
+  assert.ok(r.pose[1]>1, 'arms thrust forward while it fires');
+  assert.ok(d.run('SfxBank.CHASE_LOOPS').includes('beam'), 'the roar is dropped at the run boundary');
+});
+
 test('the Titan cannot be rammed in the air or while its charge runs you down', () => {
   const d=duelResources();
   const out=(state,y=0,dash=0)=>d.run(`FinalDuel.state='${state}'; FinalDuel.jumpY=${y}; app.superDashTimer=${dash}; BossLife.isAirborne(attackBoss)`);

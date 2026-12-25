@@ -106,18 +106,21 @@ for(const end of ['expire','cleanup']) {
 }
 
 for(const end of ['expire','clear']) {
+  // (the frost rings this test also covered were removed with the ring attack, 2026-12; the crack a foot leaves took their place)
   test('duel zone and shockwave GPU resources: '+end,()=>{
     const d=attackResources();
     d.run(`
-      FinalDuel.R=200; FinalDuel.cx=FinalDuel.cz=0; FinalDuel.zones=[]; FinalDuel.rings=[];
+      FinalDuel.R=200; FinalDuel.cx=FinalDuel.cz=0; FinalDuel.zones=[];
       FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
       FinalDuel._contactR=()=>4;
-      FinalDuel._zone(0,0,5,1,false); FinalDuel._zone(10,10,5,1,true); FinalDuel._ringWave(attackBoss,0);
-      watchAttack(FinalDuel.zones.flatMap(h=>[h.ring,h.w]).concat(FinalDuel.rings.map(h=>h.mesh)),
-        [FinalDuel._discGeo,FinalDuel._coneGeo,FinalDuel._waveGeo,FinalDuel._wallGeo,...Object.values(FinalDuel._texs)]);
-      if('${end}'==='expire'){FinalDuel._dropZone(1);FinalDuel._dropZone(0);FinalDuel._updateRings(5);}
-      else FinalDuel._clearHazards();
+      FinalDuel._zone(0,0,5,1,false); FinalDuel._zone(10,10,5,1,true); FinalDuel._crack(3,4,9);
+      watchAttack(FinalDuel.zones.flatMap(h=>[h.ring,h.w]).concat([FinalDuel.footCrack]),
+        [FinalDuel._discGeo,FinalDuel._coneGeo,...Object.values(FinalDuel._texs)]);
+      if('${end}'==='expire'){FinalDuel._dropZone(1);FinalDuel._dropZone(0);FinalDuel._crackTick(6);app.crackHidden=!FinalDuel.footCrack.visible;FinalDuel.cleanup(true);}
+      else {FinalDuel._clearHazards();FinalDuel.cleanup(true);app.crackHidden=true;}
     `);
+    assert.equal(d.app.crackHidden,true,'the crack fades out on its own');
+    assert.equal(d.run('FinalDuel.footCrack'),null);
     assert.equal(d.run('cityWorldGroup.children.length'),0);
     assert.deepEqual([...d.run('unreleasedAttack()')],[]);
   });
