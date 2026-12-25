@@ -124,8 +124,12 @@ test('a hit shows one label at the monster: the word with the damage under it, r
   assert.equal(out.secondDmg, '-7');
 });
 
-// The player drives on through WARNING and used to pass the monster, so the chase began with it
-// behind the car. Whatever happened before the cut, the countdown opens with it down the road.
+// Owner rule (2026-12): the monster is somewhere in the city, not put in front of the car, and it never
+// jumps from one place to another. It is placed once, when the stage opens, on a main road picked at
+// random; the rampage cut plays where it stands; the countdown does not move it; after GO the player
+// drives to it, and the clock and the monster wait until the player is close. (Before this the monster
+// was put 85 m ahead of the car at WARNING and moved again, hidden by the cut, to 45 m ahead at the
+// countdown; the tests of that move were replaced by these.)
 const cityBlocks = `
   world.nodes=[]; world.edges=[];
   const road=(a,b)=>{const p=world.nodes[a],q=world.nodes[b],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz);
@@ -133,41 +137,248 @@ const cityBlocks = `
   for(let j=0;j<7;j++)for(let i=0;i<7;i++)world.nodes.push({x:i*70-210,z:j*70-210,adj:[]});
   for(let j=0;j<7;j++)for(let i=0;i<7;i++){if(i<6)road(j*7+i,j*7+i+1);if(j<6)road(j*7+i,j*7+i+7);}
   BossNav.comp=null; app.activeCity=GLOBE_CITIES[0]; StageFlow.boss=world.boss=attackBoss;
+  spawnVillainRampageDemoActors=silent;   // the people and cars in its way have their own test (stage GPU ownership)
   var facing=()=>{const vx=world.boss.x-app.px,vz=world.boss.z-app.pz,d=Math.hypot(vx,vz);return {d,ahead:(vx*Math.sin(app.heading)+vz*Math.cos(app.heading))/d};};
 `;
-for (const [label, px, pz, heading, mount] of [['driving north',2,-150,0.1,'car'],['driving south',-3,150,Math.PI-0.1,'hippo'],['driving east',-150,3,Math.PI/2+0.1,'bike'],['at a corner',208,60,0,'dino']]) {
-  test('the countdown opens with the monster down the road: '+label, () => {
+const spot = `(()=>{const b=attackBoss,e=world.edges[b.edgeIdx],at=t=>Math.hypot(e.ax+e.dx*t-app.px,e.az+e.dz*t-app.pz);
+  return {k:b.edgeIdx,t:b.t,x:b.x,z:b.z,d:at(b.t),end:at(Math.min(.9,b.t+StageFlow.RAMPAGE_RUN/e.len)),off:Math.hypot(b.x-e.ax-e.dx*b.t,b.z-e.az-e.dz*b.t),main:BossNav.inMain(e),
+    mesh:b.mesh.position.x===b.x&&b.mesh.position.z===b.z&&b.mesh.visible,ahead:facing().ahead}})()`;
+const at = d => [d.run('attackBoss.x'), d.run('attackBoss.z')];
+const hunt = (px, pz, heading, extra = '') => {
+  const d=attackResources();
+  d.run(cityBlocks);
+  d.run(`Object.assign(app,{px:${px},pz:${pz},heading:${heading}}); BossLife.animate=SoundStudio.playBossNitroSurge=FXPool.addFloatingText=silent;
+    app.stomps=0; Impact.hit=()=>{app.stomps++}; attackBoss.mesh.userData.wheels=[];
+    function frames(sec){for(let i=0;i<sec*20;i++)StageFlow.update(.05)}
+    Math.random=()=>.5; StageFlow.active=true; StageFlow._placeMonster(1); ${extra}`);
+  return d;
+};
+
+for (const [label, px, pz, heading] of [['from the middle of the city',0,0,0.1],['from a corner',208,-205,Math.PI],['from the edge',-150,3,Math.PI/2+0.1]]) {
+  test('the stage opens with the monster on a main road somewhere in the city: '+label, () => {
     const d=attackResources();
     d.run(cityBlocks);
-    d.run(`Object.assign(app,{px:${px},pz:${pz},heading:${heading},mountId:'${mount}'}); attackBoss.x=${px}-Math.sin(${heading})*60; attackBoss.z=${pz}-Math.cos(${heading})*60;`);
+    d.run(`Object.assign(app,{px:${px},pz:${pz},heading:${heading}})`);
+    const roads=new Set(), sides=new Set();
+    for (const r of [0.02,0.21,0.4,0.6,0.79,0.98]) {
+      d.run(`Math.random=()=>${r}; StageFlow.placed=false; StageFlow._placeMonster(1)`);
+      const s=d.run(spot);
+      assert.ok(s.d>=StageFlowClear && s.d<=StageFlowFar, 'somewhere in the city, not beside the car: '+JSON.stringify(s));
+      assert.ok(s.end>=StageFlowClear, 'its rampage run does not end beside the car: '+JSON.stringify(s));
+      if (label==='from the middle of the city') {
+        // open ground all round in this fixture: the drive is the straight line, to within the grid
+        assert.ok(s.d>=StageFlowNear-13 && s.d<=StageFlowFar+1, 'a drive of '+s.d+' m');
+      }
+      assert.ok(s.off<1e-6 && s.main && s.mesh, JSON.stringify(s));
+      assert.equal(d.run('StageFlow.placed'),true);
+      roads.add(s.k); sides.add(s.ahead>0);
+    }
+    assert.ok(roads.size>=4, 'picked at random: '+[...roads]);
+    if (label==='from the middle of the city') assert.equal(sides.size,2,'it can be behind the car as well as in front of it');
+  });
+}
+const StageFlowNear=150, StageFlowFar=320, StageFlowClear=110;
+
+test('a retry opens with the monster nearer', () => {
+  const d=attackResources();
+  d.run(cityBlocks);
+  d.run('Object.assign(app,{px:0,pz:0,heading:0})');
+  assert.deepEqual([d.run('StageFlow.PLACE_NEAR'),d.run('StageFlow.PLACE_FAR'),d.run('StageFlow.PLACE_CLEAR')],[StageFlowNear,StageFlowFar,StageFlowClear]);
+  for (const r of [0.1,0.5,0.9]) {
+    d.run(`Math.random=()=>${r}; StageFlow._placeMonster(StageFlow.RETRY_SCALE)`);
+    const s=d.run(spot), k=d.run('StageFlow.RETRY_SCALE');
+    assert.ok(k<1 && s.d>=StageFlowClear*k && s.d<=StageFlowFar*k && s.end>=StageFlowClear*k, JSON.stringify(s));
+  }
+});
+
+test('a road graph too small for the rule still gets a monster on its best road', () => {
+  const d=attackResources();
+  d.run(`const e={a:0,b:1,ax:0,az:0,dx:100,dz:0,len:100,lenSq:1e4,nx:0,nz:1,halfW:8};
+    world.nodes=[{x:0,z:0,adj:[0]},{x:100,z:0,adj:[0]}]; world.edges=[e]; BossNav.comp=null; app.activeCity=GLOBE_CITIES[0]; spawnVillainRampageDemoActors=silent;
+    StageFlow.boss=attackBoss; StageFlow.placed=false; StageFlow._placeMonster(1)`);
+  assert.deepEqual([...at(d), d.run('attackBoss.edgeIdx'), d.run('StageFlow.placed')], [22,0,0,true]);
+});
+
+// The monster stands in the city during the free ride. Coming close brings WARNING early, touching it
+// starts the fight at once; the first ride's lesson holds both, and only bounces the ride back.
+const freeRide = (store, lesson) => {
+  const d = coachRide(store);
+  d.run(`StageFlow.boss={x:200,z:0,yaw:0,hitR:4,mesh:{visible:true}}; StageFlow.placed=true; app.rampages=0;
+    StageFlow.startRampage=()=>{app.rampages++; StageFlow.phase=app.phase='qa-after-rampage';};
+    BossLife.animate=BossLife.onHit=PhysicsArena.addImpactFeedback=FXPool.addFloatingText=silent;
+    Object.assign(app,{px:0,pz:0,heading:Math.PI/2,speed:20,mountId:'car'}); ${lesson ? 'CoachTutorial.begin();' : ''} ride(1)`);
+  return d;
+};
+test('driving close to the monster during the free ride brings WARNING early, and touching it starts the fight', () => {
+  const seen = new Map([['globerun_coach_v1', '1']]);
+  const d = freeRide(seen);
+  assert.deepEqual([d.app.warned, d.app.rampages, d.app.phase], [0, 0, 'cruise'], 'far away: still the free ride');
+  d.run('app.px=200-StageFlow.WAKE-1; ride(.1)');
+  assert.equal(d.app.warned, 0);
+  d.run('app.px=200-StageFlow.WAKE+1; ride(.1)');
+  assert.deepEqual([d.app.warned, d.app.rampages], [1, 0]);
+  const t = freeRide(seen);
+  t.run('app.px=197; ride(.05)');
+  assert.deepEqual([t.app.warned, t.app.rampages], [0, 1]);
+  assert.ok(t.app.px < 200 - 4 - t.run('MOUNTS.car.radius'), 'bounced back out of it');
+});
+test('the lesson holds the monster: close to it nothing starts, and touching it only bounces the ride back', () => {
+  const d = freeRide(undefined, true);
+  assert.equal(d.run('CoachTutorial.holdsCruise()'), true);
+  d.run('app.px=200-20; ride(.5)');
+  assert.deepEqual([d.app.warned, d.app.rampages, d.app.phase], [0, 0, 'cruise']);
+  d.run('app.px=197; app.speed=20; ride(.05)');
+  assert.deepEqual([d.app.warned, d.app.rampages, d.app.phase], [0, 0, 'cruise']);
+  assert.ok(d.app.px < 200 - 4 - d.run('MOUNTS.car.radius') && d.app.speed <= 6.001);
+});
+
+const roadMap = (nodes, roads) => `world.nodes=${JSON.stringify(nodes.map(([x,z])=>({x,z,adj:[]})))}; world.edges=[];
+    const road=(a,b)=>{const p=world.nodes[a],q=world.nodes[b],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz);
+      world.edges.push({a,b,ax:p.x,az:p.z,dx,dz,len,lenSq:len*len,nx:dz/len,nz:-dx/len,halfW:8}); p.adj.push(world.edges.length-1); q.adj.push(world.edges.length-1);};
+    ${JSON.stringify(roads)}.forEach(([a,b])=>road(a,b));
+    BossNav.comp=null; app.activeCity=GLOBE_CITIES[0]; StageFlow.boss=world.boss=attackBoss; spawnVillainRampageDemoActors=silent;
+    var facing=()=>{const vx=world.boss.x-app.px,vz=world.boss.z-app.pz,d=Math.hypot(vx,vz);return {d,ahead:(vx*Math.sin(app.heading)+vz*Math.cos(app.heading))/d};};`;
+const draws = (d, scale='1') => { const out=[]; for (let r=0;r<1;r+=0.04) { d.run(`Math.random=()=>${r}; StageFlow._placeMonster(${scale})`); out.push(d.run(spot)); } return out; };
+
+test('a spot from which the rampage run would bring the monster to the car is not picked', () => {
+  const d=attackResources();
+  // road 0 runs straight at the car: only its far end leaves the run clear of it
+  d.run(roadMap([[200,0],[0,0],[0,150],[200,150]],[[0,1],[1,2],[2,3]])+'Object.assign(app,{px:0,pz:0,heading:0});');
+  const all=draws(d);
+  assert.ok(all.every(s=>s.end>=StageFlowClear && s.d>=StageFlowClear), JSON.stringify(all.filter(s=>s.end<StageFlowClear)));
+  assert.ok(new Set(all.map(s=>s.k)).size===2 && new Set(all.map(s=>s.x+','+s.z)).size>=4, 'spots all along the long roads');
+});
+
+test('a street across a row of buildings is a long way round: the spot is picked by the drive to it, not the straight line', () => {
+  const d=attackResources();
+  // the street 120 m to the north is behind a wall of buildings that ends 550 m to the east
+  d.run(roadMap([[-300,0],[300,0],[300,120],[-300,120]],[[0,1],[1,2],[2,3]])+`Object.assign(app,{px:-250,pz:0,heading:Math.PI/2});
+    PhysicsArena.wallAt=(x,z)=>z>40&&z<80&&x<280; app.spotChecks=0; const water=isWaterAt; isWaterAt=(x,z)=>{app.spotChecks++;return water(x,z)};`);
+  const all=draws(d);
+  assert.ok(all.every(s=>s.k===0 && s.x+250>=StageFlowNear-13 && s.x+250<=StageFlowFar+13), JSON.stringify(all.filter(s=>s.k!==0)));
+  assert.ok(new Set(all.map(s=>s.x)).size>=4);
+  // with the wall gone the same street is a short drive, and it is picked too
+  d.run('PhysicsArena.wallAt=()=>false');
+  assert.ok(draws(d).some(s=>s.k===2));
+  // the ground is flooded once for a placement, not once for a spot
+  d.run('app.spotChecks=0; StageFlow._placeMonster(1)');
+  assert.ok(d.app.spotChecks>100 && d.app.spotChecks<=65*65, String(d.app.spotChecks));
+});
+
+for (const [label, px, pz, heading, mount] of [['driving north',2,-150,0.1,'car'],['driving south',-3,150,Math.PI-0.1,'hippo'],['driving east',-150,3,Math.PI/2+0.1,'bike'],['at a corner',208,60,0,'dino']]) {
+  test('the countdown leaves the monster where it stands: '+label, () => {
+    const d=attackResources();
+    d.run(cityBlocks);
+    d.run(`Object.assign(app,{px:${px},pz:${pz},heading:${heading},mountId:'${mount}'}); attackBoss.x=${px}-Math.sin(${heading})*60; attackBoss.z=${pz}-Math.cos(${heading})*60; StageFlow.active=true;`);
+    const before=at(d);
     assert.ok(d.run('facing().ahead')<0,'the car had passed it');
     d.run('StageFlow.beginCountdown()');
-    const f=d.run('facing()');
-    assert.ok(f.ahead>0.35 && f.d>50 && f.d<170, JSON.stringify(f));
-    assert.equal(d.run('attackBoss.mesh.position.x===attackBoss.x && attackBoss.mesh.position.z===attackBoss.z'),true);
-    // it stands on its road and drives away from the car
-    assert.ok(d.run('(()=>{const e=world.edges[attackBoss.edgeIdx];return Math.hypot(attackBoss.x-e.ax-e.dx*attackBoss.t,attackBoss.z-e.az-e.dz*attackBoss.t)})()')<1e-6);
-    assert.ok(d.run('Math.sin(attackBoss.yaw)*(attackBoss.x-app.px)+Math.cos(attackBoss.yaw)*(attackBoss.z-app.pz)')>-1e-6);
+    assert.deepEqual(at(d),before);
   });
 }
 
-test('the mission card gives way to a countdown that still opens with the monster ahead', () => {
+test('the mission card gives way to a countdown, and the monster is still where it stood', () => {
   const d=attackResources();
   d.run(cityBlocks);
-  d.run(`Object.assign(app,{px:0,pz:-200,heading:0}); ChaseBrief.arm(); StageFlow.beginCountdown(); app.pz=150; app.heading=Math.PI;`);
+  d.run(`Object.assign(app,{px:0,pz:-200,heading:0}); attackBoss.x=70; attackBoss.z=-140; StageFlow.active=true; ChaseBrief.arm(); StageFlow.beginCountdown(); app.pz=150; app.heading=Math.PI;`);
   assert.equal(d.run('StageFlow.briefHold'),true);
   d.run('ChaseBrief.go()');
   assert.equal(d.run('StageFlow.briefHold'),false);
-  assert.ok(d.run('facing().ahead')>0.35);
+  assert.deepEqual(at(d),[70,-140]);
 });
 
-test('the final duel and bonus stages keep their own monster positions', () => {
-  const d=attackResources();
-  d.run(cityBlocks);
-  for (const c of ['FINAL_CITY','BONUS_CITY']) {
-    d.run(`app.activeCity=${c}; attackBoss.x=11; attackBoss.z=12; StageFlow._monsterDownTheRoad()`);
-    assert.deepEqual([d.run('attackBoss.x'),d.run('attackBoss.z')],[11,12]);
+test('after GO the player drives to the monster: it rampages on the spot, and the clock and the chase wait', () => {
+  const d=hunt(0,0,0);
+  const before=at(d);
+  d.run('StageFlow.beginCountdown(); StageFlow.startChase()');
+  assert.equal(d.app.phase,'hunt');
+  assert.deepEqual([d.run('StageFlow.holdsClock()'),d.run('StageFlow.holdsBoss()'),d.run('StageFlow.monsterWaits()'),d.run('RunClock.running()')],[true,true,true,false]);
+  d.run('app.elapsedSec=0; frames(3); RunClock.advance(.05)');
+  assert.equal(d.app.phase,'hunt');
+  assert.equal(d.app.elapsedSec,0,'the drive to it is not time played');
+  assert.deepEqual(at(d),before,'it does not travel while it waits');
+  assert.ok(d.app.stomps>=2,'it jumps on the spot and the ground shakes where it lands');
+  assert.ok(d.run('attackBoss.mesh.position.x===attackBoss.x && attackBoss.mesh.position.z===attackBoss.z'));
+});
+
+test('the monster runs when the player comes close: the chase and its clock start there, from where it stands', () => {
+  const d=hunt(0,0,0);
+  // the rampage left it 1.2 m off the middle of its road
+  d.run('(()=>{const b=attackBoss,e=world.edges[b.edgeIdx];b.x+=e.nx*1.2;b.z+=e.nz*1.2;})(); StageFlow.beginCountdown(); StageFlow.startChase(); frames(2)');
+  const before=at(d);
+  // drive up to 60 m from it, on its own road, ahead of it
+  d.run(`(()=>{const b=attackBoss,e=world.edges[b.edgeIdx];app.px=b.x+e.dx/e.len*60;app.pz=b.z+e.dz/e.len*60;})(); app.elapsedSec=7; app.timeLeft=3; frames(${1.3})`);
+  assert.equal(d.app.phase,'chase');
+  assert.deepEqual([d.run('StageFlow.holdsClock()'),d.run('StageFlow.holdsBoss()'),d.run('StageFlow.monsterWaits()')],[false,false,false]);
+  assert.deepEqual([d.app.elapsedSec,d.app.timeLeft],[0,d.app.stageMaxSec]);
+  assert.deepEqual(at(d),before,'no move at the moment the chase starts');
+  assert.ok(Math.abs(d.run('attackBoss.laneOffset')-1.2)<1e-9 && d.run('attackBoss.latV')===0,'and its first step is taken from that very spot');
+  assert.ok(d.run('(()=>{const b=attackBoss,e=world.edges[b.edgeIdx];return (e.dx*(b.x-app.px)+e.dz*(b.z-app.pz))*b.dir})()')>0,'it runs away from the player, not through the ride');
+  assert.equal(d.run('attackBoss._physYaw===attackBoss.yaw && attackBoss._yawV===0 && attackBoss.curSpd===0'),true,'it turns and gets going with its own weight');
+});
+
+test('it lands before it runs, and it does not wait for ever', () => {
+  const d=hunt(0,0,0);
+  d.run('StageFlow.beginCountdown(); StageFlow.startChase(); frames(.2)');
+  assert.equal(d.run('StageFlow._air'),true);
+  d.run('app.px=attackBoss.x+30; app.pz=attackBoss.z; frames(.05)');
+  assert.equal(d.app.phase,'hunt','in the air');
+  d.run('frames(.4)');
+  assert.equal(d.app.phase,'chase');
+  const w=hunt(0,0,0);
+  w.run('StageFlow.beginCountdown(); StageFlow.startChase(); frames(StageFlow.HUNT_MAX-1)');
+  assert.equal(w.app.phase,'hunt');
+  w.run('frames(1+StageFlow.STOMP_SEC)');
+  assert.equal(w.app.phase,'chase','a player who never comes still gets a chase');
+});
+
+test('GO beside the monster starts the chase at once, and it runs away from the ride', () => {
+  const d=hunt(0,0,0,`(()=>{const b=attackBoss,e=world.edges[b.edgeIdx];app.px=b.x+e.dx/e.len*40;app.pz=b.z+e.dz/e.len*40;})();`);
+  const before=at(d);
+  d.run('StageFlow.beginCountdown(); StageFlow.startChase()');
+  assert.equal(d.app.phase,'chase');
+  assert.deepEqual(at(d),before);
+  assert.equal(d.run('attackBoss.dir'),-1);
+});
+
+test('the final duel, bonus stages, the training ground and the city drive keep their own monster and start at once', () => {
+  const d=hunt(0,0,0);
+  for (const c of ['FINAL_CITY','BONUS_CITY','TUTORIAL_CITY','GLOBE_CITIES[0]']) {
+    d.run(`app.activeCity=${c}; app.cityDrive=${c==='GLOBE_CITIES[0]'}; attackBoss.x=211; attackBoss.z=12; attackBoss.dir=1; StageFlow.active=true;`);
+    assert.equal(d.run('StageFlow._roams()'),false,c);
+    d.run('StageFlow.beginCountdown(); StageFlow.startChase()');
+    assert.deepEqual([...at(d),d.run('attackBoss.dir'),d.app.phase],[211,12,1,'chase'],c);
   }
+});
+
+test('the monster is a body while it waits: the ride bounces off it and cannot ram it yet', () => {
+  const d=hunt(0,0,0);
+  d.run(`PhysicsArena.addImpactFeedback=BossLife.onHit=silent; BossLife.contactR=()=>4; attackBoss.hitR=4;
+    StageFlow.phase=app.phase='countdown'; StageFlow.briefHold=true; app.px=attackBoss.x+2; app.pz=attackBoss.z; app.speed=20; frames(.05)`);
+  assert.ok(d.run('Math.hypot(app.px-attackBoss.x,app.pz-attackBoss.z)')>4+d.run('MOUNTS[app.mountId].radius'),'pushed back out');
+  assert.ok(d.app.speed<=6.001);
+  for (const phase of ['countdown','hunt','chase']) {
+    const c=collisionFrame('ram',false,1000,`app.phase='${phase}'`);
+    assert.equal(c.run('world.boss.hp')<1000, phase==='chase', phase);
+  }
+  for (const phase of ['hunt','chase']) {
+    const c=collisionFrame('traffic',false,1000,`app.phase='${phase}'`);
+    assert.equal(c.app.hearts<3, phase==='chase', 'no damage on the way to the monster: '+phase);
+  }
+});
+
+test('the rampage run stops in front of a ride that stands on its road', () => {
+  const run = pz => {
+    const d=attackResources();
+    d.run(`const e={a:0,b:1,ax:0,az:0,dx:200,dz:0,len:200,lenSq:4e4,nx:0,nz:1,halfW:8};
+      world.nodes=[{x:0,z:0,adj:[0]},{x:200,z:0,adj:[0]}]; world.edges=[e]; world.rampageVictims=[];
+      Object.assign(attackBoss,{edgeIdx:0,t:.22,x:44,z:0}); attackBoss.mesh.userData.wheels=[]; StageFlow.boss=attackBoss;
+      Object.assign(app,{px:90,pz:${pz},introAct1Sec:5.4,bossIntroElapsed:1}); StageFlow._rampageRoom();
+      for(let i=0;i<108;i++) updateVillainRampageDemoInner(attackBoss,.05,i*.05);`);
+    return d.run('attackBoss.t*200');
+  };
+  assert.ok(Math.abs(run(3)-76)<1e-6, 'it stops 14 m short of the ride: '+run(3));
+  assert.ok(run(60)>95, 'with the road clear it runs on: '+run(60));
 });
 
 test('the globe opens on the stop the result card announced', () => {

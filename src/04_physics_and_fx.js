@@ -1126,7 +1126,7 @@
       losePlayerHearts(heartDelta, hitX, hitZ, slowSec, fromMonster) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
         if (app.superDashTimer <= 0) app.boostGauge = Math.max(0, (app.boostGauge || 0) - 10);  // a hit knocks the gauge back
-        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
+        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'hunt' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
         const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * GameMode.cur().dmg * (fromMonster ? MonsterKit.damageMult() : 1) * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15 + Parts.extraInvuln();
@@ -1541,7 +1541,7 @@
         // =====================================================================
         // PURE KINETIC VEHICULAR COMBAT CLASH WITH CITY MONSTER BOSS!
         // =====================================================================
-        if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0 && !MonsterKit.charging(world.boss)) {
+        if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0 && !MonsterKit.charging(world.boss) && !StageFlow.monsterWaits()) {
           const b = world.boss;
           let dx = px - b.x, dz = pz - b.z;
           let dist = Math.hypot(dx, dz);

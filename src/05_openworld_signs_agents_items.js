@@ -602,7 +602,7 @@
         const long = act1 > 3.5;
         b._stompT = Math.max(0, (b._stompT || 0) - dt);
         const rampageSpd = long ? (b._stompT > 0 ? 2.5 : 10.5) : 17.5;
-        b.t = Math.min(long ? 0.9 : 0.58, b.t + (rampageSpd * dt) / Math.max(15, e.len));
+        b.t = Math.max(b.t, Math.min(long ? 0.9 : 0.58, b.rampageMaxT === undefined ? 1 : b.rampageMaxT, b.t + (rampageSpd * dt) / Math.max(15, e.len)));
         const swerve = Math.sin(nowSec * 5.2) * 1.45; // Aggressive menacing swerve toward victims!
         b.x = e.ax + e.dx * b.t + e.nx * swerve;
         b.z = e.az + e.dz * b.t + e.nz * swerve;

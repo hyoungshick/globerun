@@ -147,7 +147,7 @@ flowchart TD
 - **모바일:** 터치 기기는 화면 폭이 아니라 입력 장치로 판별해(`CoachTutorial.isTouch()`) 큰 조향·액션 버튼을 보이고, 기본값으로 자동 가속(옵션 AUTO GAS)을 켭니다. 높이 560 px 미만 터치 화면은 `body.short-h`로 레이더와 보조 버튼을 숨기고 HUD를 축소합니다. 로비는 `fitLobbyToViewport()`가 START 버튼이 화면 안에 들어오도록 패널을 줄입니다.
 
 ### 4.6.1 스테이지 흐름, 음성, 긴장 연출 (`05g`)
-- **`app.phase`**: `driving` 모드 안의 세부 단계입니다. `cruise`/`warning`/`intro`/`countdown`/`training`에서는 시계가 멈추고(`StageFlow.holdsClock`), `countdown`/`training`에서는 보스 AI도 멈춥니다. 피해는 `chase`에서만 받습니다(`losePlayerHearts` 가드). QA나 시뮬레이션은 `window.__qaSkipFlow = true`로 자유 주행을 건너뜁니다.
+- **`app.phase`**: `driving` 모드 안의 세부 단계입니다. `cruise`/`warning`/`intro`/`countdown`/`hunt`/`training`에서는 시계가 멈추고(`StageFlow.holdsClock`), `countdown`/`hunt`/`training`에서는 보스 AI도 멈춥니다. `hunt`는 GO 뒤에 몬스터가 있는 곳까지 달려가는 구간입니다(아래 "몬스터 배치와 찾아가기"). 피해는 `chase`에서만 받습니다(`losePlayerHearts` 가드). QA나 시뮬레이션은 `window.__qaSkipFlow = true`로 자유 주행을 건너뜁니다.
 - **미션 시계**: 실제 시간(`rawDt`)으로 줄어듭니다. 예전에는 슬로모션(`dt × 0.36`) 중에 시계도 느려져서 카운트다운이 중간에 멈칫했습니다.
 - **본부 음성(`HQVoice`)**: `assets/voice/{key}_{n}.mp3`와 `manifest.json`. 기존 캐스터(남)와 코드라이버(여) 클립은 그대로 쓰고, 본부 관제(영국식 여성, 무전 필터)가 시간 경고, 거리, 피해, 결과를 맡습니다. 음성은 영어, 한국어 설정이면 자막만 한국어입니다. 우선순위 0(잡담), 1(일반), 2(반드시, 다른 음성을 끊음).
 - **음성 생성**: `tools/voice/lines.py`(대사 목록) → `python3 tools/voice/gen_voice.py [키 접두어]`. Kokoro TTS(sherpa-onnx `kokoro-multi-lang-v1_0`, 화자 21 `bf_emma`)로 만들고 SenseVoice 음성 인식으로 원문과 비교해 점수가 낮으면 속도를 바꿔 다시 만듭니다. 무전 필터와 라우드니스 정규화(-14 LUFS)는 ffmpeg로 처리합니다.
@@ -415,6 +415,28 @@ All three sweeps now pass every check with no errors and no overlaps.
 - 격파(`playCatastrophicBossShatter`)는 최대 세기의 충돌 위에 전용 마무리 `crash_ko_*`, 더 깊은 두 번째 폭발, 느리게 찌그러지는 철판, 늦게 떨어지는 파편을 차례로 얹습니다. 슈퍼 대시, 크리티컬, 콤보는 `boost`로 더해집니다.
 - 한 충돌이 한 프레임에 두 번 보고되면(충돌 + 피드백) 첫 번째만 소리가 납니다. 벽처럼 계속 닿는 충돌은 `key`와 `gap`으로 간격을 둡니다.
 - 확인 방법: `tools/qa/unit/audio.cjs`와 `feel.cjs`의 충돌 테스트가 "느리면 쿵, 빠르면 울림, 깊으면 찌그러짐, 무거우면 낮게"를 검사합니다.
+
+### 몬스터 배치와 찾아가기 (2026-12-25, `StageFlow`, `05g_flow_voice_tension.js`)
+
+소유자 규칙: 몬스터는 플레이어 바로 앞에 나타나지 않고 도시의 도로 중 한 곳에 임의로 놓이며, 갑자기 사라졌다가 다른 곳에 나타나지 않습니다. 이전에는 WARNING 때 차 앞 85 m에 나타났고, 난동 장면 뒤 카운트다운이 열릴 때 차 앞 45 m로 다시 옮겨졌습니다(장면이 그 이동을 가렸습니다).
+
+| 단계 | 몬스터 | 시계 |
+|---|---|---|
+| 자유 주행(`cruise`) | 스테이지가 열릴 때 한 번 배치됩니다(`_placeMonster`). 그 자리에 서서 숨만 쉽니다. | 멈춤 |
+| WARNING(`warning`) | 그대로. `WAKE`(45 m) 안으로 다가가면 WARNING이 일찍 뜨고, 몸에 닿으면 바로 난동 장면으로 갑니다. | 멈춤 |
+| 난동 장면(`intro`) | 서 있던 도로를 따라 달리며 난동(자기 이동). 그 도로 앞쪽에 플레이어가 서 있으면 14 m 앞에서 멈춥니다(`_rampageRoom`). | 멈춤 |
+| 카운트다운(`countdown`) | 장면이 끝난 자리에 그대로. 옮기지 않습니다. | 멈춤 |
+| 찾아가기(`hunt`) | 제자리에서 뛰며 난동(`STOMP_SEC` 1.3초마다 착지, 착지는 `Impact.hit`이라 거리에 따라 들립니다). | 멈춤 |
+| 추격(`chase`) | 플레이어가 `HUNT_GAP`(90 m) 안에 들어오거나 `HUNT_MAX`(16초)가 지나면 착지한 뒤 달아납니다(`engage`). | 여기서 시작 |
+
+- **배치(`_monsterSpot`)**: 주 도로망(`BossNav.inMain`) 위, 다리가 아니고 40 m 이상인 도로의 지점들(긴 도로는 30 m마다) 중에서, 플레이어가 달려가야 하는 거리가 `PLACE_NEAR`~`PLACE_FAR`(150~320 m)이고, 출발 지점과 난동이 끝나는 지점(`RAMPAGE_RUN` 60 m 앞, 도로의 0.9까지)이 모두 직선으로 `PLACE_CLEAR`(110 m) 이상 떨어진 곳을 임의로 고릅니다. 재도전은 `RETRY_SCALE`(0.6)배로 가깝습니다. 조건에 맞는 지점이 없으면 조건을 풀고, 그래도 없으면 가장 가까운 후보를 씁니다.
+- **달려가야 하는 거리(`_driveTo`)**: 도로 그래프로는 잴 수 없었습니다. 직선으로 200 m 떨어진 도로가 그래프로는 1~4 km인 도시가 많았고(서울, 도쿄, 두바이), 플레이어는 도로 밖 광장과 잔디로도 달립니다. 그래서 플레이어 위치에서 12 m 격자로 열린 땅(건물과 물이 아닌 곳)을 한 번 퍼뜨려 거리를 잽니다(배치 한 번에 3~30 ms). 15개 도시에서 300번씩 뽑은 결과: 후보 지점 9~38곳(샌프란시스코만 1곳, 지도가 작습니다), 달려갈 거리 152~320 m, 전부 조건 안.
+- **시계**: 몬스터까지 가는 시간은 배치 운에 달려 있으므로 플레이 시간이 아닙니다. `hunt`는 `holdsClock`과 `holdsBoss`에 들어 있고, 기록과 페이스는 `engage`의 `RunClock.start()`부터 셉니다. GO 때 몬스터가 이미 90 m 안에 있으면 `hunt` 없이 바로 추격입니다.
+- **달아나는 방향**: `engage`는 몬스터를 옮기지 않습니다. 서 있는 도로에서 플레이어 반대쪽으로 `dir`을 잡고, 난동이 끝난 자리의 좌우 위치를 그대로 `laneOffset`으로 넘기고, 몸 방향은 `_physYaw`에서부터 무게 있게 돕니다.
+- **기다리는 몬스터**: `countdown`과 `hunt`에서는 들이받을 수 없습니다(`StageFlow.monsterWaits`, 충돌 판정에서 확인). 몸에는 부딪혀 튕깁니다(`_bumpMonster`). `hunt`에서는 하트 피해도 없습니다.
+- **제외**: 최종전, 보너스 스테이지, 훈련장, 시티 드라이브는 각자 몬스터를 다룹니다(`_roams`).
+- **바뀐 테스트**: `tools/qa/unit/stages.cjs`의 "the countdown opens with the monster down the road" 4개와 "...still opens with the monster ahead", "the final duel and bonus stages keep their own monster positions"는 옛 이동을 명세한 것이라 새 규칙의 테스트로 바꿨습니다(배치, 카운트다운에서 움직이지 않음, 찾아가기, 달아나기, 제외 스테이지 등).
+- **균형 참고**: 예전에는 GO 때 45 m 앞, 플레이어는 최고 속도의 38%에서 출발했습니다. 지금은 90 m에서 최고 속도 근처로 달려오므로 첫 충돌까지의 시간이 비슷합니다(직선에서 계산으로 약 2~3초). `sim.py`는 `StageFlow` 없이 추격을 시작하므로 승률 표에는 이 구간이 들어 있지 않습니다.
 
 ### People, monster motion and hits (2026-12)
 - **People** (`PedFactory`, `PedWalk`, `PedDodge` in 05c): limbs have knees, ankles and elbows. `PedFactory._foot` gives the ankle's path over a stride and `_leg` solves the joints from it, so a standing foot stays on its spot of ground; the stride and cadence come from the real speed. `PedWalk` walks each person toward a spot a step ahead on the sidewalk graph, round the nearest corner at a junction (they used to jump to the next street's sidewalk), with short stops, a look at a ride passing close and a shaken fist after a near miss. The people in the opening scene are the same people and run from the monster (`fleeRampage`). Their shapes are shared: pass `PedFactory.shared()` as borrowed when some of them are retired.
@@ -965,7 +987,7 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 
 ## Chase start, graphics tier, ending clips, lobby stop (2026-12-23)
 
-- **The chase starts with the monster ahead.** The player keeps driving through WARNING (2.2 s) and through the rolling 3-2-1, so a player who just followed the road had the monster behind the car at GO in 13 of 15 cities. `StageFlow._monsterDownTheRoad` now places it when the countdown opens (the rampage cut hides the move): on the road the car is on, `START_GAP` (45 m) past what the rolling count covers, facing away. `_roadAhead` follows the straightest way on the main network and falls back to the best road spot in front of the car. Same measurement after: ahead in all 15 cities when the count opens, 12 of 15 at GO (the other three left the road or hit a boost pad during the count). `sim.py` starts its chases without `StageFlow`, so its win rates do not include any of this.
+- **The chase starts with the monster ahead.** (Replaced on 2026-12-25 by "Monster placement and the drive to it" below: the owner asked for a monster that is somewhere in the city and never moved at a cut. `_monsterDownTheRoad`, `_roadAhead` and `START_GAP` are gone.) The player keeps driving through WARNING (2.2 s) and through the rolling 3-2-1, so a player who just followed the road had the monster behind the car at GO in 13 of 15 cities. `StageFlow._monsterDownTheRoad` now places it when the countdown opens (the rampage cut hides the move): on the road the car is on, `START_GAP` (45 m) past what the rolling count covers, facing away. `_roadAhead` follows the straightest way on the main network and falls back to the best road spot in front of the car. Same measurement after: ahead in all 15 cities when the count opens, 12 of 15 at GO (the other three left the road or hit a boost pad during the count). `sim.py` starts its chases without `StageFlow`, so its win rates do not include any of this.
 - **Automatic graphics recover.** The tier only ever went down: a rise needed more than 77 fps, which a 60 Hz screen never shows, and phones never rose at all. After `RAISE_AFTER` (25 s) of smooth driving (55 fps or more) `RenderFX` goes one tier up at the next screen without driving, never above the tier the device starts with. A rise that drops again within a minute of driving doubles the wait.
 - **Ending clips.** The recorded takedown was opened only when the drive ended and dropped if it had not started within 3 s; under load it took 2.7 s, which is why `campaign.py` lost `tour_plays_clip` now and then. `EndingTour._cueClip` opens it while the drive plays, so it starts at once, and it has 6 s.
 - **Lobby stop.** Leaving a won run's result card for the globe selects the stop the card announced (`nextStopAfterWin`, bonus stages too); later the lobby opens on the city drawn for the last win.

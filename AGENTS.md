@@ -294,6 +294,10 @@ the camera inside a building, and a save that a crash or an older copy of the ga
   the closing speed, the masses and what the two are made of; it works the collision out once (`Impact.of`) and the
   sound (`SoundStudio.playImpact`), sparks, dust and scrap all follow from that. Do not pick a crash sample or a
   fixed strength at the call site, and do not synthesize a hit from noise or oscillators.
+- The monster is somewhere in the city and never jumps (owner rule, 2026-12). It is placed once, when the stage opens
+  (`StageFlow._placeMonster`), and after that only its own movement takes it anywhere: do not move it at a cut, a
+  countdown or the start of the chase. A phase in which it waits is added to `StageFlow.holdsBoss` and
+  `StageFlow.monsterWaits`; time spent driving to it is not time played (`StageFlow.holdsClock`).
 - The chase camera is kept out of solids by `CameraClear.reach`; a new camera mode that follows the car uses it too.
 - Touch and screen fit: a small control gets its hit area from the Mobile fit block in `src/01_head_and_ui.html`
   (an invisible pseudo-element up to 44 px), not by growing its drawing. Anything placed at a screen edge

@@ -477,7 +477,7 @@ for (const mirror of [false,true]) test('stage GPU ownership: replacing rampage 
     // the people's shapes are shared with everyone walking in the city: they must outlive this scene
     watchAttack(old.concat(mirrors),PedFactory.shared());
     let disposedInstances=0; mirrors.forEach(m=>m.addEventListener('dispose',()=>disposedInstances++));
-    StageFlow._placeMonsterAhead();
+    StageFlow._placeMonster(1);
   `);
   assert.equal(d.run('old.every(m=>!m.parent)'),true);
   assert.equal(d.run('mirrors.every(m=>!m.parent)'),true);
