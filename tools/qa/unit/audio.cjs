@@ -799,6 +799,39 @@ test('the music player loops a decoded track seamlessly, crossfades to the next 
   assert.equal(d.run('fetched.length'), 3); assert.equal(d.run('sources.length'), 4);
 });
 
+// Chrome drops the 'ended' event of a source nothing refers to when the page is busy as it finishes: the node is
+// collected before the event is dispatched (40 of 40 in a page blocked for 0.6 s; 0 of 40 when the source is held).
+// A city loads under the music crossfade, so the old track's end was lost there.
+test('a track fading out is held by the music player until it has ended', async () => {
+  const d = deckFixture();
+  d.run(`deck.src = './assets/music/a.ogg'; deck.play()`); await settle(); await settle();
+  assert.equal(d.run('deck.leaving'), 0);
+  d.run(`mctx.currentTime = 12; deck.src = './assets/music/b.ogg'`); await settle(); await settle();
+  assert.equal(d.run('deck.leaving'), 1, 'the old track is held through the crossfade');
+  d.run('mctx.currentTime = 13; deck.pause()');
+  assert.equal(d.run('deck.leaving'), 2, 'and the paused one through its fade');
+  d.run('var cut = 0; sources[0].disconnect = () => { cut++; }; sources[0].onended()');
+  assert.equal(d.run('deck.leaving'), 1); assert.equal(d.run('cut'), 1, 'let go and unplugged when it ends');
+  d.run('sources[1].onended(); sources[1].onended()');
+  assert.equal(d.run('deck.leaving'), 0);
+});
+
+// Anything the game does when a sound ends hangs on a source the game itself holds until then.
+test('every source whose end the game waits for is held until it ends', () => {
+  const held = [/this\.src = s\b/, /_scheduled\.set\(src\b/, /_cueSources\.add\(source\)/, /leaving\.add\(v\)/];
+  let sites = 0;
+  for (const f of fs.readdirSync(path.join(root, 'src')).filter((n) => /\.js$/.test(n) && !/audio_assets/.test(n))) {
+    const lines = fs.readFileSync(path.join(root, 'src', f), 'utf8').split('\n');
+    lines.forEach((l, i) => {
+      if (!/\b(s|src|source)\.onended\s*=|addEventListener\('ended'/.test(l) || /el\.addEventListener/.test(l)) return;
+      sites++;
+      const near = lines.slice(Math.max(0, i - 2), i + 3).join('\n');
+      assert.ok(held.some((re) => re.test(near)), f + ':' + (i + 1) + ' waits for a source nothing holds: ' + l.trim().slice(0, 90));
+    });
+  }
+  assert.ok(sites >= 5, 'the scan found the sites: ' + sites);
+});
+
 test('a music file that cannot be decoded plays through the <audio> element instead', async () => {
   const d = deckFixture();
   d.run(`failNext = true; deck.volume = 0.2; deck.src = './assets/music/x.mp3'; deck.play()`);

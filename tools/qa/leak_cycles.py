@@ -19,9 +19,13 @@ INIT = ("localStorage.setItem('globerun_story_v1', JSON.stringify({opening:1,rin
         "(()=>{ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; window.__aud = {live:0, set:new Set()}; const P = AC.prototype;"
         " for (const m of ['createOscillator','createBufferSource']) { const orig = P[m]; P[m] = function(...a){ const n = orig.apply(this,a); const st = n.start.bind(n); let on = false;"
         " const where=(new Error()).stack.split('\\n').slice(2,7).map(l=>l.trim().replace(/http:[^ )]*index.html[^:]*/,'')).join(' < ');"
-        " n.start = (...x)=>{ if(!on){on=true; window.__aud.live++; n.__where=where; window.__aud.set.add(n);} return st(...x); }; n.addEventListener('ended', ()=>{ if(on){on=false; window.__aud.live--; window.__aud.set.delete(n);} }); return n; }; } })();")
+        " n.start = (...x)=>{ const r = st(...x); if(!on){on=true; window.__aud.live++; n.__where=where; window.__aud.set.add(n);} return r; }; n.addEventListener('ended', ()=>{ if(on){on=false; window.__aud.live--; window.__aud.set.delete(n);} }); return n; }; } })();")
 SNAP = """(()=>{ const m = renderer.info.memory; let objs = 0; RenderFX.liveScene().traverse(()=>objs++);
   return {geo: m.geometries, tex: m.textures, objs, sound: (window.__aud || {}).live, mode: app.mode}; })()"""
+# A started source is held in __aud.set until it ends, and counted only once start() has taken it. The count used to
+# rest on the 'ended' event alone. Chrome does not send it for a source nothing refers to when the page is busy as it
+# finishes (the node is collected first): a music track fading out under a loading city stayed "playing" for good,
+# and sounds_settle failed in one run out of two with nothing left playing.
 rows, errors = [], []
 seen = None
 

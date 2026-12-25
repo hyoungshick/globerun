@@ -274,6 +274,12 @@ Enforced by:
   frame. Do not add a mode that switches the engine off; just do not drive it.
 - Only `SoundStudio.setAway` suspends or resumes the sound of a live page (hidden tab, app in the background).
 - A sample is named in full (`'coin_0'`, not `'coin'`): an unknown name plays nothing and says nothing.
+- Whatever must happen when a sound ends hangs on a source the game holds until then (`SfxBank.track`, `HQVoice.src`, the
+  music player's `leaving`). A source nothing refers to may end without its `ended` event: the browser collects it first
+  when the page is busy as it finishes, such as a city loading under a music crossfade.
+
+Enforced by: "every source whose end the game waits for is held until it ends", and "a track fading out is held by the
+music player until it has ended".
 
 ## 10. One tab owns the save; a run belongs to its tour
 

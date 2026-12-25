@@ -928,13 +928,18 @@
           const p = voice ? voice.from + (ctx.currentTime - voice.at) : offset;
           return buf.loopStart + ((((p - buf.loopStart) % span(buf)) + span(buf)) % span(buf));
         };
+        // A voice on its way out is held until it has ended. A source nobody holds can end without its
+        // 'ended' event: when the page is busy as it finishes (a city loading under a crossfade) the browser
+        // collects it first, and whatever waited on that event never runs.
+        const leaving = new Set();
         const fadeOut = (v, sec) => {
           if (!v) return;
           const t = ctx.currentTime, g = v.g.gain;
           if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else { g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); }
           g.setTargetAtTime(0, t, sec / 4);
           try { v.s.stop(t + sec + 0.05); } catch (e) {}
-          v.s.onended = () => { try { v.s.disconnect(); v.g.disconnect(); } catch (e) {} };
+          leaving.add(v);
+          v.s.onended = () => { leaving.delete(v); try { v.s.disconnect(); v.g.disconnect(); } catch (e) {} };
         };
         // starts the held buffer at `from` seconds, fading in over `sec`; an equal-power curve over a
         // crossfade, a smooth rise otherwise
@@ -1013,6 +1018,7 @@
         const deck = {
           isDeck: true, __mixRouted: true, __mixGain: out, _el: el, loop: true, trim: 1,
           preservesPitch: false, webkitPreservesPitch: false, playbackRate: 1, ended: false,
+          get leaving() { return leaving.size; },   // voices fading out that have not ended yet
           get src() { return url; },
           set src(u) {
             u = String(u || '');
