@@ -215,7 +215,7 @@
             '    tBand = step(uThaw, ta) * (1.0 - smoothstep(uThaw, uThaw + 0.75, ta));',
             '  }',
             '  float ice = cov * (1.0 - hole) * (1.0 - tw);',
-            '  tEdge *= cov * (1.0 - hole); float lit = clamp(tBand + uGlow, 0.0, 1.0) * ice;',
+            '  tEdge *= cov * (1.0 - hole);',
             // frost veins grow just ahead of the sheet, like crystals reaching out
             '  float ahead = (1.0 - cov) * smoothstep(front + 0.17, front - 0.02, df) * step(uCover, 0.98);',
             '  float fres = pow(1.0 - max(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0), 3.0);',
@@ -224,6 +224,8 @@
             '  float grain = fbm(vP * 16.0 + 3.0);',
             '  vec3 g = floor(vP * 160.0); float spark = step(0.992, h3(g).x) * (0.5 + 0.5 * sin(uTime * 2.5 + h3(g).y * 40.0));',
             '  float patchy = smoothstep(0.42, 0.62, fbm(vP * 2.6 + 9.0));',   // cracks only here and there
+            // gold in every crack just ahead of the front; further off only in the long cracks the sheet already shows
+            '  float lit = clamp(tBand + uGlow * patchy, 0.0, 1.0) * ice;',
             '  float crack = 0.0, hair = 0.0, vein = 0.0, gold = 0.0;',
             '  if (ice * patchy + ahead + band + lit > 0.01) {',   // the cell pattern is only worked out where it can show
             '    vec3 q = vP * (1.0 + (fbm(vP * 5.0 + 11.0) - 0.5) * 0.12);',
