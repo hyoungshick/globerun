@@ -702,7 +702,8 @@ test('the music is muffled in a pause, held back before the start, and opens wit
 test('the engine sits under the music and a city without a shore has no surf', () => {
   const code = fs.readFileSync(path.join(root, 'src/02_wasm_and_audio.js'), 'utf8');
   const eng = Number(code.match(/engGain\.gain\.setTargetAtTime\(isGas \? ([0-9.]+)/)[1]), bus = Number(code.match(/this\.musicBus\.gain\.value = ([0-9.]+)/)[1]);
-  assert.ok(eng <= 0.06 && bus >= 1.7, 'measured in Paris: engine -26 dB and music -27 dB RMS (it was -12 and -32)');
+  // Owner, 2026-12-25: at -26 dB the engine was too weak. The recorded engine carries it now; the synth stays a bed.
+  assert.ok(eng <= 0.1 && bus >= 2.2, 'the synth stays a bed and the music keeps up with the louder engine');
   assert.match(code, /const wProx = Math\.max\(0, nearWaterFactor \|\| 0\);/);
   assert.match(fs.readFileSync(path.join(root, 'src/06_live_api_gameloop_bootstrap.js'), 'utf8'), /Math\.max\(0, 1\.08 - env\.distToWater \/ 170\)/);
 });
@@ -927,8 +928,10 @@ test('what the two are made of decides what is heard: no panels, no ring and no 
     graze: hit({ ...car, b: 'stone', vn: 3, vt: 30 }), nudge: hit({ ...car, b: 'stone', vn: 3, vt: 0 }) })`));
   assert.ok(r.hippo.soft && (r.hippo.thud || r.hippo.slam) && !r.hippo.metal && !r.hippo.crumple && !r.hippo.debris && !r.hippo.body, 'a hippo has no panels: ' + Object.keys(r.hippo));
   assert.ok(r.tree.wood && r.tree.crumple && r.tree.metal.gain < r.steel.metal.gain * 0.5, 'a trunk knocks; the car still buckles, but little rings');
-  assert.ok(!r.steel.wood && !r.steel.soft && r.steel.metal.gain > r.steel.thud.gain * 0.7, 'steel on steel is mostly steel');
-  const scrape = d.run(`(() => { hit({ ...car, b: 'stone', vn: 3, vt: 30 }); return played.filter(([n]) => /imp_scrape/.test(n)).length; })()`);
+  assert.ok(!r.steel.wood && !r.steel.soft && r.steel.metal.gain > r.steel.thud.gain * 0.4, 'steel on steel rings');
+  // Owner, 2026-12-25: with more steel than weight a ram sounded like an empty can. The blow is always the louder part.
+  assert.ok(r.steel.metal.gain < r.steel.thud.gain * 0.75 && r.steel.lowboom && r.steel.punch_heavy, 'the weight is louder than the ring, with a blow under it');
+  const scrape = d.run(`(() => { hit({ ...car, b: 'stone', vn: 3, vt: 30 }); return played.filter(([n, o]) => /imp_metal/.test(n) && o.highpass > 500).length; })()`);
   assert.equal(scrape, 1, 'sliding along a wall drags steel over it');
   assert.ok(!r.nudge.crumple && !r.nudge.scrape && Object.keys(r.nudge).length <= 2 && !r.steel.scrape, 'nothing is dragged in a head-on hit');
 });
@@ -951,4 +954,47 @@ test('one collision is one sound, far away it is quieter, duller and late, and i
   assert.equal(r.ko.filter((n) => /imp_metal/.test(n)).length, 1, 'and the hit that did it is not played again on top');
   for (const [f, k] of [['imp_thud', 4], ['imp_slam', 3], ['imp_metal', 6], ['imp_body', 4], ['imp_crumple', 6], ['imp_scrape', 3], ['imp_debris', 3], ['imp_wood', 3], ['imp_soft', 3], ['crash_ko', 2]])
     for (let i = 0; i < k; i++) { const n = f + '_' + i; assert.ok(r.names.includes(n) && r.trims.includes(n) && fs.existsSync(path.join(root, 'assets/sfx/' + n + '.mp3')), n); }
+});
+
+test('every sample a sound effect names exists', () => {
+  const dir = path.resolve(QA, '../../src');
+  const all = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !f.startsWith('01b')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  const files = new Set(fs.readdirSync(path.resolve(QA, '../../assets/sfx')).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4)));
+  const rendered = new Set([...all.matchAll(/^ +(life_[a-z0-9_]+): \[/gm)].map((m) => m[1]));   // LifeSound makes these itself
+  const calls = [...all.matchAll(/SfxBank\.(?:play|loop|has)\(([^,)]*)/g)].map((m) => m[1]);
+  // a quoted name on its own, or both sides of a ?: ; not the start of a built name ('glass_heavy_' + i)
+  const names = calls.filter((c) => !c.includes('.pick(')).flatMap((c) => [...c.matchAll(/'([a-z0-9_]+)'(?!\s*\+)/g)].map((m) => m[1])).filter((n) => n !== 'fly');
+  assert.ok(names.length > 40 && rendered.size > 10, names.length + ' ' + rendered.size);
+  assert.deepEqual([...new Set(names.filter((n) => !files.has(n) && !rendered.has(n)))], [], 'a name with no sample plays nothing');
+});
+
+test('the first touch starts the picked city on its own track, not the embedded stand-in', () => {
+  const d = setup();
+  d.run(`var played = [], deck = () => ({ isDeck: true, paused: true, trim: 1, src: '', volume: 1, play() { this.paused = false; played.push(this.src); return Promise.resolve(); }, pause() { this.paused = true; }, canPlayType: () => 'probably' });
+    Object.keys(GEMINI_AUDIO_ASSETS).forEach((k) => delete GEMINI_AUDIO_ASSETS[k]);
+    Object.assign(GEMINI_AUDIO_ASSETS, { lyria_bgm_asia_neon: 'data:embedded', lyria_combat_bgm: 'data:embedded2' });
+    Object.assign(SoundStudio, { ${section('      _initGeminiLyriaBgmAndVoices() {', '      // A short commentary clip played')} ${section('      _applyEndingTrack() {', '      switchBgmMode(mode) {')}
+      ${section('      _ensureBgmPlaying() {', '      _showCommentarySubtitle(')} ${section('      _musicFile(name) {', '      nextRadioTrack() {')} _makeMusicDeck: deck });
+    Object.assign(SoundStudio, { audioEl: null, endingAudioEl: null, _podiumEl: null, voicePlayers: {}, activeBgmAssetKey: 'lyria_bgm_asia_neon', bgmMode: 'combat', bgmOn: true, muted: false, silenceBgm: false, ready: false, _opusOk: null });
+    app.cityDrive = false;
+    SoundStudio._cityMusic = { 'paris-eiffel': { file: 'paris-eiffel.mp3' } };
+    SoundStudio.setCityBgmProfile({ id: 'paris-eiffel' });      // on the globe, before any touch: no player yet
+    SoundStudio._initGeminiLyriaBgmAndVoices();                 // the first touch
+    SoundStudio._ensureBgmPlaying();`);
+  assert.deepEqual(Array.from(d.run('played')), ['./assets/music/paris-eiffel.ogg']);
+});
+
+test('leaving the page stops all sound, and nothing but coming back starts it again', () => {
+  const d = setup();
+  d.run(`Object.assign(SoundStudio, { ${section('      _away: false,', '      _makeStudioImpulseReverb() {')} });
+    var log = []; SoundStudio.ctx = { state: 'running', suspend() { this.state = 'suspended'; log.push('off'); return Promise.resolve(); }, resume() { this.state = 'running'; log.push('on'); return Promise.resolve(); } };
+    SoundStudio.setAway(true); SoundStudio._resume();`);
+  assert.deepEqual(Array.from(d.run('log')), ['off'], 'a late voice or timer does not wake the sound');
+  d.run('SoundStudio.setAway(false)');
+  assert.deepEqual(Array.from(d.run('log')), ['off', 'on']);
+  d.run(`SoundStudio.ctx.state = 'interrupted'; SoundStudio._resume()`);
+  assert.equal(d.run('SoundStudio.ctx.state'), 'running', 'an iOS interruption is recovered');
+  const boot = fs.readFileSync(path.resolve(QA, '../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  assert.match(boot, /visibilitychange'[\s\S]{0,200}SoundStudio\.setAway\(document\.hidden\)/);
+  assert.match(boot, /appStateChange'[\s\S]{0,500}SoundStudio\.setAway\(!st\.isActive\)/);
 });

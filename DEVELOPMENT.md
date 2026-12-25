@@ -472,6 +472,8 @@ All three sweeps now pass every check with no errors and no overlaps.
 - **Scrap** (`FXPool.spawnMetalDebris`, last argument: the way it is thrown) bounces and lies on the road for a second or two. **Sound**: see 4.3.1. A layer of folding sheet metal and clinking scrap was tried on top and taken out again (owner, 2026-12-25).
 
 ### Music playback and remaster (2026-12)
+- The city is picked and the track list usually arrives before the first touch creates the music player, so `_initGeminiLyriaBgmAndVoices` applies the picked city's track itself. Until 2026-12-25 it did not: after every launch the first city played the embedded stand-in, about 10 dB louder than the tracks.
+- `SoundStudio.setAway` stops all sound while the page is hidden or the app is in the background, and `unlock` cannot wake it there.
 - The race music and the ending theme play through a music deck (`SoundStudio._makeMusicDeck`), not an `<audio loop>`: the track is fetched and decoded when it is first played and loops from the buffer sample for sample. The `<audio>` loop stopped for about 0.1 s at every wrap and a city change cut to about 0.6 s of silence (`tools/qa/music_loop.py` measures both: main 108 ms and 611 ms, now none). A new track fades in over the old one (1.6 s, equal power), and the old one plays on while the new one loads; pausing fades out in 0.25 s and resuming fades in. Only the playing track is held (two during a crossfade). A file that cannot be decoded plays through the `<audio>` element instead. The deck keeps the `<audio>` interface the music code uses (`src`, `volume`, `paused`, `play`, `pause`, `currentTime`), so the rest of `SoundStudio` did not change.
 - `tools/music/remaster.py` rebuilds every track from the originals at commit 26977de: the loop seam crossfaded (12 ms), each city track moved part of the way (at most 2.5 dB) toward the median spectrum of all of them, -16 LUFS with a -1 dBTP limiter, Opus 160 kbps and MP3 192 kbps. Every filter runs on the loop as a ring, so the seam stays continuous.
 - The Antarctic final and the ending were 24 kHz, 40 kbps embedded clips that faded out and in at their loop point. They are rebuilt as `antarctica-final` and `ending` in the manifest: loop on the 8 s phrase grid (32 s and 24 s), the fade at the seam replaced with the same bar of an earlier phrase, 48 kHz, declipped, the lost top octave regenerated with a harmonic exciter (6 dB under the city tracks), the 2.5 to 7 kHz glare taken down 6 dB. The embedded clips stay as the offline fallback. A manifest entry may carry `gain`: the ending keeps the louder level it was mixed at (`gain: 1.55`).
@@ -739,8 +741,8 @@ Tapping a level focuses it, and tapping it again picks it. Arrow keys and Enter 
 
 The globe tells the story of the tour in ice:
 
-- **Title.** The title shows the world as it was, with no ice.
-- **Freeze.** Once the opening story has run (the monsters have come), a thin sheet of frost spreads over the globe from every city a monster still holds, over about four and a half seconds. A returning player sees the same spread after the title.
+- **Title.** Before the opening story the title shows the world as it was, with no ice. A journey under way shows its ice from the first frame of the title, with the freed cities thawed: `FreezeCine` is the only time the ice spreads on screen (owner, 2026-12-25).
+- **Freeze.** Once the opening story has run (the monsters have come), a thin sheet of frost spreads over the globe from every city a monster still holds, in `FreezeCine`. Progress that arrives later (from the cloud) is shown as it stands, with no spread and no shattering.
 - **Thaw.** Each city set free thaws a circle round it (`MELT`, in radians on the globe). Its ice shatters rather than melts: a flash at the city, the cracks lighting up in a ring that runs outward (`uB`, burst progress 0 to 1 per city, `BURST` 1.5 s), the circle opening behind it, glass shards thrown off the globe (`_shatter`, `THREE.Points`) and a glass break with a low boom. It plays on the flight out of that city, a little after take-off (`StageTransit.update` calls `Chapter.update`), and only for the city being left; a city freed with the globe off screen shatters the next time the globe shows. Antarctica keeps the plain melt and counts as a city until the final is won. `tools/qa/thaw_ring.py` checks the burst on the flight, that only the city left bursts, and the full radius at the end.
 - **End.** When the final is won, the last of the ice melts away.
 
@@ -1017,3 +1019,21 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 - **Lobby stop.** Leaving a won run's result card for the globe selects the stop the card announced (`nextStopAfterWin`, bonus stages too); later the lobby opens on the city drawn for the last win.
 - **Monster badge.** `radarSpot` keeps the off-screen badge on the left or right edge at mid-height. Behind the car it used to sit on the road beside it on a phone.
 - **Monster gauge.** `stepBossGauge` runs on time; the red chunk drained at half speed at 30 fps.
+
+## Weight, chase and solid bodies pass (2026-12-25)
+
+- **The Titan was missing.** `MountPick.open` moved the monster from `world.boss` to `StageFlow.boss`, and `BonusRunner.start` looked only in `world.boss`, so the escape ran with no Titan whenever the ride pick came first (a retry skips the pick and worked). `StageFlow.holdBoss()` is now the only place that takes the monster off the street, and the city build clears it. `escape_view.py` goes in through the ride pick.
+- **Rams sound like weight.** Measured at the output (dB in 30-110 / 110-350 / 350-1200 / 1200-3500 / 3500+ Hz): the crash of early December -21/-24/-23/-30/-35, the one before this pass -22/-21/-21/-25/-30 (5 dB too much on top: an empty can). Now the blow (`Impact.of(...).weight`: `lowboom`, `punch_heavy`) sits under every firm hit, the steel is halved and duller, and a normal ram uses `imp_slam`.
+- **Engine.** It was cut by 14 dB on 12-24. Now about 5 dB up, still under a ram; it revs through the gears (`SoundStudio._gear`), opens up under throttle, and bangs in the pipe on lift-off from recordings. Music +2 dB to keep up.
+- **The end of a push.** A grind that runs at least three ticks ends with a heave: the monster is thrown down the road, the ride springs back 13.5 m/s, one heavy crash. No hit-stop.
+- **The hunt** (`TensionFX.hunt`, 0..1): behind the monster, at speed and closing. It opens the view, brings the music's low end and air forward, raises the monster's engine, and gives up to 3% speed in its wake. The monster eases off with distance gradually (58 to 112 m) instead of in two steps.
+- **Solid bodies.** Vehicles collide as boxes of their drawn size (a tram is 13 m), and nothing opens during a hit cooldown (`vehicleTouch`, `holdOut`).
+
+## Speed, damage steps and heavy traffic pass (2026-12-25)
+
+- **Damage comes on slowly.** Nearly every ram used to land at the strongest dent (2.4), however healthy the monster was. Now the depth and the limit of a dent scale with the health lost (`CrumpleEngine.give`, 0.2 to 1), the limit is 9.5% of the body length (was 12%), and the first piece of armour falls at 62% health (was 78%).
+- **`MonsterWounds`** (`05y_impact_feel.js`) remembers up to four places that were hit and shows the state there: scratches, a wisp of smoke at 18% lost, grey smoke and a hanging panel at 38%, dark smoke and a second panel at 62%, fire and a limp at 80%.
+- **Smoke** is a billboard with a cloud picture (`FXPool._smokeTex`) instead of a see-through ball, for every puff in the game; it thins out right in front of the camera.
+- **Buses and trams.** Measured head-on at 137 km/h (time to get past): bus never within 6 s, now 1.3 s; tram 2.0 to 4.5 s, now about 1.05 s. The ride is turned round the nearer corner, the bus is shoved, the tram sways. A dash now smashes cars aside with every ride (buses only with the heavy ones or MAX dash).
+- **Speed.** The view runs from 60 to 90 degrees with speed (was 63 to 87, linear), the camera drops nearer the road, falls behind under power and catches up under the brakes; edge blur starts at 62% of top speed; lamps and poles go by with a rush of air on their side.
+- **A ram** lifts the monster off its springs and tips it away from the blow for a moment (drawing only). No hit-stop.

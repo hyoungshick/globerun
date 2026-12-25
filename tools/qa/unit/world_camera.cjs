@@ -912,3 +912,36 @@ for (const [name,w,depth,suburban,seed,meshes,fit,probes] of fallbackLotCases) {
     assert.deepEqual(r.hits,probes.map(p=>p[2]),'collider agrees with the floor-level model, not the reserved lot');
   });
 }
+
+// Owner's report, 2026-12-25: things a ride simply goes through. A tram is 13 m long but was a disc in its middle,
+// and after a hit every moving body was open to drive through until its cooldown ended.
+test('traffic and trams are as long as they look, and a hit cooldown never opens a body', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => {
+    const A = PhysicsArena, at = (box, x, z, yaw) => ({ _box: box, mesh: { position: { x: 0, y: 0, z: 0 }, rotation: { y: yaw || 0 } } });
+    const tram = { hw: 1.25, hl: 6.4 }, touch = (v, x, z) => { const t = A.vehicleTouch(v, x, z, 1); return t && { nx: +t.nx.toFixed(2), nz: +t.nz.toFixed(2), pen: +t.pen.toFixed(2) }; };
+    app.px = 0; app.pz = -4; app.heading = 0; app.speed = 30; A.vx = 0; A.vz = 30; A.impVx = A.impVz = 0;
+    A.holdOut(0, -1, 0.5, 1 / 60);
+    return JSON.stringify({ end: touch(at(tram), 0, 6.8), past: touch(at(tram), 0, 8), side: touch(at(tram), 1.9, 5), beside: touch(at(tram), 2.6, 0), turned: touch(at(tram, 0, 0, Math.PI / 2), 6.8, 0),
+      held: { pz: app.pz, vz: A.vz, speed: app.speed } }); })()`));
+  assert.ok(r.end && r.end.nz === 1, 'the end of a tram, 6.8 m from its middle, is solid'); assert.equal(r.past, null);
+  assert.ok(r.side && r.side.nx === 1, 'and so is its flank by the end'); assert.equal(r.beside, null, 'but it is no wider than it looks');
+  assert.ok(r.turned && r.turned.nx === 1, 'it turns with the vehicle');
+  assert.equal(r.held.pz, -4.5); assert.equal(r.held.vz, 0, 'nothing moves into it'); assert.ok(r.held.speed < 30 && r.held.speed > 20, 'the ride is slowed, not stopped dead');
+  const src = section('        // PURE KINETIC VEHICULAR COMBAT CLASH', '        // 3C. Narrow Shortcut');
+  assert.equal((src.match(/this\.holdOut\(/g) || []).length, 3, 'the monster, a vehicle and a tram each hold the ride out during their cooldown');
+});
+
+test('a bus or a tram turns a ride aside, round its nearer corner, and never pins it', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const A = PhysicsArena, bus = { _box: { hw: 1.8, hl: 5 }, mesh: { position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 } } }; FeelFX.scrape = () => {};
+    const go = (x, heading) => { app.px = x; app.pz = -6; app.heading = heading; app.speed = 38; A.impVx = A.impVz = 0; const into = A.glanceOff(bus, 0, -1); return { into, side: A.impVx, spin: A.yawSpinVel, speed: app.speed }; };
+    const right = go(0.8, 0), left = go(-0.8, 0), graze = go(0, 1.4);
+    app.px = 0.3; app.pz = -6; app.heading = 0; app.speed = 20; A.vx = A.impVx = A.impVz = 0; A.vz = 20;
+    for (let i = 0; i < 40; i++) A.holdOut(0, -1, 0, 1 / 60, bus);
+    const slid = app.px; const mx = app.px; app.speed = 20; for (let i = 0; i < 40; i++) A.holdOut(0, -1, 0, 1 / 60);
+    return JSON.stringify({ right, left, graze, slid, monster: app.px - mx }); })()`));
+  assert.ok(r.right.side > 5 && r.left.side < -5 && r.right.spin * r.left.spin < 0, 'toward the nearer corner: ' + JSON.stringify(r));
+  assert.ok(r.right.speed > 38 * 0.5 && r.graze.speed > 38 * 0.97, 'square on it keeps over half its speed, along the flank nearly all');
+  assert.ok(r.slid > 2.5, 'held against it, it slides on past'); assert.equal(r.monster, 0, 'a monster is there to be rammed: no slipping round it');
+});

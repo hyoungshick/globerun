@@ -118,6 +118,10 @@ be released in exactly one of these places:
 Keep state that belongs to one attempt (a drill, a stage, a cinematic) in one fresh object made at its start,
 as `TrainingRun.drill` does. Do not reset fields one by one; the field you forget is the next bug.
 
+The city's monster is held off the street in one place, `StageFlow.holdBoss()`, which returns it; the ride pick, the free
+ride, the bonus stages and the training all use it. Do not read `world.boss` and set it to null yourself: the next screen
+would not find it (the Titan escape once ran with no Titan that way).
+
 Do not add code at a call site that also clears X when returning to the globe. Add X to the table.
 
 Enforced by: "every stateful module has a declared lifecycle", and "a training drill starts with no state
@@ -245,6 +249,11 @@ dash speed; gliding along walls at full speed.
 - Nothing vanishes and reappears at a collision (owner rule, 2026-12). A knocked vehicle is where the knock left
   it: a wreck where it came to rest, or on its own way back to its lane (`TrafficDirector.drive`). Do not put a
   hit object back in place; move it, or leave it.
+- Moving bodies (traffic, trams, the monster) are solid at all times. A vehicle is a box as long and wide as its model
+  (`PhysicsArena.vehicleTouch`), not a disc in its middle. A hit cooldown stops a second blow, never the contact:
+  while it runs, `PhysicsArena.holdOut` keeps the ride out. Do not skip the contact because a cooldown is running.
+- A vehicle never pins the ride: `PhysicsArena.glanceOff` (the blow) and `holdOut` with the vehicle given turn it aside and
+  round the nearer corner. The monster gets no such slip; it is there to be rammed.
 - Horizon scenery is placed by its real foot and kept clear of roads (`clearHorizonFromRoads`).
 - The wall step walks a frame's move from the last resolved spot (`PhysicsArena.wallAt`), so a dash cannot
   tunnel. A wall hit goes through `PhysicsArena.wallBounce`: restitution and friction, no added speed,
@@ -262,6 +271,7 @@ Enforced by:
 - "a thin tree breaks under a ride that hits it hard and square; a slow ride, a graze and a thick trunk are stopped as before"
 - "a crashed car stays where it comes to rest: it is a wreck, not a car put back on the road"
 - "solid scenery is measured from what is drawn at car height, and only the ride asks for it"
+- "traffic and trams are as long as they look, and a hit cooldown never opens a body"
 - "every plant of the greenery reacts: a tree is solid at its trunk, a bush gives way as a whole"
 
 ## 9. A looping sound lives only while something keeps it going
@@ -271,6 +281,8 @@ Enforced by:
 - Engine, thrust and skid loops (`SfxBank.loop`) and the driving synth are set every frame by the code that
   wants them. `SoundStudio.beginFrame()`, first in every frame, silences whatever no one set in the last
   frame. Do not add a mode that switches the engine off; just do not drive it.
+- Only `SoundStudio.setAway` suspends or resumes the sound of a live page (hidden tab, app in the background).
+- A sample is named in full (`'coin_0'`, not `'coin'`): an unknown name plays nothing and says nothing.
 
 ## 10. One tab owns the save; a run belongs to its tour
 
@@ -307,6 +319,10 @@ the camera inside a building, and a save that a crash or an older copy of the ga
   (`StageFlow._placeMonster`), and after that only its own movement takes it anywhere: do not move it at a cut, a
   countdown or the start of the chase. A phase in which it waits is added to `StageFlow.holdsBoss` and
   `StageFlow.monsterWaits`; time spent driving to it is not time played (`StageFlow.holdsClock`).
+- In a hit the weight (`imp_thud`, `imp_slam`, the blow under it) is always louder than the ring (`imp_metal`): more steel
+  than weight sounds like an empty can (owner, 2026-12).
+- Damage is shown in steps (owner, 2026-12): how deep a dent may go follows the health lost (`CrumpleEngine.give`), and smoke,
+  torn panels, fire and the sag come from the places that were hit (`MonsterWounds`). Do not add damage smoke elsewhere on a monster.
 - The chase camera is kept out of solids by `CameraClear.reach`; a new camera mode that follows the car uses it too.
 - Touch and screen fit: a small control gets its hit area from the Mobile fit block in `src/01_head_and_ui.html`
   (an invisible pseudo-element up to 44 px), not by growing its drawing. Anything placed at a screen edge

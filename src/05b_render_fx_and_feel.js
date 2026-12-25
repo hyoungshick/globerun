@@ -715,14 +715,14 @@
         this.feedback(isFinal ? 'finisher' : (isSuper ? 'heavy' : 'medium'));
         this.chroma = Math.min(1.8, this.chroma + (isSuper ? 1.2 : 0.8));
         this.zoomKick = Math.min(1.5, this.zoomKick + (isSuper ? 1.2 : 0.75));
-        this.flash = Math.max(this.flash, isSuper ? 0.14 : 0.07);
+        this.flash = Math.max(this.flash, isSuper ? 0.22 : 0.13);
         this.flashColor.set(isSuper ? '#f5d0fe' : '#fffbe6');
         this.rollTrauma = Math.min(1, this.rollTrauma + 0.7);
         this.kickBack = Math.min(1.6, this.kickBack + 1.1);
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
         SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 80 : 52, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
         SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 26, 34, { up: 0.15, hot: 5.0 });
-        if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
+        SparkFX.flare(x, y + 1.0, z, isSuper ? 0xf5d0fe : 0xfff1c2, isSuper ? 6.5 : 4, 1.6, isSuper ? 0.13 : 0.08);
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
       },
 
@@ -739,6 +739,24 @@
         if (now - (this._scrapeSndT || 0) > 0.085) {
           this._scrapeSndT = now;
           SfxBank.play(SfxBank.pick('metal_med', 3), { gain: Math.min(0.32, 0.1 + ts * 0.006), rate: 1.4 + Math.random() * 0.5, highpass: 900 });
+        }
+      },
+
+      // What stands beside the road goes by with a rush of air, on its own side: the closer and the faster, the louder.
+      _rushBy(dt) {
+        const v = Math.abs(app.speed), P = StreetProps;
+        this._rushT = Math.max(0, (this._rushT || 0) - dt);
+        if (app.paused || v < 24 || this._rushT > 0 || !P.grid.size) return;
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading), kx = Math.floor(app.px / P.CELL), kz = Math.floor(app.pz / P.CELL);
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+          for (const p of P.grid.get((kx + i) + ',' + (kz + j)) || []) {
+            if (p.down || p.kind) continue;   // the tall ones: lamps, poles
+            const dx = p.x - app.px, dz = p.z - app.pz, along = dx * fx + dz * fz, side = dx * fz - dz * fx;
+            if (along > 0 || along < -v * dt * 1.5 || Math.abs(side) > 9) continue;
+            this._rushT = 0.09;
+            SoundStudio.playRushBy(Math.min(1, (v - 18) / 34) * (1 - Math.abs(side) / 13), -Math.sign(side));
+            return;
+          }
         }
       },
 
@@ -830,8 +848,9 @@
           const mt = MOUNTS[app.mountId];
           const sn = mt ? Math.abs(app.speed) * 3.6 / mt.maxKmh : 0;
           // Keep the edges readable while dodging: strong tunnel blur only when invincible.
-          targetBlur = Math.min(0.12, Math.max(0, (sn - 0.8) * 0.6));
-          if (app.boostTimer > 0) targetBlur = Math.max(targetBlur, 0.16);
+          targetBlur = Math.min(0.24, Math.max(0, (sn - 0.62) * 0.7));
+          if (app.boostTimer > 0) targetBlur = Math.max(targetBlur, 0.38);
+          this._rushBy(dt);
           if (app.superDashTimer > 0 || app.hyperWarpTimer > 0) targetBlur = Math.max(targetBlur, 0.85);
           // Low-health heartbeat edge pulse
           if (app.hearts > 0 && app.hearts <= 1.0) {
@@ -871,8 +890,8 @@
           cam.rotateY(n3 * tr * 0.018 * cs);
         }
         if (this.kickBack > 0.001) cam.translateZ(this.kickBack * 0.38 * cs);
-        const tk = (typeof TensionFX !== 'undefined') ? TensionFX.fovKick : 0;
-        if (this.zoomKick > 0.001 || tk > 0.01) {
+        const tk = (typeof TensionFX !== 'undefined') ? TensionFX.fovKick - TensionFX.hunt * 4.5 : 0;   // closing in on the monster opens the view: everything rushes by
+        if (this.zoomKick > 0.001 || Math.abs(tk) > 0.01) {
           cam.fov = Math.max(30, cam.fov - (this.zoomKick * 3.2 + tk) * cs);
           cam.updateProjectionMatrix();
         }

@@ -946,7 +946,7 @@
             mv.textContent = pos < prev ? '▲' : '▼';
             mv.className = 'gps-move ' + (pos < prev ? 'up' : 'down');
             restartAnim(box, 'pop');
-            if (pos < prev && typeof SfxBank !== 'undefined') SfxBank.play('coin', { gain: 0.22, rate: 1.5 });
+            if (pos < prev && typeof SfxBank !== 'undefined') SfxBank.play('coin_0', { gain: 0.22, rate: 1.5 });
           }
         }
       },

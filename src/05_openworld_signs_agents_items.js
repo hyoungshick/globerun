@@ -553,7 +553,6 @@
         knockVz: 0,
         stunTimer: 0,
         spinEffect: 0,
-        smokeClock: 0,
         transformLerp: 0,
         isTransformed: false,
         walkPhase: 0,
@@ -1113,16 +1112,7 @@
       const mountTopMps = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS;
 
       const hpPct = b.hp / Math.max(1, b.maxHp);
-      if (hpPct < 0.78) {
-        b.smokeClock -= dt;
-        if (b.smokeClock <= 0) {
-          b.smokeClock = hpPct < 0.40 ? 0.055 : 0.12;
-          FXPool.spawnDamageSmoke(b.x, b.y + 1.35, b.z, hpPct < 0.40 ? 0x1e293b : 0xe2e8f0);
-          if (hpPct < 0.38 && Math.random() < 0.55) {
-            FXPool.spawnBurst(b.x, b.y + 1.2, b.z, 0xf97316, 2);
-          }
-        }
-      }
+      MonsterWounds.update(b, dt);
 
       if (!b.practice) BossLife.updateAI(b, dt, edge, distToPlayer);
       // Busan: twice a chase the shark runs round the bay (only the hippo can cut across).
@@ -1275,8 +1265,8 @@
       const cornerBrakeMult = (b.t > 0.86 || b.t < 0.14) ? 0.76 : 1.0;
       let targetBossSpd = bossRefMps * patRatio * cornerBrakeMult * bossTrafficSlow * adaptiveMult;
 
-      if (distToPlayer > 105) targetBossSpd *= 0.48;
-      else if (distToPlayer > 70) targetBossSpd *= 0.68;
+      // Far ahead it eases off so you can find it again: gradually, never a sudden brake at some distance.
+      if (distToPlayer > 58) targetBossSpd *= 1 - 0.52 * THREE.MathUtils.smoothstep(distToPlayer, 58, 112);
       else if (playerBehindDot < -0.30 && distToPlayer > 14) {
         targetBossSpd *= 1.18;
       }
@@ -2614,6 +2604,7 @@
       world.nodes = []; world.edges = []; world.spatialGrid = {}; world._roofProps = 0; world._kitFacadeMats = null; world._kitProps = 0;
       world.waterRects = []; world.waterMeshes = []; world.waterShaderMats = []; world.bay = null;
       world.watercraft = []; world.animatedAttractions = []; world.boss = null; world.rampageVictims = [];
+      if (typeof StageFlow !== 'undefined') StageFlow.boss = null;   // the last city's monster is not held over into this one
       world.trams = []; world.items = []; world.narrowGates = []; world.fordZones = []; world.navChevrons = [];
       if (typeof StreetProps !== 'undefined') StreetProps.clear();
       world.bossProjectiles = []; world.flyingArmorParts = []; world.skyBirds = []; world.shatterFireballs = [];

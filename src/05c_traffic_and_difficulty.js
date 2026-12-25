@@ -154,7 +154,7 @@
           else { m.x = nx; m.z = nz; }
           m.y = Math.max(floor, m.y + ac.knockVy * dt);
           ac.mesh.rotation.y += ac.spinVel * dt;
-          ac.mesh.rotation.z = Math.sin(ac.stunTimer * 12) * 0.28 * Math.min(1, Math.max(0, ac.stunTimer) / 0.35);   // it settles, it does not snap level
+          ac.mesh.rotation.z = Math.sin(ac.stunTimer * 12) * (ac.isBus ? 0.09 : 0.28) * Math.min(1, Math.max(0, ac.stunTimer) / 0.35);   // it settles, it does not snap level (a bus rocks less)
           if (m.y <= floor + 0.01 && ac.knockVy < 0) { ac.knockVy = -ac.knockVy * 0.35; ac.knockVx *= 0.72; ac.knockVz *= 0.72; }
           if (ac.stunTimer <= 0) { ac.mesh.rotation.z = 0; m.y = floor; this._landed(ac); }
           return;

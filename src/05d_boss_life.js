@@ -567,7 +567,7 @@
         const h = SfxBank.hear(b.x, b.z);
         if (h.gain < 0.02) return;
         const legs = b.spec && b.spec.locomotion === 'walker_legs', rev = Math.min(1.2, Math.abs(b.curSpd || 0) / 40) + (b.escapeSurgeTimer > 0 ? 0.18 : 0);
-        SfxBank.loop('engine_loop', 'monster').set((legs ? 0.2 : 0.34) * h.gain, legs ? 0.34 + rev * 0.12 : 0.44 + rev * 0.42, (legs ? 500 : 900) + h.gain * (legs ? 500 : 2600), 0.08, h.pan);
+        SfxBank.loop('engine_loop', 'monster').set((legs ? 0.26 : 0.44) * h.gain * (1 + 0.45 * TensionFX.hunt), legs ? 0.34 + rev * 0.12 : 0.44 + rev * 0.42, (legs ? 500 : 900) + h.gain * (legs ? 500 : 2600), 0.08, h.pan);
       },
 
       _footfall(b, lg, i) {

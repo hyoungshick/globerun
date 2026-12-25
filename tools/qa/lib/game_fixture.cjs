@@ -104,8 +104,8 @@ function collisionFrame(kind, lethal, bossHp=1000, extra='') {
     BossLife.isAirborne=MonsterKit.charging=()=>false;
     MountSkills.damageMult=BossLife.damageMult=PaceDirector.damageMult=()=>1;
     if ('${kind}'==='hurdle') PhysicsArena.hurdles=[{x:0,z:0,halfW:2,yaw:0,hitCooldown:0,mesh:{rotation:{x:0}}}];
-    if ('${kind}'==='traffic' || '${kind}'==='bus') world.aiCars=[{isBus:'${kind}'==='bus',speed:15,hitCooldown:0,nearMissCooldown:0,mesh:{position:{x:1,z:0},rotation:{y:-Math.PI/2}}}];
-    if ('${kind}'==='tram') world.trams=[{mesh:{position:{x:1,z:0}},hitCooldown:0,bellCooldown:0}];
+    if ('${kind}'==='traffic' || '${kind}'==='bus') world.aiCars=[{isBus:'${kind}'==='bus',speed:15,hitCooldown:0,nearMissCooldown:0,_box:'${kind}'==='bus'?{hw:1.9,hl:5}:{hw:1.2,hl:2.2},mesh:{position:{x:1,y:0,z:0},rotation:{y:-Math.PI/2}}}];
+    if ('${kind}'==='tram') world.trams=[{_box:{hw:1.25,hl:6.4},mesh:{position:{x:1,y:0,z:0},rotation:{y:0}},hitCooldown:0,bellCooldown:0}];
     if ('${kind}'==='projectile') {
       world.items=[]; world.bossProjectiles=[{active:true,x:0,z:0},{active:true,x:0,z:0}];
     }

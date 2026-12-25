@@ -300,3 +300,84 @@ test('what a collision shows follows from the same numbers: sparks off steel alo
   assert.deepEqual([r.quiet.sparks.length, r.quiet.smoke, r.quiet.scrap.length], [0, 0, 0]);
   assert.deepEqual(r.keyed, [true, false, true, true], 'a keyed collision repeats no faster than its gap, and a clock that starts again does not block it');
 });
+
+test('a journey under way shows its ice from the first frame of the title; it spreads on screen only in the freeze cinematic', () => {
+  const globe = (seen, cleared, title) => {
+    const d = setup();
+    d.run(`var U = { uCover: {value: 0}, uTime: {value: 0}, uMelt: {value: 0}, uC: {value: []}, uFx: {value: 0}, uRing: {value: -1}, uSweep: {value: -9}, uB: {value: []} };
+      for (let i = 0; i < 20; i++) { U.uC.value.push({w: -1}); U.uB.value.push(-1); }
+      EndingResume.update = AfterEnding.update = silent; var shatters = 0;
+      Object.assign(Chapter, { _build: silent, _shardTick: silent, _shatter() { shatters++; }, shell: { visible: false, material: { uniforms: U } }, _snap: true, cover: 0, _last: 0,
+        melt: new Array(Chapter._cities().length).fill(0), burst: new Array(Chapter._cities().length).fill(-1) });
+      app.mode = 'globe'; SpecialStages.state = { finalBeaten: false };
+      Story.seenMap = ${JSON.stringify(seen)}; app.clearedRegions = {}; ${cleared} ; TitleIntro.active = ${title};
+      Chapter.update(1);`);
+    return d;
+  };
+  const one = 'app.clearedRegions[GLOBE_CITIES[0].id] = true;';
+  let d = globe({ opening: 1 }, one, true);
+  assert.equal(d.run('Chapter.cover'), 1, 'iced on the title');
+  assert.equal(d.run('Chapter.melt[0]'), d.run('Chapter.MELT'), 'the freed city is already thawed');
+  d.run('TitleIntro.active = false; Chapter.update(1.05); Chapter.update(1.1)');
+  assert.equal(d.run('Chapter.cover'), 1, 'and it does not freeze again in the lobby');
+  assert.equal(d.run('shatters'), 0);
+  // a new player: no ice until the story, then the cinematic owns the spread
+  d = globe({}, '', true);
+  assert.equal(d.run('Chapter.cover'), 0);
+  d.run('TitleIntro.active = false; Chapter.update(1.05); Story.seenMap = { opening: 1 }; FreezeCine.active = true; FreezeCine.t = 1.5; Chapter.update(1.1)');
+  assert.ok(d.run('Chapter.cover') > 0 && d.run('Chapter.cover') < 0.7, 'spreading');
+  // progress that arrives from the cloud is shown as it stands, with no city shattering again
+  d = globe({}, '', false);
+  d.run(`Story.seenMap = { opening: 1 }; ${one} Chapter.update(1.1); Chapter.update(1.15)`);
+  assert.deepEqual([d.run('Chapter.cover'), d.run('Chapter.melt[0]') === d.run('Chapter.MELT'), d.run('shatters')], [1, true, 0]);
+  // a city won here still shatters its ice
+  d.run('app.clearedRegions[GLOBE_CITIES[1].id] = true; Chapter.update(1.2)');
+  assert.equal(d.run('shatters'), 1);
+});
+
+test('a push that runs its length throws the monster off; one broken off early does not', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { let sounds = 0; Impact.hit = () => { sounds++; return { mag: 1, crumple: 0 }; };
+    FeelFX.bossHit = ImpactFeel.bump = PhysicsArena.addImpactFeedback = FXPool.spawnShockwave = () => {};
+    const go = (ticks) => { sounds = 0; const b = { x: 0, z: 10, hitR: 4, spec: app.activeCity.boss, knockVx: 0, knockVz: 0 };
+      app.px = 0; app.pz = 5; app.speed = 30; PhysicsArena.impVx = PhysicsArena.impVz = 0; PhysicsArena.grind = { t: 0, ticks, next: 0 }; PhysicsArena._endGrind(b);
+      return { knock: b.knockVz, back: PhysicsArena.impVz, sounds, over: PhysicsArena.grind }; };
+    return JSON.stringify({ full: go(5), early: go(1) }); })()`));
+  assert.ok(r.full.knock > 15 && r.full.back < -12 && r.full.sounds === 1, 'the monster flies on, the ride springs back, with one heavy crash: ' + JSON.stringify(r.full));
+  assert.ok(r.early.knock === 0 && r.early.sounds === 0); assert.equal(r.full.over, null);
+});
+
+test('the hunt heats up behind the monster at speed, tightens the chase, and ends with the run', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { app.mode = 'driving'; app.phase = 'chase'; app.paused = false; app.px = app.pz = 0; app.heading = 0; app.speed = 40; app.timeLeft = 50; app.hearts = 3;
+    const at = (x, z) => { world.boss = { x, z, mesh: {}, hp: 90, maxHp: 100 }; return TensionFX._hunting(); };
+    const o = { near: at(0, 16), mid: at(0, 32), far: at(0, 60), behind: at(0, -16) }; app.speed = 5; o.slow = at(0, 16); app.speed = 40;
+    at(0, 16); for (let i = 0; i < 120; i++) TensionFX.update(1 / 60); o.lvl = TensionFX.hunt; o.draft = TensionFX.draftMult(); TensionFX.reset(); o.after = TensionFX.draftMult(); return JSON.stringify(o); })()`));
+  assert.ok(r.near > 0.9 && r.mid > 0.3 && r.mid < r.near && r.far === 0 && r.behind === 0 && r.slow === 0, JSON.stringify(r));
+  assert.ok(r.lvl > 0.85 && r.draft > 1.02 && r.draft <= 1.03, 'the wake is a few per cent, no more'); assert.equal(r.after, 1);
+});
+
+// Owner, 2026-12-25: a monster caved in like a can on the first ram. A dent goes only as deep as the damage so far allows.
+test('sound steel takes a shallow knock, a beaten body gives way', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`JSON.stringify([0, 0.1, 0.5, 1, 2].map((v) => CrumpleEngine.give(v)))`));
+  assert.ok(r[0] <= 0.25 && r[1] < 0.35 && r[2] > r[1] && r[3] === 1 && r[4] === 1, r.join(' '));
+  assert.ok(d.run('CrumpleEngine.MAX') <= 0.1);
+});
+
+test('a monster shows its damage in steps, at the places it was hit, and the Titan shows none of it', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const puffs = []; FXPool.spawnDamageSmoke = (x, y, z, c, l, o) => puffs.push({ x, z, c, o }); FXPool.spawnMetalDebris = SparkFX.burst = () => {};
+    app.mode = 'driving'; app.px = app.pz = 0;
+    const make = (isFinal) => { const mesh = new THREE.Group(), chassis = new THREE.Group(); mesh.add(chassis); mesh.userData = { chassis, deformMeshes: [] }; return { mesh, x: 0, z: 0, yaw: 0, hp: 100, maxHp: 100, curSpd: 20, spec: { isFinal } }; };
+    const run = (b, hp) => { b.hp = hp; MonsterWounds.mark(b, { x: 1.5, y: 1.4, z: -2 }, 0.1); puffs.length = 0; for (let i = 0; i < 60; i++) MonsterWounds.update(b, 1 / 60); return { n: puffs.length, bits: b.wounds ? b.wounds.bits.length : 0, places: b.wounds ? b.wounds.list.length : 0, at: puffs[0] || null }; };
+    const b = make(false), out = { fresh: run(b, 90), wisp: run(b, 75), smoke: run(b, 55), dark: run(b, 30), fire: run(b, 12), titan: run(make(true), 12) };
+    const z0 = b.mesh.position.y; for (let i = 0; i < 90; i++) MonsterWounds.lay(b, 1 / 60); const laid = ImpactFeel._on.length; ImpactFeel.restore(); out.laid = laid; out.back = b.mesh.position.y === z0 && b.mesh.rotation.z === 0;
+    return JSON.stringify(out); })()`));
+  assert.ok(r.fresh.n === 0 && r.fresh.bits === 0, 'the first tenth: dents and scratches only');
+  assert.ok(r.wisp.n > 0 && r.wisp.n < r.smoke.n && r.smoke.n < r.dark.n && r.dark.n <= r.fire.n, 'more smoke step by step: ' + [r.wisp.n, r.smoke.n, r.dark.n, r.fire.n]);
+  assert.ok(Math.abs(r.wisp.at.x - 1.5) < 0.01 && Math.abs(r.wisp.at.z + 2) < 0.01, 'it comes from where it was hit');
+  assert.deepEqual([r.wisp.bits, r.smoke.bits, r.fire.bits], [0, 1, 2]); assert.equal(r.fire.places, 1, 'the same place hit again is one wound');
+  assert.ok(r.titan.n === 0 && r.titan.bits === 0);
+  assert.ok(r.laid > 0 && r.back, 'the sag is only laid on for the drawing');
+});

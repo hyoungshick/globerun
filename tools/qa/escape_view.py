@@ -14,7 +14,7 @@ URL = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/escape_view'
 os.makedirs(OUT, exist_ok=True)
 INIT = ("localStorage.setItem('globerun_story_v1', JSON.stringify({opening:1,rings:1,grandprix:1,escape:1,escape_after:1,final:1,ending:1})); localStorage.setItem('globerun_training_v1','1'); localStorage.setItem('globerun_coach_v1','1');"
-        "localStorage.setItem('globerun_mode_v1', JSON.stringify({id:'normal',picked:true,tourMin:null,cleared:{easy:0,normal:0,hard:0}})); window.__qaSkipPick = true;")
+        "localStorage.setItem('globerun_mode_v1', JSON.stringify({id:'normal',picked:true,tourMin:null,cleared:{easy:0,normal:0,hard:0}}));")
 # Is the Titan's body (its middle, at a third of its height) inside the picture?
 SEEN = """(() => { const b = BonusEscape.b; if (!b || !b.mesh) return null;
   const box = new THREE.Box3(); b.mesh.traverse(o => { if (o.isMesh && o.visible && !o.userData.isBossMarker) box.expandByObject(o); });
@@ -31,6 +31,9 @@ with sync_playwright() as p:
         pg.goto(URL + '?notitle'); pg.wait_for_function("typeof app !== 'undefined' && app.mode === 'globe'", timeout=180000)
         pg.evaluate(f"pickMount('{mount}', false)")
         pg.evaluate("app.activeCity = BONUS_CITY; launchDiveIntoCity()")
+        # Through the ride pick, as a player goes in: skipping it hid a stage that ran with no Titan.
+        pg.wait_for_function("MountPick.active", timeout=300000); pg.wait_for_timeout(500)
+        pg.evaluate(f"MountPick.idx = MountPick.ids.indexOf('{mount}'); MountPick._sync(true); MountPick.confirm()")
         pg.wait_for_function("BonusRunner.active && app.phase === 'bonus'", timeout=300000)
         samples = []
         for i in range(44):
