@@ -97,7 +97,6 @@ async ([cityIdx, step, mount, skill, seed]) => {
         if (along > 0 && Math.abs(lat) < 11) { tx = app.px + Math.cos(yaw) * (lat >= 0 ? 30 : -30); tz = app.pz - Math.sin(yaw) * (lat >= 0 ? 30 : -30); if (F.state === 'lunge' && dd < 26) roll = true; }
       }
       if ((F.zones || []).some((k) => !k.ice && k.t < 0.35 && Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.5)) roll = true;
-      if ((F.rings || []).some((r) => r.delay <= 0 && !r.hit && Math.abs(dd - r.r) < 5 && Math.hypot(app.px - r.x, app.pz - r.z) > 1)) roll = true;
       (F.mines || []).forEach((m) => {
         const vx = m.x - app.px, vz = m.z - app.pz, along = vx * Math.sin(app.heading) + vz * Math.cos(app.heading), lat = vx * Math.cos(app.heading) - vz * Math.sin(app.heading);
         if (along > 0 && along < 16 && Math.abs(lat) < 4.5) { const s2 = lat >= 0 ? -1 : 1; tx = app.px + Math.sin(app.heading) * 10 + Math.cos(app.heading) * 6 * s2; tz = app.pz + Math.cos(app.heading) * 10 - Math.sin(app.heading) * 6 * s2; }

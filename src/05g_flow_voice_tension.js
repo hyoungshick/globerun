@@ -1501,7 +1501,7 @@
       _smashCrates() {
         const p = this.cratePos;
         FXPool.spawnBurst(p.x, 1.4, p.z, 0xf59e0b, 40);
-        FXPool.spawnShockwave(p.x, 0.3, p.z, 0xfde047, 10);
+        FXPool.spawnGroundKick(p.x, 0.3, p.z, 10);
         FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(p.x, 1.2, p.z, 0xb45309, 0xef4444, 10);
         SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.7, false);
         this._retireCrates();
@@ -1588,7 +1588,7 @@
           b.defeated = true;
           if (typeof shatterBossIntoPieces === 'function') shatterBossIntoPieces(b);
           FXPool.spawnBurst(b.x, 1.6, b.z, 0xfde047, 50);
-          FXPool.spawnShockwave(b.x, 0.3, b.z, 0x38bdf8, 16);
+          FXPool.spawnGroundKick(b.x, 0.3, b.z, 16);
         }
         SoundStudio.playCatastrophicBossShatter && SoundStudio.playCatastrophicBossShatter();
         FXPool.addFloatingText(app.lang === 'en' ? '🏆 MONSTER DOWN!' : '🏆 몬스터 격파!', '#fde047');

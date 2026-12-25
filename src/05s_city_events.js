@@ -107,7 +107,7 @@
           k.ring.material.opacity = 0.4 + 0.45 * Math.abs(Math.sin(performance.now() * 0.02));
           if (k.t <= 0) {
             FXPool.spawnBurst(k.x, 1.2, k.z, k.col, 18);
-            FXPool.spawnShockwave(k.x, 0.2, k.z, k.col, 5);
+            FXPool.spawnGroundKick(k.x, 0.2, k.z, 5);
             if (Math.hypot(app.px - k.x, app.pz - k.z) < k.r + 0.6) {
               if (MountSkills.dodging()) MountSkills.onDodged('volley');
               else if (app.py < 0.7 && app.superDashTimer <= 0 && app.invulnTimer <= 0) {

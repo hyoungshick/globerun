@@ -71,7 +71,7 @@ test('WaterRescue retires its landing ring at run boundaries and never reuses a 
     world: { edges: [{ ax: 0, az: 0, dx: 0, dz: 50, lenSq: 2500, isBridge: false }] },
     PhysicsArena: { vx: 0, vz: 0, vLat: 0, vy: 0, grounded: true },
     WaterSplashFX: { burst() {}, drive() {}, update() {}, _ring() {}, _emit() {} },
-    FXPool: { addFloatingText() {}, spawnDriftPuff() {}, spawnShockwave() {} },
+    FXPool: { addFloatingText() {}, spawnDriftPuff() {}, spawnGroundKick() {} },
     SoundStudio: { playJumpSpring() {} },
     playerRoot: { position: { set() {} }, rotation: { y: 0 } },
     Set, Array, Math, Object

@@ -639,7 +639,7 @@ for(const kind of ['boost','time','heart','warp']) test('cloud tour replacement 
   for(const newer of [false,true]) {
     const d=rouletteFixture();
     d.run(`
-      FeelFX.pickup=FXPool.spawnSonicMachCone=syncMascotExpressionAndHeartDamage=renderTopRightHearts=silent;
+      FeelFX.pickup=syncMascotExpressionAndHeartDamage=renderTopRightHearts=silent;
       app.boostGauge=20; app.stageMaxSec=60; app.timeLeft=10; app.hearts=1; app.maxHearts=3;
       app.hyperWarpTimer=app.superDashTimer=app.boostTimer=app.invulnTimer=0;
       const itemState=()=>[app.boostGauge,app.timeLeft,app.hearts,app.hyperWarpTimer];

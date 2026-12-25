@@ -425,7 +425,7 @@
         };
       },
       _splash(x, z, big, down) {
-        FXPool.spawnBurst(x, 0.8, z, 0xe0f7ff, big ? 40 : 10); FXPool.spawnShockwave(x, 0.12, z, 0xbae6fd, big ? 15 : 5);
+        FXPool.spawnBurst(x, 0.8, z, 0xe0f7ff, big ? 40 : 10); FXPool.spawnGroundKick(x, 0.12, z, big ? 15 : 5);
         if (big) { for (let k = 0; k < 5; k++) FXPool.spawnDriftPuff(x + (k - 2) * 1.6, 1.4, z, 0xe0f2fe); SfxBank.play(down ? 'life_boom' : 'life_whale', { at: { x, z }, gain: down ? 0.5 : 0.75, lowpass: down ? 700 : 0 }); }
       },
 
@@ -620,12 +620,12 @@
           this.chute.visible = land < 1; this.beacon.visible = land >= 1;
           this.crate.position.set(K.x, land < 1 ? 19 * (1 - land) : 0.25 + 0.25 * Math.abs(Math.sin(K.t * 2.4)), K.z);
           this.crate.rotation.set(land < 1 ? Math.sin(K.t * 2.3) * 0.1 : 0, K.t * 0.8, land < 1 ? Math.cos(K.t * 1.9) * 0.1 : 0);
-          if (land >= 1 && !K.down) { K.down = true; FXPool.spawnShockwave(K.x, 0.2, K.z, 0xfde68a, 7); SfxBank.play('punch_heavy_0', { at: K, gain: 0.5 }); }
+          if (land >= 1 && !K.down) { K.down = true; FXPool.spawnGroundKick(K.x, 0.2, K.z, 7); SfxBank.play('punch_heavy_0', { at: K, gain: 0.5 }); }
           if (land > 0.55 && Math.hypot(app.px - K.x, app.pz - K.z) < C.reach && app.py < 3) {
             K.s = 'done'; this.crate.visible = false;
             MountSkills.gain(C.gauge, K.x, K.z);
             FeelFX.pickup(app.px, app.py, app.pz, 0xfde047);
-            FXPool.spawnBurst(K.x, 1.4, K.z, 0xfde047, 34); FXPool.spawnShockwave(K.x, 0.25, K.z, 0xfacc15, 11);
+            FXPool.spawnBurst(K.x, 1.4, K.z, 0xfde047, 34); FXPool.spawnGroundKick(K.x, 0.25, K.z, 11);
             SfxBank.play('life_drop', { gain: 0.6, rateVar: 0 }); SfxBank.play('break_0', { gain: 0.4 });
             FXPool.addFloatingText(en ? '🎁 Supplies! Gauge way up' : '🎁 보급 획득! 게이지 대폭 상승', '#fde047');
           } else if (K.t > C.life) { K.s = 'done'; this.crate.visible = false; }

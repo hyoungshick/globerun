@@ -43,7 +43,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1500)
     pg.evaluate('''()=>{ window.__T={}; const W=(obj,name,key)=>{ const f=obj[name]; if(typeof f!=='function') return; obj[name]=function(){ const s=performance.now(); try { return f.apply(this, arguments); } finally { const d=performance.now()-s; const r=__T[key]||(__T[key]=[0,0,0]); r[0]+=d; r[1]++; r[2]=Math.max(r[2],d); } }; };
       W(CrumpleEngine,'deformVehicle','crumple'); W(ImpactFeel,'ram','impactRam'); W(ComicHit,'show','comicShow'); W(ComicHit,'word','comicWord');
-      ['spawnMetalDebris','spawnBurst','spawnShockwave','addFloatingText'].forEach(n=>W(FXPool,n,n)); W(SfxBank,'play','sfx'); W(SoundStudio,'playHeavyMetalCrash','crashSnd');
+      ['spawnMetalDebris','spawnBurst','spawnGroundKick','addFloatingText'].forEach(n=>W(FXPool,n,n)); W(SfxBank,'play','sfx'); W(SoundStudio,'playHeavyMetalCrash','crashSnd');
       W(MountSkills,'gain','gain'); if (window.RamCombo) W(RamCombo,'onHit','combo'); W(window,'detachBossArmorPanelsForHp','armorPanels'); W(SparkFX,'burst','sparkBurst'); W(FeelFX,'vibrate','vibrate');
       if (typeof RamCombo!=='undefined') W(RamCombo,'onHit','combo'); if (typeof BossLife!=='undefined') { W(BossLife,'onHit','bossLifeHit'); } }''')
     cdp=ctx.new_cdp_session(pg); cdp.send('Profiler.enable'); cdp.send('Profiler.setSamplingInterval',{'interval':200})

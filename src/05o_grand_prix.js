@@ -562,7 +562,7 @@
         this.piles.forEach((pl) => {
           if (pl.fallT > 0) {
             pl.fallT -= dt; pl.mesh.position.y = Math.max(0, pl.fallT / 0.6) ** 2 * 14;
-            if (pl.fallT <= 0) { pl.mesh.position.y = 0; FXPool.spawnShockwave && FXPool.spawnShockwave(pl.x, 0.2, pl.z, 0xfde047, 5); if (Math.hypot(pl.x - app.px, pl.z - app.pz) < 160 && SoundStudio.playHeavyMetalCrash) SoundStudio.playHeavyMetalCrash(0.4, false); }
+            if (pl.fallT <= 0) { pl.mesh.position.y = 0; FXPool.spawnGroundKick(pl.x, 0.2, pl.z, 5); if (Math.hypot(pl.x - app.px, pl.z - app.pz) < 160 && SoundStudio.playHeavyMetalCrash) SoundStudio.playHeavyMetalCrash(0.4, false); }
           }
         });
         // rivals ahead throw peels or oil back at you: one at a time, only when you are close behind
@@ -695,7 +695,7 @@
           P.fw = 0.55 + Math.random() * 0.5;
           const q = new THREE.Vector3((Math.random() - 0.5) * 30, 16 + Math.random() * 8, -8 - Math.random() * 6).applyMatrix4(P.g.matrixWorld);
           const col = [0xfde047, 0xf472b6, 0x60a5fa, 0x4ade80][Math.floor(Math.random() * 4)];
-          FXPool.spawnBurst(q.x, q.y, q.z, col, 26); FXPool.spawnShockwave && FXPool.spawnShockwave(q.x, q.y, q.z, col, 6);
+          FXPool.spawnBurst(q.x, q.y, q.z, col, 26); FXPool.spawnGroundKick(q.x, q.y, q.z, 6);
           if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.18, rate: 1.6 + Math.random() * 0.4 });
         }
         if (t > 6.5) this._endCeremony();

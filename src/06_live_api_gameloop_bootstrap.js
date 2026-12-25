@@ -1329,7 +1329,7 @@
           WaterSplashFX.burst(sx, sz, 1.6, this.dx * 0.4, this.dz * 0.4);
           WaterSplashFX.burst(sx + this.dz * 2.5, sz - this.dx * 2.5, 1.4, 0, 0);
           WaterSplashFX.burst(sx - this.dz * 2.5, sz + this.dx * 2.5, 1.4, 0, 0);
-          FXPool.spawnShockwave(sx, 0.05, sz, 0x7dd3fc, 18);
+          FXPool.spawnGroundKick(sx, 0.05, sz, 18);
           SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.8, false);
           FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.6);
           SoundStudio.playMaleCommentary && SoundStudio.playMaleCommentary('bridge_ko', true);
@@ -2501,13 +2501,6 @@
               sy = (-_projVec.y * 0.5 + 0.5) * cw.height;
             }
           }
-          ctx.strokeStyle = ib.color;
-          ctx.globalAlpha = Math.max(0, (1 - p) * 0.90);
-          ctx.lineWidth = Math.max(1, 8 * (1 - p) + 2);
-          ctx.beginPath();
-          ctx.arc(sx, sy, Math.max(1.5, 22 + p * Math.max(0, ib.maxR || 120)), 0, Math.PI * 2);
-          ctx.stroke();
-
           // Thin spark lines only (the old white filled starburst hid the monster).
           if (p < 0.5) {
             ctx.globalAlpha = (1 - p / 0.5) * 0.85;
@@ -2549,7 +2542,7 @@
         const cx = cw.width * 0.5, cy = cw.height * 0.46;
         const maxR = Math.hypot(cx, cy) * 1.15;
         // The middle stays clear: the road ahead and the monster are what the player steers by.
-        // Streaks, tint and rings start outside CLEAR (a share of the shorter half-side), so on a
+        // Streaks and tint start outside CLEAR (a share of the shorter half-side), so on a
         // phone in landscape they fill the left and right edges and the corners.
         const clearR = Math.min(cx, cy) * 1.05;
         const warpGrad = ctx.createRadialGradient(cx, cy, clearR, cx, cy, maxR);
@@ -2571,14 +2564,6 @@
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(ang) * rStart, cy + Math.sin(ang) * rStart);
           ctx.lineTo(cx + Math.cos(ang) * rEnd, cy + Math.sin(ang) * rEnd);
-          ctx.stroke();
-        }
-        for (let ring = 0; ring < 3; ring++) {
-          const rp = ((nowT * 0.55 + ring * 0.33) % 1.0);
-          ctx.strokeStyle = `rgba(125, 211, 252, ${(1 - rp) * 0.55})`;
-          ctx.lineWidth = 3.5 * (1 - rp) + 1;
-          ctx.beginPath();
-          ctx.arc(cx, cy, clearR + rp * (maxR - clearR), 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.restore();
@@ -3262,7 +3247,7 @@
         PhysicsArena.vz = Math.cos(app.heading) * app.speed;
         PhysicsArena.vLat = 0;
         app.invulnTimer = Math.max(app.invulnTimer || 0, 1.5);
-        FXPool.spawnShockwave(app.px, 0.15, app.pz, 0x67e8f9, 9);
+        FXPool.spawnGroundKick(app.px, 0.15, app.pz, 9);
         SoundStudio.playJumpSpring && SoundStudio.playJumpSpring();
         if (this.ring) this.ring.visible = false;
         app.mode = 'driving';
@@ -3689,7 +3674,7 @@
             }
             FXPool.spawnBurst(impX - fwdX * 1.2, baseY + 1.8, impZ - fwdZ * 1.2, 0x67e8f9, 52);
             FXPool.spawnBurst(impX, baseY + 2.2, impZ, 0xfef08a, 48);
-            FXPool.spawnShockwave(impX, baseY + 0.35, impZ, 0x34d399, 16.0);
+            FXPool.spawnGroundKick(impX, baseY + 0.35, impZ, 16.0);
             app.matrixRings.push(
               { age: 0, maxAge: 1.45, maxR: 260, cyan: true, tilt: 0.12 },
               { age: -0.22, maxAge: 1.35, maxR: 340, cyan: false, tilt: -0.10 },
@@ -3733,16 +3718,14 @@
               b.flyVy = 18.5;
               if (typeof shatterBossIntoPieces === 'function') shatterBossIntoPieces(b);
             }
-            FXPool.spawnSonicMachCone(impX, baseY + 2.1, impZ, yaw, 0xfacc15);
             SoundStudio.playCatastrophicBossShatter();
             app.matrixRings.push({ age: 0, maxAge: 0.95, maxR: 480, cyan: true, tilt: 0 });
           }
 
           if (el >= 3.45 && !app.takedownStage3Done) {
             app.takedownStage3Done = true;
-            FXPool.spawnSonicMachCone(impX, baseY + 2.4, impZ, yaw, 0xe879f9);
             FXPool.spawnBurst(impX, baseY + 2.6, impZ, 0xfef08a, 70);
-            FXPool.spawnShockwave(impX, baseY + 0.35, impZ, 0x38bdf8, 22.0);
+            FXPool.spawnGroundKick(impX, baseY + 0.35, impZ, 22.0);
             SoundStudio.playHeavyMetalCrash(1.65, true);
           }
 
@@ -4142,7 +4125,6 @@
         const prevSD = app.superDashTimer;
         app.superDashTimer = Math.max(0, app.superDashTimer - dt);
         if (prevSD > 1.75 && app.superDashTimer <= 1.75) {
-          FXPool.spawnSonicMachCone(app.px, app.py + 1.2, app.pz, app.heading);
         }
         if (Math.random() < 0.85) {
           FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.6, app.py + 0.65, app.pz - Math.cos(app.heading) * 1.6, Math.random() > 0.45 ? 0xfacc15 : 0x38bdf8);

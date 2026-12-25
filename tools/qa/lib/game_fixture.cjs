@@ -68,7 +68,7 @@ function setup(store = new Map(), session = new Map()) {
   run(`
     const silent = () => {};
     for (const k of Object.keys(SoundStudio)) if (typeof SoundStudio[k] === 'function') SoundStudio[k] = silent;
-    FXPool.addFloatingText = FXPool.spawnShockwave = FeelFX.boostStart = silent;
+    FXPool.addFloatingText = FXPool.spawnGroundKick = FeelFX.boostStart = silent;
     CoachTutorial.notify = silent;
     ${section("window.addEventListener('blur', () => DrivingInput.reset()", 'function bindTouch')}
     ${section("const jumpBtn = document.getElementById('mJumpBtn');", "window.addEventListener('resize'")}
@@ -705,7 +705,7 @@ function duelResources() {
     attackBoss.mesh.add(attackBoss.mesh.userData.chassis); cityWorldGroup.add(attackBoss.mesh);
     FinalDuel.b=attackBoss; FinalDuel._dims=()=>({hw:8,hd:6,h:12,k:1});
     FinalDuel._atmosphere=FinalDuel._shardBurst=FinalDuel._shardTick=FinalDuel._tint=BossLife.animate=silent;
-    FXPool.spawnShockwave=FeelFX.vibrate=SoundStudio.playHeavyMetalCrash=detachBossArmorPanelsForHp=silent;
+    FXPool.spawnGroundKick=FeelFX.vibrate=SoundStudio.playHeavyMetalCrash=detachBossArmorPanelsForHp=silent;
     FinalDuel.R=180; FinalDuel.cx=FinalDuel.cz=0;
     playerRoot=new THREE.Group(); camera=new THREE.PerspectiveCamera();
     MonsterFace.tex.glow=new THREE.Texture(); ExhaustFX._tex=function(p){return this.tex[p]||(this.tex[p]=new THREE.Texture())};
@@ -870,7 +870,7 @@ function escapeFixture(mount) {
   d.run(`
     Object.assign(app, { mountId: '${mount || 'car'}', phase: 'bonus', px: 0, pz: 0, py: 0, heading: 0, speed: 20, invulnTimer: 0, superDashTimer: 0, hyperWarpTimer: 0, timeLeft: 30, stageMaxSec: 34 });
     app.maxHearts = MOUNTS[app.mountId].maxHearts; app.hearts = app.maxHearts;
-    FXPool.spawnShockwave = FXPool.addFloatingText = ComicHit.show = silent;
+    FXPool.spawnGroundKick = FXPool.addFloatingText = ComicHit.show = silent;
     PhysicsArena.camTrauma = 0;
     BonusEscape.b = attackBoss; attackBoss.life = null; attackBoss.x = 0; attackBoss.z = -12;
     BonusEscape.hitsBy = {}; BonusEscape.hitCd = 0; BonusEscape.press = 1; BonusEscape._first = {};

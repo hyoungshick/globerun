@@ -488,7 +488,7 @@
         if (c % 5 === 0 && typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 1.4 });
         FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 36);
         FXPool.spawnBurst(r.x, r.y, r.z, 0xffffff, 18);
-        FXPool.spawnShockwave(r.x, r.y, r.z, 0xfacc15, 5 + Math.min(4, c * 0.3));
+        FXPool.spawnRingPop(r.x, r.y, r.z, 0xfacc15, 5 + Math.min(4, c * 0.3));
         if (r.mesh && r.mesh.material) {
           const old = r.mesh.material;
           r.mesh.material = old.clone(); r.mesh.material.color.setRGB(1.8, 1.7, 1.3);
@@ -814,7 +814,7 @@
           if (L.mark) { L.mark.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(L.t * 12)); L.mark.scale.setScalar(P.r * (1.25 - 0.25 * Math.min(1, L.t / L.crouch))); }
           if (L.t >= L.crouch) {
             L.phase = 'air'; L.t = 0; L.x0 = b.x; L.z0 = b.z; this.spd = 0;
-            FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 10); FXPool.spawnBurst(b.x, 1, b.z, 0xe0f2fe, 24);
+            FXPool.spawnGroundKick(b.x, 0.3, b.z, 10); FXPool.spawnBurst(b.x, 1, b.z, 0xe0f2fe, 24);
             PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.3);
             if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.6, rate: 0.6 });
           }
@@ -853,7 +853,7 @@
         this.leapCd = (P.every[0] + Math.random() * (P.every[1] - P.every[0])) / (this.press || 1);
         b.x = L.x1; b.z = L.z1; this.spd = 0; this.stun = 0.55;
         b.yaw = Math.atan2(app.px - b.x, app.pz - b.z);
-        FXPool.spawnShockwave(b.x, 0.3, b.z, 0xbae6fd, 20);
+        FXPool.spawnGroundKick(b.x, 0.3, b.z, 20);
         FXPool.spawnBurst(b.x, 1.5, b.z, 0xe0f2fe, 40);
         PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.7);
         if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 1.0, rate: 0.62 });
@@ -929,7 +929,7 @@
         PhysicsArena.losePlayerHearts(k * ((MOUNTS[app.mountId] && MOUNTS[app.mountId].maxHearts) || 4) / n, b.x, b.z, 0.4, true);
         if (PhysicsArena.halted()) return;
         app.speed = Math.max(app.speed, ref * 0.85);
-        FXPool.spawnShockwave(app.px, 0.3, app.pz, 0xf97316, 9);
+        FXPool.spawnGroundKick(app.px, 0.3, app.pz, 9);
         ComicHit.show(app.px, 2.4, app.pz, 'big', { text: app.lang === 'en' ? 'SMASH!!' : '쾅!!' });
         SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(1.1, false);
       },
@@ -1092,8 +1092,8 @@
         });
         if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, phase === 3);
         FXPool.spawnMetalDebris(b.x, 4, b.z, b.spec.primaryHex, b.spec.accentHex, 70);
-        FXPool.spawnShockwave(b.x, 0.4, b.z, phase === 2 ? 0x60a5fa : 0xf43f5e, 26);
-        FXPool.spawnShockwave(b.x, 3.0, b.z, 0xffffff, 18);
+        FXPool.spawnGroundKick(b.x, 0.4, b.z, 26);
+        FXPool.spawnGroundKick(b.x, 3.0, b.z, 18);
         FeelFX.flash = Math.max(FeelFX.flash, 0.5); FeelFX.flashColor.setHex(phase === 2 ? 0x93c5fd : 0xfda4af);
         FeelFX.rollTrauma = 1; PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma, 0.9);
         PhysicsArena.freeze(0.3);   // capped at HITSTOP_MAX

@@ -25,7 +25,7 @@
         PhysicsArena.camTrauma = Math.min(1, (PhysicsArena.camTrauma || 0) + 0.05 * c);
         if (c >= 3) { FeelFX.flash = Math.max(FeelFX.flash, 0.06 + 0.02 * c); FeelFX.flashColor.setHex(this.TIER[c]); }
         // a ring in the combo's colour, wider every link
-        if (c >= 2) FXPool.spawnShockwave(x, 0.5, z, this.TIER[c], 6 + c * 2.2);
+        if (c >= 2) FXPool.spawnGroundKick(x, 0.5, z, 6 + c * 2.2);
         if (c >= 4) SparkFX.burst(x, 2.2, z, this.TIER[c], 40 + c * 10, 26 + c * 2, { up: 0.6, hot: 4.5 });
         // in the hand: the blow, then the metal still trembling
         FeelFX.vibrate([0, 70 + c * 10, 30, 34, 26, 22, 24, 14, 22, 9]);
@@ -292,7 +292,7 @@
         if (p.contact !== 'metal' || p.b === 'stone') {
           const puffs = Math.min(5, Math.round(p.J / 7));
           for (let i = 0; i < puffs; i++) FXPool.spawnDamageSmoke(p.x - p.nx * 0.4, 0.4 + i * 0.25, p.z - p.nz * 0.4, p.b === 'wood' ? 0x8a7a5c : 0xb8b2a6, p.k < 0.45);
-          if (p.k > 0.3) FXPool.spawnShockwave(p.x, 0.15, p.z, 0xe7e0d2, 1.5 + 5 * Math.sqrt(p.k));
+          if (p.k > 0.3) FXPool.spawnGroundKick(p.x, 0.15, p.z, 1.5 + 5 * Math.sqrt(p.k));
         }
         if (p.crumple > 0.12 && p.a === 'metal') {
           const ud = typeof mountMeshes !== 'undefined' && mountMeshes[app.mountId] && mountMeshes[app.mountId].userData;

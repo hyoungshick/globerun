@@ -305,7 +305,7 @@ for(const boundary of ['newRun','newTour']) {
   });
   test('combat impact overlays are released at '+boundary,()=>{
     const d=transientHudFixture();d.run('ComicHit.show(0,0,0,"crit")');
-    assert.equal(d.run('comicNodes.length'),2);
+    assert.equal(d.run('comicNodes.length'),1);
     d.run('TourScope.'+boundary+'()');
     assert.equal(d.run('comicNodes.every(el=>el.removed)'),true);
   });

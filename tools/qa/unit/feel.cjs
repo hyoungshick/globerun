@@ -282,7 +282,7 @@ test('a collision is worked out once from its physics: energy, impulse, and what
 test('what a collision shows follows from the same numbers: sparks off steel along the surface, dust off stone, scrap where metal gave way', () => {
   const d = setup();
   const r = JSON.parse(d.run(`(() => { const sparks = [], smoke = [], scrap = [], rings = []; let snd = 0;
-    SparkFX.burst = (x, y, z, hex, n, sp, o) => sparks.push({ n, sp, o }); SparkFX.flare = () => {}; FXPool.spawnDamageSmoke = () => smoke.push(1); FXPool.spawnShockwave = (x, y, z, c, rad) => rings.push(rad);
+    SparkFX.burst = (x, y, z, hex, n, sp, o) => sparks.push({ n, sp, o }); SparkFX.flare = () => {}; FXPool.spawnDamageSmoke = () => smoke.push(1); FXPool.spawnGroundKick = (x, y, z, c, rad) => rings.push(rad);
     FXPool.spawnMetalDebris = (x, y, z, a, b, n, dir) => scrap.push({ n, dir }); SoundStudio.playImpact = () => { snd++; };
     const car = { a: 'metal', m1: 1.28, x: 3, z: 4, nx: 1, nz: 0 }, take = () => { const o = { sparks: sparks.slice(), smoke: smoke.length, scrap: scrap.slice(), rings: rings.slice() }; sparks.length = smoke.length = scrap.length = rings.length = 0; return o; };
     Impact.hit({ ...car, b: 'stone', vn: 5 }); const bump = take(); Impact.hit({ ...car, b: 'stone', vn: 30 }); const hard = take();
@@ -337,7 +337,7 @@ test('a journey under way shows its ice from the first frame of the title; it sp
 test('a push that runs its length throws the monster off; one broken off early does not', () => {
   const d = setup();
   const r = JSON.parse(d.run(`(() => { let sounds = 0; Impact.hit = () => { sounds++; return { mag: 1, crumple: 0 }; };
-    FeelFX.bossHit = ImpactFeel.bump = PhysicsArena.addImpactFeedback = FXPool.spawnShockwave = () => {};
+    FeelFX.bossHit = ImpactFeel.bump = PhysicsArena.addImpactFeedback = FXPool.spawnGroundKick = () => {};
     const go = (ticks) => { sounds = 0; const b = { x: 0, z: 10, hitR: 4, spec: app.activeCity.boss, knockVx: 0, knockVz: 0 };
       app.px = 0; app.pz = 5; app.speed = 30; PhysicsArena.impVx = PhysicsArena.impVz = 0; PhysicsArena.grind = { t: 0, ticks, next: 0 }; PhysicsArena._endGrind(b);
       return { knock: b.knockVz, back: PhysicsArena.impVz, sounds, over: PhysicsArena.grind }; };

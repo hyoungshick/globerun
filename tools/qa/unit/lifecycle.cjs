@@ -251,12 +251,12 @@ test('the confetti show runs in game frames and ends at its run boundary', ()=>{
   assert.deepEqual({...out.afterRun},{on:false,canvas:false,banner:''});
   assert.equal(out.ended,true,'a show ends on its own');
 });
-for (const attack of ['zone','ring','mine']) for (const lethal of [true,false]) {
+for (const attack of ['zone','mine']) for (const lethal of [true,false]) {
   test('terminal final duel hazard boundary: '+attack+' lethal='+lethal,()=>{
     const d=duelResources();
     d.run(`
       Object.assign(app,{activeCity:FINAL_CITY,runTour:currentTourId(),phase:'chase',mode:'driving',px:0,pz:0,py:0,hearts:${lethal?.25:4},maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,damageTaken:0,speed:20});
-      RunEnd.begin(); FirstRun.tryLastStand=()=>false; FinalDuel.form=2; FinalDuel.zones=[]; FinalDuel.rings=[]; FinalDuel.mines=[];
+      RunEnd.begin(); FirstRun.tryLastStand=()=>false; FinalDuel.form=2; FinalDuel.zones=[]; FinalDuel.mines=[];
       FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
       FinalDuel._tip=ComicHit.show=FinalDuel._shard=silent;
       let pending, before, after;
@@ -264,10 +264,6 @@ for (const attack of ['zone','ring','mine']) for (const lethal of [true,false]) 
         FinalDuel._zone(40,40,5,1,false);pending=FinalDuel.zones[0];before=pending.t;
         FinalDuel._zone(0,0,5,.01,false);
         FinalDuel._updateZones(.05);after=pending.t;
-      }else if('${attack}'==='ring'){
-        FinalDuel._ringWave({x:40,z:40,spec:{}},1);pending=FinalDuel.rings[0];before=pending.delay;
-        FinalDuel._ringWave({x:0,z:0,spec:{}},0);FinalDuel.rings[1].r=0;
-        FinalDuel._updateRings(.05);after=pending.delay;
       }else{
         FinalDuel._mine(40,40);pending=FinalDuel.mines[0];before=pending.t;
         FinalDuel._mine(0,0);FinalDuel.mines[1].t=1;
@@ -279,29 +275,29 @@ for (const attack of ['zone','ring','mine']) for (const lethal of [true,false]) 
     assert.equal(d.run('after===before'),lethal,'the remaining hazard must freeze only after a terminal hit');
   });
 }
-for (const attack of ['lunge','beam','dash','zone-to-ring','mine-to-ring']) for (const lethal of [true,false]) {
+for (const attack of ['lunge','beam','dash','zone-to-zone','mine-to-zone']) for (const lethal of [true,false]) {
   test('terminal final duel controller boundary: '+attack+' lethal='+lethal,()=>{
     const d=duelResources();
     d.run(`
       Object.assign(app,{activeCity:FINAL_CITY,runTour:currentTourId(),phase:'chase',mode:'driving',px:0,pz:1,py:0,hearts:${lethal?.25:4},maxHearts:4,invulnTimer:0,superDashTimer:0,hyperWarpTimer:0,damageTaken:0,speed:20});
       RunEnd.begin(); FirstRun.tryLastStand=()=>false;
-      Object.assign(FinalDuel,{form:2,st:1,state:'cast',vx:0,vz:0,cv:0,cvx:0,cvz:0,lungeHit:false,lungeYaw:0,dashYaw:0,beamYaw:0,beamDir:1,beamHit:false,zones:[],rings:[],mines:[],_carDim:{hd:6,hw:8}});
+      Object.assign(FinalDuel,{form:2,st:1,state:'cast',vx:0,vz:0,cv:0,cvx:0,cvz:0,lungeHit:false,lungeYaw:0,dashYaw:0,beamYaw:0,beamDir:1,beamHit:false,zones:[],mines:[],_carDim:{hd:6,hw:8}});
       FinalDuel._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
       FinalDuel._tip=ComicHit.show=FinalDuel._shard=FinalDuel._hideMarkers=FinalDuel._hud=FinalDuel._legTick=silent;
       FinalDuel._contactR=()=>4;
       attackBoss.life=null; attackBoss.x=attackBoss.z=attackBoss.yaw=0;
-      FinalDuel._ringWave({x:40,z:40,spec:{}},1);
-      var later=FinalDuel.rings[0], beforeDelay=later.delay;
+      FinalDuel._zone(40,40,5,1,false);
+      var later=FinalDuel.zones[0], beforeT=later.t;
       if('${attack}'==='lunge')FinalDuel.state='lunge';
       if('${attack}'==='beam'){FinalDuel.state='beam';app.pz=20;FinalDuel._beamShow(true);FinalDuel._beamShow(false);}
-      if('${attack}'==='dash'||'${attack}'==='mine-to-ring'){FinalDuel.car=attackBoss.mesh;FinalDuel.state='${attack}'==='dash'?'dash':'recover';}
-      if('${attack}'==='zone-to-ring')FinalDuel._zone(app.px,app.pz,5,.01,false);
-      if('${attack}'==='mine-to-ring'){FinalDuel._mine(app.px,app.pz);FinalDuel.mines[0].t=1;}
+      if('${attack}'==='dash'||'${attack}'==='mine-to-zone'){FinalDuel.car=attackBoss.mesh;FinalDuel.state='${attack}'==='dash'?'dash':'recover';}
+      if('${attack}'==='zone-to-zone')FinalDuel._zone(app.px,app.pz,5,.01,false);
+      if('${attack}'==='mine-to-zone'){FinalDuel._mine(app.px,app.pz);FinalDuel.mines[0].t=1;}
       FinalDuel.update(attackBoss,.02);
     `);
     assert.equal(d.run('RunEnd.is("loss")'),lethal);
     assert.equal(d.app.mode,lethal?'timeUp':'driving');
-    assert.equal(d.run('later.delay===beforeDelay'),lethal,'the controller cannot advance another hazard after loss');
+    assert.equal(d.run('later.t===beforeT'),lethal,'the controller cannot advance another hazard after loss');
   });
 }
 for(const attack of ['barrage','throw','tailwall'])for(const lethal of [true,false]){

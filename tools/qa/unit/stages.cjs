@@ -190,10 +190,10 @@ test('the globe opens on the stop the result card announced', () => {
 
 test('a blow of the Titan takes a big bite, but never the whole ride at once', () => {
   const d=duelResources();
-  d.run(`FeelFX.hurt=ScreenFlash.set=FXPool.spawnMetalDebris=syncMascotExpressionAndHeartDamage=renderTopRightHearts=ComicHit.show=FinalDuel._tip=silent; onHeartsZeroFinishRun=silent;
+  d.run(`FeelFX.hurt=ScreenFlash.set=FXPool.spawnMetalDebris=syncMascotExpressionAndHeartDamage=renderTopRightHearts=ComicHit.show=FinalDuel._tip=FinalDuel._struck=silent; onHeartsZeroFinishRun=silent;
     app.activeCity=FINAL_CITY; app.phase='chase'; app.mode='driving'; app.currentStageStep=14; app.py=0; RetryCushion.streak={};
     FinalDuel._safe=()=>false; MountSkills.dodging=()=>false; Parts.state={engine:0,body:0,ram:0,core:{}};`);
-  const bite=(cause,hearts)=>d.run(`Object.assign(app,{hearts:${hearts},maxHearts:${hearts},invulnTimer:0}); FinalDuel._hurt(FinalDuel.HIT.${cause},0,0,0,null); ${hearts}-app.hearts`);
+  const bite=(cause,hearts)=>d.run(`Object.assign(app,{hearts:${hearts},maxHearts:${hearts},invulnTimer:0}); FinalDuel._hurt(FinalDuel.HIT.${cause},0,0,'${cause}'); ${hearts}-app.hearts`);
   assert.ok(bite('leap',4)>=2, 'the pounce: '+bite('leap',4));
   assert.ok(bite('charge',5)>=1.5 && bite('beam',5)>=1.5);
   assert.ok(bite('spikes',5)>=1);
@@ -273,4 +273,58 @@ test('one place holds the city monster back, and a new city starts with none hel
   const src = section('const StageFlow = {', 'const TrainingRun = {') + section('const BonusRunner = {', 'const RingRush = {');
   assert.equal((src.match(/boss = world\.boss/g) || []).length, 1, 'only StageFlow.holdBoss takes it');
   assert.match(section('async function buildCityOpenWorld', 'world.trams = []'), /StageFlow\.boss = null/);
+});
+
+test('every attack of the final boss has a name and its own effect on the ride, and each is felt differently', () => {
+  const d=duelResources();
+  const r=JSON.parse(d.run(`(()=>{const F=FinalDuel,P=PhysicsArena,out={},snd=[];
+    Impact.hit=(h)=>{snd.push(h);return {};}; F._shardBurst=silent; F._frostTick=silent; P.halted=()=>false; F.form=1;
+    for(const c of Object.keys(F.CAUSE)){ Object.assign(app,{px:0,pz:10,heading:0,speed:40}); P.impVx=P.impVz=P.vy=P.squash=0; P.grounded=true; P.bossHitCooldown=0; MonsterKit.spinT=0; F.frostT=0;
+      F._struck(c,0,0,c==='beam'?{x:-1,z:0}:c==='charge'?F._driven(Math.PI/2,{x:-5,z:0}):null);
+      out[c]={x:P.impVx,z:P.impVz,vy:P.vy,squash:P.squash,spin:MonsterKit.spinT,frost:F.frostT,speed:app.speed,cd:P.bossHitCooldown}; }
+    return JSON.stringify({out,causes:Object.keys(F.CAUSE).sort(),blows:Object.keys(F.BLOW).sort(),n:snd.length});})()`));
+  assert.deepEqual(r.causes,r.blows); assert.equal(r.n,r.causes.length,'each is one collision');
+  const o=r.out;
+  assert.ok(o.leap.squash>0.3 && o.leap.z>20 && o.leap.spin>0,'the pounce flattens it and throws it out from under');
+  assert.ok(o.charge.x>30 && o.charge.spin>0,'a charge carries it along with it: '+JSON.stringify(o.charge));
+  assert.ok(o.beam.x<-15 && o.beam.frost>1 && o.beam.vy===0,'the beam sweeps it aside and freezes it');
+  assert.ok(o.spikes.vy>8 && o.spikes.squash===0,'spikes toss it up');
+  assert.ok(o.icicle.vy===0 && o.icicle.squash>0.3,'an icicle hammers it down');
+  for (const c of r.causes) assert.ok(o[c].speed<40 && o[c].cd>=0.9, c+' costs speed, and being thrown at the boss is no ram');
+});
+
+test('a freeze or a flash in the duel means the racer was hit: a pounce that misses only shakes the ground', () => {
+  for (const [px,want] of [[0,true],[60,false]]) {
+    const d=duelResources();
+    const r=JSON.parse(d.run(`(()=>{const F=FinalDuel,P=PhysicsArena; let freeze=0,flash=0; const fb=FeelFX.feedback; P.freeze=()=>freeze++; ScreenFlash.set=()=>flash++; P.halted=()=>false;
+      F._shard=F._shardBurst=F._tip=F._scarAt=silent; Impact.hit=silent; ComicHit.show=FXPool.spawnMetalDebris=syncMascotExpressionAndHeartDamage=renderTopRightHearts=silent; RideDamage.take=silent; F._safe=()=>false; MountSkills.dodging=()=>false;
+      Object.assign(app,{mode:'driving',phase:'chase',activeCity:FINAL_CITY,hearts:4,maxHearts:4,invulnTimer:0,px:${px},pz:0}); F.b=attackBoss; F.R=200; F.cx=F.cz=0; F.form=1; F.pounces=1; F.pool=F._hp(0);
+      F.leapMark={visible:true,material:{color:{setHex:silent}}}; F.leapShadow={visible:true,scale:{setScalar:silent},material:{}};
+      F.leap={t:9,k:0,x0:0,z0:20,x1:0,z1:0,y:0,locked:true}; F.state='leapAir'; F._updateLeap(attackBoss,.02,0);
+      return JSON.stringify({freeze,flash,hearts:app.hearts,trauma:P.camTrauma});})()`));
+    assert.equal(r.hearts<4,want); assert.equal(r.freeze>0,want,'freeze'); assert.equal(r.flash>0,want,'flash'); assert.ok(r.trauma>0.3,'the ground shakes either way');
+  }
+});
+
+test('nothing marks a blow with a ring that spreads: only the pickup in Ring Rush does', () => {
+  const files=fs.readdirSync(path.join(root,'src')).filter((f)=>f.endsWith('.js')&&!f.startsWith('01b'));
+  const all=files.map((f)=>[f,fs.readFileSync(path.join(root,'src',f),'utf8')]);
+  assert.deepEqual(all.filter(([,s])=>/spawnShockwave|_ringWave|comic-ring|machCone/.test(s)).map(([f])=>f),[]);
+  assert.deepEqual(all.filter(([,s])=>/FXPool\.spawnRingPop\(/.test(s)).map(([f])=>f),['05i_special_stages.js']);
+});
+
+test('the blade of sound flies at the racer and is over once it has passed', () => {
+  const d=duelResources();
+  const run=(x)=>JSON.parse(d.run(`(()=>{const K=MonsterKit; K.hazards=[]; K.slowT=0; attackBoss.x=attackBoss.z=attackBoss.yaw=0; SfxBank.play=silent; MonsterSignature.update=silent; PhysicsArena.halted=()=>false; MountSkills.dodging=()=>false; world.boss=null;
+    Object.assign(app,{mode:'driving',px:0,pz:20,py:0,superDashTimer:0,hyperWarpTimer:0,mountId:'car',speed:20}); K.fireSpecial(attackBoss,'sonic'); app.px=${x};
+    for(let i=0;i<100&&!K.slowT;i++) K.update(1/60); return JSON.stringify({slow:K.slowT>0,left:K.hazards.length});})()`));
+  assert.equal(run(0).slow,true); assert.deepEqual(run(9),{slow:false,left:0},'9 m to the side it goes by');
+});
+
+test('every mark on the ice is drawn over the sheet ice: circle, shadows, cracks, mines and the beam fan', () => {
+  const d=duelResources();
+  const r=JSON.parse(d.run(`(()=>{const F=FinalDuel; F.R=200;F.cx=F.cz=0;F.zones=[];F.mines=[];F.form=1;F._tip=SfxBank.play=silent; F._tex=function(k){this._texs=this._texs||{};return this._texs[k]||(this._texs[k]=new THREE.Texture())};
+    const ice=F._iceMat(false).polygonOffsetFactor; F._startLeap(attackBoss); F._zone(0,0,5,1,false); F._zone(0,0,5,1,true); F._mine(1,1); F._scarAt(0,0,12); F._fanPose(attackBoss,0,-1.5,1,0); F._beamShow(true);
+    return JSON.stringify({ice,marks:[F.leapMark,F.leapShadow,F.zones[0].ring,F.zones[1].ring,F.mines[0].ring,F.scar,F.beamFan,F.beam.userData.floor].map(m=>m.material.polygonOffset?m.material.polygonOffsetFactor:0)});})()`));
+  assert.equal(r.marks.length,8); for (const f of r.marks) assert.ok(f<r.ice, 'a mark at '+f+' lies under the ice at '+r.ice);
 });

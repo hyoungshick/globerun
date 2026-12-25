@@ -300,11 +300,12 @@ test('titan and duel share a phase banner without an older timeout hiding it',()
   d.run('advanceResourceClock(1000)');
   assert.equal(d.get('phaseBanner').classList.contains('pb-show'),false);
 });
-test('comic impact and ring retain their independent expiry',()=>{
-  const d=transientHudFixture();d.run('ComicHit.show(0,0,0,"crit"); advanceResourceClock(480)');
-  assert.equal(d.run('comicNodes[1].removed'),true); assert.equal(d.run('!!comicNodes[0].removed'),false);
-  d.run('advanceResourceClock(820)');
-  assert.equal(d.run('comicNodes.every(el=>el.removed)'),true);
+test('a comic hit word leaves on its own time and draws no ring',()=>{
+  const d=transientHudFixture();d.run('ComicHit.show(0,0,0,"crit"); advanceResourceClock(1290)');
+  assert.equal(d.run('comicNodes.length'),1);
+  assert.equal(d.run('!!comicNodes[0].removed'),false);
+  d.run('advanceResourceClock(20)');
+  assert.equal(d.run('comicNodes[0].removed'),true);
 });
 
 for(const [label,show,id,cls,on,ms] of hudCases.filter(c=>['titan phase','duel phase','duel attack tip','city drive'].includes(c[0]))) test(label+' refresh replaces its previous expiry in the same run',()=>{
