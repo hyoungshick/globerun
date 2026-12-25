@@ -30,3 +30,13 @@ The files below, except the crash mixes, are derived from Kenney (www.kenney.nl)
 CC0 assets need no attribution; Kenney is credited anyway. The MIT-licensed files require the copyright notice above to be kept with them.
 
 Vendored runtime files in `vendor/` keep their own licenses: three.js r128 and its examples (MIT), cannon.js 0.6.2 (MIT), Tailwind CSS 3.4.17 (MIT), and the Black Han Sans, Russo One, Inter and Cinzel fonts from Fontsource (SIL Open Font License 1.1).
+
+## Fireworks, party popper, breaking tree
+
+Built by `scripts/prepare-fireworks.py` from recordings only.
+
+| Files | Source | Licence |
+|---|---|---|
+| `firework_0` to `firework_4` | "fireworks show" by sl130594, freesound.org/people/sl130594/sounds/132273/ (as shipped in SuperTuxKart's data, `sfx/fireworks_show.ogg`): single shells cut from the show | CC0 |
+| `fwcrackle_0`, `popper_0`, `popper_1` | SFX Kit by Wyzowl (npm `@fastmotion/sfx` 0.7.0): `celebration-fireworks`, `celebration-popper`, `celebration-confetti` | CC0 |
+| `tree_snap_0` to `tree_snap_2` | OpenGameArt authors via npm `game-sound-effects` 0.2.5: `twig_snap-1`, `twig_snap-2`, `wood_chop-1/3/5`, pitched down; low knock from the FluidR3 drums used for the collision parts | CC0 (drums MIT) |

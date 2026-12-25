@@ -165,6 +165,64 @@ test('a car still flying or tumbling from a hit is not crashed into a second tim
   assert.deepEqual([over.app.hearts, over.run('world.aiCars[0].hitCooldown')], [3, 0], 'in the air: it passes over the ride');
 });
 
+// Owner, 2026-12: a tree may break when the ride hits it hard enough. It is still solid: a slow ride, a graze
+// and a thick trunk stop the ride as before. A trunk breaks when the ride brings more energy square on than
+// the wood can take (by the trunk's radius cubed); what the trunk took is gone from the ride.
+const treeHit = (r, speed, extra = '') => {
+  const d = setup();
+  d.run(`PhysicsArena.resetCityPhysics && PhysicsArena.resetCityPhysics(); StreetProps.clear();
+    var seen={hits:[],leaves:0,snd:[],dents:0}; Impact.hit=(h)=>{seen.hits.push(h);return {mag:1}}; FXPool.spawnBurst=()=>seen.leaves++;
+    SfxBank.play=(n)=>seen.snd.push(n); PhysicsArena.addImpactFeedback=silent; RideDamage.take=()=>seen.dents++; FloraLOD._last=1;
+    var tree={cx:20,cz:0,r:${r},h:5,leaf:0x22c55e,flora:{m:new THREE.Matrix4().makeTranslation(20,0,0),wx:20,wz:0}};
+    PhysicsArena.registerSolidProp(tree);
+    Object.assign(app,{mountId:'car',px:20-${r}-MOUNTS.car.radius+.05,pz:0,py:0,heading:Math.PI/2,speed:${speed},mode:'driving'});
+    PhysicsArena.vx=${speed}; PhysicsArena.vz=0; PhysicsArena.impVx=PhysicsArena.impVz=0;
+    var ov={nx:-1,nz:0,pen:.05}; ${extra}
+    var broke=PhysicsArena._snapTree(tree,ov,MOUNTS.car.radius);`);
+  return d;
+};
+test('a thin tree breaks under a ride that hits it hard and square; a slow ride, a graze and a thick trunk are stopped as before', () => {
+  const need = r => 26000 * r ** 3, m = 1.28, at = e => Math.sqrt(2 * e / m);
+  assert.equal(treeHit(0.3, 20).run('broke'), false, 'at 72 km/h the trunk holds');
+  const slow = treeHit(0.3, 20);
+  assert.deepEqual([slow.app.speed, slow.run('!!tree.down'), slow.run('PhysicsArena.propAt(20,0,.5,0)')], [20, false, true]);
+  const fast = treeHit(0.3, 45);
+  assert.equal(fast.run('broke'), true, 'at 162 km/h it breaks');
+  assert.ok(Math.abs(fast.app.speed - 45 * Math.sqrt(1 - need(0.3) / (0.5 * m * 45 * 45))) < 1e-9, 'the ride keeps what the trunk did not take: ' + fast.app.speed);
+  assert.ok(Math.abs(fast.run('PhysicsArena.vx') - fast.app.speed) < 1e-9);
+  assert.deepEqual([fast.run('tree.down'), fast.run('PhysicsArena.propAt(20,0,.5,0)'), fast.run('StreetProps.felled.length'), fast.run('seen.dents')], [true, false, 1, 1]);
+  assert.deepEqual([fast.run('seen.hits.length'), fast.run('seen.hits[0].b'), fast.run('seen.hits[0].vn')], [1, 'wood', 45]);
+  assert.ok(fast.run('seen.snd').some(n => /^tree_snap_\d$/.test(n)) && fast.run('seen.leaves') > 0, 'the trunk cracks and leaves fly');
+  const just = treeHit(0.3, at(need(0.3)) + 0.3);
+  assert.ok(just.run('broke') && just.app.speed < 6, 'just enough to break it leaves the ride almost stopped: ' + just.app.speed);
+  assert.equal(treeHit(0.45, 50).run('broke'), false, 'a thick trunk holds at top speed');
+  assert.equal(treeHit(0.45, 70).run('broke'), true, 'only a dash fells it');
+  assert.equal(treeHit(0.3, 45, 'ov={nx:-0.2,nz:0.98,pen:.05};').run('broke'), false, 'a graze does not: only what goes square into the trunk counts');
+  assert.equal(treeHit(0.3, 45, 'tree.flora=null;').run('broke'), false, 'a post is not a tree');
+  assert.equal(d_TREE_SNAP(), 26000);
+});
+const d_TREE_SNAP = () => setup().run('PhysicsArena.TREE_SNAP');
+test('a broken tree falls away from the ride about its foot, lands once, lies there, and stands again next run', () => {
+  const d = treeHit(0.3, 45);
+  const top = () => d.run('(()=>{const v=new THREE.Vector3(0,5,0).applyMatrix4(tree.flora.m);return [v.x,v.y,v.z]})()');
+  const foot = () => d.run('(()=>{const v=new THREE.Vector3(0,0,0).applyMatrix4(tree.flora.m);return [v.x,v.y,v.z]})()');
+  assert.deepEqual([...top()], [20, 5, 0]);
+  d.run('seen.hits.length=0; app.px=-200;');
+  let prev = 5, drop = 0; const ys = [];
+  for (let i = 0; i < 100; i++) { d.run('StreetProps.update(1/60)'); const y = top()[1]; drop = Math.max(drop, prev - y); ys.push(y); prev = y; }
+  assert.ok(ys[20] > 4.9 && ys[45] < 4.5 && ys[59] < 1, 'slow to start, fast at the end: ' + [ys[20], ys[45], ys[59]]);
+  assert.ok(drop < 0.42, 'no frame drops it further than a falling tree goes: ' + drop);
+  const t = [...top()], f = [...foot()];
+  assert.ok(t[0] > 24.8 && t[1] < 0.6 && Math.abs(t[2]) < 1e-9, 'it lies along the way the ride was going: ' + t);
+  assert.ok(Math.hypot(f[0] - 20, f[1], f[2]) < 1e-9, 'its foot has not moved');
+  assert.equal(d.run('seen.hits.length'), 1, 'one thud where it lands');
+  assert.equal(d.run('FloraLOD._last'), null, 'the greenery is redrawn');
+  d.run('for(let i=0;i<120;i++) StreetProps.update(1/60)');
+  assert.deepEqual([...top()].map(v => +v.toFixed(6)), t.map(v => +v.toFixed(6)), 'and stays where it fell');
+  d.run('TourScope.newRun()');
+  assert.deepEqual([[...top()], d.run('tree.down'), d.run('StreetProps.felled.length'), d.run('PhysicsArena.propAt(20,0,.5,0)')], [[20, 5, 0], false, 0, true]);
+});
+
 // The dive's camera works in the globe's space. Flown over a city that was still showing (a retry, a
 // restart from the pause menu) it sank below that city's ground and looked up through the roads.
 test('every camera in the globe\'s space shows the globe scene, and the dive hands over without a frame from the wrong camera', () => {
@@ -570,7 +628,7 @@ test('travel projection changes only the longitudinal sign when reverse is selec
 });
 
 // Trees, shelters, planters, gantry posts and bridge railings are solid (AGENTS.md rule 8).
-test('a tree trunk stops a ride at any speed, turns a graze aside, and is cleared by a jump', () => {
+test('a solid post or trunk stops a ride at any speed, turns a graze aside, and is cleared by a jump', () => {
   const trunk = { cx: 12, cz: 0, r: 0.3, h: 4 };
   for (const to of [11.2, 13, 13.6, 17]) {
     const app = wallFrame(8, to, 100, 0, 0, trunk);

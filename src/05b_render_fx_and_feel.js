@@ -720,8 +720,8 @@
         this.rollTrauma = Math.min(1, this.rollTrauma + 0.7);
         this.kickBack = Math.min(1.6, this.kickBack + 1.1);
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
-        SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 120 : 80, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
-        SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
+        SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 80 : 52, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
+        SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 26, 34, { up: 0.15, hot: 5.0 });
         if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
       },

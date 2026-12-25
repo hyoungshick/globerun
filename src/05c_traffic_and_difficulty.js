@@ -834,8 +834,10 @@
       // What each kind does when it is hit (anything not given is as for a pole).
       KINDS: { stall: { slow: 0.95, slide: 2.4 }, bench: { slow: 0.95, slide: 1.6 }, bin: { slow: 0.97, slide: 3 }, bollard: { slow: 0.96, slide: 1.4 }, hydrant: { slow: 0.95, slide: 1.2 }, bush: { slow: 0.97 } },
       shaking: [],
+      felled: [],
+      FELL: { sec: 1.0, flat: Math.PI / 2 - 0.09 },
       _key(x, z) { return Math.floor(x / this.CELL) + ',' + Math.floor(z / this.CELL); },
-      clear() { this.list = []; this.grid = new Map(); this.shaking = []; },
+      clear() { this.list = []; this.grid = new Map(); this.shaking = []; this.felled = []; },
       // A pole standing at (x, z); its mesh's own origin is its foot.
       // kind is one of KINDS (none: a pole); r is its own half width.
       add(mesh, x, z, kind, r) {
@@ -859,6 +861,35 @@
         });
         this.shaking.forEach((s) => FloraLOD.pose(s.flora));
         this.shaking = [];
+        this.felled.forEach((f) => { f.rec.down = false; FloraLOD.pose(f.rec.flora); });
+        this.felled = [];
+      },
+      // A tree whose trunk the ride broke (PhysicsArena._snapTree): it goes over at the foot, away from the
+      // ride, slowly at first and then fast, lands with a thud and a last bounce, and lies there. Its trunk
+      // is no longer in the way (rec.down). It stands again next run, with everything else here.
+      fell(rec, vx, vz) {
+        const l = Math.hypot(vx, vz) || 1;
+        rec.down = true;
+        this.shaking = this.shaking.filter((s) => s.flora !== rec.flora);
+        this.felled.push({ rec, t: 0, fx: vx / l, fz: vz / l, landed: false });
+        FXPool.spawnBurst(rec.cx, Math.min(3.4, rec.h * 0.8), rec.cz, rec.leaf, 12);
+        if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('tree_snap', 3), { gain: 0.75, rateVar: 0.06, at: { x: rec.cx, z: rec.cz } });
+      },
+      _fellTick(dt) {
+        const F = this.FELL;
+        this.felled.forEach((f) => {
+          if (f.t >= F.sec + 0.6) return;
+          f.t += dt;
+          const k = Math.min(1, f.t / F.sec), rest = f.t >= F.sec + 0.6;
+          const ang = F.flat * k * k * k + (k >= 1 && !rest ? 0.06 * Math.exp(-(f.t - F.sec) * 8) * Math.sin((f.t - F.sec) * 26) : 0);
+          FloraLOD.pose(f.rec.flora, 1, 0, { ang, fx: f.fx, fz: f.fz });
+          if (k >= 1 && !f.landed) {
+            f.landed = true;
+            const x = f.rec.cx + f.fx * f.rec.h * 0.6, z = f.rec.cz + f.fz * f.rec.h * 0.6;
+            Impact.hit({ x, y: 0.3, z, vn: 7, m1: 0.5, a: 'wood', b: 'stone' });
+            FXPool.spawnBurst(x, 0.5, z, f.rec.leaf, 10);
+          }
+        });
       },
       // A tree the ride ran into (its solid prop) trembles and drops leaves.
       shake(rec, speed) {
@@ -893,6 +924,7 @@
       },
       update(dt, fromX = app.px, fromZ = app.pz, approachSpeed = app.speed) {
         this._shakeTick(dt);
+        this._fellTick(dt);
         if (!this.list.length) return;
         this.list.forEach((p) => { if (p.down && p.t < this.KNOCK.fall + 0.5) { p.t += dt; this._pose(p); } });
         if (PhysicsArena.halted() || app.mode !== 'driving') return;

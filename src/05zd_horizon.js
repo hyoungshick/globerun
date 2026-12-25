@@ -387,7 +387,10 @@
           const b = this.booms[i];
           if (this.t < b.t) continue;
           this.booms.splice(i, 1);
-          SfxBank.play('life_boom', { gain: b.gain, rate: 0.85 + Math.random() * 0.4, pan: SfxBank.hear(b.x, b.z).pan });
+          // a recorded shell (its own boom and crackle); the old synthesized boom only until the recordings are in
+          const shell = SfxBank.pick('firework', 5), pan = SfxBank.hear(b.x, b.z).pan;
+          SfxBank.play(SfxBank.buffers[shell] ? shell : 'life_boom', { gain: b.gain * 1.15, rate: 0.9 + Math.random() * 0.25, pan });
+          if (Math.random() < 0.3) SfxBank.play('fwcrackle_0', { gain: b.gain * 0.5, rate: 0.9 + Math.random() * 0.3, pan, delay: 0.12 });   // some shells crackle
         }
       },
       // Run boundary: the party for the last win is over.

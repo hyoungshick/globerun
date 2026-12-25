@@ -238,6 +238,13 @@ dash speed; gliding along walls at full speed.
   buildings: mark the mesh `userData.solidProp`, and `SolidScenery.scan` measures and registers it
   (`PhysicsArena.registerSolidProp`). Only the ride asks for them; the camera and the monster do not.
   People on the sidewalk are never hit; they dive aside (`PedDodge`).
+- A tree is solid, but it can break (owner rule, 2026-12): a ride that hits the trunk square with more energy than
+  the wood takes (`PhysicsArena._snapTree`, by the trunk's radius cubed) fells it, loses what the trunk took, and
+  the tree lies there until the next run (`StreetProps.fell`). A slow ride, a graze and a thick trunk are stopped
+  as before. Do not make a tree passable any other way.
+- Nothing vanishes and reappears at a collision (owner rule, 2026-12). A knocked vehicle is where the knock left
+  it: a wreck where it came to rest, or on its own way back to its lane (`TrafficDirector.drive`). Do not put a
+  hit object back in place; move it, or leave it.
 - Horizon scenery is placed by its real foot and kept clear of roads (`clearHorizonFromRoads`).
 - The wall step walks a frame's move from the last resolved spot (`PhysicsArena.wallAt`), so a dash cannot
   tunnel. A wall hit goes through `PhysicsArena.wallBounce`: restitution and friction, no added speed,
@@ -251,7 +258,9 @@ Enforced by:
 - "landmarks collide with what they show and horizon scenery keeps clear of the roads"
 - "a building outline collides inside its walls and leaves an arch passage open"
 - "a wall hit stops a head-on ride, lets a graze keep its speed, and never adds speed"
-- "a tree trunk stops a ride at any speed, turns a graze aside, and is cleared by a jump"
+- "a solid post or trunk stops a ride at any speed, turns a graze aside, and is cleared by a jump"
+- "a thin tree breaks under a ride that hits it hard and square; a slow ride, a graze and a thick trunk are stopped as before"
+- "a crashed car stays where it comes to rest: it is a wreck, not a car put back on the road"
 - "solid scenery is measured from what is drawn at car height, and only the ride asks for it"
 - "every plant of the greenery reacts: a tree is solid at its trunk, a bush gives way as a whole"
 

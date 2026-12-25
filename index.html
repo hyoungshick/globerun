@@ -3491,22 +3491,11 @@
       },
 
       // A party popper: a sharp paper crack, a burst of rustle and a bright little whistle up.
+      // A party popper and its paper, as recorded.
       playConfettiPop() {
         this.unlock();
         if (!this.ready || this.muted || !this.sfxOn) return;
-        const t = this.ctx.currentTime;
-        const crack = this.ctx.createBufferSource(); crack.buffer = this.whiteBuf;
-        const cf = this.ctx.createBiquadFilter(); cf.type = 'highpass'; cf.frequency.value = 1400;
-        const cg = this.ctx.createGain(); cg.gain.setValueAtTime(0.42, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
-        crack.connect(cf).connect(cg).connect(this.sfxGain); crack.start(t); crack.stop(t + 0.08);
-        const rustle = this.ctx.createBufferSource(); rustle.buffer = this.whiteBuf;
-        const rf = this.ctx.createBiquadFilter(); rf.type = 'bandpass'; rf.frequency.setValueAtTime(5200, t + 0.03); rf.frequency.exponentialRampToValueAtTime(2600, t + 0.6); rf.Q.value = 0.8;
-        const rg = this.ctx.createGain(); rg.gain.setValueAtTime(0.001, t + 0.02); rg.gain.linearRampToValueAtTime(0.09, t + 0.06); rg.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
-        rustle.connect(rf).connect(rg).connect(this.sfxGain); rustle.start(t + 0.02); rustle.stop(t + 0.72);
-        const wh = this.ctx.createOscillator(); wh.type = 'sine';
-        wh.frequency.setValueAtTime(900, t + 0.02); wh.frequency.exponentialRampToValueAtTime(2400, t + 0.22);
-        const wg = this.ctx.createGain(); wg.gain.setValueAtTime(0.001, t + 0.02); wg.gain.linearRampToValueAtTime(0.06, t + 0.06); wg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
-        wh.connect(wg).connect(this.sfxGain); wh.start(t + 0.02); wh.stop(t + 0.28);
+        SfxBank.play(SfxBank.pick('popper', 2), { gain: 0.55, rateVar: 0.08, pan: (Math.random() - 0.5) * 0.6 });
       },
 
       playUiConfirmSweep() {
@@ -4629,6 +4618,8 @@
       'imp_wood_0', 'imp_wood_1', 'imp_wood_2',
       'imp_soft_0', 'imp_soft_1', 'imp_soft_2',
       'crash_ko_0', 'crash_ko_1',
+      'firework_0', 'firework_1', 'firework_2', 'firework_3', 'firework_4', 'fwcrackle_0', 'popper_0', 'popper_1',
+      'tree_snap_0', 'tree_snap_1', 'tree_snap_2',
       'metal_heavy_0', 'metal_heavy_1', 'metal_heavy_2', 'metal_heavy_3', 'metal_heavy_4',
       'metal_med_0', 'metal_med_1', 'metal_med_2',
       'plate_heavy_0', 'plate_heavy_1', 'plate_heavy_2',
@@ -4655,6 +4646,9 @@
       imp_wood_0: 0.7, imp_wood_1: 0.0, imp_wood_2: 0.0,
       imp_soft_0: -0.7, imp_soft_1: 0.0, imp_soft_2: 0.6,
       crash_ko_0: -0.5, crash_ko_1: 0.5,
+      firework_0: 0.0, firework_1: 2.5, firework_2: 0.0, firework_3: 2.7, firework_4: 0.0,
+      popper_0: -0.1, popper_1: 0.2,
+      tree_snap_0: -3.8, tree_snap_1: 0.0, tree_snap_2: 0.6,
       crunch_0: 0.0, crunch_1: -1.9, crunch_2: -1.1, crunch_3: 0.4, crunch_4: 2.8,
       glass_heavy_0: -0.5, glass_heavy_1: 0.0, glass_heavy_2: 0.4,
       laser_0: 0.6, laser_1: 0.0, laser_2: -0.6,
@@ -9009,11 +9003,19 @@
       // detail, proxy: the two instanced meshes of one chunk (same position); list: its trees
       // with their local matrices and world positions.
       // Redraws one tree squashed to `sy` of its height and leaning by `lean` (no arguments: as planted).
-      pose(t, sy = 1, lean = 0) {
+      // fall: {ang, fx, fz} tips the whole tree over about its foot by `ang`, its top going the way (fx, fz).
+      pose(t, sy = 1, lean = 0, fall = null) {
         const m0 = t.m0 || (t.m0 = t.m.clone());
         t.m.copy(m0);
         if (sy !== 1) t.m.scale(new THREE.Vector3(1, sy, 1));
         if (lean) t.m.multiply(new THREE.Matrix4().makeRotationX(lean));
+        if (fall && fall.ang) {
+          // the chunk the tree is drawn in is only moved, not turned, so a direction in the world is one in the chunk
+          const p = new THREE.Vector3().setFromMatrixPosition(m0), M = new THREE.Matrix4();
+          t.m.premultiply(M.makeTranslation(-p.x, -p.y, -p.z))
+            .premultiply(M.makeRotationAxis(new THREE.Vector3(fall.fz, 0, -fall.fx).normalize(), fall.ang))
+            .premultiply(M.makeTranslation(p.x, p.y, p.z));
+        }
         this._last = null;
       },
       add(detail, proxy, list) { this.chunks.push({ detail, proxy, list }); this._last = null; },
@@ -9911,7 +9913,30 @@
       solidPropsAt(x, z) { return this.solidPropGrid[Math.floor(x / this.PROP_CELL) + ',' + Math.floor(z / this.PROP_CELL)] || this._none; },
       _none: [],
       // Whether a circle of radius r at (x, z), at height y, touches a solid prop.
-      propAt(x, z, r, y) { return this.solidPropsAt(x, z).some((b) => y < b.h && !!this.bldOverlap(b, x, z, r)); },
+      propAt(x, z, r, y) { return this.solidPropsAt(x, z).some((b) => !b.down && y < b.h && !!this.bldOverlap(b, x, z, r)); },
+      // A tree is solid, but not at any price (owner, 2026-12): a ride that meets the trunk square with more
+      // energy than the wood can take breaks it at the foot, and the tree falls away from the ride. What the
+      // trunk took is gone from the ride: just enough to break it leaves the ride almost stopped, far more
+      // than enough (a dash) carries it through. A thicker trunk takes more, by its radius cubed, so a slow
+      // ride or a graze is stopped by any tree and only a dash fells a thick one. True when it broke.
+      TREE_SNAP: 26000,   // energy a trunk takes before it breaks, per metre cubed of its radius (in Impact.of's units)
+      _snapTree(b, ov, pRad) {
+        if (!b.flora || b.down) return false;
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        const vxCur = fx * app.speed + this.impVx, vzCur = fz * app.speed + this.impVz;
+        const vn = vxCur * ov.nx + vzCur * ov.nz;
+        if (vn >= 0) return false;
+        const R = Impact.ride(), need = this.TREE_SNAP * b.r * b.r * b.r, E = 0.5 * R.m * vn * vn;
+        if (E <= need) return false;
+        const keep = Math.sqrt(1 - need / E);
+        app.speed *= keep; this.vx *= keep; this.vz *= keep; this.impVx *= keep; this.impVz *= keep;
+        const hx = app.px - ov.nx * pRad, hz = app.pz - ov.nz * pRad;
+        const p = Impact.hit({ x: hx, y: 0.9, z: hz, nx: ov.nx, nz: ov.nz, vn: -vn, m1: R.m, a: R.mat, b: 'wood', boost: 1.3 });
+        this.addImpactFeedback(hx, 1.0, hz, Math.min(1.2, 0.35 + p.mag * 0.7), '#d6b98c', 'prop', ov.nx, 0.5);
+        RideDamage.take(hx, hz, ov.nx, ov.nz, 0.6);
+        StreetProps.fell(b, vxCur, vzCur);
+        return true;
+      },
 
       WALL_E: 0.18,    // wall restitution: how much of the push into a wall comes back as a bounce
       WALL_MU: 0.45,   // wall friction: speed lost along the wall per unit of the hit
@@ -10187,7 +10212,7 @@
           else RideDamage.take(app.px + Math.sin(app.heading), app.pz + Math.cos(app.heading), -Math.sin(app.heading), -Math.cos(app.heading), 0.65 + loss * 0.9);   // no side given: the nose takes it
         }
         const mHex = (activeM && activeM.userData && activeM.userData.primaryHex) || 0xf43f5e;
-        FXPool.spawnMetalDebris(hitX || app.px, 1.0, hitZ || app.pz, mHex, 0xf8fafc, 6);
+        FXPool.spawnMetalDebris(hitX || app.px, 1.0, hitZ || app.pz, mHex, 0xf8fafc, 4);
         syncMascotExpressionAndHeartDamage(false, performance.now() * 0.001);
 
         ScreenFlash.set(0.30, '#ef4444');
@@ -10339,7 +10364,7 @@
               world.boss.stunTimer = Math.max(world.boss.stunTimer, 0.9);
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(world.boss, false);
               CrumpleEngine.deformVehicle(world.boss.mesh, app.px, app.pz, 1.5, 1 - world.boss.hp / world.boss.maxHp);
-              FXPool.spawnMetalDebris(world.boss.x, 1.2, world.boss.z, world.boss.spec.primaryHex, 0xfacc15, 10);
+              FXPool.spawnMetalDebris(world.boss.x, 1.2, world.boss.z, world.boss.spec.primaryHex, 0xfacc15, 6);
               SoundStudio.playFemalePraise('hit');
               FXPool.addFloatingText('🦛 SLAM!!', '#e879f9');
               if (world.boss.hp <= 0 && typeof onBossBustedVictory === 'function') onBossBustedVictory();
@@ -10754,7 +10779,7 @@
                 FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
               }
               {   // scrap is squeezed out along the contact plane, to both sides, and some goes on with the monster: none of it at the camera
-                const nScrap = Math.round(14 + 44 * hitP.crumple), side = Math.round(nScrap * 0.4);
+                const nScrap = Math.round(5 + 14 * hitP.crumple), side = Math.round(nScrap * 0.4);
                 FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, side, { x: -uz - ux * 0.3, z: ux - uz * 0.3 });
                 FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, side, { x: uz - ux * 0.3, z: -ux - uz * 0.3 });
                 FXPool.spawnMetalDebris(hitWorldX, 2.1, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, nScrap - side * 2, { x: -ux, z: -uz });
@@ -10821,7 +10846,7 @@
               ImpactFeel.bump(b, hitWorldX, hitWorldZ, ux, uz, 0.5);
               ComicHit.show(hitWorldX, 2.8, hitWorldZ, 'hit', { text: null, dmg: chipDmg });
               FeelFX.impact(hitWorldX, 1.2, hitWorldZ, 0.5, '#fde68a');
-              FXPool.spawnMetalDebris(hitWorldX, 1.1, hitWorldZ, b.spec.primaryHex, 0xf8fafc, 8, { x: ux, z: uz });
+              FXPool.spawnMetalDebris(hitWorldX, 1.1, hitWorldZ, b.spec.primaryHex, 0xf8fafc, 4, { x: ux, z: uz });
 
               app.px = b.x + ux * (bossHitR + 0.65);
               app.pz = b.z + uz * (bossHitR + 0.65);
@@ -10955,7 +10980,7 @@
             const cx = (px + ac.mesh.position.x) * 0.5, cz = (pz + ac.mesh.position.z) * 0.5;
 
             CrumpleEngine.deformVehicle(ac.mesh, cx, cz, 1.05, 0.75);
-            FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 9, { x: -nx * 0.5, z: -nz * 0.5 });
+            FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 5, { x: -nx * 0.5, z: -nz * 0.5 });
 
             if (app.hyperWarpTimer > 0 || app.superDashTimer > 0 || MountSkills.bulldozing() || (isDashingAny && mount.massFactor >= 1.3)) {
               const blastMult = app.hyperWarpTimer > 0 ? 1.55 : 1.0;
@@ -11245,10 +11270,11 @@
         }
         // Trees, shelters, bridge railings and other solid street scenery (registerSolidProp).
         for (const b of this.solidPropsAt(app.px, app.pz)) {
-          if (app.py >= b.h) continue;
+          if (b.down || app.py >= b.h) continue;
           const ov = this.bldOverlap(b, app.px, app.pz, pRad);
           if (!ov) continue;
           const v = Math.abs(app.speed);
+          if (this._snapTree(b, ov, pRad)) continue;
           if (this._hitWall(ov, pRad, b.flora ? 'wood' : 'metal')) return;
           if (this.wallPush && b.flora) StreetProps.shake(b, v);
         }
@@ -12434,7 +12460,7 @@
               const latSign = v.sideSign || (Math.random() > 0.5 ? 1 : -1);
               {
                 CrumpleEngine.deformVehicle(v.mesh, b.x, b.z, 1.35, 0.85);
-                FXPool.spawnMetalDebris(v.x, 1.2, v.z, v.colorHex, 0xfacc15, 14);
+                FXPool.spawnMetalDebris(v.x, 1.2, v.z, v.colorHex, 0xfacc15, 7);
                 FXPool.spawnBurst(v.x, 1.3, v.z, 0xfde047, 26);
                 FXPool.spawnShockwave(v.x, 0.25, v.z, 0xef4444, 7.0);
                 SoundStudio.playHeavyMetalCrash(1.1, false);
@@ -12631,7 +12657,7 @@
       // 2) Add 22 Jagged Molten-Rimmed Hull Shards & Glowing Core Chunks!
       const moltenMat = new THREE.MeshStandardMaterial({ color: b.spec.primaryHex || 0xfacc15, emissive: 0xf97316, emissiveIntensity: 0.65, metalness: 0.7, roughness: 0.25 });
       const glassShardMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, fog: false });
-      for (let s = 0; s < 26; s++) {
+      for (let s = 0; s < 16; s++) {
         const isGlass = s >= 16;
         const shGeo = isGlass ? new THREE.TetrahedronGeometry(0.42 + Math.random() * 0.35, 0) : new THREE.OctahedronGeometry(0.55 + Math.random() * 0.65, 0);
         const shMesh = new THREE.Mesh(shGeo, isGlass ? glassShardMat : moltenMat);
@@ -12683,7 +12709,7 @@
             const g = new THREE.DodecahedronGeometry(0.62, 0); g.scale(1.3, 0.75, 1.0);
             flyMesh = new THREE.Mesh(g, ap.mat || new THREE.MeshStandardMaterial({ color: b.mesh.userData.primaryHex || 0x888888 }));
             flyMesh.scale.setScalar(1.15);
-            FXPool.spawnMetalDebris(wPos.x, wPos.y, wPos.z, b.mesh.userData.primaryHex, b.mesh.userData.accentHex, 14);
+            FXPool.spawnMetalDebris(wPos.x, wPos.y, wPos.z, b.mesh.userData.primaryHex, b.mesh.userData.accentHex, 6);
             FXPool.spawnShockwave(wPos.x, Math.max(0.3, wPos.y - 1), wPos.z, 0xfde047, 6);
           } else {
             ap.mesh.getWorldPosition(wPos);
@@ -12792,7 +12818,7 @@
             fp.vy = -fp.vy * 0.48;
             fp.vx *= 0.74;
             fp.vz *= 0.74;
-            FXPool.spawnBurst(fp.mesh.position.x, 0.3, fp.mesh.position.z, 0xfde047, 7);
+            FXPool.spawnBurst(fp.mesh.position.x, 0.3, fp.mesh.position.z, 0xfde047, 4);
           }
         }
         // A batch of shards may share a new material. Keep it while any shard
@@ -13317,7 +13343,7 @@
             CrumpleEngine.deformVehicle(b.mesh, b.x + wx * wr, b.z + wz * wr, 2.0, 1.0 - b.hp / Math.max(1, b.maxHp), { x: -wx, z: -wz });
             ImpactFeel.bump(b, b.x + wx * wr, b.z + wz * wr, -wx, -wz, 1.3);
           }
-          FXPool.spawnMetalDebris(b.x, 1.5, b.z, 0xfacc15, 0xf97316, 18);
+          FXPool.spawnMetalDebris(b.x, 1.5, b.z, 0xfacc15, 0xf97316, 8);
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0xf97316, 9.5);
           // the monster's whole weight into a wall: nothing of the ride is in this one
           Impact.hit({ vn: 24, m1: MonsterKit.mass(b.spec), a: 'metal', b: 'stone', boost: 1.4 });
@@ -15941,8 +15967,8 @@
         this.rollTrauma = Math.min(1, this.rollTrauma + 0.7);
         this.kickBack = Math.min(1.6, this.kickBack + 1.1);
         const hex = isSuper ? 0xe879f9 : 0xffc14d;
-        SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 120 : 80, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
-        SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 40, 34, { up: 0.15, hot: 5.0 });
+        SparkFX.burst(x, y + 0.6, z, hex, isSuper ? 80 : 52, isSuper ? 30 : 22, { up: 0.7, hot: 4.0 });
+        SparkFX.burst(x, y + 0.4, z, 0xfff6d5, 26, 34, { up: 0.15, hot: 5.0 });
         if (isSuper) SparkFX.flare(x, y + 1.0, z, 0xf5d0fe, 4, 1.2, 0.12);
         if (b && b.mesh) this._flashBoss(b.mesh, isFinal ? 0.22 : 0.11);
       },
@@ -16954,8 +16980,10 @@
       // What each kind does when it is hit (anything not given is as for a pole).
       KINDS: { stall: { slow: 0.95, slide: 2.4 }, bench: { slow: 0.95, slide: 1.6 }, bin: { slow: 0.97, slide: 3 }, bollard: { slow: 0.96, slide: 1.4 }, hydrant: { slow: 0.95, slide: 1.2 }, bush: { slow: 0.97 } },
       shaking: [],
+      felled: [],
+      FELL: { sec: 1.0, flat: Math.PI / 2 - 0.09 },
       _key(x, z) { return Math.floor(x / this.CELL) + ',' + Math.floor(z / this.CELL); },
-      clear() { this.list = []; this.grid = new Map(); this.shaking = []; },
+      clear() { this.list = []; this.grid = new Map(); this.shaking = []; this.felled = []; },
       // A pole standing at (x, z); its mesh's own origin is its foot.
       // kind is one of KINDS (none: a pole); r is its own half width.
       add(mesh, x, z, kind, r) {
@@ -16979,6 +17007,35 @@
         });
         this.shaking.forEach((s) => FloraLOD.pose(s.flora));
         this.shaking = [];
+        this.felled.forEach((f) => { f.rec.down = false; FloraLOD.pose(f.rec.flora); });
+        this.felled = [];
+      },
+      // A tree whose trunk the ride broke (PhysicsArena._snapTree): it goes over at the foot, away from the
+      // ride, slowly at first and then fast, lands with a thud and a last bounce, and lies there. Its trunk
+      // is no longer in the way (rec.down). It stands again next run, with everything else here.
+      fell(rec, vx, vz) {
+        const l = Math.hypot(vx, vz) || 1;
+        rec.down = true;
+        this.shaking = this.shaking.filter((s) => s.flora !== rec.flora);
+        this.felled.push({ rec, t: 0, fx: vx / l, fz: vz / l, landed: false });
+        FXPool.spawnBurst(rec.cx, Math.min(3.4, rec.h * 0.8), rec.cz, rec.leaf, 12);
+        if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('tree_snap', 3), { gain: 0.75, rateVar: 0.06, at: { x: rec.cx, z: rec.cz } });
+      },
+      _fellTick(dt) {
+        const F = this.FELL;
+        this.felled.forEach((f) => {
+          if (f.t >= F.sec + 0.6) return;
+          f.t += dt;
+          const k = Math.min(1, f.t / F.sec), rest = f.t >= F.sec + 0.6;
+          const ang = F.flat * k * k * k + (k >= 1 && !rest ? 0.06 * Math.exp(-(f.t - F.sec) * 8) * Math.sin((f.t - F.sec) * 26) : 0);
+          FloraLOD.pose(f.rec.flora, 1, 0, { ang, fx: f.fx, fz: f.fz });
+          if (k >= 1 && !f.landed) {
+            f.landed = true;
+            const x = f.rec.cx + f.fx * f.rec.h * 0.6, z = f.rec.cz + f.fz * f.rec.h * 0.6;
+            Impact.hit({ x, y: 0.3, z, vn: 7, m1: 0.5, a: 'wood', b: 'stone' });
+            FXPool.spawnBurst(x, 0.5, z, f.rec.leaf, 10);
+          }
+        });
       },
       // A tree the ride ran into (its solid prop) trembles and drops leaves.
       shake(rec, speed) {
@@ -17013,6 +17070,7 @@
       },
       update(dt, fromX = app.px, fromZ = app.pz, approachSpeed = app.speed) {
         this._shakeTick(dt);
+        this._fellTick(dt);
         if (!this.list.length) return;
         this.list.forEach((p) => { if (p.down && p.t < this.KNOCK.fall + 0.5) { p.t += dt; this._pose(p); } });
         if (PhysicsArena.halted() || app.mode !== 'driving') return;
@@ -18144,7 +18202,7 @@
         const lost = 1 - app.hearts / Math.max(1, app.maxHearts);
         CrumpleEngine.deformVehicle(m, x, z, sev, lost, { x: nx, z: nz });
         BodySkin.grime(m, Math.min(1, 0.12 * ud.crumpleCount + lost * 0.6));
-        FXPool.spawnMetalDebris(app.px - nx * 1.2, app.py + 0.9, app.pz - nz * 1.2, ud.primaryHex || 0xdc2626, 0xdbeafe, Math.round(3 + sev * 4), { x: nx * 0.6 + nz * 0.8, z: nz * 0.6 - nx * 0.8 });
+        FXPool.spawnMetalDebris(app.px - nx * 1.2, app.py + 0.9, app.pz - nz * 1.2, ud.primaryHex || 0xdc2626, 0xdbeafe, Math.round(2 + sev * 2), { x: nx * 0.6 + nz * 0.8, z: nz * 0.6 - nx * 0.8 });
       },
       // k: how much of the damage is put right (1: as new, at the start of a run).
       mend(k) {
@@ -18234,7 +18292,7 @@
         }
         if (p.crumple > 0.12 && p.a === 'metal') {
           const ud = typeof mountMeshes !== 'undefined' && mountMeshes[app.mountId] && mountMeshes[app.mountId].userData;
-          FXPool.spawnMetalDebris(p.x, p.y, p.z, (ud && ud.primaryHex) || 0x9ca3af, 0xdbeafe, Math.round(2 + 14 * p.crumple), { x: p.nx, z: p.nz });
+          FXPool.spawnMetalDebris(p.x, p.y, p.z, (ud && ud.primaryHex) || 0x9ca3af, 0xdbeafe, Math.round(2 + 7 * p.crumple), { x: p.nx, z: p.nz });
         }
       }
     };
@@ -27074,7 +27132,7 @@
           const q = new THREE.Vector3((Math.random() - 0.5) * 30, 16 + Math.random() * 8, -8 - Math.random() * 6).applyMatrix4(P.g.matrixWorld);
           const col = [0xfde047, 0xf472b6, 0x60a5fa, 0x4ade80][Math.floor(Math.random() * 4)];
           FXPool.spawnBurst(q.x, q.y, q.z, col, 26); FXPool.spawnShockwave && FXPool.spawnShockwave(q.x, q.y, q.z, col, 6);
-          if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.18, rate: 1.6 + Math.random() * 0.4 });
+          if (typeof SfxBank !== 'undefined') SfxBank.play(SfxBank.pick('firework', 5), { gain: 0.3, rate: 0.95 + Math.random() * 0.25, pan: (Math.random() - 0.5) * 0.8 });
         }
         if (t > 6.5) this._endCeremony();
       },
@@ -31068,7 +31126,10 @@
           const b = this.booms[i];
           if (this.t < b.t) continue;
           this.booms.splice(i, 1);
-          SfxBank.play('life_boom', { gain: b.gain, rate: 0.85 + Math.random() * 0.4, pan: SfxBank.hear(b.x, b.z).pan });
+          // a recorded shell (its own boom and crackle); the old synthesized boom only until the recordings are in
+          const shell = SfxBank.pick('firework', 5), pan = SfxBank.hear(b.x, b.z).pan;
+          SfxBank.play(SfxBank.buffers[shell] ? shell : 'life_boom', { gain: b.gain * 1.15, rate: 0.9 + Math.random() * 0.25, pan });
+          if (Math.random() < 0.3) SfxBank.play('fwcrackle_0', { gain: b.gain * 0.5, rate: 0.9 + Math.random() * 0.3, pan, delay: 0.12 });   // some shells crackle
         }
       },
       // Run boundary: the party for the last win is over.
@@ -37227,7 +37288,7 @@
             if (b && b.mesh) {
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, true);
               CrumpleEngine.deformVehicle(b.mesh, app.px, app.pz, 2.25, 0.92);
-              FXPool.spawnMetalDebris(impX, baseY + 2.1, impZ, b.spec.primaryHex, b.spec.accentHex, 34);
+              FXPool.spawnMetalDebris(impX, baseY + 2.1, impZ, b.spec.primaryHex, b.spec.accentHex, 18);
             }
             FXPool.spawnBurst(impX - fwdX * 1.2, baseY + 1.8, impZ - fwdZ * 1.2, 0x67e8f9, 52);
             FXPool.spawnBurst(impX, baseY + 2.2, impZ, 0xfef08a, 48);

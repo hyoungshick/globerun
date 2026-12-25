@@ -624,7 +624,7 @@
               const latSign = v.sideSign || (Math.random() > 0.5 ? 1 : -1);
               {
                 CrumpleEngine.deformVehicle(v.mesh, b.x, b.z, 1.35, 0.85);
-                FXPool.spawnMetalDebris(v.x, 1.2, v.z, v.colorHex, 0xfacc15, 14);
+                FXPool.spawnMetalDebris(v.x, 1.2, v.z, v.colorHex, 0xfacc15, 7);
                 FXPool.spawnBurst(v.x, 1.3, v.z, 0xfde047, 26);
                 FXPool.spawnShockwave(v.x, 0.25, v.z, 0xef4444, 7.0);
                 SoundStudio.playHeavyMetalCrash(1.1, false);
@@ -821,7 +821,7 @@
       // 2) Add 22 Jagged Molten-Rimmed Hull Shards & Glowing Core Chunks!
       const moltenMat = new THREE.MeshStandardMaterial({ color: b.spec.primaryHex || 0xfacc15, emissive: 0xf97316, emissiveIntensity: 0.65, metalness: 0.7, roughness: 0.25 });
       const glassShardMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, fog: false });
-      for (let s = 0; s < 26; s++) {
+      for (let s = 0; s < 16; s++) {
         const isGlass = s >= 16;
         const shGeo = isGlass ? new THREE.TetrahedronGeometry(0.42 + Math.random() * 0.35, 0) : new THREE.OctahedronGeometry(0.55 + Math.random() * 0.65, 0);
         const shMesh = new THREE.Mesh(shGeo, isGlass ? glassShardMat : moltenMat);
@@ -873,7 +873,7 @@
             const g = new THREE.DodecahedronGeometry(0.62, 0); g.scale(1.3, 0.75, 1.0);
             flyMesh = new THREE.Mesh(g, ap.mat || new THREE.MeshStandardMaterial({ color: b.mesh.userData.primaryHex || 0x888888 }));
             flyMesh.scale.setScalar(1.15);
-            FXPool.spawnMetalDebris(wPos.x, wPos.y, wPos.z, b.mesh.userData.primaryHex, b.mesh.userData.accentHex, 14);
+            FXPool.spawnMetalDebris(wPos.x, wPos.y, wPos.z, b.mesh.userData.primaryHex, b.mesh.userData.accentHex, 6);
             FXPool.spawnShockwave(wPos.x, Math.max(0.3, wPos.y - 1), wPos.z, 0xfde047, 6);
           } else {
             ap.mesh.getWorldPosition(wPos);
@@ -982,7 +982,7 @@
             fp.vy = -fp.vy * 0.48;
             fp.vx *= 0.74;
             fp.vz *= 0.74;
-            FXPool.spawnBurst(fp.mesh.position.x, 0.3, fp.mesh.position.z, 0xfde047, 7);
+            FXPool.spawnBurst(fp.mesh.position.x, 0.3, fp.mesh.position.z, 0xfde047, 4);
           }
         }
         // A batch of shards may share a new material. Keep it while any shard
@@ -1507,7 +1507,7 @@
             CrumpleEngine.deformVehicle(b.mesh, b.x + wx * wr, b.z + wz * wr, 2.0, 1.0 - b.hp / Math.max(1, b.maxHp), { x: -wx, z: -wz });
             ImpactFeel.bump(b, b.x + wx * wr, b.z + wz * wr, -wx, -wz, 1.3);
           }
-          FXPool.spawnMetalDebris(b.x, 1.5, b.z, 0xfacc15, 0xf97316, 18);
+          FXPool.spawnMetalDebris(b.x, 1.5, b.z, 0xfacc15, 0xf97316, 8);
           FXPool.spawnShockwave(b.x, 0.3, b.z, 0xf97316, 9.5);
           // the monster's whole weight into a wall: nothing of the ride is in this one
           Impact.hit({ vn: 24, m1: MonsterKit.mass(b.spec), a: 'metal', b: 'stone', boost: 1.4 });

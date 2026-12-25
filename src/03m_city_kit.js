@@ -234,11 +234,19 @@
       // detail, proxy: the two instanced meshes of one chunk (same position); list: its trees
       // with their local matrices and world positions.
       // Redraws one tree squashed to `sy` of its height and leaning by `lean` (no arguments: as planted).
-      pose(t, sy = 1, lean = 0) {
+      // fall: {ang, fx, fz} tips the whole tree over about its foot by `ang`, its top going the way (fx, fz).
+      pose(t, sy = 1, lean = 0, fall = null) {
         const m0 = t.m0 || (t.m0 = t.m.clone());
         t.m.copy(m0);
         if (sy !== 1) t.m.scale(new THREE.Vector3(1, sy, 1));
         if (lean) t.m.multiply(new THREE.Matrix4().makeRotationX(lean));
+        if (fall && fall.ang) {
+          // the chunk the tree is drawn in is only moved, not turned, so a direction in the world is one in the chunk
+          const p = new THREE.Vector3().setFromMatrixPosition(m0), M = new THREE.Matrix4();
+          t.m.premultiply(M.makeTranslation(-p.x, -p.y, -p.z))
+            .premultiply(M.makeRotationAxis(new THREE.Vector3(fall.fz, 0, -fall.fx).normalize(), fall.ang))
+            .premultiply(M.makeTranslation(p.x, p.y, p.z));
+        }
         this._last = null;
       },
       add(detail, proxy, list) { this.chunks.push({ detail, proxy, list }); this._last = null; },

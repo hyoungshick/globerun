@@ -292,7 +292,8 @@ test('what a collision shows follows from the same numbers: sparks off steel alo
     FeelFX.time = 1; const k4 = Impact.hit({ ...car, b: 'stone', vn: 9, key: 'wall', gap: 0.25 });
     return JSON.stringify({ bump, hard, graze, soft, quiet, keyed: [!!k1, !!k2, !!k3, !!k4], snd }); })()`));
   assert.ok(r.hard.sparks[0].n > r.bump.sparks[0].n * 3 && r.hard.sparks[0].sp > r.bump.sparks[0].sp * 1.8, 'more and faster sparks the harder steel is struck');
-  assert.ok(r.hard.scrap.length === 1 && r.hard.scrap[0].n >= 10 && r.hard.scrap[0].dir.x === 1 && r.bump.scrap.length === 0, 'scrap only where metal buckled, thrown off the wall');
+  // the amount of scrap was halved at the owner's request (2026-12-25: not too much flying debris)
+  assert.ok(r.hard.scrap.length === 1 && r.hard.scrap[0].n >= 5 && r.hard.scrap[0].n <= 9 && r.hard.scrap[0].dir.x === 1 && r.bump.scrap.length === 0, 'a little scrap, only where metal buckled, thrown off the wall');
   assert.ok(r.hard.smoke > r.bump.smoke && r.hard.rings.length === 1 && r.bump.rings.length === 0, 'dust by the weight that landed');
   assert.ok(r.graze.sparks[0].o.dirZ > r.graze.sparks[0].o.dirX * 1.5, 'a graze throws its sparks along the wall, the way the ride slid');
   assert.ok(r.soft.sparks.length === 0 && r.soft.scrap.length === 0 && r.soft.smoke > 0, 'a hippo on a tree: dust, no sparks, no scrap');

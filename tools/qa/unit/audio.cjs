@@ -829,6 +829,27 @@ test('the Antarctic final and the ending play their remastered tracks, and every
   assert.ok(sets.includes('ending:' + manifest.ending.gain + ':./assets/music/ending.ogg'), 'the ending keeps the level it was mixed at: ' + sets.join());
 });
 
+// Owner, 2026-12: fireworks (and what goes with them) are recordings, not synthesis.
+test('fireworks, the party popper and a breaking trunk are recorded sounds', () => {
+  const d = setup();
+  const names = [...d.run('SFX_SAMPLE_NAMES')];
+  for (const n of ['firework_0', 'firework_1', 'firework_2', 'firework_3', 'firework_4', 'fwcrackle_0', 'popper_0', 'popper_1', 'tree_snap_0', 'tree_snap_1', 'tree_snap_2']) {
+    assert.ok(names.includes(n), n + ' is loaded');
+    assert.ok(fs.statSync(path.resolve(QA, '../../assets/sfx/' + n + '.mp3')).size > 8000, n + '.mp3');
+  }
+  const credits = fs.readFileSync(path.resolve(QA, '../../assets/sfx/CREDITS.md'), 'utf8');
+  assert.match(credits, /firework_0[\s\S]*132273[\s\S]*CC0/);
+  // the party popper makes no oscillator and no noise source of its own
+  const studio = fs.readFileSync(path.resolve(QA, '../../src/02_wasm_and_audio.js'), 'utf8');
+  const pop = studio.slice(studio.indexOf('      playConfettiPop() {'), studio.indexOf('      playUiConfirmSweep() {'));
+  assert.match(pop, /SfxBank\.play\(SfxBank\.pick\('popper', 2\)/);
+  assert.doesNotMatch(pop, /createOscillator|createBufferSource|whiteBuf/);
+  // a shell in the sky: the recording when it is loaded, the old boom only until then
+  const sky = fs.readFileSync(path.resolve(QA, '../../src/05zd_horizon.js'), 'utf8');
+  assert.match(sky, /const shell = SfxBank\.pick\('firework', 5\)[\s\S]{0,120}SfxBank\.play\(SfxBank\.buffers\[shell\] \? shell : 'life_boom'/);
+  assert.doesNotMatch(fs.readFileSync(path.resolve(QA, '../../src/05o_grand_prix.js'), 'utf8'), /lowboom_0', \{ gain: 0\.18/, 'the podium fireworks too');
+});
+
 test('the variants of a sound effect are trimmed to one loudness', () => {
   const d = mixFixture();
   const code = fs.readFileSync(path.resolve(QA, '../../src/02b_sfx_bank.js'), 'utf8');

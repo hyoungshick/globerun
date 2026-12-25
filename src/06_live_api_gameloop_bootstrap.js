@@ -3701,7 +3701,7 @@
             if (b && b.mesh) {
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(b, true);
               CrumpleEngine.deformVehicle(b.mesh, app.px, app.pz, 2.25, 0.92);
-              FXPool.spawnMetalDebris(impX, baseY + 2.1, impZ, b.spec.primaryHex, b.spec.accentHex, 34);
+              FXPool.spawnMetalDebris(impX, baseY + 2.1, impZ, b.spec.primaryHex, b.spec.accentHex, 18);
             }
             FXPool.spawnBurst(impX - fwdX * 1.2, baseY + 1.8, impZ - fwdZ * 1.2, 0x67e8f9, 52);
             FXPool.spawnBurst(impX, baseY + 2.2, impZ, 0xfef08a, 48);

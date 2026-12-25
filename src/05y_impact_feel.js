@@ -113,7 +113,7 @@
         const lost = 1 - app.hearts / Math.max(1, app.maxHearts);
         CrumpleEngine.deformVehicle(m, x, z, sev, lost, { x: nx, z: nz });
         BodySkin.grime(m, Math.min(1, 0.12 * ud.crumpleCount + lost * 0.6));
-        FXPool.spawnMetalDebris(app.px - nx * 1.2, app.py + 0.9, app.pz - nz * 1.2, ud.primaryHex || 0xdc2626, 0xdbeafe, Math.round(3 + sev * 4), { x: nx * 0.6 + nz * 0.8, z: nz * 0.6 - nx * 0.8 });
+        FXPool.spawnMetalDebris(app.px - nx * 1.2, app.py + 0.9, app.pz - nz * 1.2, ud.primaryHex || 0xdc2626, 0xdbeafe, Math.round(2 + sev * 2), { x: nx * 0.6 + nz * 0.8, z: nz * 0.6 - nx * 0.8 });
       },
       // k: how much of the damage is put right (1: as new, at the start of a run).
       mend(k) {
@@ -203,7 +203,7 @@
         }
         if (p.crumple > 0.12 && p.a === 'metal') {
           const ud = typeof mountMeshes !== 'undefined' && mountMeshes[app.mountId] && mountMeshes[app.mountId].userData;
-          FXPool.spawnMetalDebris(p.x, p.y, p.z, (ud && ud.primaryHex) || 0x9ca3af, 0xdbeafe, Math.round(2 + 14 * p.crumple), { x: p.nx, z: p.nz });
+          FXPool.spawnMetalDebris(p.x, p.y, p.z, (ud && ud.primaryHex) || 0x9ca3af, 0xdbeafe, Math.round(2 + 7 * p.crumple), { x: p.nx, z: p.nz });
         }
       }
     };

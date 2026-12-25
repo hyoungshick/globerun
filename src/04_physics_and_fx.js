@@ -874,7 +874,30 @@
       solidPropsAt(x, z) { return this.solidPropGrid[Math.floor(x / this.PROP_CELL) + ',' + Math.floor(z / this.PROP_CELL)] || this._none; },
       _none: [],
       // Whether a circle of radius r at (x, z), at height y, touches a solid prop.
-      propAt(x, z, r, y) { return this.solidPropsAt(x, z).some((b) => y < b.h && !!this.bldOverlap(b, x, z, r)); },
+      propAt(x, z, r, y) { return this.solidPropsAt(x, z).some((b) => !b.down && y < b.h && !!this.bldOverlap(b, x, z, r)); },
+      // A tree is solid, but not at any price (owner, 2026-12): a ride that meets the trunk square with more
+      // energy than the wood can take breaks it at the foot, and the tree falls away from the ride. What the
+      // trunk took is gone from the ride: just enough to break it leaves the ride almost stopped, far more
+      // than enough (a dash) carries it through. A thicker trunk takes more, by its radius cubed, so a slow
+      // ride or a graze is stopped by any tree and only a dash fells a thick one. True when it broke.
+      TREE_SNAP: 26000,   // energy a trunk takes before it breaks, per metre cubed of its radius (in Impact.of's units)
+      _snapTree(b, ov, pRad) {
+        if (!b.flora || b.down) return false;
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        const vxCur = fx * app.speed + this.impVx, vzCur = fz * app.speed + this.impVz;
+        const vn = vxCur * ov.nx + vzCur * ov.nz;
+        if (vn >= 0) return false;
+        const R = Impact.ride(), need = this.TREE_SNAP * b.r * b.r * b.r, E = 0.5 * R.m * vn * vn;
+        if (E <= need) return false;
+        const keep = Math.sqrt(1 - need / E);
+        app.speed *= keep; this.vx *= keep; this.vz *= keep; this.impVx *= keep; this.impVz *= keep;
+        const hx = app.px - ov.nx * pRad, hz = app.pz - ov.nz * pRad;
+        const p = Impact.hit({ x: hx, y: 0.9, z: hz, nx: ov.nx, nz: ov.nz, vn: -vn, m1: R.m, a: R.mat, b: 'wood', boost: 1.3 });
+        this.addImpactFeedback(hx, 1.0, hz, Math.min(1.2, 0.35 + p.mag * 0.7), '#d6b98c', 'prop', ov.nx, 0.5);
+        RideDamage.take(hx, hz, ov.nx, ov.nz, 0.6);
+        StreetProps.fell(b, vxCur, vzCur);
+        return true;
+      },
 
       WALL_E: 0.18,    // wall restitution: how much of the push into a wall comes back as a bounce
       WALL_MU: 0.45,   // wall friction: speed lost along the wall per unit of the hit
@@ -1150,7 +1173,7 @@
           else RideDamage.take(app.px + Math.sin(app.heading), app.pz + Math.cos(app.heading), -Math.sin(app.heading), -Math.cos(app.heading), 0.65 + loss * 0.9);   // no side given: the nose takes it
         }
         const mHex = (activeM && activeM.userData && activeM.userData.primaryHex) || 0xf43f5e;
-        FXPool.spawnMetalDebris(hitX || app.px, 1.0, hitZ || app.pz, mHex, 0xf8fafc, 6);
+        FXPool.spawnMetalDebris(hitX || app.px, 1.0, hitZ || app.pz, mHex, 0xf8fafc, 4);
         syncMascotExpressionAndHeartDamage(false, performance.now() * 0.001);
 
         ScreenFlash.set(0.30, '#ef4444');
@@ -1302,7 +1325,7 @@
               world.boss.stunTimer = Math.max(world.boss.stunTimer, 0.9);
               if (typeof detachBossArmorPanelsForHp === 'function') detachBossArmorPanelsForHp(world.boss, false);
               CrumpleEngine.deformVehicle(world.boss.mesh, app.px, app.pz, 1.5, 1 - world.boss.hp / world.boss.maxHp);
-              FXPool.spawnMetalDebris(world.boss.x, 1.2, world.boss.z, world.boss.spec.primaryHex, 0xfacc15, 10);
+              FXPool.spawnMetalDebris(world.boss.x, 1.2, world.boss.z, world.boss.spec.primaryHex, 0xfacc15, 6);
               SoundStudio.playFemalePraise('hit');
               FXPool.addFloatingText('🦛 SLAM!!', '#e879f9');
               if (world.boss.hp <= 0 && typeof onBossBustedVictory === 'function') onBossBustedVictory();
@@ -1717,7 +1740,7 @@
                 FXPool.addFloatingText(app.lang === 'en' ? '💥 CRITICAL! COMEBACK HIT!' : '💥 크리티컬! 일발 역전!', '#fde047');
               }
               {   // scrap is squeezed out along the contact plane, to both sides, and some goes on with the monster: none of it at the camera
-                const nScrap = Math.round(14 + 44 * hitP.crumple), side = Math.round(nScrap * 0.4);
+                const nScrap = Math.round(5 + 14 * hitP.crumple), side = Math.round(nScrap * 0.4);
                 FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, side, { x: -uz - ux * 0.3, z: ux - uz * 0.3 });
                 FXPool.spawnMetalDebris(hitWorldX, 1.85, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, side, { x: uz - ux * 0.3, z: -ux - uz * 0.3 });
                 FXPool.spawnMetalDebris(hitWorldX, 2.1, hitWorldZ, b.spec.primaryHex, b.spec.accentHex, nScrap - side * 2, { x: -ux, z: -uz });
@@ -1784,7 +1807,7 @@
               ImpactFeel.bump(b, hitWorldX, hitWorldZ, ux, uz, 0.5);
               ComicHit.show(hitWorldX, 2.8, hitWorldZ, 'hit', { text: null, dmg: chipDmg });
               FeelFX.impact(hitWorldX, 1.2, hitWorldZ, 0.5, '#fde68a');
-              FXPool.spawnMetalDebris(hitWorldX, 1.1, hitWorldZ, b.spec.primaryHex, 0xf8fafc, 8, { x: ux, z: uz });
+              FXPool.spawnMetalDebris(hitWorldX, 1.1, hitWorldZ, b.spec.primaryHex, 0xf8fafc, 4, { x: ux, z: uz });
 
               app.px = b.x + ux * (bossHitR + 0.65);
               app.pz = b.z + uz * (bossHitR + 0.65);
@@ -1918,7 +1941,7 @@
             const cx = (px + ac.mesh.position.x) * 0.5, cz = (pz + ac.mesh.position.z) * 0.5;
 
             CrumpleEngine.deformVehicle(ac.mesh, cx, cz, 1.05, 0.75);
-            FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 9, { x: -nx * 0.5, z: -nz * 0.5 });
+            FXPool.spawnMetalDebris(cx, 1.1, cz, ac.colorHex || 0x38bdf8, 0xf8fafc, 5, { x: -nx * 0.5, z: -nz * 0.5 });
 
             if (app.hyperWarpTimer > 0 || app.superDashTimer > 0 || MountSkills.bulldozing() || (isDashingAny && mount.massFactor >= 1.3)) {
               const blastMult = app.hyperWarpTimer > 0 ? 1.55 : 1.0;
@@ -2208,10 +2231,11 @@
         }
         // Trees, shelters, bridge railings and other solid street scenery (registerSolidProp).
         for (const b of this.solidPropsAt(app.px, app.pz)) {
-          if (app.py >= b.h) continue;
+          if (b.down || app.py >= b.h) continue;
           const ov = this.bldOverlap(b, app.px, app.pz, pRad);
           if (!ov) continue;
           const v = Math.abs(app.speed);
+          if (this._snapTree(b, ov, pRad)) continue;
           if (this._hitWall(ov, pRad, b.flora ? 'wood' : 'metal')) return;
           if (this.wallPush && b.flora) StreetProps.shake(b, v);
         }
