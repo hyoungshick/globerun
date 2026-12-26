@@ -573,11 +573,14 @@
         const d = this.SCHEMA[key];
         if (!d) throw new Error('SaveStore.write: undeclared key ' + key);
         if (!this._canMutate(d)) return false;
-        try { localStorage.setItem(key, d.kind === 'json' ? JSON.stringify(value) : String(value)); return true; } catch (e) { return false; }
+        // A gated or unavailable storage adapter may ignore a write without
+        // throwing. Use the same checked mutation as reset/boot recovery;
+        // owners (notably Journey) may discard retry state on true.
+        try { this._replace(this._io(), key, d.kind === 'json' ? JSON.stringify(value) : String(value), false); return true; } catch (e) { return false; }
       },
       drop(key) {
         if (!this._canMutate(this.SCHEMA[key])) return false;
-        try { localStorage.removeItem(key); return true; } catch (e) { return false; }
+        try { this._replace(this._io(), key, null, false); return true; } catch (e) { return false; }
       },
       // The keys New Game removes.
       newTourKeys() { return Object.keys(this.SCHEMA).filter((k) => this.SCHEMA[k].newTour === 'remove'); },
@@ -586,8 +589,11 @@
       // holds the *previous* cache until the new ID is the commit point.
       // Recovery and the exception path share the same rollback mechanism.
       _tourEntries() { return Object.entries(this.SCHEMA).filter(([, d]) => d.scope === 'tour'); },
-      _replace(io, key, next) {
-        if ((io.get(key) ?? null) === next) return;
+      _replace(io, key, next, compareFirst = true) {
+        // A regular owner may still write a temporarily unreadable key
+        // (e.g. consuming an in-memory radio line); recovery must read
+        // first. Both require readback before reporting durable success.
+        if (compareFirst && (io.get(key) ?? null) === next) return;
         if (next === null) io.remove(key); else io.set(key, next);
         if ((io.get(key) ?? null) !== next) throw new Error('save write failed');
       },
@@ -758,7 +764,7 @@
           this._keys().forEach((k) => { data[k] = io.get(k); });
           const text = JSON.stringify({ v: this.VERSION, at: Date.now(), data });
           if (text.length > this.MAX_BACKUP) return false;
-          io.set(this.BACKUP, text);
+          this._replace(io, this.BACKUP, text);
           return true;
         } catch (e) { return false; }
       },
