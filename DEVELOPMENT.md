@@ -820,7 +820,7 @@ A freed city shows a DRIVE button in the lobby beside START. It loads the city a
 
 A ride used to pass through trees, shelters, sign gantries, bridge towers and railings. Now everything beside the road reacts:
 
-- **Solid** (`PhysicsArena.registerSolidProp`): the trunk of every street tree (its crown is not), bus shelters, planter boxes, gantry posts, bridge towers and bridge railings. A hit is a wall hit (`_hitWall`: a head-on hit stops the ride and chips a quarter heart above 90 km/h, a graze only slows it). A jump clears whatever it is higher than. A tree trembles and drops leaves. The size comes from the geometry between 0.3 m and 1.6 m (`SolidScenery.footprint`); a mesh is registered by marking it `userData.solidProp`.
+- **Solid** (`PhysicsArena.registerSolidProp`): the trunk of every street tree (its crown is not), bus shelters, gantry posts, bridge towers and bridge railings. A hit is a wall hit (`_hitWall`: a head-on hit stops the ride and chips a quarter heart above 90 km/h, a graze only slows it). A jump clears whatever it is higher than. A tree trembles and drops leaves. The size comes from the geometry between 0.3 m and 1.6 m (`SolidScenery.footprint`); a mesh is registered by marking it `userData.solidProp`.
 - **Gives way** (`StreetProps`): lamps, traffic lights, benches, bins, bollards and hydrants are knocked over for a little speed; bushes are flattened. All stand again next run.
 - **Kept apart from the buildings.** Only the ride asks for the solid props. The chase camera, the steering help, the monster's wall slam and the shore line go by buildings alone, so a row of trees does not pull the camera in or hand out wall-slam damage.
 - The swept step meets a prop with the ride's own width, so a dash cannot jump over a trunk. Trees keep 1.4 m clear of every road.
@@ -1032,3 +1032,14 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
   317 to 279, 255 to 228; triangles 8 to 11% more.
 - `leak_cycles.py` counts every geometry in the scene plus those left behind outside it. The renderer's own count rises with whatever the
   ride happens to drive past and failed the check with nothing leaking.
+
+## A smooth first ride, and trees that forgive (2026-12-26)
+
+- **Stutter in the free ride.** After the ride pick, a free ride made 55 shaders in Tokyo and 56 in London, each when something new came into
+  view, with 17 MB of pictures. `StageWarm` makes them while the ride is picked (3 objects with a new shader or picture, or 16 others, a frame;
+  about 100 frames in all). A quick pick waits once, before the ride moves. One shader is left in the free ride, with 4 MB.
+- **Every shader was made twice.** The fog and the sky light were tied to a list of modes that left out the ride pick, so the first picture of a
+  city was drawn without them and every shader made again a moment later. They now go with `cityWorldGroup.visible`.
+- **Trees and planters.** Trees stand 4.6 m from the road's edge (was 3.1), clear of other roads by 2.9 m (was 1.4) and never in a building. A
+  tree turns the ride aside, takes less speed than a wall and costs no hearts. A planter is knocked over. The share of roadside 2 to 3 m off the
+  road that is blocked by something solid went from 7% to about 1% in Tokyo and from 5% to under 1% in Paris; the number of trees is the same.

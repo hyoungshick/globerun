@@ -603,3 +603,38 @@ for(const exit of ['normal','globe','retry','new tour','failed load']) {
     assert.ok(d.run('StageTransit.trail.geometry.getAttribute("position").count')<=2,'no prior route displayed for the first frames');
   });
 }
+
+test('a new stage is drawn once off screen before it is driven: every shader first, nothing left changed', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => {
+    camera = new THREE.PerspectiveCamera(); cityWorldGroup = new THREE.Group(); world.baseGround = {};
+    const sc = new THREE.Scene(), geo = new THREE.BoxGeometry(1, 1, 1), mats = [{}, { fog: false }, { alphaTest: 0.5 }, { map: new THREE.Texture() }, { side: THREE.DoubleSide }].map((o) => new THREE.MeshBasicMaterial(o));
+    sc.add(cityWorldGroup); const sun = new THREE.DirectionalLight(), off = new THREE.PointLight(); off.visible = false; sc.add(sun, off);
+    for (let i = 0; i < 100; i++) { const m = new THREE.Mesh(geo, i % 8 === 4 ? new THREE.MeshBasicMaterial() : mats[i % 4]); m.position.x = i * 10; cityWorldGroup.add(m); }
+    const pool = new THREE.Group(); pool.visible = false; pool.add(new THREE.Mesh(geo, mats[4]), new THREE.Mesh(geo, mats[4])); cityWorldGroup.add(pool);
+    const boss = new THREE.Group(); boss.visible = false; for (let i = 0; i < 6; i++) boss.add(new THREE.Mesh(geo, mats[0])); cityWorldGroup.add(boss); StageFlow.boss = { mesh: boss };
+    const drawn = [], frames = [], lights = [];
+    const vis = (o, cam, f) => { if (!o.visible) return; if (o.layers.test(cam.layers)) f(o); o.children.forEach((c) => vis(c, cam, f)); };
+    RenderFX.scene = sc; RenderFX.composer = null; RoadFeel._ensure = () => {};
+    RenderFX.renderer = { getRenderTarget: () => 'screen', setRenderTarget(t) { this.t = t; }, render(s, cam) { let n = 0; vis(s, cam, (o) => { if (o.isMesh) { n++; drawn.push(o); if (o.frustumCulled) throw new Error('culled'); } else if (o.isLight) lights.push(o === sun); }); frames.push([n, mats.filter((m) => drawn.some((o) => o.material === m)).length]); } };
+    const state = () => { const a = []; sc.traverse((o) => { if (!o.isLight) a.push([o.visible, o.frustumCulled, o.layers.mask].join()); }); return a.join('|') + sc.autoUpdate; }, before = state();
+    app.px = app.pz = 0; app.mode = 'mountPick';
+    const run = () => { StageWarm.begin(); let g = 0; while (StageWarm.queue.length && g++ < 200) StageWarm.step(); };
+    run();
+    const pick = { frames: frames.length, most: Math.max(...frames.map((f) => f[0])), mats: frames[1][1], all: new Set(drawn).size, twice: drawn.length, same: state() === before, target: RenderFX.renderer.t, lit: lights.every(Boolean) };
+    StageWarm.begin(); const again = StageWarm.queue.length;
+    // a quick pick: what is near is ready before the first metre, the rest follows a few at a time
+    StageWarm.reset(); frames.length = drawn.length = 0; StageWarm.begin(); app.mode = 'driving'; while (StageWarm.queue.length) StageWarm.step();
+    return JSON.stringify({ pick, again, first: frames[0], later: Math.max(...frames.slice(1).map((f) => f[0])) });
+  })()`));
+  assert.deepEqual(r.pick, { frames: r.pick.frames, most: 16, mats: 5, all: 107, twice: 107, same: true, target: 'screen', lit: true });
+  assert.equal(r.again, 0, 'a stage is prepared once');
+  assert.ok(r.first[1] === 5 && r.first[0] >= 25 && r.first[0] < 60 && r.later <= 8, JSON.stringify(r));
+});
+
+test('the city has its fog and sky light from the first picture of it, whatever the screen', () => {
+  const at = script.indexOf('const inCity = '), line = script.slice(at, script.indexOf('\n', at));
+  assert.match(line, /cityWorldGroup\.visible/); assert.doesNotMatch(line, /app\.mode/);
+  const show = section('      _showCityWorld() {', '      holdBoss() {');
+  assert.ok(show.indexOf('cityWorldGroup.visible = true') < show.indexOf('applyTimeAndWeatherVisuals()') && show.indexOf('applyTimeAndWeatherVisuals()') < show.indexOf('StageWarm.begin()'));
+});

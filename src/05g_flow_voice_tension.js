@@ -376,6 +376,7 @@
         playerRoot.position.set(app.px, 0.04, app.pz);
         playerRoot.rotation.set(0, app.heading, 0);
         applyTimeAndWeatherVisuals();
+        StageWarm.begin();
       },
 
       // Takes the city's monster off the street until its entrance and returns it. Several screens do

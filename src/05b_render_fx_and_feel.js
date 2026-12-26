@@ -656,6 +656,86 @@
     };
 
     // ------------------------------------------------------------------------
+    // Gets a new stage ready on the GPU before it is driven. A shader is compiled, a picture sent and a shape
+    // uploaded the first time each is drawn, so a fresh city used to stall a frame whenever something new came into
+    // view: two dozen shaders and over a thousand shapes during the free ride alone. StageWarm draws the stage a few
+    // objects at a time into a tiny target while the ride is being picked, with the scene's own light and fog, so
+    // the programs are the very ones the ride will use. First one object for every shader and every picture, then the rest from near to far. Whoever is quick at the pick waits once, before the ride moves.
+    // ------------------------------------------------------------------------
+    const StageWarm = {
+      LAYER: 30, FIRST: 3, REST: 16, RIDE: 8, NEAR: 220,   // objects a frame: new shaders and pictures, the rest, while driving; metres
+      queue: [], firsts: 0, ready: null, started: false, rt: null, cam: null,
+      reset() { this.queue = []; this.firsts = 0; this.ready = null; this.started = false; },
+      // Called whenever the city is put on show; a stage is listed once.
+      begin() {
+        if (!RenderFX.scene || !world.baseGround || this.ready === world.baseGround) return;
+        this.ready = world.baseGround; this.started = false;
+        RoadFeel._ensure();   // its grass and dust are otherwise made the first time the ride leaves the road
+        const scene = RenderFX.scene, seen = new Set(), first = [], rest = [], hidden = [], held = StageFlow.boss && StageFlow.boss.mesh, v = new THREE.Vector3();
+        scene.updateMatrixWorld();
+        // What a material brings that is new: its shader (its kind, its switches and which pictures it has) and those pictures.
+        const news = (o) => [].concat(o.material).map((m) => {
+          const pics = Object.keys(m).filter((k) => m[k] && m[k].isTexture);
+          return [[m.type, m.vertexShader, m.fragmentShader, m.customProgramCacheKey(), JSON.stringify(m.defines), pics.map((k) => k + m[k].encoding), m.side, m.vertexColors, m.flatShading, m.fog,
+            m.alphaTest, m.combine, m.toneMapped, m.premultipliedAlpha, m.clearcoat > 0, m.sizeAttenuation, !!o.isInstancedMesh, !!o.instanceColor, !!o.isSkinnedMesh].join()].concat(pics.map((k) => m[k].uuid));
+        }).flat();
+        const list = (o, shown) => {
+          if (o === held) shown = true;                    // the monster waits out of sight and comes in whole
+          else if (!o.visible || !(o.layers.mask & camera.layers.mask)) shown = false;   // InstanceMirror keeps its sources on a layer of their own
+          if (o.material && (o.isMesh || o.isSprite || o.isPoints || o.isLine)) (shown ? rest : hidden).push(o);
+          o.children.forEach((c) => list(c, shown));
+        };
+        list(scene, true);
+        // Something hidden (a pool of sparks, the source of an instanced copy) only needs its material ready.
+        const take = (o) => { const n = news(o).filter((k) => !seen.has(k)); if (!n.length) return false; n.forEach((k) => seen.add(k)); first.push(o); return true; };
+        const far = rest.filter((o) => !take(o)).map((o) => {
+          const b = o.geometry && o.geometry.boundingSphere;
+          if (b) v.copy(b.center).applyMatrix4(o.matrixWorld); else v.setFromMatrixPosition(o.matrixWorld);
+          return { o, d: Math.hypot(v.x - app.px, v.z - app.pz) - (b ? b.radius : 0) };
+        }).sort((a, b) => a.d - b.d);
+        hidden.forEach(take);
+        this.firsts = first.length; this.near = first.length + far.filter((f) => f.d < this.NEAR).length;
+        this.queue = first.concat(far.map((f) => f.o));
+      },
+      // One frame's share, from presentFrame.
+      step() {
+        if (!this.queue.length || !cityWorldGroup.visible) return;
+        let n = this.firsts > 0 ? this.FIRST : this.REST;
+        if (app.mode !== 'mountPick') {
+          n = this.started ? this.RIDE : Math.max(this.RIDE, this.near);   // what is left of the shaders and the near streets, once
+          this.started = true;
+        }
+        const part = this.queue.splice(0, n);
+        this.firsts = Math.max(0, this.firsts - part.length); this.near = Math.max(0, this.near - part.length);
+        this._draw(part);
+      },
+      _draw(part) {
+        const r = RenderFX.renderer, scene = RenderFX.scene, undo = [];
+        const put = (o, k, val) => { if (o[k] !== val) { const was = o[k]; undo.push(() => { o[k] = was; }); o[k] = val; } };
+        if (!this.rt) {
+          const like = RenderFX.composer && RenderFX.composer.renderTarget1 && RenderFX.composer.renderTarget1.texture;
+          this.rt = new THREE.WebGLRenderTarget(4, 4, like ? { type: like.type, format: like.format, encoding: like.encoding } : { encoding: r.outputEncoding });
+          this.cam = new THREE.PerspectiveCamera(); this.cam.layers.set(this.LAYER);
+        }
+        this.cam.position.copy(camera.position); this.cam.quaternion.copy(camera.quaternion); this.cam.projectionMatrix.copy(camera.projectionMatrix);
+        const lights = (o) => { if (!o.visible) return; if (o.isLight) o.layers.enable(this.LAYER); o.children.forEach(lights); };
+        lights(scene);                                     // the lights that are on now, before anything hidden is opened
+        part.forEach((o) => {
+          let top = o; while (top.parent) top = top.parent;
+          if (top !== scene) return;                       // taken away since it was listed
+          const mask = o.layers.mask; undo.push(() => { o.layers.mask = mask; });
+          o.layers.enable(this.LAYER); put(o, 'frustumCulled', false);
+          for (let a = o; a; a = a.parent) put(a, 'visible', true);
+        });
+        put(scene, 'autoUpdate', false);
+        const was = r.getRenderTarget();
+        try { r.setRenderTarget(this.rt); r.render(scene, this.cam); }
+        catch (e) { console.warn('[StageWarm] skipped', e); this.queue = []; }
+        finally { r.setRenderTarget(was); while (undo.length) undo.pop()(); }
+      }
+    };
+
+    // ------------------------------------------------------------------------
     // GPU streak sparks: each spark is a camera-facing quad stretched between
     // its head and its tail (head - velocity * streak), so fast sparks read as
     // glowing lines at any resolution. HDR colours (>1) feed the bloom.

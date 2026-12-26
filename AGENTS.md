@@ -235,12 +235,14 @@ dash speed; gliding along walls at full speed.
   - Landmark models register what they show at a car's height, as boxes (`landmarkWallBoxes`).
   - A new solid piece of scenery registers a collider from its geometry with
     `PhysicsArena.registerBuildingBox(..., { segs })`, not a guessed box.
-- Light street things (lamps, traffic lights, benches, bins, bollards, hydrants, bushes) are not walls: they are
+- Light street things (lamps, traffic lights, benches, bins, bollards, hydrants, planters, bushes) are not walls: they are
   `StreetProps`, which a ride knocks over for a little speed, and which stand again every run. A new one is added
   with `StreetProps.add`.
-- Heavy ones (tree trunks, shelters, planters, gantry posts, bridge towers and railings) are solid but are not
+- Heavy ones (tree trunks, shelters, gantry posts, bridge towers and railings) are solid but are not
   buildings: mark the mesh `userData.solidProp`, and `SolidScenery.scan` measures and registers it
   (`PhysicsArena.registerSolidProp`). Only the ride asks for them; the camera and the monster do not.
+  A tree turns the ride aside (`_hitWall` with the tree) and never costs hearts, and trees stand `TREE_ROW` back from the road with a
+  ride's room to run wide at corners (owner, 2026-12: too many of them were hit).
   People on the sidewalk are never hit; they dive aside (`PedDodge`).
 - Moving bodies (traffic, trams, the monster) are solid at all times. A vehicle is a box as long and wide as its model
   (`PhysicsArena.vehicleTouch`), not a disc in its middle. A hit cooldown stops a second blow, never the contact:
@@ -261,6 +263,7 @@ Enforced by:
 - "a building outline collides inside its walls and leaves an arch passage open"
 - "a wall hit stops a head-on ride, lets a graze keep its speed, and never adds speed"
 - "a tree trunk stops a ride at any speed, turns a graze aside, and is cleared by a jump"
+- "a tree turns a ride aside, takes less speed than a wall and never a heart"
 - "solid scenery is measured from what is drawn at car height, and only the ride asks for it"
 - "traffic and trams are as long as they look, and a hit cooldown never opens a body"
 - "every plant of the greenery reacts: a tree is solid at its trunk, a bush gives way as a whole"
@@ -345,6 +348,9 @@ the camera inside a building, and a save that a crash or an older copy of the ga
   or add a shadow blob beside them; a new figure calls `LookShading.lift`.
 - A monster's wheels and legs come from `MonsterLimbs`: a new monster gets a row in `WHEELS` or `LEGS`, never a plain cylinder or box.
 - The rider's trunk moves only through `RiderBody.step` (springs on game time). A new move sets its targets; do not write the pivot's rotation.
+- A stage is made ready on the GPU by `StageWarm` while the ride is picked, not when things first come into view. A pool or effect that is
+  built on its first use is built in `StageWarm.begin`. Do not change the scene's fog, sky light or visible lights at a mode change: every
+  shader of the city would be made again. They go with `cityWorldGroup.visible`.
 - Shadows: `ShadowCasters.trim` drops casters too small or too flat to show in the shadow map. A part inside
   another part's outline (a wheel lug inside the tire) sets `userData.noShadow`.
 - Saved data: to change the format of anything stored, raise `SaveStore.VERSION` and add the upgrade step to
@@ -354,6 +360,7 @@ the camera inside a building, and a save that a crash or an older copy of the ga
 Enforced by: "smoothing moves the same share per second at any frame rate", "no per-frame smoothing is written as
 Math.min(1, dt * rate) any more", "a freeze is set only through PhysicsArena.freeze", "the chase camera stops in
 front of a building between it and the car", and the SaveStore tests in `tools/qa/unit/save.devices.cjs`, "the key light never comes in flat, and never along the starting street",
+"a new stage is drawn once off screen before it is driven: every shader first, nothing left changed",
 "every sculpted monster stands on wheels or legs of its own that reach the street" and "the rider has weight".
 
 ## 12. Saved data has one schema and one join per key (`SaveStore`)

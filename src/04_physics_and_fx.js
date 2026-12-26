@@ -896,15 +896,16 @@
       propAt(x, z, r, y) { return this.solidPropsAt(x, z).some((b) => y < b.h && !!this.bldOverlap(b, x, z, r)); },
 
       WALL_E: 0.18,    // wall restitution: how much of the push into a wall comes back as a bounce
+      TREE_MU: 0.2,    // the same for a tree trunk
       WALL_MU: 0.45,   // wall friction: speed lost along the wall per unit of the hit
       // The velocity after hitting a wall with outward normal (nx, nz): the push into the wall comes
       // back as a small bounce (WALL_E) and the slide along it loses WALL_MU of the push (Coulomb),
       // never more than it had. A hit never adds speed.
-      wallBounce(vx, vz, nx, nz) {
+      wallBounce(vx, vz, nx, nz, mu = this.WALL_MU) {
         const vn = vx * nx + vz * nz;
         if (vn >= 0) return [vx, vz];
         const tx = vx - vn * nx, tz = vz - vn * nz, vt = Math.hypot(tx, tz);
-        const keep = vt > 1e-4 ? Math.max(0, 1 - this.WALL_MU * (1 + this.WALL_E) * -vn / vt) : 0;
+        const keep = vt > 1e-4 ? Math.max(0, 1 - mu * (1 + this.WALL_E) * -vn / vt) : 0;
         return [tx * keep - this.WALL_E * vn * nx, tz * keep - this.WALL_E * vn * nz];
       },
       // Whether a circle of radius r at (x, z), at height y, touches any building wall.
@@ -924,7 +925,9 @@
       },
 
       // The ride met a solid (overlap ov): push it out, stop it as a wall does, and say so. True when the hit ended the run.
-      _hitWall(ov, pRad, mat) {
+      // A tree (tree: its solid prop) is slim: the ride slides off it to the nearer side instead of standing against it,
+      // the bark takes less speed than a wall, and it never costs hearts.
+      _hitWall(ov, pRad, mat, tree) {
         const nx = ov.nx, nz = ov.nz;
         app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
@@ -938,9 +941,13 @@
           // (Coulomb). A head-on hit stops the ride; a graze keeps most of its speed. The ride
           // keeps its heading (no snap along the wall); an off-centre hit only turns it a little.
           const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
-          const [outX, outZ] = this.wallBounce(vxCur, vzCur, nx, nz);
+          const [outX, outZ] = this.wallBounce(vxCur, vzCur, nx, nz, tree ? this.TREE_MU : this.WALL_MU);
           app.speed = outX * fx + outZ * fz;
           this.impVx = outX - fx * app.speed; this.impVz = outZ - fz * app.speed;
+          if (tree) {
+            const w = this.wayRound({ x: tree.cx, z: tree.cz }, nx, nz), k = Math.min(1, -vn / 14);
+            this.impVx += w.x * 6 * k; this.impVz += w.z * 6 * k;
+          }
           FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
           // What the wall sounds and looks like follows from how the ride met it: a slow nudge thuds, a fast one
           // rings and buckles the nose, a graze mostly slides.
@@ -955,8 +962,8 @@
           if (this.collisionCooldown <= 0 && Math.abs(vn) > 9.5) {
             this.collisionCooldown = 1.65;
             FXPool.spawnBurst(app.px - nx * pRad, 0.9, app.pz - nz * pRad, 0xfde047, 8);
-            if (Math.abs(vn) <= 25.0) RideDamage.take(app.px - nx * pRad, app.pz - nz * pRad, nx, nz, 0.3 + Math.abs(vn) / 45);
-            if (Math.abs(vn) > 25.0) {
+            if (tree || Math.abs(vn) <= 25.0) RideDamage.take(app.px - nx * pRad, app.pz - nz * pRad, nx, nz, 0.3 + Math.min(25, Math.abs(vn)) / 45);
+            if (Math.abs(vn) > 25.0 && !tree) {
               this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
               if (this.halted()) return true;
             }
@@ -1056,7 +1063,7 @@
         const into = -(Math.sin(app.heading) * nx + Math.cos(app.heading) * nz) * this.travelSign();
         if (into > 0) app.speed *= 1 - (v ? 0.4 : 0.8) * into * followK(9, dt);
         if (v && Math.abs(app.speed) > 1.5) {
-          const w = this.wayRound(v, nx, nz), slip = (2 + 7 * Math.max(0, into)) * dt, along = Math.abs(Math.sin(app.heading) * w.x + Math.cos(app.heading) * w.z) * Math.abs(app.speed);
+          const w = this.wayRound(v.mesh.position, nx, nz), slip = (2 + 7 * Math.max(0, into)) * dt, along = Math.abs(Math.sin(app.heading) * w.x + Math.cos(app.heading) * w.z) * Math.abs(app.speed);
           app.px += w.x * slip; app.pz += w.z * slip;
           if (along > 6) FeelFX.scrape(app.px - nx * 1.1, app.pz - nz * 1.1, w.x * along, w.z * along, into * Math.abs(app.speed));
         }
@@ -1067,14 +1074,14 @@
       // Along the side of a vehicle, the way round it: the way the ride is already going, or, square on, toward the nearer corner.
       wayRound(v, nx, nz) {
         let x = -nz, z = nx;
-        const go = (Math.sin(app.heading) * x + Math.cos(app.heading) * z) * this.travelSign(), off = (app.px - v.mesh.position.x) * x + (app.pz - v.mesh.position.z) * z;
+        const go = (Math.sin(app.heading) * x + Math.cos(app.heading) * z) * this.travelSign(), off = (app.px - v.x) * x + (app.pz - v.z) * z;
         if ((Math.abs(go) > 0.2 ? go : off) < 0) { x = -x; z = -z; }
         return { x, z };
       },
       // A blow against something far heavier (a bus, a tram): it turns the ride aside instead of throwing it straight back.
       // Square on it costs a good part of the speed; along the flank next to none. Returns how square it was (0 to 1).
       glanceOff(v, nx, nz) {
-        const sign = this.travelSign(), fx = Math.sin(app.heading) * sign, fz = Math.cos(app.heading) * sign, into = Math.max(0, Math.min(1, -(fx * nx + fz * nz))), w = this.wayRound(v, nx, nz);
+        const sign = this.travelSign(), fx = Math.sin(app.heading) * sign, fz = Math.cos(app.heading) * sign, into = Math.max(0, Math.min(1, -(fx * nx + fz * nz))), w = this.wayRound(v.mesh.position, nx, nz);
         this.impVx = nx * (3 + 5 * into) + w.x * (3 + 8 * into); this.impVz = nz * (3 + 5 * into) + w.z * (3 + 8 * into);
         this.yawSpinVel = (fz * w.x - fx * w.z >= 0 ? 1 : -1) * (0.3 + 1.1 * into);   // the travelling end comes round toward the way out
         app.speed *= 1 - 0.42 * into * into;
@@ -2351,7 +2358,7 @@
           const ov = this.bldOverlap(b, app.px, app.pz, pRad);
           if (!ov) continue;
           const v = Math.abs(app.speed);
-          if (this._hitWall(ov, pRad, b.flora ? 'wood' : 'metal')) return;
+          if (this._hitWall(ov, pRad, b.tree ? 'wood' : 'metal', b.tree ? b : null)) return;
           if (this.wallPush && b.flora) StreetProps.shake(b, v);
         }
         this.wallX = app.px; this.wallZ = app.pz;

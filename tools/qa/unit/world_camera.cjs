@@ -468,7 +468,7 @@ test('travel projection changes only the longitudinal sign when reverse is selec
   assert.deepEqual(round(stopped),round(forward));
 });
 
-// Trees, shelters, planters, gantry posts and bridge railings are solid (AGENTS.md rule 8).
+// Trees, shelters, gantry posts and bridge railings are solid (AGENTS.md rule 8).
 test('a tree trunk stops a ride at any speed, turns a graze aside, and is cleared by a jump', () => {
   const trunk = { cx: 12, cz: 0, r: 0.3, h: 4 };
   for (const to of [11.2, 13, 13.6, 17]) {
@@ -1064,4 +1064,26 @@ test('every sculpted monster stands on wheels or legs of its own that reach the 
       assert.ok(Math.abs(q.foot[0][1] - q.foot[1][1]) < 1e-3, 'left and right mirror');
     }
   }
+});
+
+test('a tree turns a ride aside, takes less speed than a wall and never a heart', () => {
+  const at = { cx: 12, cz: 0, r: 0.3, h: 4 }, tree = Object.assign({ tree: true }, at);
+  const wall = wallFrame(8, 13, 30, 1.2, 1.2, at), bark = wallFrame(8, 13, 30, 1.2, 1.2, tree);
+  assert.ok(bark.speed > wall.speed + 1, 'an off-centre hit keeps more speed: ' + bark.speed + ' against ' + wall.speed);
+  const d = setup();
+  const r = d.run(`(() => {
+    const out = {};
+    for (const tree of [null, { cx: 0, cz: 2, r: 0.3 }]) {
+      let hearts = 0;
+      const lose = PhysicsArena.losePlayerHearts, take = RideDamage.take, hit = Impact.hit, fb = PhysicsArena.addImpactFeedback, burst = FXPool.spawnBurst, scrape = FeelFX.scrape;
+      PhysicsArena.losePlayerHearts = (h) => { hearts += h; }; RideDamage.take = Impact.hit = PhysicsArena.addImpactFeedback = FXPool.spawnBurst = FeelFX.scrape = () => null;
+      Object.assign(app, { mode: 'driving', mountId: 'car', px: 0.1, pz: 0, heading: 0, speed: 40 }); PhysicsArena.impVx = PhysicsArena.impVz = 0; PhysicsArena.collisionCooldown = 0;
+      PhysicsArena._hitWall({ nx: 0, nz: -1, pen: 0.1 }, 1.25, 'wood', tree);
+      out[tree ? 'tree' : 'wall'] = { hearts, side: Math.abs(PhysicsArena.impVx) };
+      PhysicsArena.losePlayerHearts = lose; RideDamage.take = take; Impact.hit = hit; PhysicsArena.addImpactFeedback = fb; FXPool.spawnBurst = burst; FeelFX.scrape = scrape;
+    }
+    return JSON.stringify(out);
+  })()`), o = JSON.parse(r);
+  assert.ok(o.wall.hearts > 0 && o.tree.hearts === 0, r);
+  assert.ok(o.tree.side > 4 && o.wall.side < 0.5, 'square on, it slides round the trunk: ' + r);
 });

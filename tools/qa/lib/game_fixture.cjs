@@ -654,7 +654,7 @@ function wallFrame(fromX, toX, speed, fromZ = 0, toZ = 0, prop = null, py = 0) {
   const ctx = vm.createContext({app, world:{}, FeelFX:{scrape(){}}, SoundStudio:{playCurbSuspensionThump(){}}, FXPool:{spawnBurst(){}}, Impact:{hit(){}, ride:()=>({m:1.28, mat:'metal'})}});
   vm.runInContext(`const PhysicsArena = {${section('registerBuildingBox(cx, cz, w, d, h, opt) {', 'spawnSinglePropAt(')}
     buildings:[], buildingGrid:{}, solidPropGrid:{}, collisionCooldown:9, vx:${speed}, vz:0, impVx:0, impVz:0, wallX:${fromX}, wallZ:${fromZ},
-    halted:()=>false, losePlayerHearts(){}, addImpactFeedback(){} };
+    halted:()=>false, travelSign:()=>app.speed < 0 ? -1 : 1, losePlayerHearts(){}, addImpactFeedback(){} };
     // A 4 m deep block across the road, from x = 10 to x = 14.
     // Or, with prop, that solid prop alone.
     const prop = ${JSON.stringify(prop)};
