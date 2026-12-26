@@ -117,7 +117,7 @@
         { id: 'tour', icon: '🌍', ko: '세계 일주', en: 'Round the World', dko: '최종 결전에서 이겨요', den: 'Win the final battle' },
         { id: 'hard', icon: '💀', ko: '강철 심장', en: 'Heart of Steel', dko: '어려움 난이도로 세계 일주를 마쳐요', den: 'Finish the tour on Hard' },
         { id: 'allstars', icon: '🌟', ko: '별 수집가', en: 'Star Collector', dko: '15개 도시 모두 별 세 개를 받아요', den: 'Three stars in all 15 cities' },
-        { id: 'garage', icon: '🔧', ko: '풀 튜닝', en: 'Fully Tuned', dko: '엔진, 장갑, 램을 모두 끝까지 강화해요', den: 'Max out engine, armor and ram' }
+        { id: 'garage', icon: '🔧', ko: '풀 튜닝', en: 'Fully Tuned', dko: '탈것 하나의 엔진, 장갑, 램을 모두 끝까지 강화해요', den: 'Max out engine, armor and ram on one ride' }
       ],
 
       // Join for earned trophies: a trophy earned anywhere stays earned, with its earliest time.
@@ -195,7 +195,7 @@
         if (typeof RING_CITY !== 'undefined' && (stars[RING_CITY.id] || 0) >= 3) this.award('rings');
         if (typeof BONUS_CITY !== 'undefined' && SpecialStages.state.done[BONUS_CITY.id]) this.award('escape');
         if (SpecialStages.state.finalBeaten) this.award('tour');
-        if (['engine', 'body', 'ram'].every((k) => Parts.lv(k) >= PART_SLOTS[k].prices.length)) this.award('garage');
+        if (Object.keys(PART_CORES).some((m) => Parts.SLOTS.every((k) => Parts.lv(k, m) >= PART_SLOTS[k].prices.length))) this.award('garage');
         // a regular city won on each mount (best times are kept per city and mount)
         const ids = new Set(GLOBE_CITIES.map((c) => c.id)), mounts = new Set();
         Object.keys(app.records || {}).forEach((k) => { const p = k.split('__'); if (ids.has(p[0]) && p[1]) mounts.add(p[1]); });

@@ -467,7 +467,7 @@ for(const reset of ['tab','cloud','same']) {
 test('mount confirmation sees upgrade and perk gained while choosing the next ride',()=>{
   const local=new Map(),a=setup(local),b=entryFixture(local);
   b.run("app.mode='mountPick'; MountPick.active=true; MountPick.onDone=()=>app.entryCount++;");
-  a.run("Parts.state.body=2; Parts.save(); SpecialStages.grant('hearts',1);");
+  a.run("Parts.state.body.car = 2; Parts.save(); SpecialStages.grant('hearts',1);");
   b.run("MountPick.confirm()");
   assert.equal(b.run('Parts.lv("body")'),2);
   assert.equal(b.run('SpecialStages.perks().hearts'),1);
@@ -514,7 +514,7 @@ test('a tab that missed the storage event still cannot write game data', () => {
 for (const write of [
   ['journey', "app.runTour = currentTourId(); Journey.ram(); Journey.save(false)", 'globerun_journey_v1'],
   ['records', "app.cityStars = {seoul: 3}; app.clearedRegions = {seoul: true}; savePbRecords()", 'globerun_stars_v1'],
-  ['parts', "Parts.state.engine = 1; Parts.save()", 'globerun_parts_v1'],
+  ['parts', "Parts.state.engine.car = 1; Parts.save()", 'globerun_parts_v1'],
 ]) {
   test('an older tab cannot save ' + write[0], () => {
     const {local, a} = lockedTabs();
@@ -864,13 +864,13 @@ test('garage preview keeps a replaced kit alive until its final borrower closes 
   assert.ok(preview.userData.partsKit);
   assert.ok(preview.userData.partsKit.children.some(c=>first.children.some(f=>c.geometry&&c.geometry===f.geometry)));
   // Same as a cloud merge / new-tour re-fit while the preview is still displayed.
-  d.run('Parts.state.ram=2; Parts.applyMount()');
+  d.run('Parts.state.ram.car = 2; Parts.applyMount()');
   assert.notEqual(d.mountMeshes.car.userData.partsKit,first);
   d.expect(old,false);
   d.run('StarShop.mountId="bike"; StarShop._buildPreview()');
   d.expect(old,true); assert.equal(preview.parent,null);
   const bike=d.mountMeshes.bike.userData.partsKit, bikeOld=d.watch(bike);
-  d.run('Parts.state.ram=1; Parts.applyMount()'); d.expect(bikeOld,false);
+  d.run('Parts.state.ram.bike=1; Parts.applyMount()'); d.expect(bikeOld,false);
   d.run('StarShop.close()'); d.expect(bikeOld,true); d.expect(old,true);
   assert.equal(d.run('StarShop._obj'),null);
   d.run('StarShop.close()'); d.expect(bikeOld,true);
@@ -1069,7 +1069,7 @@ test('core progress boot does not admit invalid entries, and retains healthy sib
     globerun_boss_records_v7: [{ 'seoul-gwanghwamun': 52.3, 'busan-haeundae': 40 }, { 'seoul-gwanghwamun': 50 }],
     globerun_special_v1: [{ done: { [SpecialStages.BONUSES[0].city.id]: true }, finalBeaten: false, perks: { hearts: 1, power: 0 } },
                           { done: { [SpecialStages.BONUSES[1].city.id]: true }, finalBeaten: true, perks: { hearts: 0, power: 0.2 } }],
-    globerun_parts_v1: [{ engine: 2, body: 1, ram: 0, core: { car: 1, bike: 0, hippo: 0, dino: 0 } }, { engine: 1, body: 3, ram: 1, core: { car: 0, bike: 2, hippo: 0, dino: 0 } }],
+    globerun_parts_v1: [{ engine: { car: 2, bike: 0, hippo: 0, dino: 0 }, body: { car: 1, bike: 0, hippo: 0, dino: 0 }, ram: { car: 0, bike: 0, hippo: 0, dino: 0 }, core: { car: 1, bike: 0, hippo: 0, dino: 0 } }, { engine: { car: 1, bike: 1, hippo: 0, dino: 0 }, body: { car: 0, bike: 3, hippo: 0, dino: 0 }, ram: { car: 0, bike: 0, hippo: 0, dino: 1 }, core: { car: 0, bike: 2, hippo: 0, dino: 0 } }],
     globerun_story_v1: [{ opening: 1, rings: 1 }, { final: 1 }],
     globerun_journey_v1: [{ order: ['seoul-gwanghwamun', 'busan-haeundae'], mounts: { car: 2 }, ride: { car: 30 }, losses: { 'busan-haeundae': 1 }, rides: { 'seoul-gwanghwamun': 'car' }, clutch: { id: 'seoul-gwanghwamun', left: 2.5 }, rams: 10, sec: 100 },
                           { order: ['tokyo-shibuya'], mounts: { bike: 1 }, ride: { bike: 12 }, losses: {}, rides: { 'tokyo-shibuya': 'bike' }, clutch: { id: 'tokyo-shibuya', left: 1.5 }, rams: 4, sec: 40 }],
@@ -1161,7 +1161,7 @@ test('a reset with a failed tour stamp preserves the previous tour and isolates 
     ['globerun_cleared_v7','{"seoul-gwanghwamun":true}'],
     ['globerun_stars_v1','{"seoul-gwanghwamun":3}'],
     ['globerun_special_v1','{"done":{"bonus-escape":true}}'],
-    ['globerun_parts_v1','{"engine":2}'],
+    ['globerun_parts_v1','{"engine":{"car":2}}'],
     ['globerun_story_v1','{"opening":1}'],
     ['globerun_journey_v1','{"rams":8}'],
     ['globerun_tourstory_v1','[5]'],
@@ -1219,7 +1219,7 @@ const partialResetSeed = () => new Map([
   ['globerun_cleared_v7','{"seoul-gwanghwamun":true}'],
   ['globerun_stars_v1','{"seoul-gwanghwamun":3}'],
   ['globerun_special_v1','{"done":{"bonus-escape":true},"finalBeaten":true,"endingSeen":true}'],
-  ['globerun_parts_v1','{"engine":2}'],
+  ['globerun_parts_v1','{"engine":{"car":2}}'],
   ['globerun_story_v1','{"opening":1}'],
   ['globerun_journey_v1','{"rams":8}'],
   ['globerun_tourstory_v1','[5]'],
@@ -1238,7 +1238,7 @@ test('after the ending the globe starts a new tour: records and trophies stay, e
     assert.equal(g.run('currentTourId()'),101);
     assert.equal(g.run('countClearedWorldRegions()'),0);
     assert.deepEqual({...g.app.cityStars},{});
-    assert.equal(g.run('Parts.snapshot().engine'),0);
+    assert.equal(g.run('Parts.snapshot().engine.car'),0);
     assert.equal(g.run('Parts.balance()'),0);
     assert.equal(g.run('SpecialStages.snapshot().finalBeaten'),false);
     assert.equal(g.run('GameMode.snapshot().picked'),false,'START asks the difficulty again');
@@ -1262,7 +1262,7 @@ for(const [name,change] of [
   const store=partialResetSeed(), d=finishedLobby(store);
   d.run(change+'AfterEnding.update()');
   assert.equal(d.run('currentTourId()'),100);
-  assert.equal(d.run('Parts.snapshot().engine'),2);
+  assert.equal(d.run('Parts.snapshot().engine.car'),2);
   assert.equal(d.app.cityStars['seoul-gwanghwamun'],3);
 });
 test('a finished tour that arrives from the cloud is followed by a new one on the globe',()=>{
@@ -1305,7 +1305,7 @@ for (const via of ['new game','after the ending','cloud adoption']) {
       const payload=JSON.parse(d.run('JSON.stringify(CloudSave._payload())'));
       assert.equal(payload.cleared['seoul-gwanghwamun'],undefined,'old city never migrates');
       assert.equal(payload.stars['seoul-gwanghwamun'],undefined,'old city stars never migrate');
-      assert.equal(payload.parts.engine,0,'a new tour starts with no parts');
+      assert.equal(payload.parts.engine.car,0,'a new tour starts with no parts');
       assert.equal(payload.special.finalBeaten,false);
       assert.equal(payload.story.opening,undefined);
       assert.equal(payload.journey.rams,0);
@@ -1351,7 +1351,7 @@ for (const via of ['new game','after the ending','cloud adoption']) {
       assert.equal(fresh.run('currentTourId()'),100);
       assert.equal(fresh.app.clearedRegions['seoul-gwanghwamun'],true);
       assert.equal(fresh.app.cityStars['seoul-gwanghwamun'],3);
-      assert.equal(fresh.run('Parts.snapshot().engine'),2);
+      assert.equal(fresh.run('Parts.snapshot().engine.car'),2);
       assert.equal(fresh.run('Story.seen("opening")'),true);
       assert.equal(fresh.run('Journey.snapshot().rams'),8);
       assert.equal(fresh.run('GameMode.snapshot().picked'),true);
@@ -1374,7 +1374,7 @@ for (const oldStamp of [null, 'legacy-bad-stamp']) {
     `);
     assert.ok(snapshots.length);
     const fresh=setup(snapshots[0]);
-    assert.equal(fresh.run('Parts.snapshot().engine'),2);
+    assert.equal(fresh.run('Parts.snapshot().engine.car'),2);
     assert.equal(fresh.app.cityStars['seoul-gwanghwamun'],3);
     assert.equal(fresh.app.clearedRegions['seoul-gwanghwamun'],true);
   });

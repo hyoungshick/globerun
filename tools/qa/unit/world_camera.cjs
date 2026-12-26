@@ -225,16 +225,16 @@ test('garage parts sit on the ride where its body is, not on its bounding box', 
     // A body with a low hood in front and a high cabin behind, in one mesh: its bounding box top
     // is the cabin roof, far above the hood the fender domes belong on.
     const car = mountMeshes.car; car.clear();
-    const geo = new THREE.BoxGeometry(2, 1, 3), pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) if (pos.getZ(i) > 0 && pos.getY(i) > 0) pos.setY(i, -0.1);
+    const geo = new THREE.BoxGeometry(1.8, 1.2, 3), pos = geo.attributes.position; geo.translate(0, 0.6, 0);
+    for (let i = 0; i < pos.count; i++) if (pos.getZ(i) > 0 && pos.getY(i) > 0.1) pos.setY(i, 0.6);
     geo.computeBoundingBox(); geo.computeVertexNormals();
     car.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial()));
     car.position.set(30, 0, -12); car.rotation.y = 0.8; car.updateMatrixWorld(true);   // anywhere in the world
     car.userData._partsBox = null;
-    Parts.state = { engine: 0, body: 2, ram: 1, core: { car: 1 } };
+    Parts.state = Parts._mergeLevels({ body: { car: 2 }, ram: { car: 1 }, core: { car: 1 } });
     Parts.fit(car, 'car');
-    const kit = car.userData.partsKit, top = (x, z) => -0.1 + (1.5 - z) / 3 * 0.6;   // the body's top at (x, z)
-    const seats = [], fronts = [];
+    const kit = car.userData.partsKit, top = (x, z) => 0.6 + (1.5 - z) / 3 * 0.6;   // the body's top at (x, z)
+    const seats = [], fronts = [], panels = [];
     kit.traverse((o) => {
       if (!o.isMesh) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
@@ -244,14 +244,22 @@ test('garage parts sit on the ride where its body is, not on its bounding box', 
       // a seated part is set into the surface by its base: its origin lies on the body
       if (o.userData.seat) seats.push(+(o.position.y - top(o.position.x, o.position.z)).toFixed(3));
       if (o.userData.front) fronts.push(+(bb.min.z - 1.5).toFixed(3));
+      if (o.userData.panel) {
+        // a plate lies on the body: its rim is sunk into it, its face a few centimetres off it
+        const p = o.geometry.attributes.position; let off = 0;
+        for (let i = 0; i < p.count; i++) { const x = Math.abs(p.getX(i)), side = Math.abs(x - 0.9), over = Math.abs(p.getY(i) - top(p.getX(i), p.getZ(i))); off = Math.max(off, Math.min(side, over)); }
+        panels.push(+off.toFixed(3));
+      }
     });
-    return JSON.stringify({ seats, fronts });
+    return JSON.stringify({ seats, fronts, panels });
   })()`);
-  const { seats, fronts } = JSON.parse(out);
-  assert.equal(seats.length, 3, 'two fender domes and the core socket are seated parts');
+  const { seats, fronts, panels } = JSON.parse(out);
+  assert.equal(seats.length, 1, 'the core socket is a seated part');
   seats.forEach((gap) => assert.ok(Math.abs(gap) <= 0.06, 'a seated part rests on the body (gap ' + gap + ' m)'));
   assert.equal(fronts.length, 1, 'the ram bar');
-  assert.ok(Math.abs(fronts[0]) <= 0.03, 'the ram bar touches the front of the body (gap ' + fronts[0] + ' m)');
+  assert.ok(fronts[0] > 0 && fronts[0] < 0.3, 'the ram bar stands just ahead of the body, on its brackets (' + fronts[0] + ' m)');
+  assert.ok(panels.length >= 4, 'plates on both sides: ' + panels);
+  panels.forEach((o) => assert.ok(o <= 0.09, 'a plate follows the body (' + o + ' m off it)'));
 });
 
 test('a street pole a ride drives into falls over, costs a little speed once, and stands again next run', () => {

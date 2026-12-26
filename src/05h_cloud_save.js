@@ -418,12 +418,30 @@
     // To change the format of saved data, raise VERSION and add the step to both tables.
     // -------------------------------------------------------------------------
     const SaveStore = {
-      VERSION: 1, KEY: 'globerun_save_v', BACKUP: 'globerun_save_backup', TOUR: 'globerun_newgame_at',
+      VERSION: 2, KEY: 'globerun_save_v', BACKUP: 'globerun_save_backup', TOUR: 'globerun_newgame_at',
       RESET: 'globerun_tour_reset_v1', MAX_BACKUP: 1500000,
       // n: (store) => void — upgrades a save from version n - 1 to n. store has get, set and remove.
-      MIGRATIONS: {},
+      MIGRATIONS: {
+        2: (io) => {
+          const raw = io.get('globerun_parts_v1');
+          if (raw == null) return;
+          const next = JSON.stringify(SaveStore.partsByMount(JSON.parse(raw)));
+          if (next !== raw) io.set('globerun_parts_v1', next);
+        }
+      },
+      // Version 2: engine, armor and ram levels belong to one mount (a number each until then, worn by all).
+      // What was bought goes to the mount whose core was built up the most, the car if none was: the local
+      // and the cloud copy of one tour come to the same mount, so nothing is paid for twice.
+      partsByMount(old) {
+        if (!old || typeof old !== 'object' || Array.isArray(old)) return old;
+        const core = old.core && typeof old.core === 'object' ? old.core : {}, ids = ['car', 'bike', 'hippo', 'dino'];
+        const to = ids.reduce((a, b) => ((Number(core[b]) || 0) > (Number(core[a]) || 0) ? b : a));
+        const out = Object.assign({}, old);
+        ['engine', 'body', 'ram'].forEach((k) => { if (old[k] !== undefined && (typeof old[k] !== 'object' || old[k] === null)) out[k] = { [to]: old[k] }; });
+        return out;
+      },
       // n: (doc) => doc — the same for a cloud copy.
-      CLOUD_MIGRATIONS: {},
+      CLOUD_MIGRATIONS: { 2: (doc) => (doc.parts ? Object.assign({}, doc, { parts: SaveStore.partsByMount(doc.parts) }) : doc) },
       readOnly: false, stored: null, repaired: [], _told: false, _recoveryPending: false,
 
       // Every key the game stores, declared once. Nothing else in the game names a storage key that

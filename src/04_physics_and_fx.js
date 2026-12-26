@@ -1225,10 +1225,18 @@
         }
       },
 
+      // Where a collision costs hearts: the chase, the free ride before it (owner, 2026-12) and every bonus stage.
+      // Not in the training ground, a countdown, the city drive (it has no hearts) or the first ride's lesson.
+      costsHearts() {
+        if (['training', 'trainchase', 'countdown', 'bonusintro'].includes(app.phase)) return false;
+        if (app.phase === 'cruise' || app.phase === 'warning') return !app.cityDrive && !CoachTutorial.active;
+        return true;
+      },
+
       losePlayerHearts(heartDelta, hitX, hitZ, slowSec, fromMonster, what) {
         if (app.mode !== 'driving' || app.invulnTimer > 0 || heartDelta <= 0) return;
         if (app.superDashTimer <= 0) app.boostGauge = Math.max(0, (app.boostGauge || 0) - 10);  // a hit knocks the gauge back
-        if (app.phase === 'training' || app.phase === 'trainchase' || app.phase === 'countdown' || app.phase === 'cruise' || app.phase === 'warning' || app.phase === 'bonusintro') return;  // no damage outside the chase
+        if (!this.costsHearts()) return;
         const loss = Math.max(0.25, Math.round(heartDelta * Parts.damageTakenMult() * GameMode.cur().dmg * (fromMonster ? MonsterKit.damageMult() : 1) * 4) / 4);
         app.hearts = Math.max(0, Math.round((app.hearts - loss) * 4) / 4);
         app.invulnTimer = 1.15 + Parts.extraInvuln();

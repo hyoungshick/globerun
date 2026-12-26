@@ -358,7 +358,7 @@ for (const id of ['car','bike','hippo','dino']) {
     d.expect(old,true); d.expect(base,false);
     const current=d.watch(mount.userData.partsKit);
     // A new tour has no fitted parts; a late model load also refits via Parts.fit.
-    d.run(`Parts.state={engine:0,body:0,ram:0,core:{}}; mountMeshes.${id}.userData._partsBox=null; Parts.fit(mountMeshes.${id},'${id}')`);
+    d.run(`Parts.state=Parts._none(); mountMeshes.${id}.userData._partsBox=null; Parts.fit(mountMeshes.${id},'${id}')`);
     d.expect(current,true); d.expect(old,true); d.expect(base,false);
   });
 }

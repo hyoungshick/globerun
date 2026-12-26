@@ -40,7 +40,7 @@ for (const bonus of ['escape','grandprix']) test(bonus+' terminal hurdle cannot 
   const d=collisionFrame('hurdle',true,1000,bonus==='escape'
     ?'BonusRunner.active=BonusEscape;'
     :'BonusRunner.active=GrandPrix; GrandPrix.ceremonyDone=false; GrandPrix.ceremony=silent;');
-  assert.equal(d.app.mode,bonus==='escape'?'timeUp':'gpPodium');
+  assert.equal(d.app.mode,'timeUp');
   assert.equal(d.app.boxSpins||0,0);
   assert.ok(!d.app.collisionTail);
 });
@@ -226,7 +226,7 @@ for (const bonus of ['grandprix','escape']) {
       PhysicsArena.stepPhysics=()=>{onHeartsZeroFinishRun();};
       landingBoundary();
     `);
-    assert.equal(d.app.mode,bonus==='escape'?'timeUp':'gpPodium');
+    assert.equal(d.app.mode,'timeUp');
     assert.equal(d.run('postSteps'),0);
   });
 }

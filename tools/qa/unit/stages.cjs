@@ -192,7 +192,7 @@ test('a blow of the Titan takes a big bite, but never the whole ride at once', (
   const d=duelResources();
   d.run(`FeelFX.hurt=ScreenFlash.set=FXPool.spawnMetalDebris=syncMascotExpressionAndHeartDamage=renderTopRightHearts=ComicHit.show=FinalDuel._tip=FinalDuel._struck=silent; onHeartsZeroFinishRun=silent;
     app.activeCity=FINAL_CITY; app.phase='chase'; app.mode='driving'; app.currentStageStep=14; app.py=0; RetryCushion.streak={};
-    FinalDuel._safe=()=>false; MountSkills.dodging=()=>false; Parts.state={engine:0,body:0,ram:0,core:{}};`);
+    FinalDuel._safe=()=>false; MountSkills.dodging=()=>false; Parts.state=Parts._none();`);
   const bite=(cause,hearts)=>d.run(`Object.assign(app,{hearts:${hearts},maxHearts:${hearts},invulnTimer:0}); FinalDuel._hurt(FinalDuel.HIT.${cause},0,0,'${cause}'); ${hearts}-app.hearts`);
   assert.ok(bite('leap',4)>=2, 'the pounce: '+bite('leap',4));
   assert.ok(bite('charge',5)>=1.5 && bite('beam',5)>=1.5);

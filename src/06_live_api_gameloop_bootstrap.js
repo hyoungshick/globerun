@@ -242,7 +242,7 @@
       }
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
-      Parts.state = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
+      Parts.state = Parts._none();
       CloudSave.newGameAt = now;
       // START can still be waiting for a choice or the opening cinematic before a run exists.
       GameMode.dismissPicker();
@@ -1612,16 +1612,15 @@
 
     function onHeartsZeroFinishRun() {
       if (typeof RamCombo !== 'undefined') RamCombo.reset();  // never carry a combo label into another screen or run
-      if (BonusRunner.active === BonusEscape) {
+      if (BonusRunner.active) {
         if (!(typeof RunEnd === 'undefined' || RunEnd.settle('loss'))) return;
-        // Caught by the Titan: the same slow-motion wreck as any other stage, then the retry poster.
+        // Out of hearts in a bonus stage: the same slow-motion wreck as any other stage, then the retry poster.
         const en = app.lang === 'en';
         BonusRunner._hud(false);
         TimeUpFX.start(() => { if (BonusRunner.active) BonusRunner.finish(false); }, 'ko',
-          en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나요!');
+          BonusRunner.active === BonusEscape ? (en ? 'The Titan caught you. Get away this time!' : '타이탄에게 잡혔어요. 이번엔 꼭 벗어나요!') : undefined);
         return;
       }
-      if (BonusRunner.active) { if (typeof RunEnd === 'undefined' || RunEnd.settle('loss')) BonusRunner.finish(false); return; }
       if (typeof FirstRun !== 'undefined' && FirstRun.tryLastStand()) return;
       if (!(typeof RunEnd === 'undefined' || RunEnd.settle('loss'))) return;
       app.lastRunWon = false;

@@ -107,7 +107,7 @@
 
       // Called when the hearts hit zero. Returns true if the run was saved.
       tryLastStand() {
-        if (!this.standOk() || this._lastStandUsed || app.phase !== 'chase' || app.mode !== 'driving') return false;
+        if (!this.standOk() || this._lastStandUsed || !['chase', 'cruise', 'warning'].includes(app.phase) || app.mode !== 'driving') return false;
         this._lastStandUsed = true;
         app.hearts = 1;
         app.invulnTimer = Math.max(app.invulnTimer || 0, 2.5);

@@ -135,7 +135,7 @@ for (const existing of [false, true]) {
     if (existing) { b.win('paris', 1); assert.ok(await b.cloud.flush()); }
     else await b.login();
     assert.equal(store.data.parts.core.car, 1);
-    assert.equal(store.data.parts.body, 1);
+    assert.equal(store.data.parts.body.car, 1);
     assert.equal(b.run('Parts.spent()'), 0);
   });
 }

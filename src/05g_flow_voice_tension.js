@@ -698,6 +698,7 @@
           if (coach) this.t = Math.min(this.t, this.cruiseDur - 3);
           else if (this.t >= this.cruiseDur) this.beginWarning();
         } else if (this.phase === 'warning') {
+          if (app.mode !== 'driving') return;   // the last heart went in the free ride
           this.t += rawDt;
           // The player keeps driving; the monster idles ahead until the cutscene cuts in.
           if (this.boss && this.boss.mesh && typeof BossLife !== 'undefined') BossLife.animate(this.boss, rawDt, performance.now() * 0.001);
@@ -845,7 +846,7 @@
       // Fill the debrief block and say the verdict. kind: 'win' | 'time' | 'wreck'
       show(kind) {
         const en = app.lang === 'en';
-        const b = world.boss;
+        const b = world.boss || (kind === 'wreck' ? StageFlow.boss : null);   // wrecked in the free ride: it had not come out yet
         const hpPct = b && b.maxHp > 0 ? Math.max(0, Math.round(b.hp / b.maxHp * 100)) : 0;
         const tl = Math.max(0, app.timeLeft);
         const hearts = Math.max(0, app.hearts);
@@ -1224,11 +1225,11 @@
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
       },
 
-      // Fitted parts: shared slots plus this mount's core.
+      // Fitted parts: this mount's own slots and core.
       _partsLine(id, en) {
         if (typeof Parts === 'undefined' || !Parts.open()) return '';
         const dots = (n, max) => '●'.repeat(n) + '○'.repeat(max - n);
-        return `<small class="mp-perk">🔧 ${en ? 'Parts' : '부품'} 🔥${dots(Parts.lv('engine'), 3)} 🛡️${dots(Parts.lv('body'), 3)} 🔱${dots(Parts.lv('ram'), 3)} 💠${dots(Parts.core(id), 2)}</small>`;
+        return `<small class="mp-perk">🔧 ${en ? 'Parts' : '부품'} 🔥${dots(Parts.lv('engine', id), 3)} 🛡️${dots(Parts.lv('body', id), 3)} 🔱${dots(Parts.lv('ram', id), 3)} 💠${dots(Parts.core(id), 2)}</small>`;
       },
 
       onKey(code) {

@@ -1,9 +1,10 @@
     // =========================================================================
     // 8L. STAR SHOP AND UPGRADE PARTS
     //     Stars earned in cities and special stages buy parts:
-    //       - three shared slots (engine, body, ram), three levels each, used by every mount
-    //       - one core per mount (two levels) that changes that mount's skill
-    //     Owned parts are fitted automatically and show on the mount in 3D.
+    //       - three slots (engine, body, ram), three levels each
+    //       - one core (two levels) that changes the mount's skill
+    //     Every part belongs to the mount it was bought for: it works and shows on that one only.
+    //     Owned parts are fitted automatically and show on the mount in 3D, bolted to its body.
     //     Spent stars are worked out from the owned levels, so cloud merges only keep the higher levels.
     // =========================================================================
     const PART_SLOTS = {
@@ -23,7 +24,7 @@
           { ko: '하트가 하나 늘어요', en: 'One more heart' },
           { ko: '맞은 뒤 보호 시간이 길어져요', en: 'Longer protection after a hit' }
         ],
-        lookKo: '카본 측면 장갑, 네온 이음새, 보호막 링', lookEn: 'Carbon side armor, neon seams, shield ring'
+        lookKo: '차체에 붙는 카본 장갑, 크롬 덮개, 네온 이음새', lookEn: 'Fitted carbon armor, chrome guards, neon seams'
       },
       ram: {
         icon: '🔱', ko: '돌격 램', en: 'Battle Ram', prices: [2, 3, 4],
@@ -53,28 +54,34 @@
 
     const Parts = {
       KEY: 'globerun_parts_v1',
-      state: { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } },
+      SLOTS: ['engine', 'body', 'ram'],
+      // Levels by slot, then by the mount they were bought for.
+      _none() {
+        const each = () => ({ car: 0, bike: 0, hippo: 0, dino: 0 });
+        return { engine: each(), body: each(), ram: each(), core: each() };
+      },
+      get state() { return this._state || (this._state = this._none()); },
+      set state(v) { this._state = v; },
+      _state: null,
       _base: {},
 
       // The price lists define the only valid levels. Merge valid purchases
       // field by field: a broken save must not erase a paid level, grant an
       // impossible one, or make the star ledger non-finite.
       _mergeLevels(...sources) {
-        const out = { engine: 0, body: 0, ram: 0, core: { car: 0, bike: 0, hippo: 0, dino: 0 } };
-        const merge = (target, values, catalog) => {
+        const out = this._none();
+        const merge = (target, values, max) => {
           if (!values || typeof values !== 'object' || Array.isArray(values)) return;
-          for (const k of Object.keys(catalog)) {
+          for (const k of Object.keys(target)) {
             if (!Object.prototype.hasOwnProperty.call(values, k)) continue;
             const raw = values[k];
             const level = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
-            if (Number.isInteger(level) && level >= 0 && level <= catalog[k].prices.length) {
-              target[k] = Math.max(target[k], level);
-            }
+            if (Number.isInteger(level) && level >= 0 && level <= max(k)) target[k] = Math.max(target[k], level);
           }
         };
         for (const parts of sources) {
-          merge(out, parts, PART_SLOTS);
-          merge(out.core, parts?.core, PART_CORES);
+          this.SLOTS.forEach((slot) => merge(out[slot], parts?.[slot], () => PART_SLOTS[slot].prices.length));
+          merge(out.core, parts?.core, (m) => PART_CORES[m].prices.length);
         }
         return out;
       },
@@ -95,15 +102,17 @@
       // level of each and never takes a bought part back. The balance stays at zero until the
       // stars earned catch up with the stars spent.
 
-      lv(slot) { return this.state[slot] || 0; },
+      lv(slot, mountId) { return (this.state[slot] || {})[mountId || app.mountId] || 0; },
       core(mountId) { return (this.state.core || {})[mountId || app.mountId] || 0; },
 
       // ---- stars ---------------------------------------------------------------------------
       earned() { const s = app.cityStars || {}; return Object.keys(s).reduce((a, k) => a + (s[k] || 0), 0); },
       spent() {
         let n = 0;
-        ['engine', 'body', 'ram'].forEach((k) => { for (let i = 0; i < this.lv(k); i++) n += PART_SLOTS[k].prices[i]; });
-        Object.keys(PART_CORES).forEach((m) => { for (let i = 0; i < this.core(m); i++) n += PART_CORES[m].prices[i]; });
+        Object.keys(PART_CORES).forEach((m) => {
+          this.SLOTS.forEach((k) => { for (let i = 0; i < this.lv(k, m); i++) n += PART_SLOTS[k].prices[i]; });
+          for (let i = 0; i < this.core(m); i++) n += PART_CORES[m].prices[i];
+        });
         return n;
       },
       balance() { return Math.max(0, this.earned() - this.spent()); },
@@ -115,24 +124,24 @@
       refreshLocal() {
         if (CloudSave.staleTab()) return false;
         const next = this.snapshot();
-        const changed = Object.keys(PART_SLOTS).some(k => this.lv(k) !== next[k])
-          || Object.keys(PART_CORES).some(k => this.core(k) !== next.core[k]);
+        const changed = Object.keys(PART_CORES).some(m => this.core(m) !== next.core[m] || this.SLOTS.some(k => this.lv(k, m) !== next[k][m]));
         this.state = next;
         if (changed) this.applyMount();
         return true;
       },
 
-      buy(kind, id, expectedLevel, expectedTour = currentTourId()) {
+      // A slot part is bought for one mount (mountId); a core's id is its mount.
+      buy(kind, id, expectedLevel, expectedTour = currentTourId(), mountId = app.mountId) {
         if (expectedTour !== currentTourId() || !refreshStoredTourProgress() || !this.refreshLocal()) return false;
         const isCore = kind === 'core';
-        const cur = isCore ? this.core(id) : this.lv(id);
+        const cur = isCore ? this.core(id) : this.lv(id, mountId);
         const prices = isCore ? PART_CORES[id].prices : PART_SLOTS[id].prices;
         // The displayed price belongs to a specific level. A stale button
         // must not buy the next (possibly more expensive) tier instead.
         if (expectedLevel != null && cur !== expectedLevel) return false;
         if (cur >= prices.length) return false;
         if (this.balance() < prices[cur]) return false;
-        if (isCore) this.state.core[id] = cur + 1; else this.state[id] = cur + 1;
+        if (isCore) this.state.core[id] = cur + 1; else this.state[id][mountId] = cur + 1;
         this.save();
         this.applyMount();
         if (typeof Trophies !== 'undefined') Trophies.checkState();
@@ -146,7 +155,7 @@
           const m = MOUNTS[id];
           if (!this._base[id]) this._base[id] = { maxKmh: m.maxKmh, boostKmh: m.boostKmh, accel: m.accel };
           const b = this._base[id];
-          const sp = this.lv('engine') >= 1 ? 1.04 : 1, ac = this.lv('engine') >= 2 ? 1.08 : 1;
+          const sp = this.lv('engine', id) >= 1 ? 1.04 : 1, ac = this.lv('engine', id) >= 2 ? 1.08 : 1;
           m.maxKmh = Math.round(b.maxKmh * sp); m.boostKmh = Math.round(b.boostKmh * sp); m.accel = b.accel * ac;
         });
         this.fitAll();
@@ -196,7 +205,8 @@
           hot: new THREE.MeshBasicMaterial({ color: 0xff7a1a }),
           flame: glow(0x3b82f6, 0.5),
           flameCore: glow(0x67e8f9, 0.55),
-          shield: glow(0x22d3ee, 0.22)
+          guard: Object.assign(std(0xe2e8f0, 0.25, 0.7), { side: THREE.DoubleSide }),
+          neonBand: new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide })
         };
         return this._mats;
       },
@@ -227,7 +237,9 @@
         // The bike has no big body: use its whole frame.
         const torso = (id === 'bike' || !best) ? all.clone() : best;
         if (id === 'bike') { torso.min.y = all.min.y + (all.max.y - all.min.y) * 0.3; torso.max.y = all.min.y + (all.max.y - all.min.y) * 0.75; torso.min.x = -0.34; torso.max.x = 0.34; }
-        const out = { torso, all, solids };
+        // What parts are bolted to: the sculpted body where there is one (never a wheel or a swinging leg).
+        const sculpt = solids.filter((o) => (mount.userData.deformMeshes || []).includes(o));
+        const out = { torso, all, solids, body: sculpt.length ? sculpt : solids };
         mount.userData._partsBox = out;
         return out;
       },
@@ -237,13 +249,13 @@
       // Returns the local hit point, or null. Parts are seated on what this finds, never on the
       // bounding box, which floats above a low hood or deck.
       _surface(mount, B, x, y, z, dir) {
-        if (!B.solids || !B.solids.length) return null;
+        if (!B.body || !B.body.length) return null;
         mount.updateMatrixWorld(true);
         const big = (B.all.max.y - B.all.min.y) + (B.all.max.z - B.all.min.z) + 4;
         const from = new THREE.Vector3(x, y, z).addScaledVector(dir, -big);
         const o = mount.localToWorld(from.clone()), d = dir.clone().transformDirection(mount.matrixWorld);
         const ray = new THREE.Raycaster(o, d, 0, big * 2.5);
-        const hit = ray.intersectObjects(B.solids, false)[0];
+        const hit = ray.intersectObjects(B.body, false)[0];
         return hit ? mount.worldToLocal(hit.point.clone()) : null;
       },
       // Height of the body's top surface at (x, z); the torso top when nothing is there.
@@ -252,7 +264,57 @@
         return h ? h.y : B.torso.max.y;
       },
 
-      fitAll() { if (typeof mountMeshes !== 'undefined') Object.keys(mountMeshes).forEach((id) => this.fit(mountMeshes[id], id)); },
+      // Refits the mounts whose levels (or body) changed since their kit was built.
+      fitAll() {
+        if (typeof mountMeshes === 'undefined') return;
+        Object.keys(mountMeshes).forEach((id) => {
+          const m = mountMeshes[id], kit = m && m.userData.partsKit;
+          if (m && !(kit && kit.userData.levels === this._levels(id) && m.userData._partsBox)) this.fit(m, id);
+        });
+      },
+      _levels(id) { return this.SLOTS.map((k) => this.lv(k, id)).join('') + this.core(id); },
+
+      // A plate shaped by the body under it: a grid of rays dropped onto the body from one side, lifted
+      // off it by `lift`, with its rim sunk into the body, so it lies on the ride like a fitted panel and
+      // no edge hangs in the air. dir points from outside at the body; u and v are its two other axes:
+      // from the side (z, y), from above (x, z), from the front or the back (x, y).
+      _panel(mount, B, dir, u, v, lift, nu = 9, nv = 6) {
+        const ax = Math.abs(dir.x) > 0.5 ? 0 : (Math.abs(dir.y) > 0.5 ? 1 : 2);
+        const at = (a, b) => ax === 0 ? [0, b, a] : (ax === 1 ? [a, 0, b] : [a, b, 0]);
+        const out = -[dir.x, dir.y, dir.z][ax], step = (i, n) => i === 0 ? 0 : (i === n - 1 ? 1 : 0.035 + 0.93 * (i - 1) / (n - 3));
+        const P = [], D = [];
+        let hits = 0;
+        for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+          let a = step(i, nu) * 2 - 1, b = step(j, nv) * 2 - 1;
+          const ra = 1 - 0.16 * Math.pow(Math.abs(b), 5), rb = 1 - 0.16 * Math.pow(Math.abs(a), 5);   // rounded corners
+          a = u[0] + (a * ra + 1) / 2 * (u[1] - u[0]); b = v[0] + (b * rb + 1) / 2 * (v[1] - v[0]);
+          const q = at(a, b), h = this._surface(mount, B, q[0], q[1], q[2], dir);
+          P.push(q); D.push(h ? [h.x, h.y, h.z][ax] * out : null); if (h) hits++;
+        }
+        if (hits < nu * nv * 0.6) return null;
+        // where a ray missed, the height of the nearest ray that did not
+        const H = D.map((d, k) => {
+          if (d !== null) return d;
+          let best = null, bd = 1e9;
+          D.forEach((e, m) => { if (e === null) return; const dd = Math.hypot(k % nu - m % nu, ((k / nu) | 0) - ((m / nu) | 0)); if (dd < bd) { bd = dd; best = e; } });
+          return best;
+        });
+        const pos = new Float32Array(nu * nv * 3), idx = [];
+        for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+          const k = j * nu + i, rim = i === 0 || j === 0 || i === nu - 1 || j === nv - 1;
+          let s = 0, n = 0;
+          for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const x = i + di, y = j + dj; if (x < 0 || y < 0 || x >= nu || y >= nv) continue; s += H[y * nu + x]; n++; }
+          const q = P[k].slice();
+          q[ax] = out * (rim ? H[k] - 0.02 : Math.max(H[k], s / n) + lift);
+          pos.set(q, k * 3);
+          if (i < nu - 1 && j < nv - 1) idx.push(k, k + 1, k + nu, k + 1, k + nu + 1, k + nu);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+        const c = (Math.floor(nv / 2) * nu + Math.floor(nu / 2)) * 3 + ax;
+        if (g.attributes.normal.array[c] * out < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 1]; idx[i + 1] = t; } g.setIndex(idx); g.computeVertexNormals(); }
+        return g;
+      },
 
       // Each fitted kit owns its geometries and its non-palette materials.
       // The mount owns one reference; a garage clone borrows another. A kit
@@ -278,103 +340,193 @@
         mats.forEach(m => m.dispose());
       },
 
+      // Where each mount carries its parts (mount space: x right, y up, z forward). Every part starts on the
+      // mount's own body or is carried by a bracket that does; nothing hangs in the air (owner, 2026-12).
+      //   plate  armor I, one per side:  { z, y } ranges seen from the side
+      //   guard  armor II: panels seen from the side, from above (both sides) or from behind
+      //   pod    engine: x from the middle, height, z of the nozzle, size; `on` is where its bracket starts
+      //   ram    the bar: height, width, how far ahead of the body, and the brackets' x
+      //   core   where on the ride's back the core stands
+      MOUNTING: {
+        car: {
+          plate: { z: [-0.42, 0.46], y: [0.26, 0.68] },
+          guard: [{ from: 'top', x: [0.52, 0.9], z: [0.72, 1.3] }, { from: 'top', x: [0.56, 0.92], z: [-1.2, -0.56] }],
+          pod: { x: 0.42, y: 0.64, z: -1.72, s: 1.1 },
+          ram: { y: 0.42, w: 1.3, ahead: 0.16, arms: [0.22, 0.5] },
+          core: { z: -0.86, s: 1.2 }
+        },
+        hippo: {
+          plate: { z: [-0.42, -0.02], y: [0.98, 1.44] },
+          guard: [{ from: 'rear', x: [-0.46, 0.46], y: [0.72, 1.42] }],
+          pod: { x: 1.07, y: 1.2, z: -0.78, s: 1.25 },
+          ram: { y: 0.74, w: 1.5, ahead: 0.5, arms: [0.1, 0.24] },
+          core: { z: -0.84, s: 1.2 }
+        },
+        dino: {
+          plate: { z: [-1.2, -0.62], y: [1.84, 2.2] },
+          guard: [{ from: 'side', z: [0.06, 0.34], y: [2.42, 2.86] }],
+          pod: { x: 0.5, y: 2.42, z: -1.02, s: 1.05, on: { x: 0.2, y: 2.3, z: -0.8 } },
+          ram: { y: 2.24, w: 0.9, ahead: 0.42, arms: [0.1, 0.2] },
+          core: { z: -0.86, s: 1.1 }
+        }
+      },
+
       // Builds the parts kit for one mount from the owned levels (rebuilt after every purchase).
       fit(mount, mountId) {
         if (!mount) return;
         const old = mount.userData.partsKit;
         if (old) { mount.remove(old); this.releaseKit(old); }
         const kit = new THREE.Group(); kit.userData.isPart = true;
-        const M = this.mats(), B = this._box(mount), T = B.torso;
-        const w = T.max.x - T.min.x, h = T.max.y - T.min.y, len = T.max.z - T.min.z;
-        const cx = (T.max.x + T.min.x) / 2, cy = (T.max.y + T.min.y) / 2, cz = (T.max.z + T.min.z) / 2;
-        const s = Math.max(0.7, Math.min(1.5, (w + h) / 2.4));    // part scale from torso size
+        kit.userData.flames = []; kit.userData.cores = []; kit.userData.levels = this._levels(mountId);
         const add = (geo, mat, x, y, z, rx, ry, rz, parent) => {
-          const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0);
+          const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0);
           m.userData.isPart = true; (parent || kit).add(m); return m;
         };
-        kit.userData.flames = []; kit.userData.cores = []; kit.userData.rings = [];
-
-        // Engine: twin rear boosters -> turbo fins on the boosters -> blue flame plumes.
-        const eng = this.lv('engine');
-        if (eng >= 1) {
-          [-1, 1].forEach((side) => {
-            const pod = new THREE.Group(); pod.userData.isPart = true;
-            pod.position.set(cx + side * w * 0.32, cy + h * 0.08, T.min.z + 0.12 * s); kit.add(pod);
-            add(new THREE.CylinderGeometry(0.16 * s, 0.2 * s, 0.6 * s, 16), M.gun, 0, 0, 0.12 * s, Math.PI / 2, 0, 0, pod);
-            add(new THREE.CylinderGeometry(0.205 * s, 0.205 * s, 0.1 * s, 16), M.orange, 0, 0, 0.3 * s, Math.PI / 2, 0, 0, pod);
-            add(new THREE.TorusGeometry(0.18 * s, 0.035 * s, 8, 18), M.chrome, 0, 0, -0.18 * s, 0, 0, 0, pod);
-            add(new THREE.CircleGeometry(0.15 * s, 16), M.neon, 0, 0, -0.19 * s, 0, Math.PI, 0, pod);
-            if (eng >= 2) {
-              const fin = add(new THREE.BoxGeometry(0.04 * s, 0.32 * s, 0.42 * s), M.carbon, side * 0.05 * s, 0.26 * s, 0.08 * s, 0.25, 0, side * 0.25, pod);
-              add(new THREE.BoxGeometry(0.045 * s, 0.035 * s, 0.43 * s), M.neon, 0, 0.16 * s, 0, 0, 0, 0, fin);
-            }
-            if (eng >= 3) {
-              kit.userData.flames.push(add(new THREE.ConeGeometry(0.15 * s, 0.95 * s, 14, 1, true), M.flame, 0, 0, -0.66 * s, -Math.PI / 2, 0, 0, pod));
-              kit.userData.flames.push(add(new THREE.ConeGeometry(0.07 * s, 0.55 * s, 10, 1, true), M.flameCore, 0, 0, -0.45 * s, -Math.PI / 2, 0, 0, pod));
-            }
-          });
-        }
-
-        // Body: carbon side armor with a neon seam -> chrome shoulder guards -> shield ring.
-        const body = this.lv('body');
-        if (body >= 1) {
-          [-1, 1].forEach((side) => {
-            const plate = add(new THREE.BoxGeometry(0.07 * s, h * 0.34, len * 0.5), M.carbon, T.max.x * side + side * 0.03 * s, cy, cz, 0, 0, side * 0.12);
-            add(new THREE.BoxGeometry(0.075 * s, 0.035 * s, len * 0.48), M.neon, side * 0.005, h * 0.07, 0, 0, 0, 0, plate);
-            add(new THREE.BoxGeometry(0.075 * s, h * 0.08, len * 0.12), M.orange, side * 0.005, -h * 0.06, len * 0.15, 0, 0, 0, plate);
-          });
-        }
-        if (body >= 2) {
-          [-1, 1].forEach((side) => {
-            // A dome on each front fender, set into the body where it actually is.
-            const gx = T.max.x * side * 0.85, gz = T.max.z - len * 0.22;
-            const g = add(new THREE.SphereGeometry(0.2 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.chrome, gx, this._topAt(mount, B, gx, gz) - 0.03 * s, gz, 0, 0, side * -0.5);
-            g.userData.seat = true;
-          });
-        }
-        if (body >= 3) {
-          const ring = add(new THREE.TorusGeometry(Math.max(w, len) * 0.62, 0.03 * s, 8, 48), M.shield, cx, B.all.min.y + 0.08, cz, Math.PI / 2);
-          ring.userData.spin = 'z'; kit.userData.rings.push(ring);
-        }
-
-        // Ram: chrome ram bar on the torso front -> wedge spikes -> red-hot spike tips.
-        const ram = this.lv('ram');
-        if (ram >= 1) {
-          // The bar touches the front of the body at its height (the most forward point across it).
-          const ry = cy - h * 0.12;
-          let front = -Infinity;
-          [-0.3, 0, 0.3].forEach((k) => { const f = this._surface(mount, B, cx + k * w, ry, 0, new THREE.Vector3(0, 0, -1)); if (f) front = Math.max(front, f.z); });
-          const rz = (front > -Infinity ? front : T.max.z) + 0.05 * s;
-          add(new THREE.CylinderGeometry(0.06 * s, 0.06 * s, w * 0.92, 12), M.chrome, cx, ry, rz, 0, 0, Math.PI / 2).userData.front = true;
-          [-1, 1].forEach((side) => add(new THREE.BoxGeometry(0.08 * s, 0.08 * s, 0.22 * s), M.gun, cx + side * w * 0.3, ry, rz - 0.1 * s));
-          if (ram >= 2) {
-            [-1, 0, 1].forEach((k) => {
-              add(new THREE.ConeGeometry(0.09 * s, 0.4 * s, 10), M.chrome, cx + k * w * 0.27, ry, rz + 0.2 * s, Math.PI / 2);
-              if (ram >= 3) add(new THREE.ConeGeometry(0.045 * s, 0.16 * s, 8), M.hot, cx + k * w * 0.27, ry, rz + 0.36 * s, Math.PI / 2);
-            });
-          }
-        }
-
-        // Core: a crystal in the mount's colour, pulsing; core II adds an orbiting ring.
-        const cl = this.core(mountId);
-        if (cl >= 1) {
-          const col = PART_CORES[mountId].color;
-          const cMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.2, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.92 });
-          // The crystal stands on a socket bolted to the rear deck, where the deck actually is.
-          const kz = T.min.z + len * 0.2, deck = this._topAt(mount, B, cx, kz), ky = deck + 0.2 * s;
-          add(new THREE.CylinderGeometry(0.12 * s, 0.16 * s, 0.1 * s, 12), M.gun, cx, deck + 0.03 * s, kz).userData.seat = true;
-          add(new THREE.TorusGeometry(0.2 * s, 0.03 * s, 8, 20), M.chrome, cx, ky, kz);
-          kit.userData.cores.push(add(new THREE.OctahedronGeometry(0.15 * s, 0), cMat, cx, ky, kz));
-          kit.userData.cores.push(add(new THREE.SphereGeometry(0.25 * s, 14, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }), cx, ky, kz));
-          if (cl >= 2) {
-            const orbit = add(new THREE.TorusGeometry(0.31 * s, 0.018 * s, 6, 32), new THREE.MeshBasicMaterial({ color: col }), cx, ky, kz, 1.1, 0, 0.4);
-            orbit.userData.spin = 'y'; kit.userData.rings.push(orbit);
-          }
-        }
-
+        // a bracket from one point to another
+        const rod = (a, b, r, mat) => {
+          const p = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(p), len = d.length();
+          const m = add(new THREE.CylinderGeometry(r, r, len, 10), mat);
+          m.position.copy(p).addScaledVector(d, 0.5);
+          m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.multiplyScalar(1 / Math.max(1e-6, len)));
+          return m;
+        };
+        const K = { mount, id: mountId, kit, add, rod, M: this.mats(), B: this._box(mount),
+          eng: this.lv('engine', mountId), body: this.lv('body', mountId), ram: this.lv('ram', mountId), core: this.core(mountId) };
+        if (mountId === 'bike') this._fitBike(K); else this._fitBody(K, this.MOUNTING[mountId]);
         mount.add(kit);
         this.retainKit(kit);
         mount.userData.partsKit = kit;
+      },
+
+      // One booster: a nacelle along z with its nozzle at z; fins at II, the blue flame at III.
+      _pod(K, x, y, z, s, side) {
+        const { M, add, kit, eng } = K, pod = new THREE.Group();
+        pod.userData.isPart = true; pod.position.set(x, y, z); kit.add(pod);
+        add(new THREE.CylinderGeometry(0.15 * s, 0.19 * s, 0.5 * s, 18), M.gun, 0, 0, 0.27 * s, Math.PI / 2, 0, 0, pod);
+        add(new THREE.SphereGeometry(0.15 * s, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.gun, 0, 0, 0.52 * s, Math.PI / 2, 0, 0, pod);
+        add(new THREE.CylinderGeometry(0.187 * s, 0.187 * s, 0.09 * s, 18), M.orange, 0, 0, 0.36 * s, Math.PI / 2, 0, 0, pod);
+        add(new THREE.TorusGeometry(0.17 * s, 0.032 * s, 8, 20), M.chrome, 0, 0, 0.01, 0, 0, 0, pod);
+        add(new THREE.CircleGeometry(0.15 * s, 18), M.neon, 0, 0, 0.005, 0, Math.PI, 0, pod);
+        if (eng >= 2) {
+          [0.55, -0.55].forEach((a) => {
+            const c = Math.cos(a), n = Math.sin(a), fin = add(new THREE.BoxGeometry(0.2 * s, 0.03 * s, 0.3 * s), M.carbon, side * c * 0.25 * s, n * 0.25 * s, 0.16 * s, 0, 0, side * a, pod);
+            add(new THREE.BoxGeometry(0.03 * s, 0.034 * s, 0.3 * s), M.neon, side * 0.1 * s, 0, 0, 0, 0, 0, fin);
+          });
+        }
+        if (eng >= 3) {
+          kit.userData.flames.push(add(new THREE.ConeGeometry(0.14 * s, 0.9 * s, 14, 1, true), M.flame, 0, 0, -0.45 * s, -Math.PI / 2, 0, 0, pod));
+          kit.userData.flames.push(add(new THREE.ConeGeometry(0.07 * s, 0.52 * s, 10, 1, true), M.flameCore, 0, 0, -0.26 * s, -Math.PI / 2, 0, 0, pod));
+        }
+        return pod;
+      },
+
+      // The ram: a chrome bar, spikes at II, red-hot tips at III. The caller carries it with brackets.
+      _ramBar(K, y, z, w, s) {
+        const { M, add, ram } = K;
+        add(new THREE.CylinderGeometry(0.07 * s, 0.07 * s, w, 14), M.chrome, 0, y, z, 0, 0, Math.PI / 2).userData.front = true;
+        [-1, 1].forEach((k) => add(new THREE.SphereGeometry(0.085 * s, 12, 8), M.gun, k * w / 2, y, z));
+        if (ram >= 2) [-1, 0, 1].forEach((k) => {
+          add(new THREE.ConeGeometry(0.085 * s, 0.34 * s, 12), M.chrome, k * w * 0.33, y, z + 0.2 * s, Math.PI / 2);
+          if (ram >= 3) add(new THREE.ConeGeometry(0.043 * s, 0.17 * s, 10), M.hot, k * w * 0.33, y, z + 0.3 * s, Math.PI / 2);
+        });
+      },
+
+      // The core: a crystal held by a chrome cradle on a socket; core II adds a second, glowing hoop.
+      _coreAt(K, x, y, z, s) {
+        const { M, add, kit } = K, col = PART_CORES[K.id].color, ky = y + 0.23 * s;
+        const cMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.2, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.92 });
+        add(new THREE.CylinderGeometry(0.13 * s, 0.17 * s, 0.12 * s, 14), M.gun, x, y + 0.02 * s, z).userData.seat = true;
+        add(new THREE.TorusGeometry(0.17 * s, 0.024 * s, 8, 24), M.chrome, x, ky, z);
+        kit.userData.cores.push(add(new THREE.OctahedronGeometry(0.13 * s, 0), cMat, x, ky, z));
+        kit.userData.cores.push(add(new THREE.SphereGeometry(0.16 * s, 14, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }), x, ky, z));
+        if (K.core >= 2) add(new THREE.TorusGeometry(0.175 * s, 0.02 * s, 6, 28), new THREE.MeshBasicMaterial({ color: col }), x, ky, z, 0, Math.PI / 2, 0);
+      },
+
+      // The car and the animals: plates shaped by the body, boosters, a ram on brackets, the core on the back.
+      _fitBody(K, C) {
+        const { mount, B, M, add, rod } = K, V = (x, y, z) => new THREE.Vector3(x, y, z);
+        const panel = (dir, u, v, lift, mat, nu, nv) => { const g = this._panel(mount, B, dir, u, v, lift, nu, nv); if (g) add(g, mat).userData.panel = true; return g; };
+        const T = B.torso, SIDES = [-1, 1];
+
+        if (K.eng >= 1) SIDES.forEach((side) => {
+          const P = C.pod, on = P.on || { x: P.x, y: P.y, z: P.z + 0.3 * P.s };
+          this._pod(K, side * P.x, P.y, P.z, P.s, side);
+          // the bracket: from inside the body to the middle of the nacelle
+          const h = P.on ? this._surface(mount, B, 0, on.y, on.z, V(-side, 0, 0)) : this._surface(mount, B, side * P.x, P.y, 0, V(0, 0, 1));
+          const from = P.on ? [h ? h.x - side * 0.06 : side * on.x, on.y, on.z] : [side * P.x, P.y, (h ? h.z : T.min.z) + 0.1];
+          rod(from, [side * P.x, P.y, P.z + 0.34 * P.s], 0.07 * P.s, M.gun);
+          if (P.on) rod([from[0], on.y, on.z + 0.2], [side * P.x, P.y, P.z + 0.5 * P.s], 0.045 * P.s, M.chrome);
+        });
+
+        if (K.body >= 1) SIDES.forEach((side) => {
+          const { z, y } = C.plate, d = V(-side, 0, 0), h = y[1] - y[0], w = z[1] - z[0];
+          panel(d, z, y, 0.045, M.carbon);
+          panel(d, [z[0] + w * 0.08, z[1] - w * 0.08], [y[0] + h * 0.66, y[0] + h * 0.76], 0.06, M.neon, 9, 4);
+          panel(d, [z[1] - w * 0.4, z[1] - w * 0.14], [y[0] + h * 0.24, y[0] + h * 0.46], 0.058, M.orange, 5, 4);
+          if (K.body >= 3) panel(d, [z[0] + w * 0.08, z[1] - w * 0.08], [y[0] + h * 0.08, y[0] + h * 0.17], 0.06, M.neon, 9, 4);
+        });
+        if (K.body >= 2) C.guard.forEach((G) => {
+          (G.from === 'rear' ? [1] : SIDES).forEach((side) => {
+            const d = G.from === 'top' ? V(0, -1, 0) : (G.from === 'rear' ? V(0, 0, 1) : V(-side, 0, 0));
+            const flip = (r) => side > 0 ? r : [-r[1], -r[0]];
+            const u = G.from === 'side' ? G.z : flip(G.x), v = G.from === 'top' ? G.z : G.y, h = v[1] - v[0], w = u[1] - u[0];
+            panel(d, u, v, 0.05, M.chrome, 8, 8);
+            if (K.body >= 3) panel(d, [u[0] + w * 0.1, u[1] - w * 0.1], [v[0] + h * 0.46, v[0] + h * 0.55], 0.066, M.neon, 8, 4);
+          });
+        });
+
+        if (K.ram >= 1) {
+          const R = C.ram, hits = [];
+          SIDES.forEach((side) => R.arms.forEach((x) => { const h = this._surface(mount, B, side * x, R.y, 0, V(0, 0, -1)); hits.push([side * x, h ? h.z : T.max.z]); }));
+          const z = Math.max(...hits.map((q) => q[1])) + R.ahead;
+          hits.forEach(([x, hz]) => rod([x, R.y, hz - 0.08], [x, R.y, z], 0.045, M.gun));
+          this._ramBar(K, R.y, z, R.w, 1.1);
+        }
+        if (K.core >= 1) this._coreAt(K, 0, this._topAt(mount, B, 0, C.core.z), C.core.z, C.core.s);
+      },
+
+      // The bike has no body to lie on: its parts are bike parts, held where a bike holds them. A plate in
+      // the frame, guards over the wheels on the fork and the stays, boosters on a rear rack, the ram on two
+      // arms from the front axle.
+      _fitBike(K) {
+        const { M, add, rod } = K, F = [0.55, 0.74], Rr = [0.55, -0.79], SIDES = [-1, 1];   // the axles (y, z)
+        const rack = K.eng >= 1 || K.core >= 1;
+        if (rack) {
+          add(new THREE.BoxGeometry(0.2, 0.035, 0.62), M.gun, 0, 1.24, -0.72).userData.seat = true;
+          SIDES.forEach((s) => { rod([s * 0.09, 1.24, -0.95], [s * 0.13, Rr[0], Rr[1]], 0.016, M.chrome); rod([s * 0.09, 1.24, -0.5], [s * 0.13, Rr[0], Rr[1]], 0.016, M.chrome); });
+          rod([0, 1.24, -0.46], [0, 1.2, -0.28], 0.028, M.gun);
+        }
+        if (K.eng >= 1) {
+          rod([-0.24, 1.05, -0.78], [0.24, 1.05, -0.78], 0.028, M.gun);
+          SIDES.forEach((s) => { rod([s * 0.09, 1.24, -0.78], [s * 0.24, 1.05, -0.78], 0.024, M.gun); this._pod(K, s * 0.27, 1.0, -1.02, 0.72, s); });
+        }
+        if (K.body >= 1) {
+          // the plate fills the frame between the down tube and the seat tube
+          const sh = new THREE.Shape([[-0.3, 1.2], [0.36, 1.2], [0.2, 0.92], [0.06, 0.78], [-0.12, 0.78]].map(([z, y]) => new THREE.Vector2(z, y)));
+          const g = new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 });
+          g.translate(0, 0, -0.05); g.rotateY(-Math.PI / 2);
+          add(g, M.carbon).userData.seat = true;
+          SIDES.forEach((s) => {
+            add(new THREE.BoxGeometry(0.012, 0.03, 0.5), M.neon, s * 0.065, 1.13, 0.03);
+            add(new THREE.BoxGeometry(0.012, 0.07, 0.16), M.orange, s * 0.065, 1.02, 0.06);
+            if (K.body >= 3) add(new THREE.BoxGeometry(0.012, 0.024, 0.2), M.neon, s * 0.065, 0.87, -0.02);
+          });
+        }
+        if (K.body >= 2) {
+          // guards over both wheels, on stays from the axles; angles go from straight ahead (0) up and over to the back
+          const guard = (ax, a0, a1) => {
+            const arc = (r, w, mat) => { const g = new THREE.CylinderGeometry(r, r, w, 26, 1, true, a0, a1 - a0); g.rotateZ(Math.PI / 2); const m = add(g, mat, 0, ax[0], ax[1]); return m; };
+            arc(0.625, 0.15, M.guard);
+            if (K.body >= 3) arc(0.632, 0.03, M.neonBand);
+            [a0 + 0.12, a1 - 0.12].forEach((a) => SIDES.forEach((s) => rod([s * 0.07, ax[0] + Math.sin(a) * 0.62, ax[1] + Math.cos(a) * 0.62], [s * 0.13, ax[0], ax[1]], 0.012, M.chrome)));
+          };
+          guard(F, 0.62, 2.5); guard(Rr, 0.8, 2.75);
+        }
+        if (K.ram >= 1) {
+          SIDES.forEach((s) => rod([s * 0.15, F[0], F[1]], [s * 0.15, 0.62, 1.5], 0.03, M.gun));
+          this._ramBar(K, 0.62, 1.5, 0.74, 0.85);
+        }
+        if (K.core >= 1) this._coreAt(K, 0, 1.26, -0.6, 0.85);
       },
 
       // Pulse cores, spin rings, size the flames with speed and boost.
@@ -391,7 +543,6 @@
             const k = 1 + Math.sin(t * 4 + i) * 0.08;
             c.scale.setScalar(i % 2 ? k * 1.05 : k);
           });
-          kit.userData.rings.forEach((r) => { if (r.userData.spin === 'z') r.rotation.z += dt * 0.6; else r.rotation.y += dt * 2.4; });
           const f = 0.35 + spd * 0.5 + boost * 0.9 + Math.sin(t * 30) * 0.06;
           kit.userData.flames.forEach((fl) => { fl.scale.set(1, Math.max(0.2, f), 1); });
         });
@@ -420,7 +571,7 @@
       // True when at least one part is affordable right now.
       canBuyAny() {
         const bal = Parts.balance();
-        const slot = ['engine', 'body', 'ram'].some((k) => Parts.lv(k) < 3 && bal >= PART_SLOTS[k].prices[Parts.lv(k)]);
+        const slot = Object.keys(PART_CORES).some((m) => Parts.SLOTS.some((k) => Parts.lv(k, m) < 3 && bal >= PART_SLOTS[k].prices[Parts.lv(k, m)]));
         const core = Object.keys(PART_CORES).some((m) => Parts.core(m) < 2 && bal >= PART_CORES[m].prices[Parts.core(m)]);
         return slot || core;
       },
@@ -470,9 +621,9 @@
               <div class="si-next">${next}</div>${look ? `<div class="si-look">${look}</div>` : ''}</div>
             <button type="button" class="si-buy ${max ? '' : 'gold-btn'}" data-kind="${kind}" data-id="${id}" data-level="${level}" ${can ? '' : 'disabled'}>${max ? 'MAX' : `⭐ ${price}`}</button></div>`;
         };
-        document.getElementById('shopSlots').innerHTML = ['engine', 'body', 'ram'].map((k) => {
+        document.getElementById('shopSlots').innerHTML = Parts.SLOTS.map((k) => {
           const d = PART_SLOTS[k];
-          return item('slot', k, d.icon, en ? d.en : d.ko, d.prices, Parts.lv(k), d.lv, en ? d.lookEn : d.lookKo);
+          return item('slot', k, d.icon, en ? d.en : d.ko, d.prices, Parts.lv(k, this.mountId), d.lv, en ? d.lookEn : d.lookKo);
         }).join('');
         const sk = MOUNT_SKILLS[this.mountId], cd = PART_CORES[this.mountId];
         document.getElementById('shopCoreTitle').textContent = en ? `${MOUNTS[this.mountId].emoji} CORE · changes ${sk.en}` : `${MOUNTS[this.mountId].emoji} 전용 코어 · ${sk.ko} 강화`;
@@ -481,7 +632,7 @@
       },
 
       buy(kind, id, level, tour) {
-        if (!Parts.buy(kind, id, level, tour)) {
+        if (!Parts.buy(kind, id, level, tour, this.mountId)) {
           SoundStudio.playBoostEmptyClick();
           this.syncButton();
           return;
@@ -555,13 +706,12 @@
         // The clone shares the kit's userData lists; point them at the cloned meshes.
         const kit = o.children.find((c) => c.userData && c.userData.isPart && c.type === 'Group');
         if (kit) {
-          const ud = { flames: [], cores: [], rings: [] };
+          const ud = { flames: [], cores: [] };
           const srcKit = src.userData.partsKit;
           srcKit.children.forEach((child, idx) => {
             const cc = kit.children[idx];
             if (srcKit.userData.flames.includes(child)) ud.flames.push(cc);
             if (srcKit.userData.cores.includes(child)) ud.cores.push(cc);
-            if (srcKit.userData.rings.includes(child)) ud.rings.push(cc);
           });
           kit.userData = Object.assign({ isPart: true }, ud);
           o.userData = Object.assign({}, o.userData, { partsKit: kit });

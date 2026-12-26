@@ -454,14 +454,15 @@ Until the first city is conquered:
 
 ### Star garage (src/05l_parts.js)
 - Stars from every city, bonus stage and the final (`app.cityStars`, max 57) buy parts. Spent stars are worked out from the owned levels, so cloud merges keep the higher level of each part. Within a tour bought parts are never refunded or taken back (owner decision): if two devices spent the same stars, both parts stay and the balance stays at zero until earned stars catch up.
-- Shared slots, three levels each (2/3/4 stars): engine (top speed +4%, acceleration +8%, boost charge +15%), body (damage -15%, max hearts +1, +0.5 s invulnerability), ram (monster damage +10%, combo window +30%, +25% from the 3rd combo hit).
+- **Every part belongs to the ride it was bought for** (owner, 2026-12): it works, shows and is paid for on that ride alone. `Parts.state` holds levels by slot, then by ride (`Parts.lv(slot, ride)`); the garage buys for the ride on its turntable. All 57 stars fit out one ride fully (33) and most of a second. Saves from before (one level worn by every ride, save version 1) go to the ride whose core was built up the most, the car if none was (`SaveStore.partsByMount`, the same for the cloud copy).
+- Three slots, three levels each (2/3/4 stars): engine (top speed +4%, acceleration +8%, boost charge +15%), body (damage -15%, max hearts +1, +0.5 s invulnerability), ram (monster damage +10%, combo window +30%, +25% from the 3rd combo hit).
 - Mount cores, two levels each (2/4 stars), change the mount's skill: Nitro Ram longer / cooldown refund on a monster hit; Ghost Weave 4.5 s / boost per car phased; Sky Leap 7 s cooldown / landing shockwave; Bulldozer 4 s / wall slam x2; Dino Roar 2.2 s stun / wider roar and +25% damage on a stunned monster.
-- Parts are fitted in 3D on the mount's torso box (largest solid mesh): twin rear boosters with fins and blue flames that grow with speed and boost, carbon side armor with neon seams, chrome shoulder guards, a shield ring, a chrome ram bar with spikes and hot tips, and a pulsing core crystal in the mount's colour with an orbit ring.
+- **Parts are bolted to the ride** (owner, 2026-12: nothing hangs in the air). `Parts.MOUNTING` says where each ride carries what. Armor and guards are plates shaped by the body under them (`Parts._panel`: a grid of rays onto the sculpt, lifted a few centimetres, the rim sunk in); boosters, the ram and the core stand on brackets that start inside the body; on the hippo the boosters sit on its own turbines. The bike has no body to lie on, so it wears bike parts (`_fitBike`): a plate in the frame, guards over the wheels, a rear rack with the boosters, the ram on two arms from the front axle. `tools/qa/parts_fit.py` checks that every mesh of every kit touches the ride or a part that does.
 - The shop (globe screen, ⭐ button) has a turntable preview with its own small renderer.
 
 ### Bonus stages and story
 - Three bonus stages: Ring Rush after 3 cities, Monster Grand Prix after 7, the Titan escape after 11. The escape monster is now the Cryo Titan (final boss model).
-- Grand Prix (src/05o_grand_prix.js): a 2 km Catmull-Rom circuit (`gpCenterline()`), barriers and curbs as instanced meshes, start gantry with lights synced to the countdown, grandstands. Five beaten monsters race on the line with corner speed limits, lane picking and a mild rubber band. Barriers push the car back after physics (`GrandPrix.afterPhysics`), contact pushes but never costs hearts. Stars: 3rd = 1, 2nd = 2, win = 3.
+- Grand Prix (src/05o_grand_prix.js): a 2 km Catmull-Rom circuit (`gpCenterline()`), barriers and curbs as instanced meshes, start gantry with lights synced to the countdown, grandstands. Five beaten monsters race on the line with corner speed limits, lane picking and a mild rubber band. Barriers push the car back after physics (`GrandPrix.afterPhysics`), hard contact costs hearts (see Hearts everywhere they are shown). Stars: 3rd = 1, 2nd = 2, win = 3.
 - Story "The Cryo Core": script in `tools/story/story_lines.py`, exported to `src/05m_story_data.js` by `tools/story/export_js.py`, played by `Story` (src/05n_story_player.js) once per save at the opening, before each bonus, after the escape, before the final and before the credits. Art goes in `assets/story/<id>.webp`, voice in `assets/voice/story_<id>_0.mp3`; until they exist a painted card is shown. Gemini brief: `tools/story/GEMINI_STORY_TASK.md`.
 
 ### Story art and voice (from Gemini)
@@ -782,10 +783,21 @@ The first START plays the opening story, then the world freezes over on the glob
 
 The shell shader keeps three things after the cinematic: patchy thin-ice cracks and hairlines (Worley edges masked by `fbm`), a faint icy rim (fresnel) and the existing sparkle. The cell pattern is only worked out where ice or the frost front can show. `uFx`, `uRing` and `uSweep` are 0, -1 and -9 outside the cinematic.
 
-## Ring pickups (`RingRush`, `05i_special_stages.js`; `tools/qa/thaw_ring.py`)
+## Ring Rush (`RingRush`, `05i_special_stages.js`; `tools/qa/thaw_ring.py`, `bonus_sim.py 4 rings car,hippo,bike,dino casual`)
 
-A ring counts as the car goes through it: when the car crosses the ring's plane, or at its closest pass if it clips the edge, inside the old reach. Coming near a ring and stopping in front of it does not take it. On each ring: a short hit stop, a zoom kick, a gold flash, a rising whoosh with the coin chime, a gold burst at the car, a vibration, and the counter pops. The ring jumps bigger, then spins and shrinks into the car. Every fifth ring hits harder. The speed boost per ring is unchanged, so the stage keeps the same pace (`bonus_sim.py 3 rings` takes about as many rings as before).
+Modelled on the ring runs of the 3D Sonic games (owner, 2026-12): rings come as lines you run through, not one by one.
 
+- **One line round the loop.** The car starts at the head of the loop's longest side (`_loop`) and the rings wind once round it, 11 m apart in runs of eight with a gap to breathe and to pass a car: no junction, no sharp turn. High rings stand after the jump ramps. 113 rings, goal 40 (stars at 40, 52 and 64). The straights inside the loop and the country roads outside have none (they used to, which left rings nobody could reach). Casual bot on Normal: 9 of 16 runs reach the goal, 27 to 73 rings.
+- **Through the ring.** A ring counts as the car goes through it: when it crosses the ring's plane, or at its closest pass if it clips the edge. It flashes white, turns gold again and swells where it stands, so the camera flies through it after the car. Sparks leave its two sides, the chime climbs and rings left and right by turns, a rush of air, a short widening of the view, a tick in the hand, the counter jumps.
+- **A chain is speed.** Each ring gives a kick and a short boost that lasts to the next one, up to 8% over the ride's top speed. It never slows a ride that is faster: before, every ring cut a dash back to 155 km/h. There is no hit stop and no shake. Every tenth ring in a row is a surge (longer boost, deeper sound, a gold edge). The gold edge marks the first ring and the surges only; at every ring it would strobe.
+- **Drawn along.** While a chain lasts, the next ring of the line gently draws the car to its middle (`_draw`). Steering the other way, or a car in the lane, lets go at once.
+- A crash breaks the chain. Rings further than 180 m are not drawn.
+
+## Hearts everywhere they are shown (owner, 2026-12)
+
+- `PhysicsArena.costsHearts()` is the one place that says whether a collision costs hearts: the chase, the free ride before the warning, and every bonus stage. Not the training ground, a countdown, the city drive, or the first free ride while it teaches. What the free ride costs is missing in the chase; losing the last heart there is a K.O. like any other.
+- Out of hearts fails a bonus stage: the slow-motion wreck, no stars, no reward, no podium, the retry poster, and the stage is still to be done (`BonusRunner.finish(false)`). Before, Ring Rush paid out by the rings collected even after a wreck, and the Grand Prix showed hearts that nothing could take.
+- In the Grand Prix a square hit on the barrier (over 16 m/s) or a debris pile costs half a heart, a hard meeting with a rival (over 18 m/s closing) a quarter; a scrape along the wall and ordinary shoving are free.
 
 ## Grand prix intro and standings (`GrandPrix`, `05o_grand_prix.js`; `tools/qa/race_drive.py`)
 
