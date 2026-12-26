@@ -20451,7 +20451,7 @@
           const round = 0.85 - 0.75 * smooth((u - 0.2) / 0.6);           // from beside it to nearly behind it
           const tall = camera.aspect < 1 ? 1.75 : 1;
           const near = P.clone().addScaledVector(F, -7.6 * tall * Math.cos(round)).addScaledVector(S, 7.6 * tall * Math.sin(round)).addScaledVector(U, 3.1 * tall);
-          at.lerp(near, w); look.lerp(P.addScaledVector(F, 1.2).addScaledVector(U, -0.9 * tall), smooth(w * 1.5)); up.lerp(U, w).normalize();
+          at.lerp(near, w); look.lerp(P.addScaledVector(F, 1.2).addScaledVector(U, -0.9 * tall), smooth(w * 5)); up.lerp(U, w).normalize();
         }
         camera.fov = 45; camera.updateProjectionMatrix();
         camera.position.copy(at); camera.up.copy(up); camera.lookAt(look);

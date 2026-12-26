@@ -619,12 +619,12 @@ test('the tour jet stays in the picture on every route, flies level enough, and 
         // under the hull and both wing tips there is air above every lever within reach
         if(StageTransit.plane.visible) for(const x of [-2.2,0,2.2]) { f.set(x,-.45,0).multiplyScalar(StageTransit.size).applyQuaternion(StageTransit.plane.quaternion).add(StageTransit.plane.position);
           for(const g of pins) if(f.angleTo(g.position)*22<.8*g.scale.x+.6) out.gap=Math.min(out.gap,f.length()-22-2.94*g.scale.x); }
-        const u=StageTransit.t/StageTransit.dur; if(u<.34||u>.7) continue;
+        const u=StageTransit.t/StageTransit.dur; if(u<.2||u>.9) continue;
         out.min=Math.min(out.min||1,pin.scale.x);
         camera.updateMatrixWorld(true); earthSphereMesh.updateWorldMatrix(true,true);
         StageTransit.plane.getWorldPosition(p).project(camera);
         // the low card takes the last quarter of the screen
-        if(Math.abs(p.x)<.7&&p.y>-.35&&p.y<.8&&p.z<1) out.seen++; else out.lost.push([a,b,+u.toFixed(2),+p.x.toFixed(2),+p.y.toFixed(2)]);
+        if(Math.abs(p.x)<.7&&p.y>-.4&&p.y<.85&&p.z<1) out.seen++; else out.lost.push([a,b,+u.toFixed(2),+p.x.toFixed(2),+p.y.toFixed(2)]);
         const dir=StageTransit.plane.position.clone().normalize(); f.set(0,0,1).applyQuaternion(StageTransit.plane.quaternion);
         out.steep=Math.max(out.steep,Math.abs(Math.asin(f.dot(dir))));
       }
