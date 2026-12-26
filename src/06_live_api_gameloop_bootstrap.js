@@ -836,28 +836,35 @@
       steerSet(id, zone, isNew) {
         if (!this.acceptsPress()) return false;
         if (!isNew && !this.pointers.has(id)) return false;
-        this.pointers.set(id, zone); this._syncSteer();
+        const moved = !isNew && this.pointers.get(id) !== zone;
+        this.pointers.set(id, zone);
+        this._syncSteer(isNew, moved);
         return true;
       },
       steerEnd(id, intentional) {
         if (!this.pointers.delete(id)) return; // capture loss also follows a normal pointerup
-        const side = MountSkills._lastSide;
-        const cancelled = !intentional && side && app.touch[side];
-        this._syncSteer();
-        // Only discard a cancelled tap if no other input still holds its direction.
-        if (cancelled && !app.touch[side] && !app.keys[side]) { MountSkills._lastSide = null; MountSkills._lastSideAt = -1e9; }
+        this._syncSteer(false, !intentional);
       },
-      _syncSteer() {
+      _forgetTap() {
+        MountSkills._lastSide = null; MountSkills._lastSideAt = -1e9;
+      },
+      // Only a physical press from neutral can count as a tap. Aggregate both
+      // devices before interpreting edges so aliases, slides and chords cannot
+      // manufacture a second press. Keep the raw holds for the skill chord.
+      _steerMask() {
+        return (app.keys.left || app.touch.left ? 1 : 0) | (app.keys.right || app.touch.right ? 2 : 0);
+      },
+      _steerTransition(before, press, cancelled) {
+        const after = this._steerMask();
+        if (after === 3 || (cancelled && before !== after)) this._forgetTap();
+        else if (press && !before && after) MountSkills.noteSteerPress(after === 1 ? 'left' : 'right');
+      },
+      _syncSteer(press, cancelled) {
+        const before = this._steerMask();
         let l = false, r = false;
         this.pointers.forEach((z) => { if (z === 'left' || z === 'both') l = true; if (z === 'right' || z === 'both') r = true; });
-        // The seam is a skill chord, never the first or second tap of a roll.
-        if (l && r) {
-          MountSkills._lastSide = null; MountSkills._lastSideAt = -1e9;
-        } else {
-          if (l && !app.touch.left && !app.keys.left) MountSkills.noteSteerPress('left');
-          if (r && !app.touch.right && !app.keys.right) MountSkills.noteSteerPress('right');
-        }
         app.touch.left = l; app.touch.right = r;
+        this._steerTransition(before, press, cancelled);
         const lb = document.getElementById('mLeftBtn'), rb = document.getElementById('mRightBtn');
         if (lb) lb.classList.toggle('pressed', l);
         if (rb) rb.classList.toggle('pressed', r);
@@ -912,10 +919,10 @@
         for (const [action, keys] of Object.entries(this.bindings)) {
           if (!keys.includes(code)) continue;
           if (down) this.held.add(code); else this.held.delete(code);
-          const pressed = keys.some(key => this.held.has(key));
-          // A steer press starts only when the direction was up on both input devices.
-          if (pressed && !app.keys[action] && !app.touch[action] && (action === 'left' || action === 'right')) MountSkills.noteSteerPress(action);
-          app.keys[action] = pressed;
+          const steering = action === 'left' || action === 'right';
+          const before = steering && this._steerMask();
+          app.keys[action] = keys.some(key => this.held.has(key));
+          if (steering) this._steerTransition(before, down, false);
           return;
         }
       },
@@ -936,7 +943,7 @@
         for (const id of ['mLeftBtn', 'mRightBtn', 'mJumpBtn']) {
           const el = document.getElementById(id); if (el) el.classList.remove('pressed');
         }
-        MountSkills._lastSide = null; MountSkills._lastSideAt = -1e9;
+        this._forgetTap();
         this.cancelAction();
       }
     };
