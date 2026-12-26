@@ -315,3 +315,16 @@ test('a queued globe move cannot drag after visibility has been lost',()=>{
   const g=globeInput();g.emit('pointerdown',1,10);g.hidden(true);g.emit('pointermove',1,80);
   assert.equal(g.moves.length,0);assert.equal(g.app.draggingGlobe,false);
 });
+
+for (const [first, second] of [[20, 100], [100, 180]]) {
+  test('the skill chord is not a side tap: ' + first + ' then ' + second, () => {
+    const {touch, app, arena} = steeringInput();
+    touch('pointerdown', 1, first);
+    touch('pointerup', 1, first);
+    touch('pointerdown', 2, second);
+    assert.equal(app.touch.left, second === 100);
+    assert.equal(app.touch.right, true);
+    assert.equal(app.boostGauge, 50);
+    assert.equal(arena.impVx, 0);
+  });
+}

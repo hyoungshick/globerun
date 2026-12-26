@@ -847,8 +847,13 @@
       _syncSteer() {
         let l = false, r = false;
         this.pointers.forEach((z) => { if (z === 'left' || z === 'both') l = true; if (z === 'right' || z === 'both') r = true; });
-        if (l && !app.touch.left && !app.keys.left) MountSkills.noteSteerPress('left');
-        if (r && !app.touch.right && !app.keys.right) MountSkills.noteSteerPress('right');
+        // The seam is a skill chord, never the first or second tap of a roll.
+        if (l && r) {
+          MountSkills._lastSide = null; MountSkills._lastSideAt = -1e9;
+        } else {
+          if (l && !app.touch.left && !app.keys.left) MountSkills.noteSteerPress('left');
+          if (r && !app.touch.right && !app.keys.right) MountSkills.noteSteerPress('right');
+        }
         app.touch.left = l; app.touch.right = r;
         const lb = document.getElementById('mLeftBtn'), rb = document.getElementById('mRightBtn');
         if (lb) lb.classList.toggle('pressed', l);
