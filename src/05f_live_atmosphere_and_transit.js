@@ -414,26 +414,170 @@
     // Plane transit between cities on the globe.
     // -------------------------------------------------------------------------
     const StageTransit = {
-      active: false, t: 0, dur: 3.2, from: null, to: null, plane: null, trail: null, trailPts: [],
+      active: false, t: 0, dur: 3.2, from: null, to: null, plane: null, trail: null, sky: null, trailPts: [], size: 0, hold: 0,
       buildPromise: null, built: false, abortTo: null,
 
+      // The tour jet, nose to +z, 3.9 long on a globe of radius 22. What moves on it is in userData.fx.
       _makePlane() {
-        const g = new THREE.Group();
-        const white = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.2 });
-        const red = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.1, 1.5, 10).rotateX(Math.PI / 2), white);
-        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), white); nose.position.z = 0.75;
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.04, 0.34), white); wing.position.z = 0.05;
-        const tailW = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.03, 0.2), white); tailW.position.z = -0.65;
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.36, 0.26), red); fin.position.set(0, 0.18, -0.62);
-        const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.2, 10).rotateX(Math.PI / 2), red); stripe.position.z = 0.25;
-        g.add(body, nose, wing, tailW, fin, stripe);
-        g.scale.setScalar(2.5);
-        const trailMat = new THREE.LineDashedMaterial({ color: 0xfde047, dashSize: 0.5, gapSize: 0.35, transparent: true, opacity: 0.95 });
-        const trailGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-        this.trail = new THREE.Line(trailGeo, trailMat);
+        const g = new THREE.Group(), col = (h) => new THREE.Color(h).convertSRGBToLinear();
+        const mat = (h, rough, metal) => new THREE.MeshStandardMaterial({ color: col(h), roughness: rough, metalness: metal || 0.1 });
+        const white = mat(0xf4f7fb, 0.32), red = mat(0xe11d2e, 0.36), navy = mat(0x14204a, 0.4), steel = mat(0xc3ccd8, 0.24, 0.8), dark = mat(0x0b1020, 0.6);
+        const part = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x || 0, y || 0, z || 0); g.add(o); return o; };
+        const lathe = (pts, n) => new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(r, z)), n || 20).rotateX(Math.PI / 2);
+        const L = 1.95, R = 0.27;
+        // Along the hull: tail cone, cabin, round nose. The tail sweeps up.
+        const hull = lathe([[0.012, -L], [0.07, -1.8], [0.15, -1.45], [0.225, -1.0], [R, -0.5], [R, 0.95], [0.262, 1.25], [0.232, 1.5], [0.178, 1.7], [0.105, 1.85], [0.04, 1.93], [0, L]], 28);
+        const hp = hull.attributes.position, uv = hull.attributes.uv;
+        for (let i = 0; i < hp.count; i++) {
+          const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i);
+          uv.setXY(i, (z + L) / (2 * L), 0.5 + Math.asin(Math.max(-1, Math.min(1, y / (Math.hypot(x, y) || 1)))) / Math.PI);   // along, and belly to back: both sides alike
+          if (z < -0.5) hp.setY(i, y + Math.pow((-0.5 - z) / 1.45, 2) * 0.17);
+        }
+        hull.computeVertexNormals();
+        part(hull, new THREE.MeshStandardMaterial({ map: this._livery(), roughness: 0.3, metalness: 0.1 }));
+        // A flat, tapered, swept-back surface: span along +x, chord along z, thinner at the tip.
+        const wing = (span, root, tip, sweep, thick, m) => {
+          const geo = new THREE.BoxGeometry(1, 1, 1, 6, 2, 6), q = geo.attributes.position;
+          for (let i = 0; i < q.count; i++) {
+            const k = q.getX(i) + 0.5, c = q.getZ(i) * 2, chord = root + (tip - root) * k;
+            const body = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(c + 0.25) / 1.25, 2)));    // fullest ahead of the middle, sharp behind
+            q.setXYZ(i, k * span, q.getY(i) * thick * (1 - 0.55 * k) * (0.12 + 0.88 * body), c * chord / 2 - sweep * k);
+          }
+          geo.computeVertexNormals();
+          return new THREE.Mesh(geo, m);
+        };
+        const fans = [], lights = [], glows = [];
+        const soft = this._softTex();
+        const lamp = (h, x, y, z, size) => {
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: h, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+          sp.position.set(x, y, z); sp.scale.setScalar(size); g.add(sp); return sp;
+        };
+        [1, -1].forEach((s) => {
+          const side = new THREE.Group(); side.scale.x = s; g.add(side);
+          const main = wing(1.95, 0.98, 0.34, 0.86, 0.1, white); main.position.set(0.14, -0.1, 0.3); main.rotation.z = 0.1; side.add(main);
+          const tipFin = wing(0.36, 0.33, 0.14, 0.2, 0.05, red); tipFin.position.set(2.07, 0.09, -0.56); tipFin.rotation.z = 1.25; side.add(tipFin);
+          const tail = wing(0.72, 0.46, 0.2, 0.36, 0.05, white); tail.position.set(0.05, 0.13, -1.5); tail.rotation.z = 0.08; side.add(tail);
+          const pod = new THREE.Group(); pod.position.set(0.8, -0.22, 0.28); side.add(pod);
+          pod.add(new THREE.Mesh(lathe([[0.075, -0.4], [0.115, -0.22], [0.155, 0.06], [0.16, 0.24], [0.15, 0.3]]), red));
+          pod.add(new THREE.Mesh(lathe([[0.15, 0.3], [0.143, 0.325], [0.128, 0.31], [0.122, 0.24]]), steel));
+          const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.126, 20), dark); mouth.position.z = 0.235; pod.add(mouth);
+          const fan = new THREE.Group(); fan.position.z = 0.245; pod.add(fan); fans.push(fan);
+          for (let i = 0; i < 9; i++) { const bl = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.115).translate(0, 0.062, 0).rotateY(0.5), steel); bl.rotation.z = i / 9 * Math.PI * 2; fan.add(bl); }
+          fan.add(new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), white));
+          const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.34), white); pylon.position.set(0, 0.17, -0.02); pod.add(pylon);
+          glows.push(lamp(0x8fd3ff, 0.8 * s, -0.22, -0.16, 0.3));
+          lights.push(lamp(s > 0 ? 0xff3b3b : 0x35ff7a, 2.1 * s, 0.1, -0.42, 0.3));   // port red, starboard green
+        });
+        const fin = wing(0.72, 0.66, 0.3, 0.52, 0.06, red); fin.position.set(0, 0.26, -1.34); fin.rotation.z = Math.PI / 2; g.add(fin);
+        const band = wing(0.12, 0.42, 0.36, 0.08, 0.066, white); band.position.set(0, 0.62, -1.62); band.rotation.z = Math.PI / 2; g.add(band);
+        part(new THREE.SphereGeometry(0.2, 14, 10).scale(0.95, 0.5, 2.6), navy, 0, -0.2, 0.2);   // the fairing where the wings meet
+        const strobe = lamp(0xffffff, 0, 0.34, -1.98, 0.42);
+        g.userData.fx = { fans, lights, glows, strobe };
         return g;
       },
+
+      // The hull's paint: u from tail to nose, v from belly to back.
+      _livery() {
+        const W = 1024, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
+        const x = c.getContext('2d'), X = (z) => (z + 1.95) / 3.9 * W;
+        x.fillStyle = '#f4f7fb'; x.fillRect(0, 0, W, H);
+        x.fillStyle = '#e11d2e'; x.beginPath(); x.moveTo(0, 0); x.lineTo(X(-1.25), 0); x.bezierCurveTo(X(-0.9), 90, X(-0.7), 158, X(0.2), 166); x.lineTo(X(1.3), 166); x.quadraticCurveTo(X(1.7), 164, W, 128); x.lineTo(W, H); x.lineTo(0, H); x.fill();
+        x.strokeStyle = '#14204a'; x.lineWidth = 9; x.beginPath(); x.moveTo(X(-1.25), 0); x.bezierCurveTo(X(-0.9), 90, X(-0.7), 158, X(0.2), 166); x.lineTo(X(1.3), 166); x.quadraticCurveTo(X(1.7), 164, W, 128); x.stroke();
+        x.fillStyle = '#16233f';
+        for (let z = -0.78; z < 1.2; z += 0.105) { x.beginPath(); x.ellipse(X(z), 112, 7, 12, 0, 0, Math.PI * 2); x.fill(); }
+        // the windscreen wraps over the nose, with a glint
+        x.fillStyle = '#0d1730'; x.beginPath(); x.moveTo(X(1.36), 108); x.lineTo(X(1.42), 46); x.lineTo(X(1.5), 0); x.lineTo(X(1.68), 0); x.lineTo(X(1.71), 98); x.closePath(); x.fill();
+        x.fillStyle = 'rgba(150,205,255,.75)'; x.beginPath(); x.moveTo(X(1.44), 92); x.lineTo(X(1.5), 36); x.lineTo(X(1.55), 36); x.lineTo(X(1.5), 92); x.fill();
+        const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+        return t;
+      },
+
+      _softTex(even) {
+        const c = document.createElement('canvas'); c.width = c.height = 64;
+        const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, `rgba(255,255,255,${even || 0.45})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+        return new THREE.CanvasTexture(c);
+      },
+
+      // Two contrails, one behind each engine: they start thin, spread and fade with their age. The path is only
+      // appended to; the shader does the spreading, from how far the jet has come since (uHead).
+      _makeTrail() {
+        const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uHead: { value: 0 }, uFade: { value: 1 } },
+          vertexShader: 'attribute vec3 aSide; attribute vec3 aLane; uniform float uHead; varying float vAge; varying float vEdge; void main(){ vAge = max(0.0, uHead - aLane.z); vEdge = aLane.y; vec3 p = position + aSide * (aLane.x * (0.8 + vAge * 0.5) + aLane.y * (0.05 + vAge * 1.1)); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+          fragmentShader: 'uniform float uFade; varying float vAge; varying float vEdge; void main(){ float a = (1.0 - vEdge * vEdge) * smoothstep(0.0, 0.012, vAge) * pow(1.0 - clamp(vAge / 0.6, 0.0, 1.0), 1.5); gl_FragColor = vec4(vec3(0.93, 0.97, 1.0), a * 0.8 * uFade); }' });
+        const mesh = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([]), m);
+        mesh.frustumCulled = false; mesh.renderOrder = 4;
+        return mesh;
+      },
+      TRAIL_MAX: 150,
+      // The path so far, plus where the jet is now.
+      _layTrail(pos, side, u, keep) {
+        const pts = this.trailPts, geo0 = this.trail.geometry;
+        if (keep) pts.push(pos.clone());
+        if (pts.length < 3) return;
+        let geo = geo0;
+        if (!geo.userData.path) {
+          geo0.dispose();
+          geo = this.trail.geometry = new THREE.BufferGeometry(); geo.userData.path = true;
+          const V = this.TRAIL_MAX * 6;                          // two lanes of three points across
+          ['position', 'aSide', 'aLane'].forEach((n) => geo.setAttribute(n, new THREE.BufferAttribute(new Float32Array(V * 3), 3)));
+          const idx = [];
+          for (let i = 0; i < this.TRAIL_MAX - 1; i++) for (const a of [0, 1, 3, 4]) { const k = i * 6 + a; idx.push(k, k + 1, k + 6, k + 1, k + 7, k + 6); }
+          geo.setIndex(idx);
+          pts.forEach((p, i) => this._trailRow(geo, i, p, side, u));
+        }
+        const n = Math.min(pts.length, this.TRAIL_MAX - 1);
+        if (keep) this._trailRow(geo, n - 1, pos, side, u);
+        this._trailRow(geo, n, pos, side, u);
+        ['position', 'aSide', 'aLane'].forEach((k) => { geo.attributes[k].needsUpdate = true; });
+        geo.setDrawRange(0, n * 24);
+      },
+      _trailRow(geo, i, p, side, u) {
+        const A = geo.attributes;
+        for (let k = 0; k < 6; k++) {
+          const v = i * 6 + k;
+          A.position.setXYZ(v, p.x, p.y, p.z); A.aSide.setXYZ(v, side.x, side.y, side.z); A.aLane.setXYZ(v, k < 3 ? -1 : 1, k % 3 - 1, u);
+        }
+      },
+
+      // What the jet flies past: puffs of cloud beside the route (the speed is read off them) and its shadow.
+      _makeSky() {
+        const pts = [], n = Math.max(7, Math.round(this.ang * 9)), up = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3();
+        const rnd = (k) => { const q = Math.sin(k * 127.1 + 311.7) * 43758.5453; return q - Math.floor(q); };
+        for (let i = 0; i < n; i++) {
+          const e = 0.08 + 0.84 * (i + 0.5) / n;
+          this._dir(e, up); this._dir(e + 0.01, fwd); side.crossVectors(up, fwd).normalize(); fwd.sub(up).normalize();
+          const off = (i % 2 ? 1 : -1) * (2.6 + rnd(i) * 4.2), h = 22.55 + rnd(i + 50) * 0.5;
+          for (let k = 0; k < 9; k++) pts.push(up.clone().multiplyScalar(h + rnd(i * 9 + k) * 0.35).addScaledVector(side, off + (k - 4) * 0.34).addScaledVector(fwd, (rnd(i * 7 + k) - 0.5) * 1.1));
+        }
+        if (!this._soft) { this._soft = this._softTex(); this._puff = this._softTex(0.85); }
+        const puffs = new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts), new THREE.PointsMaterial({ map: this._puff, color: 0xffffff, size: 3.2, transparent: true, opacity: 0, depthWrite: false }));
+        puffs.frustumCulled = false; puffs.renderOrder = 3;
+        const shade = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: this._soft, color: 0x02101f, transparent: true, opacity: 0.4, depthWrite: false }));
+        shade.renderOrder = 2;
+        const g = this.sky = new THREE.Group(); g.add(puffs, shade); g.userData = { puffs, shade };
+        earthSphereMesh.add(g);
+        return g;
+      },
+
+      // A point of the great circle from the one city to the other (e 0..1), on the unit sphere.
+      _dir(e, out) {
+        const sinA = Math.sin(this.ang) || 1e-6;
+        return out.set(0, 0, 0).addScaledVector(this.va, Math.sin((1 - e) * this.ang) / sinA).addScaledVector(this.vb, Math.sin(e * this.ang) / sinA).normalize();
+      },
+      _ease(u) { return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; },
+      // How near the camera is to the jet: 0 the whole globe, 1 beside it.
+      _near(u) {
+        const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+        return smooth((u - 0.1) / 0.24) * (1 - smooth((u - 0.7) / 0.28));
+      },
+      // The city levers stand higher than a jet should fly. They go down first (LOWER seconds), the jet takes off over
+      // them, and they rise again in GlobeDive once it has landed: it can meet none of them, on any route.
+      LEVER: 2.95, LOW: 0.24, LOWER: 0.3,
+      _height(u) { return 22 + 1.2 + this.LEVER * this.LOW + 1.1 * Math.max(0, Math.sin(Math.PI * u)); },
+      _pins(k) { if (typeof pinMeshes !== 'undefined') pinMeshes.forEach((p) => { p.scale.setScalar(k); }); },
+      raiseLevers(k) { if (this.low) this._pins(this.LOW + (1 - this.LOW) * k); },
 
       begin(fromCity, toCity) {
         if (staleRun()) { abandonStaleRun(); return; }
@@ -449,7 +593,9 @@
         const ang = a.angleTo(b);
         this.dur = Math.max(storyLine ? 5.2 : 2.8, Math.min(4.6, 2.4 + ang * 1.25));
         this.va = a; this.vb = b; this.ang = ang;
-        if (!this.plane) this.plane = this._makePlane();
+        if (!this.plane) { this.plane = this._makePlane(); this.trail = this.trail || this._makeTrail(); }
+        this.size = 0; this.hold = 0; this.low = true;
+        TourScope.runEffect('cityLevers', () => { this.low = false; this._pins(1); });   // up again wherever the flight ends
         earthSphereMesh.add(this.plane);
         earthSphereMesh.add(this.trail);
         this.trailPts = [];
@@ -538,11 +684,36 @@
         }
       },
 
+      // The whole globe at take-off (the ice of the city just left breaks there) and at landing, where GlobeDive
+      // takes over from the same place; in between the camera flies along, behind the jet and to one side.
+      _view(u, pos, dir, level, side) {
+        const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+        const w = this._near(u);
+        const at = new THREE.Vector3(0, 2, 58), look = new THREE.Vector3(5, 0, 0), up = new THREE.Vector3(0, 1, 0);
+        if (w > 0) {
+          earthSphereMesh.updateWorldMatrix(true, false);
+          const M = earthSphereMesh.matrixWorld, turn = (v) => v.clone().transformDirection(M);
+          const P = pos.clone().applyMatrix4(M), U = turn(dir), F = turn(level), S = turn(side);
+          const round = 0.85 - 0.75 * smooth((u - 0.2) / 0.6);           // from beside it to nearly behind it
+          const tall = camera.aspect < 1 ? 1.75 : 1;
+          const near = P.clone().addScaledVector(F, -7.6 * tall * Math.cos(round)).addScaledVector(S, 7.6 * tall * Math.sin(round)).addScaledVector(U, 3.1 * tall);
+          at.lerp(near, w); look.lerp(P.addScaledVector(F, 1.2).addScaledVector(U, -0.9 * tall), smooth(w * 1.5)); up.lerp(U, w).normalize();
+        }
+        camera.fov = 45; camera.updateProjectionMatrix();
+        camera.position.copy(at); camera.up.copy(up); camera.lookAt(look);
+      },
+
       _end() {
         this.active = false;
         this._card(false);
         if (this.plane && this.plane.parent) this.plane.parent.remove(this.plane);
         if (this.trail && this.trail.parent) this.trail.parent.remove(this.trail);
+        if (this.sky) {
+          if (this.sky.parent) this.sky.parent.remove(this.sky);
+          this.sky.children.forEach((o) => { o.geometry.dispose(); o.material.dispose(); });
+          this.sky = null;
+        }
+        if (typeof camera !== 'undefined' && camera && camera.up) camera.up.set(0, 1, 0);   // the chase view leans it
         // The reusable plane and trail material belong to the globe; the
         // sampled path and its geometry belong only to this flight.
         this.trailPts = [];
@@ -561,27 +732,54 @@
         const moving = this.t < this.dur && rawDt > 0;
         this.t = Math.min(this.dur, this.t + rawDt);
         const u = Math.min(1, this.t / this.dur);
-        const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-        // Great-circle position with an altitude arc
-        const sinA = Math.sin(this.ang) || 1e-6;
-        const w1 = Math.sin((1 - e) * this.ang) / sinA, w2 = Math.sin(e * this.ang) / sinA;
-        const dir = new THREE.Vector3().addScaledVector(this.va, w1).addScaledVector(this.vb, w2).normalize();
-        const R = 22 * (1.05 + 0.14 * Math.sin(Math.PI * u));
-        const pos = dir.clone().multiplyScalar(R);
-        const e2 = Math.min(1, e + 0.01);
-        const w1b = Math.sin((1 - e2) * this.ang) / sinA, w2b = Math.sin(e2 * this.ang) / sinA;
-        const ahead = new THREE.Vector3().addScaledVector(this.va, w1b).addScaledVector(this.vb, w2b).normalize().multiplyScalar(22 * (1.05 + 0.14 * Math.sin(Math.PI * Math.min(1, u + 0.01))));
+        const e = this._ease(u), V = () => new THREE.Vector3();
+        const dir = this._dir(e, V()), pos = dir.clone().multiplyScalar(this._height(u));
+        const u2 = Math.min(1, u + 0.012), u1 = u2 - 0.012;
+        const fwd = this._dir(this._ease(u2), V()).multiplyScalar(this._height(u2)).sub(this._dir(this._ease(u1), V()).multiplyScalar(this._height(u1)));
+        if (fwd.lengthSq() < 1e-10) fwd.copy(this.vb).sub(this.va);
+        const level = fwd.clone().addScaledVector(dir, -fwd.dot(dir)).normalize();
+        const side = V().crossVectors(dir, level).normalize();
+        // Never steeper than a jet climbs, however short the hop.
+        const climb = Math.max(-0.34, Math.min(0.42, Math.atan2(fwd.dot(dir), Math.max(1e-6, fwd.dot(level))) * 0.6));
+        fwd.copy(level).multiplyScalar(Math.cos(climb)).addScaledVector(dir, Math.sin(climb));
+        let bank = 0.42 * Math.sin(Math.PI * 2 * u) * Math.sin(Math.PI * u) + 0.05 * Math.sin(nowSec * 1.7);
+        // The map is still loading: round and round over the city.
+        if (u >= 1 && !this.built) {
+          this.hold += rawDt;
+          const a = this.hold * 1.5, r = 2.1 * Math.min(1, this.hold / 1.2);
+          pos.addScaledVector(side, r * (1 - Math.cos(a))).addScaledVector(level, r * Math.sin(a));
+          fwd.copy(level).multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a));
+          bank -= 0.35 * Math.min(1, this.hold / 1.2);
+          pos.addScaledVector(dir, 0.5 * Math.min(1, this.hold / 1.2));   // the low wing clears the levers
+        }
+        // It grows out of the city it leaves, and goes down into the next one when that is ready.
+        const down = Math.min(1, this.t / this.LOWER), off = down >= 1;
+        this._pins(1 - (1 - this.LOW) * down * down * (3 - 2 * down));
+        this.plane.visible = off;
+        if (off) this.size = stepToward(this.size, this.built && u > 0.9 ? 0.25 : 1, this.built && u > 0.9 ? 9 : 4.5, rawDt);
         this.plane.position.copy(pos);
         this.plane.up.copy(dir);
-        this.plane.lookAt(ahead.lengthSq() > 0 && ahead.distanceTo(pos) > 1e-4 ? ahead : pos.clone().add(new THREE.Vector3(0, 0, 1)));
-        if (moving) {
-          this.trailPts.push(pos.clone());
-          if (this.trailPts.length > 2) {
-            this.trail.geometry.dispose();
-            this.trail.geometry = new THREE.BufferGeometry().setFromPoints(this.trailPts);
-            this.trail.computeLineDistances();
-          }
+        this.plane.scale.setScalar(Math.max(0.02, this.size));
+        this.plane.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(fwd, V(), dir));
+        this.plane.rotateZ(bank);
+        const fx = this.plane.userData.fx;
+        if (fx) {
+          fx.fans.forEach((f) => { f.rotation.z = nowSec * 26; });
+          fx.glows.forEach((o) => { o.scale.setScalar(0.28 + 0.16 * Math.sin(Math.PI * u) + 0.03 * Math.sin(nowSec * 40)); });
+          const beat = nowSec % 1.1;
+          fx.strobe.material.opacity = beat < 0.07 || (beat > 0.16 && beat < 0.23) ? 1 : 0;
+          fx.lights.forEach((o) => { o.material.opacity = 0.65 + 0.35 * Math.sin(nowSec * 5); });
         }
+        const sky = this.sky || this._makeSky(), shade = sky.userData.shade;
+        sky.userData.puffs.material.opacity = 0.34 * Math.min(1, u / 0.15, (1 - u) / 0.12);
+        shade.position.copy(pos).setLength(22.12); shade.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), pos.clone().normalize()); shade.scale.setScalar(Math.max(0.02, this.size));
+        if (moving && off) {
+          const keep = this.trailPts.length === 0 || u - this._trailU >= 1 / 130;
+          if (keep) this._trailU = u;
+          this._layTrail(pos, side, e * Math.max(0.5, this.ang), keep && this.trailPts.length < this.TRAIL_MAX - 1);
+          this.trail.material.uniforms.uHead.value = e * Math.max(0.5, this.ang);
+        }
+        this.trail.material.uniforms.uFade.value = Math.max(0, Math.min(1, (1 - u) / 0.1));
         // Rotate the globe so the plane stays in view
         const ll = sphereVec3ToLatLon(dir.clone().multiplyScalar(22), 22);
         const tY = -(ll.lon + 90) * (Math.PI / 180);
@@ -596,16 +794,14 @@
         earthSphereMesh.rotation.x = app.globeRotX;
         if (globeGroup.userData.cloudShell) { globeGroup.userData.cloudShell.rotation.x = app.globeRotX; globeGroup.userData.cloudShell.rotation.y = app.globeRotY + nowSec * 0.012; }
         Chapter.update(nowSec);   // the ice on the globe, and the thaw of the city just set free
-        camera.fov = 45 - Math.sin(Math.PI * u) * 6;
-        camera.updateProjectionMatrix();
-        camera.position.set(0, 2, 58 - Math.sin(Math.PI * u) * 8);
-        camera.lookAt(5, 0, 0);
+        this._view(u, pos, dir, level, side);
         SfxBank.loop('thrust_loop').set(0.12 * Math.sin(Math.PI * u), 0.7 + 0.3 * u, 2200, 0.1);
         const bar = document.querySelector('#transitCard [data-tc-bar]');
         if (bar) bar.style.width = `${(u * 100).toFixed(1)}%`;
         if (u >= 1 && this.built && !this.abortTo) {
           if (staleRun()) { this.requestAbort('globe'); return; }
           this._end();
+          TourScope.runEffect('cityLevers', () => { this.low = false; this._pins(1); }, 2500);   // GlobeDive raises them
           FeelFX.resetForStage();
           document.getElementById('globeLobbyUI').classList.add('hidden');
           app.mode = 'diving';

@@ -3163,6 +3163,7 @@
         const s = app.dive || this.begin(app.activeCity);
         s.t = Math.min(1, s.t + dt / this.SEC);
         const smooth = (x) => x * x * (3 - 2 * x), spin = smooth(Math.min(1, s.t / 0.7)), k = smooth(s.t);
+        StageTransit.raiseLevers(smooth(Math.min(1, s.t / 0.5)));
         app.targetGlobeRotY = app.globeRotY = s.ry0 + s.turn * spin;
         app.targetGlobeRotX = app.globeRotX = s.rx0 + (s.rx1 - s.rx0) * spin;
         earthSphereMesh.rotation.set(app.globeRotX, app.globeRotY, 0);

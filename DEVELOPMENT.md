@@ -1045,3 +1045,14 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 - **The same in every city.** Of the roadside 2 to 3 m off the road, trees blocked 3.9 to 7.9% across the 15 cities and now block 0.1 to 0.5%.
   With shelters, gantry posts and railings it went from 4.7 to 9.9% down to 0.7 to 1.8%. All of it comes from the one road builder, and
   `collision_audit.py` fails if any city goes over 1% (trees) or 2.5% (all). The number of trees is the same or up to 4% lower.
+
+## The tour jet (2026-12-27)
+
+- The flight between two cities (`StageTransit`) had a jet of six primitives that was off the screen or behind the card for much of the way.
+  It is now a modelled airliner (`_makePlane`: lathed hull with painted livery, swept wings, turning fans, blinking lights).
+- **View** (`_view`): the whole globe at take-off, where the ice of the freed city breaks; beside and then behind the jet on the way; the whole
+  globe again at landing, from the exact place `GlobeDive` starts at. The city levers go down before it takes off and rise again in
+  `GlobeDive`, so it meets none of them (owner, 2026-12).
+- **Motion**: it climbs, banks, descends into the city, and circles over it while the map is still loading. Two contrails replace the dashed line;
+  the path is appended to one buffer of `TRAIL_MAX` rows and the shader ages it. Clouds and the jet's shadow are made per flight, dropped in `_end`.
+- On a phone held sideways the card is one low strip.
