@@ -1026,7 +1026,9 @@
           if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
           all.union(one.copy(o.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv, o.matrixWorld)));
         });
-        const hw = all.isEmpty() ? 1.1 : Math.max(-all.min.x, all.max.x), hl = all.isEmpty() ? 2.2 : Math.max(-all.min.z, all.max.z);
+        // The inverse excludes the root's displayed scale; contact extents are in world metres.
+        const hw = all.isEmpty() ? 1.1 : Math.max(-all.min.x, all.max.x) * Math.abs(m.scale.x);
+        const hl = all.isEmpty() ? 2.2 : Math.max(-all.min.z, all.max.z) * Math.abs(m.scale.z);
         return (v._box = { hw: Math.max(0.6, Math.min(2.2, hw)) * 0.94, hl: Math.max(0.8, Math.min(8, hl)) * 0.96 });
       },
       // The ride's circle against a vehicle: { nx, nz (from the vehicle to the ride), pen } or null.
@@ -1038,7 +1040,7 @@
         const t = this.bldOverlap(o, x, z, r);
         if (!t || t.pen < r) return t;
         // Already deep inside (a long frame at speed): it went in where it came from, not out of the nearest side.
-        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        const sign = this.travelSign(), fx = Math.sin(app.heading) * sign, fz = Math.cos(app.heading) * sign;
         for (let k = 0.5; k <= 5; k += 0.5) {
           const u = this.bldOverlap(o, x - fx * k, z - fz * k, r);
           if (!u) break;
@@ -1051,12 +1053,12 @@
       // against a bus it slides toward the nearer corner and on past, scraping, and is never pinned there.
       holdOut(nx, nz, pen, dt, v) {
         app.px += nx * pen; app.pz += nz * pen;
-        const into = -(Math.sin(app.heading) * nx + Math.cos(app.heading) * nz);
-        if (into > 0 && app.speed > 0) app.speed *= 1 - (v ? 0.4 : 0.8) * into * followK(9, dt);
-        if (v && app.speed > 1.5) {
-          const w = this.wayRound(v, nx, nz), slip = (2 + 7 * Math.max(0, into)) * dt, along = Math.abs(Math.sin(app.heading) * w.x + Math.cos(app.heading) * w.z) * app.speed;
+        const into = -(Math.sin(app.heading) * nx + Math.cos(app.heading) * nz) * this.travelSign();
+        if (into > 0) app.speed *= 1 - (v ? 0.4 : 0.8) * into * followK(9, dt);
+        if (v && Math.abs(app.speed) > 1.5) {
+          const w = this.wayRound(v, nx, nz), slip = (2 + 7 * Math.max(0, into)) * dt, along = Math.abs(Math.sin(app.heading) * w.x + Math.cos(app.heading) * w.z) * Math.abs(app.speed);
           app.px += w.x * slip; app.pz += w.z * slip;
-          if (along > 6) FeelFX.scrape(app.px - nx * 1.1, app.pz - nz * 1.1, w.x * along, w.z * along, into * app.speed);
+          if (along > 6) FeelFX.scrape(app.px - nx * 1.1, app.pz - nz * 1.1, w.x * along, w.z * along, into * Math.abs(app.speed));
         }
         const vn = this.vx * nx + this.vz * nz; if (vn < 0) { this.vx -= nx * vn; this.vz -= nz * vn; }
         const kn = this.impVx * nx + this.impVz * nz; if (kn < 0) { this.impVx -= nx * kn; this.impVz -= nz * kn; }
@@ -1065,18 +1067,18 @@
       // Along the side of a vehicle, the way round it: the way the ride is already going, or, square on, toward the nearer corner.
       wayRound(v, nx, nz) {
         let x = -nz, z = nx;
-        const go = Math.sin(app.heading) * x + Math.cos(app.heading) * z, off = (app.px - v.mesh.position.x) * x + (app.pz - v.mesh.position.z) * z;
+        const go = (Math.sin(app.heading) * x + Math.cos(app.heading) * z) * this.travelSign(), off = (app.px - v.mesh.position.x) * x + (app.pz - v.mesh.position.z) * z;
         if ((Math.abs(go) > 0.2 ? go : off) < 0) { x = -x; z = -z; }
         return { x, z };
       },
       // A blow against something far heavier (a bus, a tram): it turns the ride aside instead of throwing it straight back.
       // Square on it costs a good part of the speed; along the flank next to none. Returns how square it was (0 to 1).
       glanceOff(v, nx, nz) {
-        const fx = Math.sin(app.heading), fz = Math.cos(app.heading), into = Math.max(0, Math.min(1, -(fx * nx + fz * nz))), w = this.wayRound(v, nx, nz);
+        const sign = this.travelSign(), fx = Math.sin(app.heading) * sign, fz = Math.cos(app.heading) * sign, into = Math.max(0, Math.min(1, -(fx * nx + fz * nz))), w = this.wayRound(v, nx, nz);
         this.impVx = nx * (3 + 5 * into) + w.x * (3 + 8 * into); this.impVz = nz * (3 + 5 * into) + w.z * (3 + 8 * into);
-        this.yawSpinVel = (fz * w.x - fx * w.z >= 0 ? 1 : -1) * (0.3 + 1.1 * into);   // the nose comes round toward the way out
+        this.yawSpinVel = (fz * w.x - fx * w.z >= 0 ? 1 : -1) * (0.3 + 1.1 * into);   // the travelling end comes round toward the way out
         app.speed *= 1 - 0.42 * into * into;
-        this.vx = fx * app.speed; this.vz = fz * app.speed;
+        this.vx = fx * Math.abs(app.speed); this.vz = fz * Math.abs(app.speed);
         return into;
       },
 
@@ -2016,7 +2018,9 @@
           const hitR = pRad + (ac.hitR || (ac.isBus ? 2.35 : 1.68));
           const dSq = dx * dx + dz * dz;
 
-          if (MountSkills.ghosting() && dSq < hitR * hitR) {
+          const touch = !ac.soft && app.py < (ac.hitH || (ac.isBus ? 2.8 : 1.95)) && ac.mesh.position.y < 1.2 ? this.vehicleTouch(ac, app.px, app.pz, pRad) : null;
+          // Weave owns the whole solid traffic contact, including the ends of long vehicles.
+          if (MountSkills.ghosting() && (touch || dSq < hitR * hitR)) {
             // Bike core II: every car phased through charges boost (once per car per weave).
             if (Parts.core('bike') >= 2 && app.mountId === 'bike' && ac._ghostBpAt !== MountSkills.weaveId) {
               ac._ghostBpAt = MountSkills.weaveId;
@@ -2042,7 +2046,6 @@
             continue;
           }
 
-          const touch = !ac.soft && app.py < (ac.hitH || (ac.isBus ? 2.8 : 1.95)) && ac.mesh.position.y < 1.2 ? this.vehicleTouch(ac, app.px, app.pz, pRad) : null;
           if (touch && ac.hitCooldown > 0) { this.holdOut(touch.nx, touch.nz, touch.pen, dt, ac); continue; }
           if (touch) {
             ac.hitCooldown = 0.55;

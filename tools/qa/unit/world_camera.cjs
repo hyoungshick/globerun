@@ -888,3 +888,107 @@ for (const gap of [0, .005, 2]) {
     assert.equal(r.hits,0,'no cooldown damage');
   });
 }
+// Rule 8: measured vehicle contacts are in world metres, including the root
+// scale applied to regular traffic by spawnCityTrafficAndStreetLife. The
+// existing moving-body guard uses precomputed unit boxes; exercise the
+// actual geometry-to-box path before the same vehicleTouch consumer.
+for (const [label, width, length, scale, yaw] of [
+  ['car',1.92,4.32,1.24,0], ['turned car',1.92,4.32,1.24,Math.PI/2],
+  ['bus',2.48,7.8,1.12,0.73], ['tram',2.52,12.6,1,Math.PI/2],
+  ['scaled-down model',2.48,7.8,.75,-.5],
+]) {
+  test('moving contact uses displayed vehicle scale: '+label,()=>{
+    const d=setup();
+    const r=d.run(`(()=>{
+      const m=new THREE.Group();m.scale.setScalar(${scale});m.rotation.y=${yaw};m.position.set(35,0,-22);
+      const body=new THREE.Mesh(new THREE.BoxGeometry(${width},1.8,${length}),new THREE.MeshBasicMaterial());body.position.y=1;m.add(body);
+      const beam=new THREE.Mesh(new THREE.BoxGeometry(6,.01,30),new THREE.MeshBasicMaterial({transparent:true,opacity:.2}));m.add(beam);
+      const v={mesh:m},A=PhysicsArena, radius=.92;
+      const box=A.vehicleBox(v), at=(x,z)=>{const c=Math.cos(m.rotation.y),s=Math.sin(m.rotation.y);return !!A.vehicleTouch(v,m.position.x+x*c+z*s,m.position.z-x*s+z*c,radius);};
+      const w=${width}*${scale}/2*.94, l=${length}*${scale}/2*.96;
+      return {hw:box.hw,hl:box.hl,hits:[at(w+radius-.05,0),at(0,l+radius-.05),at(w+radius+.05,0),at(0,l+radius+.05)]};
+    })()`);
+    assert.ok(Math.abs(r.hw-width*scale/2*.94)<1e-5, 'measured half-width in world units: '+r.hw);
+    assert.ok(Math.abs(r.hl-length*scale/2*.96)<1e-5, 'measured half-length in world units: '+r.hl);
+    assert.deepEqual(Array.from(r.hits),[true,true,false,false]);
+  });
+}
+
+// Ghost Weave's established traffic exception must also cover the new box
+// contact at the end of a long vehicle, not merely its old centre circle.
+// Run the actual traffic collision branch, including cooldown and the
+// once-per-car-per-weave core-II reward.
+for(const [label,bus,end,cooldown,ghost,core,expectPass] of [
+  ['car nose',false,2.95,0,true,2,true],
+  ['bus end',true,5.6,0,true,2,true],
+  ['bus end cooldown',true,5.6,.4,true,2,true],
+  ['bus end basic weave',true,5.6,0,true,0,true],
+  ['bus centre existing',true,2,0,true,2,true],
+  ['bus end ordinary collision',true,5.6,0,false,2,false],
+  ['bus end ordinary cooldown',true,5.6,.4,false,2,false],
+]){
+  test('moving contact preserves traffic weave ownership: '+label,()=>{
+    const d=collisionFrame(bus?'bus':'traffic',false,1000,`
+      world.items=[]; app.mountId='bike'; app.heading=0;app.speed=24;app.px=0;app.pz=-${end};
+      app.boostGauge=20;app.py=0; app.hearts=3;
+      PhysicsArena.vx=0;PhysicsArena.vz=24;PhysicsArena.impVx=PhysicsArena.impVz=0;
+      const car=world.aiCars[0];car.mesh.position.x=car.mesh.position.z=0;car.mesh.rotation.y=Math.PI;
+      car._box={hw:${bus?1.8:1.2},hl:${bus?5:2.2}};car.hitCooldown=${cooldown};
+      MountSkills.ghosting=()=>${ghost};MountSkills.weaveId=7;Parts.core=()=>${core};RideDamage.take=Impact.hit=()=>({mag:.5});
+      app.beforeZ=app.pz;
+    `);
+    const r=d.run('({z:app.pz,speed:app.speed,gauge:app.boostGauge,hearts:app.hearts,hit:world.aiCars[0].hitCooldown,weave:world.aiCars[0]._ghostBpAt})');
+    if(expectPass){
+      assert.equal(r.z,-end);assert.equal(r.speed,24);assert.equal(r.hearts,3);
+      assert.equal(r.gauge,core===2?28:20);
+      assert.equal(r.weave,core===2?7:undefined);
+      d.run('collisionBoundary.call(PhysicsArena)');
+      assert.equal(d.app.boostGauge,core===2?28:20,'same car is rewarded once in one weave');
+    }else{
+      assert.ok(r.z < -end || r.speed < 24,'ordinary contact still resolves');
+      assert.equal(r.weave,undefined);
+    }
+  });
+}
+
+// Rule 8's "turn aside and round the nearer corner" applies to backing up,
+// too. Use the reachable reverse speed (20 km/h) and the same world velocity
+// with the nose turned 180 degrees; contact dynamics must agree.
+for (const [label, hw, hl] of [['car',1.2,2.2],['bus',1.8,5],['tram',1.25,6.4]]) {
+  test('moving contact follows actual travel direction: '+label,()=>{
+    const d=setup();
+    const r=d.run(`(()=>{
+      const A=PhysicsArena,v={_box:{hw:${hw},hl:${hl}},mesh:{position:{x:0,y:0,z:0},rotation:{y:0}}};
+      const go=(sign, angle=0, vehicle=v)=>{
+        app.heading=angle+(sign<0?Math.PI:0);app.speed=sign*20/3.6;
+        app.px=.8;app.pz=-${hl}-.8;
+        A.vx=Math.sin(app.heading)*app.speed;A.vz=Math.cos(app.heading)*app.speed;A.impVx=A.impVz=0;
+        FeelFX.scrape=()=>{};
+        A.holdOut(0,-1,.1,1/60,vehicle);
+        const held={x:app.px,vz:A.vz,speed:Math.abs(app.speed)};
+        app.speed=sign*20/3.6;
+        const square=A.glanceOff(v,0,-1);
+        return {held,square,speed:Math.abs(app.speed),side:A.impVx};
+      };
+      return {forward:go(1),reverse:go(-1),alongF:go(1,.9),alongR:go(-1,.9),monsterF:go(1,0,null),monsterR:go(-1,0,null)};
+    })()`);
+    for(const [f,b] of [[r.forward,r.reverse],[r.alongF,r.alongR],[r.monsterF,r.monsterR]]){
+      for(const key of ['x','vz','speed']) assert.ok(Math.abs(f.held[key]-b.held[key])<1e-8,'matching holdOut '+key);
+      for(const key of ['square','speed','side']) assert.ok(Math.abs(f[key]-b[key])<1e-8,'matching glanceOff '+key);
+    }
+    assert.ok(r.reverse.held.x>.8,'backing ride slips round the vehicle');
+    assert.equal(r.monsterR.held.x,.8,'monster has no side slip');
+  });
+}
+
+test('moving contact follows actual travel direction: deep overlap traces entry side',()=>{
+  const d=setup();
+  const r=d.run(`(()=>{
+    const A=PhysicsArena,v={_box:{hw:1.2,hl:2.2},mesh:{position:{x:0,y:0,z:0},rotation:{y:0}}};
+    const touch=(heading,speed)=>{app.heading=heading;app.speed=speed;
+      const t=A.vehicleTouch(v,.65,-1.55,.92);return {nx:t.nx,nz:t.nz,pen:t.pen};};
+    return {f:touch(0,20/3.6),b:touch(Math.PI,-20/3.6)};
+  })()`);
+  assert.ok(r.f.nz<-.99,'entry side, not nearest flank');
+  for(const k of ['nx','nz','pen']) assert.ok(Math.abs(r.f[k]-r.b[k])<1e-8,'same entry side in reverse: '+k);
+});
