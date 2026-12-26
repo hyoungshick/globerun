@@ -1026,4 +1026,9 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 - **`GroundContact`** is one instanced mesh per city: a patch under every tree, the ride, the monster and nearby traffic.
 - **`MonsterLimbs`** replaces the one grey wheel and the box-and-stick leg every monster shared: 13 wheels and 5 legs, two draw calls a wheel.
 - **`RiderBody`** gives the hero's trunk springs: lean, twist, tuck, rise, landing, blows. The hands follow the grips from the new pose.
-- Cost at medium in software rendering, same frame: Paris 259 to 270 ms, Tokyo 222 to 241, Seoul 197 to 203; draw calls 473 to 472, 290 to 283, 255 to 228.
+- **Street vehicles** (city car, bus, themed traffic) are built on `makeRoundedBodyGeo`: a rounded body that shades smoothly and still
+  crumples, with a cabin, glass, wheel arches and round lamps. The black outline and the old blob shadow are gone.
+- Cost at medium in software rendering, same frame: Paris 262 to 288 ms, Tokyo 231 to 242, Seoul 222 to 218; draw calls 465 to 457,
+  317 to 279, 255 to 228; triangles 8 to 11% more.
+- `leak_cycles.py` counts every geometry in the scene plus those left behind outside it. The renderer's own count rises with whatever the
+  ride happens to drive past and failed the check with nothing leaking.
