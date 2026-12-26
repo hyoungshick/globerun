@@ -617,7 +617,7 @@ test('a new stage is drawn once off screen before it is driven: every shader fir
     const vis = (o, cam, f) => { if (!o.visible) return; if (o.layers.test(cam.layers)) f(o); o.children.forEach((c) => vis(c, cam, f)); };
     RenderFX.scene = sc; RenderFX.composer = null; RoadFeel._ensure = () => {};
     RenderFX.renderer = { getRenderTarget: () => 'screen', setRenderTarget(t) { this.t = t; }, render(s, cam) { let n = 0; vis(s, cam, (o) => { if (o.isMesh) { n++; drawn.push(o); if (o.frustumCulled) throw new Error('culled'); } else if (o.isLight) lights.push(o === sun); }); frames.push([n, mats.filter((m) => drawn.some((o) => o.material === m)).length]); } };
-    const state = () => { const a = []; sc.traverse((o) => { if (!o.isLight) a.push([o.visible, o.frustumCulled, o.layers.mask].join()); }); return a.join('|') + sc.autoUpdate; }, before = state();
+    const state = () => { const a = []; sc.traverse((o) => { a.push([o.visible, o.frustumCulled, o.layers.mask].join()); }); return a.join('|') + sc.autoUpdate; }, before = state();
     app.px = app.pz = 0; app.mode = 'mountPick';
     const run = () => { StageWarm.begin(); let g = 0; while (StageWarm.queue.length && g++ < 200) StageWarm.step(); };
     run();
@@ -638,3 +638,36 @@ test('the city has its fog and sky light from the first picture of it, whatever 
   const show = section('      _showCityWorld() {', '      holdBoss() {');
   assert.ok(show.indexOf('cityWorldGroup.visible = true') < show.indexOf('applyTimeAndWeatherVisuals()') && show.indexOf('applyTimeAndWeatherVisuals()') < show.indexOf('StageWarm.begin()'));
 });
+
+// Rule 11: an offscreen warm pass uses exactly the current view's lights
+// and returns every temporary scene change, including the light layers.
+for (const failure of [false,true]) {
+  test('stage warm lighting ownership: restores scene after draw / failure='+failure, () => {
+    const d=setup();
+    const state=JSON.parse(d.run(`(() => {
+      camera=new THREE.PerspectiveCamera();
+      const scene=new THREE.Scene(), group=new THREE.Group(), sun=new THREE.DirectionalLight();
+      const spot=new THREE.SpotLight(), foreign=new THREE.PointLight();
+      foreign.layers.set(4); group.add(spot);
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial()); group.add(mesh);
+      scene.add(group,sun,foreign);
+      RenderFX.scene=scene; RenderFX.composer=null;
+      const drawn=[], state=()=>[sun.layers.mask,spot.layers.mask,foreign.layers.mask,mesh.layers.mask,group.visible,scene.autoUpdate,mesh.frustumCulled];
+      RenderFX.renderer={getRenderTarget:()=>null,setRenderTarget(){},render(s,cam){
+        const names=[]; s.traverseVisible(o=>{if(o.isLight&&o.layers.test(cam.layers)) names.push(o===sun?'sun':o===spot?'spot':'foreign')});
+        drawn.push(names.sort());
+        if(${failure}) throw Error('simulated interrupted warm render');
+      }};
+      const original=state();
+      StageWarm._draw([mesh]); const first=state();
+      group.visible=false; const secondOriginal=state();
+      // Warming a hidden object's material briefly opens its parent.
+      // A light from an earlier batch must NOT become visible to this warm pass.
+      StageWarm._draw([mesh]); const second=state();
+      return JSON.stringify({drawn,original,first,secondOriginal,second});
+    })()`));
+    assert.deepEqual(state.drawn,[['spot','sun'],['sun']]);
+    assert.deepEqual(state.first,state.original);
+    assert.deepEqual(state.second,state.secondOriginal);
+  });
+}

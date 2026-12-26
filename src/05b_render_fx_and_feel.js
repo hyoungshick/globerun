@@ -718,7 +718,13 @@
           this.cam = new THREE.PerspectiveCamera(); this.cam.layers.set(this.LAYER);
         }
         this.cam.position.copy(camera.position); this.cam.quaternion.copy(camera.quaternion); this.cam.projectionMatrix.copy(camera.projectionMatrix);
-        const lights = (o) => { if (!o.visible) return; if (o.isLight) o.layers.enable(this.LAYER); o.children.forEach(lights); };
+        const lights = (o) => {
+          if (!o.visible) return;
+          // Match the live camera's lights and undo their temporary warm
+          // layer too. A later batch may reveal a now-hidden ancestor.
+          if (o.isLight && o.layers.test(camera.layers)) put(o.layers, 'mask', o.layers.mask | (1 << this.LAYER));
+          o.children.forEach(lights);
+        };
         lights(scene);                                     // the lights that are on now, before anything hidden is opened
         part.forEach((o) => {
           let top = o; while (top.parent) top = top.parent;
