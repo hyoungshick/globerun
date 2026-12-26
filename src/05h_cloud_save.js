@@ -544,7 +544,11 @@
       // current-tour value. Non-union owners may retain current in-memory state.
       local(key) {
         const d = this.SCHEMA[key];
-        if (d && d.scope === 'tour' && !this._onTour()) return undefined;
+        if (d && d.scope === 'tour' && !this._onTour()) {
+          // Mixed-scope records may retain only their declared lifetime
+          // fields, even when the local tour ID cannot be established.
+          return d.carry ? this.acrossTours(key, this.peek(key)) : undefined;
+        }
         return this.peek(key);
       },
       // Join the stored value with the given sources: the owner's state, a cloud copy.
@@ -1099,12 +1103,26 @@
 
       // Bound the caller's wait, including time spent in an existing request.
       // A slow transaction can still commit. Keep it single-flight until it settles.
-      async _saveLatest(ms) {
+      async _saveLatest(ms, includeQuietJourney = false) {
         const session = this.session;
         let timer;
         const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(false), ms); });
         try {
           while (session === this.session && this.user && this.ready) {
+            if (includeQuietJourney && typeof Journey !== 'undefined') {
+              Journey.flushPending();
+              // Quiet activity does not increment seq. At an explicit save
+              // boundary compare it with the last committed snapshot after
+              // EACH write, including one already in flight, before declaring
+              // success. Otherwise a late road tick could be lost on sign-out.
+              // If a write is pending or in flight, let it settle first.
+              if (this.synced()) {
+                const recap = JSON.stringify(Journey.snapshot(undefined, false));
+                // Reading the tour stamp can itself revoke write admission.
+                if (!TabLock.canWrite()) return false;
+                if (recap !== this._lastJourney) this.markDirty();
+              }
+            }
             if (this.synced()) return true;
             if (!(await Promise.race([this._write(), timeout]))) return false;
           }
@@ -1126,15 +1144,12 @@
       // Before the app closes: send what is still waiting, and whatever changes meanwhile, for a few seconds.
       async flush(ms) {
         if (!TabLock.canWrite()) return false;
-        if (typeof Journey !== 'undefined') {
-          Journey.flushPending();
-          // Quiet recap saves (including a second tab's) don't mark the
-          // cloud dirty. An explicit flush must still send them, but not
-          // perform another write when the committed snapshot is unchanged.
-          if (this.user && JSON.stringify(Journey.snapshot(undefined, false)) !== this._lastJourney) this.markDirty();
-        }
-        if (!this.user) return true;
-        return this._saveLatest(ms || 4000);
+        // Guests must persist buffered activity too. Signed-in callers
+        // additionally check quiet changes throughout the bounded save loop.
+        const localSaved = typeof Journey === 'undefined' || Journey.flushPending();
+        if (!TabLock.canWrite()) return false;
+        if (!this.user) return localSaved;
+        return this._saveLatest(ms || 4000, true);
       },
 
       _toast(msg) {

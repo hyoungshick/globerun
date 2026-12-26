@@ -786,3 +786,209 @@ test('a bus or a tram turns a ride aside, round its nearer corner, and never pin
   assert.ok(r.right.speed > 38 * 0.5 && r.graze.speed > 38 * 0.97, 'square on it keeps over half its speed, along the flank nearly all');
   assert.ok(r.slid > 2.5, 'held against it, it slides on past'); assert.equal(r.monster, 0, 'a monster is there to be rammed: no slipping round it');
 });
+
+// Rule 8: cooldown never opens a solid body; a centre overlap has a finite
+// contact radius and a unit separation normal, just like an ordinary ram.
+// The Titan can pounce onto the exact position of a stationary rider.
+for (const kind of ['city monster', 'Titan armour', 'Titan core car']) {
+  for (const gap of [0, 0.01, 2]) {
+    for (const cooldown of [false, true]) {
+      test('boss centre contact: '+kind+' gap='+gap+' cooldown='+cooldown, () => {
+        const d = collisionFrame('ram recoil', false, 1000, `
+          world.items=[]; const b=world.boss; b.x=${gap}; b.z=0;
+          b.curSpd=20; app.speed=0; PhysicsArena.vx=PhysicsArena.vz=0;
+          app.invulnTimer=10; PhysicsArena.bossHitCooldown=${cooldown?1:0};
+          b.hitR=4;
+          if (${JSON.stringify(kind)}!=='city monster') {
+            FinalDuel.b=b; FinalDuel.form=${kind==='Titan armour'?1:2};
+            FinalDuel._dims=()=>({hw:${kind==='Titan armour'?8:2},hd:${kind==='Titan armour'?6:4},h:10});
+            b.hitR=FinalDuel._contactR(b,app.px,app.pz);
+          }
+          app.expectedContact=b.hitR+MOUNTS[app.mountId].radius;
+        `);
+        const result=d.run(`({x:app.px,z:app.pz,r:world.boss.hitR,contact:app.expectedContact,
+          distance:Math.hypot(app.px-world.boss.x,app.pz-world.boss.z),
+          vx:PhysicsArena.impVx,vz:PhysicsArena.impVz,hp:world.boss.hp,hearts:app.hearts})`);
+        assert.ok([result.x,result.z,result.r,result.vx,result.vz].every(Number.isFinite), 'contact must be finite: '+JSON.stringify(result));
+        assert.ok(result.distance>=result.contact-1e-6, 'solid body must separate the rider: '+JSON.stringify(result));
+        if(cooldown) assert.equal(result.hp,1000,'cooldown never counts another blow');
+        assert.equal(result.hearts,3,'no loss on an invulnerable parked rider');
+      });
+    }
+  }
+}
+
+for(const gap of [0, 0.01, 2]) {
+  test('boss centre contact: grind and release gap='+gap, () => {
+    const d=setup();
+    const r=d.run(`(()=>{
+      app.mode='driving';app.mountId='car';app.px=0;app.pz=0;app.heading=Math.PI/2;app.keys.up=true;
+      const A=PhysicsArena,b={x:${gap},z:0,hitR:4,hp:1000,curSpd:8};
+      world.boss=b;A.grind={t:1,ticks:1,next:1};A.impVx=A.impVz=0;
+      A.updateGrind(.05,MOUNTS.car.radius);
+      const moved=Math.hypot(app.px-b.x,app.pz-b.z);
+      // Exercise release at the same singularity independently.
+      app.px=0;app.pz=0;A._endGrind(b);
+      return {moved,expected:${gap}+(4+MOUNTS.car.radius+.5-${gap})*followK(9,.05),imp:Math.hypot(A.impVx,A.impVz),active:!!A.grind};
+    })()`);
+    assert.ok(Math.abs(r.moved-r.expected)<1e-6, 'latch separates along a unit normal: '+JSON.stringify(r));
+    assert.ok(Math.abs(r.imp-8)<1e-6, 'release applies its normal impulse: '+JSON.stringify(r));
+    assert.equal(r.active,false);
+  });
+}
+
+for(const gap of [0, 0.01, 2]) {
+  test('boss centre contact: form-break throws the rider clear gap='+gap, () => {
+    const d=duelResources();
+    const r=d.run(`(()=>{
+      const F=FinalDuel,b=attackBoss; F.form=1;F.pool=10;F.state='stalk';F.breaking=false;
+      F.last=null; b.maxHp=F._hp(0); b.x=${gap};b.z=0;
+      app.px=0;app.pz=0;app.heading=Math.PI/2;PhysicsArena.vx=20;PhysicsArena.vz=0;
+      F._cancelAttack=silent;F._onDamage(10);
+      return {form:F.form,breaking:F.breaking,dx:F.breakHit.ux,dz:F.breakHit.uz};
+    })()`);
+    assert.equal(r.form,2);assert.equal(r.breaking,true);
+    assert.ok(Math.abs(r.dx+1)<1e-9 && Math.abs(r.dz)<1e-9, 'form change must throw the rider clear, not keep it in the core: '+JSON.stringify(r));
+  });
+}
+
+// The same invariant applies before the city chase and in its parallel escape
+// stage, not only in the main physical contact block and the final duel.
+for (const gap of [0, .005, 2]) {
+  test('boss centre contact: city ellipse and warning gap='+gap, () => {
+    const d=setup();
+    const r=d.run(`(()=>{
+      const b={x:${gap},z:0,yaw:0,hitR:4,life:{foot:{hw:4,hl:7}},mesh:{visible:true}};
+      Object.assign(app,{mode:'driving',phase:'warning',paused:false,mountId:'car',px:0,pz:0,heading:Math.PI/2,speed:20});
+      PhysicsArena.vx=20;PhysicsArena.vz=PhysicsArena.impVx=PhysicsArena.impVz=0;
+      StageFlow.boss=b;StageFlow.phase='warning';StageFlow.t=0;let starts=0;
+      StageFlow.startRampage=()=>{starts++;};BossLife.animate=BossLife.onHit=PhysicsArena.addImpactFeedback=silent;
+      const radius=BossLife.contactR(b, app.px, app.pz), expected=radius+MOUNTS.car.radius+.4;
+      StageFlow.update(.05);
+      return {radius,expected,starts,dist:Math.hypot(app.px-b.x,app.pz-b.z)};
+    })()`);
+    assert.ok(Number.isFinite(r.radius),'ordinary body ellipse must be finite');
+    assert.equal(r.starts,1,'touch triggers the warning-to-rampage transition once');
+    assert.ok(Math.abs(r.dist-r.expected)<1e-6,'warning contact separates the rider: '+JSON.stringify(r));
+  });
+  test('boss centre contact: escape solid while hit cooldown runs gap='+gap, () => {
+    const d=escapeFixture();
+    const r=d.run(`(()=>{
+      const E=BonusEscape,b=E.b; Object.assign(b,{x:${gap},z:0,yaw:0});
+      Object.assign(app,{px:0,pz:0,heading:Math.PI/2,speed:0,invulnTimer:10});
+      PhysicsArena.vx=PhysicsArena.vz=0; E.spd=0;E.stun=10;E.hitCd=1;
+      E.leapCd=E.chargeCd=99;E.leap=E.charge=null;E.clock=0;
+      MonsterKit.update=silent;FinalDuel._dims=()=>({hw:8,hd:6,h:12});
+      E.update(.05,true);
+      const expected=MOUNTS.car.radius+Math.max(2,FinalDuel._contactR(b,app.px,app.pz)-.4);
+      return {expected,dist:Math.hypot(app.px-b.x,app.pz-b.z),hits:BonusRunner.hits};
+    })()`);
+    assert.ok(Number.isFinite(r.expected),'escape ellipse must be finite');
+    assert.ok(Math.abs(r.dist-r.expected)<1e-6,'escape body separates even during hit cooldown: '+JSON.stringify(r));
+    assert.equal(r.hits,0,'no cooldown damage');
+  });
+}
+// Rule 8: measured vehicle contacts are in world metres, including the root
+// scale applied to regular traffic by spawnCityTrafficAndStreetLife. The
+// existing moving-body guard uses precomputed unit boxes; exercise the
+// actual geometry-to-box path before the same vehicleTouch consumer.
+for (const [label, width, length, scale, yaw] of [
+  ['car',1.92,4.32,1.24,0], ['turned car',1.92,4.32,1.24,Math.PI/2],
+  ['bus',2.48,7.8,1.12,0.73], ['tram',2.52,12.6,1,Math.PI/2],
+  ['scaled-down model',2.48,7.8,.75,-.5],
+]) {
+  test('moving contact uses displayed vehicle scale: '+label,()=>{
+    const d=setup();
+    const r=d.run(`(()=>{
+      const m=new THREE.Group();m.scale.setScalar(${scale});m.rotation.y=${yaw};m.position.set(35,0,-22);
+      const body=new THREE.Mesh(new THREE.BoxGeometry(${width},1.8,${length}),new THREE.MeshBasicMaterial());body.position.y=1;m.add(body);
+      const beam=new THREE.Mesh(new THREE.BoxGeometry(6,.01,30),new THREE.MeshBasicMaterial({transparent:true,opacity:.2}));m.add(beam);
+      const v={mesh:m},A=PhysicsArena, radius=.92;
+      const box=A.vehicleBox(v), at=(x,z)=>{const c=Math.cos(m.rotation.y),s=Math.sin(m.rotation.y);return !!A.vehicleTouch(v,m.position.x+x*c+z*s,m.position.z-x*s+z*c,radius);};
+      const w=${width}*${scale}/2*.94, l=${length}*${scale}/2*.96;
+      return {hw:box.hw,hl:box.hl,hits:[at(w+radius-.05,0),at(0,l+radius-.05),at(w+radius+.05,0),at(0,l+radius+.05)]};
+    })()`);
+    assert.ok(Math.abs(r.hw-width*scale/2*.94)<1e-5, 'measured half-width in world units: '+r.hw);
+    assert.ok(Math.abs(r.hl-length*scale/2*.96)<1e-5, 'measured half-length in world units: '+r.hl);
+    assert.deepEqual(Array.from(r.hits),[true,true,false,false]);
+  });
+}
+
+// Ghost Weave's established traffic exception must also cover the new box
+// contact at the end of a long vehicle, not merely its old centre circle.
+// Run the actual traffic collision branch, including cooldown and the
+// once-per-car-per-weave core-II reward.
+for(const [label,bus,end,cooldown,ghost,core,expectPass] of [
+  ['car nose',false,2.95,0,true,2,true],
+  ['bus end',true,5.6,0,true,2,true],
+  ['bus end cooldown',true,5.6,.4,true,2,true],
+  ['bus end basic weave',true,5.6,0,true,0,true],
+  ['bus centre existing',true,2,0,true,2,true],
+  ['bus end ordinary collision',true,5.6,0,false,2,false],
+  ['bus end ordinary cooldown',true,5.6,.4,false,2,false],
+]){
+  test('moving contact preserves traffic weave ownership: '+label,()=>{
+    const d=collisionFrame(bus?'bus':'traffic',false,1000,`
+      world.items=[]; app.mountId='bike'; app.heading=0;app.speed=24;app.px=0;app.pz=-${end};
+      app.boostGauge=20;app.py=0; app.hearts=3;
+      PhysicsArena.vx=0;PhysicsArena.vz=24;PhysicsArena.impVx=PhysicsArena.impVz=0;
+      const car=world.aiCars[0];car.mesh.position.x=car.mesh.position.z=0;car.mesh.rotation.y=Math.PI;
+      car._box={hw:${bus?1.8:1.2},hl:${bus?5:2.2}};car.hitCooldown=${cooldown};
+      MountSkills.ghosting=()=>${ghost};MountSkills.weaveId=7;Parts.core=()=>${core};RideDamage.take=Impact.hit=()=>({mag:.5});
+      app.beforeZ=app.pz;
+    `);
+    const r=d.run('({z:app.pz,speed:app.speed,gauge:app.boostGauge,hearts:app.hearts,hit:world.aiCars[0].hitCooldown,weave:world.aiCars[0]._ghostBpAt})');
+    if(expectPass){
+      assert.equal(r.z,-end);assert.equal(r.speed,24);assert.equal(r.hearts,3);
+      assert.equal(r.gauge,core===2?28:20);
+      assert.equal(r.weave,core===2?7:undefined);
+      d.run('collisionBoundary.call(PhysicsArena)');
+      assert.equal(d.app.boostGauge,core===2?28:20,'same car is rewarded once in one weave');
+    }else{
+      assert.ok(r.z < -end || r.speed < 24,'ordinary contact still resolves');
+      assert.equal(r.weave,undefined);
+    }
+  });
+}
+
+// Rule 8's "turn aside and round the nearer corner" applies to backing up,
+// too. Use the reachable reverse speed (20 km/h) and the same world velocity
+// with the nose turned 180 degrees; contact dynamics must agree.
+for (const [label, hw, hl] of [['car',1.2,2.2],['bus',1.8,5],['tram',1.25,6.4]]) {
+  test('moving contact follows actual travel direction: '+label,()=>{
+    const d=setup();
+    const r=d.run(`(()=>{
+      const A=PhysicsArena,v={_box:{hw:${hw},hl:${hl}},mesh:{position:{x:0,y:0,z:0},rotation:{y:0}}};
+      const go=(sign, angle=0, vehicle=v)=>{
+        app.heading=angle+(sign<0?Math.PI:0);app.speed=sign*20/3.6;
+        app.px=.8;app.pz=-${hl}-.8;
+        A.vx=Math.sin(app.heading)*app.speed;A.vz=Math.cos(app.heading)*app.speed;A.impVx=A.impVz=0;
+        FeelFX.scrape=()=>{};
+        A.holdOut(0,-1,.1,1/60,vehicle);
+        const held={x:app.px,vz:A.vz,speed:Math.abs(app.speed)};
+        app.speed=sign*20/3.6;
+        const square=A.glanceOff(v,0,-1);
+        return {held,square,speed:Math.abs(app.speed),side:A.impVx};
+      };
+      return {forward:go(1),reverse:go(-1),alongF:go(1,.9),alongR:go(-1,.9),monsterF:go(1,0,null),monsterR:go(-1,0,null)};
+    })()`);
+    for(const [f,b] of [[r.forward,r.reverse],[r.alongF,r.alongR],[r.monsterF,r.monsterR]]){
+      for(const key of ['x','vz','speed']) assert.ok(Math.abs(f.held[key]-b.held[key])<1e-8,'matching holdOut '+key);
+      for(const key of ['square','speed','side']) assert.ok(Math.abs(f[key]-b[key])<1e-8,'matching glanceOff '+key);
+    }
+    assert.ok(r.reverse.held.x>.8,'backing ride slips round the vehicle');
+    assert.equal(r.monsterR.held.x,.8,'monster has no side slip');
+  });
+}
+
+test('moving contact follows actual travel direction: deep overlap traces entry side',()=>{
+  const d=setup();
+  const r=d.run(`(()=>{
+    const A=PhysicsArena,v={_box:{hw:1.2,hl:2.2},mesh:{position:{x:0,y:0,z:0},rotation:{y:0}}};
+    const touch=(heading,speed)=>{app.heading=heading;app.speed=speed;
+      const t=A.vehicleTouch(v,.65,-1.55,.92);return {nx:t.nx,nz:t.nz,pen:t.pen};};
+    return {f:touch(0,20/3.6),b:touch(Math.PI,-20/3.6)};
+  })()`);
+  assert.ok(r.f.nz<-.99,'entry side, not nearest flank');
+  for(const k of ['nx','nz','pen']) assert.ok(Math.abs(r.f[k]-r.b[k])<1e-8,'same entry side in reverse: '+k);
+});

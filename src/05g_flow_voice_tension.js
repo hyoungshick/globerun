@@ -708,8 +708,8 @@
             const pR = MOUNTS[app.mountId].radius || 1.25;
             const r = (typeof BossLife !== 'undefined' ? BossLife.contactR(b, app.px, app.pz) : b.hitR) + pR;
             const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz);
-            if (d < r && d > 0.01) {
-              const ux = dx / d, uz = dz / d;
+            if (d < r) {
+              const { x: ux, z: uz } = PhysicsArena.bossNormal(dx, dz);
               app.px = b.x + ux * (r + 0.4); app.pz = b.z + uz * (r + 0.4);
               PhysicsArena.impVx += ux * 14; PhysicsArena.impVz += uz * 14;
               app.speed *= 0.3; PhysicsArena.vx = Math.sin(app.heading) * app.speed; PhysicsArena.vz = Math.cos(app.heading) * app.speed;

@@ -1,4 +1,5 @@
-"""CloudSave QA with a mocked Firebase SDK: sign-in merges local + cloud progress and writes back."""
+"""CloudSave QA with a mocked Firebase SDK: sign-in merges local + cloud progress and writes back, and what happens
+while a write is on its way (road time, rams) is in the cloud before a sign-out is let through."""
 import os, json
 from playwright.sync_api import sync_playwright
 BASE = os.environ.get('GLOBERUN_URL', 'http://127.0.0.1:8080/index.html')
@@ -19,6 +20,13 @@ export function getFirestore(){ return {}; }
 export function doc(db,col,id){ return col+'/'+id; }
 export async function getDoc(ref){ const d=window.__fsStore[ref]; return {exists:()=>!!d, data:()=>d}; }
 export async function setDoc(ref,data,opt){ window.__fsWrites.push(JSON.parse(JSON.stringify(data))); window.__fsStore[ref]=Object.assign({}, window.__fsStore[ref]||{}, data); }
+// The game reads and writes inside one transaction. __fsDelay holds the commit back like a slow network.
+export async function runTransaction(db, fn){
+  let set=null; const out=await fn({ get: getDoc, set(ref,data){ set=[ref,JSON.parse(JSON.stringify(data))]; } });
+  await new Promise(r=>setTimeout(r, window.__fsDelay||0));
+  if (set) { window.__fsWrites.push(set[1]); window.__fsStore[set[0]]=set[1]; }
+  return out;
+}
 export function serverTimestamp(){ return 'TS'; }
 """
 CFG = "window.GLOBERUN_FIREBASE = {apiKey:'x', authDomain:'x.firebaseapp.com', projectId:'x', appId:'1'};"
@@ -43,8 +51,25 @@ with sync_playwright() as p:
     pg.wait_for_timeout(3500)
     r['afterChangeWrites'] = pg.evaluate("window.__fsWrites.length")
     r['cloudHasTokyo'] = pg.evaluate("!!window.__fsStore['players/u1'].cleared['tokyo-minato']")
-    pg.click('#cloudLoginBtn'); pg.wait_for_timeout(300); pg.click('#cloudLoginBtn'); pg.wait_for_timeout(800)
-    r['afterSignOut'] = pg.evaluate("CloudSave.state")
-    pg.screenshot(path='/tmp/flow/cloud.png')
+    # rams counted after the snapshot left, before the commit came back, then the player signs out
+    pg.evaluate("""() => { window.__fsDelay = 600; const n = Journey.snapshot().rams; window.__rams0 = n;
+      Journey.ram(); Journey.ram(); window.__out = CloudSave.signOut();
+      setTimeout(() => { Journey.ram(); Journey.ram(); Journey.ram(); }, 250); }""")
+    pg.evaluate("window.__out"); pg.wait_for_function("CloudSave.state === 'out'", timeout=8000)
+    r.update(pg.evaluate("""({afterSignOut: CloudSave.state, ramsBefore: window.__rams0, ramsCloud: window.__fsStore['players/u1'].journey.rams,
+      ramsLocal: Journey.snapshot().rams})"""))
+    os.makedirs('/tmp/flow', exist_ok=True); pg.screenshot(path='/tmp/flow/cloud.png')
+    pg.reload(); pg.wait_for_timeout(3500)
+    r['ramsReload'] = pg.evaluate("Journey.snapshot().rams")
     b.close()
-print(json.dumps(r, ensure_ascii=False, indent=1)); print('errors', errs[:5])
+print(json.dumps(r, ensure_ascii=False, indent=1))
+want = r['ramsBefore'] + 5
+print(json.dumps({'checks': {
+    'login_button_shown': r['btnVisible'], 'signed_in_and_synced': r['state'] == 'synced',
+    'cities_of_both_sides': r['cleared'] == ['paris-eiffel', 'seoul-yeouido'],
+    'faster_record_kept': r['records'].get('seoul-yeouido') == 28 and r['records'].get('paris-eiffel') == 41.2,
+    'written_back': r['writes'] >= 1, 'later_change_reaches_cloud': r['cloudHasTokyo'],
+    'signed_out': r['afterSignOut'] == 'out',
+    'activity_during_the_write_is_in_the_cloud': r['ramsCloud'] == want,
+    'and_on_the_device': r['ramsLocal'] == want and r['ramsReload'] == want,
+    'no_page_errors': not errs}, 'errors': errs[:5]}, ensure_ascii=False))
