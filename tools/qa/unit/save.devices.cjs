@@ -1970,3 +1970,74 @@ test('signed-in recap can recover the cache even when a cloud save already prese
   assert.equal(await a.cloud.flush(), true);
   assert.equal(device({}, local).run('Journey.load().rams'), 2);
 });
+
+
+// Rules 10/12: GameMode has mixed tour/lifetime data. A stored mode can
+// contribute lifetime clear counts even when its owning tour cannot be
+// established, but must not suppress this tour's picker or clear mark.
+for (const pinned of [0, 100]) {
+  for (const relation of ['older', 'equal', 'newer', 'unreadable']) {
+    if (pinned === 0 && relation === 'older') continue;
+    for (const path of ['snapshot', 'payload', 'load', 'save', 'merge', 'final clear']) {
+      test('mixed-scope mode ownership: '+pinned+'/'+relation+'/'+path, () => {
+        const key='globerun_mode_v1';
+        const local=new Map([['globerun_newgame_at',String(pinned)]]);
+        const d=device({},local);
+        d.run('GameMode.state = GameMode._normalized({cleared:{normal:2}})');
+        const stored={id:'easy', picked:true, tourMin:'easy', lastClear:'easy', cleared:{easy:3,hard:4}};
+        local.set(key,JSON.stringify(stored));
+        if(relation==='older') local.set('globerun_newgame_at',String(pinned-1));
+        if(relation==='newer') local.set('globerun_newgame_at',String(pinned+1));
+        if(relation==='unreadable') d.run(`
+          const getTour=localStorage.getItem;
+          localStorage.getItem=function(k) {
+            if(k===SaveStore.TOUR) throw Error('temporary read failure');
+            return getTour.call(this,k);
+          };
+        `);
+        if(path==='load') d.run('GameMode.load()');
+        if(path==='save') d.mode.save();
+        if(path==='merge') d.mode.merge({cleared:{normal:5}});
+        if(path==='final clear') d.mode.onTourCleared();
+        const state=path==='snapshot'?d.mode.snapshot():path==='payload'?d.cloud._payload().mode:d.mode.state;
+        const same=relation==='equal';
+        assert.equal(state.picked,same,'foreign or unknown picker flag');
+        assert.equal(state.id,same?'easy':'normal');
+        assert.equal(state.tourMin,same?'easy':path==='final clear'?'normal':null);
+        assert.equal(state.lastClear,same?'easy':path==='final clear'?'normal':null);
+        assert.equal(state.cleared.easy,3,'lifetime easy marks are retained');
+        assert.equal(state.cleared.hard,4,'lifetime hard marks are retained');
+        if(path==='final clear') assert.equal(state.cleared.normal,same?2:3,'current tour clear counts exactly once');
+        if(path==='merge') assert.equal(state.cleared.normal,5);
+        if(relation==='unreadable') assert.equal(d.run('SaveStore.readOnly'),true);
+        if(!same) {
+          assert.equal(local.get(key),JSON.stringify(stored),'cannot mutate another tour or an unidentified cache');
+          const fresh=device({},local);
+          assert.equal(fresh.mode.state.picked,true,'a fresh boot with working storage reads its own mode');
+          assert.equal(fresh.mode.state.lastClear,'easy');
+          assert.equal(fresh.mode.state.cleared.hard,4);
+        }
+      });
+    }
+  }
+}
+
+test('mixed-scope mode ownership: boot before a tour can be pinned', () => {
+  const d=device({},new Map([['globerun_mode_v1','{"id":"hard","picked":true,"lastClear":"hard","tourMin":"hard","cleared":{"hard":2}}']]));
+  d.run(`
+    CloudSave.newGameAt=null;
+    GameMode.state=GameMode._normalized(null);
+    const getTour=localStorage.getItem;
+    localStorage.getItem=function(k) {
+      if(k===SaveStore.TOUR) throw Error('temporary read failure');
+      return getTour.call(this,k);
+    };
+    GameMode.load();
+  `);
+  assert.equal(d.mode.state.id,'normal');
+  assert.equal(d.mode.state.picked,false);
+  assert.equal(d.mode.lastClear,null);
+  assert.equal(d.mode.state.tourMin,null);
+  assert.equal(d.mode.state.cleared.hard,2);
+  assert.equal(d.run('SaveStore.readOnly'),true);
+});

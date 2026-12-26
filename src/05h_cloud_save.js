@@ -544,7 +544,11 @@
       // current-tour value. Non-union owners may retain current in-memory state.
       local(key) {
         const d = this.SCHEMA[key];
-        if (d && d.scope === 'tour' && !this._onTour()) return undefined;
+        if (d && d.scope === 'tour' && !this._onTour()) {
+          // Mixed-scope records may retain only their declared lifetime
+          // fields, even when the local tour ID cannot be established.
+          return d.carry ? this.acrossTours(key, this.peek(key)) : undefined;
+        }
         return this.peek(key);
       },
       // Join the stored value with the given sources: the owner's state, a cloud copy.
