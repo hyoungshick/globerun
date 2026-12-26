@@ -1056,3 +1056,5 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 - **Motion**: it climbs, banks, descends into the city, and circles over it while the map is still loading. Two contrails replace the dashed line;
   the path is appended to one buffer of `TRAIL_MAX` rows and the shader ages it. Clouds and the jet's shadow are made per flight, dropped in `_end`.
 - On a phone held sideways the card is one low strip.
+- **START and DRIVE on the globe fly too** (owner, 2026-12-27): `flyIntoCity` sends the jet from the city last visited (`StageTransit.comesFrom`), with
+  a card that only names the city. The first dive of a new tour, a retry and the training ground go straight in through `launchDiveIntoCity`.

@@ -2031,12 +2031,15 @@
   <!-- ===================================================================== -->
   <!-- Stage transit card (shown over the globe during the plane flight) -->
   <style>
+    /* A city picked on the globe: only where the jet is going. */
+    #transitCard.tc-picked > :nth-child(-n+3), #transitCard.tc-picked #transitRetryBtn { display: none; }
     /* On a phone held sideways the card is one low strip, so the jet has the picture. */
     @media (orientation: landscape) and (max-height: 520px) {
       #transitCard:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; width: min(94vw, 42rem);
         bottom: max(0.6rem, env(safe-area-inset-bottom)); padding: 0.5rem 1rem; grid-template-areas: "h h b" "t n b" "m p b"; }
       #transitCard > * { margin-top: 0; }
       #transitCard > :nth-child(1) { grid-area: h; } #transitCard > :nth-child(2) { grid-area: t; } #transitCard > :nth-child(3) { grid-area: m; }
+      #transitCard.tc-picked:not(.hidden) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n b" "p b"; width: min(94vw, 28rem); }
       #transitCard > :nth-child(4) { grid-area: n; } #transitCard > :nth-child(5) { grid-area: p; } #transitCard > :nth-child(6) { grid-area: b; }
     }
   </style>
@@ -20333,19 +20336,30 @@
       _pins(k) { if (typeof pinMeshes !== 'undefined') pinMeshes.forEach((p) => { p.scale.setScalar(k); }); },
       raiseLevers(k) { if (this.low) this._pins(this.LOW + (1 - this.LOW) * k); },
 
-      begin(fromCity, toCity) {
+      // Where the jet comes from when the player picks a city on the globe: the last city visited, or for a first
+      // flight (and a second visit to the same city) the nearest other one.
+      at: null,
+      comesFrom(to) {
+        if (!to || to.isTutorial) return null;
+        if (this.at && this.at.id !== to.id) return this.at;
+        const v = latLonToSphereVec3(to.lat, to.lon, 1);
+        return GLOBE_CITIES.filter((c) => c.id !== to.id).map((c) => ({ c, a: v.angleTo(latLonToSphereVec3(c.lat, c.lon, 1)) })).sort((x, y) => x.a - y.a)[0].c;
+      },
+
+      // picked: chosen on the globe, not flown to after a run; there is no result to show, and nothing to retry.
+      begin(fromCity, toCity, picked) {
         if (staleRun()) { abandonStaleRun(); return; }
         if (!refreshStoredTourProgress() || !Parts.refreshLocal()) return;
         TourScope.newRun();   // the result screen's run is over: its pending lines must not play over the flight
         const d = I18N[app.lang] || I18N.ko;
-        this.from = fromCity; this.to = toCity;
+        this.from = fromCity; this.to = toCity; this.picked = !!picked;
         this.active = true;
         const storyLine = TourStory.onFlight();   // Echo or the Titan over the flight, when a line is waiting
-        if (!storyLine) TourScope.later(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600, 'run');
+        if (!storyLine && !picked) TourScope.later(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600, 'run');
         this.t = 0; this.built = false; this.loadFailed = false; this.abortTo = null;
         const a = latLonToSphereVec3(fromCity.lat, fromCity.lon, 1), b = latLonToSphereVec3(toCity.lat, toCity.lon, 1);
         const ang = a.angleTo(b);
-        this.dur = Math.max(storyLine ? 5.2 : 2.8, Math.min(4.6, 2.4 + ang * 1.25));
+        this.dur = Math.max(storyLine ? 5.2 : 2.8, Math.min(picked ? 3.6 : 4.6, 2.4 + ang * 1.25));
         this.va = a; this.vb = b; this.ang = ang;
         if (!this.plane) { this.plane = this._makePlane(); this.trail = this.trail || this._makeTrail(); }
         this.size = 0; this.hold = 0; this.low = true;
@@ -20355,6 +20369,7 @@
         this.trailPts = [];
         // Globe scene back on, city hidden while the next one loads underneath.
         document.getElementById('highlightReplayOverlay').classList.add('hidden');
+        document.getElementById('globeLobbyUI').classList.add('hidden');
         document.getElementById('drivingHud').classList.add('hidden');
         document.getElementById('stageFinishModal').classList.add('hidden');
         const mc = document.getElementById('missionCompleteEmblemWrap');
@@ -20406,19 +20421,21 @@
         if (!el) return;
         el.classList.toggle('hidden', !show);
         if (!show) return;
+        el.classList.toggle('tc-picked', this.picked);
         const p = app.pendingWinPoster || {};
         const d = I18N[app.lang] || I18N.ko;
         el.querySelector('[data-tc-stars]').textContent = '⭐'.repeat(p.stars ?? 1) + '☆'.repeat(3 - (p.stars ?? 1));
         el.querySelector('[data-tc-title]').textContent = p.title || '';
         el.querySelector('[data-tc-time]').textContent = p.curVal || '';
         el.querySelector('[data-tc-delta]').textContent = p.deltaMsg || d.clearTag;
-        el.querySelector('[data-tc-next]').textContent = `✈️ ${app.lang === 'en' ? 'Next' : '다음 도시'}: ${this.to.flag} ${getCityDisplayName(this.to)}`;
+        el.querySelector('[data-tc-next]').textContent = `✈️ ${this.picked ? '' : app.lang === 'en' ? 'Next: ' : '다음 도시: '}${this.to.flag} ${getCityDisplayName(this.to)}`;
         el.querySelector('[data-tc-stage]').textContent = `STAGE ${(countClearedWorldRegions() || 0) + 1}`;
       },
 
       async requestAbort(target) {
         if (!this.active || this.abortTo) return;
         this.abortTo = target;
+        app.cityDriveNext = null;
         SoundStudio.playUiTick();
         // End the outgoing run now. Its scoped city-load waiters settle even if
         // the underlying network request never replies. The next scene starts
@@ -20555,6 +20572,7 @@
         if (u >= 1 && this.built && !this.abortTo) {
           if (staleRun()) { this.requestAbort('globe'); return; }
           this._end();
+          this.at = this.to;
           TourScope.runEffect('cityLevers', () => { this.low = false; this._pins(1); }, 2500);   // GlobeDive raises them
           FeelFX.resetForStage();
           document.getElementById('globeLobbyUI').classList.add('hidden');
@@ -21886,11 +21904,11 @@
         app.cityDriveNext = null;
         // The Titan escape blocks the tour (and the final) until it is cleared.
         const must = SpecialStages.mandatory();
-        if (must) { app.activeCity = must; await launchDiveIntoCity(); return; }
+        if (must) { app.activeCity = must; await flyIntoCity(); return; }
         // With every city conquered the final is what START launches, unless the player picked a
         // conquered city to replay first.
         if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten && !(app.activeCity && GLOBE_CITIES.indexOf(app.activeCity) >= 0 && app._replayPick === app.activeCity.id)) {
-          app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
+          app.activeCity = FINAL_CITY; await flyIntoCity(); return;
         }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
@@ -21898,9 +21916,9 @@
         if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
         // A brand-new player's first tour is guided while playing (FirstGuide).
         if (typeof FirstGuide !== 'undefined' && FirstGuide.due()) FirstGuide.begin();
-        // the opening story, then the world freezes over on the globe, then the first dive
+        // the opening story, then the world freezes over on the globe, then the first dive (no flight: the scene is long enough)
         if (!Story.seen('opening')) { Story.playOnce('opening', () => FreezeCine.play(() => launchDiveIntoCity())); return; }
-        await launchDiveIntoCity();
+        await flyIntoCity();
       },
 
       async start() {
@@ -36947,7 +36965,18 @@
     function startCityDrive() {
       if (app.cityLoading || !refreshStoredTourProgress() || !canCityDrive(app.activeCity)) return;
       app.cityDriveNext = app.activeCity.id;
-      return launchDiveIntoCity();
+      return flyIntoCity();
+    }
+
+    // START and DRIVE on the globe: the jet flies to the city picked while it loads (StageTransit), as after a win.
+    function flyIntoCity() {
+      const from = StageTransit.comesFrom(app.activeCity);
+      if (!from || cityLoadRun || StageTransit.active || app.mode !== 'globe') return launchDiveIntoCity();
+      if (!refreshStoredTourProgress() || !Parts.refreshLocal()) return;
+      const drive = app.cityDriveNext;
+      prepareCityRun();
+      app.cityDriveNext = drive;
+      StageTransit.begin(from, app.activeCity, true);
     }
 
     function launchDiveIntoCity() {
@@ -36979,7 +37008,8 @@
       CloudSave._toast(app.lang === 'en' ? 'Could not load the city. Please try again.' : '도시를 불러오지 못했어요. 다시 시도해 주세요.');
     }
 
-    async function loadAndDiveIntoCity() {
+    // Everything of the last run ends and the next one starts clean, before its city loads.
+    function prepareCityRun() {
       TourScope.newRun();
       Journey.flushPending();
       app.runTour = currentTourId();   // the tour this run belongs to (BUG-20)
@@ -36994,7 +37024,12 @@
       app.paused = false;
       document.getElementById('optionsModal').classList.add('hidden');
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
+    }
+
+    async function loadAndDiveIntoCity() {
+      prepareCityRun();
       SoundStudio.playUiConfirmSweep();
+      if (app.activeCity && !app.activeCity.isTutorial) StageTransit.at = app.activeCity;
       // The dive goes on only while this run is current (not left, not replaced by a newer tour).
       const task = TourScope.task('run', () => !staleRun());
       try { await task.until(buildCityOpenWorld(app.activeCity, task.valid)); }

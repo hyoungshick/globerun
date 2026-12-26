@@ -579,19 +579,30 @@
       _pins(k) { if (typeof pinMeshes !== 'undefined') pinMeshes.forEach((p) => { p.scale.setScalar(k); }); },
       raiseLevers(k) { if (this.low) this._pins(this.LOW + (1 - this.LOW) * k); },
 
-      begin(fromCity, toCity) {
+      // Where the jet comes from when the player picks a city on the globe: the last city visited, or for a first
+      // flight (and a second visit to the same city) the nearest other one.
+      at: null,
+      comesFrom(to) {
+        if (!to || to.isTutorial) return null;
+        if (this.at && this.at.id !== to.id) return this.at;
+        const v = latLonToSphereVec3(to.lat, to.lon, 1);
+        return GLOBE_CITIES.filter((c) => c.id !== to.id).map((c) => ({ c, a: v.angleTo(latLonToSphereVec3(c.lat, c.lon, 1)) })).sort((x, y) => x.a - y.a)[0].c;
+      },
+
+      // picked: chosen on the globe, not flown to after a run; there is no result to show, and nothing to retry.
+      begin(fromCity, toCity, picked) {
         if (staleRun()) { abandonStaleRun(); return; }
         if (!refreshStoredTourProgress() || !Parts.refreshLocal()) return;
         TourScope.newRun();   // the result screen's run is over: its pending lines must not play over the flight
         const d = I18N[app.lang] || I18N.ko;
-        this.from = fromCity; this.to = toCity;
+        this.from = fromCity; this.to = toCity; this.picked = !!picked;
         this.active = true;
         const storyLine = TourStory.onFlight();   // Echo or the Titan over the flight, when a line is waiting
-        if (!storyLine) TourScope.later(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600, 'run');
+        if (!storyLine && !picked) TourScope.later(() => HQVoice.say('flight', { prio: 1, cd: 0, maxDelay: 2000 }), 600, 'run');
         this.t = 0; this.built = false; this.loadFailed = false; this.abortTo = null;
         const a = latLonToSphereVec3(fromCity.lat, fromCity.lon, 1), b = latLonToSphereVec3(toCity.lat, toCity.lon, 1);
         const ang = a.angleTo(b);
-        this.dur = Math.max(storyLine ? 5.2 : 2.8, Math.min(4.6, 2.4 + ang * 1.25));
+        this.dur = Math.max(storyLine ? 5.2 : 2.8, Math.min(picked ? 3.6 : 4.6, 2.4 + ang * 1.25));
         this.va = a; this.vb = b; this.ang = ang;
         if (!this.plane) { this.plane = this._makePlane(); this.trail = this.trail || this._makeTrail(); }
         this.size = 0; this.hold = 0; this.low = true;
@@ -601,6 +612,7 @@
         this.trailPts = [];
         // Globe scene back on, city hidden while the next one loads underneath.
         document.getElementById('highlightReplayOverlay').classList.add('hidden');
+        document.getElementById('globeLobbyUI').classList.add('hidden');
         document.getElementById('drivingHud').classList.add('hidden');
         document.getElementById('stageFinishModal').classList.add('hidden');
         const mc = document.getElementById('missionCompleteEmblemWrap');
@@ -652,19 +664,21 @@
         if (!el) return;
         el.classList.toggle('hidden', !show);
         if (!show) return;
+        el.classList.toggle('tc-picked', this.picked);
         const p = app.pendingWinPoster || {};
         const d = I18N[app.lang] || I18N.ko;
         el.querySelector('[data-tc-stars]').textContent = '⭐'.repeat(p.stars ?? 1) + '☆'.repeat(3 - (p.stars ?? 1));
         el.querySelector('[data-tc-title]').textContent = p.title || '';
         el.querySelector('[data-tc-time]').textContent = p.curVal || '';
         el.querySelector('[data-tc-delta]').textContent = p.deltaMsg || d.clearTag;
-        el.querySelector('[data-tc-next]').textContent = `✈️ ${app.lang === 'en' ? 'Next' : '다음 도시'}: ${this.to.flag} ${getCityDisplayName(this.to)}`;
+        el.querySelector('[data-tc-next]').textContent = `✈️ ${this.picked ? '' : app.lang === 'en' ? 'Next: ' : '다음 도시: '}${this.to.flag} ${getCityDisplayName(this.to)}`;
         el.querySelector('[data-tc-stage]').textContent = `STAGE ${(countClearedWorldRegions() || 0) + 1}`;
       },
 
       async requestAbort(target) {
         if (!this.active || this.abortTo) return;
         this.abortTo = target;
+        app.cityDriveNext = null;
         SoundStudio.playUiTick();
         // End the outgoing run now. Its scoped city-load waiters settle even if
         // the underlying network request never replies. The next scene starts
@@ -801,6 +815,7 @@
         if (u >= 1 && this.built && !this.abortTo) {
           if (staleRun()) { this.requestAbort('globe'); return; }
           this._end();
+          this.at = this.to;
           TourScope.runEffect('cityLevers', () => { this.low = false; this._pins(1); }, 2500);   // GlobeDive raises them
           FeelFX.resetForStage();
           document.getElementById('globeLobbyUI').classList.add('hidden');

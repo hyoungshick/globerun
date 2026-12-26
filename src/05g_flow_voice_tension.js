@@ -1321,11 +1321,11 @@
         app.cityDriveNext = null;
         // The Titan escape blocks the tour (and the final) until it is cleared.
         const must = SpecialStages.mandatory();
-        if (must) { app.activeCity = must; await launchDiveIntoCity(); return; }
+        if (must) { app.activeCity = must; await flyIntoCity(); return; }
         // With every city conquered the final is what START launches, unless the player picked a
         // conquered city to replay first.
         if (countClearedWorldRegions() >= GLOBE_CITIES.length && !SpecialStages.state.finalBeaten && !(app.activeCity && GLOBE_CITIES.indexOf(app.activeCity) >= 0 && app._replayPick === app.activeCity.id)) {
-          app.activeCity = FINAL_CITY; await launchDiveIntoCity(); return;
+          app.activeCity = FINAL_CITY; await flyIntoCity(); return;
         }
         // First run: the opening story, then straight into the city. Controls are taught in context
         // (FirstRun hints); the training ground is optional practice from the lobby.
@@ -1333,9 +1333,9 @@
         if (!GameMode.state.picked && !window.__qaSkipFlow) { GameMode.ask(() => this.launchFromLobby()); return; }
         // A brand-new player's first tour is guided while playing (FirstGuide).
         if (typeof FirstGuide !== 'undefined' && FirstGuide.due()) FirstGuide.begin();
-        // the opening story, then the world freezes over on the globe, then the first dive
+        // the opening story, then the world freezes over on the globe, then the first dive (no flight: the scene is long enough)
         if (!Story.seen('opening')) { Story.playOnce('opening', () => FreezeCine.play(() => launchDiveIntoCity())); return; }
-        await launchDiveIntoCity();
+        await flyIntoCity();
       },
 
       async start() {

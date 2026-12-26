@@ -142,6 +142,9 @@ function transitionDevice(local) {
     ${section(boot, 'let cityLoadRun = null;', 'function enterBossIntroCutscene')}
     ${transit.slice(transit.indexOf('const StageTransit ='))}
     StageTransit.plane = {}; StageTransit._card = noop;
+    // These devices check which city START loads and how the load ends: it dives straight in. START with the jet is
+    // checked in lifecycle.devices.cjs, which puts comesFrom back.
+    StageTransit.realComesFrom = StageTransit.comesFrom; StageTransit.comesFrom = () => null;
     function fly() { StageTransit.begin(GLOBE_CITIES[0], GLOBE_CITIES[1]); }
   `);
   return d;

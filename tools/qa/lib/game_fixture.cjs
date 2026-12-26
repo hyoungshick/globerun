@@ -275,7 +275,7 @@ function openingLobby() {
     app.mode = 'globe';
     app.activeCity = GLOBE_CITIES[0];
     app.starts = 0;
-    launchDiveIntoCity = () => { app.starts++; };
+    launchDiveIntoCity = flyIntoCity = () => { app.starts++; };
     Chapter._build = FreezeCine._flakes = FreezeCine._sound = silent;
     Chapter.shell = {}; Chapter.cover = 0;
     Story.playOnce = (scene, next) => { Story._mark(scene); next(); };
