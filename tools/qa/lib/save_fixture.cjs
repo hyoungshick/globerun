@@ -435,7 +435,7 @@ function duelMoves() {
   };
   const followK = src('02_wasm_and_audio').match(/function followK\([\s\S]*?\n    \}/)[0];
   const travel = section(src('04_physics_and_fx'), '      travelSign() {', '      grounded:');
-  const FD = vm.runInNewContext(followK + '\n' + retireCode + '\nObject.assign(PhysicsArena, {\n' + travel + '\n});\n' + src('05q_final_duel') + '\nFinalDuel;', ctx);
+  const FD = vm.runInNewContext(followK + '\n' + retireCode + '\nObject.assign(PhysicsArena, {\n' + travel + '\n});\n' + src('05p_monster_kit').slice(src('05p_monster_kit').indexOf('const TitanRig = {')) + '\n' + src('05q_final_duel') + '\nFinalDuel;', ctx);
   FD.cx = 0; FD.cz = 0; FD.R = 200; FD.form = 1; FD.car = null; FD.state = 'stalk';
   FD._tip = () => {}; FD._shardBurst = () => {}; FD._shard = () => {}; FD._atmosphere = () => {}; FD._scarAt = (x, z, r) => { FD.scars = (FD.scars || []).concat({ x, z, r }); };
   FD._hurt = (h, x, z, cause) => { hurts.push(cause); return true; };

@@ -466,3 +466,142 @@
         }
       }
     };
+
+    // ------------------------------------------------------------------------
+    // The Titan's joints, for every stage it is in (the escape and the final duel).
+    const TitanRig = {
+      // The Titan is one sculpted mesh with no rig. Its legs are bent in the vertex shader: every
+      // vertex below the hip turns round the hip, and below the knee round the knee. A negative hip angle swings the foot
+      // forward (+Z); a positive knee angle folds the shin back.
+      of(b) {
+        if (b._legRig !== undefined) return b._legRig;
+        b.mesh.rotation.order = 'YXZ';   // it pitches over its own feet, whichever way it faces
+        let best = null;
+        b.mesh.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes.position && (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count)) best = o; });
+        if (!best || best.geometry.attributes.position.count < 3000) return (b._legRig = null);
+        best.geometry.computeBoundingBox();
+        const bb = best.geometry.boundingBox, H = bb.max.y - bb.min.y;
+        const U = {
+          uLeg: { value: new THREE.Vector4() },
+          uLegP: { value: new THREE.Vector4(bb.min.y + H * 0.29, bb.min.y + H * 0.15, (bb.min.z + bb.max.z) / 2, H) },
+          uLegX: { value: (bb.min.x + bb.max.x) / 2 },
+          uBody: { value: new THREE.Vector3() }   // x: the trunk curls forward, y: the arms swing (minus is forward and up), z: one arm forward, the other back
+        };
+        const head = `uniform vec4 uLeg; uniform vec4 uLegP; uniform float uLegX; uniform vec3 uBody;
+          vec2 legRot(vec2 p, vec2 c, float a) { p -= c; float cs = cos(a), sn = sin(a); return vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) + c; }
+          vec2 legAng(vec3 p) {
+            float side = smoothstep(uLegX - 0.03 * uLegP.w, uLegX + 0.03 * uLegP.w, p.x);
+            float hipW = smoothstep(uLegP.x + 0.05 * uLegP.w, uLegP.x - 0.04 * uLegP.w, p.y);
+            float kneeW = smoothstep(uLegP.y + 0.03 * uLegP.w, uLegP.y - 0.03 * uLegP.w, p.y);
+            return vec2(mix(uLeg.x, uLeg.y, side) * hipW, mix(uLeg.z, uLeg.w, side) * kneeW);
+          }
+          // The trunk bends more the higher up; the arms (outside the trunk, hand to shoulder) turn round the shoulder.
+          vec2 bodyAng(vec3 p) {
+            float h = (p.y - uLegP.x) / uLegP.w + 0.29;
+            float gap = 0.186 - 0.066 * clamp((h - 0.5) / 0.12, 0.0, 1.0);   // the open air between arm and trunk in the sculpt
+            float arm = smoothstep(gap - 0.008, gap + 0.008, abs(p.x - uLegX) / uLegP.w) * smoothstep(0.295, 0.315, h) * (1.0 - smoothstep(0.62, 0.78, h));
+            return vec2(uBody.x * smoothstep(0.27, 0.62, h), (uBody.y + uBody.z * sign(p.x - uLegX)) * arm);
+          }
+`;
+        const patch = (sh) => {
+          Object.assign(sh.uniforms, U);
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + head);
+          if (sh.vertexShader.indexOf('#include <beginnormal_vertex>') >= 0) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ vec2 la = legAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), la.x + la.y); vec2 ba = bodyAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), ba.x + ba.y); }');
+          sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec2 la = legAng(position); transformed.yz = legRot(transformed.yz, uLegP.yz, la.y); transformed.yz = legRot(transformed.yz, uLegP.xz, la.x); vec2 ba = bodyAng(position); transformed.yz = legRot(transformed.yz, vec2(uLegP.x + 0.41 * uLegP.w, uLegP.z), ba.y); transformed.yz = legRot(transformed.yz, uLegP.xz, ba.x); }');
+        };
+        const m = best.material;
+        m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'titanLegs'; m.needsUpdate = true;
+        const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        dm.onBeforeCompile = patch; dm.customProgramCacheKey = () => 'titanLegsDepth';
+        best.customDepthMaterial = dm;
+        return (b._legRig = { mesh: best, U, ph: 0, amp: 0, cyc: 0, go: 0, sway: 0, pose: { curl: 0, arm: 0, pitch: 0 }, lift: H * 0.29, lastS: 0 });
+      },
+
+      // Thigh and shin, as shares of the leg.
+      THIGH: 14 / 29, SHIN: 15 / 29,
+      reach(hip, knee) { return this.THIGH * Math.cos(hip) + this.SHIN * Math.cos(hip + knee); },
+      _scale(R) { return new THREE.Vector3().setFromMatrixScale(R.mesh.matrixWorld).y; },
+
+      // One leg at phase u of its cycle (0: the foot comes down). While it stands (u < duty) the foot goes back under the
+      // body; then the shin folds up, the knee drives forward and high, and the leg reaches out for the next step.
+      SWING: { hip: [[0, 0.55], [0.18, 0.68], [0.66, -1.12], [1, -0.55]], knee: [[0, 0.04], [0.34, 1.75], [0.66, 1.35], [1, 0.1]] },
+      _key(keys, k) {
+        for (let i = 1; i < keys.length; i++) if (k <= keys[i][0]) {
+          const [x0, y0] = keys[i - 1], [x1, y1] = keys[i], q = (k - x0) / (x1 - x0);
+          return y0 + (y1 - y0) * q * q * (3 - 2 * q);
+        }
+        return keys[keys.length - 1][1];
+      },
+      legAt(u, duty) {
+        if (u < duty) { const k = u / duty; return [-0.55 + 1.1 * k, 0.1 - 0.06 * k + 0.32 * Math.sin(k * Math.PI)]; }
+        const k = (u - duty) / (1 - duty);
+        return [this._key(this.SWING.hip, k), this._key(this.SWING.knee, k)];
+      },
+
+      // Running: left, right, left, both feet off the ground between two steps. The foot stands only as long as the body
+      // takes to pass over it at this speed, so it does not slide; the rest of the step is spent in the air. Sets the
+      // legs, the arms (against the legs) and the body's height; `hold` rolls and twists it over the foot that carries it, so
+      // the strides read from high behind too, where the chase camera is; returns 1 or -1 when that foot comes down.
+      RUN: { steps: [1.5, 3.3], at: 60, hop: 0.6, arms: 1.15, roll: 0.12, twist: 0.16 },
+      run(b, dt, spd, on) {
+        const R = this.of(b), P = this.RUN;
+        if (!R) return 0;
+        const ws = this._scale(R), leg = R.lift * ws, fast = Math.min(1, spd / P.at);
+        R.go += ((on && spd > 1 ? 1 : 0) - R.go) * followK(on ? 9 : 16, dt);
+        const steps = P.steps[0] + (P.steps[1] - P.steps[0]) * fast;
+        const duty = Math.max(0.17, Math.min(0.6, leg * 1.05 * steps / (2 * Math.max(1, spd))));
+        const was = Math.floor(R.cyc * 2);
+        if (spd > 1) R.cyc += dt * steps / 2;
+        const a = R.go * (0.5 + 0.5 * Math.min(1, spd / 14)), c0 = R.cyc % 1, c1 = (R.cyc + 0.5) % 1;
+        const A = this.legAt(c0, duty), B = this.legAt(c1, duty);
+        R.U.uLeg.value.set(A[0] * a, B[0] * a, A[1] * a, B[1] * a);
+        // The standing leg carries the body; between two steps it flies.
+        const v = (R.cyc * 2) % 1, stand = Math.min(1, duty * 2);
+        const legLow = (L) => 1 - this.reach(L[0] * a, L[1] * a);
+        let low, up = 0;
+        if (v < stand) low = Math.min(c0 < duty ? legLow(A) : 9, c1 < duty ? legLow(B) : 9);
+        else {
+          const k = (v - stand) / (1 - stand), off = 1 - this.reach(0.55 * a, 0.04 * a), on2 = 1 - this.reach(-0.55 * a, 0.1 * a);
+          low = off + (on2 - off) * k; up = 4 * k * (1 - k) * P.hop * (1 - stand) * a;
+        }
+        b.mesh.position.y += leg * (up - low);
+        const beat = Math.sin(R.cyc * Math.PI * 2);
+        R.sway = beat * a;
+        R.U.uBody.value.z = beat * P.arms * a;
+        return R.go > 0.4 && Math.floor(R.cyc * 2) !== was ? (Math.floor(R.cyc * 2) % 2 ? 1 : -1) : 0;
+      },
+
+      // Knees on top of the run: c, how deep it squats on both legs (0..1); tuck, the legs drawn up in the air (0..1).
+      // A squat lowers the body by what the bent legs no longer reach.
+      SQUAT: { hip: -0.85, knee: 1.75, drop: 0.36, tuckHip: -1.15, tuckKnee: 2.0 },
+      squat(b, c, tuck) {
+        const R = this.of(b), C = this.SQUAT;
+        if (!R || (!c && !tuck)) return;
+        const u = R.U.uLeg.value, hip = C.hip * c + C.tuckHip * tuck, knee = C.knee * c + C.tuckKnee * tuck;
+        u.set(u.x * (1 - c) + hip, u.y * (1 - c) + hip, u.z * (1 - c) + knee, u.w * (1 - c) + knee);
+        b.mesh.position.y -= R.lift * C.drop * c * this._scale(R);
+      },
+
+      // A jump at k of its flight (0 to 1), height and way along the ground: it bursts up, slower and slower, just about
+      // hangs at the top, then dives faster and faster from `dive` on.
+      pounceAt(k, dive) {
+        const up = Math.min(1, k / dive), down = Math.max(0, (k - dive) / (1 - dive));
+        return { y: (1 - Math.pow(1 - up, 4)) * (1 - down * down * down), way: k < dive ? 0.6 * Math.sin(k / dive * Math.PI / 2) : 0.6 + 0.4 * down * down };
+      },
+
+      // Eases the trunk and arms to a pose (POSE) and leans the whole body.
+      hold(b, name, rate, dt) {
+        const R = this.of(b), t = this.POSE[name], k = followK(rate, dt);
+        if (!R) return;
+        const p = R.pose;
+        p.curl += (t[0] - p.curl) * k; p.arm += (t[1] - p.arm) * k; p.pitch += (t[2] - p.pitch) * k;
+        R.U.uBody.value.x = p.curl; R.U.uBody.value.y = p.arm;
+        b.mesh.rotation.x = p.pitch; b.mesh.rotation.z = -R.sway * this.RUN.roll; b.mesh.rotation.y += R.sway * this.RUN.twist;
+      },
+
+      // What the whole body does: trunk curl, arm swing, and the pitch of the body in the air.
+      POSE: {
+        coil: [0.95, 1.0, 0], launch: [-0.25, -2.2, -0.22], hang: [0.1, -2.4, 0.1], dive: [0.5, -1.5, 0.5], land: [0.8, -0.9, 0],
+        aim: [0.7, 0.9, 0], run: [0.34, 0.1, 0.12], windup: [0.62, 0.7, 0.05], rush: [0.6, -1.1, 0.12], lunge: [0.55, -1.4, 0.12], beam: [-0.15, 0.7, 0], hop: [0.25, -0.8, 0], rest: [0, 0, 0]
+      },
+    };
