@@ -18,7 +18,7 @@ function device() {
     const cache = {
       keys: async () => [...m.keys()].map((u) => ({ url: u })),
       match: async (r, o) => { const u = url(r), k = o?.ignoreSearch ? [...m.keys()].find((x) => strip(x) === strip(u)) : u; return m.get(k)?.clone(); },
-      put: async (r, res) => { m.set(url(r), res); }, delete: async (r) => m.delete(url(r)),
+      put: async (r, res) => { m.set(url(r), res); d.onPut?.(m); }, delete: async (r) => m.delete(url(r)),
       add: async (r) => { const res = await d.fetch(r); if (!res.ok) throw new TypeError('add'); m.set(url(r), res); }
     };
     return cache;
@@ -70,10 +70,17 @@ test('an update that is cut off goes on where it stopped', async () => {
   const d = device();
   d.deploy(Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['assets/f' + i, 'v' + i])));
   const all = d.net; d.net = { ...all }; delete d.net['assets/f15'];
+  // Promise.all rejects on the first failed worker. Its siblings may still
+  // be hashing assets. Observe actual cache commits, regardless of CPU load.
+  const drained = new Promise(resolve => {
+    d.onPut = cache => { if (cache.size === 19) resolve(); };
+  });
   await assert.rejects(d.install());
-  await new Promise((r) => setTimeout(r, 5));
+  await drained;
+  delete d.onPut;
   d.net = all; d.asked = [];
   await d.install();
+  assert.deepEqual(d.asked.filter(p => p.startsWith('assets/')), ['assets/f15']);
   assert.ok(d.asked.includes('assets/f15') && d.asked.length < 12, 'asked again for ' + d.asked.length);
 });
 

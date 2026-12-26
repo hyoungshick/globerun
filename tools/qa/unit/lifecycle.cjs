@@ -324,3 +324,94 @@ for(const attack of ['barrage','throw','tailwall'])for(const lethal of [true,fal
     assert.equal(d.run('bubble.life===bubbleBefore'),lethal,'normal special cannot advance after signature KO');
   });
 }
+
+for (const scope of ['run','tour','page']) {
+  test(scope+' callbacks reject queued delivery after cancellation or completion',()=>{
+    const d=setup(); runClock(d);
+    d.run(`
+      let calls=0;
+      const id=TourScope.later(()=>calls++,1,'${scope}');
+      const queued=timers.get(id).fn;
+      TourScope.cancel(id); queued();
+      const next=TourScope.later(()=>calls++,1,'${scope}');
+      const once=timers.get(next).fn;
+      advanceResourceClock(1); once();
+    `);
+    assert.equal(d.run('calls'),1);
+  });
+  for(const boundary of ['newRun','newTour']) test(scope+' interval crossing '+boundary+' inside its own tick',()=>{
+    const d=setup(); runClock(d);
+    d.run(`let calls=0; const handle=TourScope.every(()=>{if(++calls===1) TourScope.${boundary}()},10,'${scope}');
+           advanceResourceClock(10)`);
+    const alive=scope==='page'||(scope==='tour'&&boundary==='newRun');
+    assert.equal(d.run('TourScope._timers.has(handle)'),alive);
+    assert.equal(d.run('timers.has(handle.id)'),alive);
+    d.run('advanceResourceClock(10);TourScope.cancel(handle)');
+    assert.equal(d.run('calls'),alive?2:1);
+  });
+}
+
+test('boundary cleanup cannot cancel a replacement task and effect in the next run',async()=>{
+  const d=setup(); runClock(d);
+  d.run(`
+    let finishNext, nextResult, releases=0;
+    const never=new Promise(()=>{});
+    const old=TourScope.task().until(never,()=>{
+      nextResult=TourScope.task().until(new Promise(r=>finishNext=r)).catch(()=>-1);
+    }).catch(e=>TourScope.ended(e));
+    TourScope.runEffect('hud',()=>TourScope.runEffect('hud',()=>releases++));
+    TourScope.newRun(); finishNext(42);
+  `);
+  assert.equal(await d.run('old'),true);
+  assert.equal(await d.run('nextResult'),42);
+  assert.equal(d.run('releases'),0);
+  assert.equal(d.run('TourScope.newRun(); releases'),1);
+});
+
+test('cleanup failure cannot strand the rest of the reset',async()=>{
+  const d=setup();runClock(d);
+  d.run(`
+    let resets=0;
+    TourScope.onRunReset(()=>resets++);
+    const pending=new Promise(()=>{});
+    const broken=TourScope.task().until(pending,()=>{throw Error('cleanup')}).catch(e=>TourScope.ended(e));
+    const other=TourScope.task().until(pending).catch(e=>TourScope.ended(e));
+    TourScope.newRun();
+  `);
+  assert.equal(await d.run('broken'),true);
+  assert.equal(await d.run('other'),true);
+  assert.equal(d.run('resets'),1);
+  assert.equal(d.run('TourScope._awaits.size'),0);
+});
+
+test('every delayed entry rejects unknown lifetimes',()=>{
+  const d=setup();
+  for(const expr of ["ticket('runs')","bind(()=>{},'runs')","later(()=>{},1,'runs')","every(()=>{},1,'runs')","task('runs')"])
+    assert.throws(()=>d.run('TourScope.'+expr),/scope/);
+});
+
+test('repeated retries drain all run resources while longer lifetimes survive',async()=>{
+  const d=setup(); runClock(d);
+  const result=await d.run(`(async()=>{
+    const ended=[], releases=[], fired=[];
+    const never=new Promise(()=>{});
+    TourScope.later(()=>fired.push('page'),1000,'page');
+    for(let tour=0;tour<10;tour++){
+      TourScope.later(()=>fired.push('tour'),1000,'tour');
+      for(let race=0;race<10;race++){
+        const id=tour*10+race;
+        TourScope.later(()=>fired.push(id),100,'run');
+        TourScope.every(()=>fired.push(id),100,'run');
+        TourScope.runEffect('card',()=>releases.push(id),500);
+        ended.push(TourScope.task().until(never,()=>{},{ms:400}).catch(e=>TourScope.ended(e)));
+        TourScope.newRun();
+        if(timers.size!==2 || TourScope._timers.size!==2 || TourScope._awaits.size ||
+           TourScope._runEffects.size) throw Error('resource leak at '+id);
+      }
+      TourScope.newTour();
+    }
+    advanceResourceClock(1000);
+    return [fired.join(','),releases.length,new Set(releases).size,(await Promise.all(ended)).every(Boolean),timers.size];
+  })()`);
+  assert.deepEqual(Array.from(result),['page',100,100,true,0]);
+});
