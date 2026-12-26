@@ -223,6 +223,7 @@
       tour: 0, run: 0, _timers: new Map(), _awaits: new Map(), _resets: [], _runResets: [], _runEffects: new Map(),
       _tourId() { return typeof currentTourId === 'function' ? currentTourId() : 0; },
       ticket(scope = 'tour') {
+        this._scope(scope);
         if (scope === 'page') return { page: true };
         return { tour: this.tour, run: scope === 'run' ? this.run : null, id: this._tourId() };
       },
@@ -237,21 +238,22 @@
         return scope;
       },
       later(fn, ms, scope = 'tour') {
-        const t = this.ticket(this._scope(scope));
-        const h = setTimeout(() => { this._timers.delete(h); if (this.valid(t)) fn(); }, ms);
+        const t = this.ticket(scope);
+        const h = setTimeout(() => { if (this._timers.delete(h) && this.valid(t)) fn(); }, ms);
         this._timers.set(h, scope);
         return h;
       },
       // A repeating timer with a lifetime (in place of setInterval). It stops itself once its
       // scope has ended, or when cancelled, also from inside its own callback.
       every(fn, ms, scope = 'tour') {
-        const t = this.ticket(this._scope(scope));
+        const t = this.ticket(scope);
         const handle = { id: null, dead: false };
         const step = () => {
           this._timers.delete(handle);
           if (handle.dead || !this.valid(t)) return;
           fn();
-          if (handle.dead) return;
+          // The callback itself may advance the run or tour.
+          if (handle.dead || !this.valid(t)) return;
           handle.id = setTimeout(step, ms); this._timers.set(handle, scope);
         };
         handle.id = setTimeout(step, ms); this._timers.set(handle, scope);
@@ -273,7 +275,7 @@
       ENDED: Object.freeze({ ended: true, message: 'TourScope: this flow outlived its scope' }),
       ended(e) { return e === this.ENDED; },
       task(scope = 'run', still = () => true) {
-        const t = this.ticket(this._scope(scope));
+        const t = this.ticket(scope);
         const valid = () => this.valid(t) && !!still();
         // A boundary must settle pending awaits now, even if the old asset
         // request never returns. Settle the waiter rather than abort the underlying I/O:
@@ -287,7 +289,12 @@
             settled = true;
             this._awaits.delete(end);
             if (timer != null) clearTimeout(timer);
-            release();
+            try { release(); }
+            catch (e) {
+              // Preserve the original rejection and let the other owners drain.
+              if (ok) { reject(e); return; }
+              console.warn('[TourScope] cleanup failed', e);
+            }
             if (ok) resolve(value); else reject(value);
           };
           const end = () => finish(false, this.ENDED);
@@ -335,22 +342,24 @@
       // Resources that cannot be cancelled by clearing a timeout (playing
       // audio, pending decodes, etc.) are released with the same run boundary.
       onRunReset(fn) { this._runResets.push(fn); },
-      _releaseRun(all) {
-        for (const key of this._runEffects.keys()) {
-          try { this.releaseRunEffect(key); } catch (e) { console.warn('[TourScope] effect release failed', e); }
+      // Detach the old effects before invoking any user cleanup. A release
+      // may immediately register a new waiter or reuse the very same HUD key.
+      _advance(all) {
+        if (all) this.tour++;
+        this.run++;
+        const ends = scope => scope === 'run' || (all && scope === 'tour');
+        const effects = this._runEffects;
+        this._runEffects = new Map();
+        for (const [h, scope] of this._timers) if (ends(scope)) this.cancel(h);
+        for (const [end, scope] of [...this._awaits]) if (ends(scope)) end();
+        for (const effect of effects.values()) {
+          try { effect.release(); } catch (e) { console.warn('[TourScope] effect release failed', e); }
         }
         this._runResets.forEach(fn => { try { fn(all); } catch (e) { console.warn('[TourScope] run reset failed', e); } });
       },
-      // A run boundary ends 'run' work; a tour boundary ends 'run' and 'tour' work. 'page' work stays.
-      _cancel(all) {
-        for (const [h, scope] of this._timers) if (scope === 'run' || (all && scope === 'tour')) this.cancel(h);
-        for (const [end, scope] of this._awaits) if (scope === 'run' || (all && scope === 'tour')) { this._awaits.delete(end); end(); }
-      },
-      // A run is started or left (dive, retry, flight on, back to the globe).
-      newRun() { this.run++; this._cancel(false); this._releaseRun(false); },
-      // A new tour replaces this one (New Game, the one after the ending, or a newer tour adopted from the cloud).
+      newRun() { this._advance(false); },
       newTour() {
-        this.tour++; this.run++; this._cancel(true); this._releaseRun(true);
+        this._advance(true);
         this._resets.forEach((fn) => { try { fn(); } catch (e) { console.warn('[TourScope] reset failed', e); } });
       }
     };
