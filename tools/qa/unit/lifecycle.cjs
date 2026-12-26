@@ -128,7 +128,7 @@ for (const collects of ['none','some','all']) test('ring rush releases shared an
     RingRush._goldMatcap=function(){return this._mc||(this._mc=new THREE.Texture())};
     RingRush._glintTex=function(){return this._gt||(this._gt=new THREE.Texture())};
     RingRush._chime=RingRush._whoosh=silent; FeelFX.flashColor=new THREE.Color();
-    world.edges=[{len:90,name:'Road',dx:90,dz:0,ax:0,az:0,nx:0,nz:1,halfW:8}];
+    world.edges=[{len:90,name:'Training Loop',dx:90,dz:0,ax:0,az:0,nx:0,nz:1,halfW:8}];
     RingRush.setup();
     watchAttack(RingRush.rings.map(r=>r.mesh),[RingRush._mc,RingRush._gt]);
     var n='${collects}'==='none'?0:'${collects}'==='some'?1:RingRush.rings.length;

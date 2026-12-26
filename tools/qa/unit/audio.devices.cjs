@@ -69,13 +69,14 @@ test('City Drive plays its own travel tune in every city, and the city track com
 
 for (const delta of [-1,0,1]) {
   test('garage schema: malformed cloud levels cannot mix tours (remote delta '+delta+')', async () => {
-    const local = new Map([['globerun_newgame_at','100'],['globerun_parts_v1','{"engine":2,"core":{"car":1}}']]);
-    const store = {data:{newGameAt:100+delta,revision:1,parts:{engine:9,body:1,core:{car:"bad",bike:1}}}};
+    const local = new Map([['globerun_newgame_at','100'],['globerun_parts_v1','{"engine":{"car":2},"core":{"car":1}}']]);
+    const store = {data:{newGameAt:100+delta,revision:1,v:2,parts:{engine:{car:9},body:{car:1},core:{car:"bad",bike:1}}}};
     const d = device(store,local);
     await d.login();
     assert.ok(d.cloud.synced());
-    const expected = delta < 0 ? {engine:2,body:0,ram:0,core:{car:1,bike:0,hippo:0,dino:0}} :
-      {engine:delta===0?2:0,body:1,ram:0,core:{car:delta===0?1:0,bike:1,hippo:0,dino:0}};
+    const car = (n) => ({car:n,bike:0,hippo:0,dino:0});
+    const expected = delta < 0 ? {engine:car(2),body:car(0),ram:car(0),core:car(1)} :
+      {engine:car(delta===0?2:0),body:car(1),ram:car(0),core:{car:delta===0?1:0,bike:1,hippo:0,dino:0}};
     assert.deepEqual(store.data.parts,expected);
     assert.deepEqual(JSON.parse(d.run('JSON.stringify(Parts.state)')),expected);
     const fresh=device(store,local); await fresh.login();

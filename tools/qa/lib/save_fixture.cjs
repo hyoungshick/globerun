@@ -102,7 +102,7 @@ function ringPass(points, dt = 0.05) {
   });
   rush.goal = 30; rush.total = 40;
   rush.rings = [{ x: 0, z: 0, y: 3.25, nx: 0, nz: 1, side: null, spin: 0,
-    mesh: { rotation: {}, position: {}, visible: false } }];
+    mesh: { rotation: {}, position: {}, scale: { setScalar() {} }, visible: false } }];
   rush._pickupFx = () => {};
   for (const [x, z, y = 0] of points) {
     Object.assign(app, {px:x, pz:z, py:y});

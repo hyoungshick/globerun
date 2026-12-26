@@ -344,17 +344,17 @@ for (const boundary of ['same run', 'newRun', 'newTour']) {
       document.querySelector=()=>hudCounter;
       BonusRunner.setHud=silent;
       RingRush.rings=[{got:false,x:0,y:1.2,z:0,nx:1,nz:0,side:-1,prevD2:1,
-        prevX:-1,prevY:0,prevZ:0,spin:0,mesh:{position:{},rotation:{}}}];
+        prevX:-1,prevY:0,prevZ:0,spin:0,mesh:{position:{},rotation:{},scale:{setScalar(){}}}}];
       RingRush.goal=1; RingRush.total=2; RingRush.got=0; RingRush.combo=0; RingRush.comboT=0; RingRush.reached=false;
       RingRush.introSound(); RingRush.update(.05,true);
     `);
     assert.deepEqual([...d.app.notes],[0,0]);
-    assert.equal(d.app.bursts.length,2);
+    assert.equal(d.app.bursts.length,3,'off both sides of the ring and round the car');
     assert.equal(d.run('RingRush.reached'),true);
     if (!stays) d.run('TourScope.'+boundary+'(); app.px=99');
     d.run('advanceResourceClock(500)');
     assert.deepEqual([...d.app.notes],stays?[0,0,5,7,4,9,12,7]:[0,0]);
-    assert.equal(d.app.bursts.length,stays?3:2);
+    assert.equal(d.app.bursts.length,3,'nothing of a pickup is left for later');
     assert.equal(d.run("hudCounter.classList.contains('pop')"),stays);
   });
   test('first conquest overlay and reprise respect '+boundary, () => {
@@ -526,4 +526,62 @@ for(const lethal of [true,false])test('terminal signature damage cannot continue
   `);
   assert.equal(d.run('RunEnd.is("loss")'),lethal);
   assert.equal(d.run('roadReads'),lethal?0:1);
+});
+
+// Owner, 2026-12: hearts count in the free ride before the warning and in every bonus stage.
+test('a crash costs hearts in the free ride and the bonus stages, not where there is nothing to lose', () => {
+  const d = setup();
+  const lost = (phase, before = '') => d.run(`(() => { app.mode = 'driving'; app.paused = false; app.cityDrive = false; CoachTutorial.active = false; RunEnd.begin();
+    app.maxHearts = app.hearts = 4; app.invulnTimer = 0; app.phase = '${phase}'; ${before} PhysicsArena.losePlayerHearts(1, 1, 1, 0); return 4 - app.hearts; })()`);
+  for (const phase of ['cruise', 'warning', 'chase', 'bonus']) assert.ok(lost(phase) > 0, phase);
+  for (const phase of ['training', 'trainchase', 'countdown', 'bonusintro']) assert.equal(lost(phase), 0, phase);
+  assert.equal(lost('cruise', 'app.cityDrive = true;'), 0, 'the city drive has no hearts');
+  assert.equal(lost('cruise', 'CoachTutorial.active = true;'), 0, 'nor the first ride while it teaches');
+});
+
+for (const stage of ['RingRush', 'GrandPrix', 'BonusEscape']) test('out of hearts fails the bonus stage: ' + stage, () => {
+  const d = setup();
+  d.run(`
+    app.mode = 'driving'; app.phase = 'bonus'; app.activeCity = { RingRush: RING_CITY, GrandPrix: GP_CITY, BonusEscape: BONUS_CITY }.${stage};
+    RunEnd.begin(); BonusRunner.active = ${stage}; ${stage}.cleanup = silent; ${stage}.setup = silent;
+    app.posters = []; app.podiums = 0; showResultPoster = (...a) => app.posters.push(a);
+    if (GrandPrix.ceremony) GrandPrix.ceremony = () => { app.podiums++; };
+    GrandPrix._ranking = silent; GrandPrix.finished = true; GrandPrix.place = 1;
+    RingRush.got = 60; RingRush.goal = 50; RingRush.total = 100;
+    TimeUpFX.start = (done, kind) => { app.ko = kind; done(); };
+    SpecialStages.state = SpecialStages._merged();
+    app.hearts = 0; onHeartsZeroFinishRun();
+  `);
+  assert.equal(d.app.ko, 'ko', 'the same slow-motion wreck as in a city');
+  assert.equal(d.app.podiums, 0, 'no podium');
+  assert.equal(d.app.posters.length, 1);
+  assert.equal(d.app.posters[0][0], 0, 'no stars, whatever was collected');
+  assert.equal(d.app.posters[0][5], false, 'the poster offers the retry');
+  assert.equal(d.run('SpecialStages.state.done[app.activeCity.id]'), undefined, 'it is still to be done');
+  assert.equal(d.run('SpecialStages.perks().hearts'), 0, 'no reward');
+});
+
+test('a ring is a kick of speed, never a stop: no freeze, no shake, no brake on a car already faster', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => {
+    SfxBank.play = silent; RingRush._chime = RingRush._whoosh = silent; FXPool.spawnBurst = FXPool.spawnRingPop = silent;
+    let froze = 0; PhysicsArena.freeze = () => { froze++; }; FeelFX.rollTrauma = 0; PhysicsArena.camTrauma = 0;
+    RingRush.rings = []; const ring = { x: 0, y: 3, z: 0, nx: 0, nz: 1 }, top = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 1.08, out = [];
+    [10, top - 0.5, top + 12].forEach((v, i) => { app.speed = v; RingRush.combo = i === 1 ? 10 : 3; RingRush._pickupFx(ring); out.push(app.speed - v); });
+    return JSON.stringify({ froze, shake: FeelFX.rollTrauma + PhysicsArena.camTrauma, out });
+  })()`));
+  assert.equal(r.froze, 0); assert.equal(r.shake, 0);
+  assert.ok(Math.abs(r.out[0] - 1.5) < 1e-9); assert.ok(r.out[1] > 0 && r.out[1] <= 0.5 + 1e-9); assert.equal(r.out[2], 0);
+});
+
+test('a chain of rings draws the car to the middle of the next, and lets go when it steers away', () => {
+  const d = setup();
+  const drift = (axis, comboT, car) => d.run(`(() => { app.heading = 0; app.px = 2.5; app.pz = 0; app.speed = 35; app.steerAxis = ${axis}; RingRush.comboT = ${comboT};
+    RingRush.rings = [{ got: false, x: 0, y: 3.25, z: 14, nx: 0, nz: 1 }]; world.aiCars = ${car ? '[{ mesh: { position: { x: 0, z: 12 } } }]' : '[]'};
+    for (let i = 0; i < 12; i++) RingRush._draw(1 / 60); return 2.5 - app.px; })()`);
+  assert.ok(drift(0, 1) > 0.5, 'toward the ring: ' + drift(0, 1));
+  assert.ok(drift(-1, 1) > 0.5, 'steering its way keeps it');
+  assert.equal(drift(1, 1), 0, 'the other way lets go');
+  assert.equal(drift(0, 0), 0, 'no chain, no pull');
+  assert.equal(drift(0, 1, true), 0, 'never into a car');
 });

@@ -436,7 +436,7 @@ test('saving in an older tab cannot overwrite the new tour city cache', () => {
 
 // Two tabs share localStorage but retain separate in-memory tours.
 for (const [name, save] of [
-  ['Parts', 'Parts.state.engine = 2; Parts.save()'],
+  ['Parts', 'Parts.state.engine.car = 2; Parts.save()'],
   ['GameMode', 'GameMode.state.tourMin = "hard"; GameMode.save()'],
   ['Journey', 'Journey.lost("seoul")'],
   ['SpecialStages', 'SpecialStages.grant("hearts", 1)'],
@@ -596,37 +596,37 @@ test('a failed clear counter write cannot restore old cities during a tour reset
 test('a cloud merge keeps parts bought on two devices and counts another tab’s stars', async () => {
   const local = new Map(), store = {}, remote = device(store);
   remote.win('seoul', 2);
-  remote.run('Parts.state.body = 1; Parts.save()');
+  remote.run('Parts.state.body.car = 1; Parts.save()');
   await remote.login();
   const a = device(store, local), b = device(store, local);
   b.win('seoul', 2);
-  b.run('Parts.state.engine = 1; Parts.save()');
+  b.run('Parts.state.engine.car = 1; Parts.save()');
   a.win('tokyo', 2);
   a.run('savePbRecords()');
   await b.login();
   assert.ok(b.cloud.synced());
   assert.equal(b.run('Parts.earned()'), 4);
   assert.equal(b.run('Parts.spent()'), 4);
-  assert.equal(store.data.parts.body, 1);
-  assert.equal(store.data.parts.engine, 1);
+  assert.equal(store.data.parts.body.car, 1);
+  assert.equal(store.data.parts.engine.car, 1);
 });
 
 test('parts bought twice with the same stars are kept, never refunded', async () => {
   const store = {}, local = new Map(), remote = device(store), a = device(store, local), b = device(store, local);
   remote.win('seoul', 2);
-  remote.run('Parts.state.body = 1; Parts.save()');
+  remote.run('Parts.state.body.car = 1; Parts.save()');
   await remote.login();
   a.win('seoul', 2);
   a.run('savePbRecords()');
   b.win('seoul', 2);
-  b.run('Parts.state.engine = 1; Parts.save()');
+  b.run('Parts.state.engine.car = 1; Parts.save()');
   await b.login();
   assert.ok(b.cloud.synced());
   assert.equal(b.run('Parts.earned()'), 2);
   assert.equal(b.run('Parts.spent()'), 4);
   assert.equal(b.run('Parts.balance()'), 0);
-  assert.equal(store.data.parts.body, 1);
-  assert.equal(store.data.parts.engine, 1);
+  assert.equal(store.data.parts.body.car, 1);
+  assert.equal(store.data.parts.engine.car, 1);
 });
 
 test('an upload snapshot keeps lifetime records but cannot import stars from a different tour', () => {
@@ -648,9 +648,9 @@ test('a second garage purchase keeps the first tab’s upgrades and their cost a
   assert.ok(b.run("Parts.buy('slot', 'ram')"));
   const fresh = device({}, local);
   assert.equal(fresh.run('Parts.spent()'), 6);
-  assert.equal(fresh.run('Parts.state.engine'), 1);
+  assert.equal(fresh.run('Parts.state.engine.car'), 1);
   assert.equal(fresh.run('Parts.state.core.bike'), 1);
-  assert.equal(fresh.run('Parts.state.ram'), 1);
+  assert.equal(fresh.run('Parts.state.ram.car'), 1);
 });
 
 // A purchase must use the latest same-tour stars and levels, not the
@@ -706,7 +706,7 @@ for (const mode of ['globe', 'stageClear', 'driving', 'flightTransit']) {
     b.run('Parts.applyMount = () => { app.fitted = Parts.lv("engine"); }');
     assert.ok(a.run("Parts.buy('slot', 'engine')"));
     // Transaction snapshots may observe the purchase, but not change a live race.
-    assert.equal(b.cloud._payload().parts.engine, 1);
+    assert.equal(b.cloud._payload().parts.engine.car, 1);
     assert.equal(b.run('Parts.lv("engine")'), 0);
     const load = b.run('launchDiveIntoCity()');
     assert.equal(b.app.fitted, 1);
@@ -717,14 +717,14 @@ for (const mode of ['globe', 'stageClear', 'driving', 'flightTransit']) {
 
 test('cloud garage merge keeps the highest shared and core levels from both tabs and the server', async () => {
   const store = {}, remote = device(store);
-  remote.run('Parts.state.body = 1; Parts.state.core.car = 1; Parts.save()');
+  remote.run('Parts.state.body.car = 1; Parts.state.core.car = 1; Parts.save()');
   await remote.login();
   const {local, a, b} = garageTabs(store);
   assert.ok(a.run("Parts.buy('core', 'car')"));
   assert.ok(a.run("Parts.buy('core', 'car')"));
   await b.login();
   assert.equal(store.data.parts.core.car, 2);
-  assert.equal(store.data.parts.body, 1);
+  assert.equal(store.data.parts.body.car, 1);
   assert.equal(device({}, local).run('Parts.state.core.car'), 2);
 });
 
@@ -732,7 +732,7 @@ test('a plain new game drops the old garage and isolates the new one from an old
   const {a, b} = garageTabs();
   assert.ok(a.run("Parts.buy('slot', 'engine')"));
   b.run('resetProgressForNewGame()');
-  assert.equal(b.cloud._payload().parts.engine, 0);
+  assert.equal(b.cloud._payload().parts.engine.car, 0);
   b.win('london', 2);
   assert.ok(b.run("Parts.buy('core', 'bike')"));
   assert.equal(a.cloud._payload().parts.core.bike, 0);
@@ -1078,6 +1078,7 @@ for (const [label, remoteTour] of [['older', 100], ['equal', 200], ['newer', 300
   });
 }
 
+const onCar = (n) => ({ car: n, bike: 0, hippo: 0, dino: 0 });
 // Parts owns the persisted level schema. A corrupt entry must not poison the
 // price ledger or erase valid upgrades, regardless of which device supplied it.
 for (const [label, invalid] of [
@@ -1086,12 +1087,12 @@ for (const [label, invalid] of [
 ]) {
   test('garage schema: boot ignores '+label+' levels but retains valid siblings', () => {
     const local = new Map([['globerun_parts_v1', JSON.stringify({
-      engine: invalid, body: 2, ram: 1, retired: 3,
+      engine: {car: invalid}, body: {car: 2, retired: 1}, ram: {car: 1}, retired: 3,
       core: {car: invalid, bike: 2, retired: 2}
     })]]);
     const d = device({}, local);
     assert.deepEqual(JSON.parse(d.run('JSON.stringify(Parts.state)')), {
-      engine:0, body:2, ram:1, core:{car:0,bike:2,hippo:0,dino:0}
+      engine:onCar(0), body:onCar(2), ram:onCar(1), core:{car:0,bike:2,hippo:0,dino:0}
     });
     d.win('seoul', 20);
     assert.equal(d.run('Parts.spent()'), 13);
@@ -1099,12 +1100,12 @@ for (const [label, invalid] of [
   });
   test('garage schema: same-tour snapshot ignores '+label+' remote and tab levels', () => {
     const local = new Map(), d = device({}, local);
-    d.run('Parts.state.engine=2; Parts.state.core.car=1; Parts.state.core.bike=1');
-    local.set('globerun_parts_v1', JSON.stringify({engine:invalid, ram:1, core:{car:invalid,bike:2}}));
-    const remote = {engine:invalid,body:1,core:{car:invalid,hippo:1}};
+    d.run('Parts.state.engine.car = 2; Parts.state.core.car=1; Parts.state.core.bike=1');
+    local.set('globerun_parts_v1', JSON.stringify({engine:{car:invalid}, ram:{car:1}, core:{car:invalid,bike:2}}));
+    const remote = {engine:invalid,body:{car:1},core:{car:invalid,hippo:1}};
     const next = JSON.parse(d.run('JSON.stringify(Parts.snapshot('+JSON.stringify(remote)+'))'));
-    assert.deepEqual(next, {engine:2,body:1,ram:1,core:{car:1,bike:2,hippo:1,dino:0}});
-    assert.equal(d.run('Parts.state.body'), 0, 'snapshot does not alter a live mount');
+    assert.deepEqual(next, {engine:onCar(2),body:onCar(1),ram:onCar(1),core:{car:1,bike:2,hippo:1,dino:0}});
+    assert.equal(d.run('Parts.state.body.car'), 0, 'snapshot does not alter a live mount');
     d.run('Parts.merge('+JSON.stringify(remote)+')');
     assert.deepEqual(JSON.parse(local.get('globerun_parts_v1')), next);
     assert.equal(d.run('Parts.spent()'),19);
@@ -1112,8 +1113,9 @@ for (const [label, invalid] of [
 }
 
 test('garage schema: legacy numeric levels are normalized, not concatenated on purchase', () => {
-  const local = new Map([['globerun_parts_v1', '{"engine":"2","core":{"bike":"1"}}']]);
+  const local = new Map([['globerun_save_v', '1'], ['globerun_parts_v1', '{"engine":"2","core":{"bike":"1"}}']]);
   const d = device({}, local);
+  d.app.mountId = 'bike';   // where the levels of an older save went: the one ride with a core
   assert.equal(d.run('Parts.lv("engine")'), 2);
   assert.equal(d.run('Parts.core("bike")'), 1);
   assert.equal(d.run('Parts.spent()'), 7);
@@ -1370,7 +1372,7 @@ test('the cloud copy carries the save version; a newer one is not merged and not
 for (const [name, key, current, previous, tour, expected, repaired] of [
   ['cleared array', 'globerun_cleared_v7', '[]', '{"seoul-gwanghwamun":true}', '5', '{"seoul-gwanghwamun":true}', true],
   ['star scalar', 'globerun_stars_v1', '42', '{"seoul-gwanghwamun":3}', '5', '{"seoul-gwanghwamun":3}', true],
-  ['parts null', 'globerun_parts_v1', 'null', '{"engine":2}', '5', '{"engine":2}', true],
+  ['parts null', 'globerun_parts_v1', 'null', '{"engine":{"car":2}}', '5', '{"engine":{"car":2}}', true],
   ['special boolean', 'globerun_special_v1', 'false', '{"done":{"bonus-escape":true}}', '5', '{"done":{"bonus-escape":true}}', true],
   ['story string', 'globerun_story_v1', '"opening"', '{"opening":1}', '5', '{"opening":1}', true],
   ['journey array', 'globerun_journey_v1', '[]', '{"rams":3}', '5', '{"rams":3}', true],
@@ -1568,7 +1570,7 @@ for (const fault of ['throw', 'ignored write']) {
     assert.equal(d.m.get('globerun_cleared_v7'),'{"seoul":true}');
     const fresh=saveStoreDevice(d.m);
     assert.equal(fresh.SaveStore.readOnly,false);
-    assert.equal(fresh.m.get('globerun_save_v'),'1');
+    assert.equal(fresh.m.get('globerun_save_v'),String(fresh.SaveStore.VERSION));
   });
 }
 
@@ -1576,7 +1578,7 @@ for (const fault of ['throw', 'ignored write']) {
 // the only recoverable record merely because its read failed during boot.
 for (const [key, recovered, currentTour] of [
   ['globerun_cleared_v7','{"seoul":true}','100'],
-  ['globerun_parts_v1','{"engine":2}','100'],
+  ['globerun_parts_v1','{"engine":{"car":2}}','100'],
   ['globerun_special_v1','{"done":{"bonus-escape":true}}','100'],
   ['globerun_story_v1','{"opening":1}','100'],
   ['globerun_journey_v1','{"rams":8}','100'],
@@ -1746,4 +1748,33 @@ test('unreadable stored tour ID cannot replace the legacy backup after boot', ()
   d.ls.getItem=k=>{if(k===d.SaveStore.TOUR)throw Error('temporary read failure');return get(k)};
   assert.equal(d.SaveStore.backup(),false);
   assert.equal(d.m.get('globerun_save_backup'),backup);
+});
+
+// Owner, 2026-12: a part belongs to the ride it was bought for. It works and shows on that one only.
+test('a part bought for one ride does nothing for another, and each is paid for on its own', () => {
+  const local = new Map(), d = device({}, local);
+  d.run('Trophies.checkState = () => {}'); d.win('seoul', 12); d.run('savePbRecords()');
+  assert.ok(d.run("Parts.buy('slot', 'body', 0, currentTourId(), 'hippo')"));
+  assert.ok(d.run("Parts.buy('slot', 'body', 1, currentTourId(), 'hippo')"));
+  assert.deepEqual([...d.run("['car', 'bike', 'hippo', 'dino'].map((m) => Parts.lv('body', m))")], [0, 0, 2, 0]);
+  d.app.mountId = 'hippo'; assert.equal(d.run('Parts.extraHearts()'), 1); assert.ok(d.run('Parts.damageTakenMult()') < 1);
+  d.app.mountId = 'car'; assert.equal(d.run('Parts.extraHearts()'), 0); assert.equal(d.run('Parts.damageTakenMult()'), 1);
+  assert.equal(d.run('Parts.spent()'), 5);
+  assert.ok(d.run("Parts.buy('slot', 'body', 0)"), 'the car starts from its own first level');
+  assert.equal(d.run('Parts.spent()'), 7);
+  assert.equal(device({}, local).run("Parts.lv('body', 'hippo')"), 2);
+});
+
+test('parts of an older save go to one ride, nothing lost and nothing paid twice', async () => {
+  const old = { engine: 2, body: 1, ram: 3, core: { car: 1, bike: 2, hippo: 0, dino: 0 } };
+  const local = new Map([['globerun_save_v', '1'], ['globerun_parts_v1', JSON.stringify(old)]]), store = { data: { v: 1, newGameAt: 0, revision: 1, parts: old } };
+  const d = device(store, local), before = 2 + 3 + 2 + 2 + 3 + 4 + 2 + 2 + 4;
+  assert.deepEqual([...d.run("['engine', 'body', 'ram'].map((k) => Parts.lv(k, 'bike'))")], [2, 1, 3], 'the ride whose core was built up the most');
+  assert.deepEqual([...d.run("['engine', 'body', 'ram'].map((k) => Parts.lv(k, 'car'))")], [0, 0, 0]);
+  assert.equal(d.run('Parts.spent()'), before);
+  await d.login();
+  assert.equal(d.run('Parts.spent()'), before, 'the cloud copy of the same tour lands on the same ride');
+  assert.equal(d.SaveStore ? d.SaveStore.VERSION : d.run('SaveStore.VERSION'), 2);
+  const none = device({}, new Map([['globerun_save_v', '1'], ['globerun_parts_v1', '{"engine":1}']]));
+  assert.equal(none.run("Parts.lv('engine', 'car')"), 1, 'the car when no core was built');
 });

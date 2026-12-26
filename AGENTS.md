@@ -295,6 +295,7 @@ counted after New Game.
   2026-12). Best times, trophies and the difficulties cleared stay; cities, stars, parts, story and the trip log
   start again. It is the only code that does this, and it takes the next tour number, not the clock, so two devices
   that finished the same tour go on in the same new one.
+- Owner rule: a garage part belongs to the ride it was bought for; it works and shows on no other (`Parts.lv(slot, ride)`).
 - Owner rule: within a tour, parts bought in the star garage are never refunded or taken back, by any merge. Only a
   new tour (New Game, or the one after the ending) starts the garage over.
 
@@ -327,6 +328,11 @@ the camera inside a building, and a save that a crash or an older copy of the ga
   answers with a charge, is the only one, and the core car has none.
 - A blow to the racer writes no number and no damage notice (owner, 2026-12): the hearts, the ride's own damage and its smoke show it.
   Only a named blow of the final boss is written out (`FinalDuel.CAUSE`).
+- Whether a collision costs hearts is decided in `PhysicsArena.costsHearts` alone: the free ride and every bonus stage count (owner, 2026-12).
+  Out of hearts fails a bonus stage like a city (`BonusRunner.finish(false)`): no stars, no reward, try again.
+- Garage parts are bolted to the ride (owner, 2026-12): a plate follows the body (`Parts._panel`), anything else stands on a bracket that
+  starts in it. After a change to a kit or a ride's model run `python3 tools/qa/parts_fit.py`; it must find nothing loose.
+- A ring in Ring Rush is a kick of speed: no hit stop, no shake, no brake (owner, 2026-12).
 - Damage is shown in steps (owner, 2026-12): how deep a dent may go follows the health lost (`CrumpleEngine.give`), and smoke,
   torn panels, fire and the sag come from the places that were hit (`MonsterWounds`). Do not add damage smoke elsewhere on a monster.
 - The chase camera is kept out of solids by `CameraClear.reach`; a new camera mode that follows the car uses it too.

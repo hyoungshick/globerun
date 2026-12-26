@@ -39,7 +39,7 @@ async ([cityIdx, step, mount, skill, seed]) => {
   const C = cityIdx < 0 ? FINAL_CITY : GLOBE_CITIES[cityIdx];
   const others = GLOBE_CITIES.filter((c) => c !== C);
   for (let i = 0; i < step && i < others.length; i++) app.clearedRegions[others[i].id] = true;
-  if (window.__simParts != null) { const L = window.__simParts; Parts.state.engine = L; Parts.state.body = L; Parts.state.ram = L; Object.keys(Parts.state.core).forEach((k) => { Parts.state.core[k] = Math.min(2, L); }); }
+  if (window.__simParts != null) { const L = window.__simParts; ['engine','body','ram'].forEach((s) => Object.keys(Parts.state[s]).forEach((k) => { Parts.state[s][k] = L; })); Object.keys(Parts.state.core).forEach((k) => { Parts.state.core[k] = Math.min(2, L); }); }
   if (window.__simMode && typeof GameMode !== 'undefined') GameMode.state.id = window.__simMode;
   pickMount(mount, false);
   app.activeCity = C; focusGlobeOnCity(C, false, true);

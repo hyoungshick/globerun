@@ -24,7 +24,7 @@
     BONUS_CITY.bonusKind = 'escape';
 
     // Monster Grand Prix: a closed racing circuit (barriers, curbs, start gantry), 3 laps against
-    // the monsters already beaten. No traffic, no pedestrians, no damage.
+    // the monsters already beaten. No traffic, no pedestrians; barriers, debris and hard contact cost hearts.
     const GP_CITY = {
         id: 'bonus-grandprix', isBonus: true, bonusKind: 'grandprix', noOsm: true, circuit: 'gp', noTraffic: true, forceWeather: 'clear', stageSec: 170,
         flag: '🏁', name: '보너스: 몬스터 그랑프리', nameEn: 'Bonus: Monster Grand Prix', lat: 50.437, lon: 5.971, utcOffsetH: 1,
@@ -285,7 +285,7 @@
         const kind = success ? 'win' : 'loss';
         if (typeof RunEnd !== 'undefined' && !RunEnd.is(kind) && !RunEnd.settle(kind)) return;
         // A stage with a ceremony (the Grand Prix podium) plays it first, then comes back here.
-        if (st.ceremony && !st.ceremonyDone) { app.mode = 'gpPodium'; st.ceremony(() => { if (this.active !== st) return; app.mode = 'driving'; this.finish(success); }); return; }
+        if (success && st.ceremony && !st.ceremonyDone) { app.mode = 'gpPodium'; st.ceremony(() => { if (this.active !== st) return; app.mode = 'driving'; this.finish(success); }); return; }
         this.active = null; this.phase = 'off';
         app.mode = 'stageClear'; app.lastRunWon = !!success; app.speed = 0;
         document.body.classList.remove('phase-bonus');
@@ -297,10 +297,11 @@
         savePbRecords();
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
-        const mustRetry = st === BonusEscape && !success;
-        // A bonus stage counts as done once it has been played to its end (leaving half-way keeps
-        // it for next time); the escape only once you get away.
-        if (st !== BonusEscape || success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
+        // Out of hearts is a failed stage in every bonus too (owner, 2026-12): no stars, no reward, try again.
+        const mustRetry = !success;
+        // A bonus stage counts as done once it has been played to its end; leaving half-way or running
+        // out of hearts keeps it for the next try.
+        if (success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
         if (success) Journey.won(app.activeCity, true); else Journey.lost(app.activeCity.id);
         // The escape must be passed and follows the difficulty, so it counts toward the tour's mark.
         if (success && st === BonusEscape && typeof GameMode !== 'undefined') GameMode.noteWin();
@@ -359,18 +360,18 @@
     // RING RUSH: golden rings in slalom lines along the coast road, a few high ones over the
     // jump ramps. Each ring rings a little higher while the combo lasts.
     const RingRush = {
-      rings: [], got: 0, combo: 0, comboT: 0,
+      rings: [], got: 0, combo: 0, comboT: 0, hearts: 0,
       subtitle() { return app.lang === 'en' ? 'RING RUSH · fly through the golden rings!' : '링 러시 · 황금 링을 통과하세요!'; },
       introSound() { this._chime(0, 0.12); TourScope.later(() => this._chime(4, 0.12), 140, 'run'); TourScope.later(() => this._chime(7, 0.14), 280, 'run'); },
 
       setup() {
         this.cleanup();
-        this.got = 0; this.combo = 0; this.comboT = 0;
+        this.got = 0; this.combo = 0; this.comboT = 0; this.hearts = app.hearts;
         // Big, thick, polished gold rings: a gold matcap (bright streaks like a studio-lit metal
         // toy, the same in any light and cheap on phones) plus a star glint that runs around each ring.
         const R = this.RING_R, TUBE = this.RING_TUBE;
         const mat = new THREE.MeshMatcapMaterial({ matcap: this._goldMatcap(), fog: false, toneMapped: false });
-        const geo = new THREE.TorusGeometry(R, TUBE, 18, 48);
+        const geo = new THREE.TorusGeometry(R, TUBE, 12, 36);
         const glintMat = new THREE.SpriteMaterial({ map: this._glintTex(), color: 0xfffbe6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
         const place = (x, z, y, yaw) => {
           const m = new THREE.Mesh(geo, mat);
@@ -380,29 +381,56 @@
           cityWorldGroup.add(m);
           this.rings.push({ mesh: m, glint: g, x, y, z, got: false, spin: Math.random() * 6, nx: Math.sin(yaw), nz: Math.cos(yaw), side: null, gotT: 0 });
         };
-        world.edges.forEach((e, k) => {
-          if (e.len < 40 || e.name === 'Cross Straight') return;
-          const n = Math.min(3, Math.floor(e.len / 18));
-          const yaw = Math.atan2(e.dx, e.dz);
-          for (let i = 0; i < n; i++) {
-            const t = 0.18 + (i / Math.max(1, n - 1)) * 0.64;
-            const lat = Math.sin(i * 0.9 + k) * Math.min(3.2, e.halfW * 0.35);
-            place(e.ax + e.dx * t + e.nx * lat, e.az + e.dz * t + e.nz * lat, R + TUBE + 0.15, yaw);
+        // One line of rings once round the coast loop, starting where the car stands at the head of a long
+        // side: no junction to stop for, no turn sharper than the road's own. Rings stand close enough to be
+        // taken one after another, winding down the road, with a gap to breathe (and to steer round a car)
+        // after every eight.
+        const pads = (OpeningActionGuide.pads || []).filter((p) => p.kind === 'jump');
+        const loop = this._loop();
+        if (loop.length) {
+          const e = loop[0];
+          app.px = e.ax + e.dx * 0.1; app.pz = e.az + e.dz * 0.1; app.heading = app.camYaw = Math.atan2(e.dx, e.dz);
+        }
+        let run = 0;
+        loop.forEach((e) => {
+          const yaw = Math.atan2(e.dx, e.dz), amp = Math.min(3.8, e.halfW * 0.4);
+          for (let k = Math.ceil(run / this.STEP); k * this.STEP < run + e.len; k++) {
+            if (k < 4 || k % 11 >= 8) continue;   // a run-up before the first
+            const d = k * this.STEP, lat = Math.sin(d / 26) * amp, t = (d - run) / e.len;
+            const x = e.ax + e.dx * t + e.nx * lat, z = e.az + e.dz * t + e.nz * lat;
+            // the high rings after a ramp stand alone
+            if (pads.some((p) => { const ux = Math.sin(p.yaw), uz = Math.cos(p.yaw), al = (x - p.x) * ux + (z - p.z) * uz; return al > -4 && al < 27 && Math.abs((x - p.x) * uz - (z - p.z) * ux) < 9; })) continue;
+            place(x, z, R + TUBE + 0.15, yaw);
           }
+          run += e.len;
         });
         // High rings right after each jump ramp.
-        (OpeningActionGuide.pads || []).forEach((p) => {
-          if (p.kind !== 'jump') return;
+        pads.forEach((p) => {
           const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
           place(p.x + fx * 12, p.z + fz * 12, 6.4, p.yaw);
           place(p.x + fx * 20, p.z + fz * 20, 5.4, p.yaw);
         });
         this.total = this.rings.length;
-        this.goal = Math.min(30, this.total);   // a fixed, clear target: 30 rings
+        this.goal = Math.min(this.GOAL, this.total);   // a fixed, clear target
         this.reached = false;
         BonusRunner.setHud(this._hudHtml());
       },
-      RING_R: 2.6, RING_TUBE: 0.5,
+      // The coast loop's roads in driving order, from the head of its longest side.
+      _loop() {
+        const all = world.edges.filter((e) => e.name === 'Training Loop');   // not the straights inside it, nor the country roads outside
+        if (!all.length) return all;
+        let s = 0;
+        const turn = (i) => { const a = all[(i + all.length - 1) % all.length], b = all[i]; return Math.abs(a.dx * b.dz - a.dz * b.dx) / (a.len * b.len); };
+        // the side that runs straight the longest: the head is the road after its last bend
+        let best = -1;
+        for (let i = 0; i < all.length; i++) {
+          let len = all[i].len, j = i + 1;
+          while (j < i + all.length && turn(j % all.length) < 0.12) { len += all[j % all.length].len; j++; }
+          if (turn(i) >= 0.12 && len > best) { best = len; s = i; }
+        }
+        return all.slice(s).concat(all.slice(0, s));
+      },
+      RING_R: 2.6, RING_TUBE: 0.5, STEP: 11, GOAL: 40,
       // Gold matcap: dark amber rim, warm gold body, a hot white highlight top-left and a second
       // softer one low right, with a few bright bands like a reflected studio light.
       _goldMatcap() {
@@ -444,24 +472,27 @@
           `<span class="bh-note">${this.reached ? (en ? '❤️ +1 earned!' : '❤️ +1 획득!') : (en ? 'reach it: ❤️ +1' : '달성 시 ❤️ +1')}</span>${this.combo > 1 ? `<span class="bh-combo">x${this.combo}</span>` : ''}`;
       },
 
-      // Bright pentatonic blip, one step higher for every ring in a combo.
-      _chime(step, gain) {
+      // Bright pentatonic blip, one step higher for every ring in a combo; once at the top it plays on in the
+      // top five notes. pan: a chain rings left and right by turns.
+      _chime(step, gain, pan) {
         const ss = SoundStudio;
         if (!ss.ctx || ss.muted || !ss.sfxOn) return;
-        const scale = [0, 2, 4, 7, 9];
-        const semis = scale[step % 5] + 12 * Math.floor(step / 5);
+        const scale = [0, 2, 4, 7, 9], n = step < 15 ? step : 10 + step % 5;
+        const semis = scale[n % 5] + 12 * Math.floor(n / 5);
         const f = 880 * Math.pow(2, semis / 12);
         const t = ss.ctx.currentTime;
+        let out = ss.sfxGain;
+        if (pan && ss.ctx.createStereoPanner) { out = ss.ctx.createStereoPanner(); out.pan.value = pan; out.connect(ss.sfxGain); }
         [[f, 'triangle', gain || 0.1], [f * 2, 'sine', (gain || 0.1) * 0.4]].forEach(([fr, type, g]) => {
           const o = ss.ctx.createOscillator(), a = ss.ctx.createGain();
           o.type = type; o.frequency.value = fr;
           a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + 0.005); a.gain.exponentialRampToValueAtTime(0.0005, t + 0.35);
-          o.connect(a).connect(ss.sfxGain); o.start(t); o.stop(t + 0.37);
+          o.connect(a).connect(out); o.start(t); o.stop(t + 0.37);
         });
       },
 
       // A short rush of air through the ring: band-passed noise sweeping up.
-      _whoosh(c) {
+      _whoosh(c, k = 1) {
         const ss = SoundStudio;
         if (!ss.ctx || ss.muted || !ss.sfxOn) return;
         const ctx = ss.ctx, t = ctx.currentTime, len = Math.floor(ctx.sampleRate * 0.3);
@@ -469,72 +500,100 @@
         const src = ctx.createBufferSource(); src.buffer = this._noise;
         const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9;
         bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(5200 + Math.min(4, c) * 300, t + 0.22);
-        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.28, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.28);
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.28 * k, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.28);
         src.connect(bp).connect(g).connect(ss.sfxGain); src.start(t); src.stop(t + 0.3);
       },
 
-      // One ring, the moment the car goes through it: a beat of hit-stop, a punch of zoom and blur,
-      // a rush of air, a chime that climbs with the combo, the ring flashing white and shrinking into
-      // the car, gold sparks and shockwave, a gold flash on the screen edges, a speed kick, the counter
-      // jumping and a tap of haptics.
+      // One ring, the moment the car goes through it. Nothing stops or shakes: a chain is one run of speed.
+      // The ring turns white-hot and swells where it stands, so the camera flies through it after the car
+      // (see update); gold sparks fly off its two sides, the chime climbs from side to side with a rush of
+      // air, the car gets its speed kick, the counter jumps, the hand feels a tick. Every tenth ring in a
+      // row is a surge: a longer boost, a deeper sound, a gold edge.
       _pickupFx(r) {
-        const c = this.combo;
-        this._chime(c - 1, 0.22);
-        this._whoosh(c);
-        PhysicsArena.freeze(c % 5 === 0 ? 0.05 : 0.025);
-        FeelFX.zoomKick = Math.min(1.2, (FeelFX.zoomKick || 0) + (c % 5 === 0 ? 0.6 : 0.38));
-        FeelFX.flash = Math.max(FeelFX.flash || 0, 0.12); FeelFX.flashColor.setHex(0xfde047);
-        if (typeof SfxBank !== 'undefined') SfxBank.play('coin_0', { gain: 0.55, rate: 1 + Math.min(0.6, (c - 1) * 0.05) });
-        if (c % 5 === 0 && typeof SfxBank !== 'undefined') SfxBank.play('forcefield_0', { gain: 0.4, rate: 1.4 });
-        FXPool.spawnBurst(r.x, r.y, r.z, 0xfde047, 36);
-        FXPool.spawnBurst(r.x, r.y, r.z, 0xffffff, 18);
-        FXPool.spawnRingPop(r.x, r.y, r.z, 0xfacc15, 5 + Math.min(4, c * 0.3));
+        const c = this.combo, surge = c % 10 === 0, pan = (c % 2 ? -1 : 1) * 0.45;
+        this._chime(c - 1, c > 1 ? 0.15 : 0.2, pan);
+        this._whoosh(c, c > 1 ? 0.6 : 1);
+        if (typeof SfxBank !== 'undefined') {
+          SfxBank.play('coin_0', { gain: 0.42, rate: 1 + Math.min(0.5, (c - 1) * 0.035), pan });
+          if (surge) { SfxBank.play('forcefield_0', { gain: 0.45, rate: 1.3 }); SfxBank.play('lowboom_1', { gain: 0.4, rate: 1.3 }); }
+        }
+        PhysicsArena.camFovKick = Math.max(PhysicsArena.camFovKick || 0, surge ? 9 : 3.2);
+        [-1, 1].forEach((s) => FXPool.spawnBurst(r.x + r.nz * s * this.RING_R, r.y + 0.6, r.z - r.nx * s * this.RING_R, 0xfde047, surge ? 16 : 8));
+        FXPool.spawnBurst(app.px, (app.py || 0) + 1.2, app.pz, 0xffffff, surge ? 16 : 6);
+        if (surge) FXPool.spawnRingPop(r.x, r.y, r.z, 0xfacc15, 7);
         if (r.mesh && r.mesh.material) {
           const old = r.mesh.material;
-          r.mesh.material = old.clone(); r.mesh.material.color.setRGB(1.8, 1.7, 1.3);
+          r.mesh.material = old.clone(); r.mesh.material.color.setRGB(2.2, 2.1, 1.7);
           // The base material is shared by the uncollected rings. Once its last
           // user clones it, no scene traversal can find it to dispose it later.
           if (!this.rings.some((other) => other.mesh.material === old)) old.dispose();
         }
-        if (r.glint) { r.glint.material.opacity = 1; r.glint.scale.setScalar(4.5); }
-        app.boostTimer = Math.max(app.boostTimer || 0, 0.35);
-        app.speed = Math.min(app.speed + 1.5, (app.maxSpeed || 40) * 1.08);
-        TourScope.later(() => { if (this.rings.length) FXPool.spawnBurst(app.px, (app.py || 0) + 1.2, app.pz, 0xfde047, 14); }, 220, 'run');
-        FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.06);
-        let fl = document.getElementById('ringFlash');
-        if (!fl) { fl = document.createElement('div'); fl.id = 'ringFlash'; document.body.appendChild(fl); }
-        fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+        if (r.glint) { r.glint.material.opacity = 1; r.glint.scale.setScalar(5); }
+        app.boostTimer = Math.max(app.boostTimer || 0, surge ? 1.5 : 0.4);
+        const top = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 1.08;
+        if (app.speed < top) app.speed = Math.min(app.speed + 1.5, top);   // a kick, never a brake on a car already faster
+        // the gold edge marks the first ring and each surge only: at every ring of a chain it would strobe
+        if (c === 1 || surge) {
+          let fl = document.getElementById('ringFlash');
+          if (!fl) { fl = document.createElement('div'); fl.id = 'ringFlash'; document.body.appendChild(fl); }
+          restartAnim(fl, 'go');
+        }
         let cc = document.getElementById('ringCombo');
         if (!cc) { cc = document.createElement('div'); cc.id = 'ringCombo'; document.body.appendChild(cc); }
-        cc.textContent = c > 1 ? `💍 +1  ×${c}` : '💍 +1';
-        cc.classList.remove('go'); void cc.offsetWidth; cc.classList.add('go');
-        if (navigator.vibrate) { try { navigator.vibrate(c % 5 === 0 ? [25, 30, 40] : 22); } catch (e) {} }
+        cc.textContent = c > 1 ? `×${c}` : '💍 +1';
+        cc.style.fontSize = `calc(var(--play-title) * ${(0.8 + Math.min(20, c) * 0.03).toFixed(2)})`;
+        restartAnim(cc, 'go');
+        FeelFX.vibrate(surge ? [25, 30, 45] : 14);
         // the counter jumps
         TourScope.later(() => { const big = document.querySelector('#bonusHud .bh-big'); if (big) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); } }, 0, 'run');
+      },
+
+      // Once a chain is going, the next ring of the line draws the car gently toward its middle, so a run of
+      // rings flows. It gives way at once to the player steering the other way, and to a car in the lane.
+      _draw(dt) {
+        if (!(this.comboT > 0) || !(Math.abs(app.speed) > 12)) return;
+        const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
+        let best = null, bd = 30;
+        for (const r of this.rings) {
+          if (r.got || Math.abs(r.y - this.RING_R) > 2) continue;
+          const al = (r.x - app.px) * fx + (r.z - app.pz) * fz;
+          if (al > 3 && al < bd && Math.abs((r.x - app.px) * fz - (r.z - app.pz) * fx) < 6) { bd = al; best = r; }
+        }
+        if (!best) return;
+        const lat = (best.x - app.px) * fz - (best.z - app.pz) * fx, axis = app.steerAxis || 0;   // steerAxis > 0 turns toward +lat
+        if (Math.abs(axis) > 0.3 && Math.sign(axis) !== Math.sign(lat)) return;
+        if ((world.aiCars || []).some((ac) => { const dx = ac.mesh.position.x - app.px, dz = ac.mesh.position.z - app.pz, al = dx * fx + dz * fz; return al > 0 && al < 24 && Math.abs(dx * fz - dz * fx - lat) < 3; })) return;
+        const v = Math.max(-6, Math.min(6, lat * 2.4)) * dt;
+        app.px += fz * v; app.pz -= fx * v;
       },
 
       update(dt, running) {
         const now = performance.now() * 0.001;
         if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0 && this.combo) { this.combo = 0; BonusRunner.setHud(this._hudHtml()); } }
+        // a crash breaks the chain
+        if (app.hearts < this.hearts && this.combo) { this.combo = 0; this.comboT = 0; BonusRunner.setHud(this._hudHtml()); }
+        this.hearts = app.hearts;
+        if (running) this._draw(dt);
         for (const r of this.rings) {
           if (r.got) {
-            // a white-hot pop, then the ring spins shut into the car
-            if (!r.mesh.visible) continue;
+            // white-hot, it swells and spins where it stands while the camera comes through it, then it is gone
+            if (r.gone) continue;
             r.gotT += dt;
-            const k = r.gotT;
-            if (k < 0.07) r.mesh.scale.setScalar(1 + k / 0.07 * 0.3);
-            else {
-              const u = Math.min(1, (k - 0.07) / 0.24);
-              r.mesh.scale.setScalar(1.3 * (1 - u) * (1 - u));
-              r.mesh.rotation.y += dt * 22;
-              r.mesh.position.x += (app.px - r.mesh.position.x) * followK(14, dt);
-              r.mesh.position.y += ((app.py || 0) + 1.2 - r.mesh.position.y) * followK(14, dt);
-              r.mesh.position.z += (app.pz - r.mesh.position.z) * followK(14, dt);
-              if (u >= 1) r.mesh.visible = false;
-            }
-            if (r.glint) r.glint.material.opacity = Math.max(0, 1 - k * 4);
+            const k = r.gotT, behind = typeof camera !== 'undefined' && camera.position ? (camera.position.x - r.x) * r.nx + (camera.position.z - r.z) * r.nz : 0;
+            if (r.camSide === undefined) r.camSide = Math.sign(behind);
+            const u = Math.min(1, k / 0.12);
+            r.mesh.scale.setScalar(1 + 0.3 * u * (2 - u) + k * 0.25);
+            r.mesh.rotation.z += dt * 9;
+            // back to gold before it fills the screen: white at every ring of a chain would strobe
+            if (r.mesh.material && r.mesh.material.color) { const w = Math.max(0, 1 - k / 0.14); r.mesh.material.color.setRGB(1.1 + 1.1 * w, 1.05 + 1.05 * w, 0.95 + 0.75 * w); }
+            if (r.glint) r.glint.material.opacity = Math.max(0, 1 - k * 2.5);
+            if (k > 0.7 || (k > 0.05 && Math.sign(behind) !== r.camSide)) { r.gone = true; r.mesh.visible = false; }
             continue;
           }
+          // far rings are not drawn: a trail is many rings, a handful of them in view
+          const far = (app.px - r.x) * (app.px - r.x) + (app.pz - r.z) * (app.pz - r.z) > 32400;
+          r.mesh.visible = !far;
+          if (far) { r.side = null; r.prevD2 = null; continue; }
           r.mesh.rotation.z = Math.sin(now * 2 + r.spin) * 0.15;
           r.mesh.position.y = r.y + Math.sin(now * 2.4 + r.spin) * 0.18;
           if (r.glint) {
@@ -575,7 +634,6 @@
           this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;
           this._pickupFx(r);
           app.boostGauge = Math.min(100, app.boostGauge + 3);
-          if (this.combo === 5 || this.combo === 10 || this.combo === 15) FXPool.addFloatingText(app.lang === 'en' ? `✨ ${this.combo} RING COMBO!` : `✨ ${this.combo}연속 링!`, '#fde047');
           if (!this.reached && this.got >= this.goal) {
             this.reached = true;
             FXPool.addFloatingText(app.lang === 'en' ? '🎉 GOAL! Max hearts +1' : '🎉 목표 달성! 최대 하트 +1', '#fb7185');
@@ -587,13 +645,13 @@
       },
 
       result(success) {
-        const en = app.lang === 'en', g = this.goal, g2 = Math.min(this.total, g + 8), g3 = Math.min(this.total, g + 16);
-        const stars = this.got >= g3 ? 3 : (this.got >= g2 ? 2 : (this.got >= g ? 1 : 0));
-        if (this.got >= g) SpecialStages.grant('hearts', 1);
+        const en = app.lang === 'en', g = this.goal, g2 = Math.min(this.total, Math.round(g * 1.3)), g3 = Math.min(this.total, Math.round(g * 1.6));
+        const stars = !success ? 0 : (this.got >= g3 ? 3 : (this.got >= g2 ? 2 : (this.got >= g ? 1 : 0)));
+        if (stars) SpecialStages.grant('hearts', 1);
         return {
-          stars, stamp: stars ? (en ? 'GOAL CLEAR!' : '목표 달성!') : (en ? 'SO CLOSE!' : '아쉬워요!'),
+          stars, stamp: stars ? (en ? 'GOAL CLEAR!' : '목표 달성!') : (success ? (en ? 'SO CLOSE!' : '아쉬워요!') : 'K.O.'),
           value: `💍 ${this.got} / ${g}`,
-          note: stars ? (en ? '❤️ Max hearts +1 for the rest of the tour!' : '❤️ 남은 여정 동안 최대 하트 +1!') : (en ? `Goal was ${g} rings` : `목표는 링 ${g}개였어요`),
+          note: stars ? (en ? '❤️ Max hearts +1 for the rest of the tour!' : '❤️ 남은 여정 동안 최대 하트 +1!') : (success ? (en ? `Goal was ${g} rings` : `목표는 링 ${g}개였어요`) : (en ? 'No hearts left' : '하트를 모두 잃었어요')),
           rules: en ? [`${g} rings (goal)`, `${g2} rings`, `${g3} rings`] : [`링 ${g}개 (목표)`, `링 ${g2}개`, `링 ${g3}개`],
           reward: null
         };

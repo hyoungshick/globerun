@@ -734,7 +734,7 @@ function partsResourceHarness() {
     SoundStudio:{playUiTick(){}}, cancelAnimationFrame(){}});
   vm.runInContext(fs.readFileSync(path.join(root,'src/05l_parts.js'),'utf8'), ctx);
   const run = code => vm.runInContext(code,ctx);
-  run(`Parts.state={engine:3,body:3,ram:3,core:{car:2,bike:2,hippo:2,dino:2}};
+  run(`{const all=n=>({car:n,bike:n,hippo:n,dino:n}); Parts.state={engine:all(3),body:all(3),ram:all(3),core:all(2)};}
     StarShop._scene=new THREE.Scene(); StarShop._cam=new THREE.PerspectiveCamera(); StarShop.syncButton=()=>{};`);
   const shared = new Set(Object.values(run('Parts.mats()')));
   const watch = obj => {

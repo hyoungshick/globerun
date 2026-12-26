@@ -3,7 +3,7 @@
     //     A real racing circuit instead of open streets: red-white barriers and curbs, a start
     //     gantry with lights, grandstands, three laps. The rivals are the monsters already beaten;
     //     they follow the racing line, brake for corners, pick lanes and fight back when passed.
-    //     Barriers keep everyone on track (no shortcuts), contact pushes but never costs hearts.
+    //     Barriers keep everyone on track (no shortcuts), a hard hit on one, on debris or by a heavy rival costs hearts.
     // =========================================================================
     const GP_HALF_W = 16;
     const GP_LAPS = 3;
@@ -405,6 +405,7 @@
           const n = this.nrm[pr.i], over = Math.abs(pr.lat) - lim, sg = Math.sign(pr.lat);
           app.px -= n.x * over * sg; app.pz -= n.z * over * sg;
           const vn = PhysicsArena.vx * n.x + PhysicsArena.vz * n.z;
+          const hard = vn * sg;   // how squarely it met the barrier, m/s
           if (vn * sg > 0) { PhysicsArena.vx -= n.x * vn * 1.3; PhysicsArena.vz -= n.z * vn * 1.3; }
           if (this.wallCd <= 0 && Math.abs(app.speed) > 12) {
             this.wallCd = 0.5;
@@ -412,12 +413,13 @@
             FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px + n.x * sg, 0.8, app.pz + n.z * sg, 0xdc2626, 0xf8fafc, 4);
             SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.5, false);
             FeelFX.rollTrauma = Math.min(1, (FeelFX.rollTrauma || 0) + 0.25);
+            if (hard > 16) { PhysicsArena.losePlayerHearts(0.5, app.px + n.x * sg, app.pz + n.z * sg, 0); if (PhysicsArena.halted()) return; }   // a scrape along it is free
           }
         }
-        // Debris piles: a hard knock, a big loss of speed and a twitch of the wheel. No hearts.
+        // Debris piles: a hard knock, a big loss of speed, a twitch of the wheel and half a heart.
         if (this.pileCd > 0) this.pileCd -= dt;
         const pRad = (MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.3;
-        this.piles.forEach((pl) => {
+        for (const pl of this.piles) {
           const dx = app.px - pl.x, dz = app.pz - pl.z, d = Math.hypot(dx, dz), R = pl.r + pRad;
           if (d < R && d > 0.01 && app.py < 1.4) {
             const ux = dx / d, uz = dz / d;
@@ -432,12 +434,14 @@
               FeelFX.vibrate && FeelFX.vibrate([0, 50, 30, 40]);
               FXPool.addFloatingText(app.lang === 'en' ? '💥 HIT THE DEBRIS!' : '💥 잔해에 부딪혔다!', '#fca5a5');
               pl.hitT = 0.4;
+              PhysicsArena.losePlayerHearts(0.5, pl.x, pl.z, 0);
+              if (PhysicsArena.halted()) return;
             }
           }
           if (pl.hitT > 0) { pl.hitT -= dt; pl.mesh.rotation.z = Math.sin(pl.hitT * 60) * 0.06 * pl.hitT; }
-        });
-        // Contact with rivals: shove apart, trade a little speed, no damage.
-        this.racers.forEach((r) => {
+        }
+        // Contact with rivals: shove apart, trade a little speed; meeting one hard costs a quarter heart.
+        for (const r of this.racers) {
           const dx = app.px - r.x, dz = app.pz - r.z, d = Math.hypot(dx, dz);
           if (d < 4.4 && d > 0.01) {
             const push = (4.4 - d) / 2, ux = dx / d, uz = dz / d;
@@ -452,9 +456,11 @@
               if (w > 1.2) { PhysicsArena.impVx = (PhysicsArena.impVx || 0) + ux * 5 * (w - 1); PhysicsArena.impVz = (PhysicsArena.impVz || 0) + uz * 5 * (w - 1); PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.35); }
               FXPool.spawnMetalDebris && FXPool.spawnMetalDebris(app.px - ux * 2, 1, app.pz - uz * 2, 0xfacc15, 0xffffff, 3);
               SoundStudio.playHeavyMetalCrash && SoundStudio.playHeavyMetalCrash(0.35, false);
+              const closing = Math.abs((PhysicsArena.vx - Math.sin(r.yaw) * r.v) * ux + (PhysicsArena.vz - Math.cos(r.yaw) * r.v) * uz);
+              if (closing > 18) { PhysicsArena.losePlayerHearts(0.25, r.x, r.z, 0); if (PhysicsArena.halted()) return; }
             }
           }
-        });
+        }
       },
 
       _driveRacer(r, dt, running, ref, now) {
@@ -961,14 +967,14 @@
         const en = app.lang === 'en';
         this._ranking();
         const place = this.finished ? this.place : this.pos || 6;
-        const stars = place === 1 ? 3 : (place === 2 ? 2 : (place === 3 ? 1 : 0));
-        if (place === 1 && typeof Trophies !== 'undefined') Trophies.award('gp');
+        const stars = !success ? 0 : place === 1 ? 3 : (place === 2 ? 2 : (place === 3 ? 1 : 0));
+        if (success && place === 1 && typeof Trophies !== 'undefined') Trophies.award('gp');
         const ord = en ? (['', '1st', '2nd', '3rd'][place] || `${place}th`) : `${place}위`;
         return {
           stars,
-          stamp: place === 1 ? (en ? 'CHAMPION!' : '우승!') : (stars ? (en ? 'PODIUM!' : '시상대!') : (en ? 'NICE RACE' : '좋은 경기!')),
+          stamp: !success ? 'K.O.' : place === 1 ? (en ? 'CHAMPION!' : '우승!') : (stars ? (en ? 'PODIUM!' : '시상대!') : (en ? 'NICE RACE' : '좋은 경기!')),
           value: `🏁 ${ord}${this.finished ? '' : (en ? ' (time up)' : ' (시간 종료)')}`,
-          note: place === 1 ? (en ? '🏆 Grand Prix champion! Spend the stars in the garage.' : '🏆 그랑프리 챔피언! 별로 정비소에서 부품를 사세요.') : (en ? 'The podium earns stars for the garage.' : '시상대에 오르면 정비소에서 쓸 별을 받아요.'),
+          note: !success ? (en ? 'No hearts left' : '하트를 모두 잃었어요') : place === 1 ? (en ? '🏆 Grand Prix champion! Spend the stars in the garage.' : '🏆 그랑프리 챔피언! 별로 정비소에서 부품를 사세요.') : (en ? 'The podium earns stars for the garage.' : '시상대에 오르면 정비소에서 쓸 별을 받아요.'),
           rules: en ? ['Finish 3rd or better', 'Finish 2nd or better', 'Win the race'] : ['3위 안에 들기', '2위 안에 들기', '1위로 우승'],
           reward: null
         };
