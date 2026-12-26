@@ -1778,3 +1778,195 @@ test('parts of an older save go to one ride, nothing lost and nothing paid twice
   const none = device({}, new Map([['globerun_save_v', '1'], ['globerun_parts_v1', '{"engine":1}']]));
   assert.equal(none.run("Parts.lv('engine', 'car')"), 1, 'the car when no core was built');
 });
+
+
+// Rule 10/12: explicit sync/sign-out is a durability boundary, not just a
+// check of the sequence of non-quiet writes. A journey update after tx.set
+// must be uploaded before reporting success, just like a late city win.
+for (const action of ['flush', 'sign-out']) {
+  for (const late of ['buffered', 'quiet saved', 'shared cache']) {
+    test('explicit ' + action + ' includes quiet journey activity arriving during commit (' + late + ')', async () => {
+      const store = {}, local = new Map(), a = device(store, local);
+      await a.login();
+      driveJourney(a, 2);
+      let entered, release;
+      const committing = new Promise(resolve => { entered = resolve; });
+      const held = new Promise(resolve => { release = resolve; });
+      store.beforeCommit = async () => {
+        delete store.beforeCommit;
+        entered();
+        await held;
+      };
+      const saving = action === 'flush' ? a.cloud.flush() : a.cloud.signOut();
+      await committing;
+      // The first transaction's payload is already captured. None of these
+      // activity paths calls CloudSave.markDirty before the transaction returns.
+      const seq = a.cloud.seq;
+      if (late === 'shared cache') {
+        const peer = device({}, local);
+        driveJourney(peer, 3);
+        peer.run('Journey.save(true)');
+      } else {
+        driveJourney(a, 3);
+        if (late === 'quiet saved') a.run('Journey.save(true)');
+      }
+      assert.equal(a.cloud.seq, seq);
+      release();
+      const result = await saving;
+      if (action === 'flush') assert.equal(result, true);
+      else assert.equal(a.signedOut, true);
+      const recap = store.data.journey;
+      assert.deepEqual([recap.rams, recap.sec, recap.ride.car], [5, 5, 5]);
+      assert.equal(device({}, local).run('Journey.load().rams'), 5, 'reloading retains the same total');
+      const fresh = device(store);
+      await fresh.login();
+      assert.equal(fresh.run('Journey.load().rams'), 5, 'a second device gets all completed activity');
+      if (action === 'flush') {
+        // Another device's login updates the revision. Sync that revision once,
+        // then an unchanged repeat must not make a duplicate cloud write.
+        assert.equal(await a.cloud.flush(), true);
+        const rev = store.data.revision;
+        assert.equal(await a.cloud.flush(), true);
+        assert.equal(store.data.revision, rev);
+      }
+    });
+  }
+}
+
+test('explicit flush joins an already running save, including subsequent quiet activity', async () => {
+  const store = {}, local = new Map(), a = device(store, local);
+  await a.login();
+  a.win('city-0', 2);
+  let entered, release;
+  const committing = new Promise(resolve => { entered = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  store.beforeCommit = async () => { delete store.beforeCommit; entered(); await held; };
+  const background = a.cloud._write();
+  await committing;
+  const flush = a.cloud.flush();
+  driveJourney(a, 3);
+  release();
+  assert.equal(await background, true);
+  assert.equal(await flush, true);
+  assert.equal(store.data.journey.rams, 3);
+  assert.equal(store.data.cleared['city-0'], true);
+});
+
+test('a quiet follow-up flush failure does not sign out or discard the local recap', async () => {
+  const store = {}, local = new Map(), a = device(store, local);
+  await a.login();
+  driveJourney(a, 2);
+  let entered, release;
+  const committing = new Promise(resolve => { entered = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  store.beforeCommit = async () => { delete store.beforeCommit; entered(); await held; };
+  const signingOut = a.cloud.signOut();
+  await committing;
+  driveJourney(a, 3);
+  store.offline = true;
+  release();
+  await signingOut;
+  assert.equal(a.signedOut, undefined, 'a failed follow-up must leave the account connected');
+  assert.equal(device({}, local).run('Journey.load().rams'), 5);
+  assert.equal(a.cloud.synced(), false);
+  store.offline = false;
+  assert.equal(await a.cloud.flush(), true);
+  assert.equal(store.data.journey.rams, 5);
+});
+
+test('a new tour during an explicit flush does not restore the prior tour quiet activity', async () => {
+  const store = {}, local = new Map(), a = device(store, local);
+  await a.login();
+  driveJourney(a, 2);
+  let entered, release;
+  const committing = new Promise(resolve => { entered = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  store.beforeCommit = async () => { delete store.beforeCommit; entered(); await held; };
+  const flush = a.cloud.flush();
+  await committing;
+  driveJourney(a, 3);
+  a.run('resetProgressForNewGame(200)');
+  driveJourney(a, 1);
+  release();
+  assert.equal(await flush, true);
+  assert.equal(store.data.newGameAt, 200);
+  assert.equal(store.data.journey.rams, 1);
+  assert.equal(device({}, local).run('Journey.load().rams'), 1);
+});
+
+// A failed local write is not a durable flush. Retain a retry marker for the
+// owner's already-folded totals without folding the same pending delta twice.
+for (const source of ['buffered activity', 'quiet checkpoint', 'stage result']) {
+  test('a guest retries the journey cache after temporary storage failure (' + source + ')', async () => {
+    const local = new Map(), a = device({}, local);
+    a.run(`let blockJourney = true;
+      const originalSet = localStorage.setItem;
+      localStorage.setItem = function(k,v) {
+        if (blockJourney && k === Journey.KEY) throw new Error('temporary quota');
+        return originalSet.call(this,k,v);
+      };`);
+    driveJourney(a, 2);
+    if (source === 'quiet checkpoint') a.run('Journey.save(true)');
+    if (source === 'stage result') a.run('app.timeLeft=7; Journey.won(GLOBE_CITIES[0],false)');
+    assert.equal(await a.cloud.flush(), false, 'a guest cannot report an unsuccessful durable save');
+    assert.equal(a.run('Journey.load().rams'), 2, 'in-memory activity survives');
+    assert.equal(local.has('globerun_journey_v1'), false);
+    a.run('blockJourney=false');
+    assert.equal(await a.cloud.flush(), true, 'retry without new activity persists the in-memory totals');
+    assert.equal(device({}, local).run('Journey.load().rams'), 2);
+    driveJourney(a, 3);
+    assert.equal(await a.cloud.flush(), true);
+    const saved = device({}, local).run('Journey.load()');
+    assert.deepEqual([saved.rams, saved.sec, saved.ride.car], [5, 5, 5]);
+    if (source === 'stage result') assert.equal(saved.mounts.car, 1);
+    assert.equal(await a.cloud.flush(), true);
+    assert.equal(device({}, local).run('Journey.load().rams'), 5);
+  });
+}
+
+test('a synced explicit flush rejects an unreadable local tour stamp', async () => {
+  const store = {}, local = new Map(), a = device(store, local);
+  await a.login();
+  const revision = store.data.revision;
+  a.run(`const originalGet = localStorage.getItem;
+    localStorage.getItem = function(k) {
+      if (k === SaveStore.TOUR) throw new Error('stamp unavailable');
+      return originalGet.call(this,k);
+    };`);
+  assert.equal(await a.cloud.flush(), false);
+  assert.equal(store.data.revision, revision);
+  assert.equal(a.run('SaveStore.readOnly'), true);
+});
+
+test('failed guest cache retries cannot carry the previous tour into a fresh one', async () => {
+  const local = new Map(), a = device({}, local);
+  a.run(`let blockJourney = true;
+    const originalSet = localStorage.setItem;
+    localStorage.setItem = function(k,v) {
+      if (blockJourney && k === Journey.KEY) throw new Error('temporary quota');
+      return originalSet.call(this,k,v);
+    };`);
+  driveJourney(a, 3);
+  await a.cloud.flush();
+  a.run('blockJourney=false; resetProgressForNewGame(200)');
+  driveJourney(a, 1);
+  assert.equal(await a.cloud.flush(), true);
+  assert.equal(device({}, local).run('Journey.load().rams'), 1);
+});
+
+test('signed-in recap can recover the cache even when a cloud save already preserved it', async () => {
+  const store = {}, local = new Map(), a = device(store, local);
+  await a.login();
+  a.run(`let blockJourney = true;
+    const originalSet = localStorage.setItem;
+    localStorage.setItem = function(k,v) {
+      if (blockJourney && k === Journey.KEY) throw new Error('temporary quota');
+      return originalSet.call(this,k,v);
+    };`);
+  driveJourney(a, 2);
+  assert.equal(await a.cloud.flush(), true, 'the cloud is a durable copy while the local cache is unavailable');
+  assert.equal(store.data.journey.rams, 2);
+  a.run('blockJourney=false');
+  assert.equal(await a.cloud.flush(), true);
+  assert.equal(device({}, local).run('Journey.load().rams'), 2);
+});

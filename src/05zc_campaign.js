@@ -79,13 +79,18 @@
       // reads on the per-frame clock and ram paths.
       load() { return this.snapshot(); },
       save(quiet, s = this.snapshot()) {
-        this.s = s; SaveStore.write(this.KEY, s); this._dirty = 0;
+        this.s = s;
+        const stored = SaveStore.write(this.KEY, s);
+        // The pending delta is now in s, whether or not storage accepted it.
+        // Keep a retry marker (not that delta) until the cache is durable.
+        this._dirty = stored ? 0 : 1;
         this._pending = { rams: 0, sec: 0, ride: {} };
         if (!quiet) CloudSave.markDirty();
+        return stored;
       },
       // Commit pending counters to the shared local cache before a cloud
       // transaction starts, never inside its potentially repeated callback.
-      flushPending() { if (this._dirty) this.save(true); },
+      flushPending() { return !this._dirty || this.save(true); },
       merge(o) {
         if (!o || typeof o !== 'object') return;
         this.save(true, this.snapshot(o));
