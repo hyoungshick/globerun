@@ -148,9 +148,7 @@
         const F = b.life && b.life.foot;
         if (!F) return b.hitR;
         const a = F.hw * 0.92 + 0.3, c = F.hl * 0.92 + 0.3;
-        const dx = px - b.x, dz = pz - b.z, n = Math.hypot(dx, dz) || 1;
-        const lx = (dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw)) / n, lz = (dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / n;
-        return (a * c) / Math.sqrt(c * c * lx * lx + a * a * lz * lz);
+        return PhysicsArena.ellipseContactR(b, px, pz, a, c);
       },
       isAirborne(b) {
         if (typeof FinalDuel !== 'undefined' && FinalDuel.b === b && FinalDuel.outOfReach()) return true;

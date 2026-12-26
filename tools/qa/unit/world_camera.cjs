@@ -786,3 +786,105 @@ test('a bus or a tram turns a ride aside, round its nearer corner, and never pin
   assert.ok(r.right.speed > 38 * 0.5 && r.graze.speed > 38 * 0.97, 'square on it keeps over half its speed, along the flank nearly all');
   assert.ok(r.slid > 2.5, 'held against it, it slides on past'); assert.equal(r.monster, 0, 'a monster is there to be rammed: no slipping round it');
 });
+
+// Rule 8: cooldown never opens a solid body; a centre overlap has a finite
+// contact radius and a unit separation normal, just like an ordinary ram.
+// The Titan can pounce onto the exact position of a stationary rider.
+for (const kind of ['city monster', 'Titan armour', 'Titan core car']) {
+  for (const gap of [0, 0.01, 2]) {
+    for (const cooldown of [false, true]) {
+      test('boss centre contact: '+kind+' gap='+gap+' cooldown='+cooldown, () => {
+        const d = collisionFrame('ram recoil', false, 1000, `
+          world.items=[]; const b=world.boss; b.x=${gap}; b.z=0;
+          b.curSpd=20; app.speed=0; PhysicsArena.vx=PhysicsArena.vz=0;
+          app.invulnTimer=10; PhysicsArena.bossHitCooldown=${cooldown?1:0};
+          b.hitR=4;
+          if (${JSON.stringify(kind)}!=='city monster') {
+            FinalDuel.b=b; FinalDuel.form=${kind==='Titan armour'?1:2};
+            FinalDuel._dims=()=>({hw:${kind==='Titan armour'?8:2},hd:${kind==='Titan armour'?6:4},h:10});
+            b.hitR=FinalDuel._contactR(b,app.px,app.pz);
+          }
+          app.expectedContact=b.hitR+MOUNTS[app.mountId].radius;
+        `);
+        const result=d.run(`({x:app.px,z:app.pz,r:world.boss.hitR,contact:app.expectedContact,
+          distance:Math.hypot(app.px-world.boss.x,app.pz-world.boss.z),
+          vx:PhysicsArena.impVx,vz:PhysicsArena.impVz,hp:world.boss.hp,hearts:app.hearts})`);
+        assert.ok([result.x,result.z,result.r,result.vx,result.vz].every(Number.isFinite), 'contact must be finite: '+JSON.stringify(result));
+        assert.ok(result.distance>=result.contact-1e-6, 'solid body must separate the rider: '+JSON.stringify(result));
+        if(cooldown) assert.equal(result.hp,1000,'cooldown never counts another blow');
+        assert.equal(result.hearts,3,'no loss on an invulnerable parked rider');
+      });
+    }
+  }
+}
+
+for(const gap of [0, 0.01, 2]) {
+  test('boss centre contact: grind and release gap='+gap, () => {
+    const d=setup();
+    const r=d.run(`(()=>{
+      app.mode='driving';app.mountId='car';app.px=0;app.pz=0;app.heading=Math.PI/2;app.keys.up=true;
+      const A=PhysicsArena,b={x:${gap},z:0,hitR:4,hp:1000,curSpd:8};
+      world.boss=b;A.grind={t:1,ticks:1,next:1};A.impVx=A.impVz=0;
+      A.updateGrind(.05,MOUNTS.car.radius);
+      const moved=Math.hypot(app.px-b.x,app.pz-b.z);
+      // Exercise release at the same singularity independently.
+      app.px=0;app.pz=0;A._endGrind(b);
+      return {moved,expected:${gap}+(4+MOUNTS.car.radius+.5-${gap})*followK(9,.05),imp:Math.hypot(A.impVx,A.impVz),active:!!A.grind};
+    })()`);
+    assert.ok(Math.abs(r.moved-r.expected)<1e-6, 'latch separates along a unit normal: '+JSON.stringify(r));
+    assert.ok(Math.abs(r.imp-8)<1e-6, 'release applies its normal impulse: '+JSON.stringify(r));
+    assert.equal(r.active,false);
+  });
+}
+
+for(const gap of [0, 0.01, 2]) {
+  test('boss centre contact: form-break throws the rider clear gap='+gap, () => {
+    const d=duelResources();
+    const r=d.run(`(()=>{
+      const F=FinalDuel,b=attackBoss; F.form=1;F.pool=10;F.state='stalk';F.breaking=false;
+      F.last=null; b.maxHp=F._hp(0); b.x=${gap};b.z=0;
+      app.px=0;app.pz=0;app.heading=Math.PI/2;PhysicsArena.vx=20;PhysicsArena.vz=0;
+      F._cancelAttack=silent;F._onDamage(10);
+      return {form:F.form,breaking:F.breaking,dx:F.breakHit.ux,dz:F.breakHit.uz};
+    })()`);
+    assert.equal(r.form,2);assert.equal(r.breaking,true);
+    assert.ok(Math.abs(r.dx+1)<1e-9 && Math.abs(r.dz)<1e-9, 'form change must throw the rider clear, not keep it in the core: '+JSON.stringify(r));
+  });
+}
+
+// The same invariant applies before the city chase and in its parallel escape
+// stage, not only in the main physical contact block and the final duel.
+for (const gap of [0, .005, 2]) {
+  test('boss centre contact: city ellipse and warning gap='+gap, () => {
+    const d=setup();
+    const r=d.run(`(()=>{
+      const b={x:${gap},z:0,yaw:0,hitR:4,life:{foot:{hw:4,hl:7}},mesh:{visible:true}};
+      Object.assign(app,{mode:'driving',phase:'warning',paused:false,mountId:'car',px:0,pz:0,heading:Math.PI/2,speed:20});
+      PhysicsArena.vx=20;PhysicsArena.vz=PhysicsArena.impVx=PhysicsArena.impVz=0;
+      StageFlow.boss=b;StageFlow.phase='warning';StageFlow.t=0;let starts=0;
+      StageFlow.startRampage=()=>{starts++;};BossLife.animate=BossLife.onHit=PhysicsArena.addImpactFeedback=silent;
+      const radius=BossLife.contactR(b, app.px, app.pz), expected=radius+MOUNTS.car.radius+.4;
+      StageFlow.update(.05);
+      return {radius,expected,starts,dist:Math.hypot(app.px-b.x,app.pz-b.z)};
+    })()`);
+    assert.ok(Number.isFinite(r.radius),'ordinary body ellipse must be finite');
+    assert.equal(r.starts,1,'touch triggers the warning-to-rampage transition once');
+    assert.ok(Math.abs(r.dist-r.expected)<1e-6,'warning contact separates the rider: '+JSON.stringify(r));
+  });
+  test('boss centre contact: escape solid while hit cooldown runs gap='+gap, () => {
+    const d=escapeFixture();
+    const r=d.run(`(()=>{
+      const E=BonusEscape,b=E.b; Object.assign(b,{x:${gap},z:0,yaw:0});
+      Object.assign(app,{px:0,pz:0,heading:Math.PI/2,speed:0,invulnTimer:10});
+      PhysicsArena.vx=PhysicsArena.vz=0; E.spd=0;E.stun=10;E.hitCd=1;
+      E.leapCd=E.chargeCd=99;E.leap=E.charge=null;E.clock=0;
+      MonsterKit.update=silent;FinalDuel._dims=()=>({hw:8,hd:6,h:12});
+      E.update(.05,true);
+      const expected=MOUNTS.car.radius+Math.max(2,FinalDuel._contactR(b,app.px,app.pz)-.4);
+      return {expected,dist:Math.hypot(app.px-b.x,app.pz-b.z),hits:BonusRunner.hits};
+    })()`);
+    assert.ok(Number.isFinite(r.expected),'escape ellipse must be finite');
+    assert.ok(Math.abs(r.dist-r.expected)<1e-6,'escape body separates even during hit cooldown: '+JSON.stringify(r));
+    assert.equal(r.hits,0,'no cooldown damage');
+  });
+}

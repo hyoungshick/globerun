@@ -119,7 +119,7 @@ function collisionFrame(kind, lethal, bossHp=1000, extra='') {
     }
     function collisionBoundary() {
       const dt=.05,mount=MOUNTS[app.mountId],pRad=mount.radius,px=app.px,pz=app.pz,isDashingAny=false;
-      ${section('if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0', 'const longAccel = (app.speed - this.prevSpeed)')}
+      ${section('if (world.boss && !world.boss.defeated && this.bossHitCooldown > 0', 'const longAccel = (app.speed - this.prevSpeed)')}
       app.collisionTail=true;
     }
     // Normal damage and terminal outcomes are real, only rendering/audio is stubbed.
