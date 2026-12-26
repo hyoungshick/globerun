@@ -728,7 +728,7 @@
     };
 
     // -------------------------------------------------------------------------
-    // Street things that give way (lamps, traffic lights, benches, bins, bollards, hydrants): they
+    // Street things that give way (lamps, traffic lights, benches, bins, bollards, hydrants, planters): they
     // stand on the sidewalk, and a ride that drives into one knocks it over. It falls away from the hit with a clang and sparks, the ride loses a
     // little speed and feels a light knock, and that pole is down for the rest of the run. Every
     // run starts with them all standing (RUN_RELEASES). Built with each city (clear), drawn as
@@ -739,7 +739,7 @@
       list: [], grid: new Map(), CELL: 24,
       KNOCK: { r: 0.3, minSpeed: 3, slow: 0.93, fall: 0.6, slide: 0.8 },
       // What each kind does when it is hit (anything not given is as for a pole).
-      KINDS: { stall: { slow: 0.95, slide: 2.4 }, bench: { slow: 0.95, slide: 1.6 }, bin: { slow: 0.97, slide: 3 }, bollard: { slow: 0.96, slide: 1.4 }, hydrant: { slow: 0.95, slide: 1.2 }, bush: { slow: 0.97 } },
+      KINDS: { planter_box: { slow: 0.93, slide: 1.2 }, stall: { slow: 0.95, slide: 2.4 }, bench: { slow: 0.95, slide: 1.6 }, bin: { slow: 0.97, slide: 3 }, bollard: { slow: 0.96, slide: 1.4 }, hydrant: { slow: 0.95, slide: 1.2 }, bush: { slow: 0.97 } },
       shaking: [],
       _key(x, z) { return Math.floor(x / this.CELL) + ',' + Math.floor(z / this.CELL); },
       clear() { this.list = []; this.grid = new Map(); this.shaking = []; },
@@ -845,7 +845,7 @@
     };
 
     // Solid street scenery: what a ride cannot push aside. A mesh marked `userData.solidProp` (a bus
-    // shelter, a planter, a gantry post, a bridge tower or railing) and the trunk of every street tree
+    // shelter, a gantry post, a bridge tower or railing) and the trunk of every street tree
     // stop the ride where they are drawn: their size is measured from their geometry at a car's height.
     const SolidScenery = {
       LOW: 0.3, HIGH: 1.6,
@@ -901,7 +901,7 @@
       _trunk(f, x, z, sx, sz, yaw, h, flora, leaf) {
         const c = Math.cos(yaw), s = Math.sin(yaw);
         PhysicsArena.registerSolidProp({ cx: x + f.cx * sx * c + f.cz * sz * s, cz: z + f.cz * sz * c - f.cx * sx * s,
-          r: (f.lw * sx + f.ld * sz) / 2, h, flora, leaf });
+          r: (f.lw * sx + f.ld * sz) / 2, h, flora, leaf, tree: true });
       },
       addProceduralTrunks(geo, y, scale, coords) {
         // Geometry is per build, so measure once without adding it to the persistent kit cache.

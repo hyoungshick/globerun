@@ -17,7 +17,8 @@ with sync_playwright() as p:
     pg.goto(URL + '?notitle'); pg.wait_for_function("typeof app!=='undefined' && app.mode==='globe'", timeout=180000)
 
     st = json.loads(pg.evaluate("""(() => {
-        const sc = RenderFX.liveScene(), keepMode = app.mode, keepPhase = app.phase, keepCity = app.activeCity;
+        const sc = RenderFX.liveScene(), keepMode = app.mode, keepPhase = app.phase, keepCity = app.activeCity, keepShown = cityWorldGroup.visible;
+        cityWorldGroup.visible = true;   // a run is driven, won and shown in the city
         app.activeCity = GLOBE_CITIES.find((c) => c.id === 'cairo-giza');
         app.mode = 'driving'; app.phase = 'chase';
         MonsterKit.stormOn = 0; MonsterKit.stormT = 0; MonsterKit._storm(0.016);
@@ -30,7 +31,7 @@ with sync_playwright() as p:
         // and the storm itself stops once the chase is over
         app.mode = 'driving'; app.phase = 'result'; MonsterKit._storm(0.016);
         const stopped = { on: MonsterKit.stormOn > 0, owned: !!(sc.fog && sc.fog.owned) };
-        app.mode = keepMode; app.phase = keepPhase; app.activeCity = keepCity;
+        app.mode = keepMode; app.phase = keepPhase; app.activeCity = keepCity; cityWorldGroup.visible = keepShown;
         return JSON.stringify({ during, heldWhileDriving, afterWin, stopped });
       })()"""))
     print('storm', st)

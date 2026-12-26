@@ -10153,15 +10153,16 @@
       propAt(x, z, r, y) { return this.solidPropsAt(x, z).some((b) => y < b.h && !!this.bldOverlap(b, x, z, r)); },
 
       WALL_E: 0.18,    // wall restitution: how much of the push into a wall comes back as a bounce
+      TREE_MU: 0.2,    // the same for a tree trunk
       WALL_MU: 0.45,   // wall friction: speed lost along the wall per unit of the hit
       // The velocity after hitting a wall with outward normal (nx, nz): the push into the wall comes
       // back as a small bounce (WALL_E) and the slide along it loses WALL_MU of the push (Coulomb),
       // never more than it had. A hit never adds speed.
-      wallBounce(vx, vz, nx, nz) {
+      wallBounce(vx, vz, nx, nz, mu = this.WALL_MU) {
         const vn = vx * nx + vz * nz;
         if (vn >= 0) return [vx, vz];
         const tx = vx - vn * nx, tz = vz - vn * nz, vt = Math.hypot(tx, tz);
-        const keep = vt > 1e-4 ? Math.max(0, 1 - this.WALL_MU * (1 + this.WALL_E) * -vn / vt) : 0;
+        const keep = vt > 1e-4 ? Math.max(0, 1 - mu * (1 + this.WALL_E) * -vn / vt) : 0;
         return [tx * keep - this.WALL_E * vn * nx, tz * keep - this.WALL_E * vn * nz];
       },
       // Whether a circle of radius r at (x, z), at height y, touches any building wall.
@@ -10181,7 +10182,9 @@
       },
 
       // The ride met a solid (overlap ov): push it out, stop it as a wall does, and say so. True when the hit ended the run.
-      _hitWall(ov, pRad, mat) {
+      // A tree (tree: its solid prop) is slim: the ride slides off it to the nearer side instead of standing against it,
+      // the bark takes less speed than a wall, and it never costs hearts.
+      _hitWall(ov, pRad, mat, tree) {
         const nx = ov.nx, nz = ov.nz;
         app.px += nx * (ov.pen + 0.08); app.pz += nz * (ov.pen + 0.08);
         const fx = Math.sin(app.heading), fz = Math.cos(app.heading);
@@ -10195,9 +10198,13 @@
           // (Coulomb). A head-on hit stops the ride; a graze keeps most of its speed. The ride
           // keeps its heading (no snap along the wall); an off-centre hit only turns it a little.
           const tangX = vxCur - vn * nx, tangZ = vzCur - vn * nz;
-          const [outX, outZ] = this.wallBounce(vxCur, vzCur, nx, nz);
+          const [outX, outZ] = this.wallBounce(vxCur, vzCur, nx, nz, tree ? this.TREE_MU : this.WALL_MU);
           app.speed = outX * fx + outZ * fz;
           this.impVx = outX - fx * app.speed; this.impVz = outZ - fz * app.speed;
+          if (tree) {
+            const w = this.wayRound({ x: tree.cx, z: tree.cz }, nx, nz), k = Math.min(1, -vn / 14);
+            this.impVx += w.x * 6 * k; this.impVz += w.z * 6 * k;
+          }
           FeelFX.scrape(app.px - nx * pRad, app.pz - nz * pRad, tangX, tangZ, -vn);
           // What the wall sounds and looks like follows from how the ride met it: a slow nudge thuds, a fast one
           // rings and buckles the nose, a graze mostly slides.
@@ -10212,8 +10219,8 @@
           if (this.collisionCooldown <= 0 && Math.abs(vn) > 9.5) {
             this.collisionCooldown = 1.65;
             FXPool.spawnBurst(app.px - nx * pRad, 0.9, app.pz - nz * pRad, 0xfde047, 8);
-            if (Math.abs(vn) <= 25.0) RideDamage.take(app.px - nx * pRad, app.pz - nz * pRad, nx, nz, 0.3 + Math.abs(vn) / 45);
-            if (Math.abs(vn) > 25.0) {
+            if (tree || Math.abs(vn) <= 25.0) RideDamage.take(app.px - nx * pRad, app.pz - nz * pRad, nx, nz, 0.3 + Math.min(25, Math.abs(vn)) / 45);
+            if (Math.abs(vn) > 25.0 && !tree) {
               this.losePlayerHearts(0.25, app.px - nx * pRad, app.pz - nz * pRad, 0.0);
               if (this.halted()) return true;
             }
@@ -10313,7 +10320,7 @@
         const into = -(Math.sin(app.heading) * nx + Math.cos(app.heading) * nz) * this.travelSign();
         if (into > 0) app.speed *= 1 - (v ? 0.4 : 0.8) * into * followK(9, dt);
         if (v && Math.abs(app.speed) > 1.5) {
-          const w = this.wayRound(v, nx, nz), slip = (2 + 7 * Math.max(0, into)) * dt, along = Math.abs(Math.sin(app.heading) * w.x + Math.cos(app.heading) * w.z) * Math.abs(app.speed);
+          const w = this.wayRound(v.mesh.position, nx, nz), slip = (2 + 7 * Math.max(0, into)) * dt, along = Math.abs(Math.sin(app.heading) * w.x + Math.cos(app.heading) * w.z) * Math.abs(app.speed);
           app.px += w.x * slip; app.pz += w.z * slip;
           if (along > 6) FeelFX.scrape(app.px - nx * 1.1, app.pz - nz * 1.1, w.x * along, w.z * along, into * Math.abs(app.speed));
         }
@@ -10324,14 +10331,14 @@
       // Along the side of a vehicle, the way round it: the way the ride is already going, or, square on, toward the nearer corner.
       wayRound(v, nx, nz) {
         let x = -nz, z = nx;
-        const go = (Math.sin(app.heading) * x + Math.cos(app.heading) * z) * this.travelSign(), off = (app.px - v.mesh.position.x) * x + (app.pz - v.mesh.position.z) * z;
+        const go = (Math.sin(app.heading) * x + Math.cos(app.heading) * z) * this.travelSign(), off = (app.px - v.x) * x + (app.pz - v.z) * z;
         if ((Math.abs(go) > 0.2 ? go : off) < 0) { x = -x; z = -z; }
         return { x, z };
       },
       // A blow against something far heavier (a bus, a tram): it turns the ride aside instead of throwing it straight back.
       // Square on it costs a good part of the speed; along the flank next to none. Returns how square it was (0 to 1).
       glanceOff(v, nx, nz) {
-        const sign = this.travelSign(), fx = Math.sin(app.heading) * sign, fz = Math.cos(app.heading) * sign, into = Math.max(0, Math.min(1, -(fx * nx + fz * nz))), w = this.wayRound(v, nx, nz);
+        const sign = this.travelSign(), fx = Math.sin(app.heading) * sign, fz = Math.cos(app.heading) * sign, into = Math.max(0, Math.min(1, -(fx * nx + fz * nz))), w = this.wayRound(v.mesh.position, nx, nz);
         this.impVx = nx * (3 + 5 * into) + w.x * (3 + 8 * into); this.impVz = nz * (3 + 5 * into) + w.z * (3 + 8 * into);
         this.yawSpinVel = (fz * w.x - fx * w.z >= 0 ? 1 : -1) * (0.3 + 1.1 * into);   // the travelling end comes round toward the way out
         app.speed *= 1 - 0.42 * into * into;
@@ -11608,7 +11615,7 @@
           const ov = this.bldOverlap(b, app.px, app.pz, pRad);
           if (!ov) continue;
           const v = Math.abs(app.speed);
-          if (this._hitWall(ov, pRad, b.flora ? 'wood' : 'metal')) return;
+          if (this._hitWall(ov, pRad, b.tree ? 'wood' : 'metal', b.tree ? b : null)) return;
           if (this.wallPush && b.flora) StreetProps.shake(b, v);
         }
         this.wallX = app.px; this.wallZ = app.pz;
@@ -15029,7 +15036,7 @@
         addEdgeToSpatialGrid(eIdx, edgeObj);
       });
 
-      const rawTreeCandidates = [];
+      const rawTreeCandidates = [], TREE_ROW = 4.6;   // metres from the road's edge to the street trees: room to run wide
       const sidewalkWidthPad = 1.85;
       // Racing kerbs along every road edge: the red and white band marks where the road ends.
       // Drawn just under the asphalt layer, so crossing roads and junctions cover them cleanly.
@@ -15180,8 +15187,8 @@
           for (let d = 18; d < edgeObj.len - 16; d += 26) {
             const frac = d / edgeObj.len;
             const sx = na.x + edgeObj.dx * frac, sz = na.z + edgeObj.dz * frac;
-            rawTreeCandidates.push({ x: sx + edgeObj.nx * (edgeObj.halfW + 3.1), z: sz + edgeObj.nz * (edgeObj.halfW + 3.1) });
-            rawTreeCandidates.push({ x: sx - edgeObj.nx * (edgeObj.halfW + 3.1), z: sz - edgeObj.nz * (edgeObj.halfW + 3.1) });
+            rawTreeCandidates.push({ x: sx + edgeObj.nx * (edgeObj.halfW + TREE_ROW), z: sz + edgeObj.nz * (edgeObj.halfW + TREE_ROW) });
+            rawTreeCandidates.push({ x: sx - edgeObj.nx * (edgeObj.halfW + TREE_ROW), z: sz - edgeObj.nz * (edgeObj.halfW + TREE_ROW) });
           }
           // Ornate Curved-Arm Glowing Streetlamps & Sidewalk Café Parasols outside driving lanes!
           if (!edgeObj.isNarrow && edgeObj.len >= 48 && eIdx % 2 === 0 && CityKit.has('lamp_single')) {
@@ -15281,8 +15288,10 @@
       if (city.noFlora) rawTreeCandidates.length = 0;
       const treeCoords = rawTreeCandidates.filter((pt) => {
         const env = queryEnvironmentAt(pt.x, pt.z);
-        // A trunk is solid, so it keeps a ride's width clear of every road, not only the one it lines.
-        return !env.onRoad && env.waterDepth <= 0.02 && ![[1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].some(([ox, oz]) => queryEnvironmentAt(pt.x + ox, pt.z + oz).onRoad);
+        // A trunk is solid, so it keeps clear of every road, not only the one it lines (most of all outside a corner,
+        // where a ride runs wide), and never stands in a building.
+        return !env.onRoad && env.waterDepth <= 0.02 && !PhysicsArena.wallAt(pt.x, pt.z, 0.9, 0) &&
+          ![[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]].some(([ox, oz]) => queryEnvironmentAt(pt.x + ox * 2.9, pt.z + oz * 2.9).onRoad);
       }).slice(0, 680);
       CityAttractionFactory.buildCityStreetFlora(city.floraKind || 'manicured_avenue', treeCoords, cityWorldGroup);
       (world._kitPropSpots || []).forEach((sp) => {
@@ -15295,7 +15304,7 @@
         m.position.set(sp.x, 0, sp.z); m.rotation.y = Math.atan2(sp.tx, sp.tz);   // front (+Z) to the road
         if (sp.kind === 'bollard' || sp.kind === 'hydrant' || sp.kind === 'bin') m.castShadow = false;
         cityWorldGroup.add(m);
-        if (sp.kind === 'bus_shelter' || sp.kind === 'planter_box') m.userData.solidProp = true;
+        if (sp.kind === 'bus_shelter') m.userData.solidProp = true;
         else { const f = SolidScenery.footprint(m.geometry); StreetProps.add(m, sp.x, sp.z, sp.kind, f ? (f.lw + f.ld) / 2 : 0.3); }
       });
       world._kitPropSpots = [];
@@ -16243,6 +16252,86 @@
           r.setRenderTarget(null);
           r.render(this.scene, this.camera);
         }
+      }
+    };
+
+    // ------------------------------------------------------------------------
+    // Gets a new stage ready on the GPU before it is driven. A shader is compiled, a picture sent and a shape
+    // uploaded the first time each is drawn, so a fresh city used to stall a frame whenever something new came into
+    // view: two dozen shaders and over a thousand shapes during the free ride alone. StageWarm draws the stage a few
+    // objects at a time into a tiny target while the ride is being picked, with the scene's own light and fog, so
+    // the programs are the very ones the ride will use. First one object for every shader and every picture, then the rest from near to far. Whoever is quick at the pick waits once, before the ride moves.
+    // ------------------------------------------------------------------------
+    const StageWarm = {
+      LAYER: 30, FIRST: 3, REST: 16, RIDE: 8, NEAR: 220,   // objects a frame: new shaders and pictures, the rest, while driving; metres
+      queue: [], firsts: 0, ready: null, started: false, rt: null, cam: null,
+      reset() { this.queue = []; this.firsts = 0; this.ready = null; this.started = false; },
+      // Called whenever the city is put on show; a stage is listed once.
+      begin() {
+        if (!RenderFX.scene || !world.baseGround || this.ready === world.baseGround) return;
+        this.ready = world.baseGround; this.started = false;
+        RoadFeel._ensure();   // its grass and dust are otherwise made the first time the ride leaves the road
+        const scene = RenderFX.scene, seen = new Set(), first = [], rest = [], hidden = [], held = StageFlow.boss && StageFlow.boss.mesh, v = new THREE.Vector3();
+        scene.updateMatrixWorld();
+        // What a material brings that is new: its shader (its kind, its switches and which pictures it has) and those pictures.
+        const news = (o) => [].concat(o.material).map((m) => {
+          const pics = Object.keys(m).filter((k) => m[k] && m[k].isTexture);
+          return [[m.type, m.vertexShader, m.fragmentShader, m.customProgramCacheKey(), JSON.stringify(m.defines), pics.map((k) => k + m[k].encoding), m.side, m.vertexColors, m.flatShading, m.fog,
+            m.alphaTest, m.combine, m.toneMapped, m.premultipliedAlpha, m.clearcoat > 0, m.sizeAttenuation, !!o.isInstancedMesh, !!o.instanceColor, !!o.isSkinnedMesh].join()].concat(pics.map((k) => m[k].uuid));
+        }).flat();
+        const list = (o, shown) => {
+          if (o === held) shown = true;                    // the monster waits out of sight and comes in whole
+          else if (!o.visible || !(o.layers.mask & camera.layers.mask)) shown = false;   // InstanceMirror keeps its sources on a layer of their own
+          if (o.material && (o.isMesh || o.isSprite || o.isPoints || o.isLine)) (shown ? rest : hidden).push(o);
+          o.children.forEach((c) => list(c, shown));
+        };
+        list(scene, true);
+        // Something hidden (a pool of sparks, the source of an instanced copy) only needs its material ready.
+        const take = (o) => { const n = news(o).filter((k) => !seen.has(k)); if (!n.length) return false; n.forEach((k) => seen.add(k)); first.push(o); return true; };
+        const far = rest.filter((o) => !take(o)).map((o) => {
+          const b = o.geometry && o.geometry.boundingSphere;
+          if (b) v.copy(b.center).applyMatrix4(o.matrixWorld); else v.setFromMatrixPosition(o.matrixWorld);
+          return { o, d: Math.hypot(v.x - app.px, v.z - app.pz) - (b ? b.radius : 0) };
+        }).sort((a, b) => a.d - b.d);
+        hidden.forEach(take);
+        this.firsts = first.length; this.near = first.length + far.filter((f) => f.d < this.NEAR).length;
+        this.queue = first.concat(far.map((f) => f.o));
+      },
+      // One frame's share, from presentFrame.
+      step() {
+        if (!this.queue.length || !cityWorldGroup.visible) return;
+        let n = this.firsts > 0 ? this.FIRST : this.REST;
+        if (app.mode !== 'mountPick') {
+          n = this.started ? this.RIDE : Math.max(this.RIDE, this.near);   // what is left of the shaders and the near streets, once
+          this.started = true;
+        }
+        const part = this.queue.splice(0, n);
+        this.firsts = Math.max(0, this.firsts - part.length); this.near = Math.max(0, this.near - part.length);
+        this._draw(part);
+      },
+      _draw(part) {
+        const r = RenderFX.renderer, scene = RenderFX.scene, undo = [];
+        const put = (o, k, val) => { if (o[k] !== val) { const was = o[k]; undo.push(() => { o[k] = was; }); o[k] = val; } };
+        if (!this.rt) {
+          const like = RenderFX.composer && RenderFX.composer.renderTarget1 && RenderFX.composer.renderTarget1.texture;
+          this.rt = new THREE.WebGLRenderTarget(4, 4, like ? { type: like.type, format: like.format, encoding: like.encoding } : { encoding: r.outputEncoding });
+          this.cam = new THREE.PerspectiveCamera(); this.cam.layers.set(this.LAYER);
+        }
+        this.cam.position.copy(camera.position); this.cam.quaternion.copy(camera.quaternion); this.cam.projectionMatrix.copy(camera.projectionMatrix);
+        const lights = (o) => { if (!o.visible) return; if (o.isLight) o.layers.enable(this.LAYER); o.children.forEach(lights); };
+        lights(scene);                                     // the lights that are on now, before anything hidden is opened
+        part.forEach((o) => {
+          let top = o; while (top.parent) top = top.parent;
+          if (top !== scene) return;                       // taken away since it was listed
+          const mask = o.layers.mask; undo.push(() => { o.layers.mask = mask; });
+          o.layers.enable(this.LAYER); put(o, 'frustumCulled', false);
+          for (let a = o; a; a = a.parent) put(a, 'visible', true);
+        });
+        put(scene, 'autoUpdate', false);
+        const was = r.getRenderTarget();
+        try { r.setRenderTarget(this.rt); r.render(scene, this.cam); }
+        catch (e) { console.warn('[StageWarm] skipped', e); this.queue = []; }
+        finally { r.setRenderTarget(was); while (undo.length) undo.pop()(); }
       }
     };
 
@@ -17424,7 +17513,7 @@
     };
 
     // -------------------------------------------------------------------------
-    // Street things that give way (lamps, traffic lights, benches, bins, bollards, hydrants): they
+    // Street things that give way (lamps, traffic lights, benches, bins, bollards, hydrants, planters): they
     // stand on the sidewalk, and a ride that drives into one knocks it over. It falls away from the hit with a clang and sparks, the ride loses a
     // little speed and feels a light knock, and that pole is down for the rest of the run. Every
     // run starts with them all standing (RUN_RELEASES). Built with each city (clear), drawn as
@@ -17435,7 +17524,7 @@
       list: [], grid: new Map(), CELL: 24,
       KNOCK: { r: 0.3, minSpeed: 3, slow: 0.93, fall: 0.6, slide: 0.8 },
       // What each kind does when it is hit (anything not given is as for a pole).
-      KINDS: { stall: { slow: 0.95, slide: 2.4 }, bench: { slow: 0.95, slide: 1.6 }, bin: { slow: 0.97, slide: 3 }, bollard: { slow: 0.96, slide: 1.4 }, hydrant: { slow: 0.95, slide: 1.2 }, bush: { slow: 0.97 } },
+      KINDS: { planter_box: { slow: 0.93, slide: 1.2 }, stall: { slow: 0.95, slide: 2.4 }, bench: { slow: 0.95, slide: 1.6 }, bin: { slow: 0.97, slide: 3 }, bollard: { slow: 0.96, slide: 1.4 }, hydrant: { slow: 0.95, slide: 1.2 }, bush: { slow: 0.97 } },
       shaking: [],
       _key(x, z) { return Math.floor(x / this.CELL) + ',' + Math.floor(z / this.CELL); },
       clear() { this.list = []; this.grid = new Map(); this.shaking = []; },
@@ -17541,7 +17630,7 @@
     };
 
     // Solid street scenery: what a ride cannot push aside. A mesh marked `userData.solidProp` (a bus
-    // shelter, a planter, a gantry post, a bridge tower or railing) and the trunk of every street tree
+    // shelter, a gantry post, a bridge tower or railing) and the trunk of every street tree
     // stop the ride where they are drawn: their size is measured from their geometry at a car's height.
     const SolidScenery = {
       LOW: 0.3, HIGH: 1.6,
@@ -17597,7 +17686,7 @@
       _trunk(f, x, z, sx, sz, yaw, h, flora, leaf) {
         const c = Math.cos(yaw), s = Math.sin(yaw);
         PhysicsArena.registerSolidProp({ cx: x + f.cx * sx * c + f.cz * sz * s, cz: z + f.cz * sz * c - f.cx * sx * s,
-          r: (f.lw * sx + f.ld * sz) / 2, h, flora, leaf });
+          r: (f.lw * sx + f.ld * sz) / 2, h, flora, leaf, tree: true });
       },
       addProceduralTrunks(geo, y, scale, coords) {
         // Geometry is per build, so measure once without adding it to the persistent kit cache.
@@ -20646,6 +20735,7 @@
         playerRoot.position.set(app.px, 0.04, app.pz);
         playerRoot.rotation.set(0, app.heading, 0);
         applyTimeAndWeatherVisuals();
+        StageWarm.begin();
       },
 
       // Takes the city's monster off the street until its entrance and returns it. Several screens do
@@ -34658,6 +34748,7 @@
     const RUN_RELEASES = [
       ['DrivingInput', () => DrivingInput.reset()],
       ['WallUnstick', () => WallUnstick.reset()],
+      ['StageWarm', () => StageWarm.reset()],
       // A run boundary ends the ending session. A new tour leaves it to go stale, so abandonStaleRun
       // sends the old ending back to the globe as a whole.
       ['Ending', (all) => { if (!all) Ending.release(); }],
@@ -35229,7 +35320,9 @@
           skyMesh.material.color.setHex(skyHex);
         }
       }
-      const inCity = (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'finalTakedownCam' || app.mode === 'bridgeFallCam' || app.mode === 'highlightReplay' || app.mode === 'stageClear' || app.mode === 'endingCredits' || app.mode === 'endingTour');
+      // The city's fog and sky light go with the city being on show, whatever the screen (the ride pick and the
+      // starting grid too): switching either makes every shader of the city anew.
+      const inCity = !!(cityWorldGroup && cityWorldGroup.visible);
       if (sunOrbMesh) {
         sunOrbMesh.visible = inCity && !(skyMesh && skyMesh.material && skyMesh.material.uniforms);
         sunOrbMesh.position.set(app.px + sx * 8.5, sy * 8.5, app.pz + sz * 8.5);
@@ -37747,6 +37840,7 @@
       const moved = FeelFX.applyCamera(camera, app.paused ? 'paused' : app.mode);
       InstanceMirror.update(camera);
       GroundContact.update();
+      StageWarm.step();
       PerfHUD.beginRender();
       RenderFX.render(dt);
       PerfHUD.endRender();

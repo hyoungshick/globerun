@@ -2847,7 +2847,7 @@
         addEdgeToSpatialGrid(eIdx, edgeObj);
       });
 
-      const rawTreeCandidates = [];
+      const rawTreeCandidates = [], TREE_ROW = 4.6;   // metres from the road's edge to the street trees: room to run wide
       const sidewalkWidthPad = 1.85;
       // Racing kerbs along every road edge: the red and white band marks where the road ends.
       // Drawn just under the asphalt layer, so crossing roads and junctions cover them cleanly.
@@ -2998,8 +2998,8 @@
           for (let d = 18; d < edgeObj.len - 16; d += 26) {
             const frac = d / edgeObj.len;
             const sx = na.x + edgeObj.dx * frac, sz = na.z + edgeObj.dz * frac;
-            rawTreeCandidates.push({ x: sx + edgeObj.nx * (edgeObj.halfW + 3.1), z: sz + edgeObj.nz * (edgeObj.halfW + 3.1) });
-            rawTreeCandidates.push({ x: sx - edgeObj.nx * (edgeObj.halfW + 3.1), z: sz - edgeObj.nz * (edgeObj.halfW + 3.1) });
+            rawTreeCandidates.push({ x: sx + edgeObj.nx * (edgeObj.halfW + TREE_ROW), z: sz + edgeObj.nz * (edgeObj.halfW + TREE_ROW) });
+            rawTreeCandidates.push({ x: sx - edgeObj.nx * (edgeObj.halfW + TREE_ROW), z: sz - edgeObj.nz * (edgeObj.halfW + TREE_ROW) });
           }
           // Ornate Curved-Arm Glowing Streetlamps & Sidewalk Café Parasols outside driving lanes!
           if (!edgeObj.isNarrow && edgeObj.len >= 48 && eIdx % 2 === 0 && CityKit.has('lamp_single')) {
@@ -3099,8 +3099,10 @@
       if (city.noFlora) rawTreeCandidates.length = 0;
       const treeCoords = rawTreeCandidates.filter((pt) => {
         const env = queryEnvironmentAt(pt.x, pt.z);
-        // A trunk is solid, so it keeps a ride's width clear of every road, not only the one it lines.
-        return !env.onRoad && env.waterDepth <= 0.02 && ![[1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].some(([ox, oz]) => queryEnvironmentAt(pt.x + ox, pt.z + oz).onRoad);
+        // A trunk is solid, so it keeps clear of every road, not only the one it lines (most of all outside a corner,
+        // where a ride runs wide), and never stands in a building.
+        return !env.onRoad && env.waterDepth <= 0.02 && !PhysicsArena.wallAt(pt.x, pt.z, 0.9, 0) &&
+          ![[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]].some(([ox, oz]) => queryEnvironmentAt(pt.x + ox * 2.9, pt.z + oz * 2.9).onRoad);
       }).slice(0, 680);
       CityAttractionFactory.buildCityStreetFlora(city.floraKind || 'manicured_avenue', treeCoords, cityWorldGroup);
       (world._kitPropSpots || []).forEach((sp) => {
@@ -3113,7 +3115,7 @@
         m.position.set(sp.x, 0, sp.z); m.rotation.y = Math.atan2(sp.tx, sp.tz);   // front (+Z) to the road
         if (sp.kind === 'bollard' || sp.kind === 'hydrant' || sp.kind === 'bin') m.castShadow = false;
         cityWorldGroup.add(m);
-        if (sp.kind === 'bus_shelter' || sp.kind === 'planter_box') m.userData.solidProp = true;
+        if (sp.kind === 'bus_shelter') m.userData.solidProp = true;
         else { const f = SolidScenery.footprint(m.geometry); StreetProps.add(m, sp.x, sp.z, sp.kind, f ? (f.lw + f.ld) / 2 : 0.3); }
       });
       world._kitPropSpots = [];

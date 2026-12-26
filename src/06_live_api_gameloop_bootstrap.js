@@ -191,6 +191,7 @@
     const RUN_RELEASES = [
       ['DrivingInput', () => DrivingInput.reset()],
       ['WallUnstick', () => WallUnstick.reset()],
+      ['StageWarm', () => StageWarm.reset()],
       // A run boundary ends the ending session. A new tour leaves it to go stale, so abandonStaleRun
       // sends the old ending back to the globe as a whole.
       ['Ending', (all) => { if (!all) Ending.release(); }],
@@ -762,7 +763,9 @@
           skyMesh.material.color.setHex(skyHex);
         }
       }
-      const inCity = (app.mode === 'driving' || app.mode === 'bossIntro' || app.mode === 'finalTakedownCam' || app.mode === 'bridgeFallCam' || app.mode === 'highlightReplay' || app.mode === 'stageClear' || app.mode === 'endingCredits' || app.mode === 'endingTour');
+      // The city's fog and sky light go with the city being on show, whatever the screen (the ride pick and the
+      // starting grid too): switching either makes every shader of the city anew.
+      const inCity = !!(cityWorldGroup && cityWorldGroup.visible);
       if (sunOrbMesh) {
         sunOrbMesh.visible = inCity && !(skyMesh && skyMesh.material && skyMesh.material.uniforms);
         sunOrbMesh.position.set(app.px + sx * 8.5, sy * 8.5, app.pz + sz * 8.5);
@@ -3280,6 +3283,7 @@
       const moved = FeelFX.applyCamera(camera, app.paused ? 'paused' : app.mode);
       InstanceMirror.update(camera);
       GroundContact.update();
+      StageWarm.step();
       PerfHUD.beginRender();
       RenderFX.render(dt);
       PerfHUD.endRender();
