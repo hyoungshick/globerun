@@ -619,3 +619,18 @@ test('skipping during the drive releases the clip that was opened early', () => 
   assert.deepEqual([...d.run('revoked')],['blob:cue']);
   assert.equal(d.run('video.src'),'');
 });
+
+for(const exit of ['JourneyRecap.cancel()', 'TourScope.newRun()', 'TourScope.newTour()']) {
+  test('recap reveal starts fresh after '+exit,()=>{
+    const d=endingFlowFixture();
+    d.run('JourneyRecap.play(resumeEnding)');
+    const el=d.get('journeyRecap');
+    el.classList.add('s2','s3');
+    d.run(exit);
+    assert.ok(el.classList.contains('hidden'));
+    d.run('JourneyRecap.play(resumeEnding)');
+    for(const stage of ['s2','s3']) assert.equal(el.classList.contains(stage),false);
+    assert.ok(el.classList.contains('on'));
+    assert.equal(d.app.continues,0);
+  });
+}

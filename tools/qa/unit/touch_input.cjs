@@ -328,3 +328,45 @@ for (const [first, second] of [[20, 100], [100, 180]]) {
     assert.equal(arena.impVx, 0);
   });
 }
+
+// Every source must obey one logical steering state, including overlapping devices.
+const steeringSources = ['KeyA','ArrowLeft','touchL','KeyD','ArrowRight','touchR'];
+function sendSteer(d, source, down) {
+  if(source.startsWith('touch')) d.touch(down?'pointerdown':'pointerup',source==='touchL'?1:2,source==='touchL'?20:180);
+  else d.key(down?'keydown':'keyup',source);
+}
+for (const first of steeringSources) {
+  const left=steeringSources.indexOf(first)<3;
+  for(const opposite of steeringSources.slice(left?3:0,left?6:3)) {
+    test('overlap cannot prime a roll: '+first+' + '+opposite,()=>{
+      const d=steeringInput();
+      sendSteer(d,first,true); sendSteer(d,opposite,true);
+      assert.ok((d.app.keys.left||d.app.touch.left)&&(d.app.keys.right||d.app.touch.right));
+      sendSteer(d,first,false); sendSteer(d,opposite,false);
+      sendSteer(d,opposite,true);
+      assert.equal(d.app.boostGauge,50);
+      assert.equal(d.arena.impVx,0);
+    });
+  }
+  for(const next of steeringSources.slice(left?0:3,left?3:6)) {
+    test('two separate presses roll exactly once: '+first+' then '+next,()=>{
+      const d=steeringInput();
+      sendSteer(d,first,true); sendSteer(d,first,false); sendSteer(d,next,true);
+      assert.equal(d.app.boostGauge,40);
+      assert.ok(left?d.arena.impVx>0:d.arena.impVx<0);
+    });
+  }
+}
+for(const x of [20,180]) test('a slide changes steering without priming a roll '+x,()=>{
+  const d=steeringInput();
+  d.touch('pointerdown',1,200-x); d.touch('pointermove',1,x);
+  assert.equal(d.app.touch.left,x===20);
+  d.touch('pointerup',1,x); d.touch('pointerdown',2,x);
+  assert.equal(d.app.boostGauge,50);
+});
+
+test('steering taps have one owner in the built game',()=>{
+  const calls = html.match(/\bMountSkills\s*\.\s*noteSteerPress\s*\(/g) || [];
+  assert.equal(calls.length,1,'all controls must use the same transition');
+  assert.match(section('_steerTransition(before, press, cancelled) {','_syncSteer(press, cancelled) {'),/MountSkills\.noteSteerPress/);
+});
