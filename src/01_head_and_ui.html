@@ -2010,6 +2010,19 @@
   <!-- WINDOW 5: 3-STAR WOOD RESULT MODAL                                    -->
   <!-- ===================================================================== -->
   <!-- Stage transit card (shown over the globe during the plane flight) -->
+  <style>
+    /* A city picked on the globe: only where the jet is going. */
+    #transitCard.tc-picked > :nth-child(-n+3), #transitCard.tc-picked #transitRetryBtn { display: none; }
+    /* On a phone held sideways the card is one low strip, so the jet has the picture. */
+    @media (orientation: landscape) and (max-height: 520px) {
+      #transitCard:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; width: min(94vw, 42rem);
+        bottom: max(0.6rem, env(safe-area-inset-bottom)); padding: 0.5rem 1rem; grid-template-areas: "h h b" "t n b" "m p b"; }
+      #transitCard > * { margin-top: 0; }
+      #transitCard > :nth-child(1) { grid-area: h; } #transitCard > :nth-child(2) { grid-area: t; } #transitCard > :nth-child(3) { grid-area: m; }
+      #transitCard.tc-picked:not(.hidden) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n b" "p b"; width: min(94vw, 28rem); }
+      #transitCard > :nth-child(4) { grid-area: n; } #transitCard > :nth-child(5) { grid-area: p; } #transitCard > :nth-child(6) { grid-area: b; }
+    }
+  </style>
     <div id="transitCard" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 tan-panel rounded-3xl px-5 py-3 w-[min(92vw,26rem)] shadow-2xl pointer-events-auto">
       <div class="flex items-center justify-between gap-2">
         <span class="font-arcade text-amber-700 text-xs" data-tc-stage>STAGE 2</span>

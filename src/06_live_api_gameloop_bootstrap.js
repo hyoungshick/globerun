@@ -2184,7 +2184,18 @@
     function startCityDrive() {
       if (app.cityLoading || !refreshStoredTourProgress() || !canCityDrive(app.activeCity)) return;
       app.cityDriveNext = app.activeCity.id;
-      return launchDiveIntoCity();
+      return flyIntoCity();
+    }
+
+    // START and DRIVE on the globe: the jet flies to the city picked while it loads (StageTransit), as after a win.
+    function flyIntoCity() {
+      const from = StageTransit.comesFrom(app.activeCity);
+      if (!from || cityLoadRun || StageTransit.active || app.mode !== 'globe') return launchDiveIntoCity();
+      if (!refreshStoredTourProgress() || !Parts.refreshLocal()) return;
+      const drive = app.cityDriveNext;
+      prepareCityRun();
+      app.cityDriveNext = drive;
+      StageTransit.begin(from, app.activeCity, true);
     }
 
     function launchDiveIntoCity() {
@@ -2216,7 +2227,8 @@
       CloudSave._toast(app.lang === 'en' ? 'Could not load the city. Please try again.' : '도시를 불러오지 못했어요. 다시 시도해 주세요.');
     }
 
-    async function loadAndDiveIntoCity() {
+    // Everything of the last run ends and the next one starts clean, before its city loads.
+    function prepareCityRun() {
       TourScope.newRun();
       Journey.flushPending();
       app.runTour = currentTourId();   // the tour this run belongs to (BUG-20)
@@ -2231,7 +2243,12 @@
       app.paused = false;
       document.getElementById('optionsModal').classList.add('hidden');
       document.getElementById('highlightReplayOverlay').classList.add('hidden');
+    }
+
+    async function loadAndDiveIntoCity() {
+      prepareCityRun();
       SoundStudio.playUiConfirmSweep();
+      if (app.activeCity && !app.activeCity.isTutorial) StageTransit.at = app.activeCity;
       // The dive goes on only while this run is current (not left, not replaced by a newer tour).
       const task = TourScope.task('run', () => !staleRun());
       try { await task.until(buildCityOpenWorld(app.activeCity, task.valid)); }
@@ -3163,6 +3180,7 @@
         const s = app.dive || this.begin(app.activeCity);
         s.t = Math.min(1, s.t + dt / this.SEC);
         const smooth = (x) => x * x * (3 - 2 * x), spin = smooth(Math.min(1, s.t / 0.7)), k = smooth(s.t);
+        StageTransit.raiseLevers(smooth(Math.min(1, s.t / 0.5)));
         app.targetGlobeRotY = app.globeRotY = s.ry0 + s.turn * spin;
         app.targetGlobeRotX = app.globeRotX = s.rx0 + (s.rx1 - s.rx0) * spin;
         earthSphereMesh.rotation.set(app.globeRotX, app.globeRotY, 0);

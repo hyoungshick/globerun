@@ -557,7 +557,7 @@ function flightTrailFixture() {
     app.activeCity=GLOBE_CITIES[0]; app.runTour=currentTourId();
     earthSphereMesh=new THREE.Group(); globeGroup=new THREE.Group(); cityWorldGroup=new THREE.Group();
     playerRoot=new THREE.Group(); skyMesh=new THREE.Group(); scene={}; camera=new THREE.PerspectiveCamera();
-    TourStory.onFlight=()=>false; StageTransit._card=silent; RenderFX.clearEnvironment=silent;
+    TourStory.onFlight=()=>false; StageTransit._card=silent; StageTransit._livery=StageTransit._softTex=()=>new THREE.Texture(); RenderFX.clearEnvironment=silent;
     Chapter.update=silent; SfxBank.loop=()=>({set:silent});
     focusGlobeOnCity=c=>{app.activeCity=c};
     buildCityOpenWorld=()=>new Promise((resolve,reject)=>{app.flightReady=resolve;app.flightFail=reject});
@@ -603,6 +603,51 @@ for(const exit of ['normal','globe','retry','new tour','failed load']) {
     assert.ok(d.run('StageTransit.trail.geometry.getAttribute("position").count')<=2,'no prior route displayed for the first frames');
   });
 }
+
+test('the tour jet stays in the picture on every route, flies level enough, and hands the camera back as it took it',()=>{
+  const d=flightTrailFixture();
+  const r=JSON.parse(d.run(`(() => {
+    const out={routes:0,seen:0,lost:[],steep:0,trail:0,still:[],gap:9}, pins=pinMeshes=GLOBE_CITIES.map(c=>{const g=new THREE.Group(); g.position.copy(latLonToSphereVec3(c.lat,c.lon,22)); earthSphereMesh.add(g); return g;}), pin=pins[0];
+    globeGroup.position.set(-7,0,0); globeGroup.add(earthSphereMesh);
+    camera=new THREE.PerspectiveCamera(45,844/390,.75,2800);
+    const p=new THREE.Vector3(), f=new THREE.Vector3(), n=GLOBE_CITIES.length;
+    for(let a=0;a<n;a++) for(const k of [1,4,9]) {
+      const b=(a+k)%n; if(b===a) continue; out.routes++;
+      flyTrail(a,b);
+      for(let i=0;i<1200&&StageTransit.t<StageTransit.dur;i++) {
+        StageTransit.update(1/120,i/120);
+        // under the hull and both wing tips there is air above every lever within reach
+        if(StageTransit.plane.visible) for(const x of [-2.2,0,2.2]) { f.set(x,-.45,0).multiplyScalar(StageTransit.size).applyQuaternion(StageTransit.plane.quaternion).add(StageTransit.plane.position);
+          for(const g of pins) if(f.angleTo(g.position)*22<.8*g.scale.x+.6) out.gap=Math.min(out.gap,f.length()-22-2.94*g.scale.x); }
+        const u=StageTransit.t/StageTransit.dur; if(u<.2||u>.9) continue;
+        out.min=Math.min(out.min||1,pin.scale.x);
+        camera.updateMatrixWorld(true); earthSphereMesh.updateWorldMatrix(true,true);
+        StageTransit.plane.getWorldPosition(p).project(camera);
+        // the low card takes the last quarter of the screen
+        if(Math.abs(p.x)<.7&&p.y>-.4&&p.y<.85&&p.z<1) out.seen++; else out.lost.push([a,b,+u.toFixed(2),+p.x.toFixed(2),+p.y.toFixed(2)]);
+        const dir=StageTransit.plane.position.clone().normalize(); f.set(0,0,1).applyQuaternion(StageTransit.plane.quaternion);
+        out.steep=Math.max(out.steep,Math.abs(Math.asin(f.dot(dir))));
+      }
+      for(let i=0;i<240;i++) { StageTransit.update(1/60,20+i/60);
+        for(const x of [-2.2,0,2.2]) { f.set(x,-.45,0).multiplyScalar(StageTransit.size).applyQuaternion(StageTransit.plane.quaternion).add(StageTransit.plane.position);
+          for(const g of pins) if(f.angleTo(g.position)*22<.8*g.scale.x+.6) out.gap=Math.min(out.gap,f.length()-22-2.94*g.scale.x); } }
+      out.trail=Math.max(out.trail,StageTransit.trailPts.length);
+      const e=camera.position; out.still.push(Math.hypot(e.x,e.y-2,e.z-58)<1e-6&&Math.abs(camera.up.y-1)<1e-6&&camera.fov===45);
+      StageTransit._end();
+    }
+    StageTransit.raiseLevers(.5); out.rising=pin.scale.x; TourScope.newRun();
+    out.still=out.still.every(Boolean); out.lost=out.lost.slice(0,5); out.pin=pin.scale.x; out.sky=StageTransit.sky; out.max=StageTransit.TRAIL_MAX;
+    return JSON.stringify(out);
+  })()`));
+  assert.ok(r.routes>30&&r.seen>1000);
+  assert.deepEqual(r.lost,[],'in view and clear of the card');
+  assert.ok(r.gap>.05&&r.gap<9,'the jet meets no city lever: '+r.gap);
+  assert.ok(r.steep<.5,'climbs like a jet: '+r.steep);
+  assert.ok(r.trail>20&&r.trail<r.max,'the path is bounded at any frame rate: '+r.trail);
+  assert.ok(r.min<.4&&r.rising>.4&&r.rising<1&&r.pin===1,'the city levers make way and come back');
+  assert.ok(r.still,'GlobeDive starts from the place the flight ends at');
+  assert.equal(r.sky,null);
+});
 
 test('a new stage is drawn once off screen before it is driven: every shader first, nothing left changed', () => {
   const d = setup();

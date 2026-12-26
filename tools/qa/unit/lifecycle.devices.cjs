@@ -208,3 +208,53 @@ test('scope cancellation does not consume a real current-run error or leak a lat
   await d.run('Promise.all([p,q])');
   assert.deepEqual([...d.app.result],['old-ended','current failure']);
 });
+
+// A city picked on the globe is flown to as well (owner, 2026-12-27).
+function flownLobby() {
+  const d = syncedLobby();
+  d.run("StageTransit.comesFrom = () => GLOBE_CITIES[1]; app.activeCity = GLOBE_CITIES[0]");
+  return d;
+}
+
+test('START on the globe flies to the picked city, loads it once and dives in on arrival', async () => {
+  const d = flownLobby();
+  await d.run('TrainingRun.launchFromLobby()');
+  assert.deepEqual([d.app.mode, d.app.builds, d.run('StageTransit.to.id'), d.run('StageTransit.from.id'), d.run('StageTransit.picked')],
+    ['flightTransit', 1, d.app.activeCity.id, d.run('GLOBE_CITIES[1].id'), true]);
+  d.run('TrainingRun.launchFromLobby()');
+  assert.equal(d.app.builds, 1, 'a second START does not load again');
+  d.app.ready(); await d.run('StageTransit.buildPromise');
+  assert.equal(d.run('StageTransit.built'), true);
+});
+
+test('a flown START goes back to the globe when its city cannot load, or the tour is reset under it', async () => {
+  for (const end of ["app.fail(new Error('offline'))", 'staleRun = () => true; app.ready()']) {
+    const d = flownLobby();
+    d.run('app.recovered = 0; recoverCityLoad = () => { app.recovered++; }');
+    d.run('TrainingRun.launchFromLobby()');
+    d.run(end);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    d.run("if (StageTransit.active) StageTransit.requestAbort('globe')");
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    assert.equal(d.run('StageTransit.active'), false, end); assert.equal(d.app.recovered, 1, end);
+  }
+});
+
+test('DRIVE keeps its free ride over the flight, and drops it when the flight is called off', async () => {
+  const d = flownLobby();
+  d.run("app.clearedRegions[app.activeCity.id] = {}; canCityDrive = () => true; returnToEarthGlobe = () => { app.mode = 'globe'; }");
+  d.run('startCityDrive()');
+  assert.deepEqual([d.app.mode, d.app.cityDriveNext], ['flightTransit', d.app.activeCity.id]);
+  const off = d.run("StageTransit.requestAbort('globe')"); d.app.ready(); await off;
+  assert.deepEqual([d.app.mode, d.app.cityDriveNext], ['globe', null]);
+});
+
+test('the jet comes from the city last visited, else from the nearest other one, and never for the training ground', () => {
+  const V = (lat, lon) => { const r = Math.PI / 180, p = [Math.cos(lat * r) * Math.cos(lon * r), Math.cos(lat * r) * Math.sin(lon * r), Math.sin(lat * r)]; return { p, angleTo: (q) => Math.acos(Math.min(1, p[0] * q.p[0] + p[1] * q.p[1] + p[2] * q.p[2])) }; };
+  const code = src('05f_live_atmosphere_and_transit'), cities = [['seoul', 37.6, 127], ['paris', 48.9, 2.3], ['busan', 35.2, 129], ['rome', 41.9, 12.5]].map(([id, lat, lon]) => ({ id, lat, lon }));
+  const S = vm.runInNewContext('({ ' + code.slice(code.indexOf('// Where the jet comes from'), code.indexOf('// picked: chosen on the globe')) + ' })', { GLOBE_CITIES: cities, latLonToSphereVec3: V });
+  assert.equal(S.comesFrom(cities[0]).id, 'busan'); assert.equal(S.comesFrom(cities[1]).id, 'rome');
+  S.at = cities[1];
+  assert.equal(S.comesFrom(cities[0]).id, 'paris'); assert.equal(S.comesFrom(cities[1]).id, 'rome', 'the same city again');
+  assert.equal(S.comesFrom({ id: 't', isTutorial: true }), null);
+});
