@@ -34462,6 +34462,10 @@
       document.getElementById('optResumeBtn').textContent = d.resume;
       document.getElementById('optRestartBtn').textContent = d.restart;
       document.getElementById('optExitBtn').textContent = d.exit;
+      const optQuit = document.getElementById('optQuitBtn');
+      if (optQuit) optQuit.textContent = app.lang === 'en' ? '🚪 QUIT GAME' : '🚪 게임 종료';
+      const optNew = document.getElementById('optNewGameBtn');
+      if (optNew) optNew.textContent = app.lang === 'en' ? '🔄 NEW GAME' : '🔄 처음부터 다시';
 
       syncHudActionPills();
       renderCityChips();

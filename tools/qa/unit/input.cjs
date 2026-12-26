@@ -942,3 +942,16 @@ test('grand prix start lights: one lamp per count beat, all green on GO', () => 
   assert.deepEqual([-1, 0, 1, 2].map((s) => f({ phase: 'count', countStep: s })), [0, 1, 2, 3], 'beat 3 lights one, beat 1 lights all three');
   assert.equal(f({ phase: 'intro', countStep: 2 }), 0);
 });
+
+test('toggling language in an open options modal immediately updates New Game and Quit labels', () => {
+  const d = setup();
+  d.run('document.documentElement = document.documentElement || {}; app.mode = "globe"; app.lang = "ko"; openOptionsModal();');
+  assert.equal(d.get('optNewGameBtn').textContent, '🔄 처음부터 다시');
+  assert.equal(d.get('optQuitBtn').textContent, '🚪 게임 종료');
+  d.run('setLanguage("en")');
+  assert.equal(d.get('optNewGameBtn').textContent, '🔄 NEW GAME');
+  assert.equal(d.get('optQuitBtn').textContent, '🚪 QUIT GAME');
+  d.run('setLanguage("ko")');
+  assert.equal(d.get('optNewGameBtn').textContent, '🔄 처음부터 다시');
+  assert.equal(d.get('optQuitBtn').textContent, '🚪 게임 종료');
+});
