@@ -684,7 +684,6 @@
       _animateKit(kit) {
         const t = performance.now() * 0.001;
         kit.userData.cores.forEach((c, i) => { c.rotation.y += 0.03; c.scale.setScalar(1 + Math.sin(t * 4 + i) * 0.08); });
-        kit.userData.rings.forEach((r) => { if (r.userData.spin === 'z') r.rotation.z += 0.01; else r.rotation.y += 0.04; });
         kit.userData.flames.forEach((fl) => fl.scale.set(1, 0.9 + Math.sin(t * 30) * 0.08, 1));
       },
 

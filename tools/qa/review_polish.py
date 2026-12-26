@@ -107,8 +107,8 @@ with sync_playwright() as p:
     checks['tips_differ_by_cause'] = len(set(tips)) == 6 and all(tips)
     checks['tip_no_dash'] = '대시' in tips[0]
     checks['tip_third_loss_offers_easy'] = '쉬움' in tips[5]
-    merged = pg.evaluate("""(()=>{ app.cityStars={'seoul-gwanghwamun':1,'busan-haeundae':1}; Parts.state={engine:1,body:0,ram:0,core:{car:0,bike:0,hippo:0,dino:0}};
-      Parts.merge({engine:0,body:1,ram:0,core:{}}); return [Parts.lv('engine'), Parts.lv('body'), Parts.balance(), typeof Parts.reconcile]; })()""")
+    merged = pg.evaluate("""(()=>{ app.cityStars={'seoul-gwanghwamun':1,'busan-haeundae':1}; Parts.state=Parts._mergeLevels({engine:{car:1}});
+      Parts.merge({body:{car:1}}); return [Parts.lv('engine'), Parts.lv('body'), Parts.balance(), typeof Parts.reconcile]; })()""")
     checks['merge_keeps_both_parts_no_refund'] = merged == [1, 1, 0, 'undefined']
     b.close()
 

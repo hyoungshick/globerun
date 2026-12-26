@@ -69,6 +69,14 @@ with sync_playwright() as p:
     for id in ('car', 'bike', 'hippo', 'dino'):
         for n, (y, t) in enumerate([(0.5, 0.15), (1.57, 0.08), (2.5, 0.25), (3.14, 0.3)]):
             open(f'{OUT}/{id}_{n}.jpg', 'wb').write(base64.b64decode(pg.evaluate(SHOT, [id, y, t]).split(',')[1]))
+    # the garage: the turntable draws every ride with its parts, and its frame loop runs clean
+    pg.evaluate("app.cityStars = { 'carry-tour': 60 }; savePbRecords(); Parts.save(); StarShop.open()")
+    drawn = {}
+    for id in ('car', 'bike', 'hippo', 'dino'):
+        pg.evaluate("(id) => document.querySelector(`#shopMountRow [data-m=${id}]`).click()", id); pg.wait_for_timeout(2500)
+        drawn[id] = pg.evaluate("StarShop._r.info.render.triangles")
+    print('garage', drawn); pg.screenshot(path=f'{OUT}/garage.png')
+    checks['garage_draws_every_ride'] = all(n > 5000 for n in drawn.values())
     b.close()
 checks['no_page_errors'] = not errors
 print(json.dumps({'checks': checks, 'errors': errors[:5]}))
