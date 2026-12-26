@@ -5,6 +5,8 @@ the ground is sampled on a grid at body height (1 m). A sample is inside the mes
 ride (radius 0.92 m) away from is a place a ride can drive through a wall. Only the race area counts
 (within 80 m of a road, ROAD_REACH_MARGIN); water jets and flames are not solid. Reports, per city, the meshes
 with such holes. A second check goes over the thin and low things beside the roads (posts, railings, furniture).
+A third keeps every city as forgiving as the others: of the roadside 2 to 3 m off the road, what share a car (radius
+1.25 m) finds blocked by a tree (at most 1%) and by any solid street scenery (at most 2.5%), and no planter is a wall.
 Usage: collision_audit.py [city-id ...]   (GLOBERUN_URL overrides the page; default: every city)"""
 import json, os, sys
 from playwright.sync_api import sync_playwright
@@ -113,7 +115,22 @@ AUDIT = r"""() => {
       thin.get(key).n++;
     }
   }
-  return JSON.stringify({ props, solidProps: new Set(Object.values(PhysicsArena.solidPropGrid).flat()).size, givesWay: StreetProps.list.length, open: [...thin].map(([what, v]) => ({ what, ...v })), scanned, colliders: PhysicsArena.buildings.length, holes });
+  // Room to run wide, the same in every city.
+  const room = { n: 0, tree: 0, any: 0 };
+  for (const e of world.edges) {
+    if (e.isBridge) continue;
+    for (let d = 6; d < e.len - 6; d++) for (const s of [-1, 1]) for (const o of [2, 2.5, 3]) {
+      const x = e.ax + e.dx * d / e.len + e.nx * (e.halfW + o) * s, z = e.az + e.dz * d / e.len + e.nz * (e.halfW + o) * s;
+      if (queryEnvironmentAt(x, z).onRoad) continue;
+      room.n++;
+      const hit = PhysicsArena.solidPropsAt(x, z).filter((b) => PhysicsArena.bldOverlap(b, x, z, 1.25));
+      if (hit.length) room.any++;
+      if (hit.some((b) => b.tree)) room.tree++;
+    }
+  }
+  const pct = (v) => +(100 * v / Math.max(1, room.n)).toFixed(2);
+  const planters = meshes.filter((m) => m.userData.solidProp && CityKit.models.planter_box && m.geometry === CityKit.models.planter_box.geo).length;
+  return JSON.stringify({ room: { tree: pct(room.tree), any: pct(room.any), planters }, props, solidProps: new Set(Object.values(PhysicsArena.solidPropGrid).flat()).size, givesWay: StreetProps.list.length, open: [...thin].map(([what, v]) => ({ what, ...v })), scanned, colliders: PhysicsArena.buildings.length, holes });
 }""".replace('MIN_HOLE', str(MIN_HOLE)).replace('RIDE_R', '0.9')
 
 result, errors = {}, []
@@ -133,7 +150,7 @@ with sync_playwright() as p:
         r = json.loads(pg.evaluate(AUDIT))
         result[cid] = r
         print(cid, 'scanned', r['scanned'], 'colliders', r['colliders'], 'holes', len(r['holes']), file=sys.stderr)
-        print('   props', r['props'], 'solid', r['solidProps'], 'give way', r['givesWay'], 'open', r['open'][:8], file=sys.stderr)
+        print('   props', r['props'], 'solid', r['solidProps'], 'give way', r['givesWay'], 'open', r['open'][:8], 'roadside blocked %', r['room'], file=sys.stderr)
         for h in r['holes'][:8]:
             print('   ', h, file=sys.stderr)
         pg.evaluate("if (MountPick.active) MountPick.cancel && MountPick.cancel(); returnToEarthGlobe()")
@@ -142,5 +159,6 @@ with sync_playwright() as p:
 
 holes = {c: len(r['holes']) for c, r in result.items()}
 print(json.dumps({'checks': {'every_visible_solid_collides': all(n == 0 for n in holes.values()),
-                             'every_street_thing_reacts': all(not r['open'] for r in result.values())}, 'holes': holes,
+                             'every_street_thing_reacts': all(not r['open'] for r in result.values()),
+                             'every_city_has_room_beside_its_roads': all(r['room']['tree'] <= 1 and r['room']['any'] <= 2.5 and not r['room']['planters'] for r in result.values())}, 'holes': holes,
                   'detail': result, 'errors': errors}))

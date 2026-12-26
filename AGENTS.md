@@ -242,7 +242,8 @@ dash speed; gliding along walls at full speed.
   buildings: mark the mesh `userData.solidProp`, and `SolidScenery.scan` measures and registers it
   (`PhysicsArena.registerSolidProp`). Only the ride asks for them; the camera and the monster do not.
   A tree turns the ride aside (`_hitWall` with the tree) and never costs hearts, and trees stand `TREE_ROW` back from the road with a
-  ride's room to run wide at corners (owner, 2026-12: too many of them were hit).
+  ride's room to run wide at corners (owner, 2026-12: too many of them were hit). This holds in every city alike: `collision_audit.py`
+  measures the roadside of each one.
   People on the sidewalk are never hit; they dive aside (`PedDodge`).
 - Moving bodies (traffic, trams, the monster) are solid at all times. A vehicle is a box as long and wide as its model
   (`PhysicsArena.vehicleTouch`), not a disc in its middle. A hit cooldown stops a second blow, never the contact:

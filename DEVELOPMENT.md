@@ -1041,5 +1041,7 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 - **Every shader was made twice.** The fog and the sky light were tied to a list of modes that left out the ride pick, so the first picture of a
   city was drawn without them and every shader made again a moment later. They now go with `cityWorldGroup.visible`.
 - **Trees and planters.** Trees stand 4.6 m from the road's edge (was 3.1), clear of other roads by 2.9 m (was 1.4) and never in a building. A
-  tree turns the ride aside, takes less speed than a wall and costs no hearts. A planter is knocked over. The share of roadside 2 to 3 m off the
-  road that is blocked by something solid went from 7% to about 1% in Tokyo and from 5% to under 1% in Paris; the number of trees is the same.
+  tree turns the ride aside, takes less speed than a wall and costs no hearts. A planter is knocked over.
+- **The same in every city.** Of the roadside 2 to 3 m off the road, trees blocked 3.9 to 7.9% across the 15 cities and now block 0.1 to 0.5%.
+  With shelters, gantry posts and railings it went from 4.7 to 9.9% down to 0.7 to 1.8%. All of it comes from the one road builder, and
+  `collision_audit.py` fails if any city goes over 1% (trees) or 2.5% (all). The number of trees is the same or up to 4% lower.
