@@ -2041,3 +2041,67 @@ test('mixed-scope mode ownership: boot before a tour can be pinned', () => {
   assert.equal(d.mode.state.cleared.hard,2);
   assert.equal(d.run('SaveStore.readOnly'),true);
 });
+
+// Rules 10–12: a v2 stamp certifies that paid parts are in the per-mount
+// format, including a value restored from an older backup. Migration writes
+// must have the same read-back admission as ordinary boot recovery.
+for (const fault of ['throw', 'ignore']) {
+  test('part migration does not certify an incomplete write: ' + fault, () => {
+    const key = 'globerun_parts_v1', old = {engine:2,body:1,ram:3,core:{bike:2}};
+    const raw = JSON.stringify(old);
+    const backup = JSON.stringify({v:1,data:{globerun_newgame_at:'100',[key]:raw}});
+    const d = saveStoreDevice([['globerun_save_v','1'],['globerun_newgame_at','100'],[key,raw],['globerun_save_backup',backup]], `
+      const set = localStorage.setItem;
+      localStorage.setItem = function(k,v) {
+        if (k === '${key}') { if (${fault === 'throw'}) throw Error('quota'); return; }
+        return set.call(this,k,v);
+      };
+    `);
+    assert.equal(d.SaveStore.readOnly,true,'incomplete migration cannot admit save writes');
+    assert.equal(d.TabLock.canWrite(),false);
+    assert.equal(d.m.get('globerun_save_v'),'1');
+    assert.equal(d.m.get(key),raw);
+    assert.equal(d.m.get('globerun_save_backup'),backup);
+    const fresh = device({}, d.m);
+    assert.deepEqual([...fresh.run("['engine','body','ram'].map(k=>Parts.lv(k,'bike'))")],[2,1,3]);
+    assert.equal(d.m.get('globerun_save_v'),'2');
+  });
+}
+
+for (const [version, tour, damaged, expected] of [
+  ['1','100','{bad',[2,1,3]],
+  ['2','100','{bad',[2,1,3]],
+  ['2','100','null',[2,1,3]],
+  ['2','101','{bad',[0,0,0]],
+  ['2','101','null',[0,0,0]]
+]) {
+  test('legacy part backup is migrated without importing another tour: ' + [version,tour,damaged].join('/'), async () => {
+    const key = 'globerun_parts_v1', old = {engine:2,body:1,ram:3,core:{bike:2}};
+    const backup = JSON.stringify({v:1,data:{globerun_newgame_at:'100',[key]:JSON.stringify(old)}});
+    const local = new Map([['globerun_save_v',version],['globerun_newgame_at',tour],[key,damaged],['globerun_save_backup',backup]]);
+    const d = saveStoreDevice(local);
+    assert.equal(d.SaveStore.readOnly,false);
+    assert.equal(d.m.get('globerun_save_v'),'2');
+    if (tour==='100') {
+      const saved = JSON.parse(d.m.get(key));
+      assert.deepEqual(saved.engine,{bike:2});
+      assert.equal(JSON.parse(d.m.get('globerun_save_backup')).data[key],d.m.get(key));
+    } else assert.equal(d.m.has(key),false);
+    const store = {data:{v:1,newGameAt:100,revision:1,parts:old}};
+    const fresh = device(store, d.m);
+    assert.deepEqual([...fresh.run("['engine','body','ram'].map(k=>Parts.lv(k,'bike'))")],expected);
+    assert.deepEqual([...fresh.run("['engine','body','ram'].map(k=>Parts.lv(k,'car'))")],[0,0,0]);
+    assert.equal(fresh.run('Parts.spent()'),tour==='100'?22:0);
+    await fresh.login();
+    assert.equal(fresh.run('Parts.spent()'),tour==='100'?22:0,'cloud merge neither refunds nor duplicates old purchases');
+  });
+}
+
+test('a damaged legacy parts backup does not obstruct other valid recovery', () => {
+  const backup = JSON.stringify({v:1,data:{globerun_newgame_at:'100',globerun_parts_v1:'{bad',globerun_stars_v1:'{"seoul":3}'}});
+  const d = saveStoreDevice([['globerun_save_v','2'],['globerun_newgame_at','100'],
+    ['globerun_stars_v1','{bad'],['globerun_save_backup',backup]]);
+  assert.equal(d.SaveStore.readOnly,false);
+  assert.equal(d.m.get('globerun_stars_v1'),'{"seoul":3}');
+  assert.equal(d.m.has('globerun_parts_v1'),false,'missing data is intentionally absent');
+});
