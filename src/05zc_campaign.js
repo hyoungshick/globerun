@@ -796,7 +796,11 @@
       cancel() {
         this._generation++;
         this._t.forEach(h => TourScope.cancel(h)); this._t = [];
-        const el = document.getElementById('journeyRecap'); if (el) el.classList.add('hidden');
+        const el = document.getElementById('journeyRecap');
+        if (el) {
+          el.classList.add('hidden');
+          el.classList.remove('on', 's2', 's3');
+        }
       },
       fmtTime(sec) { const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return app.lang === 'en' ? `${m} min ${s} s` : `${m}분 ${s}초`; },
       rows() {
@@ -829,9 +833,8 @@
           + `<div class="jr-rows">${this.rows().map((r) => `<div class="jr-row"><span>${r[0]}</span><em>${r[1]}</em><b>${r[2]}</b></div>`).join('')}</div>`
           + `<div class="jr-end">${en ? 'You got the world moving again.' : '당신 덕분에 세상이 다시 달리기 시작했어요.'}</div>`
           + `<button type="button" class="jr-go gold-btn rounded-2xl px-5 py-2 font-arcade text-sm">${en ? 'CONTINUE ▶' : '계속 ▶'}</button></div>`;
-        el.classList.remove('hidden', 'on');
+        el.classList.remove('hidden');
         void el.offsetWidth; el.classList.add('on');
-        this._t.forEach(h => TourScope.cancel(h)); this._t = [];
         const flags = el.querySelectorAll('.jr-flag');
         flags.forEach((f, i) => this._t.push(TourScope.later(() => f.classList.add('on'), 500 + i * 70, 'run')));
         const after = 500 + flags.length * 70;
