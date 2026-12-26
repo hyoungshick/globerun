@@ -670,6 +670,7 @@
       begin() {
         if (!RenderFX.scene || !world.baseGround || this.ready === world.baseGround) return;
         this.ready = world.baseGround; this.started = false;
+        if (StageFlow.boss && StageFlow.boss.spec && StageFlow.boss.spec.cityTheme === 'antarctic_titan') TitanRig.of(StageFlow.boss);   // its joints are part of its shader
         RoadFeel._ensure();   // its grass and dust are otherwise made the first time the ride leaves the road
         const scene = RenderFX.scene, seen = new Set(), first = [], rest = [], hidden = [], held = StageFlow.boss && StageFlow.boss.mesh, v = new THREE.Vector3();
         scene.updateMatrixWorld();

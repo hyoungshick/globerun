@@ -16283,6 +16283,7 @@
       begin() {
         if (!RenderFX.scene || !world.baseGround || this.ready === world.baseGround) return;
         this.ready = world.baseGround; this.started = false;
+        if (StageFlow.boss && StageFlow.boss.spec && StageFlow.boss.spec.cityTheme === 'antarctic_titan') TitanRig.of(StageFlow.boss);   // its joints are part of its shader
         RoadFeel._ensure();   // its grass and dust are otherwise made the first time the ride leaves the road
         const scene = RenderFX.scene, seen = new Set(), first = [], rest = [], hidden = [], held = StageFlow.boss && StageFlow.boss.mesh, v = new THREE.Vector3();
         scene.updateMatrixWorld();
@@ -24241,9 +24242,10 @@
       //    slow right in front of it (a wall, a stall) it goes for you;
       //  - a charge: it roars, then rushes in a straight line at where you will be, faster than
       //    you cruise; swerve out of its line or dash ahead;
-      //  - the leap: it crouches on both legs and jumps high to land on you. A red circle follows
+      //  - the leap: it plants both feet, coils down and bursts up to land on you. A red circle follows
       //    where you will be, then locks; steer out from under it (or brake). Then it stands in
       //    your way, so drive round it.
+      // It runs on its own two legs and jumps off both of them (TitanRig, the joints it has in the final duel).
       // A hit costs a share of the ride's hearts (four hits, three on the bike) and throws you forward.
       // Hearts gone, you are caught. Tuned with tools/qa/bonus_sim.py (casual bot, normal tour)
       // so about half the attempts get away: car 10 of 20.
@@ -24256,7 +24258,7 @@
         lunge: 0.4,                           // below this share of your top speed (a wall, a stall) it goes for you
         turn: 2.4,                            // rad/s
         charge: { every: [7.0, 9.0], warn: 0.75, dur: 1.25, speed: 1.25 },   // speed: shares of your top speed (a dash is 1.25)
-        leap: { every: [9.0, 11.0], crouch: 0.8, air: 1.4, lock: 0.8, high: 13, r: 8.5 },   // lock: the circle stops following you this long before it lands
+        leap: { every: [9.0, 11.0], crouch: 0.8, plant: 0.4, air: 1.4, dive: 0.66, land: 0.55, lock: 0.8, high: 13, r: 8.5 },   // plant: s of the wind-up it still runs, before it stands on both feet and coils; lock: the circle stops following you this long before it lands
         hitStun: 1.3,
         // Per ride, how hard it presses (attacks come this much more often):
         // the car is the hardest to steer at its speed, so the others get more of the Titan.
@@ -24272,7 +24274,7 @@
       // of the picture: no steeper below the camera than `steep` (the tangent of that angle), with
       // `margin` m to spare. Up to `maxExtra` m.
       CAM: { back: 14.5, up: 8.8, pitch: 0.46, fov: 55, leapTilt: 0.34, steep: 1.7, margin: 3, rise: 0.35, maxExtra: 28 },
-      press: 1, b: null, spd: 0, stun: 0, hitCd: 0, leap: null, landT: 0, charge: null, hitsBy: {}, leapCd: 0, chargeCd: 0, stepT: 0, clock: 0,
+      press: 1, b: null, spd: 0, stun: 0, hitCd: 0, leap: null, landT: 0, charge: null, hitsBy: {}, leapCd: 0, chargeCd: 0, clock: 0,
       walls: null, wallCd: 0, _first: null,
       subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
       introSound() { StageFlow._siren(); },
@@ -24280,7 +24282,7 @@
       setup(runner) {
         const b = runner.boss, P = this.P;
         this.b = b; this.stun = 0; this.hitCd = 0; this.spd = 0; this.clock = 0;
-        this.leap = null; this.landT = 0; this.charge = null; this.stepT = 0; this.hitsBy = {}; this.wallCd = 0;
+        this.leap = null; this.landT = 0; this.charge = null; this.hitsBy = {}; this.wallCd = 0;
         this.press = P.ride[app.mountId] || 1;
         this.leapCd = (P.leap.every[0] - 1.5) / this.press; this.chargeCd = (P.charge.every[0] - 1) / this.press;
         this._first = { leap: true, charge: true };
@@ -24433,14 +24435,23 @@
         if (L.phase === undefined) L.phase = 'air';
         if (L.phase === 'crouch') {
           L.t += dt;
-          // Winds up as it runs: sinks lower on both legs with every stride (the chase goes on).
+          // The circle comes up as it runs its last steps; then it digs in with both feet and coils right down.
+          if (!L.planted && L.t >= P.plant) {
+            L.planted = true;
+            FXPool.spawnGroundKick(b.x, 0.3, b.z, 14);
+            for (let i = 0; i < 5; i++) FXPool.spawnDriftPuff(b.x + (Math.random() - 0.5) * 6, 0.3, b.z + (Math.random() - 0.5) * 6, 0xe0f2fe);
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.2);
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.6, rate: 0.9 });
+          }
           this._aim(dt, L.crouch - L.t + L.dur);
           if (L.mark) { L.mark.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(L.t * 12)); L.mark.scale.setScalar(P.r * (1.25 - 0.25 * Math.min(1, L.t / L.crouch))); }
           if (L.t >= L.crouch) {
             L.phase = 'air'; L.t = 0; L.x0 = b.x; L.z0 = b.z; this.spd = 0;
-            FXPool.spawnGroundKick(b.x, 0.3, b.z, 10); FXPool.spawnBurst(b.x, 1, b.z, 0xe0f2fe, 24);
-            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.3);
-            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.6, rate: 0.6 });
+            // it bursts off both feet
+            FXPool.spawnGroundKick(b.x, 0.3, b.z, 18); FXPool.spawnBurst(b.x, 1, b.z, 0xe0f2fe, 30);
+            if (b.life) b.life.squashV -= 10;
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.4);
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.8, rate: 0.7 });
           }
           return false;
         }
@@ -24449,9 +24460,10 @@
           const k = Math.min(1, L.t / L.dur);
           if (L.dur - L.t > P.lock) this._aim(dt, L.dur - L.t);
           else if (!L.locked) { L.locked = true; if (L.mark) L.mark.material.color.setHex(0xff2d2d); }
-          b.x = L.x0 + (L.x1 - L.x0) * k; b.z = L.z0 + (L.z1 - L.z0) * k;
+          const at = TitanRig.pounceAt(k, P.dive);
+          b.x = L.x0 + (L.x1 - L.x0) * at.way; b.z = L.z0 + (L.z1 - L.z0) * at.way;
           b.yaw = Math.atan2(L.x1 - L.x0, L.z1 - L.z0);
-          L.y = Math.sin(k * Math.PI) * (L.high || P.high);
+          L.k = k; L.y = at.y * (L.high || P.high);
           if (L.mark) { L.mark.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(L.t * 16)); L.mark.scale.setScalar(P.r * (0.85 + 0.15 * k)); }
           if (L.shadow) { L.shadow.material.opacity = 0.15 + 0.4 * k; L.shadow.scale.setScalar(P.r * (0.3 + 0.7 * k)); }
           if (k >= 1) { this._land(); return false; }
@@ -24473,9 +24485,10 @@
       _land() {
         const L = this.leap, b = this.b, P = this.P.leap;
         retireCityObjects([L.mark, L.shadow, L.beam].filter(Boolean));
-        this.leap = null; this.landT = 0.55;
+        this.leap = null; this.landT = P.land;
+        if (b.life) b.life.squashV += 12;
         this.leapCd = (P.every[0] + Math.random() * (P.every[1] - P.every[0])) / (this.press || 1);
-        b.x = L.x1; b.z = L.z1; this.spd = 0; this.stun = 0.55;
+        b.x = L.x1; b.z = L.z1; this.spd = 0; this.stun = P.land;
         b.yaw = Math.atan2(app.px - b.x, app.pz - b.z);
         FXPool.spawnGroundKick(b.x, 0.3, b.z, 20);
         FXPool.spawnBurst(b.x, 1.5, b.z, 0xe0f2fe, 40);
@@ -24485,31 +24498,24 @@
         if (Math.hypot(app.px - b.x, app.pz - b.z) < P.r) this._hit(1, 'leap');
         else this._say('round', '돌아서 지나가요!', 'Drive round it!', '#fde047');
       },
-      // Pose over the walking animation: crouch on both legs, legs tucked in the air, knees taking
-      // the landing. BossLife.animate has already set the walk for this frame.
-      _pose() {
-        const L = this.leap, b = this.b;
-        if (!b || !b.mesh) return;
-        const ud = b.mesh.userData, ch = ud.chassis;
-        let bend = 0, tuck = 0, y = 0, pitch = 0;
-        if (L && L.phase === 'crouch') bend = Math.min(1, L.t / (L.crouch * 0.7));
-        else if (L && L.phase === 'air') { const k = Math.min(1, L.t / L.dur); tuck = Math.sin(Math.min(1, k * 1.6) * Math.PI / 2) * (1 - Math.max(0, k - 0.8) * 5); y = L.y || 0; pitch = (k - 0.5) * 0.5; }
-        else if (this.landT > 0) bend = Math.min(1, this.landT / 0.55);
-        b.mesh.position.y = 0.04 + y;
-        b.mesh.rotation.x = pitch;
-        if (!bend && !tuck) return;
-        if (ch) {
-          const s = ch.scale.y;
-          ch.scale.y = s * (1 - 0.16 * bend); ch.scale.x *= 1 + 0.06 * bend; ch.scale.z *= 1 + 0.06 * bend;
-          ch.position.y -= 1.1 * bend;
-        }
-        (ud.legs || []).forEach((lg) => {
-          if (!lg.hipPivot || !lg.shinPivot) return;
-          const sg = lg.sideSign || 1;
-          lg.hipPivot.rotation.y = -0.55 * tuck * sg;
-          lg.hipPivot.rotation.z = sg * (0.45 * bend + 0.7 * tuck);
-          lg.shinPivot.rotation.z = -sg * (0.9 * bend + 1.2 * tuck);
-        });
+      // The body for this frame: the run, the coil before a jump, the jump and the landing. BossLife.animate has already
+      // set the springs. Returns 1 or -1 when a foot comes down.
+      _pose(dt, spd) {
+        const L = this.leap, b = this.b, P = this.P.leap, C = this.charge;
+        if (!b || !b.mesh) return 0;
+        const coil = L && L.phase === 'crouch' ? Math.max(0, Math.min(1, (L.t - P.plant) / (L.crouch - P.plant) * 1.7)) : 0;
+        const k = L && L.phase === 'air' ? L.k || 0 : -1, land = this.landT > 0 ? this.landT / P.land : 0;
+        b.mesh.position.y = 0.04 + (k >= 0 ? L.y || 0 : 0);
+        const step = TitanRig.run(b, dt, spd || 0, k < 0 && !coil && !land);
+        // legs long as it springs, tucked in the hang, down again for the landing
+        const tuck = k < 0 ? 0 : k < 0.2 ? 0 : k < P.dive ? Math.min(1, (k - 0.2) * 5) : Math.max(0, 1 - (k - P.dive) / 0.22);
+        TitanRig.squat(b, Math.max(coil * coil * (3 - 2 * coil), land), tuck);
+        const [name, rate] = k >= 0 ? (k < 0.3 ? ['launch', 22] : k < P.dive ? ['hang', 14] : ['dive', 20])
+          : land ? ['land', 24] : coil ? ['coil', 14]
+          : C ? (C.t < this.P.charge.warn ? ['windup', 9] : ['rush', 14])
+          : spd > 1 ? ['run', 8] : ['rest', 5];
+        TitanRig.hold(b, name, rate, dt);
+        return step;
       },
 
       // ------------------------------------------------------------------ the charge
@@ -24562,7 +24568,7 @@
         const b = this.b, P = this.P;
         if (!b || !b.mesh) return;
         if (typeof BossLife !== 'undefined' && b.life) BossLife.animate(b, dt, performance.now() * 0.001);
-        if (!running) { this._pose(); return; }
+        if (!running) { this._pose(dt, 0); return; }
         this.clock += dt;
         MonsterKit.update && MonsterKit.update(dt);
         if (PhysicsArena.halted()) return;
@@ -24578,7 +24584,7 @@
         if (PhysicsArena.halted()) return;
         if (airborne) {
           b.mesh.position.x = b.x; b.mesh.position.z = b.z; b.mesh.rotation.y = b.yaw;
-          this._pose();
+          this._pose(dt, 0);
           this._pressure(dt, d, 0);
           BonusRunner.setHud(this._hudHtml(d), d < 18);
           return;
@@ -24608,8 +24614,9 @@
         else if (ahead <= 0 && pv < ref * P.lunge && d < 18 && elapsed > 4) want = ref * 1.1 * mode;   // you slowed right in front of it
         if (elapsed < 0.6) want = 0;                       // the head start
         if (this.stun > 0) { this.stun -= dt; want = 0; }
-        want = Math.max(0, want);
-        this.spd += Math.max(-90 * dt, Math.min(60 * dt, want - this.spd));
+        const planted = !!(this.leap && this.leap.planted);
+        want = planted ? 0 : Math.max(0, want);             // both feet dug in for the jump
+        this.spd += Math.max((planted ? -170 : -90) * dt, Math.min(60 * dt, want - this.spd));
         // Heads straight for you over the walls, turning a little slower than you can.
         const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -24622,9 +24629,9 @@
         b.x += Math.sin(b.yaw) * spd * dt; b.z += Math.cos(b.yaw) * spd * dt; b.curSpd = spd;
         b.mesh.position.x = b.x; b.mesh.position.z = b.z; b.mesh.rotation.y = b.yaw;
         if (spd > 10 && Math.random() < 0.1) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 4, 0.2, b.z - Math.cos(b.yaw) * 4, 0xe0f2fe);
-        this._pose();
+        const step = this._pose(dt, spd);
         d = Math.hypot(app.px - b.x, app.pz - b.z);
-        this._pressure(dt, d, spd);
+        this._pressure(dt, d, spd, step);
         // Its body is solid, and touching it is a hit.
         const bodyR = (MOUNTS[app.mountId].radius || 1.2) + Math.max(2.0, (typeof FinalDuel !== 'undefined' && FinalDuel._contactR ? FinalDuel._contactR(b, app.px, app.pz) : 3) - 0.4);
         if (d < bodyR) { const { x: ux, z: uz } = PhysicsArena.bossNormal(app.px - b.x, app.pz - b.z); app.px = b.x + ux * bodyR; app.pz = b.z + uz * bodyR; }
@@ -24634,11 +24641,13 @@
 
       // How close it is, felt: footsteps (sound, shake, a buzz) that quicken and grow louder,
       // and frost creeping in from the screen edges.
-      _pressure(dt, d, spd) {
-        const near = Math.max(0, Math.min(1, (40 - d) / 30));
-        this.stepT -= dt * Math.max(1.2, spd / 8);
-        if (this.stepT <= 0) {
-          this.stepT = 1;
+      // step: the foot that came down this frame (1, -1, or 0), from its run.
+      _pressure(dt, d, spd, step) {
+        const near = Math.max(0, Math.min(1, (40 - d) / 30)), b = this.b;
+        if (step) {
+          const w = 1.6 * step, sx = Math.cos(b.yaw), sz = -Math.sin(b.yaw);
+          FXPool.spawnGroundKick(b.x + sx * w, 0.2, b.z + sz * w, 12);
+          if (b.life) b.life.squashV += 1.6;
           if (near > 0.05) {
             if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.15 + 0.5 * near, rate: 0.75 });
             PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.06 + 0.18 * near);
@@ -24667,7 +24676,7 @@
         // The ice wall instance mesh belongs to this attempt, just like the leap markers.
         retireCityObjects([this.walls, ...(this.leap ? [this.leap.mark, this.leap.shadow, this.leap.beam] : [])]);
         MonsterKit.reset && MonsterKit.reset();
-        if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; this.b.mesh.rotation.x = 0; }
+        if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; this.b.mesh.rotation.x = this.b.mesh.rotation.z = 0; }
         this.b = null; this.leap = null; this.landT = 0; this.charge = null; this.walls = null; this._nodeCache = null;
         const el = document.getElementById('escapeFrost'); if (el) el.remove();
       }
@@ -28907,6 +28916,145 @@
         }
       }
     };
+
+    // ------------------------------------------------------------------------
+    // The Titan's joints, for every stage it is in (the escape and the final duel).
+    const TitanRig = {
+      // The Titan is one sculpted mesh with no rig. Its legs are bent in the vertex shader: every
+      // vertex below the hip turns round the hip, and below the knee round the knee. A negative hip angle swings the foot
+      // forward (+Z); a positive knee angle folds the shin back.
+      of(b) {
+        if (b._legRig !== undefined) return b._legRig;
+        b.mesh.rotation.order = 'YXZ';   // it pitches over its own feet, whichever way it faces
+        let best = null;
+        b.mesh.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes.position && (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count)) best = o; });
+        if (!best || best.geometry.attributes.position.count < 3000) return (b._legRig = null);
+        best.geometry.computeBoundingBox();
+        const bb = best.geometry.boundingBox, H = bb.max.y - bb.min.y;
+        const U = {
+          uLeg: { value: new THREE.Vector4() },
+          uLegP: { value: new THREE.Vector4(bb.min.y + H * 0.29, bb.min.y + H * 0.15, (bb.min.z + bb.max.z) / 2, H) },
+          uLegX: { value: (bb.min.x + bb.max.x) / 2 },
+          uBody: { value: new THREE.Vector3() }   // x: the trunk curls forward, y: the arms swing (minus is forward and up), z: one arm forward, the other back
+        };
+        const head = `uniform vec4 uLeg; uniform vec4 uLegP; uniform float uLegX; uniform vec3 uBody;
+          vec2 legRot(vec2 p, vec2 c, float a) { p -= c; float cs = cos(a), sn = sin(a); return vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) + c; }
+          vec2 legAng(vec3 p) {
+            float side = smoothstep(uLegX - 0.03 * uLegP.w, uLegX + 0.03 * uLegP.w, p.x);
+            float hipW = smoothstep(uLegP.x + 0.05 * uLegP.w, uLegP.x - 0.04 * uLegP.w, p.y);
+            float kneeW = smoothstep(uLegP.y + 0.03 * uLegP.w, uLegP.y - 0.03 * uLegP.w, p.y);
+            return vec2(mix(uLeg.x, uLeg.y, side) * hipW, mix(uLeg.z, uLeg.w, side) * kneeW);
+          }
+          // The trunk bends more the higher up; the arms (outside the trunk, hand to shoulder) turn round the shoulder.
+          vec2 bodyAng(vec3 p) {
+            float h = (p.y - uLegP.x) / uLegP.w + 0.29;
+            float gap = 0.186 - 0.066 * clamp((h - 0.5) / 0.12, 0.0, 1.0);   // the open air between arm and trunk in the sculpt
+            float arm = smoothstep(gap - 0.008, gap + 0.008, abs(p.x - uLegX) / uLegP.w) * smoothstep(0.295, 0.315, h) * (1.0 - smoothstep(0.62, 0.78, h));
+            return vec2(uBody.x * smoothstep(0.27, 0.62, h), (uBody.y + uBody.z * sign(p.x - uLegX)) * arm);
+          }
+`;
+        const patch = (sh) => {
+          Object.assign(sh.uniforms, U);
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + head);
+          if (sh.vertexShader.indexOf('#include <beginnormal_vertex>') >= 0) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ vec2 la = legAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), la.x + la.y); vec2 ba = bodyAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), ba.x + ba.y); }');
+          sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec2 la = legAng(position); transformed.yz = legRot(transformed.yz, uLegP.yz, la.y); transformed.yz = legRot(transformed.yz, uLegP.xz, la.x); vec2 ba = bodyAng(position); transformed.yz = legRot(transformed.yz, vec2(uLegP.x + 0.41 * uLegP.w, uLegP.z), ba.y); transformed.yz = legRot(transformed.yz, uLegP.xz, ba.x); }');
+        };
+        const m = best.material;
+        m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'titanLegs'; m.needsUpdate = true;
+        const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        dm.onBeforeCompile = patch; dm.customProgramCacheKey = () => 'titanLegsDepth';
+        best.customDepthMaterial = dm;
+        return (b._legRig = { mesh: best, U, ph: 0, amp: 0, cyc: 0, go: 0, sway: 0, pose: { curl: 0, arm: 0, pitch: 0 }, lift: H * 0.29, lastS: 0 });
+      },
+
+      // Thigh and shin, as shares of the leg.
+      THIGH: 14 / 29, SHIN: 15 / 29,
+      reach(hip, knee) { return this.THIGH * Math.cos(hip) + this.SHIN * Math.cos(hip + knee); },
+      _scale(R) { return new THREE.Vector3().setFromMatrixScale(R.mesh.matrixWorld).y; },
+
+      // One leg at phase u of its cycle (0: the foot comes down). While it stands (u < duty) the foot goes back under the
+      // body; then the shin folds up, the knee drives forward and high, and the leg reaches out for the next step.
+      SWING: { hip: [[0, 0.55], [0.18, 0.68], [0.66, -1.12], [1, -0.55]], knee: [[0, 0.04], [0.34, 1.75], [0.66, 1.35], [1, 0.1]] },
+      _key(keys, k) {
+        for (let i = 1; i < keys.length; i++) if (k <= keys[i][0]) {
+          const [x0, y0] = keys[i - 1], [x1, y1] = keys[i], q = (k - x0) / (x1 - x0);
+          return y0 + (y1 - y0) * q * q * (3 - 2 * q);
+        }
+        return keys[keys.length - 1][1];
+      },
+      legAt(u, duty) {
+        if (u < duty) { const k = u / duty; return [-0.55 + 1.1 * k, 0.1 - 0.06 * k + 0.32 * Math.sin(k * Math.PI)]; }
+        const k = (u - duty) / (1 - duty);
+        return [this._key(this.SWING.hip, k), this._key(this.SWING.knee, k)];
+      },
+
+      // Running: left, right, left, both feet off the ground between two steps. The foot stands only as long as the body
+      // takes to pass over it at this speed, so it does not slide; the rest of the step is spent in the air. Sets the
+      // legs, the arms (against the legs) and the body's height; `hold` rolls and twists it over the foot that carries it, so
+      // the strides read from high behind too, where the chase camera is; returns 1 or -1 when that foot comes down.
+      RUN: { steps: [1.5, 3.3], at: 60, hop: 0.6, arms: 1.15, roll: 0.12, twist: 0.16 },
+      run(b, dt, spd, on) {
+        const R = this.of(b), P = this.RUN;
+        if (!R) return 0;
+        const ws = this._scale(R), leg = R.lift * ws, fast = Math.min(1, spd / P.at);
+        R.go += ((on && spd > 1 ? 1 : 0) - R.go) * followK(on ? 9 : 16, dt);
+        const steps = P.steps[0] + (P.steps[1] - P.steps[0]) * fast;
+        const duty = Math.max(0.17, Math.min(0.6, leg * 1.05 * steps / (2 * Math.max(1, spd))));
+        const was = Math.floor(R.cyc * 2);
+        if (spd > 1) R.cyc += dt * steps / 2;
+        const a = R.go * (0.5 + 0.5 * Math.min(1, spd / 14)), c0 = R.cyc % 1, c1 = (R.cyc + 0.5) % 1;
+        const A = this.legAt(c0, duty), B = this.legAt(c1, duty);
+        R.U.uLeg.value.set(A[0] * a, B[0] * a, A[1] * a, B[1] * a);
+        // The standing leg carries the body; between two steps it flies.
+        const v = (R.cyc * 2) % 1, stand = Math.min(1, duty * 2);
+        const legLow = (L) => 1 - this.reach(L[0] * a, L[1] * a);
+        let low, up = 0;
+        if (v < stand) low = Math.min(c0 < duty ? legLow(A) : 9, c1 < duty ? legLow(B) : 9);
+        else {
+          const k = (v - stand) / (1 - stand), off = 1 - this.reach(0.55 * a, 0.04 * a), on2 = 1 - this.reach(-0.55 * a, 0.1 * a);
+          low = off + (on2 - off) * k; up = 4 * k * (1 - k) * P.hop * (1 - stand) * a;
+        }
+        b.mesh.position.y += leg * (up - low);
+        const beat = Math.sin(R.cyc * Math.PI * 2);
+        R.sway = beat * a;
+        R.U.uBody.value.z = beat * P.arms * a;
+        return R.go > 0.4 && Math.floor(R.cyc * 2) !== was ? (Math.floor(R.cyc * 2) % 2 ? 1 : -1) : 0;
+      },
+
+      // Knees on top of the run: c, how deep it squats on both legs (0..1); tuck, the legs drawn up in the air (0..1).
+      // A squat lowers the body by what the bent legs no longer reach.
+      SQUAT: { hip: -0.85, knee: 1.75, drop: 0.36, tuckHip: -1.15, tuckKnee: 2.0 },
+      squat(b, c, tuck) {
+        const R = this.of(b), C = this.SQUAT;
+        if (!R || (!c && !tuck)) return;
+        const u = R.U.uLeg.value, hip = C.hip * c + C.tuckHip * tuck, knee = C.knee * c + C.tuckKnee * tuck;
+        u.set(u.x * (1 - c) + hip, u.y * (1 - c) + hip, u.z * (1 - c) + knee, u.w * (1 - c) + knee);
+        b.mesh.position.y -= R.lift * C.drop * c * this._scale(R);
+      },
+
+      // A jump at k of its flight (0 to 1), height and way along the ground: it bursts up, slower and slower, just about
+      // hangs at the top, then dives faster and faster from `dive` on.
+      pounceAt(k, dive) {
+        const up = Math.min(1, k / dive), down = Math.max(0, (k - dive) / (1 - dive));
+        return { y: (1 - Math.pow(1 - up, 4)) * (1 - down * down * down), way: k < dive ? 0.6 * Math.sin(k / dive * Math.PI / 2) : 0.6 + 0.4 * down * down };
+      },
+
+      // Eases the trunk and arms to a pose (POSE) and leans the whole body.
+      hold(b, name, rate, dt) {
+        const R = this.of(b), t = this.POSE[name], k = followK(rate, dt);
+        if (!R) return;
+        const p = R.pose;
+        p.curl += (t[0] - p.curl) * k; p.arm += (t[1] - p.arm) * k; p.pitch += (t[2] - p.pitch) * k;
+        R.U.uBody.value.x = p.curl; R.U.uBody.value.y = p.arm;
+        b.mesh.rotation.x = p.pitch; b.mesh.rotation.z = -R.sway * this.RUN.roll; b.mesh.rotation.y += R.sway * this.RUN.twist;
+      },
+
+      // What the whole body does: trunk curl, arm swing, and the pitch of the body in the air.
+      POSE: {
+        coil: [0.95, 1.0, 0], launch: [-0.25, -2.2, -0.22], hang: [0.1, -2.4, 0.1], dive: [0.5, -1.5, 0.5], land: [0.8, -0.9, 0],
+        aim: [0.7, 0.9, 0], run: [0.34, 0.1, 0.12], windup: [0.62, 0.7, 0.05], rush: [0.6, -1.1, 0.12], lunge: [0.55, -1.4, 0.12], beam: [-0.15, 0.7, 0], hop: [0.25, -0.8, 0], rest: [0, 0, 0]
+      },
+    };
     // =====================================================================================
     // FINAL DUEL: one-on-one with the Cryo Titan in a blizzard.
     //  - Standoff first: the two face each other across the ice, cut like a western duel.
@@ -30540,10 +30688,7 @@
       LEAP: { crouch: 0.8, again: 0.42, air: 0.86, lock: 0.45, high: 9, r: 12, dive: 0.68 },
       // Height and way along the ground at k of the flight (both 0 to 1): up in the first third, a
       // short hang short of the target (in full view), then a dive onto it, faster and faster.
-      _pounceAt(k) {
-        const D = this.LEAP.dive, up = Math.min(1, k / 0.34), down = Math.max(0, (k - D) / (1 - D));
-        return { y: (1 - (1 - up) * (1 - up)) * (1 - down * down * down), way: k < D ? 0.6 * Math.sin(k / D * Math.PI / 2) : 0.6 + 0.4 * down * down };
-      },
+      _pounceAt(k) { return TitanRig.pounceAt(k, this.LEAP.dive); },
       _startLeap(b, again) {
         const P = this.LEAP;
         if (!this.leapMark) {
@@ -30672,51 +30817,8 @@
       },
 
       // ---------------------------------------------------------------- legs
-      // The Titan is one sculpted mesh with no rig. Its legs are bent in the vertex shader: every
-      // vertex below the hip turns round the hip (and below the knee round the knee), left and
-      // right legs in opposite phase, so it strides when it moves and stamps before a charge.
-      _legRig(b) {
-        if (b._legRig !== undefined) return b._legRig;
-        let best = null;
-        b.mesh.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes.position && (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count)) best = o; });
-        if (!best || best.geometry.attributes.position.count < 3000) return (b._legRig = null);
-        best.geometry.computeBoundingBox();
-        const bb = best.geometry.boundingBox, H = bb.max.y - bb.min.y;
-        const U = {
-          uLeg: { value: new THREE.Vector4() },
-          uLegP: { value: new THREE.Vector4(bb.min.y + H * 0.29, bb.min.y + H * 0.15, (bb.min.z + bb.max.z) / 2, H) },
-          uLegX: { value: (bb.min.x + bb.max.x) / 2 },
-          uBody: { value: new THREE.Vector2() }   // x: the trunk curls forward, y: the arms swing (minus is forward and up)
-        };
-        const head = `uniform vec4 uLeg; uniform vec4 uLegP; uniform float uLegX; uniform vec2 uBody;
-          vec2 legRot(vec2 p, vec2 c, float a) { p -= c; float cs = cos(a), sn = sin(a); return vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) + c; }
-          vec2 legAng(vec3 p) {
-            float side = smoothstep(uLegX - 0.03 * uLegP.w, uLegX + 0.03 * uLegP.w, p.x);
-            float hipW = smoothstep(uLegP.x + 0.05 * uLegP.w, uLegP.x - 0.04 * uLegP.w, p.y);
-            float kneeW = smoothstep(uLegP.y + 0.03 * uLegP.w, uLegP.y - 0.03 * uLegP.w, p.y);
-            return vec2(mix(uLeg.x, uLeg.y, side) * hipW, mix(uLeg.z, uLeg.w, side) * kneeW);
-          }
-          // The trunk bends more the higher up; the arms (outside the trunk, hand to shoulder) turn round the shoulder.
-          vec2 bodyAng(vec3 p) {
-            float h = (p.y - uLegP.x) / uLegP.w + 0.29;
-            float gap = 0.186 - 0.066 * clamp((h - 0.5) / 0.12, 0.0, 1.0);   // the open air between arm and trunk in the sculpt
-            float arm = smoothstep(gap - 0.008, gap + 0.008, abs(p.x - uLegX) / uLegP.w) * smoothstep(0.295, 0.315, h) * (1.0 - smoothstep(0.62, 0.78, h));
-            return vec2(uBody.x * smoothstep(0.27, 0.62, h), uBody.y * arm);
-          }
-`;
-        const patch = (sh) => {
-          Object.assign(sh.uniforms, U);
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + head);
-          if (sh.vertexShader.indexOf('#include <beginnormal_vertex>') >= 0) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ vec2 la = legAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), la.x + la.y); vec2 ba = bodyAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), ba.x + ba.y); }');
-          sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec2 la = legAng(position); transformed.yz = legRot(transformed.yz, uLegP.yz, la.y); transformed.yz = legRot(transformed.yz, uLegP.xz, la.x); vec2 ba = bodyAng(position); transformed.yz = legRot(transformed.yz, vec2(uLegP.x + 0.41 * uLegP.w, uLegP.z), ba.y); transformed.yz = legRot(transformed.yz, uLegP.xz, ba.x); }');
-        };
-        const m = best.material;
-        m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'titanLegs'; m.needsUpdate = true;
-        const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-        dm.onBeforeCompile = patch; dm.customProgramCacheKey = () => 'titanLegsDepth';
-        best.customDepthMaterial = dm;
-        return (b._legRig = { mesh: best, U, ph: 0, amp: 0, lift: H * 0.29, lastS: 0 });
-      },
+      // The Titan's joints (TitanRig, shared with the escape): it strides when it moves and stamps before a charge.
+      _legRig(b) { return TitanRig.of(b); },
       _legTick(b, dt, spd, stomp) {
         const R = this._legRig(b);
         if (!R) return;
@@ -30742,15 +30844,10 @@
         }
         R.lastS = sn;
       },
-      _legRest(b) { const R = b && b._legRig; if (R) { R.amp = 0; R.U.uLeg.value.set(0, 0, 0, 0); R.U.uBody.value.set(0, 0); } this.pose = { curl: 0, arm: 0, pitch: 0 }; },
+      _legRest(b) { const R = b && b._legRig; if (R) { R.amp = 0; R.U.uLeg.value.set(0, 0, 0, 0); R.U.uBody.value.set(0, 0, 0); } this.pose = { curl: 0, arm: 0, pitch: 0 }; },
       // Knees on top of the walk: it sinks deep on both legs before a jump, tucks them in the air
       // and takes the landing on bent knees. c: how deep it squats (0..1), tuck: legs drawn up in
       // the air (0..1). A squat lowers the body by what the bent legs no longer reach.
-      // What the whole body does: trunk curl, arm swing, and the pitch of the body in the air.
-      POSE: {
-        coil: [0.95, 1.0, 0], launch: [-0.25, -2.2, -0.22], hang: [0.1, -2.4, 0.1], dive: [0.5, -1.5, 0.5], land: [0.8, -0.9, 0],
-        aim: [0.7, 0.9, 0], lunge: [0.55, -1.4, 0.12], beam: [-0.15, 0.7, 0], hop: [0.25, -0.8, 0], rest: [0, 0, 0]
-      },
       _poseNow() {
         const s = this.state, L = this.leap;
         if (s === 'leapAim') return ['coil', 9];
@@ -30764,11 +30861,11 @@
       },
       _bodyPose(b, dt) {
         const p = this.pose || (this.pose = { curl: 0, arm: 0, pitch: 0 });
-        const [name, rate] = this._poseNow(), t = this.POSE[name], k = followK(rate, dt);
+        const [name, rate] = this._poseNow(), t = TitanRig.POSE[name], k = followK(rate, dt);
         p.curl += (t[0] - p.curl) * k; p.arm += (t[1] - p.arm) * k; p.pitch += (t[2] - p.pitch) * k;
         b.mesh.rotation.x = p.pitch;
         const R = this._legRig(b);
-        if (R) R.U.uBody.value.set(p.curl, p.arm);
+        if (R) R.U.uBody.value.set(p.curl, p.arm, 0);
         // The ice slabs are pieces of their own: they ride on the bent body.
         (this.armour || []).forEach((a) => {
           if (a.gone || !a.p0 || !R) return;
@@ -30779,9 +30876,9 @@
           a.m.quaternion.setFromAxisAngle(a.axis, c + r).multiply(a.q0);
         });
       },
-      CROUCH: { hip: -0.85, knee: 1.75, drop: 0.36, tuckHip: -1.15, tuckKnee: 2.0, land: 0.5 },
+      CROUCH: { land: 0.5 },
       _crouchPose(b, dt) {
-        const R = this._legRig(b), C = this.CROUCH;
+        const C = this.CROUCH;
         if (this.landT > 0) this.landT = Math.max(0, this.landT - dt);
         let c = 0, tuck = 0;
         const L = this.leap, h = this.hop;
@@ -30790,11 +30887,7 @@
         else if (h && h.t < h.crouch) c = 0.55 * h.t / h.crouch;
         else if (h) tuck = 0.45 * Math.sin(Math.min(1, (h.t - h.crouch) / h.dur) * Math.PI);
         if (this.landT > 0) c = Math.max(c, (this.landBend || 1) * this.landT / C.land);
-        if (!R || (!c && !tuck)) return;
-        const u = R.U.uLeg.value, hip = C.hip * c + C.tuckHip * tuck, knee = C.knee * c + C.tuckKnee * tuck;
-        u.set(u.x * (1 - c) + hip, u.y * (1 - c) + hip, u.z * (1 - c) + knee, u.w * (1 - c) + knee);
-        const ws = new THREE.Vector3().setFromMatrixScale(R.mesh.matrixWorld).y;
-        b.mesh.position.y -= R.lift * C.drop * c * ws;
+        TitanRig.squat(b, c, tuck);
       },
 
       // ---------------------------------------------------------------- second form: the core car

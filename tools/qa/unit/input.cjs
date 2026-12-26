@@ -678,6 +678,54 @@ test('the middle of the screen shows one line at a time, a callout holds it, and
   assert.equal(out.afterRun, 0); assert.equal(out.hold, 0, 'a run boundary clears the middle');
 });
 
+// The Titan's joints without its sculpt: what TitanRig writes for the shader can be read back.
+const RIG = `attackBoss._legRig = { mesh: { matrixWorld: { elements: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] } }, lift: 2, cyc: 0, go: 0, sway: 0, amp: 0, ph: 0,
+      pose: { curl: 0, arm: 0, pitch: 0 }, U: { uLeg: { value: { x: 0, y: 0, z: 0, w: 0, set(x, y, z, w) { Object.assign(this, { x, y, z, w }); } } }, uBody: { value: { x: 0, y: 0, z: 0, set(x, y, z) { Object.assign(this, { x, y, z }); } } } } };
+    TitanRig._scale = () => 1;`;
+
+test('the escape Titan runs on two legs in turn, with both feet off the ground between the steps', () => {
+  const d = escapeFixture();
+  const out = JSON.parse(d.run(`(() => { ${RIG}
+    const u = attackBoss._legRig.U.uLeg.value, steps = [], hips = [], ys = []; let both = 0;
+    for (let i = 0; i < 180; i++) {
+      attackBoss.mesh.position.y = 0;
+      const s = TitanRig.run(attackBoss, 1 / 60, 40, true);
+      if (s) steps.push(s);
+      if (i > 40) { hips.push([u.x, u.y]); ys.push(attackBoss.mesh.position.y); if (Math.sign(u.x) === Math.sign(u.y)) both++; }
+    }
+    return JSON.stringify({ steps, span: Math.max(...hips.map((h) => h[0])) - Math.min(...hips.map((h) => h[0])), both: both / hips.length, up: Math.max(...ys), low: Math.min(...ys) });
+  })()`));
+  assert.ok(out.steps.length >= 5 && out.steps.length <= 11, 'heavy strides, two or three a second: ' + out.steps.length + ' in 3 s');
+  assert.ok(out.steps.every((s, i) => !i || s === -out.steps[i - 1]), 'left, right, left: ' + out.steps);
+  assert.ok(out.span > 1.2, 'the thighs swing wide (' + out.span.toFixed(2) + ' rad)');
+  assert.ok(out.both < 0.5, 'one leg goes forward while the other goes back');
+  assert.ok(out.up > 0.4, 'it flies between two steps (' + out.up.toFixed(2) + ')');
+  assert.ok(out.low < 0 && out.low > -0.8, 'and gives at the knee under its weight (' + out.low.toFixed(2) + ')');
+});
+
+test('the escape Titan plants both feet and coils before it springs, tucks in the air and lands on bent knees', () => {
+  const d = escapeFixture();
+  const out = JSON.parse(d.run(`(() => { ${RIG}
+    const E = BonusEscape, u = attackBoss._legRig.U.uLeg.value, log = [];
+    attackBoss.x = 0; attackBoss.z = -20; attackBoss.yaw = 0; E.stun = 0; E.spd = 30; app.timeLeft = 30; app.speed = 20;
+    E.chargeCd = 99; E.leapCd = 0; E._landingSpot = () => ({ x: 0, z: 40 }); E._aim = () => {}; E._hit = () => {};
+    for (let i = 0; i < 190; i++) {
+      E.update(1 / 60, true); app.pz += 20 / 60; app.hearts = 9;
+      if (E.leap || E.landT > 0) log.push({ p: E.leap ? E.leap.phase : 'land', k: E.leap ? E.leap.k || 0 : 0, spd: E.spd, kneeL: u.z, kneeR: u.w, hip: u.x, y: E.leap && E.leap.y || 0 });
+      if (E.leap) E.leapCd = 99;
+    }
+    const last = (p) => log.filter((l) => l.p === p);
+    const c = last('crouch').pop(), air = last('air'), at = (k) => air.find((l) => l.k >= k), land = last('land')[0];
+    return JSON.stringify({ c, spring: at(0.12), hang: at(0.5), down: at(0.95), land, y1: at(0.17).y, high: Math.max(...air.map((l) => l.y)) });
+  })()`));
+  assert.ok(out.c.kneeL > 1.5 && Math.abs(out.c.kneeL - out.c.kneeR) < 0.05, 'both knees bend deep, together (' + out.c.kneeL.toFixed(2) + ', ' + out.c.kneeR.toFixed(2) + ')');
+  assert.ok(out.c.spd < 1, 'it stands on both feet as it coils (' + out.c.spd.toFixed(1) + ' m/s)');
+  assert.ok(out.spring.kneeL < 0.5, 'the legs stretch as it springs (' + out.spring.kneeL.toFixed(2) + ')');
+  assert.ok(out.hang.kneeL > 1.6 && out.down.kneeL < 0.6, 'tucked in the air, down again for the landing');
+  assert.ok(out.y1 > out.high * 0.5, 'it bursts up: past half its height in the first sixth of the jump');
+  assert.ok(out.land.kneeL > 1.4, 'the knees take the landing (' + out.land.kneeL.toFixed(2) + ')');
+});
+
 test('the escape Titan, left facing the wrong way after you pass it, wheels round and never walks off the other way', () => {
   const d = escapeFixture();
   const out = JSON.parse(d.run(`(() => {

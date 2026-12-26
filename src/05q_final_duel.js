@@ -1631,10 +1631,7 @@
       LEAP: { crouch: 0.8, again: 0.42, air: 0.86, lock: 0.45, high: 9, r: 12, dive: 0.68 },
       // Height and way along the ground at k of the flight (both 0 to 1): up in the first third, a
       // short hang short of the target (in full view), then a dive onto it, faster and faster.
-      _pounceAt(k) {
-        const D = this.LEAP.dive, up = Math.min(1, k / 0.34), down = Math.max(0, (k - D) / (1 - D));
-        return { y: (1 - (1 - up) * (1 - up)) * (1 - down * down * down), way: k < D ? 0.6 * Math.sin(k / D * Math.PI / 2) : 0.6 + 0.4 * down * down };
-      },
+      _pounceAt(k) { return TitanRig.pounceAt(k, this.LEAP.dive); },
       _startLeap(b, again) {
         const P = this.LEAP;
         if (!this.leapMark) {
@@ -1763,51 +1760,8 @@
       },
 
       // ---------------------------------------------------------------- legs
-      // The Titan is one sculpted mesh with no rig. Its legs are bent in the vertex shader: every
-      // vertex below the hip turns round the hip (and below the knee round the knee), left and
-      // right legs in opposite phase, so it strides when it moves and stamps before a charge.
-      _legRig(b) {
-        if (b._legRig !== undefined) return b._legRig;
-        let best = null;
-        b.mesh.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes.position && (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count)) best = o; });
-        if (!best || best.geometry.attributes.position.count < 3000) return (b._legRig = null);
-        best.geometry.computeBoundingBox();
-        const bb = best.geometry.boundingBox, H = bb.max.y - bb.min.y;
-        const U = {
-          uLeg: { value: new THREE.Vector4() },
-          uLegP: { value: new THREE.Vector4(bb.min.y + H * 0.29, bb.min.y + H * 0.15, (bb.min.z + bb.max.z) / 2, H) },
-          uLegX: { value: (bb.min.x + bb.max.x) / 2 },
-          uBody: { value: new THREE.Vector2() }   // x: the trunk curls forward, y: the arms swing (minus is forward and up)
-        };
-        const head = `uniform vec4 uLeg; uniform vec4 uLegP; uniform float uLegX; uniform vec2 uBody;
-          vec2 legRot(vec2 p, vec2 c, float a) { p -= c; float cs = cos(a), sn = sin(a); return vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) + c; }
-          vec2 legAng(vec3 p) {
-            float side = smoothstep(uLegX - 0.03 * uLegP.w, uLegX + 0.03 * uLegP.w, p.x);
-            float hipW = smoothstep(uLegP.x + 0.05 * uLegP.w, uLegP.x - 0.04 * uLegP.w, p.y);
-            float kneeW = smoothstep(uLegP.y + 0.03 * uLegP.w, uLegP.y - 0.03 * uLegP.w, p.y);
-            return vec2(mix(uLeg.x, uLeg.y, side) * hipW, mix(uLeg.z, uLeg.w, side) * kneeW);
-          }
-          // The trunk bends more the higher up; the arms (outside the trunk, hand to shoulder) turn round the shoulder.
-          vec2 bodyAng(vec3 p) {
-            float h = (p.y - uLegP.x) / uLegP.w + 0.29;
-            float gap = 0.186 - 0.066 * clamp((h - 0.5) / 0.12, 0.0, 1.0);   // the open air between arm and trunk in the sculpt
-            float arm = smoothstep(gap - 0.008, gap + 0.008, abs(p.x - uLegX) / uLegP.w) * smoothstep(0.295, 0.315, h) * (1.0 - smoothstep(0.62, 0.78, h));
-            return vec2(uBody.x * smoothstep(0.27, 0.62, h), uBody.y * arm);
-          }
-`;
-        const patch = (sh) => {
-          Object.assign(sh.uniforms, U);
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + head);
-          if (sh.vertexShader.indexOf('#include <beginnormal_vertex>') >= 0) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ vec2 la = legAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), la.x + la.y); vec2 ba = bodyAng(position); objectNormal.yz = legRot(objectNormal.yz, vec2(0.0), ba.x + ba.y); }');
-          sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec2 la = legAng(position); transformed.yz = legRot(transformed.yz, uLegP.yz, la.y); transformed.yz = legRot(transformed.yz, uLegP.xz, la.x); vec2 ba = bodyAng(position); transformed.yz = legRot(transformed.yz, vec2(uLegP.x + 0.41 * uLegP.w, uLegP.z), ba.y); transformed.yz = legRot(transformed.yz, uLegP.xz, ba.x); }');
-        };
-        const m = best.material;
-        m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'titanLegs'; m.needsUpdate = true;
-        const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-        dm.onBeforeCompile = patch; dm.customProgramCacheKey = () => 'titanLegsDepth';
-        best.customDepthMaterial = dm;
-        return (b._legRig = { mesh: best, U, ph: 0, amp: 0, lift: H * 0.29, lastS: 0 });
-      },
+      // The Titan's joints (TitanRig, shared with the escape): it strides when it moves and stamps before a charge.
+      _legRig(b) { return TitanRig.of(b); },
       _legTick(b, dt, spd, stomp) {
         const R = this._legRig(b);
         if (!R) return;
@@ -1833,15 +1787,10 @@
         }
         R.lastS = sn;
       },
-      _legRest(b) { const R = b && b._legRig; if (R) { R.amp = 0; R.U.uLeg.value.set(0, 0, 0, 0); R.U.uBody.value.set(0, 0); } this.pose = { curl: 0, arm: 0, pitch: 0 }; },
+      _legRest(b) { const R = b && b._legRig; if (R) { R.amp = 0; R.U.uLeg.value.set(0, 0, 0, 0); R.U.uBody.value.set(0, 0, 0); } this.pose = { curl: 0, arm: 0, pitch: 0 }; },
       // Knees on top of the walk: it sinks deep on both legs before a jump, tucks them in the air
       // and takes the landing on bent knees. c: how deep it squats (0..1), tuck: legs drawn up in
       // the air (0..1). A squat lowers the body by what the bent legs no longer reach.
-      // What the whole body does: trunk curl, arm swing, and the pitch of the body in the air.
-      POSE: {
-        coil: [0.95, 1.0, 0], launch: [-0.25, -2.2, -0.22], hang: [0.1, -2.4, 0.1], dive: [0.5, -1.5, 0.5], land: [0.8, -0.9, 0],
-        aim: [0.7, 0.9, 0], lunge: [0.55, -1.4, 0.12], beam: [-0.15, 0.7, 0], hop: [0.25, -0.8, 0], rest: [0, 0, 0]
-      },
       _poseNow() {
         const s = this.state, L = this.leap;
         if (s === 'leapAim') return ['coil', 9];
@@ -1855,11 +1804,11 @@
       },
       _bodyPose(b, dt) {
         const p = this.pose || (this.pose = { curl: 0, arm: 0, pitch: 0 });
-        const [name, rate] = this._poseNow(), t = this.POSE[name], k = followK(rate, dt);
+        const [name, rate] = this._poseNow(), t = TitanRig.POSE[name], k = followK(rate, dt);
         p.curl += (t[0] - p.curl) * k; p.arm += (t[1] - p.arm) * k; p.pitch += (t[2] - p.pitch) * k;
         b.mesh.rotation.x = p.pitch;
         const R = this._legRig(b);
-        if (R) R.U.uBody.value.set(p.curl, p.arm);
+        if (R) R.U.uBody.value.set(p.curl, p.arm, 0);
         // The ice slabs are pieces of their own: they ride on the bent body.
         (this.armour || []).forEach((a) => {
           if (a.gone || !a.p0 || !R) return;
@@ -1870,9 +1819,9 @@
           a.m.quaternion.setFromAxisAngle(a.axis, c + r).multiply(a.q0);
         });
       },
-      CROUCH: { hip: -0.85, knee: 1.75, drop: 0.36, tuckHip: -1.15, tuckKnee: 2.0, land: 0.5 },
+      CROUCH: { land: 0.5 },
       _crouchPose(b, dt) {
-        const R = this._legRig(b), C = this.CROUCH;
+        const C = this.CROUCH;
         if (this.landT > 0) this.landT = Math.max(0, this.landT - dt);
         let c = 0, tuck = 0;
         const L = this.leap, h = this.hop;
@@ -1881,11 +1830,7 @@
         else if (h && h.t < h.crouch) c = 0.55 * h.t / h.crouch;
         else if (h) tuck = 0.45 * Math.sin(Math.min(1, (h.t - h.crouch) / h.dur) * Math.PI);
         if (this.landT > 0) c = Math.max(c, (this.landBend || 1) * this.landT / C.land);
-        if (!R || (!c && !tuck)) return;
-        const u = R.U.uLeg.value, hip = C.hip * c + C.tuckHip * tuck, knee = C.knee * c + C.tuckKnee * tuck;
-        u.set(u.x * (1 - c) + hip, u.y * (1 - c) + hip, u.z * (1 - c) + knee, u.w * (1 - c) + knee);
-        const ws = new THREE.Vector3().setFromMatrixScale(R.mesh.matrixWorld).y;
-        b.mesh.position.y -= R.lift * C.drop * c * ws;
+        TitanRig.squat(b, c, tuck);
       },
 
       // ---------------------------------------------------------------- second form: the core car

@@ -348,6 +348,8 @@ the camera inside a building, and a save that a crash or an older copy of the ga
   three's shader chunks, `GroundContact` draws the dark patch under whatever meets the street. Do not set `dirLight.position` for a city
   or add a shadow blob beside them; a new figure calls `LookShading.lift`.
 - A monster's wheels and legs come from `MonsterLimbs`: a new monster gets a row in `WHEELS` or `LEGS`, never a plain cylinder or box.
+- The Titan's legs, arms and trunk move only through `TitanRig` (the escape and the final duel share it): `run` for strides, `squat` for a coil, a tuck or a landing,
+  `hold` for the pose. It is one sculpted mesh, so turning the hidden walker legs in `userData.legs` moves nothing you can see: that is how it once slid along like a wax figure.
 - The rider's trunk moves only through `RiderBody.step` (springs on game time). A new move sets its targets; do not write the pivot's rotation.
 - A stage is made ready on the GPU by `StageWarm` while the ride is picked, not when things first come into view. A pool or effect that is
   built on its first use is built in `StageWarm.begin`. Do not change the scene's fog, sky light or visible lights at a mode change: every
@@ -362,7 +364,8 @@ Enforced by: "smoothing moves the same share per second at any frame rate", "no 
 Math.min(1, dt * rate) any more", "a freeze is set only through PhysicsArena.freeze", "the chase camera stops in
 front of a building between it and the car", and the SaveStore tests in `tools/qa/unit/save.devices.cjs`, "the key light never comes in flat, and never along the starting street",
 "a new stage is drawn once off screen before it is driven: every shader first, nothing left changed",
-"every sculpted monster stands on wheels or legs of its own that reach the street" and "the rider has weight".
+"every sculpted monster stands on wheels or legs of its own that reach the street" and "the rider has weight", "the escape Titan runs on two legs in turn, with both feet off the ground between the steps" and
+"the escape Titan plants both feet and coils before it springs, tucks in the air and lands on bent knees".
 
 ## 12. Saved data has one schema and one join per key (`SaveStore`)
 

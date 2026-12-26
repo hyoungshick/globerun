@@ -675,9 +675,10 @@
       //    slow right in front of it (a wall, a stall) it goes for you;
       //  - a charge: it roars, then rushes in a straight line at where you will be, faster than
       //    you cruise; swerve out of its line or dash ahead;
-      //  - the leap: it crouches on both legs and jumps high to land on you. A red circle follows
+      //  - the leap: it plants both feet, coils down and bursts up to land on you. A red circle follows
       //    where you will be, then locks; steer out from under it (or brake). Then it stands in
       //    your way, so drive round it.
+      // It runs on its own two legs and jumps off both of them (TitanRig, the joints it has in the final duel).
       // A hit costs a share of the ride's hearts (four hits, three on the bike) and throws you forward.
       // Hearts gone, you are caught. Tuned with tools/qa/bonus_sim.py (casual bot, normal tour)
       // so about half the attempts get away: car 10 of 20.
@@ -690,7 +691,7 @@
         lunge: 0.4,                           // below this share of your top speed (a wall, a stall) it goes for you
         turn: 2.4,                            // rad/s
         charge: { every: [7.0, 9.0], warn: 0.75, dur: 1.25, speed: 1.25 },   // speed: shares of your top speed (a dash is 1.25)
-        leap: { every: [9.0, 11.0], crouch: 0.8, air: 1.4, lock: 0.8, high: 13, r: 8.5 },   // lock: the circle stops following you this long before it lands
+        leap: { every: [9.0, 11.0], crouch: 0.8, plant: 0.4, air: 1.4, dive: 0.66, land: 0.55, lock: 0.8, high: 13, r: 8.5 },   // plant: s of the wind-up it still runs, before it stands on both feet and coils; lock: the circle stops following you this long before it lands
         hitStun: 1.3,
         // Per ride, how hard it presses (attacks come this much more often):
         // the car is the hardest to steer at its speed, so the others get more of the Titan.
@@ -706,7 +707,7 @@
       // of the picture: no steeper below the camera than `steep` (the tangent of that angle), with
       // `margin` m to spare. Up to `maxExtra` m.
       CAM: { back: 14.5, up: 8.8, pitch: 0.46, fov: 55, leapTilt: 0.34, steep: 1.7, margin: 3, rise: 0.35, maxExtra: 28 },
-      press: 1, b: null, spd: 0, stun: 0, hitCd: 0, leap: null, landT: 0, charge: null, hitsBy: {}, leapCd: 0, chargeCd: 0, stepT: 0, clock: 0,
+      press: 1, b: null, spd: 0, stun: 0, hitCd: 0, leap: null, landT: 0, charge: null, hitsBy: {}, leapCd: 0, chargeCd: 0, clock: 0,
       walls: null, wallCd: 0, _first: null,
       subtitle() { return app.lang === 'en' ? 'THE CRYO TITAN IS HUNTING YOU · survive the clock!' : '크라이오 타이탄이 쫓아온다 · 시간 끝까지 도망쳐라!'; },
       introSound() { StageFlow._siren(); },
@@ -714,7 +715,7 @@
       setup(runner) {
         const b = runner.boss, P = this.P;
         this.b = b; this.stun = 0; this.hitCd = 0; this.spd = 0; this.clock = 0;
-        this.leap = null; this.landT = 0; this.charge = null; this.stepT = 0; this.hitsBy = {}; this.wallCd = 0;
+        this.leap = null; this.landT = 0; this.charge = null; this.hitsBy = {}; this.wallCd = 0;
         this.press = P.ride[app.mountId] || 1;
         this.leapCd = (P.leap.every[0] - 1.5) / this.press; this.chargeCd = (P.charge.every[0] - 1) / this.press;
         this._first = { leap: true, charge: true };
@@ -867,14 +868,23 @@
         if (L.phase === undefined) L.phase = 'air';
         if (L.phase === 'crouch') {
           L.t += dt;
-          // Winds up as it runs: sinks lower on both legs with every stride (the chase goes on).
+          // The circle comes up as it runs its last steps; then it digs in with both feet and coils right down.
+          if (!L.planted && L.t >= P.plant) {
+            L.planted = true;
+            FXPool.spawnGroundKick(b.x, 0.3, b.z, 14);
+            for (let i = 0; i < 5; i++) FXPool.spawnDriftPuff(b.x + (Math.random() - 0.5) * 6, 0.3, b.z + (Math.random() - 0.5) * 6, 0xe0f2fe);
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.2);
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.6, rate: 0.9 });
+          }
           this._aim(dt, L.crouch - L.t + L.dur);
           if (L.mark) { L.mark.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(L.t * 12)); L.mark.scale.setScalar(P.r * (1.25 - 0.25 * Math.min(1, L.t / L.crouch))); }
           if (L.t >= L.crouch) {
             L.phase = 'air'; L.t = 0; L.x0 = b.x; L.z0 = b.z; this.spd = 0;
-            FXPool.spawnGroundKick(b.x, 0.3, b.z, 10); FXPool.spawnBurst(b.x, 1, b.z, 0xe0f2fe, 24);
-            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.3);
-            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.6, rate: 0.6 });
+            // it bursts off both feet
+            FXPool.spawnGroundKick(b.x, 0.3, b.z, 18); FXPool.spawnBurst(b.x, 1, b.z, 0xe0f2fe, 30);
+            if (b.life) b.life.squashV -= 10;
+            PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.4);
+            if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_1', { gain: 0.8, rate: 0.7 });
           }
           return false;
         }
@@ -883,9 +893,10 @@
           const k = Math.min(1, L.t / L.dur);
           if (L.dur - L.t > P.lock) this._aim(dt, L.dur - L.t);
           else if (!L.locked) { L.locked = true; if (L.mark) L.mark.material.color.setHex(0xff2d2d); }
-          b.x = L.x0 + (L.x1 - L.x0) * k; b.z = L.z0 + (L.z1 - L.z0) * k;
+          const at = TitanRig.pounceAt(k, P.dive);
+          b.x = L.x0 + (L.x1 - L.x0) * at.way; b.z = L.z0 + (L.z1 - L.z0) * at.way;
           b.yaw = Math.atan2(L.x1 - L.x0, L.z1 - L.z0);
-          L.y = Math.sin(k * Math.PI) * (L.high || P.high);
+          L.k = k; L.y = at.y * (L.high || P.high);
           if (L.mark) { L.mark.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(L.t * 16)); L.mark.scale.setScalar(P.r * (0.85 + 0.15 * k)); }
           if (L.shadow) { L.shadow.material.opacity = 0.15 + 0.4 * k; L.shadow.scale.setScalar(P.r * (0.3 + 0.7 * k)); }
           if (k >= 1) { this._land(); return false; }
@@ -907,9 +918,10 @@
       _land() {
         const L = this.leap, b = this.b, P = this.P.leap;
         retireCityObjects([L.mark, L.shadow, L.beam].filter(Boolean));
-        this.leap = null; this.landT = 0.55;
+        this.leap = null; this.landT = P.land;
+        if (b.life) b.life.squashV += 12;
         this.leapCd = (P.every[0] + Math.random() * (P.every[1] - P.every[0])) / (this.press || 1);
-        b.x = L.x1; b.z = L.z1; this.spd = 0; this.stun = 0.55;
+        b.x = L.x1; b.z = L.z1; this.spd = 0; this.stun = P.land;
         b.yaw = Math.atan2(app.px - b.x, app.pz - b.z);
         FXPool.spawnGroundKick(b.x, 0.3, b.z, 20);
         FXPool.spawnBurst(b.x, 1.5, b.z, 0xe0f2fe, 40);
@@ -919,31 +931,24 @@
         if (Math.hypot(app.px - b.x, app.pz - b.z) < P.r) this._hit(1, 'leap');
         else this._say('round', '돌아서 지나가요!', 'Drive round it!', '#fde047');
       },
-      // Pose over the walking animation: crouch on both legs, legs tucked in the air, knees taking
-      // the landing. BossLife.animate has already set the walk for this frame.
-      _pose() {
-        const L = this.leap, b = this.b;
-        if (!b || !b.mesh) return;
-        const ud = b.mesh.userData, ch = ud.chassis;
-        let bend = 0, tuck = 0, y = 0, pitch = 0;
-        if (L && L.phase === 'crouch') bend = Math.min(1, L.t / (L.crouch * 0.7));
-        else if (L && L.phase === 'air') { const k = Math.min(1, L.t / L.dur); tuck = Math.sin(Math.min(1, k * 1.6) * Math.PI / 2) * (1 - Math.max(0, k - 0.8) * 5); y = L.y || 0; pitch = (k - 0.5) * 0.5; }
-        else if (this.landT > 0) bend = Math.min(1, this.landT / 0.55);
-        b.mesh.position.y = 0.04 + y;
-        b.mesh.rotation.x = pitch;
-        if (!bend && !tuck) return;
-        if (ch) {
-          const s = ch.scale.y;
-          ch.scale.y = s * (1 - 0.16 * bend); ch.scale.x *= 1 + 0.06 * bend; ch.scale.z *= 1 + 0.06 * bend;
-          ch.position.y -= 1.1 * bend;
-        }
-        (ud.legs || []).forEach((lg) => {
-          if (!lg.hipPivot || !lg.shinPivot) return;
-          const sg = lg.sideSign || 1;
-          lg.hipPivot.rotation.y = -0.55 * tuck * sg;
-          lg.hipPivot.rotation.z = sg * (0.45 * bend + 0.7 * tuck);
-          lg.shinPivot.rotation.z = -sg * (0.9 * bend + 1.2 * tuck);
-        });
+      // The body for this frame: the run, the coil before a jump, the jump and the landing. BossLife.animate has already
+      // set the springs. Returns 1 or -1 when a foot comes down.
+      _pose(dt, spd) {
+        const L = this.leap, b = this.b, P = this.P.leap, C = this.charge;
+        if (!b || !b.mesh) return 0;
+        const coil = L && L.phase === 'crouch' ? Math.max(0, Math.min(1, (L.t - P.plant) / (L.crouch - P.plant) * 1.7)) : 0;
+        const k = L && L.phase === 'air' ? L.k || 0 : -1, land = this.landT > 0 ? this.landT / P.land : 0;
+        b.mesh.position.y = 0.04 + (k >= 0 ? L.y || 0 : 0);
+        const step = TitanRig.run(b, dt, spd || 0, k < 0 && !coil && !land);
+        // legs long as it springs, tucked in the hang, down again for the landing
+        const tuck = k < 0 ? 0 : k < 0.2 ? 0 : k < P.dive ? Math.min(1, (k - 0.2) * 5) : Math.max(0, 1 - (k - P.dive) / 0.22);
+        TitanRig.squat(b, Math.max(coil * coil * (3 - 2 * coil), land), tuck);
+        const [name, rate] = k >= 0 ? (k < 0.3 ? ['launch', 22] : k < P.dive ? ['hang', 14] : ['dive', 20])
+          : land ? ['land', 24] : coil ? ['coil', 14]
+          : C ? (C.t < this.P.charge.warn ? ['windup', 9] : ['rush', 14])
+          : spd > 1 ? ['run', 8] : ['rest', 5];
+        TitanRig.hold(b, name, rate, dt);
+        return step;
       },
 
       // ------------------------------------------------------------------ the charge
@@ -996,7 +1001,7 @@
         const b = this.b, P = this.P;
         if (!b || !b.mesh) return;
         if (typeof BossLife !== 'undefined' && b.life) BossLife.animate(b, dt, performance.now() * 0.001);
-        if (!running) { this._pose(); return; }
+        if (!running) { this._pose(dt, 0); return; }
         this.clock += dt;
         MonsterKit.update && MonsterKit.update(dt);
         if (PhysicsArena.halted()) return;
@@ -1012,7 +1017,7 @@
         if (PhysicsArena.halted()) return;
         if (airborne) {
           b.mesh.position.x = b.x; b.mesh.position.z = b.z; b.mesh.rotation.y = b.yaw;
-          this._pose();
+          this._pose(dt, 0);
           this._pressure(dt, d, 0);
           BonusRunner.setHud(this._hudHtml(d), d < 18);
           return;
@@ -1042,8 +1047,9 @@
         else if (ahead <= 0 && pv < ref * P.lunge && d < 18 && elapsed > 4) want = ref * 1.1 * mode;   // you slowed right in front of it
         if (elapsed < 0.6) want = 0;                       // the head start
         if (this.stun > 0) { this.stun -= dt; want = 0; }
-        want = Math.max(0, want);
-        this.spd += Math.max(-90 * dt, Math.min(60 * dt, want - this.spd));
+        const planted = !!(this.leap && this.leap.planted);
+        want = planted ? 0 : Math.max(0, want);             // both feet dug in for the jump
+        this.spd += Math.max((planted ? -170 : -90) * dt, Math.min(60 * dt, want - this.spd));
         // Heads straight for you over the walls, turning a little slower than you can.
         const wantYaw = Math.atan2(app.px - b.x, app.pz - b.z);
         let dy = wantYaw - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -1056,9 +1062,9 @@
         b.x += Math.sin(b.yaw) * spd * dt; b.z += Math.cos(b.yaw) * spd * dt; b.curSpd = spd;
         b.mesh.position.x = b.x; b.mesh.position.z = b.z; b.mesh.rotation.y = b.yaw;
         if (spd > 10 && Math.random() < 0.1) FXPool.spawnDriftPuff(b.x - Math.sin(b.yaw) * 4, 0.2, b.z - Math.cos(b.yaw) * 4, 0xe0f2fe);
-        this._pose();
+        const step = this._pose(dt, spd);
         d = Math.hypot(app.px - b.x, app.pz - b.z);
-        this._pressure(dt, d, spd);
+        this._pressure(dt, d, spd, step);
         // Its body is solid, and touching it is a hit.
         const bodyR = (MOUNTS[app.mountId].radius || 1.2) + Math.max(2.0, (typeof FinalDuel !== 'undefined' && FinalDuel._contactR ? FinalDuel._contactR(b, app.px, app.pz) : 3) - 0.4);
         if (d < bodyR) { const { x: ux, z: uz } = PhysicsArena.bossNormal(app.px - b.x, app.pz - b.z); app.px = b.x + ux * bodyR; app.pz = b.z + uz * bodyR; }
@@ -1068,11 +1074,13 @@
 
       // How close it is, felt: footsteps (sound, shake, a buzz) that quicken and grow louder,
       // and frost creeping in from the screen edges.
-      _pressure(dt, d, spd) {
-        const near = Math.max(0, Math.min(1, (40 - d) / 30));
-        this.stepT -= dt * Math.max(1.2, spd / 8);
-        if (this.stepT <= 0) {
-          this.stepT = 1;
+      // step: the foot that came down this frame (1, -1, or 0), from its run.
+      _pressure(dt, d, spd, step) {
+        const near = Math.max(0, Math.min(1, (40 - d) / 30)), b = this.b;
+        if (step) {
+          const w = 1.6 * step, sx = Math.cos(b.yaw), sz = -Math.sin(b.yaw);
+          FXPool.spawnGroundKick(b.x + sx * w, 0.2, b.z + sz * w, 12);
+          if (b.life) b.life.squashV += 1.6;
           if (near > 0.05) {
             if (typeof SfxBank !== 'undefined') SfxBank.play('lowboom_0', { gain: 0.15 + 0.5 * near, rate: 0.75 });
             PhysicsArena.camTrauma = Math.max(PhysicsArena.camTrauma || 0, 0.06 + 0.18 * near);
@@ -1101,7 +1109,7 @@
         // The ice wall instance mesh belongs to this attempt, just like the leap markers.
         retireCityObjects([this.walls, ...(this.leap ? [this.leap.mark, this.leap.shadow, this.leap.beam] : [])]);
         MonsterKit.reset && MonsterKit.reset();
-        if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; this.b.mesh.rotation.x = 0; }
+        if (this.b && this.b.mesh) { this.b.mesh.visible = false; this.b.mesh.position.y = 0.04; this.b.mesh.rotation.x = this.b.mesh.rotation.z = 0; }
         this.b = null; this.leap = null; this.landT = 0; this.charge = null; this.walls = null; this._nodeCache = null;
         const el = document.getElementById('escapeFrost'); if (el) el.remove();
       }
