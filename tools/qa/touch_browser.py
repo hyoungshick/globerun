@@ -85,6 +85,30 @@ with sync_playwright() as p:
     # a touch on JUMP while paused does nothing
     r = ev("__reset(); app.paused = true; __pe('mJumpBtn','pointerdown',51); const res = { down: __sp.down, action: app.touch.action }; __pe('mJumpBtn','pointerup',51); app.paused = false; return res;")
     checks['paused_ignores_touch'] = r['down'] == 0 and not r['action']
+    # Run each sequence within a frame. Slow renderers must not change tap timing.
+    checks.update(ev("""
+        const l = document.getElementById('mLeftBtn'), r = document.getElementById('mRightBtn');
+        const mid = (l.getBoundingClientRect().right + r.getBoundingClientRect().left) / 2;
+        const pad = (type, x) => l.dispatchEvent(new PointerEvent(type, {
+            pointerId: 81, bubbles: true, cancelable: true, pointerType: 'touch', clientX: mid+x
+        }));
+        const key = type => window.dispatchEvent(new KeyboardEvent(type, {code:'KeyA', bubbles:true}));
+        const start = () => {
+            DrivingInput.reset(); app.speed=20; app.boostGauge=50; MountSkills.dodgeT=0;
+        };
+        start(); key('keydown'); pad('pointerdown', 50);
+        const chord = app.keys.left && app.touch.right;
+        key('keyup'); pad('pointerup', 50); pad('pointerdown', 50);
+        const mixed = chord && app.touch.right && app.boostGauge===50;
+        start(); pad('pointerdown', -50); pad('pointermove', 50);
+        const moved = !app.touch.left && app.touch.right;
+        pad('pointerup', 50); pad('pointerdown', 50);
+        const slide = moved && app.boostGauge===50;
+        start(); key('keydown'); key('keyup'); pad('pointerdown', -50);
+        const roll = app.boostGauge===40 && MountSkills.dodgeT>0;
+        DrivingInput.reset();
+        return {mixed_chord_preserves_boost:mixed, slide_is_not_tap:slide, cross_device_roll:roll};
+    """))
     b.close()
 
 bad = [k for k, v in checks.items() if not v]

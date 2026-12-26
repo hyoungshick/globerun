@@ -50,7 +50,16 @@ with sync_playwright() as p:
     print('drive', ok, st)
     checks['drive_starts'] = ok
     checks['drive_has_no_monster'] = st['phase'] == 'cruise' and not st['boss'] and st['cls'] and st['clock'] == 'hidden'
-    pg.evaluate("app.touch.up = false; const s = (world.landmarkSpots || [])[0]; if (s) { app.px = s.x + 30; app.pz = s.z + 30; }")
+    # StageFlow counts capped frame time. On software GL the initial 13 wall
+    # seconds need not yet include the 2.5 seconds before landmarks unlock.
+    pg.wait_for_function("StageFlow.t > 2.5 && world.landmarkSpots.length > 0", timeout=120000)
+    pg.evaluate("""() => {
+        app.touch.up = false;
+        const i = world.landmarkSpots.findIndex((_, i) => !StageFlow.seenSpots[i]);
+        if (i < 0) return;
+        const s = world.landmarkSpots[i];
+        app.px = s.x + 30; app.pz = s.z + 30;
+    }""")
     named = wf(pg, "(() => { const e = document.getElementById('driveSpot'); return !!e && e.classList.contains('on') && e.textContent.length > 3; })()", 8000)
     print('spot', pg.evaluate("(document.getElementById('driveSpot') || {}).textContent"))
     pg.screenshot(path=f'{OUT}/drive.jpg', quality=85)

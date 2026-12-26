@@ -86,15 +86,25 @@ with sync_playwright() as p:
     checks['journey_fav_and_hardest'] = j['fav'] == 'dino' and j['hard'] == ids[5]
     checks['journey_saved'] = j['saved'] == 187
     pg.evaluate("window.__qaSkipFlow = false; window.__recapDone = 0; JourneyRecap.play(()=>{ window.__recapDone = 1; })")
-    pg.wait_for_timeout(7800)
+    # Capture the revealed panel, then exercise the click on a second showing.
+    # Taking a screenshot can outlast the automatic continuation on software GL.
+    pg.wait_for_selector('#journeyRecap.s3:not(.hidden) .jr-go')
     pg.screenshot(path=f'{OUT}/recap.png')
+    checks['recap_restarts_clean'] = pg.evaluate("""() => {
+        window.__recapDone = 0;
+        JourneyRecap.play(()=>{ window.__recapDone++; });
+        const c = document.getElementById('journeyRecap').classList;
+        return c.contains('on') && !c.contains('s2') && !c.contains('s3');
+    }""")
+    pg.wait_for_selector('#journeyRecap.s3:not(.hidden) .jr-go')
     r = json.loads(pg.evaluate("""JSON.stringify((()=>{ const el=document.getElementById('journeyRecap'); const rc=el.querySelector('.jr-in').getBoundingClientRect(); const go=el.querySelector('.jr-go').getBoundingClientRect();
       return { flags: el.querySelectorAll('.jr-flag.on').length, rows: el.querySelectorAll('.jr-row').length, from: el.querySelector('.jr-from').textContent, fits: go.bottom <= innerHeight + 1 && rc.top >= -1, mode: app.mode }; })())"""))
     checks['recap_flags_all'] = r['flags'] == 15
     checks['recap_rows'] = r['rows'] == 7
     checks['recap_names_first_city'] = pg.evaluate("(id)=>getCityDisplayName(GLOBE_CITIES.find(c=>c.id===id))", ids[4]) in r['from']
     checks['recap_fits_phone'] = r['fits']
-    pg.click('#journeyRecap .jr-go'); pg.wait_for_timeout(300)
+    pg.click('#journeyRecap .jr-go')
+    pg.wait_for_function("window.__recapDone === 1")
     checks['recap_continues'] = pg.evaluate("window.__recapDone === 1 && document.getElementById('journeyRecap').classList.contains('hidden')")
     # --- the ending goes back to three or four cities of this tour
     pg.evaluate("""(ids)=>{ app.activeCity=GLOBE_CITIES.find(c=>c.id===ids[1]); app.mountId='bike'; app.timeLeft=2.4; Journey.won(app.activeCity,true); Journey.lost(ids[5]); }""", ids)
