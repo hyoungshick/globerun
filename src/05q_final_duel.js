@@ -317,9 +317,7 @@
       // you touch it where you see it, from the front as well as from the side.
       _contactR(b, wx, wz) {
         const d = this._dims(b), a = d.hw * 0.82, c = Math.max(d.hd * 1.05, a * 0.5);
-        const { x, z } = PhysicsArena.bossNormal(wx - b.x, wz - b.z);
-        const lx = x * Math.cos(b.yaw) - z * Math.sin(b.yaw), lz = x * Math.sin(b.yaw) + z * Math.cos(b.yaw);
-        return (a * c) / Math.sqrt(c * c * lx * lx + a * a * lz * lz);
+        return PhysicsArena.ellipseContactR(b, wx, wz, a, c);
       },
 
       // How far the chase camera should tip up: full when the Titan is close and ahead.

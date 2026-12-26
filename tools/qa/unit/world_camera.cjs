@@ -843,3 +843,40 @@ for(const gap of [0, 0.01, 2]) {
     assert.ok(Math.abs(r.dx+1)<1e-9 && Math.abs(r.dz)<1e-9, 'form change must throw the rider clear, not keep it in the core: '+JSON.stringify(r));
   });
 }
+
+// The same invariant applies before the city chase and in its parallel escape
+// stage, not only in the main physical contact block and the final duel.
+for (const gap of [0, .005, 2]) {
+  test('boss centre contact: city ellipse and warning gap='+gap, () => {
+    const d=setup();
+    const r=d.run(`(()=>{
+      const b={x:${gap},z:0,yaw:0,hitR:4,life:{foot:{hw:4,hl:7}},mesh:{visible:true}};
+      Object.assign(app,{mode:'driving',phase:'warning',paused:false,mountId:'car',px:0,pz:0,heading:Math.PI/2,speed:20});
+      PhysicsArena.vx=20;PhysicsArena.vz=PhysicsArena.impVx=PhysicsArena.impVz=0;
+      StageFlow.boss=b;StageFlow.phase='warning';StageFlow.t=0;let starts=0;
+      StageFlow.startRampage=()=>{starts++;};BossLife.animate=BossLife.onHit=PhysicsArena.addImpactFeedback=silent;
+      const radius=BossLife.contactR(b, app.px, app.pz), expected=radius+MOUNTS.car.radius+.4;
+      StageFlow.update(.05);
+      return {radius,expected,starts,dist:Math.hypot(app.px-b.x,app.pz-b.z)};
+    })()`);
+    assert.ok(Number.isFinite(r.radius),'ordinary body ellipse must be finite');
+    assert.equal(r.starts,1,'touch triggers the warning-to-rampage transition once');
+    assert.ok(Math.abs(r.dist-r.expected)<1e-6,'warning contact separates the rider: '+JSON.stringify(r));
+  });
+  test('boss centre contact: escape solid while hit cooldown runs gap='+gap, () => {
+    const d=escapeFixture();
+    const r=d.run(`(()=>{
+      const E=BonusEscape,b=E.b; Object.assign(b,{x:${gap},z:0,yaw:0});
+      Object.assign(app,{px:0,pz:0,heading:Math.PI/2,speed:0,invulnTimer:10});
+      PhysicsArena.vx=PhysicsArena.vz=0; E.spd=0;E.stun=10;E.hitCd=1;
+      E.leapCd=E.chargeCd=99;E.leap=E.charge=null;E.clock=0;
+      MonsterKit.update=silent;FinalDuel._dims=()=>({hw:8,hd:6,h:12});
+      E.update(.05,true);
+      const expected=MOUNTS.car.radius+Math.max(2,FinalDuel._contactR(b,app.px,app.pz)-.4);
+      return {expected,dist:Math.hypot(app.px-b.x,app.pz-b.z),hits:BonusRunner.hits};
+    })()`);
+    assert.ok(Number.isFinite(r.expected),'escape ellipse must be finite');
+    assert.ok(Math.abs(r.dist-r.expected)<1e-6,'escape body separates even during hit cooldown: '+JSON.stringify(r));
+    assert.equal(r.hits,0,'no cooldown damage');
+  });
+}

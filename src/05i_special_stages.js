@@ -1003,7 +1003,7 @@
         this._pressure(dt, d, spd);
         // Its body is solid, and touching it is a hit.
         const bodyR = (MOUNTS[app.mountId].radius || 1.2) + Math.max(2.0, (typeof FinalDuel !== 'undefined' && FinalDuel._contactR ? FinalDuel._contactR(b, app.px, app.pz) : 3) - 0.4);
-        if (d < bodyR && d > 0.01) { const ux = (app.px - b.x) / d, uz = (app.pz - b.z) / d; app.px = b.x + ux * bodyR; app.pz = b.z + uz * bodyR; }
+        if (d < bodyR) { const { x: ux, z: uz } = PhysicsArena.bossNormal(app.px - b.x, app.pz - b.z); app.px = b.x + ux * bodyR; app.pz = b.z + uz * bodyR; }
         if (d < bodyR + 0.6 && this.hitCd <= 0) this._hit(1, charging ? 'charge' : (ahead > 0 ? 'ahead' : (pv < ref * P.lunge ? 'lunge' : 'body')));
         if (!PhysicsArena.halted()) BonusRunner.setHud(this._hudHtml(d), d < 18);
       },

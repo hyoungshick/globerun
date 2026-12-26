@@ -1172,6 +1172,14 @@
         return { x: -Math.sin(app.heading), z: -Math.cos(app.heading) };
       },
 
+      // Radius of the body's ellipse along the same unit normal used for
+      // separation, including exact centre contacts in pre-chase and escape.
+      ellipseContactR(b, px, pz, a, c) {
+        const { x, z } = this.bossNormal(px - b.x, pz - b.z);
+        const lx = x * Math.cos(b.yaw) - z * Math.sin(b.yaw), lz = x * Math.sin(b.yaw) + z * Math.cos(b.yaw);
+        return (a * c) / Math.sqrt(c * c * lx * lx + a * a * lz * lz);
+      },
+
       grind: null,
       updateGrind(dt, pRad) {
         const g = this.grind;
