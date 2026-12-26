@@ -582,6 +582,16 @@
         if (next === null) io.remove(key); else io.set(key, next);
         if ((io.get(key) ?? null) !== next) throw new Error('save write failed');
       },
+      // Version changes are a durability boundary just like repair and reset.
+      // Do not certify a new format until every migration write was read back.
+      _migrate(io, from, to = this.VERSION) {
+        const checked = {
+          get: key => io.get(key),
+          set: (key, value) => this._replace(io, key, String(value)),
+          remove: key => this._replace(io, key, null)
+        };
+        for (let n = from + 1; n <= to; n++) if (this.MIGRATIONS[n]) this.MIGRATIONS[n](checked);
+      },
       _recoverTourReset(io) {
         try {
           const raw = io.get(this.RESET);
@@ -704,6 +714,24 @@
         } catch (e) { return null; }
       },
 
+      // A backup can be older than the current cache, e.g. when the
+      // post-migration backup write ran out of space. Upgrade an in-memory
+      // copy to the cache's version before restoring any of its values.
+      // Never publish the backup itself until the whole boot has settled.
+      _backupForVersion(b, version) {
+        if (!b) return null;
+        const from = Number(b.v) > 0 ? Number(b.v) : 1;
+        if (from >= version) return b;
+        const data = Object.assign({}, b.data);
+        const io = {
+          get: key => typeof data[key] === 'string' && !this.broken(data[key], undefined, key) ? data[key] : null,
+          set: (key, value) => { data[key] = value; },
+          remove: key => { delete data[key]; }
+        };
+        this._migrate(io, from, version);
+        return Object.assign({}, b, { v: version, data });
+      },
+
       open() {
         this.readOnly = false; this._recoveryPending = false; this.repaired = [];
         try {
@@ -722,14 +750,16 @@
           if (!this._recoverTourReset(io)) { this._recoveryPending = this.readOnly = true; return this; }
           const keys = this._keys();
           const b = this._backup(), sameTour = !!b && b.data[this.TOUR] === (io.get(this.TOUR) ?? undefined);
+          let upgraded;
           keys.forEach((k) => {
             const previous = b && b.data[k];
             if (!this.broken(io.get(k), previous, k)) return;
-            const good = this._recover(k, previous, sameTour);
+            if (upgraded === undefined) upgraded = this._backupForVersion(b, this.stored);
+            const good = this._recover(k, upgraded && upgraded.data[k], sameTour);
             this._replace(io, k, good);
             this.repaired.push(k);
           });
-          for (let n = this.stored + 1; n <= this.VERSION; n++) if (this.MIGRATIONS[n]) this.MIGRATIONS[n](io);
+          this._migrate(io, this.stored);
           this._replace(io, this.KEY, String(this.VERSION));
           this.backup();
         } catch (e) {
