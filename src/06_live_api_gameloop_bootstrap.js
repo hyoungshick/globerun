@@ -704,6 +704,8 @@
       LiveAtmosphere.apply();
     }
 
+    // The sun against the sky's fill: a stronger key and less fill make a lit side and a shaded side.
+    const KEY_LIGHT = 1.28, SKY_FILL = 0.42;
     function updateDynamicSunAndSky() {
       let elevDeg, azimDeg, sunCol, sunInt, hSky, hGnd, hInt, fogHex, skyHex, look = null;
       const tm = TIME_MODES[app.timeIdx];
@@ -731,10 +733,8 @@
       }
 
       if (dirLight) {
-        dirLight.color.setHex(sunCol); dirLight.intensity = sunInt;
-        dirLight.position.set(app.px + sx, sy, app.pz + sz);
-        dirLight.target.position.set(app.px, 0, app.pz);
-        dirLight.target.updateMatrixWorld();
+        dirLight.color.setHex(sunCol); dirLight.intensity = sunInt * KEY_LIGHT;
+        SunRig.place(dirLight, sx, sy, sz, app.px, app.pz, app.heading, app.mode === 'driving');
       }
       if (hemiLight) { hemiLight.color.setHex(hSky); hemiLight.groundColor.setHex(hGnd); hemiLight.intensity = hInt; }
       if (skyMesh && skyMesh.material) {
@@ -777,7 +777,7 @@
         const sd = updateDynamicSunAndSky._sunDir.set(sx, sy, sz).normalize();
         const skyTop = new THREE.Color(hSky).lerp(new THREE.Color(0x2f6fd6), tm.id === 'night' ? 0.15 : 0.42).getHex();
         RenderFX.updateEnvironment(skyTop, fogHex, hGnd, sd, sunCol, sunInt * 0.9);
-        if (hemiLight && scene.environment) hemiLight.intensity = hInt * 0.52;
+        if (hemiLight && scene.environment) hemiLight.intensity = hInt * SKY_FILL;
       } else if (scene.environment) {
         RenderFX.clearEnvironment();
       }
@@ -1828,6 +1828,7 @@
         }
       });
       world.startEdgeRef = startEdge;
+      SunRig.axis = startEdge ? Math.atan2(startEdge.dx, startEdge.dz) : null;
       if (startEdge) {
         // The first clear spot along the road from its start: never inside or against a solid.
         const r0 = ((MOUNTS[app.mountId] && MOUNTS[app.mountId].radius) || 1.25) + 1.5;
@@ -3266,6 +3267,7 @@
       _camSave.p.copy(camera.position); _camSave.q.copy(camera.quaternion); _camSave.fov = camera.fov;
       const moved = FeelFX.applyCamera(camera, app.paused ? 'paused' : app.mode);
       InstanceMirror.update(camera);
+      GroundContact.update();
       PerfHUD.beginRender();
       RenderFX.render(dt);
       PerfHUD.endRender();
@@ -4629,11 +4631,14 @@
         const bs = rUd.baseScale || 1.0;
         const dizzyWobble = (app.hearts <= 1.0) ? Math.sin(nowSec * 12.0) * 0.18 : 0;
         rUd.bouncePivot.scale.set(bs * (1 + sq * 0.55), bs * (1 - sq * 0.75), bs * (1 + sq * 0.55));
-        rUd.bouncePivot.rotation.z = -steer * 0.18 + dizzyWobble;
+        const trunk = RiderBody.step(rUd, dt, { mount: app.mountId, steer, speed: app.speed, dash: isDashing, grounded: PhysicsArena.grounded,
+          vy: PhysicsArena.vy, heading: app.heading, ix: PhysicsArena.impVx, iz: PhysicsArena.impVz });
+        rUd.bouncePivot.rotation.z = trunk.roll + dizzyWobble; rUd.bouncePivot.rotation.y = trunk.twist;
         // Riding posture: lean into the ride (more on the bike, more with speed).
         // A rider holding a grip keeps close to its rest lean, or the hands would leave the grip.
         const leanBase = RIDER_LEAN[app.mountId] || 0.12;
-        setRiderLean(rUd, leanBase + Math.min(0.22, kmh / 600) * ((app.mountId === 'car' || rUd.gripOn) ? 0.2 : 1));
+        setRiderLean(rUd, leanBase + Math.min(0.22, kmh / 600) * ((app.mountId === 'car' || rUd.gripOn) ? 0.2 : 1) + trunk.pitch);
+        rUd.bouncePivot.position.y += trunk.rise * bs;
 
         const cheer = (isDashing || !PhysicsArena.grounded || PhysicsArena.actionAnimTimer > 0);
         rUd.act = {
@@ -4920,10 +4925,10 @@
       dirLight.shadow.mapSize.height = 2048;
       dirLight.shadow.camera.near = 10;
       dirLight.shadow.camera.far = 480;
-      const shBound = 140;
+      const shBound = 95;
       dirLight.shadow.camera.left = -shBound; dirLight.shadow.camera.right = shBound;
       dirLight.shadow.camera.top = shBound; dirLight.shadow.camera.bottom = -shBound;
-      dirLight.shadow.bias = -0.0005;
+      dirLight.shadow.bias = -0.0005; dirLight.shadow.normalBias = 0.03;
       scene.add(hemiLight, dirLight, dirLight.target);
 
       sunOrbMesh = new THREE.Mesh(new THREE.SphereGeometry(56, 20, 16), new THREE.MeshBasicMaterial({ color: 0xfffef0, fog: false }));

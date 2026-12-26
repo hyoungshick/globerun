@@ -992,3 +992,76 @@ test('moving contact follows actual travel direction: deep overlap traces entry 
   assert.ok(r.f.nz<-.99,'entry side, not nearest flank');
   for(const k of ['nx','nz','pen']) assert.ok(Math.abs(r.f[k]-r.b[k])<1e-8,'same entry side in reverse: '+k);
 });
+
+test('the key light never comes in flat, and never along the starting street', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`JSON.stringify((() => {
+    const out = [], v = new THREE.Vector3();
+    for (const axis of [0, 0.7, 2.4, -1.1]) for (let az = -180; az < 180; az += 15) for (const el of [6, 19, 42, 70]) {
+      SunRig.axis = axis;
+      const a = az * Math.PI / 180, e = el * Math.PI / 180;
+      SunRig.direction(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a), v);
+      const off = Math.abs(((Math.atan2(v.x, v.z) - axis) % Math.PI + Math.PI) % Math.PI);
+      out.push([Math.asin(v.y) * 180 / Math.PI, Math.min(off, Math.PI - off) * 180 / Math.PI, v.length(), el]);
+    }
+    SunRig.axis = null;
+    return out;
+  })())`));
+  for (const [elev, across, len, el] of r) {
+    assert.ok(Math.abs(len - 1) < 1e-9);
+    assert.ok(elev >= 39.9 && (el < 40 || Math.abs(elev - el) < 1e-6), 'a low sun is lifted, a high one is kept: ' + elev);
+    assert.ok(across >= 57.9, 'light from the side of the street: ' + across);
+  }
+});
+
+test('shadows stay still while the ride moves: the shadow map moves in whole texels', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`JSON.stringify((() => {
+    const light = new THREE.DirectionalLight(); light.shadow.mapSize.set(1536, 1536);
+    Object.assign(light.shadow.camera, { left: -76, right: 76, top: 76, bottom: -76 });
+    const texel = 152 / 1536, bad = [];
+    let reach = 1e9;
+    for (let i = 0; i < 40; i++) {
+      const px = i * 0.37, pz = -i * 0.91, dir = SunRig.place(light, 60, 120, -90, px, pz, 0.4, true).clone();
+      const x = new THREE.Vector3(dir.z, 0, -dir.x).normalize(), y = new THREE.Vector3().crossVectors(dir, x), t = light.target.position;
+      for (const a of [t.dot(x) / texel, t.dot(y) / texel]) if (Math.abs(a - Math.round(a)) > 1e-6) bad.push(a);
+      reach = Math.min(reach, (t.x - px) * Math.sin(0.4) + (t.z - pz) * Math.cos(0.4));
+    }
+    return { bad, reach };
+  })())`));
+  assert.deepEqual(r.bad, []);
+  assert.ok(r.reach > 25, 'most of the map lies ahead of the ride: ' + r.reach);
+});
+
+test('every sculpted monster stands on wheels or legs of its own that reach the street', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`JSON.stringify((() => {
+    const out = {}, box = new THREE.Box3();
+    for (const c of GLOBE_CITIES.concat([TUTORIAL_CITY]).filter((c) => c && c.boss)) {
+      const t = c.boss.cityTheme, l = c.boss.locomotion, q = out[t] = { l };
+      if (l !== 'walker_legs') {
+        q.wheel = !!MonsterLimbs.WHEELS[t];
+        const w = MonsterLimbs.wheelSet(t, 0.6, 0.44)(), w2 = box.setFromObject(w);
+        q.size = [w2.max.y, -w2.min.y, w2.max.x, -w2.min.x]; q.meshes = w.children.length;
+      }
+      if (/legs/.test(l)) {
+        q.leg = !!MonsterLimbs.LEGS[t];
+        q.foot = [-1, 1].map((s) => { const g = MonsterLimbs.leg(t, s, MonsterLimbs.legMaterial(t)); g.hipPivot.updateMatrixWorld(true); box.setFromObject(g.hipPivot); return [box.min.y, s > 0 ? box.max.x : -box.min.x]; });
+      }
+    }
+    return out;
+  })())`));
+  assert.ok(Object.keys(r).length >= 15);
+  for (const [t, q] of Object.entries(r)) {
+    if (q.l !== 'walker_legs') {
+      assert.ok(q.wheel, t + ' has its own wheel');
+      assert.ok(q.size.every((v, i) => Math.abs(v - (i < 2 ? 0.6 : 0.22)) < 0.06), t + ' wheel keeps the size the body was fitted to: ' + q.size);
+      assert.ok(q.meshes <= 2, t + ' wheel is two draw calls at most');
+    }
+    if (q.foot) {
+      assert.ok(q.leg, t + ' has its own leg');
+      for (const [y, x] of q.foot) { assert.ok(Math.abs(y + 1.13) < 0.08, t + ' foot stands on the street: ' + y); assert.ok(x > 1.2, 'the leg reaches out to its own side'); }
+      assert.ok(Math.abs(q.foot[0][1] - q.foot[1][1]) < 1e-3, 'left and right mirror');
+    }
+  }
+});

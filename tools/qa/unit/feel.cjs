@@ -380,3 +380,21 @@ test('a monster shows its damage in steps, at the places it was hit, and the Tit
   assert.ok(r.titan.n === 0 && r.titan.bits === 0);
   assert.ok(r.laid > 0 && r.back, 'the sag is only laid on for the drawing');
 });
+
+test('the rider has weight: into the bend, tucked in a dash, thrown by a blow, and the same at any frame rate', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`JSON.stringify((() => {
+    const base = { mount: 'hippo', steer: 0, speed: 20, dash: false, grounded: true, vy: 0, heading: 0, ix: 0, iz: 0 };
+    const go = (fps, sec, over, first) => { const ud = {}; if (first) RiderBody.step(ud, 1 / fps, Object.assign({}, base, first)); else RiderBody.step(ud, 1 / fps, base);
+      ud.trunk.speed = 20; let s; for (let i = 0; i < Math.round(sec * fps); i++) s = RiderBody.step(ud, 1 / fps, Object.assign({}, base, over)); return { roll: s.roll, pitch: s.pitch, rise: s.rise, twist: s.twist }; };
+    return { left: go(60, 1.2, { steer: 1 }), right: go(60, 1.2, { steer: -1 }), slow: go(20, 1.2, { steer: 1 }), dash: go(60, 1.2, { dash: true }),
+      air: go(60, 0.5, { grounded: false, vy: 4 }), blow: go(60, 0.12, { ix: 12 }), settled: go(60, 4, { ix: 12 }), land: go(60, 0.08, {}, { grounded: false, vy: -8 }) };
+  })())`));
+  assert.ok(r.left.roll < -0.2 && r.right.roll > 0.2, 'leans into the bend');
+  assert.ok(Math.abs(r.left.roll - r.slow.roll) < 0.03 && Math.abs(r.left.twist - r.slow.twist) < 0.03, 'the same on a slow phone');
+  assert.ok(r.dash.pitch > 0.12, 'tucks in for a dash');
+  assert.ok(r.air.rise > 0.05, 'off the seat in the air');
+  assert.ok(r.land.rise < 0, 'sinks into a landing');
+  assert.ok(Math.abs(r.blow.roll) > 0.08, 'a blow from the side throws it');
+  assert.ok(Math.abs(r.settled.roll) < 0.01 && Math.abs(r.settled.pitch) < 0.01, 'and it sits up again');
+});

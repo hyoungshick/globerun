@@ -147,6 +147,193 @@
       u.uNight.value = opts.night; u.uCover.value = opts.cover;
     }
 
+    // ------------------------------------------------------------------------
+    // LookShading: light that every solid shares, written into three's own shader chunks so no material
+    // needs its own patch and it costs no extra pass.
+    //  - the foot of a wall and the underside of a body get less sky light (ground occlusion);
+    //  - the distance glows toward the sun;
+    //  - materials marked by lift() (ride, monster, traffic) catch the sky along their outline.
+    // ------------------------------------------------------------------------
+    const LookShading = {
+      RIM: 0.62,
+      install() {
+        const C = THREE.ShaderChunk;
+        if (C.__look) return;
+        C.__look = true;
+        C.fog_pars_vertex = C.fog_pars_vertex.replace('varying float fogDepth;', 'varying float fogDepth;\n\tvarying float vLookY;');
+        // the height of the point above the street, from its place in the view
+        C.fog_vertex = C.fog_vertex.replace('#endif', '\tvLookY = cameraPosition.y + dot(viewMatrix[1].xyz, mvPosition.xyz);\n#endif');
+        C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float fogDepth;', 'varying float fogDepth;\n\tvarying float vLookY;');
+        C.lights_fragment_end += `
+#if defined( STANDARD ) && defined( USE_FOG ) && ( NUM_HEMI_LIGHTS > 0 )
+	{
+		float lookUp = dot( geometry.normal, hemisphereLights[ 0 ].direction );
+		#ifdef LOOK_RIM
+			float lookH = smoothstep( -0.1, 1.5, vLookY );
+		#else
+			float lookH = smoothstep( -0.4, 4.5, vLookY );
+		#endif
+		float lookAo = mix( 1.0, mix( 0.52, 1.0, lookH ), 1.0 - max( lookUp, 0.0 ) ) * ( 1.0 - 0.45 * max( - lookUp, 0.0 ) );
+		reflectedLight.indirectDiffuse *= lookAo;
+		reflectedLight.indirectSpecular *= lookAo;
+		reflectedLight.directDiffuse *= mix( 1.0, lookAo, 0.35 );
+		#ifdef LOOK_RIM
+			float lookRim = pow( 1.0 - saturate( dot( geometry.normal, geometry.viewDir ) ), 3.2 );
+			reflectedLight.indirectSpecular += hemisphereLights[ 0 ].skyColor * ( lookRim * LOOK_RIM * smoothstep( -0.35, 0.7, lookUp ) );
+		#endif
+	}
+#endif
+`;
+        C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `
+	vec3 lookFog = fogColor;
+	#if defined( STANDARD ) && ( NUM_DIR_LIGHTS > 0 )
+		float lookSun = max( dot( normalize( - vViewPosition ), directionalLights[ 0 ].direction ), 0.0 );
+		lookFog += directionalLights[ 0 ].color * ( 0.10 * lookSun * lookSun * lookSun );
+	#endif
+	gl_FragColor.rgb = mix( gl_FragColor.rgb, lookFog, fogFactor );`);
+      },
+      // Open ground in broad patches of lighter and darker growth with a faint mown band, instead of one flat
+      // colour to the horizon. k: how strong (sand takes less).
+      ground(mat, k) {
+        mat.onBeforeCompile = (sh) => {
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundXZ = (modelMatrix * vec4(position, 1.0)).xz;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+            varying vec2 vGroundXZ;
+            float gHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+            float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+              return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+            .replace('#include <map_fragment>', `#include <map_fragment>
+            float gWide = gNoise(vGroundXZ / 43.0) * 0.62 + gNoise(vGroundXZ / 13.0 + 7.0) * 0.38;
+            float gBand = smoothstep(-0.25, 0.25, sin((vGroundXZ.x + vGroundXZ.y * 0.35) * 0.55)) - 0.5;
+            float gNear = 1.0 - smoothstep(60.0, 260.0, length(vViewPosition));
+            diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.72, 0.84, 0.74), vec3(1.34, 1.2, 0.86), smoothstep(0.22, 0.78, gWide)) * (1.0 + gBand * 0.13 * gNear), ${k.toFixed(2)});`);
+        };
+        mat.customProgramCacheKey = () => 'groundPatches' + k;
+      },
+      // Marks the solid materials of a figure that should stand out from the scenery.
+      lift(root, k) {
+        if (!root) return;
+        const v = (this.RIM * (k || 1)).toFixed(3);
+        root.traverse((o) => {
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+            if (!m || !m.isMeshStandardMaterial || !m.defines || m.defines.LOOK_RIM === v) return;
+            m.defines.LOOK_RIM = v; m.needsUpdate = true;
+          });
+        });
+      }
+    };
+    LookShading.install();
+
+    // ------------------------------------------------------------------------
+    // SunRig: where the key light stands. The sky shows the sun at the city's real hour, but a low sun
+    // lights a street flat and stretches every shadow into a blur, so the light itself never comes in
+    // lower than MIN_ELEV. The shadow map covers the street ahead rather than the street behind, and it
+    // moves in whole texels, so still shadows do not crawl while the ride moves.
+    // ------------------------------------------------------------------------
+    const SunRig = {
+      MIN_ELEV: 40, DIST: 200,
+      _d: null,
+      // The light's direction for a sun at (x, y, z): the same side of the sky, lifted when it is low, and turned
+      // off the line of the starting street (axis). A sun along the street lights everything from the front.
+      ACROSS: 58, axis: null,
+      direction(x, y, z, out) {
+        const h = Math.hypot(x, z) || 1e-6, el = Math.max(Math.atan2(y, h), this.MIN_ELEV * Math.PI / 180), c = Math.cos(el);
+        let az = Math.atan2(x, z);
+        if (this.axis != null) {
+          let off = (az - this.axis) % Math.PI;                       // against the street, whichever way it is driven
+          if (off > Math.PI / 2) off -= Math.PI; else if (off < -Math.PI / 2) off += Math.PI;
+          const min = this.ACROSS * Math.PI / 180;
+          if (Math.abs(off) < min) az += (off < 0 ? -min : min) - off;
+        }
+        return out.set(Math.sin(az) * c, Math.sin(el), Math.cos(az) * c);
+      },
+      place(light, sx, sy, sz, px, pz, heading, ahead) {
+        if (!this._d) { this._d = new THREE.Vector3(); this._r = new THREE.Vector3(); this._u = new THREE.Vector3(); this._c = new THREE.Vector3(); }
+        const d = this.direction(sx, sy, sz, this._d), cam = light.shadow.camera, reach = cam.right;
+        const c = this._c.set(px, 0, pz);
+        if (ahead) { c.x += Math.sin(heading) * reach * 0.42; c.z += Math.cos(heading) * reach * 0.42; }
+        const texel = (cam.right - cam.left) / light.shadow.mapSize.width;
+        const r = this._r.set(d.z, 0, -d.x).normalize(), u = this._u.crossVectors(d, r);
+        const a = c.dot(r), b = c.dot(u);
+        c.addScaledVector(r, Math.round(a / texel) * texel - a).addScaledVector(u, Math.round(b / texel) * texel - b);
+        light.target.position.copy(c);
+        light.position.copy(c).addScaledVector(d, this.DIST);
+        light.target.updateMatrixWorld();
+        return d;
+      }
+    };
+
+    // ------------------------------------------------------------------------
+    // GroundContact: the soft dark patch where something meets the street. A cast shadow leans away from
+    // the sun; this one stays under the body, so a car, a monster or a tree stands on the ground at any
+    // hour and quality setting. All patches of a city are one instanced mesh, rebuilt with the city.
+    // ------------------------------------------------------------------------
+    const GroundContact = {
+      MOVING: 40, NEAR: 130,
+      mesh: null, fixed: 0, _m: null,
+      build(parent, spots) {
+        const n = spots.length + this.MOVING;
+        const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+        const size = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+        g.setAttribute('aSize', size);
+        const mat = new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+          vertexShader: `attribute vec3 aSize; varying vec2 vP; varying vec3 vS; varying float vD;
+            void main() { vS = aSize; vP = position.xz * aSize.xy; vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
+          fragmentShader: `varying vec2 vP; varying vec3 vS; varying float vD;
+            void main() {
+              float soft = min(vS.x, vS.y) * 0.62;
+              float d = length(max(abs(vP) - (vS.xy - soft), 0.0)) / soft;
+              float a = 1.0 - smoothstep(0.0, 1.0, d);
+              gl_FragColor = vec4(0.02, 0.025, 0.05, a * a * vS.z * (1.0 - smoothstep(90.0, 170.0, vD)));
+            }`
+        });
+        const im = new THREE.InstancedMesh(g, mat, n);
+        im.name = 'groundContact'; im.frustumCulled = false; im.renderOrder = -2; im.matrixAutoUpdate = false;
+        this.mesh = im; this.fixed = spots.length; this._n = 0;
+        spots.forEach((p, i) => this._set(i, p.x, 0.05, p.z, 0, p.hw, p.hl || p.hw, p.a));
+        for (let i = spots.length; i < n; i++) this._set(i, 0, -50, 0, 0, 0.01, 0.01, 0);
+        parent.add(im);
+      },
+      _set(i, x, y, z, yaw, hw, hl, a) {
+        const im = this.mesh, k = this._m || (this._m = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) });
+        im.setMatrixAt(i, k.m.compose(k.p.set(x, y, z), k.q.setFromAxisAngle(k.up, yaw), k.s.set(hw, 1, hl)));
+        im.geometry.attributes.aSize.setXYZ(i, hw, hl, a);
+      },
+      // One moving body. lift: how far it is off the ground; the patch widens and fades with it.
+      _body(x, y, z, yaw, hw, hl, a, lift) {
+        if (this._n >= this.MOVING) return;
+        const up = Math.max(0, lift || 0), k = 1 + Math.min(1.2, up * 0.16);
+        this._set(this.fixed + this._n++, x, y + 0.05, z, yaw, hw * k, hl * k, a / (1 + up * 0.55));
+      },
+      update() {
+        const im = this.mesh;
+        if (!im || !im.parent || !cityWorldGroup.visible) return;
+        const last = this._n; this._n = 0;
+        if (playerRoot && playerRoot.visible) {
+          const r = (MOUNTS[app.mountId] || {}).radius || 1.2, deck = PhysicsArena.grounded ? (this._deck = app.py) : (this._deck || 0);
+          if ((app.waterSubmergeOffset || 0) > -0.05) this._body(playerRoot.position.x, deck, playerRoot.position.z, playerRoot.rotation.y, r * 1.12, r * (app.mountId === 'bike' ? 1.5 : 1.95), 0.66, app.py - deck);
+        }
+        const b = world.boss || (typeof StageFlow !== 'undefined' && StageFlow.boss);
+        if (b && b.mesh && b.mesh.visible) {
+          const F = b.life && b.life.foot, lift = b.life ? b.life.lift : 0;
+          if (F) this._body(b.mesh.position.x, 0, b.mesh.position.z, b.mesh.rotation.y, F.hw * 1.15, F.hl * 1.1, 0.7, lift + Math.max(0, b.mesh.position.y));
+        }
+        const near = this.NEAR * this.NEAR;
+        for (const list of [world.aiCars, world.trams]) if (Array.isArray(list)) for (const v of list) {
+          const m = v.mesh;
+          if (!m || !m.visible) continue;
+          const dx = m.position.x - app.px, dz = m.position.z - app.pz;
+          if (dx * dx + dz * dz > near) continue;
+          const B = PhysicsArena.vehicleBox(v);
+          this._body(m.position.x, 0, m.position.z, m.rotation.y, B.hw * 1.2, B.hl * 1.1, 0.62, m.position.y);
+        }
+        for (let i = this._n; i < last; i++) this._set(this.fixed + i, 0, -50, 0, 0, 0.01, 0.01, 0);
+        im.instanceMatrix.needsUpdate = true; im.geometry.attributes.aSize.needsUpdate = true;
+      }
+    };
+
     const RenderFX = {
       renderer: null, scene: null, camera: null,
       composer: null, renderPass: null, bloomPass: null, gradePass: null,
@@ -311,7 +498,7 @@
       _applyShadowTier(tier) {
         if (typeof dirLight === 'undefined' || !dirLight || !dirLight.shadow) return;
         const size = tier === 'high' ? 2048 : (tier === 'medium' ? 1536 : 1024);
-        const bound = tier === 'high' ? 140 : (tier === 'medium' ? 110 : 85);
+        const bound = tier === 'high' ? 95 : (tier === 'medium' ? 76 : 60);   // SunRig puts most of it ahead of the ride
         const sh = dirLight.shadow;
         if (sh.mapSize.width !== size) {
           sh.mapSize.set(size, size);
