@@ -313,7 +313,8 @@
           T[ARM_L * 3] = -0.45 + Math.sin(now * 30) * 0.4; T[ARM_R * 3] = -0.45 - Math.sin(now * 30) * 0.4;
           T[ARM_L * 3 + 2] = 0.45; T[ARM_R * 3 + 2] = -0.45;
         } else if (st.hand && ud.anchors && ud.anchors.armL && ud.anchors.armR && ud.gripOn) {
-          // Both hands stay on the mount's grips.
+          // Both hands stay on the mount's grips. The trunk has moved since the last draw: aim from where it is now.
+          st.body.updateWorldMatrix(true, false);
           reach(st, 0, ud.anchors.armL, T); reach(st, 1, ud.anchors.armR, T);
         } else {
           const turn = a.mount === 'bike' ? 0.12 : 0.26;
@@ -360,3 +361,40 @@
 
       return { attach, tick, idleAll, handWorld };
     })();
+
+    // The rider's trunk has weight. It leans into a bend and swings past the middle on the way out, is
+    // pressed back under power and thrown forward by the brakes, tucks in for a dash, rises off the seat
+    // in the air, sinks into the landing, and is knocked aside by a blow. Every value is a spring driven by
+    // what the ride really does, stepped with the game's own time.
+    const RiderBody = {
+      // lean: how far the trunk goes into a bend (the bike already leans as a whole)
+      LEAN: { car: 0.24, bike: 0.13, hippo: 0.32, dino: 0.3 },
+      TUCK: { car: 0.13, bike: 0.2, hippo: 0.2, dino: 0.2 },
+      _spring(s, k, target, stiff, damp, dt) {
+        const n = Math.max(1, Math.ceil(dt * 90)), h = dt / n;
+        for (let i = 0; i < n; i++) { s[k + 'V'] += (stiff * (target - s[k]) - damp * s[k + 'V']) * h; s[k] += s[k + 'V'] * h; }
+        return s[k];
+      },
+      _new() { return { roll: 0, rollV: 0, pitch: 0, pitchV: 0, rise: 0, riseV: 0, twist: 0, twistV: 0, speed: 0, ix: 0, iz: 0, air: false, vy: 0 }; },
+      // q: { mount, steer, speed (m/s), dash, grounded, vy, heading, ix, iz (the push a blow gave the ride) }
+      step(ud, dt, q) {
+        const s = ud.trunk || (ud.trunk = this._new()), lim = (v, m) => Math.max(-m, Math.min(m, v));
+        if (!(dt > 0)) return s;
+        const go = Math.min(1, Math.abs(q.speed) / 14), acc = lim((q.speed - s.speed) / dt, 40);
+        s.speed = q.speed;
+        // a blow: the ride is shoved, the rider stays behind for a moment
+        const jx = q.ix - s.ix, jz = q.iz - s.iz; s.ix = q.ix; s.iz = q.iz;
+        if (Math.hypot(jx, jz) > 2.5) {
+          const fx = Math.sin(q.heading), fz = Math.cos(q.heading);
+          s.rollV += lim((jx * fz - jz * fx) * 0.32, 4.2); s.pitchV -= lim((jx * fx + jz * fz) * 0.26, 3.4);
+        }
+        if (s.air && q.grounded) { s.riseV -= Math.min(1.1, 0.4 + Math.abs(s.vy) * 0.06); s.pitchV += 1.5; }   // the landing goes through it
+        s.air = !q.grounded; s.vy = q.vy || 0;
+        this._spring(s, 'roll', -q.steer * (this.LEAN[q.mount] || 0.2) * (0.3 + 0.7 * go), 88, 9.5, dt);
+        this._spring(s, 'twist', q.steer * 0.2 * go, 70, 11, dt);
+        this._spring(s, 'pitch', lim(-acc * 0.0075, 0.14) + (q.dash ? this.TUCK[q.mount] || 0.16 : 0) - (q.grounded ? 0 : 0.07), 96, 11, dt);
+        this._spring(s, 'rise', q.grounded ? (q.dash ? -0.03 : 0) : lim(0.09 + (q.vy || 0) * 0.008, 0.15), 130, 12, dt);
+        s.roll = lim(s.roll, 0.5); s.pitch = Math.max(-0.16, Math.min(0.32, s.pitch)); s.rise = Math.max(-0.06, Math.min(0.2, s.rise));
+        return s;
+      }
+    };

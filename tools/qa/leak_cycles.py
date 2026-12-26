@@ -20,8 +20,17 @@ INIT = ("localStorage.setItem('globerun_story_v1', JSON.stringify({opening:1,rin
         " for (const m of ['createOscillator','createBufferSource']) { const orig = P[m]; P[m] = function(...a){ const n = orig.apply(this,a); const st = n.start.bind(n); let on = false;"
         " const where=(new Error()).stack.split('\\n').slice(2,7).map(l=>l.trim().replace(/http:[^ )]*index.html[^:]*/,'')).join(' < ');"
         " n.start = (...x)=>{ const r = st(...x); if(!on){on=true; window.__aud.live++; n.__where=where; window.__aud.set.add(n);} return r; }; n.addEventListener('ended', ()=>{ if(on){on=false; window.__aud.live--; window.__aud.set.delete(n);} }); return n; }; } })();")
-SNAP = """(()=>{ const m = renderer.info.memory; let objs = 0; RenderFX.liveScene().traverse(()=>objs++);
-  return {geo: m.geometries, tex: m.textures, objs, sound: (window.__aud || {}).live, mode: app.mode}; })()"""
+# The renderer only counts a geometry once it has been on screen, so its own number follows what the ride happened to
+# drive past (502, 505, 514 of the same 1,550 in three identical runs). geo is therefore every geometry in the scene,
+# seen or not, plus every one the renderer still holds that is no longer in the scene (left behind).
+TRACK = """(()=>{ const P = THREE.BufferGeometry.prototype, add = P.addEventListener, rem = P.removeEventListener; window.__geo = new Set();
+  P.addEventListener = function(t, f){ if (t === 'dispose') __geo.add(this); return add.call(this, t, f); };
+  P.removeEventListener = function(t, f){ if (t === 'dispose') __geo.delete(this); return rem.call(this, t, f); }; })()"""
+SNAP = """(()=>{ const m = renderer.info.memory, inScene = new Set(); let objs = 0, held = 0;
+  RenderFX.liveScene().traverse(o => { objs++; if (o.geometry) inScene.add(o.geometry); });
+  inScene.forEach(g => { if (__geo.has(g)) held++; });
+  const left = m.geometries - held;
+  return {geo: inScene.size + left, left, tex: m.textures, objs, sound: (window.__aud || {}).live, mode: app.mode}; })()"""
 # A started source is held in __aud.set until it ends, and counted only once start() has taken it. The count used to
 # rest on the 'ended' event alone. Chrome does not send it for a source nothing refers to when the page is busy as it
 # finishes (the node is collected first): a music track fading out under a loading city stayed "playing" for good,
@@ -93,6 +102,7 @@ with sync_playwright() as p:
     pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)[:200]))
     pg.goto(URL + '?notitle'); wf(pg, "typeof app !== 'undefined' && app.mode === 'globe'", 180000)
     pg.evaluate("SoundStudio.unlock && SoundStudio.unlock()")
+    pg.evaluate(TRACK)
     snap(pg, 'start')
     for cycle in range(3):
         city(pg); snap(pg, f'{cycle}:city')

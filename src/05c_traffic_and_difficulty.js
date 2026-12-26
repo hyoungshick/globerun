@@ -269,7 +269,15 @@
         const col = pal[i % pal.length];
         let hitR = 1.6, hitH = 1.9, speed = 15, label = '';
         const addWheels = (pts, r, w) => pts.forEach(([x, z]) => { const wh = this._wheel(r, w, tyre); wh.position.set(x, r, z); g.add(wh); wheels.push(wh); });
-        const box = (w, h, l, hex, y, z, extra) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), typeof hex === 'number' ? this._mat(hex, extra) : hex); m.position.set(0, y, z || 0); m.castShadow = true; g.add(m); return m; };
+        // Panels have round edges; a glass cabin leans in toward its roof, and a low body falls away at nose and tail.
+        const panel = (w, h, l, cabin) => {
+          const least = Math.min(w, h, l);
+          if (least < 0.35) return new THREE.BoxGeometry(w, h, l);
+          return makeRoundedBodyGeo(w, h, l, Math.min(0.28, least * 0.36), cabin
+            ? (p) => { const t = p.y / h + 0.5; p.z *= 1 - t * 0.3; p.x *= 1 - t * 0.15; }
+            : (l > 2.5 && h < 0.8 ? (p) => { const e = Math.max(0, Math.abs(p.z) / (l / 2) - 0.5) * 2, up = Math.max(0, p.y / (h / 2)); p.y -= up * e * e * h * 0.3; p.x *= 1 - 0.12 * e * e; } : null));
+        };
+        const box = (w, h, l, hex, y, z, extra) => { const m = new THREE.Mesh(panel(w, h, l, (hex === glass || extra === 'cabin') && w > 1 && l > 1 && l < 3.5), typeof hex === 'number' ? this._mat(hex, extra === 'cabin' ? undefined : extra) : hex); m.position.set(0, y, z || 0); m.castShadow = true; g.add(m); return m; };
 
         switch (kind) {
           case 'scooter': case 'vespa': {
@@ -337,9 +345,11 @@
             box(1.8, lowH, len, this._mat(c, { metalness: kind === 'supercar' ? 0.6 : 0.2, roughness: 0.25 }), 0.4 + lowH * 0.5, 0);
             const cabH = kind === 'minivan' ? 0.95 : (kind === 'black_cab' ? 0.85 : (kind === 'supercar' ? 0.38 : 0.6));
             const cabL = kind === 'minivan' ? 3.4 : (kind === 'micro_car' ? 1.8 : (kind === 'supercar' ? 1.6 : 2.2));
-            box(1.62, cabH, cabL, kind === 'black_cab' ? c : glass, 0.4 + lowH + cabH * 0.5, kind === 'supercar' ? -0.3 : -0.1);
-            if (kind === 'black_cab') box(0.5, 0.18, 0.25, this._mat(0xfacc15, { emissive: 0xfacc15, emissiveIntensity: 0.6 }), 0.5 + lowH + cabH, 0);
-            if (kind === 'supercar') box(1.9, 0.08, 0.4, 0x111827, 1.15, -len * 0.45);
+            const cabY = 0.4 + lowH + cabH * 0.5 - 0.14, cabZ = kind === 'supercar' ? -0.3 : -0.1;   // set into the body, not on it
+            box(1.62, cabH, cabL, kind === 'black_cab' ? c : glass, cabY, cabZ, 'cabin');
+            if (kind === 'black_cab') { const w = box(1.65, cabH, cabL + 0.04, glass, cabY, cabZ), P = w.geometry.attributes.position; for (let k = 0; k < P.count; k++) P.setY(k, Math.max(-0.12, Math.min(0.26, P.getY(k)))); }
+            if (kind === 'black_cab') box(0.5, 0.18, 0.25, this._mat(0xfacc15, { emissive: 0xfacc15, emissiveIntensity: 0.6 }), 0.36 + lowH + cabH, 0);
+            if (kind === 'supercar') { box(1.7, 0.07, 0.36, 0x111827, 1.02, -len * 0.43); for (const x of [-0.6, 0.6]) box(0.07, 0.3, 0.2, 0x111827, 0.86, -len * 0.43).position.x = x; }
             const wz = len * 0.32;
             addWheels([[-0.85, wz], [0.85, wz], [-0.85, -wz], [0.85, -wz]], 0.34, 0.24);
             hitR = kind === 'micro_car' ? 1.25 : 1.65; hitH = 1.9; speed = kind === 'supercar' ? 22 : 15;
@@ -397,15 +407,6 @@
         }
         g.traverse((ch) => { if (ch.isMesh) ch.castShadow = true; });
         g.userData = { deformMeshes: [], wheels, crumpleCount: 0 };
-        // Readability: contact shadow plus a dark outline around the biggest body panel.
-        let big = null, bigV = 0;
-        g.children.forEach((ch) => {
-          if (!ch.isMesh || !ch.geometry || !ch.geometry.parameters || wheels.indexOf(ch) >= 0) return;
-          const p = ch.geometry.parameters;
-          const v = (p.width || 0) * (p.height || 0) * (p.depth || 0);
-          if (v > bigV) { bigV = v; big = ch; }
-        });
-        if (big && bigV > 0.3) PedFactory.outline(big, 1.07);
         g.add(PedFactory.shadow(Math.max(1.2, hitR * 1.5), Math.max(1.6, hitR * 2.6)));
         return { mesh: g, wheels, legs, hitR, hitH, soft: !!this.SOFT[kind], speed, label, kind };
       },

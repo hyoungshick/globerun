@@ -247,7 +247,7 @@ for (const cancelled of ['before', 'during']) {
       app, world:{}, mapRotRad:0, InstanceMirror:{reset(){app.starts++;}},
       PhysicsArena:{resetCityPhysics(){}}, LiveAtmosphere:{resetCity(){}},
       disposeCityObjects(){}, getEffectiveCityAttractions:()=>[], getEffectiveBossSpec:()=>({}),
-      buildDistantHorizonPanorama(){}, CloudField:{build(){}}, document:{getElementById:()=>banner},
+      buildDistantHorizonPanorama(){}, CloudField:{build(){}}, LookShading:{ground(){}}, document:{getElementById:()=>banner},
       MonsterModelVault:{keepOnly(){}, ensureMany:async()=>{}},
       fetchRealOsmOpenWorld:()=>new Promise(resolve=>{ready=resolve;}),
       valid:()=>alive
@@ -465,7 +465,7 @@ for (const phase of ['map','monster','landmark']) {
       THREE,Tex:{},cityWorldGroup:new THREE.Group(),app,world:{},mapRotRad:0,
       InstanceMirror:{reset(){app.starts++;}},PhysicsArena:{resetCityPhysics(){}},
       LiveAtmosphere:{resetCity(){}},disposeCityObjects(){},getEffectiveCityAttractions:()=>[],
-      getEffectiveBossSpec:()=>({}),buildDistantHorizonPanorama(){}, CloudField:{build(){}},
+      getEffectiveBossSpec:()=>({}),buildDistantHorizonPanorama(){}, CloudField:{build(){}}, LookShading:{ground(){}},
       document:{getElementById:()=>banner},
       MonsterModelVault:{keepOnly(){},ensureMany:()=>phase==='monster'?pending:Promise.resolve()},
       fetchRealOsmOpenWorld:()=>phase==='map'?pending:Promise.resolve(null),

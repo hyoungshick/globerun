@@ -1661,7 +1661,7 @@
         const isTaxi = (!isBus && i % 2 === 1);
         const cg = new THREE.Group();
         const col = isBus ? cityBusHex : (isTaxi ? cityTaxiHex : carPalette[i % carPalette.length]);
-        const bodyMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.18, roughness: 0.26, metalness: 0.15 });
+        const bodyMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.05, roughness: 0.3, metalness: 0.12 });
         const deformMeshes = [];
         let zWheel = 1.30;
         const zFrontLocal = isBus ? 3.92 : 2.16;
@@ -1683,9 +1683,10 @@
         if (isBus) {
           zWheel = 2.35;
           const busH = isLondonDoubleDecker ? 3.85 : 2.55;
-          const b = new THREE.Mesh(makeDeformableBoxGeo(2.48, busH, 7.8, 4, 3, 8), bodyMat); b.position.y = 0.28 + busH * 0.5; b.castShadow = true;
-          const roofCap = new THREE.Mesh(new THREE.BoxGeometry(2.36, 0.16, 7.5), whiteRoofMat); roofCap.position.y = 0.30 + busH;
+          const b = new THREE.Mesh(makeRoundedBodyGeo(2.48, busH, 7.8, 0.3), bodyMat); b.position.y = 0.28 + busH * 0.5; b.castShadow = true;
+          const roofCap = new THREE.Mesh(makeRoundedBodyGeo(2.1, 0.26, 7.1, 0.12), whiteRoofMat); roofCap.position.y = 0.30 + busH;
           const wSide = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.88, 6.6), glassMat); wSide.position.y = 1.85;
+          const wFront = new THREE.Mesh(makeRoundedBodyGeo(2.0, 0.95, 7.9, 0.12), glassMat); wFront.position.y = busH - 0.45; cg.add(wFront);
           cg.add(b, roofCap, wSide);
           deformMeshes.push(b);
           if (isLondonDoubleDecker) {
@@ -1693,10 +1694,21 @@
             cg.add(wUpper);
           }
         } else {
-          const low = new THREE.Mesh(makeDeformableBoxGeo(1.92, 0.60, 4.32, 5, 2, 7), bodyMat); low.position.y = 0.62; low.castShadow = true;
-          const cab = new THREE.Mesh(makeDeformableBoxGeo(1.64, 0.52, 2.08, 4, 2, 4), bodyMat); cab.position.set(0, 1.14, -0.10);
-          const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.10, 1.96), whiteRoofMat); roofCap.position.set(0, 1.42, -0.10);
-          const wGlass = new THREE.Mesh(new THREE.BoxGeometry(1.67, 0.40, 1.80), glassMat); wGlass.position.copy(cab.position);
+          // A small round city car: the nose and tail fall away, the sides draw in at the ends, and the
+          // cabin leans in toward its roof on every side.
+          const ends = (z) => Math.max(0, (Math.abs(z) - 1.15) / 1.0);
+          const low = new THREE.Mesh(makeRoundedBodyGeo(1.92, 0.68, 4.32, 0.26, (p) => {
+            const e = Math.min(1, ends(p.z)), up = Math.max(0, p.y / 0.34);
+            p.y -= up * e * e * (p.z > 0 ? 0.17 : 0.08); p.x *= 1 - 0.13 * e * e - 0.05 * up;
+          }), bodyMat);
+          low.position.y = 0.62; low.castShadow = true;
+          const lean = (front, back, side) => (p) => { const t = p.y / 0.62 + 0.5; p.z = p.z * (1 - t * (p.z > 0 ? front : back)); p.x *= 1 - t * side; };
+          const cab = new THREE.Mesh(makeRoundedBodyGeo(1.66, 0.62, 2.34, 0.2, lean(0.36, 0.26, 0.16)), bodyMat); cab.position.set(0, 1.14, -0.16); cab.castShadow = true;
+          const roofCap = new THREE.Mesh(makeRoundedBodyGeo(1.3, 0.14, 1.42, 0.06), whiteRoofMat); roofCap.position.set(0, 1.42, -0.2);
+          // the same cabin a touch larger, cut to the window line
+          const wGlass = new THREE.Mesh(makeRoundedBodyGeo(1.69, 0.62, 2.38, 0.2, (p) => { lean(0.36, 0.26, 0.16)(p); p.y = Math.max(-0.12, Math.min(0.17, p.y)); }), glassMat); wGlass.position.copy(cab.position);
+          const arch = new THREE.CylinderGeometry(0.43, 0.43, 1.7, 18).rotateZ(Math.PI / 2);
+          [zWheel, -zWheel].forEach((z) => { const m = new THREE.Mesh(arch, wheelMat); m.position.set(0, 0.42, z); m.userData.noShadow = true; cg.add(m); });
           cg.add(low, cab, roofCap, wGlass);
           deformMeshes.push(low, cab);
           if (isTaxi) {
@@ -1706,14 +1718,14 @@
         }
 
         [-halfBodyW * 0.68, halfBodyW * 0.68].forEach((lx) => {
-          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.12), headLampMat);
-          hl.position.set(lx, 0.68, zFrontLocal + 0.03);
+          const hl = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8).scale(1.1, 0.85, 0.5), headLampMat);
+          hl.position.set(lx, isBus ? 0.78 : 0.64, zFrontLocal - (isBus ? 0.02 : 0.08));
           cg.add(hl);
         });
         const roadBeam = new THREE.Mesh(new THREE.PlaneGeometry(halfBodyW * 2.4, 5.2).rotateX(-Math.PI / 2), headBeamMat);
         roadBeam.position.set(0, 0.05, zFrontLocal + 2.7);
-        const tailBar = new THREE.Mesh(new THREE.BoxGeometry(halfBodyW * 1.82, 0.24, 0.12), tailLedMat);
-        tailBar.position.set(0, 0.74, zRearLocal - 0.03);
+        const tailBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, halfBodyW * 1.3, 10).rotateZ(Math.PI / 2), tailLedMat);
+        tailBar.position.set(0, 0.74, zRearLocal + (isBus ? 0 : 0.05));
         cg.add(roadBeam, tailBar);
 
         const wheels = [];
@@ -1721,8 +1733,6 @@
         [[-0.95, 0.36, zWheel], [0.95, 0.36, zWheel], [-0.95, 0.36, -zWheel], [0.95, 0.36, -zWheel]].forEach(([wx, wy, wz]) => {
           const wh = new THREE.Mesh(wGeo, [wheelMat, alloyMat, alloyMat]); wh.position.set(wx, wy, wz); cg.add(wh); wheels.push(wh);
         });
-        deformMeshes.forEach((dm) => PedFactory.outline(dm, 1.05));
-        cg.add(PedFactory.shadow(2.6, isBus ? 9.0 : 5.0));
         cg.scale.setScalar(isBus ? 1.12 : 1.24);
         cg.userData = { deformMeshes, wheels, crumpleCount: 0 };
 
@@ -2616,6 +2626,7 @@
         new THREE.MeshStandardMaterial({ map: sand || (city.plainGround ? null : Tex.ground), color: sand ? 0xffffff : (city.groundHex || 0x2f6f44), roughness: 0.92, depthWrite: true })
       );
       baseGround.renderOrder = -10; baseGround.position.y = -0.10; baseGround.receiveShadow = true;
+      if (!city.isFinal) LookShading.ground(baseGround.material, sand ? 0.3 : 1);
       cityWorldGroup.add(baseGround);
       world.baseGround = baseGround;
       buildDistantHorizonPanorama(city, cityWorldGroup);
@@ -3192,6 +3203,9 @@
         } catch (e) { console.warn('[InstanceMirror] skipped', e); }
       }
       GrassField.build(cityWorldGroup, city);
+      GroundContact.build(cityWorldGroup, treeCoords.map((t) => ({ x: t.x, z: t.z, hw: 1.9, a: 0.55 })));
+      world.aiCars.concat(world.trams).forEach((v) => LookShading.lift(v.mesh, 0.7));
+      LookShading.lift(playerRoot);   // the sculpted ride and rider have replaced the first shapes by now
       // The backdrop and the cast are not scenery to batch or collide with: they come last.
       if (typeof HorizonView !== 'undefined') { HorizonView.build(city, cityWorldGroup); SkyShow.build(city, cityWorldGroup); }
       if (typeof CityLife !== 'undefined') CityLife.build(city, cityWorldGroup);

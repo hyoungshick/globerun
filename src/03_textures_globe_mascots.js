@@ -10,6 +10,26 @@
       return geo;
     }
 
+    // The same kind of body with rounded edges (radius r) and smooth shading, then shaped by shape(p):
+    // p is one point, changed in place. It crumples like the plain box.
+    function makeRoundedBodyGeo(w, h, d, r, shape) {
+      const geo = new THREE.BoxGeometry(2, 2, 2, 8, 6, 14), P = geo.attributes.position, half = [w / 2 - r, h / 2 - r, d / 2 - r], p = new THREE.Vector3(), n = new THREE.Vector3();
+      for (let i = 0; i < P.count; i++) {
+        const a = [P.getX(i), P.getY(i), P.getZ(i)], bend = a.map((v) => Math.sign(v) * Math.max(0, (Math.abs(v) - 0.6) / 0.4)), flat = a.map((v) => Math.max(-1, Math.min(1, v / 0.6)));
+        n.set(...bend.map((t) => Math.tan(t * Math.PI / 4))).normalize();
+        p.set(half[0] * flat[0], half[1] * flat[1], half[2] * flat[2]).addScaledVector(n, r);
+        if (shape) shape(p);
+        P.setXYZ(i, p.x, p.y, p.z);
+      }
+      // Smooth normals across the seams between the box's six faces: points in the same place share one.
+      geo.computeVertexNormals();
+      const N = geo.attributes.normal, sum = new Map(), key = (i) => Math.round(P.getX(i) * 1000) + ',' + Math.round(P.getY(i) * 1000) + ',' + Math.round(P.getZ(i) * 1000);
+      for (let i = 0; i < P.count; i++) { const k = key(i), v = sum.get(k) || sum.set(k, new THREE.Vector3()).get(k); v.x += N.getX(i); v.y += N.getY(i); v.z += N.getZ(i); }
+      for (let i = 0; i < P.count; i++) { const v = sum.get(key(i)); n.copy(v).normalize(); N.setXYZ(i, n.x, n.y, n.z); }
+      geo.userData.origPos = new Float32Array(P.array);
+      return geo;
+    }
+
     function resetDeformableGroup(grp) {
       if (!grp || !grp.userData) return;
       const ud = grp.userData;
@@ -2746,42 +2766,167 @@
     }
 
     // =========================================================================
+    // 7A-2. MONSTER LIMBS: the wheels and legs under a sculpted monster. Each city has its own wheel and
+    //       leg. A wheel is two meshes (rubber, metal with vertex colours) shared by all wheels of that
+    //       monster; a leg is one mesh per moving part, on the same hip and shin pivots the gait turns.
+    // =========================================================================
+    const MonsterLimbs = {
+      // spokes, twist (rad from hub to rim), taper (rim width / hub width), hole (inner radius of the tyre),
+      // lugs: 0 slick, 1 road, 2 off-road; band: a wagon wheel, an iron tyre instead of rubber
+      WHEELS: {
+        joseon_hwacha: { n: 10, wide: 0.10, taper: 0.8, hole: 0.80, metal: 0x7a4a26, lip: 0xb98a3a, hub: 0xb98a3a, band: 0x3b3f46, rough: 0.7, shine: 0.1 },
+        rome_scythe: { n: 8, wide: 0.13, taper: 0.7, hole: 0.80, metal: 0xa8703a, lip: 0xd9a04e, hub: 0xd9a04e, band: 0x4a3a30, rough: 0.42, shine: 0.6 },
+        tokyo_mecha: { n: 10, wide: 0.085, taper: 0.7, hole: 0.76, metal: 0x20242c, lip: 0xff2f8f, hub: 0xff2f8f, lugs: 1 },
+        nyc_bull: { n: 5, wide: 0.24, taper: 1.25, hole: 0.62, metal: 0xd6dae0, lip: 0xf5b81c, hub: 0x2a2d33, lugs: 2 },
+        london_siege: { n: 8, wide: 0.24, taper: 1.7, hole: 0.66, metal: 0xa31621, lip: 0xd9b45a, hub: 0xd9b45a, lugs: 1 },
+        busan_shark: { n: 5, wide: 0.20, taper: 0.6, twist: 0.5, hole: 0.64, metal: 0xc9d6e2, lip: 0x2d6fb0, hub: 0xe23b3b, lugs: 2 },
+        sg_merlion: { n: 7, wide: 0.15, taper: 0.7, twist: 0.42, hole: 0.68, metal: 0xe6ebee, lip: 0x3f98a8, hub: 0xf08a2c, lugs: 1 },
+        shanghai_dragon: { n: 8, wide: 0.13, taper: 0.9, twist: 0.6, hole: 0.70, metal: 0xe2ab3a, lip: 0xc62a22, hub: 0xc62a22, lugs: 1 },
+        rio_dragon: { n: 7, wide: 0.17, taper: 0.7, twist: 0.7, hole: 0.68, metal: 0xe8b63c, lip: 0x1f9d6a, hub: 0x2878d0, lugs: 1 },
+        dubai_falcon: { n: 14, wide: 0.075, taper: 1.3, twist: 0.35, hole: 0.72, metal: 0xe3c184, lip: 0xf0a02c, hub: 0x3a3f48, lugs: 1 },
+        cape_rhino: { n: 6, wide: 0.22, taper: 1.0, hole: 0.60, metal: 0x4a4f57, lip: 0x9aa1ab, hub: 0xc65a24, lugs: 2, bolts: 12 },
+        sydney_roo: { n: 6, wide: 0.2, taper: 1.1, hole: 0.60, metal: 0x8c9097, lip: 0xa83226, hub: 0x2a2d33, lugs: 2, bolts: 12 },
+        sf_crawler: { n: 8, wide: 0.15, taper: 0.9, hole: 0.64, metal: 0xd8452a, lip: 0xe9dcc0, hub: 0xe9dcc0, lugs: 2 },
+        _: { n: 5, wide: 0.2, taper: 0.8, hole: 0.66, metal: 0xc9ced6, lip: 0xe5e9ee, hub: 0x2a2d33, lugs: 1 }
+      },
+      // main: the plates; joint: the balls and pins; bone: the shaft under the plates; foot: claw or point
+      LEGS: {
+        paris_clockwork: { main: 0xb7812f, joint: 0xe6bd63, bone: 0x3d342b, foot: 'claw', gear: 9 },
+        cairo_scarab: { main: 0x1c3f9e, joint: 0xe0a63c, bone: 0x14203f, foot: 'point', spur: true },
+        tongyeong_turtle: { main: 0x5c6b52, joint: 0xb98a3a, bone: 0x33383a, foot: 'claw' },
+        sf_crawler: { main: 0xd3281d, joint: 0xf3dcc0, bone: 0x7c1510, foot: 'point', spur: true, rough: 0.35, shine: 0.05 },
+        sydney_roo: { main: 0x9a3226, joint: 0xb9bec6, bone: 0x2c2f35, foot: 'claw' },
+        _: { main: 0x64748b, joint: 0xd5dae1, bone: 0x23272f, foot: 'claw' }
+      },
+
+      // Joins parts [geometry, colour] into one geometry with vertex colours.
+      join(parts) {
+        const list = parts.map(([g, c]) => [g.index ? g.toNonIndexed() : g, new THREE.Color(c).convertSRGBToLinear()]);
+        const n = list.reduce((a, [g]) => a + g.attributes.position.count, 0);
+        const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+        let o = 0;
+        list.forEach(([g, c], k) => {
+          pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
+          for (let i = 0; i < g.attributes.position.count; i++) { col[(o + i) * 3] = c.r; col[(o + i) * 3 + 1] = c.g; col[(o + i) * 3 + 2] = c.b; }
+          o += g.attributes.position.count;
+          g.dispose(); parts[k][0].dispose();
+        });
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+        out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        return out;
+      },
+      // A solid of revolution round the axle (x). pts: [radius, x]
+      _turn(pts, seg) { return new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(r, x)), seg).rotateZ(-Math.PI / 2); },
+
+      // The wheels of one monster: call it once, then make() for each wheel.
+      wheelSet(theme, R, W) {
+        const S = this.WHEELS[theme] || this.WHEELS._, h = W / 2, ri = R * S.hole, seg = 28, rubber = [], metal = [];
+        const tc = S.band || 0x1b1c1f;
+        rubber.push([this._turn(S.band
+          ? [[ri, -h * 0.9], [R * 0.985, -h * 0.95], [R, -h * 0.8], [R, h * 0.8], [R * 0.985, h * 0.95], [ri, h * 0.9]]
+          : [[ri, -h * 0.84], [ri + (R - ri) * 0.45, -h * 1.02], [R * 0.95, -h * 0.94], [R * 0.995, -h * 0.72], [R, 0], [R * 0.995, h * 0.72], [R * 0.95, h * 0.94], [ri + (R - ri) * 0.45, h * 1.02], [ri, h * 0.84]], seg), tc]);
+        const lugs = S.lugs === 2 ? 16 : S.lugs ? 22 : 0;
+        for (let k = 0; k < lugs; k++) for (const side of [-1, 1]) {
+          const big = S.lugs === 2, g = new THREE.BoxGeometry(W * (big ? 0.46 : 0.36), R * (big ? 0.075 : 0.03), R * (big ? 0.15 : 0.1));
+          g.rotateY(side * 0.35); g.translate(side * W * (big ? 0.27 : 0.22), R * (big ? 1.005 : 0.995), 0);
+          g.rotateX((k + (side > 0 ? 0.5 : 0)) / lugs * Math.PI * 2);
+          rubber.push([g, big ? 0x2a2b2f : 0x232428]);
+        }
+        // Barrel, lips and a brake disc behind the spokes, so light shows depth through them.
+        metal.push([this._turn([[ri * 1.01, -h * 0.86], [ri * 0.93, -h * 0.74], [ri * 0.9, 0], [ri * 0.93, h * 0.74], [ri * 1.01, h * 0.86]].reverse(), seg), 0x34373d]);
+        metal.push([new THREE.CylinderGeometry(ri * 0.62, ri * 0.62, W * 0.16, seg).rotateZ(Math.PI / 2), S.band ? 0x3a2818 : 0x6d727a]);
+        const twist = S.twist || 0;
+        for (const side of [-1, 1]) {
+          metal.push([new THREE.TorusGeometry(ri * 0.985, R * 0.032, 6, seg).rotateY(Math.PI / 2).translate(side * h * 0.86, 0, 0), S.lip]);
+          for (let k = 0; k < S.n; k++) {
+            const g = new THREE.BoxGeometry(W * 0.17, ri * 0.86, 1, 1, 5, 1), a = g.attributes.position;
+            for (let i = 0; i < a.count; i++) {
+              const t = a.getY(i) / (ri * 0.86) + 0.5, w = R * S.wide * (1 + (S.taper - 1) * t), rad = ri * (0.12 + 0.86 * t);
+              // the spokes start at the hub and dish outward to the lip
+              const ang = (k / S.n) * Math.PI * 2 + twist * side * t * t + a.getZ(i) * w / Math.max(rad, ri * 0.2);
+              a.setXYZ(i, side * h * (0.5 + 0.26 * t * t) + a.getX(i) * (1 - 0.35 * t), Math.cos(ang) * rad, Math.sin(ang) * rad);
+            }
+            g.computeVertexNormals();
+            metal.push([g, S.metal]);
+          }
+          metal.push([new THREE.CylinderGeometry(ri * 0.17, ri * 0.24, W * 0.22, 14).rotateZ(-side * Math.PI / 2).translate(side * h * 0.72, 0, 0), S.hub]);
+          metal.push([new THREE.SphereGeometry(ri * 0.13, 10, 8).scale(0.7, 1, 1).translate(side * h * 0.94, 0, 0), S.lip]);
+          for (let k = 0; k < (S.bolts || 0); k++) metal.push([new THREE.BoxGeometry(W * 0.07, R * 0.05, R * 0.05).translate(side * h * 0.94, ri * 0.985, 0).rotateX(k / S.bolts * Math.PI * 2), 0xdfe3e8]);
+        }
+        const tireMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: S.band ? 0.55 : 0.86, metalness: S.band ? 0.5 : 0 });
+        const rimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: S.rough || 0.3, metalness: S.shine != null ? S.shine : 0.55 });
+        const tireGeo = this.join(rubber), rimGeo = this.join(metal);
+        return () => {
+          const g = new THREE.Group(), rim = new THREE.Mesh(rimGeo, rimMat);
+          rim.userData.noShadow = true;   // inside the tyre's outline
+          g.add(new THREE.Mesh(tireGeo, tireMat), rim);
+          return g;
+        };
+      },
+
+      // A bent limb: round sections of radius rad[i] along the points, smoothed.
+      _limb(pts, rad, seg) {
+        const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), n = seg || 10, ring = 10;
+        const fr = curve.computeFrenetFrames(n, false), pos = [], idx = [], P = new THREE.Vector3(), N = new THREE.Vector3();
+        for (let i = 0; i <= n; i++) {
+          const t = i / n, f = t * (rad.length - 1), a = Math.min(rad.length - 2, Math.floor(f)), k = f - a, s = k * k * (3 - 2 * k), r = rad[a] + (rad[a + 1] - rad[a]) * s;
+          curve.getPointAt(t, P);
+          for (let j = 0; j < ring; j++) {
+            const g = j / ring * Math.PI * 2;
+            N.copy(fr.normals[i]).multiplyScalar(Math.cos(g) * r).addScaledVector(fr.binormals[i], Math.sin(g) * r).add(P);
+            pos.push(N.x, N.y, N.z);
+            if (i < n) { const q = i * ring + j, e = i * ring + (j + 1) % ring; idx.push(q, e, q + ring, e, e + ring, q + ring); }
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); g.computeVertexNormals();
+        return g;
+      },
+
+      legMaterial(theme) {
+        const S = this.LEGS[theme] || this.LEGS._;
+        return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: S.rough || 0.36, metalness: S.shine != null ? S.shine : 0.5 });
+      },
+      // An insect leg: up and out from the hip, over a raised knee, down to a planted foot.
+      // The hip is the origin; the foot stands 1.12 below it.
+      leg(theme, s, mat) {
+        const S = this.LEGS[theme] || this.LEGS._, thigh = [], shin = [], knee = [s * 0.98, 0.42, 0];
+        const ball = (r, x, y, z, c, l) => l.push([new THREE.SphereGeometry(r, 14, 10).translate(x, y, z), c]);
+        const pin = (r, w, x, y, c, l) => l.push([new THREE.CylinderGeometry(r, r, w, 14).rotateX(Math.PI / 2).translate(x, y, 0), c]);
+        ball(0.24, 0, 0, 0, S.bone, thigh);
+        thigh.push([new THREE.TorusGeometry(0.23, 0.045, 6, 16).rotateY(Math.PI / 2).translate(s * 0.1, 0.03, 0), S.joint]);
+        thigh.push([this._limb([[0, 0, 0], [s * 0.42, 0.34, 0], [s * 0.8, 0.46, 0], knee], [0.17, 0.15, 0.13, 0.12]), S.bone]);
+        // the plate over the thigh and the one down the shin
+        thigh.push([this._limb([[s * 0.16, 0.2, 0], [s * 0.42, 0.42, 0], [s * 0.72, 0.53, 0], [s * 0.88, 0.5, 0]], [0.1, 0.235, 0.215, 0.06]), S.main]);
+        thigh.push([this._limb([[s * 0.1, -0.12, 0.13], [s * 0.45, 0.1, 0.13], [s * 0.86, 0.3, 0.1]], [0.045, 0.045, 0.045], 6), S.joint]);
+        pin(0.165, 0.3, knee[0], knee[1], S.joint, shin); pin(0.1, 0.37, knee[0], knee[1], S.bone, shin); pin(0.045, 0.41, knee[0], knee[1], S.joint, shin);
+        for (let k = 0; k < (S.gear || 0); k++) for (const z of [-0.13, 0.13]) shin.push([new THREE.BoxGeometry(0.06, 0.08, 0.06).translate(0, 0.19, z).rotateZ(k / S.gear * Math.PI * 2).translate(knee[0], knee[1], 0), S.joint]);
+        const K = (x, y, z) => [knee[0] + s * x, knee[1] + y, z || 0];
+        shin.push([this._limb([K(0, 0), K(0.24, -0.4), K(0.32, -0.95), K(0.27, -1.36)], [0.12, 0.1, 0.085, 0.07]), S.bone]);
+        shin.push([this._limb([K(0.05, 0.02), K(0.26, -0.3), K(0.36, -0.75), K(0.34, -1.08)], [0.08, 0.2, 0.165, 0.05]), S.main]);
+        if (S.spur) for (const [y, l] of [[-0.42, 0.2], [-0.72, 0.16]]) shin.push([new THREE.ConeGeometry(0.06, l, 6).rotateZ(-s * 1.9).translate(...K(0.47, y)), S.joint]);
+        if (S.foot === 'point') {
+          shin.push([this._limb([K(0.28, -1.12), K(0.25, -1.32), K(0.14, -1.55)], [0.13, 0.1, 0.015], 6), S.joint]);
+        } else {
+          ball(0.13, ...K(0.27, -1.34), S.joint, shin);
+          for (const a of [-0.75, 0, 0.75]) shin.push([this._limb([K(0.27, -1.36), K(0.27 + Math.cos(a) * 0.2, -1.4, Math.sin(a) * 0.2), K(0.27 + Math.cos(a) * 0.38, -1.54, Math.sin(a) * 0.38)], [0.09, 0.08, 0.02], 6), S.joint]);
+          shin.push([this._limb([K(0.27, -1.36), K(0.12, -1.44), K(0.04, -1.54)], [0.08, 0.06, 0.02], 5), S.joint]);
+        }
+        const hipPivot = new THREE.Group(), shinPivot = new THREE.Group();
+        shinPivot.position.set(...knee);
+        hipPivot.add(new THREE.Mesh(this.join(thigh), mat), shinPivot);
+        const sg = this.join(shin); sg.translate(-knee[0], -knee[1], 0);
+        shinPivot.add(new THREE.Mesh(sg, mat));
+        return { hipPivot, shinPivot, sideSign: s };
+      }
+    };
+
+    // =========================================================================
     // 7A-3. 9 DEFORMABLE CITY RUNAWAY BOSSES (Real-Time Vertex Crumple + Nitro!)
     // =========================================================================
     const CityBossFactory = {
-      makeSpokedMonsterWheel(radius, width, rimMat, tireMat) {
-        const wGrp = new THREE.Group();
-        const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 18).rotateZ(Math.PI / 2), tireMat);
-        const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width * 1.06, 12).rotateZ(Math.PI / 2), rimMat);
-        wGrp.add(tire, hub);
-        for (let s = 0; s < 3; s++) {
-          const spoke = new THREE.Mesh(new THREE.BoxGeometry(width * 1.12, radius * 1.55, radius * 0.16), rimMat);
-          spoke.rotation.x = (s * Math.PI) / 3;
-          wGrp.add(spoke);
-        }
-        return wGrp;
-      },
-
-      makeArticulatedMechLeg(sideSign, mainMat, accentMat, chromeMat) {
-        const hipPivot = new THREE.Group();
-        const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 1.25), accentMat);
-        thigh.position.set(sideSign * 0.55, 0.12, 0);
-        thigh.rotation.z = -sideSign * 0.28;
-        const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 1.05, 8), chromeMat);
-        piston.position.set(sideSign * 0.50, 0.32, 0.15);
-        piston.rotation.z = sideSign * 0.45;
-        const shinPivot = new THREE.Group();
-        shinPivot.position.set(sideSign * 1.02, -0.05, 0);
-        const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 1.35, 8), mainMat);
-        shin.position.set(sideSign * 0.18, -0.62, 0);
-        shin.rotation.z = sideSign * 0.18;
-        const clawFoot = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.42, 5), chromeMat);
-        clawFoot.position.set(sideSign * 0.30, -1.24, 0);
-        shinPivot.add(shin, clawFoot);
-        hipPivot.add(thigh, piston, shinPivot);
-        return { hipPivot, shinPivot, sideSign };
-      },
-
       buildBoss3D(bossSpec) {
         const grp = new THREE.Group();
         const chassis = new THREE.Group();
@@ -2912,13 +3057,11 @@
         // =====================================================================
         // LOCOMOTION: SPOKED MONSTER WHEELS AND/OR ARTICULATED WALKING LEGS!
         // =====================================================================
-        // Sculpted bodies get gunmetal legs so the thin primitive limbs do not clash with the model.
-        const legMain = sculpt ? new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 }) : mainMat;
-        const legAccent = sculpt ? new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.45, metalness: 0.55 }) : accentMat;
+        const legMat = /legs/.test(loco) ? MonsterLimbs.legMaterial(theme) : null;
         if (loco === 'walker_legs') {
           [-1.85, 0.0, 1.85].forEach((lz, lIdx) => {
             [-1, 1].forEach((sideSign) => {
-              const legObj = this.makeArticulatedMechLeg(sideSign, legMain, legAccent, chromeMat);
+              const legObj = MonsterLimbs.leg(theme, sideSign, legMat);
               legObj.hipPivot.position.set(sideSign * 1.05, 1.15, lz);
               legObj.phaseOffset = (lIdx * 1.05) + (sideSign > 0 ? Math.PI : 0);
               chassis.add(legObj.hipPivot);
@@ -2928,16 +3071,16 @@
         } else {
           const wRad = sculpt ? sculpt.cfg.wRad : (kind === 'monster_cab' ? 0.72 : (kind === 'cyber_limo' ? 0.50 : 0.58));
           const zPositions = sculpt ? sculpt.cfg.wheelZ : (kind === 'cyber_limo' ? [-2.2, 0, 2.2] : [-1.68, 1.68]);
-          const wX = sculpt ? sculpt.cfg.wheelX : 1.34;
+          const wX = sculpt ? sculpt.cfg.wheelX : 1.34, makeWheel = MonsterLimbs.wheelSet(theme, wRad, 0.44);
           zPositions.forEach((wz) => {
             [-wX, wX].forEach((wx) => {
-              const wh = this.makeSpokedMonsterWheel(wRad, 0.44, chromeMat, darkMat);
+              const wh = makeWheel();
               wh.position.set(wx, wRad, wz);
               chassis.add(wh);
               wheels.push(wh);
               // Roman Colosseum Spinning Wheel Scythes!
               if (theme === 'rome_scythe') {
-                const scythe = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.05, 4), accentMat);
+                const scythe = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1.05, 4, 1).scale(1, 1, 0.4), chromeMat);
                 scythe.rotation.z = wx > 0 ? -Math.PI / 2 : Math.PI / 2;
                 scythe.position.x = wx > 0 ? 0.52 : -0.52;
                 wh.add(scythe);
@@ -2947,7 +3090,7 @@
           if (loco === 'hybrid_legs') {
             [-1.1, 1.1].forEach((lz, lIdx) => {
               [-1, 1].forEach((sideSign) => {
-                const legObj = this.makeArticulatedMechLeg(sideSign, legAccent, legMain, chromeMat);
+                const legObj = MonsterLimbs.leg(theme, sideSign, legMat);
                 legObj.hipPivot.position.set(sideSign * 1.18, 1.18, lz);
                 legObj.phaseOffset = lIdx * Math.PI + (sideSign > 0 ? 1.5 : 0);
                 chassis.add(legObj.hipPivot);
@@ -3234,6 +3377,7 @@
           chassis.add(stash);
         }
         grp.traverse((ch) => { if (ch.isMesh && !ch.userData.noShadow) ch.castShadow = true; });
+        LookShading.lift(grp);
         grp.userData = {
           chassis, wheels, legs, spinRotors, flapWings,
           transformLeft, transformRight, transformTop, detachablePanels,

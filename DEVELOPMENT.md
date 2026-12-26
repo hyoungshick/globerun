@@ -1013,3 +1013,22 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 - **Buses and trams.** Measured head-on at 137 km/h (time to get past): bus never within 6 s, now 1.3 s; tram 2.0 to 4.5 s, now about 1.05 s. The ride is turned round the nearer corner, the bus is shoved, the tram sways. A dash now smashes cars aside with every ride (buses only with the heavy ones or MAX dash).
 - **Speed.** The view runs from 60 to 90 degrees with speed (was 63 to 87, linear), the camera drops nearer the road, falls behind under power and catches up under the brakes; edge blur starts at 62% of top speed; lamps and poles go by with a rush of air on their side.
 - **A ram** lifts the monster off its springs and tips it away from the blow for a moment (drawing only). No hit-stop.
+
+## Light, limbs and the rider's weight (2026-12-26)
+
+- **Key light.** The sky still shows the sun at the city's real hour, but `SunRig` never lets the light itself come in below 40 degrees or
+  closer than 58 degrees to the line of the starting street. A winter morning used to light a street flat with shadows too long and faint to see.
+  The sun is stronger (`KEY_LIGHT`) and the sky fill weaker (`SKY_FILL`), so a shape has a lit side and a shaded side.
+- **Shadow map.** 95 / 76 / 60 m each way (high / medium / low; was 140 / 110 / 85) and shifted ahead of the ride, so it reaches as far
+  ahead as before with finer texels. It moves in whole texels.
+- **`LookShading`** edits three's fog and light chunks once, before any material compiles: less sky light at the foot of walls and under
+  bodies, a haze that warms toward the sun, and an outline of sky light on materials marked by `lift()`. No extra pass.
+- **`GroundContact`** is one instanced mesh per city: a patch under every tree, the ride, the monster and nearby traffic.
+- **`MonsterLimbs`** replaces the one grey wheel and the box-and-stick leg every monster shared: 13 wheels and 5 legs, two draw calls a wheel.
+- **`RiderBody`** gives the hero's trunk springs: lean, twist, tuck, rise, landing, blows. The hands follow the grips from the new pose.
+- **Street vehicles** (city car, bus, themed traffic) are built on `makeRoundedBodyGeo`: a rounded body that shades smoothly and still
+  crumples, with a cabin, glass, wheel arches and round lamps. The black outline and the old blob shadow are gone.
+- Cost at medium in software rendering, same frame: Paris 262 to 288 ms, Tokyo 231 to 242, Seoul 222 to 218; draw calls 465 to 457,
+  317 to 279, 255 to 228; triangles 8 to 11% more.
+- `leak_cycles.py` counts every geometry in the scene plus those left behind outside it. The renderer's own count rises with whatever the
+  ride happens to drive past and failed the check with nothing leaking.

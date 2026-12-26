@@ -339,6 +339,12 @@ the camera inside a building, and a save that a crash or an older copy of the ga
 - Touch and screen fit: a small control gets its hit area from the Mobile fit block in `src/01_head_and_ui.html`
   (an invisible pseudo-element up to 44 px), not by growing its drawing. Anything placed at a screen edge
   uses `max(<gap>, env(safe-area-inset-*))`. No backdrop blur over the game canvas.
+- Light has one owner each: `SunRig` places the key light (never lower than 40 degrees, never along the starting street, shadow map
+  ahead of the ride in whole texels), `LookShading` holds the shading every solid shares (foot of walls, outline light, sun haze) inside
+  three's shader chunks, `GroundContact` draws the dark patch under whatever meets the street. Do not set `dirLight.position` for a city
+  or add a shadow blob beside them; a new figure calls `LookShading.lift`.
+- A monster's wheels and legs come from `MonsterLimbs`: a new monster gets a row in `WHEELS` or `LEGS`, never a plain cylinder or box.
+- The rider's trunk moves only through `RiderBody.step` (springs on game time). A new move sets its targets; do not write the pivot's rotation.
 - Shadows: `ShadowCasters.trim` drops casters too small or too flat to show in the shadow map. A part inside
   another part's outline (a wheel lug inside the tire) sets `userData.noShadow`.
 - Saved data: to change the format of anything stored, raise `SaveStore.VERSION` and add the upgrade step to
@@ -347,7 +353,8 @@ the camera inside a building, and a save that a crash or an older copy of the ga
 
 Enforced by: "smoothing moves the same share per second at any frame rate", "no per-frame smoothing is written as
 Math.min(1, dt * rate) any more", "a freeze is set only through PhysicsArena.freeze", "the chase camera stops in
-front of a building between it and the car", and the SaveStore tests in `tools/qa/unit/save.devices.cjs`.
+front of a building between it and the car", and the SaveStore tests in `tools/qa/unit/save.devices.cjs`, "the key light never comes in flat, and never along the starting street",
+"every sculpted monster stands on wheels or legs of its own that reach the street" and "the rider has weight".
 
 ## 12. Saved data has one schema and one join per key (`SaveStore`)
 
