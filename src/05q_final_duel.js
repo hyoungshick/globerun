@@ -317,8 +317,8 @@
       // you touch it where you see it, from the front as well as from the side.
       _contactR(b, wx, wz) {
         const d = this._dims(b), a = d.hw * 0.82, c = Math.max(d.hd * 1.05, a * 0.5);
-        const dx = wx - b.x, dz = wz - b.z, n = Math.hypot(dx, dz) || 1;
-        const lx = (dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw)) / n, lz = (dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / n;
+        const { x, z } = PhysicsArena.bossNormal(wx - b.x, wz - b.z);
+        const lx = x * Math.cos(b.yaw) - z * Math.sin(b.yaw), lz = x * Math.sin(b.yaw) + z * Math.cos(b.yaw);
         return (a * c) / Math.sqrt(c * c * lx * lx + a * a * lz * lz);
       },
 
@@ -548,7 +548,7 @@
         const b = this.b;
         if (!b || this.breaking) return;
         const F = this.FORMS[this.form - 1];
-        const dx = app.px - b.x, dz = app.pz - b.z, dn = Math.hypot(dx, dz) || 1, ux = dx / dn, uz = dz / dn;
+        const { x: ux, z: uz } = PhysicsArena.bossNormal(app.px - b.x, app.pz - b.z);
         const hx = app.px - ux * 2.2, hz = app.pz - uz * 2.2;
         const open = this.state === 'recover' && this.openBonus;
         this.rams = (this.rams || 0) + 1; this.evadeCd = Math.max(this.evadeCd || 0, 2.5); this.recoil = !this.car;

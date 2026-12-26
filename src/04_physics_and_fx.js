@@ -1160,6 +1160,18 @@
         if (app.hearts <= 0 && typeof onHeartsZeroFinishRun === 'function') onHeartsZeroFinishRun();
       },
 
+      // Unit normal from the monster to the rider, including a landing or swept
+      // ram whose centres coincide. There is no geometric entry face at zero
+      // distance: use the previous travel direction (or the parked rider's
+      // heading) to separate it backwards instead of leaving it inside.
+      bossNormal(dx, dz) {
+        const d = Math.hypot(dx, dz);
+        if (d > 0) return { x: dx / d, z: dz / d };
+        const v = Math.hypot(this.vx, this.vz);
+        if (v > 0) return { x: -this.vx / v, z: -this.vz / v };
+        return { x: -Math.sin(app.heading), z: -Math.cos(app.heading) };
+      },
+
       grind: null,
       updateGrind(dt, pRad) {
         const g = this.grind;
@@ -1168,12 +1180,12 @@
         const pushing = (app.keys.up || app.touch.up || app.autoGas) && !(app.keys.down || app.touch.down);
         if (!b || b.defeated || app.mode !== 'driving' || !pushing) { this._endGrind(b); return; }
         g.t -= dt;
-        const dx = app.px - b.x, dz = app.pz - b.z, d = Math.max(0.1, Math.hypot(dx, dz));
+        const dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz);
         const contact = (b.hitR || 4.35) + pRad + 0.5;
         if (d > contact + 7 || g.t <= 0) { this._endGrind(b); return; }
         // Stay pressed against the monster.
         this.bossHitCooldown = Math.max(this.bossHitCooldown, 0.4);  // the latch replaces normal contact checks
-        const ux = dx / d, uz = dz / d, nd = d + (contact - d) * followK(9, dt);
+        const { x: ux, z: uz } = this.bossNormal(dx, dz), nd = d + (contact - d) * followK(9, dt);
         app.px = b.x + ux * nd; app.pz = b.z + uz * nd;
         const bs = b.curSpd || 8;
         app.speed = Math.min(Math.max(app.speed, bs + 1), bs + 3);
@@ -1207,8 +1219,7 @@
         this.bossHitCooldown = Math.max(this.bossHitCooldown, 1.0);
         if (b && !b.defeated) {
           b.escapeSurgeTimer = Math.max(b.escapeSurgeTimer || 0, (CHALLENGE_PROFILE.escapeSurgeSec || 1.45) * 0.8);
-          const dx = app.px - b.x, dz = app.pz - b.z, d = Math.max(0.1, Math.hypot(dx, dz));
-          const ux = dx / d, uz = dz / d, blow = ticks >= 3;
+          const { x: ux, z: uz } = this.bossNormal(app.px - b.x, app.pz - b.z), blow = ticks >= 3;
           this.impVx = ux * (blow ? 13.5 : 8); this.impVz = uz * (blow ? 13.5 : 8);
           if (blow) {
             // Pushed all the way through: the last heave throws the monster off down the road and you spring back.
@@ -1646,7 +1657,10 @@
         // =====================================================================
         if (world.boss && !world.boss.defeated && this.bossHitCooldown > 0 && !this.grind && !MonsterKit.charging(world.boss)) {
           const b = world.boss, dx = app.px - b.x, dz = app.pz - b.z, d = Math.hypot(dx, dz), R = pRad + (b.hitR || 4.35);
-          if (d < R && d > 0.05 && Math.abs(app.py) < 5.2 && !(BossLife.isAirborne(b) && app.py < 1.2) && !MountSkills.ghosting()) this.holdOut(dx / d, dz / d, R - d, dt);
+          if (d < R && Math.abs(app.py) < 5.2 && !(BossLife.isAirborne(b) && app.py < 1.2) && !MountSkills.ghosting()) {
+            const n = this.bossNormal(dx, dz);
+            this.holdOut(n.x, n.z, R - d, dt);
+          }
         }
         if (world.boss && !world.boss.defeated && this.bossHitCooldown <= 0 && !MonsterKit.charging(world.boss)) {
           const b = world.boss;
@@ -1669,7 +1683,7 @@
           // A pouncing / gliding monster is out of reach unless the player jumps too.
           const bossAirborne = BossLife.isAirborne(b) && app.py < 1.2;
           if (dist < bossHitR && Math.abs(app.py) < 5.2 && !bossAirborne) {
-            const ux = dx / Math.max(0.1, dist), uz = dz / Math.max(0.1, dist);
+            const { x: ux, z: uz } = this.bossNormal(dx, dz);
             // the point of contact, on the skin of the monster (a sculpt is far wider than its middle)
             const skinR = Math.max(1.6, (b.life && b.life.foot ? b.hitR || 1.6 : 1.6) - 0.5);
             const hitWorldX = b.x + ux * skinR, hitWorldZ = b.z + uz * skinR;
