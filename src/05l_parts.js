@@ -89,10 +89,14 @@
       // Purchases are permanent within one tour. Read other tabs' upgrades into
       // a copy so a retried cloud transaction cannot change the active mount.
       snapshot(remote) { return SaveStore.read(this.KEY, this.state, remote); },
-      save() {
-        this.state = this.snapshot();
-        SaveStore.write(this.KEY, this.state);
+      save(proposed = this.state) {
+        const next = this.snapshot(proposed);
+        // A purchase is confirmed only after SaveStore verifies the write.
+        // Keep the last known state and do not queue a speculative upgrade.
+        if (!SaveStore.write(this.KEY, next)) return false;
+        this.state = next;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
+        return true;
       },
       merge(o) {
         this.state = this.snapshot(o);
@@ -141,8 +145,9 @@
         if (expectedLevel != null && cur !== expectedLevel) return false;
         if (cur >= prices.length) return false;
         if (this.balance() < prices[cur]) return false;
-        if (isCore) this.state.core[id] = cur + 1; else this.state[id][mountId] = cur + 1;
-        this.save();
+        const next = this.snapshot();
+        if (isCore) next.core[id] = cur + 1; else next[id][mountId] = cur + 1;
+        if (!this.save(next)) return false;
         this.applyMount();
         if (typeof Trophies !== 'undefined') Trophies.checkState();
         return true;

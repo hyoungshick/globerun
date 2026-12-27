@@ -2192,3 +2192,53 @@ test('a damaged legacy parts backup does not obstruct other valid recovery', () 
   assert.equal(d.m.get('globerun_stars_v1'),'{"seoul":3}');
   assert.equal(d.m.has('globerun_parts_v1'),false,'missing data is intentionally absent');
 });
+
+// Rules 10/12: a confirmed garage purchase is a durable within-tour level.
+// The existing SaveStore checked write must gate the shared purchase commit,
+// not just the stored value. Exercise each sibling quote and retry.
+for (const fault of ['throw', 'ignore', 'readback']) {
+  for (const [kind, id, mount] of [
+    ['slot','engine','car'], ['slot','body','hippo'], ['slot','ram','dino'],
+    ['core','car','car'], ['core','bike','bike'], ['core','hippo','hippo'], ['core','dino','dino']
+  ]) {
+    test('garage purchase requires durable write: ' + [fault,kind,id,mount].join('/'), () => {
+      const {local, a, b} = garageTabs();
+      assert.ok(a.run("Parts.buy('slot','engine',0,currentTourId(),'bike')"));
+      b.run(`const partsKey='globerun_parts_v1';
+        let blocked=true, written=false, fitted=0, trophies=0, dirty=0;
+        Parts.applyMount=()=>{fitted++}; Trophies.checkState=()=>{trophies++};
+        CloudSave.markDirty=()=>{dirty++};
+        const writeParts=localStorage.setItem, readParts=localStorage.getItem;
+        localStorage.setItem=function(k,v) {
+          if(blocked && k===partsKey) {
+            if('${fault}'==='throw') throw Error('quota');
+            if('${fault}'==='ignore') return;
+            written=true;
+          }
+          return writeParts.call(this,k,v);
+        };
+        localStorage.getItem=function(k) {
+          if(blocked && written && k===partsKey && '${fault}'==='readback') throw Error('readback');
+          return readParts.call(this,k);
+        };`);
+      const buy = `Parts.buy('${kind}','${id}',0,currentTourId(),'${mount}')`;
+      const level=kind==='slot' ? `Parts.lv('${id}','${mount}')` : `Parts.core('${id}')`;
+      assert.equal(b.run(buy),false,'unverified purchase cannot report fitted');
+      assert.equal(b.run(level),0,'no unverified new level in memory');
+      assert.equal(b.run('Parts.spent()'),2,'existing purchase preserved');
+      assert.equal(b.run('Parts.balance()'),4);
+      assert.equal(b.run('trophies'),0);
+      assert.equal(b.run('dirty'),0);
+      assert.equal(b.run('fitted'),1,'refresh can fit the prior confirmed purchase only');
+      b.run('blocked=false');
+      if(fault==='readback') {
+        // The write reached disk; a later verified refresh must not buy twice.
+        assert.equal(b.run(buy),false);
+      } else assert.equal(b.run(buy),true);
+      const fresh=device({},local);
+      assert.equal(fresh.run(level),1);
+      assert.equal(fresh.run('Parts.lv("engine","bike")'),1);
+      assert.equal(fresh.run('Parts.spent()'),4);
+    });
+  }
+}
