@@ -23641,8 +23641,9 @@
         // additionally check quiet changes throughout the bounded save loop.
         const retrySaved = SaveStore.flushPending();
         const localSaved = typeof Journey === 'undefined' || Journey.flushPending();
+        const radioSaved = typeof TourStory === 'undefined' || !TourStory.flushPending || TourStory.flushPending();
         if (!TabLock.canWrite()) return false;
-        if (!this.user) return retrySaved && localSaved;
+        if (!this.user) return retrySaved && localSaved && radioSaved;
         return this._saveLatest(ms || 4000, true);
       },
 
@@ -31614,7 +31615,7 @@
       },
 
       // A regular city was conquered for the first time.
-      KEY: 'globerun_tourstory_v1', queue: null,
+      KEY: 'globerun_tourstory_v1', queue: null, _changes: new Map(),
       // The queue is shared by tabs, but belongs only to the current tour.
       _sameTour(tour = currentTourId()) {
         return tour === currentTourId() && CloudSave._localNewGame() <= tour;
@@ -31627,6 +31628,20 @@
         // an old snapshot after a successful read of malformed saved JSON.
         const stored = SaveStore.local(this.KEY);
         this.queue = SaveStore.join(this.KEY, stored === undefined ? this.queue : stored);
+        // A radio line is an ordered, consumable value, not a union save.
+        // Retry only the unconfirmed additions/removals, not the last whole
+        // queue (which could resurrect a consumed line or erase a sibling).
+        for (const [n, add] of this._changes) {
+          if (!add) this.queue = this.queue.filter(x => x !== n);
+          else if (!this.queue.includes(n)) {
+            // Shard counts are in story order; an older failed append still
+            // goes before a later successfully stored shard.
+            const i = this.queue.findIndex(x => x > n);
+            this.queue.splice(i < 0 ? this.queue.length : i, 0, n);
+          }
+        }
+        // A failed read is not an empty queue and is not safe to overwrite.
+        if (stored !== undefined && this._changes.size && SaveStore.write(this.KEY, this.queue)) this._changes.clear();
         return true;
       },
       // Join for the radio queue: the stored line IDs in order, once each. A bad entry at the head
@@ -31642,26 +31657,31 @@
         }
         return out;
       },
-      _save() {
-        if (!this._sameTour()) return;
-        SaveStore.write(this.KEY, this.queue);
+      _change(n, add) {
+        this._changes.set(n, add);
+        this._load();
+      },
+      flushPending() {
+        return !this._changes.size || (this._load() && !this._changes.size);
       },
       reset() {
         TourScope.cancel(this._pending); this._pending = null;
         TourScope.cancel(this._typer); this._typer = null;
         TourScope.cancel(this._hide);
         const el = document.getElementById('radioLine'); if (el) el.classList.remove('on');
-        this.queue = []; this._save();
+        this._changes.clear();
+        this.queue = [];
+        if (this._sameTour()) SaveStore.write(this.KEY, this.queue);
       },
       onShard(count) {
-        if (this._load() && this.LINES[count] && !this.queue.includes(count)) { this.queue.push(count); this._save(); }
+        if (this._load() && this.LINES[count] && !this.queue.includes(count)) this._change(count, true);
       },
       _next() { return this._load() && this.queue.length ? this.queue[0] : 0; },
       // Show the oldest waiting line; it leaves the queue once it is on screen.
       _play(n) {
         if (!this._load() || !this.queue.includes(n)) return;
         const L = this.LINES[n];
-        this.queue = this.queue.filter((x) => x !== n); this._save();
+        this._change(n, false);
         if (!L) return;
         this.radio(L[0], app.lang === 'en' ? L[1] : L[2]);
         HQVoice.say('tour_' + n, { prio: 2, cd: 0, maxDelay: 4000, noSub: true, scope: 'tour' });
