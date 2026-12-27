@@ -1009,3 +1009,71 @@ test('leaving the page stops all sound, and nothing but coming back starts it ag
   assert.match(boot, /visibilitychange'[\s\S]{0,200}SoundStudio\.setAway\(document\.hidden\)/);
   assert.match(boot, /appStateChange'[\s\S]{0,500}SoundStudio\.setAway\(!st\.isActive\)/);
 });
+
+// Rules 10/12: the TourStory owner keeps ordered pending radio mutations,
+// not an old queue snapshot. A failed checked write must neither lose an
+// earned line nor let an already-displayed line replay after storage recovers.
+for (const fault of ['throw','ignore','readback']) {
+  for (const kind of ['append','consume']) {
+    test('radio checked write recovery: '+fault+'/'+kind, async()=>{
+      const store=new Map([['globerun_newgame_at','100']]);
+      const d=radioFixture(setup(store));
+      d.run(`TourStory.onShard(1);
+        const radioSet=localStorage.setItem, radioGet=localStorage.getItem;
+        let radioFault=true, radioWritten=false;
+        localStorage.setItem=function(k,v){if(radioFault&&k===TourStory.KEY){
+          if('${fault}'==='throw')throw Error('quota'); if('${fault}'==='ignore')return; radioWritten=true;
+        }return radioSet.call(this,k,v)};
+        localStorage.getItem=function(k){if(radioFault&&radioWritten&&k===TourStory.KEY&&'${fault}'==='readback')throw Error('readback');return radioGet.call(this,k)};
+      `);
+      if(kind==='append')d.run('TourStory.onShard(2);TourStory._next()');
+      else d.run('TourStory.onGlobe();flushRadio();TourStory._next()');
+      assert.deepEqual(pendingRadio(d),kind==='append'?[1,2]:[]);
+      // A subsequent read must join a sibling addition without resurrecting
+      // a line that was already consumed in this owner.
+      d.run('radioFault=false');
+      const sibling=JSON.parse(store.get('globerun_tourstory_v1')||'[]');
+      store.set('globerun_tourstory_v1',JSON.stringify([...sibling,4]));
+      d.run('TourStory._next()');
+      const expected=kind==='append'?[1,2,4]:[4];
+      assert.deepEqual(pendingRadio(d),expected);
+      const fresh=radioFixture(setup(store));
+      fresh.run('TourStory._next()'); assert.deepEqual(pendingRadio(fresh),expected);
+      for(let i=0;i<3;i++)fresh.run('TourStory.onGlobe();flushRadio()');
+      assert.equal(fresh.app.lines.length,expected.length);
+      assert.deepEqual(pendingRadio(fresh),[]);
+    });
+  }
+}
+
+for (const via of ['new game','cloud adoption','another tab']) {
+  test('radio pending mutations are scoped to the tour: '+via,()=>{
+    const store=new Map([['globerun_newgame_at','100']]), d=radioFixture(setup(store));
+    d.run(`TourStory.onShard(1);const oldSet=localStorage.setItem;let fault=true;
+      localStorage.setItem=function(k,v){if(fault&&k===TourStory.KEY)return;return oldSet.call(this,k,v)};
+      TourStory.onGlobe();flushRadio();TourStory.onShard(2);TourStory.playNext();`);
+    d.run('fault=false');
+    if(via==='another tab'){
+      const b=radioFixture(setup(store));b.run('resetProgressForNewGame(101);TourStory.onShard(1)');
+    }else{
+      d.run(via==='new game'?'resetProgressForNewGame(101);TourStory.onShard(1)':"CloudSave._merge({newGameAt:101});TourStory.onShard(1)");
+    }
+    d.run('flushRadio()');
+    const fresh=radioFixture(setup(store));fresh.run('TourStory._next()');
+    assert.deepEqual(pendingRadio(fresh),[1]);
+  });
+}
+
+test('radio mutation replay after read failure preserves unobserved siblings and guest flush repairs cache',async()=>{
+  const store=new Map([['globerun_newgame_at','100']]),d=radioFixture(setup(store));
+  d.run(`TourStory.onShard(1); const oldGet=localStorage.getItem;let blocked=true;
+    localStorage.getItem=function(k){if(blocked&&k===TourStory.KEY)throw Error('read failure');return oldGet.call(this,k)};
+    TourStory.onGlobe();flushRadio();TourStory.onShard(2);`);
+  store.set('globerun_tourstory_v1','[1,4]');
+  assert.equal(await d.run('CloudSave.flush()'),false);
+  d.run('blocked=false');
+  assert.equal(await d.run('CloudSave.flush()'),true);
+  assert.equal(store.get('globerun_tourstory_v1'),'[2,4]');
+  assert.equal(await d.run('CloudSave.flush()'),true);
+  assert.equal(store.get('globerun_tourstory_v1'),'[2,4]');
+});
