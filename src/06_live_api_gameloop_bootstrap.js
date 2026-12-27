@@ -1981,7 +1981,7 @@
     }
 
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
-      if (app.cityLoading) return;   // the city being loaded stays the one picked
+      if (app.cityLoading || (!allowProgrammatic && !lobbyEntryAvailable())) return;   // the city being loaded stays the one picked
       // Only the Titan escape is forced. With the final waiting, conquered cities can still be
       // replayed first (for stars), and the final has its own chip to come back to.
       const must = SpecialStages.mandatory();

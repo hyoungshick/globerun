@@ -292,3 +292,38 @@ for (const initial of ['START', 'DRIVE']) {
     });
   }
 }
+
+// User selection is also a lobby input: a late city chip click must not
+// change the city whose flight/build owns the run.
+for (const initial of ['START', 'DRIVE']) {
+  test('one lobby city selection across flight: '+initial, async () => {
+    const d = flownLobby();
+    d.run(`
+      focusGlobeOnCity = (() => {
+        const latLonToSphereVec3 = () => ({angleTo:()=>0, clone:()=>({normalize:()=>0})});
+        return (${section(boot, 'function focusGlobeOnCity(', '// The globe levers show')});
+      })();
+      SoundStudio.setCityBgmProfile = noop;
+      const getCityDisplayName = () => '', getEffectiveBossSpec = () => ({}), getBossDisplayName = () => '',
+        updateBossCardStats = noop, Passport = {lobbyTip:noop},
+        refreshGlobePins = noop, syncLiveCityWeatherAndTime = noop;
+      document.querySelectorAll = () => [];
+      globeGroup.userData = {};
+      isRandomTourLocked = () => false;
+      app.clearedRegions[app.activeCity.id] = {};
+      canCityDrive = () => true;
+    `);
+    await d.run(initial === 'START' ? 'TrainingRun.launchFromLobby()' : 'startCityDrive()');
+    const city = d.app.activeCity.id, drive = d.app.cityDriveNext, first = d.run('StageTransit.buildPromise');
+    d.run('focusGlobeOnCity(GLOBE_CITIES[1], true)');
+    assert.equal(d.app.activeCity.id, city);
+    assert.equal(d.app.cityDriveNext, drive);
+    assert.equal(d.run('StageTransit.to.id'), city);
+    assert.equal(d.run('StageTransit.buildPromise'), first);
+    d.app.ready(); await first;
+    d.run("returnToEarthGlobe = () => { app.mode = 'globe'; }");
+    await d.run("StageTransit.requestAbort('globe')");
+    d.run('focusGlobeOnCity(GLOBE_CITIES[1], true)');
+    assert.equal(d.app.activeCity.id, d.run('GLOBE_CITIES[1].id'));
+  });
+}
