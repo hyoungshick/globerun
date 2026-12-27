@@ -2041,3 +2041,90 @@ test('mixed-scope mode ownership: boot before a tour can be pinned', () => {
   assert.equal(d.mode.state.cleared.hard,2);
   assert.equal(d.run('SaveStore.readOnly'),true);
 });
+
+// SaveStore is the one durable-write boundary (rules 10 and 12). Its
+// result must describe the cache, not just whether setItem threw.
+for (const fault of ['throw', 'ignored']) {
+  for (const [key, value, raw] of [
+    ['globerun_stars_v1', {'city-0': 2}, '{"city-0":2}'],
+    ['globerun_locked_next_v8', 'city-0', 'city-0'],
+    ['globerun_garage_hint', '1', '1']
+  ]) {
+    test('durable save mutation: '+fault+' / '+key, () => {
+      const local = new Map(), d = device({}, local);
+      d.run(`let block=true; const key=${JSON.stringify(key)}, value=${JSON.stringify(value)};
+        const set=localStorage.setItem, remove=localStorage.removeItem;
+        localStorage.setItem=function(k,v) {
+          if (block && k===key) { if ('${fault}'==='throw') throw Error('storage'); return; }
+          return set.call(this,k,v);
+        };
+        localStorage.removeItem=function(k) {
+          if (block && k===key) { if ('${fault}'==='throw') throw Error('storage'); return; }
+          return remove.call(this,k);
+        };`);
+      assert.equal(d.run('SaveStore.write(key,value)'),false,'must not report unsaved value');
+      assert.equal(local.has(key),false);
+      assert.equal(d.run('block=false; SaveStore.write(key,value)'),true);
+      assert.equal(local.get(key),raw);
+      assert.equal(d.run('block=true; SaveStore.drop(key)'),false,'must not report undeleted value');
+      assert.equal(local.get(key),raw);
+      assert.equal(d.run('block=false; SaveStore.drop(key)'),true);
+      assert.equal(local.has(key),false);
+    });
+  }
+}
+
+for (const source of ['buffered activity', 'quiet checkpoint', 'stage result']) {
+  for (const signedIn of [false,true]) {
+    test('durable save mutation: ignored recap / '+source+' / signedIn='+signedIn, async () => {
+      const store={}, local=new Map(), d=device(store, local);
+      if (signedIn) await d.login();
+      d.run(`let block=true; const set=localStorage.setItem;
+        localStorage.setItem=function(k,v) {
+          if (block && k===Journey.KEY) return;
+          return set.call(this,k,v);
+        };`);
+      driveJourney(d,2);
+      if (source==='quiet checkpoint') d.run('Journey.save(true)');
+      if (source==='stage result') d.run('app.timeLeft=7; Journey.won(GLOBE_CITIES[0],false)');
+      assert.equal(await d.cloud.flush(),signedIn,'cloud may be durable, but a guest must retry');
+      assert.equal(d.run('Journey._dirty'),1,'unpersisted cache keeps its retry marker');
+      assert.equal(d.run('Journey.load().rams'),2);
+      if (signedIn) assert.equal(store.data.journey.rams,2);
+      d.run('block=false');
+      assert.equal(await d.cloud.flush(),true);
+      const reloaded=device({},local);
+      assert.equal(reloaded.run('Journey.load().rams'),2);
+      driveJourney(d,3);
+      assert.equal(await d.cloud.flush(),true);
+      const saved=device({},local).run('Journey.load()');
+      assert.deepEqual([saved.rams,saved.sec,saved.ride.car],[5,5,5]);
+      if(source==='stage result') assert.equal(saved.mounts.car,1);
+    });
+  }
+}
+
+for (const key of ['globerun_story_v1','globerun_locked_next_v8','globerun_garage_hint']) {
+  test('durable save mutation: ignored removal / '+key, () => {
+    const local=new Map(), d=device({},local);
+    // A removal can be ignored independently of writes.
+    local.set(key,'original');
+    d.run(`let block=true; const key=${JSON.stringify(key)}, remove=localStorage.removeItem;
+      localStorage.removeItem=function(k) { if (block && k===key) return; return remove.call(this,k); };`);
+    assert.equal(d.run('SaveStore.drop(key)'),false);
+    assert.equal(local.get(key),'original');
+    assert.equal(d.run('block=false; SaveStore.drop(key)'),true);
+    assert.equal(local.has(key),false);
+  });
+}
+test('durable save mutation: ignored backup cannot report a new durable snapshot', () => {
+  const d=saveStoreDevice([['globerun_save_v','2'],['globerun_newgame_at','100']]);
+  const key='globerun_save_backup', previous=d.m.get(key), set=d.ls.setItem;
+  d.m.set('globerun_stars_v1','{"seoul":3}');
+  d.ls.setItem=(k,v)=>{if(k!==key)set(k,v);};
+  assert.equal(d.SaveStore.backup(),false);
+  assert.equal(d.m.get(key),previous);
+  d.ls.setItem=set;
+  assert.equal(d.SaveStore.backup(),true);
+  assert.equal(JSON.parse(d.m.get(key)).data.globerun_stars_v1,'{"seoul":3}');
+});
