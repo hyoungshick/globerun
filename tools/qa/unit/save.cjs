@@ -1534,3 +1534,172 @@ for (const fault of ['throw','ignore']) {
     assert.equal(fresh.run('TabLock.inactive'),false);
   });
 }
+
+// Rule 12: a checked write is not a durable save until storage accepts it.
+// Reconciliation on flush must preserve earned union values and same-tour
+// siblings without reviving an old tour. Run the actual save owner for each key.
+const earnedRetryCases = [
+  ['best time', 'globerun_boss_records_v7',
+    "app.records['seoul-gwanghwamun']=50; savePbRecords()",
+    {'tokyo-shibuya':45}, {'seoul-gwanghwamun':50}],
+  ['city wins', 'globerun_cleared_v7',
+    "app.clearedRegions['seoul-gwanghwamun']=true; savePbRecords()",
+    {'tokyo-shibuya':true}, {'seoul-gwanghwamun':true}],
+  ['stars', 'globerun_stars_v1',
+    "app.cityStars['seoul-gwanghwamun']=3; savePbRecords()",
+    {'tokyo-shibuya':2}, {'seoul-gwanghwamun':3}],
+  ['special rewards', 'globerun_special_v1',
+    "SpecialStages.grant('hearts',1)",
+    {perks:{power:0.2}}, {perks:{hearts:1}}],
+  ['story completion', 'globerun_story_v1',
+    "Story._mark('rings')",
+    {final:1}, {rings:1}],
+  ['lifetime trophy', 'globerun_trophies_v1',
+    "Trophies._quiet=true; Trophies.award('clutch')",
+    {gp:100}, {clutch:true}]
+];
+function rejectEarnedWrite(d,key,kind) {
+  d.run(`const oldEarnedSet=localStorage.setItem;
+    app.rejectEarned=true;
+    localStorage.setItem=function(k,v){
+      if(k===${JSON.stringify(key)} && app.rejectEarned) {
+        if(${JSON.stringify(kind)}==='throw') throw Error('temporary storage fault');
+        return;
+      } return oldEarnedSet.call(this,k,v);
+    }`);
+}
+for (const [label,key,earn,sibling,expected] of earnedRetryCases) {
+  for (const failure of ['throw','ignore']) {
+    test('guest earned durability: '+label+' / '+failure, async ()=>{
+      const disk=new Map([['globerun_newgame_at','100']]), d=setup(disk);
+      rejectEarnedWrite(d,key,failure);
+      d.run(earn);
+      // Another admitted same-tour save reaches disk while our write is unavailable.
+      disk.set(key,JSON.stringify(sibling));
+      const before=JSON.stringify(d.run(`SaveStore.join(${JSON.stringify(key)},${JSON.stringify(sibling)},${JSON.stringify(expected)})`));
+      assert.equal(await d.run('CloudSave.flush()'),false,'failed storage must not be reported as saved');
+      d.app.rejectEarned=false;
+      assert.equal(await d.run('CloudSave.flush()'),true);
+      const fresh=setup(disk);
+      const saved=fresh.run(`SaveStore.peek(${JSON.stringify(key)})`);
+      // Trophy timestamps are earned once, not replaced by a retry timestamp.
+      if (label==='lifetime trophy') {
+        assert.equal(saved.clutch,d.run('Trophies.got.clutch'));
+        assert.equal(saved.gp,100);
+      } else {
+        assert.deepEqual(JSON.parse(JSON.stringify(fresh.run(`SaveStore.join(${JSON.stringify(key)},SaveStore.peek(${JSON.stringify(key)}))`))),JSON.parse(before));
+      }
+      const durable=disk.get(key);
+      assert.equal(await d.run('CloudSave.flush()'),true);
+      assert.equal(disk.get(key),durable,'repeated flush must be idempotent');
+    });
+  }
+  test('guest earned durability: '+label+' / new tour before retry', async ()=>{
+    const disk=new Map([['globerun_newgame_at','100']]), d=setup(disk);
+    if (key==='globerun_boss_records_v7' || key==='globerun_trophies_v1') {
+      rejectEarnedWrite(d,key,'ignore');
+      d.run(earn);
+      d.run('resetProgressForNewGame(200)');
+      d.app.rejectEarned=false;
+      assert.equal(await d.run('CloudSave.flush()'),true);
+      const saved=setup(disk).run(`SaveStore.peek(${JSON.stringify(key)})`);
+      if (label==='lifetime trophy') assert.equal(saved.clutch,d.run('Trophies.got.clutch'));
+      else assert.equal(saved['seoul-gwanghwamun'],50);
+    } else {
+      rejectEarnedWrite(d,key,'ignore'); d.run(earn);
+      d.app.rejectEarned=false;
+      d.run('resetProgressForNewGame(200)');
+      assert.equal(await d.run('CloudSave.flush()'),true);
+      assert.equal(disk.get('globerun_newgame_at'),'200');
+      const fresh=setup(disk);
+      const baseline=setup(new Map([['globerun_newgame_at','200']]));
+      assert.equal(JSON.stringify(fresh.run(`SaveStore.read(${JSON.stringify(key)})`)),
+        JSON.stringify(baseline.run(`SaveStore.read(${JSON.stringify(key)})`)));
+    }
+  });
+}
+
+test('earned retry schema guard: only tested monotone cloud-backed progress opts in', () => {
+  const d=setup();
+  const retryKeys=d.run('Object.keys(SaveStore.SCHEMA).filter(k=>SaveStore.SCHEMA[k].retryEarned)');
+  assert.deepEqual([...retryKeys].sort(),earnedRetryCases.map(c=>c[1]).sort());
+  assert.equal(d.run('Object.values(SaveStore.SCHEMA).every(s=>!s.retryEarned||(s.kind==="json"&&s.merge==="union"))'),true);
+});
+
+test('guest earned durability: unreadable retry sibling is not replaced', async ()=>{
+  const disk=new Map([['globerun_newgame_at','100']]), d=setup(disk);
+  rejectEarnedWrite(d,'globerun_stars_v1','ignore');
+  d.run("app.cityStars['seoul-gwanghwamun']=3; savePbRecords()");
+  disk.set('globerun_stars_v1','{"tokyo-shibuya":2}');
+  d.app.rejectEarned=false;
+  d.run(`const oldGetEarned=localStorage.getItem; app.unreadable=true;
+    localStorage.getItem=function(k){if(app.unreadable&&k==='globerun_stars_v1')throw Error('read fault');return oldGetEarned.call(this,k)}`);
+  assert.equal(await d.run('CloudSave.flush()'),false);
+  assert.equal(disk.get('globerun_stars_v1'),'{"tokyo-shibuya":2}');
+  d.app.unreadable=false;
+  assert.equal(await d.run('CloudSave.flush()'),true);
+  assert.deepEqual(JSON.parse(disk.get('globerun_stars_v1')),{'seoul-gwanghwamun':3,'tokyo-shibuya':2});
+});
+
+test('guest earned durability: newest same-tour win joins a pending failed write',async()=>{
+  const disk=new Map([['globerun_newgame_at','100']]), d=setup(disk);
+  rejectEarnedWrite(d,'globerun_stars_v1','throw');
+  d.run("app.cityStars['seoul-gwanghwamun']=2; savePbRecords()");
+  d.run("app.cityStars['seoul-gwanghwamun']=3; savePbRecords()");
+  disk.set('globerun_stars_v1','{"tokyo-shibuya":2}');
+  d.app.rejectEarned=false;
+  d.run("app.cityStars['busan-haeundae']=1; savePbRecords()");
+  assert.equal(await d.run('CloudSave.flush()'),true);
+  assert.deepEqual(JSON.parse(disk.get('globerun_stars_v1')),
+    {'seoul-gwanghwamun':3,'tokyo-shibuya':2,'busan-haeundae':1});
+});
+
+test('guest earned durability: takeover denies retries by the previous owner',async()=>{
+  const disk=new Map([['globerun_newgame_at','100']]), a=setup(disk);
+  a.run('TabLock.start()');
+  rejectEarnedWrite(a,'globerun_stars_v1','ignore');
+  a.run("app.cityStars['seoul-gwanghwamun']=3; savePbRecords()");
+  const b=setup(disk);b.run('TabLock.start()');
+  b.run("app.cityStars['tokyo-shibuya']=2; savePbRecords()");
+  a.app.rejectEarned=false;
+  assert.equal(await a.run('CloudSave.flush()'),false);
+  assert.deepEqual(JSON.parse(disk.get('globerun_stars_v1')),{'tokyo-shibuya':2});
+  assert.equal(await b.run('CloudSave.flush()'),true);
+});
+
+test('guest earned durability: explicit story reset cancels a failed write',async()=>{
+  const disk=new Map([['globerun_newgame_at','100']]), d=setup(disk);
+  rejectEarnedWrite(d,'globerun_story_v1','ignore');
+  d.run("Story._mark('rings')");
+  d.app.rejectEarned=false;
+  d.run('Story.reset()');
+  assert.equal(await d.run('CloudSave.flush()'),true);
+  assert.equal(setup(disk).run("Story.seen('rings')"),false);
+});
+
+// Storage can reject reads while permitting writes. A read error is not an
+// empty save: never overwrite a sibling which has not yet been read.
+for (const [label,key,earn,sibling,expected] of earnedRetryCases) {
+  test('guest earned durability: '+label+' / unreadable before first write',async()=>{
+    const disk=new Map([['globerun_newgame_at','100']]), d=setup(disk);
+    disk.set(key,JSON.stringify(sibling));
+    d.run(`const oldEarnedGet=localStorage.getItem;app.rejectEarnedRead=true;
+      localStorage.getItem=function(k){
+        if(k===${JSON.stringify(key)}&&app.rejectEarnedRead)throw Error('unreadable storage');
+        return oldEarnedGet.call(this,k);
+      }`);
+    d.run(earn);
+    assert.deepEqual(JSON.parse(disk.get(key)),sibling,'do not clobber the unreadable saved sibling');
+    assert.equal(await d.run('CloudSave.flush()'),false);
+    d.app.rejectEarnedRead=false;
+    assert.equal(await d.run('CloudSave.flush()'),true);
+    const saved=JSON.parse(disk.get(key));
+    if(label==='lifetime trophy') {
+      assert.equal(saved.clutch,d.run('Trophies.got.clutch'));
+      assert.equal(saved.gp,100);
+    } else {
+      const joined=d.run(`SaveStore.join(${JSON.stringify(key)},${JSON.stringify(sibling)},${JSON.stringify(expected)})`);
+      assert.deepEqual(saved,JSON.parse(JSON.stringify(joined)));
+    }
+  });
+}

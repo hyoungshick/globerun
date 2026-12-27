@@ -2242,3 +2242,38 @@ for (const fault of ['throw', 'ignore', 'readback']) {
     });
   }
 }
+
+// Exercise the shared earned retry boundary with actual transaction retries,
+// older/equal/newer cloud tours and a local storage failure. The cloud and
+// local cache must contain lifetime records; only current tour progress joins.
+for (const [name,remoteTour] of [['older',100],['equal',200],['newer',300]]) {
+  test('earned durability: '+name+' cloud tour / offline and local write fault',async()=>{
+    const local=new Map([['globerun_newgame_at','200']]), store={}, d=device(store,local);
+    await d.login();
+    d.run(`const earnedSet=localStorage.setItem; app.diskFault=true;
+      localStorage.setItem=function(k,v){
+        if(app.diskFault&&[ProgressMaps.KEYS.records,ProgressMaps.KEYS.cleared,ProgressMaps.KEYS.stars,SpecialStages.KEY,Story.KEY].includes(k))return;
+        return earnedSet.call(this,k,v);
+      }`);
+    store.offline=true;
+    d.win('seoul',3); d.app.records.seoul=50;
+    d.run("savePbRecords(); SpecialStages.grant('hearts',1); Story._mark('rings')");
+    assert.equal(await d.cloud.flush(),false);
+    store.offline=false;d.app.diskFault=false;
+    store.data={...store.data,newGameAt:remoteTour,revision:store.data.revision+1,
+      records:{tokyo:45},cleared:{tokyo:true},stars:{tokyo:2},special:{perks:{power:0.2}},story:{final:1}};
+    assert.equal(await d.cloud.flush(),true);
+    assert.equal(await d.cloud.flush(),true);
+    const fresh=device({},local);
+    fresh.run('mergeStoredProgress(app.records,app.clearedRegions,app.cityStars)');
+    assert.equal(fresh.app.records.seoul,50);
+    assert.equal(fresh.app.records.tokyo,45);
+    assert.equal(store.data.records.seoul,50);
+    assert.equal(fresh.app.cityStars.seoul,name==='newer'?undefined:3);
+    assert.equal(fresh.app.cityStars.tokyo,name==='older'?undefined:2);
+    assert.equal(fresh.special.state.perks.hearts,name==='newer'?0:1);
+    assert.equal(fresh.special.state.perks.power,name==='older'?0:0.2);
+    assert.equal(fresh.run("Story.seen('rings')"),name!=='newer');
+    assert.equal(fresh.run("Story.seen('final')"),name!=='older');
+  });
+}
