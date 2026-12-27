@@ -258,3 +258,37 @@ test('the jet comes from the city last visited, else from the nearest other one,
   assert.equal(S.comesFrom(cities[0]).id, 'paris'); assert.equal(S.comesFrom(cities[1]).id, 'rome', 'the same city again');
   assert.equal(S.comesFrom({ id: 't', isTutorial: true }), null);
 });
+
+// A lobby action owns the transition until arrival or cancellation, even
+// when the map is loading behind the flight (not app.cityLoading).
+for (const initial of ['START', 'DRIVE']) {
+  for (const next of ['START', 'DRIVE', 'TRAINING']) {
+    test('one lobby city load across flight: '+initial+' then '+next, async () => {
+      const d = flownLobby();
+      const action = {START:'TrainingRun.launchFromLobby()',DRIVE:'startCityDrive()',TRAINING:'TrainingRun.start()'};
+      d.run('app.clearedRegions[app.activeCity.id] = {}; canCityDrive = () => true;');
+      await d.run(action[initial]);
+      const city = d.app.activeCity.id, drive = d.app.cityDriveNext;
+      const first = d.run('StageTransit.buildPromise'), run = d.run('TourScope.run'), resolveFirst = d.app.ready;
+      assert.equal(d.app.mode, 'flightTransit');
+      // A queued second lobby click must not replace the destination, steal
+      // the active flight's scope or start another map build.
+      d.run(action[next]);
+      assert.equal(d.app.builds, 1);
+      assert.equal(d.app.activeCity.id, city);
+      assert.equal(d.app.cityDriveNext, drive);
+      assert.equal(d.run('TourScope.run'), run);
+      assert.equal(d.run('StageTransit.buildPromise'), first);
+      resolveFirst(); await first;
+      assert.equal(d.run('StageTransit.built'), true);
+      d.run("returnToEarthGlobe = () => { app.mode = 'globe'; }");
+      await d.run("StageTransit.requestAbort('globe')");
+      assert.equal(d.app.mode, 'globe');
+      assert.equal(d.run('StageTransit.active'), false);
+      // The guard releases with the flight; a new explicit choice works.
+      await d.run(action[initial]);
+      assert.equal(d.app.builds, 2);
+      d.app.ready(); await d.run('StageTransit.buildPromise');
+    });
+  }
+}

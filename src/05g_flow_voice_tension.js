@@ -1317,7 +1317,7 @@
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
-        if (app.cityLoading || !refreshLocalLobbyProgress()) return;   // no new run from an outdated tour
+        if (!refreshLocalLobbyProgress()) return;   // no new run from an outdated tour
         app.cityDriveNext = null;
         // The Titan escape blocks the tour (and the final) until it is cleared.
         const must = SpecialStages.mandatory();
@@ -1339,7 +1339,7 @@
       },
 
       async start() {
-        if (app.cityLoading) return;
+        if (!lobbyEntryAvailable()) return;
         this.prevCity = app.activeCity.isTutorial ? (this.prevCity || GLOBE_CITIES[0]) : app.activeCity;
         app.activeCity = TUTORIAL_CITY;
         await launchDiveIntoCity();
