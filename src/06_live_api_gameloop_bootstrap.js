@@ -1965,7 +1965,7 @@
     // Match the cloud-merge lobby rules when progress instead arrives through
     // browser storage. Do not redirect a city build or an in-progress race.
     function refreshLocalLobbyProgress() {
-      if (app.mode !== 'globe' || app.cityLoading || !refreshStoredTourProgress() || !Parts.refreshLocal()) return false;
+      if (!lobbyEntryAvailable() || !refreshStoredTourProgress() || !Parts.refreshLocal()) return false;
       const pending = pendingSpecialCity(), selected = app.activeCity;
       const replay = pending === FINAL_CITY && GLOBE_CITIES.includes(selected)
         && app._replayPick === selected.id;
@@ -1981,7 +1981,7 @@
     }
 
     function focusGlobeOnCity(city, playConfirmSfx, allowProgrammatic) {
-      if (app.cityLoading) return;   // the city being loaded stays the one picked
+      if (app.cityLoading || (!allowProgrammatic && !lobbyEntryAvailable())) return;   // the city being loaded stays the one picked
       // Only the Titan escape is forced. With the final waiting, conquered cities can still be
       // replayed first (for stars), and the final has its own chip to come back to.
       const must = SpecialStages.mandatory();
@@ -2175,6 +2175,16 @@
     // One city load at a time: a second START (or a city tap) while a city is loading does nothing,
     // and START is disabled until the load ends, whether it worked or not.
     let cityLoadRun = null;
+    // Lobby START, DRIVE and TRAINING share the same entry slot. A flight
+    // loads behind the animation, so cityLoading alone does not own the slot.
+    function lobbyEntryAvailable() {
+      // The difficulty picker, opening story and freeze cinematic also own
+      // lobby continuation even though their mode remains 'globe'.
+      return app.mode === 'globe' && !app.cityLoading && !cityLoadRun && !StageTransit.active
+        && !(typeof GameMode !== 'undefined' && GameMode._onPick)
+        && !(typeof Story !== 'undefined' && Story.active)
+        && !(typeof FreezeCine !== 'undefined' && FreezeCine.active);
+    }
     // City drive: a freed city can be driven freely, with no monster, from the lobby's DRIVE button.
     function canCityDrive(c) { return !!(c && app.clearedRegions[c.id] && !c.isBonus && !c.isFinal && !c.isTutorial && GLOBE_CITIES.indexOf(c) >= 0); }
     function syncDriveBtn() {
@@ -2182,15 +2192,16 @@
       if (btn) btn.classList.toggle('hidden', !canCityDrive(app.activeCity));
     }
     function startCityDrive() {
-      if (app.cityLoading || !refreshStoredTourProgress() || !canCityDrive(app.activeCity)) return;
+      if (!lobbyEntryAvailable() || !refreshStoredTourProgress() || !canCityDrive(app.activeCity)) return;
       app.cityDriveNext = app.activeCity.id;
       return flyIntoCity();
     }
 
     // START and DRIVE on the globe: the jet flies to the city picked while it loads (StageTransit), as after a win.
     function flyIntoCity() {
+      if (!lobbyEntryAvailable()) return;
       const from = StageTransit.comesFrom(app.activeCity);
-      if (!from || cityLoadRun || StageTransit.active || app.mode !== 'globe') return launchDiveIntoCity();
+      if (!from) return launchDiveIntoCity();
       if (!refreshStoredTourProgress() || !Parts.refreshLocal()) return;
       const drive = app.cityDriveNext;
       prepareCityRun();

@@ -258,3 +258,107 @@ test('the jet comes from the city last visited, else from the nearest other one,
   assert.equal(S.comesFrom(cities[0]).id, 'paris'); assert.equal(S.comesFrom(cities[1]).id, 'rome', 'the same city again');
   assert.equal(S.comesFrom({ id: 't', isTutorial: true }), null);
 });
+
+// A lobby action owns the transition until arrival or cancellation, even
+// when the map is loading behind the flight (not app.cityLoading).
+for (const initial of ['START', 'DRIVE']) {
+  for (const next of ['START', 'DRIVE', 'TRAINING']) {
+    test('one lobby city load across flight: '+initial+' then '+next, async () => {
+      const d = flownLobby();
+      const action = {START:'TrainingRun.launchFromLobby()',DRIVE:'startCityDrive()',TRAINING:'TrainingRun.start()'};
+      d.run('app.clearedRegions[app.activeCity.id] = {}; canCityDrive = () => true;');
+      await d.run(action[initial]);
+      const city = d.app.activeCity.id, drive = d.app.cityDriveNext;
+      const first = d.run('StageTransit.buildPromise'), run = d.run('TourScope.run'), resolveFirst = d.app.ready;
+      assert.equal(d.app.mode, 'flightTransit');
+      // A queued second lobby click must not replace the destination, steal
+      // the active flight's scope or start another map build.
+      d.run(action[next]);
+      assert.equal(d.app.builds, 1);
+      assert.equal(d.app.activeCity.id, city);
+      assert.equal(d.app.cityDriveNext, drive);
+      assert.equal(d.run('TourScope.run'), run);
+      assert.equal(d.run('StageTransit.buildPromise'), first);
+      resolveFirst(); await first;
+      assert.equal(d.run('StageTransit.built'), true);
+      d.run("returnToEarthGlobe = () => { app.mode = 'globe'; }");
+      await d.run("StageTransit.requestAbort('globe')");
+      assert.equal(d.app.mode, 'globe');
+      assert.equal(d.run('StageTransit.active'), false);
+      // The guard releases with the flight; a new explicit choice works.
+      await d.run(action[initial]);
+      assert.equal(d.app.builds, 2);
+      d.app.ready(); await d.run('StageTransit.buildPromise');
+    });
+  }
+}
+
+// User selection is also a lobby input: a late city chip click must not
+// change the city whose flight/build owns the run.
+for (const initial of ['START', 'DRIVE']) {
+  test('one lobby city selection across flight: '+initial, async () => {
+    const d = flownLobby();
+    d.run(`
+      focusGlobeOnCity = (() => {
+        const latLonToSphereVec3 = () => ({angleTo:()=>0, clone:()=>({normalize:()=>0})});
+        return (${section(boot, 'function focusGlobeOnCity(', '// The globe levers show')});
+      })();
+      SoundStudio.setCityBgmProfile = noop;
+      const getCityDisplayName = () => '', getEffectiveBossSpec = () => ({}), getBossDisplayName = () => '',
+        updateBossCardStats = noop, Passport = {lobbyTip:noop},
+        refreshGlobePins = noop, syncLiveCityWeatherAndTime = noop;
+      document.querySelectorAll = () => [];
+      globeGroup.userData = {};
+      isRandomTourLocked = () => false;
+      app.clearedRegions[app.activeCity.id] = {};
+      canCityDrive = () => true;
+    `);
+    await d.run(initial === 'START' ? 'TrainingRun.launchFromLobby()' : 'startCityDrive()');
+    const city = d.app.activeCity.id, drive = d.app.cityDriveNext, first = d.run('StageTransit.buildPromise');
+    d.run('focusGlobeOnCity(GLOBE_CITIES[1], true)');
+    assert.equal(d.app.activeCity.id, city);
+    assert.equal(d.app.cityDriveNext, drive);
+    assert.equal(d.run('StageTransit.to.id'), city);
+    assert.equal(d.run('StageTransit.buildPromise'), first);
+    d.app.ready(); await first;
+    d.run("returnToEarthGlobe = () => { app.mode = 'globe'; }");
+    await d.run("StageTransit.requestAbort('globe')");
+    d.run('focusGlobeOnCity(GLOBE_CITIES[1], true)');
+    assert.equal(d.app.activeCity.id, d.run('GLOBE_CITIES[1].id'));
+  });
+}
+
+// The opening flow still reports mode=globe while its own overlays own
+// continuation, so stale lobby controls must not interrupt that flow.
+for (const owner of ['difficulty', 'story', 'freeze']) {
+  for (const action of ['START', 'DRIVE', 'TRAINING']) {
+    test('one lobby entry while opening owner is active: '+owner+' / '+action, async () => {
+      const d = flownLobby();
+      d.run(`
+        app.clearedRegions[app.activeCity.id] = {}; canCityDrive = () => true;
+        const FreezeCine = {active:false}, STORY_SCENES = {opening:[{}]};
+        const continuation = () => {};
+        app.openingRestarts = 0;
+        GameMode.ask = () => { app.openingRestarts++; };
+        Story.play = () => { app.openingRestarts++; };
+      `);
+      d.run({
+        difficulty: 'GameMode.state.picked=false; GameMode._onPick=continuation;',
+        story: 'delete Story.seenMap.opening; Story.active=true; Story.done=continuation;',
+        freeze: 'FreezeCine.active=true; FreezeCine.done=continuation;'
+      }[owner]);
+      const city = d.app.activeCity.id, run = d.run('TourScope.run');
+      d.run({START:'TrainingRun.launchFromLobby()',DRIVE:'startCityDrive()',TRAINING:'TrainingRun.start()'}[action]);
+      assert.equal(d.app.builds, 0);
+      assert.equal(d.app.openingRestarts, 0);
+      assert.equal(d.app.activeCity.id, city);
+      assert.equal(d.run('TourScope.run'), run);
+      assert.equal(d.app.mode, 'globe');
+      // As soon as the owning overlay ends, an explicit lobby input works.
+      d.run('GameMode.state.picked=true; GameMode._onPick=null; Story.active=false; Story.merge({opening:1}); FreezeCine.active=false;');
+      d.run('TrainingRun.launchFromLobby()');
+      assert.equal(d.app.builds, 1);
+      d.app.ready(); await d.run('StageTransit.buildPromise');
+    });
+  }
+}
