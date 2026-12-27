@@ -1265,8 +1265,9 @@
         // additionally check quiet changes throughout the bounded save loop.
         const retrySaved = SaveStore.flushPending();
         const localSaved = typeof Journey === 'undefined' || Journey.flushPending();
+        const radioSaved = typeof TourStory === 'undefined' || !TourStory.flushPending || TourStory.flushPending();
         if (!TabLock.canWrite()) return false;
-        if (!this.user) return retrySaved && localSaved;
+        if (!this.user) return retrySaved && localSaved && radioSaved;
         return this._saveLatest(ms || 4000, true);
       },
 
