@@ -2277,3 +2277,94 @@ for (const [name,remoteTour] of [['older',100],['equal',200],['newer',300]]) {
     assert.equal(fresh.run("Story.seen('final')"),name!=='older');
   });
 }
+
+// Rule 12 (SaveStore): a difficulty change/clear is a saved record too.
+// A transient cache failure must not turn a confirmed ending into a
+// different difficulty or forget the choice on a guest reload. Unlike a
+// union, the latest deliberate choice must precede the older retry value.
+for (const fault of ['throw', 'ignore', 'unreadable']) {
+  for (const action of ['choice', 'win', 'clear', 'merge']) {
+    test('difficulty durability: '+fault+'/'+action, async()=>{
+      const key='globerun_mode_v1', local=new Map([['globerun_newgame_at','100'],
+        [key,JSON.stringify({id:'hard',picked:true,cleared:{normal:2,hard:1}})]]);
+      const d=device({},local);
+      d.run(`const modeKey='globerun_mode_v1', oldSet=localStorage.setItem, oldGet=localStorage.getItem; let modeFault=true;
+        localStorage.setItem=function(k,v){if(modeFault&&k===modeKey){if('${fault}'==='throw')throw Error('quota');if('${fault}'==='ignore')return}return oldSet.call(this,k,v)};
+        localStorage.getItem=function(k){if(modeFault&&k===modeKey&&'${fault}'==='unreadable')throw Error('read');return oldGet.call(this,k)};`);
+      if(action==='choice'){d.mode.set('normal');d.mode.set('easy');}
+      if(action==='win')d.mode.noteWin();
+      if(action==='clear'){d.mode.onTourCleared();d.mode.onTourCleared();}
+      if(action==='merge')d.mode.merge({cleared:{easy:3},tourMin:'easy'});
+      const expected=JSON.stringify(d.mode.state);
+      assert.equal(await d.cloud.flush(),false,'a guest must not certify an unverified difficulty save');
+      assert.equal(JSON.parse(local.get(key)).cleared.hard,1,'failed write must not clobber saved sibling');
+      d.run('modeFault=false');
+      assert.equal(await d.cloud.flush(),true);
+      assert.equal(await d.cloud.flush(),true,'retry is idempotent');
+      const fresh=device({},local);
+      assert.equal(JSON.stringify(fresh.mode.state),expected);
+      if(action==='clear')assert.equal(fresh.mode.onTourCleared(),'hard');
+      if(action==='clear')assert.equal(fresh.mode.state.cleared.hard,2,'ending cannot count twice');
+    });
+  }
+}
+
+for(const relation of ['older','equal','newer']) {
+  test('difficulty durability: offline/reconnect '+relation,async()=>{
+    const key='globerun_mode_v1', local=new Map([['globerun_newgame_at','100']]),store={},d=device(store,local);
+    await d.login(); store.offline=true;
+    d.run(`const set=localStorage.setItem; let fault=true;
+      localStorage.setItem=function(k,v){if(fault&&k==='globerun_mode_v1')return;return set.call(this,k,v)};`);
+    d.mode.set('hard');d.mode.onTourCleared();
+    assert.equal(await d.cloud.flush(),false);
+    d.run('fault=false');store.offline=false;
+    store.data={...store.data,revision:store.data.revision+1,newGameAt:relation==='older'?99:relation==='equal'?100:101,
+      mode:{id:'easy',picked:true,tourMin:'easy',cleared:{easy:2}}};
+    assert.equal(await d.cloud.flush(),true);
+    const fresh=device({},local);
+    assert.equal(fresh.mode.state.cleared.hard,1);
+    assert.equal(fresh.mode.state.cleared.easy,2);
+    assert.equal(fresh.mode.state.id,relation==='newer'?'easy':'hard');
+    assert.equal(fresh.mode.state.lastClear,relation==='newer'?null:'hard');
+    assert.equal(store.data.mode.cleared.hard,1);
+  });
+}
+
+test('difficulty durability: new tour discards stale pending choice but keeps lifetime clear',async()=>{
+  const key='globerun_mode_v1',local=new Map([['globerun_newgame_at','100']]),d=device({},local);
+  d.run(`const set=localStorage.setItem;let fault=true;
+    localStorage.setItem=function(k,v){if(fault&&k==='globerun_mode_v1')return;return set.call(this,k,v)};`);
+  d.mode.set('hard'); d.mode.onTourCleared();
+  assert.equal(await d.cloud.flush(),false);
+  d.run('fault=false;resetProgressForNewGame(200)');
+  assert.equal(await d.cloud.flush(),true);
+  const fresh=device({},local);
+  assert.equal(fresh.mode.state.picked,false);
+  assert.equal(fresh.mode.state.lastClear,null);
+  assert.equal(fresh.mode.state.tourMin,null);
+  assert.equal(fresh.mode.state.cleared.hard,1);
+});
+
+test('difficulty retry schema guard: only the tested mixed-scope snapshot opts in',()=>{
+  const d=device({});
+  const keys=d.run('Object.keys(SaveStore.SCHEMA).filter(k=>SaveStore.SCHEMA[k].retryLatest)');
+  assert.deepEqual([...keys],['globerun_mode_v1']);
+  assert.equal(d.run('SaveStore.SCHEMA.globerun_mode_v1.scope'), 'tour');
+  assert.deepEqual([...d.run('SaveStore.SCHEMA.globerun_mode_v1.carry')],['cleared']);
+  assert.equal(d.run('SaveStore.SCHEMA.globerun_mode_v1.retryEarned'),undefined);
+});
+
+test('difficulty durability: retry joins a new lifetime sibling but preserves latest choice',async()=>{
+  const key='globerun_mode_v1',local=new Map([['globerun_newgame_at','100']]),d=device({},local);
+  d.run(`const set=localStorage.setItem;let fault=true;
+    localStorage.setItem=function(k,v){if(fault&&k==='globerun_mode_v1')return;return set.call(this,k,v)};`);
+  d.mode.set('hard'); d.mode.set('easy'); d.mode.noteWin();
+  local.set(key,JSON.stringify({id:'normal',picked:true,cleared:{normal:2,hard:3}}));
+  d.run('fault=false');
+  assert.equal(await d.cloud.flush(),true);
+  const fresh=device({},local);
+  assert.equal(fresh.mode.state.id,'easy');
+  assert.equal(fresh.mode.state.tourMin,'easy');
+  assert.equal(fresh.mode.state.cleared.normal,2);
+  assert.equal(fresh.mode.state.cleared.hard,3);
+});
