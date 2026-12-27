@@ -22,14 +22,25 @@
     // -------------------------------------------------------------------------
     const TabLock = {
       KEY: 'globerun_tab_owner', STANDBY_FLAG: 'globerun_tab_standby',
-      id: null, inactive: false, _claimFailed: false, _raw: null, _claim: null, _bootSnapshot: null, _awaitActivation: false,
+      id: null, inactive: false, _claimFailed: false, _raw: null, _claim: null, _bootSnapshot: null, _awaitActivation: false, _standbyPending: false,
 
       // Read and consume the one-shot standby request left by deactivate().
+      // A known standby request remains authoritative even if its removal fails:
+      // booting normally here would take the save straight back from the owner.
       standby() {
         try {
           if (typeof sessionStorage === 'undefined' || sessionStorage.getItem(this.STANDBY_FLAG) !== '1') return false;
+        } catch (e) { return false; }
+        this._standbyPending = true;
+        this._clearStandbyRequest();
+        return true;
+      },
+      _clearStandbyRequest() {
+        if (!this._standbyPending) return true;
+        try {
           sessionStorage.removeItem(this.STANDBY_FLAG);
-          return true;
+          this._standbyPending = sessionStorage.getItem(this.STANDBY_FLAG) === '1';
+          return !this._standbyPending;
         } catch (e) { return false; }
       },
       // The standby page: every game-data write is refused, nothing else starts.
@@ -178,10 +189,21 @@
         quiet(() => WinClips.stop());
         quiet(() => this._notice());
         // Leave the game entirely: whatever the old page still had scheduled dies with it.
-        // Without sessionStorage the reload would boot and take the save back, so stay put then.
-        quiet(() => { sessionStorage.setItem(this.STANDBY_FLAG, '1'); location.reload(); });
+        // Without a verified standby marker the reload could boot and take the
+        // save back. Keep this inactive page if a write throws or is ignored.
+        quiet(() => {
+          sessionStorage.setItem(this.STANDBY_FLAG, '1');
+          this._standbyPending = true;
+          if (sessionStorage.getItem(this.STANDBY_FLAG) !== '1') { this._standbyPending = false; return; }
+          location.reload();
+        });
       },
-      takeOver() { try { location.reload(); } catch (e) {} },
+      // An explicit takeover must also finish consuming any outstanding
+      // marker, or the reload would only open another standby page.
+      takeOver() {
+        if (!this._clearStandbyRequest()) return;
+        try { location.reload(); } catch (e) {}
+      },
 
       _notice() {
         if (typeof document === 'undefined' || !document.createElement || !document.body) return;
