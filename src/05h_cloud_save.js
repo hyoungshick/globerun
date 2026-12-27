@@ -488,7 +488,10 @@
       //          purchase, a trophy is never lost to another tab or device). Other json keys keep
       //          an order or a first choice (the tour log's city order, the difficulty picked first).
       //   retryEarned: a monotone, cloud-backed earned value may be buffered in memory on a
-      //                failed checked write. Never queue a purchase or ordered/prunable state.
+      //                failed checked write. Never queue a purchase or an ordered/prunable log.
+      //   retryLatest: the current mixed-scope mode snapshot has a first-choice join.
+      //                Prefer the latest snapshot, retaining monotone marks from earlier
+      //                attempts and the cache. Never replay an old choice across tours.
       SCHEMA: {
         globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
@@ -498,7 +501,7 @@
         globerun_journey_v1:       { scope: 'tour', kind: 'json', owner: 'Journey' },
         globerun_tourstory_v1:     { scope: 'tour', kind: 'json', shape: 'array', owner: 'TourStory' },
         // The difficulty of the tour; its lifetime clear counts are carried across tours by GameMode.
-        globerun_mode_v1:          { scope: 'tour', kind: 'json', carry: ['cleared'], owner: 'GameMode' },
+        globerun_mode_v1:          { scope: 'tour', kind: 'json', carry: ['cleared'], owner: 'GameMode', retryLatest: true },
         globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union', retryEarned: true },
@@ -523,7 +526,7 @@
         globerun_tour_reset_v1:    { scope: 'device', kind: 'text' },
         globerun_tab_owner:        { scope: 'device', kind: 'text' }
       },
-      _joins: {}, _pendingEarned: new Map(),
+      _joins: {}, _pendingWrites: new Map(),
       // The owner of a json key gives its join: it takes any number of sources (its live state, the
       // stored copy, a cloud copy), any of which may be missing or malformed, and returns one valid
       // value. It never throws, drops what it cannot use without losing valid siblings, and joining
@@ -600,44 +603,46 @@
         // A gated or unavailable storage adapter may ignore a write without
         // throwing. Use the same checked mutation as reset/boot recovery;
         // owners (notably Journey) may discard retry state on true.
-        const retry = d.retryEarned && this._joins[key];
+        const retry = (d.retryEarned || d.retryLatest) && this._joins[key];
         let tour = null, pending;
         if (retry) {
           try { if (d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
-          pending = this._pendingEarned.get(key);
+          pending = this._pendingWrites.get(key);
           if (pending && pending.tour !== tour) {
-            this._pendingEarned.delete(key);
+            this._pendingWrites.delete(key);
             pending = null;
           }
-          value = this.join(key, pending?.value, value);
+          // A mode snapshot includes an explicit, replaceable choice. The
+          // latest choice takes precedence; union keys are order independent.
+          value = d.retryLatest ? this.join(key, value, pending?.value) : this.join(key, pending?.value, value);
           // Re-read at the actual write boundary, not only on retry. A
           // failed earlier read in an owner may have omitted a valid sibling.
           // Never overwrite a value until it can be read and joined.
           const stored = this.peek(key);
           if (stored === undefined) {
-            this._pendingEarned.set(key, { tour, value });
+            this._pendingWrites.set(key, { tour, value });
             return false;
           }
           value = this.join(key, value, stored);
         }
         try {
           this._replace(this._io(), key, d.kind === 'json' ? JSON.stringify(value) : String(value), false);
-          if (retry) this._pendingEarned.delete(key);
+          if (retry) this._pendingWrites.delete(key);
           return true;
         } catch (e) {
-          if (retry) this._pendingEarned.set(key, { tour, value: this.join(key, value) });
+          if (retry) this._pendingWrites.set(key, { tour, value: this.join(key, value) });
           return false;
         }
       },
       // Flush at an explicit save boundary, including guest/pagehide. A
       // late retry must not replace a record from another tab or tour.
-      flushEarned() {
+      flushPending() {
         let saved = true;
-        for (const [key, pending] of this._pendingEarned) {
+        for (const [key, pending] of this._pendingWrites) {
           if (pending.tour !== null) {
             let tour;
             try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
-            if (pending.tour !== tour) { this._pendingEarned.delete(key); continue; }
+            if (pending.tour !== tour) { this._pendingWrites.delete(key); continue; }
           }
           if (!this.write(key, pending.value)) saved = false;
         }
@@ -646,7 +651,7 @@
       drop(key) {
         if (!this._canMutate(this.SCHEMA[key])) return false;
         // An explicit forget/reset must not revive an old buffered value.
-        this._pendingEarned.delete(key);
+        this._pendingWrites.delete(key);
         try { this._replace(this._io(), key, null, false); return true; } catch (e) { return false; }
       },
       // The keys New Game removes.
@@ -1258,10 +1263,10 @@
         if (!TabLock.canWrite()) return false;
         // Guests must persist buffered activity too. Signed-in callers
         // additionally check quiet changes throughout the bounded save loop.
-        const earnedSaved = SaveStore.flushEarned();
+        const retrySaved = SaveStore.flushPending();
         const localSaved = typeof Journey === 'undefined' || Journey.flushPending();
         if (!TabLock.canWrite()) return false;
-        if (!this.user) return earnedSaved && localSaved;
+        if (!this.user) return retrySaved && localSaved;
         return this._saveLatest(ms || 4000, true);
       },
 
