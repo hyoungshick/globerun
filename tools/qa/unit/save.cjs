@@ -1456,3 +1456,81 @@ test('unavailable storage allows unsaved play with a warning, then checks a reco
   assert.equal(a.run('Gate.callback()'), false, 'a recovered competing claim is checked even without a storage event');
   assert.equal(b.run('Gate.write()'), true);
 });
+
+// Rules 3/10: the old page may reload automatically only if the one-shot
+// standby request is durable. Reading/consuming that request at boot must
+// not turn an old page back into an owner when sessionStorage malfunctions.
+const STANDBY = 'globerun_tab_standby';
+class StandbyStorage extends Map {
+  set(k, v) {
+    if (k === STANDBY && this.setFault === 'throw') throw Error('session quota');
+    if (k === STANDBY && this.setFault === 'ignore') return this;
+    return super.set(k, v);
+  }
+  get(k) {
+    if (k === STANDBY && this.readFault) throw Error('session read failed');
+    return super.get(k);
+  }
+  delete(k) {
+    if (k === STANDBY && this.deleteFault === 'throw') throw Error('session removal blocked');
+    if (k === STANDBY && this.deleteFault === 'ignore') return false;
+    return super.delete(k);
+  }
+}
+for (const fault of ['throw', 'ignore', 'readback']) {
+  for (const trigger of ['storage', 'focus', 'write']) {
+    test('standby handover refuses an unverified automatic reload: '+fault+' / '+trigger, () => {
+      const local = new Map(), session = new StandbyStorage();
+      const a = setup(local, session); a.run('TabLock.start()');
+      const b = setup(local); b.run("TabLock.start(); localStorage.setItem('globerun_stars_v1','{\"seoul\":3}')");
+      const owner = local.get('globerun_tab_owner');
+      if (fault === 'readback') session.readFault = true;
+      else session.setFault = fault;
+      if (trigger === 'write') a.run("localStorage.setItem('globerun_stars_v1','{}')");
+      else a.window.fire(trigger, {key:'globerun_tab_owner'});
+      assert.equal(a.run('TabLock.inactive'), true);
+      assert.ok(a.get('tabLockNotice'));
+      assert.equal(a.window.reloaded, undefined, 'no automatic reload without a confirmed standby marker');
+      assert.equal(a.run('Gate.frame()'), false);
+      assert.equal(a.run('Gate.write()'), false);
+      assert.equal(local.get('globerun_stars_v1'), '{"seoul":3}');
+      assert.equal(local.get('globerun_tab_owner'), owner);
+      assert.equal(b.run('TabLock.owns()'), true);
+      // Once the adapter works, an intentional takeover is still possible.
+      session.setFault = null; session.readFault = false;
+      a.get('tabLockNotice').querySelector('#tabLockTakeOver').fire('click');
+      assert.equal(a.window.reloaded, true);
+      const fresh=setup(local,session); fresh.run('TabLock.start()');
+      assert.equal(fresh.run('TabLock.inactive'),false);
+      assert.equal(fresh.run('TabLock.owns()'),true);
+      assert.equal(local.get('globerun_stars_v1'), '{"seoul":3}');
+    });
+  }
+}
+for (const fault of ['throw','ignore']) {
+  test('standby boot keeps the other owner even when marker consumption '+fault+'s', async () => {
+    const local=new Map(), session=new StandbyStorage([[STANDBY,'1']]);
+    const b=setup(local); b.run("TabLock.start(); localStorage.setItem('globerun_stars_v1','{\"seoul\":3}')");
+    const owner=local.get('globerun_tab_owner');
+    session.deleteFault=fault;
+    const s=setup(local,session);
+    s.run("initWasmKernel=async()=>{app.booted=true; throw Error('unexpected boot')}");
+    await s.run('bootstrap().catch(()=>{})');
+    assert.equal(s.run('TabLock.inactive'),true,'a read standby request wins even when its removal fails');
+    assert.equal(s.app.booted,undefined);
+    assert.equal(local.get('globerun_tab_owner'),owner);
+    assert.equal(b.run('TabLock.owns()'),true);
+    s.run("localStorage.setItem('globerun_stars_v1','{}')");
+    assert.equal(local.get('globerun_stars_v1'),'{"seoul":3}');
+    assert.equal(session.get(STANDBY),'1');
+    s.get('tabLockNotice').querySelector('#tabLockTakeOver').fire('click');
+    assert.equal(s.window.reloaded,undefined,'do not reload into another standby page with a stuck flag');
+    session.deleteFault=null;
+    s.get('tabLockNotice').querySelector('#tabLockTakeOver').fire('click');
+    assert.equal(s.window.reloaded,true);
+    assert.equal(session.has(STANDBY),false);
+    const fresh=setup(local,session); fresh.run('TabLock.start()');
+    assert.equal(fresh.run('TabLock.owns()'),true);
+    assert.equal(fresh.run('TabLock.inactive'),false);
+  });
+}
