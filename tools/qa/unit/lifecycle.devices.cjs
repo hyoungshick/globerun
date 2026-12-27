@@ -327,3 +327,38 @@ for (const initial of ['START', 'DRIVE']) {
     assert.equal(d.app.activeCity.id, d.run('GLOBE_CITIES[1].id'));
   });
 }
+
+// The opening flow still reports mode=globe while its own overlays own
+// continuation, so stale lobby controls must not interrupt that flow.
+for (const owner of ['difficulty', 'story', 'freeze']) {
+  for (const action of ['START', 'DRIVE', 'TRAINING']) {
+    test('one lobby entry while opening owner is active: '+owner+' / '+action, async () => {
+      const d = flownLobby();
+      d.run(`
+        app.clearedRegions[app.activeCity.id] = {}; canCityDrive = () => true;
+        const FreezeCine = {active:false}, STORY_SCENES = {opening:[{}]};
+        const continuation = () => {};
+        app.openingRestarts = 0;
+        GameMode.ask = () => { app.openingRestarts++; };
+        Story.play = () => { app.openingRestarts++; };
+      `);
+      d.run({
+        difficulty: 'GameMode.state.picked=false; GameMode._onPick=continuation;',
+        story: 'delete Story.seenMap.opening; Story.active=true; Story.done=continuation;',
+        freeze: 'FreezeCine.active=true; FreezeCine.done=continuation;'
+      }[owner]);
+      const city = d.app.activeCity.id, run = d.run('TourScope.run');
+      d.run({START:'TrainingRun.launchFromLobby()',DRIVE:'startCityDrive()',TRAINING:'TrainingRun.start()'}[action]);
+      assert.equal(d.app.builds, 0);
+      assert.equal(d.app.openingRestarts, 0);
+      assert.equal(d.app.activeCity.id, city);
+      assert.equal(d.run('TourScope.run'), run);
+      assert.equal(d.app.mode, 'globe');
+      // As soon as the owning overlay ends, an explicit lobby input works.
+      d.run('GameMode.state.picked=true; GameMode._onPick=null; Story.active=false; Story.merge({opening:1}); FreezeCine.active=false;');
+      d.run('TrainingRun.launchFromLobby()');
+      assert.equal(d.app.builds, 1);
+      d.app.ready(); await d.run('StageTransit.buildPromise');
+    });
+  }
+}

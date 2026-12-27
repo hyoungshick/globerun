@@ -2178,7 +2178,12 @@
     // Lobby START, DRIVE and TRAINING share the same entry slot. A flight
     // loads behind the animation, so cityLoading alone does not own the slot.
     function lobbyEntryAvailable() {
-      return app.mode === 'globe' && !app.cityLoading && !cityLoadRun && !StageTransit.active;
+      // The difficulty picker, opening story and freeze cinematic also own
+      // lobby continuation even though their mode remains 'globe'.
+      return app.mode === 'globe' && !app.cityLoading && !cityLoadRun && !StageTransit.active
+        && !(typeof GameMode !== 'undefined' && GameMode._onPick)
+        && !(typeof Story !== 'undefined' && Story.active)
+        && !(typeof FreezeCine !== 'undefined' && FreezeCine.active);
     }
     // City drive: a freed city can be driven freely, with no monster, from the lobby's DRIVE button.
     function canCityDrive(c) { return !!(c && app.clearedRegions[c.id] && !c.isBonus && !c.isFinal && !c.isTutorial && GLOBE_CITIES.indexOf(c) >= 0); }
