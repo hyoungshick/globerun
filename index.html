@@ -22398,14 +22398,25 @@
     // -------------------------------------------------------------------------
     const TabLock = {
       KEY: 'globerun_tab_owner', STANDBY_FLAG: 'globerun_tab_standby',
-      id: null, inactive: false, _claimFailed: false, _raw: null, _claim: null, _bootSnapshot: null, _awaitActivation: false,
+      id: null, inactive: false, _claimFailed: false, _raw: null, _claim: null, _bootSnapshot: null, _awaitActivation: false, _standbyPending: false,
 
       // Read and consume the one-shot standby request left by deactivate().
+      // A known standby request remains authoritative even if its removal fails:
+      // booting normally here would take the save straight back from the owner.
       standby() {
         try {
           if (typeof sessionStorage === 'undefined' || sessionStorage.getItem(this.STANDBY_FLAG) !== '1') return false;
+        } catch (e) { return false; }
+        this._standbyPending = true;
+        this._clearStandbyRequest();
+        return true;
+      },
+      _clearStandbyRequest() {
+        if (!this._standbyPending) return true;
+        try {
           sessionStorage.removeItem(this.STANDBY_FLAG);
-          return true;
+          this._standbyPending = sessionStorage.getItem(this.STANDBY_FLAG) === '1';
+          return !this._standbyPending;
         } catch (e) { return false; }
       },
       // The standby page: every game-data write is refused, nothing else starts.
@@ -22554,10 +22565,21 @@
         quiet(() => WinClips.stop());
         quiet(() => this._notice());
         // Leave the game entirely: whatever the old page still had scheduled dies with it.
-        // Without sessionStorage the reload would boot and take the save back, so stay put then.
-        quiet(() => { sessionStorage.setItem(this.STANDBY_FLAG, '1'); location.reload(); });
+        // Without a verified standby marker the reload could boot and take the
+        // save back. Keep this inactive page if a write throws or is ignored.
+        quiet(() => {
+          sessionStorage.setItem(this.STANDBY_FLAG, '1');
+          this._standbyPending = true;
+          if (sessionStorage.getItem(this.STANDBY_FLAG) !== '1') { this._standbyPending = false; return; }
+          location.reload();
+        });
       },
-      takeOver() { try { location.reload(); } catch (e) {} },
+      // An explicit takeover must also finish consuming any outstanding
+      // marker, or the reload would only open another standby page.
+      takeOver() {
+        if (!this._clearStandbyRequest()) return;
+        try { location.reload(); } catch (e) {}
+      },
 
       _notice() {
         if (typeof document === 'undefined' || !document.createElement || !document.body) return;
@@ -22841,20 +22863,22 @@
       //   merge  union: its join keeps everything valid from every source, in any order (a win, a
       //          purchase, a trophy is never lost to another tab or device). Other json keys keep
       //          an order or a first choice (the tour log's city order, the difficulty picked first).
+      //   retryEarned: a monotone, cloud-backed earned value may be buffered in memory on a
+      //                failed checked write. Never queue a purchase or ordered/prunable state.
       SCHEMA: {
-        globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union' },
-        globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union' },
-        globerun_special_v1:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'SpecialStages', merge: 'union' },
+        globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
+        globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
+        globerun_special_v1:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'SpecialStages', merge: 'union', retryEarned: true },
         globerun_parts_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Parts', merge: 'union' },
-        globerun_story_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Story', merge: 'union' },
+        globerun_story_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Story', merge: 'union', retryEarned: true },
         globerun_journey_v1:       { scope: 'tour', kind: 'json', owner: 'Journey' },
         globerun_tourstory_v1:     { scope: 'tour', kind: 'json', shape: 'array', owner: 'TourStory' },
         // The difficulty of the tour; its lifetime clear counts are carried across tours by GameMode.
         globerun_mode_v1:          { scope: 'tour', kind: 'json', carry: ['cleared'], owner: 'GameMode' },
         globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
-        globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union' },
-        globerun_trophies_v1:      { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union' },
+        globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union', retryEarned: true },
+        globerun_trophies_v1:      { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union', retryEarned: true },
         globerun_pace_v1:          { scope: 'life', kind: 'json', owner: 'PaceBook', merge: 'union' },
         globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union' },
         globerun_newgame_at:       { scope: 'life', kind: 'text' },
@@ -22875,7 +22899,7 @@
         globerun_tour_reset_v1:    { scope: 'device', kind: 'text' },
         globerun_tab_owner:        { scope: 'device', kind: 'text' }
       },
-      _joins: {},
+      _joins: {}, _pendingEarned: new Map(),
       // The owner of a json key gives its join: it takes any number of sources (its live state, the
       // stored copy, a cloud copy), any of which may be missing or malformed, and returns one valid
       // value. It never throws, drops what it cannot use without losing valid siblings, and joining
@@ -22952,10 +22976,53 @@
         // A gated or unavailable storage adapter may ignore a write without
         // throwing. Use the same checked mutation as reset/boot recovery;
         // owners (notably Journey) may discard retry state on true.
-        try { this._replace(this._io(), key, d.kind === 'json' ? JSON.stringify(value) : String(value), false); return true; } catch (e) { return false; }
+        const retry = d.retryEarned && this._joins[key];
+        let tour = null, pending;
+        if (retry) {
+          try { if (d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
+          pending = this._pendingEarned.get(key);
+          if (pending && pending.tour !== tour) {
+            this._pendingEarned.delete(key);
+            pending = null;
+          }
+          value = this.join(key, pending?.value, value);
+          // Re-read at the actual write boundary, not only on retry. A
+          // failed earlier read in an owner may have omitted a valid sibling.
+          // Never overwrite a value until it can be read and joined.
+          const stored = this.peek(key);
+          if (stored === undefined) {
+            this._pendingEarned.set(key, { tour, value });
+            return false;
+          }
+          value = this.join(key, value, stored);
+        }
+        try {
+          this._replace(this._io(), key, d.kind === 'json' ? JSON.stringify(value) : String(value), false);
+          if (retry) this._pendingEarned.delete(key);
+          return true;
+        } catch (e) {
+          if (retry) this._pendingEarned.set(key, { tour, value: this.join(key, value) });
+          return false;
+        }
+      },
+      // Flush at an explicit save boundary, including guest/pagehide. A
+      // late retry must not replace a record from another tab or tour.
+      flushEarned() {
+        let saved = true;
+        for (const [key, pending] of this._pendingEarned) {
+          if (pending.tour !== null) {
+            let tour;
+            try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
+            if (pending.tour !== tour) { this._pendingEarned.delete(key); continue; }
+          }
+          if (!this.write(key, pending.value)) saved = false;
+        }
+        return saved;
       },
       drop(key) {
         if (!this._canMutate(this.SCHEMA[key])) return false;
+        // An explicit forget/reset must not revive an old buffered value.
+        this._pendingEarned.delete(key);
         try { this._replace(this._io(), key, null, false); return true; } catch (e) { return false; }
       },
       // The keys New Game removes.
@@ -23567,9 +23634,10 @@
         if (!TabLock.canWrite()) return false;
         // Guests must persist buffered activity too. Signed-in callers
         // additionally check quiet changes throughout the bounded save loop.
+        const earnedSaved = SaveStore.flushEarned();
         const localSaved = typeof Journey === 'undefined' || Journey.flushPending();
         if (!TabLock.canWrite()) return false;
-        if (!this.user) return localSaved;
+        if (!this.user) return earnedSaved && localSaved;
         return this._saveLatest(ms || 4000, true);
       },
 
@@ -26305,10 +26373,14 @@
       // Purchases are permanent within one tour. Read other tabs' upgrades into
       // a copy so a retried cloud transaction cannot change the active mount.
       snapshot(remote) { return SaveStore.read(this.KEY, this.state, remote); },
-      save() {
-        this.state = this.snapshot();
-        SaveStore.write(this.KEY, this.state);
+      save(proposed = this.state) {
+        const next = this.snapshot(proposed);
+        // A purchase is confirmed only after SaveStore verifies the write.
+        // Keep the last known state and do not queue a speculative upgrade.
+        if (!SaveStore.write(this.KEY, next)) return false;
+        this.state = next;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
+        return true;
       },
       merge(o) {
         this.state = this.snapshot(o);
@@ -26357,8 +26429,9 @@
         if (expectedLevel != null && cur !== expectedLevel) return false;
         if (cur >= prices.length) return false;
         if (this.balance() < prices[cur]) return false;
-        if (isCore) this.state.core[id] = cur + 1; else this.state[id][mountId] = cur + 1;
-        this.save();
+        const next = this.snapshot();
+        if (isCore) next.core[id] = cur + 1; else next[id][mountId] = cur + 1;
+        if (!this.save(next)) return false;
         this.applyMount();
         if (typeof Trophies !== 'undefined') Trophies.checkState();
         return true;
