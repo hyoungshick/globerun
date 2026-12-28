@@ -1077,3 +1077,106 @@ test('radio mutation replay after read failure preserves unobserved siblings and
   assert.equal(await d.run('CloudSave.flush()'),true);
   assert.equal(store.get('globerun_tourstory_v1'),'[2,4]');
 });
+
+// Rules 10/12: local lifetime metadata is still a checked, joined save.
+// A transient read/write fault cannot discard a valid sibling or silently
+// claim a guest save succeeded; retry respects the same owner and lifetime.
+const localMetadataCases = [
+  {label:'pace', key:'globerun_pace_v1', earn:d=>{const k=paceRun(d,0,'car','normal');d.run('PaceBook.onWin(true)');return k;},
+    sibling:{other:{hp:[1000,500,0],at:1}}, check:(saved,k)=>assert.deepEqual(saved[k].hp,[1000,800,600,0])},
+  {label:'hints', key:'globerun_hints', earn:d=>{d.run("FirstRun._mark('ram')");return 'ram';},
+    sibling:{dash:1}, check:(saved,k)=>assert.equal(saved[k],1)}
+];
+for(const {label,key,earn,sibling,check} of localMetadataCases) {
+  for(const fault of ['throw','ignore','read']) {
+    test('local lifetime durability: '+label+' / '+fault+' then retry + reload',async()=>{
+      const disk=new Map([['globerun_newgame_at','100']]), d=setup(disk);
+      // Cache an earlier empty snapshot, then another session adds a sibling.
+      d.run(label==='pace'?'PaceBook._load()':"FirstRun._seen('ram')");
+      disk.set(key,JSON.stringify(sibling));
+      d.run(`const metaGet=localStorage.getItem, metaSet=localStorage.setItem;
+        app.metaFault=true;
+        localStorage.getItem=function(k){if(app.metaFault&&k===${JSON.stringify(key)}&&'${fault}'==='read')throw Error('read fault');return metaGet.call(this,k)};
+        localStorage.setItem=function(k,v){if(app.metaFault&&k===${JSON.stringify(key)}) {
+          if('${fault}'==='throw')throw Error('write fault');if('${fault}'==='ignore')return;
+        }return metaSet.call(this,k,v)}`);
+      const k=earn(d);
+      assert.deepEqual(JSON.parse(disk.get(key)),sibling,'do not overwrite a sibling on fault');
+      assert.equal(await d.run('CloudSave.flush()'),false,'failed local save is not success');
+      d.app.metaFault=false;
+      assert.equal(await d.run('CloudSave.flush()'),true);
+      const saved=JSON.parse(disk.get(key));check(saved,k);
+      for(const [s,v] of Object.entries(sibling))assert.deepEqual(saved[s],v);
+      assert.equal(JSON.stringify(setup(disk).run(`SaveStore.peek(${JSON.stringify(key)})`)),JSON.stringify(saved));
+      const durable=disk.get(key);
+      assert.equal(await d.run('CloudSave.flush()'),true);
+      assert.equal(disk.get(key),durable,'second flush is idempotent');
+    });
+  }
+  test('local lifetime durability: '+label+' / new tour survives retry',async()=>{
+    const disk=new Map([['globerun_newgame_at','100']]), d=setup(disk);
+    d.run(`const metaSet=localStorage.setItem;app.metaFault=true;
+      localStorage.setItem=function(k,v){if(app.metaFault&&k===${JSON.stringify(key)})return;return metaSet.call(this,k,v)}`);
+    const k=earn(d);
+    d.run('resetProgressForNewGame(200)');
+    assert.equal(disk.get('globerun_newgame_at'),'200');
+    d.app.metaFault=false;
+    assert.equal(await d.run('CloudSave.flush()'),true);
+    check(JSON.parse(disk.get(key)||'{}'),k);
+  });
+  test('local lifetime durability: '+label+' / takeover forbids previous owner replay',async()=>{
+    const disk=new Map([['globerun_newgame_at','100']]), a=setup(disk);
+    a.run('TabLock.start()');
+    a.run(`const metaSet=localStorage.setItem;app.metaFault=true;
+      localStorage.setItem=function(k,v){if(app.metaFault&&k===${JSON.stringify(key)})return;return metaSet.call(this,k,v)}`);
+    earn(a);
+    assert.equal(await a.run('CloudSave.flush()'),false);
+    const b=setup(disk);b.run('TabLock.start()');disk.set(key,JSON.stringify(sibling));
+    a.app.metaFault=false;
+    assert.equal(await a.run('CloudSave.flush()'),false);
+    assert.deepEqual(JSON.parse(disk.get(key)),sibling);
+    assert.equal(await b.run('CloudSave.flush()'),true);
+  });
+}
+test('local lifetime durability: hint cache joins a newer sibling at the immediate write',()=>{
+  const disk=new Map(),d=setup(disk);
+  d.run("FirstRun._seen('ram')");
+  disk.set('globerun_hints','{"dash":1}');
+  d.run("FirstRun._mark('ram')");
+  assert.deepEqual(JSON.parse(disk.get('globerun_hints')),{ram:1,dash:1});
+});
+test('local lifetime durability: explicit forget cancels queued hint retry',async()=>{
+  const disk=new Map(), d=setup(disk);
+  d.run(`const metaSet=localStorage.setItem;app.metaFault=true;
+    localStorage.setItem=function(k,v){if(app.metaFault&&k===FirstRun.HINTS)return;return metaSet.call(this,k,v)};
+    FirstRun._mark('ram')`);
+  assert.equal(await d.run('CloudSave.flush()'),false);
+  d.app.metaFault=false;
+  d.run('FirstRun.forgetHints()');
+  assert.equal(await d.run('CloudSave.flush()'),true);
+  assert.equal(disk.has('globerun_hints'),false);
+  assert.equal(setup(disk).run("FirstRun._seen('ram')"),false);
+});
+test('local lifetime durability: bounded pace merge after retry retains newest siblings',async()=>{
+  const key='globerun_pace_v1', fresh=Object.fromEntries(Array.from({length:140},(_,i)=>['legacy-'+i,{hp:[1000,500,0],at:i+1}]));
+  const disk=new Map([[key,JSON.stringify(fresh)]]),d=setup(disk);
+  d.run(`const metaSet=localStorage.setItem;app.metaFault=true;
+    localStorage.setItem=function(k,v){if(app.metaFault&&k===PaceBook.KEY)return;return metaSet.call(this,k,v)}`);
+  const stage=paceRun(d,0,'car','normal');d.run('PaceBook.onWin(true)');
+  assert.equal(await d.run('CloudSave.flush()'),false);
+  // Another owner sets a newer same-stage PB and a different high-priority sibling.
+  fresh[stage]={hp:[1000,400,0],at:d.run('Date.now()')+1000};
+  fresh.newer={hp:[900,100,0],at:fresh[stage].at+1};disk.set(key,JSON.stringify(fresh));
+  d.app.metaFault=false;
+  assert.equal(await d.run('CloudSave.flush()'),true);
+  const saved=JSON.parse(disk.get(key));
+  assert.equal(Object.keys(saved).length,140);
+  assert.deepEqual(saved[stage],fresh[stage]);assert.deepEqual(saved.newer,fresh.newer);
+  assert.equal(saved['legacy-0'],undefined);assert.equal(saved['legacy-1'],undefined);
+});
+test('local lifetime durability: schema guard opts in only local lifetime union owners',()=>{
+  const d=setup();
+  assert.deepEqual([...d.run('Object.keys(SaveStore.SCHEMA).filter(k=>SaveStore.SCHEMA[k].retryLocal)')].sort(),
+    localMetadataCases.map(c=>c.key).sort());
+  assert.equal(d.run('Object.values(SaveStore.SCHEMA).every(s=>!s.retryLocal||(s.scope==="life"&&s.kind==="json"&&s.merge==="union"&&!s.retryEarned&&!s.retryLatest))'),true);
+});
