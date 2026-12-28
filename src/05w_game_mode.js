@@ -12,7 +12,7 @@
     // =========================================================================
     const GameMode = {
       KEY: 'globerun_mode_v1',
-      ORDER: ['easy', 'normal', 'hard'],
+      ORDER: SaveStore.MODE_IDS,
       MODES: {
         easy: {
           icon: '🌱', ko: '쉬움', en: 'EASY', color: '#4ade80',
@@ -152,6 +152,25 @@
         this.state.lastClear = k;   // kept, so a resumed or replayed ending names it too
         this.save();
         return k;
+      },
+      // A redundant receipt represents an absolute count, not another win.
+      // Restoring it after an interrupted write must not increment again or
+      // infer the finishing difficulty from a subsequently changed setting.
+      clearReceipt() {
+        const s = this.snapshot(), difficulty = s.lastClear;
+        return difficulty && s.cleared[difficulty] > 0 ? { difficulty, count: s.cleared[difficulty] } : null;
+      },
+      restoreClearReceipt(receipt) {
+        this.state = this.snapshot();
+        const { difficulty, count } = receipt;
+        if (!this.validId(difficulty) || !Number.isSafeInteger(count) || count <= 0) return;
+        if (this.lastClear && this.lastClear !== difficulty) return; // keep the existing same-tour mark
+        const s = this.state;
+        if (this.lastClear && s.cleared[difficulty] >= count) return;
+        this.lastClear = difficulty;
+        s.cleared[difficulty] = Math.max(s.cleared[difficulty], count);
+        if (s.tourMin === null || this.rank(difficulty) < this.rank(s.tourMin)) s.tourMin = difficulty;
+        this.save();
       },
       // Has the world tour been finished before, on any difficulty and in any tour?
       everCleared() { return this.ORDER.some((k) => (this.snapshot().cleared[k] || 0) > 0); },

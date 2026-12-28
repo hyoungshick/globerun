@@ -51,7 +51,19 @@
         for (const sp of sources) {
           if (!sp || typeof sp !== 'object' || Array.isArray(sp)) continue;
           for (const { city } of this.BONUSES) if (won(sp.done?.[city.id])) out.done[city.id] = true;
-          if (won(sp.finalBeaten)) out.finalBeaten = true;
+          if (won(sp.finalBeaten)) {
+            out.finalBeaten = true;
+            // An optional same-tour receipt survives a failed difficulty
+            // write. Older saves have no receipt and still load unchanged.
+            const r = sp.finalClear, ids = SaveStore.MODE_IDS;
+            if (r && ids.includes(r.difficulty) && Number.isSafeInteger(r.count) && r.count > 0) {
+              const prior = out.finalClear;
+              if (!prior || ids.indexOf(r.difficulty) < ids.indexOf(prior.difficulty)
+                || (r.difficulty === prior.difficulty && r.count > prior.count)) {
+                out.finalClear = { difficulty: r.difficulty, count: r.count };
+              }
+            }
+          }
           if (sp.endingSeen === true) out.endingSeen = true;
           else if (sp.endingSeen === false && out.endingSeen === undefined) out.endingSeen = false;
           // Legacy numeric strings are recoverable; unrelated or malformed
@@ -70,6 +82,38 @@
         this.state = this.snapshot();
         SaveStore.write(this.KEY, this.state);
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
+      },
+      // Final victory has three persisted witnesses (clear map, mode record,
+      // special record). The mode mark and the matching special receipt
+      // carry an absolute lifetime count so a crash between writes cannot
+      // double-count the tour, guess its difficulty, or replay the final.
+      completeFinal() {
+        GameMode.onTourCleared();
+        this.state.finalBeaten = true;
+        this.state.endingSeen = false;
+        const receipt = GameMode.clearReceipt();
+        if (receipt) this.state.finalClear = receipt;
+        this.save();
+      },
+      reconcileFinal(cleared) {
+        const id = FINAL_CITY.id;
+        if (!this.state.finalBeaten && !cleared[id]) return;
+        const modeReceipt = GameMode.clearReceipt();
+        // A final city clear plus a mode mark is evidence that the special
+        // write was interrupted. Do not invent a clear from an old best time
+        // or an isolated legacy flag.
+        if (!this.state.finalBeaten) {
+          if (!modeReceipt) return;
+          this.state.finalBeaten = true;
+          if (this.state.endingSeen !== true) this.state.endingSeen = false;
+          this.state.finalClear = modeReceipt;
+          this.save();
+        }
+        if (this.state.finalClear) GameMode.restoreClearReceipt(this.state.finalClear);
+        if (!cleared[id] && (this.state.finalClear || modeReceipt)) {
+          cleared[id] = true;
+          SaveStore.write(ProgressMaps.KEYS.cleared, cleared);
+        }
       },
       isSpecial(c) { return !!(c && (c.isBonus || c.isFinal)); },
       // Permanent upgrades won in bonus stages: extra max heart (Ring Rush), ram power (Escape).

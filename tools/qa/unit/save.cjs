@@ -1068,7 +1068,7 @@ test('core progress boot does not admit invalid entries, and retains healthy sib
     globerun_stars_v1: [{ 'seoul-gwanghwamun': 3, 'busan-haeundae': 1, 'carry-tour': 12 }, { 'seoul-gwanghwamun': 2, 'tokyo-shibuya': 3 }],
     globerun_boss_records_v7: [{ 'seoul-gwanghwamun': 52.3, 'busan-haeundae': 40 }, { 'seoul-gwanghwamun': 50 }],
     globerun_special_v1: [{ done: { [SpecialStages.BONUSES[0].city.id]: true }, finalBeaten: false, perks: { hearts: 1, power: 0 } },
-                          { done: { [SpecialStages.BONUSES[1].city.id]: true }, finalBeaten: true, perks: { hearts: 0, power: 0.2 } }],
+                          { done: { [SpecialStages.BONUSES[1].city.id]: true }, finalBeaten: true, finalClear: { difficulty: 'hard', count: 2 }, perks: { hearts: 0, power: 0.2 } }],
     globerun_parts_v1: [{ engine: { car: 2, bike: 0, hippo: 0, dino: 0 }, body: { car: 1, bike: 0, hippo: 0, dino: 0 }, ram: { car: 0, bike: 0, hippo: 0, dino: 0 }, core: { car: 1, bike: 0, hippo: 0, dino: 0 } }, { engine: { car: 1, bike: 1, hippo: 0, dino: 0 }, body: { car: 0, bike: 3, hippo: 0, dino: 0 }, ram: { car: 0, bike: 0, hippo: 0, dino: 1 }, core: { car: 0, bike: 2, hippo: 0, dino: 0 } }],
     globerun_story_v1: [{ opening: 1, rings: 1 }, { final: 1 }],
     globerun_journey_v1: [{ order: ['seoul-gwanghwamun', 'busan-haeundae'], mounts: { car: 2 }, ride: { car: 30 }, losses: { 'busan-haeundae': 1 }, rides: { 'seoul-gwanghwamun': 'car' }, clutch: { id: 'seoul-gwanghwamun', left: 2.5 }, rams: 10, sec: 100 },
@@ -1703,3 +1703,62 @@ for (const [label,key,earn,sibling,expected] of earnedRetryCases) {
     }
   });
 }
+
+// Rules 10/12: the actual final win is a single tour completion, even if
+// exactly one of its independently persisted records cannot be written and
+// the process is killed before pending writes can be retried.
+for (const failed of ['mode', 'special', 'cleared']) {
+  for (const difficulty of ['hard', 'easy']) {
+    test('final completion survives interrupted '+failed+' write / '+difficulty, () => {
+      const local = new Map(), d = setup(local);
+      d.run(`
+        app.activeCity=FINAL_CITY; app.mode='driving'; app.runTour=currentTourId();
+        app.timeLeft=9; app.elapsedSec=21; app.hearts=app.maxHearts=3;
+        app.damageTaken=0; app.speed=10;
+        Trophies._quiet=true; WinClips.start=silent;
+        syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=silent;
+        GLOBE_CITIES.forEach(c=>app.clearedRegions[c.id]=true);
+        SpecialStages.state.done[BONUS_CITY.id]=true; SpecialStages.save();
+        savePbRecords(); GameMode.set('hard'); GameMode.noteWin();
+        GameMode.state.cleared.hard=2; GameMode.save(); GameMode.set('${difficulty}');
+        const failedKey={mode:GameMode.KEY,special:SpecialStages.KEY,cleared:ProgressMaps.KEYS.cleared}['${failed}'];
+        const set=localStorage.setItem;
+        localStorage.setItem=function(k,v){if(k!==failedKey)return set.call(this,k,v)};
+        onBossBustedVictory();
+        onBossBustedVictory();
+      `);
+      assert.equal(d.run('GameMode.lastClear'), difficulty);
+      assert.equal(d.run('GameMode.state.cleared.'+difficulty),difficulty==='hard'?3:1);
+      const fresh=setup(local);
+      fresh.run('refreshStoredTourProgress()');
+      fresh.run('refreshStoredTourProgress()');
+      assert.equal(fresh.run('SpecialStages.state.finalBeaten'),true,'ending must be resumable, not replayed');
+      assert.equal(fresh.run('SpecialStages.state.endingSeen'),false);
+      assert.equal(fresh.run('GameMode.lastClear'),difficulty,'the final difficulty must be preserved');
+      assert.equal(fresh.run('GameMode.state.cleared.hard'),difficulty==='hard'?3:2);
+      assert.equal(fresh.run('GameMode.state.cleared.easy'),difficulty==='easy'?1:0);
+      assert.equal(fresh.run('app.clearedRegions[FINAL_CITY.id]'),true);
+      const again=setup(local);
+      again.run('refreshStoredTourProgress()');
+      assert.equal(again.run('GameMode.state.cleared.hard'),difficulty==='hard'?3:2);
+      assert.equal(again.run('GameMode.state.cleared.easy'),difficulty==='easy'?1:0);
+      assert.equal(again.run('SpecialStages.state.finalBeaten'),true);
+    });
+  }
+}
+
+test('final receipt union is deterministic across competing same-tour copies and retry order',()=>{
+  const d=setup();
+  const data=d.run(`(() => {
+    const a={finalBeaten:true,finalClear:{difficulty:'hard',count:4},perks:{hearts:1}};
+    const b={finalBeaten:true,finalClear:{difficulty:'easy',count:2},endingSeen:true};
+    const c={finalBeaten:true,finalClear:{difficulty:'easy',count:3},perks:{power:.2}};
+    const merge=(...sources)=>SpecialStages._merged(...sources);
+    return JSON.stringify([merge(a,b,c),merge(c,b,a),merge(merge(b,a),c), merge(c,a,b,c)]);
+  })()`);
+  const values=JSON.parse(data);
+  for (const value of values) assert.deepEqual(value,values[0]);
+  assert.deepEqual(values[0].finalClear,{difficulty:'easy',count:3});
+  assert.deepEqual(values[0].perks,{hearts:1,power:.2});
+  assert.equal(values[0].endingSeen,true);
+});
