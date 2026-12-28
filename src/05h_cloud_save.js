@@ -492,6 +492,8 @@
       //   retryLatest: the current mixed-scope mode snapshot has a first-choice join.
       //                Prefer the latest snapshot, retaining monotone marks from earlier
       //                attempts and the cache. Never replay an old choice across tours.
+      //   retryLocal: a local-only lifetime union uses the same checked join/retry.
+      //               Its owner may project the joined result to the existing storage cap.
       SCHEMA: {
         globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
@@ -506,8 +508,8 @@
         globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_trophies_v1:      { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union', retryEarned: true },
-        globerun_pace_v1:          { scope: 'life', kind: 'json', owner: 'PaceBook', merge: 'union' },
-        globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union' },
+        globerun_pace_v1:          { scope: 'life', kind: 'json', owner: 'PaceBook', merge: 'union', retryLocal: true },
+        globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union', retryLocal: true },
         globerun_newgame_at:       { scope: 'life', kind: 'text' },
         globerun_clears:           { scope: 'life', kind: 'text' },
         globerun_training_best:    { scope: 'life', kind: 'text' },
@@ -526,15 +528,21 @@
         globerun_tour_reset_v1:    { scope: 'device', kind: 'text' },
         globerun_tab_owner:        { scope: 'device', kind: 'text' }
       },
-      _joins: {}, _pendingWrites: new Map(),
+      _joins: {}, _writeProjections: {}, _pendingWrites: new Map(),
       // The owner of a json key gives its join: it takes any number of sources (its live state, the
       // stored copy, a cloud copy), any of which may be missing or malformed, and returns one valid
       // value. It never throws, drops what it cannot use without losing valid siblings, and joining
       // its own result again changes nothing. Laws checked for every key by save_and_controls.cjs.
-      bind(key, join) {
+      bind(key, join, projectWrite) {
         const d = this.SCHEMA[key];
         if (!d || d.kind !== 'json') throw new Error('SaveStore.bind: ' + key + ' is not a declared json key');
         this._joins[key] = join;
+        // Keep the union itself lossless and subject to its join laws. A
+        // bounded local owner's retention policy runs only at persistence.
+        if (projectWrite) {
+          if (!d.retryLocal) throw new Error('SaveStore.bind: projection requires retryLocal');
+          this._writeProjections[key] = projectWrite;
+        }
         return join;
       },
       join(key, ...sources) { return this._joins[key](...sources); },
@@ -603,7 +611,7 @@
         // A gated or unavailable storage adapter may ignore a write without
         // throwing. Use the same checked mutation as reset/boot recovery;
         // owners (notably Journey) may discard retry state on true.
-        const retry = (d.retryEarned || d.retryLatest) && this._joins[key];
+        const retry = (d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key];
         let tour = null, pending;
         if (retry) {
           try { if (d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
@@ -619,11 +627,14 @@
           // failed earlier read in an owner may have omitted a valid sibling.
           // Never overwrite a value until it can be read and joined.
           const stored = this.peek(key);
+          const project = this._writeProjections[key];
           if (stored === undefined) {
+            if (project) value = project(value);
             this._pendingWrites.set(key, { tour, value });
             return false;
           }
           value = this.join(key, value, stored);
+          if (project) value = project(value);
         }
         try {
           this._replace(this._io(), key, d.kind === 'json' ? JSON.stringify(value) : String(value), false);

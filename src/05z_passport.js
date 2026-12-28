@@ -35,13 +35,17 @@
         // Refresh before both choosing the reference and adding a new curve.
         this.book = SaveStore.read(this.KEY, this.book);
       },
+      _bounded(book) {
+        const keys = Object.keys(book);
+        if (keys.length <= this.MAX) return book;
+        const at = k => Number.isFinite(book[k].at) ? book[k].at : 0;
+        keys.sort((a, b) => at(a) - at(b) || (a < b ? -1 : a > b ? 1 : 0));
+        return Object.fromEntries(keys.slice(-this.MAX).map(k => [k, book[k]]));
+      },
       _save() {
-        const keys = Object.keys(this.book);
-        if (keys.length > this.MAX) {
-          const at = k => Number.isFinite(this.book[k].at) ? this.book[k].at : 0;
-          keys.sort((a, b) => at(a) - at(b));
-          keys.slice(0, keys.length - this.MAX).forEach((k) => delete this.book[k]);
-        }
+        // Use one retention policy for the live book and for the final
+        // checked write, after SaveStore joins late siblings and retries.
+        this.book = this._bounded(this.book);
         SaveStore.write(this.KEY, this.book);
       },
       // Called when a chase starts.
@@ -93,7 +97,7 @@
       },
       stop() { this.curve = null; this._set(''); }
     };
-    SaveStore.bind(PaceBook.KEY, (...m) => PaceBook._join(...m));
+    SaveStore.bind(PaceBook.KEY, (...m) => PaceBook._join(...m), book => PaceBook._bounded(book));
 
     // ---- Trophies ------------------------------------------------------------------------
     // A fixed list, like a console game's. Kept for good (a new tour does not take them away)
