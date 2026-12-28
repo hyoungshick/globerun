@@ -382,3 +382,29 @@ test('a blow to the racer writes no number and no damage notice: only a named bl
   const cond=fs.readFileSync(path.join(root,'src','05e_player_systems.js'),'utf8');
   assert.doesNotMatch(cond, /CHASSIS DAMAGED|차체 손상|LIMPING/);
 });
+
+test('the ride pick says what the MAX dash does and which ride suits the city, on a phone too', () => {
+  assert.doesNotMatch(html, /#mountPick \.mp-skill small \{ display: none/, 'a phone held sideways used to hide the explanation');
+  assert.doesNotMatch(html, /\.mp-chip\.rec::after \{ display: none/, 'the matching ride carries its star');
+  const src = fs.readFileSync(path.join(root, 'src/05g_flow_voice_tension.js'), 'utf8');
+  const sync = src.slice(src.indexOf('_sync(silent) {'), src.indexOf('// Fitted parts: this mount'));
+  assert.match(sync, /badge\.classList\.toggle\('hidden', !match\)/);
+  assert.match(sync, /<small>\$\{en \? sk\.descEn : sk\.descKo\}<\/small>/);
+});
+
+test('the shard counter in the lobby is named as the way into the passport, in both languages', () => {
+  const at = html.indexOf('id="worldTourProgressBtn"'), btn = html.slice(at, html.indexOf('</button>', at));
+  assert.match(btn, /id="lobbyPassportLabel">여권</);
+  assert.match(btn, /id="worldTourCountText"/);
+  const src = fs.readFileSync(path.join(root, 'src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  assert.match(src, /getElementById\('lobbyPassportLabel'\);\s+if \(pl\) pl\.textContent = app\.lang === 'en' \? 'PASSPORT' : '여권'/);
+});
+
+test('the opening says why all fifteen shards are needed, and every story line has a picture', () => {
+  const d = setup(), scenes = d.run('STORY_SCENES'), last = scenes.opening[scenes.opening.length - 1];
+  assert.match(last.ko, /열다섯/); assert.match(last.en, /all fifteen/);
+  assert.doesNotMatch(JSON.stringify(scenes.opening), /남극|Antarctic/, 'where the Core sleeps stays a surprise');
+  for (const [scene, lines] of Object.entries(scenes)) for (const p of lines)
+    assert.ok(fs.existsSync(path.join(root, 'assets/story', `${p.art || p.id}.webp`)), `${scene}/${p.id} has a picture`);
+  assert.match(d.run('Story._show.toString()'), /p\.art \|\| p\.id/);
+});

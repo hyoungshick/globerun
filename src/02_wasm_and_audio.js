@@ -468,11 +468,12 @@
     // Each ride pays for what it does best with one weakness of its own (MOUNT_SKILLS.weakKo says it to
     // the player): the car crawls on grass; the light bike goes down after a few hits (maxHearts); the hippo
     // is slow off the mark and turns wide (accel, turnRate); the dino is soon out of breath (gaugeMult).
+    // superBoostKmh, the MAX dash, was cut by 10% (owner, 2026-12): players could not steer it in time.
     const MOUNTS = {
       car: {
         id: 'car', name: '스포츠 오픈카', emoji: '🏎️',
         maxHearts: 4, massFactor: 1.28, ramMult: 1.10, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
-        maxKmh: 194, boostKmh: 242, superBoostKmh: 342, warpKmh: 368, isSmallMount: false,
+        maxKmh: 194, boostKmh: 242, superBoostKmh: 308, warpKmh: 368, isSmallMount: false,
         accel: 4.35, brake: 16.5, turnRate: 3.22,
         jumpVel: 9.8, jumpForwardBoost: 4.2,
         offroadMult: 0.72, shallowWaterMult: 0.66, waterSinkY: -0.46, dashTurnMult: 1.36,
@@ -481,7 +482,7 @@
       bike: {
         id: 'bike', name: '로드 자전거', emoji: '🚲',
         maxHearts: 2, massFactor: 1.00, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
-        maxKmh: 152, boostKmh: 196, superBoostKmh: 312, warpKmh: 336, isSmallMount: true,
+        maxKmh: 152, boostKmh: 196, superBoostKmh: 281, warpKmh: 336, isSmallMount: true,
         accel: 4.10, brake: 14.0, turnRate: 3.55,
         jumpVel: 12.6, jumpForwardBoost: 3.6,
         offroadMult: 0.78, shallowWaterMult: 0.70, waterSinkY: -0.52, dashTurnMult: 1.48,
@@ -490,7 +491,7 @@
       hippo: {
         id: 'hippo', name: '수륙양용 하마', emoji: '🦛',
         maxHearts: 5, massFactor: 1.45, ramMult: 0.85, gripFactor: 1.04, maxAirJumps: 0, radius: 1.46,
-        maxKmh: 156, boostKmh: 200, superBoostKmh: 316, warpKmh: 340, shallowSwimKmh: 220, isSmallMount: false,
+        maxKmh: 156, boostKmh: 200, superBoostKmh: 284, warpKmh: 340, shallowSwimKmh: 220, isSmallMount: false,
         accel: 3.10, brake: 12.0, turnRate: 2.55,
         jumpVel: 11.8, jumpForwardBoost: 2.8,
         offroadMult: 1.02, shallowWaterMult: 1.55, waterSinkY: -1.12, dashTurnMult: 1.22,
@@ -499,7 +500,7 @@
       dino: {
         id: 'dino', name: '벨로시 공룡', emoji: '🦖',
         maxHearts: 4, massFactor: 1.32, gaugeMult: 0.55, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
-        maxKmh: 164, boostKmh: 210, superBoostKmh: 328, warpKmh: 348, isSmallMount: false,
+        maxKmh: 164, boostKmh: 210, superBoostKmh: 295, warpKmh: 348, isSmallMount: false,
         accel: 3.98, brake: 12.5, turnRate: 2.90,
         jumpVel: 14.8, jumpForwardBoost: 7.2,
         offroadMult: 1.03, shallowWaterMult: 0.84, waterSinkY: -0.88, dashTurnMult: 1.24,

@@ -468,6 +468,7 @@ Until the first city is conquered:
 ### Story art and voice (from Gemini)
 - 20 panels in `tools/story/art/*.png` (1920x1080 sources, plus three character sheets) are shipped as `assets/story/<id>.webp` (1600x900, quality 80, 2.7 MB in total). Re-export after replacing a PNG.
 - 20 voice clips `assets/voice/story_<id>_0.mp3` (narrator Charon, Echo Kore, Titan Fenrir), with manifest entries; all existing voice keys unchanged.
+- `op5` (why all fifteen shards) is spoken over op4's picture (`art` in the script) and has no clip yet: it stays on screen as long as it takes to read. Record it with `python tools/story/story_voice.py --only op5`, then add the mp3 and its manifest entry.
 - The hero mascot was redesigned as an original sky-blue fennec-fox racer with goggles and a scarf (src/03_textures_globe_mascots.js) to avoid resembling an existing character.
 - On short screens the story subtitle box is smaller so it covers less of the art.
 - Matching the art: the sports car is racing red (0xdc2626, was rose 0xf43f5e), and the Cryo Titan model has an ice crown of crystals and a glowing hexagonal core in the chest (theme `antarctic_titan` in `buildBoss3D`, so the final and the escape both show it).
@@ -573,6 +574,12 @@ The other three rides beat the car, the ride everyone starts with, so each now p
 | Dino | soon out of breath: its gauge fills slowly | `gaugeMult` 0.55 | 36/45 | 24/45 | 30/45 |
 
 Casual bot, Normal, three chases in each of the 15 cities, parts level 1 at step 6 and 2 at step 12. Both steps after: car 53%, bike 52%, hippo 54%, dino 60%. The bike at step 0 without parts: 41/45. The final duel is a separate matter: the bike wins 1 of 20 there with two hearts and with three (car 4 of 10). `gaugeMult` applies to the slow trickle and to what the chase earns (`MountSkills.gain`), not to pickups. Tried for the bike and dropped: reeling longer from hits (31/45, no change), softer rams at 0.86 (29/45, no change), and two hearts with softer rams (20/45 and 23/45, more than needed).
+
+### MAX dash 10% slower (owner, 2026-12)
+`superBoostKmh` is 308 / 281 / 284 / 295 for car, bike, hippo and dino (was 342 / 312 / 316 / 328), after a tester found the dash too fast to steer. The plain dash and the warp from an item box are unchanged.
+
+### What the ride pick and the lobby say (2026-12)
+On a phone held sideways the ride pick hid what the MAX dash does. The bars now stand in two columns there, so the card has room for it. The ride that suits the city (one more heart, a fuller gauge) has a star on its chip and a badge by its name. The shard counter in the lobby carries the word 여권 / PASSPORT, because nothing said that it opens it.
 
 ## Campaign: story radio, chapters, journey recap (`05zc_campaign.js`, `05r_tour_story.js`)
 - **Story radio.** `TourStory` keeps the lines that have not been shown in a saved queue (`globerun_tourstory_v1`). A line plays on the globe or, when the game flies straight on, over the flight (`StageTransit.begin` calls `TourStory.onFlight()`, drops the stock flight line and holds the flight for at least 5.2 s). It used to play on the globe only, with one slot, so automatic flights lost the Titan's lines at 5, 9 and 14.

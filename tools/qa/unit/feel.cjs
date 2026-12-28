@@ -398,3 +398,15 @@ test('the rider has weight: into the bend, tucked in a dash, thrown by a blow, a
   assert.ok(Math.abs(r.blow.roll) > 0.08, 'a blow from the side throws it');
   assert.ok(Math.abs(r.settled.roll) < 0.01 && Math.abs(r.settled.pitch) < 0.01, 'and it sits up again');
 });
+
+test('the MAX dash is a gear of its own that can still be steered: above the dash, 10% under the old top', () => {
+  const d = setup(), M = d.run('MOUNTS');
+  const old = { car: 342, bike: 312, hippo: 316, dino: 328 };
+  for (const id of Object.keys(old)) {
+    assert.ok(Math.abs(M[id].superBoostKmh / old[id] - 0.9) < 0.005, id + ' runs its MAX dash 10% slower than before (owner, 2026-12)');
+    // full engine parts lift the plain dash; the MAX dash must stay the faster one
+    d.run(`app.mountId='${id}'; Parts.SLOTS.forEach(k=>{Parts.state[k]['${id}']=3}); Parts.applyMount()`);
+    assert.ok(d.run(`MOUNTS['${id}'].superBoostKmh > MOUNTS['${id}'].boostKmh * 1.1`), id + ': the MAX dash stays above the dash, with every part fitted');
+    assert.ok(M[id].warpKmh > M[id].superBoostKmh);
+  }
+});

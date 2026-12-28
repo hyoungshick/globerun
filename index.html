@@ -937,7 +937,7 @@
     #mountPick > * { pointer-events: auto; }
     #mountPick .mp-top { text-align: center; background: rgba(15,23,42,0.62); border: 1.5px solid rgba(253,224,71,0.55); border-radius: 14px; padding: 3px 14px; }
     #mountPick .mp-city { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(15px, 2.2vw, 19px); color: #fff; }
-    #mountPick .mp-aff { display: none; }  /* the ★ on the matching mount's chip says enough */
+    #mountPick .mp-aff { display: none; }  /* the ★ on the matching ride's chip and its badge say enough */
     #mountPick .mp-ev { font-size: 11px; font-weight: 800; color: #fde68a; line-height: 1.35; }
     #mountPick .mp-ev:empty { display: none; }
     #mountPick .mp-mid { position: absolute; top: 42%; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 2vw; pointer-events: none; }
@@ -945,7 +945,7 @@
     #mountPick .mp-arrow:active { transform: scale(0.92); }
     #mountPick .mp-card { width: min(400px, 88vw); background: linear-gradient(180deg, rgba(30,27,75,0.82), rgba(15,23,42,0.9)); border: 1.5px solid #fde047; border-radius: 16px; padding: 7px 12px 9px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); color: #fff; }
     #mountPick .mp-name { font-family: 'GR Title', 'Arial Black', sans-serif; font-size: clamp(19px, 2.8vw, 24px); line-height: 1.05; display: flex; align-items: center; gap: 7px; }
-    #mountPick .mp-badge { font-family: inherit; font-size: 11px; background: #f59e0b; color: #0b1235; border-radius: 10px; padding: 2px 10px; animation: tiBlink 1.2s infinite; }
+    #mountPick .mp-badge { font-family: inherit; font-size: 11px; background: #f59e0b; color: #0b1235; border-radius: 10px; padding: 2px 10px; white-space: nowrap; }
     #mountPick .mp-stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; margin-top: 4px; font-weight: 900; font-size: 11.5px; }
     #mountPick .mp-bar { height: 7px; border-radius: 6px; background: rgba(255,255,255,0.15); overflow: hidden; }
     #mountPick .mp-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #22d3ee, #a3e635); transition: width 0.25s; }
@@ -954,7 +954,7 @@
     #mountPick .mp-row { display: flex; gap: 6px; justify-content: center; margin-top: 6px; align-items: center; flex-wrap: wrap; }
     #mountPick .mp-chip { width: 40px; height: 40px; border-radius: 11px; font-size: 21px; background: rgba(255,255,255,0.1); border: 1.5px solid rgba(255,255,255,0.25); position: relative; }
     #mountPick .mp-chip.on { background: rgba(253,224,71,0.3); border-color: #fde047; transform: scale(1.1); }
-    #mountPick .mp-chip.rec::after { display: none; content: '★'; position: absolute; top: -8px; right: -6px; font-size: 14px; color: #f59e0b; text-shadow: 0 0 4px #000; }
+    #mountPick .mp-chip.rec::after { content: '★'; position: absolute; top: -8px; right: -6px; font-size: 14px; color: #f59e0b; text-shadow: 0 0 4px #000; }
     /* Mount pick follows the navy UI system. */
     #mountPick .mp-card { background: linear-gradient(180deg, rgba(37,56,128,0.97) 0%, rgba(22,32,82,0.98) 100%) !important; border: 1.5px solid rgba(255,255,255,0.9) !important; box-shadow: 0 14px 28px rgba(2,6,23,0.6) !important; color: #f8fafc; }
     #mountPick .mp-top { background: rgba(10,17,52,0.75) !important; border: 1.5px solid rgba(148,197,255,0.5) !important; }
@@ -971,14 +971,20 @@
       #mountPick .mp-city { font-size: 15px; } #mountPick .mp-aff { font-size: 11px; }
       #mountPick .mp-card { position: absolute; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); width: min(48vw, 430px); padding: 6px 10px 8px; border-radius: 16px; }
       #mountPick .mp-name { font-size: 22px; gap: 6px; } #mountPick .mp-badge { font-size: 11px; padding: 1px 6px; }
-      #mountPick .mp-stats { grid-template-columns: auto 1fr; gap: 1px 6px; font-size: 11px; margin-top: 3px; }
+      /* The bars stand in two columns, so that what the MAX dash does has room on a phone. */
+      #mountPick .mp-stats { grid-template-columns: auto 1fr auto 1fr; gap: 1px 6px; font-size: 11px; margin-top: 3px; }
       #mountPick .mp-bar { height: 7px; }
-      #mountPick .mp-skill { font-size: 12px; margin-top: 3px; } #mountPick .mp-skill small { display: none; }
+      #mountPick .mp-skill { font-size: 12px; margin-top: 3px; } #mountPick .mp-skill small.mp-perk { display: none; }
       #mountPick .mp-row { gap: 5px; margin-top: 5px; }
       #mountPick .mp-chip { width: 38px; height: 38px; font-size: 20px; border-radius: 10px; }
       #mountPick .mp-go { font-size: 16px; padding: 6px 14px; }
       #mountPick .mp-mid { top: 40%; right: 50vw; padding: 0 1vw; }
       #mountPick .mp-arrow { width: 50px; height: 50px; font-size: 24px; }
+    }
+    @media (max-height: 520px) { #lobbyTopActions { gap: 5px; } }   /* so the passport's name fits in the one row */
+    @media (max-height: 520px) and (max-width: 640px) {   /* the smallest phones: the MAX dash and the weakness, no more */
+      #mountPick .mp-card { width: 54vw; } #mountPick .mp-name { font-size: 17px; }
+      #mountPick .mp-skill { font-size: 11px; } #mountPick .mp-skill small { font-size: 10px; } #mountPick .mp-skill small.mp-plus { display: none; }
     }
 
     .city-chip.chip-locked { opacity: 0.5; filter: grayscale(0.8); text-decoration: line-through; text-decoration-color: #ef4444; text-decoration-thickness: 2px; cursor: not-allowed; }
@@ -1401,7 +1407,7 @@
         <span id="uiBrandBadge" class="font-arcade text-[11px] text-amber-950 uppercase">MONSTER CHASE</span>
       </div>
 
-      <div class="flex items-center gap-2 flex-wrap">
+      <div id="lobbyTopActions" class="flex items-center gap-2 flex-wrap">
         <!-- Language Selector: 한국어 / EN -->
         <div class="arcade-switch" role="group" aria-label="Language"
              data-tip-ko="게임 표시 언어 전환 (한국어 / English)"
@@ -1412,10 +1418,10 @@
 
         <!-- Clean City Search (Unexplained API buttons removed!) -->
         <button id="worldTourProgressBtn" type="button" class="wood-subslot rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-arcade text-amber-200 border border-amber-400/50 hover:brightness-110 transition"
-                data-tip-ko="코어 조각: 도시의 몬스터를 쓰러뜨릴 때마다 하나씩 모여요."
-                data-tip-en="Core shards: one from every monster you take down.">
-          <span class="icon-pop">💠</span>
-          <span id="worldTourCountText">0 / 15</span>
+                data-tip-ko="여권: 모은 코어 조각, 몬스터 도감, 최고 기록과 트로피를 봐요"
+                data-tip-en="Passport: your Core shards, the monsters, best times and trophies">
+          <span class="icon-pop">🛂</span><span id="lobbyPassportLabel">여권</span>
+          <span id="worldTourCountText" class="whitespace-nowrap">0 / 15</span>
         </button>
         <span id="lobbyModeTag" class="hidden wood-subslot rounded-full px-2.5 py-1.5 text-xs font-arcade border border-white/20"></span>
 
@@ -2714,11 +2720,12 @@
     // Each ride pays for what it does best with one weakness of its own (MOUNT_SKILLS.weakKo says it to
     // the player): the car crawls on grass; the light bike goes down after a few hits (maxHearts); the hippo
     // is slow off the mark and turns wide (accel, turnRate); the dino is soon out of breath (gaugeMult).
+    // superBoostKmh, the MAX dash, was cut by 10% (owner, 2026-12): players could not steer it in time.
     const MOUNTS = {
       car: {
         id: 'car', name: '스포츠 오픈카', emoji: '🏎️',
         maxHearts: 4, massFactor: 1.28, ramMult: 1.10, gripFactor: 1.18, maxAirJumps: 0, radius: 1.38,
-        maxKmh: 194, boostKmh: 242, superBoostKmh: 342, warpKmh: 368, isSmallMount: false,
+        maxKmh: 194, boostKmh: 242, superBoostKmh: 308, warpKmh: 368, isSmallMount: false,
         accel: 4.35, brake: 16.5, turnRate: 3.22,
         jumpVel: 9.8, jumpForwardBoost: 4.2,
         offroadMult: 0.72, shallowWaterMult: 0.66, waterSinkY: -0.46, dashTurnMult: 1.36,
@@ -2727,7 +2734,7 @@
       bike: {
         id: 'bike', name: '로드 자전거', emoji: '🚲',
         maxHearts: 2, massFactor: 1.00, gripFactor: 1.20, maxAirJumps: 1, radius: 0.92,
-        maxKmh: 152, boostKmh: 196, superBoostKmh: 312, warpKmh: 336, isSmallMount: true,
+        maxKmh: 152, boostKmh: 196, superBoostKmh: 281, warpKmh: 336, isSmallMount: true,
         accel: 4.10, brake: 14.0, turnRate: 3.55,
         jumpVel: 12.6, jumpForwardBoost: 3.6,
         offroadMult: 0.78, shallowWaterMult: 0.70, waterSinkY: -0.52, dashTurnMult: 1.48,
@@ -2736,7 +2743,7 @@
       hippo: {
         id: 'hippo', name: '수륙양용 하마', emoji: '🦛',
         maxHearts: 5, massFactor: 1.45, ramMult: 0.85, gripFactor: 1.04, maxAirJumps: 0, radius: 1.46,
-        maxKmh: 156, boostKmh: 200, superBoostKmh: 316, warpKmh: 340, shallowSwimKmh: 220, isSmallMount: false,
+        maxKmh: 156, boostKmh: 200, superBoostKmh: 284, warpKmh: 340, shallowSwimKmh: 220, isSmallMount: false,
         accel: 3.10, brake: 12.0, turnRate: 2.55,
         jumpVel: 11.8, jumpForwardBoost: 2.8,
         offroadMult: 1.02, shallowWaterMult: 1.55, waterSinkY: -1.12, dashTurnMult: 1.22,
@@ -2745,7 +2752,7 @@
       dino: {
         id: 'dino', name: '벨로시 공룡', emoji: '🦖',
         maxHearts: 4, massFactor: 1.32, gaugeMult: 0.55, gripFactor: 1.08, maxAirJumps: 0, radius: 1.34,
-        maxKmh: 164, boostKmh: 210, superBoostKmh: 328, warpKmh: 348, isSmallMount: false,
+        maxKmh: 164, boostKmh: 210, superBoostKmh: 295, warpKmh: 348, isSmallMount: false,
         accel: 3.98, brake: 12.5, turnRate: 2.90,
         jumpVel: 14.8, jumpForwardBoost: 7.2,
         offroadMult: 1.03, shallowWaterMult: 0.84, waterSinkY: -0.88, dashTurnMult: 1.24,
@@ -21796,7 +21803,7 @@
         if (evEl) evEl.textContent = [ev ? `${en ? ev.en : ev.ko} ${en ? ev.subEn : ev.subKo}` : '', ex ? `${en ? ex.en : ex.ko}: ${en ? 'the hippo swims across the bay' : '하마는 부표 길로 만을 건너요'}` : ''].filter(Boolean).join(' · ');
         root.querySelector('[data-mp-name]').textContent = `${m.emoji} ${en ? MOUNT_NAMES_EN[id] : m.name}`;
         const badge = root.querySelector('[data-mp-badge]');
-        badge.classList.add('hidden');  // no city-match marks on this screen
+        badge.classList.toggle('hidden', !match);
         badge.textContent = en ? '★ CITY MATCH' : '★ 도시 궁합';
         const pct = (v, lo, hi) => Math.round(18 + 82 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
         const perks = SpecialStages.perks();
@@ -21812,7 +21819,7 @@
         root.querySelector('[data-mp-stats]').innerHTML = rows.map(([k, w]) => `<span>${k}</span><div class="mp-bar"><i style="width:${w}%"></i></div>`).join('');  // bars only, no numbers
         const sk = MOUNT_SKILLS[id];
         const perkTxt = [(perks.hearts ? (en ? `❤️ +${perks.hearts} (bonus)` : `❤️ +${perks.hearts} (보너스)`) : ''), (perks.power ? (en ? `💪 ram +${Math.round(perks.power * 100)}%` : `💪 박치기 +${Math.round(perks.power * 100)}%`) : '')].filter(Boolean).join(' · ');
-        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo} · ★ ${en ? sk.passiveEn : sk.passiveKo}</small><span class="mp-weak">⚠️ ${en ? sk.weakEn : sk.weakKo}</span>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '') + this._partsLine(id, en);
+        root.querySelector('[data-mp-skill]').innerHTML = (sk ? `${sk.icon} ${en ? 'MAX DASH' : 'MAX 대시'}: ${en ? sk.en : sk.ko}<small>${en ? sk.descEn : sk.descKo}</small><small class="mp-plus">★ ${en ? sk.passiveEn : sk.passiveKo}</small><span class="mp-weak">⚠️ ${en ? sk.weakEn : sk.weakKo}</span>` : '') + (perkTxt ? `<small class="mp-perk">${perkTxt}</small>` : '') + this._partsLine(id, en);
         root.querySelectorAll('.mp-chip').forEach((b, i) => b.classList.toggle('on', i === this.idx));
       },
 
@@ -27374,6 +27381,13 @@
           "sp": "echo",
           "en": "Racer, this is Echo. Every monster carries a shard of the Core. Chase them down and bring the shards home!",
           "ko": "레이서, 여기는 에코예요. 몬스터마다 코어 조각이 들어 있어요. 쫓아가서 조각을 되찾아 와요!"
+        },
+        {
+          "id": "op5",
+          "sp": "echo",
+          "en": "You're the only one fast enough. Bring back all fifteen, and we can put the Core back to sleep!",
+          "ko": "몬스터만큼 빠른 건 당신뿐이에요. 열다섯 조각을 모두 모으면 코어를 다시 잠재울 수 있어요!",
+          "art": "op4"
         }
       ],
       "rings": [
@@ -27577,7 +27591,7 @@
         art.classList.remove('has-img');
         img.onload = () => art.classList.add('has-img');
         img.onerror = () => art.classList.remove('has-img');
-        img.src = `./assets/story/${p.id}.webp`;
+        img.src = `./assets/story/${p.art || p.id}.webp`;   // `art`: a line spoken over another line's picture
         art.classList.remove('pan'); void art.offsetWidth; art.classList.add('pan');
         art.style.setProperty('--pan-x', (this.idx % 2 ? -1 : 1) * 2 + '%');
         const sp = this.SPEAKER[p.sp] || this.SPEAKER.narrator;
@@ -35502,6 +35516,8 @@
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
       if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '기술 트레이닝';
+      const pl = document.getElementById('lobbyPassportLabel');
+      if (pl) pl.textContent = app.lang === 'en' ? 'PASSPORT' : '여권';
       if (typeof GameMode !== 'undefined') GameMode.syncUI();
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;
