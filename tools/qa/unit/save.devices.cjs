@@ -2368,3 +2368,82 @@ test('difficulty durability: retry joins a new lifetime sibling but preserves la
   assert.equal(fresh.mode.state.cleared.normal,2);
   assert.equal(fresh.mode.state.cleared.hard,3);
 });
+
+// The final-clear receipt belongs only to the tour that earned it. Remote
+// adoption, repeated merge, offline upload and reload use the identical
+// repair boundary; no later setting can change the difficulty it records.
+for (const relation of ['older','equal','newer']) {
+  for (const missing of ['mode','special','cleared']) {
+    test('final completion cloud reconciliation '+relation+'/'+missing, async () => {
+      const key='globerun_mode_v1', local=new Map([['globerun_newgame_at','100'],
+        [key,JSON.stringify({id:'hard',picked:true,tourMin:'hard',cleared:{normal:2}})]]), store={}, d=device(store,local);
+      const tour=relation==='older'?99:relation==='equal'?100:101;
+      const mode={id:'easy',picked:true,tourMin:'easy',lastClear:'easy',cleared:{easy:3,normal:2}};
+      const special={finalBeaten:true,endingSeen:false,finalClear:{difficulty:'easy',count:3}};
+      const remote={newGameAt:tour,revision:1,records:{'seoul__car':35},
+        mode:missing==='mode'?{id:'hard',picked:true,tourMin:'hard',cleared:{normal:2}}:mode,
+        special:missing==='special'?{}:special,
+        cleared:missing==='cleared'?{}:{'final-city':true}};
+      store.data=remote; store.offline=true; await d.login();
+      assert.equal(await d.cloud.flush(),false);
+      store.offline=false;
+      assert.equal(await d.cloud.flush(),true);
+      assert.equal(await d.cloud.flush(),true);
+      const fresh=device({},local);
+      fresh.run('refreshStoredTourProgress()');
+      const expected=relation!=='older';
+      assert.equal(fresh.special.state.finalBeaten,expected);
+      assert.equal(fresh.mode.lastClear,expected?'easy':null);
+      assert.equal(fresh.mode.state.cleared.easy,expected?3:missing==='mode'?0:3);
+      assert.equal(fresh.mode.state.cleared.normal,2);
+      assert.equal(fresh.app.clearedRegions['final-city'],expected?true:undefined);
+      assert.equal(store.data.special.finalBeaten,expected);
+      assert.equal(store.data.mode.lastClear,expected?'easy':null);
+      assert.equal(store.data.records['seoul__car'],35,'lifetime best survives all tour relations');
+      if(expected) {
+        fresh.run('resetProgressForNewGame(200); refreshStoredTourProgress()');
+        assert.equal(fresh.special.state.finalBeaten,false);
+        assert.equal(fresh.special.state.finalClear,undefined);
+        assert.equal(fresh.mode.lastClear,null);
+        assert.equal(fresh.mode.state.cleared.easy,3);
+        assert.equal(fresh.app.clearedRegions['final-city'],undefined);
+      }
+    });
+  }
+}
+test('legacy final completion without a receipt does not invent a difficulty or a count',()=>{
+  const d=device({},new Map([['globerun_newgame_at','100']]));
+  d.cloud._merge({newGameAt:100,special:{finalBeaten:true,endingSeen:true},cleared:{'final-city':true},
+    mode:{id:'hard',picked:true,tourMin:'hard',cleared:{normal:2}}});
+  d.run('refreshStoredTourProgress()');
+  assert.equal(d.mode.lastClear,null);
+  assert.equal(d.mode.state.cleared.hard,0);
+  assert.equal(d.special.state.endingSeen,true);
+});
+for (const receipt of [{difficulty:'constructor',count:2},{difficulty:'hard',count:-1},
+  {difficulty:'easy',count:1.5},{difficulty:'hard',count:'3'}, {difficulty:'hard',count:0}]) {
+  test('invalid final receipt does not earn a mark: '+JSON.stringify(receipt),()=>{
+    const d=device({},new Map([['globerun_newgame_at','100']]));
+    d.cloud._merge({newGameAt:100,special:{finalBeaten:true,finalClear:receipt}});
+    assert.equal(d.special.state.finalClear,undefined);
+    assert.equal(d.mode.lastClear,null);
+    assert.equal(d.mode.state.cleared.hard,0);
+  });
+}
+test('final receipt is ignored without its final flag, and preserves other special rewards',()=>{
+  const d=device({},new Map([['globerun_newgame_at','100']]));
+  d.cloud._merge({newGameAt:100,special:{finalBeaten:false,finalClear:{difficulty:'hard',count:1},perks:{hearts:1}}});
+  assert.equal(d.special.state.finalClear,undefined);
+  assert.equal(d.mode.lastClear,null);
+  assert.equal(d.special.state.perks.hearts,1);
+});
+test('repeated receipt merge uses an absolute count and keeps the previously seen ending',()=>{
+  const d=device({},new Map([['globerun_newgame_at','100']]));
+  const special={finalBeaten:true,endingSeen:true,finalClear:{difficulty:'normal',count:4}};
+  d.cloud._merge({newGameAt:100,special});
+  d.cloud._merge({newGameAt:100,special:{...special,endingSeen:false,finalClear:{difficulty:'normal',count:2}}});
+  assert.equal(d.mode.lastClear,'normal');
+  assert.equal(d.mode.state.cleared.normal,4);
+  assert.equal(d.special.state.endingSeen,true);
+  assert.equal(d.special.state.finalClear.count,4);
+});

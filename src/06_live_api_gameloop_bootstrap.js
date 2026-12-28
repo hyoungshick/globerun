@@ -128,6 +128,7 @@
       if (!app.cityStars) app.cityStars = {};
       mergeStoredProgress(app.records, app.clearedRegions, app.cityStars);
       SpecialStages.state = SpecialStages.snapshot();
+      SpecialStages.reconcileFinal(app.clearedRegions);
       return true;
     }
 
@@ -1601,8 +1602,7 @@
       // The final counts the moment it falls, not after the replay: quit during the takedown and
       // the game reopens with the ending to watch, not the battle to fight again (BUG-19).
       if (app.activeCity.isFinal && !SpecialStages.state.finalBeaten) {
-        SpecialStages.state.finalBeaten = true; SpecialStages.state.endingSeen = false; SpecialStages.save();
-        GameMode.onTourCleared();
+        SpecialStages.completeFinal();
         app.finalJustWon = true;
         if (typeof CloudSave !== 'undefined') { CloudSave.markDirty(); CloudSave.flush && CloudSave.flush(); }
       }
@@ -4930,6 +4930,7 @@
     async function bootstrap() {
       if (!TabLock.prepareBoot()) return;   // only an activated owner with a current snapshot boots
       SaveStore.notice();
+      refreshStoredTourProgress(); // recover a split final-win save before the lobby or cloud sync
       await initWasmKernel();
       if (!Gate.owner()) return;   // another tab may have claimed the game during initialization
       PhysicsArena.init();

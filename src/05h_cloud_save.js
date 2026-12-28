@@ -528,6 +528,8 @@
         globerun_tour_reset_v1:    { scope: 'device', kind: 'text' },
         globerun_tab_owner:        { scope: 'device', kind: 'text' }
       },
+      // Shared persisted difficulty vocabulary for the mode record and final receipt.
+      MODE_IDS: ['easy', 'normal', 'hard'],
       _joins: {}, _writeProjections: {}, _pendingWrites: new Map(),
       // The owner of a json key gives its join: it takes any number of sources (its live state, the
       // stored copy, a cloud copy), any of which may be missing or malformed, and returns one valid
@@ -1086,6 +1088,7 @@
           this.storeTour(SpecialStages.KEY, SpecialStages.state);
         }
         if (typeof GameMode !== 'undefined') GameMode.merge(d.mode);
+        if (typeof SpecialStages !== 'undefined' && typeof GameMode !== 'undefined') SpecialStages.reconcileFinal(app.clearedRegions);
         if (typeof Journey !== 'undefined') Journey.merge(d.journey);
         if (typeof Story !== 'undefined' && d.story) Story.merge(d.story);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
