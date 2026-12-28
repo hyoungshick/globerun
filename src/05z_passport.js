@@ -188,22 +188,46 @@
         TourScope.later(() => { el.classList.remove('on'); TourScope.later(() => this._next(), 450, 'page'); }, 3200, 'page');
       },
 
-      // At start-up: progress from before trophies existed earns them, without a burst of pop-ups.
-      catchUp() { this._quiet = true; try { this.checkState(); } catch (e) {} this._quiet = false; },
-      // Trophies that follow from what is saved: checked after wins, purchases and on opening the passport.
+      // A trophy is lifetime data. Recover any trophy that has a precise
+      // durable witness, both on boot and from another device's snapshot.
+      // A foreign tour may prove an achievement without importing its
+      // cities/stars/upgrades into the current tour.
+      catchUp(remote) {
+        const quiet = this._quiet;
+        this._quiet = true;
+        try { if (remote) this._fromEvidence(remote); else this.checkState(); } catch (e) {}
+        finally { this._quiet = quiet; }
+      },
       checkState() {
-        const n = countClearedWorldRegions(), stars = app.cityStars || {};
+        this._fromEvidence({
+          cleared: app.clearedRegions, stars: app.cityStars, records: app.records,
+          special: SpecialStages.snapshot(), mode: GameMode.snapshot(), parts: Parts.snapshot()
+        });
+      },
+      _fromEvidence(data) {
+        // Use the save owners' typed joins, not truthy malformed fields or
+        // the active difficulty, a best time, or partial podium stars.
+        const cleared = SaveStore.join(ProgressMaps.KEYS.cleared, data.cleared);
+        const stars = SaveStore.join(ProgressMaps.KEYS.stars, data.stars);
+        const records = SaveStore.join(ProgressMaps.KEYS.records, data.records);
+        const special = SaveStore.join(SpecialStages.KEY, data.special);
+        const mode = SaveStore.join(GameMode.KEY, data.mode);
+        const parts = SaveStore.join(Parts.KEY, data.parts);
+        const n = GLOBE_CITIES.filter(c => cleared[c.id]).length;
         if (n >= 1) this.award('first');
         if (n >= 8) this.award('half');
-        if (GLOBE_CITIES.every((c) => (stars[c.id] || 0) >= 3)) this.award('allstars');
-        if (typeof RING_CITY !== 'undefined' && (stars[RING_CITY.id] || 0) >= 3) this.award('rings');
-        if (typeof BONUS_CITY !== 'undefined' && SpecialStages.state.done[BONUS_CITY.id]) this.award('escape');
-        if (SpecialStages.state.finalBeaten) this.award('tour');
-        if (Object.keys(PART_CORES).some((m) => Parts.SLOTS.every((k) => Parts.lv(k, m) >= PART_SLOTS[k].prices.length))) this.award('garage');
+        if (GLOBE_CITIES.every(c => stars[c.id] === 3)) this.award('allstars');
+        if (GLOBE_CITIES.some(c => stars[c.id] === 3) || stars[FINAL_CITY.id] === 3) this.award('perfect');
+        if (stars[RING_CITY.id] === 3) this.award('rings');
+        if (stars[GP_CITY.id] === 3) this.award('gp');
+        if (special.done[BONUS_CITY.id]) this.award('escape');
+        if (special.finalBeaten || GameMode.ORDER.some(k => mode.cleared[k] > 0)) this.award('tour');
+        if (mode.cleared.hard > 0) this.award('hard');
+        if (Object.keys(PART_CORES).some(m => Parts.SLOTS.every(k => parts[k][m] >= PART_SLOTS[k].prices.length))) this.award('garage');
         // a regular city won on each mount (best times are kept per city and mount)
-        const ids = new Set(GLOBE_CITIES.map((c) => c.id)), mounts = new Set();
-        Object.keys(app.records || {}).forEach((k) => { const p = k.split('__'); if (ids.has(p[0]) && p[1]) mounts.add(p[1]); });
-        if (['car', 'bike', 'hippo', 'dino'].every((m) => mounts.has(m))) this.award('allmounts');
+        const ids = new Set(GLOBE_CITIES.map(c => c.id)), mounts = new Set();
+        Object.keys(records).forEach(k => { const p = k.split('__'); if (ids.has(p[0]) && p[1]) mounts.add(p[1]); });
+        if (['car', 'bike', 'hippo', 'dino'].every(m => mounts.has(m))) this.award('allmounts');
       },
       // Called from the victory code, with what only the moment knows.
       onWin(ctx) {

@@ -1072,7 +1072,7 @@
         // A newer "new game" on either side wins: older tour progress is not merged back in.
         const cRun = this._tourId(d.newGameAt), lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
-        if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
+        if (typeof Trophies !== 'undefined') { Trophies.merge(d.trophies); Trophies.catchUp(d); }
         if (cRun < lRun) d = { training: d.training, records: d.records, mode: SaveStore.acrossTours('globerun_mode_v1', d.mode) };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame(cRun);
@@ -1095,6 +1095,7 @@
           if (d.training) localStorage.setItem('globerun_coach_v1', '1');
         } catch (e) {}
         savePbRecords(true);
+        if (typeof Trophies !== 'undefined') Trophies.catchUp();
         syncWorldTourProgressUI();
         if (app.mode === 'globe' && !app.cityLoading && typeof pendingSpecialCity === 'function') {
           const pending = pendingSpecialCity(), selected = app.activeCity;
