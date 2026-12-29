@@ -23,7 +23,7 @@ function device(store, local = new Map()) {
       keys: {}, touch: {}, heading: 0, px: 0, pz: 0, stageStartMs: 0 },
     localStorage: { getItem: k => local.get(k), setItem: (k, v) => local.set(k, v), removeItem: k => local.delete(k) },
     document: { getElementById: () => null },
-    Trophies: {load: noop, merge: noop, catchUp: noop, got: {}}, firstOpenCity: () => null, focusGlobeOnCity: noop, Ending: {active: false, stale: () => false}, TourStory: {reset: noop}, WinClips: {clear: noop},
+    Trophies: {witness: ()=>({}), load: noop, merge: noop, catchUp: noop, got: {}}, firstOpenCity: () => null, focusGlobeOnCity: noop, Ending: {active: false, stale: () => false}, TourStory: {reset: noop}, WinClips: {clear: noop},
     syncWorldTourProgressUI: noop, renderCityChips: noop, refreshLobbyBestLabel: noop,
     GLOBE_CITIES: Array.from({length: 15}, (_, i) => ({id: 'city-' + i, boss: {}})), BONUS_CITY: {id: 'escape-city'}, FINAL_CITY: {id: 'final-city', isFinal: true}, MOUNTS: {car: {radius: 1.25}, bike: {radius: 1.0}, hippo: {radius: 1.4}, dino: {radius: 1.5}},   // the game's four rides (the tour log only names real ones)
     BonusRunner: {active:null, abort:noop}, // no live bonus scene in this isolated save/menu device

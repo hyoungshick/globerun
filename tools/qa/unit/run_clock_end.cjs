@@ -585,3 +585,132 @@ test('a chain of rings draws the car to the middle of the next, and lets go when
   assert.equal(drift(0, 0), 0, 'no chain, no pull');
   assert.equal(drift(0, 1, true), 0, 'never into a car');
 });
+
+// Rule 12: catch-up must reconstruct every achievement with exact durable
+// evidence. Exercise the real completion handlers before a process exit
+// that interrupts only the trophy-key write.
+for (const [kind, expected] of [['city-perfect','perfect'],['gp-winner','gp'],['final-hard','hard']]) {
+  test('durable achievement after interrupted trophy write: '+kind,()=>{
+    const local=new Map(), d=setup(local);
+    d.run(`
+      app.mode='driving'; app.runTour=currentTourId(); app.timeLeft=9;
+      app.elapsedSec=21; app.hearts=app.maxHearts=3; app.damageTaken=0; app.speed=10;
+      Trophies._quiet=true; WinClips.start=silent;
+      syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=silent;
+      showResultPoster=AutoAdvance.start=silent; TourStory.onShard=silent;
+      const set=localStorage.setItem;
+      localStorage.setItem=function(k,v){if(k!==Trophies.KEY)return set.call(this,k,v)};
+      if ('${kind}'==='gp-winner') {
+        app.activeCity=GP_CITY; app.phase='bonus'; RunEnd.begin();
+        BonusRunner.active=GrandPrix; GrandPrix.cleanup=GrandPrix._ranking=silent;
+        GrandPrix.ceremonyDone=GrandPrix.finished=true; GrandPrix.place=1;
+        BonusRunner.finish(true);
+      } else {
+        app.activeCity='${kind}'==='final-hard'?FINAL_CITY:GLOBE_CITIES[0];
+        if(app.activeCity.isFinal) {GLOBE_CITIES.forEach(c=>app.clearedRegions[c.id]=true); GameMode.set('hard');}
+        RunEnd.begin(); onBossBustedVictory();
+      }
+    `);
+    assert.equal(d.run("Trophies.has('"+expected+"')"),true,'real win earned the achievement');
+    assert.equal(JSON.parse(local.get('globerun_trophies_v1')||'{}')[expected],undefined,'disk did not record the trophy');
+    const fresh=setup(local);
+    fresh.run('Trophies.catchUp(); Trophies.catchUp()');
+    assert.equal(fresh.run("Trophies.has('"+expected+"')"),true,'restores earned trophy from its durable witness');
+    const persisted=JSON.parse(local.get('globerun_trophies_v1'))[expected];
+    assert.ok(persisted);
+    if (kind==='city-perfect') assert.equal(persisted,JSON.parse(local.get('globerun_trophy_witness_v1')).perfect);
+    const again=setup(local); again.run('Trophies.catchUp()');
+    assert.equal(JSON.parse(local.get('globerun_trophies_v1'))[expected],persisted,'original recovered time is retained');
+  });
+}
+test('lifetime clear marks recover tour and hard trophies after a New Game',()=>{
+  const local=new Map(), d=setup(local);
+  d.run("GameMode.set('hard');GameMode.onTourCleared();resetProgressForNewGame();");
+  const fresh=setup(local);
+  fresh.run('Trophies.catchUp()');
+  assert.equal(fresh.run("Trophies.has('tour')"),true);
+  assert.equal(fresh.run("Trophies.has('hard')"),true);
+});
+test('trophy catch-up does not infer victory from difficulty selection, partial stars or best times',()=>{
+  const d=setup();
+  d.run(`GameMode.set('hard'); GameMode.noteWin();
+    app.cityStars[GP_CITY.id]=2; app.cityStars[RING_CITY.id]=3; app.cityStars[GLOBE_CITIES[0].id]=2;
+    app.records[FINAL_CITY.id+'__car__hard']=30; savePbRecords();
+    Trophies.catchUp();`);
+  for(const id of ['hard','tour','perfect','gp'])assert.equal(d.run("Trophies.has('"+id+"')"),false,id);
+  assert.equal(d.run("Trophies.has('rings')"),true);
+});
+
+// Lifetime achievements may be proved by a remote older tour without
+// importing any of that tour's stars, cities or upgrades into the live one.
+for (const [relation,id] of [['older',99],['equal',100],['newer',101]]) {
+  test('durable achievement from '+relation+' cloud evidence without its trophy map',()=>{
+    const d=setup(new Map([['globerun_newgame_at','100']]));
+    d.run(`CloudSave._merge({newGameAt:${id},cleared:{[GLOBE_CITIES[0].id]:true},
+      stars:{[GLOBE_CITIES[0].id]:3,[GP_CITY.id]:3},
+      special:{finalBeaten:true},mode:{lastClear:'hard',tourMin:'hard',cleared:{hard:1}},trophyWitness:{perfect:123}})`);
+    for(const trophy of ['first','perfect','gp','tour','hard'])
+      assert.equal(d.run("Trophies.has('"+trophy+"')"),true,trophy);
+    assert.equal(d.run('Trophies.got.perfect'),123);
+    assert.equal(d.run('app.cityStars[GP_CITY.id]'),relation==='older'?undefined:3);
+    assert.equal(d.run('SpecialStages.state.finalBeaten'),relation!=='older');
+    assert.equal(d.run('GameMode.state.cleared.hard'),1);
+  });
+}
+test('untrusted cloud evidence cannot award completion trophies through coercion',()=>{
+  const d=setup(new Map([['globerun_newgame_at','100']]));
+  d.run(`CloudSave._merge({newGameAt:99,cleared:{[GLOBE_CITIES[0].id]:1},
+    stars:{[GLOBE_CITIES[0].id]:'3',[GP_CITY.id]:4,[FINAL_CITY.id]:3.5},
+    special:{finalBeaten:'true'},mode:{lastClear:'hard',tourMin:'hard',cleared:{hard:-1}},
+    records:{[FINAL_CITY.id+'__car__hard']:29}})`);
+  for(const trophy of ['first','perfect','gp','tour','hard'])
+    assert.equal(d.run("Trophies.has('"+trophy+"')"),false,trophy);
+});
+test('same-tour cloud join rechecks trophies whose evidence is spread over two devices',()=>{
+  const d=setup(new Map([['globerun_newgame_at','100']]));
+  d.run(`GLOBE_CITIES.slice(0,4).forEach(c=>app.clearedRegions[c.id]=true); savePbRecords();
+    CloudSave._merge({newGameAt:100,cleared:Object.fromEntries(GLOBE_CITIES.slice(4,8).map(c=>[c.id,true]))})`);
+  assert.equal(d.run("Trophies.has('half')"),true);
+});
+
+// Passport spec: stored legacy stars are not an event receipt.
+for (const relation of ['local','older','equal','newer']) {
+  test('perfect is event-only with unwitnessed legacy stars: '+relation,()=>{
+    const store=new Map([['globerun_newgame_at','100']]);
+    if(relation==='local') {
+      store.set('globerun_cleared_v7','{"seoul-gwanghwamun":true}');
+      store.set('globerun_stars_v1','{"seoul-gwanghwamun":3,"antarctica-final":3}');
+    }
+    const d=setup(store);
+    if(relation!=='local')d.run(`CloudSave._merge({newGameAt:${{older:99,equal:100,newer:101}[relation]},cleared:{[GLOBE_CITIES[0].id]:true},stars:{[GLOBE_CITIES[0].id]:3,[FINAL_CITY.id]:3}})`);
+    d.run('Trophies.catchUp()');
+    assert.equal(d.run("Trophies.has('first')"),true);
+    assert.equal(d.run("Trophies.has('perfect')"),false,'legacy stars cannot invent the moment-only award');
+  });
+}
+
+for (const [kind,city,stars,eligible] of [
+  ['city','GLOBE_CITIES[0]',3,true],['final','FINAL_CITY',3,true],
+  ['damaged replay','GLOBE_CITIES[0]',2,false],['bonus','GP_CITY',3,false]
+]) {
+  test('flawless win witness only comes from eligible win: '+kind,()=>{
+    const disk=new Map(),d=setup(disk);
+    d.run(`Trophies._quiet=true; app.activeCity=${city}; app.cityStars[app.activeCity.id]=3;
+      Trophies.onWin({stars:${stars},timeLeft:9,replayGain:0});`);
+    assert.equal(d.run("Trophies.has('perfect')"),eligible);
+    const receipt=JSON.parse(JSON.stringify(d.run('Trophies.witness()')));
+    assert.equal(Boolean(receipt.perfect),eligible);
+    assert.deepEqual(JSON.parse(JSON.stringify(d.run('CloudSave.fb={fsM:{serverTimestamp:()=>0}}; CloudSave._payload().trophyWitness'))),receipt);
+    d.run('resetProgressForNewGame()');
+    const fresh=setup(disk);fresh.run('Trophies.catchUp()');
+    assert.equal(fresh.run("Trophies.has('perfect')"),eligible);
+    assert.deepEqual(JSON.parse(JSON.stringify(fresh.run('Trophies.witness()'))),receipt);
+  });
+}
+test('flawless win witness rejects malformed cloud timestamps',()=>{
+  for(const value of [true,"123",0,-1,null,{},[],[123]]) {
+    const d=setup();
+    d.run(`CloudSave._merge({newGameAt:0,trophyWitness:{perfect:${JSON.stringify(value)}}})`);
+    assert.equal(d.run("Trophies.has('perfect')"),false);
+  }
+});

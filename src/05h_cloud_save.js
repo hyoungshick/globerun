@@ -507,6 +507,7 @@
         globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union', retryEarned: true },
+        globerun_trophy_witness_v1: { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union', retryEarned: true },
         globerun_trophies_v1:      { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union', retryEarned: true },
         globerun_pace_v1:          { scope: 'life', kind: 'json', owner: 'PaceBook', merge: 'union', retryLocal: true },
         globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union', retryLocal: true },
@@ -1074,7 +1075,7 @@
         // A newer "new game" on either side wins: older tour progress is not merged back in.
         const cRun = this._tourId(d.newGameAt), lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
-        if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
+        if (typeof Trophies !== 'undefined') { Trophies.merge(d.trophies); Trophies.catchUp(d); }
         if (cRun < lRun) d = { training: d.training, records: d.records, mode: SaveStore.acrossTours('globerun_mode_v1', d.mode) };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame(cRun);
@@ -1098,6 +1099,7 @@
           if (d.training) localStorage.setItem('globerun_coach_v1', '1');
         } catch (e) {}
         savePbRecords(true);
+        if (typeof Trophies !== 'undefined') Trophies.catchUp();
         syncWorldTourProgressUI();
         if (app.mode === 'globe' && !app.cityLoading && typeof pendingSpecialCity === 'function') {
           const pending = pendingSpecialCity(), selected = app.activeCity;
@@ -1127,6 +1129,7 @@
           mode: (typeof GameMode !== 'undefined') ? GameMode.snapshot() : {},
           records,
           trophies: (typeof Trophies !== 'undefined') ? Trophies.snapshot() : {},
+          trophyWitness: (typeof Trophies !== 'undefined') ? Trophies.witness() : {},
           journey: (typeof Journey !== 'undefined') ? Journey.snapshot(undefined, false) : null,
           story: (typeof Story !== 'undefined') ? Story.snapshot() : {},
           lockedNext: app.lockedNextCityId || null,

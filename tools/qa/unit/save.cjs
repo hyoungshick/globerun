@@ -1076,6 +1076,7 @@ test('core progress boot does not admit invalid entries, and retains healthy sib
     globerun_tourstory_v1: [Object.keys(TourStory.LINES).slice(0, 2).map(Number), Object.keys(TourStory.LINES).slice(2, 3).map(Number)],
     globerun_mode_v1: [{ id: 'hard', picked: true, tourMin: 'normal', lastClear: 'easy', cleared: { easy: 1, normal: 2, hard: 0 } },
                        { id: 'easy', picked: true, tourMin: 'easy', lastClear: null, cleared: { easy: 0, normal: 3, hard: 1 } }],
+    globerun_trophy_witness_v1: [{perfect:1700000000000},{perfect:1690000000000}],
     globerun_trophies_v1: [{ first: 1700000000000, gp: 1700000001000 }, { first: 1690000000000, tour: 1700000002000 }],
     globerun_pace_v1: [{ 'seoul-gwanghwamun': { hp: [1000, 800, 0], at: 10 } }, { 'seoul-gwanghwamun': { hp: [1000, 500, 0], at: 20 }, 'tokyo-shibuya': { hp: [1000, 1, 0], at: 5 } }],
     globerun_hints: [{ dash: 1, item_boost: 1 }, { ram: 1 }]
@@ -1554,6 +1555,9 @@ const earnedRetryCases = [
   ['story completion', 'globerun_story_v1',
     "Story._mark('rings')",
     {final:1}, {rings:1}],
+  ['flawless win witness', 'globerun_trophy_witness_v1',
+    "const realNow=Date.now; Date.now=()=>100; Trophies._quiet=true; app.activeCity=GLOBE_CITIES[0]; Trophies.onWin({stars:3,timeLeft:9,replayGain:0}); Date.now=realNow",
+    {perfect:200}, {perfect:100}],
   ['lifetime trophy', 'globerun_trophies_v1',
     "Trophies._quiet=true; Trophies.award('clutch')",
     {gp:100}, {clutch:true}]
@@ -1596,7 +1600,7 @@ for (const [label,key,earn,sibling,expected] of earnedRetryCases) {
   }
   test('guest earned durability: '+label+' / new tour before retry', async ()=>{
     const disk=new Map([['globerun_newgame_at','100']]), d=setup(disk);
-    if (key==='globerun_boss_records_v7' || key==='globerun_trophies_v1') {
+    if (key==='globerun_boss_records_v7' || key==='globerun_trophies_v1' || key==='globerun_trophy_witness_v1') {
       rejectEarnedWrite(d,key,'ignore');
       d.run(earn);
       d.run('resetProgressForNewGame(200)');
@@ -1604,6 +1608,7 @@ for (const [label,key,earn,sibling,expected] of earnedRetryCases) {
       assert.equal(await d.run('CloudSave.flush()'),true);
       const saved=setup(disk).run(`SaveStore.peek(${JSON.stringify(key)})`);
       if (label==='lifetime trophy') assert.equal(saved.clutch,d.run('Trophies.got.clutch'));
+      else if (label==='flawless win witness') assert.equal(saved.perfect,d.run('Trophies.got.perfect'));
       else assert.equal(saved['seoul-gwanghwamun'],50);
     } else {
       rejectEarnedWrite(d,key,'ignore'); d.run(earn);
