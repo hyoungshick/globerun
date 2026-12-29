@@ -596,6 +596,15 @@
           // fields, even when the local tour ID cannot be established.
           return d.carry ? this.acrossTours(key, this.peek(key)) : undefined;
         }
+        // A failed explicit forget starts a new union locally. Until the
+        // checked removal/replacement succeeds, the old disk value must not
+        // re-enter the owner's snapshot via a read.
+        const pending = this._pendingWrites.get(key);
+        if (pending?.forget) {
+          try {
+            if (pending.tour === null || pending.tour === this.localTourId()) return pending.value ?? null;
+          } catch (e) { return undefined; }
+        }
         return this.peek(key);
       },
       // Join the stored value with the given sources: the owner's state, a cloud copy.
@@ -615,7 +624,7 @@
         // throwing. Use the same checked mutation as reset/boot recovery;
         // owners (notably Journey) may discard retry state on true.
         const retry = (d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key];
-        let tour = null, pending;
+        let tour = null, pending, forget = false;
         if (retry) {
           try { if (d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
           pending = this._pendingWrites.get(key);
@@ -623,6 +632,7 @@
             this._pendingWrites.delete(key);
             pending = null;
           }
+          forget = !!pending?.forget;
           // A mode snapshot includes an explicit, replaceable choice. The
           // latest choice takes precedence; union keys are order independent.
           value = d.retryLatest ? this.join(key, value, pending?.value) : this.join(key, pending?.value, value);
@@ -633,10 +643,10 @@
           const project = this._writeProjections[key];
           if (stored === undefined) {
             if (project) value = project(value);
-            this._pendingWrites.set(key, { tour, value });
+            this._pendingWrites.set(key, { tour, value, forget });
             return false;
           }
-          value = this.join(key, value, stored);
+          if (!forget) value = this.join(key, value, stored);
           if (project) value = project(value);
         }
         try {
@@ -644,7 +654,7 @@
           if (retry) this._pendingWrites.delete(key);
           return true;
         } catch (e) {
-          if (retry) this._pendingWrites.set(key, { tour, value: this.join(key, value) });
+          if (retry) this._pendingWrites.set(key, { tour, value: this.join(key, value), forget });
           return false;
         }
       },
@@ -658,15 +668,31 @@
             try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
             if (pending.tour !== tour) { this._pendingWrites.delete(key); continue; }
           }
-          if (!this.write(key, pending.value)) saved = false;
+          const ok = pending.forget && pending.value === undefined
+            ? this.drop(key) : this.write(key, pending.value);
+          if (!ok) saved = false;
         }
         return saved;
       },
       drop(key) {
-        if (!this._canMutate(this.SCHEMA[key])) return false;
-        // An explicit forget/reset must not revive an old buffered value.
-        this._pendingWrites.delete(key);
-        try { this._replace(this._io(), key, null, false); return true; } catch (e) { return false; }
+        const d = this.SCHEMA[key];
+        if (!this._canMutate(d)) return false;
+        // The explicit forget supersedes any old buffered union, including
+        // when storage silently ignores the removal. Retain the intent at
+        // the same ownership boundary until a checked mutation succeeds.
+        const retry = (d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key];
+        let tour = null;
+        try { if (retry && d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
+        try {
+          this._replace(this._io(), key, null, false);
+          this._pendingWrites.delete(key);
+          return true;
+        } catch (e) {
+          // Assignment to the existing entry also keeps flushPending's Map
+          // iteration finite when a retry fails again.
+          if (retry) this._pendingWrites.set(key, { tour, forget: true });
+          return false;
+        }
       },
       // The keys New Game removes.
       newTourKeys() { return Object.keys(this.SCHEMA).filter((k) => this.SCHEMA[k].newTour === 'remove'); },
