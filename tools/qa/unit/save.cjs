@@ -1762,3 +1762,75 @@ test('final receipt union is deterministic across competing same-tour copies and
   assert.deepEqual(values[0].perks,{hearts:1,power:.2});
   assert.equal(values[0].endingSeen,true);
 });
+
+// Rule 12: an explicit checked removal supersedes the old union, but is
+// not durable until readback succeeds. Exercise both SaveStore.drop callers.
+for (const [label,key,forget,mark,oldFlag,newFlag] of [
+  ['hint','globerun_hints','FirstRun.forgetHints()', "FirstRun._mark('dash')",'ram','dash'],
+  ['story','globerun_story_v1','Story.reset()', "Story._mark('final')",'rings','final']
+]) {
+  function rejectForget(d,fault,alsoWrite=false) {
+    d.run(`const oldRemove=localStorage.removeItem, oldSet=localStorage.setItem;
+      app.rejectForget=true;
+      localStorage.removeItem=function(k){
+        if(k===${JSON.stringify(key)}&&app.rejectForget){if('${fault}'==='throw')throw Error('remove fault');return;}
+        return oldRemove.call(this,k);
+      };
+      localStorage.setItem=function(k,v){
+        if(${alsoWrite}&&k===${JSON.stringify(key)}&&app.rejectForget){if('${fault}'==='throw')throw Error('set fault');return;}
+        return oldSet.call(this,k,v);
+      };`);
+  }
+  const initial=()=>new Map([['globerun_newgame_at','100'],[key,JSON.stringify({[oldFlag]:1})]]);
+  for(const fault of ['throw','ignore']) {
+    test('checked explicit forget retry: '+label+' / '+fault,async()=>{
+      const disk=initial(),d=setup(disk);
+      rejectForget(d,fault);
+      d.run(forget);
+      assert.equal(await d.run('CloudSave.flush()'),false,'failed deletion must not report success');
+      d.app.rejectForget=false;
+      assert.equal(await d.run('CloudSave.flush()'),true);
+      assert.equal(disk.has(key),false);
+      assert.equal(await d.run('CloudSave.flush()'),true);
+    });
+    test('checked explicit forget retry: '+label+' relearn / '+fault,async()=>{
+      const disk=initial(),d=setup(disk);
+      rejectForget(d,fault,true);
+      d.run(forget+'; '+mark);
+      assert.equal(await d.run('CloudSave.flush()'),false);
+      d.app.rejectForget=false;
+      assert.equal(await d.run('CloudSave.flush()'),true);
+      assert.deepEqual(JSON.parse(disk.get(key)),{[newFlag]:1});
+      assert.deepEqual(JSON.parse(JSON.stringify(setup(disk).run(`SaveStore.read(${JSON.stringify(key)})`))),{[newFlag]:1});
+    });
+  }
+  test('checked explicit forget retry: '+label+' new write succeeds before removal',async()=>{
+    const disk=initial(),d=setup(disk);
+    rejectForget(d,'ignore');
+    d.run(forget+'; '+mark);
+    assert.equal(await d.run('CloudSave.flush()'),true);
+    assert.deepEqual(JSON.parse(disk.get(key)),{[newFlag]:1});
+  });
+  test('checked explicit forget retry: '+label+' takeover fences old retry',async()=>{
+    const disk=initial(),a=setup(disk);a.run('TabLock.start()');
+    rejectForget(a,'ignore');
+    a.run(forget);
+    const b=setup(disk);b.run('TabLock.start(); '+forget+'; '+mark);
+    a.app.rejectForget=false;
+    assert.equal(await a.run('CloudSave.flush()'),false);
+    assert.equal(await b.run('CloudSave.flush()'),true);
+    assert.deepEqual(JSON.parse(disk.get(key)),{[newFlag]:1});
+  });
+}
+test('checked explicit forget retry: old story reset cannot affect newer tour',async()=>{
+  const key='globerun_story_v1',disk=new Map([['globerun_newgame_at','100'],[key,'{"rings":1}']]),d=setup(disk);
+  d.run(`const oldRemove=localStorage.removeItem; app.rejectForget=true;
+    localStorage.removeItem=function(k){if(k==='globerun_story_v1'&&app.rejectForget)return;return oldRemove.call(this,k)};
+    Story.reset();`);
+  assert.equal(await d.run('CloudSave.flush()'),false);
+  d.app.rejectForget=false;
+  d.run("resetProgressForNewGame(200); Story._mark('final')");
+  assert.equal(await d.run('CloudSave.flush()'),true);
+  assert.equal(disk.get('globerun_newgame_at'),'200');
+  assert.deepEqual(JSON.parse(disk.get(key)),{final:1});
+});
