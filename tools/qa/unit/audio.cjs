@@ -1180,3 +1180,77 @@ test('local lifetime durability: schema guard opts in only local lifetime union 
     localMetadataCases.map(c=>c.key).sort());
   assert.equal(d.run('Object.values(SaveStore.SCHEMA).every(s=>!s.retryLocal||(s.scope==="life"&&s.kind==="json"&&s.merge==="union"&&!s.retryEarned&&!s.retryLatest))'),true);
 });
+
+// Rules 10/12: a remote commit cannot acknowledge a device-only mutation.
+// Keep this matrix tied to the schema guard above and the consumable FIFO.
+for (const {label,key,earn,check} of [...localMetadataCases,
+  {label:'radio',key:'globerun_tourstory_v1',earn:d=>d.run('TourStory.onShard(1)'),check:v=>assert.deepEqual(v,[1])}
+]) {
+  for (const timing of ['before','in flight']) {
+    for (const fault of ['throw','ignore']) {
+      test('device-only flush: '+label+' / '+timing+' / '+fault,async()=>{
+        const disk=new Map(),d=setup(disk);
+        d.run(`
+          CloudSave.user={uid:'a'}; CloudSave.ready=true; CloudSave.pending=true;
+          app.commits=0; app.blocked=true;
+          const write=localStorage.setItem;
+          localStorage.setItem=function(k,v){
+            if(app.blocked && k===${JSON.stringify(key)}) {
+              if('${fault}'==='throw')throw Error('storage');
+              return;
+            }
+            return write.call(this,k,v);
+          };
+          let releaseCloud;
+          const gate=new Promise(resolve=>releaseCloud=resolve);
+          CloudSave.fb={db:{},fsM:{serverTimestamp:()=>0,doc:()=>0,runTransaction:async(_,fn)=>{
+            const result=await fn({get:async()=>({exists:()=>false}),set:(_,v)=>app.remote=v});
+            await gate; app.commits++; return result;
+          }}};
+        `);
+        let k;
+        if(timing==='before')k=earn(d);
+        const result=d.run('CloudSave.flush()');
+        if(timing==='in flight')k=earn(d);
+        d.run('releaseCloud()');
+        const saved=await result;
+        assert.equal(d.app.commits,1,'do not block the cloud copy');
+        assert.equal(d.run('CloudSave.synced()'),true);
+        assert.equal(disk.has(key),false);
+        assert.equal(saved,false,'no durable copy for '+label);
+        d.app.blocked=false;
+        assert.equal(await d.run('CloudSave.flush()'),true);
+        assert.equal(await d.run('CloudSave.flush()'),true);
+        const fresh=setup(disk);
+        check(JSON.parse(fresh.run('JSON.stringify(SaveStore.read('+JSON.stringify(key)+'))')),k);
+        assert.equal(d.app.commits,1,'local repair should not upload again');
+      });
+    }
+  }
+}
+
+for(const op of ['forget hint','consume radio']) {
+  test('device-only flush: sign-out waits for '+op+' and retries without replay',async()=>{
+    const hint=op==='forget hint', key=hint?'globerun_hints':'globerun_tourstory_v1';
+    const disk=new Map([[key,hint?'{"ram":1}':'[1,2]']]), d=radioFixture(setup(disk));
+    d.run(`
+      app.signouts=0; app.blocked=true;
+      CloudSave.user={uid:'a'}; CloudSave.ready=true; CloudSave.pending=false;
+      CloudSave._lastJourney=JSON.stringify(Journey.snapshot(undefined,false));
+      CloudSave.fb={authM:{signOut:async()=>{app.signouts++}}};
+      const method='${hint?'removeItem':'setItem'}', original=localStorage[method];
+      localStorage[method]=function(k,...args){
+        if(app.blocked&&k===${JSON.stringify(key)})return;
+        return original.call(this,k,...args);
+      };
+      ${hint?'FirstRun.forgetHints()':'TourStory.onGlobe();flushRadio()'}
+    `);
+    await d.run('CloudSave.signOut()');
+    assert.equal(d.app.signouts,0);
+    d.app.blocked=false;
+    await d.run('CloudSave.signOut()');
+    assert.equal(d.app.signouts,1);
+    if(hint)assert.equal(disk.has(key),false);
+    else assert.deepEqual(JSON.parse(disk.get(key)),[2]);
+  });
+}
