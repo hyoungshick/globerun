@@ -22883,6 +22883,7 @@
         globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
         globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union', retryEarned: true },
+        globerun_trophy_witness_v1: { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union', retryEarned: true },
         globerun_trophies_v1:      { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union', retryEarned: true },
         globerun_pace_v1:          { scope: 'life', kind: 'json', owner: 'PaceBook', merge: 'union', retryLocal: true },
         globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union', retryLocal: true },
@@ -22971,6 +22972,15 @@
           // fields, even when the local tour ID cannot be established.
           return d.carry ? this.acrossTours(key, this.peek(key)) : undefined;
         }
+        // A failed explicit forget starts a new union locally. Until the
+        // checked removal/replacement succeeds, the old disk value must not
+        // re-enter the owner's snapshot via a read.
+        const pending = this._pendingWrites.get(key);
+        if (pending?.forget) {
+          try {
+            if (pending.tour === null || pending.tour === this.localTourId()) return pending.value ?? null;
+          } catch (e) { return undefined; }
+        }
         return this.peek(key);
       },
       // Join the stored value with the given sources: the owner's state, a cloud copy.
@@ -22990,7 +23000,7 @@
         // throwing. Use the same checked mutation as reset/boot recovery;
         // owners (notably Journey) may discard retry state on true.
         const retry = (d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key];
-        let tour = null, pending;
+        let tour = null, pending, forget = false;
         if (retry) {
           try { if (d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
           pending = this._pendingWrites.get(key);
@@ -22998,6 +23008,7 @@
             this._pendingWrites.delete(key);
             pending = null;
           }
+          forget = !!pending?.forget;
           // A mode snapshot includes an explicit, replaceable choice. The
           // latest choice takes precedence; union keys are order independent.
           value = d.retryLatest ? this.join(key, value, pending?.value) : this.join(key, pending?.value, value);
@@ -23008,10 +23019,10 @@
           const project = this._writeProjections[key];
           if (stored === undefined) {
             if (project) value = project(value);
-            this._pendingWrites.set(key, { tour, value });
+            this._pendingWrites.set(key, { tour, value, forget });
             return false;
           }
-          value = this.join(key, value, stored);
+          if (!forget) value = this.join(key, value, stored);
           if (project) value = project(value);
         }
         try {
@@ -23019,7 +23030,7 @@
           if (retry) this._pendingWrites.delete(key);
           return true;
         } catch (e) {
-          if (retry) this._pendingWrites.set(key, { tour, value: this.join(key, value) });
+          if (retry) this._pendingWrites.set(key, { tour, value: this.join(key, value), forget });
           return false;
         }
       },
@@ -23033,15 +23044,31 @@
             try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
             if (pending.tour !== tour) { this._pendingWrites.delete(key); continue; }
           }
-          if (!this.write(key, pending.value)) saved = false;
+          const ok = pending.forget && pending.value === undefined
+            ? this.drop(key) : this.write(key, pending.value);
+          if (!ok) saved = false;
         }
         return saved;
       },
       drop(key) {
-        if (!this._canMutate(this.SCHEMA[key])) return false;
-        // An explicit forget/reset must not revive an old buffered value.
-        this._pendingWrites.delete(key);
-        try { this._replace(this._io(), key, null, false); return true; } catch (e) { return false; }
+        const d = this.SCHEMA[key];
+        if (!this._canMutate(d)) return false;
+        // The explicit forget supersedes any old buffered union, including
+        // when storage silently ignores the removal. Retain the intent at
+        // the same ownership boundary until a checked mutation succeeds.
+        const retry = (d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key];
+        let tour = null;
+        try { if (retry && d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
+        try {
+          this._replace(this._io(), key, null, false);
+          this._pendingWrites.delete(key);
+          return true;
+        } catch (e) {
+          // Assignment to the existing entry also keeps flushPending's Map
+          // iteration finite when a retry fails again.
+          if (retry) this._pendingWrites.set(key, { tour, forget: true });
+          return false;
+        }
       },
       // The keys New Game removes.
       newTourKeys() { return Object.keys(this.SCHEMA).filter((k) => this.SCHEMA[k].newTour === 'remove'); },
@@ -23450,7 +23477,7 @@
         // A newer "new game" on either side wins: older tour progress is not merged back in.
         const cRun = this._tourId(d.newGameAt), lRun = this.newGameAt ?? this._localNewGame();
         // Trophies are for good: a new tour on either side does not take them away.
-        if (typeof Trophies !== 'undefined') Trophies.merge(d.trophies);
+        if (typeof Trophies !== 'undefined') { Trophies.merge(d.trophies); Trophies.catchUp(d); }
         if (cRun < lRun) d = { training: d.training, records: d.records, mode: SaveStore.acrossTours('globerun_mode_v1', d.mode) };
         else if (cRun > lRun && typeof resetProgressForNewGame === 'function') {
           resetProgressForNewGame(cRun);
@@ -23474,6 +23501,7 @@
           if (d.training) localStorage.setItem('globerun_coach_v1', '1');
         } catch (e) {}
         savePbRecords(true);
+        if (typeof Trophies !== 'undefined') Trophies.catchUp();
         syncWorldTourProgressUI();
         if (app.mode === 'globe' && !app.cityLoading && typeof pendingSpecialCity === 'function') {
           const pending = pendingSpecialCity(), selected = app.activeCity;
@@ -23503,6 +23531,7 @@
           mode: (typeof GameMode !== 'undefined') ? GameMode.snapshot() : {},
           records,
           trophies: (typeof Trophies !== 'undefined') ? Trophies.snapshot() : {},
+          trophyWitness: (typeof Trophies !== 'undefined') ? Trophies.witness() : {},
           journey: (typeof Journey !== 'undefined') ? Journey.snapshot(undefined, false) : null,
           story: (typeof Story !== 'undefined') ? Story.snapshot() : {},
           lockedNext: app.lockedNextCityId || null,
@@ -34701,6 +34730,7 @@
     // and merged across devices.
     const Trophies = {
       KEY: 'globerun_trophies_v1',
+      WITNESS_KEY: 'globerun_trophy_witness_v1',
       got: null,
       LIST: [
         { id: 'first', icon: '🗺️', ko: '첫 정복', en: 'First Conquest', dko: '첫 도시를 지켜내요', den: 'Free your first city' },
@@ -34736,6 +34766,25 @@
         }
         return out;
       },
+      // Event-only achievements need their own durable receipt; legacy stars
+      // are not proof of an actual flawless win.
+      _joinWitness(...maps) {
+        const out = {};
+        for (const m of maps) {
+          if (!m || typeof m !== 'object' || Array.isArray(m) ||
+              !Object.prototype.hasOwnProperty.call(m, 'perfect')) continue;
+          const at = m.perfect;
+          if (Number.isFinite(at) && at > 0 && (out.perfect === undefined || at < out.perfect)) out.perfect = at;
+        }
+        return out;
+      },
+      witness(remote) { return SaveStore.read(this.WITNESS_KEY, remote); },
+      _recoverWitness(remote) {
+        const receipt = this.witness(remote);
+        if (!receipt.perfect) return;
+        if (remote) SaveStore.write(this.WITNESS_KEY, receipt);
+        this.merge(receipt);
+      },
       snapshot() { return SaveStore.read(this.KEY, this.got); },
       load() { this.got = this.snapshot(); },
       _save() {
@@ -34755,12 +34804,12 @@
         return changed;
       },
 
-      award(id) {
+      award(id, at = Date.now()) {
         this.load();
         if (this.got[id]) return false;
         const t = this.LIST.find((x) => x.id === id);
         if (!t) return false;
-        this.got[id] = Date.now();
+        this.got[id] = at;
         this._save();
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
         if (this._quiet) return true;
@@ -34785,28 +34834,57 @@
         TourScope.later(() => { el.classList.remove('on'); TourScope.later(() => this._next(), 450, 'page'); }, 3200, 'page');
       },
 
-      // At start-up: progress from before trophies existed earns them, without a burst of pop-ups.
-      catchUp() { this._quiet = true; try { this.checkState(); } catch (e) {} this._quiet = false; },
-      // Trophies that follow from what is saved: checked after wins, purchases and on opening the passport.
+      // A trophy is lifetime data. Recover any trophy that has a precise
+      // durable witness, both on boot and from another device's snapshot.
+      // A foreign tour may prove an achievement without importing its
+      // cities/stars/upgrades into the current tour.
+      catchUp(remote) {
+        const quiet = this._quiet;
+        this._quiet = true;
+        try { if (remote) this._fromEvidence(remote); else this.checkState(); } catch (e) {}
+        finally { this._quiet = quiet; }
+      },
       checkState() {
-        const n = countClearedWorldRegions(), stars = app.cityStars || {};
+        this._fromEvidence({
+          cleared: app.clearedRegions, stars: app.cityStars, records: app.records,
+          special: SpecialStages.snapshot(), mode: GameMode.snapshot(), parts: Parts.snapshot()
+        });
+      },
+      _fromEvidence(data) {
+        // Use the save owners' typed joins, not truthy malformed fields or
+        // the active difficulty, a best time, or partial podium stars.
+        const cleared = SaveStore.join(ProgressMaps.KEYS.cleared, data.cleared);
+        const stars = SaveStore.join(ProgressMaps.KEYS.stars, data.stars);
+        const records = SaveStore.join(ProgressMaps.KEYS.records, data.records);
+        const special = SaveStore.join(SpecialStages.KEY, data.special);
+        const mode = SaveStore.join(GameMode.KEY, data.mode);
+        const parts = SaveStore.join(Parts.KEY, data.parts);
+        const n = GLOBE_CITIES.filter(c => cleared[c.id]).length;
         if (n >= 1) this.award('first');
         if (n >= 8) this.award('half');
-        if (GLOBE_CITIES.every((c) => (stars[c.id] || 0) >= 3)) this.award('allstars');
-        if (typeof RING_CITY !== 'undefined' && (stars[RING_CITY.id] || 0) >= 3) this.award('rings');
-        if (typeof BONUS_CITY !== 'undefined' && SpecialStages.state.done[BONUS_CITY.id]) this.award('escape');
-        if (SpecialStages.state.finalBeaten) this.award('tour');
-        if (Object.keys(PART_CORES).some((m) => Parts.SLOTS.every((k) => Parts.lv(k, m) >= PART_SLOTS[k].prices.length))) this.award('garage');
+        if (GLOBE_CITIES.every(c => stars[c.id] === 3)) this.award('allstars');
+        this._recoverWitness(data.trophyWitness);
+        if (stars[RING_CITY.id] === 3) this.award('rings');
+        if (stars[GP_CITY.id] === 3) this.award('gp');
+        if (special.done[BONUS_CITY.id]) this.award('escape');
+        if (special.finalBeaten || GameMode.ORDER.some(k => mode.cleared[k] > 0)) this.award('tour');
+        if (mode.cleared.hard > 0) this.award('hard');
+        if (Object.keys(PART_CORES).some(m => Parts.SLOTS.every(k => parts[k][m] >= PART_SLOTS[k].prices.length))) this.award('garage');
         // a regular city won on each mount (best times are kept per city and mount)
-        const ids = new Set(GLOBE_CITIES.map((c) => c.id)), mounts = new Set();
-        Object.keys(app.records || {}).forEach((k) => { const p = k.split('__'); if (ids.has(p[0]) && p[1]) mounts.add(p[1]); });
-        if (['car', 'bike', 'hippo', 'dino'].every((m) => mounts.has(m))) this.award('allmounts');
+        const ids = new Set(GLOBE_CITIES.map(c => c.id)), mounts = new Set();
+        Object.keys(records).forEach(k => { const p = k.split('__'); if (ids.has(p[0]) && p[1]) mounts.add(p[1]); });
+        if (['car', 'bike', 'hippo', 'dino'].every(m => mounts.has(m))) this.award('allmounts');
       },
       // Called from the victory code, with what only the moment knows.
       onWin(ctx) {
         const c = app.activeCity;
         if (!c || c.isTutorial) return;
-        if (ctx.stars >= 3 && !c.isBonus) this.award('perfect');
+        if (ctx.stars >= 3 && !c.isBonus) {
+          this.load();
+          const at = Number.isFinite(this.got.perfect) ? this.got.perfect : Date.now();
+          SaveStore.write(this.WITNESS_KEY, { perfect: at });
+          this.award('perfect', at);
+        }
         if (ctx.maxFinish) this.award('maxfinish');
         if (!c.isBonus) {
           if (ctx.timeLeft <= 3) this.award('clutch');
@@ -34819,6 +34897,7 @@
       onCombo(count) { if (count >= 5) this.award('combo5'); }
     };
     SaveStore.bind(Trophies.KEY, (...m) => Trophies._join(...m));
+    SaveStore.bind(Trophies.WITNESS_KEY, (...m) => Trophies._joinWitness(...m));
 
     // ---- Passport ------------------------------------------------------------------------
     const Passport = {
