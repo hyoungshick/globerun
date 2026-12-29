@@ -660,9 +660,10 @@
       },
       // Flush at an explicit save boundary, including guest/pagehide. A
       // late retry must not replace a record from another tab or tour.
-      flushPending() {
+      flushPending(deviceOnly = false) {
         let saved = true;
         for (const [key, pending] of this._pendingWrites) {
+          if (deviceOnly && !this.SCHEMA[key].retryLocal) continue;
           if (pending.tour !== null) {
             let tour;
             try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
@@ -1041,7 +1042,7 @@
           const saved = await this.flush();
           if (!current()) return;
           if (!saved || !this.synced()) {
-            this._toast(app.lang === 'en' ? 'Not signed out. Progress is saved on this device. Reconnect and try again.' : '기기에만 저장되어 로그아웃하지 않았어요. 연결을 확인하고 다시 시도해 주세요.');
+            this._toast(app.lang === 'en' ? 'Not signed out. Save incomplete. Check storage and connection, then retry.' : '저장이 완료되지 않아 로그아웃하지 않았어요. 저장 공간과 연결을 확인하고 다시 시도해 주세요.');
             return;
           }
           try { await this.fb.authM.signOut(this.fb.auth); } catch (e) { if (current()) this._fail(e); }
@@ -1263,13 +1264,13 @@
 
       // Bound the caller's wait, including time spent in an existing request.
       // A slow transaction can still commit. Keep it single-flight until it settles.
-      async _saveLatest(ms, includeQuietJourney = false) {
+      async _saveLatest(ms, explicitFlush = false) {
         const session = this.session;
         let timer;
         const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(false), ms); });
         try {
           while (session === this.session && this.user && this.ready) {
-            if (includeQuietJourney && typeof Journey !== 'undefined') {
+            if (explicitFlush && typeof Journey !== 'undefined') {
               Journey.flushPending();
               // Quiet activity does not increment seq. At an explicit save
               // boundary compare it with the last committed snapshot after
@@ -1283,7 +1284,15 @@
                 if (recap !== this._lastJourney) this.markDirty();
               }
             }
-            if (this.synced()) return true;
+            if (this.synced()) {
+              // Only an explicit flush promises durability beyond the remote
+              // payload. Recheck device-only work even if it arrived while
+              // uploading. A cloud-backed cache miss still has a durable copy.
+              if (!explicitFlush) return true;
+              const local = SaveStore.flushPending(true);
+              const radio = this._flushRadio();
+              return local && radio && TabLock.canWrite();
+            }
             if (!(await Promise.race([this._write(), timeout]))) return false;
           }
           return false;
@@ -1301,6 +1310,10 @@
         if (this.pending && !this.writing && this.user && performance.now() >= this.dueT) this._write();
       },
 
+      _flushRadio() {
+        return typeof TourStory === 'undefined' || !TourStory.flushPending || TourStory.flushPending();
+      },
+
       // Before the app closes: send what is still waiting, and whatever changes meanwhile, for a few seconds.
       async flush(ms) {
         if (!TabLock.canWrite()) return false;
@@ -1308,7 +1321,7 @@
         // additionally check quiet changes throughout the bounded save loop.
         const retrySaved = SaveStore.flushPending();
         const localSaved = typeof Journey === 'undefined' || Journey.flushPending();
-        const radioSaved = typeof TourStory === 'undefined' || !TourStory.flushPending || TourStory.flushPending();
+        const radioSaved = this._flushRadio();
         if (!TabLock.canWrite()) return false;
         if (!this.user) return retrySaved && localSaved && radioSaved;
         return this._saveLatest(ms || 4000, true);
