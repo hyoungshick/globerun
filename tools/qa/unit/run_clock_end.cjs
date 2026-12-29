@@ -714,3 +714,166 @@ test('flawless win witness rejects malformed cloud timestamps',()=>{
     assert.equal(d.run("Trophies.has('perfect')"),false);
   }
 });
+
+// Rule 6 / 12: settlement commits a bonus result before its presentation.
+// The same RunEnd decision must survive reload during the podium, and a
+// presentation callback must not grant or present the settled result twice.
+function bonusSettlement(store, kind, place = 1, path = 'time') {
+  const d = setup(store);
+  d.run(`
+    app.mode='driving'; app.phase='bonus'; app.runTour=currentTourId();
+    app.paused=false; app.mountId='car'; app.damageTaken=0; app.maxHearts=3; app.autoFly=false;
+    app.posters=[]; app.podiums=0; app.cleanups=0; app.shows=0;
+    Trophies._quiet=true;
+    showResultPoster=(...a)=>app.posters.push(a);
+    AutoAdvance.start=silent;
+    Story.playOnce=(id,done)=>{app.shows++; app.show=done};
+    Celebration.start=opt=>{app.shows++; app.show=opt.then};
+    RunEnd.begin();
+    app.activeCity={gp:GP_CITY,rings:RING_CITY,escape:BONUS_CITY}['${kind}'];
+    BonusRunner.active={gp:GrandPrix,rings:RingRush,escape:BonusEscape}['${kind}'];
+    BonusRunner.phase='run'; BonusRunner.hits=0;
+    BonusRunner.active.cleanup=()=>app.cleanups++;
+    GrandPrix._ranking=silent;
+    GrandPrix.active=true; GrandPrix.ceremonyDone=false;
+    GrandPrix.finished='${path}'==='finish delay'; GrandPrix.finishDelay=.01;
+    GrandPrix.place=GrandPrix.pos=${place};
+    GrandPrix.ceremony=done=>{GrandPrix.ceremonyDone=true;app.podiums++;app.podiumDone=done;};
+    RingRush.got=80; RingRush.goal=50; RingRush.total=100;
+    if ('${path}'==='finish delay') GrandPrix.update(.02,true);
+    else onTimeUpFinishRun();
+  `);
+  return d;
+}
+
+for (const path of ['finish delay','time']) {
+  for (const [place, stars] of [[1,3],[2,2],[4,0]]) {
+    test('bonus settlement survives podium interruption: '+path+'/'+place,()=>{
+      const store=new Map(), d=bonusSettlement(store,'gp',place,path);
+      assert.equal(d.app.mode,'gpPodium');
+      assert.equal(d.run('RunEnd.is("win")'),true);
+      assert.equal(d.app.podiums,1);
+      assert.equal(d.app.cleanups,0,'podium owns the live racer meshes until presentation ends');
+      assert.equal(d.app.posters.length,0,'podium still precedes the result card');
+      const fresh=setup(store);
+      assert.equal(fresh.run('!!SpecialStages.snapshot().done[GP_CITY.id]'),true,'reload during the podium must not require the race again');
+      assert.equal(fresh.run('app.cityStars[GP_CITY.id]||0'),stars);
+      assert.equal(fresh.run('Journey.snapshot().mounts.car'),1);
+      assert.equal(fresh.run('Trophies.has("gp")'),place===1);
+      d.run('BonusRunner.finish(true)');
+      assert.equal(d.app.mode,'gpPodium','a duplicate signal must not cut the podium short');
+      assert.equal(d.app.cleanups,0);
+      d.run('app.podiumDone(); app.podiumDone(); BonusRunner.finish(true)');
+      assert.equal(d.app.mode,'stageClear');
+      assert.equal(d.app.posters.length,1);
+      assert.equal(d.app.cleanups,1);
+      assert.equal(d.run('Journey.snapshot().mounts.car'),1);
+    });
+  }
+}
+for (const [kind,city,perk,amount] of [['rings','RING_CITY','hearts',1],['escape','BONUS_CITY','power',.2]]) {
+  test('bonus settlement sibling commits before its presentation: '+kind,()=>{
+    const store=new Map(), d=bonusSettlement(store,kind);
+    const fresh=setup(store);
+    assert.equal(fresh.run('!!SpecialStages.snapshot().done['+city+'.id]'),true);
+    assert.equal(fresh.run('app.cityStars['+city+'.id]'),3);
+    assert.equal(fresh.run('SpecialStages.perks().'+perk),amount);
+    assert.equal(fresh.run('Journey.snapshot().mounts.car'),1);
+    d.run('BonusRunner.finish(true); BonusRunner.finish(true)');
+    assert.equal(d.run('Journey.snapshot().mounts.car'),1);
+    assert.equal(d.run('SpecialStages.perks().'+perk),amount);
+  });
+}
+test('bonus settlement: an old podium callback cannot settle a reused stage object',()=>{
+  const store=new Map(), d=bonusSettlement(store,'gp',1);
+  d.run(`
+    const oldPodium=app.podiumDone;
+    TourScope.newRun(); RunEnd.begin();
+    app.mode='driving'; app.phase='bonus'; app.runTour=currentTourId();
+    BonusRunner.active=GrandPrix; BonusRunner.phase='run';
+    GrandPrix.ceremonyDone=false;
+    oldPodium();
+  `);
+  assert.equal(d.app.mode,'driving');
+  assert.equal(d.run('RunEnd.over()'),false);
+  assert.equal(d.app.podiums,1);
+  assert.equal(d.app.posters.length,0);
+});
+test('bonus settlement: a repeated time-up cannot bypass the active podium',()=>{
+  const d=bonusSettlement(new Map(),'gp',1);
+  d.run('onTimeUpFinishRun(); BonusRunner.finish(false)');
+  assert.equal(d.app.mode,'gpPodium');
+  assert.equal(d.app.posters.length,0);
+  assert.equal(d.app.cleanups,0);
+  assert.equal(d.app.podiums,1);
+  d.run('app.podiumDone()');
+  assert.equal(d.app.posters.length,1);
+  assert.equal(d.run('Journey.snapshot().mounts.car'),1);
+});
+for(const [relation,id] of [['older',99],['equal',100],['newer',101]]) {
+  test('bonus settlement: podium plus '+relation+' remote tour',()=>{
+    const store=new Map([['globerun_newgame_at','100']]),d=bonusSettlement(store,'gp',1);
+    d.run(`
+      syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=silent;
+      CloudSave.fb={fsM:{serverTimestamp:()=>0}};
+      const done=app.podiumDone;
+      CloudSave._merge({newGameAt:${id},cleared:{[GLOBE_CITIES[0].id]:true}});
+      done();
+    `);
+    const fresh=setup(store);
+    assert.equal(fresh.run('!!SpecialStages.snapshot().done[GP_CITY.id]'),relation!=='newer');
+    assert.equal(fresh.run('app.cityStars[GP_CITY.id]||0'),relation==='newer'?0:3);
+    assert.equal(fresh.run('Journey.snapshot().mounts.car||0'),relation==='newer'?0:1);
+    assert.equal(fresh.run('Trophies.has("gp")'),true,'lifetime win survives even a newer tour');
+    assert.equal(d.app.posters.length,relation==='newer'?0:1);
+  });
+}
+test('bonus settlement: the trophy toast waits until the podium is over',()=>{
+  const d=setup(); runClock(d);
+  d.run('app.mode="gpPodium"; Trophies.award("gp")');
+  assert.equal(d.run('Trophies.has("gp")'),true);
+  assert.equal(d.get('trophyToast')?.classList.contains('on')||false,false);
+  d.run('app.mode="stageClear"; advanceResourceClock(600)');
+  assert.equal(d.get('trophyToast').classList.contains('on'),true);
+});
+test('bonus settlement: a second tab can take ownership during the podium',()=>{
+  const store=new Map(), a=bonusSettlement(store,'gp',1);
+  a.run('TabLock.start()');
+  const b=setup(store); b.run('TabLock.start()');
+  assert.equal(b.run('!!SpecialStages.snapshot().done[GP_CITY.id]'),true);
+  assert.equal(b.run('Journey.snapshot().mounts.car'),1);
+  a.run('app.podiumDone()');
+  assert.equal(a.app.posters.length,0,'standby cannot present a stale result');
+  assert.equal(b.run('Journey.snapshot().mounts.car'),1);
+  assert.equal(b.run('app.cityStars[GP_CITY.id]'),3);
+});
+for(const relation of ['older','equal','newer']) {
+  test('bonus settlement: offline podium, reconnect and second device/'+relation,async()=>{
+    const local=new Map([['globerun_newgame_at','100']]), a=bonusSettlement(local,'gp',1);
+    a.run(`
+      syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=silent;
+      let online=false, cloudDoc={newGameAt:${relation==='older'?99:relation==='newer'?101:100},revision:1,
+        records:{[GLOBE_CITIES[0].id+'__bike']:42}};
+      CloudSave.user={uid:'p'}; CloudSave.ready=true; CloudSave.pending=true;
+      CloudSave.fb={db:{},fsM:{serverTimestamp:()=>0, doc:()=>0,runTransaction:async(_,fn)=>{
+        if(!online)throw Error('offline');
+        return fn({get:async()=>({exists:()=>true,data:()=>cloudDoc}),set:(_,data)=>{cloudDoc=data}});
+      }}};
+    `);
+    assert.equal(await a.run('CloudSave.flush()'),false);
+    a.run('online=true');
+    assert.equal(await a.run('CloudSave.flush()'),true);
+    const remote=JSON.parse(a.run('JSON.stringify(cloudDoc)'));
+    const id=a.run('GP_CITY.id');
+    assert.equal(!!remote.special.done[id],relation!=='newer');
+    assert.equal(remote.stars[id]||0,relation==='newer'?0:3);
+    assert.equal(remote.journey.mounts.car||0,relation==='newer'?0:1);
+    assert.ok(remote.trophies.gp,'lifetime champion is retained through reconnect');
+    const second=setup(new Map([['globerun_newgame_at','100']]));
+    second.run('syncWorldTourProgressUI=renderCityChips=refreshLobbyBestLabel=silent; app.mode="driving"');
+    second.run('CloudSave._merge('+JSON.stringify(remote)+')');
+    assert.equal(second.run('!!SpecialStages.snapshot().done[GP_CITY.id]'),relation!=='newer');
+    assert.equal(second.run('Trophies.has("gp")'),true);
+    assert.equal(second.run('app.records[GLOBE_CITIES[0].id+"__bike"]'),42);
+  });
+}
