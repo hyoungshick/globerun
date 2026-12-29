@@ -304,6 +304,9 @@ function finishGrandPrix() {
     });
     GrandPrix.pIdx = GrandPrix.line.length - 1;
     Object.assign(BonusRunner, {active:GrandPrix, phase:'run', setHud:noop});
+    // The real settlement now records the trophy before the mocked podium.
+    Trophies.award = Trophies.checkState = noop;
+    const BonusEscape = {}; // no escape scene in this Grand Prix timing fixture
     const finish = BonusRunner.finish;
     BonusRunner.finish = function(success) {
       app.finishes++;

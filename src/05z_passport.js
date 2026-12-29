@@ -192,8 +192,8 @@
         return true;
       },
       _next() {
-        // The ending's story and joyride are not covered: trophies wait for the journey recap.
-        if ((this._queue || []).length && (app.mode === 'endingStory' || app.mode === 'endingTour' || (typeof Story !== 'undefined' && Story.active))) {
+        // Keep the ceremony and ending uncluttered: trophies wait for their result/recap.
+        if ((this._queue || []).length && (app.mode === 'gpPodium' || app.mode === 'endingStory' || app.mode === 'endingTour' || (typeof Story !== 'undefined' && Story.active))) {
           this._showing = true; TourScope.cancel(this._holdT); this._holdT = TourScope.later(() => this._next(), 600, 'page'); return;
         }
         const t = (this._queue || []).shift();
