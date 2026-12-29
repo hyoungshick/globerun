@@ -498,7 +498,7 @@
         globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_special_v1:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'SpecialStages', merge: 'union', retryEarned: true },
-        globerun_parts_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Parts', merge: 'union' },
+        globerun_parts_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Parts', merge: 'union', retryEarned: true },
         globerun_story_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Story', merge: 'union', retryEarned: true },
         globerun_journey_v1:       { scope: 'tour', kind: 'json', owner: 'Journey' },
         globerun_tourstory_v1:     { scope: 'tour', kind: 'json', shape: 'array', owner: 'TourStory' },
@@ -616,7 +616,10 @@
         if (!Gate.write()) return false;
         return d && (d.scope !== 'tour' || (typeof CloudSave === 'undefined' || (!CloudSave.staleTab() && this._onTour())));
       },
-      write(key, value) {
+      // Only confirmed progress may be retried. A speculative purchase
+      // still joins the same durable and pending siblings, but a rejection
+      // must leave any previously confirmed retry untouched.
+      write(key, value, { confirmed = true } = {}) {
         const d = this.SCHEMA[key];
         if (!d) throw new Error('SaveStore.write: undeclared key ' + key);
         if (!this._canMutate(d)) return false;
@@ -643,7 +646,7 @@
           const project = this._writeProjections[key];
           if (stored === undefined) {
             if (project) value = project(value);
-            this._pendingWrites.set(key, { tour, value, forget });
+            if (confirmed) this._pendingWrites.set(key, { tour, value, forget });
             return false;
           }
           if (!forget) value = this.join(key, value, stored);
@@ -654,11 +657,11 @@
           if (retry) this._pendingWrites.delete(key);
           return true;
         } catch (e) {
-          if (retry) this._pendingWrites.set(key, { tour, value: this.join(key, value), forget });
+          if (retry && confirmed) this._pendingWrites.set(key, { tour, value: this.join(key, value), forget });
           return false;
         }
       },
-      // Flush at an explicit save boundary, including guest/pagehide. A
+      // Flush on recovery or at an explicit save boundary. A
       // late retry must not replace a record from another tab or tour.
       flushPending(deviceOnly = false) {
         let saved = true;
@@ -1060,7 +1063,7 @@
         this.user = u || null;
         this._outArmed = null;
         this.revision = null;
-        this._lastJourney = null; this._revisionSnapshot = null;
+        this._lastJourney = null; this._revisionSnapshot = null; this._partialSeq = null;
         this.seq = this.savedSeq = 0;
         this.writing = false; this._inflight = null;
         this.pending = !!u; this.dueT = 0; this.lastErr = '';
@@ -1217,8 +1220,16 @@
             // Reading the stored progress while composing the snapshot can
             // itself discover a failed stamp read. Never publish that snapshot.
             if (!TabLock.canWrite()) throw new Error('inactive_tab');
+            // Save independent progress even if the recap cannot be rebased.
+            // Preserve only a same-tour remote recap. Don't keep publishing
+            // the identical partial save while waiting for storage recovery.
+            const partial = typeof Journey !== 'undefined' && Journey.waitingForRead;
+            if (partial) {
+              if (this._partialSeq === this.seq && snapshotKey === this._revisionSnapshot) throw new Error('recap_unavailable');
+              payload.journey = remote && this._tourId(remote.newGameAt) === payload.newGameAt ? remote.journey ?? null : null;
+            }
             tx.set(ref, payload);
-            return { seq: this.seq, revision: payload.revision, snapshotKey: this._snapshotKey(payload), journey: JSON.stringify(payload.journey) };
+            return { seq: this.seq, partial, revision: payload.revision, snapshotKey: this._snapshotKey(payload), journey: JSON.stringify(payload.journey) };
           });
           if (!TabLock.canWrite()) throw new Error('inactive_tab');
           if (session !== this.session) throw new Error('session_changed');
@@ -1227,6 +1238,8 @@
           if (result.remote) this._merge(result.remote);
           this.revision = result.revision; this._revisionSnapshot = result.snapshotKey;
           if (!result.remote) {
+            this._partialSeq = result.partial ? result.seq : null;
+            if (result.partial) throw new Error('recap_unavailable');
             this._lastJourney = result.journey;
             return result.seq;
           }
@@ -1272,6 +1285,11 @@
           while (session === this.session && this.user && this.ready) {
             if (explicitFlush && typeof Journey !== 'undefined') {
               Journey.flushPending();
+              if (Journey.waitingForRead && this.synced()) {
+                // An explicit save promotes even quiet activity to work the
+                // cloud must retry, including changes during a prior write.
+                this.markDirty();
+              }
               // Quiet activity does not increment seq. At an explicit save
               // boundary compare it with the last committed snapshot after
               // EACH write, including one already in flight, before declaring
@@ -1306,8 +1324,25 @@
         this.dueT = performance.now() + 1500;   // changes close together go up as one write
       },
 
+      // Local durability is independent of auth, network and in-flight
+      // transactions. Use admitted frames, never a timer that outlives a tab.
+      _localDue: 0,
       update() {
-        if (this.pending && !this.writing && this.user && performance.now() >= this.dueT) this._write();
+        const now = performance.now();
+        if (now >= this._localDue) {
+          this._localDue = now + 2000;
+          this._flushLocal(true);
+        }
+        if (this.pending && !this.writing && this.user && now >= this.dueT) this._write();
+      },
+
+      _flushLocal(retryOnly = false) {
+        if (!TabLock.canWrite()) return false;
+        // Try every owner even if an earlier key is still unavailable.
+        const saved = SaveStore.flushPending();
+        const recap = typeof Journey === 'undefined' || Journey.flushPending(retryOnly);
+        const radio = this._flushRadio();
+        return saved && recap && radio && TabLock.canWrite();
       },
 
       _flushRadio() {
@@ -1319,11 +1354,9 @@
         if (!TabLock.canWrite()) return false;
         // Guests must persist buffered activity too. Signed-in callers
         // additionally check quiet changes throughout the bounded save loop.
-        const retrySaved = SaveStore.flushPending();
-        const localSaved = typeof Journey === 'undefined' || Journey.flushPending();
-        const radioSaved = this._flushRadio();
+        const saved = this._flushLocal();
         if (!TabLock.canWrite()) return false;
-        if (!this.user) return retrySaved && localSaved && radioSaved;
+        if (!this.user) return saved;
         return this._saveLatest(ms || 4000, true);
       },
 

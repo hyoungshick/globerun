@@ -93,7 +93,7 @@
         const next = this.snapshot(proposed);
         // A purchase is confirmed only after SaveStore verifies the write.
         // Keep the last known state and do not queue a speculative upgrade.
-        if (!SaveStore.write(this.KEY, next)) return false;
+        if (!SaveStore.write(this.KEY, next, { confirmed: false })) return false;
         this.state = next;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
         return true;
