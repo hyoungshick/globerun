@@ -1839,3 +1839,100 @@ test('checked explicit forget retry: old story reset cannot affect newer tour',a
   assert.equal(disk.get('globerun_newgame_at'),'200');
   assert.deepEqual(JSON.parse(disk.get(key)),{final:1});
 });
+
+for (const [fault, previous, elapsed, expected] of [
+  ['read', '18.00', 24, '18.00'], ['ignore', '31.00', 24, '24.00'], ['throw', '31.00', 24, '24.00']
+]) {
+  test('training durability: best survives ' + fault + ' and slower retry', async () => {
+    const key = 'globerun_training_best', disk = new Map([[key, previous]]);
+    const d = trainingFixture(disk);
+    d.run(`
+      const getBest = localStorage.getItem, setBest = localStorage.setItem;
+      localStorage.getItem = k => {
+        if (k === '${key}' && '${fault}' === 'read') throw Error('read');
+        return getBest(k);
+      };
+      localStorage.setItem = (k,v) => {
+        if (k === '${key}' && '${fault}' !== 'read') {
+          if ('${fault}' === 'throw') throw Error('write');
+          return;
+        }
+        setBest(k,v);
+      };
+      TrainingRun.elapsed = ${elapsed}; TrainingRun.finish();
+    `);
+    assert.equal(disk.get(key), previous);
+    assert.equal(await d.run('CloudSave.flush()'), false);
+    d.run('localStorage.getItem = getBest; localStorage.setItem = setBest; TrainingRun.begin(); TrainingRun.elapsed = 27; TrainingRun.finish()');
+    assert.equal(await d.run('CloudSave.flush()'), true);
+    assert.equal(disk.get(key), expected);
+  });
+}
+
+for (const action of ['finish', 'coach', 'again', 'brief']) {
+  test('training durability: ' + action + ' during storage outage', async () => {
+    const disk = new Map(), d = trainingFixture(disk);
+    if (action === 'again') {
+      disk.set('globerun_coach_v1', '1');
+      disk.set('globerun_first_guide_v1', '1');
+    }
+    d.run(`
+      const put = localStorage.setItem, del = localStorage.removeItem;
+      localStorage.setItem = localStorage.removeItem = () => {};
+      app.activeCity = GLOBE_CITIES[0]; app.paused = false;
+    `);
+    const [operation, check] = {
+      finish: ['TrainingRun.elapsed = 20; TrainingRun.finish()', 'TrainingRun.done() && !CoachTutorial.shouldRun()'],
+      coach: ['CoachTutorial.finish()', '!CoachTutorial.shouldRun() && !TrainingRun.done()'],
+      again: ['FirstGuide.again()', 'FirstGuide.due() && CoachTutorial.shouldRun()'],
+      brief: ['FirstGuide.begin()', 'ChaseBrief.due() && !FirstGuide.due()']
+    }[action];
+    d.run(operation);
+    assert.equal(d.run(check), true, 'live state');
+    assert.equal(await d.run('CloudSave.flush()'), false);
+    d.run('localStorage.setItem = put; localStorage.removeItem = del');
+    assert.equal(await d.run('CloudSave.flush()'), true);
+    const reload = setup(disk);
+    reload.run('app.activeCity = GLOBE_CITIES[0]');
+    assert.equal(reload.run(check), true, 'after reload');
+  });
+}
+
+test('training durability: lesson state and training records use the checked save boundary', () => {
+  const d = setup();
+  const keys = d.run('Object.entries(SaveStore.SCHEMA).filter(([,s]) => s.retryText).map(([k]) => k)');
+  assert.deepEqual([...keys].sort(), ['globerun_chase_brief_v1', 'globerun_coach_v1',
+    'globerun_first_guide_v1', 'globerun_training_best', 'globerun_training_v1']);
+  for (const name of ['TrainingRun', 'CoachTutorial', 'FirstGuide', 'ChaseBrief', 'CloudSave']) {
+    const methods = d.run(`Object.values(${name}).filter(v => typeof v === 'function').join('\\n')`);
+    assert.doesNotMatch(methods, /localStorage\.(?:get|set|remove)Item\(\s*(?:this\.KEY|CoachTutorial\.KEY|TrainingRun\.KEY|['"]globerun_(?:training|coach|first_guide|chase_brief))/, name);
+  }
+});
+
+test('training durability: obsolete coach and brief writes cannot outlive later choices', async () => {
+  const disk = new Map(), d = setup(disk);
+  d.run(`
+    app.activeCity = GLOBE_CITIES[0]; app.paused = false;
+    const put = localStorage.setItem, del = localStorage.removeItem;
+    localStorage.setItem = localStorage.removeItem = () => {};
+    CoachTutorial.finish(); FirstGuide.again(); FirstGuide.begin();
+    ChaseBrief.open = true; ChaseBrief.go();
+  `);
+  assert.equal(d.run('ChaseBrief.due()'), false);
+  assert.equal(d.run('CoachTutorial.shouldRun()'), true);
+  d.run('localStorage.setItem = put; localStorage.removeItem = del');
+  assert.equal(await d.run('CloudSave.flush()'), true);
+  assert.equal(disk.get('globerun_first_guide_v1'), '1');
+  assert.equal(disk.get('globerun_chase_brief_v1'), '1');
+  assert.equal(disk.has('globerun_coach_v1'), false);
+});
+
+test('training durability: standby cannot replay a buffered lesson over the new owner', async () => {
+  const disk = new Map(), a = setup(disk);
+  a.run('TabLock.start(); const put = localStorage.setItem; localStorage.setItem = () => {}; CoachTutorial.finish(); localStorage.setItem = put');
+  const b = setup(disk);
+  b.run('TabLock.start(); FirstGuide.again()');
+  assert.equal(await a.run('CloudSave.flush()'), false);
+  assert.equal(disk.has('globerun_coach_v1'), false);
+  assert.equal(b.run('CoachTutorial.shouldRun()'), true);
+});

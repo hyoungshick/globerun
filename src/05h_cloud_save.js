@@ -494,6 +494,8 @@
       //                attempts and the cache. Never replay an old choice across tours.
       //   retryLocal: a local-only lifetime union uses the same checked join/retry.
       //               Its owner may project the joined result to the existing storage cap.
+      //   retryText: existing training strings, with the fastest time or latest
+      //              explicit lesson state winning. Only completion is cloud-backed.
       SCHEMA: {
         globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
@@ -513,11 +515,11 @@
         globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union', retryLocal: true },
         globerun_newgame_at:       { scope: 'life', kind: 'text' },
         globerun_clears:           { scope: 'life', kind: 'text' },
-        globerun_training_best:    { scope: 'life', kind: 'text' },
-        globerun_training_v1:      { scope: 'life', kind: 'text' },
-        globerun_coach_v1:         { scope: 'life', kind: 'text' },
-        globerun_first_guide_v1:   { scope: 'life', kind: 'text' },
-        globerun_chase_brief_v1:   { scope: 'life', kind: 'text' },
+        globerun_training_best:    { scope: 'life', kind: 'text', retryText: 'best' },
+        globerun_training_v1:      { scope: 'life', kind: 'text', retryText: 'completed' },
+        globerun_coach_v1:         { scope: 'life', kind: 'text', retryText: 'latest' },
+        globerun_first_guide_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
+        globerun_chase_brief_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
         globerun_lang_v6:          { scope: 'device', kind: 'text' },
         globerun_gfx_tier:         { scope: 'device', kind: 'text' },
         globerun_comfort_v1:       { scope: 'device', kind: 'text' },
@@ -548,7 +550,33 @@
         }
         return join;
       },
-      join(key, ...sources) { return this._joins[key](...sources); },
+      join(key, ...sources) {
+        const policy = this.SCHEMA[key].retryText;
+        if (!policy) return this._joins[key](...sources);
+        if (policy === 'completed') return sources.includes('1') ? '1' : null;
+        if (policy === 'latest') return sources.find(v => v != null);
+        // Keep the original stored string (including precision) on a tie.
+        const times = sources.filter(v => Number.isFinite(Number(v)) && Number(v) > 0);
+        return times.reduce((best, v) => best == null || Number(v) <= Number(best) ? v : best, null);
+      },
+      _retry(key) {
+        const d = this.SCHEMA[key];
+        return d.retryText || ((d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key]);
+      },
+      // A completed or skipped lesson is a lifetime fact, even after the
+      // checked write succeeds and leaves the retry queue. A later read can
+      // still fail between that write and the actual transaction snapshot.
+      _trained: false,
+      trainingComplete() {
+        return this._trained || this.local('globerun_training_v1') === '1';
+      },
+      completeTraining() {
+        const changed = !this.trainingComplete();
+        this._trained = true;
+        if (changed) this.write('globerun_training_v1', '1');
+        this.write('globerun_coach_v1', '1');
+        return changed;
+      },
       // Both local and cloud copies use this numeric boundary. The existing
       // legacy-local migration allows malformed stored IDs as tour 0, but an
       // inaccessible key is not an absent or legacy value.
@@ -605,6 +633,7 @@
             if (pending.tour === null || pending.tour === this.localTourId()) return pending.value ?? null;
           } catch (e) { return undefined; }
         }
+        if (pending && d.retryText) return this.join(key, pending.value, this.peek(key));
         return this.peek(key);
       },
       // Join the stored value with the given sources: the owner's state, a cloud copy.
@@ -623,7 +652,7 @@
         // A gated or unavailable storage adapter may ignore a write without
         // throwing. Use the same checked mutation as reset/boot recovery;
         // owners (notably Journey) may discard retry state on true.
-        const retry = (d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key];
+        const retry = this._retry(key);
         let tour = null, pending, forget = false;
         if (retry) {
           try { if (d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
@@ -635,7 +664,7 @@
           forget = !!pending?.forget;
           // A mode snapshot includes an explicit, replaceable choice. The
           // latest choice takes precedence; union keys are order independent.
-          value = d.retryLatest ? this.join(key, value, pending?.value) : this.join(key, pending?.value, value);
+          value = d.retryLatest || d.retryText ? this.join(key, value, pending?.value) : this.join(key, pending?.value, value);
           // Re-read at the actual write boundary, not only on retry. A
           // failed earlier read in an owner may have omitted a valid sibling.
           // Never overwrite a value until it can be read and joined.
@@ -663,7 +692,8 @@
       flushPending(deviceOnly = false) {
         let saved = true;
         for (const [key, pending] of this._pendingWrites) {
-          if (deviceOnly && !this.SCHEMA[key].retryLocal) continue;
+          const d = this.SCHEMA[key];
+          if (deviceOnly && !d.retryLocal && (!d.retryText || d.retryText === 'completed')) continue;
           if (pending.tour !== null) {
             let tour;
             try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
@@ -681,7 +711,7 @@
         // The explicit forget supersedes any old buffered union, including
         // when storage silently ignores the removal. Retain the intent at
         // the same ownership boundary until a checked mutation succeeds.
-        const retry = (d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key];
+        const retry = this._retry(key);
         let tour = null;
         try { if (retry && d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
         try {
@@ -1121,10 +1151,7 @@
         if (typeof Story !== 'undefined' && d.story) Story.merge(d.story);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
         if (!app.lockedNextCityId && d.lockedNext) app.lockedNextCityId = d.lockedNext;
-        try {
-          if (d.training) localStorage.setItem('globerun_training_v1', '1');
-          if (d.training) localStorage.setItem('globerun_coach_v1', '1');
-        } catch (e) {}
+        if (d.training) SaveStore.completeTraining();
         savePbRecords(true);
         if (typeof Trophies !== 'undefined') Trophies.catchUp();
         syncWorldTourProgressUI();
@@ -1146,8 +1173,7 @@
       _payload() {
         const records = { ...app.records }, cleared = { ...app.clearedRegions }, stars = { ...app.cityStars };
         mergeStoredProgress(records, cleared, stars);
-        let training = false;
-        try { training = localStorage.getItem('globerun_training_v1') === '1'; } catch (e) {}
+        const training = SaveStore.trainingComplete();
         return {
           v: SaveStore.VERSION,
           cleared, stars,
@@ -1214,6 +1240,8 @@
             if (remote && (revision !== this.revision || snapshotKey !== this._revisionSnapshot)) return { remote, revision, snapshotKey };
             // tx.set takes a snapshot now. Changes during commit still bump seq.
             const payload = { ...this._payload(), revision: revision + 1 };
+            // Known revisions skip _merge. Include their lifetime evidence too.
+            if (remote?.training === true) payload.training = true;
             // Reading the stored progress while composing the snapshot can
             // itself discover a failed stamp read. Never publish that snapshot.
             if (!TabLock.canWrite()) throw new Error('inactive_tab');
