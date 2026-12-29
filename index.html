@@ -19587,7 +19587,7 @@
 
       shouldRun() {
         try { if (new URLSearchParams(location.search).get('coach') === '1') return true; } catch (e) {}
-        try { return localStorage.getItem(this.KEY) !== '1'; } catch (e) { return false; }
+        const v = SaveStore.local(this.KEY); return v !== undefined && v !== '1';
       },
 
       // Called when a city's free ride starts. Only a regular monster city teaches.
@@ -19602,7 +19602,7 @@
 
       finish() {
         this.active = false; this.step = -1; this.scale = 1; this.lesson = null;
-        try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+        SaveStore.write(this.KEY, '1');
         this._render();
       },
 
@@ -21903,7 +21903,7 @@
       STEPS: ['left', 'right', 'jump', 'dash', 'dodgeL', 'dodgeR'],
       name() { return this.STEPS[this.step]; },
 
-      done() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
+      done() { const v = SaveStore.local(this.KEY); return v === undefined || v === '1'; },
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
@@ -22277,7 +22277,7 @@
       finish() {
         this.active = false;
         this.sideArrow(null);
-        try { localStorage.setItem(this.KEY, '1'); localStorage.setItem(CoachTutorial.KEY, '1'); } catch (e) {}
+        SaveStore.completeTraining();
         this._clearProps();
         HQVoice.say('tut_done', { prio: 2, cd: 0, maxDelay: 3000 });
         document.getElementById('trainingPanel').classList.add('hidden');
@@ -22285,13 +22285,14 @@
         const en = app.lang === 'en';
         // A time to beat: the whole drill set, best kept.
         const sec = this.elapsed;
-        let best = 0; try { best = parseFloat(localStorage.getItem('globerun_training_best')) || 0; } catch (e) {}
-        const isBest = !best || sec < best;
-        if (isBest) { best = sec; try { localStorage.setItem('globerun_training_best', String(sec.toFixed(2))); } catch (e) {} }
+        const key = 'globerun_training_best', previous = SaveStore.local(key);
+        const best = Number(SaveStore.join(key, previous));
+        const isBest = previous !== undefined && (!best || sec < best);
+        if ((isBest || previous === undefined) && Number(sec.toFixed(2)) > 0) SaveStore.write(key, sec.toFixed(2));
         const f = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
         d.querySelector('[data-td-msg]').textContent = en
-          ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : ` · best ${f(best)}`}`
-          : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : ` · 최고 ${f(best)}`}`;
+          ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : best ? ` · best ${f(best)}` : ''}`
+          : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : best ? ` · 최고 ${f(best)}` : ''}`;
         d.querySelector('[data-td-go]').textContent = en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶';
         d.querySelector('[data-td-lobby]').textContent = en ? 'Practice again' : '한 번 더 연습';
         d.classList.remove('hidden');
@@ -22334,14 +22335,7 @@
       },
 
       skip() {
-        let changed = false;
-        try {
-          if (!this.done()) {
-            localStorage.setItem(this.KEY, '1');
-            changed = true;
-          }
-          localStorage.setItem(CoachTutorial.KEY, '1');
-        } catch (e) {}
+        const changed = SaveStore.completeTraining();
         // The first skip changes the training flag in the cloud payload, even mid-write.
         if (changed && typeof CloudSave !== 'undefined') CloudSave.markDirty();
         this.active = false;
@@ -22870,11 +22864,13 @@
       //                attempts and the cache. Never replay an old choice across tours.
       //   retryLocal: a local-only lifetime union uses the same checked join/retry.
       //               Its owner may project the joined result to the existing storage cap.
+      //   retryText: existing training strings, with the fastest time or latest
+      //              explicit lesson state winning. Only completion is cloud-backed.
       SCHEMA: {
         globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_special_v1:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'SpecialStages', merge: 'union', retryEarned: true },
-        globerun_parts_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Parts', merge: 'union' },
+        globerun_parts_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Parts', merge: 'union', retryEarned: true },
         globerun_story_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Story', merge: 'union', retryEarned: true },
         globerun_journey_v1:       { scope: 'tour', kind: 'json', owner: 'Journey' },
         globerun_tourstory_v1:     { scope: 'tour', kind: 'json', shape: 'array', owner: 'TourStory' },
@@ -22889,11 +22885,11 @@
         globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union', retryLocal: true },
         globerun_newgame_at:       { scope: 'life', kind: 'text' },
         globerun_clears:           { scope: 'life', kind: 'text' },
-        globerun_training_best:    { scope: 'life', kind: 'text' },
-        globerun_training_v1:      { scope: 'life', kind: 'text' },
-        globerun_coach_v1:         { scope: 'life', kind: 'text' },
-        globerun_first_guide_v1:   { scope: 'life', kind: 'text' },
-        globerun_chase_brief_v1:   { scope: 'life', kind: 'text' },
+        globerun_training_best:    { scope: 'life', kind: 'text', retryText: 'best' },
+        globerun_training_v1:      { scope: 'life', kind: 'text', retryText: 'completed' },
+        globerun_coach_v1:         { scope: 'life', kind: 'text', retryText: 'latest' },
+        globerun_first_guide_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
+        globerun_chase_brief_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
         globerun_lang_v6:          { scope: 'device', kind: 'text' },
         globerun_gfx_tier:         { scope: 'device', kind: 'text' },
         globerun_comfort_v1:       { scope: 'device', kind: 'text' },
@@ -22924,7 +22920,33 @@
         }
         return join;
       },
-      join(key, ...sources) { return this._joins[key](...sources); },
+      join(key, ...sources) {
+        const policy = this.SCHEMA[key].retryText;
+        if (!policy) return this._joins[key](...sources);
+        if (policy === 'completed') return sources.includes('1') ? '1' : null;
+        if (policy === 'latest') return sources.find(v => v != null);
+        // Keep the original stored string (including precision) on a tie.
+        const times = sources.filter(v => Number.isFinite(Number(v)) && Number(v) > 0);
+        return times.reduce((best, v) => best == null || Number(v) <= Number(best) ? v : best, null);
+      },
+      _retry(key) {
+        const d = this.SCHEMA[key];
+        return d.retryText || ((d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key]);
+      },
+      // A completed or skipped lesson is a lifetime fact, even after the
+      // checked write succeeds and leaves the retry queue. A later read can
+      // still fail between that write and the actual transaction snapshot.
+      _trained: false,
+      trainingComplete() {
+        return this._trained || this.local('globerun_training_v1') === '1';
+      },
+      completeTraining() {
+        const changed = !this.trainingComplete();
+        this._trained = true;
+        if (changed) this.write('globerun_training_v1', '1');
+        this.write('globerun_coach_v1', '1');
+        return changed;
+      },
       // Both local and cloud copies use this numeric boundary. The existing
       // legacy-local migration allows malformed stored IDs as tour 0, but an
       // inaccessible key is not an absent or legacy value.
@@ -22981,6 +23003,7 @@
             if (pending.tour === null || pending.tour === this.localTourId()) return pending.value ?? null;
           } catch (e) { return undefined; }
         }
+        if (pending && d.retryText) return this.join(key, pending.value, this.peek(key));
         return this.peek(key);
       },
       // Join the stored value with the given sources: the owner's state, a cloud copy.
@@ -22992,14 +23015,17 @@
         if (!Gate.write()) return false;
         return d && (d.scope !== 'tour' || (typeof CloudSave === 'undefined' || (!CloudSave.staleTab() && this._onTour())));
       },
-      write(key, value) {
+      // Only confirmed progress may be retried. A speculative purchase
+      // still joins the same durable and pending siblings, but a rejection
+      // must leave any previously confirmed retry untouched.
+      write(key, value, { confirmed = true } = {}) {
         const d = this.SCHEMA[key];
         if (!d) throw new Error('SaveStore.write: undeclared key ' + key);
         if (!this._canMutate(d)) return false;
         // A gated or unavailable storage adapter may ignore a write without
         // throwing. Use the same checked mutation as reset/boot recovery;
         // owners (notably Journey) may discard retry state on true.
-        const retry = (d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key];
+        const retry = this._retry(key);
         let tour = null, pending, forget = false;
         if (retry) {
           try { if (d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
@@ -23011,7 +23037,7 @@
           forget = !!pending?.forget;
           // A mode snapshot includes an explicit, replaceable choice. The
           // latest choice takes precedence; union keys are order independent.
-          value = d.retryLatest ? this.join(key, value, pending?.value) : this.join(key, pending?.value, value);
+          value = d.retryLatest || d.retryText ? this.join(key, value, pending?.value) : this.join(key, pending?.value, value);
           // Re-read at the actual write boundary, not only on retry. A
           // failed earlier read in an owner may have omitted a valid sibling.
           // Never overwrite a value until it can be read and joined.
@@ -23019,7 +23045,7 @@
           const project = this._writeProjections[key];
           if (stored === undefined) {
             if (project) value = project(value);
-            this._pendingWrites.set(key, { tour, value, forget });
+            if (confirmed) this._pendingWrites.set(key, { tour, value, forget });
             return false;
           }
           if (!forget) value = this.join(key, value, stored);
@@ -23030,16 +23056,17 @@
           if (retry) this._pendingWrites.delete(key);
           return true;
         } catch (e) {
-          if (retry) this._pendingWrites.set(key, { tour, value: this.join(key, value), forget });
+          if (retry && confirmed) this._pendingWrites.set(key, { tour, value: this.join(key, value), forget });
           return false;
         }
       },
-      // Flush at an explicit save boundary, including guest/pagehide. A
+      // Flush on recovery or at an explicit save boundary. A
       // late retry must not replace a record from another tab or tour.
       flushPending(deviceOnly = false) {
         let saved = true;
         for (const [key, pending] of this._pendingWrites) {
-          if (deviceOnly && !this.SCHEMA[key].retryLocal) continue;
+          const d = this.SCHEMA[key];
+          if (deviceOnly && !d.retryLocal && (!d.retryText || d.retryText === 'completed')) continue;
           if (pending.tour !== null) {
             let tour;
             try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
@@ -23057,7 +23084,7 @@
         // The explicit forget supersedes any old buffered union, including
         // when storage silently ignores the removal. Retain the intent at
         // the same ownership boundary until a checked mutation succeeds.
-        const retry = (d.retryEarned || d.retryLatest || d.retryLocal) && this._joins[key];
+        const retry = this._retry(key);
         let tour = null;
         try { if (retry && d.scope === 'tour') tour = this.localTourId(); } catch (e) { return false; }
         try {
@@ -23352,12 +23379,27 @@
       },
 
       async init() {
+        if (this._listening) return;
+        this._listening = true;
         this._ui();
         // Local journey buffers must survive leaving the page even without
         // Firebase config, sign-in, or a successful SDK load.
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flush(); });
         window.addEventListener('pagehide', () => this.flush());
         if (!this.configured()) return;
+        // Keep page lifecycle listeners separate from retryable SDK setup.
+        // A reconnect can arrive just before a previous import rejects.
+        window.addEventListener('online', () => {
+          if (!Gate.callback() || this.ready) return;
+          if (this.state === 'loading') this._reconnect = true;
+          else this._connect();
+        });
+        return this._connect();
+      },
+
+      async _connect() {
+        if (this.ready || this.state === 'loading' || !this.configured() || !Gate.callback()) return;
+        this._reconnect = false;
         this.state = 'loading'; this._ui();
         try {
           const [appM, authM, fsM] = await Promise.all([
@@ -23365,16 +23407,19 @@
             import(this.SDK + 'firebase-auth.js'),
             import(this.SDK + 'firebase-firestore.js')
           ]);
+          if (!Gate.callback()) return;
           const fbApp = appM.initializeApp(window.GLOBERUN_FIREBASE);
           const auth = authM.getAuth(fbApp);
           const db = fsM.getFirestore(fbApp);
+          authM.getRedirectResult(auth).catch(() => {});
+          authM.onAuthStateChanged(auth, (u) => { if (Gate.callback()) return this._onUser(u); });
           this.fb = { appM, authM, fsM, auth, db };
           this.ready = true;
-          this.state = 'out';
-          authM.getRedirectResult(auth).catch(() => {});
-          authM.onAuthStateChanged(auth, (u) => this._onUser(u));
+          this.lastErr = ''; this.state = 'out';
         } catch (e) {
+          if (!Gate.callback()) return;
           this.state = 'error'; this.lastErr = String(e && e.message || e);
+          if (this._reconnect) return this._connect();
           console.warn('[CloudSave] init failed', e);
         }
         this._ui();
@@ -23395,7 +23440,13 @@
       },
 
       async signIn() {
-        if (!this.ready) { if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았어요.'); return; }
+        if (!this.ready) {
+          if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았어요.');
+          // A CDN failure may not produce a browser online event. Reconnect
+          // on demand, leaving a popup to a fresh gesture after auth restores.
+          else if (this.state === 'error') return this._connect();
+          return;
+        }
         return this._authOnce(async current => {
           const { authM, auth } = this.fb;
           const provider = new authM.GoogleAuthProvider();
@@ -23436,7 +23487,7 @@
         this.user = u || null;
         this._outArmed = null;
         this.revision = null;
-        this._lastJourney = null; this._revisionSnapshot = null;
+        this._lastJourney = null; this._revisionSnapshot = null; this._partialSeq = null;
         this.seq = this.savedSeq = 0;
         this.writing = false; this._inflight = null;
         this.pending = !!u; this.dueT = 0; this.lastErr = '';
@@ -23497,10 +23548,7 @@
         if (typeof Story !== 'undefined' && d.story) Story.merge(d.story);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
         if (!app.lockedNextCityId && d.lockedNext) app.lockedNextCityId = d.lockedNext;
-        try {
-          if (d.training) localStorage.setItem('globerun_training_v1', '1');
-          if (d.training) localStorage.setItem('globerun_coach_v1', '1');
-        } catch (e) {}
+        if (d.training) SaveStore.completeTraining();
         savePbRecords(true);
         if (typeof Trophies !== 'undefined') Trophies.catchUp();
         syncWorldTourProgressUI();
@@ -23522,8 +23570,7 @@
       _payload() {
         const records = { ...app.records }, cleared = { ...app.clearedRegions }, stars = { ...app.cityStars };
         mergeStoredProgress(records, cleared, stars);
-        let training = false;
-        try { training = localStorage.getItem('globerun_training_v1') === '1'; } catch (e) {}
+        const training = SaveStore.trainingComplete();
         return {
           v: SaveStore.VERSION,
           cleared, stars,
@@ -23590,11 +23637,21 @@
             if (remote && (revision !== this.revision || snapshotKey !== this._revisionSnapshot)) return { remote, revision, snapshotKey };
             // tx.set takes a snapshot now. Changes during commit still bump seq.
             const payload = { ...this._payload(), revision: revision + 1 };
+            // Known revisions skip _merge. Include their lifetime evidence too.
+            if (remote?.training === true) payload.training = true;
             // Reading the stored progress while composing the snapshot can
             // itself discover a failed stamp read. Never publish that snapshot.
             if (!TabLock.canWrite()) throw new Error('inactive_tab');
+            // Save independent progress even if the recap cannot be rebased.
+            // Preserve only a same-tour remote recap. Don't keep publishing
+            // the identical partial save while waiting for storage recovery.
+            const partial = typeof Journey !== 'undefined' && Journey.waitingForRead;
+            if (partial) {
+              if (this._partialSeq === this.seq && snapshotKey === this._revisionSnapshot) throw new Error('recap_unavailable');
+              payload.journey = remote && this._tourId(remote.newGameAt) === payload.newGameAt ? remote.journey ?? null : null;
+            }
             tx.set(ref, payload);
-            return { seq: this.seq, revision: payload.revision, snapshotKey: this._snapshotKey(payload), journey: JSON.stringify(payload.journey) };
+            return { seq: this.seq, partial, revision: payload.revision, snapshotKey: this._snapshotKey(payload), journey: JSON.stringify(payload.journey) };
           });
           if (!TabLock.canWrite()) throw new Error('inactive_tab');
           if (session !== this.session) throw new Error('session_changed');
@@ -23603,6 +23660,8 @@
           if (result.remote) this._merge(result.remote);
           this.revision = result.revision; this._revisionSnapshot = result.snapshotKey;
           if (!result.remote) {
+            this._partialSeq = result.partial ? result.seq : null;
+            if (result.partial) throw new Error('recap_unavailable');
             this._lastJourney = result.journey;
             return result.seq;
           }
@@ -23648,6 +23707,11 @@
           while (session === this.session && this.user && this.ready) {
             if (explicitFlush && typeof Journey !== 'undefined') {
               Journey.flushPending();
+              if (Journey.waitingForRead && this.synced()) {
+                // An explicit save promotes even quiet activity to work the
+                // cloud must retry, including changes during a prior write.
+                this.markDirty();
+              }
               // Quiet activity does not increment seq. At an explicit save
               // boundary compare it with the last committed snapshot after
               // EACH write, including one already in flight, before declaring
@@ -23682,8 +23746,25 @@
         this.dueT = performance.now() + 1500;   // changes close together go up as one write
       },
 
+      // Local durability is independent of auth, network and in-flight
+      // transactions. Use admitted frames, never a timer that outlives a tab.
+      _localDue: 0,
       update() {
-        if (this.pending && !this.writing && this.user && performance.now() >= this.dueT) this._write();
+        const now = performance.now();
+        if (now >= this._localDue) {
+          this._localDue = now + 2000;
+          this._flushLocal(true);
+        }
+        if (this.pending && !this.writing && this.user && now >= this.dueT) this._write();
+      },
+
+      _flushLocal(retryOnly = false) {
+        if (!TabLock.canWrite()) return false;
+        // Try every owner even if an earlier key is still unavailable.
+        const saved = SaveStore.flushPending();
+        const recap = typeof Journey === 'undefined' || Journey.flushPending(retryOnly);
+        const radio = this._flushRadio();
+        return saved && recap && radio && TabLock.canWrite();
       },
 
       _flushRadio() {
@@ -23695,11 +23776,9 @@
         if (!TabLock.canWrite()) return false;
         // Guests must persist buffered activity too. Signed-in callers
         // additionally check quiet changes throughout the bounded save loop.
-        const retrySaved = SaveStore.flushPending();
-        const localSaved = typeof Journey === 'undefined' || Journey.flushPending();
-        const radioSaved = this._flushRadio();
+        const saved = this._flushLocal();
         if (!TabLock.canWrite()) return false;
-        if (!this.user) return retrySaved && localSaved && radioSaved;
+        if (!this.user) return saved;
         return this._saveLatest(ms || 4000, true);
       },
 
@@ -26277,21 +26356,22 @@
       KEY: 'globerun_first_guide_v1',
       due() {
         if (window.__qaSkipFlow || countClearedWorldRegions() > 0) return false;
-        let v = null;
-        try { v = localStorage.getItem(this.KEY); } catch (e) { return false; }
+        const v = SaveStore.local(this.KEY);
+        if (v === undefined) return false;
         if (v === 'again') return true;
         return v !== '1' && !TrainingRun.done();
       },
       // Called by START: arms the first chase's mission card, once.
       begin() {
-        try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+        SaveStore.write(this.KEY, '1');
         ChaseBrief.arm();
       },
       // Start over from the pause menu: guide the new tour like a first one (free-ride lesson,
       // mission card and the chase tips).
       again() {
         FirstRun.forgetHints();
-        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); } catch (e) {}
+        SaveStore.write(this.KEY, 'again');
+        SaveStore.drop(CoachTutorial.KEY);
       }
     };
 
@@ -26355,11 +26435,11 @@
     const ChaseBrief = {
       KEY: 'globerun_chase_brief_v1',
       open: false, _go: null, _keys: null,
-      arm() { try { localStorage.setItem(this.KEY, 'due'); } catch (e) {} },
+      arm() { SaveStore.write(this.KEY, 'due'); },
       due() {
         const c = app.activeCity;
         if (!c || c.isTutorial || c.isBonus || c.isFinal || app.cityDrive) return false;
-        try { return localStorage.getItem(this.KEY) === 'due'; } catch (e) { return false; }
+        return SaveStore.local(this.KEY) === 'due';
       },
       tips() {
         const en = app.lang === 'en', touch = CoachTutorial.isTouch();
@@ -26394,7 +26474,7 @@
         if (!this.open || !Gate.unpaused()) return;
         // A press that synchronously opened the card may have finished after show().
         DrivingInput.reset();
-        try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+        SaveStore.write(this.KEY, '1');
         const f = this._go;
         this.reset();
         SoundStudio.playUiConfirmSweep();
@@ -26503,7 +26583,7 @@
         const next = this.snapshot(proposed);
         // A purchase is confirmed only after SaveStore verifies the write.
         // Keep the last known state and do not queue a speculative upgrade.
-        if (!SaveStore.write(this.KEY, next)) return false;
+        if (!SaveStore.write(this.KEY, next, { confirmed: false })) return false;
         this.state = next;
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
         return true;
@@ -33360,7 +33440,8 @@
     // =====================================================================================
     const Journey = {
       KEY: 'globerun_journey_v1', s: null, _dirty: 0,
-      _pending: { rams: 0, sec: 0, ride: {} },
+      _pending: { rams: 0, sec: 0, ride: {}, mounts: {}, losses: {}, order: [], rides: {} },
+      _retry: false, waitingForRead: false,
       _blank() { return { order: [], mounts: {}, ride: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
       MAX_COUNT: 1e7,   // rams, wins or seconds: far beyond any tour, far below a corrupted value
       _stageIds() {
@@ -33374,13 +33455,21 @@
       // max-count / closest-win merge policy for independent devices.
       snapshot(remote, includePending = true) {
         // Tour logs are scoped to the pinned tour, unlike lifetime trophies.
-        const s = SaveStore.join(this.KEY, SaveStore.local(this.KEY), this.s, remote);
+        return this._compose(SaveStore.local(this.KEY), remote, includePending);
+      },
+      _compose(local, remote, includePending) {
+        const s = SaveStore.join(this.KEY, local, this.s, remote);
         if (includePending) {
           // Add unpersisted local activity after merging all saved totals,
           // so a larger remote snapshot cannot swallow the pending delta.
           const p = this._pending;
           s.rams += p.rams; s.sec += p.sec;
-          Object.keys(p.ride).forEach(id => { s.ride[id] = (s.ride[id] || 0) + p.ride[id]; });
+          for (const k of ['ride', 'mounts', 'losses']) {
+            for (const [id, n] of Object.entries(p[k])) s[k][id] = (s[k][id] || 0) + n;
+          }
+          for (const id of p.order) if (!s.order.includes(id)) s.order.push(id);
+          Object.assign(s.rides, p.rides);
+          if (p.clutch && (!s.clutch || p.clutch.left < s.clutch.left)) s.clutch = { ...p.clutch };
         }
         return s;
       },
@@ -33423,37 +33512,49 @@
       // The recap and cloud upload read an independent copy. Avoid storage
       // reads on the per-frame clock and ram paths.
       load() { return this.snapshot(); },
-      save(quiet, s = this.snapshot()) {
-        this.s = s;
-        const stored = SaveStore.write(this.KEY, s);
-        // The pending delta is now in s, whether or not storage accepted it.
-        // Keep a retry marker (not that delta) until the cache is durable.
-        this._dirty = stored ? 0 : 1;
-        this._pending = { rams: 0, sec: 0, ride: {} };
+      save(quiet, remote) {
+        // Never replace a log whose baseline we couldn't read. Keep the
+        // bounded, additive changes separate until we can rebase them once.
+        const local = SaveStore.local(this.KEY);
+        this.waitingForRead = local === undefined && SaveStore._onTour();
+        this.s = this._compose(local, remote, !this.waitingForRead);
+        if (!this.waitingForRead) this._pending = this._blank();
+        // A failed write may already have reached disk (readback error).
+        // Retry its absolute totals, never the same delta a second time.
+        this._retry = this.waitingForRead || !SaveStore.write(this.KEY, this.s);
+        this._dirty = this._retry ? 1 : 0;
         if (!quiet) CloudSave.markDirty();
-        return stored;
+        return !this._retry;
       },
-      // Commit pending counters to the shared local cache before a cloud
-      // transaction starts, never inside its potentially repeated callback.
-      flushPending() { return !this._dirty || this.save(true); },
+      flushPending(retryOnly = false) {
+        return !(retryOnly ? this._retry : this._dirty) || this.save(true);
+      },
       merge(o) {
-        if (!o || typeof o !== 'object') return;
-        this.save(true, this.snapshot(o));
+        if (o && typeof o === 'object') this.save(true, o);
       },
-      reset() { this.save(false, this._blank()); },
+      reset() {
+        this.s = null;
+        this._pending = this._blank();
+        this.save(false);
+      },
       won(city, already) {
         if (!city || city.isTutorial) return;
-        const s = this.snapshot();
+        const s = this._pending;
         s.mounts[app.mountId] = (s.mounts[app.mountId] || 0) + 1;
         if (!already && !city.isBonus && !city.isFinal && !s.order.includes(city.id)) s.order.push(city.id);
         if (!city.isBonus && !city.isFinal) {
-          s.rides[city.id] = app.mountId;                    // the ride this city was last won on
-          const left = Math.max(0, app.timeLeft || 0);       // the closest win of the tour
+          s.rides[city.id] = app.mountId;
+          const left = Math.max(0, app.timeLeft || 0);
           if (!s.clutch || left < s.clutch.left) s.clutch = { id: city.id, left: Math.round(left * 10) / 10 };
         }
-        this.save(false, s);
+        this.save(false);
       },
-      lost(id) { if (!id) return; const s = this.snapshot(); s.losses[id] = (s.losses[id] || 0) + 1; this.save(false, s); },
+      lost(id) {
+        if (!id) return;
+        const s = this._pending;
+        s.losses[id] = (s.losses[id] || 0) + 1;
+        this.save(false);
+      },
       // A newer cloud tour resets the recap synchronously, but the old
       // run's world is abandoned on a later tick. It cannot add to the reset
       // log. Comparing pinned IDs avoids per-frame localStorage reads.
