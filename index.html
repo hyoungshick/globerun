@@ -23967,11 +23967,11 @@
     };
 
     const BonusRunner = {
-      active: null, phase: 'off', t: 0, countStep: -1, hits: 0,
+      active: null, phase: 'off', t: 0, countStep: -1, hits: 0, _completion: null,
 
       // Common entry: the city is built; hide the regular monster and run the intro.
       start(stage) {
-        this.active = stage; this.phase = 'intro'; this.t = 0; this.countStep = -1; this.hits = 0;
+        this.active = stage; this.phase = 'intro'; this.t = 0; this.countStep = -1; this.hits = 0; this._completion = null;
         StageFlow.active = false;
         this.boss = StageFlow.holdBoss();
         StageFlow._showCityWorld();
@@ -24051,31 +24051,50 @@
         const st = this.active;
         if (!st) return;
         if (staleRun()) { abandonStaleRun(); return; }
-        // One outcome per run (RunEnd): the K.O. or the podium that already decided it may carry on.
-        const kind = success ? 'win' : 'loss';
-        if (typeof RunEnd !== 'undefined' && !RunEnd.is(kind) && !RunEnd.settle(kind)) return;
-        // A stage with a ceremony (the Grand Prix podium) plays it first, then comes back here.
-        if (success && st.ceremony && !st.ceremonyDone) { app.mode = 'gpPodium'; st.ceremony(() => { if (this.active !== st) return; app.mode = 'driving'; this.finish(success); }); return; }
-        this.active = null; this.phase = 'off';
+        // One outcome per run (RunEnd). Persist the result at settlement,
+        // before any podium or other presentation: the player may leave
+        // during that show. The completion holds the single committed
+        // result until its run-scoped presentation is allowed to finish.
+        let completion = this._completion;
+        if (!completion) {
+          const kind = success ? 'win' : 'loss';
+          if (typeof RunEnd !== 'undefined' && !RunEnd.is(kind) && !RunEnd.settle(kind)) return;
+          const podium = success && st.ceremony && !st.ceremonyDone;
+          app.mode = podium ? 'gpPodium' : 'stageClear';
+          completion = this._completion = { success, waiting: true, result: null };
+          const r = completion.result = st.result(success);
+          if (!app.cityStars) app.cityStars = {};
+          app.cityStars[app.activeCity.id] = Math.max(app.cityStars[app.activeCity.id] || 0, r.stars || 0);
+          savePbRecords();
+          // Leaving before settlement or running out of hearts keeps the
+          // bonus for retry. Seeing the result presentation is not required.
+          if (success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
+          if (success) Journey.won(app.activeCity, true); else Journey.lost(app.activeCity.id);
+          // The escape must be passed and follows the difficulty.
+          if (success && st === BonusEscape && typeof GameMode !== 'undefined') GameMode.noteWin();
+          if (typeof Trophies !== 'undefined') Trophies.checkState();
+          if (podium) {
+            st.ceremony(TourScope.bind(() => {
+              if (this._completion !== completion || this.active !== st) return;
+              completion.waiting = false;
+              app.mode = 'driving';
+              this.finish(success);
+            }, 'run'));
+            return;
+          }
+          completion.waiting = false;
+        }
+        if (completion.waiting) return;
+        // Presentation/cleanup happens once, after the ceremony if any.
+        success = completion.success;
+        const r = completion.result;
+        this._completion = null; this.active = null; this.phase = 'off';
         app.mode = 'stageClear'; app.lastRunWon = !!success; app.speed = 0;
         document.body.classList.remove('phase-bonus');
         this._hud(false);
-        const r = st.result(success);
-        // Bonus stars count toward the star shop like city stars.
-        if (!app.cityStars) app.cityStars = {};
-        app.cityStars[app.activeCity.id] = Math.max(app.cityStars[app.activeCity.id] || 0, r.stars || 0);
-        savePbRecords();
         app.bonusReward = null;
         if (st.cleanup) st.cleanup();
-        // Out of hearts is a failed stage in every bonus too (owner, 2026-12): no stars, no reward, try again.
         const mustRetry = !success;
-        // A bonus stage counts as done once it has been played to its end; leaving half-way or running
-        // out of hearts keeps it for the next try.
-        if (success) { SpecialStages.state.done[app.activeCity.id] = true; SpecialStages.save(); }
-        if (success) Journey.won(app.activeCity, true); else Journey.lost(app.activeCity.id);
-        // The escape must be passed and follows the difficulty, so it counts toward the tour's mark.
-        if (success && st === BonusEscape && typeof GameMode !== 'undefined') GameMode.noteWin();
-        if (typeof Trophies !== 'undefined') Trophies.checkState();
         if (mustRetry) {
           // Caught: like losing a city, the only way on is to try again (retry or START from the globe).
           if (typeof RetryCushion !== 'undefined') RetryCushion.lost(app.activeCity.id);
@@ -24117,6 +24136,7 @@
       },
 
       abort() {
+        this._completion = null;
         if (!this.active) return;
         if (this.active.cleanup) this.active.cleanup();
         this.active = null; this.phase = 'off';
@@ -34818,8 +34838,8 @@
         return true;
       },
       _next() {
-        // The ending's story and joyride are not covered: trophies wait for the journey recap.
-        if ((this._queue || []).length && (app.mode === 'endingStory' || app.mode === 'endingTour' || (typeof Story !== 'undefined' && Story.active))) {
+        // Keep the ceremony and ending uncluttered: trophies wait for their result/recap.
+        if ((this._queue || []).length && (app.mode === 'gpPodium' || app.mode === 'endingStory' || app.mode === 'endingTour' || (typeof Story !== 'undefined' && Story.active))) {
           this._showing = true; TourScope.cancel(this._holdT); this._holdT = TourScope.later(() => this._next(), 600, 'page'); return;
         }
         const t = (this._queue || []).shift();
