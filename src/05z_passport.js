@@ -104,6 +104,7 @@
     // and merged across devices.
     const Trophies = {
       KEY: 'globerun_trophies_v1',
+      WITNESS_KEY: 'globerun_trophy_witness_v1',
       got: null,
       LIST: [
         { id: 'first', icon: '🗺️', ko: '첫 정복', en: 'First Conquest', dko: '첫 도시를 지켜내요', den: 'Free your first city' },
@@ -139,6 +140,25 @@
         }
         return out;
       },
+      // Event-only achievements need their own durable receipt; legacy stars
+      // are not proof of an actual flawless win.
+      _joinWitness(...maps) {
+        const out = {};
+        for (const m of maps) {
+          if (!m || typeof m !== 'object' || Array.isArray(m) ||
+              !Object.prototype.hasOwnProperty.call(m, 'perfect')) continue;
+          const at = m.perfect;
+          if (Number.isFinite(at) && at > 0 && (out.perfect === undefined || at < out.perfect)) out.perfect = at;
+        }
+        return out;
+      },
+      witness(remote) { return SaveStore.read(this.WITNESS_KEY, remote); },
+      _recoverWitness(remote) {
+        const receipt = this.witness(remote);
+        if (!receipt.perfect) return;
+        if (remote) SaveStore.write(this.WITNESS_KEY, receipt);
+        this.merge(receipt);
+      },
       snapshot() { return SaveStore.read(this.KEY, this.got); },
       load() { this.got = this.snapshot(); },
       _save() {
@@ -158,12 +178,12 @@
         return changed;
       },
 
-      award(id) {
+      award(id, at = Date.now()) {
         this.load();
         if (this.got[id]) return false;
         const t = this.LIST.find((x) => x.id === id);
         if (!t) return false;
-        this.got[id] = Date.now();
+        this.got[id] = at;
         this._save();
         if (typeof CloudSave !== 'undefined') CloudSave.markDirty();
         if (this._quiet) return true;
@@ -217,7 +237,7 @@
         if (n >= 1) this.award('first');
         if (n >= 8) this.award('half');
         if (GLOBE_CITIES.every(c => stars[c.id] === 3)) this.award('allstars');
-        if (GLOBE_CITIES.some(c => stars[c.id] === 3) || stars[FINAL_CITY.id] === 3) this.award('perfect');
+        this._recoverWitness(data.trophyWitness);
         if (stars[RING_CITY.id] === 3) this.award('rings');
         if (stars[GP_CITY.id] === 3) this.award('gp');
         if (special.done[BONUS_CITY.id]) this.award('escape');
@@ -233,7 +253,12 @@
       onWin(ctx) {
         const c = app.activeCity;
         if (!c || c.isTutorial) return;
-        if (ctx.stars >= 3 && !c.isBonus) this.award('perfect');
+        if (ctx.stars >= 3 && !c.isBonus) {
+          this.load();
+          const at = Number.isFinite(this.got.perfect) ? this.got.perfect : Date.now();
+          SaveStore.write(this.WITNESS_KEY, { perfect: at });
+          this.award('perfect', at);
+        }
         if (ctx.maxFinish) this.award('maxfinish');
         if (!c.isBonus) {
           if (ctx.timeLeft <= 3) this.award('clutch');
@@ -246,6 +271,7 @@
       onCombo(count) { if (count >= 5) this.award('combo5'); }
     };
     SaveStore.bind(Trophies.KEY, (...m) => Trophies._join(...m));
+    SaveStore.bind(Trophies.WITNESS_KEY, (...m) => Trophies._joinWitness(...m));
 
     // ---- Passport ------------------------------------------------------------------------
     const Passport = {
