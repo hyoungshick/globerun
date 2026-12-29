@@ -670,7 +670,7 @@
 
       shouldRun() {
         try { if (new URLSearchParams(location.search).get('coach') === '1') return true; } catch (e) {}
-        try { return localStorage.getItem(this.KEY) !== '1'; } catch (e) { return false; }
+        const v = SaveStore.local(this.KEY); return v !== undefined && v !== '1';
       },
 
       // Called when a city's free ride starts. Only a regular monster city teaches.
@@ -685,7 +685,7 @@
 
       finish() {
         this.active = false; this.step = -1; this.scale = 1; this.lesson = null;
-        try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+        SaveStore.write(this.KEY, '1');
         this._render();
       },
 

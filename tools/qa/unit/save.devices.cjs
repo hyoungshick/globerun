@@ -2447,3 +2447,120 @@ test('repeated receipt merge uses an absolute count and keeps the previously see
   assert.equal(d.special.state.endingSeen,true);
   assert.equal(d.special.state.finalClear.count,4);
 });
+
+// Training is a lifetime fact. Losing access to a local cache must never
+// clear it on a different device, including a retry of the same revision.
+for (const [remote, local] of [[10, 11], [10, 10], [11, 10]]) {
+  for (const fault of ['ignore', 'throw', 'read']) {
+    test('training durability: remote ' + remote + ' / local ' + local + ' / ' + fault, async () => {
+      const store = {data: {newGameAt: remote, training: true, cleared: {seoul: true}}};
+      const disk = new Map([['globerun_newgame_at', String(local)]]);
+      const d = device(store, disk);
+      d.run(`
+        const getTraining = localStorage.getItem, setTraining = localStorage.setItem;
+        let blocked = true;
+        localStorage.getItem = k => {
+          if (blocked && k === 'globerun_training_v1' && '${fault}' === 'read') throw Error('read');
+          return getTraining(k);
+        };
+        localStorage.setItem = (k, v) => {
+          if (blocked && k === 'globerun_training_v1' && '${fault}' !== 'read') {
+            if ('${fault}' === 'throw') throw Error('write');
+            return;
+          }
+          setTraining(k, v);
+        };
+      `);
+      await d.login();
+      assert.equal(store.data.training, true, 'the merge must not revoke training');
+      assert.equal(store.data.newGameAt, Math.max(remote, local));
+      assert.equal(!!store.data.cleared.seoul, remote >= local);
+      d.run('blocked = false');
+      assert.equal(await d.cloud.flush(), true);
+      assert.equal(disk.get('globerun_training_v1'), '1');
+      const other = new Map();
+      await device(store, other).login();
+      assert.equal(other.get('globerun_training_v1'), '1');
+    });
+  }
+}
+
+for (const fault of ['read', 'ignore', 'throw']) {
+  test('training durability: skip during commit / ' + fault, async () => {
+    const store = {}, disk = new Map(), d = device(store, disk);
+    await d.login();
+    d.win('seoul', 3);
+    store.beforeCommit = () => {
+      store.beforeCommit = null;
+      d.run(`
+        const get = localStorage.getItem, set = localStorage.setItem;
+        localStorage.getItem = k => {
+          if (k === 'globerun_training_v1' && '${fault}' === 'read') throw Error('read');
+          return get(k);
+        };
+        localStorage.setItem = (k,v) => {
+          if (k === 'globerun_training_v1') {
+            if ('${fault}' === 'throw') throw Error('write');
+            return;
+          }
+          set(k,v);
+        };
+      `);
+      skipTraining(d);
+    };
+    await d.cloud.signOut();
+    assert.equal(store.data.training, true);
+    assert.equal(store.data.stars.seoul, 3);
+    assert.ok(d.signedOut, 'cloud copy is durable');
+    d.run('localStorage.getItem = get; localStorage.setItem = set');
+    assert.equal(await d.cloud.flush(), true);
+    assert.equal(disk.get('globerun_training_v1'), '1');
+  });
+}
+
+test('training durability: unreadable cache must not clear a known cloud revision', async () => {
+  const store = {data: {training: true}}, d = device(store);
+  await d.login();
+  d.run(`const get = localStorage.getItem;
+    localStorage.getItem = k => {
+      if (k === 'globerun_training_v1') throw Error('read');
+      return get(k);
+    };`);
+  d.win('seoul', 2);
+  assert.equal(await d.cloud.flush(), true);
+  assert.equal(store.data.training, true);
+  assert.equal(store.data.stars.seoul, 2);
+});
+
+test('training durability: signed-in retry waits for device-only coaching but not a synced training cache', async () => {
+  const store = {}, disk = new Map(), d = device(store, disk);
+  await d.login();
+  d.run(`const put = localStorage.setItem;
+    localStorage.setItem = (k,v) => { if (k !== 'globerun_coach_v1') put(k,v); };`);
+  skipTraining(d);
+  await d.cloud.signOut();
+  assert.equal(store.data.training, true);
+  assert.ok(!d.signedOut);
+  d.run('localStorage.setItem = put');
+  store.offline = true;
+  await d.cloud.signOut();
+  assert.ok(d.signedOut);
+  assert.equal(disk.get('globerun_coach_v1'), '1');
+});
+
+test('training durability: a read failure only at upload cannot acknowledge an omitted skip', async () => {
+  const store = {}, d = device(store);
+  await d.login();
+  skipTraining(d);
+  d.run(`const originalRead = localStorage.getItem;
+    localStorage.getItem = k => {
+      if (k === 'globerun_training_v1') throw Error('read');
+      return originalRead(k);
+    };`);
+  await d.cloud.signOut();
+  assert.ok(!d.signedOut || store.data.training, 'do not sign out with the cloud flag still false');
+  d.run('localStorage.getItem = originalRead');
+  if (!d.signedOut) await d.cloud.signOut();
+  assert.ok(d.signedOut);
+  assert.equal(store.data.training, true);
+});

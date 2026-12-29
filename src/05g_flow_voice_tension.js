@@ -1313,7 +1313,7 @@
       STEPS: ['left', 'right', 'jump', 'dash', 'dodgeL', 'dodgeR'],
       name() { return this.STEPS[this.step]; },
 
-      done() { try { return localStorage.getItem(this.KEY) === '1'; } catch (e) { return true; } },
+      done() { const v = SaveStore.local(this.KEY); return v === undefined || v === '1'; },
 
       // Lobby START: first-timers go through training first.
       async launchFromLobby() {
@@ -1687,7 +1687,7 @@
       finish() {
         this.active = false;
         this.sideArrow(null);
-        try { localStorage.setItem(this.KEY, '1'); localStorage.setItem(CoachTutorial.KEY, '1'); } catch (e) {}
+        SaveStore.completeTraining();
         this._clearProps();
         HQVoice.say('tut_done', { prio: 2, cd: 0, maxDelay: 3000 });
         document.getElementById('trainingPanel').classList.add('hidden');
@@ -1695,13 +1695,14 @@
         const en = app.lang === 'en';
         // A time to beat: the whole drill set, best kept.
         const sec = this.elapsed;
-        let best = 0; try { best = parseFloat(localStorage.getItem('globerun_training_best')) || 0; } catch (e) {}
-        const isBest = !best || sec < best;
-        if (isBest) { best = sec; try { localStorage.setItem('globerun_training_best', String(sec.toFixed(2))); } catch (e) {} }
+        const key = 'globerun_training_best', previous = SaveStore.local(key);
+        const best = Number(SaveStore.join(key, previous));
+        const isBest = previous !== undefined && (!best || sec < best);
+        if ((isBest || previous === undefined) && Number(sec.toFixed(2)) > 0) SaveStore.write(key, sec.toFixed(2));
         const f = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
         d.querySelector('[data-td-msg]').textContent = en
-          ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : ` · best ${f(best)}`}`
-          : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : ` · 최고 ${f(best)}`}`;
+          ? `Training done in ${f(sec)}${isBest ? ' · NEW BEST!' : best ? ` · best ${f(best)}` : ''}`
+          : `기술 트레이닝 완료 ${f(sec)}${isBest ? ' · 최고 기록!' : best ? ` · 최고 ${f(best)}` : ''}`;
         d.querySelector('[data-td-go]').textContent = en ? '🌏 BACK TO THE GLOBE ▶' : '🌏 지구본으로 ▶';
         d.querySelector('[data-td-lobby]').textContent = en ? 'Practice again' : '한 번 더 연습';
         d.classList.remove('hidden');
@@ -1744,14 +1745,7 @@
       },
 
       skip() {
-        let changed = false;
-        try {
-          if (!this.done()) {
-            localStorage.setItem(this.KEY, '1');
-            changed = true;
-          }
-          localStorage.setItem(CoachTutorial.KEY, '1');
-        } catch (e) {}
+        const changed = SaveStore.completeTraining();
         // The first skip changes the training flag in the cloud payload, even mid-write.
         if (changed && typeof CloudSave !== 'undefined') CloudSave.markDirty();
         this.active = false;

@@ -173,21 +173,22 @@
       KEY: 'globerun_first_guide_v1',
       due() {
         if (window.__qaSkipFlow || countClearedWorldRegions() > 0) return false;
-        let v = null;
-        try { v = localStorage.getItem(this.KEY); } catch (e) { return false; }
+        const v = SaveStore.local(this.KEY);
+        if (v === undefined) return false;
         if (v === 'again') return true;
         return v !== '1' && !TrainingRun.done();
       },
       // Called by START: arms the first chase's mission card, once.
       begin() {
-        try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+        SaveStore.write(this.KEY, '1');
         ChaseBrief.arm();
       },
       // Start over from the pause menu: guide the new tour like a first one (free-ride lesson,
       // mission card and the chase tips).
       again() {
         FirstRun.forgetHints();
-        try { localStorage.setItem(this.KEY, 'again'); localStorage.removeItem(CoachTutorial.KEY); } catch (e) {}
+        SaveStore.write(this.KEY, 'again');
+        SaveStore.drop(CoachTutorial.KEY);
       }
     };
 
@@ -251,11 +252,11 @@
     const ChaseBrief = {
       KEY: 'globerun_chase_brief_v1',
       open: false, _go: null, _keys: null,
-      arm() { try { localStorage.setItem(this.KEY, 'due'); } catch (e) {} },
+      arm() { SaveStore.write(this.KEY, 'due'); },
       due() {
         const c = app.activeCity;
         if (!c || c.isTutorial || c.isBonus || c.isFinal || app.cityDrive) return false;
-        try { return localStorage.getItem(this.KEY) === 'due'; } catch (e) { return false; }
+        return SaveStore.local(this.KEY) === 'due';
       },
       tips() {
         const en = app.lang === 'en', touch = CoachTutorial.isTouch();
@@ -290,7 +291,7 @@
         if (!this.open || !Gate.unpaused()) return;
         // A press that synchronously opened the card may have finished after show().
         DrivingInput.reset();
-        try { localStorage.setItem(this.KEY, '1'); } catch (e) {}
+        SaveStore.write(this.KEY, '1');
         const f = this._go;
         this.reset();
         SoundStudio.playUiConfirmSweep();
