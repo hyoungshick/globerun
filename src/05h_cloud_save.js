@@ -1006,12 +1006,27 @@
       },
 
       async init() {
+        if (this._listening) return;
+        this._listening = true;
         this._ui();
         // Local journey buffers must survive leaving the page even without
         // Firebase config, sign-in, or a successful SDK load.
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flush(); });
         window.addEventListener('pagehide', () => this.flush());
         if (!this.configured()) return;
+        // Keep page lifecycle listeners separate from retryable SDK setup.
+        // A reconnect can arrive just before a previous import rejects.
+        window.addEventListener('online', () => {
+          if (!Gate.callback() || this.ready) return;
+          if (this.state === 'loading') this._reconnect = true;
+          else this._connect();
+        });
+        return this._connect();
+      },
+
+      async _connect() {
+        if (this.ready || this.state === 'loading' || !this.configured() || !Gate.callback()) return;
+        this._reconnect = false;
         this.state = 'loading'; this._ui();
         try {
           const [appM, authM, fsM] = await Promise.all([
@@ -1019,16 +1034,19 @@
             import(this.SDK + 'firebase-auth.js'),
             import(this.SDK + 'firebase-firestore.js')
           ]);
+          if (!Gate.callback()) return;
           const fbApp = appM.initializeApp(window.GLOBERUN_FIREBASE);
           const auth = authM.getAuth(fbApp);
           const db = fsM.getFirestore(fbApp);
+          authM.getRedirectResult(auth).catch(() => {});
+          authM.onAuthStateChanged(auth, (u) => { if (Gate.callback()) return this._onUser(u); });
           this.fb = { appM, authM, fsM, auth, db };
           this.ready = true;
-          this.state = 'out';
-          authM.getRedirectResult(auth).catch(() => {});
-          authM.onAuthStateChanged(auth, (u) => this._onUser(u));
+          this.lastErr = ''; this.state = 'out';
         } catch (e) {
+          if (!Gate.callback()) return;
           this.state = 'error'; this.lastErr = String(e && e.message || e);
+          if (this._reconnect) return this._connect();
           console.warn('[CloudSave] init failed', e);
         }
         this._ui();
@@ -1049,7 +1067,13 @@
       },
 
       async signIn() {
-        if (!this.ready) { if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았어요.'); return; }
+        if (!this.ready) {
+          if (!this.configured()) this._toast(app.lang === 'en' ? 'Cloud save is not set up yet.' : '클라우드 저장이 아직 설정되지 않았어요.');
+          // A CDN failure may not produce a browser online event. Reconnect
+          // on demand, leaving a popup to a fresh gesture after auth restores.
+          else if (this.state === 'error') return this._connect();
+          return;
+        }
         return this._authOnce(async current => {
           const { authM, auth } = this.fb;
           const provider = new authM.GoogleAuthProvider();
