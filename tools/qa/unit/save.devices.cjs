@@ -2564,3 +2564,44 @@ test('training durability: a read failure only at upload cannot acknowledge an o
   assert.ok(d.signedOut);
   assert.equal(store.data.training, true);
 });
+
+// "Start over" promises that the controls guide comes back. The page reloads right after it, and
+// a signed-in player who trained earlier gets the cloud's training fact at every login and merge:
+// that fact must not mark this device's free-ride lesson as learned again.
+const guideAgain = d => d.run(`
+  const FirstRun = {forgetHints() {}}, CoachTutorial = {KEY: 'globerun_coach_v1'}, TrainingRun = {done: () => true};
+  ${section(src('05k_first_run'), 'const FirstGuide =', 'const ControlsHelp')}
+  FirstGuide.again();
+`);
+for (const [label, remoteTour] of [['the cloud still on the old tour', 5], ['the new tour already uploaded', 9]]) {
+  test('starting over keeps the controls lesson through the reload and later merges / ' + label, async () => {
+    const store = {data: {newGameAt: remoteTour, training: true}};
+    const disk = new Map([['globerun_newgame_at', '9'], ['globerun_training_v1', '1'], ['globerun_coach_v1', '1']]);
+    guideAgain(device(store, disk));
+    assert.equal(disk.has('globerun_coach_v1'), false);
+    const reloaded = device(store, disk);
+    await reloaded.login();
+    reloaded.cloud._merge({...store.data, training: true});
+    assert.equal(disk.has('globerun_coach_v1'), false, 'the lesson is still due');
+    assert.equal(disk.get('globerun_first_guide_v1'), 'again');
+    assert.equal(disk.get('globerun_training_v1'), '1');
+  });
+}
+
+test('a device whose guided tour has begun keeps its lesson when training arrives from another device', async () => {
+  const store = {data: {training: true}};
+  const disk = new Map([['globerun_first_guide_v1', '1']]);
+  await device(store, disk).login();
+  assert.equal(disk.get('globerun_training_v1'), '1');
+  assert.equal(disk.has('globerun_coach_v1'), false);
+});
+
+test('a new device of a trained player skips the lesson, and only training adopted there does', async () => {
+  const store = {data: {training: true}}, disk = new Map();
+  const d = device(store, disk);
+  await d.login();
+  assert.equal(disk.get('globerun_coach_v1'), '1');
+  disk.delete('globerun_coach_v1'); disk.set('globerun_first_guide_v1', 'again');
+  d.cloud._merge({...store.data});
+  assert.equal(disk.has('globerun_coach_v1'), false);
+});

@@ -577,6 +577,18 @@
         this.write('globerun_coach_v1', '1');
         return changed;
       },
+      // Training done on another device (the cloud copy). It is a lifetime fact, but the
+      // free-ride lesson is this device's own: it is skipped only where this device's guide
+      // has not started. A device that asked for the guide again (FirstGuide.again) or is in
+      // its guided tour keeps its lesson, at every later merge or reload.
+      adoptTraining() {
+        const trained = this.local('globerun_training_v1'), guide = this.local('globerun_first_guide_v1');
+        this._trained = true;
+        if (trained === '1') return false;
+        this.write('globerun_training_v1', '1');
+        if (trained === null && guide === null) this.write('globerun_coach_v1', '1');
+        return true;
+      },
       // Both local and cloud copies use this numeric boundary. The existing
       // legacy-local migration allows malformed stored IDs as tour 0, but an
       // inaccessible key is not an absent or legacy value.
@@ -1178,7 +1190,7 @@
         if (typeof Story !== 'undefined' && d.story) Story.merge(d.story);
         if (typeof Parts !== 'undefined') { Parts.merge(d.parts); Parts.applyMount(); }
         if (!app.lockedNextCityId && d.lockedNext) app.lockedNextCityId = d.lockedNext;
-        if (d.training) SaveStore.completeTraining();
+        if (d.training) SaveStore.adoptTraining();
         savePbRecords(true);
         if (typeof Trophies !== 'undefined') Trophies.catchUp();
         syncWorldTourProgressUI();
