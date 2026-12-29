@@ -15,7 +15,8 @@
     // =====================================================================================
     const Journey = {
       KEY: 'globerun_journey_v1', s: null, _dirty: 0,
-      _pending: { rams: 0, sec: 0, ride: {} },
+      _pending: { rams: 0, sec: 0, ride: {}, mounts: {}, losses: {}, order: [], rides: {} },
+      _retry: false, waitingForRead: false,
       _blank() { return { order: [], mounts: {}, ride: {}, losses: {}, rides: {}, clutch: null, rams: 0, sec: 0 }; },
       MAX_COUNT: 1e7,   // rams, wins or seconds: far beyond any tour, far below a corrupted value
       _stageIds() {
@@ -29,13 +30,21 @@
       // max-count / closest-win merge policy for independent devices.
       snapshot(remote, includePending = true) {
         // Tour logs are scoped to the pinned tour, unlike lifetime trophies.
-        const s = SaveStore.join(this.KEY, SaveStore.local(this.KEY), this.s, remote);
+        return this._compose(SaveStore.local(this.KEY), remote, includePending);
+      },
+      _compose(local, remote, includePending) {
+        const s = SaveStore.join(this.KEY, local, this.s, remote);
         if (includePending) {
           // Add unpersisted local activity after merging all saved totals,
           // so a larger remote snapshot cannot swallow the pending delta.
           const p = this._pending;
           s.rams += p.rams; s.sec += p.sec;
-          Object.keys(p.ride).forEach(id => { s.ride[id] = (s.ride[id] || 0) + p.ride[id]; });
+          for (const k of ['ride', 'mounts', 'losses']) {
+            for (const [id, n] of Object.entries(p[k])) s[k][id] = (s[k][id] || 0) + n;
+          }
+          for (const id of p.order) if (!s.order.includes(id)) s.order.push(id);
+          Object.assign(s.rides, p.rides);
+          if (p.clutch && (!s.clutch || p.clutch.left < s.clutch.left)) s.clutch = { ...p.clutch };
         }
         return s;
       },
@@ -78,37 +87,49 @@
       // The recap and cloud upload read an independent copy. Avoid storage
       // reads on the per-frame clock and ram paths.
       load() { return this.snapshot(); },
-      save(quiet, s = this.snapshot()) {
-        this.s = s;
-        const stored = SaveStore.write(this.KEY, s);
-        // The pending delta is now in s, whether or not storage accepted it.
-        // Keep a retry marker (not that delta) until the cache is durable.
-        this._dirty = stored ? 0 : 1;
-        this._pending = { rams: 0, sec: 0, ride: {} };
+      save(quiet, remote) {
+        // Never replace a log whose baseline we couldn't read. Keep the
+        // bounded, additive changes separate until we can rebase them once.
+        const local = SaveStore.local(this.KEY);
+        this.waitingForRead = local === undefined && SaveStore._onTour();
+        this.s = this._compose(local, remote, !this.waitingForRead);
+        if (!this.waitingForRead) this._pending = this._blank();
+        // A failed write may already have reached disk (readback error).
+        // Retry its absolute totals, never the same delta a second time.
+        this._retry = this.waitingForRead || !SaveStore.write(this.KEY, this.s);
+        this._dirty = this._retry ? 1 : 0;
         if (!quiet) CloudSave.markDirty();
-        return stored;
+        return !this._retry;
       },
-      // Commit pending counters to the shared local cache before a cloud
-      // transaction starts, never inside its potentially repeated callback.
-      flushPending() { return !this._dirty || this.save(true); },
+      flushPending(retryOnly = false) {
+        return !(retryOnly ? this._retry : this._dirty) || this.save(true);
+      },
       merge(o) {
-        if (!o || typeof o !== 'object') return;
-        this.save(true, this.snapshot(o));
+        if (o && typeof o === 'object') this.save(true, o);
       },
-      reset() { this.save(false, this._blank()); },
+      reset() {
+        this.s = null;
+        this._pending = this._blank();
+        this.save(false);
+      },
       won(city, already) {
         if (!city || city.isTutorial) return;
-        const s = this.snapshot();
+        const s = this._pending;
         s.mounts[app.mountId] = (s.mounts[app.mountId] || 0) + 1;
         if (!already && !city.isBonus && !city.isFinal && !s.order.includes(city.id)) s.order.push(city.id);
         if (!city.isBonus && !city.isFinal) {
-          s.rides[city.id] = app.mountId;                    // the ride this city was last won on
-          const left = Math.max(0, app.timeLeft || 0);       // the closest win of the tour
+          s.rides[city.id] = app.mountId;
+          const left = Math.max(0, app.timeLeft || 0);
           if (!s.clutch || left < s.clutch.left) s.clutch = { id: city.id, left: Math.round(left * 10) / 10 };
         }
-        this.save(false, s);
+        this.save(false);
       },
-      lost(id) { if (!id) return; const s = this.snapshot(); s.losses[id] = (s.losses[id] || 0) + 1; this.save(false, s); },
+      lost(id) {
+        if (!id) return;
+        const s = this._pending;
+        s.losses[id] = (s.losses[id] || 0) + 1;
+        this.save(false);
+      },
       // A newer cloud tour resets the recap synchronously, but the old
       // run's world is abandoned on a later tick. It cannot add to the reset
       // log. Comparing pinned IDs avoids per-frame localStorage reads.
