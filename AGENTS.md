@@ -379,6 +379,8 @@ cloud copy losing progress in a merge; an old tour's value read into a new tour.
 - A `json` key is read and written only through SaveStore: `SaveStore.read(key, ...sources)` joins the owner's
   state and a cloud copy with the stored value of this tab's tour, `SaveStore.write(key, value)` writes it (a tab
   left on an old tour never writes a tour key), `SaveStore.peek(key)` reads the raw stored value.
+- A `text` key is written only through `SaveStore.write` too, options included. A refused or ignored write is kept and
+  tried again for a key with a `retryText` rule; do not call `localStorage.setItem` in a module.
 - Its owner gives the join with `SaveStore.bind(key, join)`. A join takes any number of sources, any of them missing
   or malformed, and returns one valid value. It checks every field on its own (a bad field costs nothing else), only
   keeps names that exist (stages, rides, scenes, trophies, parts), and joining its result again changes nothing.
@@ -386,7 +388,8 @@ cloud copy losing progress in a merge; an old tour's value read into a new tour.
 - New Game removes the keys marked `newTour: 'remove'` (`SaveStore.newTourKeys`); do not list keys by hand.
 
 Enforced by: "every storage key the game uses is declared once in the save schema", "structured saves are read and
-written only through SaveStore", "every JSON key in the schema has a join", and the join laws "save joins: total,
+written only through SaveStore", "every stored value is written through SaveStore, never straight to localStorage",
+"every JSON key in the schema has a join", and the join laws "save joins: total,
 stable, and a damaged copy never costs a valid sibling" and "union saves: the same result in any order". To add a
 saved value, declare it, bind its join, and add two valid fixtures to the law test.
 

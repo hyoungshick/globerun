@@ -510,7 +510,7 @@
 
       setUserTier(t) {
         this.userTier = t;
-        try { localStorage.setItem('globerun_gfx_tier', t); } catch (e) {}
+        SaveStore.write('globerun_gfx_tier', t);
         this.applyTier(t === 'auto' ? (this.isMobile ? 'medium' : 'high') : t);
       },
 
@@ -923,7 +923,7 @@
       },
       set(on) {
         this.reduced = !!on;
-        try { localStorage.setItem(this.KEY, on ? '1' : '0'); } catch (e) {}
+        SaveStore.write(this.KEY, on ? '1' : '0');
       },
       shake() { return this.isReduced() ? this.SHAKE_REDUCED : 1; },
       flash() { return this.isReduced() ? this.FLASH_REDUCED : 1; }
