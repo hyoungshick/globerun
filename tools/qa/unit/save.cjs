@@ -1904,8 +1904,9 @@ for (const action of ['finish', 'coach', 'again', 'brief']) {
 test('training durability: lesson state and training records use the checked save boundary', () => {
   const d = setup();
   const keys = d.run('Object.entries(SaveStore.SCHEMA).filter(([,s]) => s.retryText).map(([k]) => k)');
-  assert.deepEqual([...keys].sort(), ['globerun_chase_brief_v1', 'globerun_coach_v1',
-    'globerun_first_guide_v1', 'globerun_training_best', 'globerun_training_v1']);
+  assert.deepEqual([...keys].sort(), ['globerun_autofly', 'globerun_autogas', 'globerun_chase_brief_v1', 'globerun_coach_v1',
+    'globerun_comfort_v1', 'globerun_first_guide_v1', 'globerun_gfx_tier', 'globerun_lang_v6',
+    'globerun_training_best', 'globerun_training_v1']);
   for (const name of ['TrainingRun', 'CoachTutorial', 'FirstGuide', 'ChaseBrief', 'CloudSave']) {
     const methods = d.run(`Object.values(${name}).filter(v => typeof v === 'function').join('\\n')`);
     assert.doesNotMatch(methods, /localStorage\.(?:get|set|remove)Item\(\s*(?:this\.KEY|CoachTutorial\.KEY|TrainingRun\.KEY|['"]globerun_(?:training|coach|first_guide|chase_brief))/, name);
@@ -1965,4 +1966,42 @@ test('a lost try is measured against the best of the tries before it, in this to
     const a = [RetryCushion.reach(id, 60), RetryCushion.reach(id, 35), RetryCushion.reach(id, 50), RetryCushion.reach(id, 20)];
     RetryCushion.won(id); a.push(RetryCushion.reach(id, 70)); TourScope.newTour(); a.push(RetryCushion.reach(id, 10)); return JSON.stringify(a); })()`));
   assert.deepEqual(r, [null, 60, 35, 35, null, null]);
+});
+
+// The options are the player's choices too: a write the browser refused or ignored is kept and
+// tried again, like every other saved value, instead of quietly coming back undone next time.
+for (const [name, key, set, value] of [
+  ['language', 'globerun_lang_v6', "setLanguage('en')", 'en'],
+  ['graphics', 'globerun_gfx_tier', "RenderFX.applyTier=()=>{}; RenderFX.setUserTier('low')", 'low'],
+  ['comfort', 'globerun_comfort_v1', 'Comfort.set(true)', '1'],
+]) for (const fault of ['ignore', 'throw']) {
+  test('settings durability: ' + name + ' / ' + fault, async () => {
+    const disk = new Map(), d = setup(disk);
+    d.run(`applyLanguageUI = () => {}; app.activeCity = null; SoundStudio.playUiTick = () => {};
+      const put = localStorage.setItem;
+      localStorage.setItem = (k, v) => { if (k !== '${key}') return put(k, v); if ('${fault}' === 'throw') throw Error('write'); };
+      ${set};`);
+    assert.equal(disk.has(key), false);
+    d.run('localStorage.setItem = put');
+    await d.run('CloudSave.flush()');
+    assert.equal(disk.get(key), value);
+  });
+}
+
+test('settings durability: the last choice wins when storage recovers', async () => {
+  const disk = new Map([['globerun_comfort_v1', '0']]), d = setup(disk);
+  d.run('const put = localStorage.setItem; localStorage.setItem = () => {}; Comfort.set(true); Comfort.set(false); Comfort.set(true); localStorage.setItem = put');
+  await d.run('CloudSave.flush()');
+  assert.equal(disk.get('globerun_comfort_v1'), '1');
+});
+
+test('every stored value is written through SaveStore, never straight to localStorage', () => {
+  const dir = path.join(root, 'src'), direct = [];
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith('.js') || f === '05h_cloud_save.js' || f.startsWith('01b_')) continue;
+    fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach((line, i) => {
+      if (/localStorage\s*\.\s*(?:setItem|removeItem|clear)\s*\(/.test(line)) direct.push(f + ':' + (i + 1));
+    });
+  }
+  assert.deepEqual(direct, []);
 });

@@ -2605,3 +2605,15 @@ test('a new device of a trained player skips the lesson, and only training adopt
   d.cloud._merge({...store.data});
   assert.equal(disk.has('globerun_coach_v1'), false);
 });
+
+test('an option this device could not store never holds up signing out', async () => {
+  const store = {}, disk = new Map(), d = device(store, disk);
+  await d.login();
+  d.run(`const put = localStorage.setItem; localStorage.setItem = (k, v) => { if (k !== 'globerun_autogas') put(k, v); };
+    SaveStore.write('globerun_autogas', '1');`);
+  await d.cloud.signOut();
+  assert.ok(d.signedOut);
+  d.run('localStorage.setItem = put');
+  await d.cloud.flush();
+  assert.equal(disk.get('globerun_autogas'), '1');
+});

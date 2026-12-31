@@ -237,10 +237,8 @@
       // adopting a cloud reset use its exact ID without publishing a transient one.
       const now = remoteTourId ?? Math.max(Date.now(), Number(currentTourId()) + 1, CloudSave._localNewGame() + 1);
       if (SaveStore.beginTour(now, { [GameMode.KEY]: GameMode.snapshot() })) {
-        try {
-          const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
-          localStorage.setItem('globerun_clears', String(n));
-        } catch (e) {}
+        const clears = SaveStore.peek('globerun_clears');   // undefined: unreadable, so the count is left as it is
+        if (clears !== undefined) SaveStore.write('globerun_clears', (parseInt(clears || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0));
       }
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
@@ -452,7 +450,7 @@
     function setLanguage(langCode) {
       if (langCode !== 'ko' && langCode !== 'en') return;
       app.lang = langCode;
-      try { localStorage.setItem('globerun_lang_v6', langCode); } catch (e) {}
+      SaveStore.write('globerun_lang_v6', langCode);
       SoundStudio.playUiTick();
       applyLanguageUI();
       if (app.activeCity) SoundStudio.setCityBgmProfile(app.activeCity);
@@ -5215,14 +5213,14 @@
       if (afBtn) afBtn.addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock(); SoundStudio.playUiTick();
         app.autoFly = app.autoFly === false;
-        try { localStorage.setItem('globerun_autofly', app.autoFly ? '1' : '0'); } catch (e) {}
+        SaveStore.write('globerun_autofly', app.autoFly ? '1' : '0');
         syncAutoFly();
       }));
       const agBtn = document.getElementById('optAutoGasBtn');
       if (agBtn) agBtn.addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock(); SoundStudio.playUiTick();
         app.autoGas = !app.autoGas;
-        try { localStorage.setItem('globerun_autogas', app.autoGas ? '1' : '0'); } catch (e) {}
+        SaveStore.write('globerun_autogas', app.autoGas ? '1' : '0');
         syncAutoGasUI();
       }));
       const gfxBtn = document.getElementById('optGfxToggleBtn');

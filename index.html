@@ -16129,7 +16129,7 @@
 
       setUserTier(t) {
         this.userTier = t;
-        try { localStorage.setItem('globerun_gfx_tier', t); } catch (e) {}
+        SaveStore.write('globerun_gfx_tier', t);
         this.applyTier(t === 'auto' ? (this.isMobile ? 'medium' : 'high') : t);
       },
 
@@ -16542,7 +16542,7 @@
       },
       set(on) {
         this.reduced = !!on;
-        try { localStorage.setItem(this.KEY, on ? '1' : '0'); } catch (e) {}
+        SaveStore.write(this.KEY, on ? '1' : '0');
       },
       shake() { return this.isReduced() ? this.SHAKE_REDUCED : 1; },
       flash() { return this.isReduced() ? this.FLASH_REDUCED : 1; }
@@ -22895,7 +22895,7 @@
       //   retryLocal: a local-only lifetime union uses the same checked join/retry.
       //               Its owner may project the joined result to the existing storage cap.
       //   retryText: existing training strings, with the fastest time or latest
-      //              explicit lesson state winning. Only completion is cloud-backed.
+      //              explicit lesson state winning, and the options of this device (latest choice). Only completion is cloud-backed.
       SCHEMA: {
         globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
@@ -22920,11 +22920,11 @@
         globerun_coach_v1:         { scope: 'life', kind: 'text', retryText: 'latest' },
         globerun_first_guide_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
         globerun_chase_brief_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
-        globerun_lang_v6:          { scope: 'device', kind: 'text' },
-        globerun_gfx_tier:         { scope: 'device', kind: 'text' },
-        globerun_comfort_v1:       { scope: 'device', kind: 'text' },
-        globerun_autofly:          { scope: 'device', kind: 'text' },
-        globerun_autogas:          { scope: 'device', kind: 'text' },
+        globerun_lang_v6:          { scope: 'device', kind: 'text', retryText: 'latest' },
+        globerun_gfx_tier:         { scope: 'device', kind: 'text', retryText: 'latest' },
+        globerun_comfort_v1:       { scope: 'device', kind: 'text', retryText: 'latest' },
+        globerun_autofly:          { scope: 'device', kind: 'text', retryText: 'latest' },
+        globerun_autogas:          { scope: 'device', kind: 'text', retryText: 'latest' },
         // SaveStore's and TabLock's own records
         globerun_save_v:           { scope: 'device', kind: 'text' },
         globerun_save_backup:      { scope: 'device', kind: 'text' },
@@ -23108,7 +23108,8 @@
         let saved = true;
         for (const [key, pending] of this._pendingWrites) {
           const d = this.SCHEMA[key];
-          if (deviceOnly && !d.retryLocal && (!d.retryText || d.retryText === 'completed')) continue;
+          // An option of this device (scope 'device') is retried, but never holds up signing out.
+          if (deviceOnly && !d.retryLocal && (!d.retryText || d.retryText === 'completed' || d.scope === 'device')) continue;
           if (pending.tour !== null) {
             let tour;
             try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
@@ -35637,10 +35638,8 @@
       // adopting a cloud reset use its exact ID without publishing a transient one.
       const now = remoteTourId ?? Math.max(Date.now(), Number(currentTourId()) + 1, CloudSave._localNewGame() + 1);
       if (SaveStore.beginTour(now, { [GameMode.KEY]: GameMode.snapshot() })) {
-        try {
-          const n = (parseInt(localStorage.getItem('globerun_clears') || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0);
-          localStorage.setItem('globerun_clears', String(n));
-        } catch (e) {}
+        const clears = SaveStore.peek('globerun_clears');   // undefined: unreadable, so the count is left as it is
+        if (clears !== undefined) SaveStore.write('globerun_clears', (parseInt(clears || '0', 10) || 0) + (SpecialStages.state.finalBeaten ? 1 : 0));
       }
       app.clearedRegions = {}; app.cityStars = {}; app.lockedNextCityId = null;
       SpecialStages.state = { done: {}, finalBeaten: false, perks: { hearts: 0, power: 0 } };
@@ -35852,7 +35851,7 @@
     function setLanguage(langCode) {
       if (langCode !== 'ko' && langCode !== 'en') return;
       app.lang = langCode;
-      try { localStorage.setItem('globerun_lang_v6', langCode); } catch (e) {}
+      SaveStore.write('globerun_lang_v6', langCode);
       SoundStudio.playUiTick();
       applyLanguageUI();
       if (app.activeCity) SoundStudio.setCityBgmProfile(app.activeCity);
@@ -40615,14 +40614,14 @@
       if (afBtn) afBtn.addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock(); SoundStudio.playUiTick();
         app.autoFly = app.autoFly === false;
-        try { localStorage.setItem('globerun_autofly', app.autoFly ? '1' : '0'); } catch (e) {}
+        SaveStore.write('globerun_autofly', app.autoFly ? '1' : '0');
         syncAutoFly();
       }));
       const agBtn = document.getElementById('optAutoGasBtn');
       if (agBtn) agBtn.addEventListener('click', Gate.onInput(() => {
         SoundStudio.unlock(); SoundStudio.playUiTick();
         app.autoGas = !app.autoGas;
-        try { localStorage.setItem('globerun_autogas', app.autoGas ? '1' : '0'); } catch (e) {}
+        SaveStore.write('globerun_autogas', app.autoGas ? '1' : '0');
         syncAutoGasUI();
       }));
       const gfxBtn = document.getElementById('optGfxToggleBtn');

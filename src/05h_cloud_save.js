@@ -495,7 +495,7 @@
       //   retryLocal: a local-only lifetime union uses the same checked join/retry.
       //               Its owner may project the joined result to the existing storage cap.
       //   retryText: existing training strings, with the fastest time or latest
-      //              explicit lesson state winning. Only completion is cloud-backed.
+      //              explicit lesson state winning, and the options of this device (latest choice). Only completion is cloud-backed.
       SCHEMA: {
         globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
@@ -520,11 +520,11 @@
         globerun_coach_v1:         { scope: 'life', kind: 'text', retryText: 'latest' },
         globerun_first_guide_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
         globerun_chase_brief_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
-        globerun_lang_v6:          { scope: 'device', kind: 'text' },
-        globerun_gfx_tier:         { scope: 'device', kind: 'text' },
-        globerun_comfort_v1:       { scope: 'device', kind: 'text' },
-        globerun_autofly:          { scope: 'device', kind: 'text' },
-        globerun_autogas:          { scope: 'device', kind: 'text' },
+        globerun_lang_v6:          { scope: 'device', kind: 'text', retryText: 'latest' },
+        globerun_gfx_tier:         { scope: 'device', kind: 'text', retryText: 'latest' },
+        globerun_comfort_v1:       { scope: 'device', kind: 'text', retryText: 'latest' },
+        globerun_autofly:          { scope: 'device', kind: 'text', retryText: 'latest' },
+        globerun_autogas:          { scope: 'device', kind: 'text', retryText: 'latest' },
         // SaveStore's and TabLock's own records
         globerun_save_v:           { scope: 'device', kind: 'text' },
         globerun_save_backup:      { scope: 'device', kind: 'text' },
@@ -708,7 +708,8 @@
         let saved = true;
         for (const [key, pending] of this._pendingWrites) {
           const d = this.SCHEMA[key];
-          if (deviceOnly && !d.retryLocal && (!d.retryText || d.retryText === 'completed')) continue;
+          // An option of this device (scope 'device') is retried, but never holds up signing out.
+          if (deviceOnly && !d.retryLocal && (!d.retryText || d.retryText === 'completed' || d.scope === 'device')) continue;
           if (pending.tour !== null) {
             let tour;
             try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
