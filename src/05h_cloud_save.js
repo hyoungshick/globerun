@@ -494,8 +494,9 @@
       //                attempts and the cache. Never replay an old choice across tours.
       //   retryLocal: a local-only lifetime union uses the same checked join/retry.
       //               Its owner may project the joined result to the existing storage cap.
-      //   retryText: existing training strings, with the fastest time or latest
-      //              explicit lesson state winning, and the options of this device (latest choice). Only completion is cloud-backed.
+      //   retryText: checked text writes, with the fastest time, completion or latest choice winning.
+      //   cloudText: the text value is also carried by the cloud payload. An acknowledged
+      //              cloud write may satisfy an explicit save even if its local cache failed.
       SCHEMA: {
         globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
@@ -506,8 +507,8 @@
         globerun_tourstory_v1:     { scope: 'tour', kind: 'json', shape: 'array', owner: 'TourStory' },
         // The difficulty of the tour; its lifetime clear counts are carried across tours by GameMode.
         globerun_mode_v1:          { scope: 'tour', kind: 'json', carry: ['cleared'], owner: 'GameMode', retryLatest: true },
-        globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove' },
-        globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
+        globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove', retryText: 'latest', cloudText: true },
+        globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove', retryText: 'completed' },
         globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_trophy_witness_v1: { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union', retryEarned: true },
         globerun_trophies_v1:      { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union', retryEarned: true },
@@ -516,7 +517,7 @@
         globerun_newgame_at:       { scope: 'life', kind: 'text' },
         globerun_clears:           { scope: 'life', kind: 'text' },
         globerun_training_best:    { scope: 'life', kind: 'text', retryText: 'best' },
-        globerun_training_v1:      { scope: 'life', kind: 'text', retryText: 'completed' },
+        globerun_training_v1:      { scope: 'life', kind: 'text', retryText: 'completed', cloudText: true },
         globerun_coach_v1:         { scope: 'life', kind: 'text', retryText: 'latest' },
         globerun_first_guide_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
         globerun_chase_brief_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
@@ -639,12 +640,13 @@
         // A failed explicit forget starts a new union locally. Until the
         // checked removal/replacement succeeds, the old disk value must not
         // re-enter the owner's snapshot via a read.
-        const pending = this._pendingWrites.get(key);
-        if (pending?.forget) {
+        let pending = this._pendingWrites.get(key);
+        if (pending && pending.tour !== null) {
           try {
-            if (pending.tour === null || pending.tour === this.localTourId()) return pending.value ?? null;
+            if (pending.tour !== this.localTourId()) pending = null;
           } catch (e) { return undefined; }
         }
+        if (pending?.forget) return pending.value ?? null;
         if (pending && d.retryText) return this.join(key, pending.value, this.peek(key));
         return this.peek(key);
       },
@@ -709,7 +711,7 @@
         for (const [key, pending] of this._pendingWrites) {
           const d = this.SCHEMA[key];
           // An option of this device (scope 'device') is retried, but never holds up signing out.
-          if (deviceOnly && !d.retryLocal && (!d.retryText || d.retryText === 'completed' || d.scope === 'device')) continue;
+          if (deviceOnly && !d.retryLocal && (!d.retryText || d.cloudText || d.scope === 'device')) continue;
           if (pending.tour !== null) {
             let tour;
             try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
